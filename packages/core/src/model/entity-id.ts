@@ -162,6 +162,9 @@ export const PROJECT_POOLS = [
   'lfos',
   'inputRoutes',
   'samples',
+  // La clave es el id del SAMPLE, no un id propio, pero es una clave de pool
+  // igual: `transcripts['__proto__']` leería el prototipo como cualquier otro.
+  'transcripts',
 ] as const;
 
 /** Los pools de un proyecto ya construido, sin prototipo y sin ids reservados. */

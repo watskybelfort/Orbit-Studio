@@ -33,6 +33,11 @@
  */
 
 import { esUnset } from './unset';
+import {
+  MAX_TRANSCRIPT_TAG_CHARS,
+  MAX_TRANSCRIPT_WORD_CHARS,
+  MAX_TRANSCRIPT_WORDS,
+} from './types';
 
 export type Forma = `${Clase}` | `?${Clase}` | `${Clase}|null` | `?${Clase}|null`;
 
@@ -50,7 +55,8 @@ type Clase =
 export type Entidad =
   | 'channel' | 'pattern' | 'arrangement' | 'playlistTrack' | 'clip' | 'marker'
   | 'section' | 'lfo' | 'inputRoute' | 'sample' | 'channelGroup' | 'note'
-  | 'mixerTrack' | 'slot' | 'send' | 'timeSig' | 'meta' | 'paramRef' | 'automationPoint';
+  | 'mixerTrack' | 'slot' | 'send' | 'timeSig' | 'meta' | 'paramRef' | 'automationPoint'
+  | 'transcript' | 'transcriptWord';
 
 export interface Tabla {
   /** Campos sin `?` en `types.ts`: si faltan, el motor lee `undefined`. */
@@ -195,6 +201,20 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
   },
   automationPoint: {
     obligatorio: { id: 'id', time: 'num', value: 'num', tension: 'num' },
+  },
+  /**
+   * `words` se declara como `lista` a secas a propósito: la tabla recorrería cada
+   * palabra ANTES de que nadie mirara cuántas son, y el tope de palabras es lo que
+   * protege a la sala de un comando gigante. La comprobación extra
+   * (`transcriptProblem`) mira primero la cuenta y después cada palabra.
+   */
+  transcript: {
+    obligatorio: { sampleId: 'id', words: 'lista' },
+    opcional: { language: 'str', model: 'str' },
+  },
+  transcriptWord: {
+    obligatorio: { text: 'str', start: 'num', end: 'num' },
+    opcional: { br: 'bool' },
   },
   // `ParamRef` es una unión de seis formas: todas llevan `kind` y `param` (cadenas);
   // las que apuntan a algo llevan además su id o su índice.
@@ -428,7 +448,54 @@ function checkLista(
  */
 const EXTRAS: Record<string, (valor: Record<string, unknown>, ruta: string) => Problema | null> = {
   paramRef: paramRefProblem,
+  transcript: transcriptProblem,
+  transcriptWord: transcriptWordProblem,
 };
+
+/**
+ * Lo que la tabla de una transcripción no puede decir: los TOPES. Primero la
+ * cuenta (barata) y solo después cada palabra, para que un `words` de un millón
+ * de entradas se rechace sin recorrerlo.
+ */
+function transcriptProblem(valor: Record<string, unknown>, ruta: string): Problema | null {
+  for (const etiqueta of ['language', 'model'] as const) {
+    const texto = valor[etiqueta];
+    if (typeof texto === 'string' && texto.length > MAX_TRANSCRIPT_TAG_CHARS) {
+      return {
+        field: `${ruta}.${etiqueta}`,
+        expected: `una etiqueta de ${MAX_TRANSCRIPT_TAG_CHARS} caracteres como mucho`,
+      };
+    }
+  }
+  const words = valor.words as unknown[];
+  if (words.length > MAX_TRANSCRIPT_WORDS) {
+    return { field: `${ruta}.words`, expected: `como mucho ${MAX_TRANSCRIPT_WORDS} palabras` };
+  }
+  for (let i = 0; i < words.length; i++) {
+    const problema = entityProblem(words[i], 'transcriptWord', `${ruta}.words[${i}]`);
+    if (problema) return problema;
+  }
+  return null;
+}
+
+/**
+ * Una palabra con tiempos imposibles no es "una palabra rara": el teleprompter
+ * la convierte a beats y la busca por bisección, y un `end < start` o un tiempo
+ * negativo rompen el orden que esa búsqueda supone.
+ */
+function transcriptWordProblem(valor: Record<string, unknown>, ruta: string): Problema | null {
+  if ((valor.text as string).length > MAX_TRANSCRIPT_WORD_CHARS) {
+    return {
+      field: `${ruta}.text`,
+      expected: `una palabra de ${MAX_TRANSCRIPT_WORD_CHARS} caracteres como mucho`,
+    };
+  }
+  const start = valor.start as number;
+  const end = valor.end as number;
+  if (start < 0) return { field: `${ruta}.start`, expected: 'un tiempo ≥ 0 (segundos del sample)' };
+  if (end < start) return { field: `${ruta}.end`, expected: 'un tiempo ≥ start' };
+  return null;
+}
 
 /** Las seis ramas de `ParamRef` (ver `ParamRef` en `types.ts`). */
 const RAMAS_PARAM_REF: Record<string, { apunta: string[]; params?: string[] }> = {

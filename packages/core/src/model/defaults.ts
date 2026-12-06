@@ -191,5 +191,8 @@ export function createEmptyProject(title = 'Nuevo proyecto'): Project {
     inputRouteOrder: [],
     mixer: Array.from({ length: DEFAULT_MIXER_TRACKS }, (_, i) => createMixerTrack(i)),
     samples: nullPool(),
+    // Sin letra: las transcripciones nacen cuando alguien transcribe un audio.
+    // Sin `prompterTrackId`: ausente es "el teleprompter no lee ninguna pista".
+    transcripts: nullPool(),
   };
 }

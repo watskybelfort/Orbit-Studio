@@ -41,11 +41,11 @@ describe('018 · un tipo de comando que no existe no es un comando', () => {
     expect(isCommand({ type: 'doesNotExist' })).toBe(false);
   });
 
-  it('el enum de runtime tiene los 62 comandos y ninguno más', () => {
+  it('el enum de runtime tiene los 65 comandos y ninguno más', () => {
     // El número viene de la unión `Command`: si mañana se añade un tipo sin fila
     // en la tabla, el COMPILADOR falla, y esta cuenta avisa de que la tabla y la
     // unión siguen de acuerdo.
-    expect(COMMAND_TYPES.size).toBe(63);
+    expect(COMMAND_TYPES.size).toBe(65);
     expect(COMMAND_TYPES.has('batch')).toBe(true);
     expect(COMMAND_TYPES.has('doesNotExist')).toBe(false);
   });
@@ -376,6 +376,8 @@ function minimos(): [string, Record<string, unknown>][] {
     ['registerSample', { sample: { id: 's1', name: 'a.wav', path: 'a', hash: 'h', duration: 1 } }],
     ['unregisterSample', { sampleId: id() }],
     ['patchSample', { sampleId: id(), patch: { name: 'Toma 2' } }],
+    ['setTranscript', { sampleId: id(), transcript: null }],
+    ['setPrompterTrack', { trackId: null }],
     ['batch', { commands: [] }],
   ];
 }

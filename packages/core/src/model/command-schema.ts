@@ -65,7 +65,7 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   // Playlist
   addPlaylistTrack: { track: 'ent:playlistTrack' },
   removePlaylistTrack: { trackId: 'id' },
-  restorePlaylistTrack: { track: 'ent:playlistTrack', clips: 'lista:clip' },
+  restorePlaylistTrack: { track: 'ent:playlistTrack', clips: 'lista:clip', prompter: '?bool' },
   patchPlaylistTrack: { trackId: 'id', patch: 'patch:playlistTrack' },
   addClips: { clips: 'lista:clip' },
   removeClips: { clipIds: 'id[]' },
@@ -77,6 +77,7 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   restoreArrangement: {
     arrangement: 'ent:arrangement', index: 'num', tracks: 'lista:playlistTrack',
     clips: 'lista:clip', sections: 'lista:section', activeWas: 'id',
+    prompterTrackId: '?id',
   },
   patchArrangement: { arrangementId: 'id', patch: 'patch:arrangement' },
   setActiveArrangement: { arrangementId: 'id' },
@@ -106,9 +107,12 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   removeInputRoute: { routeId: 'id' },
   patchInputRoute: { routeId: 'id', patch: 'patch:inputRoute' },
   // Samples
-  registerSample: { sample: 'ent:sample' },
+  registerSample: { sample: 'ent:sample', transcript: '?ent:transcript' },
   unregisterSample: { sampleId: 'id' },
   patchSample: { sampleId: 'id', patch: 'patch:sample' },
+  // Transcripciones y teleprompter
+  setTranscript: { sampleId: 'id', transcript: 'ent:transcript|null' },
+  setPrompterTrack: { trackId: 'id|null' },
   // Lote (un solo paso de undo)
   batch: { label: '?str', commands: 'comandos' },
 };

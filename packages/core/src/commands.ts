@@ -25,12 +25,13 @@ import type {
   SampleRef,
   Send,
   TimeSig,
+  Transcript,
 } from './model/types';
 import { CHANNEL_SLOTS, MIXER_SLOTS } from './model/types';
 import type { InputRoute } from './model/input-routing';
 import { MAX_INPUT_ROUTES } from './model/input-routing';
 import { wouldLoop } from './model/routing';
-import { assertEntityId, assertNoReservedIds } from './model/entity-id';
+import { assertEntityId, assertNoReservedIds, nullPool } from './model/entity-id';
 import { commandProblem } from './model/command-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
@@ -123,7 +124,16 @@ export type Command =
   // Playlist
   | { type: 'addPlaylistTrack'; track: PlaylistTrack }
   | { type: 'removePlaylistTrack'; trackId: Id }
-  | { type: 'restorePlaylistTrack'; track: PlaylistTrack; clips: Clip[] }
+  | {
+      type: 'restorePlaylistTrack';
+      track: PlaylistTrack;
+      clips: Clip[];
+      /**
+       * Solo lo usa el INVERSO de borrar la pista que leía el teleprompter: al
+       * deshacer, la pista vuelve y el teleprompter vuelve a leerla.
+       */
+      prompter?: boolean;
+    }
   | { type: 'patchPlaylistTrack'; trackId: Id; patch: Partial<Omit<PlaylistTrack, 'id'>> }
   | { type: 'addClips'; clips: Clip[] }
   | { type: 'removeClips'; clipIds: Id[] }
@@ -142,6 +152,8 @@ export type Command =
       sections: ArrangementSection[];
       /** Arrangement activo ANTES de borrar (si no, el undo no lo restauraba). */
       activeWas: Id;
+      /** Pista del teleprompter, si era una de las que se fueron con el arrangement. */
+      prompterTrackId?: Id;
     }
   | { type: 'patchArrangement'; arrangementId: Id; patch: Partial<Omit<Arrangement, 'id'>> }
   | { type: 'setActiveArrangement'; arrangementId: Id }
@@ -229,9 +241,27 @@ export type Command =
   | { type: 'removeInputRoute'; routeId: Id }
   | { type: 'patchInputRoute'; routeId: Id; patch: Partial<Omit<InputRoute, 'id'>> }
   // Samples
-  | { type: 'registerSample'; sample: SampleRef }
+  | {
+      type: 'registerSample';
+      sample: SampleRef;
+      /**
+       * Solo lo usa el INVERSO de quitar un sample que tenía letra: la
+       * transcripción es dependiente del sample (vive en su clave) y se va con
+       * él, así que deshacer tiene que devolver los dos en el mismo paso.
+       */
+      transcript?: Transcript;
+    }
   | { type: 'unregisterSample'; sampleId: Id }
   | { type: 'patchSample'; sampleId: Id; patch: Partial<Omit<SampleRef, 'id'>> }
+  /*
+   * Transcripciones (letra con tiempos, por sample) y la pista que lee el
+   * teleprompter. `setTranscript` reemplaza la transcripción ENTERA y no por
+   * parches: las ediciones de letra (reescribir una línea, mover un tramo)
+   * cambian cuántas palabras hay y dónde, y un inverso por índice de palabra se
+   * desalinearía en cuanto dos se crucen en la sala. `null` la quita.
+   */
+  | { type: 'setTranscript'; sampleId: Id; transcript: Transcript | null }
+  | { type: 'setPrompterTrack'; trackId: Id | null }
   // Lote (un solo paso de undo)
   | { type: 'batch'; label?: string; commands: Command[] };
 
@@ -432,6 +462,29 @@ function channelFx(channel: Channel): (EffectSlot | null)[] {
     channel.fx = slots;
   }
   return channel.fx;
+}
+
+/**
+ * La transcripción dice de qué sample es, y tiene que coincidir con la clave en
+ * la que se guarda: si no, la poda del formato y el teleprompter (que buscan por
+ * clave) y quien lea `transcript.sampleId` hablarían de samples distintos.
+ */
+function assertTranscriptDe(transcript: Transcript, sampleId: Id): void {
+  if (transcript.sampleId !== sampleId) {
+    throw new Error(
+      `La transcripción es del sample ${transcript.sampleId}, no del ${sampleId}`,
+    );
+  }
+}
+
+/**
+ * Pool de transcripciones, creándolo (sin prototipo) si el proyecto se armó a
+ * mano sin él. Los que pasan por `createEmptyProject` o `parseProject` ya lo
+ * traen; esto es para que un proyecto de test o de una versión intermedia no
+ * reviente con un TypeError sin nombre al primer `setTranscript`.
+ */
+function transcriptsOf(project: Project): Project['transcripts'] {
+  return (project.transcripts ??= nullPool());
 }
 
 // ── applyCommand ─────────────────────────────────────────────────────────────
@@ -851,13 +904,18 @@ export function applyCommand(project: Project, cmd: Command): Command {
       );
       for (const c of clips) delete project.clips[c.id];
       delete project.playlistTracks[cmd.trackId];
-      return { type: 'restorePlaylistTrack', track, clips };
+      // El teleprompter no puede quedarse leyendo una pista que no existe: se
+      // suelta aquí, y el inverso lo recuerda para que deshacer lo enganche otra vez.
+      const prompter = project.prompterTrackId === cmd.trackId;
+      if (prompter) delete project.prompterTrackId;
+      return { type: 'restorePlaylistTrack', track, clips, ...(prompter ? { prompter } : null) };
     }
     case 'restorePlaylistTrack': {
       assertIdNuevo(project.playlistTracks[cmd.track.id] !== undefined, 'pista', cmd.track.id);
       assertIdsNuevos(project.clips, cmd.clips, 'clip');
       project.playlistTracks[cmd.track.id] = cmd.track;
       for (const c of cmd.clips) project.clips[c.id] = c;
+      if (cmd.prompter === true) project.prompterTrackId = cmd.track.id;
       return { type: 'removePlaylistTrack', trackId: cmd.track.id };
     }
     case 'patchPlaylistTrack': {
@@ -937,6 +995,13 @@ export function applyCommand(project: Project, cmd: Command): Command {
         (s) => s.arrangementId === cmd.arrangementId,
       );
       const activeWas = project.activeArrangementId;
+      // Mismo trato que `removePlaylistTrack`: si el teleprompter leía una de
+      // estas pistas, se suelta, y el inverso lo devuelve.
+      const prompterTrackId =
+        project.prompterTrackId !== undefined && trackIds.has(project.prompterTrackId)
+          ? project.prompterTrackId
+          : undefined;
+      if (prompterTrackId !== undefined) delete project.prompterTrackId;
       for (const c of clips) delete project.clips[c.id];
       for (const t of tracks) delete project.playlistTracks[t.id];
       for (const s of sections) delete project.sections[s.id];
@@ -959,6 +1024,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
         clips,
         sections,
         activeWas,
+        ...(prompterTrackId !== undefined ? { prompterTrackId } : null),
       };
     }
     case 'restoreArrangement': {
@@ -978,6 +1044,9 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // Restaurar el activo de antes: el borrado pudo reasignarlo, y sin esto el
       // inverso no era exacto (te dejaba en otro arrangement al deshacer).
       project.activeArrangementId = cmd.activeWas;
+      if (cmd.prompterTrackId !== undefined && project.playlistTracks[cmd.prompterTrackId]) {
+        project.prompterTrackId = cmd.prompterTrackId;
+      }
       return { type: 'removeArrangement', arrangementId: cmd.arrangement.id };
     }
     case 'patchArrangement': {
@@ -1279,13 +1348,32 @@ export function applyCommand(project: Project, cmd: Command): Command {
 
     case 'registerSample': {
       assertIdNuevo(project.samples[cmd.sample.id] !== undefined, 'sample', cmd.sample.id);
+      if (cmd.transcript !== undefined) {
+        assertTranscriptDe(cmd.transcript, cmd.sample.id);
+        // Una transcripción huérfana que ya viviera en esa clave (un merge de la
+        // sala) no se pisa en silencio: el inverso no podría devolverla.
+        assertIdNuevo(
+          project.transcripts?.[cmd.sample.id] !== undefined,
+          'transcripción',
+          cmd.sample.id,
+        );
+      }
       project.samples[cmd.sample.id] = cmd.sample;
+      if (cmd.transcript !== undefined) {
+        transcriptsOf(project)[cmd.sample.id] = cmd.transcript;
+      }
       return { type: 'unregisterSample', sampleId: cmd.sample.id };
     }
     case 'unregisterSample': {
       const sample = must(project.samples[cmd.sampleId], `sample ${cmd.sampleId}`);
       delete project.samples[cmd.sampleId];
-      return { type: 'registerSample', sample };
+      // La letra es del sample: sin él no hay audio que leer, y una transcripción
+      // huérfana viajaría en cada .orbit sin que nada la pintara. Se va con el
+      // sample y el inverso la trae de vuelta en el MISMO paso de undo (el mismo
+      // patrón que `restorePlaylistTrack` con los clips de la pista).
+      const transcript = project.transcripts?.[cmd.sampleId];
+      if (transcript !== undefined) delete project.transcripts[cmd.sampleId];
+      return { type: 'registerSample', sample, ...(transcript !== undefined ? { transcript } : null) };
     }
     case 'patchSample': {
       const sample = must(project.samples[cmd.sampleId], `sample ${cmd.sampleId}`);
@@ -1295,6 +1383,32 @@ export function applyCommand(project: Project, cmd: Command): Command {
         patch: pickOld(sample, cmd.patch),
       };
       applyPatch(sample, cmd.patch);
+      return inverse;
+    }
+
+    // Transcripciones y teleprompter
+    case 'setTranscript': {
+      if (cmd.transcript !== null) {
+        assertTranscriptDe(cmd.transcript, cmd.sampleId);
+        // Letra de un sample que no existe = letra que nadie puede leer, y que
+        // la poda del formato tiraría al volver a abrir. Se rechaza aquí con su
+        // nombre. Quitar (`null`), en cambio, siempre se puede: es como se limpia
+        // una huérfana que llegara por un merge.
+        must(project.samples[cmd.sampleId], `sample ${cmd.sampleId}`);
+      }
+      const pool = transcriptsOf(project);
+      const old = pool[cmd.sampleId] ?? null;
+      if (cmd.transcript === null) delete pool[cmd.sampleId];
+      else pool[cmd.sampleId] = cmd.transcript;
+      return { type: 'setTranscript', sampleId: cmd.sampleId, transcript: old };
+    }
+    case 'setPrompterTrack': {
+      if (cmd.trackId !== null) must(project.playlistTracks[cmd.trackId], `pista ${cmd.trackId}`);
+      const inverse: Command = { type: 'setPrompterTrack', trackId: project.prompterTrackId ?? null };
+      // `null` QUITA el campo en vez de guardar un null: ausente es "ninguna", y
+      // así poner y deshacer deja el .orbit byte a byte como estaba.
+      if (cmd.trackId === null) delete project.prompterTrackId;
+      else project.prompterTrackId = cmd.trackId;
       return inverse;
     }
 

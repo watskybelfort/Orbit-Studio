@@ -500,6 +500,47 @@ export interface SampleRef {
   duration: number;
 }
 
+// ── Transcripciones (letra + teleprompter) ───────────────────────────────────
+
+/**
+ * Una palabra transcrita de un sample (la devuelve Whisper, la corrige la mano).
+ *
+ * Los tiempos van en SEGUNDOS DEL SAMPLE y no en beats ni en segundos del clip:
+ * la transcripción es del audio, no de dónde está colocado. Así un sample usado
+ * en tres clips (desplazados, recortados, estirados) comparte una sola letra, y
+ * mover un clip o cambiar el tempo no obliga a tocarla. La conversión a beats
+ * de la canción la hace `model/lyrics.ts`, con la misma relación que el motor.
+ */
+export interface TranscriptWord {
+  text: string;
+  /** Segundos desde el inicio del SAMPLE (no del clip). */
+  start: number;
+  end: number;
+  /** Salto de línea DESPUÉS de esta palabra (las líneas del teleprompter). */
+  br?: boolean;
+}
+
+export interface Transcript {
+  sampleId: Id;
+  /** Código ISO del idioma detectado/forzado ('es', 'en'…), opcional. */
+  language?: string;
+  /** Qué modelo la produjo ('whisper-small'…), informativo. */
+  model?: string;
+  words: TranscriptWord[];
+}
+
+/**
+ * Topes de una transcripción. Llega por la sala y por el disco, y se recorre
+ * entera en cada frame del teleprompter: sin techo, un comando con un millón de
+ * palabras congelaría a todos los de la sala. 20000 palabras son ~2 horas de
+ * habla continua, muy por encima de cualquier toma de voz.
+ */
+export const MAX_TRANSCRIPT_WORDS = 20000;
+/** Una palabra de 200 caracteres ya no es una palabra: es basura o un pegado. */
+export const MAX_TRANSCRIPT_WORD_CHARS = 200;
+/** `language` y `model` son etiquetas cortas; el tope es solo para no cargar texto libre. */
+export const MAX_TRANSCRIPT_TAG_CHARS = 64;
+
 // ── Proyecto ─────────────────────────────────────────────────────────────────
 
 export interface TimeSig {
@@ -568,4 +609,17 @@ export interface Project {
   mixer: MixerTrack[];
 
   samples: Record<Id, SampleRef>;
+  /**
+   * Transcripciones de los samples (letra con tiempos), por id de sample. Aditivo
+   * —un `.orbit` anterior no lo trae y abre sin letra— y dependiente: una
+   * transcripción cuyo sample ya no existe se poda al cargar, y quitar un sample
+   * se la lleva (y el undo la devuelve). Ver `model/lyrics.ts`.
+   */
+  transcripts: Record<Id, Transcript>;
+  /**
+   * Pista de playlist que lee el teleprompter. Ausente = ninguna. Si la pista
+   * desaparece (se borra, o se borra su arrangement) el campo se quita, y el
+   * undo de ese borrado lo devuelve.
+   */
+  prompterTrackId?: Id;
 }

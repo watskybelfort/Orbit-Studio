@@ -6,6 +6,7 @@ import { normalizeKeymap } from './model/keymap';
 import { BEND_MAX } from './model/paramref';
 import { normalizeSlicePoints } from './model/slices';
 import { normalizeProjectInputRoutes } from './model/input-routing';
+import { normalizeProjectTranscripts } from './model/lyrics';
 import { adoptProjectPools, nullPool } from './model/entity-id';
 import { findProjectProblems, keepExistingIds } from './model/project-validate';
 
@@ -168,6 +169,13 @@ export function parseProject(json: string): Project {
   p.inputRoutes ??= nullPool();
   p.inputRouteOrder ??= [];
   normalizeProjectInputRoutes(p);
+  // Letra de los audios y pista del teleprompter: aditivos. Un .orbit anterior
+  // abre sin letra y sin teleprompter. Las que vengan se sanean aquí —una mal
+  // formada o huérfana se cae ella sola, y un `prompterTrackId` a una pista que
+  // no existe se quita—; va después de `samples` y `playlistTracks` porque
+  // comprueba contra los dos. Ver `model/lyrics.ts`.
+  p.transcripts ??= nullPool();
+  normalizeProjectTranscripts(p);
   // Cortes del Slicer: llegan del disco sin garantías (archivo tocado a mano,
   // versión futura) y el motor los usa tal cual, así que se sanean una vez aquí.
   for (const channel of Object.values(p.channels ?? {})) {

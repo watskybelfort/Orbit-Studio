@@ -744,6 +744,8 @@ export function describeCommand(cmd: Command): string {
     case 'registerSample': return `Sample "${cmd.sample.name}"`;
     case 'unregisterSample': return 'Quitar sample';
     case 'patchSample': return 'Renombrar sample';
+    case 'setTranscript': return cmd.transcript ? 'Editar letra' : 'Quitar letra';
+    case 'setPrompterTrack': return cmd.trackId ? 'Pista del teleprompter' : 'Quitar teleprompter';
     case 'batch': return cmd.label ?? `${cmd.commands.length} cambios`;
   }
 }

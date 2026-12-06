@@ -53,7 +53,17 @@ const POOL_A_ENTIDAD: Record<string, Entidad> = {
   lfos: 'lfo',
   inputRoutes: 'inputRoute',
   samples: 'sample',
+  transcripts: 'transcript',
 };
+
+/**
+ * Pools cuyas ENTRADAS no tumban el archivo si están mal: `parseProject` las poda
+ * después (`normalizeProjectTranscripts`). Una transcripción es dato del usuario
+ * —la letra de una toma— y una palabra con tiempos del revés no puede dejar sin
+ * abrir la canción entera: se cae esa transcripción, no el proyecto. El pool en sí
+ * sí se exige que sea un mapa, como todos.
+ */
+const POOLS_SANEADOS: ReadonlySet<string> = new Set(['transcripts']);
 
 /** Listas de orden que el motor recorre por posición. */
 const ORDER_FIELDS = [
@@ -127,6 +137,7 @@ export function findProjectProblems(project: Record<string, unknown>): ParseProb
       continue;
     }
     const entidad = POOL_A_ENTIDAD[poolName];
+    if (POOLS_SANEADOS.has(poolName)) continue;
     for (const [id, value] of Object.entries(pool as Record<string, unknown>)) {
       const problema =
         entidad === undefined
