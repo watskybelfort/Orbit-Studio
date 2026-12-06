@@ -4,6 +4,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'workspace', label: 'Escritorio', description: 'Elige cómo se abren y se recuerdan tus ventanas.', keywords: 'espacio trabajo ventanas disposición recordar guardar restaurar semáforo mac windows botones enfoque compacto zen paneles' },
   { id: 'devices', label: 'Audio y MIDI', description: 'Configura tu micro, entradas de audio y controladores.', keywords: 'micrófono dispositivo grabación escuchar monitor ganancia rutas canales teclado midi velocidad curva pitch latencia calibración loopback cuantización mandos' },
   { id: 'plugins', label: 'Plugins', description: 'Conecta galerías para encontrar instrumentos y efectos.', keywords: 'galería complementos instrumentos efectos instalar fuentes confianza firma' },
+  { id: 'ai', label: 'IA local', description: 'Modelos que transcriben letras y separan stems en este equipo, sin subir nada.', keywords: 'transcribir transcripción letra letras teleprompter whisper voz vocal stems separar separación demucs htdemucs modelo modelos descargar borrar idioma ia inteligencia artificial privacidad local offline batería kick hihat 808 bajo melodía' },
   { id: 'updates', label: 'Actualizaciones', description: 'Decide si quieres recibir avisos de nuevas versiones.', keywords: 'actualizar versión release avisos novedades descargar' },
 ] as const;
 

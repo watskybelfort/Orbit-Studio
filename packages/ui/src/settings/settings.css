@@ -715,3 +715,99 @@
   background: var(--accent);
   transition: width 60ms linear;
 }
+
+/* ── IA local ── */
+
+/* Una ficha por modelo: nombre y estado arriba, para qué sirve, tamaño y
+   licencia (lo que se decide antes de bajar cientos de MB) y las acciones. */
+.ai-model {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  max-width: 560px;
+}
+
+.ai-model__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-model__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-model__status {
+  padding: 0 7px;
+  font-size: 10px;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Instalado = verde de medidor (el mismo «todo bien» que la firma aceptada). */
+.ai-model__status.installed {
+  color: var(--meter);
+  border-color: var(--meter);
+}
+
+.ai-model__status.downloading {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ai-model__status.partial {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.ai-model__purpose,
+.ai-model__meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.ai-model__meta {
+  font-size: 11px;
+}
+
+.ai-model__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ai-model__actions:empty {
+  display: none;
+}
+
+.ai-progress {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ai-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+/* «Small · más preciso (sin descargar)» no cabe en los 200 px de set-select. */
+.ai-select {
+  max-width: 280px;
+}

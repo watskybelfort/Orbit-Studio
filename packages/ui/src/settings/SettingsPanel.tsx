@@ -7,11 +7,13 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
 import { InputSection } from './InputSection';
 import { MidiSection } from './MidiSection';
 import { UpdateSection } from './UpdateSection';
 import { findSettingsSections, type SettingsSectionId } from './settings-catalog';
+import { consumeSettingsRequest, useSettingsNav } from './settings-nav';
 
 import {
   commitAppearance,
@@ -103,6 +105,17 @@ export function SettingsPanel() {
   const sections = findSettingsSections(query);
   const currentSection = sections.find((s) => s.id === section) ?? sections[0];
   const visibleSection = currentSection?.id;
+  const requestedSection = useSettingsNav((s) => s.requested);
+
+  // Otra ventana pidió abrir Ajustes en una sección (p. ej. stems → IA local):
+  // se va ahí, se limpia la búsqueda para que no la esconda y se consume el
+  // pedido para que el próximo «Ajustes» desde el menú abra lo de siempre.
+  useEffect(() => {
+    if (!requestedSection) return;
+    setSection(requestedSection);
+    setQuery('');
+    consumeSettingsRequest();
+  }, [requestedSection]);
 
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
@@ -578,6 +591,11 @@ export function SettingsPanel() {
       {visibleSection === 'plugins' && (
         <section className="settings-section" aria-label="Plugins">
           <GallerySection />
+        </section>
+      )}
+      {visibleSection === 'ai' && (
+        <section className="settings-section" aria-label="IA local">
+          <AiSection />
         </section>
       )}
       {visibleSection === 'updates' && (
