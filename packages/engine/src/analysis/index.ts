@@ -17,6 +17,7 @@ export {
 export { analyzeAudio, analyzeStereo, estimateKey, estimateTempo } from './audio';
 export { countAttacks, onsetEnvelope, type OnsetEnvelope, type OnsetOptions } from './onset';
 export { detectTempo, type TempoOptions } from './tempo';
+export { splitDrums, type DrumSplit, type DrumSplitOptions } from './drum-split';
 export {
   camelotOf,
   chromagram,

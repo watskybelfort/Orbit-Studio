@@ -50,6 +50,7 @@ export {
   onsetEnvelope,
   countAttacks,
   detectTempo,
+  splitDrums,
   chromagram,
   tonalProfile,
   keyFromProfile,
@@ -72,6 +73,8 @@ export {
   type TempoCandidate,
   type TempoEstimate,
   type TempoOptions,
+  type DrumSplit,
+  type DrumSplitOptions,
 } from './analysis';
 export {
   correctPitch,
