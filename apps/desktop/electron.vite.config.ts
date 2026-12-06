@@ -23,8 +23,18 @@ export default defineConfig({
     build: {
       outDir: 'out/main',
       rollupOptions: {
+        // El worker de IA es una entrada propia: corre en un worker_thread y
+        // el main lo arranca por ruta (`out/main/ai-worker.js`).
+        input: {
+          index: r('src/main/index.ts'),
+          'ai-worker': r('src/main/ai/ai-worker.ts'),
+        },
         // Dependencias nativas opcionales de ws: no existen y no hacen falta.
-        external: ['bufferutil', 'utf-8-validate'],
+        // La IA local NO se empaqueta en el bundle: onnxruntime-node trae
+        // binarios nativos (.node + DLL) y transformers.js los carga por ruta,
+        // así que viajan como `dependencies` de la app (electron-builder las
+        // copia y desempaqueta del asar lo nativo).
+        external: ['bufferutil', 'utf-8-validate', '@huggingface/transformers', 'onnxruntime-node', 'sharp'],
       },
     },
   },

@@ -14,6 +14,19 @@ files:
   - out/**
   - resources/**
   - package.json
+  # IA local (transcripción y stems): `onnxruntime-node` y `transformers.js`
+  # van como dependencias de la app, fuera del bundle, porque cargan binarios
+  # nativos por ruta. onnxruntime-node trae los de TODAS las plataformas
+  # (~290 MB); este instalador es Windows x64 y solo lleva los suyos (~64 MB).
+  # onnxruntime-web (141 MB) no se usa en Node: transformers.node.mjs ya trae
+  # dentro lo poco que importa de él.
+  - "!**/node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**"
+  - "!**/node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
+  - "!**/node_modules/onnxruntime-web/**"
+# Lo nativo no se puede cargar desde dentro del asar.
+asarUnpack:
+  - "**/node_modules/onnxruntime-node/bin/**"
+  - "**/node_modules/@img/**"
 extraResources:
   - from: ../../packages/sound-library/factory
     to: sound-library

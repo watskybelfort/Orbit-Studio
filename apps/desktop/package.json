@@ -17,5 +17,9 @@
     "@orbit/engine": "*",
     "@orbit/server": "*",
     "@orbit/ui": "*"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "onnxruntime-node": "1.30.0"
   }
 }

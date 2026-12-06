@@ -29,6 +29,7 @@ import {
   withRememberedProjectDir,
 } from './project-dirs';
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write';
+import { registerAiIpc } from './ai/ai-host';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
 import { SETTINGS_LOCKED, isAllowedServerHost, requiresNetworkConfirmation } from './settings-guard';
@@ -1897,6 +1898,7 @@ if (!gotLock) {
     installCsp();
     installPermissionHandlers();
     registerIpc();
+    registerAiIpc({ userData: app.getPath('userData'), workerPath: join(__dirname, 'ai-worker.js') });
     startClaudeBridge();
     createWindow();
     app.on('activate', () => {

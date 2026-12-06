@@ -94,6 +94,23 @@ interface JournalRead {
   routes: { index: number; name: string; left: ArrayBuffer; right: ArrayBuffer }[];
 }
 
+type OrbitAiModelId = 'whisper-small' | 'whisper-base' | 'htdemucs';
+
+interface OrbitAiModelStatus {
+  id: OrbitAiModelId;
+  installed: boolean;
+  bytesPresent: number;
+  bytesTotal: number;
+}
+
+interface OrbitAiModel extends OrbitAiModelStatus {
+  label: string;
+  purpose: string;
+  license: string;
+  repo: string;
+  downloading: boolean;
+}
+
 interface OrbitApi {
   /** Ficha de la app (version real, Electron/Chrome/Node) para el "Acerca de". */
   readonly app: {
@@ -306,6 +323,34 @@ interface OrbitApi {
     clear(): Promise<void>;
     /** Pendiente de una sesión anterior, o null si no hay nada que recuperar. */
     check(): Promise<{ json: string; mtimeMs: number } | null>;
+  };
+  /**
+   * IA local (Whisper + HT-Demucs). Todo corre en esta máquina: el main baja
+   * los modelos fijados por hash a userData/models y los ejecuta en un worker.
+   */
+  readonly ai: {
+    /** Catálogo con lo que hay instalado y lo que ocupa. */
+    models(): Promise<OrbitAiModel[]>;
+    /** Descarga (o termina de descargar) un modelo; resuelve con su estado. */
+    download(id: OrbitAiModelId): Promise<OrbitAiModelStatus>;
+    cancelDownload(id: OrbitAiModelId): Promise<boolean>;
+    remove(id: OrbitAiModelId): Promise<OrbitAiModelStatus>;
+    onDownloadProgress(cb: (p: { id: OrbitAiModelId; bytesDone: number; bytesTotal: number; file: string }) => void): () => void;
+    /** Transcribe PCM mono a 16 kHz; palabras con tiempos en segundos. */
+    transcribe(req: {
+      jobId: string;
+      model: 'whisper-small' | 'whisper-base';
+      language: string | null;
+      pcm: Float32Array;
+    }): Promise<{ language: string | null; model: OrbitAiModelId; words: { text: string; start: number; end: number }[] }>;
+    /** Separa una mezcla estéreo a 44.1 kHz en batería / bajo / resto / voz. */
+    separate(req: {
+      jobId: string;
+      left: Float32Array;
+      right: Float32Array;
+    }): Promise<Record<'drums' | 'bass' | 'other' | 'vocals', [Float32Array, Float32Array]>>;
+    cancel(jobId: string): Promise<boolean>;
+    onProgress(cb: (p: { jobId: string; fraction: number }) => void): () => void;
   };
   readonly debug: {
     /** Solo QA: siempre-encima para capturas (el main solo lo atiende con ORBIT_DEBUG_PORT). */
