@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AI_MODELS, isAllowedModelHost, modelFileUrl } from '../src/main/ai/model-catalog';
 import { createModelStore } from '../src/main/ai/model-store';
-import { normalizeWords, overlapWindow, windowCuts } from '../src/main/ai/inference';
+import { normalizeWords, overlapWindow, rmsOf, SILENCE_RMS, transcribe, windowCuts } from '../src/main/ai/inference';
 import { checkJobId, checkPcm, isAiLanguage } from '../src/main/ai/ai-guards';
 
 describe('catálogo de modelos', () => {
@@ -200,6 +200,22 @@ describe('troceo y palabras de Whisper', () => {
       { text: 'mundo', start: 28.8, end: 28.8 },
       { text: 'fin', start: 30, end: 30 },
     ]);
+  });
+});
+
+describe('silencio', () => {
+  it('una ventana muda no llega a Whisper (no se cargan ni los modelos)', async () => {
+    // Si llegara, cargaría transformers.js con una carpeta de modelos que no
+    // existe y la llamada fallaría: que resuelva vacío prueba que se saltó.
+    const res = await transcribe('C:/no-existe', 'whisper-base', new Float32Array(16000 * 3), { language: 'es' }).catch((e: Error) => e);
+    expect(res).not.toBeInstanceOf(Error);
+    expect((res as { words: unknown[] }).words).toEqual([]);
+  });
+  it('el umbral deja pasar una voz baja y corta el ruido de fondo', () => {
+    const voz = new Float32Array(1600).map((_, i) => 0.02 * Math.sin(i / 3)); // ≈ -37 dBFS
+    const ruido = new Float32Array(1600).map((_, i) => 0.0005 * Math.sin(i * 7)); // ≈ -69 dBFS
+    expect(rmsOf(voz)).toBeGreaterThan(SILENCE_RMS);
+    expect(rmsOf(ruido)).toBeLessThan(SILENCE_RMS);
   });
 });
 

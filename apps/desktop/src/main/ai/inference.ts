@@ -138,13 +138,31 @@ export function normalizeWords(
   return out;
 }
 
+/**
+ * RMS por debajo del cual una ventana se da por silencio y NO se manda a
+ * Whisper. Con silencio el modelo alucina frases enteras («buena idea. de
+ * la…», medido con 2 s de ceros en la app empaquetada): es un defecto
+ * conocido de Whisper, y en una toma de voz los tramos sin cantar son
+ * justo los que más hay. -50 dBFS deja pasar un susurro y corta el ruido de
+ * fondo de una habitación.
+ */
+export const SILENCE_RMS = 10 ** (-50 / 20);
+
+/** RMS de un tramo. Exportada para test. */
+export function rmsOf(pcm: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < pcm.length; i++) sum += pcm[i]! * pcm[i]!;
+  return Math.sqrt(sum / Math.max(1, pcm.length));
+}
+
 export async function transcribe(
   modelRoot: string,
   model: AiModelId,
   pcm: Float32Array,
   opts: TranscribeOptions,
 ): Promise<TranscribeResult> {
-  const asr = await loadWhisper(modelRoot, model);
+  // Perezoso: un audio todo en silencio no paga los ~600 MB de cargar Whisper.
+  let asr: AsrPipeline | null = null;
   const cuts = windowCuts(pcm, WHISPER_RATE);
   const total = pcm.length / WHISPER_RATE;
   const words: WordStamp[] = [];
@@ -154,6 +172,11 @@ export async function transcribe(
     const from = cuts[i]!;
     const to = cuts[i + 1]!;
     const slice = pcm.subarray(from, to);
+    if (rmsOf(slice) < SILENCE_RMS) {
+      opts.onProgress?.(to / pcm.length);
+      continue;
+    }
+    asr ??= await loadWhisper(modelRoot, model);
     const out = await asr(slice, {
       return_timestamps: 'word',
       task: 'transcribe',
