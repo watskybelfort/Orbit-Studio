@@ -110,6 +110,18 @@
   diálogos de archivo; watcher de carpetas del usuario para el browser.
 - La opción semáforo Mac la dibuja `packages/ui/src/shell/TitleBar.tsx`; el
   main solo ejecuta minimize/maximize/close.
+- `src/main/ai/`: IA local (transcripción y stems). `model-catalog.ts` fija
+  cada modelo archivo a archivo (revisión, tamaño, sha256); `model-store.ts`
+  los baja a `userData/models` solo desde hosts de Hugging Face y con escritura
+  atómica; `inference.ts` ejecuta Whisper (transformers.js) y HT-Demucs
+  (onnxruntime-node) sobre PCM en Float32Array, dentro de `ai-worker.ts`, un
+  `worker_thread` para no congelar el IPC del main. Son las únicas
+  `dependencies` de la app: llevan binarios nativos que se cargan por ruta, así
+  que van fuera del bundle (externals de electron-vite) y electron-builder las
+  copia con solo los binarios win32-x64, desempaquetados del asar. El renderer
+  decodifica y remuestrea (`decodeAudioData` a 16 kHz / 44.1 kHz), parte la
+  batería con `splitDrums` de engine en un worker y mete el resultado por el
+  bus de comandos.
 
 ### `apps/server`
 - Node + `ws` + y-websocket protocol: rooms por código, persistencia snapshot

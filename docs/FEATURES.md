@@ -390,6 +390,20 @@ sin efectos sigue por el camino rápido de siempre, bit a bit idéntico.
 | **Sonidos nuevos por beat**: presets de Prisma/Nova y Orbit Sub con macros y perillas movidas dentro de rangos seguros, empujadas por el brillo y la suciedad del perfil | v3.18 |
 | Recomponer **una sola parte** (otra melodía, otro bajo) con o sin sonido nuevo, sin tocar el resto | v3.18 |
 
+## 13 ter. Letras, teleprompter y stems — IA local (v3.18)
+
+Todo corre en el equipo: el main baja los modelos UNA vez desde Hugging Face
+(revisión fijada, tamaño y sha256 verificados) a la carpeta de datos de la app
+y los ejecuta con onnxruntime en un worker. El audio no sale de la máquina.
+
+| Función | Versión |
+|---|---|
+| **Transcribir los audios** (menú de la pista → «Transcribir letra»): Whisper small (250 MB, preciso) o base (77 MB, rápido), idioma forzado o automático, con el **tiempo de cada palabra**; la letra se corta en líneas sola (pausas, puntuación, ≤ 8 palabras) y se guarda en el proyecto por sample — viaja en el `.orbit`, por la colaboración y con Ctrl+Z | v3.18 |
+| **Teleprompter** (ventana propia): lee la letra de UNA pista —se elige arriba o **arrastrando la cabecera de la pista** encima— y la coloca en el tiempo de la canción con la misma relación que el motor: si mueves, recortas o estiras el clip, la letra se recoloca sola. La línea que suena se ilumina y se centra, palabra a palabra; clic en una palabra salta ahí | v3.18 |
+| **Corregir la letra en el sitio**: doble clic en una línea para reescribirla (reparte su tiempo entre las palabras nuevas), partir y unir líneas, adelantar/atrasar una línea 0.1 s, y «Ver toda la letra» para pegarla entera | v3.18 |
+| **Separar stems** (menú de la pista → «Separar stems…»): HT-Demucs saca voz, melodía, 808/bajo y batería; la batería se parte además en **kick, snare/clap y hi-hats** con máscaras STFT que suman la batería exacta. Cada stem sale en su pista debajo de la de origen con los clips en el mismo sitio (offset, recorte, stretch, pitch, fundidos), por la misma pista de mixer; el original queda muteado para comparar, los stems vacíos no crean pista y todo es un solo Ctrl+Z | v3.18 |
+| **Ajustes → IA local**: estado de cada modelo, descargar/cancelar/borrar, modelo e idioma de transcripción | v3.18 |
+
 ## 14. Apariencia y temas
 
 | Función | Versión |
