@@ -81,6 +81,8 @@ export function StudioNavigation() {
             <option value="audioEditor">Editor de audio · recortar y afinar</option>
             <option value="liveView">Vista Live · lanzar escenas (F8)</option>
             <option value="composer">Compositor · un beat entero por partes</option>
+            <option value="prompter">Teleprompter · la letra al ritmo del audio</option>
+            <option value="stems">Separar stems · kick, 808, hats, voz…</option>
           </optgroup>
           <optgroup label="Analizar y colaborar">
             <option value="scope">Scope · ver la señal</option>

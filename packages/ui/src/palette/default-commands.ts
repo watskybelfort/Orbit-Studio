@@ -50,6 +50,8 @@ const WINDOWS: { id: WindowId; title: string; shortcut?: string }[] = [
   { id: 'audioEditor', title: 'Editor de audio' },
   { id: 'collab', title: 'Colaboración' },
   { id: 'composer', title: 'Compositor de beats' },
+  { id: 'prompter', title: 'Teleprompter (letra al ritmo del audio)' },
+  { id: 'stems', title: 'Separar stems' },
   { id: 'export', title: 'Exportar' },
   { id: 'settings', title: 'Ajustes', shortcut: 'F10' },
 ];

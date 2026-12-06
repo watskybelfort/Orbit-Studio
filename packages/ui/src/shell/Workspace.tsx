@@ -15,6 +15,8 @@ import { HistoryPanel } from '../editors/history';
 import { LfoPanel } from '../editors/lfo';
 import { ProjectInfo } from '../editors/project-info';
 import { ComposerPanel } from '../composer/ComposerPanel';
+import { Prompter } from '../editors/prompter';
+import { StemsPanel } from '../editors/stems';
 import { LiveView } from '../editors/live';
 import { PianoRoll } from '../editors/pianoroll';
 import { Mixer } from '../editors/mixer';
@@ -70,6 +72,12 @@ export function Workspace() {
       </InternalWindow>
       <InternalWindow id="composer" title="Compositor de beats" minW={460} minH={420}>
         <ComposerPanel />
+      </InternalWindow>
+      <InternalWindow id="prompter" title="Teleprompter" minW={360} minH={280}>
+        <Prompter />
+      </InternalWindow>
+      <InternalWindow id="stems" title="Separar stems" minW={380} minH={360}>
+        <StemsPanel />
       </InternalWindow>
       <InternalWindow id="projectInfo" title="Info del proyecto" minW={380} minH={300}>
         <ProjectInfo />

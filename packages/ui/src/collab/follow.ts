@@ -34,6 +34,7 @@ const EDITOR_WINDOWS: WindowId[] = [
   'liveView',
   'scope',
   'graph',
+  'prompter',
 ];
 
 /** Nombre visible de cada editor (para el aviso y la lista de conectados). */
@@ -48,6 +49,7 @@ export const EDITOR_LABELS: Record<string, string> = {
   liveView: 'la vista Live',
   scope: 'el Scope',
   graph: 'el enrutado',
+  prompter: 'el teleprompter',
 };
 
 /** Cada cuánto se publica la vista como mucho (los medidores van a ~20 fps). */

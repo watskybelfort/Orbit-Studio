@@ -613,6 +613,8 @@ export function MenuBar() {
       windowItem('liveView', 'Vista Live', <IconLive />, 'F8'),
       windowItem('mixer', 'Mixer', <IconMixer />, 'F9'),
       windowItem('composer', 'Compositor de beats', <IconPattern />),
+      windowItem('prompter', 'Teleprompter', <IconTrack kind="vocal" />),
+      windowItem('stems', 'Separar stems', <IconWave />),
       { label: 'Sonido', heading: true },
       windowItem('nova', 'Orbit Nova', <IconTrack kind="keys" />),
       windowItem('prisma', 'Orbit Prisma', <IconTrack kind="synth" />),

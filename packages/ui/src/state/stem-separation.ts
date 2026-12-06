@@ -229,6 +229,6 @@ export async function runStemSeparation(): Promise<boolean> {
 export async function cancelStemSeparation(): Promise<void> {
   const { jobId } = useStems.getState();
   if (!jobId) return;
-  useStems.setState({ jobId: null, phase: 'idle', fraction: 0, error: 'Separación cancelada.' });
+  useStems.setState({ jobId: null, phase: 'idle', fraction: 0, error: null, notice: 'Separación cancelada: no se añadió nada.' });
   await globalThis.window?.orbit?.ai.cancel(jobId);
 }

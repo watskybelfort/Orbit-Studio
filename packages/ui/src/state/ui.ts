@@ -21,7 +21,9 @@ export type WindowId =
   | 'audioEditor'
   | 'liveView'
   | 'graph'
-  | 'composer';
+  | 'composer'
+  | 'prompter'
+  | 'stems';
 
 export interface WindowState {
   open: boolean;
@@ -107,6 +109,8 @@ const defaultWindows: Record<WindowId, WindowState> = {
   liveView: { open: false, x: 200, y: 120, w: 560, h: 420, z: 1 },
   graph: { open: false, x: 160, y: 100, w: 860, h: 520, z: 1 },
   composer: { open: false, x: 280, y: 70, w: 560, h: 640, z: 1 },
+  prompter: { open: false, x: 300, y: 60, w: 620, h: 560, z: 1 },
+  stems: { open: false, x: 340, y: 110, w: 460, h: 540, z: 1 },
 };
 
 /** Todos los editores, en runtime (para validar lo que venga de settings.json). */

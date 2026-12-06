@@ -70,6 +70,9 @@ import { liveRecordingView, useRecorderStore } from '../../state/recorder';
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeLaneCount, takeLaneCountCompact, takeRows } from '../../state/take-stack';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
+import { audioSamplesOfTrack, transcribeTrack } from '../../state/transcription';
+import { prepareStemSource } from '../../state/stem-separation';
+import { TRACK_DRAG_MIME } from '../prompter/track-drag';
 import { defaultTrackColor, TRACK_COLOR_PRESETS } from '../../theme/track-palette';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
@@ -2606,6 +2609,19 @@ function TrackHeader({ track }: TrackHeaderProps) {
 
   const clipCount = bounceableClipsOfTrack(track.id).length;
   const frozen = frozenClipOfTrack(track.id) !== undefined;
+  const audioSamples = audioSamplesOfTrack(project, track.id);
+  const untranscribed = audioSamples.filter((id) => !project.transcripts[id]).length;
+  const isPrompterSource = project.prompterTrackId === track.id;
+
+  // El teleprompter lee de UNA pista: elegirla es un comando (viaja en el
+  // .orbit y tiene undo), y abrir la ventana va con ello porque nadie elige
+  // la pista del teleprompter para no mirarlo.
+  const readInPrompter = () => {
+    if (!isPrompterSource) {
+      store.dispatch({ type: 'setPrompterTrack', trackId: track.id }, { label: `Teleprompter: «${track.name}»` });
+    }
+    useUiStore.getState().openWindow('prompter');
+  };
   const trackClips = useMemo(
     () => Object.values(project.clips).filter((c) => c.playlistTrackId === track.id),
     [project, track.id],
@@ -2766,8 +2782,13 @@ function TrackHeader({ track }: TrackHeaderProps) {
       ) : (
         <button
           className="pl-track-name"
-          title="Doble clic para renombrar · clic derecho: menú de pista"
+          title="Doble clic para renombrar · clic derecho: menú de pista · arrástrala al Teleprompter para leer su letra"
           onDoubleClick={() => setEditing(true)}
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(TRACK_DRAG_MIME, track.id);
+            e.dataTransfer.effectAllowed = 'link';
+          }}
         >
           {track.name}
         </button>
@@ -3038,6 +3059,49 @@ function TrackHeader({ track }: TrackHeaderProps) {
             }}
           >
             {frozen ? 'Descongelar pista' : 'Congelar pista'}
+          </button>
+          <div className="param-menu-sep" />
+          <button
+            className="param-menu-item"
+            disabled={audioSamples.length === 0}
+            title={
+              audioSamples.length === 0
+                ? 'Esta pista no tiene audio que transcribir'
+                : 'Saca la letra de sus audios con el tiempo de cada palabra (IA local) y la abre en el teleprompter'
+            }
+            onClick={() => {
+              setMenu(null);
+              readInPrompter();
+              void transcribeTrack(track.id, { force: untranscribed === 0 });
+            }}
+          >
+            {untranscribed > 0 || audioSamples.length === 0 ? 'Transcribir letra' : 'Volver a transcribir letra'}
+          </button>
+          <button
+            className="param-menu-item"
+            title="El teleprompter lee la letra de esta pista, al ritmo de donde están sus clips"
+            onClick={() => {
+              setMenu(null);
+              readInPrompter();
+            }}
+          >
+            {isPrompterSource ? 'Abrir el teleprompter' : 'Leer en el teleprompter'}
+          </button>
+          <button
+            className="param-menu-item"
+            disabled={audioSamples.length === 0}
+            title={
+              audioSamples.length === 0
+                ? 'Esta pista no tiene audio que separar'
+                : 'Separa su audio en voz, melodía, 808/bajo, kick, snare/clap y hi-hats (IA local)'
+            }
+            onClick={() => {
+              setMenu(null);
+              prepareStemSource(track.id);
+              useUiStore.getState().openWindow('stems');
+            }}
+          >
+            Separar stems…
           </button>
           <div className="param-menu-sep" />
           <button
