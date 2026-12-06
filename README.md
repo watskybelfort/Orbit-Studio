@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.17.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-4014%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v3.18.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-4313%20passing-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,21 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v3.18.0 — "letra y stems".** Orbit gana IA que corre **en tu equipo**, sin
+mandar el audio a ningún sitio. Clic derecho en una pista con voz →
+**«Transcribir letra»**: Whisper saca la letra con el tiempo de cada palabra y
+el **teleprompter** la va iluminando mientras suena, acomodada a donde está el
+clip (si lo mueves, recortas o estiras, la letra va con él). Se corrige ahí
+mismo: reescribir una línea, partirla, unirla o adelantarla. La misma pista se
+elige arrastrando su cabecera al teleprompter. Y **«Separar stems…»** parte un
+beat o un tema completo en **voz, melodía, 808/bajo, kick, snare/clap y
+hi-hats**, cada uno en su pista y alineado con el original, que queda muteado
+para comparar; todo en un Ctrl+Z. Los modelos (Whisper y HT-Demucs, MIT) se
+bajan una vez desde Ajustes → IA local. Además estrena el **compositor de
+beats**: un beat entero de trap, reggaetón, neo perreo, boom bap, techno o
+rave con cada parte en su canal, variantes de género, perfiles de estilo
+entrenados con tus beats y beats nuevos a partir de una referencia.
 
 **v3.17.0 — "donde quieras".** La Playlist deja de tener zonas muertas: **un
 clic en cualquier punto de la regla** coloca el playhead, y el arrastre en la

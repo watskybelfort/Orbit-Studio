@@ -49,6 +49,24 @@ no se probó en la app abierta.
 
 ---
 
+## Estado — 06-12-2026: v3.18.0
+
+**"Letra y stems".** IA local en el proceso principal (`apps/desktop/src/main/ai`):
+Whisper small/base con tiempos por palabra y HT-Demucs fp16, fijados por
+revisión + tamaño + sha256 y descargados solo desde Hugging Face; inferencia con
+onnxruntime-node en un `worker_thread`. Core guarda la letra por sample
+(`transcripts`, `setTranscript`, `prompterTrackId`) y `model/lyrics.ts` la lleva
+al tiempo de la canción con la misma relación que el kernel. Engine estrena
+`splitDrums` (kick/caja/hats por máscaras STFT que suman la entrada exacta). La
+UI añade el teleprompter, la ventana de separar stems (un batch de undo, original
+muteado) y Ajustes → IA local. Viaja también el compositor de beats con sus
+variantes de género. Verificado en la app y en el empaquetado: transcribe 12 s en
+13.6 s en frío, separa en 15 s, Ctrl+Z lo deshace entero; las ventanas en
+silencio ya no se mandan a Whisper (alucinaba). Red: **365 archivos / 4313
+tests**, typecheck, lint (38 CSS) y build limpios, golden sin tocar.
+
+---
+
 ## Estado — 19-11-2026: v3.17.0
 
 **"Donde quieras".** Encargo directo de edición y flujo. En la Playlist, la
