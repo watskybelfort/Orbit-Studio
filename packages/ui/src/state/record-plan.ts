@@ -234,8 +234,13 @@ export type RecordStartReason =
   | 'tras-lo-ultimo'
   /** El caret estaba dentro de un clip: después de ese clip. */
   | 'tras-el-clip'
-  /** El caret en un hueco vacío: manda el caret. */
+  /** El caret en un hueco vacío ENTRE clips: manda el caret. */
   | 'hueco'
+  /**
+   * El caret después de TODO lo de la pista (lo que deja Pausa justo al acabar
+   * una línea): el siguiente borde de rejilla desde el caret.
+   */
+  | 'tras-el-cursor'
   /** Modo cursor. */
   | 'cursor'
   /** Modo toma: el inicio de la región que se re-graba. */
@@ -310,6 +315,15 @@ export function planRecordStart(project: Project, opts: RecordStartOptions): Rec
   if (caret > EPS) {
     const under = clips.filter((clip) => contains(clip, caret));
     if (under.length === 0) {
+      const end = trackAudioEnd(project, opts.trackId) ?? 0;
+      if (caret >= end - EPS) {
+        // Pausa deja el caret justo detrás de la última línea (a un pelo del
+        // final, nunca en el compás): sin redondear, la toma entraba fuera de
+        // tiempo. Después de TODO lo de la pista no hay hueco que respetar, así
+        // que manda la rejilla, igual que tras Stop.
+        const start = snapUp(caret, opts.grid, opts.timeSig);
+        return { ...base, start, prerollFrom: preroll(start), stack: false, policy: 'continuar', reason: 'tras-el-cursor' };
+      }
       // Un hueco puesto a propósito (rellenar entre dos líneas): manda el caret.
       return { ...base, start: caret, prerollFrom: preroll(caret), stack: false, policy: 'continuar', reason: 'hueco' };
     }
@@ -370,8 +384,30 @@ export interface RecordTarget {
   commands: Command[];
 }
 
-/** El plan de voz que se aplica a la entrada implícita (inyectado: `vocal.ts`). */
-export type VocalPlanFn = (project: Project) => { trackId: Id; trackName: string; commands: Command[] };
+/**
+ * El plan de voz que se aplica a la entrada implícita (inyectado: `vocal.ts`).
+ * `mixerTrack` pide conservar el canal de mixer por el que ya entra el micro.
+ */
+export type VocalPlanFn = (
+  project: Project,
+  opts?: { mixerTrack?: number },
+) => { trackId: Id; trackName: string; commands: Command[] };
+
+/**
+ * El canal de mixer de la entrada implícita que hay que RESPETAR al convertirla
+ * en la ruta de «Voz», o undefined si se puede elegir uno libre.
+ *
+ * Se respeta cuando el usuario ya lo está usando de verdad: el monitor de
+ * entrada está encendido (se está oyendo por ese canal, con su cadena) o ese
+ * canal ya tiene efectos puestos. Sin ninguna de las dos, el canal 1 que trae
+ * la implícita de fábrica no es una elección y la voz va a su canal propio.
+ */
+export function implicitMixerToKeep(project: Project, route: ResolvedInputRoute): number | undefined {
+  const index = route.mixerTrack;
+  if (!(index > 0) || index >= project.mixer.length) return undefined;
+  const chain = project.mixer[index]?.slots.some((slot) => slot !== null) ?? false;
+  return route.monitor || chain ? index : undefined;
+}
 
 export interface RecordTargetContext {
   arrangementId: Id;
@@ -451,8 +487,12 @@ export function resolveRecordTarget(
   //    (monitor apagado, ganancia 1), quien grababa oyéndose dejaría de oírse
   //    al empezar la segunda toma. Misma regla que `addInputRoute` de
   //    `input-monitor.ts` al materializar la implícita.
+  //    Y si el micro ya entraba por un canal de mixer en uso (monitor
+  //    encendido o cadena puesta), la voz se queda en ESE canal: mudarla al
+  //    «Voz» la dejaría sin la cadena con la que se estaba oyendo.
   if (!route.routeId) {
-    const plan = ctx.vocalPlan(project);
+    const keep = implicitMixerToKeep(project, route);
+    const plan = ctx.vocalPlan(project, keep !== undefined ? { mixerTrack: keep } : undefined);
     const commands = plan.commands.map((cmd): Command =>
       cmd.type === 'addInputRoute'
         ? { ...cmd, route: { ...cmd.route, monitor: route.monitor, gain: route.gain } }
@@ -582,6 +622,18 @@ export function describeTakeStart(project: Project, plan: RecordStartPlan, caret
     const name = clip?.sampleId ? project.samples[clip.sampleId]?.name : undefined;
     return name ? `Toma en ${where}, tras «${name}».` : `Toma en ${where}, después de lo último de la pista.`;
   }
+  if (plan.reason === 'tras-el-cursor') return `Toma en ${where}, el siguiente borde de rejilla tras el cursor.`;
   if (plan.reason === 'toma') return `Nueva toma encima desde el ${where}.`;
   return null;
+}
+
+/**
+ * La línea corta junto al botón de grabar: «Próxima toma · compás 9 · Voz».
+ * Rodando, la toma entra donde suena (en vivo); sin entrada armada, lo dice.
+ */
+export function nextTakeCaption(plan: NextTake | null): string {
+  if (!plan) return 'Sin entrada armada';
+  const where = plan.target.exists ? plan.target.trackName : `${plan.target.trackName} (nueva)`;
+  if (plan.reason === 'vivo') return `Graba en vivo · ${where}`;
+  return `${plan.label} · ${where}`;
 }

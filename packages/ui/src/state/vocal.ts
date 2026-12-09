@@ -58,8 +58,13 @@ export interface VocalSetupPlan {
 /**
  * Primer canal de mixer libre (sin contar el master). Si no queda ninguno,
  * cae al 1: mejor compartir canal que apuntar a un índice que no existe.
+ *
+ * `prefer` gana a todo: es el canal por el que el micro YA se está oyendo
+ * (monitor encendido o cadena puesta, ver `implicitMixerToKeep` en
+ * `record-plan.ts`). Mudar la voz al canal «Voz» la dejaría sin esa cadena.
  */
-function freeMixerTrack(project: Project, trackId: Id | null, routeId: Id | null): number {
+function freeMixerTrack(project: Project, trackId: Id | null, routeId: Id | null, prefer?: number): number {
+  if (prefer !== undefined && prefer > 0 && prefer < project.mixer.length) return Math.round(prefer);
   const named = project.mixer.findIndex((track, index) => index > 0 && norm(track.name) === 'voz');
   if (named > 0) return named;
   // Lo que la pista ya eligió (o la ruta que ya entra por ahí) manda: preparar
@@ -101,7 +106,12 @@ function vocalRoute(project: Project): { route: InputRoute; created: boolean } {
   return { route: createInputRoute(0, undefined, VOCAL_TRACK_NAME), created: true };
 }
 
-export function planVocalSetup(project: Project): VocalSetupPlan {
+export interface VocalSetupOptions {
+  /** Canal de mixer que hay que conservar (el del monitor de entrada en uso). */
+  mixerTrack?: number;
+}
+
+export function planVocalSetup(project: Project, opts: VocalSetupOptions = {}): VocalSetupPlan {
   const arrangementId = project.activeArrangementId;
   const tracks = Object.values(project.playlistTracks)
     .filter((track) => track.arrangementId === arrangementId)
@@ -133,7 +143,7 @@ export function planVocalSetup(project: Project): VocalSetupPlan {
   }
 
   const { route, created: routeCreated } = vocalRoute(project);
-  const mixerTrack = freeMixerTrack(project, track.id, route.id);
+  const mixerTrack = freeMixerTrack(project, track.id, route.id, opts.mixerTrack);
 
   if (track.mixerTrack !== mixerTrack) {
     commands.push({

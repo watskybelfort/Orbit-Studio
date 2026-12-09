@@ -12,7 +12,9 @@ import {
   DEFAULT_RECORD_PREFS,
   barLabel,
   describeTakeStart,
+  implicitMixerToKeep,
   nextRecordMode,
+  nextTakeCaption,
   parseRecordPrefs,
   planNextTake,
   planRecordStart,
@@ -384,5 +386,86 @@ describe('textos y preferencias', () => {
     expect(nextRecordMode('toma')).toBe('cursor');
     expect(nextRecordMode('cursor')).toBe('continuar');
     expect(DEFAULT_RECORD_PREFS.mode).toBe('continuar');
+  });
+});
+
+describe('tanda 2: el caso de Pausa, el canal del monitor y la línea del botón', () => {
+  it('caret después de TODO lo de la pista (Pausa a 7,3 con la línea 0-7): siguiente compás, no el caret', () => {
+    const p = project();
+    const t = tracks(p)[0]!.id;
+    audio(p, 'a', t, 0, 7);
+    const plan = planRecordStart(p, opts(p, t, { caret: 7.3 }));
+    expect(plan).toMatchObject({ start: 8, prerollFrom: 4, reason: 'tras-el-cursor', stack: false, policy: 'continuar' });
+    // Con rejilla libre manda el caret tal cual; con beat, el siguiente beat.
+    expect(planRecordStart(p, opts(p, t, { caret: 7.3, grid: 'libre' })).start).toBeCloseTo(7.3, 9);
+    expect(planRecordStart(p, opts(p, t, { caret: 7.3, grid: 'beat' })).start).toBe(8);
+    // Lejos del final también redondea, desde el caret (no desde el clip).
+    expect(planRecordStart(p, opts(p, t, { caret: 21 })).start).toBe(24);
+    // Y un caret que ya está en el compás no se mueve.
+    expect(planRecordStart(p, opts(p, t, { caret: 12 })).start).toBe(12);
+  });
+
+  it('el hueco ENTRE dos clips sigue mandando el caret, sin redondear', () => {
+    const p = project();
+    const t = tracks(p)[0]!.id;
+    audio(p, 'a', t, 0, 8);
+    audio(p, 'b', t, 16, 8);
+    expect(planRecordStart(p, opts(p, t, { caret: 12.5 }))).toMatchObject({ start: 12.5, reason: 'hueco' });
+  });
+
+  it('describeTakeStart explica el redondeo tras Pausa', () => {
+    const p = project();
+    const t = tracks(p)[0]!.id;
+    audio(p, 'a', t, 0, 7);
+    const plan = planRecordStart(p, opts(p, t, { caret: 7.3 }));
+    expect(describeTakeStart(p, plan, 7.3)).toBe('Toma en compás 3, el siguiente borde de rejilla tras el cursor.');
+  });
+
+  it('implícita con el monitor encendido: la voz se queda en SU canal de mixer, no se muda al «Voz»', () => {
+    const p = project();
+    p.mixer[2]!.name = 'Voz';
+    const implicit = resolveInputRoutes(p, { fallback: { mixerTrack: 5, gain: 1, monitor: true } })[0]!;
+    expect(implicitMixerToKeep(p, implicit)).toBe(5);
+    const target = resolveRecordTarget(p, implicit, ctx({ arrangementId: p.activeArrangementId }));
+    for (const cmd of target.commands) applyCommand(p, cmd);
+    const created = Object.values(p.inputRoutes)[0]!;
+    expect(created.mixerTrack).toBe(5);
+    expect(p.playlistTracks[target.trackId]!.mixerTrack).toBe(5);
+  });
+
+  it('implícita sin monitor ni cadena: el canal 1 de fábrica no es una elección, va al canal «Voz»', () => {
+    const p = project();
+    p.mixer[2]!.name = 'Voz';
+    const implicit = resolveInputRoutes(p, { fallback: { mixerTrack: 1, gain: 1, monitor: false } })[0]!;
+    expect(implicitMixerToKeep(p, implicit)).toBeUndefined();
+    const target = resolveRecordTarget(p, implicit, ctx({ arrangementId: p.activeArrangementId }));
+    for (const cmd of target.commands) applyCommand(p, cmd);
+    expect(Object.values(p.inputRoutes)[0]!.mixerTrack).toBe(2);
+  });
+
+  it('implícita sin monitor pero con efectos en su canal: también se respeta', () => {
+    const p = project();
+    const implicit = resolveInputRoutes(p, { fallback: { mixerTrack: 4, gain: 1, monitor: false } })[0]!;
+    expect(implicitMixerToKeep(p, implicit)).toBeUndefined();
+    p.mixer[4]!.slots[0] = { id: 'fx', type: 'reverb', enabled: true, params: {} } as never;
+    expect(implicitMixerToKeep(p, implicit)).toBe(4);
+    // Un índice que el mixer no tiene no se respeta: caería en el vacío.
+    const ghost = resolveInputRoutes(p, { fallback: { mixerTrack: 999, gain: 1, monitor: true } })[0]!;
+    expect(implicitMixerToKeep(p, ghost)).toBeUndefined();
+  });
+
+  it('nextTakeCaption: «Próxima toma · compás 9 · Voz», en vivo, pista nueva y sin entrada', () => {
+    const p = project();
+    for (const cmd of planVocalSetup(p).commands) applyCommand(p, cmd);
+    const voz = tracks(p).find((t) => t.name === 'Voz')!;
+    audio(p, 'a', voz.id, 0, 32);
+    const declared = route(p);
+    const base = { project: p, armed: [{ index: 0, route: declared }], memory: new Map(), vocalPlan: planVocalSetup, prefs: DEFAULT_RECORD_PREFS };
+    const plan = planNextTake({ ...base, caret: 0, playing: false })!;
+    expect(nextTakeCaption(plan)).toBe(`Próxima toma · compás 9 · ${plan.target.trackName}`);
+    const live = planNextTake({ ...base, caret: 0, playing: true, currentBeat: 3 })!;
+    expect(nextTakeCaption(live)).toBe(`Graba en vivo · ${live.target.trackName}`);
+    expect(nextTakeCaption({ ...plan, target: { ...plan.target, exists: false, trackName: 'Voz' } })).toBe('Próxima toma · compás 9 · Voz (nueva)');
+    expect(nextTakeCaption(null)).toBe('Sin entrada armada');
   });
 });
