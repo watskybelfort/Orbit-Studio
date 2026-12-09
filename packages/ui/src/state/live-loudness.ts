@@ -12,7 +12,7 @@
  * leer un número y no hace falta rehacer el gating en cada frame de pintado.
  */
 
-import { engine } from './app';
+import { engine, store } from './app';
 import { LiveLoudnessMeter } from './loudness-meter';
 import { acquireScopeTracked, isScopeTrackActive, MASTER_TRACK } from './scope-track';
 import { useUiStore } from './ui';
@@ -32,6 +32,19 @@ interface LiveLoudnessState {
   stale: boolean;
   /** Al menos un consumidor pidió el medidor (útil para no pintar "-∞" antes de tiempo). */
   active: boolean;
+  /**
+   * La última lectura VÁLIDA del master (integrado y true-peak), que NO se
+   * borra al soltar el medidor. Es lo que enseña Exportar antes de renderizar:
+   * si sonó la canción con el Mixer abierto y luego se cerró, el número sigue
+   * sirviendo para avisar de que el master está lejos de -14 LUFS.
+   *
+   * `epoch` es el `store.historyEpoch` del proyecto que sonó: abrir otro
+   * proyecto (o una plantilla, o recuperar) lo cambia, y una medida de la
+   * canción anterior no puede presentarse como la del master actual. Quien la
+   * lea compara con `store.historyEpoch` (ver `measurementFor` en
+   * `export/export-presets.ts`).
+   */
+  lastMeasured: { integrated: number; truePeak: number; epoch: number } | null;
 }
 
 export const useLiveLoudness = create<LiveLoudnessState>(() => ({
@@ -40,6 +53,7 @@ export const useLiveLoudness = create<LiveLoudnessState>(() => ({
   truePeak: -Infinity,
   stale: false,
   active: false,
+  lastMeasured: null,
 }));
 
 const meter = new LiveLoudnessMeter();
@@ -48,10 +62,17 @@ let lastSnapshotAt = 0;
 let raf = 0;
 let refCount = 0;
 let releaseTap: (() => void) | null = null;
+/** Proyecto que está integrando el medidor: si cambia, se empieza de cero. */
+let meterEpoch = -1;
 
 function tick(): void {
   raf = requestAnimationFrame(tick);
   const owns = isScopeTrackActive(MASTER_TRACK);
+  // Otro proyecto: el integrado de la canción anterior no se mezcla con esta.
+  if (store.historyEpoch !== meterEpoch) {
+    meterEpoch = store.historyEpoch;
+    meter.reset();
+  }
   if (owns) {
     const frame = useUiStore.getState().scopeFrame;
     if (frame && frame !== lastFrame) {
@@ -64,12 +85,23 @@ function tick(): void {
   if (now - lastSnapshotAt < SNAPSHOT_INTERVAL_MS) return;
   lastSnapshotAt = now;
   const snap = meter.snapshot();
+  const prevLast = useLiveLoudness.getState().lastMeasured;
+  const lastMeasured =
+    owns && snap.integrated !== null && Number.isFinite(snap.integrated)
+      ? prevLast &&
+        prevLast.epoch === meterEpoch &&
+        prevLast.integrated === snap.integrated &&
+        prevLast.truePeak === snap.truePeak
+        ? prevLast
+        : { integrated: snap.integrated, truePeak: snap.truePeak, epoch: meterEpoch }
+      : prevLast;
   useLiveLoudness.setState({
     integrated: snap.integrated,
     shortTerm: snap.shortTerm,
     truePeak: snap.truePeak,
     stale: !owns,
     active: true,
+    lastMeasured,
   });
 }
 

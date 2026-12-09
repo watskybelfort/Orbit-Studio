@@ -223,3 +223,96 @@
   font-size: 11px;
   color: var(--meter-hot);
 }
+
+/* ── Destinos (preajustes) ──
+   Tres tarjetas que solo rellenan opciones (`export-presets.ts`). */
+.exp-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.exp-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exp-preset:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.exp-preset.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.exp-preset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.exp-preset__title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.exp-preset__desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+
+/* Loudness medido antes de renderizar. */
+.exp-loudness {
+  margin: 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.exp-loudness--ok {
+  border-left-color: var(--meter-ink);
+}
+
+.exp-loudness--low,
+.exp-loudness--high {
+  border-left-color: var(--warn-ink);
+}
+
+/* Opciones avanzadas: plegadas cuando una tarjeta ya lo decide todo. */
+.exp-advanced__summary {
+  cursor: pointer;
+}
+
+.exp-advanced__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+/* El botón Exportar no se va nunca de la vista: fijo al pie del panel. */
+.exp-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex-wrap: wrap;
+  margin: 0 -18px -14px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--popup-bg);
+}

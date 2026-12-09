@@ -9,6 +9,14 @@ import { beatsInBar } from '@orbit/core';
  *
  * El último export queda guardado: el botón "Repetir" —y el atajo Ctrl+E, que
  * llama a `repeatLastExport()`— lo repiten sin diálogo con sufijo incremental.
+ * Y el panel ARRANCA con esas opciones (antes volvía a las de fábrica en cada
+ * apertura y había que remarcar las casillas).
+ *
+ * Arriba, tres tarjetas por destino (`export-presets.ts`): Streaming, Seguir
+ * en FL y Demo MP3. Solo rellenan opciones; el detalle sigue en «Opciones
+ * avanzadas». Antes de renderizar se ve el loudness medido del master y qué
+ * va a pasar con él. El botón Exportar va fijo abajo: ya no queda escondido
+ * debajo de la lista de formatos.
  *
  * v0.1: el render corre en el hilo del renderer; antes de cada tramo
  * bloqueante se cede un frame para que la UI pinte el estado "Renderizando…".
@@ -17,9 +25,17 @@ import { beatsInBar } from '@orbit/core';
 import { useEffect, useMemo, useState } from 'react';
 import { type WavDepth } from '@orbit/engine';
 import { useRecorderStore } from '../state/recorder';
+import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
+import {
+  EXPORT_PRESETS,
+  initialExportOptions,
+  loudnessHint,
+  matchPreset,
+  measurementFor,
+  presetOptions,
+} from './export-presets';
 import {
   cancelExport,
-  DEFAULT_EXPORT_OPTIONS,
   ExportCancelledError,
   fileNameOf,
   loadLastExport,
@@ -70,7 +86,11 @@ export function ExportPanel() {
   const loopRegion = useUiStore((s) => s.loopRegion);
   const lastExport = useLastExportStore((s) => s.last);
 
-  const [opts, setOpts] = useState<ExportOptions>(DEFAULT_EXPORT_OPTIONS);
+  // `null` = el usuario aún no tocó nada: las opciones son las del último
+  // export (o el preajuste de fábrica), y siguen a `lastExport` cuando
+  // settings.json termina de leerse. Al primer cambio pasan a ser suyas.
+  const [userOpts, setUserOpts] = useState<ExportOptions | null>(null);
+  const opts = userOpts ?? initialExportOptions(lastExport);
   const [status, setStatus] = useState<ExportStatus>({ kind: 'idle' });
   // Distinto de `status`: una vez pedida la cancelación se deshabilita el
   // botón (no tiene sentido pedirla dos veces) mientras se espera a que el
@@ -83,9 +103,24 @@ export function ExportPanel() {
     void loadLastExport();
   }, []);
 
+  // Medidor del master mientras el panel está abierto (préstamo con recuento,
+  // igual que el Mixer): si suena la canción con Exportar delante, el aviso de
+  // loudness se actualiza solo. Si sonó antes con el Mixer, queda la última.
+  useEffect(() => acquireLiveLoudness(), []);
+  // `project` (arriba) re-pinta al reemplazar el proyecto, así que leer aquí
+  // `store.historyEpoch` está al día: una medida de otra canción no se enseña.
+  const measured = measurementFor(useLiveLoudness((s) => s.lastMeasured), store.historyEpoch);
+
   const set = <K extends keyof ExportOptions>(key: K, value: ExportOptions[K]): void => {
-    setOpts((o) => ({ ...o, [key]: value }));
+    setUserOpts((o) => ({ ...(o ?? opts), [key]: value }));
   };
+  const activePreset = matchPreset(opts);
+  // Plegadas salvo que el usuario las abra o que ninguna tarjeta coincida.
+  // Con estado propio (sincronizado por `onToggle`), no con `open` derivado
+  // solo de `activePreset`: así, al volver a coincidir con una tarjeta
+  // mientras se edita una casilla, el bloque NO se cierra bajo el cursor.
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const hint = loudnessHint(measured?.integrated ?? null, measured?.truePeak ?? null, opts.normalize);
 
   const isDesktop = typeof window !== 'undefined' && !!window.orbit;
   const busy = status.kind === 'busy';
@@ -160,6 +195,31 @@ export function ExportPanel() {
 
   return (
     <div className="export-panel">
+      <h3 className="exp-heading">Para qué es</h3>
+      <div className="exp-presets" role="radiogroup" aria-label="Destino del export">
+        {EXPORT_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            role="radio"
+            aria-checked={activePreset === preset.id}
+            className={`exp-preset${activePreset === preset.id ? ' selected' : ''}`}
+            disabled={busy}
+            onClick={() => setUserOpts(presetOptions(preset.id, opts))}
+          >
+            <span className="exp-preset__title">{preset.title}</span>
+            <span className="exp-preset__desc">{preset.description}</span>
+          </button>
+        ))}
+      </div>
+      {activePreset === null && (
+        <p className="exp-note">Opciones a tu medida: ninguna tarjeta coincide con lo elegido abajo.</p>
+      )}
+
+      <p className={`exp-loudness exp-loudness--${hint.level}`} role="status">
+        {hint.text}
+      </p>
+
       <h3 className="exp-heading">Qué exportar</h3>
 
       <div className="exp-row">
@@ -225,152 +285,183 @@ export function ExportPanel() {
         </div>
       )}
 
-      <h3 className="exp-heading">Opciones</h3>
+      <details
+        className="exp-advanced"
+        open={advancedOpen || activePreset === null}
+        onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+      >
+        <summary className="exp-heading exp-advanced__summary">Opciones avanzadas</summary>
+        <div className="exp-advanced__body">
+          <label className="exp-check">
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={opts.normalize}
+              onChange={(e) => set('normalize', e.target.checked)}
+            />
+            Normalizar a −14 LUFS (streaming)
+          </label>
 
-      <label className="exp-check">
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={opts.normalize}
-          onChange={(e) => set('normalize', e.target.checked)}
-        />
-        Normalizar a −14 LUFS (streaming)
-      </label>
+          <label className={`exp-check${stemTracks.length === 0 ? ' disabled' : ''}`}>
+            <input
+              type="checkbox"
+              disabled={busy || stemTracks.length === 0}
+              checked={opts.stems && stemTracks.length > 0}
+              onChange={(e) => set('stems', e.target.checked)}
+            />
+            Exportar stems (un WAV por pista de mixer usada)
+          </label>
+          {opts.stems && stemTracks.length > 0 && (
+            <p className="exp-note">
+              {stemTracks.length} {stemTracks.length === 1 ? 'pista usada' : 'pistas usadas'}:{' '}
+              {stemTracks.map((t) => t.name).join(', ')}
+            </p>
+          )}
 
-      <label className={`exp-check${stemTracks.length === 0 ? ' disabled' : ''}`}>
-        <input
-          type="checkbox"
-          disabled={busy || stemTracks.length === 0}
-          checked={opts.stems && stemTracks.length > 0}
-          onChange={(e) => set('stems', e.target.checked)}
-        />
-        Exportar stems (un WAV por pista de mixer usada)
-      </label>
-      {opts.stems && stemTracks.length > 0 && (
+          <label className="exp-check">
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={opts.midi}
+              onChange={(e) => set('midi', e.target.checked)}
+            />
+            MIDI multipista (.mid junto al WAV)
+          </label>
+
+          <label className="exp-check">
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={opts.mp3}
+              onChange={(e) => set('mp3', e.target.checked)}
+            />
+            También MP3 a 192 kbps (para pasar demos)
+          </label>
+
+          <label className="exp-check">
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={opts.flac}
+              onChange={(e) => set('flac', e.target.checked)}
+            />
+            También FLAC sin pérdida (.flac junto al WAV)
+          </label>
+
+          <label className="exp-check" title="Ogg FLAC: el mismo audio sin pérdida, en contenedor Ogg">
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={opts.ogg}
+              onChange={(e) => set('ogg', e.target.checked)}
+            />
+            También OGG (Ogg FLAC, sin pérdida)
+          </label>
+
+          <label
+            className="exp-check"
+            title="Opus con el códec propio de Orbit. Trabaja a 48 kHz: a otra frecuencia se salta."
+          >
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={opts.opus}
+              onChange={(e) => set('opus', e.target.checked)}
+            />
+            También OPUS (códec propio, con pérdida)
+          </label>
+
+          {opts.opus && (
+            <div className="exp-row">
+              <span className="exp-label">Bitrate Opus</span>
+              <select
+                className="exp-select"
+                disabled={busy}
+                value={String(opts.opusBitrate)}
+                onChange={(e) => set('opusBitrate', Number(e.target.value))}
+              >
+                <option value="64000">64 kbps</option>
+                <option value="96000">96 kbps</option>
+                <option value="128000">128 kbps</option>
+                <option value="192000">192 kbps</option>
+                <option value="256000">256 kbps</option>
+              </select>
+            </div>
+          )}
+
+          <div className="exp-row">
+            <span className="exp-label">Profundidad</span>
+            <select
+              className="exp-select"
+              disabled={busy}
+              value={String(opts.depth)}
+              onChange={(e) => set('depth', Number(e.target.value) as WavDepth)}
+            >
+              <option value="16">16 bits</option>
+              <option value="24">24 bits</option>
+              <option value="32">32 bits (float)</option>
+            </select>
+          </div>
+
+          <div className="exp-row">
+            <span className="exp-label">Sample rate</span>
+            <select
+              className="exp-select"
+              disabled={busy}
+              value={String(opts.sampleRate)}
+              onChange={(e) => set('sampleRate', Number(e.target.value))}
+            >
+              {SAMPLE_RATES.map((sr) => (
+                <option key={sr} value={sr}>
+                  {sr === 44100 ? '44.1 kHz' : `${sr / 1000} kHz`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="exp-row">
+            <span className="exp-label">Cola (reverb/delay)</span>
+            <select
+              className="exp-select"
+              disabled={busy}
+              value={String(opts.tailSeconds)}
+              onChange={(e) => set('tailSeconds', Number(e.target.value))}
+            >
+              {[0, 1, 2, 4, 8].map((s) => (
+                <option key={s} value={s}>
+                  {s} s
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </details>
+
+      {repeatTarget && !busy && (
         <p className="exp-note">
-          {stemTracks.length} {stemTracks.length === 1 ? 'pista usada' : 'pistas usadas'}:{' '}
-          {stemTracks.map((t) => t.name).join(', ')}
+          El próximo "Repetir" escribirá <strong>{repeatTarget}</strong> con las mismas opciones.
         </p>
       )}
 
-      <label className="exp-check">
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={opts.midi}
-          onChange={(e) => set('midi', e.target.checked)}
-        />
-        MIDI multipista (.mid junto al WAV)
-      </label>
+      {!isDesktop && <p className="exp-note">Exportar requiere la app de escritorio.</p>}
 
-      <label className="exp-check">
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={opts.mp3}
-          onChange={(e) => set('mp3', e.target.checked)}
-        />
-        También MP3 a 192 kbps (para pasar demos)
-      </label>
+      {status.kind === 'error' && <p className="exp-error">Error al exportar: {status.message}</p>}
 
-      <label className="exp-check">
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={opts.flac}
-          onChange={(e) => set('flac', e.target.checked)}
-        />
-        También FLAC sin pérdida (.flac junto al WAV)
-      </label>
-
-      <label className="exp-check" title="Ogg FLAC: el mismo audio sin pérdida, en contenedor Ogg">
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={opts.ogg}
-          onChange={(e) => set('ogg', e.target.checked)}
-        />
-        También OGG (Ogg FLAC, sin pérdida)
-      </label>
-
-      <label
-        className="exp-check"
-        title="Opus con el códec propio de Orbit. Trabaja a 48 kHz: a otra frecuencia se salta."
-      >
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={opts.opus}
-          onChange={(e) => set('opus', e.target.checked)}
-        />
-        También OPUS (códec propio, con pérdida)
-      </label>
-
-      {opts.opus && (
-        <div className="exp-row">
-          <span className="exp-label">Bitrate Opus</span>
-          <select
-            className="exp-select"
-            disabled={busy}
-            value={String(opts.opusBitrate)}
-            onChange={(e) => set('opusBitrate', Number(e.target.value))}
-          >
-            <option value="64000">64 kbps</option>
-            <option value="96000">96 kbps</option>
-            <option value="128000">128 kbps</option>
-            <option value="192000">192 kbps</option>
-            <option value="256000">256 kbps</option>
-          </select>
-        </div>
+      {status.kind === 'cancelled' && (
+        <p className="exp-cancelled">
+          Export cancelado.{' '}
+          {status.partial.path
+            ? `El WAV principal (${fileNameOf(status.partial.path)}) ya se había escrito y se queda.`
+            : 'El WAV principal no llegó a escribirse.'}
+          {status.partial.totalStems > 0 &&
+            ` Stems: ${status.partial.stemsWritten}/${status.partial.totalStems} escritos antes de cortar.`}
+        </p>
       )}
 
-      <div className="exp-row">
-        <span className="exp-label">Profundidad</span>
-        <select
-          className="exp-select"
-          disabled={busy}
-          value={String(opts.depth)}
-          onChange={(e) => set('depth', Number(e.target.value) as WavDepth)}
-        >
-          <option value="16">16 bits</option>
-          <option value="24">24 bits</option>
-          <option value="32">32 bits (float)</option>
-        </select>
-      </div>
+      {status.kind === 'done' && <ExportSummaryView summary={status.summary} />}
 
-      <div className="exp-row">
-        <span className="exp-label">Sample rate</span>
-        <select
-          className="exp-select"
-          disabled={busy}
-          value={String(opts.sampleRate)}
-          onChange={(e) => set('sampleRate', Number(e.target.value))}
-        >
-          {SAMPLE_RATES.map((sr) => (
-            <option key={sr} value={sr}>
-              {sr === 44100 ? '44.1 kHz' : `${sr / 1000} kHz`}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="exp-row">
-        <span className="exp-label">Cola (reverb/delay)</span>
-        <select
-          className="exp-select"
-          disabled={busy}
-          value={String(opts.tailSeconds)}
-          onChange={(e) => set('tailSeconds', Number(e.target.value))}
-        >
-          {[0, 1, 2, 4, 8].map((s) => (
-            <option key={s} value={s}>
-              {s} s
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="exp-row">
+      {/* Fijo abajo (sticky): visible con cualquier cantidad de opciones abiertas. */}
+      <div className="exp-row exp-actions">
         <button className="exp-export" disabled={!canExport} onClick={() => void doExport()}>
           Exportar…
         </button>
@@ -401,100 +492,82 @@ export function ExportPanel() {
         )}
         {busy && <span className="exp-status">{status.label}</span>}
       </div>
+    </div>
+  );
+}
 
-      {repeatTarget && !busy && (
-        <p className="exp-note">
-          El próximo "Repetir" escribirá <strong>{repeatTarget}</strong> con las mismas opciones.
-        </p>
-      )}
-
-      {!isDesktop && <p className="exp-note">Exportar requiere la app de escritorio.</p>}
-
-      {status.kind === 'error' && <p className="exp-error">Error al exportar: {status.message}</p>}
-
-      {status.kind === 'cancelled' && (
-        <p className="exp-cancelled">
-          Export cancelado.{' '}
-          {status.partial.path
-            ? `El WAV principal (${fileNameOf(status.partial.path)}) ya se había escrito y se queda.`
-            : 'El WAV principal no llegó a escribirse.'}
-          {status.partial.totalStems > 0 &&
-            ` Stems: ${status.partial.stemsWritten}/${status.partial.totalStems} escritos antes de cortar.`}
-        </p>
-      )}
-
-      {status.kind === 'done' && (
-        <div className="exp-summary">
-          <div className="exp-summary-row">
-            <span className="exp-summary-key">Duración</span>
-            <span className="exp-summary-val">
-              {formatDuration(status.summary.durationSeconds)}
-            </span>
-          </div>
-          <div className="exp-summary-row">
-            <span className="exp-summary-key">Peak</span>
-            <span className="exp-summary-val">{status.summary.peakDb.toFixed(1)} dBFS</span>
-          </div>
-          <div className="exp-summary-row">
-            <span className="exp-summary-key">LUFS integrado</span>
-            <span className="exp-summary-val">{status.summary.lufs.toFixed(1)} LUFS</span>
-          </div>
-          {status.summary.gainDb !== null && (
-            <div className="exp-summary-row">
-              <span className="exp-summary-key">Normalización</span>
-              <span className="exp-summary-val">
-                {status.summary.gainDb >= 0 ? '+' : ''}
-                {status.summary.gainDb.toFixed(1)} dB
-              </span>
-            </div>
-          )}
-          {status.summary.stemsWritten > 0 && (
-            <div className="exp-summary-row">
-              <span className="exp-summary-key">Stems</span>
-              <span className="exp-summary-val">
-                {status.summary.stemsWritten}{' '}
-                {status.summary.stemsWritten === 1 ? 'archivo' : 'archivos'}
-              </span>
-            </div>
-          )}
-          {status.summary.midiPath && (
-            <div className="exp-summary-row">
-              <span className="exp-summary-key">MIDI</span>
-              <span className="exp-summary-val">{fileNameOf(status.summary.midiPath)}</span>
-            </div>
-          )}
-          {status.summary.mp3Path && (
-            <div className="exp-summary-row">
-              <span className="exp-summary-key">MP3</span>
-              <span className="exp-summary-val">{fileNameOf(status.summary.mp3Path)}</span>
-            </div>
-          )}
-          {status.summary.flacPath && (
-            <div className="exp-summary-row">
-              <span className="exp-summary-key">FLAC</span>
-              <span className="exp-summary-val">{fileNameOf(status.summary.flacPath)}</span>
-            </div>
-          )}
-          {status.summary.opusPath && (
-            <div className="exp-summary-row">
-              <span className="exp-summary-key">Opus</span>
-              <span className="exp-summary-val">{fileNameOf(status.summary.opusPath)}</span>
-            </div>
-          )}
-          {status.summary.oggPath && (
-            <div className="exp-summary-row">
-              <span className="exp-summary-key">OGG</span>
-              <span className="exp-summary-val">{fileNameOf(status.summary.oggPath)}</span>
-            </div>
-          )}
-          <span className="exp-path">{status.summary.path}</span>
-          {status.summary.warnings.map((w, i) => (
-            <p key={i} className="exp-warn">
-              {w}
-            </p>
-          ))}
+/** Resumen de un export terminado (duración, picos, LUFS y archivos). */
+function ExportSummaryView({ summary }: { summary: ExportSummary }) {
+  return (
+    <div className="exp-summary">
+      <div className="exp-summary-row">
+        <span className="exp-summary-key">Duración</span>
+        <span className="exp-summary-val">
+          {formatDuration(summary.durationSeconds)}
+        </span>
+      </div>
+      <div className="exp-summary-row">
+        <span className="exp-summary-key">Peak</span>
+        <span className="exp-summary-val">{summary.peakDb.toFixed(1)} dBFS</span>
+      </div>
+      <div className="exp-summary-row">
+        <span className="exp-summary-key">LUFS integrado</span>
+        <span className="exp-summary-val">{summary.lufs.toFixed(1)} LUFS</span>
+      </div>
+      {summary.gainDb !== null && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">Normalización</span>
+          <span className="exp-summary-val">
+            {summary.gainDb >= 0 ? '+' : ''}
+            {summary.gainDb.toFixed(1)} dB
+          </span>
         </div>
       )}
+      {summary.stemsWritten > 0 && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">Stems</span>
+          <span className="exp-summary-val">
+            {summary.stemsWritten}{' '}
+            {summary.stemsWritten === 1 ? 'archivo' : 'archivos'}
+          </span>
+        </div>
+      )}
+      {summary.midiPath && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">MIDI</span>
+          <span className="exp-summary-val">{fileNameOf(summary.midiPath)}</span>
+        </div>
+      )}
+      {summary.mp3Path && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">MP3</span>
+          <span className="exp-summary-val">{fileNameOf(summary.mp3Path)}</span>
+        </div>
+      )}
+      {summary.flacPath && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">FLAC</span>
+          <span className="exp-summary-val">{fileNameOf(summary.flacPath)}</span>
+        </div>
+      )}
+      {summary.opusPath && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">Opus</span>
+          <span className="exp-summary-val">{fileNameOf(summary.opusPath)}</span>
+        </div>
+      )}
+      {summary.oggPath && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">OGG</span>
+          <span className="exp-summary-val">{fileNameOf(summary.oggPath)}</span>
+        </div>
+      )}
+      <span className="exp-path">{summary.path}</span>
+      {summary.warnings.map((w, i) => (
+        <p key={i} className="exp-warn">
+          {w}
+        </p>
+      ))}
     </div>
   );
 }
