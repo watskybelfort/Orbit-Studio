@@ -134,8 +134,9 @@ siguen siendo la base estructural. Las reglas que lo definen:
 - **Los `<select>` siguen siendo nativos**: se visten por fuera, no se sustituyen
   por un menú propio, así el teclado y el lector de pantalla no cambian.
 - **Nada de colores literales en componentes**: la única excepción sigue siendo
-  la paleta `--au-*`, `--pr-*` y `--pl-*` de los editores que pintan en canvas,
-  y `plugins/view-replay.ts` (ver la regla 4 del `AGENTS.md`).
+  la paleta `--au-*`, `--pr-*`, `--pl-*` y `--vt-*` (la vista de notas de voz
+  del Editor de audio, v3.19) de los editores que pintan en canvas, y
+  `plugins/view-replay.ts` (ver la regla 4 del `CLAUDE.md`).
 - **Acrílico**: las ventanas internas suben al 96 % de opacidad y las maximizadas
   son opacas; los popups usan `--popup-bg`; los nodos del grafo llevan borde
   `--hairline` para no desaparecer sobre la retícula del lienzo.

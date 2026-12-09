@@ -48,6 +48,26 @@
 - `store.ts`: estado del proyecto + suscripciones granulares.
 - `format.ts`: guardar/cargar `.orbit` (JSON con `formatVersion`).
 - Sin dependencias de DOM ni de Electron: corre en renderer, server y tests.
+- **Tonalidad del tema y afinación de voz (v3.19)**, dos campos aditivos del
+  `Project` —un `.orbit` anterior no los trae y abre igual—:
+  - `project.key?: ProjectKey` (`{ root, scale, source, confidence? }`): la
+    tonalidad del tema. Ausente = «sin tonalidad» y cada herramienta cae a su
+    detección. Solo la cambia `setProjectKey`, que en el MISMO paso mueve a la
+    tonalidad nueva los slots `autotune` del mixer que seguían la anterior
+    (`autotuneFollowsKey`) y deja los de tonalidad propia; el inverso devuelve
+    las perillas tal cual.
+  - `project.vocalTunes?: Record<clipId, VocalTune>`: la afinación NO
+    destructiva de cada clip de voz —`sourceSampleId` (el original, lo que se
+    analiza y se re-sintetiza), `resultSampleId` (lo que suena), estilo,
+    carácter, la tonalidad usada y las notas con su destino—. El WAV afinado es
+    una caché derivable; deshacer cambia el modelo, no el audio. Comandos:
+    `setVocalTune` y `patchTunedNote` (valida la nota que resulta antes de
+    mutar). La afinación se va con su clip: `removeClips`, `removePlaylistTrack`
+    y `removeArrangement` se la llevan y su inverso la devuelve. Al cargar, una
+    afinación sin su clip o sin su sample se poda. De qué sample parte una
+    afinación nueva lo decide una sola función pura, `tuneSourceOf` en
+    `model/vocal-tune.ts`: el original solo si lo que suena es el resultado de
+    esa afinación; si el clip se procesó después, se parte de lo que suena.
 
 ### `packages/engine`
 - `dsp/`: unidades puras (osciladores, filtros SVF/biquad RBJ, envolventes,
@@ -60,6 +80,33 @@
   de 128 samples, aplica cadenas de efectos y routing, y postea medidores.
 - `render/offline.ts`: mismo kernel sobre OfflineAudioContext (export).
 - `protocol.ts`: mensajes UI⇄worklet tipados (transport, params, meters).
+- `dsp/autotune.ts` (v3.19): **Orbit Autotune**, afinación en tiempo real como
+  insert del kernel. Detector YIN sobre una copia diezmada a ~11-12 kHz y
+  desplazador por grains síncrono al tono (dos cabezas con fundido de Hann).
+  Todo se reserva en el constructor; en `process()`/`detect()` no se crea nada,
+  y `orbit/no-audio-thread-alloc` lo vigila. Lo fijan el golden
+  `fx-autotune-hard` y `autotune-v1.test.ts`.
+- `render/stretch.ts` (v3.19): el **time-stretch de clips es WSOLA con ataques
+  bloqueados**. El motor de grains sigue en `kernel-core.ts`; aquí viven
+  `stretchTransients` (recorre el sample y ALOCA: se llama al cargar el sample,
+  nunca en `process()`) y `wsolaAlign` (aritmética sin alocaciones, apta para
+  el hilo de audio). `engine.ts` calcula los ataques en el hilo principal y los
+  manda transferidos en `loadSample.transients`; el kernel solo los calcula si
+  no vienen. El export pasa por el mismo `loadSample`, así que suena igual.
+- Afinar al tema (v3.19), todo offline y fuera del kernel: `analysis/pitch-yin.ts`
+  (YIN/pYIN con decisión de voz), `analysis/harmony.ts` (tonalidad y acorde por
+  compás desde el MIDI de los patrones o desde el audio del beat),
+  `render/vocal-notes.ts` (voz en notas, destino por acorde, estilos
+  natural/moderno/duro, `tuneToSong`) y `render/pitch.ts` / `render/pitch-pvoc.ts`
+  (PSOLA con marcas de época; vocoder de fase con preservación de formantes
+  cuando alguna nota se mueve más de 4 semitonos).
+- `compile.ts` → `countSampleRefs` / `sampleIsUsed`: de qué sample tira el
+  proyecto, por fuente. `SampleRefCount` cuenta canales, slicers, zonas de
+  keymap, clips de audio y, desde la v3.19, **`vocalTunes`**: las afinaciones
+  que nombran el sample como original o como resultado. Sin ese campo, la
+  recolección de samples de la sesión desregistraba el original en cuanto su
+  entrada de undo salía del historial, y al reabrir la poda tiraba la afinación
+  entera con sus notas editadas a mano.
 - Regla heredada del engine de producción: low-end mono < 110 Hz en master,
   hats por ruido filtrado (nunca osciladores a frecuencias altas), `tanh` con
   moderación.
@@ -68,6 +115,38 @@
 - React 19 + zustand. Canvas 2D para piano roll/playlist (rendimiento), DOM
   para racks y mixer. Ninguna librería de componentes pesada: los widgets
   (perilla, fader, LED) son nuestros, tematizables por CSS variables.
+- **Lo que pesa va en workers**, nunca en el hilo de la interfaz. Cada uno
+  tiene un protocolo puro y un cliente que recibe la fábrica del worker por
+  parámetro (para probarlo en node con uno de mentira), copia el PCM antes de
+  transferirlo (la caché del editor no se vacía) y cancela con `terminate()`:
+  - `state/tune-worker.ts` (+ `tune-worker-protocol.ts`): «Afinar al tema»
+    entero —voz, armonía, notas y síntesis— con progreso por fases.
+  - `editors/audio/audio-tools-worker.ts` (+ `audio-tools-protocol.ts`): las
+    demás herramientas del Editor de audio — `harmony` (leer la armonía del tema
+    antes de afinar), `curve` (la curva de tono para la vista de notas) y
+    `correct` (la «Corrección simple», que antes corría síncrona).
+  - Los de siempre: análisis de audio, stems y el render del export
+    (`export/render-in-worker.ts`, que también mide el volumen del tema al abrir
+    Exportar, en su propio carril).
+- **`state/record-plan.ts`: dónde y en qué pista cae la próxima toma**, en una
+  función pura. `resolveRecordTarget` elige la pista de cada entrada (y la ruta
+  que materializa la implícita hereda su monitor y su ganancia);
+  `planRecordStart` decide el beat de entrada, el pre-roll, el punch-out y si
+  la toma se apila o continúa (modos `continuar` / `toma` / `cursor`, rejilla
+  `compas` / `beat` / `libre`); `planNextTake` lo resume para la interfaz. El
+  grabador (`state/recorder.ts`, al arrancar y al guardar) y la marca «Próxima
+  toma» de la Playlist llaman a la MISMA función, así que no hay dos verdades;
+  el solape lo clasifica `classifyOverlap` (`take-stack.ts`), que solo cuenta
+  audio y nunca mutea patrones.
+- **Los flujos** (`state/flow-tune.ts`, `state/flow-match.ts`) son la única
+  puerta a afinar, cuadrar, «Voz por encima» y el master a -14: los usan el
+  menú, la paleta, la Playlist, el Mixer y el host de Claude (`claudeTuneHost`),
+  y cada acción es un solo `store.dispatch`. La tonalidad leída del beat la
+  fija `adoptBeatKey` (regla pura en `state/beat-key.ts`): solo si el tema no
+  tenía, nunca encima de una manual.
+- **Un solo nombre por cosa**: `shell/window-catalog.ts` da el nombre de cada
+  ventana y `shell/glossary.ts` el vocabulario y los sinónimos de búsqueda; los
+  avisos van por una sola cola (`state/toasts.ts`) con Deshacer sobre el bus.
 
 ### `packages/collab`
 - `bindProject(ydoc, store)`: mapea el modelo a Y.Map/Y.Array y aplica cambios
