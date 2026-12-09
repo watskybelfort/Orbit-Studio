@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject } from '@orbit/core';
-import { composeBeat, factoryInstrument, planToCommands, recomposePart, replacePartCommands, type BeatPlan } from '../src';
+import { composeBeat, factoryInstrument, planKeyCommand, planToCommands, recomposePart, replacePartCommands, type BeatPlan } from '../src';
 
 const part = (plan: BeatPlan, role: string) => plan.parts.find((p) => p.role === role);
 
@@ -34,6 +34,27 @@ describe('plan → proyecto', () => {
     expect(p.mixer[0]!.slots.some((s) => s?.kind === 'limiter')).toBe(true);
     store.undo();
     expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('deja la tonalidad del tema (la que compuso), sin pisar una manual', () => {
+    const store = new ProjectStore(createEmptyProject());
+    const plan = composeBeat({ genre: 'trap', seed: 3, keyRoot: 2, scale: 'Menor natural' });
+    store.dispatch({ type: 'batch', commands: planToCommands(store.project, plan).commands });
+    expect(store.project.key).toEqual({ root: 2, scale: 'Menor natural', source: 'composer', confidence: 1 });
+
+    // Otro beat que define el tema (tempo incluido) cambia la del compositor…
+    const otro = composeBeat({ genre: 'reggaeton', seed: 4, keyRoot: 9, scale: 'Menor natural' });
+    expect(planKeyCommand(store.project, otro, true)).toMatchObject({ key: { root: 9 } });
+    // …pero componer ENCIMA sin tocar el transporte no la discute.
+    expect(planKeyCommand(store.project, otro, false)).toBeNull();
+    // La misma tonalidad no repite el comando.
+    expect(planKeyCommand(store.project, plan, true)).toBeNull();
+
+    // Una elegida a mano no la pisa nadie.
+    store.dispatch({ type: 'setProjectKey', key: { root: 5, scale: 'Menor natural', source: 'manual' } });
+    expect(planKeyCommand(store.project, otro, true)).toBeNull();
+    const { commands } = planToCommands(store.project, otro);
+    expect(commands.some((c) => c.type === 'setProjectKey')).toBe(false);
   });
 
   it('un segundo beat va detrás del primero, sin pisarlo ni duplicar limitador', () => {

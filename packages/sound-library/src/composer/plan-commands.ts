@@ -13,8 +13,10 @@
  */
 
 import {
+  SCALES,
   createChannel,
   createKeymapZone,
+  detectionMayReplaceKey,
   normalizeKeymap,
   spreadKeymapRanges,
   createPattern,
@@ -31,6 +33,7 @@ import {
   type EffectSlot,
   type Note,
   type Project,
+  type ProjectKey,
   type SampleRef,
 } from '@orbit/core';
 import { BEATS_PER_BAR, type BeatPlan, type PlanNote, type PlanPart } from './compose';
@@ -220,6 +223,30 @@ function freeMixerTracks(project: Project): number[] {
 }
 
 /**
+ * La tonalidad del tema que deja el compositor (v3.19): la que acaba de
+ * componer, para que el Piano Roll arranque en ella y «Afinar al tema» la use
+ * sin tener que deducirla. Una tonalidad MANUAL no se pisa nunca. Con el
+ * transporte (tempo y swing del plan), el beat nuevo define el tema y sustituye
+ * a la que dedujera otra herramienta; sin él (componer encima de algo que ya
+ * tiene su tempo) solo se escribe si el tema aún no tiene ninguna o si la que
+ * tiene es una detección menos segura (`detectionMayReplaceKey`).
+ */
+export function planKeyCommand(project: Project, plan: BeatPlan, definesSong: boolean): Command | null {
+  if (!Object.hasOwn(SCALES, plan.scaleName)) return null;
+  const key: ProjectKey = {
+    root: ((Math.round(plan.keyRoot) % 12) + 12) % 12,
+    scale: plan.scaleName,
+    source: 'composer',
+    confidence: 1,
+  };
+  const current = project.key;
+  if (current?.source === 'manual') return null;
+  if (current && current.root === key.root && current.scale === key.scale && current.source === key.source) return null;
+  if (!definesSong && !detectionMayReplaceKey(current, key)) return null;
+  return { type: 'setProjectKey', key };
+}
+
+/**
  * Monta un plan en el proyecto. No muta `project`: solo lo lee para elegir
  * ids libres, pistas vacías y el compás de arranque.
  */
@@ -233,6 +260,8 @@ export function planToCommands(project: Project, plan: BeatPlan, opts: ApplyPlan
     commands.push({ type: 'setTempo', tempo: plan.bpm });
     commands.push({ type: 'setSwing', swing: plan.swing });
   }
+  const key = planKeyCommand(project, plan, opts.setTransport !== false);
+  if (key) commands.push(key);
 
   // Pistas de playlist vacías del arrangement activo, en orden: se reutilizan
   // antes de crear nuevas (el proyecto vacío trae ocho «Pista N»).

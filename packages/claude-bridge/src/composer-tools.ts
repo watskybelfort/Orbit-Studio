@@ -14,7 +14,7 @@
  * `ComposerHost`.
  */
 
-import { SCALES, type Command, type ProjectStore, type SampleRef } from '@orbit/core';
+import { SCALES, projectKeyLabel, type Command, type ProjectStore, type SampleRef } from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_ROLES,
@@ -259,6 +259,14 @@ export class ComposerTools {
     }
     if (applied) {
       lines.push(`Montado desde el compás ${applied.startBar} en UN paso de undo. Para cambiar una parte: recompose_part.`);
+      // La tonalidad del tema la deja `planToCommands` (salvo una manual): el
+      // Piano Roll y tune_to_song la usan sin deducirla.
+      const key = project.key;
+      if (key?.source === 'manual' && (key.root !== plan.keyRoot || key.scale !== plan.scaleName)) {
+        lines.push(`Tonalidad del tema: sigue en ${projectKeyLabel(key)} (elegida a mano; no se cambia sola).`);
+      } else if (key) {
+        lines.push(`Tonalidad del tema: ${projectKeyLabel(key)} (la usan el Piano Roll y tune_to_song).`);
+      }
     }
     if (plan.style) {
       lines.push(`Estilo «${plan.style.profile}»: ${plan.style.matched} pistas encajan con el género, ${plan.style.grooved} aportan groove; influencia ${plan.style.influence}.`);
