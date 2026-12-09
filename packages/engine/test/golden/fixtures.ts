@@ -165,6 +165,92 @@ export function goldenSample(): Map<string, SampleData> {
   return new Map([['golden-sample', { left, right, rate: GOLDEN_SR }]]);
 }
 
+/**
+ * Un loop de batería con tono debajo: cuatro golpes a 120 BPM (0,5 s entre
+ * ellos) en 2 s —bombo de seno con caída, un hat de ruido con PRNG fijo— sobre
+ * un 220 Hz sostenido. Es lo que hace falta para oír un time-stretch: los
+ * golpes delatan un flam (el ataque repetido por dos grains) y el tono delata
+ * la fase entre grains (batido, «chorus» falso). El derecho lleva el hat
+ * desplazado para que el fixture tenga imagen estéreo.
+ */
+export function goldenLoopSample(): Map<string, SampleData> {
+  const n = 2 * GOLDEN_SR;
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  let seed = 0x1234567;
+  const noise = (): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed / 4294967296) * 2 - 1;
+  };
+  for (let i = 0; i < n; i++) {
+    const tone = 0.12 * Math.sin((2 * Math.PI * 220 * i) / GOLDEN_SR);
+    left[i] = tone;
+    right[i] = tone * 0.9;
+  }
+  for (let hit = 0; hit < 4; hit++) {
+    const at = hit * Math.round(0.5 * GOLDEN_SR);
+    for (let i = 0; i < Math.round(0.18 * GOLDEN_SR) && at + i < n; i++) {
+      const t = i / GOLDEN_SR;
+      const hz = 50 + 110 * Math.exp(-t * 28);
+      const kick = 0.7 * Math.exp(-t * 16) * Math.sin(2 * Math.PI * hz * t);
+      left[at + i] = left[at + i]! + kick;
+      right[at + i] = right[at + i]! + kick;
+    }
+    const hatAt = at + Math.round(0.25 * GOLDEN_SR);
+    for (let i = 0; i < Math.round(0.04 * GOLDEN_SR) && hatAt + i < n; i++) {
+      const hat = 0.25 * Math.exp(-i / (0.008 * GOLDEN_SR)) * noise();
+      left[hatAt + i] = left[hatAt + i]! + hat;
+      right[hatAt + i] = right[hatAt + i]! + hat * 0.7;
+    }
+  }
+  return new Map([['golden-loop', { left, right, rate: GOLDEN_SR }]]);
+}
+
+/**
+ * Un clip de audio del loop, en modo canción, con el stretch y el tono que se
+ * pidan. Tempo 140 y clip de 4 beats: el loop de 2 s a 120 se oye a 140
+ * (×1,17 con stretch).
+ */
+function audioClipFixture(
+  name: string,
+  covers: string,
+  clipOpts: { stretch: boolean; pitch?: number; length: number },
+): GoldenFixture {
+  return {
+    name,
+    covers,
+    tailSeconds: 0.25,
+    samples: goldenLoopSample,
+    build() {
+      const { project } = base(name, 140);
+      const track = Object.values(project.playlistTracks).find(
+        (t) => t.arrangementId === project.activeArrangementId,
+      )!;
+      applyCommand(project, {
+        type: 'registerSample',
+        sample: { id: 'golden-loop', name: 'golden-loop', path: 'qa:golden-loop', hash: 'golden-loop', duration: 2 },
+      });
+      applyCommand(project, {
+        type: 'addClips',
+        clips: [
+          {
+            id: buildId('clip'),
+            kind: 'audio',
+            playlistTrackId: track.id,
+            start: 0,
+            length: clipOpts.length,
+            muted: false,
+            sampleId: 'golden-loop',
+            audioStretch: clipOpts.stretch,
+            ...(clipOpts.pitch !== undefined ? { audioPitch: clipOpts.pitch } : {}),
+          },
+        ],
+      });
+      return compileProject(project, { mode: 'song' });
+    },
+  };
+}
+
 // ── El banco ─────────────────────────────────────────────────────────────────
 
 export interface GoldenFixture {
@@ -569,6 +655,23 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
       fx('stereo', { width: 1.4, gain: 1, monoBelow: 110 }),
       fx('limiter', { gain: 4, ceiling: -0.3, release: 0.06 }),
     ],
+  ),
+
+  // Time-stretch de un clip de audio: el motor de grains de los clips. Hasta
+  // la v3.19 ningún fixture pasaba por él, y es justo donde «Cuadrar al
+  // proyecto» mete casi todo lo que suelta el usuario. Loop a 120 estirado a
+  // 140 (×1,17): golpes y tono a la vez.
+  audioClipFixture(
+    'audio-clip-stretch',
+    'Time-stretch de clips de audio (grains): ataques y fase con el loop a otro tempo',
+    { stretch: true, length: 4 },
+  ),
+  // El mismo motor para el pitch-shift (+3 st sin mover la duración): el tono
+  // que escribe el cuadre al llevar un loop a la tonalidad del proyecto.
+  audioClipFixture(
+    'audio-clip-pitch',
+    'Pitch-shift de clips de audio (+3 st, duración intacta)',
+    { stretch: false, pitch: 3, length: 4.667 },
   ),
 ];
 

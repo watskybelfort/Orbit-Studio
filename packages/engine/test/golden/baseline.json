@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
-  "orbitVersion": "3.7.0",
-  "recordedAt": "2026-08-29T21:22:22.810Z",
+  "orbitVersion": "3.18.0",
+  "recordedAt": "2026-12-09T19:50:14.119Z",
   "recordedOn": {
     "platform": "win32",
     "arch": "x64",
-    "node": "24.18.0",
-    "v8": "13.6.233.17-node.50"
+    "node": "24.22.1",
+    "v8": "13.6.233.17-node.58"
   },
-  "accepted": "fixture nuevo fx-autofilter-sweep: automatiza el cutoff del autofiltro POR BLOQUE, que es el camino que el banco no cubria. Desde la v3.7 el SVF del autofiltro es per-sample y no suaviza, asi que quien desliza el escalon es la propia AutofilterUnit (cutoffLive/resLive); sin esa pieza vuelve el zipper (18,4 dB de basura por encima de 6 kHz, medido). Ningun otro fixture se movio al anadirlo.",
+  "accepted": "fixtures nuevos audio-clip-stretch y audio-clip-pitch: fijan el sonido ACTUAL del motor de grains de clips (OLA de hop fijo) antes de cambiarlo por WSOLA",
   "fixtures": {
     "inst-sub808-glide": {
       "covers": "Sub808Voice: glide, pitch env, SVF de tone, saturación",
@@ -2205,6 +2205,184 @@
           "highMid": -29.739667947137637,
           "high": -41.85175061081534,
           "corr": 0.9999999999895427
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        }
+      ]
+    },
+    "audio-clip-stretch": {
+      "covers": "Time-stretch de clips de audio (grains): ataques y fase con el loop a otro tempo",
+      "hash": "6a86845ec37a139468a8925d5cceb5662240ae313a54181790ada93b3ba209eb",
+      "samples": 86656,
+      "sampleRate": 44100,
+      "total": {
+        "lufs": -17.879157715005775,
+        "peakDb": -2.1031731168505337,
+        "low": -2.4992656709478878,
+        "lowMid": -3.6402220688628875,
+        "highMid": -26.537213550070497,
+        "high": -25.536662412250863,
+        "corr": 0.9986170072512405
+      },
+      "windows": [
+        {
+          "lufs": -14.188561156525342,
+          "peakDb": -2.1031731168505337,
+          "low": -1.989560529994162,
+          "lowMid": -4.426762552175768,
+          "highMid": -26.937667271699183,
+          "high": -24.148886776908192,
+          "corr": 0.9989537869229483
+        },
+        {
+          "lufs": -15.976714586688402,
+          "peakDb": -3.602053813059572,
+          "low": -2.345135992258834,
+          "lowMid": -3.858472922422671,
+          "highMid": -30.09251298979742,
+          "high": -53.23131088909959,
+          "corr": 0.9989937164272128
+        },
+        {
+          "lufs": -20.118693325416256,
+          "peakDb": -10.683711935721467,
+          "low": -4.142874423126238,
+          "lowMid": -2.1877151822399163,
+          "highMid": -22.697811722455278,
+          "high": -25.213634324791062,
+          "corr": 0.998486608916971
+        },
+        {
+          "lufs": -16.636840254848686,
+          "peakDb": -5.661075096343648,
+          "low": -1.890729117028362,
+          "lowMid": -4.562013312614587,
+          "highMid": -29.534413976682377,
+          "high": -48.69520701426361,
+          "corr": 0.9989772906112243
+        },
+        {
+          "lufs": -20.428390813658027,
+          "peakDb": -10.723650554989375,
+          "low": -9.415978598015569,
+          "lowMid": -0.7307620894961042,
+          "highMid": -19.969243561939077,
+          "high": -15.74820701579477,
+          "corr": 0.9987581872268791
+        },
+        {
+          "lufs": -15.814430595054064,
+          "peakDb": -3.9907556251280334,
+          "low": -1.9919220566938636,
+          "lowMid": -4.371828796629842,
+          "highMid": -30.54768030541044,
+          "high": -54.39360024955694,
+          "corr": 0.9990609475413669
+        },
+        {
+          "lufs": -20.904955804827832,
+          "peakDb": -14.830398568181394,
+          "low": -10.17867501335025,
+          "lowMid": -0.5038700381064154,
+          "highMid": -21.23410283178854,
+          "high": -22.13223931357402,
+          "corr": 0.9996474867995788
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        }
+      ]
+    },
+    "audio-clip-pitch": {
+      "covers": "Pitch-shift de clips de audio (+3 st, duración intacta)",
+      "hash": "61068e64cfca5dcf387a4e4f580f456025efb45175b8315293b0237c5ab54e92",
+      "samples": 162304,
+      "sampleRate": 44100,
+      "total": {
+        "lufs": -18.033429167415044,
+        "peakDb": -2.1042363896057967,
+        "low": -3.106541117361677,
+        "lowMid": -2.9679321874689073,
+        "highMid": -23.849444256942856,
+        "high": -27.140554529699628,
+        "corr": 0.9985584815131019
+      },
+      "windows": [
+        {
+          "lufs": -16.080553813855424,
+          "peakDb": -2.1042363896057967,
+          "low": -3.0811852891009703,
+          "lowMid": -2.9884022357571594,
+          "highMid": -24.662933467463247,
+          "high": -28.03694814684219,
+          "corr": 0.9987012883520011
+        },
+        {
+          "lufs": -17.133366549370617,
+          "peakDb": -3.7961651553058697,
+          "low": -3.008355395952691,
+          "lowMid": -3.074036215846088,
+          "highMid": -23.47480582483143,
+          "high": -26.819532179943778,
+          "corr": 0.99853431125733
+        },
+        {
+          "lufs": -17.327588166910566,
+          "peakDb": -4.706020991068817,
+          "low": -2.8886845365969904,
+          "lowMid": -3.198687102181358,
+          "highMid": -23.784164435115617,
+          "high": -26.30117537309618,
+          "corr": 0.9985254047311775
+        },
+        {
+          "lufs": -17.246606369966194,
+          "peakDb": -2.602062602303947,
+          "low": -2.9464943093849207,
+          "lowMid": -3.137793573481197,
+          "highMid": -23.66124125535004,
+          "high": -26.780656981766633,
+          "corr": 0.9985527562189063
+        },
+        {
+          "lufs": -24.662045330114545,
+          "peakDb": -18.419600292834723,
+          "low": -13.723769342227037,
+          "lowMid": -0.2232234294887199,
+          "highMid": -21.092263546094973,
+          "high": -44.83834940053953,
+          "corr": 0.9999999999999629
         },
         {
           "lufs": -120.691,

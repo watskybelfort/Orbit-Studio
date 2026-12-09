@@ -1,7 +1,7 @@
 /**
  * Los golden tests que la regla dura 5 de CLAUDE.md da por hechos.
  *
- * Fijan el sonido renderizando 25 proyectos deterministas —uno por
+ * Fijan el sonido renderizando 27 proyectos deterministas —uno por
  * familia de sonido— y comparándolos contra `baseline.json` de DOS maneras a
  * la vez: el hash de las muestras crudas y una matriz de medidas
  * perceptuales por ventana de tiempo. El porqué de cada una está en
