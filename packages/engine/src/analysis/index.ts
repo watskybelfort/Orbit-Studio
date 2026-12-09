@@ -9,6 +9,7 @@ export {
   type KeyCandidate,
   type KeyEstimate,
   type KeyMode,
+  type LoudnessEstimate,
   type NoteName,
   type TempoCandidate,
   type TempoEstimate,
@@ -37,3 +38,15 @@ export {
   rmsDb,
   sliceWindow,
 } from './signal';
+export {
+  chordAt,
+  chordLabel,
+  harmonyFromAudio,
+  harmonyFromNotes,
+  type BeatGridInput,
+  type ChordQuality,
+  type ChordSpan,
+  type HarmonyAnalysis,
+  type HarmonyKey,
+  type HarmonySource,
+} from './harmony';

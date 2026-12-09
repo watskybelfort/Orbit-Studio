@@ -55,7 +55,7 @@ interface SpectralPeak {
   amp: number;
 }
 
-interface TonalProfile {
+export interface TonalProfile {
   /** Croma global, normalizado a máximo 1. */
   chroma: Float32Array;
   /** Croma de los graves (< 220 Hz), normalizado a máximo 1. */
@@ -124,11 +124,25 @@ function magNear(mag: Float64Array, hz: number, hzPerBin: number, bins: number):
   return best;
 }
 
+/** Picos ya ponderados de cada frame con señal, más la afinación global. */
+interface PeakAnalysis {
+  /** Picos por frame con señal (los frames vacíos no están). */
+  frames: SpectralPeak[][];
+  /** Índice de frame (en saltos de `hop`) de cada entrada de `frames`. */
+  frameIndex: number[];
+  tuningSemitones: number;
+  hop: number;
+  size: number;
+}
+
 /**
- * Perfil tonal de un PCM mono: croma global, croma de graves, afinación y
- * claridad. Es la materia prima de `detectKey` y del croma público.
+ * Pasada 1 del croma: picos de todos los frames (con la supresión de armónicos y
+ * el peso de los graves ya aplicados) y la afinación global. Guardar los picos
+ * (no la FFT) permite corregir la afinación y mapear en una segunda pasada sin
+ * repetir las transformadas. La comparten el croma global (`tonalProfile`) y el
+ * croma por frame (`chromaFrames`, el de los acordes).
  */
-export function tonalProfile(pcm: Float32Array, sampleRate: number, opts: ChromaOptions = {}): TonalProfile | null {
+function analyzePeaks(pcm: Float32Array, sampleRate: number, opts: ChromaOptions): PeakAnalysis | null {
   if (!(sampleRate > 0) || pcm.length < DEFAULT_MIN_FFT) return null;
   const minHz = opts.minHz ?? DEFAULT_MIN_HZ;
   const maxHz = opts.maxHz ?? DEFAULT_MAX_HZ;
@@ -144,10 +158,8 @@ export function tonalProfile(pcm: Float32Array, sampleRate: number, opts: Chroma
   const frames = Math.max(0, Math.floor((pcm.length - size) / hop) + 1);
   if (frames < 1) return null;
 
-  // Pasada 1: picos de todos los frames y afinación global. Guardar los picos
-  // (no la FFT) permite corregir la afinación y mapear en una segunda pasada
-  // sin repetir las transformadas.
   const framePeaksList: SpectralPeak[][] = [];
+  const frameIndex: number[] = [];
   let tuningRe = 0;
   let tuningIm = 0;
   let tuningWeight = 0;
@@ -190,28 +202,46 @@ export function tonalProfile(pcm: Float32Array, sampleRate: number, opts: Chroma
       return { hz: peak.hz, amp: weight };
     });
     framePeaksList.push(weighted);
+    frameIndex.push(f);
   }
 
   if (framePeaksList.length === 0 || tuningWeight <= 0) return null;
   const tuningSemitones = Math.atan2(tuningIm, tuningRe) / (2 * Math.PI);
+  return { frames: framePeaksList, frameIndex, tuningSemitones, hop, size };
+}
 
-  // Pasada 2: cada pico a su clase de altura, ya con la afinación corregida.
+/** Pasada 2 de un frame: cada pico a su clase de altura, con la afinación corregida. */
+function mapFrame(peaks: SpectralPeak[], tuningSemitones: number, chroma: Float64Array, bass: Float64Array): void {
+  chroma.fill(0);
+  bass.fill(0);
+  for (const peak of peaks) {
+    const midi = 69 + 12 * Math.log2(peak.hz / 440) - tuningSemitones;
+    const nearest = Math.round(midi);
+    const deviation = midi - nearest;
+    // Ventana coseno²: solo el pico que cae cerca del centro del semitono
+    // aporta entero; uno a medio camino se reparte entre los dos vecinos.
+    const w = Math.cos(Math.PI * deviation) ** 2;
+    const pc = ((nearest % 12) + 12) % 12;
+    chroma[pc] = chroma[pc]! + peak.amp * w;
+    if (peak.hz < 220) bass[pc] = bass[pc]! + peak.amp * w;
+  }
+}
+
+/**
+ * Perfil tonal de un PCM mono: croma global, croma de graves, afinación y
+ * claridad. Es la materia prima de `detectKey` y del croma público.
+ */
+export function tonalProfile(pcm: Float32Array, sampleRate: number, opts: ChromaOptions = {}): TonalProfile | null {
+  const analysis = analyzePeaks(pcm, sampleRate, opts);
+  if (!analysis) return null;
+  const { tuningSemitones } = analysis;
+
   const chroma = new Float64Array(12);
   const bass = new Float64Array(12);
-  for (const peaks of framePeaksList) {
-    const frameChroma = new Float64Array(12);
-    const frameBass = new Float64Array(12);
-    for (const peak of peaks) {
-      const midi = 69 + 12 * Math.log2(peak.hz / 440) - tuningSemitones;
-      const nearest = Math.round(midi);
-      const deviation = midi - nearest;
-      // Ventana coseno²: solo el pico que cae cerca del centro del semitono
-      // aporta entero; uno a medio camino se reparte entre los dos vecinos.
-      const w = Math.cos(Math.PI * deviation) ** 2;
-      const pc = ((nearest % 12) + 12) % 12;
-      frameChroma[pc] = frameChroma[pc]! + peak.amp * w;
-      if (peak.hz < 220) frameBass[pc] = frameBass[pc]! + peak.amp * w;
-    }
+  const frameChroma = new Float64Array(12);
+  const frameBass = new Float64Array(12);
+  for (const peaks of analysis.frames) {
+    mapFrame(peaks, tuningSemitones, frameChroma, frameBass);
     let max = 0;
     for (let i = 0; i < 12; i++) if (frameChroma[i]! > max) max = frameChroma[i]!;
     if (max <= 0) continue;
@@ -233,6 +263,42 @@ export function tonalProfile(pcm: Float32Array, sampleRate: number, opts: Chroma
   };
 }
 
+/** Croma de un frame de `chromaFrames`. */
+export interface ChromaFrame {
+  /** Segundo del CENTRO del frame. */
+  time: number;
+  /** Croma del frame (sin normalizar: la energía cuenta para ponderar). */
+  chroma: Float32Array;
+  /** Croma de los graves (< 220 Hz). */
+  bass: Float32Array;
+}
+
+/**
+ * Croma POR FRAME (para los acordes de `harmony.ts`), con la misma pasada de
+ * picos, supresión de armónicos y corrección de afinación que el croma global.
+ * Los frames sin señal no salen.
+ */
+export function chromaFrames(
+  pcm: Float32Array,
+  sampleRate: number,
+  opts: ChromaOptions = {},
+): { frames: ChromaFrame[]; tuningSemitones: number } | null {
+  const analysis = analyzePeaks(pcm, sampleRate, opts);
+  if (!analysis) return null;
+  const chroma = new Float64Array(12);
+  const bass = new Float64Array(12);
+  const frames: ChromaFrame[] = [];
+  for (let i = 0; i < analysis.frames.length; i++) {
+    mapFrame(analysis.frames[i]!, analysis.tuningSemitones, chroma, bass);
+    frames.push({
+      time: (analysis.frameIndex[i]! * analysis.hop + analysis.size / 2) / sampleRate,
+      chroma: Float32Array.from(chroma),
+      bass: Float32Array.from(bass),
+    });
+  }
+  return { frames, tuningSemitones: analysis.tuningSemitones };
+}
+
 function normalizeMax(values: Float64Array): Float32Array | null {
   let max = 0;
   for (let i = 0; i < 12; i++) if (values[i]! > max) max = values[i]!;
@@ -248,7 +314,7 @@ function normalizeMax(values: Float64Array): Float32Array | null {
  * las doce y sale bajo. No decide la tonalidad por sí sola, pero informa la
  * confianza: con un croma plano cualquier correlación es una casualidad.
  */
-function chromaClarity(chroma: Float32Array): number {
+export function chromaClarity(chroma: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < 12; i++) sum += chroma[i]!;
   if (sum <= 0) return 0;
@@ -334,17 +400,25 @@ export function keyName(root: number, mode: KeyMode): string {
   return `${NOTE_NAMES[((root % 12) + 12) % 12]} ${KEY_MODE_LABELS[mode]}`;
 }
 
+/** Una tonalidad candidata con su puntuación (la de `keyFromProfile`). */
+export interface RankedKey {
+  root: number;
+  mode: KeyMode;
+  score: number;
+  correlation: number;
+}
+
 /**
- * Corre las 24 tonalidades y devuelve la ganadora con sus alternativas.
- * `null` si el croma no correlaciona con nada (ruido, silencio, percusión).
+ * Las 24 tonalidades ordenadas por puntuación, de mejor a peor. Vacío si el croma
+ * está vacío. Es la materia prima de `keyFromProfile` y la que usa la armonía
+ * para desempatar entre candidatas casi iguales con lo que dicen los acordes.
  */
-export function keyFromProfile(profile: TonalProfile): KeyEstimate | null {
+export function rankKeys(profile: TonalProfile): RankedKey[] {
   const { chroma, bass } = profile;
   let total = 0;
   for (let i = 0; i < 12; i++) total += chroma[i]!;
-  if (total <= 0) return null;
-
-  const ranked: { root: number; mode: KeyMode; score: number; correlation: number }[] = [];
+  if (total <= 0) return [];
+  const ranked: RankedKey[] = [];
   for (let root = 0; root < 12; root++) {
     for (const mode of ['major', 'minor'] as const) {
       const profiles = mode === 'major' ? MAJOR_PROFILES : MINOR_PROFILES;
@@ -355,6 +429,17 @@ export function keyFromProfile(profile: TonalProfile): KeyEstimate | null {
     }
   }
   ranked.sort((a, b) => b.score - a.score);
+  return ranked;
+}
+
+/**
+ * Corre las 24 tonalidades y devuelve la ganadora con sus alternativas.
+ * `null` si el croma no correlaciona con nada (ruido, silencio, percusión).
+ */
+export function keyFromProfile(profile: TonalProfile): KeyEstimate | null {
+  const { chroma } = profile;
+  const ranked = rankKeys(profile);
+  if (ranked.length === 0) return null;
   const best = ranked[0]!;
   if (!(best.score > 0.05)) return null;
 
