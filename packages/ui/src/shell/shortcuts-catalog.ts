@@ -12,6 +12,8 @@
  * viven, para poder comprobarlas.
  */
 
+import { windowsWithKey } from './window-catalog';
+
 export interface ShortcutRow {
   /** Combinación, tal y como se escribiría en un menú. */
   keys: string;
@@ -67,12 +69,9 @@ export const SHORTCUTS: ShortcutGroup[] = [
   {
     title: 'Ventanas',
     rows: [
-      { keys: 'F5', what: 'Playlist' },
-      { keys: 'F6', what: 'Channel Rack' },
-      { keys: 'F7', what: 'Piano Roll' },
-      { keys: 'F8', what: 'Vista Live' },
-      { keys: 'F9', what: 'Mixer' },
-      { keys: 'F10', what: 'Ajustes' },
+      // Las teclas F y sus nombres salen del catálogo de ventanas: un solo
+      // sitio donde se llaman las cosas (ver window-catalog.ts).
+      ...windowsWithKey().map((w) => ({ keys: w.key!, what: w.name })),
       { keys: 'Ctrl+Alt+←', what: 'Acoplar la ventana activa a la mitad izquierda' },
       { keys: 'Ctrl+Alt+→', what: 'Acoplar la ventana activa a la mitad derecha' },
       { keys: 'Ctrl+Alt+↑', what: 'Maximizar la ventana activa' },
