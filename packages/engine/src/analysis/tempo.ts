@@ -490,44 +490,47 @@ export function detectTempo(onset: OnsetEnvelope, opts: TempoOptions = {}): Temp
  * que hace Orbit (trap, reggaetón, boom bap) el bombo cae en el 1. Cuando la
  * banda no da una rotación clara (un tema sin bombo, un pad), se queda la
  * primera y la rejilla sigue siendo válida.
+ *
+ * Hay una tercera pista, y es la que más pesa en un LOOP: casi todos arrancan
+ * en el 1. El primer pulso con un ataque grave fuerte recibe un empujón; no
+ * decide solo (un loop con anacrusa empieza en el 4), pero desempata las
+ * rotaciones que el bombo y la caja dejan casi iguales —el dembow, con bombo
+ * en cada pulso, es simétrico cada dos—.
  */
 function buildGrid(path: BeatPath, onset: OnsetEnvelope, rate: number): BeatGrid {
-  const frames = path.frames;
+  const frames = onBeatPhase(path.frames, path.period, onset);
   const beatTimes: number[] = [];
   for (let i = 0; i < frames.length && i < MAX_GRID_BEATS; i++) {
     beatTimes.push(frames[i]! / rate);
   }
 
   let downbeatIndex = 0;
+  let downbeatConfidence = 0;
   const low = onset.bands[0];
-  const mid = onset.bands[1];
-  if (low && low.length > 0 && mid && mid.length > 0 && frames.length >= 4) {
-    let bestRotation = 0;
-    let bestScore = -Infinity;
-    for (let r = 0; r < 4; r++) {
-      let lowMean = 0;
-      let midBack = 0;
-      let nLow = 0;
-      let nMid = 0;
-      for (let i = r; i < frames.length; i += 4) {
-        const f = Math.min(low.length - 1, frames[i]!);
-        lowMean += low[f]!;
-        nLow++;
-        const back = Math.min(mid.length - 1, frames[(i + 2) % frames.length]!);
-        midBack += mid[back]!;
-        nMid++;
-      }
-      lowMean /= Math.max(1, nLow);
-      midBack /= Math.max(1, nMid);
-      // El 1 suele ser el bombo más fuerte; el 3 (dos pulsos después) suele
-      // llevar la caja. Se premia la rotación que tiene las dos cosas.
-      const value = lowMean + 0.3 * midBack;
-      if (value > bestScore) {
-        bestScore = value;
-        bestRotation = r;
+  if (low && low.length > 0 && onset.bands.length >= 3 && frames.length >= 4) {
+    // Primer pulso con un golpe grave de verdad (la mitad del más fuerte).
+    let lowMax = 0;
+    for (const f of frames) lowMax = Math.max(lowMax, bandAt(low, f));
+    let firstStrong = -1;
+    for (let i = 0; i < frames.length && i < 4; i++) {
+      if (bandAt(low, frames[i]!) >= lowMax * 0.5) {
+        firstStrong = i;
+        break;
       }
     }
-    downbeatIndex = bestRotation;
+    const scores = [0, 0, 0, 0];
+    for (let r = 0; r < 4; r++) {
+      let value = barScore(frames, path.period, onset, r);
+      if (r === firstStrong) value += 0.03 * Math.max(lowMax, 1e-9);
+      scores[r] = value;
+    }
+    let best = 0;
+    for (let r = 1; r < 4; r++) if (scores[r]! > scores[best]!) best = r;
+    let second = -Infinity;
+    for (let r = 0; r < 4; r++) if (r !== best && scores[r]! > second) second = scores[r]!;
+    downbeatIndex = best;
+    const top = scores[best]!;
+    downbeatConfidence = top > 1e-9 ? clamp01(((top - Math.max(0, second)) / top) * 2.5) : 0;
   }
 
   const beatPeriodSec = path.period / rate;
@@ -538,7 +541,302 @@ function buildGrid(path: BeatPath, onset: OnsetEnvelope, rate: number): BeatGrid
     beatPeriodSec,
     stability: path.stability,
     beatTimes,
+    downbeatConfidence,
   };
+}
+
+/** Valor de una banda en un frame (fraccionario): el máximo en ±`radius` frames. */
+function bandAt(band: Float32Array, frame: number, radius = 1): number {
+  const i = Math.round(frame);
+  let m = 0;
+  for (let d = -radius; d <= radius; d++) {
+    const k = i + d;
+    if (k >= 0 && k < band.length && band[k]! > m) m = band[k]!;
+  }
+  return m;
+}
+
+/**
+ * ¿La rejilla está sobre los pulsos o sobre los contratiempos?
+ *
+ * El seguimiento de pulsos acierta el PERIODO pero puede quedarse con la fase
+ * de las corcheas a contratiempo: en el trap, el bombo 3+3+2 pone golpes en el
+ * «y» del 2 y del 4, y con los hats en semicorcheas las dos fases explican casi
+ * la misma energía. Lo que no comparten es lo grave y la caja: el bombo del 1 y
+ * la caja del 3 caen en el pulso. Si media corchea después hay claramente más
+ * grave y medio, la rejilla está desplazada y se corre medio pulso.
+ */
+function onBeatPhase(frames: number[], period: number, onset: OnsetEnvelope): number[] {
+  const low = onset.bands[0];
+  const mid = onset.bands[1];
+  const midHigh = onset.bands[2];
+  if (!low || !mid || !midHigh || frames.length < 4) return frames;
+  const half = period / 2;
+  // A la cuarta potencia: lo que decide son los golpes MÁS fuertes (la caja
+  // del 3, el bombo del 1), no la alfombra de hats ni los bombos sincopados,
+  // que en el 3+3+2 del trap caen por igual en las dos fases. Medido en el
+  // patrón de trap a 92: al cuadrado las fases empatan (8,44 contra 8,49); a
+  // la cuarta, la de la caja gana por 1,7×.
+  const weight = (f: number): number => {
+    const l = bandAt(low, f, 3);
+    const m = bandAt(mid, f, 3);
+    const h = bandAt(midHigh, f, 3);
+    return l ** 4 + 0.5 * m ** 4 + h ** 4;
+  };
+  let on = 0;
+  let off = 0;
+  for (const f of frames) {
+    on += weight(f);
+    off += weight(f + half);
+  }
+  if (!(off > on * 1.08)) return frames;
+  const n = low.length;
+  const shifted: number[] = [];
+  for (const f of frames) {
+    const g = Math.round(f + half);
+    if (g < n) shifted.push(g);
+  }
+  return shifted.length >= 4 ? shifted : frames;
+}
+
+/**
+ * Puntuación de que el pulso `r` sea el 1 del compás, con el perfil del compás
+ * en semicorcheas (promedio de todos los compases que empiezan en `r`).
+ *
+ * Tres reglas de la música que hace Orbit, ninguna de un solo género:
+ * - en el 1 hay bombo y NO caja (el contratiempo del trap pone caja en el 3, y
+ *   leído desde el 3 el compás tendría «caja en el 1»);
+ * - la caja vive en el 2 y el 4 (boom bap) o en el 3 (trap a medio tiempo);
+ * - el tresillo 3+3+2 (dembow, bombo del trap) acentúa las semicorcheas 3 y 6
+ *   de cada medio compás; leído un pulso tarde caería en la 2 y la 7.
+ */
+function barScore(frames: number[], period: number, onset: OnsetEnvelope, r: number): number {
+  const low = onset.bands[0]!;
+  const mid = onset.bands[1]!;
+  const midHigh = onset.bands[2]!;
+  const lo = new Float64Array(16);
+  const md = new Float64Array(16);
+  let bars = 0;
+  for (let b = r; b + 3 < frames.length; b += 4) {
+    for (let s = 0; s < 16; s++) {
+      const beat = b + (s >> 2);
+      const f = frames[beat]! + ((s & 3) / 4) * period;
+      lo[s] = lo[s]! + bandAt(low, f, 2);
+      md[s] = md[s]! + bandAt(mid, f, 2) + bandAt(midHigh, f, 2);
+    }
+    bars++;
+  }
+  if (bars === 0) {
+    // Menos de un compás desde `r`: solo el grave del pulso.
+    return r < frames.length ? bandAt(low, frames[r]!) : 0;
+  }
+  for (let s = 0; s < 16; s++) {
+    lo[s] = lo[s]! / bars;
+    md[s] = md[s]! / bars;
+  }
+  const kickOnOne = lo[0]!;
+  const snareOnOne = md[0]!;
+  const backbeat = Math.max(md[8]!, (md[4]! + md[12]!) / 2);
+  const tresillo =
+    (md[3]! + md[6]! + md[11]! + md[14]! + lo[3]! + lo[6]! + lo[11]! + lo[14]!) -
+    (md[2]! + md[7]! + md[10]! + md[15]! + lo[2]! + lo[7]! + lo[10]! + lo[15]!);
+  return kickOnOne - 0.6 * snareOnOne + 0.4 * backbeat + 0.08 * tresillo;
+}
+
+/** Ventana de búsqueda del ataque alrededor de cada pulso, en segundos. */
+const REFINE_BEFORE_SEC = 0.025;
+const REFINE_AFTER_SEC = 0.07;
+/**
+ * Bloques de 1 ms con los que se compara el «antes» de un ataque. Doce y no
+ * tres: la cola de un bombo es un seno de 40-60 Hz, y su valor absoluto sube
+ * de cero al pico en cada medio periodo (8-12 ms). Mirando solo 3 ms atrás,
+ * cada cresta de esa cola parecía un ataque nuevo.
+ */
+const LOOKBACK_BLOCKS = 12;
+/** Residuo máximo para que un pulso refinado cuente en la regresión. */
+const REFINE_MAX_RESIDUAL_SEC = 0.012;
+
+/**
+ * Lleva la rejilla del frame de la envolvente al SAMPLE del ataque.
+ *
+ * La envolvente de onsets trabaja en frames de 256 muestras con una FFT de
+ * 1024 y un suavizado: el pulso que devuelve cae unos 25-35 ms ANTES del golpe
+ * real y el periodo sale con ±0,3 BPM. Para enseñar el tempo basta; para
+ * estirar un loop de ocho compases contra la rejilla del proyecto, no —a 140
+ * BPM, 0,3 BPM de error son 25 ms de deriva al final del loop, un flam—.
+ *
+ * Aquí se busca, en la señal de verdad, el mayor salto de amplitud cerca de
+ * cada pulso; con esos ataques se rehace la regresión (pulso ~ índice), que da
+ * el periodo con décimas de milisegundo y la fase al milisegundo. Los pulsos
+ * sin ataque claro (un silencio en el patrón) no votan, y los que se apartan
+ * de la recta más de 12 ms (una caja adelantada) tampoco.
+ *
+ * Determinista y puro. Si no hay al menos cuatro ataques que lo sostengan,
+ * devuelve la rejilla tal cual: refinar con dos puntos es inventar.
+ */
+export function refineGrid(tempo: TempoEstimate, pcm: Float32Array, sampleRate: number): TempoEstimate {
+  const grid = tempo.grid;
+  const beats = grid.beatTimes;
+  if (!(sampleRate > 0) || pcm.length === 0 || beats.length < 4) return tempo;
+
+  const block = Math.max(8, Math.round(0.001 * sampleRate));
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const a = Math.abs(pcm[i]!);
+    if (a > peak) peak = a;
+  }
+  if (peak <= 1e-6) return tempo;
+
+  const idx: number[] = [];
+  const times: number[] = [];
+  const refinedAt: (number | null)[] = [];
+  for (let b = 0; b < beats.length; b++) {
+    const t = beats[b]!;
+    const at = attackNear(pcm, sampleRate, block, peak, t - REFINE_BEFORE_SEC, t + REFINE_AFTER_SEC);
+    refinedAt.push(at);
+    if (at === null) continue;
+    idx.push(b);
+    times.push(at);
+  }
+  if (idx.length < 4) return tempo;
+
+  let fit = linearFit(idx, times, null);
+  if (!fit) return tempo;
+  const keep: boolean[] = idx.map((i, k) => Math.abs(times[k]! - (fit!.a + fit!.b * i)) <= REFINE_MAX_RESIDUAL_SEC);
+  if (keep.filter(Boolean).length >= 4) {
+    const again = linearFit(idx, times, keep);
+    if (again) fit = again;
+  }
+  const period = fit.b;
+  if (!(period > grid.beatPeriodSec * 0.97 && period < grid.beatPeriodSec * 1.03)) return tempo;
+
+  // Desplazamiento mediano rejilla → ataque, para los pulsos sin ataque propio.
+  const shifts: number[] = [];
+  for (let k = 0; k < idx.length; k++) shifts.push(times[k]! - beats[idx[k]!]!);
+  shifts.sort((a, b) => a - b);
+  const medianShift = shifts[Math.floor(shifts.length / 2)]!;
+
+  const beatTimes = beats.map((t, b) => {
+    const at = refinedAt[b];
+    const onLine = fit!.a + fit!.b * b;
+    // Un ataque que se aparta de la recta es una caja adelantada o un
+    // golpe vecino: el pulso se queda en la recta, no en ese golpe.
+    if (at !== null && at !== undefined && Math.abs(at - onLine) <= REFINE_MAX_RESIDUAL_SEC) return at;
+    // Los dos primeros pulsos los recorta el borde de la envolvente (el frame
+    // 0 no puede adelantarse más): ahí manda la recta.
+    if (b < 2) return Math.max(0, onLine);
+    return Math.max(0, t + medianShift);
+  });
+  let downIndex = 0;
+  for (let b = 1; b < beats.length; b++) {
+    if (Math.abs(beats[b]! - grid.downbeatSec) < Math.abs(beats[downIndex]! - grid.downbeatSec)) downIndex = b;
+  }
+  const bpm = round2(60 / period);
+  return {
+    ...tempo,
+    bpm,
+    candidates: tempo.candidates.map((c, i) => (i === 0 && c.octave === 0 ? { ...c, bpm } : c)),
+    grid: {
+      ...grid,
+      offsetSec: beatTimes[0]!,
+      downbeatSec: beatTimes[downIndex] ?? beatTimes[0]!,
+      beatPeriodSec: period,
+      beatTimes,
+      phaseRefined: true,
+    },
+  };
+}
+
+/**
+ * Instante (s) del ataque más fuerte dentro de [fromSec, toSec], o null.
+ *
+ * Se mide la amplitud por bloques de 1 ms y se busca el mayor salto respecto
+ * a los doce bloques anteriores; dentro de ese bloque, el ataque es la primera
+ * muestra que pasa del 30 % del pico que viene detrás. Así un bombo de seno
+ * grave (que tarda en llegar a su pico) y un click (que llega en una muestra)
+ * caen los dos en su arranque, no en su máximo.
+ */
+function attackNear(
+  pcm: Float32Array,
+  sr: number,
+  block: number,
+  peak: number,
+  fromSec: number,
+  toSec: number,
+): number | null {
+  // `from` puede ser negativo: un pulso en la muestra 0 necesita «antes»
+  // para medir su salto, y antes del archivo hay silencio.
+  const from = Math.floor(fromSec * sr) - LOOKBACK_BLOCKS * block;
+  const to = Math.min(pcm.length, Math.ceil(toSec * sr) + 3 * block);
+  const nBlocks = Math.floor((to - from) / block);
+  if (nBlocks < LOOKBACK_BLOCKS + 4) return null;
+  const amp = new Float64Array(nBlocks);
+  for (let j = 0; j < nBlocks; j++) {
+    let m = 0;
+    const s = from + j * block;
+    for (let i = Math.max(0, s); i < s + block; i++) {
+      const a = Math.abs(pcm[i]!);
+      if (a > m) m = a;
+    }
+    amp[j] = m;
+  }
+  const beforeOf = (j: number): number => {
+    let m = 0;
+    for (let k = j - LOOKBACK_BLOCKS; k < j; k++) if (amp[k]! > m) m = amp[k]!;
+    return m;
+  };
+  const afterOf = (j: number): number => Math.max(amp[j]!, amp[j + 1]!, amp[j + 2]!);
+  let bestJ = -1;
+  let bestJump = 0;
+  for (let j = LOOKBACK_BLOCKS; j < nBlocks - 2; j++) {
+    const jump = afterOf(j) - beforeOf(j);
+    if (jump > bestJump) {
+      bestJump = jump;
+      bestJ = j;
+    }
+  }
+  if (bestJ < 0 || bestJump < peak * 0.04) return null;
+  const before = beforeOf(bestJ);
+  const after = afterOf(bestJ);
+  if (after < before * 1.6) return null;
+  const threshold = before + (after - before) * 0.3;
+  const start = Math.max(0, from + (bestJ - 1) * block);
+  const end = Math.min(pcm.length, from + (bestJ + 3) * block);
+  for (let i = start; i < end; i++) {
+    if (Math.abs(pcm[i]!) >= threshold) return i / sr;
+  }
+  return (from + bestJ * block) / sr;
+}
+
+/** Recta por mínimos cuadrados t = a + b·i, con máscara opcional. */
+function linearFit(
+  idx: number[],
+  times: number[],
+  keep: boolean[] | null,
+): { a: number; b: number } | null {
+  let n = 0;
+  let mi = 0;
+  let mt = 0;
+  for (let k = 0; k < idx.length; k++) {
+    if (keep && !keep[k]) continue;
+    n++;
+    mi += idx[k]!;
+    mt += times[k]!;
+  }
+  if (n < 2) return null;
+  mi /= n;
+  mt /= n;
+  let cov = 0;
+  let vi = 0;
+  for (let k = 0; k < idx.length; k++) {
+    if (keep && !keep[k]) continue;
+    const di = idx[k]! - mi;
+    cov += di * (times[k]! - mt);
+    vi += di * di;
+  }
+  if (!(vi > 0)) return null;
+  const b = cov / vi;
+  return { a: mt - b * mi, b };
 }
 
 function round2(value: number): number {

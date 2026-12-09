@@ -9,6 +9,7 @@
  * porque la armonía de una canción vive en el conjunto, no en un compás.
  */
 
+import { Biquad } from '../dsp/filters';
 import { onsetEnvelope, type OnsetEnvelope } from './onset';
 import { detectKey, keyFromProfile, tonalProfile } from './key';
 import {
@@ -18,8 +19,14 @@ import {
   resampleMono,
   sliceWindow,
 } from './signal';
-import { detectTempo } from './tempo';
-import type { AudioAnalysis, AudioAnalysisOptions, KeyEstimate, TempoEstimate } from './types';
+import { detectTempo, refineGrid } from './tempo';
+import type {
+  AudioAnalysis,
+  AudioAnalysisOptions,
+  KeyEstimate,
+  LoudnessEstimate,
+  TempoEstimate,
+} from './types';
 
 /** Por debajo de esto no hay nada que analizar. */
 const SILENCE_PEAK = 1e-5;
@@ -70,6 +77,9 @@ export function analyzeAudio(
     if (tempo && tempoWindowStart > 0) {
       tempo = shiftTempo(tempo, tempoWindowStart);
     }
+    // La rejilla se afina contra la señal ORIGINAL, no la de 22 kHz: es la que
+    // va a estirar el motor, y el ataque se mide a su frecuencia.
+    if (tempo) tempo = refineGrid(tempo, mono, sampleRate);
   }
 
   // ── Tonalidad ────────────────────────────────────────────────────────────
@@ -100,6 +110,7 @@ export function analyzeAudio(
 
   return {
     durationSec,
+    loudness: measureLoudness(mono, sampleRate),
     analyzedSec: Math.max(tempoWindowSec, keyWindowSec),
     tempo: tempo && tempo.confidence >= (opts.minTempoConfidence ?? 0) ? tempo : null,
     key: key && key.confidence >= (opts.minKeyConfidence ?? 0) ? key : null,
@@ -129,7 +140,7 @@ export function estimateTempo(
   const prepared = resampleMono(mono, sampleRate);
   const env = onsetEnvelope(prepared.pcm, prepared.sampleRate, { hop: 256, fftSize: 1024 });
   if (env.values.length === 0) return null;
-  return detectTempo(env, {
+  const tempo = detectTempo(env, {
     minBpm: opts.minBpm,
     maxBpm: opts.maxBpm,
     tempoPriorBpm: opts.tempoPriorBpm,
@@ -138,6 +149,7 @@ export function estimateTempo(
     durationSec: prepared.pcm.length / prepared.sampleRate,
     fullFile: true,
   });
+  return tempo ? refineGrid(tempo, mono, sampleRate) : null;
 }
 
 /** Tonalidad de un PCM cualquiera. */
@@ -207,6 +219,68 @@ function pickTempoWindow(
     startSec: bestStart / rate,
     wholeFile: false,
   };
+}
+
+/**
+ * Sonoridad integrada de un PCM mono (ITU-R BS.1770: ponderación K, bloques de
+ * 400 ms con paso de 100 ms, gating absoluto a -70 y relativo a -10 LU).
+ *
+ * Se mide como si el mono sonara por los DOS canales, que es como suena un
+ * loop estéreo correlacionado: así el número es comparable con el LUFS del
+ * master que enseña el export. El análisis recibe ya la mezcla a mono, y para
+ * proponer una ganancia de entrada ±1 dB es de sobra.
+ */
+function measureLoudness(mono: Float32Array, sampleRate: number): LoudnessEstimate | undefined {
+  const n = mono.length;
+  if (!(sampleRate > 0) || n === 0) return undefined;
+  const shelf = new Biquad().highShelf(1681, 4, sampleRate);
+  const hp = new Biquad().highpass(38, 0.5, sampleRate);
+  const blockLen = Math.max(1, Math.floor(0.4 * sampleRate));
+  const hop = Math.max(1, Math.floor(0.1 * sampleRate));
+  const sq = new Float64Array(n);
+  let peak = 0;
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const x = mono[i]!;
+    const a = Math.abs(x);
+    if (a > peak) peak = a;
+    const k = hp.tick(shelf.tick(x));
+    // Dos canales iguales: el doble de energía que uno.
+    sq[i] = 2 * k * k;
+    total += sq[i]!;
+  }
+  const peakDb = 20 * Math.log10(Math.max(1e-12, peak));
+  if (peak < SILENCE_PEAK) return { lufs: -70, peakDb };
+  const blocks: number[] = [];
+  if (n >= blockLen) {
+    let sum = 0;
+    for (let i = 0; i < blockLen; i++) sum += sq[i]!;
+    for (let start = 0; start + blockLen <= n; start += hop) {
+      if (start > 0) {
+        for (let i = start - hop; i < start; i++) sum -= sq[i]!;
+        for (let i = start + blockLen - hop; i < start + blockLen; i++) sum += sq[i]!;
+      }
+      const lufs = -0.691 + 10 * Math.log10(Math.max(1e-12, sum / blockLen));
+      if (lufs > -70) blocks.push(lufs);
+    }
+  }
+  if (blocks.length === 0) {
+    return { lufs: Math.max(-70, -0.691 + 10 * Math.log10(Math.max(1e-12, total / n))), peakDb };
+  }
+  const energy = (l: number) => Math.pow(10, (l + 0.691) / 10);
+  let mean = 0;
+  for (const b of blocks) mean += energy(b);
+  mean /= blocks.length;
+  const gate = -0.691 + 10 * Math.log10(mean) - 10;
+  let gated = 0;
+  let count = 0;
+  for (const b of blocks) {
+    if (b <= gate) continue;
+    gated += energy(b);
+    count++;
+  }
+  const lufs = count > 0 ? -0.691 + 10 * Math.log10(gated / count) : gate + 10;
+  return { lufs, peakDb };
 }
 
 /** Desplaza una rejilla medida en una ventana al tiempo absoluto del archivo. */

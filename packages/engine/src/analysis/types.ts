@@ -61,6 +61,17 @@ export interface BeatGrid {
    * un tema de diez minutos no infle el JSON del proyecto.
    */
   beatTimes: number[];
+  /**
+   * 0..1 — cuánto se separa la rotación elegida para el 1 de la siguiente.
+   * Opcional: los análisis guardados antes de la v3.19 no lo traen.
+   */
+  downbeatConfidence?: number;
+  /**
+   * `true` si los pulsos se llevaron al sample del ataque (`refineGrid`): la
+   * fase vale al milisegundo y el periodo a la décima de milisegundo. Sin
+   * refinar, la rejilla cae ~30 ms antes de los golpes.
+   */
+  phaseRefined?: boolean;
 }
 
 /** Tempo global de un audio. */
@@ -114,6 +125,20 @@ export interface AudioAnalysis {
   tempo: TempoEstimate | null;
   /** `null` cuando no hay contenido tonal suficiente. */
   key: KeyEstimate | null;
+  /**
+   * Sonoridad del archivo entero. Opcional para no romper los análisis que ya
+   * se construyen a mano (tests, cachés): `analyzeAudio` siempre la trae
+   * cuando hay señal.
+   */
+  loudness?: LoudnessEstimate;
+}
+
+/** Sonoridad de un audio, para proponerle una ganancia al soltarlo. */
+export interface LoudnessEstimate {
+  /** LUFS integrado (BS.1770 con gating), medido sobre la mezcla mono. */
+  lufs: number;
+  /** Pico de muestra en dBFS. */
+  peakDb: number;
 }
 
 export interface AudioAnalysisOptions {
