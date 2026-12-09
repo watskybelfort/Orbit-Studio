@@ -1,0 +1,86 @@
+/*
+ * Botón de grabar partido (● + ▾), su línea de «próxima toma» y el selector de
+ * tonalidad del transporte (`RecordMenu.tsx`). Todo por tokens (regla 4); la
+ * línea de la próxima toma es texto de lectura: va en la fuente de la
+ * interfaz, nunca en una monoespaciada.
+ */
+
+.rec-split {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rec-split__buttons {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Las dos mitades se leen como UN botón: borde compartido, sin hueco. */
+.rec-split__main {
+  gap: 5px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.rec-split__glyph {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.rec-split__buttons .menu-button > .rec-split__arrow {
+  min-width: 18px;
+  padding: 0 4px;
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  font-size: 9px;
+}
+
+.rec-split__caption {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 230px;
+}
+
+.rec-split__chip {
+  font-size: 10px;
+}
+
+/* Con poco ancho, la línea de la próxima toma se queda en el tooltip. */
+@media (max-width: 1200px) {
+  .rec-split__caption {
+    max-width: 150px;
+  }
+}
+
+@media (max-width: 980px) {
+  .rec-split__caption {
+    display: none;
+  }
+}
+
+.key-select {
+  padding: 0 8px;
+}
+
+.key-select__label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* El TAP de siempre, ahora con su nombre en español: texto, no sigla. */
+.tbtn.tap-tempo {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+}

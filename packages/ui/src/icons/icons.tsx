@@ -408,7 +408,21 @@ export function IconMidi(props: IconProps) {
   );
 }
 
-/** Monitor de entrada: cápsula de micro con su horquilla y su pie. */
+/**
+ * Oír la entrada (monitor): auriculares. Antes el monitor llevaba el mismo
+ * micro que el botón Voz y no se distinguían; grabar es el ●, escuchar esto.
+ */
+export function IconHeadphones(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 15.5 V12 A7.5 7.5 0 0 1 19.5 12 V15.5" />
+      <rect x="3.8" y="14" width="4" height="6" rx="1.6" />
+      <rect x="16.2" y="14" width="4" height="6" rx="1.6" />
+    </Icon>
+  );
+}
+
+/** Micrófono: cápsula con su horquilla y su pie. */
 export function IconMic(props: IconProps) {
   return (
     <Icon {...props}>

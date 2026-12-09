@@ -1,20 +1,13 @@
 /** Transporte: reproducción, grabación, tempo y niveles. La navegación vive aparte. */
 
 import { useCallback, useRef } from 'react';
+import { beatsInBar, meterBeatUnit } from '@orbit/core';
 import { engine, pausePlayback, play, setPlayMode, stopPlayback, store } from '../state/app';
 import { toggleInputMonitor, useInputMonitorStore } from '../state/input-monitor';
-import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
-
-import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
-import { cycleCountIn, toggleRecording, useRecorderStore } from '../state/recorder';
-import { prepareVocalSetup } from '../state/vocal';
 import {
-  IconKnobRec,
+  IconHeadphones,
   IconMetronome,
-  IconMic,
-
   IconPause,
-  IconPianoRoll,
   IconPlay,
   IconStop,
 } from '../icons';
@@ -23,6 +16,8 @@ import { useUiStore } from '../state/ui';
 import { Knob } from '../widgets/Knob';
 import { NumberScrubber } from '../widgets/NumberScrubber';
 import { LevelMeter } from '../widgets/LevelMeter';
+import { KeySelector, RecordButton } from './RecordMenu';
+import { PANEL_NAMES } from './window-catalog';
 import './shell.css';
 
 /**
@@ -50,19 +45,9 @@ export function Transport() {
   const clipped = useUiStore((s) => s.clipped);
   const cpu = useUiStore((s) => s.cpu);
   const compact = useUiStore((s) => s.compact);
-  const recPhase = useRecorderStore((s) => s.phase);
-  const recError = useRecorderStore((s) => s.error);
-  const countInBars = useRecorderStore((s) => s.countInBars);
-  const countdown = useRecorderStore((s) => s.countdown);
   const monitorOn = useInputMonitorStore((s) => s.monitor);
   const inputPeak = useInputMonitorStore((s) => s.peak);
   const inputTrack = useInputMonitorStore((s) => s.trackIndex);
-  const midiArmed = useLiveInputStore((s) => s.armed);
-
-  const midiInputs = useLiveInputStore((s) => s.midiInputs);
-  const paramArmed = useParamRecord((s) => s.armed);
-  const paramRecording = useParamRecord((s) => s.recording);
-  const paramLanes = useParamRecord((s) => s.lanes);
 
   const setTempo = useCallback((tempo: number) => {
     store.dispatch({ type: 'setTempo', tempo }, { mergeKey: 'transport:tempo' });
@@ -160,68 +145,13 @@ export function Transport() {
         <button className="tbtn" title="Detener" aria-label="Detener" onClick={stopPlayback}>
           <IconStop size={15} />
         </button>
-        <button
-          className={`tbtn rec${recPhase === 'recording' ? ' active' : ''}${recPhase === 'countin' ? ' rec-live' : ''}`}
-          aria-label={recPhase === 'recording' ? 'Detener grabación' : recPhase === 'countin' ? 'Cancelar cuenta atrás' : 'Grabar audio'}
-          aria-pressed={recPhase === 'recording' || recPhase === 'countin'}
-          title={
-            recError
-              ? `Grabación: ${recError}`
-              : recPhase === 'countin'
-                ? 'Cuenta atrás — clic para cancelar'
-                : recPhase === 'recording'
-                  ? 'Grabando — clic para parar y colocar la toma'
-                  : 'Grabar el micro a la playlist'
-          }
-          disabled={recPhase === 'saving'}
-          onClick={() => void toggleRecording()}
-        >
-          {recPhase === 'countin' ? (
-            <span className="countin-num">{countdown}</span>
-          ) : (
-            <span className="rec-dot" />
-          )}
-        </button>
-        <button
-          className={`tbtn voz${recPhase === 'recording' ? ' active' : ''}`}
-          aria-label={recPhase === 'recording' ? 'Detener la toma de voz' : 'Grabar la voz en su pista'}
-          aria-pressed={recPhase === 'recording'}
-          disabled={recPhase === 'saving'}
-          title={
-            recPhase === 'recording'
-              ? 'Detener la toma de voz y dejarla en su carril'
-              : 'Grabar voz: prepara la pista «Voz», enlaza el micro armado y empieza la toma'
-          }
-          onClick={() => {
-            // Con una toma en marcha esto es el botón de parar; preparar la
-            // pista a mitad de grabación sería un cambio de proyecto en vivo.
-            if (recPhase === 'idle') {
-              // Voz graba SOBRE LA CANCIÓN: en modo PAT la toma se capturaría
-              // sobre el loop del patrón y luego no se oiría al dar Play.
-              setPlayMode('song');
-              prepareVocalSetup();
-            }
-            void toggleRecording();
-          }}
-        >
-          <IconMic size={14} />
-          <span className="voz-label">Voz</span>
-        </button>
-        <button
-          className={`tbtn countin${countInBars > 0 ? ' active' : ''}`}
-          title={
-            countInBars === 0
-              ? 'Sin cuenta atrás: la grabación entra al instante'
-              : `Cuenta atrás de ${countInBars} compás(es) con clic antes de grabar`
-
-          }
-          onClick={cycleCountIn}
-        >
-          {countInBars === 0 ? '—' : `${countInBars}·`}
-        </button>
+        {/* UN botón de grabar, partido: ● graba con el modo elegido y la
+            flecha abre el modo, la cuenta, el clic y los otros grabadores
+            (voz, MIDI, perillas). Ver RecordMenu.tsx. */}
+        <RecordButton />
         <button
           className={`tbtn mon${monitorOn ? ' active' : ''}${inputPeak >= 0.99 ? ' hot' : ''}`}
-          aria-label="Escuchar entrada de audio"
+          aria-label="Oír la entrada de audio"
           aria-pressed={monitorOn}
           title={
             monitorOn
@@ -230,31 +160,8 @@ export function Transport() {
           }
           onClick={() => void toggleInputMonitor()}
         >
-          <IconMic size={15} />
+          <IconHeadphones size={15} />
           <span className="mon-level" style={{ transform: `scaleX(${Math.min(1, inputPeak)})` }} />
-        </button>
-        <button
-          className={`tbtn${midiArmed ? ' active' : ''}`}
-          aria-label="Armar grabación MIDI"
-          aria-pressed={midiArmed}
-
-          title={`Grabación MIDI ${midiArmed ? 'armada — lo que toques cae al patrón al parar' : 'apagada'} · toca con el teclado del PC (fila Z/Q)${midiInputs > 0 ? ` · ${midiInputs} dispositivo(s) MIDI` : ''}`}
-          onClick={toggleMidiArmed}
-        >
-          <IconPianoRoll size={15} />
-        </button>
-        <button
-          className={`tbtn${paramArmed ? ' active' : ''}${paramRecording ? ' rec-live' : ''}`}
-          aria-label="Armar grabación de automatización"
-          aria-pressed={paramArmed}
-          title={
-            paramArmed
-              ? `Grabación de perillas armada — mueve mandos mientras suena y al parar caen como clips de automatización${paramLanes > 0 ? ` · ${paramLanes} parámetro(s) en esta pasada` : ''}`
-              : 'Grabar movimientos de perillas a clips de automatización'
-          }
-          onClick={toggleParamRecordArmed}
-        >
-          <IconKnobRec size={15} />
         </button>
         <button
           className={`tbtn${metronome ? ' active' : ''}`}
@@ -311,9 +218,14 @@ export function Transport() {
           onChange={setSwing}
           paramRef={{ kind: 'transport', param: 'swing' }}
         />
-        <button className="tbtn tap" title="Tap tempo: marca el pulso con clics" onClick={tapTempo}>
-          TAP
+        <button
+          className="tbtn tap tap-tempo"
+          title="Marcar tempo (Tap tempo): pulsa al ritmo y el BPM sigue tus clics"
+          onClick={tapTempo}
+        >
+          Marcar tempo
         </button>
+        <KeySelector />
       </div>
 
       <div className="transport-group pos" title="Compás : beat">
@@ -345,13 +257,12 @@ export function Transport() {
         <button
           className={`tbtn zen${compact ? ' active' : ''}`}
           aria-pressed={compact}
-          title="Modo compacto: oculta la librería y los paneles para trabajar limpio"
+          title={`${PANEL_NAMES.focus.name}: ${PANEL_NAMES.focus.purpose}`}
           onClick={toggleCompact}
         >
-          Enfoque
+          {PANEL_NAMES.focus.name}
         </button>
       </div>
     </div>
   );
 }
-import { beatsInBar, meterBeatUnit } from '@orbit/core';
