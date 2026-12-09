@@ -51,10 +51,15 @@
 
 .settings-search::placeholder { color: var(--text-dim); }
 
+/* Las categorías BAJAN a una segunda fila en vez de desbordar: con
+   `overflow-x: auto` la última pestaña salía cortada («Ac…») sin flecha ni
+   degradado que dijera que había más, y la barra de scroll horizontal no se
+   ve hasta que pasas el ratón. Ocho categorías caben en dos filas incluso con
+   la ventana al mínimo. */
 .settings-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
   padding-block: 12px 8px;
 }
 
