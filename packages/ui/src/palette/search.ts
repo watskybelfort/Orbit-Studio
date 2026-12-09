@@ -1,17 +1,19 @@
 /**
  * Búsqueda de la paleta de comandos.
  *
- * Antes era `startsWith` sobre el título y, si no, `includes` sobre todo el
- * texto. Eso obliga a escribir el principio exacto: "atajos" no encontraba
- * "Atajos de teclado…" hasta la sexta letra, "pr" no llevaba a "Piano Roll" y
- * "gc" no llevaba a "Guardar como". Aquí se busca por SUBSECUENCIA —las letras
- * en orden, no necesariamente pegadas— y se puntúa, que es lo que hace que
- * "pr" ponga "Piano Roll" arriba en vez de sepultarlo entre veinte resultados.
+ * Primero la coincidencia REAL: la consulta tal cual en el título, o cada
+ * palabra suya al principio de una palabra clave, o un sinónimo del glosario.
+ * La SUBSECUENCIA (las letras en orden, no necesariamente pegadas) queda para
+ * lo que es buena —iniciales: "pr" → Piano Roll, "gc" → Guardar como— y solo
+ * con consultas cortas o cuando nada casa de verdad: con una palabra entera,
+ * «pitch» o «tune» casaban con cualquier título que tuviera esas letras en
+ * orden y la lista se llenaba de ruido (crítico #11).
  *
  * Módulo puro y con tests: la puntuación es exactamente lo que se puede
  * estropear sin que nadie lo note hasta que un comando "desaparece".
  */
 
+import { synonymsOf } from '../shell/glossary';
 import type { PaletteCommand } from './registry';
 
 /** Minúsculas y sin acentos, igual que el buscador del Browser. */
@@ -66,12 +68,96 @@ export function fuzzyScore(text: string, query: string): number | null {
   return score - text.length * 0.05;
 }
 
-/** Puntuación de un comando: el título manda; sinónimos y grupo cuentan menos. */
-export function scoreCommand(cmd: PaletteCommand, query: string): number | null {
-  const title = fuzzyScore(normalize(cmd.title), query);
-  const extra = fuzzyScore(normalize(`${cmd.keywords ?? ''} ${cmd.group}`), query);
-  if (title === null && extra === null) return null;
-  return Math.max(title ?? -Infinity, extra === null ? -Infinity : extra * 0.5 - 5);
+/**
+ * La consulta aparece TAL CUAL (letras seguidas) dentro del texto. `null` si no.
+ *
+ * Es la coincidencia «de verdad» que pedía el crítico: «pitch» tiene que
+ * encontrar lo que dice pitch, no cualquier frase que contenga una p, una i,
+ * una t, una c y una h en ese orden. Vale más en principio de palabra, y más
+ * aún al principio del texto.
+ */
+export function phraseScore(text: string, query: string): number | null {
+  if (query === '') return 0;
+  let best: number | null = null;
+  for (let at = text.indexOf(query); at !== -1; at = text.indexOf(query, at + 1)) {
+    const score = 60 + (isBoundary(text, at) ? 30 : 0) + (at === 0 ? 10 : 0);
+    if (best === null || score > best) best = score;
+  }
+  return best === null ? null : best - text.length * 0.05;
+}
+
+/**
+ * Cada palabra de la consulta empieza alguna palabra del texto. `null` si no.
+ *
+ * Así se buscan los sinónimos y las palabras clave, y NO por subsecuencia: con
+ * subsecuencia, las palabras clave de un reciente (su ruta entera en disco)
+ * casaban con casi cualquier cosa y «pitch» o «grabar» devolvían media lista
+ * de «Abrir reciente: …».
+ */
+export function wordPrefixScore(text: string, query: string): number | null {
+  const words = text.split(/[^a-z0-9]+/).filter(Boolean);
+  const tokens = query.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return 0;
+  for (const token of tokens) {
+    if (!words.some((w) => w.startsWith(token))) return null;
+  }
+  return 40 + tokens.length * 5;
+}
+
+/** Lo mejor de dos puntuaciones opcionales. */
+function best(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.max(a, b);
+}
+
+/** Hasta cuántas letras se busca por iniciales aunque haya coincidencia real. */
+const FUZZY_MAX = 3;
+
+/**
+ * Puntuación de un comando. Por orden de peso:
+ *
+ * 1. El título contiene la consulta tal cual (`phraseScore`).
+ * 2. El título casa por iniciales o subsecuencia (`fuzzyScore`): «pr» → Piano
+ *    Roll. Solo con consultas de hasta `FUZZY_MAX` letras, o cuando NINGÚN
+ *    comando casa de las otras formas (`searchCommands` repite entonces con
+ *    `fuzzy: true`): un despiste al teclear sigue encontrando algo, pero una
+ *    palabra que sí casa no arrastra el ruido de la subsecuencia.
+ * 3. Las palabras clave y el grupo, por principio de palabra.
+ * 4. Los sinónimos del glosario (afinar = autotune = pitch…), en el título o en
+ *    las palabras clave, algo por debajo de la coincidencia directa.
+ *
+ * Un comando con `strictName` (los proyectos recientes) solo casa por (1) y
+ * contra ese nombre: que salga únicamente cuando lo escrito está en él.
+ */
+export function scoreCommand(
+  cmd: PaletteCommand,
+  query: string,
+  fuzzy = query.length <= FUZZY_MAX,
+): number | null {
+  if (cmd.strictName !== undefined) {
+    // Detrás de las acciones que casan igual de bien: «voz» es antes Grabar
+    // voz que el proyecto «voz final», aunque los dos lo digan.
+    const own = phraseScore(normalize(cmd.strictName), query);
+    return own === null ? null : own - 20;
+  }
+  const title = normalize(cmd.title);
+  // Con una o dos letras manda la búsqueda por iniciales: «pr» es Piano Roll,
+  // aunque «Guardar proyecto» tenga «pr» seguido.
+  const phrase = query.length >= 3 ? phraseScore(title, query) : null;
+
+  const extraText = normalize(`${cmd.keywords ?? ''} ${cmd.group}`);
+  const extra = wordPrefixScore(extraText, query);
+
+  let score = best(phrase, extra);
+  for (const synonym of synonymsOf(query)) {
+    const viaTitle = phraseScore(title, synonym);
+    const viaExtra = wordPrefixScore(extraText, synonym);
+    const viaSynonym = best(viaTitle === null ? null : viaTitle - 15, viaExtra === null ? null : viaExtra - 10);
+    score = best(score, viaSynonym);
+  }
+  if (fuzzy) score = best(score, fuzzyScore(title, query));
+  return score;
 }
 
 export interface SearchOptions {
@@ -107,10 +193,14 @@ export function searchCommands(
   }
 
   const scored: { cmd: PaletteCommand; score: number; order: number }[] = [];
-  commands.forEach((cmd, order) => {
-    const score = scoreCommand(cmd, q);
-    if (score !== null) scored.push({ cmd, score, order });
-  });
+  const collect = (fuzzy: boolean) =>
+    commands.forEach((cmd, order) => {
+      const score = scoreCommand(cmd, q, fuzzy);
+      if (score !== null) scored.push({ cmd, score, order });
+    });
+  collect(q.length <= FUZZY_MAX);
+  // Nada casa de verdad: entonces sí, por letras sueltas (un despiste al teclear).
+  if (scored.length === 0 && q.length > FUZZY_MAX) collect(true);
 
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;

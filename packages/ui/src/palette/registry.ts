@@ -18,6 +18,14 @@ export interface PaletteCommand {
   keywords?: string;
   /** Atajo visible (solo informativo), opcional. */
   shortcut?: string;
+  /**
+   * Si está, el comando solo sale cuando lo escrito está TAL CUAL en este
+   * nombre: sin iniciales, sin palabras clave, sin sinónimos y sin el resto del
+   * título. Para los proyectos recientes, que son muchos y se llaman como sea:
+   * buscando «pitch» no puede salir «besame bb», ni «rec» todos por decir
+   * «Abrir reciente».
+   */
+  strictName?: string;
   run(): void;
 }
 

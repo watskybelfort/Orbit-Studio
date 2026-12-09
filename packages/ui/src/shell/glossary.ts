@@ -1,0 +1,93 @@
+/**
+ * Glosario de la interfaz: qué palabras se quedan en inglés, cuáles se
+ * traducen y qué sinónimos tiene cada acción al buscarla.
+ *
+ * Módulo puro. Lo leen dos sitios:
+ *
+ * - La paleta (`palette/search.ts`), con `synonymsOf`: quien escribe «pitch»,
+ *   «tune» o «autotune» busca lo mismo que quien escribe «afinar», y quien
+ *   viene de FL escribe «warp» o «stretch» para lo que aquí es «cuadrar».
+ * - `test/glossary.test.ts`, con `TRANSLATED_TERMS`: recorre el texto visible de
+ *   los archivos de la interfaz que ya están limpios y falla si vuelve a entrar
+ *   un término de la lista de traducir. Así el glosario no se degrada en la
+ *   siguiente ronda.
+ *
+ * La regla de nombres de las VENTANAS (Playlist, Channel Rack, Piano Roll,
+ * Mixer y Browser se llaman como en FL) vive en `window-catalog.ts`.
+ */
+
+/**
+ * Términos de oficio que se quedan en inglés porque el usuario los busca así
+ * (y así los lee en FL, en un plugin o en un tutorial).
+ */
+export const KEPT_TERMS: readonly string[] = [
+  '808',
+  'BPM',
+  'Mute',
+  'Solo',
+  'LUFS',
+  'stems',
+  'MIDI',
+  'Playlist',
+  'Channel Rack',
+  'Piano Roll',
+  'Mixer',
+  'Browser',
+];
+
+/**
+ * Términos que se traducen. `term` es lo que NO debe salir como texto visible;
+ * `es` es lo que va en su lugar. El término original puede quedar en el
+ * tooltip («Rejilla (Snap)») para quien lo busque con el nombre de FL.
+ */
+export const TRANSLATED_TERMS: readonly { term: string; es: string }[] = [
+  { term: 'Arrangement', es: 'Versión del arreglo' },
+  { term: 'Stretch', es: 'Estirar' },
+  { term: 'Reverse', es: 'Invertir' },
+  { term: 'Fade in', es: 'Entrada suave' },
+  { term: 'Fade out', es: 'Salida suave' },
+  { term: 'TAP', es: 'Marcar tempo' },
+  { term: 'Snap', es: 'Rejilla' },
+  { term: 'Presets', es: 'Preajustes' },
+  { term: 'Layouts', es: 'Organizar' },
+];
+
+/**
+ * Grupos de sinónimos para buscar. Todo en minúsculas y sin acentos (la paleta
+ * normaliza la consulta igual). Un término puede llevar espacios.
+ */
+export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ['afinar', 'autotune', 'auto-tune', 'tune', 'pitch', 'tonalidad', 'afinacion', 'melodyne'],
+  ['grabar', 'rec', 'record', 'voz', 'toma', 'vocal'],
+  ['cuadrar', 'warp', 'stretch', 'tempo', 'estirar', 'time stretch'],
+  ['importar', 'cargar', 'traer', 'abrir audio', 'beat', 'instrumental'],
+  ['mezcla', 'mixer', 'mezclar', 'mix', 'mezclador'],
+  ['arreglo', 'playlist', 'arrangement', 'cancion'],
+  ['ritmos', 'channel rack', 'pasos', 'step'],
+  ['notas', 'piano roll', 'melodia'],
+  ['sonidos', 'browser', 'biblioteca', 'libreria', 'samples'],
+  ['exportar', 'render', 'bounce'],
+  ['master', 'masterizar', 'lufs', 'loudness'],
+  ['enfoque', 'zen', 'compacto'],
+  ['organizar', 'layout', 'layouts', 'escritorio', 'distribuir'],
+  ['ayuda', 'guia', 'tutorial', 'help'],
+];
+
+/**
+ * Los sinónimos de una consulta ya normalizada (sin ella misma).
+ *
+ * Casa si la consulta ES uno de los términos, o si tiene al menos tres letras y
+ * es el principio de uno («afi» ya trae lo de afinar). Con menos de tres, «re»
+ * casaría con «rec», «record» y «render» y la lista se llenaría de ruido.
+ */
+export function synonymsOf(query: string): string[] {
+  const q = query.trim();
+  if (q === '') return [];
+  const out = new Set<string>();
+  for (const group of SYNONYM_GROUPS) {
+    const hit = group.some((term) => term === q || (q.length >= 3 && term.startsWith(q)));
+    if (!hit) continue;
+    for (const term of group) if (term !== q) out.add(term);
+  }
+  return [...out];
+}
