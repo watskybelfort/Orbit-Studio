@@ -22,7 +22,15 @@
  * delante, y masteriza a -14 LUFS para streaming.
  */
 
-import type { EffectKind } from '@orbit/core';
+import {
+  EFFECT_LABELS,
+  EFFECT_PARAMS,
+  dbToGain,
+  findParamSpec,
+  type Command,
+  type EffectKind,
+  type EffectSlot,
+} from '@orbit/core';
 import { type MixAnalysis } from '@orbit/engine';
 
 /** Objetivo de loudness de las plataformas de streaming. */
@@ -703,4 +711,77 @@ export function formatAdvice(advice: MixAdvice, analysis: MixAnalysis, what: str
   }
 
   return lines.join('\n');
+}
+
+// ── Consejo → comandos ───────────────────────────────────────────────────────
+
+/**
+ * El consejo como comandos del bus, en el orden en que hay que despacharlos
+ * (UN batch = un paso de undo). Es lo que hace `applyAdvice` del executor,
+ * sacado aquí para que la acción «Master a -14 LUFS…» de la UI aplique lo
+ * mismo sin pasar por Claude:
+ * - un efecto que ya estaba se REESCRIBE entero (defaults del tipo y encima
+ *   los del consejo): lo anunciado es «esta cadena», no «estos retoques»;
+ * - uno nuevo entra con los defaults de su tipo y los del consejo encima;
+ * - cada parámetro se recorta a su rango (`EFFECT_PARAMS`);
+ * - los faders, en ganancia lineal 0..2.
+ *
+ * `onlyTracks` limita a unas pistas (el master, por ejemplo).
+ */
+export function adviceCommands(
+  advice: MixAdvice,
+  options: { newId: () => string; onlyTracks?: readonly number[] },
+): { commands: Command[]; done: string[] } {
+  const commands: Command[] = [];
+  const done: string[] = [];
+  const keep = (trackIndex: number) => !options.onlyTracks || options.onlyTracks.includes(trackIndex);
+  for (const step of advice.chain) {
+    if (!keep(step.trackIndex)) continue;
+    const specs = EFFECT_PARAMS[step.kind];
+    const full: Record<string, number> = {};
+    for (const spec of specs) full[spec.key] = spec.default;
+    for (const [key, value] of Object.entries(step.params)) {
+      const spec = findParamSpec(specs, key);
+      if (!spec || !Number.isFinite(value)) continue;
+      full[spec.key] = clamp(value, spec.min, spec.max);
+    }
+    const mix = clamp(step.mix ?? 1, 0, 1);
+    if (step.existing) {
+      for (const [key, value] of Object.entries(full)) {
+        commands.push({ type: 'setEffectParam', trackIndex: step.trackIndex, slotIndex: step.slotIndex, key, value });
+      }
+      commands.push({
+        type: 'patchEffect',
+        trackIndex: step.trackIndex,
+        slotIndex: step.slotIndex,
+        patch: {
+          enabled: true,
+          mix,
+          ...(step.sidechainSource !== undefined ? { sidechainSource: step.sidechainSource } : {}),
+        },
+      });
+      done.push(`${EFFECT_LABELS[step.kind]} ajustado en «${step.trackName}»`);
+    } else {
+      const slot: EffectSlot = {
+        id: options.newId(),
+        kind: step.kind,
+        enabled: true,
+        mix,
+        params: full,
+        ...(step.sidechainSource !== undefined ? { sidechainSource: step.sidechainSource } : {}),
+      };
+      commands.push({ type: 'setEffect', trackIndex: step.trackIndex, slotIndex: step.slotIndex, slot });
+      done.push(`${EFFECT_LABELS[step.kind]} en «${step.trackName}»`);
+    }
+  }
+  for (const gain of advice.gains) {
+    if (!keep(gain.trackIndex)) continue;
+    commands.push({
+      type: 'patchMixerTrack',
+      trackIndex: gain.trackIndex,
+      patch: { volume: clamp(dbToGain(gain.volumeDb), 0, 2) },
+    });
+    done.push(`fader de «${gain.trackName}» a ${dbText(gain.volumeDb)}`);
+  }
+  return { commands, done };
 }

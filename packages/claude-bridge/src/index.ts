@@ -29,10 +29,23 @@ export {
   GENRE_PROFILES,
   MONO_BELOW_HZ,
   STREAMING_LUFS,
+  adviceCommands,
   adviseMix,
   formatAdvice,
   guessGenre,
 } from './mix-advisor';
+export {
+  BEAT_FADER_DB,
+  DEFAULT_VOICE_LUFS,
+  VOICE_NAME,
+  VOICE_OVER_BEAT_LABEL,
+  findBeatTracks,
+  findVoiceTrack,
+  planVoiceOverBeat,
+  type TrackRef,
+  type VoiceOverBeatOptions,
+  type VoiceOverBeatResult,
+} from './voice-over-beat';
 export type {
   ChainStep,
   GainStep,
