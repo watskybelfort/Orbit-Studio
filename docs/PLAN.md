@@ -6,7 +6,101 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
-## En curso — v3.18 (sin release todavía): compositor de beats
+## En curso — v3.19 (sin release todavía): voz sobre beat — grabar, afinar y cuadrar
+
+Encargo directo, contra el flujo del producto: grabar la voz encima de un beat
+sin pelearse con dónde cae la toma, afinarla al tema y que un loop o un beat de
+otro cuadre con el proyecto. Se trabajó por paquetes (A grabador, B ventana,
+C motor de afinar, D motor de cuadrar, E menús, F avisos y export, G grabar en
+la interfaz, H afinar en la interfaz, I cuadrar y mezcla, J inicio y guía), cada
+uno revisado contra el código por un agente distinto del que lo hizo, y después
+una ronda de arreglos (G1-G4) sobre lo que la revisión encontró. El detalle
+de cada función está en `docs/FEATURES.md` (sección «10 bis» y filas v3.19); la
+arquitectura nueva, en `docs/ARCHITECTURE.md`; el sonido, en `docs/GOLDEN.md`
+(secciones 4 y 5).
+
+**Entregado:**
+
+- **Modelo** (core): tonalidad del tema (`project.key`, `setProjectKey`) y
+  afinaciones de voz no destructivas (`project.vocalTunes`, `setVocalTune`,
+  `patchTunedNote`), que se van con su clip, su pista o su arreglo y vuelven
+  con el deshacer. `tuneSourceOf` decide de qué sample parte una afinación.
+- **Motor** (engine): rejilla al milisegundo, el 1 del compás con confianza y
+  sonoridad en el análisis; armonía por compás desde MIDI o desde el audio del
+  beat; detector YIN/pYIN, PSOLA con marcas de época y vocoder de fase con
+  formantes; «Afinar al tema» con estilos natural/moderno/duro;
+  **time-stretch WSOLA con ataques bloqueados** (sin flam), con los ataques
+  calculados en el hilo principal; **Orbit Autotune** como insert en tiempo
+  real; `countSampleRefs` cuenta las afinaciones (`SampleRefCount.vocalTunes`).
+- **Grabar**: `record-plan.ts` (modos continuar/toma/cursor, rejilla, pista
+  recordada por entrada, `classifyOverlap`), pre-roll capturado, punch-out,
+  recorte de silencio y preferencias leídas al arrancar; botón de grabar
+  partido con su menú y la línea «Próxima toma»; Alt+R y Ctrl+I; la Playlist
+  enseña y sigue la toma; tomas «Voz · toma N» con pilas legibles; diario de
+  toma sin avisos falsos; plantilla «Voz sobre beat», escritorio «Grabar voz» y
+  Ajustes → Grabación.
+- **Afinar**: panel «Afinar al tema» con vista previa, worker con progreso y
+  cancelación, A/B, vista de notas de voz editable, y `tune_to_song` para
+  Claude por la misma tubería. La tonalidad leída del beat se guarda en el tema
+  si no tenía (`adoptBeatKey`), y la comparten el Piano Roll, el compositor, la
+  Cadena vocal y el Autotune.
+- **Cuadrar y mezclar**: «Cuadrar al proyecto» con una sola tubería para
+  soltar, Importar audio y el menú del clip; doble clic del Navegador que
+  manda los loops a la Playlist; insignia «Cuadra con el proyecto»; el insert
+  toma el nombre de lo enrutado; Cadena vocal por estilo con vista previa;
+  «Voz por encima»; menú «+» de efectos por familias.
+- **Exportar**: tarjetas por destino, memoria del último export y aviso de LUFS
+  medido sin darle play, que nunca da el silencio por una medida.
+- **Ventana y shell**: la ventana principal recuerda su sitio, el escritorio se
+  recoloca al maximizar, se reabre el último proyecto, F11, pantalla de inicio
+  y Guía del estudio, menús por flujo, catálogo único de nombres de ventana,
+  glosario, cola de avisos con Deshacer y diálogo propio, editores que
+  recuerdan su vista, título de la ventana con archivo y carpeta, y «Salir sin
+  guardar» que ya no ofrece recuperar al abrir.
+- **Golden**: 28 renders + 2 flujos Opus. Entraron `audio-clip-stretch` y
+  `audio-clip-pitch` (fijados con el motor viejo y movidos a conciencia por el
+  WSOLA) y `fx-autotune-hard`; los 25 de antes, iguales bit a bit.
+
+**Sigue abierto:**
+
+- **Sin mirar en pantalla**: lo de esta ronda pasa typecheck, tests, lint y
+  build, pero nadie lo vio con la app abierta: el aviso del cuadre al soltar
+  con sus dos botones, «Midiendo el volumen del tema…» al abrir Exportar, el
+  doble clic en un loop del Navegador, la Cadena vocal con la ventana baja, el
+  inspector del Mixer plegándose, la vista previa de Afinar al tema, el menú
+  «+» en un canal «Voz», las etiquetas Graves/Medios/Agudos/Anchura en una
+  tira estrecha del Mixer y el subtítulo de Nova/Prisma/escenas en el menú.
+- **El Autotune «sigue la tonalidad» se decide comparando valores**, no con una
+  marca: si alguien elige a mano justo la tónica y la escala del tema, a partir
+  de ahí la sigue. Una marca explícita pide cambiar el modelo y el formato del
+  archivo.
+- **La vista previa de Afinar al tema elige destinos solo por la escala**;
+  «Aplicar» mira también los acordes. Igualarlas pide un modo «solo analizar»
+  en el worker de afinar (`tune-worker` / `tune-run.ts`).
+- **El menú de tomas de la cabecera de pista** sigue numerando por carril
+  («Toma N de carriles»), no por pila como el del clip (`takeStacks`).
+- **Decisiones para el usuario**: el atajo de grabar es Alt+R porque la R sola
+  es un Fa del teclado del PC (volver a la R de FL pide un interruptor para
+  apagar el piano del PC); y Rec sin rutas declaradas convierte la entrada
+  implícita en una ruta nueva, mono por el canal 1 —la implícita era estéreo
+  1-2—, igual que el botón Voz (el monitor, la ganancia y el canal del Mixer en
+  uso sí se conservan). También pide su visto bueno que abrir o cerrar el
+  Navegador o el panel de Claude recoloque en proporción las ventanas del
+  escritorio.
+- **Ventana en monitores con distinto DPI**: crear la ventana con x/y en un
+  monitor secundario puede escalar mal el tamaño (fallo conocido de Electron);
+  falta mirarlo con dos monitores reales. Al salir de pantalla completa
+  Electron vuelve a la caja normal, no a maximizada.
+- **«Afinar al tema» no tiene fixture en el golden**: lo fijan sus tests de
+  medida (ver `docs/GOLDEN.md`, «Lo que el banco NO fija»).
+- Del compositor (v3.18), sin cambios: no hay referencias propias de reggaetón
+  ni de neo perreo, el export de stems con sidechain no se probó en la app
+  abierta y el generador del pack ya no reproduce bit a bit tres archivos
+  viejos.
+
+---
+
+## Compositor de beats (entró en la v3.18.0)
 
 Encargo directo: que Orbit componga beats solo, con cada parte por separado.
 El compositor vive en `sound-library/src/composer/` (puro y determinista):
