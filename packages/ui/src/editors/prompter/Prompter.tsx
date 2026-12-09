@@ -1,5 +1,5 @@
 /**
- * Teleprompter: la letra de una pista de la Playlist, colocada donde suena.
+ * Apuntador de letras (antes «Teleprompter»): la letra de una pista de la Playlist, colocada donde suena.
  *
  * La pista se elige arriba o se arrastra desde su cabecera en la Playlist (el
  * panel entero es zona de soltar). La letra sale de `prompterLines` de core, que
@@ -205,7 +205,7 @@ export function Prompter() {
   // ── Acciones ──
   const chooseTrack = (id: Id | null) => {
     if ((id ?? null) === trackId) return;
-    store.dispatch({ type: 'setPrompterTrack', trackId: id }, { label: 'Pista del teleprompter' });
+    store.dispatch({ type: 'setPrompterTrack', trackId: id }, { label: 'Pista de la letra' });
     setEditing(null);
     setFullView(null);
     setSelected(null);
@@ -313,7 +313,7 @@ export function Prompter() {
           className="prompter-select"
           value={trackId ?? ''}
           onChange={(e) => chooseTrack(e.target.value || null)}
-          title="Pista que lee el teleprompter"
+          title="Pista cuya letra se lee aquí"
         >
           <option value="">Elegir pista…</option>
           {strayTrack && <option value={strayTrack.id}>{strayTrack.name} (otro arreglo)</option>}

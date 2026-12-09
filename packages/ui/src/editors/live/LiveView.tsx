@@ -22,6 +22,7 @@ import { beatsInBar } from '@orbit/core';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { type Id, type Pattern } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
+import { windowName } from '../../shell/window-catalog';
 import {
   addPattern,
   clonePattern,
@@ -137,7 +138,7 @@ export function LiveView() {
   const canRemove = project.patternOrder.length > 1;
 
   return (
-    <div className="live" ref={rootRef} onPointerDown={() => reportActivity('Vista Live')}>
+    <div className="live" ref={rootRef} onPointerDown={() => reportActivity(windowName('liveView'))}>
       <div className="live-grid">
         {project.patternOrder.map((id) => {
           const pattern = project.patterns[id];

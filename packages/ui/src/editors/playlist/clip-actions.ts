@@ -85,7 +85,7 @@ export function clipMenuItems(ctx: ClipMenuContext, act: ClipMenuActions): MenuI
     action: act.openEditor,
   });
   items.push({
-    label: ctx.clip.muted ? 'Activar el clip' : 'Mutear el clip',
+    label: ctx.clip.muted ? 'Activar el clip' : 'Silenciar el clip',
     action: act.toggleMute,
   });
   return items;
