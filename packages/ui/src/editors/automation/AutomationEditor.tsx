@@ -47,7 +47,7 @@ import {
   type Project,
 } from '@orbit/core';
 import { store } from '../../state/app';
-import { useBounceStore } from '../../state/bounce';
+import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { simplifyCurve, type CurveSample } from '../../state/simplify';
 import { lineBetween, quantizeValue, replaceRange, strokeToPoints } from './curve-tools';
 import { ShapeDialog } from './ShapeDialog';
@@ -75,15 +75,11 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const clamp01 = (v: number) => clamp(v, 0, 1);
 
 /**
- * Aviso efímero por el canal que ya pinta App (`.app-notice`). Lo usa
- * "Simplificar" para no ser un botón que a veces no hace nada sin decir por qué.
+ * Clave del aviso de «Simplificar» en la cola de avisos: pulsarlo dos veces
+ * actualiza el mismo aviso en vez de apilar otro. Avisa para no ser un botón
+ * que a veces no hace nada sin decir por qué.
  */
-let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-function notify(text: string): void {
-  if (noticeTimer) clearTimeout(noticeTimer);
-  useBounceStore.setState({ notice: text });
-  noticeTimer = setTimeout(() => useBounceStore.setState({ notice: null }), 3500);
-}
+const SIMPLIFY_TOAST_KEY = 'automation-simplify';
 
 // ── Destinos (ParamRef) ──────────────────────────────────────────────────────
 // La descripción, la spec y las conversiones valor ⇄ 0..1 viven en
@@ -826,11 +822,11 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       tension: 0,
     }));
     if (simple.length >= points.length) {
-      notify(`La curva ya está en su mínimo: ${points.length} puntos.`);
+      toast({ text: `La curva ya está en su mínimo: ${points.length} puntos.`, kind: 'info', dedupeKey: SIMPLIFY_TOAST_KEY });
       return;
     }
     patchPoints(simple, `Simplificar automatización (${points.length} → ${simple.length})`, false);
-    notify(`Simplificada: ${points.length} → ${simple.length} puntos.`);
+    toastWithUndo(`Simplificada: ${points.length} → ${simple.length} puntos.`, lastLocalUndo(store), SIMPLIFY_TOAST_KEY);
   }, [points, clip.length, patchPoints]);
 
   const removeClip = useCallback(() => {

@@ -1,11 +1,11 @@
 /** Navegación estable por el flujo de producción; el transporte queda aparte. */
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useRef } from 'react';
 import { create } from 'zustand';
 import { IconBrowser, IconClaude, IconHelp, IconSearch, IconSettings } from '../icons';
 import { usePaletteStore } from '../palette';
 import { WINDOW_IDS, useUiStore, type WindowId } from '../state/ui';
-import { applyLayout, applyPreset, LAYOUT_PRESETS, listLayouts, saveLayout, useLayoutNotice } from '../state/layouts';
+import { applyLayout, applyPreset, LAYOUT_PRESETS, listLayouts, saveLayout, LAYOUT_TOAST_KEY } from '../state/layouts';
+import { toast } from '../state/toasts';
 import { StudioGuide } from './StudioGuide';
 import { askName } from './name-dialog';
 import { MenuButton } from './menu-list';
@@ -42,7 +42,7 @@ export function saveCurrentDesktop(): void {
   }).then((name) => {
     if (name === null) return;
     if (saveLayout(name)) {
-      useLayoutNotice.setState({ message: `Escritorio «${name}» guardado en el proyecto.` });
+      toast({ text: `Escritorio «${name}» guardado en el proyecto.`, kind: 'success', dedupeKey: LAYOUT_TOAST_KEY });
     }
   });
 }
@@ -78,8 +78,6 @@ function organizeMenuItems(): MenuItem[] {
 export function StudioNavigation() {
   const guideOpen = useStudioGuide((s) => s.open);
   const guideTrigger = useRef<HTMLButtonElement>(null);
-  const layoutNotice = useLayoutNotice((s) => s.message);
-  const dismissLayoutNotice = useLayoutNotice((s) => s.dismiss);
   const windows = useUiStore((s) => s.windows);
   const openWindow = useUiStore((s) => s.openWindow);
   const browserOpen = useUiStore((s) => s.browserOpen);
@@ -89,15 +87,6 @@ export function StudioNavigation() {
   // Ajustes o el Historial, la barra no debe quedarse sin ninguna pestaña
   // marcada — el editor que sigue abierto detrás es el contexto real.
   const front = EDITORS.filter((id) => windows[id]?.open).sort((a, b) => windows[b]!.z - windows[a]!.z)[0];
-
-  // El aviso de «espacio reducido» explica una decisión, no bloquea nada: a los
-  // 8 s se va solo. Antes se quedaba fijo en la esquina tapando los controles
-  // inferiores de la ventana que cayera ahí hasta que alguien pulsara la ×.
-  useEffect(() => {
-    if (layoutNotice === null) return;
-    const timer = window.setTimeout(dismissLayoutNotice, 8000);
-    return () => window.clearTimeout(timer);
-  }, [layoutNotice, dismissLayoutNotice]);
 
   return (
     <div className="studio-nav-container">
@@ -160,15 +149,6 @@ export function StudioNavigation() {
         </button>
       </div>
       {guideOpen && <StudioGuide onClose={() => useStudioGuide.setState({ open: false })} returnFocusTo={guideTrigger.current} />}
-      {layoutNotice && createPortal(
-        <div className="studio-layout-notice popup">
-          {/* La región viva envuelve solo el texto: un botón dentro de un
-              `role=status` se anuncia como parte del aviso y se lee raro. */}
-          <p role="status">{layoutNotice}</p>
-          <button onClick={dismissLayoutNotice} aria-label="Cerrar aviso de distribución">×</button>
-        </div>,
-        document.body,
-      )}
     </nav>
     </div>
   );

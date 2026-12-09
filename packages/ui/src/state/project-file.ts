@@ -35,16 +35,40 @@ interface ProjectFileState {
   /** Ruta del .orbit abierto; null = proyecto sin guardar. */
   path: string | null;
   /**
-   * @deprecated Siempre `null`: los avisos de archivo salen por la cola de
-   * `state/toasts.ts`. Queda solo mientras `App.tsx` lo siga leyendo.
+   * El proyecto vino del autoguardado (Recuperar) y aún no tiene archivo: el
+   * título lo dice «(sin guardar)» y Guardar pregunta dónde.
    */
-  notice: string | null;
+  recovered: boolean;
 }
 
 export const useProjectFile = create<ProjectFileState>(() => ({
   path: null,
-  notice: null,
+  recovered: false,
 }));
+
+/**
+ * El título de la ventana. Con archivo abierto mandan su nombre y su carpeta:
+ * antes ganaba `meta.title`, y abrir «cero estres.orbit» sobre la plantilla
+ * seguía diciendo «Nuevo proyecto — Orbit Studio». Sin archivo, el título del
+ * proyecto; si además vino del autoguardado, «(sin guardar)». El punto
+ * delante dice que hay cambios sin guardar.
+ */
+export function projectWindowTitle(opts: {
+  title: string;
+  path: string | null;
+  recovered: boolean;
+  dirty: boolean;
+}): string {
+  const dot = opts.dirty ? '● ' : '';
+  if (opts.path) {
+    const cut = Math.max(opts.path.lastIndexOf('/'), opts.path.lastIndexOf('\\'));
+    const name = opts.path.slice(cut + 1).replace(/\.orbit$/i, '');
+    const folder = cut > 0 ? opts.path.slice(0, cut) : '';
+    return `${dot}${name}${folder ? ` (${folder})` : ''} — Orbit Studio`;
+  }
+  const title = opts.title.trim() || 'Sin título';
+  return `${dot}${title}${opts.recovered ? ' (sin guardar)' : ''} — Orbit Studio`;
+}
 
 /**
  * Un aviso de archivo. Antes era un hueco con temporizador propio que se
@@ -67,7 +91,7 @@ function fileName(path: string): string {
 export function newProject(): void | Promise<void> {
   return withDiscardGuard('Empezar un proyecto nuevo', () => {
     store.replaceProject(createEmptyProject());
-    useProjectFile.setState({ path: null });
+    useProjectFile.setState({ path: null, recovered: false });
     markClean();
     // El proyecto anterior se fue entero y con él su historial, así que ningún
     // undo puede reclamar ya sus samples: es el momento en que de verdad sobran
@@ -105,7 +129,7 @@ export async function newProjectFromStoredTemplate(id: string): Promise<void> {
     return;
   }
   store.replaceProject(project);
-  useProjectFile.setState({ path: null });
+  useProjectFile.setState({ path: null, recovered: false });
   markClean();
   const first = store.project.patternOrder[0];
   if (first) setActivePattern(first);
@@ -134,7 +158,7 @@ export function saveProjectAsTemplate(name: string, description = ''): void {
 function applyOpened(result: { path: string; json: string }): void {
   const project = parseProject(result.json);
   store.replaceProject(project);
-  useProjectFile.setState({ path: result.path });
+  useProjectFile.setState({ path: result.path, recovered: false });
   markClean();
   // Los samples referenciados se resuben al kernel (arranca vacío).
   void rehydrateSamples();
@@ -320,7 +344,11 @@ export async function saveProject(saveAs = false): Promise<void> {
   }
   const epoch = store.historyEpoch;
   try {
-    const title = store.project.meta.title || 'proyecto';
+    // Con ruta, Guardar escribe ENCIMA (sin diálogo) y Guardar como propone el
+    // nombre del archivo abierto, no el título de la plantilla («Nuevo
+    // proyecto»). Sin ruta (nuevo o recuperado del autoguardado) pregunta.
+    const openPath = useProjectFile.getState().path;
+    const title = (openPath ? fileName(openPath).replace(/\.orbit$/i, '') : '') || store.project.meta.title || 'proyecto';
     // Se captura la versión JUNTO al JSON, antes del diálogo: lo que se marca
     // limpio es esta foto, no el estado de después (que un peer/Claude pudo
     // mover mientras el diálogo estaba abierto).
@@ -341,7 +369,7 @@ export async function saveProject(saveAs = false): Promise<void> {
         if (!path) return; // Cancelar conserva el destino previo de esta sesión.
         session.path = path;
         if (epoch === store.historyEpoch) {
-          useProjectFile.setState({ path });
+          useProjectFile.setState({ path, recovered: false });
           markCleanAt(savedVersion);
           void refreshRecents();
           notify(`Guardado en ${fileName(path)}.`, 'success');

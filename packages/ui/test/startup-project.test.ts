@@ -103,10 +103,58 @@ describe('cableado en App.tsx (lectura del código)', () => {
     expect(app).toMatch(/settings\.setSync\(patch\)/);
     expect(app).toContain('flushWorkspaceMemory(write)');
     expect(app).toContain('flushPendingPanelWidths(write)');
+    // El zoom y el scroll del Piano Roll esperan su retardo igual que los paneles.
+    expect(app).toContain('flushPendingViewPrefs(write)');
   });
 
   it('los botones de ventana salen de resolveWindowButtons, no del override del tema', () => {
     expect(app).toContain('resolveWindowButtons(settings, navigator.platform)');
     expect(app).not.toContain('overrides.trafficLights ?? false');
+  });
+});
+
+/*
+ * El título de la ventana: tras abrir «cero estres.orbit» seguía diciendo
+ * «Nuevo proyecto — Orbit Studio», porque el título de la plantilla ganaba al
+ * archivo abierto. Con archivo mandan su nombre y su carpeta; recuperado del
+ * autoguardado sin archivo, «(sin guardar)».
+ */
+describe('título de la ventana', () => {
+  it('con archivo abierto mandan el nombre del archivo y su carpeta, no el título de la plantilla', async () => {
+    const { projectWindowTitle } = await import('../src/state/project-file');
+    expect(projectWindowTitle({
+      title: 'Nuevo proyecto', path: 'C:\\Beats\\cero estres.orbit', recovered: false, dirty: false,
+    })).toBe('cero estres (C:\\Beats) — Orbit Studio');
+    expect(projectWindowTitle({
+      title: 'Nuevo proyecto', path: '/home/yo/beats/cero estres.orbit', recovered: false, dirty: true,
+    })).toBe('● cero estres (/home/yo/beats) — Orbit Studio');
+  });
+
+  it('sin archivo: el título del proyecto, y «(sin guardar)» si vino del autoguardado', async () => {
+    const { projectWindowTitle } = await import('../src/state/project-file');
+    expect(projectWindowTitle({ title: 'Nuevo proyecto', path: null, recovered: false, dirty: false }))
+      .toBe('Nuevo proyecto — Orbit Studio');
+    expect(projectWindowTitle({ title: 'Nuevo proyecto', path: null, recovered: true, dirty: true }))
+      .toBe('● Nuevo proyecto (sin guardar) — Orbit Studio');
+    expect(projectWindowTitle({ title: '  ', path: null, recovered: false, dirty: false }))
+      .toBe('Sin título — Orbit Studio');
+  });
+
+  it('App pinta el título con projectWindowTitle y las fechas en español', () => {
+    const app = readFileSync(join(__dirname, '../src/App.tsx'), 'utf8');
+    expect(app).toContain('projectWindowTitle({');
+    expect(app).not.toMatch(/project\.meta\.title \|\| \(projectPath/);
+    expect(app).not.toContain('toLocaleString()');
+    expect(app).toContain('formatWhen(recovery.mtimeMs)');
+  });
+
+  it('Recuperar el autoguardado deja el proyecto sin archivo y marcado como recuperado; abrir y guardar lo limpian', () => {
+    const autosave = readFileSync(join(__dirname, '../src/state/autosave.ts'), 'utf8');
+    expect(autosave).toContain('useProjectFile.setState({ path: null, recovered: true });');
+    const file = readFileSync(join(__dirname, '../src/state/project-file.ts'), 'utf8');
+    expect(file).toContain('useProjectFile.setState({ path: result.path, recovered: false });');
+    expect(file).toContain('useProjectFile.setState({ path, recovered: false });');
+    // Guardar con ruta escribe encima (sin diálogo); sin ruta, pregunta.
+    expect(file).toMatch(/api\.project\.save\(\s*saveAs \? null : session\.path,/);
   });
 });

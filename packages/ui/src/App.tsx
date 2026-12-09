@@ -41,6 +41,7 @@ import { initPresence } from './collab/presence';
 import { restoreDetached } from './state/detached';
 import { flushWorkspaceMemory, initWorkspaceMemory, whenWindowSettled } from './state/workspace-memory';
 import { flushPendingPanelWidths, loadPanelWidths } from './state/panel-widths';
+import { flushPendingViewPrefs } from './state/editor-view-prefs';
 import {
   STARTUP_PROJECT_KEY,
   decideStartup,
@@ -56,13 +57,22 @@ import { applyPresetUnfocused, registerDefaultCommands } from './palette/default
 import { registerTuneFlow } from './state/flow-tune';
 import { registerMatchFlow } from './state/flow-match';
 import { toast } from './state/toasts';
+import { bridgeStoreNotice, noticeFromStore } from './state/store-notices';
 import { store } from './state/app';
-import { openRecentProject, refreshRecents, saveProject, useProjectFile } from './state/project-file';
+import { openRecentProject, projectWindowTitle, refreshRecents, saveProject, useProjectFile } from './state/project-file';
 import { createSaveAndCloseRunner } from './state/save-and-close';
 import { useBounceStore } from './state/bounce';
 import { dismissCaptureRecovery, useTrackCapture } from './state/track-capture';
-import { dismissRecorderError, dismissRecorderNotice, dismissRecorderRecovery, useRecorderStore } from './state/recorder';
-import { checkRecordingRecovery, discardInterruptedTake, recoverInterruptedTake, useTakeRecovery } from './state/recording-recovery';
+import { dismissRecorderError, dismissRecorderRecovery, useRecorderStore } from './state/recorder';
+import {
+  checkRecordingRecovery,
+  discardInterruptedTake,
+  dropOfferIfInProject,
+  recoverInterruptedTake,
+  useTakeRecovery,
+} from './state/recording-recovery';
+import { formatTakeDuration } from './state/take-journal';
+import { formatWhen } from './state/format-when';
 import { dismissAudioEditRecovery, useAudioEditStore } from './editors/audio/audio-edit-actions';
 import { useProject } from './state/useProject';
 import { useUiStore } from './state/ui';
@@ -109,26 +119,42 @@ export function App() {
   const aboutOpen = useUiStore((s) => s.aboutOpen);
   const shortcutsOpen = useUiStore((s) => s.shortcutsOpen);
   const projectPath = useProjectFile((s) => s.path);
+  const projectRecovered = useProjectFile((s) => s.recovered);
   const dirty = useAutosave((s) => s.dirty);
   const project = useProject();
   const bounceBusy = useBounceStore((s) => s.busy);
   const [recovery, setRecovery] = useState<RecoveryOffer | null>(null);
   const recoveryError = useAutosave((s) => s.error);
-  const captureRecovery = useTrackCapture((s) => s.recoveryNotice);
-  const recorderRecovery = useRecorderStore((s) => s.recoveryNotice);
-  const recorderNotice = useRecorderStore((s) => s.notice);
-  const recorderError = useRecorderStore((s) => s.error);
   const takeOffer = useTakeRecovery((s) => s.offer);
   const takeBusy = useTakeRecovery((s) => s.busy);
   const takeError = useTakeRecovery((s) => s.error);
-  const audioEditRecovery = useAudioEditStore((s) => s.recoveryNotice);
-  // Los avisos de archivo, autosave y consolidar ya van por la cola de avisos
-  // (OverlayHosts): aquí solo queda el «consolidando…», que bloquea el hilo.
+  // Los avisos de archivo, autosave, consolidar, las recuperaciones de
+  // grabación y del Editor de audio y el error del grabador van por la cola de
+  // avisos (OverlayHosts; ver el efecto de `bridgeStoreNotice` más abajo):
+  // aquí solo queda el «consolidando…», que bloquea el hilo.
   const fileNotice = bounceBusy;
   const updateAvailable = useUpdateCheck((s) => s.available);
   const updateRelease = useUpdateCheck((s) => s.release);
 
   useShortcuts();
+
+  // Las cuatro fuentes que aún escriben su aviso en un campo de su store salen
+  // por la cola, cada una con su clave: ya no se tapan entre ellas.
+  useEffect(() => {
+    const offs = [
+      bridgeStoreNotice(
+        noticeFromStore(useTrackCapture, (s) => s.recoveryNotice, 'capture-recovery', 'warning', dismissCaptureRecovery),
+      ),
+      bridgeStoreNotice(noticeFromStore(useRecorderStore, (s) => s.error, 'recorder-error', 'error', dismissRecorderError)),
+      bridgeStoreNotice(
+        noticeFromStore(useRecorderStore, (s) => s.recoveryNotice, 'recorder-recovery', 'warning', dismissRecorderRecovery),
+      ),
+      bridgeStoreNotice(
+        noticeFromStore(useAudioEditStore, (s) => s.recoveryNotice, 'audio-edit-recovery', 'warning', dismissAudioEditRecovery),
+      ),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -167,13 +193,6 @@ export function App() {
     // cuadrar al proyecto, voz por encima del beat y master a -14 LUFS.
     registerTuneFlow();
     registerMatchFlow();
-    // Puente para quien aún escribe `useBounceStore.notice` a mano (el aviso
-    // de AutomationEditor): sale por la cola como los demás.
-    const offLegacyNotice = useBounceStore.subscribe((state, prev) => {
-      if (state.notice && state.notice !== prev.notice) {
-        toast({ text: state.notice, kind: 'info', dedupeKey: 'legacy-bounce-notice' });
-      }
-    });
     void loadRecentCommands();
     // Los recientes se piden una vez al arrancar; a partir de ahí los refresca
     // cada abrir/guardar (la lista la mantiene el main).
@@ -269,11 +288,11 @@ export function App() {
       };
       flushWorkspaceMemory(write);
       flushPendingPanelWidths(write);
+      flushPendingViewPrefs(write);
     };
     window.addEventListener('pagehide', flushOnLeave);
     return () => {
       alive = false;
-      offLegacyNotice();
       offSaveAndClose?.();
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('pagehide', flushOnLeave);
@@ -285,8 +304,18 @@ export function App() {
    * que hay cambios sin guardar. Antes ponía "Orbit Studio" y nada más, así que
    * con dos proyectos abiertos en dos ventanas no se sabía cuál era cuál.
    */
-  const projectName = project.meta.title || (projectPath ? projectPath.split(/[/\\]/).pop() : '') || 'Sin título';
-  const windowTitle = `${dirty ? '● ' : ''}${projectName} — Orbit Studio`;
+  const windowTitle = projectWindowTitle({
+    title: project.meta.title,
+    path: projectPath,
+    recovered: projectRecovered,
+    dirty,
+  });
+
+  // La toma ofrecida ya está en el proyecto (p. ej. tras Recuperar el
+  // autoguardado): el cartel sobra.
+  useEffect(() => {
+    if (takeOffer) dropOfferIfInProject();
+  }, [project, takeOffer]);
 
   return (
     <div className={`app-shell${compact ? ' compact' : ''}`}>
@@ -380,43 +409,16 @@ export function App() {
         </div>
       )}
       {/* Consolidar bloquea el hilo mientras renderiza: el aviso manda. */}
-      {(fileNotice ?? captureRecovery ?? recorderError ?? recorderNotice ?? recorderRecovery ?? audioEditRecovery) && (
+      {fileNotice && (
         <div className="app-notice popup" role="status" style={{ maxWidth: 'min(680px, calc(100vw / var(--ui-scale, 1) - 32px))', width: 'max-content', overflowWrap: 'anywhere' }}>
-          {fileNotice ?? captureRecovery ?? recorderError ?? recorderNotice ?? recorderRecovery ?? audioEditRecovery}
-          {!fileNotice && captureRecovery && (
-            <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissCaptureRecovery} aria-label="Cerrar aviso de captura">
-              Entendido
-            </button>
-          )}
-          {!fileNotice && !captureRecovery && recorderError && (
-            <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissRecorderError} aria-label="Cerrar error de grabación">
-              Entendido
-            </button>
-          )}
-          {!fileNotice && !captureRecovery && !recorderError && recorderNotice && (
-            <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissRecorderNotice} aria-label="Cerrar aviso de la toma">
-              Entendido
-            </button>
-          )}
-          {!fileNotice && !captureRecovery && !recorderError && !recorderNotice && recorderRecovery && (
-            <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissRecorderRecovery} aria-label="Cerrar aviso de grabación">
-              Entendido
-            </button>
-          )}
-          {!fileNotice && !captureRecovery && !recorderError && !recorderNotice && !recorderRecovery && audioEditRecovery && (
-            <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissAudioEditRecovery} aria-label="Cerrar aviso de edición de audio">
-              Entendido
-            </button>
-          )}
+          {fileNotice}
         </div>
       )}
       {recovery && (
         <div className="app-recovery popup">
           <span className="recovery-text">
             {recoveryError ??
-              `Hay trabajo sin guardar de la sesión anterior (${new Date(
-                recovery.mtimeMs,
-              ).toLocaleString()}).`}
+              `Hay trabajo sin guardar de la sesión anterior (${formatWhen(recovery.mtimeMs)}).`}
           </span>
           <button
             className="recovery-btn primary"
@@ -450,13 +452,12 @@ export function App() {
         </div>
       )}
       {takeOffer && (() => {
-        const seconds = Math.max(0, takeOffer.frames / Math.max(1, takeOffer.sampleRate));
-        const duration = `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+        const duration = formatTakeDuration(takeOffer.frames, takeOffer.sampleRate);
         return (
           <div className="app-recovery popup">
             <span className="recovery-text">
               {takeError ??
-                `Se cerró la app durante una toma de «${takeOffer.title}» (${duration}).`}
+                `Quedó sin guardar una toma de «${takeOffer.title}» (${duration}, ${formatWhen(takeOffer.startedAt)}): la app se cerró mientras se grababa.`}
             </span>
             <button
               className="recovery-btn primary"

@@ -396,8 +396,12 @@ describe('BUG031: las tomas del grabador conservan su sesión de origen', () => 
     expect(r.recorder.useRecorderStore.getState().recoveryNotice).toBeNull();
     expect(capture.useTrackCapture.getState().recoveryNotice).toBe('Toma de pista');
     const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('onClick={dismissRecorderRecovery}');
-    expect(source).toContain('!fileNotice && !captureRecovery && !recorderError && !recorderNotice && recorderRecovery');
+    // Cada aviso con su clave en la cola: el del grabador y el de captura conviven.
+    expect(source).toContain(
+      "noticeFromStore(useRecorderStore, (s) => s.recoveryNotice, 'recorder-recovery', 'warning', dismissRecorderRecovery)",
+    );
+    expect(source).toContain("noticeFromStore(useRecorderStore, (s) => s.error, 'recorder-error', 'error', dismissRecorderError)");
+    expect(source).not.toContain('recorderRecovery ??');
   });
 
   it.each(['success', 'failure', 'replace'] as const)('libera su listener una sola vez al terminar por %s', async (outcome) => {
@@ -661,5 +665,152 @@ describe('grabador inteligente: la toma sigue a la anterior, en la misma pista',
     r.recorder.setRecordMode('continuar');
     await r.recorder.loadRecorderPrefs();
     expect(r.recorder.useRecorderStore.getState().mode).toBe('continuar');
+  });
+});
+
+/*
+ * El aviso falso de «se cerró la app durante una toma»: al pulsar «Detener la
+ * grabación» se ofrecía recuperar una toma que ya estaba en el proyecto,
+ * porque su diario se borraba DESPUÉS de insertarla y una recarga en ese hueco
+ * lo encontraba en disco. Se fija con un diario de mentira en memoria.
+ */
+describe('diario de la toma: parar normal no deja nada que «recuperar»', () => {
+  afterEach(() => {
+    vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  });
+
+  interface FakeJournal { meta: { id: string; title: string; startedAt: number; sampleRate: number }; frames: number; modifiedAt: number }
+
+  /** Diario en memoria con la forma del puente (`window.orbit.recording.journal`). */
+  function fakeJournalApi(opts: { keepOnFinish?: boolean } = {}) {
+    const disk = new Map<string, FakeJournal>();
+    const events: string[] = [];
+    const api = {
+      start: vi.fn(async (meta: FakeJournal['meta']) => {
+        disk.set(meta.id, { meta, frames: 0, modifiedAt: Date.now() });
+      }),
+      append: vi.fn(async (id: string, _route: number, left: Uint8Array) => {
+        const j = disk.get(id);
+        if (!j) throw new Error('no existe');
+        j.frames += left.byteLength / 4;
+        j.modifiedAt = Date.now();
+      }),
+      finish: vi.fn(async (id: string) => {
+        events.push(`finish:${id}`);
+        if (!opts.keepOnFinish) disk.delete(id);
+      }),
+      list: vi.fn(async () => [...disk.values()]
+        .filter((j) => j.frames > 0)
+        .map((j) => ({ ...j.meta, frames: j.frames, bytes: j.frames * 8, modifiedAt: j.modifiedAt }))
+        .sort((a, b) => b.modifiedAt - a.modifiedAt)),
+      read: vi.fn(),
+      discard: vi.fn(async (id: string) => { events.push(`discard:${id}`); disk.delete(id); }),
+    };
+    return { api, disk, events };
+  }
+
+  async function journalRig(opts: { keepOnFinish?: boolean } = {}) {
+    const r = await rig('hash', 99);
+    const journal = fakeJournalApi(opts);
+    const orbit = (window as unknown as { orbit: { recording: Record<string, unknown> } }).orbit;
+    orbit.recording['journal'] = journal.api;
+    const recovery = await import('../src/state/recording-recovery');
+    recovery.resetRecordingRecoveryForTest();
+    const takeJournal = await import('../src/state/take-journal');
+    r.ui.useUiStore.setState({ playing: false, positionBeats: 0 });
+    return { ...r, journal, recovery, takeJournal };
+  }
+
+  async function grabar(r: Awaited<ReturnType<typeof journalRig>>, keep = false) {
+    let clipsAtFinish = -1;
+    r.journal.api.finish.mockImplementationOnce(async (id: string) => {
+      clipsAtFinish = Object.keys(r.store.project.clips).length;
+      r.journal.events.push(`finish:${id}`);
+      if (!keep) r.journal.disk.delete(id);
+    });
+    await r.recorder.toggleRecording();
+    r.recorder.pushInputChunk(new Float32Array(9600).fill(0.2), new Float32Array(9600).fill(0.2));
+    // El volcado periódico del diario (cada 0,5 s).
+    await vi.advanceTimersByTimeAsync(600);
+    const stopping = r.recorder.toggleRecording();
+    await vi.advanceTimersByTimeAsync(120);
+    await stopping;
+    return { clipsAtFinish };
+  }
+
+  it('el diario se cierra al quedar el WAV escrito, ANTES de insertar la toma y avisar', async () => {
+    const r = await journalRig();
+    const before = Object.keys(r.store.project.clips).length;
+    const { clipsAtFinish } = await grabar(r);
+    expect(r.journal.api.start).toHaveBeenCalledTimes(1);
+    expect(r.journal.api.append).toHaveBeenCalled();
+    expect(clipsAtFinish).toBe(before);
+    expect(Object.keys(r.store.project.clips).length).toBe(before + 1);
+    expect(r.journal.disk.size).toBe(0);
+    // Y al arrancar no hay nada que ofrecer.
+    await vi.advanceTimersByTimeAsync(10_000);
+    await r.recovery.checkRecordingRecovery();
+    expect(r.recovery.useTakeRecovery.getState().offer).toBeNull();
+  });
+
+  it('la toma lleva el id de su diario y se llama «Voz · toma N»; la hora queda en el archivo', async () => {
+    const r = await journalRig();
+    await grabar(r);
+    r.stopPlayback();
+    await grabar(r);
+    const samples = Object.values(r.store.project.samples).filter((s) => s.path.startsWith('recording:'));
+    expect(samples.map((s) => s.name).sort()).toEqual(['Voz · toma 1', 'Voz · toma 2']);
+    const ids = r.journal.api.start.mock.calls.map(([meta]) => meta.id);
+    for (const id of ids) expect(r.takeJournal.journalInProject(r.store.project, id)).toBe(true);
+    for (const s of samples) expect(s.path).toMatch(/^recording:Toma \d{2}\.\d{2}\.\d{2} /);
+  });
+
+  it('si el diario se quedó en disco con la toma ya en el proyecto, no se ofrece: se borra en silencio', async () => {
+    const r = await journalRig({ keepOnFinish: true });
+    await grabar(r, true);
+    expect(r.journal.disk.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await r.recovery.checkRecordingRecovery();
+    expect(r.recovery.useTakeRecovery.getState().offer).toBeNull();
+    expect(r.journal.events.some((e) => e.startsWith('discard:'))).toBe(true);
+    expect(r.journal.disk.size).toBe(0);
+  });
+
+  it('con una toma en marcha no se ofrece ni su diario vivo ni nada', async () => {
+    const r = await journalRig();
+    await r.recorder.toggleRecording();
+    r.recorder.pushInputChunk(new Float32Array(9600).fill(0.2), new Float32Array(9600).fill(0.2));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(r.journal.disk.size).toBe(1);
+    await r.recovery.checkRecordingRecovery();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(r.recovery.useTakeRecovery.getState().offer).toBeNull();
+  });
+
+  it('un diario huérfano de verdad (la app murió) sí se ofrece, y solo una vez por arranque', async () => {
+    const r = await journalRig();
+    r.journal.disk.set('huerfano-1', {
+      meta: { id: 'huerfano-1', title: 'Otra canción', startedAt: Date.now() - 60_000, sampleRate: 48_000 },
+      frames: 16 * 48_000,
+      modifiedAt: Date.now() - 50_000,
+    });
+    await r.recovery.checkRecordingRecovery();
+    expect(r.recovery.useTakeRecovery.getState().offer?.id).toBe('huerfano-1');
+    r.recovery.useTakeRecovery.setState({ offer: null });
+    await r.recovery.checkRecordingRecovery();
+    expect(r.recovery.useTakeRecovery.getState().offer).toBeNull();
+  });
+
+  it('uno que se estaba escribiendo al mirar espera; si dejó de crecer, se ofrece en la segunda mirada', async () => {
+    const r = await journalRig();
+    r.journal.disk.set('reciente-1', {
+      meta: { id: 'reciente-1', title: 'Otra canción', startedAt: Date.now() - 3000, sampleRate: 48_000 },
+      frames: 48_000,
+      modifiedAt: Date.now() - 500,
+    });
+    await r.recovery.checkRecordingRecovery();
+    expect(r.recovery.useTakeRecovery.getState().offer).toBeNull();
+    await vi.advanceTimersByTimeAsync(r.takeJournal.JOURNAL_LIVE_MS + 600);
+    expect(r.recovery.useTakeRecovery.getState().offer?.id).toBe('reciente-1');
   });
 });

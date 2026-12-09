@@ -280,10 +280,11 @@ describe('BUG031: una captura solo se inserta en su sesión de origen', () => {
 
   it('el aviso es consultable fuera del mixer y reconocerlo no cambia el proyecto', async () => {
     const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-    expect(source).toMatch(/useTrackCapture\(\(s\) => s\.recoveryNotice\)/);
-    expect(source).toContain('{fileNotice ?? captureRecovery ?? recorderError ?? recorderNotice ?? recorderRecovery ?? audioEditRecovery}');
-    expect(source).toContain('onClick={dismissCaptureRecovery}');
-    expect(source).toContain('aria-label="Cerrar aviso de captura"');
+    // Sale por la cola de avisos (fijo, con «Entendido»), no por la franja vieja.
+    expect(source).toContain(
+      "noticeFromStore(useTrackCapture, (s) => s.recoveryNotice, 'capture-recovery', 'warning', dismissCaptureRecovery)",
+    );
+    expect(source).not.toContain('captureRecovery ??');
     const r = await rig();
     r.capture.useTrackCapture.setState({ recoveryNotice: 'Conservada' });
     const before = projectState(r);

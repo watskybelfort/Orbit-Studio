@@ -50,13 +50,15 @@ import { getLatencyCompensationSamples, useLatencyCalibrationStore } from './lat
 import { latencyBeats, placePrerollClip } from './input-latency';
 import { peakOf, takeClipWarning } from './capture-peak';
 import {
+  activeRecordingJournalId,
   discardRecordingJournal,
   finishRecordingJournal,
   journalChunk,
   startRecordingJournal,
 } from './recording-journal';
 import { collectWorkletSamples, noteRecordingWritten, withPinnedSamples } from './sample-gc';
-import { classifyOverlap, heightForTakeLanes, recordedTakeSegments, type OverlapDecision, type OverlapPolicy } from './take-stack';
+import { classifyOverlap, heightForTakeLanes, nextTakeNumber, recordedTakeSegments, takeName, type OverlapDecision, type OverlapPolicy } from './take-stack';
+import { journalSampleId } from './take-journal';
 import { framesToBeats, LivePeaks, liveTakeClips, type LiveTakeClip } from './live-take';
 import { useUiStore } from './ui';
 import { lastLocalUndo, toast, toastWithUndo, type ToastKind } from './toasts';
@@ -90,12 +92,6 @@ interface RecorderState extends RecordPrefs {
   /** Tomas no insertadas o guardados fallidos de una sesión anterior. */
   recoveryNotice: string | null;
   /**
-   * @deprecated Los avisos del grabador van por la cola (`toasts.ts`, clave
-   * `RECORDER_TOAST`): este campo ya no se escribe y queda en null hasta que
-   * `App.tsx` deje de leerlo.
-   */
-  notice: string | null;
-  /**
    * Selección de tiempo de la Playlist (la que pinta la marca de «próxima
    * toma»): la región que re-graba el modo «Nueva toma encima». Vive aquí para
    * que la marca y `startRecording` decidan con la MISMA selección.
@@ -109,7 +105,6 @@ export const useRecorderStore = create<RecorderState>(() => ({
   error: null,
   countdown: 0,
   recoveryNotice: null,
-  notice: null,
   selection: null,
 }));
 
@@ -205,10 +200,6 @@ export function setTrimSilence(on: boolean): void {
 
 export function dismissRecorderRecovery(): void {
   useRecorderStore.setState({ recoveryNotice: null });
-}
-
-export function dismissRecorderNotice(): void {
-  useRecorderStore.setState({ notice: null });
 }
 
 export function dismissRecorderError(): void {
@@ -752,7 +743,9 @@ async function startRecording(): Promise<void> {
       recorderToast('La toma empieza en el inicio del loop: el caret estaba fuera de la región.');
     } else if (!playing) {
       const note = describeTakeStart(store.project, plan, ui.positionBeats);
-      if (note) recorderToast(note);
+      // Tras el final del beat no hay nada sonando: se dice al arrancar.
+      const text = [note, plan.warning].filter(Boolean).join(' ');
+      if (text) recorderToast(text, plan.warning ? 'warning' : undefined);
     }
     take.start = startBeat;
     take.captureStart = startBeat;
@@ -1198,7 +1191,13 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
    * para conservar un solo undo y decidir el comping sobre el mismo proyecto;
    * un fallo conserva los WAV completos sin dejar una grabación a medias.
    * withPinnedSamples libera también al cancelar o fallar. */
-  const takeIds = recorded.map(() => newId());
+  /*
+   * El id del sample sale del DIARIO de la toma (`journalSampleId`): así, si
+   * el diario se queda en disco (una recarga a mitad de guardar), el arranque
+   * ve que esa toma ya está en el proyecto y no la ofrece como perdida.
+   */
+  const journalId = activeRecordingJournalId();
+  const takeIds = recorded.map(({ take }) => (journalId ? journalSampleId(journalId, take.index) : newId()));
   const written: {
     file: string; bytes: number; sample: SampleRef; take: TakeBuffer; left: Float32Array; right: Float32Array;
   }[] = [];
@@ -1284,6 +1283,12 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
           }
         }
 
+        // Los WAV ya son la copia buena: el diario se cierra AQUÍ, antes de
+        // insertar y avisar. Cerrarlo al final dejaba un hueco en el que una
+        // recarga ofrecía «se cerró la app durante una toma» con la toma ya
+        // puesta (y el `finally` de abajo lo vuelve a intentar, idempotente).
+        if (journalId && written.length === recorded.length) await finishRecordingJournal(journalId);
+
         if (!sessionCurrent(context)) {
           report('no se insertó porque cambiaste de proyecto');
           return;
@@ -1305,9 +1310,12 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         /** Dónde quedó la toma principal, para el aviso con Deshacer. */
         let landed: { trackName: string; start: number; stacked: boolean; muted: number } | null = null;
         for (const { sample, take, left, right } of written) {
+          const target = takeTarget(project, take, context, claimed, lastTakeTrackByRoute);
+          // «Voz · toma 3»: numerada por las tomas de SU pista. La hora se
+          // queda en el nombre del archivo (y en el tooltip de la toma).
+          sample.name = takeName(target.trackName, nextTakeNumber(project, target.trackId));
           commands.push({ type: 'registerSample', sample });
           names.push(sample.name);
-          const target = takeTarget(project, take, context, claimed, lastTakeTrackByRoute);
           commands.push(...target.commands);
           claimed.add(target.trackId);
           lastTakeTrackByRoute.set(routeKey(take.route), target.trackId);
@@ -1395,7 +1403,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
     // La copia buena ya está en disco: el diario sobra. Si algo falló, se deja
     // para que el arranque siguiente lo ofrezca (el audio es irrepetible).
     if (recorded.length > 0 && written.length === recorded.length) {
-      await finishRecordingJournal();
+      await finishRecordingJournal(journalId ?? undefined);
     }
   }
 }

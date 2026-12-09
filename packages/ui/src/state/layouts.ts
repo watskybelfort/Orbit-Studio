@@ -21,7 +21,6 @@
  */
 
 import type { LayoutWindow, Project } from '@orbit/core';
-import { create } from 'zustand';
 import { store } from './app';
 import { PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
 import { windowName } from '../shell/window-catalog';
@@ -45,16 +44,6 @@ export function showLayoutNotice(text: string | null): void {
   if (text === null) dismissToastByKey(LAYOUT_TOAST_KEY);
   else toast({ text, kind: 'info', dedupeKey: LAYOUT_TOAST_KEY, ttlMs: 7000 });
 }
-
-/**
- * @deprecated Los avisos de layout van por `showLayoutNotice` (la cola de
- * avisos). Queda solo para el aviso propio de StudioNavigation («Escritorio
- * guardado»), hasta que ese archivo lo pase también a `toast()`.
- */
-export const useLayoutNotice = create<{ message: string | null; dismiss: () => void }>((set) => ({
-  message: null,
-  dismiss: () => set({ message: null }),
-}));
 
 /** Margen del escritorio para los predefinidos. */
 const GAP = 12;
@@ -127,7 +116,6 @@ export function captureLayout(): Record<string, LayoutWindow> {
  * en la que se aplicaron.
  */
 export function applyLayoutWindows(windows: Record<string, LayoutWindow>, source?: ReflowSource): void {
-  useLayoutNotice.getState().dismiss();
   showLayoutNotice(null);
   // Un layout describe el escritorio entero: las cajas de restauración de la
   // disposición anterior ya no apuntan a nada que el usuario reconozca.

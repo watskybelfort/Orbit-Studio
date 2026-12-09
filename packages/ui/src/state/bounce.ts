@@ -34,19 +34,9 @@ const TAIL_SECONDS = 2;
 interface BounceState {
   /** Etiqueta del trabajo en curso (null = libre). */
   busy: string | null;
-  /**
-   * @deprecated Siempre `null`: los avisos salen por `state/toasts.ts`. Queda
-   * solo mientras `App.tsx` lo siga leyendo.
-   */
-  notice: string | null;
-  /**
-   * @deprecated Siempre `null`: el WAV conservado se avisa con un toast fijo
-   * (clave `bounce-recovery`) que no caduca hasta que se cierra.
-   */
-  recoveryNotice: string | null;
 }
 
-export const useBounceStore = create<BounceState>(() => ({ busy: null, notice: null, recoveryNotice: null }));
+export const useBounceStore = create<BounceState>(() => ({ busy: null }));
 
 /** Clave del aviso fijo de «WAV conservado sin insertar». */
 export const BOUNCE_RECOVERY_TOAST = 'bounce-recovery';

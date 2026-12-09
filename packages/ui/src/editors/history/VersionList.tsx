@@ -31,7 +31,6 @@ export function VersionList() {
   const openFile = useVersions((s) => s.openFile);
   const diff = useVersions((s) => s.diff);
   const busy = useVersions((s) => s.busy);
-  const notice = useVersions((s) => s.notice);
   const compareFrom = useVersions((s) => s.compareFrom);
   const compareTo = useVersions((s) => s.compareTo);
   const compare = useVersions((s) => s.compare);
@@ -63,8 +62,6 @@ export function VersionList() {
           Guardar
         </button>
       </div>
-
-      {notice && <p className="ver-notice">{notice}</p>}
 
       {entries.length > 0 && (
         <div className="ver-compare">
