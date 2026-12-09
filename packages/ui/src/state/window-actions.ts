@@ -57,6 +57,21 @@ function setBox(id: WindowId, box: WindowBox): void {
   });
 }
 
+/**
+ * Trae la ventana al frente, el mismo `focusWindow` que un clic en ella.
+ *
+ * Maximizar sin esto solo cambiaba la caja: una ventana flotante con más z (el
+ * Mixer abierto encima de la Playlist) seguía pintada ENCIMA de la maximizada y
+ * le tapaba las pistas. El clic en el botón ya enfocaba de rebote (el
+ * `pointerdown` de la ventana), pero el atajo Win+Arriba, el acople arrastrando
+ * a la franja superior con otra encima y la memoria de escritorio al arrancar
+ * no pasan por ese clic. Acoplar a una mitad hace lo mismo: lo que acabas de
+ * colocar es lo que quieres ver.
+ */
+function bringToFront(id: WindowId): void {
+  useUiStore.getState().focusWindow(id);
+}
+
 /** La ventana abierta con mayor z, saltando las que viven fuera. */
 export function activeWindowId(): WindowId | null {
   const ui = useUiStore.getState();
@@ -101,6 +116,7 @@ export function maximizeWindow(
   rememberWindowBox(id, win);
   markMaximized(id);
   setBox(id, maximizeBox(area, minimum));
+  bringToFront(id);
   return true;
 }
 
@@ -183,6 +199,7 @@ export function tileWindow(
   if (side === 'top') markMaximized(id);
   else unmarkMaximized(id);
   setBox(id, tileBox(area, side, minimum));
+  bringToFront(id);
   return true;
 }
 
