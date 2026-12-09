@@ -43,11 +43,19 @@ import {
   windowsInGroup,
   type WindowIcon,
 } from './window-catalog';
+import { WINDOW_SUBTITLES } from './window-subtitles';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
 export interface MenuItem {
   label: string;
+  /**
+   * Qué es, en dos o tres palabras, pintado al lado del nombre y más tenue
+   * («Orbit Nova» · sintetizador). Va APARTE del `label` a propósito: el label
+   * de una ventana es su nombre del catálogo y tiene que coincidir con el del
+   * título, la paleta y los atajos (un solo nombre por cosa).
+   */
+  subtitle?: string;
   icon?: WindowIcon;
   shortcut?: string;
   /** Explicación al pasar el ratón (por qué está gris, qué hace). */
@@ -227,13 +235,13 @@ export interface MenuActions {
   removePattern(): void;
   // Grabar
   toggleRecording(): void;
+  /** «Preparar y grabar voz…»: pista Voz, micro, modo Canción y la toma. */
   recordVoice(): void;
   setCountIn(bars: number): void;
   toggleMonitor(): void;
   toggleMidiArmed(): void;
   toggleParamArmed(): void;
   toggleMetronome(): void;
-  prepareVoice(): void;
   openInputSettings(): void;
   // Ver
   toggleBrowser(): void;
@@ -359,6 +367,12 @@ function tidy(items: MenuItem[]): MenuItem[] {
 export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
   const win = (id: WindowId) => windowItem(id, s.windowsOpen, act.toggleWindow);
   const open = (id: WindowId): MenuItem => ({ ...win(id), action: () => act.openWindow(id) });
+  // Donde se elige una ventana entre todas, las de nombre de marca llevan
+  // subtítulo («Orbit Nova» · sintetizador). Ver `window-subtitles.ts`.
+  const titled = (item: MenuItem, id: WindowId): MenuItem => {
+    const subtitle = WINDOW_SUBTITLES[id];
+    return subtitle ? { ...item, subtitle } : item;
+  };
   const noSelection = !s.edit || s.edit.selectionCount === 0;
   const rec = s.recording;
 
@@ -479,7 +493,7 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     open('channelRack'),
     open('pianoRoll'),
     open('playlist'),
-    open('liveView'),
+    titled(open('liveView'), 'liveView'),
     { ...open('composer'), label: `${WINDOW_CATALOG.composer.name}…` },
     { label: 'Patrón', heading: true },
     { label: 'Nuevo patrón', icon: IconPattern, action: act.addPattern },
@@ -510,9 +524,13 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
   const busy = rec.phase === 'saving';
   const grabar: MenuItem[] = [
     {
-      label: 'Grabar voz en su pista',
+      // Antes eran dos entradas casi iguales —«Grabar voz en su pista» y, más
+      // abajo, «Preparar la pista de voz»— y la paleta tenía una tercera.
+      // Preparar sin grabar es la mitad de esto: «Grabar (entrada armada)»
+      // sigue debajo para las tomas siguientes.
+      label: 'Preparar y grabar voz…',
       icon: IconMic,
-      title: 'Prepara la pista «Voz», enlaza el micro y empieza la toma sobre la canción',
+      title: 'Crea o reutiliza la pista «Voz», le enlaza el micro, pasa a modo Canción y empieza la toma (con la cuenta atrás)',
       disabled: busy || rec.phase !== 'idle',
       action: act.recordVoice,
     },
@@ -549,12 +567,6 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     { label: 'Armar la grabación de perillas', checked: rec.paramArmed, action: act.toggleParamArmed },
     SEPARATOR,
     {
-      label: 'Preparar la pista de voz',
-      title: 'Crea o reutiliza la pista «Voz» y le enlaza el micro, sin grabar',
-      disabled: rec.phase !== 'idle',
-      action: act.prepareVoice,
-    },
-    {
       label: 'Entrada, micro y latencia…',
       title: 'Ajustes → Audio y MIDI: dispositivo, rutas y calibrar la latencia',
       action: act.openInputSettings,
@@ -586,11 +598,11 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     win('playlist'),
     win('channelRack'),
     win('pianoRoll'),
-    win('liveView'),
+    titled(win('liveView'), 'liveView'),
     win('mixer'),
     { label: 'Sonido', heading: true },
-    win('nova'),
-    win('prisma'),
+    titled(win('nova'), 'nova'),
+    titled(win('prisma'), 'prisma'),
     win('channelEditor'),
     { label: 'Paneles', heading: true },
     {

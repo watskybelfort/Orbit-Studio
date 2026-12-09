@@ -19,6 +19,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { PeerView } from '@orbit/collab';
 import { setActivePattern, store } from '../state/app';
 import { useUiStore, type UiState, type WindowId } from '../state/ui';
+import { windowName } from '../shell/window-catalog';
+import { WINDOW_SUBTITLES } from '../shell/window-subtitles';
 import { getCollabSession, useCollabStore } from './collab-state';
 import { FollowBanner } from './FollowBanner';
 
@@ -37,19 +39,25 @@ const EDITOR_WINDOWS: WindowId[] = [
   'prompter',
 ];
 
-/** Nombre visible de cada editor (para el aviso y la lista de conectados). */
+/**
+ * Nombre visible de cada editor (para el aviso y la lista de conectados):
+ * «Ana está en …». El nombre sale del catálogo de ventanas, el mismo que en el
+ * menú y en el título; aquí solo se le pone el artículo. Las de nombre de
+ * marca, o cuyo nombre no admite artículo, van con «la ventana …» o con su
+ * subtítulo para que se entienda qué son.
+ */
 export const EDITOR_LABELS: Record<string, string> = {
-  playlist: 'la Playlist',
-  pianoRoll: 'el Piano Roll',
-  mixer: 'el Mixer',
-  channelRack: 'el Channel Rack',
-  nova: 'Orbit Nova',
-  automation: 'la automatización',
-  audioEditor: 'el editor de audio',
-  liveView: 'la vista Live',
-  scope: 'el Scope',
-  graph: 'el enrutado',
-  prompter: 'el teleprompter',
+  playlist: `la ${windowName('playlist')}`,
+  pianoRoll: `el ${windowName('pianoRoll')}`,
+  mixer: `el ${windowName('mixer')}`,
+  channelRack: `el ${windowName('channelRack')}`,
+  nova: `${windowName('nova')} (${WINDOW_SUBTITLES.nova})`,
+  automation: `la ${windowName('automation').toLowerCase()}`,
+  audioEditor: `el ${windowName('audioEditor')}`,
+  liveView: `la ventana ${windowName('liveView')}`,
+  scope: windowName('scope'),
+  graph: `el ${windowName('graph').toLowerCase()}`,
+  prompter: `el ${windowName('prompter')}`,
 };
 
 /** Cada cuánto se publica la vista como mucho (los medidores van a ~20 fps). */
