@@ -18,6 +18,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toastView } from './toast-view';
 
 /** Un `MediaStream` de mentira que dice traer `channels` entradas. */
 function fakeStream(channels: number): MediaStream {
@@ -318,12 +319,16 @@ describe('sin enrutado declarado: una toma, un micro', () => {
     ui.useUiStore.setState({ loopRegion: { start: 8, end: 16 }, positionBeats: 32 });
 
     await recorder.toggleRecording();
+    // El aviso va por la cola de avisos, no por el hueco único de la barra, y
+    // se ve mientras se graba (al guardar lo sustituye el de «toma guardada»).
+    const toasts = await toastView();
+    expect(toasts.byKey(recorder.RECORDER_TOAST)).toContain('loop');
     recorder.pushInputChunk(block(0.5), block(0.5));
     await recorder.toggleRecording();
 
     const clip = Object.values(app.store.project.clips)[0]!;
     expect(clip.start).toBeCloseTo(8, 5);
-    expect(recorder.useRecorderStore.getState().notice).toContain('loop');
+    expect(toasts.byKey(recorder.RECORDER_TOAST)).toMatch(/^Toma guardada en/);
     ui.useUiStore.setState({ loopRegion: null });
   });
 

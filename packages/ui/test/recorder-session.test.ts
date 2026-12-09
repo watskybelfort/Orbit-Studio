@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toastView } from './toast-view';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -564,7 +565,11 @@ describe('grabador inteligente: la toma sigue a la anterior, en la misma pista',
     // Y nunca nace una «Grabaciones».
     expect(Object.values(r.store.project.playlistTracks).some((t) => t.name === 'Grabaciones')).toBe(false);
     // La segunda dijo dónde entraba, porque no era donde estaba el caret.
-    expect(r.recorder.useRecorderStore.getState().notice).toContain('compás 2');
+    // Va por la cola de avisos: el de arranque y, al guardar, el de «toma
+    // guardada» con Deshacer, que lo sustituye (misma clave).
+    const toasts = await toastView();
+    expect(toasts.texts().join(' ')).toContain('compás 2');
+    expect(toasts.byKey(r.recorder.RECORDER_TOAST)).toMatch(/Toma guardada en «Voz», compás 2/);
   });
 
   it('nextTakePlan dice antes de grabar dónde y en qué pista cae la toma, y startRecording obedece', async () => {

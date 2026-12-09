@@ -59,7 +59,9 @@ import { collectWorkletSamples, noteRecordingWritten, withPinnedSamples } from '
 import { classifyOverlap, heightForTakeLanes, recordedTakeSegments, type OverlapDecision, type OverlapPolicy } from './take-stack';
 import { framesToBeats, LivePeaks, liveTakeClips, type LiveTakeClip } from './live-take';
 import { useUiStore } from './ui';
+import { lastLocalUndo, toast, toastWithUndo, type ToastKind } from './toasts';
 import {
+  barLabel,
   DEFAULT_RECORD_PREFS,
   describeTakeStart,
   nextRecordMode,
@@ -87,8 +89,18 @@ interface RecorderState extends RecordPrefs {
   countdown: number;
   /** Tomas no insertadas o guardados fallidos de una sesión anterior. */
   recoveryNotice: string | null;
-  /** Aviso enclavado de la última toma (p. ej. llegó al tope). */
+  /**
+   * @deprecated Los avisos del grabador van por la cola (`toasts.ts`, clave
+   * `RECORDER_TOAST`): este campo ya no se escribe y queda en null hasta que
+   * `App.tsx` deje de leerlo.
+   */
   notice: string | null;
+  /**
+   * Selección de tiempo de la Playlist (la que pinta la marca de «próxima
+   * toma»): la región que re-graba el modo «Nueva toma encima». Vive aquí para
+   * que la marca y `startRecording` decidan con la MISMA selección.
+   */
+  selection: Span | null;
 }
 
 export const useRecorderStore = create<RecorderState>(() => ({
@@ -98,7 +110,30 @@ export const useRecorderStore = create<RecorderState>(() => ({
   countdown: 0,
   recoveryNotice: null,
   notice: null,
+  selection: null,
 }));
+
+/** Clave de los avisos del grabador en la cola: uno nuevo sustituye al anterior. */
+export const RECORDER_TOAST = 'recorder';
+
+/**
+ * Aviso del grabador por la cola de avisos. Antes era un `notice` que competía
+ * por el hueco único de la barra con los de archivo y export (y se tapaban).
+ */
+function recorderToast(text: string, kind: ToastKind = 'info'): void {
+  toast({ text, kind, dedupeKey: RECORDER_TOAST });
+}
+
+/**
+ * La Playlist publica aquí su selección de tiempo (o null al soltarla). No es
+ * una preferencia: no se guarda en ajustes.
+ */
+export function setRecordSelection(selection: Span | null): void {
+  const next = selection && selection.end > selection.start ? { start: selection.start, end: selection.end } : null;
+  const prev = useRecorderStore.getState().selection;
+  if (prev === next || (prev && next && prev.start === next.start && prev.end === next.end)) return;
+  useRecorderStore.setState({ selection: next });
+}
 
 // ── Preferencias persistentes (modo, rejilla, pre-roll, clic, recorte) ────
 
@@ -608,9 +643,6 @@ async function startRecording(): Promise<void> {
     return;
   }
   starting = true;
-  // Un aviso de la toma anterior no describe a esta. Se limpia al ARRANCAR y
-  // no en `enterRecording`, que pisa el aviso de «la toma empieza en el loop».
-  useRecorderStore.setState({ notice: null });
   const project = store.project;
   const take: RecordingSession = {
     epoch: store.historyEpoch, projectId: project.id, title: project.meta.title,
@@ -702,6 +734,9 @@ async function startRecording(): Promise<void> {
       playing,
       ...(playing ? { currentBeat: currentBeat() } : null),
       loop: take.loop,
+      // La misma selección que pinta la marca: si no, en modo toma la marca
+      // diría una región y la toma grabaría otra.
+      selection: prefs.selection,
     })!;
     const startBeat = plan.start;
     take.policy = plan.policy;
@@ -714,12 +749,10 @@ async function startRecording(): Promise<void> {
      * plan la lleva al inicio del loop, que es donde va a sonar la toma.
      */
     if (plan.reason === 'loop' && Math.abs(startBeat - ui.positionBeats) > 1e-9) {
-      useRecorderStore.setState({
-        notice: 'La toma empieza en el inicio del loop: el caret estaba fuera de la región.',
-      });
+      recorderToast('La toma empieza en el inicio del loop: el caret estaba fuera de la región.');
     } else if (!playing) {
       const note = describeTakeStart(store.project, plan, ui.positionBeats);
-      if (note) useRecorderStore.setState({ notice: note });
+      if (note) recorderToast(note);
     }
     take.start = startBeat;
     take.captureStart = startBeat;
@@ -975,7 +1008,8 @@ export function liveRecordingView(): LiveTakeView[] {
  * modo «Nueva toma encima»).
  */
 export function nextTakePlan(selection?: Span | null): NextTake | null {
-  if (useRecorderStore.getState().phase !== 'idle') return null;
+  const state = useRecorderStore.getState();
+  if (state.phase !== 'idle') return null;
   const project = store.project;
   if (!project) return null;
   const ui = useUiStore.getState();
@@ -984,12 +1018,13 @@ export function nextTakePlan(selection?: Span | null): NextTake | null {
     armed: armedInputRoutes(currentInputRoutes()),
     memory: lastTakeTrackByRoute,
     vocalPlan: planVocalSetup,
-    prefs: useRecorderStore.getState(),
+    prefs: state,
     caret: ui.positionBeats,
     playing: ui.playing,
     ...(ui.playing ? { currentBeat: currentBeat() } : null),
     loop: ui.loopRegion,
-    selection: selection ?? null,
+    // Sin argumento, la que publicó la Playlist: la misma que usará Rec.
+    selection: selection === undefined ? state.selection : selection,
   });
 }
 
@@ -1267,6 +1302,8 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         const commands: Command[] = [];
         const claimed = new Set<Id>();
         const names: string[] = [];
+        /** Dónde quedó la toma principal, para el aviso con Deshacer. */
+        let landed: { trackName: string; start: number; stacked: boolean; muted: number } | null = null;
         for (const { sample, take, left, right } of written) {
           commands.push({ type: 'registerSample', sample });
           names.push(sample.name);
@@ -1281,6 +1318,9 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
           };
           const decision = placeOnTrack(project, target.trackId, span, context.policy, commands);
           take.lane = decision.lane;
+          if (!landed) {
+            landed = { trackName: target.trackName, start: span.start, stacked: decision.stack, muted: decision.mute.length };
+          }
           if (!decision.stack && pieces.length === 1) fitToGap(pieces[0]!, decision, 60 / context.tempo);
           const lastLane = decision.lane + pieces.length - 1;
           /*
@@ -1324,7 +1364,22 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         const warning = takeClipWarning(
           written.map(({ sample, take }) => ({ name: sample.name, peak: take.peak })),
         );
-        if (warning) useRecorderStore.setState({ notice: warning });
+        if (warning) {
+          // El aviso de saturación ocupa el hueco del de «toma guardada»: si
+          // además calló la anterior, lo dice aquí (callar nunca es mudo).
+          const muted = landed && landed.stacked && landed.muted > 0
+            ? ` La toma anterior en «${landed.trackName}» quedó callada.`
+            : '';
+          recorderToast(warning + muted, 'warning');
+        } else if (landed) {
+          // Una toma que calla a otra lo dice, con Deshacer a mano: el comping
+          // ya no es accidental, pero callar lo grabado nunca puede ser mudo.
+          const where = barLabel(landed.start, project.timeSig);
+          const text = landed.stacked && landed.muted > 0
+            ? `Nueva toma encima en «${landed.trackName}», ${where}: suena la nueva y la anterior queda callada.`
+            : `Toma guardada en «${landed.trackName}», ${where}.`;
+          toastWithUndo(text, lastLocalUndo(store), RECORDER_TOAST);
+        }
         // El ledger solo reclama tomas que sí pertenecieron a esta sesión. Los
         // WAV conservados para recuperación quedan fuera del GC del proyecto B.
         for (const { sample, bytes } of written) noteRecordingWritten({ sampleId: sample.id, path: sample.path, bytes });
