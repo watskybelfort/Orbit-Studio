@@ -9,8 +9,11 @@
  * alto a su manera, la toma recién grabada podría nacer en un carril que el
  * dibujo recorta —justo el fallo que esta pieza viene a cerrar—.
  *
- * La regla de comping es la de siempre: la toma nueva se apila encima de la
- * anterior y calla a las que pisa, porque la buena es la última. Lo que cambia
+ * La regla de comping: una toma que es OTRA VERSIÓN (modo «Nueva toma
+ * encima», una vuelta de loop o, en modo cursor, un solape de al menos la
+ * mitad) se apila encima de la anterior y calla a las que pisa, porque la
+ * buena es la última; un solape pequeño es una continuación y no apila ni
+ * calla nada (ver `classifyOverlap` al final del archivo). Lo que cambia
  * es que ahora la pista crece para que cada carril conserve altura legible, y
  * que elegir una toma es una acción visible (menú de la cabecera) en vez de un
  * clic central que nadie descubre.
@@ -219,4 +222,107 @@ export function compactTakeLanePatches(clips: readonly Clip[]): { id: Id; lane: 
     if (after !== before) patches.push({ id: clip.id, lane: after });
   }
   return patches;
+}
+
+// ── Solape de una toma nueva contra lo que ya hay en su pista ─────────────
+
+/**
+ * Cómo se trata un solape al guardar una toma:
+ *
+ * - `toma`: versión alternativa pedida (modo «Nueva toma encima», o loop):
+ *   cualquier solape apila en un carril nuevo y calla lo que pisa.
+ * - `cursor`: solo un solape GRANDE (≥ 50 % del clip más corto) es una toma
+ *   alternativa; uno pequeño es una continuación.
+ * - `continuar`: nunca se apila ni se mutea; la toma se ajusta al hueco.
+ */
+export type OverlapPolicy = 'toma' | 'cursor' | 'continuar';
+
+/** Fracción del clip más corto a partir de la cual un solape es «otra toma». */
+export const TAKE_OVERLAP_RATIO = 0.5;
+
+export interface OverlapDecision {
+  /** Va a un carril nuevo como versión alternativa. */
+  stack: boolean;
+  lane: number;
+  /** Tomas de audio que hay que callar (solo si `stack`). */
+  mute: Id[];
+  /**
+   * Beats que se recorta la CABEZA del clip nuevo para empezar donde acaba lo
+   * anterior (el `audioOffset` avanza lo mismo: no se pierde audio, se
+   * recupera con el asa izquierda).
+   */
+  headTrim: number;
+  /** El clip nuevo no puede pasar de aquí (inicio del clip siguiente); null = libre. */
+  tailLimit: number | null;
+}
+
+const MIN_PIECE = 0.25;
+
+/**
+ * Decide si la toma nueva (`span`) es una versión alternativa o una
+ * continuación de lo que hay en la pista (`existing`, todos sus clips).
+ *
+ * Antes cualquier solape —un milisegundo— apilaba la toma y muteaba ENTERO el
+ * clip anterior, y el filtro no miraba el tipo: también callaba patrones. Aquí
+ * solo cuentan las tomas de AUDIO, y un patrón nunca se toca.
+ */
+export function classifyOverlap(
+  span: { start: number; end: number },
+  existing: readonly Clip[],
+  policy: OverlapPolicy,
+): OverlapDecision {
+  const audio = existing.filter((clip) => clip.kind === 'audio');
+  const length = span.end - span.start;
+  const hits = audio.filter(
+    (clip) => clip.start < span.end - 1e-9 && clip.start + clip.length > span.start + 1e-9,
+  );
+  const free: OverlapDecision = { stack: false, lane: 0, mute: [], headTrim: 0, tailLimit: null };
+  if (hits.length === 0) return free;
+
+  const stackOver = (): OverlapDecision => ({
+    stack: true,
+    lane: Math.max(...hits.map((clip) => Math.max(0, Math.floor(clip.lane ?? 0)))) + 1,
+    mute: hits.filter((clip) => !clip.muted).map((clip) => clip.id),
+    headTrim: 0,
+    tailLimit: null,
+  });
+  if (policy === 'toma') return stackOver();
+
+  if (policy === 'cursor') {
+    const big = hits.some((clip) => {
+      const amount = Math.min(span.end, clip.start + clip.length) - Math.max(span.start, clip.start);
+      const shorter = Math.min(length, clip.length);
+      return shorter > 0 && amount >= TAKE_OVERLAP_RATIO * shorter;
+    });
+    if (big) return stackOver();
+  }
+
+  // Continuación: empieza donde acaba lo que entra por delante y se corta
+  // donde empieza lo siguiente.
+  // Encadenado: lo que entra por delante puede solaparse con otro que acaba
+  // aún más tarde.
+  let from = span.start;
+  for (let moved = true, guard = 0; moved && guard <= hits.length; guard++) {
+    moved = false;
+    for (const clip of hits) {
+      const end = clip.start + clip.length;
+      if (clip.start <= from + 1e-9 && end > from + 1e-9) {
+        from = end;
+        moved = true;
+      }
+    }
+  }
+  const headTrim = from - span.start;
+  let tailLimit: number | null = null;
+  for (const clip of hits) {
+    if (clip.start > from + 1e-9) tailLimit = tailLimit === null ? clip.start : Math.min(tailLimit, clip.start);
+  }
+  const room = (tailLimit ?? span.end) - from;
+  // Sin sitio para una pieza audible (todo pisado): en `cursor` es que era
+  // otra toma; en `continuar` no se apila nunca, y se deja la pieza mínima.
+  if (room < MIN_PIECE) {
+    if (policy === 'cursor') return stackOver();
+    return { ...free, headTrim, tailLimit: from + MIN_PIECE };
+  }
+  return { ...free, headTrim, tailLimit };
 }

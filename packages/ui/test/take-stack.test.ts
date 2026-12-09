@@ -3,6 +3,7 @@ import type { Clip } from '@orbit/core';
 import {
   TAKE_LANE_MIN_H,
   chooseTakePatches,
+  classifyOverlap,
   clipsOverlap,
   compactTakeLanePatches,
   heightForTakeLanes,
@@ -181,5 +182,47 @@ describe('renumerar carriles al borrar una toma', () => {  it('cierra el hueco s
 
   it('si ya está compacto no emite nada', () => {
     expect(compactTakeLanePatches([clip('t1', 0, 4, 0), clip('t2', 0, 4, 1)])).toEqual([]);
+  });
+});
+
+describe('classifyOverlap: un solape pequeño ya no es comping', () => {
+  const pattern: Clip = { id: 'pat', kind: 'pattern', playlistTrackId: 'track', start: 0, length: 16, muted: false };
+
+  it('0.25 beat contra un clip de 8: continuación en el carril 0, la cabeza se recorta hasta prev.end', () => {
+    const d = classifyOverlap({ start: 7.75, end: 15.75 }, [clip('a', 0, 8)], 'cursor');
+    expect(d).toEqual({ stack: false, lane: 0, mute: [], headTrim: 0.25, tailLimit: null });
+  });
+
+  it('6 de 8 beats en modo cursor: es otra toma — carril nuevo y calla lo que pisa', () => {
+    const d = classifyOverlap({ start: 2, end: 10 }, [clip('a', 0, 8)], 'cursor');
+    expect(d).toMatchObject({ stack: true, lane: 1, mute: ['a'] });
+  });
+
+  it('modo toma: un solape de 0.1 ya apila', () => {
+    const d = classifyOverlap({ start: 7.9, end: 12 }, [clip('a', 0, 8), clip('b', 0, 8, 1, true)], 'toma');
+    expect(d).toMatchObject({ stack: true, lane: 2, mute: ['a'] });
+  });
+
+  it('modo continuar: nunca apila, aunque el solape sea grande; se ajusta al hueco', () => {
+    const d = classifyOverlap({ start: 12, end: 22 }, [clip('a', 0, 8), clip('b', 16, 8)], 'continuar');
+    expect(d).toEqual({ stack: false, lane: 0, mute: [], headTrim: 0, tailLimit: 16 });
+  });
+
+  it('un clip de patrón solapado no se mutea nunca ni cuenta como solape', () => {
+    for (const policy of ['toma', 'cursor', 'continuar'] as const) {
+      const d = classifyOverlap({ start: 0, end: 8 }, [pattern], policy);
+      expect(d).toEqual({ stack: false, lane: 0, mute: [], headTrim: 0, tailLimit: null });
+    }
+    expect(classifyOverlap({ start: 0, end: 8 }, [pattern, clip('a', 0, 8)], 'toma').mute).toEqual(['a']);
+  });
+
+  it('la cabeza se encadena: dos clips por delante que se pisan entre sí', () => {
+    const d = classifyOverlap({ start: 6, end: 20 }, [clip('a', 0, 7), clip('b', 6.5, 1)], 'continuar');
+    expect(d.headTrim).toBeCloseTo(1.5);
+  });
+
+  it('las tomas ya calladas no se vuelven a mutear', () => {
+    const d = classifyOverlap({ start: 0, end: 8 }, [clip('a', 0, 8, 0, true), clip('b', 0, 8, 1)], 'toma');
+    expect(d.mute).toEqual(['b']);
   });
 });
