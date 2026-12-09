@@ -746,6 +746,9 @@ export function describeCommand(cmd: Command): string {
     case 'patchSample': return 'Renombrar sample';
     case 'setTranscript': return cmd.transcript ? 'Editar letra' : 'Quitar letra';
     case 'setPrompterTrack': return cmd.trackId ? 'Pista del teleprompter' : 'Quitar teleprompter';
+    case 'setProjectKey': return cmd.key ? 'Tonalidad del tema' : 'Quitar tonalidad';
+    case 'setVocalTune': return cmd.tune ? 'Afinar al tema' : 'Quitar afinación';
+    case 'patchTunedNote': return 'Editar nota de voz';
     case 'batch': return cmd.label ?? `${cmd.commands.length} cambios`;
   }
 }

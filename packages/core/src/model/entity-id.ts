@@ -165,6 +165,8 @@ export const PROJECT_POOLS = [
   // La clave es el id del SAMPLE, no un id propio, pero es una clave de pool
   // igual: `transcripts['__proto__']` leería el prototipo como cualquier otro.
   'transcripts',
+  // Afinaciones de voz, por id de CLIP (v3.19). Aditivo y opcional.
+  'vocalTunes',
 ] as const;
 
 /** Los pools de un proyecto ya construido, sin prototipo y sin ids reservados. */

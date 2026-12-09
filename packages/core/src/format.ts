@@ -7,6 +7,7 @@ import { BEND_MAX } from './model/paramref';
 import { normalizeSlicePoints } from './model/slices';
 import { normalizeProjectInputRoutes } from './model/input-routing';
 import { normalizeProjectTranscripts } from './model/lyrics';
+import { normalizeProjectVocalTune } from './model/vocal-tune';
 import { adoptProjectPools, nullPool } from './model/entity-id';
 import { findProjectProblems, keepExistingIds } from './model/project-validate';
 
@@ -176,6 +177,12 @@ export function parseProject(json: string): Project {
   // comprueba contra los dos. Ver `model/lyrics.ts`.
   p.transcripts ??= nullPool();
   normalizeProjectTranscripts(p);
+  // Tonalidad del tema y afinaciones de voz (v3.19): aditivas y OPCIONALES —un
+  // .orbit anterior abre sin tonalidad y sin afinaciones, y no se rellenan para
+  // que guardar uno viejo lo deje igual—. Una tonalidad o afinación rota se cae
+  // ella sola; una afinación cuyo clip no existe se poda. Va después de `clips`
+  // y `samples` porque comprueba contra los dos. Ver `model/vocal-tune.ts`.
+  normalizeProjectVocalTune(p);
   // Cortes del Slicer: llegan del disco sin garantías (archivo tocado a mano,
   // versión futura) y el motor los usa tal cual, así que se sanean una vez aquí.
   for (const channel of Object.values(p.channels ?? {})) {

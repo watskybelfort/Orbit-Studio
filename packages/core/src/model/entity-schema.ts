@@ -37,7 +37,11 @@ import {
   MAX_TRANSCRIPT_TAG_CHARS,
   MAX_TRANSCRIPT_WORD_CHARS,
   MAX_TRANSCRIPT_WORDS,
+  MAX_TUNED_NOTES,
+  PROJECT_KEY_SOURCES,
+  VOCAL_TUNE_STYLES,
 } from './types';
+import { SCALES } from './notes';
 
 export type Forma = `${Clase}` | `?${Clase}` | `${Clase}|null` | `?${Clase}|null`;
 
@@ -56,7 +60,8 @@ export type Entidad =
   | 'channel' | 'pattern' | 'arrangement' | 'playlistTrack' | 'clip' | 'marker'
   | 'section' | 'lfo' | 'inputRoute' | 'sample' | 'channelGroup' | 'note'
   | 'mixerTrack' | 'slot' | 'send' | 'timeSig' | 'meta' | 'paramRef' | 'automationPoint'
-  | 'transcript' | 'transcriptWord';
+  | 'transcript' | 'transcriptWord'
+  | 'projectKey' | 'vocalTune' | 'tunedNote';
 
 export interface Tabla {
   /** Campos sin `?` en `types.ts`: si faltan, el motor lee `undefined`. */
@@ -215,6 +220,27 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
   transcriptWord: {
     obligatorio: { text: 'str', start: 'num', end: 'num' },
     opcional: { br: 'bool' },
+  },
+  /** Tonalidad del tema: los rangos (tónica 0..11, escala conocida) los mira `projectKeyProblem`. */
+  projectKey: {
+    obligatorio: { root: 'num', scale: 'str', source: 'str' },
+    opcional: { confidence: 'num' },
+  },
+  /**
+   * Afinación de un clip. `notes` va como `lista` a secas por lo mismo que las
+   * palabras de una transcripción: el tope se mira ANTES de recorrerla
+   * (`vocalTuneProblem`).
+   */
+  vocalTune: {
+    obligatorio: {
+      clipId: 'id', sourceSampleId: 'id', style: 'str', retuneMs: 'num', humanize: 'num',
+      keepVariation: 'num', strength: 'num', notes: 'lista',
+    },
+    opcional: { resultSampleId: 'id', formantPreserve: 'bool', key: 'ent:projectKey' },
+  },
+  tunedNote: {
+    obligatorio: { id: 'id', start: 'num', end: 'num', detectedCents: 'num', targetKey: 'num' },
+    opcional: { bypass: 'bool', locked: 'bool' },
   },
   // `ParamRef` es una unión de seis formas: todas llevan `kind` y `param` (cadenas);
   // las que apuntan a algo llevan además su id o su índice.
@@ -450,7 +476,75 @@ const EXTRAS: Record<string, (valor: Record<string, unknown>, ruta: string) => P
   paramRef: paramRefProblem,
   transcript: transcriptProblem,
   transcriptWord: transcriptWordProblem,
+  projectKey: projectKeyProblem,
+  vocalTune: vocalTuneProblem,
+  tunedNote: tunedNoteProblem,
 };
+
+/**
+ * Tonalidad: la tónica es una CLASE de altura entera y la escala tiene que ser
+ * una de `SCALES` —el piano roll y el afinador la buscan por nombre, y una que no
+ * existe se leería como cromática sin avisar—. Propiedad PROPIA: `'toString'` no
+ * es una escala.
+ */
+function projectKeyProblem(valor: Record<string, unknown>, ruta: string): Problema | null {
+  const root = valor.root as number;
+  if (!Number.isInteger(root) || root < 0 || root > 11) {
+    return { field: `${ruta}.root`, expected: 'una clase de altura entera 0..11' };
+  }
+  if (!Object.hasOwn(SCALES, valor.scale as string)) {
+    return { field: `${ruta}.scale`, expected: `una de: ${Object.keys(SCALES).join(', ')}` };
+  }
+  if (!(PROJECT_KEY_SOURCES as readonly string[]).includes(valor.source as string)) {
+    return { field: `${ruta}.source`, expected: `uno de: ${PROJECT_KEY_SOURCES.join(', ')}` };
+  }
+  const confidence = valor.confidence;
+  if (typeof confidence === 'number' && (confidence < 0 || confidence > 1)) {
+    return { field: `${ruta}.confidence`, expected: 'un número 0..1' };
+  }
+  return null;
+}
+
+/** Los cuatro números de carácter acotados, el estilo conocido y el tope de notas. */
+function vocalTuneProblem(valor: Record<string, unknown>, ruta: string): Problema | null {
+  if (!(VOCAL_TUNE_STYLES as readonly string[]).includes(valor.style as string)) {
+    return { field: `${ruta}.style`, expected: `uno de: ${VOCAL_TUNE_STYLES.join(', ')}` };
+  }
+  const retune = valor.retuneMs as number;
+  if (retune < 0 || retune > 1000) return { field: `${ruta}.retuneMs`, expected: 'ms 0..1000' };
+  for (const campo of ['humanize', 'keepVariation', 'strength'] as const) {
+    const v = valor[campo] as number;
+    if (v < 0 || v > 1) return { field: `${ruta}.${campo}`, expected: 'un número 0..1' };
+  }
+  const notes = valor.notes as unknown[];
+  if (notes.length > MAX_TUNED_NOTES) {
+    return { field: `${ruta}.notes`, expected: `como mucho ${MAX_TUNED_NOTES} notas` };
+  }
+  const ids = new Set<string>();
+  for (let i = 0; i < notes.length; i++) {
+    const problema = entityProblem(notes[i], 'tunedNote', `${ruta}.notes[${i}]`);
+    if (problema) return problema;
+    const id = (notes[i] as { id: string }).id;
+    // `patchTunedNote` busca la nota por id: dos con el mismo id harían que el
+    // parche y su inverso tocaran notas distintas.
+    if (ids.has(id)) return { field: `${ruta}.notes[${i}].id`, expected: 'un id no repetido' };
+    ids.add(id);
+  }
+  return null;
+}
+
+/** Tiempos en segundos del sample, ordenados; destino MIDI entero. */
+function tunedNoteProblem(valor: Record<string, unknown>, ruta: string): Problema | null {
+  const start = valor.start as number;
+  const end = valor.end as number;
+  if (start < 0) return { field: `${ruta}.start`, expected: 'un tiempo ≥ 0 (segundos del sample)' };
+  if (end < start) return { field: `${ruta}.end`, expected: 'un tiempo ≥ start' };
+  const key = valor.targetKey as number;
+  if (!Number.isInteger(key) || key < 0 || key > 127) {
+    return { field: `${ruta}.targetKey`, expected: 'una nota MIDI entera 0..127' };
+  }
+  return null;
+}
 
 /**
  * Lo que la tabla de una transcripción no puede decir: los TOPES. Primero la

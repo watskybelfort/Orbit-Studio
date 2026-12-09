@@ -113,6 +113,10 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   // Transcripciones y teleprompter
   setTranscript: { sampleId: 'id', transcript: 'ent:transcript|null' },
   setPrompterTrack: { trackId: 'id|null' },
+  // Tonalidad del tema y afinación de voz
+  setProjectKey: { key: 'ent:projectKey|null' },
+  setVocalTune: { clipId: 'id', tune: 'ent:vocalTune|null' },
+  patchTunedNote: { clipId: 'id', noteId: 'id', patch: 'patch:tunedNote' },
   // Lote (un solo paso de undo)
   batch: { label: '?str', commands: 'comandos' },
 };

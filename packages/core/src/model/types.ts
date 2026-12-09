@@ -541,6 +541,89 @@ export const MAX_TRANSCRIPT_WORD_CHARS = 200;
 /** `language` y `model` son etiquetas cortas; el tope es solo para no cargar texto libre. */
 export const MAX_TRANSCRIPT_TAG_CHARS = 64;
 
+// ── Tonalidad del tema y afinación de voz («Afinar al tema») ─────────────────
+
+/**
+ * De dónde salió la tonalidad del proyecto. `manual` la eligió alguien; el resto
+ * la dedujo una herramienta (el compositor, el análisis de las notas MIDI, el
+ * del audio del beat o el de la propia voz). Sirve para decidir si una
+ * detección nueva puede pisarla: una manual no se pisa sola.
+ */
+export const PROJECT_KEY_SOURCES = ['manual', 'composer', 'midi', 'audio', 'voz'] as const;
+export type ProjectKeySource = (typeof PROJECT_KEY_SOURCES)[number];
+
+/**
+ * La tonalidad ÚNICA del tema (v3.19). Antes cada herramienta preguntaba la
+ * suya —el piano roll arrancaba en Fa menor, el afinador en cromático— y ninguna
+ * se guardaba. Aditiva: un `.orbit` anterior no la trae y abre «sin tonalidad».
+ */
+export interface ProjectKey {
+  /** Tónica como clase de altura, 0 = Do … 11 = Si. */
+  root: number;
+  /** Nombre de escala de `SCALES` (`model/notes.ts`): 'Menor natural', 'Dórico'… */
+  scale: string;
+  source: ProjectKeySource;
+  /** 0..1, solo si la dedujo una herramienta. */
+  confidence?: number;
+}
+
+/**
+ * Estilos de afinación. No son nombres de marketing: cada uno es un juego de
+ * números (velocidad, cuánto vibrato se conserva, humanize) que vive en el
+ * motor (`engine/src/render/vocal-notes.ts`, `TUNE_STYLE_PRESETS`).
+ * `duro` es el efecto autotune de trap/reggaetón: retune 0 y escalones.
+ */
+export const VOCAL_TUNE_STYLES = ['natural', 'moderno', 'duro'] as const;
+export type VocalTuneStyle = (typeof VOCAL_TUNE_STYLES)[number];
+
+/**
+ * Una nota de la voz, detectada y con su destino. Los tiempos van en SEGUNDOS
+ * DEL SAMPLE ORIGINAL (como `TranscriptWord`): la afinación es de ese audio.
+ */
+export interface TunedNote {
+  id: Id;
+  start: number;
+  end: number;
+  /** Centro detectado en cents MIDI (6900 = 440 Hz, el La de referencia), con decimales. */
+  detectedCents: number;
+  /** Nota destino, MIDI entero 0..127. */
+  targetKey: number;
+  /** La nota se deja como se cantó (sin corregir). */
+  bypass?: boolean;
+  /** La eligió la mano: un re-análisis no la cambia. */
+  locked?: boolean;
+}
+
+/**
+ * La afinación NO destructiva de un clip de voz: qué se detectó, adónde va cada
+ * nota y con qué carácter. El WAV afinado es una caché derivable de esto más el
+ * sample original; deshacer cambia el modelo, no el audio.
+ */
+export interface VocalTune {
+  clipId: Id;
+  /** El sample SIN afinar del que se parte (el que se analiza y se re-sintetiza). */
+  sourceSampleId: Id;
+  /** El sample afinado que suena ahora en el clip, si ya se renderizó. */
+  resultSampleId?: Id;
+  style: VocalTuneStyle;
+  /** Tiempo de llegada a la nota, ms (0 = escalón). */
+  retuneMs: number;
+  /** 0..1: las notas largas se corrigen más despacio. */
+  humanize: number;
+  /** 0..1: cuánto vibrato y deriva se conserva (1 = todo). */
+  keepVariation: number;
+  /** 0..1: cuánto se acerca el centro al destino. */
+  strength: number;
+  /** Conservar formantes al desplazar (evita la voz de ardilla). Ausente = sí. */
+  formantPreserve?: boolean;
+  /** La tonalidad contra la que se afinó (copia: el tema puede cambiar luego). */
+  key?: ProjectKey;
+  notes: TunedNote[];
+}
+
+/** Una toma de 10 min a 8 notas/s: muy por encima de cualquier voz real. */
+export const MAX_TUNED_NOTES = 5000;
+
 // ── Proyecto ─────────────────────────────────────────────────────────────────
 
 export interface TimeSig {
@@ -622,4 +705,15 @@ export interface Project {
    * undo de ese borrado lo devuelve.
    */
   prompterTrackId?: Id;
+  /**
+   * Tonalidad del tema (v3.19). Aditiva: ausente = «sin tonalidad», y cada
+   * herramienta cae a su detección. Se cambia con `setProjectKey`.
+   */
+  key?: ProjectKey;
+  /**
+   * Afinaciones de voz no destructivas, por id de CLIP (v3.19). Aditivo: un
+   * `.orbit` anterior no lo trae. Una afinación cuyo clip ya no existe se poda al
+   * cargar. Ver `model/vocal-tune.ts`.
+   */
+  vocalTunes?: Record<Id, VocalTune>;
 }

@@ -21,11 +21,14 @@ import type {
   Pattern,
   PlaylistTrack,
   Project,
+  ProjectKey,
   ProjectMeta,
   SampleRef,
   Send,
   TimeSig,
   Transcript,
+  TunedNote,
+  VocalTune,
 } from './model/types';
 import { CHANNEL_SLOTS, MIXER_SLOTS } from './model/types';
 import type { InputRoute } from './model/input-routing';
@@ -33,6 +36,7 @@ import { MAX_INPUT_ROUTES } from './model/input-routing';
 import { wouldLoop } from './model/routing';
 import { assertEntityId, assertNoReservedIds, nullPool } from './model/entity-id';
 import { commandProblem } from './model/command-schema';
+import { entityProblem } from './model/entity-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
 
@@ -262,6 +266,17 @@ export type Command =
    */
   | { type: 'setTranscript'; sampleId: Id; transcript: Transcript | null }
   | { type: 'setPrompterTrack'; trackId: Id | null }
+  /*
+   * Tonalidad del tema y afinación de voz (v3.19, «Afinar al tema»).
+   * `setProjectKey` con `null` la quita. `setVocalTune` reemplaza la afinación
+   * ENTERA de un clip (un re-análisis cambia cuántas notas hay); `patchTunedNote`
+   * toca UNA nota —arrastrarla, dejarla sin corregir— y su inverso es otro
+   * parche: con `mergeKey` = «tune:<clipId>:<noteId>» en el dispatch, un
+   * arrastre entero es un solo paso de undo.
+   */
+  | { type: 'setProjectKey'; key: ProjectKey | null }
+  | { type: 'setVocalTune'; clipId: Id; tune: VocalTune | null }
+  | { type: 'patchTunedNote'; clipId: Id; noteId: Id; patch: Partial<Omit<TunedNote, 'id'>> }
   // Lote (un solo paso de undo)
   | { type: 'batch'; label?: string; commands: Command[] };
 
@@ -485,6 +500,11 @@ function assertTranscriptDe(transcript: Transcript, sampleId: Id): void {
  */
 function transcriptsOf(project: Project): Project['transcripts'] {
   return (project.transcripts ??= nullPool());
+}
+
+/** Pool de afinaciones, creándolo (sin prototipo) si el proyecto no lo trae. */
+function vocalTunesOf(project: Project): Record<Id, VocalTune> {
+  return (project.vocalTunes ??= nullPool());
 }
 
 // ── applyCommand ─────────────────────────────────────────────────────────────
@@ -1409,6 +1429,55 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // así poner y deshacer deja el .orbit byte a byte como estaba.
       if (cmd.trackId === null) delete project.prompterTrackId;
       else project.prompterTrackId = cmd.trackId;
+      return inverse;
+    }
+
+    // Tonalidad del tema y afinación de voz
+    case 'setProjectKey': {
+      const inverse: Command = { type: 'setProjectKey', key: project.key ?? null };
+      // `null` QUITA el campo: ausente es «sin tonalidad», como en los .orbit de
+      // antes, y poner y deshacer deja el archivo byte a byte como estaba.
+      if (cmd.key === null) delete project.key;
+      else project.key = cmd.key;
+      return inverse;
+    }
+    case 'setVocalTune': {
+      if (cmd.tune !== null) {
+        // La afinación vive en la clave de su clip y dice de qué clip es: si no
+        // coinciden, la poda del formato y la vista de notas hablarían de clips
+        // distintos. Y sin clip o sin sample de origen no hay nada que afinar.
+        if (cmd.tune.clipId !== cmd.clipId) {
+          throw new Error(`La afinación es del clip ${cmd.tune.clipId}, no del ${cmd.clipId}`);
+        }
+        must(project.clips[cmd.clipId], `clip ${cmd.clipId}`);
+        must(project.samples[cmd.tune.sourceSampleId], `sample ${cmd.tune.sourceSampleId}`);
+      }
+      const pool = vocalTunesOf(project);
+      const old = pool[cmd.clipId] ?? null;
+      if (cmd.tune === null) delete pool[cmd.clipId];
+      else pool[cmd.clipId] = cmd.tune;
+      // El pool vacío se quita: un proyecto que nunca afinó nada se guarda igual
+      // que antes de que existiera el campo.
+      if (Object.keys(pool).length === 0) delete project.vocalTunes;
+      return { type: 'setVocalTune', clipId: cmd.clipId, tune: old };
+    }
+    case 'patchTunedNote': {
+      const tune = must(project.vocalTunes?.[cmd.clipId], `afinación del clip ${cmd.clipId}`);
+      const note = must(tune.notes.find((n) => n.id === cmd.noteId), `nota ${cmd.noteId}`);
+      // La forma del parche ya la miró la puerta; lo que no puede mirar es la nota
+      // RESULTANTE (un `end` antes del `start` que ya tenía, un destino 300). Se
+      // comprueba sobre una copia antes de tocar nada.
+      const merged = { ...note };
+      applyPatch(merged, cmd.patch);
+      const problema = entityProblem(merged, 'tunedNote', `nota ${cmd.noteId}`);
+      if (problema) throw new Error(`Nota inválida: ${problema.field} debe ser ${problema.expected}`);
+      const inverse: Command = {
+        type: 'patchTunedNote',
+        clipId: cmd.clipId,
+        noteId: cmd.noteId,
+        patch: pickOld(note, cmd.patch),
+      };
+      applyPatch(note, cmd.patch);
       return inverse;
     }
 

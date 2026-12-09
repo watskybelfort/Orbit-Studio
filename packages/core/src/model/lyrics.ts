@@ -146,6 +146,25 @@ function clipReading(
 }
 
 /**
+ * Segundo del SAMPLE de un clip de audio → beat absoluto de la canción, con la
+ * misma relación que el motor (la de las palabras del teleprompter). Es lo que
+ * necesita el afinador para saber qué acorde suena debajo de cada nota de la
+ * voz. `null` si el clip no suena (sin sample o de longitud nula). El resultado
+ * NO se recorta a la ventana del clip: quien llame decide qué hace fuera.
+ */
+export function clipSourceToSongBeat(
+  project: Project,
+  clip: Clip,
+): ((sourceSec: number) => number) | null {
+  if (clip.kind !== 'audio' || clip.sampleId === undefined) return null;
+  const map = songTempoMap(project);
+  const reading = clipReading(project, clip, map);
+  if (!reading) return null;
+  const { secStart, offset, ratio } = reading;
+  return (s: number) => beatAt(map, secStart + (s - offset) / ratio);
+}
+
+/**
  * Líneas que lee el teleprompter de una pista: todas las palabras de los clips de
  * audio de esa pista (solo la toma que suena, sin muteados), recortadas a la
  * ventana visible de cada clip y convertidas a beats con la misma relación que
