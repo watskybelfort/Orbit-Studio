@@ -43,6 +43,13 @@ import { ACCENT_DEFAULT, ACCENT_PRESETS, GLASS_TINT_DEFAULT } from '../theme/pal
 import { UI_SCALE_MAX, UI_SCALE_MIN } from '../theme/ui-scale';
 import { useUiStore } from '../state/ui';
 import { forgetWorkspace, setWorkspaceMemory, workspaceMemoryOn } from '../state/workspace-memory';
+import {
+  STARTUP_PROJECT_KEY,
+  STARTUP_PROJECT_OPTIONS,
+  WINDOW_BUTTONS_KEY,
+  parseStartupSetting,
+  type StartupProjectSetting,
+} from '../state/startup-project';
 import { IconSearch } from '../icons';
 import './settings.css';
 
@@ -102,6 +109,8 @@ export function SettingsPanel() {
   const trafficLights = useUiStore((s) => s.trafficLights);
   const compact = useUiStore((s) => s.compact);
   const [rememberLayout, setRememberLayout] = useState(workspaceMemoryOn());
+  const [startupProject, setStartupProject] = useState<StartupProjectSetting>('last');
+  const [windowReset, setWindowReset] = useState(false);
   const sections = findSettingsSections(query);
   const currentSection = sections.find((s) => s.id === section) ?? sections[0];
   const visibleSection = currentSection?.id;
@@ -134,6 +143,7 @@ export function SettingsPanel() {
         });
         setAppearance(appearanceFromSettings(settings));
         setCustomThemes(parseCustomThemes(settings['customThemes']));
+        setStartupProject(parseStartupSetting(settings[STARTUP_PROJECT_KEY]));
         setSettingsReady(true);
         setSettingsError(null);
       } catch {
@@ -168,7 +178,19 @@ export function SettingsPanel() {
 
   const setTraffic = (on: boolean) => {
     useUiStore.setState({ trafficLights: on });
-    void window.orbit?.settings.set({ trafficLights: on });
+    // `windowButtons` es la elección EXPLÍCITA (solo la escribe este
+    // interruptor) y es la que manda al arrancar; `trafficLights` se mantiene
+    // para las versiones anteriores que lean el mismo settings.json.
+    void window.orbit?.settings.set({ [WINDOW_BUTTONS_KEY]: on ? 'mac' : 'windows', trafficLights: on });
+  };
+
+  const chooseStartupProject = (value: StartupProjectSetting) => {
+    setStartupProject(value);
+    void window.orbit?.settings.set({ [STARTUP_PROJECT_KEY]: value });
+  };
+
+  const resetMainWindow = () => {
+    void window.orbit?.window.resetBounds().then((ok) => setWindowReset(ok));
   };
 
   const saveCustom = (name: string) => {
@@ -360,6 +382,45 @@ export function SettingsPanel() {
         </button>
         <span className="set-value">
           {trafficLights ? 'Botones a la izquierda, estilo Mac' : 'Botones Windows a la derecha'}
+        </span>
+      </div>
+
+      <div className="set-row">
+        <span className="set-label">Ventana de Orbit</span>
+        <span className="set-value">
+          {windowReset
+            ? 'Vuelve al tamaño de fábrica, centrada en esta pantalla'
+            : 'Abre maximizada o al tamaño y en el sitio en que la dejaste. F11: pantalla completa'}
+        </span>
+        <button
+          className="set-reset"
+          title="Olvidar el tamaño y el sitio guardados de la ventana principal"
+          disabled={!window.orbit}
+          onClick={resetMainWindow}
+        >
+          Restablecer posición y tamaño
+        </button>
+      </div>
+
+      <div className="set-row">
+        <span className="set-label">Al abrir Orbit</span>
+        <select
+          className="set-select"
+          aria-label="Proyecto al abrir Orbit"
+          value={startupProject}
+          disabled={!settingsReady}
+          onChange={(e) => chooseStartupProject(parseStartupSetting(e.target.value))}
+        >
+          {STARTUP_PROJECT_OPTIONS.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <span className="set-value">
+          {startupProject === 'last'
+            ? 'Si quedó trabajo sin guardar, primero se ofrece recuperarlo'
+            : 'Empieza siempre con un proyecto nuevo'}
         </span>
       </div>
 

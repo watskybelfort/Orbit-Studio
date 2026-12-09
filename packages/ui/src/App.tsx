@@ -5,6 +5,7 @@ import { TitleBar } from './shell/TitleBar';
 import { MenuBar } from './shell/MenuBar';
 import { AboutDialog } from './shell/AboutDialog';
 import { NameDialogHost } from './shell/NameDialog';
+import { OverlayHosts } from './shell/OverlayHosts';
 import { PanelSplitter } from './shell/PanelSplitter';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { Transport } from './shell/Transport';
@@ -28,14 +29,21 @@ import {
 } from './state/autosave';
 import { initPresence } from './collab/presence';
 import { restoreDetached } from './state/detached';
-import { initWorkspaceMemory } from './state/workspace-memory';
-import { loadPanelWidths } from './state/panel-widths';
+import { flushWorkspaceMemory, initWorkspaceMemory, whenWindowSettled } from './state/workspace-memory';
+import { flushPendingPanelWidths, loadPanelWidths } from './state/panel-widths';
+import {
+  STARTUP_PROJECT_KEY,
+  decideStartup,
+  missingProjectNotice,
+  parseStartupSetting,
+  resolveWindowButtons,
+} from './state/startup-project';
 import { initClaudeBridge } from './state/claude';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
 import { CommandPalette, loadRecentCommands } from './palette';
 import { registerDefaultCommands } from './palette/default-commands';
-import { refreshRecents, saveProject, useProjectFile } from './state/project-file';
+import { openRecentProject, refreshRecents, saveProject, useProjectFile } from './state/project-file';
 import { createSaveAndCloseRunner } from './state/save-and-close';
 import { dismissBounceRecovery, useBounceStore } from './state/bounce';
 import { dismissCaptureRecovery, useTrackCapture } from './state/track-capture';
@@ -97,9 +105,22 @@ export function App() {
     // `workspaceArea()` mide el panel vivo (o cae al token `--sidebar-width` /
     // `--assistant-width`), así que con los valores de fábrica mediría un área
     // que no es la que se va a ver y recortaría las ventanas de más.
+    // Y nada se mide hasta que el main haya dejado la ventana con su geometría
+    // de arranque (maximizada, o a su tamaño): medir la de 1440×900 recién
+    // creada restauraba el escritorio encogido y lo volvía a guardar así.
+    // Mientras tanto las ventanas internas no animan su entrada: en una
+    // ventana aún oculta la animación podía quedarse a medias (cajas
+    // translúcidas «a medio pintar» al reabrir).
+    document.documentElement.dataset['restoring'] = '';
     void loadPanelWidths()
+      .then(() => whenWindowSettled())
       .then(() => initWorkspaceMemory())
-      .finally(() => restoreDetached());
+      .finally(() => {
+        restoreDetached();
+        requestAnimationFrame(() => {
+          delete document.documentElement.dataset['restoring'];
+        });
+      });
     registerDefaultCommands();
     void loadRecentCommands();
     // Los recientes se piden una vez al arrancar; a partir de ahí los refresca
@@ -107,24 +128,54 @@ export function App() {
     void refreshRecents();
     // Recuperación: primero mirar si quedó un autosave pendiente, y solo
     // después arrancar el bucle (que no escribe hasta que algo cambie).
-    void checkRecovery().then((offer) => {
+    // Diario de una toma que la app no cerró: si queda uno, se ofrece.
+    const recordingChecked = checkRecordingRecovery();
+    void checkRecovery().then(async (offer) => {
       if (alive && offer) setRecovery(offer);
       initAutosave();
+      // Reabrir el último proyecto va DESPUÉS de mirar las recuperaciones, y
+      // solo si no hay ninguna: nunca compite con el cartel de Recuperar.
+      await recordingChecked;
+      if (!alive) return;
+      const settings = await window.orbit?.settings.get().catch(() => undefined);
+      if (!settings || !alive) return;
+      const recents = await window.orbit?.project.recent().catch(() => []) ?? [];
+      const decision = decideStartup({
+        setting: parseStartupSetting(settings[STARTUP_PROJECT_KEY]),
+        recents,
+        recoveryPending: offer !== null || useTakeRecovery.getState().offer !== null,
+      });
+      if (!alive) return;
+      if (decision.kind === 'open') await openRecentProject(decision.path);
+      else if (decision.kind === 'missing') {
+        const notice = missingProjectNotice(decision.name);
+        useProjectFile.setState({ notice });
+        setTimeout(() => {
+          if (useProjectFile.getState().notice === notice) useProjectFile.setState({ notice: null });
+        }, 6000);
+      }
     });
-    // Diario de una toma que la app no cerró: si queda uno, se ofrece.
-    void checkRecordingRecovery();
     // Aviso de versión nueva: sin red desde aquí (CSP), la consulta la hace
     // el main y esto solo decide si toca preguntarle y si toca enseñar el
     // cartel. Silencioso si no hay nada nuevo, si está apagado en Ajustes, o
     // si no hay red — no hay nada que reintentar en caliente en este efecto.
     void initUpdateCheck();
-    loadThemeFromSettings()
-      .then(({ overrides }) => {
-        if (alive) useUiStore.setState({ trafficLights: overrides.trafficLights ?? false });
+    loadThemeFromSettings().catch(() => {
+      void applyTheme('dark');
+    });
+    // Botones de la barra de título: en Windows, los de Windows a la derecha
+    // salvo que el usuario haya elegido otra cosa en Ajustes (ver
+    // `resolveWindowButtons`).
+    void window.orbit?.settings
+      .get()
+      .then((settings) => {
+        if (alive) {
+          useUiStore.setState({
+            trafficLights: resolveWindowButtons(settings, navigator.platform) === 'mac',
+          });
+        }
       })
-      .catch(() => {
-        void applyTheme('dark');
-      });
+      .catch(() => undefined);
     /*
      * "Guardar y salir" del diálogo de cierre. El main no sabe serializar el
      * proyecto, así que solo pide: aquí se guarda y, si el guardado salió
@@ -149,10 +200,22 @@ export function App() {
       window.removeEventListener('pointerdown', wake);
     };
     window.addEventListener('pointerdown', wake);
+    // Cerrar la ventana justo después de mover una ventana interna o un panel
+    // perdía el cambio (los guardados esperan 400–700 ms). Al irse la página se
+    // vacía lo pendiente por el canal SÍNCRONO: uno asíncrono podría no llegar.
+    const flushOnLeave = () => {
+      const write = (patch: Record<string, unknown>) => {
+        window.orbit?.settings.setSync(patch);
+      };
+      flushWorkspaceMemory(write);
+      flushPendingPanelWidths(write);
+    };
+    window.addEventListener('pagehide', flushOnLeave);
     return () => {
       alive = false;
       offSaveAndClose?.();
       window.removeEventListener('pointerdown', wake);
+      window.removeEventListener('pagehide', flushOnLeave);
     };
   }, []);
 
@@ -206,6 +269,7 @@ export function App() {
       {/* Único host de `askName()`: los módulos que no son React piden un
           nombre por promesa y este diálogo lo pinta (top layer del <dialog>). */}
       <NameDialogHost />
+      <OverlayHosts />
       {aboutOpen && <AboutDialog />}
       {shortcutsOpen && <ShortcutsDialog />}
       {/*
@@ -303,7 +367,12 @@ export function App() {
               // Si el autosave está a medias (que es justo el caso para el que
               // existe), el cartel se queda con el motivo en vez de irse sin
               // haber hecho nada.
-              if (applyRecovery(recovery)) setRecovery(null);
+              // applyRecovery puede preguntar antes (diálogo propio) y entonces
+              // devuelve una promesa: el cartel solo se va si de verdad se
+              // recuperó, no si el usuario canceló.
+              void Promise.resolve(applyRecovery(recovery)).then((ok) => {
+                if (ok) setRecovery(null);
+              });
             }}
           >
             Recuperar
