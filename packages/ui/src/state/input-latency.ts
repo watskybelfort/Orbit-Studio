@@ -290,3 +290,77 @@ export function placeRecordedClip(
   const lengthBeats = Math.max(0.25, ((durationSec - fueraSec) * tempoBpm) / 60);
   return { start, audioOffset: fueraSec, lengthBeats };
 }
+
+// ── Toma con pre-roll capturado ─────────────────────────────────────────
+
+export interface PrerollClipInput {
+  /** Beat del transporte donde EMPEZÓ la captura (el inicio del pre-roll). */
+  captureStart: number;
+  /** Beat donde entra la toma (el compás que planeó `record-plan.ts`). */
+  target: number;
+  /** Segundos de audio, contados desde el inicio de la captura, que cubre el clip. */
+  durationSec: number;
+  delaySamples: number;
+  sampleRate: number;
+  tempoBpm: number;
+  /** Ataque de voz detectado en el último beat antes del target (segundos en la toma). */
+  onsetSec?: number | null;
+  /** Final de lo anterior en la pista: una anacrusa no puede pisarlo. */
+  prevEnd?: number | null;
+  /** Rejilla de la anacrusa, en beats (1/16 de compás de 4/4 = 0.25). */
+  quantum?: number;
+  /** Hasta cuántos beats antes del target se acepta una anacrusa. */
+  maxPickupBeats?: number;
+}
+
+export interface PrerollClipPlacement extends RecordedClipPlacement {
+  /** El clip empieza antes del target para no cortar una anacrusa. */
+  pickup: boolean;
+}
+
+/**
+ * Dónde nace una toma cuya captura empezó en el PRE-ROLL. Lo cantado durante
+ * la cuenta no se pierde: el clip nace en el target con la cabeza oculta en su
+ * `audioOffset` (se descubre arrastrando el asa izquierda), y si hay un ataque
+ * de voz en el último beat antes del target —la anacrusa del rap—, el clip
+ * arranca en ese ataque redondeado hacia abajo a `quantum`, sin cruzar el
+ * final de la toma anterior.
+ *
+ * La latencia del aparato se compensa igual que en `placeRecordedClip`: el
+ * audio de la captura en t=0 es lo que sonó en `captureStart - latencia`.
+ * Sin pre-roll (captureStart == target) y sin latencia, es exactamente el
+ * clip de siempre: empieza en el target con offset 0.
+ */
+export function placePrerollClip(input: PrerollClipInput): PrerollClipPlacement {
+  const tempo = Math.max(1, input.tempoBpm);
+  const bps = tempo / 60;
+  const latencia = latencyBeats(input.delaySamples, input.sampleRate, tempo);
+  /** Beat de la canción al que corresponde el audio en t = 0. */
+  const audioZero = input.captureStart - latencia;
+  const target = Math.max(0, input.target);
+  const quantum = input.quantum ?? 0.25;
+  const maxPickup = input.maxPickupBeats ?? 1;
+
+  let start = target;
+  let pickup = false;
+  if (input.onsetSec !== null && input.onsetSec !== undefined && Number.isFinite(input.onsetSec)) {
+    const onsetBeat = audioZero + input.onsetSec * bps;
+    if (onsetBeat < target - 1e-6 && onsetBeat >= target - maxPickup - 1e-6) {
+      const snapped = quantum > 0 ? Math.floor((onsetBeat + 1e-9) / quantum) * quantum : onsetBeat;
+      start = Math.min(target, snapped);
+      pickup = start < target - 1e-9;
+    }
+  }
+  if (pickup && input.prevEnd !== null && input.prevEnd !== undefined) {
+    start = Math.min(target, Math.max(start, input.prevEnd));
+    pickup = start < target - 1e-9;
+  }
+  // Nunca antes del compás 1 ni antes de que hubiera audio.
+  start = Math.max(0, start, Math.min(target, audioZero));
+  if (start >= target - 1e-9) pickup = false;
+
+  const offsetBeats = Math.max(0, start - audioZero);
+  const audioOffset = Math.min(Math.max(0, input.durationSec), offsetBeats / bps);
+  const lengthBeats = Math.max(0.25, (Math.max(0, input.durationSec) - audioOffset) * bps);
+  return { start, audioOffset, lengthBeats, pickup };
+}
