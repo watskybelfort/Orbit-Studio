@@ -11,6 +11,7 @@ import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
 import { InputSection } from './InputSection';
 import { MidiSection } from './MidiSection';
+import { RecordingSection } from './RecordingSection';
 import { UpdateSection } from './UpdateSection';
 import { findSettingsSections, type SettingsSectionId } from './settings-catalog';
 import { consumeSettingsRequest, useSettingsNav } from './settings-nav';
@@ -51,6 +52,7 @@ import {
   type StartupProjectSetting,
 } from '../state/startup-project';
 import { IconSearch } from '../icons';
+import { START_SCREEN_KEY, openStartScreen, parseStartScreenSetting } from '../shell/start-flow';
 import './settings.css';
 
 /** Las ocho propuestas viven en theme/palette.ts (regla 4 de CLAUDE.md). */
@@ -111,6 +113,7 @@ export function SettingsPanel() {
   const [rememberLayout, setRememberLayout] = useState(workspaceMemoryOn());
   const [startupProject, setStartupProject] = useState<StartupProjectSetting>('last');
   const [windowReset, setWindowReset] = useState(false);
+  const [startScreen, setStartScreen] = useState(true);
   const sections = findSettingsSections(query);
   const currentSection = sections.find((s) => s.id === section) ?? sections[0];
   const visibleSection = currentSection?.id;
@@ -144,6 +147,7 @@ export function SettingsPanel() {
         setAppearance(appearanceFromSettings(settings));
         setCustomThemes(parseCustomThemes(settings['customThemes']));
         setStartupProject(parseStartupSetting(settings[STARTUP_PROJECT_KEY]));
+        setStartScreen(parseStartScreenSetting(settings[START_SCREEN_KEY]));
         setSettingsReady(true);
         setSettingsError(null);
       } catch {
@@ -187,6 +191,12 @@ export function SettingsPanel() {
   const chooseStartupProject = (value: StartupProjectSetting) => {
     setStartupProject(value);
     void window.orbit?.settings.set({ [STARTUP_PROJECT_KEY]: value });
+  };
+
+  const toggleStartScreen = () => {
+    const next = !startScreen;
+    setStartScreen(next);
+    void window.orbit?.settings.set({ [START_SCREEN_KEY]: next });
   };
 
   const resetMainWindow = () => {
@@ -425,6 +435,28 @@ export function SettingsPanel() {
       </div>
 
       <div className="set-row">
+        <span className="set-label">Pantalla de inicio</span>
+        <button
+          className={`set-toggle${startScreen ? ' on' : ''}`}
+          role="switch"
+          aria-label="Pantalla de inicio al abrir Orbit"
+          aria-checked={startScreen}
+          disabled={!settingsReady}
+          onClick={toggleStartScreen}
+        >
+          <span className="set-toggle-knob" />
+        </button>
+        <span className="set-value">
+          {startScreen
+            ? 'Al abrir Orbit con un proyecto vacío: nuevo beat, grabar voz sobre un beat, plantillas y recientes'
+            : 'Orbit abre directamente el escritorio'}
+        </span>
+        <button className="set-reset" title="Abrir ahora la pantalla de inicio" onClick={openStartScreen}>
+          Ver ahora
+        </button>
+      </div>
+
+      <div className="set-row">
         <span className="set-label">Recordar el escritorio</span>
         <button
           className={`set-toggle${rememberLayout ? ' on' : ''}`}
@@ -460,7 +492,7 @@ export function SettingsPanel() {
         </button>
         <span className="set-value">Oculta los paneles laterales para dar espacio a los editores.</span>
       </div>
-      <p className="set-note">En Ver → Layouts puedes elegir un escritorio para componer, arreglar o mezclar. También puedes guardar tu distribución en el proyecto.</p>
+      <p className="set-note">En Ver → Organizar puedes elegir un escritorio para componer, arreglar, grabar voz o mezclar, y guardar tu distribución en el proyecto. F11 alterna la pantalla completa.</p>
       </section>
 
       <section className="settings-section" aria-label="Acabado, lectura y temas personales" hidden={visibleSection !== 'appearance'}>
@@ -647,6 +679,11 @@ export function SettingsPanel() {
         <section className="settings-section" aria-label="Audio y MIDI">
           <InputSection />
           <MidiSection />
+        </section>
+      )}
+      {visibleSection === 'recording' && (
+        <section className="settings-section" aria-label="Grabación">
+          <RecordingSection />
         </section>
       )}
       {visibleSection === 'plugins' && (
