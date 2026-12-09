@@ -17,6 +17,7 @@ import { addSamplerChannels } from '../browser/sound-actions';
 import { generatePack, packEntries, readPackEntries } from '../browser/pack-generator';
 import { store } from './app';
 import { composerHost } from './composer';
+import { claudeTuneHost } from './flow-tune';
 import { collectPluginSources, collectSamples } from '../export/render-inputs';
 
 export interface ClaudeActivityEntry {
@@ -219,6 +220,7 @@ export function initClaudeBridge(): void {
       return { samples, plugins };
     },
     composerHost(),
+    claudeTuneHost,
   );
 
   api.claude.onBridgeStatus((s) => {

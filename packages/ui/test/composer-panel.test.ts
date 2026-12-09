@@ -142,7 +142,12 @@ describe('panel y registro de la ventana (código fuente real)', () => {
   it('el puente de Claude recibe el host del compositor', () => {
     const src = readSource('state/claude.ts');
     expect(src).toMatch(/import \{ composerHost \} from '\.\/composer'/);
-    expect(src).toMatch(/composerHost\(\),\s*\);/);
+    expect(src).toMatch(/composerHost\(\),\s*claudeTuneHost,\s*\);/);
+  });
+
+  it('el puente de Claude recibe el host de afinar (tune_to_song)', () => {
+    const src = readSource('state/claude.ts');
+    expect(src).toMatch(/import \{ claudeTuneHost \} from '\.\/flow-tune'/);
   });
 
   it('el panel no pinta colores literales ni fuentes mono', () => {
