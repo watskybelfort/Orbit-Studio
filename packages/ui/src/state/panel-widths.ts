@@ -159,6 +159,25 @@ export function flushPanelWidths(): void {
   writePanelWidths();
 }
 
+/**
+ * Para el cierre de la ventana: si había un guardado esperando el retardo, se
+ * escribe ya (por `write`, que en `pagehide` es el canal síncrono); si no, no
+ * se escribe nada. A diferencia de `flushPanelWidths`, que escribe siempre
+ * porque lo llama el asa al soltar.
+ */
+export function flushPendingPanelWidths(
+  write: (patch: Record<string, unknown>) => void = (patch) => {
+    void window.orbit?.settings.set(patch);
+  },
+): boolean {
+  if (saveTimer === null) return false;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (typeof window === 'undefined') return false;
+  write({ [PANEL_WIDTHS_KEY]: { ...widths } });
+  return true;
+}
+
 /** Ajusta un panel en caliente (clamp incluido), lo pinta y programa el guardado. */
 export function setPanelWidth(side: PanelSide, value: number): number {
   const next = clampPanelWidth(side, value);

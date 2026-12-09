@@ -25,7 +25,7 @@ import { create } from 'zustand';
 import { store } from './app';
 import { PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
 import { useUiStore, type WindowId, type WindowState } from './ui';
-import { clearWindowRestore, isMarkedMaximized, peekWindowBox } from './window-restore';
+import { clearWindowRestore, isMarkedMaximized, peekWindowBox, rememberWindowBox } from './window-restore';
 
 /** Paneles fijos del shell dentro del layout (no son ventanas internas). */
 export const BROWSER_KEY = 'browser';
@@ -102,8 +102,12 @@ export function captureLayout(): Record<string, LayoutWindow> {
 /**
  * Monta un layout en el escritorio. Las ventanas abiertas se apilan en el orden
  * en que aparecen en el layout, así que la última mandada queda al frente.
+ *
+ * `source` dice cómo se recoloca ese layout si después cambia el tamaño del
+ * escritorio (ver `reflowWorkspace`). Sin ella, las propias cajas en el área
+ * en la que se aplicaron.
  */
-export function applyLayoutWindows(windows: Record<string, LayoutWindow>): void {
+export function applyLayoutWindows(windows: Record<string, LayoutWindow>, source?: ReflowSource): void {
   useLayoutNotice.getState().dismiss();
   // Un layout describe el escritorio entero: las cajas de restauración de la
   // disposición anterior ya no apuntan a nada que el usuario reconozca.
@@ -142,6 +146,174 @@ export function applyLayoutWindows(windows: Record<string, LayoutWindow>): void 
     ...(browser ? { browserOpen: browser.open } : null),
     ...(claude ? { claudePanelOpen: claude.open } : null),
   });
+  setReflowSource(source ?? { kind: 'boxes', windows, area }, area);
+}
+
+// ── Recolocar al cambiar el tamaño del escritorio ────────────────────────────
+//
+// Al maximizar Orbit en un ultrawide, el escritorio pasaba de 1400 a 3200 px y
+// las ventanas se quedaban con el tamaño de antes, apiñadas a la izquierda y
+// con media pantalla vacía. Ahora el layout ACTIVO se recoloca para llenar el
+// área nueva:
+//
+// - Un predefinido (Componer/Mezclar/Arreglar) o la disposición de arranque se
+//   vuelven a CONSTRUIR para el área nueva, con su misma política.
+// - Cualquier otra disposición (la restaurada, la de un layout del proyecto, la
+//   que el usuario armó a mano) se ESCALA en proporción desde una referencia
+//   fija: sus cajas en el área en la que se dejaron. Escalar siempre desde la
+//   referencia, y no desde lo que hay ahora, hace que encoger y volver a
+//   agrandar devuelva exactamente lo de antes (el recorte a los mínimos no se
+//   acumula, que era el trinquete de la memoria del escritorio).
+// - En cuanto el usuario mueve o redimensiona algo, lo suyo pasa a ser la
+//   referencia, medida en el área en la que lo dejó.
+//
+// Las ventanas maximizadas por el usuario no se tocan: su caja la manda la
+// marca (`refreshMaximizedWindow`); solo se escala su caja de vuelta.
+
+/** De dónde sale el layout activo cuando hay que recolocarlo. */
+export type ReflowSource =
+  | { kind: 'build'; build: (area: LayoutArea) => Record<string, LayoutWindow> }
+  | { kind: 'boxes'; windows: Record<string, LayoutWindow>; area: LayoutArea };
+
+let reflowSource: ReflowSource | null = null;
+/** Huella de las cajas tras la última escritura nuestra (para notar al usuario). */
+let reflowKey = '';
+/** Área en la que están pensadas las cajas de ahora. */
+let reflowArea: LayoutArea | null = null;
+
+/**
+ * Escala un layout de un área a otra, en proporción. Las claves de los paneles
+ * del shell pasan tal cual (solo son un flag). Puro: no toca el store.
+ */
+export function scaleLayout(
+  windows: Record<string, LayoutWindow>,
+  from: LayoutArea,
+  to: LayoutArea,
+): Record<string, LayoutWindow> {
+  const out: Record<string, LayoutWindow> = {};
+  const sx = from.w > 0 ? to.w / from.w : 1;
+  const sy = from.h > 0 ? to.h / from.h : 1;
+  for (const [id, b] of Object.entries(windows)) {
+    if (id === BROWSER_KEY || id === CLAUDE_KEY) {
+      out[id] = b;
+      continue;
+    }
+    out[id] = {
+      open: b.open,
+      x: Math.round(b.x * sx),
+      y: Math.round(b.y * sy),
+      w: Math.round(b.w * sx),
+      h: Math.round(b.h * sy),
+    };
+  }
+  return out;
+}
+
+/**
+ * Huella de la geometría que el usuario puede cambiar: sin z (enfocar no es
+ * reordenar) y sin la caja de las maximizadas (la reescribe su marca cada vez
+ * que cambia el área, y eso no es una decisión del usuario).
+ */
+function boxesKey(): string {
+  const parts: string[] = [];
+  for (const [id, w] of Object.entries(useUiStore.getState().windows) as [WindowId, WindowState][]) {
+    parts.push(isMarkedMaximized(id)
+      ? `${id}:${w.open ? 1 : 0}:max`
+      : `${id}:${w.open ? 1 : 0}:${w.x},${w.y},${w.w},${w.h}`);
+  }
+  return parts.join('|');
+}
+
+/** Fija la referencia del layout activo, pensada para `area`. */
+export function setReflowSource(source: ReflowSource | null, area: LayoutArea): void {
+  reflowSource = source;
+  reflowArea = { w: area.w, h: area.h };
+  reflowKey = boxesKey();
+}
+
+/**
+ * Lo que acaba de cambiar no lo hizo el usuario (p. ej. volver a marcar una
+ * maximizada al restaurar): la huella se pone al día sin cambiar la referencia.
+ */
+export function syncReflowKey(): void {
+  reflowKey = boxesKey();
+}
+
+/** El layout activo, para quien tenga que mirarlo (tests, memoria). */
+export function getReflowSource(): ReflowSource | null {
+  return reflowSource;
+}
+
+/**
+ * El escritorio cambió de tamaño: recoloca el layout activo para llenarlo.
+ * La llama `WorkspaceArea` con cada medida; devuelve si movió algo.
+ */
+export function reflowWorkspace(area: LayoutArea): boolean {
+  if (area.w <= 0 || area.h <= 0) return false;
+  const previous = reflowArea;
+  reflowArea = { w: area.w, h: area.h };
+  if (!reflowSource || !previous) return false;
+  if (Math.abs(previous.w - area.w) < 1 && Math.abs(previous.h - area.h) < 1) return false;
+  if (boxesKey() !== reflowKey) {
+    // El usuario tocó algo desde la última recolocación: lo suyo manda.
+    reflowSource = { kind: 'boxes', windows: captureLayout(), area: previous };
+  }
+  const source: ReflowSource = reflowSource;
+  const build = source.kind === 'build';
+  const target = source.kind === 'build'
+    ? source.build(area)
+    : scaleLayout(source.windows, source.area, area);
+  writeReflow(target, area, build);
+  reflowKey = boxesKey();
+  return true;
+}
+
+/**
+ * Escribe la recolocación: solo geometría (y, si el layout se reconstruye,
+ * qué ventanas abre), sin tocar paneles ni marcas de maximizado. Tocar los
+ * paneles cambiaría el área otra vez y recolocaría en bucle.
+ */
+function writeReflow(target: Record<string, LayoutWindow>, area: LayoutArea, build: boolean): void {
+  const ui = useUiStore.getState();
+  const next: Record<WindowId, WindowState> = { ...ui.windows };
+  let topZ = ui.topZ;
+  let changed = false;
+  for (const id of Object.keys(next) as WindowId[]) {
+    const current = next[id];
+    const box = target[id];
+    if (!box) {
+      if (build && current.open) {
+        next[id] = { ...current, open: false };
+        changed = true;
+      }
+      continue;
+    }
+    const fitted = fitToArea(box, area);
+    if (isMarkedMaximized(id)) {
+      // La caja visible es la de la marca; la de vuelta sí sigue al área.
+      rememberWindowBox(id, fitted);
+      continue;
+    }
+    const open = build ? fitted.open : current.open;
+    if (
+      current.open === open
+      && current.x === fitted.x
+      && current.y === fitted.y
+      && current.w === fitted.w
+      && current.h === fitted.h
+    ) continue;
+    next[id] = {
+      ...current,
+      open,
+      x: fitted.x,
+      y: fitted.y,
+      w: fitted.w,
+      h: fitted.h,
+      z: open && !current.open ? ++topZ : current.z,
+    };
+    changed = true;
+  }
+  if (changed) useUiStore.setState({ windows: next, topZ });
 }
 
 // ── Layouts guardados en el proyecto ─────────────────────────────────────────
@@ -163,6 +335,8 @@ export function saveLayout(name: string): boolean {
 export function applyLayout(name: string): boolean {
   const windows = store.project.layouts?.[name];
   if (!windows) return false;
+  // Sin fuente propia: se recoloca escalando desde sus cajas en el área en la
+  // que se aplicó (la de por defecto de applyLayoutWindows).
   applyLayoutWindows(windows);
   return true;
 }
@@ -193,6 +367,15 @@ export function areaAfterPanels(
       - (!panels.compact && panels.claudePanelOpen ? widths.claude : 0)),
     h: columns.h,
   };
+}
+
+/**
+ * El escritorio que TENDRÁ ese layout una vez aplicado (con sus paneles y el
+ * modo enfoque del store), sin esperar al render de React. Para medir antes
+ * de aplicar: el `.workspace` del DOM aún tiene los paneles de antes.
+ */
+export function areaForLayout(windows: Record<string, LayoutWindow>): LayoutArea {
+  return workspaceArea(panelsOf(windows));
 }
 
 /** Un layout antiguo puede no declarar paneles: conserva esos flags actuales. */
@@ -291,19 +474,29 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
  * 150 % lo tapaba entero.
  */
 export function applyStartupLayout(): void {
-  const area = workspaceArea();
+  const { windows, notice } = buildStartupLayout(workspaceArea());
+  // Se reconstruye con la misma regla si luego el escritorio crece (maximizar):
+  // en estrecho apila, en ancho pone Rack y Playlist lado a lado.
+  applyLayoutWindows(windows, { kind: 'build', build: (area) => buildStartupLayout(area).windows });
+  if (notice) useLayoutNotice.setState({ message: notice });
+}
+
+/** La disposición de arranque para un área, sin aplicarla (pura). */
+export function buildStartupLayout(area: LayoutArea): { windows: Record<string, LayoutWindow>; notice: string | null } {
   const wide = area.w >= 1180;
   const w = Math.max(320, area.w - GAP * 2);
   const h = Math.max(200, area.h - GAP * 2);
   if (wide) {
     const rackW = clamp(Math.round(area.w * 0.38), 320, Math.max(320, area.w - 480 - GAP * 3));
-    applyLayoutWindows({
-      channelRack: box(GAP, GAP, rackW, h),
-      playlist: box(GAP * 2 + rackW, GAP, Math.max(480, area.w - rackW - GAP * 3), h),
-      [BROWSER_KEY]: panelFlag(true),
-      [CLAUDE_KEY]: panelFlag(false),
-    });
-    return;
+    return {
+      windows: {
+        channelRack: box(GAP, GAP, rackW, h),
+        playlist: box(GAP * 2 + rackW, GAP, Math.max(480, area.w - rackW - GAP * 3), h),
+        [BROWSER_KEY]: panelFlag(true),
+        [CLAUDE_KEY]: panelFlag(false),
+      },
+      notice: null,
+    };
   }
   const rackH = clamp(Math.round(h * 0.45), 200, Math.max(200, h - 200 - GAP));
   /*
@@ -315,29 +508,32 @@ export function applyStartupLayout(): void {
    * que ya usan los predefinidos.
    */
   if (h < MIN_H * 2 + GAP * 2) {
-    applyLayoutWindows({
-      playlist: box(GAP, GAP, w, h),
+    return {
+      windows: {
+        playlist: box(GAP, GAP, w, h),
+        [BROWSER_KEY]: panelFlag(true),
+        [CLAUDE_KEY]: panelFlag(false),
+      },
+      notice: 'Espacio reducido: Arreglo ocupa el escritorio. Abre Ritmos desde la barra para programar el beat.',
+    };
+  }
+  return {
+    windows: {
+      channelRack: box(GAP, GAP, w, rackH),
+      playlist: box(GAP, GAP * 2 + rackH, w, Math.max(200, h - rackH - GAP)),
       [BROWSER_KEY]: panelFlag(true),
       [CLAUDE_KEY]: panelFlag(false),
-    });
-    useLayoutNotice.setState({
-      message: 'Espacio reducido: Arreglo ocupa el escritorio. Abre Ritmos desde la barra para programar el beat.',
-    });
-    return;
-  }
-  applyLayoutWindows({
-    channelRack: box(GAP, GAP, w, rackH),
-    playlist: box(GAP, GAP * 2 + rackH, w, Math.max(200, h - rackH - GAP)),
-    [BROWSER_KEY]: panelFlag(true),
-    [CLAUDE_KEY]: panelFlag(false),
-  });
+    },
+    notice: null,
+  };
 }
 
 export function applyPreset(id: string): boolean {
   const preset = LAYOUT_PRESETS.find((p) => p.id === id);
   if (!preset) return false;
   const windows = buildPresetForWorkspace(preset);
-  applyLayoutWindows(windows);
+  // Al cambiar el escritorio de tamaño se reconstruye el MISMO predefinido.
+  applyLayoutWindows(windows, { kind: 'build', build: (area) => preset.build(area) });
   if (id === 'componer' && !windows['pianoRoll']?.open) {
     useLayoutNotice.setState({ message: 'Espacio reducido: Ritmos ocupa el escritorio. Abre Notas desde la barra para editar melodías.' });
   } else if (id === 'mezclar' && !windows['playlist']?.open) {

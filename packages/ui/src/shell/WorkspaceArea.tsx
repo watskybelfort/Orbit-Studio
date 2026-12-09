@@ -1,4 +1,5 @@
-import { createContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { reflowWorkspace } from '../state/layouts';
 import type { WorkspaceSize } from './window-bounds';
 
 export const WorkspaceAreaContext = createContext<WorkspaceSize | null>(null);
@@ -21,6 +22,13 @@ export function WorkspaceArea({ children }: { children: ReactNode }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // El escritorio cambió de tamaño (maximizar Orbit, abrir un panel): el layout
+  // activo se recoloca para llenarlo. Va en un efecto del PADRE, así que corre
+  // después de que cada ventana maximizada haya reafirmado su caja.
+  useEffect(() => {
+    if (size) reflowWorkspace(size);
+  }, [size]);
 
   return (
     <div className="workspace" ref={ref}>
