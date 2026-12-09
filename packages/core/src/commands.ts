@@ -39,6 +39,7 @@ import { commandProblem } from './model/command-schema';
 import { entityProblem } from './model/entity-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
+import { autotuneFollowsKey, autotuneKeyParams } from './model/vocal-tune';
 
 // ── Tipos de comando ─────────────────────────────────────────────────────────
 
@@ -1514,12 +1515,50 @@ export function applyCommand(project: Project, cmd: Command): Command {
 
     // Tonalidad del tema y afinación de voz
     case 'setProjectKey': {
-      const inverse: Command = { type: 'setProjectKey', key: project.key ?? null };
+      const previous = project.key ?? null;
+      // Los Autotune del mixer que seguían la tonalidad anterior pasan a la
+      // nueva en ESTE paso (un solo undo); los que tienen tonalidad propia
+      // forzada no se tocan (`autotuneFollowsKey`). Antes de mutar nada se
+      // fotografían las perillas de todos: el inverso las devuelve tal cual,
+      // también las de un Autotune forzado que casualmente coincida con la
+      // tonalidad nueva (ese no se movió, pero el `setProjectKey` del inverso
+      // lo tomaría por seguidor).
+      const restore: Command[] = [];
+      const follow: EffectSlot[] = [];
+      project.mixer.forEach((track, trackIndex) => {
+        track.slots.forEach((slot, slotIndex) => {
+          if (!slot || slot.kind !== 'autotune') return;
+          // `scale` antes que `root`: rehacer aplica estos inversos al revés, y
+          // una perilla que no estaba vuelve a entrar en el mismo orden que la
+          // puso la ida (root, scale) — si no, el .orbit no sale byte a byte.
+          for (const key of ['scale', 'root'] as const) {
+            const had = Object.hasOwn(slot.params, key);
+            restore.push({
+              type: 'setEffectParam',
+              trackIndex,
+              slotIndex,
+              key,
+              value: had ? slot.params[key]! : 0,
+              ...(had ? null : { dropKey: true }),
+            });
+          }
+          if (autotuneFollowsKey(slot, previous)) follow.push(slot);
+        });
+      });
       // `null` QUITA el campo: ausente es «sin tonalidad», como en los .orbit de
       // antes, y poner y deshacer deja el archivo byte a byte como estaba.
       if (cmd.key === null) delete project.key;
       else project.key = cmd.key;
-      return inverse;
+      const next = autotuneKeyParams(cmd.key);
+      for (const slot of follow) {
+        slot.params['root'] = next.root;
+        slot.params['scale'] = next.scale;
+      }
+      const inverse: Command = { type: 'setProjectKey', key: previous };
+      // Sin Autotune en el mixer el inverso sigue siendo el de siempre.
+      return restore.length === 0
+        ? inverse
+        : { type: 'batch', label: 'Tonalidad del tema', commands: [inverse, ...restore] };
     }
     case 'setVocalTune': {
       if (cmd.tune !== null) {

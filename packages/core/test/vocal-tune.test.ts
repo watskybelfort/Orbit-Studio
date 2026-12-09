@@ -11,7 +11,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand,
+  autotuneFollowsKey,
+  autotuneKeyParams,
   commandProblem,
+  defaultEffectParams,
   createEmptyProject,
   detectionMayReplaceKey,
   findProjectProblems,
@@ -107,6 +110,62 @@ describe('setProjectKey', () => {
     expect(store.project.key?.root).toBe(9);
     store.undo();
     expect(store.project.key).toBeUndefined();
+  });
+});
+
+describe('setProjectKey arrastra los Autotune del mixer que siguen al tema', () => {
+  /** Mixer con tres Autotune: dos de fábrica (siguen a «sin tonalidad» = La menor) y uno forzado a Fa mayor. */
+  function conAutotunes(): Project {
+    const p = createEmptyProject();
+    const slot = (id: string, params: Record<string, number>) => ({ id, kind: 'autotune' as const, enabled: true, mix: 1, params });
+    applyCommand(p, { type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: slot('a1', defaultEffectParams('autotune')) });
+    applyCommand(p, { type: 'setEffect', trackIndex: 2, slotIndex: 3, slot: slot('a2', { speed: 0, amount: 1 }) });
+    applyCommand(p, { type: 'setEffect', trackIndex: 3, slotIndex: 0, slot: slot('f', { ...defaultEffectParams('autotune'), root: 5, scale: 1 }) });
+    return p;
+  }
+  const RE_MENOR: ProjectKey = { root: 2, scale: 'Menor natural', source: 'manual' };
+  const FA_MAYOR: ProjectKey = { root: 5, scale: 'Mayor', source: 'manual' };
+  const params = (p: Project, track: number, slot: number) => p.mixer[track]!.slots[slot]!.params;
+
+  it('la traducción tonalidad → perillas: sin tonalidad La menor; la escala que no tiene, la más parecida', () => {
+    expect(autotuneKeyParams(undefined)).toEqual({ root: 9, scale: 2 });
+    expect(autotuneKeyParams(RE_MENOR)).toEqual({ root: 2, scale: 2 });
+    expect(autotuneKeyParams({ root: 4, scale: 'Mayor', source: 'manual' })).toEqual({ root: 4, scale: 1 });
+  });
+
+  it('los que seguían la tonalidad pasan a la nueva; el forzado se queda en la suya', () => {
+    const p = conAutotunes();
+    applyCommand(p, { type: 'setProjectKey', key: RE_MENOR });
+    expect(params(p, 1, 0)).toMatchObject({ root: 2, scale: 2 });
+    expect(params(p, 2, 3)).toMatchObject({ root: 2, scale: 2 });
+    expect(params(p, 3, 0)).toMatchObject({ root: 5, scale: 1 });
+    // Y los que ahora siguen al tema siguen siguiéndolo en el siguiente cambio.
+    applyCommand(p, { type: 'setProjectKey', key: { root: 7, scale: 'Dórico', source: 'manual' } });
+    expect(params(p, 1, 0)).toMatchObject({ root: 7, scale: 5 });
+    expect(autotuneFollowsKey(p.mixer[3]!.slots[0]!, p.key)).toBe(false);
+  });
+
+  it('un solo paso de undo, exacto: también con una perilla ausente y con un forzado que coincide con la nueva', () => {
+    const p = conAutotunes();
+    // El forzado a Fa mayor coincide con la tonalidad nueva: no se mueve, y
+    // deshacer no puede tomarlo por seguidor y llevárselo a La menor.
+    idaYVuelta(p, { type: 'setProjectKey', key: FA_MAYOR });
+    applyCommand(p, { type: 'setProjectKey', key: FA_MAYOR });
+    expect(params(p, 3, 0)).toMatchObject({ root: 5, scale: 1 });
+    idaYVuelta(p, { type: 'setProjectKey', key: null });
+
+    const store = new ProjectStore(conAutotunes());
+    store.dispatch({ type: 'setProjectKey', key: RE_MENOR });
+    expect(store.history).toHaveLength(1);
+    store.undo();
+    expect(store.project.key).toBeUndefined();
+    expect(params(store.project, 1, 0)).toMatchObject({ root: 9, scale: 2 });
+    expect('root' in params(store.project, 2, 3)).toBe(false);
+  });
+
+  it('sin Autotune en el mixer el inverso es el de siempre', () => {
+    const p = createEmptyProject();
+    expect(applyCommand(p, { type: 'setProjectKey', key: RE_MENOR })).toEqual({ type: 'setProjectKey', key: null });
   });
 });
 

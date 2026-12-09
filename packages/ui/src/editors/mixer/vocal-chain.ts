@@ -22,6 +22,7 @@ import {
   AUTOTUNE_SCALES,
   EFFECT_LABELS,
   KEY_ROOT_NAMES,
+  autotuneKeyParams,
   defaultEffectParams,
   type Command,
   type EffectKind,
@@ -51,23 +52,46 @@ export interface VocalChainItem {
 export interface VocalChainPlan {
   style: VocalStyle;
   items: VocalChainItem[];
-  /** La tonalidad a la que afina el Autotune, en texto («La menor natural»). */
+  /**
+   * La tonalidad a la que afina el Autotune, en texto («La menor natural»).
+   * Sin tonalidad del tema, «la tonalidad del tema»: la vista previa ofrece
+   * leerla del beat en vez de afirmar una que nadie eligió.
+   */
   keyLabel: string;
-  /** true si la tonalidad sale del proyecto; false si es la de por defecto. */
+  /** true si la tonalidad sale del proyecto; false si todavía no hay ninguna. */
   keyFromProject: boolean;
 }
 
-/** Tónica y escala del Autotune a partir de la tonalidad del proyecto. */
+/** Lo que se dice cuando el tema aún no tiene tonalidad. */
+export const UNKNOWN_KEY_LABEL = 'la tonalidad del tema';
+
+/**
+ * Tónica y escala del Autotune a partir de la tonalidad del proyecto.
+ *
+ * Sin tonalidad, las perillas quedan en las de fábrica (La menor natural) —el
+ * efecto necesita un número—, pero el TEXTO no lo afirma: dice «la tonalidad
+ * del tema». En cuanto se lee del beat (`setProjectKey`), ese Autotune la sigue
+ * solo: `autotuneFollowsKey` lo reconoce como seguidor de la de fábrica.
+ */
 export function autotuneKeyOf(project: Pick<Project, 'key'>): { root: number; scale: number; label: string; fromProject: boolean } {
-  const key = project.key;
-  if (key) {
-    const index = (AUTOTUNE_SCALES as readonly string[]).indexOf(key.scale);
-    const scale = index >= 0 ? index : /menor|frigio|d[oó]rico|blues|pent\. menor/i.test(key.scale) ? 2 : 1;
-    const root = ((key.root % 12) + 12) % 12;
-    return { root, scale, label: `${KEY_ROOT_NAMES[root]} ${AUTOTUNE_SCALES[scale]!.toLowerCase()}`, fromProject: true };
-  }
-  // Sin tonalidad, La menor: la más común del flujo (y la que se ve en el aviso).
-  return { root: 9, scale: 2, label: 'La menor natural', fromProject: false };
+  // La traducción vive en core (`autotuneKeyParams`): es la misma que usa
+  // `setProjectKey` para llevar los Autotune del mixer a la tonalidad nueva.
+  const { root, scale } = autotuneKeyParams(project.key);
+  const fromProject = !!project.key;
+  const label = fromProject ? `${KEY_ROOT_NAMES[root]} ${AUTOTUNE_SCALES[scale]!.toLowerCase()}` : UNKNOWN_KEY_LABEL;
+  return { root, scale, label, fromProject };
+}
+
+/**
+ * Perillas de un efecto recién insertado a mano (menú «+» del Mixer y del
+ * Editor de canal): las de fábrica, salvo el Autotune, que entra ya en la
+ * tonalidad del tema —la misma que le daría la Cadena vocal—, no en La menor.
+ */
+export function insertEffectParams(kind: EffectKind, project: Pick<Project, 'key'>): Record<string, number> {
+  const params = defaultEffectParams(kind);
+  if (kind !== 'autotune') return params;
+  const { root, scale } = autotuneKeyParams(project.key);
+  return { ...params, root, scale };
 }
 
 function item(kind: EffectKind, why: string, overrides: Record<string, number>, mix = 1): VocalChainItem {
