@@ -11,7 +11,7 @@
  *    siempre al final —la novena de un proyecto nuevo, debajo de lo visible— y
  *    se grababa sin ver dónde caía la toma.
  * 2. **Una ruta de entrada armada y enlazada a esa pista** (`playlistTrackId`).
- *    `placeTake` del grabador ya respeta ese enlace: cada toma cae ahí, no en
+ *    `resolveRecordTarget` (record-plan.ts) respeta ese enlace: cada toma cae ahí, no en
  *    la primera pista libre. Sin enrutado declarado se crea una ruta mono por
  *    el canal 1 —el micro de siempre— en vez de dejar el flujo vocal a medias.
  * 3. **Una pista de mixer libre**, para que la voz no acabe sumada al master
@@ -45,6 +45,8 @@ const norm = (value: string): string => value.trim().toLocaleLowerCase();
 
 export interface VocalSetupPlan {
   trackId: Id;
+  /** Siempre «Voz»: lo lee la marca de «próxima toma» (`record-plan.ts`). */
+  trackName: string;
   routeId: Id;
   trackCreated: boolean;
   /** Se reutilizó una pista vacía de fábrica, renombrada a «Voz». */
@@ -161,6 +163,7 @@ export function planVocalSetup(project: Project): VocalSetupPlan {
 
   return {
     trackId: track.id,
+    trackName: VOCAL_TRACK_NAME,
     routeId: route.id,
     trackCreated,
     trackRenamed,

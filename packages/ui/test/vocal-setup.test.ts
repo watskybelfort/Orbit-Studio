@@ -7,6 +7,8 @@ import {
   type Project,
 } from '@orbit/core';
 import { planVocalSetup, VOCAL_TRACK_NAME } from '../src/state/vocal';
+import { resolveRecordTarget } from '../src/state/record-plan';
+import { resolveInputRoutes } from '@orbit/core';
 
 function apply(project: Project, plan: ReturnType<typeof planVocalSetup>): void {
   for (const command of plan.commands) applyCommand(project, command);
@@ -124,5 +126,42 @@ describe('preparar pista de voz', () => {
     apply(project, plan);
     expect(project.inputRoutes[route.id]!.playlistTrackId).toBe(plan.trackId);
     expect(project.inputRoutes[route.id]!.playlistTrackId).not.toBe(other.id);
+  });
+});
+
+describe('Rec sin rutas declaradas converge con el botón Voz', () => {
+  it('el Rec genérico cae en la misma pista que prepararía Voz, con su nombre', () => {
+    const project = createEmptyProject('Voz');
+    const plan = planVocalSetup(project);
+    expect(plan.trackName).toBe(VOCAL_TRACK_NAME);
+    const [implicit] = resolveInputRoutes(project);
+    const target = resolveRecordTarget(project, implicit!, {
+      arrangementId: project.activeArrangementId,
+      claimed: new Set(),
+      memory: new Map(),
+      primary: true,
+      armedCount: 1,
+      vocalPlan: planVocalSetup,
+    });
+    expect(target.trackId).toBe(plan.trackId);
+    expect(target.trackName).toBe(VOCAL_TRACK_NAME);
+    // Los mismos comandos que el botón Voz, para despacharlos en el batch de la toma.
+    expect(target.commands.map((c) => c.type)).toEqual(plan.commands.map((c) => c.type));
+  });
+
+  it('después de pulsar Voz, el Rec genérico va a esa misma pista (ruta declarada)', () => {
+    const project = createEmptyProject('Voz');
+    const plan = planVocalSetup(project);
+    apply(project, plan);
+    const [route] = resolveInputRoutes(project);
+    const target = resolveRecordTarget(project, route!, {
+      arrangementId: project.activeArrangementId,
+      claimed: new Set(),
+      memory: new Map(),
+      primary: true,
+      armedCount: 1,
+      vocalPlan: planVocalSetup,
+    });
+    expect(target).toMatchObject({ trackId: plan.trackId, source: 'declarada', commands: [] });
   });
 });
