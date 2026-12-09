@@ -1,0 +1,71 @@
+/* Menú «+» de efectos (EffectMenu.tsx), del Mixer y del Editor de canal.
+   El buscador queda fijo arriba y la lista se desplaza dentro: el menú nunca
+   pasa del alto de la ventana. Solo tokens: cero colores literales. */
+
+.fx-pick-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  max-height: min(480px, calc(100vh - 12px));
+}
+
+.fx-pick {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 200px;
+  gap: 4px;
+  font-family: var(--font-ui);
+}
+
+.fx-pick-search {
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  outline: none;
+}
+
+.fx-pick-search:focus {
+  border-color: var(--accent);
+}
+
+.fx-pick-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.fx-pick-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.fx-pick-title {
+  padding: 6px 10px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.fx-pick-hint {
+  padding: 2px 10px 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.fx-pick-footer {
+  flex: none;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+}

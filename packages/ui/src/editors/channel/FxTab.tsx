@@ -18,7 +18,6 @@ import {
   CHANNEL_SLOTS,
   EFFECT_LABELS,
   EFFECT_PARAMS,
-  defaultEffectParams,
   newId,
   trackOfChannel,
   type Channel,
@@ -33,10 +32,14 @@ import { useProject } from '../../state/useProject';
 import { ChannelPluginView } from '../../plugins/PluginView';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { EffectMenu } from '../mixer/EffectMenu';
+import { isVoiceName } from '../mixer/effect-groups';
+import { insertEffectParams } from '../mixer/vocal-chain';
 import { ParamControl } from './ParamControl';
 
-/** Efectos nativos insertables; 'plugin' entra por su propia sección. */
-const EFFECT_KINDS = (Object.keys(EFFECT_LABELS) as EffectKind[]).filter((k) => k !== 'plugin');
+// Los efectos insertables, por familias y con buscador, son los del menú del
+// Mixer (`EffectMenu`, reglas en `mixer/effect-groups.ts`): mismo orden y
+// mismos nombres en los dos sitios; 'plugin' entra por «Mis plugins».
 
 /** Nombre visible de un slot: los kind 'plugin' toman el del registro. */
 function slotLabel(slot: EffectSlot, plugins: PluginInfo[]): string {
@@ -77,7 +80,8 @@ export function FxTab({ channel, mixer }: FxTabProps) {
         kind,
         enabled: true,
         mix: 1,
-        params: defaultEffectParams(kind),
+        // El Autotune entra en la tonalidad del tema, no en La menor de fábrica.
+        params: insertEffectParams(kind, store.project),
       };
       store.dispatch(
         { type: 'setChannelEffect', channelId: channel.id, slotIndex, slot },
@@ -216,41 +220,21 @@ export function FxTab({ channel, mixer }: FxTabProps) {
           anchor={menu.anchor}
           x={menu.x}
           y={menu.y}
-          className="chan-menu"
+          className="fx-pick-menu"
           onClose={() => setMenu(null)}
         >
-          {EFFECT_KINDS.map((kind) => (
-            <button
-              key={kind}
-              className="menu-item"
-              onClick={() => {
-                insert(menu.slot, kind);
-                setMenu(null);
-              }}
-            >
-              {EFFECT_LABELS[kind]}
-            </button>
-          ))}
-          <div className="menu-sep" />
-          <div className="chan-menu-title">Plugins JS</div>
-          {plugins
-            .filter((p) => p.effect)
-            .map((p) => (
-              <button
-                key={p.id}
-                className="menu-item"
-                title={`Plugin JS de usuario (${p.id}.js)`}
-                onClick={() => {
-                  insertPlugin(menu.slot, p);
-                  setMenu(null);
-                }}
-              >
-                {p.name}
-              </button>
-            ))}
-          {plugins.filter((p) => p.effect).length === 0 && (
-            <div className="chan-menu-hint">Pon archivos .js en la carpeta de plugins</div>
-          )}
+          <EffectMenu
+            voice={isVoiceName(channel.name) || isVoiceName(mixer[effectiveTrack]?.name)}
+            plugins={plugins.filter((p) => p.effect)}
+            onInsert={(kind) => {
+              insert(menu.slot, kind);
+              setMenu(null);
+            }}
+            onInsertPlugin={(p) => {
+              insertPlugin(menu.slot, p);
+              setMenu(null);
+            }}
+          />
         </MenuPortal>
       )}
     </div>
