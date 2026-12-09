@@ -1,0 +1,730 @@
+/**
+ * «Cuadrar al proyecto»: el plan para que un loop de otra canción entre a
+ * tempo, en tono, con su 1 sobre la barra y a un nivel sensato, en un solo
+ * paso que se deshace entero.
+ *
+ * Es el caso que más tiempo come en el flujo del producto: una melodía ya
+ * puesta y, encima, un set de drums de otro tema a otro BPM y otro nivel. El
+ * motor ya mide todo lo necesario (tempo con rejilla al milisegundo, 1 del
+ * compás, tonalidad, desafinación, LUFS); lo que faltaba era DECIDIR con esos
+ * datos y escribirlo en el proyecto. Este módulo decide y traduce a comandos.
+ *
+ * Es PURO —sin DOM, sin zustand, sin worker— a propósito: la aritmética que
+ * puede romper una regresión silenciosa (la octava del tempo, el intervalo más
+ * corto, la anacrusa, la ganancia con techo) se prueba en Node tal cual. La UI
+ * (soltar en la playlist, el popover del clip, el editor de audio) solo llama
+ * a `planAutoMatch` y despacha lo que devuelve `autoMatchCommand`.
+ *
+ * Toda mutación sale como `Command` del bus de `@orbit/core`: nada toca el
+ * store aquí dentro, y el undo y la colaboración lo ven como cualquier otra
+ * edición.
+ */
+
+import {
+  beatsInBar,
+  type Clip,
+  type ClipPatch,
+  type Command,
+  type Project,
+} from '@orbit/core';
+import { keyName, type KeyMode } from '@orbit/engine';
+import {
+  CONFIDENCE_HIGH,
+  CONFIDENCE_MEDIUM,
+  compactKeyName,
+  formatBpm,
+  hasGrid,
+  retimedLengthBeats,
+  tempoToApply,
+  type AnalysisSummary,
+} from './audio-analysis-summary';
+
+// ── Tipos ────────────────────────────────────────────────────────────────────
+
+/**
+ * Qué es el audio, para lo que cambia el cuadre:
+ * - `drums` / `percussion`: no se transponen (un bombo «en Do» no existe, y
+ *   subirle 5 semitonos a un break lo convierte en ardillas);
+ * - `bass` (808, bajos), `melodic`, `vocal`, `full` (un beat entero): sí.
+ * Cada uno entra a una sonoridad distinta (ver `TARGET_LUFS`).
+ */
+export type MatchKind = 'drums' | 'percussion' | 'bass' | 'melodic' | 'vocal' | 'full';
+
+/** Tonalidad mínima que el cuadre necesita: tónica 0..11 (0 = Do) y modo. */
+export interface MatchKey {
+  root: number;
+  mode: KeyMode;
+}
+
+export interface AutoMatchOptions {
+  /** Nombre del archivo, para adivinar el tipo cuando `kind` es 'auto'. */
+  name?: string;
+  /** Categoría del manifest de la librería ('drums', '808s', …). */
+  category?: string;
+  /**
+   * Tonalidad del proyecto, si quien llama ya la tiene. Si no viene, se lee
+   * del proyecto con tolerancia (`readProjectKey`).
+   */
+  projectKey?: MatchKey | null;
+  /** Sonoridad objetivo en LUFS; por defecto la del tipo (`TARGET_LUFS`). */
+  targetLufs?: number;
+  /** Ganancia automática. Por defecto sí. */
+  autoGain?: boolean;
+}
+
+export interface AutoMatchPlan {
+  kind: MatchKind;
+  /** Duración del archivo analizado, en segundos. */
+  durationSec: number;
+  /**
+   * BPM del loop en la octava que se usa (puede ser la mitad o el doble de lo
+   * que enseña el análisis), o null si no hay pulso que cuadrar.
+   */
+  sourceBpm: number | null;
+  /** Velocidad de reproducción: tempo del proyecto / `sourceBpm`. 1 sin pulso. */
+  stretchRatio: number;
+  /** ¿Se activa el time-stretch del clip? */
+  stretch: boolean;
+  /** Semitonos enteros por el intervalo más corto (-6..+5). 0 en drums. */
+  semitones: number;
+  /** Corrección de afinación en semitonos (fracción, ±0,5). */
+  tuningSemitones: number;
+  /** Lo que se escribe en `audioPitch`: semitones + tuningSemitones. */
+  pitch: number;
+  fromKey: MatchKey | null;
+  toKey: MatchKey | null;
+  /** El 1 del compás del archivo, en segundos. */
+  downbeatSec: number;
+  /**
+   * Beats del proyecto (ya estirados) que hay entre el principio del archivo y
+   * su 1: la anacrusa. El clip arranca esa cantidad ANTES de la barra para que
+   * el 1 caiga en ella.
+   */
+  offsetBeats: number;
+  /** Ganancia propuesta en dB (0 = no tocar). */
+  gainDb: number;
+  /** El ratio sale de 0,75–1,33: cuadrar estira mucho; mejor adoptar el tempo del loop. */
+  suggestAdopt: boolean;
+  /** 0..1, combinada de tempo, rejilla, 1 del compás y tonalidad. */
+  confidence: number;
+  /** Por qué se decidió cada cosa, en español, para enseñarlas al usuario. */
+  reasons: string[];
+  /** Una línea para el aviso: «Cuadrado: 90 → 140 BPM · +3 st (Am → Cm) · …». */
+  summary: string;
+}
+
+export interface AdoptPlan {
+  /** Tempo nuevo del proyecto (a la décima, como lo aplica `setTempo`), o null. */
+  tempo: number | null;
+  /** Tonalidad a adoptar, o null si el loop no la tiene clara (o es percusión). */
+  key: MatchKey | null;
+  /** Parches que conservan los segundos de los clips de audio sin stretch. */
+  retime: ClipPatch[];
+  /** Cuántos clips toca (para el aviso antes de confirmar). */
+  clipsTouched: number;
+  confidence: number;
+  reasons: string[];
+  summary: string;
+}
+
+// ── Constantes ───────────────────────────────────────────────────────────────
+
+/**
+ * Sonoridad de entrada por tipo. La regla del producto es la voz por encima
+ * del beat: la voz entra a -16, el beat y los drums unos 2-3 dB por debajo y
+ * la melodía, que acompaña, más abajo todavía. No son números de master (el
+ * master va a -14 después de la cadena): son niveles de ENTRADA con margen
+ * para sumar pistas sin clipear el bus.
+ */
+export const TARGET_LUFS: Readonly<Record<MatchKind, number>> = {
+  drums: -18,
+  percussion: -20,
+  bass: -18,
+  melodic: -20,
+  vocal: -16,
+  full: -18,
+};
+
+/** Tope de la ganancia automática, en los dos sentidos. */
+export const MAX_AUTO_GAIN_DB = 12;
+/** Pico máximo tras la ganancia propuesta, en dBFS. */
+const PEAK_CEILING_DB = -1;
+/** Fuera de este rango de ratio, mejor adoptar el tempo del loop. */
+const COMFORT_RATIO_MIN = 0.75;
+const COMFORT_RATIO_MAX = 1.33;
+/** Desafinación por debajo de la cual no se corrige (no se oye). */
+const MIN_TUNING_CENTS = 8;
+/** Acuerdo necesario entre el tempo de la rejilla y el de «compases exactos». */
+const WHOLE_BAR_AGREEMENT = 0.004;
+/** Un 1 a menos de esto del principio cuenta como «el archivo empieza en el 1». */
+const STARTS_ON_ONE_SEC = 0.015;
+/**
+ * Un clip sin stretch que enseña menos fuente que esto respecto al resto del
+ * archivo cuenta como recortado. Holgura para la diferencia entre la duración
+ * decodificada al soltar y la del análisis.
+ */
+const TRIM_TOLERANCE_SEC = 0.02;
+/** Etiqueta del paso de undo. */
+export const AUTO_MATCH_LABEL = 'Cuadrar al proyecto';
+export const ADOPT_LABEL = 'Adoptar tempo y tono del loop';
+
+const MINOR_SCALE_HINTS = /menor|minor|d[oó]ric|dorian|frigi|phryg|e[oó]li|aeolian|blues|locri/i;
+
+// ── Lectura tolerante ────────────────────────────────────────────────────────
+
+/**
+ * Tonalidad del proyecto, si el modelo la tiene.
+ *
+ * El campo lo añade otro paquete de trabajo en `@orbit/core` y puede llegar
+ * como `project.key = {root, mode}`, `{root, scale}` (con un nombre de
+ * `SCALES`) o dentro de `project.harmony.key`. Aquí se lee cualquiera de las
+ * tres formas sin depender del tipo, y un proyecto que aún no lo trae devuelve
+ * null: el cuadre deja el tono como está y lo dice.
+ */
+export function readProjectKey(project: Project): MatchKey | null {
+  const bag = project as unknown as Record<string, unknown>;
+  const harmony = bag['harmony'];
+  const candidates: unknown[] = [bag['key']];
+  if (typeof harmony === 'object' && harmony !== null) {
+    candidates.push((harmony as Record<string, unknown>)['key']);
+  }
+  for (const raw of candidates) {
+    const key = parseKey(raw);
+    if (key) return key;
+  }
+  return null;
+}
+
+function parseKey(raw: unknown): MatchKey | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const root = r['root'];
+  if (typeof root !== 'number' || !Number.isInteger(root) || root < 0 || root > 11) return null;
+  const mode = r['mode'];
+  if (mode === 'major' || mode === 'minor') return { root, mode };
+  const scale = r['scale'];
+  if (typeof scale === 'string') return { root, mode: MINOR_SCALE_HINTS.test(scale) ? 'minor' : 'major' };
+  return { root, mode: 'major' };
+}
+
+/**
+ * Tipo del audio a partir de lo que se sabe de él. Gana la categoría del
+ * manifest; después el nombre; y si nada lo dice, la tonalidad: un audio sin
+ * tonalidad clara casi siempre es percusión.
+ */
+export function guessMatchKind(info: {
+  name?: string;
+  category?: string;
+  keyConfidence?: number;
+}): MatchKind {
+  switch (info.category) {
+    case 'drums':
+      return 'drums';
+    case 'percusion-latina':
+      return 'percussion';
+    case '808s':
+      return 'bass';
+    case 'melodic-loops':
+    case 'instrumentos':
+      return 'melodic';
+    default:
+      break;
+  }
+  const name = (info.name ?? '').toLowerCase();
+  if (/drum|break|perc|hat|kick|snare|clap|bater[ií]a|bombo|caja|tambor|shaker|conga|bong[oó]|top ?loop|groove/.test(name)) {
+    return /perc|conga|bong|shaker|tambor/.test(name) ? 'percussion' : 'drums';
+  }
+  if (/vox|vocal|voz|acapella|acap|adlib|chorus|coro/.test(name)) return 'vocal';
+  if (/808|bass|bajo|sub\b/.test(name)) return 'bass';
+  if (/beat|instrumental|full/.test(name)) return 'full';
+  if (/melod|piano|keys|guitar|guitarra|synth|pad|lead|chord|acorde|string|cuerda|flute|flauta|bell|pluck|arp/.test(name)) {
+    return 'melodic';
+  }
+  return (info.keyConfidence ?? 0) < CONFIDENCE_MEDIUM ? 'drums' : 'melodic';
+}
+
+// ── Aritmética ───────────────────────────────────────────────────────────────
+
+/**
+ * Intervalo más corto de `from` a `to` en semitonos, en -6..+5. Subir siete es
+ * lo mismo que bajar cinco, y bajar suena mejor que subir siete: menos
+ * estiramiento, menos artefactos.
+ */
+export function shortestInterval(from: number, to: number): number {
+  return ((((to - from) % 12) + 18) % 12) - 6;
+}
+
+/**
+ * Tónica del loop expresada en el modo del proyecto: un loop en La menor
+ * sobre un proyecto en mayor se lleva por su relativa (Do mayor), no por La
+ * mayor — que cambiaría todas las terceras.
+ */
+function rootInMode(key: MatchKey, mode: KeyMode): number {
+  if (key.mode === mode) return key.root;
+  return key.mode === 'minor' ? (key.root + 3) % 12 : (key.root + 9) % 12;
+}
+
+/**
+ * De las lecturas equivalentes del pulso (mitad, la medida, doble), la que
+ * menos estira contra el tempo del proyecto.
+ */
+export function nearestOctaveBpm(sourceBpm: number, projectTempo: number): number {
+  let best = sourceBpm;
+  for (const candidate of [sourceBpm / 2, sourceBpm, sourceBpm * 2]) {
+    if (Math.abs(Math.log2(projectTempo / candidate)) < Math.abs(Math.log2(projectTempo / best))) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+/** dB → ganancia lineal. */
+export function dbToGain(db: number): number {
+  return Math.pow(10, db / 20);
+}
+
+/** Número con coma decimal, como se escribe en la UI. */
+function num(value: number, decimals: number): string {
+  return value.toFixed(decimals).replace('.', ',');
+}
+
+function signed(value: number, decimals = 0): string {
+  const text = num(Math.abs(value), decimals);
+  return value > 0 ? `+${text}` : value < 0 ? `-${text}` : text;
+}
+
+function keyLabel(key: MatchKey): string {
+  return keyName(key.root, key.mode);
+}
+
+function round(value: number, decimals: number): number {
+  const f = Math.pow(10, decimals);
+  return Math.round(value * f) / f;
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+// ── El plan ──────────────────────────────────────────────────────────────────
+
+/**
+ * Decide cómo cuadrar un audio analizado con el proyecto.
+ *
+ * TEMPO: el BPM sale del periodo exacto de la rejilla (no del BPM redondeado
+ * que se enseña) y de sus tres lecturas se queda con la que menos estira. Si
+ * el archivo empieza en el 1 y dura casi un número entero de compases, y ese
+ * tempo coincide con la rejilla a menos de un 0,4 %, manda el de compases
+ * exactos — cuando la rejilla no está refinada es el más preciso de los dos.
+ *
+ * TONO: la tonalidad del loop se lleva a la del proyecto por el intervalo más
+ * corto, pasando por la relativa si los modos no coinciden, y se corrige la
+ * desafinación. En drums/percusión, o con una tonalidad poco clara, no se
+ * toca el tono.
+ *
+ * COMPÁS: el 1 del archivo se coloca sobre una barra; la anacrusa queda por
+ * delante (ver `autoMatchCommand`).
+ *
+ * NIVEL: la ganancia lleva el LUFS del loop al objetivo de su tipo, con tope
+ * de ±12 dB y sin dejar el pico por encima de -1 dBFS.
+ */
+export function planAutoMatch(
+  project: Project,
+  analysis: AnalysisSummary,
+  kind: MatchKind | 'auto' = 'auto',
+  options: AutoMatchOptions = {},
+): AutoMatchPlan {
+  const resolvedKind =
+    kind === 'auto'
+      ? guessMatchKind({ name: options.name, category: options.category, keyConfidence: analysis.keyConfidence })
+      : kind;
+  const reasons: string[] = [];
+  const projectTempo = project.tempo > 0 ? project.tempo : 120;
+  const durationSec = analysis.durationSec;
+
+  // ── Tempo ──
+  let sourceBpm: number | null = null;
+  const period =
+    analysis.beatPeriodSec && analysis.beatPeriodSec > 0
+      ? analysis.beatPeriodSec
+      : analysis.bpm && analysis.bpm > 0
+        ? 60 / analysis.bpm
+        : null;
+  const downbeatSec = analysis.downbeatSec ?? analysis.firstBeatSec ?? 0;
+  if (period !== null) {
+    const measured = 60 / period;
+    const chosen = nearestOctaveBpm(measured, projectTempo);
+    sourceBpm = chosen;
+    if (Math.abs(chosen - measured) > 0.01) {
+      reasons.push(
+        `Tempo: se lee a ${formatBpm(chosen)} en vez de ${formatBpm(measured)}; es la misma rejilla ${chosen > measured ? 'al doble' : 'a la mitad'} y estira menos.`,
+      );
+    }
+    if (downbeatSec <= STARTS_ON_ONE_SEC && durationSec > 0) {
+      const bars = Math.round((durationSec * chosen) / 240);
+      if (bars >= 1) {
+        const exact = (240 * bars) / durationSec;
+        const agreement = Math.abs(exact - chosen) / chosen;
+        if (agreement < WHOLE_BAR_AGREEMENT && !analysis.gridRefined) {
+          sourceBpm = exact;
+          reasons.push(`El archivo dura ${bars} ${bars === 1 ? 'compás exacto' : 'compases exactos'}: el tempo se afina a ${num(exact, 2)}.`);
+        }
+      }
+    }
+    if (!hasGrid(analysis)) {
+      reasons.push('Análisis antiguo sin rejilla: el tempo sale del BPM redondeado. Vuelve a analizar para cuadrar al milisegundo.');
+    }
+  } else {
+    reasons.push('Sin pulso medible: se deja a velocidad natural.');
+  }
+  const stretchRatio = sourceBpm ? projectTempo / sourceBpm : 1;
+  const stretch = sourceBpm !== null && Math.abs(stretchRatio - 1) > 1e-6;
+  if (sourceBpm !== null) {
+    reasons.push(
+      stretch
+        ? `Tempo: el loop va a ${formatBpm(sourceBpm)} BPM; se estira ×${num(stretchRatio, 3)} para sonar a ${formatBpm(projectTempo)}.`
+        : `Tempo: el loop ya va a ${formatBpm(projectTempo)} BPM.`,
+    );
+  }
+  const suggestAdopt = sourceBpm !== null && (stretchRatio < COMFORT_RATIO_MIN || stretchRatio > COMFORT_RATIO_MAX);
+  if (suggestAdopt) {
+    reasons.push(`El estiramiento sale de 0,75–1,33 (×${num(stretchRatio, 2)}): quizá conviene adoptar el tempo del loop.`);
+  }
+
+  // ── Tonalidad ──
+  const tonal = resolvedKind !== 'drums' && resolvedKind !== 'percussion';
+  const projectKey = options.projectKey !== undefined ? options.projectKey : readProjectKey(project);
+  const loopKey: MatchKey | null =
+    analysis.keyRoot !== undefined && analysis.keyMode ? { root: analysis.keyRoot, mode: analysis.keyMode } : null;
+  let semitones = 0;
+  let tuningSemitones = 0;
+  let fromKey: MatchKey | null = null;
+  let toKey: MatchKey | null = null;
+  if (!tonal) {
+    reasons.push(resolvedKind === 'drums' ? 'Drums: no se transponen.' : 'Percusión: no se transpone.');
+  } else if (!loopKey || (analysis.keyConfidence ?? 0) < CONFIDENCE_MEDIUM) {
+    reasons.push(
+      loopKey
+        ? `Tonalidad poco clara (confianza ${num(analysis.keyConfidence ?? 0, 2)}): el tono se deja como está.`
+        : 'Sin tonalidad medible: el tono se deja como está.',
+    );
+  } else {
+    fromKey = loopKey;
+    if (!projectKey) {
+      reasons.push(`El loop está en ${keyLabel(loopKey)}, pero el proyecto no tiene tonalidad: el tono se deja como está.`);
+    } else {
+      toKey = projectKey;
+      const from = rootInMode(loopKey, projectKey.mode);
+      semitones = shortestInterval(from, projectKey.root);
+      if (loopKey.mode !== projectKey.mode) {
+        reasons.push(
+          `Distinto modo: ${keyLabel(loopKey)} se lleva por su relativa (${keyLabel({ root: from, mode: projectKey.mode })}).`,
+        );
+      }
+      reasons.push(
+        semitones === 0
+          ? `Tonalidad: el loop ya está en ${keyLabel(projectKey)}.`
+          : `Tonalidad: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${signed(semitones)} st (el camino más corto).`,
+      );
+    }
+    const cents = analysis.tuningCents ?? 0;
+    if (Math.abs(cents) >= MIN_TUNING_CENTS) {
+      tuningSemitones = round(-cents / 100, 2);
+      reasons.push(
+        `Afinación: el loop está ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'alto' : 'bajo'}; se corrige ${signed(tuningSemitones, 2)} st.`,
+      );
+    }
+  }
+  const pitch = round(semitones + tuningSemitones, 2);
+
+  // ── Compás ──
+  const offsetBeats = sourceBpm ? (downbeatSec * sourceBpm) / 60 : 0;
+  if (sourceBpm && downbeatSec > STARTS_ON_ONE_SEC) {
+    reasons.push(`El 1 del compás está a ${num(downbeatSec, 2)} s: la anacrusa queda por delante y el 1 cae en la barra.`);
+  } else if (sourceBpm) {
+    reasons.push('El archivo empieza en el 1: el clip arranca en la barra.');
+  }
+
+  // ── Nivel ──
+  let gainDb = 0;
+  const target = options.targetLufs ?? TARGET_LUFS[resolvedKind];
+  if (options.autoGain === false) {
+    reasons.push('Ganancia automática desactivada.');
+  } else if (analysis.lufs === undefined || analysis.lufs <= -60) {
+    reasons.push('Sin sonoridad medida: la ganancia no se toca.');
+  } else {
+    let wanted = target - analysis.lufs;
+    wanted = Math.max(-MAX_AUTO_GAIN_DB, Math.min(MAX_AUTO_GAIN_DB, wanted));
+    if (analysis.peakDb !== undefined && analysis.peakDb + wanted > PEAK_CEILING_DB) {
+      wanted = Math.min(wanted, PEAK_CEILING_DB - analysis.peakDb);
+    }
+    gainDb = round(wanted, 1);
+    if (Math.abs(gainDb) < 0.5) gainDb = 0;
+    reasons.push(
+      gainDb === 0
+        ? `Ganancia: el loop ya entra cerca de ${num(target, 0)} LUFS.`
+        : `Ganancia: el loop mide ${num(analysis.lufs, 1)} LUFS; ${signed(gainDb, 1)} dB para entrar a ${num(target, 0)} LUFS.`,
+    );
+  }
+
+  // ── Confianza ──
+  const tempoConf = sourceBpm ? clamp01(analysis.bpmConfidence ?? 0.5) : 0;
+  const gridConf = analysis.gridRefined ? 1 : hasGrid(analysis) ? 0.75 : 0.5;
+  const downConf = clamp01(analysis.downbeatConfidence ?? 0.5);
+  const keyConf = toKey ? clamp01(analysis.keyConfidence ?? 0) : 1;
+  const confidence = sourceBpm
+    ? round(0.45 * tempoConf + 0.2 * gridConf + 0.2 * downConf + 0.15 * keyConf, 3)
+    : round(0.5 * keyConf, 3);
+  if (sourceBpm && confidence < CONFIDENCE_HIGH) {
+    reasons.push('Confianza baja: revisa el resultado a oído.');
+  }
+
+  const parts: string[] = [];
+  if (sourceBpm) parts.push(stretch ? `${formatBpm(sourceBpm)} → ${formatBpm(projectTempo)} BPM` : `${formatBpm(projectTempo)} BPM`);
+  if (fromKey && toKey && semitones !== 0) {
+    parts.push(
+      `${signed(semitones)} st (${compactKeyName(keyLabel(fromKey))} → ${compactKeyName(keyLabel(toKey))})`,
+    );
+  }
+  if (tuningSemitones !== 0) parts.push(`${signed(Math.round(tuningSemitones * 100))} cents`);
+  if (sourceBpm) parts.push('1 en el compás');
+  if (gainDb !== 0) parts.push(`${signed(gainDb, 1)} dB`);
+
+  return {
+    kind: resolvedKind,
+    durationSec,
+    sourceBpm,
+    stretchRatio,
+    stretch,
+    semitones,
+    tuningSemitones,
+    pitch,
+    fromKey,
+    toKey,
+    downbeatSec,
+    offsetBeats,
+    gainDb,
+    suggestAdopt,
+    confidence,
+    reasons,
+    summary: parts.length > 0 ? `Cuadrado: ${parts.join(' · ')}` : 'Nada que cuadrar',
+  };
+}
+
+/**
+ * El parche que aplica el plan a un clip de audio ya puesto.
+ *
+ * El 1 del archivo se lleva a la barra más cercana a donde cae ahora, y la
+ * anacrusa queda por delante. Si por delante no cabe (el clip está en el
+ * compás 1), se recorta lo que sobra con `audioOffset`. Un clip que ya
+ * empezaba después del 1 (un recorte) se alinea por el siguiente 1 que
+ * contiene.
+ */
+export function autoMatchPatch(plan: AutoMatchPlan, clip: Clip, project: Project): ClipPatch {
+  const patch: ClipPatch = { id: clip.id };
+  const offset0 = clip.audioOffset ?? 0;
+  if (plan.sourceBpm) {
+    const bpm = plan.sourceBpm;
+    const secPerBeat = 60 / bpm;
+    const barSec = beatsInBar(project.timeSig) * secPerBeat;
+    // El 1 del archivo que queda dentro del clip.
+    let downbeat = plan.downbeatSec;
+    if (downbeat < offset0 - 1e-6 && barSec > 0) {
+      downbeat += Math.ceil((offset0 - downbeat) / barSec) * barSec;
+    }
+    const pickupBeats = (downbeat - offset0) / secPerBeat;
+    const bar = beatsInBar(project.timeSig);
+    const targetBar = Math.round((clip.start + pickupBeats) / bar) * bar;
+    let start = targetBar - pickupBeats;
+    let offset = offset0;
+    if (start < 0) {
+      offset = offset0 + -start * secPerBeat;
+      start = 0;
+    }
+    // La ventana de fuente que el clip enseña hoy. Con stretch, el kernel
+    // reparte `audioSourceLength ?? (archivo − offset)` sobre el clip; un clip
+    // SIN stretch recortado por el final no lleva `audioSourceLength` (a
+    // velocidad natural no le hace falta), y sin fijarla aquí el cuadre lo
+    // volvía a alargar al archivo entero.
+    const sourceLen = shownSourceSec(clip, project, plan.durationSec);
+    const available =
+      sourceLen !== undefined ? sourceLen - (offset - offset0) : plan.durationSec - offset;
+    patch.start = round(start, 6);
+    patch.length = Math.max(0.25, round(available / secPerBeat, 6));
+    if (Math.abs(offset - offset0) > 1e-9) patch.audioOffset = round(offset, 6);
+    if (
+      sourceLen !== undefined &&
+      (clip.audioSourceLength === undefined || Math.abs(offset - offset0) > 1e-9)
+    ) {
+      patch.audioSourceLength = round(Math.max(0, available), 6);
+    }
+    patch.audioStretch = true;
+  }
+  if (plan.kind !== 'drums' && plan.kind !== 'percussion' && plan.pitch !== (clip.audioPitch ?? 0)) {
+    patch.audioPitch = plan.pitch;
+  }
+  if (plan.gainDb !== 0) patch.audioGain = round(dbToGain(plan.gainDb), 4);
+  return patch;
+}
+
+/**
+ * Segundos de fuente que enseña el clip, o undefined si enseña el archivo
+ * entero desde su `audioOffset` (el caso de un loop recién soltado, cuyo largo
+ * es exactamente su duración al tempo del proyecto).
+ *
+ * Con `audioSourceLength`, esa. Sin ella y con stretch, el archivo entero (es
+ * lo que el kernel estira). Sin ninguna de las dos, el clip suena a velocidad
+ * natural y su largo en beats al tempo del proyecto dice cuánta fuente se oye:
+ * si es menos que lo que queda de archivo, el usuario lo recortó.
+ */
+function shownSourceSec(clip: Clip, project: Project, durationSec: number): number | undefined {
+  if (clip.audioSourceLength !== undefined) return clip.audioSourceLength;
+  if (clip.audioStretch) return undefined;
+  const tempo = project.tempo > 0 ? project.tempo : 120;
+  const shown = (clip.length * 60) / tempo;
+  return shown < durationSec - (clip.audioOffset ?? 0) - TRIM_TOLERANCE_SEC ? shown : undefined;
+}
+
+/**
+ * El cuadre entero como UN comando del bus: un paso de undo con su etiqueta,
+ * aunque toque inicio, largo, stretch, tono y ganancia a la vez.
+ */
+export function autoMatchCommand(plan: AutoMatchPlan, clip: Clip, project: Project): Command {
+  return {
+    type: 'batch',
+    label: AUTO_MATCH_LABEL,
+    commands: [{ type: 'patchClips', patches: [autoMatchPatch(plan, clip, project)] }],
+  };
+}
+
+// ── Modo inverso ─────────────────────────────────────────────────────────────
+
+export interface AdoptOptions {
+  /** Igual que en el cuadre: si no viene, se adivina. */
+  kind?: MatchKind | 'auto';
+  name?: string;
+  category?: string;
+  /**
+   * Clip del propio loop: se deja con stretch y con su largo exacto en el tempo
+   * nuevo, para que quede clavado a la rejilla aunque el BPM medido tenga
+   * decimales que `setTempo` redondea.
+   */
+  loopClipId?: string;
+}
+
+/**
+ * Adoptar el tempo (y la tonalidad) del loop en vez de estirar el loop.
+ *
+ * Es lo que pide un loop que estiraría más de un tercio, o el primer audio de
+ * una idea. El tempo se elige en la octava más cercana al proyecto (un loop a
+ * 70 en un proyecto a 140 se adopta a 140), y todos los clips de audio SIN
+ * stretch se retiman para que sigan durando los mismos segundos —si no, el
+ * cambio de tempo los dejaría cortos o pisándose—. Los patrones MIDI no se
+ * tocan: sus notas están en beats y siguen la rejilla solas.
+ */
+export function planAdoptFromLoop(
+  project: Project,
+  analysis: AnalysisSummary,
+  options: AdoptOptions = {},
+): AdoptPlan {
+  const reasons: string[] = [];
+  const kind =
+    !options.kind || options.kind === 'auto'
+      ? guessMatchKind({ name: options.name, category: options.category, keyConfidence: analysis.keyConfidence })
+      : options.kind;
+  const from = project.tempo > 0 ? project.tempo : 120;
+  const period =
+    analysis.beatPeriodSec && analysis.beatPeriodSec > 0
+      ? analysis.beatPeriodSec
+      : analysis.bpm && analysis.bpm > 0
+        ? 60 / analysis.bpm
+        : null;
+  let tempo: number | null = null;
+  let exactBpm: number | null = null;
+  if (period !== null) {
+    exactBpm = nearestOctaveBpm(60 / period, from);
+    tempo = tempoToApply(exactBpm);
+    reasons.push(`Tempo: el proyecto pasa de ${formatBpm(from)} a ${formatBpm(tempo)} BPM.`);
+  } else {
+    reasons.push('El loop no tiene pulso medible: el tempo no cambia.');
+  }
+
+  let key: MatchKey | null = null;
+  const tonal = kind !== 'drums' && kind !== 'percussion';
+  if (tonal && analysis.keyRoot !== undefined && analysis.keyMode && (analysis.keyConfidence ?? 0) >= CONFIDENCE_MEDIUM) {
+    key = { root: analysis.keyRoot, mode: analysis.keyMode };
+    reasons.push(`Tonalidad: ${keyLabel(key)}.`);
+  } else if (tonal) {
+    reasons.push('La tonalidad del loop no está clara: no se adopta.');
+  }
+
+  const retime: ClipPatch[] = [];
+  if (tempo !== null && Math.abs(tempo - from) > 1e-9) {
+    for (const clip of Object.values(project.clips)) {
+      if (clip.kind !== 'audio' || clip.id === options.loopClipId) continue;
+      if (clip.audioStretch) continue;
+      retime.push({ id: clip.id, length: round(retimedLengthBeats(clip.length, from, tempo), 6) });
+    }
+  }
+  if (options.loopClipId && exactBpm !== null) {
+    const loop = project.clips[options.loopClipId];
+    if (loop && loop.kind === 'audio') {
+      const offset = loop.audioOffset ?? 0;
+      // Lo que el clip enseña hoy: un recorte sin stretch se conserva (ver
+      // `shownSourceSec`), no se vuelve a alargar al archivo entero.
+      const shown = shownSourceSec(loop, project, analysis.durationSec);
+      const seconds = shown ?? analysis.durationSec - offset;
+      retime.push({
+        id: loop.id,
+        length: Math.max(0.25, round((seconds * exactBpm) / 60, 6)),
+        audioStretch: true,
+        ...(shown !== undefined && loop.audioSourceLength === undefined
+          ? { audioSourceLength: round(shown, 6) }
+          : {}),
+      });
+    }
+  }
+  if (retime.length > 0) {
+    reasons.push(
+      `${retime.length} ${retime.length === 1 ? 'clip de audio se retima' : 'clips de audio se retiman'} para conservar sus segundos.`,
+    );
+  }
+
+  const confidence = round(
+    (tempo !== null ? 0.7 * clamp01(analysis.bpmConfidence ?? 0.5) : 0) +
+      (key ? 0.3 * clamp01(analysis.keyConfidence ?? 0) : tempo !== null ? 0.3 : 0),
+    3,
+  );
+  const parts: string[] = [];
+  if (tempo !== null) parts.push(`${formatBpm(tempo)} BPM`);
+  if (key) parts.push(keyLabel(key));
+  return {
+    tempo,
+    key,
+    retime,
+    clipsTouched: retime.length,
+    confidence,
+    reasons,
+    summary: parts.length > 0 ? `Proyecto a ${parts.join(' · ')}` : 'Nada que adoptar',
+  };
+}
+
+/**
+ * Los comandos del modo inverso en UN paso de undo.
+ *
+ * La tonalidad necesita un comando del bus que todavía no existe en
+ * `@orbit/core` (lo añade el trabajo de tonalidad del proyecto). Hasta
+ * entonces quien llama pasa `keyCommand`; sin él, la tonalidad no se escribe y
+ * el resto (tempo y retimado) se aplica igual.
+ */
+export function adoptCommand(
+  plan: AdoptPlan,
+  options: { keyCommand?: (key: MatchKey) => Command } = {},
+): Command | null {
+  const commands: Command[] = [];
+  if (plan.tempo !== null) commands.push({ type: 'setTempo', tempo: plan.tempo });
+  if (plan.retime.length > 0) commands.push({ type: 'patchClips', patches: plan.retime });
+  if (plan.key && options.keyCommand) commands.push(options.keyCommand(plan.key));
+  if (commands.length === 0) return null;
+  return { type: 'batch', label: ADOPT_LABEL, commands };
+}
