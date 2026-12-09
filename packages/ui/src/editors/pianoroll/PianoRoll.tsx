@@ -27,6 +27,13 @@ import { canRemovePattern, patternClipsHint, removePattern } from '../../palette
 import { setActivePattern, store } from '../../state/app';
 import { packNotes, readClipboard, setClipboard, unpackNotes } from '../../state/clipboard';
 import { activeEditTarget, claimEditFocus, registerEditActions } from '../../state/edit-focus';
+import {
+  getViewPrefs,
+  projectScroll,
+  setEditorView,
+  setProjectScroll,
+  subscribeViewPrefs,
+} from '../../state/editor-view-prefs';
 import { previewNote, useActiveKeys } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -41,6 +48,7 @@ import {
   type ArpSession,
 } from './arp-session';
 import { affectedNoteIds, quantizePatches, transposePatches } from './note-tools';
+import { projectKeySignature, scaleFromProjectKey } from './scale-default';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
 import './pianoroll.css';
 
@@ -51,6 +59,9 @@ const KEYBOARD_W = 64;
 
 /** 'magnet' = posición libre que se pega a la rejilla solo si está cerca. */
 type SnapValue = number | null | 'magnet';
+
+/** Scroll vertical de fábrica: Do6 visible arriba. */
+const DEFAULT_SCROLL_Y = 52 * KEY_H;
 
 const SNAPS: { label: string; value: SnapValue }[] = [
   { label: 'Línea', value: 0.25 },
@@ -121,19 +132,25 @@ export function PianoRoll() {
   /** El ratón está encima del piano roll: los atajos de una tecla solo van aquí. */
   const hovering = useRef(false);
 
-  // Vista
-  const [zoomX, setZoomX] = useState(48); // px por beat
-  const [scrollX, setScrollX] = useState(0); // beats
-  const [scrollY, setScrollY] = useState(52 * KEY_H); // px desde arriba (C6 visible)
-  const [snapIdx, setSnapIdx] = useState(0);
+  // Vista: zoom y rejilla recordados por máquina, scroll por proyecto
+  // (`state/editor-view-prefs.ts`). Lo de fábrica: 48 px/beat, Do6 visible.
+  const [zoomX, setZoomX] = useState(() => getViewPrefs().pianoRoll.zoom); // px por beat
+  const [scrollX, setScrollX] = useState(
+    () => projectScroll(getViewPrefs(), store.project.id, 'pianoRoll')?.x ?? 0,
+  ); // beats
+  const [scrollY, setScrollY] = useState(
+    () => projectScroll(getViewPrefs(), store.project.id, 'pianoRoll')?.y ?? DEFAULT_SCROLL_Y,
+  ); // px desde arriba
+  const [snapIdx, setSnapIdx] = useState(() => Math.min(SNAPS.length - 1, getViewPrefs().pianoRoll.snapIdx));
   /** Herramienta activa (paridad FL): dibujar, pincel o cortar. */
   const [tool, setTool] = useState<PianoRollTool>('draw');
   /** Panel de la Riff machine (Alt+G). */
   const [riffOpen, setRiffOpen] = useState(false);
   /** Panel del arpegiador (Alt+A). */
   const [arpOpen, setArpOpen] = useState(false);
-  const [scaleRoot, setScaleRoot] = useState(5); // F
-  const [scaleName, setScaleName] = useState<string>('Menor natural');
+  // Arranca en la tonalidad del tema (Fa menor solo si el tema no tiene).
+  const [scaleRoot, setScaleRoot] = useState(() => scaleFromProjectKey(store.project.key).root);
+  const [scaleName, setScaleName] = useState<string>(() => scaleFromProjectKey(store.project.key).scaleName);
   /** Bloqueo a escala: crear/mover notas se ajusta a la escala activa. */
   const [scaleLock, setScaleLock] = useState(false);
   /** Stamp de acordes: índice en CHORDS (0 = Ninguno). */
@@ -149,6 +166,64 @@ export function PianoRoll() {
   const drag = useRef<DragState | null>(null);
   /** Deltas visuales durante el gesto (sin tocar el store hasta soltar). */
   const ghost = useRef<Map<string, Note> | null>(null);
+
+  // ── Tonalidad del tema y vista recordada ────────────────────────────────
+
+  /*
+   * Si cambia la tonalidad DEL TEMA (la deja el compositor, «Afinar al tema» o
+   * el usuario), el teclado la sigue. Elegir otra aquí es una prueba local y
+   * dura hasta el próximo cambio del tema.
+   */
+  const keySignature = projectKeySignature(project.key);
+  useEffect(() => {
+    const next = scaleFromProjectKey(store.project.key);
+    setScaleRoot(next.root);
+    setScaleName(next.scaleName);
+  }, [keySignature]);
+
+  /*
+   * Preferencia de la MÁQUINA, no del proyecto: no pasa por el bus ni tiene
+   * undo (ver `editor-view-prefs.ts`), igual que en la Playlist.
+   */
+  useEffect(() => {
+    setEditorView('pianoRoll', { zoom: zoomX, snapIdx });
+  }, [zoomX, snapIdx]);
+
+  /** Proyecto cuyo scroll representa el estado (al cambiar, se restaura el suyo). */
+  const scrollOwner = useRef(project.id);
+  /** El cambio de scroll que viene de restaurar no se vuelve a guardar. */
+  const skipScrollSave = useRef(false);
+  useEffect(() => {
+    if (scrollOwner.current === project.id) return;
+    scrollOwner.current = project.id;
+    const saved = projectScroll(getViewPrefs(), project.id, 'pianoRoll');
+    skipScrollSave.current = true;
+    setScrollX(saved?.x ?? 0);
+    setScrollY(saved?.y ?? DEFAULT_SCROLL_Y);
+  }, [project.id]);
+  useEffect(() => {
+    if (skipScrollSave.current) {
+      skipScrollSave.current = false;
+      return;
+    }
+    setProjectScroll(project.id, 'pianoRoll', { x: scrollX, y: scrollY });
+  }, [project.id, scrollX, scrollY]);
+
+  // Lo guardado llega tarde (lectura asíncrona de ajustes): se aplica entonces.
+  useEffect(
+    () =>
+      subscribeViewPrefs(() => {
+        const prefs = getViewPrefs();
+        setZoomX(prefs.pianoRoll.zoom);
+        setSnapIdx(Math.min(SNAPS.length - 1, prefs.pianoRoll.snapIdx));
+        const saved = projectScroll(prefs, store.project.id, 'pianoRoll');
+        if (saved) {
+          setScrollX(saved.x);
+          setScrollY(saved.y);
+        }
+      }),
+    [],
+  );
 
   const pattern = activePatternId ? project.patterns[activePatternId] : undefined;
   const channel = channelId ? project.channels[channelId] : undefined;
@@ -1656,7 +1731,10 @@ export function PianoRoll() {
         <div className="pr-group">
           <span className="pr-group-label">Armonía</span>
           <div className="pr-group-row">
-            <label className="pr-field" title="Escala que se resalta en el teclado y a la que se ajusta el bloqueo">
+            <label
+              className="pr-field"
+              title="Escala que se resalta en el teclado y a la que se ajusta el bloqueo. Arranca en la tonalidad del tema; cambiarla aquí es solo para este editor"
+            >
               <select value={scaleRoot} onChange={(e) => setScaleRoot(Number(e.target.value))}>
                 {['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].map((n, i) => (
                   <option key={n} value={i}>{n}</option>
