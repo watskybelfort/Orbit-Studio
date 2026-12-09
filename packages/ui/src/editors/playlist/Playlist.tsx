@@ -72,7 +72,7 @@ import { packClips, readClipboard, setClipboard, unpackClips } from '../../state
 import { claimEditFocus, registerEditActions, activeEditTarget } from '../../state/edit-focus';
 import { PEAK_COLS, onPeaksReady, requestPeaks } from '../../state/sample-peaks';
 import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore } from '../../state/recorder';
-import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows } from '../../state/take-stack';
+import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
 import {
   getViewPrefs,
@@ -111,7 +111,7 @@ import {
 import { msToBeats, NUDGE_FINE_MS, NUDGE_MS, nudgePatches } from './nudge';
 import { sliceClipCommands, sliceClipsAt } from './slice-clip';
 import { PlaylistScrollbar } from './PlaylistScrollbar';
-import { armState, armTrackCommands, nextTakeMarker, selectionSpan, type ArmState } from './take-marker';
+import { armState, armTrackCommands, followRecording, nextTakeMarker, selectionSpan, type ArmState } from './take-marker';
 import { clipMenuItems, clipMenuTitle } from './clip-actions';
 import { useJack } from './route-jack';
 import { mixerTargetLabel } from '../../state/route-cable';
@@ -379,6 +379,25 @@ export function Playlist() {
     return () => window.clearInterval(timer);
   }, [recPhase, rows, totalH]);
 
+  /*
+   * Y en horizontal: al arrancar la toma (cuenta incluida) la vista va a
+   * donde entra, y mientras se graba sigue al cursor pasando página. Antes la
+   * toma caía en el compás 109 con la vista clavada en los compases 1–10.
+   * `followRecording` (pura) no mueve nada mientras el cursor se vea.
+   */
+  const lastTakeStart = useRef<number | null>(null);
+  const viewBeats = zoom > 0 ? viewSize.w / zoom : 0;
+  useEffect(() => {
+    if (recPhase === 'idle') return;
+    const jump = lastTakeStart.current;
+    if (jump !== null) setScrollX((s) => followRecording(s, viewBeats, jump));
+    const timer = window.setInterval(() => {
+      const beat = useUiStore.getState().positionBeats;
+      setScrollX((s) => followRecording(s, viewBeats, beat));
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [recPhase, viewBeats]);
+
   const clipsByTrack = useMemo(() => {
     const m = new Map<Id, Clip[]>();
     for (const t of tracks) m.set(t.id, []);
@@ -510,6 +529,11 @@ export function Playlist() {
     () => nextTakeMarker(takePlan, { playing, idle: recPhase === 'idle' }),
     [takePlan, playing, recPhase],
   );
+  // Dónde iba a entrar la toma, para llevar la vista ahí al pulsar Rec (en
+  // cuanto arranca, `takeMark` ya es null).
+  useEffect(() => {
+    if (takePlan) lastTakeStart.current = takePlan.start;
+  }, [takePlan]);
 
   /** Punto de armado: esta pista recibe la próxima toma (un solo undo). */
   const armTrack = useCallback((trackId: Id) => {
@@ -626,7 +650,7 @@ export function Playlist() {
     const muted = !project.clips[selectedIds[0]!]?.muted;
     store.dispatch(
       { type: 'patchClips', patches: selectedIds.map((id) => ({ id, muted })) },
-      { label: muted ? `Mutear ${selectedIds.length} clip(s)` : `Activar ${selectedIds.length} clip(s)` },
+      { label: muted ? `Silenciar ${selectedIds.length} clip(s)` : `Activar ${selectedIds.length} clip(s)` },
     );
   }, [selectedIds, project]);
 
@@ -1178,51 +1202,38 @@ export function Playlist() {
       if (y + r.track.height < RULER_H || y > h) continue;
       const lanes = lanesOf(r.track.id);
       const laneH = r.track.height / lanes;
+      // «Toma X de N» cuenta solo los clips que se PISAN (su pila), no los
+      // carriles de la pista: un clip suelto en otro compás no es «Toma 1 de 2».
+      const stacks = lanes > 1 ? takeStacks(clipsByTrack.get(r.track.id) ?? []) : new Map<Id, TakeStackSlot>();
       for (const c of clipsByTrack.get(r.track.id) ?? []) {
         if (erasing?.has(c.id)) continue;
         const lane = Math.min(lanes - 1, Math.max(0, c.lane ?? 0));
-        drawClip(c, y + lane * laneH, laneH, false, selection.has(c.id), lanes > 1 ? { lane, total: lanes } : undefined);
+        const take = stacks.get(c.id);
+        drawClip(c, y + lane * laneH, laneH, false, selection.has(c.id), take ? { lane: take.lane, total: take.total } : undefined);
+      }
+      // Cada pila, con un borde que abarca sus carriles: se ve de un vistazo
+      // qué tomas son versiones de lo mismo.
+      if (stacks.size > 0) {
+        const drawn = new Set<Id>();
+        ctx.strokeStyle = col('--pl-take-stack');
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 2]);
+        for (const slot of stacks.values()) {
+          if (drawn.has(slot.stackId)) continue;
+          drawn.add(slot.stackId);
+          const sx = beatToX(slot.start);
+          const sw = (slot.end - slot.start) * zoom;
+          if (sx + sw < 0 || sx > w) continue;
+          ctx.beginPath();
+          ctx.roundRect(sx - 1.5, y + 0.5, sw + 2, r.track.height - 2, 4);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
       }
       // Línea fina entre carriles para que se vea que hay tomas apiladas.
       if (lanes > 1) {
         ctx.fillStyle = col('--pl-grid-beat');
         for (let l = 1; l < lanes; l++) ctx.fillRect(0, y + l * laneH, w, 1);
-      }
-    }
-    // La PRÓXIMA toma, antes de grabar: la región que re-graba (modo toma), el
-    // pre-roll sombreado y la línea donde entra, en la fila de su pista. Sale
-    // de `nextTakePlan`, la misma decisión que tomará `startRecording`.
-    if (takeMark) {
-      const r = rows.find((row) => row.track.id === takeMark.trackId);
-      const rowY = r ? RULER_H + r.top - scrollY : 0;
-      if (r && rowY + r.track.height >= RULER_H && rowY <= h) {
-        const rh = r.track.height;
-        if (takeMark.punch) {
-          const px0 = beatToX(takeMark.punch.start);
-          ctx.fillStyle = col('--pl-rec-punch');
-          ctx.fillRect(px0, rowY, beatToX(takeMark.punch.end) - px0, rh - 1);
-        }
-        const x1 = beatToX(takeMark.start);
-        const x0 = beatToX(takeMark.prerollFrom);
-        if (x1 > x0) {
-          ctx.fillStyle = col('--pl-rec-preroll');
-          ctx.fillRect(x0, rowY, x1 - x0, rh - 1);
-        }
-        const ghost = col('--pl-rec-ghost');
-        ctx.strokeStyle = ghost;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.moveTo(x1 + 0.5, rowY);
-        ctx.lineTo(x1 + 0.5, rowY + rh - 1);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.lineWidth = 1;
-        if (rh >= 16 && x1 > -200 && x1 < w) {
-          ctx.fillStyle = ghost;
-          ctx.font = `10px ${font}`;
-          ctx.fillText(takeMark.label, x1 + 5, rowY + Math.min(rh - 4, 12));
-        }
       }
     }
     if (live.length > 0) {
@@ -1294,6 +1305,52 @@ export function Playlist() {
             false,
             lanes > 1 ? { lane, total: lanes } : undefined,
           );
+        }
+      }
+    }
+    // La PRÓXIMA toma, antes de grabar: la región que re-graba (modo toma), el
+    // pre-roll sombreado y la línea donde entra, en la fila de su pista. Sale
+    // de `nextTakePlan`, la misma decisión que tomará `startRecording`. Va
+    // después de todos los clips (y fantasmas) para quedar por encima.
+    if (takeMark) {
+      const r = rows.find((row) => row.track.id === takeMark.trackId);
+      const rowY = r ? RULER_H + r.top - scrollY : 0;
+      if (r && rowY + r.track.height >= RULER_H && rowY <= h) {
+        const rh = r.track.height;
+        if (takeMark.punch) {
+          const px0 = beatToX(takeMark.punch.start);
+          ctx.fillStyle = col('--pl-rec-punch');
+          ctx.fillRect(px0, rowY, beatToX(takeMark.punch.end) - px0, rh - 1);
+        }
+        const x1 = beatToX(takeMark.start);
+        const x0 = beatToX(takeMark.prerollFrom);
+        if (x1 > x0) {
+          ctx.fillStyle = col('--pl-rec-preroll');
+          ctx.fillRect(x0, rowY, x1 - x0, rh - 1);
+        }
+        const ghost = col('--pl-rec-ghost');
+        ctx.strokeStyle = ghost;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x1 + 0.5, rowY);
+        ctx.lineTo(x1 + 0.5, rowY + rh - 1);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        // La etiqueta va ENCIMA de los clips (este bloque se pinta después) y
+        // sobre un fondo propio: sin él, el nombre del clip de debajo la
+        // tapaba y se leía «…ima toma».
+        if (rh >= 16 && x1 > -200 && x1 < w) {
+          ctx.font = `10px ${font}`;
+          const tw = ctx.measureText(takeMark.label).width;
+          const ly = rowY + Math.min(rh - 4, 12);
+          ctx.fillStyle = col('--pl-rec-label-bg');
+          ctx.beginPath();
+          ctx.roundRect(x1 + 2, ly - 10, tw + 7, 13, 3);
+          ctx.fill();
+          ctx.fillStyle = ghost;
+          ctx.fillText(takeMark.label, x1 + 5, ly);
         }
       }
     }
@@ -1567,7 +1624,7 @@ export function Playlist() {
           } else {
             store.dispatch(
               { type: 'patchClips', patches: [{ id: hit.clip.id, muted: !hit.clip.muted }] },
-              { label: hit.clip.muted ? 'Activar clip' : 'Mutear clip' },
+              { label: hit.clip.muted ? 'Activar clip' : 'Silenciar clip' },
             );
           }
         }
@@ -2287,7 +2344,7 @@ export function Playlist() {
       toggleMute: () =>
         store.dispatch(
           { type: 'patchClips', patches: [{ id: menuClip.id, muted: !menuClip.muted }] },
-          { label: menuClip.muted ? 'Activar clip' : 'Mutear clip' },
+          { label: menuClip.muted ? 'Activar clip' : 'Silenciar clip' },
         ),
     });
     clipMenuView = (
@@ -2442,7 +2499,7 @@ export function Playlist() {
               <button
                 className="pl-add"
                 onClick={toggleSelectionMuted}
-                title="Mutear o activar la selección (M)"
+                title="Silenciar o activar la selección (M)"
               >
                 Mute
               </button>
@@ -2697,7 +2754,7 @@ export function Playlist() {
               <span>
                 Arrastra aquí tu beat o cualquier audio, o tráelo con Importar audio (Ctrl+I).
                 <br />
-                Para grabar encima: R o el botón ● del transporte.
+                Para grabar encima: Alt+R o el botón ● del transporte.
               </span>
               <button className="pl-add" onClick={() => void importAudioToPlaylist()}>
                 Importar audio…
@@ -2852,7 +2909,7 @@ interface TrackHeaderProps {
 
 /** Tooltip del punto de armado. */
 const ARM_TITLES: Record<ArmState, string> = {
-  destino: 'La próxima toma cae en esta pista (R o ● para grabar)',
+  destino: 'La próxima toma cae en esta pista (Alt+R o ● para grabar)',
   armada: 'Tiene una entrada armada · clic: que la próxima toma caiga aquí',
   libre: 'Clic: que la próxima toma caiga en esta pista',
 };
@@ -2911,12 +2968,12 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   const untranscribed = audioSamples.filter((id) => !project.transcripts[id]).length;
   const isPrompterSource = project.prompterTrackId === track.id;
 
-  // El teleprompter lee de UNA pista: elegirla es un comando (viaja en el
+  // El Apuntador de letras lee de UNA pista: elegirla es un comando (viaja en el
   // .orbit y tiene undo), y abrir la ventana va con ello porque nadie elige
-  // la pista del teleprompter para no mirarlo.
+  // la pista del Apuntador de letras para no mirarlo.
   const readInPrompter = () => {
     if (!isPrompterSource) {
-      store.dispatch({ type: 'setPrompterTrack', trackId: track.id }, { label: `Teleprompter: «${track.name}»` });
+      store.dispatch({ type: 'setPrompterTrack', trackId: track.id }, { label: `Apuntador de letras: «${track.name}»` });
     }
     useUiStore.getState().openWindow('prompter');
   };
@@ -3090,7 +3147,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       ) : (
         <button
           className="pl-track-name"
-          title="Doble clic para renombrar · clic derecho: menú de pista · arrástrala al Teleprompter para leer su letra"
+          title="Doble clic para renombrar · clic derecho: menú de pista · arrástrala al Apuntador de letras para leer su letra"
           onDoubleClick={() => setEditing(true)}
           draggable
           onDragStart={(e) => {
@@ -3171,9 +3228,10 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
         >
           <div className="pl-take-title">Tomas de «{track.name}»</div>
           {takes.map((row) => {
-            const sampleName = row.clip.sampleId
-              ? project.samples[row.clip.sampleId]?.name
-              : undefined;
+            const sampleRef = row.clip.sampleId ? project.samples[row.clip.sampleId] : undefined;
+            const sampleName = sampleRef?.name;
+            // La hora ya no va en el nombre («Voz · toma 3»): va aquí.
+            const clock = sampleRef ? takeClockFromPath(sampleRef.path) : null;
             const renaming = takeRename?.clipId === row.clip.id;
             return (
             <div key={row.clip.id} className={`pl-take-row${row.active ? ' on' : ''}`}>
@@ -3202,7 +3260,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
                   onClick={() => activateTake(row.clip.id)}
                 >
                   <b>Toma {row.number} de {lanes}</b>
-                  {sampleName && <span className="pl-take-name" title={sampleName}>{sampleName}</span>}
+                  {sampleName && <span className="pl-take-name" title={clock ? `${sampleName} · grabada a las ${clock}` : sampleName}>{sampleName}</span>}
                   <span>Compás {Math.floor(row.clip.start / barLen) + 1}</span>
                   <span>{row.clip.length.toFixed(1)} beats</span>
                   <em>{row.active ? 'Sonando' : 'Usar esta toma'}</em>
@@ -3375,7 +3433,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
             title={
               audioSamples.length === 0
                 ? 'Esta pista no tiene audio que transcribir'
-                : 'Saca la letra de sus audios con el tiempo de cada palabra (IA local) y la abre en el teleprompter'
+                : 'Saca la letra de sus audios con el tiempo de cada palabra (IA local) y la abre en el Apuntador de letras'
             }
             onClick={() => {
               setMenu(null);
@@ -3387,13 +3445,13 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           </button>
           <button
             className="param-menu-item"
-            title="El teleprompter lee la letra de esta pista, al ritmo de donde están sus clips"
+            title="El Apuntador de letras lee la letra de esta pista, al ritmo de donde están sus clips"
             onClick={() => {
               setMenu(null);
               readInPrompter();
             }}
           >
-            {isPrompterSource ? 'Abrir el teleprompter' : 'Leer en el teleprompter'}
+            {isPrompterSource ? 'Abrir el Apuntador de letras' : 'Leer en el Apuntador de letras'}
           </button>
           <button
             className="param-menu-item"

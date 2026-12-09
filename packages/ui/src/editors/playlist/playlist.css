@@ -31,6 +31,10 @@
   --pl-rec-ghost: rgba(230, 90, 90, 0.85);
   --pl-rec-preroll: rgba(230, 90, 90, 0.1);
   --pl-rec-punch: rgba(230, 90, 90, 0.07);
+  /* Fondo de la etiqueta «Próxima toma», para que ningún clip la tape. */
+  --pl-rec-label-bg: rgba(23, 25, 29, 0.92);
+  /* Borde de una pila de tomas (las versiones de lo mismo). */
+  --pl-take-stack: rgba(232, 233, 236, 0.35);
 }
 
 html[data-theme='light'] .playlist {
@@ -49,6 +53,8 @@ html[data-theme='light'] .playlist {
   --pl-rec-ghost: rgba(200, 54, 54, 0.9);
   --pl-rec-preroll: rgba(200, 54, 54, 0.09);
   --pl-rec-punch: rgba(200, 54, 54, 0.06);
+  --pl-rec-label-bg: rgba(247, 248, 250, 0.94);
+  --pl-take-stack: rgba(23, 24, 28, 0.35);
 }
 
 html[data-theme='acrylic'] .playlist {
@@ -67,6 +73,8 @@ html[data-theme='acrylic'] .playlist {
   --pl-rec-ghost: rgba(240, 110, 110, 0.9);
   --pl-rec-preroll: rgba(240, 110, 110, 0.12);
   --pl-rec-punch: rgba(240, 110, 110, 0.08);
+  --pl-rec-label-bg: rgba(16, 17, 21, 0.85);
+  --pl-take-stack: rgba(232, 233, 236, 0.4);
 }
 
 /* ── Toolbar ── */
