@@ -20,11 +20,35 @@
 
 import { entityProblem } from './entity-schema';
 import { nullPool } from './entity-id';
-import { SCALES } from './notes';
-import type { Clip, Id, Project, ProjectKey, ProjectKeySource, VocalTune } from './types';
+import { KEY_ROOT_NAMES, SCALES } from './notes';
+import { AUTOTUNE_SCALES, type Clip, type EffectSlot, type Id, type Project, type ProjectKey, type ProjectKeySource, type VocalTune } from './types';
 
-/** Nombres de nota en español, índice = clase de altura. */
-export const KEY_ROOT_NAMES = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'] as const;
+
+/**
+ * Tónica y escala del Autotune (perillas `root` y `scale` del efecto
+ * `autotune`) para una tonalidad del tema. Sin tonalidad, La menor natural: la
+ * más común del flujo y la de fábrica del efecto (`EFFECT_PARAMS.autotune`).
+ * Una escala del modelo que el Autotune no tiene cae a la más parecida: menor
+ * natural para las de color menor, mayor para el resto.
+ */
+export function autotuneKeyParams(key: ProjectKey | null | undefined): { root: number; scale: number } {
+  if (!key) return { root: 9, scale: 2 };
+  const index = (AUTOTUNE_SCALES as readonly string[]).indexOf(key.scale);
+  const scale = index >= 0 ? index : /menor|frigio|d[oó]rico|blues|pent\. menor/i.test(key.scale) ? 2 : 1;
+  return { root: ((key.root % 12) + 12) % 12, scale };
+}
+
+/**
+ * ¿Este Autotune sigue la tonalidad `key` del tema? Sí cuando su tónica y su
+ * escala son las que `autotuneKeyParams(key)` le daría. Si el usuario le forzó
+ * otra a mano (o lo dejó en Cromática), tiene tonalidad propia y `setProjectKey`
+ * no se la toca. Una perilla ausente cuenta con su valor de fábrica.
+ */
+export function autotuneFollowsKey(slot: EffectSlot, key: ProjectKey | null | undefined): boolean {
+  if (slot.kind !== 'autotune') return false;
+  const want = autotuneKeyParams(key);
+  return (slot.params['root'] ?? 9) === want.root && (slot.params['scale'] ?? 2) === want.scale;
+}
 
 /** Clases de altura (0..11, absolutas) que permite una tonalidad. */
 export function projectKeyPitchClasses(key: ProjectKey): number[] {

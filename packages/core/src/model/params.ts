@@ -5,6 +5,7 @@
  */
 
 import { AUTOTUNE_SCALES, type EffectKind, type InstrumentKind } from './types';
+import { KEY_ROOT_NAMES } from './notes';
 
 export interface ParamSpec {
   /** Clave en `params`. */
@@ -69,7 +70,7 @@ export const INSTRUMENT_PARAMS: Record<InstrumentKind, ParamSpec[]> = {
     p('cutoff', 'Cutoff', 200, 18000, 8000, { unit: 'Hz', curve: 'exp' }),
     p('attack', 'Attack', 0.001, 2, 0.01, { unit: 's', curve: 'exp' }),
     p('release', 'Release', 0.01, 4, 0.4, { unit: 's', curve: 'exp' }),
-    p('width', 'Width', 0, 1, 0.8),
+    p('width', 'Anchura', 0, 1, 0.8),
     p('octave', 'Octave', -2, 2, 0),
   ],
   fm: [
@@ -96,7 +97,7 @@ export const INSTRUMENT_PARAMS: Record<InstrumentKind, ParamSpec[]> = {
     p('attack', 'Attack', 0, 1, 0.5),
     p('release', 'Release', 0, 1, 0.5),
     p('drive', 'Drive', 0, 1, 0),
-    p('width', 'Width', 0, 1, 0.5),
+    p('width', 'Anchura', 0, 1, 0.5),
     p('macro1', 'Macro 1', 0, 1, 0.5),
     p('macro2', 'Macro 2', 0, 1, 0.5),
   ],
@@ -182,7 +183,7 @@ export const INSTRUMENT_PARAMS: Record<InstrumentKind, ParamSpec[]> = {
     p('drive', 'Drive', 0, 1, 0),
     p('bass', 'Graves', -12, 12, 0, { unit: 'dB' }),
     p('treble', 'Agudos', -12, 12, 0, { unit: 'dB' }),
-    p('width', 'Width', 0, 2, 1),
+    p('width', 'Anchura', 0, 2, 1),
     p('velSens', 'Vel', 0, 1, 0.6),
     // Macros del preset (la etiqueta la pone el preset cargado)
     p('macro1', 'Macro 1', 0, 1, 0.5),
@@ -221,12 +222,12 @@ export const DRUM_MAP: Record<number, string> = {
 export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
   eq: [
     p('hpFreq', 'HP', 20, 1000, 20, { unit: 'Hz', curve: 'exp' }),
-    p('lowGain', 'Low', -18, 18, 0, { unit: 'dB' }),
+    p('lowGain', 'Graves', -18, 18, 0, { unit: 'dB' }),
     p('lowFreq', 'LowF', 40, 600, 120, { unit: 'Hz', curve: 'exp' }),
-    p('midGain', 'Mid', -18, 18, 0, { unit: 'dB' }),
+    p('midGain', 'Medios', -18, 18, 0, { unit: 'dB' }),
     p('midFreq', 'MidF', 200, 8000, 1000, { unit: 'Hz', curve: 'exp' }),
     p('midQ', 'Q', 0.3, 8, 1),
-    p('highGain', 'High', -18, 18, 0, { unit: 'dB' }),
+    p('highGain', 'Agudos', -18, 18, 0, { unit: 'dB' }),
     p('highFreq', 'HighF', 1500, 16000, 6000, { unit: 'Hz', curve: 'exp' }),
     p('lpFreq', 'LP', 1000, 20000, 20000, { unit: 'Hz', curve: 'exp' }),
   ],
@@ -249,7 +250,7 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
   reverb: [
     p('size', 'Size', 0, 1, 0.6),
     p('damp', 'Damp', 0, 1, 0.4),
-    p('width', 'Width', 0, 1, 1),
+    p('width', 'Anchura', 0, 1, 1),
     p('predelay', 'PreDelay', 0, 0.2, 0.02, { unit: 's' }),
   ],
   // Reverb por convolución: la IR es sintética y se regenera al cambiar
@@ -259,7 +260,7 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('decay', 'Decay', 0.2, 8, 1.8, { unit: 's', curve: 'exp', static: true }),
     p('damp', 'Damp', 0, 1, 0.45, { static: true }),
     p('predelay', 'PreDelay', 0, 0.25, 0.02, { unit: 's' }),
-    p('width', 'Width', 0, 1, 1),
+    p('width', 'Anchura', 0, 1, 1),
   ],
   vinyl: [
     p('crackle', 'Crackle', 0, 1, 0.35),
@@ -316,7 +317,7 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('release', 'Release', 0.01, 1, 0.1, { unit: 's', curve: 'exp' }),
   ],
   stereo: [
-    p('width', 'Width', 0, 2, 1),
+    p('width', 'Anchura', 0, 2, 1),
     p('gain', 'Gain', 0, 2, 1),
     p('monoBelow', 'MonoBelow', 0, 500, 110, { unit: 'Hz' }),
   ],
@@ -324,9 +325,7 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
   // Afinación en tiempo real (dsp/autotune.ts): detector de tono + corrección
   // a la escala. `speed` 0 ms es el salto duro del trap; 40-80 ms, natural.
   autotune: [
-    p('root', 'Tónica', 0, 11, 9, {
-      options: ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'],
-    }),
+    p('root', 'Tónica', 0, 11, 9, { options: [...KEY_ROOT_NAMES] }),
     p('scale', 'Escala', 0, AUTOTUNE_SCALES.length - 1, 2, { options: [...AUTOTUNE_SCALES] }),
     p('speed', 'Velocidad', 0, 400, 0, { unit: 'ms' }),
     p('amount', 'Cantidad', 0, 1, 1),

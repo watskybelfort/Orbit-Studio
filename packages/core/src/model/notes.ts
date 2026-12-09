@@ -20,7 +20,32 @@ export function noteToMidi(name: string): number {
   return semitone + octave * 12; // C5=60: octava 5 → 60
 }
 
-/** MIDI → nombre (convención FL: 60 = C5). */
+/**
+ * Nombres de nota de la INTERFAZ, en español; índice = clase de altura (0 = Do).
+ * Es la única lista: la tonalidad («Re menor»), el selector de tónica del Piano
+ * Roll, el teclado, el Autotune y los avisos salen de aquí. Los nombres con
+ * letra (`midiToNote`, «C5») quedan para lo que se escribe y se lee como dato
+ * —la API de Claude, los tags de librería, el MIDI—, no para leer en pantalla.
+ * La decisión está escrita en `packages/ui/src/shell/glossary.ts`.
+ */
+export const KEY_ROOT_NAMES = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'] as const;
+
+/** «Re», «Sib»: la tónica por su clase de altura (cualquier entero, se pliega a 0..11). */
+export function keyRootName(root: number): string {
+  return KEY_ROOT_NAMES[((Math.round(root) % 12) + 12) % 12]!;
+}
+
+/** «Re menor», «Sib mayor»: una tonalidad detectada (tónica + modo) como se lee en la interfaz. */
+export function spanishKeyName(root: number, mode: 'major' | 'minor'): string {
+  return `${keyRootName(root)} ${mode === 'minor' ? 'menor' : 'mayor'}`;
+}
+
+/** MIDI → nombre en español para la interfaz, con la octava de FL (60 = Do5). */
+export function midiNoteName(midi: number): string {
+  return `${keyRootName(midi)}${Math.floor(midi / 12)}`;
+}
+
+/** MIDI → nombre (convención FL: 60 = C5). Para datos; en pantalla, `midiNoteName`. */
 export function midiToNote(midi: number): string {
   const semitone = ((midi % 12) + 12) % 12;
   const octave = Math.floor(midi / 12);
