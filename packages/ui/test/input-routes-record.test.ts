@@ -205,6 +205,9 @@ describe('sin enrutado declarado: una toma, un micro', () => {
 
   it('la segunda toma de la misma entrada se apila en otro carril y la pista crece', async () => {
     const { app, recorder } = await rig(2);
+    // Apilar es el modo «Nueva toma encima», explícito: el de por defecto
+    // («continuar») pone cada línea después de la anterior (record-plan.test.ts).
+    recorder.useRecorderStore.setState({ mode: 'toma' });
 
     const recordOnce = async () => {
       await recorder.toggleRecording();
@@ -233,7 +236,7 @@ describe('sin enrutado declarado: una toma, un micro', () => {
     expect(app.store.project.playlistTracks[trackId]!.height).toBeGreaterThanOrEqual(3 * 30);
   });
 
-  it('al reabrir, una toma que se pisa en el mismo tramo se apila en SU pista', async () => {
+  it('al reabrir, una toma vieja en otra pista no se mutea: Rec va a «Voz»', async () => {
     const { app, recorder } = await rig(2);
     const track = Object.values(app.store.project.playlistTracks)[0]!;
     app.store.dispatch({
@@ -256,9 +259,9 @@ describe('sin enrutado declarado: una toma, un micro', () => {
     const clips = Object.values(app.store.project.clips);
     expect(clips).toHaveLength(2);
     const nueva = clips.find((c) => c.id !== 'toma-vieja')!;
-    expect(nueva.playlistTrackId).toBe(track.id);
-    expect(nueva.lane ?? 0).toBe(1);
-    expect(clips.find((c) => c.id === 'toma-vieja')!.muted).toBe(true);
+    expect(app.store.project.playlistTracks[nueva.playlistTrackId]!.name).toBe('Voz');
+    expect(nueva.lane ?? 0).toBe(0);
+    expect(clips.find((c) => c.id === 'toma-vieja')!.muted).toBe(false);
   });
 
   it('con loop, la toma se parte en cada vuelta', async () => {

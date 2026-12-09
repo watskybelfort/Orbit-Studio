@@ -24,7 +24,6 @@ import {
   armedInputRoutes,
   beatsInBar,
   meterBeatUnit,
-  createPlaylistTrack,
   newId,
   type Clip,
   type Command,
@@ -48,7 +47,7 @@ import {
   useInputMonitorStore,
 } from './input-monitor';
 import { getLatencyCompensationSamples, useLatencyCalibrationStore } from './latency-calibration';
-import { latencyBeats, placeRecordedClip } from './input-latency';
+import { latencyBeats, placePrerollClip } from './input-latency';
 import { peakOf, takeClipWarning } from './capture-peak';
 import {
   discardRecordingJournal,
@@ -57,17 +56,33 @@ import {
   startRecordingJournal,
 } from './recording-journal';
 import { collectWorkletSamples, noteRecordingWritten, withPinnedSamples } from './sample-gc';
-import { heightForTakeLanes, recordedTakeSegments } from './take-stack';
+import { classifyOverlap, heightForTakeLanes, recordedTakeSegments, type OverlapDecision, type OverlapPolicy } from './take-stack';
 import { framesToBeats, LivePeaks, liveTakeClips, type LiveTakeClip } from './live-take';
 import { useUiStore } from './ui';
+import {
+  DEFAULT_RECORD_PREFS,
+  describeTakeStart,
+  nextRecordMode,
+  parseRecordPrefs,
+  planNextTake,
+  RECORD_PREFS_KEY,
+  resolveRecordTarget,
+  routeKey,
+  type NextTake,
+  type RecordGrid,
+  type RecordMode,
+  type RecordPrefs,
+  type RecordTarget,
+  type Span,
+} from './record-plan';
+import { voicedEndFrames, voicedOnsetFrame } from './take-trim';
+import { planVocalSetup } from './vocal';
 
 export type RecorderPhase = 'idle' | 'countin' | 'recording' | 'saving';
 
-interface RecorderState {
+interface RecorderState extends RecordPrefs {
   phase: RecorderPhase;
   error: string | null;
-  /** Compases de cuenta atrás antes de grabar (0 = sin cuenta). */
-  countInBars: number;
   /** Beats que faltan durante la cuenta (para el rótulo del botón: 4·3·2·1). */
   countdown: number;
   /** Tomas no insertadas o guardados fallidos de una sesión anterior. */
@@ -77,13 +92,81 @@ interface RecorderState {
 }
 
 export const useRecorderStore = create<RecorderState>(() => ({
+  ...DEFAULT_RECORD_PREFS,
   phase: 'idle',
   error: null,
-  countInBars: 1,
   countdown: 0,
   recoveryNotice: null,
   notice: null,
 }));
+
+// ── Preferencias persistentes (modo, rejilla, pre-roll, clic, recorte) ────
+
+/** El usuario tocó una preferencia antes de que terminara de leerse el archivo. */
+let prefsTouched = false;
+
+function savePrefs(): void {
+  const s = useRecorderStore.getState();
+  const payload: RecordPrefs = {
+    mode: s.mode, grid: s.grid, countInBars: s.countInBars,
+    clickInCountIn: s.clickInCountIn, trimSilence: s.trimSilence,
+  };
+  const api = typeof window !== 'undefined' ? window.orbit : undefined;
+  void api?.settings?.set?.({ [RECORD_PREFS_KEY]: payload })?.catch(() => undefined);
+}
+
+function setPrefs(patch: Partial<RecordPrefs>): void {
+  prefsTouched = true;
+  useRecorderStore.setState(patch);
+  savePrefs();
+}
+
+/**
+ * Lee las preferencias guardadas. Solo aplica lo válido y lo que no se tocó ya.
+ * Se lanza sola una vez al cargar el módulo (ver el final del archivo); se
+ * exporta para releerlas a mano.
+ */
+export async function loadRecorderPrefs(): Promise<void> {
+  try {
+    const api = typeof window !== 'undefined' ? window.orbit : undefined;
+    const all = await api?.settings?.get?.();
+    if (prefsTouched || !all) return;
+    const parsed = parseRecordPrefs(all[RECORD_PREFS_KEY]);
+    if (Object.keys(parsed).length > 0) useRecorderStore.setState(parsed);
+  } catch {
+    // Sin ajustes legibles se queda lo de fábrica.
+  }
+}
+
+/** Modo de grabación: seguir después de lo último, nueva toma encima o desde el cursor. */
+export function setRecordMode(mode: RecordMode): void {
+  setPrefs({ mode });
+}
+
+/** Pasa al modo siguiente del ciclo (para un atajo o el glifo del botón). */
+export function cycleRecordMode(): void {
+  setPrefs({ mode: nextRecordMode(useRecorderStore.getState().mode) });
+}
+
+/** Rejilla a la que se redondea el inicio en modo «seguir después». */
+export function setRecordGrid(grid: RecordGrid): void {
+  setPrefs({ grid });
+}
+
+/** Compases de pre-roll: 0, 1 o 2. */
+export function setCountInBars(bars: number): void {
+  setPrefs({ countInBars: Math.min(2, Math.max(0, Math.round(bars))) });
+}
+
+/** ¿Suena el clic del metrónomo en el pre-roll? */
+export function setClickInCountIn(on: boolean): void {
+  setPrefs({ clickInCountIn: on });
+}
+
+/** Recortar el silencio final de las tomas (no destructivo). */
+export function setTrimSilence(on: boolean): void {
+  setPrefs({ trimSilence: on });
+}
 
 export function dismissRecorderRecovery(): void {
   useRecorderStore.setState({ recoveryNotice: null });
@@ -100,14 +183,15 @@ export function dismissRecorderError(): void {
 /** Cambia la cuenta atrás: 0 (sin cuenta) → 1 → 2 compases. */
 export function cycleCountIn(): void {
   const bars = useRecorderStore.getState().countInBars;
-  useRecorderStore.setState({ countInBars: bars >= 2 ? 0 : bars + 1 });
+  setCountInBars(bars >= 2 ? 0 : bars + 1);
 }
 
 /**
- * Pista donde cayó la última toma DE CADA ENTRADA: la siguiente se apila ahí
- * en otro carril. Va por ruta y no global porque con dos micros a la vez cada
- * uno tiene su propia pila de tomas — apilar la guitarra encima de la voz
- * sería comping entre cosas distintas.
+ * Pista donde cayó la última toma DE CADA ENTRADA: la siguiente vuelve a esa
+ * pista (paso «memoria» de `resolveRecordTarget`), y ahí `classifyOverlap`
+ * decide si continúa en el carril 0 o se apila como otra versión. Va por ruta
+ * y no global porque con dos micros a la vez cada uno tiene su propia pista —
+ * apilar la guitarra encima de la voz sería comping entre cosas distintas.
  *
  * La clave es el id de la ruta; la entrada implícita (sin enrutado declarado)
  * usa la cadena vacía, o sea el comportamiento de siempre.
@@ -124,7 +208,23 @@ interface RecordingSession {
   tempo: number;
   rate: number;
   latency: number;
+  /** Beat donde entra la toma (lo planeó `record-plan.ts`). */
   start: number;
+  /**
+   * Beat del transporte donde empezó la CAPTURA. Con pre-roll es antes de
+   * `start`: lo cantado en la cuenta (la anacrusa) también se graba.
+   */
+  captureStart: number;
+  /** Cómo se tratan los solapes al guardar (ver `classifyOverlap`). */
+  policy: OverlapPolicy;
+  /** Modo toma sin loop: la captura se para sola en `punch.end`. */
+  punch: Span | null;
+  /** Recortar la cola de silencio al guardar. */
+  trimSilence: boolean;
+  /** Entradas que graban a la vez (para elegir pista). */
+  armedCount: number;
+  /** Índice de la entrada principal (la «voz» de la grabación). */
+  primaryIndex: number;
   /** El monitor ya abierto o pendiente se toma prestado: no se cierra. */
   ownsInput: boolean;
   inputGeneration: number;
@@ -156,7 +256,7 @@ interface TakeBuffer {
    * el único momento en que el usuario ya está esperando su WAV.
    */
   peak: number;
-  /** Carril de comping que le tocó al colocarla (lo pone `placeTake`). */
+  /** Carril de comping que le tocó al colocarla (lo pone `placeOnTrack` al guardar). */
   lane?: number;
   /** Forma de onda resumida para pintar la toma en la Playlist mientras se graba. */
   live: LivePeaks;
@@ -380,41 +480,58 @@ async function waitCountIn(bars: number, beatsPerBar: number, unit: number, targ
 }
 
 /**
- * Cuenta atrás antes de grabar: el transporte arranca un par de compases
-
- * antes con el metrónomo puesto y la toma empieza EXACTA en el beat donde
- * estaba el caret, que es donde el usuario quería empezar a cantar.
+ * Pre-roll antes de grabar: el transporte arranca en `from` (uno o dos
+ * compases antes) y la toma entra EXACTA en `target`, el beat que planeó
+ * `record-plan.ts` —tras lo último de la pista, en el cursor o en la región de
+ * la toma—.
+ *
+ * La captura empieza YA en el pre-roll, justo después de la orden de play:
+ * lo cantado en la cuenta no se pierde, y una anacrusa (entrar medio beat
+ * antes del 1, lo normal en rap) queda dentro de la toma. Que `startCapture`
+ * vaya pegado a la orden de play, en la misma tarea, es lo que fija el beat del
+ * audio en t=0: los dos mensajes llegan al kernel en el mismo bloque.
+ *
+ * `click` decide si el metrónomo suena en el pre-roll; sin clic solo suena el
+ * proyecto (voz sobre un beat de trap: el clic encima del hi-hat estorba).
  */
-async function runCountIn(bars: number, target: number, take: RecordingSession): Promise<number | null> {
-  const beatsPerBar = beatsInBar(store.project.timeSig);
+async function runCountIn(bars: number, from: number, target: number, take: RecordingSession, click: boolean): Promise<number | null> {
   const unit = meterBeatUnit(store.project.timeSig);
-  const from = Math.max(0, target - bars * beatsPerBar);
   const wasMetronome = useUiStore.getState().metronome;
   cancelCountIn = false;
 
   // Grabando desde el compás 1 no hay sitio ANTES para el pre-roll: `from` se
   // recorta a 0, que ya es `target`, y la condición de salida del bucle se
   // cumplía en la primera vuelta — la cuenta atrás no contaba nada y la
-  // grabación entraba al instante. Y es el caso más normal de todos: arrancar
-  // la app, o darle a Stop, deja el caret justo ahí. Sin sitio por delante, la
-  // cuenta se hace con el transporte PARADO y el metrónomo puesto.
+  // grabación entraba al instante. Sin sitio por delante, la cuenta se hace
+  // con el transporte PARADO y el clic del kernel (no hay beat que oír, así
+  // que el clic se mantiene aunque `click` sea falso).
   if (target - from <= 1e-6) {
-    return waitCountIn(bars, beatsPerBar, unit, target, take);
+    return waitCountIn(bars, beatsInBar(store.project.timeSig), unit, target, take);
   }
+  const span = target - from;
 
-  useUiStore.setState({ metronome: true, positionBeats: from });
-  engine.setMetronome(true);
+  if (click) {
+    useUiStore.setState({ metronome: true });
+    engine.setMetronome(true);
+  }
+  useUiStore.setState({ positionBeats: from });
   engine.seek(from);
-  useRecorderStore.setState({ phase: 'countin', countdown: bars * beatsPerBar / unit, error: null });
+  useRecorderStore.setState({ phase: 'countin', countdown: span / unit, error: null });
 
   const pendingPlay = play(() => ownsRecorder(take));
   const request = playbackRequestVersion();
   await pendingPlay;
+  // La captura arranca con la orden de play (ver arriba): el audio en t=0 es
+  // el beat `from`.
+  if (ownsRecorder(take) && playbackRequestVersion() === request && !cancelCountIn) {
+    take.captureStart = from;
+    startCapture();
+  }
   const deadline = performance.now() + 1500;
   // Plazo de la cuenta ENTERA. Si el loop no contiene el target, `currentBeat`
   // nunca llega y este bucle no terminaba: se quedaba con el micro abierto y la
   // fase en `countin` hasta que el usuario cancelaba.
-  const hardDeadline = performance.now() + (bars * beatsPerBar * 60_000) / Math.max(1, take.tempo) + 5000;
+  const hardDeadline = performance.now() + (span * 60_000) / Math.max(1, take.tempo) + 5000;
   let acknowledged = false;
 
   while (!cancelCountIn && ownsRecorder(take)) {
@@ -445,19 +562,19 @@ async function runCountIn(bars: number, target: number, take: RecordingSession):
     // La cuenta se enseña en BEATS (4·3·2·1), igual que la del kernel. Tope
     // arriba: el primer frame de medidores puede llegar con la posición vieja
     // y la cuenta arrancaría con un beat de más.
-    const left = Math.min(bars * beatsPerBar / unit, Math.max(1, Math.ceil((target - beat) / unit)));
+    const left = Math.min(span / unit, Math.max(1, Math.ceil((target - beat) / unit)));
 
     if (left !== useRecorderStore.getState().countdown) {
       useRecorderStore.setState({ countdown: left });
     }
-    // Fino en el último tramo: el `beginCapture` tiene que caer EN el downbeat.
-    // A 25 ms se entraba hasta un cuarto de beat tarde y se comía el ataque de
-    // la primera palabra; a 2 ms el error baja al orden de un bloque de audio.
+    // Fino en el último tramo: la fase pasa a `recording` EN el downbeat. La
+    // captura ya corre desde el pre-roll, así que esto ya no decide dónde
+    // empieza el audio —lo fija `captureStart`—, solo cuándo lo ve el usuario.
     await new Promise((r) => setTimeout(r, target - beat < 0.1 ? 2 : 25));
   }
 
   if (!ownsRecorder(take)) return null;
-  if (!wasMetronome) {
+  if (click && !wasMetronome) {
     useUiStore.setState({ metronome: false });
     engine.setMetronome(false);
   }
@@ -492,13 +609,14 @@ async function startRecording(): Promise<void> {
   }
   starting = true;
   // Un aviso de la toma anterior no describe a esta. Se limpia al ARRANCAR y
-  // no en `beginCapture`, que pisa el aviso de «la toma empieza en el loop».
+  // no en `enterRecording`, que pisa el aviso de «la toma empieza en el loop».
   useRecorderStore.setState({ notice: null });
   const project = store.project;
   const take: RecordingSession = {
     epoch: store.historyEpoch, projectId: project.id, title: project.meta.title,
     arrangementId: project.activeArrangementId, tempo: project.tempo,
-    rate: engine.sampleRate, latency: getLatencyCompensationSamples(), start: 0,
+    rate: engine.sampleRate, latency: getLatencyCompensationSamples(), start: 0, captureStart: 0,
+    policy: 'cursor', punch: null, trimSilence: useRecorderStore.getState().trimSilence, armedCount: 1, primaryIndex: 0,
     ownsInput: false, inputGeneration: -1, cancelled: false,
     metronome: useUiStore.getState().metronome,
     loop: useUiStore.getState().loopRegion,
@@ -509,15 +627,18 @@ async function startRecording(): Promise<void> {
     take.cancelled = true;
     take.unsubscribe();
     if (session !== take) return;
-    if (useRecorderStore.getState().phase === 'countin') {
+    const inCount = useRecorderStore.getState().phase === 'countin';
+    if (inCount) {
       cancelCountIn = true;
       engine.cancelCountIn();
       stopPlayback();
       useUiStore.setState({ metronome: take.metronome });
       engine.setMetronome(take.metronome);
+      // Lo capturado en el pre-roll no es una toma: se tira, no se guarda.
+      if (capturing) discardRecordingJournal();
     }
     // Cortar AHORA evita que los120ms de cola o el kernel de B entren en A.
-    if (capturing || take.stopping) void stopRecording(take, true);
+    if (!inCount && (capturing || take.stopping)) void stopRecording(take, true);
     else releaseInput(take);
     session = null;
     starting = false;
@@ -559,49 +680,83 @@ async function startRecording(): Promise<void> {
     }
     takes = armed.map(({ index, route }) => ({ index, route, left: [], right: [], total: 0, peak: 0, live: new LivePeaks() }));
     primaryRoute = takes[0]!.index;
-    // Rodando, la posición buena es la extrapolada: la del store viene del
-    // último frame de medidores y puede ir hasta 46 ms por detrás.
-    let startBeat = useUiStore.getState().playing
-      ? currentBeat()
-      : useUiStore.getState().positionBeats;
+    take.armedCount = armed.length;
+    take.primaryIndex = primaryRoute;
+    /*
+     * Dónde entra la toma lo decide `record-plan.ts`, la MISMA función que
+     * pinta la marca de «próxima toma» en la Playlist: tras lo último de la
+     * pista (por defecto), encima del último tramo (modo toma) o en el cursor.
+     * Rodando, la posición buena es la extrapolada: la del store viene del
+     * último frame de medidores y puede ir hasta 46 ms por detrás.
+     */
+    const ui = useUiStore.getState();
+    const playing = ui.playing;
+    const prefs = useRecorderStore.getState();
+    const plan = planNextTake({
+      project: store.project,
+      armed,
+      memory: lastTakeTrackByRoute,
+      vocalPlan: planVocalSetup,
+      prefs,
+      caret: ui.positionBeats,
+      playing,
+      ...(playing ? { currentBeat: currentBeat() } : null),
+      loop: take.loop,
+    })!;
+    const startBeat = plan.start;
+    take.policy = plan.policy;
+    take.punch = plan.punch;
+    take.trimSilence = prefs.trimSilence;
     /*
      * Grabar con loop y el caret FUERA de la región: el kernel envuelve en
      * cuanto arranca, así que la toma nacería en un beat que nunca se alcanza
-     * (y la cuenta atrás esperaba ahí para siempre, con el micro abierto). Se
-     * mueve el caret al inicio del loop, que es donde va a sonar la toma.
+     * (y la cuenta atrás esperaba ahí para siempre, con el micro abierto). El
+     * plan la lleva al inicio del loop, que es donde va a sonar la toma.
      */
-    if (take.loop && take.loop.end > take.loop.start &&
-        (startBeat < take.loop.start || startBeat >= take.loop.end)) {
-      startBeat = take.loop.start;
-      engine.seek(startBeat);
-      useUiStore.setState({ positionBeats: startBeat });
+    if (plan.reason === 'loop' && Math.abs(startBeat - ui.positionBeats) > 1e-9) {
       useRecorderStore.setState({
         notice: 'La toma empieza en el inicio del loop: el caret estaba fuera de la región.',
       });
+    } else if (!playing) {
+      const note = describeTakeStart(store.project, plan, ui.positionBeats);
+      if (note) useRecorderStore.setState({ notice: note });
     }
     take.start = startBeat;
+    take.captureStart = startBeat;
 
-    const bars = useRecorderStore.getState().countInBars;
-    if (bars > 0 && !useUiStore.getState().playing) {      const at = await runCountIn(bars, startBeat, take);
+    const bars = prefs.countInBars;
+    if (bars > 0 && !playing) {
+      const at = await runCountIn(bars, plan.prerollFrom, startBeat, take, prefs.clickInCountIn);
       if (!ownsRecorder(take)) return;
       if (at === null) {
+        if (capturing) discardRecordingJournal();
         releaseInput(take);
         take.unsubscribe();
         session = null;
         starting = false;
         return;
       }
-      // Dónde entra la toma lo dice la cuenta atrás, no `currentBeat()`: ese
-      // sale del último frame de medidores y puede ir por detrás del seek, que
-      // colocaría el clip en el beat equivocado.
-      take.start = at;
-      beginCapture();
+      if (!capturing) {
+        // Cuenta del kernel desde el compás 1 (sin sitio para el pre-roll): la
+        // captura entra al cerrar la cuenta, en el beat que ella dice.
+        take.start = at;
+        take.captureStart = at;
+        startCapture();
+      }
+      enterRecording(take);
       return;
     }
 
-    beginCapture();
+    // Sin cuenta: el transporte arranca donde entra la toma, no donde estaba
+    // el caret (que tras Stop es el compás 1).
+    if (!playing && Math.abs(ui.positionBeats - startBeat) > 1e-9) {
+      engine.seek(startBeat);
+      useUiStore.setState({ positionBeats: startBeat });
+    }
+    startCapture();
+    enterRecording(take);
     // Con el transporte parado, arranca para grabar encima del beat.
-    if (!useUiStore.getState().playing) await play(() => ownsRecorder(take));
+    if (!playing) await play(() => ownsRecorder(take));
   } catch (err) {
     if (ownsRecorder(take)) {
       if (useRecorderStore.getState().phase === 'countin') {
@@ -625,8 +780,12 @@ async function startRecording(): Promise<void> {
   }
 }
 
-/** Le dice al kernel que empiece a mandar la entrada en crudo. */
-function beginCapture(): void {
+/**
+ * Le dice al kernel que empiece a mandar la entrada en crudo. Con pre-roll
+ * esto pasa durante la cuenta (la fase sigue en `countin`): la toma «empieza»
+ * de cara al usuario en `enterRecording`.
+ */
+function startCapture(): void {
   capturing = true;
   // El gancho se engancha AQUÍ y no al cargar el módulo: `engine` viene de
   // `./app`, que a su vez importa esto, y tocarlo mientras se evalúa el módulo
@@ -640,15 +799,44 @@ function beginCapture(): void {
       arrangementId: session.arrangementId,
       tempo: session.tempo,
       sampleRate: session.rate,
-      start: session.start,
+      // El audio en t=0 es el inicio de la CAPTURA (con pre-roll, antes de la
+      // toma): la recuperación lo coloca ahí y no corre nada.
+      start: session.captureStart,
       latency: session.latency,
       loop: session.loop,
       routes: takes.map((take) => ({ index: take.index, name: take.route.name })),
     });
   }
+}
+
+/**
+ * La toma ya cuenta: fase `recording` y, en modo toma sin loop, el vigilante
+ * del punch-out, que para la captura sola al final de la región.
+ */
+function enterRecording(take: RecordingSession): void {
   // Un aviso de la toma anterior no describe a esta (se limpia en
   // `startRecording`, antes de la posible nota del loop).
   useRecorderStore.setState({ phase: 'recording', error: null });
+  if (take.punch && !take.loop) watchPunchOut(take, take.punch.end);
+}
+
+/**
+ * Para la toma al cruzar el punch-out. Mide `currentBeat()` como el bucle del
+ * pre-roll: fino en el último tramo para que el corte caiga en el borde; lo
+ * que se pase unos milisegundos lo recorta el guardado al final de la región.
+ */
+function watchPunchOut(take: RecordingSession, end: number): void {
+  const tick = () => {
+    if (session !== take || !capturing || take.stopping || !ownsRecorder(take)) return;
+    if (useRecorderStore.getState().phase !== 'recording') return;
+    const beat = useUiStore.getState().playing ? currentBeat() : -Infinity;
+    if (beat >= end - 1e-3) {
+      void stopRecording(take);
+      return;
+    }
+    setTimeout(tick, end - beat < 0.25 ? 5 : 20);
+  };
+  setTimeout(tick, 20);
 }
 
 /** Deja de capturar y cierra el micro SI era nuestro. */
@@ -662,111 +850,61 @@ function releaseInput(take: RecordingSession): void {
 }
 
 /**
- * Dónde cae la toma de una ruta y en qué carril.
+ * En qué pista cae la toma de una entrada: `resolveRecordTarget` de
+ * `record-plan.ts`, la misma que pinta la marca de «próxima toma». La ruta que
+ * declara su pista manda; la implícita converge con el botón Voz; y nunca se
+ * reparte por «la primera libre en este tramo» ni nace una «Grabaciones».
  *
- * Es la regla de comping de siempre —la toma nueva se apila encima de la
- * anterior y calla a las que pisa, porque la buena es la última— con dos
- * añadidos que vienen del enrutado:
- *
- * - Una ruta puede DECLARAR su pista (`playlistTrackId`): entonces manda ella,
- *   que es la gracia de "el micro de la voz siempre a la pista de la voz".
- * - `claimed` son las pistas que ya se ha llevado otra toma de ESTA misma
- *   grabación: sin eso, dos micros a la vez caerían los dos en la primera
- *   pista libre, uno encima del otro.
+ * `claimed` son las pistas que ya se llevó otra entrada de ESTA grabación: dos
+ * micros a la vez no pueden caer uno encima del otro.
  */
-function placeTake(
+function takeTarget(
   project: Project,
   take: TakeBuffer,
-  placedStart: number,
-  lengthBeats: number,
-  claimed: Set<Id>,
+  context: RecordingSession,
+  claimed: ReadonlySet<Id>,
+  memory: ReadonlyMap<string, Id>,
+): RecordTarget {
+  return resolveRecordTarget(project, take.route, {
+    arrangementId: context.arrangementId,
+    claimed,
+    memory,
+    primary: take.index === context.primaryIndex,
+    armedCount: context.armedCount,
+    vocalPlan: planVocalSetup,
+  });
+}
+
+/**
+ * Carril y solapes de la toma en su pista (`classifyOverlap`): una versión
+ * alternativa se apila y calla SOLO las tomas de audio que pisa; una
+ * continuación se queda en el carril 0 y se ajusta al hueco. Un patrón no se
+ * mutea nunca.
+ */
+function placeOnTrack(
+  project: Project,
+  trackId: Id,
+  span: Span,
+  policy: OverlapPolicy,
   commands: Command[],
-  arrangementId = project.activeArrangementId,
-  memory: Map<string, Id> = lastTakeTrackByRoute,
-): Id {
-  const clips = Object.values(project.clips);
-  const overlaps = (c: Clip) =>
-    c.start < placedStart + lengthBeats && c.start + c.length > placedStart;
-  const routeKey = take.route.routeId ?? '';
-
-  const declared = take.route.playlistTrackId
-    ? project.playlistTracks[take.route.playlistTrackId]
-    : undefined;
-  const previousId = declared ? declared.id : memory.get(routeKey);
-  let previous = previousId ? project.playlistTracks[previousId] : undefined;
-  /*
-   * Sin memoria de sesión (la app se acaba de abrir, o el proyecto viene de
-   * otro lado) pero con una toma ya puesta en ese tramo: se apila ENCIMA de
-   * ella. Antes se caía a la primera pista libre, que al reabrir un proyecto de
-   * voz mandaba la segunda toma a «Dobles» o a una pista vacía, partiendo el
-   * comping en dos. La ruta declarada sigue mandando; esto es solo el fallback
-   * cuando no la hay.
-   */
-  if (!previous) {
-    const hit = clips.find(
-      (c) =>
-        c.kind === 'audio' &&
-        overlaps(c) &&
-        project.playlistTracks[c.playlistTrackId]?.arrangementId === arrangementId,
-    );
-    if (hit) previous = project.playlistTracks[hit.playlistTrackId];
+): OverlapDecision {
+  const existing = Object.values(project.clips).filter((clip) => clip.playlistTrackId === trackId);
+  const decision = classifyOverlap(span, existing, policy);
+  if (decision.mute.length > 0) {
+    commands.push({ type: 'patchClips', patches: decision.mute.map((id) => ({ id, muted: true })) });
   }
-  const previousTakes =
-    previous && previous.arrangementId === arrangementId
-      ? clips.filter((c) => c.playlistTrackId === previous.id && overlaps(c))
-      : [];
+  return decision;
+}
 
-  // Sobre la pista declarada se apila SIEMPRE, aunque esté vacía: es la pista
-  // que el usuario eligió para esa entrada, no una sugerencia.
-  if (previous && previous.arrangementId === arrangementId && (declared || previousTakes.length > 0)) {
-    if (previousTakes.length > 0) {
-      commands.push({
-        type: 'patchClips',
-        patches: previousTakes.filter((c) => !c.muted).map((c) => ({ id: c.id, muted: true })),
-      });
-    }
-    take.lane =
-      previousTakes.length > 0 ? Math.max(...previousTakes.map((c) => c.lane ?? 0)) + 1 : 0;
-    /*
-     * La toma nueva abre un carril: la pista crece si hace falta para que todos
-     * se lean. Sin esto, cuatro tomas de voz en una pista de 56 px se reparten
-     * 14 px cada una —el carril existe y el usuario no ve ni el nombre ni la
-     * onda—, que es el fallo visual que este cambio cierra. Va en el mismo
-     * `batch` que las tomas: deshacer la grabación devuelve también la altura.
-     */
-    const taller = heightForTakeLanes(previous.height, take.lane + 1);
-    if (taller > previous.height) {
-      commands.push({
-        type: 'patchPlaylistTrack',
-        trackId: previous.id,
-        patch: { height: taller },
-      });
-    }
-    claimed.add(previous.id);
-    memory.set(routeKey, previous.id);
-    return previous.id;
-  }
-
-  const tracks = Object.values(project.playlistTracks)
-    .filter((t) => t.arrangementId === arrangementId)
-    .sort((a, b) => a.order - b.order);
-  const free = tracks.find(
-    (t) => !claimed.has(t.id) && !clips.some((c) => c.playlistTrackId === t.id && overlaps(c)),
+/** Alto actual de una pista, aunque nazca en este mismo batch. */
+function trackHeight(project: Project, trackId: Id, commands: readonly Command[]): number {
+  const existing = project.playlistTracks[trackId];
+  if (existing) return existing.height;
+  const created = commands.find(
+    (cmd): cmd is Extract<Command, { type: 'addPlaylistTrack' }> =>
+      cmd.type === 'addPlaylistTrack' && cmd.track.id === trackId,
   );
-  take.lane = 0;
-  if (free) {
-    claimed.add(free.id);
-    memory.set(routeKey, free.id);
-    return free.id;
-  }
-  const track = createPlaylistTrack(arrangementId, tracks.length + claimed.size);
-  // Con enrutado declarado la pista nace con el nombre de la entrada: abrir el
-  // proyecto mañana y ver "Voz" y "Guitarra" en vez de dos "Grabaciones".
-  track.name = take.route.routeId ? take.route.name : 'Grabaciones';
-  commands.push({ type: 'addPlaylistTrack', track });
-  claimed.add(track.id);
-  memory.set(routeKey, track.id);
-  return track.id;
+  return created?.track.height ?? 56;
 }
 
 interface RecordedTake { take: TakeBuffer; left: Float32Array; right: Float32Array }
@@ -783,10 +921,11 @@ export interface LiveTakeView {
 /**
  * Las tomas en curso, colocadas donde van a caer al parar. La Playlist lo
  * llama en cada fotograma mientras suena, así que no guarda nada: decide la
- * pista con `placeTake` EN SECO —una copia de la toma, una memoria de pistas
- * copiada y comandos que se tiran—, que es la misma decisión que tomará el
- * guardado sobre el mismo proyecto. Si la toma fuera a estrenar una pista
- * nueva (todas ocupadas en ese tramo) esa pista aún no existe y no se pinta.
+ * pista y el carril EN SECO —una memoria de pistas copiada y comandos que se
+ * tiran—, con las mismas funciones que usará el guardado sobre el mismo
+ * proyecto. Si la toma fuera a estrenar una pista nueva, esa pista aún no
+ * existe y no se pinta. Lo capturado en el pre-roll no se pinta: la toma se
+ * ve desde donde entra.
  */
 export function liveRecordingView(): LiveTakeView[] {
   const current = session;
@@ -796,25 +935,62 @@ export function liveRecordingView(): LiveTakeView[] {
   if (project.id !== current.projectId || project.activeArrangementId !== current.arrangementId) return [];
   const claimed = new Set<Id>();
   const memory = new Map(lastTakeTrackByRoute);
+  const prerollBeats = Math.max(0, current.start - current.captureStart);
   const out: LiveTakeView[] = [];
   for (const buffer of live) {
     if (buffer.live.frames === 0) continue;
-    const totalBeats = framesToBeats(buffer.live.frames, current.rate, current.tempo);
+    const totalBeats = framesToBeats(buffer.live.frames, current.rate, current.tempo) - prerollBeats;
+    if (!(totalBeats > 0)) continue;
+    const target = takeTarget(project, buffer, current, claimed, memory);
+    claimed.add(target.trackId);
+    memory.set(routeKey(buffer.route), target.trackId);
+    if (!project.playlistTracks[target.trackId]) continue;
     const segments = recordedTakeSegments(current.start, totalBeats, current.loop);
     const spanStart = Math.min(...segments.map((segment) => segment.start));
     const spanEnd = Math.max(...segments.map((segment) => segment.start + segment.length));
-    const dry: TakeBuffer = { ...buffer };
-    const trackId = placeTake(project, dry, spanStart, spanEnd - spanStart, claimed, [], current.arrangementId, memory);
-    if (!project.playlistTracks[trackId]) continue;
-    out.push({
-      trackId,
-      clips: liveTakeClips(current.start, totalBeats, current.loop, dry.lane ?? 0),
-      peaks: buffer.live,
-      sampleRate: current.rate,
-      tempo: current.tempo,
-    });
+    const decision = placeOnTrack(project, target.trackId, { start: spanStart, end: spanEnd }, current.policy, []);
+    const clips = liveTakeClips(current.start, totalBeats, current.loop, decision.lane).map((clip) => ({
+      ...clip,
+      offsetBeats: clip.offsetBeats + prerollBeats,
+    }));
+    const first = clips[0];
+    if (first && !decision.stack && clips.length === 1) {
+      first.start += decision.headTrim;
+      first.offsetBeats += decision.headTrim;
+      first.length = Math.max(0, first.length - decision.headTrim);
+      if (decision.tailLimit !== null) first.length = Math.max(0, Math.min(first.length, decision.tailLimit - first.start));
+    }
+    out.push({ trackId: target.trackId, clips, peaks: buffer.live, sampleRate: current.rate, tempo: current.tempo });
   }
   return out;
+}
+
+/**
+ * Dónde y en qué pista caerá la PRÓXIMA toma si se pulsa Rec ahora, con el
+ * modo, la rejilla y el pre-roll actuales. Es la misma decisión que toma
+ * `startRecording`: la Playlist pinta con esto la marca de «próxima toma» y el
+ * botón de grabar su aviso. Null mientras se graba o sin entradas armadas.
+ *
+ * `selection` es la selección de tiempo de la Playlist, si la hay (región del
+ * modo «Nueva toma encima»).
+ */
+export function nextTakePlan(selection?: Span | null): NextTake | null {
+  if (useRecorderStore.getState().phase !== 'idle') return null;
+  const project = store.project;
+  if (!project) return null;
+  const ui = useUiStore.getState();
+  return planNextTake({
+    project,
+    armed: armedInputRoutes(currentInputRoutes()),
+    memory: lastTakeTrackByRoute,
+    vocalPlan: planVocalSetup,
+    prefs: useRecorderStore.getState(),
+    caret: ui.positionBeats,
+    playing: ui.playing,
+    ...(ui.playing ? { currentBeat: currentBeat() } : null),
+    loop: ui.loopRegion,
+    selection: selection ?? null,
+  });
 }
 
 function stopRecording(take: RecordingSession | null = session, immediate = false): Promise<void> {
@@ -867,6 +1043,117 @@ function stopRecording(take: RecordingSession | null = session, immediate = fals
   return take.stopping;
 }
 
+/** Una pieza de clip de una toma, antes de decidir el carril. */
+interface ClipPiece {
+  start: number;
+  length: number;
+  /** Segundos de la toma que se saltan para llegar a esta pieza. */
+  audioOffset: number;
+}
+
+/** Ninguna pieza por debajo de un semicorchea: se vería como una raya. */
+const MIN_PIECE_BEATS = 0.25;
+
+/**
+ * Las piezas de clip de una toma (una por vuelta de loop), en beats y
+ * segundos de la toma. Aquí se juntan todas las reglas del audio de la toma:
+ *
+ * - **Pre-roll**: la captura empezó en `captureStart`; el clip entra en
+ *   `start` con la cabeza oculta en el `audioOffset`, o antes si hay una
+ *   anacrusa cantada en el último beat (`voicedOnsetFrame`), sin pisar el
+ *   final de lo anterior en la pista.
+ * - **Latencia** del aparato: compensada en cada pieza.
+ * - **Cola de silencio**: con `trimSilence`, la última pieza acaba donde acaba
+ *   la voz (`voicedEndFrames`) y una vuelta final muda no cuenta. El WAV sigue
+ *   entero: se recupera con el asa.
+ * - **Punch-out** del modo toma: nada pasa del final de la región.
+ */
+function takeClipPieces(
+  project: Project,
+  context: RecordingSession,
+  trackId: Id,
+  durationSec: number,
+  left: Float32Array,
+  right: Float32Array,
+): ClipPiece[] {
+  const rate = context.rate;
+  const beatSec = 60 / context.tempo;
+  const latencia = latencyBeats(context.latency, rate, context.tempo);
+  const prerollSec = Math.min(durationSec, Math.max(0, context.start - context.captureStart) * beatSec);
+  const postBeats = Math.max(0, durationSec - prerollSec) / beatSec;
+  const segments = recordedTakeSegments(context.start, postBeats, context.loop);
+
+  // Hasta dónde hay voz. Nunca menos de un beat tras la entrada: una toma muda
+  // o un susurro bajo el umbral se quedan como estaban.
+  let usableSec = durationSec;
+  if (context.trimSilence && left.length > 0) {
+    usableSec = voicedEndFrames(left, right, rate) / rate;
+    usableSec = Math.max(usableSec, Math.min(durationSec, prerollSec + beatSec));
+  }
+
+  // Lo anterior en la pista, para que la anacrusa no lo pise.
+  let prevEnd: number | null = null;
+  for (const clip of Object.values(project.clips)) {
+    if (clip.playlistTrackId !== trackId || clip.kind !== 'audio') continue;
+    const end = clip.start + clip.length;
+    if (end <= context.start + 1e-6 && (prevEnd === null || end > prevEnd)) prevEnd = end;
+  }
+
+  const pieces: ClipPiece[] = [];
+  for (const [index, segment] of segments.entries()) {
+    const fromSec = prerollSec + segment.offsetBeats * beatSec;
+    if (index > 0 && fromSec >= usableSec - 1e-6) break;
+    const toSec = Math.min(fromSec + segment.length * beatSec, usableSec);
+    if (index === 0) {
+      let onsetSec: number | null = null;
+      if (prerollSec > 0) {
+        const audioZero = context.captureStart - latencia;
+        const windowFrom = Math.max(0, (context.start - 1 - audioZero) * beatSec);
+        const windowTo = Math.max(0, (context.start - audioZero) * beatSec);
+        const onset = voicedOnsetFrame(left, right, rate, windowFrom * rate, windowTo * rate);
+        onsetSec = onset === null ? null : onset / rate;
+      }
+      const first = placePrerollClip({
+        captureStart: context.captureStart,
+        target: segment.start,
+        durationSec: Math.max(toSec, prerollSec),
+        delaySamples: context.latency,
+        sampleRate: rate,
+        tempoBpm: context.tempo,
+        onsetSec,
+        prevEnd,
+      });
+      pieces.push({ start: first.start, length: first.lengthBeats, audioOffset: first.audioOffset });
+      continue;
+    }
+    pieces.push({
+      start: Math.max(0, segment.start - latencia),
+      length: Math.max(MIN_PIECE_BEATS, (toSec - fromSec) / beatSec),
+      audioOffset: fromSec,
+    });
+  }
+  // Punch-out del modo toma (sin loop: con loop manda la región).
+  const punch = context.punch;
+  if (punch && !context.loop && pieces.length === 1) {
+    const piece = pieces[0]!;
+    piece.length = Math.max(MIN_PIECE_BEATS, Math.min(piece.length, punch.end - piece.start));
+  }
+  return pieces;
+}
+
+/** Continuación: la pieza empieza donde acaba lo anterior y no pasa de lo siguiente. */
+function fitToGap(piece: ClipPiece, decision: OverlapDecision, beatSec: number): void {
+  if (decision.headTrim > 0) {
+    const trim = Math.min(decision.headTrim, Math.max(0, piece.length - MIN_PIECE_BEATS));
+    piece.start += trim;
+    piece.audioOffset += trim * beatSec;
+    piece.length -= trim;
+  }
+  if (decision.tailLimit !== null) {
+    piece.length = Math.max(MIN_PIECE_BEATS, Math.min(piece.length, decision.tailLimit - piece.start));
+  }
+}
+
 async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTake[]): Promise<void> {
   const sampleRate = context.rate;
 
@@ -877,7 +1164,9 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
    * un fallo conserva los WAV completos sin dejar una grabación a medias.
    * withPinnedSamples libera también al cancelar o fallar. */
   const takeIds = recorded.map(() => newId());
-  const written: { file: string; bytes: number; sample: SampleRef; take: TakeBuffer }[] = [];
+  const written: {
+    file: string; bytes: number; sample: SampleRef; take: TakeBuffer; left: Float32Array; right: Float32Array;
+  }[] = [];
   const failed: string[] = [];
   const unsaved: string[] = [];
   let operationError: string | null = null;
@@ -948,7 +1237,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
               hash,
               duration,
             };
-            written.push({ file, sample, take, bytes: wav.byteLength });
+            written.push({ file, sample, take, left, right, bytes: wav.byteLength });
             if (sessionCurrent(context) && failed.length === 0) {
               uploaded = true;
               await engine.loadSample(sampleId, wavBuf, () => sessionCurrent(context) && !!store.project.arrangements[context.arrangementId]);
@@ -978,70 +1267,45 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         const commands: Command[] = [];
         const claimed = new Set<Id>();
         const names: string[] = [];
-        const latencia = latencyBeats(context.latency, sampleRate, context.tempo);
-        for (const { sample, take } of written) {
-          const sampleId = sample.id;
-          const beatSec = 60 / context.tempo;
-          const totalBeats = sample.duration / beatSec;
-          const segments = recordedTakeSegments(context.start, totalBeats, context.loop);
-          const first = placeRecordedClip(
-            segments[0]!.start,
-            segments[0]!.length * beatSec,
-            context.latency,
-            sampleRate,
-            context.tempo,
-          );
-          // El solape se mide contra la UNIÓN de las piezas: una toma que
-          // empieza a mitad del loop tiene una pieza antes y otra después del
-          // wrap, y mirar solo la primera dejaba la segunda sin comping.
-          const spanStart = Math.min(...segments.map((segment) => segment.start));
-          const spanEnd = Math.max(...segments.map((segment) => segment.start + segment.length));
+        for (const { sample, take, left, right } of written) {
           commands.push({ type: 'registerSample', sample });
           names.push(sample.name);
-
-          const trackId = placeTake(project, take, spanStart, spanEnd - spanStart, claimed, commands, context.arrangementId);
-          const baseLane = take.lane ?? 0;
-          const lastLane = baseLane + segments.length - 1;
+          const target = takeTarget(project, take, context, claimed, lastTakeTrackByRoute);
+          commands.push(...target.commands);
+          claimed.add(target.trackId);
+          lastTakeTrackByRoute.set(routeKey(take.route), target.trackId);
+          const pieces = takeClipPieces(project, context, target.trackId, sample.duration, left, right);
+          const span = {
+            start: Math.min(...pieces.map((piece) => piece.start)),
+            end: Math.max(...pieces.map((piece) => piece.start + piece.length)),
+          };
+          const decision = placeOnTrack(project, target.trackId, span, context.policy, commands);
+          take.lane = decision.lane;
+          if (!decision.stack && pieces.length === 1) fitToGap(pieces[0]!, decision, 60 / context.tempo);
+          const lastLane = decision.lane + pieces.length - 1;
           /*
-           * Cada vuelta del loop es una TOMA distinta de la misma región: va a
-           * su propio carril y la última es la que suena. Sin loop (una pieza)
-           * todo queda como siempre.
+           * Cada carril nuevo hace crecer la pista para que todos se lean. Sin
+           * esto, cuatro tomas de voz en una pista de 56 px se reparten 14 px
+           * cada una. Va en el mismo `batch`: deshacer devuelve también la altura.
            */
-          if (segments.length > 1) {
-            // La pista puede nacer en ESTE batch: en `project` todavía no está.
-            const created = commands.find(
-              (cmd): cmd is Extract<Command, { type: 'addPlaylistTrack' }> =>
-                cmd.type === 'addPlaylistTrack' && cmd.track.id === trackId,
-            );
-            const baseH = project.playlistTracks[trackId]?.height ?? created?.track.height ?? 56;
-            const taller = heightForTakeLanes(baseH, lastLane + 1);
-            if (taller > baseH) {
-              commands.push({
-                type: 'patchPlaylistTrack',
-                trackId,
-                patch: { height: taller },
-              });
-            }
+          const baseH = trackHeight(project, target.trackId, commands);
+          const taller = heightForTakeLanes(baseH, lastLane + 1);
+          if (taller > baseH) {
+            commands.push({ type: 'patchPlaylistTrack', trackId: target.trackId, patch: { height: taller } });
           }
-          const clips: Clip[] = segments.map((segment, index) => {
-            // La latencia se compensa en CADA pieza: las vueltas 2..N nacían
-            // `delaySamples` tarde respecto de la anterior y su ataque quedaba
-            // corrido. La primera ya lo hacía por `placeRecordedClip`.
-            const start = index === 0 ? first.start : Math.max(0, segment.start - latencia);
-            const length = index === 0 ? first.lengthBeats : segment.length;
-            const audioOffset = index === 0
-              ? first.audioOffset
-              : segment.offsetBeats * beatSec;
-            const lane = segments.length > 1 ? baseLane + index : baseLane;
+          const many = pieces.length > 1;
+          const clips: Clip[] = pieces.map((piece, index) => {
+            const lane = many ? decision.lane + index : decision.lane;
             return {
               id: newId(),
               kind: 'audio',
-              playlistTrackId: trackId,
-              start,
-              length,
-              muted: segments.length > 1 ? index < segments.length - 1 : false,
-              sampleId,
-              audioOffset,
+              playlistTrackId: target.trackId,
+              start: piece.start,
+              length: piece.length,
+              // Con loop, cada vuelta es una toma: suena la última.
+              muted: many ? index < pieces.length - 1 : false,
+              sampleId: sample.id,
+              audioOffset: piece.audioOffset,
               audioGain: 1,
               ...(lane > 0 ? { lane } : null),
             };
@@ -1106,6 +1370,18 @@ export async function abortRecordingForLostDevice(reason: string): Promise<void>
   const take = session;
   await stopRecording();
   if (take && sessionCurrent(take) && session === null) useRecorderStore.setState({ error: reason });
+}
+
+/*
+ * Las preferencias guardadas (modo, rejilla, cuenta, clic, recorte) se leen
+ * UNA vez al cargar el módulo, que es cuando el renderer arranca: si nadie
+ * llamara a `loadRecorderPrefs`, el modo y la cuenta elegidos se perderían en
+ * cada sesión aunque se escriban bien. No pisa nada que el usuario —o un
+ * test— haya tocado antes de que termine la lectura (`prefsTouched` y
+ * `parseRecordPrefs`, que solo devuelve claves válidas).
+ */
+if (typeof window !== 'undefined' && typeof window.orbit?.settings?.get === 'function') {
+  void loadRecorderPrefs();
 }
 
 // Gancho de QA solo-dev: inyectar una fuente sintética en vez del micro real.

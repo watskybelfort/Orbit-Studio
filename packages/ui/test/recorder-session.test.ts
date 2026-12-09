@@ -525,3 +525,136 @@ describe('BUG031: las tomas del grabador conservan su sesión de origen', () => 
     expect(r.media[0]!.track.stop).not.toHaveBeenCalled();
   });
 });
+
+describe('grabador inteligente: la toma sigue a la anterior, en la misma pista', () => {
+  afterEach(() => {
+    vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  });
+
+  async function grabar(r: Rig, value = 0.2) {
+    await r.recorder.toggleRecording();
+    expect(r.recorder.useRecorderStore.getState().phase).toBe('recording');
+    r.recorder.pushInputChunk(new Float32Array(9600).fill(value), new Float32Array(9600).fill(value));
+    const stopping = r.recorder.toggleRecording();
+    await vi.advanceTimersByTimeAsync(120);
+    await stopping;
+  }
+
+  it('dos grabaciones seguidas con Stop en medio: la segunda cae DESPUÉS, carril 0, nada muteado', async () => {
+    const r = await rig('hash', 99);
+    r.ui.useUiStore.setState({ playing: false, positionBeats: 0 });
+    await grabar(r);
+    r.stopPlayback();
+    expect(r.ui.useUiStore.getState().positionBeats).toBe(0);
+    await grabar(r);
+
+    const clips = Object.values(r.store.project.clips).sort((a, b) => a.start - b.start);
+    expect(clips).toHaveLength(2);
+    expect(new Set(clips.map((c) => c.playlistTrackId)).size).toBe(1);
+    expect(clips[0]!.start).toBe(0);
+    // Siguiente compás tras la primera línea (4/4: beat 4), no el compás 1.
+    expect(clips[1]!.start).toBe(r.core.beatsInBar(r.store.project.timeSig));
+    expect(clips.map((c) => c.lane ?? 0)).toEqual([0, 0]);
+    expect(clips.map((c) => c.muted)).toEqual([false, false]);
+    // Rec sin rutas converge con el botón Voz: pista «Voz» y entrada enlazada.
+    const track = r.store.project.playlistTracks[clips[0]!.playlistTrackId]!;
+    expect(track.name).toBe('Voz');
+    const routes = Object.values(r.store.project.inputRoutes);
+    expect(routes.map((route) => route.playlistTrackId)).toEqual([track.id]);
+    // Y nunca nace una «Grabaciones».
+    expect(Object.values(r.store.project.playlistTracks).some((t) => t.name === 'Grabaciones')).toBe(false);
+    // La segunda dijo dónde entraba, porque no era donde estaba el caret.
+    expect(r.recorder.useRecorderStore.getState().notice).toContain('compás 2');
+  });
+
+  it('nextTakePlan dice antes de grabar dónde y en qué pista cae la toma, y startRecording obedece', async () => {
+    const r = await rig('hash', 99);
+    r.ui.useUiStore.setState({ playing: false, positionBeats: 0 });
+    await grabar(r);
+    r.stopPlayback();
+    const next = r.recorder.nextTakePlan()!;
+    expect(next.target.trackName).toBe('Voz');
+    expect(next.start).toBe(4);
+    await grabar(r);
+    const last = Object.values(r.store.project.clips).sort((a, b) => b.start - a.start)[0]!;
+    expect(last.playlistTrackId).toBe(next.target.trackId);
+    expect(last.start).toBe(next.start);
+    expect(r.recorder.nextTakePlan()!.start).toBe(8);
+  });
+
+  it('modo «Nueva toma encima»: re-graba el último tramo en un carril nuevo y para sola en el punch-out', async () => {
+    const r = await rig('hash', 99);
+    r.ui.useUiStore.setState({ playing: false, positionBeats: 0 });
+    // Una línea de 4 beats (2 s a 120 BPM).
+    r.store.dispatch({ type: 'setTempo', tempo: 120 });
+    await r.recorder.toggleRecording();
+    r.recorder.pushInputChunk(new Float32Array(96_000).fill(0.2), new Float32Array(96_000).fill(0.2));
+    const first = r.recorder.toggleRecording();
+    await vi.advanceTimersByTimeAsync(120);
+    await first;
+    r.stopPlayback();
+
+    r.recorder.setRecordMode('toma');
+    expect(r.recorder.useRecorderStore.getState().mode).toBe('toma');
+    await r.recorder.toggleRecording();
+    expect(r.recorder.useRecorderStore.getState().phase).toBe('recording');
+    r.recorder.pushInputChunk(new Float32Array(120_000).fill(0.3), new Float32Array(120_000).fill(0.3));
+    // El transporte rueda y cruza el final de la región (beat 4).
+    r.ui.useUiStore.setState({ playing: true });
+    vi.mocked(r.currentBeat).mockReturnValue(4.01);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(r.recorder.useRecorderStore.getState().phase).toBe('idle');
+
+    const clips = Object.values(r.store.project.clips).sort((a, b) => (a.lane ?? 0) - (b.lane ?? 0));
+    expect(clips).toHaveLength(2);
+    expect(clips.map((c) => c.lane ?? 0)).toEqual([0, 1]);
+    expect(clips.map((c) => c.muted)).toEqual([true, false]);
+    expect(clips[1]!.start).toBe(0);
+    // 2.5 s capturados, pero la toma no pasa del punch-out.
+    expect(clips[1]!.length).toBeCloseTo(4, 6);
+  });
+
+  it('la cola de silencio hasta Stop no alarga el clip (el WAV se guarda entero)', async () => {
+    const r = await rig('hash', 99);
+    r.store.dispatch({ type: 'setTempo', tempo: 120 });
+    r.ui.useUiStore.setState({ playing: false, positionBeats: 0 });
+    await r.recorder.toggleRecording();
+    r.recorder.pushInputChunk(new Float32Array(48_000).fill(0.2), new Float32Array(48_000).fill(0.2));
+    r.recorder.pushInputChunk(new Float32Array(96_000), new Float32Array(96_000));
+    const stopping = r.recorder.toggleRecording();
+    await vi.advanceTimersByTimeAsync(120);
+    await stopping;
+    const clip = Object.values(r.store.project.clips)[0]!;
+    // 1 s de voz + 200 ms de release = 2.4 beats, no los 6 de la toma entera.
+    expect(clip.length).toBeCloseTo(2.4, 1);
+    expect(r.saved.mock.calls[0]![1].byteLength).toBe(44 + 144_000 * 6);
+  });
+
+  it('al cargar, el grabador lee solo sus preferencias guardadas (nadie tiene que acordarse de llamarlo)', async () => {
+    vi.resetModules();
+    vi.stubGlobal('window', { orbit: {
+      settings: { get: async () => ({ recorder: { mode: 'cursor', countInBars: 2, grid: 'beat' } }), set: async () => ({}) },
+    } });
+    vi.stubGlobal('navigator', {});
+    const recorder = await import('../src/state/recorder');
+    await vi.waitFor(() => {
+      expect(recorder.useRecorderStore.getState()).toMatchObject({ mode: 'cursor', countInBars: 2, grid: 'beat' });
+    });
+  });
+
+  it('las preferencias del grabador se guardan en ajustes y se leen sin pisar lo tocado', async () => {
+    const r = await rig('hash', 99);
+    const set = vi.fn(async () => ({}));
+    (window as unknown as { orbit: { settings: unknown } }).orbit.settings = {
+      get: async () => ({ recorder: { mode: 'cursor', countInBars: 2, clickInCountIn: false } }),
+      set,
+    };
+    await r.recorder.loadRecorderPrefs();
+    expect(r.recorder.useRecorderStore.getState()).toMatchObject({ mode: 'cursor', countInBars: 2, clickInCountIn: false });
+    r.recorder.cycleCountIn();
+    expect(set).toHaveBeenLastCalledWith({ recorder: expect.objectContaining({ countInBars: 0, mode: 'cursor' }) });
+    r.recorder.setRecordMode('continuar');
+    await r.recorder.loadRecorderPrefs();
+    expect(r.recorder.useRecorderStore.getState().mode).toBe('continuar');
+  });
+});

@@ -150,6 +150,7 @@ describe('el grabador expone la toma en curso', () => {
     // `placeTake` recuerda la pista por entrada; la vista en vivo lo llama en
     // seco y no puede dejar esa memoria tocada.
     const { app, recorder } = await rig();
+    recorder.useRecorderStore.setState({ mode: 'toma' });
     await recorder.toggleRecording();
     recorder.pushInputChunk(block(0.4, 2048), block(0.4, 2048));
     for (let i = 0; i < 5; i++) recorder.liveRecordingView();
