@@ -13,6 +13,7 @@
  */
 
 import { engine, store } from './app';
+import { isMeasuredLoudness } from './loudness-gate';
 import { LiveLoudnessMeter } from './loudness-meter';
 import { acquireScopeTracked, isScopeTrackActive, MASTER_TRACK } from './scope-track';
 import { useUiStore } from './ui';
@@ -87,7 +88,10 @@ function tick(): void {
   const snap = meter.snapshot();
   const prevLast = useLiveLoudness.getState().lastMeasured;
   const lastMeasured =
-    owns && snap.integrated !== null && Number.isFinite(snap.integrated)
+    // Solo una lectura con audio por encima de la puerta absoluta (−70 LUFS)
+    // es «la última medida»: con la canción parada el integrado es el suelo
+    // del silencio (≈ −120,7), y guardarlo pisaba la medida buena de antes.
+    owns && isMeasuredLoudness(snap.integrated)
       ? prevLast &&
         prevLast.epoch === meterEpoch &&
         prevLast.integrated === snap.integrated &&

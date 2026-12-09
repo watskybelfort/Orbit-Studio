@@ -19,6 +19,7 @@
  * Módulo puro (sin React ni store), probado en `test/export-presets.test.ts`.
  */
 
+import { isMeasuredLoudness } from '../state/loudness-gate';
 import { DEFAULT_EXPORT_OPTIONS, TARGET_LUFS, type ExportOptions, type LastExport } from './run-export';
 
 export type ExportPresetId = 'streaming' | 'fl' | 'demo';
@@ -120,6 +121,21 @@ export function measurementFor(
   return last && last.epoch === epoch ? last : null;
 }
 
+/**
+ * Qué medida enseña Exportar: la del render offline del tema (lo que de verdad
+ * va a salir) si la hay; si no, la última del medidor en vivo. Cualquiera de
+ * las dos solo cuenta si es audio por encima de la puerta absoluta (−70 LUFS):
+ * el suelo del silencio no es una medida.
+ */
+export function pickMeasurement(
+  offline: { integrated: number; truePeak: number } | null,
+  live: { integrated: number; truePeak: number } | null,
+): { integrated: number; truePeak: number } | null {
+  if (offline && isMeasuredLoudness(offline.integrated)) return offline;
+  if (live && isMeasuredLoudness(live.integrated)) return live;
+  return null;
+}
+
 const fmt = (n: number): string => n.toFixed(1).replace('-', '−');
 
 /**
@@ -131,11 +147,21 @@ const fmt = (n: number): string => n.toFixed(1).replace('-', '−');
  * límite real de `gainToTarget`, que no sube más de lo que deja el pico
  * (techo 0 dBFS), para no prometer un -14 que no va a llegar.
  */
-export function loudnessHint(lufs: number | null, truePeak: number | null, normalize: boolean): LoudnessHint {
-  if (lufs === null || !Number.isFinite(lufs)) {
+export function loudnessHint(
+  lufs: number | null,
+  truePeak: number | null,
+  normalize: boolean,
+  measuring = false,
+): LoudnessHint {
+  // Por debajo de −70 LUFS no hay música medida, solo el suelo del silencio
+  // (el medidor con la canción parada da ≈ −120,7): eso no se presenta como
+  // «El master mide …».
+  if (!isMeasuredLoudness(lufs)) {
     return {
       level: 'unknown',
-      text: 'Todavía no hay medida del master: dale play a la canción con el Mixer o este panel abiertos y aquí verás sus LUFS antes de exportar.',
+      text: measuring
+        ? 'Midiendo el volumen del tema…'
+        : 'Dale play al tema para medir el volumen: con el Mixer o este panel abiertos, aquí verás sus LUFS antes de exportar.',
     };
   }
   const diff = lufs - TARGET_LUFS;

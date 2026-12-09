@@ -1,4 +1,4 @@
-import { beatsInBar } from '@orbit/core';
+import { beatsInBar, type Project } from '@orbit/core';
 /**
  * Panel de Export/Render: elige qué y cómo, abre el diálogo de guardado y deja
  * que `run-export.ts` haga el trabajo (render offline con el mismo kernel que
@@ -32,8 +32,10 @@ import {
   loudnessHint,
   matchPreset,
   measurementFor,
+  pickMeasurement,
   presetOptions,
 } from './export-presets';
+import { cancelLoudnessMeasure, measureProjectLoudness, type OfflineLoudness } from './measure-loudness';
 import {
   cancelExport,
   ExportCancelledError,
@@ -80,6 +82,9 @@ function barOf(beat: number, beatsPerBar: number): string {
 
 // ── Panel ────────────────────────────────────────────────────────────────────
 
+/** Pausa antes de medir el tema offline: una ráfaga de ediciones mide una vez. */
+const MEASURE_DEBOUNCE_MS = 400;
+
 export function ExportPanel() {
   const project = useProject();
   const activePatternId = useUiStore((s) => s.activePatternId);
@@ -109,7 +114,7 @@ export function ExportPanel() {
   useEffect(() => acquireLiveLoudness(), []);
   // `project` (arriba) re-pinta al reemplazar el proyecto, así que leer aquí
   // `store.historyEpoch` está al día: una medida de otra canción no se enseña.
-  const measured = measurementFor(useLiveLoudness((s) => s.lastMeasured), store.historyEpoch);
+  const liveMeasured = measurementFor(useLiveLoudness((s) => s.lastMeasured), store.historyEpoch);
 
   const set = <K extends keyof ExportOptions>(key: K, value: ExportOptions[K]): void => {
     setUserOpts((o) => ({ ...(o ?? opts), [key]: value }));
@@ -120,7 +125,6 @@ export function ExportPanel() {
   // solo de `activePreset`: así, al volver a coincidir con una tarjeta
   // mientras se edita una casilla, el bloque NO se cierra bajo el cursor.
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const hint = loudnessHint(measured?.integrated ?? null, measured?.truePeak ?? null, opts.normalize);
 
   const isDesktop = typeof window !== 'undefined' && !!window.orbit;
   const busy = status.kind === 'busy';
@@ -137,6 +141,42 @@ export function ExportPanel() {
     (activePatternId && project.patterns[activePatternId] ? activePatternId : null) ??
     patternOptions[0] ??
     null;
+
+  // Medida offline del tema al abrir (y tras cada cambio, con una pausa): el
+  // render que va a salir, sin pedir play. Mientras no hay, vale la del medidor
+  // en vivo; ninguna de las dos si es el suelo del silencio (`pickMeasurement`).
+  // La selección se mide como la canción: el recorte apenas mueve el integrado.
+  const measurePattern = opts.source === 'pattern' ? selectedPattern : null;
+  const [offline, setOffline] = useState<{
+    value: OfflineLoudness | null;
+    project: Project;
+    pattern: string | null;
+  } | null>(null);
+  useEffect(() => {
+    // Con un export en marcha no se mide: el CPU es suyo.
+    if (busy) return undefined;
+    let alive = true;
+    const handle = window.setTimeout(() => {
+      const source = measurePattern ? { mode: 'pattern' as const, patternId: measurePattern } : { mode: 'song' as const };
+      measureProjectLoudness(project, source)
+        .then((value) => {
+          if (alive) setOffline({ value, project, pattern: measurePattern });
+        })
+        .catch(() => {
+          // Sin medida offline (worker cortado, muestras ilegibles): queda la del medidor en vivo.
+          if (alive) setOffline({ value: null, project, pattern: measurePattern });
+        });
+    }, MEASURE_DEBOUNCE_MS);
+    return () => {
+      alive = false;
+      window.clearTimeout(handle);
+      cancelLoudnessMeasure();
+    };
+  }, [project, measurePattern, busy]);
+  const offlineNow = offline && offline.project === project && offline.pattern === measurePattern ? offline : null;
+  const measured = pickMeasurement(offlineNow?.value ?? null, liveMeasured);
+  const measuring = offlineNow === null && !busy;
+  const hint = loudnessHint(measured?.integrated ?? null, measured?.truePeak ?? null, opts.normalize, measuring);
 
   const stemTracks = useMemo(
     () => usedMixerTracks(project, opts.source === 'pattern' ? { audioClips: [] } : undefined),
