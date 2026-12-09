@@ -9,9 +9,14 @@
  * - `tuneClipToSong(clipId, opciones)` afina sin abrir nada: es lo que llama la
  *   tool `tune_to_song` de Claude a través de su host. Usa la MISMA operación
  *   que el botón del panel (`runTuneToSong`), con origen 'claude'.
+ * - `readBeatKey()` / `adoptBeatKey(key)`: «lee la tonalidad del beat», el MISMO
+ *   análisis que usa Afinar al tema (`analyzeSongHarmony` + `proposeKey`), y si
+ *   el tema no tiene tonalidad la FIJA (`setProjectKey`, deshacible, sin pisar
+ *   una manual). Así el transporte, la Cadena vocal y el Autotune dicen lo
+ *   mismo que el Editor de audio. La regla está en `beat-key.ts`.
  */
 
-import type { ProjectKey, VocalTuneStyle } from '@orbit/core';
+import type { Id, ProjectKey, VocalTuneStyle } from '@orbit/core';
 import { create } from 'zustand';
 import { createAudioEditActions } from '../editors/audio/audio-edit-actions';
 import {
@@ -20,11 +25,13 @@ import {
   proposeKey,
   shortKeyLabel,
   tuneTargetClip,
+  type KeyOrigin,
 } from '../editors/audio/tune-panel-model';
 import { analyzeSongHarmony, runTuneToSong } from '../editors/audio/tune-run';
 import { registerFlowAction } from '../shell/menu-model';
 import { store } from './app';
-import { toast } from './toasts';
+import { adoptDetectedKeyCommand, adoptedKeyMessage, BEAT_KEY_UNDO_LABEL } from './beat-key';
+import { lastLocalUndo, toast, toastWithUndo } from './toasts';
 import { useUiStore } from './ui';
 
 /** Petición de «abre el panel de afinar» para el Editor de audio. */
@@ -58,6 +65,45 @@ export function registerTuneFlow(): void {
     },
     disabled: () => target() === null,
   });
+}
+
+/**
+ * Guarda `key` como la tonalidad del tema si el tema no tiene ninguna. Un paso
+ * de undo con su aviso («Tonalidad del tema: Do menor natural (leída del
+ * beat). · Deshacer»). `true` si la guardó.
+ */
+export function adoptBeatKey(key: ProjectKey | null | undefined, opts: { origin?: string; quiet?: boolean } = {}): boolean {
+  const command = adoptDetectedKeyCommand(store.project, key);
+  if (!command || !key) return false;
+  store.dispatch(command, { label: BEAT_KEY_UNDO_LABEL, ...(opts.origin ? { origin: opts.origin } : {}) });
+  if (!opts.quiet) toastWithUndo(adoptedKeyMessage(key), lastLocalUndo(store), 'beat-key');
+  return true;
+}
+
+/** Lo que devuelve leer la tonalidad del beat. */
+export interface BeatKeyReading {
+  /** La tonalidad del tema tras leer (la que ya había, la leída, o ninguna). */
+  key: ProjectKey | null;
+  origin: KeyOrigin | null;
+  /** Se acaba de guardar como la del tema. */
+  adopted: boolean;
+}
+
+/**
+ * Lee la tonalidad del beat —el mismo análisis que Afinar al tema— y la fija si
+ * el tema no tenía. Si el tema ya tiene tonalidad no analiza nada: la devuelve.
+ * `voiceClipId` es la voz que NO cuenta como beat; sin ella, la del flujo
+ * (`tuneTargetClip`).
+ */
+export async function readBeatKey(opts: { voiceClipId?: Id; signal?: AbortSignal } = {}): Promise<BeatKeyReading> {
+  const project = store.project;
+  if (project.key) return { key: project.key, origin: 'tema', adopted: false };
+  const voice = opts.voiceClipId ?? tuneTargetClip(project, useUiStore.getState().audioClipId) ?? '';
+  const { harmony } = await analyzeSongHarmony(project, voice, opts.signal);
+  if (opts.signal?.aborted) return { key: store.project.key ?? null, origin: null, adopted: false };
+  const proposal = proposeKey(store.project, harmony);
+  const adopted = adoptBeatKey(proposal.key);
+  return { key: proposal.key, origin: proposal.origin, adopted };
 }
 
 /** Lo que Claude puede pedir (`tune_to_song`). */
@@ -96,6 +142,9 @@ export async function tuneClipToSong(
   if (!clip || clip.kind !== 'audio' || !clip.sampleId) throw new Error(`«${clipId}» no es un clip de audio.`);
   const { harmony, beat } = await analyzeSongHarmony(project, clipId);
   const proposal = proposeKey(store.project, harmony);
+  // Lo leído se queda como la tonalidad del tema si no había (un paso propio,
+  // con el mismo origen: Claude lo puede deshacer como el resto).
+  if (!request.key) adoptBeatKey(proposal.key, { ...(opts.origin ? { origin: opts.origin } : {}), quiet: true });
   const base = defaultTuneSettings(request.style ?? 'natural');
   const settings = {
     ...base,

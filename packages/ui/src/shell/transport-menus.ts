@@ -147,6 +147,12 @@ export const KEY_SCALES = ['Menor natural', 'Mayor'] as const;
 export interface KeyMenuActions {
   set: (key: ProjectKey | null) => void;
   detect: () => void;
+  /**
+   * «Leer del beat»: el mismo análisis que Afinar al tema (`readBeatKey` de
+   * `state/flow-tune.ts`), que fija la tonalidad si el tema no tiene. Opcional
+   * hasta que quien pinta el menú lo pase; sin él, la entrada no sale.
+   */
+  readBeat?: () => void;
 }
 
 /**
@@ -191,6 +197,16 @@ export function keyMenuItems(current: ProjectKey | undefined | null, act: KeyMen
     });
   }
   items.push({ separator: true, label: '' });
+  if (act.readBeat) {
+    items.push({
+      label: 'Leer del beat',
+      title: current
+        ? 'El tema ya tiene tonalidad: quítala antes si quieres leerla otra vez del beat'
+        : 'Lee la tonalidad de las notas y del audio del beat (lo mismo que Afinar al tema) y la guarda como la del tema',
+      disabled: !!current,
+      action: act.readBeat,
+    });
+  }
   items.push({
     label: 'Detectar desde las notas',
     title: 'Mira las notas MIDI que suenan en el arreglo y propone la tonalidad',
