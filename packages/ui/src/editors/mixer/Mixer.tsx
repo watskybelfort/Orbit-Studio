@@ -16,7 +16,7 @@
  * perilla/fader se funden en un solo undo vía mergeKey.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MIXER_INSERT_ATTR, playlistSourcesByInsert, useRouteCable } from '../../state/route-cable';
 import { notifyBanner } from '../../state/bounce';
 import {
@@ -41,6 +41,7 @@ import {
   type EffectSlot,
   type MixerTrack,
   type ParamSpec,
+  type Project,
   type Send,
   type SendPart,
   type SendTap,
@@ -55,6 +56,10 @@ import { acquireScopeTracked, isScopeTrackActive } from '../../state/scope-track
 import { toggleTrackCapture, useTrackCapture } from '../../state/track-capture';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
+import { applyVoiceOverBeat } from '../../state/flow-match';
+import { toast } from '../../state/toasts';
+import { insertIdentity, type InsertIdentity } from './insert-identity';
+import { VOCAL_STYLES, vocalChainCommand, vocalChainPlan, type VocalStyle } from './vocal-chain';
 import { freqToBin, SpectrumAnalyzer, SPECTRUM_DB_FLOOR } from '../../scope/spectrum';
 import { Fader } from '../../widgets/Fader';
 import { Knob } from '../../widgets/Knob';
@@ -170,7 +175,7 @@ function MasterLoudness() {
   );
 }
 
-function StripName({ index, name }: { index: number; name: string }) {
+function StripName({ index, name, derivedFrom }: { index: number; name: string; derivedFrom?: string }) {
   const [editing, setEditing] = useState(false);
   const cancelled = useRef(false);
 
@@ -178,7 +183,11 @@ function StripName({ index, name }: { index: number; name: string }) {
     return (
       <div
         className="strip-name"
-        title={`${name} (doble clic: renombrar)`}
+        title={
+          derivedFrom
+            ? `${name}: el nombre de lo que entra por aquí (${derivedFrom}). Doble clic: ponerle uno propio`
+            : `${name} (doble clic: renombrar)`
+        }
         onDoubleClick={() => {
           cancelled.current = false;
           setEditing(true);
@@ -236,6 +245,8 @@ interface StripProps {
   busOf?: { name: string; color: string };
   /** Pistas de la Playlist cuyo audio entra por aquí (el cable de enrutado). */
   sources?: { name: string; color: string }[];
+  /** Nombre y color con que se enseña (los de lo enrutado si no tiene nombre propio). */
+  identity: InsertIdentity;
   onSelect: (index: number) => void;
   onToggleSend: (index: number) => void;
   onContextMenu: (e: React.MouseEvent<HTMLDivElement>, index: number) => void;
@@ -250,6 +261,7 @@ function Strip({
   isRouteTarget,
   busOf,
   sources,
+  identity,
   onSelect,
   onToggleSend,
   onContextMenu,
@@ -292,7 +304,7 @@ function Strip({
     >
       <label
         className="strip-color"
-        style={{ background: track.color }}
+        style={{ background: identity.color || track.color }}
         title="Color de pista (clic para cambiar)"
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
@@ -310,8 +322,12 @@ function Strip({
         />
       </label>
       <div className="strip-num">{index === 0 ? 'M' : index}</div>
-      <StripName index={index} name={track.name} />
-      {busOf && (
+      <StripName
+        index={index}
+        name={identity.name}
+        derivedFrom={identity.derived ? identity.from : undefined}
+      />
+      {busOf && !(identity.derived && identity.from === 'carpeta') && (
         <div
           className="strip-bus"
           style={{ borderColor: busOf.color }}
@@ -320,7 +336,7 @@ function Strip({
           {busOf.name}
         </div>
       )}
-      {sources && sources.length > 0 && (
+      {sources && sources.length > 0 && !(identity.derived && identity.from === 'carril') && (
         <div
           className="strip-bus strip-source"
           style={{ borderColor: sources[0]!.color }}
@@ -891,12 +907,19 @@ function ChainPanel({
   trackIndex,
   track,
   mixer,
+  identity,
+  projectKey,
 }: {
   trackIndex: number;
   track: MixerTrack;
   mixer: MixerTrack[];
+  identity: InsertIdentity;
+  projectKey: Project['key'];
 }) {
   const [expanded, setExpanded] = useState<number | null>(null);
+  /** Vista previa de la cadena vocal: el estilo elegido y dónde anclar el panel. */
+  const [vocalMenu, setVocalMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
+  const [vocalStyle, setVocalStyle] = useState<VocalStyle>('trap');
   const [fxMenu, setFxMenu] = useState<{
     slot: number;
     x: number;
@@ -971,50 +994,25 @@ function ChainPanel({
     [trackIndex],
   );
 
-  // La cadena vocal de Orbit: EQ que limpia y da presencia, compresor que
-  // sujeta, saturación suave, slap 1/4 y cola corta — la voz por encima.
+  // La cadena vocal, por estilo y con vista previa (`vocal-chain.ts`): primero
+  // se enseña qué va a entrar y por qué; insertar es UN paso de undo.
+  const vocalPlan = useMemo(() => vocalChainPlan(vocalStyle, { key: projectKey }), [vocalStyle, projectKey]);
   const freeSlots = track.slots.filter((s) => !s).length;
   const applyVocalChain = useCallback(() => {
-    const free: number[] = [];
-    for (let i = 0; i < MIXER_SLOTS && free.length < 5; i++) {
-      if (!track.slots[i]) free.push(i);
+    const command = vocalChainCommand(vocalPlan, { slots: track.slots, name: identity.name }, trackIndex, newId);
+    if (!command) {
+      toast({ text: `No caben: la cadena vocal necesita ${vocalPlan.items.length} inserts libres.`, kind: 'warning' });
+      return;
     }
-    if (free.length < 5) return;
-    const mk = (kind: EffectKind, overrides: Record<string, number>, mix = 1): EffectSlot => ({
-      id: newId(),
-      kind,
-      enabled: true,
-      mix,
-      params: { ...defaultEffectParams(kind), ...overrides },
-    });
-    const chain: [number, EffectSlot][] = [
-      [free[0]!, mk('eq', { hpFreq: 90, lowGain: -2, lowFreq: 250, midGain: 2.5, midFreq: 3200, midQ: 0.9, highGain: 2, highFreq: 11000 })],
-      [free[1]!, mk('compressor', { threshold: -18, ratio: 3, attack: 0.008, release: 0.12, makeup: 4 })],
-      [free[2]!, mk('distortion', { drive: 0.18, tone: 5500, mode: 0, output: 1 }, 0.22)],
-      [free[3]!, mk('delay', { time: 5, feedback: 0.28, pingpong: 1, filter: 3000 }, 0.15)],
-      [free[4]!, mk('reverb', { size: 0.55, damp: 0.5, predelay: 0.03 }, 0.16)],
-    ];
-    const label = `Cadena vocal en "${track.name}"`;
-    store.dispatch(
-      {
-        type: 'batch',
-        label,
-        commands: chain.map(([slotIndex, slot]) => ({
-          type: 'setEffect' as const,
-          trackIndex,
-          slotIndex,
-          slot,
-        })),
-      },
-      { label },
-    );
-  }, [track, trackIndex]);
+    store.dispatch(command, { label: command.type === 'batch' ? command.label : 'Cadena vocal' });
+    setVocalMenu(null);
+  }, [vocalPlan, track.slots, identity.name, trackIndex]);
 
   return (
     <div className="mixer-chain">
       <div className="mixer-chain-header">
-        <div className="mixer-chain-title" title={track.name}>
-          {trackIndex === 0 ? 'M' : trackIndex} · {track.name}
+        <div className="mixer-chain-title" title={identity.name}>
+          {trackIndex === 0 ? 'M' : trackIndex} · {identity.name}
         </div>
         <div className="mixer-chain-route">
           {track.routeTo === null ? 'Salida final' : `→ ${trackLabel(track.routeTo, mixer)}`}
@@ -1023,11 +1021,25 @@ function ChainPanel({
         </div>
         <button
           className="vocal-chain-btn"
-          title="Monta la cadena vocal de Orbit (EQ + compresor + saturación + delay 1/4 + reverb) en 5 slots libres"
-          disabled={freeSlots < 5}
-          onClick={applyVocalChain}
+          title={
+            freeSlots < vocalPlan.items.length
+              ? `La cadena vocal necesita ${vocalPlan.items.length} inserts libres`
+              : 'Cadena vocal por estilo (Trap, Reggaetón, Boom bap) con afinación: ves qué entra antes de insertarla'
+          }
+          disabled={freeSlots < vocalPlan.items.length || trackIndex === 0}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setVocalMenu({ x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
+          }}
         >
-          Cadena vocal
+          Cadena vocal…
+        </button>
+        <button
+          className="vocal-chain-btn"
+          title="El beat se agacha 2-3 dB cuando entra la voz (sidechain) y deja hueco en 2-4 kHz. Se deshace de una vez"
+          onClick={applyVoiceOverBeat}
+        >
+          Voz por encima
         </button>
         <button
           className={`track-rec-btn${capturing ? ' on' : ''}`}
@@ -1249,6 +1261,47 @@ function ChainPanel({
           onClose={() => setSendMenu(null)}
         />
       )}
+      {vocalMenu && (
+        <FloatingMenu x={vocalMenu.x} y={vocalMenu.y} anchor={vocalMenu.anchor} onClose={() => setVocalMenu(null)}>
+          <div className="vocal-preview">
+            <div className="vocal-preview-styles" role="tablist" aria-label="Estilo de la cadena vocal">
+              {VOCAL_STYLES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={vocalStyle === st.id}
+                  className={vocalStyle === st.id ? 'vocal-style on' : 'vocal-style'}
+                  onClick={() => setVocalStyle(st.id)}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <ol className="vocal-preview-list">
+              {vocalPlan.items.map((it, i) => (
+                <li key={`${it.kind}-${i}`}>
+                  <span className="vocal-preview-fx">{it.label}</span>
+                  <span className="vocal-preview-why">{it.why}</span>
+                </li>
+              ))}
+            </ol>
+            {!vocalPlan.keyFromProject && (
+              <div className="vocal-preview-note">
+                El proyecto no tiene tonalidad: el Autotune afina a {vocalPlan.keyLabel}. Cámbiala en sus perillas.
+              </div>
+            )}
+            <div className="vocal-preview-actions">
+              <button type="button" className="menu-item" onClick={() => setVocalMenu(null)}>
+                Cancelar
+              </button>
+              <button type="button" className="vocal-chain-btn" onClick={applyVocalChain}>
+                Insertar en «{identity.name}»
+              </button>
+            </div>
+          </div>
+        </FloatingMenu>
+      )}
       {fxMenu && (
         <FloatingMenu
           x={fxMenu.x}
@@ -1391,13 +1444,20 @@ export function Mixer() {
             isRouteTarget={i !== selIndex && selTrack.routeTo === i}
             busOf={buses.get(i)}
             sources={sources.get(i)}
+            identity={insertIdentity(project, i)}
             onSelect={onSelect}
             onToggleSend={onToggleSend}
             onContextMenu={onStripContext}
           />
         ))}
       </div>
-      <ChainPanel trackIndex={selIndex} track={selTrack} mixer={mixer} />
+      <ChainPanel
+        trackIndex={selIndex}
+        track={selTrack}
+        mixer={mixer}
+        identity={insertIdentity(project, selIndex)}
+        projectKey={project.key}
+      />
       {stripMenu && (
         <FloatingMenu
           x={stripMenu.x}

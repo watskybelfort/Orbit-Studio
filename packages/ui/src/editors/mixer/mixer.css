@@ -686,3 +686,69 @@
   background: var(--surface-2);
 }
 
+
+/* Vista previa de la cadena vocal: qué entra y por qué, antes de insertarla.
+   Texto de lectura: la fuente de la interfaz, nunca la monoespaciada. */
+.vocal-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  padding: 8px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.vocal-preview-styles {
+  display: flex;
+  gap: 4px;
+}
+
+.vocal-style {
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.vocal-style.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+
+.vocal-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.vocal-preview-fx {
+  display: block;
+  font-weight: 600;
+}
+
+.vocal-preview-why {
+  display: block;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.vocal-preview-note {
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.vocal-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
