@@ -79,6 +79,9 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Ctrl+Alt+↑', what: 'Maximizar la ventana activa' },
       { keys: 'Ctrl+Alt+↓', what: 'Restaurar la ventana activa a su tamaño anterior' },
       { keys: 'Doble clic', what: 'Maximizar o restaurar la ventana', where: 'Cabecera de una ventana' },
+      // F11 la atiende el proceso principal (before-input-event), no
+      // useShortcuts: funciona aunque el foco esté en un campo de texto.
+      { keys: 'F11', what: 'Pantalla completa' },
     ],
   },
   {
@@ -100,7 +103,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Alt+arrastre', what: 'Mover sin snap' },
       { keys: 'Shift+clic', what: 'Cortar el clip justo donde pulsas' },
       { keys: 'S', what: 'Dividir la selección en el playhead' },
-      { keys: 'M', what: 'Mutear o activar la selección' },
+      { keys: 'M', what: 'Silenciar o activar la selección' },
       { keys: 'Shift+clic derecho', what: 'Menú del clip de audio: usar esta toma, afinar, cuadrar' },
       { keys: 'Esc', what: 'Quitar la selección' },
     ],
