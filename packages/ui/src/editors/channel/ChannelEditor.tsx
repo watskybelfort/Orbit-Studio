@@ -1,5 +1,5 @@
 /**
- * Editor de sonido de un canal — el panel del doble clic en el Channel Rack.
+ * Editor de canal — el panel del doble clic en el Channel Rack.
  *
  * Un canal se tocaba hasta ahora a trozos: dos perillas mini en el rack, el
  * volumen en el mixer y los parámetros del instrumento en ningún sitio. Aquí
@@ -23,6 +23,7 @@ import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
+import { windowName } from '../../shell/window-catalog';
 import { FxTab } from './FxTab';
 import { MixTab } from './MixTab';
 import { SoundTab } from './SoundTab';
@@ -98,7 +99,7 @@ export function ChannelEditor() {
   const presetWindow = channel.kind === 'nova' ? 'nova' : channel.kind === 'prisma' ? 'prisma' : null;
 
   return (
-    <div className="chan" onPointerDown={() => reportActivity('Editor de sonido')}>
+    <div className="chan" onPointerDown={() => reportActivity(windowName('channelEditor'))}>
       <div className="chan-head">
         <label className="chan-color" title="Color del canal">
           <span className="chan-dot" style={{ background: channel.color }} />
@@ -157,7 +158,7 @@ export function ChannelEditor() {
           {presetWindow && (
             <button
               className="chan-btn"
-              title={`Elegir preset en ${INSTRUMENT_LABELS[channel.kind]}`}
+              title={`Elegir un preajuste (preset) en ${windowName(presetWindow)}`}
               onClick={() => {
                 useUiStore.setState(
                   channel.kind === 'nova'
@@ -167,11 +168,11 @@ export function ChannelEditor() {
                 useUiStore.getState().openWindow(presetWindow);
               }}
             >
-              Presets
+              Preajustes
             </button>
           )}
           <button className="chan-btn" title="Editar las notas de este canal" onClick={openPianoRoll}>
-            Piano Roll
+            {windowName('pianoRoll')}
           </button>
         </div>
       </div>

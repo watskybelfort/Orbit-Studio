@@ -25,6 +25,7 @@ import {
   subscribePanelWidths,
   type PanelSide,
 } from '../state/panel-widths';
+import { PANEL_NAMES } from './window-catalog';
 
 interface PanelSplitterProps {
   side: PanelSide;
@@ -35,8 +36,8 @@ const KEY_STEP = 16;
 const KEY_FINE_STEP = 4;
 
 const LABELS: Record<PanelSide, string> = {
-  browser: 'Ajustar el ancho de la Biblioteca de sonidos',
-  claude: 'Ajustar el ancho del panel de Claude',
+  browser: `Ajustar el ancho del ${PANEL_NAMES.browser.name}`,
+  claude: `Ajustar el ancho del ${PANEL_NAMES.claude.name.toLowerCase()}`,
 };
 
 export function PanelSplitter({ side }: PanelSplitterProps) {

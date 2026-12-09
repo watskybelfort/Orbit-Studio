@@ -94,10 +94,22 @@ describe('las superficies leen el catálogo, no escriben títulos', () => {
     'shell/menu-model.ts',
     'shell/StudioNavigation.tsx',
     'palette/default-commands.ts',
+    'shell/Workspace.tsx',
+    'shell/StudioGuide.tsx',
   ]) {
     it(file, () => {
       const src = readSource(file);
       for (const literal of LITERALES) expect(src, literal).not.toContain(literal);
     });
   }
+});
+
+describe('Workspace: cada ventana interna se titula con windowName', () => {
+  it('ningún <InternalWindow> lleva un título escrito a mano', () => {
+    const src = readSource('shell/Workspace.tsx');
+    const windows = [...src.matchAll(/<InternalWindow id="(\w+)" title=\{windowName\('(\w+)'\)\}/g)];
+    expect(windows.length).toBe((src.match(/<InternalWindow /g) ?? []).length);
+    for (const [, id, named] of windows) expect(named).toBe(id);
+    expect(src).not.toMatch(/<InternalWindow[^>]*title="/);
+  });
 });

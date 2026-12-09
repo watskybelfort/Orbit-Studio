@@ -1,9 +1,15 @@
-/** Área de trabajo: aloja las ventanas internas de los editores. */
+/**
+ * Área de trabajo: aloja las ventanas internas de los editores.
+ *
+ * El título de cada ventana sale del catálogo (`windowName`): el mismo nombre
+ * que el menú Ver, la barra de editores, la paleta y la guía.
+ */
 
 import { InternalWindow } from './InternalWindow';
 import { WorkspaceArea } from './WorkspaceArea';
 import { WorkspaceWelcome } from './WorkspaceWelcome';
 import { PRESET_EDITOR_MINIMUMS as MINIMUMS } from './window-bounds';
+import { windowName } from './window-catalog';
 import { CollabPanel } from '../collab';
 import { AudioEditor } from '../editors/audio';
 import { AutomationEditor } from '../editors/automation';
@@ -31,67 +37,67 @@ export function Workspace() {
   return (
     <WorkspaceArea>
       <WorkspaceWelcome />
-      <InternalWindow id="channelRack" title="Channel Rack" minW={MINIMUMS.channelRack.w} minH={MINIMUMS.channelRack.h}>
+      <InternalWindow id="channelRack" title={windowName('channelRack')} minW={MINIMUMS.channelRack.w} minH={MINIMUMS.channelRack.h}>
         <ChannelRack />
       </InternalWindow>
-      <InternalWindow id="playlist" title="Playlist" minW={MINIMUMS.playlist.w} minH={MINIMUMS.playlist.h}>
+      <InternalWindow id="playlist" title={windowName('playlist')} minW={MINIMUMS.playlist.w} minH={MINIMUMS.playlist.h}>
         <Playlist />
       </InternalWindow>
-      <InternalWindow id="pianoRoll" title="Piano Roll" minW={MINIMUMS.pianoRoll.w} minH={MINIMUMS.pianoRoll.h}>
+      <InternalWindow id="pianoRoll" title={windowName('pianoRoll')} minW={MINIMUMS.pianoRoll.w} minH={MINIMUMS.pianoRoll.h}>
         <PianoRoll />
       </InternalWindow>
-      <InternalWindow id="mixer" title="Mixer" minW={MINIMUMS.mixer.w} minH={MINIMUMS.mixer.h}>
+      <InternalWindow id="mixer" title={windowName('mixer')} minW={MINIMUMS.mixer.w} minH={MINIMUMS.mixer.h}>
         <Mixer />
       </InternalWindow>
-      <InternalWindow id="settings" title="Ajustes">
+      <InternalWindow id="settings" title={windowName('settings')}>
         <SettingsPanel />
       </InternalWindow>
-      <InternalWindow id="export" title="Exportar" minW={380}>
+      <InternalWindow id="export" title={windowName('export')} minW={380}>
         <ExportPanel />
       </InternalWindow>
-      <InternalWindow id="collab" title="Colaboración" minW={380}>
+      <InternalWindow id="collab" title={windowName('collab')} minW={380}>
         <CollabPanel />
       </InternalWindow>
-      <InternalWindow id="automation" title="Automatización" minW={520}>
+      <InternalWindow id="automation" title={windowName('automation')} minW={520}>
         <AutomationEditor />
       </InternalWindow>
-      <InternalWindow id="lfo" title="LFOs" minW={520} minH={200}>
+      <InternalWindow id="lfo" title={windowName('lfo')} minW={520} minH={200}>
         <LfoPanel />
       </InternalWindow>
-      <InternalWindow id="nova" title="Orbit Nova" minW={560} minH={340}>
+      <InternalWindow id="nova" title={windowName('nova')} minW={560} minH={340}>
         <NovaPanel />
       </InternalWindow>
-      <InternalWindow id="prisma" title="Orbit Prisma" minW={720} minH={460}>
+      <InternalWindow id="prisma" title={windowName('prisma')} minW={720} minH={460}>
         <PrismaPanel />
       </InternalWindow>
-      <InternalWindow id="channelEditor" title="Editor de sonido" minW={560} minH={360}>
+      <InternalWindow id="channelEditor" title={windowName('channelEditor')} minW={560} minH={360}>
         <ChannelEditor />
       </InternalWindow>
-      <InternalWindow id="history" title="Historial" minW={360} minH={260}>
+      <InternalWindow id="history" title={windowName('history')} minW={360} minH={260}>
         <HistoryPanel />
       </InternalWindow>
-      <InternalWindow id="composer" title="Compositor de beats" minW={460} minH={420}>
+      <InternalWindow id="composer" title={windowName('composer')} minW={460} minH={420}>
         <ComposerPanel />
       </InternalWindow>
-      <InternalWindow id="prompter" title="Teleprompter" minW={360} minH={280}>
+      <InternalWindow id="prompter" title={windowName('prompter')} minW={360} minH={280}>
         <Prompter />
       </InternalWindow>
-      <InternalWindow id="stems" title="Separar stems" minW={380} minH={360}>
+      <InternalWindow id="stems" title={windowName('stems')} minW={380} minH={360}>
         <StemsPanel />
       </InternalWindow>
-      <InternalWindow id="projectInfo" title="Info del proyecto" minW={380} minH={300}>
+      <InternalWindow id="projectInfo" title={windowName('projectInfo')} minW={380} minH={300}>
         <ProjectInfo />
       </InternalWindow>
-      <InternalWindow id="scope" title="Orbit Scope" minW={360} minH={240}>
+      <InternalWindow id="scope" title={windowName('scope')} minW={360} minH={240}>
         <ScopePanel />
       </InternalWindow>
-      <InternalWindow id="audioEditor" title="Editor de audio" minW={480} minH={240}>
+      <InternalWindow id="audioEditor" title={windowName('audioEditor')} minW={480} minH={240}>
         <AudioEditor />
       </InternalWindow>
-      <InternalWindow id="liveView" title="Vista Live" minW={360} minH={260}>
+      <InternalWindow id="liveView" title={windowName('liveView')} minW={360} minH={260}>
         <LiveView />
       </InternalWindow>
-      <InternalWindow id="graph" title="Enrutado" minW={520} minH={320}>
+      <InternalWindow id="graph" title={windowName('graph')} minW={520} minH={320}>
         <GraphEditor />
       </InternalWindow>
     </WorkspaceArea>
