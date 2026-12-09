@@ -234,7 +234,10 @@
 /* ── Panel de cadena ── */
 
 .mixer-chain {
-  width: 300px;
+  /* Con ventana estrecha cede ancho a los canales, pero no baja de 220 px:
+     por debajo las perillas del editor de slot se pisan. Y se puede plegar
+     (botón › de la cabecera) para ver todos los canales. */
+  width: clamp(220px, 34%, 300px);
   flex: none;
   display: flex;
   flex-direction: column;
@@ -247,6 +250,72 @@
   flex: none;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
+}
+
+.mixer-chain-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* En el acabado suave la cabecera es una rejilla de dos columnas: la barra
+   del título ocupa la fila entera, como el título solo antes. */
+html[data-style='soft'] .mixer-chain-titlebar {
+  grid-column: 1 / -1;
+}
+
+.mixer-chain-titlebar .mixer-chain-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.mixer-chain-fold {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mixer-chain-fold:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* El panel plegado: una franja vertical que lo vuelve a abrir. */
+.mixer-chain-unfold {
+  flex: none;
+  width: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.mixer-chain-unfold:hover {
+  color: var(--text);
+}
+
+.mixer-chain-unfold-text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 100%;
 }
 
 .mixer-chain-title {
@@ -485,6 +554,18 @@
   padding: 2px 4px;
 }
 
+/* Cada perilla con sitio para su etiqueta: «Velocidad» y «Cantidad» del
+   Autotune se pegaban («VelocidadCantidad») porque la perilla mide 38 px y la
+   etiqueta más. `min-width` gana al ancho en línea que pone el Knob. */
+.fx-editor .knob,
+.fx-editor .fx-opt {
+  min-width: 58px;
+}
+
+.fx-editor .knob-label {
+  max-width: 64px;
+}
+
 .fx-opt {
   display: inline-flex;
   flex-direction: column;
@@ -535,23 +616,7 @@
   flex-direction: column;
 }
 
-/* Sección "Plugins JS" del menú de insertar efecto */
-
-.fx-menu-title {
-  padding: 4px 10px 2px;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-dim);
-}
-
-.fx-menu-hint {
-  padding: 2px 10px 4px;
-  font-size: 10px;
-  color: var(--text-dim);
-  font-style: italic;
-}
+/* Los títulos de sección del menú «+» de efectos viven en effect-menu.css (.fx-pick-title). */
 
 /* Aviso en el editor de un slot 'plugin' cuyo .js ya no está en la carpeta */
 .fx-warn {
@@ -689,11 +754,23 @@
 
 /* Vista previa de la cadena vocal: qué entra y por qué, antes de insertarla.
    Texto de lectura: la fuente de la interfaz, nunca la monoespaciada. */
+/* Marco del menú de la cadena vocal: sin el tope de 320 px de los menús de
+   lista; el alto lo pone .vocal-preview contra la ventana. */
+.vocal-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+/* Nunca más alto que la ventana: la lista se desplaza dentro y la botonera
+   (Cancelar / Insertar) queda siempre a la vista, abajo. */
 .vocal-preview {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 340px;
+  width: min(340px, calc(100vw - 16px));
+  max-height: min(560px, calc(100vh - 12px));
+  min-height: 0;
   padding: 8px;
   font-family: var(--font-ui);
   font-size: var(--text-sm);
@@ -701,6 +778,7 @@
 }
 
 .vocal-preview-styles {
+  flex: none;
   display: flex;
   gap: 4px;
 }
@@ -723,6 +801,9 @@
 }
 
 .vocal-preview-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -747,8 +828,29 @@
   font-size: var(--text-xs);
 }
 
+/* Sin tonalidad: el aviso y «Leer del beat» al lado. */
+.vocal-preview-key {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vocal-preview-key .vocal-preview-note {
+  flex: 1;
+  line-height: 1.35;
+}
+
+.vocal-preview-key .vocal-chain-btn {
+  flex: none;
+  margin-top: 0;
+}
+
 .vocal-preview-actions {
+  flex: none;
   display: flex;
   justify-content: flex-end;
   gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }
