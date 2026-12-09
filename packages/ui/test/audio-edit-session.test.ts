@@ -233,16 +233,19 @@ describe('BUG031: edición destructiva y afinación guardan solo en su sesión',
     expect(r.notice()).toBe('Aviso independiente');
   });
 
-  it('los dos botones y el ciclo de vida usan la transacción probada', () => {
+  it('los botones y el ciclo de vida usan la transacción probada', () => {
     const source = readFileSync(new URL('../src/editors/audio/AudioEditor.tsx', import.meta.url), 'utf8');
     const op = source.slice(source.indexOf('const runOp'), source.indexOf('/** Busca los golpes'));
-    const tune = source.slice(source.indexOf('const runTune'), source.indexOf('const listen'));
-    for (const body of [op, tune]) {
-      expect(body).toContain('await editActions.run(');
-      expect(body).toContain('loadedSample !== sample');
-    }
+    expect(op).toContain('await editActions.run(');
+    expect(op).toContain('loadedSample !== sample');
     expect(op).toContain('process: () => applyOp(op, channels)');
-    expect(tune).toContain('return correctPitch(');
+    // Afinar (al tema, re-sintetizar y la corrección simple) va por
+    // `tune-run.ts`, con el MISMO controlador del editor y solo con el PCM del
+    // sample abierto: el panel recibe `ready` = «lo cargado es lo de ahora».
+    expect(source).toContain('ready={!!channels && loadedSample === sample}');
+    expect(source).toContain('editActions={editActions}');
+    const run = readFileSync(new URL('../src/editors/audio/tune-run.ts', import.meta.url), 'utf8');
+    expect(run.split('args.editActions.run(').length - 1).toBe(3);
     expect(source).toContain('useEffect(() => () => editActions.cancel(), [editActions, audioClipId, sample])');
     expect(source).not.toContain('engine.loadSample(');
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');

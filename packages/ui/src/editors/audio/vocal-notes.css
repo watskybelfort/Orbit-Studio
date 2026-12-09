@@ -1,0 +1,94 @@
+/* Vista de notas de voz (Editor de audio → Afinar al tema).
+
+   Los tokens --vt-* son colores LITERALES por tema, a propósito, y es la
+   excepción técnica de la regla 4 (la misma de --au-*, --pr-* y --pl-*): el
+   canvas los lee con getComputedStyle(), y una custom property que referencia
+   otra no se resuelve así —`--vt-x: var(--accent)` vuelve como el texto
+   "var(--accent)", no como un color—, ni tampoco un color-mix(). Por eso aquí
+   no hay var() ni color-mix(), y se declaran los tres temas igual que
+   theme/tokens.css. Lo que no es canvas (la barra de debajo) usa los tokens
+   normales. */
+
+.vt-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  user-select: none;
+
+  --vt-bg: #15171b;
+  --vt-row-scale: #1c2027;
+  --vt-row-line: #24272e;
+  --vt-row-c: #3a3e46;
+  --vt-curve: #8fd3ff;
+  --vt-sung: rgba(154, 157, 166, 0.45);
+  --vt-target: #ff9f43;
+  --vt-target-sel: #ffd166;
+  --vt-bypass: rgba(154, 157, 166, 0.7);
+  --vt-link: rgba(255, 159, 67, 0.45);
+  --vt-label: #e9ebef;
+  --vt-label-dim: #9a9da6;
+}
+
+html[data-theme='light'] .vt-view {
+  --vt-bg: #f7f8fa;
+  --vt-row-scale: #e8edf5;
+  --vt-row-line: #e0e3e8;
+  --vt-row-c: #b9bec8;
+  --vt-curve: #1f7fc4;
+  --vt-sung: rgba(95, 100, 112, 0.35);
+  --vt-target: #d9731a;
+  --vt-target-sel: #b35400;
+  --vt-bypass: rgba(95, 100, 112, 0.65);
+  --vt-link: rgba(217, 115, 26, 0.45);
+  --vt-label: #1d2026;
+  --vt-label-dim: #5f6470;
+}
+
+html[data-theme='acrylic'] .vt-view {
+  --vt-bg: rgba(0, 0, 0, 0.18);
+  --vt-row-scale: rgba(255, 255, 255, 0.06);
+  --vt-row-line: rgba(255, 255, 255, 0.07);
+  --vt-row-c: rgba(255, 255, 255, 0.18);
+  --vt-curve: #9fdcff;
+  --vt-sung: rgba(255, 255, 255, 0.3);
+  --vt-target: #ffab5c;
+  --vt-target-sel: #ffd98a;
+  --vt-bypass: rgba(255, 255, 255, 0.55);
+  --vt-link: rgba(255, 171, 92, 0.5);
+  --vt-label: #f4f5f7;
+  --vt-label-dim: rgba(255, 255, 255, 0.7);
+}
+
+.vt-canvas-wrap {
+  flex: 1;
+  min-height: 120px;
+  position: relative;
+}
+
+.vt-canvas {
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+.vt-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border);
+}
+
+.vt-bar b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.vt-legend {
+  margin-left: auto;
+  font-size: 10px;
+}

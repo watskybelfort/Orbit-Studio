@@ -16,8 +16,8 @@ el estado por fases y `docs/ARCHITECTURE.md` antes de tocar el motor o el modelo
    (tokens en `packages/ui/src/theme/`). Un `var(--x, #hex)` con fallback
    también es un color hardcodeado: si el token puede faltar, lo que falta es el
    token. **Una sola excepción, y es técnica**: los editores que pintan en
-   `<canvas>` (`editors/automation`, `editors/pianoroll`, `editors/playlist`)
-   mantienen su paleta por tema (`--au-*`, `--pr-*`, `--pl-*`) declarada en el
+   `<canvas>` (`editors/automation`, `editors/pianoroll`, `editors/playlist`, y la vista de notas de voz de `editors/audio`)
+   mantienen su paleta por tema (`--au-*`, `--pr-*`, `--pl-*`, `--vt-*`) declarada en el
    `.css` del propio editor y con valores LITERALES —nada de `var()` ni
    `color-mix()`—, porque el canvas los lee con `getComputedStyle()` y una
    custom property que referencia otra no se resuelve así: `--b: var(--a)`

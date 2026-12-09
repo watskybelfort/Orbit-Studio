@@ -222,9 +222,15 @@ describe('la transacción de AudioEditor sujeta de verdad, y hasta después del 
   it('el loadSample compartido por las dos operaciones está dentro de un bloque sujeto', () => {
     const bloques = bloquesSujetos(file);
     expect(bloques).toHaveLength(1);
+    // El editor (Normalizar y compañía) y las tres de afinar (`tune-run.ts`)
+    // pasan por la transacción; ninguno sube al motor por su cuenta.
     const component = readSource('editors/audio/AudioEditor.tsx');
-    expect(component.split('await editActions.run(').length - 1).toBe(2);
-    expect(component).not.toContain('engine.loadSample(');
+    const tuneRun = readSource('editors/audio/tune-run.ts');
+    expect(component.split('await editActions.run(').length - 1).toBe(1);
+    expect(tuneRun.split('args.editActions.run(').length - 1).toBe(3);
+    for (const src of [component, tuneRun, readSource('editors/audio/TunePanel.tsx'), readSource('state/flow-tune.ts')]) {
+      expect(src).not.toContain('engine.loadSample(');
+    }
     // Si mañana alguien añade una tercera operación destructiva sin sujetarla,
     // esta cuenta deja de cuadrar antes de que se note como un clip mudo.
     expect(file.split('engine.loadSample(').length - 1).toBe(bloques.length);
@@ -281,12 +287,16 @@ describe('el editor de audio recolecta al cerrarse', () => {
 
   it('el clear va en el desmontaje, NO en el cleanup del efecto que carga', () => {
     const file = readSource('editors/audio/AudioEditor.tsx');
+    // La caché vive en `audio-pcm.ts` y solo se vacía por `clearEditorPcm`.
+    const pcm = readSource('editors/audio/audio-pcm.ts');
+    expect(pcm.split('pcmCache.clear()').length - 1).toBe(1);
+    expect(pcm).toMatch(/export function clearEditorPcm\(\): void \{\s*pcmCache\.clear\(\);\s*\}/);
     // Un solo sitio, y con deps vacías: en un `useEffect([sample])` correría en
     // CADA cambio de sample y tiraría justo el par que el tope de recencia
     // existe para conservar (Normalizar y el Ctrl+Z de después).
-    expect(file.split('pcmCache.clear()').length - 1).toBe(1);
-    expect(file).toMatch(/useEffect\(\s*\(\)\s*=>\s*\(\)\s*=>\s*\{\s*pcmCache\.clear\(\);\s*\},\s*\[\],?\s*\)/);
+    expect(file.split('clearEditorPcm()').length - 1).toBe(1);
+    expect(file).toMatch(/useEffect\(\s*\(\)\s*=>\s*\(\)\s*=>\s*\{\s*clearEditorPcm\(\);\s*\},\s*\[\],?\s*\)/);
     const carga = file.slice(file.indexOf('let alive = true;'), file.indexOf('}, [sample]);'));
-    expect(carga).not.toContain('pcmCache.clear');
+    expect(carga).not.toContain('clearEditorPcm');
   });
 });

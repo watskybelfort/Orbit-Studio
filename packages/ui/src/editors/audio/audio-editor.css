@@ -139,3 +139,91 @@
   font-size: 10px;
   color: var(--text-dim);
 }
+
+/* «Afinar al tema» (TunePanel.tsx): filas que se parten al estrechar. */
+
+.ae-tune {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.ae-tune-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ae-tune-main {
+  font-weight: 700;
+}
+
+.ae-tune-summary {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.ae-tune-summary b {
+  font-weight: 600;
+}
+
+.ae-tune-result {
+  font-size: 11px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ae-seg {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* Barra de progreso del worker: relleno con el acento y el texto encima. */
+.ae-progress {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 220px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.ae-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  opacity: 0.35;
+  transition: width 120ms linear;
+}
+
+.ae-progress-text {
+  position: relative;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* Tono del clip (pitch-shift): − st + y los cents en una perilla. */
+.ae-pitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ae-pitch-label {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.ae-pitch-value {
+  min-width: 34px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}

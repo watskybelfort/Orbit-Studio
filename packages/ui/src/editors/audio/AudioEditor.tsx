@@ -11,12 +11,16 @@
  * cada escritura se ANOTA (`noteRecordingWritten`) para que la política de
  * disco de `state/sample-gc.ts` pueda decidir después, en un momento seguro, si
  * alguna vez sobra.
+ *
+ * «Afinar al tema» vive en su panel (`TunePanel.tsx`) y su vista de notas
+ * (`VocalNotesView.tsx`); se abre con el botón de la barra o desde el menú
+ * Audio / la paleta (`state/flow-tune.ts`, que pide el panel al frente por
+ * `useTuneFlowStore`). Nada de afinar corre en el hilo de UI.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { newId, type Clip, type Command, type SampleRef } from '@orbit/core';
-import { correctPitch, detectTransients, scalePitchClasses } from '@orbit/engine';
-import { readSampleBytes } from '../../browser/sound-actions';
+import { newId, vocalTuneOf, type Clip, type Command, type SampleRef } from '@orbit/core';
+import { detectTransients } from '@orbit/engine';
 import {
   analyzeSampleRef,
   confidenceLabel,
@@ -29,76 +33,31 @@ import {
 } from '../../state/audio-analysis';
 import { engine, ensureAudioReady, store } from '../../state/app';
 import { notifyBanner } from '../../state/bounce';
-import {
-  AUDIO_EDITOR_PCM_ENTRIES,
-  createUiAudioCache,
-  sampleCacheKey,
-} from '../../state/sample-gc';
+import { useTuneFlowStore } from '../../state/flow-tune';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
 import { Knob } from '../../widgets/Knob';
 import { naturalRatePieces, trimAudioWindow, trimStartShift } from '../clip-slice';
-import { createAudioEditActions } from './audio-edit-actions';
+import { createAudioEditActions, type AudioChannels as Channels } from './audio-edit-actions';
+import { clearEditorPcm, loadSampleChannels } from './audio-pcm';
+import { joinPitch, PITCH_SEMITONES_MAX, pitchLabel, splitPitch } from './tune-panel-model';
+import { TunePanel } from './TunePanel';
+import { VocalNotesView } from './VocalNotesView';
 import './audio-editor.css';
-
-interface Channels {
-  left: Float32Array;
-  right: Float32Array;
-  rate: number;
-  duration: number;
-}
 
 /** Distancia al asa de recorte que cuenta como "quiero estirar", en px. */
 const TRIM_EDGE_PX = 8;
 
-/**
- * Caché de PCM decodificado por id:hash (decodificar es caro).
- *
- * Es la única de las tres cachés de audio del hilo de UI que lleva tope de
- * entradas, y es la única que lo necesita: sirve a UN sample —el abierto en el
- * editor— mientras las otras dos sirven al proyecto entero a la vez. Sin tope,
- * el barrido por proyecto no la acota en absoluto, porque cada Normalizar /
- * Reverse / Fade / Afinar de aquí abajo hace `registerSample` con un id nuevo y
- * el sample viejo SIGUE registrado: cinco Normalizar sobre un pad estéreo de
- * 30 s dejaban cinco buffers completos (~69 MB) que no volvían nunca. Con el
- * tope quedan dos, que son el que se está viendo y aquel del que se viene (ver
- * `AUDIO_EDITOR_PCM_ENTRIES` y la política común en `state/sample-gc.ts`).
- */
-const pcmCache = createUiAudioCache<Channels>({
-  name: 'editor-pcm',
-  capacity: AUDIO_EDITOR_PCM_ENTRIES,
-  bytesOf: (ch) => (ch.left.length + ch.right.length) * 4,
-});
-
-async function loadChannels(sample: SampleRef): Promise<Channels | null> {
-  const key = sampleCacheKey(sample.id, sample.hash);
-  const hit = pcmCache.get(key);
-  if (hit) return hit;
-  const bytes = await readSampleBytes(sample.path);
-  if (!bytes) return null;
-  const ctx = new OfflineAudioContext(2, 1, 48000);
-  const decoded = await ctx.decodeAudioData(bytes);
-  const data: Channels = {
-    left: decoded.getChannelData(0).slice(),
-    right: (
-      decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : decoded.getChannelData(0)
-    ).slice(),
-    rate: decoded.sampleRate,
-    duration: decoded.duration,
-  };
-  pcmCache.set(key, data);
-  return data;
-}
-
 type AudioOp = 'normalize' | 'reverse' | 'fadein' | 'fadeout';
 
+/** Nombres del glosario (`shell/glossary.ts`): Invertir, Entrada suave, Salida suave. */
 const OP_LABELS: Record<AudioOp, string> = {
   normalize: 'Normalizar',
-  reverse: 'Reverse',
-  fadein: 'Fade in',
-  fadeout: 'Fade out',
+  reverse: 'Invertir',
+  fadein: 'Entrada suave',
+  fadeout: 'Salida suave',
 };
 
 function applyOp(op: AudioOp, ch: Channels): { left: Float32Array; right: Float32Array } {
@@ -132,9 +91,6 @@ function applyOp(op: AudioOp, ch: Channels): { left: Float32Array; right: Float3
   return { left, right };
 }
 
-/** Nombres de nota para el selector de tónica. */
-const NOTE_NAMES = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
-
 export function AudioEditor() {
   const project = useProject();
   const audioClipId = useUiStore((s) => s.audioClipId);
@@ -159,12 +115,26 @@ export function AudioEditor() {
   useEffect(() => () => editActions.cancel(), [editActions, audioClipId, sample]);
   /** Transientes detectados (segundos desde el inicio del sample). */
   const [slices, setSlices] = useState<number[] | null>(null);
-  /** Panel de afinación (corrección de tono de la toma). */
+  /** Panel «Afinar al tema» y su vista de notas (en lugar de la onda). */
   const [tuneOpen, setTuneOpen] = useState(false);
-  const [tuneStrength, setTuneStrength] = useState(1);
-  const [tuneMode, setTuneMode] = useState<'chromatic' | 'major' | 'minor'>('chromatic');
-  const [tuneRoot, setTuneRoot] = useState(0);
-  const [tuneTranspose, setTuneTranspose] = useState(0);
+  const [notesShown, setNotesShown] = useState(false);
+  const [notesDirty, setNotesDirty] = useState(false);
+  const tuneRequest = useTuneFlowStore((s) => s.request);
+
+  // «Afinar al tema…» del menú Audio o de la paleta: panel al frente.
+  useEffect(() => {
+    if (tuneRequest && tuneRequest.clipId === audioClipId) {
+      setTuneOpen(true);
+      // Atendida: volver a este clip más tarde no reabre el panel solo.
+      useTuneFlowStore.setState({ request: null });
+    }
+  }, [tuneRequest, audioClipId]);
+
+  // Otro clip: la vista de notas y sus cambios pendientes eran del anterior.
+  useEffect(() => {
+    setNotesShown(false);
+    setNotesDirty(false);
+  }, [audioClipId]);
 
   // Carga (cacheada) del PCM al cambiar de sample.
   useEffect(() => {
@@ -173,7 +143,7 @@ export function AudioEditor() {
     setLoadedSample(null);
     setSlices(null);
     if (!sample) return;
-    void loadChannels(sample).then((ch) => {
+    void loadSampleChannels(sample).then((ch) => {
       if (alive) { setChannels(ch); setLoadedSample(sample); }
     });
     return () => {
@@ -218,8 +188,9 @@ export function AudioEditor() {
     [clip, project.tempo],
   );
 
-  // Al cerrarse el editor, su caché PCM se queda sin lector: `loadChannels` es
-  // el único que la lee y solo corre desde aquí. Hasta ahora esas dos entradas
+  // Al cerrarse el editor, su caché PCM se queda sin lector: `loadSampleChannels`
+  // es el único que la lee, y fuera del editor solo la usa de paso «Afinar al
+  // tema» lanzado desde el menú o desde Claude. Hasta ahora esas dos entradas
   // sobrevivían al panel y esperaban al próximo CAMBIO DE PROYECTO, que es el
   // barrido de otra cosa — el mismo patrón de los otros dos huecos de esta
   // tarjeta: alta garantizada, baja a cargo de nadie.
@@ -234,7 +205,7 @@ export function AudioEditor() {
   // vez, y es un gesto explícito del usuario.
   useEffect(
     () => () => {
-      pcmCache.clear();
+      clearEditorPcm();
     },
     [],
   );
@@ -506,27 +477,6 @@ export function AudioEditor() {
     setSlices(null);
   }, [clip, channels, slices, offsetSec, clipSec, secPerBeat, sample]);
 
-  /**
-   * Afina la toma: detecta el tono y lo lleva a la nota más cercana (o a la
-   * escala elegida). Como el resto de operaciones del editor, escribe un
-   * sample NUEVO y deja el original intacto, con su paso de undo.
-   */
-  const runTune = useCallback(async () => {
-    if (!channels || !clip || !sample || loadedSample !== sample) return;
-    await editActions.run({
-      clip, sample, channels, fileKind: 'Afinado',
-      sampleName: `${sample.name} · afinado`, label: `Afinar "${sample.name}"`,
-      process: () => {
-        const scale = tuneMode === 'chromatic' ? undefined : scalePitchClasses(tuneRoot, tuneMode);
-        return correctPitch(channels.left, channels.right, channels.rate, {
-          strength: tuneStrength, transpose: tuneTranspose,
-          ...(scale ? { scale } : null),
-        });
-      },
-      onApplied: () => setTuneOpen(false),
-    });
-  }, [channels, clip, sample, loadedSample, editActions, tuneStrength, tuneMode, tuneRoot, tuneTranspose]);
-
   const listen = useCallback(() => {
     if (!clip?.sampleId) return;
     ensureAudioReady();
@@ -540,6 +490,14 @@ export function AudioEditor() {
       </div>
     );
   }
+
+  const tune = vocalTuneOf(project, clip.id);
+  const pitch = splitPitch(clip.audioPitch);
+  const setPitch = (semitones: number, cents: number) =>
+    store.dispatch(
+      { type: 'patchClips', patches: [{ id: clip.id, audioPitch: joinPitch(semitones, cents) }] },
+      { label: 'Tono del clip', mergeKey: `ae:pitch:${clip.id}` },
+    );
 
   const bpmConf = confidenceLabel(analysis?.bpmConfidence);
   const keyConf = confidenceLabel(analysis?.keyConfidence);
@@ -572,16 +530,46 @@ export function AudioEditor() {
         />
         <button
           className={`tbtn${clip.audioStretch ? ' active' : ''}`}
-          title="Time-stretch: estira el audio (pitch intacto) para llenar el largo del clip — redimensiona el clip en la playlist y el audio lo sigue"
+          title="Estirar (time-stretch): el audio se estira, con el tono intacto, para llenar el largo del clip — redimensiona el clip en la Playlist y el audio lo sigue"
           onClick={() =>
             store.dispatch(
               { type: 'patchClips', patches: [{ id: clip.id, audioStretch: !clip.audioStretch }] },
-              { label: clip.audioStretch ? 'Quitar time-stretch' : 'Time-stretch al clip' },
+              { label: clip.audioStretch ? 'Quitar estirado' : 'Estirar al clip' },
             )
           }
         >
-          Stretch
+          Estirar
         </button>
+        <span className="ae-pitch" title={`Tono del clip (pitch-shift, el tiempo no cambia): ${pitchLabel(clip.audioPitch)}`}>
+          <span className="ae-pitch-label">Tono</span>
+          <button
+            className="tbtn"
+            aria-label="Bajar un semitono"
+            disabled={pitch.semitones <= -PITCH_SEMITONES_MAX}
+            onClick={() => setPitch(pitch.semitones - 1, pitch.cents)}
+          >
+            −
+          </button>
+          <span className="ae-pitch-value">{pitch.semitones > 0 ? `+${pitch.semitones}` : pitch.semitones} st</span>
+          <button
+            className="tbtn"
+            aria-label="Subir un semitono"
+            disabled={pitch.semitones >= PITCH_SEMITONES_MAX}
+            onClick={() => setPitch(pitch.semitones + 1, pitch.cents)}
+          >
+            +
+          </button>
+          <Knob
+            value={pitch.cents}
+            min={-50}
+            max={50}
+            defaultValue={0}
+            size={20}
+            label="Cents"
+            format={(v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)} ¢`}
+            onChange={(v) => setPitch(pitch.semitones, v)}
+          />
+        </span>
         <button
           className={`tbtn${slices ? ' active' : ''}`}
           disabled={!channels}
@@ -600,11 +588,10 @@ export function AudioEditor() {
         </button>
         <button
           className={`tbtn${tuneOpen ? ' active' : ''}`}
-          disabled={!channels}
-          title="Afinar la toma: lleva cada nota a la más cercana (o a una escala)"
+          title="Afinar al tema: lee la tonalidad y los acordes del proyecto y lleva cada nota de la voz a la que encaja"
           onClick={() => setTuneOpen((v) => !v)}
         >
-          Afinar
+          Afinar al tema
         </button>
         <div className="ae-ops">
           {(Object.keys(OP_LABELS) as AudioOp[]).map((op) => (
@@ -682,62 +669,22 @@ export function AudioEditor() {
         )}
       </div>
       {tuneOpen && (
-        <div className="ae-tune">
-          <Knob
-            value={tuneStrength}
-            min={0}
-            max={1}
-            defaultValue={1}
-            size={26}
-            label="Fuerza"
-            format={(v) => `${Math.round(v * 100)}%`}
-            onChange={setTuneStrength}
-          />
-          <label className="ae-field">
-            Escala
-            <select
-              value={tuneMode}
-              onChange={(e) => setTuneMode(e.target.value as typeof tuneMode)}
-            >
-              <option value="chromatic">Cromática</option>
-              <option value="major">Mayor</option>
-              <option value="minor">Menor</option>
-            </select>
-          </label>
-          {tuneMode !== 'chromatic' && (
-            <label className="ae-field">
-              Tónica
-              <select value={tuneRoot} onChange={(e) => setTuneRoot(Number(e.target.value))}>
-                {NOTE_NAMES.map((name, i) => (
-                  <option key={name} value={i}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="ae-field">
-            Transponer
-            <select
-              value={tuneTranspose}
-              onChange={(e) => setTuneTranspose(Number(e.target.value))}
-            >
-              {[-12, -7, -5, -3, 0, 3, 5, 7, 12].map((st) => (
-                <option key={st} value={st}>
-                  {st > 0 ? `+${st}` : st} st
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="tbtn" disabled={busy} onClick={() => void runTune()}>
-            Aplicar
-          </button>
-          <span className="ae-tune-hint">
-            Crea un sample nuevo; el original se queda como estaba.
-          </span>
-        </div>
+        <TunePanel
+          project={project}
+          clip={clip}
+          channels={channels}
+          ready={!!channels && loadedSample === sample}
+          editActions={editActions}
+          busy={busy}
+          notesShown={notesShown && !!tune}
+          onToggleNotes={() => setNotesShown((v) => !v)}
+          notesDirty={notesDirty}
+          onNotesRendered={() => setNotesDirty(false)}
+        />
       )}
-      <div className="ae-wave-wrap" ref={wrapRef}>
+      {tuneOpen && notesShown && tune && <VocalNotesView tune={tune} onEdited={() => setNotesDirty(true)} />}
+      {/* Oculta y no desmontada: su ResizeObserver repinta al volver a verse. */}
+      <div className="ae-wave-wrap" ref={wrapRef} hidden={tuneOpen && notesShown && !!tune}>
         <canvas
           ref={canvasRef}
           className="ae-wave"

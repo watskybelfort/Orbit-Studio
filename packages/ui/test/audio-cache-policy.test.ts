@@ -331,22 +331,28 @@ describe('la caché de picos se acota igual, y arrastra su Set de fallidos', () 
 
 // ── Que el editor de verdad use la caché acotada (no en teoría) ─────────────
 
-describe('AudioEditor.tsx usa la caché acotada de verdad', () => {
-  const file = readSource('editors/audio/AudioEditor.tsx');
+describe('el Editor de audio usa la caché acotada de verdad', () => {
+  // La caché salió de `AudioEditor.tsx` a `audio-pcm.ts` (la leen también
+  // «Afinar al tema» desde el menú y Claude); el editor ya no tiene la suya.
+  const file = readSource('editors/audio/audio-pcm.ts');
+  const editor = readSource('editors/audio/AudioEditor.tsx');
 
   it('no queda ningún Map suelto haciendo de caché de PCM', () => {
-    expect(file).not.toContain('new Map<string, Channels>()');
-    expect(file).toContain('createUiAudioCache<Channels>({');
+    expect(file).not.toMatch(/new Map<string, (Audio)?Channels>\(\)/);
+    expect(file).toContain('createUiAudioCache<AudioChannels>({');
+    expect(editor).not.toContain('new Map<string, Channels>()');
+    expect(editor).not.toContain('createUiAudioCache');
+    expect(editor).toContain('loadSampleChannels(sample)');
   });
 
   it('la crea con el tope de la política, no con un número escrito a mano', () => {
-    const call = file.slice(file.indexOf('createUiAudioCache<Channels>({'));
+    const call = file.slice(file.indexOf('createUiAudioCache<AudioChannels>({'));
     const args = call.slice(0, call.indexOf('});'));
     expect(args).toContain('capacity: AUDIO_EDITOR_PCM_ENTRIES');
     expect(args).toMatch(/bytesOf:.*length \+ .*length\) \* 4/s);
   });
 
-  it('loadChannels comparte la función de clave, no una copia de la plantilla', () => {
+  it('loadSampleChannels comparte la función de clave, no una copia de la plantilla', () => {
     expect(file).toContain('const key = sampleCacheKey(sample.id, sample.hash);');
     // La plantilla `id:hash` escrita a mano, que es de lo que se salió.
     expect(file).not.toMatch(/\$\{sample\.id\}:\$\{sample\.hash\}/);

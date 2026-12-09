@@ -387,8 +387,12 @@ describe('AudioEditor.tsx anota lo que escribe, y nombra por contenido', () => {
     expect(file.split('noteRecordingWritten(').length - 1).toBe(1);
     expect(file.split('recording.save(').length - 1).toBe(1);
     const component = readSource('editors/audio/AudioEditor.tsx');
-    expect(component.split('await editActions.run(').length - 1).toBe(2);
-    expect(component).not.toContain('recording.save(');
+    const tuneRun = readSource('editors/audio/tune-run.ts');
+    expect(component.split('await editActions.run(').length - 1).toBe(1);
+    expect(tuneRun.split('args.editActions.run(').length - 1).toBe(3);
+    for (const src of [component, tuneRun, readSource('editors/audio/TunePanel.tsx'), readSource('state/flow-tune.ts')]) {
+      expect(src).not.toContain('recording.save(');
+    }
   });
 
   it('solo anota tras dispatch: un WAV no insertado no entra al ledger de otra sesión', () => {

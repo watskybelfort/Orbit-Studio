@@ -20,6 +20,27 @@ const CLEAN_FILES = [
   'shell/shortcuts-catalog.ts',
   'shell/editor-guides.ts',
   'palette/default-commands.ts',
+  // Paquete G (tanda 2): grabar en el transporte y la Playlist.
+  'editors/playlist/Playlist.tsx',
+  'editors/playlist/clip-actions.ts',
+  'shell/Transport.tsx',
+  'shell/RecordMenu.tsx',
+  'shell/transport-menus.ts',
+  // Paquete J (tanda 2): inicio, guía, Ajustes → Grabación y el Editor de canal.
+  'shell/StudioGuide.tsx',
+  'shell/StartDialog.tsx',
+  'shell/WorkspaceWelcome.tsx',
+  'settings/RecordingSection.tsx',
+  'settings/SettingsPanel.tsx',
+  'editors/channel/ChannelEditor.tsx',
+  'editors/channel/ParamControl.tsx',
+  'editors/channel/SoundTab.tsx',
+  'editors/channel/FxTab.tsx',
+  'editors/channel/MixTab.tsx',
+  // Paquete H (tanda 2): Editor de audio y «Afinar al tema».
+  'editors/audio/AudioEditor.tsx',
+  'editors/audio/TunePanel.tsx',
+  'editors/audio/VocalNotesView.tsx',
 ];
 
 /** Comentarios fuera: ahí el término en inglés explica de dónde viene algo. */

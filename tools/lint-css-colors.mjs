@@ -14,7 +14,7 @@
  * cien líneas sin ninguna, del mismo estilo que el resto de `tools/`.
  *
  * **La excepción, que es la de la regla 4**: los editores que pintan en
- * `<canvas>` declaran su paleta por tema (`--au-*`, `--pr-*`, `--pl-*`) con
+ * `<canvas>` declaran su paleta por tema (`--au-*`, `--pr-*`, `--pl-*`, y `--vt-*` de la vista de notas de voz del Editor de audio) con
  * valores literales a propósito, porque `getComputedStyle()` no resuelve una
  * custom property que referencia otra. Esas declaraciones se saltan; cualquier
  * otra cosa que parezca un color fuera de `theme/` es un error.
@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { looksLikeColor } from './eslint/color-literal.js';
 
 /** Las paletas de canvas de la regla 4: literales a propósito. */
-const CANVAS_PALETTE_PROP = /^--(?:au|pr|pl)-/i;
+const CANVAS_PALETTE_PROP = /^--(?:au|pr|pl|vt)-/i;
 
 /** Borra comentarios conservando los saltos, para no mover los números de línea. */
 function stripComments(css) {

@@ -47,7 +47,15 @@ interface AudioEditRequest {
    */
   process: (signal: AbortSignal) => ProcessedAudio | Promise<ProcessedAudio>;
   onApplied?: () => void;
+  /**
+   * Origen del paso de historial. Por defecto el del usuario; Claude
+   * (`tune_to_song`) pasa `'claude'` para que su cambio se deshaga como suyo.
+   */
+  origin?: string;
 }
+
+/** El controlador de un editor (o de una llamada suelta, como la de Claude). */
+export type AudioEditActions = ReturnType<typeof createAudioEditActions>;
 
 export const useAudioEditStore = create<{ recoveryNotice: string | null }>(() => ({ recoveryNotice: null }));
 
@@ -71,13 +79,14 @@ export function createAudioEditActions(onBusy: (busy: boolean) => void) {
     onBusy(false);
   };
 
-  const run = async (input: AudioEditRequest): Promise<void> => {
+  /** Resuelve `true` si el cambio quedó aplicado (un paso de undo), `false` si no. */
+  const run = async (input: AudioEditRequest): Promise<boolean> => {
     const api = window.orbit;
-    if (!api || active) return;
+    if (!api || active) return false;
     const project = store.project;
     // Un callback de un render anterior no puede editar el sample recién abierto.
     if (project.clips[input.clip.id] !== input.clip || project.samples[input.sample.id] !== input.sample ||
-        input.clip.sampleId !== input.sample.id) return;
+        input.clip.sampleId !== input.sample.id) return false;
     const epoch = store.historyEpoch;
     const version = store.version;
     const request = {
@@ -121,14 +130,14 @@ export function createAudioEditActions(onBusy: (busy: boolean) => void) {
       const processed = await input.process(request.abort.signal);
       // Un procesado en worker tarda: lo que pasó mientras tanto (otro clip,
       // otro proyecto, una edición) invalida el resultado.
-      if (!canContinue()) return;
+      if (!canContinue()) return false;
       const wav = encodeWav(processed.left, processed.right, input.channels.rate, 24);
       const wavBuf = wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) as ArrayBuffer;
       const newSampleId = newId();
       const hash = (await sha1Hex(wavBuf)) ?? newSampleId;
-      if (!canContinue()) return;
+      if (!canContinue()) return false;
       file = await api.recording.save(editFileName(input.fileKind, hash), wav);
-      if (!canContinue()) return;
+      if (!canContinue()) return false;
       await withPinnedSample(newSampleId, async () => {
         uploaded = true;
         await engine.loadSample(newSampleId, wavBuf, () => ownsUi() && store.version === version);
@@ -143,7 +152,7 @@ export function createAudioEditActions(onBusy: (busy: boolean) => void) {
             { type: 'patchClips', patches: [{ id: input.clip.id, sampleId: newSampleId }] },
             ...(processed.followUp?.(newSampleId) ?? []),
           ],
-        }, { label: input.label });
+        }, { label: input.label, ...(input.origin ? { origin: input.origin } : null) });
         inserted = true;
         // Lo no insertado queda recuperable y fuera del ledger de otra sesión.
         noteRecordingWritten({ sampleId: newSampleId, path: ref.path, bytes: wav.byteLength });
@@ -151,7 +160,7 @@ export function createAudioEditActions(onBusy: (busy: boolean) => void) {
       });
     } catch (err) {
       // Cancelar no es un fallo: no hay aviso ni WAV que recuperar.
-      if (err instanceof TuneCancelledError) return;
+      if (err instanceof TuneCancelledError) return false;
       const message = err instanceof Error ? err.message : 'No se pudo editar el audio';
       if (!inserted) reportRecovery(message);
       if (ownsUi()) notifyBanner(message);
@@ -160,6 +169,7 @@ export function createAudioEditActions(onBusy: (busy: boolean) => void) {
       if (uploaded && !inserted) collectWorkletSamples(engine, store.project);
       if (active === request) { active = null; onBusy(false); }
     }
+    return inserted;
   };
   return { run, cancel };
 }
