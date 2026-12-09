@@ -159,6 +159,21 @@
   font-weight: 700;
 }
 
+/* Las perillas del panel con sitio para su etiqueta: a 24 px la perilla mide
+   32 de ancho y «Velocidad» y «Humanizar» se pisaban («VelocidadHumanizar»).
+   `min-width` gana al ancho en línea que pone el Knob. */
+.ae-tune-row .knob {
+  min-width: 64px;
+}
+
+.ae-toolbar .knob {
+  min-width: 52px;
+}
+
+.ae-tune-row .knob-label {
+  max-width: 72px;
+}
+
 .ae-tune-summary {
   font-size: 12px;
   color: var(--text);

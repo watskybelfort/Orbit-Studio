@@ -6,18 +6,25 @@
  * la nota sin corregir o la vuelve a corregir. Las flechas mueven la nota
  * elegida. Cambiar notas no cambia el audio hasta «Re-sintetizar».
  *
+ * Antes de afinar hay VISTA PREVIA (`preview`): la curva de la toma sobre su
+ * onda y, para cada nota cantada, el destino al que la llevaría la tonalidad
+ * en uso (`previewTuneNotes`). Ahí no se edita nada: es para ver qué va a
+ * corregir antes de pulsar «Aplicar».
+ *
  * Toda la aritmética (encuadre, qué nota coge un clic, a qué semitono cae un
  * arrastre) vive en `vocal-notes-model.ts`; aquí solo se pinta y se despacha.
  * La paleta es `--vt-*`, literal por tema en `vocal-notes.css` (regla 4).
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { projectKeyPitchClasses, type VocalTune } from '@orbit/core';
+import { projectKeyPitchClasses, type ProjectKey, type TunedNote, type VocalTune } from '@orbit/core';
 import { store } from '../../state/app';
 import { TuneCancelledError } from '../../state/tune-worker-protocol';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
+import type { AudioChannels } from './audio-edit-actions';
 import { loadSampleChannels } from './audio-pcm';
+import { notesBreakdown, shortKeyLabel } from './tune-panel-model';
 import { analyzePitchCurve } from './tune-run';
 import {
   curvePolylines,
@@ -26,6 +33,7 @@ import {
   fitNotesView,
   hitNote,
   noteBoxes,
+  previewTuneNotes,
   semitoneRows,
   targetName,
   tuneNoteMergeKey,
@@ -34,11 +42,24 @@ import {
 } from './vocal-notes-model';
 import './vocal-notes.css';
 
-interface Props {
-  tune: VocalTune;
-  /** Se tocó una nota (para avisar de que hay cambios sin re-sintetizar). */
-  onEdited: () => void;
+/** Vista previa antes de afinar: el PCM que suena y la tonalidad que se usaría. */
+export interface NotesPreview {
+  clipId: string;
+  channels: AudioChannels;
+  key: ProjectKey | null;
 }
+
+type Props =
+  | {
+      tune: VocalTune;
+      preview?: undefined;
+      /** Se tocó una nota (para avisar de que hay cambios sin re-sintetizar). */
+      onEdited: () => void;
+    }
+  | { tune?: undefined; preview: NotesPreview; onEdited?: undefined };
+
+/** Una nota vacía para los manejadores en vista previa (no se despacha nada). */
+const NO_NOTES: TunedNote[] = [];
 
 function patchNote(tune: VocalTune, noteId: string, patch: { targetKey?: number; bypass?: boolean; locked?: boolean }, label: string) {
   store.dispatch(
@@ -47,23 +68,26 @@ function patchNote(tune: VocalTune, noteId: string, patch: { targetKey?: number;
   );
 }
 
-export function VocalNotesView({ tune, onEdited }: Props) {
+export function VocalNotesView({ tune, preview, onEdited }: Props) {
   const themeVersion = useThemeVersion();
   const [curve, setCurve] = useState<PitchCurve | null>(null);
   const [sourceDuration, setSourceDuration] = useState<number | null>(null);
   const [curveError, setCurveError] = useState<string | null>(null);
+  const sourceSampleId = tune?.sourceSampleId;
+  const previewChannels = preview?.channels;
 
   // La curva del ORIGINAL, en el worker. No se guarda en el proyecto (son
   // decenas de miles de frames): se lee al abrir la vista y por cada original.
+  // En vista previa, la del PCM que ya tiene cargado el editor.
   useEffect(() => {
     const abort = new AbortController();
     setCurve(null);
     setCurveError(null);
-    const ref = store.project.samples[tune.sourceSampleId];
-    if (!ref) return;
+    const ref = sourceSampleId ? store.project.samples[sourceSampleId] : undefined;
+    if (!ref && !previewChannels) return;
     void (async () => {
       try {
-        const ch = await loadSampleChannels(ref);
+        const ch = previewChannels ?? (ref ? await loadSampleChannels(ref) : null);
         if (abort.signal.aborted) return;
         if (!ch) {
           setCurveError('No se pudo leer el audio original.');
@@ -78,9 +102,14 @@ export function VocalNotesView({ tune, onEdited }: Props) {
       }
     })();
     return () => abort.abort();
-  }, [tune.sourceSampleId]);
+  }, [sourceSampleId, previewChannels]);
 
-  const lastEnd = tune.notes.reduce((m, n) => Math.max(m, n.end), 0);
+  const keyInUse = tune ? (tune.key ?? null) : (preview?.key ?? null);
+  const scalePcs = keyInUse ? projectKeyPitchClasses(keyInUse) : null;
+  // En vista previa las notas salen de la curva y la escala (puro y barato:
+  // una pasada por la curva en cada render, como el resto de esta vista).
+  const notes: readonly TunedNote[] = tune ? tune.notes : curve ? previewTuneNotes(curve, scalePcs) : NO_NOTES;
+  const lastEnd = notes.reduce((m, n) => Math.max(m, n.end), 0);
   const duration = sourceDuration ?? Math.max(1, lastEnd + 0.5);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -105,14 +134,13 @@ export function VocalNotesView({ tune, onEdited }: Props) {
   // El encuadre se fija con lo CANTADO y la curva, no con los destinos que se
   // están arrastrando: si no, la vista se movería bajo el ratón.
   const view: NotesView = fitNotesView(
-    tune.notes.map((n) => ({ detectedCents: n.detectedCents, targetKey: Math.round(n.detectedCents / 100) })),
+    notes.map((n) => ({ detectedCents: n.detectedCents, targetKey: Math.round(n.detectedCents / 100) })),
     curve,
     duration,
     size.w,
     size.h,
   );
-  const boxes = noteBoxes(tune.notes, view);
-  const scalePcs = tune.key ? projectKeyPitchClasses(tune.key) : null;
+  const boxes = noteBoxes(notes, view);
   const lines = curve ? curvePolylines(curve, view) : [];
 
   const draw = () => {
@@ -134,6 +162,30 @@ export function VocalNotesView({ tune, onEdited }: Props) {
     const { w, h } = size;
     ctx.fillStyle = col('--vt-bg');
     ctx.fillRect(0, 0, w, h);
+
+    // Vista previa: la onda de la toma detrás, tenue, para ver DÓNDE cae cada
+    // nota de lo que se va a corregir.
+    if (previewChannels) {
+      const { left, right } = previewChannels;
+      const n = left.length;
+      const total = Math.max(1e-3, view.t1 - view.t0);
+      ctx.fillStyle = col('--vt-sung');
+      ctx.globalAlpha = 0.5;
+      for (let x = 0; x < w; x++) {
+        const i0 = Math.floor(((x / w) * total * previewChannels.rate));
+        const i1 = Math.min(n, Math.max(i0 + 1, Math.floor((((x + 1) / w) * total * previewChannels.rate))));
+        if (i0 >= n) break;
+        let peak = 0;
+        const step = Math.max(1, Math.floor((i1 - i0) / 64));
+        for (let i = i0; i < i1; i += step) {
+          const a = Math.abs((left[i]! + right[i]!) * 0.5);
+          if (a > peak) peak = a;
+        }
+        const half = peak * (h / 2 - 4);
+        ctx.fillRect(x, h / 2 - half, 1, Math.max(1, half * 2));
+      }
+      ctx.globalAlpha = 1;
+    }
 
     // Rejilla: una fila por semitono; la escala de la afinación, resaltada.
     const rows = semitoneRows(view, scalePcs);
@@ -213,7 +265,8 @@ export function VocalNotesView({ tune, onEdited }: Props) {
     const { x, y } = pointAt(e);
     const hit = hitNote(boxes, x, y, view);
     setSelected(hit?.id ?? null);
-    if (!hit) return;
+    // En vista previa se elige (para leer qué le pasa) pero no se arrastra.
+    if (!hit || !tune) return;
     drag.current = { noteId: hit.id, startKey: hit.targetKey, startY: y, lastKey: hit.targetKey };
     capturePointer(canvasRef.current, e.pointerId);
   };
@@ -223,8 +276,8 @@ export function VocalNotesView({ tune, onEdited }: Props) {
     if (!canvas) return;
     const { x, y } = pointAt(e);
     const d = drag.current;
-    if (!d) {
-      canvas.style.cursor = hitNote(boxes, x, y, view) ? 'ns-resize' : 'default';
+    if (!d || !tune) {
+      canvas.style.cursor = tune && hitNote(boxes, x, y, view) ? 'ns-resize' : 'default';
       return;
     }
     const key = dragTargetKey(view, d.startKey, d.startY, y);
@@ -236,10 +289,11 @@ export function VocalNotesView({ tune, onEdited }: Props) {
   const endDrag = () => {
     const d = drag.current;
     drag.current = null;
-    if (d && d.lastKey !== d.startKey) onEdited();
+    if (d && d.lastKey !== d.startKey) onEdited?.();
   };
 
   const toggleBypass = (noteId: string) => {
+    if (!tune) return;
     const note = tune.notes.find((n) => n.id === noteId);
     if (!note) return;
     patchNote(
@@ -248,7 +302,7 @@ export function VocalNotesView({ tune, onEdited }: Props) {
       { bypass: !note.bypass, locked: true },
       note.bypass ? 'Corregir nota de la voz' : 'Dejar nota sin corregir',
     );
-    onEdited();
+    onEdited?.();
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
@@ -258,7 +312,7 @@ export function VocalNotesView({ tune, onEdited }: Props) {
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!selected) return;
+    if (!selected || !tune) return;
     const note = tune.notes.find((n) => n.id === selected);
     if (!note) return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -266,7 +320,7 @@ export function VocalNotesView({ tune, onEdited }: Props) {
       const key = Math.max(0, Math.min(127, note.targetKey + (e.key === 'ArrowUp' ? 1 : -1)));
       if (key !== note.targetKey) {
         patchNote(tune, note.id, { targetKey: key, locked: true }, 'Mover nota de la voz');
-        onEdited();
+        onEdited?.();
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -274,7 +328,10 @@ export function VocalNotesView({ tune, onEdited }: Props) {
     }
   };
 
-  const sel = selected ? tune.notes.find((n) => n.id === selected) : undefined;
+  const sel = selected ? notes.find((n) => n.id === selected) : undefined;
+  const previewLine = !tune && curve
+    ? `Vista previa${keyInUse ? ` en ${shortKeyLabel(keyInUse)}` : ' cromática'}: ${notesBreakdown({ notes: [...notes] })}. Nada cambia hasta «Aplicar».`
+    : null;
 
   return (
     <div className="vt-view">
@@ -283,7 +340,11 @@ export function VocalNotesView({ tune, onEdited }: Props) {
           ref={canvasRef}
           className="vt-canvas"
           tabIndex={0}
-          aria-label="Notas de la voz: arrastra un destino para cambiarlo"
+          aria-label={
+            tune
+              ? 'Notas de la voz: arrastra un destino para cambiarlo'
+              : 'Vista previa de la afinación: la curva de la voz y la nota a la que iría cada una'
+          }
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
@@ -300,17 +361,23 @@ export function VocalNotesView({ tune, onEdited }: Props) {
               Cantada <b>{describeSung(sel.detectedCents)}</b> → destino <b>{targetName(sel.targetKey)}</b>
               {sel.bypass ? ' (sin corregir)' : ''}
             </span>
-            <button className="tbtn" onClick={() => toggleBypass(sel.id)}>
-              {sel.bypass ? 'Corregir esta nota' : 'Dejar sin corregir'}
-            </button>
+            {tune && (
+              <button className="tbtn" onClick={() => toggleBypass(sel.id)}>
+                {sel.bypass ? 'Corregir esta nota' : 'Dejar sin corregir'}
+              </button>
+            )}
           </>
         ) : (
           <span>
-            {curveError ?? (curve ? 'Elige una nota para ver qué se corrige.' : 'Leyendo la curva de tono…')}
+            {curveError ??
+              previewLine ??
+              (curve ? 'Elige una nota para ver qué se corrige.' : 'Leyendo la curva de tono…')}
           </span>
         )}
         <span className="vt-legend">
-          Arrastra un destino para cambiarlo · doble clic: sin corregir · ↑↓ mueven la nota elegida
+          {tune
+            ? 'Arrastra un destino para cambiarlo · doble clic: sin corregir · ↑↓ mueven la nota elegida'
+            : 'Línea: lo que cantas · barra: la nota a la que se lleva · tras aplicar, cada destino se puede mover'}
         </span>
       </div>
     </div>
