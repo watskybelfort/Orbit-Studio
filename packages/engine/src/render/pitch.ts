@@ -3,20 +3,28 @@
  *
  * Trabaja OFFLINE sobre el sample completo, no en el kernel: corregir bien
  * exige mirar hacia delante y hacia atrás, y una toma de voz se procesa una
- * vez, no cada bloque de audio.
+ * vez, no cada bloque de audio. Corre en un worker (`ui/src/state/tune-worker.ts`),
+ * así que la regla de cero alocaciones del worklet no aplica aquí.
  *
- * Dos piezas:
- * - `detectPitchTrack`: f0 por ventana con autocorrelación normalizada (a lo
- *   YIN simplificado) más interpolación parabólica, con un filtro de mediana
- *   que se come los saltos de octava sueltos que ensucian la curva.
- * - `correctPitch`: PSOLA — corta el audio en granos de dos periodos con
- *   ventana de Hann centrados en marcas de pitch y los vuelve a pegar con el
- *   espaciado del tono destino. Cambia la altura SIN cambiar la duración ni
- *   la formante de forma agresiva, que es lo que hace que una voz corregida
- *   siga sonando a esa voz.
+ * Tres piezas:
+ * - `detectPitchTrack`: f0 por frame con YIN + pYIN + Viterbi
+ *   (`analysis/pitch-yin.ts`) y probabilidad de voz por frame. Es la fachada de
+ *   siempre (misma firma) con un detector que hace lo que dice su nombre.
+ * - `correctPitch`: TD-PSOLA con MARCAS DE ÉPOCA. Los granos de análisis (dos
+ *   periodos, Hann) se centran en los picos de cada periodo —no en múltiplos
+ *   enteros desde 0, que dejaba la fase entre granos al azar— y se pegan en
+ *   posiciones de síntesis FRACCIONARIAS al periodo destino (un periodo
+ *   redondeado a entero eran ~4 cents de error a 1 kHz). Cambia la altura sin
+ *   cambiar la duración y, por construcción, sin mover la formante en
+ *   correcciones pequeñas. Los tramos sin voz (consonantes, respiraciones) se
+ *   copian 1:1: no tienen altura que corregir.
+ * - `spliceUnvoiced`: la mezcla original/procesado por probabilidad de voz, que
+ *   usan también el vocoder de fase (`pitch-pvoc.ts`) y «Afinar al tema».
  *
  * Todo determinista: misma entrada, misma salida.
  */
+
+import { detectPitchYin } from '../analysis/pitch-yin';
 
 export interface PitchTrackOptions {
   /** Rango de búsqueda en Hz (voz humana por defecto). */
@@ -29,13 +37,15 @@ export interface PitchTrackOptions {
 export interface PitchTrack {
   /** f0 por ventana en Hz; 0 = sin tono claro (silencio o consonante). */
   f0: Float32Array;
-  /** Confianza 0..1 por ventana. */
+  /** Confianza 0..1 por ventana (periodicidad del valle elegido). */
   confidence: Float32Array;
+  /** Probabilidad de voz 0..1 por ventana (pYIN). */
+  voicedProb: Float32Array;
   hop: number;
   sampleRate: number;
+  /** Muestra que describe el frame 0: el frame `f` está en `f * hop + offset`. */
+  offset: number;
 }
-
-const DEFAULT_HOP = 256;
 
 /** Curva de tono de una señal mono. */
 export function detectPitchTrack(
@@ -43,123 +53,33 @@ export function detectPitchTrack(
   sampleRate: number,
   opts: PitchTrackOptions = {},
 ): PitchTrack {
-  const minHz = opts.minHz ?? 70;
-  const maxHz = opts.maxHz ?? 1000;
-  const hop = opts.hop ?? DEFAULT_HOP;
-  const minLag = Math.max(2, Math.floor(sampleRate / maxHz));
-  // El tope tiene que escalar con el sample rate y no bajar NUNCA de minLag: con
-  // 2048 fijo, a 96 kHz y un rango grave salía `maxLag < minLag` y el
-  // `new Float32Array(maxLag - minLag + 1)` de abajo lanzaba un RangeError con
-  // una longitud negativa.
-  const lagCap = Math.max(2048, Math.round(0.05 * sampleRate));
-  const maxLag = Math.max(minLag + 1, Math.min(Math.floor(sampleRate / minHz), lagCap));
-  const win = maxLag * 2;
-  const frames = Math.max(0, Math.floor((mono.length - win) / hop) + 1);
-  const f0 = new Float32Array(frames);
-  const confidence = new Float32Array(frames);
-
-  for (let f = 0; f < frames; f++) {
-    const from = f * hop;
-    // Energía: por debajo de un umbral no hay tono que buscar.
-    let energy = 0;
-    for (let i = from; i < from + win; i++) energy += mono[i]! * mono[i]!;
-    energy = Math.sqrt(energy / win);
-    if (energy < 1e-4) continue;
-
-    // Puntuación de cada desfase; luego se elige con guarda de octava.
-    const scores = new Float32Array(maxLag - minLag + 1);
-    let bestLag = 0;
-    let bestScore = 0;
-    for (let lag = minLag; lag <= maxLag; lag++) {
-      let corr = 0;
-      let normA = 0;
-      let normB = 0;
-      // Muestreo de a 2 dentro de la ventana: la mitad de cuentas y la
-      // diferencia en la estimación es despreciable a estas longitudes.
-      for (let i = from; i < from + win - lag; i += 2) {
-        const a = mono[i]!;
-        const b = mono[i + lag]!;
-        corr += a * b;
-        normA += a * a;
-        normB += b * b;
-      }
-      const denom = Math.sqrt(normA * normB) + 1e-9;
-      const score = corr / denom;
-      scores[lag - minLag] = score;
-      if (score > bestScore) {
-        bestScore = score;
-        bestLag = lag;
-      }
-    }
-
-    // Guarda de octava: la autocorrelación puntúa igual de bien el doble del
-    // periodo, así que un La de 220 Hz se leería como 110. Nos quedamos con el
-    // desfase MÁS CORTO que casi empate con el mejor — que es el periodo real.
-    if (bestLag > 0) {
-      const floorScore = bestScore * 0.9;
-      for (let lag = minLag; lag < bestLag; lag++) {
-        const score = scores[lag - minLag]!;
-        if (score < floorScore) continue;
-        // Solo si es un pico local (si no, es la ladera del bueno).
-        const prev = lag > minLag ? scores[lag - minLag - 1]! : -1;
-        const next = lag < maxLag ? scores[lag - minLag + 1]! : -1;
-        if (score >= prev && score >= next) {
-          bestLag = lag;
-          bestScore = score;
-          break;
-        }
-      }
-    }
-
-    if (bestLag === 0 || bestScore < 0.35) continue;
-
-    // Interpolación parabólica sobre el pico de correlación.
-    const y0 = lagScore(mono, from, win, bestLag - 1);
-    const y1 = bestScore;
-    const y2 = lagScore(mono, from, win, bestLag + 1);
-    const denom = y0 - 2 * y1 + y2;
-    const shift = Math.abs(denom) > 1e-9 ? (0.5 * (y0 - y2)) / denom : 0;
-    const lag = bestLag + Math.max(-1, Math.min(1, shift));
-    f0[f] = sampleRate / lag;
-    confidence[f] = bestScore;
-  }
-
-  medianSmooth(f0, 5);
-  return { f0, confidence, hop, sampleRate };
+  return detectPitchYin(mono, sampleRate, opts);
 }
 
-function lagScore(mono: Float32Array, from: number, win: number, lag: number): number {
-  if (lag < 1) return 0;
-  let corr = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = from; i < from + win - lag; i += 2) {
-    const a = mono[i]!;
-    const b = mono[i + lag]!;
-    corr += a * b;
-    normA += a * a;
-    normB += b * b;
-  }
-  return corr / (Math.sqrt(normA * normB) + 1e-9);
+/** Valor de una curva por frame en la muestra `pos` (lineal entre frames). */
+export function frameValueAt(curve: Float32Array, track: Pick<PitchTrack, 'hop' | 'offset'>, pos: number): number {
+  const n = curve.length;
+  if (n === 0) return 0;
+  const x = (pos - track.offset) / track.hop;
+  if (x <= 0) return curve[0]!;
+  if (x >= n - 1) return curve[n - 1]!;
+  const i = Math.floor(x);
+  const frac = x - i;
+  return curve[i]! + (curve[i + 1]! - curve[i]!) * frac;
 }
 
-/** Mediana móvil: quita saltos de octava sueltos sin suavizar el vibrato. */
-function medianSmooth(xs: Float32Array, size: number): void {
-  const half = size >> 1;
-  const copy = xs.slice();
-  const buf = new Float32Array(size);
-  for (let i = 0; i < xs.length; i++) {
-    let n = 0;
-    for (let k = -half; k <= half; k++) {
-      const j = i + k;
-      if (j < 0 || j >= copy.length) continue;
-      if (copy[j]! <= 0) continue;
-      buf[n++] = copy[j]!;
-    }
-    if (n === 0) continue;
-    const slice = Array.from(buf.subarray(0, n)).sort((a, b) => a - b);
-    xs[i] = slice[n >> 1]!;
-  }
+/** f0 en la muestra `pos`; 0 si cualquiera de los dos frames vecinos no tiene voz. */
+function f0At(track: PitchTrack, pos: number): number {
+  const n = track.f0.length;
+  if (n === 0) return 0;
+  const x = (pos - track.offset) / track.hop;
+  const i = Math.max(0, Math.min(n - 1, Math.floor(x)));
+  const j = Math.max(0, Math.min(n - 1, i + 1));
+  const a = track.f0[i]!;
+  const b = track.f0[j]!;
+  if (a <= 0 || b <= 0) return Math.max(a, b) > 0 && x >= 0 && x <= n - 1 ? Math.max(a, b) : 0;
+  const frac = Math.max(0, Math.min(1, x - i));
+  return a * Math.pow(b / a, frac);
 }
 
 export interface CorrectPitchOptions {
@@ -174,6 +94,69 @@ export interface CorrectPitchOptions {
   transpose?: number;
   /** Ventana de corrección: cuánto tarda en llegar a la nota, en segundos. */
   glideSec?: number;
+  /**
+   * Relación de altura destino/original POR FRAME de `track` (1 = no tocar).
+   * Si viene, sustituye a strength/scale/transpose/glide: el plan lo hizo otro
+   * (`render/vocal-notes.ts`) y aquí solo se sintetiza. Separa el análisis de la
+   * síntesis, que es lo que permite editar una nota y re-renderizar sin volver
+   * a analizar.
+   */
+  ratioCurve?: Float32Array;
+  /** Curva ya detectada (la de `ratioCurve`); si falta se detecta aquí. */
+  track?: PitchTrack;
+}
+
+/** Mezcla mono de dos canales (o copia si son el mismo array). */
+export function monoOf(left: Float32Array, right: Float32Array): Float32Array {
+  const n = Math.min(left.length, right.length);
+  if (left === right) return left.length === n ? left : left.subarray(0, n);
+  const mono = new Float32Array(n);
+  for (let i = 0; i < n; i++) mono[i] = (left[i]! + right[i]!) * 0.5;
+  return mono;
+}
+
+/** Margen de la histéresis del snap, en semitonos. */
+const SNAP_HYSTERESIS = 0.2;
+
+/**
+ * Curva de ratio por frame a partir de la nota más cercana de una escala (el
+ * modo «Afinar» de siempre): snap por frame con un glide exponencial.
+ */
+function snapRatioCurve(track: PitchTrack, opts: CorrectPitchOptions): Float32Array {
+  const strength = clamp01(opts.strength ?? 1);
+  const transpose = opts.transpose ?? 0;
+  const glide = Math.max(0, opts.glideSec ?? 0.02);
+  const scale = opts.scale && opts.scale.length > 0 ? opts.scale : null;
+  const alpha = glide > 0 ? 1 - Math.exp(-track.hop / (glide * track.sampleRate)) : 1;
+  const out = new Float32Array(track.f0.length);
+  let ratio = 1;
+  /** Última nota elegida: histéresis contra el bamboleo entre dos vecinas. */
+  let held = NaN;
+  for (let f = 0; f < track.f0.length; f++) {
+    const f0 = track.f0[f]!;
+    let target = Math.pow(2, transpose / 12);
+    if (f0 > 0) {
+      const midi = 69 + 12 * Math.log2(f0 / 440);
+      // Una nota a medio camino entre dos grados (o un vibrato que cruza la
+      // mitad) saltaba de una a otra frame a frame y la corrección se anulaba
+      // sola. La nota que ya se tenía se conserva mientras no quede más de
+      // SNAP_HYSTERESIS semitonos más lejos que la nueva candidata.
+      let snapped = snapToScale(midi, scale);
+      if (Number.isFinite(held) && Math.abs(midi - held) <= Math.abs(midi - snapped) + SNAP_HYSTERESIS) {
+        snapped = held;
+      }
+      held = snapped;
+      // La transposición va FUERA del interpolado de fuerza: es un traslado
+      // pedido a mano, no parte de "cuánto afinamos".
+      const corrected = midi + (snapped - midi) * strength + transpose;
+      target = Math.pow(2, (corrected - midi) / 12);
+    } else {
+      held = NaN;
+    }
+    ratio += (target - ratio) * alpha;
+    out[f] = ratio;
+  }
+  return out;
 }
 
 /**
@@ -186,98 +169,199 @@ export function correctPitch(
   sampleRate: number,
   opts: CorrectPitchOptions = {},
 ): { left: Float32Array; right: Float32Array; track: PitchTrack } {
-  const strength = clamp01(opts.strength ?? 1);
-  const transpose = opts.transpose ?? 0;
-  const glide = Math.max(0, opts.glideSec ?? 0.02);
-  const scale = opts.scale && opts.scale.length > 0 ? opts.scale : null;
-
-  const n = Math.min(left.length, right.length);
-  const mono = new Float32Array(n);
-  for (let i = 0; i < n; i++) mono[i] = (left[i]! + right[i]!) * 0.5;
-  const track = detectPitchTrack(mono, sampleRate);
-
-  const outL = new Float32Array(n);
-  const outR = new Float32Array(n);
-  const hop = track.hop;
-
-  // Estado del "glide": la relación de corrección se acerca al objetivo con
-  // una constante de tiempo, para que no salte de golpe entre ventanas.
-  const alpha = glide > 0 ? 1 - Math.exp(-hop / (glide * sampleRate)) : 1;
-  /** Suma de ventanas por muestra: con ratio != 1 el solape deja de ser plano. */
-  const wsum = new Float32Array(n);
-  let ratio = 1;
-  let readPos = 0;
-  let writePos = 0;
-  /** Lo que el origen tiene pendiente de avanzar (se emite en saltos enteros). */
-  let readAccum = 0;
-
-  while (writePos < n) {
-    const frame = Math.min(track.f0.length - 1, Math.floor(writePos / hop));
-    const f0 = frame >= 0 ? track.f0[frame]! : 0;
-    let target = 1;
-    if (f0 > 0) {
-      const midi = 69 + 12 * Math.log2(f0 / 440);
-      // La transposición va FUERA del interpolado de fuerza: es un traslado
-      // pedido a mano, no parte de "cuánto afinamos". Dentro, con la fuerza a
-      // la mitad transponía seis semitonos en vez de doce, y a cero no
-      // transponía nada.
-      const snapped = snapToScale(midi, scale);
-      const corrected = midi + (snapped - midi) * strength + transpose;
-      target = Math.pow(2, (corrected - midi) / 12);
-    }
-    ratio += (target - ratio) * alpha;
-
-    // Grano de dos periodos (o de la ventana por defecto si no hay tono).
-    const period = f0 > 0 ? sampleRate / f0 : hop * 2;
-    const grain = Math.max(64, Math.min(4096, Math.round(period * 2)));
-    const step = Math.max(16, Math.round(period));
-
-    // PSOLA: leer un grano y pegarlo con el espaciado del tono destino.
-    const start = Math.round(readPos);
-    for (let i = 0; i < grain; i++) {
-      const src = start + i;
-      const dst = writePos + i;
-      if (dst >= n) break;
-      if (src < 0 || src >= n) continue;
-      // Hann: los granos solapados suman plano.
-      const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (grain - 1));
-      outL[dst]! += left[src]! * w;
-      outR[dst]! += right[src]! * w;
-      wsum[dst]! += w;
-    }
-    // El origen tiene que avanzar LO MISMO que el destino: avanzando un periodo
-    // entero mientras el destino avanzaba `periodo/ratio`, la salida duraba
-    // `duración/ratio` — transponer una octava arriba se comía la mitad final
-    // de la toma (medido: una nota de 1,000 s acababa en 0,508 s) y una octava
-    // abajo la estiraba a 1,521 s. El comentario de aquí prometía justo lo
-    // contrario de lo que hacía. Los saltos siguen siendo de un periodo entero
-    // (PSOLA: el grano tiene que caer en fase), así que se acumulan.
-    const outHop = Math.max(16, Math.round(step / ratio));
-    writePos += outHop;
-    readAccum += outHop;
-    while (readAccum >= step) {
-      readPos += step;
-      readAccum -= step;
-    }
-    if (readPos >= n) break;
-  }
-
-  // Con ratio != 1 los granos ya no se solapan de dos en dos, así que la suma
-  // de ventanas no es plana y hay que dividir por ella o la salida sale con
-  // altibajos de nivel.
-  for (let i = 0; i < n; i++) {
-    const g = wsum[i]! > 1e-3 ? 1 / wsum[i]! : 0;
-    outL[i]! *= g;
-    outR[i]! *= g;
-  }
-
+  const mono = monoOf(left, right);
+  const track = opts.track ?? detectPitchTrack(mono, sampleRate);
+  const ratios = opts.ratioCurve ?? snapRatioCurve(track, opts);
+  const { left: outL, right: outR } = psolaShift(left, right, mono, track, ratios);
   return { left: outL, right: outR, track };
 }
 
+/**
+ * Marcas de época de los tramos con voz: un pico por periodo, guiado por la f0.
+ * Devuelve posiciones en samples, crecientes. Un tramo sin voz no tiene marcas.
+ */
+export function epochMarks(mono: Float32Array, track: PitchTrack): Float64Array {
+  const marks: number[] = [];
+  const n = mono.length;
+  let t = 0;
+  while (t < n) {
+    const f0 = f0At(track, t);
+    if (f0 <= 0) {
+      t += Math.max(1, track.hop >> 2);
+      continue;
+    }
+    const period = track.sampleRate / f0;
+    // Primera marca del tramo: el pico más alto del primer periodo.
+    let best = t;
+    const end = Math.min(n, Math.round(t + period));
+    for (let i = t; i < end; i++) if (mono[i]! > mono[best]!) best = i;
+    marks.push(best);
+    let pos = best;
+    for (;;) {
+      const f = f0At(track, pos);
+      if (f <= 0) break;
+      const p = track.sampleRate / f;
+      const predicted = pos + p;
+      if (predicted >= n) break;
+      // El pico siguiente, buscado a ±¼ de periodo de donde lo predice la f0.
+      const from = Math.max(pos + 1, Math.round(predicted - p * 0.25));
+      const to = Math.min(n - 1, Math.round(predicted + p * 0.25));
+      let peak = from;
+      for (let i = from; i <= to; i++) if (mono[i]! > mono[peak]!) peak = i;
+      marks.push(peak);
+      pos = peak;
+    }
+    t = Math.round(pos + Math.max(1, track.hop >> 2));
+  }
+  return Float64Array.from(marks);
+}
+
+/**
+ * Peso de voz por muestra (0..1) con rampas de `fade` muestras: 1 donde la
+ * detección dice voz, 0 donde no. Es la máscara con la que se pega lo procesado
+ * sobre el original.
+ */
+export function voicedMask(track: PitchTrack, length: number, fade: number): Float32Array {
+  const mask = new Float32Array(length);
+  const half = track.hop / 2;
+  for (let f = 0; f < track.f0.length; f++) {
+    if (track.f0[f]! <= 0) continue;
+    const from = Math.max(0, Math.floor(f * track.hop + track.offset - half));
+    const to = Math.min(length, Math.ceil(f * track.hop + track.offset + half));
+    for (let i = from; i < to; i++) mask[i] = 1;
+  }
+  if (fade <= 1) return mask;
+  // Rampa HACIA DENTRO del tramo con voz: el peso es la distancia a la muestra
+  // sin voz más cercana, en unidades de `fade`. Fuera del tramo sigue en 0, así
+  // que lo que no tiene voz sale idéntico al original.
+  const dist = new Float32Array(length);
+  let run = 0;
+  for (let i = 0; i < length; i++) {
+    run = mask[i]! > 0 ? run + 1 : 0;
+    dist[i] = run;
+  }
+  run = 0;
+  for (let i = length - 1; i >= 0; i--) {
+    run = mask[i]! > 0 ? run + 1 : 0;
+    const d = Math.min(dist[i]!, run);
+    mask[i] = d >= fade ? 1 : d / fade;
+  }
+  return mask;
+}
+
+/**
+ * Pega `processed` sobre `original` con la máscara de voz: donde no hay voz el
+ * resultado es el original BIT A BIT (consonantes, respiraciones, silencio).
+ */
+export function spliceUnvoiced(
+  processed: Float32Array,
+  original: Float32Array,
+  mask: Float32Array,
+): Float32Array {
+  const n = Math.min(processed.length, original.length, mask.length);
+  const out = new Float32Array(original.length);
+  out.set(original);
+  for (let i = 0; i < n; i++) {
+    const m = mask[i]!;
+    if (m <= 0) continue;
+    out[i] = m >= 1 ? processed[i]! : original[i]! + (processed[i]! - original[i]!) * m;
+  }
+  return out;
+}
+
+/** Rampa de los bordes voz/no-voz: 5 ms. */
+const SPLICE_FADE_SEC = 0.005;
+
+/**
+ * TD-PSOLA con marcas de época y ratio por frame. El grano de análisis mide dos
+ * periodos locales centrados en una marca; las marcas de síntesis avanzan al
+ * periodo destino (fraccionario) y cada una toma el grano de la marca de
+ * análisis más cercana en el tiempo (sin estirar: la duración no cambia).
+ */
+function psolaShift(
+  left: Float32Array,
+  right: Float32Array,
+  mono: Float32Array,
+  track: PitchTrack,
+  ratios: Float32Array,
+): { left: Float32Array; right: Float32Array } {
+  const n = mono.length;
+  const sr = track.sampleRate;
+  const outL = new Float32Array(n);
+  const outR = new Float32Array(n);
+  const wsum = new Float32Array(n);
+  const marks = epochMarks(mono, track);
+  const stereo = left !== right;
+
+  if (marks.length >= 2) {
+    let k = 0;
+    let ts = marks[0]!;
+    while (ts < n) {
+      // Marca de análisis más cercana a la posición de síntesis.
+      while (k + 1 < marks.length && Math.abs(marks[k + 1]! - ts) <= Math.abs(marks[k]! - ts)) k++;
+      const e = marks[k]!;
+      const f0 = f0At(track, e);
+      if (f0 <= 0) {
+        // Tramo sin voz entre dos con voz: saltar a la marca siguiente.
+        if (k + 1 >= marks.length) break;
+        ts = marks[k + 1]!;
+        k++;
+        continue;
+      }
+      const period = sr / f0;
+      const half = Math.max(8, Math.round(period));
+      // Grano: Hann de 2 periodos centrado en la marca, pegado en `ts`
+      // (fraccionario: el origen se lee con interpolación lineal).
+      const base = Math.floor(ts);
+      const frac = ts - base;
+      for (let j = -half; j <= half; j++) {
+        const dst = base + j;
+        if (dst < 0 || dst >= n) continue;
+        const rel = j - frac;
+        if (rel <= -half || rel >= half) continue;
+        const w = 0.5 + 0.5 * Math.cos((Math.PI * rel) / half);
+        const src = e + rel;
+        const s0 = Math.floor(src);
+        if (s0 < 0 || s0 + 1 >= n) continue;
+        const sf = src - s0;
+        outL[dst]! += w * (left[s0]! + (left[s0 + 1]! - left[s0]!) * sf);
+        if (stereo) outR[dst]! += w * (right[s0]! + (right[s0 + 1]! - right[s0]!) * sf);
+        wsum[dst]! += w;
+      }
+      const ratio = Math.max(0.25, Math.min(4, frameValueAt(ratios, track, ts)));
+      ts += Math.max(2, period / ratio);
+      // Si la síntesis salta un tramo sin marcas (un hueco sin voz), retoma en
+      // la siguiente marca en vez de pegar granos de la marca vieja.
+      if (k + 1 < marks.length && marks[k + 1]! - marks[k]! > 3 * period && ts > marks[k]! + 1.5 * period) {
+        ts = Math.max(ts, marks[k + 1]!);
+      }
+    }
+    // Con ratio != 1 los granos ya no se solapan de dos en dos: se normaliza por
+    // la suma de ventanas (donde hay suficiente para no amplificar ruido).
+    for (let i = 0; i < n; i++) {
+      const s = wsum[i]!;
+      if (s > 0.05) {
+        const g = 1 / s;
+        outL[i]! *= g;
+        outR[i]! *= g;
+      } else {
+        wsum[i] = 0;
+      }
+    }
+  }
+
+  // Lo que no tiene voz (o se quedó sin granos) sale como entró.
+  const mask = voicedMask(track, n, Math.round(SPLICE_FADE_SEC * sr));
+  for (let i = 0; i < n; i++) if (wsum[i]! === 0) mask[i] = 0;
+  const L = spliceUnvoiced(outL, left.length === n ? left : left.subarray(0, n), mask);
+  const R = stereo ? spliceUnvoiced(outR, right.length === n ? right : right.subarray(0, n), mask) : L;
+  return { left: L, right: stereo ? R : L.slice() };
+}
+
 /** Nota MIDI más cercana dentro de la escala (o cromática si no hay escala). */
-function snapToScale(midi: number, scale: number[] | null): number {
+export function snapToScale(midi: number, scale: readonly number[] | null): number {
   const nearest = Math.round(midi);
-  if (!scale) return nearest;
+  if (!scale || scale.length === 0) return nearest;
   const octave = Math.floor(nearest / 12);
   let best = nearest;
   let bestDist = Infinity;
