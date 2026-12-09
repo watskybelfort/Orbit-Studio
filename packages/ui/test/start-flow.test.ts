@@ -36,7 +36,6 @@ import {
   isProjectEmpty,
   openStartScreen,
   parseStartScreenSetting,
-  pickTuneClip,
   shouldShowStart,
   startRecents,
   startScreenStore,
@@ -46,6 +45,7 @@ import { WINDOW_CATALOG } from '../src/shell/window-catalog';
 import { planVocalSetup } from '../src/state/vocal';
 import { planBeatImport } from '../src/editors/playlist/beat-import';
 import { readSource } from './read-source';
+import { tuneTargetClip } from '../src/editors/audio/tune-panel-model';
 
 describe('cuándo sale la pantalla de inicio', () => {
   const base = { enabled: true, projectIsEmpty: true };
@@ -154,6 +154,12 @@ describe('Guía del estudio', () => {
 });
 
 describe('qué toma afina la Guía', () => {
+  it('la Guía y la paleta eligen con tuneTargetClip, la regla de Audio → Afinar al tema', () => {
+    const src = readSource('palette/default-commands.ts');
+    expect(src).toContain('const clipId = tuneTargetClip(store.project, useUiStore.getState().audioClipId);');
+    expect(readSource('shell/start-flow.ts')).not.toContain('pickTuneClip');
+  });
+
   function withClips(): { project: Project; voz: string; beat: string } {
     const project = createProjectFromTemplate('voz-sobre-beat');
     const byName = (n: string) => Object.values(project.playlistTracks).find((t) => t.name === n)!.id;
@@ -171,16 +177,16 @@ describe('qué toma afina la Guía', () => {
 
   it('la abierta en el Editor de audio manda', () => {
     const { project, beat } = withClips();
-    expect(pickTuneClip(project, beat)).toBe(beat);
+    expect(tuneTargetClip(project, beat)).toBe(beat);
   });
 
   it('si no, la última de la pista Voz (no el último audio cualquiera)', () => {
     const { project, voz } = withClips();
-    expect(pickTuneClip(project, null)).toBe(voz);
+    expect(tuneTargetClip(project, null)).toBe(voz);
   });
 
   it('sin audio, null', () => {
-    expect(pickTuneClip(createEmptyProject('x'), null)).toBeNull();
+    expect(tuneTargetClip(createEmptyProject('x'), null)).toBeNull();
   });
 });
 

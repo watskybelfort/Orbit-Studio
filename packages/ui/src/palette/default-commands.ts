@@ -45,10 +45,10 @@ import {
   VOICE_TEMPLATE_ID,
   desktopForTemplate,
   openStartScreen,
-  pickTuneClip,
   voiceStartNotice,
 } from '../shell/start-flow';
 import { PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
+import { tuneTargetClip } from '../editors/audio/tune-panel-model';
 import { importAudioToPlaylist } from './import-audio';
 import { registerPaletteProvider, type PaletteCommand } from './registry';
 
@@ -192,8 +192,11 @@ export function removeActivePattern(): void {
 }
 
 /**
- * Grabar voz en su pista: lo comparten Grabar → Grabar voz y la paleta (y lo
- * debería usar el botón Voz del transporte). La voz se graba SOBRE LA CANCIÓN:
+ * «Preparar y grabar voz…»: lo comparten Grabar → Preparar y grabar voz…, la
+ * paleta y la entrada Voz del menú del botón de grabar. Antes había tres
+ * entradas casi iguales («Grabar voz en su pista», «Preparar la pista de voz»
+ * y «Preparar para grabar voz» en la paleta); ahora es UNA, y el resto de
+ * tomas sale con «Grabar (entrada armada)», que ya graba en la pista armada. La voz se graba SOBRE LA CANCIÓN:
  * en modo PAT la toma caería sobre el loop del patrón. Con una toma ya en
  * marcha no hace nada (el menú la enseña en gris y la paleta ni la ofrece).
  */
@@ -284,13 +287,15 @@ export function prepareVoiceDesktop(): void {
 
 /**
  * «Afínala con el tema» de la Guía y la paleta: la toma abierta en el Editor
- * de audio, o la última de la pista Voz. Sin audio, lo dice en vez de abrir un
- * panel vacío.
+ * de audio, o la última de la pista Voz. Elige con `tuneTargetClip`, la MISMA
+ * regla que Audio → Afinar al tema (flow-tune.ts): dos reglas acababan
+ * afinando clips distintos según desde dónde lo pidieras. Sin toma, lo dice en
+ * vez de abrir un panel vacío.
  */
 export function tuneLatestTake(): void {
-  const clipId = pickTuneClip(store.project, useUiStore.getState().audioClipId);
+  const clipId = tuneTargetClip(store.project, useUiStore.getState().audioClipId);
   if (!clipId) {
-    toast({ text: 'No hay ninguna toma que afinar todavía: graba tu voz o importa un audio primero.', kind: 'warning' });
+    toast({ text: 'No hay voz que afinar: graba una toma en la pista Voz o abre un clip de audio.', kind: 'warning' });
     return;
   }
   openTuneToSong(clipId);
@@ -466,13 +471,6 @@ export function registerDefaultCommands(): void {
         run: () => void startVoiceOverBeat(),
       },
       {
-        id: 'grabar.preparar-voz',
-        title: 'Preparar para grabar voz',
-        group: 'Grabar',
-        keywords: 'voz vocal pista armar micro escritorio grabar layout cabina',
-        run: () => prepareVoiceDesktop(),
-      },
-      {
         id: 'ver.acerca-de',
         title: 'Acerca de Orbit Studio',
         group: 'Ver',
@@ -523,11 +521,14 @@ export function registerDefaultCommands(): void {
       ...(rec.phase === 'idle'
         ? [
             {
-              id: 'grabar.voz',
-              title: 'Grabar voz en su pista',
+              // Una sola entrada para preparar la pista Voz y grabar: la misma
+              // que Grabar → Preparar y grabar voz… y la entrada Voz del menú
+              // del botón de grabar. Conserva el id de la antigua «Preparar
+              // para grabar voz»: la paleta recuerda por id los comandos usados.
+              id: 'grabar.preparar-voz',
+              title: 'Preparar y grabar voz…',
               group: 'Grabar',
-              keywords: 'voz vocal toma rec record cantar rap micro',
-              // Lo mismo que Grabar → Grabar voz y la entrada Voz del menú del botón de grabar.
+              keywords: 'voz vocal toma rec record cantar rap micro pista armar preparar cabina',
               run: () => recordVoiceTake(),
             },
           ]

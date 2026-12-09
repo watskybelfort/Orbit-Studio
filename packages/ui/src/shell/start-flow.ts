@@ -17,13 +17,12 @@
  *   del flujo elegido después.
  * - **Los pasos de la Guía** (`GUIDE_STEPS`), con la ventana que abre cada uno
  *   (su nombre sale del catálogo, `windowName`) o la acción directa.
- * - **Qué toma se afina** desde la Guía (`pickTuneClip`).
  *
  * Sin React ni DOM: el estado de «pantalla abierta» es un store de zustand
  * VANILLA, que se lee igual desde la paleta, el menú y los tests.
  */
 
-import type { Clip, Id, Project } from '@orbit/core';
+import type { Project } from '@orbit/core';
 import { createStore } from 'zustand/vanilla';
 import type { StartupDecision } from '../state/startup-project';
 import type { WindowId } from '../state/ui';
@@ -192,26 +191,3 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   { window: 'mixer', name: 'Dale espacio a cada sonido', text: 'Equilibra niveles y efectos con la voz por encima del beat.' },
   { window: 'export', name: 'Saca tu música del estudio', text: 'Exporta audio o MIDI para compartir o seguir en FL.' },
 ];
-
-/**
- * La toma que afina el botón de la Guía: la que tiene abierta el Editor de
- * audio; si no, la última de la pista Voz; si no, el último audio del arreglo
- * activo. null si no hay ningún audio.
- */
-export function pickTuneClip(project: Project, audioClipId: Id | null): Id | null {
-  const isAudio = (clip: Clip | null | undefined): clip is Clip => !!clip && clip.kind === 'audio' && !!clip.sampleId;
-  if (audioClipId && isAudio(project.clips[audioClipId])) return audioClipId;
-  const tracks = Object.values(project.playlistTracks).filter(
-    (t) => t && t.arrangementId === project.activeArrangementId,
-  );
-  const trackIds = new Set(tracks.map((t) => t.id));
-  const voice = new Set(tracks.filter((t) => t.name.trim().toLocaleLowerCase('es') === 'voz').map((t) => t.id));
-  let best: Clip | null = null;
-  let bestVoice: Clip | null = null;
-  for (const clip of Object.values(project.clips)) {
-    if (!isAudio(clip) || !trackIds.has(clip.playlistTrackId)) continue;
-    if (!best || clip.start > best.start) best = clip;
-    if (voice.has(clip.playlistTrackId) && (!bestVoice || clip.start > bestVoice.start)) bestVoice = clip;
-  }
-  return (bestVoice ?? best)?.id ?? null;
-}
