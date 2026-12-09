@@ -131,6 +131,9 @@ describe('Transport.tsx: un solo grabador', () => {
     expect(transport).not.toMatch(/toggleRecording/);
     expect(transport).not.toMatch(/prepareVocalSetup/);
     expect(transport).not.toContain('voz-label');
+    // Y sus estilos se fueron con él (el botón Voz y el selector de cuenta atrás).
+    const css = readSource('shell/shell.css');
+    expect(css).not.toMatch(/\.tbtn\.voz|\.voz-label|\.tbtn\.countin/);
     expect(transport).toContain('<RecordButton />');
     expect(menu.match(/onClick=\{toggleRecordFromUi\}/g)).toHaveLength(1);
   });

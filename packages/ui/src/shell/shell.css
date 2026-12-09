@@ -326,25 +326,6 @@
   animation: rec-pulse 1s ease-in-out infinite;
 }
 
-/* Grabar VOZ: prepara la pista «Voz» y arranca la toma en un clic. */
-.tbtn.voz {
-  gap: 4px;
-  padding: 0 8px;
-}
-
-.tbtn.voz .voz-label {
-  font-size: 10px;
-  letter-spacing: 0.5px;
-}
-
-.tbtn.voz.active,
-.tbtn.voz.active:hover:not(:disabled) {
-  color: var(--meter-clip);
-  border-color: var(--meter-clip);
-  background: color-mix(in srgb, var(--meter-clip) 12%, var(--surface-2));
-  animation: rec-pulse 1s ease-in-out infinite;
-}
-
 /* LED de clipping enclavado, junto al medidor master */
 .clip-led {
   width: 8px;
@@ -775,6 +756,16 @@ html[data-style='soft'] .panel-splitter::after {
   white-space: nowrap;
 }
 
+/* Subtítulo de una entrada (qué es Orbit Nova, Prisma…): va aparte de la
+   etiqueta porque la etiqueta es el nombre del catálogo, uno por cosa. */
+.menu-item-subtitle {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 .menu-shortcut,
 .menu-arrow {
   flex: none;
@@ -792,13 +783,7 @@ html[data-style='soft'] .panel-splitter::after {
   color: var(--text);
 }
 
-/* Cuenta atrás de grabación: selector de compases y número durante la cuenta */
-
-.tbtn.countin {
-  min-width: 26px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
+/* Cuenta atrás de grabación: el número que corre en el botón de grabar */
 
 .countin-num {
   font-size: 11px;
