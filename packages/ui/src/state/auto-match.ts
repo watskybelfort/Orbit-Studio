@@ -21,6 +21,7 @@
  */
 
 import {
+  KEY_ROOT_NAMES,
   beatsInBar,
   type Clip,
   type ClipPatch,
@@ -295,6 +296,11 @@ function signed(value: number, decimals = 0): string {
 
 function keyLabel(key: MatchKey): string {
   return keyName(key.root, key.mode);
+}
+
+/** «Re menor», «Sib mayor»: los nombres de nota de la interfaz (los de `setProjectKey`). */
+export function spanishKeyLabel(key: MatchKey): string {
+  return `${KEY_ROOT_NAMES[((key.root % 12) + 12) % 12]} ${key.mode === 'minor' ? 'menor' : 'mayor'}`;
 }
 
 function round(value: number, decimals: number): number {
@@ -653,7 +659,7 @@ export function planAdoptFromLoop(
   const tonal = kind !== 'drums' && kind !== 'percussion';
   if (tonal && analysis.keyRoot !== undefined && analysis.keyMode && (analysis.keyConfidence ?? 0) >= CONFIDENCE_MEDIUM) {
     key = { root: analysis.keyRoot, mode: analysis.keyMode };
-    reasons.push(`Tonalidad: ${keyLabel(key)}.`);
+    reasons.push(`Tonalidad: ${spanishKeyLabel(key)}.`);
   } else if (tonal) {
     reasons.push('La tonalidad del loop no está clara: no se adopta.');
   }
@@ -697,7 +703,9 @@ export function planAdoptFromLoop(
   );
   const parts: string[] = [];
   if (tempo !== null) parts.push(`${formatBpm(tempo)} BPM`);
-  if (key) parts.push(keyLabel(key));
+  // Los nombres de nota de la interfaz («La menor»): esto sale en el aviso y
+  // en el historial, al lado de la oferta que ya dice «La menor».
+  if (key) parts.push(spanishKeyLabel(key));
   return {
     tempo,
     key,
@@ -710,21 +718,234 @@ export function planAdoptFromLoop(
 }
 
 /**
- * Los comandos del modo inverso en UN paso de undo.
- *
- * La tonalidad necesita un comando del bus que todavía no existe en
- * `@orbit/core` (lo añade el trabajo de tonalidad del proyecto). Hasta
- * entonces quien llama pasa `keyCommand`; sin él, la tonalidad no se escribe y
- * el resto (tempo y retimado) se aplica igual.
+ * El comando del bus que escribe la tonalidad adoptada en el proyecto
+ * (`setProjectKey` de `@orbit/core`). La escala sale del modo: el análisis del
+ * audio solo distingue mayor y menor, así que «menor» es la menor natural —la
+ * del trap y el reggaetón—. `source: 'audio'` deja dicho de dónde salió, para
+ * que una detección posterior sepa que puede reemplazarla.
+ */
+export function projectKeyCommand(key: MatchKey, confidence?: number): Command {
+  return {
+    type: 'setProjectKey',
+    key: {
+      root: key.root,
+      scale: key.mode === 'minor' ? 'Menor natural' : 'Mayor',
+      source: 'audio',
+      ...(confidence !== undefined ? { confidence: clamp01(confidence) } : {}),
+    },
+  };
+}
+
+/**
+ * Los comandos del modo inverso en UN paso de undo: tempo, retimado de los
+ * clips de audio y tonalidad del proyecto. La tonalidad va por
+ * `projectKeyCommand` salvo que quien llama pase otro `keyCommand` (o `null`
+ * para no escribirla).
  */
 export function adoptCommand(
   plan: AdoptPlan,
-  options: { keyCommand?: (key: MatchKey) => Command } = {},
+  options: { keyCommand?: ((key: MatchKey) => Command) | null } = {},
 ): Command | null {
   const commands: Command[] = [];
   if (plan.tempo !== null) commands.push({ type: 'setTempo', tempo: plan.tempo });
   if (plan.retime.length > 0) commands.push({ type: 'patchClips', patches: plan.retime });
-  if (plan.key && options.keyCommand) commands.push(options.keyCommand(plan.key));
+  const keyCommand =
+    options.keyCommand === undefined
+      ? (key: MatchKey) => projectKeyCommand(key, plan.confidence)
+      : options.keyCommand;
+  if (plan.key && keyCommand) commands.push(keyCommand(plan.key));
   if (commands.length === 0) return null;
   return { type: 'batch', label: ADOPT_LABEL, commands };
+}
+
+// ── ¿Cuadra con el proyecto? ─────────────────────────────────────────────────
+
+/** Lo que el Navegador sabe de un sonido sin volver a medirlo. */
+export interface MatchProbe {
+  bpm?: number;
+  key?: MatchKey | null;
+  kind?: MatchKind;
+}
+
+export type FitLevel = 'cuadra' | 'cerca' | 'lejos' | 'sin-datos';
+
+export interface ProjectFit {
+  level: FitLevel;
+  /** Ratio de stretch tras elegir la octava del pulso (1 = mismo tempo). */
+  ratio: number | null;
+  /** Semitonos por el intervalo más corto (0 en drums o sin tonalidad). */
+  semitones: number;
+  /** Pasos en la rueda Camelot entre las dos tonalidades (0 = la misma o su relativa). */
+  camelotSteps: number | null;
+  /** «+2 st · ×1,05», para el distintivo. Vacío sin datos. */
+  label: string;
+}
+
+/** Distancia BPM que todavía «cuadra» (tras elegir la octava). */
+export const FIT_BPM_TOLERANCE = 0.08;
+
+/** Posición en la rueda Camelot (0..11) de una tonalidad; mayor y su relativa comparten número. */
+function camelotNumber(key: MatchKey): number {
+  // 8B = Do mayor, 8A = La menor; cada quinta suma uno.
+  const majorRoot = key.mode === 'major' ? key.root : (key.root + 3) % 12;
+  return (((majorRoot * 7) % 12) + 12) % 12;
+}
+
+function camelotDistance(a: MatchKey, b: MatchKey): number {
+  const d = Math.abs(camelotNumber(a) - camelotNumber(b));
+  return Math.min(d, 12 - d);
+}
+
+/**
+ * ¿Cuadra un sonido con el proyecto? Es la cuenta del distintivo y el filtro
+ * «Cuadra con el proyecto» del Navegador, y usa la MISMA aritmética que el
+ * cuadre (`nearestOctaveBpm`, `shortestInterval` y la relativa entre modos),
+ * así que lo que promete el distintivo es lo que luego hace el cuadre.
+ *
+ * - `cuadra`: tempo a ≤ 8 % tras la octava y tonalidad igual o a un paso de
+ *   Camelot (o un sonido sin tono, como los drums).
+ * - `cerca`: el tempo cuadra pero la tonalidad está más lejos (el cuadre la
+ *   transpone), o al revés.
+ * - `lejos`: ni una cosa ni la otra.
+ */
+export function projectFit(project: Project, probe: MatchProbe): ProjectFit {
+  const projectTempo = project.tempo > 0 ? project.tempo : 120;
+  const projectKey = readProjectKey(project);
+  const tonal = probe.kind !== 'drums' && probe.kind !== 'percussion';
+  let ratio: number | null = null;
+  let tempoOk: boolean | null = null;
+  if (probe.bpm !== undefined && probe.bpm > 0) {
+    ratio = projectTempo / nearestOctaveBpm(probe.bpm, projectTempo);
+    tempoOk = Math.abs(ratio - 1) <= FIT_BPM_TOLERANCE;
+  }
+  let semitones = 0;
+  let camelotSteps: number | null = null;
+  let keyOk: boolean | null = null;
+  if (!tonal) keyOk = true;
+  else if (probe.key && projectKey) {
+    camelotSteps = camelotDistance(probe.key, projectKey);
+    semitones = shortestInterval(rootInMode(probe.key, projectKey.mode), projectKey.root);
+    keyOk = camelotSteps <= 1;
+  }
+  const parts: string[] = [];
+  if (semitones !== 0) parts.push(`${signed(semitones)} st`);
+  if (ratio !== null && Math.abs(ratio - 1) >= 0.005) parts.push(`×${num(ratio, 2)}`);
+  let level: FitLevel;
+  if (tempoOk === null && (keyOk === null || !tonal)) level = 'sin-datos';
+  else if ((tempoOk ?? true) && (keyOk ?? true)) level = 'cuadra';
+  else if (tempoOk === true || keyOk === true) level = 'cerca';
+  else level = 'lejos';
+  return { level, ratio, semitones, camelotSteps, label: parts.join(' · ') };
+}
+
+// ── Al soltar audio: qué hacer ───────────────────────────────────────────────
+
+/** Preferencia de «Cuadrar al soltar»: se guarda en settings.json. */
+export type MatchOnDrop = 'siempre' | 'preguntar' | 'nunca';
+
+export const MATCH_ON_DROP_OPTIONS: readonly { id: MatchOnDrop; label: string; title: string }[] = [
+  {
+    id: 'siempre',
+    label: 'Cuadrar siempre',
+    title: 'Un loop que sueltas sobre un proyecto con tempo se cuadra solo (con Deshacer en el aviso)',
+  },
+  { id: 'preguntar', label: 'Preguntar', title: 'El aviso ofrece «Cuadrar»; no se toca nada hasta que lo pulses' },
+  { id: 'nunca', label: 'Nunca', title: 'El audio entra tal cual; «Cuadrar al proyecto…» sigue en el menú Audio' },
+];
+
+/** Por defecto se cuadra: es lo que pidió el flujo («que lo haga solo»). */
+export const DEFAULT_MATCH_ON_DROP: MatchOnDrop = 'siempre';
+
+/** Lectura saneada de settings.json: cualquier otra cosa es el valor por defecto. */
+export function parseMatchOnDrop(raw: unknown): MatchOnDrop {
+  return raw === 'siempre' || raw === 'preguntar' || raw === 'nunca' ? raw : DEFAULT_MATCH_ON_DROP;
+}
+
+/**
+ * ¿Tiene el proyecto material con tempo, aparte de `exceptClipIds`? Un clip
+ * de patrón con notas o cualquier otro clip de audio del arreglo activo: con
+ * eso, el tempo del proyecto ya es una decisión y el loop nuevo se cuadra a
+ * él. Sin nada, el loop es el primero y se ofrece adoptar SU tempo.
+ */
+export function projectHasTempoMaterial(project: Project, exceptClipIds: readonly string[] = []): boolean {
+  const except = new Set(exceptClipIds);
+  const active = new Set(
+    Object.values(project.playlistTracks)
+      .filter((t) => t.arrangementId === project.activeArrangementId)
+      .map((t) => t.id),
+  );
+  for (const clip of Object.values(project.clips)) {
+    if (except.has(clip.id) || !active.has(clip.playlistTrackId)) continue;
+    if (clip.kind === 'audio') return true;
+    if (clip.kind === 'pattern' && clip.patternId) {
+      const pattern = project.patterns[clip.patternId];
+      if (pattern && Object.values(pattern.notes).some((notes) => notes.length > 0)) return true;
+    }
+  }
+  // Un patrón con notas aún sin colocar también fija el tempo (suena en modo patrón).
+  return Object.values(project.patterns).some((p) => Object.values(p.notes).some((n) => n.length > 0));
+}
+
+/** ¿El plan no cambiaría nada audible? */
+export function matchIsNoop(plan: AutoMatchPlan): boolean {
+  return !plan.stretch && plan.pitch === 0 && plan.gainDb === 0 && plan.offsetBeats === 0;
+}
+
+export type DropDecision = 'match' | 'ask' | 'offer-adopt' | 'none';
+
+/**
+ * Qué hacer con un loop recién soltado e ya analizado. Una sola regla para
+ * soltar en la Playlist e «Importar audio», que pasan por la misma tubería.
+ */
+export function decideOnDrop(input: {
+  hasMaterial: boolean;
+  mode: MatchOnDrop;
+  plan: AutoMatchPlan;
+  adopt: AdoptPlan;
+}): DropDecision {
+  if (!input.hasMaterial) return input.adopt.tempo !== null || input.adopt.key ? 'offer-adopt' : 'none';
+  if (input.mode === 'nunca' || matchIsNoop(input.plan)) return 'none';
+  return input.mode === 'siempre' ? 'match' : 'ask';
+}
+
+/** «Cuadrado a 140 BPM y Re menor (+3 st · -4,5 dB)». */
+export function matchToastText(plan: AutoMatchPlan, project: Project): string {
+  const tempo = project.tempo > 0 ? project.tempo : 120;
+  const bpm = plan.sourceBpm ? `${formatBpm(tempo)} BPM` : null;
+  const key = plan.toKey ? spanishKeyLabel(plan.toKey) : null;
+  const text =
+    bpm && key
+      ? `Cuadrado a ${bpm} y ${key}`
+      : bpm
+        ? `Cuadrado a ${bpm}`
+        : key
+          ? `Cuadrado en ${key}`
+          : 'Cuadrado al proyecto';
+  const detail: string[] = [];
+  if (plan.semitones !== 0) detail.push(`${signed(plan.semitones)} st`);
+  if (plan.gainDb !== 0) detail.push(`${signed(plan.gainDb, 1)} dB`);
+  return detail.length > 0 ? `${text} (${detail.join(' · ')})` : text;
+}
+
+/**
+ * «92 BPM · La menor (8A)»: lo que se midió del loop, con los nombres de nota
+ * de la interfaz —los mismos de la oferta y del aviso del cuadre—, para que un
+ * mismo aviso no diga «A menor» en el texto y «La menor» en el botón.
+ */
+export function loopDescription(summary: AnalysisSummary): string {
+  const parts: string[] = [];
+  if (summary.bpm !== undefined) parts.push(`${formatBpm(summary.bpm)} BPM`);
+  if (summary.keyRoot !== undefined && summary.keyMode) {
+    const key = spanishKeyLabel({ root: summary.keyRoot, mode: summary.keyMode });
+    parts.push(summary.camelot ? `${key} (${summary.camelot})` : key);
+  }
+  return parts.join(' · ');
+}
+
+/** «Usar 92 BPM y La menor de este loop para el proyecto». */
+export function adoptOfferText(plan: AdoptPlan): string {
+  const parts: string[] = [];
+  if (plan.tempo !== null) parts.push(`${formatBpm(plan.tempo)} BPM`);
+  if (plan.key) parts.push(spanishKeyLabel(plan.key));
+  return `Usar ${parts.join(' y ')} de este loop para el proyecto`;
 }

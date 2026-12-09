@@ -26,6 +26,7 @@ import { readSampleBytes } from '../browser/sample-io';
 import type { AnalysisWorkerRequest, AnalysisWorkerResponse } from './analysis-worker-protocol';
 import {
   analysisKeyOf,
+  hasGrid,
   parseStoredAnalysis,
   summarizeAnalysis,
   summaryForSample,
@@ -283,16 +284,31 @@ async function pump(): Promise<void> {
   }
 }
 
+export interface AnalyzeOptions {
+  /**
+   * El resumen tiene que traer rejilla (`hasGrid`): lo guardado por una
+   * versión anterior al cuadre al milisegundo se vuelve a medir en vez de
+   * devolverse tal cual. Lo pide el cuadre: con un BPM redondeado a la décima,
+   * un loop a 140 deriva 3 ms por compás.
+   */
+  requireGrid?: boolean;
+}
+
 /**
  * Analiza un sample (o devuelve lo ya medido). Nunca rechaza: el fallo se
  * guarda en `errors` y se resuelve `null`, porque quien coloca un clip no
  * puede quedarse esperando a que falle algo que es opcional.
  */
-export async function analyzeSampleRef(sample: SampleRef): Promise<AnalysisSummary | null> {
+export async function analyzeSampleRef(
+  sample: SampleRef,
+  options: AnalyzeOptions = {},
+): Promise<AnalysisSummary | null> {
   await loadAudioAnalysis();
   const key = analysisKeyOf(sample);
   const cached = useAudioAnalysis.getState().entries[key];
-  if (cached) return cached;
+  // Un análisis viejo sin rejilla no vale para cuadrar: se relanza. El caché
+  // no reanaliza nada por sí solo, así que si no se pide aquí no pasa nunca.
+  if (cached && (!options.requireGrid || hasGrid(cached))) return cached;
   const existing = inFlight.get(key);
   if (existing) return existing;
   const promise = new Promise<AnalysisSummary | null>((resolve) => {

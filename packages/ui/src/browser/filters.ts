@@ -10,6 +10,7 @@
  */
 
 import { SOUND_CATEGORIES, type SoundCategory, type SoundEntry } from '@orbit/sound-library';
+import { guessMatchKind, type FitLevel, type MatchKey, type MatchProbe } from '../state/auto-match';
 
 /** Rango de tempo que admite el filtro (coincide con el detector). */
 export const BPM_MIN = 60;
@@ -30,6 +31,8 @@ export interface BrowserFilters {
   onlyFavorites: boolean;
   /** Colección concreta, o null para no filtrar por colección. */
   collection: string | null;
+  /** Solo lo que cuadra con el proyecto (tempo y tonalidad compatibles). */
+  fitsProject: boolean;
 }
 
 export const EMPTY_FILTERS: BrowserFilters = {
@@ -40,6 +43,7 @@ export const EMPTY_FILTERS: BrowserFilters = {
   bpm: null,
   onlyFavorites: false,
   collection: null,
+  fitsProject: false,
 };
 
 /** Minúsculas y sin acentos, para buscar sin distinción. */
@@ -59,7 +63,8 @@ export function hasActiveFilters(f: BrowserFilters): boolean {
     f.keys.size > 0 ||
     f.bpm !== null ||
     f.onlyFavorites ||
-    f.collection !== null
+    f.collection !== null ||
+    f.fitsProject
   );
 }
 
@@ -71,6 +76,7 @@ export function countActiveFilters(f: BrowserFilters): number {
   if (f.bpm !== null) n++;
   if (f.onlyFavorites) n++;
   if (f.collection !== null) n++;
+  if (f.fitsProject) n++;
   return n;
 }
 
@@ -78,6 +84,11 @@ export interface MatchContext {
   favorites: ReadonlySet<string>;
   /** Ids de la colección seleccionada, o null si no hay ninguna. */
   collectionIds: ReadonlySet<string> | null;
+  /**
+   * ¿Cuadra con el proyecto? (`projectFit` de `state/auto-match.ts`). Solo hace
+   * falta si el filtro «Cuadra con el proyecto» está puesto.
+   */
+  fit?: (entry: SoundEntry) => FitLevel;
 }
 
 /** ¿La entrada pasa TODOS los filtros? */
@@ -85,6 +96,7 @@ export function matches(entry: SoundEntry, f: BrowserFilters, ctx: MatchContext)
   if (f.onlyFavorites && !ctx.favorites.has(entry.id)) return false;
   if (ctx.collectionIds !== null && !ctx.collectionIds.has(entry.id)) return false;
   if (f.categories.size > 0 && !f.categories.has(entry.category)) return false;
+  if (f.fitsProject && ctx.fit && ctx.fit(entry) !== 'cuadra') return false;
   if (f.keys.size > 0 && (entry.keyRoot === undefined || !f.keys.has(entry.keyRoot))) return false;
   if (f.bpm !== null) {
     if (entry.bpm === undefined) return false;
@@ -164,5 +176,50 @@ export function buildFacets(entries: readonly SoundEntry[]): Facets {
         ? { min: Math.floor(bpmMin), max: Math.ceil(bpmMax) }
         : null,
     categories: SOUND_CATEGORIES.filter((c) => cats.has(c)),
+  };
+}
+
+// ── ¿Cuadra con el proyecto? ─────────────────────────────────────────────────
+
+const ROOTS: Readonly<Record<string, number>> = {
+  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6,
+  G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
+  Do: 0, 'Do#': 1, Reb: 1, Re: 2, 'Re#': 3, Mib: 3, Mi: 4, Fa: 5, 'Fa#': 6, Solb: 6,
+  Sol: 7, 'Sol#': 8, Lab: 8, La: 9, 'La#': 10, Sib: 10, Si: 11,
+};
+
+/**
+ * Tonalidad de una entrada a partir de su `keyRoot` («F#», «Am», «Re menor»)
+ * y, si el análisis lo sabe, su modo. Sin modo se usa `fallback` —el del
+ * proyecto, desde el Navegador—: un «F» de un 808 no dice si es menor, y
+ * compararlo en el modo del tema es compararlo por la tónica.
+ */
+export function entryKey(
+  keyRoot: string | undefined,
+  mode?: 'major' | 'minor',
+  fallback: 'major' | 'minor' = 'minor',
+): MatchKey | null {
+  if (!keyRoot) return null;
+  const m = /^\s*(Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b]?)\s*(menor|mayor|major|maj|minor|min|m)?/i.exec(keyRoot);
+  if (!m) return null;
+  const name = m[1]!.length === 1 ? m[1]!.toUpperCase() : m[1]![0]!.toUpperCase() + m[1]!.slice(1).toLowerCase();
+  const root = ROOTS[`${name}${m[2] ?? ''}`];
+  if (root === undefined) return null;
+  const word = (m[3] ?? '').toLowerCase();
+  const parsed: 'major' | 'minor' | undefined =
+    word === '' ? undefined : word.startsWith('may') || word.startsWith('maj') ? 'major' : 'minor';
+  return { root, mode: mode ?? parsed ?? fallback };
+}
+
+/** Lo que el Navegador sabe de una entrada para `projectFit`, sin volver a medir. */
+export function entryProbe(
+  entry: SoundEntry,
+  mode?: 'major' | 'minor',
+  fallback: 'major' | 'minor' = 'minor',
+): MatchProbe {
+  return {
+    ...(entry.bpm !== undefined ? { bpm: entry.bpm } : {}),
+    key: entryKey(entry.keyRoot, mode, fallback),
+    kind: guessMatchKind({ name: entry.name, category: entry.category }),
   };
 }

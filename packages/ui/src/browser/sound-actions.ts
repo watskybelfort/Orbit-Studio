@@ -30,14 +30,7 @@ import {
   type SoundSample,
 } from '@orbit/sound-library';
 import { countSampleRefs, sampleIsUsed, SampleLoadCancelledError } from '@orbit/engine';
-import {
-  describeAnalysis,
-  formatBpm,
-  retimedLengthBeats,
-  shouldAutoApplyTempo,
-  tempoToApply,
-} from '../state/audio-analysis-summary';
-import { analyzeSampleRef } from '../state/audio-analysis';
+import { handlePlacedAudio, type PlacedAudioClip } from '../state/flow-match';
 import { engine, ensureAudioReady, store } from '../state/app';
 import { notifyBanner } from '../state/bounce';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
@@ -719,87 +712,6 @@ export function describeKeymapDrop(result: KeymapDropResult): string {
   return parts.length > 0 ? parts.join(' ') : 'No ha entrado ninguna muestra.';
 }
 
-/** Un clip de audio recién colocado, con lo necesario para analizarlo después. */
-interface PlacedAudio {
-  entryName: string;
-  sample: SampleRef;
-  clipId: Id;
-}
-
-/**
- * Analiza lo que acaba de entrar a la playlist y, si el proyecto estaba vacío,
- * ajusta el tempo solo.
- *
- * Va después del dispatch y sin `await` a propósito: el clip tiene que aparecer
- * ya. El análisis es opcional, puede tardar segundos en un tema, y quien está
- * mezclando no puede quedarse mirando cómo no pasa nada. Cuando termina, el
- * resultado se ve en la tira del clip, en el editor de audio y —si el proyecto
- * no tenía nada que descolocar— en el tempo del proyecto.
- *
- * El tempo solo se aplica sin preguntar cuando la playlist estaba VACÍA y el
- * audio entró como único clip: ahí no hay nada que mover. Con trabajo encima,
- * cambiar el tempo es una decisión del usuario y se le deja en el editor.
- */
-async function analyzePlacedAudio(
-  item: PlacedAudio,
-  options: { wasEmptyPlaylist: boolean; isCurrent: () => boolean; announce: boolean },
-): Promise<void> {
-  const summary = await analyzeSampleRef(item.sample);
-  if (!summary || !options.isCurrent()) return;
-  const description = describeAnalysis(summary);
-  // Un one-shot sin pulso ni tonalidad no tiene nada que contar; el silencio
-  // aquí es mejor que un aviso que diga "no sé".
-  if (description === '') return;
-
-  const fresh = store.project.clips[item.clipId];
-  // El clip pudo desaparecer (Ctrl+Z, borrado) mientras el worker medía: el
-  // resumen queda en el caché para cuando se vuelva a colocar, pero no hay
-  // nada que anunciar ni que recolocar.
-  if (!fresh || fresh.kind !== 'audio') return;
-
-  const auto =
-    summary.bpm !== undefined &&
-    !fresh.audioStretch &&
-    shouldAutoApplyTempo({
-      wasEmptyPlaylist: options.wasEmptyPlaylist,
-      clipCount: Object.keys(store.project.clips).length,
-      bpm: summary.bpm,
-      bpmConfidence: summary.bpmConfidence,
-    });
-
-  if (!auto || summary.bpm === undefined) {
-    if (options.announce) {
-      const hint = summary.bpm !== undefined
-        ? ' Ábrelo en el editor de audio para aplicar el tempo.'
-        : '';
-      notifyBanner(`«${item.entryName}»: ${description}.${hint}`);
-    }
-    return;
-  }
-
-  const tempo = tempoToApply(summary.bpm);
-  const label = `Tempo detectado: ${formatBpm(tempo)} BPM`;
-  store.dispatch(
-    {
-      type: 'batch',
-      label,
-      commands: [
-        { type: 'setTempo', tempo },
-        {
-          type: 'patchClips',
-          // El clip se colocó con el tempo viejo: sin esto, al subir el BPM se
-          // acortaría en segundos y se comería el final del tema.
-          patches: [{ id: fresh.id, length: retimedLengthBeats(fresh.length, store.project.tempo, tempo) }],
-        },
-      ],
-    },
-    { label },
-  );
-  notifyBanner(
-    `«${item.entryName}»: ${description}. Tempo del proyecto → ${formatBpm(tempo)} BPM.`,
-  );
-}
-
 /**
  * Varios sonidos a la playlist: uno detrás de otro en la misma pista, desde
  * donde se soltaron, en un solo deshacer.
@@ -820,11 +732,6 @@ export async function addAudioClips(
   if (!target) throw new Error('La pista de destino ya no existe.');
   const arrangementId = target.arrangementId;
   const session = soundLoadSession();
-  // "Vacía" para el tempo automático = sin clips ni marcadores. Un marcador es
-  // trabajo de arreglo encima del tiempo: cambiarlo solo ya no es inocuo.
-  const wasEmptyPlaylist =
-    Object.keys(store.project.clips).length === 0 &&
-    Object.keys(store.project.markers).length === 0;
   const placed = await withLoadedSounds(entries, async (loaded, loadSession) => {
     const commands: Command[] = await registerCommands(loaded, loadSession);
     loadSession.check();
@@ -875,22 +782,24 @@ export async function addAudioClips(
 
     // Ya registrados por el dispatch: se guardan las referencias para medirlos
     // cuando el clip esté en pantalla.
-    const out: PlacedAudio[] = [];
+    const out: PlacedAudioClip[] = [];
     for (const [index, sound] of loaded.entries()) {
-      const sample = store.project.samples[mainPart(sound).id];
-      if (sample) {
-        out.push({ entryName: sound.entry.name, sample, clipId: clips[index]!.id });
+      if (store.project.samples[mainPart(sound).id]) {
+        out.push({ entryName: sound.entry.name, clipId: clips[index]!.id, category: sound.entry.category });
       }
     }
     return out;
   });
 
+  // Lo que pasa después —analizar, cuadrar al proyecto o, si está vacío,
+  // ofrecer usar el tempo del loop— vive en `state/flow-match.ts`: soltar en
+  // la Playlist e «Importar audio» llegan los dos aquí y salen por la MISMA
+  // tubería. Sin `await`: el clip tiene que aparecer ya.
   const announce = placed.length === 1;
+  const placedTogether = placed.map((p) => p.clipId);
   for (const item of placed) {
-    void analyzePlacedAudio(item, {
-      wasEmptyPlaylist,
-      isCurrent: session.isCurrent,
-      announce,
+    void handlePlacedAudio(item, { placedTogether, announce, isCurrent: session.isCurrent }).catch(() => {
+      // El cuadre es opcional: un fallo aquí nunca deshace el clip colocado.
     });
   }
 }
