@@ -200,6 +200,7 @@ export interface MenuActions {
   // Archivo
   newProject(): void;
   newFromTemplate(id: string): void;
+  startVoiceOverBeat(): void;
   saveAsTemplate(): void;
   openProject(): void;
   openRecent(path: string): void;
@@ -238,11 +239,13 @@ export interface MenuActions {
   toggleBrowser(): void;
   toggleClaude(): void;
   toggleFocus(): void;
+  toggleFullScreen(): void;
   applyPreset(id: string): void;
   applyLayout(name: string): void;
   saveLayout(): void;
   // Ayuda
   openGuide(): void;
+  openStartScreen(): void;
   openShortcuts(): void;
   openPalette(): void;
   openAbout(): void;
@@ -382,6 +385,14 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
           : []),
       ],
     },
+    {
+      // El flujo entero de un clic: plantilla de voz, el beat a su pista y el
+      // escritorio de grabar (lo mismo que la pantalla de inicio).
+      label: 'Grabar voz sobre un beat…',
+      icon: IconMic,
+      title: 'Proyecto nuevo con las pistas Beat y Voz, trae tu beat y deja el micro armado',
+      action: act.startVoiceOverBeat,
+    },
     { label: 'Abrir…', icon: IconOpen, shortcut: 'Ctrl+O', action: act.openProject },
     {
       label: 'Abrir reciente',
@@ -410,6 +421,7 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       label: 'Importar audio…',
       icon: IconWave,
       title: 'Un beat, un loop o una toma (wav, mp3, ogg, flac) a la Playlist',
+      shortcut: 'Ctrl+I',
       action: act.importAudio,
     },
     { label: 'Importar MIDI…', icon: IconMidi, action: act.importMidi },
@@ -511,7 +523,8 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
           : rec.phase === 'countin'
             ? 'Cancelar la cuenta atrás'
             : 'Grabar (entrada armada)',
-      title: 'Graba lo que entra por el micro donde esté el cursor',
+      title: 'Graba el micro con el modo del botón de grabar (por defecto, después de lo último de la pista)',
+      shortcut: 'Alt+R',
       disabled: busy,
       action: act.toggleRecording,
     },
@@ -550,7 +563,7 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
   ];
 
   const audio: MenuItem[] = [
-    { label: 'Importar audio…', icon: IconWave, action: act.importAudio },
+    { label: 'Importar audio…', icon: IconWave, shortcut: 'Ctrl+I', action: act.importAudio },
     SEPARATOR,
     open('audioEditor'),
     ...flowItems(s, 'Audio', act),
@@ -601,10 +614,12 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     win('collab'),
     { label: 'El escritorio', heading: true },
     { label: 'Organizar', submenu: organizeItems(s.layouts, act) },
+    { label: 'Pantalla completa', shortcut: 'F11', action: act.toggleFullScreen },
     win('settings'),
   ];
 
   const ayuda: MenuItem[] = [
+    { label: 'Pantalla de inicio…', title: 'Nuevo beat, grabar voz sobre un beat, plantillas y recientes', action: act.openStartScreen },
     { label: 'Guía del estudio…', icon: IconHelp, action: act.openGuide },
     { label: 'Atajos de teclado…', shortcut: 'F1', action: act.openShortcuts },
     { label: 'Paleta de comandos…', icon: IconSearch, shortcut: 'Ctrl+K', action: act.openPalette },

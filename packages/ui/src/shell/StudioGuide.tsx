@@ -1,19 +1,34 @@
+/**
+ * Guía del estudio: del ritmo (o del beat de otro) a la canción con tu voz.
+ *
+ * Los pasos viven en start-flow.ts (`GUIDE_STEPS`, puros y probados); aquí
+ * solo se dibujan. Cada paso abre su ventana, que se nombra con el catálogo
+ * (`windowName`), y los de voz traen su botón directo: preparar la grabación
+ * y afinar la toma contra el tema.
+ */
+
 import { useEffect, useId, useRef } from 'react';
-import { useUiStore, type WindowId } from '../state/ui';
+import { useUiStore } from '../state/ui';
+import { useRecorderStore } from '../state/recorder';
+import { RECORD_MODE_LABELS, RECORD_MODES } from '../state/record-plan';
+import { importAudioToPlaylist } from '../palette/import-audio';
+import { prepareVoiceDesktop, tuneLatestTake } from '../palette/default-commands';
+import { openSettingsSection } from '../settings/settings-nav';
+import { GUIDE_STEPS, type GuideAction } from './start-flow';
+import { windowName } from './window-catalog';
 import './studio-guide.css';
 
-const STEPS = [
-  { id: 'channelRack', name: 'Crea el ritmo', text: 'Elige sonidos y dibuja pasos en el Channel Rack.', label: 'Ritmos' },
-  { id: 'pianoRoll', name: 'Escribe la melodía', text: 'Dibuja notas, acordes y slides de 808 en el Piano Roll.', label: 'Notas' },
-  { id: 'playlist', name: 'Construye la canción', text: 'Ordena tus patrones y grabaciones en la Playlist.', label: 'Arreglo' },
-  { id: 'mixer', name: 'Dale espacio a cada sonido', text: 'Equilibra niveles y efectos con la voz por encima del beat.', label: 'Mezcla' },
-  { id: 'export', name: 'Saca tu música del estudio', text: 'Exporta audio o MIDI para compartir o continuar en FL.', label: 'Exportar' },
-] satisfies { id: WindowId; name: string; text: string; label: string }[];
+const ACTIONS: Record<GuideAction, () => void> = {
+  'importar-beat': () => void importAudioToPlaylist(),
+  'grabar-voz': prepareVoiceDesktop,
+  'afinar-al-tema': tuneLatestTake,
+};
 
 export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; returnFocusTo: HTMLButtonElement | null }) {
   const ref = useRef<HTMLDialogElement>(null);
   const transferringFocus = useRef(false);
   const titleId = useId();
+  const recordMode = useRecorderStore((s) => s.mode);
   useEffect(() => {
     const dialog = ref.current;
     const previousFocus = returnFocusTo ?? dialog?.ownerDocument.activeElement;
@@ -33,18 +48,35 @@ export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; r
       onKeyDown={(event) => event.stopPropagation()}
     >
       <header className="studio-guide__header">
-        <div><span className="studio-guide__eyebrow">Guía del estudio</span><h2 id={titleId}>Del ritmo a la canción</h2></div>
+        <div><span className="studio-guide__eyebrow">Guía del estudio</span><h2 id={titleId}>Del beat a la canción con tu voz</h2></div>
         <button className="studio-guide__close" onClick={onClose} aria-label="Cerrar guía">×</button>
       </header>
       <p className="studio-guide__intro">Empieza donde estés. Cada paso abre su herramienta sin cambiar tu música.</p>
       <ol className="studio-guide__steps">
-        {STEPS.map((step, index) => (
-          <li key={step.id}>
-            <button onClick={() => { useUiStore.getState().openWindow(step.id); onClose(); }}>
+        {GUIDE_STEPS.map((step, index) => (
+          <li key={step.name}>
+            <button onClick={() => { useUiStore.getState().openWindow(step.window); onClose(); }}>
               <span className="studio-guide__number">0{index + 1}</span>
               <span className="studio-guide__copy"><strong>{step.name}</strong><span>{step.text}</span></span>
-              <span className="studio-guide__destination">{step.label} →</span>
+              <span className="studio-guide__destination">{windowName(step.window)} →</span>
             </button>
+            {step.action?.id === 'grabar-voz' && (
+              <ul className="studio-guide__modes" aria-label="Modos de grabación">
+                {RECORD_MODES.map((mode) => (
+                  <li key={mode}>
+                    <strong>{RECORD_MODE_LABELS[mode].label}{mode === recordMode ? ' (el tuyo ahora)' : ''}</strong>: {RECORD_MODE_LABELS[mode].hint}
+                  </li>
+                ))}
+                <li>
+                  <button className="tbtn" onClick={() => { onClose(); openSettingsSection('recording'); }}>Cambiar el modo en Ajustes → Grabación</button>
+                </li>
+              </ul>
+            )}
+            {step.action && (
+              <div className="studio-guide__action">
+                <button className="tbtn" onClick={() => { onClose(); ACTIONS[step.action!.id](); }}>{step.action.label}</button>
+              </div>
+            )}
           </li>
         ))}
       </ol>

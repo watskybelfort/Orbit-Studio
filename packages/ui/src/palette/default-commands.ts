@@ -16,7 +16,7 @@ import { repeatLastExport } from '../export';
 import { engine, pausePlayback, setActivePattern, setPlayMode, stopPlayback, store, togglePlay } from '../state/app';
 import { askName } from '../shell/name-dialog';
 import { playDirect } from '../shell/Transport';
-import { useBounceStore } from '../state/bounce';
+import { toggleRecordFromUi } from '../shell/RecordMenu';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { LAYOUT_PRESETS, applyLayout, applyPreset, listLayouts } from '../state/layouts';
 import { addLfoFor, createAutomationClipFor, findLfoFor } from '../state/param-actions';
@@ -25,16 +25,29 @@ import { useParamTouch } from '../state/param-touch';
 import {
   importMidi,
   newProject,
+  newProjectFromStoredTemplate,
   openProject,
   openRecentProject,
   saveProject,
   useRecentProjects,
 } from '../state/project-file';
 import { toggleRecording, useRecorderStore } from '../state/recorder';
+import { RECORD_MODE_LABELS } from '../state/record-plan';
+import { openTuneToSong } from '../state/flow-tune';
+import { toast } from '../state/toasts';
 import { WINDOW_IDS, useUiStore } from '../state/ui';
 import { prepareVocalSetup } from '../state/vocal';
 import { availableFlowActions, flowActionHandler } from '../shell/menu-model';
 import { openStudioGuide } from '../shell/StudioNavigation';
+import {
+  GRABAR_VOZ_DESKTOP,
+  NEW_BEAT_DESKTOP,
+  VOICE_TEMPLATE_ID,
+  desktopForTemplate,
+  openStartScreen,
+  pickTuneClip,
+  voiceStartNotice,
+} from '../shell/start-flow';
 import { PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
 import { importAudioToPlaylist } from './import-audio';
 import { registerPaletteProvider, type PaletteCommand } from './registry';
@@ -43,15 +56,11 @@ import { registerPaletteProvider, type PaletteCommand } from './registry';
 // ── Acciones de patrón ───────────────────────────────────────────────────────
 
 /**
- * Aviso efímero por el canal de `bounce` (App lo pinta como `.app-notice`).
- * Timer propio porque el de `bounce.ts` es privado de ese módulo.
+ * Aviso de las acciones de patrón, por la cola de avisos. Con clave propia: un
+ * borrado detrás de otro actualiza el aviso en vez de apilar dos.
  */
-let patternNoticeTimer: ReturnType<typeof setTimeout> | null = null;
-
 function patternNotice(notice: string): void {
-  if (patternNoticeTimer) clearTimeout(patternNoticeTimer);
-  useBounceStore.setState({ notice });
-  patternNoticeTimer = setTimeout(() => useBounceStore.setState({ notice: null }), 5000);
+  toast({ text: notice, kind: 'info', dedupeKey: 'pattern-actions', ttlMs: 5000 });
 }
 
 /**
@@ -206,6 +215,92 @@ export function applyLayoutUnfocused(name: string): void {
   applyLayout(name);
 }
 
+// ── Flujo de voz (pantalla de inicio, Guía y paleta) ─────────────────────────
+
+/** Clips de audio del proyecto (para saber si una importación metió algo). */
+function audioClipCount(): number {
+  let n = 0;
+  for (const clip of Object.values(store.project.clips)) if (clip?.kind === 'audio') n++;
+  return n;
+}
+
+/**
+ * «Grabar voz sobre un beat», de la pantalla de inicio: proyecto nuevo desde
+ * la plantilla «Voz sobre beat» (pistas Beat, Voz, Dobles y Ad-libs, el micro
+ * armado en Voz y la cadena vocal), el beat a la pista Beat por la misma
+ * tubería que Archivo → Importar audio…, y el escritorio de grabar.
+ *
+ * Si el usuario cancela «descartar cambios», no se hace nada más. Si cancela
+ * el selector de archivos, la pista Voz queda lista igual y el aviso dice cómo
+ * traer el beat después.
+ */
+export async function startVoiceOverBeat(): Promise<void> {
+  const before = store.project.id;
+  await newProjectFromStoredTemplate(VOICE_TEMPLATE_ID);
+  if (store.project.id === before) return;
+  const clipsBefore = audioClipCount();
+  await importAudioToPlaylist();
+  const beatImported = audioClipCount() > clipsBefore;
+  // Idempotente sobre la plantilla (ya trae la pista y la ruta): solo
+  // despacha si algo faltaba, en un único batch.
+  prepareVocalSetup();
+  setPlayMode('song');
+  applyPresetUnfocused(GRABAR_VOZ_DESKTOP);
+  toast({ text: voiceStartNotice(beatImported), kind: 'success', dedupeKey: 'start-voice' });
+}
+
+/** «Nuevo beat»: proyecto vacío (pregunta si hay cambios) y el escritorio de componer. */
+export async function startNewBeat(): Promise<void> {
+  const before = store.project.id;
+  await newProject();
+  if (store.project.id === before) return;
+  applyPresetUnfocused(NEW_BEAT_DESKTOP);
+}
+
+/** Proyecto desde una plantilla guardada, con el escritorio que le toca. */
+export async function startFromTemplate(templateId: string): Promise<void> {
+  const before = store.project.id;
+  await newProjectFromStoredTemplate(templateId);
+  if (store.project.id === before) return;
+  applyPresetUnfocused(desktopForTemplate(templateId));
+}
+
+/**
+ * «Graba tu voz» de la Guía: deja la pista Voz con el micro armado, el modo
+ * Canción y el escritorio de grabar, SIN empezar a grabar (eso es Rec). El
+ * aviso dice dónde caerá la toma con el modo elegido.
+ */
+export function prepareVoiceDesktop(): void {
+  setPlayMode('song');
+  prepareVocalSetup();
+  applyPresetUnfocused(GRABAR_VOZ_DESKTOP);
+  const mode = RECORD_MODE_LABELS[useRecorderStore.getState().mode];
+  toast({
+    text: `Pista Voz lista con el micro armado. Pulsa Rec para grabar. Modo «${mode.label}»: ${mode.hint}`,
+    kind: 'success',
+    dedupeKey: 'start-voice',
+  });
+}
+
+/**
+ * «Afínala con el tema» de la Guía y la paleta: la toma abierta en el Editor
+ * de audio, o la última de la pista Voz. Sin audio, lo dice en vez de abrir un
+ * panel vacío.
+ */
+export function tuneLatestTake(): void {
+  const clipId = pickTuneClip(store.project, useUiStore.getState().audioClipId);
+  if (!clipId) {
+    toast({ text: 'No hay ninguna toma que afinar todavía: graba tu voz o importa un audio primero.', kind: 'warning' });
+    return;
+  }
+  openTuneToSong(clipId);
+}
+
+/** Pantalla completa (F11 también la alterna desde el main). */
+export function toggleFullScreen(): void {
+  void window.orbit?.window.toggleFullScreen();
+}
+
 // ── Registro de la paleta ────────────────────────────────────────────────────
 
 let registered = false;
@@ -245,6 +340,7 @@ export function registerDefaultCommands(): void {
         title: 'Importar audio…',
         group: 'Archivo',
         keywords: 'beat instrumental loop wav mp3 ogg flac sample traer cargar',
+        shortcut: 'Ctrl+I',
         run: () => void importAudioToPlaylist(),
       },
       { id: 'archivo.importar-midi', title: 'Importar MIDI…', group: 'Archivo', keywords: 'mid smf', run: () => void importMidi() },
@@ -348,6 +444,35 @@ export function registerDefaultCommands(): void {
         run: () => openStudioGuide(),
       },
       {
+        id: 'ayuda.inicio',
+        title: 'Pantalla de inicio',
+        group: 'Ayuda',
+        keywords: 'empezar bienvenida inicio nuevo beat grabar voz plantilla abrir recientes',
+        run: () => openStartScreen(),
+      },
+      {
+        id: 'ver.pantalla-completa',
+        title: 'Pantalla completa',
+        group: 'Ver',
+        shortcut: 'F11',
+        keywords: 'fullscreen completa maximizar ocultar barra ventana f11',
+        run: () => toggleFullScreen(),
+      },
+      {
+        id: 'archivo.voz-sobre-beat',
+        title: 'Grabar voz sobre un beat…',
+        group: 'Archivo',
+        keywords: 'empezar nuevo proyecto plantilla voz beat instrumental importar grabar',
+        run: () => void startVoiceOverBeat(),
+      },
+      {
+        id: 'grabar.preparar-voz',
+        title: 'Preparar para grabar voz',
+        group: 'Grabar',
+        keywords: 'voz vocal pista armar micro escritorio grabar layout cabina',
+        run: () => prepareVoiceDesktop(),
+      },
+      {
         id: 'ver.acerca-de',
         title: 'Acerca de Orbit Studio',
         group: 'Ver',
@@ -402,7 +527,7 @@ export function registerDefaultCommands(): void {
               title: 'Grabar voz en su pista',
               group: 'Grabar',
               keywords: 'voz vocal toma rec record cantar rap micro',
-              // Lo mismo que el botón Voz del transporte y Grabar → Grabar voz.
+              // Lo mismo que Grabar → Grabar voz y la entrada Voz del menú del botón de grabar.
               run: () => recordVoiceTake(),
             },
           ]
@@ -411,8 +536,10 @@ export function registerDefaultCommands(): void {
         id: 'transporte.grabar',
         title: rec.phase === 'recording' ? 'Parar la grabación de micro' : 'Grabar el micro a la playlist',
         group: 'Grabar',
-        keywords: 'voz toma record',
-        run: () => void toggleRecording(),
+        keywords: 'voz toma record rec',
+        shortcut: 'Alt+R',
+        // El mismo camino que el botón de grabar (modo, cuenta y aviso).
+        run: () => toggleRecordFromUi(),
       },
       {
         id: 'transporte.midi',

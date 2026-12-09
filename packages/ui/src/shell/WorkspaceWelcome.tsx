@@ -3,6 +3,7 @@ import { LAYOUT_PRESETS, applyPreset } from '../state/layouts';
 import { useDetachedStore } from '../state/detached';
 import { useUiStore, type WindowId } from '../state/ui';
 import { StudioGuide } from './StudioGuide';
+import { openStartScreen } from './start-flow';
 import './studio-guide.css';
 
 /** Cerrar todos los editores deja un punto de partida, no un escritorio muerto. */
@@ -23,7 +24,10 @@ export function WorkspaceWelcome() {
           <button key={preset.id} onClick={() => applyPreset(preset.id)}><strong>{preset.name}</strong><span>{preset.hint}</span></button>
         ))}
       </div>
-      <button ref={guideTrigger} className="tbtn" onClick={() => setGuideOpen(true)}>Ver la guía del estudio</button>
+      <div className="workspace-welcome__actions">
+        <button className="tbtn" onClick={openStartScreen}>Empezar un proyecto…</button>
+        <button ref={guideTrigger} className="tbtn" onClick={() => setGuideOpen(true)}>Ver la guía del estudio</button>
+      </div>
       <p className="workspace-welcome__hint">Ctrl+K busca cualquier acción · F1 abre los atajos</p>
       {guideOpen && <StudioGuide onClose={() => setGuideOpen(false)} returnFocusTo={guideTrigger.current} />}
     </section>

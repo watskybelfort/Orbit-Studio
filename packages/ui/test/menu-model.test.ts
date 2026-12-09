@@ -127,10 +127,18 @@ describe('barra de menús', () => {
     expect(labels(grabar)).toContain('Parar la grabación');
   });
 
-  it('Historial vive en Editar, junto a Deshacer; Ayuda trae la Guía del estudio', () => {
+  it('Historial vive en Editar, junto a Deshacer; Ayuda empieza por la pantalla de inicio y la Guía', () => {
     const menus = buildMenus(snapshot(), actions());
     expect(labels(menu(menus, 'Editar'))).toContain(`${WINDOW_CATALOG.history.name}…`);
-    expect(labels(menu(menus, 'Ayuda'))[0]).toBe('Guía del estudio…');
+    expect(labels(menu(menus, 'Ayuda')).slice(0, 2)).toEqual(['Pantalla de inicio…', 'Guía del estudio…']);
+  });
+
+  it('Ver → Pantalla completa con F11; Archivo → Grabar voz sobre un beat…', () => {
+    const act = actions();
+    const menus = buildMenus(snapshot(), act);
+    const full = flatten(menu(menus, 'Ver')).find((i) => i.label === 'Pantalla completa')!;
+    expect(full.shortcut).toBe('F11');
+    expect(labels(menu(menus, 'Archivo'))).toContain('Grabar voz sobre un beat…');
   });
 
   it('sin selección no hay «Cortar 0 clips»: el verbo solo y en gris', () => {

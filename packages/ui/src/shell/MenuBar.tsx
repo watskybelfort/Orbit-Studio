@@ -12,7 +12,7 @@ import { activeEditActions } from '../state/edit-focus';
 import { toggleInputMonitor, useInputMonitorStore } from '../state/input-monitor';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
-import { toggleRecording, useRecorderStore } from '../state/recorder';
+import { setCountInBars, toggleRecording, useRecorderStore } from '../state/recorder';
 import { prepareVocalSetup } from '../state/vocal';
 import {
   activePattern,
@@ -25,6 +25,8 @@ import {
   recordVoiceTake,
   removeActivePattern,
   renamePattern,
+  startVoiceOverBeat,
+  toggleFullScreen,
 } from '../palette/default-commands';
 import { importAudioToPlaylist } from '../palette/import-audio';
 import {
@@ -55,6 +57,7 @@ import {
 } from './menu-model';
 import { MenuList } from './menu-list';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
+import { openStartScreen } from './start-flow';
 import './shell.css';
 
 // ── Etiquetas de deshacer/rehacer ────────────────────────────────────────────
@@ -153,6 +156,7 @@ const ACTIONS: MenuActions = {
       saveProjectAsTemplate(name);
     });
   },
+  startVoiceOverBeat: () => void startVoiceOverBeat(),
   openProject: () => void openProject(),
   openRecent: (path) => void openRecentProject(path),
   clearRecents: () => void clearRecents(),
@@ -177,7 +181,8 @@ const ACTIONS: MenuActions = {
   toggleRecording: () => void toggleRecording(),
   // La misma función que el comando de la paleta (ver su comentario).
   recordVoice: () => recordVoiceTake(),
-  setCountIn: (bars) => useRecorderStore.setState({ countInBars: bars }),
+  // Por el setter: se guarda en settings.json como el resto de las preferencias del grabador.
+  setCountIn: (bars) => setCountInBars(bars),
   toggleMonitor: () => void toggleInputMonitor(),
   toggleMidiArmed: () => toggleMidiArmed(),
   toggleParamArmed: () => toggleParamRecordArmed(),
@@ -191,10 +196,12 @@ const ACTIONS: MenuActions = {
   toggleBrowser: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
   toggleClaude: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
   toggleFocus: () => useUiStore.setState((s) => ({ compact: !s.compact })),
+  toggleFullScreen: () => toggleFullScreen(),
   applyPreset: (id) => applyPresetUnfocused(id),
   applyLayout: (name) => applyLayoutUnfocused(name),
   saveLayout: () => saveCurrentDesktop(),
   openGuide: () => openStudioGuide(),
+  openStartScreen: () => openStartScreen(),
   openShortcuts: () => useUiStore.setState({ shortcutsOpen: true }),
   openPalette: () => usePaletteStore.getState().togglePalette(),
   openAbout: () => useUiStore.setState({ aboutOpen: true }),
