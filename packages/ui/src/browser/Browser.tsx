@@ -19,7 +19,7 @@
  * Fuera de Electron (sin window.orbit) muestra un estado vacío elegante.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { parseProject } from '@orbit/core';
 import {
   CATEGORY_LABELS,
@@ -44,6 +44,15 @@ import {
   type StoredTemplate,
 } from '../state/project-templates';
 import { askName } from '../shell/name-dialog';
+import {
+  MATCH_ON_DROP_OPTIONS,
+  projectFit,
+  readProjectKey,
+  type FitLevel,
+  type ProjectFit,
+} from '../state/auto-match';
+import { loadMatchPrefs, setMatchOnDrop, useMatchPrefs } from '../state/flow-match';
+import { toast } from '../state/toasts';
 import { IconSearch } from '../icons';
 import { Knob } from '../widgets/Knob';
 import { addSamplerChannel, previewSound, runSoundLoadAction, setDragEntries } from './sound-actions';
@@ -65,6 +74,7 @@ import {
   buildFacets,
   countActiveFilters,
   EMPTY_FILTERS,
+  entryProbe,
   filterEntries,
   hasActiveFilters,
   normalize,
@@ -179,6 +189,29 @@ const PACK_STYLE_LABELS: Record<PackStyle, string> = {
   lofi: 'Lo-fi',
 };
 
+// ── ¿Cuadra con el proyecto? ─────────────────────────────────────────────────
+
+/**
+ * Lo único del proyecto que mira el distintivo «Cuadra»: tempo y tonalidad.
+ * Como texto, para que `useSyncExternalStore` solo redibuje el Navegador
+ * cuando cambie eso y no en cada nota que se mueve.
+ */
+function fitBasis(): string {
+  const key = readProjectKey(store.project);
+  return `${store.project.tempo}|${key ? `${key.root}:${key.mode}` : '-'}`;
+}
+
+const FIT_TITLES: Record<Exclude<FitLevel, 'sin-datos'>, string> = {
+  cuadra: 'Cuadra con el proyecto: tempo y tonalidad compatibles',
+  cerca: 'Casi: el tempo o la tonalidad cuadran; al soltarlo se cuadra el resto',
+  lejos: 'Lejos del proyecto: se estiraría o transpondría bastante',
+};
+
+function fitTitle(fit: ProjectFit): string {
+  if (fit.level === 'sin-datos') return '';
+  return fit.label ? `${FIT_TITLES[fit.level]} (${fit.label})` : FIT_TITLES[fit.level];
+}
+
 // ── Componente ───────────────────────────────────────────────────────────────
 
 export function Browser() {
@@ -213,12 +246,16 @@ export function Browser() {
   if (previewSeq.current === null) previewSeq.current = createPreviewSequence();
 
   const { favorites, collections, previewGain, analysis } = usePrefs();
+  const matchOnDrop = useMatchPrefs((s) => s.onDrop);
+  /** Tempo y tonalidad del proyecto, para el distintivo «Cuadra». */
+  const basis = useSyncExternalStore(store.subscribe, fitBasis);
   /** Suscripción a las plantillas del usuario (las de fábrica no cambian en toda la sesión). */
   const userTemplates = useTemplates((s) => s.userTemplates);
 
   // Carga del manifest y de las preferencias al montar.
   useEffect(() => {
     void loadPrefs();
+    void loadMatchPrefs();
     void loadUserTemplates();
     let cancelled = false;
     const api = window.orbit;
@@ -274,7 +311,10 @@ export function Browser() {
   useEffect(() => {
     const api = window.orbit;
     if (!api) return;
-    void api.settings.get().then((s) => {
+    void api.settings.get().catch((err: unknown) => {
+      toast({ text: `No se pudieron leer tus carpetas de sonidos${reasonOf(err)}`, kind: 'error', dedupeKey: 'browser-folders' });
+      return {} as Record<string, unknown>;
+    }).then((s) => {
       const raw = s['userFolders'];
       const list = Array.isArray(raw) ? raw.filter((f): f is string => typeof f === 'string') : [];
       setFolders(list);
@@ -316,13 +356,21 @@ export function Browser() {
       const parsed = raw.flatMap((p) => {
         try {
           return [{ slug: p.slug, manifest: loadManifest(p.manifest) }];
-        } catch {
-          return []; // manifest a medias: mejor no enseñarlo que romper el browser
+        } catch (err) {
+          // Manifest a medias: mejor no enseñarlo que romper el browser, pero
+          // diciéndolo — un pack que desaparece sin más parece borrado.
+          toast({
+            text: `El pack «${p.slug}» tiene el índice roto y no se muestra${reasonOf(err)}`,
+            kind: 'warning',
+            dedupeKey: `pack-broken:${p.slug}`,
+          });
+          return [];
         }
       });
       setPacks(parsed);
       return parsed;
-    } catch {
+    } catch (err) {
+      toast({ text: `No se pudieron leer los packs generados${reasonOf(err)}`, kind: 'error', dedupeKey: 'browser-packs' });
       return [];
     }
   };
@@ -366,7 +414,9 @@ export function Browser() {
 
   const removeFolder = (dir: string) => {
     setFolders(folders.filter((f) => f !== dir));
-    void window.orbit?.folder.forget(dir);
+    void window.orbit?.folder.forget(dir).catch((err: unknown) =>
+      toast({ text: `No se pudo quitar ${dir} de la lista guardada${reasonOf(err)}`, kind: 'warning' }),
+    );
     forgetAnalysis(dir);
   };
 
@@ -431,10 +481,32 @@ export function Browser() {
     [factoryEntries, packEntriesBySlug, userEntriesByDir],
   );
 
+  /**
+   * ¿Cuadra cada sonido con el proyecto? Misma aritmética que el cuadre al
+   * soltar (`projectFit`): lo que promete el distintivo es lo que pasa luego.
+   * El BPM y la tonalidad del manifest valen como análisis; en los archivos
+   * del usuario, el modo sale del análisis del indexador.
+   */
+  const fitOf = useMemo(() => {
+    void basis; // se recalcula cuando cambian tempo o tonalidad del proyecto
+    const project = store.project;
+    const fallback = readProjectKey(project)?.mode ?? 'minor';
+    const cache = new Map<string, ProjectFit>();
+    return (entry: SoundEntry): ProjectFit => {
+      let fit = cache.get(entry.id);
+      if (!fit) {
+        const mode = entry.id.startsWith('user:') ? analysis[entry.file]?.mode : undefined;
+        fit = projectFit(project, entryProbe(entry, mode, fallback));
+        cache.set(entry.id, fit);
+      }
+      return fit;
+    };
+  }, [basis, analysis]);
+
   const ctx: MatchContext = useMemo(() => {
     const ids = filters.collection !== null ? collections[filters.collection] : undefined;
-    return { favorites, collectionIds: ids ? new Set(ids) : null };
-  }, [favorites, collections, filters.collection]);
+    return { favorites, collectionIds: ids ? new Set(ids) : null, fit: (e) => fitOf(e).level };
+  }, [favorites, collections, filters.collection, fitOf]);
 
   const filteredFactory = useMemo(
     () => filterEntries(factoryEntries, filters, ctx),
@@ -671,6 +743,15 @@ export function Browser() {
             ×{entry.samples.length}
           </span>
         )}
+        {(() => {
+          const fit = fitOf(entry);
+          if (fit.level === 'sin-datos') return null;
+          return (
+            <span className={`browser-badge fit ${fit.level}`} title={fitTitle(fit)}>
+              {fit.level === 'cuadra' ? (fit.label || 'Cuadra') : fit.label || '≈'}
+            </span>
+          );
+        })()}
         {entry.keyRoot !== undefined && (
           <span className="browser-badge" title={`Tonalidad ${entry.keyRoot}`}>
             {entry.keyRoot}
@@ -1177,6 +1258,16 @@ export function Browser() {
               ))}
           </select>
 
+          <button
+            type="button"
+            className={filters.fitsProject ? 'browser-fbtn open' : 'browser-fbtn'}
+            aria-pressed={filters.fitsProject}
+            onClick={() => patchFilters({ fitsProject: !filters.fitsProject })}
+            title="Solo los sonidos con BPM y tonalidad compatibles con el proyecto"
+          >
+            Cuadra con el proyecto
+          </button>
+
           <span className="browser-count">{resultCount}</span>
 
           {filtering && (
@@ -1184,6 +1275,25 @@ export function Browser() {
               Limpiar
             </button>
           )}
+        </div>
+
+        <div className="browser-filter-row browser-drop-row">
+          <label className="browser-flabel" htmlFor="browser-match-on-drop">
+            Al soltar audio
+          </label>
+          <select
+            id="browser-match-on-drop"
+            className="browser-view"
+            value={matchOnDrop}
+            onChange={(e) => setMatchOnDrop(e.target.value as typeof matchOnDrop)}
+            title={MATCH_ON_DROP_OPTIONS.find((o) => o.id === matchOnDrop)?.title}
+          >
+            {MATCH_ON_DROP_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id} title={o.title}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {panelOpen && (

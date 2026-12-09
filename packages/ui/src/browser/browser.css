@@ -659,3 +659,23 @@ html[data-theme='acrylic'] .browser-menu {
   opacity: 0.6;
   cursor: default;
 }
+
+/* «Cuadra con el proyecto»: verde de acento si tempo y tono cuadran, ámbar si
+   solo uno de los dos (el cuadre al soltar arregla el resto), gris si lejos. */
+.browser-badge.fit.cuadra {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.browser-badge.fit.cerca {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+}
+
+.browser-badge.fit.lejos {
+  opacity: 0.7;
+}
+
+.browser-drop-row {
+  gap: 6px;
+}
