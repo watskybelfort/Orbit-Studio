@@ -23,6 +23,7 @@ import {
 } from '@orbit/core';
 import { create } from 'zustand';
 import { store } from './app';
+import { dismissToastByKey, toast, type ToastKind } from './toasts';
 import { projectLoadRequests } from './project-load-request';
 import { rehydrateSamples } from '../browser/sound-actions';
 import {
@@ -73,6 +74,30 @@ export const useVersions = create<VersionsState>(() => ({
   compareTo: CURRENT_KEY,
   compare: null,
 }));
+
+// ── Aviso de versiones por la cola de avisos ────────────────────────────────
+//
+// El campo `notice` sigue siendo la fuente de verdad (lo cuidan las carreras
+// de arriba: solo publica la operación vigente, y una nueva limpia el de la
+// anterior), pero ya no hace falta tener el Historial abierto para verlo: cada
+// aviso nuevo sale por `toast()` con una clave propia, que lo sustituye en vez
+// de apilarse, y limpiar el campo retira el toast.
+
+/** Clave del toast de versiones en la cola (`dedupeKey`). */
+export const VERSIONS_TOAST_KEY = 'versions';
+
+/** Gravedad del aviso, por su texto: hecho, neutro o fallo. */
+export function versionsNoticeKind(text: string): ToastKind {
+  if (/^(Versión guardada|Restaurada)/.test(text)) return 'success';
+  if (/igual que el proyecto|ni una diferencia/.test(text)) return 'info';
+  return 'warning';
+}
+
+useVersions.subscribe((state, prev) => {
+  if (state.notice === prev.notice) return;
+  if (state.notice === null) dismissToastByKey(VERSIONS_TOAST_KEY);
+  else toast({ text: state.notice, kind: versionsNoticeKind(state.notice), dedupeKey: VERSIONS_TOAST_KEY });
+});
 
 /** Etiqueta de la versión, sin exponer su identificador de escritura. */
 function labelOf(file: string): string {
