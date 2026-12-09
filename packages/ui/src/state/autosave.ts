@@ -141,7 +141,7 @@ export function applyRecovery(offer: RecoveryOffer): boolean | Promise<boolean> 
     // hacía esto hasta ahora— deja un `Ctrl+S` que escribe POR ENCIMA de la otra
     // canción: pérdida de proyecto confirmada (BUG 019). Con `path: null`,
     // Guardar pide destino y el archivo de antes queda intacto.
-    useProjectFile.setState({ path: null });
+    useProjectFile.setState({ path: null, recovered: true });
     // Los samples referenciados se resuben al kernel (arranca vacío).
     void rehydrateSamples();
     // NO se limpia el pendiente: hasta que el usuario guarde, sigue siendo la red.
