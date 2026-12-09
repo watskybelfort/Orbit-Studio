@@ -26,7 +26,7 @@ import {
   type Project,
 } from '@orbit/core';
 import { CommandLogBinding, type DeniedInfo, type LogEntry } from '../src/command-log';
-import { checkRole, type CollabRole } from '../src/roles';
+import { checkRole, masterHasAutotune, type CollabRole } from '../src/roles';
 
 // ── Comandos de muestra ──────────────────────────────────────────────────────
 
@@ -357,5 +357,55 @@ describe('CommandLogBinding: el rol se aplica en el log', () => {
       },
     ]);
     expect(storeA.project.tempo).toBe(200);
+  });
+});
+
+// ── La tonalidad del tema arrastra al Autotune del master ───────────────────
+
+describe('setProjectKey con un Autotune en el master', () => {
+  const autotune = () => ({ id: newId(), kind: 'autotune' as const, enabled: true, mix: 1, params: { root: 9, scale: 2 } });
+  const reMenor = { root: 2, scale: 'Menor natural', source: 'manual' as const };
+
+  it('checkRole: el invitado cambia la tonalidad sin Autotune en el master, no con él', () => {
+    const cmd: Command = { type: 'setProjectKey', key: reMenor } as Command;
+    expect(checkRole('invitado', cmd).allowed).toBe(true);
+    expect(checkRole('invitado', cmd, { masterHasAutotune: false }).allowed).toBe(true);
+    const no = checkRole('invitado', cmd, { masterHasAutotune: true });
+    expect(no.allowed).toBe(false);
+    expect(no.reason).toMatch(/tonalidad/);
+    // Tampoco dentro de un lote, y el productor sí puede.
+    expect(checkRole('invitado', { type: 'batch', label: 'x', commands: [cmd] } as Command, { masterHasAutotune: true }).allowed).toBe(false);
+    expect(checkRole('productor', cmd, { masterHasAutotune: true }).allowed).toBe(true);
+  });
+
+  it('masterHasAutotune mira solo los slots del master', () => {
+    const p = createEmptyProject('Autotune');
+    expect(masterHasAutotune(p)).toBe(false);
+    p.mixer[1]!.slots[0] = autotune();
+    expect(masterHasAutotune(p)).toBe(false);
+    p.mixer[0]!.slots[0] = autotune();
+    expect(masterHasAutotune(p)).toBe(true);
+  });
+
+  it('en la sala: el invitado no mueve la tónica del master por la tonalidad del tema', () => {
+    const { storeA, storeB, logA, denied } = room('invitado');
+    storeA.dispatch({ type: 'setEffect', trackIndex: 0, slotIndex: 0, slot: autotune() } as Command);
+    expect(storeB.project.mixer[0]!.slots[0]?.kind).toBe('autotune');
+    const entriesBefore = logA.length;
+    storeB.dispatch({ type: 'setProjectKey', key: reMenor } as Command);
+    expect(logA.length).toBe(entriesBefore);
+    expect(storeA.project.key).toBeUndefined();
+    expect(storeB.project.key).toBeUndefined();
+    expect(storeB.project.mixer[0]!.slots[0]!.params['root']).toBe(9);
+    expect(denied).toHaveLength(1);
+    expect(denied[0]!.reason).toMatch(/tonalidad/);
+    expect(serializeProject(storeA.project)).toBe(serializeProject(storeB.project));
+  });
+
+  it('en la sala: sin Autotune en el master, el invitado sí cambia la tonalidad', () => {
+    const { storeA, storeB, denied } = room('invitado');
+    storeB.dispatch({ type: 'setProjectKey', key: reMenor } as Command);
+    expect(storeA.project.key?.root).toBe(2);
+    expect(denied).toHaveLength(0);
   });
 });

@@ -33,10 +33,21 @@ import {
 import {
   checkRole,
   isCollabRole,
+  masterHasAutotune,
   trackDeletionTargets,
   DEFAULT_ROLE,
   type CollabRole,
+  type RoleContext,
 } from './roles';
+
+/**
+ * Contexto con el que se juzga una entrada del log: `own` viaja sellado en la
+ * entrada; si el master tiene Autotune se mira en el proyecto sobre el que se
+ * aplica (el que se está reconstruyendo en un replay, o el vivo).
+ */
+function roleContext(entry: { own?: boolean }, project: Project): RoleContext {
+  return { ownCreation: entry.own === true, masterHasAutotune: masterHasAutotune(project) };
+}
 
 /** Identidad visible de un colaborador. */
 export interface CollabUser {
@@ -275,7 +286,7 @@ export class CommandLogBinding {
     this.applied = applyLogAlProyecto(
       project,
       this.log.toArray(),
-      (entry) => this.entryAllowed(entry),
+      (entry) => this.entryAllowed(entry, project),
       (p, cmd) => this.safeApply(p, cmd),
     );
     this.store.replaceProject(project);
@@ -295,7 +306,7 @@ export class CommandLogBinding {
   private append(cmd: Command, origin: string): void {
     const role = this.getRole();
     const own = this.deletesOnlyOwnTracks(cmd);
-    const verdict = checkRole(role, cmd, { ownCreation: own });
+    const verdict = checkRole(role, cmd, { ownCreation: own, masterHasAutotune: masterHasAutotune(this.store.project) });
     if (!verdict.allowed) {
       this.revertLocal(cmd, origin, role, verdict.reason ?? 'Tu rol no permite este cambio.');
       return;
@@ -361,7 +372,7 @@ export class CommandLogBinding {
    * malformada se descarta aquí y la delega quien puede darla: el servidor, que
    * la retira del log y avisa con el motivo.
    */
-  private entryAllowed(entry: LogEntry): boolean {
+  private entryAllowed(entry: LogEntry, project: Project = this.store.project): boolean {
     // Y con la misma barrera que el servidor: un validador que revienta no es permiso
     // para aplicar la entrada. Sin esto, una excepción aquí se tragaba el registro de
     // esa entrada y el resto del log seguía, con el comando inválido dentro.
@@ -372,7 +383,7 @@ export class CommandLogBinding {
       return false;
     }
     const role = isCollabRole(entry.role) ? entry.role : DEFAULT_ROLE;
-    return checkRole(role, entry.cmd, { ownCreation: entry.own === true }).allowed;
+    return checkRole(role, entry.cmd, roleContext(entry, project)).allowed;
   }
 
   /** Apunta lo que creamos nosotros (para poder deshacer su creación). */
@@ -485,7 +496,7 @@ export class CommandLogBinding {
           this.onDenied?.({
             cmd: entry.cmd,
             role,
-            reason: checkRole(role, entry.cmd, { ownCreation: entry.own === true }).reason ?? '',
+            reason: checkRole(role, entry.cmd, roleContext(entry, this.store.project)).reason ?? '',
             user: entry.user,
             local: false,
           });
@@ -533,7 +544,7 @@ export class CommandLogBinding {
     this.applied = applyLogAlProyecto(
       project,
       entries,
-      (entry) => this.entryAllowed(entry),
+      (entry) => this.entryAllowed(entry, project),
       (p, cmd) => this.safeApply(p, cmd),
     );
     this.store.replaceProject(project);

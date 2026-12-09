@@ -16,7 +16,7 @@
  * ya se aplicó en local, el binding lo deshace) y se avisa por `onDenied`.
  */
 
-import type { Command, Id } from '@orbit/core';
+import type { Command, Id, Project } from '@orbit/core';
 
 export type CollabRole = 'productor' | 'invitado' | 'oyente';
 
@@ -52,6 +52,16 @@ export interface RoleContext {
    * y el veredicto sigue siendo idéntico en todos.
    */
   ownCreation?: boolean;
+  /**
+   * El master del mixer tiene un Autotune. Entonces `setProjectKey` también
+   * toca el master: core mueve en ese mismo paso los Autotune que seguían la
+   * tonalidad (ver `setProjectKey` en core/commands.ts), y sin esto un
+   * invitado le cambiaría la tónica al master por la puerta de atrás. Lo
+   * calcula el log con `masterHasAutotune` sobre el proyecto en el que juzga
+   * la entrada —el mismo en todos los clientes, porque todos aplican el mismo
+   * log en el mismo orden—, así que `checkRole` sigue siendo pura.
+   */
+  masterHasAutotune?: boolean;
 }
 
 export interface RoleVerdict {
@@ -91,8 +101,16 @@ export function trackDeletionTargets(cmd: Command): Id[] {
   }
 }
 
-/** ¿El comando toca la pista master del mixer (fader, efectos, sends, ruta)? */
-export function touchesMaster(cmd: Command): boolean {
+/** ¿Hay un Autotune en algún slot del master? (ver `RoleContext.masterHasAutotune`). */
+export function masterHasAutotune(project: Pick<Project, 'mixer'>): boolean {
+  return project.mixer[MASTER_TRACK]?.slots.some((slot) => slot?.kind === 'autotune') ?? false;
+}
+
+/**
+ * ¿El comando toca la pista master del mixer (fader, efectos, sends, ruta)?
+ * Con `ctx.masterHasAutotune`, cambiar la tonalidad del tema también cuenta.
+ */
+export function touchesMaster(cmd: Command, ctx: RoleContext = {}): boolean {
   // `patchSend` es la otra puerta al mismo envío del master: cambia CÓMO es
   // (tap/part/invert/pan/mute) sin tocar su nivel, y se colaba.
   switch (cmd.type) {
@@ -110,6 +128,10 @@ export function touchesMaster(cmd: Command): boolean {
       return (cmd.route as { mixerTrack?: number } | undefined)?.mixerTrack === MASTER_TRACK;
     case 'patchInputRoute':
       return (cmd.patch as { mixerTrack?: number } | undefined)?.mixerTrack === MASTER_TRACK;
+    // La tonalidad del tema arrastra a los Autotune que la siguen, también al
+    // del master, en el mismo paso de undo.
+    case 'setProjectKey':
+      return ctx.masterHasAutotune === true;
     default:
       return false;
   }
@@ -147,10 +169,13 @@ export function checkRole(
     return ALLOWED;
   }
 
-  if (touchesMaster(cmd)) {
+  if (touchesMaster(cmd, ctx)) {
     return {
       allowed: false,
-      reason: 'Como invitado no puedes tocar el master del mixer (pista 0).',
+      reason:
+        cmd.type === 'setProjectKey'
+          ? 'Como invitado no puedes cambiar la tonalidad del tema: movería el Autotune del master del mixer.'
+          : 'Como invitado no puedes tocar el master del mixer (pista 0).',
     };
   }
 

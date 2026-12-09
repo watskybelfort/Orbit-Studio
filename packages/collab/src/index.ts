@@ -18,6 +18,7 @@ export {
   canEdit,
   checkRole,
   isCollabRole,
+  masterHasAutotune,
   touchesMaster,
   trackDeletionTargets,
 } from './roles';
