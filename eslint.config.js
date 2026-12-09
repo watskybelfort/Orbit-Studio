@@ -287,6 +287,18 @@ export default [
     },
   },
 
+  // `render/stretch.ts` también corre en el hilo de audio, pero no tiene ningún
+  // `process`: lo que llega al bloque es `wsolaAlign`, que el kernel llama en cada
+  // grain. Por eso va aparte, con esa función como entrada. `stretchTransients`
+  // aloca (devuelve el mapa de ataques) y se queda fuera A PROPÓSITO: se llama al
+  // cargar el sample (`loadSample`), nunca dentro de `process()`.
+  {
+    files: ['packages/engine/src/render/stretch.ts'],
+    rules: {
+      'orbit/no-audio-thread-alloc': ['error', { entries: ['wsolaAlign'] }],
+    },
+  },
+
   // ── React: las reglas de los hooks ───────────────────────────────────────
   //
   // La única regla de catálogo que se trae de fuera, y se trae por dos motivos
