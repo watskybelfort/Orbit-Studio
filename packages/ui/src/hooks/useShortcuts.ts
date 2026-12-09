@@ -5,12 +5,14 @@ import { collectSessionSamples } from '../browser/sound-actions';
 import { repeatLastExport } from '../export';
 import { usePaletteStore } from '../palette';
 import { removeActivePattern } from '../palette/default-commands';
+import { importAudioToPlaylist } from '../palette/import-audio';
+import { toggleRecordFromUi } from '../shell/RecordMenu';
 import { setPlayMode, store, togglePlay } from '../state/app';
 import { activeEditActions } from '../state/edit-focus';
 import { newProject, openProject, saveProject } from '../state/project-file';
 import { useUiStore } from '../state/ui';
 import { restoreActiveWindow, tileActiveWindow } from '../state/window-actions';
-import { shouldHandleTransportSpace } from './shortcut-space';
+import { shouldHandleRecordKey, shouldHandleTransportSpace } from './shortcut-space';
 
 export function useShortcuts(): void {
   useEffect(() => {
@@ -39,6 +41,21 @@ export function useShortcuts(): void {
         return;
       }
       if (typing) return;
+
+      /*
+       * Alt+R graba (o para la toma). No R a secas: el teclado del PC es un
+       * piano y la R es una nota (ver `shouldHandleRecordKey`). Un editor
+       * puede usar Alt+R para lo suyo con el ratón encima (humanizar, en el
+       * Piano Roll) y su listener puede ir DESPUÉS de este: se decide cuando
+       * ya corrieron todos, mirando si alguno se la quedó con `preventDefault`.
+       */
+      if (shouldHandleRecordKey(e)) {
+        const event = e;
+        setTimeout(() => {
+          if (!event.defaultPrevented) toggleRecordFromUi();
+        }, 0);
+        return;
+      }
 
       const ui = useUiStore.getState();
       /*
@@ -135,6 +152,12 @@ export function useShortcuts(): void {
       if (e.ctrlKey && !e.shiftKey && e.code === 'KeyN') {
         e.preventDefault();
         newProject();
+        return;
+      }
+      // Ctrl+I: Importar audio (el beat) a la Playlist, como Archivo → Importar.
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyI') {
+        e.preventDefault();
+        void importAudioToPlaylist();
         return;
       }
       if (e.ctrlKey && e.code === 'KeyO') {

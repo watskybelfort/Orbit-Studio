@@ -42,3 +42,51 @@ export function shouldHandleTransportSpace(event: {
   }
   return true;
 }
+
+const TEXT_ENTRY = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const TEXT_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
+
+/**
+ * ¿Alt+R graba? Solo Alt+R (sin Ctrl, Shift ni Meta, y sin autorrepetición:
+ * mantenerla no puede arrancar y parar una toma) y fuera de cualquier sitio
+ * donde se escribe. A diferencia de Espacio, un botón con el foco NO la
+ * bloquea: Alt+R no activa botones, así que tras pulsar Play con el ratón la
+ * tecla tiene que seguir grabando.
+ *
+ * Por qué no R a secas (la de FL): en Orbit el teclado del PC es SIEMPRE un
+ * piano sobre el canal activo (`live-input.ts`, fila Q: la R es un Fa), y
+ * ese listener no mira `defaultPrevented`. Con R a secas, cada toma empezaba
+ * soltando un Fa en el instrumento (y lo metía en la grabación MIDI si estaba
+ * armada), y tocar una melodía con la fila Q arrancaba una grabación. Con
+ * Alt, el piano del PC no suena (ignora Alt) y la R sigue siendo la de
+ * «Grabar».
+ *
+ * Esto no sabe si un editor usa Alt+R para lo suyo (el Piano Roll humaniza
+ * con el ratón encima): eso lo resuelve quien llama mirando
+ * `defaultPrevented` DESPUÉS de que todos los listeners hayan corrido (ver
+ * `useShortcuts`).
+ */
+export function shouldHandleRecordKey(event: {
+  code: string;
+  defaultPrevented: boolean;
+  repeat?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+  metaKey?: boolean;
+  target: unknown;
+}): boolean {
+  if (event.code !== 'KeyR' || event.defaultPrevented || event.repeat) return false;
+  if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return false;
+  let node = event.target && typeof event.target === 'object' ? event.target as ShortcutNode : null;
+  for (; node; node = node.parentElement ?? null) {
+    if (node.isContentEditable) return false;
+    const attribute = node.getAttribute?.('contenteditable')?.toLowerCase();
+    if (attribute === '' || attribute === 'true' || attribute === 'plaintext-only') return false;
+    const tag = node.tagName?.toUpperCase();
+    if (tag && TEXT_ENTRY.has(tag)) return false;
+    const roles = node.getAttribute?.('role')?.toLowerCase().split(/\s+/) ?? [];
+    if (roles.some((role) => TEXT_ROLES.has(role))) return false;
+  }
+  return true;
+}

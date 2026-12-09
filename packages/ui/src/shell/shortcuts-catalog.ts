@@ -34,6 +34,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     rows: [
       { keys: 'Ctrl+N', what: 'Proyecto nuevo (pregunta si hay cambios sin guardar)' },
       { keys: 'Ctrl+O', what: 'Abrir un proyecto' },
+      { keys: 'Ctrl+I', what: 'Importar audio (el beat) a la Playlist' },
       { keys: 'Ctrl+S', what: 'Guardar' },
       { keys: 'Ctrl+Shift+S', what: 'Guardar como…' },
       { keys: 'Ctrl+E', what: 'Repetir el último export, sin diálogo' },
@@ -47,6 +48,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     rows: [
       { keys: 'Espacio', what: 'Reproducir / parar' },
       { keys: 'L', what: 'Cambiar entre patrón (PAT) y canción (SONG)' },
+      { keys: 'Alt+R', what: 'Grabar o parar la toma, con el modo del botón de grabar (la R sola es una nota del teclado del PC)' },
     ],
   },
   {
@@ -99,6 +101,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Shift+clic', what: 'Cortar el clip justo donde pulsas' },
       { keys: 'S', what: 'Dividir la selección en el playhead' },
       { keys: 'M', what: 'Mutear o activar la selección' },
+      { keys: 'Shift+clic derecho', what: 'Menú del clip de audio: usar esta toma, afinar, cuadrar' },
       { keys: 'Esc', what: 'Quitar la selección' },
     ],
   },

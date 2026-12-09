@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { shouldHandleTransportSpace } from '../src/hooks/shortcut-space';
+import { shouldHandleRecordKey, shouldHandleTransportSpace } from '../src/hooks/shortcut-space';
 import { readSource } from './read-source';
 
 function node(tagName?: string, attributes: Record<string, string> = {}, parentElement?: ReturnTypeNode): ReturnTypeNode {
@@ -78,8 +78,14 @@ function callbackRig(decide = shouldHandleTransportSpace) {
   const undo = vi.fn();
   const collectSessionSamples = vi.fn();
   const decision = vi.fn(decide);
+  const toggleRecordFromUi = vi.fn();
+  const importAudioToPlaylist = vi.fn();
   const context = {
     shouldHandleTransportSpace: decision,
+    shouldHandleRecordKey,
+    toggleRecordFromUi,
+    importAudioToPlaylist,
+    setTimeout,
     togglePlay,
     collectSessionSamples,
     usePaletteStore: { getState: () => ({ togglePalette }) },
@@ -93,7 +99,7 @@ function callbackRig(decide = shouldHandleTransportSpace) {
     context.onKey!(event);
     return event;
   };
-  return { send, togglePlay, togglePalette, undo, decision };
+  return { send, togglePlay, togglePalette, undo, decision, toggleRecordFromUi, importAudioToPlaylist };
 }
 
 describe('callback real: prioridad de widgets sobre el transporte', () => {
@@ -142,5 +148,71 @@ describe('callback real: prioridad de widgets sobre el transporte', () => {
     expect(rig.togglePalette).toHaveBeenCalledOnce();
     expect(event.preventDefault).toHaveBeenCalledOnce();
     expect(rig.togglePlay).not.toHaveBeenCalled();
+  });
+});
+
+describe('Alt+R graba (tanda 2)', () => {
+  const r = (target: unknown, extra: Record<string, unknown> = {}) => ({ code: 'KeyR', defaultPrevented: false, altKey: true, target, ...extra });
+
+  it('Alt+R graba, también con un botón enfocado (no activa botones)', () => {
+    expect(shouldHandleRecordKey(r(null))).toBe(true);
+    expect(shouldHandleRecordKey(r(node('BUTTON')))).toBe(true);
+    expect(shouldHandleRecordKey(r(node('CANVAS', {}, node('DIV'))))).toBe(true);
+  });
+
+  it('R a secas NO graba: el teclado del PC es un piano y la R es un Fa', () => {
+    expect(shouldHandleRecordKey(r(null, { altKey: false }))).toBe(false);
+    expect(shouldHandleRecordKey({ code: 'KeyR', defaultPrevented: false, target: null })).toBe(false);
+    // Y es verdad que la R toca: si el mapa del piano del PC dejara de usarla,
+    // este atajo podría volver a ser la R de FL.
+    expect(readSource('state/live-input.ts')).toMatch(/\be: 76, r: 77,/);
+  });
+
+  it('nunca escribiendo: campos, áreas de texto, selects, contenteditable y roles de texto', () => {
+    for (const tag of ['INPUT', 'TEXTAREA', 'SELECT']) expect(shouldHandleRecordKey(r(node(tag)))).toBe(false);
+    expect(shouldHandleRecordKey(r(node('SPAN', {}, node('DIV', { contenteditable: 'true' }))))).toBe(false);
+    expect(shouldHandleRecordKey(r(node('DIV', { role: 'textbox' })))).toBe(false);
+  });
+
+  it('ni con otros modificadores, ni repetida, ni ya consumida (Alt+R humaniza en el Piano Roll)', () => {
+    for (const mod of ['ctrlKey', 'shiftKey', 'metaKey']) {
+      expect(shouldHandleRecordKey(r(null, { [mod]: true }))).toBe(false);
+    }
+    expect(shouldHandleRecordKey(r(null, { repeat: true }))).toBe(false);
+    expect(shouldHandleRecordKey(r(null, { defaultPrevented: true }))).toBe(false);
+    expect(shouldHandleRecordKey({ code: 'KeyT', defaultPrevented: false, altKey: true, target: null })).toBe(false);
+  });
+
+  it('useShortcuts decide DESPUÉS de los editores: el humanizar del Piano Roll no graba', () => {
+    const src = readSource('hooks/useShortcuts.ts');
+    expect(src).toMatch(/if \(shouldHandleRecordKey\(e\)\) \{[\s\S]{0,200}setTimeout\(\(\) => \{\s*if \(!event\.defaultPrevented\) toggleRecordFromUi\(\);/);
+    // Ctrl+I importa audio, como Archivo → Importar audio.
+    expect(src).toMatch(/e\.code === 'KeyI'\) \{\s*e\.preventDefault\(\);\s*void importAudioToPlaylist\(\);/);
+  });
+});
+
+describe('callback real: Alt+R graba salvo que un editor se la quede', () => {
+  it('Alt+R sobre el lienzo graba (al terminar de repartirse la tecla)', async () => {
+    const rig = callbackRig();
+    rig.send(node('CANVAS'), { code: 'KeyR', altKey: true });
+    expect(rig.toggleRecordFromUi).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(rig.toggleRecordFromUi).toHaveBeenCalledOnce();
+  });
+
+  it('si un editor la consume DESPUÉS (humanizar del Piano Roll), no graba', async () => {
+    const rig = callbackRig();
+    const event = rig.send(node('CANVAS'), { code: 'KeyR', altKey: true }) as { defaultPrevented: boolean };
+    // El listener del editor corre después del global y se queda la tecla.
+    event.defaultPrevented = true;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(rig.toggleRecordFromUi).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+I importa audio', () => {
+    const rig = callbackRig();
+    const event = rig.send(node('CANVAS'), { code: 'KeyI', ctrlKey: true });
+    expect(rig.importAudioToPlaylist).toHaveBeenCalledOnce();
+    expect(event.preventDefault).toHaveBeenCalledOnce();
   });
 });
