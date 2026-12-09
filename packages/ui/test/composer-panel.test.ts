@@ -132,10 +132,10 @@ describe('panel y registro de la ventana (código fuente real)', () => {
     expect(readSource('state/ui.ts')).toMatch(/\| 'composer'/);
     expect(readSource('state/ui.ts')).toMatch(/composer: \{ open: false/);
     expect(readSource('shell/Workspace.tsx')).toMatch(/<InternalWindow id="composer"[\s\S]*?<ComposerPanel \/>/);
-    expect(readSource('shell/MenuBar.tsx')).toMatch(/windowItem\('composer'/);
-    expect(readSource('shell/MenuBar.tsx')).toMatch(/openWindow\('composer'\)/);
-    expect(readSource('palette/default-commands.ts')).toMatch(/id: 'composer'/);
-    expect(readSource('shell/StudioNavigation.tsx')).toMatch(/value="composer"/);
+    // Menús, paleta y «Más herramientas» leen el catálogo de ventanas: estar
+    // ahí es estar en todos (lo comprueban window-catalog y menu-model.test).
+    expect(readSource('shell/window-catalog.ts')).toMatch(/composer: \{\s*id: 'composer'/);
+    expect(readSource('shell/menu-model.ts')).toMatch(/open\('composer'\)/);
     expect(readSource('shell/editor-guides.ts')).toMatch(/composer: \{ purpose/);
   });
 

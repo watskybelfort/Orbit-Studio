@@ -113,14 +113,14 @@ describe('askName: promesa imperativa sobre el store', () => {
 });
 
 describe('fuente: los menús ya no usan window.prompt', () => {
-  it('MenuBar no contiene window.prompt y usa askName en sus dos sitios', () => {
+  it('MenuBar no contiene window.prompt y usa askName para la plantilla', () => {
     const src = readSource('shell/MenuBar.tsx');
     expect(src).not.toContain('window.prompt');
     expect(src).toContain('askName({');
-    expect((src.match(/askName\(/g) ?? []).length).toBeGreaterThanOrEqual(2);
-    // Mismos valores por defecto que tenía el prompt que se retiró.
+    // Mismo valor por defecto que tenía el prompt que se retiró.
     expect(src).toContain("initial: store.project.meta.title || 'Mi plantilla'");
-    expect(src).toContain("initial: 'Mi layout'");
+    // Guardar el escritorio es UNA función, compartida con la barra de editores.
+    expect(src).toContain('saveLayout: () => saveCurrentDesktop()');
   });
 
   it('App monta un único NameDialogHost', () => {
@@ -139,16 +139,13 @@ describe('fuente: los menús ya no usan window.prompt', () => {
     expect(init).toBeGreaterThan(load);
   });
 
-  it('StudioNavigation ofrece guardar el escritorio aunque no haya layouts', () => {
+  it('StudioNavigation guarda el escritorio con el diálogo propio y lo anuncia', () => {
     const src = readSource('shell/StudioNavigation.tsx');
-    expect(src).toContain('Guardar el escritorio actual…');
-    expect(src).toContain("value=\"save-desktop\"");
-    // La opción va FUERA del optgroup condicionado por `listLayouts()`.
-    const optionAt = src.indexOf('value="save-desktop"');
-    const groupAt = src.indexOf('Guardados en el proyecto');
-    expect(optionAt).toBeGreaterThan(groupAt);
+    expect(src).toContain('askName({');
     expect(src).toContain('saveLayout(name)');
     expect(src).toContain('Escritorio «');
     expect(src).toContain('» guardado en el proyecto.');
+    // Que «Guardar el escritorio actual…» salga aunque no haya layouts
+    // guardados lo fija menu-model.test (organizeItems).
   });
 });

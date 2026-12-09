@@ -42,7 +42,16 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  min-width: 200px;
+  /*
+   * Ancho del contenido, en UNA línea. Antes el ancho lo limitaba el botón del
+   * menú (el bloque contenedor del absolute) y casi todo partía en dos líneas:
+   * «Nuevo / proyecto», o «Borrar "Patrón 1"» pegado al atajo. El tope evita
+   * que un nombre de patrón larguísimo se coma la pantalla: ahí se recorta con
+   * puntos suspensivos (ver .menu-item-text).
+   */
+  width: max-content;
+  min-width: 240px;
+  max-width: min(460px, calc(100vw - 24px));
   padding: 5px;
   z-index: 1000;
   display: flex;
@@ -754,6 +763,22 @@ html[data-style='soft'] .panel-splitter::after {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+/* El texto de la entrada no parte línea: si no cabe, puntos suspensivos y el
+   atajo sigue en su sitio, separado. */
+.menu-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-shortcut,
+.menu-arrow {
+  flex: none;
+  white-space: nowrap;
 }
 
 .menu-icon {

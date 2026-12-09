@@ -31,30 +31,14 @@ import {
   useRecentProjects,
 } from '../state/project-file';
 import { toggleRecording, useRecorderStore } from '../state/recorder';
-import { useUiStore, type WindowId } from '../state/ui';
+import { WINDOW_IDS, useUiStore } from '../state/ui';
+import { prepareVocalSetup } from '../state/vocal';
+import { availableFlowActions, flowActionHandler } from '../shell/menu-model';
+import { openStudioGuide } from '../shell/StudioNavigation';
+import { PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
+import { importAudioToPlaylist } from './import-audio';
 import { registerPaletteProvider, type PaletteCommand } from './registry';
 
-const WINDOWS: { id: WindowId; title: string; shortcut?: string }[] = [
-  { id: 'playlist', title: 'Playlist', shortcut: 'F5' },
-  { id: 'channelRack', title: 'Channel Rack', shortcut: 'F6' },
-  { id: 'pianoRoll', title: 'Piano Roll', shortcut: 'F7' },
-  { id: 'liveView', title: 'Vista Live', shortcut: 'F8' },
-  { id: 'mixer', title: 'Mixer', shortcut: 'F9' },
-  { id: 'automation', title: 'Automatización' },
-  { id: 'lfo', title: 'LFOs' },
-  { id: 'nova', title: 'Orbit Nova' },
-  { id: 'history', title: 'Historial' },
-  { id: 'projectInfo', title: 'Info del proyecto' },
-  { id: 'scope', title: 'Orbit Scope' },
-  { id: 'graph', title: 'Enrutado (graph editor)' },
-  { id: 'audioEditor', title: 'Editor de audio' },
-  { id: 'collab', title: 'Colaboración' },
-  { id: 'composer', title: 'Compositor de beats' },
-  { id: 'prompter', title: 'Teleprompter (letra al ritmo del audio)' },
-  { id: 'stems', title: 'Separar stems' },
-  { id: 'export', title: 'Exportar' },
-  { id: 'settings', title: 'Ajustes', shortcut: 'F10' },
-];
 
 // ── Acciones de patrón ───────────────────────────────────────────────────────
 
@@ -198,6 +182,30 @@ export function removeActivePattern(): void {
   if (pattern) removePattern(pattern.id);
 }
 
+/**
+ * Grabar voz en su pista: lo comparten Grabar → Grabar voz y la paleta (y lo
+ * debería usar el botón Voz del transporte). La voz se graba SOBRE LA CANCIÓN:
+ * en modo PAT la toma caería sobre el loop del patrón. Con una toma ya en
+ * marcha no hace nada (el menú la enseña en gris y la paleta ni la ofrece).
+ */
+export function recordVoiceTake(): void {
+  if (useRecorderStore.getState().phase !== 'idle') return;
+  setPlayMode('song');
+  prepareVocalSetup();
+  void toggleRecording();
+}
+
+/** Aplicar un layout saca del Modo enfoque, igual desde el menú, la barra y la paleta. */
+export function applyPresetUnfocused(id: string): void {
+  useUiStore.setState({ compact: false });
+  applyPreset(id);
+}
+
+export function applyLayoutUnfocused(name: string): void {
+  useUiStore.setState({ compact: false });
+  applyLayout(name);
+}
+
 // ── Registro de la paleta ────────────────────────────────────────────────────
 
 let registered = false;
@@ -225,11 +233,20 @@ export function registerDefaultCommands(): void {
           id: `archivo.reciente.${r.path}`,
           title: `Abrir reciente: ${r.name}`,
           group: 'Archivo',
-          keywords: `${r.path} proyecto orbit`,
+          // Solo cuando lo escrito está en su título: con la ruta como palabra
+          // clave, «pitch» o «grabar» devolvían media lista de recientes.
+          strictName: r.name,
           run: () => void openRecentProject(r.path),
         })),
       { id: 'archivo.guardar', title: 'Guardar proyecto', group: 'Archivo', shortcut: 'Ctrl+S', run: () => void saveProject() },
       { id: 'archivo.guardar-como', title: 'Guardar proyecto como…', group: 'Archivo', run: () => void saveProject(true) },
+      {
+        id: 'archivo.importar-audio',
+        title: 'Importar audio…',
+        group: 'Archivo',
+        keywords: 'beat instrumental loop wav mp3 ogg flac sample traer cargar',
+        run: () => void importAudioToPlaylist(),
+      },
       { id: 'archivo.importar-midi', title: 'Importar MIDI…', group: 'Archivo', keywords: 'mid smf', run: () => void importMidi() },
       { id: 'archivo.exportar', title: 'Exportar…', group: 'Archivo', keywords: 'wav mp3 stems render', run: () => ui.openWindow('export') },
       {
@@ -290,32 +307,45 @@ export function registerDefaultCommands(): void {
           ]
         : []),
       // Ventanas
-      ...WINDOWS.map((w) => ({
-        id: `ver.${w.id}`,
-        title: `Abrir ${w.title}`,
-        group: 'Ver',
-        ...(w.shortcut ? { shortcut: w.shortcut } : null),
-        run: () => useUiStore.getState().openWindow(w.id),
-      })),
+      // Ventanas: nombre, atajo y sinónimos salen del catálogo (window-catalog).
+      ...WINDOW_IDS.map((id) => {
+        const w = WINDOW_CATALOG[id];
+        return {
+          id: `ver.${id}`,
+          title: `Abrir ${w.name}`,
+          group: 'Ver',
+          keywords: windowKeywords(id),
+          ...(w.key ? { shortcut: w.key } : null),
+          run: () => useUiStore.getState().openWindow(id),
+        };
+      }),
       {
         id: 'ver.browser',
-        title: ui.browserOpen ? 'Ocultar el Browser' : 'Mostrar el Browser',
+        title: `${ui.browserOpen ? 'Ocultar' : 'Mostrar'} el ${PANEL_NAMES.browser.name}`,
         group: 'Ver',
-        keywords: 'libreria sonidos',
+        keywords: PANEL_NAMES.browser.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
       },
       {
         id: 'ver.claude',
-        title: ui.claudePanelOpen ? 'Ocultar el panel de Claude' : 'Mostrar el panel de Claude',
+        title: `${ui.claudePanelOpen ? 'Ocultar' : 'Mostrar'} el ${PANEL_NAMES.claude.name.toLowerCase()}`,
         group: 'Ver',
+        keywords: PANEL_NAMES.claude.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
       },
       {
         id: 'ver.compacto',
-        title: ui.compact ? 'Salir del modo compacto' : 'Modo compacto (Zen)',
+        title: ui.compact ? `Salir del ${PANEL_NAMES.focus.name.toLowerCase()}` : PANEL_NAMES.focus.name,
         group: 'Ver',
-        keywords: 'zen clean limpio ocultar paneles libreria',
+        keywords: PANEL_NAMES.focus.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ compact: !s.compact })),
+      },
+      {
+        id: 'ayuda.guia',
+        title: 'Guía del estudio',
+        group: 'Ayuda',
+        keywords: 'ayuda tutorial empezar primeros pasos flujo',
+        run: () => openStudioGuide(),
       },
       {
         id: 'ver.acerca-de',
@@ -365,10 +395,22 @@ export function registerDefaultCommands(): void {
           engine.setMetronome(next);
         },
       },
+      ...(rec.phase === 'idle'
+        ? [
+            {
+              id: 'grabar.voz',
+              title: 'Grabar voz en su pista',
+              group: 'Grabar',
+              keywords: 'voz vocal toma rec record cantar rap micro',
+              // Lo mismo que el botón Voz del transporte y Grabar → Grabar voz.
+              run: () => recordVoiceTake(),
+            },
+          ]
+        : []),
       {
         id: 'transporte.grabar',
         title: rec.phase === 'recording' ? 'Parar la grabación de micro' : 'Grabar el micro a la playlist',
-        group: 'Transporte',
+        group: 'Grabar',
         keywords: 'voz toma record',
         run: () => void toggleRecording(),
       },
@@ -391,18 +433,30 @@ export function registerDefaultCommands(): void {
       // Layouts de ventanas: predefinidos y los guardados en el proyecto.
       ...LAYOUT_PRESETS.map((preset) => ({
         id: `layout.${preset.id}`,
-        title: `Layout: ${preset.name}`,
+        title: `Organizar: ${preset.name}`,
         group: 'Ver',
-        keywords: `ventanas disposicion ${preset.hint}`,
-        run: () => applyPreset(preset.id),
+        keywords: `layout escritorio ventanas disposicion ${preset.hint}`,
+        run: () => applyPresetUnfocused(preset.id),
       })),
       ...listLayouts().map((name) => ({
         id: `layout.guardado.${name}`,
-        title: `Layout guardado: ${name}`,
+        title: `Organizar (guardado): ${name}`,
         group: 'Ver',
-        keywords: 'ventanas disposicion proyecto',
-        run: () => applyLayout(name),
+        keywords: 'layout escritorio ventanas disposicion proyecto',
+        run: () => applyLayoutUnfocused(name),
       })),
+      // Acciones del flujo (afinar al tema, cuadrar…): solo las que ya tienen
+      // manejador. Mismo id estable que en los menús.
+      ...availableFlowActions()
+        .filter(({ disabled }) => !disabled)
+        .map(({ info }) => ({
+          id: info.id,
+          title: info.label,
+          group: info.menu,
+          keywords: info.keywords,
+          ...(info.shortcut ? { shortcut: info.shortcut } : null),
+          run: () => flowActionHandler(info.id)?.run(),
+        })),
       // Automatización del último parámetro tocado (el atajo de FL).
       ...(touched
         ? [

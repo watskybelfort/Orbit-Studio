@@ -1,48 +1,32 @@
-/** Barra de menús minimalista. Los dropdowns usan .popup (regla del acrílico). */
+/**
+ * Barra de menús. El ÁRBOL sale de `menu-model.ts` (puro y con tests) y el
+ * desplegable de `menu-list.tsx`; aquí solo se lee el estado, se cablean las
+ * acciones y se lleva el teclado de la barra (Alt, ← y →).
+ */
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from 'react';
-import {
-  IconAutomation,
-  IconBrowser,
-  IconChannelRack,
-  IconClaude,
-  IconClose,
-  IconCollab,
-  IconExport,
-  IconLfo,
-  IconLive,
-  IconMidi,
-  IconMixer,
-  IconNew,
-  IconOpen,
-  IconPattern,
-  IconPianoRoll,
-  IconPlaylist,
-  IconSave,
-  IconSettings,
-  IconTrack,
-  IconGraph,
-  IconWave,
-} from '../icons';
+import { useEffect, useRef, useState } from 'react';
 import { repeatLastExport } from '../export';
-import { store } from '../state/app';
+import { engine, store } from '../state/app';
 import { clipboardKind } from '../state/clipboard';
 import { activeEditActions } from '../state/edit-focus';
+import { toggleInputMonitor, useInputMonitorStore } from '../state/input-monitor';
+import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
+import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
+import { toggleRecording, useRecorderStore } from '../state/recorder';
+import { prepareVocalSetup } from '../state/vocal';
 import {
   activePattern,
   addPattern,
+  applyLayoutUnfocused,
+  applyPresetUnfocused,
   canRemovePattern,
   clonePattern,
   patternClipsHint,
+  recordVoiceTake,
   removeActivePattern,
   renamePattern,
 } from '../palette/default-commands';
+import { importAudioToPlaylist } from '../palette/import-audio';
 import {
   clearRecents,
   importMidi,
@@ -55,33 +39,23 @@ import {
   useRecentProjects,
 } from '../state/project-file';
 import { allTemplates, loadUserTemplates, templateNameProblem } from '../state/project-templates';
-import { LAYOUT_PRESETS, applyPreset, saveLayout } from '../state/layouts';
+import { LAYOUT_PRESETS, listLayouts } from '../state/layouts';
+import { openSettingsSection } from '../settings/settings-nav';
 import { askName } from './name-dialog';
 import { usePaletteStore } from '../palette';
-import { useUiStore } from '../state/ui';
+import { WINDOW_IDS, useUiStore, type WindowId } from '../state/ui';
+import {
+  MENU_ORDER,
+  availableFlowActions,
+  buildMenus,
+  flowActionHandler,
+  type MenuActions,
+  type MenuName,
+  type MenuSnapshot,
+} from './menu-model';
+import { MenuList } from './menu-list';
+import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
 import './shell.css';
-
-/** Orden de los menús de la barra (también el que recorren ← y →). */
-const MENU_ORDER = ['Archivo', 'Editar', 'Patrón', 'Ver', 'Ayuda'];
-
-interface MenuItem {
-  label: string;
-  icon?: ReactNode;
-  shortcut?: string;
-  disabled?: boolean;
-  action?: () => void;
-  separator?: boolean;
-  /**
-   * Marca de estado a la izquierda. Los menús que ALTERNAN algo (ventanas,
-   * paneles) tienen que decir cómo está eso ahora: sin la marca, "Mixer" no
-   * distingue entre abrirlo y cerrarlo hasta que lo pulsas.
-   */
-  checked?: boolean;
-  /** Submenú: sus entradas salen a la derecha en vez de alargar el desplegable. */
-  submenu?: MenuItem[];
-  /** Cabecera de grupo: no se pulsa, solo dice de qué va el bloque de abajo. */
-  heading?: boolean;
-}
 
 // ── Etiquetas de deshacer/rehacer ────────────────────────────────────────────
 //
@@ -106,228 +80,132 @@ function nextRedoLabel(): string | null {
   return null;
 }
 
-// ── Teclado de los desplegables ──────────────────────────────────────────────
-//
-// El recorrido se hace sobre el DOM y con el foco DE VERDAD, no con un índice
-// en un estado: así el lector de pantalla sigue al usuario, Enter y Espacio ya
-// los sirve el <button> nativo, y no hay dos ideas distintas de "cuál está
-// señalado" (la del ratón y la del teclado) que se puedan desincronizar.
-
-/** Botones activables de ESTA lista; los del submenú abierto no cuentan. */
-function itemsOf(list: HTMLElement): HTMLButtonElement[] {
-  return [...list.querySelectorAll<HTMLButtonElement>(':scope > .menu-row > .menu-item')].filter(
-    (b) => !b.disabled,
-  );
-}
-
-/** Mueve el foco `delta` posiciones dentro de la lista, dando la vuelta. */
-function moveFocus(list: HTMLElement, delta: number): void {
-  const items = itemsOf(list);
-  if (items.length === 0) return;
-  const from = items.indexOf(document.activeElement as HTMLButtonElement);
-  const next = from < 0 ? (delta > 0 ? 0 : items.length - 1) : (from + delta + items.length) % items.length;
-  items[next]?.focus();
-}
-
-/** Salta a la siguiente entrada que empiece por esa letra (como en Windows). */
-function focusByLetter(list: HTMLElement, letter: string): boolean {
-  const items = itemsOf(list);
-  if (items.length === 0) return false;
-  const from = Math.max(0, items.indexOf(document.activeElement as HTMLButtonElement));
-  for (let n = 1; n <= items.length; n++) {
-    const candidate = items[(from + n) % items.length]!;
-    if ((candidate.dataset['letter'] ?? '') === letter) {
-      candidate.focus();
-      return true;
-    }
-  }
-  return false;
-}
-
 /**
- * "3 clips" pero "1 clip". Los nombres del editor vienen en plural y aquí se
- * les quita la ese: vale para clips y para notas, que es todo lo que hay.
+ * La foto del estado que pinta los menús. Se lee con getState() en el mismo
+ * render que abre el menú (el clic cambia `open`), así que sale siempre fresca
+ * sin suscribirse: suscribirse a `windows` repintaría esta barra a 60 fps
+ * mientras se arrastra una ventana, solo para poner un ✓.
  */
-function count(n: number, plural: string): string {
-  return `${n} ${n === 1 ? plural.slice(0, -1) : plural}`;
-}
-
-/**
- * Primera letra del label, sin acentos y en minúscula: se busca "a" y sale
- * "Ajustes" igual que "Automatización" (igual que el buscador del Browser).
- */
-function firstLetter(label: string): string {
-  return label
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .charAt(0)
-    .toLowerCase();
-}
-
-interface MenuListProps {
-  items: MenuItem[];
-  /** Cierra el menú entero (tras ejecutar algo). */
-  onRun: () => void;
-  /** Cierra SOLO esta lista y devuelve el foco a quien la abrió (← y Esc). */
-  onClose?: () => void;
-  /** Al abrirse por teclado, el foco entra directo en la primera entrada. */
-  autoFocus?: boolean;
-}
-
-function MenuList({ items, onRun, onClose, autoFocus }: MenuListProps) {
-  const [openSub, setOpenSub] = useState<number | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  /** El submenú que se acaba de abrir con el teclado tiene que recibir el foco. */
-  const focusSub = useRef(false);
-
-  useEffect(() => {
-    if (autoFocus && listRef.current) itemsOf(listRef.current)[0]?.focus();
-  }, [autoFocus]);
-
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const list = listRef.current;
-    if (!list) return;
-    // Con un submenú abierto hay dos listas escuchando por burbujeo: solo
-    // atiende la MÁS INTERNA, o una flecha saltaría dos posiciones.
-    if ((e.target as HTMLElement).closest('.menu-dropdown') !== list) return;
-
-    const focused = document.activeElement as HTMLButtonElement | null;
-    const index = focused ? Number(focused.dataset['index'] ?? -1) : -1;
-    const item = index >= 0 ? items[index] : undefined;
-
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        moveFocus(list, 1);
-        return;
-      case 'ArrowUp':
-        e.preventDefault();
-        moveFocus(list, -1);
-        return;
-      case 'Home':
-        e.preventDefault();
-        itemsOf(list)[0]?.focus();
-        return;
-      case 'End': {
-        e.preventDefault();
-        const all = itemsOf(list);
-        all[all.length - 1]?.focus();
-        return;
-      }
-      case 'ArrowRight':
-        // Solo se queda la tecla si hay submenú que abrir; si no, sube y la
-        // barra la usa para pasar al menú de al lado.
-        if (item?.submenu) {
-          e.preventDefault();
-          e.stopPropagation();
-          focusSub.current = true;
-          setOpenSub(index);
+function readSnapshot(): MenuSnapshot {
+  const ui = useUiStore.getState();
+  const pattern = activePattern();
+  const edit = activeEditActions();
+  const rec = useRecorderStore.getState();
+  const windowsOpen = Object.fromEntries(WINDOW_IDS.map((id) => [id, ui.windows[id].open])) as Record<
+    WindowId,
+    boolean
+  >;
+  return {
+    windowsOpen,
+    browserOpen: ui.browserOpen,
+    claudePanelOpen: ui.claudePanelOpen,
+    compact: ui.compact,
+    pattern: pattern ? { name: pattern.name, clipsHint: patternClipsHint(pattern.id) } : null,
+    canRemovePattern: canRemovePattern(),
+    recents: useRecentProjects.getState().list,
+    // Mismo origen que la rama "Plantillas" del Browser: de fábrica primero.
+    templates: allTemplates(),
+    undoLabel: nextUndoLabel(),
+    redoLabel: nextRedoLabel(),
+    edit: edit
+      ? {
+          selectionCount: edit.selectionCount,
+          noun: edit.noun,
+          // Pegar notas en la Playlist no significa nada.
+          canPaste: clipboardKind() === edit.accepts,
         }
-        return;
-      case 'ArrowLeft':
-        if (onClose) {
-          e.preventDefault();
-          e.stopPropagation();
-          onClose();
-        }
-        return;
-      case 'Escape':
-        e.preventDefault();
-        e.stopPropagation();
-        if (onClose) onClose();
-        else onRun();
-        return;
-      default:
-        break;
-    }
-    // Letra suelta: salta a la entrada que empieza por ella.
-    if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      if (focusByLetter(list, e.key.toLowerCase())) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    }
+      : null,
+    layouts: {
+      presets: LAYOUT_PRESETS.map((p) => ({ id: p.id, name: p.name })),
+      saved: listLayouts(),
+    },
+    recording: {
+      phase: rec.phase,
+      countInBars: rec.countInBars,
+      monitor: useInputMonitorStore.getState().monitor,
+      midiArmed: useLiveInputStore.getState().armed,
+      paramArmed: useParamRecord.getState().armed,
+      metronome: ui.metronome,
+    },
+    flowActions: availableFlowActions(),
   };
-
-  return (
-    <div className="menu-dropdown popup" role="menu" ref={listRef} onKeyDown={onKeyDown}>
-      {items.map((item, i) =>
-        item.separator ? (
-          <div key={`sep-${i}`} className="menu-sep" role="separator" />
-        ) : item.heading ? (
-          <div key={`head-${i}`} className="menu-heading" role="presentation">
-            {item.label}
-          </div>
-        ) : (
-          <div
-            key={`${item.label}-${i}`}
-            className="menu-row"
-            // El submenú se pinta DENTRO de la fila: al moverse hacia él, el
-            // puntero no sale de la fila y no hay parpadeo al cruzar el hueco.
-            onPointerEnter={() => setOpenSub(item.submenu ? i : null)}
-          >
-            <button
-              className={`menu-item${item.checked ? ' checked' : ''}`}
-              role="menuitem"
-              data-index={i}
-              data-letter={firstLetter(item.label)}
-              {...(item.checked !== undefined ? { 'aria-checked': item.checked } : null)}
-              {...(item.submenu
-                ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': openSub === i }
-                : null)}
-              disabled={item.disabled}
-              onClick={() => {
-                if (item.submenu) {
-                  focusSub.current = false;
-                  setOpenSub(openSub === i ? null : i);
-                  return;
-                }
-                onRun();
-                item.action?.();
-              }}
-            >
-              <span className="menu-item-label">
-                <span className="menu-check">{item.checked ? '✓' : ''}</span>
-                <span className="menu-icon">{item.icon}</span>
-                {item.label}
-              </span>
-              {item.submenu ? (
-                <span className="menu-arrow">›</span>
-              ) : (
-                item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>
-              )}
-            </button>
-            {item.submenu && openSub === i && (
-              <div className="menu-sub">
-                <MenuList
-                  items={item.submenu}
-                  onRun={onRun}
-                  autoFocus={focusSub.current}
-                  onClose={() => {
-                    setOpenSub(null);
-                    // El foco vuelve a la entrada que lo abrió: sin esto se
-                    // queda en un botón que acaba de desaparecer y el teclado
-                    // deja de mover nada.
-                    listRef.current
-                      ?.querySelector<HTMLButtonElement>(`.menu-item[data-index="${i}"]`)
-                      ?.focus();
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        ),
-      )}
-    </div>
-  );
 }
+
+/** Lo que hace cada entrada. Las mismas funciones que la paleta y el transporte. */
+const ACTIONS: MenuActions = {
+  toggleWindow: (id) => useUiStore.getState().toggleWindow(id),
+  openWindow: (id) => useUiStore.getState().openWindow(id),
+  newProject: () => newProject(),
+  newFromTemplate: (id) => void newProjectFromStoredTemplate(id),
+  saveAsTemplate: () => {
+    // El prompt del navegador lanza en Electron 43; `askName` abre el diálogo
+    // propio y resuelve null al cancelar (no se guarda nada).
+    void askName({
+      title: 'Guardar como plantilla',
+      label: 'Nombre de la plantilla',
+      initial: store.project.meta.title || 'Mi plantilla',
+      confirmLabel: 'Guardar plantilla',
+      // Mismo motivo que en el Browser: dos filas con el mismo nombre no se
+      // distinguen después.
+      validate: templateNameProblem,
+    }).then((name) => {
+      if (name === null) return; // cancelado
+      saveProjectAsTemplate(name);
+    });
+  },
+  openProject: () => void openProject(),
+  openRecent: (path) => void openRecentProject(path),
+  clearRecents: () => void clearRecents(),
+  save: () => void saveProject(),
+  saveAs: () => void saveProject(true),
+  importAudio: () => void importAudioToPlaylist(),
+  importMidi: () => void importMidi(),
+  repeatExport: () => void repeatLastExport(),
+  quit: () => void window.orbit?.window.close(),
+  undo: () => store.undo(),
+  redo: () => store.redo(),
+  cut: () => activeEditActions()?.cut(),
+  copy: () => activeEditActions()?.copy(),
+  paste: () => activeEditActions()?.paste(),
+  duplicate: () => activeEditActions()?.duplicate(),
+  selectAll: () => activeEditActions()?.selectAll(),
+  removeSelection: () => activeEditActions()?.remove(),
+  addPattern: () => addPattern(),
+  clonePattern: () => clonePattern(),
+  renamePattern: () => renamePattern(),
+  removePattern: () => removeActivePattern(),
+  toggleRecording: () => void toggleRecording(),
+  // La misma función que el comando de la paleta (ver su comentario).
+  recordVoice: () => recordVoiceTake(),
+  setCountIn: (bars) => useRecorderStore.setState({ countInBars: bars }),
+  toggleMonitor: () => void toggleInputMonitor(),
+  toggleMidiArmed: () => toggleMidiArmed(),
+  toggleParamArmed: () => toggleParamRecordArmed(),
+  toggleMetronome: () => {
+    const next = !useUiStore.getState().metronome;
+    useUiStore.setState({ metronome: next });
+    engine.setMetronome(next);
+  },
+  prepareVoice: () => void prepareVocalSetup(),
+  openInputSettings: () => openSettingsSection('devices'),
+  toggleBrowser: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
+  toggleClaude: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
+  toggleFocus: () => useUiStore.setState((s) => ({ compact: !s.compact })),
+  applyPreset: (id) => applyPresetUnfocused(id),
+  applyLayout: (name) => applyLayoutUnfocused(name),
+  saveLayout: () => saveCurrentDesktop(),
+  openGuide: () => openStudioGuide(),
+  openShortcuts: () => useUiStore.setState({ shortcutsOpen: true }),
+  openPalette: () => usePaletteStore.getState().togglePalette(),
+  openAbout: () => useUiStore.setState({ aboutOpen: true }),
+  runFlowAction: (id) => flowActionHandler(id)?.run(),
+};
 
 export function MenuBar() {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<MenuName | null>(null);
   /** El menú abierto con el teclado entra con el foco puesto; con el ratón, no. */
   const [keyboard, setKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const toggleWindow = useUiStore((s) => s.toggleWindow);
 
   // El submenú "Nuevo desde plantilla" necesita las guardadas por el usuario
   // ANTES del primer clic en Archivo — no se puede esperar a que el Browser
@@ -363,7 +241,7 @@ export function MenuBar() {
       bare = false;
       e.preventDefault();
       setKeyboard(true);
-      setOpen((current) => (current === null ? MENU_ORDER[0]! : null));
+      setOpen((current) => (current === null ? MENU_ORDER[0] : null));
     };
     const cancel = () => {
       bare = false;
@@ -379,7 +257,7 @@ export function MenuBar() {
   }, []);
 
   /** Cierra, y devuelve el foco al botón del menú (si se venía del teclado). */
-  const closeMenu = (name?: string) => {
+  const closeMenu = (name?: MenuName) => {
     setOpen(null);
     setKeyboard(false);
     if (name === undefined) return;
@@ -387,7 +265,7 @@ export function MenuBar() {
   };
 
   /** ← y → saltan al menú de al lado; si había uno abierto, el nuevo se abre. */
-  const stepMenu = (name: string, delta: number) => {
+  const stepMenu = (name: MenuName, delta: number) => {
     const at = MENU_ORDER.indexOf(name);
     const next = MENU_ORDER[(at + delta + MENU_ORDER.length) % MENU_ORDER.length]!;
     setKeyboard(true);
@@ -395,301 +273,8 @@ export function MenuBar() {
     ref.current?.querySelector<HTMLButtonElement>(`.menu-btn[data-menu="${next}"]`)?.focus();
   };
 
-  // Los menús se construyen en el mismo render que los abre (el clic cambia
-  // `open`), así que leer los stores con getState() sale siempre fresco y no
-  // hace falta suscribirse: suscribirse a `windows` repintaría esta barra a 60
-  // fps mientras se arrastra una ventana, solo para poner un ✓.
-  const pattern = activePattern();
-  const canRemove = canRemovePattern();
-  const ui = useUiStore.getState();
-  const recents = useRecentProjects.getState().list;
-  // Mismo origen que la rama "Plantillas" del Browser (`allTemplates()`, ver
-  // `state/project-templates.ts`): de fábrica primero, luego las guardadas.
-  const templates = allTemplates();
-  const edit = activeEditActions();
-  const undoLabel = nextUndoLabel();
-  const redoLabel = nextRedoLabel();
-
-  /** Entrada de "Ver" que abre/cierra una ventana, con su ✓ si está abierta. */
-  const windowItem = (
-    id: Parameters<typeof toggleWindow>[0],
-    label: string,
-    icon: ReactNode,
-    shortcut?: string,
-  ): MenuItem => ({
-    label,
-    icon,
-    ...(shortcut ? { shortcut } : null),
-    checked: ui.windows[id].open,
-    action: () => toggleWindow(id),
-  });
-
-  const menus: Record<string, MenuItem[]> = {
-    Archivo: [
-      { label: 'Nuevo proyecto', icon: <IconNew />, shortcut: 'Ctrl+N', action: () => newProject() },
-      {
-        // Las plantillas eran una entrada suelta CADA UNA en el primer nivel:
-        // el menú Archivo medía catorce líneas y "Abrir" quedaba enterrado.
-        //
-        // Mismo mecanismo que la rama "Plantillas" del Browser — de fábrica
-        // (`PROJECT_TEMPLATES` de core, vía `allTemplates()`) y las que haya
-        // guardado el usuario, agrupadas con una cabecera porque las de
-        // fábrica no se pueden borrar y las propias sí.
-        label: 'Nuevo desde plantilla',
-        icon: <IconNew />,
-        submenu: [
-          { label: 'De fábrica', heading: true },
-          ...templates
-            .filter((t) => t.factory)
-            .map((t) => ({ label: t.name, action: () => void newProjectFromStoredTemplate(t.id) })),
-          ...(templates.some((t) => !t.factory)
-            ? [
-                { label: '', separator: true },
-                { label: 'Tuyas', heading: true },
-                ...templates
-                  .filter((t) => !t.factory)
-                  .map((t) => ({
-                    label: t.name,
-                    action: () => void newProjectFromStoredTemplate(t.id),
-                  })),
-              ]
-            : []),
-        ],
-      },
-      {
-        label: 'Guardar el proyecto actual como plantilla…',
-        action: () => {
-          // El prompt del navegador lanza en Electron 43; `askName` abre el
-          // diálogo propio y resuelve null al cancelar (no se guarda nada).
-          void askName({
-            title: 'Guardar como plantilla',
-            label: 'Nombre de la plantilla',
-            initial: store.project.meta.title || 'Mi plantilla',
-            confirmLabel: 'Guardar plantilla',
-            // Mismo motivo que en el Browser: dos filas con el mismo nombre no
-            // se distinguen después.
-            validate: templateNameProblem,
-          }).then((name) => {
-            if (name === null) return; // cancelado
-            saveProjectAsTemplate(name);
-          });
-        },
-      },
-      { label: 'Abrir…', icon: <IconOpen />, shortcut: 'Ctrl+O', action: () => void openProject() },
-      {
-        label: 'Abrir reciente',
-        icon: <IconOpen />,
-        disabled: recents.length === 0,
-        submenu: [
-          ...recents.map((r) => ({
-            // Un reciente que ya no está sale deshabilitado en vez de
-            // desaparecer: enterarse de que el archivo se movió vale más que
-            // una lista corta.
-            label: r.exists ? r.name : `${r.name} (no está)`,
-            disabled: !r.exists,
-            action: () => void openRecentProject(r.path),
-          })),
-          { label: '', separator: true },
-          { label: 'Vaciar la lista', action: () => void clearRecents() },
-        ],
-      },
-      { label: '', separator: true },
-      { label: 'Guardar', icon: <IconSave />, shortcut: 'Ctrl+S', action: () => void saveProject() },
-      { label: 'Guardar como…', shortcut: 'Ctrl+Shift+S', action: () => void saveProject(true) },
-      { label: '', separator: true },
-      { label: 'Info del proyecto…', action: () => toggleWindow('projectInfo') },
-      { label: '', separator: true },
-      { label: 'Importar MIDI…', icon: <IconMidi />, action: () => void importMidi() },
-      { label: 'Exportar…', icon: <IconExport />, action: () => toggleWindow('export') },
-      {
-        label: 'Repetir el último export',
-        shortcut: 'Ctrl+E',
-        action: () => void repeatLastExport(),
-      },
-      { label: '', separator: true },
-      { label: 'Salir', icon: <IconClose />, action: () => void window.orbit?.window.close() },
-    ],
-    Editar: [
-      // El menú dice QUÉ deshace. "Deshacer" a secas obliga a probar y mirar.
-      {
-        label: undoLabel ? `Deshacer «${undoLabel}»` : 'Deshacer',
-        shortcut: 'Ctrl+Z',
-        disabled: undoLabel === null,
-        action: () => store.undo(),
-      },
-      {
-        label: redoLabel ? `Rehacer «${redoLabel}»` : 'Rehacer',
-        shortcut: 'Ctrl+Y',
-        disabled: redoLabel === null,
-        action: () => store.redo(),
-      },
-      { label: '', separator: true },
-      /*
-       * Estas seis van contra el editor que tenga el TURNO (el último que se
-       * tocó: Piano Roll o Playlist). El nombre de lo que van a tocar sale en
-       * la propia entrada — "Copiar 3 notas" — porque con dos editores abiertos
-       * "Copiar" a secas no dice de qué habla.
-       */
-      {
-        label: edit ? `Cortar ${count(edit.selectionCount, edit.noun)}` : 'Cortar',
-        shortcut: 'Ctrl+X',
-        disabled: !edit || edit.selectionCount === 0,
-        action: () => edit?.cut(),
-      },
-      {
-        label: edit ? `Copiar ${count(edit.selectionCount, edit.noun)}` : 'Copiar',
-        shortcut: 'Ctrl+C',
-        disabled: !edit || edit.selectionCount === 0,
-        action: () => edit?.copy(),
-      },
-      {
-        label: 'Pegar',
-        shortcut: 'Ctrl+V',
-        // Pegar notas en la Playlist no significa nada: si lo guardado no es de
-        // su tipo, la entrada se queda gris en vez de no hacer nada al pulsar.
-        disabled: !edit || clipboardKind() !== edit.accepts,
-        action: () => edit?.paste(),
-      },
-      {
-        label: 'Duplicar',
-        shortcut: 'Ctrl+B',
-        disabled: !edit || edit.selectionCount === 0,
-        action: () => edit?.duplicate(),
-      },
-      {
-        label: 'Seleccionar todo',
-        shortcut: 'Ctrl+A',
-        disabled: !edit,
-        action: () => edit?.selectAll(),
-      },
-      {
-        label: 'Borrar la selección',
-        icon: <IconClose />,
-        shortcut: 'Supr',
-        disabled: !edit || edit.selectionCount === 0,
-        action: () => edit?.remove(),
-      },
-      { label: '', separator: true },
-      { label: 'Historial…', action: () => toggleWindow('history') },
-    ],
-    Patrón: [
-      { label: 'Nuevo patrón', icon: <IconPattern />, action: () => addPattern() },
-      { label: 'Componer un beat…', action: () => useUiStore.getState().openWindow('composer') },
-      {
-        label: pattern ? `Clonar "${pattern.name}"` : 'Clonar patrón',
-        icon: <IconPattern />,
-        disabled: !pattern,
-        action: () => clonePattern(),
-      },
-      {
-        label: pattern ? `Renombrar "${pattern.name}"…` : 'Renombrar patrón…',
-        disabled: !pattern,
-        action: () => renamePattern(),
-      },
-      { label: '', separator: true },
-      {
-        // Deshabilitado con un solo patrón: core lanza en vez de dejar el
-        // proyecto sin ninguno, así que ni se ofrece.
-        label: pattern
-          ? `Borrar "${pattern.name}"${patternClipsHint(pattern.id)}`
-          : 'Borrar el patrón activo',
-        icon: <IconClose />,
-        shortcut: 'Ctrl+Shift+Supr',
-        disabled: !pattern || !canRemove,
-        action: () => removeActivePattern(),
-      },
-    ],
-    /*
-     * Ver era un volcado de veinte líneas seguidas: los editores grandes, los
-     * instrumentos, los paneles laterales y los ajustes pesaban lo mismo y
-     * había que leerlo entero para encontrar nada. Ahora va por bloques con su
-     * cabecera, en el orden en que se usan.
-     */
-    Ver: [
-      { label: 'Editores', heading: true },
-      windowItem('playlist', 'Playlist', <IconPlaylist />, 'F5'),
-      windowItem('channelRack', 'Channel Rack', <IconChannelRack />, 'F6'),
-      windowItem('pianoRoll', 'Piano Roll', <IconPianoRoll />, 'F7'),
-      windowItem('liveView', 'Vista Live', <IconLive />, 'F8'),
-      windowItem('mixer', 'Mixer', <IconMixer />, 'F9'),
-      windowItem('composer', 'Compositor de beats', <IconPattern />),
-      windowItem('prompter', 'Teleprompter', <IconTrack kind="vocal" />),
-      windowItem('stems', 'Separar stems', <IconWave />),
-      { label: 'Sonido', heading: true },
-      windowItem('nova', 'Orbit Nova', <IconTrack kind="keys" />),
-      windowItem('prisma', 'Orbit Prisma', <IconTrack kind="synth" />),
-      windowItem('channelEditor', 'Editor de sonido', <IconTrack kind="fx" />),
-      windowItem('scope', 'Orbit Scope', <IconWave />),
-      { label: 'Movimiento y rutas', heading: true },
-      windowItem('automation', 'Automatización', <IconAutomation />),
-      windowItem('lfo', 'LFOs', <IconLfo />),
-      windowItem('graph', 'Enrutado (nodos)', <IconGraph />),
-      windowItem('history', 'Historial', undefined),
-      { label: 'Paneles', heading: true },
-      {
-        label: 'Browser',
-        icon: <IconBrowser />,
-        checked: ui.browserOpen,
-        action: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
-      },
-      {
-        label: 'Panel de Claude',
-        icon: <IconClaude />,
-        checked: ui.claudePanelOpen,
-        action: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
-      },
-      {
-        label: 'Modo Zen (oculta los paneles)',
-        checked: ui.compact,
-        action: () => useUiStore.setState((s) => ({ compact: !s.compact })),
-      },
-      windowItem('collab', 'Colaboración…', <IconCollab />),
-      { label: 'El escritorio', heading: true },
-      {
-        label: 'Layouts',
-        submenu: [
-          ...LAYOUT_PRESETS.map((preset) => ({
-            label: preset.name,
-            action: () => applyPreset(preset.id),
-          })),
-          { label: '', separator: true },
-          {
-            label: 'Guardar el layout actual…',
-            action: () => {
-              // Mismo diálogo propio que la plantilla: el prompt del navegador
-              // no existe en Electron 43. Cancelar = no hacer nada.
-              void askName({
-                title: 'Guardar el layout actual',
-                label: 'Nombre del layout',
-                initial: 'Mi layout',
-                confirmLabel: 'Guardar layout',
-              }).then((name) => {
-                if (name !== null) saveLayout(name);
-              });
-            },
-          },
-        ],
-      },
-      windowItem('settings', 'Ajustes', <IconSettings />, 'F10'),
-    ],
-    Ayuda: [
-      {
-        label: 'Atajos de teclado…',
-        shortcut: 'F1',
-        action: () => useUiStore.setState({ shortcutsOpen: true }),
-      },
-      {
-        label: 'Paleta de comandos…',
-        shortcut: 'Ctrl+K',
-        action: () => usePaletteStore.getState().togglePalette(),
-      },
-      { label: '', separator: true },
-      {
-        label: 'Acerca de Orbit Studio…',
-        action: () => useUiStore.setState({ aboutOpen: true }),
-      },
-    ],
-  };
+  // Solo se construye con un menú abierto: cerrado no hace falta la foto.
+  const menus = open ? buildMenus(readSnapshot(), ACTIONS) : null;
 
   return (
     <div className="menubar" ref={ref} role="menubar">
@@ -742,8 +327,12 @@ export function MenuBar() {
           >
             {name}
           </button>
-          {open === name && (
-            <MenuList items={menus[name]!} autoFocus={keyboard} onRun={() => closeMenu(name)} />
+          {open === name && menus && (
+            <MenuList
+              items={menus.find((m) => m.name === name)!.items}
+              autoFocus={keyboard}
+              onRun={() => closeMenu(name)}
+            />
           )}
         </div>
       ))}

@@ -102,8 +102,24 @@
   border-radius: 6px;
 }
 
-.studio-nav__tools { width: 146px; flex: none; max-width: 100%; }
-.studio-nav__layout { width: 105px; margin-right: 4px; }
+/* «Más herramientas» y «Organizar» son botones que despliegan un menú (antes
+   eran <select>, que actuaban con las flechas). El ancho lo pone el texto. */
+.studio-nav__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 100%;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.studio-nav__tools[aria-expanded='true'] { background: var(--titlebar-hover); }
+.studio-nav__caret { font-size: 9px; color: var(--text-dim); }
+.studio-nav__layout { margin-right: 4px; }
+/* El desplegable de Organizar vive a la derecha de la barra: se abre hacia
+   dentro para no salirse de la ventana. */
+.studio-nav__utilities .menu-dropdown { left: auto; right: 0; }
+.studio-nav__editors .menu-dropdown { left: 0; right: auto; }
 .studio-nav__utility { padding: 6px 8px; border-radius: 6px; font-size: 11px; }
 .studio-nav__utility[aria-pressed='true'] { color: var(--accent); }
 .studio-nav__search { margin-left: 6px; gap: 16px; }
