@@ -92,6 +92,48 @@ const paramsObjectSchema = (help: string) =>
 
 // ── Tools v0.1 ───────────────────────────────────────────────────────────────
 
+/**
+ * «Afinar al tema» por MCP. Llama al mismo módulo que el editor de audio
+ * (`tuneToSong` de `@orbit/engine`, en el worker de afinación): deduce la
+ * tonalidad y el acorde de cada compás de las notas MIDI del proyecto (o del
+ * beat sin voz) y afina la voz del clip nota a nota contra ellos.
+ *
+ * Va antes de `TOOLS` porque la lista la nombra (un `const` no existe antes de
+ * su línea). La ejecuta `executor.ts` (`case 'tune_to_song'`) a través del host
+ * que cablea la app: la misma operación que el botón «Afinar al tema» del Editor
+ * de audio, en worker y en un solo paso de undo de Claude.
+ */
+export const TUNE_TO_SONG_TOOL: ToolDef = {
+  name: 'tune_to_song',
+  description:
+    'Afina una toma de voz para que encaje en el tema: lee la tonalidad del proyecto (o la deduce de las ' +
+    'notas MIDI de patrones, acordes y 808; sin MIDI, del audio del beat) y el acorde de cada compás, ' +
+    'parte la voz en notas y lleva cada una a la nota de la escala o del acorde más cercana, conservando ' +
+    'vibrato y portamentos. Estilos: "natural" (corrige el centro, voz intacta), "moderno" (pop actual) y ' +
+    '"duro" (el efecto autotune de trap/reggaetón: recto y con escalones). Es no destructiva: guarda las ' +
+    'notas y destinos en el proyecto (editables) y cambia el audio del clip por la toma afinada en un solo ' +
+    'paso de undo. Devuelve la tonalidad usada, las notas detectadas con su destino y el error medio en ' +
+    'cents antes y después.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      clipId: { type: 'string', description: 'Id del clip de audio con la voz (get_project lo lista).' },
+      style: {
+        type: 'string',
+        enum: ['natural', 'moderno', 'duro'],
+        description: 'Carácter de la afinación (por defecto "natural").',
+      },
+      retuneMs: { type: 'number', minimum: 0, maximum: 1000, description: 'Tiempo de llegada a la nota, ms (0 = escalón).' },
+      humanize: { type: 'number', minimum: 0, maximum: 1, description: 'Retune más lento en notas largas (0..1).' },
+      keepVariation: { type: 'number', minimum: 0, maximum: 1, description: 'Cuánto vibrato se conserva (1 = todo).' },
+      strength: { type: 'number', minimum: 0, maximum: 1, description: 'Cuánto se lleva el centro al destino (0..1).' },
+      key: { type: 'string', description: 'Tónica a forzar ("A", "F#"…); si falta, la del proyecto o la detectada.' },
+      scale: { type: 'string', description: `Escala a forzar con \`key\`: ${Object.keys(SCALES).join(', ')}.` },
+    },
+    required: ['clipId'],
+  },
+};
+
 export const TOOLS: ToolDef[] = [
   {
     name: 'get_project',
@@ -835,6 +877,7 @@ export const TOOLS: ToolDef[] = [
       required: ['action'],
     },
   },
+  TUNE_TO_SONG_TOOL,
   {
     name: 'undo',
     description: 'Deshace el último cambio hecho por Claude (no toca los cambios del usuario).',
@@ -846,48 +889,6 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', properties: {} },
   },
 ];
-
-/**
- * «Afinar al tema» por MCP. Llama al mismo módulo que el editor de audio
- * (`tuneToSong` de `@orbit/engine`, en el worker de afinación): deduce la
- * tonalidad y el acorde de cada compás de las notas MIDI del proyecto (o del
- * beat sin voz) y afina la voz del clip nota a nota contra ellos.
- *
- * Todavía NO está en `TOOLS`: anunciarla exige que el `ToolExecutor`
- * (`executor.ts`) tenga su `case 'tune_to_song'` —el test de esquemas falla con
- * cualquier tool anunciada que caiga en «desconocida»—. Se añade a la lista en
- * el mismo commit que su ejecución.
- */
-export const TUNE_TO_SONG_TOOL: ToolDef = {
-  name: 'tune_to_song',
-  description:
-    'Afina una toma de voz para que encaje en el tema: lee la tonalidad del proyecto (o la deduce de las ' +
-    'notas MIDI de patrones, acordes y 808; sin MIDI, del audio del beat) y el acorde de cada compás, ' +
-    'parte la voz en notas y lleva cada una a la nota de la escala o del acorde más cercana, conservando ' +
-    'vibrato y portamentos. Estilos: "natural" (corrige el centro, voz intacta), "moderno" (pop actual) y ' +
-    '"duro" (el efecto autotune de trap/reggaetón: recto y con escalones). Es no destructiva: guarda las ' +
-    'notas y destinos en el proyecto (editables) y cambia el audio del clip por la toma afinada en un solo ' +
-    'paso de undo. Devuelve la tonalidad usada, las notas detectadas con su destino y el error medio en ' +
-    'cents antes y después.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      clipId: { type: 'string', description: 'Id del clip de audio con la voz (get_project lo lista).' },
-      style: {
-        type: 'string',
-        enum: ['natural', 'moderno', 'duro'],
-        description: 'Carácter de la afinación (por defecto "natural").',
-      },
-      retuneMs: { type: 'number', minimum: 0, maximum: 1000, description: 'Tiempo de llegada a la nota, ms (0 = escalón).' },
-      humanize: { type: 'number', minimum: 0, maximum: 1, description: 'Retune más lento en notas largas (0..1).' },
-      keepVariation: { type: 'number', minimum: 0, maximum: 1, description: 'Cuánto vibrato se conserva (1 = todo).' },
-      strength: { type: 'number', minimum: 0, maximum: 1, description: 'Cuánto se lleva el centro al destino (0..1).' },
-      key: { type: 'string', description: 'Tónica a forzar ("A", "F#"…); si falta, la del proyecto o la detectada.' },
-      scale: { type: 'string', description: `Escala a forzar con \`key\`: ${Object.keys(SCALES).join(', ')}.` },
-    },
-    required: ['clipId'],
-  },
-};
 
 /** Búsqueda rápida por nombre. */
 export function findTool(name: string): ToolDef | undefined {

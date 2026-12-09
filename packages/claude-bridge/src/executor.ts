@@ -55,8 +55,11 @@ import {
   type Pattern,
   type PlaylistTrack,
   type Project,
+  type ProjectKey,
   type ProjectStore,
   type SampleRef,
+  type VocalTuneStyle,
+  VOCAL_TUNE_STYLES,
 } from '@orbit/core';
 
 import {
@@ -201,6 +204,50 @@ export interface LibraryFn {
   ): Promise<{ id: string; name: string }[]>;
 }
 
+/** Lo que `tune_to_song` pide afinar (mismo contrato que `state/flow-tune.ts`). */
+export interface TuneVoiceRequest {
+  style?: VocalTuneStyle;
+  retuneMs?: number;
+  humanize?: number;
+  keepVariation?: number;
+  strength?: number;
+  /** Tonalidad forzada; ausente = la del tema o la detectada. */
+  key?: ProjectKey | null;
+}
+
+/** Lo que vuelve de afinar: para contarlo sin adivinar. */
+export interface TuneVoiceReport {
+  /** «Re menor · acordes Rem–Sib–Fa–Do por compás». */
+  summary: string;
+  keyLabel: string;
+  notes: { start: number; end: number; detectedCents: number; targetKey: number; bypass: boolean }[];
+  meanErrorBeforeCents: number;
+  meanErrorAfterCents: number;
+  synth: 'psola' | 'pvoc';
+}
+
+/**
+ * Afinar una voz. La inyecta el renderer (`tuneClipToSong` de
+ * `ui/src/state/flow-tune.ts`), igual que `saveFile` o `library`: afinar es
+ * leer el WAV original, correr el análisis y la síntesis en un worker, escribir
+ * el WAV afinado y subirlo al motor, y nada de eso lo puede hacer el executor.
+ * Tiene que despachar con el `origin` que recibe, en UN paso de undo.
+ */
+export interface TuneHost {
+  tuneVoice(clipId: string, request: TuneVoiceRequest, opts: { origin: string }): Promise<TuneVoiceReport>;
+}
+
+/** Estilos que acepta `tune_to_song` (los del modelo). */
+const TUNE_STYLES: readonly VocalTuneStyle[] = VOCAL_TUNE_STYLES;
+
+/** Notas que se listan en la respuesta de `tune_to_song` (el resto se resume). */
+const TUNE_NOTES_LISTED = 40;
+
+/** `{ [key]: value }` solo si hay valor (con `exactOptionalPropertyTypes`). */
+function optField<K extends string>(key: K, value: number | undefined): { [P in K]?: number } {
+  return value === undefined ? {} : ({ [key]: value } as { [P in K]?: number });
+}
+
 // Del registro de core, igual que los efectos: si core gana un instrumento
 // (nova, vox, slicer…) la tool lo acepta sola y no se queda corta respecto al
 // enum que anuncia su propio esquema. El pseudo-efecto `plugin` queda fuera de
@@ -253,6 +300,8 @@ export class ToolExecutor {
     private readonly resolveRenderInputs?: ResolveRenderInputsFn,
     /** Audio y perfiles de estilo para el compositor (lo cablea el renderer). */
     composerHost?: ComposerHost,
+    /** «Afinar al tema» (lo cablea el renderer). Sin él, `tune_to_song` lo explica. */
+    private readonly tuneHost?: TuneHost,
   ) {
     this.composer = new ComposerTools(store, composerHost);
   }
@@ -316,6 +365,7 @@ export class ToolExecutor {
       case 'sections': return { text: this.sectionsTool(a) };
       case 'undo': return { text: this.undo() };
       case 'redo': return { text: this.redo() };
+      case 'tune_to_song': return { text: await this.tuneToSong(a) };
       default:
         throw new ToolError(`Tool desconocida: "${name}"`);
     }
@@ -1898,6 +1948,58 @@ export class ToolExecutor {
       return `Sección "${hit.name}" quitada (los clips siguen en su sitio).`;
     }
     throw new ToolError('action: list | add | remove');
+  }
+
+  /**
+   * `tune_to_song`: valida aquí (clip de audio, estilo, rangos, tonalidad) y
+   * delega en el host la operación del editor. La respuesta dice contra qué se
+   * afinó, cuánto se movió cada nota y el error medio antes/después.
+   */
+  private async tuneToSong(a: Record<string, unknown>): Promise<string> {
+    const clipId = reqString(a, 'clipId');
+    const clip = ToolExecutor.own(this.project.clips, clipId);
+    if (!clip) throw new ToolError(`No existe el clip "${clipId}". get_project lista los clips de cada pista.`);
+    if (clip.kind !== 'audio' || !clip.sampleId) {
+      throw new ToolError(`El clip "${clipId}" no es de audio: solo se afinan tomas de voz.`);
+    }
+    const styleRaw = optString(a, 'style');
+    if (styleRaw !== undefined && !(TUNE_STYLES as readonly string[]).includes(styleRaw)) {
+      throw new ToolError(`style "${styleRaw}" no existe. Válidos: ${TUNE_STYLES.join(', ')}`);
+    }
+    const root = parseKeyRoot(a['key']);
+    const scaleName = parseScale(a['scale']);
+    if (scaleName !== undefined && root === undefined) {
+      throw new ToolError('scale necesita key (la tónica): p. ej. key "D", scale "menor".');
+    }
+    const request: TuneVoiceRequest = {
+      ...(styleRaw !== undefined ? { style: styleRaw as VocalTuneStyle } : {}),
+      ...optField('retuneMs', optBoundedNumber(a, 'retuneMs', 0, 1000)),
+      ...optField('humanize', optBoundedNumber(a, 'humanize', 0, 1)),
+      ...optField('keepVariation', optBoundedNumber(a, 'keepVariation', 0, 1)),
+      ...optField('strength', optBoundedNumber(a, 'strength', 0, 1)),
+      ...(root !== undefined ? { key: { root, scale: scaleName ?? 'Menor natural', source: 'manual' as const } } : {}),
+    };
+    if (!this.tuneHost) {
+      throw new ToolError('Afinar necesita Orbit Studio abierto (lee y escribe el audio de la toma): no hay host de afinación.');
+    }
+    const name = this.project.samples[clip.sampleId]?.name ?? clipId;
+    const report = await this.tuneHost.tuneVoice(clip.id, request, { origin: 'claude' });
+    const lines = [
+      `Afinada la voz «${name}» (clip ${clip.id}) contra ${report.summary}.`,
+      `Estilo ${request.style ?? 'natural'}; síntesis ${report.synth === 'pvoc' ? 'vocoder con formantes' : 'PSOLA'}.`,
+      `${report.notes.length} notas · error medio por nota ${Math.round(report.meanErrorBeforeCents)} → ` +
+        `${Math.round(report.meanErrorAfterCents)} cents.`,
+    ];
+    const listed = report.notes.slice(0, TUNE_NOTES_LISTED).map((n) => {
+      const sung = Math.round(n.detectedCents / 100);
+      const off = Math.round(n.detectedCents - sung * 100);
+      const target = n.bypass ? 'sin corregir' : midiToNote(n.targetKey);
+      return `  ${f(n.start)}–${f(n.end)} s: ${midiToNote(sung)}${off >= 0 ? '+' : ''}${off}¢ → ${target}`;
+    });
+    if (listed.length > 0) lines.push('Notas:', ...listed);
+    if (report.notes.length > TUNE_NOTES_LISTED) lines.push(`  … y ${report.notes.length - TUNE_NOTES_LISTED} más.`);
+    lines.push('Es un solo paso de undo (tool undo). Las notas quedan editables en el Editor de audio → Ver las notas.');
+    return lines.join('\n');
   }
 
   private undo(): string {
