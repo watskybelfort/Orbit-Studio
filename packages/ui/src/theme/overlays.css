@@ -1,0 +1,115 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Capas de la app que se piden desde fuera de React (`shell/OverlayHosts.tsx`):
+   la pila de avisos (`ToastHost`) y el diálogo de confirmación
+   (`ConfirmDialog`). Vive junto a los tokens porque es piel compartida del
+   shell entero, no de un editor; y como todo lo de aquí, solo usa variables:
+   ningún literal de color. La caja del diálogo reutiliza `.name-dialog*`.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.toast-stack {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+  max-width: min(680px, calc(100vw / var(--ui-scale, 1) - 32px));
+  z-index: 1002;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.toast--success {
+  border-left-color: var(--meter-ink);
+}
+
+.toast--warning {
+  border-left-color: var(--warn-ink);
+}
+
+.toast--error {
+  border-left-color: var(--danger-ink);
+}
+
+.toast__text {
+  flex: 1;
+  line-height: 1.35;
+}
+
+.toast__action {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toast__action:hover {
+  background: var(--fill-hover);
+}
+
+.toast__close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toast__close:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+.toast-stack__more {
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+}
+
+html[data-style='soft'] .toast {
+  border-radius: var(--radius-panel);
+  animation: orbit-toast-stack-in var(--motion-base) var(--ease-out);
+}
+
+@keyframes orbit-toast-stack-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Diálogo de confirmación ── */
+.confirm-dialog__body {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.confirm-dialog__btn--danger:hover:not(:disabled) {
+  color: var(--danger-ink);
+  border-color: var(--danger-ink);
+}

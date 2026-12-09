@@ -1,0 +1,54 @@
+/**
+ * La pila de avisos (abajo, al centro). Solo pinta: qué se ve, en qué orden y
+ * cuándo caduca lo decide `state/toasts.ts`, que se prueba sin DOM.
+ */
+
+import { useMemo } from 'react';
+import { dismissToast, runToastAction, useToasts, visibleToasts } from '../state/toasts';
+
+const KIND_LABEL = {
+  info: 'Aviso',
+  success: 'Hecho',
+  warning: 'Atención',
+  error: 'Error',
+} as const;
+
+export function ToastHost() {
+  const toasts = useToasts((s) => s.toasts);
+  const visible = useMemo(() => visibleToasts(toasts), [toasts]);
+  const waiting = toasts.length - visible.length;
+  if (visible.length === 0) return null;
+  return (
+    <div className="toast-stack" aria-label="Avisos">
+      {visible.map((t) => (
+        <div
+          key={t.id}
+          className={`toast popup toast--${t.kind}`}
+          role={t.kind === 'error' ? 'alert' : 'status'}
+          aria-label={`${KIND_LABEL[t.kind]}: ${t.text}`}
+        >
+          <span className="toast__text">{t.text}</span>
+          {t.action && (
+            <button type="button" className="toast__action" onClick={() => runToastAction(t.id)}>
+              {t.action.label}
+            </button>
+          )}
+          <button
+            type="button"
+            className="toast__close"
+            aria-label="Cerrar aviso"
+            title="Cerrar"
+            onClick={() => dismissToast(t.id)}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      {waiting > 0 && (
+        <span className="toast-stack__more">
+          {waiting === 1 ? 'Hay 1 aviso más en espera' : `Hay ${waiting} avisos más en espera`}
+        </span>
+      )}
+    </div>
+  );
+}
