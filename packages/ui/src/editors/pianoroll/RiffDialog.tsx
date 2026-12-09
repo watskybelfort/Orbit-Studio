@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { SCALES, riff, type Note, type RiffCharacter } from '@orbit/core';
+import { SCALES, keyRootName, riff, type Note, type RiffCharacter } from '@orbit/core';
 
 /** Densidades ofrecidas (notas por compás). */
 const DENSITIES = [1, 2, 3, 4, 6, 8, 12, 16];
@@ -77,7 +77,7 @@ export function RiffDialog({
       </div>
 
       <p className="pr-riff-scale">
-        Sobre la escala de la toolbar: {['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][root]}{' '}
+        Sobre la escala de la toolbar: {keyRootName(root)}{' '}
         {scaleName.toLowerCase()}
       </p>
 

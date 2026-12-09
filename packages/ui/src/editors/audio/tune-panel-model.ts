@@ -12,13 +12,15 @@
  *   sin destruir nada;
  * - sobre qué clip actúa «Afinar al tema» lanzado desde el menú;
  * - qué audio del proyecto hace de beat para leer la armonía;
- * - el pitch-shift del clip partido en semitonos y cents.
+ * - el pitch-shift del clip partido en semitonos y cents;
+ * - si un clip es una toma de voz (entonces el Editor de audio no le ofrece
+ *   «Usar 46.2 BPM»: el pulso de una voz no es el tempo del tema).
  */
 
 import {
   beatsInBar,
   detectionMayReplaceKey,
-  KEY_ROOT_NAMES,
+  keyRootName,
   projectKeyFromDetection,
   type Clip,
   type Id,
@@ -30,6 +32,7 @@ import {
 } from '@orbit/core';
 import { chordLabel, TUNE_STYLE_PRESETS, type HarmonyAnalysis } from '@orbit/engine';
 import type { TuneWorkerOptions } from '../../state/tune-worker-protocol';
+import { isVoiceName } from '../mixer/effect-groups';
 
 // ── Estilos ──────────────────────────────────────────────────────────────────
 
@@ -109,7 +112,7 @@ export function tuneWorkerOptions(
 
 /** «Re menor», «Do mayor», «Re dórico»: lo que se dice en voz alta. */
 export function shortKeyLabel(key: ProjectKey): string {
-  const root = KEY_ROOT_NAMES[((key.root % 12) + 12) % 12]!;
+  const root = keyRootName(key.root);
   const scale = key.scale === 'Menor natural' ? 'menor' : key.scale.toLowerCase();
   return `${root} ${scale}`;
 }
@@ -293,6 +296,32 @@ export function tuneTargetClip(project: Project, openClipId: Id | null): Id | nu
     if (!best || c.start > best.start || (c.start === best.start && c.id > best.id)) best = c;
   }
   return best?.id ?? null;
+}
+
+// ── ¿Es una toma de voz? ─────────────────────────────────────────────────────
+
+/** Esquema de las grabaciones de Orbit (`state/sample-gc.ts`, `recording:`). */
+const RECORDING_SCHEME = 'recording:';
+
+/**
+ * ¿Este clip es una toma de voz? Sí si está en una pista de voz («Voz», «Vocal»,
+ * «Adlibs»…), si ya se afinó, o si su sample es una toma grabada en Orbit
+ * («Voz · toma 3»). Una edición de un beat (Normalizar) también es `recording:`,
+ * pero su nombre no es de toma: por eso se mira el nombre y no solo la ruta.
+ *
+ * Para estas, el Editor de audio no ofrece cambiar el tempo del tema por el que
+ * «detectó» en la voz (salía «46.2 BPM · Usar 46.2 BPM · 2× 92.3»): una voz no
+ * marca el pulso, lo sigue.
+ */
+export function isVocalTake(
+  project: Pick<Project, 'playlistTracks' | 'samples' | 'vocalTunes'>,
+  clip: Pick<Clip, 'id' | 'playlistTrackId' | 'sampleId'>,
+): boolean {
+  if (project.vocalTunes?.[clip.id]) return true;
+  if (isVoiceName(project.playlistTracks[clip.playlistTrackId]?.name)) return true;
+  const sample = clip.sampleId ? project.samples[clip.sampleId] : undefined;
+  if (!sample) return false;
+  return sample.path.startsWith(RECORDING_SCHEME) && /\btoma\b/i.test(sample.name);
 }
 
 // ── El beat, para leer la armonía cuando no hay MIDI ─────────────────────────

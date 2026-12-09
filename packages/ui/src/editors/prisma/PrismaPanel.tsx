@@ -31,7 +31,7 @@ import {
   PRISMA_MACROS,
   PRISMA_PRESETS,
   findPrismaPreset,
-  midiToNote,
+  midiNoteName,
   prismaMacroLabel,
   prismaPacks,
   prismaPresetParams,
@@ -731,7 +731,7 @@ function LayerRow({ index, layer }: { index: number; layer: PrismaLayer }) {
       <span className="prisma-layer-tune">{formatLayerTune(layer)}</span>
       {!full && (
         <span className="prisma-layer-range">
-          {midiToNote(layer.keyLo)}–{midiToNote(layer.keyHi)}
+          {midiNoteName(layer.keyLo)}–{midiNoteName(layer.keyHi)}
         </span>
       )}
     </div>
@@ -813,7 +813,7 @@ function PrismaKeys({
           −
         </button>
         <span className="prisma-keys-range">
-          {midiToNote(baseKey)}–{midiToNote(baseKey + KEY_OCTAVES * 12 - 1)}
+          {midiNoteName(baseKey)}–{midiNoteName(baseKey + KEY_OCTAVES * 12 - 1)}
         </span>
         <button className="prisma-btn" title="Subir una octava" onClick={() => onShift(12)}>
           +
@@ -837,7 +837,7 @@ function PrismaKeys({
               if ((e.buttons & 1) !== 0) press(key);
             }}
           >
-            {key % 12 === 0 && <span className="prisma-key-label">{midiToNote(key)}</span>}
+            {key % 12 === 0 && <span className="prisma-key-label">{midiNoteName(key)}</span>}
           </div>
         ))}
         {blacks.map((b) => (

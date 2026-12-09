@@ -24,6 +24,7 @@ import {
   shouldAutoApplyTempo,
   summarizeAnalysis,
   summaryForSample,
+  summaryKeyName,
   tempoToApply,
 } from '../src/state/audio-analysis-summary';
 
@@ -118,7 +119,7 @@ describe('summarizeAnalysis', () => {
     const summary = summarizeAnalysis(fixture());
     expect(summary.keyRoot).toBe(6);
     expect(summary.keyMode).toBe('minor');
-    expect(summary.keyName).toBe('F# menor');
+    expect(summary.keyName).toBe('Fa# menor');
     expect(summary.camelot).toBe('11A');
     expect(summary.keyConfidence).toBe(0.66);
     expect(summary.tuningCents).toBe(-4);
@@ -156,11 +157,15 @@ describe('presentación', () => {
   });
 
   it('compacta la clave para la tira del clip y la deja legible en el editor', () => {
-    expect(compactKeyName('F# menor')).toBe('F#m');
+    expect(compactKeyName('Fa# menor')).toBe('Fa#m');
     expect(compactKeyName('Do mayor')).toBe('Do');
     const summary = summarizeAnalysis(fixture());
-    expect(analysisBadge(summary)).toBe('142.4 · F#m');
-    expect(describeAnalysis(summary)).toBe('142.4 BPM · F# menor (11A)');
+    expect(analysisBadge(summary)).toBe('142.4 · Fa#m');
+    expect(describeAnalysis(summary)).toBe('142.4 BPM · Fa# menor (11A)');
+    // Un análisis del caché de antes guardó el nombre con letra: se lee igual.
+    const viejo = { ...summary, keyName: 'F# menor' };
+    expect(describeAnalysis(viejo)).toBe('142.4 BPM · Fa# menor (11A)');
+    expect(summaryKeyName({ durationSec: 1, at: 0, keyName: 'F# menor' })).toBe('F# menor');
   });
 });
 

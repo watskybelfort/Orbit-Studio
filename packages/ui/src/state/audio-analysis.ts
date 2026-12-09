@@ -43,6 +43,7 @@ export {
   retimedLengthBeats,
   shouldAutoApplyTempo,
   summaryForSample,
+  summaryKeyName,
   tempoToApply,
 } from './audio-analysis-summary';
 

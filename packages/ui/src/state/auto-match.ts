@@ -21,14 +21,14 @@
  */
 
 import {
-  KEY_ROOT_NAMES,
   beatsInBar,
+  spanishKeyName,
   type Clip,
   type ClipPatch,
   type Command,
   type Project,
 } from '@orbit/core';
-import { keyName, type KeyMode } from '@orbit/engine';
+import type { KeyMode } from '@orbit/engine';
 import {
   CONFIDENCE_HIGH,
   CONFIDENCE_MEDIUM,
@@ -294,14 +294,13 @@ function signed(value: number, decimals = 0): string {
   return value > 0 ? `+${text}` : value < 0 ? `-${text}` : text;
 }
 
-function keyLabel(key: MatchKey): string {
-  return keyName(key.root, key.mode);
+/** «Re menor», «Sib mayor»: los nombres de nota de la interfaz (`spanishKeyName` de core). */
+export function spanishKeyLabel(key: MatchKey): string {
+  return spanishKeyName(key.root, key.mode);
 }
 
-/** «Re menor», «Sib mayor»: los nombres de nota de la interfaz (los de `setProjectKey`). */
-export function spanishKeyLabel(key: MatchKey): string {
-  return `${KEY_ROOT_NAMES[((key.root % 12) + 12) % 12]} ${key.mode === 'minor' ? 'menor' : 'mayor'}`;
-}
+/** Las razones del plan hablan como el resto de la interfaz: «Re menor», no «D minor». */
+const keyLabel = spanishKeyLabel;
 
 function round(value: number, decimals: number): number {
   const f = Math.pow(10, decimals);
@@ -908,7 +907,16 @@ export function decideOnDrop(input: {
   return input.mode === 'siempre' ? 'match' : 'ask';
 }
 
-/** «Cuadrado a 140 BPM y Re menor (+3 st · -4,5 dB)». */
+/**
+ * Lo que hizo la ganancia del cuadre, en palabras: «bajado 8,8 dB para igualar
+ * volumen». Un «(-8,8 dB)» suelto no decía de qué eran esos decibelios.
+ */
+export function matchGainText(gainDb: number): string {
+  if (gainDb === 0) return '';
+  return `${gainDb < 0 ? 'bajado' : 'subido'} ${num(Math.abs(gainDb), 1)} dB para igualar volumen`;
+}
+
+/** «Cuadrado a 140 BPM y Re menor (+3 st · bajado 4,5 dB para igualar volumen)». */
 export function matchToastText(plan: AutoMatchPlan, project: Project): string {
   const tempo = project.tempo > 0 ? project.tempo : 120;
   const bpm = plan.sourceBpm ? `${formatBpm(tempo)} BPM` : null;
@@ -923,7 +931,7 @@ export function matchToastText(plan: AutoMatchPlan, project: Project): string {
           : 'Cuadrado al proyecto';
   const detail: string[] = [];
   if (plan.semitones !== 0) detail.push(`${signed(plan.semitones)} st`);
-  if (plan.gainDb !== 0) detail.push(`${signed(plan.gainDb, 1)} dB`);
+  if (plan.gainDb !== 0) detail.push(matchGainText(plan.gainDb));
   return detail.length > 0 ? `${text} (${detail.join(' · ')})` : text;
 }
 
@@ -931,10 +939,16 @@ export function matchToastText(plan: AutoMatchPlan, project: Project): string {
  * «92 BPM · La menor (8A)»: lo que se midió del loop, con los nombres de nota
  * de la interfaz —los mismos de la oferta y del aviso del cuadre—, para que un
  * mismo aviso no diga «A menor» en el texto y «La menor» en el botón.
+ *
+ * `bpm` es el tempo YA CORREGIDO de doble o medio tiempo (`plan.sourceBpm` del
+ * cuadre, o `adopt.tempo` de la oferta): sin él, un loop medido a 45 decía
+ * «45 BPM» justo al lado de «Usar 90,1 BPM», dos números para el mismo pulso.
+ * Sin corrección (`null`/ausente) se enseña el BPM medido.
  */
-export function loopDescription(summary: AnalysisSummary): string {
+export function loopDescription(summary: AnalysisSummary, bpm?: number | null): string {
   const parts: string[] = [];
-  if (summary.bpm !== undefined) parts.push(`${formatBpm(summary.bpm)} BPM`);
+  const shown = bpm !== undefined && bpm !== null && bpm > 0 ? bpm : summary.bpm;
+  if (shown !== undefined) parts.push(`${formatBpm(shown)} BPM`);
   if (summary.keyRoot !== undefined && summary.keyMode) {
     const key = spanishKeyLabel({ root: summary.keyRoot, mode: summary.keyMode });
     parts.push(summary.camelot ? `${key} (${summary.camelot})` : key);

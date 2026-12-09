@@ -9,7 +9,7 @@ import {
   autoMapKeymap,
   createChannel,
   createKeymapZone,
-  midiToNote,
+  midiNoteName,
   newId,
   normalizeKeymap,
   spreadKeymapRanges,
@@ -35,6 +35,7 @@ import { engine, ensureAudioReady, store } from '../state/app';
 import { notifyBanner } from '../state/bounce';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
 import { useUiStore } from '../state/ui';
+import { planBeatImport } from '../editors/playlist/beat-import';
 import { readSampleBytes, sha1Hex } from './sample-io';
 
 // Compatibilidad: media UI sigue leyendo estas dos desde aquí.
@@ -473,11 +474,11 @@ function keepNewRegistration(command: Command): boolean {
  * La principal conserva el nombre del sonido a secas. Las demás llevan su nota
  * y, si el instrumento trae capas de fuerza, su marca de dinámica: seis filas
  * que pusieran "Piano Suave" no dicen nada, y seis que pusieran "Piano Suave
- * C4" dicen la mitad, porque hay dos por nota.
+ * Do4" dicen la mitad, porque hay dos por nota.
  */
 function nombreDeToma(entry: SoundEntry, part: LoadedPart): string {
   if (part.id === entry.id) return entry.name;
-  const nota = midiToNote(part.sample.rootMidi);
+  const nota = midiNoteName(part.sample.rootMidi);
   const capa = dynamicLabel(part.sample);
   return capa === undefined ? `${entry.name} ${nota}` : `${entry.name} ${nota} ${capa}`;
 }
@@ -726,9 +727,16 @@ export async function addAudioClips(
   entries: readonly SoundEntry[],
   trackId: Id,
   startBeat: number,
+  setup: readonly Command[] = [],
 ): Promise<void> {
   if (entries.length === 0) return;
-  const target = store.project.playlistTracks[trackId];
+  // `setup` (crear o renombrar la pista, ver `planBeatImport`) va DENTRO del
+  // mismo dispatch que los clips: un solo deshacer para «poner el loop». Si
+  // crea la pista de destino, esa pista todavía no está en el proyecto.
+  const pendingTrack = setup.find(
+    (c): c is Extract<Command, { type: 'addPlaylistTrack' }> => c.type === 'addPlaylistTrack' && c.track.id === trackId,
+  )?.track;
+  const target = store.project.playlistTracks[trackId] ?? pendingTrack;
   if (!target) throw new Error('La pista de destino ya no existe.');
   const arrangementId = target.arrangementId;
   const session = soundLoadSession();
@@ -742,7 +750,7 @@ export async function addAudioClips(
       durations.push(await realDuration(part.sample.durationSec, part.id, part.bytes, loadSession));
       loadSession.check();
     }
-    const current = store.project.playlistTracks[trackId];
+    const current = store.project.playlistTracks[trackId] ?? pendingTrack;
     if (!current || current.arrangementId !== arrangementId || !store.project.arrangements[arrangementId]) {
       throw new Error('La pista o el arreglo de destino ya no existe.');
     }
@@ -774,7 +782,7 @@ export async function addAudioClips(
         ? `Colocar audio "${entries[0]!.name}"`
         : `Colocar ${entries.length} audios`;
     commands.push({ type: 'addClips', clips });
-    const currentCommands = commands.filter(keepNewRegistration);
+    const currentCommands = [...setup, ...commands.filter(keepNewRegistration)];
     store.dispatch(
       currentCommands.length === 1 ? currentCommands[0]! : { type: 'batch', label, commands: currentCommands },
       { label },
@@ -802,6 +810,23 @@ export async function addAudioClips(
       // El cuadre es opcional: un fallo aquí nunca deshace el clip colocado.
     });
   }
+}
+
+/**
+ * Doble clic en un loop del Navegador: a la Playlist, en el cursor, por la
+ * MISMA tubería que soltarlo allí (`addAudioClips` → `handlePlacedAudio`), así
+ * que se cuadra igual que al arrastrarlo. Dónde cae lo decide
+ * `planBeatImport`, como en Archivo → Importar audio: con la playlist vacía,
+ * compás 1 de la pista «Beat»; si no, el cursor en una pista libre. Pista y
+ * clip entran en un solo deshacer. Deja la Playlist abierta para que se vea.
+ */
+export async function placeInPlaylist(entry: SoundEntry): Promise<void> {
+  const ui = useUiStore.getState();
+  // El cursor de la canción; en modo patrón el de la playlist no se ve.
+  const caret = ui.playMode === 'song' ? ui.positionBeats : 0;
+  const plan = planBeatImport(store.project, caret);
+  await addAudioClips([entry], plan.trackId, plan.startBeat, plan.setup);
+  useUiStore.getState().openWindow('playlist');
 }
 
 /**

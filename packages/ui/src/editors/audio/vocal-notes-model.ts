@@ -13,7 +13,7 @@
  * vive aquí y se prueba en `test/vocal-notes-model.test.ts`.
  */
 
-import { midiToNote, type TunedNote } from '@orbit/core';
+import { midiNoteName, type TunedNote } from '@orbit/core';
 
 /** Curva de tono en cents MIDI (6900 = La 440). `NaN` = frame sin voz. */
 export interface PitchCurve {
@@ -213,12 +213,12 @@ export function describeSung(detectedCents: number): string {
   const key = Math.round(detectedCents / 100);
   const off = Math.round(detectedCents - key * 100);
   const sign = off > 0 ? '+' : off < 0 ? '−' : '±';
-  return `${midiToNote(key)} (${sign}${Math.abs(off)} ¢)`;
+  return `${midiNoteName(key)} (${sign}${Math.abs(off)} ¢)`;
 }
 
-/** Nombre de la nota destino («A3»), en la convención del Piano Roll. */
+/** Nombre de la nota destino («La3»), en la convención del Piano Roll. */
 export function targetName(key: number): string {
-  return midiToNote(key);
+  return midiNoteName(key);
 }
 
 // ── Curva en pantalla ────────────────────────────────────────────────────────
@@ -325,4 +325,113 @@ export function tuneNoteMergeKey(
   patch: { targetKey?: number; bypass?: boolean; locked?: boolean },
 ): string {
   return `tune:${clipId}:${noteId}:${patch.bypass !== undefined ? 'bypass' : 'key'}`;
+}
+
+// ── Vista previa: qué va a corregir, antes de aplicar ────────────────────────
+
+/** Una nota más corta que esto no se propone (es un ataque o un ruido). */
+const PREVIEW_MIN_NOTE_SEC = 0.08;
+/** Frames seguidos en otro semitono que hacen falta para cambiar de nota. */
+const PREVIEW_HOLD_FRAMES = 3;
+/** Tope de notas de la vista previa (`MAX_TUNED_NOTES` del modelo, en pequeño). */
+const PREVIEW_MAX_NOTES = 2000;
+
+/** La nota MIDI de la escala más cercana a `cents` (sin escala, la cromática). */
+export function nearestScaleKey(cents: number, scalePcs?: readonly number[] | null): number {
+  const base = Math.round(cents / 100);
+  if (!scalePcs || scalePcs.length === 0) return Math.max(0, Math.min(127, base));
+  let best = base;
+  let bestDist = Infinity;
+  for (let d = -6; d <= 6; d++) {
+    const k = base + d;
+    if (k < 0 || k > 127) continue;
+    if (!scalePcs.includes(((k % 12) + 12) % 12)) continue;
+    const dist = Math.abs(k * 100 - cents);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = k;
+    }
+  }
+  return Math.max(0, Math.min(127, best));
+}
+
+function median(values: number[]): number {
+  values.sort((a, b) => a - b);
+  const mid = values.length >> 1;
+  return values.length % 2 ? values[mid]! : (values[mid - 1]! + values[mid]!) / 2;
+}
+
+/**
+ * Las notas que se ven ANTES de afinar: la curva de la toma partida en notas
+ * (un tramo con voz que se queda en el mismo semitono; un cambio cuenta cuando
+ * dura `PREVIEW_HOLD_FRAMES`) y, para cada una, su destino en la escala de la
+ * tonalidad que se va a usar. Es una vista previa: «Aplicar» elige los destinos
+ * también con los acordes del tema, así que alguna nota puede caer en otra
+ * vecina; lo que se ve aquí es la escala, que es lo que manda casi siempre.
+ */
+export function previewTuneNotes(
+  curve: PitchCurve,
+  scalePcs?: readonly number[] | null,
+): TunedNote[] {
+  const notes: TunedNote[] = [];
+  let startFrame = -1;
+  let semitone = 0;
+  let pending = 0;
+  let frames: number[] = [];
+  const close = (endFrame: number) => {
+    if (startFrame < 0 || frames.length === 0) return;
+    const start = curveTime(curve, startFrame);
+    const end = curveTime(curve, endFrame);
+    if (end - start >= PREVIEW_MIN_NOTE_SEC && notes.length < PREVIEW_MAX_NOTES) {
+      const detected = median(frames.slice());
+      notes.push({
+        id: `vista-${notes.length}`,
+        start,
+        end,
+        detectedCents: detected,
+        targetKey: nearestScaleKey(detected, scalePcs),
+      });
+    }
+    startFrame = -1;
+    frames = [];
+    pending = 0;
+  };
+  for (let i = 0; i < curve.cents.length; i++) {
+    const c = curve.cents[i]!;
+    if (!Number.isFinite(c)) {
+      close(i);
+      continue;
+    }
+    const st = Math.round(c / 100);
+    if (startFrame < 0) {
+      startFrame = i;
+      semitone = st;
+      frames = [c];
+      continue;
+    }
+    if (st === semitone) {
+      pending = 0;
+      frames.push(c);
+      continue;
+    }
+    pending++;
+    if (pending >= PREVIEW_HOLD_FRAMES) {
+      // El cambio se sostuvo: la nota anterior acaba donde empezó el cambio.
+      const changeAt = i - pending + 1;
+      const kept = frames.length - (pending - 1);
+      frames = frames.slice(0, Math.max(1, kept));
+      close(changeAt);
+      startFrame = changeAt;
+      semitone = st;
+      frames = [];
+      for (let j = changeAt; j <= i; j++) {
+        const cj = curve.cents[j]!;
+        if (Number.isFinite(cj)) frames.push(cj);
+      }
+    } else {
+      frames.push(c);
+    }
+  }
+  close(curve.cents.length);
+  return notes;
 }

@@ -15,17 +15,23 @@
  * «Afinar al tema» vive en su panel (`TunePanel.tsx`) y su vista de notas
  * (`VocalNotesView.tsx`); se abre con el botón de la barra o desde el menú
  * Audio / la paleta (`state/flow-tune.ts`, que pide el panel al frente por
- * `useTuneFlowStore`). Nada de afinar corre en el hilo de UI.
+ * `useTuneFlowStore`). Nada de afinar corre en el hilo de UI. Al abrir el
+ * panel sobre una toma sin afinar, la vista de notas sale en VISTA PREVIA: qué
+ * va a corregir, antes de pulsar «Aplicar».
+ *
+ * En una toma de voz (`isVocalTake`) no se ofrece cambiar el tempo del tema por
+ * el que «detectó» en la voz: el pulso de una voz no es el tempo.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { newId, vocalTuneOf, type Clip, type Command, type SampleRef } from '@orbit/core';
+import { newId, vocalTuneOf, type Clip, type Command, type ProjectKey, type SampleRef } from '@orbit/core';
 import { detectTransients } from '@orbit/engine';
 import {
   analyzeSampleRef,
   confidenceLabel,
   formatBpm,
   retimedLengthBeats,
+  summaryKeyName,
   tempoToApply,
   useAudioAnalysisError,
   useAudioAnalysisFor,
@@ -42,10 +48,15 @@ import { Knob } from '../../widgets/Knob';
 import { naturalRatePieces, trimAudioWindow, trimStartShift } from '../clip-slice';
 import { createAudioEditActions, type AudioChannels as Channels } from './audio-edit-actions';
 import { clearEditorPcm, loadSampleChannels } from './audio-pcm';
-import { joinPitch, PITCH_SEMITONES_MAX, pitchLabel, splitPitch } from './tune-panel-model';
+import { isVocalTake, joinPitch, PITCH_SEMITONES_MAX, pitchLabel, splitPitch } from './tune-panel-model';
 import { TunePanel } from './TunePanel';
 import { VocalNotesView } from './VocalNotesView';
 import './audio-editor.css';
+
+/** Misma tonalidad (raíz + escala)? Una deducida llega como objeto nuevo. */
+function sameKey(a: ProjectKey | null, b: ProjectKey | null): boolean {
+  return a === b || (!!a && !!b && a.root === b.root && a.scale === b.scale);
+}
 
 /** Distancia al asa de recorte que cuenta como "quiero estirar", en px. */
 const TRIM_EDGE_PX = 8;
@@ -119,12 +130,32 @@ export function AudioEditor() {
   const [tuneOpen, setTuneOpen] = useState(false);
   const [notesShown, setNotesShown] = useState(false);
   const [notesDirty, setNotesDirty] = useState(false);
+  /** La tonalidad con la que afinaría el panel (la usa la vista previa de notas). */
+  const [previewKey, setPreviewKey] = useState<ProjectKey | null>(null);
+  const onKeyInUse = useCallback(
+    (key: ProjectKey | null) => setPreviewKey((prev) => (sameKey(prev, key) ? prev : key)),
+    [],
+  );
   const tuneRequest = useTuneFlowStore((s) => s.request);
+
+  /**
+   * Abre (o cierra) el panel de afinar. Sobre una toma sin afinar abre ya con
+   * la vista previa de lo que va a corregir en lugar de la onda.
+   */
+  const openTune = useCallback(
+    (open: boolean) => {
+      setTuneOpen(open);
+      if (open && audioClipId && !vocalTuneOf(store.project, audioClipId)) setNotesShown(true);
+    },
+    [audioClipId],
+  );
 
   // «Afinar al tema…» del menú Audio o de la paleta: panel al frente.
   useEffect(() => {
     if (tuneRequest && tuneRequest.clipId === audioClipId) {
       setTuneOpen(true);
+      // Sin afinar todavía: abre con la vista previa de lo que va a corregir.
+      if (!vocalTuneOf(store.project, tuneRequest.clipId)) setNotesShown(true);
       // Atendida: volver a este clip más tarde no reabre el panel solo.
       useTuneFlowStore.setState({ request: null });
     }
@@ -503,6 +534,11 @@ export function AudioEditor() {
   const keyConf = confidenceLabel(analysis?.keyConfidence);
   const bpmInUse =
     analysis?.bpm !== undefined && Math.abs(project.tempo - tempoToApply(analysis.bpm)) < 0.05;
+  // Una toma de voz no marca el tempo del tema: ni el BPM ni sus botones.
+  const showTempo = !isVocalTake(project, clip);
+  const pcmReady = !!channels && loadedSample === sample;
+  const notesMode: 'edit' | 'preview' | null =
+    !tuneOpen || !notesShown ? null : tune ? 'edit' : pcmReady && channels ? 'preview' : null;
 
   return (
     <div className="audio-editor">
@@ -589,7 +625,7 @@ export function AudioEditor() {
         <button
           className={`tbtn${tuneOpen ? ' active' : ''}`}
           title="Afinar al tema: lee la tonalidad y los acordes del proyecto y lleva cada nota de la voz a la que encaja"
-          onClick={() => setTuneOpen((v) => !v)}
+          onClick={() => openTune(!tuneOpen)}
         >
           Afinar al tema
         </button>
@@ -607,15 +643,15 @@ export function AudioEditor() {
         )}
         {!analysisPending && analysis && (
           <>
-            {analysis.bpm !== undefined && (
+            {showTempo && analysis.bpm !== undefined && (
               <span className="ae-fact">
                 <b>{formatBpm(analysis.bpm)}</b> BPM
                 {bpmConf && <span className="ae-conf">{bpmConf}</span>}
               </span>
             )}
-            {analysis.keyName && (
+            {summaryKeyName(analysis) && (
               <span className="ae-fact">
-                {analysis.keyName}
+                {summaryKeyName(analysis)}
                 {analysis.camelot && <span className="ae-badge">{analysis.camelot}</span>}
                 {keyConf && <span className="ae-conf">{keyConf}</span>}
               </span>
@@ -626,10 +662,10 @@ export function AudioEditor() {
                 {analysis.tuningCents} ¢
               </span>
             )}
-            {analysis.bpm === undefined && !analysis.keyName && (
-              <span className="ae-dim">Sin pulso ni tonalidad claros</span>
+            {(!showTempo || analysis.bpm === undefined) && !summaryKeyName(analysis) && (
+              <span className="ae-dim">{showTempo ? 'Sin pulso ni tonalidad claros' : 'Sin tonalidad clara'}</span>
             )}
-            {analysis.bpm !== undefined && (
+            {showTempo && analysis.bpm !== undefined && (
               <button
                 className="tbtn"
                 disabled={bpmInUse}
@@ -641,7 +677,7 @@ export function AudioEditor() {
                   : `Usar ${formatBpm(analysis.bpm)} BPM`}
               </button>
             )}
-            {(analysis.bpmAlternatives ?? []).map((alt) => {
+            {(showTempo ? (analysis.bpmAlternatives ?? []) : []).map((alt) => {
               const detected = analysis.bpm!;
               const altLabel =
                 alt < detected * 0.75
@@ -676,15 +712,19 @@ export function AudioEditor() {
           ready={!!channels && loadedSample === sample}
           editActions={editActions}
           busy={busy}
-          notesShown={notesShown && !!tune}
-          onToggleNotes={() => setNotesShown((v) => !v)}
+          notesShown={notesMode !== null}
+          onToggleNotes={() => setNotesShown(notesMode === null)}
           notesDirty={notesDirty}
           onNotesRendered={() => setNotesDirty(false)}
+          onKeyInUse={onKeyInUse}
         />
       )}
-      {tuneOpen && notesShown && tune && <VocalNotesView tune={tune} onEdited={() => setNotesDirty(true)} />}
+      {notesMode === 'edit' && tune && <VocalNotesView tune={tune} onEdited={() => setNotesDirty(true)} />}
+      {notesMode === 'preview' && channels && (
+        <VocalNotesView preview={{ clipId: clip.id, channels, key: previewKey }} />
+      )}
       {/* Oculta y no desmontada: su ResizeObserver repinta al volver a verse. */}
-      <div className="ae-wave-wrap" ref={wrapRef} hidden={tuneOpen && notesShown && !!tune}>
+      <div className="ae-wave-wrap" ref={wrapRef} hidden={notesMode !== null}>
         <canvas
           ref={canvasRef}
           className="ae-wave"

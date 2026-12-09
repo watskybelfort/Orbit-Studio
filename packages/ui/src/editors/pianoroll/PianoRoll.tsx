@@ -14,7 +14,8 @@ import {
   chordify,
   humanize,
   inScale,
-  midiToNote,
+  KEY_ROOT_NAMES,
+  midiNoteName,
   newId,
   strum,
   type ArpeggiateOptions,
@@ -822,13 +823,13 @@ export function PianoRoll() {
         }
         store.dispatch(
           { type: 'addNotes', patternId: activePatternId, channelId, notes: created },
-          { label: `Acorde ${chordDef.label} en ${midiToNote(key)}` },
+          { label: `Acorde ${chordDef.label} en ${midiNoteName(key)}` },
         );
       } else {
         created.push({ id: newId(), start, duration: lastDuration, key, velocity: 0.8, pan: 0, slide: false });
         store.dispatch(
           { type: 'addNotes', patternId: activePatternId, channelId, notes: created },
-          { label: `Nota ${midiToNote(key)}` },
+          { label: `Nota ${midiNoteName(key)}` },
         );
       }
       setSelection(new Set(created.map((n) => n.id)));
@@ -1621,7 +1622,7 @@ export function PianoRoll() {
             if (channelIndex >= 0) previewNote(channelIndex, k, false);
           }}
         >
-          {semitone === 0 && <span className="pr-key-label">{midiToNote(k)}</span>}
+          {semitone === 0 && <span className="pr-key-label">{midiNoteName(k)}</span>}
         </div>,
       );
     }
@@ -1736,7 +1737,7 @@ export function PianoRoll() {
               title="Escala que se resalta en el teclado y a la que se ajusta el bloqueo. Arranca en la tonalidad del tema; cambiarla aquí es solo para este editor"
             >
               <select value={scaleRoot} onChange={(e) => setScaleRoot(Number(e.target.value))}>
-                {['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].map((n, i) => (
+                {KEY_ROOT_NAMES.map((n, i) => (
                   <option key={n} value={i}>{n}</option>
                 ))}
               </select>

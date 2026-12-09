@@ -9,6 +9,7 @@
  * la gente espera que funcione un panel de chips.
  */
 
+import { keyRootName } from '@orbit/core';
 import { SOUND_CATEGORIES, type SoundCategory, type SoundEntry } from '@orbit/sound-library';
 import { guessMatchKind, type FitLevel, type MatchKey, type MatchProbe } from '../state/auto-match';
 
@@ -209,6 +210,98 @@ export function entryKey(
   const parsed: 'major' | 'minor' | undefined =
     word === '' ? undefined : word.startsWith('may') || word.startsWith('maj') ? 'major' : 'minor';
   return { root, mode: mode ?? parsed ?? fallback };
+}
+
+/**
+ * Cómo se LEE la tonalidad de una entrada (chip del filtro y etiqueta de la
+ * fila): con los nombres de nota de la interfaz. Los packs y el analizador
+ * etiquetan con letra («F#», «Am»); el valor del filtro sigue siendo ese texto,
+ * solo cambia lo que se pinta. Lo que no se entiende se enseña tal cual.
+ */
+export function keyTagLabel(keyRoot: string): string {
+  const m = /^\s*(Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b]?)\s*(menor|mayor|major|maj|minor|min|m)?\s*$/i.exec(keyRoot);
+  if (!m) return keyRoot;
+  const parsed = entryKey(keyRoot, undefined, 'major');
+  if (!parsed) return keyRoot;
+  const word = (m[3] ?? '').toLowerCase();
+  if (word === '') return keyRootName(parsed.root);
+  return `${keyRootName(parsed.root)} ${parsed.mode === 'minor' ? 'menor' : 'mayor'}`;
+}
+
+/**
+ * La tonalidad EN CORTO para la insignia de la fila, a la española de los
+ * cifrados: «Fam», «Lam», «Do#m» para menor; la tónica sola («Fa») para mayor o
+ * cuando el modo no se sabe (un 808 en «F»). El texto largo («Fa menor») queda
+ * en el `title`, con `keyTagLabel`. Lo que no se entiende se enseña tal cual.
+ */
+export function keyBadgeLabel(keyRoot: string): string {
+  const m = /^\s*(Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b]?)\s*(menor|mayor|major|maj|minor|min|m)?\s*$/i.exec(keyRoot);
+  if (!m) return keyRoot;
+  const parsed = entryKey(keyRoot, undefined, 'major');
+  if (!parsed) return keyRoot;
+  const word = (m[3] ?? '').toLowerCase();
+  const name = keyRootName(parsed.root);
+  return word !== '' && parsed.mode === 'minor' ? `${name}m` : name;
+}
+
+/**
+ * Tonalidad escrita en el NOMBRE del archivo, como la etiquetan los packs:
+ * «Trap Loop 140 Fm», «melody_C#min_90», «Bb Maj». La nota va en mayúscula y
+ * suelta (no dentro de otra palabra); «m»/«min»/«minor» la hacen menor y
+ * «maj»/«major», mayor. Sin modo escrito, `mode` queda sin decir. `null` si
+ * el nombre no trae ninguna. Gana la última: los packs la ponen al final.
+ */
+export function keyFromName(name: string): { root: number; mode?: 'major' | 'minor' } | null {
+  const re = /(?:^|[^A-Za-z0-9#])([A-G])([#b]?)[ _-]?(m(?![a-z])|[Mm]in(?:or)?|[Mm]aj(?:or)?)?(?![A-Za-z0-9#])/g;
+  let found: { root: number; mode?: 'major' | 'minor' } | null = null;
+  for (let m = re.exec(name); m !== null; m = re.exec(name)) {
+    const root = ROOTS[`${m[1]!}${m[2] ?? ''}`];
+    if (root === undefined) continue;
+    const word = m[3];
+    found =
+      word === undefined
+        ? { root }
+        : { root, mode: /^[Mm]aj/.test(word) ? 'major' : 'minor' };
+  }
+  return found;
+}
+
+/**
+ * El `keyRoot` de un archivo del usuario CON su modo («F» + menor → «Fm»), para
+ * que la insignia y el chip del filtro digan «Fam» y no «Fa» a secas. El modo
+ * sale del nombre del archivo si nombra la MISMA tónica que midió el análisis
+ * (lo escribió quien hizo el loop); si no, del análisis. Sin ninguno de los
+ * dos, la tónica tal cual. Si `keyRoot` ya trae el modo, no se toca.
+ */
+export function userKeyRoot(keyRoot: string, mode: 'major' | 'minor' | undefined, name: string): string {
+  const m = /^\s*(Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b]?)\s*(menor|mayor|major|maj|minor|min|m)?\s*$/i.exec(keyRoot);
+  if (!m || m[3]) return keyRoot;
+  const parsed = entryKey(keyRoot, undefined, 'major');
+  if (!parsed) return keyRoot;
+  const fromName = keyFromName(name);
+  const resolved = fromName && fromName.root === parsed.root && fromName.mode ? fromName.mode : mode;
+  if (resolved === 'minor') return `${keyRoot.trim()}m`;
+  if (resolved === 'major') return `${keyRoot.trim()} major`;
+  return keyRoot;
+}
+
+/** Por debajo de esto, un BPM estimado no hace loop: un golpe suelto no tiene pulso. */
+const LOOP_MIN_SECONDS = 1.5;
+
+/**
+ * ¿La entrada es un LOOP (va a la Playlist y se cuadra) o un one-shot (va al
+ * Channel Rack como sampler)? Es loop si trae BPM —el manifest solo lo pone en
+ * loops; en un archivo del usuario, el análisis lo estima, y se exige algo de
+ * duración para no tomar por loop un golpe al que se le midió un pulso—, si
+ * está en la categoría de loops, o si su nombre lo dice («Trap Loop 140 Fm»,
+ * «break», «groove»).
+ */
+export function isLoopEntry(entry: Pick<SoundEntry, 'bpm' | 'category' | 'name' | 'durationSec'>): boolean {
+  if (entry.category === 'melodic-loops') return true;
+  if (entry.bpm !== undefined && entry.bpm > 0 && (entry.durationSec <= 0 || entry.durationSec >= LOOP_MIN_SECONDS)) {
+    return true;
+  }
+  return /(?:^|[^a-z])(loops?|break(?:beat)?s?|grooves?)(?![a-z])/i.test(entry.name);
 }
 
 /** Lo que el Navegador sabe de una entrada para `projectFit`, sin volver a medir. */

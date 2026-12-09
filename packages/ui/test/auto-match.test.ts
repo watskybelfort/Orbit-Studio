@@ -14,8 +14,12 @@ import {
   autoMatchCommand,
   autoMatchPatch,
   dbToGain,
+  adoptOfferText,
   guessMatchKind,
+  loopDescription,
   MAX_AUTO_GAIN_DB,
+  matchGainText,
+  matchToastText,
   nearestOctaveBpm,
   planAdoptFromLoop,
   planAutoMatch,
@@ -137,7 +141,7 @@ describe('aritmética del cuadre', () => {
     }
     const melodic = planAutoMatch(project(), loop(140), 'melodic', { projectKey: { root: 0, mode: 'minor' } });
     expect(melodic.semitones).toBe(3);
-    expect(melodic.summary).toContain('+3 st (Am → Cm)');
+    expect(melodic.summary).toContain('+3 st (Lam → Dom)');
   });
 
   it('tonalidad poco clara o proyecto sin tonalidad: el tono no se toca y se dice por qué', () => {
@@ -380,5 +384,35 @@ describe('modo inverso: adoptar el tempo y la tonalidad del loop', () => {
     const plan = planAdoptFromLoop(project(), loop(140), { kind: 'drums' });
     expect(plan.tempo).toBe(140);
     expect(plan.key).toBeNull();
+  });
+});
+
+describe('avisos del cuadre que se entienden', () => {
+  it('la ganancia dice qué hizo: «bajado 8,8 dB para igualar volumen» / «subido …»', () => {
+    expect(matchGainText(-8.8)).toBe('bajado 8,8 dB para igualar volumen');
+    expect(matchGainText(3)).toBe('subido 3,0 dB para igualar volumen');
+    expect(matchGainText(0)).toBe('');
+    // Un loop a -8 LUFS entra en drums a -18: se baja, y el aviso lo dice con palabras.
+    const p = project(124);
+    const plan = planAutoMatch(p, loop(124), 'drums');
+    const text = matchToastText(plan, p);
+    expect(text).toMatch(/^Cuadrado a 124 BPM \(bajado \d+,\d dB para igualar volumen\)$/);
+    expect(text).not.toMatch(/\(-\d/);
+  });
+
+  it('la descripción del loop usa el mismo tempo que la oferta (doble o medio tiempo ya corregido)', () => {
+    // Medido a 45 (medio tiempo) en un proyecto vacío a 120: la oferta es 90.
+    const p = project(120);
+    const summary = loop(45, { bpm: 45 });
+    const adopt = planAdoptFromLoop(p, summary, { kind: 'melodic' });
+    expect(adopt.tempo).toBe(90);
+    expect(adoptOfferText(adopt)).toContain('Usar 90 BPM');
+    expect(loopDescription(summary, adopt.tempo)).toBe('90 BPM · La menor');
+    // Sin corrección se enseña lo medido, como antes.
+    expect(loopDescription(summary)).toBe('45 BPM · La menor');
+    expect(loopDescription(summary, null)).toBe('45 BPM · La menor');
+    // Con material, el tempo del cuadre (`plan.sourceBpm`) es el que se enseña.
+    const plan = planAutoMatch(p, summary, 'melodic');
+    expect(loopDescription(summary, plan.sourceBpm)).toBe('90 BPM · La menor');
   });
 });

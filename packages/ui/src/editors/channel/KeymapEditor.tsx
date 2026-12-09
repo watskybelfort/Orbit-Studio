@@ -14,7 +14,7 @@
 import { useState } from 'react';
 import {
   createKeymapZone,
-  midiToNote,
+  midiNoteName,
   normalizeKeymap,
   normalizeKeymapZone,
   spreadKeymapRanges,
@@ -165,9 +165,9 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
               background: `color-mix(in srgb, ${channel.color} ${45 + (i % 3) * 15}%, transparent)`,
             }}
             onClick={() => setSelected(selected === z.id ? null : z.id)}
-            title={`${project.samples[z.sampleId]?.name ?? z.sampleId} · ${midiToNote(z.keyLow)}–${midiToNote(z.keyHigh)} · raíz ${midiToNote(z.keyRoot)}`}
+            title={`${project.samples[z.sampleId]?.name ?? z.sampleId} · ${midiNoteName(z.keyLow)}–${midiNoteName(z.keyHigh)} · raíz ${midiNoteName(z.keyRoot)}`}
           >
-            <span className="km-zone-label">{midiToNote(z.keyRoot)}</span>
+            <span className="km-zone-label">{midiNoteName(z.keyRoot)}</span>
           </button>
         ))}
         {zones.length === 0 && (
@@ -239,7 +239,7 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
                   value={z.keyLow}
                   onChange={(e) => patchZone(z.id, { keyLow: Number(e.target.value) }, 'rango')}
                 />
-                <em>{midiToNote(z.keyLow)}</em>
+                <em>{midiNoteName(z.keyLow)}</em>
               </label>
               <label className="km-field" title="Tecla más aguda de la zona">
                 <span>Hasta</span>
@@ -250,7 +250,7 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
                   value={z.keyHigh}
                   onChange={(e) => patchZone(z.id, { keyHigh: Number(e.target.value) }, 'rango')}
                 />
-                <em>{midiToNote(z.keyHigh)}</em>
+                <em>{midiNoteName(z.keyHigh)}</em>
               </label>
               <label className="km-field" title="Nota a la que esta muestra suena sin transponer">
                 <span>Raíz</span>
@@ -261,7 +261,7 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
                   value={z.keyRoot}
                   onChange={(e) => patchZone(z.id, { keyRoot: Number(e.target.value) }, 'raíz')}
                 />
-                <em>{midiToNote(z.keyRoot)}</em>
+                <em>{midiNoteName(z.keyRoot)}</em>
               </label>
               <label className="km-field" title="Afinación fina, en semitonos">
                 <span>Afin.</span>

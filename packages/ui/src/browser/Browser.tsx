@@ -52,10 +52,11 @@ import {
   type ProjectFit,
 } from '../state/auto-match';
 import { loadMatchPrefs, setMatchOnDrop, useMatchPrefs } from '../state/flow-match';
-import { toast } from '../state/toasts';
+import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
+import { windowName } from '../shell/window-catalog';
 import { IconSearch } from '../icons';
 import { Knob } from '../widgets/Knob';
-import { addSamplerChannel, previewSound, runSoundLoadAction, setDragEntries } from './sound-actions';
+import { addSamplerChannel, placeInPlaylist, previewSound, runSoundLoadAction, setDragEntries } from './sound-actions';
 import { createPreviewSequence, type PreviewSequence } from './preview-sequence';
 import {
   dragSetFor,
@@ -77,7 +78,11 @@ import {
   entryProbe,
   filterEntries,
   hasActiveFilters,
+  isLoopEntry,
+  keyBadgeLabel,
+  keyTagLabel,
   normalize,
+  userKeyRoot,
   type BrowserFilters,
   type MatchContext,
 } from './filters';
@@ -438,7 +443,9 @@ export function Browser() {
         };
         const a = analysis[f.file];
         if (a?.bpm !== undefined) entry.bpm = a.bpm;
-        if (a?.keyRoot !== undefined) entry.keyRoot = a.keyRoot;
+        // Con su modo («Fm», no «F»): del nombre del archivo si nombra la misma
+        // tónica, si no del análisis. La insignia dice entonces «Fam».
+        if (a?.keyRoot !== undefined) entry.keyRoot = userKeyRoot(a.keyRoot, a.mode, f.name);
         // Con la duración real, soltar el archivo en la playlist crea un clip
         // de la longitud correcta (el escaneo de carpeta no la trae).
         if (a?.durationSec !== undefined) entry.durationSec = a.durationSec;
@@ -675,13 +682,42 @@ export function Browser() {
     }
   };
 
-  // Doble clic: canal sampler nuevo (lógica compartida con el drop del rack).
+  /**
+   * Doble clic (o Intro). Un LOOP va a la Playlist en el cursor y se cuadra
+   * igual que al arrastrarlo (`placeInPlaylist`); meterlo como sampler en el
+   * Channel Rack lo dejaba mudo y sin cuadrar, y parecía que no había pasado
+   * nada. Un one-shot sí va al Channel Rack (lógica compartida con su drop),
+   * y lo dice, con la salida a la Playlist a mano.
+   */
   const addToProject = async (entry: SoundEntry) => {
     setStatus(null);
+    const toPlaylist = (): Promise<void> =>
+      runSoundLoadAction(async (check) => {
+        await ensureAudioReady();
+        check();
+        await placeInPlaylist(entry);
+      }, setStatus);
+    if (isLoopEntry(entry)) {
+      await toPlaylist();
+      return;
+    }
     await runSoundLoadAction(async (check) => {
       await ensureAudioReady();
       check();
       await addSamplerChannel(entry);
+      check();
+      const added = lastLocalUndo(store);
+      toastWithUndo(`«${entry.name}»: añadido al ${windowName('channelRack')}.`, added, `rack:${entry.id}`, [
+        {
+          label: `Llevar a la ${windowName('playlist')}`,
+          // Llevar, no copiar: si el canal recién creado sigue siendo lo
+          // último, se deshace antes de colocarlo como clip.
+          run: () => {
+            if (added?.canUndo()) added.undo();
+            void toPlaylist();
+          },
+        },
+      ]);
     }, setStatus);
   };
 
@@ -753,8 +789,8 @@ export function Browser() {
           );
         })()}
         {entry.keyRoot !== undefined && (
-          <span className="browser-badge" title={`Tonalidad ${entry.keyRoot}`}>
-            {entry.keyRoot}
+          <span className="browser-badge" title={`Tonalidad: ${keyTagLabel(entry.keyRoot)}`}>
+            {keyBadgeLabel(entry.keyRoot)}
           </span>
         )}
         {entry.bpm !== undefined && (
@@ -1316,6 +1352,7 @@ export function Browser() {
                 label="Tonalidad"
                 values={facets.keys}
                 selected={filters.keys}
+                labelOf={keyTagLabel}
                 onToggle={(k) => patchFilters({ keys: toggleIn(filters.keys, k) })}
               />
             )}

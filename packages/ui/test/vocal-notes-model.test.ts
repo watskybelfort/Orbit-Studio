@@ -101,9 +101,9 @@ describe('clic y arrastre', () => {
   });
 
   it('lo cantado se dice con su desvío', () => {
-    expect(describeSung(6235)).toBe('D5 (+35 ¢)');
-    expect(describeSung(6475)).toBe('F5 (−25 ¢)');
-    expect(describeSung(6000)).toBe('C5 (±0 ¢)');
+    expect(describeSung(6235)).toBe('Re5 (+35 ¢)');
+    expect(describeSung(6475)).toBe('Fa5 (−25 ¢)');
+    expect(describeSung(6000)).toBe('Do5 (±0 ¢)');
   });
 });
 

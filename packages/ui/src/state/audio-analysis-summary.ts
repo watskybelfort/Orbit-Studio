@@ -13,7 +13,7 @@
  * probar las reglas de presentación y de aplicación sin montar un navegador.
  */
 
-import type { SampleRef } from '@orbit/core';
+import { spanishKeyName, type SampleRef } from '@orbit/core';
 import type { AudioAnalysis, KeyMode } from '@orbit/engine';
 
 /** Confianza a partir de la cual el dato se puede dar por bueno sin matices. */
@@ -40,7 +40,10 @@ export interface AnalysisSummary {
   /** Clase de altura de la tónica, 0 = Do. */
   keyRoot?: number;
   keyMode?: KeyMode;
-  /** Etiqueta legible, ej. "F# menor". */
+  /**
+   * Etiqueta legible, ej. "Fa# menor". Los análisis guardados antes de unificar
+   * la notación la traen con letra ("F# menor"): para enseñarla, `summaryKeyName`.
+   */
   keyName?: string;
   /** Notación Camelot, ej. "11A". */
   camelot?: string;
@@ -93,7 +96,7 @@ export function formatBpm(bpm: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-/** "F# menor" → "F#m"; "Do mayor" → "Do". Para la tira del clip. */
+/** "Fa# menor" → "Fa#m"; "Do mayor" → "Do". Para la tira del clip. */
 export function compactKeyName(name: string): string {
   return name.replace(/\s+menor$/u, 'm').replace(/\s+mayor$/u, '');
 }
@@ -169,7 +172,7 @@ export function summarizeAnalysis(result: AudioAnalysis, at = Date.now()): Analy
   if (result.key) {
     summary.keyRoot = result.key.root;
     summary.keyMode = result.key.mode;
-    summary.keyName = result.key.name;
+    summary.keyName = spanishKeyName(result.key.root, result.key.mode);
     summary.camelot = result.key.camelot;
     summary.keyConfidence = round3(result.key.confidence);
     summary.tuningCents = Math.round(result.key.tuningCents);
@@ -185,21 +188,31 @@ export function confidenceLabel(value: number | undefined): 'alta' | 'media' | '
   return 'baja';
 }
 
-/** Texto corto para la tira del clip: "142.4 · F#m". */
+/**
+ * La tonalidad del análisis como se lee en la interfaz («Fa# menor»). Sale de
+ * la tónica y el modo, no del texto guardado: así un análisis del caché de
+ * antes, que la guardó con letra («F# menor»), se lee igual que uno nuevo.
+ */
+export function summaryKeyName(summary: AnalysisSummary): string | undefined {
+  if (summary.keyRoot !== undefined && summary.keyMode) return spanishKeyName(summary.keyRoot, summary.keyMode);
+  return summary.keyName;
+}
+
+/** Texto corto para la tira del clip: "142.4 · Fa#m". */
 export function analysisBadge(summary: AnalysisSummary): string {
   const parts: string[] = [];
   if (summary.bpm !== undefined) parts.push(formatBpm(summary.bpm));
-  if (summary.keyName) parts.push(compactKeyName(summary.keyName));
+  const key = summaryKeyName(summary);
+  if (key) parts.push(compactKeyName(key));
   return parts.join(' · ');
 }
 
-/** Texto completo para el editor y los avisos: "142.4 BPM · F# menor (11A)". */
+/** Texto completo para el editor y los avisos: "142.4 BPM · Fa# menor (11A)". */
 export function describeAnalysis(summary: AnalysisSummary): string {
   const parts: string[] = [];
   if (summary.bpm !== undefined) parts.push(`${formatBpm(summary.bpm)} BPM`);
-  if (summary.keyName) {
-    parts.push(summary.camelot ? `${summary.keyName} (${summary.camelot})` : summary.keyName);
-  }
+  const key = summaryKeyName(summary);
+  if (key) parts.push(summary.camelot ? `${key} (${summary.camelot})` : key);
   return parts.join(' · ');
 }
 

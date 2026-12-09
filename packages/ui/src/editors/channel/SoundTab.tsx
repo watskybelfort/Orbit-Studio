@@ -17,7 +17,7 @@ import {
   INSTRUMENT_PARAMS,
   MAX_SLICE_POINTS,
   evenSlicePoints,
-  midiToNote,
+  midiNoteName,
   normalizeSlicePoints,
   sliceCount,
   type Channel,
@@ -282,7 +282,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
                   </button>
                 )}
                 <span className="chan-group-sub">
-                  {points.length} trozos · {midiToNote(36)}–{midiToNote(36 + points.length - 1)}
+                  {points.length} trozos · {midiNoteName(36)}–{midiNoteName(36 + points.length - 1)}
                   {hasOwnCuts ? ' · cortes propios' : ' · partes iguales'}
                 </span>
               </div>

@@ -50,7 +50,24 @@ export const TRANSLATED_TERMS: readonly { term: string; es: string }[] = [
   { term: 'Snap', es: 'Rejilla' },
   { term: 'Presets', es: 'Preajustes' },
   { term: 'Layouts', es: 'Organizar' },
+  { term: 'Teleprompter', es: 'Apuntador de letras' },
+  { term: 'Mutear', es: 'Silenciar' },
+  { term: 'Plugins JS', es: 'Mis plugins' },
 ];
+
+/**
+ * Notación de notas: en español en todo lo que se LEE en pantalla —Do, Re, Mi…,
+ * «Re menor», «Do5»—, con una sola fuente en core (`KEY_ROOT_NAMES` y sus
+ * funciones `keyRootName`, `spanishKeyName`, `midiNoteName`). Va también en el
+ * teclado del Piano Roll: solo se rotula el Do de cada octava, y «Do5» cabe de
+ * sobra en sus 64 px, así que no hace falta la letra ni por espacio.
+ *
+ * La letra («C5», «F#m») se queda para lo que es DATO, no lectura: la API de
+ * Claude (`noteToMidi`), los tags de los packs y el texto que se guarda al
+ * analizar audio en versiones antiguas. Cuando uno de esos llega a la pantalla
+ * se traduce al pintarlo (`summaryKeyName`, `keyTagLabel`), sin tocar el dato.
+ */
+export const NOTE_NAMING = 'es' as const;
 
 /**
  * Grupos de sinónimos para buscar. Todo en minúsculas y sin acentos (la paleta
@@ -71,6 +88,8 @@ export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ['enfoque', 'zen', 'compacto'],
   ['organizar', 'layout', 'layouts', 'escritorio', 'distribuir'],
   ['ayuda', 'guia', 'tutorial', 'help'],
+  ['apuntador', 'teleprompter', 'prompter', 'letra', 'lyrics'],
+  ['escenas', 'live', 'directo', 'session', 'pads'],
 ];
 
 /**
