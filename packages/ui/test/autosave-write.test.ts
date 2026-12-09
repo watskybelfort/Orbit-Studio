@@ -222,10 +222,15 @@ describe('BUG024: autosave confirma la escritura antes de avanzar su checkpoint'
     expect(r.mod.useAutosave.getState().error).toBeNull();
   });
 
-  it('el shell muestra el error de autosave aunque no haya oferta de recuperación', () => {
+  it('el error de autosave sin oferta de recuperación va por la cola de avisos, no por el hueco de App', () => {
+    // El error de escritura lo publica autosave.ts con `toast` (clave propia);
+    // App ya no lo repite en su app-notice —salían los dos a la vez—. Con
+    // oferta de recuperación, el motivo sigue en el propio cartel.
     const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-    expect(source).toMatch(/const autosaveNotice = recovery \? null : recoveryError;/);
-    expect(source).toMatch(/bounceBusy \?\? bounceNotice \?\? autosaveNotice \?\? notice/);
-    expect(source).toMatch(/className="app-notice popup" role="status"/);
+    expect(source).not.toMatch(/autosaveNotice/);
+    expect(source).toMatch(/const fileNotice = bounceBusy;/);
+    expect(source).toMatch(/\{recoveryError \?\?/);
+    const autosave = readFileSync(new URL('../src/state/autosave.ts', import.meta.url), 'utf8');
+    expect(autosave).toMatch(/toast\(\{ text: message, kind: 'error', dedupeKey: AUTOSAVE_TOAST_KEY \}\)/);
   });
 });

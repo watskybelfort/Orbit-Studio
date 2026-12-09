@@ -5,12 +5,22 @@ import { TitleBar } from './shell/TitleBar';
 import { MenuBar } from './shell/MenuBar';
 import { AboutDialog } from './shell/AboutDialog';
 import { NameDialogHost } from './shell/NameDialog';
+import { StartDialogHost } from './shell/StartDialog';
+import {
+  START_SCREEN_KEY,
+  START_WAITING_DESKTOP,
+  isProjectEmpty,
+  openStartScreen,
+  parseStartScreenSetting,
+  shouldShowStart,
+} from './shell/start-flow';
 import { OverlayHosts } from './shell/OverlayHosts';
 import { PanelSplitter } from './shell/PanelSplitter';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { Transport } from './shell/Transport';
 import { Workspace } from './shell/Workspace';
 import { StudioNavigation } from './shell/StudioNavigation';
+import { PANEL_NAMES } from './shell/window-catalog';
 import { RouteCableOverlay } from './shell/RouteCableOverlay';
 import { Browser } from './browser';
 import { ClaudePanel } from './claude/ClaudePanel';
@@ -42,10 +52,14 @@ import { initClaudeBridge } from './state/claude';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
 import { CommandPalette, loadRecentCommands } from './palette';
-import { registerDefaultCommands } from './palette/default-commands';
+import { applyPresetUnfocused, registerDefaultCommands } from './palette/default-commands';
+import { registerTuneFlow } from './state/flow-tune';
+import { registerMatchFlow } from './state/flow-match';
+import { toast } from './state/toasts';
+import { store } from './state/app';
 import { openRecentProject, refreshRecents, saveProject, useProjectFile } from './state/project-file';
 import { createSaveAndCloseRunner } from './state/save-and-close';
-import { dismissBounceRecovery, useBounceStore } from './state/bounce';
+import { useBounceStore } from './state/bounce';
 import { dismissCaptureRecovery, useTrackCapture } from './state/track-capture';
 import { dismissRecorderError, dismissRecorderNotice, dismissRecorderRecovery, useRecorderStore } from './state/recorder';
 import { checkRecordingRecovery, discardInterruptedTake, recoverInterruptedTake, useTakeRecovery } from './state/recording-recovery';
@@ -60,6 +74,33 @@ import './theme/native.css';
 // Shell raíz: tema persistido, barra de título, toolbar (menús + transporte),
 // browser lateral, workspace con ventanas internas y panel de Claude.
 
+/**
+ * Pantalla de inicio con una sola ventana principal detrás (la Playlist): el
+ * primer arranque enseñaba Playlist, Mixer y Separar stems uno encima de otro.
+ */
+function showStartScreen(): void {
+  applyPresetUnfocused(START_WAITING_DESKTOP);
+  openStartScreen();
+}
+
+/**
+ * Tras Descartar un cartel de Recuperar (el autosave o la toma interrumpida):
+ * se arranca como si no hubiera habido nada, con la pantalla de inicio si está
+ * encendida, pero solo cuando ya no queda NINGÚN cartel de recuperar a la
+ * vista y el proyecto sigue vacío.
+ */
+function showStartAfterDiscard(otherRecoveryPending: boolean): void {
+  if (otherRecoveryPending) return;
+  void window.orbit?.settings
+    .get()
+    .then((settings) => {
+      if (!parseStartScreenSetting(settings[START_SCREEN_KEY])) return;
+      if (useTakeRecovery.getState().offer !== null || !isProjectEmpty(store.project)) return;
+      showStartScreen();
+    })
+    .catch(() => undefined);
+}
+
 export function App() {
   const trafficLights = useUiStore((s) => s.trafficLights);
   const browserOpen = useUiStore((s) => s.browserOpen);
@@ -67,16 +108,12 @@ export function App() {
   const compact = useUiStore((s) => s.compact);
   const aboutOpen = useUiStore((s) => s.aboutOpen);
   const shortcutsOpen = useUiStore((s) => s.shortcutsOpen);
-  const notice = useProjectFile((s) => s.notice);
   const projectPath = useProjectFile((s) => s.path);
   const dirty = useAutosave((s) => s.dirty);
   const project = useProject();
   const bounceBusy = useBounceStore((s) => s.busy);
-  const bounceNotice = useBounceStore((s) => s.notice);
-  const bounceRecovery = useBounceStore((s) => s.recoveryNotice);
   const [recovery, setRecovery] = useState<RecoveryOffer | null>(null);
   const recoveryError = useAutosave((s) => s.error);
-  const autosaveNotice = recovery ? null : recoveryError;
   const captureRecovery = useTrackCapture((s) => s.recoveryNotice);
   const recorderRecovery = useRecorderStore((s) => s.recoveryNotice);
   const recorderNotice = useRecorderStore((s) => s.notice);
@@ -85,7 +122,9 @@ export function App() {
   const takeBusy = useTakeRecovery((s) => s.busy);
   const takeError = useTakeRecovery((s) => s.error);
   const audioEditRecovery = useAudioEditStore((s) => s.recoveryNotice);
-  const fileNotice = bounceBusy ?? bounceNotice ?? autosaveNotice ?? notice;
+  // Los avisos de archivo, autosave y consolidar ya van por la cola de avisos
+  // (OverlayHosts): aquí solo queda el «consolidando…», que bloquea el hilo.
+  const fileNotice = bounceBusy;
   const updateAvailable = useUpdateCheck((s) => s.available);
   const updateRelease = useUpdateCheck((s) => s.release);
 
@@ -112,7 +151,9 @@ export function App() {
     // ventana aún oculta la animación podía quedarse a medias (cajas
     // translúcidas «a medio pintar» al reabrir).
     document.documentElement.dataset['restoring'] = '';
-    void loadPanelWidths()
+    // La pantalla de inicio espera a que el escritorio esté restaurado: deja
+    // DETRÁS una sola ventana principal, y no puede pisarla la memoria.
+    const workspaceReady = loadPanelWidths()
       .then(() => whenWindowSettled())
       .then(() => initWorkspaceMemory())
       .finally(() => {
@@ -122,6 +163,17 @@ export function App() {
         });
       });
     registerDefaultCommands();
+    // Acciones del flujo (menús Audio y Mezcla, y la paleta): afinar al tema,
+    // cuadrar al proyecto, voz por encima del beat y master a -14 LUFS.
+    registerTuneFlow();
+    registerMatchFlow();
+    // Puente para quien aún escribe `useBounceStore.notice` a mano (el aviso
+    // de AutomationEditor): sale por la cola como los demás.
+    const offLegacyNotice = useBounceStore.subscribe((state, prev) => {
+      if (state.notice && state.notice !== prev.notice) {
+        toast({ text: state.notice, kind: 'info', dedupeKey: 'legacy-bounce-notice' });
+      }
+    });
     void loadRecentCommands();
     // Los recientes se piden una vez al arrancar; a partir de ahí los refresca
     // cada abrir/guardar (la lista la mantiene el main).
@@ -148,12 +200,20 @@ export function App() {
       if (!alive) return;
       if (decision.kind === 'open') await openRecentProject(decision.path);
       else if (decision.kind === 'missing') {
-        const notice = missingProjectNotice(decision.name);
-        useProjectFile.setState({ notice });
-        setTimeout(() => {
-          if (useProjectFile.getState().notice === notice) useProjectFile.setState({ notice: null });
-        }, 6000);
+        toast({ text: missingProjectNotice(decision.name), kind: 'warning', dedupeKey: 'startup-missing' });
       }
+      // Pantalla de inicio: solo arrancando vacío (ni con el último proyecto
+      // reabierto ni encima del cartel de Recuperar), y cuando el escritorio
+      // ya está restaurado.
+      const show = shouldShowStart({
+        decision: decision.kind,
+        enabled: parseStartScreenSetting(settings[START_SCREEN_KEY]),
+        projectIsEmpty: isProjectEmpty(store.project),
+      });
+      if (!show) return;
+      await workspaceReady.catch(() => undefined);
+      if (!alive || !isProjectEmpty(store.project)) return;
+      showStartScreen();
     });
     // Aviso de versión nueva: sin red desde aquí (CSP), la consulta la hace
     // el main y esto solo decide si toca preguntarle y si toca enseñar el
@@ -213,6 +273,7 @@ export function App() {
     window.addEventListener('pagehide', flushOnLeave);
     return () => {
       alive = false;
+      offLegacyNotice();
       offSaveAndClose?.();
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('pagehide', flushOnLeave);
@@ -240,7 +301,7 @@ export function App() {
             al salir del modo vuelven solos tal y como estaban. */}
         {browserOpen && !compact && (
           <aside className="sidebar">
-            <div className="sidebar-header">Biblioteca de sonidos</div>
+            <div className="sidebar-header" title={PANEL_NAMES.browser.purpose}>{PANEL_NAMES.browser.name}</div>
             <Browser />
             <PanelSplitter side="browser" />
           </aside>
@@ -270,6 +331,7 @@ export function App() {
           nombre por promesa y este diálogo lo pinta (top layer del <dialog>). */}
       <NameDialogHost />
       <OverlayHosts />
+      <StartDialogHost />
       {aboutOpen && <AboutDialog />}
       {shortcutsOpen && <ShortcutsDialog />}
       {/*
@@ -318,9 +380,9 @@ export function App() {
         </div>
       )}
       {/* Consolidar bloquea el hilo mientras renderiza: el aviso manda. */}
-      {(fileNotice ?? captureRecovery ?? recorderError ?? recorderNotice ?? recorderRecovery ?? bounceRecovery ?? audioEditRecovery) && (
+      {(fileNotice ?? captureRecovery ?? recorderError ?? recorderNotice ?? recorderRecovery ?? audioEditRecovery) && (
         <div className="app-notice popup" role="status" style={{ maxWidth: 'min(680px, calc(100vw / var(--ui-scale, 1) - 32px))', width: 'max-content', overflowWrap: 'anywhere' }}>
-          {fileNotice ?? captureRecovery ?? recorderError ?? recorderNotice ?? recorderRecovery ?? bounceRecovery ?? audioEditRecovery}
+          {fileNotice ?? captureRecovery ?? recorderError ?? recorderNotice ?? recorderRecovery ?? audioEditRecovery}
           {!fileNotice && captureRecovery && (
             <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissCaptureRecovery} aria-label="Cerrar aviso de captura">
               Entendido
@@ -341,12 +403,7 @@ export function App() {
               Entendido
             </button>
           )}
-          {!fileNotice && !captureRecovery && !recorderError && !recorderNotice && !recorderRecovery && bounceRecovery && (
-            <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissBounceRecovery} aria-label="Cerrar aviso de consolidación">
-              Entendido
-            </button>
-          )}
-          {!fileNotice && !captureRecovery && !recorderError && !recorderNotice && !recorderRecovery && !bounceRecovery && audioEditRecovery && (
+          {!fileNotice && !captureRecovery && !recorderError && !recorderNotice && !recorderRecovery && audioEditRecovery && (
             <button className="tbtn" style={{ marginLeft: 8, pointerEvents: 'auto' }} onClick={dismissAudioEditRecovery} aria-label="Cerrar aviso de edición de audio">
               Entendido
             </button>
@@ -382,6 +439,10 @@ export function App() {
             onClick={() => {
               discardRecovery();
               setRecovery(null);
+              // Descartado lo de la sesión anterior, se arranca como si no
+              // hubiera habido nada: la pantalla de inicio, si está encendida
+              // (y si no queda el cartel de la toma interrumpida).
+              showStartAfterDiscard(false);
             }}
           >
             Descartar
@@ -407,7 +468,12 @@ export function App() {
             <button
               className="recovery-btn"
               disabled={takeBusy}
-              onClick={() => void discardInterruptedTake()}
+              onClick={() => {
+                // Igual que Descartar del autosave: sin nada más que recuperar,
+                // la pantalla de inicio.
+                const autosavePending = recovery !== null;
+                void discardInterruptedTake().then(() => showStartAfterDiscard(autosavePending));
+              }}
             >
               Descartar
             </button>

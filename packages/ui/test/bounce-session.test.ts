@@ -259,8 +259,11 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
     r.bounce.notifyBanner('Otro aviso de B');
     r.bounce.dismissBounceRecovery();
     expect(r.bounceView()).toMatchObject({ recoveryNotice: null, notice: 'Otro aviso de B' });
+    // El WAV conservado es un toast fijo (BOUNCE_RECOVERY_TOAST): App ya no
+    // pinta recoveryNotice ni su botón en el hueco viejo.
     const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('useBounceStore((s) => s.recoveryNotice)');
-    expect(source).toContain('onClick={dismissBounceRecovery}');
+    expect(source).not.toContain('useBounceStore((s) => s.recoveryNotice)');
+    expect(source).not.toContain('dismissBounceRecovery');
+    expect(source).not.toContain('useBounceStore((s) => s.notice)');
   });
 });
