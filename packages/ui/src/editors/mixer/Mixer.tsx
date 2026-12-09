@@ -2,14 +2,16 @@
  * Mixer estilo FL Studio.
  *
  * Izquierda: fila horizontal scrolleable de strips (índice 0 = Master).
- * Derecha: panel fijo (300px) con la cadena de 10 slots de efectos de la
- * pista seleccionada.
+ * Derecha: panel (220–300 px, cede ancho con la ventana estrecha y se pliega
+ * con su botón ›) con la cadena de 10 slots de efectos de la pista
+ * seleccionada.
  *
  * Interacciones:
  * - Clic en un strip: seleccionar. Doble clic en el nombre: renombrar.
  * - Ctrl+clic en otro strip: alterna un SEND de la pista seleccionada (0.7).
  * - Clic derecho en otro strip: menú "Enrutar aquí" (cambia routeTo).
- * - Cadena: "+" inserta efecto; clic en el nombre expande su editor inline
+ * - Cadena: "+" inserta efecto (por familias y con buscador, `EffectMenu`);
+ *   clic en el nombre expande su editor inline
  *   con perillas generadas desde EFFECT_PARAMS.
  *
  * Toda mutación pasa por store.dispatch (bus de comandos); las ráfagas de
@@ -31,7 +33,6 @@ import {
   SEND_TAPS,
   SEND_TAP_LABELS,
   busTracks,
-  defaultEffectParams,
   describeSend,
   resolveSend,
   sendIsShaped,
@@ -57,9 +58,12 @@ import { toggleTrackCapture, useTrackCapture } from '../../state/track-capture';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { applyVoiceOverBeat } from '../../state/flow-match';
-import { toast } from '../../state/toasts';
+import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { insertIdentity, type InsertIdentity } from './insert-identity';
-import { VOCAL_STYLES, vocalChainCommand, vocalChainPlan, type VocalStyle } from './vocal-chain';
+import { insertEffectParams, VOCAL_STYLES, vocalChainCommand, vocalChainPlan, type VocalStyle } from './vocal-chain';
+import { EffectMenu } from './EffectMenu';
+import { isVoiceName } from './effect-groups';
+import { readBeatKey } from '../../state/flow-tune';
 import { freqToBin, SpectrumAnalyzer, SPECTRUM_DB_FLOOR } from '../../scope/spectrum';
 import { Fader } from '../../widgets/Fader';
 import { Knob } from '../../widgets/Knob';
@@ -67,9 +71,9 @@ import { LevelMeter } from '../../widgets/LevelMeter';
 import { MenuPortal } from '../../widgets/MenuPortal';
 import './mixer.css';
 
-// Efectos nativos insertables; los slots 'plugin' se insertan desde la sección
-// "Plugins JS" del menú con su pluginId (no como kind suelto).
-const EFFECT_KINDS = (Object.keys(EFFECT_LABELS) as EffectKind[]).filter((k) => k !== 'plugin');
+// Los efectos insertables, por familias y con buscador, los pinta `EffectMenu`
+// (reglas en `effect-groups.ts`); los slots 'plugin' entran desde su sección
+// «Mis plugins» con su pluginId (no como kind suelto).
 const FADER_H = 140;
 const SEND_DEFAULT = 0.7;
 
@@ -121,16 +125,19 @@ function FloatingMenu({
   y,
   anchor,
   onClose,
+  className = 'mixer-menu',
   children,
 }: {
   x: number;
   y: number;
   anchor: Element | null;
   onClose: () => void;
+  /** Clase del marco: la de los menús de lista por defecto. */
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <MenuPortal anchor={anchor} x={x} y={y} onClose={onClose} className="mixer-menu">
+    <MenuPortal anchor={anchor} x={x} y={y} onClose={onClose} className={className}>
       {children}
     </MenuPortal>
   );
@@ -909,12 +916,15 @@ function ChainPanel({
   mixer,
   identity,
   projectKey,
+  onFold,
 }: {
   trackIndex: number;
   track: MixerTrack;
   mixer: MixerTrack[];
   identity: InsertIdentity;
   projectKey: Project['key'];
+  /** Pliega el panel para dejar sitio a los canales (ventana estrecha). */
+  onFold: () => void;
 }) {
   const [expanded, setExpanded] = useState<number | null>(null);
   /** Vista previa de la cadena vocal: el estilo elegido y dónde anclar el panel. */
@@ -962,7 +972,8 @@ function ChainPanel({
         kind,
         enabled: true,
         mix: 1,
-        params: defaultEffectParams(kind),
+        // El Autotune entra en la tonalidad del tema, no en La menor de fábrica.
+        params: insertEffectParams(kind, store.project),
       };
       store.dispatch(
         { type: 'setEffect', trackIndex, slotIndex, slot },
@@ -998,21 +1009,44 @@ function ChainPanel({
   // se enseña qué va a entrar y por qué; insertar es UN paso de undo.
   const vocalPlan = useMemo(() => vocalChainPlan(vocalStyle, { key: projectKey }), [vocalStyle, projectKey]);
   const freeSlots = track.slots.filter((s) => !s).length;
+  /** «Leer del beat» en la vista previa: leyendo, o lo que salió si no salió nada. */
+  const [beatRead, setBeatRead] = useState<{ status: 'leyendo' | 'nada' | 'error'; text?: string } | null>(null);
+  const readKeyFromBeat = useCallback(() => {
+    setBeatRead({ status: 'leyendo' });
+    readBeatKey().then(
+      (r) => setBeatRead(r.key ? null : { status: 'nada' }),
+      (err: unknown) =>
+        setBeatRead({ status: 'error', text: err instanceof Error ? err.message : 'No se pudo leer el beat.' }),
+    );
+  }, []);
   const applyVocalChain = useCallback(() => {
     const command = vocalChainCommand(vocalPlan, { slots: track.slots, name: identity.name }, trackIndex, newId);
     if (!command) {
       toast({ text: `No caben: la cadena vocal necesita ${vocalPlan.items.length} inserts libres.`, kind: 'warning' });
       return;
     }
-    store.dispatch(command, { label: command.type === 'batch' ? command.label : 'Cadena vocal' });
+    const label = command.type === 'batch' ? command.label : 'Cadena vocal';
+    store.dispatch(command, { label });
+    // «Cadena vocal Trap en «Voz» · Deshacer»: un paso de undo, a mano.
+    toastWithUndo(`${label}.`, lastLocalUndo(store), `vocal-chain:${trackIndex}`);
     setVocalMenu(null);
   }, [vocalPlan, track.slots, identity.name, trackIndex]);
 
   return (
     <div className="mixer-chain">
       <div className="mixer-chain-header">
-        <div className="mixer-chain-title" title={identity.name}>
-          {trackIndex === 0 ? 'M' : trackIndex} · {identity.name}
+        <div className="mixer-chain-titlebar">
+          <div className="mixer-chain-title" title={identity.name}>
+            {trackIndex === 0 ? 'M' : trackIndex} · {identity.name}
+          </div>
+          <button
+            className="mixer-chain-fold"
+            title="Plegar el panel de efectos para ver más canales"
+            aria-label="Plegar el panel de efectos"
+            onClick={onFold}
+          >
+            ›
+          </button>
         </div>
         <div className="mixer-chain-route">
           {track.routeTo === null ? 'Salida final' : `→ ${trackLabel(track.routeTo, mixer)}`}
@@ -1068,7 +1102,7 @@ function ChainPanel({
           max={EQ_MAX}
           defaultValue={0}
           size={26}
-          label="Low"
+          label="Graves"
           format={(v) => `${v.toFixed(1)} dB`}
           onChange={(v) => patchTrack({ eqLow: v }, 'EQ de pista: graves', 'eqLow')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqLow' }}
@@ -1079,7 +1113,7 @@ function ChainPanel({
           max={EQ_MAX}
           defaultValue={0}
           size={26}
-          label="Mid"
+          label="Medios"
           format={(v) => `${v.toFixed(1)} dB`}
           onChange={(v) => patchTrack({ eqMid: v }, 'EQ de pista: medios', 'eqMid')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqMid' }}
@@ -1090,7 +1124,7 @@ function ChainPanel({
           max={EQ_MAX}
           defaultValue={0}
           size={26}
-          label="High"
+          label="Agudos"
           format={(v) => `${v.toFixed(1)} dB`}
           onChange={(v) => patchTrack({ eqHigh: v }, 'EQ de pista: agudos', 'eqHigh')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqHigh' }}
@@ -1101,7 +1135,7 @@ function ChainPanel({
           max={2}
           defaultValue={1}
           size={26}
-          label="Width"
+          label="Anchura"
           format={(v) => (v === 0 ? 'Mono' : `${Math.round(v * 100)}%`)}
           onChange={(v) => patchTrack({ stereoWidth: v }, 'Separación estéreo', 'width')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'stereoWidth' }}
@@ -1262,7 +1296,16 @@ function ChainPanel({
         />
       )}
       {vocalMenu && (
-        <FloatingMenu x={vocalMenu.x} y={vocalMenu.y} anchor={vocalMenu.anchor} onClose={() => setVocalMenu(null)}>
+        <FloatingMenu
+          x={vocalMenu.x}
+          y={vocalMenu.y}
+          anchor={vocalMenu.anchor}
+          className="vocal-menu"
+          onClose={() => {
+            setVocalMenu(null);
+            setBeatRead(null);
+          }}
+        >
           <div className="vocal-preview">
             <div className="vocal-preview-styles" role="tablist" aria-label="Estilo de la cadena vocal">
               {VOCAL_STYLES.map((st) => (
@@ -1287,8 +1330,25 @@ function ChainPanel({
               ))}
             </ol>
             {!vocalPlan.keyFromProject && (
-              <div className="vocal-preview-note">
-                El proyecto no tiene tonalidad: el Autotune afina a {vocalPlan.keyLabel}. Cámbiala en sus perillas.
+              <div className="vocal-preview-key">
+                <span className="vocal-preview-note">
+                  {beatRead?.status === 'leyendo'
+                    ? 'Leyendo la tonalidad del beat…'
+                    : beatRead?.status === 'nada'
+                      ? 'El beat no dejó clara la tonalidad: elígela en el transporte y el Autotune la seguirá.'
+                      : beatRead?.status === 'error'
+                        ? beatRead.text
+                        : 'El tema aún no tiene tonalidad: léela del beat para que el Autotune afine a la buena.'}
+                </span>
+                <button
+                  type="button"
+                  className="vocal-chain-btn"
+                  disabled={beatRead?.status === 'leyendo'}
+                  title="Lee la tonalidad de las notas y del audio del beat y la guarda como la del tema (se deshace)"
+                  onClick={readKeyFromBeat}
+                >
+                  Leer del beat
+                </button>
               </div>
             )}
             <div className="vocal-preview-actions">
@@ -1307,49 +1367,35 @@ function ChainPanel({
           x={fxMenu.x}
           y={fxMenu.y}
           anchor={fxMenu.anchor}
+          className="fx-pick-menu"
           onClose={() => setFxMenu(null)}
         >
-          {EFFECT_KINDS.map((kind) => (
-            <button
-              key={kind}
-              className="menu-item"
-              onClick={() => {
-                insert(fxMenu.slot, kind);
-                setFxMenu(null);
-              }}
-            >
-              {EFFECT_LABELS[kind]}
-            </button>
-          ))}
-          <div className="menu-sep" />
-          <div className="fx-menu-title">Plugins JS</div>
-          {plugins.map((p) => (
-            <button
-              key={p.id}
-              className="menu-item"
-              title={`Plugin JS de usuario (${p.id}.js)`}
-              onClick={() => {
-                insertPlugin(fxMenu.slot, p);
-                setFxMenu(null);
-              }}
-            >
-              {p.name}
-            </button>
-          ))}
-          {plugins.length === 0 && (
-            <div className="fx-menu-hint">Pon archivos .js en la carpeta de plugins</div>
-          )}
-          <div className="menu-sep" />
-          <button
-            className="menu-item"
-            onClick={() => {
-              // El ?. doble cubre la web (sin puente) y preloads viejos sin `plugins`.
-              void window.orbit?.plugins?.openFolder();
+          <EffectMenu
+            voice={isVoiceName(identity.name) || isVoiceName(track.name)}
+            plugins={plugins}
+            onInsert={(kind) => {
+              insert(fxMenu.slot, kind);
               setFxMenu(null);
             }}
-          >
-            Abrir carpeta de plugins…
-          </button>
+            onInsertPlugin={(p) => {
+              insertPlugin(fxMenu.slot, p);
+              setFxMenu(null);
+            }}
+            footer={
+              <div className="fx-pick-footer">
+                <button
+                  className="menu-item"
+                  onClick={() => {
+                    // El ?. doble cubre la web (sin puente) y preloads viejos sin `plugins`.
+                    void window.orbit?.plugins?.openFolder();
+                    setFxMenu(null);
+                  }}
+                >
+                  Abrir carpeta de plugins…
+                </button>
+              </div>
+            }
+          />
         </FloatingMenu>
       )}
     </div>
@@ -1368,6 +1414,8 @@ export function Mixer() {
     y: number;
     anchor: Element;
   } | null>(null);
+  /** Panel de efectos plegado a una franja (para ver más canales). */
+  const [chainFolded, setChainFolded] = useState(false);
 
   const mixer = project.mixer;
   /** Pista → carpeta del rack que suma en ella (ver model/groups.ts en core). */
@@ -1451,13 +1499,25 @@ export function Mixer() {
           />
         ))}
       </div>
-      <ChainPanel
-        trackIndex={selIndex}
-        track={selTrack}
-        mixer={mixer}
-        identity={insertIdentity(project, selIndex)}
-        projectKey={project.key}
-      />
+      {chainFolded ? (
+        <button
+          className="mixer-chain-unfold"
+          title="Abrir el panel de efectos de la pista seleccionada"
+          aria-label="Abrir el panel de efectos"
+          onClick={() => setChainFolded(false)}
+        >
+          <span className="mixer-chain-unfold-text">Efectos · {trackLabel(selIndex, mixer)}</span>
+        </button>
+      ) : (
+        <ChainPanel
+          trackIndex={selIndex}
+          track={selTrack}
+          mixer={mixer}
+          identity={insertIdentity(project, selIndex)}
+          projectKey={project.key}
+          onFold={() => setChainFolded(true)}
+        />
+      )}
       {stripMenu && (
         <FloatingMenu
           x={stripMenu.x}

@@ -53,7 +53,7 @@ import {
   projectHasTempoMaterial,
   type MatchOnDrop,
 } from './auto-match';
-import { ACTION_TTL_MS, lastLocalUndo, toast, toastWithUndo } from './toasts';
+import { ACTION_TTL_MS, lastLocalUndo, toast, toastWithUndo, undoAction, type ToastAction } from './toasts';
 import { useUiStore } from './ui';
 
 // ── Preferencia «Cuadrar al soltar» ──────────────────────────────────────────
@@ -164,43 +164,24 @@ function dispatchMatch(target: ClipAudio, category: string | undefined, fromDrop
   store.dispatch(autoMatchCommand(plan, clip, store.project), { label: `Cuadrar «${target.name}» al proyecto` });
   const undo = lastLocalUndo(store);
   const text = `«${target.name}»: ${matchToastText(plan, store.project)}`;
-  toast({
-    text,
-    kind: 'success',
-    dedupeKey: `match:${clip.id}`,
-    ttlMs: ACTION_TTL_MS,
-    action: undo
-      ? {
-          label: 'Deshacer',
-          run: () => {
-            if (!undo.canUndo()) {
-              toast({ text: 'Ya hiciste otros cambios después: usa el historial para volver atrás.', kind: 'warning' });
-              return;
-            }
-            undo.undo();
-            // El que deshace un cuadre automático quizá no lo quería: se le
-            // ofrece apagarlo ahí mismo, sin ir a buscar la preferencia.
-            if (fromDrop) {
-              toast({
-                text: 'Cuadre deshecho.',
-                kind: 'info',
-                ttlMs: ACTION_TTL_MS,
-                action: {
-                  label: 'No cuadrar más',
-                  run: () => {
-                    setMatchOnDrop('nunca');
-                    toast({
-                      text: 'Al soltar audio ya no se cuadra solo. Lo cambias en el Navegador (Al soltar).',
-                      kind: 'info',
-                    });
-                  },
-                },
-              });
-            }
-          },
-        }
-      : null,
-  });
+  // UN aviso: «Cuadrado a 140 BPM y Re menor · Deshacer · No cuadrar más». El
+  // que acaba de ver un cuadre automático quizá no lo quería: apagarlo está ahí
+  // mismo, sin ir a buscar la preferencia ni deshacer antes.
+  const actions: ToastAction[] = [];
+  if (undo) actions.push(undoAction(undo));
+  if (fromDrop) {
+    actions.push({
+      label: 'No cuadrar más',
+      run: () => {
+        setMatchOnDrop('nunca');
+        toast({
+          text: 'Al soltar audio ya no se cuadra solo. Lo cambias en el Navegador (Al soltar).',
+          kind: 'info',
+        });
+      },
+    });
+  }
+  toast({ text, kind: 'success', dedupeKey: `match:${clip.id}`, ttlMs: ACTION_TTL_MS, actions });
   if (plan.suggestAdopt) {
     toast({
       text: `«${target.name}» se estira mucho (×${plan.stretchRatio.toFixed(2).replace('.', ',')}): quizá te sirve más usar su tempo.`,
@@ -284,14 +265,20 @@ export async function handlePlacedAudio(
     plan,
     adopt,
   });
+  // El BPM del aviso es el MISMO que se ofrece o con el que se cuadra (ya
+  // corregido de doble o medio tiempo), no el medido en crudo.
+  const description = loopDescription(
+    target.summary,
+    decision === 'offer-adopt' ? adopt.tempo : plan.sourceBpm,
+  );
   switch (decision) {
     case 'match':
       dispatchMatch({ ...target, name: item.entryName }, item.category, true);
       return;
     case 'ask':
       toast({
-        text: loopDescription(target.summary)
-          ? `«${item.entryName}»: ${loopDescription(target.summary)}. ¿Lo cuadro al proyecto?`
+        text: description
+          ? `«${item.entryName}»: ${description}. ¿Lo cuadro al proyecto?`
           : `¿Cuadro «${item.entryName}» al proyecto?`,
         kind: 'info',
         ttlMs: ACTION_TTL_MS,
@@ -302,7 +289,7 @@ export async function handlePlacedAudio(
     case 'offer-adopt':
       if (!options.announce) return;
       toast({
-        text: `«${item.entryName}»: ${loopDescription(target.summary)}.`,
+        text: `«${item.entryName}»: ${description}.`,
         kind: 'info',
         ttlMs: ACTION_TTL_MS,
         dedupeKey: `adopt:${item.clipId}`,
@@ -310,7 +297,6 @@ export async function handlePlacedAudio(
       });
       return;
     case 'none': {
-      const description = loopDescription(target.summary);
       if (options.announce && description !== '') {
         toast({ text: `«${item.entryName}»: ${description}.`, kind: 'info', dedupeKey: `match:${item.clipId}` });
       }

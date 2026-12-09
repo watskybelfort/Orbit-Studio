@@ -28,11 +28,11 @@ export function ToastHost() {
           aria-label={`${KIND_LABEL[t.kind]}: ${t.text}`}
         >
           <span className="toast__text">{t.text}</span>
-          {t.action && (
-            <button type="button" className="toast__action" onClick={() => runToastAction(t.id)}>
-              {t.action.label}
+          {t.actions.map((a, i) => (
+            <button key={a.label} type="button" className="toast__action" onClick={() => runToastAction(t.id, i)}>
+              {a.label}
             </button>
-          )}
+          ))}
           <button
             type="button"
             className="toast__close"

@@ -6,7 +6,8 @@
  * UNO con una cadena de `??` de prioridad fija: un aviso tapaba a otro, un
  * error de micro no se veía mientras quedara un cartel anterior, y ninguno
  * ofrecía «Deshacer». Esto es la sustitución: una lista de toasts con tipo,
- * caducidad, clave de deduplicación y una acción opcional.
+ * caducidad, clave de deduplicación y sus acciones (ninguna, una o varias:
+ * «Cuadrado a 140 BPM y Re menor · Deshacer · No cuadrar más» es UN aviso).
  *
  * Reglas (las prueba `test/toasts.test.ts` sobre las funciones puras):
  *   · Un error no caduca solo (es `sticky`) y siempre gana el hueco a un info
@@ -14,7 +15,7 @@
  *   · Se ven como mucho `MAX_VISIBLE`; el resto espera en la cola y sube cuando
  *     se cierra o caduca uno de arriba.
  *   · La misma `dedupeKey` ACTUALIZA el toast que ya estaba (texto, tipo,
- *     acción y reloj) en vez de apilar otro igual: un «Guardado» por Ctrl+S
+ *     acciones y reloj) en vez de apilar otro igual: un «Guardado» por Ctrl+S
  *     repetido no llena la pantalla.
  *
  * La parte pura (`pushToast`, `dismissToast`, `expireToasts`, `visibleToasts`)
@@ -43,7 +44,8 @@ export interface Toast {
   id: number;
   kind: ToastKind;
   text: string;
-  action: ToastAction | null;
+  /** Botones del aviso, en el orden en que se pintan. Vacío = solo texto. */
+  actions: ToastAction[];
   /** No caduca solo: hay que cerrarlo (o lo cierra su fuente). */
   sticky: boolean;
   ttlMs: number;
@@ -57,7 +59,10 @@ export interface Toast {
 export interface ToastInput {
   text: string;
   kind?: ToastKind;
+  /** Una sola acción (la forma corta de `actions: [x]`). Va primera. */
   action?: ToastAction | null;
+  /** Varias acciones en el mismo aviso; se suman detrás de `action`. */
+  actions?: readonly ToastAction[];
   sticky?: boolean;
   ttlMs?: number;
   dedupeKey?: string | null;
@@ -82,7 +87,7 @@ export const DEFAULT_TTL_MS: Record<ToastKind, number> = {
   error: 0,
 };
 
-/** Un toast con acción vive más: da tiempo a leer y pulsar «Deshacer». */
+/** Un toast con acciones vive más: da tiempo a leer y pulsar «Deshacer». */
 export const ACTION_TTL_MS = 8000;
 
 // ── Reductor puro ────────────────────────────────────────────────────────────
@@ -99,19 +104,19 @@ export function pushToast(
   seq: number,
 ): { list: Toast[]; id: number } {
   const kind = input.kind ?? 'info';
-  const action = input.action ?? null;
+  const actions = [...(input.action ? [input.action] : []), ...(input.actions ?? [])];
   const sticky = input.sticky ?? kind === 'error';
-  const ttlMs = input.ttlMs ?? (action ? Math.max(ACTION_TTL_MS, DEFAULT_TTL_MS[kind]) : DEFAULT_TTL_MS[kind]);
+  const ttlMs = input.ttlMs ?? (actions.length > 0 ? Math.max(ACTION_TTL_MS, DEFAULT_TTL_MS[kind]) : DEFAULT_TTL_MS[kind]);
   const dedupeKey = input.dedupeKey ?? null;
   if (dedupeKey !== null) {
     const at = list.findIndex((t) => t.dedupeKey === dedupeKey);
     if (at >= 0) {
       const prev = list[at]!;
-      const next: Toast = { ...prev, kind, text: input.text, action, sticky, ttlMs, at: now, seq };
+      const next: Toast = { ...prev, kind, text: input.text, actions, sticky, ttlMs, at: now, seq };
       return { list: list.map((t, i) => (i === at ? next : t)), id: prev.id };
     }
   }
-  const toast: Toast = { id, kind, text: input.text, action, sticky, ttlMs, dedupeKey, at: now, seq };
+  const toast: Toast = { id, kind, text: input.text, actions, sticky, ttlMs, dedupeKey, at: now, seq };
   return { list: [...list, toast], id };
 }
 
@@ -180,12 +185,13 @@ export function dismissToastByKey(dedupeKey: string): void {
   if (found) dismissToast(found.id);
 }
 
-/** Pulsa la acción de un toast: la ejecuta y lo cierra. */
-export function runToastAction(id: number): void {
+/** Pulsa una acción de un toast (la primera, si no se dice): la ejecuta y lo cierra. */
+export function runToastAction(id: number, index = 0): void {
   const found = useToasts.getState().toasts.find((t) => t.id === id);
-  if (!found?.action) return;
+  const action = found?.actions[index];
+  if (!action) return;
   dismissToast(id);
-  found.action.run();
+  action.run();
 }
 
 // ── Deshacer ─────────────────────────────────────────────────────────────────
@@ -224,22 +230,33 @@ export function lastLocalUndo(store: UndoableStore): UndoTarget | null {
 }
 
 /**
- * «Hecho · Deshacer». Si entre medias el usuario hizo otra cosa, el botón no
- * deshace esa otra cosa: avisa y deja el historial (Ctrl+Z, panel) a mano.
+ * El botón «Deshacer» de un aviso. Si entre medias el usuario hizo otra cosa,
+ * no deshace esa otra cosa: avisa y deja el historial (Ctrl+Z, panel) a mano.
  */
-export function toastWithUndo(text: string, target: UndoTarget | null, dedupeKey?: string): number {
+export function undoAction(target: UndoTarget): ToastAction {
+  return {
+    label: 'Deshacer',
+    run: () => {
+      if (target.canUndo()) target.undo();
+      else toast({ text: 'Ya hiciste otros cambios después: usa el historial para volver atrás.', kind: 'warning' });
+    },
+  };
+}
+
+/**
+ * «Hecho · Deshacer», y detrás las acciones de más que quiera el aviso (p. ej.
+ * «No cuadrar más»). Sin historial local no hay «Deshacer», pero las demás sí.
+ */
+export function toastWithUndo(
+  text: string,
+  target: UndoTarget | null,
+  dedupeKey?: string,
+  more: readonly ToastAction[] = [],
+): number {
   return toast({
     text,
     kind: 'success',
     dedupeKey: dedupeKey ?? null,
-    action: target
-      ? {
-          label: 'Deshacer',
-          run: () => {
-            if (target.canUndo()) target.undo();
-            else toast({ text: 'Ya hiciste otros cambios después: usa el historial para volver atrás.', kind: 'warning' });
-          },
-        }
-      : null,
+    actions: [...(target ? [undoAction(target)] : []), ...more],
   });
 }

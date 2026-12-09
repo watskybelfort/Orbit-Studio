@@ -4,6 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readSource } from './read-source';
 import {
   MAX_VISIBLE,
   dismissToast,
@@ -168,6 +169,59 @@ describe('toasts: Deshacer por el historial del bus de comandos', () => {
   it('sin historial local no hay botón Deshacer', () => {
     const store = fakeStore();
     toastWithUndo('Hecho', lastLocalUndo(store));
-    expect(useToasts.getState().toasts[0]!.action).toBeNull();
+    expect(useToasts.getState().toasts[0]!.actions).toEqual([]);
+  });
+});
+
+describe('toasts: varias acciones en un mismo aviso', () => {
+  beforeEach(() => useToasts.setState({ toasts: [] }));
+
+  it('`action` y `actions` se suman, en ese orden', () => {
+    const a = { label: 'Deshacer', run: () => undefined };
+    const b = { label: 'No cuadrar más', run: () => undefined };
+    const t = push([], { text: 'x', action: a, actions: [b] })[0]!;
+    expect(t.actions.map((x) => x.label)).toEqual(['Deshacer', 'No cuadrar más']);
+    expect(t.ttlMs).toBeGreaterThanOrEqual(8000);
+  });
+
+  it('la misma clave sustituye también las acciones', () => {
+    let list = push([], { text: 'a', dedupeKey: 'k', actions: [{ label: 'Uno', run: () => undefined }] });
+    list = push(list, { text: 'b', dedupeKey: 'k' });
+    expect(list).toHaveLength(1);
+    expect(list[0]!.actions).toEqual([]);
+  });
+
+  it('runToastAction ejecuta la acción pulsada (y solo esa) y cierra el aviso', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const id = toast({ text: 'x', actions: [{ label: 'A', run: first }, { label: 'B', run: second }] });
+    runToastAction(id, 1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+    expect(useToasts.getState().toasts).toHaveLength(0);
+  });
+
+  it('toastWithUndo pone «Deshacer» primero y detrás las acciones de más', () => {
+    const history = [{ id: 'e1', origin: 'local' }];
+    const target = lastLocalUndo({ history: history as never, undo: vi.fn(() => true) });
+    const off = vi.fn();
+    toastWithUndo('Cuadrado a 140 BPM y Re menor', target, 'm', [{ label: 'No cuadrar más', run: off }]);
+    const t = useToasts.getState().toasts[0]!;
+    expect(t.text).toBe('Cuadrado a 140 BPM y Re menor');
+    expect(t.actions.map((x) => x.label)).toEqual(['Deshacer', 'No cuadrar más']);
+  });
+
+  it('el cuadre al soltar es UN aviso con Deshacer y No cuadrar más', () => {
+    const src = readSource('state/flow-match.ts');
+    const body = src.slice(src.indexOf('function dispatchMatch'), src.indexOf('if (plan.suggestAdopt)'));
+    expect(body).toContain('undoAction(undo)');
+    expect(body).toContain("label: 'No cuadrar más'");
+    expect(body).not.toContain('Cuadre deshecho');
+    expect(body.match(/toast\(\{ text, kind: 'success'/g)).toHaveLength(1);
+  });
+
+  it('ToastHost pinta un botón por acción y la cadena vocal del Mixer avisa con Deshacer', () => {
+    expect(readSource('shell/ToastHost.tsx')).toContain('runToastAction(t.id, i)');
+    expect(readSource('editors/mixer/Mixer.tsx')).toMatch(/toastWithUndo\(`\$\{label\}\.`, lastLocalUndo\(store\)/);
   });
 });
