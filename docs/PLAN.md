@@ -6,7 +6,11 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
-## En curso — v3.19 (sin release todavía): voz sobre beat — grabar, afinar y cuadrar
+## Estado — 09-12-2026: v3.19.0 — voz sobre beat: grabar, afinar y cuadrar
+
+Red local (sin GitHub Actions desde esta versión: todo se verifica en el PC):
+441 archivos / 5034 tests en verde, typecheck, lint y build limpios; golden
+28/28 (fixtures nuevos de stretch, pitch y Autotune, aceptados a conciencia).
 
 Encargo directo, contra el flujo del producto: grabar la voz encima de un beat
 sin pelearse con dónde cae la toma, afinarla al tema y que un loop o un beat de

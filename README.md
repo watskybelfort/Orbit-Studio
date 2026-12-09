@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.18.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-4313%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v3.19.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-5034%20passing-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,24 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v3.19.0 — "voz sobre beat".** Grabar la voz ya no es pelearse con el cursor:
+el botón de grabar tiene **modos** y por defecto la toma **sigue después de lo
+último de la pista**, a compás y con pre-roll para entrar a tiempo; la línea
+anterior ya no se silencia. «Nueva toma encima» y «Desde el cursor» quedan como
+opciones aparte, y la Playlist marca **dónde caerá la próxima toma** antes de
+darle. **«Afinar al tema»** lee la tonalidad y los acordes de cada compás del
+proyecto (de las notas o del audio del beat), parte la voz en notas y las lleva
+a su sitio con estilo Natural, Moderno o Duro (el autotune de trap y
+reggaetón); se ve qué va a corregir, se escucha antes de aplicar y cada nota se
+puede retocar. Hay **Autotune en tiempo real** como efecto del mixer, que sigue
+la tonalidad del tema. Al soltar un loop o unos drums de otra canción, Orbit
+**los cuadra solo** (tempo con WSOLA sin flam, tono por el intervalo más corto,
+el 1 sobre el compás y el volumen), con Deshacer. La ventana **recuerda su
+tamaño, sitio, maximizado y monitor**, la app reabre el último proyecto, hay
+pantalla de inicio, menús por flujo (Grabar, Audio, Mezcla), un solo nombre
+por herramienta, avisos con Deshacer y Exportar con destinos (streaming a −14
+LUFS, seguir en FL, demo MP3).
 
 **v3.18.0 — "letra y stems".** Orbit gana IA que corre **en tu equipo**, sin
 mandar el audio a ningún sitio. Clic derecho en una pista con voz →
