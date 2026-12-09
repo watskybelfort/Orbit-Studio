@@ -247,12 +247,19 @@ html[data-theme='acrylic'] {
   --bg: color-mix(in srgb, var(--glass-tint) calc(var(--glass-alpha) * 100%), transparent);
   --surface: rgba(255, 255, 255, 0.04);
   --surface-2: rgba(255, 255, 255, 0.06);
-  --text: #e8e9ec;
-  --text-dim: #a6a9b2;
-  --border: rgba(255, 255, 255, 0.09);
+  /* Texto más claro que en Oscuro A PROPÓSITO. Aquí el fondo no es un gris
+     fijo: es el escritorio visto a través de un velo de --glass-alpha (0.55
+     de fábrica), y con un fondo de pantalla medio el texto atenuado de antes
+     (#a6a9b2) quedaba en 4,2:1 —la barra, el transporte y la librería se
+     leían grises y apagados—. Con estos dos, --text-dim pasa 4,5:1 sobre el
+     velo de fábrica compuesto contra un gris medio (#808080); lo mide
+     `test/acrylic-contrast.test.ts`. */
+  --text: #f4f5f7;
+  --text-dim: #c9ccd4;
+  --border: rgba(255, 255, 255, 0.12);
 
   --select-bg: #22242a;
-  --select-text: #e8e9ec;
+  --select-text: #f4f5f7;
 
   /* La barra de título es región propia (no se solapa con el main):
      puede llevar su tinte sin acumular alfa. */
