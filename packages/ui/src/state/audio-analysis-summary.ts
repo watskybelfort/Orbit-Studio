@@ -5,8 +5,11 @@
  * El resultado completo del motor trae la rejilla de pulsos y las alternativas
  * de tonalidad. Eso sirve para dibujar un editor, pero no para guardarlo en
  * `settings.json` por cada archivo que pasa por el proyecto: aquí se queda solo
- * lo que se lee de un vistazo (BPM, clave, confianzas) y las alternativas de
- * mitad/doble. Es un módulo PURO —sin DOM, sin zustand, sin worker— para poder
+ * lo que se lee de un vistazo (BPM, clave, confianzas), las alternativas de
+ * mitad/doble y —desde la v3.19— lo que hace falta para CUADRAR el audio al
+ * proyecto sin volver a medirlo: el periodo exacto del pulso, dónde cae el
+ * primer pulso y el 1 del compás, y la sonoridad. La lista de pulsos entera no
+ * se guarda: con periodo y fase se reconstruye la rejilla de un loop. Es un módulo PURO —sin DOM, sin zustand, sin worker— para poder
  * probar las reglas de presentación y de aplicación sin montar un navegador.
  */
 
@@ -45,6 +48,26 @@ export interface AnalysisSummary {
   keyConfidence?: number;
   /** Desafinación respecto a A440, en cents. */
   tuningCents?: number;
+  /**
+   * Periodo del pulso en segundos, SIN redondear: el BPM de arriba va a una
+   * décima para enseñarlo, y una décima a 140 BPM son 3 ms de deriva por
+   * compás. El cuadre usa esto.
+   */
+  beatPeriodSec?: number;
+  /** Primer pulso de la rejilla, en segundos desde el inicio del archivo. */
+  firstBeatSec?: number;
+  /** El 1 del compás, en segundos desde el inicio del archivo. */
+  downbeatSec?: number;
+  /** 0..1 — cuánto se separa ese 1 de la siguiente rotación posible. */
+  downbeatConfidence?: number;
+  /** 0..1 — regularidad de la rejilla (1 = loop cuantizado). */
+  gridStability?: number;
+  /** La rejilla está llevada al sample del ataque (fase al milisegundo). */
+  gridRefined?: boolean;
+  /** Sonoridad integrada del archivo, en LUFS. */
+  lufs?: number;
+  /** Pico de muestra, en dBFS. */
+  peakDb?: number;
   durationSec: number;
   /** Cuándo se analizó, para poder recortar el caché por antigüedad. */
   at: number;
@@ -83,6 +106,29 @@ function round3(value: number): number {
   return Math.round(clamp01(value) * 1000) / 1000;
 }
 
+/** Décima de milisegundo: lo que separa un cuadre limpio de un flam. */
+function roundMs(seconds: number): number {
+  return Math.round(Math.max(0, seconds) * 10000) / 10000;
+}
+
+/** Periodo con seis decimales (microsegundos): ±0,0003 BPM a 140. */
+function round6(seconds: number): number {
+  return Math.round(seconds * 1e6) / 1e6;
+}
+
+/**
+ * ¿El resumen trae rejilla para cuadrar? Los guardados antes de la v3.19 solo
+ * tienen el BPM redondeado: valen para enseñarlo, no para estirar contra el
+ * proyecto. Quien quiera cuadrar uno de esos tiene que volver a analizarlo.
+ */
+export function hasGrid(summary: AnalysisSummary): boolean {
+  return (
+    summary.beatPeriodSec !== undefined &&
+    summary.beatPeriodSec > 0 &&
+    summary.downbeatSec !== undefined
+  );
+}
+
 /**
  * Reduce el resultado del motor a lo que se guarda.
  *
@@ -106,6 +152,19 @@ export function summarizeAnalysis(result: AudioAnalysis, at = Date.now()): Analy
       if (alternatives.length === 2) break;
     }
     if (alternatives.length > 0) summary.bpmAlternatives = alternatives;
+    const grid = result.tempo.grid;
+    if (grid.beatPeriodSec > 0) summary.beatPeriodSec = round6(grid.beatPeriodSec);
+    summary.firstBeatSec = roundMs(grid.offsetSec);
+    summary.downbeatSec = roundMs(grid.downbeatSec);
+    if (grid.downbeatConfidence !== undefined) {
+      summary.downbeatConfidence = round3(grid.downbeatConfidence);
+    }
+    summary.gridStability = round3(grid.stability);
+    if (grid.phaseRefined) summary.gridRefined = true;
+  }
+  if (result.loudness && result.loudness.lufs > -70) {
+    summary.lufs = Math.round(result.loudness.lufs * 10) / 10;
+    summary.peakDb = Math.round(result.loudness.peakDb * 10) / 10;
   }
   if (result.key) {
     summary.keyRoot = result.key.root;
@@ -223,6 +282,31 @@ export function parseStoredAnalysis(raw: unknown): Record<string, AnalysisSummar
     if (typeof r['keyConfidence'] === 'number') entry.keyConfidence = round3(r['keyConfidence']);
     if (typeof r['tuningCents'] === 'number' && Number.isFinite(r['tuningCents'])) {
       entry.tuningCents = Math.round(r['tuningCents']);
+    }
+    // Rejilla (v3.19). Cada campo se valida por separado: un periodo corrupto
+    // no se lleva la tonalidad, y uno ausente deja la entrada como las viejas.
+    const period = r['beatPeriodSec'];
+    if (typeof period === 'number' && Number.isFinite(period) && period >= 0.06 && period <= 3) {
+      entry.beatPeriodSec = round6(period);
+    }
+    for (const field of ['firstBeatSec', 'downbeatSec'] as const) {
+      const value = r[field];
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 36_000) {
+        entry[field] = roundMs(value);
+      }
+    }
+    for (const field of ['downbeatConfidence', 'gridStability'] as const) {
+      const value = r[field];
+      if (typeof value === 'number' && Number.isFinite(value)) entry[field] = round3(value);
+    }
+    if (r['gridRefined'] === true) entry.gridRefined = true;
+    const lufs = r['lufs'];
+    if (typeof lufs === 'number' && Number.isFinite(lufs) && lufs > -70 && lufs <= 10) {
+      entry.lufs = Math.round(lufs * 10) / 10;
+    }
+    const peakDb = r['peakDb'];
+    if (typeof peakDb === 'number' && Number.isFinite(peakDb) && peakDb <= 40) {
+      entry.peakDb = Math.round(peakDb * 10) / 10;
     }
     out[key] = entry;
   }
