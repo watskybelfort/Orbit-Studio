@@ -9,6 +9,7 @@
  * - `nextTakeMarker`: la marca fantasma (sombreado del pre-roll y línea de
  *   entrada en la fila de la pista destino), sacada del MISMO `nextTakePlan`
  *   que usa `startRecording`. No hay dos verdades.
+ * - `followRecording`: el scroll que sigue a la toma mientras se graba.
  * - `armState` / `armTrackCommands`: el punto de armado de la cabecera y lo
  *   que despacha al pulsarlo en otra pista (UN comando, un undo).
  * - `selectionSpan`: la selección de clips como región de tiempo, la que el
@@ -34,7 +35,12 @@ export interface TakeMarker {
   punch: Span | null;
   /** «Próxima toma · compás 9». */
   label: string;
+  /** La toma cae después del final del beat (solo presente si es así). */
+  pastBeat?: true;
 }
+
+/** Lo que se añade a la etiqueta cuando la toma cae donde ya no suena el beat. */
+export const PAST_BEAT_SUFFIX = 'después del final del beat';
 
 /**
  * La marca de la próxima toma, o null si no hay nada que marcar: grabando o
@@ -52,7 +58,8 @@ export function nextTakeMarker(
     start: plan.start,
     prerollFrom: Math.min(plan.prerollFrom, plan.start),
     punch: plan.punch,
-    label: plan.label,
+    label: plan.warning ? `${plan.label} · ${PAST_BEAT_SUFFIX}` : plan.label,
+    ...(plan.warning ? { pastBeat: true as const } : null),
   };
 }
 
@@ -125,4 +132,18 @@ export function armTrackCommands(
   route.armed = true;
   route.playlistTrackId = trackId;
   return [{ type: 'addInputRoute', route }];
+}
+
+/**
+ * El scroll horizontal (en beats) que deja `beat` a la vista mientras se graba.
+ *
+ * Antes la Playlist no seguía nada: la toma caía en el compás 109 y la vista
+ * se quedaba en los compases 1–10. Si `beat` ya se ve (entre el borde
+ * izquierdo y el 90 % del ancho) el scroll no se toca —el usuario puede mirar
+ * a su aire—; si no, se pasa página dejando `beat` al 10 % del borde.
+ */
+export function followRecording(scroll: number, viewBeats: number, beat: number): number {
+  if (!(viewBeats > 0) || !Number.isFinite(beat) || !Number.isFinite(scroll)) return scroll;
+  if (beat >= scroll && beat <= scroll + viewBeats * 0.9) return scroll;
+  return Math.max(0, beat - viewBeats * 0.1);
 }

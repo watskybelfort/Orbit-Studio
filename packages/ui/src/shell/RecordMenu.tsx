@@ -40,6 +40,7 @@ import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
 import { useUiStore } from '../state/ui';
 import { useProject } from '../state/useProject';
 import { recordVoiceTake } from '../palette/default-commands';
+import { readBeatKey } from '../state/flow-tune';
 import { askYesNo } from './confirm-dialog';
 import { MenuButton } from './menu-list';
 import {
@@ -151,9 +152,23 @@ export function RecordButton() {
           ▾
         </MenuButton>
       </div>
-      <span className="rec-split__caption" title={plan?.target ? `La toma cae en «${plan.target.trackName}»` : caption}>
+      <span
+        className="rec-split__caption"
+        title={plan?.warning ?? (plan?.target ? `La toma cae en «${plan.target.trackName}»` : caption)}
+      >
         {caption}
       </span>
+      {/* La toma caería después del final del beat: el aviso va en el plan y
+          aquí, con la salida a un clic. */}
+      {plan?.warning && (
+        <button
+          className="tbtn rec-split__chip"
+          title={`${plan.warning} (cambia el modo de grabar a «${RECORD_MODE_LABELS.cursor.label}»)`}
+          onClick={() => setRecordMode('cursor')}
+        >
+          {RECORD_MODE_LABELS.cursor.label}
+        </button>
+      )}
       {/* Los grabadores de MIDI y de perillas viven en el menú; armados se
           ven aquí, para no grabar sin saberlo (clic: desarmar). */}
       {midiArmed && (
@@ -212,13 +227,27 @@ export async function detectProjectKey(): Promise<void> {
   toastWithUndo(`Tonalidad del tema: ${label}.`, lastLocalUndo(store));
 }
 
+/**
+ * «Leer del beat»: el mismo análisis que Afinar al tema (`readBeatKey`). Si la
+ * fija, `adoptBeatKey` ya avisa con Deshacer; aquí solo se cuenta lo que no
+ * llegó a guardarse.
+ */
+export async function readProjectKeyFromBeat(): Promise<void> {
+  try {
+    const reading = await readBeatKey();
+    if (!reading.key) toast({ text: 'El beat no dejó clara la tonalidad: elígela en la lista.', kind: 'info' });
+  } catch (e: unknown) {
+    toast({ text: e instanceof Error ? e.message : 'No se pudo leer el beat.', kind: 'warning' });
+  }
+}
+
 export function KeySelector() {
   const project = useProject();
   const key = project.key;
   return (
     <MenuButton
       className="tbtn key-select"
-      items={() => keyMenuItems(store.project.key, { set: setKey, detect: () => void detectProjectKey() })}
+      items={() => keyMenuItems(store.project.key, { set: setKey, detect: () => void detectProjectKey(), readBeat: () => void readProjectKeyFromBeat() })}
       title="Tonalidad del tema: la usan el afinador («Afinar al tema») y «Cuadrar al proyecto»"
       aria-label={`Tonalidad del tema: ${keyButtonLabel(key)}`}
     >

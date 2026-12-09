@@ -571,6 +571,47 @@ export interface NextTake extends RecordStartPlan {
   target: RecordTarget;
   /** Texto corto para la marca y el aviso: «Próxima toma · compás 9». */
   label: string;
+  /**
+   * Aviso cuando la toma cae donde ya no suena nada (después del final del
+   * beat), con la salida: «Desde el cursor». Null si no hay nada que avisar.
+   */
+  warning: string | null;
+}
+
+/**
+ * Dónde se acaba lo que suena en las DEMÁS pistas del arreglo (el beat), o
+ * null si no hay nada. Los clips muteados no suenan y no cuentan.
+ */
+export function beatEnd(project: Project, arrangementId: Id, exceptTrackId: Id | null): number | null {
+  let end: number | null = null;
+  for (const clip of Object.values(project.clips)) {
+    if (clip.muted || clip.playlistTrackId === exceptTrackId) continue;
+    const track = project.playlistTracks[clip.playlistTrackId];
+    if (!track || track.arrangementId !== arrangementId) continue;
+    const e = clip.start + clip.length;
+    if (end === null || e > end) end = e;
+  }
+  return end;
+}
+
+/**
+ * «La próxima toma cae después del final del beat…»: en modo «Seguir después
+ * de lo último», tras varias tomas la siguiente entra donde el beat ya se
+ * acabó (la toma del compás 121 sobre un beat de 120), y grabar ahí es
+ * grabar sin música. El aviso nombra la salida: «Desde el cursor».
+ */
+export function takeStartWarning(
+  project: Project,
+  plan: Pick<RecordStartPlan, 'start' | 'reason'>,
+  mode: RecordMode,
+  arrangementId: Id,
+  targetTrackId: Id | null,
+): string | null {
+  if (plan.reason === 'vivo' || plan.reason === 'loop' || mode === 'cursor') return null;
+  const end = beatEnd(project, arrangementId, targetTrackId);
+  if (end === null || end <= EPS || plan.start < end - EPS) return null;
+  const lastBar = Math.floor(Math.max(0, end - EPS) / beatsInBar(project.timeSig)) + 1;
+  return `La próxima toma cae después del final del beat (el beat acaba en el compás ${lastBar}): no sonará nada debajo. Para grabar sobre el beat, pon el cursor donde quieras y elige «${RECORD_MODE_LABELS.cursor.label}».`;
 }
 
 /**
@@ -607,6 +648,9 @@ export function planNextTake(input: NextTakeInput): NextTake | null {
     mode: input.prefs.mode,
     target,
     label: `Próxima toma · ${barLabel(plan.start, project.timeSig)}`,
+    warning: takeStartWarning(
+      project, plan, input.prefs.mode, project.activeArrangementId, target.exists ? target.trackId : null,
+    ),
   };
 }
 
@@ -635,5 +679,5 @@ export function nextTakeCaption(plan: NextTake | null): string {
   if (!plan) return 'Sin entrada armada';
   const where = plan.target.exists ? plan.target.trackName : `${plan.target.trackName} (nueva)`;
   if (plan.reason === 'vivo') return `Graba en vivo · ${where}`;
-  return `${plan.label} · ${where}`;
+  return `${plan.label} · ${where}${plan.warning ? ' · después del final del beat' : ''}`;
 }
