@@ -14,6 +14,7 @@ import {
   type MeterFrame,
   type ToKernel,
 } from './protocol';
+import { stretchTransients } from './render/stretch';
 // Vite empaqueta el worklet como worker aparte y nos da su URL.
 import workletUrl from './worklet/kernel.worklet?worker&url';
 
@@ -386,9 +387,14 @@ export class AudioEngine {
       ? decoded.getChannelData(1)
       : decoded.getChannelData(0)
     ).slice();
+    // Los ataques para el time-stretch se miden AQUÍ, en el hilo de la UI, y
+    // viajan hechos: si no vienen, el kernel los calcula al recibir el
+    // mensaje, y eso son unos 9 ms de un tema de 3 minutos robados al hilo de
+    // audio justo cuando el usuario suelta un loop con la canción sonando.
+    const transients = stretchTransients(left, right, decoded.sampleRate);
     this.send(
-      { type: 'loadSample', sampleId, left, right, sampleRate: decoded.sampleRate },
-      [left.buffer, right.buffer],
+      { type: 'loadSample', sampleId, left, right, sampleRate: decoded.sampleRate, transients },
+      [left.buffer, right.buffer, transients.buffer],
     );
     this.loadedSamples.add(sampleId);
     this.sampleDurations.set(sampleId, decoded.duration);
