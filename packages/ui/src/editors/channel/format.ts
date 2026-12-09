@@ -7,7 +7,7 @@
  * que dice la pantalla.
  */
 
-import { gainToDb, type ParamSpec } from '@orbit/core';
+import { defaultMixerTrackName, gainToDb, type ParamSpec } from '@orbit/core';
 
 /** Valor de un parámetro en sus unidades reales (o la etiqueta del selector). */
 export function formatParam(spec: ParamSpec, v: number): string {
@@ -38,5 +38,5 @@ export function formatGain(v: number): string {
 /** Nombre de la pista de mixer a la que sale un canal. */
 export function mixerTrackLabel(index: number, names: string[]): string {
   if (index === 0) return 'Master';
-  return `${index} — ${names[index] ?? `Insert ${index}`}`;
+  return `${index} — ${names[index] ?? defaultMixerTrackName(index)}`;
 }

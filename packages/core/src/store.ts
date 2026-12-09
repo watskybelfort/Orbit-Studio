@@ -718,11 +718,11 @@ export function describeCommand(cmd: Command): string {
     case 'removeSections': return `Borrar ${cmd.sectionIds.length} sección(es)`;
     case 'restoreSections': return 'Restaurar secciones';
     case 'patchSections': return `Editar ${cmd.patches.length} sección(es)`;
-    case 'addArrangement': return `Arrangement "${cmd.arrangement.name}"`;
-    case 'removeArrangement': return 'Borrar arrangement';
-    case 'restoreArrangement': return 'Restaurar arrangement';
-    case 'patchArrangement': return 'Renombrar arrangement';
-    case 'setActiveArrangement': return 'Cambiar arrangement';
+    case 'addArrangement': return `Versión del arreglo «${cmd.arrangement.name}»`;
+    case 'removeArrangement': return 'Borrar versión del arreglo';
+    case 'restoreArrangement': return 'Restaurar versión del arreglo';
+    case 'patchArrangement': return 'Renombrar versión del arreglo';
+    case 'setActiveArrangement': return 'Cambiar de versión del arreglo';
     case 'setLayout': return cmd.windows ? `Guardar layout "${cmd.name}"` : `Borrar layout "${cmd.name}"`;
     case 'addLfos': return `${cmd.lfos.length} LFO(s)`;
     case 'removeLfos': return `Quitar ${cmd.lfoIds.length} LFO(s)`;

@@ -26,6 +26,7 @@
 import {
   dbToGain,
   defaultEffectParams,
+  defaultMixerTrackName,
   newId as coreNewId,
   type Command,
   type EffectSlot,
@@ -56,7 +57,7 @@ export interface VoiceOverBeatOptions {
   /**
    * Cómo se llama una pista en los textos (avisos, `skipped`). La interfaz
    * pasa el nombre con que el Mixer la enseña —un insert de fábrica toma el
-   * de lo que tiene enrutado—, para que el aviso no diga «Insert 1» de la
+   * de lo que tiene enrutado—, para que el aviso no diga «Canal 1» de la
    * pista que en pantalla pone «Voz». Por defecto, el nombre del insert.
    */
   nameOf?: (index: number) => string;
@@ -142,7 +143,7 @@ function beatOnMaster(project: Project): boolean {
 
 export function planVoiceOverBeat(project: Project, options: VoiceOverBeatOptions = {}): VoiceOverBeatResult {
   const newId = options.newId ?? coreNewId;
-  const nameOf = options.nameOf ?? ((index: number) => project.mixer[index]?.name ?? `Insert ${index}`);
+  const nameOf = options.nameOf ?? ((index: number) => project.mixer[index]?.name ?? defaultMixerTrackName(index));
   const voice = options.voiceTrack ?? findVoiceTrack(project);
   if (voice === null || voice <= 0 || voice >= project.mixer.length) {
     return {

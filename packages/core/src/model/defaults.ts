@@ -92,10 +92,32 @@ export function createPattern(index: number, name?: string): Pattern {
   };
 }
 
+/**
+ * Nombre de fábrica de una pista del Mixer: «Master» la 0 y «Canal N» las
+ * demás —«canal del Mixer» es como la llama toda la interfaz—. Antes era
+ * «Insert N», en inglés.
+ */
+export function defaultMixerTrackName(index: number): string {
+  return index === 0 ? 'Master' : `Canal ${index}`;
+}
+
+/**
+ * ¿`name` es un nombre de fábrica de pista del Mixer? Vale el de ahora
+ * («Canal 3») y el de antes («Insert 3»): los proyectos guardados conservan el
+ * suyo y solo los nuevos nacen en español, así que quien pregunta «¿sigue sin
+ * nombre propio?» tiene que aceptar los dos. Con `index`, además exige que el
+ * número sea el de esa pista (un «Canal 2» en la pista 5 lo puso alguien).
+ */
+export function isDefaultMixerTrackName(name: string, index?: number): boolean {
+  const m = /^(?:Insert|Canal) (\d+)$/.exec(name.trim());
+  if (!m) return false;
+  return index === undefined || Number(m[1]) === index;
+}
+
 export function createMixerTrack(index: number): MixerTrack {
   return {
     id: newId(),
-    name: index === 0 ? 'Master' : `Insert ${index}`,
+    name: defaultMixerTrackName(index),
     color: index === 0 ? '#e6c95a' : '#3a3d45',
     volume: 1,
     pan: 0,
@@ -147,7 +169,7 @@ export function createLfo(target: ParamRef, rateBeats = 4): Lfo {
 export const DEFAULT_MIXER_TRACKS = 26; // Master + 25 inserts (crece bajo demanda)
 
 export function createEmptyProject(title = 'Nuevo proyecto'): Project {
-  const arrangement: Arrangement = { id: newId(), name: 'Arrangement 1' };
+  const arrangement: Arrangement = { id: newId(), name: 'Arreglo 1' };
   const pattern = createPattern(0);
   // Los pools de entidad nacen SIN PROTOTIPO: son claves en objetos planos y una
   // clave heredada (`__proto__`) se leería como si existiera —y un `patch` encima
