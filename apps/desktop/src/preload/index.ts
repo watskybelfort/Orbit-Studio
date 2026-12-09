@@ -138,6 +138,17 @@ export interface OrbitApi {
     isMaximized(): Promise<boolean>;
     /** Suscribe a cambios de maximizado; devuelve la función para desuscribir. */
     onMaximizedChanged(cb: (isMaximized: boolean) => void): () => void;
+    /**
+     * Resuelve cuando la ventana ya tiene su geometría de arranque (maximizada,
+     * pantalla completa o a su tamaño), con el tamaño de contenido que tendrá.
+     * El escritorio interno no se mide antes. `null` en una ventana sin
+     * compuerta (una hija).
+     */
+    whenSettled(): Promise<{ width: number; height: number } | null>;
+    /** Pantalla completa sí/no (F11 hace lo mismo); devuelve el estado nuevo. */
+    toggleFullScreen(): Promise<boolean>;
+    /** Vuelve la ventana principal al tamaño y sitio de fábrica, y lo olvida. */
+    resetBounds(): Promise<boolean>;
   };
   /** Ventanas desacopladas (un editor fuera, en su ventana nativa). */
   readonly detached: {
@@ -154,6 +165,11 @@ export interface OrbitApi {
     get(): Promise<Record<string, unknown>>;
     /** Merge superficial sobre settings.json; devuelve el resultado. */
     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+    /**
+     * Igual que `set`, pero SÍNCRONO: solo para vaciar guardados pendientes al
+     * cerrar (`pagehide`), cuando un IPC asíncrono podría no llegar a escribirse.
+     */
+    setSync(patch: Record<string, unknown>): boolean;
     /**
      * Persiste dónde escucha el servidor de colaboración. Va por canal propio
      * porque `collabServerHost` no se escribe por `settings:set`: el main solo
@@ -387,6 +403,9 @@ const api: OrbitApi = {
       ipcRenderer.on('window:maximized-changed', listener);
       return () => ipcRenderer.removeListener('window:maximized-changed', listener);
     },
+    whenSettled: () => ipcRenderer.invoke('window:when-settled'),
+    toggleFullScreen: () => ipcRenderer.invoke('window:toggle-full-screen'),
+    resetBounds: () => ipcRenderer.invoke('window:reset-bounds'),
   },
   detached: {
     state: (id) => ipcRenderer.invoke('detached:state', id),
@@ -398,6 +417,7 @@ const api: OrbitApi = {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     set: (patch) => ipcRenderer.invoke('settings:set', patch),
+    setSync: (patch) => ipcRenderer.sendSync('settings:set-sync', patch) === true,
     setServerHost: (host) => ipcRenderer.invoke('settings:set-server-host', host),
   },
   claude: {

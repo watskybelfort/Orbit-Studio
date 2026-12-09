@@ -19,6 +19,7 @@ describe('settings-guard: quién escribe qué', () => {
       'friends',
       'collabServerHost',
       'collabServerOpen',
+      'mainWindow',
     ]) {
       expect(SETTINGS_LOCKED.has(key), key).toBe(true);
     }

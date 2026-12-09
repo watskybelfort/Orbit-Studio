@@ -140,6 +140,17 @@ interface OrbitApi {
     isMaximized(): Promise<boolean>;
     /** Suscribe a cambios de maximizado; devuelve la función para desuscribir. */
     onMaximizedChanged(cb: (isMaximized: boolean) => void): () => void;
+    /**
+     * Resuelve cuando la ventana ya tiene su geometría de arranque (maximizada,
+     * pantalla completa o a su tamaño), con el tamaño de contenido que tendrá.
+     * El escritorio interno no se mide antes. `null` en una ventana sin
+     * compuerta (una hija).
+     */
+    whenSettled(): Promise<{ width: number; height: number } | null>;
+    /** Pantalla completa sí/no (F11 hace lo mismo); devuelve el estado nuevo. */
+    toggleFullScreen(): Promise<boolean>;
+    /** Vuelve la ventana principal al tamaño y sitio de fábrica, y lo olvida. */
+    resetBounds(): Promise<boolean>;
   };
   /** Ventanas desacopladas (un editor fuera, en su ventana nativa). */
   readonly detached: {
@@ -156,6 +167,11 @@ interface OrbitApi {
     get(): Promise<Record<string, unknown>>;
     /** Merge superficial sobre settings.json; devuelve el resultado. */
     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+    /**
+     * Igual que `set`, pero SÍNCRONO: solo para vaciar guardados pendientes al
+     * cerrar (`pagehide`), cuando un IPC asíncrono podría no llegar a escribirse.
+     */
+    setSync(patch: Record<string, unknown>): boolean;
     /**
      * Persiste dónde escucha el servidor de colaboración. Canal propio: el main
      * solo acepta loopback, todas las redes o una interfaz real de la máquina.

@@ -21,7 +21,17 @@ import { randomUUID } from 'node:crypto';
 import { parseVersionFile, versionFileName } from '@orbit/core';
 import { startBridgeHost, type BridgeHost } from '@orbit/claude-bridge/node/ws-host';
 import { generateBridgeToken } from '@orbit/claude-bridge/node/bridge-auth';
-import { childWindowId, usableBounds, type Area } from './window-bounds';
+import { childWindowId, displayRefOf, restoreChildBounds, type Bounds, type DisplayInfo } from './window-bounds';
+import {
+  MAIN_WINDOW_KEY,
+  captureWindowState,
+  createSettledGate,
+  parseMainWindowState,
+  resolveInitialWindow,
+  sameState,
+  type MainWindowState,
+  type SettledGate,
+} from './main-window-state';
 import { isBlockedIp, isRealPathWithin, pathWithin, realpathOrNearest } from './path-guard';
 import {
   projectOpenDefaultPath,
@@ -390,28 +400,48 @@ function recordOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }
 
-/** Áreas útiles de los monitores de AHORA (sin barra de tareas). */
-function workAreas(): Area[] {
-  return screen.getAllDisplays().map((d) => d.workArea);
+/** Monitores de AHORA: área útil (sin barra de tareas), id y escala. */
+function displaysNow(): DisplayInfo[] {
+  return screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea, scaleFactor: d.scaleFactor }));
 }
 
-/** Sitio guardado de ese editor, ya comprobado contra las pantallas actuales. */
-function savedDetachedBounds(id: string, settings: Settings): ReturnType<typeof usableBounds> {
-  return usableBounds(recordOf(settings[DETACHED_BOUNDS])[id], workAreas());
+/** El monitor donde cae (la mayor parte de) una ventana. */
+function displayOf(bounds: Bounds): DisplayInfo {
+  const d = screen.getDisplayMatching(bounds);
+  return { id: d.id, workArea: d.workArea, scaleFactor: d.scaleFactor };
+}
+
+/**
+ * Sitio guardado de ese editor, ya comprobado contra las pantallas actuales.
+ * Prefiere SU monitor (guardado por id y origen): si Windows reordena las
+ * pantallas, el mixer sigue al monitor y no a unas coordenadas viejas.
+ */
+function savedDetachedBounds(id: string, settings: Settings): Bounds | null {
+  return restoreChildBounds(recordOf(settings[DETACHED_BOUNDS])[id], displaysNow());
 }
 
 function detachedOnTop(id: string, settings: Settings): boolean {
   return recordOf(settings[DETACHED_ON_TOP])[id] === true;
 }
 
+/**
+ * Lo que hay que guardar de esa hija: su sitio y su monitor. `null` si no hay
+ * nada que apuntar (cerrada o minimizada: sus bounds no dicen dónde vive).
+ */
+function detachedEntry(win: BrowserWindow): Record<string, number> | null {
+  if (win.isDestroyed() || win.isMinimized()) return null;
+  const bounds = win.getBounds();
+  return { ...bounds, ...displayRefOf(displayOf(bounds)) };
+}
+
 /** Apunta dónde ha quedado la ventana (merge sobre lo que ya hubiera). */
 function rememberDetachedBounds(id: string, win: BrowserWindow): void {
-  if (win.isDestroyed() || win.isMinimized()) return;
+  const entry = detachedEntry(win);
+  if (!entry) return;
   const settings = readSettings();
-  const { x, y, width, height } = win.getBounds();
   writeSettings({
     ...settings,
-    [DETACHED_BOUNDS]: { ...recordOf(settings[DETACHED_BOUNDS]), [id]: { x, y, width, height } },
+    [DETACHED_BOUNDS]: { ...recordOf(settings[DETACHED_BOUNDS]), [id]: entry },
   });
 }
 
@@ -464,11 +494,21 @@ function adoptDetachedWindow(child: BrowserWindow, frameName: string): void {
   });
 }
 
-/** Cerrar la app se lleva las hijas por delante: hay que apuntarlas antes. */
-function rememberAllDetachedBounds(): void {
+/**
+ * Cerrar la app se lleva las hijas por delante: hay que apuntarlas antes.
+ * Devuelve el parche en vez de escribir: el cierre junta las hijas y la
+ * principal en UNA escritura atómica, no en N seguidas.
+ */
+function allDetachedBoundsPatch(settings: Settings): Settings {
+  const entries = { ...recordOf(settings[DETACHED_BOUNDS]) };
+  let changed = false;
   for (const [id, child] of detachedWindows) {
-    if (!child.isDestroyed()) rememberDetachedBounds(id, child);
+    const entry = detachedEntry(child);
+    if (!entry) continue;
+    entries[id] = entry;
+    changed = true;
   }
+  return changed ? { [DETACHED_BOUNDS]: entries } : {};
 }
 
 // ─── Ventana principal ───────────────────────────────────────────────────────
@@ -484,16 +524,51 @@ let unsavedChanges = false;
  */
 let closeRequestInFlight = false;
 
+/**
+ * Compuerta «geometría asentada» de cada ventana principal, por su
+ * webContents (que es lo que trae cada IPC). El renderer espera a que se abra
+ * antes de medir su escritorio interno (ver `createSettledGate`).
+ */
+const settledGates = new WeakMap<WebContents, SettledGate>();
+
+/** Mover o redimensionar llega en ráfaga: la geometría se apunta cuando para. */
+const MAIN_BOUNDS_SAVE_DELAY_MS = 500;
+
+/** Foto del estado de la ventana principal para `captureWindowState`. */
+function snapshotOf(win: BrowserWindow): Parameters<typeof captureWindowState>[1] {
+  const normalBounds = win.getNormalBounds();
+  const isMaximized = win.isMaximized();
+  const isFullScreen = win.isFullScreen();
+  // Maximizada, el monitor es el que ocupa AHORA, no el de sus bounds normales:
+  // tiene que volver a maximizarse donde estaba.
+  const where = isMaximized || isFullScreen ? win.getBounds() : normalBounds;
+  return {
+    normalBounds,
+    isMaximized,
+    isMinimized: win.isMinimized(),
+    isFullScreen,
+    display: displayOf(where),
+  };
+}
+
 function createWindow(): BrowserWindow {
   const settings = readSettings();
   const savedTheme = settings['theme'];
   const theme: ThemeId = isThemeId(savedTheme) ? savedTheme : 'dark';
 
+  // Tamaño, sitio y monitor de la última sesión, comprobados contra las
+  // pantallas de AHORA. Van en las opciones de construcción (como las hijas):
+  // un setBounds después la haría aparecer en un sitio y saltar a otro.
+  let lastState: MainWindowState | null = parseMainWindowState(settings[MAIN_WINDOW_KEY]);
+  const initial = resolveInitialWindow(lastState, displaysNow(), screen.getPrimaryDisplay().id);
+
   const win = new BrowserWindow({
     title: 'Orbit Studio',
     icon: join(__dirname, '../../resources/icon.ico'),
-    width: 1440,
-    height: 900,
+    x: initial.bounds.x,
+    y: initial.bounds.y,
+    width: initial.bounds.width,
+    height: initial.bounds.height,
     minWidth: 960,
     minHeight: 600,
     show: false,
@@ -565,6 +640,48 @@ function createWindow(): BrowserWindow {
   win.on('maximize', () => win.webContents.send('window:maximized-changed', true));
   win.on('unmaximize', () => win.webContents.send('window:maximized-changed', false));
 
+  // F11 = pantalla completa. Se atiende aquí y no en el renderer: funciona
+  // aunque el foco esté en un campo de texto y no depende de ningún atajo de
+  // la UI. El estado se guarda con el resto de la geometría.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11' && !input.alt && !input.control && !input.meta) {
+      event.preventDefault();
+      win.setFullScreen(!win.isFullScreen());
+    }
+  });
+
+  /*
+   * Geometría de la principal entre sesiones. Cada cambio (mover, redimensionar,
+   * maximizar, pantalla completa) programa un guardado con retardo; el cierre lo
+   * fuerza en el acto. No se apunta nada hasta que la ventana se asentó: la
+   * maximización del arranque no es una decisión del usuario.
+   */
+  const gate = createSettledGate();
+  settledGates.set(win.webContents, gate);
+  let boundsTimer: NodeJS.Timeout | null = null;
+  const captureMain = (): Settings => {
+    if (win.isDestroyed() || !gate.isSettled()) return {};
+    const next = captureWindowState(lastState, snapshotOf(win));
+    if (sameState(next, lastState)) return {};
+    lastState = next;
+    return { [MAIN_WINDOW_KEY]: next };
+  };
+  const saveMainSoon = () => {
+    if (!gate.isSettled()) return;
+    if (boundsTimer) clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => {
+      boundsTimer = null;
+      const patch = captureMain();
+      if (Object.keys(patch).length > 0) writeSettings({ ...readSettings(), ...patch });
+    }, MAIN_BOUNDS_SAVE_DELAY_MS);
+  };
+  win.on('move', saveMainSoon);
+  win.on('resize', saveMainSoon);
+  win.on('maximize', saveMainSoon);
+  win.on('unmaximize', saveMainSoon);
+  win.on('enter-full-screen', saveMainSoon);
+  win.on('leave-full-screen', saveMainSoon);
+
   /*
    * Guardia de cierre.
    *
@@ -622,10 +739,35 @@ function createWindow(): BrowserWindow {
     closeRequestInFlight = false;
   });
   // Al cerrar la principal, las hijas se van con ella sin dar tiempo a su
-  // propio 'close': su sitio se apunta desde aquí.
-  win.on('close', () => rememberAllDetachedBounds());
+  // propio 'close': su sitio se apunta desde aquí, junto con la geometría de la
+  // principal y en UNA sola escritura. Si el cierre se cancela después (cambios
+  // sin guardar → Cancelar) no pasa nada: solo se escribió geometría.
+  win.on('close', () => {
+    if (boundsTimer) {
+      clearTimeout(boundsTimer);
+      boundsTimer = null;
+    }
+    const base = readSettings();
+    const patch: Settings = { ...allDetachedBoundsPatch(base), ...captureMain() };
+    if (Object.keys(patch).length > 0) writeSettings({ ...base, ...patch });
+  });
+  win.on('closed', () => {
+    if (boundsTimer) clearTimeout(boundsTimer);
+    boundsTimer = null;
+  });
 
-  win.once('ready-to-show', () => win.show());
+  // Se muestra YA con su estado: `maximize()` sobre la ventana oculta la
+  // enseña directamente maximizada (sin pasar por 1440×900 ni parpadear), y el
+  // fondo ya está teñido por applyWindowTheme. Después se abre la compuerta
+  // con el tamaño de contenido definitivo, que es lo que el renderer tiene que
+  // medir antes de restaurar su escritorio.
+  win.once('ready-to-show', () => {
+    if (initial.fullScreen) win.setFullScreen(true);
+    else if (initial.maximize) win.maximize();
+    if (!win.isVisible()) win.show();
+    const [width = 0, height = 0] = win.getContentSize();
+    gate.settle({ width, height });
+  });
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     win.loadURL(process.env['ELECTRON_RENDERER_URL']);
@@ -784,6 +926,27 @@ function windowOf(sender: WebContents): BrowserWindow | null {
   return BrowserWindow.fromWebContents(sender);
 }
 
+/**
+ * Merge superficial de un parche del renderer sobre settings.json, saltando
+ * las claves con canal propio (SETTINGS_LOCKED). Lo comparten `settings:set` y
+ * su variante síncrona del cierre.
+ */
+function applySettingsPatch(patch: unknown): Settings {
+  const base = readSettings();
+  if (typeof patch !== 'object' || patch === null) return base;
+  const clean: Settings = {};
+  for (const [key, value] of Object.entries(patch as Settings)) {
+    if (SETTINGS_LOCKED.has(key)) {
+      console.warn(`[settings] "${key}" no se escribe por settings:set: tiene canal propio`);
+      continue;
+    }
+    clean[key] = value;
+  }
+  const merged: Settings = { ...base, ...clean };
+  writeSettings(merged);
+  return merged;
+}
+
 function registerIpc(): void {
   ipcMain.handle('window:minimize', (event) => {
     windowOf(event.sender)?.minimize();
@@ -806,6 +969,33 @@ function registerIpc(): void {
 
   ipcMain.handle('window:isMaximized', (event) => {
     return windowOf(event.sender)?.isMaximized() ?? false;
+  });
+
+  // El renderer de la principal espera aquí antes de medir su escritorio. Una
+  // ventana sin compuerta (una hija) no tiene nada que esperar.
+  ipcMain.handle('window:when-settled', (event) => settledGates.get(event.sender)?.wait() ?? null);
+
+  ipcMain.handle('window:toggle-full-screen', (event) => {
+    const win = windowOf(event.sender);
+    if (!win || !settledGates.has(event.sender)) return false;
+    win.setFullScreen(!win.isFullScreen());
+    return win.isFullScreen();
+  });
+
+  // Ajustes → «Restablecer posición y tamaño»: la del primer arranque (80 %
+  // centrada) en el monitor donde está ahora. Solo la principal.
+  ipcMain.handle('window:reset-bounds', (event) => {
+    const win = windowOf(event.sender);
+    if (!win || !settledGates.has(event.sender)) return false;
+    const display = displayOf(win.getBounds());
+    const fresh = resolveInitialWindow(null, [display], display.id);
+    const rest = { ...readSettings() };
+    delete rest[MAIN_WINDOW_KEY];
+    writeSettings(rest);
+    if (win.isFullScreen()) win.setFullScreen(false);
+    if (win.isMaximized()) win.unmaximize();
+    win.setBounds(fresh.bounds);
+    return true;
   });
 
   /**
@@ -999,20 +1189,18 @@ function registerIpc(): void {
 
   ipcMain.handle('settings:get', () => readSettings());
 
-  ipcMain.handle('settings:set', (_event, patch: unknown) => {
-    const base = readSettings();
-    if (typeof patch !== 'object' || patch === null) return base;
-    const clean: Settings = {};
-    for (const [key, value] of Object.entries(patch as Settings)) {
-      if (SETTINGS_LOCKED.has(key)) {
-        console.warn(`[settings] "${key}" no se escribe por settings:set: tiene canal propio`);
-        continue;
-      }
-      clean[key] = value;
+  ipcMain.handle('settings:set', (_event, patch: unknown) => applySettingsPatch(patch));
+
+  // Variante SÍNCRONA, solo para vaciar guardados pendientes al cerrar la
+  // ventana (`pagehide`): un invoke asíncrono puede no llegar a escribirse si
+  // el renderer se va antes. Misma lista de claves bloqueadas.
+  ipcMain.on('settings:set-sync', (event, patch: unknown) => {
+    try {
+      applySettingsPatch(patch);
+      event.returnValue = true;
+    } catch {
+      event.returnValue = false;
     }
-    const merged: Settings = { ...base, ...clean };
-    writeSettings(merged);
-    return merged;
   });
 
   // Canal propio de "dónde escucha el servidor de colaboración": el panel lo

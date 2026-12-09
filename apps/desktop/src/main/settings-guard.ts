@@ -32,6 +32,12 @@
  * con un solo mensaje, sin diálogo y sin que nadie lo pidiera; el servidor no
  * tiene más cerradura que el código de sala. Arrancar en una dirección abierta
  * exige ahora confirmación en el main (ver `requiresNetworkConfirmation`).
+ *
+ * `mainWindow` (v3.19) es la geometría de la ventana principal. La escribe
+ * solo el main, desde los eventos de la propia ventana: si el renderer
+ * pudiera plantarla, podría hacer nacer la ventana fuera de todas las
+ * pantallas (el main la valida al leer, pero no hay razón para abrir la
+ * puerta). El renderer solo puede pedir «restablecer» por su canal.
  */
 export const SETTINGS_LOCKED: ReadonlySet<string> = new Set([
   'userFolders',
@@ -39,6 +45,7 @@ export const SETTINGS_LOCKED: ReadonlySet<string> = new Set([
   'friends',
   'collabServerHost',
   'collabServerOpen',
+  'mainWindow',
 ]);
 
 /**
