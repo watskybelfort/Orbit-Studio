@@ -80,15 +80,9 @@ export async function importAudioToPlaylist(): Promise<void> {
       // El cursor de la canción; en modo patrón el de la playlist no se ve.
       const caret = ui.playMode === 'song' ? ui.positionBeats : 0;
       const plan = planBeatImport(store.project, caret);
-      if (plan.setup.length > 0) {
-        store.dispatch(
-          plan.setup.length === 1
-            ? plan.setup[0]!
-            : { type: 'batch', label: 'Pista para el audio', commands: plan.setup },
-          { label: plan.trackCreated ? 'Pista para el audio' : 'Renombrar la pista a «Beat»' },
-        );
-      }
-      await addAudioClips(entries, plan.trackId, plan.startBeat);
+      // Preparar la pista (crearla o llamarla «Beat») va en el MISMO dispatch
+      // que los clips: un solo Deshacer quita la importación entera.
+      await addAudioClips(entries, plan.trackId, plan.startBeat, plan.setup);
       check();
       useUiStore.getState().openWindow('playlist');
     }

@@ -200,7 +200,7 @@ function createEffect(sampleRate) {
 }
 ```
 
-En el mixer: «+» en un slot libre → sección **Plugins JS** → **Tremolo**.
+En el mixer: «+» en un slot libre → sección **Mis plugins** → **Tremolo**.
 Las perillas Rate y Depth salen del propio archivo, y el knob Mix del slot
 hace el dry/wet como en cualquier efecto nativo.
 
@@ -485,7 +485,7 @@ function createView() {
 }
 ```
 
-En el mixer: «+» en un slot libre → sección **Plugins JS** → **Compresor
+En el mixer: «+» en un slot libre → sección **Mis plugins** → **Compresor
 visible**. La curva se mueve mientras giras Umbral y Ratio, y el punto sube y
 baja con lo que esté sonando por la pista.
 
@@ -549,7 +549,7 @@ function createInstrument(sampleRate) {
 ```
 
 **Cómo se usa**: reinicia la app y en el Channel Rack, «+ Añadir canal» trae
-una sección **Plugins JS** con los archivos que declaran `createInstrument`.
+una sección **Mis plugins** con los archivos que declaran `createInstrument`.
 El canal guarda el id del plugin y los valores de sus perillas, que llegan por
 `setParams` (también cuando los mueve la automatización o un LFO).
 

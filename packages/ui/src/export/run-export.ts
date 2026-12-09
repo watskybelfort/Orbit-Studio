@@ -452,7 +452,7 @@ async function renderAndWrite(
   // Plugins JS usados por el mixer: sus fuentes van al render offline.
   const pluginSources = collectPluginSources(proj);
   if (pluginSources.missing.length > 0) {
-    warnings.push(`Plugins JS no encontrados (van en bypass): ${pluginSources.missing.join(', ')}.`);
+    warnings.push(`Faltan plugins de «Mis plugins» (van en bypass): ${pluginSources.missing.join(', ')}.`);
   }
 
   // Mezcla principal (la fuente Selección renderiza la canción y recorta:
