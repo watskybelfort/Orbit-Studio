@@ -75,7 +75,7 @@ Sí. Los fixtures dan el mismo hash en dos renders seguidos del mismo proceso,
 en las cinco plataformas probadas — medido sobre los 24 que había entonces; el
 banco fue 25 desde que la v3.8 añadió `fx-autofilter-sweep`, 27 desde que la
 v3.19 añadió los dos de clips de audio (ver «El motor de grains de los clips») y
-es 28 desde que la v3.20 añadió `fx-autotune-hard` (ver «El Autotune en tiempo real»). No hay `Math.random` en el motor
+es 28 desde que la misma v3.19 añadió `fx-autotune-hard` (ver «El Autotune en tiempo real»). No hay `Math.random` en el motor
 (`osc.ts` ya lo avisaba; ahora hay una medida detrás): el ruido va por xorshift32
 con semilla fija, y los ids del proyecto están fijados a mano.
 
@@ -193,7 +193,13 @@ La propiedad que hay detrás (un ataque por golpe, a menos de 2 ms, sin eco ni
 pre-eco en ±30 ms; un seno estirado ×1,5 sin batir más de 1 dB) la fija
 `stretch-wsola-v1.test.ts`, que mide lo que el hash solo puede decir que cambió.
 
-### 5. El Autotune en tiempo real (v3.20)
+Después, el mapa de ataques (`stretchTransients`) se pasó a calcular en el hilo
+principal (`engine.ts`, al cargar el sample) y viaja transferido en el mensaje
+`loadSample`; el worklet solo lo calcula si no viene. Es la misma función sobre
+el mismo audio, así que no movió el golden: lo que cambia es que unos 9 ms por
+tema de 3 minutos ya no se gastan en el hilo de audio.
+
+### 5. El Autotune en tiempo real (v3.19)
 
 `Orbit Autotune` es un efecto de insert nuevo (`dsp/autotune.ts`): detector
 YIN sobre una copia diezmada a ~11 kHz y un desplazador por grains síncrono al
@@ -240,6 +246,11 @@ Vale la pena tenerlo escrito, para que nadie confíe de más:
   bloques cortos; y (b) las dos veces que saltaba, `opus-chord` saltaba con él.
   Costaba portabilidad y no cubría nada nuevo. Un golden así no fija el
   encoder: fija la versión de V8, y acabaría saltado.
+- **«Afinar al tema».** Es un render offline del Editor de audio (detector
+  YIN/pYIN, PSOLA y vocoder de fase en `render/`), no pasa por el kernel y no
+  tiene fixture. Lo fijan por medidas `pitch-yin-v1`, `pitch-pvoc-v1`,
+  `harmony-v1` y `vocal-tune-v1` (`packages/engine/test`): si una de esas
+  piezas cambia de sonido, el banco no lo va a ver.
 
 ## Añadir un fixture
 
