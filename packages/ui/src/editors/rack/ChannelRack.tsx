@@ -52,6 +52,7 @@ import {
   createChannel,
   freeBusTrack,
   gainToDb,
+  defaultMixerTrackName,
   groupBusTrack,
   INSTRUMENT_LABELS,
   newId,
@@ -66,6 +67,7 @@ import {
   type Note,
 } from '@orbit/core';
 import { hasSystemFiles, importTriaged, triageDrop } from '../../browser/dropped-audio';
+import { USER_PLUGINS_TITLE } from '../mixer/effect-groups';
 import {
   addSamplerChannels,
   collectSessionSamples,
@@ -1338,7 +1340,7 @@ export function ChannelRack() {
               ))}
               {instrumentPlugins.length > 0 && (
                 <>
-                  <div className="rack-add-sep">Plugins JS</div>
+                  <div className="rack-add-sep">{USER_PLUGINS_TITLE}</div>
                   {instrumentPlugins.map((plugin) => (
                     <button
                       key={plugin.id}
@@ -1537,7 +1539,7 @@ function ChannelRow({
     if (mixerTrack === channel.mixerTrack) return;
     store.dispatch(
       { type: 'patchChannel', channelId: channel.id, patch: { mixerTrack } },
-      { label: `${channel.name} → ${mixerTrack === 0 ? 'Master' : `Insert ${mixerTrack}`}` },
+      { label: `${channel.name} → ${defaultMixerTrackName(mixerTrack)}` },
     );
   };
 

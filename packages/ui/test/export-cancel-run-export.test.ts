@@ -213,7 +213,7 @@ describe('cancelar un export: entre lotes de stems', () => {
     for (let t = 1; t <= 7; t++) addChannelOnTrack(t);
     // El último stem del PRIMER lote: cuando se escribe, el lote ya terminó
     // de principio a fin, así que cancelar aquí es justo "entre lotes".
-    cancelOnWriteEndingWith('beat-insert-3.wav');
+    cancelOnWriteEndingWith('beat-canal-3.wav');
 
     const result: unknown = await runExport('/salida/beat.wav', BASE_OPTS).catch((e: unknown) => e);
 
@@ -229,9 +229,9 @@ describe('cancelar un export: entre lotes de stems', () => {
       [
         '/salida/beat.wav',
         '/salida/beat-master.wav',
-        '/salida/beat-insert-1.wav',
-        '/salida/beat-insert-2.wav',
-        '/salida/beat-insert-3.wav',
+        '/salida/beat-canal-1.wav',
+        '/salida/beat-canal-2.wav',
+        '/salida/beat-canal-3.wav',
       ].sort(),
     );
 

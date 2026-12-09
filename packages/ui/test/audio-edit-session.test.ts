@@ -249,7 +249,8 @@ describe('BUG031: edición destructiva y afinación guardan solo en su sesión',
     expect(source).toContain('useEffect(() => () => editActions.cancel(), [editActions, audioClipId, sample])');
     expect(source).not.toContain('engine.loadSample(');
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-    expect(app).toContain('useAudioEditStore((s) => s.recoveryNotice)');
-    expect(app).toContain('onClick={dismissAudioEditRecovery}');
+    expect(app).toContain(
+      "noticeFromStore(useAudioEditStore, (s) => s.recoveryNotice, 'audio-edit-recovery', 'warning', dismissAudioEditRecovery)",
+    );
   });
 });

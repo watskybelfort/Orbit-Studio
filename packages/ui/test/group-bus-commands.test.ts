@@ -70,7 +70,7 @@ describe('estrenar el bus de una carpeta', () => {
     // El inverso BORRA el campo en vez de reponer un 0 de neutra: lo que había
     // antes de darle un bus es que la carpeta no tenía bus.
     expect(project.channelGroups[g.id]).not.toHaveProperty('busTrack');
-    expect(project.mixer[1]!.name).toBe('Insert 1');
+    expect(project.mixer[1]!.name).toBe('Canal 1');
   });
 
   it('no renombra una pista que ya tiene nombre o efectos puestos', () => {

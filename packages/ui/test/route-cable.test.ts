@@ -51,11 +51,12 @@ describe('piezas puras', () => {
     expect(nums[5]!).toBeGreaterThan(120);
   });
 
-  it('mixerTargetLabel: Master, número con nombre, o Insert N', () => {
+  it('mixerTargetLabel: Master, número con nombre, o Canal N (también el «Insert N» de un proyecto viejo)', () => {
     expect(mixerTargetLabel(0, 'Master')).toBe('Master');
     expect(mixerTargetLabel(3, 'Voz')).toBe('3 · Voz');
-    expect(mixerTargetLabel(4, '  ')).toBe('Insert 4');
-    expect(mixerTargetLabel(3, 'Insert 3')).toBe('Insert 3');
+    expect(mixerTargetLabel(4, '  ')).toBe('Canal 4');
+    expect(mixerTargetLabel(3, 'Insert 3')).toBe('Canal 3');
+    expect(mixerTargetLabel(3, 'Canal 3')).toBe('Canal 3');
   });
 });
 

@@ -12,10 +12,7 @@
  * pelea con la colaboración), y renombrar el insert a mano lo fija.
  */
 
-import { busTracks, type Project } from '@orbit/core';
-
-/** El nombre que reparte `createEmptyProject` / `addMixerTrack`. */
-const FACTORY_NAME = /^Insert \d+$/;
+import { busTracks, isDefaultMixerTrackName, type Project } from '@orbit/core';
 
 export interface InsertIdentity {
   name: string;
@@ -30,7 +27,7 @@ export function insertIdentity(project: Project, index: number): InsertIdentity 
   const track = project.mixer[index];
   if (!track) return { name: `#${index}`, color: '', derived: false };
   const own: InsertIdentity = { name: track.name, color: track.color, derived: false };
-  if (index === 0 || !FACTORY_NAME.test(track.name.trim())) return own;
+  if (index === 0 || !isDefaultMixerTrackName(track.name)) return own;
 
   const sources: { name: string; color: string; from: InsertIdentity['from'] }[] = [];
   const bus = busTracks(project).get(index);

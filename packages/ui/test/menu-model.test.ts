@@ -114,7 +114,8 @@ describe('barra de menús', () => {
 
   it('Grabar tiene la voz, la cuenta atrás marcada y lleva a la entrada y la latencia', () => {
     const grabar = menu(buildMenus(snapshot(), actions()), 'Grabar');
-    expect(labels(grabar)).toContain('Grabar voz en su pista');
+    expect(labels(grabar)).toContain('Preparar y grabar voz…');
+    expect(labels(grabar)).not.toContain('Preparar la pista de voz');
     expect(labels(grabar)).toContain('Entrada, micro y latencia…');
     const cuenta = grabar.find((i) => i.label === 'Cuenta atrás')!.submenu!;
     expect(cuenta.filter((i) => i.checked).map((i) => i.label)).toEqual(['1 compás']);
@@ -123,7 +124,7 @@ describe('barra de menús', () => {
   it('con una toma en marcha, Grabar voz se desactiva y el otro botón dice Parar', () => {
     const s = snapshot({ recording: { ...snapshot().recording, phase: 'recording' } });
     const grabar = menu(buildMenus(s, actions()), 'Grabar');
-    expect(grabar.find((i) => i.label === 'Grabar voz en su pista')!.disabled).toBe(true);
+    expect(grabar.find((i) => i.label === 'Preparar y grabar voz…')!.disabled).toBe(true);
     expect(labels(grabar)).toContain('Parar la grabación');
   });
 

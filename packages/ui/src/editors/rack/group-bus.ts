@@ -15,6 +15,7 @@
 import {
   freeBusTrack,
   groupBusTrack,
+  isDefaultMixerTrackName,
   type ChannelGroup,
   type Command,
   type Project,
@@ -31,7 +32,7 @@ export interface GroupBusChange {
 function isVirginTrack(project: Project, index: number): boolean {
   const track = project.mixer[index];
   if (!track || index === 0) return false;
-  return track.name === `Insert ${index}` && track.slots.every((s) => s === null);
+  return isDefaultMixerTrackName(track.name, index) && track.slots.every((s) => s === null);
 }
 
 /**

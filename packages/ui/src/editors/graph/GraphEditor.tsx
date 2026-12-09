@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SEND_PART_LABELS,
   SEND_PART_SHORT,
+  defaultMixerTrackName,
   wouldLoop,
   type Id,
   type ResolvedSend,
@@ -149,7 +150,7 @@ export function GraphEditor() {
     setCable(null);
     if (!over || invalid || over.kind !== 'track' || over.key === from.key) return;
     const target = over.ref as number;
-    const targetName = project.mixer[target]?.name ?? `Insert ${target}`;
+    const targetName = project.mixer[target]?.name ?? defaultMixerTrackName(target);
 
     if (from.kind === 'channel') {
       const channel = project.channels[from.ref as Id];

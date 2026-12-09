@@ -13,7 +13,7 @@
  * superficie que lo dibuja es `shell/RouteCableOverlay.tsx`; los canales del
  * Mixer se marcan con `data-mixer-insert`.
  */
-import type { Id, Project } from '@orbit/core';
+import { defaultMixerTrackName, isDefaultMixerTrackName, type Id, type Project } from '@orbit/core';
 import { create } from 'zustand';
 
 export interface CableDrag {
@@ -62,8 +62,9 @@ export function cablePath(x0: number, y0: number, x1: number, y1: number): strin
 /** Cómo se nombra un canal del Mixer en la UI. */
 export function mixerTargetLabel(index: number, name: string | undefined): string {
   if (index === 0) return 'Master';
-  // «3 · Insert 3» repite lo mismo: el nombre de fábrica ya lleva el número.
-  if (!name || name.trim() === '' || /^insert\s*\d+$/i.test(name.trim())) return `Insert ${index}`;
+  // «3 · Canal 3» repite lo mismo: el nombre de fábrica ya lleva el número.
+  // Un proyecto viejo trae «Insert 3»: también es de fábrica y se enseña «Canal 3».
+  if (!name || name.trim() === '' || isDefaultMixerTrackName(name)) return defaultMixerTrackName(index);
   return `${index} · ${name}`;
 }
 

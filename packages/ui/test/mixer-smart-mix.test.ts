@@ -45,8 +45,14 @@ function voiceAndBeat(): Project {
 describe('el insert toma el nombre y el color de lo enrutado', () => {
   it('un carril «Voz» en el insert 1: se enseña «Voz» con su color', () => {
     const p = voiceAndBeat();
-    expect(p.mixer[1]!.name).toBe('Insert 1');
+    expect(p.mixer[1]!.name).toBe('Canal 1');
     expect(insertIdentity(p, 1)).toMatchObject({ name: 'Voz', color: 'color-Voz', derived: true, from: 'carril' });
+  });
+
+  it('un proyecto viejo con «Insert 1» de fábrica también toma el nombre de lo enrutado', () => {
+    const p = voiceAndBeat();
+    p.mixer[1]!.name = 'Insert 1';
+    expect(insertIdentity(p, 1)).toMatchObject({ name: 'Voz', derived: true, from: 'carril' });
   });
 
   it('un nombre puesto a mano manda', () => {
@@ -66,7 +72,7 @@ describe('el insert toma el nombre y el color de lo enrutado', () => {
     bass.mixerTrack = 3;
     p.channels[bass.id] = bass;
     p.channelOrder.push(bass.id);
-    expect(insertIdentity(p, 3)).toMatchObject({ name: 'Insert 3', derived: false });
+    expect(insertIdentity(p, 3)).toMatchObject({ name: 'Canal 3', derived: false });
   });
 
   it('el Master no cambia de nombre', () => {
@@ -160,7 +166,7 @@ describe('voz por encima del beat', () => {
     expect(store.project.mixer[2]!.volume).toBe(volume);
   });
 
-  it('el aviso nombra las pistas como las enseña el Mixer (insertIdentity), no «Insert N»', () => {
+  it('el aviso nombra las pistas como las enseña el Mixer (insertIdentity), no «Canal N»', () => {
     const p = voiceAndBeat();
     const nameOf = (i: number) => insertIdentity(p, i).name;
     const res = planVoiceOverBeat(p, { newId: id, nameOf });
@@ -168,7 +174,7 @@ describe('voz por encima del beat', () => {
     if (!res.ok) return;
     expect(res.voice.name).toBe(nameOf(1));
     expect(res.summary).toContain(`«${nameOf(1)}»`);
-    expect(res.summary).not.toMatch(/Insert \d/);
+    expect(res.summary).not.toMatch(/(Insert|Canal) \d/);
   });
 
   it('es idempotente: la segunda vez no duplica ni vuelve a bajar el fader', () => {

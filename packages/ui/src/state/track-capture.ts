@@ -13,7 +13,7 @@
  */
 
 import { encodeWav } from '@orbit/engine';
-import { createPlaylistTrack, newId, type Clip, type Command, type SampleRef } from '@orbit/core';
+import { createPlaylistTrack, defaultMixerTrackName, newId, type Clip, type Command, type SampleRef } from '@orbit/core';
 import { create } from 'zustand';
 import { sha1Hex } from '../browser/sound-actions';
 // Ciclo a propósito con master-stream: los dos se pelean por el ÚNICO tap del
@@ -71,7 +71,7 @@ function captureContext(trackIndex: number): CaptureContext {
     projectId: project.id,
     projectTitle: project.meta.title,
     arrangementId: project.activeArrangementId,
-    trackName: project.mixer[trackIndex]?.name ?? `Insert ${trackIndex}`,
+    trackName: project.mixer[trackIndex]?.name ?? defaultMixerTrackName(trackIndex),
     tempo: project.tempo,
     startBeat,
     sampleRate,

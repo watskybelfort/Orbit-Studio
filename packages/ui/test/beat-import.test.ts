@@ -116,13 +116,15 @@ describe('planBeatImport', () => {
 });
 
 describe('Importar audio… usa la tubería del drop', () => {
-  it('pasa por el filtro, la copia y addAudioClips, y despacha la pista por el bus', () => {
+  it('pasa por el filtro, la copia y addAudioClips, y prepara la pista en el mismo paso de undo', () => {
     const src = readSource('palette/import-audio.ts');
     expect(src).toContain('rejectionReason(file)');
     expect(src).toContain('importTriaged(triage)');
     expect(src).toContain('planBeatImport(store.project, caret)');
-    expect(src).toContain('await addAudioClips(entries, plan.trackId, plan.startBeat)');
-    expect(src).toContain('store.dispatch(');
+    // La pista (crear o renombrar a «Beat») viaja como `setup` y entra en el
+    // MISMO dispatch que los clips: un solo Deshacer, nada despachado aparte.
+    expect(src).toContain('await addAudioClips(entries, plan.trackId, plan.startBeat, plan.setup)');
+    expect(src).not.toContain('store.dispatch(');
     // Ninguna ruta al main: el selector es el input del renderer.
     expect(src).toContain("input.type = 'file'");
   });

@@ -395,13 +395,13 @@ describe('runExport: orquestación de render, corte y formatos', () => {
     // también se perdían. Con el fix, los tres se escriben igual.
     expect(summary.stemsWritten).toBe(3);
     expect(writes.some((w) => /beat-master\.wav$/.test(w.path))).toBe(true);
-    expect(writes.some((w) => /beat-insert-1\.wav$/.test(w.path))).toBe(true);
-    expect(writes.some((w) => /beat-insert-3\.wav$/.test(w.path))).toBe(true);
+    expect(writes.some((w) => /beat-canal-1\.wav$/.test(w.path))).toBe(true);
+    expect(writes.some((w) => /beat-canal-3\.wav$/.test(w.path))).toBe(true);
     // La pista rota no se escribe (nada corrupto ni a medias)...
-    expect(writes.some((w) => /beat-insert-2\.wav$/.test(w.path))).toBe(false);
+    expect(writes.some((w) => /beat-canal-2\.wav$/.test(w.path))).toBe(false);
     // ...pero tampoco desaparece en silencio: queda un aviso con cuál faltó.
     expect(
-      summary.warnings.some((w) => /insert 2/i.test(w) && /fallo simulado/.test(w)),
+      summary.warnings.some((w) => /canal 2/i.test(w) && /fallo simulado/.test(w)),
     ).toBe(true);
   });
 });
@@ -455,7 +455,7 @@ describe('utilidades puras de nombre y ruta', () => {
 
     expect(usedMixerTracks(project)).toEqual([
       { idx: 0, name: 'Master' },
-      { idx: 3, name: 'Insert 3' },
+      { idx: 3, name: 'Canal 3' },
     ]);
   });
 

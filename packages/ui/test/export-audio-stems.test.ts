@@ -58,7 +58,7 @@ describe('stems de audio de la playlist', () => {
     const result = await r.exp.runExport('/out/voz.wav', r.options);
     expect(result.warnings).toEqual([]);
     expect(result.stemsWritten).toBe(1);
-    expect(r.written.map((w) => w.path)).toEqual(['/out/voz.wav', '/out/voz-insert-3.wav']);
+    expect(r.written.map((w) => w.path)).toEqual(['/out/voz.wav', '/out/voz-canal-3.wav']);
     expect(r.read).toHaveBeenCalled();
     expect(peak(r.written[0]!.bytes)).toBeGreaterThan(0.08);
     expect(peak(r.written[1]!.bytes)).toBeGreaterThan(0.08);
@@ -71,7 +71,7 @@ describe('stems de audio de la playlist', () => {
     channel.mixerTrack = 3;
     r.store.dispatch({ type: 'addChannel', channel });
     r.store.dispatch({ type: 'addClips', clips: [{ ...r.project.clips['voice-clip']!, id: 'voice-copy', start: 1 }] });
-    expect(r.exp.usedMixerTracks(r.store.project)).toEqual([{ idx: 3, name: 'Insert 3' }]);
+    expect(r.exp.usedMixerTracks(r.store.project)).toEqual([{ idx: 3, name: 'Canal 3' }]);
     const result = await r.exp.runExport('/out/mezcla.wav', r.options);
     expect(result.stemsWritten).toBe(1);
     expect(r.written).toHaveLength(2);
@@ -91,7 +91,7 @@ describe('stems de audio de la playlist', () => {
     const patternId = r.project.patternOrder[0]!;
     const compiled = r.engine.compileProject(r.project, { mode: 'pattern', patternId });
     expect(r.exp.usedMixerTracks(r.project, compiled)).toEqual([]);
-    expect(r.exp.usedMixerTracks(r.project)).toEqual([{ idx: 3, name: 'Insert 3' }]);
+    expect(r.exp.usedMixerTracks(r.project)).toEqual([{ idx: 3, name: 'Canal 3' }]);
     const result = await r.exp.runExport('/out/patron.wav', { ...r.options, source: 'pattern', patternId });
     expect(result.stemsWritten).toBe(0);
     expect(r.written).toHaveLength(1);

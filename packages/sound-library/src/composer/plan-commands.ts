@@ -24,6 +24,7 @@ import {
   defaultEffectParams,
   findNovaPreset,
   findPrismaPreset,
+  isDefaultMixerTrackName,
   newId,
   prismaPresetParams,
   type ArrangementSection,
@@ -216,7 +217,7 @@ function freeMixerTracks(project: Project): number[] {
   project.mixer.forEach((t, i) => {
     if (i === 0 || used.has(i)) return;
     if (t.slots.some((s) => s !== null)) return;
-    if (!/^Insert \d+$/.test(t.name)) return;
+    if (!isDefaultMixerTrackName(t.name)) return;
     free.push(i);
   });
   return free;

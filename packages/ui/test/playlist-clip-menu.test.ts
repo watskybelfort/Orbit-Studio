@@ -26,9 +26,9 @@ function acts() {
 const labels = (items: { label: string; separator?: boolean }[]) => items.filter((i) => !i.separator).map((i) => i.label);
 
 describe('menú del clip de audio', () => {
-  it('sin comping: afinar, cuadrar, adoptar tempo, abrir y mutear (sin «Usar esta toma»)', () => {
+  it('sin comping: afinar, cuadrar, adoptar tempo, abrir y silenciar (sin «Usar esta toma»)', () => {
     expect(labels(clipMenuItems(ctx(), acts()))).toEqual([
-      'Afinar al tema…', 'Cuadrar al proyecto', 'Usar su tempo para el proyecto', 'Abrir en el Editor de audio', 'Mutear el clip',
+      'Afinar al tema…', 'Cuadrar al proyecto', 'Usar su tempo para el proyecto', 'Abrir en el Editor de audio', 'Silenciar el clip',
     ]);
     expect(clipMenuTitle(ctx())).toBe('Toma 14.03');
   });
