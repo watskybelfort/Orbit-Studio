@@ -179,6 +179,97 @@ describe('setVocalTune / patchTunedNote', () => {
   });
 });
 
+/**
+ * Ida y vuelta mirando la afinación y el clip. Borrar y restaurar una PISTA o un
+ * arrangement no conserva el orden de claves de `playlistTracks` (anterior a
+ * las afinaciones y ajeno a ellas), así que aquí no se compara el texto entero.
+ */
+function idaYVueltaAfinacion(p: Project, cmd: Command): void {
+  const antes = JSON.parse(JSON.stringify(vocalTuneOf(p, 'c1'))) as VocalTune;
+  const inverso = applyCommand(p, cmd);
+  expect(p.clips['c1']).toBeUndefined();
+  expect(vocalTuneOf(p, 'c1')).toBeUndefined();
+  expect('vocalTunes' in p).toBe(false);
+  const rehacer = applyCommand(p, JSON.parse(JSON.stringify(inverso)) as Command);
+  expect(p.clips['c1']).toBeDefined();
+  expect(vocalTuneOf(p, 'c1')).toEqual(antes);
+  applyCommand(p, JSON.parse(JSON.stringify(rehacer)) as Command);
+  expect(vocalTuneOf(p, 'c1')).toBeUndefined();
+  expect('vocalTunes' in p).toBe(false);
+}
+
+describe('la afinación no sobrevive a su clip ni a su original', () => {
+  it('removeClips se lleva la afinación del clip y el undo la devuelve en el mismo paso', () => {
+    const { p } = conClip();
+    applyCommand(p, { type: 'setVocalTune', clipId: 'c1', tune: tune() });
+    // `idaYVuelta` termina con el comando aplicado (rehecho).
+    idaYVuelta(p, { type: 'removeClips', clipIds: ['c1'] });
+    expect(vocalTuneOf(p, 'c1')).toBeUndefined();
+    // El pool vacío se quita: el archivo queda como si nunca se hubiera afinado.
+    expect('vocalTunes' in p).toBe(false);
+  });
+
+  it('borrar un clip sin afinar sigue dando el inverso de siempre', () => {
+    const { p } = conClip();
+    expect(applyCommand(p, { type: 'removeClips', clipIds: ['c1'] }).type).toBe('restoreClips');
+  });
+
+  it('por el store: borrar y Ctrl+Z devuelve clip y afinación juntos', () => {
+    const { p } = conClip();
+    const store = new ProjectStore(p);
+    store.dispatch({ type: 'setVocalTune', clipId: 'c1', tune: tune() });
+    store.dispatch({ type: 'removeClips', clipIds: ['c1'] });
+    expect(store.project.vocalTunes).toBeUndefined();
+    store.undo();
+    expect(store.project.clips['c1']).toBeDefined();
+    expect(vocalTuneOf(store.project, 'c1')?.notes).toHaveLength(2);
+    store.redo();
+    expect(store.project.clips['c1']).toBeUndefined();
+    expect(store.project.vocalTunes).toBeUndefined();
+  });
+
+  it('borrar la pista de la toma (removePlaylistTrack) también se lleva su afinación, y el undo la devuelve', () => {
+    const { p, clip } = conClip();
+    applyCommand(p, { type: 'setVocalTune', clipId: 'c1', tune: tune() });
+    idaYVueltaAfinacion(p, { type: 'removePlaylistTrack', trackId: clip.playlistTrackId });
+  });
+
+  it('borrar el arrangement de la toma (removeArrangement) también se lleva su afinación, y el undo la devuelve', () => {
+    const { p } = conClip();
+    applyCommand(p, { type: 'setVocalTune', clipId: 'c1', tune: tune() });
+    const arregloDeLaToma = p.arrangementOrder[0]!;
+    applyCommand(p, { type: 'addArrangement', arrangement: { id: 'otro', name: 'Otro' } });
+    idaYVueltaAfinacion(p, { type: 'removeArrangement', arrangementId: arregloDeLaToma });
+  });
+
+  it('borrar una pista sin afinaciones sigue dando el inverso de siempre', () => {
+    const { p, clip } = conClip();
+    expect(applyCommand(p, { type: 'removePlaylistTrack', trackId: clip.playlistTrackId }).type).toBe('restorePlaylistTrack');
+  });
+
+  it('unregisterSample del ORIGINAL se lleva la afinación; el inverso la devuelve', () => {
+    const { p } = conClip();
+    applyCommand(p, { type: 'setVocalTune', clipId: 'c1', tune: tune() });
+    // `idaYVuelta` termina con el comando aplicado (rehecho).
+    idaYVuelta(p, { type: 'unregisterSample', sampleId: 's1' });
+    expect(vocalTuneOf(p, 'c1')).toBeUndefined();
+  });
+
+  it('unregisterSample del RESULTADO solo quita esa caché: las notas y el original se quedan', () => {
+    const { p } = conClip();
+    applyCommand(p, {
+      type: 'registerSample',
+      sample: { id: 's2', name: 'voz · afinado', path: '/tmp/a.wav', hash: 'h2', duration: 8 },
+    });
+    applyCommand(p, { type: 'setVocalTune', clipId: 'c1', tune: { ...tune(), resultSampleId: 's2' } });
+    idaYVuelta(p, { type: 'unregisterSample', sampleId: 's2' });
+    const quedan = vocalTuneOf(p, 'c1');
+    expect(quedan?.sourceSampleId).toBe('s1');
+    expect(quedan?.notes).toHaveLength(2);
+    expect(quedan && 'resultSampleId' in quedan).toBe(false);
+  });
+});
+
 describe('.orbit: tonalidad y afinaciones', () => {
   it('un .orbit sin `key` ni `vocalTunes` valida y abre igual (no se rellenan)', () => {
     const p = createEmptyProject();

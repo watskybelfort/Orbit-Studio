@@ -507,6 +507,42 @@ function vocalTunesOf(project: Project): Record<Id, VocalTune> {
   return (project.vocalTunes ??= nullPool());
 }
 
+/**
+ * Saca del pool las afinaciones de estos clips: la afinación es del clip (vive
+ * en su clave) y sin él no hay nada que pintar ni re-sintetizar —quedaba
+ * huérfana hasta reabrir el proyecto—. La usan TODOS los comandos que borran
+ * clips de audio (`removeClips`, `removePlaylistTrack`, `removeArrangement`),
+ * y `withRestoredTunes` las devuelve en el mismo paso de undo.
+ */
+function takeClipTunes(project: Project, clipIds: Iterable<Id>): VocalTune[] {
+  const pool = project.vocalTunes;
+  if (!pool) return [];
+  const tunes: VocalTune[] = [];
+  for (const id of clipIds) {
+    const tune = pool[id];
+    if (tune !== undefined) {
+      tunes.push(tune);
+      delete pool[id];
+    }
+  }
+  if (Object.keys(pool).length === 0) delete project.vocalTunes;
+  return tunes;
+}
+
+/**
+ * El inverso de un borrado de clips con sus afinaciones: primero lo que
+ * devuelve los clips, después cada `setVocalTune` (exige su clip). Sin
+ * afinaciones, el inverso de siempre, byte a byte.
+ */
+function withRestoredTunes(inverse: Command, tunes: VocalTune[], label: string): Command {
+  if (tunes.length === 0) return inverse;
+  return {
+    type: 'batch',
+    label,
+    commands: [inverse, ...tunes.map((tune): Command => ({ type: 'setVocalTune', clipId: tune.clipId, tune }))],
+  };
+}
+
 // ── applyCommand ─────────────────────────────────────────────────────────────
 
 export function applyCommand(project: Project, cmd: Command): Command {
@@ -928,7 +964,13 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // suelta aquí, y el inverso lo recuerda para que deshacer lo enganche otra vez.
       const prompter = project.prompterTrackId === cmd.trackId;
       if (prompter) delete project.prompterTrackId;
-      return { type: 'restorePlaylistTrack', track, clips, ...(prompter ? { prompter } : null) };
+      // Borrar la pista Voz se lleva sus tomas y, con ellas, sus afinaciones.
+      const tunes = takeClipTunes(project, clips.map((c) => c.id));
+      return withRestoredTunes(
+        { type: 'restorePlaylistTrack', track, clips, ...(prompter ? { prompter } : null) },
+        tunes,
+        'Restaurar pista',
+      );
     }
     case 'restorePlaylistTrack': {
       assertIdNuevo(project.playlistTracks[cmd.track.id] !== undefined, 'pista', cmd.track.id);
@@ -962,7 +1004,9 @@ export function applyCommand(project: Project, cmd: Command): Command {
           delete project.clips[id];
         }
       }
-      return { type: 'restoreClips', clips: removed };
+      // La afinación se va con su clip y vuelve en el MISMO paso de undo.
+      const tunes = takeClipTunes(project, removed.map((c) => c.id));
+      return withRestoredTunes({ type: 'restoreClips', clips: removed }, tunes, 'Restaurar clips');
     }
     case 'restoreClips': {
       assertIdsNuevos(project.clips, cmd.clips, 'clip');
@@ -1036,16 +1080,21 @@ export function applyCommand(project: Project, cmd: Command): Command {
       if (project.activeArrangementId === cmd.arrangementId) {
         project.activeArrangementId = project.arrangementOrder[0] ?? project.activeArrangementId;
       }
-      return {
-        type: 'restoreArrangement',
-        arrangement,
-        index,
-        tracks,
-        clips,
-        sections,
-        activeWas,
-        ...(prompterTrackId !== undefined ? { prompterTrackId } : null),
-      };
+      const tunes = takeClipTunes(project, clips.map((c) => c.id));
+      return withRestoredTunes(
+        {
+          type: 'restoreArrangement',
+          arrangement,
+          index,
+          tracks,
+          clips,
+          sections,
+          activeWas,
+          ...(prompterTrackId !== undefined ? { prompterTrackId } : null),
+        },
+        tunes,
+        'Restaurar arrangement',
+      );
     }
     case 'restoreArrangement': {
       assertIdNuevo(project.arrangements[cmd.arrangement.id] !== undefined, 'arrangement', cmd.arrangement.id);
@@ -1393,7 +1442,38 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // patrón que `restorePlaylistTrack` con los clips de la pista).
       const transcript = project.transcripts?.[cmd.sampleId];
       if (transcript !== undefined) delete project.transcripts[cmd.sampleId];
-      return { type: 'registerSample', sample, ...(transcript !== undefined ? { transcript } : null) };
+      const reregister: Command = {
+        type: 'registerSample',
+        sample,
+        ...(transcript !== undefined ? { transcript } : null),
+      };
+      // Las afinaciones que lo nombran, igual que la letra. Si era su ORIGINAL,
+      // la afinación ya no se puede re-sintetizar ni re-analizar (y la poda al
+      // abrir la tiraría): se va entera. Si era solo su RESULTADO, la afinación
+      // sigue valiendo (sus notas, su original) y solo pierde esa caché. El
+      // inverso devuelve cada una tal cual en el mismo paso de undo, DESPUÉS de
+      // registrar el sample (`setVocalTune` exige su original registrado).
+      const touched: VocalTune[] = [];
+      const pool = project.vocalTunes;
+      if (pool) {
+        for (const [clipId, tune] of Object.entries(pool)) {
+          if (tune.sourceSampleId === cmd.sampleId) {
+            touched.push(tune);
+            delete pool[clipId];
+          } else if (tune.resultSampleId === cmd.sampleId) {
+            touched.push(tune);
+            const { resultSampleId: _gone, ...rest } = tune;
+            pool[clipId] = rest;
+          }
+        }
+        if (Object.keys(pool).length === 0) delete project.vocalTunes;
+      }
+      if (touched.length === 0) return reregister;
+      return {
+        type: 'batch',
+        label: 'Quitar sample',
+        commands: [reregister, ...touched.map((tune): Command => ({ type: 'setVocalTune', clipId: tune.clipId, tune }))],
+      };
     }
     case 'patchSample': {
       const sample = must(project.samples[cmd.sampleId], `sample ${cmd.sampleId}`);
