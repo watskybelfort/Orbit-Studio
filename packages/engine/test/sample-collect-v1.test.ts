@@ -22,7 +22,7 @@ import {
   type Project,
   type SampleRef,
 } from '@orbit/core';
-import { compileProject, countSampleRefs, sampleKeepSet } from '../src/compile';
+import { compileProject, countSampleRefs, sampleIsUsed, sampleKeepSet } from '../src/compile';
 import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 
 const SR = 48000;
@@ -138,6 +138,46 @@ describe('countSampleRefs', () => {
     expect(compileProject(project, { mode: 'song' }).audioClips).toHaveLength(0);
     expect(countSampleRefs(project).get('mudo')?.audioClips).toBe(1);
     expect(sampleKeepSet(project)).toContain('mudo');
+  });
+
+  it('cuenta el original y el resultado de una afinación de voz aunque ningún clip los suene', () => {
+    const project = createEmptyProject('Afinada');
+    for (const id of ['original', 'afinado', 'otro']) {
+      applyCommand(project, { type: 'registerSample', sample: ref(id) });
+    }
+    // El clip suena OTRA cosa (se procesó después de afinar): ni el original
+    // ni el resultado tienen clip, y los dos tienen que seguir vivos.
+    const clip = audioClip(project, 'otro');
+    applyCommand(project, { type: 'addClips', clips: [clip] });
+    applyCommand(project, {
+      type: 'setVocalTune',
+      clipId: clip.id,
+      tune: {
+        clipId: clip.id,
+        sourceSampleId: 'original',
+        resultSampleId: 'afinado',
+        style: 'natural',
+        retuneMs: 80,
+        humanize: 0.3,
+        keepVariation: 1,
+        strength: 1,
+        notes: [],
+      },
+    });
+    const counts = countSampleRefs(project);
+    expect(counts.get('original')).toMatchObject({ vocalTunes: 1, audioClips: 0 });
+    expect(counts.get('afinado')).toMatchObject({ vocalTunes: 1, audioClips: 0 });
+    // `false` = lo que mira la recolección de la sesión (`collectSessionSamples`):
+    // sin la afinación contada, los dos salían como huérfanos.
+    expect(sampleIsUsed(counts.get('original')!, false)).toBe(true);
+    expect(sampleIsUsed(counts.get('afinado')!, false)).toBe(true);
+    expect(sampleKeepSet(project, { keepRegistered: false })).toEqual(
+      expect.arrayContaining(['original', 'afinado', 'otro']),
+    );
+
+    // Sin la afinación, vuelven a ser huérfanos como cualquier sample suelto.
+    applyCommand(project, { type: 'setVocalTune', clipId: clip.id, tune: null });
+    expect(sampleIsUsed(countSampleRefs(project).get('original')!, false)).toBe(false);
   });
 
   it('sin `keepRegistered` suelta lo registrado que no usa nadie', () => {

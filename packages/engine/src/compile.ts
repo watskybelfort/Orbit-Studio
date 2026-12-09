@@ -520,12 +520,22 @@ export interface SampleRefCount {
   keymapZones: number;
   /** Clips de audio de la playlist, TODOS: muteados, de otro arreglo y de freeze. */
   audioClips: number;
+  /**
+   * Afinaciones de voz (`project.vocalTunes`) que lo nombran: como ORIGINAL
+   * (`sourceSampleId`, lo que se re-analiza y re-sintetiza; ningún clip lo
+   * suena una vez afinado) o como RESULTADO (`resultSampleId`, que deja de
+   * sonar mientras el A/B del Editor de audio tiene puesto el original). Sin
+   * contarlas, la recolección de la sesión desregistraba el original en cuanto
+   * su entrada de undo salía del historial, y al reabrir la poda tiraba la
+   * afinación entera con sus notas editadas a mano.
+   */
+  vocalTunes: number;
   /** Está en el registro `project.samples` (lo que se guarda en el .orbit). */
   registered: boolean;
 }
 
 function emptyCount(): SampleRefCount {
-  return { channels: 0, slicers: 0, keymapZones: 0, audioClips: 0, registered: false };
+  return { channels: 0, slicers: 0, keymapZones: 0, audioClips: 0, vocalTunes: 0, registered: false };
 }
 
 /** ¿Lo nombra algo que suena (o que puede volver a sonar con un undo)? */
@@ -535,6 +545,7 @@ export function sampleIsUsed(c: SampleRefCount, keepRegistered = true): boolean 
     c.slicers > 0 ||
     c.keymapZones > 0 ||
     c.audioClips > 0 ||
+    c.vocalTunes > 0 ||
     (keepRegistered && c.registered)
   );
 }
@@ -544,7 +555,7 @@ export function sampleIsUsed(c: SampleRefCount, keepRegistered = true): boolean 
  *
  * Olvidarse de una fuente aquí no da un error: da SILENCIO en un instrumento
  * concreto dentro de la mezcla, que es de lo último que se mira. Las fuentes
- * son estas cinco y no hay más en el modelo (`grep sampleId packages/core/src`):
+ * son estas seis y no hay más en el modelo (`grep sampleId packages/core/src`):
  *
  *  1. `channel.sampleId`   — sampler de un solo sonido.
  *  2. `channel.sampleId` con `kind === 'slicer'` — los cortes son de ese audio.
@@ -556,6 +567,8 @@ export function sampleIsUsed(c: SampleRefCount, keepRegistered = true): boolean 
  *  5. `project.samples` — el registro del proyecto. Cuenta como referencia
  *     porque es lo que sobrevive a borrar un clip: deshacer el borrado tiene
  *     que devolver el audio, no un clip mudo.
+ *  6. `project.vocalTunes[*].sourceSampleId` y `.resultSampleId` — el original
+ *     de una afinación no destructiva y su resultado (ver `vocalTunes`).
  *
  * Se recorren los `Record` enteros (`Object.values`) y no los órdenes
  * (`channelOrder`): un canal fuera del orden sigue existiendo en el modelo.
@@ -585,6 +598,12 @@ export function countSampleRefs(project: Project): Map<string, SampleRefCount> {
 
   for (const clip of Object.values(project.clips)) {
     if (clip?.kind === 'audio' && clip.sampleId) at(clip.sampleId).audioClips++;
+  }
+
+  for (const tune of Object.values(project.vocalTunes ?? {})) {
+    if (!tune) continue;
+    if (tune.sourceSampleId) at(tune.sourceSampleId).vocalTunes++;
+    if (tune.resultSampleId && tune.resultSampleId !== tune.sourceSampleId) at(tune.resultSampleId).vocalTunes++;
   }
 
   for (const ref of Object.values(project.samples)) {
