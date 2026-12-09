@@ -2,7 +2,7 @@ import { beatsInBar } from '@orbit/core';
 /**
  * Playlist — arreglo de canción estilo FL Studio (canvas).
  *
- * Columna izquierda: cabeceras de pista del arrangement activo (LED de mute,
+ * Columna izquierda: cabeceras de pista de la versión del arreglo activa (LED de mute,
  * nombre editable con doble clic, swatch que abre la paleta o cualquier color).
  * El color de una pista pinta sus clips que no tengan color propio, y la barra
  * de selección pinta los clips marcados con un solo comando. Regla superior:
@@ -13,7 +13,11 @@ import { beatsInBar } from '@orbit/core';
  * lo redimensionan —el izquierdo solo en audio, moviendo el offset de fuente—,
  * Ctrl+arrastre lo duplica, Shift+clic lo corta donde pulsas y el botón
  * «Dividir»/S lo corta en el playhead. El clic derecho lo borra.
- * Snap a beat por defecto (selector en la toolbar; Alt = sin snap).
+ * Rejilla a beat por defecto (selector en la toolbar; Alt = sin rejilla). El
+ * zoom, la rejilla y el scroll (por proyecto) se recuerdan entre sesiones
+ * (`state/editor-view-prefs.ts`: preferencia de la máquina, no del proyecto).
+ * Antes de grabar se ve dónde entra la próxima toma (`take-marker.ts`) y la
+ * cabecera de cada pista lleva su punto de armado.
  * Ctrl+rueda hace zoom horizontal; rueda = scroll vertical; Shift+rueda =
  * scroll horizontal. Playhead vertical en reproducción (modo SONG).
  *
@@ -26,6 +30,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   TRACK_ICONS,
   automationCurveValue,
+  projectKeyLabel,
   clampFades,
   clipsInSpan,
   createPlaylistTrack,
@@ -66,8 +71,20 @@ import {
 import { packClips, readClipboard, setClipboard, unpackClips } from '../../state/clipboard';
 import { claimEditFocus, registerEditActions, activeEditTarget } from '../../state/edit-focus';
 import { PEAK_COLS, onPeaksReady, requestPeaks } from '../../state/sample-peaks';
-import { liveRecordingView, useRecorderStore } from '../../state/recorder';
-import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeLaneCount, takeLaneCountCompact, takeRows } from '../../state/take-stack';
+import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore } from '../../state/recorder';
+import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows } from '../../state/take-stack';
+import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
+import {
+  getViewPrefs,
+  projectScroll,
+  setEditorView,
+  setProjectScroll,
+  subscribeViewPrefs,
+} from '../../state/editor-view-prefs';
+import { openTuneToSong } from '../../state/flow-tune';
+import { adoptTempoFromClip, matchClipToProject } from '../../state/flow-match';
+import { importAudioToPlaylist } from '../../palette/import-audio';
+import { windowName } from '../../shell/window-catalog';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { audioSamplesOfTrack, transcribeTrack } from '../../state/transcription';
@@ -94,6 +111,8 @@ import {
 import { msToBeats, NUDGE_FINE_MS, NUDGE_MS, nudgePatches } from './nudge';
 import { sliceClipCommands, sliceClipsAt } from './slice-clip';
 import { PlaylistScrollbar } from './PlaylistScrollbar';
+import { armState, armTrackCommands, nextTakeMarker, selectionSpan, type ArmState } from './take-marker';
+import { clipMenuItems, clipMenuTitle } from './clip-actions';
 import { useJack } from './route-jack';
 import { mixerTargetLabel } from '../../state/route-cable';
 import { playlistContentBeats } from './scrollbar';
@@ -215,14 +234,17 @@ export function Playlist() {
   const [selection, setSelection] = useState<Set<Id>>(new Set());
   /** Menú «Color» de la barra de selección (coordenadas de viewport). */
   const [clipColorMenu, setClipColorMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
+  /** Menú de un clip de audio (Shift+clic derecho o el botón «Clip»). */
+  const [clipMenu, setClipMenu] = useState<{ clipId: Id; x: number; y: number; anchor: Element } | null>(null);
 
   // Vista
-  const [zoom, setZoom] = useState(24); // px por beat
-  const [scrollX, setScrollX] = useState(0); // beats
-  const [scrollY, setScrollY] = useState(0); // px
+  // El zoom, la rejilla y el scroll salen de lo recordado (ver más abajo).
+  const [zoom, setZoom] = useState(() => getViewPrefs().playlist.zoom); // px por beat
+  const [scrollX, setScrollX] = useState(() => projectScroll(getViewPrefs(), project.id, 'playlist')?.x ?? 0); // beats
+  const [scrollY, setScrollY] = useState(() => projectScroll(getViewPrefs(), project.id, 'playlist')?.y ?? 0); // px
   /** Tamaño del lienzo, para las barras de scroll (lo mide el ResizeObserver). */
   const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
-  const [snapIdx, setSnapIdx] = useState(0);
+  const [snapIdx, setSnapIdx] = useState(() => getViewPrefs().playlist.snapIdx);
   /**
    * Marcador en edición (caja flotante sobre la regla). NO guarda la x: la
    * posición se deriva del beat del marcador en cada render. Guardarla dejaba
@@ -393,6 +415,114 @@ export function Playlist() {
     }
     return out;
   }, [selection, tracks, clipsByTrack]);
+
+  // ── Vista recordada (zoom, rejilla y scroll por proyecto) ─────────────────
+
+  /*
+   * Preferencia de la MÁQUINA, no del proyecto: no pasa por el bus ni tiene
+   * undo (ver `editor-view-prefs.ts`). El guardado lleva retardo, así que la
+   * rueda del zoom no escribe settings.json en cada paso.
+   */
+  useEffect(() => {
+    setEditorView('playlist', { zoom, snapIdx });
+  }, [zoom, snapIdx]);
+
+  /** Proyecto cuyo scroll representa el estado (al cambiar, se restaura el suyo). */
+  const scrollOwner = useRef(project.id);
+  /** El cambio de scroll que viene de restaurar no se vuelve a guardar. */
+  const skipScrollSave = useRef(false);
+  useEffect(() => {
+    if (scrollOwner.current === project.id) return;
+    scrollOwner.current = project.id;
+    const saved = projectScroll(getViewPrefs(), project.id, 'playlist');
+    skipScrollSave.current = true;
+    setScrollX(saved?.x ?? 0);
+    setScrollY(saved?.y ?? 0);
+  }, [project.id]);
+  useEffect(() => {
+    if (skipScrollSave.current) {
+      skipScrollSave.current = false;
+      return;
+    }
+    setProjectScroll(project.id, 'playlist', { x: scrollX, y: scrollY });
+  }, [project.id, scrollX, scrollY]);
+
+  // Lo guardado llega tarde (lectura asíncrona de ajustes): se aplica entonces.
+  useEffect(
+    () =>
+      subscribeViewPrefs(() => {
+        const prefs = getViewPrefs();
+        setZoom(prefs.playlist.zoom);
+        setSnapIdx(prefs.playlist.snapIdx);
+        const saved = projectScroll(prefs, store.project.id, 'playlist');
+        if (saved) {
+          setScrollX(saved.x);
+          setScrollY(saved.y);
+        }
+      }),
+    [],
+  );
+
+  // ── Grabar: selección, próxima toma y armado ──────────────────────────────
+
+  /*
+   * La selección de clips es la región que re-graba «Nueva toma encima»: se
+   * publica en el store del grabador para que la marca de aquí y la toma de
+   * `startRecording` usen la MISMA (antes la toma no la recibía).
+   */
+  const recordRegion = useMemo(
+    () => selectionSpan(selectedIds.map((id) => project.clips[id]).filter((c): c is Clip => c !== undefined)),
+    [selectedIds, project],
+  );
+  useEffect(() => {
+    setRecordSelection(recordRegion);
+  }, [recordRegion]);
+  useEffect(() => () => setRecordSelection(null), []);
+
+  const recMode = useRecorderStore((s) => s.mode);
+  const recGrid = useRecorderStore((s) => s.grid);
+  const recCountIn = useRecorderStore((s) => s.countInBars);
+  const recSelection = useRecorderStore((s) => s.selection);
+  const inputKey = useInputMonitorStore((s) => `${s.channelCount}|${s.trackIndex}|${s.monitor}|${s.gain}`);
+  /** Rutas de entrada resueltas (para el punto de armado de cada cabecera). */
+  const inputRoutes = useMemo(() => {
+    // Las rutas salen del proyecto (declaradas) y del monitor (implícita).
+    void project;
+    void inputKey;
+    return currentInputRoutes();
+  }, [project, inputKey]);
+  /**
+   * La próxima toma, con la MISMA función que `startRecording`. Las deps son
+   * lo que la cambia; `nextTakePlan` las lee de sus stores al llamarla.
+   */
+  const takePlan = useMemo(() => {
+    void project;
+    void recMode;
+    void recGrid;
+    void recCountIn;
+    void recSelection;
+    void loopRegion;
+    void idlePos;
+    void inputRoutes;
+    return recPhase === 'idle' && !playing ? nextTakePlan() : null;
+  }, [project, recPhase, playing, idlePos, loopRegion, recMode, recGrid, recCountIn, recSelection, inputRoutes]);
+  const takeMark = useMemo(
+    () => nextTakeMarker(takePlan, { playing, idle: recPhase === 'idle' }),
+    [takePlan, playing, recPhase],
+  );
+
+  /** Punto de armado: esta pista recibe la próxima toma (un solo undo). */
+  const armTrack = useCallback((trackId: Id) => {
+    const project = store.project;
+    const commands = armTrackCommands(project, trackId, currentInputRoutes());
+    const name = project.playlistTracks[trackId]?.name ?? 'pista';
+    if (commands.length === 0) {
+      notifyBanner(`La próxima toma ya cae en «${name}».`);
+      return;
+    }
+    const label = `Grabar en «${name}»`;
+    store.dispatch({ type: 'batch', label, commands }, { label });
+  }, []);
 
   /**
    * Color propio común de la selección, para marcar el preset activo del
@@ -773,7 +903,14 @@ export function Playlist() {
     };
 
     /** Pinta un clip (cuerpo, franja de nombre y contenido según su kind). */
-    const drawClip = (c: Clip, rowY: number, rowH: number, ghost = false, selected = false, takeNumber?: number) => {
+    const drawClip = (
+      c: Clip,
+      rowY: number,
+      rowH: number,
+      ghost = false,
+      selected = false,
+      take?: { lane: number; total: number },
+    ) => {
       const x = beatToX(c.start);
       const cw = Math.max(2, c.length * zoom - 1);
       if (x + cw < 0 || x > w) return;
@@ -831,12 +968,13 @@ export function Playlist() {
         ctx.globalAlpha = base;
         ctx.fillStyle = col('--pl-clip-text');
         ctx.font = `9px ${font}`;
-        // En una pista con tomas apiladas el número va DELANTE del nombre: con
-        // el carril estrecho solo se lee el principio, y "T3" es justo lo que
-        // hay que saber para elegir. Sin tomas apiladas no cambia nada.
-        const label = takeNumber === undefined
+        // En una pista con tomas apiladas la toma va DELANTE del nombre: con el
+        // carril estrecho solo se lee el principio, y «Toma 2 de 3 · Callada»
+        // es justo lo que hay que saber para elegir (y por qué se ve apagada).
+        // Antes era «T2», que nadie sabía leer. Sin tomas apiladas no cambia.
+        const label = take === undefined
           ? clipLabel(c, project)
-          : `T${takeNumber} · ${clipLabel(c, project)}`;
+          : `${takeLaneLabel(take.lane, take.total, c.muted)} · ${clipLabel(c, project)}`;
         // Solo los clips de audio: el BPM/clave del sample se pega al nombre,
         // separado por el mismo punto medio que el número de toma. En una tira
         // estrecha el canvas recorta lo que no cabe, que es lo esperado.
@@ -1043,12 +1181,48 @@ export function Playlist() {
       for (const c of clipsByTrack.get(r.track.id) ?? []) {
         if (erasing?.has(c.id)) continue;
         const lane = Math.min(lanes - 1, Math.max(0, c.lane ?? 0));
-        drawClip(c, y + lane * laneH, laneH, false, selection.has(c.id), lanes > 1 ? lane + 1 : undefined);
+        drawClip(c, y + lane * laneH, laneH, false, selection.has(c.id), lanes > 1 ? { lane, total: lanes } : undefined);
       }
       // Línea fina entre carriles para que se vea que hay tomas apiladas.
       if (lanes > 1) {
         ctx.fillStyle = col('--pl-grid-beat');
         for (let l = 1; l < lanes; l++) ctx.fillRect(0, y + l * laneH, w, 1);
+      }
+    }
+    // La PRÓXIMA toma, antes de grabar: la región que re-graba (modo toma), el
+    // pre-roll sombreado y la línea donde entra, en la fila de su pista. Sale
+    // de `nextTakePlan`, la misma decisión que tomará `startRecording`.
+    if (takeMark) {
+      const r = rows.find((row) => row.track.id === takeMark.trackId);
+      const rowY = r ? RULER_H + r.top - scrollY : 0;
+      if (r && rowY + r.track.height >= RULER_H && rowY <= h) {
+        const rh = r.track.height;
+        if (takeMark.punch) {
+          const px0 = beatToX(takeMark.punch.start);
+          ctx.fillStyle = col('--pl-rec-punch');
+          ctx.fillRect(px0, rowY, beatToX(takeMark.punch.end) - px0, rh - 1);
+        }
+        const x1 = beatToX(takeMark.start);
+        const x0 = beatToX(takeMark.prerollFrom);
+        if (x1 > x0) {
+          ctx.fillStyle = col('--pl-rec-preroll');
+          ctx.fillRect(x0, rowY, x1 - x0, rh - 1);
+        }
+        const ghost = col('--pl-rec-ghost');
+        ctx.strokeStyle = ghost;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x1 + 0.5, rowY);
+        ctx.lineTo(x1 + 0.5, rowY + rh - 1);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        if (rh >= 16 && x1 > -200 && x1 < w) {
+          ctx.fillStyle = ghost;
+          ctx.font = `10px ${font}`;
+          ctx.fillText(takeMark.label, x1 + 5, rowY + Math.min(rh - 4, 12));
+        }
       }
     }
     if (live.length > 0) {
@@ -1118,7 +1292,7 @@ export function Playlist() {
             laneH,
             true,
             false,
-            lanes > 1 ? lane + 1 : undefined,
+            lanes > 1 ? { lane, total: lanes } : undefined,
           );
         }
       }
@@ -1222,7 +1396,7 @@ export function Playlist() {
     // el playhead está gateado a `playing`, así que en pausa esto es lo único
     // que dispara el repintado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, idlePos, peers, themeVersion, laneCount, barsIn, selection, recPhase, analysisEntries]);
+  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, idlePos, peers, themeVersion, laneCount, barsIn, takeMark, selection, recPhase, analysisEntries]);
 
   useEffect(() => {
     draw();
@@ -1387,7 +1561,7 @@ export function Playlist() {
             if (patches.length > 0) {
               store.dispatch(
                 { type: 'patchClips', patches },
-                { label: `Elegir toma ${(hit.clip.lane ?? 0) + 1}` },
+                { label: `Usar la toma ${(hit.clip.lane ?? 0) + 1}` },
               );
             }
           } else {
@@ -1403,6 +1577,13 @@ export function Playlist() {
       // Shift+clic: cortar el clip en el beat del cursor (patrón y audio).
       if (e.button === 0 && e.shiftKey && hit && !hit.edge && hit.clip.kind !== 'automation') {
         sliceClip(hit.clip, quant(xToBeat(x), snapOf(e), true));
+        return;
+      }
+
+      // Shift+clic derecho sobre un clip de audio: su menú (usar esta toma,
+      // afinar, cuadrar). El clic derecho a secas sigue borrando, como en FL.
+      if (e.button === 2 && e.shiftKey && hit?.clip.kind === 'audio') {
+        setClipMenu({ clipId: hit.clip.id, x: e.clientX, y: e.clientY, anchor: canvas });
         return;
       }
 
@@ -2017,7 +2198,7 @@ export function Playlist() {
     const name = project.arrangements[arrangementId]?.name ?? arrangementId;
     store.dispatch(
       { type: 'setActiveArrangement', arrangementId },
-      { label: `Cambiar a arrangement "${name}"` },
+      { label: `Cambiar a la versión del arreglo "${name}"` },
     );
   };
 
@@ -2029,11 +2210,11 @@ export function Playlist() {
     );
   };
 
-  /** Nuevo arrangement (con sus pistas base) y salto a él, en un undo. */
+  /** Nueva versión del arreglo (con sus pistas base) y salto a ella, en un undo. */
   const addArrangement = () => {
     const n = project.arrangementOrder.length + 1;
-    const arrangement = { id: newId(), name: `Arrangement ${n}` };
-    const label = `Nuevo arrangement "${arrangement.name}"`;
+    const arrangement = { id: newId(), name: `Versión ${n}` };
+    const label = `Nueva versión del arreglo "${arrangement.name}"`;
     const baseTracks = Array.from({ length: 6 }, (_, i) => createPlaylistTrack(arrangement.id, i));
     store.dispatch(
       {
@@ -2065,6 +2246,81 @@ export function Playlist() {
     return Math.min(room, Math.max(2, beatToX(marker.time) + 4));
   })();
 
+  /** El primer clip de audio de la selección: el del botón «Clip ▾». */
+  const selectedAudio = selectedIds
+    .map((id) => project.clips[id])
+    .find((c): c is Clip => c !== undefined && c.kind === 'audio');
+
+  /**
+   * Menú del clip de audio. Las entradas son datos (`clip-actions.ts`); aquí
+   * solo se conectan: elegir toma por el bus (un undo) y los flujos de afinar
+   * y cuadrar sobre ESTE clip.
+   */
+  const menuClip = clipMenu ? project.clips[clipMenu.clipId] : undefined;
+  let clipMenuView: ReactNode = null;
+  if (clipMenu && menuClip) {
+    const trackClips = clipsByTrack.get(menuClip.playlistTrackId) ?? [];
+    const context = {
+      clip: menuClip,
+      lanes: takeLaneCount(trackClips),
+      name: clipLabel(menuClip, project),
+      keyLabel: project.key ? projectKeyLabel(project.key) : null,
+      audioEditorName: windowName('audioEditor'),
+    };
+    const items = clipMenuItems(context, {
+      useTake: () => {
+        const patches = chooseTakePatches(trackClips, menuClip.id) ?? [];
+        if (patches.length > 0) {
+          store.dispatch(
+            { type: 'patchClips', patches },
+            { label: `Usar la toma ${(menuClip.lane ?? 0) + 1}` },
+          );
+        }
+      },
+      tuneToSong: () => openTuneToSong(menuClip.id),
+      matchToProject: () => void matchClipToProject(menuClip.id),
+      adoptTempo: () => void adoptTempoFromClip(menuClip.id),
+      openEditor: () => {
+        useUiStore.setState({ audioClipId: menuClip.id });
+        useUiStore.getState().openWindow('audioEditor');
+      },
+      toggleMute: () =>
+        store.dispatch(
+          { type: 'patchClips', patches: [{ id: menuClip.id, muted: !menuClip.muted }] },
+          { label: menuClip.muted ? 'Activar clip' : 'Mutear clip' },
+        ),
+    });
+    clipMenuView = (
+      <MenuPortal
+        anchor={clipMenu.anchor}
+        x={clipMenu.x}
+        y={clipMenu.y}
+        onClose={() => setClipMenu(null)}
+        className="param-menu"
+      >
+        <div className="pl-clip-menu-title">{clipMenuTitle(context)}</div>
+        {items.map((item, i) =>
+          item.separator ? (
+            <div key={`sep-${i}`} className="param-menu-sep" />
+          ) : (
+            <button
+              key={item.label}
+              className="param-menu-item"
+              disabled={item.disabled}
+              title={item.title}
+              onClick={() => {
+                setClipMenu(null);
+                item.action?.();
+              }}
+            >
+              {item.label}
+            </button>
+          ),
+        )}
+      </MenuPortal>
+    );
+  }
+
   return (
     <div
       className="playlist"
@@ -2080,8 +2336,8 @@ export function Playlist() {
       }}
     >
       <div className="pl-toolbar">
-        <label className="pl-field">
-          Arrangement
+        <label className="pl-field" title="Versión del arreglo: cada una tiene sus propias pistas y clips (para probar otra estructura sin perder esta)">
+          Versión del arreglo
           {renamingArr ? (
             <input
               className="pl-name-input"
@@ -2101,7 +2357,7 @@ export function Playlist() {
                       arrangementId: project.activeArrangementId,
                       patch: { name },
                     },
-                    { label: 'Renombrar arrangement' },
+                    { label: 'Renombrar la versión del arreglo' },
                   );
                 }
                 setRenamingArr(false);
@@ -2120,13 +2376,13 @@ export function Playlist() {
             </select>
           )}
         </label>
-        <button className="pl-add pl-add--new" title="Nuevo arrangement" aria-label="Nuevo arrangement" onClick={addArrangement}>
+        <button className="pl-add pl-add--new" title="Nueva versión del arreglo" aria-label="Nueva versión del arreglo" onClick={addArrangement}>
           <IconPlus size={14} />
         </button>
         <button
           className="pl-add pl-add--rename"
-          title="Renombrar este arrangement"
-          aria-label="Renombrar este arrangement"
+          title="Renombrar esta versión del arreglo"
+          aria-label="Renombrar esta versión del arreglo"
           onClick={() => setRenamingArr(true)}
         >
           <IconPencil size={13} />
@@ -2135,7 +2391,7 @@ export function Playlist() {
           className="pl-field"
           title="Rejilla al mover clips. «Libre» la quita. Para cuadrar una voz al milímetro: Alt al arrastrar ignora la rejilla, y con el clip seleccionado Alt+←/→ lo corre 10 ms (Alt+Shift+←/→, 1 ms)."
         >
-          Snap
+          Rejilla
           <select value={snapIdx} onChange={(e) => setSnapIdx(Number(e.target.value))}>
             {SNAPS.map((s, i) => (
               <option key={s.label} value={i}>
@@ -2150,7 +2406,7 @@ export function Playlist() {
             {activePattern.name}
           </span>
         )}
-        <button className="pl-add pl-add--track" onClick={addTrack} title="Añadir pista al arrangement">
+        <button className="pl-add pl-add--track" onClick={addTrack} title="Añadir pista a esta versión del arreglo">
           + Pista
         </button>
 
@@ -2160,7 +2416,7 @@ export function Playlist() {
           <button
             className="pl-add"
             onClick={selectAll}
-            title="Seleccionar todos los clips del arrangement (Ctrl+A) · Ctrl+clic marca uno a uno · Ctrl+arrastre en zona vacía dibuja un rectángulo"
+            title="Seleccionar todos los clips de esta versión del arreglo (Ctrl+A) · Ctrl+clic marca uno a uno · Ctrl+arrastre en zona vacía dibuja un rectángulo"
           >
             Sel. todo
           </button>
@@ -2202,6 +2458,20 @@ export function Playlist() {
               >
                 Color
               </button>
+              {selectedAudio && (
+                <button
+                  className="pl-add"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setClipMenu({ clipId: selectedAudio.id, x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
+                  }}
+                  title="Menú del clip de audio: usar esta toma, afinar al tema, cuadrar al proyecto (también con Shift+clic derecho sobre el clip)"
+                  aria-haspopup="menu"
+                  aria-expanded={clipMenu !== null}
+                >
+                  Clip ▾
+                </button>
+              )}
               <button
                 className="pl-add"
                 onClick={deleteSelection}
@@ -2249,6 +2519,7 @@ export function Playlist() {
             </ColorPicker>
           </MenuPortal>
         )}
+        {clipMenuView}
       </div>
 
       <SectionLane
@@ -2269,7 +2540,12 @@ export function Playlist() {
           <div className="pl-headers-scroll">
             <div className="pl-headers-inner" style={{ transform: `translateY(${-scrollY}px)` }}>
               {rows.map((r) => (
-                <TrackHeader key={r.track.id} track={r.track} />
+                <TrackHeader
+                  key={r.track.id}
+                  track={r.track}
+                  arm={armState(r.track.id, takePlan, inputRoutes)}
+                  onArm={armTrack}
+                />
               ))}
             </div>
           </div>
@@ -2416,6 +2692,18 @@ export function Playlist() {
           {rows.length === 0 && (
             <div className="pl-empty">Sin pistas — añade una con “+ Pista”.</div>
           )}
+          {rows.length > 0 && songEnd === 0 && recPhase === 'idle' && (
+            <div className="pl-empty pl-empty--hint">
+              <span>
+                Arrastra aquí tu beat o cualquier audio, o tráelo con Importar audio (Ctrl+I).
+                <br />
+                Para grabar encima: R o el botón ● del transporte.
+              </span>
+              <button className="pl-add" onClick={() => void importAudioToPlaylist()}>
+                Importar audio…
+              </button>
+            </div>
+          )}
           <PlaylistScrollbar
             orientation="v"
             label="Desplazar las pistas"
@@ -2557,9 +2845,19 @@ function ColorPicker({
 
 interface TrackHeaderProps {
   track: PlaylistTrack;
+  /** Punto de armado: ¿cae aquí la próxima toma? (ver `take-marker.ts`). */
+  arm: ArmState;
+  onArm: (trackId: Id) => void;
 }
 
-function TrackHeader({ track }: TrackHeaderProps) {
+/** Tooltip del punto de armado. */
+const ARM_TITLES: Record<ArmState, string> = {
+  destino: 'La próxima toma cae en esta pista (R o ● para grabar)',
+  armada: 'Tiene una entrada armada · clic: que la próxima toma caiga aquí',
+  libre: 'Clic: que la próxima toma caiga en esta pista',
+};
+
+function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   const [editing, setEditing] = useState(false);
   // El ancla dice en qué documento se pinta el menú (ventana desacoplada).
   const [menu, setMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
@@ -2628,6 +2926,8 @@ function TrackHeader({ track }: TrackHeaderProps) {
   );
   const takes = useMemo(() => takeRows(trackClips), [trackClips]);
   const lanes = takes.reduce((max, row) => Math.max(max, row.number), 1);
+  // Siempre que haya más de un carril, también en pistas bajas (compacta).
+  const badge = takeBadgeText(lanes, track.height);
   const [takeMenu, setTakeMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
   const [takeRename, setTakeRename] = useState<{ clipId: Id; value: string } | null>(null);
   const barLen = beatsInBar(project.timeSig);
@@ -2637,7 +2937,7 @@ function TrackHeader({ track }: TrackHeaderProps) {
     if (patches.length > 0) {
       store.dispatch(
         { type: 'patchClips', patches },
-        { label: `Elegir toma ${(project.clips[clipId]?.lane ?? 0) + 1}` },
+        { label: `Usar la toma ${(project.clips[clipId]?.lane ?? 0) + 1}` },
       );
     }
     setTakeMenu(null);
@@ -2736,6 +3036,14 @@ function TrackHeader({ track }: TrackHeaderProps) {
       }}
     >
       <button
+        type="button"
+        className={`pl-arm ${arm}`}
+        title={ARM_TITLES[arm]}
+        aria-label={`${ARM_TITLES[arm]} («${track.name}»)`}
+        aria-pressed={arm === 'destino'}
+        onClick={() => onArm(track.id)}
+      />
+      <button
         className={`pl-led${track.muted ? '' : ' on'}`}
         title={`Clic: silenciar pista · Arrastra para conectar su audio a un canal del Mixer (ahora: ${routeName})`}
         {...ledJack}
@@ -2801,7 +3109,7 @@ function TrackHeader({ track }: TrackHeaderProps) {
       >
         → {routeIndex === 0 ? 'M' : routeIndex}
       </button>
-      {lanes > 1 && track.height >= 52 && (
+      {badge !== null && (
         <button
           className="pl-take-badge"
           title={`${lanes} tomas apiladas — clic para elegir cuál suena`}
@@ -2811,7 +3119,7 @@ function TrackHeader({ track }: TrackHeaderProps) {
             setTakeMenu({ x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
           }}
         >
-          {lanes} tomas
+          {badge}
         </button>
       )}
       <div
@@ -2890,14 +3198,14 @@ function TrackHeader({ track }: TrackHeaderProps) {
               ) : (
                 <button
                   className="pl-take-pick"
-                  title={row.active ? 'Esta toma es la que suena' : 'Hacer que suene esta toma'}
+                  title={row.active ? 'Esta toma es la que suena' : 'Usar esta toma: suena ella y se callan las que pisa'}
                   onClick={() => activateTake(row.clip.id)}
                 >
-                  <b>T{row.number}</b>
+                  <b>Toma {row.number} de {lanes}</b>
                   {sampleName && <span className="pl-take-name" title={sampleName}>{sampleName}</span>}
                   <span>Compás {Math.floor(row.clip.start / barLen) + 1}</span>
                   <span>{row.clip.length.toFixed(1)} beats</span>
-                  <em>{row.active ? 'Sonando' : 'Muteada'}</em>
+                  <em>{row.active ? 'Sonando' : 'Usar esta toma'}</em>
                 </button>
               )}
               <button
