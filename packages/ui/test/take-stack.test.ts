@@ -226,3 +226,22 @@ describe('classifyOverlap: un solape pequeño ya no es comping', () => {
     expect(d.mute).toEqual(['b']);
   });
 });
+
+describe('carriles de comping que se entienden (tanda 2)', () => {
+  it('takeLaneLabel: «Toma 2 de 3 · Sonando» / «· Callada», nunca «T2»', async () => {
+    const { takeLaneLabel } = await import('../src/state/take-stack');
+    expect(takeLaneLabel(1, 3, false)).toBe('Toma 2 de 3 · Sonando');
+    expect(takeLaneLabel(0, 3, true)).toBe('Toma 1 de 3 · Callada');
+    // Con un solo carril no hay comping que explicar.
+    expect(takeLaneLabel(0, 1, false)).toBe('Toma');
+    // Un carril fuera de rango no inventa «Toma 5 de 3».
+    expect(takeLaneLabel(7, 3, false)).toBe('Toma 3 de 3 · Sonando');
+  });
+
+  it('takeBadgeText: la insignia sale también en pistas bajas, compacta', async () => {
+    const { takeBadgeText } = await import('../src/state/take-stack');
+    expect(takeBadgeText(1, 120)).toBeNull();
+    expect(takeBadgeText(3, 56)).toBe('3 tomas');
+    expect(takeBadgeText(3, 30)).toBe('3');
+  });
+});

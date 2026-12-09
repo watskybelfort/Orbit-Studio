@@ -198,6 +198,30 @@ export function takeRows(clips: readonly Clip[]): TakeRow[] {
 }
 
 /**
+ * Lo que se lee en un carril de comping: «Toma 2 de 3 · Sonando» o «Toma 1 de
+ * 3 · Callada». Antes era «T1 · Toma 14.03.22», y nadie sabía qué era T1 ni
+ * por qué un clip se veía apagado. Con una sola toma no se apila nada: «Toma».
+ *
+ * `lane` es el carril 0-based del clip y `total` los carriles de la pista.
+ */
+export function takeLaneLabel(lane: number, total: number, muted: boolean): string {
+  const count = Math.max(1, Math.floor(total));
+  const number = Math.min(count, Math.max(0, Math.floor(lane)) + 1);
+  if (count <= 1) return 'Toma';
+  return `Toma ${number} de ${count} · ${muted ? 'Callada' : 'Sonando'}`;
+}
+
+/**
+ * La insignia de tomas de la cabecera. Se ve SIEMPRE que haya más de un
+ * carril, también en pistas bajas: antes solo salía con 52 px o más, justo
+ * donde menos falta hacía. Compacta («3») cuando la pista no da para más.
+ */
+export function takeBadgeText(lanes: number, trackHeight: number): string | null {
+  if (lanes <= 1) return null;
+  return trackHeight >= 52 ? `${lanes} tomas` : String(lanes);
+}
+
+/**
  * Parches para renumerar los carriles 0..n-1 después de borrar una toma.
  *
  * Sin esto, borrar la toma 2 de 4 deja carriles 0, 2 y 3: el alto de la pista
