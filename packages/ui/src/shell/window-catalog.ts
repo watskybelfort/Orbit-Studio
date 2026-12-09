@@ -116,8 +116,8 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
   },
   liveView: {
     id: 'liveView',
-    name: 'Vista Live',
-    aliases: ['escenas', 'lanzar', 'pads', 'directo', 'session'],
+    name: 'Escenas en directo',
+    aliases: ['vista live', 'live', 'escenas', 'lanzar', 'pads', 'directo', 'session'],
     purpose: 'Lanza patrones y escenas en vivo antes de decidir el arreglo',
     key: 'F8',
     group: 'crear',
@@ -185,8 +185,8 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
   },
   prompter: {
     id: 'prompter',
-    name: 'Teleprompter',
-    aliases: ['letra', 'lyrics', 'transcribir', 'karaoke'],
+    name: 'Apuntador de letras',
+    aliases: ['teleprompter', 'prompter', 'letra', 'lyrics', 'transcribir', 'karaoke'],
     purpose: 'La letra al ritmo del audio mientras grabas',
     group: 'audio',
     Icon: trackIcon('vocal'),

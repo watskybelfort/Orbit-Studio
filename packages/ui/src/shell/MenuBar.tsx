@@ -13,7 +13,6 @@ import { toggleInputMonitor, useInputMonitorStore } from '../state/input-monitor
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
 import { setCountInBars, toggleRecording, useRecorderStore } from '../state/recorder';
-import { prepareVocalSetup } from '../state/vocal';
 import {
   activePattern,
   addPattern,
@@ -191,7 +190,6 @@ const ACTIONS: MenuActions = {
     useUiStore.setState({ metronome: next });
     engine.setMetronome(next);
   },
-  prepareVoice: () => void prepareVocalSetup(),
   openInputSettings: () => openSettingsSection('devices'),
   toggleBrowser: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
   toggleClaude: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),

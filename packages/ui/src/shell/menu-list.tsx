@@ -197,6 +197,7 @@ export function MenuList({ items, onRun, onClose, autoFocus }: MenuListProps) {
                 <span className="menu-check">{item.checked ? '✓' : ''}</span>
                 <span className="menu-icon">{item.icon ? <item.icon size={16} /> : null}</span>
                 <span className="menu-item-text">{item.label}</span>
+                {item.subtitle && <span className="menu-item-subtitle">{item.subtitle}</span>}
               </span>
               {item.submenu ? (
                 <span className="menu-arrow">›</span>
