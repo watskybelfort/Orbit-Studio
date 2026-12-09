@@ -22,6 +22,45 @@ import { createEffect, type EffectUnit } from './dsp/effects';
 import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
 import { Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
+import {
+  STRETCH_HOP_SEC,
+  STRETCH_TAIL_SEC,
+  STRETCH_TOLERANCE_SEC,
+  stretchTransients,
+  wsolaAlign,
+} from './render/stretch';
+
+/**
+ * Memoria del motor de grains por clip de audio, en un solo `Float64Array`
+ * (`GRAIN_STRIDE` números por clip). Lo reserva `cacheClipSeconds` al cambiar
+ * el proyecto; dentro de `process()` solo se lee y se escribe. Es una caché:
+ * borrarla no cambia el sonido, solo obliga a recalcular.
+ */
+const GS_HINT = 0; // último tramo usado: pista para no buscarlo cada muestra
+const GS_CUR = 1; // memoria de la cadena del tramo en curso (4 números)
+const GS_TAIL = 5; // y la del tramo anterior, para la cola de 2 ms
+const GRAIN_STRIDE = 9;
+/** Dentro de cada memoria: tramo, grain y los dos arranques. */
+const GSL_SEG = 0;
+const GSL_G = 1;
+const GSL_A = 2;
+const GSL_B = 3;
+/**
+ * Cada cuántos grains se re-ancla la cadena de WSOLA (~1 s a 22 ms): lo que
+ * cuesta, como mucho, recalcularla tras un seek o en la segunda pieza de un
+ * corte. Un ancla es un empalme sin alinear, como los de antes del WSOLA.
+ */
+const GRAIN_ANCHOR = 48;
+
+/**
+ * Arranque nominal de un grain, recortado para que no lea más allá del ataque
+ * siguiente (`maxStart`). Si el nominal ya está pasado el límite, el tramo se
+ * acabó y el grain no suena (Infinity): recortarlo lo repetiría en bucle.
+ */
+function clampGrainStart(nominal: number, maxStart: number, boundary: number): number {
+  if (nominal >= boundary) return Infinity;
+  return nominal < maxStart ? nominal : maxStart;
+}
 
 export const MAX_BLOCK = 128;
 
@@ -122,6 +161,8 @@ function safeTempo(value: number): number {
 
 export class KernelCore {  private project: CompiledProject | null = null;
   private samples = new Map<string, SampleData>();
+  /** Ataques de cada sample (`stretchTransients`), por id, para el stretch. */
+  private sampleTransients = new Map<string, Float64Array>();
   private voiceCtx: VoiceContext;
 
   // ── Recolección de samples (ver el mensaje `collectSamples`) ──
@@ -217,6 +258,18 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /** Segundos del arranque y del fin de cada clip, con la curva de runtime. */
   private clipStartSecs = new Float64Array(0);
   private clipEndSecs = new Float64Array(0);
+  /** Estado del motor de grains por clip (ver `GRAIN_STRIDE`). */
+  private grainState = new Float64Array(0);
+  /** Salida de `readGrainPair` (dos números, sin alocar un objeto). */
+  private grainL = 0;
+  private grainR = 0;
+  /** Tramo cargado por `loadGrainSegment` y arranques de `grainStarts`. */
+  private segSrc = 0;
+  private segOut = 0;
+  private segBoundary = 0;
+  private segMaxStart = 0;
+  private startA = 0;
+  private startB = 0;
   /** Índices de tramo actuales en los mapas de tempo/compás (avanzan solos). */
   private tempoIdx = 0;
   private meterIdx = 0;
@@ -561,6 +614,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
           right: msg.right,
           rate: msg.sampleRate,
         });
+        // Mapa de ataques para el stretch. Recorre el sample una vez, aquí y
+        // no en `process()`: es un mensaje, no el camino por bloque.
+        this.sampleTransients.set(msg.sampleId, msg.transients ?? stretchTransients(msg.left, msg.right, msg.sampleRate));
         // Subir un sample lo saca de la lista de espera de la recolección: si
         // no, el aplazamiento de la versión ANTERIOR (una voz que aún sonaba)
         // borraría la que se acaba de cargar en cuanto esa voz muriese.
@@ -709,6 +765,15 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.clipStartSecs = new Float64Array(n);
       this.clipEndSecs = new Float64Array(n);
     }
+    // El estado de grains se tira con cada proyecto: un clip movido o
+    // estirado de otra forma no puede heredar los arranques del anterior.
+    if (this.grainState.length !== n * GRAIN_STRIDE) this.grainState = new Float64Array(n * GRAIN_STRIDE);
+    for (let i = 0; i < n; i++) {
+      const o = i * GRAIN_STRIDE;
+      this.grainState[o + GS_HINT] = -1;
+      this.grainState[o + GS_CUR + GSL_SEG] = -2;
+      this.grainState[o + GS_TAIL + GSL_SEG] = -2;
+    }
     for (let i = 0; i < n; i++) {
       const clip = p.audioClips[i]!;
       this.clipStartSecs[i] = this.secondsAtBeatRuntime(clip.start);
@@ -716,6 +781,267 @@ export class KernelCore {  private project: CompiledProject | null = null;
     }
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
+
+  /**
+   * Una muestra estéreo del motor de grains para el clip `ci`, en el instante
+   * de salida `tOut` (muestras desde el origen de grains del clip). Deja el
+   * resultado en `grainL`/`grainR`.
+   *
+   * La salida se parte en TRAMOS, uno por ataque del sample: el tramo k
+   * empieza en la salida donde le toca sonar a su ataque (`(T[k] - srcBase) /
+   * step`) y su primer grain arranca exactamente en el ataque. Ningún grain de
+   * un tramo lee más allá del ataque siguiente (su arranque se recorta), así
+   * que cada golpe suena una vez. Dentro del tramo, cada grain sale de WSOLA
+   * contra la continuación del anterior. Al entrar un ataque, lo que sonaba
+   * se apaga en 2 ms en vez de cortarse.
+   *
+   * Es una función PURA del instante y de la fuente: el estado de
+   * `grainState` es solo una memoria de los arranques ya calculados. Por eso
+   * un clip cortado en dos suena igual que entero (la segunda pieza recalcula
+   * la cadena de WSOLA desde su ancla y sale lo mismo), igual que tras un seek
+   * o en bloques de cualquier tamaño. La cadena se re-ancla cada
+   * `GRAIN_ANCHOR` grains para que recalcularla tras un salto cueste, como
+   * mucho, ~1 s de grains.
+   *
+   * Cero alocaciones: la llama `process()` por muestra.
+   */
+  private readGrainPair(
+    ci: number,
+    data: SampleData,
+    transients: Float64Array | null,
+    tOut: number,
+    hop: number,
+    step: number,
+    read: number,
+    srcBase: number,
+    lastIdx: number,
+  ): void {
+    const st = this.grainState;
+    const o = ci * GRAIN_STRIDE;
+    const left = data.left;
+    const right = data.right;
+    const nT = transients ? transients.length : 0;
+    const tolerance = Math.max(8, Math.round(STRETCH_TOLERANCE_SEC * data.rate));
+
+    // ── Tramo: el último ataque cuya salida ya llegó ──
+    let k = -1;
+    if (transients && nT > 0) {
+      const hint = st[o + GS_HINT]!;
+      if (
+        hint >= 0 &&
+        hint < nT &&
+        transients[hint]! > srcBase &&
+        (transients[hint]! - srcBase) / step <= tOut &&
+        (hint + 1 >= nT || (transients[hint + 1]! - srcBase) / step > tOut)
+      ) {
+        k = hint;
+      } else {
+        let lo = 0;
+        let hi = nT - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const t = transients[mid]!;
+          if (t <= srcBase) lo = mid + 1;
+          else if ((t - srcBase) / step <= tOut) {
+            k = mid;
+            lo = mid + 1;
+          } else hi = mid - 1;
+        }
+      }
+      st[o + GS_HINT] = k;
+    }
+
+    // ── El tramo en curso ──
+    this.loadGrainSegment(transients, nT, k, srcBase, step, hop, read);
+    const segSrc = this.segSrc;
+    const boundary = this.segBoundary;
+    const u = tOut - this.segOut;
+    const g = Math.floor(u / hop);
+    const inGrain = u - g * hop;
+    this.grainStarts(o + GS_CUR, data, k, g, hop, step, read, tolerance, false);
+    const startA = this.startA;
+    const startB = this.startB;
+
+    let l = 0;
+    let r = 0;
+    // Grain g (sube 0→1) + grain g-1 (baja 1→0); en el arranque del tramo solo g.
+    const w = g <= 0 ? 1 : inGrain / hop;
+    const posA = startA + inGrain * read;
+    const idxA = Math.floor(posA);
+    if (posA < boundary && idxA >= 0 && idxA < lastIdx) {
+      const fA = posA - idxA;
+      l += (left[idxA]! * (1 - fA) + left[idxA + 1]! * fA) * w;
+      r += (right[idxA]! * (1 - fA) + right[idxA + 1]! * fA) * w;
+    }
+    if (g > 0 && w < 1) {
+      const posB = startB + (inGrain + hop) * read;
+      const idxB = Math.floor(posB);
+      if (posB < boundary && idxB >= 0 && idxB < lastIdx) {
+        const fB = posB - idxB;
+        l += (left[idxB]! * (1 - fB) + left[idxB + 1]! * fB) * (1 - w);
+        r += (right[idxB]! * (1 - fB) + right[idxB + 1]! * fB) * (1 - w);
+      }
+    }
+
+    // ── Cola del tramo anterior: se apaga en 2 ms sin pisar el ataque ──
+    const tail = Math.max(1, Math.round(STRETCH_TAIL_SEC * this.sr));
+    if (k >= 0 && u < tail) {
+      const fade = 1 - u / tail;
+      const prev = k - 1 >= 0 && transients![k - 1]! > srcBase ? k - 1 : -1;
+      this.loadGrainSegment(transients, nT, prev, srcBase, step, hop, read);
+      const pu = tOut - this.segOut;
+      const pg = Math.floor(pu / hop);
+      const pin = pu - pg * hop;
+      this.grainStarts(o + GS_TAIL, data, prev, pg, hop, step, read, tolerance, true);
+      const pw = pg <= 0 ? 1 : pin / hop;
+      const pA = this.startA + pin * read;
+      const iA = Math.floor(pA);
+      if (pA < segSrc && iA >= 0 && iA < lastIdx) {
+        const f = pA - iA;
+        l += (left[iA]! * (1 - f) + left[iA + 1]! * f) * pw * fade;
+        r += (right[iA]! * (1 - f) + right[iA + 1]! * f) * pw * fade;
+      }
+      if (pg > 0 && pw < 1) {
+        const pB = this.startB + (pin + hop) * read;
+        const iB = Math.floor(pB);
+        if (pB < segSrc && iB >= 0 && iB < lastIdx) {
+          const f = pB - iB;
+          l += (left[iB]! * (1 - f) + left[iB + 1]! * f) * (1 - pw) * fade;
+          r += (right[iB]! * (1 - f) + right[iB + 1]! * f) * (1 - pw) * fade;
+        }
+      }
+    }
+
+    this.grainL = l;
+    this.grainR = r;
+  }
+
+  /**
+   * Origen, salida y límite del tramo `k` (-1 = antes del primer ataque) en
+   * `segSrc`/`segOut`/`segBoundary`/`segMaxStart`. El límite es el ataque
+   * siguiente; el último tramo no tiene (lee hasta donde haya fuente, igual
+   * que el motor de antes: un clip cortado tiene que poder leer más allá de su
+   * ventana para sonar igual que entero).
+   */
+  private loadGrainSegment(
+    transients: Float64Array | null,
+    nT: number,
+    k: number,
+    srcBase: number,
+    step: number,
+    hop: number,
+    read: number,
+  ): void {
+    const segSrc = k < 0 ? srcBase : transients![k]!;
+    let next = k + 1;
+    if (k < 0 && transients) {
+      // Desde el tramo -1, el primer ataque DESPUÉS del origen.
+      let lo = 0;
+      let hi = nT;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (transients[mid]! > srcBase) hi = mid;
+        else lo = mid + 1;
+      }
+      next = lo;
+    }
+    const boundary = transients && next < nT ? transients[next]! : Infinity;
+    this.segSrc = segSrc;
+    this.segOut = k < 0 ? 0 : (segSrc - srcBase) / step;
+    this.segBoundary = boundary;
+    this.segMaxStart = Math.max(segSrc, boundary - 2 * hop * read);
+  }
+
+  /**
+   * Arranques en la fuente de los grains `g` y `g-1` del tramo cargado, en
+   * `startA`/`startB`. Definición (pura): el grain 0 del tramo arranca en su
+   * ataque; cada `GRAIN_ANCHOR` grains hay un ancla en su posición nominal; y
+   * cualquier otro sale de WSOLA contra la continuación del anterior. `slot`
+   * es la memoria (tramo, grain, arranques) que evita recalcular la cadena
+   * en el caso normal, que es avanzar un grain cada 22 ms.
+   *
+   * `pastEnd`: para la cola, un grain pasado el límite se queda en el último
+   * arranque posible en vez de callarse.
+   */
+  private grainStarts(
+    slot: number,
+    data: SampleData,
+    k: number,
+    g: number,
+    hop: number,
+    step: number,
+    read: number,
+    tolerance: number,
+    pastEnd: boolean,
+  ): void {
+    const st = this.grainState;
+    if (st[slot + GSL_SEG] === k && st[slot + GSL_G] === g) {
+      this.startA = st[slot + GSL_A]!;
+      this.startB = st[slot + GSL_B]!;
+      return;
+    }
+    let prev: number;
+    let from: number;
+    if (st[slot + GSL_SEG] === k && st[slot + GSL_G] === g - 1) {
+      prev = st[slot + GSL_A]!;
+      from = g;
+    } else {
+      // Sin memoria útil (salto, corte, primera muestra): la cadena desde
+      // el ancla de g-1. Como mucho GRAIN_ANCHOR búsquedas, una vez.
+      const anchorB = g - 1 >= 0 ? Math.floor((g - 1) / GRAIN_ANCHOR) * GRAIN_ANCHOR : 0;
+      prev = this.anchorStart(anchorB, hop, step, pastEnd);
+      for (let j = anchorB + 1; j < g; j++) {
+        prev = this.chainStep(data, j, prev, hop, step, read, tolerance, pastEnd);
+      }
+      from = g;
+    }
+    const startB = g > 0 ? prev : this.segSrc;
+    const startA = g <= 0 ? this.segSrc : this.chainStep(data, from, prev, hop, step, read, tolerance, pastEnd);
+    st[slot + GSL_SEG] = k;
+    st[slot + GSL_G] = g;
+    st[slot + GSL_A] = startA;
+    st[slot + GSL_B] = startB;
+    this.startA = startA;
+    this.startB = startB;
+  }
+
+  /** Arranque de un ancla de la cadena: el ataque (grain 0) o su nominal. */
+  private anchorStart(j: number, hop: number, step: number, pastEnd: boolean): number {
+    if (j <= 0) return this.segSrc;
+    return clampGrainStart(this.segSrc + j * hop * step, this.segMaxStart, pastEnd ? Infinity : this.segBoundary);
+  }
+
+  /** Un eslabón de la cadena: el grain `j` a partir del arranque del `j-1`. */
+  private chainStep(
+    data: SampleData,
+    j: number,
+    prev: number,
+    hop: number,
+    step: number,
+    read: number,
+    tolerance: number,
+    pastEnd: boolean,
+  ): number {
+    if (j % GRAIN_ANCHOR === 0) return this.anchorStart(j, hop, step, pastEnd);
+    const nominal = clampGrainStart(
+      this.segSrc + j * hop * step,
+      this.segMaxStart,
+      pastEnd ? Infinity : this.segBoundary,
+    );
+    // Un grain que ya cae pasado el límite no suena (Infinity).
+    if (nominal === Infinity || prev === Infinity) return nominal;
+    return wsolaAlign(
+      data.left,
+      data.right,
+      prev + hop * read,
+      nominal,
+      this.segSrc,
+      this.segMaxStart,
+      tolerance,
+      hop * read,
+      read,
+    );
+  }
 
   /* eslint-disable orbit/no-audio-thread-alloc -- lo llama solo `setSnapshot`: los tempos de los insert se recalculan al cambiar el proyecto. */
   private updateEffectTempos(): void {
@@ -1215,7 +1541,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
       // Lo que suena AHORA no se refuta, se espera: sale de la lista y se
       // suelta en cuanto deje de sonar.
       if (this.busyWithSample(id)) this.pendingRelease.push(id);
-      else this.samples.delete(id);
+      else {
+        this.samples.delete(id);
+        this.sampleTransients.delete(id);
+      }
     }
   }
 
@@ -1281,7 +1610,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const id = this.pendingRelease[i]!;
       const rooted = this.isRooted(id);
       if (!rooted && this.busyWithSample(id)) continue; // todavía suena
-      if (!rooted) this.samples.delete(id);
+      if (!rooted) {
+        this.samples.delete(id);
+        this.sampleTransients.delete(id);
+      }
       this.pendingRelease[i] = this.pendingRelease[this.pendingRelease.length - 1]!;
       this.pendingRelease.length--;
     }
@@ -2137,11 +2469,15 @@ export class KernelCore {  private project: CompiledProject | null = null;
         const bl = this.bufL[track]!;
         const br = this.bufR[track]!;
 
-        // Time-stretch SOLA: dos grains solapados con crossfade triangular,
-        // leídos a velocidad natural (pitch intacto) pero re-posicionados para
-        // que el sample llene exactamente la longitud del clip. Sin stretch ni
-        // pitch, lectura directa como siempre. Cero alocaciones en los dos
-        // caminos: todo son escalares.
+        // Time-stretch WSOLA con ataques bloqueados: dos grains solapados con
+        // crossfade triangular, leídos a velocidad natural (pitch intacto) y
+        // re-posicionados para que el sample llene exactamente la longitud del
+        // clip. Cada grain se desplaza unos ms hasta donde la fuente sigue en
+        // fase con el anterior (WSOLA), y en cada ataque del sample los grains
+        // vuelven a empezar EN el ataque —sin eso, un golpe caía en dos grains
+        // y sonaba dos veces: un flam—. Ver `render/stretch.ts`. Sin stretch
+        // ni pitch, lectura directa como siempre. Cero alocaciones en los dos
+        // caminos: escalares y el estado preasignado de `grainState`.
         const clipStartSec = this.clipStartSecs[ci]!;
         const srcSec = clip.sourceLength ?? (data.left.length / data.rate - clip.offset);
         const clipSec = this.clipEndSecs[ci]! - clipStartSec;
@@ -2160,7 +2496,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // Avance de la fuente por sample de salida: con stretch, el que haga
         // falta para llenar el clip; sin él, tiempo natural (1).
         const ratio = doStretch ? srcSec / clipSec : 1;
-        const hop = Math.max(64, Math.round(0.022 * this.sr)); // medio grain ~22 ms
+        const hop = Math.max(64, Math.round(STRETCH_HOP_SEC * this.sr)); // medio grain ~22 ms
         const fadeIn = clip.fadeIn ?? 0;
         const fadeOut = clip.fadeOut ?? 0;
         const fadeOutFrom = clip.length - fadeOut;
@@ -2168,6 +2504,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
         const grainOffset = clip.grainOffset ?? 0;
         const srcBase = (clip.offset - grainOffset) * data.rate;
         const lastIdx = data.left.length - 1;
+        // Grains, en muestras de la FUENTE: cuánto avanza el arranque por
+        // muestra de salida (`step`) y cuánto se lee dentro del grain (`read`).
+        const step = ratio * natRate;
+        const read = speed * natRate;
+        const transients = useGrains ? this.sampleTransients.get(clip.sampleId) ?? null : null;
 
         for (let i = 0; i < n; i++) {
           // Tras el salto, el sample `i` NO continúa al anterior en el timeline:
@@ -2188,26 +2529,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
             // El corte conserva la fase del par de grains original. Se expresa
             // en fuente para que un cambio posterior de tempo escale su tiempo.
             const tOut = (elapsedSec + grainOffset / ratio) * this.sr;
-            const g = Math.floor(tOut / hop);
-            const inGrain = tOut - g * hop;
-            // Grain g (sube 0→1) + grain g-1 (baja 1→0); en el arranque solo g.
-            const w = g === 0 ? 1 : inGrain / hop;
-            const posA = srcBase + (g * hop * ratio + inGrain * speed) * natRate;
-            const idxA = Math.floor(posA);
-            if (idxA >= 0 && idxA < lastIdx) {
-              const fA = posA - idxA;
-              l += (data.left[idxA]! * (1 - fA) + data.left[idxA + 1]! * fA) * w;
-              r += (data.right[idxA]! * (1 - fA) + data.right[idxA + 1]! * fA) * w;
-            }
-            if (g > 0 && w < 1) {
-              const posB = srcBase + ((g - 1) * hop * ratio + (inGrain + hop) * speed) * natRate;
-              const idxB = Math.floor(posB);
-              if (idxB >= 0 && idxB < lastIdx) {
-                const fB = posB - idxB;
-                l += (data.left[idxB]! * (1 - fB) + data.left[idxB + 1]! * fB) * (1 - w);
-                r += (data.right[idxB]! * (1 - fB) + data.right[idxB + 1]! * fB) * (1 - w);
-              }
-            }
+            this.readGrainPair(ci, data, transients, tOut, hop, step, read, srcBase, lastIdx);
+            l = this.grainL;
+            r = this.grainR;
           } else {
             const srcPos = (clip.offset + elapsedSec) * data.rate;
             const idx = Math.floor(srcPos);

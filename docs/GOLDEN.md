@@ -10,7 +10,7 @@ está en el diseño sino en si alguien comprobó que muerde.
 
 | archivo | qué es |
 | --- | --- |
-| `packages/engine/test/golden/fixtures.ts` | El banco: 25 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
+| `packages/engine/test/golden/fixtures.ts` | El banco: 27 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
 | `packages/engine/test/golden/fingerprint.ts` | Qué se compara (hash + métricas) y con cuánta tolerancia |
 | `packages/engine/test/golden/platform.ts` | La medida de reproducibilidad entre plataformas |
 | `packages/engine/test/golden/run.ts` | Renderizar/codificar un fixture; lo comparten test y herramientas |
@@ -73,14 +73,15 @@ Todo lo de abajo se midió de verdad. Se puede rehacer.
 
 Sí. Los fixtures dan el mismo hash en dos renders seguidos del mismo proceso,
 en las cinco plataformas probadas — medido sobre los 24 que había entonces; el
-banco son 25 desde que la v3.8 añadió `fx-autofilter-sweep`. No hay `Math.random` en el motor
+banco fue 25 desde que la v3.8 añadió `fx-autofilter-sweep`, y es 27 desde que la
+v3.19 añadió los dos de clips de audio (ver «El motor de grains de los clips»). No hay `Math.random` en el motor
 (`osc.ts` ya lo avisaba; ahora hay una medida detrás): el ruido va por xorshift32
 con semilla fija, y los ids del proyecto están fijados a mano.
 
 Eso fue el experimento. El test **permanente** de determinismo es más barato a
-propósito y comprueba 2 de los 25 en cada corrida (`golden.test.ts`, con el
-motivo escrito al lado): renderizar los 25 dos veces en cada `npm test` costaría
-el doble del banco entero para volver a demostrar algo que ya se midió. Los 25
+propósito y comprueba 2 de los 27 en cada corrida (`golden.test.ts`, con el
+motivo escrito al lado): renderizar los 27 dos veces en cada `npm test` costaría
+el doble del banco entero para volver a demostrar algo que ya se midió. Los 27
 se cubren igual en cada corrida contra la línea base, que es la comparación que
 de verdad importa.
 
@@ -160,7 +161,38 @@ listándolas ordenadas.
 > del fixture que suena parecido; y si una fila **baja**, preguntate si bajó
 > porque el motor mejoró o porque el banco dejó de mirar.
 
-### 4. Lo que el banco NO fija
+### 4. El motor de grains de los clips (v3.19)
+
+Hasta la v3.18 **ningún fixture pasaba por los clips de audio estirados o
+transpuestos** (`audioStretch`/`audioPitch`), que es justo donde «Cuadrar al
+proyecto» mete todo lo que suelta el usuario. Se taparon en dos pasos, y el
+orden importa:
+
+1. **Fijar el sonido de antes.** `audio-clip-stretch` (un loop de 2 s a 120 con
+   bombo, hat y un 220 Hz debajo, estirado a 140) y `audio-clip-pitch` (el
+   mismo, +3 st) se añadieron y se aceptaron con el motor de entonces —un OLA
+   de hop fijo—. Ningún otro fixture se movió.
+2. **Cambiarlo a conciencia.** El motor pasó a WSOLA con ataques bloqueados
+   (`render/stretch.ts`): en cada ataque del sample los grains vuelven a
+   empezar en el ataque, ningún grain lee más allá del siguiente, y entre
+   ataques cada grain se alinea en fase con el anterior. Sigue siendo una
+   función pura del instante (la memoria de la cadena es solo una caché): un
+   clip cortado suena igual que entero, que es lo que exige `clip-slice.test.ts`.
+   El diff aceptado, medido contra la línea base del paso 1, movió SOLO esos
+   dos fixtures:
+
+| fixture | qué se movió | por qué |
+| --- | --- | --- |
+| `audio-clip-stretch` | picos de ventana hasta +3,8 dB; LUFS por ventana hasta +2,7 dB; banda alta −4,6…+4,7 dB | el ataque ya no se reparte entre dos grains con peso triangular (ni suena dos veces: el flam); el 220 Hz ya no se cancela entre grains desfasados; el hat ya no tiene copia |
+| `audio-clip-pitch` | picos +1,4…+2,3 dB; LUFS +1,4…+1,5 dB; banda alta hasta +2,3 dB | lo mismo con el tono subido: menos cancelación entre grains |
+
+Los ataques del render nuevo caen a menos de 0,3 ms de la rejilla de 140, y
+los 25 fixtures de antes quedaron iguales bit a bit. `golden:bite` da 27/27.
+La propiedad que hay detrás (un ataque por golpe, a menos de 2 ms, sin eco ni
+pre-eco en ±30 ms; un seno estirado ×1,5 sin batir más de 1 dB) la fija
+`stretch-wsola-v1.test.ts`, que mide lo que el hash solo puede decir que cambió.
+
+### 5. Lo que el banco NO fija
 
 Vale la pena tenerlo escrito, para que nadie confíe de más:
 

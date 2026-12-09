@@ -380,7 +380,21 @@ export type ToKernel =
       enabled: boolean;
       mix: number;
     }
-  | { type: 'loadSample'; sampleId: string; left: Float32Array; right: Float32Array; sampleRate: number }
+  | {
+      type: 'loadSample';
+      sampleId: string;
+      left: Float32Array;
+      right: Float32Array;
+      sampleRate: number;
+      /**
+       * Ataques del sample en posiciones de muestra (`stretchTransients`), para
+       * que el time-stretch de clips no haga flam. Opcional: si no viene, el
+       * kernel lo calcula al recibir el mensaje (fuera de `process()`). Quien
+       * pueda calcularlo en otro hilo (el decodificador, un worker) se lo
+       * ahorra al hilo de audio mandándolo hecho.
+       */
+      transients?: Float64Array;
+    }
   /**
    * Recolección de samples del worklet: `keep` es la lista COMPLETA de ids que
    * todavía hacen falta, y el kernel SUELTA todo lo demás que tenga cargado.
