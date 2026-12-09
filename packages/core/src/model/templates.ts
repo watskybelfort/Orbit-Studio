@@ -10,6 +10,7 @@
 
 import { newId } from '../ids';
 import { createChannel, createEmptyProject, createPlaylistTrack } from './defaults';
+import { createInputRoute } from './input-routing';
 import { findNovaPreset } from './nova';
 import { defaultEffectParams } from './params';
 import type { Channel, EffectKind, InstrumentKind, Note, Project } from './types';
@@ -104,6 +105,31 @@ function namePlaylistTracks(project: Project, names: string[]): void {
     const extra = createPlaylistTrack(project.activeArrangementId, tracks.length + i, name);
     project.playlistTracks[extra.id] = extra;
   });
+}
+
+/** Pistas de la plantilla de voz: nombre en la Playlist y su canal de mixer. */
+export const VOICE_TEMPLATE_TRACKS: readonly { name: string; mixerTrack: number }[] = [
+  { name: 'Beat', mixerTrack: 1 },
+  { name: 'Voz', mixerTrack: 2 },
+  { name: 'Dobles', mixerTrack: 3 },
+  { name: 'Ad-libs', mixerTrack: 5 },
+];
+
+/** Canal de la reverb de voz (va por send, no como insert). */
+const VOICE_REVERB_TRACK = 4;
+
+function playlistTrackNamed(project: Project, name: string) {
+  return Object.values(project.playlistTracks).find(
+    (t) => t.arrangementId === project.activeArrangementId && t.name === name,
+  );
+}
+
+/** Manda cada pista de playlist (por nombre) a su canal de mixer. */
+function routePlaylistTracks(project: Project, tracks: readonly { name: string; mixerTrack: number }[]): void {
+  for (const { name, mixerTrack } of tracks) {
+    const track = playlistTrackNamed(project, name);
+    if (track) track.mixerTrack = mixerTrack;
+  }
 }
 
 /** Nombra pistas del mixer (para que la cadena se lea sola). */
@@ -250,20 +276,35 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
     id: 'voz-sobre-beat',
     name: 'Voz sobre beat',
-    description: 'Pista para el beat, pista para tus tomas y la cadena vocal montada.',
+    description: 'Pistas Beat, Voz, Dobles y Ad-libs con su canal de mixer, la entrada del micro armada en Voz y la cadena vocal montada.',
     tempo: 90,
     build: (project) => {
-      namePlaylistTracks(project, ['Beat', 'Voz principal', 'Dobles', 'Ad-libs']);
-      nameMixerTracks(project, { 1: 'Beat', 2: 'Voz', 3: 'Dobles', 4: 'Reverb voz' });
+      // «Voz» a secas: es el nombre que busca «Preparar la pista de voz»
+      // (ui/state/vocal.ts), así que el botón Voz y el Rec caen aquí en vez de
+      // crear otra pista. Cada pista tiene su canal de mixer para que la voz,
+      // los dobles y los ad-libs se mezclen por separado.
+      namePlaylistTracks(project, VOICE_TEMPLATE_TRACKS.map((t) => t.name));
+      nameMixerTracks(project, {
+        ...Object.fromEntries(VOICE_TEMPLATE_TRACKS.map((t) => [t.mixerTrack, t.name])),
+        [VOICE_REVERB_TRACK]: 'Reverb voz',
+      });
+      routePlaylistTracks(project, VOICE_TEMPLATE_TRACKS);
+      // La entrada del micro (canal 1, mono) armada y enlazada a «Voz»: la
+      // primera toma ya sabe adónde va.
+      const voz = playlistTrackNamed(project, 'Voz');
+      const route = createInputRoute(0, undefined, 'Voz');
+      route.mixerTrack = 2;
+      if (voz) route.playlistTrackId = voz.id;
+      project.inputRoutes[route.id] = route;
+      project.inputRouteOrder.push(route.id);
       // La cadena vocal de Orbit, ya puesta en la pista de voz.
       insertEffect(project, 2, 'eq', { hpFreq: 90, lowGain: -2.5, midGain: 1.5, highGain: 2.5 });
       insertEffect(project, 2, 'compressor', { threshold: -18, ratio: 4, attack: 0.004, release: 0.12, makeup: 3 });
       insertEffect(project, 2, 'distortion', { drive: 0.15, tone: 6000, output: 1 });
       insertEffect(project, 2, 'delay', { time: 5, feedback: 0.25, filter: 3000 });
       // Reverb en pista aparte para mandarla por send y no ahogar la voz.
-      insertEffect(project, 4, 'reverb', { size: 0.55, damp: 0.5, predelay: 0.03 });
-      const voz = project.mixer[2];
-      if (voz) voz.sends.push({ target: 4, level: 0.35 });
+      insertEffect(project, VOICE_REVERB_TRACK, 'reverb', { size: 0.55, damp: 0.5, predelay: 0.03 });
+      for (const index of [2, 3, 5]) project.mixer[index]?.sends.push({ target: VOICE_REVERB_TRACK, level: index === 2 ? 0.35 : 0.25 });
       insertEffect(project, 0, 'limiter', { gain: 1, ceiling: -1 });
     },
   },
