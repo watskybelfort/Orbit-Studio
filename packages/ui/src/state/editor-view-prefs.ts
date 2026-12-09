@@ -1,0 +1,276 @@
+/**
+ * Zoom, rejilla y posición de la Playlist y del Piano Roll, recordados.
+ *
+ * Antes eran `useState(24)`, `useState(48)` y `snapIdx` locales: cerrar o
+ * desacoplar el editor, o reabrir la app, los devolvía a fábrica. Para quien
+ * graba voz y la cuadra a mano contra el beat, eso es reajustar el zoom cada
+ * vez que abre la Playlist.
+ *
+ * **Es preferencia de la MÁQUINA, no del proyecto**: va a `settings.json` bajo
+ * `editorView` y nunca por el bus de comandos (no es una edición del tema, no
+ * tiene undo y no viaja a la sala de colaboración), por el mismo razonamiento
+ * que `workspace-memory.ts` y `panel-widths.ts`.
+ *
+ * Lo que se guarda:
+ *
+ * - Por editor: el zoom y la rejilla elegida (`snapIdx`, el índice de su lista
+ *   de rejillas).
+ * - Por proyecto: la última posición de scroll (`byProject[<id del proyecto>]`),
+ *   con tope LRU de 20 proyectos, para volver al compás donde se estaba
+ *   grabando. La clave es el id del proyecto, no su ruta: no se apunta en un
+ *   ajuste por dónde guarda el usuario sus archivos.
+ *
+ * Lo puro (`parseViewPrefs`, `clampZoom`, `mergeViewPrefs`, `rememberScroll`)
+ * va arriba y se prueba sin DOM. Abajo, el estado del módulo y el guardado con
+ * retardo (500 ms tras el último cambio: la rueda del zoom dispara a 60 fps).
+ */
+
+export type ViewEditor = 'playlist' | 'pianoRoll';
+
+export interface EditorView {
+  /** Píxeles por beat. */
+  zoom: number;
+  /** Índice en la lista de rejillas del editor. */
+  snapIdx: number;
+}
+
+export interface ScrollPos {
+  /** Beats. */
+  x: number;
+  /** Píxeles. */
+  y: number;
+}
+
+export interface EditorViewPrefs {
+  playlist: EditorView;
+  pianoRoll: EditorView;
+  /** Último scroll por proyecto; el orden es de uso (el último, el más reciente). */
+  byProject: Record<string, Partial<Record<ViewEditor, ScrollPos>>>;
+}
+
+/** Clave en `window.orbit.settings`. */
+export const EDITOR_VIEW_KEY = 'editorView';
+
+/** Proyectos cuyo scroll se recuerda; al pasar, se olvida el más viejo. */
+export const MAX_PROJECT_SCROLLS = 20;
+
+/** Límites reales de cada editor (los mismos que aplica su rueda). */
+export const VIEW_LIMITS: Record<ViewEditor, { min: number; max: number; zoom: number; snaps: number }> = {
+  playlist: { min: 6, max: 120, zoom: 24, snaps: 5 },
+  pianoRoll: { min: 12, max: 160, zoom: 48, snaps: 9 },
+};
+
+export const DEFAULT_VIEW_PREFS: EditorViewPrefs = {
+  playlist: { zoom: VIEW_LIMITS.playlist.zoom, snapIdx: 0 },
+  pianoRoll: { zoom: VIEW_LIMITS.pianoRoll.zoom, snapIdx: 0 },
+  byProject: {},
+};
+
+const EDITORS: readonly ViewEditor[] = ['playlist', 'pianoRoll'];
+
+/** El zoom dentro de los límites del editor; basura → el de fábrica. */
+export function clampZoom(editor: ViewEditor, value: unknown): number {
+  const lim = VIEW_LIMITS[editor];
+  if (typeof value !== 'number' || !Number.isFinite(value)) return lim.zoom;
+  return Math.min(lim.max, Math.max(lim.min, value));
+}
+
+function clampSnap(editor: ViewEditor, value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(VIEW_LIMITS[editor].snaps - 1, Math.max(0, Math.round(value)));
+}
+
+function parseScroll(raw: unknown): ScrollPos | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { x, y } = raw as Record<string, unknown>;
+  if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)) return undefined;
+  return { x: Math.max(0, x), y: Math.max(0, y) };
+}
+
+/** Lo que se puede fiar de lo guardado. Cualquier cosa rara vuelve a fábrica. */
+export function parseViewPrefs(raw: unknown): EditorViewPrefs {
+  const out: EditorViewPrefs = {
+    playlist: { ...DEFAULT_VIEW_PREFS.playlist },
+    pianoRoll: { ...DEFAULT_VIEW_PREFS.pianoRoll },
+    byProject: {},
+  };
+  if (!raw || typeof raw !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  for (const editor of EDITORS) {
+    const view = src[editor];
+    if (!view || typeof view !== 'object') continue;
+    const v = view as Record<string, unknown>;
+    out[editor] = { zoom: clampZoom(editor, v['zoom']), snapIdx: clampSnap(editor, v['snapIdx']) };
+  }
+  const projects = src['byProject'];
+  if (projects && typeof projects === 'object') {
+    const keys = Object.keys(projects).slice(-MAX_PROJECT_SCROLLS);
+    for (const key of keys) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+      const entry = (projects as Record<string, unknown>)[key];
+      if (!entry || typeof entry !== 'object') continue;
+      const kept: Partial<Record<ViewEditor, ScrollPos>> = {};
+      for (const editor of EDITORS) {
+        const pos = parseScroll((entry as Record<string, unknown>)[editor]);
+        if (pos) kept[editor] = pos;
+      }
+      if (Object.keys(kept).length > 0) out.byProject[key] = kept;
+    }
+  }
+  return out;
+}
+
+/** Cambia el zoom o la rejilla de UN editor sin tocar el otro. */
+export function mergeViewPrefs(
+  prev: EditorViewPrefs,
+  editor: ViewEditor,
+  patch: Partial<EditorView>,
+): EditorViewPrefs {
+  const current = prev[editor];
+  return {
+    ...prev,
+    [editor]: {
+      zoom: patch.zoom !== undefined ? clampZoom(editor, patch.zoom) : current.zoom,
+      snapIdx: patch.snapIdx !== undefined ? clampSnap(editor, patch.snapIdx) : current.snapIdx,
+    },
+  };
+}
+
+/**
+ * Apunta el scroll de un editor en un proyecto. El proyecto pasa a ser el más
+ * reciente; si ya hay `MAX_PROJECT_SCROLLS`, se olvida el más viejo.
+ */
+export function rememberScroll(
+  prev: EditorViewPrefs,
+  projectId: string,
+  editor: ViewEditor,
+  pos: ScrollPos,
+): EditorViewPrefs {
+  if (!projectId || projectId === '__proto__' || projectId === 'constructor' || projectId === 'prototype') return prev;
+  const entry = { ...(prev.byProject[projectId] ?? {}), [editor]: { x: Math.max(0, pos.x), y: Math.max(0, pos.y) } };
+  const keys = Object.keys(prev.byProject).filter((key) => key !== projectId);
+  const byProject: EditorViewPrefs['byProject'] = {};
+  for (const key of keys.slice(Math.max(0, keys.length - (MAX_PROJECT_SCROLLS - 1)))) {
+    byProject[key] = prev.byProject[key]!;
+  }
+  byProject[projectId] = entry;
+  return { ...prev, byProject };
+}
+
+/** El scroll guardado de un editor en un proyecto, si lo hay. */
+export function projectScroll(prefs: EditorViewPrefs, projectId: string, editor: ViewEditor): ScrollPos | null {
+  if (!Object.prototype.hasOwnProperty.call(prefs.byProject, projectId)) return null;
+  return prefs.byProject[projectId]?.[editor] ?? null;
+}
+
+// ── Estado del módulo y guardado ─────────────────────────────────────────
+
+/** Retardo del guardado: escribir settings.json en cada paso de rueda es absurdo. */
+export const VIEW_SAVE_DEBOUNCE_MS = 500;
+
+let prefs: EditorViewPrefs = parseViewPrefs(null);
+/** Se tocó algo antes de que terminara de leerse el archivo: lo leído no lo pisa. */
+let touched = false;
+let loaded = false;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const listeners = new Set<() => void>();
+
+/** Las preferencias vigentes (lo que los editores usan como valor inicial). */
+export function getViewPrefs(): EditorViewPrefs {
+  return prefs;
+}
+
+/** Avisa cuando llegan las guardadas (o cambian): devuelve la baja. */
+export function subscribeViewPrefs(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function write(): void {
+  if (typeof window === 'undefined') return;
+  void window.orbit?.settings?.set?.({ [EDITOR_VIEW_KEY]: prefs })?.catch(() => undefined);
+}
+
+function scheduleSave(): void {
+  if (saveTimer !== null) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    write();
+  }, VIEW_SAVE_DEBOUNCE_MS);
+}
+
+/** El zoom o la rejilla de un editor cambiaron (guardado con retardo). */
+export function setEditorView(editor: ViewEditor, patch: Partial<EditorView>): void {
+  const next = mergeViewPrefs(prefs, editor, patch);
+  if (next[editor].zoom === prefs[editor].zoom && next[editor].snapIdx === prefs[editor].snapIdx) return;
+  touched = true;
+  prefs = next;
+  scheduleSave();
+}
+
+/** El scroll de un editor en un proyecto cambió (guardado con retardo). */
+export function setProjectScroll(projectId: string, editor: ViewEditor, pos: ScrollPos): void {
+  const before = projectScroll(prefs, projectId, editor);
+  if (before && Math.abs(before.x - pos.x) < 1e-6 && Math.abs(before.y - pos.y) < 1e-6) return;
+  /*
+   * Sin nada guardado, el origen no es un cambio: es lo que publica el editor
+   * al montarse. Si contara, marcaría `touched` antes de que terminara la
+   * lectura asíncrona de ajustes, `loadEditorViewPrefs` descartaría lo
+   * guardado y, 500 ms después, lo de fábrica lo sobrescribiría: el zoom se
+   * perdía en cada arranque.
+   */
+  if (!before && Math.abs(pos.x) < 1e-6 && Math.abs(pos.y) < 1e-6) return;
+  touched = true;
+  prefs = rememberScroll(prefs, projectId, editor, pos);
+  scheduleSave();
+}
+
+/**
+ * Para el cierre de la ventana: si había un guardado esperando el retardo, se
+ * escribe ya por `write` (en `pagehide`, el canal síncrono).
+ */
+export function flushPendingViewPrefs(
+  writeNow: (patch: Record<string, unknown>) => void = (patch) => {
+    void window.orbit?.settings?.set?.(patch);
+  },
+): boolean {
+  if (saveTimer === null) return false;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  writeNow({ [EDITOR_VIEW_KEY]: prefs });
+  return true;
+}
+
+/**
+ * Lee lo guardado (una vez; se lanza sola al cargar el módulo). Si el usuario
+ * ya tocó el zoom mientras se leía, gana lo suyo.
+ */
+export async function loadEditorViewPrefs(): Promise<void> {
+  try {
+    const api = typeof window !== 'undefined' ? window.orbit : undefined;
+    const all = await api?.settings?.get?.();
+    if (!all || touched) return;
+    prefs = parseViewPrefs(all[EDITOR_VIEW_KEY]);
+    loaded = true;
+    for (const listener of listeners) listener();
+  } catch {
+    // Sin ajustes legibles se queda lo de fábrica.
+  }
+}
+
+/** ¿Llegaron ya las guardadas? (para no pisar con lo de fábrica). */
+export function viewPrefsLoaded(): boolean {
+  return loaded;
+}
+
+/** Solo para tests: vuelve al estado de fábrica sin tocar ajustes. */
+export function resetViewPrefsForTest(): void {
+  if (saveTimer !== null) clearTimeout(saveTimer);
+  saveTimer = null;
+  prefs = parseViewPrefs(null);
+  touched = false;
+  loaded = false;
+  listeners.clear();
+}
+
+if (typeof window !== 'undefined' && window.orbit?.settings?.get) void loadEditorViewPrefs();
