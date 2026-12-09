@@ -31,7 +31,9 @@ export const JOURNAL_MAX_APPEND_BYTES = 8 * 1024 * 1024;
 /** Tope por archivo (una toma de ~10 min estéreo a 48k son ~230 MB). */
 export const JOURNAL_MAX_FILE_BYTES = 512 * 1024 * 1024;
 
-const ID_RE = /^[a-zA-Z0-9-]{8,64}$/;
+// Con «_»: es del alfabeto de `newId` (nanoid). Sin él, uno de cada seis ids
+// se rechazaba y esa toma se grababa sin diario. Sigue sin «.», «/» ni «\».
+const ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const MAX_ROUTES = 8;
 
 export interface JournalRouteMeta {

@@ -65,7 +65,9 @@ export function startRecordingJournal(
   const api = journalApi();
   if (!api) return;
   // Un diario anterior sin cerrar se deja para recuperación; no se pisa.
-  const id = newId();
+  // Sin «_»: el main solo acepta [a-zA-Z0-9-] en el nombre del diario, y un
+  // id con guion bajo (uno de cada seis de `newId`) dejaba la toma sin diario.
+  const id = newId().replace(/_/g, 'x');
   const s: JournalSession = {
     id,
     meta: { ...meta, id, startedAt: Date.now() },
@@ -121,13 +123,22 @@ export async function flushRecordingJournal(): Promise<void> {
   await s.chain;
 }
 
+/** El diario que este renderer está escribiendo ahora (null si ninguno). */
+export function activeRecordingJournalId(): string | null {
+  return session?.id ?? null;
+}
+
 /**
  * Cierra el diario. Si TODO se escribió, se borra (la copia buena es el WAV).
  * Si algo falló, se deja: al arrancar la UI lo ofrecerá.
+ *
+ * Con `id`, solo cierra si el diario en curso es ese: el grabador lo cierra en
+ * cuanto los WAV están en disco y otra vez al final (idempotente).
  */
-export async function finishRecordingJournal(): Promise<void> {
+export async function finishRecordingJournal(id?: string): Promise<void> {
   const s = session;
   if (!s) return;
+  if (id !== undefined && s.id !== id) return;
   await flushRecordingJournal();
   if (timer !== null) {
     clearInterval(timer);
