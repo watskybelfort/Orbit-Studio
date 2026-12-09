@@ -679,5 +679,9 @@ export function nextTakeCaption(plan: NextTake | null): string {
   if (!plan) return 'Sin entrada armada';
   const where = plan.target.exists ? plan.target.trackName : `${plan.target.trackName} (nueva)`;
   if (plan.reason === 'vivo') return `Graba en vivo · ${where}`;
-  return `${plan.label} · ${where}${plan.warning ? ' · después del final del beat' : ''}`;
+  // En «Nueva toma encima» la marca no sigue a lo último: que el texto lo diga,
+  // o quien grabó así la sesión anterior cree que su siguiente línea pisará el
+  // compás 9 por un fallo (el modo se recuerda entre sesiones).
+  const label = plan.stack ? plan.label.replace(/^Próxima toma/, 'Toma encima') : plan.label;
+  return `${label} · ${where}${plan.warning ? ' · después del final del beat' : ''}`;
 }

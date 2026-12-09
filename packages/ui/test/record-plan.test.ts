@@ -467,5 +467,9 @@ describe('tanda 2: el caso de Pausa, el canal del monitor y la línea del botón
     expect(nextTakeCaption(live)).toBe(`Graba en vivo · ${live.target.trackName}`);
     expect(nextTakeCaption({ ...plan, target: { ...plan.target, exists: false, trackName: 'Voz' } })).toBe('Próxima toma · compás 9 · Voz (nueva)');
     expect(nextTakeCaption(null)).toBe('Sin entrada armada');
+    // En «Nueva toma encima» el texto lo dice: compás 1 aquí no es un fallo.
+    const encima = planNextTake({ ...base, caret: 0, playing: false, prefs: { ...DEFAULT_RECORD_PREFS, mode: 'toma' } })!;
+    expect(encima.stack).toBe(true);
+    expect(nextTakeCaption(encima)).toMatch(/^Toma encima · compás \d+ · /);
   });
 });
