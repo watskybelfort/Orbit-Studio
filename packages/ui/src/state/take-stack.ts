@@ -19,7 +19,7 @@
  * clic central que nadie descubre.
  */
 
-import type { Clip, Id } from '@orbit/core';
+import type { Clip, Id, Project } from '@orbit/core';
 
 /**
  * Alto mínimo de un carril de toma, en píxeles.
@@ -202,13 +202,105 @@ export function takeRows(clips: readonly Clip[]): TakeRow[] {
  * 3 · Callada». Antes era «T1 · Toma 14.03.22», y nadie sabía qué era T1 ni
  * por qué un clip se veía apagado. Con una sola toma no se apila nada: «Toma».
  *
- * `lane` es el carril 0-based del clip y `total` los carriles de la pista.
+ * `lane` es el puesto 0-based del clip en su pila y `total` las tomas de esa
+ * pila (`takeStacks`), no los carriles de la pista.
  */
 export function takeLaneLabel(lane: number, total: number, muted: boolean): string {
   const count = Math.max(1, Math.floor(total));
   const number = Math.min(count, Math.max(0, Math.floor(lane)) + 1);
   if (count <= 1) return 'Toma';
   return `Toma ${number} de ${count} · ${muted ? 'Callada' : 'Sonando'}`;
+}
+
+// ── Pilas: qué tomas son versiones de lo MISMO ───────────────────────────
+
+/** Dónde está un clip dentro de su pila (solo clips que se solapan con otros). */
+export interface TakeStackSlot {
+  /** Puesto 0-based dentro de la pila (por carril y luego por inicio). */
+  lane: number;
+  /** Cuántas tomas tiene la pila. */
+  total: number;
+  /** Id estable de la pila (el del primer clip): mismo valor = misma pila. */
+  stackId: Id;
+  /** Tramo que cubre la pila entera, en beats. */
+  start: number;
+  end: number;
+}
+
+/**
+ * Agrupa las tomas de AUDIO de una pista en pilas: clips que se solapan en el
+ * tiempo (directamente o encadenados). Solo salen las pilas de 2 o más; una
+ * toma suelta no lleva «Toma X de N».
+ *
+ * Antes la cuenta era por carril de la PISTA: con una pila de dos tomas en el
+ * compás 9, el clip suelto del compás 109 se rotulaba «Toma 1 de 2 · Sonando»
+ * y no se sabía de qué pila era. Ahora cada clip cuenta solo con los que pisa.
+ */
+export function takeStacks(clips: Iterable<Clip>): Map<Id, TakeStackSlot> {
+  const audio = [...clips]
+    .filter((clip) => clip.kind === 'audio' && clip.length > 0)
+    .sort((a, b) => a.start - b.start || (a.lane ?? 0) - (b.lane ?? 0));
+  const out = new Map<Id, TakeStackSlot>();
+  let group: Clip[] = [];
+  let groupEnd = -Infinity;
+  const close = () => {
+    if (group.length > 1) {
+      const ordered = group
+        .slice()
+        .sort((a, b) => (a.lane ?? 0) - (b.lane ?? 0) || a.start - b.start);
+      const start = Math.min(...group.map((clip) => clip.start));
+      const stackId = ordered[0]!.id;
+      ordered.forEach((clip, index) => {
+        out.set(clip.id, { lane: index, total: ordered.length, stackId, start, end: groupEnd });
+      });
+    }
+    group = [];
+    groupEnd = -Infinity;
+  };
+  for (const clip of audio) {
+    // Tocarse en el borde (uno acaba donde empieza el otro) no es apilar.
+    if (group.length > 0 && clip.start >= groupEnd - 1e-6) close();
+    group.push(clip);
+    groupEnd = Math.max(groupEnd, clip.start + clip.length);
+  }
+  close();
+  return out;
+}
+
+/**
+ * Número de la próxima toma grabada en la pista: las tomas que ya tiene (un
+ * sample grabado = una toma, aunque el loop lo parta en varios clips) + 1, y
+ * nunca por debajo del mayor «· toma N» que ya exista (tras borrar la toma 2
+ * de 3 la siguiente es la 4, no otra «toma 3»).
+ */
+export function nextTakeNumber(project: Pick<Project, 'clips' | 'samples'>, trackId: Id): number {
+  const samples = new Set<Id>();
+  let highest = 0;
+  for (const clip of Object.values(project.clips)) {
+    if (clip.playlistTrackId !== trackId || clip.kind !== 'audio' || !clip.sampleId) continue;
+    const sample = project.samples[clip.sampleId];
+    if (!sample || !sample.path.startsWith('recording:')) continue;
+    samples.add(sample.id);
+    const match = / · toma (\d+)$/.exec(sample.name);
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  return Math.max(samples.size, highest) + 1;
+}
+
+/** «Voz · toma 3»: el nombre de una toma grabada (la hora va al tooltip). */
+export function takeName(trackName: string, number: number): string {
+  const base = trackName.trim() || 'Toma';
+  return `${base} · toma ${Math.max(1, Math.floor(number))}`;
+}
+
+/**
+ * La hora de grabación que lleva el ARCHIVO de una toma
+ * («recording:Toma 15.51.51 Voz <sha1>.wav» → «15:51:51»), o null. El nombre
+ * visible ya no la lleva; el tooltip sí.
+ */
+export function takeClockFromPath(path: string): string | null {
+  const match = /(?:^|[:\\/])Toma (?:recuperada )?(\d{2})\.(\d{2})\.(\d{2})(?!\d)/.exec(path);
+  return match ? `${match[1]}:${match[2]}:${match[3]}` : null;
 }
 
 /**
