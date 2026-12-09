@@ -67,6 +67,7 @@ export {
   type KeyCandidate,
   type KeyEstimate,
   type KeyMode,
+  type LoudnessEstimate,
   type NoteName,
   type OnsetEnvelope,
   type OnsetOptions,
@@ -90,3 +91,30 @@ export {
   type TransientResult,
 } from './render/transients';
 export type { SampleData } from './dsp/voices';
+// «Afinar al tema»: armonía por tramo, detector YIN/pYIN, voz en notas y
+// síntesis con formantes. Lo usan el worker de afinación (ui) y el MCP.
+export {
+  chordAt,
+  chordLabel,
+  harmonyFromAudio,
+  harmonyFromNotes,
+  type BeatGridInput,
+  type ChordQuality,
+  type ChordSpan,
+  type HarmonyAnalysis,
+  type HarmonyKey,
+  type HarmonySource,
+} from './analysis';
+export {
+  TUNE_STYLE_PRESETS,
+  correctionParams,
+  renderVocalTune,
+  tuneToSong,
+  type CorrectionParams,
+  type TunePhase,
+  type TuneStylePreset,
+  type TuneSynth,
+  type TuneToSongOptions,
+  type TuneToSongResult,
+  type VocalNote,
+} from './render/vocal-notes';
