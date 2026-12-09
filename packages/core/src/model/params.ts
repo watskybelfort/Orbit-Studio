@@ -4,7 +4,7 @@
  * un parámetro se define una sola vez.
  */
 
-import type { EffectKind, InstrumentKind } from './types';
+import { AUTOTUNE_SCALES, type EffectKind, type InstrumentKind } from './types';
 
 export interface ParamSpec {
   /** Clave en `params`. */
@@ -321,6 +321,16 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('monoBelow', 'MonoBelow', 0, 500, 110, { unit: 'Hz' }),
   ],
   analyzer: [],
+  // Afinación en tiempo real (dsp/autotune.ts): detector de tono + corrección
+  // a la escala. `speed` 0 ms es el salto duro del trap; 40-80 ms, natural.
+  autotune: [
+    p('root', 'Tónica', 0, 11, 9, {
+      options: ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'],
+    }),
+    p('scale', 'Escala', 0, AUTOTUNE_SCALES.length - 1, 2, { options: [...AUTOTUNE_SCALES] }),
+    p('speed', 'Velocidad', 0, 400, 0, { unit: 'ms' }),
+    p('amount', 'Cantidad', 0, 1, 1),
+  ],
   // Los plugins JS declaran sus perillas en su propio archivo; la UI las lee
   // del registro de plugins, no de aquí.
   plugin: [],
@@ -343,6 +353,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   gate: 'Orbit Gate',
   stereo: 'Orbit Stereo',
   analyzer: 'Orbit Scope',
+  autotune: 'Orbit Autotune',
   plugin: 'Plugin JS',
 };
 

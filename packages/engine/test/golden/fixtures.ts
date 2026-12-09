@@ -207,6 +207,52 @@ export function goldenLoopSample(): Map<string, SampleData> {
 }
 
 /**
+ * Una «voz» sintética para el Autotune: 8 armónicos con caída 1/k (una vocal
+ * abierta) que hace lo que hace una voz de verdad delante de un corrector:
+ * una nota 39 cents alta (225 Hz sobre el La), un portamento con vibrato
+ * entre notas (240 → 262 Hz), una «s» de ruido y una nota baja y calada
+ * (192 Hz sobre el Sol). Fundidos de 10 ms para que nada empiece con un clic
+ * que no sea del efecto.
+ */
+export function goldenVoiceSample(): Map<string, SampleData> {
+  const n = 2 * GOLDEN_SR;
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  let seed = 0x5eed;
+  const noise = (): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed / 4294967296) * 2 - 1;
+  };
+  const fade = Math.round(0.01 * GOLDEN_SR);
+  const segments: { from: number; to: number; hz: ((t: number) => number) | null }[] = [
+    { from: 0, to: 0.6, hz: () => 225 },
+    { from: 0.6, to: 1.2, hz: (t) => (240 + 22 * ((t - 0.6) / 0.6)) * (1 + 0.012 * Math.sin(2 * Math.PI * 5.5 * t)) },
+    { from: 1.25, to: 1.5, hz: null },
+    { from: 1.55, to: 2, hz: () => 192 },
+  ];
+  for (const seg of segments) {
+    const a = Math.round(seg.from * GOLDEN_SR);
+    const b = Math.min(n, Math.round(seg.to * GOLDEN_SR));
+    let phase = 0;
+    for (let i = a; i < b; i++) {
+      const env = Math.min(1, (i - a) / fade, (b - 1 - i) / fade);
+      let v: number;
+      if (seg.hz) {
+        phase += (2 * Math.PI * seg.hz(i / GOLDEN_SR)) / GOLDEN_SR;
+        v = 0;
+        for (let k = 1; k <= 8; k++) v += Math.sin(k * phase) / k;
+        v *= 0.16;
+      } else {
+        v = 0.05 * noise();
+      }
+      left[i] = v * env;
+      right[i] = v * env * 0.92;
+    }
+  }
+  return new Map([['golden-voice', { left, right, rate: GOLDEN_SR }]]);
+}
+
+/**
  * Un clip de audio del loop, en modo canción, con el stretch y el tono que se
  * pidan. Tempo 140 y clip de 4 beats: el loop de 2 s a 120 se oye a 140
  * (×1,17 con stretch).
@@ -673,6 +719,50 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     'Pitch-shift de clips de audio (+3 st, duración intacta)',
     { stretch: false, pitch: 3, length: 4.667 },
   ),
+
+  // v3.20: Orbit Autotune, la afinación en tiempo real del insert (detector
+  // YIN + desplazador por grains síncrono al tono). Una voz sintética
+  // desafinada en un carril de audio que va a la pista 1, con el corrector
+  // DURO (velocidad 0, el efecto trap) a La menor: fija la nota corregida, el
+  // salto entre notas del portamento, que la «s» pasa limpia y la latencia.
+  {
+    name: 'fx-autotune-hard',
+    covers: 'v3.20: Autotune en tiempo real (YIN + grains síncronos) duro a La menor sobre una voz desafinada',
+    tailSeconds: 0.25,
+    samples: goldenVoiceSample,
+    build() {
+      const { project } = base('fx-autotune-hard', 120);
+      const track = Object.values(project.playlistTracks).find(
+        (t) => t.arrangementId === project.activeArrangementId,
+      )!;
+      track.mixerTrack = 1;
+      applyCommand(project, {
+        type: 'registerSample',
+        sample: { id: 'golden-voice', name: 'golden-voice', path: 'qa:golden-voice', hash: 'golden-voice', duration: 2 },
+      });
+      applyCommand(project, {
+        type: 'addClips',
+        clips: [
+          {
+            id: buildId('clip'),
+            kind: 'audio',
+            playlistTrackId: track.id,
+            start: 0,
+            length: 4,
+            muted: false,
+            sampleId: 'golden-voice',
+          },
+        ],
+      });
+      applyCommand(project, {
+        type: 'setEffect',
+        trackIndex: 1,
+        slotIndex: 0,
+        slot: fx('autotune', { root: 9, scale: 2, speed: 0, amount: 1 }),
+      });
+      return compileProject(project, { mode: 'song' });
+    },
+  },
 ];
 
 // ── El encoder Opus ──────────────────────────────────────────────────────────

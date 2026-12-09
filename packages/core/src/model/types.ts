@@ -403,7 +403,30 @@ export type EffectKind =
   | 'gate'
   | 'stereo'
   | 'analyzer'
+  | 'autotune'
   | 'plugin';
+
+/**
+ * Escalas del Autotune (efecto `autotune`), en el orden de su perilla «Escala»:
+ * el valor del parámetro `scale` es el índice aquí. «Cromática» corrige al
+ * semitono más cercano; el resto son nombres de `SCALES` (`model/notes.ts`),
+ * así que la tonalidad del proyecto (`ProjectKey.scale`) se traduce a índice
+ * buscando su nombre. Añadir al FINAL: un índice que cambia de escala cambia
+ * el sonido de los proyectos guardados.
+ */
+export const AUTOTUNE_SCALES = [
+  'Cromática',
+  'Mayor',
+  'Menor natural',
+  'Menor armónica',
+  'Menor melódica',
+  'Dórico',
+  'Frigio',
+  'Mixolidio',
+  'Pent. menor',
+  'Pent. mayor',
+  'Blues',
+] as const;
 
 export interface EffectSlot {
   id: Id;

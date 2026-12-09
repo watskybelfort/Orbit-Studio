@@ -5,6 +5,7 @@
  */
 
 import type { EffectKind } from '@orbit/core';
+import { AutotuneUnit } from './autotune';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
 import { Allpass1, Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
@@ -807,6 +808,7 @@ export function createEffect(kind: EffectKind, sr: number): EffectUnit {
     case 'gate': return new GateUnit(sr);
     case 'stereo': return new StereoUnit(sr);
     case 'analyzer': return new PassthroughUnit();
+    case 'autotune': return new AutotuneUnit(sr);
     // Los plugins JS los instancia el kernel desde su registro (makePluginUnit);
     // si llega aquí (plugin sin registrar), el slot pasa el audio limpio.
     case 'plugin': return new PassthroughUnit();

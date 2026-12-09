@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "orbitVersion": "3.18.0",
-  "recordedAt": "2026-12-09T20:02:43.939Z",
+  "recordedAt": "2026-12-09T20:25:55.953Z",
   "recordedOn": {
     "platform": "win32",
     "arch": "x64",
     "node": "24.22.1",
     "v8": "13.6.233.17-node.58"
   },
-  "accepted": "WSOLA con ataques bloqueados en el motor de grains de clips (v3.19): cada golpe suena una vez y en su sitio (antes un OLA de hop fijo lo leia en dos grains = flam) y los grains se suman en fase. Solo se mueven audio-clip-stretch y audio-clip-pitch: picos de ventana +1,4..+3,8 dB (el ataque ya no se reparte entre dos grains con peso triangular), LUFS por ventana +1,4..+2,7 dB (el 220 Hz ya no se cancela entre grains desfasados), banda alta -4,6..+4,7 dB (el hat suena una vez, sin copia). Ataques del render a <0,3 ms de la rejilla de 140. Los otros 25 fixtures, iguales bit a bit.",
+  "accepted": "fixture nuevo fx-autotune-hard: Orbit Autotune (YIN + grains síncronos al tono) duro a La menor; medido: 225 Hz sale a 219,95 Hz (La3) y 192 Hz a 195,97 Hz (Sol3); sin el insert, 225,00 y 192,00",
   "fixtures": {
     "inst-sub808-glide": {
       "covers": "Sub808Voice: glide, pitch env, SVF de tone, saturación",
@@ -2410,6 +2410,95 @@
           "highMid": 0,
           "high": 0,
           "corr": 1
+        }
+      ]
+    },
+    "fx-autotune-hard": {
+      "covers": "v3.20: Autotune en tiempo real (YIN + grains síncronos) duro a La menor sobre una voz desafinada",
+      "hash": "5263548e81f172510fb21518366992422c07428e3cff757f44c4ef1265042c6c",
+      "samples": 99328,
+      "sampleRate": 44100,
+      "total": {
+        "lufs": -16.370024261097637,
+        "peakDb": -11.443928600170779,
+        "low": -12.694062389033498,
+        "lowMid": -0.7732908038230637,
+        "highMid": -9.711617267390872,
+        "high": -25.916348958843933,
+        "corr": 0.9999999999999324
+      },
+      "windows": [
+        {
+          "lufs": -15.309200806908054,
+          "peakDb": -11.44454629952304,
+          "low": -12.694015725717707,
+          "lowMid": -0.7623885426629364,
+          "highMid": -9.954467678412296,
+          "high": -37.20179323790554,
+          "corr": 0.9999999999999809
+        },
+        {
+          "lufs": -15.192434065529818,
+          "peakDb": -11.444480564170005,
+          "low": -12.51790395850861,
+          "lowMid": -0.7593345230021104,
+          "highMid": -9.97126263524105,
+          "high": -37.170503843648035,
+          "corr": 0.9999999999999777
+        },
+        {
+          "lufs": -15.299086291224842,
+          "peakDb": -11.443928600170779,
+          "low": -14.139920241821539,
+          "lowMid": -0.7679380191699148,
+          "highMid": -9.156801207058697,
+          "high": -34.12341249614086,
+          "corr": 0.9999999999999775
+        },
+        {
+          "lufs": -15.07103183471918,
+          "peakDb": -11.443931500065109,
+          "low": -15.122848571417645,
+          "lowMid": -0.7712367456726267,
+          "highMid": -8.850563655039503,
+          "high": -34.163622389928115,
+          "corr": 0.9999999999999828
+        },
+        {
+          "lufs": -20.51596777939337,
+          "peakDb": -11.4439401997539,
+          "low": -15.496825610377414,
+          "lowMid": -1.0138706722462514,
+          "highMid": -8.327270607942197,
+          "high": -14.800722337481066,
+          "corr": 0.9999999999999776
+        },
+        {
+          "lufs": -18.467029122301486,
+          "peakDb": -11.444085195849977,
+          "low": -10.912101155024157,
+          "lowMid": -0.8868945587550087,
+          "highMid": -10.585763304259519,
+          "high": -19.862958157778298,
+          "corr": 0.999999999999978
+        },
+        {
+          "lufs": -15.27485728019698,
+          "peakDb": -11.444083262552775,
+          "low": -10.824068271605132,
+          "lowMid": -0.7919495224431008,
+          "highMid": -10.834575318385507,
+          "high": -39.100379456911185,
+          "corr": 0.9999999999999802
+        },
+        {
+          "lufs": -25.337582700584004,
+          "peakDb": -11.452515562501382,
+          "low": -10.49341864057033,
+          "lowMid": -0.8182444650434806,
+          "highMid": -10.842654792468531,
+          "high": -37.668153146748395,
+          "corr": 0.9999999999999514
         }
       ]
     }

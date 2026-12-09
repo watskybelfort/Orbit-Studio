@@ -10,7 +10,7 @@ está en el diseño sino en si alguien comprobó que muerde.
 
 | archivo | qué es |
 | --- | --- |
-| `packages/engine/test/golden/fixtures.ts` | El banco: 27 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
+| `packages/engine/test/golden/fixtures.ts` | El banco: 28 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
 | `packages/engine/test/golden/fingerprint.ts` | Qué se compara (hash + métricas) y con cuánta tolerancia |
 | `packages/engine/test/golden/platform.ts` | La medida de reproducibilidad entre plataformas |
 | `packages/engine/test/golden/run.ts` | Renderizar/codificar un fixture; lo comparten test y herramientas |
@@ -73,15 +73,16 @@ Todo lo de abajo se midió de verdad. Se puede rehacer.
 
 Sí. Los fixtures dan el mismo hash en dos renders seguidos del mismo proceso,
 en las cinco plataformas probadas — medido sobre los 24 que había entonces; el
-banco fue 25 desde que la v3.8 añadió `fx-autofilter-sweep`, y es 27 desde que la
-v3.19 añadió los dos de clips de audio (ver «El motor de grains de los clips»). No hay `Math.random` en el motor
+banco fue 25 desde que la v3.8 añadió `fx-autofilter-sweep`, 27 desde que la
+v3.19 añadió los dos de clips de audio (ver «El motor de grains de los clips») y
+es 28 desde que la v3.20 añadió `fx-autotune-hard` (ver «El Autotune en tiempo real»). No hay `Math.random` en el motor
 (`osc.ts` ya lo avisaba; ahora hay una medida detrás): el ruido va por xorshift32
 con semilla fija, y los ids del proyecto están fijados a mano.
 
 Eso fue el experimento. El test **permanente** de determinismo es más barato a
-propósito y comprueba 2 de los 27 en cada corrida (`golden.test.ts`, con el
-motivo escrito al lado): renderizar los 27 dos veces en cada `npm test` costaría
-el doble del banco entero para volver a demostrar algo que ya se midió. Los 27
+propósito y comprueba 2 de los 28 en cada corrida (`golden.test.ts`, con el
+motivo escrito al lado): renderizar los 28 dos veces en cada `npm test` costaría
+el doble del banco entero para volver a demostrar algo que ya se midió. Los 28
 se cubren igual en cada corrida contra la línea base, que es la comparación que
 de verdad importa.
 
@@ -192,7 +193,33 @@ La propiedad que hay detrás (un ataque por golpe, a menos de 2 ms, sin eco ni
 pre-eco en ±30 ms; un seno estirado ×1,5 sin batir más de 1 dB) la fija
 `stretch-wsola-v1.test.ts`, que mide lo que el hash solo puede decir que cambió.
 
-### 5. Lo que el banco NO fija
+### 5. El Autotune en tiempo real (v3.20)
+
+`Orbit Autotune` es un efecto de insert nuevo (`dsp/autotune.ts`): detector
+YIN sobre una copia diezmada a ~11 kHz y un desplazador por grains síncrono al
+tono (dos cabezas con fundido de Hann que saltan a un número entero de periodos
+de la otra). Entró con un fixture **nuevo**, `fx-autotune-hard`, aceptado a
+conciencia; no movió ninguno de los 27 de antes (todos «igual» bit a bit) y
+`golden:bite` da 28/28.
+
+El fixture es una «voz» sintética (8 armónicos 1/k) en un carril de audio que
+va a la pista 1, con el insert DURO (velocidad 0 ms, el efecto trap) a La
+menor. Antes de aceptar se midió que el render dice lo que tiene que decir,
+renderizando el mismo proyecto con y sin el insert:
+
+| tramo de la voz | sin Autotune | con Autotune | nota de la escala |
+| --- | --- | --- | --- |
+| nota 39 cents alta | 225,00 Hz | 219,95 Hz | La3 (220 Hz) |
+| nota calada | 192,00 Hz | 195,97 Hz | Sol3 (196 Hz) |
+
+El pico sale igual con y sin el insert (0,268): la corrección no suma nivel.
+Lo que el hash solo puede decir que cambió lo fija `autotune-v1.test.ts` con
+medidas: la nota corregida a menos de 5 cents, una nota afinada que sale igual
+y sin peine (±1,5 dB), el nivel estable (±1 dB por ventana de 50 ms) en un
+portamento con vibrato, la «s» de ruido que pasa con su nivel, la latencia
+por debajo de 20 ms y cero `Float32Array` creados en `process()`.
+
+### 6. Lo que el banco NO fija
 
 Vale la pena tenerlo escrito, para que nadie confíe de más:
 
