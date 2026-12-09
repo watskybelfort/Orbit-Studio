@@ -39,6 +39,7 @@ import {
   withRememberedProjectDir,
 } from './project-dirs';
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write';
+import { createAutosaveExitGate } from './discard-on-exit';
 import { registerAiIpc } from './ai/ai-host';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -551,7 +552,16 @@ function snapshotOf(win: BrowserWindow): Parameters<typeof captureWindowState>[1
   };
 }
 
+/**
+ * «Salir sin guardar» aparta el autosave pendiente para que no se ofrezca al
+ * volver a abrir (ver discard-on-exit.ts). Una sola por proceso: hay una sola
+ * ventana principal.
+ */
+const autosaveExitGate = createAutosaveExitGate(() => join(app.getPath('userData'), 'autosave'));
+
 function createWindow(): BrowserWindow {
+  // Una ventana nueva (macOS: la app sigue viva sin ventanas) vuelve a guardar.
+  autosaveExitGate.reopen();
   const settings = readSettings();
   const savedTheme = settings['theme'];
   const theme: ThemeId = isThemeId(savedTheme) ? savedTheme : 'dark';
@@ -726,6 +736,9 @@ function createWindow(): BrowserWindow {
     if (choice === 1) {
       unsavedChanges = false;
       closeRequestInFlight = false;
+      // Elegido a propósito: lo pendiente no se ofrece al volver a abrir, y el
+      // renderer no puede recrearlo en lo que tarda la ventana en irse.
+      autosaveExitGate.discard();
       win.close();
     } else if (choice === 0) {
       // Se le pide al renderer que guarde y vuelva a cerrar. El flag queda
@@ -1511,6 +1524,8 @@ function registerIpc(): void {
 
   ipcMain.handle('autosave:write', async (_event, json: unknown) => {
     if (typeof json !== 'string' || json.length === 0) return;
+    // Tras «Salir sin guardar» ya no se escribe: el usuario descartó esto.
+    if (autosaveExitGate.discarded) return;
     const dir = autosaveDir();
     await mkdir(dir, { recursive: true });
     for (let i = AUTOSAVE_KEEP - 1; i >= 1; i--) {
@@ -1526,6 +1541,8 @@ function registerIpc(): void {
       // primer autosave de la sesión
     }
     await writeFileAtomic(pendingPath(), json, 'utf8');
+    // Si «Salir sin guardar» llegó mientras se escribía, lo escrito se aparta.
+    autosaveExitGate.afterWrite();
   });
 
   ipcMain.handle('autosave:clear', async () => {
