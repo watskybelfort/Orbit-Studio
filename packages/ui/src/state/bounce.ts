@@ -26,6 +26,7 @@ import {
 import { engine, store } from './app';
 import { nextPaint } from './next-paint';
 import { collectWorkletSamples, noteRecordingWritten, withPinnedSample } from './sample-gc';
+import { dismissToastByKey, lastLocalUndo, toast, toastWithUndo, type ToastKind } from './toasts';
 
 /** Cola que se renderiza más allá del final de la selección. */
 const TAIL_SECONDS = 2;
@@ -33,39 +34,50 @@ const TAIL_SECONDS = 2;
 interface BounceState {
   /** Etiqueta del trabajo en curso (null = libre). */
   busy: string | null;
-  /** Último aviso para la UI (éxito o error); se autolimpia. */
+  /**
+   * @deprecated Siempre `null`: los avisos salen por `state/toasts.ts`. Queda
+   * solo mientras `App.tsx` lo siga leyendo.
+   */
   notice: string | null;
-  /** WAV ya escrito que no llegó a insertarse; se conserva hasta reconocerlo. */
+  /**
+   * @deprecated Siempre `null`: el WAV conservado se avisa con un toast fijo
+   * (clave `bounce-recovery`) que no caduca hasta que se cierra.
+   */
   recoveryNotice: string | null;
 }
 
 export const useBounceStore = create<BounceState>(() => ({ busy: null, notice: null, recoveryNotice: null }));
 
+/** Clave del aviso fijo de «WAV conservado sin insertar». */
+export const BOUNCE_RECOVERY_TOAST = 'bounce-recovery';
+
 export function dismissBounceRecovery(): void {
-  useBounceStore.setState({ recoveryNotice: null });
-}
-
-let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-let noticeRevision = 0;
-let activeBounce: symbol | null = null;
-
-function notify(notice: string): void {
-  noticeRevision++;
-  if (noticeTimer) clearTimeout(noticeTimer);
-  useBounceStore.setState({ notice });
-  noticeTimer = setTimeout(() => useBounceStore.setState({ notice: null }), 5000);
+  dismissToastByKey(BOUNCE_RECOVERY_TOAST);
 }
 
 /**
- * El aviso de una línea de la app (la tira `app-notice` de `App.tsx`).
- *
- * Vive aquí por dónde nació —consolidar a audio—, pero el banner es UNO solo y
- * ya lo comparten el editor de automatización y el import de archivos. Mejor un
- * `notify` con el dueño raro que tres copias del mismo temporizador, que es
- * como estaba a punto de quedarse.
+ * Cuenta los avisos publicados por aquí. Un consolidado que termina tarde solo
+ * avisa si nadie publicó otro desde que empezó: con la cola ya no se pisa
+ * nada, pero un «no se consolidó» de algo que el usuario dejó atrás hace
+ * rato sería ruido.
  */
-export function notifyBanner(text: string): void {
-  notify(text);
+let noticeRevision = 0;
+let activeBounce: symbol | null = null;
+
+function notify(text: string, kind: ToastKind = 'info'): void {
+  noticeRevision++;
+  toast({ text, kind });
+}
+
+/**
+ * El aviso de una línea de la app, ahora por la cola de `state/toasts.ts`.
+ *
+ * Vive aquí por dónde nació —consolidar a audio— y lo comparten el editor de
+ * automatización, el de audio, el mixer y el import de archivos: la firma se
+ * conserva para todos ellos, y quien sepa que es un error puede decirlo.
+ */
+export function notifyBanner(text: string, kind: ToastKind = 'info'): void {
+  notify(text, kind);
 }
 
 /** Clips consolidables de una pista (los de automatización se quedan). */
@@ -94,7 +106,7 @@ export async function freezeTrack(trackId: string): Promise<void> {
   if (!track) return;
   const clips = bounceableClipsOfTrack(trackId);
   if (clips.length === 0) {
-    notify('Esa pista no tiene nada que congelar.');
+    notify('Esa pista no tiene nada que congelar.', 'warning');
     return;
   }
   await bounceClips(clips, `pista "${track.name}"`, { freeze: true });
@@ -148,11 +160,11 @@ async function bounceClips(
 ): Promise<void> {
   if (useBounceStore.getState().busy) return;
   if (clips.length === 0) {
-    notify('No hay nada que consolidar ahí.');
+    notify('No hay nada que consolidar ahí.', 'warning');
     return;
   }
   if (!window.orbit) {
-    notify('Consolidar a audio requiere la app de escritorio.');
+    notify('Consolidar a audio requiere la app de escritorio.', 'warning');
     return;
   }
 
@@ -163,7 +175,7 @@ async function bounceClips(
   const trackId = clips[0]!.playlistTrackId;
   const arrangementId = project.playlistTracks[trackId]?.arrangementId;
   if (!arrangementId || !project.arrangements[arrangementId]) {
-    notify('No se consolidó: el arreglo de destino ya no existe.');
+    notify('No se consolidó: el arreglo de destino ya no existe.', 'error');
     return;
   }
 
@@ -181,9 +193,13 @@ async function bounceClips(
   let inserted = false;
   const reportRecovery = (reason: string) => {
     if (!file) return; // Un save rechazado no confirma que exista un WAV recuperable.
-    useBounceStore.setState({ recoveryNotice:
-      `Consolidado de «${project.meta.title}» no insertado: ${reason}. WAV conservado: «${file}». ` +
-      'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar el WAV al proyecto.',
+    toast({
+      kind: 'warning',
+      sticky: true,
+      dedupeKey: BOUNCE_RECOVERY_TOAST,
+      text:
+        `Consolidado de «${project.meta.title}» no insertado: ${reason}. WAV conservado: «${file}». ` +
+        'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar el WAV al proyecto.',
     });
   };
   const canContinue = () => {
@@ -193,7 +209,7 @@ async function bounceClips(
     if (ownsUi() && store.version === version) return true;
     const reason = sameSession() ? 'el proyecto cambió; vuelve a consolidar' : 'cambiaste de proyecto';
     reportRecovery(reason);
-    if (ownsNotice()) notify(`No se consolidó: ${reason}.`);
+    if (ownsNotice()) notify(`No se consolidó: ${reason}.`, 'warning');
     return false;
   };
   let unsubscribe: () => void = () => undefined;
@@ -313,15 +329,21 @@ async function bounceClips(
         ...(missing.length ? [`sin samples: ${missing.join(', ')}`] : []),
         ...(missingPlugins.length ? [`plugins en bypass: ${missingPlugins.join(', ')}`] : []),
       ];
-      if (ownsNotice()) notify(
-        `${opts.freeze ? 'Congelada' : 'Consolidado'} ${what}: ${liveClips.length} clip(s) → ${sample.name}` +
-          (warn.length ? ` (${warn.join('; ')})` : ''),
-      );
+      if (ownsNotice()) {
+        // Consolidar borra los clips de origen: el aviso ofrece volver atrás
+        // en un clic, por el mismo historial que Ctrl+Z.
+        noticeRevision++;
+        toastWithUndo(
+          `${opts.freeze ? 'Congelada' : 'Consolidado'} ${what}: ${liveClips.length} clip(s) → ${sample.name}` +
+            (warn.length ? ` (${warn.join('; ')})` : ''),
+          lastLocalUndo(store),
+        );
+      }
     });
   } catch (err) {
     const error = err instanceof Error ? err.message : 'No se pudo consolidar';
     if (!inserted) reportRecovery(error);
-    if (ownsNotice()) notify(error);
+    if (ownsNotice()) notify(error, 'error');
   } finally {
     unsubscribe();
     if (uploaded && !inserted) collectWorkletSamples(engine, store.project);

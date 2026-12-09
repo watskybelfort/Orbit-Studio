@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toastView } from './toast-view';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -58,7 +59,9 @@ async function rig(stage: 'hash' | 'save' | 'load' = 'save') {
     fileKind: kind, sampleName: `Voz · ${kind}`, label: `${kind} "Voz"`,
     process: () => channels, onApplied: applied,
   });
-  return { core, ...app, gc, bounce, edits, gate, entered: entered.promise, save, files, loaded, upload, busy, applied, actions, request };
+  // `notifyBanner` publica en la cola de avisos: el último es lo que antes era `notice`.
+  const toasts = await toastView();
+  return { core, ...app, gc, bounce, edits, notice: () => toasts.latest(), gate, entered: entered.promise, save, files, loaded, upload, busy, applied, actions, request };
 }
 
 type Rig = Awaited<ReturnType<typeof rig>>;
@@ -160,7 +163,7 @@ describe('BUG031: edición destructiva y afinación guardan solo en su sesión',
     expect(snapshot(r)).toEqual(before);
     expect(r.busy.mock.calls).toEqual(busy);
     expect(r.applied).not.toHaveBeenCalled();
-    expect(r.bounce.useBounceStore.getState().notice).toBe('Aviso B');
+    expect(r.notice()).toBe('Aviso B');
     const recovery = r.edits.useAudioEditStore.getState().recoveryNotice;
     if (stage === 'save') expect(recovery).toBeNull();
     else { expect(recovery).toContain(r.files[0]); expect(recovery).toContain('Operación A falló'); }
@@ -176,7 +179,7 @@ describe('BUG031: edición destructiva y afinación guardan solo en su sesión',
     await pending;
     expect(snapshot(r)).toEqual(before);
     if (stage === 'hash') expect(r.save).not.toHaveBeenCalled();
-    expect(r.bounce.useBounceStore.getState().notice).toMatch(/proyecto cambió/);
+    expect(r.notice()).toMatch(/proyecto cambió/);
   });
 
   it.each(['Normalizar', 'Afinado'])('%s mantiene su pin, batch y undo y registra el archivo al aplicar', async (kind) => {
@@ -227,7 +230,7 @@ describe('BUG031: edición destructiva y afinación guardan solo en su sesión',
     r.edits.dismissAudioEditRecovery();
     expect(snapshot(r)).toEqual(before);
     expect(r.edits.useAudioEditStore.getState().recoveryNotice).toBeNull();
-    expect(r.bounce.useBounceStore.getState().notice).toBe('Aviso independiente');
+    expect(r.notice()).toBe('Aviso independiente');
   });
 
   it('los dos botones y el ciclo de vida usan la transacción probada', () => {

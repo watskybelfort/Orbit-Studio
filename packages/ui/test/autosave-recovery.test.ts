@@ -13,6 +13,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { answerConfirms } from './confirm-answer';
 
 // Mismo motivo que en `input-monitor-hot-unplug.test.ts`: reimportar el grafo
 // de state/app en cada test paga la transformación en frío, y con la máquina
@@ -67,15 +68,17 @@ describe('autosave: «Recuperar» no pisa el proyecto sin preguntar', () => {
     vi.unstubAllGlobals();
   });
 
-  it('con cambios sin guardar y confirm=false: no reemplaza y devuelve false', async () => {
-    const { core, store, mod, confirm } = await rig();
+  it('con cambios sin guardar y el usuario cancela: no reemplaza y devuelve false', async () => {
+    const { core, store, mod } = await rig();
+    const answer = await answerConfirms('cancel');
     store.dispatch({ type: 'setTempo', tempo: 99 }, { label: 'tempo' });
     expect(mod.isDirty()).toBe(true);
 
     const json = core.serializeProject(core.createEmptyProject('otro'));
-    const ok = mod.applyRecovery({ json, mtimeMs: 1 });
+    const ok = await mod.applyRecovery({ json, mtimeMs: 1 });
 
-    expect(confirm).toHaveBeenCalledTimes(1);
+    // Preguntó con el diálogo propio (Guardar / No guardar / Cancelar).
+    expect(answer.asked).toBe(1);
     expect(ok).toBe(false);
     // Ni el proyecto ni su historial se tocaron.
     expect(store.project.tempo).toBe(99);

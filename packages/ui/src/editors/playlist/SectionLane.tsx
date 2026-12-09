@@ -36,6 +36,8 @@ import { store } from '../../state/app';
 import { SECTION_COLOR_DEFAULT, SECTION_COLORS } from '../../theme/palette';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { askName } from '../../shell/name-dialog';
+import { askYesNo } from '../../shell/confirm-dialog';
+import { lastLocalUndo, toastWithUndo } from '../../state/toasts';
 import { capturePointer } from '../../widgets/pointer';
 import { MenuPortal } from '../../widgets/MenuPortal';
 
@@ -455,32 +457,46 @@ export function SectionLane({
 
   /**
    * Escribe una forma entera del generador. Si ya hay secciones dibujadas, se
-   * pregunta: rellenar la estructura de un tema empezado se lleva por delante
-   * la que ya estaba, y eso no se adivina desde un botón.
+   * pregunta con el diálogo propio: rellenar la estructura de un tema empezado
+   * se lleva por delante la que ya estaba, y eso no se adivina desde un botón.
+   * Al aplicar, el aviso ofrece Deshacer (el mismo paso que Ctrl+Z).
+   *
+   * Lo que se sustituye se lee del store EN EL MOMENTO de escribir, no del
+   * render en que se pulsó: mientras el diálogo está abierto el proyecto puede
+   * cambiar (otra ventana, la sala, Claude) y borrar ids viejos fallaría.
    */
   const applyShape = useCallback(
     (index: number) => {
-      if (
-        sections.length > 0 &&
-        !window.confirm(
-          `Ya hay ${sections.length} sección(es) dibujadas. ¿Sustituirlas por la forma "${SHAPE_LABELS[index] ?? index + 1}"?`,
-        )
-      ) {
+      const shapeName = SHAPE_LABELS[index] ?? String(index + 1);
+      const write = () => {
+        const current = sectionsOf(store.project, arrangementId);
+        const fresh = sectionsFromShape(arrangementId, shapeToSpec(index), barLen);
+        run(
+          [
+            ...(current.length > 0
+              ? [{ type: 'removeSections' as const, sectionIds: current.map((s) => s.id) }]
+              : []),
+            { type: 'addSections', sections: fresh },
+          ],
+          `Estructura "${shapeName}"`,
+        );
+        toastWithUndo(`Estructura «${shapeName}» aplicada.`, lastLocalUndo(store));
+      };
+      setShapeMenu(null);
+      if (sections.length === 0) {
+        write();
         return;
       }
-      const fresh = sectionsFromShape(arrangementId, shapeToSpec(index), barLen);
-      run(
-        [
-          ...(sections.length > 0
-            ? [{ type: 'removeSections' as const, sectionIds: sections.map((s) => s.id) }]
-            : []),
-          { type: 'addSections', sections: fresh },
-        ],
-        `Estructura "${SHAPE_LABELS[index] ?? index + 1}"`,
-      );
-      setShapeMenu(null);
+      void askYesNo({
+        title: 'Sustituir las secciones',
+        body: `Ya hay ${sections.length} sección(es) dibujadas. ¿Sustituirlas por la forma «${shapeName}»? Se puede deshacer con Ctrl+Z.`,
+        confirmLabel: 'Sustituir secciones',
+        tone: 'danger',
+      }).then((ok) => {
+        if (ok) write();
+      });
     },
-    [sections, arrangementId, barLen, run],
+    [sections.length, arrangementId, barLen, run],
   );
 
   const menuSection = menu ? project.sections[menu.sectionId] : undefined;

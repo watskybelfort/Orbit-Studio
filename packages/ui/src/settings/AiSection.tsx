@@ -31,6 +31,7 @@ import {
   removeModelQuestion,
   whisperOptionLabel,
 } from './ai-section-model';
+import { askYesNo } from '../shell/confirm-dialog';
 
 export function AiSection() {
   const models = useAiLocal((s) => s.models);
@@ -45,8 +46,16 @@ export function AiSection() {
     void loadAiLocal();
   }, []);
 
-  const remove = (id: AiModelId, label: string) => {
-    if (!window.confirm(removeModelQuestion(label))) return;
+  // Diálogo propio, no `window.confirm` (botones en el idioma del sistema y
+  // fuera del tema): borrar toca el disco, así que se pregunta siempre.
+  const remove = async (id: AiModelId, label: string) => {
+    const ok = await askYesNo({
+      title: 'Borrar el modelo',
+      body: removeModelQuestion(label),
+      confirmLabel: 'Borrar',
+      tone: 'danger',
+    });
+    if (!ok) return;
     void removeAiModel(id);
   };
 
@@ -95,7 +104,7 @@ export function AiSection() {
                 </button>
               )}
               {status.canRemove && (
-                <button className="set-reset" onClick={() => remove(id, model.label)}>
+                <button className="set-reset" onClick={() => void remove(id, model.label)}>
                   Borrar…
                 </button>
               )}

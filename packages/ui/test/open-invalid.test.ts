@@ -14,6 +14,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { answerConfirms } from './confirm-answer';
+import { toastTexts } from './toast-view';
 
 interface Rig {
   core: typeof import('@orbit/core');
@@ -21,6 +23,8 @@ interface Rig {
   mod: typeof import('../src/state/project-file');
   autosave: typeof import('../src/state/autosave');
   archivo: { open: ReturnType<typeof vi.fn> };
+  /** Último aviso publicado en la cola (los de archivo ya no viven en `notice`). */
+  lastToast: () => string | undefined;
 }
 
 /** Un solo módulo por test: el store es singleton dentro del registro. */
@@ -42,7 +46,10 @@ async function rig(): Promise<Rig> {
   const mod = await import('../src/state/project-file');
   // La marca de cambios sin guardar vive en el modulo del autosave, no en el store.
   const autosave = await import('../src/state/autosave');
-  return { core, store, mod, archivo, autosave };
+  // Con cambios sin guardar, abrir pregunta: el usuario dice «No guardar».
+  await answerConfirms('discard');
+  const toasts = await toastTexts();
+  return { core, store, mod, archivo, autosave, lastToast: () => toasts().at(-1) };
 }
 
 /** Un `.orbit` inválido por partida doble: tipo raro y obligatorio que falta. */
@@ -62,7 +69,7 @@ describe('abrir un .orbit inválido no deja la sesión a medias', () => {
   });
 
   it('rechaza meta.title objeto sin perder ruta, proyecto ni historial del abierto', async () => {
-    const { core, store, mod, archivo, autosave } = await rig();
+    const { core, store, mod, archivo, autosave, lastToast } = await rig();
     mod.useProjectFile.setState({ path: '/x/abierto.orbit' });
     store.dispatch({ type: 'setTempo', tempo: 121 });
     const before = core.serializeProject(store.project), history = store.historyTree;
@@ -74,12 +81,12 @@ describe('abrir un .orbit inválido no deja la sesión a medias', () => {
     expect(core.serializeProject(store.project)).toBe(before);
     expect(store.historyTree).toEqual(history);
     expect(mod.useProjectFile.getState().path).toBe('/x/abierto.orbit');
-    expect(mod.useProjectFile.getState().notice).toMatch(/meta.title/);
+    expect(lastToast()).toMatch(/meta.title/);
     expect(autosave.isDirty()).toBe(true);
   });
 
   it('el proyecto, el historial y la marca de cambios siguen como estaban', async () => {
-    const { core, store, mod, archivo, autosave } = await rig();
+    const { core, store, mod, archivo, autosave, lastToast } = await rig();
     // Sesión real antes del intento: un comando y cambios sin guardar.
     store.dispatch({ type: 'setTempo', tempo: 99 }, { label: 'tempo' });
     const historialAntes = store.history.length;
@@ -98,11 +105,11 @@ describe('abrir un .orbit inválido no deja la sesión a medias', () => {
     expect(store.history.length).toBe(historialAntes);
     expect(autosave.isDirty()).toBe(true);
     // Y el error se dice, con el campo que lo causó.
-    expect(mod.useProjectFile.getState().notice).toMatch(/swing/);
+    expect(lastToast()).toMatch(/swing/);
   });
 
   it('un patrón sin `notes` tampoco, y sigue sonando el proyecto anterior', async () => {
-    const { core, store, mod, archivo, autosave } = await rig();
+    const { core, store, mod, archivo, autosave, lastToast } = await rig();
     store.dispatch({ type: 'setTempo', tempo: 128 }, { label: 'tempo' });
     const historialAntes = store.history.length;
 
@@ -117,13 +124,13 @@ describe('abrir un .orbit inválido no deja la sesión a medias', () => {
 
     expect(store.project.tempo).toBe(128);
     expect(store.history.length).toBe(historialAntes);
-    expect(mod.useProjectFile.getState().notice).toMatch(/notes/);
+    expect(lastToast()).toMatch(/notes/);
     // La ruta del proyecto abierto tampoco se movió: sigue el que estaba.
     expect(mod.useProjectFile.getState().path).toBeNull();
   });
 
   it('un .orbit bueno sí reemplaza (el camino feliz no se rompió)', async () => {
-    const { core, store, mod, archivo, autosave } = await rig();
+    const { core, store, mod, archivo, autosave, lastToast } = await rig();
     store.dispatch({ type: 'setTempo', tempo: 99 }, { label: 'tempo' });
 
     const bueno = core.serializeProject(core.createEmptyProject('el bueno'));

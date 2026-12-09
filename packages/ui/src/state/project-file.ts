@@ -1,7 +1,7 @@
 /**
  * Archivo del proyecto (.orbit): ruta actual, abrir/guardar por IPC y avisos
- * transitorios para la UI (sin alert()). Fuera de Electron los comandos avisan
- * de que requieren la app de escritorio.
+ * para la UI por la cola de `toasts.ts` (sin alert()). Fuera de Electron los
+ * comandos avisan de que requieren la app de escritorio.
  */
 
 import {
@@ -20,7 +20,8 @@ import { rehydrateSamples } from '../browser/sound-actions';
 import { engine, setActivePattern, store } from './app';
 import { collectWorkletSamples } from './sample-gc';
 import { projectLoadRequests } from './project-load-request';
-import { confirmDiscard, markClean, markCleanAt } from './autosave';
+import { confirmDiscard, isDirty, markClean, markCleanAt, withDiscardGuard } from './autosave';
+import { lastLocalUndo, toast, toastWithUndo, type ToastKind } from './toasts';
 import {
   describeTemplateLoad,
   describeTemplateSave,
@@ -33,7 +34,10 @@ import {
 interface ProjectFileState {
   /** Ruta del .orbit abierto; null = proyecto sin guardar. */
   path: string | null;
-  /** Aviso transitorio (guardado, error…); la UI lo muestra y se autolimpia. */
+  /**
+   * @deprecated Siempre `null`: los avisos de archivo salen por la cola de
+   * `state/toasts.ts`. Queda solo mientras `App.tsx` lo siga leyendo.
+   */
   notice: string | null;
 }
 
@@ -42,30 +46,37 @@ export const useProjectFile = create<ProjectFileState>(() => ({
   notice: null,
 }));
 
-let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-
-function notify(notice: string): void {
-  if (noticeTimer) clearTimeout(noticeTimer);
-  useProjectFile.setState({ notice });
-  noticeTimer = setTimeout(() => useProjectFile.setState({ notice: null }), 4000);
+/**
+ * Un aviso de archivo. Antes era un hueco con temporizador propio que se
+ * pisaba con los de consolidar o exportar; ahora entra en la cola común. La
+ * clave agrupa los de este módulo: un Ctrl+S repetido actualiza el «Guardado»
+ * en vez de apilar otro.
+ */
+function notify(text: string, kind: ToastKind = 'info'): void {
+  toast({ text, kind, dedupeKey: 'project-file' });
 }
 
 function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
-export function newProject(): void {
-  if (!confirmDiscard('Empezar un proyecto nuevo')) return;
-  store.replaceProject(createEmptyProject());
-  useProjectFile.setState({ path: null });
-  markClean();
-  // El proyecto anterior se fue entero y con él su historial, así que ningún
-  // undo puede reclamar ya sus samples: es el momento en que de verdad sobran
-  // en el worklet. Los otros caminos de reemplazo total (abrir un .orbit,
-  // plantilla, autosave, restaurar versión) ya recolectan al rehidratar; este
-  // no rehidrata nada —arranca vacío— y se quedaba sin soltar nada.
-  collectWorkletSamples(engine, store.project);
-  notify('Proyecto nuevo.');
+/**
+ * Proyecto vacío. Con cambios sin guardar pregunta antes (Guardar y continuar
+ * / No guardar / Cancelar); sin cambios, reemplaza en el acto.
+ */
+export function newProject(): void | Promise<void> {
+  return withDiscardGuard('Empezar un proyecto nuevo', () => {
+    store.replaceProject(createEmptyProject());
+    useProjectFile.setState({ path: null });
+    markClean();
+    // El proyecto anterior se fue entero y con él su historial, así que ningún
+    // undo puede reclamar ya sus samples: es el momento en que de verdad sobran
+    // en el worklet. Los otros caminos de reemplazo total (abrir un .orbit,
+    // plantilla, autosave, restaurar versión) ya recolectan al rehidratar; este
+    // no rehidrata nada —arranca vacío— y se quedaba sin soltar nada.
+    collectWorkletSamples(engine, store.project);
+    notify('Proyecto nuevo.', 'success');
+  });
 }
 
 /**
@@ -81,15 +92,16 @@ export function newProject(): void {
 export async function newProjectFromStoredTemplate(id: string): Promise<void> {
   const template = findStoredTemplate(id);
   if (!template) {
-    notify('Esa plantilla ya no está.');
+    notify('Esa plantilla ya no está.', 'warning');
     return;
   }
-  if (!confirmDiscard(`Cargar la plantilla "${template.name}"`)) return;
+  // Sin cambios no hay `await`: el reemplazo sigue en el mismo tick del clic.
+  if (isDirty() && !(await confirmDiscard(`Cargar la plantilla "${template.name}"`))) return;
   let project;
   try {
     project = instantiateTemplate(template);
   } catch (err) {
-    notify(err instanceof Error ? err.message : 'Esa plantilla no se pudo leer.');
+    notify(err instanceof Error ? err.message : 'Esa plantilla no se pudo leer.', 'error');
     return;
   }
   store.replaceProject(project);
@@ -98,7 +110,7 @@ export async function newProjectFromStoredTemplate(id: string): Promise<void> {
   const first = store.project.patternOrder[0];
   if (first) setActivePattern(first);
   const missing = await rehydrateSamples();
-  notify(describeTemplateLoad(template.name, missing));
+  notify(describeTemplateLoad(template.name, missing), missing.length > 0 ? 'warning' : 'success');
 }
 
 /**
@@ -110,11 +122,12 @@ export async function newProjectFromStoredTemplate(id: string): Promise<void> {
 export function saveProjectAsTemplate(name: string, description = ''): void {
   const clean = name.trim();
   if (clean === '') {
-    notify('La plantilla necesita un nombre.');
+    notify('La plantilla necesita un nombre.', 'warning');
     return;
   }
   const template = saveCurrentProjectAsTemplate(store.project, clean, description);
-  notify(describeTemplateSave(template.name, externalSamples(store.project)));
+  const external = externalSamples(store.project);
+  notify(describeTemplateSave(template.name, external), external.length > 0 ? 'warning' : 'success');
 }
 
 /** Lo que hay que hacer con un .orbit ya leído, venga del diálogo o de los recientes. */
@@ -126,7 +139,7 @@ function applyOpened(result: { path: string; json: string }): void {
   // Los samples referenciados se resuben al kernel (arranca vacío).
   void rehydrateSamples();
   void refreshRecents();
-  notify(`Abierto ${fileName(result.path)}.`);
+  notify(`Abierto ${fileName(result.path)}.`, 'success');
 }
 
 /**
@@ -167,12 +180,12 @@ async function readAndApplyLatest(
 export async function openProject(): Promise<void> {
   const api = window.orbit;
   if (!api) {
-    notify('Abrir proyectos requiere la app de escritorio.');
+    notify('Abrir proyectos requiere la app de escritorio.', 'warning');
     return;
   }
-  if (!confirmDiscard('Abrir otro proyecto')) return;
+  if (isDirty() && !(await confirmDiscard('Abrir otro proyecto'))) return;
   await readAndApplyLatest(() => api.project.open(), (err) => {
-    notify(err instanceof Error ? err.message : 'No se pudo abrir el proyecto.');
+    notify(err instanceof Error ? err.message : 'No se pudo abrir el proyecto.', 'error');
   });
 }
 
@@ -206,13 +219,13 @@ export async function refreshRecents(): Promise<void> {
 export async function openRecentProject(path: string): Promise<void> {
   const api = window.orbit;
   if (!api) {
-    notify('Abrir proyectos requiere la app de escritorio.');
+    notify('Abrir proyectos requiere la app de escritorio.', 'warning');
     return;
   }
-  if (!confirmDiscard('Abrir ese proyecto')) return;
+  if (isDirty() && !(await confirmDiscard('Abrir ese proyecto'))) return;
   await readAndApplyLatest(() => api.project.openRecent(path), (err) => {
     void refreshRecents();
-    notify(err instanceof Error ? err.message : 'No se pudo abrir ese reciente.');
+    notify(err instanceof Error ? err.message : 'No se pudo abrir ese reciente.', 'error');
   });
 }
 
@@ -223,7 +236,7 @@ export async function clearRecents(): Promise<void> {
   try {
     await api.project.forgetRecent();
   } catch (err) {
-    notify(err instanceof Error ? err.message : 'No se pudo vaciar la lista de recientes.');
+    notify(err instanceof Error ? err.message : 'No se pudo vaciar la lista de recientes.', 'error');
   } finally {
     void refreshRecents();
   }
@@ -237,7 +250,7 @@ export async function clearRecents(): Promise<void> {
 export async function importMidi(): Promise<void> {
   const api = window.orbit;
   if (!api) {
-    notify('Importar MIDI requiere la app de escritorio.');
+    notify('Importar MIDI requiere la app de escritorio.', 'warning');
     return;
   }
   try {
@@ -245,7 +258,7 @@ export async function importMidi(): Promise<void> {
     if (!result) return; // cancelado
     const midi = decodeMidi(new Uint8Array(result.data));
     if (midi.tracks.length === 0) {
-      notify('Ese MIDI no trae notas.');
+      notify('Ese MIDI no trae notas.', 'warning');
       return;
     }
 
@@ -277,11 +290,17 @@ export async function importMidi(): Promise<void> {
     const label = `Importar MIDI "${result.name}"`;
     store.dispatch({ type: 'batch', label, commands }, { label });
     setActivePattern(pattern.id);
-    notify(
+    // Un import crea canales, un patrón y cambia el tempo: el aviso ofrece
+    // deshacerlo en un clic (mismo paso del historial que Ctrl+Z).
+    toastWithUndo(
       `Importado ${result.name}: ${midi.tracks.length} pista(s) a ${Math.round(midi.tempo)} BPM.`,
+      lastLocalUndo(store),
+      // Clave propia, no la de 'project-file': un Ctrl+S justo después
+      // actualizaría ESTE aviso con el «Guardado» y se llevaría el Deshacer.
+      'midi-import',
     );
   } catch (err) {
-    notify(err instanceof Error ? err.message : 'No se pudo importar el MIDI.');
+    notify(err instanceof Error ? err.message : 'No se pudo importar el MIDI.', 'error');
   }
 }
 
@@ -296,7 +315,7 @@ let saveQueue: Promise<void> | null = null;
 export async function saveProject(saveAs = false): Promise<void> {
   const api = window.orbit;
   if (!api) {
-    notify('Guardar proyectos requiere la app de escritorio.');
+    notify('Guardar proyectos requiere la app de escritorio.', 'warning');
     return;
   }
   const epoch = store.historyEpoch;
@@ -325,13 +344,13 @@ export async function saveProject(saveAs = false): Promise<void> {
           useProjectFile.setState({ path });
           markCleanAt(savedVersion);
           void refreshRecents();
-          notify(`Guardado en ${fileName(path)}.`);
+          notify(`Guardado en ${fileName(path)}.`, 'success');
         }
         // La copia histórica es EXACTAMENTE lo escrito, nunca una lectura del
         // store al terminar el diálogo. Una foto de A no publica UI sobre B.
         void saveVersionSnapshot('guardado', { projectId, json, epoch });
       } catch (err) {
-        if (epoch === store.historyEpoch) notify(err instanceof Error ? err.message : 'No se pudo guardar el proyecto.');
+        if (epoch === store.historyEpoch) notify(err instanceof Error ? err.message : 'No se pudo guardar el proyecto.', 'error');
       }
     };
     // El primer IPC empieza en este mismo turno; los siguientes conservan su
@@ -344,6 +363,6 @@ export async function saveProject(saveAs = false): Promise<void> {
       if (saveQueue === task) saveQueue = null;
     }
   } catch (err) {
-    if (epoch === store.historyEpoch) notify(err instanceof Error ? err.message : 'No se pudo guardar el proyecto.');
+    if (epoch === store.historyEpoch) notify(err instanceof Error ? err.message : 'No se pudo guardar el proyecto.', 'error');
   }
 }

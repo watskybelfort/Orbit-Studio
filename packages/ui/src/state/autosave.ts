@@ -11,9 +11,11 @@ import { create } from 'zustand';
 import { rehydrateSamples } from '../browser/sound-actions';
 import { store } from './app';
 import { useRecorderStore } from './recorder';
-// A nivel de FUNCIÓN (en `applyRecovery`), no de módulo: `project-file` importa
-// este archivo y un uso de módulo aquí reventaría el ciclo.
-import { useProjectFile } from './project-file';
+import { askConfirm, runDiscardFlow } from '../shell/confirm-dialog';
+import { dismissToastByKey, toast } from './toasts';
+// A nivel de FUNCIÓN (en `applyRecovery` y `confirmDiscard`), no de módulo:
+// `project-file` importa este archivo y un uso de módulo aquí reventaría el ciclo.
+import { saveProject, useProjectFile } from './project-file';
 
 const INTERVAL_MS = 60_000;
 
@@ -60,7 +62,7 @@ function clearPending(): void {
     try {
       await api.clear();
     } catch {
-      if (isCurrent()) useAutosave.setState({ error: 'No se pudo limpiar la recuperación automática guardada.' });
+      if (isCurrent()) reportError('No se pudo limpiar la recuperación automática guardada.');
     }
   });
 }
@@ -103,12 +105,19 @@ export async function checkRecovery(): Promise<RecoveryOffer | null> {
  * escribirlo, así que un archivo a medias es lo esperable, no lo raro: sin
  * este try/catch la excepción escapaba del onClick, el cartel se quedaba ahí y
  * el botón "Recuperar" no hacía absolutamente nada, sin decir por qué.
+ *
+ * Con cambios sin guardar encima, pregunta con el diálogo propio
+ * (Guardar y continuar / No guardar / Cancelar) y entonces devuelve una
+ * PROMESA con la misma respuesta. Sin cambios, contesta en el acto: el cartel
+ * de arranque, que es el caso normal, no espera a ningún microtask.
  */
-export function applyRecovery(offer: RecoveryOffer): boolean {
+export function applyRecovery(offer: RecoveryOffer): boolean | Promise<boolean> {
   let project: Project;
   try {
     project = parseProject(offer.json);
   } catch (err) {
+    // Sin toast: el motivo lo enseña el propio cartel de recuperación, que
+    // sigue en pantalla (App pinta `error` dentro de él).
     useAutosave.setState({
       error:
         err instanceof Error
@@ -121,21 +130,25 @@ export function applyRecovery(offer: RecoveryOffer): boolean {
   // `.orbit` o cargar una plantilla, así que pasa por la misma guardia que
   // esos caminos. Si el usuario cancela, no se toca nada y el cartel se queda
   // — con su pendiente — para que pueda decidir después.
-  if (!confirmDiscard('Recuperar el trabajo de la sesión anterior')) return false;
-  recoveryPending = false;
-  store.replaceProject(project);
-  useAutosave.setState({ error: null });
-  // El proyecto recuperado NO es el archivo que estaba abierto: es trabajo SIN
-  // guardar, y el propio autosave es su única red hasta que el usuario guarde
-  // (por eso no se limpia el pendiente). Conservar la ruta anterior —lo que
-  // hacía esto hasta ahora— deja un `Ctrl+S` que escribe POR ENCIMA de la otra
-  // canción: pérdida de proyecto confirmada (BUG 019). Con `path: null`,
-  // Guardar pide destino y el archivo de antes queda intacto.
-  useProjectFile.setState({ path: null });
-  // Los samples referenciados se resuben al kernel (arranca vacío).
-  void rehydrateSamples();
-  // NO se limpia el pendiente: hasta que el usuario guarde, sigue siendo la red.
-  return true;
+  const apply = (): true => {
+    recoveryPending = false;
+    store.replaceProject(project);
+    useAutosave.setState({ error: null });
+    dismissToastByKey(AUTOSAVE_TOAST_KEY);
+    // El proyecto recuperado NO es el archivo que estaba abierto: es trabajo SIN
+    // guardar, y el propio autosave es su única red hasta que el usuario guarde
+    // (por eso no se limpia el pendiente). Conservar la ruta anterior —lo que
+    // hacía esto hasta ahora— deja un `Ctrl+S` que escribe POR ENCIMA de la otra
+    // canción: pérdida de proyecto confirmada (BUG 019). Con `path: null`,
+    // Guardar pide destino y el archivo de antes queda intacto.
+    useProjectFile.setState({ path: null });
+    // Los samples referenciados se resuben al kernel (arranca vacío).
+    void rehydrateSamples();
+    // NO se limpia el pendiente: hasta que el usuario guarde, sigue siendo la red.
+    return true;
+  };
+  if (!isDirty()) return apply();
+  return confirmDiscard('Recuperar el trabajo de la sesión anterior').then((ok) => (ok ? apply() : false));
 }
 
 /**
@@ -178,6 +191,7 @@ export function discardRecovery(): void {
   recoveryPending = false;
   autosaveGeneration++;
   useAutosave.setState({ error: null });
+  dismissToastByKey(AUTOSAVE_TOAST_KEY);
   clearPending();
 }
 
@@ -205,6 +219,7 @@ export function markCleanAt(version: number): void {
   if (store.version === version) {
     recoveryPending = false;
     useAutosave.setState({ error: null });
+    dismissToastByKey(AUTOSAVE_TOAST_KEY);
     clearPending();
   }
 }
@@ -241,6 +256,7 @@ export function initAutosave(): void {
   store.subscribeBeforeReplace(() => {
     autosaveGeneration++;
     useAutosave.setState({ error: null });
+    dismissToastByKey(AUTOSAVE_TOAST_KEY);
   });
   timer = setInterval(queueAutosave, INTERVAL_MS);
 }
@@ -267,13 +283,16 @@ function queueAutosave(): void {
       await api.autosave.write(json);
       if (!isCurrent()) return;
       autosavedVersion = version;
-      useAutosave.setState({ error: null });
+      if (useAutosave.getState().error !== null) {
+        useAutosave.setState({ error: null });
+        dismissToastByKey(AUTOSAVE_TOAST_KEY);
+      }
     } catch (err) {
       if (!isCurrent()) return;
       const detail = err instanceof Error ? `: ${err.message}` : '';
-      useAutosave.setState({
-        error: `No se pudo guardar la recuperación automática${detail}. Se reintentará en un minuto; puedes guardar el proyecto con Ctrl+S.`,
-      });
+      reportError(
+        `No se pudo guardar la recuperación automática${detail}. Se reintentará en un minuto; puedes guardar el proyecto con Ctrl+S.`,
+      );
       // No se adelanta el checkpoint ni se reintenta en caliente: el próximo
       // tick vuelve a escribir aunque nadie haya editado nada más.
     }
@@ -281,12 +300,40 @@ function queueAutosave(): void {
 }
 
 /**
- * Guardia previa a algo que pisa el proyecto (nuevo, abrir, recuperar).
- * Devuelve false si el usuario dice que no. Sin cambios pendientes no pregunta.
+ * Guardia previa a algo que pisa el proyecto (nuevo, abrir, plantilla,
+ * recuperar). Resuelve `false` si el usuario cancela o si eligió guardar y el
+ * guardado no dejó el proyecto limpio (canceló «Guardar como», falló el
+ * disco): eso nunca puede acabar en un descarte silencioso. Sin cambios
+ * pendientes no pregunta.
+ *
+ * Diálogo propio (`shell/confirm-dialog.ts`), no `window.confirm`: el nativo
+ * sale en el idioma del sistema, fuera del tema, y solo ofrecía
+ * Aceptar/Cancelar — para no perder trabajo había que cancelar, guardar y
+ * repetir.
  */
-export function confirmDiscard(what: string): boolean {
-  if (!isDirty()) return true;
-  return window.confirm(
-    `El proyecto tiene cambios sin guardar.\n\n¿${what} de todas formas? Se perderá lo que no hayas guardado.`,
-  );
+export function confirmDiscard(what: string): Promise<boolean> {
+  return runDiscardFlow(what, { isDirty, ask: askConfirm, save: () => saveProject() });
+}
+
+/**
+ * Corre `run` si se puede pisar el proyecto. Sin cambios, en el acto (mismo
+ * tick: nadie más puede colarse entre la comprobación y el reemplazo); con
+ * cambios, después de que el usuario conteste.
+ */
+export function withDiscardGuard(what: string, run: () => void | Promise<void>): void | Promise<void> {
+  if (!isDirty()) return run();
+  return confirmDiscard(what).then((ok) => (ok ? run() : undefined));
+}
+
+/** Clave del aviso de autosave: un fallo nuevo actualiza el anterior. */
+const AUTOSAVE_TOAST_KEY = 'autosave';
+
+/**
+ * El fallo queda en el store (el cartel de recuperación lo enseña en su
+ * lugar) y sale como aviso de error, que no caduca: un autosave que no
+ * escribe es una red rota y no puede desaparecer a los cuatro segundos.
+ */
+function reportError(message: string): void {
+  useAutosave.setState({ error: message });
+  toast({ text: message, kind: 'error', dedupeKey: AUTOSAVE_TOAST_KEY });
 }

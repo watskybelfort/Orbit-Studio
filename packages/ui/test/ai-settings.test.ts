@@ -111,9 +111,10 @@ describe('IA local: catálogo de Ajustes', () => {
     expect(src).toMatch(/visibleSection === 'ai' && \(\s*<section className="settings-section" aria-label="IA local">\s*<AiSection \/>/);
   });
 
-  it('borrar pide confirmación antes de tocar el disco', () => {
+  it('borrar pide confirmación (diálogo propio) antes de tocar el disco', () => {
     const src = readFileSync(new URL('../src/settings/AiSection.tsx', import.meta.url), 'utf8');
-    expect(src).toMatch(/if \(!window\.confirm\(removeModelQuestion\(label\)\)\) return;\s*void removeAiModel\(id\);/);
+    expect(src).not.toMatch(/window\.confirm\s*\(/);
+    expect(src).toMatch(/const ok = await askYesNo\(\{[\s\S]*?body: removeModelQuestion\(label\),[\s\S]*?\}\);\s*if \(!ok\) return;\s*void removeAiModel\(id\);/);
   });
 });
 

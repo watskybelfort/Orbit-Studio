@@ -28,6 +28,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toastView } from './toast-view';
 import type { AudioEngine } from '@orbit/engine';
 import type { SoundEntry } from '@orbit/sound-library';
 import { readSource } from './read-source';
@@ -251,9 +252,10 @@ describe('un collectSessionSamples en la ventana de un consolidado', () => {
       r.app.store.dispatch({ type: 'removeClips', clipIds: [clipId] });
     });
 
+    const toasts = await toastView();
     await bounce.bounceClip(clipId);
 
-    expect(bounce.useBounceStore.getState().notice).toMatch(/no se consolidó/i);
+    expect(toasts.latest()).toMatch(/no se consolidó/i);
     expect(r.gc.pinnedSamples()).toEqual([]);
   });
 });

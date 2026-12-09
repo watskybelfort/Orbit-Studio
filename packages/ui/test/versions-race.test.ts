@@ -13,6 +13,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProjectLoadRequests } from '../src/state/project-load-request';
+import { answerConfirms } from './confirm-answer';
 
 // Mismo motivo que en `input-monitor-hot-unplug.test.ts`: reimportar el grafo
 // de state/app en cada test paga la transformación en frío, y con la máquina
@@ -76,8 +77,11 @@ async function rig({ deferBackups = false } = {}) {
   const projectFile = await import('../src/state/project-file');
   const sounds = await import('../src/browser/sound-actions');
   const rehydrate = vi.spyOn(sounds, 'rehydrateSamples').mockResolvedValue([]);
+  // «Cambios sin guardar»: el arnés contesta «No guardar» (antes, confirm=true).
+  const confirmAnswer = await answerConfirms('discard');
 
   return {
+    confirmAnswer,
     core,
     store,
     mod,
@@ -171,7 +175,7 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
   it.each(['nuevo', 'mismo-id', 'misma-referencia'] as const)('un reemplazo %s durante la lectura invalida la restauración', async (kind) => {
     const r = await rig();
     const restore = r.mod.restoreVersion('old.orbit');
-    if (kind === 'nuevo') r.projectFile.newProject();
+    if (kind === 'nuevo') await r.projectFile.newProject();
     else {
       const next = kind === 'misma-referencia' ? r.store.project : r.core.createEmptyProject('Otro estado');
       if (kind === 'mismo-id') next.id = r.store.project.id;
@@ -190,7 +194,7 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
     const restore = r.mod.restoreVersion('old.orbit');
     r.resolveRead('old.orbit', r.core.serializeProject(r.core.createEmptyProject('Versión antigua')));
     await r.backupStarted;
-    r.projectFile.newProject();
+    await r.projectFile.newProject();
     r.mod.useVersions.setState({ notice: 'Operación de B', busy: true });
     const before = stateOf(r);
     if (outcome === 'éxito') r.backups[0]!.gate.resolve('backup.orbit');
@@ -263,6 +267,9 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
     const r = await rig();
     const restore = r.mod.restoreVersion('a.orbit');
     const open = kind === 'dialog' ? r.projectFile.openProject() : r.projectFile.openRecentProject('B.orbit');
+    // La guardia de cambios pregunta con el diálogo propio: la lectura
+    // empieza cuando el usuario contesta, no en el mismo tick del clic.
+    await vi.waitFor(() => expect(r.opens).toHaveLength(1));
     expect(r.mod.useVersions.getState().busy).toBe(false);
     const before = stateOf(r);
     r.resolveRead('a.orbit', r.core.serializeProject(r.core.createEmptyProject('A')));
@@ -276,6 +283,9 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
   it('Restore más nuevo gana aunque Open anterior responda primero', async () => {
     const r = await rig();
     const open = r.projectFile.openProject();
+    // La guardia de cambios pregunta con el diálogo propio: la lectura
+    // empieza cuando el usuario contesta, no en el mismo tick del clic.
+    await vi.waitFor(() => expect(r.opens).toHaveLength(1));
     const restore = r.mod.restoreVersion('b.orbit');
     const before = stateOf(r);
     r.opens[0]!.resolve({ path: 'A.orbit', json: r.core.serializeProject(r.core.createEmptyProject('A')) });
@@ -290,6 +300,9 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
     const r = await rig();
     const restore = r.mod.restoreVersion('a.orbit');
     const open = r.projectFile.openProject();
+    // La guardia de cambios pregunta con el diálogo propio: la lectura
+    // empieza cuando el usuario contesta, no en el mismo tick del clic.
+    await vi.waitFor(() => expect(r.opens).toHaveLength(1));
     r.opens[0]!.resolve(null);
     await open;
     const before = stateOf(r);
@@ -305,6 +318,9 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
     r.resolveRead('a.orbit', r.core.serializeProject(r.core.createEmptyProject('A')));
     await r.backupStarted;
     const open = r.projectFile.openProject();
+    // La guardia de cambios pregunta con el diálogo propio: la lectura
+    // empieza cuando el usuario contesta, no en el mismo tick del clic.
+    await vi.waitFor(() => expect(r.opens).toHaveLength(1));
     expect(r.mod.useVersions.getState().busy).toBe(false);
     const before = stateOf(r);
     r.backups[0]!.gate.resolve('backup.orbit');
@@ -319,8 +335,9 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
     const r = await rig();
     r.store.dispatch({ type: 'setTempo', tempo: 155 });
     const restore = r.mod.restoreVersion('a.orbit');
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    r.confirmAnswer.value = 'cancel';
     await r.projectFile.openProject();
+    expect(r.confirmAnswer.asked).toBe(1);
     expect(r.opens).toHaveLength(0);
     r.resolveRead('a.orbit', r.core.serializeProject(r.core.createEmptyProject('A')));
     await restore;
@@ -336,7 +353,7 @@ describe('BUG022: identidad y respaldo antes de restaurar', () => {
       return () => { dispose(); off(); };
     });
     const restore = r.mod.restoreVersion('a.orbit');
-    if (outcome === 'nuevo proyecto') r.projectFile.newProject();
+    if (outcome === 'nuevo proyecto') await r.projectFile.newProject();
     if (outcome === 'lectura fallida') r.rejectRead('a.orbit');
     else r.resolveRead('a.orbit', r.core.serializeProject(r.core.createEmptyProject('A')));
     await restore;

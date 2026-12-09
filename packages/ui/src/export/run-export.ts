@@ -20,8 +20,8 @@
  *
  * ## Avisos al usuario
  * Cuando el export no lo lanza el panel (Ctrl+E con la ventana cerrada) hace
- * falta un sitio donde avisar. Se usa el canal global de avisos de la app
- * (`useBounceStore`, el que pinta App.tsx como `.app-notice`), que además da
+ * falta un sitio donde avisar: la cola de avisos de la app
+ * (`state/toasts.ts`). El «ocupado» sigue en `useBounceStore.busy`, que da
  * exclusión mutua gratis con "consolidar a audio": los dos bloquean el hilo
  * del renderer mientras renderizan y no deben solaparse.
  */
@@ -61,6 +61,7 @@ import {
 } from './render-in-worker';
 import { store } from '../state/app';
 import { useBounceStore } from '../state/bounce';
+import { toast, type ToastKind } from '../state/toasts';
 import { nextPaint } from '../state/next-paint';
 import { useUiStore } from '../state/ui';
 
@@ -891,12 +892,10 @@ export async function rememberExport(path: string, opts: ExportOptions, count: n
 
 // ── Avisos (canal global de la app) ──────────────────────────────────────────
 
-let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-
-function notify(notice: string): void {
-  if (noticeTimer) clearTimeout(noticeTimer);
-  useBounceStore.setState({ notice });
-  noticeTimer = setTimeout(() => useBounceStore.setState({ notice: null }), 6000);
+function notify(text: string, kind: ToastKind = 'info'): void {
+  // Una clave para todo el export: el «Exportado» de un Ctrl+E repetido
+  // actualiza el aviso anterior en vez de apilar otro.
+  toast({ text, kind, dedupeKey: 'export' });
 }
 
 // ── Repetir el último export (Ctrl+E) ────────────────────────────────────────
@@ -910,7 +909,7 @@ function notify(notice: string): void {
  */
 export async function repeatLastExport(): Promise<void> {
   if (!window.orbit) {
-    notify('Exportar requiere la app de escritorio.');
+    notify('Exportar requiere la app de escritorio.', 'warning');
     return;
   }
   // Ya hay un render bloqueando el hilo (otro export o un consolidar).
@@ -918,7 +917,7 @@ export async function repeatLastExport(): Promise<void> {
 
   const last = await loadLastExport();
   if (!last) {
-    notify('Todavía no hay ningún export que repetir: haz el primero desde Exportar…');
+    notify('Todavía no hay ningún export que repetir: haz el primero desde Exportar…', 'warning');
     useUiStore.getState().openWindow('export');
     return;
   }
@@ -940,14 +939,15 @@ export async function repeatLastExport(): Promise<void> {
     const sameBase = summary.path === target;
     await rememberExport(sameBase ? last.path : summary.path, opts, sameBase ? last.count + 1 : 1);
     const extra = summary.warnings.length > 0 ? ` (${summary.warnings.length} aviso(s))` : '';
-    notify(`Exportado ${fileNameOf(summary.path)}${extra}`);
+    notify(`Exportado ${fileNameOf(summary.path)}${extra}`, summary.warnings.length > 0 ? 'warning' : 'success');
   } catch (e) {
     // Cancelado a propósito ('cancelExport()', aunque Ctrl+E no tenga botón
     // propio: comparte el mismo `runExport` que el panel) no es un fallo —
     // `rememberExport` de todas formas nunca se llega a llamar aquí arriba
     // porque queda dentro del `try`, así que un export a medias no se
     // convierte en "el último" para el próximo Ctrl+E.
-    notify(e instanceof ExportCancelledError ? 'Export cancelado.' : `No se pudo exportar: ${errorText(e)}`);
+    if (e instanceof ExportCancelledError) notify('Export cancelado.');
+    else notify(`No se pudo exportar: ${errorText(e)}`, 'error');
   } finally {
     useBounceStore.setState({ busy: null });
   }

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toastView } from './toast-view';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -67,7 +68,13 @@ async function rig(stage: Stage = 'render') {
     }] });
     return { trackId, clipId };
   };
-  return { core, ...app, gc, bounce, gate, entered: entered.promise, savedFiles, save, samples, render, hash, upload, loaded, audio, addClip, ...addClip() };
+  // Los avisos salen por la cola de toasts: esta es la vista que antes se
+  // leía de `useBounceStore` (último aviso + el fijo del WAV conservado).
+  const toasts = await toastView();
+  const notice = () => toasts.latest();
+  const recovery = () => toasts.byKey(bounce.BOUNCE_RECOVERY_TOAST);
+  const bounceView = () => ({ busy: bounce.useBounceStore.getState().busy, notice: notice(), recoveryNotice: recovery() });
+  return { core, ...app, gc, bounce, notice, recovery, bounceView, gate, entered: entered.promise, savedFiles, save, samples, render, hash, upload, loaded, audio, addClip, ...addClip() };
 }
 
 type Rig = Awaited<ReturnType<typeof rig>>;
@@ -94,14 +101,14 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
       expect(r.loaded.size).toBe(0);
       if (stage === 'save' || stage === 'load') {
         expect(r.savedFiles).toHaveLength(1);
-        const recovery = r.bounce.useBounceStore.getState().recoveryNotice;
+        const recovery = r.recovery();
         expect(recovery).toContain(r.savedFiles[0]);
         expect(recovery).toContain('Origen A');
         expect(recovery).toContain('recordings');
       } else {
         expect(r.save).not.toHaveBeenCalled();
         expect(r.upload).not.toHaveBeenCalled();
-        expect(r.bounce.useBounceStore.getState().recoveryNotice).toBeNull();
+        expect(r.recovery()).toBeNull();
       }
     });
   }
@@ -116,7 +123,7 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
     await pending;
     expect(snapshot(r)).toEqual(before);
     expect(r.save).not.toHaveBeenCalled();
-    expect(r.bounce.useBounceStore.getState().notice).toMatch(/no se consolidó.*cambi/i);
+    expect(r.notice()).toMatch(/no se consolidó.*cambi/i);
   });
 
   it('cambiar el arreglo activo durante load conserva WAV y clips originales', async () => {
@@ -131,7 +138,7 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
     expect(snapshot(r)).toEqual(before);
     expect(r.store.project.clips[r.clipId]!.muted).toBe(false);
     expect(r.gc.recordingLedgerEntries()).toEqual([]);
-    expect(r.bounce.useBounceStore.getState().recoveryNotice).toContain(r.savedFiles[0]);
+    expect(r.recovery()).toContain(r.savedFiles[0]);
   });
 
   it.each(['render', 'save', 'load'] as const)('error tardío de %s A no borra busy/aviso B y permite terminar B', async (stage) => {
@@ -152,13 +159,13 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
     r.gate.reject(new Error('Falló operación A'));
     await first;
     expect(snapshot(r)).toEqual(before);
-    expect(r.bounce.useBounceStore.getState()).toMatchObject({ busy, notice: 'Aviso de B' });
-    if (stage === 'load') expect(r.bounce.useBounceStore.getState().recoveryNotice).toContain(r.savedFiles[0]);
-    else expect(r.bounce.useBounceStore.getState().recoveryNotice).toBeNull();
+    expect(r.bounceView()).toMatchObject({ busy, notice: 'Aviso de B' });
+    if (stage === 'load') expect(r.recovery()).toContain(r.savedFiles[0]);
+    else expect(r.recovery()).toBeNull();
     secondGate.resolve();
     await second;
     expect(Object.values(r.store.project.clips).filter((clip) => clip.kind === 'audio')).toHaveLength(1);
-    expect(r.bounce.useBounceStore.getState()).toMatchObject({ busy: null, notice: 'Aviso de B' });
+    expect(r.bounceView()).toMatchObject({ busy: null, notice: 'Aviso de B' });
   });
 
   it.each(['bounceTrack', 'freezeTrack'] as const)('%s conserva un batch/undo y registra el archivo tras insertar', async (entry) => {
@@ -206,8 +213,8 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
     r.gate.resolve();
     await first;
     expect(snapshot(r)).toEqual(before);
-    expect(r.bounce.useBounceStore.getState()).toMatchObject({ busy, notice: 'Otro aviso vigente' });
-    expect(r.bounce.useBounceStore.getState().recoveryNotice).toContain(r.savedFiles[0]);
+    expect(r.bounceView()).toMatchObject({ busy, notice: 'Otro aviso vigente' });
+    expect(r.recovery()).toContain(r.savedFiles[0]);
     expect(r.gc.pinnedSamples()).toEqual([secondId]);
     expect(r.loaded.has(secondId)).toBe(true);
     expect(r.gc.recordingLedgerEntries()).toEqual([]);
@@ -233,7 +240,7 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
     await pending;
     expect(disposed).toHaveBeenCalledOnce();
     if (outcome === 'error') {
-      expect(r.bounce.useBounceStore.getState()).toMatchObject({ busy: null, notice: 'Render rechazado', recoveryNotice: null });
+      expect(r.bounceView()).toMatchObject({ busy: null, notice: 'Render rechazado', recoveryNotice: null });
     }
     r.store.replaceProject(r.core.createEmptyProject('C'));
     expect(disposed).toHaveBeenCalledOnce();
@@ -248,10 +255,10 @@ describe('BUG031: consolidar y congelar pertenecen a la sesión y revisión orig
     r.gate.resolve();
     await pending;
     await vi.advanceTimersByTimeAsync(6000);
-    expect(r.bounce.useBounceStore.getState().recoveryNotice).toContain(r.savedFiles[0]);
+    expect(r.recovery()).toContain(r.savedFiles[0]);
     r.bounce.notifyBanner('Otro aviso de B');
     r.bounce.dismissBounceRecovery();
-    expect(r.bounce.useBounceStore.getState()).toMatchObject({ recoveryNotice: null, notice: 'Otro aviso de B' });
+    expect(r.bounceView()).toMatchObject({ recoveryNotice: null, notice: 'Otro aviso de B' });
     const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
     expect(source).toContain('useBounceStore((s) => s.recoveryNotice)');
     expect(source).toContain('onClick={dismissBounceRecovery}');

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toastView } from './toast-view';
 import type { SoundEntry } from '@orbit/sound-library';
 import type { ToKernel } from '@orbit/engine';
 
@@ -119,7 +120,9 @@ async function rig(guard: boolean) {
         vi.spyOn(worker, 'renderProjectInWorker').mockResolvedValue({ left: pcm, right: pcm, sampleRate: rate });
         pending = bounce.bounceClip('clip');
         cancel = () => { app.store.dispatch({ type: 'setTempo', tempo: 171 }); };
-        recovery = () => bounce.useBounceStore.getState().recoveryNotice ?? '';
+        // El WAV conservado se avisa con un toast fijo, no en el store.
+        const toasts = await toastView();
+        recovery = () => toasts.byKey(bounce.BOUNCE_RECOVERY_TOAST) ?? '';
       }
     }
     return { pending: pending.catch((error: unknown) => error), cancel, recovery };

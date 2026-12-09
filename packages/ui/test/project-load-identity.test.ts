@@ -12,6 +12,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject, serializeProject } from '@orbit/core';
+import { answerConfirms } from './confirm-answer';
+import { toastTexts } from './toast-view';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -106,8 +108,14 @@ async function rig({ deferSaves = false } = {}) {
   const versions = await import('../src/state/versions');
   const sounds = await import('../src/browser/sound-actions');
   const rehydrate = vi.spyOn(sounds, 'rehydrateSamples').mockResolvedValue([]);
+  // El diálogo de «cambios sin guardar» lo contesta el arnés: «No guardar»,
+  // lo que antes era `window.confirm = () => true`.
+  const confirmAnswer = await answerConfirms('discard');
+  const toasts = await toastTexts();
 
   return {
+    confirmAnswer,
+    toasts,
     core,
     app,
     projectFile,
@@ -174,20 +182,18 @@ describe('BUG 019: recuperar un autosave no hereda la ruta del proyecto anterior
 
   it('si el usuario cancela la guardia, ni el proyecto ni la ruta se tocan', async () => {
     const r = await rig();
-    vi.stubGlobal('window', {
-      ...((globalThis as { window?: unknown }).window as object),
-      confirm: () => false,
-    });
+    r.confirmAnswer.value = 'cancel';
     r.projectFile.useProjectFile.setState({ path: 'C:/Music/project-A.orbit' });
-    // Con cambios sin guardar, la guardia pregunta (y la respuesta es NO).
+    // Con cambios sin guardar, la guardia pregunta (y la respuesta es Cancelar).
     r.autosave.markCleanAt(r.app.store.version - 1);
 
-    const ok = r.autosave.applyRecovery({
+    const ok = await r.autosave.applyRecovery({
       json: serializeProject(conTitulo(r, 'Recovered B')),
       mtimeMs: 1,
     });
 
     expect(ok).toBe(false);
+    expect(r.confirmAnswer.asked).toBe(1);
     expect(r.app.store.project.meta.title).not.toBe('Recovered B');
     expect(r.projectFile.useProjectFile.getState().path).toBe('C:/Music/project-A.orbit');
     expect(r.guardados).toEqual([]);
@@ -202,15 +208,20 @@ function currentState(r: Rig) {
     version: r.app.store.version,
     epoch: r.app.store.historyEpoch,
     file: { ...r.projectFile.useProjectFile.getState() },
+    toasts: r.toasts(),
     dirty: r.autosave.isDirty(),
     rehydrates: r.rehydrate.mock.calls.length,
     refreshes: r.refreshRecents.mock.calls.length,
   };
 }
 
-function beginOpen(r: Rig, kind: 'dialog' | 'recent') {
+/** Abre y espera a que la guardia de cambios (diálogo propio) conteste y el
+ * IPC de lectura quede en vuelo. */
+async function beginOpen(r: Rig, kind: 'dialog' | 'recent') {
   const done = kind === 'dialog' ? r.projectFile.openProject() : r.projectFile.openRecentProject('C:/Music/recent.orbit');
   const queue = kind === 'dialog' ? r.openings : r.recents;
+  const before = queue.length;
+  await vi.waitFor(() => expect(queue.length).toBe(before + 1));
   return { done, ...queue[queue.length - 1]! };
 }
 
@@ -219,8 +230,8 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
     ['dialog', 'dialog'], ['dialog', 'recent'], ['recent', 'dialog'], ['recent', 'recent'],
   ] as const)('A %s lenta no pisa B %s ya abierta ni sus ediciones', async (first, second) => {
     const r = await rig();
-    const a = beginOpen(r, first);
-    const b = beginOpen(r, second);
+    const a = await beginOpen(r, first);
+    const b = await beginOpen(r, second);
     b.resolve(orbitDe(r, 'B'));
     await b.done;
     r.app.store.dispatch({ type: 'setTempo', tempo: 177 });
@@ -233,8 +244,8 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it('A tampoco puede aplicarse mientras B más reciente sigue leyendo', async () => {
     const r = await rig();
-    const a = beginOpen(r, 'dialog');
-    const b = beginOpen(r, 'recent');
+    const a = await beginOpen(r, 'dialog');
+    const b = await beginOpen(r, 'recent');
     const before = currentState(r);
     a.resolve(orbitDe(r, 'A'));
     await a.done;
@@ -249,8 +260,8 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
     const r = await rig();
     r.projectFile.useProjectFile.setState({ path: 'C:/Music/current.orbit' });
     r.app.store.dispatch({ type: 'setTempo', tempo: 177 });
-    const a = beginOpen(r, 'dialog');
-    const b = beginOpen(r, kind);
+    const a = await beginOpen(r, 'dialog');
+    const b = await beginOpen(r, kind);
     const before = currentState(r);
     b.resolve(null);
     await b.done;
@@ -261,8 +272,8 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it.each(['dialog', 'recent'] as const)('proyecto nuevo invalida la apertura %s pendiente', async (kind) => {
     const r = await rig();
-    const a = beginOpen(r, kind);
-    r.projectFile.newProject();
+    const a = await beginOpen(r, kind);
+    await r.projectFile.newProject();
     const before = currentState(r);
     a.resolve(orbitDe(r, 'A'));
     await a.done;
@@ -272,8 +283,8 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it('recuperar un autosave invalida una apertura sin tocar autosave ni perder el dirty', async () => {
     const r = await rig();
-    const a = beginOpen(r, 'dialog');
-    expect(r.autosave.applyRecovery({ json: orbitDe(r, 'Recuperado').json, mtimeMs: 1 })).toBe(true);
+    const a = await beginOpen(r, 'dialog');
+    expect(await r.autosave.applyRecovery({ json: orbitDe(r, 'Recuperado').json, mtimeMs: 1 })).toBe(true);
     const before = currentState(r);
     a.resolve(orbitDe(r, 'A'));
     await a.done;
@@ -283,7 +294,7 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it.each(['mismo-id', 'misma-referencia', 'otra-sala'])('un replaceProject externo (%s) invalida la lectura pendiente', async (kind) => {
     const r = await rig();
-    const a = beginOpen(r, 'recent');
+    const a = await beginOpen(r, 'recent');
     // Versiones y salas usan esta misma puerta del store. Una restauración
     // puede conservar id; una re-derivación incluso entregar el mismo objeto.
     const replacement = kind === 'misma-referencia' ? r.app.store.project : conTitulo(r, 'Restaurado/sala');
@@ -297,7 +308,7 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it('editar normalmente durante la lectura no bloquea edición ni invalida la apertura elegida', async () => {
     const r = await rig();
-    const a = beginOpen(r, 'dialog');
+    const a = await beginOpen(r, 'dialog');
     const epoch = r.app.store.historyEpoch;
     r.app.store.dispatch({ type: 'setTempo', tempo: 177 });
     expect(r.app.store.project.tempo).toBe(177);
@@ -309,11 +320,11 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it('rechazar confirmDiscard no inicia otra solicitud ni cambia la intención anterior', async () => {
     const r = await rig();
-    const a = beginOpen(r, 'dialog');
+    const a = await beginOpen(r, 'dialog');
     r.autosave.markCleanAt(r.app.store.version - 1);
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    r.confirmAnswer.value = 'cancel';
     const before = currentState(r);
-    r.projectFile.newProject();
+    await r.projectFile.newProject();
     await r.projectFile.openRecentProject('C:/Music/B.orbit');
     expect(r.recents).toHaveLength(0);
     expect(currentState(r)).toEqual(before);
@@ -324,8 +335,8 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it.each(['dialog', 'recent'] as const)('el error tardío de %s no pisa avisos ni refresca recientes', async (kind) => {
     const r = await rig();
-    const a = beginOpen(r, kind);
-    r.projectFile.newProject();
+    const a = await beginOpen(r, kind);
+    await r.projectFile.newProject();
     const before = currentState(r);
     a.reject(new Error('No se puede leer A'));
     await a.done;
@@ -337,16 +348,16 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
     r.projectFile.useProjectFile.setState({ path: 'C:/Music/current.orbit' });
     r.app.store.dispatch({ type: 'setTempo', tempo: 177 });
     const before = currentState(r);
-    const a = beginOpen(r, 'dialog');
+    const a = await beginOpen(r, 'dialog');
     a.reject(new Error('No se puede leer A'));
     await a.done;
-    expect(currentState(r)).toEqual({ ...before, file: { ...before.file, notice: 'No se puede leer A' } });
+    expect(currentState(r)).toEqual({ ...before, toasts: [...before.toasts, 'No se puede leer A'] });
   });
 
   it('el error de A tampoco se publica mientras B más reciente sigue pendiente', async () => {
     const r = await rig();
-    const a = beginOpen(r, 'recent');
-    const b = beginOpen(r, 'dialog');
+    const a = await beginOpen(r, 'recent');
+    const b = await beginOpen(r, 'dialog');
     const before = currentState(r);
     a.reject(new Error('Fallo viejo'));
     await a.done;
@@ -357,8 +368,8 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
 
   it('un JSON inválido obsoleto no se parsea ni pisa el aviso de B', async () => {
     const r = await rig();
-    const a = beginOpen(r, 'recent');
-    const b = beginOpen(r, 'dialog');
+    const a = await beginOpen(r, 'recent');
+    const b = await beginOpen(r, 'dialog');
     b.resolve(orbitDe(r, 'B'));
     await b.done;
     const before = currentState(r);
@@ -371,12 +382,12 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
     const r = await rig();
     r.projectFile.useProjectFile.setState({ path: 'C:/Music/current.orbit' });
     const before = currentState(r);
-    const a = beginOpen(r, 'dialog');
+    const a = await beginOpen(r, 'dialog');
     a.resolve({ path: 'C:/Music/A.orbit', json: 'no es JSON' });
     await a.done;
-    expect(r.projectFile.useProjectFile.getState().notice).toBeTruthy();
     const after = currentState(r);
-    expect({ ...after, file: { ...after.file, notice: before.file.notice } }).toEqual(before);
+    expect(after.toasts.length).toBe(before.toasts.length + 1);
+    expect({ ...after, toasts: before.toasts }).toEqual(before);
   });
 });
 
@@ -387,7 +398,7 @@ describe('BUG 021: guardar conserva la identidad y la foto del proyecto solicita
     const originalId = r.app.store.project.id;
     const originalJson = serializeProject(r.app.store.project);
     const saving = r.projectFile.saveProject(saveAs);
-    r.projectFile.newProject();
+    await r.projectFile.newProject();
     r.app.store.dispatch({ type: 'setTempo', tempo: 177 });
     const before = currentState(r);
     const versionsBefore = { ...r.versions.useVersions.getState() };
@@ -401,7 +412,7 @@ describe('BUG 021: guardar conserva la identidad y la foto del proyecto solicita
   it('abrir B antes de que termine Guardar A conserva la ruta de B y su dirty', async () => {
     const r = await rig({ deferSaves: true });
     const saving = r.projectFile.saveProject(true);
-    const b = beginOpen(r, 'dialog');
+    const b = await beginOpen(r, 'dialog');
     b.resolve(orbitDe(r, 'B'));
     await b.done;
     const before = currentState(r);
@@ -476,7 +487,7 @@ describe('BUG 021: guardar conserva la identidad y la foto del proyecto solicita
   it('SaveAs A → nuevo B → Save B no hereda el destino A aunque esté en la cola', async () => {
     const r = await rig({ deferSaves: true });
     const a = r.projectFile.saveProject(true);
-    r.projectFile.newProject();
+    await r.projectFile.newProject();
     const b = r.projectFile.saveProject();
     expect(r.saves).toHaveLength(1);
     r.saves[0]!.resolve('C:/Music/A.orbit');
@@ -491,7 +502,7 @@ describe('BUG 021: guardar conserva la identidad y la foto del proyecto solicita
   it('un fallo tardío de A no reemplaza el aviso ni el dirty de B', async () => {
     const r = await rig({ deferSaves: true });
     const saving = r.projectFile.saveProject();
-    r.projectFile.newProject();
+    await r.projectFile.newProject();
     const before = currentState(r);
     r.saves[0]!.reject(new Error('Fallo escribiendo A'));
     await saving;
@@ -548,7 +559,7 @@ describe('BUG 021: archivo histórico del snapshot sin publicar sobre otra sesi�
     r.versionsApi.save.mockImplementationOnce(() => gate.promise);
     const saving = r.versions.saveVersion('A');
     expect(r.versions.useVersions.getState().busy).toBe(true);
-    r.projectFile.newProject();
+    await r.projectFile.newProject();
     expect(r.versions.useVersions.getState().busy).toBe(false);
     r.versions.useVersions.setState({ busy: true, notice: 'Operación de B' });
     const before = { ...r.versions.useVersions.getState() };
@@ -595,7 +606,7 @@ describe('BUG 021: archivo histórico del snapshot sin publicar sobre otra sesi�
     r.versionsApi.list.mockImplementationOnce(() => { started.resolve(); return list.promise; });
     const saving = r.versions.saveVersion('A');
     await started.promise;
-    r.projectFile.newProject();
+    await r.projectFile.newProject();
     const bEntry = { file: '1700000000000-b.orbit', at: 1, bytes: 1, label: 'B' };
     r.versions.useVersions.setState({ entries: [bEntry], busy: true, notice: 'Lista de B' });
     const before = { ...r.versions.useVersions.getState() };
