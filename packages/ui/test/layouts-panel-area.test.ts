@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { store } from '../src/state/app';
 import { useUiStore } from '../src/state/ui';
-import { applyLayout, applyLayoutWindows, applyPreset, applyStartupLayout, areaAfterPanels, captureLayout, LAYOUT_PRESETS, savePresetAs, useLayoutNotice, workspaceArea } from '../src/state/layouts';
+import { applyLayout, applyLayoutWindows, applyPreset, applyStartupLayout, areaAfterPanels, captureLayout, LAYOUT_PRESETS, savePresetAs, showLayoutNotice, LAYOUT_TOAST_KEY, workspaceArea } from '../src/state/layouts';
+import { useToasts } from '../src/state/toasts';
 import { fitWindowToWorkspace, PRESET_EDITOR_MINIMUMS, type WorkspaceSize } from '../src/shell/window-bounds';
 import type { LayoutWindow } from '@orbit/core';
+
+/** El aviso de layout publicado en la cola (o null). */
+const layoutToast = (): string | null =>
+  useToasts.getState().toasts.find((t) => t.dedupeKey === LAYOUT_TOAST_KEY)?.text ?? null;
 
 const initialUi = useUiStore.getState();
 const flag = (open: boolean) => ({ open, x: 0, y: 0, w: 0, h: 0 });
@@ -69,7 +74,7 @@ function expectVisibleWithoutOverlap(windows: Record<string, LayoutWindow>, area
 describe('BUG028: medir el área de destino de un layout', () => {
   afterEach(() => {
     useUiStore.setState(initialUi, true);
-    useLayoutNotice.getState().dismiss();
+    showLayoutNotice(null);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -81,7 +86,7 @@ describe('BUG028: medir el área de destino de un layout', () => {
     expect(useUiStore.getState().windows.mixer.w).toBe(view.total.w - 24);
     expect(useUiStore.getState().windows.playlist.open).toBe(scale !== 1.5);
     if (scale !== 1.5) expect(useUiStore.getState().windows.playlist.w).toBe(view.total.w - 24);
-    else expect(useLayoutNotice.getState().message).toContain('Abre Arreglo desde la barra');
+    else expect(layoutToast()).toContain('Abre Playlist desde la barra');
     expectVisibleWithoutOverlap(captureLayout(), view.total);
     const first = captureLayout();
     view.commitRender();
@@ -101,11 +106,11 @@ describe('BUG028: medir el área de destino de un layout', () => {
       expect(piano.open).toBe(true);
       expect(piano.x).toBe(rack.w + 24);
       expect(piano.w).toBe(targetWidth - rack.w - 36);
-      expect(useLayoutNotice.getState().message).toBeNull();
+      expect(layoutToast()).toBeNull();
     } else {
       expect(rack.w).toBe(targetWidth - 24);
       expect(piano.open).toBe(false);
-      expect(useLayoutNotice.getState().message).toBe('Espacio reducido: Ritmos ocupa el escritorio. Abre Notas desde la barra para editar melodías.');
+      expect(layoutToast()).toBe('Espacio reducido: Channel Rack ocupa el escritorio. Abre Piano Roll desde la barra para editar melodías.');
     }
     expectVisibleWithoutOverlap(captureLayout(), { w: targetWidth, h: view.total.h });
     const first = captureLayout();
@@ -175,30 +180,30 @@ describe('BUG028: medir el área de destino de un layout', () => {
     useUiStore.setState({ browserOpen: false, claudePanelOpen: false, compact: false });
     fakeWorkspace(1.5);
     applyPreset('componer');
-    expect(useLayoutNotice.getState().message).not.toBeNull();
-    useLayoutNotice.getState().dismiss();
-    expect(useLayoutNotice.getState().message).toBeNull();
+    expect(layoutToast()).not.toBeNull();
+    showLayoutNotice(null);
+    expect(layoutToast()).toBeNull();
     applyPreset('componer');
     fakeWorkspace(1);
     applyPreset('mezclar');
-    expect(useLayoutNotice.getState().message).toBeNull();
+    expect(layoutToast()).toBeNull();
   });
 
   it('guardar el modo estrecho no cambia el aviso ni añade metadatos al proyecto', () => {
     useUiStore.setState({ browserOpen: false, claudePanelOpen: false, compact: false });
     fakeWorkspace(1.5);
-    useLayoutNotice.setState({ message: 'Aviso anterior' });
+    showLayoutNotice('Aviso anterior');
     const before = captureLayout();
     expect(savePresetAs('componer', 'BUG028 estrecho')).toBe(true);
     try {
       expect(captureLayout()).toEqual(before);
-      expect(useLayoutNotice.getState().message).toBe('Aviso anterior');
+      expect(layoutToast()).toBe('Aviso anterior');
       const saved = store.project.layouts?.['BUG028 estrecho'];
       expect(Object.keys(saved ?? {}).sort()).toEqual(['browser', 'channelRack', 'claudePanel']);
       expect(applyLayout('BUG028 estrecho')).toBe(true);
       expect(useUiStore.getState().windows.channelRack.open).toBe(true);
       expect(useUiStore.getState().windows.pianoRoll.open).toBe(false);
-      expect(useLayoutNotice.getState().message).toBeNull();
+      expect(layoutToast()).toBeNull();
     } finally {
       store.undo();
     }
@@ -244,7 +249,7 @@ describe('presets: cabida con los mínimos reales de los editores', () => {
     const playlist = useUiStore.getState().windows.playlist;
     expect(playlist.open).toBe(true);
     expect(playlist.y + playlist.h).toBeLessThanOrEqual(view.total.h - 126);
-    expect(useLayoutNotice.getState().message).toContain('Abre Ritmos');
+    expect(layoutToast()).toContain('Abre Channel Rack');
   });
 
   it.each([
@@ -260,11 +265,45 @@ describe('presets: cabida con los mínimos reales de los editores', () => {
     ['mezclar', { w: 1366, h: 436 }, ['playlist', 'mixer']],
     ['mezclar', { w: 583, h: 600 }, ['mixer']],
     ['mezclar', { w: 584, h: 600 }, ['playlist', 'mixer']],
+    ['grabar-voz', { w: 1366, h: 600 }, ['playlist', 'mixer']],
+    ['grabar-voz', { w: 800, h: 600 }, ['playlist', 'mixer']],
+    ['grabar-voz', { w: 1366, h: 435 }, ['playlist']],
+    ['grabar-voz', { w: 583, h: 600 }, ['playlist']],
   ] as const)('%s en %j conserva visibles %j sin solapar', (id, area, expected) => {
     const preset = LAYOUT_PRESETS.find((p) => p.id === id)!;
     const windows = preset.build(area);
     const open = Object.keys(PRESET_EDITOR_MINIMUMS).filter((key) => windows[key]?.open);
     expect(open.sort()).toEqual([...expected].sort());
     expectVisibleWithoutOverlap(windows, area);
+  });
+});
+
+describe('escritorio «Grabar voz»', () => {
+  const build = (area: { w: number; h: number }) => LAYOUT_PRESETS.find((p) => p.id === 'grabar-voz')!.build(area);
+
+  it('Playlist arriba a lo ancho, Teleprompter a su lado y Mixer abajo, sin Browser', () => {
+    const area = { w: 1366, h: 600 };
+    const w = build(area);
+    expect(w['prompter']?.open).toBe(true);
+    expect(w['browser']?.open).toBe(false);
+    expect(w['playlist']!.y).toBe(w['prompter']!.y);
+    expect(w['playlist']!.x + w['playlist']!.w).toBeLessThanOrEqual(w['prompter']!.x);
+    expect(w['mixer']!.y).toBeGreaterThan(w['playlist']!.y + w['playlist']!.h - 1);
+    expect(w['mixer']!.w).toBe(area.w - 24);
+    expectVisibleWithoutOverlap(w, area);
+  });
+
+  it('en estrecho sobra primero el Teleprompter, y la Playlist nunca baja de su mínimo', () => {
+    const w = build({ w: 800, h: 600 });
+    expect(w['prompter']).toBeUndefined();
+    expect(w['playlist']!.w).toBeGreaterThanOrEqual(PRESET_EDITOR_MINIMUMS.playlist.w);
+  });
+
+  it('sin sitio para el Mixer avisa de cómo abrirlo, con los nombres del catálogo', async () => {
+    const { presetNotice } = await import('../src/state/layouts');
+    expect(presetNotice('grabar-voz', build({ w: 1366, h: 435 }))).toBe(
+      'Espacio reducido: Playlist ocupa el escritorio. Abre Mixer desde la barra para ajustar el nivel de la voz.',
+    );
+    expect(presetNotice('grabar-voz', build({ w: 1366, h: 600 }))).toBeNull();
   });
 });

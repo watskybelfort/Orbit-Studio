@@ -24,6 +24,8 @@ import type { LayoutWindow, Project } from '@orbit/core';
 import { create } from 'zustand';
 import { store } from './app';
 import { PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
+import { windowName } from '../shell/window-catalog';
+import { dismissToastByKey, toast } from './toasts';
 import { useUiStore, type WindowId, type WindowState } from './ui';
 import { clearWindowRestore, isMarkedMaximized, peekWindowBox, rememberWindowBox } from './window-restore';
 
@@ -31,7 +33,24 @@ import { clearWindowRestore, isMarkedMaximized, peekWindowBox, rememberWindowBox
 export const BROWSER_KEY = 'browser';
 export const CLAUDE_KEY = 'claudePanel';
 
-/** Aviso de presentación local: nunca se serializa en el proyecto. */
+/**
+ * Avisos de los layouts («Espacio reducido: …»). Van por la cola de avisos
+ * (`toast`) con una clave propia: aplicar otra disposición retira el de la
+ * anterior, y uno nuevo pisa al viejo en vez de apilarse.
+ */
+export const LAYOUT_TOAST_KEY = 'layout';
+
+/** Publica (o, con null, retira) el aviso del layout. */
+export function showLayoutNotice(text: string | null): void {
+  if (text === null) dismissToastByKey(LAYOUT_TOAST_KEY);
+  else toast({ text, kind: 'info', dedupeKey: LAYOUT_TOAST_KEY, ttlMs: 7000 });
+}
+
+/**
+ * @deprecated Los avisos de layout van por `showLayoutNotice` (la cola de
+ * avisos). Queda solo para el aviso propio de StudioNavigation («Escritorio
+ * guardado»), hasta que ese archivo lo pase también a `toast()`.
+ */
 export const useLayoutNotice = create<{ message: string | null; dismiss: () => void }>((set) => ({
   message: null,
   dismiss: () => set({ message: null }),
@@ -109,6 +128,7 @@ export function captureLayout(): Record<string, LayoutWindow> {
  */
 export function applyLayoutWindows(windows: Record<string, LayoutWindow>, source?: ReflowSource): void {
   useLayoutNotice.getState().dismiss();
+  showLayoutNotice(null);
   // Un layout describe el escritorio entero: las cajas de restauración de la
   // disposición anterior ya no apuntan a nada que el usuario reconozca.
   clearWindowRestore();
@@ -399,15 +419,23 @@ export interface LayoutPreset {
   build: (area: LayoutArea) => Record<string, LayoutWindow>;
 }
 
+/** Id del escritorio para grabar voz (lo usan la pantalla de inicio y la guía). */
+export const GRABAR_VOZ_PRESET = 'grabar-voz';
+
+/** Ancho de la columna del Teleprompter en «Grabar voz». */
+const PROMPTER_MIN_W = 360;
+const PROMPTER_MIN_H = 280;
+
 /**
- * Tres arranques que cubren el flujo real: componer la idea, arreglar el tema y
- * mezclarlo. No hace falta haber guardado nada para usarlos.
+ * Cuatro arranques que cubren el flujo real: componer la idea, arreglar el
+ * tema, grabar la voz encima y mezclarlo. No hace falta haber guardado nada
+ * para usarlos.
  */
 export const LAYOUT_PRESETS: LayoutPreset[] = [
   {
     id: 'componer',
     name: 'Componer',
-    hint: 'Ritmos y Notas lado a lado; en espacios reducidos empieza por Ritmos.',
+    hint: `${windowName('channelRack')} y ${windowName('pianoRoll')} lado a lado; en espacios reducidos empieza por ${windowName('channelRack')}.`,
     build: (area): Record<string, LayoutWindow> => {
       const { channelRack, pianoRoll } = PRESET_EDITOR_MINIMUMS;
       const h = area.h - GAP * 2;
@@ -430,7 +458,7 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
   {
     id: 'mezclar',
     name: 'Mezclar',
-    hint: 'Arreglo arriba y Mezcla abajo; en espacios reducidos prioriza Mezcla.',
+    hint: `${windowName('playlist')} arriba y ${windowName('mixer')} abajo; en espacios reducidos prioriza el ${windowName('mixer')}.`,
     build: (area): Record<string, LayoutWindow> => {
       const w = area.w - GAP * 2;
       const { playlist, mixer } = PRESET_EDITOR_MINIMUMS;
@@ -454,12 +482,44 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
   {
     id: 'arreglar',
     name: 'Arreglar',
-    hint: 'Playlist a pantalla completa con el navegador de samples.',
+    hint: `${windowName('playlist')} a pantalla completa con el Browser de samples.`,
     build: (area) => ({
       playlist: box(GAP, GAP, area.w - GAP * 2, area.h - GAP * 2),
       [BROWSER_KEY]: panelFlag(true),
       [CLAUDE_KEY]: panelFlag(false),
     }),
+  },
+  {
+    /*
+     * Grabar voz sobre un beat: la Playlist arriba a lo ancho (ahí se ve dónde
+     * cae la toma), el Teleprompter a su derecha con la letra y el Mixer abajo
+     * para el nivel de la voz. Sin Browser: grabando no se buscan samples, y el
+     * ancho es para la Playlist. En estrecho, el Teleprompter es lo primero que
+     * sobra; en bajo, el Mixer (la toma se ve en la Playlist).
+     */
+    id: GRABAR_VOZ_PRESET,
+    name: 'Grabar voz',
+    hint: `${windowName('playlist')} arriba con el ${windowName('prompter')} al lado y el ${windowName('mixer')} abajo; en espacios reducidos, solo la ${windowName('playlist')}.`,
+    build: (area): Record<string, LayoutWindow> => {
+      const { playlist, mixer } = PRESET_EDITOR_MINIMUMS;
+      const w = area.w - GAP * 2;
+      const panels = { [BROWSER_KEY]: panelFlag(false), [CLAUDE_KEY]: panelFlag(false) };
+      if (area.h < playlist.h + mixer.h + GAP * 3 || w < Math.max(playlist.w, mixer.w)) {
+        return { playlist: box(GAP, GAP, w, area.h - GAP * 2), ...panels };
+      }
+      const topH = clamp(Math.round((area.h - GAP * 3) * 0.58), playlist.h, area.h - GAP * 3 - mixer.h);
+      const mixerBox = box(GAP, GAP * 2 + topH, w, area.h - topH - GAP * 3);
+      const prompterW = clamp(Math.round(area.w * 0.24), PROMPTER_MIN_W, 460);
+      if (w - GAP - prompterW >= playlist.w && topH >= PROMPTER_MIN_H) {
+        return {
+          playlist: box(GAP, GAP, w - GAP - prompterW, topH),
+          prompter: box(GAP * 2 + (w - GAP - prompterW), GAP, prompterW, topH),
+          mixer: mixerBox,
+          ...panels,
+        };
+      }
+      return { playlist: box(GAP, GAP, w, topH), mixer: mixerBox, ...panels };
+    },
   },
 ];
 
@@ -478,7 +538,7 @@ export function applyStartupLayout(): void {
   // Se reconstruye con la misma regla si luego el escritorio crece (maximizar):
   // en estrecho apila, en ancho pone Rack y Playlist lado a lado.
   applyLayoutWindows(windows, { kind: 'build', build: (area) => buildStartupLayout(area).windows });
-  if (notice) useLayoutNotice.setState({ message: notice });
+  if (notice) showLayoutNotice(notice);
 }
 
 /** La disposición de arranque para un área, sin aplicarla (pura). */
@@ -514,7 +574,7 @@ export function buildStartupLayout(area: LayoutArea): { windows: Record<string, 
         [BROWSER_KEY]: panelFlag(true),
         [CLAUDE_KEY]: panelFlag(false),
       },
-      notice: 'Espacio reducido: Arreglo ocupa el escritorio. Abre Ritmos desde la barra para programar el beat.',
+      notice: `Espacio reducido: ${windowName('playlist')} ocupa el escritorio. Abre ${windowName('channelRack')} desde la barra para programar el beat.`,
     };
   }
   return {
@@ -534,12 +594,22 @@ export function applyPreset(id: string): boolean {
   const windows = buildPresetForWorkspace(preset);
   // Al cambiar el escritorio de tamaño se reconstruye el MISMO predefinido.
   applyLayoutWindows(windows, { kind: 'build', build: (area) => preset.build(area) });
-  if (id === 'componer' && !windows['pianoRoll']?.open) {
-    useLayoutNotice.setState({ message: 'Espacio reducido: Ritmos ocupa el escritorio. Abre Notas desde la barra para editar melodías.' });
-  } else if (id === 'mezclar' && !windows['playlist']?.open) {
-    useLayoutNotice.setState({ message: 'Espacio reducido: Mezcla ocupa el escritorio. Abre Arreglo desde la barra para organizar la canción.' });
-  }
+  const notice = presetNotice(id, windows);
+  if (notice) showLayoutNotice(notice);
   return true;
+}
+
+/**
+ * Qué decir cuando un predefinido no cabe entero y deja fuera alguna ventana
+ * (pura: la prueban los tests sin escritorio). null si cabe todo.
+ */
+export function presetNotice(id: string, windows: Record<string, LayoutWindow>): string | null {
+  const reduced = (shown: WindowId, missing: WindowId, purpose: string): string =>
+    `Espacio reducido: ${windowName(shown)} ocupa el escritorio. Abre ${windowName(missing)} desde la barra para ${purpose}.`;
+  if (id === 'componer' && !windows['pianoRoll']?.open) return reduced('channelRack', 'pianoRoll', 'editar melodías');
+  if (id === 'mezclar' && !windows['playlist']?.open) return reduced('mixer', 'playlist', 'organizar la canción');
+  if (id === GRABAR_VOZ_PRESET && !windows['mixer']?.open) return reduced('playlist', 'mixer', 'ajustar el nivel de la voz');
+  return null;
 }
 
 /** Guarda un predefinido en el proyecto con su nombre (para retocarlo luego). */
