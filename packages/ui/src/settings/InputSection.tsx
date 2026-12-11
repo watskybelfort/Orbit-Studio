@@ -8,6 +8,8 @@
  */
 
 import { useEffect } from 'react';
+import { tr, trCount } from '@orbit/core';
+import { openMonitorPanel } from '../monitor/monitor-panel';
 import {
   refreshInputDevices,
   setInputDevice,
@@ -62,27 +64,40 @@ export function InputSection() {
 
   return (
     <>
-      <h3 className="set-heading">Entrada</h3>
+      <h3 className="set-heading">{tr('Entrada', 'Input')}</h3>
 
       <div className="set-row">
-        <span className="set-label">Micro</span>
+        <span className="set-label">{tr('Escucharte', 'Monitoring')}</span>
+        <button className="set-reset" onClick={(e) => openMonitorPanel(e.currentTarget)}>
+          {tr('Escucharme en vivo…', 'Live monitoring…')}
+        </button>
+        <span className="set-value">
+          {tr(
+            'Micro, salida y por qué pista (con su Autotune) te oyes, en un solo panel',
+            'Mic, output and which track (with its Autotune) you hear yourself through, in one panel',
+          )}
+        </span>
+      </div>
+
+      <div className="set-row">
+        <span className="set-label">{tr('Micro', 'Mic')}</span>
         <button
           className={`set-toggle${listening ? ' on' : ''}`}
           disabled={recording}
           title={
-            guardReason ?? (listening ? 'Cerrar el micro' : 'Abrir el micro y medir su nivel')
+            guardReason ?? (listening ? tr('Cerrar el micro', 'Close the mic') : tr('Abrir el micro y medir su nivel', 'Open the mic and meter its level'))
           }
           onClick={() => void toggleInputListening()}
         >
           <span className="set-toggle-knob" />
         </button>
         <span className="set-value">
-          {listening ? 'Abierto y midiendo' : 'Cerrado'}
+          {listening ? tr('Abierto y midiendo', 'Open and metering') : tr('Cerrado', 'Closed')}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Nivel</span>
+        <span className="set-label">{tr('Nivel', 'Level')}</span>
         <span className="in-meter">
           <span
             className={`in-meter-fill${peak >= 0.99 ? ' hot' : ''}`}
@@ -90,12 +105,12 @@ export function InputSection() {
           />
         </span>
         <span className="set-value">
-          {!listening ? '—' : db === -Infinity ? 'Silencio' : `${db.toFixed(1)} dB`}
+          {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : `${db.toFixed(1)} dB`}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Dispositivo</span>
+        <span className="set-label">{tr('Dispositivo', 'Device')}</span>
         <select
           className="set-select"
           value={deviceId}
@@ -103,7 +118,7 @@ export function InputSection() {
           title={guardReason ?? undefined}
           onChange={(e) => void setInputDevice(e.target.value)}
         >
-          <option value="">El del sistema</option>
+          <option value="">{tr('El del sistema', 'System default')}</option>
           {devices.map((d) => (
             <option key={d.id} value={d.id}>
               {d.label}
@@ -112,13 +127,13 @@ export function InputSection() {
         </select>
         <span className="set-value">
           {devices.length === 0
-            ? 'Abre el micro para ver la lista con nombres'
-            : `${devices.length} entrada(s)`}
+            ? tr('Abre el micro para ver la lista con nombres', 'Open the mic to see the list with names')
+            : trCount(devices.length, 'entrada', 'entradas', 'input', 'inputs')}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Pista</span>
+        <span className="set-label">{tr('Pista', 'Track')}</span>
         <select
           className="set-select"
           value={trackIndex}
@@ -130,11 +145,11 @@ export function InputSection() {
             </option>
           ))}
         </select>
-        <span className="set-value">Se oye con los efectos y el EQ de esa pista</span>
+        <span className="set-value">{tr('Se oye con los efectos y el EQ de esa pista', 'Heard with that track’s effects and EQ')}</span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Ganancia</span>
+        <span className="set-label">{tr('Ganancia', 'Gain')}</span>
         <input
           type="range"
           min={0}
@@ -144,37 +159,40 @@ export function InputSection() {
           onChange={(e) => setInputGain(Number(e.target.value))}
         />
         <span className="set-value">
-          {gain === 0 ? 'Cerrada' : `${(20 * Math.log10(gain)).toFixed(1)} dB`}
+          {gain === 0 ? tr('Cerrada', 'Closed') : `${(20 * Math.log10(gain)).toFixed(1)} dB`}
         </span>
-        <button className="set-reset" disabled={gain === 1} title="Ganancia unidad" onClick={() => setInputGain(1)}>
+        <button className="set-reset" disabled={gain === 1} title={tr('Ganancia unidad', 'Unity gain')} onClick={() => setInputGain(1)}>
           0 dB
         </button>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Monitor</span>
+        <span className="set-label">{tr('Monitor', 'Monitor')}</span>
         <button
           className={`set-toggle${monitor ? ' on' : ''}`}
-          title="Sacar la entrada por su pista"
+          title={tr('Sacar la entrada por su pista', 'Send the input through its track')}
           onClick={() => void toggleInputMonitor()}
         >
           <span className="set-toggle-knob" />
         </button>
-        <span className="set-value">{monitor ? 'Sonando' : 'Apagado'}</span>
+        <span className="set-value">{monitor ? tr('Sonando', 'On') : tr('Apagado', 'Off')}</span>
       </div>
 
       {recording && <p className="set-error">{guardReason}</p>}
       {monitor && (
         <p className="set-error">
-          Con altavoces esto es un acople: el micro coge lo que sale y vuelve a entrar. Cascos.
+          {tr(
+            'Con altavoces esto es un acople: el micro coge lo que sale y vuelve a entrar. Cascos.',
+            'With speakers this feeds back: the mic picks up the output and it loops back in. Use headphones.',
+          )}
         </p>
       )}
       {error && <p className="set-error">{error}</p>}
       <p className="set-note">
-        La entrada se suma a su pista ANTES de los inserts, así que se oye con la cadena puesta —
-        cantar con el reverb y el compresor que va a llevar la toma, no la voz seca. El navegador
-        no le mete nada por su cuenta (ni cancelador de eco ni ganancia automática): la cadena la
-        pone Orbit.
+        {tr(
+          'La entrada se suma a su pista ANTES de los inserts, así que se oye con la cadena puesta — cantar con el reverb y el compresor que va a llevar la toma, no la voz seca. El navegador no le mete nada por su cuenta (ni cancelador de eco ni ganancia automática): la cadena la pone Orbit.',
+          'The input joins its track BEFORE the inserts, so you hear it with the chain on — singing with the reverb and compressor the take will have, not the dry voice. The browser adds nothing of its own (no echo canceller, no auto gain): Orbit provides the chain.',
+        )}
       </p>
     </>
   );

@@ -80,6 +80,9 @@ ws.on('open', async () => {
         expression: args[0],
         awaitPromise: true,
         returnByValue: true,
+        // Como un clic: sin gesto, Chromium no deja arrancar el AudioContext
+        // y todo lo que pasa por `ensureAudioReady` (abrir el micro) se queda esperando.
+        userGesture: true,
       });
       console.log(JSON.stringify(r.result?.value ?? r.result, null, 1));
     } else if (cmd === 'shot') {

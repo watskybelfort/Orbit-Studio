@@ -15,6 +15,8 @@ import {
   shouldShowStart,
 } from './shell/start-flow';
 import { OverlayHosts } from './shell/OverlayHosts';
+import { MonitorPanelHost } from './monitor/MonitorPanel';
+import { restoreOutputDevice } from './state/input-monitor';
 import { PanelSplitter } from './shell/PanelSplitter';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { Transport } from './shell/Transport';
@@ -119,6 +121,9 @@ function showStartAfterDiscard(otherRecoveryPending: boolean): void {
  */
 let localeReopen: string | null = consumeLocaleReopen();
 if (typeof document !== 'undefined') document.documentElement.lang = getLocale();
+// Los diálogos nativos (abrir, guardar, cerrar sin guardar) los pinta el main,
+// que no tiene localStorage: se le dice el idioma al arrancar.
+void window.orbit?.app.setLocale?.(getLocale());
 
 export function App() {
   const trafficLights = useUiStore((s) => s.trafficLights);
@@ -170,6 +175,8 @@ export function App() {
     initClaudeBridge();
     initPresence();
     initLiveInput();
+    // La salida de audio elegida en «Escucharme en vivo» es del equipo: vuelve sola.
+    restoreOutputDevice();
     void initPlugins();
     // El escritorio vuelve a montarse como lo dejaste y, encima, los editores
     // que vivían en su propia ventana salen otra vez fuera (y en el monitor
@@ -376,6 +383,7 @@ export function App() {
           nombre por promesa y este diálogo lo pinta (top layer del <dialog>). */}
       <NameDialogHost />
       <OverlayHosts />
+      <MonitorPanelHost />
       <StartDialogHost />
       {aboutOpen && <AboutDialog />}
       {shortcutsOpen && <ShortcutsDialog />}

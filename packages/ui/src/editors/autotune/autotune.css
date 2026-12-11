@@ -544,3 +544,40 @@
   font-size: var(--text-xs);
   color: var(--text);
 }
+
+/* «Escucharme con este Autotune» (ListenRow en AutotunePanel.tsx). */
+.at-listen {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.at-listen-on {
+  flex: 1 1 auto;
+  font-size: var(--text-xs);
+  color: var(--accent);
+}
+
+.at-listen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.at-listen-btn:hover {
+  border-color: var(--accent);
+}
+
+.at-listen-btn.primary {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--fill-selected);
+}

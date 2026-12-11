@@ -24,6 +24,7 @@
 import { tr, trCount } from '@orbit/core';
 import {
   IconClose,
+  IconHeadphones,
   IconHelp,
   IconMetronome,
   IconMic,
@@ -255,7 +256,8 @@ export interface MenuActions {
   /** «Preparar y grabar voz…»: pista Voz, micro, modo Canción y la toma. */
   recordVoice(): void;
   setCountIn(bars: number): void;
-  toggleMonitor(): void;
+  /** Abre el panel «Escucharme en vivo». */
+  openMonitor(): void;
   toggleMidiArmed(): void;
   toggleParamArmed(): void;
   toggleMetronome(): void;
@@ -584,10 +586,16 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       })),
     },
     {
-      label: 'Escuchar el micro (con auriculares)',
-      title: 'Monitor de entrada con los efectos de su pista. Por altavoces, acopla.',
+      // Abre el panel (micro, salida, por qué pista y con qué efectos te oyes);
+      // la marca dice si ahora mismo te estás escuchando.
+      label: tr('Escucharme en vivo…', 'Live monitoring…'),
+      icon: IconHeadphones,
+      title: tr(
+        'Oírte con los efectos de la voz (el Autotune incluido) mientras cantas. Con auriculares: por altavoces, acopla.',
+        'Hear yourself with the vocal effects (Autotune included) while you sing. Use headphones: speakers feed back.',
+      ),
       checked: rec.monitor,
-      action: act.toggleMonitor,
+      action: act.openMonitor,
     },
     { label: tr('Metrónomo', 'Metronome'), icon: IconMetronome, checked: rec.metronome, action: act.toggleMetronome },
     SEPARATOR,

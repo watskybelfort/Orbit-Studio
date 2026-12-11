@@ -53,6 +53,8 @@ async function sampleDigest(bytes: Uint8Array<ArrayBuffer>): Promise<string | nu
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
+  /** Salida elegida ('' = la del sistema); se aplica también si el audio arranca después. */
+  private outputDeviceId = '';
   private node: AudioWorkletNode | null = null;
   private pending: ToKernel[] = [];
   private loadedSamples = new Set<string>();
@@ -118,6 +120,9 @@ export class AudioEngine {
 
   private async doInit(): Promise<void> {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
+    // La salida elegida antes de arrancar el audio (Ajustes la recuerda): si
+    // el aparato ya no está, se queda la del sistema en vez de no sonar.
+    if (this.outputDeviceId) await setSink(ctx, this.outputDeviceId).catch(() => undefined);
     await ctx.audioWorklet.addModule(workletUrl);
     // El nodo tiene UNA entrada: por ahí entra el micro cuando se monitoriza.
     // `explicit` + 2 canales para que un micro mono llegue a los dos lados en
@@ -146,6 +151,39 @@ export class AudioEngine {
     this.node = node;
     for (const m of this.pending) this.send(m);
     this.pending = [];
+  }
+
+  /**
+   * Por dónde sale el audio ('' = el dispositivo del sistema). Usa
+   * `AudioContext.setSinkId` (Chromium 110+). Resuelve `false` si este runtime
+   * no sabe cambiar la salida; lanza si el aparato rechaza la apertura.
+   */
+  async setOutputDevice(deviceId: string): Promise<boolean> {
+    if (!this.ctx) {
+      this.outputDeviceId = deviceId;
+      return outputDeviceSupported();
+    }
+    if (!hasSetSink(this.ctx)) return false;
+    await setSink(this.ctx, deviceId);
+    this.outputDeviceId = deviceId;
+    return true;
+  }
+
+  /** La salida elegida ('' = la del sistema). */
+  get outputDevice(): string {
+    return this.outputDeviceId;
+  }
+
+  /**
+   * Retardo de lo que se oye respecto a lo que entra al grafo, en segundos
+   * (`baseLatency` + `outputLatency`), o null sin audio arrancado. Es lo que
+   * se suma al cantar con el monitor puesto.
+   */
+  outputLatencySeconds(): number | null {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    const out = (ctx as AudioContext & { outputLatency?: number }).outputLatency;
+    return (ctx.baseLatency || 0) + (typeof out === 'number' && Number.isFinite(out) ? out : 0);
   }
 
   send(msg: ToKernel, transfer: Transferable[] = []): void {
@@ -477,4 +515,19 @@ export class AudioEngine {
     this.sampleDigests.clear();
     this.pending = [];
   }
+}
+
+type SinkContext = AudioContext & { setSinkId: (id: string) => Promise<void> };
+
+function hasSetSink(ctx: AudioContext): ctx is SinkContext {
+  return typeof (ctx as Partial<SinkContext>).setSinkId === 'function';
+}
+
+function setSink(ctx: AudioContext, deviceId: string): Promise<void> {
+  return hasSetSink(ctx) ? ctx.setSinkId(deviceId) : Promise.resolve();
+}
+
+/** ¿Este runtime sabe elegir el dispositivo de salida? */
+export function outputDeviceSupported(): boolean {
+  return typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 }

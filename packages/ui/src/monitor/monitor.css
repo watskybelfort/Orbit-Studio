@@ -1,0 +1,132 @@
+/* Panel «Escucharme en vivo» (MonitorPanel.tsx). Solo tokens del tema. */
+
+.mon-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.mon-panel {
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.mon-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mon-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mon-switch:hover {
+  border-color: var(--accent);
+}
+
+/* Tinte del acento y no fondo pleno: blanco sobre el acento no llega a AA
+   (ver .menu-item:hover en shell.css). */
+.mon-switch.on {
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface-2));
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.mon-status {
+  margin: 0;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.mon-warn {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.mon-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.mon-heading {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.mon-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mon-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mon-label {
+  flex: none;
+  width: 56px;
+  color: var(--text-dim);
+}
+
+.mon-value {
+  flex: none;
+  min-width: 64px;
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.mon-chain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mon-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.mon-chip.on {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+  color: var(--text);
+}
+
+.mon-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.35;
+}

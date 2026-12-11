@@ -9,7 +9,7 @@ import { repeatLastExport } from '../export';
 import { engine, store } from '../state/app';
 import { clipboardKind } from '../state/clipboard';
 import { activeEditActions } from '../state/edit-focus';
-import { toggleInputMonitor, useInputMonitorStore } from '../state/input-monitor';
+import { useInputMonitorStore } from '../state/input-monitor';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
 import { setCountInBars, toggleRecording, useRecorderStore } from '../state/recorder';
@@ -56,6 +56,7 @@ import {
   MENU_LABELS,
 } from './menu-model';
 import { MenuList, isInsideMenu } from './menu-list';
+import { openMonitorPanel } from '../monitor/monitor-panel';
 import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
 import { openStartScreen } from './start-flow';
@@ -184,7 +185,7 @@ const ACTIONS: MenuActions = {
   recordVoice: () => recordVoiceTake(),
   // Por el setter: se guarda en settings.json como el resto de las preferencias del grabador.
   setCountIn: (bars) => setCountInBars(bars),
-  toggleMonitor: () => void toggleInputMonitor(),
+  openMonitor: () => openMonitorPanel(),
   toggleMidiArmed: () => toggleMidiArmed(),
   toggleParamArmed: () => toggleParamRecordArmed(),
   toggleMetronome: () => {

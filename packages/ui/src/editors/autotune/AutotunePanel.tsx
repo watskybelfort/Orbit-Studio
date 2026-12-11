@@ -15,10 +15,11 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AUTOTUNE_PRESETS, matchAutotunePreset, type Command, type EffectSlot, type ParamSpec, type Project } from '@orbit/core';
+import { AUTOTUNE_PRESETS, matchAutotunePreset, tr, type Command, type EffectSlot, type ParamSpec, type Project } from '@orbit/core';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
+import { IconHeadphones } from '../../icons';
 import { formatParam } from '../channel/format';
 import {
   automationRef,
@@ -55,6 +56,8 @@ import {
 } from './pitch-graph';
 import { engineSampleRate, startTuneWatch, tuneHistory } from './tune-feed';
 import { formatCents, tunerReading } from './tuner';
+import { monitorTrackIndex, stopListening, useInputMonitorStore } from '../../state/input-monitor';
+import { listenWithTrack, openMonitorPanel } from '../../monitor/monitor-panel';
 import './autotune.css';
 
 /**
@@ -113,6 +116,11 @@ export function AutotunePanel(props: AutotunePanelProps) {
         </span>
         <LatencyChip hasMode={hasMode} />
       </header>
+
+      <ListenRow
+        trackIndex={chain === 'channel' ? (project.channels[String(owner)]?.mixerTrack ?? null) : Number(owner)}
+        enabled={slot.enabled}
+      />
 
       <PresetRow
         matchedId={matched?.id ?? null}
@@ -177,6 +185,53 @@ export function AutotunePanel(props: AutotunePanelProps) {
           </section>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ── Escucharme con este Autotune ────────────────────────────────────────────
+
+/**
+ * El atajo que faltaba: oírte YA por la pista de este Autotune. Antes el
+ * monitor salía por la pista 1 del mixer aunque el Autotune estuviera en la
+ * de la voz, y la única forma de cambiarlo era Ajustes → Audio y MIDI →
+ * Pista. Un clic elige esta pista, abre el micro, enciende el monitor y abre
+ * «Escucharme en vivo» para ver entrada y salida.
+ */
+function ListenRow({ trackIndex, enabled }: { trackIndex: number | null; enabled: boolean }) {
+  const monitor = useInputMonitorStore((s) => s.monitor);
+  useInputMonitorStore((s) => s.trackIndex);
+  useProject();
+  if (trackIndex === null || trackIndex <= 0) return null;
+  const here = monitor && monitorTrackIndex() === trackIndex;
+  return (
+    <div className="at-listen">
+      {here ? (
+        <>
+          <span className="at-listen-on">
+            {enabled
+              ? tr('Te estás escuchando con este Autotune', 'You are hearing yourself with this Autotune')
+              : tr('Te escuchas por esta pista, pero este Autotune está apagado', 'You hear yourself through this track, but this Autotune is off')}
+          </span>
+          <button className="at-listen-btn" onClick={(e) => openMonitorPanel(e.currentTarget)}>
+            {tr('Entrada y salida…', 'Input and output…')}
+          </button>
+          <button className="at-listen-btn" onClick={stopListening}>
+            {tr('Dejar de escucharme', 'Stop monitoring')}
+          </button>
+        </>
+      ) : (
+        <button
+          className="at-listen-btn primary"
+          title={tr(
+            'Abre el micro y te saca por esta pista, con este Autotune puesto. Usa auriculares.',
+            'Opens the mic and sends you through this track, with this Autotune on. Use headphones.',
+          )}
+          onClick={(e) => void listenWithTrack(trackIndex, e.currentTarget)}
+        >
+          <IconHeadphones size={13} /> {tr('Escucharme con este Autotune', 'Hear myself with this Autotune')}
+        </button>
+      )}
     </div>
   );
 }

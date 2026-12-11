@@ -1,9 +1,10 @@
 /** Transporte: reproducción, grabación, tempo y niveles. La navegación vive aparte. */
 
 import { useCallback, useRef } from 'react';
-import { beatsInBar, meterBeatUnit } from '@orbit/core';
+import { beatsInBar, meterBeatUnit, tr } from '@orbit/core';
 import { engine, pausePlayback, play, setPlayMode, stopPlayback, store } from '../state/app';
-import { toggleInputMonitor, useInputMonitorStore } from '../state/input-monitor';
+import { monitorTrackIndex, useInputMonitorStore } from '../state/input-monitor';
+import { toggleMonitorPanel, useMonitorPanel } from '../monitor/monitor-panel';
 import {
   IconHeadphones,
   IconMetronome,
@@ -47,7 +48,9 @@ export function Transport() {
   const compact = useUiStore((s) => s.compact);
   const monitorOn = useInputMonitorStore((s) => s.monitor);
   const inputPeak = useInputMonitorStore((s) => s.peak);
-  const inputTrack = useInputMonitorStore((s) => s.trackIndex);
+  // Repinta el título cuando cambia la pista del interruptor.
+  useInputMonitorStore((s) => s.trackIndex);
+  const monitorPanelOpen = useMonitorPanel((s) => s.open);
 
   const setTempo = useCallback((tempo: number) => {
     store.dispatch({ type: 'setTempo', tempo }, { mergeKey: 'transport:tempo' });
@@ -149,16 +152,27 @@ export function Transport() {
             flecha abre el modo, la cuenta, el clic y los otros grabadores
             (voz, MIDI, perillas). Ver RecordMenu.tsx. */}
         <RecordButton />
+        {/* Cascos: abre «Escucharme en vivo» (entrada, salida, por qué
+            pista pasa la voz y con qué efectos). Antes encendía el monitor a
+            ciegas por la pista 1 del mixer, aunque el Autotune estuviera en
+            otra: te oías sin afinar y nada decía por qué. */}
         <button
-          className={`tbtn mon${monitorOn ? ' active' : ''}${inputPeak >= 0.99 ? ' hot' : ''}`}
-          aria-label="Oír la entrada de audio"
+          className={`tbtn mon${monitorOn ? ' active' : ''}${inputPeak >= 0.99 ? ' hot' : ''}${monitorPanelOpen ? ' open' : ''}`}
+          aria-label={tr('Escucharme en vivo', 'Live monitoring')}
           aria-pressed={monitorOn}
+          aria-expanded={monitorPanelOpen}
           title={
             monitorOn
-              ? `Monitor de entrada ENCENDIDO por la pista ${inputTrack} — con su cadena puesta. Usa cascos: por altavoces esto es un acople`
-              : 'Oír el micro en vivo con los efectos de su pista (Ajustes → Entrada para elegir micro y pista)'
+              ? tr(
+                  `Te estás escuchando por la pista ${monitorTrackIndex()} — clic para ver o cambiar entrada, salida y pista`,
+                  `You are monitoring through track ${monitorTrackIndex()} — click to see or change input, output and track`,
+                )
+              : tr(
+                  'Escucharme en vivo: micro, salida y por qué pista (con su Autotune) te oyes',
+                  'Live monitoring: mic, output and the track (with its Autotune) you hear yourself through',
+                )
           }
-          onClick={() => void toggleInputMonitor()}
+          onClick={(e) => toggleMonitorPanel(e.currentTarget)}
         >
           <IconHeadphones size={15} />
           <span className="mon-level" style={{ transform: `scaleX(${Math.min(1, inputPeak)})` }} />

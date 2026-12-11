@@ -27,10 +27,13 @@ import {
   type Id,
   type InputRoute,
   type ResolvedInputRoute,
+  tr,
 } from '@orbit/core';
+import { outputDeviceSupported } from '@orbit/engine';
 import { create } from 'zustand';
 import { engine, ensureAudioReady, store } from './app';
 import { abortRecordingForLostDevice, useRecorderStore } from './recorder';
+import { listenPlan, primaryRoute } from '../monitor/monitor-model';
 
 export interface InputDevice {
   id: string;
@@ -68,6 +71,13 @@ interface InputMonitorState {
    */
   routePeaks: number[];
   error: string | null;
+  /** Salidas de audio que ve el sistema (altavoces, cascos, interfaz). */
+  outputs: InputDevice[];
+  /** Salida elegida ('' = la del sistema). */
+  outputId: string;
+  /** El runtime sabe cambiar la salida (`AudioContext.setSinkId`). */
+  outputSupported: boolean;
+  outputError: string | null;
 }
 
 export const useInputMonitorStore = create<InputMonitorState>(() => ({
@@ -81,7 +91,22 @@ export const useInputMonitorStore = create<InputMonitorState>(() => ({
   channelCount: 0,
   routePeaks: [],
   error: null,
+  outputs: [],
+  outputId: readSavedOutput(),
+  outputSupported: outputDeviceSupported(),
+  outputError: null,
 }));
+
+/** Dónde se recuerda la salida elegida (es del equipo, no del proyecto). */
+const OUTPUT_KEY = 'orbit.outputDevice';
+
+function readSavedOutput(): string {
+  try {
+    return globalThis.localStorage?.getItem(OUTPUT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
 
 /** Stream abierto ahora mismo y su nodo en el grafo. */
 let stream: MediaStream | null = null;
@@ -288,7 +313,10 @@ async function openStream(deviceId: string, isCurrent: () => boolean): Promise<{
  */
 export function inputGuardReason(): string | null {
   if (useRecorderStore.getState().phase === 'idle') return null;
-  return 'Hay una toma en curso: cambiar el micro o el dispositivo la cortaría en silencio. Para de grabar antes.';
+  return tr(
+    'Hay una toma en curso: cambiar el micro o el dispositivo la cortaría en silencio. Para de grabar antes.',
+    'A take is in progress: changing the mic or the device would cut it silently. Stop recording first.',
+  );
 }
 
 /**
@@ -325,7 +353,7 @@ function handleStreamLost(cause: string): void {
   const phase = useRecorderStore.getState().phase;
   const takeInProgress = phase === 'recording' || phase === 'countin';
   stopInputMonitor();
-  const reason = takeInProgress ? `${cause} La toma se cortó ahí: repítela.` : cause;
+  const reason = takeInProgress ? tr(`${cause} La toma se cortó ahí: repítela.`, `${cause} The take was cut there: record it again.`) : cause;
   useInputMonitorStore.setState({ error: reason });
   if (takeInProgress) void abortRecordingForLostDevice(reason);
 }
@@ -346,7 +374,10 @@ async function handleDeviceChange(): Promise<void> {
   const stillThere = useInputMonitorStore.getState().devices.some((d) => d.id === activeId);
   if (!stillThere) {
     handleStreamLost(
-      'El dispositivo de entrada dejó de estar disponible (cambió el dispositivo del sistema).',
+      tr(
+        'El dispositivo de entrada dejó de estar disponible (cambió el dispositivo del sistema).',
+        'The input device is no longer available (the system device changed).',
+      ),
     );
   }
 }
@@ -424,13 +455,13 @@ async function openInputMonitor(request: number): Promise<boolean> {
     // limpia en `stopInputMonitor`), así que esto solo salta cuando el stream
     // se va SOLO.
     stream.getAudioTracks().forEach((t) => {
-      t.onended = () => handleStreamLost('El micro se desconectó.');
+      t.onended = () => handleStreamLost(tr('El micro se desconectó.', 'The mic was disconnected.'));
     });
     // El nodo del kernel se ensancha a las entradas del aparato: sin esto el
     // grafo mezclaría la interfaz de ocho a dos canales y los otros seis se
     // perderían antes de que nadie pudiera elegirlos.
     source = engine.connectInput(stream, opened.channels);
-    if (!source) throw new Error('El audio no ha arrancado');
+    if (!source) throw new Error(tr('El audio no ha arrancado', 'Audio has not started'));
     useInputMonitorStore.setState({
       listening: true,
       error: null,
@@ -452,7 +483,7 @@ async function openInputMonitor(request: number): Promise<boolean> {
       monitor: false,
       channelCount: 0,
       routePeaks: [],
-      error: err instanceof Error ? err.message : 'No se pudo abrir el micro',
+      error: err instanceof Error ? err.message : tr('No se pudo abrir el micro', 'Could not open the mic'),
     });
     return false;
   }
@@ -580,7 +611,7 @@ export function addInputRoute(): void {
     commands.push({ type: 'addInputRoute', route });
   }
 
-  const label = commands.length > 1 ? 'Configurar entradas' : 'Añadir entrada';
+  const label = commands.length > 1 ? tr('Configurar entradas', 'Set up inputs') : tr('Añadir entrada', 'Add input');
   store.dispatch({ type: 'batch', label, commands }, { label });
 }
 
@@ -594,14 +625,14 @@ export function removeInputRoute(routeId: Id): void {
  * `InputRoute` sin actualizar este mapa) cae en el genérico de abajo.
  */
 const INPUT_ROUTE_FIELD_LABELS: Partial<Record<keyof Omit<InputRoute, 'id'>, string>> = {
-  name: 'Nombre de la entrada',
-  channel: 'Canal de la entrada',
-  channelRight: 'Canal de la entrada',
-  mixerTrack: 'Pista de la entrada',
-  playlistTrackId: 'Pista de grabación de la entrada',
-  armed: 'Armar entrada',
-  monitor: 'Oír entrada',
-  gain: 'Ganancia de la entrada',
+  name: tr('Nombre de la entrada', 'Input name'),
+  channel: tr('Canal de la entrada', 'Input channel'),
+  channelRight: tr('Canal de la entrada', 'Input channel'),
+  mixerTrack: tr('Pista de la entrada', 'Input track'),
+  playlistTrackId: tr('Pista de grabación de la entrada', 'Input recording track'),
+  armed: tr('Armar entrada', 'Arm input'),
+  monitor: tr('Oír entrada', 'Monitor input'),
+  gain: tr('Ganancia de la entrada', 'Input gain'),
 };
 
 /**
@@ -637,7 +668,9 @@ export function patchInputRoute(
   const fields = Object.keys(patch).sort() as (keyof Omit<InputRoute, 'id'>)[];
   const label =
     overrideLabel ??
-    (fields.length === 1 ? (INPUT_ROUTE_FIELD_LABELS[fields[0]!] ?? 'Ajustar entrada') : 'Ajustar entrada');
+    (fields.length === 1
+      ? (INPUT_ROUTE_FIELD_LABELS[fields[0]!] ?? tr('Ajustar entrada', 'Adjust input'))
+      : tr('Ajustar entrada', 'Adjust input'));
   store.dispatch(
     { type: 'patchInputRoute', routeId, patch },
     { label, mergeKey: `route:${routeId}:${fields.join('+') || 'patch'}` },
@@ -672,7 +705,7 @@ export function setInputRouteChannels(routeId: Id, left: number, right: number |
   if (route.name === inputRouteLabel(route.channel, route.channelRight)) {
     patch.name = inputRouteLabel(left, right === null ? undefined : right);
   }
-  patchInputRoute(routeId, patch, 'Canales de la entrada');
+  patchInputRoute(routeId, patch, tr('Canales de la entrada', 'Input channels'));
 }
 
 /**
@@ -698,13 +731,16 @@ export async function refreshInputDevices(): Promise<void> {
         const max = caps?.channelCount?.max;
         return {
           id: d.deviceId,
-          label: d.label || `Entrada ${i + 1}`,
+          label: d.label || tr(`Entrada ${i + 1}`, `Input ${i + 1}`),
           ...(typeof max === 'number' && Number.isFinite(max) && max > 0
             ? { channels: Math.min(MAX_INPUT_CHANNELS, Math.round(max)) }
             : null),
         };
       });
-    useInputMonitorStore.setState({ devices });
+    const outputs = all
+      .filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications')
+      .map((d, i) => ({ id: d.deviceId, label: d.label || tr(`Salida ${i + 1}`, `Output ${i + 1}`) }));
+    useInputMonitorStore.setState({ devices, outputs });
   } catch {
     // Sin permiso todavía: la lista se queda como esté.
   }
@@ -713,4 +749,81 @@ export async function refreshInputDevices(): Promise<void> {
 /** El stream abierto, para que el grabador no abra un SEGUNDO micro. */
 export function currentInputStream(): MediaStream | null {
   return stream;
+}
+
+// ── Salida de audio ─────────────────────────────────────────────────────────
+//
+// Por dónde sale TODO el audio de Orbit (beat y monitor). Es del equipo, no
+// del proyecto: se recuerda en localStorage, no en el `.orbit`. Hasta ahora no
+// había forma de elegirla y el monitor salía por lo que dijera Windows —con
+// los cascos enchufados a la interfaz y Windows apuntando a los altavoces del
+// monitor, «escucharme» no se oía por ningún lado que el usuario mirara.
+
+/** Elige la salida ('' = la del sistema). Resuelve false si no se pudo. */
+export async function setOutputDevice(deviceId: string): Promise<boolean> {
+  try {
+    const ok = await engine.setOutputDevice(deviceId);
+    if (!ok) {
+      useInputMonitorStore.setState({
+        outputError: tr('Este sistema no deja elegir la salida desde Orbit.', 'This system does not let Orbit choose the output.'),
+      });
+      return false;
+    }
+    useInputMonitorStore.setState({ outputId: deviceId, outputError: null });
+    try {
+      globalThis.localStorage?.setItem(OUTPUT_KEY, deviceId);
+    } catch {
+      // Sin almacenamiento: vale para esta sesión.
+    }
+    return true;
+  } catch (err) {
+    useInputMonitorStore.setState({
+      outputError: tr(
+        `No se pudo abrir esa salida (${err instanceof Error ? err.message : String(err)}).`,
+        `Could not open that output (${err instanceof Error ? err.message : String(err)}).`,
+      ),
+    });
+    return false;
+  }
+}
+
+/**
+ * La salida recordada, aplicada al motor. Se llama una vez al arrancar: si el
+ * audio todavía no ha arrancado, el motor la guarda y la aplica al crear el
+ * contexto.
+ */
+export function restoreOutputDevice(): void {
+  const saved = useInputMonitorStore.getState().outputId;
+  if (saved) void engine.setOutputDevice(saved).catch(() => undefined);
+}
+
+// ── «Escucharme por esta pista» ─────────────────────────────────────────────
+
+/** La pista del mixer por la que te oyes AHORA (la de la entrada principal). */
+export function monitorTrackIndex(): number {
+  return primaryRoute(currentInputRoutes())?.mixerTrack ?? useInputMonitorStore.getState().trackIndex;
+}
+
+/**
+ * Te deja oyéndote por `trackIndex`: mueve ahí la entrada principal (sin rutas
+ * declaradas, la pista del interruptor; con rutas, la armada, con su monitor
+ * encendido) y enciende el monitor, abriendo el micro si hacía falta.
+ * Resuelve si quedó sonando.
+ */
+export async function listenThroughTrack(trackIndex: number): Promise<boolean> {
+  const plan = listenPlan(currentInputRoutes(), trackIndex);
+  if (plan.kind === 'implicit') setInputTrack(plan.trackIndex);
+  else if (plan.kind === 'route') {
+    patchInputRoute(plan.routeId, plan.patch, tr('Escucharme por esta pista', 'Monitor through this track'));
+  }
+  if (!useInputMonitorStore.getState().monitor) await toggleInputMonitor();
+  else push();
+  return useInputMonitorStore.getState().monitor;
+}
+
+/** Deja de oírse (el micro sigue abierto, midiendo). */
+export function stopListening(): void {
+  if (!useInputMonitorStore.getState().monitor) return;
+  useInputMonitorStore.setState({ monitor: false });
+  push();
 }
