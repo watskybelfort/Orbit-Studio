@@ -413,3 +413,26 @@ Lo leen dos:
   arriba.
 - Commits granulares en español: `feat(engine): compresor sidechain`, y push
   al terminar cada pieza. Release (tag) solo al final de cada versión.
+
+## Idioma de la interfaz (v3.21)
+
+Español e inglés, con una sola primitiva: `tr(es, en)` en `@orbit/core`
+(`core/src/i18n.ts`), con las dos frases escritas juntas donde se usan, y
+`trCount` para plurales. No hay catálogo de claves: el español sigue siendo la
+fuente y se lee en el código como antes.
+
+- **El idioma se fija al arrancar** (`localStorage['orbit.locale']`, leído en la
+  primera llamada). Cambiarlo en Ajustes recarga la ventana tras la guardia de
+  cambios sin guardar y reabre el mismo proyecto (`ui/src/i18n/locale.ts`). Por
+  eso los catálogos que se arman al importar un módulo pueden usar `tr()`.
+- **Sin `localStorage` el idioma es español**: tests en Node, workers y el
+  AudioWorklet. Los tests de siempre no cambian; uno que quiera el inglés llama
+  a `setLocale('en')`. El main de Electron lo recibe por `app:set-locale`.
+- **Lo que se traduce es lo que se pinta, nunca el dato.** Nombres que se
+  guardan y se comparan (la pista «Voz», «Pista N», las claves de `SCALES`, ids,
+  `<option value>`) se quedan; para pintarlos hay funciones de etiqueta
+  (`scaleLabel`, `KEY_ROOT_NAMES`, `channelParamOption`, `MENU_LABELS`).
+- **Palabras de búsqueda** (paleta, Ajustes, ventanas): se guardan las dos
+  lenguas en la misma cadena, así que se encuentra todo en cualquier idioma.
+- Lo que aún sale en español en inglés: mensajes que nacen en workers y en el
+  servidor de colaboración, y los prompts y herramientas de Claude (a propósito).
