@@ -4,7 +4,7 @@
  * ráfagas de comandos en una sola compilación.
  */
 
-import { ProjectStore } from '@orbit/core';
+import { ProjectStore, type Command } from '@orbit/core';
 import { AudioEngine } from '@orbit/engine';
 import { setKernelNotes } from './active-notes';
 import { setInputPeak } from './input-monitor';
@@ -12,6 +12,8 @@ import { pushInputChunk, stopRecordingForTransport, useRecorderStore } from './r
 import { installRecordingSweepHook, pinnedSamples, uiAudioCacheStats } from './sample-gc';
 import { peaksCacheStats, peaksListenerCount } from './sample-peaks';
 import { pushCaptureChunk } from './track-capture';
+import { ingestTuneFrame } from '../editors/autotune/tune-feed';
+import { decideSync } from './engine-fast-path';
 
 
 import { pushMasterStreamChunk } from '../collab/master-stream';
@@ -74,7 +76,43 @@ function queueSync(): void {
   syncTimer = setTimeout(pushSnapshot, wait);
 }
 
-store.subscribe(queueSync);
+/**
+ * Camino LIGERO para las perillas de efecto (inserts y entrada): mover una
+ * perilla no recompila el proyecto entero, manda el mensaje directo al kernel.
+ * La decisión —con su lista de «en cualquier duda, snapshot»— vive en
+ * `engine-fast-path.ts`; aquí solo se cablea.
+ *
+ * El store avisa primero a `subscribe` (sin comando) y justo después, en el
+ * mismo `emit`, a `subscribeCommands` (con él) y con la misma `version`. Por
+ * eso se decide en un microtask: para entonces ya se sabe qué comando fue, y si
+ * en el mismo tick pasó algo más, la versión no cuadra y va por snapshot.
+ */
+let lastCommand: { cmd: Command; version: number } | null = null;
+store.subscribeCommands((cmd) => {
+  lastCommand = { cmd, version: store.version };
+});
+
+function settleChange(version: number): void {
+  const decision = decideSync({
+    version,
+    currentVersion: store.version,
+    lastCommand,
+    project: store.project,
+    syncedOnce,
+    snapshotPending: syncTimer !== null,
+    frozen: syncFrozen,
+  });
+  if (decision.kind === 'fast') {
+    for (const msg of decision.messages) engine.send(msg);
+    return;
+  }
+  queueSync();
+}
+
+store.subscribe(() => {
+  const version = store.version;
+  queueMicrotask(() => settleChange(version));
+});
 
 /**
  * Congela lo que SUENA sin tocar lo que se edita.
@@ -161,6 +199,9 @@ engine.onMeters = (frame) => {
   if (frame.inputCaptureL && frame.inputCaptureR) {
     pushInputChunk(frame.inputCaptureL, frame.inputCaptureR);
   }
+  // Medidor de afinación del panel del Autotune (`MeterFrame.tune`): aquí y
+  // solo aquí, para que los puntos no entren dos veces.
+  ingestTuneFrame(frame);
 
 
   if (frame.captureL && frame.captureR) {
