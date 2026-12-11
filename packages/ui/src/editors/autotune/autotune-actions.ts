@@ -3,9 +3,11 @@
  * Módulo puro (sin React ni store): el `.tsx` solo pinta y llama a esto, y
  * `test/autotune-actions.test.ts` comprueba qué comando sale de cada gesto.
  *
- * El slot vive en dos sitios (docs/AUTOTUNE.md §3): en los inserts de la pista
- * (`slots`) o en su cadena de entrada (`inputSlots`). Cada uno tiene su familia
- * de comandos —regla 1: todo pasa por el bus— y aquí se elige una u otra.
+ * El slot vive en tres sitios: en los inserts de la pista (`slots`), en su
+ * cadena de entrada (`inputSlots`, docs/AUTOTUNE.md §3) o entre los efectos
+ * propios de un canal (`Channel.fx`, pestaña Efectos del Editor de canal). Cada
+ * uno tiene su familia de comandos —regla 1: todo pasa por el bus— y aquí se
+ * elige cuál.
  */
 
 import {
@@ -16,24 +18,40 @@ import {
   type Command,
   type EffectSlot,
   type Id,
+  type ParamRef,
   type ParamSpec,
   type Project,
 } from '@orbit/core';
 
-export type AutotuneChain = 'insert' | 'input';
+export type AutotuneChain = 'insert' | 'input' | 'channel';
 
-export interface SlotAddress {
+/** Un slot de pista del mixer: inserts o cadena de entrada. */
+export interface TrackSlotAddress {
+  chain: 'insert' | 'input';
   trackIndex: number;
-  chain: AutotuneChain;
   slotIndex: number;
 }
 
+/** Un efecto propio de canal (`Channel.fx`). */
+export interface ChannelSlotAddress {
+  chain: 'channel';
+  channelId: Id;
+  slotIndex: number;
+}
+
+export type SlotAddress = TrackSlotAddress | ChannelSlotAddress;
+
 /** El slot del autotune, o null si ya no está (lo borraron, lo movieron, es otro efecto). */
 export function readAutotuneSlot(project: Project, a: SlotAddress): EffectSlot | null {
-  const track = project.mixer[a.trackIndex];
-  if (!track) return null;
-  const list = a.chain === 'input' ? track.inputSlots : track.slots;
-  const slot = list?.[a.slotIndex] ?? null;
+  let slot: EffectSlot | null | undefined;
+  if (a.chain === 'channel') {
+    slot = project.channels[a.channelId]?.fx?.[a.slotIndex];
+  } else {
+    const track = project.mixer[a.trackIndex];
+    if (!track) return null;
+    const list = a.chain === 'input' ? track.inputSlots : track.slots;
+    slot = list?.[a.slotIndex];
+  }
   return slot && slot.kind === 'autotune' ? slot : null;
 }
 
@@ -64,20 +82,48 @@ export function fullParams(slot: Pick<EffectSlot, 'params'>): Record<string, num
 
 /** Mover un parámetro. */
 export function paramCommand(a: SlotAddress, key: string, value: number): Command {
-  return a.chain === 'input'
-    ? { type: 'setInputEffectParam', trackIndex: a.trackIndex, slotIndex: a.slotIndex, key, value }
-    : { type: 'setEffectParam', trackIndex: a.trackIndex, slotIndex: a.slotIndex, key, value };
+  switch (a.chain) {
+    case 'channel':
+      return { type: 'setChannelEffectParam', channelId: a.channelId, slotIndex: a.slotIndex, key, value };
+    case 'input':
+      return { type: 'setInputEffectParam', trackIndex: a.trackIndex, slotIndex: a.slotIndex, key, value };
+    case 'insert':
+      return { type: 'setEffectParam', trackIndex: a.trackIndex, slotIndex: a.slotIndex, key, value };
+  }
 }
 
 /**
  * Clave de fusión del undo para el arrastre de una perilla. Los inserts usan la
- * misma que el Mixer (`fx:…`), así mover la perilla aquí o allí es el mismo
- * paso; la entrada tiene la suya.
+ * misma que el Mixer (`fx:…`) y los de canal la de la pestaña Efectos
+ * (`chfx:…`), así mover la perilla aquí o allí es el mismo paso; la entrada
+ * tiene la suya.
  */
 export function paramMergeKey(a: SlotAddress, key: string): string {
-  return a.chain === 'input'
-    ? `infx:${a.trackIndex}:${a.slotIndex}:${key}`
-    : `fx:${a.trackIndex}:${a.slotIndex}:${key}`;
+  switch (a.chain) {
+    case 'channel':
+      return `chfx:${a.channelId}:${a.slotIndex}:${key}`;
+    case 'input':
+      return `infx:${a.trackIndex}:${a.slotIndex}:${key}`;
+    case 'insert':
+      return `fx:${a.trackIndex}:${a.slotIndex}:${key}`;
+  }
+}
+
+/**
+ * Destino de automatización de una perilla. La entrada no se automatiza (no se
+ * reproduce, §3.1) y los params `static` tampoco; inserts y efectos de canal sí,
+ * con el mismo ParamRef que usan el Mixer y la pestaña Efectos.
+ */
+export function automationRef(a: SlotAddress, spec: Pick<ParamSpec, 'key' | 'static'>): ParamRef | undefined {
+  if (spec.static) return undefined;
+  switch (a.chain) {
+    case 'channel':
+      return { kind: 'channelFx', channelId: a.channelId, slotIndex: a.slotIndex, param: spec.key };
+    case 'insert':
+      return { kind: 'effect', trackIndex: a.trackIndex, slotIndex: a.slotIndex, param: spec.key };
+    case 'input':
+      return undefined;
+  }
 }
 
 /**
@@ -101,8 +147,34 @@ export function presetCommand(a: SlotAddress, slot: Pick<EffectSlot, 'params'>, 
   return { type: 'batch', label: `Autotune: ${preset.label}`, commands };
 }
 
-/** Canal del modo MIDI (`midiSource`); null lo quita. */
-export function midiSourceCommand(a: SlotAddress, channelId: Id | null): Command {
+/**
+ * El slot de canal con otro `midiSource` (y, si se pide, otros params), entero.
+ * `patchChannelEffect` de core solo admite enabled/mix/sidechainSource, así que
+ * para el canal el cambio viaja como `setChannelEffect` del slot completo —el
+ * mismo id, así el motor reutiliza la instancia y su detector—: tiene inverso
+ * exacto (devuelve el slot anterior) y es un solo paso de undo.
+ */
+function channelSlotWith(
+  a: ChannelSlotAddress,
+  slot: EffectSlot,
+  midiSource: Id | null,
+  params?: Record<string, number>,
+): Command {
+  const next: EffectSlot = { ...slot, params: { ...slot.params, ...params } };
+  if (midiSource === null) delete next.midiSource;
+  else next.midiSource = midiSource;
+  return { type: 'setChannelEffect', channelId: a.channelId, slotIndex: a.slotIndex, slot: next };
+}
+
+/**
+ * Canal del modo MIDI (`midiSource`); null lo quita. Para un efecto de canal
+ * hace falta el slot actual (`slot`): se reescribe entero (ver `channelSlotWith`).
+ */
+export function midiSourceCommand(a: SlotAddress, channelId: Id | null, slot?: EffectSlot): Command {
+  if (a.chain === 'channel') {
+    if (!slot) throw new Error('midiSourceCommand: un autotune de canal necesita el slot actual');
+    return channelSlotWith(a, slot, channelId);
+  }
   // `undefined` no viaja por la sala (JSON lo tira): para quitar, la marca.
   const midiSource = channelId ?? (UNSET as unknown as string);
   return a.chain === 'input'
@@ -114,6 +186,11 @@ export function midiSourceCommand(a: SlotAddress, channelId: Id | null): Command
 export function midiToggleCommand(a: SlotAddress, slot: EffectSlot, on: boolean, fallbackChannel: Id | null): Command {
   const set = paramCommand(a, 'midi', on ? 1 : 0);
   if (on && slot.midiSource === undefined && fallbackChannel !== null) {
+    if (a.chain === 'channel') {
+      // Un solo setChannelEffect con las dos cosas: un batch param + slot
+      // entero pisaría el param con la copia vieja.
+      return channelSlotWith(a, slot, fallbackChannel, { midi: 1 });
+    }
     return { type: 'batch', label: 'Autotune: modo MIDI', commands: [set, midiSourceCommand(a, fallbackChannel)] };
   }
   return set;

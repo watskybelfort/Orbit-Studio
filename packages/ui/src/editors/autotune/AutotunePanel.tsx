@@ -1,7 +1,9 @@
 /**
  * Panel del Orbit Autotune (docs/AUTOTUNE.md §3.4): gráfica de tono en vivo en
  * SVG, afinador, teclado de 12 notas para `noteMask`, presets y perillas
- * agrupadas. Sirve para un autotune de inserts o de la cadena de entrada.
+ * agrupadas. Sirve para un autotune de inserts o de la cadena de entrada de una
+ * pista del mixer, o para uno de los efectos propios de un canal (`Channel.fx`,
+ * pestaña Efectos del Editor de canal).
  *
  * Aquí solo hay dibujo y gestos. Lo que se puede romper sin que se vea —qué
  * comando sale de cada gesto, la geometría, la máscara, el afinador, el
@@ -19,6 +21,7 @@ import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
 import { formatParam } from '../channel/format';
 import {
+  automationRef,
   fullParams,
   latencyInfo,
   formatLatency,
@@ -32,7 +35,6 @@ import {
   readAutotuneSlot,
   resetMaskCommand,
   specFor,
-  type AutotuneChain,
   type SlotAddress,
 } from './autotune-actions';
 import { activeRelative, isCustomMask, keyboardKeys, normalizeMask, toggleKey } from './note-mask';
@@ -43,6 +45,7 @@ import {
   nextCenter,
   noteRows,
   pitchClassName,
+  rowLabelFits,
   singingCenter,
   timeToX,
   tracePath,
@@ -53,16 +56,25 @@ import { engineSampleRate, startTuneWatch, tuneHistory } from './tune-feed';
 import { formatCents, tunerReading } from './tuner';
 import './autotune.css';
 
-export interface AutotunePanelProps {
-  trackIndex: number;
-  /** Dónde vive el slot. */
-  chain: AutotuneChain;
-  slotIndex: number;
-}
+/**
+ * Dónde vive el slot: un insert o la entrada de una pista del mixer
+ * (`trackIndex`), o un efecto propio de canal (`channelId`).
+ */
+export type AutotunePanelProps =
+  | { chain: 'insert' | 'input'; trackIndex: number; slotIndex: number }
+  | { chain: 'channel'; channelId: string; slotIndex: number };
 
-export function AutotunePanel({ trackIndex, chain, slotIndex }: AutotunePanelProps) {
+export function AutotunePanel(props: AutotunePanelProps) {
   const project = useProject();
-  const addr = useMemo<SlotAddress>(() => ({ trackIndex, chain, slotIndex }), [trackIndex, chain, slotIndex]);
+  const { chain, slotIndex } = props;
+  const owner = props.chain === 'channel' ? props.channelId : props.trackIndex;
+  const addr = useMemo<SlotAddress>(
+    () =>
+      chain === 'channel'
+        ? { chain, channelId: String(owner), slotIndex }
+        : { chain, trackIndex: Number(owner), slotIndex },
+    [chain, owner, slotIndex],
+  );
   const slot = readAutotuneSlot(project, addr);
   const slotId = slot?.id ?? null;
 
@@ -77,7 +89,11 @@ export function AutotunePanel({ trackIndex, chain, slotIndex }: AutotunePanelPro
   }, []);
 
   if (!slot) {
-    return <div className="at-panel at-missing">Este Autotune ya no está en la pista.</div>;
+    return (
+      <div className="at-panel at-missing">
+        {chain === 'channel' ? 'Este Autotune ya no está en el canal.' : 'Este Autotune ya no está en la pista.'}
+      </div>
+    );
   }
 
   const root = paramValue(slot, 'root');
@@ -92,7 +108,7 @@ export function AutotunePanel({ trackIndex, chain, slotIndex }: AutotunePanelPro
       <header className="at-head">
         <span className="at-title">Orbit Autotune</span>
         <span className={`at-chain ${chain === 'input' ? 'is-input' : ''}`}>
-          {chain === 'input' ? 'Entrada · se graba impreso' : 'Inserto'}
+          {chain === 'input' ? 'Entrada · se graba impreso' : chain === 'channel' ? 'Efecto del canal' : 'Inserto'}
         </span>
         <LatencyChip hasMode={hasMode} />
       </header>
@@ -147,7 +163,7 @@ export function AutotunePanel({ trackIndex, chain, slotIndex }: AutotunePanelPro
                   onToggle={(on, fallback) =>
                     dispatch(midiToggleCommand(addr, slot, on, fallback), 'Autotune: modo MIDI')
                   }
-                  onChannel={(id) => dispatch(midiSourceCommand(addr, id), 'Autotune: canal MIDI')}
+                  onChannel={(id) => dispatch(midiSourceCommand(addr, id, slot), 'Autotune: canal MIDI')}
                 />
               )}
             </div>
@@ -213,13 +229,9 @@ function ParamWidget({
         size={34}
         format={(v) => formatParam(spec, v)}
         onChange={(v) => onChange(v, true)}
-        // Solo los inserts tienen destino automatizable; los params `static`
-        // (rango, máscara) no se automatizan por contrato.
-        paramRef={
-          addr.chain === 'insert' && !spec.static
-            ? { kind: 'effect', trackIndex: addr.trackIndex, slotIndex: addr.slotIndex, param: spec.key }
-            : undefined
-        }
+        // Inserts y efectos de canal son automatizables; la entrada y los
+        // params `static` (rango, máscara) no, por contrato.
+        paramRef={automationRef(addr, spec)}
       />
       <span className="at-knob-value">{formatParam(spec, value)}</span>
     </div>
@@ -425,7 +437,7 @@ function PitchGraph({ root, scale, noteMask, range }: { root: number; scale: num
               />
             )}
             <line className="at-row-line" x1={0} x2={size.width} y1={r.bottom} y2={r.bottom} />
-            {r.active && (
+            {r.active && rowLabelFits(r, size.height) && (
               <text className={`at-row-label ${r.isRoot ? 'is-root' : ''}`} x={6} y={r.y} dominantBaseline="central">
                 {r.label}
               </text>

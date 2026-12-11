@@ -11,6 +11,11 @@
  * duplicado aquí a propósito: el panel del mixer es de otra ventana y otro
  * ciclo de vida, y acoplarlos por un puñado de botones ata dos editores que
  * evolucionan por separado.
+ *
+ * Excepción: el Autotune no se edita con perillas sueltas aquí dentro, sino con
+ * su panel propio (`editors/autotune`, gráfica de tono, teclado de notas,
+ * presets) en una ventana flotante con sitio —igual que en el Mixer—, porque
+ * ese panel ya sabe direccionar un efecto de canal (`chain: 'channel'`).
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -32,6 +37,7 @@ import { useProject } from '../../state/useProject';
 import { ChannelPluginView } from '../../plugins/PluginView';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { AutotunePanel } from '../autotune';
 import { EffectMenu } from '../mixer/EffectMenu';
 import { isVoiceName } from '../mixer/effect-groups';
 import { insertEffectParams } from '../mixer/vocal-chain';
@@ -67,10 +73,16 @@ export function FxTab({ channel, mixer }: FxTabProps) {
     null,
   );
 
-  // Cambiar de canal cierra editor y menú: los slots son de otra cadena.
+  /** Panel del Autotune abierto (ventana flotante), por índice de slot. */
+  const [tunePanel, setTunePanel] = useState<{ slot: number; x: number; y: number; anchor: Element } | null>(
+    null,
+  );
+
+  // Cambiar de canal cierra editor, menú y panel: los slots son de otra cadena.
   useEffect(() => {
     setExpanded(null);
     setMenu(null);
+    setTunePanel(null);
   }, [channel.id]);
 
   const insert = useCallback(
@@ -87,7 +99,8 @@ export function FxTab({ channel, mixer }: FxTabProps) {
         { type: 'setChannelEffect', channelId: channel.id, slotIndex, slot },
         { label: `${EFFECT_LABELS[kind]} en "${channel.name}"` },
       );
-      setExpanded(slotIndex);
+      // El Autotune no se despliega en línea: su panel se abre desde el nombre.
+      setExpanded(kind === 'autotune' ? null : slotIndex);
     },
     [channel.id, channel.name],
   );
@@ -163,8 +176,17 @@ export function FxTab({ channel, mixer }: FxTabProps) {
                 />
                 <button
                   className="chan-fx-name"
-                  title="Ver y tocar sus parámetros"
-                  onClick={() => setExpanded(expanded === i ? null : i)}
+                  title={slot.kind === 'autotune' ? 'Abrir el panel del Autotune' : 'Ver y tocar sus parámetros'}
+                  onClick={(e) => {
+                    if (slot.kind === 'autotune') {
+                      // El panel pide ~520 px: ventana flotante, no en línea.
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setTunePanel({ slot: i, x: r.left, y: r.bottom + 2, anchor: e.currentTarget });
+                      setExpanded(null);
+                      return;
+                    }
+                    setExpanded(expanded === i ? null : i);
+                  }}
                 >
                   {name}
                 </button>
@@ -196,12 +218,13 @@ export function FxTab({ channel, mixer }: FxTabProps) {
                       { label: `Quitar ${name} de "${channel.name}"` },
                     );
                     if (expanded === i) setExpanded(null);
+                    if (tunePanel?.slot === i) setTunePanel(null);
                   }}
                 >
                   ×
                 </button>
               </div>
-              {expanded === i && (
+              {expanded === i && slot.kind !== 'autotune' && (
                 <ChannelEffectEditor
                   channelId={channel.id}
                   slotIndex={i}
@@ -214,6 +237,31 @@ export function FxTab({ channel, mixer }: FxTabProps) {
           );
         })}
       </div>
+
+      {tunePanel && (
+        <MenuPortal
+          anchor={tunePanel.anchor}
+          x={tunePanel.x}
+          y={tunePanel.y}
+          className="at-popup"
+          onClose={() => setTunePanel(null)}
+        >
+          <div className="at-popup-bar">
+            <span className="at-popup-title">
+              {channel.name} · efecto {tunePanel.slot + 1}
+            </span>
+            <button
+              className="at-popup-close"
+              title="Cerrar el panel del Autotune"
+              aria-label="Cerrar"
+              onClick={() => setTunePanel(null)}
+            >
+              ×
+            </button>
+          </div>
+          <AutotunePanel chain="channel" channelId={channel.id} slotIndex={tunePanel.slot} />
+        </MenuPortal>
+      )}
 
       {menu && (
         <MenuPortal
