@@ -90,6 +90,15 @@ export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ['ayuda', 'guia', 'tutorial', 'help'],
   ['apuntador', 'teleprompter', 'prompter', 'letra', 'lyrics'],
   ['escenas', 'live', 'directo', 'session', 'pads'],
+  // v3.20 (docs/AUTOTUNE.md §3): grabar con el efecto puesto («Grabar con
+  // autotune», «Efectos de entrada»), la toma impresa y su voz cruda, y el modo
+  // Directo del Autotune. Quien viene de Reaper lo busca como «input fx»; de
+  // un estudio, como «imprimir». Ningún término empieza por «grabar», «voz» o
+  // «toma»: con la búsqueda por prefijo, esas consultas tan comunes se
+  // llenarían de esto.
+  ['efectos de entrada', 'entrada', 'input fx', 'imprimir', 'impreso', 'print'],
+  ['impresa', 'cruda', 'raw', 'printed', 'seca', 'sin efectos'],
+  ['modo directo', 'baja latencia', 'low latency', 'latencia', 'tiempo real'],
 ];
 
 /**
