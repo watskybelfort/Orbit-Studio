@@ -5,14 +5,21 @@
  * afinación y sin distinguir el trap del reggaetón (queja de la auditoría).
  * Ahora la cadena es un PLAN que se enseña antes de insertar —qué efecto, en
  * qué slot, con qué ajuste y para qué— y empieza por Orbit Autotune a la
- * tonalidad del proyecto, con la velocidad de cada estilo:
+ * tonalidad del proyecto, con el PRESET de cada estilo (`AUTOTUNE_PRESETS` de
+ * core: los mismos que ofrece el panel del Autotune, sin valores duplicados):
  *
- * - **Trap**: afinación dura (0 ms, el salto de nota a nota), presencia
+ * - **Trap**: «Trap duro» (salto instantáneo, sin vibrato), presencia
  *   arriba, compresión firme, delay 1/4 corto y reverb pequeña.
- * - **Reggaetón**: afinación rápida pero no robótica (15 ms), brillo y aire,
+ * - **Reggaetón**: «Reggaetón» (rápido pero no robótico), brillo y aire,
  *   delay 1/8 con puntillo y una reverb algo más grande.
- * - **Boom bap**: afinación suave y parcial (60 ms, 60 %): la voz suena a voz;
+ * - **Boom bap**: «Boom bap suave» (lento y parcial): la voz suena a voz;
  *   cuerpo en los medios, saturación más presente y casi sin cola.
+ *
+ * **Imprimir el autotune al grabar** (v3.20, docs/AUTOTUNE.md §3.4): con la
+ * opción puesta, el Autotune va a la cadena de ENTRADA de la pista en vez de
+ * al slot 1 de inserts. Se oye al cantar y queda grabado en la toma (con la
+ * cruda guardada aparte); entra en modo Directo, el de poca latencia para
+ * cantar escuchándose.
  *
  * Módulo PURO: el componente pinta el plan y despacha `vocalChainCommand`
  * (un batch, un paso de undo).
@@ -21,9 +28,14 @@
 import {
   AUTOTUNE_SCALES,
   EFFECT_LABELS,
+  EFFECT_PARAMS,
+  INPUT_SLOTS,
   KEY_ROOT_NAMES,
+  applyAutotunePreset,
   autotuneKeyParams,
   defaultEffectParams,
+  findAutotunePreset,
+  firstFreeSlot,
   type Command,
   type EffectKind,
   type EffectSlot,
@@ -38,6 +50,37 @@ export const VOCAL_STYLES: readonly { id: VocalStyle; label: string }[] = [
   { id: 'reggaeton', label: 'Reggaetón' },
   { id: 'boombap', label: 'Boom bap' },
 ];
+
+/** El preset del Autotune de cada estilo (ids de `AUTOTUNE_PRESETS`). */
+export const VOCAL_STYLE_PRESET: Readonly<Record<VocalStyle, string>> = {
+  trap: 'trap-duro',
+  reggaeton: 'reggaeton',
+  boombap: 'boom-bap-suave',
+};
+
+/** ¿Tiene el Autotune el modo Calidad/Directo? (`mode`: 0 Calidad, 1 Directo). */
+export function autotuneHasMode(): boolean {
+  return EFFECT_PARAMS.autotune.some((spec) => spec.key === 'mode');
+}
+
+/** Valor de `mode` para cantar escuchándose: Directo (poca latencia). */
+export const AUTOTUNE_MODE_LIVE = 1;
+
+/**
+ * Las perillas de un Autotune nuevo: tonalidad del tema, el preset pedido y,
+ * con `live`, modo Directo (si el efecto tiene el parámetro): es el que se
+ * pone en la ENTRADA para grabar oyéndose, donde la latencia del modo Calidad
+ * se notaría en el monitor.
+ */
+export function autotuneParams(
+  project: Pick<Project, 'key'>,
+  presetId: string,
+  opts: { live?: boolean } = {},
+): Record<string, number> {
+  const params = applyAutotunePreset(insertEffectParams('autotune', project), presetId);
+  if (opts.live && autotuneHasMode()) params['mode'] = AUTOTUNE_MODE_LIVE;
+  return params;
+}
 
 export interface VocalChainItem {
   kind: EffectKind;
@@ -101,13 +144,24 @@ function item(kind: EffectKind, why: string, overrides: Record<string, number>, 
 /** El plan de un estilo para el proyecto dado. */
 export function vocalChainPlan(style: VocalStyle, project: Pick<Project, 'key'>): VocalChainPlan {
   const key = autotuneKeyOf(project);
-  const tune = (speed: number, amount: number, why: string) =>
-    item('autotune', why, { root: key.root, scale: key.scale, speed, amount });
+  // El Autotune sale del preset del estilo (core), encima de la tonalidad del
+  // tema: los valores viven en UN sitio, el mismo que el panel del Autotune.
+  const tune = (why: string): VocalChainItem => {
+    const presetId = VOCAL_STYLE_PRESET[style];
+    const label = findAutotunePreset(presetId)?.label ?? presetId;
+    return {
+      kind: 'autotune',
+      label: EFFECT_LABELS.autotune,
+      why: `${label}: ${why}`,
+      params: autotuneParams(project, presetId),
+      mix: 1,
+    };
+  };
   let items: VocalChainItem[];
   switch (style) {
     case 'trap':
       items = [
-        tune(0, 1, `Afinación dura a ${key.label}: el salto de nota a nota del trap`),
+        tune(`afinación dura a ${key.label}, el salto de nota a nota del trap`),
         item('eq', 'Limpia graves bajo 100 Hz, quita caja en 250 Hz y da presencia en 3 kHz', {
           hpFreq: 100, lowGain: -2.5, lowFreq: 250, midGain: 3, midFreq: 3200, midQ: 0.9, highGain: 2.5, highFreq: 11000,
         }),
@@ -122,7 +176,7 @@ export function vocalChainPlan(style: VocalStyle, project: Pick<Project, 'key'>)
       break;
     case 'reggaeton':
       items = [
-        tune(15, 1, `Afinación rápida a ${key.label}, sin sonar robótica`),
+        tune(`afinación rápida a ${key.label}, sin sonar robótica`),
         item('eq', 'Graves fuera bajo 110 Hz, brillo en 4 kHz y aire arriba', {
           hpFreq: 110, lowGain: -2, lowFreq: 300, midGain: 2.5, midFreq: 4000, midQ: 0.8, highGain: 3.5, highFreq: 12000,
         }),
@@ -137,7 +191,7 @@ export function vocalChainPlan(style: VocalStyle, project: Pick<Project, 'key'>)
       break;
     case 'boombap':
       items = [
-        tune(60, 0.6, `Afinación suave y parcial a ${key.label}: la voz sigue sonando a voz`),
+        tune(`afinación suave y parcial a ${key.label}, la voz sigue sonando a voz`),
         item('eq', 'Cuerpo en los medios y sin exceso de brillo', {
           hpFreq: 80, lowGain: 1, lowFreq: 200, midGain: 2, midFreq: 1800, midQ: 1, highGain: 0.5, highFreq: 9000,
         }),
@@ -163,26 +217,63 @@ export function freeSlots(track: Pick<MixerTrack, 'slots'>): number[] {
   return out;
 }
 
+export interface VocalChainOptions {
+  /**
+   * «Imprimir el autotune al grabar»: el Autotune va a la cadena de ENTRADA
+   * (en modo Directo) en vez de a inserts. Si la entrada está llena, se
+   * queda en inserts como siempre.
+   */
+  print?: boolean;
+}
+
+/** ¿Va el Autotune a la entrada? Pide la opción y un hueco libre en la entrada. */
+export function vocalChainPrints(
+  plan: VocalChainPlan,
+  track: Pick<MixerTrack, 'inputSlots'>,
+  opts: VocalChainOptions = {},
+): boolean {
+  return !!opts.print && plan.items.some((it) => it.kind === 'autotune') &&
+    firstFreeSlot(track.inputSlots, INPUT_SLOTS) >= 0;
+}
+
+/** Inserts libres que necesita la cadena (uno menos si el Autotune va a la entrada). */
+export function vocalChainInsertsNeeded(
+  plan: VocalChainPlan,
+  track: Pick<MixerTrack, 'inputSlots'>,
+  opts: VocalChainOptions = {},
+): number {
+  return plan.items.length - (vocalChainPrints(plan, track, opts) ? 1 : 0);
+}
+
 /**
  * La cadena como UN comando (un paso de undo), en los primeros slots libres y
- * en el orden del plan. `null` si no caben.
+ * en el orden del plan. `null` si no caben. Con `print`, el Autotune va al
+ * primer hueco de la entrada y el resto a inserts.
  */
 export function vocalChainCommand(
   plan: VocalChainPlan,
-  track: Pick<MixerTrack, 'slots' | 'name'>,
+  track: Pick<MixerTrack, 'slots' | 'name' | 'inputSlots'>,
   trackIndex: number,
   newId: () => string,
+  opts: VocalChainOptions = {},
 ): Command | null {
   const free = freeSlots(track);
-  if (free.length < plan.items.length) return null;
+  const prints = vocalChainPrints(plan, track, opts);
+  if (free.length < vocalChainInsertsNeeded(plan, track, opts)) return null;
   const style = VOCAL_STYLES.find((s) => s.id === plan.style)?.label ?? plan.style;
-  const label = `Cadena vocal ${style} en «${track.name}»`;
-  return {
-    type: 'batch',
-    label,
-    commands: plan.items.map((it, i): Command => {
-      const slot: EffectSlot = { id: newId(), kind: it.kind, enabled: true, mix: it.mix, params: { ...it.params } };
-      return { type: 'setEffect', trackIndex, slotIndex: free[i]!, slot };
-    }),
-  };
+  const label = `Cadena vocal ${style} en «${track.name}»${prints ? ' (autotune impreso)' : ''}`;
+  const commands: Command[] = [];
+  let next = 0;
+  for (const it of plan.items) {
+    const params = { ...it.params };
+    if (prints && it.kind === 'autotune') {
+      if (autotuneHasMode()) params['mode'] = AUTOTUNE_MODE_LIVE;
+      const slot: EffectSlot = { id: newId(), kind: it.kind, enabled: true, mix: it.mix, params };
+      commands.push({ type: 'setInputEffect', trackIndex, slotIndex: firstFreeSlot(track.inputSlots, INPUT_SLOTS), slot });
+      continue;
+    }
+    const slot: EffectSlot = { id: newId(), kind: it.kind, enabled: true, mix: it.mix, params };
+    commands.push({ type: 'setEffect', trackIndex, slotIndex: free[next++]!, slot });
+  }
+  return { type: 'batch', label, commands };
 }
