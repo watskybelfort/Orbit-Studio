@@ -6,6 +6,52 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
+## Estado — 11-12-2026: v3.20.0 — voz impresa: Autotune v2 y grabar con él
+
+Red local (sin GitHub Actions): 458 archivos / 5380 tests en verde,
+typecheck, lint y build limpios; golden 29 renders + 2 Opus (entró
+`fx-autotune-formant`; `fx-autotune-hard` se movió a conciencia, dos veces,
+con su motivo en `docs/GOLDEN.md`).
+
+Encargo directo: un Autotune muy completo y bien hecho, y grabar ya con él
+puesto (lo que se oye en el monitor es lo que se graba). Diseño y cómo quedó
+en `docs/AUTOTUNE.md`; funciones en `docs/FEATURES.md` (sección «10 ter»).
+Se trabajó por piezas con propiedad de archivos (DSP, modelo, motor, panel,
+interfaz de grabar) y el sonido se cerró con un crítico independiente en
+cuatro rondas, con voz real, hasta el veredicto «publicable».
+
+**Entregado:**
+
+- **Autotune v2** (engine): detector por rango de voz con guarda de octava;
+  modo **Directo** (de fábrica, 4-6 ms) y **Formantes** (TD-PSOLA);
+  elección de nota por eventos sostenidos; 17 perillas; modo MIDI; presets;
+  `latency`, `setTargetNotes` y `readPitch` en `EffectUnit`.
+- **Efectos de entrada y tomas impresas** (core, engine, collab, claude-bridge):
+  `inputSlots`, `printedTakes`, `midiSource`, siete comandos con inverso;
+  captura impresa alineada por ruta; reproducción y export la ignoran.
+- **Interfaz**: «Grabar con autotune», sección Entrada e insignia IMPRESO en
+  el Mixer, cadena vocal que imprime el autotune, voz cruda / impresa en el
+  clip, respaldo de las dos en el diario de toma, panel del Autotune (inserts,
+  entrada y canal) con gráfica en vivo, afinador y avisos.
+- **Perillas sin recompilar**: mensajes directos al motor para inserts y
+  entrada (`state/engine-fast-path.ts`).
+
+**Sigue abierto:**
+
+- **Semitono cantado 40 c corto**: tarda ~90 ms en cambiar de nota (~220 ms
+  con vibrato). Es un límite medido: decidir antes devuelve el trino.
+- **Adornos de 60 ms**: la salida está en nota el 41 % del tiempo, frente al
+  71 % de la entrada; el salto duro llega ~20-30 ms tarde en semitonos legato.
+- **Directo transponiendo arrastra las formantes** (avisado en el panel);
+  conservarlas pide el PSOLA del modo Formantes y su latencia.
+- **Formantes con voz grave real** daña más tramas que Directo (8,9 % frente a
+  2,8 %): por eso se llama Formantes y no «Calidad».
+- **Sin probar con un micro de verdad cantando**: la grabación impresa se probó
+  en la app con un micro sintético por el motor, y el sonido con voz real
+  grabada; falta la prueba con la interfaz de audio del usuario.
+
+---
+
 ## Estado — 09-12-2026: v3.19.0 — voz sobre beat: grabar, afinar y cuadrar
 
 Red local (sin GitHub Actions desde esta versión: todo se verifica en el PC):

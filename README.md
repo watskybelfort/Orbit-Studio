@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.19.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-5034%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v3.20.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-5380%20passing-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,19 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v3.20.0 — "voz impresa".** Lo que oyes en los audífonos es lo que se
+graba: con **«Grabar con autotune»** (menú de grabar) la voz entra por el
+autotune y la toma ya sale afinada, sin un paso extra después; la **voz cruda
+se guarda al lado** y con un clic vuelves a ella. Cada pista del Mixer tiene
+una sección **«Entrada»** para lo que se graba impreso. El **Autotune v2** es
+nuevo por dentro: modo **Directo** de 4-6 ms para cantar escuchándote (salto
+duro preciso, sin trinos entre notas ni octavas falsas, también en rap grave)
+y modo **Formantes** para transponer sin voz de ardilla; perillas de
+naturalidad, flex, vibrato, transponer, formante, notas a mano y **modo MIDI**
+(afina a las notas de un canal); presets por estilo, y un panel con la
+**gráfica de tu tono en vivo** y un afinador. Se juzgó con voz real en cuatro
+rondas de un crítico independiente.
 
 **v3.19.0 — "voz sobre beat".** Grabar la voz ya no es pelearse con el cursor:
 el botón de grabar tiene **modos** y por defecto la toma **sigue después de lo
