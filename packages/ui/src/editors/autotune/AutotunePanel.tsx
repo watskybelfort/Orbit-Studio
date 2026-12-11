@@ -15,12 +15,13 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AUTOTUNE_PRESETS, matchAutotunePreset, tr, type Command, type EffectSlot, type ParamSpec, type Project } from '@orbit/core';
+import { AUTOTUNE_PRESETS, getLocale, matchAutotunePreset, tr, type Command, type EffectSlot, type ParamSpec, type Project } from '@orbit/core';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
 import { IconHeadphones } from '../../icons';
 import { formatParam } from '../channel/format';
+import { channelParamLabel, channelParamOption } from '../channel/param-labels';
 import {
   automationRef,
   fullParams,
@@ -60,6 +61,11 @@ import { monitorTrackIndex, stopListening, useInputMonitorStore } from '../../st
 import { listenWithTrack, openMonitorPanel } from '../../monitor/monitor-panel';
 import './autotune.css';
 
+/** Etiqueta de una perilla: en español la de core tal cual; en inglés, traducida. */
+function atLabel(label: string): string {
+  return getLocale() === 'en' ? channelParamLabel(label) : label;
+}
+
 /**
  * Dónde vive el slot: un insert o la entrada de una pista del mixer
  * (`trackIndex`), o un efecto propio de canal (`channelId`).
@@ -95,7 +101,9 @@ export function AutotunePanel(props: AutotunePanelProps) {
   if (!slot) {
     return (
       <div className="at-panel at-missing">
-        {chain === 'channel' ? 'Este Autotune ya no está en el canal.' : 'Este Autotune ya no está en la pista.'}
+        {chain === 'channel'
+          ? tr('Este Autotune ya no está en el canal.', 'This Autotune is no longer on the channel.')
+          : tr('Este Autotune ya no está en la pista.', 'This Autotune is no longer on the track.')}
       </div>
     );
   }
@@ -112,7 +120,11 @@ export function AutotunePanel(props: AutotunePanelProps) {
       <header className="at-head">
         <span className="at-title">Orbit Autotune</span>
         <span className={`at-chain ${chain === 'input' ? 'is-input' : ''}`}>
-          {chain === 'input' ? 'Entrada · se graba impreso' : chain === 'channel' ? 'Efecto del canal' : 'Inserto'}
+          {chain === 'input'
+            ? tr('Entrada · se graba impreso', 'Input · recorded printed')
+            : chain === 'channel'
+              ? tr('Efecto del canal', 'Channel effect')
+              : tr('Inserto', 'Insert')}
         </span>
         <LatencyChip hasMode={hasMode} />
       </header>
@@ -140,9 +152,9 @@ export function AutotunePanel(props: AutotunePanelProps) {
         scale={scale}
         noteMask={noteMask}
         onToggle={(pc) =>
-          dispatch(paramCommand(addr, 'noteMask', toggleKey(noteMask, scale, root, pc)), 'Autotune: notas')
+          dispatch(paramCommand(addr, 'noteMask', toggleKey(noteMask, scale, root, pc)), tr('Autotune: notas', 'Autotune: notes'))
         }
-        onReset={() => dispatch(resetMaskCommand(addr), 'Autotune: volver a la escala')}
+        onReset={() => dispatch(resetMaskCommand(addr), tr('Autotune: volver a la escala', 'Autotune: back to the scale'))}
       />
 
       {panelWarnings(slot, chain).map((w) => (
@@ -166,7 +178,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
                     value={paramValue(slot, key)}
                     addr={addr}
                     onChange={(v, merge) =>
-                      dispatch(paramCommand(addr, key, v), `Autotune: ${spec.label}`, merge ? paramMergeKey(addr, key) : undefined)
+                      dispatch(paramCommand(addr, key, v), `Autotune: ${atLabel(spec.label)}`, merge ? paramMergeKey(addr, key) : undefined)
                     }
                   />
                 );
@@ -176,9 +188,9 @@ export function AutotunePanel(props: AutotunePanelProps) {
                   project={project}
                   slot={slot}
                   onToggle={(on, fallback) =>
-                    dispatch(midiToggleCommand(addr, slot, on, fallback), 'Autotune: modo MIDI')
+                    dispatch(midiToggleCommand(addr, slot, on, fallback), tr('Autotune: modo MIDI', 'Autotune: MIDI mode'))
                   }
-                  onChannel={(id) => dispatch(midiSourceCommand(addr, id), 'Autotune: canal MIDI')}
+                  onChannel={(id) => dispatch(midiSourceCommand(addr, id), tr('Autotune: canal MIDI', 'Autotune: MIDI channel'))}
                 />
               )}
             </div>
@@ -260,7 +272,7 @@ function ParamWidget({
       <label className="at-switch">
         <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? 1 : 0, false)} />
         <span className="at-switch-track" aria-hidden="true" />
-        <span className="at-switch-label">{spec.label}</span>
+        <span className="at-switch-label">{atLabel(spec.label)}</span>
       </label>
     );
   }
@@ -268,11 +280,11 @@ function ParamWidget({
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
       <label className="at-field">
-        <span className="at-field-label">{spec.label}</span>
+        <span className="at-field-label">{atLabel(spec.label)}</span>
         <select className="at-select" value={index} onChange={(e) => onChange(Number(e.target.value), false)}>
           {spec.options.map((opt, i) => (
             <option key={opt} value={i}>
-              {opt}
+              {channelParamOption(opt)}
             </option>
           ))}
         </select>
@@ -287,7 +299,7 @@ function ParamWidget({
         max={spec.max}
         defaultValue={spec.default}
         curve={spec.curve}
-        label={spec.label}
+        label={atLabel(spec.label)}
         size={34}
         format={(v) => formatParam(spec, v)}
         onChange={(v) => onChange(v, true)}
@@ -321,17 +333,17 @@ function MidiControls({
         <label className="at-switch">
           <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked, channels[0] ?? null)} />
           <span className="at-switch-track" aria-hidden="true" />
-          <span className="at-switch-label">{midiSpec.label}</span>
+          <span className="at-switch-label">{atLabel(midiSpec.label)}</span>
         </label>
       )}
       <label className="at-field at-field-wide">
-        <span className="at-field-label">Canal que manda las notas</span>
+        <span className="at-field-label">{tr('Canal que manda las notas', 'Channel that sends the notes')}</span>
         <select
           className="at-select"
           value={source}
           onChange={(e) => onChannel(e.target.value === '' ? null : e.target.value)}
         >
-          <option value="">Ningún canal</option>
+          <option value="">{tr('Ningún canal', 'No channel')}</option>
           {channels.map((id) => (
             <option key={id} value={id}>
               {project.channels[id]!.name}
@@ -339,7 +351,7 @@ function MidiControls({
           ))}
         </select>
       </label>
-      {on && source === '' && <p className="at-note">Sin canal, el modo MIDI no tiene notas a las que afinar.</p>}
+      {on && source === '' && <p className="at-note">{tr('Sin canal, el modo MIDI no tiene notas a las que afinar.', 'Without a channel, MIDI mode has no notes to tune to.')}</p>}
     </>
   );
 }
@@ -364,7 +376,7 @@ function PresetRow({ matchedId, onPick }: { matchedId: string | null; onPick: (i
           </button>
         ))}
       </div>
-      <p className="at-preset-why">{matched ? matched.why : 'Ajuste propio: no coincide con ningún preset.'}</p>
+      <p className="at-preset-why">{matched ? matched.why : tr('Ajuste propio: no coincide con ningún preset.', 'Custom setting: matches no preset.')}</p>
     </div>
   );
 }
@@ -388,8 +400,8 @@ function NoteKeyboard({
   const custom = isCustomMask(noteMask, scale);
   return (
     <div className="at-keys-row">
-      <span className="at-keys-label">Notas</span>
-      <div className="at-keys" role="group" aria-label="Notas a las que afina">
+      <span className="at-keys-label">{tr('Notas', 'Notes')}</span>
+      <div className="at-keys" role="group" aria-label={tr('Notas a las que afina', 'Notes it tunes to')}>
         {keys.map((k) => (
           <button
             key={k.pc}
@@ -402,7 +414,7 @@ function NoteKeyboard({
               !k.inScale ? 'is-out' : '',
             ].join(' ')}
             aria-pressed={k.active}
-            title={`${pitchClassName(k.pc)}${k.isRoot ? ' (tónica)' : ''}${k.inScale ? '' : ' · fuera de la escala'}`}
+            title={`${pitchClassName(k.pc)}${k.isRoot ? tr(' (tónica)', ' (root)') : ''}${k.inScale ? '' : tr(' · fuera de la escala', ' · out of scale')}`}
             onClick={() => onToggle(k.pc)}
           >
             {pitchClassName(k.pc)}
@@ -410,9 +422,9 @@ function NoteKeyboard({
         ))}
       </div>
       <button type="button" className="at-btn" disabled={noteMask === 0} onClick={onReset}>
-        Volver a la escala
+        {tr('Volver a la escala', 'Back to the scale')}
       </button>
-      {custom && <span className="at-note">Notas a mano</span>}
+      {custom && <span className="at-note">{tr('Notas a mano', 'Hand-picked notes')}</span>}
     </div>
   );
 }
@@ -485,7 +497,7 @@ function PitchGraph({ root, scale, noteMask, range }: { root: number; scale: num
         height={size.height}
         viewBox={`0 0 ${size.width} ${size.height}`}
         role="img"
-        aria-label="Tono en vivo: entrada, nota objetivo y salida"
+        aria-label={tr('Tono en vivo: entrada, nota objetivo y salida', 'Live pitch: input, target note and output')}
       >
         {rows.map((r) => (
           <g key={r.midi}>
@@ -514,9 +526,9 @@ function PitchGraph({ root, scale, noteMask, range }: { root: number; scale: num
         <path className="at-trace at-trace-output" d={tracePath(pts, 'output', view)} />
       </svg>
       <div className="at-legend">
-        <span className="at-legend-item is-input">Entrada</span>
-        <span className="at-legend-item is-target">Objetivo</span>
-        <span className="at-legend-item is-output">Salida</span>
+        <span className="at-legend-item is-input">{tr('Entrada', 'Input')}</span>
+        <span className="at-legend-item is-target">{tr('Objetivo', 'Target')}</span>
+        <span className="at-legend-item is-output">{tr('Salida', 'Output')}</span>
       </div>
     </div>
   );
@@ -546,7 +558,7 @@ function Tuner() {
         <circle className="at-dial-hub" cx={60} cy={68} r={3.5} />
       </svg>
       <div className="at-tuner-note">{reading ? reading.note : '—'}</div>
-      <div className="at-tuner-cents">{reading ? formatCents(reading.cents) : 'Sin voz'}</div>
+      <div className="at-tuner-cents">{reading ? formatCents(reading.cents) : tr('Sin voz', 'No voice')}</div>
     </div>
   );
 }
@@ -555,10 +567,10 @@ function LatencyChip({ hasMode }: { hasMode: boolean }) {
   const now = useLiveClock();
   void now; // repinta con el reloj: la latencia llega con los medidores.
   const info = latencyInfo(tuneHistory.latency, engineSampleRate(), hasMode);
-  if (!info) return <span className="at-latency is-unknown">Latencia: —</span>;
+  if (!info) return <span className="at-latency is-unknown">{tr('Latencia: —', 'Latency: —')}</span>;
   return (
-    <span className={`at-latency ${info.high ? 'is-high' : ''}`} title={info.hint ?? 'Retardo que mete el efecto'}>
-      Latencia {formatLatency(info.ms)}
+    <span className={`at-latency ${info.high ? 'is-high' : ''}`} title={info.hint ?? tr('Retardo que mete el efecto', 'Delay added by the effect')}>
+      {tr('Latencia', 'Latency')} {formatLatency(info.ms)}
       {info.hint && <span className="at-latency-hint">{info.hint}</span>}
     </span>
   );

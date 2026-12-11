@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { ProjectStore } from '@orbit/core';
+import { ProjectStore, tr } from '@orbit/core';
 
 // El callback real del TSX no necesita React ni DOM para comprobar su contrato.
 const source = readFileSync(new URL('../src/editors/mixer/Mixer.tsx', import.meta.url), 'utf8');
 const body = source.match(/const onToggleSend = useCallback\(\s*\(target: number\) => \{([\s\S]*?)\n {4}\},\s*\[selIndex\]/)?.[1];
 if (!body) throw new Error('No se encontró el manejador real de los envíos del mixer');
-const toggle = new Function('store', 'selIndex', 'target', 'SEND_DEFAULT', 'notifyBanner', body);
+// `tr` entra como parámetro: la etiqueta del historial del manejador va traducida.
+const run = new Function('store', 'selIndex', 'target', 'SEND_DEFAULT', 'notifyBanner', 'tr', body);
+const toggle = (...args: unknown[]) => run(...args, tr);
 
 it('Ctrl+clic y menú comparten el rechazo del ciclo y muestran la causa', () => {
   const store = new ProjectStore();

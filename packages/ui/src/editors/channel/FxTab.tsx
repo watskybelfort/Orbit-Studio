@@ -44,6 +44,7 @@ import { EffectMenu } from '../mixer/EffectMenu';
 import { isVoiceName } from '../mixer/effect-groups';
 import { insertEffectParams } from '../mixer/vocal-chain';
 import { ParamControl } from './ParamControl';
+import { channelParamLabel } from './param-labels';
 
 // Los efectos insertables, por familias y con buscador, son los del menú del
 // Mixer (`EffectMenu`, reglas en `mixer/effect-groups.ts`): mismo orden y
@@ -99,7 +100,7 @@ export function FxTab({ channel, mixer }: FxTabProps) {
       };
       store.dispatch(
         { type: 'setChannelEffect', channelId: channel.id, slotIndex, slot },
-        { label: `${EFFECT_LABELS[kind]} en "${channel.name}"` },
+        { label: tr(`${EFFECT_LABELS[kind]} en "${channel.name}"`, `${EFFECT_LABELS[kind]} on "${channel.name}"`) },
       );
       // El Autotune no se despliega en línea: su panel se abre desde el nombre.
       setExpanded(kind === 'autotune' ? null : slotIndex);
@@ -119,7 +120,7 @@ export function FxTab({ channel, mixer }: FxTabProps) {
       };
       store.dispatch(
         { type: 'setChannelEffect', channelId: channel.id, slotIndex, slot },
-        { label: `${plugin.name} en "${channel.name}"` },
+        { label: tr(`${plugin.name} en "${channel.name}"`, `${plugin.name} on "${channel.name}"`) },
       );
       setExpanded(slotIndex);
     },
@@ -132,9 +133,12 @@ export function FxTab({ channel, mixer }: FxTabProps) {
   return (
     <div className="chan-tab">
       <p className="chan-note">
-        Estos {CHANNEL_SLOTS} efectos son solo de <b>{channel.name}</b>: van antes de su pista de
-        mixer, así que no tocan a los demás canales que salgan por ahí. {used}/{CHANNEL_SLOTS} en
-        uso.
+        {tr(`Estos ${CHANNEL_SLOTS} efectos son solo de `, `These ${CHANNEL_SLOTS} effects belong only to `)}
+        <b>{channel.name}</b>
+        {tr(
+          `: van antes de su pista de mixer, así que no tocan a los demás canales que salgan por ahí. ${used}/${CHANNEL_SLOTS} en uso.`,
+          `: they come before its mixer track, so they don't touch the other channels routed there. ${used}/${CHANNEL_SLOTS} in use.`,
+        )}
       </p>
 
       <div className="chan-fx-list">
@@ -145,13 +149,13 @@ export function FxTab({ channel, mixer }: FxTabProps) {
                 <span className="chan-fx-index">{i + 1}</span>
                 <button
                   className="chan-fx-add"
-                  title="Insertar efecto en este canal"
+                  title={tr('Insertar efecto en este canal', 'Insert an effect on this channel')}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     setMenu({ slot: i, x: r.left, y: r.bottom + 2, anchor: e.currentTarget });
                   }}
                 >
-                  + Efecto
+                  {tr('+ Efecto', '+ Effect')}
                 </button>
               </div>
             );
@@ -163,7 +167,7 @@ export function FxTab({ channel, mixer }: FxTabProps) {
                 <span className="chan-fx-index">{i + 1}</span>
                 <button
                   className={`chan-fx-led${slot.enabled ? ' on' : ''}`}
-                  title={slot.enabled ? 'Poner en bypass' : 'Activar'}
+                  title={slot.enabled ? tr('Poner en bypass', 'Bypass') : tr('Activar', 'Enable')}
                   onClick={() =>
                     store.dispatch(
                       {
@@ -172,13 +176,13 @@ export function FxTab({ channel, mixer }: FxTabProps) {
                         slotIndex: i,
                         patch: { enabled: !slot.enabled },
                       },
-                      { label: `${slot.enabled ? 'Bypass' : 'Activar'} ${name}` },
+                      { label: `${slot.enabled ? 'Bypass' : tr('Activar', 'Enable')} ${name}` },
                     )
                   }
                 />
                 <button
                   className="chan-fx-name"
-                  title={slot.kind === 'autotune' ? 'Abrir el panel del Autotune' : 'Ver y tocar sus parámetros'}
+                  title={slot.kind === 'autotune' ? tr('Abrir el panel del Autotune', 'Open the Autotune panel') : tr('Ver y tocar sus parámetros', 'View and tweak its parameters')}
                   onClick={(e) => {
                     if (slot.kind === 'autotune') {
                       // El panel pide ~520 px: ventana flotante, no en línea.
@@ -213,11 +217,11 @@ export function FxTab({ channel, mixer }: FxTabProps) {
                 />
                 <button
                   className="chan-fx-del"
-                  title="Quitar efecto"
+                  title={tr('Quitar efecto', 'Remove effect')}
                   onClick={() => {
                     store.dispatch(
                       { type: 'setChannelEffect', channelId: channel.id, slotIndex: i, slot: null },
-                      { label: `Quitar ${name} de "${channel.name}"` },
+                      { label: tr(`Quitar ${name} de "${channel.name}"`, `Remove ${name} from "${channel.name}"`) },
                     );
                     if (expanded === i) setExpanded(null);
                     if (tunePanel?.slot === i) setTunePanel(null);
@@ -319,10 +323,12 @@ function ChannelEffectEditor({
         />
       )}
       {pluginMissing && (
-        <div className="chan-warn">Plugin no encontrado: {slot.pluginId ?? '(sin id)'}</div>
+        <div className="chan-warn">
+          {tr('Plugin no encontrado:', 'Plugin not found:')} {slot.pluginId ?? tr('(sin id)', '(no id)')}
+        </div>
       )}
       {specs.length === 0 && slot.kind !== 'compressor' && !pluginMissing && (
-        <div className="chan-warn">Sin parámetros.</div>
+        <div className="chan-warn">{tr('Sin parámetros.', 'No parameters.')}</div>
       )}
       <div className="chan-knobs">
         {specs.map((spec) => (
@@ -333,7 +339,7 @@ function ChannelEffectEditor({
             onChange={(v) =>
               store.dispatch(
                 { type: 'setChannelEffectParam', channelId, slotIndex, key: spec.key, value: v },
-                { mergeKey: `chfx:${channelId}:${slotIndex}:${spec.key}`, label: spec.label },
+                { mergeKey: `chfx:${channelId}:${slotIndex}:${spec.key}`, label: channelParamLabel(spec.label) },
               )
             }
             // Igual que en el mixer: un plugin declara sus rangos fuera del
@@ -365,7 +371,7 @@ function ChannelEffectEditor({
               );
             }}
           >
-            <option value={-1}>Ninguno</option>
+            <option value={-1}>{tr('Ninguno', 'None')}</option>
             {mixer.map((t, ti) =>
               ti === 0 ? null : (
                 <option key={t.id} value={ti}>

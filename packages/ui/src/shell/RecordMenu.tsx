@@ -19,7 +19,7 @@
  * solo se conectan a los stores.
  */
 
-import { detectionMayReplaceKey, projectKeyFromDetection, projectKeyLabel, type ProjectKey } from '@orbit/core';
+import { detectionMayReplaceKey, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
 import { harmonyFromNotes } from '@orbit/engine';
 import { setPlayMode, store } from '../state/app';
 import { useInputMonitorStore } from '../state/input-monitor';
@@ -93,11 +93,11 @@ export function RecordButton() {
   const plan = phase === 'idle' ? nextTakePlan() : null;
   const caption =
     phase === 'recording'
-      ? 'Grabando · clic en ● para parar'
+      ? tr('Grabando · clic en ● para parar', 'Recording · click ● to stop')
       : phase === 'countin'
-        ? 'Cuenta atrás · clic en ● para cancelar'
+        ? tr('Cuenta atrás · clic en ● para cancelar', 'Count-in · click ● to cancel')
         : phase === 'saving'
-          ? 'Guardando la toma…'
+          ? tr('Guardando la toma…', 'Saving the take…')
           : nextTakeCaption(plan);
   const modeText = RECORD_MODE_LABELS[mode];
 
@@ -130,15 +130,19 @@ export function RecordButton() {
   };
 
   const recLabel =
-    phase === 'recording' ? 'Detener la grabación' : phase === 'countin' ? 'Cancelar la cuenta atrás' : `Grabar: ${modeText.label}`;
+    phase === 'recording'
+      ? tr('Detener la grabación', 'Stop recording')
+      : phase === 'countin'
+        ? tr('Cancelar la cuenta atrás', 'Cancel the count-in')
+        : tr(`Grabar: ${modeText.label}`, `Record: ${modeText.label}`);
   const recTitle = error
-    ? `Grabación: ${error}`
+    ? tr(`Grabación: ${error}`, `Recording: ${error}`)
     : phase === 'idle'
-      ? `Grabar (Alt+R) · ${modeText.label}${mode === 'toma' && selection ? ', sobre la selección' : ''} · ${countInLabel(countInBars)}${playing ? ' · rodando: entra en vivo' : ''}`
+      ? `${tr('Grabar', 'Record')} (Alt+R) · ${modeText.label}${mode === 'toma' && selection ? tr(', sobre la selección', ', over the selection') : ''} · ${countInLabel(countInBars)}${playing ? tr(' · rodando: entra en vivo', ' · playing: punches in live') : ''}`
       : recLabel;
 
   return (
-    <div className="rec-split" role="group" aria-label="Grabar">
+    <div className="rec-split" role="group" aria-label={tr('Grabar', 'Record')}>
       <div className="rec-split__buttons">
         <button
           className={`tbtn rec rec-split__main${phase === 'recording' ? ' active' : ''}${phase === 'countin' ? ' rec-live' : ''}`}
@@ -154,15 +158,15 @@ export function RecordButton() {
         <MenuButton
           className="tbtn rec-split__arrow"
           items={items}
-          title="Modo de grabación, cuenta atrás, clic y otros grabadores"
-          aria-label="Opciones de grabación"
+          title={tr('Modo de grabación, cuenta atrás, clic y otros grabadores', 'Record mode, count-in, click and other recorders')}
+          aria-label={tr('Opciones de grabación', 'Recording options')}
         >
           ▾
         </MenuButton>
       </div>
       <span
         className="rec-split__caption"
-        title={plan?.warning ?? (plan?.target ? `La toma cae en «${plan.target.trackName}»` : caption)}
+        title={plan?.warning ?? (plan?.target ? tr(`La toma cae en «${plan.target.trackName}»`, `The take lands on “${plan.target.trackName}”`) : caption)}
       >
         {caption}
       </span>
@@ -171,7 +175,10 @@ export function RecordButton() {
       {plan?.warning && (
         <button
           className="tbtn rec-split__chip"
-          title={`${plan.warning} (cambia el modo de grabar a «${RECORD_MODE_LABELS.cursor.label}»)`}
+          title={tr(
+            `${plan.warning} (cambia el modo de grabar a «${RECORD_MODE_LABELS.cursor.label}»)`,
+            `${plan.warning} (switches the record mode to “${RECORD_MODE_LABELS.cursor.label}”)`,
+          )}
           onClick={() => setRecordMode('cursor')}
         >
           {RECORD_MODE_LABELS.cursor.label}
@@ -180,17 +187,17 @@ export function RecordButton() {
       {/* Los grabadores de MIDI y de perillas viven en el menú; armados se
           ven aquí, para no grabar sin saberlo (clic: desarmar). */}
       {midiArmed && (
-        <button className="tbtn active rec-split__chip" title="Grabación MIDI armada · clic para desarmar" onClick={toggleMidiArmed}>
+        <button className="tbtn active rec-split__chip" title={tr('Grabación MIDI armada · clic para desarmar', 'MIDI recording armed · click to disarm')} onClick={toggleMidiArmed}>
           MIDI
         </button>
       )}
       {paramArmed && (
         <button
           className={`tbtn active rec-split__chip${paramRecording ? ' rec-live' : ''}`}
-          title="Grabación de perillas armada · clic para desarmar"
+          title={tr('Grabación de perillas armada · clic para desarmar', 'Knob recording armed · click to disarm')}
           onClick={toggleParamRecordArmed}
         >
-          Perillas
+          {tr('Perillas', 'Knobs')}
         </button>
       )}
     </div>
@@ -200,7 +207,7 @@ export function RecordButton() {
 // ── Tonalidad del tema ──────────────────────────────────────────────────────
 
 function setKey(key: ProjectKey | null): void {
-  const label = key ? `Tonalidad: ${projectKeyLabel(key)}` : 'Quitar la tonalidad';
+  const label = key ? tr(`Tonalidad: ${projectKeyLabel(key)}`, `Key: ${projectKeyLabel(key)}`) : tr('Quitar la tonalidad', 'Clear the key');
   store.dispatch({ type: 'setProjectKey', key }, { label });
 }
 
@@ -212,27 +219,30 @@ export async function detectProjectKey(): Promise<void> {
   const project = store.project;
   const harmony = harmonyFromNotes(project);
   if (!harmony?.key) {
-    toast({ text: 'No hay notas MIDI sonando en el arreglo: no hay de dónde sacar la tonalidad.', kind: 'warning' });
+    toast({ text: tr('No hay notas MIDI sonando en el arreglo: no hay de dónde sacar la tonalidad.', 'No MIDI notes are playing in the arrangement: there is nothing to read the key from.'), kind: 'warning' });
     return;
   }
   const detected = projectKeyFromDetection(harmony.key.root, harmony.key.mode, 'midi', harmony.key.confidence);
   const decision = keyDetectionDecision(project.key, detected, detectionMayReplaceKey);
   const label = projectKeyLabel(detected);
   if (decision === 'igual') {
-    toast({ text: `El tema ya está en ${label}.`, kind: 'info' });
+    toast({ text: tr(`El tema ya está en ${label}.`, `The song is already in ${label}.`), kind: 'info' });
     return;
   }
   if (decision === 'preguntar' && project.key) {
     const sure = Math.round((detected.confidence ?? 0) * 100);
     const ok = await askYesNo({
-      title: 'Cambiar la tonalidad del tema',
-      body: `Ahora es ${projectKeyLabel(project.key)}${project.key.source === 'manual' ? ', elegida a mano' : ''}. Las notas apuntan a ${label} (seguridad ${sure} %). El afinador y «Cuadrar al proyecto» usarán la nueva.`,
-      confirmLabel: `Cambiar a ${label}`,
+      title: tr('Cambiar la tonalidad del tema', 'Change the song key'),
+      body: tr(
+        `Ahora es ${projectKeyLabel(project.key)}${project.key.source === 'manual' ? ', elegida a mano' : ''}. Las notas apuntan a ${label} (seguridad ${sure} %). El afinador y «Cuadrar al proyecto» usarán la nueva.`,
+        `It is now ${projectKeyLabel(project.key)}${project.key.source === 'manual' ? ', picked by hand' : ''}. The notes point to ${label} (confidence ${sure} %). The tuner and “Fit to project” will use the new one.`,
+      ),
+      confirmLabel: tr(`Cambiar a ${label}`, `Change to ${label}`),
     });
     if (!ok) return;
   }
   setKey(detected);
-  toastWithUndo(`Tonalidad del tema: ${label}.`, lastLocalUndo(store));
+  toastWithUndo(tr(`Tonalidad del tema: ${label}.`, `Song key: ${label}.`), lastLocalUndo(store));
 }
 
 /**
@@ -243,9 +253,9 @@ export async function detectProjectKey(): Promise<void> {
 export async function readProjectKeyFromBeat(): Promise<void> {
   try {
     const reading = await readBeatKey();
-    if (!reading.key) toast({ text: 'El beat no dejó clara la tonalidad: elígela en la lista.', kind: 'info' });
+    if (!reading.key) toast({ text: tr('El beat no dejó clara la tonalidad: elígela en la lista.', 'The beat did not make the key clear: pick it from the list.'), kind: 'info' });
   } catch (e: unknown) {
-    toast({ text: e instanceof Error ? e.message : 'No se pudo leer el beat.', kind: 'warning' });
+    toast({ text: e instanceof Error ? e.message : tr('No se pudo leer el beat.', 'Could not read the beat.'), kind: 'warning' });
   }
 }
 
@@ -256,8 +266,8 @@ export function KeySelector() {
     <MenuButton
       className="tbtn key-select"
       items={() => keyMenuItems(store.project.key, { set: setKey, detect: () => void detectProjectKey(), readBeat: () => void readProjectKeyFromBeat() })}
-      title="Tonalidad del tema: la usan el afinador («Afinar al tema») y «Cuadrar al proyecto»"
-      aria-label={`Tonalidad del tema: ${keyButtonLabel(key)}`}
+      title={tr('Tonalidad del tema: la usan el afinador («Afinar al tema») y «Cuadrar al proyecto»', 'Song key: used by the tuner (“Tune to the song”) and “Fit to project”')}
+      aria-label={tr(`Tonalidad del tema: ${keyButtonLabel(key)}`, `Song key: ${keyButtonLabel(key)}`)}
     >
       <span className="key-select__label">{keyButtonLabel(key)}</span>
     </MenuButton>

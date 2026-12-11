@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import type { ParamRef } from '@orbit/core';
+import { tr, type ParamRef } from '@orbit/core';
 import { touchParam } from '../state/param-touch';
 import { capturePointer } from './pointer';
 import { ParamMenu } from './ParamMenu';
@@ -143,7 +143,7 @@ export function Knob({
   const shown = format ? format(value) : `${round3(value)}${unit ? ` ${unit}` : ''}`;
   const r = size / 2 - 3;
 
-  const hint = paramRef ? ' · clic derecho: automatización / LFO' : '';
+  const hint = paramRef ? tr(' · clic derecho: automatización / LFO', ' · right-click: automation / LFO') : '';
 
   return (
     <div

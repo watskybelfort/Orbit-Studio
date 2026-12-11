@@ -110,6 +110,7 @@ const SCALE_NAMES_EN: Readonly<Record<string, string>> = {
   'Pent. menor': 'Minor pent.',
   'Pent. mayor': 'Major pent.',
   'Blues': 'Blues',
+  'Cromática': 'Chromatic',
 };
 
 export function scaleLabel(name: string): string {

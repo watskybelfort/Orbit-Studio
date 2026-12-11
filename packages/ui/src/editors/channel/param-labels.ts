@@ -13,7 +13,7 @@
  * inglés con la tabla de abajo. La etiqueta de core no cambia: es un dato.
  */
 
-import { getLocale } from '@orbit/core';
+import { getLocale, scaleLabel } from '@orbit/core';
 import { TRANSLATED_TERMS } from '../../shell/glossary';
 
 /** Etiquetas de core escritas en español → su nombre en inglés. */
@@ -30,6 +30,22 @@ const EN_LABELS: Readonly<Record<string, string>> = {
   Filtro: 'Filter',
   Graves: 'Bass',
   Agudos: 'Treble',
+  // Orbit Autotune
+  Tónica: 'Root',
+  Escala: 'Scale',
+  Velocidad: 'Speed',
+  Cantidad: 'Amount',
+  Naturalidad: 'Humanize',
+  'Vibrato natural': 'Natural vibrato',
+  'Vibrato añadido': 'Added vibrato',
+  'Velocidad vibrato': 'Vibrato rate',
+  Transponer: 'Transpose',
+  Formante: 'Formant',
+  'Conservar formantes': 'Preserve formants',
+  Notas: 'Notes',
+  Voz: 'Voice',
+  Detección: 'Tracking',
+  'Modo MIDI': 'MIDI mode',
 };
 
 /** Opciones de selector que core escribe en español → inglés. */
@@ -38,6 +54,14 @@ const EN_OPTIONS: Readonly<Record<string, string>> = {
   Nivel: 'Level',
   Seno: 'Sine',
   Cuad: 'Square',
+  Formantes: 'Formants',
+  Directo: 'Direct',
+  Sí: 'Yes',
+  // Rango de voz del Autotune
+  Aguda: 'High',
+  Media: 'Medium',
+  Grave: 'Low',
+  Instrumento: 'Instrument',
 };
 
 /** La etiqueta traducida si el glosario la traduce; si no, la misma. */
@@ -55,7 +79,11 @@ export function channelParamTooltip(label: string): string | undefined {
   return shown === label ? undefined : `${shown} (${label})`;
 }
 
-/** Texto visible de una opción de selector (el valor sigue siendo el índice). */
+/**
+ * Texto visible de una opción de selector (el valor sigue siendo el índice).
+ * Los nombres de escala (selector del Autotune) los traduce core con
+ * `scaleLabel`: son claves y se quedan en español en el dato.
+ */
 export function channelParamOption(option: string): string {
-  return getLocale() === 'en' ? (EN_OPTIONS[option] ?? option) : option;
+  return getLocale() === 'en' ? (EN_OPTIONS[option] ?? scaleLabel(option)) : option;
 }

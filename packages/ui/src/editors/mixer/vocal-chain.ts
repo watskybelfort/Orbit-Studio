@@ -36,10 +36,12 @@ import {
   defaultEffectParams,
   findAutotunePreset,
   firstFreeSlot,
+  scaleLabel,
   type Command,
   type EffectKind,
   type EffectSlot,
   type MixerTrack,
+  tr,
   type Project,
 } from '@orbit/core';
 
@@ -47,7 +49,7 @@ export type VocalStyle = 'trap' | 'reggaeton' | 'boombap';
 
 export const VOCAL_STYLES: readonly { id: VocalStyle; label: string }[] = [
   { id: 'trap', label: 'Trap' },
-  { id: 'reggaeton', label: 'Reggaetón' },
+  { id: 'reggaeton', label: tr('Reggaetón', 'Reggaeton') },
   { id: 'boombap', label: 'Boom bap' },
 ];
 
@@ -106,7 +108,7 @@ export interface VocalChainPlan {
 }
 
 /** Lo que se dice cuando el tema aún no tiene tonalidad. */
-export const UNKNOWN_KEY_LABEL = 'la tonalidad del tema';
+export const UNKNOWN_KEY_LABEL = tr('la tonalidad del tema', 'the song key');
 
 /**
  * Tónica y escala del Autotune a partir de la tonalidad del proyecto.
@@ -121,7 +123,7 @@ export function autotuneKeyOf(project: Pick<Project, 'key'>): { root: number; sc
   // `setProjectKey` para llevar los Autotune del mixer a la tonalidad nueva.
   const { root, scale } = autotuneKeyParams(project.key);
   const fromProject = !!project.key;
-  const label = fromProject ? `${KEY_ROOT_NAMES[root]} ${AUTOTUNE_SCALES[scale]!.toLowerCase()}` : UNKNOWN_KEY_LABEL;
+  const label = fromProject ? `${KEY_ROOT_NAMES[root]} ${scaleLabel(AUTOTUNE_SCALES[scale]!).toLowerCase()}` : UNKNOWN_KEY_LABEL;
   return { root, scale, label, fromProject };
 }
 
@@ -161,47 +163,47 @@ export function vocalChainPlan(style: VocalStyle, project: Pick<Project, 'key'>)
   switch (style) {
     case 'trap':
       items = [
-        tune(`afinación dura a ${key.label}, el salto de nota a nota del trap`),
-        item('eq', 'Limpia graves bajo 100 Hz, quita caja en 250 Hz y da presencia en 3 kHz', {
+        tune(tr(`afinación dura a ${key.label}, el salto de nota a nota del trap`, `hard tuning to ${key.label}, the note-to-note jump of trap`)),
+        item('eq', tr('Limpia graves bajo 100 Hz, quita caja en 250 Hz y da presencia en 3 kHz', 'Cleans lows below 100 Hz, removes boxiness at 250 Hz and adds presence at 3 kHz'), {
           hpFreq: 100, lowGain: -2.5, lowFreq: 250, midGain: 3, midFreq: 3200, midQ: 0.9, highGain: 2.5, highFreq: 11000,
         }),
-        item('compressor', 'Compresión firme (4:1): la voz siempre delante', {
+        item('compressor', tr('Compresión firme (4:1): la voz siempre delante', 'Firm compression (4:1): the vocal always up front'), {
           threshold: -20, ratio: 4, attack: 0.005, release: 0.1, knee: 6, makeup: 5,
         }),
-        item('delay', 'Delay a 1/4, corto y filtrado, para rellenar entre frases', {
+        item('delay', tr('Delay a 1/4, corto y filtrado, para rellenar entre frases', '1/4 delay, short and filtered, to fill between phrases'), {
           time: 5, feedback: 0.25, pingpong: 1, filter: 3200,
         }, 0.14),
-        item('reverb', 'Reverb pequeña: espacio sin alejar la voz', { size: 0.45, damp: 0.55, width: 1, predelay: 0.025 }, 0.12),
+        item('reverb', tr('Reverb pequeña: espacio sin alejar la voz', 'Small reverb: space without pushing the vocal back'), { size: 0.45, damp: 0.55, width: 1, predelay: 0.025 }, 0.12),
       ];
       break;
     case 'reggaeton':
       items = [
-        tune(`afinación rápida a ${key.label}, sin sonar robótica`),
-        item('eq', 'Graves fuera bajo 110 Hz, brillo en 4 kHz y aire arriba', {
+        tune(tr(`afinación rápida a ${key.label}, sin sonar robótica`, `fast tuning to ${key.label}, without sounding robotic`)),
+        item('eq', tr('Graves fuera bajo 110 Hz, brillo en 4 kHz y aire arriba', 'Lows out below 110 Hz, brightness at 4 kHz and air on top'), {
           hpFreq: 110, lowGain: -2, lowFreq: 300, midGain: 2.5, midFreq: 4000, midQ: 0.8, highGain: 3.5, highFreq: 12000,
         }),
-        item('compressor', 'Compresión media (3:1), ataque rápido', {
+        item('compressor', tr('Compresión media (3:1), ataque rápido', 'Medium compression (3:1), fast attack'), {
           threshold: -18, ratio: 3, attack: 0.004, release: 0.12, knee: 6, makeup: 4,
         }),
-        item('delay', 'Delay a 1/8 con puntillo, el rebote del perreo', {
+        item('delay', tr('Delay a 1/8 con puntillo, el rebote del perreo', 'Dotted 1/8 delay, the perreo bounce'), {
           time: 4, feedback: 0.3, pingpong: 1, filter: 4000,
         }, 0.16),
-        item('reverb', 'Reverb media y brillante', { size: 0.6, damp: 0.4, width: 1, predelay: 0.03 }, 0.18),
+        item('reverb', tr('Reverb media y brillante', 'Medium, bright reverb'), { size: 0.6, damp: 0.4, width: 1, predelay: 0.03 }, 0.18),
       ];
       break;
     case 'boombap':
       items = [
-        tune(`afinación suave y parcial a ${key.label}, la voz sigue sonando a voz`),
-        item('eq', 'Cuerpo en los medios y sin exceso de brillo', {
+        tune(tr(`afinación suave y parcial a ${key.label}, la voz sigue sonando a voz`, `soft, partial tuning to ${key.label}, the vocal still sounds like a voice`)),
+        item('eq', tr('Cuerpo en los medios y sin exceso de brillo', 'Body in the mids without too much brightness'), {
           hpFreq: 80, lowGain: 1, lowFreq: 200, midGain: 2, midFreq: 1800, midQ: 1, highGain: 0.5, highFreq: 9000,
         }),
-        item('compressor', 'Compresión con pegada (4:1), ataque algo más lento', {
+        item('compressor', tr('Compresión con pegada (4:1), ataque algo más lento', 'Punchy compression (4:1), slightly slower attack'), {
           threshold: -19, ratio: 4, attack: 0.012, release: 0.15, knee: 4, makeup: 4,
         }),
-        item('distortion', 'Saturación suave: el grano de una cadena analógica', {
+        item('distortion', tr('Saturación suave: el grano de una cadena analógica', 'Gentle saturation: the grain of an analog chain'), {
           drive: 0.25, tone: 4500, mode: 0, output: 1,
         }, 0.3),
-        item('reverb', 'Casi sin cola: la voz seca, delante del loop', { size: 0.35, damp: 0.6, width: 0.8, predelay: 0.015 }, 0.08),
+        item('reverb', tr('Casi sin cola: la voz seca, delante del loop', 'Almost no tail: a dry vocal, in front of the loop'), { size: 0.35, damp: 0.6, width: 0.8, predelay: 0.015 }, 0.08),
       ];
       break;
   }
@@ -261,7 +263,10 @@ export function vocalChainCommand(
   const prints = vocalChainPrints(plan, track, opts);
   if (free.length < vocalChainInsertsNeeded(plan, track, opts)) return null;
   const style = VOCAL_STYLES.find((s) => s.id === plan.style)?.label ?? plan.style;
-  const label = `Cadena vocal ${style} en «${track.name}»${prints ? ' (autotune impreso)' : ''}`;
+  const label = tr(
+    `Cadena vocal ${style} en «${track.name}»${prints ? ' (autotune impreso)' : ''}`,
+    `${style} vocal chain on “${track.name}”${prints ? ' (printed autotune)' : ''}`,
+  );
   const commands: Command[] = [];
   let next = 0;
   for (const it of plan.items) {

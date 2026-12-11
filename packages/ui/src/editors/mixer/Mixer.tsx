@@ -42,7 +42,9 @@ import {
   resolveSend,
   sendIsShaped,
   gainToDb,
+  getLocale,
   newId,
+  tr,
   type EffectKind,
   type EffectSlot,
   type MixerTrack,
@@ -76,6 +78,8 @@ import {
 } from './vocal-chain';
 import {
   INPUT_SECTION_LABEL,
+  MOVE_TO_INPUT_LABEL,
+  MOVE_TO_INSERTS_LABEL,
   PRINTED_BADGE,
   chainSlots,
   moveSlotLabel,
@@ -97,6 +101,7 @@ import { Fader } from '../../widgets/Fader';
 import { Knob } from '../../widgets/Knob';
 import { LevelMeter } from '../../widgets/LevelMeter';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { channelParamLabel, channelParamOption } from '../channel/param-labels';
 import './mixer.css';
 
 // Los efectos insertables, por familias y con buscador, los pinta `EffectMenu`
@@ -113,10 +118,22 @@ function formatPan(v: number): string {
   return p < 0 ? `${-p}L` : `${p}R`;
 }
 
+/** Etiqueta de una perilla: en español la de core tal cual; en inglés, traducida. */
+function paramLabel(label: string): string {
+  return getLocale() === 'en' ? channelParamLabel(label) : label;
+}
+
+/** De dónde sale el nombre derivado de un insert, para su tooltip. */
+function derivedFromLabel(from: NonNullable<InsertIdentity['from']>): string {
+  if (from === 'carril') return tr('carril de la Playlist', 'Playlist lane');
+  if (from === 'canal') return tr('canal', 'channel');
+  return tr('carpeta', 'folder');
+}
+
 function formatParam(spec: ParamSpec, v: number): string {
   if (spec.options) {
     const i = Math.min(spec.options.length - 1, Math.max(0, Math.round(v)));
-    return spec.options[i] ?? '';
+    return channelParamOption(spec.options[i] ?? '');
   }
   if (spec.unit === 'Hz') return v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`;
   if (spec.unit === 's') return v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`;
@@ -198,8 +215,11 @@ function MasterLoudness() {
       className={`strip-lufs${stale ? ' stale' : ''}`}
       title={
         stale
-          ? 'LUFS del master — en pausa: hay un espectro de otra pista abierto (el tap del kernel solo puede mirar una pista a la vez)'
-          : 'LUFS integrado del master en vivo — objetivo de streaming: -14 LUFS'
+          ? tr(
+              'LUFS del master — en pausa: hay un espectro de otra pista abierto (el tap del kernel solo puede mirar una pista a la vez)',
+              'Master LUFS — paused: another track has a spectrum open (the kernel tap can only watch one track at a time)',
+            )
+          : tr('LUFS integrado del master en vivo — objetivo de streaming: -14 LUFS', 'Live integrated master LUFS — streaming target: -14 LUFS')
       }
     >
       <span className={`strip-lufs-val${over ? ' hot' : ''}`}>
@@ -220,8 +240,11 @@ function StripName({ index, name, derivedFrom }: { index: number; name: string; 
         className="strip-name"
         title={
           derivedFrom
-            ? `${name}: el nombre de lo que entra por aquí (${derivedFrom}). Doble clic: ponerle uno propio`
-            : `${name} (doble clic: renombrar)`
+            ? tr(
+                `${name}: el nombre de lo que entra por aquí (${derivedFrom}). Doble clic: ponerle uno propio`,
+                `${name}: the name of what comes in here (${derivedFrom}). Double-click: give it its own`,
+              )
+            : tr(`${name} (doble clic: renombrar)`, `${name} (double-click: rename)`)
         }
         onDoubleClick={() => {
           cancelled.current = false;
@@ -255,7 +278,7 @@ function StripName({ index, name, derivedFrom }: { index: number; name: string; 
         if (trimmed && trimmed !== name) {
           store.dispatch(
             { type: 'patchMixerTrack', trackIndex: index, patch: { name: trimmed } },
-            { label: `Renombrar pista → "${trimmed}"` },
+            { label: tr(`Renombrar pista → "${trimmed}"`, `Rename track → "${trimmed}"`) },
           );
         }
       }}
@@ -305,7 +328,7 @@ function Strip({
     (volume: number) => {
       store.dispatch(
         { type: 'patchMixerTrack', trackIndex: index, patch: { volume } },
-        { mergeKey: `mixer:${index}:vol`, label: 'Volumen' },
+        { mergeKey: `mixer:${index}:vol`, label: tr('Volumen', 'Volume') },
       );
     },
     [index],
@@ -340,7 +363,7 @@ function Strip({
       <label
         className="strip-color"
         style={{ background: identity.color || track.color }}
-        title="Color de pista (clic para cambiar)"
+        title={tr('Color de pista (clic para cambiar)', 'Track color (click to change)')}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
@@ -351,7 +374,7 @@ function Strip({
           onChange={(e) =>
             store.dispatch(
               { type: 'patchMixerTrack', trackIndex: index, patch: { color: e.target.value } },
-              { mergeKey: `mixer:${index}:color`, label: 'Color de pista' },
+              { mergeKey: `mixer:${index}:color`, label: tr('Color de pista', 'Track color') },
             )
           }
         />
@@ -360,7 +383,7 @@ function Strip({
       <StripName
         index={index}
         name={identity.name}
-        derivedFrom={identity.derived ? identity.from : undefined}
+        derivedFrom={identity.derived && identity.from ? derivedFromLabel(identity.from) : undefined}
       />
       {(() => {
         const badge = printedBadge(track);
@@ -374,7 +397,7 @@ function Strip({
         <div
           className="strip-bus"
           style={{ borderColor: busOf.color }}
-          title={`Bus de la carpeta "${busOf.name}" del Channel Rack`}
+          title={tr(`Bus de la carpeta "${busOf.name}" del Channel Rack`, `Bus of the "${busOf.name}" folder in the Channel Rack`)}
         >
           {busOf.name}
         </div>
@@ -383,7 +406,7 @@ function Strip({
         <div
           className="strip-bus strip-source"
           style={{ borderColor: sources[0]!.color }}
-          title={`Entra el audio de: ${sources.map((s) => s.name).join(', ')} (Playlist)`}
+          title={tr(`Entra el audio de: ${sources.map((s) => s.name).join(', ')} (Playlist)`, `Audio coming in from: ${sources.map((s) => s.name).join(', ')} (Playlist)`)}
         >
           ← {sources[0]!.name}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
         </div>
@@ -417,7 +440,7 @@ function Strip({
             e.stopPropagation();
             store.dispatch(
               { type: 'patchMixerTrack', trackIndex: index, patch: { mute: !track.mute } },
-              { label: track.mute ? 'Quitar mute' : 'Mute' },
+              { label: track.mute ? tr('Quitar mute', 'Unmute') : 'Mute' },
             );
           }}
         >
@@ -430,7 +453,7 @@ function Strip({
             e.stopPropagation();
             store.dispatch(
               { type: 'patchMixerTrack', trackIndex: index, patch: { solo: !track.solo } },
-              { label: track.solo ? 'Quitar solo' : 'Solo' },
+              { label: track.solo ? tr('Quitar solo', 'Unsolo') : 'Solo' },
             );
           }}
         >
@@ -439,13 +462,13 @@ function Strip({
       </div>
       <div className="strip-route">
         {isRouteTarget ? (
-          <span className="strip-route-arrow" title="La pista seleccionada desemboca aquí">
+          <span className="strip-route-arrow" title={tr('La pista seleccionada desemboca aquí', 'The selected track routes into here')}>
             ▶
           </span>
         ) : showDot ? (
           <span
             className={`strip-route-dot${sendActive ? ' active' : ''}`}
-            title="Ctrl+clic: alternar send desde la pista seleccionada"
+            title={tr('Ctrl+clic: alternar send desde la pista seleccionada', 'Ctrl+click: toggle a send from the selected track')}
           />
         ) : null}
       </div>
@@ -656,7 +679,7 @@ function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slotIndex: 
       } else if (!owns) {
         ctx.fillStyle = dim;
         ctx.font = `9px ${css.fontFamily}`;
-        ctx.fillText('En pausa — Orbit Scope u otra pista tiene el tap', 6, h / 2);
+        ctx.fillText(tr('En pausa — Orbit Scope u otra pista tiene el tap', 'Paused — Orbit Scope or another track has the tap'), 6, h / 2);
       }
 
       // ── Curva de respuesta del EQ (±18 dB, línea de 0 dB al centro) ──
@@ -792,7 +815,7 @@ function TrackSpectrum({ trackIndex }: { trackIndex: number }) {
       } else if (!owns) {
         ctx.fillStyle = dim;
         ctx.font = `9px ${css.fontFamily}`;
-        ctx.fillText('En pausa — el Orbit Scope tiene el tap abierto', 6, h / 2);
+        ctx.fillText(tr('En pausa — el Orbit Scope tiene el tap abierto', 'Paused — the Orbit Scope has the tap open'), 6, h / 2);
       }
     };
     raf = requestAnimationFrame(drawLoop);
@@ -855,10 +878,12 @@ function EffectEditor({
         />
       )}
       {pluginMissing && (
-        <div className="fx-warn">Plugin no encontrado: {slot.pluginId ?? '(sin id)'}</div>
+        <div className="fx-warn">
+          {tr('Plugin no encontrado:', 'Plugin not found:')} {slot.pluginId ?? tr('(sin id)', '(no id)')}
+        </div>
       )}
       {specs.length === 0 && slot.kind !== 'compressor' && !pluginMissing && (
-        <div className="fx-empty">Sin parámetros.</div>
+        <div className="fx-empty">{tr('Sin parámetros.', 'No parameters.')}</div>
       )}
       {specs.map((spec) =>
         spec.options ? (
@@ -872,17 +897,17 @@ function EffectEditor({
               onChange={(e) =>
                 store.dispatch(
                   slotParamCommand(chain, trackIndex, slotIndex, spec.key, Number(e.target.value)),
-                  { label: `Efecto: ${spec.label}` },
+                  { label: tr(`Efecto: ${paramLabel(spec.label)}`, `Effect: ${paramLabel(spec.label)}`) },
                 )
               }
             >
               {spec.options.map((opt, oi) => (
                 <option key={opt} value={oi}>
-                  {opt}
+                  {channelParamOption(opt)}
                 </option>
               ))}
             </select>
-            <span className="knob-label">{spec.label}</span>
+            <span className="knob-label">{paramLabel(spec.label)}</span>
           </div>
         ) : (
           <Knob
@@ -892,13 +917,13 @@ function EffectEditor({
             max={spec.max}
             defaultValue={spec.default}
             curve={spec.curve}
-            label={spec.label}
+            label={paramLabel(spec.label)}
             size={30}
             format={(v) => formatParam(spec, v)}
             onChange={(v) =>
               store.dispatch(
                 slotParamCommand(chain, trackIndex, slotIndex, spec.key, v),
-                { mergeKey: slotMergeKey(chain, trackIndex, slotIndex, spec.key), label: spec.label },
+                { mergeKey: slotMergeKey(chain, trackIndex, slotIndex, spec.key), label: paramLabel(spec.label) },
               )
             }
             // Los plugins JS declaran sus rangos fuera del registro de params:
@@ -931,7 +956,7 @@ function EffectEditor({
               );
             }}
           >
-            <option value={-1}>Ninguno</option>
+            <option value={-1}>{tr('Ninguno', 'None')}</option>
             {mixer.map((t, ti) =>
               ti === 0 ? null : (
                 <option key={t.id} value={ti}>
@@ -1036,7 +1061,10 @@ function ChainPanel({
         params: insertEffectParams(kind, store.project),
       };
       store.dispatch(setSlotCommand(chain, trackIndex, slotIndex, slot), {
-        label: `${chain === 'input' ? 'Efecto de entrada' : 'Insertar'} ${EFFECT_LABELS[kind]}`,
+        label:
+          chain === 'input'
+            ? tr(`Efecto de entrada ${EFFECT_LABELS[kind]}`, `Input effect ${EFFECT_LABELS[kind]}`)
+            : tr(`Insertar ${EFFECT_LABELS[kind]}`, `Insert ${EFFECT_LABELS[kind]}`),
       });
       // El Autotune tiene su panel aparte (se abre con su nombre); el resto
       // despliega sus perillas al entrar.
@@ -1059,7 +1087,7 @@ function ChainPanel({
       };
       store.dispatch(
         { type: 'setEffect', trackIndex, slotIndex, slot },
-        { label: `Insertar ${plugin.name}` },
+        { label: tr(`Insertar ${plugin.name}`, `Insert ${plugin.name}`) },
       );
       setExpanded({ chain: 'insert', slot: slotIndex });
     },
@@ -1080,17 +1108,23 @@ function ChainPanel({
     readBeatKey().then(
       (r) => setBeatRead(r.key ? null : { status: 'nada' }),
       (err: unknown) =>
-        setBeatRead({ status: 'error', text: err instanceof Error ? err.message : 'No se pudo leer el beat.' }),
+        setBeatRead({ status: 'error', text: err instanceof Error ? err.message : tr('No se pudo leer el beat.', 'Could not read the beat.') }),
     );
   }, []);
   const applyVocalChain = useCallback(() => {
     const target = { slots: track.slots, inputSlots: track.inputSlots, name: identity.name };
     const command = vocalChainCommand(vocalPlan, target, trackIndex, newId, { print: vocalPrint });
     if (!command) {
-      toast({ text: `No caben: la cadena vocal necesita ${vocalNeeds} inserts libres.`, kind: 'warning' });
+      toast({
+        text: tr(
+          `No caben: la cadena vocal necesita ${vocalNeeds} inserts libres.`,
+          `Not enough room: the vocal chain needs ${vocalNeeds} free inserts.`,
+        ),
+        kind: 'warning',
+      });
       return;
     }
-    const label = command.type === 'batch' ? command.label : 'Cadena vocal';
+    const label = command.type === 'batch' ? command.label : tr('Cadena vocal', 'Vocal chain');
     store.dispatch(command, { label });
     // «Cadena vocal Trap en «Voz» · Deshacer»: un paso de undo, a mano.
     toastWithUndo(`${label}.`, lastLocalUndo(store), `vocal-chain:${trackIndex}`);
@@ -1104,7 +1138,7 @@ function ChainPanel({
         <div key={`${chain}-empty-${i}`} className={`fx-slot empty${chain === 'input' ? ' input' : ''}`}>
           <button
             className="fx-add"
-            title={chain === 'input' ? 'Efecto de entrada (se graba con él)' : 'Insertar efecto'}
+            title={chain === 'input' ? tr('Efecto de entrada (se graba con él)', 'Input effect (recorded with it)') : tr('Insertar efecto', 'Insert effect')}
             onClick={(e) => {
               // Se pide debajo del botón; meterlo dentro del viewport de
               // la ventana que toque ya lo hace MenuPortal midiéndolo.
@@ -1129,16 +1163,16 @@ function ChainPanel({
         <div className={`fx-row${slot.enabled ? '' : ' off'}`} onContextMenu={trackIndex > 0 ? openMenu : undefined}>
           <button
             className={`fx-led${slot.enabled ? ' on' : ''}`}
-            title={slot.enabled ? 'Apagar' : 'Encender'}
+            title={slot.enabled ? tr('Apagar', 'Turn off') : tr('Encender', 'Turn on')}
             onClick={() =>
               store.dispatch(patchSlotCommand(chain, trackIndex, i, { enabled: !slot.enabled }), {
-                label: `${slot.enabled ? 'Apagar' : 'Encender'} ${fxName}`,
+                label: slot.enabled ? tr(`Apagar ${fxName}`, `Turn off ${fxName}`) : tr(`Encender ${fxName}`, `Turn on ${fxName}`),
               })
             }
           />
           <button
             className="fx-name"
-            title={slot.kind === 'autotune' ? 'Abrir el panel del Autotune' : 'Editar parámetros'}
+            title={slot.kind === 'autotune' ? tr('Abrir el panel del Autotune', 'Open the Autotune panel') : tr('Editar parámetros', 'Edit parameters')}
             onClick={(e) => {
               if (slot.kind === 'autotune') {
                 // El panel pide ~520 px: va en su propia ventana flotante, no
@@ -1169,8 +1203,8 @@ function ChainPanel({
           {trackIndex > 0 && (
             <button
               className="fx-more"
-              title={chain === 'input' ? 'Mover a inserts' : 'Grabar con este efecto (mover a entrada)'}
-              aria-label={`Más opciones de ${fxName}`}
+              title={chain === 'input' ? MOVE_TO_INSERTS_LABEL : MOVE_TO_INPUT_LABEL}
+              aria-label={tr(`Más opciones de ${fxName}`, `More options for ${fxName}`)}
               onClick={openMenu}
             >
               ⋯
@@ -1178,9 +1212,9 @@ function ChainPanel({
           )}
           <button
             className="fx-del"
-            title="Quitar efecto"
+            title={tr('Quitar efecto', 'Remove effect')}
             onClick={() => {
-              store.dispatch(setSlotCommand(chain, trackIndex, i, null), { label: `Quitar ${fxName}` });
+              store.dispatch(setSlotCommand(chain, trackIndex, i, null), { label: tr(`Quitar ${fxName}`, `Remove ${fxName}`) });
               if (isOpen) setExpanded(null);
               if (tunePanel?.chain === chain && tunePanel.slot === i) setTunePanel(null);
             }}
@@ -1202,15 +1236,15 @@ function ChainPanel({
           </div>
           <button
             className="mixer-chain-fold"
-            title="Plegar el panel de efectos para ver más canales"
-            aria-label="Plegar el panel de efectos"
+            title={tr('Plegar el panel de efectos para ver más canales', 'Fold the effects panel to see more channels')}
+            aria-label={tr('Plegar el panel de efectos', 'Fold the effects panel')}
             onClick={onFold}
           >
             ›
           </button>
         </div>
         <div className="mixer-chain-route">
-          {track.routeTo === null ? 'Salida final' : `→ ${trackLabel(track.routeTo, mixer)}`}
+          {track.routeTo === null ? tr('Salida final', 'Final output') : `→ ${trackLabel(track.routeTo, mixer)}`}
           {track.sends.length > 0 &&
             ` · ${track.sends.length} send${track.sends.length > 1 ? 's' : ''}`}
         </div>
@@ -1218,8 +1252,11 @@ function ChainPanel({
           className="vocal-chain-btn"
           title={
             freeSlots < vocalNeeds
-              ? `La cadena vocal necesita ${vocalNeeds} inserts libres`
-              : 'Cadena vocal por estilo (Trap, Reggaetón, Boom bap) con afinación: ves qué entra antes de insertarla'
+              ? tr(`La cadena vocal necesita ${vocalNeeds} inserts libres`, `The vocal chain needs ${vocalNeeds} free inserts`)
+              : tr(
+                  'Cadena vocal por estilo (Trap, Reggaetón, Boom bap) con afinación: ves qué entra antes de insertarla',
+                  'Vocal chain by style (Trap, Reggaeton, Boom bap) with tuning: see what goes in before inserting it',
+                )
           }
           disabled={freeSlots < vocalNeeds || trackIndex === 0}
           onClick={(e) => {
@@ -1227,34 +1264,37 @@ function ChainPanel({
             setVocalMenu({ x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
           }}
         >
-          Cadena vocal…
+          {tr('Cadena vocal…', 'Vocal chain…')}
         </button>
         <button
           className="vocal-chain-btn"
-          title="El beat se agacha 2-3 dB cuando entra la voz (sidechain) y deja hueco en 2-4 kHz. Se deshace de una vez"
+          title={tr(
+            'El beat se agacha 2-3 dB cuando entra la voz (sidechain) y deja hueco en 2-4 kHz. Se deshace de una vez',
+            'The beat ducks 2-3 dB when the vocal comes in (sidechain) and leaves room at 2-4 kHz. Undone in one step',
+          )}
           onClick={applyVoiceOverBeat}
         >
-          Voz por encima
+          {tr('Voz por encima', 'Vocal on top')}
         </button>
         <button
           className={`track-rec-btn${capturing ? ' on' : ''}`}
           title={
             captureError
-              ? `Grabación de pista: ${captureError}`
+              ? tr(`Grabación de pista: ${captureError}`, `Track recording: ${captureError}`)
               : capturing
-                ? 'Grabando la salida de esta pista — clic para parar y colocar la toma'
-                : 'Graba la salida de esta pista (post-fader) a un WAV y la coloca en la playlist'
+                ? tr('Grabando la salida de esta pista — clic para parar y colocar la toma', 'Recording this track output — click to stop and place the take')
+                : tr('Graba la salida de esta pista (post-fader) a un WAV y la coloca en la playlist', 'Records this track output (post-fader) to a WAV and places it in the Playlist')
           }
           onClick={() => void toggleTrackCapture(trackIndex)}
         >
           <span className="rec-dot" />
-          {capturing ? `${captureSeconds.toFixed(1)} s` : 'Grabar salida'}
+          {capturing ? `${captureSeconds.toFixed(1)} s` : tr('Grabar salida', 'Record output')}
         </button>
       </div>
       <TrackSpectrum trackIndex={trackIndex} />
       {/* EQ rápido del strip + separación estéreo (post-efectos, pre-fader). */}
       <div className="strip-eq">
-        <span className="strip-eq-label" title="EQ de la pista: 120 Hz · 1 kHz · 6 kHz">
+        <span className="strip-eq-label" title={tr('EQ de la pista: 120 Hz · 1 kHz · 6 kHz', 'Track EQ: 120 Hz · 1 kHz · 6 kHz')}>
           EQ
         </span>
         <Knob
@@ -1263,9 +1303,9 @@ function ChainPanel({
           max={EQ_MAX}
           defaultValue={0}
           size={26}
-          label="Graves"
+          label={tr('Graves', 'Low')}
           format={(v) => `${v.toFixed(1)} dB`}
-          onChange={(v) => patchTrack({ eqLow: v }, 'EQ de pista: graves', 'eqLow')}
+          onChange={(v) => patchTrack({ eqLow: v }, tr('EQ de pista: graves', 'Track EQ: low'), 'eqLow')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqLow' }}
         />
         <Knob
@@ -1274,9 +1314,9 @@ function ChainPanel({
           max={EQ_MAX}
           defaultValue={0}
           size={26}
-          label="Medios"
+          label={tr('Medios', 'Mid')}
           format={(v) => `${v.toFixed(1)} dB`}
-          onChange={(v) => patchTrack({ eqMid: v }, 'EQ de pista: medios', 'eqMid')}
+          onChange={(v) => patchTrack({ eqMid: v }, tr('EQ de pista: medios', 'Track EQ: mid'), 'eqMid')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqMid' }}
         />
         <Knob
@@ -1285,9 +1325,9 @@ function ChainPanel({
           max={EQ_MAX}
           defaultValue={0}
           size={26}
-          label="Agudos"
+          label={tr('Agudos', 'High')}
           format={(v) => `${v.toFixed(1)} dB`}
-          onChange={(v) => patchTrack({ eqHigh: v }, 'EQ de pista: agudos', 'eqHigh')}
+          onChange={(v) => patchTrack({ eqHigh: v }, tr('EQ de pista: agudos', 'Track EQ: high'), 'eqHigh')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqHigh' }}
         />
         <Knob
@@ -1296,9 +1336,9 @@ function ChainPanel({
           max={2}
           defaultValue={1}
           size={26}
-          label="Anchura"
+          label={tr('Anchura', 'Width')}
           format={(v) => (v === 0 ? 'Mono' : `${Math.round(v * 100)}%`)}
-          onChange={(v) => patchTrack({ stereoWidth: v }, 'Separación estéreo', 'width')}
+          onChange={(v) => patchTrack({ stereoWidth: v }, tr('Separación estéreo', 'Stereo width'), 'width')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'stereoWidth' }}
         />
       </div>
@@ -1313,8 +1353,11 @@ function ChainPanel({
                 className={`send-label${sendIsShaped(s) ? ' shaped' : ''}`}
                 title={
                   describeSend(s)
-                    ? `Send hacia ${trackLabel(s.target, mixer)} — ${describeSend(s)}`
-                    : `Send hacia ${trackLabel(s.target, mixer)}. Clic para elegir qué lleva.`
+                    ? tr(`Send hacia ${trackLabel(s.target, mixer)} — ${describeSend(s)}`, `Send to ${trackLabel(s.target, mixer)} — ${describeSend(s)}`)
+                    : tr(
+                        `Send hacia ${trackLabel(s.target, mixer)}. Clic para elegir qué lleva.`,
+                        `Send to ${trackLabel(s.target, mixer)}. Click to choose what it carries.`,
+                      )
                 }
                 onClick={(e) =>
                   setSendMenu({ x: e.clientX, y: e.clientY, trackIndex, target: s.target })
@@ -1339,17 +1382,17 @@ function ChainPanel({
                 onChange={(v) =>
                   store.dispatch(
                     { type: 'setSend', trackIndex, target: s.target, level: v },
-                    { label: 'Nivel de send', mergeKey: `mx:send:${trackIndex}:${s.target}` },
+                    { label: tr('Nivel de send', 'Send level'), mergeKey: `mx:send:${trackIndex}:${s.target}` },
                   )
                 }
               />
               <button
                 className="send-del"
-                title="Quitar send"
+                title={tr('Quitar send', 'Remove send')}
                 onClick={() =>
                   store.dispatch(
                     { type: 'setSend', trackIndex, target: s.target, level: null },
-                    { label: 'Quitar send' },
+                    { label: tr('Quitar send', 'Remove send') },
                   )
                 }
               >
@@ -1366,15 +1409,20 @@ function ChainPanel({
           <>
             <div
               className="fx-input-label"
-              title="Efectos de entrada: se aplican a la voz ANTES de grabarla. Te oyes con ellos al cantar y la toma se graba así (la voz cruda se guarda aparte)."
+              title={tr(
+                'Efectos de entrada: se aplican a la voz ANTES de grabarla. Te oyes con ellos al cantar y la toma se graba así (la voz cruda se guarda aparte).',
+                'Input effects: applied to the vocal BEFORE recording it. You hear yourself through them while singing and the take is recorded that way (the raw vocal is kept separately).',
+              )}
             >
               {INPUT_SECTION_LABEL}
-              <span className="fx-input-hint">se graba</span>
+              <span className="fx-input-hint">{tr('se graba', 'recorded')}</span>
             </div>
             {chainSlots(track, 'input').map((slot, i) => renderSlot('input', i, slot))}
           </>
         )}
-        <div className="fx-chain-label" title="Cadena de inserción: los efectos van antes del fader">Efectos</div>
+        <div className="fx-chain-label" title={tr('Cadena de inserción: los efectos van antes del fader', 'Insert chain: the effects come before the fader')}>
+          {tr('Efectos', 'Effects')}
+        </div>
         {chainSlots(track, 'insert').map((slot, i) => renderSlot('insert', i, slot))}
       </div>
       {sendMenu && (
@@ -1401,7 +1449,7 @@ function ChainPanel({
           }}
         >
           <div className="vocal-preview">
-            <div className="vocal-preview-styles" role="tablist" aria-label="Estilo de la cadena vocal">
+            <div className="vocal-preview-styles" role="tablist" aria-label={tr('Estilo de la cadena vocal', 'Vocal chain style')}>
               {VOCAL_STYLES.map((st) => (
                 <button
                   key={st.id}
@@ -1420,7 +1468,7 @@ function ChainPanel({
                 <li key={`${it.kind}-${i}`}>
                   <span className="vocal-preview-fx">
                     {it.label}
-                    {it.kind === 'autotune' && vocalPrints && <span className="vocal-preview-where"> · en la entrada</span>}
+                    {it.kind === 'autotune' && vocalPrints && <span className="vocal-preview-where">{tr(' · en la entrada', ' · on the input')}</span>}
                   </span>
                   <span className="vocal-preview-why">{it.why}</span>
                 </li>
@@ -1430,37 +1478,49 @@ function ChainPanel({
               <div className="vocal-preview-key">
                 <span className="vocal-preview-note">
                   {beatRead?.status === 'leyendo'
-                    ? 'Leyendo la tonalidad del beat…'
+                    ? tr('Leyendo la tonalidad del beat…', 'Reading the key from the beat…')
                     : beatRead?.status === 'nada'
-                      ? 'El beat no dejó clara la tonalidad: elígela en el transporte y el Autotune la seguirá.'
+                      ? tr(
+                          'El beat no dejó clara la tonalidad: elígela en el transporte y el Autotune la seguirá.',
+                          'The beat did not make the key clear: pick it in the transport and the Autotune will follow it.',
+                        )
                       : beatRead?.status === 'error'
                         ? beatRead.text
-                        : 'El tema aún no tiene tonalidad: léela del beat para que el Autotune afine a la buena.'}
+                        : tr(
+                            'El tema aún no tiene tonalidad: léela del beat para que el Autotune afine a la buena.',
+                            'The song has no key yet: read it from the beat so the Autotune tunes to the right one.',
+                          )}
                 </span>
                 <button
                   type="button"
                   className="vocal-chain-btn"
                   disabled={beatRead?.status === 'leyendo'}
-                  title="Lee la tonalidad de las notas y del audio del beat y la guarda como la del tema (se deshace)"
+                  title={tr(
+                    'Lee la tonalidad de las notas y del audio del beat y la guarda como la del tema (se deshace)',
+                    "Reads the key from the beat's notes and audio and saves it as the song key (undoable)",
+                  )}
                   onClick={readKeyFromBeat}
                 >
-                  Leer del beat
+                  {tr('Leer del beat', 'Read from the beat')}
                 </button>
               </div>
             )}
             <label
               className="vocal-preview-print"
-              title="El Autotune va a la entrada de la pista (modo Directo): te oyes afinado al cantar y la toma se graba afinada, con la voz cruda guardada aparte. Sin marcar, va al primer efecto y solo se aplica al reproducir."
+              title={tr(
+                'El Autotune va a la entrada de la pista (modo Directo): te oyes afinado al cantar y la toma se graba afinada, con la voz cruda guardada aparte. Sin marcar, va al primer efecto y solo se aplica al reproducir.',
+                'The Autotune goes on the track input (Direct mode): you hear yourself tuned while singing and the take is recorded tuned, with the raw vocal kept separately. Unchecked, it goes in the first effect slot and only applies on playback.',
+              )}
             >
               <input type="checkbox" checked={vocalPrint} onChange={(e) => setVocalPrint(e.target.checked)} />
-              <span>Imprimir el autotune al grabar</span>
+              <span>{tr('Imprimir el autotune al grabar', 'Print the autotune when recording')}</span>
             </label>
             <div className="vocal-preview-actions">
               <button type="button" className="menu-item" onClick={() => setVocalMenu(null)}>
-                Cancelar
+                {tr('Cancelar', 'Cancel')}
               </button>
               <button type="button" className="vocal-chain-btn" onClick={applyVocalChain}>
-                Insertar en «{identity.name}»
+                {tr(`Insertar en «${identity.name}»`, `Insert on “${identity.name}”`)}
               </button>
             </div>
           </div>
@@ -1497,7 +1557,7 @@ function ChainPanel({
                     setFxMenu(null);
                   }}
                 >
-                  Abrir carpeta de plugins…
+                  {tr('Abrir carpeta de plugins…', 'Open plugins folder…')}
                 </button>
               </div>
             }
@@ -1578,7 +1638,7 @@ export function Mixer() {
       try {
         store.dispatch(
           { type: 'setSend', trackIndex: selIndex, target, level: has ? null : SEND_DEFAULT },
-          { label: has ? `Quitar send ${selIndex} → ${target}` : `Send ${selIndex} → ${target}` },
+          { label: has ? tr(`Quitar send ${selIndex} → ${target}`, `Remove send ${selIndex} → ${target}`) : `Send ${selIndex} → ${target}` },
         );
       } catch (error) {
         notifyBanner(error instanceof Error ? error.message : String(error));
@@ -1611,10 +1671,13 @@ export function Mixer() {
   const sendActive = canRoute && selTrack.sends.some((s) => s.target === menuTarget);
   const routeHint =
     selIndex === 0
-      ? 'El Master es la salida final: no se enruta a ninguna pista'
+      ? tr('El Master es la salida final: no se enruta a ninguna pista', 'The Master is the final output: it cannot be routed to any track')
       : menuTarget === selIndex
-        ? 'Una pista no puede enrutarse a sí misma — selecciona antes la pista de origen'
-        : `Manda la salida de ${trackLabel(selIndex, mixer)} a esta pista`;
+        ? tr(
+            'Una pista no puede enrutarse a sí misma — selecciona antes la pista de origen',
+            'A track cannot be routed to itself — select the source track first',
+          )
+        : tr(`Manda la salida de ${trackLabel(selIndex, mixer)} a esta pista`, `Sends the output of ${trackLabel(selIndex, mixer)} to this track`);
 
   return (
     <div className="mixer">
@@ -1640,11 +1703,13 @@ export function Mixer() {
       {chainFolded ? (
         <button
           className="mixer-chain-unfold"
-          title="Abrir el panel de efectos de la pista seleccionada"
-          aria-label="Abrir el panel de efectos"
+          title={tr('Abrir el panel de efectos de la pista seleccionada', 'Open the effects panel of the selected track')}
+          aria-label={tr('Abrir el panel de efectos', 'Open the effects panel')}
           onClick={() => setChainFolded(false)}
         >
-          <span className="mixer-chain-unfold-text">Efectos · {trackLabel(selIndex, mixer)}</span>
+          <span className="mixer-chain-unfold-text">
+            {tr('Efectos', 'Effects')} · {trackLabel(selIndex, mixer)}
+          </span>
         </button>
       ) : (
         <ChainPanel
@@ -1671,7 +1736,7 @@ export function Mixer() {
                 setStripMenu(null);
               }}
             >
-              Seleccionar {trackLabel(menuTarget, mixer)}
+              {tr('Seleccionar', 'Select')} {trackLabel(menuTarget, mixer)}
             </button>
           )}
           <button
@@ -1690,7 +1755,10 @@ export function Mixer() {
                 store.dispatch(
                   { type: 'setRoute', trackIndex: selIndex, routeTo: menuTarget },
                   {
-                    label: `Enrutar ${trackLabel(selIndex, mixer)} → ${trackLabel(menuTarget, mixer)}`,
+                    label: tr(
+                      `Enrutar ${trackLabel(selIndex, mixer)} → ${trackLabel(menuTarget, mixer)}`,
+                      `Route ${trackLabel(selIndex, mixer)} → ${trackLabel(menuTarget, mixer)}`,
+                    ),
                   },
                 );
               } catch (e) {
@@ -1699,14 +1767,14 @@ export function Mixer() {
               setStripMenu(null);
             }}
           >
-            Enrutar aquí ({trackLabel(menuTarget, mixer)})
+            {tr('Enrutar aquí', 'Route here')} ({trackLabel(menuTarget, mixer)})
           </button>
           <button
             className="menu-item"
             disabled={!canRoute}
             title={
               canRoute
-                ? 'Manda una copia con nivel propio (lo mismo que Ctrl+clic)'
+                ? tr('Manda una copia con nivel propio (lo mismo que Ctrl+clic)', 'Sends a copy with its own level (same as Ctrl+click)')
                 : routeHint
             }
             onClick={() => {
@@ -1714,7 +1782,7 @@ export function Mixer() {
               setStripMenu(null);
             }}
           >
-            {sendActive ? 'Quitar send hacia aquí' : 'Send hacia aquí'}
+            {sendActive ? tr('Quitar send hacia aquí', 'Remove send to here') : tr('Send hacia aquí', 'Send to here')}
           </button>
         </FloatingMenu>
       )}
@@ -1722,6 +1790,20 @@ export function Mixer() {
   );
 }
 
+
+/** El campo tocado de un send, para la etiqueta del historial. */
+function sendFieldLabel(what: string): string {
+  switch (what) {
+    case 'toma':
+      return tr('toma', 'tap');
+    case 'parte':
+      return tr('parte', 'part');
+    case 'polaridad':
+      return tr('polaridad', 'polarity');
+    default:
+      return what;
+  }
+}
 
 /**
  * Qué lleva un envío: de dónde toma la señal, qué parte y con qué polaridad.
@@ -1768,7 +1850,7 @@ function SendMenu({
     store.dispatch(
       { type: 'patchSend', trackIndex, target: send.target, patch: p },
       {
-        label: `Send: ${what}`,
+        label: `Send: ${sendFieldLabel(what)}`,
         mergeKey: `send:${trackIndex}:${send.target}:${fields}`,
       },
     );
@@ -1779,7 +1861,7 @@ function SendMenu({
       <div className="send-menu-title">Send → {label}</div>
 
       <label className="send-menu-row">
-        Toma
+        {tr('Toma', 'Tap')}
         <select
           value={r.tap}
           onChange={(e) => patch({ tap: e.target.value as SendTap }, 'toma')}
@@ -1793,12 +1875,15 @@ function SendMenu({
       </label>
       <p className="send-menu-note">
         {r.tap === 'pre'
-          ? 'Antes del fader: lo que mandas se queda aunque cierres la pista (pero no si la muteas).'
-          : 'Después del fader: bajar la pista baja también lo que mandas.'}
+          ? tr(
+              'Antes del fader: lo que mandas se queda aunque cierres la pista (pero no si la muteas).',
+              'Pre-fader: what you send stays even if you pull the track down (but not if you mute it).',
+            )
+          : tr('Después del fader: bajar la pista baja también lo que mandas.', 'Post-fader: lowering the track also lowers what you send.')}
       </p>
 
       <label className="send-menu-row">
-        Manda
+        {tr('Manda', 'Sends')}
         <select
           value={r.part}
           onChange={(e) => patch({ part: e.target.value as SendPart }, 'parte')}
@@ -1812,12 +1897,15 @@ function SendMenu({
       </label>
       <p className="send-menu-note">
         {r.part === 'side'
-          ? 'Solo lo que se sale del centro: tratar los lados sin tocar lo que va en medio.'
+          ? tr(
+              'Solo lo que se sale del centro: tratar los lados sin tocar lo que va en medio.',
+              'Only what sits off-center: treat the sides without touching what is in the middle.',
+            )
           : r.part === 'mid'
-            ? 'Solo el centro: la voz y el bombo sin lo que abre la imagen.'
+            ? tr('Solo el centro: la voz y el bombo sin lo que abre la imagen.', 'Only the center: vocal and kick without what widens the image.')
             : r.part === 'stereo'
-              ? 'La señal entera, como siempre.'
-              : 'Ese canal, en mono a las dos salidas.'}
+              ? tr('La señal entera, como siempre.', 'The whole signal, as usual.')
+              : tr('Ese canal, en mono a las dos salidas.', 'That channel, in mono to both outputs.')}
       </p>
 
       <label className="send-menu-row">
@@ -1838,7 +1926,7 @@ function SendMenu({
           checked={r.invert}
           onChange={(e) => patch({ invert: e.target.checked }, 'polaridad')}
         />
-        Invertir la polaridad (resta en vez de sumar)
+        {tr('Invertir la polaridad (resta en vez de sumar)', 'Invert polarity (subtracts instead of adding)')}
       </label>
       <label className="send-menu-check">
         <input
@@ -1846,7 +1934,7 @@ function SendMenu({
           checked={r.mute}
           onChange={(e) => patch({ mute: e.target.checked }, 'mute')}
         />
-        Silenciar este envío
+        {tr('Silenciar este envío', 'Mute this send')}
       </label>
 
       {describeSend(send) !== '' && <div className="send-menu-summary">{describeSend(send)}</div>}

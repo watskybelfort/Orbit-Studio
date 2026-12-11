@@ -65,7 +65,7 @@ export function Transport() {
     (num: number) => {
       store.dispatch(
         { type: 'setTimeSig', timeSig: { num: Math.round(num), den: project.timeSig.den } },
-        { label: 'Compás', mergeKey: 'transport:timesig' },
+        { label: tr('Compás', 'Time signature'), mergeKey: 'transport:timesig' },
       );
     },
     [project.timeSig.den],
@@ -75,7 +75,7 @@ export function Transport() {
     (den: number) => {
       store.dispatch(
         { type: 'setTimeSig', timeSig: { num: project.timeSig.num, den: Math.round(den) } },
-        { label: 'Compás', mergeKey: 'transport:timesig' },
+        { label: tr('Compás', 'Time signature'), mergeKey: 'transport:timesig' },
       );
     },
     [project.timeSig.num],
@@ -114,38 +114,38 @@ export function Transport() {
   const beat = Math.floor((positionBeats % barLength) / meterBeatUnit(project.timeSig)) + 1;
 
   return (
-    <div className="transport" role="group" aria-label="Reproducción y grabación">
+    <div className="transport" role="group" aria-label={tr('Reproducción y grabación', 'Playback and recording')}>
       <div className="transport-group">
         <button
           className={playBtnClass('pattern')}
-          aria-label="Reproducir o detener el patrón"
+          aria-label={tr('Reproducir o detener el patrón', 'Play or stop the pattern')}
           aria-pressed={playing && playMode === 'pattern'}
-          title="Reproducir el Channel Rack (patrón activo) — Espacio reproduce el modo armado, L lo cambia"
+          title={tr('Reproducir el Channel Rack (patrón activo) — Espacio reproduce el modo armado, L lo cambia', 'Play the Channel Rack (active pattern) — Space plays the armed mode, L switches it')}
           onClick={playPattern}
         >
           <IconPlay size={13} />
-          <span className="play-label">Patrón</span>
+          <span className="play-label">{tr('Patrón', 'Pattern')}</span>
         </button>
         <button
           className={playBtnClass('song')}
-          aria-label="Reproducir o detener la canción"
+          aria-label={tr('Reproducir o detener la canción', 'Play or stop the song')}
           aria-pressed={playing && playMode === 'song'}
-          title="Reproducir la Playlist (canción) — Espacio reproduce el modo armado, L lo cambia"
+          title={tr('Reproducir la Playlist (canción) — Espacio reproduce el modo armado, L lo cambia', 'Play the Playlist (song) — Space plays the armed mode, L switches it')}
           onClick={playSong}
         >
           <IconPlay size={13} />
-          <span className="play-label">Canción</span>
+          <span className="play-label">{tr('Canción', 'Song')}</span>
         </button>
         <button
           className="tbtn"
-          title="Pausa (conserva la posición)"
-          aria-label="Pausar"
+          title={tr('Pausa (conserva la posición)', 'Pause (keeps the position)')}
+          aria-label={tr('Pausar', 'Pause')}
           disabled={!playing}
           onClick={pausePlayback}
         >
           <IconPause size={15} />
         </button>
-        <button className="tbtn" title="Detener" aria-label="Detener" onClick={stopPlayback}>
+        <button className="tbtn" title={tr('Detener', 'Stop')} aria-label={tr('Detener', 'Stop')} onClick={stopPlayback}>
           <IconStop size={15} />
         </button>
         {/* UN botón de grabar, partido: ● graba con el modo elegido y la
@@ -180,8 +180,8 @@ export function Transport() {
         <button
           className={`tbtn${metronome ? ' active' : ''}`}
           aria-pressed={metronome}
-          aria-label="Metrónomo"
-          title="Metrónomo"
+          aria-label={tr('Metrónomo', 'Metronome')}
+          title={tr('Metrónomo', 'Metronome')}
           onClick={() => {
             const next = !metronome;
             useUiStore.setState({ metronome: next });
@@ -203,7 +203,7 @@ export function Transport() {
           suffix="BPM"
           onChange={setTempo}
         />
-        <span className="timesig" title="Compás (pulsos por compás / figura)">
+        <span className="timesig" title={tr('Compás (pulsos por compás / figura)', 'Time signature (beats per bar / note value)')}>
           <NumberScrubber
             value={project.timeSig.num}
             min={1}
@@ -234,15 +234,15 @@ export function Transport() {
         />
         <button
           className="tbtn tap tap-tempo"
-          title="Marcar tempo (Tap tempo): pulsa al ritmo y el BPM sigue tus clics"
+          title={tr('Marcar tempo (Tap tempo): pulsa al ritmo y el BPM sigue tus clics', 'Tap tempo: click in time and the BPM follows your clicks')}
           onClick={tapTempo}
         >
-          Marcar tempo
+          {tr('Marcar tempo', 'Tap tempo')}
         </button>
         <KeySelector />
       </div>
 
-      <div className="transport-group pos" title="Compás : beat">
+      <div className="transport-group pos" title={tr('Compás : beat', 'Bar : beat')}>
         <span className="pos-display">
           {bar}:{beat}
         </span>
@@ -251,12 +251,12 @@ export function Transport() {
       {/* Empuja medidores, CPU y Zen a la derecha de la toolbar. */}
       <div className="transport-spacer" />
 
-      <div className="transport-group meter-group" title="Nivel master (peak + línea RMS)">
+      <div className="transport-group meter-group" title={tr('Nivel master (peak + línea RMS)', 'Master level (peak + RMS line)')}>
         <LevelMeter peak={masterPeak} rms={masterRms} height={22} />
         <button
           className={`clip-led${clipped ? ' on' : ''}`}
-          aria-label={clipped ? 'Restablecer aviso de saturación' : 'Sin saturación'}
-          title={clipped ? 'Hubo clipping — clic para resetear' : 'Sin clipping'}
+          aria-label={clipped ? tr('Restablecer aviso de saturación', 'Reset clipping warning') : tr('Sin saturación', 'No clipping')}
+          title={clipped ? tr('Hubo clipping — clic para resetear', 'Clipping occurred — click to reset') : tr('Sin clipping', 'No clipping')}
           onClick={() => useUiStore.setState({ clipped: false })}
         />
       </div>
@@ -264,7 +264,7 @@ export function Transport() {
       <div className="transport-group">
         <span
           className={`cpu-display${cpu > 0.85 ? ' hot' : cpu > 0.6 ? ' warm' : ''}`}
-          title="Carga del motor de audio"
+          title={tr('Carga del motor de audio', 'Audio engine load')}
         >
           CPU {Math.round(cpu * 100)}%
         </span>

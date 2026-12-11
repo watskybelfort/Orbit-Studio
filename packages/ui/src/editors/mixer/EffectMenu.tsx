@@ -8,7 +8,7 @@
  */
 
 import { useState, type ReactNode } from 'react';
-import { EFFECT_LABELS, type EffectKind } from '@orbit/core';
+import { EFFECT_LABELS, tr, type EffectKind } from '@orbit/core';
 import type { PluginInfo } from '../../state/plugins';
 import { effectMenuGroups, pluginMatches, USER_PLUGINS_TITLE } from './effect-groups';
 import './effect-menu.css';
@@ -34,8 +34,8 @@ export function EffectMenu({ voice, plugins, onInsert, onInsertPlugin, footer }:
       <input
         className="fx-pick-search"
         type="search"
-        placeholder="Buscar efecto…"
-        aria-label="Buscar efecto"
+        placeholder={tr('Buscar efecto…', 'Search effects…')}
+        aria-label={tr('Buscar efecto', 'Search effects')}
         autoFocus
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -66,17 +66,17 @@ export function EffectMenu({ voice, plugins, onInsert, onInsertPlugin, footer }:
               <button
                 key={p.id}
                 className="menu-item"
-                title={`Plugin de usuario (${p.id}.js)`}
+                title={tr(`Plugin de usuario (${p.id}.js)`, `User plugin (${p.id}.js)`)}
                 onClick={() => onInsertPlugin(p)}
               >
                 {p.name}
               </button>
             ))}
-            {plugins.length === 0 && <div className="fx-pick-hint">Pon archivos .js en la carpeta de plugins</div>}
+            {plugins.length === 0 && <div className="fx-pick-hint">{tr('Pon archivos .js en la carpeta de plugins', 'Put .js files in the plugins folder')}</div>}
           </div>
         )}
         {groups.length === 0 && shownPlugins.length === 0 && (
-          <div className="fx-pick-hint">Ningún efecto se llama así</div>
+          <div className="fx-pick-hint">{tr('Ningún efecto se llama así', 'No effect matches that name')}</div>
         )}
       </div>
       {footer}

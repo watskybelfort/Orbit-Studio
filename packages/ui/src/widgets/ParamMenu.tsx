@@ -13,7 +13,7 @@
  */
 
 import type { ParamRef } from '@orbit/core';
-import { isAutomatableParamRef } from '@orbit/core';
+import { isAutomatableParamRef, tr } from '@orbit/core';
 import {
   cancelMidiLearn,
   isLearning,
@@ -61,43 +61,46 @@ export function ParamMenu({ target, x, y, anchor, onClose }: ParamMenuProps) {
       {automatable ? (
         <>
           <button className="param-menu-item" onClick={run(() => createAutomationClipFor(target))}>
-            Crear clip de automatización
+            {tr('Crear clip de automatización', 'Create automation clip')}
           </button>
           {lfo ? (
             <>
               <button className="param-menu-item" onClick={run(() => removeLfo(lfo.id))}>
-                Quitar LFO
+                {tr('Quitar LFO', 'Remove LFO')}
               </button>
               <button
                 className="param-menu-item"
                 onClick={run(() => useUiStore.getState().openWindow('lfo'))}
               >
-                Ajustar LFO…
+                {tr('Ajustar LFO…', 'Edit LFO…')}
               </button>
             </>
           ) : (
             <button className="param-menu-item" onClick={run(() => addLfoFor(target))}>
-              Añadir LFO
+              {tr('Añadir LFO', 'Add LFO')}
             </button>
           )}
         </>
       ) : (
         <div className="param-menu-note">
-          Este parámetro no se automatiza: cambiaría la reverb entera dentro del hilo de audio.
+          {tr(
+            'Este parámetro no se automatiza: cambiaría la reverb entera dentro del hilo de audio.',
+            'This parameter cannot be automated: it would rebuild the whole reverb inside the audio thread.',
+          )}
         </div>
       )}
       <div className="param-menu-sep" />
       {mapping ? (
         <button className="param-menu-item" onClick={run(() => removeMidiMapping(mapping.source))}>
-          Soltar {midiSourceLabel(mapping.source)}
+          {tr('Soltar', 'Unlink')} {midiSourceLabel(mapping.source)}
         </button>
       ) : waiting ? (
         <button className="param-menu-item learning" onClick={run(cancelMidiLearn)}>
-          Mueve un mando… (clic para cancelar)
+          {tr('Mueve un mando… (clic para cancelar)', 'Move a control… (click to cancel)')}
         </button>
       ) : (
         <button className="param-menu-item" onClick={run(() => startMidiLearn(target))}>
-          Aprender MIDI
+          {tr('Aprender MIDI', 'MIDI learn')}
         </button>
       )}
     </MenuPortal>

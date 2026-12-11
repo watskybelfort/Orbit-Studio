@@ -14,6 +14,7 @@ import {
   MIXER_SLOTS,
   firstFreeSlot,
   printsInput,
+  tr,
   type Command,
   type EffectSlot,
   type MixerTrack,
@@ -22,11 +23,11 @@ import {
 export type MixerChain = 'insert' | 'input';
 
 /** Textos de los menús de un slot (y del glosario de la paleta). */
-export const MOVE_TO_INPUT_LABEL = 'Grabar con este efecto (mover a entrada)';
-export const MOVE_TO_INSERTS_LABEL = 'Mover a inserts';
+export const MOVE_TO_INPUT_LABEL = tr('Grabar con este efecto (mover a entrada)', 'Record with this effect (move to input)');
+export const MOVE_TO_INSERTS_LABEL = tr('Mover a inserts', 'Move to inserts');
 /** La insignia corta de la pista que graba con efectos de entrada. */
-export const PRINTED_BADGE = 'IMPRESO';
-export const INPUT_SECTION_LABEL = 'Entrada';
+export const PRINTED_BADGE = tr('IMPRESO', 'PRINTED');
+export const INPUT_SECTION_LABEL = tr('Entrada', 'Input');
 
 /** Cuántos huecos tiene cada cadena. */
 export function chainLength(chain: MixerChain): number {
@@ -119,8 +120,14 @@ export function slotMenuEntries(
     return [{
       label: MOVE_TO_INPUT_LABEL,
       title: command
-        ? `${name} pasa a la entrada de «${track.name}»: te oyes con él al cantar y la toma se graba con él (la voz cruda se guarda aparte).`
-        : `La entrada de «${track.name}» está llena (${INPUT_SLOTS} efectos).`,
+        ? tr(
+            `${name} pasa a la entrada de «${track.name}»: te oyes con él al cantar y la toma se graba con él (la voz cruda se guarda aparte).`,
+            `${name} moves to the input of “${track.name}”: you hear yourself through it while singing and the take is recorded with it (the raw vocal is kept separately).`,
+          )
+        : tr(
+            `La entrada de «${track.name}» está llena (${INPUT_SLOTS} efectos).`,
+            `The input of “${track.name}” is full (${INPUT_SLOTS} effects).`,
+          ),
       disabled: !command,
       command,
     }];
@@ -128,8 +135,11 @@ export function slotMenuEntries(
   return [{
     label: MOVE_TO_INSERTS_LABEL,
     title: command
-      ? `${name} vuelve a los efectos de «${track.name}»: se aplica al reproducir y las tomas nuevas se graban crudas.`
-      : `Los efectos de «${track.name}» están llenos (${MIXER_SLOTS}).`,
+      ? tr(
+          `${name} vuelve a los efectos de «${track.name}»: se aplica al reproducir y las tomas nuevas se graban crudas.`,
+          `${name} goes back to the effects of “${track.name}”: it applies on playback and new takes are recorded raw.`,
+        )
+      : tr(`Los efectos de «${track.name}» están llenos (${MIXER_SLOTS}).`, `The effects of “${track.name}” are full (${MIXER_SLOTS}).`),
     disabled: !command,
     command,
   }];
@@ -142,11 +152,14 @@ export function printedBadge(track: Pick<MixerTrack, 'inputSlots'>): { show: boo
   const names = on.map((slot) => (slot.kind === 'plugin' ? EFFECT_LABELS.plugin : EFFECT_LABELS[slot.kind]));
   return {
     show: true,
-    title: `Graba impreso: la voz entra con ${names.join(', ')} y la toma se guarda así (la cruda, aparte).`,
+    title: tr(
+      `Graba impreso: la voz entra con ${names.join(', ')} y la toma se guarda así (la cruda, aparte).`,
+      `Records printed: the vocal comes in through ${names.join(', ')} and the take is saved that way (the raw one, separately).`,
+    ),
   };
 }
 
 /** Etiqueta del paso de undo al mover. */
 export function moveSlotLabel(chain: MixerChain): string {
-  return chain === 'insert' ? 'Grabar con el efecto' : 'Mover a inserts';
+  return chain === 'insert' ? tr('Grabar con el efecto', 'Record with the effect') : tr('Mover a inserts', 'Move to inserts');
 }

@@ -4,7 +4,7 @@
  * decisión, pura y probada). Lo usan el menú del botón de grabar y la paleta.
  */
 
-import { armedInputRoutes, newId } from '@orbit/core';
+import { armedInputRoutes, newId, tr } from '@orbit/core';
 import { guessGenre } from '@orbit/claude-bridge';
 import { store } from './app';
 import { currentInputRoutes, patchInputRoute, toggleInputMonitor, useInputMonitorStore } from './input-monitor';
@@ -48,8 +48,14 @@ export function toggleRecordAutotune(): void {
   store.dispatch(command, { label });
   toastWithUndo(
     on
-      ? `El Autotune va en la entrada de «${state.trackName}»: la toma se graba afinada y la voz cruda se guarda aparte.`
-      : `El Autotune vuelve a los efectos de «${state.trackName}»: la toma se graba cruda.`,
+      ? tr(
+          `El Autotune va en la entrada de «${state.trackName}»: la toma se graba afinada y la voz cruda se guarda aparte.`,
+          `The Autotune goes on the input of “${state.trackName}”: the take is recorded tuned and the raw vocal is kept separately.`,
+        )
+      : tr(
+          `El Autotune vuelve a los efectos de «${state.trackName}»: la toma se graba cruda.`,
+          `The Autotune goes back to the effects of “${state.trackName}”: the take is recorded raw.`,
+        ),
     lastLocalUndo(store),
     'record-autotune',
   );

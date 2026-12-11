@@ -11,7 +11,7 @@
  * qué hace cada entrada sin montar nada (convención del repo).
  */
 
-import { KEY_ROOT_NAMES, projectKeyLabel, type ProjectKey } from '@orbit/core';
+import { KEY_ROOT_NAMES, projectKeyLabel, scaleLabel, tr, type ProjectKey } from '@orbit/core';
 import type { MenuItem } from './menu-model';
 import {
   RECORD_GRID_LABELS,
@@ -65,25 +65,25 @@ export interface RecordMenuActions {
 }
 
 /** El texto de la entrada del interruptor, para el menú, la paleta y el glosario. */
-export const RECORD_AUTOTUNE_LABEL = 'Grabar con autotune';
+export const RECORD_AUTOTUNE_LABEL = tr('Grabar con autotune', 'Record with autotune');
 
 /** Aviso cuando el interruptor está puesto y el monitor apagado. */
-export const RECORD_AUTOTUNE_MONITOR_WARNING = 'Monitor apagado: no te vas a oír con el autotune';
+export const RECORD_AUTOTUNE_MONITOR_WARNING = tr('Monitor apagado: no te vas a oír con el autotune', "Monitor off: you won't hear yourself with the autotune");
 
 /** «Sin cuenta», «1 compás», «2 compases». */
 export function countInLabel(bars: number): string {
-  if (bars <= 0) return 'Sin cuenta';
-  return bars === 1 ? '1 compás' : `${bars} compases`;
+  if (bars <= 0) return tr('Sin cuenta', 'No count-in');
+  return bars === 1 ? tr('1 compás', '1 bar') : tr(`${bars} compases`, `${bars} bars`);
 }
 
 export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions): MenuItem[] {
   const locked = !state.idle;
-  const lockedWhy = 'Hay una toma en marcha: para antes de cambiarlo';
-  const items: MenuItem[] = [{ label: 'Dónde entra la toma', heading: true }];
+  const lockedWhy = tr('Hay una toma en marcha: para antes de cambiarlo', 'A take is recording: stop before changing this');
+  const items: MenuItem[] = [{ label: tr('Dónde entra la toma', 'Where the take goes'), heading: true }];
   for (const mode of RECORD_MODES) {
     const text = RECORD_MODE_LABELS[mode];
     const hint = mode === 'toma' && state.hasSelection
-      ? 'Graba otra versión de la selección en un carril aparte.'
+      ? tr('Graba otra versión de la selección en un carril aparte.', 'Records another version of the selection on a separate lane.')
       : text.hint;
     items.push({
       label: text.label,
@@ -94,8 +94,8 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
     });
   }
   items.push({
-    label: 'Rejilla de entrada',
-    title: 'A qué se redondea el inicio en «Seguir después de lo último»',
+    label: tr('Rejilla de entrada', 'Input grid'),
+    title: tr('A qué se redondea el inicio en «Seguir después de lo último»', 'What the start snaps to in “Continue after the last one”'),
     disabled: locked,
     submenu: RECORD_GRIDS.map((grid) => ({
       label: RECORD_GRID_LABELS[grid],
@@ -104,10 +104,10 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
     })),
   });
 
-  items.push({ label: 'Antes de grabar', heading: true });
+  items.push({ label: tr('Antes de grabar', 'Before recording'), heading: true });
   items.push({
-    label: `Cuenta atrás: ${countInLabel(state.countInBars)}`,
-    title: 'Compases que suenan antes de que entre la toma (lo que cantes ahí también se guarda)',
+    label: tr(`Cuenta atrás: ${countInLabel(state.countInBars)}`, `Count-in: ${countInLabel(state.countInBars)}`),
+    title: tr('Compases que suenan antes de que entre la toma (lo que cantes ahí también se guarda)', 'Bars that play before the take starts (whatever you sing there is kept too)'),
     disabled: locked,
     submenu: [0, 1, 2].map((bars) => ({
       label: countInLabel(bars),
@@ -116,24 +116,24 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
     })),
   });
   items.push({
-    label: 'Clic en la cuenta',
+    label: tr('Clic en la cuenta', 'Click during count-in'),
     checked: state.clickInCountIn,
     title: state.countInBars === 0
-      ? 'Sin cuenta atrás no hay clic que poner'
-      : 'Sin clic, la cuenta solo reproduce el tema. Desde el compás 1 el clic suena siempre: no hay beat que oír antes.',
+      ? tr('Sin cuenta atrás no hay clic que poner', 'Without a count-in there is no click to add')
+      : tr('Sin clic, la cuenta solo reproduce el tema. Desde el compás 1 el clic suena siempre: no hay beat que oír antes.', 'Without the click, the count-in just plays the song. From bar 1 the click always sounds: there is no beat to hear before it.'),
     disabled: locked || state.countInBars === 0,
     action: () => act.setClick(!state.clickInCountIn),
   });
   items.push({
-    label: 'Recortar silencio final',
+    label: tr('Recortar silencio final', 'Trim trailing silence'),
     checked: state.trimSilence,
-    title: 'La cola de silencio hasta que pulsas parar no cuenta como toma (no borra nada del WAV)',
+    title: tr('La cola de silencio hasta que pulsas parar no cuenta como toma (no borra nada del WAV)', "The silent tail until you press stop doesn't count as part of the take (nothing is deleted from the WAV)"),
     disabled: locked,
     action: () => act.setTrim(!state.trimSilence),
   });
   const tune = state.autotune;
   if (tune && act.toggleAutotune) {
-    const where = tune.trackName ? ` en «${tune.trackName}»` : '';
+    const where = tune.trackName ? tr(` en «${tune.trackName}»`, ` on “${tune.trackName}”`) : '';
     items.push({
       label: RECORD_AUTOTUNE_LABEL,
       checked: tune.on,
@@ -141,8 +141,14 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
         ? lockedWhy
         : tune.blocked ??
           (tune.on
-            ? `El Autotune está en la entrada${where}: te oyes afinado y la toma se graba afinada (la voz cruda se guarda aparte). Clic para devolverlo a los efectos.`
-            : `Pone el Autotune en la entrada${where} (el que haya en sus efectos, o uno nuevo con la tonalidad del tema): te oyes afinado y la toma se graba afinada, con la cruda guardada aparte.`),
+            ? tr(
+                `El Autotune está en la entrada${where}: te oyes afinado y la toma se graba afinada (la voz cruda se guarda aparte). Clic para devolverlo a los efectos.`,
+                `The Autotune is on the input${where}: you hear yourself tuned and the take is recorded tuned (the raw vocal is kept separately). Click to move it back to the effects.`,
+              )
+            : tr(
+                `Pone el Autotune en la entrada${where} (el que haya en sus efectos, o uno nuevo con la tonalidad del tema): te oyes afinado y la toma se graba afinada, con la cruda guardada aparte.`,
+                `Puts the Autotune on the input${where} (the one in its effects, or a new one in the song key): you hear yourself tuned and the take is recorded tuned, with the raw one kept separately.`,
+              )),
       disabled: locked || tune.blocked !== null,
       action: act.toggleAutotune,
     });
@@ -151,35 +157,35 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
       items.push({
         label: RECORD_AUTOTUNE_MONITOR_WARNING,
         title: act.turnOnMonitor
-          ? 'La toma se graba afinada igual. Clic para encender el monitor de entrada y oírte al cantar.'
-          : 'La toma se graba afinada igual, pero para oírte al cantar enciende «Oír entrada».',
+          ? tr('La toma se graba afinada igual. Clic para encender el monitor de entrada y oírte al cantar.', 'The take is still recorded tuned. Click to turn on input monitoring and hear yourself while singing.')
+          : tr('La toma se graba afinada igual, pero para oírte al cantar enciende «Oír entrada».', 'The take is still recorded tuned, but to hear yourself while singing turn on “Monitor input”.'),
         disabled: !act.turnOnMonitor,
         ...(act.turnOnMonitor ? { action: act.turnOnMonitor } : null),
       });
     }
   }
 
-  items.push({ label: 'Otros grabadores', heading: true });
+  items.push({ label: tr('Otros grabadores', 'Other recorders'), heading: true });
   items.push({
-    label: 'Grabar en la pista «Voz»',
-    title: 'Prepara la pista «Voz» con su canal y su entrada, y empieza la toma ahí',
+    label: tr('Grabar en la pista «Voz»', 'Record on the “Vocal” track'),
+    title: tr('Prepara la pista «Voz» con su canal y su entrada, y empieza la toma ahí', 'Sets up the “Vocal” track with its channel and input, and starts the take there'),
     disabled: locked,
     action: act.recordVoice,
   });
   items.push({
-    label: 'Grabar MIDI',
+    label: tr('Grabar MIDI', 'Record MIDI'),
     checked: state.midiArmed,
     title: state.midiArmed
-      ? 'Armada: lo que toques cae al patrón al parar. Clic para desarmar'
-      : 'Toca con un teclado MIDI o con el del PC (fila Z/Q) y cae al patrón al parar',
+      ? tr('Armada: lo que toques cae al patrón al parar. Clic para desarmar', 'Armed: what you play lands in the pattern when you stop. Click to disarm')
+      : tr('Toca con un teclado MIDI o con el del PC (fila Z/Q) y cae al patrón al parar', 'Play a MIDI keyboard or the PC keyboard (Z/Q row) and it lands in the pattern when you stop'),
     action: act.toggleMidi,
   });
   items.push({
-    label: 'Grabar perillas',
+    label: tr('Grabar perillas', 'Record knobs'),
     checked: state.paramArmed,
     title: state.paramArmed
-      ? 'Armada: lo que muevas mientras suena cae como clips de automatización. Clic para desarmar'
-      : 'Graba los movimientos de perillas como clips de automatización',
+      ? tr('Armada: lo que muevas mientras suena cae como clips de automatización. Clic para desarmar', 'Armed: what you move during playback lands as automation clips. Click to disarm')
+      : tr('Graba los movimientos de perillas como clips de automatización', 'Records knob movements as automation clips'),
     action: act.toggleParam,
   });
   return items;
@@ -226,7 +232,7 @@ export function keyDetectionDecision(
 
 /** Lo que se lee en el botón: «La menor natural» o «Sin tonalidad». */
 export function keyButtonLabel(key: ProjectKey | undefined | null): string {
-  return key ? projectKeyLabel(key) : 'Sin tonalidad';
+  return key ? projectKeyLabel(key) : tr('Sin tonalidad', 'No key');
 }
 
 /**
@@ -238,10 +244,10 @@ export function keyMenuItems(current: ProjectKey | undefined | null, act: KeyMen
   const items: MenuItem[] = [];
   for (const scale of KEY_SCALES) {
     items.push({
-      label: scale === 'Mayor' ? 'Mayor' : 'Menor',
+      label: scale === 'Mayor' ? tr('Mayor', 'Major') : tr('Menor', 'Minor'),
       checked: current?.scale === scale,
       submenu: KEY_ROOT_NAMES.map((name, root) => ({
-        label: `${name} ${scale.toLowerCase()}`,
+        label: `${name} ${scaleLabel(scale).toLowerCase()}`,
         checked: current?.scale === scale && current.root === root,
         action: () => act.set({ root, scale, source: 'manual' }),
       })),
@@ -250,23 +256,23 @@ export function keyMenuItems(current: ProjectKey | undefined | null, act: KeyMen
   items.push({ separator: true, label: '' });
   if (act.readBeat) {
     items.push({
-      label: 'Leer del beat',
+      label: tr('Leer del beat', 'Read from the beat'),
       title: current
-        ? 'El tema ya tiene tonalidad: quítala antes si quieres leerla otra vez del beat'
-        : 'Lee la tonalidad de las notas y del audio del beat (lo mismo que Afinar al tema) y la guarda como la del tema',
+        ? tr('El tema ya tiene tonalidad: quítala antes si quieres leerla otra vez del beat', 'The song already has a key: clear it first if you want to read it from the beat again')
+        : tr('Lee la tonalidad de las notas y del audio del beat (lo mismo que Afinar al tema) y la guarda como la del tema', "Reads the key from the beat's notes and audio (same as Tune to the song) and saves it as the song key"),
       disabled: !!current,
       action: act.readBeat,
     });
   }
   items.push({
-    label: 'Detectar desde las notas',
-    title: 'Mira las notas MIDI que suenan en el arreglo y propone la tonalidad',
+    label: tr('Detectar desde las notas', 'Detect from the notes'),
+    title: tr('Mira las notas MIDI que suenan en el arreglo y propone la tonalidad', 'Looks at the MIDI notes playing in the arrangement and suggests the key'),
     action: act.detect,
   });
   items.push({
-    label: 'Quitar la tonalidad',
+    label: tr('Quitar la tonalidad', 'Clear the key'),
     disabled: !current,
-    title: 'El tema queda sin tonalidad: cada herramienta vuelve a preguntar la suya',
+    title: tr('El tema queda sin tonalidad: cada herramienta vuelve a preguntar la suya', 'The song is left without a key: each tool asks for its own again'),
     action: () => act.set(null),
   });
   return items;

@@ -16,6 +16,7 @@ import {
   UNSET,
   applyAutotunePreset,
   autotuneWarnings,
+  tr,
   type AutotuneWarning,
   type Command,
   type EffectSlot,
@@ -170,7 +171,7 @@ export function midiSourceCommand(a: SlotAddress, channelId: Id | null): Command
 export function midiToggleCommand(a: SlotAddress, slot: EffectSlot, on: boolean, fallbackChannel: Id | null): Command {
   const set = paramCommand(a, 'midi', on ? 1 : 0);
   if (on && slot.midiSource === undefined && fallbackChannel !== null) {
-    return { type: 'batch', label: 'Autotune: modo MIDI', commands: [set, midiSourceCommand(a, fallbackChannel)] };
+    return { type: 'batch', label: tr('Autotune: modo MIDI', 'Autotune: MIDI mode'), commands: [set, midiSourceCommand(a, fallbackChannel)] };
   }
   return set;
 }
@@ -216,9 +217,9 @@ export function paramGroups(specs: readonly ParamSpec[] = EFFECT_PARAMS.autotune
   const detection = take(GROUP_KEYS.detection);
   const rest = specs.map((s) => s.key).filter((k) => !placed.has(k));
   return [
-    { id: 'tune', label: 'Afinación', keys: tune },
-    { id: 'character', label: 'Carácter', keys: character },
-    { id: 'detection', label: 'Detección', keys: [...detection, ...rest] },
+    { id: 'tune', label: tr('Afinación', 'Tuning'), keys: tune },
+    { id: 'character', label: tr('Carácter', 'Character'), keys: character },
+    { id: 'detection', label: tr('Detección', 'Tracking'), keys: [...detection, ...rest] },
     { id: 'midi', label: 'MIDI', keys: [] },
   ];
 }
@@ -257,8 +258,14 @@ export function latencyInfo(samples: number | null | undefined, sampleRate: numb
   const high = ms > HIGH_MONITOR_LATENCY_MS;
   const hint = high
     ? hasModeParam
-      ? 'Latencia alta para cantar escuchándote: pon el modo Directo o una voz más aguda.'
-      : 'Latencia alta para cantar escuchándote: elige una voz más aguda (Aguda o Media).'
+      ? tr(
+          'Latencia alta para cantar escuchándote: pon el modo Directo o una voz más aguda.',
+          'Latency too high to sing while monitoring: switch to Direct mode or a higher voice.',
+        )
+      : tr(
+          'Latencia alta para cantar escuchándote: elige una voz más aguda (Aguda o Media).',
+          'Latency too high to sing while monitoring: pick a higher voice (High or Medium).',
+        )
     : null;
   return { ms, high, hint };
 }
