@@ -168,8 +168,8 @@ describe('FxTab abre el panel del Autotune', () => {
     expect(src).toMatch(/import \{ AutotunePanel \} from '\.\.\/autotune'/);
     expect(src).toMatch(/<AutotunePanel chain="channel" channelId=\{channel\.id\} slotIndex=\{tunePanel\.slot\} \/>/);
     expect(src).toMatch(/if \(slot\.kind === 'autotune'\) \{[\s\S]{0,300}setTunePanel\(/);
-    // En una ventana flotante con sitio (la misma clase que en el Mixer).
-    expect(src).toMatch(/className="at-popup"/);
+    // En un panel flotante arrastrable (el mismo que en el Mixer).
+    expect(src).toMatch(/<FloatingPanel[\s\S]{0,200}memoryKey="autotune"/);
   });
 
   it('un autotune no despliega las perillas sueltas en línea', () => {

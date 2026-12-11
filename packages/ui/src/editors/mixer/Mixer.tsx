@@ -88,6 +88,7 @@ import {
   type MixerChain,
 } from './input-chain';
 import { AutotunePanel } from '../autotune';
+import { FloatingPanel } from '../../widgets/FloatingPanel';
 import { EffectMenu } from './EffectMenu';
 import { isVoiceName } from './effect-groups';
 import { readBeatKey } from '../../state/flow-tune';
@@ -1524,23 +1525,16 @@ function ChainPanel({
         </FloatingMenu>
       )}
       {tunePanel && (
-        <FloatingMenu
+        <FloatingPanel
           x={tunePanel.x}
           y={tunePanel.y}
           anchor={tunePanel.anchor}
-          className="at-popup"
+          memoryKey="autotune"
+          title={`Orbit Autotune · ${trackIndex} · ${identity.name}`}
           onClose={() => setTunePanel(null)}
         >
-          <div className="at-popup-bar">
-            <span className="at-popup-title">
-              {trackIndex} · {identity.name}
-            </span>
-            <button className="at-popup-close" title="Cerrar el panel del Autotune" aria-label="Cerrar" onClick={() => setTunePanel(null)}>
-              ×
-            </button>
-          </div>
           <AutotunePanel trackIndex={trackIndex} chain={tunePanel.chain} slotIndex={tunePanel.slot} />
-        </FloatingMenu>
+        </FloatingPanel>
       )}
     </div>
   );

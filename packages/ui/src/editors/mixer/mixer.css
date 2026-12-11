@@ -919,50 +919,6 @@ html[data-style='soft'] .mixer-chain-titlebar {
 
 /* Ventana flotante del panel del Autotune: el panel pide ~520 px y el panel
    de la cadena mide 220. Nunca más grande que la ventana que la contiene. */
-.at-popup {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  max-width: calc(100vw - 8px);
-  max-height: calc(100vh - 8px);
-  overflow: auto;
-}
-
-.at-popup-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px 0 12px;
-  font-family: var(--font-ui);
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-}
-
-.at-popup-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.at-popup-close {
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  color: var(--text-dim);
-  font-size: 14px;
-}
-
-.at-popup-close:hover {
-  background: var(--titlebar-close-hover);
-  color: var(--titlebar-close-hover-text);
-}
-
 .vocal-preview-print {
   flex: none;
   display: flex;

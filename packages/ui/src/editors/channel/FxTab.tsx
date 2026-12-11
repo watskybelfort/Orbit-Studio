@@ -37,7 +37,9 @@ import { useProject } from '../../state/useProject';
 import { ChannelPluginView } from '../../plugins/PluginView';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { tr } from '@orbit/core';
 import { AutotunePanel } from '../autotune';
+import { FloatingPanel } from '../../widgets/FloatingPanel';
 import { EffectMenu } from '../mixer/EffectMenu';
 import { isVoiceName } from '../mixer/effect-groups';
 import { insertEffectParams } from '../mixer/vocal-chain';
@@ -239,28 +241,16 @@ export function FxTab({ channel, mixer }: FxTabProps) {
       </div>
 
       {tunePanel && (
-        <MenuPortal
+        <FloatingPanel
           anchor={tunePanel.anchor}
           x={tunePanel.x}
           y={tunePanel.y}
-          className="at-popup"
+          memoryKey="autotune"
+          title={tr(`Orbit Autotune · ${channel.name} · efecto ${tunePanel.slot + 1}`, `Orbit Autotune · ${channel.name} · effect ${tunePanel.slot + 1}`)}
           onClose={() => setTunePanel(null)}
         >
-          <div className="at-popup-bar">
-            <span className="at-popup-title">
-              {channel.name} · efecto {tunePanel.slot + 1}
-            </span>
-            <button
-              className="at-popup-close"
-              title="Cerrar el panel del Autotune"
-              aria-label="Cerrar"
-              onClick={() => setTunePanel(null)}
-            >
-              ×
-            </button>
-          </div>
           <AutotunePanel chain="channel" channelId={channel.id} slotIndex={tunePanel.slot} />
-        </MenuPortal>
+        </FloatingPanel>
       )}
 
       {menu && (

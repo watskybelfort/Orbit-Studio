@@ -13,12 +13,91 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { MENU_Z } from '../widgets/MenuPortal';
+import { dropdownPosition, submenuPosition } from '../widgets/floating-place';
 import type { MenuItem } from './menu-model';
+
+/**
+ * ¿El clic cayó dentro del menú? Los submenús se pintan por portal en el
+ * `body` (ver `SubmenuPortal`), así que `contains` del contenedor ya no basta:
+ * cuenta también cualquier desplegable abierto.
+ */
+export function isInsideMenu(root: Element | null, target: EventTarget | null): boolean {
+  if (!(target instanceof Node)) return false;
+  if (root?.contains(target)) return true;
+  return target instanceof Element && target.closest('.menu-dropdown') !== null;
+}
+
+/**
+ * Coloca el desplegable raíz dentro de la ventana. Por CSS cae debajo de su
+ * botón y alineado a la izquierda; cerca del borde derecho o del inferior
+ * (el botón de grabar, los de la barra de editores) se saldría. Se mide y, si
+ * no cabe, se alinea al borde derecho del botón o se abre hacia arriba.
+ */
+function useRootPlacement(listRef: RefObject<HTMLDivElement | null>, enabled: boolean): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties | undefined>(enabled ? { visibility: 'hidden' } : undefined);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const el = listRef.current;
+    const button = el?.parentElement?.querySelector(':scope > button');
+    const parent = el?.offsetParent;
+    if (!el || !button || !parent) {
+      setStyle(undefined);
+      return;
+    }
+    const view = el.ownerDocument.defaultView ?? window;
+    const b = button.getBoundingClientRect();
+    const p = parent.getBoundingClientRect();
+    const at = dropdownPosition(b, { w: el.offsetWidth, h: el.offsetHeight }, { w: view.innerWidth, h: view.innerHeight });
+    setStyle({ left: at.x - p.left, top: at.y - p.top, right: 'auto' });
+  }, [enabled, listRef]);
+  return style;
+}
+
+/**
+ * Submenú pintado en el `body`, a la derecha de su fila (o a la izquierda si
+ * no cabe) y subido si se saldría por abajo. Dentro de la fila quedaba
+ * RECORTADO: el desplegable padre desplaza su contenido (`overflow-y: auto`,
+ * para que el menú Ver quepa a 720p), y un contenedor que desplaza recorta
+ * también en horizontal todo lo que sobresale — «Abrir reciente» salía cortado.
+ */
+function SubmenuPortal({ row, children }: { row: HTMLElement | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !row) return;
+    const view = row.ownerDocument.defaultView ?? window;
+    const r = row.getBoundingClientRect();
+    setPos(submenuPosition({ left: r.left, right: r.right, top: r.top - 5 }, { w: el.offsetWidth, h: el.offsetHeight }, { w: view.innerWidth, h: view.innerHeight }));
+  }, [row]);
+  if (!row) return null;
+  return createPortal(
+    <div
+      ref={ref}
+      className="menu-sub"
+      style={{
+        position: 'fixed',
+        left: pos?.x ?? 0,
+        top: pos?.y ?? 0,
+        zIndex: MENU_Z,
+        visibility: pos ? 'visible' : 'hidden',
+      }}
+    >
+      {children}
+    </div>,
+    row.ownerDocument.body,
+  );
+}
 
 // ── Teclado de los desplegables ──────────────────────────────────────────────
 //
@@ -72,6 +151,8 @@ function firstLetter(label: string): string {
 
 export interface MenuListProps {
   items: MenuItem[];
+  /** Es un submenú (lo coloca `SubmenuPortal`, no la medición de la raíz). */
+  nested?: boolean;
   /** Cierra el menú entero (tras ejecutar algo). */
   onRun: () => void;
   /** Cierra SOLO esta lista y devuelve el foco a quien la abrió (← y Esc). */
@@ -80,9 +161,10 @@ export interface MenuListProps {
   autoFocus?: boolean;
 }
 
-export function MenuList({ items, onRun, onClose, autoFocus }: MenuListProps) {
+export function MenuList({ items, onRun, onClose, autoFocus, nested = false }: MenuListProps) {
   const [openSub, setOpenSub] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const rootStyle = useRootPlacement(listRef, !nested);
   /** El submenú que se acaba de abrir con el teclado tiene que recibir el foco. */
   const focusSub = useRef(false);
 
@@ -156,7 +238,7 @@ export function MenuList({ items, onRun, onClose, autoFocus }: MenuListProps) {
   };
 
   return (
-    <div className="menu-dropdown popup" role="menu" ref={listRef} onKeyDown={onKeyDown}>
+    <div className="menu-dropdown popup" role="menu" ref={listRef} style={rootStyle} onKeyDown={onKeyDown}>
       {items.map((item, i) =>
         item.separator ? (
           <div key={`sep-${i}`} className="menu-sep" role="separator" />
@@ -168,6 +250,7 @@ export function MenuList({ items, onRun, onClose, autoFocus }: MenuListProps) {
           <div
             key={`${item.label}-${i}`}
             className="menu-row"
+            data-row={i}
             // El submenú se pinta DENTRO de la fila: al moverse hacia él, el
             // puntero no sale de la fila y no hay parpadeo al cruzar el hueco.
             onPointerEnter={() => setOpenSub(item.submenu ? i : null)}
@@ -206,9 +289,10 @@ export function MenuList({ items, onRun, onClose, autoFocus }: MenuListProps) {
               )}
             </button>
             {item.submenu && openSub === i && (
-              <div className="menu-sub">
+              <SubmenuPortal row={listRef.current?.querySelector<HTMLElement>(`.menu-row[data-row="${i}"]`) ?? null}>
                 <MenuList
                   items={item.submenu}
+                  nested
                   onRun={onRun}
                   autoFocus={focusSub.current}
                   onClose={() => {
@@ -221,7 +305,7 @@ export function MenuList({ items, onRun, onClose, autoFocus }: MenuListProps) {
                       ?.focus();
                   }}
                 />
-              </div>
+              </SubmenuPortal>
             )}
           </div>
         ),
@@ -254,7 +338,7 @@ export function MenuButton({ children, items, className, title, ...rest }: MenuB
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      if (!isInsideMenu(ref.current, e.target)) setOpen(false);
     };
     window.addEventListener('pointerdown', onDown);
     return () => window.removeEventListener('pointerdown', onDown);

@@ -23,6 +23,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { clampToView } from './floating-place';
 
 /** Los menús van por encima de todo lo demás de la app. */
 export const MENU_Z = 4000;
@@ -56,16 +57,24 @@ export function MenuPortal({
   const [measured, setMeasured] = useState(false);
 
   // Colocar midiendo: el alto de un menú depende de cuántas opciones tenga, y
-  // adivinarlo con una constante es justo lo que dejaba media lista fuera.
+  // adivinarlo con una constante es justo lo que dejaba media lista fuera. Y
+  // se vuelve a medir cada vez que el contenido cambia de tamaño: un menú que
+  // crece después de montarse (una lista que llega tarde) no puede quedarse
+  // colgando por debajo del borde.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    const maxX = Math.max(4, view.innerWidth - w - 4);
-    const maxY = Math.max(4, view.innerHeight - h - 4);
-    setPos({ x: Math.max(4, Math.min(x, maxX)), y: Math.max(4, Math.min(y, maxY)) });
-    setMeasured(true);
+    const place = () => {
+      const next = clampToView({ x, y }, { w: el.offsetWidth, h: el.offsetHeight }, { w: view.innerWidth, h: view.innerHeight });
+      setPos((prev) => (prev.x === next.x && prev.y === next.y ? prev : next));
+      setMeasured(true);
+    };
+    place();
+    const RO = (view as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+    if (!RO) return;
+    const observer = new RO(place);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [x, y, view]);
 
   useEffect(() => {
