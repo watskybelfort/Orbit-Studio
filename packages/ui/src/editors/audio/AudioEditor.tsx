@@ -24,7 +24,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { newId, vocalTuneOf, type Clip, type Command, type ProjectKey, type SampleRef } from '@orbit/core';
+import { newId, tr, vocalTuneOf, type Clip, type Command, type ProjectKey, type SampleRef } from '@orbit/core';
 import { detectTransients } from '@orbit/engine';
 import {
   analyzeSampleRef,
@@ -65,10 +65,17 @@ type AudioOp = 'normalize' | 'reverse' | 'fadein' | 'fadeout';
 
 /** Nombres del glosario (`shell/glossary.ts`): Invertir, Entrada suave, Salida suave. */
 const OP_LABELS: Record<AudioOp, string> = {
-  normalize: 'Normalizar',
-  reverse: 'Invertir',
-  fadein: 'Entrada suave',
-  fadeout: 'Salida suave',
+  normalize: tr('Normalizar', 'Normalize'),
+  reverse: tr('Invertir', 'Reverse'),
+  fadein: tr('Entrada suave', 'Fade in'),
+  fadeout: tr('Salida suave', 'Fade out'),
+};
+
+/** La confianza del análisis (`confidenceLabel` devuelve la clave), dicha. */
+const CONFIDENCE_TEXT: Record<'alta' | 'media' | 'baja', string> = {
+  alta: tr('alta', 'high'),
+  media: tr('media', 'medium'),
+  baja: tr('baja', 'low'),
 };
 
 function applyOp(op: AudioOp, ch: Channels): { left: Float32Array; right: Float32Array } {
@@ -209,12 +216,12 @@ export function AudioEditor() {
           ],
         });
       }
-      const label = `Tempo detectado: ${formatBpm(tempo)} BPM`;
+      const label = tr(`Tempo detectado: ${formatBpm(tempo)} BPM`, `Detected tempo: ${formatBpm(tempo)} BPM`);
       store.dispatch(
         commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
         { label },
       );
-      notifyBanner(`Tempo del proyecto: ${formatBpm(tempo)} BPM.`);
+      notifyBanner(tr(`Tempo del proyecto: ${formatBpm(tempo)} BPM.`, `Project tempo: ${formatBpm(tempo)} BPM.`));
     },
     [clip, project.tempo],
   );
@@ -277,7 +284,7 @@ export function AudioEditor() {
     if (!channels) {
       ctx.fillStyle = col('--text-dim');
       ctx.font = `11px ${css.fontFamily}`;
-      ctx.fillText('Cargando forma de onda…', 12, h / 2);
+      ctx.fillText(tr('Cargando forma de onda…', 'Loading waveform…'), 12, h / 2);
       return;
     }
 
@@ -416,7 +423,7 @@ export function AudioEditor() {
               },
             ],
           },
-          { label: 'Recortar audio', mergeKey: `ae:trim:${clip.id}` },
+          { label: tr('Recortar audio', 'Trim audio'), mergeKey: `ae:trim:${clip.id}` },
         );
       } else {
         const newEnd = Math.max(sec, offsetSec + 0.02);
@@ -425,7 +432,7 @@ export function AudioEditor() {
             type: 'patchClips',
             patches: [{ id: clip.id, ...trimAudioWindow(clip, offsetSec, newEnd, clipSec) }],
           },
-          { label: 'Recortar audio', mergeKey: `ae:trim:${clip.id}` },
+          { label: tr('Recortar audio', 'Trim audio'), mergeKey: `ae:trim:${clip.id}` },
         );
       }
     },
@@ -492,7 +499,7 @@ export function AudioEditor() {
       fadeIn: i === 0 ? (clip.fadeIn ?? 0) : 0,
       fadeOut: i === pieces.length - 1 ? (clip.fadeOut ?? 0) : 0,
     }));
-    const label = `Trocear "${sample?.name ?? 'audio'}" en ${clips.length}`;
+    const label = tr(`Trocear "${sample?.name ?? 'audio'}" en ${clips.length}`, `Slice "${sample?.name ?? 'audio'}" into ${clips.length}`);
     store.dispatch(
       {
         type: 'batch',
@@ -517,7 +524,7 @@ export function AudioEditor() {
   if (!clip || clip.kind !== 'audio' || !sample) {
     return (
       <div className="panel-placeholder">
-        Doble clic en un clip de audio de la playlist para editarlo aquí.
+        {tr('Doble clic en un clip de audio de la playlist para editarlo aquí.', 'Double-click an audio clip in the Playlist to edit it here.')}
       </div>
     );
   }
@@ -527,7 +534,7 @@ export function AudioEditor() {
   const setPitch = (semitones: number, cents: number) =>
     store.dispatch(
       { type: 'patchClips', patches: [{ id: clip.id, audioPitch: joinPitch(semitones, cents) }] },
-      { label: 'Tono del clip', mergeKey: `ae:pitch:${clip.id}` },
+      { label: tr('Tono del clip', 'Clip pitch'), mergeKey: `ae:pitch:${clip.id}` },
     );
 
   const bpmConf = confidenceLabel(analysis?.bpmConfidence);
@@ -546,7 +553,7 @@ export function AudioEditor() {
         <span className="ae-name" title={sample.path}>
           {sample.name}
         </span>
-        <button className="tbtn" onClick={listen} title="Escuchar el sample">
+        <button className="tbtn" onClick={listen} title={tr('Escuchar el sample', 'Listen to the sample')}>
           ▶
         </button>
         <Knob
@@ -555,32 +562,38 @@ export function AudioEditor() {
           max={2}
           defaultValue={1}
           size={22}
-          label="Ganancia"
+          label={tr('Ganancia', 'Gain')}
           format={(v) => `${Math.round(v * 100)}%`}
           onChange={(v) =>
             store.dispatch(
               { type: 'patchClips', patches: [{ id: clip.id, audioGain: v }] },
-              { label: 'Ganancia del clip', mergeKey: `ae:gain:${clip.id}` },
+              { label: tr('Ganancia del clip', 'Clip gain'), mergeKey: `ae:gain:${clip.id}` },
             )
           }
         />
         <button
           className={`tbtn${clip.audioStretch ? ' active' : ''}`}
-          title="Estirar (time-stretch): el audio se estira, con el tono intacto, para llenar el largo del clip — redimensiona el clip en la Playlist y el audio lo sigue"
+          title={tr(
+            'Estirar (time-stretch): el audio se estira, con el tono intacto, para llenar el largo del clip — redimensiona el clip en la Playlist y el audio lo sigue',
+            'Stretch (time-stretch): the audio is stretched, pitch intact, to fill the clip length — resize the clip in the Playlist and the audio follows',
+          )}
           onClick={() =>
             store.dispatch(
               { type: 'patchClips', patches: [{ id: clip.id, audioStretch: !clip.audioStretch }] },
-              { label: clip.audioStretch ? 'Quitar estirado' : 'Estirar al clip' },
+              { label: clip.audioStretch ? tr('Quitar estirado', 'Remove stretch') : tr('Estirar al clip', 'Stretch to clip') },
             )
           }
         >
-          Estirar
+          {tr('Estirar', 'Stretch')}
         </button>
-        <span className="ae-pitch" title={`Tono del clip (pitch-shift, el tiempo no cambia): ${pitchLabel(clip.audioPitch)}`}>
-          <span className="ae-pitch-label">Tono</span>
+        <span className="ae-pitch" title={tr(
+            `Tono del clip (pitch-shift, el tiempo no cambia): ${pitchLabel(clip.audioPitch)}`,
+            `Clip pitch (pitch-shift, timing unchanged): ${pitchLabel(clip.audioPitch)}`,
+          )}>
+          <span className="ae-pitch-label">{tr('Tono', 'Pitch')}</span>
           <button
             className="tbtn"
-            aria-label="Bajar un semitono"
+            aria-label={tr('Bajar un semitono', 'Down one semitone')}
             disabled={pitch.semitones <= -PITCH_SEMITONES_MAX}
             onClick={() => setPitch(pitch.semitones - 1, pitch.cents)}
           >
@@ -589,7 +602,7 @@ export function AudioEditor() {
           <span className="ae-pitch-value">{pitch.semitones > 0 ? `+${pitch.semitones}` : pitch.semitones} st</span>
           <button
             className="tbtn"
-            aria-label="Subir un semitono"
+            aria-label={tr('Subir un semitono', 'Up one semitone')}
             disabled={pitch.semitones >= PITCH_SEMITONES_MAX}
             onClick={() => setPitch(pitch.semitones + 1, pitch.cents)}
           >
@@ -609,25 +622,25 @@ export function AudioEditor() {
         <button
           className={`tbtn${slices ? ' active' : ''}`}
           disabled={!channels}
-          title="Detecta dónde empieza cada golpe y lo marca sobre la onda"
+          title={tr('Detecta dónde empieza cada golpe y lo marca sobre la onda', 'Detects where each hit starts and marks it on the waveform')}
           onClick={findTransients}
         >
-          Transientes
+          {tr('Transientes', 'Transients')}
         </button>
         <button
           className="tbtn"
           disabled={!slices || slices.length === 0}
-          title="Parte el clip por las marcas: un clip por trozo, en un solo undo"
+          title={tr('Parte el clip por las marcas: un clip por trozo, en un solo undo', 'Splits the clip at the marks: one clip per slice, in a single undo')}
           onClick={sliceClip}
         >
-          Trocear{slices && slices.length > 0 ? ` (${slices.length})` : ''}
+          {tr('Trocear', 'Slice')}{slices && slices.length > 0 ? ` (${slices.length})` : ''}
         </button>
         <button
           className={`tbtn${tuneOpen ? ' active' : ''}`}
-          title="Afinar al tema: lee la tonalidad y los acordes del proyecto y lleva cada nota de la voz a la que encaja"
+          title={tr('Afinar al tema: lee la tonalidad y los acordes del proyecto y lleva cada nota de la voz a la que encaja', 'Tune to song: reads the project key and chords and takes each vocal note to the one that fits')}
           onClick={() => openTune(!tuneOpen)}
         >
-          Afinar al tema
+          {tr('Afinar al tema', 'Tune to song')}
         </button>
         <div className="ae-ops">
           {(Object.keys(OP_LABELS) as AudioOp[]).map((op) => (
@@ -639,42 +652,44 @@ export function AudioEditor() {
       </div>
       <div className="ae-analysis">
         {analysisPending && (
-          <span className="ae-analysis-status">Buscando tempo y tonalidad…</span>
+          <span className="ae-analysis-status">{tr('Buscando tempo y tonalidad…', 'Looking for tempo and key…')}</span>
         )}
         {!analysisPending && analysis && (
           <>
             {showTempo && analysis.bpm !== undefined && (
               <span className="ae-fact">
                 <b>{formatBpm(analysis.bpm)}</b> BPM
-                {bpmConf && <span className="ae-conf">{bpmConf}</span>}
+                {bpmConf && <span className="ae-conf">{CONFIDENCE_TEXT[bpmConf]}</span>}
               </span>
             )}
             {summaryKeyName(analysis) && (
               <span className="ae-fact">
                 {summaryKeyName(analysis)}
                 {analysis.camelot && <span className="ae-badge">{analysis.camelot}</span>}
-                {keyConf && <span className="ae-conf">{keyConf}</span>}
+                {keyConf && <span className="ae-conf">{CONFIDENCE_TEXT[keyConf]}</span>}
               </span>
             )}
             {analysis.tuningCents !== undefined && Math.abs(analysis.tuningCents) >= 3 && (
               <span className="ae-dim">
-                afinación {analysis.tuningCents > 0 ? '+' : ''}
+                {tr('afinación', 'tuning')} {analysis.tuningCents > 0 ? '+' : ''}
                 {analysis.tuningCents} ¢
               </span>
             )}
             {(!showTempo || analysis.bpm === undefined) && !summaryKeyName(analysis) && (
-              <span className="ae-dim">{showTempo ? 'Sin pulso ni tonalidad claros' : 'Sin tonalidad clara'}</span>
+              <span className="ae-dim">{showTempo
+                  ? tr('Sin pulso ni tonalidad claros', 'No clear beat or key')
+                  : tr('Sin tonalidad clara', 'No clear key')}</span>
             )}
             {showTempo && analysis.bpm !== undefined && (
               <button
                 className="tbtn"
                 disabled={bpmInUse}
                 onClick={() => applyBpm(analysis.bpm!)}
-                title="Cambia el tempo del proyecto y conserva los segundos de audio de este clip"
+                title={tr('Cambia el tempo del proyecto y conserva los segundos de audio de este clip', 'Changes the project tempo and keeps this clip’s audio seconds')}
               >
                 {bpmInUse
-                  ? `Ya está a ${formatBpm(analysis.bpm)} BPM`
-                  : `Usar ${formatBpm(analysis.bpm)} BPM`}
+                  ? tr(`Ya está a ${formatBpm(analysis.bpm)} BPM`, `Already at ${formatBpm(analysis.bpm)} BPM`)
+                  : tr(`Usar ${formatBpm(analysis.bpm)} BPM`, `Use ${formatBpm(analysis.bpm)} BPM`)}
               </button>
             )}
             {(showTempo ? (analysis.bpmAlternatives ?? []) : []).map((alt) => {
@@ -690,7 +705,7 @@ export function AudioEditor() {
                   key={alt}
                   className="tbtn ae-alt"
                   onClick={() => applyBpm(alt)}
-                  title={`Aplicar ${formatBpm(alt)} BPM`}
+                  title={tr(`Aplicar ${formatBpm(alt)} BPM`, `Apply ${formatBpm(alt)} BPM`)}
                 >
                   {altLabel}
                 </button>
@@ -700,7 +715,7 @@ export function AudioEditor() {
         )}
         {!analysisPending && !analysis && analysisError && (
           <span className="ae-analysis-error" title={analysisError}>
-            No se pudo analizar este audio.
+            {tr('No se pudo analizar este audio.', 'Could not analyze this audio.')}
           </span>
         )}
       </div>
@@ -737,8 +752,10 @@ export function AudioEditor() {
         />
       </div>
       <div className="ae-hint">
-        Arrastra las asas para recortar (no destructivo) · las operaciones crean un sample nuevo
-        con undo
+        {tr(
+          'Arrastra las asas para recortar (no destructivo) · las operaciones crean un sample nuevo con undo',
+          'Drag the handles to trim (non-destructive) · operations create a new sample, with undo',
+        )}
       </div>
     </div>
   );

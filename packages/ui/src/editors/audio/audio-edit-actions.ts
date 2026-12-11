@@ -1,5 +1,5 @@
 /** Transacción de edición destructiva, compartida por procesado y afinación. */
-import { newId, type Clip, type Command, type Id, type Project, type SampleRef, type VocalTune } from '@orbit/core';
+import { newId, tr, type Clip, type Command, type Id, type Project, type SampleRef, type VocalTune } from '@orbit/core';
 import { encodeWav, type TunePhase } from '@orbit/engine';
 import { create } from 'zustand';
 import { sha1Hex } from '../../browser/sound-actions';
@@ -111,17 +111,24 @@ export function createAudioEditActions(onBusy: (busy: boolean) => void) {
     const reportRecovery = (reason: string) => {
       if (!file) return;
       useAudioEditStore.setState({ recoveryNotice:
-        `Edición de «${input.sample.name}» en «${project.meta.title}» no aplicada: ${reason}. ` +
-        `WAV conservado: «${file}». La ruta de datos está en Ayuda → Acerca de. ` +
-        'En esa ruta, abre recordings; puedes arrastrar el WAV al proyecto.',
+        tr(
+          `Edición de «${input.sample.name}» en «${project.meta.title}» no aplicada: ${reason}. ` +
+            `WAV conservado: «${file}». La ruta de datos está en Ayuda → Acerca de. ` +
+            'En esa ruta, abre recordings; puedes arrastrar el WAV al proyecto.',
+          `Edit of “${input.sample.name}” in “${project.meta.title}” not applied: ${reason}. ` +
+            `WAV kept: “${file}”. The data path is in Help → About. ` +
+            'In that path, open recordings; you can drag the WAV into the project.',
+        ),
       });
     };
     const canContinue = () => {
       if (ownsUi() && store.version === version) return true;
-      const reason = !sameSession() ? 'cambiaste de proyecto' :
-        active !== request ? 'cerraste el editor o cambiaste de clip' : 'el proyecto cambió; repite la edición';
+      const reason = !sameSession() ? tr('cambiaste de proyecto', 'you switched projects') :
+        active !== request
+          ? tr('cerraste el editor o cambiaste de clip', 'you closed the editor or switched clips')
+          : tr('el proyecto cambió; repite la edición', 'the project changed; repeat the edit');
       reportRecovery(reason);
-      if (ownsUi()) notifyBanner(`No se aplicó la edición: ${reason}.`);
+      if (ownsUi()) notifyBanner(tr(`No se aplicó la edición: ${reason}.`, `The edit was not applied: ${reason}.`));
       return false;
     };
 
@@ -161,7 +168,7 @@ export function createAudioEditActions(onBusy: (busy: boolean) => void) {
     } catch (err) {
       // Cancelar no es un fallo: no hay aviso ni WAV que recuperar.
       if (err instanceof TuneCancelledError) return false;
-      const message = err instanceof Error ? err.message : 'No se pudo editar el audio';
+      const message = err instanceof Error ? err.message : tr('No se pudo editar el audio', 'Could not edit the audio');
       if (!inserted) reportRecovery(message);
       if (ownsUi()) notifyBanner(message);
     } finally {
@@ -218,7 +225,7 @@ export function tuneToSongProcess(args: TuneToSongEditArgs): (signal: AbortSigna
         ...(args.createWorker ? { createWorker: args.createWorker } : {}),
       },
     );
-    if (response.kind !== 'tuned') throw new Error('El afinador devolvió otra cosa.');
+    if (response.kind !== 'tuned') throw new Error(tr('El afinador devolvió otra cosa.', 'The tuner returned something else.'));
     const result = response.result;
     args.onResult?.(result);
     return {
@@ -253,7 +260,7 @@ export function renderVocalTuneProcess(args: {
         ...(args.createWorker ? { createWorker: args.createWorker } : {}),
       },
     );
-    if (response.kind !== 'rendered') throw new Error('El afinador devolvió otra cosa.');
+    if (response.kind !== 'rendered') throw new Error(tr('El afinador devolvió otra cosa.', 'The tuner returned something else.'));
     return {
       left: response.left,
       right: response.right,

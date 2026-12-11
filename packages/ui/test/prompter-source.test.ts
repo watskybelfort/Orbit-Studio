@@ -38,7 +38,7 @@ describe('Prompter.tsx', () => {
 
   it('guardar una línea despacha FUERA de un updater de setState (StrictMode lo correría dos veces)', () => {
     const save = bodyAfter(TSX, 'const saveEdit = useCallback(');
-    expect(save).toContain("commitTranscript(cur.target.sampleId, next, 'Editar letra')");
+    expect(save).toContain("commitTranscript(cur.target.sampleId, next, tr('Editar letra', 'Edit lyrics'))");
     expect(save).not.toMatch(/setEditing\(\s*\(/);
   });
 

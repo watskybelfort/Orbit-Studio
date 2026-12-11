@@ -19,6 +19,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { tr } from '@orbit/core';
 import { engine, store } from '../state/app';
 import { useUiStore } from '../state/ui';
 import { acquireScopeTracked, isScopeTrackActive } from '../state/scope-track';
@@ -57,10 +58,10 @@ export interface PluginViewProps {
 
 /** Motivo → lo que lee el usuario cuando su vista se apaga. */
 const DEATH_TEXT: Record<DeathReason, string> = {
-  timeout: 'La vista del plugin se colgó y se apagó. El audio sigue sonando.',
-  budget: 'La vista del plugin consumía demasiado y se apagó. El audio sigue sonando.',
-  error: 'La vista del plugin falló y se apagó. El audio sigue sonando.',
-  worker: 'La vista del plugin no pudo arrancar.',
+  timeout: tr('La vista del plugin se colgó y se apagó. El audio sigue sonando.', 'The plugin view hung and was shut down. The audio keeps playing.'),
+  budget: tr('La vista del plugin consumía demasiado y se apagó. El audio sigue sonando.', 'The plugin view was using too much and was shut down. The audio keeps playing.'),
+  error: tr('La vista del plugin falló y se apagó. El audio sigue sonando.', 'The plugin view failed and was shut down. The audio keeps playing.'),
+  worker: tr('La vista del plugin no pudo arrancar.', 'The plugin view could not start.'),
   disposed: '',
 };
 
@@ -169,10 +170,10 @@ export function PluginView({
       session.handleMessage(e.data, performance.now());
     });
     worker.addEventListener('error', (e) => {
-      session.handleWorkerError(e.message || 'Error del worker de la vista');
+      session.handleWorkerError(e.message || tr('Error del worker de la vista', 'View worker error'));
     });
     worker.addEventListener('messageerror', () => {
-      session.handleWorkerError('El worker de la vista mandó un mensaje ilegible');
+      session.handleWorkerError(tr('El worker de la vista mandó un mensaje ilegible', 'The view worker sent an unreadable message'));
     });
 
     let raf = 0;

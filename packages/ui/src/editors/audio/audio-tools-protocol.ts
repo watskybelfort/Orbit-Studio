@@ -15,7 +15,7 @@
  * parámetro para probarse en node con uno de mentira.
  */
 
-import type { Project } from '@orbit/core';
+import { tr, type Project } from '@orbit/core';
 import type { HarmonyAnalysis } from '@orbit/engine';
 import { TuneCancelledError } from '../../state/tune-worker-protocol';
 import type { PitchCurve } from './vocal-notes-model';
@@ -132,7 +132,7 @@ export function runAudioToolWorker<R extends AudioToolRequest>(
     try {
       worker = (opts.createWorker ?? defaultWorker)();
     } catch (error) {
-      reject(error instanceof Error ? error : new Error('No se pudo arrancar el análisis.'));
+      reject(error instanceof Error ? error : new Error(tr('No se pudo arrancar el análisis.', 'Could not start the analysis.')));
       return;
     }
     let done = false;
@@ -148,7 +148,7 @@ export function runAudioToolWorker<R extends AudioToolRequest>(
     worker.onmessage = (event) => {
       const data = event.data;
       if (!isAudioToolResponse(data)) {
-        finish(() => reject(new Error('El análisis respondió algo que no se entiende.')));
+        finish(() => reject(new Error(tr('El análisis respondió algo que no se entiende.', 'The analysis replied with something that cannot be understood.'))));
         return;
       }
       if (data.kind === 'failed') {
@@ -156,19 +156,19 @@ export function runAudioToolWorker<R extends AudioToolRequest>(
         return;
       }
       if (data.kind !== EXPECTED_KIND[req.kind]) {
-        finish(() => reject(new Error('El análisis devolvió otra cosa.')));
+        finish(() => reject(new Error(tr('El análisis devolvió otra cosa.', 'The analysis returned something else.'))));
         return;
       }
       finish(() => resolve(data as Expected<R['kind']>));
     };
     worker.onerror = (event) => {
-      finish(() => reject(new Error(event.message || 'El análisis se detuvo.')));
+      finish(() => reject(new Error(event.message || tr('El análisis se detuvo.', 'The analysis stopped.'))));
     };
     try {
       const { msg, transfer } = prepare(req);
       worker.postMessage(msg, transfer);
     } catch (error) {
-      finish(() => reject(error instanceof Error ? error : new Error('No se pudo enviar el audio al análisis.')));
+      finish(() => reject(error instanceof Error ? error : new Error(tr('No se pudo enviar el audio al análisis.', 'Could not send the audio to the analysis.'))));
     }
   });
 }

@@ -6,6 +6,7 @@
  * botón Rec; aquí están todas juntas y con su explicación.
  */
 
+import { tr } from '@orbit/core';
 import {
   setClickInCountIn,
   setCountInBars,
@@ -26,12 +27,12 @@ export function RecordingSection() {
 
   return (
     <>
-      <h3 className="set-heading">Dónde cae la toma</h3>
+      <h3 className="set-heading">{tr('Dónde cae la toma', 'Where the take lands')}</h3>
       <div className="set-row">
-        <span className="set-label">Modo de grabación</span>
+        <span className="set-label">{tr('Modo de grabación', 'Recording mode')}</span>
         <select
           className="set-select"
-          aria-label="Modo de grabación"
+          aria-label={tr('Modo de grabación', 'Recording mode')}
           value={mode}
           onChange={(e) => setRecordMode(e.target.value as RecordMode)}
         >
@@ -42,10 +43,10 @@ export function RecordingSection() {
         <span className="set-value">{RECORD_MODE_LABELS[mode].hint}</span>
       </div>
       <div className="set-row">
-        <span className="set-label">Ajustar el inicio a</span>
+        <span className="set-label">{tr('Ajustar el inicio a', 'Snap the start to')}</span>
         <select
           className="set-select"
-          aria-label="Rejilla del inicio de la toma"
+          aria-label={tr('Rejilla del inicio de la toma', 'Take start grid')}
           value={grid}
           onChange={(e) => setRecordGrid(e.target.value as RecordGrid)}
         >
@@ -56,12 +57,12 @@ export function RecordingSection() {
         <span className="set-value">{gridHint(grid)}</span>
       </div>
 
-      <h3 className="set-heading">Antes y después de la toma</h3>
+      <h3 className="set-heading">{tr('Antes y después de la toma', 'Before and after the take')}</h3>
       <div className="set-row">
-        <span className="set-label">Cuenta atrás</span>
+        <span className="set-label">{tr('Cuenta atrás', 'Count-in')}</span>
         <select
           className="set-select"
-          aria-label="Compases de cuenta atrás"
+          aria-label={tr('Compases de cuenta atrás', 'Count-in bars')}
           value={countInBars}
           onChange={(e) => setCountInBars(Number(e.target.value))}
         >
@@ -69,14 +70,19 @@ export function RecordingSection() {
             <option key={option.bars} value={option.bars}>{option.label}</option>
           ))}
         </select>
-        <span className="set-value">Lo que cantes durante la cuenta atrás también se graba (para entrar antes del 1).</span>
+        <span className="set-value">
+          {tr(
+            'Lo que cantes durante la cuenta atrás también se graba (para entrar antes del 1).',
+            'Whatever you sing during the count-in is recorded too (so you can come in before the 1).',
+          )}
+        </span>
       </div>
       <div className="set-row">
-        <span className="set-label">Clic en la cuenta atrás</span>
+        <span className="set-label">{tr('Clic en la cuenta atrás', 'Click during count-in')}</span>
         <button
           className={`set-toggle${clickInCountIn ? ' on' : ''}`}
           role="switch"
-          aria-label="Clic en la cuenta atrás"
+          aria-label={tr('Clic en la cuenta atrás', 'Click during count-in')}
           aria-checked={clickInCountIn}
           disabled={countInBars === 0}
           onClick={() => setClickInCountIn(!clickInCountIn)}
@@ -86,11 +92,11 @@ export function RecordingSection() {
         <span className="set-value">{clickInCountInHint(clickInCountIn, countInBars)}</span>
       </div>
       <div className="set-row">
-        <span className="set-label">Recortar silencio final</span>
+        <span className="set-label">{tr('Recortar silencio final', 'Trim trailing silence')}</span>
         <button
           className={`set-toggle${trimSilence ? ' on' : ''}`}
           role="switch"
-          aria-label="Recortar silencio final"
+          aria-label={tr('Recortar silencio final', 'Trim trailing silence')}
           aria-checked={trimSilence}
           onClick={() => setTrimSilence(!trimSilence)}
         >

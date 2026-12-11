@@ -22,6 +22,8 @@ import {
   detectionMayReplaceKey,
   keyRootName,
   projectKeyFromDetection,
+  tr,
+  trCount,
   type Clip,
   type Id,
   type Project,
@@ -40,15 +42,21 @@ import { isVoiceName } from '../mixer/effect-groups';
 export const TUNE_STYLE_INFO: Readonly<Record<VocalTuneStyle, { label: string; hint: string }>> = {
   natural: {
     label: 'Natural',
-    hint: 'Centra cada nota y deja el vibrato y los deslizamientos: la voz sigue sonando a ella.',
+    hint: tr(
+      'Centra cada nota y deja el vibrato y los deslizamientos: la voz sigue sonando a ella.',
+      'Centers each note and leaves vibrato and slides alone: the vocal still sounds like itself.',
+    ),
   },
   moderno: {
-    label: 'Moderno',
-    hint: 'Más recto y rápido, como el pop actual; conserva parte del vibrato.',
+    label: tr('Moderno', 'Modern'),
+    hint: tr('Más recto y rápido, como el pop actual; conserva parte del vibrato.', 'Straighter and faster, like today’s pop; keeps some of the vibrato.'),
   },
   duro: {
-    label: 'Duro',
-    hint: 'El autotune de trap y reggaetón: llegada instantánea y escalones entre notas.',
+    label: tr('Duro', 'Hard'),
+    hint: tr(
+      'El autotune de trap y reggaetón: llegada instantánea y escalones entre notas.',
+      'The trap and reggaeton autotune: instant arrival and steps between notes.',
+    ),
   },
 };
 
@@ -146,22 +154,24 @@ export function harmonySummary(
   harmony: Pick<HarmonyAnalysis, 'chords' | 'segmentBeats'> | null,
   timeSig?: TimeSig,
 ): string {
-  const parts: string[] = [key ? shortKeyLabel(key) : 'Sin tonalidad clara'];
+  const parts: string[] = [key ? shortKeyLabel(key) : tr('Sin tonalidad clara', 'No clear key')];
   if (harmony && harmony.chords.length > 0) {
     const cycle = chordCycle(harmony);
     const bar = timeSig ? beatsInBar(timeSig) : 4;
     const every =
-      Math.abs(harmony.segmentBeats - bar) < 1e-6 ? 'por compás' : `cada ${harmony.segmentBeats} tiempos`;
-    parts.push(`acordes ${cycle.join('–')} ${every}`);
+      Math.abs(harmony.segmentBeats - bar) < 1e-6
+        ? tr('por compás', 'per bar')
+        : tr(`cada ${harmony.segmentBeats} tiempos`, `every ${harmony.segmentBeats} beats`);
+    parts.push(tr(`acordes ${cycle.join('–')} ${every}`, `chords ${cycle.join('–')} ${every}`));
   }
   return parts.join(' · ');
 }
 
 /** De dónde salió la tonalidad que se propone, dicho para el usuario. */
 export const KEY_ORIGIN_LABEL = {
-  tema: 'la tonalidad del tema',
-  midi: 'deducida de las notas MIDI',
-  audio: 'deducida del audio del beat',
+  tema: tr('la tonalidad del tema', 'the song key'),
+  midi: tr('deducida de las notas MIDI', 'deduced from the MIDI notes'),
+  audio: tr('deducida del audio del beat', 'deduced from the beat audio'),
 } as const;
 export type KeyOrigin = keyof typeof KEY_ORIGIN_LABEL;
 
@@ -193,8 +203,11 @@ export function manualKey(root: number, scale: string): ProjectKey {
 
 /** Cómo quedó: «12 notas · error medio por nota 33 → 1 cents». */
 export function tuneResultLine(notes: number, before: number, after: number): string {
-  const n = notes === 1 ? '1 nota' : `${notes} notas`;
-  return `${n} · error medio por nota ${Math.round(before)} → ${Math.round(after)} cents`;
+  const n = trCount(notes, 'nota', 'notas', 'note', 'notes');
+  return tr(
+    `${n} · error medio por nota ${Math.round(before)} → ${Math.round(after)} cents`,
+    `${n} · average error per note ${Math.round(before)} → ${Math.round(after)} cents`,
+  );
 }
 
 /** «4 cambian de nota · 7 solo se centran · 1 sin corregir». */
@@ -208,10 +221,10 @@ export function notesBreakdown(tune: Pick<VocalTune, 'notes'>): string {
     else centered++;
   }
   const out: string[] = [];
-  if (moved) out.push(`${moved} cambian de nota`);
-  if (centered) out.push(`${centered} solo se centran`);
-  if (bypass) out.push(`${bypass} sin corregir`);
-  return out.join(' · ') || 'Sin notas';
+  if (moved) out.push(tr(`${moved} cambian de nota`, `${moved} change note`));
+  if (centered) out.push(tr(`${centered} solo se centran`, `${centered} only get centered`));
+  if (bypass) out.push(tr(`${bypass} sin corregir`, `${bypass} left uncorrected`));
+  return out.join(' · ') || tr('Sin notas', 'No notes');
 }
 
 // ── Re-sintetizar y A/B ──────────────────────────────────────────────────────
@@ -405,7 +418,7 @@ export function joinPitch(semitones: number, cents: number): number {
 /** «+2 st −15 ¢», «Sin transponer». */
 export function pitchLabel(pitch: number | undefined): string {
   const { semitones, cents } = splitPitch(pitch);
-  if (semitones === 0 && cents === 0) return 'Sin transponer';
+  if (semitones === 0 && cents === 0) return tr('Sin transponer', 'Not transposed');
   const sign = (v: number) => (v > 0 ? `+${v}` : `−${Math.abs(v)}`);
   const parts: string[] = [];
   if (semitones !== 0) parts.push(`${sign(semitones)} st`);

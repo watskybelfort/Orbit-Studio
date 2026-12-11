@@ -9,6 +9,7 @@
  */
 
 import { useEffect } from 'react';
+import { tr } from '@orbit/core';
 import {
   AI_LANGUAGE_OPTIONS,
   cancelAiDownload,
@@ -50,9 +51,9 @@ export function AiSection() {
   // fuera del tema): borrar toca el disco, así que se pregunta siempre.
   const remove = async (id: AiModelId, label: string) => {
     const ok = await askYesNo({
-      title: 'Borrar el modelo',
+      title: tr('Borrar el modelo', 'Delete model'),
       body: removeModelQuestion(label),
-      confirmLabel: 'Borrar',
+      confirmLabel: tr('Borrar', 'Delete'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -61,9 +62,9 @@ export function AiSection() {
 
   return (
     <>
-      <h3 className="set-heading">Modelos</h3>
-      {!desktop && <p className="set-note">La IA local funciona en la app de escritorio.</p>}
-      {desktop && !loaded && <p className="set-note">Comprobando qué modelos hay en este equipo…</p>}
+      <h3 className="set-heading">{tr('Modelos', 'Models')}</h3>
+      {!desktop && <p className="set-note">{tr('La IA local funciona en la app de escritorio.', 'Local AI works in the desktop app.')}</p>}
+      {desktop && !loaded && <p className="set-note">{tr('Comprobando qué modelos hay en este equipo…', 'Checking which models are on this computer…')}</p>}
       {AI_MODEL_ORDER.map((id) => {
         const model = models[id];
         if (!model) return null;
@@ -71,20 +72,20 @@ export function AiSection() {
         const status = aiModelStatus(model, download);
         const error = errors[id];
         return (
-          <div key={id} className="ai-model" aria-label={`Modelo ${model.label}`}>
+          <div key={id} className="ai-model" aria-label={tr(`Modelo ${model.label}`, `${model.label} model`)}>
             <div className="ai-model__head">
               <span className="ai-model__name">{model.label}</span>
               <span className={`ai-model__status ${status.kind}`}>{status.label}</span>
             </div>
             <p className="ai-model__purpose">{model.purpose}</p>
             <p className="ai-model__meta">
-              {modelSizeText(model)} · Licencia {model.license}
+              {modelSizeText(model)} · {tr('Licencia', 'License')} {model.license}
             </p>
             {status.kind === 'downloading' && (
               <div
                 className="ai-progress"
                 role="progressbar"
-                aria-label={`Descarga de ${model.label}`}
+                aria-label={tr(`Descarga de ${model.label}`, `${model.label} download`)}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={downloadPercent(download)}
@@ -100,12 +101,12 @@ export function AiSection() {
               )}
               {status.canCancel && (
                 <button className="tbtn" onClick={() => void cancelAiDownload(id)}>
-                  Cancelar
+                  {tr('Cancelar', 'Cancel')}
                 </button>
               )}
               {status.canRemove && (
                 <button className="set-reset" onClick={() => void remove(id, model.label)}>
-                  Borrar…
+                  {tr('Borrar…', 'Delete…')}
                 </button>
               )}
             </div>
@@ -118,12 +119,12 @@ export function AiSection() {
         );
       })}
 
-      <h3 className="set-heading">Transcripción</h3>
+      <h3 className="set-heading">{tr('Transcripción', 'Transcription')}</h3>
       <div className="set-row">
-        <span className="set-label">Modelo</span>
+        <span className="set-label">{tr('Modelo', 'Model')}</span>
         <select
           className="set-select ai-select"
-          aria-label="Modelo de transcripción"
+          aria-label={tr('Modelo de transcripción', 'Transcription model')}
           value={whisperModel}
           onChange={(e) => setWhisperModel(e.target.value === 'whisper-base' ? 'whisper-base' : 'whisper-small')}
         >
@@ -133,13 +134,15 @@ export function AiSection() {
             </option>
           ))}
         </select>
-        <span className="set-value">Small acierta más palabras; base tarda menos en equipos modestos.</span>
+        <span className="set-value">
+          {tr('Small acierta más palabras; base tarda menos en equipos modestos.', 'Small gets more words right; Base is quicker on modest computers.')}
+        </span>
       </div>
       <div className="set-row">
-        <span className="set-label">Idioma de la letra</span>
+        <span className="set-label">{tr('Idioma de la letra', 'Lyrics language')}</span>
         <select
           className="set-select"
-          aria-label="Idioma de la letra"
+          aria-label={tr('Idioma de la letra', 'Lyrics language')}
           value={languageToKey(language)}
           onChange={(e) => setAiLanguage(languageFromKey(e.target.value))}
         >
@@ -149,14 +152,17 @@ export function AiSection() {
             </option>
           ))}
         </select>
-        <span className="set-value">Fijarlo evita que una intro sin voz confunda la detección.</span>
+        <span className="set-value">
+          {tr('Fijarlo evita que una intro sin voz confunda la detección.', 'Setting it keeps an intro without vocals from confusing detection.')}
+        </span>
       </div>
 
-      <h3 className="set-heading">Privacidad</h3>
+      <h3 className="set-heading">{tr('Privacidad', 'Privacy')}</h3>
       <p className="set-note">
-        Todo se procesa en este equipo: el audio nunca sale de aquí. Los modelos se bajan una sola vez
-        desde Hugging Face, se comprueba su huella (hash) antes de usarlos y se guardan en la carpeta de
-        datos de la app. Borrar un modelo libera ese espacio; se puede volver a descargar cuando quieras.
+        {tr(
+          'Todo se procesa en este equipo: el audio nunca sale de aquí. Los modelos se bajan una sola vez desde Hugging Face, se comprueba su huella (hash) antes de usarlos y se guardan en la carpeta de datos de la app. Borrar un modelo libera ese espacio; se puede volver a descargar cuando quieras.',
+          'Everything is processed on this computer: the audio never leaves it. Models are downloaded once from Hugging Face, their fingerprint (hash) is checked before use and they are stored in the app data folder. Deleting a model frees that space; you can download it again whenever you want.',
+        )}
       </p>
     </>
   );

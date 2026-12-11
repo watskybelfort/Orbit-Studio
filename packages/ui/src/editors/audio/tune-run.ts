@@ -10,6 +10,7 @@
 
 import {
   projectKeyPitchClasses,
+  tr,
   tuneSourceSampleId,
   vocalTuneOf,
   type Id,
@@ -122,16 +123,16 @@ export interface TuneRunOutcome {
  */
 export async function runTuneToSong(args: TuneRunArgs): Promise<TuneRunOutcome> {
   const before = store.project;
-  if (!before.clips[args.clipId]) return { applied: false, result: null, reason: 'El clip ya no existe.' };
+  if (!before.clips[args.clipId]) return { applied: false, result: null, reason: tr('El clip ya no existe.', 'The clip no longer exists.') };
   const source = await loadTuneSource(before, args.clipId);
-  if (!source) return { applied: false, result: null, reason: 'No se pudo leer el audio de la voz.' };
+  if (!source) return { applied: false, result: null, reason: tr('No se pudo leer el audio de la voz.', 'Could not read the vocal audio.') };
   const beat = args.beat !== undefined ? args.beat : await loadBeatAudio(before, args.clipId);
   // Tras los `await`, el proyecto de AHORA: `run()` rechaza un clip viejo.
   const project = store.project;
   const clip = project.clips[args.clipId];
   const sample = clip?.sampleId ? project.samples[clip.sampleId] : undefined;
   if (!clip || !sample || clip.kind !== 'audio') {
-    return { applied: false, result: null, reason: 'El clip cambió mientras se leía el audio.' };
+    return { applied: false, result: null, reason: tr('El clip cambió mientras se leía el audio.', 'The clip changed while the audio was being read.') };
   }
   const name = sourceName(project, clip.id);
   let result: TuneWorkerResult | null = null;
@@ -140,8 +141,8 @@ export async function runTuneToSong(args: TuneRunArgs): Promise<TuneRunOutcome> 
     sample,
     channels: source,
     fileKind: 'Afinado al tema',
-    sampleName: `${name} · afinado`,
-    label: `Afinar al tema «${name}»`,
+    sampleName: tr(`${name} · afinado`, `${name} · tuned`),
+    label: tr(`Afinar al tema «${name}»`, `Tune “${name}” to the song`),
     ...(args.origin ? { origin: args.origin } : {}),
     process: tuneToSongProcess({
       project,
@@ -184,8 +185,8 @@ export async function runResynthesize(args: {
     sample,
     channels: source,
     fileKind: 'Afinado al tema',
-    sampleName: `${name} · afinado`,
-    label: `Re-sintetizar la afinación de «${name}»`,
+    sampleName: tr(`${name} · afinado`, `${name} · tuned`),
+    label: tr(`Re-sintetizar la afinación de «${name}»`, `Resynthesize the tuning of “${name}”`),
     process: renderVocalTuneProcess({
       tune,
       channels: source,
@@ -227,8 +228,8 @@ export async function runSimpleCorrection(args: {
     sample,
     channels,
     fileKind: 'Afinado',
-    sampleName: `${sample.name} · afinado`,
-    label: `Afinar «${sample.name}»`,
+    sampleName: tr(`${sample.name} · afinado`, `${sample.name} · tuned`),
+    label: tr(`Afinar «${sample.name}»`, `Tune “${sample.name}”`),
     process: async (signal) => {
       const out = await runAudioToolWorker(
         { kind: 'correct', left: channels.left, right: channels.right, sampleRate: channels.rate, options },

@@ -19,6 +19,7 @@
  * Módulo puro (sin React ni store), probado en `test/export-presets.test.ts`.
  */
 
+import { tr } from '@orbit/core';
 import { isMeasuredLoudness } from '../state/loudness-gate';
 import { DEFAULT_EXPORT_OPTIONS, TARGET_LUFS, type ExportOptions, type LastExport } from './run-export';
 
@@ -40,20 +41,20 @@ export interface ExportPreset {
 export const EXPORT_PRESETS: readonly ExportPreset[] = [
   {
     id: 'streaming',
-    title: 'Para streaming',
-    description: 'Master a −14 LUFS en WAV de 24 bits, y un MP3 de cortesía.',
+    title: tr('Para streaming', 'For streaming'),
+    description: tr('Master a −14 LUFS en WAV de 24 bits, y un MP3 de cortesía.', 'Master at −14 LUFS as a 24-bit WAV, plus a courtesy MP3.'),
     fields: { normalize: true, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 24 },
   },
   {
     id: 'fl',
-    title: 'Para seguir en FL',
-    description: 'WAV sin normalizar, .mid multipista y un WAV por pista (stems).',
+    title: tr('Para seguir en FL', 'To continue in FL'),
+    description: tr('WAV sin normalizar, .mid multipista y un WAV por pista (stems).', 'Unnormalized WAV, multitrack .mid and one WAV per track (stems).'),
     fields: { normalize: false, stems: true, midi: true, mp3: false, flac: false, ogg: false, opus: false, depth: 24 },
   },
   {
     id: 'demo',
     title: 'Demo MP3',
-    description: 'MP3 a 192 kbps para pasar, ya a −14 LUFS.',
+    description: tr('MP3 a 192 kbps para pasar, ya a −14 LUFS.', '192 kbps MP3 for sharing, already at −14 LUFS.'),
     fields: { normalize: true, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 16 },
   },
 ];
@@ -160,36 +161,57 @@ export function loudnessHint(
     return {
       level: 'unknown',
       text: measuring
-        ? 'Midiendo el volumen del tema…'
-        : 'Dale play al tema para medir el volumen: con el Mixer o este panel abiertos, aquí verás sus LUFS antes de exportar.',
+        ? tr('Midiendo el volumen del tema…', 'Measuring the song’s loudness…')
+        : tr(
+            'Dale play al tema para medir el volumen: con el Mixer o este panel abiertos, aquí verás sus LUFS antes de exportar.',
+            'Play the song to measure its loudness: with the Mixer or this panel open, you will see its LUFS here before exporting.',
+          ),
     };
   }
   const diff = lufs - TARGET_LUFS;
-  const measured = `El master mide ${fmt(lufs)} LUFS`;
+  const measured = tr(`El master mide ${fmt(lufs)} LUFS`, `The master measures ${fmt(lufs)} LUFS`);
   if (Math.abs(diff) <= LOUDNESS_TOLERANCE_LU) {
-    return { level: 'ok', text: `${measured}: ya está en el objetivo de streaming (−14).` };
+    return { level: 'ok', text: tr(`${measured}: ya está en el objetivo de streaming (−14).`, `${measured}: already at the streaming target (−14).`) };
   }
   if (diff > 0) {
     return {
       level: 'high',
       text: normalize
-        ? `${measured}, ${fmt(diff)} dB por encima de −14: al normalizar se bajará a −14.`
-        : `${measured}, ${fmt(diff)} dB por encima de −14: las plataformas lo bajarán. Activa «Normalizar a −14 LUFS» para entregarlo ya a nivel.`,
+        ? tr(
+            `${measured}, ${fmt(diff)} dB por encima de −14: al normalizar se bajará a −14.`,
+            `${measured}, ${fmt(diff)} dB above −14: normalizing will bring it down to −14.`,
+          )
+        : tr(
+            `${measured}, ${fmt(diff)} dB por encima de −14: las plataformas lo bajarán. Activa «Normalizar a −14 LUFS» para entregarlo ya a nivel.`,
+            `${measured}, ${fmt(diff)} dB above −14: platforms will turn it down. Turn on “Normalize to −14 LUFS” to deliver it at level.`,
+          ),
     };
   }
   const missing = -diff;
   if (!normalize) {
     return {
       level: 'low',
-      text: `${measured}, ${fmt(missing)} dB por debajo de −14: sonará más bajo que el resto. Activa «Normalizar a −14 LUFS».`,
+      text: tr(
+        `${measured}, ${fmt(missing)} dB por debajo de −14: sonará más bajo que el resto. Activa «Normalizar a −14 LUFS».`,
+        `${measured}, ${fmt(missing)} dB below −14: it will sound quieter than everything else. Turn on “Normalize to −14 LUFS”.`,
+      ),
     };
   }
   const headroom = truePeak !== null && Number.isFinite(truePeak) ? -truePeak : Infinity;
   if (headroom < missing) {
     return {
       level: 'low',
-      text: `${measured}: al normalizar subirá solo ${fmt(Math.max(0, headroom))} dB (lo que deja el pico) y quedará en ${fmt(lufs + Math.max(0, headroom))} LUFS. Para llegar a −14 hace falta un limitador en el master.`,
+      text: tr(
+        `${measured}: al normalizar subirá solo ${fmt(Math.max(0, headroom))} dB (lo que deja el pico) y quedará en ${fmt(lufs + Math.max(0, headroom))} LUFS. Para llegar a −14 hace falta un limitador en el master.`,
+        `${measured}: normalizing will only raise it ${fmt(Math.max(0, headroom))} dB (what the peak allows) and it will end up at ${fmt(lufs + Math.max(0, headroom))} LUFS. Reaching −14 needs a limiter on the master.`,
+      ),
     };
   }
-  return { level: 'low', text: `${measured}, ${fmt(missing)} dB por debajo de −14: al normalizar se subirá a −14.` };
+  return {
+    level: 'low',
+    text: tr(
+      `${measured}, ${fmt(missing)} dB por debajo de −14: al normalizar se subirá a −14.`,
+      `${measured}, ${fmt(missing)} dB below −14: normalizing will bring it up to −14.`,
+    ),
+  };
 }

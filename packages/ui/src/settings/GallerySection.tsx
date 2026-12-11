@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { getLocale, tr } from '@orbit/core';
 import { usePluginsStore } from '../state/plugins';
 import {
   addSource,
@@ -31,24 +32,24 @@ function TrustTag({ source }: { source: GallerySource }) {
   switch (source.trust) {
     case 'trusted':
       return (
-        <span className="gal-tag ok" title={`Firmada por ${source.fingerprint ?? ''}`}>
-          firmada ✓
+        <span className="gal-tag ok" title={tr(`Firmada por ${source.fingerprint ?? ''}`, `Signed by ${source.fingerprint ?? ''}`)}>
+          {tr('firmada ✓', 'signed ✓')}
         </span>
       );
     case 'pinned':
       return (
-        <span className="gal-tag ok" title={`Clave aceptada: ${source.fingerprint ?? ''}`}>
-          firma aceptada
+        <span className="gal-tag ok" title={tr(`Clave aceptada: ${source.fingerprint ?? ''}`, `Accepted key: ${source.fingerprint ?? ''}`)}>
+          {tr('firma aceptada', 'signature accepted')}
         </span>
       );
     case 'keyChanged':
-      return <span className="gal-tag danger">cambió de clave</span>;
+      return <span className="gal-tag danger">{tr('cambió de clave', 'key changed')}</span>;
     case 'badSignature':
-      return <span className="gal-tag danger">firma inválida</span>;
+      return <span className="gal-tag danger">{tr('firma inválida', 'invalid signature')}</span>;
     default:
       return (
-        <span className="gal-tag" title="Nadie garantiza que sea lo que el autor publicó">
-          sin firmar
+        <span className="gal-tag" title={tr('Nadie garantiza que sea lo que el autor publicó', 'Nothing guarantees this is what the author published')}>
+          {tr('sin firmar', 'unsigned')}
         </span>
       );
   }
@@ -72,10 +73,10 @@ export function GallerySection() {
 
   return (
     <>
-      <h3 className="set-heading">Galería de plugins</h3>
+      <h3 className="set-heading">{tr('Galería de plugins', 'Plugin gallery')}</h3>
 
       <div className="set-row">
-        <span className="set-label">Añadir galería</span>
+        <span className="set-label">{tr('Añadir galería', 'Add gallery')}</span>
         <input
           className="gal-input"
           value={url}
@@ -86,30 +87,51 @@ export function GallerySection() {
           }}
         />
         <button className="tbtn" onClick={add}>
-          Añadir
+          {tr('Añadir', 'Add')}
         </button>
       </div>
 
-      <p className="set-note">
-        Una galería es un JSON con la lista de plugins y de dónde bajarlos (el
-        formato está en <code>docs/plugin-gallery.json</code>). Lo que se
-        descarga se comprueba sin ejecutarlo —tiene que declarar
-        <code> createEffect</code> o <code>createInstrument</code>— y se guarda
-        en tu carpeta de plugins; a partir de ahí corre como cualquier otro,
-        con el mismo bypass anti-crash del kernel.
-      </p>
-      <p className="set-note">
-        Si la galería va <b>firmada</b>, se comprueba que el índice no se haya tocado y que cada
-        archivo sea exactamente el que se publicó. La primera clave que ves queda aceptada y a
-        partir de ahí tiene que ser siempre la misma. Ojo con lo que eso significa: la firma dice
-        <b> quién</b> lo publicó y que nadie lo ha cambiado por el camino — <b>no</b> que el código
-        sea de fiar. Eso lo decides tú, igual que con un .js que te pasen a mano.
-      </p>
+      {getLocale() === 'en' ? (
+        <>
+          <p className="set-note">
+            A gallery is a JSON file listing plugins and where to download them (the format is in{' '}
+            <code>docs/plugin-gallery.json</code>). Downloads are checked without running them —they
+            must declare <code>createEffect</code> or <code>createInstrument</code>— and are saved to
+            your plugins folder; from then on they run like any other, with the same kernel anti-crash
+            bypass.
+          </p>
+          <p className="set-note">
+            If the gallery is <b>signed</b>, Orbit checks that the index has not been tampered with and
+            that each file is exactly the one that was published. The first key you see is accepted and
+            from then on it must always be the same. Mind what that means: the signature says
+            <b> who</b> published it and that nobody changed it along the way — <b>not</b> that the code
+            is trustworthy. That is your call, same as with a .js someone hands you.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="set-note">
+            Una galería es un JSON con la lista de plugins y de dónde bajarlos (el
+            formato está en <code>docs/plugin-gallery.json</code>). Lo que se
+            descarga se comprueba sin ejecutarlo —tiene que declarar
+            <code> createEffect</code> o <code>createInstrument</code>— y se guarda
+            en tu carpeta de plugins; a partir de ahí corre como cualquier otro,
+            con el mismo bypass anti-crash del kernel.
+          </p>
+          <p className="set-note">
+            Si la galería va <b>firmada</b>, se comprueba que el índice no se haya tocado y que cada
+            archivo sea exactamente el que se publicó. La primera clave que ves queda aceptada y a
+            partir de ahí tiene que ser siempre la misma. Ojo con lo que eso significa: la firma dice
+            <b> quién</b> lo publicó y que nadie lo ha cambiado por el camino — <b>no</b> que el código
+            sea de fiar. Eso lo decides tú, igual que con un .js que te pasen a mano.
+          </p>
+        </>
+      )}
 
       {notice && <p className="set-note">{notice}</p>}
 
       {sources.length === 0 && (
-        <p className="set-note">Todavía no sigues ninguna galería.</p>
+        <p className="set-note">{tr('Todavía no sigues ninguna galería.', 'You are not following any gallery yet.')}</p>
       )}
 
       {sources.map((source) => (
@@ -118,13 +140,13 @@ export function GallerySection() {
             <span className="gal-source-name" title={source.url}>
               {source.index?.name ?? source.url}
             </span>
-            {source.loading && <span className="gal-tag">cargando…</span>}
+            {source.loading && <span className="gal-tag">{tr('cargando…', 'loading…')}</span>}
             <TrustTag source={source} />
             <button className="tbtn small" onClick={() => void loadSource(source.url)}>
-              Actualizar
+              {tr('Actualizar', 'Refresh')}
             </button>
             <button className="tbtn small" onClick={() => void removeSource(source.url)}>
-              Quitar
+              {tr('Quitar', 'Remove')}
             </button>
           </div>
           {source.error && <p className="set-error">{source.error}</p>}
@@ -134,22 +156,30 @@ export function GallerySection() {
             <div className="gal-warn">
               <p className="set-error">
                 {source.trust === 'badSignature'
-                  ? 'La firma de esta galería no cuadra con su contenido. No se instala nada de aquí.'
-                  : 'Esta galería la firma ahora otra clave distinta de la que aceptaste.'}
+                  ? tr(
+                      'La firma de esta galería no cuadra con su contenido. No se instala nada de aquí.',
+                      'This gallery’s signature does not match its contents. Nothing from here will be installed.',
+                    )
+                  : tr(
+                      'Esta galería la firma ahora otra clave distinta de la que aceptaste.',
+                      'This gallery is now signed by a different key from the one you accepted.',
+                    )}
               </p>
               {source.trust === 'keyChanged' && (
                 <>
                   <p className="set-note">
-                    Aceptaste: <code>{source.fingerprint ?? '—'}</code>
+                    {tr('Aceptaste:', 'You accepted:')} <code>{source.fingerprint ?? '—'}</code>
                     <br />
-                    Llega ahora: <code>{source.newFingerprint ?? '(sin firma)'}</code>
+                    {tr('Llega ahora:', 'Now arriving:')} <code>{source.newFingerprint ?? tr('(sin firma)', '(unsigned)')}</code>
                   </p>
                   <p className="set-note">
-                    Puede ser que el autor haya cambiado de clave… o que esto no venga de él.
-                    Compruébalo por otro camino antes de aceptarla.
+                    {tr(
+                      'Puede ser que el autor haya cambiado de clave… o que esto no venga de él. Compruébalo por otro camino antes de aceptarla.',
+                      'The author may have changed keys… or this may not come from them. Check through another channel before accepting it.',
+                    )}
                   </p>
                   <button className="tbtn small" onClick={() => void trustNewKey(source.url)}>
-                    Aceptar la clave nueva
+                    {tr('Aceptar la clave nueva', 'Accept the new key')}
                   </button>
                 </>
               )}
@@ -169,10 +199,10 @@ export function GallerySection() {
                 {already ? (
                   <button
                     className="tbtn small"
-                    title="Quitarlo de tu carpeta de plugins"
+                    title={tr('Quitarlo de tu carpeta de plugins', 'Remove it from your plugins folder')}
                     onClick={() => void uninstallPlugin(plugin.id)}
                   >
-                    Quitar
+                    {tr('Quitar', 'Remove')}
                   </button>
                 ) : (
                   <button
@@ -180,7 +210,7 @@ export function GallerySection() {
                     disabled={busy === plugin.id}
                     onClick={() => void installPlugin(plugin, source.url)}
                   >
-                    {busy === plugin.id ? '…' : 'Instalar'}
+                    {busy === plugin.id ? '…' : tr('Instalar', 'Install')}
                   </button>
                 )}
               </div>

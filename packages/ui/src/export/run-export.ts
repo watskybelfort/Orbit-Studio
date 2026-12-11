@@ -32,6 +32,8 @@ import {
   parseProject,
   serializeProject,
   trackOfChannel,
+  tr,
+  trCount,
   type Project,
 } from '@orbit/core';
 import {
@@ -323,7 +325,7 @@ export interface ExportCancelledSummary {
  */
 export class ExportCancelledError extends Error {
   constructor(public readonly partial: ExportCancelledSummary) {
-    super('Export cancelado.');
+    super(tr('Export cancelado.', 'Export cancelled.'));
     this.name = 'ExportCancelledError';
   }
 }
@@ -365,8 +367,8 @@ export async function runExport(
   config: RunExportConfig = {},
 ): Promise<ExportSummary> {
   const orbit = window.orbit;
-  if (!orbit) throw new Error('Exportar requiere la app de escritorio.');
-  if (running) throw new Error('Ya hay un export en marcha.');
+  if (!orbit) throw new Error(tr('Exportar requiere la app de escritorio.', 'Exporting requires the desktop app.'));
+  if (running) throw new Error(tr('Ya hay un export en marcha.', 'An export is already running.'));
   running = true;
   cancelRequested = false;
   try {
@@ -405,14 +407,19 @@ async function renderAndWrite(
       ? opts.patternId
       : null;
   if (opts.source === 'pattern' && !patternId) {
-    throw new Error('El patrón que se quiere exportar ya no existe en el proyecto.');
+    throw new Error(tr('El patrón que se quiere exportar ya no existe en el proyecto.', 'The pattern to export no longer exists in the project.'));
   }
   const region = opts.source === 'selection' ? opts.region : null;
   if (opts.source === 'selection' && !region) {
-    throw new Error('No hay ninguna región marcada en la playlist.');
+    throw new Error(tr('No hay ninguna región marcada en la playlist.', 'There is no region marked in the Playlist.'));
   }
   if (region && (!Number.isFinite(region.start) || !Number.isFinite(region.end) || region.start < 0 || region.end <= region.start)) {
-    throw new Error('La región marcada debe tener un inicio y fin válidos, con fin posterior al inicio.');
+    throw new Error(
+      tr(
+        'La región marcada debe tener un inicio y fin válidos, con fin posterior al inicio.',
+        'The marked region needs a valid start and end, with the end after the start.',
+      ),
+    );
   }
   const playMode = patternId ? ({ mode: 'pattern', patternId } as const) : ({ mode: 'song' } as const);
   const compiled = compileProject(proj, playMode);
@@ -441,18 +448,23 @@ async function renderAndWrite(
     if (cancelRequested) throw new ExportCancelledError(partialSummary());
   };
 
-  await report('Renderizando…');
+  await report(tr('Renderizando…', 'Rendering…'));
   throwIfCancelled();
 
   const { samples, missing } = await collectSamples(proj, compiled);
   throwIfCancelled();
   if (missing.length > 0) {
-    warnings.push(`Samples no incluidos en el render: ${missing.join(', ')}.`);
+    warnings.push(tr(`Samples no incluidos en el render: ${missing.join(', ')}.`, `Samples not included in the render: ${missing.join(', ')}.`));
   }
   // Plugins JS usados por el mixer: sus fuentes van al render offline.
   const pluginSources = collectPluginSources(proj);
   if (pluginSources.missing.length > 0) {
-    warnings.push(`Faltan plugins de «Mis plugins» (van en bypass): ${pluginSources.missing.join(', ')}.`);
+    warnings.push(
+      tr(
+        `Faltan plugins de «Mis plugins» (van en bypass): ${pluginSources.missing.join(', ')}.`,
+        `Plugins missing from “My plugins” (bypassed): ${pluginSources.missing.join(', ')}.`,
+      ),
+    );
   }
 
   // Mezcla principal (la fuente Selección renderiza la canción y recorta:
@@ -497,7 +509,7 @@ async function renderAndWrite(
     const s0 = Math.max(0, Math.floor(startSec * res.sampleRate));
     const s1 = Math.min(res.left.length, Math.ceil(endSec * res.sampleRate));
     if (s1 <= s0) {
-      throw new Error('La región marcada cae fuera de lo que suena en la canción.');
+      throw new Error(tr('La región marcada cae fuera de lo que suena en la canción.', 'The marked region falls outside what plays in the song.'));
     }
     return sliceRender(res, s0, s1);
   };
@@ -534,10 +546,10 @@ async function renderAndWrite(
     // Con `cause`: cancelar el diálogo no es el fallo original, pero el fallo
     // original —la ruta denegada— es justo lo que hay que poder mirar si
     // alguien pregunta por qué apareció un diálogo que no pidió.
-    if (!chosen) throw new Error('Export cancelado.', { cause: e });
+    if (!chosen) throw new Error(tr('Export cancelado.', 'Export cancelled.'), { cause: e });
     target = chosen;
     await orbit.file.write(target, wav);
-    warnings.push('Esa carpeta no estaba autorizada: se ha pedido la ruta una vez.');
+    warnings.push(tr('Esa carpeta no estaba autorizada: se ha pedido la ruta una vez.', 'That folder was not authorized: the path was asked for once.'));
   }
   mainPathWritten = target;
 
@@ -545,18 +557,21 @@ async function renderAndWrite(
   let mp3Path: string | null = null;
   if (opts.mp3 && mix.sampleRate > MP3_MAX_RATE) {
     warnings.push(
-      `MP3 solo admite hasta 48 kHz: exporta a 44.1/48 kHz si lo quieres (WAV escrito a ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+      tr(
+        `MP3 solo admite hasta 48 kHz: exporta a 44.1/48 kHz si lo quieres (WAV escrito a ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+        `MP3 only supports up to 48 kHz: export at 44.1/48 kHz if you want one (WAV written at ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+      ),
     );
   } else if (opts.mp3) {
     throwIfCancelled();
     mp3Path = `${splitExtension(target).base}.mp3`;
     try {
-      await report('Codificando MP3…');
+      await report(tr('Codificando MP3…', 'Encoding MP3…'));
       throwIfCancelled();
       await orbit.file.write(mp3Path, encodeMp3(mix.left, mix.right, mix.sampleRate));
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
-      warnings.push(`No se pudo escribir ${mp3Path}: ${errorText(e)}`);
+      warnings.push(tr(`No se pudo escribir ${mp3Path}: ${errorText(e)}`, `Could not write ${mp3Path}: ${errorText(e)}`));
       mp3Path = null;
     }
   }
@@ -567,14 +582,14 @@ async function renderAndWrite(
     throwIfCancelled();
     flacPath = `${splitExtension(target).base}.flac`;
     try {
-      await report('Codificando FLAC…');
+      await report(tr('Codificando FLAC…', 'Encoding FLAC…'));
       throwIfCancelled();
       const flacDepth: FlacDepth = opts.depth === 16 ? 16 : 24;
-      if (opts.depth === 32) warnings.push('FLAC no admite float: el .flac va a 24 bits.');
+      if (opts.depth === 32) warnings.push(tr('FLAC no admite float: el .flac va a 24 bits.', 'FLAC does not support float: the .flac is 24-bit.'));
       await orbit.file.write(flacPath, encodeFlac(mix.left, mix.right, mix.sampleRate, flacDepth));
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
-      warnings.push(`No se pudo escribir ${flacPath}: ${errorText(e)}`);
+      warnings.push(tr(`No se pudo escribir ${flacPath}: ${errorText(e)}`, `Could not write ${flacPath}: ${errorText(e)}`));
       flacPath = null;
     }
   }
@@ -587,15 +602,15 @@ async function renderAndWrite(
     throwIfCancelled();
     oggPath = `${splitExtension(target).base}.ogg`;
     try {
-      await report('Empaquetando OGG…');
+      await report(tr('Empaquetando OGG…', 'Packaging OGG…'));
       throwIfCancelled();
       const oggDepth: FlacDepth = opts.depth === 16 ? 16 : 24;
-      if (opts.depth === 32) warnings.push('OGG (FLAC) no admite float: el .ogg va a 24 bits.');
+      if (opts.depth === 32) warnings.push(tr('OGG (FLAC) no admite float: el .ogg va a 24 bits.', 'OGG (FLAC) does not support float: the .ogg is 24-bit.'));
       const stream = encodeFlacStream(mix.left, mix.right, mix.sampleRate, oggDepth);
       await orbit.file.write(oggPath, encodeOggFlac(stream));
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
-      warnings.push(`No se pudo escribir ${oggPath}: ${errorText(e)}`);
+      warnings.push(tr(`No se pudo escribir ${oggPath}: ${errorText(e)}`, `Could not write ${oggPath}: ${errorText(e)}`));
       oggPath = null;
     }
   }
@@ -606,13 +621,16 @@ async function renderAndWrite(
   let opusPath: string | null = null;
   if (opts.opus && mix.sampleRate !== OPUS_RATE) {
     warnings.push(
-      `Opus trabaja a 48 kHz: exporta a esa frecuencia si lo quieres (WAV escrito a ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+      tr(
+        `Opus trabaja a 48 kHz: exporta a esa frecuencia si lo quieres (WAV escrito a ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+        `Opus works at 48 kHz: export at that rate if you want one (WAV written at ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+      ),
     );
   } else if (opts.opus) {
     throwIfCancelled();
     opusPath = `${splitExtension(target).base}.opus`;
     try {
-      await report('Codificando Opus…');
+      await report(tr('Codificando Opus…', 'Encoding Opus…'));
       throwIfCancelled();
       // El encoder recibe las muestras entrelazadas.
       const frames = mix.left.length;
@@ -635,7 +653,7 @@ async function renderAndWrite(
       );
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
-      warnings.push(`No se pudo escribir ${opusPath}: ${errorText(e)}`);
+      warnings.push(tr(`No se pudo escribir ${opusPath}: ${errorText(e)}`, `Could not write ${opusPath}: ${errorText(e)}`));
       opusPath = null;
     }
   }
@@ -648,7 +666,7 @@ async function renderAndWrite(
     try {
       await orbit.file.write(midiPath, encodeMidi(proj, { ...playMode, ...(region ? { region } : {}) }));
     } catch (e) {
-      warnings.push(`No se pudo escribir ${midiPath}: ${errorText(e)}`);
+      warnings.push(tr(`No se pudo escribir ${midiPath}: ${errorText(e)}`, `Could not write ${midiPath}: ${errorText(e)}`));
       midiPath = null;
     }
   }
@@ -701,7 +719,12 @@ async function renderAndWrite(
       const batchIndices = batch.map((t) => t.idx);
       const reportStem = (localIndex: number): void => {
         const t = batch[localIndex];
-        if (t) void report(`Renderizando stem ${start + localIndex + 1}/${totalStems} (${t.name})…`);
+        if (t) void report(
+            tr(
+              `Renderizando stem ${start + localIndex + 1}/${totalStems} (${t.name})…`,
+              `Rendering stem ${start + localIndex + 1}/${totalStems} (${t.name})…`,
+            ),
+          );
       };
       reportStem(0);
 
@@ -753,9 +776,12 @@ async function renderAndWrite(
           // a pedir esa pista — avisar "no se pudo renderizar" sería mentir,
           // ya se sabe por qué falta y el resumen de la cancelación lo dice).
           if (!cancelRequested) {
-            const reason = errors.get(t.idx) ?? 'motivo desconocido';
+            const reason = errors.get(t.idx) ?? tr('motivo desconocido', 'unknown reason');
             warnings.push(
-              `No se pudo renderizar el stem "${t.name}": ${reason}. Se sigue con el resto.`,
+              tr(
+                `No se pudo renderizar el stem "${t.name}": ${reason}. Se sigue con el resto.`,
+                `Could not render stem "${t.name}": ${reason}. Continuing with the rest.`,
+              ),
             );
           }
           continue;
@@ -773,7 +799,7 @@ async function renderAndWrite(
           );
           stemsWritten++;
         } catch (e) {
-          warnings.push(`No se pudo escribir ${stemPath}: ${errorText(e)}`);
+          warnings.push(tr(`No se pudo escribir ${stemPath}: ${errorText(e)}`, `Could not write ${stemPath}: ${errorText(e)}`));
         }
       }
 
@@ -909,7 +935,7 @@ function notify(text: string, kind: ToastKind = 'info'): void {
  */
 export async function repeatLastExport(): Promise<void> {
   if (!window.orbit) {
-    notify('Exportar requiere la app de escritorio.', 'warning');
+    notify(tr('Exportar requiere la app de escritorio.', 'Exporting requires the desktop app.'), 'warning');
     return;
   }
   // Ya hay un render bloqueando el hilo (otro export o un consolidar).
@@ -917,7 +943,13 @@ export async function repeatLastExport(): Promise<void> {
 
   const last = await loadLastExport();
   if (!last) {
-    notify('Todavía no hay ningún export que repetir: haz el primero desde Exportar…', 'warning');
+    notify(
+      tr(
+        'Todavía no hay ningún export que repetir: haz el primero desde Exportar…',
+        'There is no export to repeat yet: do the first one from Export…',
+      ),
+      'warning',
+    );
     useUiStore.getState().openWindow('export');
     return;
   }
@@ -929,7 +961,7 @@ export async function repeatLastExport(): Promise<void> {
       : last.opts;
 
   const target = nextExportPath(last.path, last.count + 1);
-  useBounceStore.setState({ busy: `Exportando ${fileNameOf(target)}…` });
+  useBounceStore.setState({ busy: tr(`Exportando ${fileNameOf(target)}…`, `Exporting ${fileNameOf(target)}…`) });
   try {
     const summary = await runExport(target, opts, {
       allowDialogFallback: true,
@@ -938,16 +970,19 @@ export async function repeatLastExport(): Promise<void> {
     // Si hubo que preguntar la ruta, esa pasa a ser la nueva base.
     const sameBase = summary.path === target;
     await rememberExport(sameBase ? last.path : summary.path, opts, sameBase ? last.count + 1 : 1);
-    const extra = summary.warnings.length > 0 ? ` (${summary.warnings.length} aviso(s))` : '';
-    notify(`Exportado ${fileNameOf(summary.path)}${extra}`, summary.warnings.length > 0 ? 'warning' : 'success');
+    const extra =
+      summary.warnings.length > 0
+        ? tr(` (${summary.warnings.length} aviso(s))`, ` (${trCount(summary.warnings.length, 'warning', 'warnings', 'warning', 'warnings')})`)
+        : '';
+    notify(tr(`Exportado ${fileNameOf(summary.path)}${extra}`, `Exported ${fileNameOf(summary.path)}${extra}`), summary.warnings.length > 0 ? 'warning' : 'success');
   } catch (e) {
     // Cancelado a propósito ('cancelExport()', aunque Ctrl+E no tenga botón
     // propio: comparte el mismo `runExport` que el panel) no es un fallo —
     // `rememberExport` de todas formas nunca se llega a llamar aquí arriba
     // porque queda dentro del `try`, así que un export a medias no se
     // convierte en "el último" para el próximo Ctrl+E.
-    if (e instanceof ExportCancelledError) notify('Export cancelado.');
-    else notify(`No se pudo exportar: ${errorText(e)}`, 'error');
+    if (e instanceof ExportCancelledError) notify(tr('Export cancelado.', 'Export cancelled.'));
+    else notify(tr(`No se pudo exportar: ${errorText(e)}`, `Could not export: ${errorText(e)}`), 'error');
   } finally {
     useBounceStore.setState({ busy: null });
   }

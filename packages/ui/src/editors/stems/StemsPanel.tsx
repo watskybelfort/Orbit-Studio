@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
+import { tr } from '@orbit/core';
 import { cancelAiDownload, downloadAiModel, formatBytes, loadAiLocal, useAiLocal } from '../../state/ai-local';
 import { STEM_LABELS } from '../../state/stem-plan';
 import {
@@ -86,19 +87,20 @@ export function StemsPanel() {
         {/* Si falta el modelo va lo primero: es lo único que impide separar y
             bajarlo tarda; que no quede escondido bajo la lista de pistas. */}
         {desktop && modelsLoaded && !modelInstalled && (
-          <section className="stems-block stems-model" aria-label="Modelo de separación">
-            <h3 className="stems-heading">Falta el modelo de separación</h3>
+          <section className="stems-block stems-model" aria-label={tr('Modelo de separación', 'Separation model')}>
+            <h3 className="stems-heading">{tr('Falta el modelo de separación', 'The separation model is missing')}</h3>
             <p className="stems-note">
-              {model?.label ?? 'HT-Demucs'} separa la mezcla en este equipo. Se baja una sola vez
+              {model?.label ?? 'HT-Demucs'}{' '}
+              {tr('separa la mezcla en este equipo. Se baja una sola vez', 'separates the mix on this computer. It is downloaded only once')}
               {model && model.bytesTotal > 0 ? ` (${formatBytes(model.bytesTotal)})` : ''}
-              {model?.license ? ` · licencia ${model.license}` : ''}.
+              {model?.license ? tr(` · licencia ${model.license}`, ` · ${model.license} license`) : ''}.
             </p>
             {modelStatus.kind === 'downloading' && (
               <div className="stems-progress-line">
                 <div
                   className="stems-progress"
                   role="progressbar"
-                  aria-label="Descarga del modelo"
+                  aria-label={tr('Descarga del modelo', 'Model download')}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={downloadPercent(download)}
@@ -116,7 +118,7 @@ export function StemsPanel() {
               )}
               {modelStatus.canCancel && (
                 <button className="tbtn" onClick={() => void cancelAiDownload('htdemucs')}>
-                  Cancelar
+                  {tr('Cancelar', 'Cancel')}
                 </button>
               )}
             </div>
@@ -127,16 +129,19 @@ export function StemsPanel() {
             )}
           </section>
         )}
-        <section className="stems-block" aria-label="Origen">
-          <h3 className="stems-heading">Origen</h3>
+        <section className="stems-block" aria-label={tr('Origen', 'Source')}>
+          <h3 className="stems-heading">{tr('Origen', 'Source')}</h3>
           {tracks.length === 0 ? (
             <p className="stems-note">
-              No hay pistas con audio en esta playlist. Lleva el beat o la mezcla a una pista y elígela aquí.
+              {tr(
+                'No hay pistas con audio en esta playlist. Lleva el beat o la mezcla a una pista y elígela aquí.',
+                'There are no tracks with audio in this Playlist. Put the beat or the mix on a track and pick it here.',
+              )}
             </p>
           ) : (
             <div className="stems-row">
               <label className="stems-label" htmlFor="stems-track">
-                Pista
+                {tr('Pista', 'Track')}
               </label>
               <select
                 id="stems-track"
@@ -149,7 +154,7 @@ export function StemsPanel() {
               >
                 {!trackId && (
                   <option value="" disabled>
-                    Elige una pista…
+                    {tr('Elige una pista…', 'Pick a track…')}
                   </option>
                 )}
                 {tracks.map((t) => (
@@ -187,12 +192,12 @@ export function StemsPanel() {
             </p>
           )}
           {trackId && !hasSource && tracks.length > 0 && (
-            <p className="stems-note">Esa pista ya no tiene audio. Elige otra.</p>
+            <p className="stems-note">{tr('Esa pista ya no tiene audio. Elige otra.', 'That track no longer has audio. Pick another one.')}</p>
           )}
         </section>
 
-        <section className="stems-block" aria-label="Qué stems">
-          <h3 className="stems-heading">Qué separar</h3>
+        <section className="stems-block" aria-label={tr('Qué stems', 'Which stems')}>
+          <h3 className="stems-heading">{tr('Qué separar', 'What to separate')}</h3>
           <div className="stems-checks">
             {MELODIC_STEMS.map((kind) => (
               <label key={kind} className="stems-check">
@@ -206,7 +211,7 @@ export function StemsPanel() {
               </label>
             ))}
           </div>
-          <div className="stems-drums" role="radiogroup" aria-label="Batería">
+          <div className="stems-drums" role="radiogroup" aria-label={tr('Batería', 'Drums')}>
             {DRUM_MODE_OPTIONS.map((o) => (
               <label key={o.value} className={`stems-drum${selection.drums === o.value ? ' selected' : ''}`}>
                 <input
@@ -229,14 +234,20 @@ export function StemsPanel() {
               disabled={busy}
               onChange={(e) => useStems.setState({ skipSilent: e.target.checked })}
             />
-            Omitir stems vacíos
-            <span className="stems-check__hint">si un beat no tiene voz, no se crea una pista muda</span>
+            {tr('Omitir stems vacíos', 'Skip empty stems')}
+            <span className="stems-check__hint">
+              {tr('si un beat no tiene voz, no se crea una pista muda', 'if a beat has no vocals, no silent track is created')}
+            </span>
           </label>
           {preview.length > 0 ? (
             <div className="stems-preview">
               <p className="stems-note">
-                {preview.length === 1 ? 'Se creará 1 pista' : `Se crearán ${preview.length} pistas`} debajo de la
-                original:
+                {preview.length === 1
+                  ? tr('Se creará 1 pista debajo de la original:', '1 track will be created below the original:')
+                  : tr(
+                      `Se crearán ${preview.length} pistas debajo de la original:`,
+                      `${preview.length} tracks will be created below the original:`,
+                    )}
               </p>
               <ul className="stems-preview__list">
                 {preview.map((row) => (
@@ -245,7 +256,7 @@ export function StemsPanel() {
               </ul>
             </div>
           ) : (
-            <p className="stems-note">Marca al menos un stem.</p>
+            <p className="stems-note">{tr('Marca al menos un stem.', 'Check at least one stem.')}</p>
           )}
         </section>
 
@@ -268,14 +279,14 @@ export function StemsPanel() {
               {STEM_PHASE_TEXT[phase]} · {percentText(fraction)}
             </span>
             <button className="tbtn" onClick={() => void cancelStemSeparation()}>
-              Cancelar
+              {tr('Cancelar', 'Cancel')}
             </button>
           </div>
         ) : (
           <>
             {notice && (
               <p className="stems-notice" role="status">
-                {notice} Ctrl+Z lo deshace todo de una vez.
+                {notice} {tr('Ctrl+Z lo deshace todo de una vez.', 'Ctrl+Z undoes it all at once.')}
               </p>
             )}
             {error && (
@@ -290,16 +301,18 @@ export function StemsPanel() {
                 title={blocker ?? undefined}
                 onClick={() => void runStemSeparation()}
               >
-                Separar
+                {tr('Separar', 'Separate')}
               </button>
               <button className="tbtn" onClick={() => openSettingsSection('ai')}>
-                Ajustes de IA…
+                {tr('Ajustes de IA…', 'AI settings…')}
               </button>
               {blocker && <span className="stems-blocker">{blocker}</span>}
             </div>
           </>
         )}
-        <p className="stems-privacy">Todo se procesa en este equipo; el audio no sale de aquí.</p>
+        <p className="stems-privacy">
+          {tr('Todo se procesa en este equipo; el audio no sale de aquí.', 'Everything is processed on this computer; the audio never leaves it.')}
+        </p>
       </footer>
     </div>
   );

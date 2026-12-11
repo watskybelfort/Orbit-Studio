@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { tr } from '@orbit/core';
 import { engine, ensureAudioReady } from '../state/app';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
 import { acquireScopeTracked, isScopeTrackActive, MASTER_TRACK } from '../state/scope-track';
@@ -39,9 +40,9 @@ function ScopeLoudness() {
   useEffect(() => acquireLiveLoudness(), []);
 
   return (
-    <div className="scope-lufs" title="LUFS del master en vivo — objetivo de streaming: -14 LUFS integrado">
+    <div className="scope-lufs" title={tr('LUFS del master en vivo — objetivo de streaming: -14 LUFS integrado', 'Live master LUFS — streaming target: -14 LUFS integrated')}>
       <div className="scope-lufs-item">
-        <span className="scope-lufs-label">Integrado</span>
+        <span className="scope-lufs-label">{tr('Integrado', 'Integrated')}</span>
         <span className={`scope-lufs-val${overTarget ? ' hot' : ''}`}>{fmtLufs(integrated)}</span>
       </div>
       <div className="scope-lufs-item">
@@ -54,7 +55,7 @@ function ScopeLoudness() {
           {Number.isFinite(truePeak) ? truePeak.toFixed(1) : '—'}
         </span>
       </div>
-      <div className="scope-lufs-target">objetivo {LUFS_TARGET} LUFS{stale ? ' · en pausa' : ''}</div>
+      <div className="scope-lufs-target">{tr('objetivo', 'target')} {LUFS_TARGET} LUFS{stale ? tr(' · en pausa', ' · paused') : ''}</div>
     </div>
   );
 }
@@ -111,7 +112,7 @@ export function ScopePanel() {
       if (!owns) {
         ctx.fillStyle = dim;
         ctx.font = `10px ${css.fontFamily}`;
-        ctx.fillText('En pausa — hay un espectro de otra pista abierto', 8, waveH / 2 + 3);
+        ctx.fillText(tr('En pausa — hay un espectro de otra pista abierto', 'Paused — a spectrum for another track is open'), 8, waveH / 2 + 3);
       }
 
       // ── Forma de onda ──

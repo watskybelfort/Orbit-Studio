@@ -17,6 +17,9 @@ import {
   gainToDb,
   projectInputRoutes,
   resolveInputRoutes,
+  getLocale,
+  tr,
+  trCount,
 } from '@orbit/core';
 import {
   MIDI_QUANTIZE,
@@ -133,19 +136,24 @@ export function MidiSection() {
       <h3 className="set-heading">MIDI</h3>
 
       <div className="set-row">
-        <span className="set-label">Actividad</span>
+        <span className="set-label">{tr('Actividad', 'Activity')}</span>
         <span className={`midi-led${active ? ' on' : ''}`} />
         <span className="set-value">
           {devices.length === 0
-            ? 'Ningún controlador conectado'
-            : `${heldKeys} nota(s) sonando${sustainedKeys > 0 ? ` · ${sustainedKeys} con pedal` : ''}`}
+            ? tr('Ningún controlador conectado', 'No controller connected')
+            : tr(
+                `${heldKeys} nota(s) sonando${sustainedKeys > 0 ? ` · ${sustainedKeys} con pedal` : ''}`,
+                `${trCount(heldKeys, 'note', 'notes', 'note', 'notes')} playing${sustainedKeys > 0 ? ` · ${sustainedKeys} sustained` : ''}`,
+              )}
         </span>
       </div>
 
       {devices.length === 0 ? (
         <p className="set-note">
-          Enchufa un teclado o una superficie de mandos y aparecerá aquí sola. Mientras tanto se
-          puede tocar con el teclado del PC: fila Z (octava central) y fila Q (la de arriba).
+          {tr(
+            'Enchufa un teclado o una superficie de mandos y aparecerá aquí sola. Mientras tanto se puede tocar con el teclado del PC: fila Z (octava central) y fila Q (la de arriba).',
+            'Plug in a keyboard or a control surface and it will show up here on its own. Meanwhile you can play with the computer keyboard: Z row (middle octave) and Q row (the one above).',
+          )}
         </p>
       ) : (
         <div className="midi-devices">
@@ -163,13 +171,13 @@ export function MidiSection() {
       )}
 
       <div className="set-row">
-        <span className="set-label">Canal</span>
+        <span className="set-label">{tr('Canal', 'Channel')}</span>
         <select
           className="set-select"
           value={channel}
           onChange={(e) => setMidiChannel(Number(e.target.value))}
         >
-          <option value={0}>Todos</option>
+          <option value={0}>{tr('Todos', 'All')}</option>
           {Array.from({ length: 16 }, (_, i) => (
             <option key={i + 1} value={i + 1}>
               {i + 1}
@@ -177,12 +185,14 @@ export function MidiSection() {
           ))}
         </select>
         <span className="set-value">
-          {channel === 0 ? 'Escucha los 16 canales' : `Solo el canal ${channel}`}
+          {channel === 0
+            ? tr('Escucha los 16 canales', 'Listens to all 16 channels')
+            : tr(`Solo el canal ${channel}`, `Channel ${channel} only`)}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Octava</span>
+        <span className="set-label">{tr('Octava', 'Octave')}</span>
         <input
           type="range"
           min={-4}
@@ -192,12 +202,14 @@ export function MidiSection() {
           onChange={(e) => setMidiOctave(Number(e.target.value))}
         />
         <span className="set-value">
-          {octave === 0 ? 'Sin transponer' : `${octave > 0 ? '+' : ''}${octave} octava(s)`}
+          {octave === 0
+            ? tr('Sin transponer', 'Not transposed')
+            : tr(`${octave > 0 ? '+' : ''}${octave} octava(s)`, `${octave > 0 ? '+' : ''}${octave} octave(s)`)}
         </span>
         <button
           className="set-reset"
           disabled={octave === 0}
-          title="Volver a la afinación del teclado"
+          title={tr('Volver a la afinación del teclado', 'Back to the keyboard’s own tuning')}
           onClick={() => setMidiOctave(0)}
         >
           0
@@ -205,16 +217,16 @@ export function MidiSection() {
       </div>
 
       <div className="set-row">
-        <span className="set-label">Rueda de tono</span>
+        <span className="set-label">{tr('Rueda de tono', 'Pitch wheel')}</span>
         <select
           className="set-select"
           value={bendRange}
           onChange={(e) => setMidiBendRange(Number(e.target.value))}
-          title="Cuánto dobla la rueda arriba del todo"
+          title={tr('Cuánto dobla la rueda arriba del todo', 'How far the wheel bends at full travel')}
         >
           {BEND_RANGES.map((r) => (
             <option key={r} value={r}>
-              &plusmn;{r} {r === 1 ? 'semitono' : 'semitonos'}
+              &plusmn;{r} {r === 1 ? tr('semitono', 'semitone') : tr('semitonos', 'semitones')}
             </option>
           ))}
         </select>
@@ -224,14 +236,14 @@ export function MidiSection() {
               y si el rango es el que se esperaba. */}
           {bend === 0
             ? bendRange === 12
-              ? 'Una octava entera'
-              : 'Centrada'
-            : `Doblando ${bend > 0 ? '+' : ''}${bend.toFixed(2)} st`}
+              ? tr('Una octava entera', 'A full octave')
+              : tr('Centrada', 'Centered')
+            : tr(`Doblando ${bend > 0 ? '+' : ''}${bend.toFixed(2)} st`, `Bending ${bend > 0 ? '+' : ''}${bend.toFixed(2)} st`)}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Pulsación</span>
+        <span className="set-label">{tr('Pulsación', 'Velocity')}</span>
         <select
           className="set-select"
           value={curve}
@@ -249,17 +261,17 @@ export function MidiSection() {
         </select>
         <span className="set-value">
           {curve === 'soft'
-            ? 'Sube las notas flojas (teclados de acción ligera)'
+            ? tr('Sube las notas flojas (teclados de acción ligera)', 'Lifts soft notes (light-action keyboards)')
             : curve === 'hard'
-              ? 'Baja las notas flojas (hay que pegarle)'
+              ? tr('Baja las notas flojas (hay que pegarle)', 'Lowers soft notes (you have to hit hard)')
               : curve === 'fixed'
-                ? 'Todas las notas con la misma fuerza'
-                : 'Tal cual lo manda el teclado'}
+                ? tr('Todas las notas con la misma fuerza', 'Every note at the same velocity')
+                : tr('Tal cual lo manda el teclado', 'Exactly as the keyboard sends it')}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Grabar a</span>
+        <span className="set-label">{tr('Grabar a', 'Record quantize')}</span>
         <select
           className="set-select"
           value={quantize}
@@ -273,31 +285,39 @@ export function MidiSection() {
         </select>
         <span className="set-value">
           {quantize === 'off'
-            ? 'Los inicios se quedan donde caigan'
-            : `Los inicios se cuadran a ${quantize}`}
+            ? tr('Los inicios se quedan donde caigan', 'Note starts stay where they land')
+            : tr(`Los inicios se cuadran a ${quantize}`, `Note starts snap to ${quantize}`)}
         </span>
       </div>
       <p className="set-note">
-        Grabando sobre un patrón en loop, lo tocado cae al patrón al cerrar cada vuelta: no hay que
-        parar para verlo. Las teclas que sigas pulsando se parten en el cierre y siguen en la
-        vuelta siguiente.
+        {tr(
+          'Grabando sobre un patrón en loop, lo tocado cae al patrón al cerrar cada vuelta: no hay que parar para verlo. Las teclas que sigas pulsando se parten en el cierre y siguen en la vuelta siguiente.',
+          'Recording over a looping pattern, what you play lands in the pattern as each pass ends: no need to stop to see it. Keys you are still holding are split at the loop point and carry on into the next pass.',
+        )}
       </p>
 
-      <h3 className="set-heading">Entradas de audio</h3>
+      <h3 className="set-heading">{tr('Entradas de audio', 'Audio inputs')}</h3>
       <p className="set-note">
-        Con una interfaz de varias entradas, aquí se dice cuál entra por dónde: el micro de la voz
-        a su pista, la guitarra a la suya, y las dos grabando a la vez desde un solo aparato. Sin
-        declarar nada, Orbit usa el par 1-2 de siempre.
+        {tr(
+          'Con una interfaz de varias entradas, aquí se dice cuál entra por dónde: el micro de la voz a su pista, la guitarra a la suya, y las dos grabando a la vez desde un solo aparato. Sin declarar nada, Orbit usa el par 1-2 de siempre.',
+          'With a multi-input interface, this is where you say what comes in where: the vocal mic to its track, the guitar to its own, both recording at once from a single device. With nothing declared, Orbit uses the usual 1-2 pair.',
+        )}
       </p>
 
       <div className="set-row">
-        <span className="set-label">Aparato</span>
+        <span className="set-label">{tr('Aparato', 'Device')}</span>
         <span className="set-value">
           {channelCount > 0
-            ? `${channelCount} ${channelCount === 1 ? 'entrada' : 'entradas'} abiertas`
+            ? tr(
+                `${channelCount} ${channelCount === 1 ? 'entrada' : 'entradas'} abiertas`,
+                `${trCount(channelCount, 'input', 'inputs', 'input', 'inputs')} open`,
+              )
             : declaredChannels > 0
-              ? `Declara ${declaredChannels} entrada(s) · abre el micro para usarlas`
-              : 'Cerrado: abre el micro para saber cuántas entradas trae'}
+              ? tr(
+                  `Declara ${declaredChannels} entrada(s) · abre el micro para usarlas`,
+                  `Reports ${trCount(declaredChannels, 'input', 'inputs', 'input', 'inputs')} · open the mic to use them`,
+                )
+              : tr('Cerrado: abre el micro para saber cuántas entradas trae', 'Closed: open the mic to find out how many inputs it has')}
         </span>
       </div>
 
@@ -315,7 +335,11 @@ export function MidiSection() {
                 className="input-route-name"
                 value={route.name}
                 disabled={!declared}
-                title={declared ? 'Nombre de la entrada' : 'La entrada por defecto no tiene nombre propio'}
+                title={
+                  declared
+                    ? tr('Nombre de la entrada', 'Input name')
+                    : tr('La entrada por defecto no tiene nombre propio', 'The default input has no name of its own')
+                }
                 onChange={(e) =>
                   declared && patchInputRoute(declared.id, { name: e.target.value })
                 }
@@ -324,7 +348,7 @@ export function MidiSection() {
                 className="set-select"
                 value={route.srcL}
                 disabled={!declared}
-                title="Canal físico de la interfaz"
+                title={tr('Canal físico de la interfaz', 'Physical interface channel')}
                 onChange={(e) =>
                   declared &&
                   setInputRouteChannels(
@@ -344,7 +368,7 @@ export function MidiSection() {
                 className="set-select"
                 value={mono ? -1 : route.srcR}
                 disabled={!declared}
-                title="Canal derecho; en mono el izquierdo llega a los dos lados"
+                title={tr('Canal derecho; en mono el izquierdo llega a los dos lados', 'Right channel; in mono the left one feeds both sides')}
                 onChange={(e) => {
                   const value = Number(e.target.value);
                   if (declared) setInputRouteChannels(declared.id, route.srcL, value < 0 ? null : value);
@@ -357,8 +381,8 @@ export function MidiSection() {
                   </option>
                 ))}
               </select>
-              <label className="input-route-track" title="Pista de mixer por la que entra">
-                Pista
+              <label className="input-route-track" title={tr('Pista de mixer por la que entra', 'Mixer track it comes in through')}>
+                {tr('Pista', 'Track')}
                 <input
                   type="number"
                   min={0}
@@ -371,7 +395,7 @@ export function MidiSection() {
                   }
                 />
               </label>
-              <label className="input-route-gain" title="Ganancia de esta entrada, antes de llegar a la pista">
+              <label className="input-route-gain" title={tr('Ganancia de esta entrada, antes de llegar a la pista', 'Gain of this input, before it reaches the track')}>
                 <input
                   type="range"
                   min={0}
@@ -387,16 +411,16 @@ export function MidiSection() {
                   {route.gain <= 0 ? '−∞' : `${gainToDb(route.gain).toFixed(1)} dB`}
                 </span>
               </label>
-              <label className="input-route-flag" title="Graba cuando se pulse Rec">
+              <label className="input-route-flag" title={tr('Graba cuando se pulse Rec', 'Records when Rec is pressed')}>
                 <input
                   type="checkbox"
                   checked={route.armed}
                   disabled={!declared}
                   onChange={(e) => declared && patchInputRoute(declared.id, { armed: e.target.checked })}
                 />
-                Armar
+                {tr('Armar', 'Arm')}
               </label>
-              <label className="input-route-flag" title="Se oye por su pista, con su cadena puesta">
+              <label className="input-route-flag" title={tr('Se oye por su pista, con su cadena puesta', 'Heard through its track, with its chain on')}>
                 <input
                   type="checkbox"
                   checked={route.monitor}
@@ -405,15 +429,15 @@ export function MidiSection() {
                     declared && patchInputRoute(declared.id, { monitor: e.target.checked })
                   }
                 />
-                Oír
+                {tr('Oír', 'Monitor')}
               </label>
-              <span className="input-route-meter" title="Pico de esta entrada, antes de su ganancia">
+              <span className="input-route-meter" title={tr('Pico de esta entrada, antes de su ganancia', 'Peak of this input, before its gain')}>
                 <span style={{ width: `${Math.min(100, peak * 100)}%` }} />
               </span>
               {declared && (
                 <button
                   className="custom-del"
-                  title="Quitar esta entrada"
+                  title={tr('Quitar esta entrada', 'Remove this input')}
                   onClick={() => removeInputRoute(declared.id)}
                 >
                   ×
@@ -430,41 +454,52 @@ export function MidiSection() {
           disabled={declaredRoutes.length >= MAX_INPUT_ROUTES}
           title={
             declaredRoutes.length === 0
-              ? 'Hace explícita la entrada de siempre y añade una más'
-              : 'Añade otra entrada'
+              ? tr('Hace explícita la entrada de siempre y añade una más', 'Makes the usual input explicit and adds one more')
+              : tr('Añade otra entrada', 'Adds another input')
           }
           onClick={addInputRoute}
         >
-          Añadir entrada
+          {tr('Añadir entrada', 'Add input')}
         </button>
         <span className="set-value">
           {declaredRoutes.length === 0
-            ? 'Sin declarar: el par 1-2 a la pista de siempre'
-            : `${declaredRoutes.length} de ${MAX_INPUT_ROUTES}`}
+            ? tr('Sin declarar: el par 1-2 a la pista de siempre', 'None declared: the 1-2 pair to the usual track')
+            : tr(`${declaredRoutes.length} de ${MAX_INPUT_ROUTES}`, `${declaredRoutes.length} of ${MAX_INPUT_ROUTES}`)}
         </span>
       </div>
 
       {resolvedRoutes.some((r) => !r.available) && (
         <p className="set-error">
-          Hay entradas apuntando a canales que este aparato no tiene: no suenan ni graban. Se
-          quedan donde están —enchufar la interfaz las devuelve a la vida— pero mientras tanto no
-          cuentan como armadas.
+          {tr(
+            'Hay entradas apuntando a canales que este aparato no tiene: no suenan ni graban. Se quedan donde están —enchufar la interfaz las devuelve a la vida— pero mientras tanto no cuentan como armadas.',
+            'Some inputs point to channels this device does not have: they neither sound nor record. They stay where they are —plugging the interface back in brings them to life— but meanwhile they do not count as armed.',
+          )}
         </p>
       )}
 
-      <h3 className="set-heading">Mandos aprendidos</h3>
+      <h3 className="set-heading">{tr('Mandos aprendidos', 'Learned controls')}</h3>
 
       {learning !== null && (
         <p className="set-note learning">
-          Esperando a que muevas un mando para atarlo a{' '}
+          {tr('Esperando a que muevas un mando para atarlo a', 'Waiting for you to move a control to bind it to')}{' '}
           <strong>{describeParamRef(learning, project)}</strong>.
         </p>
       )}
       {mappingList.length === 0 ? (
         <p className="set-note">
-          Ninguno todavía. Clic derecho en cualquier perilla o fader → <em>Aprender MIDI</em>, y
-          mueve el mando del controlador. El mapa se guarda por mando (CC 74, no "el CC 74 de ese
-          teclado"), así que cambiar de puerto USB no lo rompe.
+          {getLocale() === 'en' ? (
+            <>
+              None yet. Right-click any knob or fader → <em>Learn MIDI</em>, and move the control on
+              your controller. The map is stored per control (CC 74, not "CC 74 on that keyboard"), so
+              switching USB ports does not break it.
+            </>
+          ) : (
+            <>
+              Ninguno todavía. Clic derecho en cualquier perilla o fader → <em>Aprender MIDI</em>, y
+              mueve el mando del controlador. El mapa se guarda por mando (CC 74, no "el CC 74 de ese
+              teclado"), así que cambiar de puerto USB no lo rompe.
+            </>
+          )}
         </p>
       ) : (
         <div className="midi-maps">
@@ -474,7 +509,7 @@ export function MidiSection() {
               <span className="midi-map-target">{describeParamRef(m.ref, project)}</span>
               <button
                 className="custom-del"
-                title="Soltar este mando"
+                title={tr('Soltar este mando', 'Unbind this control')}
                 onClick={() => removeMidiMapping(m.source)}
               >
                 ×
@@ -484,44 +519,46 @@ export function MidiSection() {
         </div>
       )}
 
-      <h3 className="set-heading">Latencia de grabación</h3>
+      <h3 className="set-heading">{tr('Latencia de grabación', 'Recording latency')}</h3>
       <p className="set-note">
-        Entre el micro y el motor hay un buffer del sistema que nadie compensa solo: cada toma cae
-        unos milisegundos tarde respecto de lo que cantaste. Este bucle lo mide sacando un barrido
-        por los altavoces y escuchándolo volver por el micro —hace falta que la salida LLEGUE a la
-        entrada: un cable de salida a entrada, o altavoces con el micro delante. Con cascos puestos
-        no hay bucle que medir, y eso se detecta y se avisa en vez de guardar un cero.
+        {tr(
+          'Entre el micro y el motor hay un buffer del sistema que nadie compensa solo: cada toma cae unos milisegundos tarde respecto de lo que cantaste. Este bucle lo mide sacando un barrido por los altavoces y escuchándolo volver por el micro —hace falta que la salida LLEGUE a la entrada: un cable de salida a entrada, o altavoces con el micro delante. Con cascos puestos no hay bucle que medir, y eso se detecta y se avisa en vez de guardar un cero.',
+          'Between the mic and the engine there is a system buffer that nothing compensates on its own: every take lands a few milliseconds later than what you sang. This loop measures it by playing a sweep through the speakers and listening to it come back through the mic —the output has to REACH the input: a cable from output to input, or speakers with the mic in front. With headphones on there is no loop to measure, and that is detected and reported instead of saving a zero.',
+        )}
       </p>
 
       <div className="set-row">
-        <span className="set-label">Bucle</span>
+        <span className="set-label">{tr('Bucle', 'Loopback')}</span>
         <button
           className="tbtn"
           disabled={latStatus === 'measuring' || recPhase !== 'idle'}
           title={
             recPhase !== 'idle'
-              ? 'Para la toma en curso antes de calibrar'
-              : 'Saca un barrido por los altavoces y lo escucha volver por el micro'
+              ? tr('Para la toma en curso antes de calibrar', 'Stop the current take before calibrating')
+              : tr('Saca un barrido por los altavoces y lo escucha volver por el micro', 'Plays a sweep through the speakers and listens to it come back through the mic')
           }
           onClick={() => void runLatencyCalibration()}
         >
-          {latStatus === 'measuring' ? 'Midiendo…' : 'Medir latencia'}
+          {latStatus === 'measuring' ? tr('Midiendo…', 'Measuring…') : tr('Medir latencia', 'Measure latency')}
         </button>
         <span className="set-value">
           {latStatus === 'measuring'
-            ? 'Sonando el barrido y escuchando el micro…'
+            ? tr('Sonando el barrido y escuchando el micro…', 'Playing the sweep and listening to the mic…')
             : recPhase !== 'idle'
-              ? 'Hay una toma en curso'
+              ? tr('Hay una toma en curso', 'A take is in progress')
               : latConfidence !== null
-                ? `Última medida: confianza ${(latConfidence * 100).toFixed(0)}%`
+                ? tr(
+                    `Última medida: confianza ${(latConfidence * 100).toFixed(0)}%`,
+                    `Last measurement: ${(latConfidence * 100).toFixed(0)}% confidence`,
+                  )
                 : latSource === 'manual'
-                  ? 'Puesto a mano, sin medir'
-                  : 'Sin calibrar todavía'}
+                  ? tr('Puesto a mano, sin medir', 'Set by hand, not measured')
+                  : tr('Sin calibrar todavía', 'Not calibrated yet')}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Retardo</span>
+        <span className="set-label">{tr('Retardo', 'Delay')}</span>
         <NumberScrubber
           value={Math.round(latencyMs())}
           min={0}
@@ -532,30 +569,48 @@ export function MidiSection() {
         />
         <span className="set-value">
           {latSamples === 0
-            ? 'Sin compensar: el clip cae donde se grabó, tal cual'
-            : `${latSamples} muestras · cada toma nueva nace corrida esto hacia atrás`}
+            ? tr('Sin compensar: el clip cae donde se grabó, tal cual', 'No compensation: the clip lands where it was recorded, as is')
+            : tr(
+                `${latSamples} muestras · cada toma nueva nace corrida esto hacia atrás`,
+                `${latSamples} samples · every new take is shifted back by this much`,
+              )}
         </span>
         <button
           className="set-reset"
           disabled={latSamples === 0}
-          title="Quitar la compensación"
+          title={tr('Quitar la compensación', 'Remove the compensation')}
           onClick={() => setLatencySamplesManually(0)}
         >
           0
         </button>
       </div>
       <p className="set-note">
-        El número es editable a mano: quien conoce su interfaz sabe su cifra. Medirlo de nuevo
-        sobrescribe lo que haya, a mano o medido. <strong>Con audífonos inalámbricos</strong> el
-        bucle no se puede medir y el retardo es grande (en Bluetooth, 150–250 ms): graba una toma,
-        cuádrala a oído en la Playlist con Alt+←/→ (10 ms; con Shift, 1 ms), y pon aquí lo que la
-        moviste. Desde entonces cada toma nueva cae ya en su sitio.
+        {getLocale() === 'en' ? (
+          <>
+            The number can be edited by hand: if you know your interface, you know its figure.
+            Measuring again overwrites whatever is there, typed or measured. <strong>With wireless
+            headphones</strong> the loop cannot be measured and the delay is large (on Bluetooth,
+            150–250 ms): record a take, line it up by ear in the Playlist with Alt+←/→ (10 ms; with
+            Shift, 1 ms), and enter here how far you moved it. From then on every new take lands in
+            place.
+          </>
+        ) : (
+          <>
+            El número es editable a mano: quien conoce su interfaz sabe su cifra. Medirlo de nuevo
+            sobrescribe lo que haya, a mano o medido. <strong>Con audífonos inalámbricos</strong> el
+            bucle no se puede medir y el retardo es grande (en Bluetooth, 150–250 ms): graba una toma,
+            cuádrala a oído en la Playlist con Alt+←/→ (10 ms; con Shift, 1 ms), y pon aquí lo que la
+            moviste. Desde entonces cada toma nueva cae ya en su sitio.
+          </>
+        )}
       </p>
 
       {latStale && (
         <p className="set-error">
-          El aparato de entrada cambió desde la última calibración: este número podría ya no
-          valer. Vuelve a medir.
+          {tr(
+            'El aparato de entrada cambió desde la última calibración: este número podría ya no valer. Vuelve a medir.',
+            'The input device changed since the last calibration: this number may no longer be valid. Measure again.',
+          )}
         </p>
       )}
       {latError && <p className="set-error">{latError}</p>}

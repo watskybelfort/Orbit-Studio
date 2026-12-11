@@ -9,24 +9,28 @@
  * Sin imports de `state/app`: recibe el proyecto y los ids ya resueltos.
  */
 
-import type { Id, Project } from '@orbit/core';
+import { tr, type Id, type Project } from '@orbit/core';
 import { STEM_LABELS, stemsToProduce, type StemKind, type StemSelection } from '../../state/stem-plan';
 import type { StemPhase } from '../../state/stem-separation';
 
 /** Texto de cada fase tal como lo lee el usuario bajo la barra. */
 export const STEM_PHASE_TEXT: Readonly<Record<StemPhase, string>> = {
-  idle: 'Listo',
-  decoding: 'Leyendo el audio',
-  separating: 'Separando con IA',
-  splitting: 'Partiendo la batería',
-  saving: 'Guardando stems',
+  idle: tr('Listo', 'Ready'),
+  decoding: tr('Leyendo el audio', 'Reading the audio'),
+  separating: tr('Separando con IA', 'Separating with AI'),
+  splitting: tr('Partiendo la batería', 'Splitting the drums'),
+  saving: tr('Guardando stems', 'Saving stems'),
 };
 
 /** Las tres maneras de tratar la batería, en el orden del selector. */
 export const DRUM_MODE_OPTIONS: readonly { value: StemSelection['drums']; label: string; hint: string }[] = [
-  { value: 'split', label: 'Partir en Kick, Snare/Clap y Hi-hats', hint: 'Tres pistas: cada pieza por su lado' },
-  { value: 'whole', label: 'Batería entera', hint: 'Una sola pista con toda la batería' },
-  { value: 'none', label: 'Sin batería', hint: 'La batería no sale como stem' },
+  {
+    value: 'split',
+    label: tr('Partir en Kick, Snare/Clap y Hi-hats', 'Split into Kick, Snare/Clap and Hi-hats'),
+    hint: tr('Tres pistas: cada pieza por su lado', 'Three tracks: each piece on its own'),
+  },
+  { value: 'whole', label: tr('Batería entera', 'Whole drum kit'), hint: tr('Una sola pista con toda la batería', 'A single track with all the drums') },
+  { value: 'none', label: tr('Sin batería', 'No drums'), hint: tr('La batería no sale como stem', 'The drums are not output as a stem') },
 ];
 
 /** 0..1 → «42 %». La barra nunca enseña más de 100 ni menos de 0. */
@@ -114,13 +118,13 @@ export interface SeparateGate {
  * sirve; sin origen no hay qué separar; luego el modelo; luego la selección.
  */
 export function separateBlocker(g: SeparateGate): string | null {
-  if (g.busy) return 'Ya hay una separación en curso.';
-  if (!g.desktop) return 'Separar stems requiere la app de escritorio.';
-  if (!g.hasSource) return 'Elige una pista con audio para separar.';
-  if (!g.modelsLoaded) return 'Comprobando el modelo de separación…';
-  if (g.modelDownloading) return 'Espera a que termine de bajar el modelo.';
-  if (!g.modelInstalled) return 'Descarga primero el modelo de separación.';
-  if (g.stemCount === 0) return 'Elige al menos un stem.';
+  if (g.busy) return tr('Ya hay una separación en curso.', 'A separation is already running.');
+  if (!g.desktop) return tr('Separar stems requiere la app de escritorio.', 'Separating stems requires the desktop app.');
+  if (!g.hasSource) return tr('Elige una pista con audio para separar.', 'Pick a track with audio to separate.');
+  if (!g.modelsLoaded) return tr('Comprobando el modelo de separación…', 'Checking the separation model…');
+  if (g.modelDownloading) return tr('Espera a que termine de bajar el modelo.', 'Wait for the model to finish downloading.');
+  if (!g.modelInstalled) return tr('Descarga primero el modelo de separación.', 'Download the separation model first.');
+  if (g.stemCount === 0) return tr('Elige al menos un stem.', 'Pick at least one stem.');
   return null;
 }
 

@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { projectKeyPitchClasses, type ProjectKey, type TunedNote, type VocalTune } from '@orbit/core';
+import { projectKeyPitchClasses, tr, type ProjectKey, type TunedNote, type VocalTune } from '@orbit/core';
 import { store } from '../../state/app';
 import { TuneCancelledError } from '../../state/tune-worker-protocol';
 import { useThemeVersion } from '../../theme/useThemeVersion';
@@ -90,7 +90,7 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
         const ch = previewChannels ?? (ref ? await loadSampleChannels(ref) : null);
         if (abort.signal.aborted) return;
         if (!ch) {
-          setCurveError('No se pudo leer el audio original.');
+          setCurveError(tr('No se pudo leer el audio original.', 'Could not read the original audio.'));
           return;
         }
         setSourceDuration(ch.duration);
@@ -98,7 +98,7 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
         if (!abort.signal.aborted) setCurve(c);
       } catch (err) {
         if (err instanceof TuneCancelledError || abort.signal.aborted) return;
-        setCurveError(err instanceof Error ? err.message : 'No se pudo leer la curva de tono.');
+        setCurveError(err instanceof Error ? err.message : tr('No se pudo leer la curva de tono.', 'Could not read the pitch curve.'));
       }
     })();
     return () => abort.abort();
@@ -283,7 +283,7 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
     const key = dragTargetKey(view, d.startKey, d.startY, y);
     if (key === d.lastKey) return;
     d.lastKey = key;
-    patchNote(tune, d.noteId, { targetKey: key, locked: true }, 'Mover nota de la voz');
+    patchNote(tune, d.noteId, { targetKey: key, locked: true }, tr('Mover nota de la voz', 'Move vocal note'));
   };
 
   const endDrag = () => {
@@ -300,7 +300,7 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
       tune,
       noteId,
       { bypass: !note.bypass, locked: true },
-      note.bypass ? 'Corregir nota de la voz' : 'Dejar nota sin corregir',
+      note.bypass ? tr('Corregir nota de la voz', 'Correct vocal note') : tr('Dejar nota sin corregir', 'Leave note uncorrected'),
     );
     onEdited?.();
   };
@@ -319,7 +319,7 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
       e.preventDefault();
       const key = Math.max(0, Math.min(127, note.targetKey + (e.key === 'ArrowUp' ? 1 : -1)));
       if (key !== note.targetKey) {
-        patchNote(tune, note.id, { targetKey: key, locked: true }, 'Mover nota de la voz');
+        patchNote(tune, note.id, { targetKey: key, locked: true }, tr('Mover nota de la voz', 'Move vocal note'));
         onEdited?.();
       }
     } else if (e.key === 'Enter') {
@@ -330,7 +330,10 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
 
   const sel = selected ? notes.find((n) => n.id === selected) : undefined;
   const previewLine = !tune && curve
-    ? `Vista previa${keyInUse ? ` en ${shortKeyLabel(keyInUse)}` : ' cromática'}: ${notesBreakdown({ notes: [...notes] })}. Nada cambia hasta «Aplicar».`
+    ? tr(
+        `Vista previa${keyInUse ? ` en ${shortKeyLabel(keyInUse)}` : ' cromática'}: ${notesBreakdown({ notes: [...notes] })}. Nada cambia hasta «Aplicar».`,
+        `${keyInUse ? `Preview in ${shortKeyLabel(keyInUse)}` : 'Chromatic preview'}: ${notesBreakdown({ notes: [...notes] })}. Nothing changes until “Apply”.`,
+      )
     : null;
 
   return (
@@ -342,8 +345,11 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
           tabIndex={0}
           aria-label={
             tune
-              ? 'Notas de la voz: arrastra un destino para cambiarlo'
-              : 'Vista previa de la afinación: la curva de la voz y la nota a la que iría cada una'
+              ? tr('Notas de la voz: arrastra un destino para cambiarlo', 'Vocal notes: drag a target to change it')
+              : tr(
+                  'Vista previa de la afinación: la curva de la voz y la nota a la que iría cada una',
+                  'Tuning preview: the vocal curve and the note each one would go to',
+                )
           }
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -358,12 +364,13 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
         {sel ? (
           <>
             <span>
-              Cantada <b>{describeSung(sel.detectedCents)}</b> → destino <b>{targetName(sel.targetKey)}</b>
-              {sel.bypass ? ' (sin corregir)' : ''}
+              {tr('Cantada', 'Sung')} <b>{describeSung(sel.detectedCents)}</b> → {tr('destino', 'target')}{' '}
+              <b>{targetName(sel.targetKey)}</b>
+              {sel.bypass ? tr(' (sin corregir)', ' (uncorrected)') : ''}
             </span>
             {tune && (
               <button className="tbtn" onClick={() => toggleBypass(sel.id)}>
-                {sel.bypass ? 'Corregir esta nota' : 'Dejar sin corregir'}
+                {sel.bypass ? tr('Corregir esta nota', 'Correct this note') : tr('Dejar sin corregir', 'Leave uncorrected')}
               </button>
             )}
           </>
@@ -371,13 +378,21 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
           <span>
             {curveError ??
               previewLine ??
-              (curve ? 'Elige una nota para ver qué se corrige.' : 'Leyendo la curva de tono…')}
+              (curve
+                ? tr('Elige una nota para ver qué se corrige.', 'Pick a note to see what gets corrected.')
+                : tr('Leyendo la curva de tono…', 'Reading the pitch curve…'))}
           </span>
         )}
         <span className="vt-legend">
           {tune
-            ? 'Arrastra un destino para cambiarlo · doble clic: sin corregir · ↑↓ mueven la nota elegida'
-            : 'Línea: lo que cantas · barra: la nota a la que se lleva · tras aplicar, cada destino se puede mover'}
+            ? tr(
+                'Arrastra un destino para cambiarlo · doble clic: sin corregir · ↑↓ mueven la nota elegida',
+                'Drag a target to change it · double-click: uncorrected · ↑↓ move the selected note',
+              )
+            : tr(
+                'Línea: lo que cantas · barra: la nota a la que se lleva · tras aplicar, cada destino se puede mover',
+                'Line: what you sing · bar: the note it is taken to · after applying, each target can be moved',
+              )}
         </span>
       </div>
     </div>

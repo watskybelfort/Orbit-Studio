@@ -108,7 +108,7 @@ describe('IA local: catálogo de Ajustes', () => {
 
   it('el panel la dibuja con su componente', () => {
     const src = readFileSync(new URL('../src/settings/SettingsPanel.tsx', import.meta.url), 'utf8');
-    expect(src).toMatch(/visibleSection === 'ai' && \(\s*<section className="settings-section" aria-label="IA local">\s*<AiSection \/>/);
+    expect(src).toMatch(/visibleSection === 'ai' && \(\s*<section className="settings-section" aria-label=\{tr\('IA local', 'Local AI'\)\}>\s*<AiSection \/>/);
   });
 
   it('borrar pide confirmación (diálogo propio) antes de tocar el disco', () => {

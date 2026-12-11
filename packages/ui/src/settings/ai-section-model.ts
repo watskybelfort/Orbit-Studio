@@ -6,6 +6,7 @@
  * lo mismo de un mismo modelo. Puro, para probarlo en Vitest sin DOM.
  */
 
+import { tr } from '@orbit/core';
 import { formatBytes, type AiDownload, type AiModelId, type WhisperModelId } from '../state/ai-local';
 
 /** Orden en que se listan los modelos: los dos de transcripción y el de stems. */
@@ -13,8 +14,8 @@ export const AI_MODEL_ORDER: readonly AiModelId[] = ['whisper-small', 'whisper-b
 
 /** Las dos opciones de transcripción, con su compromiso dicho en dos palabras. */
 export const WHISPER_OPTIONS: readonly { value: WhisperModelId; label: string }[] = [
-  { value: 'whisper-small', label: 'Small · más preciso' },
-  { value: 'whisper-base', label: 'Base · más rápido' },
+  { value: 'whisper-small', label: tr('Small · más preciso', 'Small · more accurate') },
+  { value: 'whisper-base', label: tr('Base · más rápido', 'Base · faster') },
 ];
 
 /** Porcentaje entero 0..100 de una descarga. Sin total conocido: 0. */
@@ -44,16 +45,16 @@ export interface AiModelStatusView {
 export function aiModelStatus(model: OrbitAiModel | undefined, download: AiDownload | undefined): AiModelStatusView {
   if (download || model?.downloading) {
     const pct = downloadPercent(download ?? (model ? { bytesDone: model.bytesPresent, bytesTotal: model.bytesTotal } : undefined));
-    return { kind: 'downloading', label: `Descargando ${pct} %`, downloadLabel: null, canCancel: true, canRemove: false };
+    return { kind: 'downloading', label: tr(`Descargando ${pct} %`, `Downloading ${pct}%`), downloadLabel: null, canCancel: true, canRemove: false };
   }
   if (model?.installed) {
-    return { kind: 'installed', label: 'Instalado', downloadLabel: null, canCancel: false, canRemove: true };
+    return { kind: 'installed', label: tr('Instalado', 'Installed'), downloadLabel: null, canCancel: false, canRemove: true };
   }
   if (model && model.bytesPresent > 0 && model.bytesTotal > 0) {
     const pct = downloadPercent({ bytesDone: model.bytesPresent, bytesTotal: model.bytesTotal });
-    return { kind: 'partial', label: `A medias (${pct} %)`, downloadLabel: 'Continuar descarga', canCancel: false, canRemove: true };
+    return { kind: 'partial', label: tr(`A medias (${pct} %)`, `Partial (${pct}%)`), downloadLabel: tr('Continuar descarga', 'Resume download'), canCancel: false, canRemove: true };
   }
-  return { kind: 'missing', label: 'No instalado', downloadLabel: 'Descargar', canCancel: false, canRemove: false };
+  return { kind: 'missing', label: tr('No instalado', 'Not installed'), downloadLabel: tr('Descargar', 'Download'), canCancel: false, canRemove: false };
 }
 
 /** «166 MB» o «—» si el catálogo aún no dice cuánto ocupa. */
@@ -63,7 +64,10 @@ export function modelSizeText(model: OrbitAiModel | undefined): string {
 
 /** Pregunta de borrado, en afirmativo y con la salida dicha. */
 export function removeModelQuestion(label: string): string {
-  return `¿Borrar el modelo ${label} del disco? Se puede volver a descargar cuando quieras.`;
+  return tr(
+    `¿Borrar el modelo ${label} del disco? Se puede volver a descargar cuando quieras.`,
+    `Delete the ${label} model from disk? You can download it again whenever you want.`,
+  );
 }
 
 /** El idioma en un <select>: `null` (detectar) no puede ser el value de un <option>. */
@@ -79,5 +83,5 @@ export function languageFromKey(key: string): string | null {
 
 /** Etiqueta del selector de Whisper: avisa si el elegido aún no está en disco. */
 export function whisperOptionLabel(label: string, installed: boolean): string {
-  return installed ? label : `${label} (sin descargar)`;
+  return installed ? label : tr(`${label} (sin descargar)`, `${label} (not downloaded)`);
 }

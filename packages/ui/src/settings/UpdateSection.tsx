@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { tr } from '@orbit/core';
 import { setUpdateCheckEnabled, UPDATE_CHECK_ENABLED_KEY } from '../state/update-check';
 
 export function UpdateSection() {
@@ -30,16 +31,16 @@ export function UpdateSection() {
 
   return (
     <>
-      <h3 className="set-heading">Actualizaciones</h3>
+      <h3 className="set-heading">{tr('Actualizaciones', 'Updates')}</h3>
       <div className="set-row">
-        <span className="set-label">Avisar de versión nueva</span>
+        <span className="set-label">{tr('Avisar de versión nueva', 'Notify about new versions')}</span>
         <button className={`set-toggle${enabled ? ' on' : ''}`} onClick={toggle}>
           <span className="set-toggle-knob" />
         </button>
         <span className="set-value">
           {enabled
-            ? 'Se mira una vez al día; sin descargar ni reiniciar nada'
-            : 'No se comprueba nada'}
+            ? tr('Se mira una vez al día; sin descargar ni reiniciar nada', 'Checked once a day; nothing is downloaded or restarted')
+            : tr('No se comprueba nada', 'Nothing is checked')}
         </span>
       </div>
     </>

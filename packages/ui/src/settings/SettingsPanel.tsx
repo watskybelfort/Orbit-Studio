@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { tr } from '@orbit/core';
 import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
 import { InputSection } from './InputSection';
@@ -60,9 +61,9 @@ import './settings.css';
 const ACCENT_PALETTE = ACCENT_PRESETS;
 
 const THEME_LABEL: Record<ThemeId, string> = {
-  dark: 'Oscuro',
-  light: 'Claro',
-  acrylic: 'Acrílico',
+  dark: tr('Oscuro', 'Dark'),
+  light: tr('Claro', 'Light'),
+  acrylic: tr('Acrílico', 'Acrylic'),
 };
 
 interface CustomTheme {
@@ -156,7 +157,12 @@ export function SettingsPanel() {
         // usuario": tocar un swatch escribiría oscuro sobre una configuración
         // que nunca llegó a leerse. Se avisa y se bloquea la escritura.
         setSettingsReady(false);
-        setSettingsError('No se pudieron leer los ajustes guardados. Reabre Ajustes o reinicia la app.');
+        setSettingsError(
+          tr(
+            'No se pudieron leer los ajustes guardados. Reabre Ajustes o reinicia la app.',
+            'Could not read the saved settings. Reopen Settings or restart the app.',
+          ),
+        );
       }
     })();
   }, []);
@@ -170,7 +176,7 @@ export function SettingsPanel() {
         if (nextTheme === 'acrylic') setAcrylicOk(ok);
       })
       .catch(() => {
-        setSettingsError('No se pudo aplicar el tema en este equipo.');
+        setSettingsError(tr('No se pudo aplicar el tema en este equipo.', 'Could not apply the theme on this computer.'));
       });
     void saveThemeToSettings(nextTheme, { ...nextOverrides, trafficLights });
   };
@@ -228,9 +234,12 @@ export function SettingsPanel() {
   // ── Tema como archivo ──────────────────────────────────────────────────────
 
   const exportThemeFile = () => {
-    const name = `Tema Orbit ${THEME_LABEL[theme]}`;
+    const name = tr(`Tema Orbit ${THEME_LABEL[theme]}`, `Orbit ${THEME_LABEL[theme]} theme`);
     const written = downloadThemeFile(buildThemeFile(name, theme, overrides, appearance));
-    setFileNotice({ kind: 'ok', text: `Guardando ${written} (elige dónde en el diálogo).` });
+    setFileNotice({
+      kind: 'ok',
+      text: tr(`Guardando ${written} (elige dónde en el diálogo).`, `Saving ${written} (choose where in the dialog).`),
+    });
   };
 
   const importThemeFile = async () => {
@@ -238,7 +247,10 @@ export function SettingsPanel() {
     if (!picked) return;
     const result = parseThemeFile(picked.text);
     if (!result.ok) {
-      setFileNotice({ kind: 'error', text: `No se pudo importar ${picked.name}: ${result.error}` });
+      setFileNotice({
+        kind: 'error',
+        text: tr(`No se pudo importar ${picked.name}: ${result.error}`, `Could not import ${picked.name}: ${result.error}`),
+      });
       return;
     }
     const file = result.file;
@@ -251,21 +263,24 @@ export function SettingsPanel() {
     };
     setCustomThemes(next);
     void window.orbit?.settings.set({ customThemes: next });
-    setFileNotice({ kind: 'ok', text: `Tema «${file.name}» importado y guardado en Mis temas.` });
+    setFileNotice({
+      kind: 'ok',
+      text: tr(`Tema «${file.name}» importado y guardado en Mis temas.`, `Theme “${file.name}” imported and saved to My themes.`),
+    });
   };
 
   return (
     <div className="settings">
       <header className="settings-header">
         <div className="settings-header__top">
-          <h2>Preferencias del estudio</h2>
+          <h2>{tr('Preferencias del estudio', 'Studio preferences')}</h2>
           <div className="settings-search-box" role="search">
             <IconSearch size={14} />
             <input
               className="settings-search"
               type="search"
-              aria-label="Buscar una categoría de ajustes"
-              placeholder="Buscar: tema, micro, latencia…"
+              aria-label={tr('Buscar una categoría de ajustes', 'Search a settings category')}
+              placeholder={tr('Buscar: tema, micro, latencia…', 'Search: theme, mic, latency…')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -274,32 +289,32 @@ export function SettingsPanel() {
             />
           </div>
         </div>
-        <nav className="settings-nav" aria-label="Categorías de ajustes">
+        <nav className="settings-nav" aria-label={tr('Categorías de ajustes', 'Settings categories')}>
           {sections.map((item) => (
             <button key={item.id} aria-pressed={visibleSection === item.id} onClick={() => setSection(item.id)}>{item.label}</button>
           ))}
         </nav>
-        <p className="settings-description" aria-live="polite">{currentSection?.description ?? 'No encontramos una categoría con esas palabras.'}</p>
+        <p className="settings-description" aria-live="polite">{currentSection?.description ?? tr('No encontramos una categoría con esas palabras.', 'No category matches those words.')}</p>
       </header>
       <div className="settings-body" ref={bodyRef}>
       {settingsError && <p className="set-error" role="alert">{settingsError}</p>}
       {!currentSection && (
         <div className="settings-empty">
-          <p>Prueba con «tema», «micro», «ventanas» o «MIDI».</p>
-          <button className="tbtn" onClick={() => setQuery('')}>Ver todos los ajustes</button>
+          <p>{tr('Prueba con «tema», «micro», «ventanas» o «MIDI».', 'Try “theme”, “mic”, “windows” or “MIDI”.')}</p>
+          <button className="tbtn" onClick={() => setQuery('')}>{tr('Ver todos los ajustes', 'See all settings')}</button>
         </div>
       )}
-      <section className="settings-section" aria-label="Color y transparencia" hidden={visibleSection !== 'appearance'}>
-      <h3 className="set-heading">Color y transparencia</h3>
+      <section className="settings-section" aria-label={tr('Color y transparencia', 'Color and transparency')} hidden={visibleSection !== 'appearance'}>
+      <h3 className="set-heading">{tr('Color y transparencia', 'Color and transparency')}</h3>
 
       <div className="set-row">
-        <span className="set-label">Tema</span>
+        <span className="set-label">{tr('Tema', 'Theme')}</span>
         <div className="theme-cards">
           {(
             [
-              ['dark', 'Oscuro'],
-              ['light', 'Claro'],
-              ['acrylic', 'Acrílico'],
+              ['dark', THEME_LABEL.dark],
+              ['light', THEME_LABEL.light],
+              ['acrylic', THEME_LABEL.acrylic],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -320,18 +335,18 @@ export function SettingsPanel() {
       </div>
       {theme === 'acrylic' && !acrylicOk && (
         <p className="set-note">
-          El acrílico real necesita Windows 11; se aplica el fondo oscuro equivalente.
+          {tr('El acrílico real necesita Windows 11; se aplica el fondo oscuro equivalente.', 'True acrylic needs Windows 11; the equivalent dark background is applied instead.')}
         </p>
       )}
 
       <div className="set-row">
-        <span className="set-label">Acento</span>
+        <span className="set-label">{tr('Acento', 'Accent')}</span>
         <div className="swatches">
           {ACCENT_PALETTE.map((c) => (
             <button
               key={c}
               className={`swatch${(overrides.accent ?? ACCENT_DEFAULT) === c ? ' selected' : ''}`}
-              aria-label={`Acento ${c}`}
+              aria-label={tr(`Acento ${c}`, `Accent ${c}`)}
               aria-pressed={(overrides.accent ?? ACCENT_DEFAULT) === c}
               style={{ background: c }}
               onClick={() => commit(theme, { ...overrides, accent: c })}
@@ -342,17 +357,17 @@ export function SettingsPanel() {
             className="color-input"
             value={overrides.accent ?? ACCENT_DEFAULT}
             onChange={(e) => commit(theme, { ...overrides, accent: e.target.value })}
-            title="Color personalizado"
-            aria-label="Color de acento personalizado"
+            title={tr('Color personalizado', 'Custom color')}
+            aria-label={tr('Color de acento personalizado', 'Custom accent color')}
           />
         </div>
       </div>
 
       <div className={`set-row${theme !== 'acrylic' ? ' disabled' : ''}`}>
-        <span className="set-label">Transparencia</span>
+        <span className="set-label">{tr('Transparencia', 'Transparency')}</span>
         <input
           type="range"
-          aria-label="Transparencia del acrílico"
+          aria-label={tr('Transparencia del acrílico', 'Acrylic transparency')}
           min={0.2}
           max={0.92}
           step={0.01}
@@ -361,16 +376,16 @@ export function SettingsPanel() {
           onChange={(e) => commit(theme, { ...overrides, glassAlpha: Number(e.target.value) })}
         />
         <span className="set-value">
-          {Math.round((1 - (overrides.glassAlpha ?? 0.55)) * 100)}% vidrio
+          {Math.round((1 - (overrides.glassAlpha ?? 0.55)) * 100)}% {tr('vidrio', 'glass')}
         </span>
       </div>
 
       <div className={`set-row${theme !== 'acrylic' ? ' disabled' : ''}`}>
-        <span className="set-label">Tinte</span>
+        <span className="set-label">{tr('Tinte', 'Tint')}</span>
         <input
           type="color"
           className="color-input"
-          aria-label="Tinte del acrílico"
+          aria-label={tr('Tinte del acrílico', 'Acrylic tint')}
           disabled={theme !== 'acrylic'}
           value={overrides.glassTint ?? GLASS_TINT_DEFAULT}
           onChange={(e) => commit(theme, { ...overrides, glassTint: e.target.value })}
@@ -378,47 +393,52 @@ export function SettingsPanel() {
       </div>
 
       </section>
-      <section className="settings-section" aria-label="Espacio de trabajo" hidden={visibleSection !== 'workspace'}>
+      <section className="settings-section" aria-label={tr('Espacio de trabajo', 'Workspace')} hidden={visibleSection !== 'workspace'}>
       <LanguageRow />
-      <h3 className="set-heading">Ventanas y concentración</h3>
+      <h3 className="set-heading">{tr('Ventanas y concentración', 'Windows and focus')}</h3>
       <div className="set-row">
-        <span className="set-label">Semáforo macOS</span>
+        <span className="set-label">{tr('Semáforo macOS', 'macOS traffic lights')}</span>
         <button
           className={`set-toggle${trafficLights ? ' on' : ''}`}
           role="switch"
-          aria-label="Botones de ventana estilo macOS"
+          aria-label={tr('Botones de ventana estilo macOS', 'macOS-style window buttons')}
           aria-checked={trafficLights}
           onClick={() => setTraffic(!trafficLights)}
         >
           <span className="set-toggle-knob" />
         </button>
         <span className="set-value">
-          {trafficLights ? 'Botones a la izquierda, estilo Mac' : 'Botones Windows a la derecha'}
+          {trafficLights
+            ? tr('Botones a la izquierda, estilo Mac', 'Buttons on the left, Mac style')
+            : tr('Botones Windows a la derecha', 'Windows buttons on the right')}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Ventana de Orbit</span>
+        <span className="set-label">{tr('Ventana de Orbit', 'Orbit window')}</span>
         <span className="set-value">
           {windowReset
-            ? 'Vuelve al tamaño de fábrica, centrada en esta pantalla'
-            : 'Abre maximizada o al tamaño y en el sitio en que la dejaste. F11: pantalla completa'}
+            ? tr('Vuelve al tamaño de fábrica, centrada en esta pantalla', 'Back to the factory size, centered on this screen')
+            : tr(
+                'Abre maximizada o al tamaño y en el sitio en que la dejaste. F11: pantalla completa',
+                'Opens maximized or at the size and place you left it. F11: full screen',
+              )}
         </span>
         <button
           className="set-reset"
-          title="Olvidar el tamaño y el sitio guardados de la ventana principal"
+          title={tr('Olvidar el tamaño y el sitio guardados de la ventana principal', 'Forget the saved size and position of the main window')}
           disabled={!window.orbit}
           onClick={resetMainWindow}
         >
-          Restablecer posición y tamaño
+          {tr('Restablecer posición y tamaño', 'Reset position and size')}
         </button>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Al abrir Orbit</span>
+        <span className="set-label">{tr('Al abrir Orbit', 'When Orbit opens')}</span>
         <select
           className="set-select"
-          aria-label="Proyecto al abrir Orbit"
+          aria-label={tr('Proyecto al abrir Orbit', 'Project when Orbit opens')}
           value={startupProject}
           disabled={!settingsReady}
           onChange={(e) => chooseStartupProject(parseStartupSetting(e.target.value))}
@@ -431,17 +451,17 @@ export function SettingsPanel() {
         </select>
         <span className="set-value">
           {startupProject === 'last'
-            ? 'Si quedó trabajo sin guardar, primero se ofrece recuperarlo'
-            : 'Empieza siempre con un proyecto nuevo'}
+            ? tr('Si quedó trabajo sin guardar, primero se ofrece recuperarlo', 'If there is unsaved work, you are offered to recover it first')
+            : tr('Empieza siempre con un proyecto nuevo', 'Always starts with a new project')}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Pantalla de inicio</span>
+        <span className="set-label">{tr('Pantalla de inicio', 'Start screen')}</span>
         <button
           className={`set-toggle${startScreen ? ' on' : ''}`}
           role="switch"
-          aria-label="Pantalla de inicio al abrir Orbit"
+          aria-label={tr('Pantalla de inicio al abrir Orbit', 'Start screen when Orbit opens')}
           aria-checked={startScreen}
           disabled={!settingsReady}
           onClick={toggleStartScreen}
@@ -450,20 +470,23 @@ export function SettingsPanel() {
         </button>
         <span className="set-value">
           {startScreen
-            ? 'Al abrir Orbit con un proyecto vacío: nuevo beat, grabar voz sobre un beat, plantillas y recientes'
-            : 'Orbit abre directamente el escritorio'}
+            ? tr(
+                'Al abrir Orbit con un proyecto vacío: nuevo beat, grabar voz sobre un beat, plantillas y recientes',
+                'When Orbit opens with an empty project: new beat, record vocals over a beat, templates and recent files',
+              )
+            : tr('Orbit abre directamente el escritorio', 'Orbit opens straight into the workspace')}
         </span>
-        <button className="set-reset" title="Abrir ahora la pantalla de inicio" onClick={openStartScreen}>
-          Ver ahora
+        <button className="set-reset" title={tr('Abrir ahora la pantalla de inicio', 'Open the start screen now')} onClick={openStartScreen}>
+          {tr('Ver ahora', 'Show now')}
         </button>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Recordar el escritorio</span>
+        <span className="set-label">{tr('Recordar el escritorio', 'Remember the workspace')}</span>
         <button
           className={`set-toggle${rememberLayout ? ' on' : ''}`}
           role="switch"
-          aria-label="Recordar el escritorio"
+          aria-label={tr('Recordar el escritorio', 'Remember the workspace')}
           aria-checked={rememberLayout}
           onClick={() => {
             const next = !rememberLayout;
@@ -475,37 +498,42 @@ export function SettingsPanel() {
         </button>
         <span className="set-value">
           {rememberLayout
-            ? 'Las ventanas vuelven a salir donde las dejaste'
-            : 'Cada arranque sale con la disposición de fábrica'}
+            ? tr('Las ventanas vuelven a salir donde las dejaste', 'Windows come back where you left them')
+            : tr('Cada arranque sale con la disposición de fábrica', 'Every launch starts with the factory layout')}
         </span>
         <button
           className="set-reset"
-          title="Olvidar la disposición guardada"
+          title={tr('Olvidar la disposición guardada', 'Forget the saved layout')}
           onClick={forgetWorkspace}
         >
-          Olvidar
+          {tr('Olvidar', 'Forget')}
         </button>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Modo enfoque</span>
-        <button className={`set-toggle${compact ? ' on' : ''}`} role="switch" aria-label="Modo enfoque" aria-checked={compact} onClick={() => useUiStore.setState({ compact: !compact })}>
+        <span className="set-label">{tr('Modo enfoque', 'Focus mode')}</span>
+        <button className={`set-toggle${compact ? ' on' : ''}`} role="switch" aria-label={tr('Modo enfoque', 'Focus mode')} aria-checked={compact} onClick={() => useUiStore.setState({ compact: !compact })}>
           <span className="set-toggle-knob" />
         </button>
-        <span className="set-value">Oculta los paneles laterales para dar espacio a los editores.</span>
+        <span className="set-value">{tr('Oculta los paneles laterales para dar espacio a los editores.', 'Hides the side panels to give the editors room.')}</span>
       </div>
-      <p className="set-note">En Ver → Organizar puedes elegir un escritorio para componer, arreglar, grabar voz o mezclar, y guardar tu distribución en el proyecto. F11 alterna la pantalla completa.</p>
+      <p className="set-note">
+        {tr(
+          'En Ver → Organizar puedes elegir un escritorio para componer, arreglar, grabar voz o mezclar, y guardar tu distribución en el proyecto. F11 alterna la pantalla completa.',
+          'In View → Arrange you can pick a workspace for composing, arranging, recording vocals or mixing, and save your layout in the project. F11 toggles full screen.',
+        )}
+      </p>
       </section>
 
-      <section className="settings-section" aria-label="Acabado, lectura y temas personales" hidden={visibleSection !== 'appearance'}>
-      <h3 className="set-heading">Estilo y movimiento</h3>
+      <section className="settings-section" aria-label={tr('Acabado, lectura y temas personales', 'Finish, readability and personal themes')} hidden={visibleSection !== 'appearance'}>
+      <h3 className="set-heading">{tr('Estilo y movimiento', 'Style and motion')}</h3>
       <div className="set-row">
-        <span className="set-label">Estilo de la interfaz</span>
-        <div className="style-cards" role="group" aria-label="Estilo de la interfaz">
+        <span className="set-label">{tr('Estilo de la interfaz', 'Interface style')}</span>
+        <div className="style-cards" role="group" aria-label={tr('Estilo de la interfaz', 'Interface style')}>
           {(
             [
-              ['soft', 'Suave (iOS)', 'Esquinas redondeadas y transiciones cortas'],
-              ['classic', 'Clásico', 'El aspecto original de Orbit'],
+              ['soft', tr('Suave (iOS)', 'Soft (iOS)'), tr('Esquinas redondeadas y transiciones cortas', 'Rounded corners and short transitions')],
+              ['classic', tr('Clásico', 'Classic'), tr('El aspecto original de Orbit', 'Orbit’s original look')],
             ] as const
           ).map(([id, label, hint]) => (
             <button
@@ -521,16 +549,18 @@ export function SettingsPanel() {
         </div>
       </div>
       <p className="set-note">
-        Suave redondea las esquinas, suaviza las sombras y añade transiciones cortas. Clásico
-        devuelve el aspecto de siempre. Ninguno de los dos cambia la densidad de los editores.
+        {tr(
+          'Suave redondea las esquinas, suaviza las sombras y añade transiciones cortas. Clásico devuelve el aspecto de siempre. Ninguno de los dos cambia la densidad de los editores.',
+          'Soft rounds the corners, softens the shadows and adds short transitions. Classic brings back the usual look. Neither changes the density of the editors.',
+        )}
       </p>
 
       <div className="set-row">
-        <span className="set-label">Animaciones</span>
+        <span className="set-label">{tr('Animaciones', 'Animations')}</span>
         <button
           className={`set-toggle${appearance.motion ? ' on' : ''}`}
           role="switch"
-          aria-label="Animaciones y transiciones"
+          aria-label={tr('Animaciones y transiciones', 'Animations and transitions')}
           aria-checked={appearance.motion}
           onClick={() => commitLook({ ...appearance, motion: !appearance.motion })}
         >
@@ -538,17 +568,17 @@ export function SettingsPanel() {
         </button>
         <span className="set-value">
           {appearance.motion
-            ? 'Los menús y los cambios de vista se mueven en 150–200 ms'
-            : 'Todo aparece y cambia al instante'}
+            ? tr('Los menús y los cambios de vista se mueven en 150–200 ms', 'Menus and view changes animate over 150–200 ms')
+            : tr('Todo aparece y cambia al instante', 'Everything appears and changes instantly')}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Menús translúcidos</span>
+        <span className="set-label">{tr('Menús translúcidos', 'Translucent menus')}</span>
         <button
           className={`set-toggle${appearance.glassMenus ? ' on' : ''}`}
           role="switch"
-          aria-label="Menús translúcidos"
+          aria-label={tr('Menús translúcidos', 'Translucent menus')}
           aria-checked={appearance.glassMenus}
           onClick={() => commitLook({ ...appearance, glassMenus: !appearance.glassMenus })}
         >
@@ -556,25 +586,25 @@ export function SettingsPanel() {
         </button>
         <span className="set-value">
           {theme === 'acrylic'
-            ? 'En acrílico los menús ya son de vidrio'
+            ? tr('En acrílico los menús ya son de vidrio', 'With acrylic, menus are already glass')
             : appearance.glassMenus
-              ? 'Menús y popups con fondo translúcido y desenfoque'
-              : 'Menús y popups con fondo sólido'}
+              ? tr('Menús y popups con fondo translúcido y desenfoque', 'Menus and popups with a translucent, blurred background')
+              : tr('Menús y popups con fondo sólido', 'Menus and popups with a solid background')}
         </span>
       </div>
 
-      <h3 className="set-heading">Lectura y tamaño</h3>
-      <div className="settings-size-presets" role="group" aria-label="Tamaños de interfaz">
-        {([{ label: 'Más espacio', scale: 0.9 }, { label: 'Equilibrado', scale: 1 }, { label: 'Lectura cómoda', scale: 1.15 }] as const).map((preset) => (
+      <h3 className="set-heading">{tr('Lectura y tamaño', 'Readability and size')}</h3>
+      <div className="settings-size-presets" role="group" aria-label={tr('Tamaños de interfaz', 'Interface sizes')}>
+        {([{ label: tr('Más espacio', 'More room'), scale: 0.9 }, { label: tr('Equilibrado', 'Balanced'), scale: 1 }, { label: tr('Lectura cómoda', 'Comfortable reading'), scale: 1.15 }] as const).map((preset) => (
           <button key={preset.scale} className="set-reset" aria-pressed={Math.abs(appearance.scale - preset.scale) < 0.001} onClick={() => commitLook({ ...appearance, scale: preset.scale })}>{preset.label} <span>{Math.round(preset.scale * 100)}%</span></button>
         ))}
       </div>
 
       <div className="set-row">
-        <span className="set-label">Tamaño de interfaz</span>
+        <span className="set-label">{tr('Tamaño de interfaz', 'Interface size')}</span>
         <input
           type="range"
-          aria-label="Tamaño de interfaz"
+          aria-label={tr('Tamaño de interfaz', 'Interface size')}
           min={UI_SCALE_MIN}
           max={UI_SCALE_MAX}
           step={0.05}
@@ -585,21 +615,21 @@ export function SettingsPanel() {
         <button
           className="set-reset"
           disabled={appearance.scale === DEFAULT_APPEARANCE.scale}
-          title="Volver al 100%"
+          title={tr('Volver al 100%', 'Back to 100%')}
           onClick={() => commitLook({ ...appearance, scale: DEFAULT_APPEARANCE.scale })}
         >
           100%
         </button>
       </div>
       <p className="set-note">
-        Aumenta el tamaño para leer con más comodidad o redúcelo para ver más pistas a la vez.
+        {tr('Aumenta el tamaño para leer con más comodidad o redúcelo para ver más pistas a la vez.', 'Increase the size for easier reading or reduce it to see more tracks at once.')}
       </p>
 
       <div className="set-row">
-        <span className="set-label">Tipografía</span>
+        <span className="set-label">{tr('Tipografía', 'Typography')}</span>
         <select
           className="set-select"
-          aria-label="Tipografía de la interfaz"
+          aria-label={tr('Tipografía de la interfaz', 'Interface typography')}
           value={appearance.font}
           onChange={(e) => {
             const id = e.target.value;
@@ -612,14 +642,14 @@ export function SettingsPanel() {
             </option>
           ))}
         </select>
-        <span className="set-value">Fuentes que ya trae el sistema</span>
+        <span className="set-value">{tr('Fuentes que ya trae el sistema', 'Fonts already on your system')}</span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Radio de esquinas</span>
+        <span className="set-label">{tr('Radio de esquinas', 'Corner radius')}</span>
         <input
           type="range"
-          aria-label="Radio de esquinas"
+          aria-label={tr('Radio de esquinas', 'Corner radius')}
           min={UI_RADIUS_MIN}
           max={UI_RADIUS_MAX}
           step={1}
@@ -630,30 +660,30 @@ export function SettingsPanel() {
         <span className="radius-preview" style={{ borderRadius: `${appearance.radius}px` }} />
       </div>
 
-      <h3 className="set-heading">Mis temas</h3>
+      <h3 className="set-heading">{tr('Mis temas', 'My themes')}</h3>
       <div className="custom-themes">
-        {Object.keys(customThemes).length === 0 && <p className="set-note">Guarda tu combinación de color, tamaño y tipografía para recuperarla con un clic.</p>}
+        {Object.keys(customThemes).length === 0 && <p className="set-note">{tr('Guarda tu combinación de color, tamaño y tipografía para recuperarla con un clic.', 'Save your mix of color, size and typography to bring it back with one click.')}</p>}
         {Object.entries(customThemes).map(([name, t]) => (
           <div key={name} className="custom-theme">
             <button className="custom-apply" onClick={() => applyCustom(t)}>
               <span className="swatch" style={{ background: t.overrides.accent ?? ACCENT_DEFAULT }} />
               {name}
             </button>
-            <button className="custom-del" title="Borrar" aria-label={`Borrar tema ${name}`} onClick={() => deleteCustom(name)}>
+            <button className="custom-del" title={tr('Borrar', 'Delete')} aria-label={tr(`Borrar tema ${name}`, `Delete theme ${name}`)} onClick={() => deleteCustom(name)}>
               ×
             </button>
           </div>
         ))}
         {savingName === null ? (
           <button className="tbtn" onClick={() => setSavingName('')}>
-            Guardar tema actual…
+            {tr('Guardar tema actual…', 'Save current theme…')}
           </button>
         ) : (
           <input
             className="scrubber-input"
             autoFocus
-            placeholder="Nombre del tema"
-            aria-label="Nombre del tema"
+            placeholder={tr('Nombre del tema', 'Theme name')}
+            aria-label={tr('Nombre del tema', 'Theme name')}
             value={savingName}
             onChange={(e) => setSavingName(e.target.value)}
             onKeyDown={(e) => {
@@ -667,10 +697,10 @@ export function SettingsPanel() {
 
       <div className="set-row">
         <button className="tbtn" onClick={exportThemeFile}>
-          Exportar tema a archivo…
+          {tr('Exportar tema a archivo…', 'Export theme to file…')}
         </button>
         <button className="tbtn" onClick={() => void importThemeFile()}>
-          Importar tema…
+          {tr('Importar tema…', 'Import theme…')}
         </button>
       </div>
       {fileNotice && (
@@ -678,13 +708,13 @@ export function SettingsPanel() {
       )}
       </section>
       {visibleSection === 'devices' && (
-        <section className="settings-section" aria-label="Audio y MIDI">
+        <section className="settings-section" aria-label={tr('Audio y MIDI', 'Audio & MIDI')}>
           <InputSection />
           <MidiSection />
         </section>
       )}
       {visibleSection === 'recording' && (
-        <section className="settings-section" aria-label="Grabación">
+        <section className="settings-section" aria-label={tr('Grabación', 'Recording')}>
           <RecordingSection />
         </section>
       )}
@@ -694,12 +724,12 @@ export function SettingsPanel() {
         </section>
       )}
       {visibleSection === 'ai' && (
-        <section className="settings-section" aria-label="IA local">
+        <section className="settings-section" aria-label={tr('IA local', 'Local AI')}>
           <AiSection />
         </section>
       )}
       {visibleSection === 'updates' && (
-        <section className="settings-section" aria-label="Actualizaciones">
+        <section className="settings-section" aria-label={tr('Actualizaciones', 'Updates')}>
           <UpdateSection />
         </section>
       )}

@@ -33,6 +33,7 @@
  * contesta nunca — que es exactamente lo que hace un worker colgado.
  */
 
+import { tr } from '@orbit/core';
 import { ViewBudget, type BudgetLimits } from './view-budget';
 import {
   IN_DT,
@@ -203,7 +204,13 @@ export class PluginViewSession {
     // ── Watchdog ──
     if (this.pending) {
       if (now - this.sentAt > this.deadlineMs) {
-        this.kill('timeout', `La vista no respondió en ${Math.round(this.deadlineMs)} ms`);
+        this.kill(
+          'timeout',
+          tr(
+            `La vista no respondió en ${Math.round(this.deadlineMs)} ms`,
+            `The view did not respond within ${Math.round(this.deadlineMs)} ms`,
+          ),
+        );
       }
       return;
     }
@@ -248,7 +255,7 @@ export class PluginViewSession {
     if (isErrorMessage(data)) {
       // Solo lo manda un fallo de arranque (compilar el plugin, o que
       // `createView` reviente): ahí no hay buffers en vuelo que recuperar.
-      this.kill('error', String((data as ErrorMessage).message || 'Fallo de la vista'));
+      this.kill('error', String((data as ErrorMessage).message || tr('Fallo de la vista', 'View failure')));
       return;
     }
     if (!isDrawMessage(data)) return;
@@ -273,7 +280,10 @@ export class PluginViewSession {
     if (verdict === 'kill') {
       this.kill(
         'budget',
-        `La vista gastaba ${Math.round(this.budget.averageMs)} ms por frame`,
+        tr(
+          `La vista gastaba ${Math.round(this.budget.averageMs)} ms por frame`,
+          `The view was using ${Math.round(this.budget.averageMs)} ms per frame`,
+        ),
       );
       return;
     }
@@ -286,7 +296,7 @@ export class PluginViewSession {
   /** El worker murió por su cuenta (error de carga, `messageerror`, etc). */
   handleWorkerError(message: string): void {
     if (this.dead) return;
-    this.kill('worker', message || 'El worker de la vista falló');
+    this.kill('worker', message || tr('El worker de la vista falló', 'The view worker failed'));
   }
 
   /** Cierre normal (se plegó el efecto, se cambió de pista). */

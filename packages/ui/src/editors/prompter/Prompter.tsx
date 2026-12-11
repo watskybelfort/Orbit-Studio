@@ -28,7 +28,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { prompterLines, type Id, type PrompterLine, type Transcript } from '@orbit/core';
+import { prompterLines, tr, type Id, type PrompterLine, type Transcript } from '@orbit/core';
 import { currentBeat, engine, store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -205,7 +205,7 @@ export function Prompter() {
   // ── Acciones ──
   const chooseTrack = (id: Id | null) => {
     if ((id ?? null) === trackId) return;
-    store.dispatch({ type: 'setPrompterTrack', trackId: id }, { label: 'Pista de la letra' });
+    store.dispatch({ type: 'setPrompterTrack', trackId: id }, { label: tr('Pista de la letra', 'Lyrics track') });
     setEditing(null);
     setFullView(null);
     setSelected(null);
@@ -238,7 +238,7 @@ export function Prompter() {
     if (!cur) return;
     const t = liveTranscript(cur.target.sampleId);
     const next = t ? lineEditResult(t, cur.target, cur.text) : null;
-    if (next) commitTranscript(cur.target.sampleId, next, 'Editar letra');
+    if (next) commitTranscript(cur.target.sampleId, next, tr('Editar letra', 'Edit lyrics'));
     setEditing(null);
   }, []);
 
@@ -250,11 +250,11 @@ export function Prompter() {
     setSelected(lineKey(line));
     if (action === 'earlier' || action === 'later') {
       const delta = action === 'earlier' ? -LINE_NUDGE_SECONDS : LINE_NUDGE_SECONDS;
-      commitTranscript(target.sampleId, nudgeLine(t, target, delta), 'Mover línea de letra', nudgeMergeKey(target));
+      commitTranscript(target.sampleId, nudgeLine(t, target, delta), tr('Mover línea de letra', 'Move lyrics line'), nudgeMergeKey(target));
     } else if (action === 'join') {
-      if (canJoinWithNext(t, target)) commitTranscript(target.sampleId, joinWithNext(t, target), 'Unir líneas de letra');
+      if (canJoinWithNext(t, target)) commitTranscript(target.sampleId, joinWithNext(t, target), tr('Unir líneas de letra', 'Join lyrics lines'));
     } else {
-      commitTranscript(target.sampleId, deleteLine(t, target), 'Borrar línea de letra');
+      commitTranscript(target.sampleId, deleteLine(t, target), tr('Borrar línea de letra', 'Delete lyrics line'));
     }
   }, []);
 
@@ -270,7 +270,7 @@ export function Prompter() {
     if (!fullView) return;
     const t = liveTranscript(fullView.sampleId);
     const next = t ? replaceFullLyrics(t, fullView.text) : null;
-    if (next) commitTranscript(fullView.sampleId, next, 'Editar letra');
+    if (next) commitTranscript(fullView.sampleId, next, tr('Editar letra', 'Edit lyrics'));
     setFullView(null);
   };
 
@@ -313,13 +313,13 @@ export function Prompter() {
           className="prompter-select"
           value={trackId ?? ''}
           onChange={(e) => chooseTrack(e.target.value || null)}
-          title="Pista cuya letra se lee aquí"
+          title={tr('Pista cuya letra se lee aquí', 'Track whose lyrics are read here')}
         >
-          <option value="">Elegir pista…</option>
-          {strayTrack && <option value={strayTrack.id}>{strayTrack.name} (otro arreglo)</option>}
+          <option value="">{tr('Elegir pista…', 'Choose track…')}</option>
+          {strayTrack && <option value={strayTrack.id}>{strayTrack.name} {tr('(otro arreglo)', '(other arrangement)')}</option>}
           {options.map((o) => (
             <option key={o.id} value={o.id}>
-              {o.hasAudio ? o.name : `${o.name} · sin audio`}
+              {o.hasAudio ? o.name : tr(`${o.name} · sin audio`, `${o.name} · no audio`)}
             </option>
           ))}
         </select>
@@ -328,16 +328,16 @@ export function Prompter() {
           <button
             className="prompter-btn"
             onClick={() => openFullView(transcribedSamples[0]!)}
-            title="Editar toda la letra de una vez"
+            title={tr('Editar toda la letra de una vez', 'Edit all the lyrics at once')}
           >
-            Toda la letra
+            {tr('Toda la letra', 'All lyrics')}
           </button>
         )}
-        <div className="prompter-zoom" role="group" aria-label="Tamaño de letra">
-          <button className="prompter-btn" onClick={() => changeFont(-1)} title="Letra más pequeña">
+        <div className="prompter-zoom" role="group" aria-label={tr('Tamaño de letra', 'Text size')}>
+          <button className="prompter-btn" onClick={() => changeFont(-1)} title={tr('Letra más pequeña', 'Smaller text')}>
             A−
           </button>
-          <button className="prompter-btn" onClick={() => changeFont(1)} title="Letra más grande">
+          <button className="prompter-btn" onClick={() => changeFont(1)} title={tr('Letra más grande', 'Larger text')}>
             A+
           </button>
         </div>
@@ -366,12 +366,20 @@ export function Prompter() {
           onCancel={() => setFullView(null)}
         />
       ) : trackState.kind === 'none' ? (
-        <p className="prompter-empty">Arrastra aquí una pista de la Playlist o elígela arriba.</p>
+        <p className="prompter-empty">{tr('Arrastra aquí una pista de la Playlist o elígela arriba.', 'Drag a Playlist track here or pick it above.')}</p>
       ) : trackState.kind === 'no-audio' ? (
-        <p className="prompter-empty">Esta pista no tiene audio. Graba o suelta una voz en ella para leer su letra.</p>
+        <p className="prompter-empty">
+          {tr(
+            'Esta pista no tiene audio. Graba o suelta una voz en ella para leer su letra.',
+            'This track has no audio. Record or drop a vocal on it to read its lyrics.',
+          )}
+        </p>
       ) : trackState.kind === 'untranscribed' ? null : lines.length === 0 ? (
         <p className="prompter-empty">
-          La letra está vacía en lo que suena de esta pista. Abre «Toda la letra» para escribirla.
+          {tr(
+            'La letra está vacía en lo que suena de esta pista. Abre «Toda la letra» para escribirla.',
+            'The lyrics are empty in what plays on this track. Open “All lyrics” to write them.',
+          )}
         </p>
       ) : (
         <div
@@ -412,7 +420,7 @@ export function Prompter() {
         </div>
       )}
 
-      {dragOver && <div className="prompter-drop-hint">Suelta para leer esta pista</div>}
+      {dragOver && <div className="prompter-drop-hint">{tr('Suelta para leer esta pista', 'Drop to read this track')}</div>}
     </div>
   );
 }
@@ -490,9 +498,9 @@ const PrompterLineRow = memo(
             onFocus={(e) => e.currentTarget.select()}
           />
           <div className="prompter-edit-help">
-            Enter guarda · Shift+Enter parte la línea · Esc cancela
+            {tr('Enter guarda · Shift+Enter parte la línea · Esc cancela', 'Enter saves · Shift+Enter splits the line · Esc cancels')}
             <button className="prompter-btn" onMouseDown={(e) => e.preventDefault()} onClick={onEditSave}>
-              Guardar
+              {tr('Guardar', 'Save')}
             </button>
           </div>
         </div>
@@ -521,24 +529,24 @@ const PrompterLineRow = memo(
           })}
         </div>
         <div className="prompter-line-tools">
-          <button className="prompter-tool" title="Adelantar la línea 0.1 s" onClick={() => onAction(line, 'earlier')}>
+          <button className="prompter-tool" title={tr('Adelantar la línea 0.1 s', 'Move the line 0.1 s earlier')} onClick={() => onAction(line, 'earlier')}>
             ‹
           </button>
-          <button className="prompter-tool" title="Atrasar la línea 0.1 s" onClick={() => onAction(line, 'later')}>
+          <button className="prompter-tool" title={tr('Atrasar la línea 0.1 s', 'Move the line 0.1 s later')} onClick={() => onAction(line, 'later')}>
             ›
           </button>
-          <button className="prompter-tool" title="Editar la línea (doble clic)" onClick={() => onStartEdit(line)}>
+          <button className="prompter-tool" title={tr('Editar la línea (doble clic)', 'Edit the line (double-click)')} onClick={() => onStartEdit(line)}>
             <IconPencil size={14} />
           </button>
           <button
             className="prompter-tool"
-            title="Unir con la siguiente"
+            title={tr('Unir con la siguiente', 'Join with the next one')}
             disabled={!canJoin}
             onClick={() => onAction(line, 'join')}
           >
             ⤵
           </button>
-          <button className="prompter-tool" title="Borrar la línea" onClick={() => onAction(line, 'delete')}>
+          <button className="prompter-tool" title={tr('Borrar la línea', 'Delete the line')} onClick={() => onAction(line, 'delete')}>
             <IconClose size={14} />
           </button>
         </div>
@@ -589,16 +597,16 @@ function TranscribeBox({
 
   let action: ReactNode = null;
   if (!desktop) {
-    action = <span className="prompter-note">Transcribir requiere la app de escritorio.</span>;
+    action = <span className="prompter-note">{tr('Transcribir requiere la app de escritorio.', 'Transcribing requires the desktop app.')}</span>;
   } else if (!ai.loaded) {
-    action = <span className="prompter-note">Comprobando el modelo de transcripción…</span>;
+    action = <span className="prompter-note">{tr('Comprobando el modelo de transcripción…', 'Checking the transcription model…')}</span>;
   } else if (download) {
     const fraction = download.bytesTotal > 0 ? download.bytesDone / download.bytesTotal : 0;
     action = (
       <div className="prompter-progress-row">
         <span className="prompter-note">
-          Descargando modelo… {formatBytes(download.bytesDone)}
-          {download.bytesTotal > 0 ? ` de ${formatBytes(download.bytesTotal)}` : ''}
+          {tr('Descargando modelo…', 'Downloading model…')} {formatBytes(download.bytesDone)}
+          {download.bytesTotal > 0 ? tr(` de ${formatBytes(download.bytesTotal)}`, ` of ${formatBytes(download.bytesTotal)}`) : ''}
         </span>
         <Progress fraction={fraction} />
       </div>
@@ -607,13 +615,16 @@ function TranscribeBox({
     const size = model && model.bytesTotal > 0 ? ` (${formatBytes(model.bytesTotal)})` : '';
     action = (
       <button className="prompter-btn is-primary" onClick={() => void downloadAiModel(ai.whisperModel)}>
-        Descargar modelo{size}
+        {tr('Descargar modelo', 'Download model')}
+        {size}
       </button>
     );
   } else if (running.length === 0) {
     action = (
       <button className="prompter-btn is-primary" onClick={() => void transcribeTrack(trackId)}>
-        {compact ? `Transcribir lo que falta (${pending.length})` : 'Transcribir la pista'}
+        {compact
+          ? tr(`Transcribir lo que falta (${pending.length})`, `Transcribe what is missing (${pending.length})`)
+          : tr('Transcribir la pista', 'Transcribe the track')}
       </button>
     );
   }
@@ -623,10 +634,16 @@ function TranscribeBox({
       {!compact && (
         <p className="prompter-note">
           {pending.length === 1
-            ? 'El audio de esta pista aún no tiene letra.'
-            : `Los ${pending.length} audios de esta pista aún no tienen letra.`}
+            ? tr('El audio de esta pista aún no tiene letra.', 'The audio on this track has no lyrics yet.')
+            : tr(
+                `Los ${pending.length} audios de esta pista aún no tienen letra.`,
+                `The ${pending.length} audio files on this track have no lyrics yet.`,
+              )}
           {desktop && !installed && !download && ai.loaded
-            ? ' Para transcribir hace falta el modelo de voz; se descarga una vez y funciona sin conexión.'
+            ? tr(
+                ' Para transcribir hace falta el modelo de voz; se descarga una vez y funciona sin conexión.',
+                ' Transcribing needs the speech model; it is downloaded once and works offline.',
+              )
             : ''}
         </p>
       )}
@@ -634,10 +651,12 @@ function TranscribeBox({
       {downloadError && <p className="prompter-error">{downloadError}</p>}
       {running.map((id) => (
         <div key={id} className="prompter-progress-row">
-          <span className="prompter-note">Transcribiendo «{sampleName(id)}»</span>
+          <span className="prompter-note">
+            {tr(`Transcribiendo «${sampleName(id)}»`, `Transcribing “${sampleName(id)}”`)}
+          </span>
           <Progress fraction={jobs[id]!.fraction} />
           <button className="prompter-btn" onClick={() => void cancelTranscription(id)}>
-            Cancelar
+            {tr('Cancelar', 'Cancel')}
           </button>
         </div>
       ))}
@@ -704,10 +723,10 @@ function FullLyricsEditor({
         )}
         <div className="prompter-bar-spacer" />
         <button className="prompter-btn" onClick={onCancel}>
-          Cancelar
+          {tr('Cancelar', 'Cancel')}
         </button>
         <button className="prompter-btn is-primary" onClick={onSave} disabled={!dirty}>
-          Guardar
+          {tr('Guardar', 'Save')}
         </button>
       </div>
       <textarea
@@ -728,9 +747,10 @@ function FullLyricsEditor({
         }}
       />
       <p className="prompter-note">
-        Una línea por renglón. Al guardar, los tiempos de todas las palabras se reparten de nuevo
-        sobre el audio; para corregir una sola línea sin perder sus tiempos, edítala con doble clic.
-        Ctrl+Enter guarda.
+        {tr(
+          'Una línea por renglón. Al guardar, los tiempos de todas las palabras se reparten de nuevo sobre el audio; para corregir una sola línea sin perder sus tiempos, edítala con doble clic. Ctrl+Enter guarda.',
+          'One line per row. When saving, the timing of every word is spread over the audio again; to fix a single line without losing its timing, edit it with a double-click. Ctrl+Enter saves.',
+        )}
       </p>
     </div>
   );

@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   KEY_ROOT_NAMES,
   SCALES,
+  tr,
   vocalTuneOf,
   VOCAL_TUNE_STYLES,
   type Clip,
@@ -144,7 +145,7 @@ export function TunePanel({
           status: 'error',
           harmony: null,
           beat: null,
-          error: err instanceof Error ? err.message : 'No se pudo leer el tema.',
+          error: err instanceof Error ? err.message : tr('No se pudo leer el tema.', 'Could not read the song.'),
         });
       },
     );
@@ -155,15 +156,15 @@ export function TunePanel({
   const keyInUse = settings.forcedKey ?? proposal.key;
   const summary =
     reading.status === 'leyendo'
-      ? 'Leyendo el tema…'
+      ? tr('Leyendo el tema…', 'Reading the song…')
       : reading.status === 'error'
-        ? reading.error ?? 'No se pudo leer el tema.'
+        ? reading.error ?? tr('No se pudo leer el tema.', 'Could not read the song.')
         : harmonySummary(keyInUse, reading.harmony, project.timeSig);
   const origin = settings.forcedKey
-    ? 'elegida a mano'
+    ? tr('elegida a mano', 'chosen by hand')
     : proposal.origin
       ? KEY_ORIGIN_LABEL[proposal.origin]
-      : 'sin tonalidad: se deduce de la propia voz';
+      : tr('sin tonalidad: se deduce de la propia voz', 'no key: deduced from the vocal itself');
 
   // La vista previa de notas afina contra esta tonalidad. Una deducida es un
   // objeto nuevo en cada render: quien escucha compara por valor
@@ -178,7 +179,7 @@ export function TunePanel({
   const afinarAlTema = async () => {
     if (!ready || busy) return;
     setResult(null);
-    setProgress({ label: 'Preparando la voz…', fraction: 0 });
+    setProgress({ label: tr('Preparando la voz…', 'Preparing the vocal…'), fraction: 0 });
     try {
       const outcome = await runTuneToSong({
         editActions,
@@ -202,7 +203,7 @@ export function TunePanel({
 
   const resynthesize = async () => {
     if (!ready || busy) return;
-    setProgress({ label: 'Preparando la voz…', fraction: 0 });
+    setProgress({ label: tr('Preparando la voz…', 'Preparing the vocal…'), fraction: 0 });
     try {
       await runResynthesize({ editActions, clipId: clip.id, onProgress, onApplied: onNotesRendered });
     } finally {
@@ -230,7 +231,7 @@ export function TunePanel({
     if (!patch) return;
     store.dispatch(
       { type: 'patchClips', patches: [patch] },
-      { label: 'Comparar original y afinado', mergeKey: `tune:ab:${clip.id}` },
+      { label: tr('Comparar original y afinado', 'Compare original and tuned'), mergeKey: `tune:ab:${clip.id}` },
     );
   };
 
@@ -256,14 +257,21 @@ export function TunePanel({
         <button
           className="tbtn ae-tune-main"
           disabled={busy || !ready}
-          title="Afina al tema: lleva cada nota de la voz a la que encaja con la tonalidad y los acordes; crea un sample nuevo y el original se queda"
+          title={tr(
+            'Afina al tema: lleva cada nota de la voz a la que encaja con la tonalidad y los acordes; crea un sample nuevo y el original se queda',
+            'Tunes to the song: takes each vocal note to the one that fits the key and chords; creates a new sample and keeps the original',
+          )}
           onClick={() => void afinarAlTema()}
         >
-          {tune ? 'Aplicar de nuevo' : 'Aplicar'}
+          {tune ? tr('Aplicar de nuevo', 'Apply again') : tr('Aplicar', 'Apply')}
         </button>
         {canUndoApplied && !progress && (
-          <button className="tbtn" title="Quita la afinación que acabas de aplicar (vuelve el original)" onClick={undoApplied}>
-            Deshacer
+          <button
+            className="tbtn"
+            title={tr('Quita la afinación que acabas de aplicar (vuelve el original)', 'Removes the tuning you just applied (the original comes back)')}
+            onClick={undoApplied}
+          >
+            {tr('Deshacer', 'Undo')}
           </button>
         )}
         {!progress && (
@@ -271,12 +279,16 @@ export function TunePanel({
             className={`tbtn${notesShown ? ' active' : ''}`}
             title={
               tune
-                ? 'Alterna la onda y las notas de la voz (ahí se mueven los destinos)'
-                : 'La curva de la voz y la nota a la que se llevaría cada una, antes de aplicar'
+                ? tr('Alterna la onda y las notas de la voz (ahí se mueven los destinos)', 'Toggles the waveform and the vocal notes (that is where targets are moved)')
+                : tr('La curva de la voz y la nota a la que se llevaría cada una, antes de aplicar', 'The vocal curve and the note each one would be taken to, before applying')
             }
             onClick={onToggleNotes}
           >
-            {notesShown ? 'Ver la onda' : tune ? 'Ver las notas' : 'Ver qué va a corregir'}
+            {notesShown
+              ? tr('Ver la onda', 'Show waveform')
+              : tune
+                ? tr('Ver las notas', 'Show notes')
+                : tr('Ver qué va a corregir', 'Show what it will correct')}
           </button>
         )}
         {progress ? (
@@ -286,7 +298,7 @@ export function TunePanel({
               <span className="ae-progress-text">{progress.label}</span>
             </span>
             <button className="tbtn" onClick={() => editActions.cancel()}>
-              Cancelar
+              {tr('Cancelar', 'Cancel')}
             </button>
           </>
         ) : (
@@ -298,25 +310,25 @@ export function TunePanel({
         {!progress && proposal.canAdopt && !forced && proposal.key && (
           <button
             className="tbtn"
-            title="Guarda esta tonalidad como la del tema: el Piano Roll y las demás herramientas la usan"
+            title={tr('Guarda esta tonalidad como la del tema: el Piano Roll y las demás herramientas la usan', 'Saves this key as the song key: the Piano Roll and the other tools use it')}
             onClick={adoptKey}
           >
-            Usar como tonalidad del tema
+            {tr('Usar como tonalidad del tema', 'Use as the song key')}
           </button>
         )}
         {!progress && reading.status !== 'leyendo' && (
           <button
             className="tbtn ae-alt"
-            title="Vuelve a leer la tonalidad y los acordes (si cambiaste el beat o las notas)"
+            title={tr('Vuelve a leer la tonalidad y los acordes (si cambiaste el beat o las notas)', 'Reads the key and chords again (if you changed the beat or the notes)')}
             onClick={() => setReadNonce((n) => n + 1)}
           >
-            Volver a leer el tema
+            {tr('Volver a leer el tema', 'Read the song again')}
           </button>
         )}
       </div>
 
       <div className="ae-tune-row">
-        <div className="ae-seg" role="group" aria-label="Estilo de afinación">
+        <div className="ae-seg" role="group" aria-label={tr('Estilo de afinación', 'Tuning style')}>
           {VOCAL_TUNE_STYLES.map((style) => (
             <button
               key={style}
@@ -334,8 +346,8 @@ export function TunePanel({
           max={200}
           defaultValue={defaultTuneSettings(settings.style).retuneMs}
           size={24}
-          label="Velocidad"
-          format={(v) => (Math.round(v) === 0 ? 'Al instante' : `${Math.round(v)} ms`)}
+          label={tr('Velocidad', 'Speed')}
+          format={(v) => (Math.round(v) === 0 ? tr('Al instante', 'Instant') : `${Math.round(v)} ms`)}
           onChange={(v) => setSettings((s) => ({ ...s, retuneMs: Math.round(v) }))}
         />
         <Knob
@@ -344,7 +356,7 @@ export function TunePanel({
           max={1}
           defaultValue={defaultTuneSettings(settings.style).humanize}
           size={24}
-          label="Humanizar"
+          label={tr('Humanizar', 'Humanize')}
           format={(v) => `${Math.round(v * 100)}%`}
           onChange={(v) => setSettings((s) => ({ ...s, humanize: v }))}
         />
@@ -354,12 +366,12 @@ export function TunePanel({
           max={1}
           defaultValue={1}
           size={24}
-          label="Fuerza"
+          label={tr('Fuerza', 'Strength')}
           format={(v) => `${Math.round(v * 100)}%`}
           onChange={(v) => setSettings((s) => ({ ...s, strength: v }))}
         />
         <label className="ae-field">
-          Tonalidad
+          {tr('Tonalidad', 'Key')}
           <select
             value={forced ? 'mano' : 'auto'}
             onChange={(e) =>
@@ -372,14 +384,18 @@ export function TunePanel({
               }))
             }
           >
-            <option value="auto">{proposal.key ? `Del tema (${shortKeyLabel(proposal.key)})` : 'Automática'}</option>
-            <option value="mano">Elegir a mano</option>
+            <option value="auto">
+              {proposal.key
+                ? tr(`Del tema (${shortKeyLabel(proposal.key)})`, `From the song (${shortKeyLabel(proposal.key)})`)
+                : tr('Automática', 'Automatic')}
+            </option>
+            <option value="mano">{tr('Elegir a mano', 'Choose by hand')}</option>
           </select>
         </label>
         {forced && (
           <>
             <label className="ae-field">
-              Tónica
+              {tr('Tónica', 'Root')}
               <select
                 value={forced.root}
                 onChange={(e) =>
@@ -394,7 +410,7 @@ export function TunePanel({
               </select>
             </label>
             <label className="ae-field">
-              Escala
+              {tr('Escala', 'Scale')}
               <select
                 value={forced.scale}
                 onChange={(e) => setSettings((s) => ({ ...s, forcedKey: manualKey(forced.root, e.target.value) }))}
@@ -417,20 +433,23 @@ export function TunePanel({
           {side && (
             <button
               className={`tbtn${side === 'original' ? ' active' : ''}`}
-              title="Alterna en el clip la toma original y la afinada para compararlas sonando con el tema; no borra ninguna"
+              title={tr(
+                'Alterna en el clip la toma original y la afinada para compararlas sonando con el tema; no borra ninguna',
+                'Switches the clip between the original and the tuned take to compare them playing with the song; deletes neither',
+              )}
               onClick={toggleAb}
             >
-              {side === 'afinado' ? 'Escuchar el original' : 'Volver al afinado'}
+              {side === 'afinado' ? tr('Escuchar el original', 'Listen to the original') : tr('Volver al afinado', 'Back to the tuned take')}
             </button>
           )}
           {canResynthesize(tune, clip) && (
             <button
               className={`tbtn${notesDirty ? ' active' : ''}`}
               disabled={busy || !ready}
-              title="Vuelve a generar la voz afinada con las notas tal como están ahora"
+              title={tr('Vuelve a generar la voz afinada con las notas tal como están ahora', 'Regenerates the tuned vocal with the notes as they are now')}
               onClick={() => void resynthesize()}
             >
-              {notesDirty ? 'Aplicar los cambios de notas' : 'Re-sintetizar'}
+              {notesDirty ? tr('Aplicar los cambios de notas', 'Apply the note changes') : tr('Re-sintetizar', 'Resynthesize')}
             </button>
           )}
         </div>
@@ -438,7 +457,7 @@ export function TunePanel({
 
       <div className="ae-tune-row">
         <button className={`tbtn ae-alt${simpleOpen ? ' active' : ''}`} onClick={() => setSimpleOpen((v) => !v)}>
-          Corrección simple
+          {tr('Corrección simple', 'Simple correction')}
         </button>
         {simpleOpen && (
           <>
@@ -448,24 +467,26 @@ export function TunePanel({
               max={1}
               defaultValue={1}
               size={22}
-              label="Fuerza"
+              label={tr('Fuerza', 'Strength')}
               format={(v) => `${Math.round(v * 100)}%`}
               onChange={(v) => setSimple((s) => ({ ...s, strength: v }))}
             />
             <label className="ae-field">
-              Escala
+              {tr('Escala', 'Scale')}
               <select
                 value={simple.mode}
                 onChange={(e) => setSimple((s) => ({ ...s, mode: e.target.value as 'tema' | 'cromatica' }))}
               >
                 <option value="tema" disabled={!keyInUse}>
-                  {keyInUse ? `La del tema (${shortKeyLabel(keyInUse)})` : 'La del tema (sin leer)'}
+                  {keyInUse
+                    ? tr(`La del tema (${shortKeyLabel(keyInUse)})`, `The song’s (${shortKeyLabel(keyInUse)})`)
+                    : tr('La del tema (sin leer)', 'The song’s (not read)')}
                 </option>
-                <option value="cromatica">Cromática</option>
+                <option value="cromatica">{tr('Cromática', 'Chromatic')}</option>
               </select>
             </label>
             <label className="ae-field">
-              Transponer
+              {tr('Transponer', 'Transpose')}
               <select
                 value={simple.transpose}
                 onChange={(e) => setSimple((s) => ({ ...s, transpose: Number(e.target.value) }))}
@@ -478,9 +499,9 @@ export function TunePanel({
               </select>
             </label>
             <button className="tbtn" disabled={busy || !ready || !channels} onClick={() => void simpleCorrection()}>
-              Aplicar
+              {tr('Aplicar', 'Apply')}
             </button>
-            <span className="ae-tune-hint">Cada nota a la más cercana, sin mirar los acordes.</span>
+            <span className="ae-tune-hint">{tr('Cada nota a la más cercana, sin mirar los acordes.', 'Each note to the nearest one, ignoring the chords.')}</span>
           </>
         )}
       </div>

@@ -18,6 +18,7 @@
  * directo.
  */
 
+import { tr } from '@orbit/core';
 import type { CompiledProject, RenderResult, SampleData, StemBatchResult } from '@orbit/engine';
 
 export interface WorkerRenderOpts {
@@ -132,7 +133,7 @@ function killLane(reason: string, key: RenderLane): void {
 export function cancelActiveRenderWorker(key: RenderLane = 'default'): void {
   const lane = lanes.get(key);
   if (!lane || lane.pending.size === 0) return; // nada corriendo: nada que cortar
-  killLane('Render cancelado por el usuario.', key);
+  killLane(tr('Render cancelado por el usuario.', 'Render cancelled by the user.'), key);
 }
 
 /**
@@ -164,13 +165,13 @@ function getWorker(key: RenderLane): Worker {
       }
       lane.pending.delete(e.data.id);
       if (e.data.ok) p.resolve(e.data);
-      else p.reject(new Error(e.data.error ?? 'Fallo en el worker de render'));
+      else p.reject(new Error(e.data.error ?? tr('Fallo en el worker de render', 'Render worker failure')));
     });
     worker.addEventListener('error', (e) => {
-      killLane(e.message || 'Error del worker de render', key);
+      killLane(e.message || tr('Error del worker de render', 'Render worker error'), key);
     });
     worker.addEventListener('messageerror', () => {
-      killLane('El worker de render mandó un mensaje ilegible', key);
+      killLane(tr('El worker de render mandó un mensaje ilegible', 'The render worker sent an unreadable message'), key);
     });
   }
   return lane.worker;
@@ -202,7 +203,7 @@ function request(
     const arm = () => {
       timer = setTimeout(() => {
         if (!lane.pending.has(id)) return;
-        killLane('El worker de render no respondió', key);
+        killLane(tr('El worker de render no respondió', 'The render worker did not respond'), key);
       }, REQUEST_TIMEOUT_MS);
     };
     const done = <T>(fn: (value: T) => void) => (value: T) => {
@@ -229,7 +230,7 @@ export async function renderProjectInWorker(
   lane: RenderLane = 'default',
 ): Promise<RenderResult> {
   const resp = await request({ kind: 'project', compiled, opts }, lane);
-  if (!resp.result) throw new Error('El worker no devolvió el render');
+  if (!resp.result) throw new Error(tr('El worker no devolvió el render', 'The worker did not return the render'));
   return resp.result;
 }
 
