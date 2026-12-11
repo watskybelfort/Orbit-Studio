@@ -1,6 +1,6 @@
 {
   "name": "@orbit/desktop",
-  "version": "3.20.0",
+  "version": "3.21.0",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",

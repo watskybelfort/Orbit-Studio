@@ -6,6 +6,47 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
+## Estado — 11-12-2026: v3.21.0 — escúchate: monitor con Autotune, inglés y menús en su sitio
+
+Red local (sin GitHub Actions): 461 archivos / 5407 tests en verde (uno de
+`tools/qa` se pasó de 5 s en la tanda completa con la máquina cargada y pasa
+solo), typecheck, lint y build limpios. Sin cambios de sonido: golden intacto.
+
+Encargo directo, cuatro cosas: (1) paneles que abrían cortados —el del
+Autotune en el Mixer—, que se puedan arrastrar; (2) revisar que cada entrada
+de menú esté donde debe («grabar sobre un beat» en Archivo); (3) la app en
+inglés; (4) oírse con el Autotune no funcionaba: un panel de entrada/salida y
+aplicar el efecto directo sin preparar la pista.
+
+**Entregado:**
+
+- **Escucharme en vivo** (`ui/src/monitor/`): la causa era que el monitor
+  salía por la pista 1 del mixer, no por la del Autotune. Panel con
+  interruptor, pista y cadena («Añadir Autotune»), micro, ganancia y salida
+  (`AudioEngine.setOutputDevice` con `setSinkId`, recordada en el equipo).
+  «Escucharme con este Autotune» en su panel. Comprobado en la app: el micro
+  entra por la pista 3 del Autotune y el Master, la 1 a cero.
+- **Idioma** (`core/src/i18n.ts`, `ui/src/i18n/`): `tr(es, en)` en ~3.500
+  sitios de todos los paquetes, selector en Ajustes, recarga que reabre el
+  proyecto, IPC `app:set-locale` para los diálogos nativos. Regla en
+  `docs/ARCHITECTURE.md` («Idioma de la interfaz»).
+- **Lo flotante nunca se corta** (`widgets/floating-place.ts`,
+  `FloatingPanel`): el panel del Autotune se arrastra, se recoloca al crecer y
+  recuerda su sitio; los submenús de la barra van por portal (salían
+  recortados) y los desplegables cerca del borde se abren hacia dentro.
+- **Menús**: «Grabar voz sobre un beat…» a Grabar; fuera Exportar de Mezcla,
+  Importar audio de Audio y los editores de Crear.
+
+**Sigue abierto:**
+
+- En inglés quedan en español los textos que nacen en workers (render,
+  análisis, IA local), los rechazos del servidor de la sala y los nombres por
+  defecto que son datos («Pista», «Canal N», «Voz»).
+- **Sin oír**: el monitor se verificó midiendo dónde entra la señal del micro,
+  no escuchando; falta que el usuario lo pruebe cantando con cascos.
+
+---
+
 ## Estado — 11-12-2026: v3.20.0 — voz impresa: Autotune v2 y grabar con él
 
 Red local (sin GitHub Actions): 458 archivos / 5380 tests en verde,

@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.20.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-5380%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v3.21.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-5407%20passing-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,18 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v3.21.0 — "escúchate".** Oírte con el Autotune mientras cantas ya no
+depende de adivinar nada: el botón de cascos del transporte abre **«Escucharme
+en vivo»**, con el micro y su nivel, **la salida de audio** (tus cascos, los
+altavoces o la interfaz), y **por qué pista pasa tu voz y qué lleva** —con
+«Añadir Autotune» si no lo lleva—. En el panel del Autotune, **«Escucharme con
+este Autotune»** lo deja todo listo en un clic (antes el monitor salía por la
+pista 1 aunque el Autotune estuviera en la de la voz). Orbit ya habla **inglés**
+(Ajustes → Escritorio → Idioma): toda la interfaz, los avisos, el historial y
+los presets. El panel del Autotune **se arrastra** y ya no abre cortado, y los
+menús quedaron en su sitio: «Grabar voz sobre un beat…» vive en Grabar y se
+fueron las entradas repetidas.
 
 **v3.20.0 — "voz impresa".** Lo que oyes en los audífonos es lo que se
 graba: con **«Grabar con autotune»** (menú de grabar) la voz entra por el
