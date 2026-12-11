@@ -32,6 +32,20 @@ export interface RecordMenuState extends RecordPrefs {
   hasSelection: boolean;
   midiArmed: boolean;
   paramArmed: boolean;
+  /**
+   * «Grabar con autotune» (v3.20), leído del PROYECTO por quien pinta el menú
+   * (`recordAutotuneState`): ¿hay un Autotune encendido en la entrada del canal
+   * por el que entra la grabación? Ausente = la entrada no sale.
+   */
+  autotune?: {
+    on: boolean;
+    /** Por qué no se puede tocar ahora; null si se puede. */
+    blocked: string | null;
+    /** Canal de mixer por el que entra la voz. */
+    trackName: string;
+    /** El monitor de entrada está apagado: no se va a oír el autotune al cantar. */
+    monitorOff: boolean;
+  };
 }
 
 export interface RecordMenuActions {
@@ -44,7 +58,17 @@ export interface RecordMenuActions {
   recordVoice: () => void;
   toggleMidi: () => void;
   toggleParam: () => void;
+  /** Enciende o apaga «Grabar con autotune» (un paso de undo). */
+  toggleAutotune?: () => void;
+  /** Enciende el monitor de entrada (la salida del aviso «no te vas a oír»). */
+  turnOnMonitor?: () => void;
 }
+
+/** El texto de la entrada del interruptor, para el menú, la paleta y el glosario. */
+export const RECORD_AUTOTUNE_LABEL = 'Grabar con autotune';
+
+/** Aviso cuando el interruptor está puesto y el monitor apagado. */
+export const RECORD_AUTOTUNE_MONITOR_WARNING = 'Monitor apagado: no te vas a oír con el autotune';
 
 /** «Sin cuenta», «1 compás», «2 compases». */
 export function countInLabel(bars: number): string {
@@ -107,6 +131,33 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
     disabled: locked,
     action: () => act.setTrim(!state.trimSilence),
   });
+  const tune = state.autotune;
+  if (tune && act.toggleAutotune) {
+    const where = tune.trackName ? ` en «${tune.trackName}»` : '';
+    items.push({
+      label: RECORD_AUTOTUNE_LABEL,
+      checked: tune.on,
+      title: locked
+        ? lockedWhy
+        : tune.blocked ??
+          (tune.on
+            ? `El Autotune está en la entrada${where}: te oyes afinado y la toma se graba afinada (la voz cruda se guarda aparte). Clic para devolverlo a los efectos.`
+            : `Pone el Autotune en la entrada${where} (el que haya en sus efectos, o uno nuevo con la tonalidad del tema): te oyes afinado y la toma se graba afinada, con la cruda guardada aparte.`),
+      disabled: locked || tune.blocked !== null,
+      action: act.toggleAutotune,
+    });
+    if (tune.on && tune.monitorOff) {
+      // El aviso, con la salida a un clic si quien pinta el menú la pasa.
+      items.push({
+        label: RECORD_AUTOTUNE_MONITOR_WARNING,
+        title: act.turnOnMonitor
+          ? 'La toma se graba afinada igual. Clic para encender el monitor de entrada y oírte al cantar.'
+          : 'La toma se graba afinada igual, pero para oírte al cantar enciende «Oír entrada».',
+        disabled: !act.turnOnMonitor,
+        ...(act.turnOnMonitor ? { action: act.turnOnMonitor } : null),
+      });
+    }
+  }
 
   items.push({ label: 'Otros grabadores', heading: true });
   items.push({

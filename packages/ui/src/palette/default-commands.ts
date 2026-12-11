@@ -33,6 +33,8 @@ import {
 } from '../state/project-file';
 import { toggleRecording, useRecorderStore } from '../state/recorder';
 import { RECORD_MODE_LABELS } from '../state/record-plan';
+import { recordAutotuneView, toggleRecordAutotune } from '../state/record-autotune-action';
+import { RECORD_AUTOTUNE_LABEL } from '../shell/transport-menus';
 import { openTuneToSong } from '../state/flow-tune';
 import { toast } from '../state/toasts';
 import { WINDOW_IDS, useUiStore } from '../state/ui';
@@ -532,6 +534,23 @@ export function registerDefaultCommands(): void {
               run: () => recordVoiceTake(),
             },
           ]
+        : []),
+      ...(rec.phase === 'idle'
+        ? (() => {
+            // «Grabar con autotune» se lee del PROYECTO al abrir la paleta: el
+            // mismo interruptor que el menú del botón de grabar.
+            const tune = recordAutotuneView();
+            if (tune.trackIndex === null) return [];
+            return [
+              {
+                id: 'grabar.con-autotune',
+                title: tune.on ? 'Grabar sin autotune (devolverlo a los efectos)' : RECORD_AUTOTUNE_LABEL,
+                group: 'Grabar',
+                keywords: 'autotune afinar efectos de entrada imprimir impreso input fx print toma impresa voz cruda modo directo baja latencia',
+                run: () => toggleRecordAutotune(),
+              },
+            ];
+          })()
         : []),
       {
         id: 'transporte.grabar',

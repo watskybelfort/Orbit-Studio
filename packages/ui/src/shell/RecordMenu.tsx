@@ -23,6 +23,7 @@ import { detectionMayReplaceKey, projectKeyFromDetection, projectKeyLabel, type 
 import { harmonyFromNotes } from '@orbit/engine';
 import { setPlayMode, store } from '../state/app';
 import { useInputMonitorStore } from '../state/input-monitor';
+import { recordAutotuneView, toggleRecordAutotune, turnOnRecordMonitor } from '../state/record-autotune-action';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
 import { nextTakeCaption } from '../state/record-plan';
@@ -100,14 +101,18 @@ export function RecordButton() {
           : nextTakeCaption(plan);
   const modeText = RECORD_MODE_LABELS[mode];
 
-  const items = () =>
-    recordMenuItems(
+  const items = () => {
+    // «Grabar con autotune» se lee del PROYECTO al abrir el menú (no hay
+    // estado propio que pueda quedarse desincronizado con un deshacer).
+    const tune = recordAutotuneView();
+    return recordMenuItems(
       {
         mode, grid, countInBars, clickInCountIn, trimSilence,
         idle: useRecorderStore.getState().phase === 'idle',
         hasSelection: useRecorderStore.getState().selection !== null,
         midiArmed: useLiveInputStore.getState().armed,
         paramArmed: useParamRecord.getState().armed,
+        autotune: { on: tune.on, blocked: tune.blocked, trackName: tune.trackName, monitorOff: tune.monitorOff },
       },
       {
         setMode: setRecordMode,
@@ -118,8 +123,11 @@ export function RecordButton() {
         recordVoice: recordVoiceTake,
         toggleMidi: toggleMidiArmed,
         toggleParam: toggleParamRecordArmed,
+        toggleAutotune: toggleRecordAutotune,
+        turnOnMonitor: turnOnRecordMonitor,
       },
     );
+  };
 
   const recLabel =
     phase === 'recording' ? 'Detener la grabación' : phase === 'countin' ? 'Cancelar la cuenta atrás' : `Grabar: ${modeText.label}`;
