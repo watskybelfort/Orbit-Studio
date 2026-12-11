@@ -112,7 +112,7 @@ import { msToBeats, NUDGE_FINE_MS, NUDGE_MS, nudgePatches } from './nudge';
 import { sliceClipCommands, sliceClipsAt } from './slice-clip';
 import { PlaylistScrollbar } from './PlaylistScrollbar';
 import { armState, armTrackCommands, followRecording, nextTakeMarker, selectionSpan, type ArmState } from './take-marker';
-import { clipMenuItems, clipMenuTitle } from './clip-actions';
+import { clipMenuItems, clipMenuTitle, printedTakeContext, printedTakeLabel } from './clip-actions';
 import { useJack } from './route-jack';
 import { mixerTargetLabel } from '../../state/route-cable';
 import { playlistContentBeats } from './scrollbar';
@@ -2323,6 +2323,7 @@ export function Playlist() {
       name: clipLabel(menuClip, project),
       keyLabel: project.key ? projectKeyLabel(project.key) : null,
       audioEditorName: windowName('audioEditor'),
+      ...printedTakeContext(project, menuClip),
     };
     const items = clipMenuItems(context, {
       useTake: () => {
@@ -2346,6 +2347,7 @@ export function Playlist() {
           { type: 'patchClips', patches: [{ id: menuClip.id, muted: !menuClip.muted }] },
           { label: menuClip.muted ? 'Activar clip' : 'Silenciar clip' },
         ),
+      choosePrinted: (use) => store.dispatch({ type: 'usePrintedTake', clipId: menuClip.id, use }, { label: printedTakeLabel(use) }),
     });
     clipMenuView = (
       <MenuPortal
