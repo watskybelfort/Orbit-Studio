@@ -11,6 +11,8 @@ import {
   midiToY,
   nextCenter,
   noteRows,
+  rowLabelFits,
+  ROW_LABEL_HALF,
   singingCenter,
   timeToX,
   tracePath,
@@ -135,5 +137,24 @@ describe('noteRows', () => {
     for (const r of rows) expect(r.bottom - r.top).toBeCloseTo(240 / 12);
     expect(Math.min(...rows.map((r) => r.top))).toBeLessThanOrEqual(0);
     expect(Math.max(...rows.map((r) => r.bottom))).toBeGreaterThanOrEqual(240);
+  });
+});
+
+describe('etiquetas de nota en los bordes', () => {
+  it('solo se nombran las filas cuya etiqueta cabe entera (ni «Mi5» cortado arriba ni «Re4» abajo)', () => {
+    // Centro a media nota: las filas de los bordes quedan partidas.
+    const v: GraphView = { ...view, center: 60.4 };
+    const rows = noteRows(v, 0, Array.from({ length: 12 }, () => true));
+    const named = rows.filter((r) => rowLabelFits(r, v.height));
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.length).toBeLessThan(rows.length);
+    for (const r of named) {
+      expect(r.y - ROW_LABEL_HALF).toBeGreaterThanOrEqual(0);
+      expect(r.y + ROW_LABEL_HALF).toBeLessThanOrEqual(v.height);
+    }
+    // Las que se quedan sin nombre son justo las de los bordes.
+    for (const r of rows.filter((x) => !named.includes(x))) {
+      expect(r.y < ROW_LABEL_HALF || r.y > v.height - ROW_LABEL_HALF).toBe(true);
+    }
   });
 });

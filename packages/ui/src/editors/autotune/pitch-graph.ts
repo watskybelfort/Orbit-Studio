@@ -187,6 +187,18 @@ export function noteRows(v: GraphView, root: number, active: readonly boolean[])
   return rows;
 }
 
+/** Media altura de la etiqueta de una fila (px): texto de 10 px centrado + aire. */
+export const ROW_LABEL_HALF = 7;
+
+/**
+ * ¿Cabe ENTERA la etiqueta de la fila en la gráfica? Las filas de los bordes
+ * se ven a medias (el auto-centrado las mueve) y su nombre salía cortado
+ * («Mi5» arriba, «Re4» abajo): la banda se pinta, el nombre solo si cabe.
+ */
+export function rowLabelFits(row: Pick<NoteRow, 'y'>, height: number, half = ROW_LABEL_HALF): boolean {
+  return row.y - half >= 0 && row.y + half <= height;
+}
+
 /** Nombre corto de una clase de altura absoluta (0 = Do). */
 export function pitchClassName(pc: number): string {
   return keyRootName(pc);
