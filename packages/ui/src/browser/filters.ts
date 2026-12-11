@@ -9,7 +9,7 @@
  * la gente espera que funcione un panel de chips.
  */
 
-import { keyRootName } from '@orbit/core';
+import { keyRootName, tr } from '@orbit/core';
 import { SOUND_CATEGORIES, type SoundCategory, type SoundEntry } from '@orbit/sound-library';
 import { guessMatchKind, type FitLevel, type MatchKey, type MatchProbe } from '../state/auto-match';
 
@@ -225,7 +225,7 @@ export function keyTagLabel(keyRoot: string): string {
   if (!parsed) return keyRoot;
   const word = (m[3] ?? '').toLowerCase();
   if (word === '') return keyRootName(parsed.root);
-  return `${keyRootName(parsed.root)} ${parsed.mode === 'minor' ? 'menor' : 'mayor'}`;
+  return `${keyRootName(parsed.root)} ${parsed.mode === 'minor' ? tr('menor', 'minor') : tr('mayor', 'major')}`;
 }
 
 /**

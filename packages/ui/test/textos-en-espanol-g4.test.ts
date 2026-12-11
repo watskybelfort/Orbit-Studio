@@ -84,10 +84,10 @@ describe('menú Grabar: una sola entrada para preparar y grabar la voz', () => {
 
   it('la paleta tiene una sola entrada de Grabar para la voz, la misma acción que el menú', () => {
     const src = readSource('palette/default-commands.ts');
-    expect(src).toContain("title: 'Preparar y grabar voz…'");
-    expect(src).not.toContain("title: 'Grabar voz en su pista'");
-    expect(src).not.toContain("title: 'Preparar para grabar voz'");
-    expect(src).toMatch(/title: 'Preparar y grabar voz…',[\s\S]{0,200}run: \(\) => recordVoiceTake\(\)/);
+    expect(src).toContain("title: tr('Preparar y grabar voz…'");
+    expect(src).not.toContain("'Grabar voz en su pista'");
+    expect(src).not.toContain("'Preparar para grabar voz'");
+    expect(src).toMatch(/title: tr\('Preparar y grabar voz…',[\s\S]{0,400}run: \(\) => recordVoiceTake\(\)/);
   });
 });
 

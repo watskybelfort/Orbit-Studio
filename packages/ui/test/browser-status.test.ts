@@ -31,8 +31,8 @@ describe('motivo del aviso del Browser', () => {
     // caminos distintos: si uno se queda sin el motivo, la mitad de los casos
     // vuelve a decir solo «No se pudo … X».
     const src = readSource('browser/Browser.tsx');
-    expect(src).toMatch(/\.catch\(\(err: unknown\) => setStatus\(`No se pudo leer \$\{dir\}\$\{reasonOf\(err\)\}`\)\)/);
-    expect(src).toMatch(/setStatus\(`No se pudo escanear \$\{dir\}\$\{reasonOf\(err\)\}`\)/);
+    expect(src).toMatch(/\.catch\(\(err: unknown\) =>\s*setStatus\(tr\(`No se pudo leer \$\{dir\}\$\{reasonOf\(err\)\}`/);
+    expect(src).toMatch(/setStatus\(tr\(`No se pudo escanear \$\{dir\}\$\{reasonOf\(err\)\}`/);
     // Una sola definición, en el módulo puro: si vuelve a haber copia local,
     // el test del helper deja de proteger lo que pinta el panel.
     expect(src).not.toMatch(/function reasonOf/);

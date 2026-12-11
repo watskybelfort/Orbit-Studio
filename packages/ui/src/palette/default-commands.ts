@@ -11,7 +11,7 @@
  * el aviso de cuántos clips se lleva por delante.
  */
 
-import { createPattern, describeParamRef, newId, type Id, type Note, type Pattern } from '@orbit/core';
+import { createPattern, describeParamRef, newId, tr, type Id, type Note, type Pattern } from '@orbit/core';
 import { repeatLastExport } from '../export';
 import { engine, pausePlayback, setActivePattern, setPlayMode, stopPlayback, store, togglePlay } from '../state/app';
 import { askName } from '../shell/name-dialog';
@@ -96,13 +96,16 @@ export function canRemovePattern(): boolean {
 export function patternClipsHint(patternId: Id): string {
   const clips = patternClipCount(patternId);
   if (clips === 0) return '';
-  return ` (y ${clips} ${clips === 1 ? 'clip' : 'clips'} de la playlist)`;
+  return tr(
+    ` (y ${clips} ${clips === 1 ? 'clip' : 'clips'} de la playlist)`,
+    ` (and ${clips} playlist ${clips === 1 ? 'clip' : 'clips'})`,
+  );
 }
 
 /** Crea un patrón vacío al final y lo deja activo. */
 export function addPattern(): void {
   const p = createPattern(store.project.patternOrder.length);
-  store.dispatch({ type: 'addPattern', pattern: p }, { label: `Añadir "${p.name}"` });
+  store.dispatch({ type: 'addPattern', pattern: p }, { label: tr(`Añadir "${p.name}"`, `Add "${p.name}"`) });
   setActivePattern(p.id);
 }
 
@@ -124,7 +127,7 @@ export function clonePattern(patternId?: Id): void {
   const index = store.project.patternOrder.indexOf(pattern.id);
   store.dispatch(
     { type: 'addPattern', pattern: clon, index: index + 1 },
-    { label: `Clonar "${pattern.name}"` },
+    { label: tr(`Clonar "${pattern.name}"`, `Clone "${pattern.name}"`) },
   );
   setActivePattern(clon.id);
 }
@@ -134,15 +137,15 @@ export function renamePattern(patternId?: Id): void {
   const pattern = patternId ? store.project.patterns[patternId] : activePattern();
   if (!pattern) return;
   void askName({
-    title: `Renombrar «${pattern.name}»`,
-    label: 'Nombre del patrón',
+    title: tr(`Renombrar «${pattern.name}»`, `Rename “${pattern.name}”`),
+    label: tr('Nombre del patrón', 'Pattern name'),
     initial: pattern.name,
-    confirmLabel: 'Renombrar',
+    confirmLabel: tr('Renombrar', 'Rename'),
   }).then((name) => {
     if (name === null || name === pattern.name) return;
     store.dispatch(
       { type: 'patchPattern', patternId: pattern.id, patch: { name } },
-      { label: `Renombrar patrón a "${name}"` },
+      { label: tr(`Renombrar patrón a "${name}"`, `Rename pattern to "${name}"`) },
     );
   });
 }
@@ -153,7 +156,7 @@ export function setPatternColor(patternId: Id, color: string): void {
   if (!pattern || pattern.color === color) return;
   store.dispatch(
     { type: 'patchPattern', patternId, patch: { color } },
-    { label: `Color de "${pattern.name}"`, mergeKey: `pattern:${patternId}:color` },
+    { label: tr(`Color de "${pattern.name}"`, `"${pattern.name}" color`), mergeKey: `pattern:${patternId}:color` },
   );
 }
 
@@ -168,12 +171,17 @@ export function removePattern(patternId: Id): void {
   const pattern = store.project.patterns[patternId];
   if (!pattern) return;
   if (!canRemovePattern()) {
-    patternNotice('No se puede borrar el último patrón: el proyecto siempre tiene uno.');
+    patternNotice(
+      tr(
+        'No se puede borrar el último patrón: el proyecto siempre tiene uno.',
+        "Can't delete the last pattern: a project always has one.",
+      ),
+    );
     return;
   }
   const index = store.project.patternOrder.indexOf(patternId);
   const hint = patternClipsHint(patternId);
-  store.dispatch({ type: 'removePattern', patternId }, { label: `Borrar "${pattern.name}"` });
+  store.dispatch({ type: 'removePattern', patternId }, { label: tr(`Borrar "${pattern.name}"`, `Delete "${pattern.name}"`) });
 
   // El patrón activo es estado de UI y core no lo toca: si apuntaba al que se
   // acaba de borrar, salta al vecino de abajo (o al último si era el final).
@@ -184,7 +192,12 @@ export function removePattern(patternId: Id): void {
     const next = order[Math.min(index, order.length - 1)];
     if (next) setActivePattern(next);
   }
-  patternNotice(`Borrado "${pattern.name}"${hint} · Ctrl+Z lo devuelve entero.`);
+  patternNotice(
+    tr(
+      `Borrado "${pattern.name}"${hint} · Ctrl+Z lo devuelve entero.`,
+      `Deleted "${pattern.name}"${hint} · Ctrl+Z brings it all back.`,
+    ),
+  );
 }
 
 /** Borra el patrón activo (paleta, menú Patrón y Ctrl+Shift+Supr). */
@@ -281,7 +294,10 @@ export function prepareVoiceDesktop(): void {
   applyPresetUnfocused(GRABAR_VOZ_DESKTOP);
   const mode = RECORD_MODE_LABELS[useRecorderStore.getState().mode];
   toast({
-    text: `Pista Voz lista con el micro armado. Pulsa Rec para grabar. Modo «${mode.label}»: ${mode.hint}`,
+    text: tr(
+      `Pista Voz lista con el micro armado. Pulsa Rec para grabar. Modo «${mode.label}»: ${mode.hint}`,
+      `Vocal track ready with the mic armed. Press Rec to record. “${mode.label}” mode: ${mode.hint}`,
+    ),
     kind: 'success',
     dedupeKey: 'start-voice',
   });
@@ -297,7 +313,13 @@ export function prepareVoiceDesktop(): void {
 export function tuneLatestTake(): void {
   const clipId = tuneTargetClip(store.project, useUiStore.getState().audioClipId);
   if (!clipId) {
-    toast({ text: 'No hay voz que afinar: graba una toma en la pista Voz o abre un clip de audio.', kind: 'warning' });
+    toast({
+      text: tr(
+        'No hay voz que afinar: graba una toma en la pista Voz o abre un clip de audio.',
+        'No vocal to tune: record a take on the Vocal track or open an audio clip.',
+      ),
+      kind: 'warning',
+    });
     return;
   }
   openTuneToSong(clipId);
@@ -322,10 +344,16 @@ export function registerDefaultCommands(): void {
     const touched = useParamTouch.getState().last;
     const paramRec = useParamRecord.getState();
     const pattern = activePattern();
+    const FILE = tr('Archivo', 'File');
+    const PATTERN = tr('Patrón', 'Pattern');
+    const VIEW = tr('Ver', 'View');
+    const HELP = tr('Ayuda', 'Help');
+    const TRANSPORT = tr('Transporte', 'Transport');
+    const RECORD = tr('Grabar', 'Record');
     return [
       // Archivo
-      { id: 'archivo.nuevo', title: 'Nuevo proyecto', group: 'Archivo', run: () => newProject() },
-      { id: 'archivo.abrir', title: 'Abrir proyecto…', group: 'Archivo', shortcut: 'Ctrl+O', run: () => void openProject() },
+      { id: 'archivo.nuevo', title: tr('Nuevo proyecto', 'New project'), group: FILE, run: () => newProject() },
+      { id: 'archivo.abrir', title: tr('Abrir proyecto…', 'Open project…'), group: FILE, shortcut: 'Ctrl+O', run: () => void openProject() },
       // Recientes: uno por archivo, con su nombre en el título para que se
       // encuentren escribiendo el nombre del beat y no "reciente".
       ...useRecentProjects
@@ -333,39 +361,39 @@ export function registerDefaultCommands(): void {
         .list.filter((r) => r.exists)
         .map((r) => ({
           id: `archivo.reciente.${r.path}`,
-          title: `Abrir reciente: ${r.name}`,
-          group: 'Archivo',
+          title: tr(`Abrir reciente: ${r.name}`, `Open recent: ${r.name}`),
+          group: FILE,
           // Solo cuando lo escrito está en su título: con la ruta como palabra
           // clave, «pitch» o «grabar» devolvían media lista de recientes.
           strictName: r.name,
           run: () => void openRecentProject(r.path),
         })),
-      { id: 'archivo.guardar', title: 'Guardar proyecto', group: 'Archivo', shortcut: 'Ctrl+S', run: () => void saveProject() },
-      { id: 'archivo.guardar-como', title: 'Guardar proyecto como…', group: 'Archivo', run: () => void saveProject(true) },
+      { id: 'archivo.guardar', title: tr('Guardar proyecto', 'Save project'), group: FILE, shortcut: 'Ctrl+S', run: () => void saveProject() },
+      { id: 'archivo.guardar-como', title: tr('Guardar proyecto como…', 'Save project as…'), group: FILE, run: () => void saveProject(true) },
       {
         id: 'archivo.importar-audio',
-        title: 'Importar audio…',
-        group: 'Archivo',
-        keywords: 'beat instrumental loop wav mp3 ogg flac sample traer cargar',
+        title: tr('Importar audio…', 'Import audio…'),
+        group: FILE,
+        keywords: 'beat instrumental loop wav mp3 ogg flac sample traer cargar import load bring',
         shortcut: 'Ctrl+I',
         run: () => void importAudioToPlaylist(),
       },
-      { id: 'archivo.importar-midi', title: 'Importar MIDI…', group: 'Archivo', keywords: 'mid smf', run: () => void importMidi() },
-      { id: 'archivo.exportar', title: 'Exportar…', group: 'Archivo', keywords: 'wav mp3 stems render', run: () => ui.openWindow('export') },
+      { id: 'archivo.importar-midi', title: tr('Importar MIDI…', 'Import MIDI…'), group: FILE, keywords: 'mid smf import', run: () => void importMidi() },
+      { id: 'archivo.exportar', title: tr('Exportar…', 'Export…'), group: FILE, keywords: 'wav mp3 stems render export bounce', run: () => ui.openWindow('export') },
       {
         id: 'ayuda.atajos',
-        title: 'Atajos de teclado…',
-        group: 'Ayuda',
+        title: tr('Atajos de teclado…', 'Keyboard shortcuts…'),
+        group: HELP,
         shortcut: 'F1',
-        keywords: 'teclas chuleta shortcuts ayuda',
+        keywords: 'teclas chuleta shortcuts ayuda keys cheatsheet help',
         run: () => useUiStore.setState({ shortcutsOpen: true }),
       },
       {
         id: 'archivo.repetir-export',
-        title: 'Repetir el último export',
-        group: 'Archivo',
+        title: tr('Repetir el último export', 'Repeat last export'),
+        group: FILE,
         shortcut: 'Ctrl+E',
-        keywords: 'render wav rapido otra vez',
+        keywords: 'render wav rapido otra vez again quick export',
         run: () => void repeatLastExport(),
       },
       // Patrón (sobre el activo; los títulos llevan su nombre para que no
@@ -374,23 +402,23 @@ export function registerDefaultCommands(): void {
         ? [
             {
               id: 'patron.nuevo',
-              title: 'Nuevo patrón',
-              group: 'Patrón',
-              keywords: 'pattern escena crear anadir vacio',
+              title: tr('Nuevo patrón', 'New pattern'),
+              group: PATTERN,
+              keywords: 'pattern escena crear anadir vacio scene create add empty',
               run: () => addPattern(),
             },
             {
               id: 'patron.clonar',
-              title: `Clonar "${pattern.name}"`,
-              group: 'Patrón',
-              keywords: 'pattern duplicar copia',
+              title: tr(`Clonar "${pattern.name}"`, `Clone "${pattern.name}"`),
+              group: PATTERN,
+              keywords: 'pattern duplicar copia duplicate copy',
               run: () => clonePattern(),
             },
             {
               id: 'patron.renombrar',
-              title: `Renombrar "${pattern.name}"…`,
-              group: 'Patrón',
-              keywords: 'pattern nombre',
+              title: tr(`Renombrar "${pattern.name}"…`, `Rename "${pattern.name}"…`),
+              group: PATTERN,
+              keywords: 'pattern nombre name',
               run: () => renamePattern(),
             },
             // Con un solo patrón el comando NO aparece: core lanza si se
@@ -399,10 +427,13 @@ export function registerDefaultCommands(): void {
               ? [
                   {
                     id: 'patron.borrar',
-                    title: `Borrar "${pattern.name}"${patternClipsHint(pattern.id)}`,
-                    group: 'Patrón',
-                    shortcut: 'Ctrl+Shift+Supr',
-                    keywords: 'pattern eliminar quitar suprimir',
+                    title: tr(
+                      `Borrar "${pattern.name}"${patternClipsHint(pattern.id)}`,
+                      `Delete "${pattern.name}"${patternClipsHint(pattern.id)}`,
+                    ),
+                    group: PATTERN,
+                    shortcut: tr('Ctrl+Shift+Supr', 'Ctrl+Shift+Del'),
+                    keywords: 'pattern eliminar quitar suprimir delete remove',
                     run: () => removeActivePattern(),
                   },
                 ]
@@ -415,8 +446,8 @@ export function registerDefaultCommands(): void {
         const w = WINDOW_CATALOG[id];
         return {
           id: `ver.${id}`,
-          title: `Abrir ${w.name}`,
-          group: 'Ver',
+          title: tr(`Abrir ${w.name}`, `Open ${w.name}`),
+          group: VIEW,
           keywords: windowKeywords(id),
           ...(w.key ? { shortcut: w.key } : null),
           run: () => useUiStore.getState().openWindow(id),
@@ -424,96 +455,107 @@ export function registerDefaultCommands(): void {
       }),
       {
         id: 'ver.browser',
-        title: `${ui.browserOpen ? 'Ocultar' : 'Mostrar'} el ${PANEL_NAMES.browser.name}`,
-        group: 'Ver',
+        title: ui.browserOpen
+          ? tr(`Ocultar el ${PANEL_NAMES.browser.name}`, `Hide the ${PANEL_NAMES.browser.name}`)
+          : tr(`Mostrar el ${PANEL_NAMES.browser.name}`, `Show the ${PANEL_NAMES.browser.name}`),
+        group: VIEW,
         keywords: PANEL_NAMES.browser.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
       },
       {
         id: 'ver.claude',
-        title: `${ui.claudePanelOpen ? 'Ocultar' : 'Mostrar'} el ${PANEL_NAMES.claude.name.toLowerCase()}`,
-        group: 'Ver',
+        title: ui.claudePanelOpen
+          ? tr(`Ocultar el ${PANEL_NAMES.claude.name.toLowerCase()}`, `Hide the ${PANEL_NAMES.claude.name}`)
+          : tr(`Mostrar el ${PANEL_NAMES.claude.name.toLowerCase()}`, `Show the ${PANEL_NAMES.claude.name}`),
+        group: VIEW,
         keywords: PANEL_NAMES.claude.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
       },
       {
         id: 'ver.compacto',
-        title: ui.compact ? `Salir del ${PANEL_NAMES.focus.name.toLowerCase()}` : PANEL_NAMES.focus.name,
-        group: 'Ver',
+        title: ui.compact
+          ? tr(`Salir del ${PANEL_NAMES.focus.name.toLowerCase()}`, `Exit ${PANEL_NAMES.focus.name}`)
+          : PANEL_NAMES.focus.name,
+        group: VIEW,
         keywords: PANEL_NAMES.focus.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ compact: !s.compact })),
       },
       {
         id: 'ayuda.guia',
-        title: 'Guía del estudio',
-        group: 'Ayuda',
-        keywords: 'ayuda tutorial empezar primeros pasos flujo',
+        title: tr('Guía del estudio', 'Studio guide'),
+        group: HELP,
+        keywords: 'ayuda tutorial empezar primeros pasos flujo help start getting started workflow',
         run: () => openStudioGuide(),
       },
       {
         id: 'ayuda.inicio',
-        title: 'Pantalla de inicio',
-        group: 'Ayuda',
-        keywords: 'empezar bienvenida inicio nuevo beat grabar voz plantilla abrir recientes',
+        title: tr('Pantalla de inicio', 'Start screen'),
+        group: HELP,
+        keywords: 'empezar bienvenida inicio nuevo beat grabar voz plantilla abrir recientes start welcome home new record vocal template open recent',
         run: () => openStartScreen(),
       },
       {
         id: 'ver.pantalla-completa',
-        title: 'Pantalla completa',
-        group: 'Ver',
+        title: tr('Pantalla completa', 'Full screen'),
+        group: VIEW,
         shortcut: 'F11',
-        keywords: 'fullscreen completa maximizar ocultar barra ventana f11',
+        keywords: 'fullscreen completa maximizar ocultar barra ventana f11 maximize hide bar window',
         run: () => toggleFullScreen(),
       },
       {
         id: 'archivo.voz-sobre-beat',
-        title: 'Grabar voz sobre un beat…',
-        group: 'Archivo',
-        keywords: 'empezar nuevo proyecto plantilla voz beat instrumental importar grabar',
+        title: tr('Grabar voz sobre un beat…', 'Record vocals over a beat…'),
+        group: FILE,
+        keywords: 'empezar nuevo proyecto plantilla voz beat instrumental importar grabar start new project template vocal voice import record',
         run: () => void startVoiceOverBeat(),
       },
       {
         id: 'ver.acerca-de',
-        title: 'Acerca de Orbit Studio',
-        group: 'Ver',
+        title: tr('Acerca de Orbit Studio', 'About Orbit Studio'),
+        group: VIEW,
         keywords: 'version build about electron chrome node info',
         run: () => useUiStore.setState({ aboutOpen: true }),
       },
       // Transporte
       {
         id: 'transporte.play',
-        title: ui.playing ? 'Detener (Stop)' : 'Reproducir (Play)',
-        group: 'Transporte',
-        shortcut: 'Espacio',
+        title: ui.playing ? tr('Detener (Stop)', 'Stop') : tr('Reproducir (Play)', 'Play'),
+        group: TRANSPORT,
+        shortcut: tr('Espacio', 'Space'),
         run: () => void togglePlay(),
       },
       {
         id: 'transporte.play-pat',
-        title: 'Reproducir patrón (Channel Rack)',
-        group: 'Transporte',
-        keywords: 'pat channel rack beat',
+        title: tr('Reproducir patrón (Channel Rack)', 'Play pattern (Channel Rack)'),
+        group: TRANSPORT,
+        keywords: 'pat channel rack beat pattern play',
         run: () => playDirect('pattern'),
       },
       {
         id: 'transporte.play-song',
-        title: 'Reproducir canción (Playlist)',
-        group: 'Transporte',
-        keywords: 'song playlist arreglo',
+        title: tr('Reproducir canción (Playlist)', 'Play song (Playlist)'),
+        group: TRANSPORT,
+        keywords: 'song playlist arreglo arrangement play',
         run: () => playDirect('song'),
       },
-      { id: 'transporte.pausa', title: 'Pausa (conserva la posición)', group: 'Transporte', run: () => pausePlayback() },
-      { id: 'transporte.stop', title: 'Detener y volver al inicio', group: 'Transporte', run: () => stopPlayback() },
+      { id: 'transporte.pausa', title: tr('Pausa (conserva la posición)', 'Pause (keeps position)'), group: TRANSPORT, run: () => pausePlayback() },
+      { id: 'transporte.stop', title: tr('Detener y volver al inicio', 'Stop and return to start'), group: TRANSPORT, run: () => stopPlayback() },
       {
         id: 'transporte.modo',
-        title: ui.playMode === 'song' ? 'Cambiar a modo Patrón' : 'Cambiar a modo Canción',
-        group: 'Transporte',
+        title:
+          ui.playMode === 'song'
+            ? tr('Cambiar a modo Patrón', 'Switch to Pattern mode')
+            : tr('Cambiar a modo Canción', 'Switch to Song mode'),
+        group: TRANSPORT,
         shortcut: 'L',
         run: () => setPlayMode(ui.playMode === 'song' ? 'pattern' : 'song'),
       },
       {
         id: 'transporte.metronomo',
-        title: ui.metronome ? 'Apagar el metrónomo' : 'Encender el metrónomo',
-        group: 'Transporte',
+        title: ui.metronome
+          ? tr('Apagar el metrónomo', 'Turn metronome off')
+          : tr('Encender el metrónomo', 'Turn metronome on'),
+        group: TRANSPORT,
         run: () => {
           const next = !useUiStore.getState().metronome;
           useUiStore.setState({ metronome: next });
@@ -528,9 +570,9 @@ export function registerDefaultCommands(): void {
               // del botón de grabar. Conserva el id de la antigua «Preparar
               // para grabar voz»: la paleta recuerda por id los comandos usados.
               id: 'grabar.preparar-voz',
-              title: 'Preparar y grabar voz…',
-              group: 'Grabar',
-              keywords: 'voz vocal toma rec record cantar rap micro pista armar preparar cabina',
+              title: tr('Preparar y grabar voz…', 'Set up and record vocals…'),
+              group: RECORD,
+              keywords: 'voz vocal toma rec record cantar rap micro pista armar preparar cabina voice take sing mic track arm prepare booth',
               run: () => recordVoiceTake(),
             },
           ]
@@ -544,9 +586,11 @@ export function registerDefaultCommands(): void {
             return [
               {
                 id: 'grabar.con-autotune',
-                title: tune.on ? 'Grabar sin autotune (devolverlo a los efectos)' : RECORD_AUTOTUNE_LABEL,
-                group: 'Grabar',
-                keywords: 'autotune afinar efectos de entrada imprimir impreso input fx print toma impresa voz cruda modo directo baja latencia',
+                title: tune.on
+                  ? tr('Grabar sin autotune (devolverlo a los efectos)', 'Record without autotune (back to the effects)')
+                  : RECORD_AUTOTUNE_LABEL,
+                group: RECORD,
+                keywords: 'autotune afinar efectos de entrada imprimir impreso input fx print toma impresa voz cruda modo directo baja latencia tune effects printed take raw vocal direct mode low latency',
                 run: () => toggleRecordAutotune(),
               },
             ];
@@ -554,42 +598,47 @@ export function registerDefaultCommands(): void {
         : []),
       {
         id: 'transporte.grabar',
-        title: rec.phase === 'recording' ? 'Parar la grabación de micro' : 'Grabar el micro a la playlist',
-        group: 'Grabar',
-        keywords: 'voz toma record rec',
+        title:
+          rec.phase === 'recording'
+            ? tr('Parar la grabación de micro', 'Stop mic recording')
+            : tr('Grabar el micro a la playlist', 'Record the mic to the playlist'),
+        group: RECORD,
+        keywords: 'voz toma record rec voice vocal take',
         shortcut: 'Alt+R',
         // El mismo camino que el botón de grabar (modo, cuenta y aviso).
         run: () => toggleRecordFromUi(),
       },
       {
         id: 'transporte.midi',
-        title: live.armed ? 'Desarmar la grabación MIDI' : 'Armar la grabación MIDI',
-        group: 'Transporte',
-        keywords: 'teclado tocar en vivo',
+        title: live.armed
+          ? tr('Desarmar la grabación MIDI', 'Disarm MIDI recording')
+          : tr('Armar la grabación MIDI', 'Arm MIDI recording'),
+        group: TRANSPORT,
+        keywords: 'teclado tocar en vivo keyboard play live',
         run: () => toggleMidiArmed(),
       },
       {
         id: 'transporte.grabar-perillas',
         title: paramRec.armed
-          ? 'Desarmar la grabación de perillas'
-          : 'Armar la grabación de perillas',
-        group: 'Transporte',
-        keywords: 'automatizacion movimientos mandos knob',
+          ? tr('Desarmar la grabación de perillas', 'Disarm knob recording')
+          : tr('Armar la grabación de perillas', 'Arm knob recording'),
+        group: TRANSPORT,
+        keywords: 'automatizacion movimientos mandos knob automation moves controls',
         run: () => toggleParamRecordArmed(),
       },
       // Layouts de ventanas: predefinidos y los guardados en el proyecto.
       ...LAYOUT_PRESETS.map((preset) => ({
         id: `layout.${preset.id}`,
-        title: `Organizar: ${preset.name}`,
-        group: 'Ver',
-        keywords: `layout escritorio ventanas disposicion ${preset.hint}`,
+        title: tr(`Organizar: ${preset.name}`, `Arrange: ${preset.name}`),
+        group: VIEW,
+        keywords: `layout escritorio ventanas disposicion workspace windows arrange ${preset.hint}`,
         run: () => applyPresetUnfocused(preset.id),
       })),
       ...listLayouts().map((name) => ({
         id: `layout.guardado.${name}`,
-        title: `Organizar (guardado): ${name}`,
-        group: 'Ver',
-        keywords: 'layout escritorio ventanas disposicion proyecto',
+        title: tr(`Organizar (guardado): ${name}`, `Arrange (saved): ${name}`),
+        group: VIEW,
+        keywords: 'layout escritorio ventanas disposicion proyecto workspace windows arrange project saved',
         run: () => applyLayoutUnfocused(name),
       })),
       // Acciones del flujo (afinar al tema, cuadrar…): solo las que ya tienen
@@ -609,16 +658,27 @@ export function registerDefaultCommands(): void {
         ? [
             {
               id: 'auto.clip-ultimo',
-              title: `Automatizar ${describeParamRef(touched, store.project)}`,
-              group: 'Automatización',
-              keywords: 'ultimo parametro tocado perilla clip curva',
+              title: tr(
+                `Automatizar ${describeParamRef(touched, store.project)}`,
+                `Automate ${describeParamRef(touched, store.project)}`,
+              ),
+              group: tr('Automatización', 'Automation'),
+              keywords: 'ultimo parametro tocado perilla clip curva last touched parameter knob curve automate',
               run: () => createAutomationClipFor(touched),
             },
             {
               id: 'auto.lfo-ultimo',
-              title: `${findLfoFor(touched, store.project) ? 'Ajustar' : 'Añadir'} LFO en ${describeParamRef(touched, store.project)}`,
-              group: 'Automatización',
-              keywords: 'ultimo parametro tocado modulacion',
+              title: findLfoFor(touched, store.project)
+                ? tr(
+                    `Ajustar LFO en ${describeParamRef(touched, store.project)}`,
+                    `Adjust LFO on ${describeParamRef(touched, store.project)}`,
+                  )
+                : tr(
+                    `Añadir LFO en ${describeParamRef(touched, store.project)}`,
+                    `Add LFO on ${describeParamRef(touched, store.project)}`,
+                  ),
+              group: tr('Automatización', 'Automation'),
+              keywords: 'ultimo parametro tocado modulacion last touched parameter modulation',
               run: () => addLfoFor(touched),
             },
           ]

@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState, type DragEvent } from 'react';
-import { SCALES } from '@orbit/core';
+import { SCALES, tr, trCount } from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_ROLES,
@@ -74,7 +74,12 @@ export function ComposerPanel() {
   };
 
   const askProfileName = () =>
-    askName({ title: 'Entrenar estilo', label: 'Nombre del perfil', initial: 'Mis beats', confirmLabel: 'Entrenar' });
+    askName({
+      title: tr('Entrenar estilo', 'Train style'),
+      label: tr('Nombre del perfil', 'Profile name'),
+      initial: tr('Mis beats', 'My beats'),
+      confirmLabel: tr('Entrenar', 'Train'),
+    });
 
   const onTrainFolder = async () => {
     const name = await askProfileName();
@@ -111,8 +116,8 @@ export function ComposerPanel() {
   return (
     <div className="composer-panel">
       <section className="cmp-block">
-        <h3 className="cmp-heading">Género</h3>
-        <div className="cmp-genres" role="radiogroup" aria-label="Género">
+        <h3 className="cmp-heading">{tr('Género', 'Genre')}</h3>
+        <div className="cmp-genres" role="radiogroup" aria-label={tr('Género', 'Genre')}>
           {COMPOSER_GENRES.map((g) => (
             <button
               key={g}
@@ -126,14 +131,14 @@ export function ComposerPanel() {
           ))}
         </div>
         {variants.length > 0 && (
-          <div className="cmp-genres" role="radiogroup" aria-label="Variante">
+          <div className="cmp-genres" role="radiogroup" aria-label={tr('Variante', 'Variant')}>
             <button
               role="radio"
               aria-checked={form.variant === null}
               className={`cmp-chip${form.variant === null ? ' selected' : ''}`}
               onClick={() => updateForm({ variant: null })}
             >
-              {GENRE_PRESETS[form.genre].variantName ?? 'Clásico'}
+              {GENRE_PRESETS[form.genre].variantName ?? tr('Clásico', 'Classic')}
             </button>
             {variants.map((v) => (
               <button
@@ -152,31 +157,31 @@ export function ComposerPanel() {
       </section>
 
       <section className="cmp-block">
-        <h3 className="cmp-heading">Tu estilo</h3>
+        <h3 className="cmp-heading">{tr('Tu estilo', 'Your style')}</h3>
         <div className="cmp-row">
-          <label className="cmp-label" htmlFor="cmp-profile">Perfil</label>
+          <label className="cmp-label" htmlFor="cmp-profile">{tr('Perfil', 'Profile')}</label>
           <select
             id="cmp-profile"
             className="cmp-select"
             value={form.profileId ?? ''}
             onChange={(e) => updateForm({ profileId: e.target.value || null })}
           >
-            <option value="">Solo el género</option>
+            <option value="">{tr('Solo el género', 'Genre only')}</option>
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} · {p.tracks.length} pistas
+                {p.name} · {trCount(p.tracks.length, 'pista', 'pistas', 'track', 'tracks')}
               </option>
             ))}
           </select>
           {profile && (
-            <button className="cmp-btn subtle" title="Borrar este perfil" onClick={() => void deleteProfile(profile.id)}>
-              Borrar
+            <button className="cmp-btn subtle" title={tr('Borrar este perfil', 'Delete this profile')} onClick={() => void deleteProfile(profile.id)}>
+              {tr('Borrar', 'Delete')}
             </button>
           )}
         </div>
         {(profile || reference) && (
           <div className="cmp-row">
-            <label className="cmp-label" htmlFor="cmp-influence">Influencia</label>
+            <label className="cmp-label" htmlFor="cmp-influence">{tr('Influencia', 'Influence')}</label>
             <input
               id="cmp-influence"
               className="cmp-range"
@@ -192,7 +197,7 @@ export function ComposerPanel() {
         )}
         <div className="cmp-row cmp-actions-left">
           <button className="cmp-btn" disabled={working} onClick={() => void onTrainFolder()}>
-            Entrenar con una carpeta…
+            {tr('Entrenar con una carpeta…', 'Train from a folder…')}
           </button>
           {profile && (
             <button
@@ -200,41 +205,47 @@ export function ComposerPanel() {
               disabled={working}
               onClick={() => void trainFromFolderInto(profile.id)}
             >
-              Añadir pistas a «{profile.name}»…
+              {tr(`Añadir pistas a «${profile.name}»…`, `Add tracks to “${profile.name}”…`)}
             </button>
           )}
         </div>
         <div className="cmp-drops">
           <div className={`cmp-drop${dropTarget === 'train' ? ' over' : ''}`} {...dragProps('train')}>
-            Suelta aquí tus beats para entrenar un perfil
+            {tr('Suelta aquí tus beats para entrenar un perfil', 'Drop your beats here to train a profile')}
           </div>
           <div className={`cmp-drop${dropTarget === 'reference' ? ' over' : ''}`} {...dragProps('reference')}>
             {ref ? (
               <span>
-                Referencia: <strong>{ref.name}</strong>
+                {tr('Referencia:', 'Reference:')} <strong>{ref.name}</strong>
                 {ref.bpm !== null ? ` · ${Math.round(ref.bpm)} BPM` : ''}
-                {ref.keyRoot !== null ? ` · ${NOTE_LABELS[ref.keyRoot]} ${ref.keyMode === 'major' ? 'mayor' : 'menor'}` : ''}
-                {` · suena a ${GENRE_PRESETS[guessGenre(ref)].name}`}
+                {ref.keyRoot !== null ? ` · ${NOTE_LABELS[ref.keyRoot]} ${ref.keyMode === 'major' ? tr('mayor', 'major') : tr('menor', 'minor')}` : ''}
+                {tr(
+                  ` · suena a ${GENRE_PRESETS[guessGenre(ref)].name}`,
+                  ` · sounds like ${GENRE_PRESETS[guessGenre(ref)].name}`,
+                )}
                 <button className="cmp-link" onClick={() => clearReference()}>
-                  Quitar
+                  {tr('Quitar', 'Remove')}
                 </button>
               </span>
             ) : (
-              'Suelta una pista para sacar beats con su temática'
+              tr('Suelta una pista para sacar beats con su temática', 'Drop a track to get beats with its vibe')
             )}
           </div>
         </div>
         {ref && guessGenre(ref) !== form.genre && (
           <button className="cmp-link" onClick={() => updateForm({ genre: guessGenre(ref), variant: null })}>
-            Usar el género que sugiere la referencia ({GENRE_PRESETS[guessGenre(ref)].name})
+            {tr(
+              `Usar el género que sugiere la referencia (${GENRE_PRESETS[guessGenre(ref)].name})`,
+              `Use the genre the reference suggests (${GENRE_PRESETS[guessGenre(ref)].name})`,
+            )}
           </button>
         )}
       </section>
 
       <section className="cmp-block">
-        <h3 className="cmp-heading">Ajustes</h3>
+        <h3 className="cmp-heading">{tr('Ajustes', 'Settings')}</h3>
         <div className="cmp-grid">
-          <label className="cmp-label" htmlFor="cmp-key">Tonalidad</label>
+          <label className="cmp-label" htmlFor="cmp-key">{tr('Tonalidad', 'Key')}</label>
           <div className="cmp-pair">
             <select
               id="cmp-key"
@@ -248,12 +259,12 @@ export function ComposerPanel() {
               ))}
             </select>
             <select
-              aria-label="Escala"
+              aria-label={tr('Escala', 'Scale')}
               className="cmp-select"
               value={form.scale ?? ''}
               onChange={(e) => updateForm({ scale: e.target.value || null })}
             >
-              <option value="">Escala del género</option>
+              <option value="">{tr('Escala del género', 'Genre scale')}</option>
               {Object.keys(SCALES).map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
@@ -275,31 +286,31 @@ export function ComposerPanel() {
             }}
           />
 
-          <span className="cmp-label">Forma</span>
+          <span className="cmp-label">{tr('Forma', 'Form')}</span>
           <div className="cmp-pair">
             <div className="cmp-seg">
               <button className={`cmp-seg-btn${form.shape === 'song' ? ' selected' : ''}`} onClick={() => updateForm({ shape: 'song' })}>
-                Tema completo
+                {tr('Tema completo', 'Full song')}
               </button>
               <button className={`cmp-seg-btn${form.shape === 'loop' ? ' selected' : ''}`} onClick={() => updateForm({ shape: 'loop' })}>
-                Bucle
+                {tr('Bucle', 'Loop')}
               </button>
             </div>
             {form.shape === 'loop' && (
               <select
-                aria-label="Compases del bucle"
+                aria-label={tr('Compases del bucle', 'Loop bars')}
                 className="cmp-select"
                 value={form.loopBars}
                 onChange={(e) => updateForm({ loopBars: Number(e.target.value) })}
               >
                 {[2, 4, 8, 16].map((n) => (
-                  <option key={n} value={n}>{n} compases</option>
+                  <option key={n} value={n}>{trCount(n, 'compás', 'compases', 'bar', 'bars')}</option>
                 ))}
               </select>
             )}
           </div>
 
-          <label className="cmp-label" htmlFor="cmp-complexity">Densidad</label>
+          <label className="cmp-label" htmlFor="cmp-complexity">{tr('Densidad', 'Density')}</label>
           <div className="cmp-pair">
             <input
               id="cmp-complexity"
@@ -314,7 +325,7 @@ export function ComposerPanel() {
             <span className="cmp-value">{pct(form.complexity)}</span>
           </div>
 
-          <label className="cmp-label" htmlFor="cmp-variation">Sonidos nuevos</label>
+          <label className="cmp-label" htmlFor="cmp-variation">{tr('Sonidos nuevos', 'New sounds')}</label>
           <div className="cmp-pair">
             <input
               id="cmp-variation"
@@ -332,7 +343,7 @@ export function ComposerPanel() {
       </section>
 
       <section className="cmp-block">
-        <h3 className="cmp-heading">Partes</h3>
+        <h3 className="cmp-heading">{tr('Partes', 'Parts')}</h3>
         <div className="cmp-roles">
           {COMPOSER_ROLES.map((role) => (
             <label key={role} className="cmp-check">
@@ -345,7 +356,7 @@ export function ComposerPanel() {
 
       <section className="cmp-block cmp-go">
         <div className="cmp-row">
-          <label className="cmp-label" htmlFor="cmp-seed">Semilla</label>
+          <label className="cmp-label" htmlFor="cmp-seed">{tr('Semilla', 'Seed')}</label>
           <input
             id="cmp-seed"
             className="cmp-input cmp-seed"
@@ -357,23 +368,23 @@ export function ComposerPanel() {
               if (Number.isFinite(v) && v >= 0) updateForm({ seed: Math.floor(v) >>> 0 });
             }}
           />
-          <button className="cmp-btn subtle" title="Otra semilla" onClick={() => updateForm({ seed: rollSeed() })}>
-            Dado
+          <button className="cmp-btn subtle" title={tr('Otra semilla', 'Another seed')} onClick={() => updateForm({ seed: rollSeed() })}>
+            {tr('Dado', 'Dice')}
           </button>
         </div>
         <div className="cmp-row cmp-actions">
           <button className="cmp-btn" disabled={working} onClick={() => compose(rollSeed())}>
-            Otro beat
+            {tr('Otro beat', 'Another beat')}
           </button>
           <button className="cmp-btn primary" disabled={working} onClick={() => compose()}>
-            Componer
+            {tr('Componer', 'Compose')}
           </button>
         </div>
       </section>
 
       {last && (
         <section className="cmp-block">
-          <h3 className="cmp-heading">Cambiar una parte del último beat</h3>
+          <h3 className="cmp-heading">{tr('Cambiar una parte del último beat', 'Change one part of the last beat')}</h3>
           <div className="cmp-roles">
             {last.plan.parts.map((p) => (
               <button key={p.role} className="cmp-chip" disabled={working} onClick={() => recomposeLast(p.role, newSound)}>
@@ -383,14 +394,17 @@ export function ComposerPanel() {
           </div>
           <label className="cmp-check">
             <input type="checkbox" checked={newSound} onChange={(e) => setNewSound(e.target.checked)} />
-            Con sonido nuevo
+            {tr('Con sonido nuevo', 'With a new sound')}
           </label>
         </section>
       )}
 
       {training && (
         <p className="cmp-status" role="status">
-          Aprendiendo {training.done + 1} de {training.total}: {training.current}
+          {tr(
+            `Aprendiendo ${training.done + 1} de ${training.total}: ${training.current}`,
+            `Learning ${training.done + 1} of ${training.total}: ${training.current}`,
+          )}
         </p>
       )}
       {!training && status && <p className="cmp-status" role="status">{status}</p>}
@@ -402,5 +416,5 @@ export function ComposerPanel() {
 /** «Añadir pistas a este perfil»: carpeta nueva, mismo perfil. */
 function trainFromFolderInto(profileId: string): Promise<void> {
   const profile = useComposerStore.getState().profiles.find((p) => p.id === profileId);
-  return trainFromFolder(profile?.name ?? 'Mi estilo', profileId);
+  return trainFromFolder(profile?.name ?? tr('Mi estilo', 'My style'), profileId);
 }

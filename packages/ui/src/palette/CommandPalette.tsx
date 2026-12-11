@@ -20,6 +20,7 @@ import {
   type PaletteCommand,
 } from './registry';
 import { searchCommands } from './search';
+import { tr } from '@orbit/core';
 import { IconSearch } from '../icons';
 import './palette.css';
 
@@ -140,7 +141,7 @@ function PaletteBox() {
         className="palette popup"
         role="dialog"
         aria-modal="true"
-        aria-label="Paleta de comandos"
+        aria-label={tr('Paleta de comandos', 'Command palette')}
         ref={dialogRef}
       >
         <div className="palette-search">
@@ -150,8 +151,8 @@ function PaletteBox() {
             type="text"
             autoFocus
             spellCheck={false}
-            aria-label="Buscar un comando"
-            placeholder="Escribe un comando…"
+            aria-label={tr('Buscar un comando', 'Search for a command')}
+            placeholder={tr('Escribe un comando…', 'Type a command…')}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -178,7 +179,7 @@ function PaletteBox() {
               ))}
             </div>
           ))}
-          {results.length === 0 && <div className="palette-empty">Sin resultados</div>}
+          {results.length === 0 && <div className="palette-empty">{tr('Sin resultados', 'No results')}</div>}
         </div>
       </div>
     </div>

@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { parseProject } from '@orbit/core';
+import { parseProject, tr, trCount } from '@orbit/core';
 import {
   CATEGORY_LABELS,
   loadManifest,
@@ -173,22 +173,22 @@ const PACK_FAMILY_LABELS: Record<PackFamily, string> = {
   claps: 'Claps',
   hats: 'Hats',
   openhats: 'Open hats',
-  percs: 'Percusión',
+  percs: tr('Percusión', 'Percussion'),
   '808s': '808s',
-  impacts: 'Impactos',
+  impacts: tr('Impactos', 'Impacts'),
   risers: 'Risers',
   downlifters: 'Downlifters',
-  'melodic-loops': 'Loops melódicos',
+  'melodic-loops': tr('Loops melódicos', 'Melodic loops'),
   'drum-loops': 'Breaks',
-  'bass-loops': 'Líneas de 808',
-  beats: 'Beats con estructura',
+  'bass-loops': tr('Líneas de 808', '808 lines'),
+  beats: tr('Beats con estructura', 'Structured beats'),
 };
 
 const PACK_STYLE_LABELS: Record<PackStyle, string> = {
   trap: 'Trap',
   drill: 'Drill',
   boombap: 'Boom bap',
-  latin: 'Latino',
+  latin: tr('Latino', 'Latin'),
   house: 'House',
   techno: 'Techno',
   lofi: 'Lo-fi',
@@ -207,9 +207,12 @@ function fitBasis(): string {
 }
 
 const FIT_TITLES: Record<Exclude<FitLevel, 'sin-datos'>, string> = {
-  cuadra: 'Cuadra con el proyecto: tempo y tonalidad compatibles',
-  cerca: 'Casi: el tempo o la tonalidad cuadran; al soltarlo se cuadra el resto',
-  lejos: 'Lejos del proyecto: se estiraría o transpondría bastante',
+  cuadra: tr('Cuadra con el proyecto: tempo y tonalidad compatibles', 'Fits the project: compatible tempo and key'),
+  cerca: tr(
+    'Casi: el tempo o la tonalidad cuadran; al soltarlo se cuadra el resto',
+    'Close: tempo or key fits; the rest gets matched when you drop it',
+  ),
+  lejos: tr('Lejos del proyecto: se estiraría o transpondría bastante', "Far from the project: it'd be stretched or transposed a lot"),
 };
 
 function fitTitle(fit: ProjectFit): string {
@@ -279,7 +282,7 @@ export function Browser() {
         if (cancelled) return;
         setLib({
           status: 'error',
-          message: err instanceof Error ? err.message : 'Error leyendo el manifest',
+          message: err instanceof Error ? err.message : tr('Error leyendo el manifest', 'Error reading the manifest'),
         });
       });
     return () => {
@@ -317,7 +320,14 @@ export function Browser() {
     const api = window.orbit;
     if (!api) return;
     void api.settings.get().catch((err: unknown) => {
-      toast({ text: `No se pudieron leer tus carpetas de sonidos${reasonOf(err)}`, kind: 'error', dedupeKey: 'browser-folders' });
+      toast({
+        text: tr(
+          `No se pudieron leer tus carpetas de sonidos${reasonOf(err)}`,
+          `Couldn't read your sound folders${reasonOf(err)}`,
+        ),
+        kind: 'error',
+        dedupeKey: 'browser-folders',
+      });
       return {} as Record<string, unknown>;
     }).then((s) => {
       const raw = s['userFolders'];
@@ -327,7 +337,9 @@ export function Browser() {
         void api.folder
           .scan(dir)
           .then((files) => setFolderFiles((p) => ({ ...p, [dir]: files })))
-          .catch((err: unknown) => setStatus(`No se pudo leer ${dir}${reasonOf(err)}`));
+          .catch((err: unknown) =>
+            setStatus(tr(`No se pudo leer ${dir}${reasonOf(err)}`, `Couldn't read ${dir}${reasonOf(err)}`)),
+          );
       }
     });
   }, []);
@@ -345,7 +357,7 @@ export function Browser() {
       const files = await api.folder.scan(dir);
       setFolderFiles((p) => ({ ...p, [dir]: files }));
     } catch (err) {
-      setStatus(`No se pudo escanear ${dir}${reasonOf(err)}`);
+      setStatus(tr(`No se pudo escanear ${dir}${reasonOf(err)}`, `Couldn't scan ${dir}${reasonOf(err)}`));
     }
   };
 
@@ -365,7 +377,10 @@ export function Browser() {
           // Manifest a medias: mejor no enseñarlo que romper el browser, pero
           // diciéndolo — un pack que desaparece sin más parece borrado.
           toast({
-            text: `El pack «${p.slug}» tiene el índice roto y no se muestra${reasonOf(err)}`,
+            text: tr(
+              `El pack «${p.slug}» tiene el índice roto y no se muestra${reasonOf(err)}`,
+              `The pack “${p.slug}” has a broken index and isn't shown${reasonOf(err)}`,
+            ),
             kind: 'warning',
             dedupeKey: `pack-broken:${p.slug}`,
           });
@@ -375,7 +390,14 @@ export function Browser() {
       setPacks(parsed);
       return parsed;
     } catch (err) {
-      toast({ text: `No se pudieron leer los packs generados${reasonOf(err)}`, kind: 'error', dedupeKey: 'browser-packs' });
+      toast({
+        text: tr(
+          `No se pudieron leer los packs generados${reasonOf(err)}`,
+          `Couldn't read the generated packs${reasonOf(err)}`,
+        ),
+        kind: 'error',
+        dedupeKey: 'browser-packs',
+      });
       return [];
     }
   };
@@ -392,16 +414,16 @@ export function Browser() {
   const runGenerate = async () => {
     if (packBusy !== null) return;
     setStatus(null);
-    setPackBusy('Preparando…');
+    setPackBusy(tr('Preparando…', 'Preparing…'));
     try {
       const pack = await generatePack(packForm, {
         taken: packs.map((p) => p.slug),
         onProgress: (done, total, name) => setPackBusy(`${done} / ${total} · ${name}`),
       });
       await refreshPacks();
-      setStatus(`Pack "${pack.name}": ${pack.count} sonidos`);
+      setStatus(`Pack "${pack.name}": ${trCount(pack.count, 'sonido', 'sonidos', 'sound', 'sounds')}`);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : 'No se pudo generar el pack');
+      setStatus(err instanceof Error ? err.message : tr('No se pudo generar el pack', "Couldn't generate the pack"));
     } finally {
       setPackBusy(null);
     }
@@ -411,16 +433,22 @@ export function Browser() {
     try {
       await window.orbit?.pack.remove(slug);
       await refreshPacks();
-      setStatus(`Pack "${name}" borrado`);
+      setStatus(tr(`Pack "${name}" borrado`, `Pack "${name}" deleted`));
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : 'No se pudo borrar el pack');
+      setStatus(err instanceof Error ? err.message : tr('No se pudo borrar el pack', "Couldn't delete the pack"));
     }
   };
 
   const removeFolder = (dir: string) => {
     setFolders(folders.filter((f) => f !== dir));
     void window.orbit?.folder.forget(dir).catch((err: unknown) =>
-      toast({ text: `No se pudo quitar ${dir} de la lista guardada${reasonOf(err)}`, kind: 'warning' }),
+      toast({
+        text: tr(
+          `No se pudo quitar ${dir} de la lista guardada${reasonOf(err)}`,
+          `Couldn't remove ${dir} from the saved list${reasonOf(err)}`,
+        ),
+        kind: 'warning',
+      }),
     );
     forgetAnalysis(dir);
   };
@@ -617,7 +645,10 @@ export function Browser() {
         e.stopPropagation();
         setDragEntries(e.dataTransfer, entries);
       },
-      title: `Arrastra ${what} (${entries.length}) al keymap, al rack o a la playlist`,
+      title: tr(
+        `Arrastra ${what} (${entries.length}) al keymap, al rack o a la playlist`,
+        `Drag ${what} (${entries.length}) to the keymap, the rack or the playlist`,
+      ),
     };
   };
 
@@ -678,7 +709,7 @@ export function Browser() {
     } catch (err) {
       // Un error viejo tampoco puede tapar el estado de la carga nueva.
       if (!isCurrent()) return;
-      setStatus(err instanceof Error ? err.message : `No se pudo leer "${entry.name}"`);
+      setStatus(err instanceof Error ? err.message : tr(`No se pudo leer "${entry.name}"`, `Couldn't read "${entry.name}"`));
     }
   };
 
@@ -707,17 +738,25 @@ export function Browser() {
       await addSamplerChannel(entry);
       check();
       const added = lastLocalUndo(store);
-      toastWithUndo(`«${entry.name}»: añadido al ${windowName('channelRack')}.`, added, `rack:${entry.id}`, [
-        {
-          label: `Llevar a la ${windowName('playlist')}`,
-          // Llevar, no copiar: si el canal recién creado sigue siendo lo
-          // último, se deshace antes de colocarlo como clip.
-          run: () => {
-            if (added?.canUndo()) added.undo();
-            void toPlaylist();
+      toastWithUndo(
+        tr(
+          `«${entry.name}»: añadido al ${windowName('channelRack')}.`,
+          `“${entry.name}”: added to the ${windowName('channelRack')}.`,
+        ),
+        added,
+        `rack:${entry.id}`,
+        [
+          {
+            label: tr(`Llevar a la ${windowName('playlist')}`, `Move to the ${windowName('playlist')}`),
+            // Llevar, no copiar: si el canal recién creado sigue siendo lo
+            // último, se deshace antes de colocarlo como clip.
+            run: () => {
+              if (added?.canUndo()) added.undo();
+              void toPlaylist();
+            },
           },
-        },
-      ]);
+        ],
+      );
     }, setStatus);
   };
 
@@ -763,18 +802,24 @@ export function Browser() {
             void preview(entry);
           }
         }}
-        title={`${entry.name} — clic: escuchar · doble clic: añadir · Ctrl/Mayús: marcar varias · arrastra al rack, a la playlist o al keymap`}
+        title={tr(
+          `${entry.name} — clic: escuchar · doble clic: añadir · Ctrl/Mayús: marcar varias · arrastra al rack, a la playlist o al keymap`,
+          `${entry.name} — click: listen · double-click: add · Ctrl/Shift: select several · drag to the rack, the playlist or the keymap`,
+        )}
       >
         <span className="browser-entry-dot" aria-hidden="true" />
         <span className="browser-entry-name">{entry.name}</span>
         {entry.samples !== undefined && entry.samples.length > 1 && (
           <span
             className="browser-badge multi"
-            title={`Instrumento con ${entry.samples.length} grabaciones: entra ya repartido por el teclado${
-              entry.samples.some((s) => s.velHigh !== undefined && s.velHigh < 1)
-                ? ' y por la fuerza'
-                : ''
-            }, no estirado`}
+            title={(() => {
+              const n = entry.samples.length;
+              const layered = entry.samples.some((s) => s.velHigh !== undefined && s.velHigh < 1);
+              return tr(
+                `Instrumento con ${n} grabaciones: entra ya repartido por el teclado${layered ? ' y por la fuerza' : ''}, no estirado`,
+                `Instrument with ${n} recordings: comes already spread across the keyboard${layered ? ' and by velocity' : ''}, not stretched`,
+              );
+            })()}
           >
             ×{entry.samples.length}
           </span>
@@ -784,12 +829,12 @@ export function Browser() {
           if (fit.level === 'sin-datos') return null;
           return (
             <span className={`browser-badge fit ${fit.level}`} title={fitTitle(fit)}>
-              {fit.level === 'cuadra' ? (fit.label || 'Cuadra') : fit.label || '≈'}
+              {fit.level === 'cuadra' ? (fit.label || tr('Cuadra', 'Fits')) : fit.label || '≈'}
             </span>
           );
         })()}
         {entry.keyRoot !== undefined && (
-          <span className="browser-badge" title={`Tonalidad: ${keyTagLabel(entry.keyRoot)}`}>
+          <span className="browser-badge" title={tr(`Tonalidad: ${keyTagLabel(entry.keyRoot)}`, `Key: ${keyTagLabel(entry.keyRoot)}`)}>
             {keyBadgeLabel(entry.keyRoot)}
           </span>
         )}
@@ -805,7 +850,7 @@ export function Browser() {
         <button
           type="button"
           className={fav ? 'browser-star on' : 'browser-star'}
-          title={fav ? 'Quitar de favoritos' : 'Marcar como favorito'}
+          title={fav ? tr('Quitar de favoritos', 'Remove from favorites') : tr('Marcar como favorito', 'Mark as favorite')}
           aria-pressed={fav}
           onClick={(e) => {
             e.stopPropagation();
@@ -822,7 +867,7 @@ export function Browser() {
         <button
           type="button"
           className="browser-collect"
-          title="Añadir a una colección"
+          title={tr('Añadir a una colección', 'Add to a collection')}
           onClick={(e) => {
             e.stopPropagation();
             setCollectionMenu(entry);
@@ -839,19 +884,19 @@ export function Browser() {
 
   let body: ReactNode;
   if (lib.status === 'cargando') {
-    body = <div className="browser-empty">Cargando librería…</div>;
+    body = <div className="browser-empty">{tr('Cargando librería…', 'Loading library…')}</div>;
   } else if (lib.status === 'sin-electron') {
     body = (
       <div className="browser-empty">
-        <div className="browser-empty-title">Librería no disponible</div>
-        <div>Abre Orbit Studio en Electron para explorar los sonidos de fábrica.</div>
+        <div className="browser-empty-title">{tr('Librería no disponible', 'Library unavailable')}</div>
+        <div>{tr('Abre Orbit Studio en Electron para explorar los sonidos de fábrica.', 'Open Orbit Studio in Electron to explore the factory sounds.')}</div>
       </div>
     );
   } else if (lib.status === 'sin-pack') {
     body = (
       <div className="browser-empty">
-        <div className="browser-empty-title">Pack de fábrica no generado</div>
-        <div>Genera el pack Orbit Essentials para llenar el browser.</div>
+        <div className="browser-empty-title">{tr('Pack de fábrica no generado', 'Factory pack not generated')}</div>
+        <div>{tr('Genera el pack Orbit Essentials para llenar el browser.', 'Generate the Orbit Essentials pack to fill the browser.')}</div>
       </div>
     );
   } else if (lib.status === 'error') {
@@ -859,13 +904,19 @@ export function Browser() {
   } else if (resultCount === 0) {
     body = (
       <div className="browser-empty">
-        <div className="browser-empty-title">Sin resultados</div>
+        <div className="browser-empty-title">{tr('Sin resultados', 'No results')}</div>
         <div>
           {filters.onlyFavorites
-            ? 'Aún no has marcado ningún favorito: pulsa la estrella de un sonido.'
+            ? tr(
+                'Aún no has marcado ningún favorito: pulsa la estrella de un sonido.',
+                "You haven't marked any favorites yet: click a sound's star.",
+              )
             : filters.collection !== null
-              ? `La colección «${filters.collection}» está vacía.`
-              : 'Ningún sonido cumple los filtros activos.'}
+              ? tr(
+                  `La colección «${filters.collection}» está vacía.`,
+                  `The collection “${filters.collection}” is empty.`,
+                )
+              : tr('Ningún sonido cumple los filtros activos.', 'No sound matches the active filters.')}
         </div>
       </div>
     );
@@ -882,7 +933,7 @@ export function Browser() {
             className="browser-cat-head"
             onClick={() => toggleCategory(category)}
             aria-expanded={!isClosed}
-            {...groupDrag(all, `los ${CATEGORY_LABELS[category]}`)}
+            {...groupDrag(all, tr(`los ${CATEGORY_LABELS[category]}`, `the ${CATEGORY_LABELS[category]}`))}
           >
             <span className="browser-caret">{isClosed ? '▸' : '▾'}</span>
             <span className="browser-cat-name">{CATEGORY_LABELS[category]}</span>
@@ -909,7 +960,7 @@ export function Browser() {
   const packSection = lib.status !== 'sin-electron' && !flatView && (
     <section className="browser-cat">
       <div className="browser-cat-head user-head">
-        <span className="browser-cat-name">Packs generados</span>
+        <span className="browser-cat-name">{tr('Packs generados', 'Generated packs')}</span>
         <span className="browser-cat-count">{packVisible.length}</span>
       </div>
 
@@ -918,7 +969,7 @@ export function Browser() {
           className="pack-gen-sel"
           value={packForm.family}
           onChange={(e) => setPackForm((f) => ({ ...f, family: e.target.value as PackFamily }))}
-          title="Qué familia de sonidos"
+          title={tr('Qué familia de sonidos', 'Which sound family')}
         >
           {PACK_FAMILIES.map((family) => (
             <option key={family} value={family}>
@@ -930,7 +981,7 @@ export function Browser() {
           className="pack-gen-sel"
           value={packForm.style}
           onChange={(e) => setPackForm((f) => ({ ...f, style: e.target.value as PackStyle }))}
-          title="Con qué carácter"
+          title={tr('Con qué carácter', 'Which character')}
         >
           {PACK_STYLES.map((style) => (
             <option key={style} value={style}>
@@ -950,21 +1001,24 @@ export function Browser() {
               count: Math.max(1, Math.min(32, Math.round(Number(e.target.value) || 1))),
             }))
           }
-          title="Cuántos sonidos"
+          title={tr('Cuántos sonidos', 'How many sounds')}
         />
         <button
           className="pack-gen-go"
           disabled={packBusy !== null}
           onClick={() => void runGenerate()}
-          title="Renderiza el pack con el motor de la app (Claude puede pedirlo también por su tool)"
+          title={tr(
+            'Renderiza el pack con el motor de la app (Claude puede pedirlo también por su tool)',
+            "Renders the pack with the app's engine (Claude can also request it through its tool)",
+          )}
         >
-          {packBusy === null ? 'Generar' : '…'}
+          {packBusy === null ? tr('Generar', 'Generate') : '…'}
         </button>
       </div>
       {packBusy !== null && <div className="browser-sub-name">{packBusy}</div>}
       {packs.length === 0 && packBusy === null && (
         <div className="browser-sub-name">
-          Aún no hay ninguno. Elige familia y estilo, o pídeselo a Claude.
+          {tr('Aún no hay ninguno. Elige familia y estilo, o pídeselo a Claude.', 'None yet. Pick a family and style, or ask Claude.')}
         </div>
       )}
 
@@ -979,14 +1033,14 @@ export function Browser() {
               <span className="user-folder-count">{files.length}</span>
               <button
                 className="user-folder-del"
-                title="Abrir su carpeta"
+                title={tr('Abrir su carpeta', 'Open its folder')}
                 onClick={() => void window.orbit?.pack.reveal(pack.slug)}
               >
                 ⁝
               </button>
               <button
                 className="user-folder-del"
-                title="Borrar este pack del disco"
+                title={tr('Borrar este pack del disco', 'Delete this pack from disk')}
                 onClick={() => void removePack(pack.slug, pack.manifest.pack)}
               >
                 ✕
@@ -1009,18 +1063,20 @@ export function Browser() {
   const userSection = lib.status !== 'sin-electron' && !flatView && (
     <section className="browser-cat">
       <div className="browser-cat-head user-head">
-        <span className="browser-cat-name">Tus carpetas</span>
+        <span className="browser-cat-name">{tr('Tus carpetas', 'Your folders')}</span>
         <span className="browser-cat-count">{userVisible.length}</span>
         <button
           className="user-folder-add"
-          title="Añadir una carpeta con tus sonidos"
+          title={tr('Añadir una carpeta con tus sonidos', 'Add a folder with your sounds')}
           onClick={() => void addFolder()}
         >
           +
         </button>
       </div>
       {folders.length === 0 && (
-        <div className="browser-sub-name">Añade carpetas con tus packs (se indexan igual).</div>
+        <div className="browser-sub-name">
+          {tr('Añade carpetas con tus packs (se indexan igual).', 'Add folders with your packs (they get indexed the same way).')}
+        </div>
       )}
       {folders.map((dir) => {
         const files = filteredUser[dir] ?? [];
@@ -1037,7 +1093,7 @@ export function Browser() {
               <span className="user-folder-count">{files.length}</span>
               <button
                 className="user-folder-del"
-                title="Quitar esta carpeta del browser"
+                title={tr('Quitar esta carpeta del browser', 'Remove this folder from the browser')}
                 onClick={() => removeFolder(dir)}
               >
                 ✕
@@ -1090,15 +1146,15 @@ export function Browser() {
   };
 
   const saveCurrentAsTemplate = () => {
-    const suggested = store.project.meta.title || 'Mi plantilla';
+    const suggested = store.project.meta.title || tr('Mi plantilla', 'My template');
     // El diálogo ya no deja confirmar vacío, así que la guarda de nombre
     // vacío que había aquí (con su mensaje en la barra del Browser) la hace
     // él: pedir el nombre no puede morir en un `prompt()` inexistente.
     void askName({
-      title: 'Guardar como plantilla',
-      label: 'Nombre de la plantilla',
+      title: tr('Guardar como plantilla', 'Save as template'),
+      label: tr('Nombre de la plantilla', 'Template name'),
       initial: suggested,
-      confirmLabel: 'Guardar plantilla',
+      confirmLabel: tr('Guardar plantilla', 'Save template'),
       // Dos plantillas con el mismo nombre se veían idénticas en la lista.
       validate: templateNameProblem,
     }).then((name) => {
@@ -1126,23 +1182,26 @@ export function Browser() {
               setTemplateDetail(open ? null : t.id);
             }
           }}
-          title={`${t.name} — clic: qué trae · doble clic: nuevo proyecto desde esta plantilla`}
+          title={tr(
+            `${t.name} — clic: qué trae · doble clic: nuevo proyecto desde esta plantilla`,
+            `${t.name} — click: what's inside · double-click: new project from this template`,
+          )}
         >
           <span className="browser-entry-dot" aria-hidden="true" />
           <span className="browser-entry-name">{t.name}</span>
           {t.factory && (
-            <span className="browser-badge" title="Viene con Orbit, no se puede borrar">
-              fábrica
+            <span className="browser-badge" title={tr('Viene con Orbit, no se puede borrar', "Comes with Orbit, can't be deleted")}>
+              {tr('fábrica', 'factory')}
             </span>
           )}
-          <span className="browser-badge" title={`Tempo de la plantilla: ${t.tempo} BPM`}>
+          <span className="browser-badge" title={tr(`Tempo de la plantilla: ${t.tempo} BPM`, `Template tempo: ${t.tempo} BPM`)}>
             {t.tempo}
           </span>
           {!t.factory && (
             <button
               type="button"
               className="user-folder-del"
-              title="Borrar esta plantilla"
+              title={tr('Borrar esta plantilla', 'Delete this template')}
               onClick={(e) => {
                 e.stopPropagation();
                 deleteUserTemplate(t.id);
@@ -1155,14 +1214,14 @@ export function Browser() {
         </div>
         {open && (
           <div className="browser-status">
-            <div>{t.description || 'Sin descripción.'}</div>
-            {channels.length > 0 && <div className="browser-sub-name">Trae: {channels.join(', ')}</div>}
+            <div>{t.description || tr('Sin descripción.', 'No description.')}</div>
+            {channels.length > 0 && <div className="browser-sub-name">{tr('Trae:', 'Includes:')} {channels.join(', ')}</div>}
             <button
               type="button"
               className="pack-gen-go"
               onClick={() => void newProjectFromStoredTemplate(t.id)}
             >
-              Usar esta plantilla
+              {tr('Usar esta plantilla', 'Use this template')}
             </button>
           </div>
         )}
@@ -1179,34 +1238,36 @@ export function Browser() {
   const templatesSection = (
     <section className="browser-cat">
       <div className="browser-cat-head user-head">
-        <span className="browser-cat-name">Plantillas</span>
+        <span className="browser-cat-name">{tr('Plantillas', 'Templates')}</span>
         <span className="browser-cat-count">{filteredTemplates.length}</span>
         <button
           type="button"
           className="user-folder-add"
-          title="Guardar el proyecto actual como plantilla"
+          title={tr('Guardar el proyecto actual como plantilla', 'Save the current project as a template')}
           onClick={saveCurrentAsTemplate}
         >
           +
         </button>
       </div>
       {filteredTemplates.length === 0 ? (
-        <div className="browser-sub-name">Ninguna plantilla coincide con la búsqueda.</div>
+        <div className="browser-sub-name">{tr('Ninguna plantilla coincide con la búsqueda.', 'No template matches the search.')}</div>
       ) : (
         <>
           {factoryTemplatesVisible.length > 0 && (
             <div className="browser-sub">
-              <div className="browser-sub-name">De fábrica</div>
+              <div className="browser-sub-name">{tr('De fábrica', 'Factory')}</div>
               {factoryTemplatesVisible.map(renderTemplate)}
             </div>
           )}
           {(userTemplatesVisible.length > 0 || templateQuery === '') && (
             <div className="browser-sub">
-              <div className="browser-sub-name">Tuyas</div>
+              <div className="browser-sub-name">{tr('Tuyas', 'Yours')}</div>
               {userTemplatesVisible.length > 0 ? (
                 userTemplatesVisible.map(renderTemplate)
               ) : (
-                <div className="browser-status">Guarda el proyecto actual con el botón + de arriba.</div>
+                <div className="browser-status">
+                  {tr('Guarda el proyecto actual con el botón + de arriba.', 'Save the current project with the + button above.')}
+                </div>
               )}
             </div>
           )}
@@ -1233,7 +1294,7 @@ export function Browser() {
     <div className="browser">
       <div className="browser-head">
         <div className="browser-title">
-          Librería
+          {tr('Librería', 'Library')}
           {lib.status === 'ok' && (
             <span className="browser-pack">
               {lib.manifest.pack} · {lib.manifest.entries.length}
@@ -1247,8 +1308,8 @@ export function Browser() {
             <input
               type="search"
               className="browser-search"
-              aria-label="Buscar sonidos por nombre, tag, grupo o pack"
-              placeholder="Buscar sonido o tag"
+              aria-label={tr('Buscar sonidos por nombre, tag, grupo o pack', 'Search sounds by name, tag, group or pack')}
+              placeholder={tr('Buscar sonido o tag', 'Search sound or tag')}
               value={filters.query}
               onChange={(e) => patchFilters({ query: e.target.value })}
               spellCheck={false}
@@ -1271,9 +1332,9 @@ export function Browser() {
             className={panelOpen ? 'browser-fbtn open' : 'browser-fbtn'}
             onClick={() => setPanelOpen((o) => !o)}
             aria-expanded={panelOpen}
-            title="Filtros por categoría, género, tonalidad y BPM"
+            title={tr('Filtros por categoría, género, tonalidad y BPM', 'Filters by category, genre, key and BPM')}
           >
-            Filtros
+            {tr('Filtros', 'Filters')}
             {activeCount > 0 && <span className="browser-fbadge">{activeCount}</span>}
           </button>
 
@@ -1281,10 +1342,10 @@ export function Browser() {
             className="browser-view"
             value={viewValue}
             onChange={(e) => onViewChange(e.target.value)}
-            title="Vista: toda la librería, favoritos o una colección"
+            title={tr('Vista: toda la librería, favoritos o una colección', 'View: whole library, favorites or a collection')}
           >
-            <option value="">Todo</option>
-            <option value="@fav">★ Favoritos ({favorites.size})</option>
+            <option value="">{tr('Todo', 'All')}</option>
+            <option value="@fav">★ {tr('Favoritos', 'Favorites')} ({favorites.size})</option>
             {Object.keys(collections)
               .sort((a, b) => a.localeCompare(b))
               .map((name) => (
@@ -1299,23 +1360,26 @@ export function Browser() {
             className={filters.fitsProject ? 'browser-fbtn open' : 'browser-fbtn'}
             aria-pressed={filters.fitsProject}
             onClick={() => patchFilters({ fitsProject: !filters.fitsProject })}
-            title="Solo los sonidos con BPM y tonalidad compatibles con el proyecto"
+            title={tr(
+              'Solo los sonidos con BPM y tonalidad compatibles con el proyecto',
+              'Only sounds with BPM and key compatible with the project',
+            )}
           >
-            Cuadra con el proyecto
+            {tr('Cuadra con el proyecto', 'Fits the project')}
           </button>
 
           <span className="browser-count">{resultCount}</span>
 
           {filtering && (
-            <button type="button" className="browser-clear" onClick={clearFilters} title="Quitar todos los filtros">
-              Limpiar
+            <button type="button" className="browser-clear" onClick={clearFilters} title={tr('Quitar todos los filtros', 'Clear all filters')}>
+              {tr('Limpiar', 'Clear')}
             </button>
           )}
         </div>
 
         <div className="browser-filter-row browser-drop-row">
           <label className="browser-flabel" htmlFor="browser-match-on-drop">
-            Al soltar audio
+            {tr('Al soltar audio', 'On audio drop')}
           </label>
           <select
             id="browser-match-on-drop"
@@ -1335,21 +1399,21 @@ export function Browser() {
         {panelOpen && (
           <div className="browser-filters">
             <FilterChips
-              label="Categoría"
+              label={tr('Categoría', 'Category')}
               values={facets.categories}
               selected={filters.categories}
               labelOf={(c) => CATEGORY_LABELS[c]}
               onToggle={(c) => patchFilters({ categories: toggleIn(filters.categories, c) })}
             />
             <FilterChips
-              label="Género / tag"
+              label={tr('Género / tag', 'Genre / tag')}
               values={facets.tags.slice(0, 40)}
               selected={filters.tags}
               onToggle={(t) => patchFilters({ tags: toggleIn(filters.tags, t) })}
             />
             {facets.keys.length > 0 && (
               <FilterChips
-                label="Tonalidad"
+                label={tr('Tonalidad', 'Key')}
                 values={facets.keys}
                 selected={filters.keys}
                 labelOf={keyTagLabel}
@@ -1420,11 +1484,11 @@ export function Browser() {
 
       {filters.collection !== null && (
         <div className="browser-status browser-collection-bar">
-          <span>Colección «{filters.collection}»</span>
+          <span>{tr(`Colección «${filters.collection}»`, `Collection “${filters.collection}”`)}</span>
           <button
             type="button"
             className="user-folder-del"
-            title="Borrar esta colección"
+            title={tr('Borrar esta colección', 'Delete this collection')}
             onClick={() => {
               deleteCollection(filters.collection!);
               patchFilters({ collection: null });
@@ -1438,12 +1502,15 @@ export function Browser() {
       {pruned.ids.size > 1 && (
         <div className="browser-status browser-collection-bar">
           <span>
-            {pruned.ids.size} marcados — arrástralos juntos al keymap, al rack o a la playlist
+            {tr(
+              `${pruned.ids.size} marcados — arrástralos juntos al keymap, al rack o a la playlist`,
+              `${pruned.ids.size} selected — drag them together to the keymap, the rack or the playlist`,
+            )}
           </span>
           <button
             type="button"
             className="user-folder-del"
-            title="Quitar la marca"
+            title={tr('Quitar la marca', 'Clear selection')}
             onClick={() => setSelection(EMPTY_SELECTION)}
           >
             ✕
@@ -1452,7 +1519,12 @@ export function Browser() {
       )}
 
       {analizando > 0 && (
-        <div className="browser-status">Analizando {analizando} archivo(s): BPM y tonalidad…</div>
+        <div className="browser-status">
+          {tr(
+            `Analizando ${analizando} archivo(s): BPM y tonalidad…`,
+            `Analyzing ${analizando} file(s): BPM and key…`,
+          )}
+        </div>
       )}
       {status !== null && <div className="browser-status">{status}</div>}
 
@@ -1520,8 +1592,8 @@ function CollectionMenu({ entry, onClose }: { entry: SoundEntry; onClose: () => 
     <>
       <div className="browser-menu-veil" onClick={onClose} />
       <div className="browser-menu" role="menu">
-        <div className="browser-menu-title">Colecciones de «{entry.name}»</div>
-        {names.length === 0 && <div className="browser-menu-empty">Aún no tienes colecciones.</div>}
+        <div className="browser-menu-title">{tr(`Colecciones de «${entry.name}»`, `Collections for “${entry.name}”`)}</div>
+        {names.length === 0 && <div className="browser-menu-empty">{tr('Aún no tienes colecciones.', "You don't have any collections yet.")}</div>}
         {names.map((name) => {
           const dentro = (collections[name] ?? []).includes(entry.id);
           return (
@@ -1540,7 +1612,7 @@ function CollectionMenu({ entry, onClose }: { entry: SoundEntry; onClose: () => 
           <input
             className="browser-search"
             autoFocus
-            placeholder="Nueva colección…"
+            placeholder={tr('Nueva colección…', 'New collection…')}
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
             onKeyDown={(e) => {
@@ -1549,7 +1621,7 @@ function CollectionMenu({ entry, onClose }: { entry: SoundEntry; onClose: () => 
             }}
           />
           <button type="button" className="browser-fbtn" onClick={crear}>
-            Crear
+            {tr('Crear', 'Create')}
           </button>
         </div>
       </div>

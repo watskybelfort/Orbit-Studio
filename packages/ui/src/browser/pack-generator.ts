@@ -12,6 +12,7 @@
  * que aprender nada nuevo para enseñarlos.
  */
 
+import { tr } from '@orbit/core';
 import { encodeWav, renderProject } from '@orbit/engine';
 import {
   loadManifest,
@@ -169,7 +170,7 @@ export async function renderPackPlan(
   opts: GeneratePackOptions = {},
 ): Promise<GeneratedPack> {
   const api = window.orbit;
-  if (!api) throw new Error('Los packs se generan dentro de la app de escritorio');
+  if (!api) throw new Error(tr('Los packs se generan dentro de la app de escritorio', 'Packs are generated inside the desktop app'));
 
   const slug = freeSlug(plan.slug, opts.taken ?? []);
   const files: { path: string; data: Uint8Array }[] = [];
@@ -188,7 +189,7 @@ export async function renderPackPlan(
       tailSeconds: spec.tail,
     });
     if (!normalize(result.left, result.right)) {
-      throw new Error(`"${spec.name}" salió en silencio`);
+      throw new Error(tr(`"${spec.name}" salió en silencio`, `"${spec.name}" came out silent`));
     }
     // Un loop se corta en el beat; un one-shot, donde deja de oírse.
     const [left, right] =

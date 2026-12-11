@@ -13,6 +13,7 @@ import {
   newId,
   normalizeKeymap,
   spreadKeymapRanges,
+  tr,
   MAX_KEYMAP_ZONES,
   type AutoMapOptions,
   type Clip,
@@ -109,7 +110,12 @@ const LOAD_LIMIT = 4;
 /** Cancelación explícita: el bridge no debe anunciar inserciones que no ocurrieron. */
 export class SoundLoadCancelledError extends Error {
   constructor() {
-    super('La carga de sonidos se canceló porque cambiaste de proyecto.');
+    super(
+      tr(
+        'La carga de sonidos se canceló porque cambiaste de proyecto.',
+        'Sound loading was cancelled because you switched projects.',
+      ),
+    );
     this.name = 'SoundLoadCancelledError';
   }
 }
@@ -136,7 +142,7 @@ export async function runSoundLoadAction(
     await action(session.check);
   } catch (error) {
     if (session.isCurrent() && !(error instanceof SoundLoadCancelledError)) {
-      onError(error instanceof Error ? error.message : 'No se pudieron cargar los sonidos.');
+      onError(error instanceof Error ? error.message : tr('No se pudieron cargar los sonidos.', "Couldn't load the sounds."));
     }
   }
 }
@@ -178,7 +184,7 @@ export async function mapLimited<T, R>(
  */
 async function readEntryFile(entry: SoundEntry, file: string): Promise<ArrayBuffer> {
   const api = window.orbit;
-  if (!api) throw new Error('Librería no disponible fuera de Electron');
+  if (!api) throw new Error(tr('Librería no disponible fuera de Electron', 'Library unavailable outside Electron'));
   if (entry.id.startsWith('user:')) return api.folder.read(file);
   if (entry.id.startsWith('pack:')) return api.pack.read(file);
   // Lo importado del Explorador vive en la carpeta de la app, con las tomas y
@@ -587,8 +593,8 @@ export async function addSamplerChannels(
     const label =
       options.label ??
       (entries.length === 1
-        ? `Añadir sampler "${entries[0]!.name}"`
-        : `Añadir ${entries.length} samplers`);
+        ? tr(`Añadir sampler "${entries[0]!.name}"`, `Add sampler "${entries[0]!.name}"`)
+        : tr(`Añadir ${entries.length} samplers`, `Add ${entries.length} samplers`));
     const currentCommands = commands.filter(keepNewRegistration);
     store.dispatch(
       currentCommands.length === 1 ? currentCommands[0]! : { type: 'batch', label, commands: currentCommands },
@@ -619,7 +625,7 @@ export async function addKeymapZones(
     const commands: Command[] = await registerCommands(loaded, session);
     session.check();
     const current = store.project.channels[channelId];
-    if (!current) throw new Error('El canal de destino ya no existe.');
+    if (!current) throw new Error(tr('El canal de destino ya no existe.', 'The target channel no longer exists.'));
 
     // Lo que el pack YA SABE no se adivina. Un instrumento del manifest trae la
     // nota de cada grabación escrita; leerla del nombre del archivo sería
@@ -662,7 +668,7 @@ export async function addKeymapZones(
     });
 
     const added = zones.length - dropped;
-    const label = `${current.name}: ${added} muestra(s) al keymap`;
+    const label = tr(`${current.name}: ${added} muestra(s) al keymap`, `${current.name}: ${added} sample(s) to the keymap`);
     const currentCommands = commands.filter(keepNewRegistration);
     store.dispatch(
       currentCommands.length === 1 ? currentCommands[0]! : { type: 'batch', label, commands: currentCommands },
@@ -697,20 +703,34 @@ const MAX_LISTED = 4;
 export function describeKeymapDrop(result: KeymapDropResult): string {
   const parts: string[] = [];
   if (result.added > 0) {
-    parts.push(`${result.added} muestra${result.added === 1 ? '' : 's'} al keymap.`);
+    parts.push(
+      tr(
+        `${result.added} muestra${result.added === 1 ? '' : 's'} al keymap.`,
+        `${result.added} sample${result.added === 1 ? '' : 's'} to the keymap.`,
+      ),
+    );
   }
   if (result.unreadable.length > 0) {
     const shown = result.unreadable.slice(0, MAX_LISTED).join(', ');
     const rest = result.unreadable.length - MAX_LISTED;
     parts.push(
-      `No he sabido leer la nota de ${result.unreadable.length}: ${shown}` +
-        `${rest > 0 ? ` y ${rest} más` : ''}. Ponlas a mano abajo.`,
+      tr(
+        `No he sabido leer la nota de ${result.unreadable.length}: ${shown}` +
+          `${rest > 0 ? ` y ${rest} más` : ''}. Ponlas a mano abajo.`,
+        `Couldn't read the note of ${result.unreadable.length}: ${shown}` +
+          `${rest > 0 ? ` and ${rest} more` : ''}. Set them by hand below.`,
+      ),
     );
   }
   if (result.dropped > 0) {
-    parts.push(`${result.dropped} no cabían: el keymap admite ${MAX_KEYMAP_ZONES} zonas.`);
+    parts.push(
+      tr(
+        `${result.dropped} no cabían: el keymap admite ${MAX_KEYMAP_ZONES} zonas.`,
+        `${result.dropped} didn't fit: the keymap holds ${MAX_KEYMAP_ZONES} zones.`,
+      ),
+    );
   }
-  return parts.length > 0 ? parts.join(' ') : 'No ha entrado ninguna muestra.';
+  return parts.length > 0 ? parts.join(' ') : tr('No ha entrado ninguna muestra.', 'No samples went in.');
 }
 
 /**
@@ -737,7 +757,7 @@ export async function addAudioClips(
     (c): c is Extract<Command, { type: 'addPlaylistTrack' }> => c.type === 'addPlaylistTrack' && c.track.id === trackId,
   )?.track;
   const target = store.project.playlistTracks[trackId] ?? pendingTrack;
-  if (!target) throw new Error('La pista de destino ya no existe.');
+  if (!target) throw new Error(tr('La pista de destino ya no existe.', 'The target track no longer exists.'));
   const arrangementId = target.arrangementId;
   const session = soundLoadSession();
   const placed = await withLoadedSounds(entries, async (loaded, loadSession) => {
@@ -752,7 +772,7 @@ export async function addAudioClips(
     }
     const current = store.project.playlistTracks[trackId] ?? pendingTrack;
     if (!current || current.arrangementId !== arrangementId || !store.project.arrangements[arrangementId]) {
-      throw new Error('La pista o el arreglo de destino ya no existe.');
+      throw new Error(tr('La pista o el arreglo de destino ya no existe.', 'The target track or arrangement no longer exists.'));
     }
     const tempo = store.project.tempo;
 
@@ -779,8 +799,8 @@ export async function addAudioClips(
 
     const label =
       entries.length === 1
-        ? `Colocar audio "${entries[0]!.name}"`
-        : `Colocar ${entries.length} audios`;
+        ? tr(`Colocar audio "${entries[0]!.name}"`, `Place audio "${entries[0]!.name}"`)
+        : tr(`Colocar ${entries.length} audios`, `Place ${entries.length} audio clips`);
     commands.push({ type: 'addClips', clips });
     const currentCommands = [...setup, ...commands.filter(keepNewRegistration)];
     store.dispatch(
@@ -925,8 +945,8 @@ export function collectSessionSamples(): void {
     }));
     const label =
       releasable.length === 1
-        ? 'Liberar sample sin uso'
-        : `Liberar ${releasable.length} samples sin uso`;
+        ? tr('Liberar sample sin uso', 'Free unused sample')
+        : tr(`Liberar ${releasable.length} samples sin uso`, `Free ${releasable.length} unused samples`);
     store.dispatch(
       commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
       { label, origin: 'gc' },

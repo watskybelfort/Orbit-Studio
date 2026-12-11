@@ -22,6 +22,7 @@
  * que mañana no esté.
  */
 
+import { tr } from '@orbit/core';
 import type { SoundEntry } from '@orbit/sound-library';
 import { sha1Hex } from './sound-actions';
 
@@ -84,13 +85,15 @@ export function stemOf(name: string): string {
  */
 export function rejectionReason(file: { name: string; size: number }): string | null {
   const ext = extensionOf(file.name);
-  if (ext === '') return 'sin extensión: no se sabe qué es';
+  if (ext === '') return tr('sin extensión: no se sabe qué es', 'no extension: unknown file type');
   if (!(DROPPABLE_EXTENSIONS as readonly string[]).includes(ext)) {
-    return `${ext} no es audio que Orbit sepa abrir`;
+    return tr(`${ext} no es audio que Orbit sepa abrir`, `${ext} isn't audio Orbit can open`);
   }
-  if (file.size === 0) return 'está vacío';
+  if (file.size === 0) return tr('está vacío', 'is empty');
   if (file.size > MAX_DROPPED_BYTES) {
-    return `pesa ${(file.size / 1024 / 1024).toFixed(0)} MB (el tope son ${MAX_DROPPED_BYTES / 1024 / 1024})`;
+    const mb = (file.size / 1024 / 1024).toFixed(0);
+    const cap = MAX_DROPPED_BYTES / 1024 / 1024;
+    return tr(`pesa ${mb} MB (el tope son ${cap})`, `weighs ${mb} MB (the limit is ${cap})`);
   }
   return null;
 }
@@ -136,7 +139,7 @@ export function triageDrop(dt: DataTransfer): DropTriage {
     }
     if (!file) continue;
     if (accepted.length >= MAX_DROPPED_FILES) {
-      rejected.push({ name: file.name, reason: `pasa del tope de ${MAX_DROPPED_FILES}` });
+      rejected.push({ name: file.name, reason: tr(`pasa del tope de ${MAX_DROPPED_FILES}`, `over the ${MAX_DROPPED_FILES}-file limit`) });
       continue;
     }
     const motivo = rejectionReason(file);
@@ -184,7 +187,7 @@ export interface ImportResult {
  */
 export async function importDroppedAudio(files: readonly File[]): Promise<ImportResult> {
   const api = window.orbit;
-  if (!api) throw new Error('Importar archivos solo funciona dentro de Electron');
+  if (!api) throw new Error(tr('Importar archivos solo funciona dentro de Electron', 'Importing files only works inside Electron'));
   const entries: SoundEntry[] = [];
   const failed: RejectedFile[] = [];
 
@@ -192,7 +195,7 @@ export async function importDroppedAudio(files: readonly File[]): Promise<Import
     try {
       const bytes = await file.arrayBuffer();
       const hash = await sha1Hex(bytes);
-      if (hash === null) throw new Error('sin WebCrypto para identificar el archivo');
+      if (hash === null) throw new Error(tr('sin WebCrypto para identificar el archivo', 'no WebCrypto to identify the file'));
       const stored = storedNameFor(hash, extensionOf(file.name));
       // El main sanea el nombre y devuelve el que usó de verdad: se guarda ese,
       // no el que se pidió, o la ruta del proyecto apuntaría a donde no es.
@@ -212,7 +215,7 @@ export async function importDroppedAudio(files: readonly File[]): Promise<Import
         durationSec: 0,
       });
     } catch (err) {
-      failed.push({ name: file.name, reason: err instanceof Error ? err.message : 'no se pudo leer' });
+      failed.push({ name: file.name, reason: err instanceof Error ? err.message : tr('no se pudo leer', "couldn't be read") });
     }
   }
 
@@ -246,8 +249,14 @@ export function describeTriage(triage: DropTriage, failed: readonly RejectedFile
     // indexa entera, se busca y no se duplica en el disco de nadie.
     avisos.push(
       triage.folders === 1
-        ? 'Una carpeta no entra soltándola: añádela en el Browser → Añadir carpeta'
-        : `${triage.folders} carpetas no entran soltándolas: añádelas en el Browser → Añadir carpeta`,
+        ? tr(
+            'Una carpeta no entra soltándola: añádela en el Browser → Añadir carpeta',
+            "A folder can't be dropped in: add it in the Browser → Add folder",
+          )
+        : tr(
+            `${triage.folders} carpetas no entran soltándolas: añádelas en el Browser → Añadir carpeta`,
+            `${triage.folders} folders can't be dropped in: add them in the Browser → Add folder`,
+          ),
     );
   }
   for (const r of [...triage.rejected, ...failed]) avisos.push(`${r.name}: ${r.reason}`);

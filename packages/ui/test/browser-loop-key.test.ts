@@ -71,7 +71,7 @@ describe('doble clic: loop a la Playlist, one-shot al Channel Rack', () => {
     const src = readSource('browser/Browser.tsx');
     expect(src).toMatch(/if \(isLoopEntry\(entry\)\) \{\s*await toPlaylist\(\);/);
     expect(src).toContain("añadido al $" + "{windowName('channelRack')}");
-    expect(src).toContain("label: `Llevar a la $" + "{windowName('playlist')}`");
+    expect(src).toContain("label: tr(`Llevar a la $" + "{windowName('playlist')}`");
     const actions = readSource('browser/sound-actions.ts');
     // Misma tubería que soltar en la Playlist (cuadre incluido) y un solo deshacer.
     expect(actions).toContain('await addAudioClips([entry], plan.trackId, plan.startBeat, plan.setup)');

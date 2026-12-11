@@ -6,11 +6,12 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { getLocale, tr } from '@orbit/core';
 import { setClaudeRequest, useClaudeStore } from '../state/claude';
 import './claude.css';
 
 function formatTime(at: number): string {
-  return new Date(at).toLocaleTimeString('es', { hour12: false });
+  return new Date(at).toLocaleTimeString(getLocale(), { hour12: false });
 }
 
 export function ClaudePanel() {
@@ -39,23 +40,32 @@ export function ClaudePanel() {
         <span className={`claude-dot${connected ? ' on' : ''}`} />
         <span className="claude-status-text">
           {!available
-            ? 'Puente no disponible (fuera de Electron)'
+            ? tr('Puente no disponible (fuera de Electron)', 'Bridge unavailable (outside Electron)')
             : connected
-              ? 'Claude Code conectado'
-              : 'Esperando conexión…'}
+              ? tr('Claude Code conectado', 'Claude Code connected')
+              : tr('Esperando conexión…', 'Waiting for connection…')}
         </span>
       </div>
 
       {entries.length === 0 ? (
         <div className="claude-hint">
+          {getLocale() === 'en' ? (
+            <p>
+              Open <strong>Claude Code</strong> in the project folder: the Orbit
+              Studio MCP server is already declared in <code>.mcp.json</code>.
+            </p>
+          ) : (
+            <p>
+              Abre <strong>Claude Code</strong> en la carpeta del proyecto: el
+              servidor MCP de Orbit Studio ya está declarado en{' '}
+              <code>.mcp.json</code>.
+            </p>
+          )}
           <p>
-            Abre <strong>Claude Code</strong> en la carpeta del proyecto: el
-            servidor MCP de Orbit Studio ya está declarado en{' '}
-            <code>.mcp.json</code>.
-          </p>
-          <p>
-            Pídele un beat, una mezcla o correcciones — cada acción aparecerá
-            aquí y en el proyecto en tiempo real, y siempre podrás deshacerla.
+            {tr(
+              'Pídele un beat, una mezcla o correcciones — cada acción aparecerá aquí y en el proyecto en tiempo real, y siempre podrás deshacerla.',
+              'Ask it for a beat, a mix or fixes — every action shows up here and in the project in real time, and you can always undo it.',
+            )}
           </p>
         </div>
       ) : (
@@ -80,7 +90,7 @@ export function ClaudePanel() {
       <div className="claude-ask">
         {pendingRequest && (
           <div className="claude-pending" title={pendingRequest}>
-            Petición pendiente: {pendingRequest}
+            {tr('Petición pendiente:', 'Pending request:')} {pendingRequest}
             <button className="claude-pending-clear" onClick={() => setClaudeRequest(null)}>
               ✕
             </button>
@@ -89,7 +99,10 @@ export function ClaudePanel() {
         <div className="claude-ask-row">
           <input
             className="claude-ask-input"
-            placeholder="Pídele algo a Claude (p. ej. súbeme la voz en el drop)"
+            placeholder={tr(
+              'Pídele algo a Claude (p. ej. súbeme la voz en el drop)',
+              'Ask Claude something (e.g. turn the vocal up in the drop)',
+            )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -97,11 +110,14 @@ export function ClaudePanel() {
             }}
           />
           <button className="claude-ask-send" disabled={draft.trim() === ''} onClick={submit}>
-            Dejar
+            {tr('Dejar', 'Leave')}
           </button>
         </div>
         <p className="claude-ask-note">
-          La petición viaja con el proyecto la próxima vez que Claude lo lea.
+          {tr(
+            'La petición viaja con el proyecto la próxima vez que Claude lo lea.',
+            'The request travels with the project the next time Claude reads it.',
+          )}
         </p>
       </div>
     </div>

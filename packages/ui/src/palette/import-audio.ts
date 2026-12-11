@@ -13,6 +13,7 @@
  * Dónde cae lo decide `planBeatImport`, puro y con tests.
  */
 
+import { tr } from '@orbit/core';
 import { store } from '../state/app';
 import { notifyBanner } from '../state/bounce';
 import { useUiStore } from '../state/ui';
@@ -47,7 +48,7 @@ function triageFiles(files: readonly File[]): DropTriage {
   const rejected: { name: string; reason: string }[] = [];
   for (const file of files) {
     if (accepted.length >= MAX_DROPPED_FILES) {
-      rejected.push({ name: file.name, reason: `pasa del tope de ${MAX_DROPPED_FILES}` });
+      rejected.push({ name: file.name, reason: tr(`pasa del tope de ${MAX_DROPPED_FILES}`, `over the ${MAX_DROPPED_FILES}-file limit`) });
       continue;
     }
     const reason = rejectionReason(file);
@@ -64,13 +65,17 @@ function triageFiles(files: readonly File[]): DropTriage {
  */
 export async function importAudioToPlaylist(): Promise<void> {
   if (!window.orbit) {
-    notifyBanner('Importar audio requiere la app de escritorio.');
+    notifyBanner(tr('Importar audio requiere la app de escritorio.', 'Importing audio requires the desktop app.'));
     return;
   }
   const files = await pickAudioFiles();
   if (files.length === 0) return;
   const triage = triageFiles(files);
-  if (triage.accepted.length > 0) notifyBanner(`Importando ${triage.accepted.length} archivo(s)…`);
+  if (triage.accepted.length > 0) {
+    notifyBanner(
+      tr(`Importando ${triage.accepted.length} archivo(s)…`, `Importing ${triage.accepted.length} file(s)…`),
+    );
+  }
 
   await runSoundLoadAction(async (check) => {
     const { entries, avisos } = await importTriaged(triage);
@@ -86,7 +91,7 @@ export async function importAudioToPlaylist(): Promise<void> {
       check();
       useUiStore.getState().openWindow('playlist');
     }
-    const hecho = entries.length > 0 ? `${entries.length} audio(s) en la Playlist` : '';
+    const hecho = entries.length > 0 ? tr(`${entries.length} audio(s) en la Playlist`, `${entries.length} audio file(s) in the Playlist`) : '';
     const dicho = [hecho, ...avisos].filter(Boolean).join(' · ');
     if (dicho) notifyBanner(dicho);
   }, notifyBanner);
