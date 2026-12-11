@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { describeDiff } from '@orbit/core';
+import { describeDiff, getLocale, tr } from '@orbit/core';
 import {
   closeCompare,
   openVersionDiff,
@@ -48,25 +48,30 @@ export function VersionList() {
   return (
     <section className="ver">
       <div className="ver-head">
-        <span className="ver-title">Versiones guardadas</span>
+        <span className="ver-title">{tr('Versiones guardadas', 'Saved versions')}</span>
         <input
           className="ver-input"
           value={label}
-          placeholder="Nombre (p. ej. antes del drop)"
+          placeholder={tr('Nombre (p. ej. antes del drop)', 'Name (e.g. before the drop)')}
           onChange={(e) => setLabel(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') save();
           }}
         />
-        <button className="ver-btn" disabled={busy} onClick={save} title="Guarda el proyecto tal y como está ahora">
-          Guardar
+        <button
+          className="ver-btn"
+          disabled={busy}
+          onClick={save}
+          title={tr('Guarda el proyecto tal y como está ahora', 'Saves the project exactly as it is now')}
+        >
+          {tr('Guardar', 'Save')}
         </button>
       </div>
 
       {entries.length > 0 && (
         <div className="ver-compare">
           <div className="ver-compare-pick">
-            <span className="ver-compare-label">Comparar</span>
+            <span className="ver-compare-label">{tr('Comparar', 'Compare')}</span>
             <select
               className="ver-select"
               value={compareFrom}
@@ -76,7 +81,7 @@ export function VersionList() {
             </select>
             <button
               className="ver-btn small"
-              title="Dar la vuelta a la comparación"
+              title={tr('Dar la vuelta a la comparación', 'Swap the comparison')}
               onClick={swapCompare}
             >
               ⇄
@@ -89,7 +94,7 @@ export function VersionList() {
               {sides(entries)}
             </select>
             <button className="ver-btn" disabled={busy} onClick={() => void runCompare()}>
-              Ver cambios
+              {tr('Ver cambios', 'Show changes')}
             </button>
           </div>
 
@@ -97,7 +102,7 @@ export function VersionList() {
             <div className="ver-diff">
               <div className="ver-diff-sum">
                 {compareTitle(compare.from, compare.to)} · {summarize(compare.diff)}
-                <button className="ver-btn small" onClick={closeCompare} title="Cerrar">
+                <button className="ver-btn small" onClick={closeCompare} title={tr('Cerrar', 'Close')}>
                   ✕
                 </button>
               </div>
@@ -110,7 +115,9 @@ export function VersionList() {
                 </div>
               ))}
               {describeDiff(compare.diff).length === 0 && (
-                <div className="ver-diff-line">No hay ni una diferencia entre esas dos.</div>
+                <div className="ver-diff-line">
+                  {tr('No hay ni una diferencia entre esas dos.', 'Those two are identical.')}
+                </div>
               )}
             </div>
           )}
@@ -119,9 +126,10 @@ export function VersionList() {
 
       {entries.length === 0 && (
         <p className="ver-empty">
-          Aún no hay ninguna. Se guarda una sola cada vez que guardas el proyecto
-          (Ctrl+S) y las que pidas aquí; luego podrás ver qué cambió desde
-          entonces —en notas, canales y faders— y volver si hace falta.
+          {tr(
+            'Aún no hay ninguna. Se guarda una sola cada vez que guardas el proyecto (Ctrl+S) y las que pidas aquí; luego podrás ver qué cambió desde entonces —en notas, canales y faders— y volver si hace falta.',
+            'None yet. One is saved every time you save the project (Ctrl+S), plus any you ask for here; later you can see what changed since then —notes, channels and faders— and go back if needed.',
+          )}
         </p>
       )}
 
@@ -131,7 +139,7 @@ export function VersionList() {
           <div key={entry.file} className={`ver-row${open ? ' open' : ''}`}>
             <button
               className="ver-main"
-              title="Ver qué ha cambiado desde esta versión"
+              title={tr('Ver qué ha cambiado desde esta versión', 'See what changed since this version')}
               onClick={() => void openVersionDiff(entry.file)}
             >
               <span className="ver-caret">{open ? '▾' : '▸'}</span>
@@ -140,15 +148,18 @@ export function VersionList() {
             </button>
             <button
               className="ver-btn small"
-              title="Volver a esta versión (se guarda antes la de ahora)"
+              title={tr(
+                'Volver a esta versión (se guarda antes la de ahora)',
+                'Go back to this version (the current one is saved first)',
+              )}
               disabled={busy}
               onClick={() => void restoreVersion(entry.file)}
             >
-              Restaurar
+              {tr('Restaurar', 'Restore')}
             </button>
             <button
               className="ver-btn small"
-              title="Borrar esta versión"
+              title={tr('Borrar esta versión', 'Delete this version')}
               onClick={() => void removeVersion(entry.file)}
             >
               ✕
@@ -163,7 +174,9 @@ export function VersionList() {
                   </div>
                 ))}
                 {describeDiff(diff).length === 0 && (
-                  <div className="ver-diff-line">Nada ha cambiado desde entonces.</div>
+                  <div className="ver-diff-line">
+                    {tr('Nada ha cambiado desde entonces.', 'Nothing has changed since then.')}
+                  </div>
                 )}
               </div>
             )}
@@ -182,7 +195,7 @@ export function VersionList() {
 function sides(entries: { file: string; label: string; at: number }[]) {
   return [
     <option key="__now" value={CURRENT_KEY}>
-      El proyecto de ahora
+      {tr('El proyecto de ahora', 'The current project')}
     </option>,
     ...[...entries]
       .sort((a, b) => b.at - a.at)
@@ -202,9 +215,10 @@ function when(at: number): string {
     date.getFullYear() === today.getFullYear() &&
     date.getMonth() === today.getMonth() &&
     date.getDate() === today.getDate();
+  const locale = getLocale() === 'en' ? 'en-GB' : 'es-ES';
   return sameDay
-    ? date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false })
-    : date.toLocaleString('es-ES', {
+    ? date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
+    : date.toLocaleString(locale, {
         day: '2-digit',
         month: '2-digit',
         hour: '2-digit',

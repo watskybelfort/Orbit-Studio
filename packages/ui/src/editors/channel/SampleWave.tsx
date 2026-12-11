@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SampleRef } from '@orbit/core';
+import { tr, type SampleRef } from '@orbit/core';
 import { PEAK_COLS as COLS, peaksOf, type Peaks } from '../../state/sample-peaks';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
@@ -101,7 +101,13 @@ export function SampleWave({
     if (!peaks) {
       ctx.fillStyle = col('--text-dim');
       ctx.font = `11px ${css.fontFamily}`;
-      ctx.fillText(failed ? 'Sin forma de onda para este sample.' : 'Cargando forma de onda…', 12, h / 2);
+      ctx.fillText(
+        failed
+          ? tr('Sin forma de onda para este sample.', 'No waveform for this sample.')
+          : tr('Cargando forma de onda…', 'Loading waveform…'),
+        12,
+        h / 2,
+      );
       return;
     }
 
@@ -272,8 +278,11 @@ export function SampleWave({
       />
       <span className="chan-wave-hint">
         {sliceMode
-          ? 'Arrastra un corte para moverlo · doble clic añade · derecho quita'
-          : 'Arrastra las marcas para recortar el sonido'}
+          ? tr(
+              'Arrastra un corte para moverlo · doble clic añade · derecho quita',
+              'Drag a cut to move it · double-click adds · right-click removes',
+            )
+          : tr('Arrastra las marcas para recortar el sonido', 'Drag the markers to trim the sound')}
       </span>
     </div>
   );

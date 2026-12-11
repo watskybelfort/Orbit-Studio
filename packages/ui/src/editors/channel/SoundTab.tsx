@@ -20,6 +20,8 @@ import {
   midiNoteName,
   normalizeSlicePoints,
   sliceCount,
+  tr,
+  trCount,
   type Channel,
   type SampleRef,
 } from '@orbit/core';
@@ -47,9 +49,9 @@ const TRIM_KEYS = ['start', 'end', 'fadeIn', 'fadeOut', 'gain', 'reverse', 'pola
 type GrainId = 'pocos' | 'normal' | 'muchos';
 
 const GRAINS: { id: GrainId; label: string; sensitivity: number; minSpacingSec: number }[] = [
-  { id: 'pocos', label: 'Golpes grandes', sensitivity: 0.3, minSpacingSec: 0.09 },
-  { id: 'normal', label: 'Normal', sensitivity: 0.45, minSpacingSec: 0.05 },
-  { id: 'muchos', label: 'Todo detalle', sensitivity: 0.7, minSpacingSec: 0.02 },
+  { id: 'pocos', label: tr('Golpes grandes', 'Big hits'), sensitivity: 0.3, minSpacingSec: 0.09 },
+  { id: 'normal', label: tr('Normal', 'Normal'), sensitivity: 0.45, minSpacingSec: 0.05 },
+  { id: 'muchos', label: tr('Todo detalle', 'Every detail'), sensitivity: 0.7, minSpacingSec: 0.02 },
 ];
 
 export interface SoundTabProps {
@@ -101,7 +103,12 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
     try {
       const bytes = await readSampleBytes(sample.path);
       if (!bytes) {
-        throw new Error('no se pudo leer el archivo; revisa que siga en su sitio');
+        throw new Error(
+          tr(
+            'no se pudo leer el archivo; revisa que siga en su sitio',
+            'the file could not be read; check that it is still where it was',
+          ),
+        );
       }
       const ctx = new OfflineAudioContext(2, 1, 48000);
       let decoded: AudioBuffer;
@@ -110,7 +117,12 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
       } catch {
         // El DOMException del navegador viene en inglés y sin qué hacer; el
         // caso típico es un archivo a medias o con una extensión que no es audio.
-        throw new Error('el archivo no se pudo decodificar como audio; comprueba que no esté dañado');
+        throw new Error(
+          tr(
+            'el archivo no se pudo decodificar como audio; comprueba que no esté dañado',
+            'the file could not be decoded as audio; check that it is not damaged',
+          ),
+        );
       }
       const left = decoded.getChannelData(0);
       const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
@@ -124,10 +136,16 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
       const clean = normalizeSlicePoints(cuts);
       if (!clean) {
         throw new Error(
-          `no se encontró ningún golpe claro con «${preset.label}»; prueba otro ajuste de detalle o corta los trozos a mano`,
+          tr(
+            `no se encontró ningún golpe claro con «${preset.label}»; prueba otro ajuste de detalle o corta los trozos a mano`,
+            `no clear hit found with “${preset.label}”; try another detail setting or cut the slices by hand`,
+          ),
         );
       }
-      setSlicePoints(clean, `${clean.length} trozos por transientes`);
+      setSlicePoints(
+        clean,
+        tr(`${clean.length} trozos por transientes`, `${clean.length} slices by transients`),
+      );
     } catch (err) {
       setDetectError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -152,7 +170,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
       {channel.instrumentPluginId !== undefined && (
         <section className="chan-group">
           <h4 className="chan-group-title">
-            Plugin JS · {plugin?.name ?? channel.instrumentPluginId}
+            {tr('Plugin JS', 'JS plugin')} · {plugin?.name ?? channel.instrumentPluginId}
           </h4>
           {plugin ? (
             <div className="chan-knobs">
@@ -171,8 +189,10 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
             </div>
           ) : (
             <p className="chan-warn">
-              El plugin no está cargado: el canal suena con su motor interno y estas perillas
-              son las de abajo.
+              {tr(
+                'El plugin no está cargado: el canal suena con su motor interno y estas perillas son las de abajo.',
+                'The plugin is not loaded: the channel plays through its built-in engine and these knobs are the ones below.',
+              )}
             </p>
           )}
         </section>
@@ -183,9 +203,10 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
       {isSampler && (
         <section className="chan-group">
           <h4 className="chan-group-title">
-            Recorte y forma
-
-            <span className="chan-group-sub">{sample ? sample.name : 'Sin sample cargado'}</span>
+            {tr('Recorte y forma', 'Trim & shape')}
+            <span className="chan-group-sub">
+              {sample ? sample.name : tr('Sin sample cargado', 'No sample loaded')}
+            </span>
           </h4>
           {sample ? (
             <SampleWave
@@ -200,8 +221,10 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
             />
           ) : (
             <p className="chan-warn">
-              Este canal no tiene sample. Arrastra un sonido del Browser al Channel Rack para
-              cargarlo.
+              {tr(
+                'Este canal no tiene sample. Arrastra un sonido del Browser al Channel Rack para cargarlo.',
+                'This channel has no sample. Drag a sound from the Browser onto the Channel Rack to load it.',
+              )}
             </p>
           )}
           <div className="chan-knobs">
@@ -221,9 +244,9 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
       {isSlicer && (
         <section className="chan-group">
           <h4 className="chan-group-title">
-            Trozos
+            {tr('Trozos', 'Slices')}
             <span className="chan-group-sub">
-              {sample ? sample.name : 'Sin sample cargado'}
+              {sample ? sample.name : tr('Sin sample cargado', 'No sample loaded')}
             </span>
           </h4>
           {sample ? (
@@ -237,22 +260,24 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
                   // El Slicer no recorta: aquí las marcas son los cortes.
                 }}
                 slicePoints={points}
-                onSlicePoints={(next) => setSlicePoints(next, 'mover corte')}
+                onSlicePoints={(next) => setSlicePoints(next, tr('mover corte', 'move cut'))}
               />
               <div className="chan-slice-tools">
                 <button
                   className="chan-slice-btn primary"
                   onClick={() => void cutByTransients()}
                   disabled={detecting}
-                  title="Pone un corte en cada golpe del sample"
+                  title={tr('Pone un corte en cada golpe del sample', 'Puts a cut on every hit in the sample')}
                 >
-                  {detecting ? 'Buscando golpes…' : 'Cortar por transientes'}
+                  {detecting
+                    ? tr('Buscando golpes…', 'Finding hits…')
+                    : tr('Cortar por transientes', 'Slice by transients')}
                 </button>
                 <select
                   className="chan-slice-btn"
                   value={grain}
                   onChange={(e) => setGrain(e.target.value as GrainId)}
-                  title="Cuánto detalle busca el detector"
+                  title={tr('Cuánto detalle busca el detector', 'How much detail the detector looks for')}
                 >
                   {GRAINS.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -265,44 +290,60 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
                   onClick={() =>
                     setSlicePoints(
                       evenSlicePoints(channel.params['slices'] ?? 8),
-                      'trozos iguales',
+                      tr('trozos iguales', 'equal slices'),
                     )
                   }
-                  title="Vuelve al reparto en partes iguales del parámetro Trozos"
+                  title={tr(
+                    'Vuelve al reparto en partes iguales del parámetro Trozos',
+                    'Go back to the equal split set by the Slices parameter',
+                  )}
                 >
-                  En {sliceCount(undefined, channel.params['slices'] ?? 8)} iguales
+                  {tr(
+                    `En ${sliceCount(undefined, channel.params['slices'] ?? 8)} iguales`,
+                    `${sliceCount(undefined, channel.params['slices'] ?? 8)} equal`,
+                  )}
                 </button>
                 {hasOwnCuts && (
                   <button
                     className="chan-slice-btn"
-                    onClick={() => setSlicePoints(undefined, 'quitar cortes propios')}
-                    title="Quita los cortes guardados: manda otra vez el parámetro Trozos"
+                    onClick={() => setSlicePoints(undefined, tr('quitar cortes propios', 'clear custom cuts'))}
+                    title={tr(
+                      'Quita los cortes guardados: manda otra vez el parámetro Trozos',
+                      'Clears the saved cuts: the Slices parameter takes over again',
+                    )}
                   >
-                    Quitar cortes
+                    {tr('Quitar cortes', 'Clear cuts')}
                   </button>
                 )}
                 <span className="chan-group-sub">
-                  {points.length} trozos · {midiNoteName(36)}–{midiNoteName(36 + points.length - 1)}
-                  {hasOwnCuts ? ' · cortes propios' : ' · partes iguales'}
+                  {trCount(points.length, 'trozo', 'trozos', 'slice', 'slices')} · {midiNoteName(36)}–
+                  {midiNoteName(36 + points.length - 1)}
+                  {hasOwnCuts ? tr(' · cortes propios', ' · custom cuts') : tr(' · partes iguales', ' · equal parts')}
                 </span>
               </div>
               {detectError && (
-                <p className="chan-warn">No se pudo trocear: {detectError}.</p>
+                <p className="chan-warn">
+                  {tr('No se pudo trocear:', 'Could not slice:')} {detectError}.
+                </p>
               )}
             </>
           ) : (
             <p className="chan-warn">
-              Este canal no tiene sample. Arrastra un loop del Browser al Channel Rack para
-              trocearlo.
+              {tr(
+                'Este canal no tiene sample. Arrastra un loop del Browser al Channel Rack para trocearlo.',
+                'This channel has no sample. Drag a loop from the Browser onto the Channel Rack to slice it.',
+              )}
             </p>
           )}
         </section>
       )}
 
       <section className="chan-group">
-        <h4 className="chan-group-title">{isSampler ? 'Reproducción' : 'Instrumento'}</h4>
+        <h4 className="chan-group-title">{isSampler ? tr('Reproducción', 'Playback') : tr('Instrumento', 'Instrument')}</h4>
         {rest.length === 0 ? (
-          <p className="chan-warn">Este instrumento no expone perillas propias.</p>
+          <p className="chan-warn">
+            {tr('Este instrumento no expone perillas propias.', 'This instrument has no knobs of its own.')}
+          </p>
         ) : (
           <div className="chan-knobs">
             {rest.map((spec) => (

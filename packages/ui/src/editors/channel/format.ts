@@ -8,12 +8,13 @@
  */
 
 import { defaultMixerTrackName, gainToDb, type ParamSpec } from '@orbit/core';
+import { channelParamOption } from './param-labels';
 
 /** Valor de un parámetro en sus unidades reales (o la etiqueta del selector). */
 export function formatParam(spec: ParamSpec, v: number): string {
   if (spec.options) {
     const i = Math.min(spec.options.length - 1, Math.max(0, Math.round(v)));
-    return spec.options[i] ?? '';
+    return channelParamOption(spec.options[i] ?? '');
   }
   if (spec.unit === 'Hz') return v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`;
   if (spec.unit === 's') return v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`;

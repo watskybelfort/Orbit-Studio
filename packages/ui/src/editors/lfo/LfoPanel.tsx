@@ -18,6 +18,7 @@ import {
   describeParamRef,
   formatParamRef,
   paramRefNorm,
+  tr,
   type Lfo,
   type LfoShape,
   type Project,
@@ -34,18 +35,18 @@ const RATES: { beats: number; label: string }[] = [
   { beats: 0.5, label: '1/8' },
   { beats: 1, label: '1/4' },
   { beats: 2, label: '1/2' },
-  { beats: 4, label: '1 compás' },
-  { beats: 8, label: '2 compases' },
-  { beats: 16, label: '4 compases' },
-  { beats: 32, label: '8 compases' },
+  { beats: 4, label: tr('1 compás', '1 bar') },
+  { beats: 8, label: tr('2 compases', '2 bars') },
+  { beats: 16, label: tr('4 compases', '4 bars') },
+  { beats: 32, label: tr('8 compases', '8 bars') },
 ];
 
 const SHAPE_LABELS: Record<LfoShape, string> = {
-  sine: 'Seno',
-  triangle: 'Triángulo',
-  saw: 'Sierra',
-  square: 'Cuadrada',
-  random: 'Aleatoria (S&H)',
+  sine: tr('Seno', 'Sine'),
+  triangle: tr('Triángulo', 'Triangle'),
+  saw: tr('Sierra', 'Saw'),
+  square: tr('Cuadrada', 'Square'),
+  random: tr('Aleatoria (S&H)', 'Random (S&H)'),
 };
 
 /** Trazo del ciclo para el mini-dibujo de cada forma (viewBox 0 0 40 16). */
@@ -66,20 +67,24 @@ export function LfoPanel() {
       <div className="lfo-head">
         <span className="lfo-count">
           {lfos.length === 0
-            ? 'Sin LFOs'
-            : `${lfos.length} LFO${lfos.length > 1 ? 's' : ''} en el proyecto`}
+            ? tr('Sin LFOs', 'No LFOs')
+            : tr(
+                `${lfos.length} LFO${lfos.length > 1 ? 's' : ''} en el proyecto`,
+                `${lfos.length} LFO${lfos.length > 1 ? 's' : ''} in the project`,
+              )}
         </span>
         <span className="lfo-hint">
-          Clic derecho en cualquier perilla → <b>Añadir LFO</b>
+          {tr('Clic derecho en cualquier perilla →', 'Right-click any knob →')}{' '}
+          <b>{tr('Añadir LFO', 'Add LFO')}</b>
         </span>
       </div>
 
       {lfos.length === 0 ? (
         <p className="lfo-empty">
-          Un LFO mueve un parámetro sin parar: filtro que respira, pan que se
-          abre, volumen que late. Ábrelo desde la perilla que quieras modular y
-          aparecerá aquí para afinarlo. La velocidad va en beats, así que sigue
-          al tempo, y suena igual en directo que en el export.
+          {tr(
+            'Un LFO mueve un parámetro sin parar: filtro que respira, pan que se abre, volumen que late. Ábrelo desde la perilla que quieras modular y aparecerá aquí para afinarlo. La velocidad va en beats, así que sigue al tempo, y suena igual en directo que en el export.',
+            'An LFO keeps a parameter moving: a breathing filter, an opening pan, a pulsing volume. Start one from the knob you want to modulate and it shows up here to fine-tune. The rate is in beats, so it follows the tempo, and it sounds the same live as in the export.',
+          )}
         </p>
       ) : (
         <div className="lfo-list">
@@ -100,7 +105,7 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
   const base = paramRefNorm(lfo.target, project);
   const range =
     base === null
-      ? 'destino perdido'
+      ? tr('destino perdido', 'missing target')
       : `${formatParamRef(lfo.target, project, clamp01(base - Math.abs(lfo.amount)))} → ${formatParamRef(
           lfo.target,
           project,
@@ -111,9 +116,9 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
     <div className={`lfo-row${lfo.enabled ? '' : ' off'}`}>
       <button
         className={`lfo-led${lfo.enabled ? ' on' : ''}`}
-        title={lfo.enabled ? 'Desactivar este LFO' : 'Activar este LFO'}
+        title={lfo.enabled ? tr('Desactivar este LFO', 'Disable this LFO') : tr('Activar este LFO', 'Enable this LFO')}
         onClick={() =>
-          patch({ enabled: !lfo.enabled }, lfo.enabled ? 'Apagar LFO' : 'Encender LFO')
+          patch({ enabled: !lfo.enabled }, lfo.enabled ? tr('Apagar LFO', 'Turn LFO off') : tr('Encender LFO', 'Turn LFO on'))
         }
       />
 
@@ -121,7 +126,7 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
         <span className="lfo-name" title={describeParamRef(lfo.target, project)}>
           {describeParamRef(lfo.target, project)}
         </span>
-        <span className="lfo-range" title="Recorrido del parámetro con esta profundidad">
+        <span className="lfo-range" title={tr('Recorrido del parámetro con esta profundidad', 'Parameter range at this depth')}>
           {range}
         </span>
       </div>
@@ -131,10 +136,10 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
       </svg>
 
       <label className="lfo-field">
-        Forma
+        {tr('Forma', 'Shape')}
         <select
           value={lfo.shape}
-          onChange={(e) => patch({ shape: e.target.value as LfoShape }, 'Forma del LFO')}
+          onChange={(e) => patch({ shape: e.target.value as LfoShape }, tr('Forma del LFO', 'LFO shape'))}
         >
           {LFO_SHAPES.map((s) => (
             <option key={s} value={s}>
@@ -145,10 +150,10 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
       </label>
 
       <label className="lfo-field">
-        Velocidad
+        {tr('Velocidad', 'Rate')}
         <select
           value={nearestRate(lfo.rateBeats)}
-          onChange={(e) => patch({ rateBeats: Number(e.target.value) }, 'Velocidad del LFO')}
+          onChange={(e) => patch({ rateBeats: Number(e.target.value) }, tr('Velocidad del LFO', 'LFO rate'))}
         >
           {RATES.map((r) => (
             <option key={r.beats} value={r.beats}>
@@ -164,9 +169,9 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
         max={1}
         defaultValue={0.25}
         size={28}
-        label="Cantidad"
+        label={tr('Cantidad', 'Amount')}
         format={(v) => `${Math.round(v * 100)}%`}
-        onChange={(v) => patch({ amount: v }, 'Profundidad del LFO', `lfo:${lfo.id}:amt`)}
+        onChange={(v) => patch({ amount: v }, tr('Profundidad del LFO', 'LFO depth'), `lfo:${lfo.id}:amt`)}
       />
       <Knob
         value={lfo.phase}
@@ -174,12 +179,12 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
         max={1}
         defaultValue={0}
         size={28}
-        label="Fase"
+        label={tr('Fase', 'Phase')}
         format={(v) => `${Math.round(v * 360)}°`}
-        onChange={(v) => patch({ phase: v }, 'Fase del LFO', `lfo:${lfo.id}:phase`)}
+        onChange={(v) => patch({ phase: v }, tr('Fase del LFO', 'LFO phase'), `lfo:${lfo.id}:phase`)}
       />
 
-      <button className="lfo-del" title="Quitar este LFO" onClick={() => removeLfo(lfo.id)}>
+      <button className="lfo-del" title={tr('Quitar este LFO', 'Remove this LFO')} onClick={() => removeLfo(lfo.id)}>
         ✕
       </button>
     </div>

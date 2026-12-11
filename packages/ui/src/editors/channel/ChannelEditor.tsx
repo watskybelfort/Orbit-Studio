@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { INSTRUMENT_LABELS, type Channel } from '@orbit/core';
+import { INSTRUMENT_LABELS, tr, type Channel } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
@@ -32,9 +32,17 @@ import './channel.css';
 type TabId = 'sound' | 'fx' | 'mix';
 
 const TABS: { id: TabId; label: string; title: string }[] = [
-  { id: 'sound', label: 'Sonido', title: 'Las perillas del instrumento y el recorte del sample' },
-  { id: 'fx', label: 'Efectos', title: 'Los cuatro inserts propios de este canal' },
-  { id: 'mix', label: 'Mezcla y ruteo', title: 'Volumen, pan, mute/solo y pista de mixer' },
+  {
+    id: 'sound',
+    label: tr('Sonido', 'Sound'),
+    title: tr('Las perillas del instrumento y el recorte del sample', 'The instrument knobs and the sample trim'),
+  },
+  { id: 'fx', label: tr('Efectos', 'Effects'), title: tr('Los cuatro inserts propios de este canal', 'This channel’s own four inserts') },
+  {
+    id: 'mix',
+    label: tr('Mezcla y ruteo', 'Mix & routing'),
+    title: tr('Volumen, pan, mute/solo y pista de mixer', 'Volume, pan, mute/solo and mixer track'),
+  },
 ];
 
 /** Altura de preview: kick en drums, C5 en el resto (la misma que el rack). */
@@ -60,8 +68,10 @@ export function ChannelEditor() {
   if (!channel) {
     return (
       <div className="panel-placeholder">
-        Doble clic en un canal del Channel Rack para abrir aquí todo lo que se le puede hacer a
-        ese sonido.
+        {tr(
+          'Doble clic en un canal del Channel Rack para abrir aquí todo lo que se le puede hacer a ese sonido.',
+          'Double-click a channel in the Channel Rack to open everything you can do to that sound here.',
+        )}
       </div>
     );
   }
@@ -81,7 +91,7 @@ export function ChannelEditor() {
     if (!name || name === channel.name) return;
     store.dispatch(
       { type: 'patchChannel', channelId: channel.id, patch: { name } },
-      { label: `Renombrar canal a "${name}"` },
+      { label: tr(`Renombrar canal a "${name}"`, `Rename channel to “${name}”`) },
     );
   };
 
@@ -101,7 +111,7 @@ export function ChannelEditor() {
   return (
     <div className="chan" onPointerDown={() => reportActivity(windowName('channelEditor'))}>
       <div className="chan-head">
-        <label className="chan-color" title="Color del canal">
+        <label className="chan-color" title={tr('Color del canal', 'Channel color')}>
           <span className="chan-dot" style={{ background: channel.color }} />
           <input
             type="color"
@@ -109,7 +119,7 @@ export function ChannelEditor() {
             onChange={(e) =>
               store.dispatch(
                 { type: 'patchChannel', channelId: channel.id, patch: { color: e.target.value } },
-                { label: 'Color de canal', mergeKey: `chan:${channel.id}:color` },
+                { label: tr('Color de canal', 'Channel color'), mergeKey: `chan:${channel.id}:color` },
               )
             }
           />
@@ -133,7 +143,7 @@ export function ChannelEditor() {
         ) : (
           <button
             className="chan-name"
-            title="Doble clic para renombrar"
+            title={tr('Doble clic para renombrar', 'Double-click to rename')}
             onDoubleClick={() => setRenaming(true)}
           >
             {channel.name}
@@ -145,7 +155,7 @@ export function ChannelEditor() {
         <div className="chan-head-tools">
           <button
             className="chan-btn"
-            title="Escuchar el canal (mantén pulsado)"
+            title={tr('Escuchar el canal (mantén pulsado)', 'Preview the channel (hold down)')}
             onPointerDown={(e) => {
               if (e.button === 0) preview(true);
             }}
@@ -153,12 +163,15 @@ export function ChannelEditor() {
             onPointerLeave={() => preview(false)}
             onPointerCancel={() => preview(false)}
           >
-            ▶ Escuchar
+            ▶ {tr('Escuchar', 'Preview')}
           </button>
           {presetWindow && (
             <button
               className="chan-btn"
-              title={`Elegir un preajuste (preset) en ${windowName(presetWindow)}`}
+              title={tr(
+                `Elegir un preajuste (preset) en ${windowName(presetWindow)}`,
+                `Pick a preset in ${windowName(presetWindow)}`,
+              )}
               onClick={() => {
                 useUiStore.setState(
                   channel.kind === 'nova'
@@ -168,10 +181,10 @@ export function ChannelEditor() {
                 useUiStore.getState().openWindow(presetWindow);
               }}
             >
-              Preajustes
+              {tr('Preajustes', 'Presets')}
             </button>
           )}
-          <button className="chan-btn" title="Editar las notas de este canal" onClick={openPianoRoll}>
+          <button className="chan-btn" title={tr('Editar las notas de este canal', 'Edit this channel’s notes')} onClick={openPianoRoll}>
             {windowName('pianoRoll')}
           </button>
         </div>

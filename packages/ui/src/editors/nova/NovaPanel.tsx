@@ -20,6 +20,8 @@ import {
   INSTRUMENT_PARAMS,
   defaultInstrumentParams,
   findNovaPreset,
+  tr,
+  trCount,
   type Channel,
   type NovaCategory,
   type NovaPreset,
@@ -30,6 +32,7 @@ import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
+import { channelParamLabel } from '../channel/param-labels';
 import './nova.css';
 
 /** Normaliza para buscar sin acentos ni mayúsculas. */
@@ -79,10 +82,15 @@ export function NovaPanel() {
     return (
       <div className="nova">
         <p className="nova-empty">
-          No hay ningún canal de Orbit Nova. Añádelo desde el Channel Rack
-          (<b>+ Canal → Orbit Nova</b>) y aquí podrás elegir su sonido entre{' '}
-          {NOVA_PRESETS.length} presets: teclas, bajos, leads, pads, plucks,
-          campanas, órganos y atmósferas.
+          {tr(
+            'No hay ningún canal de Orbit Nova. Añádelo desde el Channel Rack',
+            'There is no Orbit Nova channel. Add one from the Channel Rack',
+          )}{' '}
+          (<b>{tr('+ Canal → Orbit Nova', '+ Channel → Orbit Nova')}</b>){' '}
+          {tr(
+            `y aquí podrás elegir su sonido entre ${NOVA_PRESETS.length} presets: teclas, bajos, leads, pads, plucks, campanas, órganos y atmósferas.`,
+            `and here you can pick its sound from ${NOVA_PRESETS.length} presets: keys, basses, leads, pads, plucks, bells, organs and atmospheres.`,
+          )}
         </p>
       </div>
     );
@@ -122,24 +130,25 @@ export function NovaPanel() {
   const labelOf = (key: string): string => {
     if (key === 'macro1') return preset?.macros[0].label ?? 'Macro 1';
     if (key === 'macro2') return preset?.macros[1].label ?? 'Macro 2';
-    return specs.find((s) => s.key === key)?.label ?? key;
+    const label = specs.find((s) => s.key === key)?.label;
+    return label ? channelParamLabel(label) : key;
   };
 
   return (
     <div className="nova">
       <div className="nova-head">
-        <span className="nova-channel" title="Canal que edita este panel">
+        <span className="nova-channel" title={tr('Canal que edita este panel', 'Channel this panel edits')}>
           {channel.name}
         </span>
         <span className="nova-preset" title={preset ? `${preset.pack} · ${preset.id}` : ''}>
-          {preset ? `${NOVA_CATEGORY_LABELS[preset.category]} · ${preset.name}` : 'Sin preset'}
+          {preset ? `${NOVA_CATEGORY_LABELS[preset.category]} · ${preset.name}` : tr('Sin preset', 'No preset')}
         </span>
         <button
           className="nova-audition"
-          title="Escuchar el sonido cargado"
+          title={tr('Escuchar el sonido cargado', 'Preview the loaded sound')}
           onClick={() => audition(channelIndex)}
         >
-          ▶ Escuchar
+          ▶ {tr('Escuchar', 'Preview')}
         </button>
       </div>
 
@@ -147,7 +156,7 @@ export function NovaPanel() {
         <div className="nova-cats">
           <input
             className="nova-search"
-            placeholder="Buscar sonido…"
+            placeholder={tr('Buscar sonido…', 'Search sounds…')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -155,7 +164,7 @@ export function NovaPanel() {
             className={`nova-cat${category === 'all' ? ' on' : ''}`}
             onClick={() => setCategory('all')}
           >
-            Todos <span className="nova-count">{NOVA_PRESETS.length}</span>
+            {tr('Todos', 'All')} <span className="nova-count">{NOVA_PRESETS.length}</span>
           </button>
           {NOVA_CATEGORIES.map((c) => (
             <button
@@ -169,13 +178,13 @@ export function NovaPanel() {
         </div>
 
         <div className="nova-list">
-          {list.length === 0 && <div className="nova-none">Ningún sonido con ese nombre.</div>}
+          {list.length === 0 && <div className="nova-none">{tr('Ningún sonido con ese nombre.', 'No sound with that name.')}</div>}
           {list.map((p) => (
             <button
               key={p.id}
               className={`nova-item${p.id === channel.novaPreset ? ' on' : ''}`}
               onClick={() => load(p)}
-              title={`${p.pack} · ${p.layers.length} capa(s)`}
+              title={`${p.pack} · ${trCount(p.layers.length, 'capa', 'capas', 'layer', 'layers')}`}
             >
               <span className="nova-item-name">{p.name}</span>
               <span className="nova-item-tags">{p.tags.slice(0, 3).join(' · ')}</span>

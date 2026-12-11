@@ -23,6 +23,7 @@ import {
   SEND_PART_LABELS,
   SEND_PART_SHORT,
   defaultMixerTrackName,
+  tr,
   wouldLoop,
   type Id,
   type ResolvedSend,
@@ -40,8 +41,8 @@ function describeSendShape(send: ResolvedSend): string {
   const bits: string[] = [];
   if (send.tap === 'pre') bits.push('pre-fader');
   if (send.part !== 'stereo') bits.push(SEND_PART_LABELS[send.part].toLowerCase());
-  if (send.invert) bits.push('polaridad invertida');
-  if (send.mute) bits.push('silenciado');
+  if (send.invert) bits.push(tr('polaridad invertida', 'inverted polarity'));
+  if (send.mute) bits.push(tr('silenciado', 'muted'));
   return bits.join(' · ');
 }
 import { layoutGraph, type GraphLink, type GraphNode } from './layout';
@@ -181,7 +182,7 @@ export function GraphEditor() {
       if (project.mixer[index]?.sends.some((s) => s.target === target)) return;
       store.dispatch(
         { type: 'setSend', trackIndex: index, target, level: SEND_DEFAULT },
-        { label: `Envío de ${from.label} a ${targetName}` },
+        { label: tr(`Envío de ${from.label} a ${targetName}`, `Send from ${from.label} to ${targetName}`) },
       );
     }
   };
@@ -191,7 +192,7 @@ export function GraphEditor() {
     if (link.kind === 'send') {
       store.dispatch(
         { type: 'setSend', trackIndex: link.from.ref as number, target: link.to.ref as number, level: null },
-        { label: `Quitar envío de ${link.from.label}` },
+        { label: tr(`Quitar envío de ${link.from.label}`, `Remove send from ${link.from.label}`) },
       );
       return;
     }
@@ -240,7 +241,7 @@ export function GraphEditor() {
     const level = Math.min(2, Math.max(0, drag.level + (drag.y - e.clientY) / 200));
     store.dispatch(
       { type: 'setSend', trackIndex: drag.from, target: drag.to, level },
-      { label: 'Nivel de envío', mergeKey: `graph:send:${drag.from}:${drag.to}` },
+      { label: tr('Nivel de envío', 'Send level'), mergeKey: `graph:send:${drag.from}:${drag.to}` },
     );
   };
 
@@ -336,18 +337,24 @@ export function GraphEditor() {
       <div className="graph-bar">
         <button
           className={`graph-btn${showAllTracks ? ' on' : ''}`}
-          title="Enseñar también los inserts que no usa nadie"
+          title={tr('Enseñar también los inserts que no usa nadie', 'Also show the inserts nobody uses')}
           onClick={() => setShowAllTracks((v) => !v)}
         >
-          Ver todas
+          {tr('Ver todas', 'Show all')}
         </button>
-        <button className="graph-btn" title="Encajar el grafo en la ventana" onClick={fit}>
-          Ajustar
+        <button
+          className="graph-btn"
+          title={tr('Encajar el grafo en la ventana', 'Fit the graph to the window')}
+          onClick={fit}
+        >
+          {tr('Ajustar', 'Fit')}
         </button>
         <span className="graph-zoom">{Math.round(view.scale * 100)}%</span>
         <span className="graph-hint">
-          Arrastra del puerto de un nodo a otra pista para recablear · ▸ salida · ⇢ envío ·
-          doble clic en un cable lo devuelve al master
+          {tr(
+            'Arrastra del puerto de un nodo a otra pista para recablear · ▸ salida · ⇢ envío · doble clic en un cable lo devuelve al master',
+            'Drag from a node’s port to another track to rewire · ▸ output · ⇢ send · double-click a cable to send it back to the master',
+          )}
         </span>
       </div>
 
@@ -419,8 +426,12 @@ export function GraphEditor() {
                   style={{ left: (a.x + b.x) / 2, top: (a.y + b.y) / 2 }}
                   title={
                     (link.send && describeSendShape(link.send)
-                      ? `Lleva: ${describeSendShape(link.send)}. `
-                      : '') + 'Arrastra arriba/abajo para el nivel · doble clic quita el envío'
+                      ? tr(`Lleva: ${describeSendShape(link.send)}. `, `Carries: ${describeSendShape(link.send)}. `)
+                      : '') +
+                    tr(
+                      'Arrastra arriba/abajo para el nivel · doble clic quita el envío',
+                      'Drag up/down for the level · double-click removes the send',
+                    )
                   }
                   onPointerDown={(e) => startSendDrag(e, link)}
                   onPointerMove={onPointerMove}
@@ -465,7 +476,11 @@ export function GraphEditor() {
                 {!(isTrack && node.ref === 0) && (
                   <span
                     className="graph-port out"
-                    title={isTrack ? 'Salida: arrástrala a otra pista' : 'Arrástralo a su pista de mixer'}
+                    title={
+                      isTrack
+                        ? tr('Salida: arrástrala a otra pista', 'Output: drag it to another track')
+                        : tr('Arrástralo a su pista de mixer', 'Drag it to its mixer track')
+                    }
                     onPointerDown={(e) => startCable(e, node, 'route')}
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
@@ -476,7 +491,7 @@ export function GraphEditor() {
                 {isTrack && node.ref !== 0 && (
                   <span
                     className="graph-port send"
-                    title="Envío: arrástralo a la pista que lo recibe"
+                    title={tr('Envío: arrástralo a la pista que lo recibe', 'Send: drag it to the track that receives it')}
                     onPointerDown={(e) => startCable(e, node, 'send')}
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}

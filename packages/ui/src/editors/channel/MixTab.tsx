@@ -7,7 +7,7 @@
  * aquí no hay excusa para no decir a dónde va el sonido.
  */
 
-import { trackOfChannel, type Channel, type MixerTrack } from '@orbit/core';
+import { tr, trackOfChannel, type Channel, type MixerTrack } from '@orbit/core';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -44,7 +44,7 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
   return (
     <div className="chan-tab">
       <section className="chan-group">
-        <h4 className="chan-group-title">Nivel</h4>
+        <h4 className="chan-group-title">{tr('Nivel', 'Level')}</h4>
         <div className="chan-knobs">
           <Knob
             value={channel.volume}
@@ -52,10 +52,10 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
             max={2}
             defaultValue={0.78}
             size={44}
-            label="Volumen"
+            label={tr('Volumen', 'Volume')}
             format={formatGain}
             onChange={(volume) =>
-              patch({ volume }, `Volumen de ${channel.name}`, `chan:${channel.id}:vol`)
+              patch({ volume }, tr(`Volumen de ${channel.name}`, `${channel.name} volume`), `chan:${channel.id}:vol`)
             }
             paramRef={{ kind: 'channelMix', channelId: channel.id, param: 'volume' }}
           />
@@ -67,18 +67,20 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
             size={44}
             label="Pan"
             format={formatPan}
-            onChange={(pan) => patch({ pan }, `Pan de ${channel.name}`, `chan:${channel.id}:pan`)}
+            onChange={(pan) => patch({ pan }, tr(`Pan de ${channel.name}`, `${channel.name} pan`), `chan:${channel.id}:pan`)}
             paramRef={{ kind: 'channelMix', channelId: channel.id, param: 'pan' }}
           />
         </div>
         <div className="chan-toggles">
           <button
             className={`chan-toggle${channel.mute ? ' on' : ''}`}
-            title="Silenciar este canal"
+            title={tr('Silenciar este canal', 'Mute this channel')}
             onClick={() =>
               patch(
                 { mute: !channel.mute },
-                channel.mute ? `Activar ${channel.name}` : `Silenciar ${channel.name}`,
+                channel.mute
+                  ? tr(`Activar ${channel.name}`, `Unmute ${channel.name}`)
+                  : tr(`Silenciar ${channel.name}`, `Mute ${channel.name}`),
               )
             }
           >
@@ -86,26 +88,28 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
           </button>
           <button
             className={`chan-toggle${channel.solo ? ' on' : ''}`}
-            title="Escuchar solo este canal"
+            title={tr('Escuchar solo este canal', 'Solo this channel')}
             onClick={() =>
               patch(
                 { solo: !channel.solo },
-                channel.solo ? `Quitar solo de ${channel.name}` : `Solo de ${channel.name}`,
+                channel.solo
+                  ? tr(`Quitar solo de ${channel.name}`, `Unsolo ${channel.name}`)
+                  : tr(`Solo de ${channel.name}`, `Solo ${channel.name}`),
               )
             }
           >
             Solo
           </button>
           <span className={`chan-audible${audible ? ' on' : ''}`}>
-            {audible ? 'Suena' : 'Callado ahora mismo'}
+            {audible ? tr('Suena', 'Audible') : tr('Callado ahora mismo', 'Silent right now')}
           </span>
         </div>
       </section>
 
       <section className="chan-group">
-        <h4 className="chan-group-title">Ruteo</h4>
+        <h4 className="chan-group-title">{tr('Ruteo', 'Routing')}</h4>
         <label className="chan-field">
-          <span>Pista de mixer</span>
+          <span>{tr('Pista de mixer', 'Mixer track')}</span>
           <select
             className="chan-select wide"
             value={channel.mixerTrack}
@@ -125,21 +129,21 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
           </select>
         </label>
         <p className="chan-note">
-          Sale por <b>{mixerTrackLabel(effectiveTrack, names)}</b>
+          {tr('Sale por', 'Outputs to')} <b>{mixerTrackLabel(effectiveTrack, names)}</b>
           {slotCount > 0
-            ? ` · ${slotCount} ${slotCount === 1 ? 'efecto' : 'efectos'} en esa pista`
-            : ' · esa pista está limpia'}
+            ? ` · ${slotCount} ${tr(slotCount === 1 ? 'efecto' : 'efectos', slotCount === 1 ? 'effect' : 'effects')} ${tr('en esa pista', 'on that track')}`
+            : tr(' · esa pista está limpia', ' · that track is clean')}
           .
         </p>
         <button
           className="chan-btn"
-          title="Abrir el mixer para ver la pista entera"
+          title={tr('Abrir el mixer para ver la pista entera', 'Open the Mixer to see the whole track')}
           onClick={() => {
             useUiStore.setState({ selectedMixerTrack: effectiveTrack });
             useUiStore.getState().openWindow('mixer');
           }}
         >
-          Abrir en el Mixer
+          {tr('Abrir en el Mixer', 'Open in Mixer')}
         </button>
       </section>
     </div>

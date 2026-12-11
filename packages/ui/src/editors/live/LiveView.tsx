@@ -20,7 +20,7 @@ import { beatsInBar } from '@orbit/core';
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { type Id, type Pattern } from '@orbit/core';
+import { tr, trCount, type Id, type Pattern } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { windowName } from '../../shell/window-catalog';
 import {
@@ -155,23 +155,30 @@ export function LiveView() {
             />
           );
         })}
-        <button className="live-pad add" title="Nuevo patrón (escena vacía)" onClick={() => addPattern()}>
+        <button
+          className="live-pad add"
+          title={tr('Nuevo patrón (escena vacía)', 'New pattern (empty scene)')}
+          onClick={() => addPattern()}
+        >
           +
         </button>
       </div>
 
       <div className="live-bar">
-        <button className="live-stop" title="Detener" onClick={stop}>
+        <button className="live-stop" title={tr('Detener', 'Stop')} onClick={stop}>
           <IconStop size={13} />
           <span>STOP</span>
         </button>
         {queuedPattern && (
-          <span className="live-queued-info" title="Entra al cerrar el loop actual">
-            En cola: {queuedPattern.name}
+          <span className="live-queued-info" title={tr('Entra al cerrar el loop actual', 'Comes in when the current loop ends')}>
+            {tr('En cola:', 'Queued:')} {queuedPattern.name}
           </span>
         )}
         <span className="live-hint">
-          Clic: lanzar escena · sonando entra al cierre del loop · clic derecho: menú de la escena
+          {tr(
+            'Clic: lanzar escena · sonando entra al cierre del loop · clic derecho: menú de la escena',
+            'Click: launch scene · while playing it comes in at the end of the loop · right-click: scene menu',
+          )}
         </span>
       </div>
 
@@ -193,10 +200,10 @@ export function LiveView() {
               renamePattern(padMenu.id);
             }}
           >
-            Renombrar…
+            {tr('Renombrar…', 'Rename…')}
           </button>
           <label className="menu-item live-ctx-color">
-            Cambiar color
+            {tr('Cambiar color', 'Change color')}
             <input
               type="color"
               value={menuPattern.color}
@@ -210,7 +217,7 @@ export function LiveView() {
               clonePattern(padMenu.id);
             }}
           >
-            Clonar escena
+            {tr('Clonar escena', 'Clone scene')}
           </button>
           <div className="menu-sep" />
           <button
@@ -218,15 +225,19 @@ export function LiveView() {
             disabled={!canRemove}
             title={
               canRemove
-                ? 'Se lleva sus notas y sus clips de la playlist; Ctrl+Z lo devuelve entero'
-                : 'El proyecto siempre tiene un patrón'
+                ? tr(
+                    'Se lleva sus notas y sus clips de la playlist; Ctrl+Z lo devuelve entero',
+                    'Takes its notes and its Playlist clips with it; Ctrl+Z brings it all back',
+                  )
+                : tr('El proyecto siempre tiene un patrón', 'The project always has one pattern')
             }
             onClick={() => {
               setPadMenu(null);
               removeScene(padMenu.id);
             }}
           >
-            Borrar escena{patternClipsHint(padMenu.id)}
+            {tr('Borrar escena', 'Delete scene')}
+            {patternClipsHint(padMenu.id)}
           </button>
         </MenuPortal>
       )}
@@ -254,10 +265,13 @@ function ScenePad({ pattern, beatsPerBar, sounding, queued, onLaunch, onMenu }: 
   const noteCount = Object.values(pattern.notes).reduce((total, list) => total + list.length, 0);
   const cls = `live-pad${sounding ? ' sounding' : ''}${queued ? ' queued' : ''}`;
   const title = queued
-    ? `${pattern.name} — en cola, clic para cancelar`
+    ? tr(`${pattern.name} — en cola, clic para cancelar`, `${pattern.name} — queued, click to cancel`)
     : sounding
-      ? `${pattern.name} — sonando`
-      : `Lanzar ${pattern.name} · clic derecho para renombrar, colorear, clonar o borrar`;
+      ? tr(`${pattern.name} — sonando`, `${pattern.name} — playing`)
+      : tr(
+          `Lanzar ${pattern.name} · clic derecho para renombrar, colorear, clonar o borrar`,
+          `Launch ${pattern.name} · right-click to rename, recolor, clone or delete`,
+        );
   return (
     <button
       className={cls}
@@ -271,7 +285,8 @@ function ScenePad({ pattern, beatsPerBar, sounding, queued, onLaunch, onMenu }: 
     >
       <span className="live-pad-name">{pattern.name}</span>
       <span className="live-pad-meta">
-        {bars} {bars === 1 ? 'compás' : 'compases'} · {noteCount} {noteCount === 1 ? 'nota' : 'notas'}
+        {bars} {bars === 1 ? tr('compás', 'bar') : tr('compases', 'bars')} ·{' '}
+        {trCount(noteCount, 'nota', 'notas', 'note', 'notes')}
       </span>
       <span className="live-pad-state">{sounding ? '▶' : queued ? '…' : ''}</span>
     </button>

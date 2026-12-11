@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import type { HistoryItem } from '@orbit/core';
+import { getLocale, tr, type HistoryItem } from '@orbit/core';
 import { HistoryBranches, clockTime, originKind, originName } from '../../history';
 import { store } from '../../state/app';
 import { useProjectVersion } from '../../state/useProject';
@@ -46,23 +46,27 @@ export function HistoryPanel() {
       <div className="hist-head">
         <span className="hist-count">
           {view.entries.length === 0
-            ? 'Sin cambios todavía'
-            : `${view.present} cambio${view.present === 1 ? '' : 's'} aplicado${
-                view.present === 1 ? '' : 's'
-              }`}
+            ? tr('Sin cambios todavía', 'No changes yet')
+            : tr(
+                `${view.present} cambio${view.present === 1 ? '' : 's'} aplicado${view.present === 1 ? '' : 's'}`,
+                `${view.present} change${view.present === 1 ? '' : 's'} applied`,
+              )}
         </span>
-        {pending > 0 && <span className="hist-pending">{pending} por rehacer</span>}
-        <span className="hist-hint">Clic en un cambio = volver ahí</span>
+        {pending > 0 && <span className="hist-pending">{tr(`${pending} por rehacer`, `${pending} to redo`)}</span>}
+        <span className="hist-hint">{tr('Clic en un cambio = volver ahí', 'Click a change = go back there')}</span>
       </div>
 
       <div className="hist-list" ref={listRef}>
         <button
           className={`hist-row hist-start${view.present === 0 ? ' now' : ''}`}
-          title="Volver al proyecto tal como estaba antes de tus cambios"
+          title={tr(
+            'Volver al proyecto tal como estaba antes de tus cambios',
+            'Go back to the project as it was before your changes',
+          )}
           onClick={() => store.jumpTo(null)}
         >
           <span className="hist-dot start" />
-          <span className="hist-label">Estado inicial</span>
+          <span className="hist-label">{tr('Estado inicial', 'Initial state')}</span>
           <span className="hist-who">—</span>
           <span className="hist-time" />
         </button>
@@ -84,10 +88,10 @@ export function HistoryPanel() {
 
       {view.entries.length === 0 && (
         <p className="hist-empty">
-          Cada cosa que hagas (mover notas, tocar una perilla, añadir un canal)
-          se apunta aquí con su hora y quién la hizo. Podrás volver a cualquier
-          punto sin perder lo de después: sigue en la lista hasta que edites
-          desde ahí.
+          {tr(
+            'Cada cosa que hagas (mover notas, tocar una perilla, añadir un canal) se apunta aquí con su hora y quién la hizo. Podrás volver a cualquier punto sin perder lo de después: sigue en la lista hasta que edites desde ahí.',
+            'Everything you do (moving notes, turning a knob, adding a channel) is logged here with its time and who did it. You can go back to any point without losing what came after: it stays in the list until you edit from there.',
+          )}
         </p>
       )}
     </div>
@@ -111,5 +115,5 @@ function Row({ item, isNow }: { item: HistoryItem; isNow: boolean }) {
 }
 
 function fullTime(at: number): string {
-  return new Date(at).toLocaleTimeString('es-ES', { hour12: false });
+  return new Date(at).toLocaleTimeString(getLocale() === 'en' ? 'en-GB' : 'es-ES', { hour12: false });
 }

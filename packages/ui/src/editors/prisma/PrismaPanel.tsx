@@ -35,6 +35,8 @@ import {
   prismaMacroLabel,
   prismaPacks,
   prismaPresetParams,
+  tr,
+  trCount,
   type Channel,
   type ParamSpec,
   type PrismaCategory,
@@ -49,6 +51,7 @@ import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
 import { formatParam } from '../channel/format';
+import { channelParamLabel, channelParamOption } from '../channel/param-labels';
 import './prisma.css';
 
 /** Valor del filtro de pack cuando no filtra nada. */
@@ -64,33 +67,42 @@ const KEY_OCTAVES = 3;
  */
 const SECTIONS: { title: string; hint: string; keys: string[] }[] = [
   {
-    title: 'Afinación y voces',
-    hint: 'Dónde suena el preset y cuántas voces lo engordan',
+    title: tr('Afinación y voces', 'Tuning & voices'),
+    hint: tr('Dónde suena el preset y cuántas voces lo engordan', 'Where the preset sits and how many voices thicken it'),
     keys: ['level', 'octave', 'semi', 'fine', 'glide', 'voiceMode', 'unison', 'uniDetune', 'uniWidth'],
   },
   {
-    title: 'Filtro',
-    hint: 'Filtro común a todas las capas (cada capa lo desplaza en octavas)',
+    title: tr('Filtro', 'Filter'),
+    hint: tr(
+      'Filtro común a todas las capas (cada capa lo desplaza en octavas)',
+      'Filter shared by every layer (each layer offsets it in octaves)',
+    ),
     keys: ['filterType', 'cutoff', 'resonance', 'filterEnv', 'keytrack'],
   },
   {
-    title: 'Envolvente',
-    hint: 'Amplitud: las capas la escalan con sus propios multiplicadores',
+    title: tr('Envolvente', 'Envelope'),
+    hint: tr(
+      'Amplitud: las capas la escalan con sus propios multiplicadores',
+      'Amplitude: the layers scale it with their own multipliers',
+    ),
     keys: ['attack', 'decay', 'sustain', 'release'],
   },
   {
-    title: 'Modulación',
-    hint: 'Segunda envolvente con destino elegible',
+    title: tr('Modulación', 'Modulation'),
+    hint: tr('Segunda envolvente con destino elegible', 'Second envelope with a selectable target'),
     keys: ['modAttack', 'modDecay', 'modSustain', 'modRelease', 'modAmount', 'modTarget'],
   },
   {
     title: 'LFO',
-    hint: 'LFO por voz, propio del instrumento (los del proyecto van aparte)',
+    hint: tr(
+      'LFO por voz, propio del instrumento (los del proyecto van aparte)',
+      'Per-voice LFO, built into the instrument (project LFOs are separate)',
+    ),
     keys: ['lfoShape', 'lfoRate', 'lfoAmount', 'lfoTarget', 'lfoDelay'],
   },
   {
-    title: 'Carácter',
-    hint: 'El acabado: cuerpo del motor, saturación, tono y anchura',
+    title: tr('Carácter', 'Character'),
+    hint: tr('El acabado: cuerpo del motor, saturación, tono y anchura', 'The finish: engine body, saturation, tone and width'),
     keys: ['wave', 'drive', 'bass', 'treble', 'width', 'velSens'],
   },
 ];
@@ -120,7 +132,7 @@ function formatPrisma(spec: ParamSpec, v: number): string {
   }
   if (spec.key === 'unison') {
     const n = Math.round(v);
-    return n === 1 ? '1 voz' : `${n} voces`;
+    return trCount(n, 'voz', 'voces', 'voice', 'voices');
   }
   if (spec.unit === 'st') {
     const n = Math.round(v);
@@ -141,7 +153,7 @@ function formatLayerPan(v: number): string {
 function formatLayerTune(l: PrismaLayer): string {
   const semi = l.semi === 0 ? '' : `${l.semi > 0 ? '+' : ''}${l.semi} st`;
   const fine = Math.round(l.fine) === 0 ? '' : `${l.fine > 0 ? '+' : ''}${Math.round(l.fine)} ct`;
-  if (!semi && !fine) return 'al unísono';
+  if (!semi && !fine) return tr('al unísono', 'in unison');
   return [semi, fine].filter(Boolean).join(' · ');
 }
 
@@ -279,11 +291,15 @@ export function PrismaPanel() {
     return (
       <div className="prisma">
         <p className="prisma-empty">
-          No hay ningún canal de Orbit Prisma. Añádelo desde el Channel Rack
-          (<b>+ Canal → Orbit Prisma</b>) y aquí tendrás sus {PRISMA_PRESETS.length} sonidos —
-          teclas, bajos, leads, pads, plucks, campanas, órganos, cuerdas, vientos, guitarras,
-          voces, arpegios, atmósferas, efectos, percusión y sonidos del mundo — con sus ocho
-          macros y sus 38 perillas.
+          {tr(
+            'No hay ningún canal de Orbit Prisma. Añádelo desde el Channel Rack',
+            'There is no Orbit Prisma channel. Add one from the Channel Rack',
+          )}{' '}
+          (<b>{tr('+ Canal → Orbit Prisma', '+ Channel → Orbit Prisma')}</b>){' '}
+          {tr(
+            `y aquí tendrás sus ${PRISMA_PRESETS.length} sonidos — teclas, bajos, leads, pads, plucks, campanas, órganos, cuerdas, vientos, guitarras, voces, arpegios, atmósferas, efectos, percusión y sonidos del mundo — con sus ocho macros y sus 38 perillas.`,
+            `and here you get its ${PRISMA_PRESETS.length} sounds — keys, basses, leads, pads, plucks, bells, organs, strings, brass, guitars, vocals, arps, atmospheres, effects, percussion and world sounds — with its eight macros and 38 knobs.`,
+          )}
         </p>
       </div>
     );
@@ -302,7 +318,12 @@ export function PrismaPanel() {
   // estar en SECTIONS: cae aquí hasta que alguien le busque su sitio.
   const orphans = specs.filter((s) => !placed.has(s.key) && !s.key.startsWith('macro'));
   if (orphans.length > 0) {
-    sections.push({ title: 'Otros', hint: 'Sin sección asignada', keys: [], specs: orphans });
+    sections.push({
+      title: tr('Otros', 'Other'),
+      hint: tr('Sin sección asignada', 'No section assigned'),
+      keys: [],
+      specs: orphans,
+    });
   }
 
   /**
@@ -350,7 +371,7 @@ export function PrismaPanel() {
     if (!preset || channel.name === preset.name) return;
     store.dispatch(
       { type: 'patchChannel', channelId: channel.id, patch: { name: preset.name } },
-      { label: `Renombrar canal: ${preset.name}` },
+      { label: tr(`Renombrar canal: ${preset.name}`, `Rename channel: ${preset.name}`) },
     );
   };
 
@@ -389,13 +410,13 @@ export function PrismaPanel() {
     next.scrollIntoView({ block: 'nearest' });
   };
 
-  const packLabel = pack === ALL_PACKS ? 'Todos los packs' : pack;
+  const packLabel = pack === ALL_PACKS ? tr('Todos los packs', 'All packs') : pack;
   const liveHere = pianoRollChannelId === channel.id;
 
   return (
     <div className="prisma">
       <header className="prisma-head">
-        <span className="prisma-channel" title="Canal que edita este panel">
+        <span className="prisma-channel" title={tr('Canal que edita este panel', 'Channel this panel edits')}>
           {channel.name}
         </span>
         <span className="prisma-title" title={preset ? `${preset.pack} · ${preset.id}` : ''}>
@@ -404,17 +425,17 @@ export function PrismaPanel() {
               <b>{preset.name}</b>
               <em>
                 {PRISMA_CATEGORY_LABELS[preset.category]} · {preset.pack} ·{' '}
-                {preset.layers.length} {preset.layers.length === 1 ? 'capa' : 'capas'}
+                {trCount(preset.layers.length, 'capa', 'capas', 'layer', 'layers')}
               </em>
             </>
           ) : (
-            <em>Sin preset cargado</em>
+            <em>{tr('Sin preset cargado', 'No preset loaded')}</em>
           )}
         </span>
         <div className="prisma-head-actions">
           <button
             className="prisma-btn"
-            title="Preset anterior del filtro"
+            title={tr('Preset anterior del filtro', 'Previous preset in the filter')}
             onClick={() => step(-1)}
             disabled={list.length === 0}
           >
@@ -422,7 +443,7 @@ export function PrismaPanel() {
           </button>
           <button
             className="prisma-btn"
-            title="Preset siguiente del filtro"
+            title={tr('Preset siguiente del filtro', 'Next preset in the filter')}
             onClick={() => step(1)}
             disabled={list.length === 0}
           >
@@ -430,18 +451,18 @@ export function PrismaPanel() {
           </button>
           <button
             className="prisma-btn"
-            title="Poner al canal el nombre del preset"
+            title={tr('Poner al canal el nombre del preset', 'Name the channel after the preset')}
             onClick={renameChannel}
             disabled={!preset || channel.name === preset.name}
           >
-            Renombrar canal
+            {tr('Renombrar canal', 'Rename channel')}
           </button>
           <button
             className="prisma-btn accent"
-            title="Escuchar el sonido cargado"
+            title={tr('Escuchar el sonido cargado', 'Preview the loaded sound')}
             onClick={() => audition(channelIndex, preset?.category)}
           >
-            ▶ Escuchar
+            ▶ {tr('Escuchar', 'Preview')}
           </button>
         </div>
       </header>
@@ -451,7 +472,7 @@ export function PrismaPanel() {
         <aside className="prisma-rail">
           <input
             className="prisma-search"
-            placeholder="Buscar sonido o tag"
+            placeholder={tr('Buscar sonido o tag', 'Search sound or tag')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -465,7 +486,7 @@ export function PrismaPanel() {
           />
           <button
             className="prisma-pack"
-            title="Filtrar por pack de sonidos"
+            title={tr('Filtrar por pack de sonidos', 'Filter by sound pack')}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               setPackMenu({ x: r.left, y: r.bottom + 2, anchor: e.currentTarget });
@@ -479,7 +500,7 @@ export function PrismaPanel() {
               className={`prisma-cat${category === 'all' ? ' on' : ''}`}
               onClick={() => setCategory('all')}
             >
-              Todas <span className="prisma-count">{list.length}</span>
+              {tr('Todas', 'All')} <span className="prisma-count">{list.length}</span>
             </button>
             {PRISMA_CATEGORIES.map((c) => (
               <button
@@ -492,20 +513,25 @@ export function PrismaPanel() {
               </button>
             ))}
           </div>
-          <label className="prisma-toggle" title="Al pasar el ratón por un sonido, cargarlo y tocarlo">
+          <label
+            className="prisma-toggle"
+            title={tr('Al pasar el ratón por un sonido, cargarlo y tocarlo', 'Load and play a sound when hovering over it')}
+          >
             <input
               type="checkbox"
               checked={hoverAudition}
               onChange={(e) => setHoverAudition(e.target.checked)}
             />
-            Audición al pasar
+            {tr('Audición al pasar', 'Audition on hover')}
           </label>
         </aside>
 
         {/* ── Lista de presets ── */}
         <div className="prisma-list" ref={listRef} onKeyDown={onListKeyDown}>
           {list.length === 0 && (
-            <div className="prisma-none">Ningún sonido con ese filtro. Prueba otra categoría.</div>
+            <div className="prisma-none">
+              {tr('Ningún sonido con ese filtro. Prueba otra categoría.', 'No sound matches that filter. Try another category.')}
+            </div>
           )}
           {groups.map((g) => (
             <section key={g.cat} className="prisma-group">
@@ -539,7 +565,9 @@ export function PrismaPanel() {
           <section className="prisma-block">
             <h4 className="prisma-block-title">
               Macros
-              <span className="prisma-block-hint">Las pone el preset; mueven varias cosas a la vez</span>
+              <span className="prisma-block-hint">
+                {tr('Las pone el preset; mueven varias cosas a la vez', 'Set by the preset; each one moves several things at once')}
+              </span>
             </h4>
             {/* La `key` con el id del preset rearranca el destello: al cargar
                 se VE que las ocho macros y las 38 perillas se han movido. */}
@@ -555,7 +583,7 @@ export function PrismaPanel() {
                       max={spec.max}
                       defaultValue={spec.default}
                       size={40}
-                      label={free ? `Libre ${i + 1}` : label}
+                      label={free ? tr(`Libre ${i + 1}`, `Free ${i + 1}`) : label}
                       format={(v) => `${Math.round(v * 100)}%`}
                       onChange={(v) => setParam(spec.key, v)}
                       paramRef={{ kind: 'channel', channelId: channel.id, param: spec.key }}
@@ -567,15 +595,17 @@ export function PrismaPanel() {
                 );
               })}
               {macroSpecs.length < PRISMA_MACROS && (
-                <span className="prisma-warn">Faltan macros en el registro de parámetros.</span>
+                <span className="prisma-warn">
+                  {tr('Faltan macros en el registro de parámetros.', 'Macros are missing from the parameter registry.')}
+                </span>
               )}
             </div>
           </section>
 
           <section className="prisma-block">
             <h4 className="prisma-block-title">
-              Capas
-              <span className="prisma-block-hint">De qué está hecho el sonido</span>
+              {tr('Capas', 'Layers')}
+              <span className="prisma-block-hint">{tr('De qué está hecho el sonido', 'What the sound is made of')}</span>
             </h4>
             {preset ? (
               <div className="prisma-layers">
@@ -584,7 +614,9 @@ export function PrismaPanel() {
                 ))}
               </div>
             ) : (
-              <p className="prisma-warn">Elige un sonido de la lista para ver sus capas.</p>
+              <p className="prisma-warn">
+                {tr('Elige un sonido de la lista para ver sus capas.', 'Pick a sound from the list to see its layers.')}
+              </p>
             )}
           </section>
 
@@ -632,7 +664,7 @@ export function PrismaPanel() {
               setPackMenu(null);
             }}
           >
-            Todos los packs <span className="prisma-count">{PRISMA_PRESETS.length}</span>
+            {tr('Todos los packs', 'All packs')} <span className="prisma-count">{PRISMA_PRESETS.length}</span>
           </button>
           {packs.map((name) => (
             <button
@@ -676,7 +708,7 @@ function ParamCell({
   if (spec.options) {
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
-      <label className="prisma-param wide" title={spec.label}>
+      <label className="prisma-param wide" title={channelParamLabel(spec.label)}>
         <select
           className="prisma-select"
           value={index}
@@ -684,11 +716,11 @@ function ParamCell({
         >
           {spec.options.map((opt, i) => (
             <option key={opt} value={i}>
-              {opt}
+              {channelParamOption(opt)}
             </option>
           ))}
         </select>
-        <span className="knob-label">{spec.label}</span>
+        <span className="knob-label">{channelParamLabel(spec.label)}</span>
       </label>
     );
   }
@@ -700,7 +732,7 @@ function ParamCell({
         max={spec.max}
         defaultValue={spec.default}
         curve={spec.curve}
-        label={spec.label}
+        label={channelParamLabel(spec.label)}
         size={34}
         format={(v) => formatPrisma(spec, v)}
         onChange={onChange}
@@ -717,9 +749,10 @@ function LayerRow({ index, layer }: { index: number; layer: PrismaLayer }) {
   return (
     <div
       className="prisma-layer"
-      title={`Capa ${index + 1} · ${PRISMA_ENGINE_LABELS[layer.engine]}\nCarácter ${Math.round(
-        layer.wave * 100,
-      )}% · corte ${layer.cutoffOct > 0 ? '+' : ''}${layer.cutoffOct} oct`}
+      title={tr(
+        `Capa ${index + 1} · ${PRISMA_ENGINE_LABELS[layer.engine]}\nCarácter ${Math.round(layer.wave * 100)}% · corte ${layer.cutoffOct > 0 ? '+' : ''}${layer.cutoffOct} oct`,
+        `Layer ${index + 1} · ${PRISMA_ENGINE_LABELS[layer.engine]}\nCharacter ${Math.round(layer.wave * 100)}% · cutoff ${layer.cutoffOct > 0 ? '+' : ''}${layer.cutoffOct} oct`,
+      )}
     >
       <span className="prisma-layer-n">{index + 1}</span>
       <span className="prisma-layer-engine">{PRISMA_ENGINE_LABELS[layer.engine]}</span>
@@ -809,21 +842,21 @@ function PrismaKeys({
   return (
     <footer className="prisma-keys" ref={ref}>
       <div className="prisma-keys-side">
-        <button className="prisma-btn" title="Bajar una octava" onClick={() => onShift(-12)}>
+        <button className="prisma-btn" title={tr('Bajar una octava', 'Octave down')} onClick={() => onShift(-12)}>
           −
         </button>
         <span className="prisma-keys-range">
           {midiNoteName(baseKey)}–{midiNoteName(baseKey + KEY_OCTAVES * 12 - 1)}
         </span>
-        <button className="prisma-btn" title="Subir una octava" onClick={() => onShift(12)}>
+        <button className="prisma-btn" title={tr('Subir una octava', 'Octave up')} onClick={() => onShift(12)}>
           +
         </button>
         <button
           className={`prisma-btn${live ? ' accent' : ''}`}
-          title="Mandar la fila Z/Q del teclado del PC a este canal"
+          title={tr('Mandar la fila Z/Q del teclado del PC a este canal', 'Send the PC keyboard’s Z/Q rows to this channel')}
           onClick={onLive}
         >
-          Teclado del PC
+          {tr('Teclado del PC', 'PC keyboard')}
         </button>
       </div>
       <div className="prisma-piano" onPointerLeave={release}>

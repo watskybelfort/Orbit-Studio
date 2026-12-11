@@ -7,12 +7,42 @@
  * resto de la interfaz (`shell/glossary.ts`: Reverse → Invertir, Fade in →
  * Entrada suave…), y el nombre original queda en el tooltip para quien lo
  * busque como en FL.
+ *
+ * En inglés pasa al revés: los términos de FL se quedan como están y las
+ * pocas etiquetas que core escribe en español («Anchura», «Fase»…) se pasan al
+ * inglés con la tabla de abajo. La etiqueta de core no cambia: es un dato.
  */
 
+import { getLocale } from '@orbit/core';
 import { TRANSLATED_TERMS } from '../../shell/glossary';
+
+/** Etiquetas de core escritas en español → su nombre en inglés. */
+const EN_LABELS: Readonly<Record<string, string>> = {
+  Anchura: 'Width',
+  Vocal: 'Vowel',
+  Aire: 'Breath',
+  Trozos: 'Slices',
+  Fase: 'Phase',
+  Nivel: 'Level',
+  Octava: 'Octave',
+  Fino: 'Fine',
+  Modo: 'Mode',
+  Filtro: 'Filter',
+  Graves: 'Bass',
+  Agudos: 'Treble',
+};
+
+/** Opciones de selector que core escribe en español → inglés. */
+const EN_OPTIONS: Readonly<Record<string, string>> = {
+  Invertida: 'Inverted',
+  Nivel: 'Level',
+  Seno: 'Sine',
+  Cuad: 'Square',
+};
 
 /** La etiqueta traducida si el glosario la traduce; si no, la misma. */
 export function channelParamLabel(label: string): string {
+  if (getLocale() === 'en') return EN_LABELS[label] ?? label;
   const key = label.trim().toLocaleLowerCase('en');
   const hit = TRANSLATED_TERMS.find((t) => t.term.toLocaleLowerCase('en') === key);
   return hit ? hit.es : label;
@@ -20,6 +50,12 @@ export function channelParamLabel(label: string): string {
 
 /** Tooltip: el nombre de FL cuando la etiqueta se tradujo; si no, nada. */
 export function channelParamTooltip(label: string): string | undefined {
+  if (getLocale() === 'en') return undefined;
   const shown = channelParamLabel(label);
   return shown === label ? undefined : `${shown} (${label})`;
+}
+
+/** Texto visible de una opción de selector (el valor sigue siendo el índice). */
+export function channelParamOption(option: string): string {
+  return getLocale() === 'en' ? (EN_OPTIONS[option] ?? option) : option;
 }

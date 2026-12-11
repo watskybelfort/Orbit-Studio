@@ -10,7 +10,7 @@
 import type { ParamRef, ParamSpec } from '@orbit/core';
 import { Knob } from '../../widgets/Knob';
 import { formatParam } from './format';
-import { channelParamLabel, channelParamTooltip } from './param-labels';
+import { channelParamLabel, channelParamOption, channelParamTooltip } from './param-labels';
 
 export interface ParamControlProps {
   spec: ParamSpec;
@@ -32,7 +32,7 @@ export function ParamControl({ spec, value, onChange, paramRef }: ParamControlPr
         >
           {spec.options.map((opt, i) => (
             <option key={opt} value={i}>
-              {opt}
+              {channelParamOption(opt)}
             </option>
           ))}
         </select>

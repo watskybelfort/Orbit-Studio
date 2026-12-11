@@ -8,6 +8,7 @@
  */
 
 import { useMemo } from 'react';
+import { tr } from '@orbit/core';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import './project-info.css';
@@ -52,49 +53,49 @@ export function ProjectInfo() {
     const fields = Object.keys(patch).sort().join('+');
     store.dispatch(
       { type: 'setMeta', patch },
-      { label: 'Info del proyecto', mergeKey: `meta:${fields}` },
+      { label: tr('Info del proyecto', 'Project info'), mergeKey: `meta:${fields}` },
     );
   };
 
   return (
     <div className="pinfo">
       <label className="pinfo-field">
-        Título
+        {tr('Título', 'Title')}
         <input
           value={project.meta.title}
-          placeholder="Sin título"
+          placeholder={tr('Sin título', 'Untitled')}
           onChange={(e) => setMeta({ title: e.target.value })}
         />
       </label>
       <label className="pinfo-field">
-        Autor
+        {tr('Autor', 'Author')}
         <input
           value={project.meta.author}
-          placeholder="Tú"
+          placeholder={tr('Tú', 'You')}
           onChange={(e) => setMeta({ author: e.target.value })}
         />
       </label>
       <label className="pinfo-field pinfo-notes">
-        Notas
+        {tr('Notas', 'Notes')}
         <textarea
           value={project.meta.comments}
-          placeholder="Ideas, qué falta, referencias…"
+          placeholder={tr('Ideas, qué falta, referencias…', 'Ideas, what’s missing, references…')}
           rows={5}
           onChange={(e) => setMeta({ comments: e.target.value })}
         />
       </label>
 
       <div className="pinfo-stats">
-        <Stat label="Duración" value={formatDuration(stats.duration)} />
+        <Stat label={tr('Duración', 'Length')} value={formatDuration(stats.duration)} />
         <Stat label="Tempo" value={`${project.tempo.toFixed(1)} BPM`} />
-        <Stat label="Compás" value={`${project.timeSig.num}/${project.timeSig.den}`} />
-        <Stat label="Canales" value={stats.channels} />
-        <Stat label="Patrones" value={stats.patterns} />
-        <Stat label="Notas" value={stats.notes} />
-        <Stat label="Pistas" value={stats.tracks} />
+        <Stat label={tr('Compás', 'Time sig.')} value={`${project.timeSig.num}/${project.timeSig.den}`} />
+        <Stat label={tr('Canales', 'Channels')} value={stats.channels} />
+        <Stat label={tr('Patrones', 'Patterns')} value={stats.patterns} />
+        <Stat label={tr('Notas', 'Notes')} value={stats.notes} />
+        <Stat label={tr('Pistas', 'Tracks')} value={stats.tracks} />
         <Stat label="Clips" value={stats.clips} />
         <Stat label="Arrangements" value={stats.arrangements} />
-        <Stat label="Efectos" value={stats.effects} />
+        <Stat label={tr('Efectos', 'Effects')} value={stats.effects} />
         <Stat label="LFOs" value={stats.lfos} />
         <Stat label="Samples" value={stats.samples} />
       </div>
