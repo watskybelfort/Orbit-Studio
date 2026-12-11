@@ -8,6 +8,13 @@
  * mismo en que se grabó, se inserta en una pista «Toma recuperada» en un solo
  * undo. Si el proyecto no coincide, el WAV queda en recordings y se dice el
  * nombre — el audio no se pierde, que es lo único irrepetible.
+ *
+ * Toma IMPRESA (docs/AUTOTUNE.md §3.3): si la ruta grababa con efectos de
+ * entrada, el diario trae también la impresa (alineada) y la cadena. Se
+ * recuperan las dos como al grabar: el clip suena con la impresa, la cruda
+ * queda registrada y la `PrintedTake` las une (para «Usar la voz cruda»). Si
+ * la cadena no se puede reconstruir, el clip sigue siendo la impresa y la cruda
+ * queda como sample del proyecto, y el aviso lo dice.
  */
 
 import {
@@ -23,6 +30,13 @@ import { sha1Hex } from '../browser/sound-actions';
 import { store } from './app';
 import { latencyBeats, placeRecordedClip } from './input-latency';
 import { RECORDER_TOAST, useRecorderStore } from './recorder';
+import {
+  printedTakeCommands,
+  rawTakeName,
+  recoveredVersions,
+  recoveryPrintedNote,
+  type StereoTake,
+} from './printed-capture';
 import { activeRecordingJournalId } from './recording-journal';
 import { JOURNAL_LIVE_MS, journalInProject, journalSampleId, pickRecoveryOffer } from './take-journal';
 import { toast } from './toasts';
@@ -143,20 +157,36 @@ export async function recoverInterruptedTake(): Promise<void> {
   try {
     const journal = await api.read(offer.id);
     let inserted = false;
+    /** Rutas recuperadas con impresa: con su cadena, y sin poder rehacerla. */
+    let printedRoutes = 0;
+    let printedWithChain = 0;
+    let printedNoChain: string[] = [];
     const commands: Command[] = [];
-    for (const route of journal.routes) {
-      const left = new Float32Array(route.left);
-      const right = new Float32Array(route.right);
-      if (left.length === 0) continue;
-      const wav = encodeWav(left, right, journal.meta.sampleRate, 24);
+    /** Los `setPrintedTake` van aparte: si el bus los rechazara, la toma entra igual. */
+    const printedCommands: Command[] = [];
+    /** Nombre de la cruda de cada ruta con cadena (por si hay que avisar de que se perdió). */
+    const chainRaws: string[] = [];
+    const saveWav = async (audio: StereoTake, onDisk: string): Promise<{ file: string; hash: string }> => {
+      const wav = encodeWav(audio.left, audio.right, journal.meta.sampleRate, 24);
       const hash = (await sha1Hex(wav.buffer.slice(
         wav.byteOffset,
         wav.byteOffset + wav.byteLength,
       ) as ArrayBuffer)) ?? newId();
-      const human = route.name ? `${route.name} · toma recuperada` : 'Toma recuperada';
-      const onDisk = `Toma recuperada ${clockOf(offer.startedAt)}${route.name ? ` ${route.name}` : ''}`;
       const file = await window.orbit!.recording.save(`${onDisk} ${hash}.wav`, wav);
       saved.push(file);
+      return { file, hash };
+    };
+    for (const route of journal.routes) {
+      const versions = recoveredVersions(route);
+      const left = versions.raw.left;
+      if (left.length === 0) continue;
+      const human = route.name ? `${route.name} · toma recuperada` : 'Toma recuperada';
+      const onDisk = `Toma recuperada ${clockOf(offer.startedAt)}${route.name ? ` ${route.name}` : ''}`;
+      // La cruda siempre; la impresa al lado, con el mismo nombre que al grabar.
+      const rawSaved = await saveWav(versions.raw, versions.printed ? `${onDisk} cruda` : onDisk);
+      const printedSaved = versions.printed ? await saveWav(versions.printed, onDisk) : null;
+      if (printedSaved) printedRoutes++;
+      const { file, hash } = rawSaved;
       // Insertar solo si es el MISMO proyecto: las posiciones (beat, tempo,
       // loop) son de aquel estado, no del que haya abierto ahora.
       if (journal.meta.projectId !== store.project.id) continue;
@@ -180,17 +210,28 @@ export async function recoverInterruptedTake(): Promise<void> {
         : journalSampleId(offer.id, route.index);
       const sample: SampleRef = {
         id: sampleId,
-        name: human,
+        name: printedSaved ? rawTakeName(human) : human,
         path: `recording:${file}`,
         hash,
         duration: left.length / journal.meta.sampleRate,
       };
+      // La impresa es otro sample, y es la que suena en el clip (como al grabar).
+      const printedSample: SampleRef | null = printedSaved
+        ? {
+            id: newId(),
+            name: human,
+            path: `recording:${printedSaved.file}`,
+            hash: printedSaved.hash,
+            duration: left.length / journal.meta.sampleRate,
+          }
+        : null;
       const tracks = Object.values(store.project.playlistTracks)
         .filter((track) => track.arrangementId === arrangementId)
         .sort((a, b) => a.order - b.order);
       const track = createPlaylistTrack(arrangementId, tracks.length, 'Toma recuperada');
       track.height = heightForTakeLanes(56, segments.length);
       commands.push({ type: 'registerSample', sample });
+      if (printedSample) commands.push({ type: 'registerSample', sample: printedSample });
       commands.push({ type: 'addPlaylistTrack', track });
       const clips: Clip[] = segments.map((segment, index) => ({
         id: newId(),
@@ -199,29 +240,49 @@ export async function recoverInterruptedTake(): Promise<void> {
         start: index === 0 ? first.start : Math.max(0, segment.start - latencia),
         length: index === 0 ? first.lengthBeats : segment.length,
         muted: index < segments.length - 1,
-        sampleId,
+        sampleId: printedSample?.id ?? sampleId,
         audioOffset: index === 0 ? first.audioOffset : segment.offsetBeats * beatSec,
         audioGain: 1,
         ...(index > 0 ? { lane: index } : null),
       }));
       commands.push({ type: 'addClips', clips });
+      if (printedSample) {
+        if (versions.chain) {
+          // Después de los dos registerSample y del addClips: el comando exige
+          // que existan. Mismo batch = un solo undo, igual que al grabar.
+          printedCommands.push(...printedTakeCommands(clips.map((c) => c.id), sampleId, printedSample.id, versions.chain));
+          chainRaws.push(sample.name);
+          printedWithChain++;
+        } else {
+          printedNoChain.push(sample.name);
+        }
+      }
       inserted = true;
     }
 
     if (inserted) {
-      store.dispatch(
-        { type: 'batch', label: 'Recuperar toma interrumpida', commands },
-        { label: 'Recuperar toma interrumpida' },
-      );
+      const label = 'Recuperar toma interrumpida';
+      try {
+        store.dispatch({ type: 'batch', label, commands: [...commands, ...printedCommands] }, { label });
+      } catch (err) {
+        if (printedCommands.length === 0) throw err;
+        // Una cadena del diario que el bus no acepta (p. ej. un efecto que ya
+        // no existe) no puede costar la toma: entra sin el vínculo y se dice.
+        store.dispatch({ type: 'batch', label, commands }, { label });
+        printedNoChain = [...printedNoChain, ...chainRaws];
+        printedWithChain = 0;
+      }
     }
     await api.discard(offer.id);
     useTakeRecovery.setState({ offer: null, busy: false });
     // Por la cola de avisos, con la clave del grabador. Si no se pudo insertar,
     // el aviso dice dónde quedó el archivo: no caduca hasta que se cierra.
     toast({
-      text: inserted
-        ? `Toma interrumpida recuperada en la pista «Toma recuperada» (${saved.join(', ')}).`
-        : `Toma interrumpida recuperada como ${saved.join(', ')}. Está en recordings; arrástrala al proyecto.`,
+      text:
+        (inserted
+          ? `Toma interrumpida recuperada en la pista «Toma recuperada» (${saved.join(', ')}).`
+          : `Toma interrumpida recuperada como ${saved.join(', ')}. Está en recordings; arrástrala al proyecto.`) +
+        recoveryPrintedNote(inserted, printedRoutes, printedWithChain, printedNoChain),
       kind: 'success',
       dedupeKey: RECORDER_TOAST,
       sticky: !inserted,

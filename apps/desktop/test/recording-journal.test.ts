@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import {
   JOURNAL_DIR,
   JOURNAL_MAX_APPEND_BYTES,
+  PRINTED_ROUTE_OFFSET,
   createRecordingJournal,
   parseJournalMeta,
   type JournalMeta,
@@ -142,5 +143,55 @@ describe('diario de toma', () => {
     await journal.append(META.id, 1, bytes(floats([0.1])), bytes(floats([0.1])));
     await writeFile(join(dir, JOURNAL_DIR, 'roto-0001.json'), '{no es json');
     expect((await journal.list()).map((item) => item.id)).toEqual([META.id]);
+  });
+});
+
+describe('diario de toma: la impresa (efectos de entrada)', () => {
+  const CHAIN = [{ id: 'at1', kind: 'autotune', enabled: true, mix: 1, params: { speed: 0 } }];
+  const META_P: JournalMeta = { ...META, routes: [{ index: 0, name: 'Voz', chain: CHAIN }, { index: 1, name: 'Guitarra' }] };
+  const f32 = (buffer: ArrayBuffer) => Array.from(new Float32Array(buffer));
+
+  it('la ruta + 32 es la impresa: archivos aparte, nacen con su primer trozo, vuelven con la cadena', async () => {
+    expect(PRINTED_ROUTE_OFFSET).toBe(32);
+    const journal = createRecordingJournal(() => dir);
+    await journal.start(META_P);
+    await journal.append(META_P.id, 0, bytes(floats([1, 2, 3])), bytes(floats([4, 5, 6])));
+    await journal.append(META_P.id, 1, bytes(floats([1, 2, 3])), bytes(floats([1, 2, 3])));
+    // Sin impresa todavía: no hay archivos de impresa.
+    expect((await readdir(join(dir, JOURNAL_DIR))).some((f) => f.includes('.PL.'))).toBe(false);
+    await journal.append(META_P.id, PRINTED_ROUTE_OFFSET, bytes(floats([7, 8])), bytes(floats([9, 10])));
+
+    const read = await journal.read(META_P.id);
+    expect(read.frames).toBe(3);
+    const voz = read.routes.find((r) => r.index === 0)!;
+    expect(f32(voz.left)).toEqual([1, 2, 3]);
+    expect(f32(voz.printedLeft!)).toEqual([7, 8]);
+    expect(f32(voz.printedRight!)).toEqual([9, 10]);
+    expect(voz.chain).toEqual(CHAIN);
+    const guitarra = read.routes.find((r) => r.index === 1)!;
+    expect(guitarra.printedLeft).toBeUndefined();
+    expect(guitarra.chain).toBeUndefined();
+
+    // finish se lleva también la impresa.
+    await journal.finish(META_P.id);
+    expect(await readdir(join(dir, JOURNAL_DIR))).toEqual([]);
+  });
+
+  it('la impresa de una ruta que la toma no declaró no crea archivos', async () => {
+    const journal = createRecordingJournal(() => dir);
+    await journal.start(META_P);
+    await expect(journal.append(META_P.id, PRINTED_ROUTE_OFFSET + 5, bytes(floats([1])), bytes(floats([1])))).rejects.toThrow();
+    await expect(journal.append(META_P.id, PRINTED_ROUTE_OFFSET + 40, bytes(floats([1])), bytes(floats([1])))).rejects.toThrow();
+    expect((await readdir(join(dir, JOURNAL_DIR))).some((f) => f.includes('.P'))).toBe(false);
+  });
+
+  it('cadena: solo objetos y pocos; una cadena rara invalida los metadatos', () => {
+    expect(parseJournalMeta({ ...META_P })?.routes[0]!.chain).toEqual(CHAIN);
+    expect(parseJournalMeta({ ...META, routes: [{ index: 0, name: 'Voz', chain: 'no' }] })).toBeNull();
+    expect(parseJournalMeta({ ...META, routes: [{ index: 0, name: 'Voz', chain: [1, 2] }] })).toBeNull();
+    const larga = Array.from({ length: 9 }, () => CHAIN[0]);
+    expect(parseJournalMeta({ ...META, routes: [{ index: 0, name: 'Voz', chain: larga }] })).toBeNull();
+    // Vacía = sin cadena.
+    expect(parseJournalMeta({ ...META, routes: [{ index: 0, name: 'Voz', chain: [] }] })?.routes[0]).not.toHaveProperty('chain');
   });
 });

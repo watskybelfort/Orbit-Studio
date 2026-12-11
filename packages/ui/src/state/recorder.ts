@@ -55,6 +55,7 @@ import {
   discardRecordingJournal,
   finishRecordingJournal,
   journalChunk,
+  journalPrintedChunk,
   startRecordingJournal,
 } from './recording-journal';
 import { collectWorkletSamples, noteRecordingWritten, withPinnedSamples } from './sample-gc';
@@ -82,7 +83,15 @@ import {
 } from './record-plan';
 import { voicedEndFrames, voicedOnsetFrame } from './take-trim';
 import { planVocalSetup } from './vocal';
-import { activeInputChain, assemblePrinted, printedTakeCommands, rawTakeName, type PrintedPart, type StereoTake } from './printed-capture';
+import {
+  PrintedJournalStream,
+  activeInputChain,
+  assemblePrinted,
+  printedTakeCommands,
+  rawTakeName,
+  type PrintedPart,
+  type StereoTake,
+} from './printed-capture';
 
 export type RecorderPhase = 'idle' | 'countin' | 'recording' | 'saving';
 
@@ -298,6 +307,8 @@ interface TakeBuffer {
   printedLatency: number | null;
   /** Copia de los efectos de entrada encendidos de su pista al empezar a grabar. */
   chain: EffectSlot[];
+  /** La impresa camino del diario en disco, ya alineada (respaldo ante un crash). */
+  printedJournal: PrintedJournalStream;
 }
 
 /**
@@ -391,6 +402,10 @@ function pushTakeChunk(
   take.live.push(left, right);
   // Copia de seguridad en disco: si la app muere, esto es lo único que queda.
   journalChunk(routeIndex, left, right);
+  // Y la impresa, si la hay: sin ella, recuperar la toma devolvía la voz sin
+  // el autotune que se oyó al cantar.
+  const aligned = take.printedJournal.push(left, right, printed, latency);
+  if (aligned) journalPrintedChunk(routeIndex, aligned.left, aligned.right);
 }
 
 /**
@@ -746,6 +761,7 @@ async function startRecording(): Promise<void> {
     takes = armed.map(({ index, route }) => ({
       index, route, left: [], right: [], total: 0, peak: 0, live: new LivePeaks(),
       printed: [], printedLatency: null, chain: activeInputChain(store.project.mixer[route.mixerTrack]),
+      printedJournal: new PrintedJournalStream(),
     }));
     primaryPrinted = null;
     primaryRoute = takes[0]!.index;
@@ -876,7 +892,13 @@ function startCapture(): void {
       start: session.captureStart,
       latency: session.latency,
       loop: session.loop,
-      routes: takes.map((take) => ({ index: take.index, name: take.route.name })),
+      // La cadena que imprime cada ruta va con el diario: sin ella, una toma
+      // recuperada no podría volver a «Usar la voz cruda» con su autotune.
+      routes: takes.map((take) => ({
+        index: take.index,
+        name: take.route.name,
+        ...(take.chain.length > 0 ? { chain: take.chain } : null),
+      })),
     });
   }
 }

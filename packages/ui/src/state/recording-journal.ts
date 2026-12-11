@@ -9,6 +9,11 @@
  * **Un fallo del diario no rompe la grabación**: se marca `failed` y se deja de
  * intentar; al terminar, el diario NO se borra (queda como recuperación).
  * Grabaar con el disco lleno no puede tumbar el micro.
+ *
+ * Con efectos de entrada (docs/AUTOTUNE.md §3.3) también va la toma IMPRESA,
+ * ya alineada (`journalPrintedChunk`), como la ruta `index +
+ * PRINTED_JOURNAL_OFFSET` del mismo `append`: el main la guarda aparte
+ * (`apps/desktop/src/main/recording-journal.ts`, misma constante).
  */
 
 import { newId } from '@orbit/core';
@@ -27,6 +32,9 @@ interface JournalSession {
   frames: number;
   failed: boolean;
 }
+
+/** La impresa de la ruta `i` viaja como la ruta `i + 32` (`PRINTED_ROUTE_OFFSET` del main). */
+export const PRINTED_JOURNAL_OFFSET = 32;
 
 /** Medio segundo a 48 kHz: el volcado periódico. */
 const FLUSH_FRAMES = 24_000;
@@ -97,6 +105,23 @@ export function journalChunk(routeIndex: number, left: Float32Array, right: Floa
   pending.right.push(right);
   s.frames += left.length;
   if (s.frames >= FLUSH_FRAMES) void flushRecordingJournal();
+}
+
+/**
+ * Un trozo de la impresa (ya alineada, ver `PrintedJournalStream`) de una
+ * ruta. No cuenta para el umbral de volcado: va al ritmo de su cruda.
+ */
+export function journalPrintedChunk(routeIndex: number, left: Float32Array, right: Float32Array): void {
+  const s = session;
+  if (!s || s.failed || left.length === 0) return;
+  const key = routeIndex + PRINTED_JOURNAL_OFFSET;
+  let pending = s.pending.get(key);
+  if (!pending) {
+    pending = { left: [], right: [] };
+    s.pending.set(key, pending);
+  }
+  pending.left.push(left);
+  pending.right.push(right);
 }
 
 /** Vuelca lo acumulado (en cadena con lo que ya estuviera escribiéndose). */

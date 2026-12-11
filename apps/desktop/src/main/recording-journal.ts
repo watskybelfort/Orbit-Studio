@@ -16,6 +16,13 @@
  *   2 canales × 4 bytes) y a la longitud del canal más corto.
  * - Todas las rutas se validan contra la carpeta del diario; el id lo genera
  *   el renderer y aquí se exige su forma.
+ * - **Toma impresa** (docs/AUTOTUNE.md §3.3): si la ruta graba con efectos de
+ *   entrada, el renderer manda TAMBIÉN la impresa, ya alineada (sin el retardo
+ *   de la cadena), como la ruta `index + PRINTED_ROUTE_OFFSET` del mismo
+ *   `append` —así el canal IPC no cambia—. Sus archivos (`.PL`/`.PR`) nacen
+ *   con el primer trozo: una toma sin impresa no los tiene. La cadena que se
+ *   imprimió viaja en los metadatos de la ruta (`chain`) para que la
+ *   recuperación pueda rehacer la `PrintedTake`.
  */
 
 import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -35,10 +42,19 @@ export const JOURNAL_MAX_FILE_BYTES = 512 * 1024 * 1024;
 // se rechazaba y esa toma se grababa sin diario. Sigue sin «.», «/» ni «\».
 const ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const MAX_ROUTES = 8;
+/** La impresa de la ruta `i` se escribe como la ruta `i + PRINTED_ROUTE_OFFSET`. */
+export const PRINTED_ROUTE_OFFSET = 32;
+/** Una cadena de entrada tiene 4 huecos; con margen. */
+const MAX_CHAIN = 8;
 
 export interface JournalRouteMeta {
   index: number;
   name: string;
+  /**
+   * Copia de los efectos de entrada que imprimía la ruta al empezar (los
+   * `EffectSlot` de core, opacos aquí: los valida el bus al recuperarlos).
+   */
+  chain?: unknown[];
 }
 
 export interface JournalMeta {
@@ -68,6 +84,10 @@ export interface JournalRouteAudio {
   name: string;
   left: ArrayBuffer;
   right: ArrayBuffer;
+  /** La impresa ya alineada, si la ruta la tuvo (puede medir menos que la cruda). */
+  printedLeft?: ArrayBuffer;
+  printedRight?: ArrayBuffer;
+  chain?: unknown[];
 }
 
 export interface JournalRead {
@@ -119,7 +139,16 @@ export function parseJournalMeta(value: unknown, expectedId?: string): JournalMe
     const r = route as Record<string, unknown>;
     if (!Number.isInteger(r['index']) || (r['index'] as number) < 0 || (r['index'] as number) > 31) return null;
     if (typeof r['name'] !== 'string') return null;
-    routes.push({ index: r['index'] as number, name: r['name'].slice(0, 200) });
+    const clean: JournalRouteMeta = { index: r['index'] as number, name: r['name'].slice(0, 200) };
+    const chain = r['chain'];
+    if (chain !== undefined) {
+      // Solo objetos planos, y pocos: el contenido lo valida el bus de core
+      // cuando la recuperación registra la toma.
+      if (!Array.isArray(chain) || chain.length > MAX_CHAIN) return null;
+      if (!chain.every((slot) => typeof slot === 'object' && slot !== null && !Array.isArray(slot))) return null;
+      if (chain.length > 0) clean.chain = JSON.parse(JSON.stringify(chain)) as unknown[];
+    }
+    routes.push(clean);
   }
   if (!isFiniteNumber(m['startedAt'])) return null;
   return {
@@ -155,7 +184,7 @@ export function createRecordingJournal(dir: () => string): RecordingJournal {
   function metaFile(id: string): string {
     return `${id}.json`;
   }
-  function channelFile(id: string, routeIndex: number, side: 'L' | 'R'): string {
+  function channelFile(id: string, routeIndex: number, side: 'L' | 'R' | 'PL' | 'PR'): string {
     return `${id}.${routeIndex}.${side}.f32`;
   }
 
@@ -164,7 +193,9 @@ export function createRecordingJournal(dir: () => string): RecordingJournal {
     if (!clean || clean.id !== meta.id) throw new Error('Diario: metadatos inválidos');
     await mkdir(journalDir(), { recursive: true });
     const json = JSON.stringify(clean);
-    if (json.length > 16 * 1024) throw new Error('Diario: metadatos demasiado grandes');
+    // 64 KB: con la cadena impresa por ruta (8 rutas × 4 efectos con todos sus
+    // params rondan los 25 KB) 16 KB se quedaba corto y la toma perdía el diario.
+    if (json.length > 64 * 1024) throw new Error('Diario: metadatos demasiado grandes');
     await writeFile(await pathOf(clean.id, metaFile(clean.id)), json, 'utf8');
     for (const route of clean.routes) {
       await writeFile(await pathOf(clean.id, channelFile(clean.id, route.index, 'L')), new Uint8Array(0));
@@ -173,7 +204,9 @@ export function createRecordingJournal(dir: () => string): RecordingJournal {
   }
 
   async function append(id: string, routeIndex: number, left: Uint8Array, right: Uint8Array): Promise<void> {
-    if (!Number.isInteger(routeIndex) || routeIndex < 0 || routeIndex > 31) {
+    const printed = routeIndex >= PRINTED_ROUTE_OFFSET;
+    const route = printed ? routeIndex - PRINTED_ROUTE_OFFSET : routeIndex;
+    if (!Number.isInteger(route) || route < 0 || route > 31) {
       throw new Error('Diario: ruta inválida');
     }
     if (left.byteLength !== right.byteLength) {
@@ -185,8 +218,17 @@ export function createRecordingJournal(dir: () => string): RecordingJournal {
     if (left.byteLength > JOURNAL_MAX_APPEND_BYTES) {
       throw new Error('Diario: trozo demasiado grande');
     }
-    const l = await pathOf(id, channelFile(id, routeIndex, 'L'));
-    const r = await pathOf(id, channelFile(id, routeIndex, 'R'));
+    const l = await pathOf(id, channelFile(id, route, printed ? 'PL' : 'L'));
+    const r = await pathOf(id, channelFile(id, route, printed ? 'PR' : 'R'));
+    if (printed) {
+      // La impresa nace con su primer trozo, pero solo para una ruta que la
+      // toma declaró: un id o una ruta inventados no crean archivos.
+      const meta = await readMeta(id);
+      if (!meta.routes.some((m) => m.index === route)) throw new Error('Diario: la toma no tiene esa ruta');
+      for (const file of [l, r]) {
+        if (!(await stat(file).catch(() => null))) await writeFile(file, new Uint8Array(0));
+      }
+    }
     for (const file of [l, r]) {
       const info = await stat(file).catch(() => null);
       if (!info) throw new Error('Diario: la toma no existe');
@@ -219,12 +261,25 @@ export function createRecordingJournal(dir: () => string): RecordingJournal {
       const valid = Math.min(l.byteLength, r.byteLength);
       const whole = Math.floor(valid / 4) * 4;
       frames = Math.min(frames, whole / 4);
-      routes.push({
+      const audio: JournalRouteAudio = {
         index: route.index,
         name: route.name,
         left: l.buffer.slice(l.byteOffset, l.byteOffset + whole) as ArrayBuffer,
         right: r.buffer.slice(r.byteOffset, r.byteOffset + whole) as ArrayBuffer,
-      });
+      };
+      if (route.chain) audio.chain = route.chain;
+      // La impresa, si la hubo: mismo recorte a frames enteros. No cuenta para
+      // `frames` (la cruda manda; la recuperación iguala la duración).
+      const pl = await readFile(await pathOf(id, channelFile(id, route.index, 'PL'))).catch(() => null);
+      const pr = await readFile(await pathOf(id, channelFile(id, route.index, 'PR'))).catch(() => null);
+      if (pl && pr) {
+        const pWhole = Math.floor(Math.min(pl.byteLength, pr.byteLength) / 4) * 4;
+        if (pWhole > 0) {
+          audio.printedLeft = pl.buffer.slice(pl.byteOffset, pl.byteOffset + pWhole) as ArrayBuffer;
+          audio.printedRight = pr.buffer.slice(pr.byteOffset, pr.byteOffset + pWhole) as ArrayBuffer;
+        }
+      }
+      routes.push(audio);
     }
     if (!Number.isFinite(frames)) frames = 0;
     return { meta, frames, routes };
@@ -235,7 +290,12 @@ export function createRecordingJournal(dir: () => string): RecordingJournal {
     const files = [metaFile(id)];
     if (meta) {
       for (const route of meta.routes) {
-        files.push(channelFile(id, route.index, 'L'), channelFile(id, route.index, 'R'));
+        files.push(
+          channelFile(id, route.index, 'L'),
+          channelFile(id, route.index, 'R'),
+          channelFile(id, route.index, 'PL'),
+          channelFile(id, route.index, 'PR'),
+        );
       }
     }
     for (const file of files) {
@@ -266,6 +326,13 @@ export function createRecordingJournal(dir: () => string): RecordingJournal {
           frames = Math.min(frames, whole / 4);
           bytes += l.size + r.size;
           modifiedAt = Math.max(modifiedAt, l.mtimeMs, r.mtimeMs);
+          for (const side of ['PL', 'PR'] as const) {
+            const p = await stat(await pathOf(id, channelFile(id, route.index, side))).catch(() => null);
+            if (p) {
+              bytes += p.size;
+              modifiedAt = Math.max(modifiedAt, p.mtimeMs);
+            }
+          }
         }
         if (!Number.isFinite(frames) || frames <= 0) continue;
         out.push({ ...meta, frames, bytes, modifiedAt });

@@ -77,7 +77,8 @@ interface OrbitJournalMeta {
   start: number;
   latency: number;
   loop: { start: number; end: number } | null;
-  routes: { index: number; name: string }[];
+  /** `chain`: efectos de entrada que imprimía la ruta (EffectSlot[]), si los había. */
+  routes: { index: number; name: string; chain?: unknown[] }[];
   startedAt: number;
 }
 
@@ -90,7 +91,16 @@ interface OrbitJournalInfo extends OrbitJournalMeta {
 interface OrbitJournalRead {
   meta: OrbitJournalMeta;
   frames: number;
-  routes: { index: number; name: string; left: ArrayBuffer; right: ArrayBuffer }[];
+  routes: {
+    index: number;
+    name: string;
+    left: ArrayBuffer;
+    right: ArrayBuffer;
+    /** La toma impresa, ya alineada (ruta `index + 32` del append), si la hubo. */
+    printedLeft?: ArrayBuffer;
+    printedRight?: ArrayBuffer;
+    chain?: unknown[];
+  }[];
 }
 
 export type OrbitAiModelId = 'whisper-small' | 'whisper-base' | 'htdemucs';
