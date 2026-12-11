@@ -15,6 +15,7 @@
  *    segundo monitor era un editor mudo.
  */
 
+import { tr } from '@orbit/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { setAlwaysOnTop, syncAlwaysOnTop, useDetachedStore } from '../state/detached';
@@ -189,17 +190,17 @@ function DetachedBar({ id, title, onReturn }: { id: WindowId; title: string; onR
       <span className="detached-bar-title">{title}</span>
       <button
         className={`detached-bar-btn${onTop ? ' on' : ''}`}
-        title="Mantener esta ventana por encima de las demás"
+        title={tr('Mantener esta ventana por encima de las demás', 'Keep this window above the others')}
         onClick={() => void setAlwaysOnTop(id, !onTop)}
       >
-        Siempre encima
+        {tr('Siempre encima', 'Always on top')}
       </button>
       <button
         className="detached-bar-btn"
-        title="Devolver el editor a la ventana principal"
+        title={tr('Devolver el editor a la ventana principal', 'Return the editor to the main window')}
         onClick={onReturn}
       >
-        Devolver
+        {tr('Devolver', 'Return')}
       </button>
     </div>
   );

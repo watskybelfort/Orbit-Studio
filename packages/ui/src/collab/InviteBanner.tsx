@@ -10,6 +10,7 @@
  * escapa) y ya llega saneado del main: sin controles y acotado.
  */
 
+import { tr } from '@orbit/core';
 import { formatRoomCode } from '@orbit/collab';
 import { joinRoom, joinRoomWithInvite } from './collab-state';
 import { dismissInvite, useNetworkStore } from './network-state';
@@ -26,13 +27,13 @@ export function InviteBanner({ userName }: InviteBannerProps) {
   return (
     <div className="collab-error-box net-invite">
       <p className="collab-error">
-        <b>{invite.name}</b> te invita a la sala <b>{formatRoomCode(invite.room)}</b>.
+        <b>{invite.name}</b>{tr(' te invita a la sala ', ' invites you to room ')}<b>{formatRoomCode(invite.room)}</b>.
       </p>
       <p className="collab-note">
-        Al entrar, el proyecto de la sala sustituye al tuyo.{' '}
+        {tr('Al entrar, el proyecto de la sala sustituye al tuyo.', 'When you join, the room’s project replaces yours.')}{' '}
         {invite.token
-          ? 'La invitación te deja entrar sin contraseña (vale una vez y caduca).'
-          : 'Si la sala pide contraseña, te la pedirá después.'}
+          ? tr('La invitación te deja entrar sin contraseña (vale una vez y caduca).', 'The invite lets you in without a password (single use, and it expires).')
+          : tr('Si la sala pide contraseña, te la pedirá después.', 'If the room needs a password, you will be asked for it next.')}
       </p>
       <div className="collab-row">
         <button
@@ -46,14 +47,14 @@ export function InviteBanner({ userName }: InviteBannerProps) {
             }
           }}
         >
-          Unirme
+          {tr('Unirme', 'Join')}
         </button>
         <button className="collab-btn" onClick={dismissInvite}>
-          Ahora no
+          {tr('Ahora no', 'Not now')}
         </button>
       </div>
       <p className="collab-note">
-        {invite.url} · desde {invite.address}
+        {invite.url} · {tr('desde', 'from')} {invite.address}
       </p>
     </div>
   );

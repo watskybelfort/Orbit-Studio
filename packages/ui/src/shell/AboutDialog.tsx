@@ -8,6 +8,7 @@
  * portapapeles para pegarla en un reporte.
  */
 
+import { tr } from '@orbit/core';
 import { useEffect, useRef, useState } from 'react';
 import { useUiStore } from '../state/ui';
 import './about.css';
@@ -76,12 +77,12 @@ export function AboutDialog() {
 
   const rows: [string, string][] = info
     ? [
-        ['Versión', `${info.version}${info.dev ? ' (dev)' : ''}`],
-        ['Sistema', `${PLATFORMS[info.platform] ?? info.platform} · ${info.arch}`],
+        [tr('Versión', 'Version'), `${info.version}${info.dev ? ' (dev)' : ''}`],
+        [tr('Sistema', 'System'), `${PLATFORMS[info.platform] ?? info.platform} · ${info.arch}`],
         ['Electron', info.electron],
         ['Chromium', info.chrome],
         ['Node', info.node],
-        ['Datos', info.userData],
+        [tr('Datos', 'Data'), info.userData],
       ]
     : [];
 
@@ -99,7 +100,7 @@ export function AboutDialog() {
     <dialog
       ref={dialogRef}
       className="about popup"
-      aria-label="Acerca de Orbit Studio"
+      aria-label={tr('Acerca de Orbit Studio', 'About Orbit Studio')}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -126,7 +127,7 @@ export function AboutDialog() {
         }
       }}
     >
-      <button ref={closeRef} className="about-close" title="Cerrar (Esc)" onClick={close}>
+      <button ref={closeRef} className="about-close" title={tr('Cerrar (Esc)', 'Close (Esc)')} onClick={close}>
         ✕
       </button>
         <div className="about-head">
@@ -134,13 +135,13 @@ export function AboutDialog() {
           <div>
             <div className="about-name">Orbit Studio</div>
             <div className="about-version">
-              {info ? `v${info.version}` : failed ? 'versión no disponible' : '…'}
+              {info ? `v${info.version}` : failed ? tr('versión no disponible', 'version unavailable') : '…'}
               {info?.dev ? ' · dev' : ''}
             </div>
           </div>
         </div>
 
-        {failed && <p className="about-error">No se pudo leer la ficha de la aplicación.</p>}
+        {failed && <p className="about-error">{tr('No se pudo leer la ficha de la aplicación.', 'Could not read the app details.')}</p>}
 
         {rows.length > 0 && (
           <dl className="about-rows">
@@ -155,10 +156,10 @@ export function AboutDialog() {
 
         <div className="about-actions">
           <button className="about-btn" onClick={copy} disabled={rows.length === 0}>
-            {copied ? 'Copiado' : 'Copiar ficha'}
+            {copied ? tr('Copiado', 'Copied') : tr('Copiar ficha', 'Copy details')}
           </button>
           <button className="about-btn primary" onClick={close}>
-            Cerrar
+            {tr('Cerrar', 'Close')}
           </button>
         </div>
     </dialog>

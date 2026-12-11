@@ -1,4 +1,5 @@
 /** Navegación estable por el flujo de producción; el transporte queda aparte. */
+import { tr } from '@orbit/core';
 import { useRef } from 'react';
 import { create } from 'zustand';
 import { IconBrowser, IconClaude, IconHelp, IconSearch, IconSettings } from '../icons';
@@ -35,14 +36,14 @@ export function saveCurrentDesktop(): void {
   // Guardar no cambia el escritorio antes de fotografiarlo: por eso no toca
   // `compact`, a diferencia de aplicar un layout.
   void askName({
-    title: 'Guardar el escritorio actual',
-    label: 'Nombre del layout',
-    initial: 'Mi escritorio',
-    confirmLabel: 'Guardar layout',
+    title: tr('Guardar el escritorio actual', 'Save the current workspace'),
+    label: tr('Nombre del layout', 'Layout name'),
+    initial: tr('Mi escritorio', 'My workspace'),
+    confirmLabel: tr('Guardar layout', 'Save layout'),
   }).then((name) => {
     if (name === null) return;
     if (saveLayout(name)) {
-      toast({ text: `Escritorio «${name}» guardado en el proyecto.`, kind: 'success', dedupeKey: LAYOUT_TOAST_KEY });
+      toast({ text: tr(`Escritorio «${name}» guardado en el proyecto.`, `Workspace “${name}” saved in the project.`), kind: 'success', dedupeKey: LAYOUT_TOAST_KEY });
     }
   });
 }
@@ -90,9 +91,9 @@ export function StudioNavigation() {
 
   return (
     <div className="studio-nav-container">
-    <nav className="studio-nav" aria-label="Herramientas del estudio">
+    <nav className="studio-nav" aria-label={tr('Herramientas del estudio', 'Studio tools')}>
       <div className="studio-nav__editors">
-        <div className="studio-nav__tabs" role="group" aria-label="Editores">
+        <div className="studio-nav__tabs" role="group" aria-label={tr('Editores', 'Editors')}>
           {EDITORS.map((id) => {
             const { name, key, Icon } = WINDOW_CATALOG[id];
             return (
@@ -100,51 +101,51 @@ export function StudioNavigation() {
                 key={id}
                 className={`studio-nav__editor${front === id ? ' is-front' : ''}`}
                 aria-current={front === id ? 'true' : undefined}
-                title={`${windowTooltip(id)}. Abrir o traer al frente.`}
+                title={tr(`${windowTooltip(id)}. Abrir o traer al frente.`, `${windowTooltip(id)}. Open or bring to front.`)}
                 onClick={() => openWindow(id)}
               >
                 <Icon size={16} />
                 <span>{name}</span>
                 {key && <kbd>{key}</kbd>}
-                <span className={`studio-nav__indicator${windows[id].open ? ' is-open' : ''}`} aria-label={windows[id].open ? 'Abierto' : undefined} />
+                <span className={`studio-nav__indicator${windows[id].open ? ' is-open' : ''}`} aria-label={windows[id].open ? tr('Abierto', 'Open') : undefined} />
               </button>
             );
           })}
         </div>
         {/* Un menú de verdad, no un desplegable nativo: con el foco encima,
             una flecha ya no abre nada; solo Enter, Espacio o el clic. */}
-        <MenuButton className="studio-nav__tools" aria-label="Abrir otra herramienta" items={moreToolsItems}>
-          Más herramientas <span className="studio-nav__caret" aria-hidden="true">▾</span>
+        <MenuButton className="studio-nav__tools" aria-label={tr('Abrir otra herramienta', 'Open another tool')} items={moreToolsItems}>
+          {tr('Más herramientas', 'More tools')} <span className="studio-nav__caret" aria-hidden="true">▾</span>
         </MenuButton>
       </div>
       <div className="studio-nav__utilities">
         <MenuButton
           className="studio-nav__tools studio-nav__layout"
-          aria-label="Organizar el escritorio"
-          title="Distribuir ventanas para componer, arreglar o mezclar"
+          aria-label={tr('Organizar el escritorio', 'Arrange the workspace')}
+          title={tr('Distribuir ventanas para componer, arreglar o mezclar', 'Lay out windows to compose, arrange or mix')}
           items={organizeMenuItems}
         >
-          Organizar <span className="studio-nav__caret" aria-hidden="true">▾</span>
+          {tr('Organizar', 'Layouts')} <span className="studio-nav__caret" aria-hidden="true">▾</span>
         </MenuButton>
         <button
           className="studio-nav__utility"
           aria-pressed={browserOpen && !compact}
-          title={`Mostrar u ocultar el ${PANEL_NAMES.browser.name}: ${PANEL_NAMES.browser.purpose.toLowerCase()}`}
+          title={tr(`Mostrar u ocultar el ${PANEL_NAMES.browser.name}: ${PANEL_NAMES.browser.purpose.toLowerCase()}`, `Show or hide the ${PANEL_NAMES.browser.name}: ${PANEL_NAMES.browser.purpose.toLowerCase()}`)}
           onClick={() => useUiStore.setState({ browserOpen: !browserOpen || compact, compact: false })}
         ><IconBrowser size={15} /><span>{PANEL_NAMES.browser.name}</span></button>
         <button
           className="studio-nav__utility"
           aria-pressed={claudePanelOpen && !compact}
-          title="Mostrar u ocultar el panel de Claude (a la derecha)"
+          title={tr('Mostrar u ocultar el panel de Claude (a la derecha)', 'Show or hide the Claude panel (on the right)')}
           onClick={() => useUiStore.setState({ claudePanelOpen: !claudePanelOpen || compact, compact: false })}
         ><IconClaude size={15} /><span>Claude</span></button>
         <button className="studio-nav__utility" title={windowTooltip('settings')} onClick={() => openWindow('settings')}>
           <IconSettings size={15} /><span>{WINDOW_CATALOG.settings.name}</span>
         </button>
-        <button ref={guideTrigger} className="studio-nav__utility studio-nav__guide" onClick={openStudioGuide} aria-haspopup="dialog"><IconHelp size={15} /><span>Guía</span></button>
-        <button className="studio-nav__search" title="Buscar comandos, editores y acciones (Ctrl+K)" onClick={() => usePaletteStore.getState().openPalette()}>
+        <button ref={guideTrigger} className="studio-nav__utility studio-nav__guide" onClick={openStudioGuide} aria-haspopup="dialog"><IconHelp size={15} /><span>{tr('Guía', 'Guide')}</span></button>
+        <button className="studio-nav__search" title={tr('Buscar comandos, editores y acciones (Ctrl+K)', 'Search commands, editors and actions (Ctrl+K)')} onClick={() => usePaletteStore.getState().openPalette()}>
           <IconSearch size={14} />
-          <span className="studio-nav__search-label">Buscar acciones</span>
+          <span className="studio-nav__search-label">{tr('Buscar acciones', 'Search actions')}</span>
           <kbd>Ctrl K</kbd>
         </button>
       </div>

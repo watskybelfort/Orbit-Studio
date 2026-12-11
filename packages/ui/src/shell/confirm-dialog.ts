@@ -16,6 +16,7 @@
  * flujo de descartar tal cual.
  */
 
+import { tr } from '@orbit/core';
 import { create } from 'zustand';
 
 export type ConfirmTone = 'primary' | 'danger' | 'default';
@@ -107,7 +108,7 @@ export async function askYesNo(options: {
     title: options.title,
     body: options.body,
     actions: [
-      { id: 'cancel', label: 'Cancelar' },
+      { id: 'cancel', label: tr('Cancelar', 'Cancel') },
       { id: 'ok', label: options.confirmLabel, tone: options.tone ?? 'primary' },
     ],
   });
@@ -119,15 +120,15 @@ export async function askYesNo(options: {
 export type DiscardChoice = 'save' | 'discard' | 'cancel';
 
 export const DISCARD_ACTIONS: readonly ConfirmAction[] = [
-  { id: 'cancel', label: 'Cancelar' },
-  { id: 'discard', label: 'No guardar', tone: 'danger' },
-  { id: 'save', label: 'Guardar y continuar', tone: 'primary' },
+  { id: 'cancel', label: tr('Cancelar', 'Cancel') },
+  { id: 'discard', label: tr('No guardar', "Don't save"), tone: 'danger' },
+  { id: 'save', label: tr('Guardar y continuar', 'Save and continue'), tone: 'primary' },
 ];
 
 export function discardQuestion(what: string): AskConfirmOptions {
   return {
-    title: 'El proyecto tiene cambios sin guardar',
-    body: `${what}: lo que no hayas guardado se perderá. ¿Quieres guardarlo antes?`,
+    title: tr('El proyecto tiene cambios sin guardar', 'The project has unsaved changes'),
+    body: tr(`${what}: lo que no hayas guardado se perderá. ¿Quieres guardarlo antes?`, `${what}: anything you haven't saved will be lost. Save it first?`),
     actions: DISCARD_ACTIONS,
     cancelId: 'cancel',
   };

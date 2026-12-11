@@ -9,7 +9,7 @@ import { readSource as src } from './read-source';
 describe('avisos heredados fuera de la cola', () => {
   it('«Escritorio guardado» va por toast con la clave de los layouts, sin portal propio', () => {
     const nav = src('shell/StudioNavigation.tsx');
-    expect(nav).toMatch(/toast\(\{ text: `Escritorio .*dedupeKey: LAYOUT_TOAST_KEY \}\)/);
+    expect(nav).toMatch(/toast\(\{ text: tr\(`Escritorio .*dedupeKey: LAYOUT_TOAST_KEY \}\)/);
     expect(nav).not.toContain('useLayoutNotice');
     expect(nav).not.toContain('createPortal');
     expect(src('state/layouts.ts')).not.toContain('useLayoutNotice');

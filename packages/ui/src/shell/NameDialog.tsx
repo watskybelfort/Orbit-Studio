@@ -15,6 +15,7 @@
  * el diálogo.
  */
 
+import { tr } from '@orbit/core';
 import { useEffect, useRef, useState } from 'react';
 import {
   MAX_DIALOG_NAME_LENGTH,
@@ -35,9 +36,9 @@ interface NameDialogProps {
 
 export function NameDialog({
   title,
-  label = 'Nombre',
+  label = tr('Nombre', 'Name'),
   initialValue = '',
-  confirmLabel = 'Guardar',
+  confirmLabel = tr('Guardar', 'Save'),
   validate,
   onCancel,
   onConfirm,
@@ -68,7 +69,7 @@ export function NameDialog({
   const submit = () => {
     const normalized = normalizeDialogName(value);
     if (normalized === null) {
-      setError('Escribe un nombre.');
+      setError(tr('Escribe un nombre.', 'Type a name.'));
       return;
     }
     const message = validate?.(normalized) ?? null;
@@ -145,7 +146,7 @@ export function NameDialog({
         )}
         <div className="name-dialog__actions">
           <button type="button" className="name-dialog__btn" onClick={onCancel}>
-            Cancelar
+            {tr('Cancelar', 'Cancel')}
           </button>
           <button type="submit" className="name-dialog__btn primary" disabled={normalizeDialogName(value) === null}>
             {confirmLabel}

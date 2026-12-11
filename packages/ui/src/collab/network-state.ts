@@ -10,6 +10,7 @@
  * llega por la red no puede decidirlo.
  */
 
+import { tr } from '@orbit/core';
 import { create } from 'zustand';
 import { requestInvite, useCollabStore } from './collab-state';
 
@@ -128,7 +129,7 @@ export async function addFriend(friend: Friend): Promise<void> {
   const api = window.orbit;
   if (!api) return;
   useNetworkStore.setState({ friends: await api.friends.add(friend) });
-  notify(`${friend.name} guardado en tus amigos.`);
+  notify(tr(`${friend.name} guardado en tus amigos.`, `${friend.name} saved to your friends.`));
 }
 
 export async function forgetFriend(id: string): Promise<void> {
@@ -165,13 +166,18 @@ export async function invitePerson(
 
   const result = await api.net.invite(who.address, room, url, token ?? undefined);
   if (!result.ok) {
-    notify(`No se pudo invitar a ${who.name}: ${result.error ?? 'error desconocido'}`);
+    notify(
+      tr(
+        `No se pudo invitar a ${who.name}: ${result.error ?? 'error desconocido'}`,
+        `Could not invite ${who.name}: ${result.error ?? 'unknown error'}`,
+      ),
+    );
     return;
   }
   notify(
     token
-      ? `Invitación enviada a ${who.name} (entra sin contraseña, un uso y 30 min).`
-      : `Invitación enviada a ${who.name}.`,
+      ? tr(`Invitación enviada a ${who.name} (entra sin contraseña, un uso y 30 min).`, `Invite sent to ${who.name} (joins without a password, single use, 30 min).`)
+      : tr(`Invitación enviada a ${who.name}.`, `Invite sent to ${who.name}.`),
   );
 }
 

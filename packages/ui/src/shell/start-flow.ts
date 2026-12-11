@@ -22,7 +22,7 @@
  * VANILLA, que se lee igual desde la paleta, el menú y los tests.
  */
 
-import type { Project } from '@orbit/core';
+import { tr, type Project } from '@orbit/core';
 import { createStore } from 'zustand/vanilla';
 import type { StartupDecision } from '../state/startup-project';
 import type { WindowId } from '../state/ui';
@@ -77,23 +77,23 @@ export interface StartChoice {
 export const START_CHOICES: readonly StartChoice[] = [
   {
     id: 'grabar-voz',
-    title: 'Grabar voz sobre un beat',
-    text: 'Trae tu beat (wav o mp3), deja lista la pista Voz con el micro armado y abre el escritorio de grabar.',
+    title: tr('Grabar voz sobre un beat', 'Record vocals over a beat'),
+    text: tr('Trae tu beat (wav o mp3), deja lista la pista Voz con el micro armado y abre el escritorio de grabar.', 'Bring in your beat (wav or mp3), get the Vocal track ready with the mic armed and open the recording workspace.'),
   },
   {
     id: 'nuevo-beat',
-    title: 'Nuevo beat',
-    text: 'Un proyecto vacío con el Channel Rack y el Piano Roll para programar desde cero.',
+    title: tr('Nuevo beat', 'New beat'),
+    text: tr('Un proyecto vacío con el Channel Rack y el Piano Roll para programar desde cero.', 'An empty project with the Channel Rack and Piano Roll to program from scratch.'),
   },
   {
     id: 'plantilla',
-    title: 'Desde una plantilla',
-    text: 'Trap, boom bap, reggaetón o voz sobre beat, ya montados y con el mixer enrutado.',
+    title: tr('Desde una plantilla', 'From a template'),
+    text: tr('Trap, boom bap, reggaetón o voz sobre beat, ya montados y con el mixer enrutado.', 'Trap, boom bap, reggaeton or vocals over a beat, already set up with the mixer routed.'),
   },
   {
     id: 'abrir',
-    title: 'Abrir…',
-    text: 'Un proyecto .orbit de tu disco.',
+    title: tr('Abrir…', 'Open…'),
+    text: tr('Un proyecto .orbit de tu disco.', 'An .orbit project from your disk.'),
   },
 ];
 
@@ -127,8 +127,8 @@ export const START_WAITING_DESKTOP = 'arreglar';
 /** Aviso al terminar «Grabar voz sobre un beat», según si entró el beat. */
 export function voiceStartNotice(beatImported: boolean): string {
   return beatImported
-    ? 'Beat en la pista Beat. La pista Voz tiene el micro armado: pulsa Rec y canta encima.'
-    : 'La pista Voz está lista. Trae el beat con Archivo → Importar audio… o arrastrándolo a la Playlist.';
+    ? tr('Beat en la pista Beat. La pista Voz tiene el micro armado: pulsa Rec y canta encima.', 'Beat is on the Beat track. The Vocal track has the mic armed: press Rec and sing over it.')
+    : tr('La pista Voz está lista. Trae el beat con Archivo → Importar audio… o arrastrándolo a la Playlist.', 'The Vocal track is ready. Bring in the beat with File → Import audio… or by dragging it onto the Playlist.');
 }
 
 /** Recientes que se pueden abrir (los que siguen en disco), hasta `max`. */
@@ -170,24 +170,24 @@ export interface GuideStep {
 export const GUIDE_STEPS: readonly GuideStep[] = [
   {
     window: 'channelRack',
-    name: 'Crea el ritmo',
-    text: 'Elige sonidos y dibuja pasos. ¿Ya tienes un beat? Tráelo a la Playlist.',
-    action: { id: 'importar-beat', label: 'Importar audio…' },
+    name: tr('Crea el ritmo', 'Make the rhythm'),
+    text: tr('Elige sonidos y dibuja pasos. ¿Ya tienes un beat? Tráelo a la Playlist.', 'Pick sounds and draw steps. Already have a beat? Bring it into the Playlist.'),
+    action: { id: 'importar-beat', label: tr('Importar audio…', 'Import audio…') },
   },
-  { window: 'pianoRoll', name: 'Escribe la melodía', text: 'Dibuja notas, acordes y slides de 808.' },
-  { window: 'playlist', name: 'Construye la canción', text: 'Ordena tus patrones, el beat y tus grabaciones.' },
+  { window: 'pianoRoll', name: tr('Escribe la melodía', 'Write the melody'), text: tr('Dibuja notas, acordes y slides de 808.', 'Draw notes, chords and 808 slides.') },
+  { window: 'playlist', name: tr('Construye la canción', 'Build the song'), text: tr('Ordena tus patrones, el beat y tus grabaciones.', 'Arrange your patterns, the beat and your recordings.') },
   {
     window: 'playlist',
-    name: 'Graba tu voz',
-    text: 'La toma cae en la pista Voz, en la Playlist. Según el modo de grabación: después de lo último que grabaste, encima como otra toma para elegir la mejor, o desde el cursor.',
-    action: { id: 'grabar-voz', label: 'Preparar para grabar' },
+    name: tr('Graba tu voz', 'Record your vocals'),
+    text: tr('La toma cae en la pista Voz, en la Playlist. Según el modo de grabación: después de lo último que grabaste, encima como otra toma para elegir la mejor, o desde el cursor.', 'The take lands on the Vocal track, in the Playlist. Depending on the recording mode: after the last thing you recorded, on top as another take so you can pick the best, or from the cursor.'),
+    action: { id: 'grabar-voz', label: tr('Preparar para grabar', 'Get ready to record') },
   },
   {
     window: 'audioEditor',
-    name: 'Afínala con el tema',
-    text: 'Orbit lee la tonalidad y los acordes del beat y afina la toma contra ellos.',
-    action: { id: 'afinar-al-tema', label: 'Afinar al tema…' },
+    name: tr('Afínala con el tema', 'Tune it to the song'),
+    text: tr('Orbit lee la tonalidad y los acordes del beat y afina la toma contra ellos.', 'Orbit reads the beat’s key and chords and tunes the take against them.'),
+    action: { id: 'afinar-al-tema', label: tr('Afinar al tema…', 'Tune to the song…') },
   },
-  { window: 'mixer', name: 'Dale espacio a cada sonido', text: 'Equilibra niveles y efectos con la voz por encima del beat.' },
-  { window: 'export', name: 'Saca tu música del estudio', text: 'Exporta audio o MIDI para compartir o seguir en FL.' },
+  { window: 'mixer', name: tr('Dale espacio a cada sonido', 'Give each sound its space'), text: tr('Equilibra niveles y efectos con la voz por encima del beat.', 'Balance levels and effects with the vocal sitting above the beat.') },
+  { window: 'export', name: tr('Saca tu música del estudio', 'Take your music out of the studio'), text: tr('Exporta audio o MIDI para compartir o seguir en FL.', 'Export audio or MIDI to share or keep going in FL.') },
 ];

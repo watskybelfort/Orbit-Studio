@@ -18,6 +18,7 @@
  * Sin DOM y sin React: los tests ejercitan el store tal cual.
  */
 
+import { tr } from '@orbit/core';
 import { create } from 'zustand';
 
 /** Largo máximo de un nombre (medido después de recortar espacios). */
@@ -83,9 +84,9 @@ export const useNameDialogStore = create<NameDialogState>((set, get) => ({
         request: {
           id: ++nextRequestId,
           title: options.title,
-          label: options.label ?? 'Nombre',
+          label: options.label ?? tr('Nombre', 'Name'),
           initial: options.initial ?? '',
-          confirmLabel: options.confirmLabel ?? 'Guardar',
+          confirmLabel: options.confirmLabel ?? tr('Guardar', 'Save'),
           ...(options.validate ? { validate: options.validate } : null),
           resolve,
         },
@@ -94,9 +95,9 @@ export const useNameDialogStore = create<NameDialogState>((set, get) => ({
 
   confirm: (raw) => {
     const request = get().request;
-    if (!request) return 'No hay ningún diálogo abierto.';
+    if (!request) return tr('No hay ningún diálogo abierto.', 'No dialog is open.');
     const normalized = normalizeDialogName(raw);
-    if (normalized === null) return 'Escribe un nombre.';
+    if (normalized === null) return tr('Escribe un nombre.', 'Type a name.');
     const error = request.validate?.(normalized) ?? null;
     if (error !== null) return error;
     set({ request: null });

@@ -5,6 +5,7 @@
  * soltarte de un clic.
  */
 
+import { tr } from '@orbit/core';
 import { useCollabStore } from './collab-state';
 import { EDITOR_LABELS, unfollow } from './follow';
 import './collab.css';
@@ -24,11 +25,11 @@ export function FollowBanner() {
         <div className="collab-following">
           <span className="collab-peer-dot" style={{ background: peer.user.color }} />
           <span>
-            Siguiendo a <strong>{peer.user.name}</strong>
-            {peer.view ? ` en ${EDITOR_LABELS[peer.view.editor] ?? peer.view.editor}` : ''}
+            {tr('Siguiendo a ', 'Following ')}<strong>{peer.user.name}</strong>
+            {peer.view ? tr(` en ${EDITOR_LABELS[peer.view.editor] ?? peer.view.editor}`, ` in ${EDITOR_LABELS[peer.view.editor] ?? peer.view.editor}`) : ''}
           </span>
           <button className="collab-btn small" onClick={unfollow}>
-            Dejar de seguir
+            {tr('Dejar de seguir', 'Unfollow')}
           </button>
         </div>
       )}

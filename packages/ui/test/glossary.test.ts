@@ -60,6 +60,11 @@ function visibleText(src: string): string[] {
   for (const m of code.matchAll(/>([^<>{}]+)</g)) {
     if (m[1]!.trim()) out.push(m[1]!);
   }
+  // `tr(es, en)`: la frase en español es la que tiene que respetar el glosario
+  // (la inglesa usa los términos de oficio en inglés a propósito).
+  for (const m of code.matchAll(/\btr\(\s*(['"`])((?:(?!\1).)*)\1/g)) {
+    out.push(m[2]!);
+  }
   return out;
 }
 

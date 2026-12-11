@@ -5,6 +5,7 @@
  * el conector de la pista (con el puntero capturado), y así
  * `elementFromPoint` encuentra el canal del Mixer que hay debajo. Esc cancela.
  */
+import { tr } from '@orbit/core';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useProject } from '../state/useProject';
@@ -46,7 +47,7 @@ export function RouteCableOverlay() {
         />
       </svg>
       <div className="route-cable__label popup" style={{ left: drag.x + 14, top: drag.y + 12 }}>
-        {target ? `«${drag.trackName}» → ${target}` : `Suelta sobre un canal del Mixer · Esc cancela`}
+        {target ? tr(`«${drag.trackName}» → ${target}`, `“${drag.trackName}” → ${target}`) : tr('Suelta sobre un canal del Mixer · Esc cancela', 'Drop on a Mixer channel · Esc cancels')}
       </div>
     </div>,
     document.body,

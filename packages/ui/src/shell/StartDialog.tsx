@@ -10,6 +10,7 @@
  * (palette/default-commands.ts): aquí solo se dibujan y se cierran.
  */
 
+import { tr } from '@orbit/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { openProject, openRecentProject, useRecentProjects } from '../state/project-file';
@@ -85,8 +86,8 @@ function StartDialog({ onClose }: { onClose: () => void }) {
       onKeyDown={(event) => event.stopPropagation()}
     >
       <header className="studio-guide__header">
-        <div><span className="studio-guide__eyebrow">Orbit Studio</span><h2 id={titleId}>¿Qué vas a hacer hoy?</h2></div>
-        <button className="studio-guide__close" onClick={onClose} aria-label="Cerrar la pantalla de inicio">×</button>
+        <div><span className="studio-guide__eyebrow">Orbit Studio</span><h2 id={titleId}>{tr('¿Qué vas a hacer hoy?', 'What are you making today?')}</h2></div>
+        <button className="studio-guide__close" onClick={onClose} aria-label={tr('Cerrar la pantalla de inicio', 'Close the start screen')}>×</button>
       </header>
       <ul className="start-screen__choices">
         {START_CHOICES.map((choice, index) => (
@@ -100,7 +101,7 @@ function StartDialog({ onClose }: { onClose: () => void }) {
               <span>{choice.text}</span>
             </button>
             {choice.id === 'plantilla' && showTemplates && (
-              <ul className="start-screen__sub" aria-label="Plantillas">
+              <ul className="start-screen__sub" aria-label={tr('Plantillas', 'Templates')}>
                 {allTemplates().map((template) => (
                   <li key={template.id}>
                     <button onClick={() => run(() => startFromTemplate(template.id))}>
@@ -115,8 +116,8 @@ function StartDialog({ onClose }: { onClose: () => void }) {
         ))}
       </ul>
       {recents.length > 0 && (
-        <section className="start-screen__recents" aria-label="Recientes">
-          <h3>Recientes</h3>
+        <section className="start-screen__recents" aria-label={tr('Recientes', 'Recent')}>
+          <h3>{tr('Recientes', 'Recent')}</h3>
           <ul>
             {recents.map((recent) => (
               <li key={recent.path}>
@@ -129,9 +130,9 @@ function StartDialog({ onClose }: { onClose: () => void }) {
       <footer className="studio-guide__footer start-screen__footer">
         <label className="start-screen__again">
           <input type="checkbox" checked={showAtStart} onChange={toggleShowAtStart} />
-          Mostrar al abrir Orbit con un proyecto vacío
+          {tr('Mostrar al abrir Orbit con un proyecto vacío', 'Show when Orbit opens with an empty project')}
         </label>
-        <button className="tbtn" onClick={onClose}>Empezar con el proyecto vacío</button>
+        <button className="tbtn" onClick={onClose}>{tr('Empezar con el proyecto vacío', 'Start with the empty project')}</button>
       </footer>
     </dialog>
   );

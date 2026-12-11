@@ -12,13 +12,14 @@
  * Módulo puro: sin React ni stores.
  */
 
+import { tr } from '@orbit/core';
 import type { WindowId } from '../state/ui';
 import { windowName } from './window-catalog';
 
 export const WINDOW_SUBTITLES: Readonly<Partial<Record<WindowId, string>>> = {
-  nova: 'sintetizador',
-  prisma: 'instrumento de preajustes',
-  liveView: 'lanzar patrones en vivo',
+  nova: tr('sintetizador', 'synthesizer'),
+  prisma: tr('instrumento de preajustes', 'preset instrument'),
+  liveView: tr('lanzar patrones en vivo', 'launch patterns live'),
 };
 
 /** «Orbit Nova · sintetizador»; el nombre solo si la ventana no lleva subtítulo. */

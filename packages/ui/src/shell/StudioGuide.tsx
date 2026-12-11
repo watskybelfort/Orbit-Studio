@@ -7,6 +7,7 @@
  * y afinar la toma contra el tema.
  */
 
+import { tr } from '@orbit/core';
 import { useEffect, useId, useRef } from 'react';
 import { useUiStore } from '../state/ui';
 import { useRecorderStore } from '../state/recorder';
@@ -48,10 +49,10 @@ export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; r
       onKeyDown={(event) => event.stopPropagation()}
     >
       <header className="studio-guide__header">
-        <div><span className="studio-guide__eyebrow">Guía del estudio</span><h2 id={titleId}>Del beat a la canción con tu voz</h2></div>
-        <button className="studio-guide__close" onClick={onClose} aria-label="Cerrar guía">×</button>
+        <div><span className="studio-guide__eyebrow">{tr('Guía del estudio', 'Studio guide')}</span><h2 id={titleId}>{tr('Del beat a la canción con tu voz', 'From beat to song with your voice')}</h2></div>
+        <button className="studio-guide__close" onClick={onClose} aria-label={tr('Cerrar guía', 'Close guide')}>×</button>
       </header>
-      <p className="studio-guide__intro">Empieza donde estés. Cada paso abre su herramienta sin cambiar tu música.</p>
+      <p className="studio-guide__intro">{tr('Empieza donde estés. Cada paso abre su herramienta sin cambiar tu música.', 'Start wherever you are. Each step opens its tool without changing your music.')}</p>
       <ol className="studio-guide__steps">
         {GUIDE_STEPS.map((step, index) => (
           <li key={step.name}>
@@ -61,14 +62,14 @@ export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; r
               <span className="studio-guide__destination">{windowName(step.window)} →</span>
             </button>
             {step.action?.id === 'grabar-voz' && (
-              <ul className="studio-guide__modes" aria-label="Modos de grabación">
+              <ul className="studio-guide__modes" aria-label={tr('Modos de grabación', 'Recording modes')}>
                 {RECORD_MODES.map((mode) => (
                   <li key={mode}>
-                    <strong>{RECORD_MODE_LABELS[mode].label}{mode === recordMode ? ' (el tuyo ahora)' : ''}</strong>: {RECORD_MODE_LABELS[mode].hint}
+                    <strong>{RECORD_MODE_LABELS[mode].label}{mode === recordMode ? tr(' (el tuyo ahora)', ' (yours now)') : ''}</strong>: {RECORD_MODE_LABELS[mode].hint}
                   </li>
                 ))}
                 <li>
-                  <button className="tbtn" onClick={() => { onClose(); openSettingsSection('recording'); }}>Cambiar el modo en Ajustes → Grabación</button>
+                  <button className="tbtn" onClick={() => { onClose(); openSettingsSection('recording'); }}>{tr('Cambiar el modo en Ajustes → Grabación', 'Change the mode in Settings → Recording')}</button>
                 </li>
               </ul>
             )}
@@ -81,8 +82,8 @@ export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; r
         ))}
       </ol>
       <footer className="studio-guide__footer">
-        <p><strong>Patrón</strong> escucha la idea actual. <strong>Canción</strong> reproduce el arreglo. <kbd>Espacio</kbd> arranca o para el modo elegido.</p>
-        <p>El botón <strong>?</strong> de cada editor explica sus primeros pasos. <strong>Organizar</strong> distribuye las ventanas según lo que estés haciendo.</p>
+        <p><strong>{tr('Patrón', 'Pattern')}</strong>{tr(' escucha la idea actual. ', ' plays the current idea. ')}<strong>{tr('Canción', 'Song')}</strong>{tr(' reproduce el arreglo. ', ' plays the arrangement. ')}<kbd>{tr('Espacio', 'Space')}</kbd>{tr(' arranca o para el modo elegido.', ' starts or stops the chosen mode.')}</p>
+        <p>{tr('El botón ', 'The ')}<strong>?</strong>{tr(' de cada editor explica sus primeros pasos. ', ' button on each editor explains its first steps. ')}<strong>{tr('Organizar', 'Layouts')}</strong>{tr(' distribuye las ventanas según lo que estés haciendo.', ' lays out the windows for what you are doing.')}</p>
         <button className="tbtn" onClick={() => {
           // Retira la modalidad ANTES de montar el siguiente diálogo: su
           // autofocus no puede ejecutarse mientras siga siendo fondo inerte.
@@ -90,7 +91,7 @@ export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; r
           ref.current?.close();
           onClose();
           useUiStore.setState({ shortcutsOpen: true });
-        }}>Consultar todos los atajos · F1</button>
+        }}>{tr('Consultar todos los atajos · F1', 'See all shortcuts · F1')}</button>
       </footer>
     </dialog>
   );

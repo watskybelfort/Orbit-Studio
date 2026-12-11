@@ -14,6 +14,7 @@
  * mandan `pointerup` y el panel se quedaba pegado al ratón.
  */
 
+import { tr } from '@orbit/core';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { capturePointer } from '../widgets/pointer';
 import {
@@ -36,8 +37,8 @@ const KEY_STEP = 16;
 const KEY_FINE_STEP = 4;
 
 const LABELS: Record<PanelSide, string> = {
-  browser: `Ajustar el ancho del ${PANEL_NAMES.browser.name}`,
-  claude: `Ajustar el ancho del ${PANEL_NAMES.claude.name.toLowerCase()}`,
+  browser: tr(`Ajustar el ancho del ${PANEL_NAMES.browser.name}`, `Adjust the ${PANEL_NAMES.browser.name} width`),
+  claude: tr(`Ajustar el ancho del ${PANEL_NAMES.claude.name.toLowerCase()}`, `Adjust the ${PANEL_NAMES.claude.name} width`),
 };
 
 export function PanelSplitter({ side }: PanelSplitterProps) {
@@ -118,8 +119,8 @@ export function PanelSplitter({ side }: PanelSplitterProps) {
       aria-valuemin={limits.min}
       aria-valuemax={limits.max}
       aria-valuenow={width}
-      aria-valuetext={`${width} píxeles`}
-      title="Arrastra para cambiar el ancho · doble clic para el de fábrica · flechas para ajustar"
+      aria-valuetext={tr(`${width} píxeles`, `${width} pixels`)}
+      title={tr('Arrastra para cambiar el ancho · doble clic para el de fábrica · flechas para ajustar', 'Drag to change the width · double-click for the default · arrows to adjust')}
       tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={(event) => {

@@ -8,6 +8,7 @@
  * rehidratación de samples (sample-sync.ts) y el congelado del motor.
  */
 
+import { tr } from '@orbit/core';
 import { create } from 'zustand';
 import {
   CollabSession,
@@ -43,7 +44,7 @@ import { playIncomingChunk, resetMasterStream, setStreamSender } from './master-
 export const DEFAULT_SERVER_URL = 'ws://localhost:7900';
 
 /** Nombre visible por defecto. */
-export const DEFAULT_USER_NAME = 'Productor';
+export const DEFAULT_USER_NAME = tr('Productor', 'Producer');
 
 /** Claves persistidas en settings.json (window.orbit.settings). */
 const SETTINGS_KEY_NAME = 'collabUserName';
@@ -323,7 +324,10 @@ async function startSession(
       phase: 'error',
       roomCode: code,
       peers: [],
-      error: `La URL del servidor debe empezar por ws:// o wss:// (p. ej. ${DEFAULT_SERVER_URL}).`,
+      error: tr(
+        `La URL del servidor debe empezar por ws:// o wss:// (p. ej. ${DEFAULT_SERVER_URL}).`,
+        `The server URL must start with ws:// or wss:// (e.g. ${DEFAULT_SERVER_URL}).`,
+      ),
     });
     return;
   }
@@ -371,7 +375,9 @@ async function startSession(
     onDenied: (info) => {
       if (session !== s) return;
       showDenied(
-        info.local ? info.reason : `Cambio de ${info.user} descartado: ${info.reason}`,
+        info.local
+          ? info.reason
+          : tr(`Cambio de ${info.user} descartado: ${info.reason}`, `Change from ${info.user} discarded: ${info.reason}`),
       );
     },
     // Lo mismo cuando el que retira el comando es el SERVIDOR: es un aviso
@@ -491,8 +497,12 @@ async function startSession(
         timeoutTimer = setTimeout(() => {
           reject(
             new Error(
-              `No se pudo conectar a ${trimmedUrl} en ${CONNECT_TIMEOUT_MS / 1000} s. ` +
-                'Comprueba que el servidor esté arrancado (npm run server) y que la URL sea correcta.',
+              tr(
+                `No se pudo conectar a ${trimmedUrl} en ${CONNECT_TIMEOUT_MS / 1000} s. ` +
+                  'Comprueba que el servidor esté arrancado (npm run server) y que la URL sea correcta.',
+                `Could not connect to ${trimmedUrl} within ${CONNECT_TIMEOUT_MS / 1000} s. ` +
+                  'Check that the server is running (npm run server) and that the URL is correct.',
+              ),
             ),
           );
         }, CONNECT_TIMEOUT_MS);
@@ -570,7 +580,10 @@ export async function joinRoom(
       roomCode: null,
       peers: [],
       error:
-        'Código de sala inválido: son 6 caracteres (letras y números, sin O/0 ni I/1), p. ej. K3P-9QF.',
+        tr(
+          'Código de sala inválido: son 6 caracteres (letras y números, sin O/0 ni I/1), p. ej. K3P-9QF.',
+          'Invalid room code: it is 6 characters (letters and numbers, no O/0 or I/1), e.g. K3P-9QF.',
+        ),
     });
     return;
   }
@@ -650,8 +663,8 @@ export async function setRoomPassword(password: string): Promise<void> {
   useCollabStore.setState({
     passwordNotice:
       clean === ''
-        ? 'La sala se queda sin contraseña: entra quien tenga el código.'
-        : 'Contraseña puesta. Los que ya están dentro siguen dentro.',
+        ? tr('La sala se queda sin contraseña: entra quien tenga el código.', 'The room no longer has a password: anyone with the code can join.')
+        : tr('Contraseña puesta. Los que ya están dentro siguen dentro.', 'Password set. People already inside stay inside.'),
   });
   if (passwordNoticeTimer !== null) clearTimeout(passwordNoticeTimer);
   passwordNoticeTimer = setTimeout(() => {

@@ -13,6 +13,7 @@
  * El texto y la aritmética viven en `branch-rows.ts` (sin React, con tests).
  */
 
+import { tr } from '@orbit/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { store } from '../state/app';
 import { useProjectVersion } from '../state/useProject';
@@ -120,8 +121,8 @@ function BranchCard({
               disabled={!row.reachable}
               title={
                 row.reachable
-                  ? 'Vuelve a esta rama. Lo que tienes ahora se guarda como otra rama: no se pierde.'
-                  : 'El punto del que salía ya no está en el historial.'
+                  ? tr('Vuelve a esta rama. Lo que tienes ahora se guarda como otra rama: no se pierde.', 'Go back to this branch. What you have now is kept as another branch: nothing is lost.')
+                  : tr('El punto del que salía ya no está en el historial.', 'The point it branched from is no longer in the history.')
               }
               onClick={() => store.switchToBranch(row.id)}
             >
@@ -129,10 +130,10 @@ function BranchCard({
             </button>
             <button
               className="brs-btn"
-              title="Tira esta rama (y las que colgaban de ella). No se puede deshacer."
+              title={tr('Tira esta rama (y las que colgaban de ella). No se puede deshacer.', 'Discards this branch (and the ones hanging from it). Cannot be undone.')}
               onClick={() => store.dropBranch(row.id)}
             >
-              Olvidar
+              {tr('Olvidar', 'Forget')}
             </button>
           </div>
         </div>

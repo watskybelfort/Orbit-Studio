@@ -14,6 +14,7 @@
  * Nada de esto pasa por el bus de comandos: es estado de UI, no del proyecto.
  */
 
+import { tr } from '@orbit/core';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { PeerView } from '@orbit/collab';
@@ -47,17 +48,17 @@ const EDITOR_WINDOWS: WindowId[] = [
  * subtítulo para que se entienda qué son.
  */
 export const EDITOR_LABELS: Record<string, string> = {
-  playlist: `la ${windowName('playlist')}`,
-  pianoRoll: `el ${windowName('pianoRoll')}`,
-  mixer: `el ${windowName('mixer')}`,
-  channelRack: `el ${windowName('channelRack')}`,
+  playlist: tr(`la ${windowName('playlist')}`, `the ${windowName('playlist')}`),
+  pianoRoll: tr(`el ${windowName('pianoRoll')}`, `the ${windowName('pianoRoll')}`),
+  mixer: tr(`el ${windowName('mixer')}`, `the ${windowName('mixer')}`),
+  channelRack: tr(`el ${windowName('channelRack')}`, `the ${windowName('channelRack')}`),
   nova: `${windowName('nova')} (${WINDOW_SUBTITLES.nova})`,
-  automation: `la ${windowName('automation').toLowerCase()}`,
-  audioEditor: `el ${windowName('audioEditor')}`,
-  liveView: `la ventana ${windowName('liveView')}`,
+  automation: tr(`la ${windowName('automation').toLowerCase()}`, `the ${windowName('automation').toLowerCase()} editor`),
+  audioEditor: tr(`el ${windowName('audioEditor')}`, `the ${windowName('audioEditor')}`),
+  liveView: tr(`la ventana ${windowName('liveView')}`, `the ${windowName('liveView')} window`),
   scope: windowName('scope'),
-  graph: `el ${windowName('graph').toLowerCase()}`,
-  prompter: `el ${windowName('prompter')}`,
+  graph: tr(`el ${windowName('graph').toLowerCase()}`, `the ${windowName('graph').toLowerCase()} view`),
+  prompter: tr(`el ${windowName('prompter')}`, `the ${windowName('prompter')}`),
 };
 
 /** Cada cuánto se publica la vista como mucho (los medidores van a ~20 fps). */

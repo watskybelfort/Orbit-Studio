@@ -7,6 +7,7 @@
  * fila—, que es como se usa una chuleta de verdad.
  */
 
+import { tr } from '@orbit/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SHORTCUTS, type ShortcutRow } from './shortcuts-catalog';
 import { IconSearch } from '../icons';
@@ -67,7 +68,7 @@ export function ShortcutsDialog() {
     <dialog
       ref={dialogRef}
       className="sc popup"
-      aria-label="Atajos de teclado"
+      aria-label={tr('Atajos de teclado', 'Keyboard shortcuts')}
       onCancel={(event) => { event.preventDefault(); close(); }}
       onKeyDown={(event) => {
         event.stopPropagation();
@@ -79,21 +80,21 @@ export function ShortcutsDialog() {
       }}
     >
         <div className="sc-head">
-          <span className="sc-title">Atajos de teclado</span>
+          <span className="sc-title">{tr('Atajos de teclado', 'Keyboard shortcuts')}</span>
           <label className="sc-search-wrap">
             <IconSearch size={13} />
             <input
               ref={searchRef}
               className="sc-search"
               type="text"
-              aria-label="Buscar atajos de teclado"
+              aria-label={tr('Buscar atajos de teclado', 'Search keyboard shortcuts')}
               spellCheck={false}
-              placeholder="Buscar (pegar, ctrl+v, piano…)"
+              placeholder={tr('Buscar (pegar, ctrl+v, piano…)', 'Search (paste, ctrl+v, piano…)')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <button className="sc-close" onClick={close} aria-label="Cerrar">
+          <button className="sc-close" onClick={close} aria-label={tr('Cerrar', 'Close')}>
             ✕
           </button>
         </div>
@@ -107,7 +108,7 @@ export function ShortcutsDialog() {
                   <span className="sc-keys">
                     {keyCombos(r.keys).map((combo, c) => (
                       <span key={c} className="sc-combo">
-                        {c > 0 && <span className="sc-or">o</span>}
+                        {c > 0 && <span className="sc-or">{tr('o', 'or')}</span>}
                         {combo.map((part, i) => (
                           <span key={i}>
                             {i > 0 && <span className="sc-plus">+</span>}
@@ -125,7 +126,7 @@ export function ShortcutsDialog() {
               ))}
             </section>
           ))}
-          {groups.length === 0 && <div className="sc-empty">Ningún atajo casa con eso.</div>}
+          {groups.length === 0 && <div className="sc-empty">{tr('Ningún atajo casa con eso.', 'No shortcut matches that.')}</div>}
         </div>
     </dialog>
   );

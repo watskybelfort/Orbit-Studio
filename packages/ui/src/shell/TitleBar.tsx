@@ -1,3 +1,4 @@
+import { tr } from '@orbit/core';
 import { useEffect, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import './TitleBar.css';
@@ -115,15 +116,15 @@ export function TitleBar({ trafficLights = false, title = 'Orbit Studio' }: Titl
       {trafficLights ? (
         <>
           <div className="traffic">
-            <button type="button" aria-label="Cerrar" className="traffic__dot traffic__dot--close" onClick={close}>
+            <button type="button" aria-label={tr('Cerrar', 'Close')} className="traffic__dot traffic__dot--close" onClick={close}>
               <TrafficGlyphClose />
             </button>
-            <button type="button" aria-label="Minimizar" className="traffic__dot traffic__dot--min" onClick={minimize}>
+            <button type="button" aria-label={tr('Minimizar', 'Minimize')} className="traffic__dot traffic__dot--min" onClick={minimize}>
               <TrafficGlyphMinimize />
             </button>
             <button
               type="button"
-              aria-label={isMaximized ? 'Restaurar' : 'Maximizar'}
+              aria-label={isMaximized ? tr('Restaurar', 'Restore') : tr('Maximizar', 'Maximize')}
               className="traffic__dot traffic__dot--max"
               onClick={toggleMaximize}
             >
@@ -137,18 +138,18 @@ export function TitleBar({ trafficLights = false, title = 'Orbit Studio' }: Titl
           <span className="titlebar__logo">{title}</span>
           <div className="titlebar__spacer" />
           <div className="titlebar__controls">
-            <button type="button" aria-label="Minimizar" className="titlebar__btn" onClick={minimize}>
+            <button type="button" aria-label={tr('Minimizar', 'Minimize')} className="titlebar__btn" onClick={minimize}>
               <GlyphMinimize />
             </button>
             <button
               type="button"
-              aria-label={isMaximized ? 'Restaurar' : 'Maximizar'}
+              aria-label={isMaximized ? tr('Restaurar', 'Restore') : tr('Maximizar', 'Maximize')}
               className="titlebar__btn"
               onClick={toggleMaximize}
             >
               {isMaximized ? <GlyphRestore /> : <GlyphMaximize />}
             </button>
-            <button type="button" aria-label="Cerrar" className="titlebar__btn titlebar__btn--close" onClick={close}>
+            <button type="button" aria-label={tr('Cerrar', 'Close')} className="titlebar__btn titlebar__btn--close" onClick={close}>
               <GlyphClose />
             </button>
           </div>

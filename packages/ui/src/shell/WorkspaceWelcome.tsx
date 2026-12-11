@@ -1,3 +1,4 @@
+import { tr } from '@orbit/core';
 import { useRef, useState } from 'react';
 import { LAYOUT_PRESETS, applyPreset } from '../state/layouts';
 import { useDetachedStore } from '../state/detached';
@@ -15,20 +16,20 @@ export function WorkspaceWelcome() {
   const hasInternalWindow = visible.split(',').some((id) => id && !detached[id as WindowId]);
   if (hasInternalWindow) return null;
   return (
-    <section className="workspace-welcome" aria-label="Inicio del espacio de trabajo">
+    <section className="workspace-welcome" aria-label={tr('Inicio del espacio de trabajo', 'Workspace start')}>
       <span className="studio-guide__eyebrow">Orbit Studio</span>
-      <h1>Tu espacio para crear</h1>
-      <p>Abre una herramienta desde la barra o elige una distribución para el siguiente paso de tu proyecto.</p>
+      <h1>{tr('Tu espacio para crear', 'Your space to create')}</h1>
+      <p>{tr('Abre una herramienta desde la barra o elige una distribución para el siguiente paso de tu proyecto.', 'Open a tool from the bar or pick a layout for the next step of your project.')}</p>
       <div className="workspace-welcome__layouts">
         {LAYOUT_PRESETS.map((preset) => (
           <button key={preset.id} onClick={() => applyPreset(preset.id)}><strong>{preset.name}</strong><span>{preset.hint}</span></button>
         ))}
       </div>
       <div className="workspace-welcome__actions">
-        <button className="tbtn" onClick={openStartScreen}>Empezar un proyecto…</button>
-        <button ref={guideTrigger} className="tbtn" onClick={() => setGuideOpen(true)}>Ver la guía del estudio</button>
+        <button className="tbtn" onClick={openStartScreen}>{tr('Empezar un proyecto…', 'Start a project…')}</button>
+        <button ref={guideTrigger} className="tbtn" onClick={() => setGuideOpen(true)}>{tr('Ver la guía del estudio', 'View the studio guide')}</button>
       </div>
-      <p className="workspace-welcome__hint">Ctrl+K busca cualquier acción · F1 abre los atajos</p>
+      <p className="workspace-welcome__hint">{tr('Ctrl+K busca cualquier acción · F1 abre los atajos', 'Ctrl+K finds any action · F1 opens the shortcuts')}</p>
       {guideOpen && <StudioGuide onClose={() => setGuideOpen(false)} returnFocusTo={guideTrigger.current} />}
     </section>
   );

@@ -12,6 +12,7 @@
  * viven, para poder comprobarlas.
  */
 
+import { tr } from '@orbit/core';
 import { windowsWithKey } from './window-catalog';
 
 export interface ShortcutRow {
@@ -30,99 +31,99 @@ export interface ShortcutGroup {
 
 export const SHORTCUTS: ShortcutGroup[] = [
   {
-    title: 'Proyecto',
+    title: tr('Proyecto', 'Project'),
     rows: [
-      { keys: 'Ctrl+N', what: 'Proyecto nuevo (pregunta si hay cambios sin guardar)' },
-      { keys: 'Ctrl+O', what: 'Abrir un proyecto' },
-      { keys: 'Ctrl+I', what: 'Importar audio (el beat) a la Playlist' },
-      { keys: 'Ctrl+S', what: 'Guardar' },
-      { keys: 'Ctrl+Shift+S', what: 'Guardar como…' },
-      { keys: 'Ctrl+E', what: 'Repetir el último export, sin diálogo' },
-      { keys: 'Ctrl+K', what: 'Paleta de comandos (funciona incluso escribiendo)' },
-      { keys: 'F1', what: 'Esta lista de atajos' },
-      { keys: 'Alt', what: 'Abrir la barra de menús (luego, flechas)' },
+      { keys: 'Ctrl+N', what: tr('Proyecto nuevo (pregunta si hay cambios sin guardar)', 'New project (asks if there are unsaved changes)') },
+      { keys: 'Ctrl+O', what: tr('Abrir un proyecto', 'Open a project') },
+      { keys: 'Ctrl+I', what: tr('Importar audio (el beat) a la Playlist', 'Import audio (the beat) into the Playlist') },
+      { keys: 'Ctrl+S', what: tr('Guardar', 'Save') },
+      { keys: 'Ctrl+Shift+S', what: tr('Guardar como…', 'Save as…') },
+      { keys: 'Ctrl+E', what: tr('Repetir el último export, sin diálogo', 'Repeat the last export, no dialog') },
+      { keys: 'Ctrl+K', what: tr('Paleta de comandos (funciona incluso escribiendo)', 'Command palette (works even while typing)') },
+      { keys: 'F1', what: tr('Esta lista de atajos', 'This shortcut list') },
+      { keys: 'Alt', what: tr('Abrir la barra de menús (luego, flechas)', 'Open the menu bar (then use the arrows)') },
     ],
   },
   {
-    title: 'Transporte',
+    title: tr('Transporte', 'Transport'),
     rows: [
-      { keys: 'Espacio', what: 'Reproducir / parar' },
-      { keys: 'L', what: 'Cambiar entre patrón (PAT) y canción (SONG)' },
-      { keys: 'Alt+R', what: 'Grabar o parar la toma, con el modo del botón de grabar (la R sola es una nota del teclado del PC)' },
+      { keys: tr('Espacio', 'Space'), what: tr('Reproducir / parar', 'Play / stop') },
+      { keys: 'L', what: tr('Cambiar entre patrón (PAT) y canción (SONG)', 'Switch between pattern (PAT) and song (SONG)') },
+      { keys: 'Alt+R', what: tr('Grabar o parar la toma, con el modo del botón de grabar (la R sola es una nota del teclado del PC)', 'Record or stop the take, using the record button’s mode (R alone is a PC keyboard note)') },
     ],
   },
   {
-    title: 'Deshacer y portapapeles',
+    title: tr('Deshacer y portapapeles', 'Undo and clipboard'),
     rows: [
-      { keys: 'Ctrl+Z', what: 'Deshacer lo tuyo (el undo va por origen)' },
-      { keys: 'Ctrl+Y · Ctrl+Shift+Z', what: 'Rehacer' },
-      { keys: 'Ctrl+C', what: 'Copiar la selección', where: 'Piano Roll / Playlist' },
-      { keys: 'Ctrl+X', what: 'Cortar la selección', where: 'Piano Roll / Playlist' },
+      { keys: 'Ctrl+Z', what: tr('Deshacer lo tuyo (el undo va por origen)', 'Undo your own changes (undo is per origin)') },
+      { keys: 'Ctrl+Y · Ctrl+Shift+Z', what: tr('Rehacer', 'Redo') },
+      { keys: 'Ctrl+C', what: tr('Copiar la selección', 'Copy the selection'), where: 'Piano Roll / Playlist' },
+      { keys: 'Ctrl+X', what: tr('Cortar la selección', 'Cut the selection'), where: 'Piano Roll / Playlist' },
       {
         keys: 'Ctrl+V',
-        what: 'Pegar en el caret (en la Playlist, en la pista bajo el ratón)',
+        what: tr('Pegar en el caret (en la Playlist, en la pista bajo el ratón)', 'Paste at the caret (in the Playlist, on the track under the mouse)'),
         where: 'Piano Roll / Playlist',
       },
-      { keys: 'Ctrl+B', what: 'Duplicar la selección a continuación', where: 'Piano Roll / Playlist' },
-      { keys: 'Ctrl+A', what: 'Seleccionar todo', where: 'Piano Roll / Playlist' },
-      { keys: 'Supr', what: 'Borrar la selección', where: 'Piano Roll / Playlist' },
+      { keys: 'Ctrl+B', what: tr('Duplicar la selección a continuación', 'Duplicate the selection right after it'), where: 'Piano Roll / Playlist' },
+      { keys: 'Ctrl+A', what: tr('Seleccionar todo', 'Select all'), where: 'Piano Roll / Playlist' },
+      { keys: tr('Supr', 'Del'), what: tr('Borrar la selección', 'Delete the selection'), where: 'Piano Roll / Playlist' },
     ],
   },
   {
-    title: 'Ventanas',
+    title: tr('Ventanas', 'Windows'),
     rows: [
       // Las teclas F y sus nombres salen del catálogo de ventanas: un solo
       // sitio donde se llaman las cosas (ver window-catalog.ts).
       ...windowsWithKey().map((w) => ({ keys: w.key!, what: w.name })),
-      { keys: 'Ctrl+Alt+←', what: 'Acoplar la ventana activa a la mitad izquierda' },
-      { keys: 'Ctrl+Alt+→', what: 'Acoplar la ventana activa a la mitad derecha' },
-      { keys: 'Ctrl+Alt+↑', what: 'Maximizar la ventana activa' },
-      { keys: 'Ctrl+Alt+↓', what: 'Restaurar la ventana activa a su tamaño anterior' },
-      { keys: 'Doble clic', what: 'Maximizar o restaurar la ventana', where: 'Cabecera de una ventana' },
+      { keys: 'Ctrl+Alt+←', what: tr('Acoplar la ventana activa a la mitad izquierda', 'Snap the active window to the left half') },
+      { keys: 'Ctrl+Alt+→', what: tr('Acoplar la ventana activa a la mitad derecha', 'Snap the active window to the right half') },
+      { keys: 'Ctrl+Alt+↑', what: tr('Maximizar la ventana activa', 'Maximize the active window') },
+      { keys: 'Ctrl+Alt+↓', what: tr('Restaurar la ventana activa a su tamaño anterior', 'Restore the active window to its previous size') },
+      { keys: tr('Doble clic', 'Double-click'), what: tr('Maximizar o restaurar la ventana', 'Maximize or restore the window'), where: tr('Cabecera de una ventana', 'Window header') },
       // F11 la atiende el proceso principal (before-input-event), no
       // useShortcuts: funciona aunque el foco esté en un campo de texto.
-      { keys: 'F11', what: 'Pantalla completa' },
+      { keys: 'F11', what: tr('Pantalla completa', 'Full screen') },
     ],
   },
   {
     title: 'Piano Roll',
     rows: [
-      { keys: 'P · B · C', what: 'Herramienta: dibujar, pincel, cortar' },
-      { keys: 'Q', what: 'Cuantizar a la rejilla del snap' },
-      { keys: 'Alt+C', what: 'Acorde sobre la selección' },
-      { keys: 'Alt+A', what: 'Arpegiador (Esc lo cancela)' },
+      { keys: 'P · B · C', what: tr('Herramienta: dibujar, pincel, cortar', 'Tool: draw, paint, slice') },
+      { keys: 'Q', what: tr('Cuantizar a la rejilla del snap', 'Quantize to the snap grid') },
+      { keys: 'Alt+C', what: tr('Acorde sobre la selección', 'Chord on the selection') },
+      { keys: 'Alt+A', what: tr('Arpegiador (Esc lo cancela)', 'Arpeggiator (Esc cancels it)') },
       { keys: 'Alt+G', what: 'Riff machine' },
-      { keys: 'Ctrl+rueda', what: 'Zoom horizontal' },
+      { keys: tr('Ctrl+rueda', 'Ctrl+wheel'), what: tr('Zoom horizontal', 'Horizontal zoom') },
     ],
   },
   {
     title: 'Playlist',
     rows: [
-      { keys: 'Ctrl+clic', what: 'Meter o sacar un clip de la selección' },
-      { keys: 'Ctrl+arrastre', what: 'En vacío, rectángulo de selección; sobre un clip, duplicarlo' },
-      { keys: 'Alt+arrastre', what: 'Mover sin snap' },
-      { keys: 'Shift+clic', what: 'Cortar el clip justo donde pulsas' },
-      { keys: 'S', what: 'Dividir la selección en el playhead' },
-      { keys: 'M', what: 'Silenciar o activar la selección' },
-      { keys: 'Shift+clic derecho', what: 'Menú del clip de audio: usar esta toma, afinar, cuadrar' },
-      { keys: 'Esc', what: 'Quitar la selección' },
+      { keys: tr('Ctrl+clic', 'Ctrl+click'), what: tr('Meter o sacar un clip de la selección', 'Add or remove a clip from the selection') },
+      { keys: tr('Ctrl+arrastre', 'Ctrl+drag'), what: tr('En vacío, rectángulo de selección; sobre un clip, duplicarlo', 'On empty space, selection box; on a clip, duplicate it') },
+      { keys: tr('Alt+arrastre', 'Alt+drag'), what: tr('Mover sin snap', 'Move without snap') },
+      { keys: tr('Shift+clic', 'Shift+click'), what: tr('Cortar el clip justo donde pulsas', 'Cut the clip right where you click') },
+      { keys: 'S', what: tr('Dividir la selección en el playhead', 'Split the selection at the playhead') },
+      { keys: 'M', what: tr('Silenciar o activar la selección', 'Mute or unmute the selection') },
+      { keys: tr('Shift+clic derecho', 'Shift+right-click'), what: tr('Menú del clip de audio: usar esta toma, afinar, cuadrar', 'Audio clip menu: use this take, tune, warp') },
+      { keys: 'Esc', what: tr('Quitar la selección', 'Clear the selection') },
     ],
   },
   {
-    title: 'Automatización',
+    title: tr('Automatización', 'Automation'),
     rows: [
-      { keys: 'P', what: 'Herramienta Puntos', where: 'Editor de automatización' },
-      { keys: 'D', what: 'Herramienta Lápiz: dibujar la curva a mano', where: 'Editor de automatización' },
-      { keys: 'R', what: 'Herramienta Recta: una rampa entre dos puntos', where: 'Editor de automatización' },
-      { keys: 'Doble clic', what: 'Añadir un punto (Alt = sin snap)', where: 'Editor de automatización' },
-      { keys: 'Clic derecho', what: 'Borrar un punto', where: 'Editor de automatización' },
-      { keys: 'Esc', what: 'Cerrar el panel de formas sin aplicar', where: 'Editor de automatización' },
+      { keys: 'P', what: tr('Herramienta Puntos', 'Points tool'), where: tr('Editor de automatización', 'Automation editor') },
+      { keys: 'D', what: tr('Herramienta Lápiz: dibujar la curva a mano', 'Pencil tool: draw the curve by hand'), where: tr('Editor de automatización', 'Automation editor') },
+      { keys: 'R', what: tr('Herramienta Recta: una rampa entre dos puntos', 'Line tool: a ramp between two points'), where: tr('Editor de automatización', 'Automation editor') },
+      { keys: tr('Doble clic', 'Double-click'), what: tr('Añadir un punto (Alt = sin snap)', 'Add a point (Alt = no snap)'), where: tr('Editor de automatización', 'Automation editor') },
+      { keys: tr('Clic derecho', 'Right-click'), what: tr('Borrar un punto', 'Delete a point'), where: tr('Editor de automatización', 'Automation editor') },
+      { keys: 'Esc', what: tr('Cerrar el panel de formas sin aplicar', 'Close the shapes panel without applying'), where: tr('Editor de automatización', 'Automation editor') },
     ],
   },
   {
-    title: 'Patrones',
+    title: tr('Patrones', 'Patterns'),
     rows: [
-      { keys: 'Ctrl+Shift+Supr', what: 'Borrar el patrón activo, con sus clips' },
+      { keys: tr('Ctrl+Shift+Supr', 'Ctrl+Shift+Del'), what: tr('Borrar el patrón activo, con sus clips', 'Delete the active pattern, with its clips') },
     ],
   },
 ];

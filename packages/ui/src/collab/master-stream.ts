@@ -15,6 +15,7 @@
  * salida de una pista, emitir se lo quitaría de debajo, así que no se deja.
  */
 
+import { tr } from '@orbit/core';
 import { StreamClock, fromInt16, toMonoInt16, type AudioChunk } from '@orbit/collab';
 import { create } from 'zustand';
 import { engine } from '../state/app';
@@ -61,12 +62,12 @@ export function setStreamSender(
 export function startBroadcast(): void {
   if (useMasterStream.getState().broadcasting) return;
   if (!sendChunk) {
-    useMasterStream.setState({ error: 'Entra en una sala para emitir tu master.' });
+    useMasterStream.setState({ error: tr('Entra en una sala para emitir tu master.', 'Join a room to broadcast your master.') });
     return;
   }
   if (useTrackCapture.getState().trackIndex !== null) {
     useMasterStream.setState({
-      error: 'Estás grabando la salida de una pista: el kernel solo puede tapar una.',
+      error: tr('Estás grabando la salida de una pista: el kernel solo puede tapar una.', 'You are recording a track’s output: the kernel can only tap one.'),
     });
     return;
   }

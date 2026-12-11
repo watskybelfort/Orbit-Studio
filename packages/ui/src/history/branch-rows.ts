@@ -9,7 +9,7 @@
  * Se prueba en `packages/ui/test/history-branches.test.ts`.
  */
 
-import type { HistoryTreeView } from '@orbit/core';
+import { getLocale, tr, trCount, type HistoryTreeView } from '@orbit/core';
 
 export type OriginKind = 'local' | 'claude' | 'remote';
 
@@ -61,9 +61,9 @@ const HOUR = 60 * MINUTE;
 
 /** 'local' → Tú · 'claude' → Claude · 'remote:ana' → ana. */
 export function originName(origin: string): string {
-  if (origin === 'local') return 'Tú';
+  if (origin === 'local') return tr('Tú', 'You');
   if (origin === 'claude') return 'Claude';
-  if (origin.startsWith('remote:')) return origin.slice('remote:'.length) || 'Remoto';
+  if (origin.startsWith('remote:')) return origin.slice('remote:'.length) || tr('Remoto', 'Remote');
   return origin;
 }
 
@@ -77,22 +77,18 @@ export function originKind(origin: string): OriginKind {
 /** "ahora mismo" · "hace 4 min" · "hace 2 h" · la hora si ya es de otro rato. */
 export function relativeTime(at: number, now: number): string {
   const delta = now - at;
-  if (delta < MINUTE) return 'ahora mismo';
-  if (delta < HOUR) return `hace ${Math.floor(delta / MINUTE)} min`;
-  if (delta < 6 * HOUR) return `hace ${Math.floor(delta / HOUR)} h`;
+  if (delta < MINUTE) return tr('ahora mismo', 'just now');
+  if (delta < HOUR) return tr(`hace ${Math.floor(delta / MINUTE)} min`, `${Math.floor(delta / MINUTE)} min ago`);
+  if (delta < 6 * HOUR) return tr(`hace ${Math.floor(delta / HOUR)} h`, `${Math.floor(delta / HOUR)} h ago`);
   return clockTime(at);
 }
 
 export function clockTime(at: number): string {
-  return new Date(at).toLocaleTimeString('es-ES', {
+  return new Date(at).toLocaleTimeString(getLocale() === 'en' ? 'en-GB' : 'es-ES', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
   });
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 /** Traduce el árbol de core a filas pintables. */
@@ -103,9 +99,9 @@ export function branchRows(tree: HistoryTreeView, now = Date.now()): BranchRow[]
     title: b.label,
     from:
       b.anchorLabel === null
-        ? 'sale del estado inicial'
-        : `sale de «${b.anchorLabel}»`,
-    meta: `${plural(b.size, 'cambio', 'cambios')} · ${relativeTime(b.at, now)}`,
+        ? tr('sale del estado inicial', 'branches from the initial state')
+        : tr(`sale de «${b.anchorLabel}»`, `branches from “${b.anchorLabel}”`),
+    meta: `${trCount(b.size, 'cambio', 'cambios', 'change', 'changes')} · ${relativeTime(b.at, now)}`,
     who: originName(b.origin),
     kind: originKind(b.origin),
     size: b.size,
@@ -116,7 +112,7 @@ export function branchRows(tree: HistoryTreeView, now = Date.now()): BranchRow[]
     // de la barra: no hay punto del tronco al que apuntar.
     forkFraction: trunk === 0 ? 0 : clamp01((b.anchorIndex < 0 ? trunk : b.anchorIndex) / trunk),
     steps: b.steps.map((s) => ({ id: s.id, label: s.label, time: clockTime(s.at) })),
-    action: b.reachable ? 'Volver aquí' : 'Fuera de alcance',
+    action: b.reachable ? tr('Volver aquí', 'Go back here') : tr('Fuera de alcance', 'Out of reach'),
   }));
 }
 
@@ -129,11 +125,14 @@ export function branchesSummary(tree: HistoryTreeView): BranchesSummary {
   const count = tree.branches.length;
   const changes = tree.branches.reduce((sum, b) => sum + b.size, 0);
   if (count === 0) {
-    return { title: 'Sin ramas guardadas', detail: '', count: 0, changes: 0 };
+    return { title: tr('Sin ramas guardadas', 'No saved branches'), detail: '', count: 0, changes: 0 };
   }
   return {
-    title: `${plural(count, 'rama guardada', 'ramas guardadas')}`,
-    detail: `${plural(changes, 'cambio', 'cambios')} que el undo normal habría borrado`,
+    title: trCount(count, 'rama guardada', 'ramas guardadas', 'saved branch', 'saved branches'),
+    detail: tr(
+      `${trCount(changes, 'cambio', 'cambios', 'change', 'changes')} que el undo normal habría borrado`,
+      `${trCount(changes, 'cambio', 'cambios', 'change', 'changes')} that normal undo would have erased`,
+    ),
     count,
     changes,
   };
@@ -155,5 +154,8 @@ export function historyResetNotice(
 ): string | null {
   if (epoch === seenEpoch) return null;
   if (trunkLength > 0) return null;
-  return 'El historial se reinició: el proyecto se cargó de nuevo (archivo abierto, entrada a una sala o cambio simultáneo). Las ramas guardadas no sobreviven a eso.';
+  return tr(
+    'El historial se reinició: el proyecto se cargó de nuevo (archivo abierto, entrada a una sala o cambio simultáneo). Las ramas guardadas no sobreviven a eso.',
+    'The history was reset: the project was reloaded (file opened, room joined or simultaneous change). Saved branches do not survive that.',
+  );
 }

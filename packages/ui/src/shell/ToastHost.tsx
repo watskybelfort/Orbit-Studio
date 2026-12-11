@@ -3,14 +3,15 @@
  * cuándo caduca lo decide `state/toasts.ts`, que se prueba sin DOM.
  */
 
+import { tr } from '@orbit/core';
 import { useMemo } from 'react';
 import { dismissToast, runToastAction, useToasts, visibleToasts } from '../state/toasts';
 
 const KIND_LABEL = {
-  info: 'Aviso',
-  success: 'Hecho',
-  warning: 'Atención',
-  error: 'Error',
+  info: tr('Aviso', 'Notice'),
+  success: tr('Hecho', 'Done'),
+  warning: tr('Atención', 'Warning'),
+  error: tr('Error', 'Error'),
 } as const;
 
 export function ToastHost() {
@@ -19,7 +20,7 @@ export function ToastHost() {
   const waiting = toasts.length - visible.length;
   if (visible.length === 0) return null;
   return (
-    <div className="toast-stack" aria-label="Avisos">
+    <div className="toast-stack" aria-label={tr('Avisos', 'Notifications')}>
       {visible.map((t) => (
         <div
           key={t.id}
@@ -36,8 +37,8 @@ export function ToastHost() {
           <button
             type="button"
             className="toast__close"
-            aria-label="Cerrar aviso"
-            title="Cerrar"
+            aria-label={tr('Cerrar aviso', 'Close notification')}
+            title={tr('Cerrar', 'Close')}
             onClick={() => dismissToast(t.id)}
           >
             ×
@@ -46,7 +47,7 @@ export function ToastHost() {
       ))}
       {waiting > 0 && (
         <span className="toast-stack__more">
-          {waiting === 1 ? 'Hay 1 aviso más en espera' : `Hay ${waiting} avisos más en espera`}
+          {waiting === 1 ? tr('Hay 1 aviso más en espera', '1 more notification waiting') : tr(`Hay ${waiting} avisos más en espera`, `${waiting} more notifications waiting`)}
         </span>
       )}
     </div>

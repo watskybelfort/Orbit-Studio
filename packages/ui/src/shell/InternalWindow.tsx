@@ -8,6 +8,7 @@
  * solo quedan los gestos y el dibujo.
  */
 
+import { tr } from '@orbit/core';
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDetachedStore } from '../state/detached';
@@ -419,23 +420,23 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         onLostPointerCapture={cancelGesture}
       >
         <span className="iw-title-text">{title}</span>
-        <button className="iw-help" aria-label={`Ayuda de ${title}`} aria-expanded={helpOpen} aria-controls={`editor-guide-${id}`} onClick={() => setHelpOpen(!helpOpen)}>?</button>
+        <button className="iw-help" aria-label={tr(`Ayuda de ${title}`, `${title} help`)} aria-expanded={helpOpen} aria-controls={`editor-guide-${id}`} onClick={() => setHelpOpen(!helpOpen)}>?</button>
         <button
           className="iw-max"
           disabled={fillsWorkspace}
           aria-label={
             fillsWorkspace
-              ? `${title} ya ocupa todo el escritorio`
+              ? tr(`${title} ya ocupa todo el escritorio`, `${title} already fills the workspace`)
               : maximized
-                ? `Restaurar ${title}`
-                : `Maximizar ${title}`
+                ? tr(`Restaurar ${title}`, `Restore ${title}`)
+                : tr(`Maximizar ${title}`, `Maximize ${title}`)
           }
           title={
             fillsWorkspace
-              ? 'Ya ocupa todo el escritorio: achícala con el asa para moverla'
+              ? tr('Ya ocupa todo el escritorio: achícala con el asa para moverla', 'It already fills the workspace: shrink it with the handle to move it')
               : maximized
-                ? 'Restaurar el tamaño anterior (doble clic en la cabecera)'
-                : 'Maximizar (doble clic en la cabecera)'
+                ? tr('Restaurar el tamaño anterior (doble clic en la cabecera)', 'Restore the previous size (double-click the header)')
+                : tr('Maximizar (doble clic en la cabecera)', 'Maximize (double-click the header)')
           }
           onClick={() => {
             if (area) toggleMaximizeWindow(id, area, minimum);
@@ -454,8 +455,8 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         </button>
         <button
           className="iw-detach"
-          aria-label={`Sacar ${title} a una ventana aparte`}
-          title="Sacar a una ventana aparte (la X nativa la devuelve aquí)"
+          aria-label={tr(`Sacar ${title} a una ventana aparte`, `Pop ${title} out to a separate window`)}
+          title={tr('Sacar a una ventana aparte (la X nativa la devuelve aquí)', 'Pop out to a separate window (its native X brings it back here)')}
           onClick={() => detach(id)}
         >
           <svg width="10" height="10" viewBox="0 0 10 10">
@@ -469,8 +470,8 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         </button>
         <button
           className="iw-close"
-          aria-label={`Cerrar ${title}`}
-          title="Cerrar"
+          aria-label={tr(`Cerrar ${title}`, `Close ${title}`)}
+          title={tr('Cerrar', 'Close')}
           onClick={() => closeWindow(id)}
         >
           <svg width="10" height="10" viewBox="0 0 10 10">
@@ -479,7 +480,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         </button>
       </header>
       {helpOpen && (
-        <aside className="iw-guide" id={`editor-guide-${id}`} aria-label={`Cómo usar ${title}`}>
+        <aside className="iw-guide" id={`editor-guide-${id}`} aria-label={tr(`Cómo usar ${title}`, `How to use ${title}`)}>
           <p>{EDITOR_GUIDES[id].purpose}</p>
           <ol>{EDITOR_GUIDES[id].steps.map((step) => <li key={step}>{step}</li>)}</ol>
         </aside>
