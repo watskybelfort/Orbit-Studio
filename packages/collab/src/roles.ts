@@ -16,7 +16,7 @@
  * ya se aplicó en local, el binding lo deshace) y se avisa por `onDenied`.
  */
 
-import { trackEffects, type Command, type Id, type Project } from '@orbit/core';
+import { tr, trackEffects, type Command, type Id, type Project } from '@orbit/core';
 
 export type CollabRole = 'productor' | 'invitado' | 'oyente';
 
@@ -24,15 +24,15 @@ export type CollabRole = 'productor' | 'invitado' | 'oyente';
 export const COLLAB_ROLES: readonly CollabRole[] = ['productor', 'invitado', 'oyente'];
 
 export const ROLE_LABELS: Record<CollabRole, string> = {
-  productor: 'Productor',
-  invitado: 'Invitado',
-  oyente: 'Oyente',
+  productor: tr('Productor', 'Producer'),
+  invitado: tr('Invitado', 'Guest'),
+  oyente: tr('Oyente', 'Listener'),
 };
 
 export const ROLE_DESCRIPTIONS: Record<CollabRole, string> = {
-  productor: 'Control total del proyecto.',
-  invitado: 'Puede editar, pero no borra pistas ni patrones ni toca el master.',
-  oyente: 'Solo mira y escucha; no puede cambiar nada.',
+  productor: tr('Control total del proyecto.', 'Full control of the project.'),
+  invitado: tr('Puede editar, pero no borra pistas ni patrones ni toca el master.', "Can edit, but doesn't delete tracks or patterns or touch the master."),
+  oyente: tr('Solo mira y escucha; no puede cambiar nada.', "Only watches and listens; can't change anything."),
 };
 
 /** El rol de quien no declara ninguno (sesiones antiguas, host que crea). */
@@ -168,7 +168,7 @@ export function checkRole(
   if (role === 'oyente') {
     return {
       allowed: false,
-      reason: 'Estás como oyente: solo puedes mirar y escuchar, no cambiar el proyecto.',
+      reason: tr('Estás como oyente: solo puedes mirar y escuchar, no cambiar el proyecto.', "You're a listener: you can watch and listen, but not change the project."),
     };
   }
 
@@ -190,8 +190,8 @@ export function checkRole(
       allowed: false,
       reason:
         cmd.type === 'setProjectKey'
-          ? 'Como invitado no puedes cambiar la tonalidad del tema: movería el Autotune del master del mixer.'
-          : 'Como invitado no puedes tocar el master del mixer (pista 0).',
+          ? tr('Como invitado no puedes cambiar la tonalidad del tema: movería el Autotune del master del mixer.', "As a guest you can't change the song key: it would move the Autotune on the mixer master.")
+          : tr('Como invitado no puedes tocar el master del mixer (pista 0).', "As a guest you can't touch the mixer master (track 0)."),
     };
   }
 
@@ -199,7 +199,7 @@ export function checkRole(
     return {
       allowed: false,
       reason:
-        'Como invitado no puedes borrar pistas ni patrones; pídeselo al productor de la sesión.',
+        tr('Como invitado no puedes borrar pistas ni patrones; pídeselo al productor de la sesión.', "As a guest you can't delete tracks or patterns; ask the session producer."),
     };
   }
 

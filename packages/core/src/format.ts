@@ -1,5 +1,6 @@
 /** Formato .orbit: JSON versionado. Los samples van referenciados por hash. */
 
+import { tr } from './i18n';
 import type { Project } from './model/types';
 import { FORMAT_VERSION } from './model/types';
 import { normalizeKeymap } from './model/keymap';
@@ -38,6 +39,13 @@ const SKELETON_KIND_LABEL: Record<SkeletonKind, string> = {
   number: 'un número',
 };
 
+const SKELETON_KIND_LABEL_EN: Record<SkeletonKind, string> = {
+  object: 'an object',
+  array: 'an array',
+  string: 'a string',
+  number: 'a number',
+};
+
 export function serializeProject(project: Project): string {
   return JSON.stringify(project, null, 1);
 }
@@ -47,10 +55,10 @@ export function parseProject(json: string): Project {
   try {
     data = JSON.parse(json);
   } catch {
-    throw new Error('El archivo no es un .orbit válido (JSON corrupto)');
+    throw new Error(tr('El archivo no es un .orbit válido (JSON corrupto)', 'The file is not a valid .orbit (corrupt JSON)'));
   }
   if (typeof data !== 'object' || data === null) {
-    throw new Error('El archivo no es un .orbit válido');
+    throw new Error(tr('El archivo no es un .orbit válido', 'The file is not a valid .orbit'));
   }
   const p = data as Partial<Project>;
   // Tres casos distintos y tres mensajes distintos: sin versión no es un
@@ -59,15 +67,18 @@ export function parseProject(json: string): Project {
   // y el de «sin versión» imprimía «undefined», que no le dice nada a nadie.
   const version = p.formatVersion;
   if (typeof version !== 'number' || !Number.isFinite(version)) {
-    throw new Error('El archivo no es un .orbit válido: falta la versión de formato');
+    throw new Error(tr('El archivo no es un .orbit válido: falta la versión de formato', 'The file is not a valid .orbit: the format version is missing'));
   }
   if (version > FORMAT_VERSION) {
     throw new Error(
-      `El archivo es de una versión más nueva (formato ${version}; esta app lee hasta el ${FORMAT_VERSION})`,
+      tr(
+        `El archivo es de una versión más nueva (formato ${version}; esta app lee hasta el ${FORMAT_VERSION})`,
+        `The file comes from a newer version (format ${version}; this app reads up to ${FORMAT_VERSION})`,
+      ),
     );
   }
   if (version !== FORMAT_VERSION) {
-    throw new Error(`Versión de formato no soportada: ${version} (esperada ${FORMAT_VERSION})`);
+    throw new Error(tr(`Versión de formato no soportada: ${version} (esperada ${FORMAT_VERSION})`, `Unsupported format version: ${version} (expected ${FORMAT_VERSION})`));
   }
   // Esqueleto obligatorio. Antes bastaba con que la clave no fuera `undefined`
   // (un `null`, un número o un string colaban) y faltaban los tres campos de
@@ -84,7 +95,10 @@ export function parseProject(json: string): Project {
     ['mixer', 'array'],
   ] as const) {
     if (!matchesKind(p[key], kind)) {
-      throw new Error(`.orbit inválido: "${key}" falta o no es ${SKELETON_KIND_LABEL[kind]}`);
+      throw new Error(tr(
+        `.orbit inválido: "${key}" falta o no es ${SKELETON_KIND_LABEL[kind]}`,
+        `Invalid .orbit: "${key}" is missing or is not ${SKELETON_KIND_LABEL_EN[kind]}`,
+      ));
     }
   }
   // Tipos y referencias PRIMERO, y antes de adoptar los pools: adoptar copia a
@@ -97,8 +111,12 @@ export function parseProject(json: string): Project {
   if (problemas.length > 0) {
     const primero = problemas[0]!;
     throw new Error(
-      `.orbit inválido: "${primero.field}" ${primero.expected}` +
-        (problemas.length > 1 ? ` (y ${problemas.length - 1} problema(s) más)` : ''),
+      tr(
+        `.orbit inválido: "${primero.field}" ${primero.expected}` +
+          (problemas.length > 1 ? ` (y ${problemas.length - 1} problema(s) más)` : ''),
+        `Invalid .orbit: "${primero.field}" has an invalid value` +
+          (problemas.length > 1 ? ` (and ${problemas.length - 1} more problem(s))` : ''),
+      ),
     );
   }
   // Los pools pasan a ser SIN PROTOTIPO antes de la primera lectura: `JSON.parse`
@@ -118,7 +136,7 @@ export function parseProject(json: string): Project {
       p.arrangementOrder!.find((id) => arrangements[id] !== undefined) ??
       Object.keys(arrangements)[0];
     if (fallback === undefined) {
-      throw new Error('.orbit inválido: "arrangements" está vacío');
+      throw new Error(tr('.orbit inválido: "arrangements" está vacío', 'Invalid .orbit: "arrangements" is empty'));
     }
     p.activeArrangementId = fallback;
   }

@@ -37,6 +37,13 @@ export interface AiModelSpec {
   label: string;
   /** Para qué sirve, en una línea. */
   purpose: string;
+  /**
+   * Las dos de arriba en inglés. Van aparte y no con `tr()` porque este
+   * catálogo se evalúa al cargar el main, ANTES de que el renderer le diga el
+   * idioma (`app:set-locale`); quien las enseña elige al responder.
+   */
+  labelEn: string;
+  purposeEn: string;
   repo: string;
   revision: string;
   license: string;
@@ -58,6 +65,8 @@ export const AI_MODELS: Readonly<Record<AiModelId, AiModelSpec>> = {
     id: 'whisper-small',
     label: 'Whisper small (preciso)',
     purpose: 'Transcribe la voz con el tiempo de cada palabra.',
+    labelEn: 'Whisper small (accurate)',
+    purposeEn: 'Transcribes the vocal with the timing of every word.',
     repo: 'onnx-community/whisper-small_timestamped',
     revision: '65caa70f294b46e1c33ff820aae6b16d048ab818',
     license: 'MIT',
@@ -74,6 +83,8 @@ export const AI_MODELS: Readonly<Record<AiModelId, AiModelSpec>> = {
     id: 'whisper-base',
     label: 'Whisper base (rápido)',
     purpose: 'Transcribe más rápido y con menos descarga, pero se equivoca más.',
+    labelEn: 'Whisper base (fast)',
+    purposeEn: 'Transcribes faster with a smaller download, but makes more mistakes.',
     repo: 'onnx-community/whisper-base_timestamped',
     revision: '608c49e61301901684bc36cac8f74b95ff6b5a8e',
     license: 'MIT',
@@ -90,6 +101,8 @@ export const AI_MODELS: Readonly<Record<AiModelId, AiModelSpec>> = {
     id: 'htdemucs',
     label: 'HT-Demucs (separación)',
     purpose: 'Separa un tema en batería, bajo, voz y el resto.',
+    labelEn: 'HT-Demucs (separation)',
+    purposeEn: 'Splits a song into drums, bass, vocals and the rest.',
     repo: 'StemSplitio/htdemucs-onnx',
     revision: 'd54ed9eb60e258ea82131c6ee14578628816456a',
     license: 'MIT',

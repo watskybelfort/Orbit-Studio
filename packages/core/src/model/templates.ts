@@ -8,6 +8,7 @@
  * traen se edita o se borra como cualquier otra cosa.
  */
 
+import { tr } from '../i18n';
 import { newId } from '../ids';
 import { createChannel, createEmptyProject, createPlaylistTrack } from './defaults';
 import { createInputRoute } from './input-routing';
@@ -149,7 +150,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
     id: 'trap',
     name: 'Trap',
-    description: '808 con glide, hats a 1/16 con roll y Nova para la melodía.',
+    description: tr('808 con glide, hats a 1/16 con roll y Nova para la melodía.', '808 with glide, 1/16 hats with rolls and Nova on the melody.'),
     tempo: 140,
     build: (project) => {
       addChannels(project, [
@@ -198,7 +199,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
     id: 'boombap',
     name: 'Boom bap',
-    description: 'Batería seca, Rhodes cálido y bajo redondo para rapear encima.',
+    description: tr('Batería seca, Rhodes cálido y bajo redondo para rapear encima.', 'Dry drums, warm Rhodes and a round bass to rap over.'),
     tempo: 88,
     build: (project) => {
       addChannels(project, [
@@ -239,8 +240,8 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   },
   {
     id: 'reggaeton',
-    name: 'Reggaetón',
-    description: 'Dembow, órgano de perreo y sub, listo para el flow.',
+    name: tr('Reggaetón', 'Reggaeton'),
+    description: tr('Dembow, órgano de perreo y sub, listo para el flow.', 'Dembow, perreo organ and sub, ready for the flow.'),
     tempo: 94,
     build: (project) => {
       addChannels(project, [
@@ -280,8 +281,8 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   },
   {
     id: 'voz-sobre-beat',
-    name: 'Voz sobre beat',
-    description: 'Pistas Beat, Voz, Dobles y Ad-libs con su canal de mixer, la entrada del micro armada en Voz y la cadena vocal montada.',
+    name: tr('Voz sobre beat', 'Vocals over beat'),
+    description: tr('Pistas Beat, Voz, Dobles y Ad-libs con su canal de mixer, la entrada del micro armada en Voz y la cadena vocal montada.', 'Beat, Voz, Dobles and Ad-libs tracks with their own mixer channel, the mic input armed on Voz and the vocal chain in place.'),
     tempo: 90,
     build: (project) => {
       // «Voz» a secas: es el nombre que busca «Preparar la pista de voz»
@@ -322,7 +323,7 @@ export function findTemplate(id: string): ProjectTemplate | undefined {
 /** Proyecto nuevo a partir de una plantilla (o vacío si el id no existe). */
 export function createProjectFromTemplate(id: string): Project {
   const template = findTemplate(id);
-  const project = createEmptyProject(template ? template.name : 'Nuevo proyecto');
+  const project = createEmptyProject(template ? template.name : tr('Nuevo proyecto', 'New project'));
   if (!template) return project;
   project.tempo = template.tempo;
   const pattern = project.patterns[project.patternOrder[0]!];

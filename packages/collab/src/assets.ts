@@ -24,6 +24,7 @@
  */
 
 import * as Y from 'yjs';
+import { tr } from '@orbit/core';
 
 /** Tope por sample. Cubre one-shots, loops y tomas de voz normales. */
 export const MAX_ASSET_BYTES = 16 * 1024 * 1024;
@@ -307,7 +308,10 @@ private readonly identity = new Map<string, string>();
         meta.name,
         bytes.byteLength,
         'invalid',
-        `«${meta.name}» no tiene contenido o no trae hash con el que identificarlo.`,
+        tr(
+          `«${meta.name}» no tiene contenido o no trae hash con el que identificarlo.`,
+          `“${meta.name}” has no content or no hash to identify it.`,
+        ),
       );
       return 'invalid';
     }
@@ -322,8 +326,12 @@ private readonly identity = new Map<string, string>();
         meta.name,
         bytes.byteLength,
         'too-large',
-        `«${meta.name}» ocupa ${mb(bytes.byteLength)} y el tope por sample de la sala es ${mb(this.maxAssetBytes)}. ` +
-          'Recórtalo o bouncéalo más corto para que suene en la otra máquina.',
+        tr(
+          `«${meta.name}» ocupa ${mb(bytes.byteLength)} y el tope por sample de la sala es ${mb(this.maxAssetBytes)}. ` +
+            'Recórtalo o bouncéalo más corto para que suene en la otra máquina.',
+          `“${meta.name}” is ${mb(bytes.byteLength)} and the room's per-sample limit is ${mb(this.maxAssetBytes)}. ` +
+            'Trim it or bounce it shorter so it plays on the other machine.',
+        ),
       );
       return 'too-large';
     }
@@ -333,8 +341,12 @@ private readonly identity = new Map<string, string>();
         meta.name,
         bytes.byteLength,
         'room-full',
-        `La sala ya lleva ${mb(this.totalBytes)} de samples (tope ${mb(this.maxRoomBytes)}) y «${meta.name}» no cabe. ` +
-          'Los sonidos nuevos no llegarán a la otra máquina hasta liberar sitio.',
+        tr(
+          `La sala ya lleva ${mb(this.totalBytes)} de samples (tope ${mb(this.maxRoomBytes)}) y «${meta.name}» no cabe. ` +
+            'Los sonidos nuevos no llegarán a la otra máquina hasta liberar sitio.',
+          `The room already holds ${mb(this.totalBytes)} of samples (limit ${mb(this.maxRoomBytes)}) and “${meta.name}” doesn't fit. ` +
+            "New sounds won't reach the other machine until space is freed.",
+        ),
       );
       return 'room-full';
     }
@@ -393,9 +405,11 @@ private readonly identity = new Map<string, string>();
             name,
             size: 0,
             reason: 'invalid',
-            message:
+            message: tr(
               `«${name}» llegó a la sala incompleto (sin sus bytes) y se ignora: no sonará ` +
-              'en esta máquina.',
+                'en esta máquina.',
+              `“${name}” reached the room incomplete (without its bytes) and is ignored: it won't play on this machine.`,
+            ),
           });
         }
         continue;
@@ -413,9 +427,12 @@ private readonly identity = new Map<string, string>();
             name: asset.name,
             size,
             reason: 'too-large',
-            message:
+            message: tr(
               `«${asset.name}» llega desde la sala con ${mb(size)} y el tope por sample es ${mb(this.maxAssetBytes)}. ` +
-              'Se ignora: no sonará en esta máquina.',
+                'Se ignora: no sonará en esta máquina.',
+              `“${asset.name}” arrives from the room at ${mb(size)} and the per-sample limit is ${mb(this.maxAssetBytes)}. ` +
+                "It's ignored: it won't play on this machine.",
+            ),
           });
         }
         continue;
@@ -444,9 +461,12 @@ private readonly identity = new Map<string, string>();
             name: asset.name,
             size,
             reason: 'room-full',
-            message:
+            message: tr(
               `«${asset.name}» llega con ${mb(size)} y la sala ya lleva ${mb(this.totalBytes)} ` +
-              `(tope ${mb(this.maxRoomBytes)}). Se ignora: no sonará en esta máquina.`,
+                `(tope ${mb(this.maxRoomBytes)}). Se ignora: no sonará en esta máquina.`,
+              `“${asset.name}” arrives at ${mb(size)} and the room already holds ${mb(this.totalBytes)} ` +
+                `(limit ${mb(this.maxRoomBytes)}). It's ignored: it won't play on this machine.`,
+            ),
           });
         }
         continue;
@@ -502,9 +522,12 @@ private readonly identity = new Map<string, string>();
             name: asset.name,
             size,
             reason: 'invalid',
-            message:
+            message: tr(
               `«${asset.name}» llega con bytes distintos de los ya publicados con ese hash. ` +
-              'No se sirven: la identidad de un sample es su contenido.',
+                'No se sirven: la identidad de un sample es su contenido.',
+              `“${asset.name}” arrives with bytes different from those already published under that hash. ` +
+                "They aren't served: a sample's identity is its content.",
+            ),
           });
         }
         continue;
@@ -629,9 +652,12 @@ private readonly identity = new Map<string, string>();
           name: actual.name,
           size,
           reason: 'invalid',
-          message:
+          message: tr(
             `«${actual.name}» llega con bytes que no son los de su hash, así que no son su audio. ` +
-            'Se ignora: la identidad de un sample es su contenido.',
+              'Se ignora: la identidad de un sample es su contenido.',
+            `“${actual.name}” arrives with bytes that don't match its hash, so they aren't its audio. ` +
+              "It's ignored: a sample's identity is its content.",
+          ),
         });
       })
       .catch(() => {

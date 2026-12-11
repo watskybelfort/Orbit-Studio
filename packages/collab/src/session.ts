@@ -21,7 +21,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
-import type { ProjectStore } from '@orbit/core';
+import { tr, type ProjectStore } from '@orbit/core';
 import { CommandLogBinding, type CollabUser, type DeniedInfo } from './command-log';
 import { ChatBinding, type ChatMessage } from './chat';
 import {
@@ -300,7 +300,7 @@ export class CollabSession {
       this.reconnectTimer = null;
     }
     if (this.firstSync) {
-      this.firstSync.reject(new Error('Sesión desconectada antes de sincronizar'));
+      this.firstSync.reject(new Error(tr('Sesión desconectada antes de sincronizar', 'Session disconnected before syncing')));
       this.firstSync = null;
     }
     if (this.wsOpen) {
@@ -400,7 +400,7 @@ export class CollabSession {
         // viejo— echaba de la sala a quien lo recibiera.
         this.onServerDenied?.(
           message.command
-            ? `${message.reason} (${message.command} no entró en la sala)`
+            ? tr(`${message.reason} (${message.command} no entró en la sala)`, `${message.reason} (${message.command} did not reach the room)`)
             : message.reason,
         );
         break;
@@ -494,7 +494,7 @@ export class CollabSession {
       // vueltas: se corta aquí y se pide.
       this.shouldReconnect = false;
       this.onPasswordRequired?.(false);
-      const error = new Error('Esta sala pide contraseña');
+      const error = new Error(tr('Esta sala pide contraseña', 'This room needs a password'));
       if (this.firstSync) {
         this.firstSync.reject(error);
         this.firstSync = null;
@@ -514,7 +514,7 @@ export class CollabSession {
         if (this.ws !== ws) return;
         this.awaitingAuth = false;
         this.shouldReconnect = false;
-        this.onRejected?.('No se pudo firmar la contraseña en este equipo');
+        this.onRejected?.(tr('No se pudo firmar la contraseña en este equipo', "Couldn't sign the password on this computer"));
         ws?.close();
       });
   }
@@ -527,7 +527,7 @@ export class CollabSession {
   async setRoomPassword(password: string | null): Promise<void> {
     const clean = password ?? '';
     if (clean.length > AUTH_MAX_PASSWORD) {
-      throw new Error(`La contraseña no puede pasar de ${AUTH_MAX_PASSWORD} caracteres`);
+      throw new Error(tr(`La contraseña no puede pasar de ${AUTH_MAX_PASSWORD} caracteres`, `The password can't be longer than ${AUTH_MAX_PASSWORD} characters`));
     }
     const record = clean === '' ? null : await makeRoomAuth(clean);
     this.send(encodeControl({ type: 'setPassword', auth: record }));
@@ -824,7 +824,7 @@ export class CollabSession {
         return;
       }
       this.shouldReconnect = false;
-      const message = reason.trim() !== '' ? reason.trim() : 'El servidor rechazó la conexión';
+      const message = reason.trim() !== '' ? reason.trim() : tr('El servidor rechazó la conexión', 'The server rejected the connection');
       // Cerrada la puerta con nuestra prueba en la mano: la contraseña no era.
       if (this.awaitingAuth) {
         this.awaitingAuth = false;

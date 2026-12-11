@@ -139,6 +139,11 @@ export interface OrbitApi {
      * falló la escritura): el próximo cierre vuelve a preguntar.
      */
     cancelSaveAndClose(): Promise<void>;
+    /**
+     * Dice al main el idioma de la interfaz (diálogos nativos y errores). El
+     * main no tiene `localStorage`; sin esta llamada se queda en español.
+     */
+    setLocale(locale: 'es' | 'en'): Promise<void>;
   };
   readonly window: {
     minimize(): Promise<void>;
@@ -402,6 +407,7 @@ const api: OrbitApi = {
       return () => ipcRenderer.removeListener('app:save-and-close', listener);
     },
     cancelSaveAndClose: () => ipcRenderer.invoke('app:save-and-close-cancelled'),
+    setLocale: (locale) => ipcRenderer.invoke('app:set-locale', locale),
   },
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),

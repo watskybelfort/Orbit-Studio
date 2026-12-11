@@ -21,6 +21,7 @@
  * poder encontrar el registro sin comparar contra todos, y no es secreto.
  */
 
+import { tr } from '@orbit/core';
 import { fromBase64, randomBytes, toBase64 } from './room-auth';
 
 /** Bytes del id y del secreto. 18 bytes = 144 bits: no se adivina. */
@@ -106,7 +107,7 @@ export function parseInviteToken(token: unknown): { id: string; secret: string }
 
 async function subtleDigest(bytes: Uint8Array): Promise<Uint8Array> {
   const api = globalThis.crypto;
-  if (!api?.subtle) throw new Error('Sin WebCrypto no se pueden usar invitaciones');
+  if (!api?.subtle) throw new Error(tr('Sin WebCrypto no se pueden usar invitaciones', "Without WebCrypto invitations can't be used"));
   const copy = new Uint8Array(bytes.length);
   copy.set(bytes);
   return new Uint8Array(await api.subtle.digest('SHA-256', copy.buffer));

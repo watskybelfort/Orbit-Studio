@@ -17,6 +17,7 @@
  *    así un corte a medias nunca deja un modelo que parezca instalado.
  */
 
+import { tr } from '@orbit/core';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -100,7 +101,7 @@ async function openVerified(url: string, signal: AbortSignal): Promise<Response>
     }
     if (!res.ok || !res.body) {
       await res.body?.cancel();
-      throw new Error(`Hugging Face respondió ${res.status}`);
+      throw new Error(tr(`Hugging Face respondió ${res.status}`, `Hugging Face responded ${res.status}`));
     }
     return res;
   }
@@ -120,7 +121,7 @@ async function downloadFile(
   let stall: ReturnType<typeof setTimeout> | null = null;
   const armStall = () => {
     if (stall) clearTimeout(stall);
-    stall = setTimeout(() => ctrl.abort(new Error('La descarga se quedó parada')), STALL_MS);
+    stall = setTimeout(() => ctrl.abort(new Error(tr('La descarga se quedó parada', 'The download stalled'))), STALL_MS);
   };
   const part = `${target}.part`;
   await mkdir(dirname(target), { recursive: true });
@@ -148,9 +149,9 @@ async function downloadFile(
     } finally {
       await new Promise<void>((r, j) => out.end((err?: Error | null) => (err ? j(err) : r())));
     }
-    if (total !== file.size) throw new Error(`${file.path}: descarga incompleta (${total} de ${file.size} bytes)`);
+    if (total !== file.size) throw new Error(tr(`${file.path}: descarga incompleta (${total} de ${file.size} bytes)`, `${file.path}: incomplete download (${total} of ${file.size} bytes)`));
     const digest = hash.digest('hex');
-    if (digest !== file.sha256) throw new Error(`${file.path}: el contenido no coincide con el fijado (sha256)`);
+    if (digest !== file.sha256) throw new Error(tr(`${file.path}: el contenido no coincide con el fijado (sha256)`, `${file.path}: the content doesn't match the pinned one (sha256)`));
     await rename(part, target);
   } catch (err) {
     await rm(part, { force: true });
@@ -218,7 +219,7 @@ export function createModelStore(root: string): ModelStore {
   }
 
   async function remove(id: AiModelId): Promise<ModelStatus> {
-    if (inFlight.has(id)) throw new Error('Ese modelo se está descargando');
+    if (inFlight.has(id)) throw new Error(tr('Ese modelo se está descargando', 'That model is already downloading'));
     await rm(dirOf(id), { recursive: true, force: true });
     return status(id);
   }

@@ -24,7 +24,9 @@
  * números, no samples, así que un proyecto guarda solo el id.
  */
 
+import { tr } from '../i18n';
 import { PRISMA_MACROS, defaultInstrumentParams } from './params';
+import { macroDisplayLabel, presetDisplayName } from './preset-names-en';
 
 // ── Motores de capa ──────────────────────────────────────────────────────────
 
@@ -66,14 +68,14 @@ export const PRISMA_ENGINES: PrismaEngine[] = [
 ];
 
 export const PRISMA_ENGINE_LABELS: Record<PrismaEngine, string> = {
-  wt: 'Tabla',
-  pulse: 'Pulso',
-  noise: 'Ruido',
+  wt: tr('Tabla', 'Wavetable'),
+  pulse: tr('Pulso', 'Pulse'),
+  noise: tr('Ruido', 'Noise'),
   fm: 'FM',
-  pluck: 'Cuerda',
-  organ: 'Órgano',
-  bell: 'Campana',
-  formant: 'Formantes',
+  pluck: tr('Cuerda', 'String'),
+  organ: tr('Órgano', 'Organ'),
+  bell: tr('Campana', 'Bell'),
+  formant: tr('Formantes', 'Formant'),
   sub: 'Sub',
 };
 
@@ -158,22 +160,22 @@ export const PRISMA_CATEGORIES = [
 export type PrismaCategory = (typeof PRISMA_CATEGORIES)[number];
 
 export const PRISMA_CATEGORY_LABELS: Record<PrismaCategory, string> = {
-  keys: 'Teclas',
-  bass: 'Bajos',
+  keys: tr('Teclas', 'Keys'),
+  bass: tr('Bajos', 'Bass'),
   leads: 'Leads',
   pads: 'Pads',
   plucks: 'Plucks',
-  bells: 'Campanas',
-  organs: 'Órganos',
-  strings: 'Cuerdas',
-  brass: 'Vientos',
-  guitars: 'Guitarras',
-  vocals: 'Voces',
-  arps: 'Arpegios',
-  atmos: 'Atmósferas',
-  fx: 'Efectos',
-  drums: 'Percusión',
-  world: 'Del mundo',
+  bells: tr('Campanas', 'Bells'),
+  organs: tr('Órganos', 'Organs'),
+  strings: tr('Cuerdas', 'Strings'),
+  brass: tr('Vientos', 'Brass'),
+  guitars: tr('Guitarras', 'Guitars'),
+  vocals: tr('Voces', 'Vocals'),
+  arps: tr('Arpegios', 'Arps'),
+  atmos: tr('Atmósferas', 'Atmospheres'),
+  fx: tr('Efectos', 'FX'),
+  drums: tr('Percusión', 'Drums'),
+  world: tr('Del mundo', 'World'),
 };
 
 // ── Preset ───────────────────────────────────────────────────────────────────
@@ -232,7 +234,7 @@ export function macro(
   value: number,
   targets: PrismaMacroTarget[],
 ): PrismaMacro {
-  return { label, value, targets };
+  return { label: macroDisplayLabel(label), value, targets };
 }
 
 /** Destino de macro sobre una perilla del CANAL. */
@@ -260,7 +262,7 @@ export function preset(
   macros: PrismaMacro[],
   pack = 'Prisma Core',
 ): PrismaPreset {
-  return { id, name, pack, category, tags, layers, base, macros };
+  return { id, name: presetDisplayName(name), pack, category, tags, layers, base, macros };
 }
 
 // ── Catálogo ─────────────────────────────────────────────────────────────────

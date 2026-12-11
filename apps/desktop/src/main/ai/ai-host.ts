@@ -12,6 +12,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { tr } from '@orbit/core';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { AI_MODEL_IDS, AI_MODELS, isAiModelId, modelBytes, type AiModelId } from './model-catalog';
@@ -67,7 +68,7 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
       worker = null;
     });
     w.on('exit', (code) => {
-      if (pending.size) failAll(new Error(`El motor de IA se detuvo (código ${code})`));
+      if (pending.size) failAll(new Error(tr(`El motor de IA se detuvo (código ${code})`, `The AI engine stopped (code ${code})`)));
       worker = null;
     });
     worker = w;
@@ -96,7 +97,7 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
       () =>
         new Promise<T>((resolve, reject) => {
           if (cancelled.delete(req.jobId)) {
-            reject(new Error('Cancelado'));
+            reject(new Error(tr('Cancelado', 'Cancelled')));
             return;
           }
           pending.set(req.jobId, { sender: event.sender, resolve: resolve as (v: unknown) => void, reject });
@@ -109,7 +110,10 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
 
   async function requireInstalled(id: AiModelId): Promise<void> {
     const s = await store.status(id);
-    if (!s.installed) throw new Error(`Falta descargar el modelo «${AI_MODELS[id].label}» (Ajustes → IA local).`);
+    if (!s.installed) throw new Error(tr(
+        `Falta descargar el modelo «${AI_MODELS[id].label}» (Ajustes → IA local).`,
+        `The “${AI_MODELS[id].labelEn}” model hasn't been downloaded (Settings → Local AI).`,
+      ));
   }
 
   ipcMain.handle('ai:models', async () => {
@@ -119,8 +123,8 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
         const status = await store.status(id);
         return {
           ...status,
-          label: spec.label,
-          purpose: spec.purpose,
+          label: tr(spec.label, spec.labelEn),
+          purpose: tr(spec.purpose, spec.purposeEn),
           license: spec.license,
           repo: spec.repo,
           bytesTotal: modelBytes(spec),
@@ -153,7 +157,7 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
 
   ipcMain.handle('ai:cancelDownload', async (_event, id: unknown) => {
     if (!isAiModelId(id)) throw new Error('Modelo desconocido');
-    downloads.get(id)?.abort(new Error('Descarga cancelada'));
+    downloads.get(id)?.abort(new Error(tr('Descarga cancelada', 'Download cancelled')));
     return true;
   });
 

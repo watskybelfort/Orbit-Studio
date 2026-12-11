@@ -11,6 +11,7 @@
  * anterior siga significando lo mismo— y la frase que describe uno.
  */
 
+import { tr } from '../i18n';
 import type { Send, SendPart, SendTap } from './types';
 
 export const SEND_TAPS: SendTap[] = ['post', 'pre'];
@@ -22,11 +23,11 @@ export const SEND_TAP_LABELS: Record<SendTap, string> = {
 };
 
 export const SEND_PART_LABELS: Record<SendPart, string> = {
-  stereo: 'Todo',
-  mid: 'Centro (mid)',
-  side: 'Lados (side)',
-  left: 'Solo izquierdo',
-  right: 'Solo derecho',
+  stereo: tr('Todo', 'All'),
+  mid: tr('Centro (mid)', 'Mid'),
+  side: tr('Lados (side)', 'Side'),
+  left: tr('Solo izquierdo', 'Left only'),
+  right: tr('Solo derecho', 'Right only'),
 };
 
 /** Abreviatura para el cable del grafo y para la fila del strip. */
@@ -85,8 +86,8 @@ export function describeSend(send: Send): string {
   const bits: string[] = [];
   if (r.tap === 'pre') bits.push('pre');
   if (r.part !== 'stereo') bits.push(SEND_PART_LABELS[r.part].toLowerCase());
-  if (r.invert) bits.push('invertido');
-  if (r.pan !== 0) bits.push(r.pan < 0 ? 'izq' : 'der');
-  if (r.mute) bits.push('silenciado');
+  if (r.invert) bits.push(tr('invertido', 'inverted'));
+  if (r.pan !== 0) bits.push(r.pan < 0 ? tr('izq', 'L') : tr('der', 'R'));
+  if (r.mute) bits.push(tr('silenciado', 'muted'));
   return bits.join(' · ');
 }

@@ -21,6 +21,7 @@
  *   pasar a Natural).
  */
 
+import { tr } from '../i18n';
 import { EFFECT_PARAMS } from './params';
 
 export interface AutotunePreset {
@@ -89,38 +90,38 @@ const preset = (
 export const AUTOTUNE_PRESETS: readonly AutotunePreset[] = Object.freeze([
   preset(
     'trap-duro',
-    'Trap duro',
-    'Salto instantáneo de nota a nota y notas rectas, sin el vibrato del cantante: el escalón audible del trap.',
+    tr('Trap duro', 'Hard trap'),
+    tr('Salto instantáneo de nota a nota y notas rectas, sin el vibrato del cantante: el escalón audible del trap.', 'Instant jump from note to note and straight notes, without the singer\'s vibrato: the audible trap step.'),
     { speed: 0, vibrato: 0 },
   ),
   preset(
     'reggaeton',
     'Reggaetón',
-    'Casi tan rápido como el trap, pero las notas largas respiran un poco: afinado y brillante sin sonar a robot.',
+    tr('Casi tan rápido como el trap, pero las notas largas respiran un poco: afinado y brillante sin sonar a robot.', 'Almost as fast as trap, but long notes breathe a little: in tune and bright without sounding robotic.'),
     { speed: 8, humanize: 0.35, vibrato: 0.4 },
   ),
   preset(
     'natural',
     'Natural',
-    'Llega a la nota en unos 50 ms, deja el vibrato y no toca lo que ya está a menos de 20 cents: se oye afinado, no procesado.',
+    tr('Llega a la nota en unos 50 ms, deja el vibrato y no toca lo que ya está a menos de 20 cents: se oye afinado, no procesado.', 'Reaches the note in about 50 ms, keeps the vibrato and leaves alone anything already within 20 cents: it sounds in tune, not processed.'),
     { speed: 50, humanize: 0.5, flex: 0.2 },
   ),
   preset(
     'boom-bap-suave',
-    'Boom bap suave',
-    'Corrección lenta y parcial para rap cantado: solo arregla lo que se va más de 35 cents y deja la voz casi intacta.',
+    tr('Boom bap suave', 'Soft boom bap'),
+    tr('Corrección lenta y parcial para rap cantado: solo arregla lo que se va más de 35 cents y deja la voz casi intacta.', 'Slow, partial correction for sung rap: only fixes what drifts more than 35 cents and leaves the voice almost untouched.'),
     { speed: 120, amount: 0.8, humanize: 0.6, flex: 0.35 },
   ),
   preset(
     'robot-extremo',
-    'Robot extremo',
-    'Salto instantáneo, sin vibrato y detectando hasta la voz con aire: cada sílaba cae clavada en la escala.',
+    tr('Robot extremo', 'Extreme robot'),
+    tr('Salto instantáneo, sin vibrato y detectando hasta la voz con aire: cada sílaba cae clavada en la escala.', 'Instant jump, no vibrato and tracking even breathy voice: every syllable lands right on the scale.'),
     { speed: 0, vibrato: 0, tracking: 0.85 },
   ),
   preset(
     'ardilla',
-    'Ardilla (sin formantes)',
-    'Una octava arriba arrastrando las formantes: la voz de dibujo animado, como efecto buscado (igual en los dos modos).',
+    tr('Ardilla (sin formantes)', 'Chipmunk (no formants)'),
+    tr('Una octava arriba arrastrando las formantes: la voz de dibujo animado, como efecto buscado (igual en los dos modos).', 'One octave up dragging the formants: the cartoon voice, as a deliberate effect (same in both modes).'),
     { speed: 0, vibrato: 0, transpose: 12, preserve: 0 },
   ),
 ]);
@@ -189,19 +190,19 @@ export function autotuneWarnings(params: Readonly<Record<string, number>>): Auto
   if (directo && transpose >= 2) {
     out.push({
       id: 'directo-arrastra-formantes',
-      text: 'En Directo, transponer arrastra las formantes: la voz suena a ardilla o a ogro. Para transponer conservando la voz, usa el modo Formantes.',
+      text: tr('En Directo, transponer arrastra las formantes: la voz suena a ardilla o a ogro. Para transponer conservando la voz, usa el modo Formantes.', 'In Direct mode, transposing drags the formants: the voice sounds like a chipmunk or an ogre. To transpose while keeping the voice, use Formants mode.'),
     });
   }
   if (directo && (formant > 0 || !preserve)) {
     out.push({
       id: 'formante-solo-en-calidad',
-      text: 'Formante y Conservar formantes solo actúan en el modo Formantes. Directo es para cantar y afinar.',
+      text: tr('Formante y Conservar formantes solo actúan en el modo Formantes. Directo es para cantar y afinar.', 'Formant and Preserve formants only work in Formants mode. Direct is for singing and tuning.'),
     });
   }
   if (!directo) {
     out.push({
       id: 'calidad-no-es-para-monitor',
-      text: 'El modo Formantes es para transponer y mover formantes, y añade latencia (17 ms en voz Media): para cantar escuchándote y afinar, usa Directo.',
+      text: tr('El modo Formantes es para transponer y mover formantes, y añade latencia (17 ms en voz Media): para cantar escuchándote y afinar, usa Directo.', 'Formants mode is for transposing and moving formants, and it adds latency (17 ms on Medium voice): to sing while monitoring and to tune, use Direct.'),
     });
   }
   return out;

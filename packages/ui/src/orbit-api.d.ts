@@ -141,6 +141,12 @@ interface OrbitApi {
      * vuelva a preguntar en vez de ignorarse.
      */
     cancelSaveAndClose(): Promise<void>;
+    /**
+     * Dice al main el idioma de la interfaz (diálogos nativos y errores). El
+     * main no tiene `localStorage`; sin esta llamada se queda en español.
+     * Opcional: un preload antiguo no lo trae.
+     */
+    setLocale?(locale: 'es' | 'en'): Promise<void>;
   };
   readonly window: {
     minimize(): Promise<void>;

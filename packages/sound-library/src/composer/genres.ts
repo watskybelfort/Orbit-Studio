@@ -17,7 +17,7 @@
  * género: el dembow sigue siendo dembow, pero no es el mismo dembow siempre.
  */
 
-import { CHANNEL_SLOTS, type InstrumentKind } from '@orbit/core';
+import { CHANNEL_SLOTS, tr, type InstrumentKind } from '@orbit/core';
 
 export const COMPOSER_GENRES = ['trap', 'reggaeton', 'neoperreo', 'boombap', 'techno', 'rave'] as const;
 export type ComposerGenre = (typeof COMPOSER_GENRES)[number];
@@ -300,8 +300,8 @@ const AIR_CAP = (hz: number): FxChoice[] => [
 /** El reggaetón actual (la variante «moderno»): el que el compositor hacía hasta la v3.18. */
 const REGGAETON_MODERNO: GenrePreset = {
   id: 'reggaeton',
-  name: 'Reggaetón',
-  description: 'Dembow a 94: bombo en las cuatro negras, caja boxy en el tresillo, shaker en semicorcheas, sub corto, guitarra nylon y piano.',
+  name: tr('Reggaetón', 'Reggaeton'),
+  description: tr('Dembow a 94: bombo en las cuatro negras, caja boxy en el tresillo, shaker en semicorcheas, sub corto, guitarra nylon y piano.', 'Dembow at 94: kick on all four quarter notes, boxy snare on the tresillo, 16th-note shaker, short sub, nylon guitar and piano.'),
   bpm: { min: 88, max: 100, default: 94 },
   swing: 0,
   scales: [
@@ -400,7 +400,7 @@ const NEOPERREO_OSCURO: GenrePreset = {
   id: 'neoperreo',
   name: 'Neo perreo',
   description:
-    'Dembow despojado y sucio a 94: bombo clipeado, caja rota en el tresillo, 808 distorsionado, bucle de uno o dos acordes oscuros y un lead de ringtone.',
+    tr('Dembow despojado y sucio a 94: bombo clipeado, caja rota en el tresillo, 808 distorsionado, bucle de uno o dos acordes oscuros y un lead de ringtone.', 'Stripped-down, dirty dembow at 94: clipped kick, broken snare on the tresillo, distorted 808, a loop of one or two dark chords and a ringtone lead.'),
   bpm: { min: 88, max: 100, default: 94 },
   swing: 0.04,
   scales: [
@@ -496,8 +496,8 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
   trap: {
     id: 'trap',
     name: 'Trap',
-    variantName: 'Melódico',
-    description: 'Half-time a 142: caja sola en el 3, hats con redobles, 808 afinado que desliza al cerrar la frase, piano y cuerdas oscuras.',
+    variantName: tr('Melódico', 'Melodic'),
+    description: tr('Half-time a 142: caja sola en el 3, hats con redobles, 808 afinado que desliza al cerrar la frase, piano y cuerdas oscuras.', 'Half-time at 142: lone snare on the 3, hats with rolls, tuned 808 that glides at the end of the phrase, piano and dark strings.'),
     bpm: { min: 130, max: 160, default: 142 },
     swing: 0,
     scales: [
@@ -593,10 +593,10 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
   // 2000. Menor armónica para el V mayor que tensa la vuelta (i-VI-iv-V).
   reggaeton: {
     id: 'reggaeton',
-    name: 'Reggaetón',
+    name: tr('Reggaetón', 'Reggaeton'),
     variantName: '2000',
     description:
-      'Reggaetón de los 2000 a 96: dembow seco, caja que restalla, redobles de timbal, platillo al entrar el coro, cuerdas en staccato y piano o sinte de la época.',
+      tr('Reggaetón de los 2000 a 96: dembow seco, caja que restalla, redobles de timbal, platillo al entrar el coro, cuerdas en staccato y piano o sinte de la época.', '2000s reggaeton at 96: dry dembow, cracking snare, timbale fills, a cymbal when the hook comes in, staccato strings and period piano or synth.'),
     bpm: { min: 90, max: 102, default: 96 },
     swing: 0,
     scales: [
@@ -734,7 +734,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     name: 'Neo perreo',
     variantName: 'Club',
     description:
-      'Neo perreo de club a 98: dembow con bombo saturado y palmas, sub que rebota, stabs de supersaw, arpegio de trance o lead de ringtone y láser al entrar el coro.',
+      tr('Neo perreo de club a 98: dembow con bombo saturado y palmas, sub que rebota, stabs de supersaw, arpegio de trance o lead de ringtone y láser al entrar el coro.', 'Club neo perreo at 98: dembow with saturated kick and claps, bouncing sub, supersaw stabs, a trance arp or ringtone lead and a laser when the hook comes in.'),
     bpm: { min: 92, max: 106, default: 98 },
     swing: 0,
     scales: [
@@ -834,7 +834,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
   boombap: {
     id: 'boombap',
     name: 'Boom bap',
-    description: 'A 90 con swing MPC (~59 %): kit polvoriento de 12 bits, caja en 2 y 4 adelantada, hats tarde, bajo grave y Rhodes, piano o vibráfono de séptimas.',
+    description: tr('A 90 con swing MPC (~59 %): kit polvoriento de 12 bits, caja en 2 y 4 adelantada, hats tarde, bajo grave y Rhodes, piano o vibráfono de séptimas.', 'At 90 with MPC swing (~59 %): dusty 12-bit kit, early snare on 2 and 4, late hats, deep bass and seventh chords on Rhodes, piano or vibraphone.'),
     bpm: { min: 84, max: 96, default: 90 },
     // 0.36 en la escala del motor = ~59 % de Linn: suelto sin ser tresillo (54-62 %).
     swing: 0.36,
@@ -923,7 +923,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
   techno: {
     id: 'techno',
     name: 'Techno',
-    description: 'Cuatro en el suelo a 134, bajo a contratiempo, hats en semicorcheas y un riff hipnótico.',
+    description: tr('Cuatro en el suelo a 134, bajo a contratiempo, hats en semicorcheas y un riff hipnótico.', 'Four on the floor at 134, offbeat bass, 16th-note hats and a hypnotic riff.'),
     bpm: { min: 126, max: 140, default: 134 },
     swing: 0.08,
     scales: [
@@ -985,7 +985,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
   rave: {
     id: 'rave',
     name: 'Rave',
-    description: 'A 156 y sin frenos: bombo saturado, bajo rodando en semicorcheas y lead de sierra.',
+    description: tr('A 156 y sin frenos: bombo saturado, bajo rodando en semicorcheas y lead de sierra.', 'At 156 with no brakes: saturated kick, rolling 16th-note bass and a saw lead.'),
     bpm: { min: 145, max: 165, default: 156 },
     swing: 0,
     scales: [
@@ -1061,7 +1061,7 @@ export interface GenreVariant {
 const TRAP_DURO: GenrePreset = {
   ...GENRE_PRESETS.trap,
   description:
-    'Trap duro a 150: bombo saturado y sincopado, hats en semicorcheas con redobles, 808 sucio que desliza sin parar, riff de una o dos notas y un colchón de tensión.',
+    tr('Trap duro a 150: bombo saturado y sincopado, hats en semicorcheas con redobles, 808 sucio que desliza sin parar, riff de una o dos notas y un colchón de tensión.', 'Hard trap at 150: saturated, syncopated kick, 16th-note hats with rolls, dirty 808 gliding nonstop, a one- or two-note riff and a tension pad.'),
   bpm: { min: 140, max: 162, default: 150 },
   scales: [
     { name: 'Frigio', weight: 4 },
@@ -1164,7 +1164,7 @@ const TRAP_DURO: GenrePreset = {
 /** Trap sin melodía: el duro desnudo — batería, 808 y FX, para rapear encima sin nada que tape la voz. */
 const TRAP_CRUDO: GenrePreset = {
   ...TRAP_DURO,
-  description: 'Trap sin melodía a 150: solo batería dura, 808 sucio que desliza y FX. Nada que le pise la voz.',
+  description: tr('Trap sin melodía a 150: solo batería dura, 808 sucio que desliza y FX. Nada que le pise la voz.', 'Trap with no melody at 150: just hard drums, a dirty gliding 808 and FX. Nothing stepping on the vocal.'),
   sounds: { ...TRAP_DURO.sounds, chords: [], melody: [] },
   // Sin melodía, la intro eran 8 compases a -30 LUFS (13 s casi en silencio); con el 808 entero
   // arrancaba al nivel del cuerpo y el primer hook no subía. Entra en su segunda mitad.
@@ -1175,11 +1175,11 @@ const TRAP_CRUDO: GenrePreset = {
 
 export const GENRE_VARIANTS: Partial<Record<ComposerGenre, readonly GenreVariant[]>> = {
   trap: [
-    { id: 'duro', name: 'Duro', description: TRAP_DURO.description, preset: TRAP_DURO },
-    { id: 'crudo', name: 'Sin melodía', description: TRAP_CRUDO.description, preset: TRAP_CRUDO },
+    { id: 'duro', name: tr('Duro', 'Hard'), description: TRAP_DURO.description, preset: TRAP_DURO },
+    { id: 'crudo', name: tr('Sin melodía', 'No melody'), description: TRAP_CRUDO.description, preset: TRAP_CRUDO },
   ],
-  reggaeton: [{ id: 'moderno', name: 'Moderno', description: REGGAETON_MODERNO.description, preset: REGGAETON_MODERNO }],
-  neoperreo: [{ id: 'oscuro', name: 'Oscuro', description: NEOPERREO_OSCURO.description, preset: NEOPERREO_OSCURO }],
+  reggaeton: [{ id: 'moderno', name: tr('Moderno', 'Modern'), description: REGGAETON_MODERNO.description, preset: REGGAETON_MODERNO }],
+  neoperreo: [{ id: 'oscuro', name: tr('Oscuro', 'Dark'), description: NEOPERREO_OSCURO.description, preset: NEOPERREO_OSCURO }],
 };
 
 /** Las variantes de un género (vacío si no tiene). */

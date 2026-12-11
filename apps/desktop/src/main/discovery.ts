@@ -20,6 +20,7 @@
  */
 
 import { createSocket, type Socket } from 'node:dgram';
+import { tr } from '@orbit/core';
 import {
   BEACON_INTERVAL_MS,
   DISCOVERY_GROUP,
@@ -188,9 +189,9 @@ export function sendInvite(
   url: string,
   token?: string,
 ): { ok: boolean; error?: string } {
-  if (!socket) return { ok: false, error: 'El descubrimiento no está en marcha.' };
+  if (!socket) return { ok: false, error: tr('El descubrimiento no está en marcha.', 'Discovery is not running.') };
   if (!isLanAddress(address)) {
-    return { ok: false, error: `Solo se invita dentro de la red local (${address} no lo es).` };
+    return { ok: false, error: tr(`Solo se invita dentro de la red local (${address} no lo es).`, `Invites only work inside the local network (${address} isn't).`) };
   }
   const payload = Buffer.from(
     encodeMessage({

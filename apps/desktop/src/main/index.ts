@@ -18,7 +18,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { networkInterfaces, release } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { parseVersionFile, versionFileName } from '@orbit/core';
+import { isLocale, parseVersionFile, setLocale, tr, versionFileName } from '@orbit/core';
 import { startBridgeHost, type BridgeHost } from '@orbit/claude-bridge/node/ws-host';
 import { generateBridgeToken } from '@orbit/claude-bridge/node/bridge-auth';
 import { childWindowId, displayRefOf, restoreChildBounds, type Bounds, type DisplayInfo } from './window-bounds';
@@ -263,17 +263,17 @@ async function resolvePublicTarget(hostname: string): Promise<PinnedTarget> {
   const bare = hostname.replace(/^\[|\]$/g, '');
   const literal = isIP(bare);
   if (literal) {
-    if (isBlockedIp(bare)) throw new Error(`Destino no permitido (red interna): ${hostname}`);
+    if (isBlockedIp(bare)) throw new Error(tr(`Destino no permitido (red interna): ${hostname}`, `Destination not allowed (internal network): ${hostname}`));
     return { address: bare, family: literal };
   }
   let addrs;
   try {
     addrs = await lookup(bare, { all: true });
   } catch {
-    throw new Error(`No se pudo resolver el host de la galería: ${hostname}`);
+    throw new Error(tr(`No se pudo resolver el host de la galería: ${hostname}`, `Couldn't resolve the gallery host: ${hostname}`));
   }
   if (addrs.length === 0 || addrs.some((a) => isBlockedIp(a.address))) {
-    throw new Error(`Destino no permitido (red interna): ${hostname}`);
+    throw new Error(tr(`Destino no permitido (red interna): ${hostname}`, `Destination not allowed (internal network): ${hostname}`));
   }
   const first = addrs[0]!;
   return { address: first.address, family: first.family };
@@ -317,7 +317,7 @@ function requestPinned(url: URL, target: PinnedTarget, signal: AbortSignal): Pro
           if (done) return;
           total += chunk.byteLength;
           if (total > GALLERY_MAX_BYTES) {
-            fail(new Error('La galería pasa del tope de 2 MB'));
+            fail(new Error(tr('La galería pasa del tope de 2 MB', 'The gallery exceeds the 2 MB limit')));
             return;
           }
           chunks.push(chunk);
@@ -349,12 +349,12 @@ async function fetchGalleryText(url: string): Promise<string> {
   try {
     current = new URL(url);
   } catch {
-    throw new Error(`URL no válida: ${url}`);
+    throw new Error(tr(`URL no válida: ${url}`, `Invalid URL: ${url}`));
   }
   const signal = AbortSignal.timeout(GALLERY_TIMEOUT_MS);
   for (let hop = 0; hop <= GALLERY_MAX_REDIRECTS; hop++) {
     if (current.protocol !== 'http:' && current.protocol !== 'https:') {
-      throw new Error('Solo se descargan galerías por http o https');
+      throw new Error(tr('Solo se descargan galerías por http o https', 'Galleries can only be downloaded over http or https'));
     }
     const target = await resolvePublicTarget(current.hostname);
     const response = await requestPinned(current, target, signal);
@@ -365,11 +365,11 @@ async function fetchGalleryText(url: string): Promise<string> {
       continue;
     }
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`La galería respondió ${response.status}`);
+      throw new Error(tr(`La galería respondió ${response.status}`, `The gallery responded ${response.status}`));
     }
     return response.body;
   }
-  throw new Error(`Demasiadas redirecciones (>${GALLERY_MAX_REDIRECTS})`);
+  throw new Error(tr(`Demasiadas redirecciones (>${GALLERY_MAX_REDIRECTS})`, `Too many redirects (>${GALLERY_MAX_REDIRECTS})`));
 }
 
 // ─── Guardas de ruta (contra symlinks/junctions) ─────────────────────────────
@@ -726,12 +726,15 @@ function createWindow(): BrowserWindow {
     if (closeRequestInFlight) return;
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
-      buttons: ['Guardar y salir', 'Salir sin guardar', 'Cancelar'],
+      buttons: [tr('Guardar y salir', 'Save and quit'), tr('Salir sin guardar', 'Quit without saving'), tr('Cancelar', 'Cancel')],
       defaultId: 0,
       cancelId: 2,
       title: 'Orbit Studio',
-      message: 'El proyecto tiene cambios sin guardar.',
-      detail: 'Si sales ahora se perderá lo que hayas hecho desde el último guardado.',
+      message: tr('El proyecto tiene cambios sin guardar.', 'The project has unsaved changes.'),
+      detail: tr(
+        'Si sales ahora se perderá lo que hayas hecho desde el último guardado.',
+        'If you quit now, everything since the last save will be lost.',
+      ),
     });
     if (choice === 1) {
       unsavedChanges = false;
@@ -1049,6 +1052,16 @@ function registerIpc(): void {
     closeRequestInFlight = false;
   });
 
+  /**
+   * El idioma de la interfaz, para los diálogos nativos y los errores que el
+   * main devuelve. El main no tiene `localStorage`: se lo dice el renderer al
+   * arrancar. Lo que no sea 'es' o 'en' se ignora (todo lo que entra por IPC se
+   * valida) y el main sigue en el que tenía.
+   */
+  ipcMain.handle('app:set-locale', (_event, locale: unknown) => {
+    if (isLocale(locale)) setLocale(locale);
+  });
+
   // ── Gente en la red local y amigos ─────────────────────────────────────────
 
   /** Amigo guardado: lo justo para poder invitarle otra vez. */
@@ -1122,20 +1135,20 @@ function registerIpc(): void {
     'net:invite',
     (_event, address: unknown, room: unknown, url: unknown, token: unknown) => {
       if (typeof address !== 'string' || typeof room !== 'string' || typeof url !== 'string') {
-        return { ok: false, error: 'Invitación incompleta.' };
+        return { ok: false, error: tr('Invitación incompleta.', 'Incomplete invitation.') };
       }
       const known =
         knownPeers().some((p) => p.address === address) ||
         readFriends().some((f) => f.address === address);
-      if (!known) return { ok: false, error: 'Esa dirección no es de nadie que hayas visto.' };
+      if (!known) return { ok: false, error: tr('Esa dirección no es de nadie que hayas visto.', "That address doesn't belong to anyone you've seen.") };
       // El código de sala y la URL van dentro del paquete UDP que sale de esta
       // máquina: se validan aquí con las mismas reglas que el receptor aplica al
       // parsearlos (código con forma de sala, URL ws/wss con host), en vez de
       // reenviar lo que diga el renderer.
       const cleanRoom = normalizeRoomCode(room);
-      if (!isValidRoomCode(cleanRoom)) return { ok: false, error: 'Código de sala no válido.' };
+      if (!isValidRoomCode(cleanRoom)) return { ok: false, error: tr('Código de sala no válido.', 'Invalid room code.') };
       const safeUrl = cleanServerUrl(url);
-      if (safeUrl === '') return { ok: false, error: 'La URL del servidor debe ser ws:// o wss://.' };
+      if (safeUrl === '') return { ok: false, error: tr('La URL del servidor debe ser ws:// o wss://.', 'The server URL must be ws:// or wss://.') };
       return sendInvite(address, cleanRoom, safeUrl, typeof token === 'string' ? token : undefined);
     },
   );
@@ -1268,14 +1281,20 @@ function registerIpc(): void {
       const win = windowOf(event.sender);
       const options = {
         type: 'warning' as const,
-        buttons: ['Abrir a la red', 'Cancelar'],
+        buttons: [tr('Abrir a la red', 'Open to the network'), tr('Cancelar', 'Cancel')],
         defaultId: 1,
         cancelId: 1,
         title: 'Orbit Studio',
-        message: `Vas a hospedar la sala en ${resolvedHost}, visible desde la red.`,
-        detail:
+        message: tr(
+          `Vas a hospedar la sala en ${resolvedHost}, visible desde la red.`,
+          `You're about to host the room on ${resolvedHost}, visible from the network.`,
+        ),
+        detail: tr(
           'El servidor de colaboración no tiene más cerradura que el código de sala: ' +
-          'entra quien llegue al puerto y sepa el código. Si no lo necesitas, quédate en localhost.',
+            'entra quien llegue al puerto y sepa el código. Si no lo necesitas, quédate en localhost.',
+          'The collaboration server has no lock other than the room code: ' +
+            "anyone who reaches the port and knows the code gets in. If you don't need it, stay on localhost.",
+        ),
       };
       const choice = win
         ? dialog.showMessageBoxSync(win, options)
@@ -1283,7 +1302,10 @@ function registerIpc(): void {
       if (choice !== 0) {
         return {
           running: false,
-          error: 'Arranque cancelado: abrir el servidor a la red necesita confirmación.',
+          error: tr(
+            'Arranque cancelado: abrir el servidor a la red necesita confirmación.',
+            'Start cancelled: opening the server to the network needs confirmation.',
+          ),
         };
       }
     }
@@ -1325,11 +1347,11 @@ function registerIpc(): void {
       typeof defaultName === 'string' && defaultName.length > 0 ? defaultName : 'export.wav';
     const defaultPath = isAbsolute(name) ? name : join(app.getPath('music'), name);
     const options = {
-      title: 'Guardar audio',
+      title: tr('Guardar audio', 'Save audio'),
       defaultPath,
       filters: [
-        { name: 'Audio WAV', extensions: ['wav'] },
-        { name: 'Todos los archivos', extensions: ['*'] },
+        { name: tr('Audio WAV', 'WAV audio'), extensions: ['wav'] },
+        { name: tr('Todos los archivos', 'All files'), extensions: ['*'] },
       ],
     };
     const result = win
@@ -1426,14 +1448,14 @@ function registerIpc(): void {
     if (typeof path !== 'string' || path.length === 0) return null;
     const target = resolvePath(path);
     const known = readRecents().find((p) => resolvePath(p).toLowerCase() === target.toLowerCase());
-    if (known === undefined) throw new Error('Ese proyecto no está en los recientes.');
+    if (known === undefined) throw new Error(tr('Ese proyecto no está en los recientes.', "That project isn't in the recent list."));
     let json: string;
     try {
       json = await readFile(known, 'utf8');
     } catch {
       const next = readRecents().filter((p) => p !== known);
       writeSettings({ ...readSettings(), recentProjects: next });
-      throw new Error(`Ya no está: ${known}`);
+      throw new Error(tr(`Ya no está: ${known}`, `It's no longer there: ${known}`));
     }
     const chosen = resolvePath(known);
     grantedWritePaths.add(chosen);
@@ -1445,13 +1467,13 @@ function registerIpc(): void {
   ipcMain.handle('project:open', async (event) => {
     const win = windowOf(event.sender);
     const options = {
-      title: 'Abrir proyecto',
+      title: tr('Abrir proyecto', 'Open project'),
       // El diálogo arranca donde el usuario abrió/guardó por última vez; sin
       // memoria todavía, en Documentos (predecible, no el cwd del proceso).
       defaultPath: projectOpenDefaultPath(readSettings(), app.getPath('documents')),
       filters: [
-        { name: 'Proyecto Orbit', extensions: ['orbit'] },
-        { name: 'Todos los archivos', extensions: ['*'] },
+        { name: tr('Proyecto Orbit', 'Orbit project'), extensions: ['orbit'] },
+        { name: tr('Todos los archivos', 'All files'), extensions: ['*'] },
       ],
       properties: ['openFile' as const],
     };
@@ -1483,7 +1505,7 @@ function registerIpc(): void {
         // antes por diálogo (project:save/open) o en una carpeta de usuario. Si
         // no, se rechaza para que no se pueda escribir a rutas arbitrarias.
         if (!(await isWriteAllowed(target))) {
-          throw new Error(`Ruta no permitida: ${target}. Usa "Guardar como".`);
+          throw new Error(tr(`Ruta no permitida: ${target}. Usa "Guardar como".`, `Path not allowed: ${target}. Use "Save as".`));
         }
       } else {
         const win = windowOf(event.sender);
@@ -1492,10 +1514,10 @@ function registerIpc(): void {
             ? suggestedName
             : 'proyecto.orbit';
         const options = {
-          title: 'Guardar proyecto',
+          title: tr('Guardar proyecto', 'Save project'),
           // Guardar como hereda la carpeta del proyecto que tienes abierto.
           defaultPath: projectSaveDefaultPath(readSettings(), app.getPath('documents'), name),
-          filters: [{ name: 'Proyecto Orbit', extensions: ['orbit'] }],
+          filters: [{ name: tr('Proyecto Orbit', 'Orbit project'), extensions: ['orbit'] }],
         };
         const result = win
           ? await dialog.showSaveDialog(win, options)
@@ -1585,7 +1607,7 @@ function registerIpc(): void {
   ipcMain.handle('folder:pick', async (event) => {
     const win = windowOf(event.sender);
     const options = {
-      title: 'Añadir carpeta de sonidos',
+      title: tr('Añadir carpeta de sonidos', 'Add sounds folder'),
       properties: ['openDirectory' as const],
     };
     const result = win
@@ -1603,7 +1625,7 @@ function registerIpc(): void {
     if (typeof dir !== 'string') throw new Error('folder:register requiere la ruta');
     const full = resolvePath(dir);
     if (!pickedFolders.has(full)) {
-      throw new Error('Esa carpeta no se ha elegido en el diálogo de esta sesión');
+      throw new Error(tr('Esa carpeta no se ha elegido en el diálogo de esta sesión', "That folder wasn't picked in this session's dialog"));
     }
     const list = userFolders();
     if (!list.some((f) => resolvePath(f) === full)) {
@@ -1676,10 +1698,10 @@ function registerIpc(): void {
   ipcMain.handle('midi:open', async (event) => {
     const win = windowOf(event.sender);
     const options = {
-      title: 'Importar MIDI',
+      title: tr('Importar MIDI', 'Import MIDI'),
       filters: [
-        { name: 'Archivos MIDI', extensions: ['mid', 'midi'] },
-        { name: 'Todos los archivos', extensions: ['*'] },
+        { name: tr('Archivos MIDI', 'MIDI files'), extensions: ['mid', 'midi'] },
+        { name: tr('Todos los archivos', 'All files'), extensions: ['*'] },
       ],
       properties: ['openFile' as const],
     };
@@ -1839,7 +1861,7 @@ function registerIpc(): void {
     if (typeof source !== 'string' || source.length === 0) {
       throw new Error('plugins:write requiere el código del plugin');
     }
-    if (source.length > 512 * 1024) throw new Error('El plugin pasa del tope de 512 KB');
+    if (source.length > 512 * 1024) throw new Error(tr('El plugin pasa del tope de 512 KB', 'The plugin exceeds the 512 KB limit'));
     const dir = pluginsDir();
     await mkdir(dir, { recursive: true });
     await writeFileAtomic(join(dir, file), source, 'utf8');
@@ -2000,7 +2022,7 @@ function registerIpc(): void {
       throw new Error('pack:save requiere al menos un archivo');
     }
     if (files.length > PACK_MAX_FILES) {
-      throw new Error(`Un pack no puede traer más de ${PACK_MAX_FILES} archivos`);
+      throw new Error(tr(`Un pack no puede traer más de ${PACK_MAX_FILES} archivos`, `A pack can't contain more than ${PACK_MAX_FILES} files`));
     }
     let total = 0;
     const written: { path: string; bytes: Uint8Array }[] = [];
@@ -2018,7 +2040,7 @@ function registerIpc(): void {
             : null;
       if (!bytes) throw new Error(`El archivo ${path} no trae bytes`);
       total += bytes.byteLength;
-      if (total > PACK_MAX_BYTES) throw new Error('El pack pasa del tope de 64 MB');
+      if (total > PACK_MAX_BYTES) throw new Error(tr('El pack pasa del tope de 64 MB', 'The pack exceeds the 64 MB limit'));
       written.push({ path, bytes });
     }
     for (const file of written) {

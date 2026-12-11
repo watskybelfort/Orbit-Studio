@@ -21,6 +21,7 @@
  * Las pilas las mueve `ProjectStore` (ver `switchToBranch`).
  */
 
+import { tr } from './i18n';
 import type { HistoryEntry, HistoryView } from './store';
 
 /**
@@ -204,7 +205,7 @@ export function buildTreeView(
               ?.entries.find((e) => e.id === b.anchorId)?.label ?? null);
     return {
       id: b.id,
-      label: b.entries[0]?.label ?? 'Rama vacía',
+      label: b.entries[0]?.label ?? tr('Rama vacía', 'Empty branch'),
       origin: b.origin,
       at: b.at,
       size: b.entries.length,

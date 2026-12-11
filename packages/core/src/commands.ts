@@ -31,6 +31,7 @@ import type {
   TunedNote,
   VocalTune,
 } from './model/types';
+import { tr } from './i18n';
 import { CHANNEL_SLOTS, INPUT_SLOTS, MIXER_SLOTS } from './model/types';
 import type { InputRoute } from './model/input-routing';
 import { MAX_INPUT_ROUTES } from './model/input-routing';
@@ -938,7 +939,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // Igual que con los arrangements: siempre queda uno. Sin patrones el
       // rack, el modo PAT y la grabación en vivo se quedan sin destino.
       if (project.patternOrder.length <= 1) {
-        throw new Error('No se puede borrar el último patrón');
+        throw new Error(tr('No se puede borrar el último patrón', "Can't delete the last pattern"));
       }
       const pattern = must(project.patterns[cmd.patternId], `patrón ${cmd.patternId}`);
       const index = project.patternOrder.indexOf(cmd.patternId);
@@ -1170,7 +1171,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
     }
     case 'removeArrangement': {
       if (project.arrangementOrder.length <= 1) {
-        throw new Error('No se puede borrar el último arrangement');
+        throw new Error(tr('No se puede borrar el último arrangement', "Can't delete the last arrangement"));
       }
       const arrangement = must(
         project.arrangements[cmd.arrangementId],
@@ -1582,13 +1583,16 @@ export function applyCommand(project: Project, cmd: Command): Command {
       const slot = must(track.slots[from] ?? undefined, `slot ${from} de la pista ${cmd.trackIndex}`);
       const to = firstFreeSlot(track.inputSlots, INPUT_SLOTS);
       if (to < 0) {
-        throw new Error(`La entrada de la pista ${cmd.trackIndex} está llena (${INPUT_SLOTS} efectos)`);
+        throw new Error(tr(
+          `La entrada de la pista ${cmd.trackIndex} está llena (${INPUT_SLOTS} efectos)`,
+          `The input of track ${cmd.trackIndex} is full (${INPUT_SLOTS} effects)`,
+        ));
       }
       // Como lote: el inverso es el de sus dos pasos, y devuelve el efecto a SU
       // hueco de inserts (no al primero libre) y la entrada a como estaba.
       return applyCommand(project, {
         type: 'batch',
-        label: 'Grabar con el efecto',
+        label: tr('Grabar con el efecto', 'Record with the effect'),
         commands: [
           { type: 'setEffect', trackIndex: cmd.trackIndex, slotIndex: from, slot: null },
           { type: 'setInputEffect', trackIndex: cmd.trackIndex, slotIndex: to, slot },
@@ -1604,11 +1608,14 @@ export function applyCommand(project: Project, cmd: Command): Command {
       );
       const to = firstFreeSlot(track.slots, MIXER_SLOTS);
       if (to < 0) {
-        throw new Error(`Los inserts de la pista ${cmd.trackIndex} están llenos (${MIXER_SLOTS} efectos)`);
+        throw new Error(tr(
+          `Los inserts de la pista ${cmd.trackIndex} están llenos (${MIXER_SLOTS} efectos)`,
+          `The inserts of track ${cmd.trackIndex} are full (${MIXER_SLOTS} effects)`,
+        ));
       }
       return applyCommand(project, {
         type: 'batch',
-        label: 'Mover a inserts',
+        label: tr('Mover a inserts', 'Move to inserts'),
         commands: [
           { type: 'setInputEffect', trackIndex: cmd.trackIndex, slotIndex: from, slot: null },
           { type: 'setEffect', trackIndex: cmd.trackIndex, slotIndex: to, slot },
@@ -1623,7 +1630,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // pasa del máximo no tendría dónde caer. Falla aquí, con su nombre, en
       // vez de crearse en el proyecto y no sonar nunca.
       if (project.inputRouteOrder.length >= MAX_INPUT_ROUTES) {
-        throw new Error(`No caben más entradas: el máximo son ${MAX_INPUT_ROUTES}`);
+        throw new Error(tr(`No caben más entradas: el máximo son ${MAX_INPUT_ROUTES}`, `No room for more inputs: the maximum is ${MAX_INPUT_ROUTES}`));
       }
       assertIdNuevo(project.inputRoutes[cmd.route.id] !== undefined, 'entrada', cmd.route.id);
       project.inputRoutes[cmd.route.id] = cmd.route;
@@ -1726,7 +1733,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
       if (touched.length === 0 && prints.length === 0) return reregister;
       return {
         type: 'batch',
-        label: 'Quitar sample',
+        label: tr('Quitar sample', 'Remove sample'),
         commands: [
           reregister,
           ...touched.map((tune): Command => ({ type: 'setVocalTune', clipId: tune.clipId, tune })),
@@ -1819,7 +1826,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // Sin Autotune en el mixer el inverso sigue siendo el de siempre.
       return restore.length === 0
         ? inverse
-        : { type: 'batch', label: 'Tonalidad del tema', commands: [inverse, ...restore] };
+        : { type: 'batch', label: tr('Tonalidad del tema', 'Song key'), commands: [inverse, ...restore] };
     }
     case 'setVocalTune': {
       if (cmd.tune !== null) {
@@ -1896,7 +1903,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // y el inverso quita exactamente los inserts que puso.
       return applyCommand(project, {
         type: 'batch',
-        label: cmd.use === 'raw' ? 'Usar la voz cruda' : 'Usar la toma impresa',
+        label: cmd.use === 'raw' ? tr('Usar la voz cruda', 'Use the raw vocal') : tr('Usar la toma impresa', 'Use the printed take'),
         commands,
       });
     }

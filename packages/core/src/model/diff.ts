@@ -14,6 +14,7 @@
  * Módulo puro: dos proyectos entran, un informe sale. Sin fs, sin UI.
  */
 
+import { tr, trCount } from '../i18n';
 import { gainToDb } from './notes';
 import type { Id, Note, Project } from './types';
 import { trackEffects } from './printed-take';
@@ -287,8 +288,8 @@ function db(value: number): string {
   return `${value >= 0 ? '+' : ''}${value.toFixed(1)} dB`;
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
+function plural(n: number, one: string, many: string, enOne: string, enMany: string): string {
+  return trCount(n, one, many, enOne, enMany);
 }
 
 /**
@@ -299,7 +300,7 @@ function plural(n: number, one: string, many: string): string {
 export function describeDiff(diff: ProjectDiff): string[] {
   const lines: string[] = [];
 
-  if (diff.title) lines.push(`Título: «${diff.title[0]}» → «${diff.title[1]}»`);
+  if (diff.title) lines.push(tr(`Título: «${diff.title[0]}» → «${diff.title[1]}»`, `Title: “${diff.title[0]}” → “${diff.title[1]}”`));
   if (diff.tempo) {
     lines.push(`Tempo: ${diff.tempo[0].toFixed(2)} → ${diff.tempo[1].toFixed(2)} BPM`);
   }
@@ -307,68 +308,68 @@ export function describeDiff(diff: ProjectDiff): string[] {
     lines.push(`Swing: ${Math.round(diff.swing[0] * 100)} % → ${Math.round(diff.swing[1] * 100)} %`);
   }
 
-  for (const name of diff.channels.added) lines.push(`Canal nuevo: «${name}»`);
-  for (const name of diff.channels.removed) lines.push(`Canal borrado: «${name}»`);
-  for (const [from, to] of diff.channels.renamed) lines.push(`Canal «${from}» → «${to}»`);
+  for (const name of diff.channels.added) lines.push(tr(`Canal nuevo: «${name}»`, `New channel: “${name}”`));
+  for (const name of diff.channels.removed) lines.push(tr(`Canal borrado: «${name}»`, `Channel deleted: “${name}”`));
+  for (const [from, to] of diff.channels.renamed) lines.push(tr(`Canal «${from}» → «${to}»`, `Channel “${from}” → “${to}”`));
   for (const move of diff.channels.rerouted) {
-    lines.push(`«${move.name}» pasa de la pista ${move.from} a la ${move.to}`);
+    lines.push(tr(`«${move.name}» pasa de la pista ${move.from} a la ${move.to}`, `“${move.name}” moves from track ${move.from} to ${move.to}`));
   }
 
-  for (const name of diff.patterns.added) lines.push(`Patrón nuevo: «${name}»`);
-  for (const name of diff.patterns.removed) lines.push(`Patrón borrado: «${name}»`);
-  for (const [from, to] of diff.patterns.renamed) lines.push(`Patrón «${from}» → «${to}»`);
+  for (const name of diff.patterns.added) lines.push(tr(`Patrón nuevo: «${name}»`, `New pattern: “${name}”`));
+  for (const name of diff.patterns.removed) lines.push(tr(`Patrón borrado: «${name}»`, `Pattern deleted: “${name}”`));
+  for (const [from, to] of diff.patterns.renamed) lines.push(tr(`Patrón «${from}» → «${to}»`, `Pattern “${from}” → “${to}”`));
   for (const change of diff.patterns.resized) {
-    lines.push(`«${change.name}»: ${change.from} → ${change.to} beats`);
+    lines.push(tr(`«${change.name}»: ${change.from} → ${change.to} beats`, `“${change.name}”: ${change.from} → ${change.to} beats`));
   }
 
   for (const note of diff.notes) {
     const parts: string[] = [];
-    if (note.added > 0) parts.push(`+${plural(note.added, 'nota', 'notas')}`);
-    if (note.removed > 0) parts.push(`-${plural(note.removed, 'nota', 'notas')}`);
-    if (note.moved > 0) parts.push(`${plural(note.moved, 'movida', 'movidas')}`);
-    if (note.retuned > 0) parts.push(`${plural(note.retuned, 'afinada', 'afinadas')}`);
-    if (note.revoiced > 0) parts.push(`${plural(note.revoiced, 'con otra fuerza', 'con otra fuerza')}`);
-    lines.push(`«${note.patternName}» · ${note.channelName}: ${parts.join(', ')}`);
+    if (note.added > 0) parts.push(`+${plural(note.added, 'nota', 'notas', 'note', 'notes')}`);
+    if (note.removed > 0) parts.push(`-${plural(note.removed, 'nota', 'notas', 'note', 'notes')}`);
+    if (note.moved > 0) parts.push(`${plural(note.moved, 'movida', 'movidas', 'moved', 'moved')}`);
+    if (note.retuned > 0) parts.push(`${plural(note.retuned, 'afinada', 'afinadas', 'retuned', 'retuned')}`);
+    if (note.revoiced > 0) parts.push(`${plural(note.revoiced, 'con otra fuerza', 'con otra fuerza', 'new velocity', 'new velocity')}`);
+    lines.push(tr(`«${note.patternName}» · ${note.channelName}: ${parts.join(', ')}`, `“${note.patternName}” · ${note.channelName}: ${parts.join(', ')}`));
   }
 
-  if (diff.clips.added > 0) lines.push(`+${plural(diff.clips.added, 'clip', 'clips')} en la playlist`);
+  if (diff.clips.added > 0) lines.push(`+${plural(diff.clips.added, 'clip', 'clips', 'clip', 'clips')} ${tr('en la playlist', 'in the playlist')}`);
   if (diff.clips.removed > 0) {
-    lines.push(`-${plural(diff.clips.removed, 'clip', 'clips')} en la playlist`);
+    lines.push(`-${plural(diff.clips.removed, 'clip', 'clips', 'clip', 'clips')} ${tr('en la playlist', 'in the playlist')}`);
   }
-  if (diff.clips.moved > 0) lines.push(`${plural(diff.clips.moved, 'clip movido', 'clips movidos')}`);
+  if (diff.clips.moved > 0) lines.push(`${plural(diff.clips.moved, 'clip movido', 'clips movidos', 'clip moved', 'clips moved')}`);
 
   for (const track of diff.mixer) {
     const parts: string[] = [];
     if (track.volumeDb) parts.push(`fader ${db(track.volumeDb[0])} → ${db(track.volumeDb[1])}`);
     if (track.pan) parts.push(`pan ${track.pan[0].toFixed(2)} → ${track.pan[1].toFixed(2)}`);
-    for (const kind of track.effectsAdded) parts.push(`efecto nuevo: ${kind}`);
-    for (const kind of track.effectsRemoved) parts.push(`efecto fuera: ${kind}`);
+    for (const kind of track.effectsAdded) parts.push(`${tr('efecto nuevo', 'new effect')}: ${kind}`);
+    for (const kind of track.effectsRemoved) parts.push(`${tr('efecto fuera', 'effect removed')}: ${kind}`);
     lines.push(`${track.name}: ${parts.join(', ')}`);
   }
 
-  for (const name of diff.samples.added) lines.push(`Sonido nuevo en el proyecto: «${name}»`);
-  for (const name of diff.samples.removed) lines.push(`Sonido fuera del proyecto: «${name}»`);
+  for (const name of diff.samples.added) lines.push(tr(`Sonido nuevo en el proyecto: «${name}»`, `New sound in the project: “${name}”`));
+  for (const name of diff.samples.removed) lines.push(tr(`Sonido fuera del proyecto: «${name}»`, `Sound removed from the project: “${name}”`));
 
   return lines;
 }
 
 /** Una línea de resumen para la lista de versiones. */
 export function summarizeDiff(diff: ProjectDiff): string {
-  if (isEmptyDiff(diff)) return 'Sin cambios';
+  if (isEmptyDiff(diff)) return tr('Sin cambios', 'No changes');
   const bits: string[] = [];
   const notesAdded = diff.notes.reduce((n, d) => n + d.added, 0);
   const notesRemoved = diff.notes.reduce((n, d) => n + d.removed, 0);
   const notesTouched = diff.notes.reduce((n, d) => n + d.moved + d.retuned + d.revoiced, 0);
-  if (notesAdded > 0) bits.push(`+${notesAdded} notas`);
-  if (notesRemoved > 0) bits.push(`-${notesRemoved} notas`);
-  if (notesTouched > 0) bits.push(`${notesTouched} tocadas`);
+  if (notesAdded > 0) bits.push(`+${notesAdded} ${tr('notas', 'notes')}`);
+  if (notesRemoved > 0) bits.push(`-${notesRemoved} ${tr('notas', 'notes')}`);
+  if (notesTouched > 0) bits.push(`${notesTouched} ${tr('tocadas', 'edited')}`);
   const channels = diff.channels.added.length + diff.channels.removed.length;
-  if (channels > 0) bits.push(plural(channels, 'canal', 'canales'));
+  if (channels > 0) bits.push(plural(channels, 'canal', 'canales', 'channel', 'channels'));
   const patterns = diff.patterns.added.length + diff.patterns.removed.length;
-  if (patterns > 0) bits.push(plural(patterns, 'patrón', 'patrones'));
+  if (patterns > 0) bits.push(plural(patterns, 'patrón', 'patrones', 'pattern', 'patterns'));
   const clips = diff.clips.added + diff.clips.removed + diff.clips.moved;
-  if (clips > 0) bits.push(plural(clips, 'clip', 'clips'));
-  if (diff.mixer.length > 0) bits.push('mezcla');
+  if (clips > 0) bits.push(plural(clips, 'clip', 'clips', 'clip', 'clips'));
+  if (diff.mixer.length > 0) bits.push(tr('mezcla', 'mix'));
   if (diff.tempo) bits.push('tempo');
-  return bits.length > 0 ? bits.join(' · ') : 'Cambios menores';
+  return bits.length > 0 ? bits.join(' · ') : tr('Cambios menores', 'Minor changes');
 }

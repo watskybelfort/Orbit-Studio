@@ -23,6 +23,7 @@ import * as Y from 'yjs';
 import {
   applyCommand,
   commandProblem,
+  tr,
   parseProject,
   serializeProject,
   type Command,
@@ -308,7 +309,7 @@ export class CommandLogBinding {
     const own = this.deletesOnlyOwnTracks(cmd);
     const verdict = checkRole(role, cmd, { ownCreation: own, masterHasAutotune: masterHasAutotune(this.store.project) });
     if (!verdict.allowed) {
-      this.revertLocal(cmd, origin, role, verdict.reason ?? 'Tu rol no permite este cambio.');
+      this.revertLocal(cmd, origin, role, verdict.reason ?? tr('Tu rol no permite este cambio.', "Your role doesn't allow this change."));
       return;
     }
     this.rememberOwnCreations(cmd);

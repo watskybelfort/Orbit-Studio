@@ -21,6 +21,7 @@
  *   canal dominante (más notas; empate → el más bajo).
  */
 
+import { tr } from '../i18n';
 import { newId } from '../ids';
 import type { Note } from '../model/types';
 
@@ -59,7 +60,7 @@ class ByteReader {
 
   private need(count: number): void {
     if (this.pos + count > this.bytes.length) {
-      throw new Error('decodeMidi: archivo MIDI truncado (se esperaban más bytes)');
+      throw new Error(tr('decodeMidi: archivo MIDI truncado (se esperaban más bytes)', 'decodeMidi: truncated MIDI file (more bytes were expected)'));
     }
   }
 
@@ -90,7 +91,7 @@ class ByteReader {
       value = (value << 7) | (byte & 0x7f);
       if ((byte & 0x80) === 0) return value;
     }
-    throw new Error('decodeMidi: VLQ inválido (más de 4 bytes)');
+    throw new Error(tr('decodeMidi: VLQ inválido (más de 4 bytes)', 'decodeMidi: invalid VLQ (more than 4 bytes)'));
   }
 
   slice(length: number): Uint8Array {
@@ -189,7 +190,7 @@ function parseTrack(data: Uint8Array): ParsedTrack {
     } else {
       // Running status: byte de datos, se reutiliza el último status de canal.
       if (runningStatus === null) {
-        throw new Error('decodeMidi: byte de datos sin status previo (running status inválido)');
+        throw new Error(tr('decodeMidi: byte de datos sin status previo (running status inválido)', 'decodeMidi: data byte with no previous status (invalid running status)'));
       }
       status = runningStatus;
     }
@@ -319,11 +320,11 @@ export function decodeMidi(bytes: Uint8Array): DecodedMidi {
   // Cabecera MThd.
   const headerType = String.fromCharCode(...r.slice(4));
   if (headerType !== 'MThd') {
-    throw new Error('decodeMidi: cabecera inválida — el archivo no empieza por "MThd" (¿seguro que es un .mid?)');
+    throw new Error(tr('decodeMidi: cabecera inválida — el archivo no empieza por "MThd" (¿seguro que es un .mid?)', 'decodeMidi: invalid header — the file does not start with "MThd" (is it really a .mid?)'));
   }
   const headerLength = r.u32();
   if (headerLength < 6) {
-    throw new Error('decodeMidi: cabecera MThd demasiado corta');
+    throw new Error(tr('decodeMidi: cabecera MThd demasiado corta', 'decodeMidi: MThd header too short'));
   }
   const format = r.u16();
   r.u16(); // nTracks declarado: se ignora, se leen los chunks reales
@@ -331,13 +332,13 @@ export function decodeMidi(bytes: Uint8Array): DecodedMidi {
   r.skip(headerLength - 6); // cabeceras extendidas: se salta el resto
 
   if (format !== 0 && format !== 1) {
-    throw new Error(`decodeMidi: formato SMF ${format} no soportado (solo formato 0 y 1)`);
+    throw new Error(tr(`decodeMidi: formato SMF ${format} no soportado (solo formato 0 y 1)`, `decodeMidi: SMF format ${format} not supported (only formats 0 and 1)`));
   }
   if ((division & 0x8000) !== 0) {
-    throw new Error('decodeMidi: división SMPTE no soportada — solo archivos con ticks por negra');
+    throw new Error(tr('decodeMidi: división SMPTE no soportada — solo archivos con ticks por negra', 'decodeMidi: SMPTE division not supported — only files with ticks per quarter note'));
   }
   if (division === 0) {
-    throw new Error('decodeMidi: división inválida (0 ticks por negra)');
+    throw new Error(tr('decodeMidi: división inválida (0 ticks por negra)', 'decodeMidi: invalid division (0 ticks per quarter note)'));
   }
 
   // Chunks: MTrk se parsea; los desconocidos se saltan (el spec lo permite).

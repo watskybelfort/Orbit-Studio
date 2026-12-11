@@ -29,6 +29,8 @@
  * módulo lo comparten cliente y servidor sin `node:crypto` de por medio.
  */
 
+import { tr } from '@orbit/core';
+
 /** Iteraciones de PBKDF2 por defecto (~150 ms en un portátil de 2024). */
 export const AUTH_ITERATIONS = 210_000;
 /** Bytes de sal y de nonce. */
@@ -73,7 +75,7 @@ export function randomBytes(count: number): Uint8Array {
   const bytes = new Uint8Array(count);
   const api = globalThis.crypto;
   if (!api || typeof api.getRandomValues !== 'function') {
-    throw new Error('Sin WebCrypto no se puede proteger una sala');
+    throw new Error(tr('Sin WebCrypto no se puede proteger una sala', "Without WebCrypto a room can't be protected"));
   }
   api.getRandomValues(bytes);
   return bytes;
@@ -88,7 +90,7 @@ export function randomNonce(): string {
 
 function subtle(): SubtleCrypto {
   const api = globalThis.crypto;
-  if (!api?.subtle) throw new Error('Sin WebCrypto no se puede proteger una sala');
+  if (!api?.subtle) throw new Error(tr('Sin WebCrypto no se puede proteger una sala', "Without WebCrypto a room can't be protected"));
   return api.subtle;
 }
 

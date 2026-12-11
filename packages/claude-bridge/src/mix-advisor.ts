@@ -27,6 +27,7 @@ import {
   EFFECT_PARAMS,
   dbToGain,
   findParamSpec,
+  tr,
   type Command,
   type EffectKind,
   type EffectSlot,
@@ -49,6 +50,14 @@ export const GENRE_LABELS: Record<MixGenre, string> = {
   boombap: 'boom bap',
   reggaeton: 'reggaetón',
   generico: 'genérico',
+};
+
+/** Los mismos en inglés, para los textos que pinta la interfaz (`headline`, `done`). */
+const GENRE_LABELS_EN: Record<MixGenre, string> = {
+  trap: 'trap',
+  boombap: 'boom bap',
+  reggaeton: 'reggaeton',
+  generico: 'generic',
 };
 
 interface Range {
@@ -650,10 +659,16 @@ export function adviseMix(analysis: MixAnalysis, ctx: MixContext): MixAdvice {
   const graves = issues.filter((i) => i.severity === 'grave').length;
   const headline =
     issues.length === 0
-      ? `La mezcla está en su sitio para ${GENRE_LABELS[ctx.genre]} a ${ctx.targetLufs} LUFS.`
+      ? tr(
+          `La mezcla está en su sitio para ${GENRE_LABELS[ctx.genre]} a ${ctx.targetLufs} LUFS.`,
+          `The mix is where it should be for ${GENRE_LABELS_EN[ctx.genre]} at ${ctx.targetLufs} LUFS.`,
+        )
       : graves > 0
-        ? `${graves} cosa(s) que arreglar antes de dar el master por bueno.`
-        : `Nada grave: ${issues.length} ajuste(s) finos.`;
+        ? tr(
+            `${graves} cosa(s) que arreglar antes de dar el master por bueno.`,
+            `${graves} thing(s) to fix before calling the master done.`,
+          )
+        : tr(`Nada grave: ${issues.length} ajuste(s) finos.`, `Nothing serious: ${issues.length} fine adjustment(s).`);
 
   return {
     genre: ctx.genre,
@@ -778,7 +793,7 @@ export function adviceCommands(
           ...(step.sidechainSource !== undefined ? { sidechainSource: step.sidechainSource } : {}),
         },
       });
-      done.push(`${EFFECT_LABELS[step.kind]} ajustado en «${step.trackName}»`);
+      done.push(tr(`${EFFECT_LABELS[step.kind]} ajustado en «${step.trackName}»`, `${EFFECT_LABELS[step.kind]} adjusted on “${step.trackName}”`));
     } else {
       const slot: EffectSlot = {
         id: options.newId(),
@@ -789,7 +804,7 @@ export function adviceCommands(
         ...(step.sidechainSource !== undefined ? { sidechainSource: step.sidechainSource } : {}),
       };
       commands.push({ type: 'setEffect', trackIndex: step.trackIndex, slotIndex: step.slotIndex, slot });
-      done.push(`${EFFECT_LABELS[step.kind]} en «${step.trackName}»`);
+      done.push(tr(`${EFFECT_LABELS[step.kind]} en «${step.trackName}»`, `${EFFECT_LABELS[step.kind]} on “${step.trackName}”`));
     }
   }
   for (const gain of advice.gains) {
@@ -799,7 +814,7 @@ export function adviceCommands(
       trackIndex: gain.trackIndex,
       patch: { volume: clamp(dbToGain(gain.volumeDb), 0, 2) },
     });
-    done.push(`fader de «${gain.trackName}» a ${dbText(gain.volumeDb)}`);
+    done.push(tr(`fader de «${gain.trackName}» a ${dbText(gain.volumeDb)}`, `“${gain.trackName}” fader to ${dbText(gain.volumeDb)}`));
   }
   return { commands, done };
 }

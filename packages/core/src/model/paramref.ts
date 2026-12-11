@@ -11,6 +11,7 @@
  */
 
 import type { Command } from '../commands';
+import { tr } from '../i18n';
 import { EFFECT_LABELS, EFFECT_PARAMS, INSTRUMENT_PARAMS, denormalizeParam, findParamSpec, normalizeParam, type ParamSpec } from './params';
 import type { ParamRef, Project } from './types';
 
@@ -114,12 +115,12 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
     case 'channel': {
       const ch = project.channels[ref.channelId];
       const spec = ch ? findParamSpec(INSTRUMENT_PARAMS[ch.kind], ref.param) : undefined;
-      return `Canal ${ch?.name ?? '?'} · ${spec?.label ?? ref.param}`;
+      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${spec?.label ?? ref.param}`;
     }
     case 'channelMix': {
       const ch = project.channels[ref.channelId];
-      if (ref.param === 'bend') return `Canal ${ch?.name ?? '?'} · rueda de tono`;
-      return `Canal ${ch?.name ?? '?'} · ${ref.param} (mezcla)`;
+      if (ref.param === 'bend') return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${tr('rueda de tono', 'pitch wheel')}`;
+      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${ref.param} (${tr('mezcla', 'mix')})`;
     }
     case 'mixer': {
       const t = project.mixer[ref.trackIndex];
@@ -137,10 +138,10 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
       const slot = channelSlot(ref, project);
       const fx = slot ? EFFECT_LABELS[slot.kind] : `slot ${ref.slotIndex + 1}`;
       const spec = slot ? findParamSpec(EFFECT_PARAMS[slot.kind], ref.param) : undefined;
-      return `Canal ${ch?.name ?? '?'} · ${fx} · ${spec?.label ?? ref.param}`;
+      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${fx} · ${spec?.label ?? ref.param}`;
     }
     case 'transport':
-      return `Transporte · ${ref.param}`;
+      return `${tr('Transporte', 'Transport')} · ${ref.param}`;
   }
 }
 

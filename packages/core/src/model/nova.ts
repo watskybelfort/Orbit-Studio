@@ -13,6 +13,9 @@
  * modelo para saber qué sonido tiene el canal.
  */
 
+import { tr } from '../i18n';
+import { macroDisplayLabel, presetDisplayName } from './preset-names-en';
+
 /** Motores sobre los que se construye una capa de Nova. */
 export type NovaEngine = 'synth' | 'supersaw' | 'fm' | 'sub808';
 
@@ -58,14 +61,14 @@ export const NOVA_CATEGORIES = [
 export type NovaCategory = (typeof NOVA_CATEGORIES)[number];
 
 export const NOVA_CATEGORY_LABELS: Record<NovaCategory, string> = {
-  keys: 'Teclas',
-  bass: 'Bajos',
+  keys: tr('Teclas', 'Keys'),
+  bass: tr('Bajos', 'Bass'),
   leads: 'Leads',
   pads: 'Pads',
   plucks: 'Plucks',
-  bells: 'Campanas',
-  organs: 'Órganos',
-  atmos: 'Atmósferas',
+  bells: tr('Campanas', 'Bells'),
+  organs: tr('Órganos', 'Organs'),
+  atmos: tr('Atmósferas', 'Atmospheres'),
 };
 
 export interface NovaPreset {
@@ -93,7 +96,7 @@ const layer = (
 ): NovaLayer => ({ engine, params, gain, pan, transpose });
 
 const macro = (label: string, value: number, targets: NovaMacroTarget[]): NovaMacro => ({
-  label,
+  label: macroDisplayLabel(label),
   value,
   targets,
 });
@@ -121,7 +124,7 @@ const preset = (
   layers: NovaLayer[],
   macros: [NovaMacro, NovaMacro],
   pack = 'Orbit Core',
-): NovaPreset => ({ id, name, pack, category, tags, layers, macros });
+): NovaPreset => ({ id, name: presetDisplayName(name), pack, category, tags, layers, macros });
 
 // ── Catálogo de fábrica ──────────────────────────────────────────────────────
 // Cada preset apila capas de los motores existentes. Nada de esto pesa en el

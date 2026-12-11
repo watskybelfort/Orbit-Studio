@@ -1,5 +1,6 @@
 /** Fábricas de entidades y proyecto vacío. */
 
+import { tr } from '../i18n';
 import { newId } from '../ids';
 import { nullPool } from './entity-id';
 import { DEFAULT_NOVA_PRESET, findNovaPreset } from './nova';
@@ -85,7 +86,7 @@ export function createChannel(
 export function createPattern(index: number, name?: string): Pattern {
   return {
     id: newId(),
-    name: name ?? `Patrón ${index + 1}`,
+    name: name ?? `${tr('Patrón', 'Pattern')} ${index + 1}`,
     color: pickColor(index),
     length: 4,
     notes: {},
@@ -168,8 +169,8 @@ export function createLfo(target: ParamRef, rateBeats = 4): Lfo {
 
 export const DEFAULT_MIXER_TRACKS = 26; // Master + 25 inserts (crece bajo demanda)
 
-export function createEmptyProject(title = 'Nuevo proyecto'): Project {
-  const arrangement: Arrangement = { id: newId(), name: 'Arreglo 1' };
+export function createEmptyProject(title = tr('Nuevo proyecto', 'New project')): Project {
+  const arrangement: Arrangement = { id: newId(), name: tr('Arreglo 1', 'Arrangement 1') };
   const pattern = createPattern(0);
   // Los pools de entidad nacen SIN PROTOTIPO: son claves en objetos planos y una
   // clave heredada (`__proto__`) se leería como si existiera —y un `patch` encima
