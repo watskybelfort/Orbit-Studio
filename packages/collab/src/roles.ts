@@ -16,7 +16,7 @@
  * ya se aplicó en local, el binding lo deshace) y se avisa por `onDenied`.
  */
 
-import type { Command, Id, Project } from '@orbit/core';
+import { trackEffects, type Command, type Id, type Project } from '@orbit/core';
 
 export type CollabRole = 'productor' | 'invitado' | 'oyente';
 
@@ -101,9 +101,14 @@ export function trackDeletionTargets(cmd: Command): Id[] {
   }
 }
 
-/** ¿Hay un Autotune en algún slot del master? (ver `RoleContext.masterHasAutotune`). */
+/**
+ * ¿Hay un Autotune en algún slot del master, de inserts o de ENTRADA? (ver
+ * `RoleContext.masterHasAutotune`). La entrada cuenta porque `setProjectKey`
+ * también mueve los Autotune de entrada que siguen la tonalidad.
+ */
 export function masterHasAutotune(project: Pick<Project, 'mixer'>): boolean {
-  return project.mixer[MASTER_TRACK]?.slots.some((slot) => slot?.kind === 'autotune') ?? false;
+  const master = project.mixer[MASTER_TRACK];
+  return master ? trackEffects(master).some((e) => e.slot.kind === 'autotune') : false;
 }
 
 /**
@@ -112,12 +117,19 @@ export function masterHasAutotune(project: Pick<Project, 'mixer'>): boolean {
  */
 export function touchesMaster(cmd: Command, ctx: RoleContext = {}): boolean {
   // `patchSend` es la otra puerta al mismo envío del master: cambia CÓMO es
-  // (tap/part/invert/pan/mute) sin tocar su nivel, y se colaba.
+  // (tap/part/invert/pan/mute) sin tocar su nivel, y se colaba. Y los
+  // `*InputEffect*`/`move*` (v3.20): la cadena de ENTRADA del master es del
+  // master igual que sus inserts.
   switch (cmd.type) {
     case 'patchMixerTrack':
     case 'setEffect':
     case 'patchEffect':
     case 'setEffectParam':
+    case 'setInputEffect':
+    case 'patchInputEffect':
+    case 'setInputEffectParam':
+    case 'moveEffectToInput':
+    case 'moveInputToEffect':
     case 'patchSend':
     case 'setSend':
     case 'setRoute':
@@ -132,6 +144,10 @@ export function touchesMaster(cmd: Command, ctx: RoleContext = {}): boolean {
     // del master, en el mismo paso de undo.
     case 'setProjectKey':
       return ctx.masterHasAutotune === true;
+    // `setPrintedTake` y `usePrintedTake` son del CLIP, no del master: core no
+    // devuelve nunca la cadena a los inserts del master al usar la voz cruda
+    // (un Autotune ahí afinaría el beat entero), así que un invitado puede
+    // conmutar las tomas que graba sin pedir permiso.
     default:
       return false;
   }
