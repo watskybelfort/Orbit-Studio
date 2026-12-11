@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NumberScrubber } from '../../widgets/NumberScrubber';
 import { SHAPE_LABELS, shapePoints, type CurveShape } from './curve-tools';
-import type { AutomationPoint } from '@orbit/core';
+import { tr, trCount, type AutomationPoint } from '@orbit/core';
 
 export interface ShapeDialogProps {
   /** Longitud del clip en beats: el tramo por defecto es el clip entero. */
@@ -94,17 +94,17 @@ export function ShapeDialog({
   }, [onClose]);
 
   return (
-    <div className="au-shape popup" role="dialog" aria-label="Generador de formas" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="au-shape popup" role="dialog" aria-label={tr('Generador de formas', 'Shape generator')} onPointerDown={(e) => e.stopPropagation()}>
       <div className="au-shape-head">
-        <span className="au-shape-title">Forma</span>
-        <button className="tbtn" onClick={onClose} title="Cerrar sin tocar la curva (Esc)">
+        <span className="au-shape-title">{tr('Forma', 'Shape')}</span>
+        <button className="tbtn" onClick={onClose} title={tr('Cerrar sin tocar la curva (Esc)', 'Close without touching the curve (Esc)')}>
           ✕
         </button>
       </div>
 
-      <div className="au-shape-rows" role="group" aria-label="Parámetros de la forma" tabIndex={0}>
+      <div className="au-shape-rows" role="group" aria-label={tr('Parámetros de la forma', 'Shape parameters')} tabIndex={0}>
         <label className="au-field au-shape-wide">
-          Onda
+          {tr('Onda', 'Wave')}
           <select
             ref={shapeSelect}
             value={shape}
@@ -118,8 +118,8 @@ export function ShapeDialog({
           </select>
         </label>
 
-        <label className="au-field" title="Cuántas ondas completas caben en el tramo">
-          Ciclos
+        <label className="au-field" title={tr('Cuántas ondas completas caben en el tramo', 'How many full waves fit in the range')}>
+          {tr('Ciclos', 'Cycles')}
           <NumberScrubber
             value={cycles}
             min={0.25}
@@ -130,8 +130,8 @@ export function ShapeDialog({
           />
         </label>
 
-        <label className="au-field" title="Dónde empieza el tramo que se rellena">
-          Desde
+        <label className="au-field" title={tr('Dónde empieza el tramo que se rellena', 'Where the filled range starts')}>
+          {tr('Desde', 'From')}
           <NumberScrubber
             value={from}
             min={0}
@@ -143,8 +143,8 @@ export function ShapeDialog({
           />
         </label>
 
-        <label className="au-field" title="Dónde acaba el tramo que se rellena">
-          Hasta
+        <label className="au-field" title={tr('Dónde acaba el tramo que se rellena', 'Where the filled range ends')}>
+          {tr('Hasta', 'To')}
           <NumberScrubber
             value={to}
             min={0}
@@ -158,8 +158,8 @@ export function ShapeDialog({
 
         {/* Invertir mínimo y máximo da la forma del revés: es lo que se quiere
             para un filtro que baja en vez de subir, así que no se ordenan. */}
-        <label className="au-field" title={`Extremo bajo: ${formatValue(min / 100)}`}>
-          Mín
+        <label className="au-field" title={tr(`Extremo bajo: ${formatValue(min / 100)}`, `Low end: ${formatValue(min / 100)}`)}>
+          {tr('Mín', 'Min')}
           <NumberScrubber
             value={min}
             min={0}
@@ -171,8 +171,8 @@ export function ShapeDialog({
           />
         </label>
 
-        <label className="au-field" title={`Extremo alto: ${formatValue(max / 100)}`}>
-          Máx
+        <label className="au-field" title={tr(`Extremo alto: ${formatValue(max / 100)}`, `High end: ${formatValue(max / 100)}`)}>
+          {tr('Máx', 'Max')}
           <NumberScrubber
             value={max}
             min={0}
@@ -184,8 +184,8 @@ export function ShapeDialog({
           />
         </label>
 
-        <label className="au-field" title="Desplaza la onda dentro de su ciclo">
-          Fase
+        <label className="au-field" title={tr('Desplaza la onda dentro de su ciclo', 'Shifts the wave within its cycle')}>
+          {tr('Fase', 'Phase')}
           <NumberScrubber
             value={phase}
             min={0}
@@ -198,8 +198,8 @@ export function ShapeDialog({
         </label>
 
         {shape === 'sine' && (
-          <label className="au-field" title="Puntos por ciclo: más suave, más breakpoints">
-            Puntos/ciclo
+          <label className="au-field" title={tr('Puntos por ciclo: más suave, más breakpoints', 'Points per cycle: smoother, more breakpoints')}>
+            {tr('Puntos/ciclo', 'Points/cycle')}
             <NumberScrubber
               value={resolution}
               min={4}
@@ -212,8 +212,8 @@ export function ShapeDialog({
         )}
 
         {shape === 'random' && (
-          <label className="au-field" title="La misma semilla da siempre la misma aleatoria">
-            Semilla
+          <label className="au-field" title={tr('La misma semilla da siempre la misma aleatoria', 'The same seed always gives the same random shape')}>
+            {tr('Semilla', 'Seed')}
             <NumberScrubber
               value={seed}
               min={1}
@@ -227,17 +227,17 @@ export function ShapeDialog({
       </div>
 
       <div className="au-shape-actions">
-        <span className="au-shape-count">{points.length} puntos</span>
+        <span className="au-shape-count">{trCount(points.length, 'punto', 'puntos', 'point', 'points')}</span>
         <button className="tbtn" onClick={onClose}>
-          Cancelar
+          {tr('Cancelar', 'Cancel')}
         </button>
         <button
           className="tbtn active"
           disabled={points.length === 0}
           onClick={() => onApply(points, Math.min(from, to), Math.max(from, to))}
-          title="Escribir la forma en el clip"
+          title={tr('Escribir la forma en el clip', 'Write the shape into the clip')}
         >
-          Aplicar
+          {tr('Aplicar', 'Apply')}
         </button>
       </div>
     </div>

@@ -77,7 +77,7 @@ describe('el botón Dividir y la tecla S', () => {
   it('usa el playhead y manda la selección en un solo batch', () => {
     expect(src).toContain('const cut = useUiStore.getState().positionBeats;');
     expect(src).toContain('sliceClipsAt(project, selectedIds, cut)');
-    expect(src).toContain("const label = count === 1 ? 'Cortar clip'");
+    expect(src).toContain("const label = count === 1 ? tr('Cortar clip', 'Cut clip')");
     expect(src).toMatch(/Cortar \$\{count\} clips/);
   });
 

@@ -10,7 +10,7 @@
  * inicio del clip y `value` normalizado 0..1.
  */
 
-import { newId, type AutomationPoint } from '@orbit/core';
+import { newId, tr, type AutomationPoint } from '@orbit/core';
 import { simplifyCurve, type CurveSample } from '../../state/simplify';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -160,12 +160,12 @@ export function lineBetween(
 export type CurveShape = 'sine' | 'triangle' | 'sawUp' | 'sawDown' | 'square' | 'random';
 
 export const SHAPE_LABELS: Record<CurveShape, string> = {
-  sine: 'Seno',
-  triangle: 'Triángulo',
-  sawUp: 'Sierra ↗',
-  sawDown: 'Sierra ↘',
-  square: 'Cuadrada',
-  random: 'Aleatoria',
+  sine: tr('Seno', 'Sine'),
+  triangle: tr('Triángulo', 'Triangle'),
+  sawUp: tr('Sierra ↗', 'Saw ↗'),
+  sawDown: tr('Sierra ↘', 'Saw ↘'),
+  square: tr('Cuadrada', 'Square'),
+  random: tr('Aleatoria', 'Random'),
 };
 
 export interface ShapeOptions {

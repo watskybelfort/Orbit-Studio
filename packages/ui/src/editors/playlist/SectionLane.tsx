@@ -26,6 +26,7 @@ import {
   removeSectionCommands,
   sectionsFromShape,
   sectionsOf,
+  tr,
   type ArrangementSection,
   type Command,
   type Id,
@@ -53,9 +54,9 @@ const DEFAULT_COLOR = SECTION_COLOR_DEFAULT;
 /** Nombre visible de cada papel (el modelo guarda el papel, no la etiqueta). */
 const KIND_LABELS: Record<string, string> = {
   intro: 'Intro',
-  build: 'Subida',
+  build: tr('Subida', 'Build'),
   drop: 'Drop',
-  break: 'Vuelta',
+  break: tr('Vuelta', 'Break'),
   outro: 'Outro',
 };
 
@@ -67,7 +68,11 @@ const KIND_LABELS: Record<string, string> = {
  * anuncia, todo final deja ir— y tener dos catálogos acabaría con dos ideas
  * distintas de qué es un drop.
  */
-const SHAPE_LABELS = ['De manual', 'Con vuelta larga', 'Al grano'];
+const SHAPE_LABELS = [
+  tr('De manual', 'By the book'),
+  tr('Con vuelta larga', 'With a long break'),
+  tr('Al grano', 'Straight to it'),
+];
 
 /** Convierte una forma del generador en secciones con nombre y sin repetidos. */
 function shapeToSpec(index: number): { kind: ArrangementSection['kind']; name: string; bars: number }[] {
@@ -256,15 +261,15 @@ export function SectionLane({
   const rename = useCallback(
     (section: ArrangementSection) => {
       void askName({
-        title: `Renombrar «${section.name}»`,
-        label: 'Nombre de la sección',
+        title: tr(`Renombrar «${section.name}»`, `Rename “${section.name}”`),
+        label: tr('Nombre de la sección', 'Section name'),
         initial: section.name,
-        confirmLabel: 'Renombrar',
+        confirmLabel: tr('Renombrar', 'Rename'),
       }).then((name) => {
         if (name === null || name === section.name) return;
         store.dispatch(
           { type: 'patchSections', patches: [{ id: section.id, name }] },
-          { label: `Renombrar sección a "${name}"` },
+          { label: tr(`Renombrar sección a "${name}"`, `Rename section to "${name}"`) },
         );
       });
     },
@@ -377,7 +382,7 @@ export function SectionLane({
                 ]
               : []),
           ],
-          'Mover sección',
+          tr('Mover sección', 'Move section'),
           `sec:move:${d.sectionId}`,
         );
         return;
@@ -414,7 +419,7 @@ export function SectionLane({
             patch: { time: Math.max(0, m.time + delta) },
           })),
         ],
-        'Estirar sección',
+        tr('Estirar sección', 'Stretch section'),
         `sec:resize:${d.sectionId}`,
       );
     },
@@ -433,13 +438,13 @@ export function SectionLane({
       const section: ArrangementSection = {
         id: newId(),
         arrangementId,
-        name: `Sección ${sections.length + 1}`,
+        name: tr(`Sección ${sections.length + 1}`, `Section ${sections.length + 1}`),
         start: from,
         length,
       };
       store.dispatch(
         { type: 'addSections', sections: [section] },
-        { label: `Sección "${section.name}"` },
+        { label: tr(`Sección "${section.name}"`, `Section "${section.name}"`) },
       );
     }
     draw();
@@ -478,9 +483,9 @@ export function SectionLane({
               : []),
             { type: 'addSections', sections: fresh },
           ],
-          `Estructura "${shapeName}"`,
+          tr(`Estructura "${shapeName}"`, `Structure "${shapeName}"`),
         );
-        toastWithUndo(`Estructura «${shapeName}» aplicada.`, lastLocalUndo(store));
+        toastWithUndo(tr(`Estructura «${shapeName}» aplicada.`, `Structure “${shapeName}” applied.`), lastLocalUndo(store));
       };
       setShapeMenu(null);
       if (sections.length === 0) {
@@ -488,9 +493,12 @@ export function SectionLane({
         return;
       }
       void askYesNo({
-        title: 'Sustituir las secciones',
-        body: `Ya hay ${sections.length} sección(es) dibujadas. ¿Sustituirlas por la forma «${shapeName}»? Se puede deshacer con Ctrl+Z.`,
-        confirmLabel: 'Sustituir secciones',
+        title: tr('Sustituir las secciones', 'Replace the sections'),
+        body: tr(
+          `Ya hay ${sections.length} sección(es) dibujadas. ¿Sustituirlas por la forma «${shapeName}»? Se puede deshacer con Ctrl+Z.`,
+          `There ${sections.length === 1 ? 'is already 1 section' : `are already ${sections.length} sections`} drawn. Replace them with the “${shapeName}” shape? You can undo it with Ctrl+Z.`,
+        ),
+        confirmLabel: tr('Sustituir secciones', 'Replace sections'),
         tone: 'danger',
       }).then((ok) => {
         if (ok) write();
@@ -506,13 +514,13 @@ export function SectionLane({
       <button
         className="pl-sections-corner"
         style={{ height: SECTION_LANE_H }}
-        title="La forma del tema: arrastra en la franja para crear una sección, o elige una estructura hecha"
+        title={tr('La forma del tema: arrastra en la franja para crear una sección, o elige una estructura hecha', 'The song\'s form: drag in the strip to create a section, or pick a ready-made structure')}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setShapeMenu({ x: r.left, y: r.bottom });
         }}
       >
-        Secciones ▾
+        {tr('Secciones ▾', 'Sections ▾')}
       </button>
       <div className="pl-sections-wrap" ref={wrapRef} style={{ height: SECTION_LANE_H }}>
         <canvas
@@ -540,7 +548,7 @@ export function SectionLane({
           {Array.from({ length: SHAPE_COUNT }, (_, i) => (
             <SectionMenuItem
               key={i}
-              label={`Estructura: ${SHAPE_LABELS[i] ?? `Forma ${i + 1}`}`}
+              label={tr(`Estructura: ${SHAPE_LABELS[i] ?? `Forma ${i + 1}`}`, `Structure: ${SHAPE_LABELS[i] ?? `Shape ${i + 1}`}`)}
               hint={shapeToSpec(i)
                 .map((x) => `${x.name} (${x.bars})`)
                 .join(' · ')}
@@ -551,12 +559,12 @@ export function SectionLane({
             <>
               <div className="menu-sep" />
               <SectionMenuItem
-                label="Quitar todas las secciones"
-                hint="Solo las etiquetas: los clips se quedan donde están"
+                label={tr('Quitar todas las secciones', 'Remove all sections')}
+                hint={tr('Solo las etiquetas: los clips se quedan donde están', 'Only the labels: the clips stay where they are')}
                 onRun={() => {
                   run(
                     [{ type: 'removeSections', sectionIds: sections.map((x) => x.id) }],
-                    'Quitar las secciones',
+                    tr('Quitar las secciones', 'Remove the sections'),
                   );
                   setShapeMenu(null);
                 }}
@@ -574,25 +582,25 @@ export function SectionLane({
           className="param-menu"
         >
           <SectionMenuItem
-            label="Duplicar con sus clips"
-            hint="Copia la sección detrás de sí misma y empuja lo que venía después"
+            label={tr('Duplicar con sus clips', 'Duplicate with its clips')}
+            hint={tr('Copia la sección detrás de sí misma y empuja lo que venía después', 'Copies the section right after itself and pushes back whatever came next')}
             onRun={() => {
               run(
                 duplicateSectionCommands(project, menuSection.id),
-                `Duplicar "${menuSection.name}"`,
+                tr(`Duplicar "${menuSection.name}"`, `Duplicate "${menuSection.name}"`),
               );
               setMenu(null);
             }}
           />
           <SectionMenuItem
-            label="Seleccionar sus clips"
+            label={tr('Seleccionar sus clips', 'Select its clips')}
             onRun={() => {
               onSelectSpan(menuSection.start, menuSection.start + menuSection.length);
               setMenu(null);
             }}
           />
           <SectionMenuItem
-            label="Renombrar…"
+            label={tr('Renombrar…', 'Rename…')}
             onRun={() => {
               rename(menuSection);
               setMenu(null);
@@ -609,40 +617,40 @@ export function SectionLane({
               onChange={(e) =>
                 store.dispatch(
                   { type: 'patchSections', patches: [{ id: menuSection.id, color: e.target.value }] },
-                  { label: 'Color de sección', mergeKey: `sec:color:${menuSection.id}` },
+                  { label: tr('Color de sección', 'Section color'), mergeKey: `sec:color:${menuSection.id}` },
                 )
               }
             />
           </label>
           <div className="menu-sep" />
           <SectionMenuItem
-            label="Quitar la sección"
-            hint="Solo la etiqueta: los clips se quedan donde están"
+            label={tr('Quitar la sección', 'Remove section')}
+            hint={tr('Solo la etiqueta: los clips se quedan donde están', 'Only the label: the clips stay where they are')}
             onRun={() => {
               run(
                 removeSectionCommands(project, menuSection.id),
-                `Quitar sección "${menuSection.name}"`,
+                tr(`Quitar sección "${menuSection.name}"`, `Remove section "${menuSection.name}"`),
               );
               setMenu(null);
             }}
           />
           <SectionMenuItem
-            label="Borrar con sus clips"
+            label={tr('Borrar con sus clips', 'Delete with its clips')}
             onRun={() => {
               run(
                 removeSectionCommands(project, menuSection.id, { withClips: true }),
-                `Borrar "${menuSection.name}" con sus clips`,
+                tr(`Borrar "${menuSection.name}" con sus clips`, `Delete "${menuSection.name}" with its clips`),
               );
               setMenu(null);
             }}
           />
           <SectionMenuItem
-            label="Borrar y cerrar el hueco"
-            hint="Se lleva los clips y tira de todo lo que venía detrás"
+            label={tr('Borrar y cerrar el hueco', 'Delete and close the gap')}
+            hint={tr('Se lleva los clips y tira de todo lo que venía detrás', 'Takes the clips with it and pulls everything after it forward')}
             onRun={() => {
               run(
                 removeSectionCommands(project, menuSection.id, { withClips: true, ripple: true }),
-                `Borrar "${menuSection.name}" y cerrar`,
+                tr(`Borrar "${menuSection.name}" y cerrar`, `Delete "${menuSection.name}" and close gap`),
               );
               setMenu(null);
             }}

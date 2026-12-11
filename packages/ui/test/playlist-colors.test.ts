@@ -236,7 +236,7 @@ describe('el flujo de color dentro de la Playlist', () => {
     expect((flow.match(/store\.dispatch\(/g) ?? []).length).toBe(1);
     expect((flow.match(/type: 'patchClips'/g) ?? []).length).toBe(1);
     expect(flow).toContain('const ids = [...selectedIds].sort();');
-    expect(flow).toMatch(/label: `Color de \$\{ids\.length\} clip/);
+    expect(flow).toMatch(/label: tr\(`Color de \$\{ids\.length\} clip/);
     expect(flow).toMatch(/mergeKey: `pl:clip-color:\$\{ids\.join\(','\)\}`/);
   });
 

@@ -36,6 +36,7 @@ import {
   createPlaylistTrack,
   newId,
   pickColor,
+  tr,
   type Clip,
   type Command,
   type Id,
@@ -136,10 +137,10 @@ type SnapValue = number | 'bar' | null;
 
 const SNAPS: { label: string; value: SnapValue }[] = [
   { label: 'Beat', value: 1 },
-  { label: 'Compás', value: 'bar' },
+  { label: tr('Compás', 'Bar'), value: 'bar' },
   { label: '1/2', value: 0.5 },
   { label: '1/4', value: 0.25 },
-  { label: 'Libre', value: null },
+  { label: tr('Libre', 'Free'), value: null },
 ];
 
 /** Cuantiza un beat a la rejilla (floor al pintar, round al mover/seek). */
@@ -152,12 +153,12 @@ function quant(beat: number, snap: number | null, round: boolean): number {
 /** Nombre visible de un clip: patrón, sample o parámetro automatizado. */
 function clipLabel(clip: Clip, project: Project): string {
   if (clip.kind === 'pattern') {
-    return (clip.patternId && project.patterns[clip.patternId]?.name) || 'Patrón';
+    return (clip.patternId && project.patterns[clip.patternId]?.name) || tr('Patrón', 'Pattern');
   }
   if (clip.kind === 'audio') {
     return (clip.sampleId && project.samples[clip.sampleId]?.name) || 'Audio';
   }
-  return clip.target ? `Auto · ${clip.target.param}` : 'Automatización';
+  return clip.target ? `Auto · ${clip.target.param}` : tr('Automatización', 'Automation');
 }
 
 interface RowLayout {
@@ -539,12 +540,12 @@ export function Playlist() {
   const armTrack = useCallback((trackId: Id) => {
     const project = store.project;
     const commands = armTrackCommands(project, trackId, currentInputRoutes());
-    const name = project.playlistTracks[trackId]?.name ?? 'pista';
+    const name = project.playlistTracks[trackId]?.name ?? tr('pista', 'track');
     if (commands.length === 0) {
-      notifyBanner(`La próxima toma ya cae en «${name}».`);
+      notifyBanner(tr(`La próxima toma ya cae en «${name}».`, `The next take already lands on “${name}”.`));
       return;
     }
-    const label = `Grabar en «${name}»`;
+    const label = tr(`Grabar en «${name}»`, `Record on “${name}”`);
     store.dispatch({ type: 'batch', label, commands }, { label });
   }, []);
 
@@ -571,7 +572,7 @@ export function Playlist() {
     if (selectedIds.length === 0) return;
     store.dispatch(
       { type: 'removeClips', clipIds: selectedIds },
-      { label: `Borrar ${selectedIds.length} clip(s)` },
+      { label: tr(`Borrar ${selectedIds.length} clip(s)`, `Delete ${selectedIds.length} clip(s)`) },
     );
     setSelection(new Set());
   }, [selectedIds]);
@@ -592,7 +593,7 @@ export function Playlist() {
     }));
     store.dispatch(
       { type: 'addClips', clips: copies },
-      { label: `Duplicar ${copies.length} clip(s)` },
+      { label: tr(`Duplicar ${copies.length} clip(s)`, `Duplicate ${copies.length} clip(s)`) },
     );
     setSelection(new Set(copies.map((c) => c.id)));
   }, [selectedIds, project]);
@@ -620,7 +621,7 @@ export function Playlist() {
       if (!cut) return;
       store.dispatch(
         { type: 'removeClips', clipIds: items.map(({ clip }) => clip.id) },
-        { label: `Cortar ${items.length} clip(s)` },
+        { label: tr(`Cortar ${items.length} clip(s)`, `Cut ${items.length} clip(s)`) },
       );
       setSelection(new Set());
     },
@@ -640,7 +641,7 @@ export function Playlist() {
       tracks.map((t) => t.id),
     );
     if (fresh.length === 0) return;
-    store.dispatch({ type: 'addClips', clips: fresh }, { label: `Pegar ${fresh.length} clip(s)` });
+    store.dispatch({ type: 'addClips', clips: fresh }, { label: tr(`Pegar ${fresh.length} clip(s)`, `Paste ${fresh.length} clip(s)`) });
     setSelection(new Set(fresh.map((c) => c.id)));
   }, [snapBeats, tracks]);
 
@@ -650,7 +651,7 @@ export function Playlist() {
     const muted = !project.clips[selectedIds[0]!]?.muted;
     store.dispatch(
       { type: 'patchClips', patches: selectedIds.map((id) => ({ id, muted })) },
-      { label: muted ? `Silenciar ${selectedIds.length} clip(s)` : `Activar ${selectedIds.length} clip(s)` },
+      { label: muted ? tr(`Silenciar ${selectedIds.length} clip(s)`, `Mute ${selectedIds.length} clip(s)`) : tr(`Activar ${selectedIds.length} clip(s)`, `Unmute ${selectedIds.length} clip(s)`) },
     );
   }, [selectedIds, project]);
 
@@ -670,7 +671,7 @@ export function Playlist() {
       store.dispatch(
         { type: 'patchClips', patches: ids.map((id) => ({ id, color })) },
         {
-          label: `Color de ${ids.length} clip${ids.length === 1 ? '' : 's'}`,
+          label: tr(`Color de ${ids.length} clip${ids.length === 1 ? '' : 's'}`, `Color of ${ids.length} clip${ids.length === 1 ? '' : 's'}`),
           mergeKey: `pl:clip-color:${ids.join(',')}`,
         },
       );
@@ -713,14 +714,18 @@ export function Playlist() {
     store.dispatch(
       { type: 'patchClips', patches },
       {
-        label: clips.length > 1 ? `Ajustar ${clips.length} clips` : 'Ajustar clip',
+        label: clips.length > 1 ? tr(`Ajustar ${clips.length} clips`, `Nudge ${clips.length} clips`) : tr('Ajustar clip', 'Nudge clip'),
         mergeKey: `pl:nudge:${key}`,
       },
     );
     nudgeTotal.current.ms += ms;
     nudgeTotal.current.at = landed;
     const total = nudgeTotal.current.ms;
-    notifyBanner(`${clips.length > 1 ? 'Clips corridos' : 'Clip corrido'} ${total > 0 ? '+' : ''}${total} ms en total`);
+    const shift = `${total > 0 ? '+' : ''}${total}`;
+    notifyBanner(tr(
+      `${clips.length > 1 ? 'Clips corridos' : 'Clip corrido'} ${shift} ms en total`,
+      `${clips.length > 1 ? 'Clips nudged' : 'Clip nudged'} ${shift} ms in total`,
+    ));
   }, [selectedIds]);
 
   // El menú Editar y los atajos globales preguntan por aquí; se registra un
@@ -1267,7 +1272,7 @@ export function Playlist() {
             ctx.globalAlpha = base;
             ctx.fillStyle = rec;
             ctx.font = `9px ${font}`;
-            ctx.fillText(c.muted ? 'Vuelta anterior' : '● Grabando', x + 4, y + stripH - 2);
+            ctx.fillText(c.muted ? tr('Vuelta anterior', 'Previous pass') : tr('● Grabando', '● Recording'), x + 4, y + stripH - 2);
           }
           const top = y + 1.5 + (laneH >= 18 ? stripH + 2 : 0);
           const ah = y + laneH - 4 - top;
@@ -1509,7 +1514,7 @@ export function Playlist() {
     (clip: Clip, cut: number) => {
       const commands = sliceClipCommands(project, clip, cut);
       if (commands.length === 0) return;
-      const label = 'Cortar clip';
+      const label = tr('Cortar clip', 'Cut clip');
       store.dispatch({ type: 'batch', label, commands }, { label });
     },
     [project],
@@ -1524,11 +1529,11 @@ export function Playlist() {
     const cut = useUiStore.getState().positionBeats;
     const commands = sliceClipsAt(project, selectedIds, cut);
     if (commands.length === 0) {
-      notifyBanner('Movés el playhead dentro de un clip seleccionado para dividirlo.');
+      notifyBanner(tr('Movés el playhead dentro de un clip seleccionado para dividirlo.', 'Move the playhead inside a selected clip to split it.'));
       return;
     }
     const count = Math.ceil(commands.length / 2);
-    const label = count === 1 ? 'Cortar clip' : `Cortar ${count} clips`;
+    const label = count === 1 ? tr('Cortar clip', 'Cut clip') : tr(`Cortar ${count} clips`, `Cut ${count} clips`);
     store.dispatch({ type: 'batch', label, commands }, { label });
   }, [project, selectedIds]);
 
@@ -1578,7 +1583,7 @@ export function Playlist() {
           if (m) {
             store.dispatch(
               { type: 'removeMarker', markerId: m.id },
-              { label: `Borrar marcador "${m.name}"` },
+              { label: tr(`Borrar marcador "${m.name}"`, `Delete marker "${m.name}"`) },
             );
           } else {
             clearLoop();
@@ -1618,13 +1623,13 @@ export function Playlist() {
             if (patches.length > 0) {
               store.dispatch(
                 { type: 'patchClips', patches },
-                { label: `Usar la toma ${(hit.clip.lane ?? 0) + 1}` },
+                { label: tr(`Usar la toma ${(hit.clip.lane ?? 0) + 1}`, `Use take ${(hit.clip.lane ?? 0) + 1}`) },
               );
             }
           } else {
             store.dispatch(
               { type: 'patchClips', patches: [{ id: hit.clip.id, muted: !hit.clip.muted }] },
-              { label: hit.clip.muted ? 'Activar clip' : 'Silenciar clip' },
+              { label: hit.clip.muted ? tr('Activar clip', 'Unmute clip') : tr('Silenciar clip', 'Mute clip') },
             );
           }
         }
@@ -1822,7 +1827,7 @@ export function Playlist() {
           const twin = copies[source.indexOf(d.clipId)] ?? copies[0]!;
           store.dispatch(
             { type: 'addClips', clips: copies },
-            { label: `Duplicar ${copies.length} clip(s)` },
+            { label: tr(`Duplicar ${copies.length} clip(s)`, `Duplicate ${copies.length} clip(s)`) },
           );
           setSelection(new Set(copies.map((c) => c.id)));
           // Sin pasar por startMove: `project` de este render aún no conoce
@@ -1868,7 +1873,7 @@ export function Playlist() {
                 patches: [{ id: clip.id, [d.which === 'in' ? 'fadeIn' : 'fadeOut']: value }],
               },
               {
-                label: d.which === 'in' ? 'Fundido de entrada' : 'Fundido de salida',
+                label: d.which === 'in' ? tr('Fundido de entrada', 'Fade in') : tr('Fundido de salida', 'Fade out'),
                 mergeKey: `pl:fade:${d.which}:${clip.id}`,
               },
             );
@@ -1935,7 +1940,7 @@ export function Playlist() {
             store.dispatch(
               { type: 'patchClips', patches },
               {
-                label: d.orig.size > 1 ? `Mover ${d.orig.size} clips` : 'Mover clip',
+                label: d.orig.size > 1 ? tr(`Mover ${d.orig.size} clips`, `Move ${d.orig.size} clips`) : tr('Mover clip', 'Move clip'),
                 mergeKey: `pl:move:${d.clipId}`,
               },
             );
@@ -1960,7 +1965,7 @@ export function Playlist() {
             if (!patch) return;
             store.dispatch(
               { type: 'patchClips', patches: [{ id: clip.id, ...patch }] },
-              { label: 'Recortar inicio del audio', mergeKey: `pl:trim-start:${clip.id}` },
+              { label: tr('Recortar inicio del audio', 'Trim audio start'), mergeKey: `pl:trim-start:${clip.id}` },
             );
             break;
           }
@@ -1968,7 +1973,7 @@ export function Playlist() {
           if (length !== clip.length) {
             store.dispatch(
               { type: 'patchClips', patches: [{ id: clip.id, length }] },
-              { label: 'Redimensionar clip', mergeKey: `pl:resize:${clip.id}` },
+              { label: tr('Redimensionar clip', 'Resize clip'), mergeKey: `pl:resize:${clip.id}` },
             );
           }
           break;
@@ -2053,11 +2058,11 @@ export function Playlist() {
               marker: {
                 id: newId(),
                 time: quant(xToBeat(x), snapOf(e), true),
-                name: `Sección ${count + 1}`,
+                name: tr(`Sección ${count + 1}`, `Section ${count + 1}`),
                 color: pickColor(count),
               },
             },
-            { label: 'Añadir marcador' },
+            { label: tr('Añadir marcador', 'Add marker') },
           );
         }
         return;
@@ -2069,7 +2074,7 @@ export function Playlist() {
         if ((fade.clip[key] ?? 0) > 0) {
           store.dispatch(
             { type: 'patchClips', patches: [{ id: fade.clip.id, [key]: 0 }] },
-            { label: 'Quitar fundido' },
+            { label: tr('Quitar fundido', 'Remove fade') },
           );
         }
         return;
@@ -2094,7 +2099,9 @@ export function Playlist() {
       const ids = [...d.ids].filter((id) => store.project.clips[id] !== undefined);
       if (ids.length > 0) {
         const only = ids.length === 1 ? store.project.clips[ids[0]!] : undefined;
-        const label = only ? `Borrar clip "${clipLabel(only, store.project)}"` : `Borrar ${ids.length} clips`;
+        const label = only
+          ? tr(`Borrar clip "${clipLabel(only, store.project)}"`, `Delete clip "${clipLabel(only, store.project)}"`)
+          : tr(`Borrar ${ids.length} clips`, `Delete ${ids.length} clips`);
         store.dispatch({ type: 'removeClips', clipIds: ids }, { label });
         setSelection((sel) => {
           if (!ids.some((id) => sel.has(id))) return sel;
@@ -2109,10 +2116,10 @@ export function Playlist() {
       const g = paintGhost.current;
       paintGhost.current = null;
       if (g && g.length > 0) {
-        const name = project.patterns[d.patternId]?.name ?? 'patrón';
+        const name = project.patterns[d.patternId]?.name ?? tr('patrón', 'pattern');
         store.dispatch(
           { type: 'addClips', clips: g },
-          { label: `Colocar ${g.length} clip(s) de "${name}"` },
+          { label: tr(`Colocar ${g.length} clip(s) de "${name}"`, `Place ${g.length} clip(s) of "${name}"`) },
         );
       } else {
         draw();
@@ -2255,7 +2262,7 @@ export function Playlist() {
     const name = project.arrangements[arrangementId]?.name ?? arrangementId;
     store.dispatch(
       { type: 'setActiveArrangement', arrangementId },
-      { label: `Cambiar a la versión del arreglo "${name}"` },
+      { label: tr(`Cambiar a la versión del arreglo "${name}"`, `Switch to arrangement version "${name}"`) },
     );
   };
 
@@ -2263,15 +2270,15 @@ export function Playlist() {
     const track = createPlaylistTrack(project.activeArrangementId, tracks.length);
     store.dispatch(
       { type: 'addPlaylistTrack', track },
-      { label: `Añadir pista "${track.name}"` },
+      { label: tr(`Añadir pista "${track.name}"`, `Add track "${track.name}"`) },
     );
   };
 
   /** Nueva versión del arreglo (con sus pistas base) y salto a ella, en un undo. */
   const addArrangement = () => {
     const n = project.arrangementOrder.length + 1;
-    const arrangement = { id: newId(), name: `Versión ${n}` };
-    const label = `Nueva versión del arreglo "${arrangement.name}"`;
+    const arrangement = { id: newId(), name: tr(`Versión ${n}`, `Version ${n}`) };
+    const label = tr(`Nueva versión del arreglo "${arrangement.name}"`, `New arrangement version "${arrangement.name}"`);
     const baseTracks = Array.from({ length: 6 }, (_, i) => createPlaylistTrack(arrangement.id, i));
     store.dispatch(
       {
@@ -2331,7 +2338,7 @@ export function Playlist() {
         if (patches.length > 0) {
           store.dispatch(
             { type: 'patchClips', patches },
-            { label: `Usar la toma ${(menuClip.lane ?? 0) + 1}` },
+            { label: tr(`Usar la toma ${(menuClip.lane ?? 0) + 1}`, `Use take ${(menuClip.lane ?? 0) + 1}`) },
           );
         }
       },
@@ -2345,7 +2352,7 @@ export function Playlist() {
       toggleMute: () =>
         store.dispatch(
           { type: 'patchClips', patches: [{ id: menuClip.id, muted: !menuClip.muted }] },
-          { label: menuClip.muted ? 'Activar clip' : 'Silenciar clip' },
+          { label: menuClip.muted ? tr('Activar clip', 'Unmute clip') : tr('Silenciar clip', 'Mute clip') },
         ),
       choosePrinted: (use) => store.dispatch({ type: 'usePrintedTake', clipId: menuClip.id, use }, { label: printedTakeLabel(use) }),
     });
@@ -2395,8 +2402,8 @@ export function Playlist() {
       }}
     >
       <div className="pl-toolbar">
-        <label className="pl-field" title="Versión del arreglo: cada una tiene sus propias pistas y clips (para probar otra estructura sin perder esta)">
-          Versión del arreglo
+        <label className="pl-field" title={tr('Versión del arreglo: cada una tiene sus propias pistas y clips (para probar otra estructura sin perder esta)', 'Arrangement version: each one has its own tracks and clips (to try another structure without losing this one)')}>
+          {tr('Versión del arreglo', 'Arrangement version')}
           {renamingArr ? (
             <input
               className="pl-name-input"
@@ -2416,7 +2423,7 @@ export function Playlist() {
                       arrangementId: project.activeArrangementId,
                       patch: { name },
                     },
-                    { label: 'Renombrar la versión del arreglo' },
+                    { label: tr('Renombrar la versión del arreglo', 'Rename arrangement version') },
                   );
                 }
                 setRenamingArr(false);
@@ -2435,22 +2442,25 @@ export function Playlist() {
             </select>
           )}
         </label>
-        <button className="pl-add pl-add--new" title="Nueva versión del arreglo" aria-label="Nueva versión del arreglo" onClick={addArrangement}>
+        <button className="pl-add pl-add--new" title={tr('Nueva versión del arreglo', 'New arrangement version')} aria-label={tr('Nueva versión del arreglo', 'New arrangement version')} onClick={addArrangement}>
           <IconPlus size={14} />
         </button>
         <button
           className="pl-add pl-add--rename"
-          title="Renombrar esta versión del arreglo"
-          aria-label="Renombrar esta versión del arreglo"
+          title={tr('Renombrar esta versión del arreglo', 'Rename this arrangement version')}
+          aria-label={tr('Renombrar esta versión del arreglo', 'Rename this arrangement version')}
           onClick={() => setRenamingArr(true)}
         >
           <IconPencil size={13} />
         </button>
         <label
           className="pl-field"
-          title="Rejilla al mover clips. «Libre» la quita. Para cuadrar una voz al milímetro: Alt al arrastrar ignora la rejilla, y con el clip seleccionado Alt+←/→ lo corre 10 ms (Alt+Shift+←/→, 1 ms)."
+          title={tr(
+            'Rejilla al mover clips. «Libre» la quita. Para cuadrar una voz al milímetro: Alt al arrastrar ignora la rejilla, y con el clip seleccionado Alt+←/→ lo corre 10 ms (Alt+Shift+←/→, 1 ms).',
+            'Grid for moving clips. “Free” turns it off. To line up a vocal precisely: Alt while dragging ignores the grid, and with the clip selected Alt+←/→ nudges it 10 ms (Alt+Shift+←/→, 1 ms).',
+          )}
         >
-          Rejilla
+          {tr('Rejilla', 'Grid')}
           <select value={snapIdx} onChange={(e) => setSnapIdx(Number(e.target.value))}>
             {SNAPS.map((s, i) => (
               <option key={s.label} value={i}>
@@ -2460,13 +2470,13 @@ export function Playlist() {
           </select>
         </label>
         {activePattern && (
-          <span className="pl-chip" title="Patrón que pinta el clic izquierdo">
+          <span className="pl-chip" title={tr('Patrón que pinta el clic izquierdo', 'Pattern painted by left-click')}>
             <span className="pl-dot" style={{ background: activePattern.color }} />
             {activePattern.name}
           </span>
         )}
-        <button className="pl-add pl-add--track" onClick={addTrack} title="Añadir pista a esta versión del arreglo">
-          + Pista
+        <button className="pl-add pl-add--track" onClick={addTrack} title={tr('Añadir pista a esta versión del arreglo', 'Add a track to this arrangement version')}>
+          {tr('+ Pista', '+ Track')}
         </button>
 
         {/* Selección: el botón está a la vista para no depender de saberse el
@@ -2475,33 +2485,36 @@ export function Playlist() {
           <button
             className="pl-add"
             onClick={selectAll}
-            title="Seleccionar todos los clips de esta versión del arreglo (Ctrl+A) · Ctrl+clic marca uno a uno · Ctrl+arrastre en zona vacía dibuja un rectángulo"
+            title={tr(
+              'Seleccionar todos los clips de esta versión del arreglo (Ctrl+A) · Ctrl+clic marca uno a uno · Ctrl+arrastre en zona vacía dibuja un rectángulo',
+              'Select all clips in this arrangement version (Ctrl+A) · Ctrl+click picks them one by one · Ctrl+drag on an empty area draws a rectangle',
+            )}
           >
-            Sel. todo
+            {tr('Sel. todo', 'Select all')}
           </button>
           {selectedIds.length > 0 && (
             <>
-              <span className="pl-chip pl-sel-chip" title="Clips seleccionados">
+              <span className="pl-chip pl-sel-chip" title={tr('Clips seleccionados', 'Selected clips')}>
                 {selectedIds.length} sel.
               </span>
               <button
                 className="pl-add"
                 onClick={splitSelectionAtPlayhead}
-                title="Dividir la selección en el playhead (S) · Shift+clic corta justo donde pulses"
+                title={tr('Dividir la selección en el playhead (S) · Shift+clic corta justo donde pulses', 'Split the selection at the playhead (S) · Shift+click cuts right where you click')}
               >
-                Dividir
+                {tr('Dividir', 'Split')}
               </button>
               <button
                 className="pl-add"
                 onClick={duplicateSelection}
-                title="Duplicar la selección a continuación (Ctrl+B)"
+                title={tr('Duplicar la selección a continuación (Ctrl+B)', 'Duplicate the selection right after it (Ctrl+B)')}
               >
-                Duplicar
+                {tr('Duplicar', 'Duplicate')}
               </button>
               <button
                 className="pl-add"
                 onClick={toggleSelectionMuted}
-                title="Silenciar o activar la selección (M)"
+                title={tr('Silenciar o activar la selección (M)', 'Mute or unmute the selection (M)')}
               >
                 Mute
               </button>
@@ -2511,7 +2524,7 @@ export function Playlist() {
                   const r = e.currentTarget.getBoundingClientRect();
                   setClipColorMenu({ x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
                 }}
-                title="Color de los clips seleccionados: paleta, cualquier color o el de su pista"
+                title={tr('Color de los clips seleccionados: paleta, cualquier color o el de su pista', 'Color of the selected clips: palette, any color or their track\'s')}
                 aria-haspopup="dialog"
                 aria-expanded={clipColorMenu !== null}
               >
@@ -2524,7 +2537,7 @@ export function Playlist() {
                     const r = e.currentTarget.getBoundingClientRect();
                     setClipMenu({ clipId: selectedAudio.id, x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
                   }}
-                  title="Menú del clip de audio: usar esta toma, afinar al tema, cuadrar al proyecto (también con Shift+clic derecho sobre el clip)"
+                  title={tr('Menú del clip de audio: usar esta toma, afinar al tema, cuadrar al proyecto (también con Shift+clic derecho sobre el clip)', 'Audio clip menu: use this take, tune to song, match to project (also with Shift+right-click on the clip)')}
                   aria-haspopup="menu"
                   aria-expanded={clipMenu !== null}
                 >
@@ -2534,11 +2547,11 @@ export function Playlist() {
               <button
                 className="pl-add"
                 onClick={deleteSelection}
-                title="Borrar la selección (Supr)"
+                title={tr('Borrar la selección (Supr)', 'Delete the selection (Del)')}
               >
-                Borrar
+                {tr('Borrar', 'Delete')}
               </button>
-              <button className="pl-add" onClick={clearSelection} title="Soltar la selección (Esc)">
+              <button className="pl-add" onClick={clearSelection} title={tr('Soltar la selección (Esc)', 'Clear the selection (Esc)')}>
                 ✕
               </button>
             </>
@@ -2553,7 +2566,10 @@ export function Playlist() {
             className="param-menu"
           >
             <div className="pl-take-title">
-              Color de {selectedIds.length} clip{selectedIds.length === 1 ? '' : 's'}
+              {tr(
+                `Color de ${selectedIds.length} clip${selectedIds.length === 1 ? '' : 's'}`,
+                `Color of ${selectedIds.length} clip${selectedIds.length === 1 ? '' : 's'}`,
+              )}
             </div>
             <ColorPicker
               current={selectionColor}
@@ -2571,9 +2587,9 @@ export function Playlist() {
                   setSelectionColor(undefined);
                   setClipColorMenu(null);
                 }}
-                title="Quita el color propio: los clips vuelven a verse como su pista"
+                title={tr('Quita el color propio: los clips vuelven a verse como su pista', 'Removes the clips\' own color: they look like their track again')}
               >
-                Usar el color de la pista
+                {tr('Usar el color de la pista', 'Use the track color')}
               </button>
             </ColorPicker>
           </MenuPortal>
@@ -2595,7 +2611,7 @@ export function Playlist() {
       />
       <div className="pl-main">
         <div className="pl-headers">
-          <div className="pl-corner">Pistas</div>
+          <div className="pl-corner">{tr('Pistas', 'Tracks')}</div>
           <div className="pl-headers-scroll">
             <div className="pl-headers-inner" style={{ transform: `translateY(${-scrollY}px)` }}>
               {rows.map((r) => (
@@ -2631,7 +2647,7 @@ export function Playlist() {
                   if (name && name !== project.markers[markerEdit.id]?.name) {
                     store.dispatch(
                       { type: 'patchMarker', markerId: markerEdit.id, patch: { name } },
-                      { label: 'Renombrar marcador' },
+                      { label: tr('Renombrar marcador', 'Rename marker') },
                     );
                   }
                 }}
@@ -2654,13 +2670,13 @@ export function Playlist() {
                     if (raw !== '' && !Number.isFinite(tempo)) return;
                     store.dispatch(
                       { type: 'patchMarker', markerId: markerEdit.id, patch: { tempo } },
-                      { label: 'Tempo del marcador', mergeKey: `mk:tempo:${markerEdit.id}` },
+                      { label: tr('Tempo del marcador', 'Marker tempo'), mergeKey: `mk:tempo:${markerEdit.id}` },
                     );
                   }}
                 />
               </label>
               <label className="pl-marker-field">
-                Compás
+                {tr('Compás', 'Time sig.')}
                 <input
                   type="number"
                   min={1}
@@ -2674,14 +2690,14 @@ export function Playlist() {
                     if (raw !== '' && !Number.isFinite(num)) return;
                     store.dispatch(
                       { type: 'patchMarker', markerId: markerEdit.id, patch: { timeSigNum: num } },
-                      { label: 'Compás del marcador', mergeKey: `mk:sig:${markerEdit.id}` },
+                      { label: tr('Compás del marcador', 'Marker time signature'), mergeKey: `mk:sig:${markerEdit.id}` },
                     );
                   }}
                 />
               </label>
               <button
                 className="pl-marker-close"
-                title="Cerrar"
+                title={tr('Cerrar', 'Close')}
                 onClick={() => setMarkerEdit(null)}
               >
                 ✕
@@ -2710,14 +2726,14 @@ export function Playlist() {
                 const triage = triageDrop(e.dataTransfer);
                 if (!row) return;
                 if (triage.accepted.length > 0) {
-                  notifyBanner(`Importando ${triage.accepted.length} archivo(s)…`);
+                  notifyBanner(tr(`Importando ${triage.accepted.length} archivo(s)…`, `Importing ${triage.accepted.length} file(s)…`));
                 }
                 void runSoundLoadAction(async (check) => {
                   const { entries, avisos } = await importTriaged(triage);
                   check();
                   if (entries.length > 0) await addAudioClips(entries, row.track.id, beat);
                   check();
-                  const hecho = entries.length > 0 ? `${entries.length} clip(s) colocados` : '';
+                  const hecho = entries.length > 0 ? tr(`${entries.length} clip(s) colocados`, `${entries.length} clip(s) placed`) : '';
                   const dicho = [hecho, ...avisos].filter(Boolean).join(' · ');
                   if (dicho) notifyBanner(dicho);
                 }, notifyBanner);
@@ -2749,23 +2765,26 @@ export function Playlist() {
             onContextMenu={(e) => e.preventDefault()}
           />
           {rows.length === 0 && (
-            <div className="pl-empty">Sin pistas — añade una con “+ Pista”.</div>
+            <div className="pl-empty">{tr('Sin pistas — añade una con “+ Pista”.', 'No tracks — add one with “+ Track”.')}</div>
           )}
           {rows.length > 0 && songEnd === 0 && recPhase === 'idle' && (
             <div className="pl-empty pl-empty--hint">
               <span>
-                Arrastra aquí tu beat o cualquier audio, o tráelo con Importar audio (Ctrl+I).
+                {tr(
+                  'Arrastra aquí tu beat o cualquier audio, o tráelo con Importar audio (Ctrl+I).',
+                  'Drag your beat or any audio here, or bring it in with Import audio (Ctrl+I).',
+                )}
                 <br />
-                Para grabar encima: Alt+R o el botón ● del transporte.
+                {tr('Para grabar encima: Alt+R o el botón ● del transporte.', 'To record over it: Alt+R or the transport’s ● button.')}
               </span>
               <button className="pl-add" onClick={() => void importAudioToPlaylist()}>
-                Importar audio…
+                {tr('Importar audio…', 'Import audio…')}
               </button>
             </div>
           )}
           <PlaylistScrollbar
             orientation="v"
-            label="Desplazar las pistas"
+            label={tr('Desplazar las pistas', 'Scroll the tracks')}
             viewport={Math.max(0, viewSize.h - RULER_H)}
             content={totalH}
             scroll={scrollY}
@@ -2773,7 +2792,7 @@ export function Playlist() {
           />
           <PlaylistScrollbar
             orientation="h"
-            label="Desplazar en el tiempo"
+            label={tr('Desplazar en el tiempo', 'Scroll in time')}
             viewport={zoom > 0 ? viewSize.w / zoom : 0}
             content={playlistContentBeats(songEnd, scrollX, zoom > 0 ? viewSize.w / zoom : 0, barLen)}
             scroll={scrollX}
@@ -2835,7 +2854,7 @@ function ColorPicker({
 
   return (
     <>
-      <div className="pl-color-grid" role="group" aria-label="Colores de fábrica">
+      <div className="pl-color-grid" role="group" aria-label={tr('Colores de fábrica', 'Factory colors')}>
         {TRACK_COLOR_PRESETS.map((preset) => {
           const selected = active !== null && active === normalizeHexColor(preset.value);
           return (
@@ -2855,12 +2874,12 @@ function ColorPicker({
         })}
       </div>
       <div className="pl-color-custom">
-        <span>Color personalizado</span>
+        <span>{tr('Color personalizado', 'Custom color')}</span>
         <input
           type="color"
           value={pickerValue}
-          aria-label="Elegir cualquier color"
-          title="Cualquier color (abre el selector del sistema)"
+          aria-label={tr('Elegir cualquier color', 'Pick any color')}
+          title={tr('Cualquier color (abre el selector del sistema)', 'Any color (opens the system picker)')}
           onChange={(e) => apply(e.target.value, 'custom')}
         />
         <input
@@ -2869,7 +2888,7 @@ function ColorPicker({
           placeholder="#rrggbb"
           spellCheck={false}
           autoComplete="off"
-          aria-label="Color en hexadecimal"
+          aria-label={tr('Color en hexadecimal', 'Hex color')}
           aria-invalid={draft.trim() !== '' && draftValid === null}
           onChange={(e) => {
             setDraft(e.target.value);
@@ -2886,7 +2905,7 @@ function ColorPicker({
       </div>
       {draft.trim() !== '' && draftValid === null && (
         <div className="pl-color-warn" role="status">
-          Hex no válido: usa 3, 4, 6 u 8 dígitos (0–9, A–F)
+          {tr('Hex no válido: usa 3, 4, 6 u 8 dígitos (0–9, A–F)', 'Invalid hex: use 3, 4, 6 or 8 digits (0–9, A–F)')}
         </div>
       )}
       {factory !== undefined && factoryLabel !== undefined && (
@@ -2911,9 +2930,9 @@ interface TrackHeaderProps {
 
 /** Tooltip del punto de armado. */
 const ARM_TITLES: Record<ArmState, string> = {
-  destino: 'La próxima toma cae en esta pista (Alt+R o ● para grabar)',
-  armada: 'Tiene una entrada armada · clic: que la próxima toma caiga aquí',
-  libre: 'Clic: que la próxima toma caiga en esta pista',
+  destino: tr('La próxima toma cae en esta pista (Alt+R o ● para grabar)', 'The next take lands on this track (Alt+R or ● to record)'),
+  armada: tr('Tiene una entrada armada · clic: que la próxima toma caiga aquí', 'Has an armed input · click: make the next take land here'),
+  libre: tr('Clic: que la próxima toma caiga en esta pista', 'Click: make the next take land on this track'),
 };
 
 function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
@@ -2931,7 +2950,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   const toggleMute = () => {
     store.dispatch(
       { type: 'patchPlaylistTrack', trackId: track.id, patch: { muted: !track.muted } },
-      { label: track.muted ? `Activar pista "${track.name}"` : `Silenciar pista "${track.name}"` },
+      { label: track.muted ? tr(`Activar pista "${track.name}"`, `Unmute track "${track.name}"`) : tr(`Silenciar pista "${track.name}"`, `Mute track "${track.name}"`) },
     );
   };
   // Conectores: el LED (clic = silenciar) y la etiqueta de destino (clic =
@@ -2952,7 +2971,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
     if (!name || name === track.name) return;
     store.dispatch(
       { type: 'patchPlaylistTrack', trackId: track.id, patch: { name } },
-      { label: `Renombrar pista a "${name}"` },
+      { label: tr(`Renombrar pista a "${name}"`, `Rename track to "${name}"`) },
     );
   };
 
@@ -2960,7 +2979,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   const setColor = (color: string) => {
     store.dispatch(
       { type: 'patchPlaylistTrack', trackId: track.id, patch: { color } },
-      { label: `Color de pista "${track.name}"`, mergeKey: `pl:color:${track.id}` },
+      { label: tr(`Color de pista "${track.name}"`, `Track color "${track.name}"`), mergeKey: `pl:color:${track.id}` },
     );
   };
 
@@ -2975,7 +2994,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   // la pista del Apuntador de letras para no mirarlo.
   const readInPrompter = () => {
     if (!isPrompterSource) {
-      store.dispatch({ type: 'setPrompterTrack', trackId: track.id }, { label: `Apuntador de letras: «${track.name}»` });
+      store.dispatch({ type: 'setPrompterTrack', trackId: track.id }, { label: tr(`Apuntador de letras: «${track.name}»`, `Lyrics prompter: “${track.name}”`) });
     }
     useUiStore.getState().openWindow('prompter');
   };
@@ -2996,7 +3015,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
     if (patches.length > 0) {
       store.dispatch(
         { type: 'patchClips', patches },
-        { label: `Usar la toma ${(project.clips[clipId]?.lane ?? 0) + 1}` },
+        { label: tr(`Usar la toma ${(project.clips[clipId]?.lane ?? 0) + 1}`, `Use take ${(project.clips[clipId]?.lane ?? 0) + 1}`) },
       );
     }
     setTakeMenu(null);
@@ -3027,7 +3046,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
     if (!name || name === sample.name) return;
     store.dispatch(
       { type: 'patchSample', sampleId: sample.id, patch: { name } },
-      { label: `Renombrar toma a "${name}"` },
+      { label: tr(`Renombrar toma a "${name}"`, `Rename take to "${name}"`) },
     );
     setTakeMenu(null);
   };
@@ -3065,9 +3084,10 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
     if (nextHeight !== track.height) {
       commands.push({ type: 'patchPlaylistTrack', trackId: track.id, patch: { height: nextHeight } });
     }
+    const removeLabel = tr(`Borrar toma ${(clip.lane ?? 0) + 1} de "${track.name}"`, `Delete take ${(clip.lane ?? 0) + 1} of "${track.name}"`);
     store.dispatch(
-      { type: 'batch', label: `Borrar toma ${(clip.lane ?? 0) + 1} de "${track.name}"`, commands },
-      { label: `Borrar toma ${(clip.lane ?? 0) + 1} de "${track.name}"` },
+      { type: 'batch', label: removeLabel, commands },
+      { label: removeLabel },
     );
     setTakeMenu(null);
   };
@@ -3077,7 +3097,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
     if (height !== track.height) {
       store.dispatch(
         { type: 'patchPlaylistTrack', trackId: track.id, patch: { height } },
-        { label: `Altura de "${track.name}"` },
+        { label: tr(`Altura de "${track.name}"`, `Height of "${track.name}"`) },
       );
     }
     setTakeMenu(null);
@@ -3098,13 +3118,16 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
         type="button"
         className={`pl-arm ${arm}`}
         title={ARM_TITLES[arm]}
-        aria-label={`${ARM_TITLES[arm]} («${track.name}»)`}
+        aria-label={tr(`${ARM_TITLES[arm]} («${track.name}»)`, `${ARM_TITLES[arm]} (“${track.name}”)`)}
         aria-pressed={arm === 'destino'}
         onClick={() => onArm(track.id)}
       />
       <button
         className={`pl-led${track.muted ? '' : ' on'}`}
-        title={`Clic: silenciar pista · Arrastra para conectar su audio a un canal del Mixer (ahora: ${routeName})`}
+        title={tr(
+          `Clic: silenciar pista · Arrastra para conectar su audio a un canal del Mixer (ahora: ${routeName})`,
+          `Click: mute track · Drag to connect its audio to a Mixer channel (now: ${routeName})`,
+        )}
         {...ledJack}
       />
       {/* Swatch de color. Es un BOTÓN, no un <label> con un input invisible de
@@ -3116,8 +3139,8 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
         type="button"
         className="pl-swatch"
         style={{ background: track.color }}
-        title="Color de pista: elige de la paleta o cualquier color"
-        aria-label={`Color de la pista "${track.name}" (${track.color})`}
+        title={tr('Color de pista: elige de la paleta o cualquier color', 'Track color: pick from the palette or any color')}
+        aria-label={tr(`Color de la pista "${track.name}" (${track.color})`, `Track color "${track.name}" (${track.color})`)}
         aria-haspopup="dialog"
         aria-expanded={colorMenu !== null}
         draggable={false}
@@ -3149,7 +3172,10 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       ) : (
         <button
           className="pl-track-name"
-          title="Doble clic para renombrar · clic derecho: menú de pista · arrástrala al Apuntador de letras para leer su letra"
+          title={tr(
+            'Doble clic para renombrar · clic derecho: menú de pista · arrástrala al Apuntador de letras para leer su letra',
+            'Double-click to rename · right-click: track menu · drag it onto the Lyrics prompter to read its lyrics',
+          )}
           onDoubleClick={() => setEditing(true)}
           draggable
           onDragStart={(e) => {
@@ -3162,8 +3188,11 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       )}
       <button
         className={`pl-route${routeIndex === 0 ? ' is-master' : ''}`}
-        title={`El audio de esta pista suena por ${routeName}. Arrastra hasta un canal del Mixer para cambiarlo · clic: abrir el Mixer`}
-        aria-label={`Salida de audio: ${routeName}`}
+        title={tr(
+          `El audio de esta pista suena por ${routeName}. Arrastra hasta un canal del Mixer para cambiarlo · clic: abrir el Mixer`,
+          `This track's audio plays through ${routeName}. Drag onto a Mixer channel to change it · click: open the Mixer`,
+        )}
+        aria-label={tr(`Salida de audio: ${routeName}`, `Audio output: ${routeName}`)}
         {...routeJack}
       >
         → {routeIndex === 0 ? 'M' : routeIndex}
@@ -3171,7 +3200,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       {badge !== null && (
         <button
           className="pl-take-badge"
-          title={`${lanes} tomas apiladas — clic para elegir cuál suena`}
+          title={tr(`${lanes} tomas apiladas — clic para elegir cuál suena`, `${lanes} stacked takes — click to choose which one plays`)}
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();
@@ -3183,7 +3212,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       )}
       <div
         className="pl-track-resize"
-        title="Arrastra para cambiar la altura de la pista"
+        title={tr('Arrastra para cambiar la altura de la pista', 'Drag to change the track height')}
         onPointerDown={(e) => {
           // Clic derecho = menú de pista, no redimensionar. Antes se armaba el
           // gesto y la altura cambiaba con el menú ya abierto.
@@ -3202,7 +3231,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           if (height !== track.height) {
             store.dispatch(
               { type: 'patchPlaylistTrack', trackId: track.id, patch: { height } },
-              { label: `Altura de "${track.name}"`, mergeKey: `pl:height:${track.id}` },
+              { label: tr(`Altura de "${track.name}"`, `Height of "${track.name}"`), mergeKey: `pl:height:${track.id}` },
             );
           }
         }}
@@ -3217,7 +3246,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
         onDoubleClick={() =>
           store.dispatch(
             { type: 'patchPlaylistTrack', trackId: track.id, patch: { height: TRACK_H_DEFAULT } },
-            { label: `Altura de "${track.name}"` },
+            { label: tr(`Altura de "${track.name}"`, `Height of "${track.name}"`) },
           )
         }
       />
@@ -3228,7 +3257,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           anchor={takeMenu.anchor}
           onClose={() => setTakeMenu(null)}
         >
-          <div className="pl-take-title">Tomas de «{track.name}»</div>
+          <div className="pl-take-title">{tr(`Tomas de «${track.name}»`, `Takes of “${track.name}”`)}</div>
           {takes.map((row) => {
             const sampleRef = row.clip.sampleId ? project.samples[row.clip.sampleId] : undefined;
             const sampleName = sampleRef?.name;
@@ -3242,7 +3271,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
                   className="pl-take-name-input"
                   autoFocus
                   value={takeRename.value}
-                  aria-label={`Nombre de la toma ${row.number}`}
+                  aria-label={tr(`Nombre de la toma ${row.number}`, `Name of take ${row.number}`)}
                   onChange={(e) => setTakeRename({ clipId: row.clip.id, value: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -3258,28 +3287,30 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               ) : (
                 <button
                   className="pl-take-pick"
-                  title={row.active ? 'Esta toma es la que suena' : 'Usar esta toma: suena ella y se callan las que pisa'}
+                  title={row.active
+                    ? tr('Esta toma es la que suena', 'This take is the one playing')
+                    : tr('Usar esta toma: suena ella y se callan las que pisa', 'Use this take: it plays and the ones it overlaps go silent')}
                   onClick={() => activateTake(row.clip.id)}
                 >
-                  <b>Toma {row.number} de {lanes}</b>
-                  {sampleName && <span className="pl-take-name" title={clock ? `${sampleName} · grabada a las ${clock}` : sampleName}>{sampleName}</span>}
-                  <span>Compás {Math.floor(row.clip.start / barLen) + 1}</span>
+                  <b>{tr(`Toma ${row.number} de ${lanes}`, `Take ${row.number} of ${lanes}`)}</b>
+                  {sampleName && <span className="pl-take-name" title={clock ? tr(`${sampleName} · grabada a las ${clock}`, `${sampleName} · recorded at ${clock}`) : sampleName}>{sampleName}</span>}
+                  <span>{tr(`Compás ${Math.floor(row.clip.start / barLen) + 1}`, `Bar ${Math.floor(row.clip.start / barLen) + 1}`)}</span>
                   <span>{row.clip.length.toFixed(1)} beats</span>
-                  <em>{row.active ? 'Sonando' : 'Usar esta toma'}</em>
+                  <em>{row.active ? tr('Sonando', 'Playing') : tr('Usar esta toma', 'Use this take')}</em>
                 </button>
               )}
               <button
                 className="pl-take-rename"
-                title={`Renombrar la grabación de la toma ${row.number}`}
-                aria-label={`Renombrar la toma ${row.number}`}
+                title={tr(`Renombrar la grabación de la toma ${row.number}`, `Rename the recording of take ${row.number}`)}
+                aria-label={tr(`Renombrar la toma ${row.number}`, `Rename take ${row.number}`)}
                 onClick={() => beginRenameTake(row.clip)}
               >
                 ✎
               </button>
               <button
                 className="pl-take-del"
-                title={`Borrar la toma ${row.number}`}
-                aria-label={`Borrar la toma ${row.number}`}
+                title={tr(`Borrar la toma ${row.number}`, `Delete take ${row.number}`)}
+                aria-label={tr(`Borrar la toma ${row.number}`, `Delete take ${row.number}`)}
                 onClick={() => removeTake(row.clip)}
               >
                 ×
@@ -3288,7 +3319,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
             );
           })}
           <button className="param-menu-item" onClick={fitHeight}>
-            Ajustar altura a las tomas
+            {tr('Ajustar altura a las tomas', 'Fit height to takes')}
           </button>
         </TrackMenu>
       )}
@@ -3299,12 +3330,12 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           anchor={colorMenu.anchor}
           onClose={() => setColorMenu(null)}
         >
-          <div className="pl-take-title">Color de «{track.name}»</div>
+          <div className="pl-take-title">{tr(`Color de «${track.name}»`, `Color of “${track.name}”`)}</div>
           <ColorPicker
             current={track.color}
             onPick={(hex) => setColor(hex)}
             factory={defaultTrackColor(track.order)}
-            factoryLabel="Volver al color de fábrica"
+            factoryLabel={tr('Volver al color de fábrica', 'Back to the factory color')}
           />
         </TrackMenu>
       )}
@@ -3313,8 +3344,8 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           {/* Color → Icono → Salida → Acciones. El color va primero porque es
               lo que más se toca desde la cabecera; "Más colores…" reabre el
               mismo menú del swatch, con el picker nativo y el hex. */}
-          <div className="pl-menu-label">Color de pista</div>
-          <div className="pl-color-grid" role="group" aria-label="Color de pista">
+          <div className="pl-menu-label">{tr('Color de pista', 'Track color')}</div>
+          <div className="pl-color-grid" role="group" aria-label={tr('Color de pista', 'Track color')}>
             {TRACK_COLOR_PRESETS.map((preset) => {
               const selected =
                 normalizeHexColor(track.color) === normalizeHexColor(preset.value);
@@ -3345,10 +3376,10 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               setColorMenu({ x: menu.x, y: menu.y, anchor: menu.anchor });
             }}
           >
-            Más colores…
+            {tr('Más colores…', 'More colors…')}
           </button>
           <div className="param-menu-sep" />
-          <div className="pl-menu-icons" title="Icono de la pista">
+          <div className="pl-menu-icons" title={tr('Icono de la pista', 'Track icon')}>
             {TRACK_ICONS.map((kind) => (
               <button
                 key={kind}
@@ -3361,7 +3392,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
                       trackId: track.id,
                       patch: { icon: track.icon === kind ? undefined : kind },
                     },
-                    { label: `Icono de "${track.name}"` },
+                    { label: tr(`Icono de "${track.name}"`, `Icon of "${track.name}"`) },
                   )
                 }
               >
@@ -3372,9 +3403,12 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           <label
             className="param-menu-item"
             style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'default' }}
-            title="Pista de mixer a la que van los clips de AUDIO de este carril (tomas de voz, pistas congeladas)"
+            title={tr(
+              'Pista de mixer a la que van los clips de AUDIO de este carril (tomas de voz, pistas congeladas)',
+              'Mixer track that this lane\'s AUDIO clips go to (vocal takes, frozen tracks)',
+            )}
           >
-            <span style={{ flex: 1 }}>Pista de mixer</span>
+            <span style={{ flex: 1 }}>{tr('Pista de mixer', 'Mixer track')}</span>
             <select
               value={track.mixerTrack ?? 0}
               onClick={(e) => e.stopPropagation()}
@@ -3385,7 +3419,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
                     trackId: track.id,
                     patch: { mixerTrack: Number(e.target.value) },
                   },
-                  { label: `Pista de mixer de "${track.name}"` },
+                  { label: tr(`Pista de mixer de "${track.name}"`, `Mixer track of "${track.name}"`) },
                 )
               }
             >
@@ -3402,23 +3436,23 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
             disabled={busy || clipCount === 0}
             title={
               clipCount === 0
-                ? 'Esta pista no tiene clips que consolidar'
-                : 'Renderiza los clips de la pista (con sus efectos) y los sustituye por un solo clip de audio'
+                ? tr('Esta pista no tiene clips que consolidar', 'This track has no clips to consolidate')
+                : tr('Renderiza los clips de la pista (con sus efectos) y los sustituye por un solo clip de audio', 'Renders the track\'s clips (with their effects) and replaces them with a single audio clip')
             }
             onClick={() => {
               setMenu(null);
               void bounceTrack(track.id);
             }}
           >
-            Consolidar a audio{clipCount > 0 ? ` (${clipCount} clip${clipCount > 1 ? 's' : ''})` : ''}
+            {tr('Consolidar a audio', 'Consolidate to audio')}{clipCount > 0 ? ` (${clipCount} clip${clipCount > 1 ? 's' : ''})` : ''}
           </button>
           <button
             className="param-menu-item"
             disabled={busy || (!frozen && clipCount === 0)}
             title={
               frozen
-                ? 'Quita el audio congelado y devuelve los clips originales'
-                : 'Renderiza la pista a audio SIN borrar nada: los clips originales se quedan muteados debajo'
+                ? tr('Quita el audio congelado y devuelve los clips originales', 'Removes the frozen audio and brings back the original clips')
+                : tr('Renderiza la pista a audio SIN borrar nada: los clips originales se quedan muteados debajo', 'Renders the track to audio WITHOUT deleting anything: the original clips stay muted underneath')
             }
             onClick={() => {
               setMenu(null);
@@ -3426,7 +3460,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               else void freezeTrack(track.id);
             }}
           >
-            {frozen ? 'Descongelar pista' : 'Congelar pista'}
+            {frozen ? tr('Descongelar pista', 'Unfreeze track') : tr('Congelar pista', 'Freeze track')}
           </button>
           <div className="param-menu-sep" />
           <button
@@ -3434,8 +3468,8 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
             disabled={audioSamples.length === 0}
             title={
               audioSamples.length === 0
-                ? 'Esta pista no tiene audio que transcribir'
-                : 'Saca la letra de sus audios con el tiempo de cada palabra (IA local) y la abre en el Apuntador de letras'
+                ? tr('Esta pista no tiene audio que transcribir', 'This track has no audio to transcribe')
+                : tr('Saca la letra de sus audios con el tiempo de cada palabra (IA local) y la abre en el Apuntador de letras', 'Extracts the lyrics from its audio with the timing of each word (local AI) and opens them in the Lyrics prompter')
             }
             onClick={() => {
               setMenu(null);
@@ -3443,25 +3477,25 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               void transcribeTrack(track.id, { force: untranscribed === 0 });
             }}
           >
-            {untranscribed > 0 || audioSamples.length === 0 ? 'Transcribir letra' : 'Volver a transcribir letra'}
+            {untranscribed > 0 || audioSamples.length === 0 ? tr('Transcribir letra', 'Transcribe lyrics') : tr('Volver a transcribir letra', 'Transcribe lyrics again')}
           </button>
           <button
             className="param-menu-item"
-            title="El Apuntador de letras lee la letra de esta pista, al ritmo de donde están sus clips"
+            title={tr('El Apuntador de letras lee la letra de esta pista, al ritmo de donde están sus clips', 'The Lyrics prompter reads this track\'s lyrics, in time with where its clips are')}
             onClick={() => {
               setMenu(null);
               readInPrompter();
             }}
           >
-            {isPrompterSource ? 'Abrir el Apuntador de letras' : 'Leer en el Apuntador de letras'}
+            {isPrompterSource ? tr('Abrir el Apuntador de letras', 'Open the Lyrics prompter') : tr('Leer en el Apuntador de letras', 'Read in the Lyrics prompter')}
           </button>
           <button
             className="param-menu-item"
             disabled={audioSamples.length === 0}
             title={
               audioSamples.length === 0
-                ? 'Esta pista no tiene audio que separar'
-                : 'Separa su audio en voz, melodía, 808/bajo, kick, snare/clap y hi-hats (IA local)'
+                ? tr('Esta pista no tiene audio que separar', 'This track has no audio to separate')
+                : tr('Separa su audio en voz, melodía, 808/bajo, kick, snare/clap y hi-hats (IA local)', 'Splits its audio into vocals, melody, 808/bass, kick, snare/clap and hi-hats (local AI)')
             }
             onClick={() => {
               setMenu(null);
@@ -3469,7 +3503,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               useUiStore.getState().openWindow('stems');
             }}
           >
-            Separar stems…
+            {tr('Separar stems…', 'Separate stems…')}
           </button>
           <div className="param-menu-sep" />
           <button
@@ -3478,11 +3512,11 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               setMenu(null);
               store.dispatch(
                 { type: 'removePlaylistTrack', trackId: track.id },
-                { label: `Borrar pista "${track.name}"` },
+                { label: tr(`Borrar pista "${track.name}"`, `Delete track "${track.name}"`) },
               );
             }}
           >
-            Borrar pista
+            {tr('Borrar pista', 'Delete track')}
           </button>
         </TrackMenu>
       )}

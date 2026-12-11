@@ -40,6 +40,7 @@ import {
   formatParamRef,
   newId,
   paramRefNorm,
+  tr,
   type AutomationPoint,
   type Clip,
   type EffectSlot,
@@ -124,9 +125,9 @@ const TRANSPORT_PARAMS = ['tempo'] as const;
  * vocabulario de código, no de mezcla.
  */
 const MIXER_PARAM_LABELS: Record<(typeof MIXER_PARAMS)[number], string> = {
-  volume: 'Volumen',
-  pan: 'Paneo',
-  stereoWidth: 'Anchura estéreo',
+  volume: tr('Volumen', 'Volume'),
+  pan: tr('Paneo', 'Pan'),
+  stereoWidth: tr('Anchura estéreo', 'Stereo width'),
 };
 
 const TRANSPORT_PARAM_LABELS: Record<(typeof TRANSPORT_PARAMS)[number], string> = {
@@ -159,9 +160,9 @@ function NewClipForm({ project }: NewClipFormProps) {
   const chanOptions = channel
     ? [
         ...INSTRUMENT_PARAMS[channel.kind].filter((s) => !s.static).map((s) => ({ value: `p:${s.key}`, label: s.label })),
-        { value: 'm:volume', label: 'Volumen (mezcla)' },
-        { value: 'm:pan', label: 'Pan (mezcla)' },
-        { value: 'm:bend', label: 'Rueda de tono' },
+        { value: 'm:volume', label: tr('Volumen (mezcla)', 'Volume (mix)') },
+        { value: 'm:pan', label: tr('Pan (mezcla)', 'Pan (mix)') },
+        { value: 'm:bend', label: tr('Rueda de tono', 'Pitch wheel') },
       ]
     : [];
   const chanSel = chanOptions.some((o) => o.value === chanParam)
@@ -243,7 +244,7 @@ function NewClipForm({ project }: NewClipFormProps) {
     };
     store.dispatch(
       { type: 'addClips', clips: [clip] },
-      { label: `Crear automatización de ${describeParamRef(ref, project)}` },
+      { label: tr(`Crear automatización de ${describeParamRef(ref, project)}`, `Create automation for ${describeParamRef(ref, project)}`) },
     );
     useUiStore.setState({ automationClipId: clip.id });
   };
@@ -252,26 +253,27 @@ function NewClipForm({ project }: NewClipFormProps) {
     <div className="automation">
       <div className="au-empty">
         <p className="au-note">
-          No hay ningún clip de automatización abierto. Crea uno aquí (o haz
-          clic en un clip de automatización de la Playlist) para dibujar la
-          curva de un parámetro a lo largo de la canción.
+          {tr(
+            'No hay ningún clip de automatización abierto. Crea uno aquí (o haz clic en un clip de automatización de la Playlist) para dibujar la curva de un parámetro a lo largo de la canción.',
+            'No automation clip is open. Create one here (or click an automation clip in the Playlist) to draw a parameter\'s curve across the song.',
+          )}
         </p>
 
         <div className="au-form">
           <label className="au-field">
-            Destino
+            {tr('Destino', 'Target')}
             <select value={kind} onChange={(e) => setKind(e.target.value as TargetKind)}>
-              <option value="mixer">Pista de mixer</option>
-              <option value="channel">Canal (instrumento)</option>
-              <option value="effect">Efecto</option>
-              <option value="transport">Transporte</option>
+              <option value="mixer">{tr('Pista de mixer', 'Mixer track')}</option>
+              <option value="channel">{tr('Canal (instrumento)', 'Channel (instrument)')}</option>
+              <option value="effect">{tr('Efecto', 'Effect')}</option>
+              <option value="transport">{tr('Transporte', 'Transport')}</option>
             </select>
           </label>
 
           {kind === 'mixer' && (
             <div className="au-row">
               <label className="au-field">
-                Pista
+                {tr('Pista', 'Track')}
                 <select value={mixerSel} onChange={(e) => setMixerIdx(Number(e.target.value))}>
                   {project.mixer.map((t, i) => (
                     <option key={t.id} value={i}>
@@ -281,7 +283,7 @@ function NewClipForm({ project }: NewClipFormProps) {
                 </select>
               </label>
               <label className="au-field">
-                Parámetro
+                {tr('Parámetro', 'Parameter')}
                 <select
                   value={mixerParam}
                   onChange={(e) => setMixerParam(e.target.value as (typeof MIXER_PARAMS)[number])}
@@ -298,7 +300,7 @@ function NewClipForm({ project }: NewClipFormProps) {
             (channel ? (
               <div className="au-row">
                 <label className="au-field">
-                  Canal
+                  {tr('Canal', 'Channel')}
                   <select value={channelId} onChange={(e) => setChanId(e.target.value)}>
                     {project.channelOrder.map((id) => (
                       <option key={id} value={id}>
@@ -308,7 +310,7 @@ function NewClipForm({ project }: NewClipFormProps) {
                   </select>
                 </label>
                 <label className="au-field">
-                  Parámetro
+                  {tr('Parámetro', 'Parameter')}
                   <select value={chanSel} onChange={(e) => setChanParam(e.target.value)}>
                     {chanOptions.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
@@ -317,16 +319,16 @@ function NewClipForm({ project }: NewClipFormProps) {
                 </label>
               </div>
             ) : (
-              <p className="au-note">No hay canales en el rack todavía.</p>
+              <p className="au-note">{tr('No hay canales en el rack todavía.', 'There are no channels in the rack yet.')}</p>
             ))}
 
           {kind === 'effect' &&
             (fxTracks.length === 0 ? (
-              <p className="au-note">No hay efectos insertados en el mixer.</p>
+              <p className="au-note">{tr('No hay efectos insertados en el mixer.', 'There are no effects inserted in the mixer.')}</p>
             ) : (
               <div className="au-row">
                 <label className="au-field">
-                  Pista
+                  {tr('Pista', 'Track')}
                   <select value={fxTrackSel} onChange={(e) => setFxTrack(Number(e.target.value))}>
                     {fxTracks.map(({ track, index }) => (
                       <option key={track.id} value={index}>
@@ -336,7 +338,7 @@ function NewClipForm({ project }: NewClipFormProps) {
                   </select>
                 </label>
                 <label className="au-field">
-                  Efecto
+                  {tr('Efecto', 'Effect')}
                   <select value={fxSlotSel} onChange={(e) => setFxSlot(Number(e.target.value))}>
                     {fxSlots.map(({ slot, index }) => (
                       <option key={slot.id} value={index}>
@@ -347,7 +349,7 @@ function NewClipForm({ project }: NewClipFormProps) {
                 </label>
                 {fxSpecs.length > 0 ? (
                   <label className="au-field">
-                    Parámetro
+                    {tr('Parámetro', 'Parameter')}
                     <select value={fxParamSel} onChange={(e) => setFxParam(e.target.value)}>
                       {fxSpecs.map((s) => (
                         <option key={s.key} value={s.key}>{s.label}</option>
@@ -355,14 +357,14 @@ function NewClipForm({ project }: NewClipFormProps) {
                     </select>
                   </label>
                 ) : (
-                  <span className="au-note">Este efecto no tiene parámetros.</span>
+                  <span className="au-note">{tr('Este efecto no tiene parámetros.', 'This effect has no parameters.')}</span>
                 )}
               </div>
             ))}
 
           {kind === 'transport' && (
             <label className="au-field">
-              Parámetro
+              {tr('Parámetro', 'Parameter')}
               <select
                 value={transParam}
                 onChange={(e) => setTransParam(e.target.value as (typeof TRANSPORT_PARAMS)[number])}
@@ -376,7 +378,7 @@ function NewClipForm({ project }: NewClipFormProps) {
 
           <div className="au-row">
             <label className="au-field">
-              Pista de playlist
+              {tr('Pista de playlist', 'Playlist track')}
               <select value={trackSel} onChange={(e) => setTrackId(e.target.value)}>
                 {tracks.map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
@@ -384,7 +386,7 @@ function NewClipForm({ project }: NewClipFormProps) {
               </select>
             </label>
             <label className="au-field">
-              Inicio
+              {tr('Inicio', 'Start')}
               <NumberScrubber
                 value={start}
                 min={0}
@@ -396,7 +398,7 @@ function NewClipForm({ project }: NewClipFormProps) {
               />
             </label>
             <label className="au-field">
-              Longitud
+              {tr('Longitud', 'Length')}
               <NumberScrubber
                 value={length}
                 min={0.25}
@@ -410,7 +412,7 @@ function NewClipForm({ project }: NewClipFormProps) {
           </div>
 
           <button className="au-create" onClick={create} disabled={!canCreate}>
-            Crear clip de automatización
+            {tr('Crear clip de automatización', 'Create automation clip')}
           </button>
         </div>
       </div>
@@ -433,12 +435,12 @@ type AuTool = 'points' | 'pencil' | 'line';
 const TOOLS: { id: AuTool; label: string; key: string; hint: string }[] = [
   {
     id: 'points',
-    label: 'Puntos',
+    label: tr('Puntos', 'Points'),
     key: 'P',
-    hint: 'Doble clic añade un punto, arrastrarlo lo mueve y el tramo entre dos curva la tensión',
+    hint: tr('Doble clic añade un punto, arrastrarlo lo mueve y el tramo entre dos curva la tensión', 'Double-click adds a point, dragging it moves it, and dragging the segment between two bends the tension'),
   },
-  { id: 'pencil', label: 'Lápiz', key: 'D', hint: 'Arrastra y dibuja la curva a mano alzada' },
-  { id: 'line', label: 'Recta', key: 'R', hint: 'Arrastra una rampa recta entre dos puntos' },
+  { id: 'pencil', label: tr('Lápiz', 'Pencil'), key: 'D', hint: tr('Arrastra y dibuja la curva a mano alzada', 'Drag to draw the curve freehand') },
+  { id: 'line', label: tr('Recta', 'Line'), key: 'R', hint: tr('Arrastra una rampa recta entre dos puntos', 'Drag a straight ramp between two points') },
 ];
 
 /**
@@ -459,7 +461,7 @@ const SIMPLIFY_EPS = 0.015;
 
 /** Divisiones del snap vertical. 0 = valor libre. */
 const VALUE_STEPS: { label: string; steps: number }[] = [
-  { label: 'Libre', steps: 0 },
+  { label: tr('Libre', 'Free'), steps: 0 },
   { label: '1/2', steps: 2 },
   { label: '1/4', steps: 4 },
   { label: '1/8', steps: 8 },
@@ -511,7 +513,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
   // (el componente re-renderiza con cada versión del store) en vez de memoizar.
   const points = (clip.points ?? []).slice().sort((a, b) => a.time - b.time);
   const barLen = beatsInBar(project.timeSig);
-  const title = target ? describeParamRef(target, project) : 'Automatización (sin destino)';
+  const title = target ? describeParamRef(target, project) : tr('Automatización (sin destino)', 'Automation (no target)');
 
   // ── Geometría beats/valor ↔ px ────────────────────────────────────────────
 
@@ -822,17 +824,17 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       tension: 0,
     }));
     if (simple.length >= points.length) {
-      toast({ text: `La curva ya está en su mínimo: ${points.length} puntos.`, kind: 'info', dedupeKey: SIMPLIFY_TOAST_KEY });
+      toast({ text: tr(`La curva ya está en su mínimo: ${points.length} puntos.`, `The curve is already at its minimum: ${points.length} points.`), kind: 'info', dedupeKey: SIMPLIFY_TOAST_KEY });
       return;
     }
-    patchPoints(simple, `Simplificar automatización (${points.length} → ${simple.length})`, false);
-    toastWithUndo(`Simplificada: ${points.length} → ${simple.length} puntos.`, lastLocalUndo(store), SIMPLIFY_TOAST_KEY);
+    patchPoints(simple, tr(`Simplificar automatización (${points.length} → ${simple.length})`, `Simplify automation (${points.length} → ${simple.length})`), false);
+    toastWithUndo(tr(`Simplificada: ${points.length} → ${simple.length} puntos.`, `Simplified: ${points.length} → ${simple.length} points.`), lastLocalUndo(store), SIMPLIFY_TOAST_KEY);
   }, [points, clip.length, patchPoints]);
 
   const removeClip = useCallback(() => {
     store.dispatch(
       { type: 'removeClips', clipIds: [clip.id] },
-      { label: `Borrar clip de automatización (${title})` },
+      { label: tr(`Borrar clip de automatización (${title})`, `Delete automation clip (${title})`) },
     );
     useUiStore.setState({ automationClipId: null });
   }, [clip.id, title]);
@@ -854,7 +856,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
         if (hit && points.length > 1) {
           patchPoints(
             points.filter((p) => p.id !== hit.id),
-            'Borrar punto de automatización',
+            tr('Borrar punto de automatización', 'Delete automation point'),
             false,
           );
         }
@@ -901,7 +903,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
           startTension: a.tension,
           dir: b.value >= a.value ? -1 : 1,
         };
-        tip.current = { x, y, text: `curva ${a.tension.toFixed(2)}` };
+        tip.current = { x, y, text: tr(`curva ${a.tension.toFixed(2)}`, `curve ${a.tension.toFixed(2)}`) };
         draw();
       }
     },
@@ -963,7 +965,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
         if (time !== p.time || value !== p.value) {
           patchPoints(
             points.map((q) => (q.id === p.id ? { ...q, time, value } : q)),
-            'Mover punto de automatización',
+            tr('Mover punto de automatización', 'Move automation point'),
             true,
           );
         } else {
@@ -978,11 +980,11 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
           -1,
           1,
         );
-        tip.current = { x, y, text: `curva ${tension.toFixed(2)}` };
+        tip.current = { x, y, text: tr(`curva ${tension.toFixed(2)}`, `curve ${tension.toFixed(2)}`) };
         if (tension !== a.tension) {
           patchPoints(
             points.map((q) => (q.id === a.id ? { ...q, tension } : q)),
-            'Curvar automatización',
+            tr('Curvar automatización', 'Bend automation'),
             true,
           );
         } else {
@@ -1005,14 +1007,14 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       if (fresh.length > 0) {
         const from = fresh[0]!.time;
         const to = fresh[fresh.length - 1]!.time;
-        patchPoints(replaceRange(points, from, to, fresh), 'Dibujar automatización', false);
+        patchPoints(replaceRange(points, from, to, fresh), tr('Dibujar automatización', 'Draw automation'), false);
       }
     } else if (d?.mode === 'line') {
       const fresh = lineBetween(d.fromTime, d.fromValue, d.toTime, d.toValue, valueSteps);
       if (fresh.length > 0) {
         const from = fresh[0]!.time;
         const to = fresh[fresh.length - 1]!.time;
-        patchPoints(replaceRange(points, from, to, fresh), 'Rampa de automatización', false);
+        patchPoints(replaceRange(points, from, to, fresh), tr('Rampa de automatización', 'Automation ramp'), false);
       }
     }
     stroke.current = [];
@@ -1037,7 +1039,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       const value = quantizeValue(g.yToValue(y), valueSteps);
       patchPoints(
         [...points, { id: newId(), time, value, tension: 0 }],
-        'Añadir punto de automatización',
+        tr('Añadir punto de automatización', 'Add automation point'),
         false,
       );
     },
@@ -1097,7 +1099,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
     >
       <div className="au-toolbar">
         <span className="au-title" title={title}>{title}</span>
-        <div className="au-tools" role="group" aria-label="Herramienta">
+        <div className="au-tools" role="group" aria-label={tr('Herramienta', 'Tool')}>
           {TOOLS.map((t) => (
             <button
               key={t.id}
@@ -1111,7 +1113,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
           ))}
         </div>
         <label className="au-field">
-          Inicio
+          {tr('Inicio', 'Start')}
           <NumberScrubber
             value={clip.start}
             min={0}
@@ -1119,11 +1121,11 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
             step={0.25}
             decimals={2}
             suffix="b"
-            onChange={(v) => patchClip({ start: v }, 'Mover clip de automatización', 'start')}
+            onChange={(v) => patchClip({ start: v }, tr('Mover clip de automatización', 'Move automation clip'), 'start')}
           />
         </label>
         <label className="au-field">
-          Longitud
+          {tr('Longitud', 'Length')}
           <NumberScrubber
             value={clip.length}
             min={0.25}
@@ -1131,11 +1133,11 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
             step={0.25}
             decimals={2}
             suffix="b"
-            onChange={(v) => patchClip({ length: v }, 'Cambiar longitud de la automatización', 'len')}
+            onChange={(v) => patchClip({ length: v }, tr('Cambiar longitud de la automatización', 'Change automation length'), 'len')}
           />
         </label>
-        <label className="au-field" title="Alturas a las que se pega el valor al dibujar">
-          Valor
+        <label className="au-field" title={tr('Alturas a las que se pega el valor al dibujar', 'Levels the value snaps to while drawing')}>
+          {tr('Valor', 'Value')}
           <select
             value={valueSteps}
             onChange={(e) => setValueSteps(Number(e.target.value))}
@@ -1150,21 +1152,21 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
         <button
           className={`tbtn${shapeOpen ? ' active' : ''}`}
           onClick={() => setShapeOpen((v) => !v)}
-          title="Rellenar un tramo con una onda (seno, sierra, cuadrada…)"
+          title={tr('Rellenar un tramo con una onda (seno, sierra, cuadrada…)', 'Fill a range with a wave (sine, saw, square…)')}
         >
-          Forma…
+          {tr('Forma…', 'Shape…')}
         </button>
         <button
           className="tbtn"
           onClick={simplify}
           disabled={points.length <= 2}
-          title="Quitar puntos dejando la misma curva (las tensiones se convierten en puntos)"
+          title={tr('Quitar puntos dejando la misma curva (las tensiones se convierten en puntos)', 'Remove points while keeping the same curve (tensions become points)')}
         >
-          Simplificar
+          {tr('Simplificar', 'Simplify')}
         </button>
         <span className="au-count">{points.length} pts</span>
-        <button className="au-delete" onClick={removeClip} title="Borrar este clip de la playlist">
-          Borrar clip
+        <button className="au-delete" onClick={removeClip} title={tr('Borrar este clip de la playlist', 'Delete this clip from the playlist')}>
+          {tr('Borrar clip', 'Delete clip')}
         </button>
       </div>
       <div className="au-canvas-wrap" ref={wrapRef}>
@@ -1187,7 +1189,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
             formatValue={(norm) => formatValue(target, project, norm)}
             onPreview={setPreview}
             onApply={(pts, from, to) => {
-              patchPoints(replaceRange(points, from, to, pts), 'Forma de automatización', false);
+              patchPoints(replaceRange(points, from, to, pts), tr('Forma de automatización', 'Automation shape'), false);
               setPreview(null);
               setShapeOpen(false);
             }}

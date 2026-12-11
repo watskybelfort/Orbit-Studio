@@ -19,9 +19,9 @@ const file = readSource('editors/automation/AutomationEditor.tsx');
 
 describe('Automatización: etiquetas legibles sin tocar la clave que viaja al motor', () => {
   it('traduce los parámetros de mixer a castellano', () => {
-    expect(file).toMatch(/MIXER_PARAM_LABELS[\s\S]*volume:\s*'Volumen'/);
-    expect(file).toMatch(/MIXER_PARAM_LABELS[\s\S]*pan:\s*'Paneo'/);
-    expect(file).toMatch(/MIXER_PARAM_LABELS[\s\S]*stereoWidth:\s*'Anchura estéreo'/);
+    expect(file).toMatch(/MIXER_PARAM_LABELS[\s\S]*volume:\s*tr\('Volumen', 'Volume'\)/);
+    expect(file).toMatch(/MIXER_PARAM_LABELS[\s\S]*pan:\s*tr\('Paneo', 'Pan'\)/);
+    expect(file).toMatch(/MIXER_PARAM_LABELS[\s\S]*stereoWidth:\s*tr\('Anchura estéreo', 'Stereo width'\)/);
   });
 
   it('traduce el parámetro de transporte', () => {

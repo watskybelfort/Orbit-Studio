@@ -18,6 +18,7 @@
 
 import {
   createInputRoute,
+  tr,
   type Command,
   type Id,
   type Project,
@@ -40,7 +41,7 @@ export interface TakeMarker {
 }
 
 /** Lo que se añade a la etiqueta cuando la toma cae donde ya no suena el beat. */
-export const PAST_BEAT_SUFFIX = 'después del final del beat';
+export const PAST_BEAT_SUFFIX = tr('después del final del beat', 'past the end of the beat');
 
 /**
  * La marca de la próxima toma, o null si no hay nada que marcar: grabando o

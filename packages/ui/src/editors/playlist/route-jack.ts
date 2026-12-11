@@ -6,7 +6,7 @@
  * El umbral de 5 px separa los dos: un clic con el pulso un poco movido sigue
  * siendo un clic, no un cable que no se pidió.
  */
-import type { Id } from '@orbit/core';
+import { tr, type Id } from '@orbit/core';
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { notifyBanner } from '../../state/bounce';
 import { store } from '../../state/app';
@@ -34,10 +34,10 @@ export function connectTrackToMixer(trackId: Id, index: number): void {
   if ((track.mixerTrack ?? 0) !== index) {
     store.dispatch(
       { type: 'patchPlaylistTrack', trackId, patch: { mixerTrack: index } },
-      { label: `Conectar "${track.name}" a ${label}` },
+      { label: tr(`Conectar "${track.name}" a ${label}`, `Connect "${track.name}" to ${label}`) },
     );
   }
-  notifyBanner(`«${track.name}» suena por ${label}`);
+  notifyBanner(tr(`«${track.name}» suena por ${label}`, `“${track.name}” now plays through ${label}`));
 }
 
 const pickAt = (x: number, y: number) => mixerInsertOf(document.elementFromPoint(x, y));

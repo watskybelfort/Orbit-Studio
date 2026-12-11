@@ -80,7 +80,7 @@ describe('dónde se usa', () => {
     expect(src).toContain("(e.code === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? NUDGE_FINE_MS : NUDGE_MS)");
     expect(src).toContain('mergeKey: `pl:nudge:');
     // La rejilla sin snap se llama por lo que es y el control explica los atajos.
-    expect(src).toContain("{ label: 'Libre', value: null }");
+    expect(src).toContain("{ label: tr('Libre', 'Free'), value: null }");
     expect(src).toContain('Alt+←/→ lo corre 10 ms');
   });
 
