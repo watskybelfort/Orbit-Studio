@@ -13,8 +13,13 @@
 
 import {
   EFFECT_PARAMS,
+  INPUT_SLOTS,
   INSTRUMENT_PARAMS,
   MIXER_SLOTS,
+  UNSET,
+  printedTakeOf,
+  printedTakeState,
+  type EffectChain,
   SCALES,
   arpeggiate,
   chop,
@@ -40,6 +45,7 @@ import {
   spreadKeymapRanges,
   spreadKeymapVelocities,
   trackOfChannel,
+  trackEffects,
   type AutomationPoint,
 
   type Channel,
@@ -261,6 +267,21 @@ const EFFECT_KINDS: EffectKind[] = (Object.keys(EFFECT_PARAMS) as EffectKind[]).
 
 // ── Helpers de validación de argumentos ──────────────────────────────────────
 
+/** `chain` de las tools de efectos: inserts (por defecto) o entrada. */
+function chainArg(a: Record<string, unknown>): EffectChain {
+  const chain = optString(a, 'chain') ?? 'insert';
+  if (chain !== 'insert' && chain !== 'input') throw new ToolError('chain debe ser "insert" o "input"');
+  return chain;
+}
+
+function chainLabel(chain: EffectChain): string {
+  return chain === 'input' ? 'entrada' : 'inserts';
+}
+
+function chainOf(chain: EffectChain): string {
+  return chain === 'input' ? 'de entrada' : 'de inserts';
+}
+
 function validateParams(
   raw: unknown,
   specs: ParamSpec[],
@@ -344,6 +365,8 @@ export class ToolExecutor {
       case 'add_effect': return { text: this.addEffect(a) };
       case 'set_effect': return { text: this.setEffect(a) };
       case 'remove_effect': return { text: this.removeEffect(a) };
+      case 'move_effect': return { text: this.moveEffect(a) };
+      case 'use_take': return { text: this.useTake(a) };
       case 'set_automation': return { text: this.setAutomation(a) };
       case 'render': return { text: await this.render(a) };
       case 'analyze_mix': return { text: await this.analyzeMixTool() };
@@ -451,13 +474,27 @@ export class ToolExecutor {
     return t;
   }
 
-  private slotAt(trackIndex: number, slotIndex: number): EffectSlot {
-    if (slotIndex < 0 || slotIndex >= MIXER_SLOTS) {
-      throw new ToolError(`slotIndex ${slotIndex} fuera de rango (0..${MIXER_SLOTS - 1})`);
+  /**
+   * El efecto de un slot, de inserts o de ENTRADA (`chain`, v3.20). Los de
+   * entrada se graban impresos en la toma y no suenan al reproducir.
+   */
+  private slotAt(trackIndex: number, slotIndex: number, chain: EffectChain = 'insert'): EffectSlot {
+    const count = chain === 'input' ? INPUT_SLOTS : MIXER_SLOTS;
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= count) {
+      throw new ToolError(`slotIndex ${slotIndex} fuera de rango (${chainLabel(chain)}: 0..${count - 1})`);
     }
-    const slot = this.mixerTrack(trackIndex).slots[slotIndex];
-    if (!slot) throw new ToolError(`El slot ${slotIndex} de la pista ${trackIndex} está vacío`);
+    const track = this.mixerTrack(trackIndex);
+    const slot = chain === 'input' ? track.inputSlots?.[slotIndex] : track.slots[slotIndex];
+    if (!slot) throw new ToolError(`El slot ${slotIndex} ${chainOf(chain)} de la pista ${trackIndex} está vacío`);
     return slot;
+  }
+
+  /** Canal del modo MIDI del Autotune (`midiSource`): id o nombre exacto. */
+  private midiSourceArg(a: Record<string, unknown>, kind: EffectKind): string | null | undefined {
+    if (!Object.hasOwn(a, 'midiSource') || a['midiSource'] === undefined) return undefined;
+    if (kind !== 'autotune') throw new ToolError('midiSource solo vale para el autotune (su modo MIDI)');
+    if (a['midiSource'] === null) return null;
+    return this.findChannel(reqString(a, 'midiSource')).id;
   }
 
   // ── get_project ────────────────────────────────────────────────────────────
@@ -521,6 +558,12 @@ export class ToolExecutor {
         what = `automatización (${clip.target ? clip.target.kind + ':' + clip.target.param : '?'})`;
       } else {
         what = `audio "${p.samples[clip.sampleId ?? '']?.name ?? clip.sampleId}"`;
+        // Toma grabada con efectos de entrada: cuál suena (use_take la cambia).
+        const take = printedTakeOf(p, clip.id);
+        if (take) {
+          const state = printedTakeState(take, clip);
+          what += ` · toma impresa (suena ${state === 'printed' ? 'la impresa' : state === 'raw' ? 'la cruda' : 'otra versión'})`;
+        }
       }
       lines.push(
         `  - clip id=${clip.id} · ${what} · pista ${trackIdx} · beats ${f(clip.start)}–${f(clip.start + clip.length)}${clip.muted ? ' · mute' : ''}`,
@@ -539,6 +582,7 @@ export class ToolExecutor {
     p.mixer.forEach((t, i) => {
       const nonDefault =
         t.slots.some((s) => s !== null) ||
+        (t.inputSlots ?? []).some((s) => s !== null) ||
         t.volume !== 1 || t.pan !== 0 || t.mute || t.solo || t.sends.length > 0 ||
         (i !== 0 && t.routeTo !== 0);
       if (nonDefault) used.add(i);
@@ -551,10 +595,16 @@ export class ToolExecutor {
         .map((s, si) => (s ? `[${si}] ${s.kind}${s.sidechainSource !== undefined ? ` (sc:${s.sidechainSource})` : ''}${s.enabled ? '' : ' (off)'}` : null))
         .filter(Boolean)
         .join(', ');
+      // La entrada (v3.20) va aparte: se graba impresa y no suena al reproducir,
+      // y Claude tiene que saberlo antes de proponer otro autotune en inserts.
+      const input = (t.inputSlots ?? [])
+        .map((s, si) => (s ? `[${si}] ${s.kind}${s.midiSource !== undefined ? ` (midi:${p.channels[s.midiSource]?.name ?? s.midiSource})` : ''}${s.enabled ? '' : ' (off)'}` : null))
+        .filter(Boolean)
+        .join(', ');
       const flags = [t.mute ? 'mute' : '', t.solo ? 'solo' : ''].filter(Boolean).join(' ');
       const route = t.routeTo === null ? '' : ` → ${t.routeTo}`;
       lines.push(
-        `  - ${i} "${t.name}" · vol ${f(gainToDb(t.volume), 1)} dB · pan ${f(t.pan)}${route}${flags ? ' · ' + flags : ''}${fx ? ' · fx: ' + fx : ''}`,
+        `  - ${i} "${t.name}" · vol ${f(gainToDb(t.volume), 1)} dB · pan ${f(t.pan)}${route}${flags ? ' · ' + flags : ''}${fx ? ' · fx: ' + fx : ''}${input ? ' · entrada (se graba impresa): ' + input : ''}`,
       );
     }
 
@@ -1008,18 +1058,20 @@ export class ToolExecutor {
   private addEffect(a: Record<string, unknown>): string {
     const trackIndex = reqNumber(a, 'trackIndex');
     const slotIndex = reqNumber(a, 'slotIndex');
+    const chain = chainArg(a);
     const kind = reqString(a, 'kind') as EffectKind;
     if (!EFFECT_KINDS.includes(kind)) {
       throw new ToolError(`kind inválido "${kind}". Válidos: ${EFFECT_KINDS.join(', ')}`);
     }
     const track = this.mixerTrack(trackIndex);
-    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MIXER_SLOTS) {
-      throw new ToolError(`slotIndex ${slotIndex} fuera de rango (entero 0..${MIXER_SLOTS - 1})`);
+    const count = chain === 'input' ? INPUT_SLOTS : MIXER_SLOTS;
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= count) {
+      throw new ToolError(`slotIndex ${slotIndex} fuera de rango (${chainLabel(chain)}: entero 0..${count - 1})`);
     }
-    const existing = track.slots[slotIndex];
+    const existing = chain === 'input' ? track.inputSlots?.[slotIndex] : track.slots[slotIndex];
     if (existing) {
       throw new ToolError(
-        `El slot ${slotIndex} de la pista ${trackIndex} ya tiene un ${existing.kind}; usa set_effect para ajustarlo o remove_effect para quitarlo`,
+        `El slot ${slotIndex} ${chainOf(chain)} de la pista ${trackIndex} ya tiene un ${existing.kind}; usa set_effect para ajustarlo o remove_effect para quitarlo`,
       );
     }
 
@@ -1030,6 +1082,7 @@ export class ToolExecutor {
     }
     const sidechainSource = optNumber(a, 'sidechainSource');
     if (sidechainSource !== undefined) this.mixerTrack(sidechainSource);
+    const midiSource = this.midiSourceArg(a, kind);
 
     const slot: EffectSlot = {
       id: newId(),
@@ -1038,56 +1091,139 @@ export class ToolExecutor {
       mix: clamp(optNumber(a, 'mix') ?? 1, 0, 1),
       params,
       ...(sidechainSource !== undefined ? { sidechainSource } : {}),
+      ...(typeof midiSource === 'string' ? { midiSource } : {}),
     };
     this.dispatch(
-      { type: 'setEffect', trackIndex, slotIndex, slot },
-      `Insertar ${kind} en mixer ${trackIndex}`,
+      chain === 'input'
+        ? { type: 'setInputEffect', trackIndex, slotIndex, slot }
+        : { type: 'setEffect', trackIndex, slotIndex, slot },
+      chain === 'input' ? `Entrada: ${kind} en mixer ${trackIndex}` : `Insertar ${kind} en mixer ${trackIndex}`,
     );
     const sc = sidechainSource !== undefined ? `, sidechain desde la pista ${sidechainSource}` : '';
-    return `Efecto ${kind} insertado en pista ${trackIndex} "${track.name}", slot ${slotIndex}${sc}.`;
+    const where = chain === 'input' ? ' de ENTRADA (se graba impreso en las tomas, no suena al reproducir)' : '';
+    return `Efecto ${kind} insertado en pista ${trackIndex} "${track.name}", slot ${slotIndex}${where}${sc}.`;
   }
 
   private setEffect(a: Record<string, unknown>): string {
     const trackIndex = reqNumber(a, 'trackIndex');
     const slotIndex = reqNumber(a, 'slotIndex');
-    const slot = this.slotAt(trackIndex, slotIndex);
+    const chain = chainArg(a);
+    const slot = this.slotAt(trackIndex, slotIndex, chain);
     const commands: Command[] = [];
     const changed: string[] = [];
 
     if (a['params'] !== undefined) {
       const params = validateParams(a['params'], EFFECT_PARAMS[slot.kind], slot.kind);
       for (const [key, value] of Object.entries(params)) {
-        commands.push({ type: 'setEffectParam', trackIndex, slotIndex, key, value });
+        commands.push({
+          type: chain === 'input' ? 'setInputEffectParam' : 'setEffectParam',
+          trackIndex,
+          slotIndex,
+          key,
+          value,
+        });
         changed.push(`${key}=${f(value)}`);
       }
     }
     const enabled = optBoolean(a, 'enabled');
     const mix = optNumber(a, 'mix');
-    if (enabled !== undefined || mix !== undefined) {
-      const patch: { enabled?: boolean; mix?: number } = {};
+    const midiSource = this.midiSourceArg(a, slot.kind);
+    if (enabled !== undefined || mix !== undefined || midiSource !== undefined) {
+      const patch: { enabled?: boolean; mix?: number; midiSource?: string } = {};
       if (enabled !== undefined) { patch.enabled = enabled; changed.push(enabled ? 'on' : 'off'); }
       if (mix !== undefined) { patch.mix = clamp(mix, 0, 1); changed.push(`mix ${f(patch.mix)}`); }
-      commands.push({ type: 'patchEffect', trackIndex, slotIndex, patch });
+      if (midiSource !== undefined) {
+        // `null` lo quita con la marca de borrado (un `undefined` se pierde por la sala).
+        patch.midiSource = midiSource ?? (UNSET as unknown as string);
+        changed.push(midiSource === null ? 'sin canal MIDI' : `MIDI desde "${this.project.channels[midiSource]?.name}"`);
+      }
+      commands.push(
+        chain === 'input'
+          ? { type: 'patchInputEffect', trackIndex, slotIndex, patch }
+          : { type: 'patchEffect', trackIndex, slotIndex, patch },
+      );
     }
 
-    if (commands.length === 0) throw new ToolError('Nada que cambiar: pasa params, enabled o mix');
-    const label = `Ajustar ${slot.kind} (mixer ${trackIndex}, slot ${slotIndex})`;
+    if (commands.length === 0) throw new ToolError('Nada que cambiar: pasa params, enabled, mix o midiSource');
+    const label = `Ajustar ${slot.kind} (mixer ${trackIndex}, ${chainLabel(chain)} ${slotIndex})`;
     this.dispatch(
       commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
       label,
     );
-    return `Efecto ${slot.kind} de la pista ${trackIndex} (slot ${slotIndex}) ajustado: ${changed.join(', ')}.`;
+    return `Efecto ${slot.kind} de la pista ${trackIndex} (${chainLabel(chain)} ${slotIndex}) ajustado: ${changed.join(', ')}.`;
   }
 
   private removeEffect(a: Record<string, unknown>): string {
     const trackIndex = reqNumber(a, 'trackIndex');
     const slotIndex = reqNumber(a, 'slotIndex');
-    const slot = this.slotAt(trackIndex, slotIndex);
+    const chain = chainArg(a);
+    const slot = this.slotAt(trackIndex, slotIndex, chain);
     this.dispatch(
-      { type: 'setEffect', trackIndex, slotIndex, slot: null },
+      chain === 'input'
+        ? { type: 'setInputEffect', trackIndex, slotIndex, slot: null }
+        : { type: 'setEffect', trackIndex, slotIndex, slot: null },
       `Quitar ${slot.kind} (mixer ${trackIndex})`,
     );
-    return `Efecto ${slot.kind} quitado del slot ${slotIndex} de la pista ${trackIndex}.`;
+    return `Efecto ${slot.kind} quitado del slot ${slotIndex} ${chainOf(chain)} de la pista ${trackIndex}.`;
+  }
+
+  /**
+   * Pasa un efecto de inserts a la entrada (para GRABAR con él: la toma sale
+   * impresa) o al revés, al primer hueco libre de la otra cadena. Un paso de undo.
+   */
+  private moveEffect(a: Record<string, unknown>): string {
+    const trackIndex = reqNumber(a, 'trackIndex');
+    const slotIndex = reqNumber(a, 'slotIndex');
+    const to = reqString(a, 'to');
+    if (to !== 'input' && to !== 'insert') throw new ToolError('to debe ser "input" o "insert"');
+    const from: EffectChain = to === 'input' ? 'insert' : 'input';
+    const slot = this.slotAt(trackIndex, slotIndex, from);
+    const track = this.mixerTrack(trackIndex);
+    const free = to === 'input'
+      ? Array.from({ length: INPUT_SLOTS }, (_, i) => track.inputSlots?.[i] ?? null).indexOf(null)
+      : track.slots.indexOf(null);
+    if (free < 0) {
+      throw new ToolError(
+        to === 'input'
+          ? `La entrada de la pista ${trackIndex} está llena (${INPUT_SLOTS} efectos): quita o mueve uno antes`
+          : `Los inserts de la pista ${trackIndex} están llenos: libera uno antes`,
+      );
+    }
+    this.dispatch(
+      to === 'input'
+        ? { type: 'moveEffectToInput', trackIndex, slotIndex }
+        : { type: 'moveInputToEffect', trackIndex, slotIndex },
+      to === 'input' ? `Grabar con ${slot.kind}` : `${slot.kind} a inserts`,
+    );
+    return to === 'input'
+      ? `El ${slot.kind} de la pista ${trackIndex} pasa a la entrada (hueco ${free}): las próximas tomas se graban con él puesto.`
+      : `El ${slot.kind} de la entrada de la pista ${trackIndex} pasa a inserts (slot ${free}): se aplica al reproducir, no al grabar.`;
+  }
+
+  /** Cambia qué toma suena en un clip grabado con efectos de entrada. */
+  private useTake(a: Record<string, unknown>): string {
+    const clipId = reqString(a, 'clipId');
+    const use = reqString(a, 'use');
+    if (use !== 'raw' && use !== 'printed') throw new ToolError('use debe ser "raw" (la voz cruda) o "printed" (la impresa)');
+    const clip = ToolExecutor.own(this.project.clips, clipId);
+    if (!clip) throw new ToolError(`No existe el clip "${clipId}" (get_project lista los clips)`);
+    const take = printedTakeOf(this.project, clip.id);
+    if (!take) {
+      throw new ToolError(`El clip "${clipId}" no tiene toma impresa: no se grabó con efectos de entrada`);
+    }
+    const before = this.project.mixer.map((t) => t.slots.filter((s) => s !== null).length);
+    this.dispatch(
+      { type: 'usePrintedTake', clipId: clip.id, use },
+      use === 'raw' ? 'Usar la voz cruda' : 'Usar la toma impresa',
+    );
+    if (use === 'printed') return `El clip ${clip.id} vuelve a sonar con la toma impresa.`;
+    const added = this.project.mixer.reduce(
+      (n, t, i) => n + t.slots.filter((s) => s !== null).length - (before[i] ?? 0),
+      0,
+    );
+    return added > 0
+      ? `El clip ${clip.id} suena con la voz cruda; su cadena de entrada (${take.chain.map((s) => s.kind).join(', ')}) se copió a los inserts de su pista para que se siga oyendo igual.`
+      : `El clip ${clip.id} suena con la voz cruda (los inserts de su pista ya tenían su autotune, o no hay sitio, o su carril va al Master).`;
   }
 
   // ── Automatización ─────────────────────────────────────────────────────────
@@ -1344,6 +1480,10 @@ export class ToolExecutor {
       index,
       name: track.name,
       slots: track.slots.map((s) => (s ? s.kind : null)),
+      // Lo que se graba impreso (v3.20): el asesor no lo toca, pero lo ve.
+      ...(track.inputSlots?.some((s) => s !== null)
+        ? { inputSlots: track.inputSlots.map((s) => (s && s.enabled ? s.kind : null)) }
+        : null),
     };
   }
 
@@ -1369,6 +1509,20 @@ export class ToolExecutor {
       if (nameRe.test(ch.name) || channelKinds.includes(ch.kind)) {
         return this.trackSlots(track);
       }
+    }
+    return undefined;
+  }
+
+  /**
+   * La primera pista (no master) con un Autotune, en inserts o en la entrada: la
+   * voz aunque nadie la haya nombrado. La entrada cuenta porque es donde se pone
+   * para grabar con él (v3.20).
+   */
+  private autotuneTrack(): TrackSlots | undefined {
+    const p = this.project;
+    for (let i = 1; i < p.mixer.length; i++) {
+      const track = p.mixer[i];
+      if (track && trackEffects(track).some((e) => e.slot.kind === 'autotune')) return this.trackSlots(i);
     }
     return undefined;
   }
@@ -1402,7 +1556,8 @@ export class ToolExecutor {
       return this.trackSlots(index);
     };
 
-    const voice = explicit('voiceTrack') ?? this.findRoleTrack(/voz|vocal|vox|voice|cantad/i, ['vox']);
+    const voice =
+      explicit('voiceTrack') ?? this.findRoleTrack(/voz|vocal|vox|voice|cantad/i, ['vox']) ?? this.autotuneTrack();
     const low = explicit('lowTrack') ?? this.findRoleTrack(/808|sub|bajo|bass/i, ['sub808']);
     const beat = explicit('beatTrack') ?? this.findRoleTrack(/beat|instrumental|pista base/i, []);
 

@@ -83,6 +83,26 @@ const noteInputSchema = {
   required: ['start', 'duration'],
 } as const;
 
+/**
+ * `chain` de las tools de efectos (v3.20): los inserts suenan al reproducir; la
+ * ENTRADA (4 huecos) se aplica a la voz al grabarla y queda impresa en la toma.
+ */
+const chainSchema = {
+  type: 'string',
+  enum: ['insert', 'input'],
+  description:
+    'Cadena: "insert" (por defecto; slots 0..9, suenan al reproducir) o "input" (entrada, slots 0..3: ' +
+    'se aplican a la voz AL GRABAR y quedan impresos en la toma —p. ej. grabar con el autotune puesto—; ' +
+    'no suenan al reproducir).',
+} as const;
+
+const midiSourceSchema = {
+  type: ['string', 'null'],
+  description:
+    'Solo autotune: canal (id o nombre exacto) cuyas notas manda su modo MIDI (con el parámetro midi=1); ' +
+    'null lo quita.',
+} as const;
+
 const paramsObjectSchema = (help: string) =>
   ({
     type: 'object',
@@ -397,14 +417,17 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'add_effect',
     description:
-      'Inserta un efecto en un slot del mixer (slotIndex 0..9). kinds: ' +
+      'Inserta un efecto en un slot del mixer (slotIndex 0..9; con chain="input", en la ENTRADA 0..3, que ' +
+      'se graba impresa en las tomas). kinds: ' +
       `${EFFECT_KINDS.join(', ')}. Parámetros por kind — ${effectParamsHelp}. ` +
       'mix = dry/wet 0..1. sidechainSource (solo compressor) = índice de la pista que alimenta el detector.',
     inputSchema: {
       type: 'object',
       properties: {
         trackIndex: { type: 'integer', minimum: 0, description: 'Pista de mixer.' },
-        slotIndex: { type: 'integer', minimum: 0, maximum: 9, description: 'Slot 0..9.' },
+        slotIndex: { type: 'integer', minimum: 0, maximum: 9, description: 'Slot 0..9 (entrada: 0..3).' },
+        chain: chainSchema,
+        midiSource: midiSourceSchema,
         kind: { type: 'string', enum: EFFECT_KINDS, description: 'Tipo de efecto.' },
         params: paramsObjectSchema(''),
         mix: { type: 'number', minimum: 0, maximum: 1, description: 'Dry/wet del slot (por defecto 1).' },
@@ -420,30 +443,67 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'set_effect',
     description:
-      'Ajusta un efecto ya insertado: parámetros (merge), enabled y mix. Un solo paso de undo. ' +
+      'Ajusta un efecto ya insertado (de inserts o, con chain="input", de la entrada): parámetros (merge), ' +
+      'enabled, mix y, en el autotune, midiSource. Un solo paso de undo. ' +
       `Parámetros por kind — ${effectParamsHelp}.`,
     inputSchema: {
       type: 'object',
       properties: {
         trackIndex: { type: 'integer', minimum: 0 },
         slotIndex: { type: 'integer', minimum: 0, maximum: 9 },
+        chain: chainSchema,
         params: paramsObjectSchema(''),
         enabled: { type: 'boolean' },
         mix: { type: 'number', minimum: 0, maximum: 1 },
+        midiSource: midiSourceSchema,
       },
       required: ['trackIndex', 'slotIndex'],
     },
   },
   {
     name: 'remove_effect',
-    description: 'Quita el efecto de un slot del mixer.',
+    description: 'Quita el efecto de un slot del mixer (con chain="input", de la entrada).',
     inputSchema: {
       type: 'object',
       properties: {
         trackIndex: { type: 'integer', minimum: 0 },
         slotIndex: { type: 'integer', minimum: 0, maximum: 9 },
+        chain: chainSchema,
       },
       required: ['trackIndex', 'slotIndex'],
+    },
+  },
+  {
+    name: 'move_effect',
+    description:
+      'Pasa un efecto de una pista entre inserts y ENTRADA, al primer hueco libre de la otra cadena, en un ' +
+      'paso de undo. to="input" = grabar con él (la toma sale impresa, como se oye en el monitor: es lo que ' +
+      'se hace con el autotune para grabar la voz ya afinada); to="insert" = devolverlo a la reproducción. ' +
+      'slotIndex es el del efecto en su cadena de ORIGEN.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        trackIndex: { type: 'integer', minimum: 0 },
+        slotIndex: { type: 'integer', minimum: 0, maximum: 9 },
+        to: { type: 'string', enum: ['input', 'insert'] },
+      },
+      required: ['trackIndex', 'slotIndex', 'to'],
+    },
+  },
+  {
+    name: 'use_take',
+    description:
+      'En un clip de voz grabado con efectos de entrada (get_project lo marca como «toma impresa»), cambia ' +
+      'qué toma suena: "raw" = la voz cruda del micro (si su pista no tiene ya un autotune en inserts, se le ' +
+      'copia la cadena con la que se grabó, para que se siga oyendo igual pero editable); "printed" = la ' +
+      'impresa, tal como se oyó al grabar (los inserts no se quitan solos). Un paso de undo.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        clipId: { type: 'string', description: 'Id del clip de audio (get_project lo lista).' },
+        use: { type: 'string', enum: ['raw', 'printed'] },
+      },
+      required: ['clipId', 'use'],
     },
   },
   {

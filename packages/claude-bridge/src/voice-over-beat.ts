@@ -28,6 +28,7 @@ import {
   defaultEffectParams,
   defaultMixerTrackName,
   newId as coreNewId,
+  trackEffects,
   type Command,
   type EffectSlot,
   type Project,
@@ -106,6 +107,10 @@ function hasSources(project: Project, index: number): boolean {
 
 function isVoiceTrack(project: Project, index: number): boolean {
   if (namesOf(project, index).some((n) => VOICE_NAME.test(n))) return true;
+  // Un Autotune en la pista —en inserts o en la ENTRADA, donde se pone para
+  // grabar con él (v3.20)— dice «voz» aunque nadie le haya puesto el nombre.
+  const track = project.mixer[index];
+  if (track && trackEffects(track).some((e) => e.slot.kind === 'autotune')) return true;
   return project.channelOrder.some((id) => {
     const ch = project.channels[id];
     return ch?.mixerTrack === index && ch.kind === 'vox';

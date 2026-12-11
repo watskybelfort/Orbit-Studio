@@ -107,6 +107,13 @@ export interface TrackSlots {
   name: string;
   /** Efecto de cada slot (null = libre). Longitud = nº de slots del mixer. */
   slots: (EffectKind | null)[];
+  /**
+   * Efectos ENCENDIDOS de la cadena de entrada (v3.20), si la pista tiene: van
+   * impresos en las tomas que se graban y no suenan al reproducir. El asesor no
+   * los toca ni reserva sus huecos (son otra cadena), pero los nombra para que
+   * nadie comprima o ecualice dos veces la misma voz sin saberlo.
+   */
+  inputSlots?: (EffectKind | null)[];
 }
 
 export interface MixContext {
@@ -461,6 +468,17 @@ function buildChain(
 
   // ── Voz por delante del beat ───────────────────────────────────────────────
   if (ctx.voice) {
+    const printed = (ctx.voice.inputSlots ?? []).filter((k): k is EffectKind => k !== null);
+    if (printed.length > 0) {
+      const twice = printed.filter((k) => k === 'eq' || k === 'compressor');
+      warnings.push(
+        `La voz (pista ${ctx.voice.index}) se graba con ${printed.join(', ')} en la ENTRADA: va impreso en las ` +
+          'tomas grabadas así, y el análisis ya lo oye.' +
+          (twice.length > 0
+            ? ` La cadena propuesta añade su ${twice.join(' y ')} de inserts encima: ajústalo de oído para no procesar dos veces.`
+            : ''),
+      );
+    }
     const airBoost = has(issues, 'agudos-de-menos') ? 3 : 2;
     push(
       ctx.voice,
