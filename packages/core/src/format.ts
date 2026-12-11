@@ -8,6 +8,7 @@ import { normalizeSlicePoints } from './model/slices';
 import { normalizeProjectInputRoutes } from './model/input-routing';
 import { normalizeProjectTranscripts } from './model/lyrics';
 import { normalizeProjectVocalTune } from './model/vocal-tune';
+import { normalizeProjectPrintedTakes } from './model/printed-take';
 import { adoptProjectPools, nullPool } from './model/entity-id';
 import { findProjectProblems, keepExistingIds } from './model/project-validate';
 
@@ -183,6 +184,11 @@ export function parseProject(json: string): Project {
   // ella sola; una afinación cuyo clip no existe se poda. Va después de `clips`
   // y `samples` porque comprueba contra los dos. Ver `model/vocal-tune.ts`.
   normalizeProjectVocalTune(p);
+  // Efectos de entrada y tomas impresas (v3.20): aditivos y OPCIONALES, con el
+  // mismo trato que las afinaciones —una toma rota, o cuyo clip o cuyos samples
+  // ya no existen, se cae ella sola— y los `inputSlots` de cada pista a su
+  // longitud fija. Ver `model/printed-take.ts`.
+  normalizeProjectPrintedTakes(p);
   // Cortes del Slicer: llegan del disco sin garantías (archivo tocado a mano,
   // versión futura) y el motor los usa tal cual, así que se sanean una vez aquí.
   for (const channel of Object.values(p.channels ?? {})) {

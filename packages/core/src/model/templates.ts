@@ -71,7 +71,12 @@ function addChannels(project: Project, specs: ChannelSpec[]): Channel[] {
   });
 }
 
-/** Inserta un efecto en el primer slot libre de una pista de mixer. */
+/**
+ * Inserta un efecto en el primer slot libre de una pista de mixer. Solo inserts:
+ * ninguna plantilla graba con efectos de ENTRADA (v3.20) —eso lo decide quien
+ * graba, con «Grabar con autotune»—, así que `inputSlots` se queda ausente y el
+ * proyecto nuevo sale igual que antes.
+ */
 function insertEffect(
   project: Project,
   trackIndex: number,

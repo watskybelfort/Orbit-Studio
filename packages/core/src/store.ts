@@ -738,6 +738,11 @@ export function describeCommand(cmd: Command): string {
     case 'patchSend': return 'Ajustar send';
     case 'setSend': return 'Send';
     case 'setRoute': return 'Routing';
+    case 'setInputEffect': return cmd.slot ? 'Efecto de entrada' : 'Quitar efecto de entrada';
+    case 'patchInputEffect': return 'Efecto de entrada';
+    case 'setInputEffectParam': return `Efecto de entrada: ${cmd.key}`;
+    case 'moveEffectToInput': return 'Grabar con el efecto';
+    case 'moveInputToEffect': return 'Mover a inserts';
     case 'addInputRoute': return `Entrada "${cmd.route.name}"`;
     case 'removeInputRoute': return 'Quitar entrada';
     case 'patchInputRoute': return 'Ajustar entrada';
@@ -749,6 +754,8 @@ export function describeCommand(cmd: Command): string {
     case 'setProjectKey': return cmd.key ? 'Tonalidad del tema' : 'Quitar tonalidad';
     case 'setVocalTune': return cmd.tune ? 'Afinar al tema' : 'Quitar afinación';
     case 'patchTunedNote': return 'Editar nota de voz';
+    case 'setPrintedTake': return cmd.take ? 'Toma impresa' : 'Quitar toma impresa';
+    case 'usePrintedTake': return cmd.use === 'raw' ? 'Usar la voz cruda' : 'Usar la toma impresa';
     case 'batch': return cmd.label ?? `${cmd.commands.length} cambios`;
   }
 }

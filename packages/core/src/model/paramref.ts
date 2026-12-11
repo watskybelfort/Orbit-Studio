@@ -60,6 +60,13 @@ export function paramRefKey(ref: ParamRef): string {
   }
 }
 
+/*
+ * Los `ParamRef` de tipo `effect` apuntan SOLO a inserts (`track.slots`), nunca a
+ * los efectos de ENTRADA (`track.inputSlots`, v3.20): la entrada solo se procesa
+ * al grabar, no al reproducir, y automatizar algo que no suena en la canción no
+ * tiene sentido. Por eso nada de aquí mira `inputSlots`.
+ */
+
 /** Slot de efecto propio de un canal (o undefined si no hay). */
 function channelSlot(ref: Extract<ParamRef, { kind: 'channelFx' }>, project: Project) {
   return project.channels[ref.channelId]?.fx?.[ref.slotIndex] ?? undefined;

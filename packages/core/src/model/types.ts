@@ -439,9 +439,23 @@ export interface EffectSlot {
   sidechainSource?: number;
   /** kind === 'plugin': id del plugin JS de usuario que ocupa el slot. */
   pluginId?: string;
+  /**
+   * Canal cuyas notas manda el modo MIDI del Autotune (v3.20): con el parámetro
+   * `midi` encendido, el efecto corrige a las notas vivas de ESE canal (las del
+   * secuenciador y las del teclado en vivo) en vez de a la escala. Es un id y no
+   * un índice para que reordenar el rack no lo cambie de canal; un canal que ya
+   * no existe se ignora (el motor lo resuelve al compilar).
+   */
+  midiSource?: Id;
 }
 
 export const MIXER_SLOTS = 10;
+
+/**
+ * Huecos de la cadena de ENTRADA de una pista de mixer (v3.20, ver
+ * `MixerTrack.inputSlots` y `docs/AUTOTUNE.md` §3).
+ */
+export const INPUT_SLOTS = 4;
 
 /**
  * Dónde se toma la señal que viaja por un envío.
@@ -505,6 +519,15 @@ export interface MixerTrack {
   eqHigh: number;
   /** Slots de efectos; longitud fija MIXER_SLOTS, huecos = null. */
   slots: (EffectSlot | null)[];
+  /**
+   * Cadena de ENTRADA (v3.20, el «input FX» de Reaper): lo que va aquí se aplica a
+   * la señal del micro ANTES de grabarla —la toma sale «impresa», como se oyó en el
+   * monitor— y no se aplica al reproducir. Longitud fija `INPUT_SLOTS`, huecos =
+   * null. Ausente = sin efectos de entrada: los `.orbit` anteriores abren y graban
+   * igual. Se cambia con `setInputEffect`/`patchInputEffect`/`setInputEffectParam`
+   * y se pasa de/a los inserts con `moveEffectToInput`/`moveInputToEffect`.
+   */
+  inputSlots?: (EffectSlot | null)[];
   /** Pista a la que desemboca (null solo en el master). */
   routeTo: number | null;
   sends: Send[];
@@ -647,6 +670,24 @@ export interface VocalTune {
 /** Una toma de 10 min a 8 notas/s: muy por encima de cualquier voz real. */
 export const MAX_TUNED_NOTES = 5000;
 
+// ── Tomas impresas (grabar con los efectos de entrada) ──────────────────────
+
+/**
+ * Una toma grabada CON la cadena de entrada puesta (v3.20): el clip suena la
+ * impresa —lo que se oyó en el monitor— y se guarda la cruda para poder volver a
+ * ella (`usePrintedTake`). Vive en `Project.printedTakes`, por id de CLIP, con el
+ * mismo saneo y la misma poda que `vocalTunes` (ver `model/printed-take.ts`).
+ */
+export interface PrintedTake {
+  clipId: Id;
+  /** La toma cruda del micro, sin efectos de entrada. */
+  rawSampleId: Id;
+  /** La toma impresa (lo que se oyó en el monitor). */
+  printedSampleId: Id;
+  /** Copia de los slots de entrada activos al grabar (para devolverlos como insert). */
+  chain: EffectSlot[];
+}
+
 // ── Proyecto ─────────────────────────────────────────────────────────────────
 
 export interface TimeSig {
@@ -739,4 +780,10 @@ export interface Project {
    * cargar. Ver `model/vocal-tune.ts`.
    */
   vocalTunes?: Record<Id, VocalTune>;
+  /**
+   * Tomas grabadas con los efectos de entrada puestos, por id de CLIP (v3.20).
+   * Aditivo y opcional: un `.orbit` anterior no lo trae. Una toma cuyo clip o
+   * cuyos samples ya no existen se poda al cargar. Ver `model/printed-take.ts`.
+   */
+  printedTakes?: Record<Id, PrintedTake>;
 }

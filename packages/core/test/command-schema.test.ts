@@ -45,7 +45,7 @@ describe('018 · un tipo de comando que no existe no es un comando', () => {
     // El número viene de la unión `Command`: si mañana se añade un tipo sin fila
     // en la tabla, el COMPILADOR falla, y esta cuenta avisa de que la tabla y la
     // unión siguen de acuerdo.
-    expect(COMMAND_TYPES.size).toBe(68);
+    expect(COMMAND_TYPES.size).toBe(75);
     expect(COMMAND_TYPES.has('batch')).toBe(true);
     expect(COMMAND_TYPES.has('doesNotExist')).toBe(false);
   });
@@ -370,6 +370,11 @@ function minimos(): [string, Record<string, unknown>][] {
     ['setSend', { trackIndex: 1, target: 2, level: 0 }],
     ['patchSend', { trackIndex: 1, target: 2, patch: {} }],
     ['setRoute', { trackIndex: 1, routeTo: 0 }],
+    ['setInputEffect', { trackIndex: 1, slotIndex: 0, slot: null }],
+    ['patchInputEffect', { trackIndex: 1, slotIndex: 0, patch: {} }],
+    ['setInputEffectParam', { trackIndex: 1, slotIndex: 0, key: 'k', value: 0 }],
+    ['moveEffectToInput', { trackIndex: 1, slotIndex: 0 }],
+    ['moveInputToEffect', { trackIndex: 1, slotIndex: 0 }],
     ['addInputRoute', { route: rutaCompleta(), index: 0 }],
     ['removeInputRoute', { routeId: id() }],
     ['patchInputRoute', { routeId: id(), patch: {} }],
@@ -381,6 +386,8 @@ function minimos(): [string, Record<string, unknown>][] {
     ['setProjectKey', { key: null }],
     ['setVocalTune', { clipId: id(), tune: null }],
     ['patchTunedNote', { clipId: id(), noteId: id(), patch: {} }],
+    ['setPrintedTake', { clipId: id(), take: null }],
+    ['usePrintedTake', { clipId: id(), use: 'raw' }],
     ['batch', { commands: [] }],
   ];
 }

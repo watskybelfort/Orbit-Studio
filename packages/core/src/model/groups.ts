@@ -36,6 +36,7 @@
  */
 
 import type { Channel, ChannelGroup, Id, MixerTrack, Project } from './types';
+import { hasInputEffects } from './printed-take';
 
 /** Índice de pista válido dentro de un mixer. */
 function inRange(index: number | undefined, tracks: readonly unknown[]): boolean {
@@ -240,7 +241,9 @@ export function freeBusTrack(project: Project): number | null {
   }
   for (const bus of busTracks(project).keys()) taken.add(bus);
   project.mixer.forEach((track, i) => {
-    if (track.slots.some((s) => s !== null) || track.sends.length > 0) taken.add(i);
+    // Una pista con efectos de ENTRADA (v3.20) es la de alguien que graba: no se
+    // estrena como bus de carpeta aunque sus inserts estén vacíos.
+    if (track.slots.some((s) => s !== null) || hasInputEffects(track) || track.sends.length > 0) taken.add(i);
     if (i !== 0 && track.routeTo !== 0) taken.add(i);
     for (const target of outputsOf(project.mixer, EMPTY_ROUTING.routes, i)) {
       if (i !== 0) taken.add(target);

@@ -21,7 +21,8 @@
 import { entityProblem } from './entity-schema';
 import { nullPool } from './entity-id';
 import { KEY_ROOT_NAMES, SCALES } from './notes';
-import { AUTOTUNE_SCALES, type Clip, type EffectSlot, type Id, type Project, type ProjectKey, type ProjectKeySource, type VocalTune } from './types';
+import { printedTakeOf } from './printed-take';
+import { AUTOTUNE_SCALES, type Clip, type EffectSlot, type Id, type PrintedTake, type Project, type ProjectKey, type ProjectKeySource, type VocalTune } from './types';
 
 
 /**
@@ -118,10 +119,16 @@ export function vocalTuneOf(project: Pick<Project, 'vocalTunes'>, clipId: Id): V
 /**
  * El sample que hay que ANALIZAR para afinar un clip: el original de su afinación
  * si ya la tiene y lo que suena es su resultado (afinar lo afinado acumula
- * artefactos), o el que suena si nunca se afinó o se editó después.
+ * artefactos), o el que suena si nunca se afinó o se editó después. Y si ese
+ * sample es la toma IMPRESA de una grabación con autotune de entrada (v3.20), su
+ * cruda: la impresa ya pasó por un afinador, y afinarla otra vez acumula sus
+ * artefactos igual que afinar lo afinado.
  */
-export function tuneSourceSampleId(project: Pick<Project, 'vocalTunes'>, clip: Pick<Clip, 'id' | 'sampleId'>): Id | undefined {
-  return tuneSourceOf(vocalTuneOf(project, clip.id), clip);
+export function tuneSourceSampleId(
+  project: Pick<Project, 'vocalTunes' | 'printedTakes'>,
+  clip: Pick<Clip, 'id' | 'sampleId'>,
+): Id | undefined {
+  return tuneSourceOf(vocalTuneOf(project, clip.id), clip, printedTakeOf(project, clip.id));
 }
 
 /**
@@ -134,9 +141,16 @@ export function tuneSourceSampleId(project: Pick<Project, 'vocalTunes'>, clip: P
 export function tuneSourceOf(
   tune: Pick<VocalTune, 'sourceSampleId' | 'resultSampleId'> | null | undefined,
   clip: Pick<Clip, 'sampleId'>,
+  take?: Pick<PrintedTake, 'rawSampleId' | 'printedSampleId'> | null,
 ): Id | undefined {
-  if (tune && tune.resultSampleId !== undefined && tune.resultSampleId === clip.sampleId) return tune.sourceSampleId;
-  return clip.sampleId;
+  const source =
+    tune && tune.resultSampleId !== undefined && tune.resultSampleId === clip.sampleId
+      ? tune.sourceSampleId
+      : clip.sampleId;
+  // Lo que se iba a analizar es la impresa (suena ella, o una afinación vieja
+  // partió de ella): se analiza la cruda de esa misma toma.
+  if (take && source !== undefined && source === take.printedSampleId) return take.rawSampleId;
+  return source;
 }
 
 /**

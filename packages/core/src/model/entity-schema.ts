@@ -34,6 +34,7 @@
 
 import { esUnset } from './unset';
 import {
+  INPUT_SLOTS,
   MAX_TRANSCRIPT_TAG_CHARS,
   MAX_TRANSCRIPT_WORD_CHARS,
   MAX_TRANSCRIPT_WORDS,
@@ -61,7 +62,7 @@ export type Entidad =
   | 'section' | 'lfo' | 'inputRoute' | 'sample' | 'channelGroup' | 'note'
   | 'mixerTrack' | 'slot' | 'send' | 'timeSig' | 'meta' | 'paramRef' | 'automationPoint'
   | 'transcript' | 'transcriptWord'
-  | 'projectKey' | 'vocalTune' | 'tunedNote';
+  | 'projectKey' | 'vocalTune' | 'tunedNote' | 'printedTake';
 
 export interface Tabla {
   /** Campos sin `?` en `types.ts`: si faltan, el motor lee `undefined`. */
@@ -79,13 +80,14 @@ export interface Tabla {
  *
  * - `mixerTrack.slots` y `mixerTrack.sends`: la lista de inserts es de longitud
  *   fija y los envíos tienen guardia de ciclos (`setSend`/`setRoute`). Un patch
- *   reemplazaba el array entero y se saltaba las dos.
+ *   reemplazaba el array entero y se saltaba las dos. `inputSlots` (v3.20) por
+ *   lo mismo que `slots`: tiene sus comandos (`setInputEffect`…) y longitud fija.
  * - `pattern.notes`: reemplaza el mapa de notas sin `assertIdsNuevos`, con ids
  *   repetidos que el inverso no puede deshacer; para eso están `addNotes`,
  *   `removeNotes` y `patchNotes`.
  */
 export const NO_PARCEABLES: Partial<Record<Entidad, readonly string[]>> = {
-  mixerTrack: ['slots', 'sends'],
+  mixerTrack: ['slots', 'sends', 'inputSlots'],
   pattern: ['notes'],
 };
 
@@ -182,11 +184,13 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
     // null en un insert, el audio se pierde entero.
     opcional: {
       eqLow: 'num', eqMid: 'num', eqHigh: 'num', routeTo: 'num|null', sends: 'lista:send',
+      // Cadena de entrada (v3.20): aditiva, ausente = sin efectos de entrada.
+      inputSlots: 'lista:ent:slot|null',
     },
   },
   slot: {
     obligatorio: { id: 'id', kind: 'str', enabled: 'bool', mix: 'num', params: 'mapa:num' },
-    opcional: { sidechainSource: 'num', pluginId: 'str' },
+    opcional: { sidechainSource: 'num', pluginId: 'str', midiSource: 'id' },
   },
   send: {
     obligatorio: { target: 'num', level: 'num' },
@@ -241,6 +245,14 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
   tunedNote: {
     obligatorio: { id: 'id', start: 'num', end: 'num', detectedCents: 'num', targetKey: 'num' },
     opcional: { bypass: 'bool', locked: 'bool' },
+  },
+  /**
+   * Toma grabada con la cadena de entrada (v3.20). `chain` es la copia de los
+   * slots de entrada que estaban activos: entidades completas, sin huecos, y como
+   * mucho `INPUT_SLOTS` (`printedTakeProblem`).
+   */
+  printedTake: {
+    obligatorio: { clipId: 'id', rawSampleId: 'id', printedSampleId: 'id', chain: 'lista:ent:slot' },
   },
   // `ParamRef` es una unión de seis formas: todas llevan `kind` y `param` (cadenas);
   // las que apuntan a algo llevan además su id o su índice.
@@ -479,7 +491,24 @@ const EXTRAS: Record<string, (valor: Record<string, unknown>, ruta: string) => P
   projectKey: projectKeyProblem,
   vocalTune: vocalTuneProblem,
   tunedNote: tunedNoteProblem,
+  printedTake: printedTakeProblem,
 };
+
+/**
+ * La cadena de una toma impresa sale de los slots de entrada, así que no puede
+ * tener más que ellos; y las dos tomas tienen que ser samples DISTINTOS: con el
+ * mismo id, «usar la cruda» y «usar la impresa» serían el mismo botón y la poda
+ * no sabría cuál de las dos se fue.
+ */
+function printedTakeProblem(valor: Record<string, unknown>, ruta: string): Problema | null {
+  if ((valor.chain as unknown[]).length > INPUT_SLOTS) {
+    return { field: `${ruta}.chain`, expected: `como mucho ${INPUT_SLOTS} efectos` };
+  }
+  if (valor.rawSampleId === valor.printedSampleId) {
+    return { field: `${ruta}.printedSampleId`, expected: 'un sample distinto de rawSampleId' };
+  }
+  return null;
+}
 
 /**
  * Tonalidad: la tónica es una CLASE de altura entera y la escala tiene que ser

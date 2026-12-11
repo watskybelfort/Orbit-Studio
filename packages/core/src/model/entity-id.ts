@@ -167,6 +167,8 @@ export const PROJECT_POOLS = [
   'transcripts',
   // Afinaciones de voz, por id de CLIP (v3.19). Aditivo y opcional.
   'vocalTunes',
+  // Tomas impresas, por id de CLIP (v3.20). Aditivo y opcional, como el anterior.
+  'printedTakes',
 ] as const;
 
 /** Los pools de un proyecto ya construido, sin prototipo y sin ids reservados. */

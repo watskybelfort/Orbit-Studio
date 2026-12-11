@@ -102,6 +102,14 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   setSend: { trackIndex: 'num', target: 'num', level: 'num|null', send: '?ent:send' },
   patchSend: { trackIndex: 'num', target: 'num', patch: 'patch:send' },
   setRoute: { trackIndex: 'num', routeTo: 'num|null' },
+  // Efectos de entrada (v3.20)
+  setInputEffect: { trackIndex: 'num', slotIndex: 'num', slot: 'ent:slot|null', dropInputs: '?bool' },
+  patchInputEffect: { trackIndex: 'num', slotIndex: 'num', patch: 'patch:slot' },
+  setInputEffectParam: {
+    trackIndex: 'num', slotIndex: 'num', key: 'str', value: 'num', dropKey: '?bool',
+  },
+  moveEffectToInput: { trackIndex: 'num', slotIndex: 'num' },
+  moveInputToEffect: { trackIndex: 'num', slotIndex: 'num' },
   // Enrutado de entrada
   addInputRoute: { route: 'ent:inputRoute', index: '?num' },
   removeInputRoute: { routeId: 'id' },
@@ -117,6 +125,9 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   setProjectKey: { key: 'ent:projectKey|null' },
   setVocalTune: { clipId: 'id', tune: 'ent:vocalTune|null' },
   patchTunedNote: { clipId: 'id', noteId: 'id', patch: 'patch:tunedNote' },
+  // Tomas impresas (v3.20). `use` es 'raw' | 'printed': lo mira el bus.
+  setPrintedTake: { clipId: 'id', take: 'ent:printedTake|null' },
+  usePrintedTake: { clipId: 'id', use: 'str' },
   // Lote (un solo paso de undo)
   batch: { label: '?str', commands: 'comandos' },
 };

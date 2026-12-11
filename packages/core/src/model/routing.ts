@@ -18,6 +18,7 @@
 import type { Id, MixerTrack, Project } from './types';
 import { resolveSend, type ResolvedSend } from './sends';
 import { busOfChannel, busTracks, resolveGroupBuses } from './groups';
+import { hasInputEffects } from './printed-take';
 
 /** Cómo llega la señal de un nodo a otro. */
 export type RoutingEdgeKind =
@@ -223,6 +224,9 @@ export function usedTracks(project: Project): number[] {
     const tocada =
       track.sends.length > 0 ||
       track.slots.some((slot) => slot !== null) ||
+      // La entrada (v3.20) también es «tocada»: esconder del mixer la pista donde
+      // se acaba de poner el Autotune para grabar sería esconder justo esa.
+      hasInputEffects(track) ||
       (i !== 0 && routeTo !== 0);
     if (tocada) {
       used.add(i);

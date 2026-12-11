@@ -55,6 +55,7 @@ const POOL_A_ENTIDAD: Record<string, Entidad> = {
   samples: 'sample',
   transcripts: 'transcript',
   vocalTunes: 'vocalTune',
+  printedTakes: 'printedTake',
 };
 
 /**
@@ -64,7 +65,7 @@ const POOL_A_ENTIDAD: Record<string, Entidad> = {
  * abrir la canción entera: se cae esa transcripción, no el proyecto. El pool en sí
  * sí se exige que sea un mapa, como todos.
  */
-const POOLS_SANEADOS: ReadonlySet<string> = new Set(['transcripts', 'vocalTunes']);
+const POOLS_SANEADOS: ReadonlySet<string> = new Set(['transcripts', 'vocalTunes', 'printedTakes']);
 
 /** Listas de orden que el motor recorre por posición. */
 const ORDER_FIELDS = [

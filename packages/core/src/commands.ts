@@ -20,6 +20,7 @@ import type {
   Note,
   Pattern,
   PlaylistTrack,
+  PrintedTake,
   Project,
   ProjectKey,
   ProjectMeta,
@@ -30,7 +31,7 @@ import type {
   TunedNote,
   VocalTune,
 } from './model/types';
-import { CHANNEL_SLOTS, MIXER_SLOTS } from './model/types';
+import { CHANNEL_SLOTS, INPUT_SLOTS, MIXER_SLOTS } from './model/types';
 import type { InputRoute } from './model/input-routing';
 import { MAX_INPUT_ROUTES } from './model/input-routing';
 import { wouldLoop } from './model/routing';
@@ -40,6 +41,7 @@ import { entityProblem } from './model/entity-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
 import { autotuneFollowsKey, autotuneKeyParams } from './model/vocal-tune';
+import { firstFreeSlot, normalizeInputSlots, printedTakeOf, trackEffects } from './model/printed-take';
 
 // ── Tipos de comando ─────────────────────────────────────────────────────────
 
@@ -194,14 +196,14 @@ export type Command =
   | {
       type: 'patchMixerTrack';
       trackIndex: number;
-      patch: Partial<Omit<MixerTrack, 'id' | 'slots' | 'sends'>>;
+      patch: Partial<Omit<MixerTrack, 'id' | 'slots' | 'sends' | 'inputSlots'>>;
     }
   | { type: 'setEffect'; trackIndex: number; slotIndex: number; slot: EffectSlot | null }
   | {
       type: 'patchEffect';
       trackIndex: number;
       slotIndex: number;
-      patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'sidechainSource'>>;
+      patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'sidechainSource' | 'midiSource'>>;
     }
   | {
       type: 'setEffectParam';
@@ -237,6 +239,41 @@ export type Command =
       patch: Partial<Omit<Send, 'target'>>;
     }
   | { type: 'setRoute'; trackIndex: number; routeTo: number | null }
+  /*
+   * Efectos de ENTRADA de una pista (v3.20, `MixerTrack.inputSlots`): lo que se
+   * graba impreso. Misma forma que sus gemelos de inserts (`setEffect`,
+   * `patchEffect`, `setEffectParam`) con `INPUT_SLOTS` huecos. Los `move*` pasan
+   * un efecto de una cadena al primer hueco libre de la otra en UN paso de undo,
+   * conservando su id (es el mismo efecto, cambiado de sitio).
+   */
+  | {
+      type: 'setInputEffect';
+      trackIndex: number;
+      slotIndex: number;
+      slot: EffectSlot | null;
+      /**
+       * Solo lo usa el INVERSO: la pista no traía `inputSlots` y, si al deshacer
+       * la cadena queda entera a nulls, se le quita el campo (como `dropFx`).
+       */
+      dropInputs?: boolean;
+    }
+  | {
+      type: 'patchInputEffect';
+      trackIndex: number;
+      slotIndex: number;
+      patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'params' | 'midiSource'>>;
+    }
+  | {
+      type: 'setInputEffectParam';
+      trackIndex: number;
+      slotIndex: number;
+      key: string;
+      value: number;
+      /** Igual que en `setEffectParam`: el inverso borra si la clave no estaba. */
+      dropKey?: boolean;
+    }
+  | { type: 'moveEffectToInput'; trackIndex: number; slotIndex: number }
+  | { type: 'moveInputToEffect'; trackIndex: number; slotIndex: number }
   /*
    * Enrutado de entrada (v3.5): qué canal físico de la interfaz entra en qué
    * pista. Van de una en una y no en lote (como los marcadores, no como los
@@ -278,6 +315,16 @@ export type Command =
   | { type: 'setProjectKey'; key: ProjectKey | null }
   | { type: 'setVocalTune'; clipId: Id; tune: VocalTune | null }
   | { type: 'patchTunedNote'; clipId: Id; noteId: Id; patch: Partial<Omit<TunedNote, 'id'>> }
+  /*
+   * Tomas impresas (v3.20). `setPrintedTake` registra (o quita, con `null`) la
+   * toma cruda de un clip grabado con efectos de entrada; el grabador lo manda en
+   * el mismo lote que el clip. `usePrintedTake` cambia qué toma suena: `raw` pone
+   * la cruda y, si la pista del clip no tiene ya un Autotune en inserts, le copia
+   * la cadena grabada a sus primeros huecos libres (para seguir oyéndola afinada,
+   * ahora reproducida); `printed` vuelve a la impresa y no quita inserts.
+   */
+  | { type: 'setPrintedTake'; clipId: Id; take: PrintedTake | null }
+  | { type: 'usePrintedTake'; clipId: Id; use: 'raw' | 'printed' }
   // Lote (un solo paso de undo)
   | { type: 'batch'; label?: string; commands: Command[] };
 
@@ -530,18 +577,97 @@ function takeClipTunes(project: Project, clipIds: Iterable<Id>): VocalTune[] {
   return tunes;
 }
 
+/** Pool de tomas impresas, creándolo (sin prototipo) si el proyecto no lo trae. */
+function printedTakesOf(project: Project): Record<Id, PrintedTake> {
+  return (project.printedTakes ??= nullPool());
+}
+
 /**
- * El inverso de un borrado de clips con sus afinaciones: primero lo que
- * devuelve los clips, después cada `setVocalTune` (exige su clip). Sin
- * afinaciones, el inverso de siempre, byte a byte.
+ * Lo mismo que `takeClipTunes` para las tomas impresas: la toma es del clip (vive
+ * en su clave) y sin él no hay nada que conmutar. Se va con el clip y el inverso
+ * la devuelve en el mismo paso de undo.
  */
-function withRestoredTunes(inverse: Command, tunes: VocalTune[], label: string): Command {
-  if (tunes.length === 0) return inverse;
+function takeClipPrints(project: Project, clipIds: Iterable<Id>): PrintedTake[] {
+  const pool = project.printedTakes;
+  if (!pool) return [];
+  const takes: PrintedTake[] = [];
+  for (const id of clipIds) {
+    const take = pool[id];
+    if (take !== undefined) {
+      takes.push(take);
+      delete pool[id];
+    }
+  }
+  if (Object.keys(pool).length === 0) delete project.printedTakes;
+  return takes;
+}
+
+/**
+ * El inverso de un borrado de clips con lo que dependía de ellos: primero lo que
+ * devuelve los clips, después cada `setVocalTune` y cada `setPrintedTake` (los dos
+ * exigen su clip). Sin dependientes, el inverso de siempre, byte a byte.
+ */
+function withRestoredTunes(
+  inverse: Command,
+  tunes: VocalTune[],
+  label: string,
+  takes: PrintedTake[] = [],
+): Command {
+  if (tunes.length === 0 && takes.length === 0) return inverse;
   return {
     type: 'batch',
     label,
-    commands: [inverse, ...tunes.map((tune): Command => ({ type: 'setVocalTune', clipId: tune.clipId, tune }))],
+    commands: [
+      inverse,
+      ...tunes.map((tune): Command => ({ type: 'setVocalTune', clipId: tune.clipId, tune })),
+      ...takes.map((take): Command => ({ type: 'setPrintedTake', clipId: take.clipId, take })),
+    ],
   };
+}
+
+/**
+ * Los `setEffect` que devuelven a los inserts de la pista de un clip la cadena
+ * con la que se grabó su toma impresa (`usePrintedTake` con `raw`).
+ *
+ * - Pista del clip = la pista de mixer de su carril de playlist. Si el carril va
+ *   al Master (o no tiene pista) no se copia nada: un Autotune en el Master
+ *   afinaría el beat entero, no la voz.
+ * - Si los inserts ya tienen un Autotune, nada: la voz cruda ya suena afinada.
+ * - Ids DETERMINISTAS (`<id del slot>@<id del clip>`), no `newId()`: este comando
+ *   se reproduce en cada cliente de la sala y en cada redo, y un id aleatorio
+ *   haría que cada uno tuviera un efecto distinto. Si esa copia ya está en la
+ *   pista (se volvió a la cruda otra vez), no se duplica; si el id está en OTRA
+ *   pista (el carril cambió de pista), se le añade un sufijo.
+ * - Los que no caben (inserts llenos) se quedan fuera, en orden.
+ */
+function chainToInserts(project: Project, clip: Clip, take: PrintedTake): Command[] {
+  const lane = project.playlistTracks[clip.playlistTrackId];
+  const trackIndex = lane?.mixerTrack ?? 0;
+  if (!Number.isInteger(trackIndex) || trackIndex <= 0) return [];
+  const track = project.mixer[trackIndex];
+  if (!track) return [];
+  if (track.slots.some((s) => s?.kind === 'autotune')) return [];
+  const inTrack = new Set(trackEffects(track).map((e) => e.slot.id));
+  const anywhere = new Set(project.mixer.flatMap((t) => trackEffects(t).map((e) => e.slot.id)));
+  const taken = track.slots.map((s) => s !== null);
+  const out: Command[] = [];
+  for (const slot of take.chain) {
+    const base = `${slot.id}@${clip.id}`;
+    if (inTrack.has(base)) continue;
+    let id = base;
+    for (let n = 2; anywhere.has(id); n++) id = `${base}#${n}`;
+    const at = taken.indexOf(false);
+    if (at < 0) break;
+    taken[at] = true;
+    anywhere.add(id);
+    out.push({
+      type: 'setEffect',
+      trackIndex,
+      slotIndex: at,
+      slot: { ...slot, id, params: { ...slot.params } },
+    });
+  }
+  return out;
 }
 
 // ── applyCommand ─────────────────────────────────────────────────────────────
@@ -965,12 +1091,15 @@ export function applyCommand(project: Project, cmd: Command): Command {
       // suelta aquí, y el inverso lo recuerda para que deshacer lo enganche otra vez.
       const prompter = project.prompterTrackId === cmd.trackId;
       if (prompter) delete project.prompterTrackId;
-      // Borrar la pista Voz se lleva sus tomas y, con ellas, sus afinaciones.
+      // Borrar la pista Voz se lleva sus tomas y, con ellas, sus afinaciones y
+      // sus tomas impresas.
       const tunes = takeClipTunes(project, clips.map((c) => c.id));
+      const takes = takeClipPrints(project, clips.map((c) => c.id));
       return withRestoredTunes(
         { type: 'restorePlaylistTrack', track, clips, ...(prompter ? { prompter } : null) },
         tunes,
         'Restaurar pista',
+        takes,
       );
     }
     case 'restorePlaylistTrack': {
@@ -1005,9 +1134,11 @@ export function applyCommand(project: Project, cmd: Command): Command {
           delete project.clips[id];
         }
       }
-      // La afinación se va con su clip y vuelve en el MISMO paso de undo.
+      // La afinación y la toma impresa se van con su clip y vuelven en el MISMO
+      // paso de undo.
       const tunes = takeClipTunes(project, removed.map((c) => c.id));
-      return withRestoredTunes({ type: 'restoreClips', clips: removed }, tunes, 'Restaurar clips');
+      const takes = takeClipPrints(project, removed.map((c) => c.id));
+      return withRestoredTunes({ type: 'restoreClips', clips: removed }, tunes, 'Restaurar clips', takes);
     }
     case 'restoreClips': {
       assertIdsNuevos(project.clips, cmd.clips, 'clip');
@@ -1082,6 +1213,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
         project.activeArrangementId = project.arrangementOrder[0] ?? project.activeArrangementId;
       }
       const tunes = takeClipTunes(project, clips.map((c) => c.id));
+      const takes = takeClipPrints(project, clips.map((c) => c.id));
       return withRestoredTunes(
         {
           type: 'restoreArrangement',
@@ -1095,6 +1227,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
         },
         tunes,
         'Restaurar arrangement',
+        takes,
       );
     }
     case 'restoreArrangement': {
@@ -1376,6 +1509,113 @@ export function applyCommand(project: Project, cmd: Command): Command {
       return inverse;
     }
 
+    // Efectos de entrada (v3.20)
+    case 'setInputEffect': {
+      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
+      const slotIndex = slotIn(cmd.slotIndex, INPUT_SLOTS, 'entrada');
+      const hadInputs = track.inputSlots !== undefined;
+      const old = track.inputSlots?.[slotIndex] ?? null;
+      if (cmd.dropInputs) {
+        // Inverso del primer efecto de entrada de una pista que no tenía: si la
+        // cadena queda entera a nulls se quita el campo, y la pista vuelve a estar
+        // como en un .orbit anterior (mismo trato que `dropFx` en los canales).
+        if (track.inputSlots) {
+          track.inputSlots[slotIndex] = null;
+          if (track.inputSlots.every((s) => s === null)) delete track.inputSlots;
+        }
+      } else {
+        // Se materializa (a longitud fija) solo cuando alguien escribe en ella.
+        if (!track.inputSlots || track.inputSlots.length !== INPUT_SLOTS) {
+          track.inputSlots = normalizeInputSlots(track.inputSlots ?? []);
+        }
+        track.inputSlots[slotIndex] = cmd.slot;
+      }
+      return {
+        type: 'setInputEffect',
+        trackIndex: cmd.trackIndex,
+        slotIndex,
+        slot: old,
+        ...(hadInputs ? null : { dropInputs: true }),
+      };
+    }
+    case 'patchInputEffect': {
+      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
+      // Acceso directo: si el slot no existe, falla ANTES de materializar nada.
+      const slot = must(
+        track.inputSlots?.[cmd.slotIndex] ?? undefined,
+        `slot de entrada ${cmd.slotIndex} de la pista ${cmd.trackIndex}`,
+      );
+      const inverse: Command = {
+        type: 'patchInputEffect',
+        trackIndex: cmd.trackIndex,
+        slotIndex: cmd.slotIndex,
+        patch: pickOld(slot, cmd.patch),
+      };
+      // `params` se REEMPLAZA entero (copia: el comando viaja por la sala y su
+      // objeto no puede quedar compartido con el proyecto).
+      applyPatch(slot, cmd.patch.params ? { ...cmd.patch, params: { ...cmd.patch.params } } : cmd.patch);
+      return inverse;
+    }
+    case 'setInputEffectParam': {
+      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
+      const slot = must(
+        track.inputSlots?.[cmd.slotIndex] ?? undefined,
+        `slot de entrada ${cmd.slotIndex} de la pista ${cmd.trackIndex}`,
+      );
+      const params = slot.params;
+      const had = Object.hasOwn(params, cmd.key);
+      const inverse: Command = {
+        type: 'setInputEffectParam',
+        trackIndex: cmd.trackIndex,
+        slotIndex: cmd.slotIndex,
+        key: cmd.key,
+        value: had ? params[cmd.key]! : 0,
+        ...(had ? null : { dropKey: true }),
+      };
+      if (cmd.dropKey) delete params[cmd.key];
+      else params[cmd.key] = cmd.value;
+      return inverse;
+    }
+    case 'moveEffectToInput': {
+      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
+      const from = slotIn(cmd.slotIndex, MIXER_SLOTS, 'mixer');
+      const slot = must(track.slots[from] ?? undefined, `slot ${from} de la pista ${cmd.trackIndex}`);
+      const to = firstFreeSlot(track.inputSlots, INPUT_SLOTS);
+      if (to < 0) {
+        throw new Error(`La entrada de la pista ${cmd.trackIndex} está llena (${INPUT_SLOTS} efectos)`);
+      }
+      // Como lote: el inverso es el de sus dos pasos, y devuelve el efecto a SU
+      // hueco de inserts (no al primero libre) y la entrada a como estaba.
+      return applyCommand(project, {
+        type: 'batch',
+        label: 'Grabar con el efecto',
+        commands: [
+          { type: 'setEffect', trackIndex: cmd.trackIndex, slotIndex: from, slot: null },
+          { type: 'setInputEffect', trackIndex: cmd.trackIndex, slotIndex: to, slot },
+        ],
+      });
+    }
+    case 'moveInputToEffect': {
+      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
+      const from = slotIn(cmd.slotIndex, INPUT_SLOTS, 'entrada');
+      const slot = must(
+        track.inputSlots?.[from] ?? undefined,
+        `slot de entrada ${from} de la pista ${cmd.trackIndex}`,
+      );
+      const to = firstFreeSlot(track.slots, MIXER_SLOTS);
+      if (to < 0) {
+        throw new Error(`Los inserts de la pista ${cmd.trackIndex} están llenos (${MIXER_SLOTS} efectos)`);
+      }
+      return applyCommand(project, {
+        type: 'batch',
+        label: 'Mover a inserts',
+        commands: [
+          { type: 'setInputEffect', trackIndex: cmd.trackIndex, slotIndex: from, slot: null },
+          { type: 'setEffect', trackIndex: cmd.trackIndex, slotIndex: to, slot },
+        ],
+      });
+    }
+
     // Samples
     // Enrutado de entrada
     case 'addInputRoute': {
@@ -1469,11 +1709,29 @@ export function applyCommand(project: Project, cmd: Command): Command {
         }
         if (Object.keys(pool).length === 0) delete project.vocalTunes;
       }
-      if (touched.length === 0) return reregister;
+      // Las tomas impresas que lo nombran (como cruda o como impresa) se van
+      // enteras: sin una de las dos ya no hay entre qué conmutar, y la poda al
+      // abrir la tiraría igual. El inverso la devuelve tras registrar el sample.
+      const prints: PrintedTake[] = [];
+      const printPool = project.printedTakes;
+      if (printPool) {
+        for (const [clipId, take] of Object.entries(printPool)) {
+          if (take.rawSampleId === cmd.sampleId || take.printedSampleId === cmd.sampleId) {
+            prints.push(take);
+            delete printPool[clipId];
+          }
+        }
+        if (Object.keys(printPool).length === 0) delete project.printedTakes;
+      }
+      if (touched.length === 0 && prints.length === 0) return reregister;
       return {
         type: 'batch',
         label: 'Quitar sample',
-        commands: [reregister, ...touched.map((tune): Command => ({ type: 'setVocalTune', clipId: tune.clipId, tune }))],
+        commands: [
+          reregister,
+          ...touched.map((tune): Command => ({ type: 'setVocalTune', clipId: tune.clipId, tune })),
+          ...prints.map((take): Command => ({ type: 'setPrintedTake', clipId: take.clipId, take })),
+        ],
       };
     }
     case 'patchSample': {
@@ -1526,15 +1784,18 @@ export function applyCommand(project: Project, cmd: Command): Command {
       const restore: Command[] = [];
       const follow: EffectSlot[] = [];
       project.mixer.forEach((track, trackIndex) => {
-        track.slots.forEach((slot, slotIndex) => {
-          if (!slot || slot.kind !== 'autotune') return;
+        // Inserts Y entrada (v3.20): el Autotune que se movió a la entrada para
+        // grabar con él sigue la tonalidad igual que cuando era un insert —es la
+        // voz que se va a quedar impresa en la toma—.
+        for (const { chain, slotIndex, slot } of trackEffects(track)) {
+          if (slot.kind !== 'autotune') continue;
           // `scale` antes que `root`: rehacer aplica estos inversos al revés, y
           // una perilla que no estaba vuelve a entrar en el mismo orden que la
           // puso la ida (root, scale) — si no, el .orbit no sale byte a byte.
           for (const key of ['scale', 'root'] as const) {
             const had = Object.hasOwn(slot.params, key);
             restore.push({
-              type: 'setEffectParam',
+              type: chain === 'input' ? 'setInputEffectParam' : 'setEffectParam',
               trackIndex,
               slotIndex,
               key,
@@ -1543,7 +1804,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
             });
           }
           if (autotuneFollowsKey(slot, previous)) follow.push(slot);
-        });
+        }
       });
       // `null` QUITA el campo: ausente es «sin tonalidad», como en los .orbit de
       // antes, y poner y deshacer deja el archivo byte a byte como estaba.
@@ -1598,6 +1859,46 @@ export function applyCommand(project: Project, cmd: Command): Command {
       };
       applyPatch(note, cmd.patch);
       return inverse;
+    }
+
+    // Tomas impresas (v3.20)
+    case 'setPrintedTake': {
+      if (cmd.take !== null) {
+        // Mismo trato que `setVocalTune`: la toma vive en la clave de su clip y
+        // dice de qué clip es; sin clip o sin cualquiera de sus dos samples no hay
+        // entre qué conmutar (y la poda al abrir la tiraría).
+        if (cmd.take.clipId !== cmd.clipId) {
+          throw new Error(`La toma impresa es del clip ${cmd.take.clipId}, no del ${cmd.clipId}`);
+        }
+        must(project.clips[cmd.clipId], `clip ${cmd.clipId}`);
+        must(project.samples[cmd.take.rawSampleId], `sample ${cmd.take.rawSampleId}`);
+        must(project.samples[cmd.take.printedSampleId], `sample ${cmd.take.printedSampleId}`);
+      }
+      const pool = printedTakesOf(project);
+      const old = pool[cmd.clipId] ?? null;
+      if (cmd.take === null) delete pool[cmd.clipId];
+      else pool[cmd.clipId] = cmd.take;
+      // Pool vacío = sin campo: un proyecto que nunca grabó impreso se guarda igual.
+      if (Object.keys(pool).length === 0) delete project.printedTakes;
+      return { type: 'setPrintedTake', clipId: cmd.clipId, take: old };
+    }
+    case 'usePrintedTake': {
+      if (cmd.use !== 'raw' && cmd.use !== 'printed') {
+        throw new Error(`usePrintedTake: "use" debe ser "raw" o "printed", no ${JSON.stringify(cmd.use)}`);
+      }
+      const take = must(printedTakeOf(project, cmd.clipId), `toma impresa del clip ${cmd.clipId}`);
+      const clip = must(project.clips[cmd.clipId], `clip ${cmd.clipId}`);
+      const sampleId = cmd.use === 'raw' ? take.rawSampleId : take.printedSampleId;
+      must(project.samples[sampleId], `sample ${sampleId}`);
+      const commands: Command[] = [{ type: 'patchClips', patches: [{ id: clip.id, sampleId }] }];
+      if (cmd.use === 'raw') commands.push(...chainToInserts(project, clip, take));
+      // Un lote: cambiar de toma y devolver la cadena a inserts es UN paso de undo,
+      // y el inverso quita exactamente los inserts que puso.
+      return applyCommand(project, {
+        type: 'batch',
+        label: cmd.use === 'raw' ? 'Usar la voz cruda' : 'Usar la toma impresa',
+        commands,
+      });
     }
 
     // Lote

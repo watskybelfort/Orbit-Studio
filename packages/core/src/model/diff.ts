@@ -16,6 +16,7 @@
 
 import { gainToDb } from './notes';
 import type { Id, Note, Project } from './types';
+import { trackEffects } from './printed-take';
 
 /** Cambio en las notas de un canal dentro de un patrón. */
 export interface NoteDiff {
@@ -151,9 +152,11 @@ function diffMixer(before: Project, after: Project): MixerDiff[] {
     if (Math.abs(a.pan - b.pan) > PAN_EPSILON) entry.pan = [a.pan, b.pan];
 
     // Los efectos se casan por id de slot: mover uno de ranura no es ni
-    // añadirlo ni quitarlo, y decir lo contrario sería mentir.
-    const idsA = new Map(a.slots.filter((s) => s !== null).map((s) => [s!.id, s!.kind]));
-    const idsB = new Map(b.slots.filter((s) => s !== null).map((s) => [s!.id, s!.kind]));
+    // añadirlo ni quitarlo, y decir lo contrario sería mentir. Inserts Y entrada
+    // (v3.20) en el mismo saco: pasar el Autotune a la entrada para grabar con él
+    // conserva su id, así que tampoco es «quitar un autotune».
+    const idsA = new Map(trackEffects(a).map((e) => [e.slot.id, e.slot.kind]));
+    const idsB = new Map(trackEffects(b).map((e) => [e.slot.id, e.slot.kind]));
     for (const [id, kind] of idsB) if (!idsA.has(id)) entry.effectsAdded.push(kind);
     for (const [id, kind] of idsA) if (!idsB.has(id)) entry.effectsRemoved.push(kind);
 
