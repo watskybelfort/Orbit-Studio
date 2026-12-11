@@ -89,6 +89,12 @@ export interface CompiledEffect {
   sidechainSource?: number;
   /** kind === 'plugin': id del plugin JS registrado en el kernel. */
   pluginId?: string;
+  /**
+   * Modo MIDI del Autotune (v3.20): ÍNDICE del canal cuyas notas vivas manda
+   * el kernel por `setTargetNotes` (el compilador resuelve el id). Ausente =
+   * sin fuente, o el canal ya no existe.
+   */
+  midiSource?: number;
 }
 
 export interface CompiledMixerTrack {
@@ -109,6 +115,12 @@ export interface CompiledMixerTrack {
    */
   keyOnly?: boolean;
   slots: (CompiledEffect | null)[];
+  /**
+   * Efectos de ENTRADA (v3.20, `docs/AUTOTUNE.md` §3.2): se aplican a la voz
+   * que entra en vivo por esta pista, ANTES de grabarla y antes de sus
+   * inserts. Reproducir y renderizar los ignoran. Ausente = sin entrada.
+   */
+  inputSlots?: (CompiledEffect | null)[];
   routeTo: number | null;
   /**
    * Envíos ya resueltos por el compilador: el kernel no adivina valores por
@@ -266,13 +278,37 @@ export interface CompiledInputRoute {
   monitor: boolean;
 }
 
-/** Audio en crudo de UNA ruta desde el frame anterior. */
+/** Audio de UNA ruta desde el frame anterior: en crudo y, si la hay, impreso. */
 export interface InputCaptureChunk {
   /** Índice de la ruta dentro del último `setInputRoutes`. */
   routeIndex: number;
+  /** El micro tal cual: antes de la ganancia y de la cadena de entrada. */
   left: Float32Array;
   right: Float32Array;
+  /**
+   * La toma IMPRESA (v3.20): después de la ganancia y de la cadena de entrada
+   * de la pista de la ruta, o sea lo que se oye en el monitor antes de los
+   * inserts. Mismo tamaño que `left`/`right`. Solo viaja si la pista tiene
+   * algún efecto de entrada ENCENDIDO; si no, la impresa sería la cruda.
+   *
+   * Va RETRASADA `inputLatency` muestras respecto a la cruda: quien la guarda
+   * descarta esas primeras muestras para alinearla (`docs/AUTOTUNE.md` §3.3).
+   */
+  printedL?: Float32Array;
+  printedR?: Float32Array;
+  /**
+   * Retardo de la cadena de entrada en muestras: suma de `latency` de los
+   * efectos de entrada encendidos de esa pista. 0 sin entrada activa. El
+   * kernel lo manda SIEMPRE; es opcional solo para que un chunk escrito a mano
+   * (los tests del grabador, de antes de la v3.20) siga valiendo: ausente = 0.
+   */
+  inputLatency?: number;
 }
+
+/** Puntos del medidor de afinación que el kernel guarda entre frames. */
+export const TUNE_WATCH_POINTS = 64;
+/** Floats por punto en `MeterFrame.tune`: [midiEntrada, midiObjetivo, midiSalida, sonoro]. */
+export const TUNE_POINT_STRIDE = 4;
 
 // ── Mensajes UI → kernel ─────────────────────────────────────────────────────
 
@@ -371,6 +407,19 @@ export type ToKernel =
   | { type: 'mixerAudible'; audible: boolean[] }
   | { type: 'effectParam'; trackIndex: number; slotIndex: number; key: string; value: number }
   | { type: 'effectState'; trackIndex: number; slotIndex: number; enabled: boolean; mix: number }
+  /**
+   * Perilla de un efecto de ENTRADA (v3.20) sin recompilar el proyecto: llega a
+   * TODAS las instancias por ruta de ese slot. `midiSource` no va por aquí
+   * (hay que resolver el id a índice: eso es del compilador).
+   */
+  | { type: 'inputEffectParam'; trackIndex: number; slotIndex: number; key: string; value: number }
+  | { type: 'inputEffectState'; trackIndex: number; slotIndex: number; enabled: boolean; mix: number }
+  /**
+   * TODOS los params de un efecto de entrada de golpe (`patchInputEffect` con
+   * `params`, que los reemplaza enteros: una clave que ya no está tiene que
+   * dejar de estar también en el kernel, y eso no lo puede decir una perilla).
+   */
+  | { type: 'inputEffectParams'; trackIndex: number; slotIndex: number; params: Record<string, number> }
   /** Perilla de un insert PROPIO del canal (sin recompilar el proyecto). */
   | { type: 'channelEffectParam'; channelIndex: number; slotIndex: number; key: string; value: number }
   | {
@@ -428,7 +477,13 @@ export type ToKernel =
    * nota que se toque con la rueda sujeta tiene que nacer ya doblada.
    */
   | { type: 'pitchBend'; channelIndex: number; semitones: number }
-  | { type: 'previewSample'; sampleId: string; gain: number };
+  | { type: 'previewSample'; sampleId: string; gain: number }
+  /**
+   * Medidor de afinación (v3.20): el kernel lee `readPitch` del efecto con ese
+   * id —insert o de entrada; de entrada, la instancia de la PRIMERA ruta que lo
+   * tenga— y publica los puntos en `MeterFrame.tune`. `null` apaga el medidor.
+   */
+  | { type: 'watchTune'; slotId: string | null };
 
 // ── Mensajes kernel → UI ─────────────────────────────────────────────────────
 
@@ -491,6 +546,16 @@ export interface MeterFrame {
    * cuando no suena nada, que es el caso normal y evita alocar por frame.
    */
   notes?: Uint16Array;
+  /**
+   * Medidor de afinación del slot vigilado (`watchTune`): los puntos NUEVOS
+   * desde el frame anterior, `TUNE_POINT_STRIDE` floats por punto
+   * [midiEntrada, midiObjetivo, midiSalida, sonoro(0|1)], el más antiguo
+   * primero. Sin voz, los midi son NaN. Ausente si no se vigila nada o no hubo
+   * puntos nuevos.
+   */
+  tune?: Float32Array;
+  /** Latencia del efecto vigilado, en muestras (para alinear entrada y salida). */
+  tuneLatency?: number;
 }
 
 export type FromKernel =

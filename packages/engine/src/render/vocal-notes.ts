@@ -40,6 +40,7 @@ import {
   clipSourceToSongBeat,
   projectKeyFromDetection,
   projectKeyLabel,
+  printedTakeOf,
   projectKeyPitchClasses,
   resolveTuneKey,
   tuneSourceOf,
@@ -702,8 +703,9 @@ export function tuneToSong(
   const tune: VocalTune = {
     clipId: clip.id,
     // La misma regla que eligió el PCM que llega (`tuneSourceSampleId`): si el
-    // clip se editó después de afinarlo, la fuente es lo que suena ahora.
-    sourceSampleId: tuneSourceOf(previous, clip) ?? '',
+    // clip se editó después de afinarlo, la fuente es lo que suena ahora; y si
+    // lo que suena es una toma impresa, su cruda (v3.20).
+    sourceSampleId: tuneSourceOf(previous, clip, printedTakeOf(project, clip.id)) ?? '',
     style,
     retuneMs: params.retuneMs,
     humanize: params.humanize,

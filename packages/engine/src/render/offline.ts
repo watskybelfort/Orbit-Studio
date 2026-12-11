@@ -90,11 +90,17 @@ function isolate(p: CompiledProject): CompiledProject {
       params: { ...c.params },
       ...(c.fx ? { fx: c.fx.map((s) => (s ? { ...s, params: { ...s.params } } : null)) } : null),
     })),
-    mixer: p.mixer.map((t) => ({
-      ...t,
-      slots: t.slots.map((s) => (s ? { ...s, params: { ...s.params } } : null)),
-      sends: t.sends.map((s) => ({ ...s })),
-    })),
+    mixer: p.mixer.map((t) => {
+      const track = {
+        ...t,
+        slots: t.slots.map((s) => (s ? { ...s, params: { ...s.params } } : null)),
+        sends: t.sends.map((s) => ({ ...s })),
+      };
+      // Los efectos de ENTRADA se aplican al grabar, no al reproducir
+      // (`docs/AUTOTUNE.md` §3.2): un render no los lleva ni los instancia.
+      delete track.inputSlots;
+      return track;
+    }),
   };
 }
 

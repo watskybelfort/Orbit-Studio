@@ -308,6 +308,29 @@ export class AudioEngine {
   }
 
   /**
+   * Medidor de afinación (v3.20): vigila el Autotune con ese id de slot —en
+   * inserts o en la entrada de una pista— y publica su historial de tono en
+   * `MeterFrame.tune` (+ `tuneLatency`). `null` lo apaga. Solo uno a la vez:
+   * es lo que pinta el panel abierto.
+   */
+  watchTune(slotId: string | null): void {
+    this.send({ type: 'watchTune', slotId });
+  }
+
+  /**
+   * Perilla de un efecto de ENTRADA sin recompilar (todas sus instancias por
+   * ruta). El modelo se sigue cambiando por el bus (`setInputEffectParam`).
+   */
+  inputEffectParam(trackIndex: number, slotIndex: number, key: string, value: number): void {
+    this.send({ type: 'inputEffectParam', trackIndex, slotIndex, key, value });
+  }
+
+  /** Encender/apagar y dry/wet de un efecto de ENTRADA sin recompilar. */
+  inputEffectState(trackIndex: number, slotIndex: number, enabled: boolean, mix: number): void {
+    this.send({ type: 'inputEffectState', trackIndex, slotIndex, enabled, mix });
+  }
+
+  /**
    * Graba la salida post-fader de una pista de mixer: mientras está activo, el
    * audio llega en `captureL`/`captureR` de cada frame de medidores.
    */

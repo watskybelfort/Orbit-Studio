@@ -15,9 +15,11 @@ import type {
   CompiledParamTarget,
   CompiledProject,
   FromKernel,
+  InputCaptureChunk,
   MeterFrame,
   ToKernel,
 } from './protocol';
+import { TUNE_POINT_STRIDE, TUNE_WATCH_POINTS } from './protocol';
 import { createEffect, type EffectUnit } from './dsp/effects';
 import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
@@ -69,6 +71,13 @@ export const MAX_BLOCK = 128;
  * (16 bloques), margen de sobra para que un frame tardón no pierda audio.
  */
 const CAPTURE_BUFFER = MAX_BLOCK * 16 * 4;
+
+/**
+ * Puntos del medidor de afinación que se guardan entre dos frames. El Autotune
+ * da uno cada ~2,5 ms y un frame son ~46 ms (≈ 19 puntos): 1024 cubren casi
+ * un segundo de UI atascada; si se llena, se pierden los más antiguos.
+ */
+const TUNE_RING_POINTS = 1024;
 
 interface ActiveVoice {
   voice: Voice;
@@ -364,6 +373,62 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /** Cuántos canales trajo el bloque (lo que hay que limpiar en el siguiente). */
   private inChanCount = 0;
 
+  /*
+   * Efectos de ENTRADA (v3.20, `docs/AUTOTUNE.md` §3.2). Cada ruta tiene SUS
+   * instancias de la cadena de entrada de su pista —clave `${slot.id}@${ruta}`—
+   * para que dos micros en la misma pista no compartan detector ni colas. Se
+   * crean en `rebuildInputChains` (snapshot y mensajes de entrada, entre
+   * bloques), se reutilizan por clave para conservar el estado y se purgan al
+   * desaparecer. Dentro de `process()` solo se leen.
+   */
+  private inputUnits = new Map<string, EffectUnit>();
+  /** Por ruta: la unidad de cada hueco de entrada de su pista (null = vacío). */
+  private routeChainUnits: (EffectUnit | null)[][] = Array.from({ length: MAX_INPUT_ROUTES }, () => []);
+  /** Por ruta: los slots compilados de esa cadena (mismas posiciones). */
+  private routeChainSlots: (CompiledEffect | null)[][] = Array.from({ length: MAX_INPUT_ROUTES }, () => []);
+  /** Por ruta: huecos de la cadena (0 = la pista no tiene entrada). */
+  private routeChainLen = new Int32Array(MAX_INPUT_ROUTES);
+  /** Señal de una ruta mientras atraviesa su cadena (las rutas van de una en una). */
+  private inWorkL = new Float32Array(MAX_BLOCK);
+  private inWorkR = new Float32Array(MAX_BLOCK);
+  /**
+   * Toma IMPRESA por ruta: lo que sale de la cadena de entrada, en las mismas
+   * posiciones que la cruda de `inputCapL/R`. Se reserva junto a la cruda
+   * (`ensureCaptureBuffer`), nunca en `process()`.
+   */
+  private inputPrintL: Float32Array[] = [new Float32Array(CAPTURE_BUFFER)];
+  private inputPrintR: Float32Array[] = [new Float32Array(CAPTURE_BUFFER)];
+  /** Hasta dónde está escrita la impresa (lo que falte se rellena con cruda × ganancia). */
+  private inputPrintPos = new Int32Array(MAX_INPUT_ROUTES);
+  /** 1 = en este frame la ruta pasó por una cadena de entrada ACTIVA (viaja `printed*`). */
+  private routePrinted = new Uint8Array(MAX_INPUT_ROUTES);
+  /** Latencia de la cadena de entrada de cada ruta, en muestras (último bloque). */
+  private routeLatency = new Int32Array(MAX_INPUT_ROUTES);
+
+  /*
+   * Modo MIDI del Autotune: los slots (insert, de canal o de entrada) con
+   * `midiSource`, su unidad, su canal y SU tabla de 128 notas. Se arma entre
+   * bloques (`rebuildMidiTargets`); por bloque solo se rellenan las tablas.
+   */
+  private midiCount = 0;
+  private midiSlots: CompiledEffect[] = [];
+  private midiUnits: EffectUnit[] = [];
+  private midiChannel = new Int32Array(0);
+  private midiFlags: Uint8Array[] = [];
+
+  /*
+   * Medidor de afinación (`watchTune`): el slot vigilado, su unidad resuelta
+   * (insert, o la instancia de la primera ruta si es de entrada) y los puntos
+   * acumulados desde el último frame, en un anillo preasignado.
+   */
+  private watchSlotId: string | null = null;
+  private watchUnit: EffectUnit | null = null;
+  private tuneScratch = new Float32Array(TUNE_WATCH_POINTS * TUNE_POINT_STRIDE);
+  private tuneRing = new Float32Array(TUNE_RING_POINTS * TUNE_POINT_STRIDE);
+  /** Índice (en puntos) del más antiguo del anillo, y cuántos hay. */
+  private tuneHead = 0;
+  private tuneCount = 0;
+
 
 
 
@@ -514,6 +579,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
           this.inputPeak = 0;
           this.routePeak.fill(0);
         }
+        // La pista de la ruta implícita (y el escuchar o no) decide qué cadena
+        // de entrada hay que tener instanciada.
+        this.rebuildInputChains();
         break;
       case 'setInputRoutes':
         this.setInputRoutes(msg.routes);
@@ -576,12 +644,18 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         break;
       }
+      // Perillas sueltas (sin recompilar). Se aplican también al proyecto EN
+      // COLA (vista Live): si no, al entrar en el cierre del loop devolvería el
+      // valor viejo, y como la UI ya no manda snapshot para una perilla, nadie
+      // lo corregiría.
       case 'effectParam': {
         const slot = this.project?.mixer[msg.trackIndex]?.slots[msg.slotIndex];
         if (slot) {
           slot.params[msg.key] = msg.value;
           this.effects.get(slot.id)?.setParams(slot.params);
         }
+        const queued = this.pendingProject?.mixer[msg.trackIndex]?.slots[msg.slotIndex];
+        if (queued) queued.params[msg.key] = msg.value;
         break;
       }
       case 'effectState': {
@@ -589,6 +663,48 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (slot) {
           slot.enabled = msg.enabled;
           slot.mix = msg.mix;
+        }
+        const queued = this.pendingProject?.mixer[msg.trackIndex]?.slots[msg.slotIndex];
+        if (queued) {
+          queued.enabled = msg.enabled;
+          queued.mix = msg.mix;
+        }
+        break;
+      }
+      case 'inputEffectParam': {
+        const slot = this.project?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
+        if (slot) {
+          slot.params[msg.key] = msg.value;
+          this.pushInputParams(slot, msg.slotIndex);
+        }
+        const queued = this.pendingProject?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
+        if (queued) queued.params[msg.key] = msg.value;
+        break;
+      }
+      case 'inputEffectParams': {
+        const slot = this.project?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
+        if (slot) {
+          // Copia: en vivo el puerto ya clona, pero quien llame directo (las
+          // pruebas, el render) no puede quedarse compartiendo el objeto.
+          slot.params = { ...msg.params };
+          this.pushInputParams(slot, msg.slotIndex);
+        }
+        const queued = this.pendingProject?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
+        if (queued) queued.params = { ...msg.params };
+        break;
+      }
+      case 'inputEffectState': {
+        // `enabled` y `mix` se leen del slot en cada bloque (`runInputChain`):
+        // basta con escribirlos, valen para todas las rutas a la vez.
+        const slot = this.project?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
+        if (slot) {
+          slot.enabled = msg.enabled;
+          slot.mix = msg.mix;
+        }
+        const queued = this.pendingProject?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
+        if (queued) {
+          queued.enabled = msg.enabled;
+          queued.mix = msg.mix;
         }
         break;
       }
@@ -634,6 +750,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
         break;
       case 'pitchBend':
         this.setPitchBend(msg.channelIndex, msg.semitones);
+        break;
+      case 'watchTune':
+        this.watchSlotId = msg.slotId;
+        this.resolveWatch();
         break;
     }
   }
@@ -727,6 +847,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
     for (const id of this.effects.keys()) {
       if (!alive.has(id)) this.effects.delete(id);
     }
+    // Cadenas de entrada por ruta, tabla del modo MIDI y slot vigilado: todo
+    // depende de las unidades que acaban de quedar vivas.
+    this.rebuildInputChains();
     // Sin región marcada por el usuario, el loop cubre TODO el timeline y lo
     // sigue cubriendo cuando crece: antes solo se reajustaba si se quedaba
     // más largo que el proyecto, así que un patrón que pasaba de 4 a 8 beats
@@ -1057,6 +1180,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (slot) this.effects.get(slot.id)?.setTempo?.(this.tempo);
       }
     }
+    // La cadena de entrada también se oye a tempo (un delay en la entrada).
+    for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
+      const len = this.routeChainLen[r]!;
+      const units = this.routeChainUnits[r]!;
+      for (let s = 0; s < len; s++) units[s]?.setTempo?.(this.tempo);
+    }
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
 
@@ -1118,6 +1247,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
             if (slot && slot.kind === 'plugin' && slot.pluginId === pluginId) {
               this.effects.delete(slot.id);
             }
+          }
+        }
+        // Y las instancias de ENTRADA (una por ruta) del mismo plugin.
+        for (const t of this.project.mixer) {
+          for (const slot of t.inputSlots ?? []) {
+            if (!slot || slot.kind !== 'plugin' || slot.pluginId !== pluginId) continue;
+            for (let r = 0; r < MAX_INPUT_ROUTES; r++) this.inputUnits.delete(`${slot.id}@${r}`);
           }
         }
         this.setSnapshot(this.project);
@@ -2067,8 +2203,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.routePeak[i] = 0;
       this.routeCapture[i] = 0;
       this.inputCapPos[i] = 0;
+      this.inputPrintPos[i] = 0;
+      this.routePrinted[i] = 0;
     }
     this.routeCount = n;
+    // Cada ruta, SUS instancias de la cadena de entrada de su pista.
+    this.rebuildInputChains();
   }
 
   /**
@@ -2079,6 +2219,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.inputCapture = enabled;
     this.routeCapture.fill(0);
     this.inputCapPos.fill(0);
+    this.inputPrintPos.fill(0);
+    this.routePrinted.fill(0);
     if (!enabled) return;
     if (routes && routes.length > 0) {
       for (const r of routes) {
@@ -2098,7 +2240,134 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.inputCapL.push(new Float32Array(CAPTURE_BUFFER));
       this.inputCapR.push(new Float32Array(CAPTURE_BUFFER));
     }
+    // La impresa, a la par: si la pista tiene entrada activa se escribe en las
+    // mismas posiciones que la cruda, y no puede ser `process()` quien la cree.
+    while (this.inputPrintL.length <= route) {
+      this.inputPrintL.push(new Float32Array(CAPTURE_BUFFER));
+      this.inputPrintR.push(new Float32Array(CAPTURE_BUFFER));
+    }
   }
+
+  /* eslint-disable orbit/no-audio-thread-alloc -- corre entre bloques (snapshot y mensajes de entrada; o en el cambio de proyecto en cola, como setSnapshot): construir la cadena aloca por definición. */
+  /**
+   * Instancia la cadena de entrada de cada ruta (`${slot.id}@${ruta}`),
+   * reutilizando por clave lo que ya existía —conserva el estado del detector
+   * y las colas— y purgando lo que ya no está. Sin escuchar la entrada no se
+   * instancia nada: el render offline y la reproducción no pagan un Autotune
+   * que nunca va a sonar.
+   *
+   * Después rehace la tabla del modo MIDI y resuelve el slot vigilado, que
+   * dependen de las unidades vivas.
+   */
+  private rebuildInputChains(): void {
+    const p = this.project;
+    const alive = new Set<string>();
+    const implicit = this.routeCount === 0;
+    const routes = this.inputListening && p ? (implicit ? 1 : this.routeCount) : 0;
+    for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
+      const track = r < routes ? (implicit ? this.inputTrack : this.routeTrack[r]!) : -1;
+      const slots = track >= 0 ? p?.mixer[track]?.inputSlots : undefined;
+      if (!slots || !slots.some((s) => s !== null)) {
+        this.routeChainLen[r] = 0;
+        this.routeChainUnits[r] = [];
+        this.routeChainSlots[r] = [];
+        this.routeLatency[r] = 0;
+        continue;
+      }
+      const units: (EffectUnit | null)[] = [];
+      for (const slot of slots) {
+        if (!slot) {
+          units.push(null);
+          continue;
+        }
+        const key = `${slot.id}@${r}`;
+        alive.add(key);
+        let unit = this.inputUnits.get(key);
+        if (!unit) {
+          unit =
+            (slot.kind === 'plugin'
+              ? this.makePluginUnit(slot.pluginId)
+              : createEffect(slot.kind, this.sr)) ?? undefined;
+          if (unit) this.inputUnits.set(key, unit);
+        }
+        unit?.setParams(slot.params);
+        unit?.setTempo?.(this.tempo);
+        units.push(unit ?? null);
+      }
+      this.routeChainUnits[r] = units;
+      this.routeChainSlots[r] = slots;
+      this.routeChainLen[r] = slots.length;
+    }
+    for (const key of [...this.inputUnits.keys()]) {
+      if (!alive.has(key)) this.inputUnits.delete(key);
+    }
+    this.rebuildMidiTargets();
+    this.resolveWatch();
+  }
+
+  /**
+   * La tabla del modo MIDI: todo Autotune con `midiSource` resuelto —en
+   * inserts de pista, inserts de canal o entrada (una fila por instancia de
+   * ruta)—. Por bloque, `feedMidiTargets` solo rellena las tablas de notas.
+   */
+  private rebuildMidiTargets(): void {
+    const p = this.project;
+    this.midiSlots.length = 0;
+    this.midiUnits.length = 0;
+    const channels: number[] = [];
+    const add = (slot: CompiledEffect | null, unit: EffectUnit | null | undefined): void => {
+      if (!slot || slot.kind !== 'autotune' || slot.midiSource === undefined) return;
+      if (!unit || !unit.setTargetNotes) return;
+      this.midiSlots.push(slot);
+      this.midiUnits.push(unit);
+      channels.push(slot.midiSource);
+    };
+    if (p) {
+      for (const t of p.mixer) for (const slot of t.slots) add(slot, slot ? this.effects.get(slot.id) : null);
+      for (const ci of this.fxChannels) {
+        for (const slot of p.channels[ci]?.fx ?? []) add(slot, slot ? this.effects.get(slot.id) : null);
+      }
+      for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
+        const len = this.routeChainLen[r]!;
+        for (let s = 0; s < len; s++) add(this.routeChainSlots[r]![s] ?? null, this.routeChainUnits[r]![s]);
+      }
+    }
+    this.midiCount = this.midiSlots.length;
+    this.midiChannel = Int32Array.from(channels);
+    while (this.midiFlags.length < this.midiCount) this.midiFlags.push(new Uint8Array(128));
+  }
+
+  /**
+   * Resuelve la unidad del slot vigilado por `watchTune`: un insert (de pista o
+   * de canal) por su id, o si es de entrada la instancia de la PRIMERA ruta que
+   * lo tenga. Si cambia de unidad, el historial se empieza de cero —los puntos
+   * viejos de otra unidad, o de antes de mirar, no son de esta gráfica—.
+   */
+  private resolveWatch(): void {
+    const id = this.watchSlotId;
+    let unit: EffectUnit | null = null;
+    if (id !== null) {
+      unit = this.effects.get(id) ?? null;
+      if (!unit) {
+        for (let r = 0; r < MAX_INPUT_ROUTES && !unit; r++) {
+          if (this.routeChainLen[r] === 0) continue;
+          unit = this.inputUnits.get(`${id}@${r}`) ?? null;
+        }
+      }
+    }
+    if (unit === this.watchUnit) return;
+    this.watchUnit = unit;
+    this.tuneHead = 0;
+    this.tuneCount = 0;
+    // Lo que la unidad guardase de antes de mirarla se tira (como mucho su
+    // historial entero, unas pocas lecturas del buffer de 64 puntos).
+    if (unit?.readPitch) {
+      for (let i = 0; i < 64 && unit.readPitch(this.tuneScratch) > 0; i++) {
+        /* vaciar */
+      }
+    }
+  }
+  /* eslint-enable orbit/no-audio-thread-alloc */
 
   /**
    * Deja `inChans` apuntando a los canales de ESTE bloque. No copia audio:
@@ -2194,6 +2463,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
      * único que hace útil el monitor: cantar oyendo el reverb y el compresor
      * que va a llevar la toma, no la voz seca.
      */
+    // Modo MIDI del Autotune: las notas vivas de cada canal fuente, antes de
+    // que nada pase por un afinador en este bloque (entrada e inserts).
+    if (this.midiCount > 0) this.feedMidiTargets();
     this.bindInput(inL, inR);
     if (this.inputListening && this.inChanCount > 0) {
       /*
@@ -2231,7 +2503,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // La toma se guarda ANTES de la ganancia de entrada y de la cadena: es
         // la señal del micro tal cual, que es lo que hay que poder volver a
         // mezclar mañana con otra idea.
-        if (this.inputCapture && this.routeCapture[r] === 1) {
+        const capturing = this.inputCapture && this.routeCapture[r] === 1;
+        /** Dónde cayó este bloque en el buffer de la toma (-1 = no se grabó). */
+        let capAt = -1;
+        if (capturing) {
           const capL = this.inputCapL[r];
           const capR = this.inputCapR[r];
           const at = this.inputCapPos[r]!;
@@ -2239,20 +2514,42 @@ export class KernelCore {  private project: CompiledProject | null = null;
             this.copiar(capL, cl, count, at);
             this.copiar(capR, cr, count, at);
             this.inputCapPos[r] = at + count;
+            capAt = at;
           }
         }
         // El maestro manda: apagar el monitor calla todas las rutas de un
         // botón, que es lo que hace falta cuando hay altavoces delante.
-        if (!this.inputMonitor) continue;
-        if (!implicit && this.routeMonitor[r] !== 1) continue;
+        const monitorOn = this.inputMonitor && (implicit || this.routeMonitor[r] === 1);
+        // La cadena de entrada solo se procesa si alguien la escucha: el
+        // monitor o la grabación (la impresa se graba con el monitor apagado).
+        if (!monitorOn && !capturing) continue;
         const track = implicit ? this.inputTrack : this.routeTrack[r]!;
         const dl = this.bufL[track];
         const dr = this.bufR[track];
-        if (!dl || !dr) continue;
         const g = implicit ? this.inputGain : this.routeGain[r]!;
+        if (!this.inputChainActive(r)) {
+          // Sin efectos de entrada encendidos: el camino de siempre.
+          if (!monitorOn || !dl || !dr) continue;
+          for (let i = 0; i < count; i++) {
+            dl[i]! += cl[i]! * g;
+            dr[i]! += cr[i]! * g;
+          }
+          continue;
+        }
+        // crudo → ganancia → cadena de entrada de SU pista (instancias de
+        // esta ruta) → [toma impresa] → monitor, antes de los inserts.
+        const wl = this.inWorkL;
+        const wr = this.inWorkR;
         for (let i = 0; i < count; i++) {
-          dl[i]! += cl[i]! * g;
-          dr[i]! += cr[i]! * g;
+          wl[i] = cl[i]! * g;
+          wr[i] = cr[i]! * g;
+        }
+        this.routeLatency[r] = this.runInputChain(r, wl, wr, count);
+        if (capAt >= 0) this.writePrinted(r, capAt, count, g);
+        if (!monitorOn || !dl || !dr) continue;
+        for (let i = 0; i < count; i++) {
+          dl[i]! += wl[i]!;
+          dr[i]! += wr[i]!;
         }
       }
       this.inputPeak = maxPeak;
@@ -2835,7 +3132,151 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
     }
 
+    // Medidor de afinación: después de la mesa, cuando ya corrió el slot
+    // vigilado (insert o entrada).
+    if (this.watchUnit !== null) this.readWatchedTune();
+
     if (countIn) this.mixCountIn(outL, outR, n);
+  }
+
+  /**
+   * Lleva los params de un slot de entrada a TODAS sus instancias (una por
+   * ruta). Las cadenas guardan el mismo objeto de slot que el proyecto, así que
+   * se reconocen por identidad: sin construir la clave `${id}@${ruta}` ni
+   * alocar nada.
+   */
+  private pushInputParams(slot: CompiledEffect, slotIndex: number): void {
+    for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
+      if (slotIndex >= this.routeChainLen[r]!) continue;
+      if (this.routeChainSlots[r]![slotIndex] !== slot) continue;
+      this.routeChainUnits[r]![slotIndex]?.setParams(slot.params);
+    }
+  }
+
+  /** ¿La cadena de entrada de la ruta tiene algún efecto encendido con unidad? */
+  private inputChainActive(r: number): boolean {
+    const len = this.routeChainLen[r]!;
+    if (len === 0) return false;
+    const slots = this.routeChainSlots[r]!;
+    const units = this.routeChainUnits[r]!;
+    for (let s = 0; s < len; s++) {
+      const slot = slots[s];
+      if (slot && slot.enabled && units[s]) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Pasa `wl`/`wr` por la cadena de entrada de la ruta, en sitio, con el mismo
+   * `enabled`/`mix` que los inserts (sin sidechain: la entrada no tiene
+   * detector externo). Devuelve la latencia sumada de los slots encendidos.
+   */
+  private runInputChain(r: number, wl: Float32Array, wr: Float32Array, n: number): number {
+    const len = this.routeChainLen[r]!;
+    const slots = this.routeChainSlots[r]!;
+    const units = this.routeChainUnits[r]!;
+    let latency = 0;
+    for (let s = 0; s < len; s++) {
+      const slot = slots[s];
+      const unit = units[s];
+      if (!slot || !slot.enabled || !unit) continue;
+      latency += unit.latency ?? 0;
+      const mix = slot.mix;
+      const useDry = mix < 0.999;
+      if (useDry) {
+        this.copiar(this.dryL, wl, n);
+        this.copiar(this.dryR, wr, n);
+      }
+      unit.process(wl, wr, n, null, null);
+      if (useDry) {
+        for (let i = 0; i < n; i++) {
+          wl[i] = this.dryL[i]! * (1 - mix) + wl[i]! * mix;
+          wr[i] = this.dryR[i]! * (1 - mix) + wr[i]! * mix;
+        }
+      }
+    }
+    return Math.round(latency);
+  }
+
+  /**
+   * Guarda la salida de la cadena (`inWorkL/R`) como toma IMPRESA de la ruta,
+   * en la misma posición que la cruda. Si antes en este frame hubo bloques sin
+   * cadena activa, ese hueco se rellena con la cruda × ganancia —que es lo que
+   * sonó entonces—, para que las dos tomas midan siempre lo mismo.
+   */
+  private writePrinted(r: number, at: number, n: number, g: number): void {
+    const pl = this.inputPrintL[r];
+    const pr = this.inputPrintR[r];
+    if (!pl || !pr) return;
+    this.backfillPrinted(r, at, g);
+    this.copiar(pl, this.inWorkL, n, at);
+    this.copiar(pr, this.inWorkR, n, at);
+    this.inputPrintPos[r] = at + n;
+    this.routePrinted[r] = 1;
+  }
+
+  /** Rellena la impresa hasta `upTo` con la cruda × `g` (huecos sin cadena). */
+  private backfillPrinted(r: number, upTo: number, g: number): void {
+    const pl = this.inputPrintL[r];
+    const pr = this.inputPrintR[r];
+    const cl = this.inputCapL[r];
+    const cr = this.inputCapR[r];
+    if (!pl || !pr || !cl || !cr) return;
+    for (let i = this.inputPrintPos[r]!; i < upTo; i++) {
+      pl[i] = cl[i]! * g;
+      pr[i] = cr[i]! * g;
+    }
+    if (upTo > this.inputPrintPos[r]!) this.inputPrintPos[r] = upTo;
+  }
+
+  /**
+   * Rellena la tabla de 128 notas de cada Autotune en modo MIDI con las notas
+   * vivas (voces sin soltar: secuenciador y teclado en vivo) de su canal, y se
+   * la pasa. Sin alocar: las tablas son de `rebuildMidiTargets`.
+   */
+  private feedMidiTargets(): void {
+    const voices = this.voices;
+    for (let m = 0; m < this.midiCount; m++) {
+      const slot = this.midiSlots[m]!;
+      if ((slot.params['midi'] ?? 0) < 0.5) continue;
+      const flags = this.midiFlags[m]!;
+      flags.fill(0);
+      const ch = this.midiChannel[m]!;
+      for (let v = 0; v < voices.length; v++) {
+        const av = voices[v]!;
+        if (av.released || av.voice.channelIndex !== ch) continue;
+        const key = Math.round(av.voice.key);
+        if (key >= 0 && key < 128) flags[key] = 1;
+      }
+      this.midiUnits[m]!.setTargetNotes!(flags);
+    }
+  }
+
+  /** Lee el historial de tono del slot vigilado y lo acumula en el anillo. */
+  private readWatchedTune(): void {
+    const unit = this.watchUnit;
+    if (!unit || !unit.readPitch) return;
+    const scratch = this.tuneScratch;
+    const ring = this.tuneRing;
+    // Normalmente sale un punto por bloque; si la unidad trae más de 64, se
+    // vuelve a leer (acotado: el anillo pierde lo más antiguo si se llena).
+    for (let pass = 0; pass < 4; pass++) {
+      const k = unit.readPitch(scratch);
+      for (let i = 0; i < k; i++) {
+        if (this.tuneCount === TUNE_RING_POINTS) {
+          this.tuneHead = (this.tuneHead + 1) % TUNE_RING_POINTS;
+          this.tuneCount--;
+        }
+        const at = ((this.tuneHead + this.tuneCount) % TUNE_RING_POINTS) * TUNE_POINT_STRIDE;
+        const from = i * TUNE_POINT_STRIDE;
+        ring[at] = scratch[from]!;
+        ring[at + 1] = scratch[from + 1]!;
+        ring[at + 2] = scratch[from + 2]!;
+        ring[at + 3] = scratch[from + 3]!;
+        this.tuneCount++;
+      }
+      if (k < TUNE_WATCH_POINTS) break;
+    }
   }
 
   /**
@@ -2926,12 +3367,40 @@ export class KernelCore {  private project: CompiledProject | null = null;
         this.inputCapPos[r] = 0;
         // La primera que grabe viaja ADEMÁS en el sitio de siempre (el mismo
         // Float32Array, sin copiar): quien graba un micro —y la calibración de
-        // latencia— no tiene por qué saber que existen las rutas.
+        // latencia— no tiene por qué saber que existen las rutas. Ese sitio es
+        // SIEMPRE la cruda, también con efectos de entrada.
         if (frame.inputCaptureL === undefined) {
           frame.inputCaptureL = left;
           frame.inputCaptureR = right;
         }
-        (frame.inputCaptures ??= []).push({ routeIndex: r, left, right });
+        const chunk: InputCaptureChunk = { routeIndex: r, left, right, inputLatency: 0 };
+        // La impresa, solo si en este frame hubo cadena de entrada activa: sin
+        // ella la impresa sería la cruda y mandarla sería duplicar la toma.
+        if (this.routePrinted[r] === 1) {
+          const g = this.routeCount === 0 ? this.inputGain : this.routeGain[r]!;
+          this.backfillPrinted(r, pos, g);
+          chunk.printedL = this.inputPrintL[r]!.slice(0, pos);
+          chunk.printedR = this.inputPrintR[r]!.slice(0, pos);
+          chunk.inputLatency = this.routeLatency[r]!;
+        }
+        this.routePrinted[r] = 0;
+        this.inputPrintPos[r] = 0;
+        (frame.inputCaptures ??= []).push(chunk);
+      }
+    }
+    // Medidor de afinación: los puntos nuevos desde el frame anterior, el más
+    // antiguo primero. Emitir aloca, como el scope.
+    if (this.watchUnit !== null) {
+      frame.tuneLatency = this.watchUnit.latency ?? 0;
+      if (this.tuneCount > 0) {
+        const tune = new Float32Array(this.tuneCount * TUNE_POINT_STRIDE);
+        for (let k = 0; k < this.tuneCount; k++) {
+          const from = ((this.tuneHead + k) % TUNE_RING_POINTS) * TUNE_POINT_STRIDE;
+          for (let j = 0; j < TUNE_POINT_STRIDE; j++) tune[k * TUNE_POINT_STRIDE + j] = this.tuneRing[from + j]!;
+        }
+        frame.tune = tune;
+        this.tuneHead = 0;
+        this.tuneCount = 0;
       }
     }
     if (this.captureTrack >= 0 && this.capturePos > 0) {
@@ -2962,6 +3431,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     for (const v of this.voices) v.voice.dispose();
     this.voices.length = 0;
     this.effects.clear();
+    this.inputUnits.clear();
   }
 }
 

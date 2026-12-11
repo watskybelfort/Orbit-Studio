@@ -22,6 +22,7 @@ import {
   resolveSend,
   paramRefNorm,
   paramRefValue,
+  printedTakeSampleIds,
   type AutomationPoint,
   type Channel,
   type Clip,
@@ -65,8 +66,8 @@ function swungStart(start: number, swing: number): number {
   return stepIndex % 2 === 1 ? start + swing * 0.125 : start;
 }
 
-function compileEffect(slot: EffectSlot): CompiledEffect {
-  return {
+function compileEffect(slot: EffectSlot, channelIndexOf?: ReadonlyMap<string, number>): CompiledEffect {
+  const compiled: CompiledEffect = {
     id: slot.id,
     kind: slot.kind,
     enabled: slot.enabled,
@@ -75,6 +76,14 @@ function compileEffect(slot: EffectSlot): CompiledEffect {
     sidechainSource: slot.sidechainSource,
     pluginId: slot.pluginId,
   };
+  // Modo MIDI del Autotune (v3.20): el id de canal se resuelve AQUÍ a índice,
+  // que es lo único que el kernel sabe leer. Un canal que ya no existe no
+  // viaja: el slot afina a su escala como si no tuviera fuente.
+  if (slot.midiSource !== undefined && channelIndexOf) {
+    const idx = channelIndexOf.get(slot.midiSource);
+    if (idx !== undefined) compiled.midiSource = idx;
+  }
+  return compiled;
 }
 
 /** Curva de un clip de automatización, muestreada a valores REALES. */
@@ -297,7 +306,7 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     // Inserts del canal: solo viajan si hay alguno, para que un proyecto sin
     // efectos por canal compile exactamente igual que antes.
     if (ch.fx && ch.fx.some((s) => s !== null)) {
-      compiled.fx = ch.fx.map((s) => (s ? compileEffect(s) : null));
+      compiled.fx = ch.fx.map((s) => (s ? compileEffect(s, channelIndexOf) : null));
     }
     return compiled;
   });
@@ -313,7 +322,13 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     eqMid: t.eqMid ?? 0,
     eqHigh: t.eqHigh ?? 0,
     audible: i === 0 || t.solo || !t.mute,
-    slots: t.slots.map((s) => (s ? compileEffect(s) : null)),
+    slots: t.slots.map((s) => (s ? compileEffect(s, channelIndexOf) : null)),
+    // Efectos de ENTRADA (v3.20): solo los usa el bloque de entrada en vivo del
+    // kernel; reproducir y renderizar los ignoran. Viajan solo si hay alguno,
+    // para que una pista sin entrada compile exactamente igual que antes.
+    ...(t.inputSlots && t.inputSlots.some((s) => s !== null)
+      ? { inputSlots: t.inputSlots.map((s) => (s ? compileEffect(s, channelIndexOf) : null)) }
+      : {}),
     // La pista de un canal que vive en una carpeta con bus desemboca en el bus
     // en vez de en el Master: conserva su cadena y encima pasa por la del grupo.
     routeTo: groupRouting.routes.get(i) ?? t.routeTo,
@@ -530,12 +545,27 @@ export interface SampleRefCount {
    * afinación entera con sus notas editadas a mano.
    */
   vocalTunes: number;
+  /**
+   * Tomas impresas (`project.printedTakes`, v3.20) que lo nombran: la CRUDA y la
+   * IMPRESA de cada grabación con efectos de entrada. Suena una de las dos; la
+   * otra tiene que seguir cargada porque volver a ella es un clic
+   * (`usePrintedTake`).
+   */
+  printedTakes: number;
   /** Está en el registro `project.samples` (lo que se guarda en el .orbit). */
   registered: boolean;
 }
 
 function emptyCount(): SampleRefCount {
-  return { channels: 0, slicers: 0, keymapZones: 0, audioClips: 0, vocalTunes: 0, registered: false };
+  return {
+    channels: 0,
+    slicers: 0,
+    keymapZones: 0,
+    audioClips: 0,
+    vocalTunes: 0,
+    printedTakes: 0,
+    registered: false,
+  };
 }
 
 /** ¿Lo nombra algo que suena (o que puede volver a sonar con un undo)? */
@@ -546,6 +576,7 @@ export function sampleIsUsed(c: SampleRefCount, keepRegistered = true): boolean 
     c.keymapZones > 0 ||
     c.audioClips > 0 ||
     c.vocalTunes > 0 ||
+    c.printedTakes > 0 ||
     (keepRegistered && c.registered)
   );
 }
@@ -555,7 +586,7 @@ export function sampleIsUsed(c: SampleRefCount, keepRegistered = true): boolean 
  *
  * Olvidarse de una fuente aquí no da un error: da SILENCIO en un instrumento
  * concreto dentro de la mezcla, que es de lo último que se mira. Las fuentes
- * son estas seis y no hay más en el modelo (`grep sampleId packages/core/src`):
+ * son estas siete y no hay más en el modelo (`grep sampleId packages/core/src`):
  *
  *  1. `channel.sampleId`   — sampler de un solo sonido.
  *  2. `channel.sampleId` con `kind === 'slicer'` — los cortes son de ese audio.
@@ -569,6 +600,8 @@ export function sampleIsUsed(c: SampleRefCount, keepRegistered = true): boolean 
  *     que devolver el audio, no un clip mudo.
  *  6. `project.vocalTunes[*].sourceSampleId` y `.resultSampleId` — el original
  *     de una afinación no destructiva y su resultado (ver `vocalTunes`).
+ *  7. `project.printedTakes[*].rawSampleId` y `.printedSampleId` — las dos
+ *     tomas de una grabación con efectos de entrada (`printedTakeSampleIds`).
  *
  * Se recorren los `Record` enteros (`Object.values`) y no los órdenes
  * (`channelOrder`): un canal fuera del orden sigue existiendo en el modelo.
@@ -605,6 +638,8 @@ export function countSampleRefs(project: Project): Map<string, SampleRefCount> {
     if (tune.sourceSampleId) at(tune.sourceSampleId).vocalTunes++;
     if (tune.resultSampleId && tune.resultSampleId !== tune.sourceSampleId) at(tune.resultSampleId).vocalTunes++;
   }
+
+  for (const id of printedTakeSampleIds(project)) at(id).printedTakes++;
 
   for (const ref of Object.values(project.samples)) {
     if (ref?.id) at(ref.id).registered = true;
