@@ -19,6 +19,7 @@ import {
   fullParams,
   latencyInfo,
   midiSourceCommand,
+  panelWarnings,
   midiToggleCommand,
   paramCommand,
   paramGroups,
@@ -180,5 +181,21 @@ describe('grupos y latencia', () => {
     expect(high.hint).toMatch(/Directo/);
     expect(latencyInfo(1440, 48_000, false)!.hint).not.toMatch(/Directo/);
     expect(latencyInfo(null, 48_000, false)).toBeNull();
+  });
+});
+
+describe('avisos del panel', () => {
+  const slot = (params: Record<string, number>) => ({ id: 's', kind: 'autotune' as const, enabled: true, mix: 1, params });
+  it('Directo + transponer avisa de las formantes en cualquier cadena', () => {
+    for (const chain of ['insert', 'input', 'channel'] as const) {
+      expect(panelWarnings(slot({ mode: 1, transpose: 5 }), chain).map((w) => w.id)).toContain('directo-arrastra-formantes');
+    }
+  });
+  it('«Calidad no es para el monitor» solo en la entrada', () => {
+    expect(panelWarnings(slot({ mode: 0 }), 'input').map((w) => w.id)).toContain('calidad-no-es-para-monitor');
+    expect(panelWarnings(slot({ mode: 0 }), 'insert').map((w) => w.id)).not.toContain('calidad-no-es-para-monitor');
+  });
+  it('los ajustes de fábrica no avisan de nada', () => {
+    expect(panelWarnings(slot({}), 'input')).toEqual([]);
   });
 });

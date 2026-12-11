@@ -383,6 +383,16 @@
   font-size: var(--text-xs);
 }
 
+/* Aviso de una combinación que no hace lo que parece (autotuneWarnings). */
+.at-warning {
+  padding: 6px 10px;
+  border-left: 2px solid var(--warn);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
 /* ── Perillas agrupadas ── */
 
 .at-groups {

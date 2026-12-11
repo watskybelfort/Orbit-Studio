@@ -15,6 +15,8 @@ import {
   EFFECT_PARAMS,
   UNSET,
   applyAutotunePreset,
+  autotuneWarnings,
+  type AutotuneWarning,
   type Command,
   type EffectSlot,
   type Id,
@@ -219,6 +221,18 @@ export function paramGroups(specs: readonly ParamSpec[] = EFFECT_PARAMS.autotune
     { id: 'detection', label: 'Detección', keys: [...detection, ...rest] },
     { id: 'midi', label: 'MIDI', keys: [] },
   ];
+}
+
+// ── Avisos de combinaciones ──────────────────────────────────────────────────
+
+/**
+ * Los avisos de `autotuneWarnings` (core) que tienen sentido en ESTE slot. El
+ * de «Formantes no es para el monitor» (id `calidad-no-es-para-monitor`) solo se enseña en la cadena de entrada,
+ * que es la que se oye al cantar; en un insert, Formantes es justo lo que se
+ * quiere para mezclar.
+ */
+export function panelWarnings(slot: EffectSlot, chain: SlotAddress['chain']): AutotuneWarning[] {
+  return autotuneWarnings(fullParams(slot)).filter((w) => w.id !== 'calidad-no-es-para-monitor' || chain === 'input');
 }
 
 // ── Latencia ────────────────────────────────────────────────────────────────

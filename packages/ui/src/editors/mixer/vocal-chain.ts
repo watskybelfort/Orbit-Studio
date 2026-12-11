@@ -58,7 +58,7 @@ export const VOCAL_STYLE_PRESET: Readonly<Record<VocalStyle, string>> = {
   boombap: 'boom-bap-suave',
 };
 
-/** ¿Tiene el Autotune el modo Calidad/Directo? (`mode`: 0 Calidad, 1 Directo). */
+/** ¿Tiene el Autotune el modo Formantes/Directo? (`mode`: 0 Formantes, 1 Directo). */
 export function autotuneHasMode(): boolean {
   return EFFECT_PARAMS.autotune.some((spec) => spec.key === 'mode');
 }
@@ -69,7 +69,7 @@ export const AUTOTUNE_MODE_LIVE = 1;
 /**
  * Las perillas de un Autotune nuevo: tonalidad del tema, el preset pedido y,
  * con `live`, modo Directo (si el efecto tiene el parámetro): es el que se
- * pone en la ENTRADA para grabar oyéndose, donde la latencia del modo Calidad
+ * pone en la ENTRADA para grabar oyéndose, donde la latencia del modo Formantes
  * se notaría en el monitor.
  */
 export function autotuneParams(

@@ -16,7 +16,7 @@
  *   clip, el recorte de silencio y la compensación de latencia (que se calculan
  *   sobre la cruda) caerían en otro sitio.
  * - **Alinear**: la impresa llega retrasada `inputLatency` muestras (lo que
- *   tarda la cadena: el Autotune en Calidad mira hacia delante). Se descartan
+ *   tarda la cadena: el Autotune en modo Formantes mira hacia delante). Se descartan
  *   esas primeras muestras y se rellena con silencio al final para igualar la
  *   duración. Así las dos tomas caen en el mismo beat y conmutar entre ellas no
  *   corre la voz.

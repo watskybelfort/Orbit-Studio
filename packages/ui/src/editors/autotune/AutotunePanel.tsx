@@ -30,6 +30,7 @@ import {
   paramCommand,
   paramGroups,
   paramMergeKey,
+  panelWarnings,
   paramValue,
   presetCommand,
   readAutotuneSlot,
@@ -135,6 +136,12 @@ export function AutotunePanel(props: AutotunePanelProps) {
         }
         onReset={() => dispatch(resetMaskCommand(addr), 'Autotune: volver a la escala')}
       />
+
+      {panelWarnings(slot, chain).map((w) => (
+        <p key={w.id} className="at-note at-warning" role="note">
+          {w.text}
+        </p>
+      ))}
 
       <div className="at-groups">
         {paramGroups().map((g) => (
