@@ -148,35 +148,17 @@ export function presetCommand(a: SlotAddress, slot: Pick<EffectSlot, 'params'>, 
 }
 
 /**
- * El slot de canal con otro `midiSource` (y, si se pide, otros params), entero.
- * `patchChannelEffect` de core solo admite enabled/mix/sidechainSource, así que
- * para el canal el cambio viaja como `setChannelEffect` del slot completo —el
- * mismo id, así el motor reutiliza la instancia y su detector—: tiene inverso
- * exacto (devuelve el slot anterior) y es un solo paso de undo.
+ * Canal del modo MIDI (`midiSource`); null lo quita. Va como patch del slot
+ * en las tres cadenas (`patchChannelEffect` admite `midiSource` desde la
+ * v3.20): no reescribe el slot entero, así que en la sala no pisa una perilla
+ * que otra persona mueva a la vez.
  */
-function channelSlotWith(
-  a: ChannelSlotAddress,
-  slot: EffectSlot,
-  midiSource: Id | null,
-  params?: Record<string, number>,
-): Command {
-  const next: EffectSlot = { ...slot, params: { ...slot.params, ...params } };
-  if (midiSource === null) delete next.midiSource;
-  else next.midiSource = midiSource;
-  return { type: 'setChannelEffect', channelId: a.channelId, slotIndex: a.slotIndex, slot: next };
-}
-
-/**
- * Canal del modo MIDI (`midiSource`); null lo quita. Para un efecto de canal
- * hace falta el slot actual (`slot`): se reescribe entero (ver `channelSlotWith`).
- */
-export function midiSourceCommand(a: SlotAddress, channelId: Id | null, slot?: EffectSlot): Command {
-  if (a.chain === 'channel') {
-    if (!slot) throw new Error('midiSourceCommand: un autotune de canal necesita el slot actual');
-    return channelSlotWith(a, slot, channelId);
-  }
+export function midiSourceCommand(a: SlotAddress, channelId: Id | null): Command {
   // `undefined` no viaja por la sala (JSON lo tira): para quitar, la marca.
   const midiSource = channelId ?? (UNSET as unknown as string);
+  if (a.chain === 'channel') {
+    return { type: 'patchChannelEffect', channelId: a.channelId, slotIndex: a.slotIndex, patch: { midiSource } };
+  }
   return a.chain === 'input'
     ? { type: 'patchInputEffect', trackIndex: a.trackIndex, slotIndex: a.slotIndex, patch: { midiSource } }
     : { type: 'patchEffect', trackIndex: a.trackIndex, slotIndex: a.slotIndex, patch: { midiSource } };
@@ -186,11 +168,6 @@ export function midiSourceCommand(a: SlotAddress, channelId: Id | null, slot?: E
 export function midiToggleCommand(a: SlotAddress, slot: EffectSlot, on: boolean, fallbackChannel: Id | null): Command {
   const set = paramCommand(a, 'midi', on ? 1 : 0);
   if (on && slot.midiSource === undefined && fallbackChannel !== null) {
-    if (a.chain === 'channel') {
-      // Un solo setChannelEffect con las dos cosas: un batch param + slot
-      // entero pisaría el param con la copia vieja.
-      return channelSlotWith(a, slot, fallbackChannel, { midi: 1 });
-    }
     return { type: 'batch', label: 'Autotune: modo MIDI', commands: [set, midiSourceCommand(a, fallbackChannel)] };
   }
   return set;

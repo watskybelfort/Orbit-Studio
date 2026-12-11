@@ -100,7 +100,7 @@ export type Command =
       type: 'patchChannelEffect';
       channelId: Id;
       slotIndex: number;
-      patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'sidechainSource'>>;
+      patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'sidechainSource' | 'midiSource'>>;
     }
   | {
       type: 'setChannelEffectParam';

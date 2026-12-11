@@ -163,7 +163,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
                   onToggle={(on, fallback) =>
                     dispatch(midiToggleCommand(addr, slot, on, fallback), 'Autotune: modo MIDI')
                   }
-                  onChannel={(id) => dispatch(midiSourceCommand(addr, id, slot), 'Autotune: canal MIDI')}
+                  onChannel={(id) => dispatch(midiSourceCommand(addr, id), 'Autotune: canal MIDI')}
                 />
               )}
             </div>

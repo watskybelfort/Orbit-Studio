@@ -119,30 +119,23 @@ describe('autotune de canal: presets', () => {
 });
 
 describe('autotune de canal: modo MIDI', () => {
-  it('elegir canal reescribe el slot entero (mismo id) y deshace en un paso', () => {
+  it('elegir canal es un patch del slot (mismo id, params intactos) y deshace en un paso', () => {
     const s = setup();
     const slot = readAutotuneSlot(s.store.project, s.addr)!;
-    const cmd = midiSourceCommand(s.addr, s.lead, slot);
-    expect(cmd.type).toBe('setChannelEffect');
+    const cmd = midiSourceCommand(s.addr, s.lead);
+    expect(cmd.type).toBe('patchChannelEffect');
     s.store.dispatch(cmd);
     const after = readAutotuneSlot(s.store.project, s.addr)!;
     expect(after.midiSource).toBe(s.lead);
     // Mismo id: el motor reutiliza la instancia (y el medidor sigue vigilándola).
     expect(after.id).toBe(s.slotId);
     expect(after.params).toEqual(slot.params);
-    // No comparte objetos con el slot anterior (el inverso lo necesita intacto).
-    expect(after.params).not.toBe(slot.params);
-    s.store.dispatch(midiSourceCommand(s.addr, null, after));
+    s.store.dispatch(midiSourceCommand(s.addr, null));
     expect(Object.hasOwn(readAutotuneSlot(s.store.project, s.addr)!, 'midiSource')).toBe(false);
     s.store.undo();
     expect(readAutotuneSlot(s.store.project, s.addr)!.midiSource).toBe(s.lead);
     s.store.undo();
     expect(readAutotuneSlot(s.store.project, s.addr)!.midiSource).toBeUndefined();
-  });
-
-  it('sin el slot actual no hay comando de canal (no se inventa uno a ciegas)', () => {
-    const s = setup();
-    expect(() => midiSourceCommand(s.addr, s.lead)).toThrow();
   });
 
   it('encender el modo MIDI sin canal pone param y canal en el MISMO paso', () => {
@@ -151,7 +144,7 @@ describe('autotune de canal: modo MIDI', () => {
     s.store.dispatch(paramCommand(s.addr, 'speed', 25));
     const fresh = readAutotuneSlot(s.store.project, s.addr)!;
     const cmd = midiToggleCommand(s.addr, fresh, true, s.lead);
-    expect(cmd.type).toBe('setChannelEffect');
+    expect(cmd.type).toBe('batch');
     s.store.dispatch(cmd);
     const after = readAutotuneSlot(s.store.project, s.addr)!;
     expect(after.params['midi']).toBe(1);
