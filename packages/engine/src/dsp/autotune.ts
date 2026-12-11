@@ -13,9 +13,13 @@
  *
  * CONTROL. De cada detección sale la corrección en semitonos:
  *
- *   nota     = la de la escala / `noteMask` / notas MIDI más cercana (histéresis)
  *   centro   = el tono de entrada suavizado (~150 ms): la nota «que se canta»
- *              sin el vibrato; salta con cada cambio de nota
+ *              sin el vibrato; salta a la entrada en un cambio de nota y
+ *              sigue rápido 80 ms después
+ *   nota     = la de la escala / `noteMask` / notas MIDI; se elige al empezar
+ *              la frase (cuando el ataque deja de deslizarse) y solo cambia
+ *              por EVENTOS sostenidos en el tiempo (ver NOTE_ARRIVED): ni
+ *              trina entre dos notas ni se pega a la anterior
  *   flex     = si |centro − nota| ≤ flex·100 cents, la nota objetivo es el
  *              propio centro (no se corrige); entre 1 y 1,5 veces esa zona se
  *              funde hacia la nota, para que no haya escalón
@@ -34,7 +38,13 @@
  *
  * DOS CORRECTORES (`mode`), con el mismo detector y el mismo control:
  *
- * CALIDAD (`mode = 0`): TD-PSOLA en tiempo real. Marcas de análisis sobre la
+ * PARA QUÉ SIRVE CADA MODO (crítico, ronda 3): DIRECTO para cantar y afinar
+ * (5 ms, el de fábrica; con voz grave real corrigiendo daña menos tramas:
+ * 2,1 % frente a 8,4 %); FORMANTES para transponer y mover formantes, donde es
+ * exacto (±0,0 st al transponer, ±4,00 st con `formant`). La opción 0 se
+ * llamaba «Calidad», que prometía lo que no es: mejor afinador.
+ *
+ * FORMANTES (`mode = 0`): TD-PSOLA en tiempo real. Marcas de análisis sobre la
  * entrada, una por periodo (la primera de cada tramo sobre el pico de la onda;
  * las siguientes a un periodo detectado de distancia, enganchadas a la onda
  * por correlación con la anterior), cada una con su periodo y su corrección.
@@ -61,13 +71,13 @@
  * exactamente `latency`, y es lo que permite alinear una toma impresa
  * restándola.
  *
- * Calidad: L = Pmax + 32, con Pmax el periodo del tono más grave del rango. Un
+ * Formantes: L = Pmax + 32, con Pmax el periodo del tono más grave del rango. Un
  * grano de dos periodos centrado en su marca empieza a sonar medio grano (un
  * periodo) antes de su centro, y en ese momento su marca y todo lo que va a
  * leer tienen que existir ya: con L = Pmax, la marca de análisis más cercana
  * al instante del grano está como mucho un periodo antes del presente. A
- * 48 kHz: Aguda 469 (9,8 ms) · Media 632 (13,2 ms) · Grave 905 (18,9 ms) ·
- * Instrumento 992 (20,7 ms). (La primera versión usaba 2·Pmax + 32 para
+ * 48 kHz: Aguda 469 (9,8 ms) · Media 832 (17,3 ms; Media baja a 60 Hz) ·
+ * Grave 905 (18,9 ms) · Instrumento 992 (20,7 ms). (La primera versión usaba 2·Pmax + 32 para
  * elegir siempre la marca más cercana; medido, con el enganche a la onda las
  * garantías son las mismas a mitad de latencia.)
  *
@@ -77,8 +87,12 @@
  * futuro se corren periodos enteros hacia atrás (en las notas más graves del
  * rango la voz sale algo después de `latency`; lo que no es voz, nunca).
  *
- * En los dos, fuera de la voz (y durante el sostén de 60 ms en huecos del
- * detector) la salida es la entrada retrasada L, y el paso se funde en 5 ms;
+ * En los dos, fuera de la voz la salida es la entrada retrasada L, y el paso
+ * se funde en 5 ms. Un hueco breve del detector dentro de una vocal («voz
+ * débil»: algo aperiódica, con nivel y sin cruces de sibilante) se sostiene
+ * corregido hasta 60 ms; una «s» o el silencio salen en seco. En Formantes,
+ * además, un grano que no cambia nada (sin corrección ni formante) también
+ * sale en seco: con `amount` 0 Formantes es un retardo exacto;
  * como una nota que no necesita corrección sale del corrector idéntica a la
  * entrada retrasada L, el fundido no se oye.
  *
@@ -94,6 +108,7 @@
 import { AUTOTUNE_SCALES, SCALES } from '@orbit/core';
 import type { EffectUnit } from './effects';
 import { AUTOTUNE_RANGES, PitchDetector } from './autotune-detector';
+import { Biquad } from './filters';
 
 /** Marcas de análisis vivas (potencia de 2). Sobra: ≤ ~60 en el peor caso. */
 const MARKS = 512;
@@ -105,10 +120,98 @@ const HANN_N = 2048;
 /** Puntos del historial de tono que guarda `readPitch` (4 floats cada uno). */
 const POINTS = 512;
 const LATENCY_MARGIN = 32;
+/** Constante del nivelador de Formantes (ver `process`). */
+const AGC_SEC = 0.08;
+/** Corte entre las dos bandas del nivelador. */
+const AGC_SPLIT_HZ = 2500;
 const HOLD_SEC = 0.06;
 const XFADE_SEC = 0.005;
-/** Semitonos de histéresis antes de saltar a otra nota. */
-const HYSTERESIS = 0.15;
+/**
+ * CAMBIO DE NOTA por eventos, no por una distancia fija (crítico, rondas 1 y 2).
+ * Con la nota elegida por el tono instantáneo y 0,15 st de histéresis, una
+ * voz entre dos notas con vibrato trinaba; con 0,4 st sobre el centro, un
+ * semitono al que se llega 30 c corto se quedaba 490 ms en la nota anterior.
+ * Ahora la nota que suena solo cambia cuando:
+ *  - RÁPIDO: la entrada ha LLEGADO a ≤ `NOTE_ARRIVED` de otra nota permitida
+ *    y se ha ido ≥ `NOTE_LEFT` de la que suena, durante `NOTE_ARRIVED_SEC`
+ *    (un semitono cantado hasta 32 c corto, en 7,5 ms);
+ *  - LENTO: otra nota queda más cerca por ≥ `NOTE_NEARER` durante
+ *    `NOTE_NEARER_SEC` ACUMULADOS (el contador suma mientras se cumple y
+ *    resta a mitad de ritmo mientras no: el ruido del detector no lo deshace).
+ *    Sin vibrato mira la media de 10 ms: 40 c corto cambia en ~85 ms. Con
+ *    vibrato mira la media de un ciclo entero (`BOX_SEC`, que lo quita): una
+ *    voz en el punto medio exacto con ±25 c no cambia, y 40 c corto con ese
+ *    vibrato cambia en ~220 ms. No actúa en los `NOTE_NEARER_HOLD_SEC` que
+ *    siguen a un cambio de nota o al inicio de frase: es cuando aún no se sabe
+ *    si hay vibrato (el primer valle de ±25 c pasa ~73 ms del otro lado).
+ *    Volver por aquí a la nota que se acaba de dejar pide `NOTE_BACK`: una
+ *    nota fuera de escala que cae entre dos (el Sol# de La menor natural,
+ *    sostenido con vibrato) pasa como mucho una vez a la más cercana y se
+ *    queda (en la ronda 3 alternaba La-Sol-La-Sol dentro de la misma nota);
+ *  - INMEDIATO: la media de 10 ms se aleja más de `NOTE_JUMP_NOW` y ya está a
+ *    ≤ `NOTE_JUMP_NEAR` de otra nota (saltos de tono). Con la entrada suelta y
+ *    sin lo segundo, la cresta del vibrato de un Sol# fuera de escala (a 1 st
+ *    de Sol y de La) más el ruido del detector «saltaba» (ronda 3).
+ * La cresta de un vibrato de ±60 c sobre Mi se queda a 0,36 st de Fa: no llega.
+ */
+const NOTE_ARRIVED = 0.32;
+/**
+ * Las decisiones de nota usan la media de las últimas `NOTE_AVG` detecciones
+ * (10 ms): el detector lee la cresta de un vibrato con ±0,1 st de ruido, y una
+ * cresta real a 0,36 st de la nota vecina «llegaba» por una lectura suelta.
+ */
+const NOTE_AVG = 4;
+/**
+ * Con VIBRATO (dos vueltas de ≥ `VIB_SEEN_ST` en los últimos
+ * `VIB_SEEN_SEC`), «haber llegado» tiene que durar `NOTE_ARRIVED_VIB_SEC`:
+ * la cresta de un vibrato de ±60 c sobre Mi la lee el detector a 0,30-0,35 st
+ * de Fa (indistinguible de un semitono cantado 32 c corto) pero dura ~27 ms.
+ */
+const VIB_SEEN_ST = 0.25;
+const VIB_SEEN_SEC = 0.3;
+const VIB_TURN_ST = 0.1;
+/** Medio ciclo máximo de un vibrato (≥ 3,8 Hz): notas de 150-250 ms no lo son. */
+const VIB_HALF_SEC = 0.13;
+const NOTE_ARRIVED_VIB_SEC = 0.035;
+const NOTE_LEFT = 0.5;
+const NOTE_ARRIVED_SEC = 0.0075;
+const NOTE_NEARER = 0.15;
+const NOTE_NEARER_SEC = 0.06;
+const NOTE_NEARER_HOLD_SEC = 0.15;
+const NOTE_BACK = 0.5;
+/** Media de un ciclo de vibrato para la vía lenta (180 ms ≈ 5,5 Hz). */
+const BOX_SEC = 0.18;
+const BOX_MAX = 128;
+const NOTE_JUMP_NOW = 1.5;
+const NOTE_JUMP_NEAR = 0.5;
+/**
+ * INICIO DE FRASE: mientras el tono se mueve más de `ONSET_STABLE_ST` en
+ * 10 ms (el portamento con el que se ataca, que suele empezar despacio), no se
+ * corrige y no se elige nota, como mucho `ONSET_SEC`. Elegirla con la primera detección
+ * comprometía la nota con el tono de mitad del deslizamiento (la de la frase
+ * anterior, en la entrada del crítico) y el ataque salía 187 c lejos, peor
+ * que la voz cruda.
+ */
+const ONSET_SEC = 0.06;
+/** Quieto = se mueve menos de esto en `ONSET_SPAN` detecciones (10 ms). */
+const ONSET_STABLE_ST = 0.08;
+const ONSET_SPAN = 4;
+/**
+ * Atajo: `ONSET_STILL_STEPS` pasos seguidos de menos de esto y el ataque ya
+ * está quieto (10 ms). Estricto: el detector repite casi el mismo valor en
+ * detecciones seguidas también a mitad de un deslizamiento.
+ */
+const ONSET_STILL_ST = 0.012;
+const ONSET_STILL_STEPS = 3;
+/**
+ * Tras un cambio de nota, durante este tiempo la nota se re-elige con el
+ * centro rápido (`SETTLE_CENTER_SEC`) y poca histéresis: la entrada del
+ * cambio suele estar todavía en el portamento y no debe fijar la nota.
+ */
+const SETTLE_SEC = 0.08;
+const SETTLE_CENTER_SEC = 0.025;
+/** Histéresis durante el asentamiento (pequeña: deja corregir, no parpadear). */
+const SETTLE_HYSTERESIS = 0.15;
 /** Constante del centro lento de la nota (separa el vibrato). */
 const CENTER_SEC = 0.15;
 /** Una nota cuenta como sostenida desde aquí… */
@@ -119,6 +222,14 @@ const SUSTAIN_RAMP_SEC = 0.15;
 const HUMANIZE_BASE_MS = 15;
 /** El vibrato añadido entra en este tiempo tras cada cambio de nota. */
 const VIB_RAMP_SEC = 0.2;
+/*
+ * Formantes en Media se dimensiona para 60 Hz (832 muestras, 17,3 ms), no para
+ * 80 (632, 13,2 ms), aunque el crítico (ronda 2) propuso separar la detección
+ * de la latencia. Medido con su rap de 62-95 Hz en Media: con 632 la fracción
+ * en nota baja de 0,76 a 0,73 y los ataques que pierden > 3 dB pasan del 6,8 %
+ * al 13,6 % (el grano no cabe y la marca llega hasta un periodo tarde). Formantes
+ * no es el modo del monitor (Directo: 5 ms); ahí pesa más la calidad.
+ */
 /** Modo Directo: retardo fijo por rango (ms). Ver la cabecera. */
 const DIRECT_LATENCY_MS = [4, 5, 6, 6];
 /** Retardo mínimo de una cabeza del Directo: margen de la interpolación. */
@@ -147,7 +258,7 @@ export class AutotuneUnit implements EffectUnit {
 
   // Geometría del rango
   private range = -1;
-  /** 0 = Calidad (TD-PSOLA), 1 = Directo (dos cabezas). */
+  /** 0 = Formantes (TD-PSOLA), 1 = Directo (dos cabezas). */
   private mode = -1;
   private lat = 0;
   private pMax = 0;
@@ -178,6 +289,18 @@ export class AutotuneUnit implements EffectUnit {
   private readonly hann = new Float64Array(HANN_N + 2);
   private xf = 0;
   private readonly xfStep: number;
+  // Nivelador de Formantes, en dos bandas: energía de lo procesado y de lo seco.
+  private eWetLo = 0;
+  /** 0 → 1 en los primeros AGC_SEC de voz procesada (ver `process`). */
+  private agcWarm = 0;
+  private eDryLo = 0;
+  private eWetHi = 0;
+  private eDryHi = 0;
+  /** Paso-altos (Butterworth de 2.º orden) que separan las bandas; la baja es el resto. */
+  private readonly hpWetL = new Biquad();
+  private readonly hpWetR = new Biquad();
+  private readonly hpDry = new Biquad();
+  private readonly agcCoef: number;
 
   // Directo: dos cabezas de lectura con fundido de Hann en contrafase.
   private dPhase = 0.5;
@@ -195,9 +318,43 @@ export class AutotuneUnit implements EffectUnit {
   private curP = 0;
   private curCorr = 0;
   private curVoiced = false;
+  /** Detecciones seguidas sin voz y sin ser «voz débil». */
+  private strongGap = 0;
+  private lastRms = 0;
   private heldNote = -1;
   private center = 0;
   private centerInit = false;
+  /** Detecciones seguidas con la entrada lejos del centro. */
+  private arrivedCount = 0;
+  /** Tiempo acumulado (muestras) con otra nota más cerca del tono suavizado. */
+  private nearerAcc = 0;
+  /** La última nota que se dejó (volver a ella por la vía lenta pide NOTE_BACK). */
+  private lastLeft = -1;
+  private readonly boxBuf = new Float64Array(BOX_MAX);
+  private boxLen = 1;
+  private boxPos = 0;
+  private boxFill = 0;
+  private boxSum = 0;
+  // Vueltas del tono: dirección, extremos y las dos últimas (instante, amplitud).
+  private turnDir = 0;
+  private extHi = -Infinity;
+  private extLo = Infinity;
+  private turnT0 = -Infinity;
+  private turnT1 = -Infinity;
+  private turnA0 = 0;
+  private turnA1 = 0;
+  private readonly avgBuf = new Float64Array(NOTE_AVG);
+  private avgPos = 0;
+  private avgFill = 0;
+  /** Inicio de frase: muestras que quedan para elegir nota, y estabilidad. */
+  private onsetLeft = 0;
+  /** Detecciones vistas en el ataque y sus tonos (anillo de ONSET_SPAN + 1). */
+  private stableCount = 0;
+  private stillSteps = 0;
+  private readonly onsetHist = new Float64Array(ONSET_SPAN + 1);
+  /** Muestras que quedan del asentamiento tras un cambio de nota. */
+  private settleLeft = 0;
+  private settleCoef = 0;
   private sinceNote = 0;
   private ctrlA = 0;
   private ctrlB = 0;
@@ -222,6 +379,8 @@ export class AutotuneUnit implements EffectUnit {
   private preserve = true;
   private tracking = 0.5;
   private midiMode = false;
+  /** Con estos parámetros el efecto no puede cambiar nada (ver `spawn`). */
+  private neutral = false;
 
   // Modo MIDI
   private readonly targetFlags = new Uint8Array(128);
@@ -246,6 +405,10 @@ export class AutotuneUnit implements EffectUnit {
       this.hann[i] = 0.5 + 0.5 * Math.cos(Math.PI * u);
     }
     this.xfStep = 1 / Math.max(1, XFADE_SEC * sr);
+    this.agcCoef = 1 - Math.exp(-1 / (AGC_SEC * sr));
+    this.hpWetL.highpass(AGC_SPLIT_HZ, Math.SQRT1_2, sr);
+    this.hpWetR.highpass(AGC_SPLIT_HZ, Math.SQRT1_2, sr);
+    this.hpDry.highpass(AGC_SPLIT_HZ, Math.SQRT1_2, sr);
     this.dMinWin = DIRECT_MIN_WINDOW_SEC * sr;
     this.dFloorWin = DIRECT_FLOOR_WINDOW_SEC * sr;
     this.dMaxDelay = ring - 8;
@@ -285,6 +448,7 @@ export class AutotuneUnit implements EffectUnit {
     this.formantF = Math.pow(2, Math.max(-12, Math.min(12, p['formant'] ?? 0)) / 12);
     this.preserve = (p['preserve'] ?? 1) >= 0.5;
     this.midiMode = (p['midi'] ?? 0) >= 0.5;
+    this.neutral = this.amount === 0 && this.transpose === 0 && this.formantF === 1 && this.vibDepth === 0;
     const range = Math.max(0, Math.min(AUTOTUNE_RANGES.length - 1, Math.round(p['range'] ?? 1)));
     const tracking = clamp01(p['tracking'] ?? 0.5);
     const mode = (p['mode'] ?? 1) >= 0.5 ? 1 : 0;
@@ -299,6 +463,8 @@ export class AutotuneUnit implements EffectUnit {
           ? Math.round((DIRECT_LATENCY_MS[range]! * this.sr) / 1000)
           : this.pMax + LATENCY_MARGIN;
       this.centerCoef = 1 - Math.exp(-this.det.hopSamples / (CENTER_SEC * this.sr));
+      this.settleCoef = 1 - Math.exp(-this.det.hopSamples / (SETTLE_CENTER_SEC * this.sr));
+      this.boxLen = Math.max(1, Math.min(BOX_MAX, Math.round((BOX_SEC * this.sr) / this.det.hopSamples)));
       this.resetState();
     } else if (tracking !== this.tracking) {
       this.tracking = tracking;
@@ -348,6 +514,14 @@ export class AutotuneUnit implements EffectUnit {
     this.selK = 0;
     this.gCount = 0;
     this.xf = 0;
+    this.eWetLo = 0;
+    this.agcWarm = 0;
+    this.eDryLo = 0;
+    this.eWetHi = 0;
+    this.eDryHi = 0;
+    this.hpWetL.reset();
+    this.hpWetR.reset();
+    this.hpDry.reset();
     this.holdLeft = 0;
     this.curVoiced = false;
     this.dd1 = this.lat;
@@ -360,18 +534,49 @@ export class AutotuneUnit implements EffectUnit {
   private resetControl(): void {
     this.heldNote = -1;
     this.centerInit = false;
+    this.arrivedCount = 0;
+    this.nearerAcc = 0;
+    this.lastLeft = -1;
+    this.boxPos = 0;
+    this.boxFill = 0;
+    this.boxSum = 0;
+    this.avgFill = 0;
+    this.avgPos = 0;
+    this.turnDir = 0;
+    this.extHi = -Infinity;
+    this.extLo = Infinity;
+    this.turnT0 = -Infinity;
+    this.turnT1 = -Infinity;
+    this.turnA0 = 0;
+    this.turnA1 = 0;
+    this.onsetLeft = 0;
+    this.stableCount = 0;
+    this.settleLeft = 0;
     this.ctrlA = 0;
     this.ctrlB = 0;
     this.curCorr = this.transpose;
     this.sinceNote = 0;
   }
 
+  private recordTurn(n: number, amp: number): void {
+    this.turnT1 = this.turnT0;
+    this.turnA1 = this.turnA0;
+    this.turnT0 = n;
+    this.turnA0 = amp;
+  }
+
+  /** ¿Es `note` una nota a la que se puede afinar ahora (MIDI o escala)? */
+  private allowed(note: number): boolean {
+    if (this.midiMode && this.targetCount > 0) return note >= 0 && note < 128 && this.targetFlags[note] === 1;
+    return this.inMask(note);
+  }
+
   private inMask(note: number): boolean {
     return this.activeMask[(((note - this.root) % 12) + 12) % 12] === 1;
   }
 
-  /** La nota objetivo más cercana, con histéresis sobre la que ya suena. */
-  private pickNote(midi: number): number {
+  /** La nota permitida más cercana a `midi`; la que ya suena gana si está a menos de `hyst` de diferencia. */
+  private pickNote(midi: number, hyst: number): number {
     if (this.midiMode && this.targetCount > 0) {
       let best = -1;
       let bestDist = Infinity;
@@ -384,7 +589,7 @@ export class AutotuneUnit implements EffectUnit {
         }
       }
       const held = this.heldNote;
-      if (held >= 0 && held < 128 && this.targetFlags[held] === 1 && Math.abs(midi - held) - bestDist < HYSTERESIS) {
+      if (held >= 0 && held < 128 && this.targetFlags[held] === 1 && Math.abs(midi - held) - bestDist < hyst) {
         best = held;
       }
       return best;
@@ -402,7 +607,7 @@ export class AutotuneUnit implements EffectUnit {
       }
     }
     const held = this.heldNote;
-    if (held >= 0 && this.inMask(held) && Math.abs(midi - held) - bestDist < HYSTERESIS) best = held;
+    if (held >= 0 && this.inMask(held) && Math.abs(midi - held) - bestDist < hyst) best = held;
     return best;
   }
 
@@ -430,9 +635,23 @@ export class AutotuneUnit implements EffectUnit {
   private onDetect(n: number): void {
     const det = this.det;
     const hop = det.hopSamples;
+    const prevRms = this.lastRms;
+    this.lastRms = det.rms;
     if (!det.voiced) {
       if (this.chain) {
-        this.curVoiced = false;
+        // Un hueco de «voz débil» dentro de la vocal se sostiene CORREGIDO:
+        // soltarlo a seco 5-10 ms en mitad de una palabra mezclaba la voz
+        // corregida con la cruda (dos tonos a la vez; era la mayor parte de
+        // la pérdida de periodicidad en rap grave). Una «s» o el silencio sí
+        // salen en seco. Hacen falta DOS detecciones no débiles seguidas para
+        // soltar: el borde de cualquier perturbación da una sola (la ventana
+        // mezcla ruido y vocal) y bastaba para dejar la voz cruda 5-10 ms.
+        this.strongGap = det.weak ? 0 : this.strongGap + 1;
+        // Y un salto de nivel de ≥ 6 dB en el hueco es un ataque nuevo (una
+        // oclusiva): se suelta en el acto, o la ráfaga pasaba por el corrector
+        // con la corrección vieja y se cancelaba en parte.
+        const attack = det.rms > 2 * prevRms;
+        if (this.strongGap >= 2 || attack) this.curVoiced = false;
         this.holdLeft -= hop;
         if (this.holdLeft <= 0) {
           this.chain = false;
@@ -443,34 +662,153 @@ export class AutotuneUnit implements EffectUnit {
       return;
     }
     this.holdLeft = this.holdSamples;
+    this.strongGap = 0;
     let period = det.period;
     if (period > this.pMax) period = this.pMax;
     if (period < 8) period = 8;
     const inM = det.midi;
-    const note = this.pickNote(inM);
+    const sr = this.sr;
+    let fresh = false;
+    let gliding = false;
+    let slowSwitch = -1;
+    if (!this.centerInit) {
+      // Inicio de frase (tras silencio, o tras un hueco sin voz de verdad).
+      this.center = inM;
+      this.centerInit = true;
+      this.onsetLeft = ONSET_SEC * sr;
+      this.stableCount = 0;
+      this.stillSteps = 0;
+    }
+    if (this.onsetLeft > 0) {
+      this.onsetLeft -= hop;
+      this.onsetHist[this.stableCount % (ONSET_SPAN + 1)] = inM;
+      this.stableCount++;
+      const seen = this.stableCount > ONSET_SPAN;
+      const old = this.onsetHist[(this.stableCount - 1 - ONSET_SPAN + 10 * (ONSET_SPAN + 1)) % (ONSET_SPAN + 1)]!;
+      const prev = this.onsetHist[(this.stableCount - 2 + 10 * (ONSET_SPAN + 1)) % (ONSET_SPAN + 1)]!;
+      this.stillSteps = this.stableCount > 1 && Math.abs(inM - prev) < ONSET_STILL_ST ? this.stillSteps + 1 : 0;
+      const still = this.stillSteps >= ONSET_STILL_STEPS || (seen && Math.abs(inM - old) < ONSET_STABLE_ST);
+      if (!still && this.onsetLeft > 0) {
+        gliding = true;
+        this.center = inM;
+      } else {
+        this.onsetLeft = 0;
+        fresh = true;
+      }
+    }
+    if (!gliding) {
+      const held = this.heldNote;
+      // Media de las últimas detecciones (ver NOTE_AVG).
+      this.avgBuf[this.avgPos] = inM;
+      this.avgPos = (this.avgPos + 1) % NOTE_AVG;
+      if (this.avgFill < NOTE_AVG) this.avgFill++;
+      let mAvg = 0;
+      for (let k = 0; k < this.avgFill; k++) mAvg += this.avgBuf[k]!;
+      mAvg /= this.avgFill;
+      // Media de un ciclo de vibrato (suma móvil sobre un anillo preasignado).
+      if (this.boxFill === this.boxLen) this.boxSum -= this.boxBuf[this.boxPos]!;
+      else this.boxFill++;
+      this.boxBuf[this.boxPos] = mAvg;
+      this.boxSum += mAvg;
+      this.boxPos = (this.boxPos + 1) % this.boxLen;
+      // Vueltas del tono (para saber si hay vibrato).
+      if (this.turnDir >= 0) {
+        if (mAvg > this.extHi) this.extHi = mAvg;
+        else if (this.extHi - mAvg > VIB_TURN_ST) {
+          this.recordTurn(n, this.extHi - this.extLo);
+          this.turnDir = -1;
+          this.extLo = mAvg;
+        }
+      } else if (mAvg < this.extLo) {
+        this.extLo = mAvg;
+      } else if (mAvg - this.extLo > VIB_TURN_ST) {
+        this.recordTurn(n, this.extHi - this.extLo);
+        this.turnDir = 1;
+        this.extHi = mAvg;
+      }
+      const vib =
+        n - this.turnT1 <= VIB_SEEN_SEC * sr &&
+        this.turnT0 - this.turnT1 <= VIB_HALF_SEC * sr &&
+        this.turnA1 >= VIB_SEEN_ST &&
+        this.turnA0 >= VIB_SEEN_ST;
+      const arrivedSec = vib ? NOTE_ARRIVED_VIB_SEC : NOTE_ARRIVED_SEC;
+      if (!fresh && held >= 0 && this.allowed(held)) {
+        const cand = this.pickNote(mAvg, 0);
+        const jump = Math.abs(mAvg - held) > NOTE_JUMP_NOW && Math.abs(mAvg - cand) <= NOTE_JUMP_NEAR;
+        if (cand !== held) {
+          const dIn = Math.abs(mAvg - cand);
+          const dHeld = Math.abs(mAvg - held);
+          this.arrivedCount = dIn <= NOTE_ARRIVED && dHeld >= NOTE_LEFT ? this.arrivedCount + 1 : 0;
+        } else {
+          this.arrivedCount = 0;
+        }
+        const sp = vib ? this.boxSum / this.boxFill : mAvg;
+        const sCand = vib ? this.pickNote(sp, 0) : cand;
+        const margin = sCand === this.lastLeft ? NOTE_BACK : NOTE_NEARER;
+        if (
+          this.sinceNote >= NOTE_NEARER_HOLD_SEC * sr &&
+          sCand !== held &&
+          Math.abs(sp - held) - Math.abs(sp - sCand) >= margin
+        ) {
+          this.nearerAcc += hop;
+        } else {
+          this.nearerAcc = this.nearerAcc > 0.5 * hop ? this.nearerAcc - 0.5 * hop : 0;
+        }
+        if (jump || this.arrivedCount * hop >= arrivedSec * sr) {
+          fresh = true;
+        } else if (this.nearerAcc >= NOTE_NEARER_SEC * sr) {
+          fresh = true;
+          slowSwitch = sCand;
+        }
+      } else {
+        fresh = true;
+      }
+      if (fresh && slowSwitch >= 0) {
+        // Cambio por la vía lenta: sin asentamiento (con el centro rápido, la
+        // cresta del vibrato la devolvía a la anterior).
+        this.lastLeft = held;
+        this.center = mAvg;
+        this.arrivedCount = 0;
+        this.nearerAcc = 0;
+        this.settleLeft = 0;
+      } else if (fresh) {
+        if (held >= 0) this.lastLeft = held;
+        this.center = inM;
+        this.avgFill = 1;
+        this.avgPos = 1;
+        this.avgBuf[0] = inM;
+        this.arrivedCount = 0;
+        this.nearerAcc = 0;
+        this.settleLeft = SETTLE_SEC * sr;
+      } else {
+        const settling = this.settleLeft > 0;
+        this.settleLeft -= hop;
+        this.center += (inM - this.center) * (settling ? this.settleCoef : this.centerCoef);
+      }
+    }
+    const center = this.center;
+    let note: number;
+    if (gliding) note = -1;
+    else if (slowSwitch >= 0) note = slowSwitch;
+    else if (fresh) note = this.pickNote(inM, 0);
+    else if (this.settleLeft > 0) note = this.pickNote(center, SETTLE_HYSTERESIS);
+    else note = this.heldNote;
     const changed = note !== this.heldNote;
     this.heldNote = note;
     if (changed) this.sinceNote = 0;
     else this.sinceNote += hop;
-    if (!this.centerInit || changed || Math.abs(inM - this.center) > 1.5) {
-      this.center = inM;
-      this.centerInit = true;
-    } else {
-      this.center += (inM - this.center) * this.centerCoef;
-    }
-    const center = this.center;
 
     // Flex: dentro de la zona muerta la nota objetivo es el propio centro.
-    let eff = note;
+    // En el deslizamiento del ataque, sin nota: la salida sigue a la entrada.
+    let eff = gliding ? inM : note;
     const flex = this.flexSt;
-    if (flex > 0) {
+    if (flex > 0 && !gliding) {
       const dev = Math.abs(center - note);
       if (dev <= flex) eff = center;
       else if (dev < 1.5 * flex) eff = center + (note - center) * ((dev - flex) / (0.5 * flex));
     }
 
     // Velocidad (con humanize en notas sostenidas).
-    const sr = this.sr;
     let sustain = (this.sinceNote - SUSTAIN_FROM_SEC * sr) / (SUSTAIN_RAMP_SEC * sr);
     sustain = sustain < 0 ? 0 : sustain > 1 ? 1 : sustain;
     const base = this.speedMs > HUMANIZE_BASE_MS ? this.speedMs : HUMANIZE_BASE_MS;
@@ -523,6 +861,13 @@ export class AutotuneUnit implements EffectUnit {
     // El detector ve una ventana de ~2·Pmax: antes de eso, la voz aún no estaba.
     this.voicedFrom = n - 2 * this.pMax;
     this.chain = true;
+    // Frase nueva: el nivelador empieza de 1 y no arrastra la ganancia de la
+    // anterior (con otra nota y otra vocal, daba +6 dB durante 300 ms).
+    this.agcWarm = 0;
+    this.eWetLo = 0;
+    this.eDryLo = 0;
+    this.eWetHi = 0;
+    this.eDryHi = 0;
     this.chainMarks = 0;
   }
 
@@ -613,6 +958,52 @@ export class AutotuneUnit implements EffectUnit {
       const dryL = bufL[d]!;
       const dryR = bufR[d]!;
       const xf = this.xf;
+      // Bandas (paso-alto y su resto exacto) de lo procesado y de lo seco.
+      const hiL = this.hpWetL.tick(wetL);
+      const hiR = this.hpWetR.tick(wetR);
+      const dHi = this.hpDry.tick(dryL + dryR);
+      if (xf > 0) {
+        // Nivelador: la energía de los granos depende de cuánto se solapan y
+        // de la fuente (la raíz de pOut/h la acertaba con armónicos 1/k, pero
+        // con un pulso glotal real transponer +5 st bajaba 2,4 dB y mover el
+        // formante −4 st, 2,1 dB; crítico, ronda 1). Se iguala a la de la
+        // señal seca, que es la misma voz en el mismo instante, con 80 ms de
+        // constante (varios periodos: no sigue la forma de onda, solo el
+        // nivel). En DOS bandas, partidas a 2 kHz: lo que la voz tiene de
+        // ruido (aire, el principio de una «s») no suma en fase al solapar
+        // granos y perdía 1-3 dB arriba aunque el nivel total cuadrara (un
+        // corte de un polo no separaba lo bastante: medido, no lo arreglaba).
+        // Solo corre mientras suena lo procesado.
+        const loL = wetL - hiL;
+        const loR = wetR - hiR;
+        const wLo = loL + loR;
+        const wHi = hiL + hiR;
+        const dLo = dryL + dryR - dHi;
+        const c = this.agcCoef;
+        this.eWetLo += (wLo * wLo - this.eWetLo) * c;
+        this.eDryLo += (dLo * dLo - this.eDryLo) * c;
+        this.eWetHi += (wHi * wHi - this.eWetHi) * c;
+        this.eDryHi += (dHi * dHi - this.eDryHi) * c;
+        let gLo = Math.sqrt((this.eDryLo + 1e-12) / (this.eWetLo + 1e-12));
+        let gHi = Math.sqrt((this.eDryHi + 1e-12) / (this.eWetHi + 1e-12));
+        // ±12 dB: al subir una octava una vocal de formantes graves (una «u»)
+        // conservando las formantes, el fundamental cae donde la envolvente es
+        // pobre y lo procesado queda ~12 dB por debajo en la banda baja; con
+        // ±6 dB se quedaba 6 dB corto (crítico, ronda 2: −1,9 dB con +12).
+        gLo = gLo < 0.25 ? 0.25 : gLo > 4 ? 4 : gLo;
+        gHi = gHi < 0.25 ? 0.25 : gHi > 4 ? 4 : gHi;
+        // En frío las dos energías parten de 0 y su cociente no dice nada
+        // (al primer ataque daba ×2 y un frente más brusco que el de la voz):
+        // la ganancia entra en los primeros 80 ms de voz procesada.
+        if (this.agcWarm < 1) {
+          this.agcWarm += c;
+          const k = this.agcWarm > 1 ? 1 : this.agcWarm;
+          gLo = 1 + (gLo - 1) * k;
+          gHi = 1 + (gHi - 1) * k;
+        }
+        wetL = gLo * loL + gHi * hiL;
+        wetR = gLo * loR + gHi * hiR;
+      }
       l[i] = dryL + xf * (wetL - dryL);
       r[i] = dryR + xf * (wetR - dryR);
       this.now = now + 1;
@@ -777,7 +1168,14 @@ export class AutotuneUnit implements EffectUnit {
         // iba a +2,1 dB y la raíz cuarta a −1,8 dB. Sin corrección vale 1 y la
         // nota afinada sale idéntica a la entrada retrasada.
         this.gGain[g] = Math.sqrt(pOut / h);
-        this.gV[g] = this.mVoiced[kk]!;
+        // Si los parámetros no pueden cambiar nada (`amount` 0, sin transponer,
+        // sin formante ni vibrato añadido), cuenta como no-voz: sale la entrada
+        // retrasada, idéntica. Con voz REAL (aperiódica, con fry) el PSOLA sin
+        // tocarla coloreaba 1,5 dB de distancia espectral mediana. Se decide por
+        // parámetros y no grano a grano: con una voz a ±8 c de la nota la
+        // corrección cruzaba el umbral y el fundido entre lo seco y lo
+        // procesado (que no están en fase) temblaba 71 c (crítico, ronda 2).
+        this.gV[g] = this.neutral ? 0 : this.mVoiced[kk]!;
       }
       this.sNext += pOut;
     }

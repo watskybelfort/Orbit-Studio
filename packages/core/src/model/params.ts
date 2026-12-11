@@ -341,17 +341,24 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('preserve', 'Conservar formantes', 0, 1, 1, { options: ['No', 'Sí'] }),
     // Bit k = clase de altura RELATIVA A LA TÓNICA k activa; 0 = usa la escala.
     p('noteMask', 'Notas', 0, 4095, 0, { static: true }),
-    // Cambiar el rango cambia la latencia del efecto: no se automatiza.
+    // Aguda 110-1100 Hz · Media 60-800 (la de fábrica: baja hasta el rap grave)
+    // · Grave 55-500 · Instrumento 50-1500. Cambiar el rango cambia la
+    // latencia del efecto: no se automatiza.
     p('range', 'Voz', 0, 3, 1, { options: ['Aguda', 'Media', 'Grave', 'Instrumento'], static: true }),
     p('tracking', 'Detección', 0, 1, 0.5),
     p('midi', 'Modo MIDI', 0, 1, 0, { options: ['No', 'Sí'] }),
-    // Calidad = TD-PSOLA, conserva formantes (latencia ≈ 1 periodo del tono más
-    // grave del rango: 13 ms en voz Media). Directo = desplazador de dos
-    // cabezas, 4-6 ms, para cantar escuchándose; ahí `formant` y `preserve`
-    // no aplican (arrastra las formantes como la v3.19). Directo es el defecto:
-    // es como sonaba un .orbit de la v3.19 y lo que pide el monitor en vivo.
-    // Cambia la latencia del efecto, así que no se automatiza.
-    p('mode', 'Modo', 0, 1, 1, { options: ['Calidad', 'Directo'], static: true }),
+    // Para qué sirve cada modo (crítico, ronda 3). DIRECTO (1, el de fábrica):
+    // para cantar y afinar; desplazador de dos cabezas, 4-6 ms, el que menos
+    // daña la voz grave real al corregir. EN DIRECTO TRANSPONER ARRASTRA LAS
+    // FORMANTES (+5 st de `transpose` las sube +5 st: ardilla u ogro) y
+    // `formant`/`preserve` no hacen nada. FORMANTES (0): para transponer y
+    // mover formantes; TD-PSOLA, exacto en eso, latencia ≈ 1 periodo del tono
+    // más grave del rango (17,3 ms en voz Media), así que no es para el
+    // monitor. La opción 0 se llamaba «Calidad» (mismo valor; solo cambia la
+    // etiqueta). La UI avisa con `autotuneWarnings` (model/autotune-presets.ts).
+    // Directo es el defecto: es como sonaba un .orbit de la v3.19 y lo que
+    // pide el monitor en vivo. Cambia la latencia del efecto: no se automatiza.
+    p('mode', 'Modo', 0, 1, 1, { options: ['Formantes', 'Directo'], static: true }),
   ],
   // Los plugins JS declaran sus perillas en su propio archivo; la UI las lee
   // del registro de plugins, no de aquí.

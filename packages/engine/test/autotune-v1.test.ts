@@ -205,11 +205,11 @@ describe('Orbit Autotune — corrección', () => {
   // v3.19 tenía latencia VARIABLE (16 muestras + menos de un periodo). En la
   // v2 la latencia es FIJA a propósito (es lo que deja alinear la toma impresa
   // restando `latency`) y depende del modo: Directo, el de fábrica y el que
-  // sigue a la v3.19, son 5 ms en voz Media; Calidad (TD-PSOLA, conserva
-  // formantes) necesita un periodo del tono más grave del rango, 13,2 ms. Lo
+  // sigue a la v3.19, son 5 ms en voz Media; Formantes (TD-PSOLA, conserva
+  // formantes) necesita un periodo del tono más grave del rango, 17,3 ms (Media baja a 60 Hz). Lo
   // que se exige es que la salida arranque justo en `latency` y que las dos
   // sigan por debajo de los 20 ms de antes.
-  it('latencia fija: la salida arranca en `latency` (Directo 5 ms, Calidad 13,2 ms en voz Media)', () => {
+  it('latencia fija: la salida arranca en `latency` (Directo 5 ms, Formantes 17,3 ms en voz Media)', () => {
     const input = new Float32Array(SR / 4);
     const tone = voice(0.25, () => 220);
     input.set(tone);

@@ -5,9 +5,19 @@
  * diezmada del mono (8–16 kHz según el rango), con tres añadidos que el de la v3.19 no tenía:
  *
  * - RANGO POR TIPO DE VOZ. La ventana y el retardo máximo salen del tono más
- *   grave del rango (`range`): Aguda 110–1100 Hz, Media 80–800, Grave 55–500,
+ *   grave del rango (`range`): Aguda 110–1100 Hz, Media 60–800, Grave 55–500,
  *   Instrumento 50–1500. Rango más estrecho = ventana más corta = menos coste,
- *   menos latencia en el corrector y menos sitios donde equivocarse.
+ *   menos latencia en el corrector y menos sitios donde equivocarse. Media
+ *   (la de fábrica) baja a 60 Hz (Si1) y no a 80 como decía el contrato: el
+ *   rap grave del flujo vive en 62-95 Hz (un 21 % de la voz de prueba del
+ *   crítico, por debajo de 66) y con 80 solo el 34 % de sus tramas caía en una
+ *   nota (medido por el crítico y reproducido). A cambio, Formantes en Media
+ *   pasa de 13,2 a 17,3 ms; Directo no cambia.
+ * - VENTANA CORTA Y PEGADA AL PRESENTE. La CMNDF compara las W muestras MÁS
+ *   RECIENTES con las de τ antes (W = medio periodo más grave del rango). En la
+ *   v1 la ventana fija era la más antigua del tramo y W = un periodo entero:
+ *   una sílaba necesitaba 2·Pmax de voz antes de detectarse (37,5 ms en
+ *   Grave). Ahora basta W + τ, con τ el periodo de ESA voz.
  * - GUARDA DE OCTAVA. (a) Si el periodo doble tiene una CMNDF claramente más
  *   baja que el elegido, gana el doble: es la voz grave con un 2.º armónico
  *   más fuerte que el fundamental, donde la primera mínima por debajo del
@@ -37,7 +47,7 @@ import { Biquad } from './filters';
 /** Rangos de `range` (Hz). El orden es el de la perilla «Voz». */
 export const AUTOTUNE_RANGES: readonly { readonly fMin: number; readonly fMax: number }[] = [
   { fMin: 110, fMax: 1100 },
-  { fMin: 80, fMax: 800 },
+  { fMin: 60, fMax: 800 },
   { fMin: 55, fMax: 500 },
   { fMin: 50, fMax: 1500 },
 ];
@@ -56,6 +66,10 @@ const DETECT_RATES = [16000, 12000, 8000, 12000];
 const HOP_SEC = 0.0025;
 /** Ventana de la tasa de cruces por cero (tasa completa), en segundos. */
 const ZCR_SEC = 0.008;
+/** CMNDF con la que el periodo corto que sigue al tono anterior basta (guarda b). */
+const HALF_OK = 0.25;
+/** Hasta cuánto después de la última voz sigue valiendo la guarda de octava. */
+const GUARD_GAP_SEC = 0.06;
 
 function nextPow2(n: number): number {
   let p = 1;
@@ -79,6 +93,14 @@ export class PitchDetector {
   midi = NaN;
   /** CMNDF en el periodo elegido (0 = periódica perfecta). */
   aperiodicity = 1;
+  /**
+   * Sin voz clara, pero tampoco sibilante ni silencio: algo aperiódica, con
+   * nivel y sin cruces por cero de «s». Es el hueco breve del detector dentro
+   * de una vocal real (fry, jitter); quien llama la sostiene corregida.
+   */
+  weak = false;
+  /** RMS de la ventana de la última detección (mono diezmado). */
+  rms = 0;
 
   private readonly sr: number;
   private readonly lp1 = new Biquad();
@@ -106,6 +128,8 @@ export class PitchDetector {
   private tauMin = 2;
   private tauMax = 2;
   private win = 2;
+  /** Ventana de arranque (medio periodo más grave del rango). */
+  private winBase = 2;
   private firstDip = 0.15;
   private aperMax = 0.3;
   private rmsGate = 0.003;
@@ -114,6 +138,8 @@ export class PitchDetector {
   // Guarda de octava
   private lastMidi = NaN;
   private pendingMidi = NaN;
+  /** Detecciones sin voz desde la última con voz. */
+  private gapHops = 0;
 
   constructor(sr: number) {
     this.sr = sr;
@@ -157,7 +183,8 @@ export class PitchDetector {
     }
     this.tauMin = Math.max(2, Math.floor(this.srd / r.fMax));
     this.tauMax = Math.min(this.diff.length - 2, Math.ceil(this.srd / r.fMin));
-    this.win = this.tauMax;
+    this.winBase = Math.max(8, Math.ceil(this.tauMax / 2));
+    this.win = this.winBase;
     const t = tracking < 0 ? 0 : tracking > 1 ? 1 : tracking;
     this.firstDip = 0.1 + 0.1 * t;
     this.aperMax = 0.2 + 0.25 * t;
@@ -222,9 +249,20 @@ export class PitchDetector {
   }
 
   private detect(): void {
+    // Sin voz, ventana corta: la sílaba se detecta en cuanto hay W + τ de voz.
+    // Con voz, al menos 1,25 periodos de ESA voz: más corta que un periodo,
+    // una voz de 82 Hz daba un 5 % de detecciones a +180 c (parecidos
+    // espurios dentro del periodo).
+    if (this.voiced && this.period > 0) {
+      const want = Math.ceil((1.25 * this.period) / this.dec);
+      this.win = want < this.winBase ? this.winBase : want > this.tauMax ? this.tauMax : want;
+    } else {
+      this.win = this.winBase;
+    }
     const span = this.win + this.tauMax;
     if (this.decFilled < span + 1) {
       this.voiced = false;
+      this.weak = false;
       return;
     }
     const x = this.scratch;
@@ -236,7 +274,10 @@ export class PitchDetector {
       x[k] = v;
       if (k >= span - this.win) energy += v * v;
     }
+    // Ventana fija = las `win` muestras más recientes; se comparan con τ antes.
+    const newest = span - this.win;
     const rms = Math.sqrt(energy / this.win);
+    this.rms = rms;
 
     // Cruces por cero de la señal sin filtrar, sobre los últimos ~8 ms.
     let crossings = 0;
@@ -256,13 +297,12 @@ export class PitchDetector {
 
     // CMNDF
     const d = this.diff;
-    const w = this.win;
     d[0] = 1;
     let running = 0;
     for (let tau = 1; tau <= this.tauMax; tau++) {
       let s = 0;
-      for (let j = 0; j < w; j++) {
-        const a = x[j]! - x[j + tau]!;
+      for (let j = newest; j < span; j++) {
+        const a = x[j]! - x[j - tau]!;
         s += a * a;
       }
       running += s;
@@ -292,7 +332,12 @@ export class PitchDetector {
     for (let guard = 0; guard < 2; guard++) {
       const dbl = this.localMin(2 * best);
       if (dbl < 0) break;
-      if (d[best]! > 0.03 && d[dbl]! < 0.6 * d[best]!) best = dbl;
+      // Solo si la mínima elegida es de verdad mala (> 0,1): con un 2.º
+      // armónico fuerte, d(τ/2) ronda 0,17. Una voz diplofónica (subarmónico
+      // de periodo doble, voz rasposa) da d(τ) ≈ 0,08 y d(2τ) ≈ 0,01: con el
+      // umbral en 0,03 se iba a la octava baja el 78 % del tiempo (crítico,
+      // ronda 2) y Formantes sonaba una octava abajo; su tono percibido es τ.
+      if (d[best]! > 0.1 && d[dbl]! < 0.5 * d[best]!) best = dbl;
       else break;
     }
 
@@ -307,7 +352,9 @@ export class PitchDetector {
     // periodicidad espuria, no.
     const noisy = zcrRate > zcrLimit && aper > 0.5 * aperLimit;
     if (aper >= aperLimit || rms < rmsLimit || noisy) {
+      this.weak = !noisy && zcrRate <= zcrLimit && rms >= rmsLimit && aper < 1.8 * aperLimit;
       this.voiced = false;
+      this.gapHops++;
       this.aperiodicity = aper;
       this.midi = NaN;
       this.pendingMidi = NaN;
@@ -319,7 +366,10 @@ export class PitchDetector {
 
     // Guarda (b): saltos de ≥ 7 semitonos.
     const last = this.lastMidi;
-    if (wasVoiced && !Number.isNaN(last) && Math.abs(midi - last) >= 7) {
+    // La guarda vale con voz y en un hueco reciente (la «t» entre dos sílabas
+    // a la misma altura: ahí el YIN puede ver una periodicidad aguda espuria).
+    const recent = wasVoiced || this.gapHops * this.hopSamples <= GUARD_GAP_SEC * this.sr;
+    if (recent && !Number.isNaN(last) && Math.abs(midi - last) >= 7) {
       let alt = -1;
       const half = this.localMin(Math.round(best / 2));
       const twice = this.localMin(2 * best);
@@ -328,7 +378,17 @@ export class PitchDetector {
         if (cand < 0 || cand === best) continue;
         const pc = cand * this.dec;
         const mc = 69 + 12 * Math.log2(this.sr / pc / 440);
-        const comparable = d[cand]! < Math.max(2 * aper, aper + 0.08);
+        // El periodo CORTO que sigue al tono anterior vale si es razonablemente
+        // periódico (< 0,25): con jitter, una voz diplofónica pasa a ratos el
+        // umbral de primera mínima en τ y la deja en 2τ. Una bajada de octava
+        // de verdad no es periódica en τ/2, así que sigue pasando.
+        const comparable = d[cand]! < Math.max(2 * aper, aper + 0.08, c === 0 ? HALF_OK : 0);
+        // Volver al periodo LARGO (2τ) solo si el elegido es flojo: cualquier
+        // múltiplo del periodo es igual de periódico, así que una vez en la
+        // octava baja (un ataque mal leído) esta guarda la retenía para
+        // siempre. Una voz con d(τ) ≈ 0,04 suena en τ (crítico, ronda 2: voz
+        // diplofónica 78 % en la octava baja, y Formantes sonaba una abajo).
+        if (c === 1 && aper < 0.1) continue;
         if (comparable && Math.abs(mc - last) < Math.abs(midi - last) - 3) {
           if (alt < 0 || d[cand]! < d[alt]!) alt = cand;
         }
@@ -344,10 +404,27 @@ export class PitchDetector {
           // Confirmado en dos detecciones seguidas: es un salto de verdad.
           this.pendingMidi = NaN;
         } else {
-          // Primera vez: se sostiene el tono anterior.
+          // Primera vez: se sostiene el tono anterior... salvo que cruce por
+          // cero como un ruido: entonces es una consonante («t», «k») donde el
+          // YIN ha visto una periodicidad aguda espuria, y sostenerla como voz
+          // la metía en el corrector (−15 dB en el ataque de una sílaba de rap).
           this.pendingMidi = midi;
-          this.voiced = true;
           this.aperiodicity = d[best]!;
+          if (!wasVoiced) {
+            // En un hueco: sigue siendo hueco (sin cambiar el periodo).
+            this.voiced = false;
+            this.weak = zcrRate <= zcrLimit;
+            this.midi = NaN;
+            this.gapHops++;
+            return;
+          }
+          if (zcrRate > zcrLimit) {
+            this.voiced = false;
+            this.weak = false;
+            this.midi = NaN;
+            return;
+          }
+          this.voiced = true;
           this.midi = last;
           return;
         }
@@ -359,6 +436,8 @@ export class PitchDetector {
     }
 
     this.voiced = true;
+    this.weak = false;
+    this.gapHops = 0;
     this.aperiodicity = d[best]!;
     this.period = period;
     this.midi = midi;

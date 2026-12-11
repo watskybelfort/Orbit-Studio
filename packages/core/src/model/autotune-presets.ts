@@ -9,12 +9,12 @@
  * - NO lleva `range` (el tipo de voz es del cantante, no del estilo; además
  *   cambiarlo mueve la latencia del efecto) ni `midi` (depende de que haya un
  *   canal que mande notas).
- * - NO lleva `mode` (Calidad/Directo). El modo es de la SITUACIÓN, no del
- *   estilo: Directo para grabar escuchándose (4-6 ms), Calidad para mezclar o
- *   para correcciones grandes. Los seis suenan a lo que dicen en los dos: con
+ * - NO lleva `mode` (Formantes/Directo). El modo es de lo que se HACE, no del
+ *   estilo: Directo para cantar y afinar (4-6 ms, y el que mejor trata la voz
+ *   grave al corregir), Formantes para transponer o mover formantes. Los seis suenan a lo que dicen en los dos: con
  *   las correcciones de afinar (≤ 1 st) las formantes casi no se mueven en
  *   Directo, y la Ardilla arrastra las formantes en los dos modos (en Directo
- *   siempre; en Calidad por su `preserve = 0`). Forzarlo haría que elegir
+ *   siempre; en Formantes por su `preserve = 0`). Forzarlo haría que elegir
  *   «Natural» mientras se graba subiera la latencia del monitor sin avisar.
  * - SÍ lleva todo lo demás, completo: aplicar un preset detrás de otro no deja
  *   restos del anterior (un `transpose` de la Ardilla no se queda pegado al
@@ -120,7 +120,7 @@ export const AUTOTUNE_PRESETS: readonly AutotunePreset[] = Object.freeze([
   preset(
     'ardilla',
     'Ardilla (sin formantes)',
-    'Una octava arriba arrastrando las formantes: la voz de dibujo animado, como efecto buscado.',
+    'Una octava arriba arrastrando las formantes: la voz de dibujo animado, como efecto buscado (igual en los dos modos).',
     { speed: 0, vibrato: 0, transpose: 12, preserve: 0 },
   ),
 ]);
@@ -164,4 +164,45 @@ export function matchAutotunePreset(params: Readonly<Record<string, number>>): A
     if (same) return p;
   }
   return null;
+}
+
+/** Un aviso para el panel del Autotune: qué pasa y qué hacer. */
+export interface AutotuneWarning {
+  id: 'directo-arrastra-formantes' | 'formante-solo-en-calidad' | 'calidad-no-es-para-monitor';
+  text: string;
+}
+
+/**
+ * Avisos de una combinación de parámetros que no hace lo que parece (puro;
+ * los enseña el panel). Nace de la ronda 1 del crítico: en Directo, el modo de
+ * fábrica, transponer arrastra las formantes (+5 st de `transpose` las mueve
+ * +5,25 st) y `formant`/`preserve` no responden; arreglarlo en Directo no es
+ * barato (conservar formantes pide el PSOLA del modo Formantes y su latencia), así que
+ * se dice.
+ */
+export function autotuneWarnings(params: Readonly<Record<string, number>>): AutotuneWarning[] {
+  const out: AutotuneWarning[] = [];
+  const directo = (params['mode'] ?? 1) >= 0.5;
+  const transpose = Math.abs(params['transpose'] ?? 0);
+  const formant = Math.abs(params['formant'] ?? 0);
+  const preserve = (params['preserve'] ?? 1) >= 0.5;
+  if (directo && transpose >= 2) {
+    out.push({
+      id: 'directo-arrastra-formantes',
+      text: 'En Directo, transponer arrastra las formantes: la voz suena a ardilla o a ogro. Para transponer conservando la voz, usa el modo Formantes.',
+    });
+  }
+  if (directo && (formant > 0 || !preserve)) {
+    out.push({
+      id: 'formante-solo-en-calidad',
+      text: 'Formante y Conservar formantes solo actúan en el modo Formantes. Directo es para cantar y afinar.',
+    });
+  }
+  if (!directo) {
+    out.push({
+      id: 'calidad-no-es-para-monitor',
+      text: 'El modo Formantes es para transponer y mover formantes, y añade latencia (17 ms en voz Media): para cantar escuchándote y afinar, usa Directo.',
+    });
+  }
+  return out;
 }

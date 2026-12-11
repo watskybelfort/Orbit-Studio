@@ -9,6 +9,7 @@ import {
   AUTOTUNE_PRESET_KEYS,
   EFFECT_PARAMS,
   applyAutotunePreset,
+  autotuneWarnings,
   defaultEffectParams,
   findAutotunePreset,
   matchAutotunePreset,
@@ -72,7 +73,7 @@ describe('AUTOTUNE_PRESETS', () => {
 });
 
 describe('applyAutotunePreset / matchAutotunePreset', () => {
-  it('aplica el carácter y respeta la tonalidad, el rango, la máscara, el modo MIDI y Calidad/Directo', () => {
+  it('aplica el carácter y respeta la tonalidad, el rango, la máscara, el modo MIDI y Formantes/Directo', () => {
     const before: Record<string, number> = { ...defaultEffectParams('autotune'), root: 2, scale: 1, noteMask: 5, range: 2, midi: 1, mode: 0, transpose: 7 };
     const after = applyAutotunePreset(before, 'natural');
     expect(after).not.toBe(before);
@@ -102,5 +103,30 @@ describe('applyAutotunePreset / matchAutotunePreset', () => {
     }
     // Los params de fábrica no son ningún preset (vibrato 1, velocidad 0).
     expect(matchAutotunePreset(defaultEffectParams('autotune'))).toBeNull();
+  });
+});
+
+describe('autotuneWarnings', () => {
+  const ids = (p: Record<string, number>) => autotuneWarnings({ ...defaultEffectParams('autotune'), ...p }).map((w) => w.id);
+
+  it('de fábrica (Directo, sin transponer) no avisa de nada', () => {
+    expect(ids({})).toEqual([]);
+    // Afinar mueve menos de 2 st: no cuenta como transponer.
+    expect(ids({ transpose: 1 })).toEqual([]);
+  });
+
+  it('en Directo, transponer avisa de que arrastra las formantes (ronda 1 del crítico)', () => {
+    expect(ids({ transpose: 5 })).toEqual(['directo-arrastra-formantes']);
+    expect(ids({ transpose: -12 })).toEqual(['directo-arrastra-formantes']);
+  });
+
+  it('en Directo, formante y conservar formantes avisan de que no actúan', () => {
+    expect(ids({ formant: 3 })).toEqual(['formante-solo-en-calidad']);
+    expect(ids({ preserve: 0 })).toEqual(['formante-solo-en-calidad']);
+  });
+
+  it('en Formantes nada de eso aplica, pero avisa de la latencia para el monitor', () => {
+    expect(ids({ mode: 0, transpose: 5, formant: 3 })).toEqual(['calidad-no-es-para-monitor']);
+    for (const w of autotuneWarnings({ mode: 0 })) expect(w.text.length).toBeGreaterThan(20);
   });
 });

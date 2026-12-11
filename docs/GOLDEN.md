@@ -270,9 +270,26 @@ pero conviene saberlo antes.
   viejo −2,55 dB y ahora pasa exacta (0,00 dB, retardo puro); en las ventanas
   de vocal la banda alta solo tiene residuos 85-110 dB por debajo de la voz.
   LUFS, peak y graves/medios quedan dentro de tolerancia.
-- **`fx-autotune-formant`** es nuevo: modo **Calidad** (TD-PSOLA), velocidad
+- **`fx-autotune-formant`** es nuevo: modo **Formantes** (TD-PSOLA; se llamó «Calidad» mientras se desarrollaba), velocidad
   50 ms, humanize 0,5, `noteMask` = solo la tónica (correcciones de −3 y
   +2,3 st) y formante −2: fija la conservación de formantes y el desplazamiento
   de formante, que el fixture duro no ejercita.
 - Las pruebas por medidas del DSP (error de tono, formantes, latencia, clics,
   alocaciones) viven en `autotune-v1` y `autotune-v2`; ver `docs/AUTOTUNE.md`.
+
+### v3.20, segundo diff aceptado: rondas del crítico de sonido
+
+Tras el primer `--accept`, un crítico independiente midió el Autotune con voz
+real (rap seco, voz femenina) y vocales sintéticas en cuatro rondas, y cada
+ronda cambió el DSP. Sobre la línea base de arriba:
+
+- **`fx-autotune-hard`** (Directo): 18 medidas, la peor en la banda > 6 kHz,
+  ventana 2/8, −1,24 dB. Es la elección de nota nueva (por eventos sostenidos
+  sobre el centro suavizado, en vez de umbral fijo) y la decisión de voz:
+  LUFS, peak, graves y medios quedan en tolerancia.
+- **`fx-autotune-formant`** (modo 0, renombrado de «Calidad» a «Formantes»):
+  50 medidas, la peor +1,67 dB en la banda alta de la ventana 8/8. El
+  nivelador de dos bandas que compensa la caída de hasta −2,4 dB al
+  transponer, la guarda de octava y el corte a retardo puro cuando no hay
+  corrección.
+- Los otros 27 renders y los 2 flujos Opus, iguales bit a bit.

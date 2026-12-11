@@ -769,12 +769,12 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
   // (`noteMask` = La): 262 Hz baja 3 st al La y 192 Hz sube 2,3 st. Es donde
   // un desplazador sin formantes se oye a ardilla/hueco; aquí fija que la
   // envolvente se queda, el deslizamiento con `speed`/`humanize` y, con
-  // `formant` −2, el re-muestreo de los granos. En modo Calidad (TD-PSOLA):
+  // `formant` −2, el re-muestreo de los granos. En modo Formantes (TD-PSOLA; su etiqueta era «Calidad»):
   // el Directo, el de fábrica, no conserva formantes; ese lo cubre
   // `fx-autotune-hard`, que no fija `mode`.
   {
     name: 'fx-autotune-formant',
-    covers: 'v3.20: Autotune v2 en Calidad (TD-PSOLA) natural (50 ms + humanize), corrección grande a la tónica y formante −2 st',
+    covers: 'v3.20: Autotune v2 en modo Formantes (TD-PSOLA) natural (50 ms + humanize), corrección grande a la tónica y formante −2 st',
     tailSeconds: 0.25,
     samples: goldenVoiceSample,
     build() {
