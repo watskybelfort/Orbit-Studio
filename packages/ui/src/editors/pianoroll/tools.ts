@@ -5,7 +5,7 @@
  * que PianoRoll.tsx se quede con el dibujo y los gestos.
  */
 
-import { newId, type Note, type NotePatch } from '@orbit/core';
+import { newId, tr, type Note, type NotePatch } from '@orbit/core';
 
 export type PianoRollTool = 'draw' | 'brush' | 'slice';
 
@@ -13,21 +13,24 @@ export type PianoRollTool = 'draw' | 'brush' | 'slice';
 export const TOOLS: { id: PianoRollTool; label: string; key: string; hint: string }[] = [
   {
     id: 'draw',
-    label: 'Dibujar',
+    label: tr('Dibujar', 'Draw'),
     key: 'KeyP',
-    hint: 'Dibujar (P): crear, mover y redimensionar notas',
+    hint: tr('Dibujar (P): crear, mover y redimensionar notas', 'Draw (P): create, move and resize notes'),
   },
   {
     id: 'brush',
-    label: 'Pincel',
+    label: tr('Pincel', 'Paint'),
     key: 'KeyB',
-    hint: 'Pincel (B): arrastra para pintar notas seguidas en la rejilla; con el botón derecho borra lo que toques',
+    hint: tr(
+      'Pincel (B): arrastra para pintar notas seguidas en la rejilla; con el botón derecho borra lo que toques',
+      'Paint (B): drag to paint a run of notes on the grid; right-click deletes whatever you touch',
+    ),
   },
   {
     id: 'slice',
-    label: 'Cortar',
+    label: tr('Cortar', 'Slice'),
     key: 'KeyC',
-    hint: 'Cortar (C): arrastra una línea y parte en dos las notas que cruce',
+    hint: tr('Cortar (C): arrastra una línea y parte en dos las notas que cruce', 'Slice (C): drag a line to split every note it crosses'),
   },
 ];
 

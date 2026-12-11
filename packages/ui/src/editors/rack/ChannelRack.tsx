@@ -57,6 +57,7 @@ import {
   INSTRUMENT_LABELS,
   newId,
   planChannelDrop,
+  tr,
   trackOfChannel,
   type Channel,
   type ChannelDropTarget,
@@ -208,7 +209,7 @@ export function ChannelRack() {
   );
 
   if (!pattern || patternId === undefined) {
-    return <div className="rack rack-empty">No hay patrones en el proyecto.</div>;
+    return <div className="rack rack-empty">{tr('No hay patrones en el proyecto.', 'There are no patterns in the project.')}</div>;
   }
 
   const steps = Math.max(1, Math.round(pattern.length / STEP));
@@ -303,7 +304,12 @@ export function ChannelRack() {
     if (notes.length > 0) {
       store.dispatch(
         { type: 'addNotes', patternId, channelId, notes },
-        { label: every === 1 ? `Llenar todos los pasos de ${ch.name}` : `Llenar cada ${every} pasos de ${ch.name}` },
+        {
+          label:
+            every === 1
+              ? tr(`Llenar todos los pasos de ${ch.name}`, `Fill every step of ${ch.name}`)
+              : tr(`Llenar cada ${every} pasos de ${ch.name}`, `Fill every ${every} steps of ${ch.name}`),
+        },
       );
     }
   };
@@ -315,7 +321,7 @@ export function ChannelRack() {
     if (!ch || list.length === 0) return;
     store.dispatch(
       { type: 'removeNotes', patternId, channelId, noteIds: list.map((n) => n.id) },
-      { label: `Vaciar ${ch.name} en ${pattern.name}` },
+      { label: tr(`Vaciar ${ch.name} en ${pattern.name}`, `Clear ${ch.name} in ${pattern.name}`) },
     );
   };
 
@@ -335,7 +341,7 @@ export function ChannelRack() {
       steps,
       patternLength: pattern.length,
     });
-    if (cmd) store.dispatch(cmd, { label: `Randomizar pasos de ${ch.name}` });
+    if (cmd) store.dispatch(cmd, { label: tr(`Randomizar pasos de ${ch.name}`, `Randomize ${ch.name} steps`) });
   };
 
   /** Humaniza: timing ligeramente corrido y velocity variada, en un undo. */
@@ -350,13 +356,13 @@ export function ChannelRack() {
       steps,
       patternLength: pattern.length,
     });
-    if (cmd) store.dispatch(cmd, { label: `Humanizar ${ch.name}` });
+    if (cmd) store.dispatch(cmd, { label: tr(`Humanizar ${ch.name}`, `Humanize ${ch.name}`) });
   };
 
   const deleteChannel = (channelId: Id) => {
     const ch = project.channels[channelId];
     if (!ch) return;
-    store.dispatch({ type: 'removeChannel', channelId }, { label: `Borrar canal "${ch.name}"` });
+    store.dispatch({ type: 'removeChannel', channelId }, { label: tr(`Borrar canal "${ch.name}"`, `Delete channel “${ch.name}”`) });
     if (selectedChannelId === channelId) useUiStore.setState({ pianoRollChannelId: null });
     // El editor de sonido se queda apuntando a un canal que ya no existe: se
     // suelta para que muestre su placeholder en vez de un panel fantasma.
@@ -387,7 +393,7 @@ export function ChannelRack() {
   const setChannelColor = (channelId: Id, color: string) => {
     store.dispatch(
       { type: 'patchChannel', channelId, patch: { color } },
-      { label: 'Color de canal', mergeKey: `rack:${channelId}:color` },
+      { label: tr('Color de canal', 'Channel color'), mergeKey: `rack:${channelId}:color` },
     );
   };
 
@@ -397,7 +403,7 @@ export function ChannelRack() {
   const addGroup = (channelId?: Id) => {
     const group: ChannelGroup = {
       id: newId(),
-      name: `Carpeta ${project.channelGroupOrder.length + 1}`,
+      name: tr(`Carpeta ${project.channelGroupOrder.length + 1}`, `Folder ${project.channelGroupOrder.length + 1}`),
       color: project.channels[channelId ?? '']?.color ?? CHANNEL_COLOR_DEFAULT,
       collapsed: false,
     };
@@ -405,7 +411,7 @@ export function ChannelRack() {
     if (channelId) {
       commands.push({ type: 'patchChannel', channelId, patch: { groupId: group.id } });
     }
-    const label = 'Carpeta nueva';
+    const label = tr('Carpeta nueva', 'New folder');
     store.dispatch(
       commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
       { label },
@@ -418,7 +424,7 @@ export function ChannelRack() {
     const name = groupId ? project.channelGroups[groupId]?.name : null;
     store.dispatch(
       { type: 'patchChannel', channelId, patch: { groupId } },
-      { label: name ? `Mover a "${name}"` : 'Sacar de la carpeta' },
+      { label: name ? tr(`Mover a "${name}"`, `Move to “${name}”`) : tr('Sacar de la carpeta', 'Remove from folder') },
     );
   };
 
@@ -475,13 +481,13 @@ export function ChannelRack() {
       commands.push({ type: 'patchChannel', channelId, patch: { groupId: plan.groupId } });
     }
     if (plan.moves) commands.push({ type: 'moveChannel', channelId, toIndex: plan.toIndex });
-    const name = project.channels[channelId]?.name ?? 'canal';
+    const name = project.channels[channelId]?.name ?? tr('canal', 'channel');
     const dest = plan.groupId ? project.channelGroups[plan.groupId]?.name : null;
     const label = plan.changesGroup
       ? dest
-        ? `Mover ${name} a "${dest}"`
-        : `Sacar ${name} de la carpeta`
-      : `Mover ${name} de sitio`;
+        ? tr(`Mover ${name} a "${dest}"`, `Move ${name} to “${dest}”`)
+        : tr(`Sacar ${name} de la carpeta`, `Remove ${name} from the folder`)
+      : tr(`Mover ${name} de sitio`, `Reorder ${name}`);
     store.dispatch(
       commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
       { label },
@@ -531,7 +537,9 @@ export function ChannelRack() {
     const group = project.channelGroups[groupId];
     if (!group) return;
     const next = group[flag] !== true;
-    const label = `${next ? 'Activar' : 'Quitar'} ${flag} en "${group.name}"`;
+    const label = next
+      ? tr(`Activar ${flag} en "${group.name}"`, `${flag === 'mute' ? 'Mute' : 'Solo'} “${group.name}”`)
+      : tr(`Quitar ${flag} en "${group.name}"`, `Un${flag} “${group.name}”`);
     store.dispatch(
       { type: 'patchChannelGroup', groupId, patch: { [flag]: next } },
       { label, mergeKey: `group:${groupId}:${flag}` },
@@ -559,7 +567,7 @@ export function ChannelRack() {
     if (!group) return;
     const change = createGroupBusCommands(project, group);
     if (!change) {
-      notifyBanner('No queda ninguna pista de mixer libre para el bus');
+      notifyBanner(tr('No queda ninguna pista de mixer libre para el bus', 'There’s no free mixer track left for the bus'));
       return;
     }
     const command = asSingleCommand(change.commands, change.label);
@@ -570,7 +578,7 @@ export function ChannelRack() {
   const setGroupBusVolume = (busTrack: number, volume: number) => {
     store.dispatch(
       { type: 'patchMixerTrack', trackIndex: busTrack, patch: { volume } },
-      { mergeKey: `mixer:${busTrack}:vol`, label: 'Volumen del bus' },
+      { mergeKey: `mixer:${busTrack}:vol`, label: tr('Volumen del bus', 'Bus volume') },
     );
   };
 
@@ -578,7 +586,7 @@ export function ChannelRack() {
     const group = project.channelGroups[groupId];
     store.dispatch(
       { type: 'removeChannelGroup', groupId },
-      { label: `Deshacer carpeta "${group?.name ?? ''}"` },
+      { label: tr(`Deshacer carpeta "${group?.name ?? ''}"`, `Ungroup “${group?.name ?? ''}”`) },
     );
   };
 
@@ -636,7 +644,7 @@ export function ChannelRack() {
     if (!name || name === pattern.name) return;
     store.dispatch(
       { type: 'patchPattern', patternId, patch: { name } },
-      { label: `Renombrar patrón a "${name}"` },
+      { label: tr(`Renombrar patrón a "${name}"`, `Rename pattern to “${name}”`) },
     );
   };
 
@@ -644,7 +652,7 @@ export function ChannelRack() {
     if (pattern.length === beats) return;
     store.dispatch(
       { type: 'patchPattern', patternId, patch: { length: beats } },
-      { label: `Patrón a ${Math.round(beats / STEP)} pasos` },
+      { label: tr(`Patrón a ${Math.round(beats / STEP)} pasos`, `Pattern to ${Math.round(beats / STEP)} steps`) },
     );
   };
 
@@ -659,14 +667,14 @@ export function ChannelRack() {
     for (const spec of plugin.params) channel.params[spec.key] = spec.default;
     store.dispatch(
       { type: 'addChannel', channel },
-      { label: `Añadir "${plugin.name}" (plugin JS)` },
+      { label: tr(`Añadir "${plugin.name}" (plugin JS)`, `Add “${plugin.name}” (JS plugin)`) },
     );
     setAddMenu(null);
   };
 
   const addChannel = (kind: InstrumentKind) => {
     const channel = createChannel(kind, project.channelOrder.length);
-    store.dispatch({ type: 'addChannel', channel }, { label: `Añadir canal "${channel.name}"` });
+    store.dispatch({ type: 'addChannel', channel }, { label: tr(`Añadir canal "${channel.name}"`, `Add channel “${channel.name}”`) });
     // Nova y Prisma llegan con preset cargado: además de seleccionarlos, se
     // apunta su panel al canal nuevo para que "Presets" abra el suyo y no el
     // del último canal que se tocara.
@@ -691,14 +699,15 @@ export function ChannelRack() {
           e.preventDefault();
           const triage = triageDrop(e.dataTransfer);
           if (triage.accepted.length > 0) {
-            notifyBanner(`Importando ${triage.accepted.length} archivo(s)…`);
+            notifyBanner(tr(`Importando ${triage.accepted.length} archivo(s)…`, `Importing ${triage.accepted.length} file(s)…`));
           }
           void runSoundLoadAction(async (check) => {
             const { entries, avisos } = await importTriaged(triage);
             check();
             if (entries.length > 0) await addSamplerChannels(entries);
             check();
-            const hecho = entries.length > 0 ? `${entries.length} canal(es) nuevos` : '';
+            const hecho =
+              entries.length > 0 ? tr(`${entries.length} canal(es) nuevos`, `${entries.length} new channel(s)`) : '';
             const dicho = [hecho, ...avisos].filter(Boolean).join(' · ');
             if (dicho) notifyBanner(dicho);
           }, notifyBanner);
@@ -717,7 +726,11 @@ export function ChannelRack() {
           <button
             className={`rack-play${playingPattern ? ' on' : ''}`}
             onClick={playRack}
-            title={playingPattern ? 'Parar' : 'Escuchar este patrón (solo el Channel Rack)'}
+            title={
+              playingPattern
+                ? tr('Parar', 'Stop')
+                : tr('Escuchar este patrón (solo el Channel Rack)', 'Play this pattern (Channel Rack only)')
+            }
           >
             {playingPattern ? '■' : '▶'}
           </button>
@@ -725,7 +738,7 @@ export function ChannelRack() {
             className="rack-nav"
             onClick={() => goTo(-1)}
             disabled={patternIndex <= 0}
-            title="Patrón anterior"
+            title={tr('Patrón anterior', 'Previous pattern')}
           >
             ◀
           </button>
@@ -733,7 +746,7 @@ export function ChannelRack() {
             className="rack-nav"
             onClick={() => goTo(1)}
             disabled={patternIndex >= project.patternOrder.length - 1}
-            title="Patrón siguiente"
+            title={tr('Patrón siguiente', 'Next pattern')}
           >
             ▶
           </button>
@@ -756,7 +769,10 @@ export function ChannelRack() {
           ) : (
             <span
               className="rack-pattern-name"
-              title="Doble clic: renombrar · clic derecho: menú del patrón (clonar, borrar…)"
+              title={tr(
+                'Doble clic: renombrar · clic derecho: menú del patrón (clonar, borrar…)',
+                'Double-click: rename · right-click: pattern menu (clone, delete…)',
+              )}
               onDoubleClick={() => setEditingName(true)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -769,13 +785,13 @@ export function ChannelRack() {
           <span className="rack-pattern-count">
             {patternIndex + 1}/{project.patternOrder.length}
           </span>
-          <button className="rack-nav" onClick={addPattern} title="Nuevo patrón">
+          <button className="rack-nav" onClick={addPattern} title={tr('Nuevo patrón', 'New pattern')}>
             +
           </button>
           <button
             className="rack-nav clone"
             onClick={() => clonePattern(patternId)}
-            title="Clonar patrón (notas incluidas)"
+            title={tr('Clonar patrón (notas incluidas)', 'Clone pattern (notes included)')}
           >
             ⧉
           </button>
@@ -784,11 +800,11 @@ export function ChannelRack() {
           <button
             className={`rack-len wide${graphOpen ? ' active' : ''}`}
             onClick={() => setGraphOpen((v) => !v)}
-            title="Graph editor: velocity de los pasos del canal seleccionado"
+            title={tr('Graph editor: velocity de los pasos del canal seleccionado', 'Graph editor: step velocity of the selected channel')}
           >
             Velocity
           </button>
-          <div className="rack-lengths" title="Pasos del patrón">
+          <div className="rack-lengths" title={tr('Pasos del patrón', 'Pattern steps')}>
             {LENGTH_CHOICES.map((c) => (
               <button
                 key={c.steps}
@@ -822,7 +838,7 @@ export function ChannelRack() {
           <input
             className="rack-search-input"
             type="search"
-            placeholder="Buscar canal…"
+            placeholder={tr('Buscar canal…', 'Search channels…')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -833,7 +849,7 @@ export function ChannelRack() {
             }}
           />
           {query !== '' && (
-            <button className="rack-search-clear" title="Limpiar búsqueda" onClick={() => setQuery('')}>
+            <button className="rack-search-clear" title={tr('Limpiar búsqueda', 'Clear search')} onClick={() => setQuery('')}>
               ×
             </button>
           )}
@@ -842,11 +858,11 @@ export function ChannelRack() {
 
       <div className="rack-rows">
         {project.channelOrder.length === 0 && (
-          <div className="rack-hint">Sin canales — añade un instrumento abajo.</div>
+          <div className="rack-hint">{tr('Sin canales — añade un instrumento abajo.', 'No channels — add an instrument below.')}</div>
         )}
         {project.channelOrder.length > 0 && visibleRows.length === 0 && (
           <div className="rack-hint">
-            Ningún canal pasa el filtro.{' '}
+            {tr('Ningún canal pasa el filtro.', 'No channel matches the filter.')}{' '}
             <button
               className="rack-hint-link"
               onClick={() => {
@@ -854,7 +870,7 @@ export function ChannelRack() {
                 setQuery('');
               }}
             >
-              Quitar filtros
+              {tr('Quitar filtros', 'Clear filters')}
             </button>
           </div>
         )}
@@ -873,9 +889,9 @@ export function ChannelRack() {
             >
               <button
                 className="rack-group-fold"
-                title={group.collapsed ? 'Desplegar carpeta' : 'Plegar carpeta'}
+                title={group.collapsed ? tr('Desplegar carpeta', 'Expand folder') : tr('Plegar carpeta', 'Collapse folder')}
                 onClick={() =>
-                  patchGroup(group.id, { collapsed: !group.collapsed }, 'Plegar carpeta')
+                  patchGroup(group.id, { collapsed: !group.collapsed }, tr('Plegar carpeta', 'Collapse folder'))
                 }
               >
                 {group.collapsed ? '▸' : '▾'}
@@ -887,7 +903,7 @@ export function ChannelRack() {
                   autoFocus
                   onBlur={(e) => {
                     const name = e.target.value.trim();
-                    if (name && name !== group.name) patchGroup(group.id, { name }, 'Renombrar carpeta');
+                    if (name && name !== group.name) patchGroup(group.id, { name }, tr('Renombrar carpeta', 'Rename folder'));
                     setRenamingGroupId(null);
                   }}
                   onKeyDown={(e) => {
@@ -898,10 +914,10 @@ export function ChannelRack() {
               ) : (
                 <button
                   className="rack-group-name"
-                  title="Doble clic para renombrar"
+                  title={tr('Doble clic para renombrar', 'Double-click to rename')}
                   onDoubleClick={() => setRenamingGroupId(group.id)}
                   onClick={() =>
-                    patchGroup(group.id, { collapsed: !group.collapsed }, 'Plegar carpeta')
+                    patchGroup(group.id, { collapsed: !group.collapsed }, tr('Plegar carpeta', 'Collapse folder'))
                   }
                 >
                   {group.name}
@@ -915,8 +931,14 @@ export function ChannelRack() {
                 className={`rack-group-bus${bus !== null ? ' on' : ''}`}
                 title={
                   bus !== null
-                    ? `Suma en la pista ${bus} (${busTrack?.name ?? ''}) — clic para cambiarla`
-                    : 'Sin bus: la carpeta solo organiza. Clic para darle una pista de mixer'
+                    ? tr(
+                        `Suma en la pista ${bus} (${busTrack?.name ?? ''}) — clic para cambiarla`,
+                        `Sums into track ${bus} (${busTrack?.name ?? ''}) — click to change it`,
+                      )
+                    : tr(
+                        'Sin bus: la carpeta solo organiza. Clic para darle una pista de mixer',
+                        'No bus: the folder only organizes. Click to give it a mixer track',
+                      )
                 }
                 onPointerDown={(e) => {
                   e.stopPropagation();
@@ -945,28 +967,28 @@ export function ChannelRack() {
               )}
               <button
                 className={`rack-group-btn${groupFlagOn(group.id, 'mute') ? ' on' : ''}`}
-                title="Mute de toda la carpeta"
+                title={tr('Mute de toda la carpeta', 'Mute the whole folder')}
                 onClick={() => toggleGroupFlag(group.id, 'mute')}
               >
                 M
               </button>
               <button
                 className={`rack-group-btn${groupFlagOn(group.id, 'solo') ? ' on' : ''}`}
-                title="Solo de toda la carpeta"
+                title={tr('Solo de toda la carpeta', 'Solo the whole folder')}
                 onClick={() => toggleGroupFlag(group.id, 'solo')}
               >
                 S
               </button>
-              <label className="rack-group-color" title="Color de la carpeta">
+              <label className="rack-group-color" title={tr('Color de la carpeta', 'Folder color')}>
                 <input
                   type="color"
                   value={group.color}
-                  onChange={(e) => patchGroup(group.id, { color: e.target.value }, 'Color de carpeta')}
+                  onChange={(e) => patchGroup(group.id, { color: e.target.value }, tr('Color de carpeta', 'Folder color'))}
                 />
               </label>
               <button
                 className="rack-group-btn"
-                title="Deshacer la carpeta (los canales se quedan sueltos)"
+                title={tr('Deshacer la carpeta (los canales se quedan sueltos)', 'Ungroup the folder (channels stay loose)')}
                 onClick={() => dissolveGroup(group.id)}
               >
                 ✕
@@ -981,7 +1003,10 @@ export function ChannelRack() {
                 onDragOver={(e) => dragOverTarget(e, { kind: 'group', groupId: group.id })}
                 onDrop={(e) => dropChannel(e, { kind: 'group', groupId: group.id })}
               >
-                Carpeta vacía — arrástrale canales por su nombre (o muévelos desde su menú).
+                {tr(
+                  'Carpeta vacía — arrástrale canales por su nombre (o muévelos desde su menú).',
+                  'Empty folder — drag channels in by their name (or move them from their menu).',
+                )}
               </div>
             )}
           </div>
@@ -999,7 +1024,9 @@ export function ChannelRack() {
         >
           {looseRows.map(renderRow)}
           {dragId !== null && (
-            <div className="rack-loose-hint">Suelta aquí para dejarlo fuera de las carpetas</div>
+            <div className="rack-loose-hint">
+              {tr('Suelta aquí para dejarlo fuera de las carpetas', 'Drop here to keep it out of any folder')}
+            </div>
           )}
         </div>
       </div>
@@ -1032,10 +1059,10 @@ export function ChannelRack() {
               setPatMenu(null);
             }}
           >
-            Renombrar…
+            {tr('Renombrar…', 'Rename…')}
           </button>
           <label className="menu-item rack-chan-color">
-            Cambiar color
+            {tr('Cambiar color', 'Change color')}
             <input
               type="color"
               value={pattern.color}
@@ -1044,13 +1071,13 @@ export function ChannelRack() {
           </label>
           <button
             className="menu-item"
-            title="Copia el patrón con sus notas justo después de este"
+            title={tr('Copia el patrón con sus notas justo después de este', 'Copies the pattern with its notes right after this one')}
             onClick={() => {
               clonePattern(patternId);
               setPatMenu(null);
             }}
           >
-            Clonar patrón
+            {tr('Clonar patrón', 'Clone pattern')}
           </button>
           <div className="menu-sep" />
           <button
@@ -1060,17 +1087,20 @@ export function ChannelRack() {
             disabled={!canRemovePattern()}
             title={
               !canRemovePattern()
-                ? 'Siempre tiene que quedar un patrón'
+                ? tr('Siempre tiene que quedar un patrón', 'There must always be one pattern left')
                 : clipsOfPattern > 0
-                  ? `Se lleva ${clipsOfPattern} clip(s) de la playlist — Ctrl+Z lo devuelve todo`
-                  : 'Ctrl+Z lo devuelve'
+                  ? tr(
+                      `Se lleva ${clipsOfPattern} clip(s) de la playlist — Ctrl+Z lo devuelve todo`,
+                      `Takes ${clipsOfPattern} clip(s) from the playlist with it — Ctrl+Z brings it all back`,
+                    )
+                  : tr('Ctrl+Z lo devuelve', 'Ctrl+Z brings it back')
             }
             onClick={() => {
               removePattern(patternId);
               setPatMenu(null);
             }}
           >
-            Borrar patrón
+            {tr('Borrar patrón', 'Delete pattern')}
             {clipsOfPattern > 0 && (
               <span className="menu-shortcut">{clipsOfPattern} clip(s)</span>
             )}
@@ -1091,17 +1121,20 @@ export function ChannelRack() {
           </div>
           <button
             className="menu-item"
-            title="Todo lo que se le puede hacer a este sonido: perillas, recorte, efectos propios y mezcla"
+            title={tr(
+              'Todo lo que se le puede hacer a este sonido: perillas, recorte, efectos propios y mezcla',
+              'Everything you can do to this sound: knobs, trim, its own effects and mix',
+            )}
             onClick={() => {
               openSoundEditor(chanMenu.id);
               setChanMenu(null);
             }}
           >
-            Editor de sonido…
+            {tr('Editor de sonido…', 'Sound editor…')}
           </button>
           <button
             className="menu-item"
-            title="Editar las notas de este canal en el patrón activo"
+            title={tr('Editar las notas de este canal en el patrón activo', 'Edit this channel’s notes in the active pattern')}
             onClick={() => {
               openPianoRollFor(chanMenu.id);
               setChanMenu(null);
@@ -1117,7 +1150,7 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            Llenar cada 2 pasos
+            {tr('Llenar cada 2 pasos', 'Fill every 2 steps')}
           </button>
           <button
             className="menu-item"
@@ -1126,7 +1159,7 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            Llenar cada 4 pasos
+            {tr('Llenar cada 4 pasos', 'Fill every 4 steps')}
           </button>
           <button
             className="menu-item"
@@ -1135,7 +1168,7 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            Llenar todos los pasos
+            {tr('Llenar todos los pasos', 'Fill every step')}
           </button>
           <button
             className="menu-item"
@@ -1144,29 +1177,29 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            Vaciar canal en este patrón
+            {tr('Vaciar canal en este patrón', 'Clear channel in this pattern')}
           </button>
           <div className="menu-sep" />
           <button
             className="menu-item"
-            title="Reparte pasos al azar (los pulsos pesan más) con velocity variada"
+            title={tr('Reparte pasos al azar (los pulsos pesan más) con velocity variada', 'Scatters random steps (beats weigh more) with varied velocity')}
             onClick={() => {
               randomizeSteps(chanMenu.id);
               setChanMenu(null);
             }}
           >
-            Randomizar pasos
+            {tr('Randomizar pasos', 'Randomize steps')}
           </button>
           <button
             className="menu-item"
             disabled={(pattern.notes[chanMenu.id] ?? EMPTY_NOTES).length === 0}
-            title="Corre un pelín el timing y varía la velocity de lo que ya hay"
+            title={tr('Corre un pelín el timing y varía la velocity de lo que ya hay', 'Nudges the timing slightly and varies the velocity of what’s there')}
             onClick={() => {
               humanizeSteps(chanMenu.id);
               setChanMenu(null);
             }}
           >
-            Humanizar
+            {tr('Humanizar', 'Humanize')}
           </button>
           <div className="menu-sep" />
           <button
@@ -1176,10 +1209,10 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            Renombrar…
+            {tr('Renombrar…', 'Rename…')}
           </button>
           <label className="menu-item rack-chan-color">
-            Cambiar color
+            {tr('Cambiar color', 'Change color')}
             <input
               type="color"
               value={menuChannel.color}
@@ -1187,7 +1220,7 @@ export function ChannelRack() {
             />
           </label>
           <div className="menu-sep" />
-          <div className="rack-add-sep">Carpeta</div>
+          <div className="rack-add-sep">{tr('Carpeta', 'Folder')}</div>
           {project.channelGroupOrder
             .map((gid) => project.channelGroups[gid])
             .filter((g): g is ChannelGroup => g !== undefined)
@@ -1211,7 +1244,7 @@ export function ChannelRack() {
                 setChanMenu(null);
               }}
             >
-              Sacar de la carpeta
+              {tr('Sacar de la carpeta', 'Remove from folder')}
             </button>
           )}
           <button
@@ -1221,7 +1254,7 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            Carpeta nueva con este canal…
+            {tr('Carpeta nueva con este canal…', 'New folder with this channel…')}
           </button>
           <div className="menu-sep" />
           <button
@@ -1231,7 +1264,7 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            Borrar canal
+            {tr('Borrar canal', 'Delete channel')}
           </button>
         </MenuPortal>
       )}
@@ -1245,7 +1278,10 @@ export function ChannelRack() {
           onClose={() => setBusMenu(null)}
         >
           <div className="rack-add-sep">
-            Bus de «{project.channelGroups[busMenu.groupId]!.name}»
+            {tr(
+              `Bus de «${project.channelGroups[busMenu.groupId]!.name}»`,
+              `“${project.channelGroups[busMenu.groupId]!.name}” bus`,
+            )}
           </div>
           {(() => {
             const groupId = busMenu.groupId;
@@ -1256,28 +1292,34 @@ export function ChannelRack() {
                 {free !== null && (
                   <button
                     className="menu-item"
-                    title="Le da la primera pista de mixer libre y la bautiza con el nombre de la carpeta"
+                    title={tr(
+                      'Le da la primera pista de mixer libre y la bautiza con el nombre de la carpeta',
+                      'Gives it the first free mixer track and names it after the folder',
+                    )}
                     onClick={() => {
                       createGroupBus(groupId);
                       setBusMenu(null);
                     }}
                   >
-                    Estrenar la pista {free}
+                    {tr(`Estrenar la pista ${free}`, `Use new track ${free}`)}
                   </button>
                 )}
                 {current !== null && (
                   <button
                     className="menu-item"
-                    title="La carpeta vuelve a ser solo organización; los canales siguen sonando donde estaban"
+                    title={tr(
+                      'La carpeta vuelve a ser solo organización; los canales siguen sonando donde estaban',
+                      'The folder goes back to just organizing; channels keep playing where they were',
+                    )}
                     onClick={() => {
                       setGroupBus(groupId, null);
                       setBusMenu(null);
                     }}
                   >
-                    Sin bus
+                    {tr('Sin bus', 'No bus')}
                   </button>
                 )}
-                <div className="rack-add-sep">Pistas del mixer</div>
+                <div className="rack-add-sep">{tr('Pistas del mixer', 'Mixer tracks')}</div>
                 <div className="rack-bus-list">
                   {project.mixer.map((track, i) =>
                     i === 0 ? null : (
@@ -1316,14 +1358,17 @@ export function ChannelRack() {
               setAddMenu((open) => (open ? null : { x: r.left, y: r.bottom + 4, anchor: el }));
             }}
           >
-            + Añadir canal
+            {tr('+ Añadir canal', '+ Add channel')}
           </button>
           <button
             className="rack-add-btn"
-            title="Agrupa canales para no perderte; dale un bus y además se mezclan juntos"
+            title={tr(
+              'Agrupa canales para no perderte; dale un bus y además se mezclan juntos',
+              'Groups channels so you don’t get lost; give it a bus and they also mix together',
+            )}
             onClick={() => addGroup()}
           >
-            + Carpeta
+            {tr('+ Carpeta', '+ Folder')}
           </button>
           {addMenu && (
             <MenuPortal
@@ -1459,7 +1504,7 @@ function ChannelRow({
     if (!name || name === channel.name) return;
     store.dispatch(
       { type: 'patchChannel', channelId: channel.id, patch: { name } },
-      { label: `Renombrar canal a "${name}"` },
+      { label: tr(`Renombrar canal a "${name}"`, `Rename channel to “${name}”`) },
     );
   };
 
@@ -1479,12 +1524,20 @@ function ChannelRow({
     if (e.ctrlKey || e.metaKey) {
       store.dispatch(
         { type: 'patchChannel', channelId: channel.id, patch: { solo: !channel.solo } },
-        { label: channel.solo ? `Quitar solo de ${channel.name}` : `Solo de ${channel.name}` },
+        {
+          label: channel.solo
+            ? tr(`Quitar solo de ${channel.name}`, `Unsolo ${channel.name}`)
+            : tr(`Solo de ${channel.name}`, `Solo ${channel.name}`),
+        },
       );
     } else {
       store.dispatch(
         { type: 'patchChannel', channelId: channel.id, patch: { mute: !channel.mute } },
-        { label: channel.mute ? `Activar ${channel.name}` : `Silenciar ${channel.name}` },
+        {
+          label: channel.mute
+            ? tr(`Activar ${channel.name}`, `Unmute ${channel.name}`)
+            : tr(`Silenciar ${channel.name}`, `Mute ${channel.name}`),
+        },
       );
     }
   };
@@ -1492,13 +1545,13 @@ function ChannelRow({
   const setVolume = (volume: number) =>
     store.dispatch(
       { type: 'patchChannel', channelId: channel.id, patch: { volume } },
-      { label: `Volumen de ${channel.name}`, mergeKey: `rack:${channel.id}:vol` },
+      { label: tr(`Volumen de ${channel.name}`, `${channel.name} volume`), mergeKey: `rack:${channel.id}:vol` },
     );
 
   const setPan = (pan: number) =>
     store.dispatch(
       { type: 'patchChannel', channelId: channel.id, patch: { pan } },
-      { label: `Pan de ${channel.name}`, mergeKey: `rack:${channel.id}:pan` },
+      { label: tr(`Pan de ${channel.name}`, `${channel.name} pan`), mergeKey: `rack:${channel.id}:pan` },
     );
 
   const select = () => useUiStore.setState(selectionFor(channel.kind, channel.id));
@@ -1555,7 +1608,7 @@ function ChannelRow({
     };
     store.dispatch(
       { type: 'addNotes', patternId, channelId: channel.id, notes: [note] },
-      { label: `Paso en ${channel.name}` },
+      { label: tr(`Paso en ${channel.name}`, `Step on ${channel.name}`) },
     );
   };
 
@@ -1568,7 +1621,7 @@ function ChannelRow({
         channelId: channel.id,
         noteIds: cellNotes.map((n) => n.id),
       },
-      { label: `Borrar paso en ${channel.name}` },
+      { label: tr(`Borrar paso en ${channel.name}`, `Delete step on ${channel.name}`) },
     );
   };
 
@@ -1583,7 +1636,7 @@ function ChannelRow({
     >
       <button
         className={`rack-led${audible ? ' on' : ''}${channel.solo ? ' solo' : ''}`}
-        title="Silenciar canal (Ctrl+clic: solo)"
+        title={tr('Silenciar canal (Ctrl+clic: solo)', 'Mute channel (Ctrl+click: solo)')}
         onClick={toggleMuteSolo}
       />
       <Knob
@@ -1625,7 +1678,10 @@ function ChannelRow({
         <button
           className={`rack-name${selected ? ' sel' : ''}`}
           style={{ borderLeftColor: channel.color }}
-          title={`${channel.name} — clic: seleccionar · doble clic: editor de sonido · mantener: escuchar · arrastrar: mover de sitio o de carpeta · clic derecho: menú (Piano Roll incluido)`}
+          title={tr(
+            `${channel.name} — clic: seleccionar · doble clic: editor de sonido · mantener: escuchar · arrastrar: mover de sitio o de carpeta · clic derecho: menú (Piano Roll incluido)`,
+            `${channel.name} — click: select · double-click: sound editor · hold: preview · drag: reorder or move to a folder · right-click: menu (Piano Roll included)`,
+          )}
           draggable
           onDragStart={(e) => {
             // El arrastre se lleva el puntero: sin esto la nota de la audición
@@ -1670,10 +1726,16 @@ function ChannelRow({
           className={`rack-mix${viaBus ? ' via-bus' : ''}`}
           title={
             busTrack === null
-              ? 'Pista de mixer (clic para cambiar)'
+              ? tr('Pista de mixer (clic para cambiar)', 'Mixer track (click to change)')
               : viaBus
-                ? `Sin pista propia: sale por el bus ${busTrack} de su carpeta (clic para darle una)`
-                : `Pista ${channel.mixerTrack}, y de ahí al bus ${busTrack} de su carpeta`
+                ? tr(
+                    `Sin pista propia: sale por el bus ${busTrack} de su carpeta (clic para darle una)`,
+                    `No track of its own: goes out through its folder’s bus ${busTrack} (click to give it one)`,
+                  )
+                : tr(
+                    `Pista ${channel.mixerTrack}, y de ahí al bus ${busTrack} de su carpeta`,
+                    `Track ${channel.mixerTrack}, then into its folder’s bus ${busTrack}`,
+                  )
           }
           onClick={() => setEditingMix(true)}
         >
@@ -1684,7 +1746,7 @@ function ChannelRow({
       {instrumentPlugin?.view && instrumentPluginSource && (
         <button
           className={`rack-view-btn${viewMenu ? ' on' : ''}`}
-          title={`Ver «${instrumentPlugin.name}»`}
+          title={tr(`Ver «${instrumentPlugin.name}»`, `View “${instrumentPlugin.name}”`)}
           onClick={(e) => {
             e.stopPropagation();
             setViewMenu((open) =>
@@ -1802,7 +1864,7 @@ function MiniPreview({ notes, patternLength, steps, color, playStep, onOpen }: M
   return (
     <button
       className="rack-mini"
-      title="Melodía del Piano Roll — clic para editar"
+      title={tr('Melodía del Piano Roll — clic para editar', 'Piano Roll melody — click to edit')}
       onClick={onOpen}
     >
       {notes.map((n) => {

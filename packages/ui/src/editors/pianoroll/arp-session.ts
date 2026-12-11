@@ -18,6 +18,7 @@
 
 import {
   arpeggiate,
+  tr,
   type ArpeggiateOptions,
   type Command,
   type DispatchOptions,
@@ -107,7 +108,7 @@ export function previewArpSession(
 
   const generated = arpeggiate(session.base, opts);
   if (generated.length === 0) return null;
-  const label = 'Arpegiar';
+  const label = tr('Arpegiar', 'Arpeggiate');
   host.dispatch(
     {
       type: 'batch',
@@ -145,7 +146,7 @@ export function cancelArpSession(
     host.undo();
     return;
   }
-  const label = 'Deshacer arpegio';
+  const label = tr('Deshacer arpegio', 'Undo arpeggio');
   host.dispatch(
     {
       type: 'batch',

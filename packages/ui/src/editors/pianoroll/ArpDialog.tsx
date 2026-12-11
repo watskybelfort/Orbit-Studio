@@ -11,26 +11,46 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { tr } from '@orbit/core';
 import type { ArpLevels, ArpMode, ArpeggiateOptions } from '@orbit/core';
 import { Knob } from '../../widgets/Knob';
 
 const MODES: { id: ArpMode; label: string; hint: string }[] = [
-  { id: 'up', label: 'Arriba', hint: 'De la nota grave a la aguda' },
-  { id: 'down', label: 'Abajo', hint: 'De la aguda a la grave' },
-  { id: 'updown', label: 'Arriba y abajo', hint: 'Sube y baja sin repetir los extremos' },
-  { id: 'downup', label: 'Abajo y arriba', hint: 'Baja y sube sin repetir los extremos' },
+  { id: 'up', label: tr('Arriba', 'Up'), hint: tr('De la nota grave a la aguda', 'From the lowest note to the highest') },
+  { id: 'down', label: tr('Abajo', 'Down'), hint: tr('De la aguda a la grave', 'From the highest note to the lowest') },
+  {
+    id: 'updown',
+    label: tr('Arriba y abajo', 'Up & down'),
+    hint: tr('Sube y baja sin repetir los extremos', 'Goes up and down without repeating the ends'),
+  },
+  {
+    id: 'downup',
+    label: tr('Abajo y arriba', 'Down & up'),
+    hint: tr('Baja y sube sin repetir los extremos', 'Goes down and up without repeating the ends'),
+  },
   {
     id: 'alternate',
-    label: 'Alterna',
-    hint: 'Salta de un extremo al otro hacia el centro: grave, aguda, 2ª grave…',
+    label: tr('Alterna', 'Alternate'),
+    hint: tr(
+      'Salta de un extremo al otro hacia el centro: grave, aguda, 2ª grave…',
+      'Jumps from one end to the other toward the middle: low, high, 2nd low…',
+    ),
   },
-  { id: 'random', label: 'Aleatorio', hint: 'Orden al azar (la semilla lo hace repetible)' },
-  { id: 'chord', label: 'Acorde', hint: 'No arpegia: repite el acorde entero en cada paso' },
+  {
+    id: 'random',
+    label: tr('Aleatorio', 'Random'),
+    hint: tr('Orden al azar (la semilla lo hace repetible)', 'Random order (the seed makes it repeatable)'),
+  },
+  {
+    id: 'chord',
+    label: tr('Acorde', 'Chord'),
+    hint: tr('No arpegia: repite el acorde entero en cada paso', 'No arpeggio: repeats the whole chord on every step'),
+  },
 ];
 
 /** Paso base. `null` = el que marque el snap de la toolbar. */
 const STEPS: { label: string; beats: number | null }[] = [
-  { label: 'Rejilla', beats: null },
+  { label: tr('Rejilla', 'Grid'), beats: null },
   { label: '1 beat', beats: 1 },
   { label: '1/2', beats: 0.5 },
   { label: '1/3', beats: 1 / 3 },
@@ -128,21 +148,28 @@ export function ArpDialog({
   return (
     <div className="pr-arp" onPointerDown={(e) => e.stopPropagation()}>
       <div className="pr-riff-head">
-        <span className="pr-riff-title">Arpegiador</span>
-        <button className="tbtn" onClick={onCancel} title="Cancelar y dejarlo como estaba (Esc)">
+        <span className="pr-riff-title">{tr('Arpegiador', 'Arpeggiator')}</span>
+        <button
+          className="tbtn"
+          onClick={onCancel}
+          title={tr('Cancelar y dejarlo como estaba (Esc)', 'Cancel and leave it as it was (Esc)')}
+        >
           ✕
         </button>
       </div>
 
       <p className="pr-riff-scale">
         {targetCount === 0
-          ? 'No hay notas que arpegiar.'
-          : `Sobre ${targetCount} nota(s) · se oye al momento, sin aceptar`}
+          ? tr('No hay notas que arpegiar.', 'No notes to arpeggiate.')
+          : tr(
+              `Sobre ${targetCount} nota(s) · se oye al momento, sin aceptar`,
+              `On ${targetCount} note(s) · you hear it right away, before accepting`,
+            )}
       </p>
 
       <div className="pr-arp-rows">
         <label className="pr-field pr-arp-wide" title={modeHint}>
-          Patrón
+          {tr('Patrón', 'Pattern')}
           <select
             value={settings.mode}
             onChange={(e) => patch({ mode: e.target.value as ArpMode })}
@@ -155,8 +182,8 @@ export function ArpDialog({
           </select>
         </label>
 
-        <label className="pr-field" title="Cada cuánto cae una nota del arpegio">
-          Paso
+        <label className="pr-field" title={tr('Cada cuánto cae una nota del arpegio', 'How often an arpeggio note lands')}>
+          {tr('Paso', 'Step')}
           <select value={settings.stepIdx} onChange={(e) => patch({ stepIdx: Number(e.target.value) })}>
             {STEPS.map((s, i) => (
               <option key={s.label} value={i}>
@@ -166,8 +193,11 @@ export function ArpDialog({
           </select>
         </label>
 
-        <label className="pr-field" title="Octavas que recorre el ciclo por encima del acorde">
-          Rango
+        <label
+          className="pr-field"
+          title={tr('Octavas que recorre el ciclo por encima del acorde', 'Octaves the cycle covers above the chord')}
+        >
+          {tr('Rango', 'Range')}
           <select value={settings.octaves} onChange={(e) => patch({ octaves: Number(e.target.value) })}>
             {[1, 2, 3, 4].map((o) => (
               <option key={o} value={o}>
@@ -177,11 +207,14 @@ export function ArpDialog({
           </select>
           <select
             value={settings.octaveMode}
-            title="Normal empieza abajo; invertido empieza por la octava de arriba"
+            title={tr(
+              'Normal empieza abajo; invertido empieza por la octava de arriba',
+              'Normal starts low; reversed starts from the top octave',
+            )}
             onChange={(e) => patch({ octaveMode: e.target.value as 'normal' | 'reverse' })}
           >
-            <option value="normal">Normal</option>
-            <option value="reverse">Invertido</option>
+            <option value="normal">{tr('Normal', 'Normal')}</option>
+            <option value="reverse">{tr('Invertido', 'Reversed')}</option>
           </select>
         </label>
       </div>
@@ -223,7 +256,7 @@ export function ArpDialog({
             defaultValue={0}
             label="Pan"
             size={30}
-            format={(v) => (v === 0 ? 'centro' : `${v > 0 ? 'D' : 'I'} ${Math.round(Math.abs(v) * 100)}`)}
+            format={(v) => (v === 0 ? tr('centro', 'center') : `${v > 0 ? tr('D', 'R') : tr('I', 'L')} ${Math.round(Math.abs(v) * 100)}`)}
             onChange={(v) => level({ pan: v })}
           />
           <Knob
@@ -241,7 +274,7 @@ export function ArpDialog({
             min={-24}
             max={24}
             defaultValue={0}
-            label="Tono"
+            label={tr('Tono', 'Pitch')}
             size={30}
             format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} st`}
             onChange={(v) => level({ pitch: Math.round(v) })}
@@ -251,23 +284,26 @@ export function ArpDialog({
 
       <label
         className="pr-riff-check"
-        title="Trata TODAS las notas como un solo acorde aunque estén separadas: el arpegio no se corta entre ellas"
+        title={tr(
+          'Trata TODAS las notas como un solo acorde aunque estén separadas: el arpegio no se corta entre ellas',
+          'Treats ALL notes as one chord even if they are apart: the arpeggio doesn’t break between them',
+        )}
       >
         <input
           type="checkbox"
           checked={settings.group}
           onChange={(e) => patch({ group: e.target.checked })}
         />
-        Agrupar las notas
+        {tr('Agrupar las notas', 'Group the notes')}
       </label>
 
       {settings.mode === 'random' && (
         <button
           className="tbtn"
           onClick={() => patch({ seed: (Math.random() * 0xffffffff) >>> 0 })}
-          title="Otro orden al azar (la semilla lo hace repetible)"
+          title={tr('Otro orden al azar (la semilla lo hace repetible)', 'Another random order (the seed makes it repeatable)')}
         >
-          Otra tirada
+          {tr('Otra tirada', 'Reroll')}
         </button>
       )}
 
@@ -275,15 +311,15 @@ export function ArpDialog({
         <button
           className="tbtn"
           onClick={() => preview(ARP_DEFAULTS)}
-          title="Volver a los valores de fábrica"
+          title={tr('Volver a los valores de fábrica', 'Back to factory defaults')}
         >
-          Restablecer
+          {tr('Restablecer', 'Reset')}
         </button>
-        <button className="tbtn" onClick={onCancel} title="Dejar las notas como estaban">
-          Cancelar
+        <button className="tbtn" onClick={onCancel} title={tr('Dejar las notas como estaban', 'Leave the notes as they were')}>
+          {tr('Cancelar', 'Cancel')}
         </button>
-        <button className="tbtn active" onClick={onAccept} title="Quedarse con el arpegio">
-          Aceptar
+        <button className="tbtn active" onClick={onAccept} title={tr('Quedarse con el arpegio', 'Keep the arpeggio')}>
+          {tr('Aceptar', 'Accept')}
         </button>
       </div>
     </div>

@@ -5,15 +5,23 @@
  */
 
 import { useState } from 'react';
-import { SCALES, keyRootName, riff, type Note, type RiffCharacter } from '@orbit/core';
+import { SCALES, keyRootName, riff, tr, type Note, type RiffCharacter } from '@orbit/core';
 
 /** Densidades ofrecidas (notas por compás). */
 const DENSITIES = [1, 2, 3, 4, 6, 8, 12, 16];
 
 const CHARACTERS: { id: RiffCharacter; label: string; hint: string }[] = [
-  { id: 'sostenido', label: 'Sostenido', hint: 'Notas ligadas llenando la rejilla' },
-  { id: 'sincopado', label: 'Sincopado', hint: 'Pie de compás y el resto a contratiempo' },
-  { id: 'puntillo', label: 'Puntillo', hint: 'Parejas larga-corta (3:1)' },
+  {
+    id: 'sostenido',
+    label: tr('Sostenido', 'Sustained'),
+    hint: tr('Notas ligadas llenando la rejilla', 'Tied notes filling the grid'),
+  },
+  {
+    id: 'sincopado',
+    label: tr('Sincopado', 'Syncopated'),
+    hint: tr('Pie de compás y el resto a contratiempo', 'Downbeat, then the rest on the offbeat'),
+  },
+  { id: 'puntillo', label: tr('Puntillo', 'Dotted'), hint: tr('Parejas larga-corta (3:1)', 'Long-short pairs (3:1)') },
 ];
 
 /** Semilla nueva: el azar solo elige el número, el riff sale de él. */
@@ -71,29 +79,31 @@ export function RiffDialog({
     <div className="pr-riff" onPointerDown={(e) => e.stopPropagation()}>
       <div className="pr-riff-head">
         <span className="pr-riff-title">Riff machine</span>
-        <button className="tbtn" onClick={onClose} title="Cerrar (Alt+G)">
+        <button className="tbtn" onClick={onClose} title={tr('Cerrar (Alt+G)', 'Close (Alt+G)')}>
           ✕
         </button>
       </div>
 
       <p className="pr-riff-scale">
-        Sobre la escala de la toolbar: {keyRootName(root)}{' '}
-        {scaleName.toLowerCase()}
+        {tr(
+          `Sobre la escala de la toolbar: ${keyRootName(root)} ${scaleName.toLowerCase()}`,
+          `On the toolbar scale: ${keyRootName(root)} ${scaleName.toLowerCase()}`,
+        )}
       </p>
 
       <div className="pr-riff-grid">
         <label className="pr-field">
-          Densidad
+          {tr('Densidad', 'Density')}
           <select value={density} onChange={(e) => setDensity(Number(e.target.value))}>
             {DENSITIES.map((d) => (
               <option key={d} value={d}>
-                {d}/compás
+                {tr(`${d}/compás`, `${d}/bar`)}
               </option>
             ))}
           </select>
         </label>
         <label className="pr-field">
-          Compases
+          {tr('Compases', 'Bars')}
           <select value={bars} onChange={(e) => setBars(Number(e.target.value))}>
             {[1, 2, 3, 4, 6, 8, 12, 16].map((b) => (
               <option key={b} value={b}>
@@ -102,8 +112,11 @@ export function RiffDialog({
             ))}
           </select>
         </label>
-        <label className="pr-field" title="Octava más grave del riff (convención FL: C5 = 60)">
-          Octava
+        <label
+          className="pr-field"
+          title={tr('Octava más grave del riff (convención FL: C5 = 60)', 'Lowest octave of the riff (FL convention: C5 = 60)')}
+        >
+          {tr('Octava', 'Octave')}
           <select value={octaveLow} onChange={(e) => setOctaveLow(Number(e.target.value))}>
             {[1, 2, 3, 4, 5, 6, 7].map((o) => (
               <option key={o} value={o}>
@@ -112,8 +125,8 @@ export function RiffDialog({
             ))}
           </select>
         </label>
-        <label className="pr-field" title="Cuántas octavas puede recorrer el motivo">
-          Rango
+        <label className="pr-field" title={tr('Cuántas octavas puede recorrer el motivo', 'How many octaves the motif can span')}>
+          {tr('Rango', 'Range')}
           <select value={octaves} onChange={(e) => setOctaves(Number(e.target.value))}>
             {[1, 2, 3, 4].map((o) => (
               <option key={o} value={o}>
@@ -126,7 +139,7 @@ export function RiffDialog({
           className="pr-field pr-riff-wide"
           title={CHARACTERS.find((c) => c.id === character)?.hint}
         >
-          Carácter
+          {tr('Carácter', 'Character')}
           <select
             value={character}
             onChange={(e) => setCharacter(e.target.value as RiffCharacter)}
@@ -138,8 +151,11 @@ export function RiffDialog({
             ))}
           </select>
         </label>
-        <label className="pr-field pr-riff-wide" title="La misma semilla da siempre el mismo riff">
-          Semilla
+        <label
+          className="pr-field pr-riff-wide"
+          title={tr('La misma semilla da siempre el mismo riff', 'The same seed always gives the same riff')}
+        >
+          {tr('Semilla', 'Seed')}
           <input
             type="number"
             value={seed}
@@ -149,21 +165,28 @@ export function RiffDialog({
         </label>
       </div>
 
-      <label className="pr-riff-check" title="Borra las notas del canal antes de generar">
+      <label
+        className="pr-riff-check"
+        title={tr('Borra las notas del canal antes de generar', 'Clears the channel’s notes before generating')}
+      >
         <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
-        Reemplazar lo que hay
+        {tr('Reemplazar lo que hay', 'Replace what’s there')}
       </label>
 
       <div className="pr-riff-actions">
-        <button className="tbtn" onClick={() => generate(seed)} title="Generar con esta semilla">
-          Generar
+        <button
+          className="tbtn"
+          onClick={() => generate(seed)}
+          title={tr('Generar con esta semilla', 'Generate with this seed')}
+        >
+          {tr('Generar', 'Generate')}
         </button>
         <button
           className="tbtn active"
           onClick={() => generate(rollSeed())}
-          title="Semilla nueva y a generar otra vez"
+          title={tr('Semilla nueva y a generar otra vez', 'New seed and generate again')}
         >
-          Otro riff
+          {tr('Otro riff', 'Another riff')}
         </button>
       </div>
     </div>

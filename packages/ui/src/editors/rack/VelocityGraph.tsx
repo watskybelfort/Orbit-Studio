@@ -15,6 +15,7 @@
  */
 
 import { useRef } from 'react';
+import { tr } from '@orbit/core';
 import type { Channel, Id, Note, NotePatch } from '@orbit/core';
 import { store } from '../../state/app';
 import { capturePointer } from '../../widgets/pointer';
@@ -94,7 +95,7 @@ export function VelocityGraph({ channel, patternId, notes, steps, playStep }: Ve
     }));
     store.dispatch(
       { type: 'patchNotes', patternId, channelId: channel.id, patches },
-      { label: `Velocity de ${channel.name}`, mergeKey: gesture.current },
+      { label: tr(`Velocity de ${channel.name}`, `${channel.name} velocity`), mergeKey: gesture.current },
     );
   };
 
@@ -113,13 +114,16 @@ export function VelocityGraph({ channel, patternId, notes, steps, playStep }: Ve
       </div>
       {melodic ? (
         <div className="rack-graph-melodic">
-          Este canal lleva melodía — sus velocities se editan en el Piano Roll.
+          {tr(
+            'Este canal lleva melodía — sus velocities se editan en el Piano Roll.',
+            'This channel carries a melody — edit its velocities in the Piano Roll.',
+          )}
         </div>
       ) : (
         <div
           className="rack-graph-bars"
           ref={barsRef}
-          title="Arrastrar: pintar velocity · clic derecho: volver a 0.8"
+          title={tr('Arrastrar: pintar velocity · clic derecho: volver a 0.8', 'Drag: paint velocity · right-click: back to 0.8')}
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
             if (e.button !== 0 && e.button !== 2) return;
@@ -154,8 +158,11 @@ export function VelocityGraph({ channel, patternId, notes, steps, playStep }: Ve
                 className={cls}
                 title={
                   note
-                    ? `Paso ${i + 1} · velocity ${Math.round(note.velocity * 100)}%`
-                    : `Paso ${i + 1} · vacío`
+                    ? tr(
+                        `Paso ${i + 1} · velocity ${Math.round(note.velocity * 100)}%`,
+                        `Step ${i + 1} · velocity ${Math.round(note.velocity * 100)}%`,
+                      )
+                    : tr(`Paso ${i + 1} · vacío`, `Step ${i + 1} · empty`)
                 }
               >
                 {note && (

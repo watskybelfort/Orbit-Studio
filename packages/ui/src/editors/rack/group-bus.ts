@@ -16,6 +16,7 @@ import {
   freeBusTrack,
   groupBusTrack,
   isDefaultMixerTrackName,
+  tr,
   type ChannelGroup,
   type Command,
   type Project,
@@ -56,7 +57,7 @@ export function setGroupBusCommands(
       // El 0 y no un `undefined`: el inverso de este comando viaja por la sala
       // serializado, y un undefined se pierde por el camino (ver ChannelGroup).
       commands: [{ type: 'patchChannelGroup', groupId: group.id, patch: { busTrack: 0 } }],
-      label: `Quitar el bus de "${group.name}"`,
+      label: tr(`Quitar el bus de "${group.name}"`, `Remove the bus from “${group.name}”`),
       busTrack: null,
     };
   }
@@ -73,7 +74,7 @@ export function setGroupBusCommands(
   }
   return {
     commands,
-    label: `Bus de "${group.name}" → pista ${next}`,
+    label: tr(`Bus de "${group.name}" → pista ${next}`, `“${group.name}” bus → track ${next}`),
     busTrack: next,
   };
 }

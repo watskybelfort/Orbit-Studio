@@ -1,4 +1,4 @@
-import { beatsInBar } from '@orbit/core';
+import { beatsInBar, tr } from '@orbit/core';
 /**
  * Piano Roll de Orbit Studio (canvas).
  * Dibujar/mover/redimensionar/seleccionar notas, slide (808), velocity lane,
@@ -65,15 +65,15 @@ type SnapValue = number | null | 'magnet';
 const DEFAULT_SCROLL_Y = 52 * KEY_H;
 
 const SNAPS: { label: string; value: SnapValue }[] = [
-  { label: 'Línea', value: 0.25 },
-  { label: 'Magnético', value: 'magnet' },
+  { label: tr('Línea', 'Line'), value: 0.25 },
+  { label: tr('Magnético', 'Magnetic'), value: 'magnet' },
   { label: '1 beat', value: 1 },
   { label: '1/2', value: 0.5 },
   { label: '1/3', value: 1 / 3 },
   { label: '1/4', value: 0.25 },
   { label: '1/6', value: 1 / 6 },
   { label: '1/8', value: 0.125 },
-  { label: 'Nada', value: null },
+  { label: tr('Nada', 'None'), value: null },
 ];
 
 /** Rejilla base del snap magnético (líneas de 1/4 de beat). */
@@ -83,14 +83,14 @@ const MAGNET_PX = 6;
 
 /** Acordes del stamp: intervalos en semitonos desde la fundamental. */
 const CHORDS: { label: string; intervals: number[] | null }[] = [
-  { label: 'Ninguno', intervals: null },
-  { label: 'Mayor', intervals: [0, 4, 7] },
-  { label: 'Menor', intervals: [0, 3, 7] },
-  { label: '7ª', intervals: [0, 4, 7, 10] },
+  { label: tr('Ninguno', 'None'), intervals: null },
+  { label: tr('Mayor', 'Major'), intervals: [0, 4, 7] },
+  { label: tr('Menor', 'Minor'), intervals: [0, 3, 7] },
+  { label: tr('7ª', '7th'), intervals: [0, 4, 7, 10] },
   { label: 'm7', intervals: [0, 3, 7, 10] },
   { label: 'maj7', intervals: [0, 4, 7, 11] },
   { label: 'sus4', intervals: [0, 5, 7] },
-  { label: 'power (5ª)', intervals: [0, 7] },
+  { label: tr('power (5ª)', 'power (5th)'), intervals: [0, 7] },
   { label: 'oct', intervals: [0, 12] },
 ];
 
@@ -603,12 +603,12 @@ export function PianoRoll() {
         {
           label:
             d.mode === 'resize'
-              ? 'Redimensionar notas'
+              ? tr('Redimensionar notas', 'Resize notes')
               : d.mode === 'velocity'
                 ? laneMode === 'pan'
-                  ? 'Pan por nota'
+                  ? tr('Pan por nota', 'Note pan')
                   : 'Velocity'
-                : 'Mover notas',
+                : tr('Mover notas', 'Move notes'),
         },
       );
     } else {
@@ -725,7 +725,7 @@ export function PianoRoll() {
           const ids = selection.has(hit.note.id) && selection.size > 1 ? [...selection] : [hit.note.id];
           store.dispatch(
             { type: 'removeNotes', patternId: activePatternId, channelId, noteIds: ids },
-            { label: `Borrar ${ids.length} nota(s)` },
+            { label: tr(`Borrar ${ids.length} nota(s)`, `Delete ${ids.length} note(s)`) },
           );
           setSelection(new Set());
         }
@@ -823,13 +823,13 @@ export function PianoRoll() {
         }
         store.dispatch(
           { type: 'addNotes', patternId: activePatternId, channelId, notes: created },
-          { label: `Acorde ${chordDef.label} en ${midiNoteName(key)}` },
+          { label: tr(`Acorde ${chordDef.label} en ${midiNoteName(key)}`, `${chordDef.label} chord on ${midiNoteName(key)}`) },
         );
       } else {
         created.push({ id: newId(), start, duration: lastDuration, key, velocity: 0.8, pan: 0, slide: false });
         store.dispatch(
           { type: 'addNotes', patternId: activePatternId, channelId, notes: created },
-          { label: `Nota ${midiNoteName(key)}` },
+          { label: tr(`Nota ${midiNoteName(key)}`, `Note ${midiNoteName(key)}`) },
         );
       }
       setSelection(new Set(created.map((n) => n.id)));
@@ -968,7 +968,7 @@ export function PianoRoll() {
       if (painted.length > 0 && activePatternId && channelId) {
         store.dispatch(
           { type: 'addNotes', patternId: activePatternId, channelId, notes: painted },
-          { label: `Pintar ${painted.length} nota(s)` },
+          { label: tr(`Pintar ${painted.length} nota(s)`, `Paint ${painted.length} note(s)`) },
         );
         setSelection(new Set(painted.map((n) => n.id)));
       } else {
@@ -984,7 +984,7 @@ export function PianoRoll() {
       if (ids.length > 0 && activePatternId && channelId) {
         store.dispatch(
           { type: 'removeNotes', patternId: activePatternId, channelId, noteIds: ids },
-          { label: `Borrar ${ids.length} nota(s)` },
+          { label: tr(`Borrar ${ids.length} nota(s)`, `Delete ${ids.length} note(s)`) },
         );
         setSelection(new Set());
       } else {
@@ -1005,7 +1005,7 @@ export function PianoRoll() {
       );
       const { patches, tails } = applySliceCuts(cuts);
       if (patches.length > 0 && activePatternId && channelId) {
-        const label = `Cortar ${patches.length} nota(s)`;
+        const label = tr(`Cortar ${patches.length} nota(s)`, `Slice ${patches.length} note(s)`);
         store.dispatch(
           {
             type: 'batch',
@@ -1087,7 +1087,7 @@ export function PianoRoll() {
     if (!activePatternId || !channelId || selection.size === 0) return;
     store.dispatch(
       { type: 'removeNotes', patternId: activePatternId, channelId, noteIds: [...selection] },
-      { label: `Borrar ${selection.size} nota(s)` },
+      { label: tr(`Borrar ${selection.size} nota(s)`, `Delete ${selection.size} note(s)`) },
     );
     setSelection(new Set());
   }, [activePatternId, channelId, selection]);
@@ -1101,7 +1101,7 @@ export function PianoRoll() {
     const clones = sel.map((n) => ({ ...n, id: newId(), start: n.start + span }));
     store.dispatch(
       { type: 'addNotes', patternId: activePatternId, channelId, notes: clones },
-      { label: 'Duplicar selección' },
+      { label: tr('Duplicar selección', 'Duplicate selection') },
     );
     setSelection(new Set(clones.map((c) => c.id)));
   }, [activePatternId, channelId, selection, selectedNotes]);
@@ -1121,7 +1121,7 @@ export function PianoRoll() {
       if (!cut) return;
       store.dispatch(
         { type: 'removeNotes', patternId: activePatternId, channelId, noteIds: sel.map((n) => n.id) },
-        { label: `Cortar ${sel.length} nota(s)` },
+        { label: tr(`Cortar ${sel.length} nota(s)`, `Cut ${sel.length} note(s)`) },
       );
       setSelection(new Set());
     },
@@ -1144,7 +1144,7 @@ export function PianoRoll() {
     if (fresh.length === 0) return;
     store.dispatch(
       { type: 'addNotes', patternId: activePatternId, channelId, notes: fresh },
-      { label: `Pegar ${fresh.length} nota(s)` },
+      { label: tr(`Pegar ${fresh.length} nota(s)`, `Paste ${fresh.length} note(s)`) },
     );
     setSelection(new Set(fresh.map((n) => n.id)));
   }, [activePatternId, channelId, pattern, doSnap]);
@@ -1242,7 +1242,7 @@ export function PianoRoll() {
     const patches = quantizePatches(notes, new Set(affectedIds()), snapStep);
     store.dispatch(
       { type: 'patchNotes', patternId: activePatternId, channelId, patches },
-      { label: 'Cuantizar' },
+      { label: tr('Cuantizar', 'Quantize') },
     );
   }, [activePatternId, channelId, snapStep, notes, affectedIds]);
 
@@ -1252,7 +1252,7 @@ export function PianoRoll() {
       const patches = transposePatches(notes, new Set(affectedIds()), semis, KEYS - 1);
       store.dispatch(
         { type: 'patchNotes', patternId: activePatternId, channelId, patches },
-        { label: semis > 0 ? 'Subir octava' : 'Bajar octava' },
+        { label: semis > 0 ? tr('Subir octava', 'Octave up') : tr('Bajar octava', 'Octave down') },
       );
     },
     [activePatternId, channelId, notes, affectedIds],
@@ -1269,7 +1269,7 @@ export function PianoRoll() {
         channelId,
         patches: sel.map((n) => ({ id: n.id, slide: !allSlide })),
       },
-      { label: allSlide ? 'Quitar slide' : 'Slide' },
+      { label: allSlide ? tr('Quitar slide', 'Remove slide') : 'Slide' },
     );
   }, [activePatternId, channelId, selection, notes]);
 
@@ -1350,7 +1350,7 @@ export function PianoRoll() {
   }, [applyTools, snapStep]);
 
   const doHumanize = useCallback(() => {
-    applyTools('Humanizar', (sel) =>
+    applyTools(tr('Humanizar', 'Humanize'), (sel) =>
       humanize(sel, { timing: 0.03, velocity: 0.1, seed: (Math.random() * 0xffffffff) >>> 0 }),
     );
   }, [applyTools]);
@@ -1386,7 +1386,10 @@ export function PianoRoll() {
       ...(scaleLock ? { scale, root: scaleRoot } : {}),
     });
     if (added.length === 0) return;
-    const label = `Acorde ${chordDef.label} en ${targets.length} nota(s)`;
+    const label = tr(
+      `Acorde ${chordDef.label} en ${targets.length} nota(s)`,
+      `${chordDef.label} chord on ${targets.length} note(s)`,
+    );
     store.dispatch(
       { type: 'addNotes', patternId: activePatternId, channelId, notes: added },
       { label },
@@ -1430,7 +1433,7 @@ export function PianoRoll() {
           patch: { length: Math.ceil(end / bar) * bar },
         });
       }
-      const label = replace ? 'Riff machine (reemplazar)' : 'Riff machine';
+      const label = replace ? tr('Riff machine (reemplazar)', 'Riff machine (replace)') : 'Riff machine';
       store.dispatch(
         commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
         { label },
@@ -1632,7 +1635,7 @@ export function PianoRoll() {
   if (!pattern || !channel) {
     return (
       <div className="panel-placeholder">
-        Elige un canal en el Channel Rack para abrir su Piano Roll.
+        {tr('Elige un canal en el Channel Rack para abrir su Piano Roll.', 'Pick a channel in the Channel Rack to open its Piano Roll.')}
       </div>
     );
   }
@@ -1661,12 +1664,15 @@ export function PianoRoll() {
       */}
       <div className="pr-toolbar">
         <div className="pr-group pr-group-context">
-          <span className="pr-group-label">Editando</span>
+          <span className="pr-group-label">{tr('Editando', 'Editing')}</span>
           <div className="pr-group-row">
             <span className="pr-channel" style={{ borderLeftColor: channel.color }}>
               {channel.name}
             </span>
-            <label className="pr-field" title="Patrón que estás editando (cambia también el patrón activo)">
+            <label
+              className="pr-field"
+              title={tr('Patrón que estás editando (cambia también el patrón activo)', 'Pattern you’re editing (also changes the active pattern)')}
+            >
               <span className="pr-pattern-dot" style={{ background: pattern.color }} />
               <select value={pattern.id} onChange={(e) => setActivePattern(e.target.value)}>
                 {project.patternOrder.map((pid) => (
@@ -1682,8 +1688,11 @@ export function PianoRoll() {
                 disabled={!canRemovePattern()}
                 title={
                   canRemovePattern()
-                    ? `Borrar "${pattern.name}"${patternClipsHint(pattern.id)} · Ctrl+Shift+Supr, Ctrl+Z lo devuelve`
-                    : 'El proyecto siempre tiene un patrón'
+                    ? tr(
+                        `Borrar "${pattern.name}"${patternClipsHint(pattern.id)} · Ctrl+Shift+Supr, Ctrl+Z lo devuelve`,
+                        `Delete “${pattern.name}”${patternClipsHint(pattern.id)} · Ctrl+Shift+Del, Ctrl+Z brings it back`,
+                      )
+                    : tr('El proyecto siempre tiene un patrón', 'The project always has a pattern')
                 }
                 onClick={() => removePattern(pattern.id)}
               >
@@ -1694,7 +1703,7 @@ export function PianoRoll() {
         </div>
 
         <div className="pr-group">
-          <span className="pr-group-label">Herramienta</span>
+          <span className="pr-group-label">{tr('Herramienta', 'Tool')}</span>
           <div className="pr-group-row">
             {TOOLS.map((t) => (
               <button
@@ -1710,9 +1719,9 @@ export function PianoRoll() {
         </div>
 
         <div className="pr-group">
-          <span className="pr-group-label">Rejilla</span>
+          <span className="pr-group-label">{tr('Rejilla', 'Grid')}</span>
           <div className="pr-group-row">
-            <label className="pr-field" title="A qué se pegan las notas al crearlas y moverlas">
+            <label className="pr-field" title={tr('A qué se pegan las notas al crearlas y moverlas', 'What notes snap to when you create and move them')}>
               <select value={snapIdx} onChange={(e) => setSnapIdx(Number(e.target.value))}>
                 {SNAPS.map((s, i) => (
                   <option key={s.label} value={i}>{s.label}</option>
@@ -1722,19 +1731,25 @@ export function PianoRoll() {
             <button
               className="tbtn"
               onClick={quantize}
-              title="Cuantizar: pega a la rejilla lo seleccionado, o todo si no hay selección (Ctrl+Q)"
+              title={tr(
+                'Cuantizar: pega a la rejilla lo seleccionado, o todo si no hay selección (Ctrl+Q)',
+                'Quantize: snaps the selection to the grid, or everything if nothing is selected (Ctrl+Q)',
+              )}
             >
-              Cuantizar
+              {tr('Cuantizar', 'Quantize')}
             </button>
           </div>
         </div>
 
         <div className="pr-group">
-          <span className="pr-group-label">Armonía</span>
+          <span className="pr-group-label">{tr('Armonía', 'Harmony')}</span>
           <div className="pr-group-row">
             <label
               className="pr-field"
-              title="Escala que se resalta en el teclado y a la que se ajusta el bloqueo. Arranca en la tonalidad del tema; cambiarla aquí es solo para este editor"
+              title={tr(
+                'Escala que se resalta en el teclado y a la que se ajusta el bloqueo. Arranca en la tonalidad del tema; cambiarla aquí es solo para este editor',
+                'Scale highlighted on the keyboard and used by the lock. Starts in the song’s key; changing it here only affects this editor',
+              )}
             >
               <select value={scaleRoot} onChange={(e) => setScaleRoot(Number(e.target.value))}>
                 {KEY_ROOT_NAMES.map((n, i) => (
@@ -1750,11 +1765,17 @@ export function PianoRoll() {
             <button
               className={`tbtn${scaleLock ? ' active' : ''}`}
               onClick={() => setScaleLock(!scaleLock)}
-              title="Bloqueo a escala: crear y mover notas se ajusta a la escala activa"
+              title={tr(
+                'Bloqueo a escala: crear y mover notas se ajusta a la escala activa',
+                'Scale lock: creating and moving notes snaps to the active scale',
+              )}
             >
-              Bloq
+              {tr('Bloq', 'Lock')}
             </button>
-            <label className="pr-field" title="Acorde que se estampa al crear una nota (y el que aplica el botón)">
+            <label
+              className="pr-field"
+              title={tr('Acorde que se estampa al crear una nota (y el que aplica el botón)', 'Chord stamped when you create a note (and the one the button applies)')}
+            >
               <select value={chordIdx} onChange={(e) => setChordIdx(Number(e.target.value))}>
                 {CHORDS.map((c, i) => (
                   <option key={c.label} value={i}>{c.label}</option>
@@ -1769,51 +1790,60 @@ export function PianoRoll() {
                 onClick={applyChordToSelection}
                 title={
                   chordIdx === 0
-                    ? 'Elige un acorde para poder aplicarlo'
-                    : `Convertir en ${CHORDS[chordIdx]?.label} las notas seleccionadas (o todas si no hay selección) · Alt+C${
-                        scaleLock ? ' · ajustado a la escala activa' : ''
-                      }`
+                    ? tr('Elige un acorde para poder aplicarlo', 'Pick a chord to apply it')
+                    : tr(
+                        `Convertir en ${CHORDS[chordIdx]?.label} las notas seleccionadas (o todas si no hay selección) · Alt+C${
+                          scaleLock ? ' · ajustado a la escala activa' : ''
+                        }`,
+                        `Turn the selected notes (or all if nothing is selected) into ${CHORDS[chordIdx]?.label} · Alt+C${
+                          scaleLock ? ' · fitted to the active scale' : ''
+                        }`,
+                      )
                 }
               >
-                Aplicar
+                {tr('Aplicar', 'Apply')}
               </button>
             </label>
           </div>
         </div>
 
         <div className="pr-group">
-          <span className="pr-group-label">Notas</span>
+          <span className="pr-group-label">{tr('Notas', 'Notes')}</span>
           <div className="pr-group-row">
-            <button className="tbtn" onClick={() => transpose(12)} title="Subir una octava lo seleccionado (Ctrl+Shift+↑)">
+            <button className="tbtn" onClick={() => transpose(12)} title={tr('Subir una octava lo seleccionado (Ctrl+Shift+↑)', 'Move the selection up an octave (Ctrl+Shift+↑)')}>
               8va ▲
             </button>
-            <button className="tbtn" onClick={() => transpose(-12)} title="Bajar una octava lo seleccionado (Ctrl+Shift+↓)">
+            <button className="tbtn" onClick={() => transpose(-12)} title={tr('Bajar una octava lo seleccionado (Ctrl+Shift+↓)', 'Move the selection down an octave (Ctrl+Shift+↓)')}>
               8va ▼
             </button>
-            <button className="tbtn" onClick={toggleSlide} title="Slide (el glide del 808) en la selección">
+            <button className="tbtn" onClick={toggleSlide} title={tr('Slide (el glide del 808) en la selección', 'Slide (the 808 glide) on the selection')}>
               Slide
             </button>
-            <button className="tbtn" onClick={doChop} title="Trocear a la rejilla del snap (Alt+U)">
-              Trocear
+            <button className="tbtn" onClick={doChop} title={tr('Trocear a la rejilla del snap (Alt+U)', 'Chop to the snap grid (Alt+U)')}>
+              {tr('Trocear', 'Chop')}
             </button>
-            <button className="tbtn" onClick={doStrum} title="Strum: abanicar los inicios del acorde (Alt+S)">
+            <button className="tbtn" onClick={doStrum} title={tr('Strum: abanicar los inicios del acorde (Alt+S)', 'Strum: fan out the chord’s note starts (Alt+S)')}>
               Strum
             </button>
-            <button className="tbtn" onClick={doHumanize} title="Humanizar: mover un pelo el timing y la velocity (Alt+R)">
-              Humanizar
+            <button className="tbtn" onClick={doHumanize} title={tr('Humanizar: mover un pelo el timing y la velocity (Alt+R)', 'Humanize: nudge timing and velocity a hair (Alt+R)')}
+            >
+              {tr('Humanizar', 'Humanize')}
             </button>
           </div>
         </div>
 
         <div className="pr-group">
-          <span className="pr-group-label">Generar</span>
+          <span className="pr-group-label">{tr('Generar', 'Generate')}</span>
           <div className="pr-group-row">
             <button
               className={`tbtn${arpOpen ? ' active' : ''}`}
               onClick={() => (arpOpen ? cancelArp() : openArp())}
-              title="Arpegiador: separa las notas del acorde con recorrido, paso, gate y rampas (Alt+A)"
+              title={tr(
+                'Arpegiador: separa las notas del acorde con recorrido, paso, gate y rampas (Alt+A)',
+                'Arpeggiator: splits the chord notes with pattern, step, gate and ramps (Alt+A)',
+              )}
             >
-              Arpegiar
+              {tr('Arpegiar', 'Arpeggiate')}
             </button>
             <button
               className={`tbtn${riffOpen ? ' active' : ''}`}
@@ -1821,7 +1851,7 @@ export function PianoRoll() {
                 if (arpOpen) cancelArp();
                 setRiffOpen(!riffOpen);
               }}
-              title="Riff machine: generar un motivo sobre la escala activa (Alt+G)"
+              title={tr('Riff machine: generar un motivo sobre la escala activa (Alt+G)', 'Riff machine: generate a motif on the active scale (Alt+G)')}
             >
               Riff
             </button>
@@ -1829,19 +1859,22 @@ export function PianoRoll() {
         </div>
 
         <div className="pr-group pr-group-view">
-          <span className="pr-group-label">Ver</span>
+          <span className="pr-group-label">{tr('Ver', 'View')}</span>
           <div className="pr-group-row">
             <button
               className={`tbtn${laneMode === 'pan' ? ' active' : ''}`}
               onClick={() => setLaneMode(laneMode === 'velocity' ? 'pan' : 'velocity')}
-              title="Qué edita el carril de abajo: velocity o pan por nota"
+              title={tr('Qué edita el carril de abajo: velocity o pan por nota', 'What the bottom lane edits: velocity or per-note pan')}
             >
               {laneMode === 'velocity' ? 'Vel' : 'Pan'}
             </button>
             <button
               className={`tbtn${showGhosts ? ' active' : ''}`}
               onClick={() => setShowGhosts(!showGhosts)}
-              title="Ghost notes: notas tenues de los OTROS canales de este patrón (no son del patrón anterior; apágalas si molestan)"
+              title={tr(
+                'Ghost notes: notas tenues de los OTROS canales de este patrón (no son del patrón anterior; apágalas si molestan)',
+                'Ghost notes: faint notes from the OTHER channels in this pattern (not the previous pattern; turn them off if they get in the way)',
+              )}
             >
               Ghost
             </button>
@@ -1852,7 +1885,7 @@ export function PianoRoll() {
         <canvas
           ref={miniRef}
           className="pr-minimap"
-          title="Minimapa — clic para centrar la vista"
+          title={tr('Minimapa — clic para centrar la vista', 'Minimap — click to center the view')}
           onPointerDown={onMiniPointer}
           onPointerMove={onMiniPointer}
         />

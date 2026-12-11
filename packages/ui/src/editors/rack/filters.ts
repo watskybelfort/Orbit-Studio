@@ -6,7 +6,7 @@
  * solo decide qué filas se pintan.
  */
 
-import { INSTRUMENT_LABELS, type Channel, type InstrumentKind } from '@orbit/core';
+import { INSTRUMENT_LABELS, tr, type Channel, type InstrumentKind } from '@orbit/core';
 
 export interface RackFilter {
   id: string;
@@ -21,22 +21,22 @@ export interface RackFilter {
  * "Todos" y en el buscador: los filtros suman, nunca esconden sin querer.
  */
 export const RACK_FILTERS: readonly RackFilter[] = [
-  { id: 'all', label: 'Todos', kinds: null, title: 'Ver todos los canales' },
-  { id: 'drums', label: 'Drums', kinds: ['drums'], title: 'Baterías y percusión' },
-  { id: 'bass', label: '808/Bajos', kinds: ['sub808'], title: 'Subgraves y 808' },
+  { id: 'all', label: tr('Todos', 'All'), kinds: null, title: tr('Ver todos los canales', 'Show all channels') },
+  { id: 'drums', label: 'Drums', kinds: ['drums'], title: tr('Baterías y percusión', 'Drums and percussion') },
+  { id: 'bass', label: tr('808/Bajos', '808/Bass'), kinds: ['sub808'], title: tr('Subgraves y 808', 'Subs and 808s') },
   {
     id: 'melodic',
-    label: 'Melódicos',
+    label: tr('Melódicos', 'Melodic'),
     kinds: ['synth', 'supersaw', 'fm', 'nova'],
-    title: 'Sintes, pads y leads',
+    title: tr('Sintes, pads y leads', 'Synths, pads and leads'),
   },
   {
     id: 'sampler',
     label: 'Sampler',
     kinds: ['sampler', 'slicer'],
-    title: 'Samples y slicer',
+    title: tr('Samples y slicer', 'Samples and slicer'),
   },
-  { id: 'vox', label: 'Voces', kinds: ['vox'], title: 'Canales de voz' },
+  { id: 'vox', label: tr('Voces', 'Vocals'), kinds: ['vox'], title: tr('Canales de voz', 'Vocal channels') },
 ];
 
 export const DEFAULT_FILTER_ID = 'all';
