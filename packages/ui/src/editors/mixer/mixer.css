@@ -854,3 +854,127 @@ html[data-style='soft'] .mixer-chain-titlebar {
   padding-top: 6px;
   border-top: 1px solid var(--border);
 }
+
+/* ── Efectos de entrada (v3.20, docs/AUTOTUNE.md §3.4) ─────────────────────
+   La sección «Entrada» va encima de los inserts y se distingue con el color
+   de aviso: lo que hay aquí se GRABA, no se aplica al reproducir. Texto de
+   lectura en la fuente de la interfaz. */
+
+.strip-printed {
+  margin-top: 1px;
+  padding: 0 4px;
+  font-family: var(--font-ui);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 12px;
+  /* --warn-ink es el aviso como TEXTO sobre fondo neutro (legible en los
+     tres temas); el borde lleva el color de aviso tal cual. */
+  color: var(--warn-ink);
+  background: var(--surface-2);
+  border: 1px solid var(--warn);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.fx-input-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 6px 3px;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warn-ink);
+}
+
+.fx-input-hint {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-dim);
+}
+
+.fx-slot.input + .fx-chain-label {
+  margin-top: 6px;
+}
+
+.fx-more {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text-dim);
+}
+
+.fx-more:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+/* Ventana flotante del panel del Autotune: el panel pide ~520 px y el panel
+   de la cadena mide 220. Nunca más grande que la ventana que la contiene. */
+.at-popup {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+}
+
+.at-popup-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 0 12px;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+}
+
+.at-popup-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.at-popup-close {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.at-popup-close:hover {
+  background: var(--titlebar-close-hover);
+  color: var(--titlebar-close-hover-text);
+}
+
+.vocal-preview-print {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.vocal-preview-where {
+  color: var(--warn-ink);
+  font-weight: 400;
+}

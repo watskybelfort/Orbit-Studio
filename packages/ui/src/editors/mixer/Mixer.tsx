@@ -12,7 +12,12 @@
  * - Clic derecho en otro strip: menú "Enrutar aquí" (cambia routeTo).
  * - Cadena: "+" inserta efecto (por familias y con buscador, `EffectMenu`);
  *   clic en el nombre expande su editor inline
- *   con perillas generadas desde EFFECT_PARAMS.
+ *   con perillas generadas desde EFFECT_PARAMS. El Orbit Autotune abre su
+ *   panel propio (`editors/autotune`) en una ventana flotante con sitio.
+ * - Entrada (v3.20): cuatro huecos ENCIMA de los inserts cuyos efectos se
+ *   aplican a la voz antes de grabarla (la toma sale impresa). El «⋯» de cada
+ *   slot lo pasa de una cadena a otra; la pista que graba así lleva la
+ *   insignia IMPRESO en su strip. Comandos en `input-chain.ts`.
  *
  * Toda mutación pasa por store.dispatch (bus de comandos); las ráfagas de
  * perilla/fader se funden en un solo undo vía mergeKey.
@@ -60,7 +65,29 @@ import { useUiStore } from '../../state/ui';
 import { applyVoiceOverBeat } from '../../state/flow-match';
 import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { insertIdentity, type InsertIdentity } from './insert-identity';
-import { insertEffectParams, VOCAL_STYLES, vocalChainCommand, vocalChainPlan, type VocalStyle } from './vocal-chain';
+import {
+  insertEffectParams,
+  VOCAL_STYLES,
+  vocalChainCommand,
+  vocalChainInsertsNeeded,
+  vocalChainPlan,
+  vocalChainPrints,
+  type VocalStyle,
+} from './vocal-chain';
+import {
+  INPUT_SECTION_LABEL,
+  PRINTED_BADGE,
+  chainSlots,
+  moveSlotLabel,
+  patchSlotCommand,
+  printedBadge,
+  setSlotCommand,
+  slotMenuEntries,
+  slotMergeKey,
+  slotParamCommand,
+  type MixerChain,
+} from './input-chain';
+import { AutotunePanel } from '../autotune';
 import { EffectMenu } from './EffectMenu';
 import { isVoiceName } from './effect-groups';
 import { readBeatKey } from '../../state/flow-tune';
@@ -334,6 +361,14 @@ function Strip({
         name={identity.name}
         derivedFrom={identity.derived ? identity.from : undefined}
       />
+      {(() => {
+        const badge = printedBadge(track);
+        return badge.show ? (
+          <div className="strip-printed" title={badge.title}>
+            {PRINTED_BADGE}
+          </div>
+        ) : null;
+      })()}
       {busOf && !(identity.derived && identity.from === 'carpeta') && (
         <div
           className="strip-bus"
@@ -781,12 +816,19 @@ function EffectEditor({
   slotIndex,
   slot,
   mixer,
+  chain = 'insert',
 }: {
   trackIndex: number;
   slotIndex: number;
   slot: EffectSlot;
   mixer: MixerTrack[];
+  /**
+   * Cadena del slot. Los de ENTRADA no se automatizan (no se reproducen: se
+   * graban) y no tienen analizador de EQ ni vista de plugin, que leen inserts.
+   */
+  chain?: MixerChain;
 }) {
+  const input = chain === 'input';
   // Los plugins JS declaran sus perillas en su archivo: specs del registro.
   const plugins = usePluginsStore((s) => s.plugins);
   const sources = usePluginsStore((s) => s.sources);
@@ -799,8 +841,8 @@ function EffectEditor({
 
   return (
     <div className="fx-editor">
-      {slot.kind === 'eq' && <EqAnalyzer trackIndex={trackIndex} slotIndex={slotIndex} />}
-      {plugin?.view && pluginSource && (
+      {slot.kind === 'eq' && !input && <EqAnalyzer trackIndex={trackIndex} slotIndex={slotIndex} />}
+      {plugin?.view && pluginSource && !input && (
         <EffectPluginView
           pluginId={plugin.id}
           source={pluginSource}
@@ -828,13 +870,7 @@ function EffectEditor({
               )}
               onChange={(e) =>
                 store.dispatch(
-                  {
-                    type: 'setEffectParam',
-                    trackIndex,
-                    slotIndex,
-                    key: spec.key,
-                    value: Number(e.target.value),
-                  },
+                  slotParamCommand(chain, trackIndex, slotIndex, spec.key, Number(e.target.value)),
                   { label: `Efecto: ${spec.label}` },
                 )
               }
@@ -860,21 +896,22 @@ function EffectEditor({
             format={(v) => formatParam(spec, v)}
             onChange={(v) =>
               store.dispatch(
-                { type: 'setEffectParam', trackIndex, slotIndex, key: spec.key, value: v },
-                { mergeKey: `fx:${trackIndex}:${slotIndex}:${spec.key}`, label: spec.label },
+                slotParamCommand(chain, trackIndex, slotIndex, spec.key, v),
+                { mergeKey: slotMergeKey(chain, trackIndex, slotIndex, spec.key), label: spec.label },
               )
             }
             // Los plugins JS declaran sus rangos fuera del registro de params:
-            // sin spec, automatización y LFO no sabrían desnormalizar.
+            // sin spec, automatización y LFO no sabrían desnormalizar. Y la
+            // entrada no se automatiza: no hay ParamRef de un slot de entrada.
             paramRef={
-              slot.kind === 'plugin'
+              slot.kind === 'plugin' || input
                 ? undefined
                 : { kind: 'effect', trackIndex, slotIndex, param: spec.key }
             }
           />
         ),
       )}
-      {slot.kind === 'compressor' && (
+      {slot.kind === 'compressor' && !input && (
         <label className="fx-side">
           <span>Sidechain</span>
           <select
@@ -926,11 +963,31 @@ function ChainPanel({
   /** Pliega el panel para dejar sitio a los canales (ventana estrecha). */
   onFold: () => void;
 }) {
-  const [expanded, setExpanded] = useState<number | null>(null);
+  /** Slot con el editor de perillas abierto (en su cadena). */
+  const [expanded, setExpanded] = useState<{ chain: MixerChain; slot: number } | null>(null);
   /** Vista previa de la cadena vocal: el estilo elegido y dónde anclar el panel. */
   const [vocalMenu, setVocalMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
   const [vocalStyle, setVocalStyle] = useState<VocalStyle>('trap');
+  /** «Imprimir el autotune al grabar»: puesto de fábrica (docs/AUTOTUNE.md §3.4). */
+  const [vocalPrint, setVocalPrint] = useState(true);
   const [fxMenu, setFxMenu] = useState<{
+    chain: MixerChain;
+    slot: number;
+    x: number;
+    y: number;
+    anchor: Element;
+  } | null>(null);
+  /** El menú «⋯» de un slot (mover entre entrada e inserts). */
+  const [slotMenu, setSlotMenu] = useState<{
+    chain: MixerChain;
+    slot: number;
+    x: number;
+    y: number;
+    anchor: Element;
+  } | null>(null);
+  /** El panel del Orbit Autotune abierto, en una ventana flotante. */
+  const [tunePanel, setTunePanel] = useState<{
+    chain: MixerChain;
     slot: number;
     x: number;
     y: number;
@@ -963,10 +1020,12 @@ function ChainPanel({
   useEffect(() => {
     setExpanded(null);
     setFxMenu(null);
+    setSlotMenu(null);
+    setTunePanel(null);
   }, [trackIndex]);
 
   const insert = useCallback(
-    (slotIndex: number, kind: EffectKind) => {
+    (slotIndex: number, kind: EffectKind, chain: MixerChain) => {
       const slot: EffectSlot = {
         id: newId(),
         kind,
@@ -975,11 +1034,12 @@ function ChainPanel({
         // El Autotune entra en la tonalidad del tema, no en La menor de fábrica.
         params: insertEffectParams(kind, store.project),
       };
-      store.dispatch(
-        { type: 'setEffect', trackIndex, slotIndex, slot },
-        { label: `Insertar ${EFFECT_LABELS[kind]}` },
-      );
-      setExpanded(slotIndex);
+      store.dispatch(setSlotCommand(chain, trackIndex, slotIndex, slot), {
+        label: `${chain === 'input' ? 'Efecto de entrada' : 'Insertar'} ${EFFECT_LABELS[kind]}`,
+      });
+      // El Autotune tiene su panel aparte (se abre con su nombre); el resto
+      // despliega sus perillas al entrar.
+      if (kind !== 'autotune') setExpanded({ chain, slot: slotIndex });
     },
     [trackIndex],
   );
@@ -1000,7 +1060,7 @@ function ChainPanel({
         { type: 'setEffect', trackIndex, slotIndex, slot },
         { label: `Insertar ${plugin.name}` },
       );
-      setExpanded(slotIndex);
+      setExpanded({ chain: 'insert', slot: slotIndex });
     },
     [trackIndex],
   );
@@ -1009,6 +1069,9 @@ function ChainPanel({
   // se enseña qué va a entrar y por qué; insertar es UN paso de undo.
   const vocalPlan = useMemo(() => vocalChainPlan(vocalStyle, { key: projectKey }), [vocalStyle, projectKey]);
   const freeSlots = track.slots.filter((s) => !s).length;
+  /** Inserts que pide la cadena: uno menos si el Autotune va a la entrada. */
+  const vocalNeeds = vocalChainInsertsNeeded(vocalPlan, track, { print: vocalPrint });
+  const vocalPrints = vocalChainPrints(vocalPlan, track, { print: vocalPrint });
   /** «Leer del beat» en la vista previa: leyendo, o lo que salió si no salió nada. */
   const [beatRead, setBeatRead] = useState<{ status: 'leyendo' | 'nada' | 'error'; text?: string } | null>(null);
   const readKeyFromBeat = useCallback(() => {
@@ -1020,9 +1083,10 @@ function ChainPanel({
     );
   }, []);
   const applyVocalChain = useCallback(() => {
-    const command = vocalChainCommand(vocalPlan, { slots: track.slots, name: identity.name }, trackIndex, newId);
+    const target = { slots: track.slots, inputSlots: track.inputSlots, name: identity.name };
+    const command = vocalChainCommand(vocalPlan, target, trackIndex, newId, { print: vocalPrint });
     if (!command) {
-      toast({ text: `No caben: la cadena vocal necesita ${vocalPlan.items.length} inserts libres.`, kind: 'warning' });
+      toast({ text: `No caben: la cadena vocal necesita ${vocalNeeds} inserts libres.`, kind: 'warning' });
       return;
     }
     const label = command.type === 'batch' ? command.label : 'Cadena vocal';
@@ -1030,7 +1094,103 @@ function ChainPanel({
     // «Cadena vocal Trap en «Voz» · Deshacer»: un paso de undo, a mano.
     toastWithUndo(`${label}.`, lastLocalUndo(store), `vocal-chain:${trackIndex}`);
     setVocalMenu(null);
-  }, [vocalPlan, track.slots, identity.name, trackIndex]);
+  }, [vocalPlan, track.slots, track.inputSlots, identity.name, trackIndex, vocalPrint, vocalNeeds]);
+
+  /** Una fila de slot, igual en las dos cadenas; cambian los comandos. */
+  const renderSlot = (chain: MixerChain, i: number, slot: EffectSlot | null) => {
+    if (!slot) {
+      return (
+        <div key={`${chain}-empty-${i}`} className={`fx-slot empty${chain === 'input' ? ' input' : ''}`}>
+          <button
+            className="fx-add"
+            title={chain === 'input' ? 'Efecto de entrada (se graba con él)' : 'Insertar efecto'}
+            onClick={(e) => {
+              // Se pide debajo del botón; meterlo dentro del viewport de
+              // la ventana que toque ya lo hace MenuPortal midiéndolo.
+              const r = e.currentTarget.getBoundingClientRect();
+              setFxMenu({ chain, slot: i, x: r.left, y: r.bottom + 2, anchor: e.currentTarget });
+            }}
+          >
+            +
+          </button>
+        </div>
+      );
+    }
+    const fxName = slotLabel(slot, plugins);
+    const isOpen = expanded?.chain === chain && expanded.slot === i;
+    const openMenu = (e: React.MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      setSlotMenu({ chain, slot: i, x: e.type === 'contextmenu' ? e.clientX : r.left, y: e.type === 'contextmenu' ? e.clientY : r.bottom + 2, anchor: e.currentTarget });
+    };
+    return (
+      <div key={`${chain}-${slot.id}`} className={`fx-slot${chain === 'input' ? ' input' : ''}`}>
+        <div className={`fx-row${slot.enabled ? '' : ' off'}`} onContextMenu={trackIndex > 0 ? openMenu : undefined}>
+          <button
+            className={`fx-led${slot.enabled ? ' on' : ''}`}
+            title={slot.enabled ? 'Apagar' : 'Encender'}
+            onClick={() =>
+              store.dispatch(patchSlotCommand(chain, trackIndex, i, { enabled: !slot.enabled }), {
+                label: `${slot.enabled ? 'Apagar' : 'Encender'} ${fxName}`,
+              })
+            }
+          />
+          <button
+            className="fx-name"
+            title={slot.kind === 'autotune' ? 'Abrir el panel del Autotune' : 'Editar parámetros'}
+            onClick={(e) => {
+              if (slot.kind === 'autotune') {
+                // El panel pide ~520 px: va en su propia ventana flotante, no
+                // dentro del panel de 220 px.
+                const r = e.currentTarget.getBoundingClientRect();
+                setTunePanel({ chain, slot: i, x: r.left - 320, y: r.top, anchor: e.currentTarget });
+                return;
+              }
+              setExpanded(isOpen ? null : { chain, slot: i });
+            }}
+          >
+            {fxName}
+          </button>
+          <Knob
+            value={slot.mix}
+            min={0}
+            max={1}
+            defaultValue={1}
+            size={18}
+            format={(v) => `Mix ${Math.round(v * 100)}%`}
+            onChange={(v) =>
+              store.dispatch(patchSlotCommand(chain, trackIndex, i, { mix: v }), {
+                mergeKey: slotMergeKey(chain, trackIndex, i, 'mix'),
+                label: 'Mix',
+              })
+            }
+          />
+          {trackIndex > 0 && (
+            <button
+              className="fx-more"
+              title={chain === 'input' ? 'Mover a inserts' : 'Grabar con este efecto (mover a entrada)'}
+              aria-label={`Más opciones de ${fxName}`}
+              onClick={openMenu}
+            >
+              ⋯
+            </button>
+          )}
+          <button
+            className="fx-del"
+            title="Quitar efecto"
+            onClick={() => {
+              store.dispatch(setSlotCommand(chain, trackIndex, i, null), { label: `Quitar ${fxName}` });
+              if (isOpen) setExpanded(null);
+              if (tunePanel?.chain === chain && tunePanel.slot === i) setTunePanel(null);
+            }}
+          >
+            ×
+          </button>
+        </div>
+        {isOpen && <EffectEditor trackIndex={trackIndex} slotIndex={i} slot={slot} mixer={mixer} chain={chain} />}
+      </div>
+    );
+  };
 
   return (
     <div className="mixer-chain">
@@ -1056,11 +1216,11 @@ function ChainPanel({
         <button
           className="vocal-chain-btn"
           title={
-            freeSlots < vocalPlan.items.length
-              ? `La cadena vocal necesita ${vocalPlan.items.length} inserts libres`
+            freeSlots < vocalNeeds
+              ? `La cadena vocal necesita ${vocalNeeds} inserts libres`
               : 'Cadena vocal por estilo (Trap, Reggaetón, Boom bap) con afinación: ves qué entra antes de insertarla'
           }
-          disabled={freeSlots < vocalPlan.items.length || trackIndex === 0}
+          disabled={freeSlots < vocalNeeds || trackIndex === 0}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             setVocalMenu({ x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
@@ -1199,89 +1359,22 @@ function ChainPanel({
         </div>
       )}
       <div className="mixer-chain-slots">
-        <div className="fx-chain-label" title="Cadena de inserción: los efectos van antes del fader">Efectos</div>
-        {Array.from({ length: MIXER_SLOTS }, (_, i) => {
-          const slot = track.slots[i] ?? null;
-          if (!slot) {
-            return (
-              <div key={`empty-${i}`} className="fx-slot empty">
-                <button
-                  className="fx-add"
-                  title="Insertar efecto"
-                  onClick={(e) => {
-                    // Se pide debajo del botón; meterlo dentro del viewport de
-                    // la ventana que toque ya lo hace MenuPortal midiéndolo.
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setFxMenu({ slot: i, x: r.left, y: r.bottom + 2, anchor: e.currentTarget });
-                  }}
-                >
-                  +
-                </button>
-              </div>
-            );
-          }
-          const fxName = slotLabel(slot, plugins);
-          return (
-            <div key={slot.id} className="fx-slot">
-              <div className={`fx-row${slot.enabled ? '' : ' off'}`}>
-                <button
-                  className={`fx-led${slot.enabled ? ' on' : ''}`}
-                  title={slot.enabled ? 'Apagar' : 'Encender'}
-                  onClick={() =>
-                    store.dispatch(
-                      {
-                        type: 'patchEffect',
-                        trackIndex,
-                        slotIndex: i,
-                        patch: { enabled: !slot.enabled },
-                      },
-                      {
-                        label: `${slot.enabled ? 'Apagar' : 'Encender'} ${fxName}`,
-                      },
-                    )
-                  }
-                />
-                <button
-                  className="fx-name"
-                  title="Editar parámetros"
-                  onClick={() => setExpanded(expanded === i ? null : i)}
-                >
-                  {fxName}
-                </button>
-                <Knob
-                  value={slot.mix}
-                  min={0}
-                  max={1}
-                  defaultValue={1}
-                  size={18}
-                  format={(v) => `Mix ${Math.round(v * 100)}%`}
-                  onChange={(v) =>
-                    store.dispatch(
-                      { type: 'patchEffect', trackIndex, slotIndex: i, patch: { mix: v } },
-                      { mergeKey: `fx:${trackIndex}:${i}:mix`, label: 'Mix' },
-                    )
-                  }
-                />
-                <button
-                  className="fx-del"
-                  title="Quitar efecto"
-                  onClick={() => {
-                    store.dispatch(
-                      { type: 'setEffect', trackIndex, slotIndex: i, slot: null },
-                      { label: `Quitar ${fxName}` },
-                    );
-                    if (expanded === i) setExpanded(null);
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-              {expanded === i && (
-                <EffectEditor trackIndex={trackIndex} slotIndex={i} slot={slot} mixer={mixer} />
-              )}
+        {/* Entrada (v3.20): lo que se graba. El master no tiene: no se graba
+            voz en el master. */}
+        {trackIndex > 0 && (
+          <>
+            <div
+              className="fx-input-label"
+              title="Efectos de entrada: se aplican a la voz ANTES de grabarla. Te oyes con ellos al cantar y la toma se graba así (la voz cruda se guarda aparte)."
+            >
+              {INPUT_SECTION_LABEL}
+              <span className="fx-input-hint">se graba</span>
             </div>
-          );
-        })}
+            {chainSlots(track, 'input').map((slot, i) => renderSlot('input', i, slot))}
+          </>
+        )}
+        <div className="fx-chain-label" title="Cadena de inserción: los efectos van antes del fader">Efectos</div>
+        {chainSlots(track, 'insert').map((slot, i) => renderSlot('insert', i, slot))}
       </div>
       {sendMenu && (
         <SendMenu
@@ -1324,7 +1417,10 @@ function ChainPanel({
             <ol className="vocal-preview-list">
               {vocalPlan.items.map((it, i) => (
                 <li key={`${it.kind}-${i}`}>
-                  <span className="vocal-preview-fx">{it.label}</span>
+                  <span className="vocal-preview-fx">
+                    {it.label}
+                    {it.kind === 'autotune' && vocalPrints && <span className="vocal-preview-where"> · en la entrada</span>}
+                  </span>
                   <span className="vocal-preview-why">{it.why}</span>
                 </li>
               ))}
@@ -1351,6 +1447,13 @@ function ChainPanel({
                 </button>
               </div>
             )}
+            <label
+              className="vocal-preview-print"
+              title="El Autotune va a la entrada de la pista (modo Directo): te oyes afinado al cantar y la toma se graba afinada, con la voz cruda guardada aparte. Sin marcar, va al primer efecto y solo se aplica al reproducir."
+            >
+              <input type="checkbox" checked={vocalPrint} onChange={(e) => setVocalPrint(e.target.checked)} />
+              <span>Imprimir el autotune al grabar</span>
+            </label>
             <div className="vocal-preview-actions">
               <button type="button" className="menu-item" onClick={() => setVocalMenu(null)}>
                 Cancelar
@@ -1372,13 +1475,15 @@ function ChainPanel({
         >
           <EffectMenu
             voice={isVoiceName(identity.name) || isVoiceName(track.name)}
-            plugins={plugins}
+            // La entrada no lleva plugins de usuario: corren en el hilo de
+            // audio de la reproducción, no en el de la captura.
+            plugins={fxMenu.chain === 'input' ? [] : plugins}
             onInsert={(kind) => {
-              insert(fxMenu.slot, kind);
+              insert(fxMenu.slot, kind, fxMenu.chain);
               setFxMenu(null);
             }}
             onInsertPlugin={(p) => {
-              insertPlugin(fxMenu.slot, p);
+              if (fxMenu.chain === 'insert') insertPlugin(fxMenu.slot, p);
               setFxMenu(null);
             }}
             footer={
@@ -1396,6 +1501,45 @@ function ChainPanel({
               </div>
             }
           />
+        </FloatingMenu>
+      )}
+      {slotMenu && (
+        <FloatingMenu x={slotMenu.x} y={slotMenu.y} anchor={slotMenu.anchor} onClose={() => setSlotMenu(null)}>
+          {slotMenuEntries(track, slotMenu.chain, trackIndex, slotMenu.slot).map((entry) => (
+            <button
+              key={entry.label}
+              className="menu-item"
+              title={entry.title}
+              disabled={entry.disabled}
+              onClick={() => {
+                if (entry.command) store.dispatch(entry.command, { label: moveSlotLabel(slotMenu.chain) });
+                setSlotMenu(null);
+                setExpanded(null);
+                setTunePanel(null);
+              }}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </FloatingMenu>
+      )}
+      {tunePanel && (
+        <FloatingMenu
+          x={tunePanel.x}
+          y={tunePanel.y}
+          anchor={tunePanel.anchor}
+          className="at-popup"
+          onClose={() => setTunePanel(null)}
+        >
+          <div className="at-popup-bar">
+            <span className="at-popup-title">
+              {trackIndex} · {identity.name}
+            </span>
+            <button className="at-popup-close" title="Cerrar el panel del Autotune" aria-label="Cerrar" onClick={() => setTunePanel(null)}>
+              ×
+            </button>
+          </div>
+          <AutotunePanel trackIndex={trackIndex} chain={tunePanel.chain} slotIndex={tunePanel.slot} />
         </FloatingMenu>
       )}
     </div>
