@@ -13,6 +13,7 @@ import { InputSection } from './InputSection';
 import { MidiSection } from './MidiSection';
 import { RecordingSection } from './RecordingSection';
 import { UpdateSection } from './UpdateSection';
+import { LanguageRow } from './LanguageRow';
 import { findSettingsSections, type SettingsSectionId } from './settings-catalog';
 import { consumeSettingsRequest, useSettingsNav } from './settings-nav';
 
@@ -378,6 +379,7 @@ export function SettingsPanel() {
 
       </section>
       <section className="settings-section" aria-label="Espacio de trabajo" hidden={visibleSection !== 'workspace'}>
+      <LanguageRow />
       <h3 className="set-heading">Ventanas y concentración</h3>
       <div className="set-row">
         <span className="set-label">Semáforo macOS</span>

@@ -50,6 +50,7 @@ import {
   resolveWindowButtons,
 } from './state/startup-project';
 import { initClaudeBridge } from './state/claude';
+import { consumeLocaleReopen, getLocale } from './i18n/locale';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
 import { CommandPalette, loadRecentCommands } from './palette';
@@ -110,6 +111,14 @@ function showStartAfterDiscard(otherRecoveryPending: boolean): void {
     })
     .catch(() => undefined);
 }
+
+/**
+ * El proyecto a reabrir tras un cambio de idioma. Se lee al cargar el módulo
+ * —una vez por recarga— y no dentro del efecto: en desarrollo, StrictMode
+ * monta el efecto dos veces y el primero, abortado, se lo comería.
+ */
+let localeReopen: string | null = consumeLocaleReopen();
+if (typeof document !== 'undefined') document.documentElement.lang = getLocale();
 
 export function App() {
   const trafficLights = useUiStore((s) => s.trafficLights);
@@ -211,11 +220,18 @@ export function App() {
       const settings = await window.orbit?.settings.get().catch(() => undefined);
       if (!settings || !alive) return;
       const recents = await window.orbit?.project.recent().catch(() => []) ?? [];
-      const decision = decideStartup({
-        setting: parseStartupSetting(settings[STARTUP_PROJECT_KEY]),
-        recents,
-        recoveryPending: offer !== null || useTakeRecovery.getState().offer !== null,
-      });
+      const recoveryPending = offer !== null || useTakeRecovery.getState().offer !== null;
+      // Tras cambiar de idioma se vuelve al proyecto que estaba abierto, sea
+      // cual sea el ajuste de arranque (ver `i18n/locale.ts`).
+      const reopen = localeReopen;
+      localeReopen = null;
+      const decision = reopen && !recoveryPending
+        ? ({ kind: 'open', path: reopen } as const)
+        : decideStartup({
+            setting: parseStartupSetting(settings[STARTUP_PROJECT_KEY]),
+            recents,
+            recoveryPending,
+          });
       if (!alive) return;
       if (decision.kind === 'open') await openRecentProject(decision.path);
       else if (decision.kind === 'missing') {
