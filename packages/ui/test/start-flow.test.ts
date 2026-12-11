@@ -256,11 +256,11 @@ describe('cableado', () => {
     expect(helper).toContain('useTakeRecovery.getState().offer !== null || !isProjectEmpty(store.project)');
   });
 
-  it('menú: Archivo → Grabar voz sobre un beat…, Ver → Pantalla completa (F11), Ayuda → Pantalla de inicio…', () => {
+  it('menú: Grabar → Grabar voz sobre un beat…, Ver → Pantalla completa (F11), Ayuda → Pantalla de inicio…', () => {
     const model = readSource('shell/menu-model.ts');
-    expect(model).toContain("label: 'Grabar voz sobre un beat…'");
-    expect(model).toContain("{ label: 'Pantalla completa', shortcut: 'F11', action: act.toggleFullScreen }");
-    expect(model).toContain("label: 'Pantalla de inicio…'");
+    expect(model).toContain("label: tr('Grabar voz sobre un beat…'");
+    expect(model).toContain("{ label: tr('Pantalla completa', 'Full screen'), shortcut: 'F11', action: act.toggleFullScreen }");
+    expect(model).toContain("label: tr('Pantalla de inicio…'");
     const bar = readSource('shell/MenuBar.tsx');
     expect(bar).toContain('toggleFullScreen: () => toggleFullScreen(),');
     expect(bar).toContain('openStartScreen: () => openStartScreen(),');

@@ -134,12 +134,24 @@ describe('barra de menús', () => {
     expect(labels(menu(menus, 'Ayuda')).slice(0, 2)).toEqual(['Pantalla de inicio…', 'Guía del estudio…']);
   });
 
-  it('Ver → Pantalla completa con F11; Archivo → Grabar voz sobre un beat…', () => {
+  it('Ver → Pantalla completa con F11; Grabar → Grabar voz sobre un beat… (no en Archivo)', () => {
     const act = actions();
     const menus = buildMenus(snapshot(), act);
     const full = flatten(menu(menus, 'Ver')).find((i) => i.label === 'Pantalla completa')!;
     expect(full.shortcut).toBe('F11');
-    expect(labels(menu(menus, 'Archivo'))).toContain('Grabar voz sobre un beat…');
+    expect(labels(menu(menus, 'Grabar'))[0]).toBe('Grabar voz sobre un beat…');
+    expect(labels(menu(menus, 'Archivo'))).not.toContain('Grabar voz sobre un beat…');
+  });
+
+  it('cada cosa vive en UN menú: ni Exportar en Mezcla, ni Importar audio en Audio, ni ventanas en Crear', () => {
+    const menus = buildMenus(snapshot(), actions());
+    expect(labels(menu(menus, 'Mezcla'))).not.toContain('Exportar…');
+    expect(labels(menu(menus, 'Audio'))).not.toContain('Importar audio…');
+    const crear = labels(menu(menus, 'Crear'));
+    for (const id of ['channelRack', 'pianoRoll', 'playlist', 'liveView'] as const) {
+      expect(crear).not.toContain(WINDOW_CATALOG[id].name);
+    }
+    expect(labels(menu(menus, 'Archivo'))).toEqual(expect.arrayContaining(['Exportar…', 'Importar audio…']));
   });
 
   it('sin selección no hay «Cortar 0 clips»: el verbo solo y en gris', () => {

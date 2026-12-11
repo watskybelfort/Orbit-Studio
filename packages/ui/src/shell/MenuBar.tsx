@@ -53,8 +53,10 @@ import {
   type MenuActions,
   type MenuName,
   type MenuSnapshot,
+  MENU_LABELS,
 } from './menu-model';
-import { MenuList } from './menu-list';
+import { MenuList, isInsideMenu } from './menu-list';
+import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
 import { openStartScreen } from './start-flow';
 import './shell.css';
@@ -143,10 +145,10 @@ const ACTIONS: MenuActions = {
     // El prompt del navegador lanza en Electron 43; `askName` abre el diálogo
     // propio y resuelve null al cancelar (no se guarda nada).
     void askName({
-      title: 'Guardar como plantilla',
-      label: 'Nombre de la plantilla',
-      initial: store.project.meta.title || 'Mi plantilla',
-      confirmLabel: 'Guardar plantilla',
+      title: tr('Guardar como plantilla', 'Save as template'),
+      label: tr('Nombre de la plantilla', 'Template name'),
+      initial: store.project.meta.title || tr('Mi plantilla', 'My template'),
+      confirmLabel: tr('Guardar plantilla', 'Save template'),
       // Mismo motivo que en el Browser: dos filas con el mismo nombre no se
       // distinguen después.
       validate: templateNameProblem,
@@ -223,7 +225,7 @@ export function MenuBar() {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(null);
+      if (!isInsideMenu(ref.current, e.target)) setOpen(null);
     };
     window.addEventListener('pointerdown', onDown);
     return () => window.removeEventListener('pointerdown', onDown);
@@ -330,7 +332,7 @@ export function MenuBar() {
               }
             }}
           >
-            {name}
+            {MENU_LABELS[name]}
           </button>
           {open === name && menus && (
             <MenuList

@@ -21,6 +21,7 @@
  * entonces no salen: una entrada que no hace nada es peor que una que no está.
  */
 
+import { tr, trCount } from '@orbit/core';
 import {
   IconClose,
   IconHelp,
@@ -88,6 +89,22 @@ export const MENU_ORDER = [
 
 export type MenuName = (typeof MENU_ORDER)[number];
 
+/**
+ * Lo que se LEE en la barra. `MenuName` es la clave (estable, en español, la
+ * usan los tests y las acciones del flujo); esto es su nombre en el idioma de
+ * la interfaz.
+ */
+export const MENU_LABELS: Readonly<Record<MenuName, string>> = {
+  Archivo: tr('Archivo', 'File'),
+  Editar: tr('Editar', 'Edit'),
+  Crear: tr('Crear', 'Create'),
+  Grabar: tr('Grabar', 'Record'),
+  Audio: tr('Audio', 'Audio'),
+  Mezcla: tr('Mezcla', 'Mix'),
+  Ver: tr('Ver', 'View'),
+  Ayuda: tr('Ayuda', 'Help'),
+};
+
 export interface Menu {
   name: MenuName;
   items: MenuItem[];
@@ -115,27 +132,27 @@ export interface FlowActionInfo {
 export const FLOW_ACTIONS: Readonly<Record<FlowActionId, FlowActionInfo>> = {
   'audio.afinar-al-tema': {
     id: 'audio.afinar-al-tema',
-    label: 'Afinar al tema…',
+    label: tr('Afinar al tema…', 'Tune to the song key…'),
     menu: 'Audio',
-    keywords: 'afinar autotune pitch tonalidad escala voz acordes',
+    keywords: 'afinar autotune pitch tonalidad escala voz acordes tune key scale vocal chords',
   },
   'audio.cuadrar-al-proyecto': {
     id: 'audio.cuadrar-al-proyecto',
-    label: 'Cuadrar al proyecto…',
+    label: tr('Cuadrar al proyecto…', 'Fit to the project…'),
     menu: 'Audio',
-    keywords: 'cuadrar warp stretch tempo bpm loop sample tonalidad',
+    keywords: 'cuadrar warp stretch tempo bpm loop sample tonalidad fit match key',
   },
   'mezcla.master-lufs': {
     id: 'mezcla.master-lufs',
-    label: 'Master a -14 LUFS…',
+    label: tr('Master a -14 LUFS…', 'Master to -14 LUFS…'),
     menu: 'Mezcla',
-    keywords: 'master masterizar lufs loudness streaming spotify',
+    keywords: 'master masterizar lufs loudness streaming spotify mastering',
   },
   'mezcla.voz-encima': {
     id: 'mezcla.voz-encima',
-    label: 'Voz por encima del beat…',
+    label: tr('Voz por encima del beat…', 'Vocals above the beat…'),
     menu: 'Mezcla',
-    keywords: 'voz ducking sidechain mezcla vocal beat',
+    keywords: 'voz ducking sidechain mezcla vocal beat vocals mix',
   },
 };
 
@@ -326,17 +343,17 @@ export function organizeItems(
   act: Pick<MenuActions, 'applyPreset' | 'applyLayout' | 'saveLayout'>,
 ): MenuItem[] {
   return [
-    { label: 'Según tu tarea', heading: true },
+    { label: tr('Según tu tarea', 'By task'), heading: true },
     ...layouts.presets.map((p) => ({ label: p.name, action: () => act.applyPreset(p.id) })),
     ...(layouts.saved.length > 0
       ? [
-          { label: 'Guardados en el proyecto', heading: true },
+          { label: tr('Guardados en el proyecto', 'Saved in the project'), heading: true },
           ...layouts.saved.map((name) => ({ label: name, action: () => act.applyLayout(name) })),
         ]
       : []),
     SEPARATOR,
     // Siempre la última y siempre presente: es la forma de crear el primero.
-    { label: 'Guardar el escritorio actual…', action: () => act.saveLayout() },
+    { label: tr('Guardar el escritorio actual…', 'Save the current workspace…'), action: () => act.saveLayout() },
   ];
 }
 
@@ -377,21 +394,21 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
   const rec = s.recording;
 
   const archivo: MenuItem[] = [
-    { label: 'Nuevo proyecto', icon: IconNew, shortcut: 'Ctrl+N', action: act.newProject },
+    { label: tr('Nuevo proyecto', 'New project'), icon: IconNew, shortcut: 'Ctrl+N', action: act.newProject },
     {
       // Las plantillas eran una entrada suelta CADA UNA en el primer nivel: el
       // menú medía catorce líneas y «Abrir» quedaba enterrado.
-      label: 'Nuevo desde plantilla',
+      label: tr('Nuevo desde plantilla', 'New from template'),
       icon: IconNew,
       submenu: [
-        { label: 'De fábrica', heading: true },
+        { label: tr('De fábrica', 'Factory'), heading: true },
         ...s.templates
           .filter((t) => t.factory)
           .map((t) => ({ label: t.name, action: () => act.newFromTemplate(t.id) })),
         ...(s.templates.some((t) => !t.factory)
           ? [
               SEPARATOR,
-              { label: 'Tuyas', heading: true },
+              { label: tr('Tuyas', 'Yours'), heading: true },
               ...s.templates
                 .filter((t) => !t.factory)
                 .map((t) => ({ label: t.name, action: () => act.newFromTemplate(t.id) })),
@@ -399,64 +416,56 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
           : []),
       ],
     },
+    { label: tr('Abrir…', 'Open…'), icon: IconOpen, shortcut: 'Ctrl+O', action: act.openProject },
     {
-      // El flujo entero de un clic: plantilla de voz, el beat a su pista y el
-      // escritorio de grabar (lo mismo que la pantalla de inicio).
-      label: 'Grabar voz sobre un beat…',
-      icon: IconMic,
-      title: 'Proyecto nuevo con las pistas Beat y Voz, trae tu beat y deja el micro armado',
-      action: act.startVoiceOverBeat,
-    },
-    { label: 'Abrir…', icon: IconOpen, shortcut: 'Ctrl+O', action: act.openProject },
-    {
-      label: 'Abrir reciente',
+      label: tr('Abrir reciente', 'Open recent'),
       icon: IconOpen,
       disabled: s.recents.length === 0,
       submenu: [
         ...s.recents.map((r) => ({
           // Un reciente que ya no está sale en gris en vez de desaparecer:
           // enterarse de que el archivo se movió vale más que una lista corta.
-          label: r.exists ? r.name : `${r.name} (no está)`,
+          label: r.exists ? r.name : tr(`${r.name} (no está)`, `${r.name} (missing)`),
           disabled: !r.exists,
           action: () => act.openRecent(r.path),
         })),
         SEPARATOR,
-        { label: 'Vaciar la lista', action: act.clearRecents },
+        { label: tr('Vaciar la lista', 'Clear the list'), action: act.clearRecents },
       ],
     },
     SEPARATOR,
-    { label: 'Guardar', icon: IconSave, shortcut: 'Ctrl+S', action: act.save },
-    { label: 'Guardar como…', shortcut: 'Ctrl+Shift+S', action: act.saveAs },
-    { label: 'Guardar como plantilla…', action: act.saveAsTemplate },
+    { label: tr('Guardar', 'Save'), icon: IconSave, shortcut: 'Ctrl+S', action: act.save },
+    { label: tr('Guardar como…', 'Save as…'), shortcut: 'Ctrl+Shift+S', action: act.saveAs },
+    { label: tr('Guardar como plantilla…', 'Save as template…'), action: act.saveAsTemplate },
     SEPARATOR,
     {
       // Lo primero de casi toda sesión: traer el beat. Antes solo se podía
       // arrastrando, y había «Importar MIDI…» pero no esto.
-      label: 'Importar audio…',
+      label: tr('Importar audio…', 'Import audio…'),
       icon: IconWave,
-      title: 'Un beat, un loop o una toma (wav, mp3, ogg, flac) a la Playlist',
+      title: tr('Un beat, un loop o una toma (wav, mp3, ogg, flac) a la Playlist', 'A beat, a loop or a take (wav, mp3, ogg, flac) into the Playlist'),
       shortcut: 'Ctrl+I',
       action: act.importAudio,
     },
-    { label: 'Importar MIDI…', icon: IconMidi, action: act.importMidi },
-    { ...open('export'), label: 'Exportar…', checked: undefined },
-    { label: 'Repetir el último export', shortcut: 'Ctrl+E', action: act.repeatExport },
+    { label: tr('Importar MIDI…', 'Import MIDI…'), icon: IconMidi, action: act.importMidi },
+    { ...open('export'), label: tr('Exportar…', 'Export…'), checked: undefined },
+    { label: tr('Repetir el último export', 'Repeat the last export'), shortcut: 'Ctrl+E', action: act.repeatExport },
     SEPARATOR,
     { ...win('projectInfo'), label: `${WINDOW_CATALOG.projectInfo.name}…`, checked: undefined },
     SEPARATOR,
-    { label: 'Salir', icon: IconClose, action: act.quit },
+    { label: tr('Salir', 'Quit'), icon: IconClose, action: act.quit },
   ];
 
   const editar: MenuItem[] = [
     // El menú dice QUÉ deshace. "Deshacer" a secas obliga a probar y mirar.
     {
-      label: s.undoLabel ? `Deshacer «${s.undoLabel}»` : 'Deshacer',
+      label: s.undoLabel ? tr(`Deshacer «${s.undoLabel}»`, `Undo “${s.undoLabel}”`) : tr('Deshacer', 'Undo'),
       shortcut: 'Ctrl+Z',
       disabled: s.undoLabel === null,
       action: act.undo,
     },
     {
-      label: s.redoLabel ? `Rehacer «${s.redoLabel}»` : 'Rehacer',
+      label: s.redoLabel ? tr(`Rehacer «${s.redoLabel}»`, `Redo “${s.redoLabel}”`) : tr('Rehacer', 'Redo'),
       shortcut: 'Ctrl+Y',
       disabled: s.redoLabel === null,
       action: act.redo,
@@ -468,20 +477,20 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
      * o Playlist). Con selección, la entrada dice qué va a tocar —"Copiar 3
      * notas"—; sin ella, se queda gris con el verbo solo.
      */
-    { label: selectionLabel('Cortar', s.edit), shortcut: 'Ctrl+X', disabled: noSelection, action: act.cut },
-    { label: selectionLabel('Copiar', s.edit), shortcut: 'Ctrl+C', disabled: noSelection, action: act.copy },
+    { label: selectionLabel(tr('Cortar', 'Cut'), s.edit), shortcut: 'Ctrl+X', disabled: noSelection, action: act.cut },
+    { label: selectionLabel(tr('Copiar', 'Copy'), s.edit), shortcut: 'Ctrl+C', disabled: noSelection, action: act.copy },
     {
-      label: 'Pegar',
+      label: tr('Pegar', 'Paste'),
       shortcut: 'Ctrl+V',
       // Pegar notas en la Playlist no significa nada: gris en vez de no hacer nada.
       disabled: !s.edit || !s.edit.canPaste,
       action: act.paste,
     },
-    { label: selectionLabel('Duplicar', s.edit), shortcut: 'Ctrl+B', disabled: noSelection, action: act.duplicate },
-    { label: 'Seleccionar todo', shortcut: 'Ctrl+A', disabled: !s.edit, action: act.selectAll },
+    { label: selectionLabel(tr('Duplicar', 'Duplicate'), s.edit), shortcut: 'Ctrl+B', disabled: noSelection, action: act.duplicate },
+    { label: tr('Seleccionar todo', 'Select all'), shortcut: 'Ctrl+A', disabled: !s.edit, action: act.selectAll },
     {
-      label: selectionLabel('Borrar', s.edit),
-      shortcut: 'Supr',
+      label: selectionLabel(tr('Borrar', 'Delete'), s.edit),
+      shortcut: tr('Supr', 'Del'),
       disabled: noSelection,
       action: act.removeSelection,
     },
@@ -489,34 +498,33 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
 
   const pattern = s.pattern;
   const crear: MenuItem[] = [
-    { label: 'Editores', heading: true },
-    open('channelRack'),
-    open('pianoRoll'),
-    open('playlist'),
-    titled(open('liveView'), 'liveView'),
+    // Antes empezaba por «Editores» (Channel Rack, Piano Roll, Playlist, Live
+    // View): abrir una ventana no es crear nada, y las cuatro ya están en Ver.
     { ...open('composer'), label: `${WINDOW_CATALOG.composer.name}…` },
-    { label: 'Patrón', heading: true },
-    { label: 'Nuevo patrón', icon: IconPattern, action: act.addPattern },
+    { label: tr('Patrón', 'Pattern'), heading: true },
+    { label: tr('Nuevo patrón', 'New pattern'), icon: IconPattern, action: act.addPattern },
     {
-      label: pattern ? `Clonar «${pattern.name}»` : 'Clonar patrón',
+      label: pattern ? tr(`Clonar «${pattern.name}»`, `Clone “${pattern.name}”`) : tr('Clonar patrón', 'Clone pattern'),
       disabled: !pattern,
       action: act.clonePattern,
     },
     {
-      label: pattern ? `Renombrar «${pattern.name}»…` : 'Renombrar patrón…',
+      label: pattern ? tr(`Renombrar «${pattern.name}»…`, `Rename “${pattern.name}”…`) : tr('Renombrar patrón…', 'Rename pattern…'),
       disabled: !pattern,
       action: act.renamePattern,
     },
     {
       // Gris con un solo patrón: core lanza en vez de dejar el proyecto sin
       // ninguno, así que ni se ofrece.
-      label: pattern ? `Borrar «${pattern.name}»${pattern.clipsHint}` : 'Borrar el patrón activo',
-      shortcut: 'Ctrl+Shift+Supr',
+      label: pattern
+        ? tr(`Borrar «${pattern.name}»${pattern.clipsHint}`, `Delete “${pattern.name}”${pattern.clipsHint}`)
+        : tr('Borrar el patrón activo', 'Delete the active pattern'),
+      shortcut: tr('Ctrl+Shift+Supr', 'Ctrl+Shift+Del'),
       disabled: !pattern || !s.canRemovePattern,
-      ...(pattern && !s.canRemovePattern ? { title: 'El proyecto siempre tiene al menos un patrón' } : null),
+      ...(pattern && !s.canRemovePattern ? { title: tr('El proyecto siempre tiene al menos un patrón', 'A project always has at least one pattern') } : null),
       action: act.removePattern,
     },
-    { label: 'Movimiento', heading: true },
+    { label: tr('Movimiento', 'Movement'), heading: true },
     win('automation'),
     win('lfo'),
   ];
@@ -524,33 +532,53 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
   const busy = rec.phase === 'saving';
   const grabar: MenuItem[] = [
     {
+      // El flujo entero de un clic: plantilla de voz, el beat a su pista y el
+      // escritorio de grabar (lo mismo que la pantalla de inicio). Vivía en
+      // Archivo, entre «Nuevo» y «Abrir»: grabar es lo que hace, y quien la
+      // busca abre Grabar, no Archivo.
+      label: tr('Grabar voz sobre un beat…', 'Record vocals over a beat…'),
+      icon: IconMic,
+      title: tr(
+        'Proyecto nuevo con las pistas Beat y Voz, trae tu beat y deja el micro armado',
+        'New project with Beat and Vocal tracks: bring your beat and leave the mic armed',
+      ),
+      action: act.startVoiceOverBeat,
+    },
+    SEPARATOR,
+    {
       // Antes eran dos entradas casi iguales —«Grabar voz en su pista» y, más
       // abajo, «Preparar la pista de voz»— y la paleta tenía una tercera.
       // Preparar sin grabar es la mitad de esto: «Grabar (entrada armada)»
       // sigue debajo para las tomas siguientes.
-      label: 'Preparar y grabar voz…',
+      label: tr('Preparar y grabar voz…', 'Set up and record vocals…'),
       icon: IconMic,
-      title: 'Crea o reutiliza la pista «Voz», le enlaza el micro, pasa a modo Canción y empieza la toma (con la cuenta atrás)',
+      title: tr(
+        'Crea o reutiliza la pista «Voz», le enlaza el micro, pasa a modo Canción y empieza la toma (con la cuenta atrás)',
+        'Creates or reuses the “Voz” track, links the mic, switches to Song mode and starts the take (with count-in)',
+      ),
       disabled: busy || rec.phase !== 'idle',
       action: act.recordVoice,
     },
     {
       label:
         rec.phase === 'recording'
-          ? 'Parar la grabación'
+          ? tr('Parar la grabación', 'Stop recording')
           : rec.phase === 'countin'
-            ? 'Cancelar la cuenta atrás'
-            : 'Grabar (entrada armada)',
-      title: 'Graba el micro con el modo del botón de grabar (por defecto, después de lo último de la pista)',
+            ? tr('Cancelar la cuenta atrás', 'Cancel the count-in')
+            : tr('Grabar (entrada armada)', 'Record (armed input)'),
+      title: tr(
+        'Graba el micro con el modo del botón de grabar (por defecto, después de lo último de la pista)',
+        'Records the mic with the record button’s mode (by default, after the last thing on the track)',
+      ),
       shortcut: 'Alt+R',
       disabled: busy,
       action: act.toggleRecording,
     },
     SEPARATOR,
     {
-      label: 'Cuenta atrás',
+      label: tr('Cuenta atrás', 'Count-in'),
       submenu: [0, 1, 2].map((bars) => ({
-        label: bars === 0 ? 'Sin cuenta atrás' : bars === 1 ? '1 compás' : `${bars} compases`,
+        label: bars === 0 ? tr('Sin cuenta atrás', 'No count-in') : trCount(bars, 'compás', 'compases', 'bar', 'bars'),
         checked: rec.countInBars === bars,
         action: () => act.setCountIn(bars),
       })),
@@ -561,22 +589,20 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       checked: rec.monitor,
       action: act.toggleMonitor,
     },
-    { label: 'Metrónomo', icon: IconMetronome, checked: rec.metronome, action: act.toggleMetronome },
+    { label: tr('Metrónomo', 'Metronome'), icon: IconMetronome, checked: rec.metronome, action: act.toggleMetronome },
     SEPARATOR,
-    { label: 'Armar la grabación MIDI', checked: rec.midiArmed, action: act.toggleMidiArmed },
-    { label: 'Armar la grabación de perillas', checked: rec.paramArmed, action: act.toggleParamArmed },
+    { label: tr('Armar la grabación MIDI', 'Arm MIDI recording'), checked: rec.midiArmed, action: act.toggleMidiArmed },
+    { label: tr('Armar la grabación de perillas', 'Arm knob recording'), checked: rec.paramArmed, action: act.toggleParamArmed },
     SEPARATOR,
     {
-      label: 'Entrada, micro y latencia…',
-      title: 'Ajustes → Audio y MIDI: dispositivo, rutas y calibrar la latencia',
+      label: tr('Entrada, micro y latencia…', 'Input, mic and latency…'),
+      title: tr('Ajustes → Audio y MIDI: dispositivo, rutas y calibrar la latencia', 'Settings → Audio & MIDI: device, routes and latency calibration'),
       action: act.openInputSettings,
     },
     open('prompter'),
   ];
 
   const audio: MenuItem[] = [
-    { label: 'Importar audio…', icon: IconWave, shortcut: 'Ctrl+I', action: act.importAudio },
-    SEPARATOR,
     open('audioEditor'),
     ...flowItems(s, 'Audio', act),
     open('stems'),
@@ -588,23 +614,20 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     win('scope'),
     SEPARATOR,
     ...flowItems(s, 'Mezcla', act),
-    SEPARATOR,
-    { ...open('export'), label: 'Exportar…', checked: undefined },
-    { label: 'Repetir el último export', shortcut: 'Ctrl+E', action: act.repeatExport },
   ];
 
   const ver: MenuItem[] = [
-    { label: 'Editores', heading: true },
+    { label: tr('Editores', 'Editors'), heading: true },
     win('playlist'),
     win('channelRack'),
     win('pianoRoll'),
     titled(win('liveView'), 'liveView'),
     win('mixer'),
-    { label: 'Sonido', heading: true },
+    { label: tr('Sonido', 'Sound'), heading: true },
     titled(win('nova'), 'nova'),
     titled(win('prisma'), 'prisma'),
     win('channelEditor'),
-    { label: 'Paneles', heading: true },
+    { label: tr('Paneles', 'Panels'), heading: true },
     {
       label: PANEL_NAMES.browser.name,
       title: PANEL_NAMES.browser.purpose,
@@ -624,19 +647,22 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       action: act.toggleFocus,
     },
     win('collab'),
-    { label: 'El escritorio', heading: true },
-    { label: 'Organizar', submenu: organizeItems(s.layouts, act) },
-    { label: 'Pantalla completa', shortcut: 'F11', action: act.toggleFullScreen },
+    { label: tr('El escritorio', 'Workspace'), heading: true },
+    { label: tr('Organizar', 'Layouts'), submenu: organizeItems(s.layouts, act) },
+    { label: tr('Pantalla completa', 'Full screen'), shortcut: 'F11', action: act.toggleFullScreen },
     win('settings'),
   ];
 
   const ayuda: MenuItem[] = [
-    { label: 'Pantalla de inicio…', title: 'Nuevo beat, grabar voz sobre un beat, plantillas y recientes', action: act.openStartScreen },
-    { label: 'Guía del estudio…', icon: IconHelp, action: act.openGuide },
-    { label: 'Atajos de teclado…', shortcut: 'F1', action: act.openShortcuts },
-    { label: 'Paleta de comandos…', icon: IconSearch, shortcut: 'Ctrl+K', action: act.openPalette },
+    {
+      label: tr('Pantalla de inicio…', 'Start screen…'),
+      title: tr('Nuevo beat, grabar voz sobre un beat, plantillas y recientes', 'New beat, record vocals over a beat, templates and recents'),
+      action: act.openStartScreen },
+    { label: tr('Guía del estudio…', 'Studio guide…'), icon: IconHelp, action: act.openGuide },
+    { label: tr('Atajos de teclado…', 'Keyboard shortcuts…'), shortcut: 'F1', action: act.openShortcuts },
+    { label: tr('Paleta de comandos…', 'Command palette…'), icon: IconSearch, shortcut: 'Ctrl+K', action: act.openPalette },
     SEPARATOR,
-    { label: 'Acerca de Orbit Studio…', action: act.openAbout },
+    { label: tr('Acerca de Orbit Studio…', 'About Orbit Studio…'), action: act.openAbout },
   ];
 
   const byName: Record<MenuName, MenuItem[]> = {

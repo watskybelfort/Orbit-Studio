@@ -79,7 +79,9 @@ describe('menú Grabar: una sola entrada para preparar y grabar la voz', () => {
     expect(grabar).toContain('Preparar y grabar voz…');
     expect(grabar).not.toContain('Grabar voz en su pista');
     expect(grabar).not.toContain('Preparar la pista de voz');
-    expect(grabar.filter((l) => /voz/i.test(l))).toEqual(['Preparar y grabar voz…']);
+    // «Grabar voz sobre un beat…» (proyecto NUEVO con el beat) llegó desde
+    // Archivo: es otro gesto, no un duplicado de preparar la voz en ESTE proyecto.
+    expect(grabar.filter((l) => /voz/i.test(l))).toEqual(['Grabar voz sobre un beat…', 'Preparar y grabar voz…']);
   });
 
   it('la paleta tiene una sola entrada de Grabar para la voz, la misma acción que el menú', () => {
