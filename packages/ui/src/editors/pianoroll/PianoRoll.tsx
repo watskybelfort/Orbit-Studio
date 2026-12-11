@@ -1,4 +1,4 @@
-import { beatsInBar, tr } from '@orbit/core';
+import { beatsInBar, tr, scaleLabel } from '@orbit/core';
 /**
  * Piano Roll de Orbit Studio (canvas).
  * Dibujar/mover/redimensionar/seleccionar notas, slide (808), velocity lane,
@@ -1758,7 +1758,7 @@ export function PianoRoll() {
               </select>
               <select value={scaleName} onChange={(e) => setScaleName(e.target.value)}>
                 {Object.keys(SCALES).map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>{scaleLabel(s)}</option>
                 ))}
               </select>
             </label>

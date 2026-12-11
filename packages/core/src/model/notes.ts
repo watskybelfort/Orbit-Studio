@@ -1,5 +1,7 @@
 /** Utilidades de notas: nombre ↔ MIDI, dB ↔ lineal, escalas. */
 
+import { getLocale, tr } from '../i18n';
+
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 const NAME_TO_SEMITONE: Record<string, number> = {
   C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6,
@@ -28,7 +30,14 @@ export function noteToMidi(name: string): number {
  * —la API de Claude, los tags de librería, el MIDI—, no para leer en pantalla.
  * La decisión está escrita en `packages/ui/src/shell/glossary.ts`.
  */
-export const KEY_ROOT_NAMES = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'] as const;
+const KEY_ROOT_NAMES_ES = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'] as const;
+/** En inglés, las letras de siempre (con bemoles donde el español los usa). */
+const KEY_ROOT_NAMES_EN = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
+/**
+ * En el idioma de la interfaz (se fija al arrancar, ver `i18n.ts`). Son
+ * etiquetas: nada se guarda ni se compara por este nombre, el dato es el índice.
+ */
+export const KEY_ROOT_NAMES: readonly string[] = getLocale() === 'en' ? KEY_ROOT_NAMES_EN : KEY_ROOT_NAMES_ES;
 
 /** «Re», «Sib»: la tónica por su clase de altura (cualquier entero, se pliega a 0..11). */
 export function keyRootName(root: number): string {
@@ -37,7 +46,7 @@ export function keyRootName(root: number): string {
 
 /** «Re menor», «Sib mayor»: una tonalidad detectada (tónica + modo) como se lee en la interfaz. */
 export function spanishKeyName(root: number, mode: 'major' | 'minor'): string {
-  return `${keyRootName(root)} ${mode === 'minor' ? 'menor' : 'mayor'}`;
+  return `${keyRootName(root)} ${mode === 'minor' ? tr('menor', 'minor') : tr('mayor', 'major')}`;
 }
 
 /** MIDI → nombre en español para la interfaz, con la octava de FL (60 = Do5). */
@@ -84,6 +93,28 @@ export const SCALES: Record<string, number[]> = {
   'Pent. mayor': [0, 2, 4, 7, 9],
   'Blues': [0, 3, 5, 6, 7, 10],
 };
+
+/**
+ * Nombre de una escala para PINTARLO. La clave de `SCALES` es el dato (se
+ * guarda en el proyecto y en los parámetros) y se queda en español; esto solo
+ * traduce lo que se lee.
+ */
+const SCALE_NAMES_EN: Readonly<Record<string, string>> = {
+  'Mayor': 'Major',
+  'Menor natural': 'Natural minor',
+  'Menor armónica': 'Harmonic minor',
+  'Menor melódica': 'Melodic minor',
+  'Dórico': 'Dorian',
+  'Frigio': 'Phrygian',
+  'Mixolidio': 'Mixolydian',
+  'Pent. menor': 'Minor pent.',
+  'Pent. mayor': 'Major pent.',
+  'Blues': 'Blues',
+};
+
+export function scaleLabel(name: string): string {
+  return getLocale() === 'en' ? (SCALE_NAMES_EN[name] ?? name) : name;
+}
 
 /** ¿Pertenece `midi` a la escala (root en semitono 0..11)? */
 export function inScale(midi: number, root: number, scale: number[]): boolean {

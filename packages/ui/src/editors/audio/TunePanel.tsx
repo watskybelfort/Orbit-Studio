@@ -22,6 +22,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   KEY_ROOT_NAMES,
+  scaleLabel,
   SCALES,
   tr,
   vocalTuneOf,
@@ -417,7 +418,7 @@ export function TunePanel({
               >
                 {SCALE_NAMES.map((name) => (
                   <option key={name} value={name}>
-                    {name}
+                    {scaleLabel(name)}
                   </option>
                 ))}
               </select>

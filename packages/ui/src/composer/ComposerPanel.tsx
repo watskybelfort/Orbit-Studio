@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState, type DragEvent } from 'react';
-import { SCALES, tr, trCount } from '@orbit/core';
+import { SCALES, tr, trCount, scaleLabel } from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_ROLES,
@@ -266,7 +266,7 @@ export function ComposerPanel() {
             >
               <option value="">{tr('Escala del género', 'Genre scale')}</option>
               {Object.keys(SCALES).map((s) => (
-                <option key={s} value={s}>{s}</option>
+                <option key={s} value={s}>{scaleLabel(s)}</option>
               ))}
             </select>
           </div>

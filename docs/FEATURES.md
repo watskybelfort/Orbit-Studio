@@ -359,6 +359,21 @@ por si mañana quieres otra afinación. Diseño completo en `docs/AUTOTUNE.md`.
 | **Perillas sin recompilar**: mover una perilla o encender un efecto (inserts o entrada) va al motor por mensaje directo, así que ajustar el Autotune mientras cantas no provoca recompilaciones seguidas | v3.20 |
 | **Claude** puede poner efectos en la entrada (`chain: 'input'`), moverlos (`move_effect`) y elegir toma cruda o impresa (`use_take`); el asesor de mezcla avisa de lo que va impreso | v3.20 |
 
+## 10 quater. Escucharme en vivo, idioma y menús en su sitio (v3.21)
+
+Con el Autotune en la pista de la voz, encender el monitor no te dejaba oírte
+afinado: el micro salía por la pista 1 del mixer y nada decía por dónde. Ahora
+la pista por la que pasa tu voz se elige y se ve siempre.
+
+| Función | Versión |
+|---|---|
+| **Panel «Escucharme en vivo»** (cascos del transporte, Grabar → «Escucharme en vivo…», Ajustes → Entrada): interruptor grande con la frase de qué oyes («con Autotune», «con sus efectos», «en seco»), la pista por la que pasa tu voz y lo que lleva («Añadir Autotune» si no lleva), micro con nivel y ganancia, y **salida de audio** (cascos, altavoces, interfaz) con su retardo | v3.21 |
+| **«Escucharme con este Autotune»** en el panel del Autotune: elige su pista, abre el micro y enciende el monitor en un clic. Con entradas declaradas mueve la armada a esa pista (un paso de deshacer) | v3.21 |
+| **Salida de audio elegible** (`AudioContext.setSinkId`): se recuerda en el equipo, no en el proyecto, y vuelve sola al arrancar | v3.21 |
+| **Idioma: español o inglés** (Ajustes → Escritorio → Idioma). Toda la interfaz, los avisos, el historial de deshacer, los presets y los diálogos nativos. Cambiarlo pregunta por los cambios sin guardar, recarga y reabre el mismo proyecto | v3.21 |
+| **Paneles flotantes que se arrastran y nunca se cortan**: el del Autotune se coge por su barra, se recoloca si crece, desplaza su contenido si no cabe, recuerda dónde lo dejaste y no se cierra al tocar el mixer. Los menús contextuales se recolocan al crecer | v3.21 |
+| **Menús en su sitio**: «Grabar voz sobre un beat…» pasa de Archivo a Grabar; fuera los duplicados (Exportar en Mezcla, Importar audio en Audio, editores en Crear). Los submenús de la barra ya no salen recortados y los desplegables cerca del borde se abren hacia dentro | v3.21 |
+
 ## 11. Export / render
 
 | Función | Versión |

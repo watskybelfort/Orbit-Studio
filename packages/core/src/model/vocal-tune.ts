@@ -20,7 +20,7 @@
 
 import { entityProblem } from './entity-schema';
 import { nullPool } from './entity-id';
-import { KEY_ROOT_NAMES, SCALES } from './notes';
+import { KEY_ROOT_NAMES, SCALES, scaleLabel } from './notes';
 import { printedTakeOf } from './printed-take';
 import { AUTOTUNE_SCALES, type Clip, type EffectSlot, type Id, type PrintedTake, type Project, type ProjectKey, type ProjectKeySource, type VocalTune } from './types';
 
@@ -60,7 +60,7 @@ export function projectKeyPitchClasses(key: ProjectKey): number[] {
 /** «La menor natural», «Do mayor», «Re dórico». */
 export function projectKeyLabel(key: ProjectKey): string {
   const root = KEY_ROOT_NAMES[((key.root % 12) + 12) % 12]!;
-  return `${root} ${key.scale.toLowerCase()}`;
+  return `${root} ${scaleLabel(key.scale).toLowerCase()}`;
 }
 
 /**

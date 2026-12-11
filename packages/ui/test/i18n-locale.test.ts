@@ -62,3 +62,15 @@ describe('changeLocale()', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 });
+
+describe('nombres de escala y de nota', () => {
+  it('la clave se queda en español; solo se traduce lo que se pinta', async () => {
+    const { scaleLabel, SCALES } = await import('@orbit/core');
+    expect(Object.keys(SCALES)).toContain('Menor natural');
+    expect(scaleLabel('Menor natural')).toBe('Menor natural');
+    setLocale('en');
+    expect(scaleLabel('Menor natural')).toBe('Natural minor');
+    expect(scaleLabel('Dórico')).toBe('Dorian');
+    expect(scaleLabel('Escala rara')).toBe('Escala rara');
+  });
+});
