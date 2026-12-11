@@ -68,6 +68,27 @@
     afinación nueva lo decide una sola función pura, `tuneSourceOf` en
     `model/vocal-tune.ts`: el original solo si lo que suena es el resultado de
     esa afinación; si el clip se procesó después, se parte de lo que suena.
+- **Efectos de entrada y tomas impresas (v3.20)**, también aditivos (contrato
+  completo en `docs/AUTOTUNE.md`):
+  - `MixerTrack.inputSlots?` (`INPUT_SLOTS = 4`): la cadena «Entrada» de la
+    pista, como el input FX de Reaper. Lo que va ahí se GRABA (suena en el
+    monitor y queda impreso en la toma); lo que va en `slots` se aplica al
+    reproducir. Comandos `setInputEffect`, `patchInputEffect`,
+    `setInputEffectParam`, `moveEffectToInput` / `moveInputToEffect` (un paso
+    de undo, conservan el id). La automatización no apunta a la entrada (no
+    suena al reproducir). Todo lo que recorre efectos de una pista
+    (`setProjectKey`, diff, grupos, rutas) mira las dos cadenas
+    (`trackEffects` en `model/printed-take.ts`).
+  - `EffectSlot.midiSource?`: canal cuyas notas manda el modo MIDI del
+    Autotune; lo admiten `patchEffect`, `patchInputEffect` y
+    `patchChannelEffect`.
+  - `project.printedTakes?: Record<clipId, PrintedTake>`: la toma impresa
+    (`printedSampleId`, lo que se oyó) y la cruda (`rawSampleId`) con copia de
+    la cadena que la imprimió. `usePrintedTake` alterna cuál suena y, al pasar
+    a la cruda, copia la cadena a los inserts con ids deterministas (iguales en
+    cada cliente de la sala y en cada redo). Mismo ciclo de vida que
+    `vocalTunes`: se va con su clip, se poda al cargar si le falta algo, y
+    `tuneSourceOf` analiza la cruda cuando suena la impresa.
 
 ### `packages/engine`
 - `dsp/`: unidades puras (osciladores, filtros SVF/biquad RBJ, envolventes,
@@ -80,12 +101,34 @@
   de 128 samples, aplica cadenas de efectos y routing, y postea medidores.
 - `render/offline.ts`: mismo kernel sobre OfflineAudioContext (export).
 - `protocol.ts`: mensajes UI⇄worklet tipados (transport, params, meters).
-- `dsp/autotune.ts` (v3.19): **Orbit Autotune**, afinación en tiempo real como
-  insert del kernel. Detector YIN sobre una copia diezmada a ~11-12 kHz y
-  desplazador por grains síncrono al tono (dos cabezas con fundido de Hann).
-  Todo se reserva en el constructor; en `process()`/`detect()` no se crea nada,
-  y `orbit/no-audio-thread-alloc` lo vigila. Lo fijan el golden
-  `fx-autotune-hard` y `autotune-v1.test.ts`.
+- `dsp/autotune.ts` + `dsp/autotune-detector.ts` (v3.19, reescrito en la
+  v3.20): **Orbit Autotune**, afinación en tiempo real. Detector YIN con tasa
+  y rango propios por tipo de voz, guarda de octava y decisión de voz por
+  aperiodicidad + RMS + cruces por cero. Dos correctores con **latencia FIJA**
+  (la expone `latency`, que es lo que permite alinear una toma impresa con una
+  resta): **Directo** (de fábrica; dos cabezas de lectura, pocos ms, para
+  cantar escuchándose) y **Formantes** (TD-PSOLA con marcas de época enganchadas
+  por correlación: conserva las formantes y permite moverlas con `formant`).
+  `EffectUnit` gana tres miembros opcionales que solo implementa el Autotune:
+  `latency`, `setTargetNotes(flags)` (modo MIDI) y `readPitch(out)` (el
+  historial de tono que pinta el panel). Todo se reserva en el constructor.
+  Lo fijan `autotune-v1` / `autotune-v2` por medidas y los golden
+  `fx-autotune-hard` (Directo) y `fx-autotune-formant` (Formantes). El modo 0 se llamó «Calidad» durante el desarrollo de la v3.20; se renombró porque el crítico midió que con voz grave real corrige peor que Directo: su fuerte es transponer y mover formantes, no afinar.
+- **Entrada en vivo con cadena (v3.20)**, en `kernel-core.ts`: por cada ruta
+  de entrada (la implícita incluida) `crudo → [captura cruda] → ganancia →
+  cadena de entrada de SU pista → [captura impresa] → (si monitor) suma a la
+  pista antes de sus inserts`. Cada ruta tiene sus propias instancias
+  (`${slot.id}@${ruta}`) y solo existen mientras se escucha la entrada. El
+  `InputCaptureChunk` trae `printedL/R` e `inputLatency`; reproducción y
+  render offline ignoran `inputSlots` (bit a bit igual). Modo MIDI: por bloque,
+  las notas vivas del canal `midiSource` (secuenciador + teclado) a
+  `setTargetNotes`. `watchTune(slotId)` publica el tono del slot vigilado en
+  `MeterFrame.tune` / `tuneLatency`.
+- **Mensajes ligeros de perilla (v3.20)**: `effectParam`, `effectState`,
+  `inputEffectParam(s)` e `inputEffectState` cambian un efecto sin snapshot
+  ni recompilar. Los manda `ui/state/app.ts` cuando el último cambio del store
+  es solo una perilla o un encendido (la decisión es pura:
+  `state/engine-fast-path.ts`); ante cualquier duda va el snapshot completo.
 - `render/stretch.ts` (v3.19): el **time-stretch de clips es WSOLA con ataques
   bloqueados**. El motor de grains sigue en `kernel-core.ts`; aquí viven
   `stretchTransients` (recorre el sample y ALOCA: se llama al cargar el sample,
@@ -102,7 +145,8 @@
   cuando alguna nota se mueve más de 4 semitonos).
 - `compile.ts` → `countSampleRefs` / `sampleIsUsed`: de qué sample tira el
   proyecto, por fuente. `SampleRefCount` cuenta canales, slicers, zonas de
-  keymap, clips de audio y, desde la v3.19, **`vocalTunes`**: las afinaciones
+  keymap, clips de audio, desde la v3.19 **`vocalTunes`** y desde la v3.20
+  **`printedTakes`** (la cruda y la impresa de cada toma). Las afinaciones
   que nombran el sample como original o como resultado. Sin ese campo, la
   recolección de samples de la sesión desregistraba el original en cuanto su
   entrada de undo salía del historial, y al reabrir la poda tiraba la afinación
@@ -138,6 +182,15 @@
   toma» de la Playlist llaman a la MISMA función, así que no hay dos verdades;
   el solape lo clasifica `classifyOverlap` (`take-stack.ts`), que solo cuenta
   audio y nunca mutea patrones.
+- **Grabar con autotune (v3.20)**: `state/printed-capture.ts` (puro) junta
+  la cruda y la impresa por ruta, descarta `inputLatency` de la impresa,
+  iguala duraciones y arma el `setPrintedTake` que entra en el MISMO batch que
+  el clip; el diario de toma (`state/recording-journal.ts` +
+  `apps/desktop/src/main/recording-journal.ts`) respalda las dos y la
+  recuperación las restaura. El interruptor «Grabar con autotune»
+  (`state/record-autotune.ts`) lee su estado del proyecto. El panel del
+  Autotune (`editors/autotune/`) es SVG con tokens —no canvas, así que no
+  necesita paleta literal— y sirve para inserts, entrada y efectos de canal.
 - **Los flujos** (`state/flow-tune.ts`, `state/flow-match.ts`) son la única
   puerta a afinar, cuadrar, «Voz por encima» y el master a -14: los usan el
   menú, la paleta, la Playlist, el Mixer y el host de Claude (`claudeTuneHost`),
@@ -332,8 +385,10 @@ Lo leen dos:
 1. La UI edita el modelo → comando → store (+ Yjs si hay sesión).
 2. Un **compilador de proyecto** (core) convierte patrones+playlist+automatización
    en una lista de eventos con tiempo absoluto en PPQ y curvas muestreadas.
-3. El snapshot compilado se postea al worklet (transferable). Ediciones en vivo
-   → snapshots incrementales por entidad (no se recompila todo).
+3. El snapshot compilado se postea al worklet (transferable). Una perilla o un
+   encendido de efecto va por mensaje directo (`state/engine-fast-path.ts`);
+   el resto, snapshot completo con debounce, y las instancias de efecto se
+   reutilizan por id, así que no pierden estado.
 4. El worklet agenda por bloque: convierte PPQ→samples con el tempo map, dispara
    voces, procesa cadenas de efectos por pista en orden topológico del grafo de
    routing, aplica sends, sidechain y master chain.

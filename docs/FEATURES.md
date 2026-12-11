@@ -245,6 +245,7 @@ sin efectos sigue por el camino rápido de siempre, bit a bit idéntico.
 | Pitch shifter / vocoder | v1+ |
 | **Orbit Convolver**: convolución particionada no uniforme con IR sintética (size, decay, damp, predelay, width) | v1.0 |
 | **Orbit Autotune**: afinación en tiempo real como insert (`dsp/autotune.ts`) — detector YIN sobre una copia diezmada y desplazador por grains síncrono al tono, con unos milisegundos de latencia en una voz; perillas Tónica, Escala, Velocidad (0 ms = el salto duro del trap) y Cantidad. Al insertarlo a mano en el Mixer o en el Editor de canal entra ya en la tonalidad del tema; cuando cambia la tonalidad del tema, los Autotune que la seguían pasan a la nueva en el mismo paso de undo, y los que tienen una tonalidad propia no se tocan. Lo fija el golden `fx-autotune-hard` | v3.19 |
+| **Orbit Autotune v2**: detector nuevo (rango por tipo de voz, guarda de octava, sin trinos entre notas vecinas, olvida la nota al empezar cada frase) y dos modos de latencia fija — **Directo** (de fábrica, unos pocos ms, para cantar escuchándose) y **Formantes** (TD-PSOLA que conserva las formantes: para transponer o mover la voz sin que suene a ardilla; más latencia, así que es para mezclar, no para el monitor). Perillas nuevas: Naturalidad, Flex, Vibrato natural y añadido, Transponer, Formante, Conservar formantes, Notas a mano, Voz, Detección y **modo MIDI** (afina a las notas de un canal del rack o del teclado). Presets Trap duro, Reggaetón, Natural, Boom bap suave, Robot extremo y Ardilla. Lo fijan `autotune-v2` por medidas y el golden `fx-autotune-formant` | v3.20 |
 
 ## 8. Automatización
 
@@ -340,6 +341,23 @@ y cómo un loop o un beat de otro cuadra con el proyecto.
 | **Cuadrar al proyecto** (al soltar en la Playlist, con «Importar audio…» o desde el menú del clip; una sola tubería): un loop o un beat de otro se pone al tempo del proyecto —corrige el doble y el medio tiempo—, con su 1 en el compás y el volumen igualado («bajado 8,8 dB para igualar volumen»), en un paso de undo. En un proyecto vacío ofrece lo contrario: usar el tempo y la tonalidad del loop. Un recorte del clip se conserva al cuadrar | v3.19 |
 | **El análisis de audio es más fino**: rejilla al milisegundo, el 1 del compás con su confianza y la sonoridad, guardados en el resumen del sample para no volver a medir | v3.19 |
 | **Importar audio…** (Ctrl+I) mete el beat en la Playlist por la misma tubería que soltar un archivo; nunca en una pista con nombre puesto por ti (la «Voz» preparada no recibe el beat) | v3.19 |
+
+## 10 ter. Grabar con el autotune puesto (v3.20)
+
+Lo que se oye en el monitor es lo que se graba: la voz entra con el autotune y
+la toma ya sale afinada, sin un paso extra después. La cruda se guarda al lado
+por si mañana quieres otra afinación. Diseño completo en `docs/AUTOTUNE.md`.
+
+| Función | Versión |
+|---|---|
+| **Efectos de entrada por pista** (sección «Entrada» del Mixer, 4 huecos encima de los inserts): lo que va ahí suena en el monitor Y se graba; lo que va en los inserts se aplica al reproducir. «Grabar con este efecto (mover a entrada)» en un insert y «Mover a inserts» en uno de entrada; la pista lleva la insignia «IMPRESO» | v3.20 |
+| **«Grabar con autotune»** en el menú de grabar y en la paleta: mueve el Autotune de la pista donde cae la toma a la entrada, o pone uno con el preset del estilo, la tonalidad del tema y modo Directo. Avisa si el monitor está apagado («no te vas a oír con el autotune») y lo enciende con un clic. Un paso de undo | v3.20 |
+| **Toma impresa + toma cruda**: cada toma grabada con entrada guarda las dos, alineadas a la muestra (se descuenta la latencia fija de la cadena). El clip suena con la impresa; su menú ofrece «Usar la voz cruda» (y el Autotune pasa a los inserts con los mismos ajustes, para seguir oyéndolo) y «Usar la impresa». «Afinar al tema» analiza siempre la cruda | v3.20 |
+| **Respaldo de la toma**: si la app se cae a mitad de toma, el diario recupera las dos versiones, ya alineadas y con su toma impresa registrada | v3.20 |
+| **Panel del Autotune**: gráfica de tono en vivo (entrada, nota objetivo y salida sobre las notas de la escala), afinador de cents, teclado de 12 notas, presets y perillas agrupadas; muestra la latencia y avisa si es alta para cantar. Para inserts, entrada y efectos de canal | v3.20 |
+| **Cadena vocal con autotune impreso**: «Imprimir el autotune al grabar» (activado de fábrica) pone el Autotune en la entrada en modo Directo y el resto de la cadena en inserts; los ajustes salen de los presets | v3.20 |
+| **Perillas sin recompilar**: mover una perilla o encender un efecto (inserts o entrada) va al motor por mensaje directo, así que ajustar el Autotune mientras cantas no provoca recompilaciones seguidas | v3.20 |
+| **Claude** puede poner efectos en la entrada (`chain: 'input'`), moverlos (`move_effect`) y elegir toma cruda o impresa (`use_take`); el asesor de mezcla avisa de lo que va impreso | v3.20 |
 
 ## 11. Export / render
 

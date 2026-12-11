@@ -216,3 +216,39 @@ export interface PrintedTake {
   gráfica, noteMask ↔ teclas; toggle de grabar) sin jsdom.
 - Golden: `fx-autotune-hard` cambia (aceptado con motivo) y entra un fixture
   `fx-autotune-formant` (natural, con corrección grande).
+
+---
+
+## 5. Cómo quedó (v3.20, tras cuatro rondas de crítico independiente)
+
+Lo construido se sale del contrato en estos puntos, a propósito:
+
+- **Dos modos** (`mode`, `static`), con latencia FIJA en los dos:
+  - **Directo** (1, de fábrica): el desplazador de dos cabezas, con el
+    detector nuevo y todos los controles de afinación. A 48 kHz, 4,0 / 5,0 /
+    6,0 / 6,0 ms (Aguda / Media / Grave / Instrumento). Es el modo para
+    cantar escuchándose y el que mejor trata la voz grave. Transponer en
+    Directo arrastra las formantes, y `formant` / `preserve` no actúan: lo
+    avisa el panel (`autotuneWarnings`).
+  - **Formantes** (0): TD-PSOLA con marcas enganchadas por correlación.
+    Formantes exactas al transponer o con `formant`. Más latencia
+    (9,8 / 17,3 / 18,9 / 20,7 ms), así que es para mezclar. Se llamó
+    «Calidad» hasta que el crítico midió que, al corregir voz grave real,
+    daña más tramas que Directo (8,9 % frente a 2,8 %).
+- **Rango Media** detecta desde 60 Hz (el contrato decía 80): un rap de
+  62-95 Hz se afina con el rango de fábrica.
+- **Elección de nota** por eventos sostenidos sobre el centro suavizado, no
+  por el tono instantáneo con histéresis fija: sin trinos entre notas
+  vecinas, sin pegarse a la nota anterior, y la nota se olvida al empezar
+  cada frase. Límite medido: un semitono cantado 40 c corto tarda ~90 ms en
+  cambiar (~220 ms con vibrato), porque decidir antes devuelve el trino.
+- `setInputEffectParam` usa `key` (como `setEffectParam`), no `param`.
+- `InputCaptureChunk.inputLatency` es opcional en el tipo; el kernel lo manda
+  siempre.
+- `usePrintedTake 'raw'` no copia la cadena a inserts si el clip va al
+  Master, y las copias llevan ids deterministas (`<slot>@<clip>`).
+- Las perillas de efecto viajan al motor por mensaje directo
+  (`ui/state/engine-fast-path.ts`), sin recompilar.
+
+Las medidas de cada ronda y los WAV para oírlas están fuera del repo, en
+`out/critico-autotune/` (rondas 1-4).
