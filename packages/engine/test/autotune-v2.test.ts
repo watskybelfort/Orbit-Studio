@@ -168,20 +168,23 @@ describe('Orbit Autotune v2 — parámetros (§2.3) y extensión de EffectUnit (
 });
 
 describe.each(MODES)('Orbit Autotune v2 [%s] — afinación', (_modo, mode) => {
-  it('error de tono de salida < 5 cents en vocales de 80 a 800 Hz (desafinadas +30 y −40 cents)', () => {
-    let worst = 0;
-    for (const f of [82.41, 110, 155.56, 233.08, 349.23, 523.25, 783.99]) {
+  // Un test por nota y no un bucle de 14 renders en uno: con la suite entera
+  // en paralelo el bucle pasó de 5 s (CI local, v3.20). Misma cobertura.
+  it.each([82.41, 110, 155.56, 233.08, 349.23, 523.25, 783.99])(
+    'error de tono de salida < 5 cents a %s Hz (desafinada +30 y −40 cents)',
+    (f) => {
+      let worst = 0;
       for (const off of [30, -40]) {
         const fin = f * Math.pow(2, off / 1200);
         const out = run(unit({ mode, root: 0, scale: CROMATICA, speed: 0 }), vowel(1, () => fin));
         const err = Math.abs(cents(measureHz(out, SR / 2, 8192), f));
         worst = Math.max(worst, err);
       }
-    }
-    // Medido: 0,02 cents. Con velocidad 0 la separación de las marcas de
-    // síntesis ES el periodo de la nota: el error del detector no llega.
-    expect(worst).toBeLessThan(5);
-  });
+      // Medido: 0,02 cents. Con velocidad 0 la separación de las marcas de
+      // síntesis ES el periodo de la nota: el error del detector no llega.
+      expect(worst).toBeLessThan(5);
+    },
+  );
 
   it('la escala manda: 240 Hz en Do mayor va al Si (246,9 Hz)', () => {
     const MAYOR = AUTOTUNE_SCALES.indexOf('Mayor');
@@ -391,23 +394,28 @@ describe.each(MODES)('Orbit Autotune v2 [%s] — carácter', (_modo, mode) => {
     expect(Math.abs(cents(measureHz(c, SR / 2, 4096), 220))).toBeLessThan(3);
   });
 
-  it('humanize deja respirar las notas sostenidas; vibrato=0 las endereza', () => {
-    const input = vowel(2, (t) => 220 * Math.pow(2, (0.3 * Math.sin(2 * Math.PI * 5.5 * t)) / 12));
-    // Pista cada 7 ms (no múltiplo del periodo del vibrato) sobre la parte sostenida.
-    const depth = (params: Record<string, number>): number => {
-      const out = run(unit({ mode, root: LA, scale: MENOR, ...params }), input);
-      return sd(track(out, SR, 2 * SR, 336, 1024, 150, 330).map((h) => cents(h, 220)));
-    };
-    const entrada = sd(track(input, SR, 2 * SR, 336, 1024, 150, 330).map((h) => cents(h, 220)));
-    // Medido (sd del tono en cents): entrada 20,7 · duro 1,4 · duro+humanize 20,2
-    // · 60 ms 18,9 · 60 ms + humanize + vibrato 0 → 2,7.
-    const duro = depth({ speed: 0 });
-    const humano = depth({ speed: 0, humanize: 1 });
-    expect(duro).toBeLessThan(0.2 * entrada);
-    expect(humano).toBeGreaterThan(0.7 * entrada);
-    // Con vibrato = 1 (defecto) a 60 ms el vibrato pasa: el significado de la v3.19.
-    expect(depth({ speed: 60 })).toBeGreaterThan(0.7 * entrada);
-    expect(depth({ speed: 60, humanize: 0.6, vibrato: 0 })).toBeLessThan(0.25 * entrada);
+  // Cuatro renders de 2 s: partido en dos tests para no acercarse al timeout
+  // con la suite en paralelo (llegó al 57 %, v3.20). Misma cobertura.
+  const vibratoIn = vowel(2, (t) => 220 * Math.pow(2, (0.3 * Math.sin(2 * Math.PI * 5.5 * t)) / 12));
+  // Pista cada 7 ms (no múltiplo del periodo del vibrato) sobre la parte sostenida.
+  const vibratoDepth = (params: Record<string, number>): number => {
+    const out = run(unit({ mode, root: LA, scale: MENOR, ...params }), vibratoIn);
+    return sd(track(out, SR, 2 * SR, 336, 1024, 150, 330).map((h) => cents(h, 220)));
+  };
+  const vibratoEntrada = (): number => sd(track(vibratoIn, SR, 2 * SR, 336, 1024, 150, 330).map((h) => cents(h, 220)));
+  // Medido (sd del tono en cents): entrada 20,7 · duro 1,4 · duro+humanize 20,2
+  // · 60 ms 18,9 · 60 ms + humanize + vibrato 0 → 2,7.
+
+  it('humanize deja respirar las notas sostenidas con el salto duro', () => {
+    const entrada = vibratoEntrada();
+    expect(vibratoDepth({ speed: 0 })).toBeLessThan(0.2 * entrada);
+    expect(vibratoDepth({ speed: 0, humanize: 1 })).toBeGreaterThan(0.7 * entrada);
+  });
+
+  it('a 60 ms el vibrato pasa (significado v3.19) y vibrato=0 lo endereza', () => {
+    const entrada = vibratoEntrada();
+    expect(vibratoDepth({ speed: 60 })).toBeGreaterThan(0.7 * entrada);
+    expect(vibratoDepth({ speed: 60, humanize: 0.6, vibrato: 0 })).toBeLessThan(0.25 * entrada);
   });
 
   it('vibDepth añade un vibrato a la velocidad pedida', () => {
