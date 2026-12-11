@@ -52,7 +52,7 @@ import {
   resolveWindowButtons,
 } from './state/startup-project';
 import { initClaudeBridge } from './state/claude';
-import { consumeLocaleReopen, getLocale } from './i18n/locale';
+import { consumeLocaleReopen, getLocale, tr } from './i18n/locale';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
 import { CommandPalette, loadRecentCommands } from './palette';
@@ -411,13 +411,13 @@ export function App() {
             color: 'var(--text)',
           }}
         >
-          <span>Hay una versión nueva: v{updateRelease.version}</span>
+          <span>{tr(`Hay una versión nueva: v${updateRelease.version}`, `A new version is out: v${updateRelease.version}`)}</span>
           <a href={updateRelease.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
-            Ver la release
+            {tr('Ver la release', 'See the release')}
           </a>
           <button
             onClick={dismissUpdate}
-            title="Cerrar"
+            title={tr('Cerrar', 'Close')}
             style={{
               background: 'transparent',
               border: 'none',
@@ -442,7 +442,10 @@ export function App() {
         <div className="app-recovery popup">
           <span className="recovery-text">
             {recoveryError ??
-              `Hay trabajo sin guardar de la sesión anterior (${formatWhen(recovery.mtimeMs)}).`}
+              tr(
+                `Hay trabajo sin guardar de la sesión anterior (${formatWhen(recovery.mtimeMs)}).`,
+                `There is unsaved work from the previous session (${formatWhen(recovery.mtimeMs)}).`,
+              )}
           </span>
           <button
             className="recovery-btn primary"
@@ -458,7 +461,7 @@ export function App() {
               });
             }}
           >
-            Recuperar
+            {tr('Recuperar', 'Recover')}
           </button>
           <button
             className="recovery-btn"
@@ -471,7 +474,7 @@ export function App() {
               showStartAfterDiscard(false);
             }}
           >
-            Descartar
+            {tr('Descartar', 'Discard')}
           </button>
         </div>
       )}
@@ -481,14 +484,17 @@ export function App() {
           <div className="app-recovery popup">
             <span className="recovery-text">
               {takeError ??
-                `Quedó sin guardar una toma de «${takeOffer.title}» (${duration}, ${formatWhen(takeOffer.startedAt)}): la app se cerró mientras se grababa.`}
+                tr(
+                  `Quedó sin guardar una toma de «${takeOffer.title}» (${duration}, ${formatWhen(takeOffer.startedAt)}): la app se cerró mientras se grababa.`,
+                  `A take of “${takeOffer.title}” was left unsaved (${duration}, ${formatWhen(takeOffer.startedAt)}): the app closed while recording.`,
+                )}
             </span>
             <button
               className="recovery-btn primary"
               disabled={takeBusy}
               onClick={() => void recoverInterruptedTake()}
             >
-              {takeBusy ? 'Recuperando…' : 'Recuperar'}
+              {takeBusy ? tr('Recuperando…', 'Recovering…') : tr('Recuperar', 'Recover')}
             </button>
             <button
               className="recovery-btn"
@@ -500,7 +506,7 @@ export function App() {
                 void discardInterruptedTake().then(() => showStartAfterDiscard(autosavePending));
               }}
             >
-              Descartar
+              {tr('Descartar', 'Discard')}
             </button>
           </div>
         );
