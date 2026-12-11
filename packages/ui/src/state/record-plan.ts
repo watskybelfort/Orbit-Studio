@@ -29,6 +29,7 @@
 import {
   beatsInBar,
   createPlaylistTrack,
+  hasInputEffects,
   pickColor,
   type Clip,
   type Command,
@@ -399,13 +400,17 @@ export type VocalPlanFn = (
  *
  * Se respeta cuando el usuario ya lo está usando de verdad: el monitor de
  * entrada está encendido (se está oyendo por ese canal, con su cadena) o ese
- * canal ya tiene efectos puestos. Sin ninguna de las dos, el canal 1 que trae
+ * canal ya tiene efectos puestos, en inserts o en la entrada. Sin ninguna de las dos, el canal 1 que trae
  * la implícita de fábrica no es una elección y la voz va a su canal propio.
  */
 export function implicitMixerToKeep(project: Project, route: ResolvedInputRoute): number | undefined {
   const index = route.mixerTrack;
   if (!(index > 0) || index >= project.mixer.length) return undefined;
-  const chain = project.mixer[index]?.slots.some((slot) => slot !== null) ?? false;
+  const track = project.mixer[index];
+  // Los efectos de ENTRADA también cuentan (v3.20): con «Grabar con autotune»
+  // el Autotune vive en la entrada de este canal, y mudar la voz a otro la
+  // grabaría sin él.
+  const chain = (track?.slots.some((slot) => slot !== null) ?? false) || (track ? hasInputEffects(track) : false);
   return route.monitor || chain ? index : undefined;
 }
 

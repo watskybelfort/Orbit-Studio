@@ -27,6 +27,7 @@ import {
   newId,
   type Clip,
   type Command,
+  type EffectSlot,
   type Id,
   type Project,
   type ResolvedInputRoute,
@@ -81,6 +82,7 @@ import {
 } from './record-plan';
 import { voicedEndFrames, voicedOnsetFrame } from './take-trim';
 import { planVocalSetup } from './vocal';
+import { activeInputChain, assemblePrinted, printedTakeCommands, rawTakeName, type PrintedPart, type StereoTake } from './printed-capture';
 
 export type RecorderPhase = 'idle' | 'countin' | 'recording' | 'saving';
 
@@ -286,6 +288,16 @@ interface TakeBuffer {
   lane?: number;
   /** Forma de onda resumida para pintar la toma en la Playlist mientras se graba. */
   live: LivePeaks;
+  /**
+   * La toma IMPRESA (v3.20, docs/AUTOTUNE.md §3.3), trozo a trozo y en paralelo
+   * a `left`/`right`: null en los paquetes que no la trajeron (sin cadena de
+   * entrada encendida). Vacía de impresa = toma solo cruda, como siempre.
+   */
+  printed: (PrintedPart | null)[];
+  /** Retardo de la cadena de entrada (muestras), el del primer paquete impreso. */
+  printedLatency: number | null;
+  /** Copia de los efectos de entrada encendidos de su pista al empezar a grabar. */
+  chain: EffectSlot[];
 }
 
 /**
@@ -310,6 +322,15 @@ let savingTakes: TakeBuffer[] = [];
  * él la calibración de latencia, que se cuelga de ese mismo camino.
  */
 let primaryRoute = 0;
+
+/**
+ * La impresa de la ruta principal, en espera de su cruda. El motor manda la
+ * cruda de esa ruta por el camino de siempre (`inputCaptureL/R`, que llega por
+ * `pushInputChunk`) y su impresa dentro de `inputCaptures`, que se reparte
+ * ANTES que los medidores (`engine.ts`). Se emparejan por identidad: el kernel
+ * pone en los dos sitios el MISMO Float32Array crudo.
+ */
+let primaryPrinted: { raw: Float32Array; part: PrintedPart; latency: number } | null = null;
 
 /**
  * Sumidero alternativo para la entrada en crudo: lo usa la calibración de
@@ -344,15 +365,26 @@ export function pushInputChunk(left: Float32Array, right: Float32Array): void {
     return;
   }
   if (!capturing) return;
-  pushTakeChunk(primaryRoute, left, right);
+  const pending = primaryPrinted;
+  primaryPrinted = null;
+  const paired = pending && pending.raw === left ? pending : null;
+  pushTakeChunk(primaryRoute, left, right, paired?.part ?? null, paired?.latency ?? 0);
 }
 
 /** Pega un trozo a la toma de una ruta (si esa ruta está grabando). */
-function pushTakeChunk(routeIndex: number, left: Float32Array, right: Float32Array): void {
+function pushTakeChunk(
+  routeIndex: number,
+  left: Float32Array,
+  right: Float32Array,
+  printed: PrintedPart | null = null,
+  latency = 0,
+): void {
   const take = takes.find((t) => t.index === routeIndex);
   if (!take) return;
   take.left.push(left);
   take.right.push(right);
+  take.printed.push(printed);
+  if (printed && take.printedLatency === null) take.printedLatency = latency;
   take.total += left.length;
   const peak = peakOf(left, right);
   if (peak > take.peak) take.peak = peak;
@@ -362,18 +394,26 @@ function pushTakeChunk(routeIndex: number, left: Float32Array, right: Float32Arr
 }
 
 /**
- * Las rutas de MÁS de una grabación multicanal, tal como las manda el motor.
+ * Las rutas de MÁS de una grabación multicanal, tal como las manda el motor, y
+ * la impresa de todas (la principal incluida).
  *
- * Se salta la primera a propósito: esa ya llegó por `pushInputChunk` con el
- * mismo Float32Array, y recogerla dos veces duplicaría la toma. Y con la
- * calibración en marcha `takes` está vacío, así que esto no hace nada — las
- * dos cosas no corren nunca a la vez (ver `startRecording`).
+ * La cruda de la principal se salta a propósito: esa llega por
+ * `pushInputChunk` con el mismo Float32Array, y recogerla dos veces duplicaría
+ * la toma. De la principal aquí solo se guarda su impresa, que espera a su
+ * cruda (`primaryPrinted`). Y con la calibración en marcha `takes` está vacío,
+ * así que esto no hace nada — las dos cosas no corren nunca a la vez (ver
+ * `startRecording`).
  */
 function handleInputCaptures(chunks: InputCaptureChunk[]): void {
-  if (!capturing || takes.length < 2) return;
+  if (!capturing) return;
   for (const chunk of chunks) {
-    if (chunk.routeIndex === primaryRoute) continue;
-    pushTakeChunk(chunk.routeIndex, chunk.left, chunk.right);
+    const part = chunk.printedL && chunk.printedR ? { left: chunk.printedL, right: chunk.printedR } : null;
+    if (chunk.routeIndex === primaryRoute) {
+      primaryPrinted = part ? { raw: chunk.left, part, latency: chunk.inputLatency ?? 0 } : null;
+      continue;
+    }
+    if (takes.length < 2) continue;
+    pushTakeChunk(chunk.routeIndex, chunk.left, chunk.right, part, chunk.inputLatency ?? 0);
   }
 }
 
@@ -701,7 +741,13 @@ async function startRecording(): Promise<void> {
         'Ninguna entrada armada con canales disponibles: revisa Ajustes → Entradas.',
       );
     }
-    takes = armed.map(({ index, route }) => ({ index, route, left: [], right: [], total: 0, peak: 0, live: new LivePeaks() }));
+    // La cadena de entrada se copia AHORA, al empezar: es la que va a sonar en
+    // la toma impresa aunque luego se toque el Mixer mientras se canta.
+    takes = armed.map(({ index, route }) => ({
+      index, route, left: [], right: [], total: 0, peak: 0, live: new LivePeaks(),
+      printed: [], printedLatency: null, chain: activeInputChain(store.project.mixer[route.mixerTrack]),
+    }));
+    primaryPrinted = null;
     primaryRoute = takes[0]!.index;
     take.armedCount = armed.length;
     take.primaryIndex = primaryRoute;
@@ -870,6 +916,7 @@ function releaseInput(take: RecordingSession): void {
   if (session !== take) return;
   capturing = false;
   takes = [];
+  primaryPrinted = null;
   engine.setInputCapture(false);
   if (take.ownsInput && take.inputGeneration === inputMonitorGeneration()) stopInputMonitor();
   take.ownsInput = false;
@@ -933,7 +980,14 @@ function trackHeight(project: Project, trackId: Id, commands: readonly Command[]
   return created?.track.height ?? 56;
 }
 
-interface RecordedTake { take: TakeBuffer; left: Float32Array; right: Float32Array }
+interface RecordedTake {
+  take: TakeBuffer;
+  /** La cruda: la que mide la colocación (pre-roll, latencia, recorte). */
+  left: Float32Array;
+  right: Float32Array;
+  /** La impresa ya alineada con la cruda (misma duración), o null. */
+  printed: StereoTake | null;
+}
 
 /** Lo que la Playlist necesita para pintar una entrada que está grabando. */
 export interface LiveTakeView {
@@ -1046,7 +1100,11 @@ function stopRecording(take: RecordingSession | null = session, immediate = fals
       separated = true;
       clearTimeout(timer);
       const audio = takes.map((buffer) => ({
-        take: buffer, left: concatChunks(buffer.left, buffer.total), right: concatChunks(buffer.right, buffer.total),
+        take: buffer,
+        left: concatChunks(buffer.left, buffer.total),
+        right: concatChunks(buffer.right, buffer.total),
+        // La impresa, sin el retardo de la cadena y del mismo largo que la cruda.
+        printed: assemblePrinted(buffer.left, buffer.right, buffer.printed, buffer.printedLatency ?? 0),
       })).filter((item) => item.left.length > 0);
       savingTakes = takes;
       releaseInput(take);
@@ -1197,10 +1255,20 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
    * ve que esa toma ya está en el proyecto y no la ofrece como perdida.
    */
   const journalId = activeRecordingJournalId();
+  // El id del diario va a la CRUDA: es lo que el diario guarda, y es lo que el
+  // arranque busca en el proyecto para saber que la toma ya entró.
   const takeIds = recorded.map(({ take }) => (journalId ? journalSampleId(journalId, take.index) : newId()));
-  const written: {
-    file: string; bytes: number; sample: SampleRef; take: TakeBuffer; left: Float32Array; right: Float32Array;
-  }[] = [];
+  // La impresa, si la hay, es otro sample (el que suena en el clip).
+  const printedIds = recorded.map(({ printed }) => (printed ? newId() : null));
+  /** Un WAV escrito: la versión que suena o la cruda que la acompaña. */
+  interface WrittenFile { file: string; bytes: number; sample: SampleRef }
+  const written: (WrittenFile & {
+    take: TakeBuffer; left: Float32Array; right: Float32Array;
+    /** Con toma impresa: la cruda guardada aparte (`sample` es la impresa). */
+    raw: WrittenFile | null;
+  })[] = [];
+  /** Todos los archivos que llegaron a disco, para el aviso de recuperación. */
+  const savedFiles: string[] = [];
   const failed: string[] = [];
   const unsaved: string[] = [];
   let operationError: string | null = null;
@@ -1209,8 +1277,8 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
   const report = (reason: string) => {
     useRecorderStore.setState({ recoveryNotice: [
       `Grabación de «${context.title}»: ${reason}.`,
-      ...(written.length ? [
-        `WAV conservados: ${written.map((item) => `«${item.file}»`).join(', ')}.`,
+      ...(savedFiles.length ? [
+        `WAV conservados: ${savedFiles.map((file) => `«${file}»`).join(', ')}.`,
         'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar los WAV al proyecto.',
       ] : []),
       ...(unsaved.length ? [`No se confirmó ningún WAV recuperable para: ${unsaved.join(', ')}.`] : []),
@@ -1218,7 +1286,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
     ].join(' ') });
   };
   try {
-    await withPinnedSamples(takeIds, async () => {
+    await withPinnedSamples([...takeIds, ...printedIds.filter((id): id is string => id !== null)], async () => {
       try {
         const api = window.orbit;
         if (!api) throw new Error('Sin puente de escritorio');
@@ -1239,43 +1307,64 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         const two = (n: number) => String(n).padStart(2, '0');
         const clock = `${two(stamp.getHours())}.${two(stamp.getMinutes())}.${two(stamp.getSeconds())}`;
 
-        for (const [i, { take, left, right }] of recorded.entries()) {
+        for (const [i, { take, left, right, printed }] of recorded.entries()) {
           const human = `Toma ${clock}${take.route.routeId ? ` ${take.route.name}` : ''}`;
           let file: string | null = null;
           try {
-            // En crudo y directo a WAV de 24 bits: ningún códec de por medio.
-            const wav = encodeWav(left, right, sampleRate, 24);
-            const duration = left.length / sampleRate;
-            const wavBuf = wav.buffer.slice(
-              wav.byteOffset,
-              wav.byteOffset + wav.byteLength,
-            ) as ArrayBuffer;
+            /*
+             * Con toma impresa se escriben DOS WAV: la impresa (la que suena en
+             * el clip) y la cruda (para «Usar la voz cruda»). Sin ella, uno solo
+             * como siempre. Las dos miden lo mismo: `assemblePrinted` ya alineó
+             * la impresa contra la cruda.
+             */
+            const versions = printed
+              ? [
+                  { id: printedIds[i]!, audio: printed, suffix: '' },
+                  { id: takeIds[i]!, audio: { left, right }, suffix: ' cruda' },
+                ]
+              : [{ id: takeIds[i]!, audio: { left, right }, suffix: '' }];
+            const files: WrittenFile[] = [];
+            for (const version of versions) {
+              // En crudo y directo a WAV de 24 bits: ningún códec de por medio.
+              const wav = encodeWav(version.audio.left, version.audio.right, sampleRate, 24);
+              const duration = version.audio.left.length / sampleRate;
+              const wavBuf = wav.buffer.slice(
+                wav.byteOffset,
+                wav.byteOffset + wav.byteLength,
+              ) as ArrayBuffer;
 
-            // Nombre por CONTENIDO (mismo criterio que `editFileName` del editor).
-            // El reloj solo era único dentro de la MISMA vuelta: dos grabaciones a
-            // la misma hora —o la otra ventana escribiendo— compartían nombre y
-            // `recording:save` pisa, así que la toma nueva se llevaba por delante
-            // la de antes con su audio ya irrepetible. La entrada sigue en el
-            // nombre para leerse, pero la unicidad la pone el sha1.
-            const sampleId = takeIds[i]!;
-            const hash = (await sha1Hex(wavBuf)) ?? sampleId;
-            // Aun tras abandonar A se conservan TODAS las entradas irrepetibles.
-            // Una escritura fallida tampoco impide intentar guardar las restantes.
-            file = await api.recording.save(`${human} ${hash}.wav`, wav);
-            const sample: SampleRef = {
-              id: sampleId,
-              // El NOMBRE es el humano, no el del archivo: el auto-mapa de notas
-              // lee los nombres y un hash hexadecimal es puro falso positivo.
-              name: human,
-              path: `recording:${file}`,
-              hash,
-              duration,
-            };
-            written.push({ file, sample, take, left, right, bytes: wav.byteLength });
-            if (sessionCurrent(context) && failed.length === 0) {
-              uploaded = true;
-              await engine.loadSample(sampleId, wavBuf, () => sessionCurrent(context) && !!store.project.arrangements[context.arrangementId]);
+              // Nombre por CONTENIDO (mismo criterio que `editFileName` del editor).
+              // El reloj solo era único dentro de la MISMA vuelta: dos grabaciones a
+              // la misma hora —o la otra ventana escribiendo— compartían nombre y
+              // `recording:save` pisa, así que la toma nueva se llevaba por delante
+              // la de antes con su audio ya irrepetible. La entrada sigue en el
+              // nombre para leerse, pero la unicidad la pone el sha1.
+              const sampleId = version.id;
+              const hash = (await sha1Hex(wavBuf)) ?? sampleId;
+              // Aun tras abandonar A se conservan TODAS las entradas irrepetibles.
+              // Una escritura fallida tampoco impide intentar guardar las restantes.
+              const saved = await api.recording.save(`${human}${version.suffix} ${hash}.wav`, wav);
+              file ??= saved;
+              savedFiles.push(saved);
+              const sample: SampleRef = {
+                id: sampleId,
+                // El NOMBRE es el humano, no el del archivo: el auto-mapa de notas
+                // lee los nombres y un hash hexadecimal es puro falso positivo.
+                name: `${human}${version.suffix}`,
+                path: `recording:${saved}`,
+                hash,
+                duration,
+              };
+              files.push({ file: saved, sample, bytes: wav.byteLength });
+              // Las dos van al motor: la cruda no suena, pero volver a ella es
+              // un clic y no puede encontrarse un clip mudo.
+              if (sessionCurrent(context) && failed.length === 0) {
+                uploaded = true;
+                await engine.loadSample(sampleId, wavBuf, () => sessionCurrent(context) && !!store.project.arrangements[context.arrangementId]);
+              }
             }
+            const main = files[0]!;
+            written.push({ ...main, take, left, right, raw: files[1] ?? null });
           } catch (err) {
             if (!file) unsaved.push(human);
             operationError = err instanceof Error ? err.message : 'No se pudo guardar o cargar la toma';
@@ -1309,12 +1398,16 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         const names: string[] = [];
         /** Dónde quedó la toma principal, para el aviso con Deshacer. */
         let landed: { trackName: string; start: number; stacked: boolean; muted: number } | null = null;
-        for (const { sample, take, left, right } of written) {
+        for (const { sample, take, left, right, raw } of written) {
           const target = takeTarget(project, take, context, claimed, lastTakeTrackByRoute);
           // «Voz · toma 3»: numerada por las tomas de SU pista. La hora se
           // queda en el nombre del archivo (y en el tooltip de la toma).
           sample.name = takeName(target.trackName, nextTakeNumber(project, target.trackId));
           commands.push({ type: 'registerSample', sample });
+          if (raw) {
+            raw.sample.name = rawTakeName(sample.name);
+            commands.push({ type: 'registerSample', sample: raw.sample });
+          }
           names.push(sample.name);
           commands.push(...target.commands);
           claimed.add(target.trackId);
@@ -1359,6 +1452,12 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
             };
           });
           commands.push({ type: 'addClips', clips });
+          // Toma impresa: suena la impresa y la cruda queda apuntada en el pool,
+          // con la cadena que sonó, en el MISMO batch (un paso de undo).
+          if (raw) {
+            const chain = take.chain.length > 0 ? take.chain : activeInputChain(project.mixer[take.route.mixerTrack]);
+            commands.push(...printedTakeCommands(clips.map((clip) => clip.id), raw.sample.id, sample.id, chain));
+          }
         }
 
         // Todas las tomas de la vuelta en UN paso de undo: se grabaron juntas y
@@ -1390,7 +1489,10 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         }
         // El ledger solo reclama tomas que sí pertenecieron a esta sesión. Los
         // WAV conservados para recuperación quedan fuera del GC del proyecto B.
-        for (const { sample, bytes } of written) noteRecordingWritten({ sampleId: sample.id, path: sample.path, bytes });
+        for (const { sample, bytes, raw } of written) {
+          noteRecordingWritten({ sampleId: sample.id, path: sample.path, bytes });
+          if (raw) noteRecordingWritten({ sampleId: raw.sample.id, path: raw.sample.path, bytes: raw.bytes });
+        }
         if (ownsRecorder(context)) useRecorderStore.setState({ error: null });
       } catch (err) {
         const error = err instanceof Error ? err.message : 'No se pudo guardar la toma';
