@@ -68,7 +68,7 @@ describe('InputSection: no truncar una toma en curso al cambiar de dispositivo o
   });
 
   it('el toggle de "Micro" (cierra el stream) se deshabilita en pleno REC', () => {
-    const row = rowContaining('<span className="set-label">Micro</span>');
+    const row = rowContaining("<span className=\"set-label\">{tr('Micro', 'Mic')}</span>");
     expect(row).toContain('disabled={recording}');
     // Y el motivo se ve, no solo se bloquea a ciegas — leído de guardReason,
     // no un texto propio.
@@ -76,7 +76,7 @@ describe('InputSection: no truncar una toma en curso al cambiar de dispositivo o
   });
 
   it('el select de "Dispositivo" (reabre el stream con otro aparato) se deshabilita en pleno REC', () => {
-    const row = rowContaining('<span className="set-label">Dispositivo</span>');
+    const row = rowContaining("<span className=\"set-label\">{tr('Dispositivo', 'Device')}</span>");
     expect(row).toContain('disabled={recording}');
     expect(row).toContain('guardReason');
   });
@@ -87,9 +87,9 @@ describe('InputSection: no truncar una toma en curso al cambiar de dispositivo o
     // una sobre-corrección sin motivo real. Si alguna vez ganan un
     // `disabled={recording}` habrá que revisar por qué, no basta con que
     // este test lo permita en silencio.
-    const pista = rowContaining('<span className="set-label">Pista</span>');
-    const ganancia = rowContaining('<span className="set-label">Ganancia</span>');
-    const monitor = rowContaining('<span className="set-label">Monitor</span>');
+    const pista = rowContaining("<span className=\"set-label\">{tr('Pista', 'Track')}</span>");
+    const ganancia = rowContaining("<span className=\"set-label\">{tr('Ganancia', 'Gain')}</span>");
+    const monitor = rowContaining("<span className=\"set-label\">{tr('Monitor', 'Monitor')}</span>");
     expect(pista).not.toContain('disabled={recording}');
     expect(ganancia).not.toContain('disabled={recording}');
     expect(monitor).not.toContain('disabled={recording}');

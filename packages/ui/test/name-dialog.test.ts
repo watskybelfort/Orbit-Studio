@@ -118,7 +118,7 @@ describe('fuente: los menús ya no usan window.prompt', () => {
     expect(src).not.toContain('window.prompt');
     expect(src).toContain('askName({');
     // Mismo valor por defecto que tenía el prompt que se retiró.
-    expect(src).toContain("initial: store.project.meta.title || 'Mi plantilla'");
+    expect(src).toContain("initial: store.project.meta.title || tr('Mi plantilla', 'My template')");
     // Guardar el escritorio es UNA función, compartida con la barra de editores.
     expect(src).toContain('saveLayout: () => saveCurrentDesktop()');
   });

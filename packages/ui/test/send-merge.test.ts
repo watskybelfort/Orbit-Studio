@@ -210,8 +210,8 @@ describe('patchSend con mergeKey funde el arrastre del pan (ProjectStore real)',
 // nuevo a pasar por uno existente ni a acordarse de la mergeKey.
 //
 // Lo que SÍ es textual, barato, y no se puede esquivar sin que algo se rompa:
-// hoy hay exactamente ONCE `<input type="range">` en todo `packages/ui/src`.
-// Un inventario cerrado los nombra a los once con su veredicto — toca el
+// hoy hay exactamente DOCE `<input type="range">` en todo `packages/ui/src`.
+// Un inventario cerrado los nombra a los doce con su veredicto — toca el
 // ProjectStore o no, y si lo toca, por qué su mergeKey está garantizada — y
 // si aparece un duodécimo, este test se rompe por la CUENTA antes de que nadie
 // tenga que acordarse de mirar. No adivina si el próximo slider está bien:
@@ -273,13 +273,14 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
     throw new Error(`"${startMarker}" nunca cierra`);
   }
 
-  it('son exactamente estos once, ni uno más ni uno menos — uno nuevo rompe este test', () => {
+  it('son exactamente estos doce, ni uno más ni uno menos — uno nuevo rompe este test', () => {
     expect(findRangeInputs()).toEqual([
       'collab/CollabPanel.tsx#range-1',
       'composer/ComposerPanel.tsx#range-1',
       'composer/ComposerPanel.tsx#range-2',
       'composer/ComposerPanel.tsx#range-3',
       'editors/mixer/Mixer.tsx#range-1',
+      'monitor/MonitorPanel.tsx#range-1',
       'settings/InputSection.tsx#range-1',
       'settings/MidiSection.tsx#range-1',
       'settings/MidiSection.tsx#range-2',
@@ -324,6 +325,14 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
     // Ningún control de este panel dispara nada del bus de comandos: el
     // archivo entero, no solo estos tres, se queda sin `store.dispatch`.
     expect(panel).not.toContain('store.dispatch');
+  });
+
+  it('MonitorPanel (ganancia de entrada) no toca el ProjectStore: setInputGain es del monitor, no del proyecto', () => {
+    const panel = readSource('monitor/MonitorPanel.tsx');
+    expect(panel).toContain('onChange={(e) => setInputGain(Number(e.target.value))}');
+    const monitor = readSource('state/input-monitor.ts');
+    const body = functionBodyAfter(monitor, 'export function setInputGain(gain: number): void {');
+    expect(body).not.toContain('store.dispatch');
   });
 
   it('MidiSection (octava) no toca el ProjectStore: setMidiOctave es un ajuste de sesión', () => {
