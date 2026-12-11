@@ -322,13 +322,36 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('monoBelow', 'MonoBelow', 0, 500, 110, { unit: 'Hz' }),
   ],
   analyzer: [],
-  // Afinación en tiempo real (dsp/autotune.ts): detector de tono + corrección
-  // a la escala. `speed` 0 ms es el salto duro del trap; 40-80 ms, natural.
+  // Afinación en tiempo real (dsp/autotune.ts, contrato en docs/AUTOTUNE.md
+  // §2.3): detector de tono + corrector TD-PSOLA que conserva las formantes.
+  // `speed` 0 ms es el salto duro del trap; 40-80 ms, natural. Los cuatro
+  // primeros son los de la v3.19, con el mismo id, defecto y significado.
   autotune: [
     p('root', 'Tónica', 0, 11, 9, { options: [...KEY_ROOT_NAMES] }),
     p('scale', 'Escala', 0, AUTOTUNE_SCALES.length - 1, 2, { options: [...AUTOTUNE_SCALES] }),
     p('speed', 'Velocidad', 0, 400, 0, { unit: 'ms' }),
     p('amount', 'Cantidad', 0, 1, 1),
+    p('humanize', 'Naturalidad', 0, 1, 0),
+    p('flex', 'Flex', 0, 1, 0),
+    p('vibrato', 'Vibrato natural', 0, 1, 1),
+    p('vibDepth', 'Vibrato añadido', 0, 100, 0, { unit: 'cents' }),
+    p('vibRate', 'Velocidad vibrato', 3, 8, 5.5, { unit: 'Hz' }),
+    p('transpose', 'Transponer', -24, 24, 0, { unit: 'st' }),
+    p('formant', 'Formante', -12, 12, 0, { unit: 'st' }),
+    p('preserve', 'Conservar formantes', 0, 1, 1, { options: ['No', 'Sí'] }),
+    // Bit k = clase de altura RELATIVA A LA TÓNICA k activa; 0 = usa la escala.
+    p('noteMask', 'Notas', 0, 4095, 0, { static: true }),
+    // Cambiar el rango cambia la latencia del efecto: no se automatiza.
+    p('range', 'Voz', 0, 3, 1, { options: ['Aguda', 'Media', 'Grave', 'Instrumento'], static: true }),
+    p('tracking', 'Detección', 0, 1, 0.5),
+    p('midi', 'Modo MIDI', 0, 1, 0, { options: ['No', 'Sí'] }),
+    // Calidad = TD-PSOLA, conserva formantes (latencia ≈ 1 periodo del tono más
+    // grave del rango: 13 ms en voz Media). Directo = desplazador de dos
+    // cabezas, 4-6 ms, para cantar escuchándose; ahí `formant` y `preserve`
+    // no aplican (arrastra las formantes como la v3.19). Directo es el defecto:
+    // es como sonaba un .orbit de la v3.19 y lo que pide el monitor en vivo.
+    // Cambia la latencia del efecto, así que no se automatiza.
+    p('mode', 'Modo', 0, 1, 1, { options: ['Calidad', 'Directo'], static: true }),
   ],
   // Los plugins JS declaran sus perillas en su propio archivo; la UI las lee
   // del registro de plugins, no de aquí.

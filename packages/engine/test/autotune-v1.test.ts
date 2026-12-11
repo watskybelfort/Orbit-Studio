@@ -95,8 +95,19 @@ const MAYOR = AUTOTUNE_SCALES.indexOf('Mayor');
 const CROMATICA = AUTOTUNE_SCALES.indexOf('Cromática');
 
 describe('Orbit Autotune — parámetros y fábrica', () => {
-  it('existe como efecto de insert con sus cuatro perillas', () => {
-    expect(EFFECT_PARAMS.autotune.map((p) => p.key)).toEqual(['root', 'scale', 'speed', 'amount']);
+  // v3.20: el Autotune v2 añade doce perillas (docs/AUTOTUNE.md §2.3; la tabla
+  // completa la fija autotune-v2.test.ts). Lo que este test sigue exigiendo es
+  // lo que hace que un .orbit de la v3.19 abra afinando igual: las cuatro de
+  // entonces van primero, con el mismo id, rango y defecto.
+  it('existe como efecto de insert con sus cuatro perillas de la v3.19 intactas', () => {
+    expect(
+      EFFECT_PARAMS.autotune.slice(0, 4).map((p) => [p.key, p.min, p.max, p.default]),
+    ).toEqual([
+      ['root', 0, 11, 9],
+      ['scale', 0, AUTOTUNE_SCALES.length - 1, 2],
+      ['speed', 0, 400, 0],
+      ['amount', 0, 1, 1],
+    ]);
     expect(createEffect('autotune', SR)).toBeInstanceOf(AutotuneUnit);
     // Las opciones de «Escala» son los mismos nombres que la tonalidad del proyecto.
     expect(EFFECT_PARAMS.autotune[1]!.options).toEqual([...AUTOTUNE_SCALES]);
@@ -190,20 +201,33 @@ describe('Orbit Autotune — corrección', () => {
     expect(Math.abs(10 * Math.log10(eo / ei))).toBeLessThan(1.5);
   });
 
-  it('latencia baja: la salida arranca a menos de 20 ms', () => {
+  // v3.20: este test pedía < 20 ms porque el desplazador de dos cabezas de la
+  // v3.19 tenía latencia VARIABLE (16 muestras + menos de un periodo). En la
+  // v2 la latencia es FIJA a propósito (es lo que deja alinear la toma impresa
+  // restando `latency`) y depende del modo: Directo, el de fábrica y el que
+  // sigue a la v3.19, son 5 ms en voz Media; Calidad (TD-PSOLA, conserva
+  // formantes) necesita un periodo del tono más grave del rango, 13,2 ms. Lo
+  // que se exige es que la salida arranque justo en `latency` y que las dos
+  // sigan por debajo de los 20 ms de antes.
+  it('latencia fija: la salida arranca en `latency` (Directo 5 ms, Calidad 13,2 ms en voz Media)', () => {
     const input = new Float32Array(SR / 4);
     const tone = voice(0.25, () => 220);
     input.set(tone);
-    const out = run(unit({ root: LA, scale: MENOR, speed: 0 }), input);
-    let first = -1;
-    for (let i = 0; i < out.length; i++) {
-      if (Math.abs(out[i]!) > 0.01) {
-        first = i;
-        break;
+    for (const mode of [1, 0]) {
+      const u = unit({ root: LA, scale: MENOR, speed: 0, mode });
+      const out = run(u, input);
+      let first = -1;
+      for (let i = 0; i < out.length; i++) {
+        if (Math.abs(out[i]!) > 0.01) {
+          first = i;
+          break;
+        }
       }
+      expect(first).toBeGreaterThanOrEqual(u.latency);
+      expect(first - u.latency).toBeLessThan(SR / 1000);
+      expect(u.latency / SR).toBeLessThan(0.02);
     }
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(first / SR).toBeLessThan(0.02);
+    expect(unit({}).latency / SR).toBeLessThanOrEqual(0.005);
   });
 });
 

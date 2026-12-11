@@ -23,6 +23,16 @@ export interface EffectUnit {
     scL: Float32Array | null,
     scR: Float32Array | null,
   ): void;
+  /** Retardo que mete el efecto, en muestras. Constante mientras no cambien los params. */
+  readonly latency?: number;
+  /** Notas MIDI objetivo (modo MIDI): flags[0..127] = 1 si suena. Sin alocar. */
+  setTargetNotes?(flags: Uint8Array): void;
+  /**
+   * Historial de tono desde la última llamada, en `out` (preasignado por quien
+   * llama), de 4 en 4: [midiEntrada, midiObjetivo, midiSalida, sonoro(0|1)].
+   * Devuelve cuántos puntos escribió (≤ out.length/4). Sin voz: midi = NaN.
+   */
+  readPitch?(out: Float32Array): number;
 }
 
 const dbToLin = (db: number) => Math.pow(10, db / 20);

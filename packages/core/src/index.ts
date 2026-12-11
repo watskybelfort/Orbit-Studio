@@ -16,6 +16,7 @@ export * from './model/keymap-automap';
 export * from './model/input-routing';
 export * from './model/lyrics';
 export * from './model/vocal-tune';
+export * from './model/autotune-presets';
 export * from './model/printed-take';
 export * from './model/channel-drop';
 export * from './model/groups';

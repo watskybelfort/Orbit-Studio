@@ -1,0 +1,644 @@
+/**
+ * Orbit Autotune v2 (dsp/autotune.ts + dsp/autotune-detector.ts): las pruebas
+ * del contrato de docs/AUTOTUNE.md §4 para el DSP.
+ *
+ * El tono de SALIDA se mide con una autocorrelación independiente del detector
+ * del efecto, y las formantes con la envolvente espectral (amplitudes de los
+ * armónicos unidas con rectas e integradas en frecuencia; ver
+ * `envelopeCentroid`). Las voces son sintéticas pero de fuente-filtro: un tren
+ * glotal moldeado por las tres formantes de una /a/, así que al cambiar el
+ * tono de la ENTRADA las formantes se quedan donde están, como en una voz.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { AUTOTUNE_SCALES, EFFECT_PARAMS } from '@orbit/core';
+import { createEffect, type EffectUnit } from '../src/dsp/effects';
+import { AutotuneUnit } from '../src/dsp/autotune';
+import {
+  BLOCK,
+  SR,
+  cents,
+  energyDb,
+  envelope,
+  envelopeCentroid,
+  hzOf,
+  measureHz,
+  run,
+  unit,
+  voice,
+  vowel,
+} from './autotune-helpers';
+
+const LA = 9;
+const MENOR = AUTOTUNE_SCALES.indexOf('Menor natural');
+const CROMATICA = AUTOTUNE_SCALES.indexOf('Cromática');
+
+/** Los dos modos: 0 = Calidad (TD-PSOLA), 1 = Directo (dos cabezas). */
+const MODES: [string, number][] = [
+  ['Calidad', 0],
+  ['Directo', 1],
+];
+
+const midiOf = (hz: number): number => 69 + 12 * Math.log2(hz / 440);
+const sd = (a: number[]): number => {
+  const m = a.reduce((p, c) => p + c, 0) / a.length;
+  return Math.sqrt(a.reduce((p, c) => p + (c - m) ** 2, 0) / a.length);
+};
+
+/** Pista de tono de la salida: una medida cada `step` muestras. */
+function track(x: Float32Array, from: number, to: number, step: number, len: number, lo = 60, hi = 1000): number[] {
+  const out: number[] = [];
+  for (let at = from; at + len + 1000 < to; at += step) out.push(measureHz(x, at, len, lo, hi));
+  return out;
+}
+
+/**
+ * Pico de la segunda diferencia dividido por su RMS: un clic (una
+ * discontinuidad) dispara el pico sin mover el RMS. Se compara con el de la
+ * propia entrada, que ya tiene sus saltos de nota.
+ */
+function clickScore(x: Float32Array, from: number, to: number): number {
+  let max = 0;
+  let sum = 0;
+  for (let i = from + 2; i < to; i++) {
+    const d = x[i]! - 2 * x[i - 1]! + x[i - 2]!;
+    max = Math.max(max, Math.abs(d));
+    sum += d * d;
+  }
+  return max / Math.sqrt(sum / (to - from - 2));
+}
+
+function whiteNoise(n: number, amp: number, seed0 = 7): Float32Array {
+  let seed = seed0;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    out[i] = amp * ((seed / 4294967296) * 2 - 1);
+  }
+  return out;
+}
+
+/** Voz «de verdad»: jitter de periodo, shimmer y aire (ruido) encima. */
+function breathyVoice(seconds: number, hz: number, breath: number): Float32Array {
+  const n = Math.round(seconds * SR);
+  const out = new Float32Array(n);
+  let seed = 11;
+  const rnd = (): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed / 4294967296) * 2 - 1;
+  };
+  let phase = 0;
+  let jit = 0;
+  let amp = 1;
+  let lp = 0;
+  for (let i = 0; i < n; i++) {
+    const f0 = hz * (1 + jit);
+    const prev = phase;
+    phase += (2 * Math.PI * f0) / SR;
+    if (Math.floor(phase / (2 * Math.PI)) !== Math.floor(prev / (2 * Math.PI))) {
+      jit = 0.006 * rnd();
+      amp = 1 + 0.05 * rnd();
+    }
+    let v = 0;
+    for (let k = 1; k * f0 < 5000; k++) v += (envelope(k * f0) * Math.sin(k * phase)) / k;
+    lp += 0.3 * (rnd() - lp);
+    out[i] = 0.075 * amp * v + breath * lp;
+  }
+  return out;
+}
+
+/** Recoge todos los puntos de `readPitch` mientras procesa. */
+function runWithPitch(u: AutotuneUnit, input: Float32Array): { out: Float32Array; points: number[][] } {
+  const buf = new Float32Array(64 * 4);
+  const points: number[][] = [];
+  const out = run(u, input, () => {
+    const k = u.readPitch(buf);
+    for (let j = 0; j < k; j++) points.push([buf[4 * j]!, buf[4 * j + 1]!, buf[4 * j + 2]!, buf[4 * j + 3]!]);
+  });
+  return { out, points };
+}
+
+describe('Orbit Autotune v2 — parámetros (§2.3) y extensión de EffectUnit (§2.4)', () => {
+  it('la tabla de parámetros es la del contrato, con los cuatro de la v3.19 intactos', () => {
+    const specs = EFFECT_PARAMS.autotune;
+    const table = specs.map((p) => [p.key, p.min, p.max, p.default]);
+    expect(table).toEqual([
+      ['root', 0, 11, 9],
+      ['scale', 0, AUTOTUNE_SCALES.length - 1, 2],
+      ['speed', 0, 400, 0],
+      ['amount', 0, 1, 1],
+      ['humanize', 0, 1, 0],
+      ['flex', 0, 1, 0],
+      ['vibrato', 0, 1, 1],
+      ['vibDepth', 0, 100, 0],
+      ['vibRate', 3, 8, 5.5],
+      ['transpose', -24, 24, 0],
+      ['formant', -12, 12, 0],
+      ['preserve', 0, 1, 1],
+      ['noteMask', 0, 4095, 0],
+      ['range', 0, 3, 1],
+      ['tracking', 0, 1, 0.5],
+      ['midi', 0, 1, 0],
+      ['mode', 0, 1, 1],
+    ]);
+    // Cada selector tiene una opción por valor.
+    for (const p of specs) if (p.options) expect(p.options.length).toBe(p.max - p.min + 1);
+  });
+
+  it('la fábrica da un autotune con latency, setTargetNotes y readPitch', () => {
+    const fx: EffectUnit = createEffect('autotune', SR);
+    expect(fx).toBeInstanceOf(AutotuneUnit);
+    expect(typeof fx.latency).toBe('number');
+    expect(typeof fx.setTargetNotes).toBe('function');
+    expect(typeof fx.readPitch).toBe('function');
+  });
+
+  it('latencia por rango a 48 kHz: Calidad = 1 periodo del tono más grave + 32; Directo = 4-6 ms', () => {
+    expect([0, 1, 2, 3].map((range) => unit({ mode: 0, range }).latency)).toEqual([469, 632, 905, 992]);
+    expect([0, 1, 2, 3].map((range) => unit({ mode: 1, range }).latency)).toEqual([192, 240, 288, 288]);
+    // Directo es el defecto (un .orbit de la v3.19 no trae `mode`).
+    expect(unit({}).latency).toBe(240);
+    // A 44,1 kHz escala con la frecuencia de muestreo.
+    const u = new AutotuneUnit(44100);
+    u.setParams({ range: 1, mode: 0 });
+    expect(u.latency).toBe(Math.ceil(44100 / 80) + 32);
+    u.setParams({ range: 1, mode: 1 });
+    expect(u.latency).toBe(Math.round(0.005 * 44100));
+  });
+});
+
+describe.each(MODES)('Orbit Autotune v2 [%s] — afinación', (_modo, mode) => {
+  it('error de tono de salida < 5 cents en vocales de 80 a 800 Hz (desafinadas +30 y −40 cents)', () => {
+    let worst = 0;
+    for (const f of [82.41, 110, 155.56, 233.08, 349.23, 523.25, 783.99]) {
+      for (const off of [30, -40]) {
+        const fin = f * Math.pow(2, off / 1200);
+        const out = run(unit({ mode, root: 0, scale: CROMATICA, speed: 0 }), vowel(1, () => fin));
+        const err = Math.abs(cents(measureHz(out, SR / 2, 8192), f));
+        worst = Math.max(worst, err);
+      }
+    }
+    // Medido: 0,02 cents. Con velocidad 0 la separación de las marcas de
+    // síntesis ES el periodo de la nota: el error del detector no llega.
+    expect(worst).toBeLessThan(5);
+  });
+
+  it('la escala manda: 240 Hz en Do mayor va al Si (246,9 Hz)', () => {
+    const MAYOR = AUTOTUNE_SCALES.indexOf('Mayor');
+    const out = run(unit({ mode, root: 0, scale: MAYOR, speed: 0 }), vowel(1, () => 240));
+    expect(Math.abs(cents(measureHz(out, SR / 2, 4096), 246.94))).toBeLessThan(5);
+  });
+
+  it('una vocal sostenida corregida no ondula: ni el tono ni el nivel', () => {
+    const input = vowel(2, () => 225);
+    const out = run(unit({ mode, root: LA, scale: MENOR, speed: 0 }), input);
+    const tr = track(out, SR / 2, 2 * SR, 2400, 2048).map((h) => cents(h, 220));
+    // Medido: desviación típica 0,004 cents.
+    expect(sd(tr)).toBeLessThan(0.5);
+    for (const c of tr) expect(Math.abs(c)).toBeLessThan(2);
+    // Nivel en ventanas de 4 periodos de la salida: plano.
+    const win = Math.round((4 * SR) / 220);
+    const lv: number[] = [];
+    for (let at = SR / 2; at + win <= 2 * SR; at += win) lv.push(energyDb(out, at, at + win));
+    expect(sd(lv)).toBeLessThan(0.1);
+    expect(Math.abs(energyDb(out, SR / 2, 2 * SR) - energyDb(input, SR / 2, 2 * SR))).toBeLessThan(0.5);
+  });
+
+  it('una nota ya afinada sale idéntica a la entrada retrasada `latency` (los granos suman 1)', () => {
+    const input = vowel(1, () => 220);
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0 });
+    const out = run(u, input);
+    let err = 0;
+    let ref = 0;
+    for (let i = SR / 2; i < SR; i++) {
+      err += (out[i]! - input[i - u.latency]!) ** 2;
+      ref += input[i - u.latency]! ** 2;
+    }
+    // Medido: −35,8 dB de residuo.
+    expect(10 * Math.log10(err / ref)).toBeLessThan(-30);
+  });
+
+  it('saltos de nota duros (trap): cada nota llega exacta y sin clics', () => {
+    const notes = [225, 262, 192, 300, 330, 250];
+    const input = vowel(1.8, (t) => notes[Math.min(5, Math.floor(t / 0.3))]!);
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0 });
+    const out = run(u, input);
+    const expected = [220, 261.63, 196, 293.66, 329.63, 246.94];
+    for (let k = 0; k < notes.length; k++) {
+      // Mitad de cada nota en la salida (la entrada + latencia).
+      const at = Math.round((k * 0.3 + 0.12) * SR) + u.latency;
+      expect(Math.abs(cents(measureHz(out, at, 2048), expected[k]!))).toBeLessThan(3);
+    }
+    // Medido: 17,3 frente a 17,1 de la propia entrada.
+    expect(clickScore(out, 2000, input.length)).toBeLessThan(clickScore(input, 2000, input.length) * 1.3);
+  });
+
+  it('el ataque de una nota tras silencio sale afinado desde los primeros 10 ms', () => {
+    const input = new Float32Array(SR);
+    input.set(vowel(0.6, () => 225), SR / 4);
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0 });
+    const out = run(u, input);
+    const at = SR / 4 + u.latency + Math.round(0.01 * SR);
+    expect(Math.abs(cents(measureHz(out, at, 900), 220))).toBeLessThan(5);
+    expect(clickScore(out, 1000, SR)).toBeLessThan(clickScore(input, 1000, SR) * 1.3);
+  });
+
+  it('voz grave con el 2.º armónico más fuerte que el fundamental: sin errores de octava', () => {
+    const f = 70;
+    const input = new Float32Array(SR);
+    let ph = 0;
+    for (let i = 0; i < SR; i++) {
+      ph += (2 * Math.PI * f) / SR;
+      input[i] = 0.3 * (0.25 * Math.sin(ph) + Math.sin(2 * ph) + 0.5 * Math.sin(3 * ph) + 0.3 * Math.sin(4 * ph));
+    }
+    for (const range of [2, 1, 3]) {
+      if (f < [110, 80, 55, 50][range]!) continue;
+      const { points } = runWithPitch(unit({ mode, root: 0, scale: CROMATICA, range }), input);
+      const voiced = points.filter((p) => p[3] === 1);
+      expect(voiced.length).toBeGreaterThan(200);
+      for (const p of voiced) expect(Math.abs(p[0]! - midiOf(f))).toBeLessThan(0.5);
+    }
+  });
+
+  it('voz grave con aire y jitter: no tartamudea entre voz y no-voz', () => {
+    for (const hz of [82, 110]) {
+      const { points } = runWithPitch(unit({ mode, root: LA, scale: MENOR }), breathyVoice(1.5, hz, 0.03));
+      const after = points.slice(100);
+      const unvoiced = after.filter((p) => p[3] !== 1).length;
+      expect(unvoiced).toBe(0);
+    }
+  });
+
+  it('la velocidad lenta deja el principio de la nota sin corregir del todo', () => {
+    const lenta = run(unit({ mode, root: LA, scale: MENOR, speed: 300 }), vowel(1, () => 225));
+    const dura = run(unit({ mode, root: LA, scale: MENOR, speed: 0 }), vowel(1, () => 225));
+    const at = Math.round(0.08 * SR) + unit({ mode }).latency;
+    expect(Math.abs(cents(measureHz(dura, at, 2048), 220))).toBeLessThan(Math.abs(cents(measureHz(lenta, at, 2048), 220)));
+  });
+});
+
+// Las formantes solo se exigen en Calidad: Directo es un desplazador de dos
+// cabezas que las arrastra con el tono, como la v3.19 (ahí `formant` y
+// `preserve` no aplican; el último test lo fija).
+describe('Orbit Autotune v2 [Calidad] — formantes', () => {
+  const mode = 0;
+  it('con preserve=1 la envolvente se queda (< 3 %) al desplazar ±4 st; con preserve=0 se va', () => {
+    for (const base of [150, 220, 300]) {
+      for (const st of [-4, 4]) {
+        const input = vowel(1, () => base);
+        const fo = base * Math.pow(2, st / 12);
+        const ci = envelopeCentroid(input, SR / 2 - 4096, base);
+        const keep = run(unit({ mode, root: 0, scale: CROMATICA, amount: 0, transpose: st, preserve: 1 }), input);
+        const drag = run(unit({ mode, root: 0, scale: CROMATICA, amount: 0, transpose: st, preserve: 0 }), input);
+        // Las dos suben/bajan el tono igual…
+        expect(Math.abs(cents(measureHz(keep, SR / 2, 4096), fo))).toBeLessThan(5);
+        expect(Math.abs(cents(measureHz(drag, SR / 2, 4096), fo))).toBeLessThan(5);
+        // …pero solo una conserva la voz. Medido: ≤ 1,7 % frente a 15-20 %.
+        const moveKeep = Math.abs(envelopeCentroid(keep, SR / 2 - 4096, fo) / ci - 1);
+        const moveDrag = Math.abs(envelopeCentroid(drag, SR / 2 - 4096, fo) / ci - 1);
+        expect(moveKeep).toBeLessThan(0.03);
+        expect(moveDrag).toBeGreaterThan(0.1);
+      }
+    }
+  });
+
+  it('`formant` mueve la envolvente sin tocar el tono', () => {
+    const input = vowel(1, () => 220);
+    const ci = envelopeCentroid(input, SR / 2 - 4096, 220);
+    for (const st of [-4, 4]) {
+      const out = run(unit({ mode, root: LA, scale: MENOR, formant: st }), input);
+      expect(Math.abs(cents(measureHz(out, SR / 2, 4096), 220))).toBeLessThan(3);
+      const move = envelopeCentroid(out, SR / 2 - 4096, 220) / ci - 1;
+      expect(Math.sign(move)).toBe(Math.sign(st));
+      expect(Math.abs(move)).toBeGreaterThan(0.08);
+    }
+  });
+
+  it('el nivel aguanta en transposiciones grandes y con formante (±1 dB de media)', () => {
+    const cases: [number, number, number][] = [
+      [-12, 0, 1],
+      [12, 0, 1],
+      [5, 0, 1],
+      [0, -6, 1],
+      [0, 6, 1],
+      [12, 0, 0],
+    ];
+    const BASES = [120, 165, 220, 290];
+    const inputs = new Map(BASES.map((b) => [b, vowel(0.6, () => b)]));
+    for (const [transpose, formant, preserve] of cases) {
+      let acc = 0;
+      for (const base of BASES) {
+        const input = inputs.get(base)!;
+        const out = run(unit({ mode, root: 0, scale: CROMATICA, amount: 0, transpose, formant, preserve }), input);
+        acc += (energyDb(out, SR / 4, input.length) - energyDb(input, SR / 4, input.length)) / 4;
+      }
+      expect(Math.abs(acc)).toBeLessThan(1.2);
+    }
+  });
+});
+
+describe('Orbit Autotune v2 [Directo] — formantes y nivel', () => {
+  it('arrastra las formantes con el tono y `formant`/`preserve` no hacen nada', () => {
+    const input = vowel(1, () => 220);
+    const ci = envelopeCentroid(input, SR / 2 - 4096, 220);
+    const out = run(unit({ mode: 1, root: 0, scale: CROMATICA, amount: 0, transpose: 4 }), input);
+    const fo = 220 * Math.pow(2, 4 / 12);
+    expect(Math.abs(cents(measureHz(out, SR / 2, 4096), fo))).toBeLessThan(5);
+    // Medido: +17 % (la v3.19 hacía lo mismo).
+    expect(envelopeCentroid(out, SR / 2 - 4096, fo) / ci - 1).toBeGreaterThan(0.1);
+    const same = run(unit({ mode: 1, root: 0, scale: CROMATICA, amount: 0, transpose: 4, formant: 5, preserve: 0 }), input);
+    let diff = 0;
+    for (let i = 0; i < out.length; i++) diff = Math.max(diff, Math.abs(out[i]! - same[i]!));
+    expect(diff).toBe(0);
+  });
+
+  it('el nivel aguanta en transposiciones grandes (±0,5 dB)', () => {
+    for (const transpose of [-12, -5, 5, 12]) {
+      const input = vowel(0.6, () => 220);
+      const out = run(unit({ mode: 1, root: 0, scale: CROMATICA, amount: 0, transpose }), input);
+      expect(Math.abs(energyDb(out, SR / 4, input.length) - energyDb(input, SR / 4, input.length))).toBeLessThan(0.5);
+    }
+  });
+});
+
+describe.each(MODES)('Orbit Autotune v2 [%s] — carácter', (_modo, mode) => {
+  it('transpose: suma después de elegir la nota', () => {
+    for (const st of [7, 12, -12]) {
+      const out = run(unit({ mode, root: LA, scale: MENOR, speed: 0, transpose: st }), vowel(1, () => 225));
+      expect(Math.abs(cents(measureHz(out, SR / 2, 4096), 220 * Math.pow(2, st / 12)))).toBeLessThan(5);
+    }
+  });
+
+  it('noteMask (relativo a la tónica) manda sobre la escala', () => {
+    // Do como tónica, solo el Mi (bit 4): 300 Hz no va al Re, va al Mi.
+    const out = run(unit({ mode, root: 0, scale: CROMATICA, speed: 0, noteMask: 1 << 4 }), vowel(1, () => 300));
+    expect(Math.abs(cents(measureHz(out, SR / 2, 4096), 329.63))).toBeLessThan(5);
+    // La misma máscara con tónica Re es el Fa#.
+    const out2 = run(unit({ mode, root: 2, scale: CROMATICA, speed: 0, noteMask: 1 << 4 }), vowel(1, () => 340));
+    expect(Math.abs(cents(measureHz(out2, SR / 2, 4096), 369.99))).toBeLessThan(5);
+  });
+
+  it('flex deja pasar las desviaciones pequeñas y corrige las grandes', () => {
+    const near = 220 * Math.pow(2, 30 / 1200);
+    const far = 220 * Math.pow(2, 80 / 1200);
+    const flex = { root: LA, scale: MENOR, speed: 0, flex: 0.5 };
+    const a = run(unit(flex), vowel(1, () => near));
+    expect(Math.abs(cents(measureHz(a, SR / 2, 4096), near))).toBeLessThan(3);
+    const b = run(unit(flex), vowel(1, () => far));
+    expect(Math.abs(cents(measureHz(b, SR / 2, 4096), 220))).toBeLessThan(3);
+    // Sin flex, la cercana también se corrige.
+    const c = run(unit({ mode, ...flex, flex: 0 }), vowel(1, () => near));
+    expect(Math.abs(cents(measureHz(c, SR / 2, 4096), 220))).toBeLessThan(3);
+  });
+
+  it('humanize deja respirar las notas sostenidas; vibrato=0 las endereza', () => {
+    const input = vowel(2, (t) => 220 * Math.pow(2, (0.3 * Math.sin(2 * Math.PI * 5.5 * t)) / 12));
+    // Pista cada 7 ms (no múltiplo del periodo del vibrato) sobre la parte sostenida.
+    const depth = (params: Record<string, number>): number => {
+      const out = run(unit({ mode, root: LA, scale: MENOR, ...params }), input);
+      return sd(track(out, SR, 2 * SR, 336, 1024, 150, 330).map((h) => cents(h, 220)));
+    };
+    const entrada = sd(track(input, SR, 2 * SR, 336, 1024, 150, 330).map((h) => cents(h, 220)));
+    // Medido (sd del tono en cents): entrada 20,7 · duro 1,4 · duro+humanize 20,2
+    // · 60 ms 18,9 · 60 ms + humanize + vibrato 0 → 2,7.
+    const duro = depth({ speed: 0 });
+    const humano = depth({ speed: 0, humanize: 1 });
+    expect(duro).toBeLessThan(0.2 * entrada);
+    expect(humano).toBeGreaterThan(0.7 * entrada);
+    // Con vibrato = 1 (defecto) a 60 ms el vibrato pasa: el significado de la v3.19.
+    expect(depth({ speed: 60 })).toBeGreaterThan(0.7 * entrada);
+    expect(depth({ speed: 60, humanize: 0.6, vibrato: 0 })).toBeLessThan(0.25 * entrada);
+  });
+
+  it('vibDepth añade un vibrato a la velocidad pedida', () => {
+    const out = run(unit({ mode, root: LA, scale: MENOR, speed: 0, vibDepth: 40, vibRate: 5 }), vowel(2, () => 225));
+    const tr = track(out, SR, 2 * SR, 240, 1024, 150, 330).map((h) => cents(h, 220));
+    expect(sd(tr)).toBeGreaterThan(15);
+    expect(Math.max(...tr)).toBeLessThan(60);
+    expect(Math.min(...tr)).toBeGreaterThan(-60);
+  });
+
+  it('Cantidad 0 deja el tono como entra', () => {
+    const out = run(unit({ mode, root: LA, scale: MENOR, speed: 0, amount: 0 }), vowel(1, () => 225));
+    expect(Math.abs(cents(measureHz(out, SR / 2, 4096), 225))).toBeLessThan(3);
+  });
+});
+
+describe.each(MODES)('Orbit Autotune v2 [%s] — modo MIDI', (_modo, mode) => {
+  it('las notas MIDI mandan sobre la escala (y transpose va encima)', () => {
+    const flags = new Uint8Array(128);
+    flags[59] = 1; // Si3, 246,94 Hz: en La menor 225 Hz iría al La.
+    flags[71] = 1;
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0, midi: 1 });
+    u.setTargetNotes(flags);
+    const out = run(u, vowel(1, () => 225));
+    expect(Math.abs(cents(measureHz(out, SR / 2, 4096), 246.94))).toBeLessThan(5);
+
+    const t = unit({ mode, root: LA, scale: MENOR, speed: 0, midi: 1, transpose: 12 });
+    t.setTargetNotes(flags);
+    const outT = run(t, vowel(1, () => 225));
+    expect(Math.abs(cents(measureHz(outT, SR / 2, 4096), 493.88))).toBeLessThan(5);
+  });
+
+  it('sin notas sonando cae a la escala; con midi=0 las notas no cuentan', () => {
+    const empty = unit({ mode, root: LA, scale: MENOR, speed: 0, midi: 1 });
+    empty.setTargetNotes(new Uint8Array(128));
+    expect(Math.abs(cents(measureHz(run(empty, vowel(1, () => 225)), SR / 2, 4096), 220))).toBeLessThan(5);
+    const flags = new Uint8Array(128);
+    flags[59] = 1;
+    const off = unit({ mode, root: LA, scale: MENOR, speed: 0, midi: 0 });
+    off.setTargetNotes(flags);
+    expect(Math.abs(cents(measureHz(run(off, vowel(1, () => 225)), SR / 2, 4096), 220))).toBeLessThan(5);
+  });
+
+  it('una nota MIDI que cambia a mitad de frase arrastra la voz a la nueva', () => {
+    const flags = new Uint8Array(128);
+    flags[57] = 1;
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0, midi: 1 });
+    u.setTargetNotes(flags);
+    const input = vowel(1.2, () => 225);
+    const out = run(u, input, (at) => {
+      if (at === 128 * 230) {
+        flags[57] = 0;
+        flags[60] = 1; // Do4
+        u.setTargetNotes(flags);
+      }
+    });
+    expect(Math.abs(cents(measureHz(out, Math.round(0.4 * SR), 2048), 220))).toBeLessThan(5);
+    expect(Math.abs(cents(measureHz(out, Math.round(0.95 * SR), 2048), 261.63))).toBeLessThan(5);
+  });
+});
+
+describe.each(MODES)('Orbit Autotune v2 [%s] — lo que no es voz y la latencia', (_modo, mode) => {
+  it('latencia medida == latency en los cuatro rangos (ruido: correlación exacta)', () => {
+    const noise = whiteNoise(SR, 0.2);
+    for (const range of [0, 1, 2, 3]) {
+      const u = unit({ mode, range });
+      const out = run(u, noise);
+      let best = -1;
+      let bestV = -Infinity;
+      for (let lag = 0; lag < 2500; lag++) {
+        let s = 0;
+        for (let i = SR / 2; i < SR / 2 + 1500; i++) s += out[i]! * noise[i - lag]!;
+        if (s > bestV) {
+          bestV = s;
+          best = lag;
+        }
+      }
+      expect(best).toBe(u.latency);
+      // Y no solo el pico: es la entrada retrasada, muestra a muestra.
+      let diff = 0;
+      for (let i = SR / 2; i < SR; i++) diff = Math.max(diff, Math.abs(out[i]! - noise[i - u.latency]!));
+      expect(diff).toBe(0);
+    }
+  });
+
+  it('un impulso sale retrasado exactamente `latency` muestras', () => {
+    const input = new Float32Array(SR / 2);
+    input[1000] = 0.8;
+    const u = unit({ mode });
+    const out = run(u, input);
+    let peak = 0;
+    for (let i = 0; i < out.length; i++) if (Math.abs(out[i]!) > Math.abs(out[peak]!)) peak = i;
+    expect(peak - 1000).toBe(u.latency);
+  });
+
+  it('una «s» entre dos vocales pasa intacta (con su nivel) y no hay clics en los cambios', () => {
+    const input = new Float32Array(Math.round(1.5 * SR));
+    input.set(vowel(0.5, () => 225), 0);
+    input.set(whiteNoise(SR / 4, 0.08, 3), SR / 2);
+    input.set(vowel(0.5, () => 192), Math.round(0.75 * SR));
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0 });
+    const out = run(u, input);
+    const from = SR / 2 + 1200;
+    const to = Math.round(0.75 * SR) - 1200;
+    expect(Math.abs(energyDb(out, from + u.latency, to + u.latency) - energyDb(input, from, to))).toBeLessThan(0.3);
+    expect(clickScore(out, 2000, input.length)).toBeLessThan(clickScore(input, 2000, input.length) * 1.3);
+    // Y la segunda vocal sale afinada (192 → Sol, 196 Hz).
+    expect(Math.abs(cents(measureHz(out, Math.round(1.05 * SR) + u.latency, 2048), 196))).toBeLessThan(5);
+  });
+});
+
+describe.each(MODES)('Orbit Autotune v2 [%s] — readPitch', (_modo, mode) => {
+  it('devuelve puntos coherentes: entrada, objetivo y salida', () => {
+    const input = new Float32Array(Math.round(1.2 * SR));
+    input.set(vowel(0.8, () => 225), SR / 5);
+    const { points } = runWithPitch(unit({ mode, root: LA, scale: MENOR, speed: 0, transpose: 0 }), input);
+    // Una detección cada ~2,5 ms.
+    expect(points.length).toBeGreaterThan(400);
+    const voiced = points.filter((p) => p[3] === 1);
+    const silent = points.filter((p) => p[3] === 0);
+    expect(voiced.length).toBeGreaterThan(250);
+    expect(silent.length).toBeGreaterThan(50);
+    for (const p of silent) {
+      expect(Number.isNaN(p[0]!)).toBe(true);
+      expect(Number.isNaN(p[1]!)).toBe(true);
+      expect(Number.isNaN(p[2]!)).toBe(true);
+    }
+    // Los dos bordes (la vocal empieza y acaba en seco) se miran con una
+    // ventana que ya mezcla silencio: ahí el tono medido se tuerce unas
+    // décimas, y lo que importa es la nota, que sigue siendo la misma.
+    for (const p of voiced.slice(2, -2)) {
+      expect(Math.abs(p[0]! - midiOf(225))).toBeLessThan(0.1);
+      expect(p[1]).toBe(57);
+      expect(Math.abs(p[2]! - 57)).toBeLessThan(0.01);
+    }
+  });
+
+  it('con transpose, objetivo y salida lo llevan; con un buffer pequeño lo demás queda para la siguiente', () => {
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0, transpose: 12 });
+    run(u, vowel(0.5, () => 225));
+    const small = new Float32Array(4 * 10);
+    expect(u.readPitch(small)).toBe(10);
+    const big = new Float32Array(4 * 1024);
+    const rest = u.readPitch(big);
+    expect(rest).toBeGreaterThan(100);
+    expect(u.readPitch(big)).toBe(0);
+    const last = rest - 1;
+    expect(big[4 * last + 1]).toBe(69);
+    expect(Math.abs(big[4 * last + 2]! - 69)).toBeLessThan(0.01);
+  });
+});
+
+describe.each(MODES)('Orbit Autotune v2 [%s] — hilo de audio', (_modo, mode) => {
+  it('process(), setParams(), setTargetNotes() y readPitch() no alocan arrays', () => {
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 20, humanize: 0.5, vibDepth: 30, formant: 2, midi: 1 });
+    const input = vowel(1, (t) => 180 + 120 * t);
+    const l = new Float32Array(BLOCK);
+    const r = new Float32Array(BLOCK);
+    const flags = new Uint8Array(128);
+    flags[57] = 1;
+    flags[64] = 1;
+    const pts = new Float32Array(64 * 4);
+    const params: Record<string, number> = { root: LA, scale: MENOR, speed: 20, humanize: 0.5, flex: 0.2, midi: 1 };
+    const RealF32 = globalThis.Float32Array;
+    const RealF64 = globalThis.Float64Array;
+    const RealU8 = globalThis.Uint8Array;
+    let created = 0;
+    class CountingF32 extends RealF32 {
+      constructor(...args: ConstructorParameters<typeof RealF32>) {
+        super(...args);
+        created++;
+      }
+    }
+    class CountingF64 extends RealF64 {
+      constructor(...args: ConstructorParameters<typeof RealF64>) {
+        super(...args);
+        created++;
+      }
+    }
+    class CountingU8 extends RealU8 {
+      constructor(...args: ConstructorParameters<typeof RealU8>) {
+        super(...args);
+        created++;
+      }
+    }
+    globalThis.Float32Array = CountingF32 as unknown as Float32ArrayConstructor;
+    globalThis.Float64Array = CountingF64 as unknown as Float64ArrayConstructor;
+    globalThis.Uint8Array = CountingU8 as unknown as Uint8ArrayConstructor;
+    try {
+      for (let at = 0, b = 0; at + BLOCK <= input.length; at += BLOCK, b++) {
+        for (let i = 0; i < BLOCK; i++) {
+          l[i] = input[at + i]!;
+          r[i] = input[at + i]!;
+        }
+        if (b % 10 === 0) {
+          params['speed'] = 20 + (b % 30);
+          u.setParams(params);
+          u.setTargetNotes(flags);
+        }
+        u.process(l, r, BLOCK);
+        u.readPitch(pts);
+      }
+    } finally {
+      globalThis.Float32Array = RealF32;
+      globalThis.Float64Array = RealF64;
+      globalThis.Uint8Array = RealU8;
+    }
+    expect(created).toBe(0);
+    // Y el contador cuenta.
+    globalThis.Float32Array = CountingF32 as unknown as Float32ArrayConstructor;
+    try {
+      new Float32Array(1);
+    } finally {
+      globalThis.Float32Array = RealF32;
+    }
+    expect(created).toBe(1);
+  });
+
+  it('nada se sale de rango con entradas raras (silencio, DC, saturación, NaN no)', () => {
+    const u = unit({ mode, root: LA, scale: MENOR, speed: 0, transpose: 24, formant: -12, preserve: 0 });
+    const input = new Float32Array(SR);
+    for (let i = 0; i < SR; i++) input[i] = i < SR / 4 ? 0 : i < SR / 2 ? 0.5 : Math.sign(Math.sin((2 * Math.PI * 90 * i) / SR));
+    const out = run(u, input);
+    let peak = 0;
+    for (let i = 0; i < out.length; i++) peak = Number.isFinite(out[i]!) ? Math.max(peak, Math.abs(out[i]!)) : Infinity;
+    expect(peak).toBeLessThan(4);
+    // Un cambio de rango a mitad no rompe nada: la latencia nueva manda.
+    u.setParams({ range: 2, mode });
+    expect(u.latency).toBe(mode === 0 ? 905 : 288);
+    const out2 = run(u, voice(0.5, () => 100));
+    expect(out2.every((v) => Number.isFinite(v))).toBe(true);
+    expect(hzOf(57)).toBeCloseTo(220, 6);
+  });
+});

@@ -259,3 +259,20 @@ diciendo qué cambio de sonido cubre. Después `npm run golden:update` para verl
 como NUEVO y `--accept` para fijarlo. **Renombrar un fixture pierde su línea
 base**: el test lo detecta comparando las dos listas en las dos direcciones,
 pero conviene saberlo antes.
+
+## v3.20: Autotune v2 (diff aceptado)
+
+- **`fx-autotune-hard`** cambió en 30 medidas, todas de la banda > 6 kHz
+  (total +2,7 dB; ventana 6/8 +3,1 dB). El fixture no fija `mode`, así que
+  suena en **Directo** (el de fábrica, el mismo tipo de desplazador de dos
+  cabezas que la v3.19, ahora con retardo fijo y detector nuevo). Medido
+  contra la entrada: la «s» de ruido blanco de las ventanas 5-6 la apagaba el
+  viejo −2,55 dB y ahora pasa exacta (0,00 dB, retardo puro); en las ventanas
+  de vocal la banda alta solo tiene residuos 85-110 dB por debajo de la voz.
+  LUFS, peak y graves/medios quedan dentro de tolerancia.
+- **`fx-autotune-formant`** es nuevo: modo **Calidad** (TD-PSOLA), velocidad
+  50 ms, humanize 0,5, `noteMask` = solo la tónica (correcciones de −3 y
+  +2,3 st) y formante −2: fija la conservación de formantes y el desplazamiento
+  de formante, que el fixture duro no ejercita.
+- Las pruebas por medidas del DSP (error de tono, formantes, latencia, clics,
+  alocaciones) viven en `autotune-v1` y `autotune-v2`; ver `docs/AUTOTUNE.md`.

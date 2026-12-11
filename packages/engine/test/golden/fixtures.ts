@@ -727,7 +727,7 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
   // salto entre notas del portamento, que la «s» pasa limpia y la latencia.
   {
     name: 'fx-autotune-hard',
-    covers: 'v3.20: Autotune en tiempo real (YIN + grains síncronos) duro a La menor sobre una voz desafinada',
+    covers: 'v3.20: Autotune en tiempo real (v3.19: YIN + grains síncronos; v3.20: detector nuevo y modo Directo de fábrica) duro a La menor sobre una voz desafinada',
     tailSeconds: 0.25,
     samples: goldenVoiceSample,
     build() {
@@ -759,6 +759,53 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
         trackIndex: 1,
         slotIndex: 0,
         slot: fx('autotune', { root: 9, scale: 2, speed: 0, amount: 1 }),
+      });
+      return compileProject(project, { mode: 'song' });
+    },
+  },
+
+  // v3.20: Autotune v2 (TD-PSOLA) en su otro extremo, el NATURAL: velocidad
+  // 50 ms con humanize, y una corrección GRANDE porque solo vale la tónica
+  // (`noteMask` = La): 262 Hz baja 3 st al La y 192 Hz sube 2,3 st. Es donde
+  // un desplazador sin formantes se oye a ardilla/hueco; aquí fija que la
+  // envolvente se queda, el deslizamiento con `speed`/`humanize` y, con
+  // `formant` −2, el re-muestreo de los granos. En modo Calidad (TD-PSOLA):
+  // el Directo, el de fábrica, no conserva formantes; ese lo cubre
+  // `fx-autotune-hard`, que no fija `mode`.
+  {
+    name: 'fx-autotune-formant',
+    covers: 'v3.20: Autotune v2 en Calidad (TD-PSOLA) natural (50 ms + humanize), corrección grande a la tónica y formante −2 st',
+    tailSeconds: 0.25,
+    samples: goldenVoiceSample,
+    build() {
+      const { project } = base('fx-autotune-formant', 120);
+      const track = Object.values(project.playlistTracks).find(
+        (t) => t.arrangementId === project.activeArrangementId,
+      )!;
+      track.mixerTrack = 1;
+      applyCommand(project, {
+        type: 'registerSample',
+        sample: { id: 'golden-voice', name: 'golden-voice', path: 'qa:golden-voice', hash: 'golden-voice', duration: 2 },
+      });
+      applyCommand(project, {
+        type: 'addClips',
+        clips: [
+          {
+            id: buildId('clip'),
+            kind: 'audio',
+            playlistTrackId: track.id,
+            start: 0,
+            length: 4,
+            muted: false,
+            sampleId: 'golden-voice',
+          },
+        ],
+      });
+      applyCommand(project, {
+        type: 'setEffect',
+        trackIndex: 1,
+        slotIndex: 0,
+        slot: fx('autotune', { root: 9, scale: 2, noteMask: 1, speed: 50, humanize: 0.5, formant: -2, preserve: 1, mode: 0 }),
       });
       return compileProject(project, { mode: 'song' });
     },
