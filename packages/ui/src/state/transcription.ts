@@ -9,7 +9,7 @@
  * letra y correcciones.
  */
 
-import { autoLineBreaks, type Id, type Transcript } from '@orbit/core';
+import { autoLineBreaks, type Id, type Transcript, tr } from '@orbit/core';
 import { create } from 'zustand';
 import { store } from './app';
 import { decodeSampleAt, newAiJobId, toMono } from './ai-audio';
@@ -96,14 +96,14 @@ export function audioSamplesOfTrack(project: typeof store.project, trackId: Id):
 export async function transcribeSample(sampleId: Id): Promise<boolean> {
   const ai = globalThis.window?.orbit?.ai;
   if (!ai) {
-    setError(sampleId, 'Transcribir requiere la app de escritorio.');
+    setError(sampleId, tr('Transcribir requiere la app de escritorio.', 'Transcribing requires the desktop app.'));
     return false;
   }
   if (useTranscription.getState().jobs[sampleId]) return false;
   await loadAiLocal();
   const { whisperModel, language } = useAiLocal.getState();
   if (!isModelInstalled(whisperModel)) {
-    setError(sampleId, 'Falta descargar el modelo de transcripción (Ajustes → IA local).');
+    setError(sampleId, tr('Falta descargar el modelo de transcripción (Ajustes → IA local).', 'The transcription model hasn’t been downloaded (Settings → Local AI).'));
     return false;
   }
   const sample = store.project.samples[sampleId];
@@ -121,15 +121,15 @@ export async function transcribeSample(sampleId: Id): Promise<boolean> {
     // Otra sesión o el sample ya no está: la letra no tiene dónde ir.
     if (store.project.id !== projectId || store.historyEpoch !== epoch || !store.project.samples[sampleId]) return false;
     if (res.words.length === 0) {
-      setError(sampleId, 'No se oyó voz en ese audio.');
+      setError(sampleId, tr('No se oyó voz en ese audio.', 'No vocals were heard in that audio.'));
       return false;
     }
     const transcript = transcriptFromWords(sampleId, res);
-    const label = `Transcribir «${sample.name}»`;
+    const label = tr(`Transcribir «${sample.name}»`, `Transcribe “${sample.name}”`);
     store.dispatch({ type: 'setTranscript', sampleId, transcript }, { label });
     return true;
   } catch (err) {
-    setError(sampleId, cleanIpcError(err, 'No se pudo transcribir.'));
+    setError(sampleId, cleanIpcError(err, tr('No se pudo transcribir.', 'Couldn’t transcribe.')));
     return false;
   } finally {
     dropJob(sampleId);

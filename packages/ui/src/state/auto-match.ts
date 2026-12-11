@@ -27,6 +27,8 @@ import {
   type ClipPatch,
   type Command,
   type Project,
+  tr,
+  trCount,
 } from '@orbit/core';
 import type { KeyMode } from '@orbit/engine';
 import {
@@ -166,8 +168,8 @@ const STARTS_ON_ONE_SEC = 0.015;
  */
 const TRIM_TOLERANCE_SEC = 0.02;
 /** Etiqueta del paso de undo. */
-export const AUTO_MATCH_LABEL = 'Cuadrar al proyecto';
-export const ADOPT_LABEL = 'Adoptar tempo y tono del loop';
+export const AUTO_MATCH_LABEL = tr('Cuadrar al proyecto', 'Match to project');
+export const ADOPT_LABEL = tr('Adoptar tempo y tono del loop', 'Adopt the loop’s tempo and key');
 
 const MINOR_SCALE_HINTS = /menor|minor|d[oó]ric|dorian|frigi|phryg|e[oó]li|aeolian|blues|locri/i;
 
@@ -362,7 +364,10 @@ export function planAutoMatch(
     sourceBpm = chosen;
     if (Math.abs(chosen - measured) > 0.01) {
       reasons.push(
-        `Tempo: se lee a ${formatBpm(chosen)} en vez de ${formatBpm(measured)}; es la misma rejilla ${chosen > measured ? 'al doble' : 'a la mitad'} y estira menos.`,
+        tr(
+          `Tempo: se lee a ${formatBpm(chosen)} en vez de ${formatBpm(measured)}; es la misma rejilla ${chosen > measured ? 'al doble' : 'a la mitad'} y estira menos.`,
+          `Tempo: read as ${formatBpm(chosen)} instead of ${formatBpm(measured)}; same grid at ${chosen > measured ? 'double' : 'half'} speed, and it stretches less.`,
+        ),
       );
     }
     if (downbeatSec <= STARTS_ON_ONE_SEC && durationSec > 0) {
@@ -372,28 +377,46 @@ export function planAutoMatch(
         const agreement = Math.abs(exact - chosen) / chosen;
         if (agreement < WHOLE_BAR_AGREEMENT && !analysis.gridRefined) {
           sourceBpm = exact;
-          reasons.push(`El archivo dura ${bars} ${bars === 1 ? 'compás exacto' : 'compases exactos'}: el tempo se afina a ${num(exact, 2)}.`);
+          reasons.push(
+            tr(
+              `El archivo dura ${bars} ${bars === 1 ? 'compás exacto' : 'compases exactos'}: el tempo se afina a ${num(exact, 2)}.`,
+              `The file is exactly ${bars} ${bars === 1 ? 'bar' : 'bars'} long: tempo refined to ${num(exact, 2)}.`,
+            ),
+          );
         }
       }
     }
     if (!hasGrid(analysis)) {
-      reasons.push('Análisis antiguo sin rejilla: el tempo sale del BPM redondeado. Vuelve a analizar para cuadrar al milisegundo.');
+      reasons.push(
+        tr(
+          'Análisis antiguo sin rejilla: el tempo sale del BPM redondeado. Vuelve a analizar para cuadrar al milisegundo.',
+          'Old analysis without a grid: tempo comes from the rounded BPM. Analyze again to match to the millisecond.',
+        ),
+      );
     }
   } else {
-    reasons.push('Sin pulso medible: se deja a velocidad natural.');
+    reasons.push(tr('Sin pulso medible: se deja a velocidad natural.', 'No measurable beat: left at natural speed.'));
   }
   const stretchRatio = sourceBpm ? projectTempo / sourceBpm : 1;
   const stretch = sourceBpm !== null && Math.abs(stretchRatio - 1) > 1e-6;
   if (sourceBpm !== null) {
     reasons.push(
       stretch
-        ? `Tempo: el loop va a ${formatBpm(sourceBpm)} BPM; se estira ×${num(stretchRatio, 3)} para sonar a ${formatBpm(projectTempo)}.`
-        : `Tempo: el loop ya va a ${formatBpm(projectTempo)} BPM.`,
+        ? tr(
+            `Tempo: el loop va a ${formatBpm(sourceBpm)} BPM; se estira ×${num(stretchRatio, 3)} para sonar a ${formatBpm(projectTempo)}.`,
+            `Tempo: the loop runs at ${formatBpm(sourceBpm)} BPM; stretched ×${num(stretchRatio, 3)} to play at ${formatBpm(projectTempo)}.`,
+          )
+        : tr(`Tempo: el loop ya va a ${formatBpm(projectTempo)} BPM.`, `Tempo: the loop already runs at ${formatBpm(projectTempo)} BPM.`),
     );
   }
   const suggestAdopt = sourceBpm !== null && (stretchRatio < COMFORT_RATIO_MIN || stretchRatio > COMFORT_RATIO_MAX);
   if (suggestAdopt) {
-    reasons.push(`El estiramiento sale de 0,75–1,33 (×${num(stretchRatio, 2)}): quizá conviene adoptar el tempo del loop.`);
+    reasons.push(
+      tr(
+        `El estiramiento sale de 0,75–1,33 (×${num(stretchRatio, 2)}): quizá conviene adoptar el tempo del loop.`,
+        `The stretch falls outside 0.75–1.33 (×${num(stretchRatio, 2)}): consider adopting the loop’s tempo.`,
+      ),
+    );
   }
 
   // ── Tonalidad ──
@@ -406,37 +429,58 @@ export function planAutoMatch(
   let fromKey: MatchKey | null = null;
   let toKey: MatchKey | null = null;
   if (!tonal) {
-    reasons.push(resolvedKind === 'drums' ? 'Drums: no se transponen.' : 'Percusión: no se transpone.');
+    reasons.push(
+      resolvedKind === 'drums'
+        ? tr('Drums: no se transponen.', 'Drums: not transposed.')
+        : tr('Percusión: no se transpone.', 'Percussion: not transposed.'),
+    );
   } else if (!loopKey || (analysis.keyConfidence ?? 0) < CONFIDENCE_MEDIUM) {
     reasons.push(
       loopKey
-        ? `Tonalidad poco clara (confianza ${num(analysis.keyConfidence ?? 0, 2)}): el tono se deja como está.`
-        : 'Sin tonalidad medible: el tono se deja como está.',
+        ? tr(
+            `Tonalidad poco clara (confianza ${num(analysis.keyConfidence ?? 0, 2)}): el tono se deja como está.`,
+            `Unclear key (confidence ${num(analysis.keyConfidence ?? 0, 2)}): pitch left as is.`,
+          )
+        : tr('Sin tonalidad medible: el tono se deja como está.', 'No measurable key: pitch left as is.'),
     );
   } else {
     fromKey = loopKey;
     if (!projectKey) {
-      reasons.push(`El loop está en ${keyLabel(loopKey)}, pero el proyecto no tiene tonalidad: el tono se deja como está.`);
+      reasons.push(
+        tr(
+          `El loop está en ${keyLabel(loopKey)}, pero el proyecto no tiene tonalidad: el tono se deja como está.`,
+          `The loop is in ${keyLabel(loopKey)}, but the project has no key: pitch left as is.`,
+        ),
+      );
     } else {
       toKey = projectKey;
       const from = rootInMode(loopKey, projectKey.mode);
       semitones = shortestInterval(from, projectKey.root);
       if (loopKey.mode !== projectKey.mode) {
         reasons.push(
-          `Distinto modo: ${keyLabel(loopKey)} se lleva por su relativa (${keyLabel({ root: from, mode: projectKey.mode })}).`,
+          tr(
+            `Distinto modo: ${keyLabel(loopKey)} se lleva por su relativa (${keyLabel({ root: from, mode: projectKey.mode })}).`,
+            `Different mode: ${keyLabel(loopKey)} is moved via its relative (${keyLabel({ root: from, mode: projectKey.mode })}).`,
+          ),
         );
       }
       reasons.push(
         semitones === 0
-          ? `Tonalidad: el loop ya está en ${keyLabel(projectKey)}.`
-          : `Tonalidad: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${signed(semitones)} st (el camino más corto).`,
+          ? tr(`Tonalidad: el loop ya está en ${keyLabel(projectKey)}.`, `Key: the loop is already in ${keyLabel(projectKey)}.`)
+          : tr(
+              `Tonalidad: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${signed(semitones)} st (el camino más corto).`,
+              `Key: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${signed(semitones)} st (shortest path).`,
+            ),
       );
     }
     const cents = analysis.tuningCents ?? 0;
     if (Math.abs(cents) >= MIN_TUNING_CENTS) {
       tuningSemitones = round(-cents / 100, 2);
       reasons.push(
-        `Afinación: el loop está ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'alto' : 'bajo'}; se corrige ${signed(tuningSemitones, 2)} st.`,
+        tr(
+          `Afinación: el loop está ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'alto' : 'bajo'}; se corrige ${signed(tuningSemitones, 2)} st.`,
+          `Tuning: the loop is ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'sharp' : 'flat'}; corrected by ${signed(tuningSemitones, 2)} st.`,
+        ),
       );
     }
   }
@@ -445,18 +489,23 @@ export function planAutoMatch(
   // ── Compás ──
   const offsetBeats = sourceBpm ? (downbeatSec * sourceBpm) / 60 : 0;
   if (sourceBpm && downbeatSec > STARTS_ON_ONE_SEC) {
-    reasons.push(`El 1 del compás está a ${num(downbeatSec, 2)} s: la anacrusa queda por delante y el 1 cae en la barra.`);
+    reasons.push(
+      tr(
+        `El 1 del compás está a ${num(downbeatSec, 2)} s: la anacrusa queda por delante y el 1 cae en la barra.`,
+        `The downbeat is at ${num(downbeatSec, 2)} s: the pickup stays ahead and the 1 lands on the bar line.`,
+      ),
+    );
   } else if (sourceBpm) {
-    reasons.push('El archivo empieza en el 1: el clip arranca en la barra.');
+    reasons.push(tr('El archivo empieza en el 1: el clip arranca en la barra.', 'The file starts on the 1: the clip starts on the bar line.'));
   }
 
   // ── Nivel ──
   let gainDb = 0;
   const target = options.targetLufs ?? TARGET_LUFS[resolvedKind];
   if (options.autoGain === false) {
-    reasons.push('Ganancia automática desactivada.');
+    reasons.push(tr('Ganancia automática desactivada.', 'Auto gain turned off.'));
   } else if (analysis.lufs === undefined || analysis.lufs <= -60) {
-    reasons.push('Sin sonoridad medida: la ganancia no se toca.');
+    reasons.push(tr('Sin sonoridad medida: la ganancia no se toca.', 'No measured loudness: gain left untouched.'));
   } else {
     let wanted = target - analysis.lufs;
     wanted = Math.max(-MAX_AUTO_GAIN_DB, Math.min(MAX_AUTO_GAIN_DB, wanted));
@@ -467,8 +516,11 @@ export function planAutoMatch(
     if (Math.abs(gainDb) < 0.5) gainDb = 0;
     reasons.push(
       gainDb === 0
-        ? `Ganancia: el loop ya entra cerca de ${num(target, 0)} LUFS.`
-        : `Ganancia: el loop mide ${num(analysis.lufs, 1)} LUFS; ${signed(gainDb, 1)} dB para entrar a ${num(target, 0)} LUFS.`,
+        ? tr(`Ganancia: el loop ya entra cerca de ${num(target, 0)} LUFS.`, `Gain: the loop already sits near ${num(target, 0)} LUFS.`)
+        : tr(
+            `Ganancia: el loop mide ${num(analysis.lufs, 1)} LUFS; ${signed(gainDb, 1)} dB para entrar a ${num(target, 0)} LUFS.`,
+            `Gain: the loop measures ${num(analysis.lufs, 1)} LUFS; ${signed(gainDb, 1)} dB to land at ${num(target, 0)} LUFS.`,
+          ),
     );
   }
 
@@ -481,7 +533,7 @@ export function planAutoMatch(
     ? round(0.45 * tempoConf + 0.2 * gridConf + 0.2 * downConf + 0.15 * keyConf, 3)
     : round(0.5 * keyConf, 3);
   if (sourceBpm && confidence < CONFIDENCE_HIGH) {
-    reasons.push('Confianza baja: revisa el resultado a oído.');
+    reasons.push(tr('Confianza baja: revisa el resultado a oído.', 'Low confidence: check the result by ear.'));
   }
 
   const parts: string[] = [];
@@ -492,7 +544,7 @@ export function planAutoMatch(
     );
   }
   if (tuningSemitones !== 0) parts.push(`${signed(Math.round(tuningSemitones * 100))} cents`);
-  if (sourceBpm) parts.push('1 en el compás');
+  if (sourceBpm) parts.push(tr('1 en el compás', 'downbeat aligned'));
   if (gainDb !== 0) parts.push(`${signed(gainDb, 1)} dB`);
 
   return {
@@ -512,7 +564,7 @@ export function planAutoMatch(
     suggestAdopt,
     confidence,
     reasons,
-    summary: parts.length > 0 ? `Cuadrado: ${parts.join(' · ')}` : 'Nada que cuadrar',
+    summary: parts.length > 0 ? tr(`Cuadrado: ${parts.join(' · ')}`, `Matched: ${parts.join(' · ')}`) : tr('Nada que cuadrar', 'Nothing to match'),
   };
 }
 
@@ -649,18 +701,23 @@ export function planAdoptFromLoop(
   if (period !== null) {
     exactBpm = nearestOctaveBpm(60 / period, from);
     tempo = tempoToApply(exactBpm);
-    reasons.push(`Tempo: el proyecto pasa de ${formatBpm(from)} a ${formatBpm(tempo)} BPM.`);
+    reasons.push(
+      tr(
+        `Tempo: el proyecto pasa de ${formatBpm(from)} a ${formatBpm(tempo)} BPM.`,
+        `Tempo: the project goes from ${formatBpm(from)} to ${formatBpm(tempo)} BPM.`,
+      ),
+    );
   } else {
-    reasons.push('El loop no tiene pulso medible: el tempo no cambia.');
+    reasons.push(tr('El loop no tiene pulso medible: el tempo no cambia.', 'The loop has no measurable beat: tempo unchanged.'));
   }
 
   let key: MatchKey | null = null;
   const tonal = kind !== 'drums' && kind !== 'percussion';
   if (tonal && analysis.keyRoot !== undefined && analysis.keyMode && (analysis.keyConfidence ?? 0) >= CONFIDENCE_MEDIUM) {
     key = { root: analysis.keyRoot, mode: analysis.keyMode };
-    reasons.push(`Tonalidad: ${spanishKeyLabel(key)}.`);
+    reasons.push(tr(`Tonalidad: ${spanishKeyLabel(key)}.`, `Key: ${spanishKeyLabel(key)}.`));
   } else if (tonal) {
-    reasons.push('La tonalidad del loop no está clara: no se adopta.');
+    reasons.push(tr('La tonalidad del loop no está clara: no se adopta.', 'The loop’s key is unclear: not adopted.'));
   }
 
   const retime: ClipPatch[] = [];
@@ -691,7 +748,13 @@ export function planAdoptFromLoop(
   }
   if (retime.length > 0) {
     reasons.push(
-      `${retime.length} ${retime.length === 1 ? 'clip de audio se retima' : 'clips de audio se retiman'} para conservar sus segundos.`,
+      trCount(
+        retime.length,
+        `${retime.length} clip de audio se retima para conservar sus segundos.`,
+        `${retime.length} clips de audio se retiman para conservar sus segundos.`,
+        `${retime.length} audio clip is retimed to keep its length in seconds.`,
+        `${retime.length} audio clips are retimed to keep their length in seconds.`,
+      ),
     );
   }
 
@@ -712,7 +775,7 @@ export function planAdoptFromLoop(
     clipsTouched: retime.length,
     confidence,
     reasons,
-    summary: parts.length > 0 ? `Proyecto a ${parts.join(' · ')}` : 'Nada que adoptar',
+    summary: parts.length > 0 ? tr(`Proyecto a ${parts.join(' · ')}`, `Project set to ${parts.join(' · ')}`) : tr('Nada que adoptar', 'Nothing to adopt'),
   };
 }
 
@@ -845,11 +908,22 @@ export type MatchOnDrop = 'siempre' | 'preguntar' | 'nunca';
 export const MATCH_ON_DROP_OPTIONS: readonly { id: MatchOnDrop; label: string; title: string }[] = [
   {
     id: 'siempre',
-    label: 'Cuadrar siempre',
-    title: 'Un loop que sueltas sobre un proyecto con tempo se cuadra solo (con Deshacer en el aviso)',
+    label: tr('Cuadrar siempre', 'Always match'),
+    title: tr(
+      'Un loop que sueltas sobre un proyecto con tempo se cuadra solo (con Deshacer en el aviso)',
+      'A loop dropped on a project with a tempo matches itself (with Undo in the notice)',
+    ),
   },
-  { id: 'preguntar', label: 'Preguntar', title: 'El aviso ofrece «Cuadrar»; no se toca nada hasta que lo pulses' },
-  { id: 'nunca', label: 'Nunca', title: 'El audio entra tal cual; «Cuadrar al proyecto…» sigue en el menú Audio' },
+  {
+    id: 'preguntar',
+    label: tr('Preguntar', 'Ask'),
+    title: tr('El aviso ofrece «Cuadrar»; no se toca nada hasta que lo pulses', 'The notice offers “Match”; nothing changes until you click it'),
+  },
+  {
+    id: 'nunca',
+    label: tr('Nunca', 'Never'),
+    title: tr('El audio entra tal cual; «Cuadrar al proyecto…» sigue en el menú Audio', 'Audio comes in as is; “Match to project…” stays in the Audio menu'),
+  },
 ];
 
 /** Por defecto se cuadra: es lo que pidió el flujo («que lo haga solo»). */
@@ -913,7 +987,9 @@ export function decideOnDrop(input: {
  */
 export function matchGainText(gainDb: number): string {
   if (gainDb === 0) return '';
-  return `${gainDb < 0 ? 'bajado' : 'subido'} ${num(Math.abs(gainDb), 1)} dB para igualar volumen`;
+  return gainDb < 0
+    ? tr(`bajado ${num(Math.abs(gainDb), 1)} dB para igualar volumen`, `lowered ${num(Math.abs(gainDb), 1)} dB to match volume`)
+    : tr(`subido ${num(Math.abs(gainDb), 1)} dB para igualar volumen`, `raised ${num(Math.abs(gainDb), 1)} dB to match volume`);
 }
 
 /** «Cuadrado a 140 BPM y Re menor (+3 st · bajado 4,5 dB para igualar volumen)». */
@@ -923,12 +999,12 @@ export function matchToastText(plan: AutoMatchPlan, project: Project): string {
   const key = plan.toKey ? spanishKeyLabel(plan.toKey) : null;
   const text =
     bpm && key
-      ? `Cuadrado a ${bpm} y ${key}`
+      ? tr(`Cuadrado a ${bpm} y ${key}`, `Matched to ${bpm} and ${key}`)
       : bpm
-        ? `Cuadrado a ${bpm}`
+        ? tr(`Cuadrado a ${bpm}`, `Matched to ${bpm}`)
         : key
-          ? `Cuadrado en ${key}`
-          : 'Cuadrado al proyecto';
+          ? tr(`Cuadrado en ${key}`, `Matched to ${key}`)
+          : tr('Cuadrado al proyecto', 'Matched to project');
   const detail: string[] = [];
   if (plan.semitones !== 0) detail.push(`${signed(plan.semitones)} st`);
   if (plan.gainDb !== 0) detail.push(matchGainText(plan.gainDb));
@@ -961,5 +1037,5 @@ export function adoptOfferText(plan: AdoptPlan): string {
   const parts: string[] = [];
   if (plan.tempo !== null) parts.push(`${formatBpm(plan.tempo)} BPM`);
   if (plan.key) parts.push(spanishKeyLabel(plan.key));
-  return `Usar ${parts.join(' y ')} de este loop para el proyecto`;
+  return tr(`Usar ${parts.join(' y ')} de este loop para el proyecto`, `Use this loop’s ${parts.join(' and ')} for the project`);
 }

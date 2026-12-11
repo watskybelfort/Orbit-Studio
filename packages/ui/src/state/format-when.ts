@@ -13,7 +13,10 @@
  * `now` se inyecta para poder probarlo; la hora es la local del equipo.
  */
 
+import { tr } from '@orbit/core';
+
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function two(n: number): string {
   return String(n).padStart(2, '0');
@@ -29,10 +32,10 @@ export function formatWhen(at: number, now: number = Date.now()): string {
   const date = new Date(at);
   const today = new Date(now);
   const clock = `${date.getHours()}:${two(date.getMinutes())}`;
-  if (sameDay(date, today)) return `hoy a las ${clock}`;
+  if (sameDay(date, today)) return tr(`hoy a las ${clock}`, `today at ${clock}`);
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (sameDay(date, yesterday)) return `ayer a las ${clock}`;
-  const day = `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+  if (sameDay(date, yesterday)) return tr(`ayer a las ${clock}`, `yesterday at ${clock}`);
+  const day = tr(`${date.getDate()} ${MONTHS[date.getMonth()]}`, `${MONTHS_EN[date.getMonth()]} ${date.getDate()}`);
   const year = date.getFullYear() === today.getFullYear() ? '' : ` ${date.getFullYear()}`;
   return `${day}${year}, ${clock}`;
 }

@@ -36,6 +36,7 @@ import {
   type Id,
   type InputRoute,
   type Project,
+  tr,
 } from '@orbit/core';
 import { store } from './app';
 
@@ -191,7 +192,10 @@ export function prepareVocalSetup(): VocalSetupPlan | null {
   if (!project) return null;
   const plan = planVocalSetup(project);
   if (plan.commands.length > 0) {
-    const label = plan.trackCreated || plan.trackRenamed ? 'Preparar pista de voz' : 'Enlazar entrada de voz';
+    const label =
+      plan.trackCreated || plan.trackRenamed
+        ? tr('Preparar pista de voz', 'Set up vocal track')
+        : tr('Enlazar entrada de voz', 'Link vocal input');
     store.dispatch({ type: 'batch', label, commands: plan.commands }, { label });
   }
   return plan;

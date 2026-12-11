@@ -17,6 +17,7 @@
  */
 
 import { dismissToastByKey, toast, type ToastKind } from './toasts';
+import { tr } from '@orbit/core';
 
 export interface StoreNoticeSource {
   /** Clave de deduplicación en la cola: una por fuente. */
@@ -31,7 +32,7 @@ export interface StoreNoticeSource {
 }
 
 /** Texto del botón que da el aviso por leído. */
-export const NOTICE_ACK_LABEL = 'Entendido';
+export const NOTICE_ACK_LABEL = tr('Entendido', 'Got it');
 
 /** Refleja una fuente en la cola de avisos. Devuelve la baja. */
 export function bridgeStoreNotice(source: StoreNoticeSource): () => void {

@@ -9,19 +9,20 @@
  */
 
 import { create } from 'zustand';
+import { tr } from '@orbit/core';
 
 export type AiModelId = OrbitAiModelId;
 export type WhisperModelId = 'whisper-small' | 'whisper-base';
 
 /** Idiomas que ofrece la UI (los mismos que acepta el main). */
 export const AI_LANGUAGE_OPTIONS: readonly { value: string | null; label: string }[] = [
-  { value: 'es', label: 'Español' },
-  { value: 'en', label: 'Inglés' },
-  { value: 'pt', label: 'Portugués' },
-  { value: 'fr', label: 'Francés' },
-  { value: 'it', label: 'Italiano' },
-  { value: 'de', label: 'Alemán' },
-  { value: null, label: 'Detectar solo' },
+  { value: 'es', label: tr('Español', 'Spanish') },
+  { value: 'en', label: tr('Inglés', 'English') },
+  { value: 'pt', label: tr('Portugués', 'Portuguese') },
+  { value: 'fr', label: tr('Francés', 'French') },
+  { value: 'it', label: tr('Italiano', 'Italian') },
+  { value: 'de', label: tr('Alemán', 'German') },
+  { value: null, label: tr('Detectar solo', 'Auto-detect') },
 ];
 
 export interface AiDownload {
@@ -111,7 +112,7 @@ export async function downloadAiModel(id: AiModelId): Promise<boolean> {
     await ai.download(id);
     return true;
   } catch (err) {
-    const message = cleanIpcError(err, 'No se pudo descargar');
+    const message = cleanIpcError(err, tr('No se pudo descargar', 'Download failed'));
     useAiLocal.setState((s) => ({ errors: { ...s.errors, [id]: message } }));
     return false;
   } finally {

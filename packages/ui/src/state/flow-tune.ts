@@ -16,7 +16,7 @@
  *   mismo que el Editor de audio. La regla está en `beat-key.ts`.
  */
 
-import type { Id, ProjectKey, VocalTuneStyle } from '@orbit/core';
+import { tr, type Id, type ProjectKey, type VocalTuneStyle } from '@orbit/core';
 import { create } from 'zustand';
 import { createAudioEditActions } from '../editors/audio/audio-edit-actions';
 import {
@@ -58,7 +58,10 @@ export function registerTuneFlow(): void {
       if (clipId) openTuneToSong(clipId);
       else {
         toast({
-          text: 'No hay voz que afinar: graba una toma en la pista Voz o abre un clip de audio.',
+          text: tr(
+            'No hay voz que afinar: graba una toma en la pista Voz o abre un clip de audio.',
+            'No vocal to tune: record a take on the vocal track or open an audio clip.',
+          ),
           kind: 'info',
         });
       }

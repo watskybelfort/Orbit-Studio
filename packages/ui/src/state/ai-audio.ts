@@ -9,6 +9,7 @@
  */
 
 import { readSampleBytes } from '../browser/sample-io';
+import { tr } from '@orbit/core';
 
 const contexts = new Map<number, OfflineAudioContext>();
 
@@ -16,7 +17,7 @@ function contextAt(rate: number): OfflineAudioContext {
   let ctx = contexts.get(rate);
   if (!ctx) {
     const Ctor = globalThis.OfflineAudioContext;
-    if (typeof Ctor !== 'function') throw new Error('Este entorno no puede decodificar audio.');
+    if (typeof Ctor !== 'function') throw new Error(tr('Este entorno no puede decodificar audio.', 'This environment can’t decode audio.'));
     ctx = new Ctor(1, 1, rate);
     contexts.set(rate, ctx);
   }
@@ -26,9 +27,9 @@ function contextAt(rate: number): OfflineAudioContext {
 /** Lee y decodifica un sample del proyecto a `rate`. */
 export async function decodeSampleAt(path: string, rate: number): Promise<AudioBuffer> {
   const bytes = await readSampleBytes(path);
-  if (!bytes) throw new Error('No se pudo leer el audio del sample.');
+  if (!bytes) throw new Error(tr('No se pudo leer el audio del sample.', 'Couldn’t read the sample’s audio.'));
   const decoded = await contextAt(rate).decodeAudioData(bytes);
-  if (decoded.length === 0) throw new Error('El audio está vacío.');
+  if (decoded.length === 0) throw new Error(tr('El audio está vacío.', 'The audio is empty.'));
   return decoded;
 }
 

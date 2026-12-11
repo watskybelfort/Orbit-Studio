@@ -6,7 +6,7 @@
  * cambios sin guardar y se ofrece recuperarlo.
  */
 
-import { parseProject, serializeProject, type Command, type Project } from '@orbit/core';
+import { parseProject, serializeProject, type Command, type Project, tr } from '@orbit/core';
 import { create } from 'zustand';
 import { rehydrateSamples } from '../browser/sound-actions';
 import { store } from './app';
@@ -62,7 +62,7 @@ function clearPending(): void {
     try {
       await api.clear();
     } catch {
-      if (isCurrent()) reportError('No se pudo limpiar la recuperación automática guardada.');
+      if (isCurrent()) reportError(tr('No se pudo limpiar la recuperación automática guardada.', 'Couldn’t clear the saved autosave recovery.'));
     }
   });
 }
@@ -121,8 +121,8 @@ export function applyRecovery(offer: RecoveryOffer): boolean | Promise<boolean> 
     useAutosave.setState({
       error:
         err instanceof Error
-          ? `El autosave no se pudo recuperar: ${err.message}`
-          : 'El autosave está corrupto y no se pudo recuperar.',
+          ? tr(`El autosave no se pudo recuperar: ${err.message}`, `Couldn’t recover the autosave: ${err.message}`)
+          : tr('El autosave está corrupto y no se pudo recuperar.', 'The autosave is corrupt and couldn’t be recovered.'),
     });
     return false;
   }
@@ -148,7 +148,7 @@ export function applyRecovery(offer: RecoveryOffer): boolean | Promise<boolean> 
     return true;
   };
   if (!isDirty()) return apply();
-  return confirmDiscard('Recuperar el trabajo de la sesión anterior').then((ok) => (ok ? apply() : false));
+  return confirmDiscard(tr('Recuperar el trabajo de la sesión anterior', 'Recover work from the previous session')).then((ok) => (ok ? apply() : false));
 }
 
 /**
@@ -291,7 +291,10 @@ function queueAutosave(): void {
       if (!isCurrent()) return;
       const detail = err instanceof Error ? `: ${err.message}` : '';
       reportError(
-        `No se pudo guardar la recuperación automática${detail}. Se reintentará en un minuto; puedes guardar el proyecto con Ctrl+S.`,
+        tr(
+          `No se pudo guardar la recuperación automática${detail}. Se reintentará en un minuto; puedes guardar el proyecto con Ctrl+S.`,
+          `Couldn’t save the autosave recovery${detail}. It will retry in a minute; you can save the project with Ctrl+S.`,
+        ),
       );
       // No se adelanta el checkpoint ni se reintenta en caliente: el próximo
       // tick vuelve a escribir aunque nadie haya editado nada más.

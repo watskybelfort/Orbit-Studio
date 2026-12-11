@@ -11,6 +11,8 @@
  * bits, y las tres o cuatro formas de decir "suéltalo todo".
  */
 
+import { tr } from '@orbit/core';
+
 /** Un mensaje MIDI ya entendido. Los canales van 1..16, como en el hardware. */
 export type MidiEvent =
   | { kind: 'noteOn'; channel: number; key: number; velocity: number }
@@ -115,10 +117,10 @@ export function bendSemitones(value: number, rangeSemitones: number): number {
 export type VelocityCurve = 'soft' | 'linear' | 'hard' | 'fixed';
 
 export const VELOCITY_CURVES: { id: VelocityCurve; label: string }[] = [
-  { id: 'soft', label: 'Suave' },
-  { id: 'linear', label: 'Lineal' },
-  { id: 'hard', label: 'Dura' },
-  { id: 'fixed', label: 'Fija' },
+  { id: 'soft', label: tr('Suave', 'Soft') },
+  { id: 'linear', label: tr('Lineal', 'Linear') },
+  { id: 'hard', label: tr('Dura', 'Hard') },
+  { id: 'fixed', label: tr('Fija', 'Fixed') },
 ];
 
 export function isVelocityCurve(v: unknown): v is VelocityCurve {

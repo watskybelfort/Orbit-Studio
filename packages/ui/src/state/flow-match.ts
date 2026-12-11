@@ -21,7 +21,7 @@
  * la cola de toasts con su «Deshacer».
  */
 
-import { newId, type Clip, type Project } from '@orbit/core';
+import { newId, type Clip, type Project, tr } from '@orbit/core';
 import { analyzeMix, compileProject, renderProject, type PlayMode } from '@orbit/engine';
 import {
   STREAMING_LUFS,
@@ -132,13 +132,13 @@ export function matchTargetClip(project: Project, openClipId: string | null): st
 /** Analiza el sample del clip con rejilla (relanza si lo guardado es de antes). */
 async function clipAudio(clipId: string): Promise<ClipAudio | string> {
   const clip = store.project.clips[clipId];
-  if (!clip || clip.kind !== 'audio' || !clip.sampleId) return 'Ese clip ya no existe o no es de audio.';
+  if (!clip || clip.kind !== 'audio' || !clip.sampleId) return tr('Ese clip ya no existe o no es de audio.', 'That clip no longer exists or isn’t audio.');
   const sample = store.project.samples[clip.sampleId];
-  if (!sample) return 'El audio del clip no está cargado.';
+  if (!sample) return tr('El audio del clip no está cargado.', 'The clip’s audio isn’t loaded.');
   const summary = await analyzeSampleRef(sample, { requireGrid: true });
   if (!summary) {
     const key = sample.hash || sample.id;
-    return useAudioAnalysis.getState().errors[key] ?? 'No se pudo analizar el audio.';
+    return useAudioAnalysis.getState().errors[key] ?? tr('No se pudo analizar el audio.', 'Couldn’t analyze the audio.');
   }
   return { clip, name: sample.name, summary };
 }
@@ -158,10 +158,12 @@ function dispatchMatch(target: ClipAudio, category: string | undefined, fromDrop
   if (!clip || clip.kind !== 'audio') return false;
   const plan = planAutoMatch(store.project, target.summary, 'auto', { name: target.name, category });
   if (matchIsNoop(plan)) {
-    toast({ text: `«${target.name}» ya cuadra con el proyecto.`, kind: 'info' });
+    toast({ text: tr(`«${target.name}» ya cuadra con el proyecto.`, `“${target.name}” already matches the project.`), kind: 'info' });
     return false;
   }
-  store.dispatch(autoMatchCommand(plan, clip, store.project), { label: `Cuadrar «${target.name}» al proyecto` });
+  store.dispatch(autoMatchCommand(plan, clip, store.project), {
+    label: tr(`Cuadrar «${target.name}» al proyecto`, `Match “${target.name}” to project`),
+  });
   const undo = lastLocalUndo(store);
   const text = `«${target.name}»: ${matchToastText(plan, store.project)}`;
   // UN aviso: «Cuadrado a 140 BPM y Re menor · Deshacer · No cuadrar más». El
@@ -171,11 +173,14 @@ function dispatchMatch(target: ClipAudio, category: string | undefined, fromDrop
   if (undo) actions.push(undoAction(undo));
   if (fromDrop) {
     actions.push({
-      label: 'No cuadrar más',
+      label: tr('No cuadrar más', 'Stop matching'),
       run: () => {
         setMatchOnDrop('nunca');
         toast({
-          text: 'Al soltar audio ya no se cuadra solo. Lo cambias en el Navegador (Al soltar).',
+          text: tr(
+            'Al soltar audio ya no se cuadra solo. Lo cambias en el Navegador (Al soltar).',
+            'Dropped audio no longer matches itself. Change it in the Browser (On drop).',
+          ),
           kind: 'info',
         });
       },
@@ -184,10 +189,13 @@ function dispatchMatch(target: ClipAudio, category: string | undefined, fromDrop
   toast({ text, kind: 'success', dedupeKey: `match:${clip.id}`, ttlMs: ACTION_TTL_MS, actions });
   if (plan.suggestAdopt) {
     toast({
-      text: `«${target.name}» se estira mucho (×${plan.stretchRatio.toFixed(2).replace('.', ',')}): quizá te sirve más usar su tempo.`,
+      text: tr(
+        `«${target.name}» se estira mucho (×${plan.stretchRatio.toFixed(2).replace('.', ',')}): quizá te sirve más usar su tempo.`,
+        `“${target.name}” stretches a lot (×${plan.stretchRatio.toFixed(2)}): using its tempo may work better.`,
+      ),
       kind: 'info',
       ttlMs: ACTION_TTL_MS,
-      action: { label: 'Usar su tempo', run: () => void adoptTempoFromClip(clip.id) },
+      action: { label: tr('Usar su tempo', 'Use its tempo'), run: () => void adoptTempoFromClip(clip.id) },
     });
   }
   return true;
@@ -199,7 +207,7 @@ export async function matchClipToProject(clipId: string): Promise<void> {
   const target = await clipAudio(clipId);
   if (!current()) return;
   if (typeof target === 'string') {
-    toast({ text: `No se pudo cuadrar: ${target}`, kind: 'error' });
+    toast({ text: tr(`No se pudo cuadrar: ${target}`, `Couldn’t match: ${target}`), kind: 'error' });
     return;
   }
   dispatchMatch(target, undefined, false);
@@ -215,17 +223,27 @@ export async function adoptTempoFromClip(clipId: string): Promise<void> {
   const target = await clipAudio(clipId);
   if (!current()) return;
   if (typeof target === 'string') {
-    toast({ text: `No se pudo usar su tempo: ${target}`, kind: 'error' });
+    toast({ text: tr(`No se pudo usar su tempo: ${target}`, `Couldn’t use its tempo: ${target}`), kind: 'error' });
     return;
   }
   const plan = planAdoptFromLoop(store.project, target.summary, { name: target.name, loopClipId: clipId });
   const command = adoptCommand(plan);
   if (!command) {
-    toast({ text: `«${target.name}» no tiene tempo ni tonalidad claros que adoptar.`, kind: 'info' });
+    toast({
+      text: tr(
+        `«${target.name}» no tiene tempo ni tonalidad claros que adoptar.`,
+        `“${target.name}” has no clear tempo or key to adopt.`,
+      ),
+      kind: 'info',
+    });
     return;
   }
-  store.dispatch(command, { label: `${plan.summary} (de «${target.name}»)` });
-  toastWithUndo(`${plan.summary}, de «${target.name}».`, lastLocalUndo(store), `adopt:${clipId}`);
+  store.dispatch(command, { label: tr(`${plan.summary} (de «${target.name}»)`, `${plan.summary} (from “${target.name}”)`) });
+  toastWithUndo(
+    tr(`${plan.summary}, de «${target.name}».`, `${plan.summary}, from “${target.name}”.`),
+    lastLocalUndo(store),
+    `adopt:${clipId}`,
+  );
 }
 
 // ── Al soltar o importar audio ───────────────────────────────────────────────
@@ -278,12 +296,12 @@ export async function handlePlacedAudio(
     case 'ask':
       toast({
         text: description
-          ? `«${item.entryName}»: ${description}. ¿Lo cuadro al proyecto?`
-          : `¿Cuadro «${item.entryName}» al proyecto?`,
+          ? tr(`«${item.entryName}»: ${description}. ¿Lo cuadro al proyecto?`, `“${item.entryName}”: ${description}. Match it to the project?`)
+          : tr(`¿Cuadro «${item.entryName}» al proyecto?`, `Match “${item.entryName}” to the project?`),
         kind: 'info',
         ttlMs: ACTION_TTL_MS,
         dedupeKey: `match:${item.clipId}`,
-        action: { label: 'Cuadrar', run: () => void matchClipToProject(item.clipId) },
+        action: { label: tr('Cuadrar', 'Match'), run: () => void matchClipToProject(item.clipId) },
       });
       return;
     case 'offer-adopt':
@@ -336,7 +354,7 @@ export function applyVoiceOverBeat(): void {
     toast({ text: plan.error, kind: 'warning' });
     return;
   }
-  store.dispatch(plan.command, { label: 'Voz por encima del beat' });
+  store.dispatch(plan.command, { label: tr('Voz por encima del beat', 'Vocal over the beat') });
   toastWithUndo(
     plan.skipped.length > 0 ? `${plan.summary}. ${plan.skipped.join(' ')}` : `${plan.summary}.`,
     lastLocalUndo(store),
@@ -361,30 +379,38 @@ export async function applyMasterLufs(): Promise<void> {
       .map((id) => project.patterns[id])
       .find((p) => p && Object.values(p.notes).some((n) => n.length > 0));
     if (!withNotes) {
-      toast({ text: 'No hay nada sonando que masterizar todavía.', kind: 'info' });
+      toast({ text: tr('No hay nada sonando que masterizar todavía.', 'Nothing is playing to master yet.'), kind: 'info' });
       return;
     }
     play = { mode: 'pattern', patternId: withNotes.id };
     compiled = compileProject(project, play);
   }
-  toast({ text: 'Midiendo la mezcla para el master…', kind: 'info', sticky: true, dedupeKey: 'master-lufs' });
+  toast({ text: tr('Midiendo la mezcla para el master…', 'Measuring the mix for the master…'), kind: 'info', sticky: true, dedupeKey: 'master-lufs' });
   try {
     // Que el aviso se pinte antes de que el render ocupe el hilo unos segundos.
     await nextPaint();
     const { samples, missing } = await collectSamples(project, compiled);
     const { plugins } = collectPluginSources(project);
     if (!current() || store.version !== version) {
-      toast({ text: 'El proyecto cambió mientras se medía: vuelve a pedir el master.', kind: 'warning', dedupeKey: 'master-lufs' });
+      toast({
+        text: tr('El proyecto cambió mientras se medía: vuelve a pedir el master.', 'The project changed while measuring: ask for the master again.'),
+        kind: 'warning',
+        dedupeKey: 'master-lufs',
+      });
       return;
     }
     if (missing.length > 0) {
-      toast({ text: `Faltan muestras (${missing.join(', ')}): el master no se toca.`, kind: 'error', dedupeKey: 'master-lufs' });
+      toast({
+        text: tr(`Faltan muestras (${missing.join(', ')}): el master no se toca.`, `Missing samples (${missing.join(', ')}): the master is left alone.`),
+        kind: 'error',
+        dedupeKey: 'master-lufs',
+      });
       return;
     }
     const { left, right, sampleRate } = renderProject(compiled, { sampleRate: 44100, tailSeconds: 1, samples, plugins });
     const analysis = analyzeMix(left, right, sampleRate);
     if (analysis.peakDb < -60) {
-      toast({ text: 'La mezcla está en silencio: nada que masterizar.', kind: 'info', dedupeKey: 'master-lufs' });
+      toast({ text: tr('La mezcla está en silencio: nada que masterizar.', 'The mix is silent: nothing to master.'), kind: 'info', dedupeKey: 'master-lufs' });
       return;
     }
     const master = store.project.mixer[0]!;
@@ -395,15 +421,22 @@ export async function applyMasterLufs(): Promise<void> {
     });
     const { commands, done } = adviceCommands(advice, { newId, onlyTracks: [0] });
     if (commands.length === 0) {
-      toast({ text: `El master ya está a ${STREAMING_LUFS} LUFS: ${advice.headline}`, kind: 'success', dedupeKey: 'master-lufs' });
+      toast({
+        text: tr(`El master ya está a ${STREAMING_LUFS} LUFS: ${advice.headline}`, `The master is already at ${STREAMING_LUFS} LUFS: ${advice.headline}`),
+        kind: 'success',
+        dedupeKey: 'master-lufs',
+      });
       return;
     }
-    const label = `Master a ${STREAMING_LUFS} LUFS`;
+    const label = tr(`Master a ${STREAMING_LUFS} LUFS`, `Master to ${STREAMING_LUFS} LUFS`);
     store.dispatch({ type: 'batch', label, commands }, { label });
     toastWithUndo(`${label}: ${done.join(', ')}.`, lastLocalUndo(store), 'master-lufs');
   } catch (error) {
     toast({
-      text: `No se pudo medir el master: ${error instanceof Error ? error.message : String(error)}`,
+      text: tr(
+        `No se pudo medir el master: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn’t measure the master: ${error instanceof Error ? error.message : String(error)}`,
+      ),
       kind: 'error',
       dedupeKey: 'master-lufs',
     });
@@ -423,7 +456,11 @@ export function registerMatchFlow(): void {
       run() {
         const clipId = target();
         if (clipId) void matchClipToProject(clipId);
-        else toast({ text: 'Abre un clip de audio en el editor (o suelta un loop) para cuadrarlo.', kind: 'info' });
+        else
+          toast({
+            text: tr('Abre un clip de audio en el editor (o suelta un loop) para cuadrarlo.', 'Open an audio clip in the editor (or drop a loop) to match it.'),
+            kind: 'info',
+          });
       },
       disabled: () => target() === null,
     }),

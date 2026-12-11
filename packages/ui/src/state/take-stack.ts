@@ -19,7 +19,7 @@
  * clic central que nadie descubre.
  */
 
-import type { Clip, Id, Project } from '@orbit/core';
+import { tr, type Clip, type Id, type Project } from '@orbit/core';
 
 /**
  * Alto mínimo de un carril de toma, en píxeles.
@@ -208,8 +208,10 @@ export function takeRows(clips: readonly Clip[]): TakeRow[] {
 export function takeLaneLabel(lane: number, total: number, muted: boolean): string {
   const count = Math.max(1, Math.floor(total));
   const number = Math.min(count, Math.max(0, Math.floor(lane)) + 1);
-  if (count <= 1) return 'Toma';
-  return `Toma ${number} de ${count} · ${muted ? 'Callada' : 'Sonando'}`;
+  if (count <= 1) return tr('Toma', 'Take');
+  return muted
+    ? tr(`Toma ${number} de ${count} · Callada`, `Take ${number} of ${count} · Muted`)
+    : tr(`Toma ${number} de ${count} · Sonando`, `Take ${number} of ${count} · Playing`);
 }
 
 // ── Pilas: qué tomas son versiones de lo MISMO ───────────────────────────

@@ -37,6 +37,7 @@ import {
   type Project,
   type ResolvedInputRoute,
   type TimeSig,
+  tr,
 } from '@orbit/core';
 import type { OverlapPolicy } from './take-stack';
 
@@ -51,23 +52,23 @@ export const RECORD_GRIDS: readonly RecordGrid[] = ['compas', 'beat', 'libre'];
 /** Textos del selector de modo (menú del botón de grabar). */
 export const RECORD_MODE_LABELS: Record<RecordMode, { label: string; hint: string }> = {
   continuar: {
-    label: 'Seguir después de lo último',
-    hint: 'La toma entra en el siguiente compás tras lo último de la pista.',
+    label: tr('Seguir después de lo último', 'Continue after the last take'),
+    hint: tr('La toma entra en el siguiente compás tras lo último de la pista.', 'The take starts on the next bar after the last thing on the track.'),
   },
   toma: {
-    label: 'Nueva toma encima',
-    hint: 'Graba otra versión del último tramo en un carril aparte.',
+    label: tr('Nueva toma encima', 'New take on top'),
+    hint: tr('Graba otra versión del último tramo en un carril aparte.', 'Records another version of the last section on a separate lane.'),
   },
   cursor: {
-    label: 'Desde el cursor',
-    hint: 'La toma empieza donde está el cursor.',
+    label: tr('Desde el cursor', 'From the cursor'),
+    hint: tr('La toma empieza donde está el cursor.', 'The take starts where the cursor is.'),
   },
 };
 
 export const RECORD_GRID_LABELS: Record<RecordGrid, string> = {
-  compas: 'Compás',
+  compas: tr('Compás', 'Bar'),
   beat: 'Beat',
-  libre: 'Libre',
+  libre: tr('Libre', 'Free'),
 };
 
 export interface RecordPrefs {
@@ -149,8 +150,8 @@ export function barLabel(beat: number, timeSig: TimeSig): string {
   const bar = beatsInBar(timeSig);
   const index = Math.floor((beat + EPS) / bar);
   const inBar = beat - index * bar;
-  if (inBar < EPS) return `compás ${index + 1}`;
-  return `compás ${index + 1}, beat ${Math.floor(inBar + EPS) + 1}`;
+  if (inBar < EPS) return tr(`compás ${index + 1}`, `bar ${index + 1}`);
+  return tr(`compás ${index + 1}, beat ${Math.floor(inBar + EPS) + 1}`, `bar ${index + 1}, beat ${Math.floor(inBar + EPS) + 1}`);
 }
 
 // ── Lo que hay en la pista ──────────────────────────────────────────────
@@ -616,7 +617,10 @@ export function takeStartWarning(
   const end = beatEnd(project, arrangementId, targetTrackId);
   if (end === null || end <= EPS || plan.start < end - EPS) return null;
   const lastBar = Math.floor(Math.max(0, end - EPS) / beatsInBar(project.timeSig)) + 1;
-  return `La próxima toma cae después del final del beat (el beat acaba en el compás ${lastBar}): no sonará nada debajo. Para grabar sobre el beat, pon el cursor donde quieras y elige «${RECORD_MODE_LABELS.cursor.label}».`;
+  return tr(
+    `La próxima toma cae después del final del beat (el beat acaba en el compás ${lastBar}): no sonará nada debajo. Para grabar sobre el beat, pon el cursor donde quieras y elige «${RECORD_MODE_LABELS.cursor.label}».`,
+    `The next take lands after the end of the beat (the beat ends at bar ${lastBar}): nothing will play underneath. To record over the beat, put the cursor where you want and choose “${RECORD_MODE_LABELS.cursor.label}”.`,
+  );
 }
 
 /**
@@ -652,7 +656,7 @@ export function planNextTake(input: NextTakeInput): NextTake | null {
     ...plan,
     mode: input.prefs.mode,
     target,
-    label: `Próxima toma · ${barLabel(plan.start, project.timeSig)}`,
+    label: tr(`Próxima toma · ${barLabel(plan.start, project.timeSig)}`, `Next take · ${barLabel(plan.start, project.timeSig)}`),
     warning: takeStartWarning(
       project, plan, input.prefs.mode, project.activeArrangementId, target.exists ? target.trackId : null,
     ),
@@ -669,10 +673,14 @@ export function describeTakeStart(project: Project, plan: RecordStartPlan, caret
   if (plan.reason === 'tras-lo-ultimo' || plan.reason === 'tras-el-clip') {
     const clip = plan.afterClipId ? project.clips[plan.afterClipId] : undefined;
     const name = clip?.sampleId ? project.samples[clip.sampleId]?.name : undefined;
-    return name ? `Toma en ${where}, tras «${name}».` : `Toma en ${where}, después de lo último de la pista.`;
+    return name
+      ? tr(`Toma en ${where}, tras «${name}».`, `Take at ${where}, after “${name}”.`)
+      : tr(`Toma en ${where}, después de lo último de la pista.`, `Take at ${where}, after the last thing on the track.`);
   }
-  if (plan.reason === 'tras-el-cursor') return `Toma en ${where}, el siguiente borde de rejilla tras el cursor.`;
-  if (plan.reason === 'toma') return `Nueva toma encima desde el ${where}.`;
+  if (plan.reason === 'tras-el-cursor') {
+    return tr(`Toma en ${where}, el siguiente borde de rejilla tras el cursor.`, `Take at ${where}, the next grid line after the cursor.`);
+  }
+  if (plan.reason === 'toma') return tr(`Nueva toma encima desde el ${where}.`, `New take on top from ${where}.`);
   return null;
 }
 
@@ -681,12 +689,14 @@ export function describeTakeStart(project: Project, plan: RecordStartPlan, caret
  * Rodando, la toma entra donde suena (en vivo); sin entrada armada, lo dice.
  */
 export function nextTakeCaption(plan: NextTake | null): string {
-  if (!plan) return 'Sin entrada armada';
-  const where = plan.target.exists ? plan.target.trackName : `${plan.target.trackName} (nueva)`;
-  if (plan.reason === 'vivo') return `Graba en vivo · ${where}`;
+  if (!plan) return tr('Sin entrada armada', 'No input armed');
+  const where = plan.target.exists ? plan.target.trackName : tr(`${plan.target.trackName} (nueva)`, `${plan.target.trackName} (new)`);
+  if (plan.reason === 'vivo') return tr(`Graba en vivo · ${where}`, `Recording live · ${where}`);
   // En «Nueva toma encima» la marca no sigue a lo último: que el texto lo diga,
   // o quien grabó así la sesión anterior cree que su siguiente línea pisará el
   // compás 9 por un fallo (el modo se recuerda entre sesiones).
-  const label = plan.stack ? plan.label.replace(/^Próxima toma/, 'Toma encima') : plan.label;
-  return `${label} · ${where}${plan.warning ? ' · después del final del beat' : ''}`;
+  const label = plan.stack
+    ? plan.label.replace(/^Próxima toma/, 'Toma encima').replace(/^Next take/, 'Take on top')
+    : plan.label;
+  return `${label} · ${where}${plan.warning ? tr(' · después del final del beat', ' · after the end of the beat') : ''}`;
 }

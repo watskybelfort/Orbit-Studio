@@ -33,7 +33,7 @@ import {
   type StyleProfile,
   type TrackFeatures,
 } from '@orbit/sound-library';
-import type { Command, SampleRef } from '@orbit/core';
+import { tr, type Command, type SampleRef } from '@orbit/core';
 import type { ComposerHost } from '@orbit/claude-bridge';
 import { engine, store } from './app';
 import { decodeToMono } from './audio-analysis';
@@ -154,7 +154,7 @@ function measureInWorker(request: ComposerWorkerRequest): Promise<TrackFeatures 
     };
     worker.onerror = (event) => {
       worker.terminate();
-      reject(new Error(event.message || 'El medidor se detuvo.'));
+      reject(new Error(event.message || tr('El medidor se detuvo.', 'The meter stopped.')));
     };
     worker.postMessage(request, [request.mono.buffer]);
   });
@@ -211,7 +211,7 @@ async function train(
   await loadComposer();
   const list = sources.slice(0, MAX_TRAIN_FILES);
   if (list.length === 0) {
-    useComposerStore.setState({ error: 'No hay audios (.wav, .mp3, .ogg, .flac) para medir.' });
+    useComposerStore.setState({ error: tr('No hay audios (.wav, .mp3, .ogg, .flac) para medir.', 'No audio files (.wav, .mp3, .ogg, .flac) to measure.') });
     return;
   }
   useComposerStore.setState({ training: { done: 0, total: list.length, current: list[0]!.name }, error: null, status: null });
@@ -231,7 +231,12 @@ async function train(
   }
   useComposerStore.setState({ training: null });
   if (measured.length === 0) {
-    useComposerStore.setState({ error: `No se pudo aprender de ninguno (${failed.length} sin datos: ¿audios muy cortos o sin batería?).` });
+    useComposerStore.setState({
+      error: tr(
+        `No se pudo aprender de ninguno (${failed.length} sin datos: ¿audios muy cortos o sin batería?).`,
+        `Couldn’t learn from any of them (${failed.length} without data: audio too short or no drums?).`,
+      ),
+    });
     return;
   }
   const existing = extendId ? useComposerStore.getState().profiles.find((p) => p.id === extendId) : undefined;
@@ -240,9 +245,13 @@ async function train(
     : createProfile(`perfil-${Date.now().toString(36)}`, name, measured, Date.now());
   await saveProfile(profile);
   updateForm({ profileId: profile.id });
-  const skipped = sources.length > MAX_TRAIN_FILES ? ` (solo los primeros ${MAX_TRAIN_FILES})` : '';
+  const skipped =
+    sources.length > MAX_TRAIN_FILES ? tr(` (solo los primeros ${MAX_TRAIN_FILES})`, ` (only the first ${MAX_TRAIN_FILES})`) : '';
   useComposerStore.setState({
-    status: `Perfil «${profile.name}»: ${measured.length} pistas aprendidas${skipped}${failed.length ? `, ${failed.length} sin datos` : ''}.`,
+    status: tr(
+      `Perfil «${profile.name}»: ${measured.length} pistas aprendidas${skipped}${failed.length ? `, ${failed.length} sin datos` : ''}.`,
+      `Profile “${profile.name}”: learned from ${measured.length} tracks${skipped}${failed.length ? `, ${failed.length} without data` : ''}.`,
+    ),
   });
 }
 
@@ -273,19 +282,22 @@ export async function trainFromFiles(files: readonly File[], name: string, exten
 /** Mide un archivo soltado como referencia (no se guarda como perfil). */
 export async function setReferenceFile(file: File): Promise<void> {
   if (!isAudioFileName(file.name)) {
-    useComposerStore.setState({ error: 'La referencia tiene que ser un audio (.wav, .mp3, .ogg o .flac).' });
+    useComposerStore.setState({ error: tr('La referencia tiene que ser un audio (.wav, .mp3, .ogg o .flac).', 'The reference must be an audio file (.wav, .mp3, .ogg or .flac).') });
     return;
   }
-  useComposerStore.setState({ busy: true, error: null, status: `Midiendo «${file.name}»…` });
+  useComposerStore.setState({ busy: true, error: null, status: tr(`Midiendo «${file.name}»…`, `Measuring “${file.name}”…`) });
   try {
     const features = await measureBytes(await file.arrayBuffer(), file.name);
-    if (!features) throw new Error('No hay nada que medir: ¿audio muy corto o en silencio?');
+    if (!features) throw new Error(tr('No hay nada que medir: ¿audio muy corto o en silencio?', 'Nothing to measure: audio too short or silent?'));
     useComposerStore.setState({
       reference: createProfile(`ref-${Date.now().toString(36)}`, features.name, [features], Date.now()),
-      status: `Referencia «${features.name}» lista: el próximo beat saldrá con su temática.`,
+      status: tr(
+        `Referencia «${features.name}» lista: el próximo beat saldrá con su temática.`,
+        `Reference “${features.name}” ready: the next beat will follow its vibe.`,
+      ),
     });
   } catch (error) {
-    useComposerStore.setState({ error: error instanceof Error ? error.message : 'No se pudo medir la referencia.', status: null });
+    useComposerStore.setState({ error: error instanceof Error ? error.message : tr('No se pudo medir la referencia.', 'Couldn’t measure the reference.'), status: null });
   } finally {
     useComposerStore.setState({ busy: false });
   }
@@ -326,17 +338,20 @@ export function composeIntoProject(options: ComposeOptions): BeatPlan | null {
   try {
     const plan = composeBeat(options);
     const { commands, applied, samples } = planToCommands(store.project, plan);
-    const label = `Componer beat (${describePlan(plan).split(' · ')[0]})`;
+    const label = tr(`Componer beat (${describePlan(plan).split(' · ')[0]})`, `Compose beat (${describePlan(plan).split(' · ')[0]})`);
     store.dispatch({ type: 'batch', label, commands }, { label });
     void loadSamplesIntoEngine(samples);
     useComposerStore.setState({
       last: { plan, applied, options },
-      status: `${describePlan(plan)} · semilla ${plan.seed}. Ctrl+Z lo deshace entero.`,
+      status: tr(
+        `${describePlan(plan)} · semilla ${plan.seed}. Ctrl+Z lo deshace entero.`,
+        `${describePlan(plan)} · seed ${plan.seed}. Ctrl+Z undoes all of it.`,
+      ),
       error: null,
     });
     return plan;
   } catch (error) {
-    useComposerStore.setState({ error: error instanceof Error ? error.message : 'No se pudo componer.' });
+    useComposerStore.setState({ error: error instanceof Error ? error.message : tr('No se pudo componer.', 'Couldn’t compose.') });
     return null;
   }
 }
@@ -347,7 +362,7 @@ export function recomposeLast(role: ComposerRole, newSound: boolean): void {
   if (!last) return;
   const target = last.applied.parts.find((p) => p.role === role);
   if (!target || !store.project.channels[target.channelId]) {
-    useComposerStore.setState({ error: 'Esa parte ya no está en el proyecto: compón otro beat.' });
+    useComposerStore.setState({ error: tr('Esa parte ya no está en el proyecto: compón otro beat.', 'That part is no longer in the project: compose another beat.') });
     return;
   }
   const seed = rollSeed();
@@ -358,17 +373,20 @@ export function recomposeLast(role: ComposerRole, newSound: boolean): void {
     ...(last.options.soundVariation !== undefined ? { soundVariation: last.options.soundVariation } : {}),
   });
   if (!part) {
-    useComposerStore.setState({ error: 'Con esa semilla la parte salió vacía; prueba otra vez.' });
+    useComposerStore.setState({ error: tr('Con esa semilla la parte salió vacía; prueba otra vez.', 'That seed gave an empty part; try again.') });
     return;
   }
   const commands = replacePartCommands(store.project, target, part, { sound: newSound });
   if (commands.length === 0) return;
-  const label = `Recomponer ${part.name}`;
+  const label = tr(`Recomponer ${part.name}`, `Recompose ${part.name}`);
   store.dispatch({ type: 'batch', label, commands }, { label });
   void loadSamplesIntoEngine(registeredIn(commands));
   useComposerStore.setState({
     last: { ...last, plan: { ...last.plan, parts: last.plan.parts.map((p) => (p.role === role ? part : p)) } },
-    status: `${part.name} nueva (semilla ${seed})${newSound ? ' con otro sonido' : ''}. Ctrl+Z la devuelve.`,
+    status: tr(
+      `${part.name} nueva (semilla ${seed})${newSound ? ' con otro sonido' : ''}. Ctrl+Z la devuelve.`,
+      `New ${part.name} (seed ${seed})${newSound ? ' with a different sound' : ''}. Ctrl+Z brings it back.`,
+    ),
     error: null,
   });
 }

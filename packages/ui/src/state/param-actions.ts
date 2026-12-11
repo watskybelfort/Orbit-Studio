@@ -1,4 +1,4 @@
-import { beatsInBar } from '@orbit/core';
+import { beatsInBar, tr } from '@orbit/core';
 /**
  * Acciones sobre un parámetro concreto (`ParamRef`): crear su clip de
  * automatización o ponerle/quitarle un LFO.
@@ -99,7 +99,7 @@ export function createAutomationClipFor(
   };
   commands.push({ type: 'addClips', clips: [clip] });
 
-  const label = `Automatización de ${describeParamRef(ref, project)}`;
+  const label = tr(`Automatización de ${describeParamRef(ref, project)}`, `Automation of ${describeParamRef(ref, project)}`);
   store.dispatch({ type: 'batch', label, commands }, { label });
   useUiStore.setState({ automationClipId: clip.id });
   useUiStore.getState().openWindow('automation');
@@ -122,7 +122,7 @@ export function addLfoFor(ref: ParamRef): string {
   }
   // Un ciclo por compás: musical de partida en cualquier tempo.
   const lfo = createLfo(ref, beatsInBar(project.timeSig));
-  const label = `LFO en ${describeParamRef(ref, project)}`;
+  const label = tr(`LFO en ${describeParamRef(ref, project)}`, `LFO on ${describeParamRef(ref, project)}`);
   store.dispatch({ type: 'addLfos', lfos: [lfo] }, { label });
   useUiStore.getState().openWindow('lfo');
   return lfo.id;
@@ -133,6 +133,6 @@ export function removeLfo(lfoId: string): void {
   if (!lfo) return;
   store.dispatch(
     { type: 'removeLfos', lfoIds: [lfoId] },
-    { label: `Quitar LFO de ${describeParamRef(lfo.target, store.project)}` },
+    { label: tr(`Quitar LFO de ${describeParamRef(lfo.target, store.project)}`, `Remove LFO from ${describeParamRef(lfo.target, store.project)}`) },
   );
 }

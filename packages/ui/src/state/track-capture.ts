@@ -13,7 +13,7 @@
  */
 
 import { encodeWav } from '@orbit/engine';
-import { createPlaylistTrack, defaultMixerTrackName, newId, type Clip, type Command, type SampleRef } from '@orbit/core';
+import { createPlaylistTrack, defaultMixerTrackName, newId, type Clip, type Command, type SampleRef, tr } from '@orbit/core';
 import { create } from 'zustand';
 import { sha1Hex } from '../browser/sound-actions';
 // Ciclo a propósito con master-stream: los dos se pelean por el ÚNICO tap del
@@ -112,13 +112,13 @@ export async function toggleTrackCapture(trackIndex: number): Promise<void> {
     await engine.init();
     if (isCurrent()) startTrackCapture(trackIndex);
   } catch (err) {
-    if (isCurrent()) useTrackCapture.setState({ error: err instanceof Error ? err.message : 'No se pudo iniciar la captura' });
+    if (isCurrent()) useTrackCapture.setState({ error: err instanceof Error ? err.message : tr('No se pudo iniciar la captura', 'Couldn’t start the capture') });
   }
 }
 
 function startTrackCapture(trackIndex: number): void {
   if (!window.orbit) {
-    useTrackCapture.setState({ error: 'Grabar pistas requiere la app de escritorio' });
+    useTrackCapture.setState({ error: tr('Grabar pistas requiere la app de escritorio', 'Recording tracks requires the desktop app') });
     return;
   }
   // El kernel solo tiene UN tap. El emisor del master ya se niega si hay una
@@ -128,7 +128,10 @@ function startTrackCapture(trackIndex: number): void {
   // diciendo que seguía emitiendo.
   if (useMasterStream.getState().broadcasting) {
     useTrackCapture.setState({
-      error: 'Estás emitiendo tu master a la sala: el kernel solo puede tapar una pista.',
+      error: tr(
+        'Estás emitiendo tu master a la sala: el kernel solo puede tapar una pista.',
+        'You’re streaming your master to the room: the kernel can only tap one track.',
+      ),
     });
     return;
   }
@@ -167,7 +170,7 @@ export async function stopTrackCapture(): Promise<void> {
   const captured = total;
   total = 0;
   if (captured < capturedRate * 0.1) {
-    if (ownsStatus()) useTrackCapture.setState({ error: 'La toma salió demasiado corta' });
+    if (ownsStatus()) useTrackCapture.setState({ error: tr('La toma salió demasiado corta', 'The take was too short') });
     return;
   }
 
@@ -176,13 +179,17 @@ export async function stopTrackCapture(): Promise<void> {
   let inserted = false;
   const preserveTake = (reason: string) => {
     useTrackCapture.setState({
-      recoveryNotice: `La toma de «${context.projectTitle}» se conservó como «${savedFile}». ${reason} ` +
-        'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar ese WAV al proyecto.',
+      recoveryNotice: tr(
+        `La toma de «${context.projectTitle}» se conservó como «${savedFile}». ${reason} ` +
+          'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar ese WAV al proyecto.',
+        `The take from “${context.projectTitle}” was kept as “${savedFile}”. ${reason} ` +
+          'The data path is in Help → About. In that path, open recordings; you can drag that WAV into the project.',
+      ),
     });
   };
   try {
     const api = window.orbit;
-    if (!api) throw new Error('Sin puente de escritorio');
+    if (!api) throw new Error(tr('Sin puente de escritorio', 'No desktop bridge'));
     const wav = encodeWav(left, right, capturedRate, 24);
     const buffer = wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) as ArrayBuffer;
 
@@ -203,7 +210,7 @@ export async function stopTrackCapture(): Promise<void> {
     savedFile = file;
     const path = `recording:${file}`;
     if (!isCurrent()) {
-      preserveTake('No se insertó porque cambiaste de proyecto.');
+      preserveTake(tr('No se insertó porque cambiaste de proyecto.', 'Not inserted because you switched projects.'));
       return;
     }
 
@@ -218,12 +225,12 @@ export async function stopTrackCapture(): Promise<void> {
       uploadStarted = true;
       await engine.loadSample(sampleId, buffer, () => isCurrent() && !!store.project.arrangements[context.arrangementId]);
       if (!isCurrent()) {
-        preserveTake('No se insertó porque cambiaste de proyecto.');
+        preserveTake(tr('No se insertó porque cambiaste de proyecto.', 'Not inserted because you switched projects.'));
         return;
       }
       const project = store.project;
       if (!project.arrangements[context.arrangementId]) {
-        preserveTake('No se insertó porque el arreglo de origen ya no existe.');
+        preserveTake(tr('No se insertó porque el arreglo de origen ya no existe.', 'Not inserted because the source arrangement no longer exists.'));
         return;
       }
 
@@ -258,7 +265,7 @@ export async function stopTrackCapture(): Promise<void> {
       if (free) {
         playlistTrackId = free.id;
       } else {
-        const track = createPlaylistTrack(context.arrangementId, tracks.length, 'Grabaciones');
+        const track = createPlaylistTrack(context.arrangementId, tracks.length, tr('Grabaciones', 'Recordings'));
         commands.push({ type: 'addPlaylistTrack', track });
         playlistTrackId = track.id;
       }
@@ -276,7 +283,7 @@ export async function stopTrackCapture(): Promise<void> {
       };
       commands.push({ type: 'addClips', clips: [clip] });
 
-      const label = `Grabar la salida de "${trackName}"`;
+      const label = tr(`Grabar la salida de "${trackName}"`, `Record the output of “${trackName}”`);
       store.dispatch({ type: 'batch', label, commands }, { label });
       inserted = true;
       // Una toma conservada para recuperación queda FUERA del ledger de otra
@@ -286,13 +293,16 @@ export async function stopTrackCapture(): Promise<void> {
       if (ownsStatus()) useTrackCapture.setState({ error: null });
     });
   } catch (err) {
-    const error = err instanceof Error ? err.message : 'No se pudo guardar la toma';
-    if (savedFile) preserveTake('No se pudo insertar en el proyecto.');
+    const error = err instanceof Error ? err.message : tr('No se pudo guardar la toma', 'Couldn’t save the take');
+    if (savedFile) preserveTake(tr('No se pudo insertar en el proyecto.', 'Couldn’t insert it into the project.'));
     else useTrackCapture.setState({
       // El cambio de sesión retira el permiso para insertar en B, no el deber
       // de avisar de una pasada perdida de A. No se promete un archivo cuya
       // escritura nunca llegó a confirmarse, ni se pisa el error de B.
-      recoveryNotice: `No se pudo guardar la toma de «${context.projectTitle}»: ${error}. No se confirmó ningún WAV recuperable.`,
+      recoveryNotice: tr(
+        `No se pudo guardar la toma de «${context.projectTitle}»: ${error}. No se confirmó ningún WAV recuperable.`,
+        `Couldn’t save the take from “${context.projectTitle}”: ${error}. No recoverable WAV was confirmed.`,
+      ),
     });
     if (isCurrent() && ownsStatus()) useTrackCapture.setState({
       error,

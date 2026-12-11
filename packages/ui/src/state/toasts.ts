@@ -31,7 +31,7 @@
  */
 
 import { create } from 'zustand';
-import type { HistoryEntry } from '@orbit/core';
+import { tr, type HistoryEntry } from '@orbit/core';
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error';
 
@@ -235,10 +235,15 @@ export function lastLocalUndo(store: UndoableStore): UndoTarget | null {
  */
 export function undoAction(target: UndoTarget): ToastAction {
   return {
-    label: 'Deshacer',
+    label: tr('Deshacer', 'Undo'),
     run: () => {
       if (target.canUndo()) target.undo();
-      else toast({ text: 'Ya hiciste otros cambios después: usa el historial para volver atrás.', kind: 'warning' });
+      else {
+        toast({
+          text: tr('Ya hiciste otros cambios después: usa el historial para volver atrás.', 'You made other changes since then: use the history to go back.'),
+          kind: 'warning',
+        });
+      }
     },
   };
 }

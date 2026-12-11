@@ -12,7 +12,7 @@
  * worker por parámetro para poder probarse en node con uno de mentira.
  */
 
-import type { Project, ProjectKey, VocalTune, VocalTuneStyle } from '@orbit/core';
+import { tr, type Project, type ProjectKey, type VocalTune, type VocalTuneStyle } from '@orbit/core';
 import type { TunePhase, TuneSynth, TuneToSongResult } from '@orbit/engine';
 
 /** Opciones serializables de `tuneToSong` (sin callbacks ni la afinación previa). */
@@ -68,10 +68,10 @@ const PHASES: readonly TunePhase[] = ['voz', 'armonia', 'notas', 'sintesis'];
 const PHASE_WEIGHT: Record<TunePhase, number> = { voz: 0.35, armonia: 0.1, notas: 0.05, sintesis: 0.5 };
 
 const PHASE_LABEL: Record<TunePhase, string> = {
-  voz: 'Analizando la voz',
-  armonia: 'Leyendo la armonía del tema',
-  notas: 'Eligiendo las notas',
-  sintesis: 'Afinando',
+  voz: tr('Analizando la voz', 'Analyzing the vocal'),
+  armonia: tr('Leyendo la armonía del tema', 'Reading the song’s harmony'),
+  notas: tr('Eligiendo las notas', 'Choosing the notes'),
+  sintesis: tr('Afinando', 'Tuning'),
 };
 
 /** Fracción total 0..1 a partir de la fase y su avance. */
@@ -112,7 +112,7 @@ export function isTuneWorkerResponse(v: unknown): v is TuneWorkerResponse {
 /** La afinación se canceló (cambió el clip, se cerró el editor): no es un error. */
 export class TuneCancelledError extends Error {
   constructor() {
-    super('Afinación cancelada');
+    super(tr('Afinación cancelada', 'Tuning cancelled'));
     this.name = 'TuneCancelledError';
   }
 }
@@ -168,7 +168,7 @@ export function runTuneWorker(
     try {
       worker = (opts.createWorker ?? defaultWorker)();
     } catch (error) {
-      reject(error instanceof Error ? error : new Error('No se pudo arrancar el afinador.'));
+      reject(error instanceof Error ? error : new Error(tr('No se pudo arrancar el afinador.', 'Couldn’t start the tuner.')));
       return;
     }
     let done = false;
@@ -184,7 +184,7 @@ export function runTuneWorker(
     worker.onmessage = (event) => {
       const data = event.data;
       if (!isTuneWorkerResponse(data)) {
-        finish(() => reject(new Error('El afinador respondió algo que no se entiende.')));
+        finish(() => reject(new Error(tr('El afinador respondió algo que no se entiende.', 'The tuner sent back something unreadable.'))));
         return;
       }
       if (data.kind === 'progress') {
@@ -195,13 +195,13 @@ export function runTuneWorker(
       else finish(() => resolve(data));
     };
     worker.onerror = (event) => {
-      finish(() => reject(new Error(event.message || 'El afinador se detuvo.')));
+      finish(() => reject(new Error(event.message || tr('El afinador se detuvo.', 'The tuner stopped.'))));
     };
     try {
       const { msg, transfer } = prepare(req);
       worker.postMessage(msg, transfer);
     } catch (error) {
-      finish(() => reject(error instanceof Error ? error : new Error('No se pudo enviar el audio al afinador.')));
+      finish(() => reject(error instanceof Error ? error : new Error(tr('No se pudo enviar el audio al afinador.', 'Couldn’t send the audio to the tuner.'))));
     }
   });
 }

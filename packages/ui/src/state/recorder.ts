@@ -32,6 +32,7 @@ import {
   type Project,
   type ResolvedInputRoute,
   type SampleRef,
+  tr,
 } from '@orbit/core';
 import { encodeWav, type InputCaptureChunk } from '@orbit/engine';
 import { create } from 'zustand';
@@ -618,7 +619,7 @@ async function runCountIn(bars: number, from: number, target: number, take: Reco
   while (!cancelCountIn && ownsRecorder(take)) {
     if (performance.now() > hardDeadline) {
       cancelCountIn = true;
-      useRecorderStore.setState({ error: 'La cuenta atrás no alcanzó el beat de entrada (¿loop fuera del caret?).' });
+      useRecorderStore.setState({ error: tr('La cuenta atrás no alcanzó el beat de entrada (¿loop fuera del caret?).', 'The count-in didn’t reach the start beat (loop outside the caret?).') });
       break;
     }
     if (playbackRequestVersion() !== request) {
@@ -631,7 +632,7 @@ async function runCountIn(bars: number, from: number, target: number, take: Reco
     if (!useUiStore.getState().playing) {
       if (acknowledged || performance.now() >= deadline) {
         cancelCountIn = true;
-        if (!acknowledged) useRecorderStore.setState({ error: 'El motor no confirmó el inicio de la reproducción.' });
+        if (!acknowledged) useRecorderStore.setState({ error: tr('El motor no confirmó el inicio de la reproducción.', 'The engine didn’t confirm playback started.') });
         break;
       }
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -672,7 +673,7 @@ async function runCountIn(bars: number, from: number, target: number, take: Reco
 
 async function startRecording(): Promise<void> {
   if (!window.orbit) {
-    useRecorderStore.setState({ error: 'Grabar requiere la app de escritorio' });
+    useRecorderStore.setState({ error: tr('Grabar requiere la app de escritorio', 'Recording requires the desktop app') });
     return;
   }
   // `toggleRecording` decide por `phase`, pero `phase` no pasa a 'recording'
@@ -685,7 +686,7 @@ async function startRecording(): Promise<void> {
   // crudo (ver `rawInputSink`): grabar mientras corre le robaría la toma
   // entera y las tomas saldrían vacías.
   if (useLatencyCalibrationStore.getState().status === 'measuring') {
-    useRecorderStore.setState({ error: 'Calibrando la latencia de entrada: espera a que termine.' });
+    useRecorderStore.setState({ error: tr('Calibrando la latencia de entrada: espera a que termine.', 'Calibrating input latency: wait until it finishes.') });
     return;
   }
   starting = true;
@@ -737,7 +738,7 @@ async function startRecording(): Promise<void> {
       take.inputGeneration = inputMonitorGeneration();
       const opened = await opening;
       if (!ownsRecorder(take)) return;
-      if (!opened) throw new Error(useInputMonitorStore.getState().error ?? 'No se pudo abrir el micro');
+      if (!opened) throw new Error(useInputMonitorStore.getState().error ?? tr('No se pudo abrir el micro', 'Couldn’t open the mic'));
     }
     take.rate = engine.sampleRate;
     /*
@@ -753,7 +754,10 @@ async function startRecording(): Promise<void> {
     const armed = armedInputRoutes(currentInputRoutes());
     if (armed.length === 0) {
       throw new Error(
-        'Ninguna entrada armada con canales disponibles: revisa Ajustes → Entradas.',
+        tr(
+          'Ninguna entrada armada con canales disponibles: revisa Ajustes → Entradas.',
+          'No armed input has available channels: check Settings → Inputs.',
+        ),
       );
     }
     // La cadena de entrada se copia AHORA, al empezar: es la que va a sonar en
@@ -802,7 +806,12 @@ async function startRecording(): Promise<void> {
      * plan la lleva al inicio del loop, que es donde va a sonar la toma.
      */
     if (plan.reason === 'loop' && Math.abs(startBeat - ui.positionBeats) > 1e-9) {
-      recorderToast('La toma empieza en el inicio del loop: el caret estaba fuera de la región.');
+      recorderToast(
+        tr(
+          'La toma empieza en el inicio del loop: el caret estaba fuera de la región.',
+          'The take starts at the loop start: the caret was outside the region.',
+        ),
+      );
     } else if (!playing) {
       const note = describeTakeStart(store.project, plan, ui.positionBeats);
       // Tras el final del beat no hay nada sonando: se dice al arrancar.
@@ -860,7 +869,7 @@ async function startRecording(): Promise<void> {
       starting = false;
       useRecorderStore.setState({
         phase: 'idle',
-        error: err instanceof Error ? err.message : 'No se pudo abrir el micro',
+        error: err instanceof Error ? err.message : tr('No se pudo abrir el micro', 'Couldn’t open the mic'),
       });
     }
   } finally {
@@ -1298,12 +1307,20 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
   let inserted = false;
   const report = (reason: string) => {
     useRecorderStore.setState({ recoveryNotice: [
-      `Grabación de «${context.title}»: ${reason}.`,
+      tr(`Grabación de «${context.title}»: ${reason}.`, `Recording of “${context.title}”: ${reason}.`),
       ...(savedFiles.length ? [
-        `WAV conservados: ${savedFiles.map((file) => `«${file}»`).join(', ')}.`,
-        'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar los WAV al proyecto.',
+        tr(
+          `WAV conservados: ${savedFiles.map((file) => `«${file}»`).join(', ')}.`,
+          `WAVs kept: ${savedFiles.map((file) => `“${file}”`).join(', ')}.`,
+        ),
+        tr(
+          'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar los WAV al proyecto.',
+          'The data path is in Help → About. In that path, open recordings; you can drag the WAVs into the project.',
+        ),
       ] : []),
-      ...(unsaved.length ? [`No se confirmó ningún WAV recuperable para: ${unsaved.join(', ')}.`] : []),
+      ...(unsaved.length
+        ? [tr(`No se confirmó ningún WAV recuperable para: ${unsaved.join(', ')}.`, `No recoverable WAV was confirmed for: ${unsaved.join(', ')}.`)]
+        : []),
       ...failed,
     ].join(' ') });
   };
@@ -1311,8 +1328,8 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
     await withPinnedSamples([...takeIds, ...printedIds.filter((id): id is string => id !== null)], async () => {
       try {
         const api = window.orbit;
-        if (!api) throw new Error('Sin puente de escritorio');
-        if (recorded.length === 0) throw new Error('La toma salió vacía');
+        if (!api) throw new Error(tr('Sin puente de escritorio', 'No desktop bridge'));
+        if (recorded.length === 0) throw new Error(tr('La toma salió vacía', 'The take came out empty'));
 
         // El clip nace corrido hacia atrás lo que tarda el bucle salida→entrada
         // de ESTE aparato (calibrado en `latency-calibration.ts`): sin esto, cada
@@ -1389,7 +1406,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
             written.push({ ...main, take, left, right, raw: files[1] ?? null });
           } catch (err) {
             if (!file) unsaved.push(human);
-            operationError = err instanceof Error ? err.message : 'No se pudo guardar o cargar la toma';
+            operationError = err instanceof Error ? err.message : tr('No se pudo guardar o cargar la toma', 'Couldn’t save or load the take');
             failed.push(`${human}: ${operationError}`);
           }
         }
@@ -1401,16 +1418,16 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         if (journalId && written.length === recorded.length) await finishRecordingJournal(journalId);
 
         if (!sessionCurrent(context)) {
-          report('no se insertó porque cambiaste de proyecto');
+          report(tr('no se insertó porque cambiaste de proyecto', 'not inserted because you switched projects'));
           return;
         }
         const project = store.project;
         if (!project.arrangements[context.arrangementId]) {
-          report('no se insertó porque el arreglo de origen ya no existe');
+          report(tr('no se insertó porque el arreglo de origen ya no existe', 'not inserted because the source arrangement no longer exists'));
           return;
         }
         if (failed.length) {
-          report('no se insertó la grabación completa');
+          report(tr('no se insertó la grabación completa', 'the full recording wasn’t inserted'));
           if (ownsRecorder(context)) useRecorderStore.setState({ error: operationError });
           return;
         }
@@ -1485,7 +1502,9 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         // Todas las tomas de la vuelta en UN paso de undo: se grabaron juntas y
         // deshacerlas de una en una dejaría media grabación puesta.
         const label =
-          names.length === 1 ? `Grabar "${names[0]}"` : `Grabar ${names.length} entradas`;
+          names.length === 1
+            ? tr(`Grabar "${names[0]}"`, `Record “${names[0]}”`)
+            : tr(`Grabar ${names.length} entradas`, `Record ${names.length} inputs`);
         store.dispatch({ type: 'batch', label, commands }, { label });
         inserted = true;
         // El pico se midió sobre el audio CRUDO, así que este aviso habla de la
@@ -1497,7 +1516,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
           // El aviso de saturación ocupa el hueco del de «toma guardada»: si
           // además calló la anterior, lo dice aquí (callar nunca es mudo).
           const muted = landed && landed.stacked && landed.muted > 0
-            ? ` La toma anterior en «${landed.trackName}» quedó callada.`
+            ? tr(` La toma anterior en «${landed.trackName}» quedó callada.`, ` The previous take on “${landed.trackName}” was muted.`)
             : '';
           recorderToast(warning + muted, 'warning');
         } else if (landed) {
@@ -1505,8 +1524,11 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
           // ya no es accidental, pero callar lo grabado nunca puede ser mudo.
           const where = barLabel(landed.start, project.timeSig);
           const text = landed.stacked && landed.muted > 0
-            ? `Nueva toma encima en «${landed.trackName}», ${where}: suena la nueva y la anterior queda callada.`
-            : `Toma guardada en «${landed.trackName}», ${where}.`;
+            ? tr(
+              `Nueva toma encima en «${landed.trackName}», ${where}: suena la nueva y la anterior queda callada.`,
+              `New take on top on “${landed.trackName}”, ${where}: the new one plays and the previous one is muted.`,
+            )
+            : tr(`Toma guardada en «${landed.trackName}», ${where}.`, `Take saved on “${landed.trackName}”, ${where}.`);
           toastWithUndo(text, lastLocalUndo(store), RECORDER_TOAST);
         }
         // El ledger solo reclama tomas que sí pertenecieron a esta sesión. Los
@@ -1517,7 +1539,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         }
         if (ownsRecorder(context)) useRecorderStore.setState({ error: null });
       } catch (err) {
-        const error = err instanceof Error ? err.message : 'No se pudo guardar la toma';
+        const error = err instanceof Error ? err.message : tr('No se pudo guardar la toma', 'Couldn’t save the take');
         report(error);
         if (ownsRecorder(context)) useRecorderStore.setState({ error });
       }

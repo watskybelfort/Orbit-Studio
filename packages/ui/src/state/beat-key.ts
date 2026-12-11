@@ -11,7 +11,7 @@
  * y todas las piezas dicen lo mismo.
  */
 
-import { projectKeyLabel, type Command, type Project, type ProjectKey } from '@orbit/core';
+import { projectKeyLabel, type Command, type Project, type ProjectKey, tr } from '@orbit/core';
 
 /**
  * El comando que guarda una tonalidad deducida como la del tema, o `null` si no
@@ -32,10 +32,13 @@ export function adoptDetectedKeyCommand(
 }
 
 /** Etiqueta del paso de undo. */
-export const BEAT_KEY_UNDO_LABEL = 'Tonalidad del tema leída del beat';
+export const BEAT_KEY_UNDO_LABEL = tr('Tonalidad del tema leída del beat', 'Song key read from the beat');
 
 /** «Tonalidad del tema: Do menor natural (leída del beat).» */
 export function adoptedKeyMessage(key: ProjectKey): string {
-  const from = key.source === 'midi' ? 'leída de las notas MIDI' : 'leída del beat';
-  return `Tonalidad del tema: ${projectKeyLabel(key)} (${from}).`;
+  const from =
+    key.source === 'midi'
+      ? tr('leída de las notas MIDI', 'read from the MIDI notes')
+      : tr('leída del beat', 'read from the beat');
+  return tr(`Tonalidad del tema: ${projectKeyLabel(key)} (${from}).`, `Song key: ${projectKeyLabel(key)} (${from}).`);
 }

@@ -20,6 +20,7 @@ import {
   paramValueNorm,
   type Note,
   type ParamRef,
+  tr,
 } from '@orbit/core';
 import { create } from 'zustand';
 import { beatAt, engine, ensureAudioReady, store } from './app';
@@ -56,11 +57,11 @@ const SIXTEENTH = 0.25; // 1/16 en beats
  * inicios donde cayeron: hay flows que viven de que NO estén cuadrados.
  */
 export const MIDI_QUANTIZE: { id: string; label: string; beats: number }[] = [
-  { id: 'off', label: 'Sin cuantizar', beats: 0 },
+  { id: 'off', label: tr('Sin cuantizar', 'No quantize'), beats: 0 },
   { id: '1/32', label: '1/32', beats: 0.125 },
   { id: '1/16', label: '1/16', beats: 0.25 },
   { id: '1/8', label: '1/8', beats: 0.5 },
-  { id: '1/4', label: '1/4 (negra)', beats: 1 },
+  { id: '1/4', label: tr('1/4 (negra)', '1/4 (quarter)'), beats: 1 },
 ];
 
 /** Rejilla activa en beats (0 = sin cuantizar). */
@@ -344,7 +345,7 @@ function commitRecording(): void {
 
   store.dispatch(
     { type: 'addNotes', patternId, channelId, notes: out },
-    { label: `Grabación MIDI (${out.length} notas)` },
+    { label: tr(`Grabación MIDI (${out.length} notas)`, `MIDI recording (${out.length} notes)`) },
   );
 }
 
@@ -582,7 +583,7 @@ export function initLiveInput(): void {
           const id = input.id;
           present.add(id);
           const enabled = !disabledIds.has(id);
-          devices.push({ id, name: input.name ?? 'Controlador MIDI', enabled });
+          devices.push({ id, name: input.name ?? tr('Controlador MIDI', 'MIDI controller'), enabled });
           // Apagado = sin manejador. No basta con filtrar dentro: apagar un
           // controlador tiene que dejarlo mudo del todo, LED de actividad
           // incluido.

@@ -215,7 +215,7 @@ describe('toasts: varias acciones en un mismo aviso', () => {
     const src = readSource('state/flow-match.ts');
     const body = src.slice(src.indexOf('function dispatchMatch'), src.indexOf('if (plan.suggestAdopt)'));
     expect(body).toContain('undoAction(undo)');
-    expect(body).toContain("label: 'No cuadrar más'");
+    expect(body).toContain("label: tr('No cuadrar más', 'Stop matching')");
     expect(body).not.toContain('Cuadre deshecho');
     expect(body.match(/toast\(\{ text, kind: 'success'/g)).toHaveLength(1);
   });

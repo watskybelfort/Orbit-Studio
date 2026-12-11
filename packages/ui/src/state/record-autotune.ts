@@ -29,6 +29,7 @@ import {
   type Command,
   type EffectSlot,
   type Project,
+  tr,
 } from '@orbit/core';
 import { autotuneParams, VOCAL_STYLE_PRESET } from '../editors/mixer/vocal-chain';
 
@@ -57,9 +58,14 @@ export function recordAutotuneState(project: Project, trackIndex: number | null)
   const none = (blocked: string): RecordAutotuneState => ({
     trackIndex: null, trackName: '', on: false, inputSlot: -1, insertSlot: -1, blocked,
   });
-  if (trackIndex === null) return none('No hay ninguna entrada armada para grabar.');
+  if (trackIndex === null) return none(tr('No hay ninguna entrada armada para grabar.', 'No input is armed for recording.'));
   if (!(trackIndex > 0) || trackIndex >= project.mixer.length) {
-    return none('La entrada va al Master: elige un canal de mixer para la voz en Ajustes → Entradas.');
+    return none(
+      tr(
+        'La entrada va al Master: elige un canal de mixer para la voz en Ajustes → Entradas.',
+        'The input goes to the Master: pick a mixer channel for the vocal in Settings → Inputs.',
+      ),
+    );
   }
   const track = project.mixer[trackIndex]!;
   const inputSlot = (track.inputSlots ?? []).findIndex(isAutotune);
@@ -67,9 +73,15 @@ export function recordAutotuneState(project: Project, trackIndex: number | null)
   const on = inputSlot >= 0 && track.inputSlots![inputSlot]!.enabled;
   let blocked: string | null = null;
   if (!on && inputSlot < 0 && firstFreeSlot(track.inputSlots, INPUT_SLOTS) < 0) {
-    blocked = `La entrada de «${track.name}» está llena (${INPUT_SLOTS} efectos).`;
+    blocked = tr(
+      `La entrada de «${track.name}» está llena (${INPUT_SLOTS} efectos).`,
+      `The input chain of “${track.name}” is full (${INPUT_SLOTS} effects).`,
+    );
   } else if (on && firstFreeSlot(track.slots, MIXER_SLOTS) < 0) {
-    blocked = `Los inserts de «${track.name}» están llenos: no hay dónde devolver el Autotune.`;
+    blocked = tr(
+      `Los inserts de «${track.name}» están llenos: no hay dónde devolver el Autotune.`,
+      `The inserts of “${track.name}” are full: there’s nowhere to put the Autotune back.`,
+    );
   }
   return { trackIndex, trackName: track.name, on, inputSlot, insertSlot, blocked };
 }
@@ -116,7 +128,9 @@ export function recordAutotuneCommand(
 
 /** Etiqueta del paso de undo. */
 export function recordAutotuneLabel(on: boolean): string {
-  return on ? `Grabar con ${EFFECT_LABELS.autotune}` : `Grabar sin ${EFFECT_LABELS.autotune}`;
+  return on
+    ? tr(`Grabar con ${EFFECT_LABELS.autotune}`, `Record with ${EFFECT_LABELS.autotune}`)
+    : tr(`Grabar sin ${EFFECT_LABELS.autotune}`, `Record without ${EFFECT_LABELS.autotune}`);
 }
 
 /**

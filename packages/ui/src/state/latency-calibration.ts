@@ -54,6 +54,7 @@ import {
 } from './input-monitor';
 import { setRawInputSink, useRecorderStore } from './recorder';
 import { create } from 'zustand';
+import { tr } from '@orbit/core';
 
 /** Margen antes del chirp: tiempo de sobra para que la captura esté YA activa. */
 const CAPTURE_LEAD_MS = 200;
@@ -232,7 +233,7 @@ export async function runLatencyCalibration(): Promise<void> {
   if (useRecorderStore.getState().phase !== 'idle') {
     useLatencyCalibrationStore.setState({
       status: 'error',
-      error: 'Hay una toma en curso: para grabar antes de calibrar.',
+      error: tr('Hay una toma en curso: para grabar antes de calibrar.', 'A take is in progress: stop recording before calibrating.'),
     });
     return;
   }
@@ -244,14 +245,14 @@ export async function runLatencyCalibration(): Promise<void> {
     ensureAudioReady();
     await engine.init();
     const ctx = engine.audioContext;
-    if (!ctx) throw new Error('El audio no ha arrancado');
+    if (!ctx) throw new Error(tr('El audio no ha arrancado', 'Audio hasn’t started'));
 
     // Mismo cuidado que `recorder.ts:276`: si el monitor ya tiene el micro
     // abierto, se calibra con ESE — abrir un segundo `getUserMedia` sobre el
     // mismo aparato es pedirle al sistema dos capturas de un mismo micro.
     ownsInput = currentInputStream() === null;
     if (ownsInput && !(await startInputMonitor())) {
-      throw new Error(useInputMonitorStore.getState().error ?? 'No se pudo abrir el micro');
+      throw new Error(useInputMonitorStore.getState().error ?? tr('No se pudo abrir el micro', 'Couldn’t open the mic'));
     }
 
     const sampleRate = ctx.sampleRate;
@@ -298,7 +299,7 @@ export async function runLatencyCalibration(): Promise<void> {
     if (collected === 0) {
       useLatencyCalibrationStore.setState({
         status: 'error',
-        error: 'No entró nada por el micro. ¿Está el aparato conectado y con permiso?',
+        error: tr('No entró nada por el micro. ¿Está el aparato conectado y con permiso?', 'Nothing came in through the mic. Is the device connected and allowed?'),
       });
       return;
     }
@@ -309,10 +310,16 @@ export async function runLatencyCalibration(): Promise<void> {
     if (!result.ok) {
       const message =
         result.reason === 'silence'
-          ? 'No llegó nada por el micro: con auriculares no hay bucle que medir. Prueba con un cable de salida a entrada, o altavoces con el micro delante.'
+          ? tr(
+              'No llegó nada por el micro: con auriculares no hay bucle que medir. Prueba con un cable de salida a entrada, o altavoces con el micro delante.',
+              'Nothing reached the mic: with headphones there’s no loop to measure. Try a cable from output to input, or speakers with the mic in front.',
+            )
           : result.reason === 'too-short'
-            ? 'La captura salió demasiado corta para medir.'
-            : `La correlación salió floja (confianza ${(result.confidence * 100).toFixed(0)}%): puede que el volumen esté muy bajo o el micro muy lejos. No se guardó ningún número.`;
+            ? tr('La captura salió demasiado corta para medir.', 'The capture was too short to measure.')
+            : tr(
+                `La correlación salió floja (confianza ${(result.confidence * 100).toFixed(0)}%): puede que el volumen esté muy bajo o el micro muy lejos. No se guardó ningún número.`,
+                `The correlation came out weak (confidence ${(result.confidence * 100).toFixed(0)}%): the volume may be too low or the mic too far away. No value was saved.`,
+              );
       useLatencyCalibrationStore.setState({ status: 'idle', error: message });
       return;
     }
@@ -326,7 +333,7 @@ export async function runLatencyCalibration(): Promise<void> {
       // espuria — se rechaza en vez de guardar un negativo sin sentido.
       useLatencyCalibrationStore.setState({
         status: 'idle',
-        error: 'La medida no tiene sentido (retardo negativo): repite la calibración.',
+        error: tr('La medida no tiene sentido (retardo negativo): repite la calibración.', 'The measurement makes no sense (negative delay): run the calibration again.'),
       });
       return;
     }
@@ -353,7 +360,7 @@ export async function runLatencyCalibration(): Promise<void> {
     engine.setInputCapture(false);
     useLatencyCalibrationStore.setState({
       status: 'error',
-      error: err instanceof Error ? err.message : 'No se pudo calibrar',
+      error: err instanceof Error ? err.message : tr('No se pudo calibrar', 'Couldn’t calibrate'),
     });
   }
 }

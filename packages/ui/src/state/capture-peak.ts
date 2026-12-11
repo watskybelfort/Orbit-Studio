@@ -14,6 +14,8 @@
  * fallar en silencio va a un módulo hermano con tests).
  */
 
+import { tr } from '@orbit/core';
+
 /**
  * Umbral de clipping. No es 1 exacto: un pico de 0,999 en float32 ya es un
  * valor que, al cuantizar a 24 bits enteros y volver, se lee como el tope, y
@@ -57,5 +59,8 @@ export function takeClipWarning(
   if (clipped.length === 0) return null;
   const names = clipped.map((take) => `«${take.name}»`).join(', ');
   const plural = clipped.length === 1 ? 'La toma' : 'Las tomas';
-  return `${plural} ${names} llegó al tope y puede sonar recortada. Baja la ganancia del aparato o del sistema antes de la toma (la de Orbit es posterior y no cambia el WAV ya capturado); si se oye rota, repítela.`;
+  return tr(
+    `${plural} ${names} llegó al tope y puede sonar recortada. Baja la ganancia del aparato o del sistema antes de la toma (la de Orbit es posterior y no cambia el WAV ya capturado); si se oye rota, repítela.`,
+    `${clipped.length === 1 ? 'Take' : 'Takes'} ${names.replace(/«/g, '“').replace(/»/g, '”')} hit the ceiling and may sound clipped. Lower the gain on the device or system before recording (Orbit’s comes after and doesn’t change the captured WAV); if it sounds broken, record it again.`,
+  );
 }

@@ -19,7 +19,7 @@
  * y otro se cede el hilo.
  */
 
-import type { SampleRef } from '@orbit/core';
+import { tr, type SampleRef } from '@orbit/core';
 import { analyzeAudio, type AudioAnalysis } from '@orbit/engine';
 import { create } from 'zustand';
 import { readSampleBytes } from '../browser/sample-io';
@@ -187,7 +187,7 @@ async function runAnalysis(mono: Float32Array, sampleRate: number): Promise<Audi
       else finish(() => reject(new Error(data.error)));
     };
     worker.onerror = (event) => {
-      finish(() => reject(new Error(event.message || 'El analizador se detuvo.')));
+      finish(() => reject(new Error(event.message || tr('El analizador se detuvo.', 'The analyzer stopped.'))));
     };
     try {
       worker.postMessage(
@@ -196,7 +196,7 @@ async function runAnalysis(mono: Float32Array, sampleRate: number): Promise<Audi
       );
     } catch (error) {
       worker.terminate();
-      reject(error instanceof Error ? error : new Error('No se pudo enviar el audio al analizador.'));
+      reject(error instanceof Error ? error : new Error(tr('No se pudo enviar el audio al analizador.', 'Couldn’t send the audio to the analyzer.')));
     }
   });
 }
@@ -211,9 +211,9 @@ async function runAnalysis(mono: Float32Array, sampleRate: number): Promise<Audi
  */
 export async function decodeToMono(bytes: ArrayBuffer): Promise<{ mono: Float32Array; sampleRate: number }> {
   const ctx = decoder();
-  if (!ctx) throw new Error('Este entorno no puede decodificar audio.');
+  if (!ctx) throw new Error(tr('Este entorno no puede decodificar audio.', 'This environment can’t decode audio.'));
   const decoded = await ctx.decodeAudioData(bytes);
-  if (decoded.length === 0) throw new Error('El audio está vacío.');
+  if (decoded.length === 0) throw new Error(tr('El audio está vacío.', 'The audio is empty.'));
   const left = decoded.getChannelData(0);
   const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : undefined;
   return { mono: right ? downmix(left, right) : left, sampleRate: decoded.sampleRate };
@@ -222,7 +222,7 @@ export async function decodeToMono(bytes: ArrayBuffer): Promise<{ mono: Float32A
 /** Decodifica el archivo y mide tempo/tonalidad; no consulta ni guarda caché. */
 async function analyzeNow(sample: SampleRef): Promise<AnalysisSummary> {
   const bytes = await readSampleBytes(sample.path);
-  if (!bytes) throw new Error('No se pudo leer el audio del sample.');
+  if (!bytes) throw new Error(tr('No se pudo leer el audio del sample.', 'Couldn’t read the sample’s audio.'));
   // El worker recibe MONO ya mezclado.
   const { mono, sampleRate } = await decodeToMono(bytes);
   const result = await runAnalysis(mono, sampleRate);
@@ -267,7 +267,7 @@ async function pump(): Promise<void> {
         summary = await analyzeNow(job.sample);
         commit(job.key, summary);
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'No se pudo analizar el audio.';
+        const message = error instanceof Error ? error.message : tr('No se pudo analizar el audio.', 'Couldn’t analyze the audio.');
         useAudioAnalysis.setState((s) => ({ errors: { ...s.errors, [job.key]: message } }));
       } finally {
         inFlight.delete(job.key);

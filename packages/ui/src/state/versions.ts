@@ -20,6 +20,7 @@ import {
   summarizeDiff,
   type ProjectDiff,
   type Project,
+  tr,
 } from '@orbit/core';
 import { create } from 'zustand';
 import { store } from './app';
@@ -88,8 +89,8 @@ export const VERSIONS_TOAST_KEY = 'versions';
 
 /** Gravedad del aviso, por su texto: hecho, neutro o fallo. */
 export function versionsNoticeKind(text: string): ToastKind {
-  if (/^(Versión guardada|Restaurada)/.test(text)) return 'success';
-  if (/igual que el proyecto|ni una diferencia/.test(text)) return 'info';
+  if (/^(Versión guardada|Restaurada|Version saved|Restored)/.test(text)) return 'success';
+  if (/igual que el proyecto|ni una diferencia|same as the current project|not a single difference/.test(text)) return 'info';
   return 'warning';
 }
 
@@ -102,7 +103,7 @@ useVersions.subscribe((state, prev) => {
 /** Etiqueta de la versión, sin exponer su identificador de escritura. */
 function labelOf(file: string): string {
   const slug = parseVersionFile(file)?.slug ?? '';
-  if (slug === '') return 'Sin nombre';
+  if (slug === '') return tr('Sin nombre', 'Unnamed');
   return slug.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 
@@ -141,7 +142,7 @@ export async function refreshVersions(canPublish: () => boolean = () => true): P
     // de versiones inaccesible de un IPC caído; el genérico es el respaldo.
     if (isCurrent()) {
       useVersions.setState({
-        notice: err instanceof Error ? err.message : 'No se pudieron leer las versiones',
+        notice: err instanceof Error ? err.message : tr('No se pudieron leer las versiones', 'Couldn’t read the versions'),
       });
     }
   }
@@ -182,12 +183,12 @@ export async function saveVersionSnapshot(
     await api.save(projectId, label, json);
     if (isCurrent()) {
       await refreshVersions(isCurrent);
-      if (isCurrent()) useVersions.setState({ notice: `Versión guardada: ${label || 'sin nombre'}` });
+      if (isCurrent()) useVersions.setState({ notice: tr(`Versión guardada: ${label || 'sin nombre'}`, `Version saved: ${label || 'unnamed'}`) });
     }
     return true;
   } catch (err) {
     if (isCurrent()) useVersions.setState({
-      notice: err instanceof Error ? err.message : 'No se pudo guardar la versión',
+      notice: err instanceof Error ? err.message : tr('No se pudo guardar la versión', 'Couldn’t save the version'),
     });
     return false;
   } finally {
@@ -202,7 +203,7 @@ export async function saveVersion(label: string): Promise<boolean> {
   try {
     snapshot = { projectId: store.project.id, json: serializeProject(store.project), epoch: store.historyEpoch };
   } catch (err) {
-    useVersions.setState({ notice: err instanceof Error ? err.message : 'No se pudo guardar la versión' });
+    useVersions.setState({ notice: err instanceof Error ? err.message : tr('No se pudo guardar la versión', 'Couldn’t save the version') });
     return false;
   }
   return saveVersionSnapshot(label, snapshot);
@@ -229,7 +230,7 @@ async function readVersion(file: string, request: VersionReadRequest): Promise<P
     // respaldo, igual que al abrir o recuperar un proyecto.
     if (request.canPublish()) {
       useVersions.setState({
-        notice: err instanceof Error ? err.message : 'Esa versión no se puede leer',
+        notice: err instanceof Error ? err.message : tr('Esa versión no se puede leer', 'That version can’t be read'),
       });
     }
     return null;
@@ -299,10 +300,10 @@ export async function openVersionDiff(file: string): Promise<void> {
     useVersions.setState({
       openFile: file,
       diff,
-      ...(request.canPublish() ? { notice: isEmptyDiff(diff) ? 'Esa versión es igual que el proyecto de ahora' : null } : null),
+      ...(request.canPublish() ? { notice: isEmptyDiff(diff) ? tr('Esa versión es igual que el proyecto de ahora', 'That version is the same as the current project') : null } : null),
     });
   } catch (err) {
-    if (request.canPublish()) useVersions.setState({ notice: err instanceof Error ? err.message : 'No se pudo comparar esa versión' });
+    if (request.canPublish()) useVersions.setState({ notice: err instanceof Error ? err.message : tr('No se pudo comparar esa versión', 'Couldn’t compare that version') });
   } finally {
     request.finish();
     if (pendingDiff?.request === request) pendingDiff = null;
@@ -343,12 +344,17 @@ export async function restoreVersion(file: string): Promise<void> {
     const backedUp = await saveVersionSnapshot('antes de restaurar', snapshot, { publish: false });
     if (!isCurrent()) return;
     if (!backedUp) {
-      if (canPublish()) useVersions.setState({ notice: 'No se restauró: no se pudo guardar el respaldo del estado actual' });
+      if (canPublish()) useVersions.setState({ notice: tr('No se restauró: no se pudo guardar el respaldo del estado actual', 'Not restored: couldn’t save a backup of the current state') });
       return;
     }
     if (store.version !== backedUpVersion) {
       if (canPublish()) {
-        useVersions.setState({ notice: 'No se restauró: el proyecto cambió mientras se guardaba el respaldo. Tus cambios se conservan; vuelve a intentarlo.' });
+        useVersions.setState({
+          notice: tr(
+            'No se restauró: el proyecto cambió mientras se guardaba el respaldo. Tus cambios se conservan; vuelve a intentarlo.',
+            'Not restored: the project changed while the backup was saving. Your changes are kept; try again.',
+          ),
+        });
         void refreshVersions(canPublish);
       }
       return;
@@ -360,11 +366,11 @@ export async function restoreVersion(file: string): Promise<void> {
     useVersions.setState({
       openFile: null,
       diff: null,
-      ...(publishResult ? { busy: false, notice: `Restaurada: ${labelOf(file)}` } : null),
+      ...(publishResult ? { busy: false, notice: tr(`Restaurada: ${labelOf(file)}`, `Restored: ${labelOf(file)}`) } : null),
     });
     void refreshVersions(() => statusAtCommit === statusRequest);
   } catch (err) {
-    if (canPublish()) useVersions.setState({ notice: err instanceof Error ? err.message : 'No se pudo restaurar esa versión' });
+    if (canPublish()) useVersions.setState({ notice: err instanceof Error ? err.message : tr('No se pudo restaurar esa versión', 'Couldn’t restore that version') });
   } finally {
     finish();
   }
@@ -383,7 +389,7 @@ export async function removeVersion(file: string): Promise<void> {
     // Antes este `catch` se comía el motivo: pulsar la ✕, ver la versión todavía
     // en la lista y que nadie dijera por qué. El respaldo nombra la versión que
     // no se pudo borrar, para no dejar un «falló» sin sujeto.
-    failure = err instanceof Error ? err.message : `No se pudo borrar la versión «${labelOf(file)}»`;
+    failure = err instanceof Error ? err.message : tr(`No se pudo borrar la versión «${labelOf(file)}»`, `Couldn’t delete the version “${labelOf(file)}”`);
   }
   // Solo se cierra el diff si la versión de verdad se fue: si el borrado falló,
   // su contenido sigue ahí y el panel no debe ocultarlo.
@@ -444,7 +450,7 @@ export async function runCompare(): Promise<void> {
     const from = resolvePick(compareFrom, entries);
     const to = resolvePick(compareTo, entries);
     if (!from || !to) {
-      useVersions.setState({ notice: 'Una de las dos versiones ya no está', compare: null });
+      useVersions.setState({ notice: tr('Una de las dos versiones ya no está', 'One of the two versions is gone'), compare: null });
       return;
     }
     const current = from.key === CURRENT_KEY || to.key === CURRENT_KEY
@@ -461,10 +467,10 @@ export async function runCompare(): Promise<void> {
     const diff = diffProjects(before, after);
     useVersions.setState({
       compare: { from, to, direction: compareDirection(from, to), diff },
-      ...(request.canPublish() ? { notice: isEmptyDiff(diff) ? 'No hay ni una diferencia entre esas dos' : null } : null),
+      ...(request.canPublish() ? { notice: isEmptyDiff(diff) ? tr('No hay ni una diferencia entre esas dos', 'There’s not a single difference between those two') : null } : null),
     });
   } catch (err) {
-    if (request.canPublish()) useVersions.setState({ notice: err instanceof Error ? err.message : 'No se pudieron comparar esas versiones' });
+    if (request.canPublish()) useVersions.setState({ notice: err instanceof Error ? err.message : tr('No se pudieron comparar esas versiones', 'Couldn’t compare those versions') });
   } finally {
     request.finish();
     if (pendingCompare === request) pendingCompare = null;

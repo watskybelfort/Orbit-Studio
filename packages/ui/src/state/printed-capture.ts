@@ -35,7 +35,7 @@
  * `test/printed-journal.test.ts`.
  */
 
-import { EFFECT_LABELS, type Command, type EffectKind, type EffectSlot, type Id, type MixerTrack, type PrintedTake } from '@orbit/core';
+import { EFFECT_LABELS, type Command, type EffectKind, type EffectSlot, type Id, type MixerTrack, type PrintedTake, tr } from '@orbit/core';
 
 /** Un trozo de la impresa, del mismo tamaño que su trozo crudo. */
 export interface PrintedPart {
@@ -339,14 +339,28 @@ export function recoveryPrintedNote(
   noChain: readonly string[],
 ): string {
   if (printedRoutes === 0) return '';
-  if (!inserted) return ' Van las dos versiones de la voz: la impresa (con el efecto) y la cruda.';
+  if (!inserted) {
+    return tr(
+      ' Van las dos versiones de la voz: la impresa (con el efecto) y la cruda.',
+      ' Both versions of the vocal are kept: the printed one (with the effect) and the raw one.',
+    );
+  }
   let note = '';
-  if (withChain > 0) note += ' Suena la impresa; «Usar la voz cruda» en el clip vuelve a la del micro.';
+  if (withChain > 0) {
+    note += tr(
+      ' Suena la impresa; «Usar la voz cruda» en el clip vuelve a la del micro.',
+      ' The printed one plays; “Use the raw vocal” on the clip goes back to the mic signal.',
+    );
+  }
   if (noChain.length > 0) {
-    note +=
+    note += tr(
       ` Suena la impresa, pero su cadena de entrada no se pudo reconstruir: la cruda está en el proyecto como ${noChain
         .map((n) => `«${n}»`)
-        .join(', ')}.`;
+        .join(', ')}.`,
+      ` The printed one plays, but its input chain couldn’t be rebuilt: the raw one is in the project as ${noChain
+        .map((n) => `“${n}”`)
+        .join(', ')}.`,
+    );
   }
   return note;
 }

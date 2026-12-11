@@ -28,7 +28,7 @@ async function rig() {
   expect(from).toBeGreaterThan(0); expect(to).toBeGreaterThan(from);
   const context = {
     ...app, useUiStore, useRecorderStore, beatsInBar: core.beatsInBar,
-    meterBeatUnit: core.meterBeatUnit, cancelCountIn: false,
+    meterBeatUnit: core.meterBeatUnit, tr: core.tr, cancelCountIn: false,
     ownsRecorder: () => app.store.historyEpoch === epoch,
     setTimeout, performance, waitCountIn: () => {throw Error('No es el camino sin preroll');},
     startCapture: () => {

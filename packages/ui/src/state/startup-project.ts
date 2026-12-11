@@ -12,6 +12,8 @@
  * quedó un autosave o una toma interrumpida, no se abre nada encima.
  */
 
+import { tr } from '@orbit/core';
+
 /** Clave de settings.json con la preferencia de arranque. */
 export const STARTUP_PROJECT_KEY = 'startupProject';
 
@@ -19,8 +21,8 @@ export type StartupProjectSetting = 'last' | 'empty';
 
 /** Etiquetas de Ajustes, en el orden en que se ofrecen. */
 export const STARTUP_PROJECT_OPTIONS: readonly { id: StartupProjectSetting; label: string }[] = [
-  { id: 'last', label: 'El último proyecto' },
-  { id: 'empty', label: 'Un proyecto vacío' },
+  { id: 'last', label: tr('El último proyecto', 'The last project') },
+  { id: 'empty', label: tr('Un proyecto vacío', 'An empty project') },
 ];
 
 /** Lo guardado, o el valor por defecto ('last') si falta o no se entiende. */
@@ -63,7 +65,7 @@ export function decideStartup(input: StartupInput): StartupDecision {
 
 /** Texto del aviso cuando el último proyecto ya no está. */
 export function missingProjectNotice(name: string): string {
-  return `No encontré «${name}»; Orbit arrancó con un proyecto vacío.`;
+  return tr(`No encontré «${name}»; Orbit arrancó con un proyecto vacío.`, `Couldn’t find “${name}”; Orbit started with an empty project.`);
 }
 
 // ── Botones de ventana ───────────────────────────────────────────────────────

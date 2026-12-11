@@ -14,7 +14,7 @@
  *   a unas decenas sin que se note el cambio, y el clip queda editable a mano.
  */
 
-import { newId, paramRefKey, paramRefNorm, type AutomationPoint, type Clip, type Command, type ParamRef } from '@orbit/core';
+import { newId, paramRefKey, paramRefNorm, type AutomationPoint, type Clip, type Command, type ParamRef, tr } from '@orbit/core';
 import { create } from 'zustand';
 import { currentBeat, store } from './app';
 import { pickFreeTrack } from './param-actions';
@@ -181,8 +181,8 @@ function flushLanes(): void {
 
   const label =
     clips.length === 1
-      ? 'Grabar movimiento de perilla'
-      : `Grabar ${clips.length} movimientos de perilla`;
+      ? tr('Grabar movimiento de perilla', 'Record knob movement')
+      : tr(`Grabar ${clips.length} movimientos de perilla`, `Record ${clips.length} knob movements`);
   store.dispatch({ type: 'batch', label, commands }, { label });
   // Abre el primero para revisar la curva recién grabada.
   useUiStore.setState({ automationClipId: clips[0]!.id });

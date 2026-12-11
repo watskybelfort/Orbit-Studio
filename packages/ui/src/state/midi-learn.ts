@@ -17,7 +17,7 @@
  * valor de cada origen y se vuelca una vez por frame.
  */
 
-import { describeParamRef, paramRefCommand, paramRefKey, type ParamRef } from '@orbit/core';
+import { describeParamRef, paramRefCommand, paramRefKey, type ParamRef, tr } from '@orbit/core';
 
 import { create } from 'zustand';
 import { store } from './app';
@@ -39,9 +39,9 @@ export function ccSource(controller: number): string {
 
 /** Nombre legible de un origen ("CC 74", "Rueda de modulación"…). */
 export function midiSourceLabel(source: string): string {
-  if (source === SOURCE_BEND) return 'Rueda de tono';
-  if (source === 'cc:1') return 'Rueda de modulación';
-  if (source === 'cc:11') return 'Pedal de expresión';
+  if (source === SOURCE_BEND) return tr('Rueda de tono', 'Pitch wheel');
+  if (source === 'cc:1') return tr('Rueda de modulación', 'Mod wheel');
+  if (source === 'cc:11') return tr('Pedal de expresión', 'Expression pedal');
   const cc = source.startsWith('cc:') ? source.slice(3) : null;
   return cc === null ? source : 'CC ' + cc;
 }

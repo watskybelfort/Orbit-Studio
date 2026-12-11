@@ -26,6 +26,7 @@ import {
   type Project,
   type SampleRef,
   type TrackIcon,
+  tr,
 } from '@orbit/core';
 
 export type StemKind = 'vocals' | 'melody' | 'bass' | 'drums' | 'kick' | 'snare' | 'hats';
@@ -34,10 +35,10 @@ export type StemKind = 'vocals' | 'melody' | 'bass' | 'drums' | 'kick' | 'snare'
 export const STEM_ORDER: readonly StemKind[] = ['vocals', 'melody', 'bass', 'drums', 'kick', 'snare', 'hats'];
 
 export const STEM_LABELS: Readonly<Record<StemKind, string>> = {
-  vocals: 'Voz',
-  melody: 'Melodía',
-  bass: '808 / Bajo',
-  drums: 'Batería',
+  vocals: tr('Voz', 'Vocals'),
+  melody: tr('Melodía', 'Melody'),
+  bass: tr('808 / Bajo', '808 / Bass'),
+  drums: tr('Batería', 'Drums'),
   kick: 'Kick',
   snare: 'Snare / Clap',
   hats: 'Hi-hats',
@@ -110,13 +111,13 @@ export function planStemCommands(
   opts: { skipSilent: boolean },
 ): StemPlan {
   const source = project.playlistTracks[sourceTrackId];
-  if (!source) throw new Error('La pista de origen ya no existe.');
+  if (!source) throw new Error(tr('La pista de origen ya no existe.', 'The source track no longer exists.'));
   const sourceSample = project.samples[sourceSampleId];
-  if (!sourceSample) throw new Error('El audio de origen ya no existe.');
+  if (!sourceSample) throw new Error(tr('El audio de origen ya no existe.', 'The source audio no longer exists.'));
   const sourceClips = Object.values(project.clips)
     .filter((c) => c.playlistTrackId === sourceTrackId && c.kind === 'audio' && c.sampleId === sourceSampleId)
     .sort((a, b) => a.start - b.start);
-  if (sourceClips.length === 0) throw new Error('Esa pista ya no tiene ese audio.');
+  if (sourceClips.length === 0) throw new Error(tr('Esa pista ya no tiene ese audio.', 'That track no longer has that audio.'));
 
   const ordered = [...stems].sort((a, b) => STEM_ORDER.indexOf(a.kind) - STEM_ORDER.indexOf(b.kind));
   const kept = ordered.filter((s) => !(opts.skipSilent && s.silent));
@@ -156,7 +157,7 @@ export function planStemCommands(
 
   return {
     commands,
-    label: `Separar stems de «${sourceSample.name}»`,
+    label: tr(`Separar stems de «${sourceSample.name}»`, `Split stems of “${sourceSample.name}”`),
     added: kept.map((s) => s.kind),
     skipped,
   };

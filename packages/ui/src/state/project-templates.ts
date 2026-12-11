@@ -35,6 +35,7 @@ import {
   serializeProject,
   type Project,
   type SampleRef,
+  tr,
 } from '@orbit/core';
 import { create } from 'zustand';
 
@@ -210,10 +211,13 @@ export function templateNameProblem(
   templates: readonly StoredTemplate[] = useTemplates.getState().userTemplates,
 ): string | null {
   const wanted = comparableTemplateName(name);
-  if (wanted === '') return 'Escribe un nombre.';
+  if (wanted === '') return tr('Escribe un nombre.', 'Type a name.');
   const clash = templates.find((t) => comparableTemplateName(t.name) === wanted);
   if (!clash) return null;
-  return `Ya tienes una plantilla llamada «${clash.name}». Elige otro nombre, o bórrala antes en el Browser.`;
+  return tr(
+    `Ya tienes una plantilla llamada «${clash.name}». Elige otro nombre, o bórrala antes en el Browser.`,
+    `You already have a template named “${clash.name}”. Pick another name, or delete it first in the Browser.`,
+  );
 }
 
 export function saveCurrentProjectAsTemplate(
@@ -281,20 +285,23 @@ export function externalSamples(project: Project): SampleRef[] {
 
 /** Tras cargar: si `missing` no está vacío, dice CUÁLES en vez de abrir mudo. */
 export function describeTemplateLoad(name: string, missing: readonly SampleRef[]): string {
-  if (missing.length === 0) return `Plantilla "${name}" cargada.`;
+  if (missing.length === 0) return tr(`Plantilla "${name}" cargada.`, `Template “${name}” loaded.`);
   const names = missing.map((s) => s.name).join(', ');
-  return (
+  return tr(
     `Plantilla "${name}" cargada, pero falta${missing.length === 1 ? '' : 'n'} ` +
-    `${missing.length} sonido${missing.length === 1 ? '' : 's'} en este equipo: ${names}.`
+      `${missing.length} sonido${missing.length === 1 ? '' : 's'} en este equipo: ${names}.`,
+    `Template “${name}” loaded, but ${missing.length} sound${missing.length === 1 ? ' is' : 's are'} missing on this computer: ${names}.`,
   );
 }
 
 /** Al guardar: avisa si la plantilla no va a sonar sola en otra máquina. */
 export function describeTemplateSave(name: string, external: readonly SampleRef[]): string {
-  if (external.length === 0) return `Plantilla "${name}" guardada.`;
+  if (external.length === 0) return tr(`Plantilla "${name}" guardada.`, `Template “${name}” saved.`);
   const names = external.map((s) => s.name).join(', ');
-  return (
+  return tr(
     `Plantilla "${name}" guardada. Usa ${external.length} sonido(s) que no son del pack de ` +
-    `fábrica (${names}): solo se oirán enteros en equipos que ya los tengan.`
+      `fábrica (${names}): solo se oirán enteros en equipos que ya los tengan.`,
+    `Template “${name}” saved. It uses ${external.length} sound(s) outside the factory pack ` +
+      `(${names}): it will only sound complete on computers that already have them.`,
   );
 }

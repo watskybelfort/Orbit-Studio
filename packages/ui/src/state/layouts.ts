@@ -20,7 +20,7 @@
  *    las claves: es la UI la que decide cuáles usa.
  */
 
-import type { LayoutWindow, Project } from '@orbit/core';
+import { tr, type LayoutWindow, type Project } from '@orbit/core';
 import { store } from './app';
 import { PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
 import { windowName } from '../shell/window-catalog';
@@ -422,8 +422,11 @@ const PROMPTER_MIN_H = 280;
 export const LAYOUT_PRESETS: LayoutPreset[] = [
   {
     id: 'componer',
-    name: 'Componer',
-    hint: `${windowName('channelRack')} y ${windowName('pianoRoll')} lado a lado; en espacios reducidos empieza por ${windowName('channelRack')}.`,
+    name: tr('Componer', 'Compose'),
+    hint: tr(
+      `${windowName('channelRack')} y ${windowName('pianoRoll')} lado a lado; en espacios reducidos empieza por ${windowName('channelRack')}.`,
+      `${windowName('channelRack')} and ${windowName('pianoRoll')} side by side; in tight spaces it starts with the ${windowName('channelRack')}.`,
+    ),
     build: (area): Record<string, LayoutWindow> => {
       const { channelRack, pianoRoll } = PRESET_EDITOR_MINIMUMS;
       const h = area.h - GAP * 2;
@@ -445,8 +448,11 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
   },
   {
     id: 'mezclar',
-    name: 'Mezclar',
-    hint: `${windowName('playlist')} arriba y ${windowName('mixer')} abajo; en espacios reducidos prioriza el ${windowName('mixer')}.`,
+    name: tr('Mezclar', 'Mix'),
+    hint: tr(
+      `${windowName('playlist')} arriba y ${windowName('mixer')} abajo; en espacios reducidos prioriza el ${windowName('mixer')}.`,
+      `${windowName('playlist')} on top and ${windowName('mixer')} below; in tight spaces the ${windowName('mixer')} comes first.`,
+    ),
     build: (area): Record<string, LayoutWindow> => {
       const w = area.w - GAP * 2;
       const { playlist, mixer } = PRESET_EDITOR_MINIMUMS;
@@ -469,8 +475,11 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
   },
   {
     id: 'arreglar',
-    name: 'Arreglar',
-    hint: `${windowName('playlist')} a pantalla completa con el Browser de samples.`,
+    name: tr('Arreglar', 'Arrange'),
+    hint: tr(
+      `${windowName('playlist')} a pantalla completa con el Browser de samples.`,
+      `${windowName('playlist')} full screen with the sample Browser.`,
+    ),
     build: (area) => ({
       playlist: box(GAP, GAP, area.w - GAP * 2, area.h - GAP * 2),
       [BROWSER_KEY]: panelFlag(true),
@@ -486,8 +495,11 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
      * sobra; en bajo, el Mixer (la toma se ve en la Playlist).
      */
     id: GRABAR_VOZ_PRESET,
-    name: 'Grabar voz',
-    hint: `${windowName('playlist')} arriba con el ${windowName('prompter')} al lado y el ${windowName('mixer')} abajo; en espacios reducidos, solo la ${windowName('playlist')}.`,
+    name: tr('Grabar voz', 'Record vocals'),
+    hint: tr(
+      `${windowName('playlist')} arriba con el ${windowName('prompter')} al lado y el ${windowName('mixer')} abajo; en espacios reducidos, solo la ${windowName('playlist')}.`,
+      `${windowName('playlist')} on top with the ${windowName('prompter')} beside it and the ${windowName('mixer')} below; in tight spaces, only the ${windowName('playlist')}.`,
+    ),
     build: (area): Record<string, LayoutWindow> => {
       const { playlist, mixer } = PRESET_EDITOR_MINIMUMS;
       const w = area.w - GAP * 2;
@@ -562,7 +574,10 @@ export function buildStartupLayout(area: LayoutArea): { windows: Record<string, 
         [BROWSER_KEY]: panelFlag(true),
         [CLAUDE_KEY]: panelFlag(false),
       },
-      notice: `Espacio reducido: ${windowName('playlist')} ocupa el escritorio. Abre ${windowName('channelRack')} desde la barra para programar el beat.`,
+      notice: tr(
+        `Espacio reducido: ${windowName('playlist')} ocupa el escritorio. Abre ${windowName('channelRack')} desde la barra para programar el beat.`,
+        `Tight space: ${windowName('playlist')} fills the workspace. Open the ${windowName('channelRack')} from the toolbar to program the beat.`,
+      ),
     };
   }
   return {
@@ -593,10 +608,19 @@ export function applyPreset(id: string): boolean {
  */
 export function presetNotice(id: string, windows: Record<string, LayoutWindow>): string | null {
   const reduced = (shown: WindowId, missing: WindowId, purpose: string): string =>
-    `Espacio reducido: ${windowName(shown)} ocupa el escritorio. Abre ${windowName(missing)} desde la barra para ${purpose}.`;
-  if (id === 'componer' && !windows['pianoRoll']?.open) return reduced('channelRack', 'pianoRoll', 'editar melodías');
-  if (id === 'mezclar' && !windows['playlist']?.open) return reduced('mixer', 'playlist', 'organizar la canción');
-  if (id === GRABAR_VOZ_PRESET && !windows['mixer']?.open) return reduced('playlist', 'mixer', 'ajustar el nivel de la voz');
+    tr(
+      `Espacio reducido: ${windowName(shown)} ocupa el escritorio. Abre ${windowName(missing)} desde la barra para ${purpose}.`,
+      `Tight space: ${windowName(shown)} fills the workspace. Open ${windowName(missing)} from the toolbar to ${purpose}.`,
+    );
+  if (id === 'componer' && !windows['pianoRoll']?.open) {
+    return reduced('channelRack', 'pianoRoll', tr('editar melodías', 'edit melodies'));
+  }
+  if (id === 'mezclar' && !windows['playlist']?.open) {
+    return reduced('mixer', 'playlist', tr('organizar la canción', 'arrange the song'));
+  }
+  if (id === GRABAR_VOZ_PRESET && !windows['mixer']?.open) {
+    return reduced('playlist', 'mixer', tr('ajustar el nivel de la voz', 'set the vocal level'));
+  }
   return null;
 }
 

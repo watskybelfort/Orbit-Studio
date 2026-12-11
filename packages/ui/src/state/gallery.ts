@@ -18,6 +18,7 @@ import { parsePluginSource } from './plugin-parse';
 import { rescanPlugins } from './plugins';
 import { isGalleryUrl, parseGalleryIndex, type GalleryIndex, type GalleryPlugin } from './gallery-index';
 import { fingerprint, sha256Base64, verifyIndex } from './gallery-signature';
+import { tr } from '@orbit/core';
 
 /** Clave en settings.json con las fuentes que uno ha añadido. */
 const SETTINGS_KEY = 'pluginGallerySources';
@@ -113,7 +114,10 @@ async function checkTrust(url: string, index: GalleryIndex): Promise<Partial<Gal
       return {
         trust: 'keyChanged',
         fingerprint: await fingerprint(pinned),
-        error: 'Esta galería estaba firmada y ahora llega sin firma. No se usa hasta que lo revises.',
+        error: tr(
+          'Esta galería estaba firmada y ahora llega sin firma. No se usa hasta que lo revises.',
+          'This gallery was signed and now arrives unsigned. It won’t be used until you review it.',
+        ),
       };
     }
     return { trust: 'unsigned' };
@@ -131,7 +135,10 @@ async function checkTrust(url: string, index: GalleryIndex): Promise<Partial<Gal
       trust: 'keyChanged',
       fingerprint: await fingerprint(pinned),
       newFingerprint: result.fingerprint,
-      error: 'La firma es de otra clave distinta de la que aceptaste. No se usa hasta que lo revises.',
+      error: tr(
+        'La firma es de otra clave distinta de la que aceptaste. No se usa hasta que lo revises.',
+        'The signature comes from a different key than the one you accepted. It won’t be used until you review it.',
+      ),
     };
   }
   return { trust: 'trusted', fingerprint: result.fingerprint };
@@ -148,7 +155,7 @@ export async function trustNewKey(url: string): Promise<void> {
   const key = source?.index?.signature?.key;
   if (!key) return;
   await setPinnedKey(url, key);
-  useGallery.setState({ notice: 'Clave aceptada. Se vuelve a leer la galería.' });
+  useGallery.setState({ notice: tr('Clave aceptada. Se vuelve a leer la galería.', 'Key accepted. Reloading the gallery.') });
   await loadSource(url);
 }
 
@@ -160,7 +167,7 @@ export async function loadSource(url: string): Promise<void> {
   try {
     const index = parseGalleryIndex(await api.fetch(url));
     if (!index) {
-      setSource(url, { loading: false, error: 'Ahí no hay una galería válida', index: null });
+      setSource(url, { loading: false, error: tr('Ahí no hay una galería válida', 'There’s no valid gallery there'), index: null });
       return;
     }
     const trust = await checkTrust(url, index);
@@ -172,7 +179,7 @@ export async function loadSource(url: string): Promise<void> {
     setSource(url, {
       loading: false,
       index: null,
-      error: err instanceof Error ? err.message : 'No se pudo leer la galería',
+      error: err instanceof Error ? err.message : tr('No se pudo leer la galería', 'Couldn’t read the gallery'),
     });
   }
 }
@@ -198,11 +205,11 @@ export async function initGallery(): Promise<void> {
 export async function addSource(url: string): Promise<void> {
   const trimmed = url.trim();
   if (!isGalleryUrl(trimmed)) {
-    useGallery.setState({ notice: 'La dirección tiene que empezar por http:// o https://' });
+    useGallery.setState({ notice: tr('La dirección tiene que empezar por http:// o https://', 'The address must start with http:// or https://') });
     return;
   }
   if (useGallery.getState().sources.some((s) => s.url === trimmed)) {
-    useGallery.setState({ notice: 'Esa galería ya está' });
+    useGallery.setState({ notice: tr('Esa galería ya está', 'That gallery is already added') });
     return;
   }
   useGallery.setState((s) => ({
@@ -245,7 +252,10 @@ export async function installPlugin(plugin: GalleryPlugin, sourceUrl?: string): 
     : undefined;
   if (from && (from.trust === 'keyChanged' || from.trust === 'badSignature')) {
     useGallery.setState({
-      notice: 'De esta galería no se instala nada hasta que se resuelva lo de su firma.',
+      notice: tr(
+        'De esta galería no se instala nada hasta que se resuelva lo de su firma.',
+        'Nothing from this gallery is installed until its signature issue is resolved.',
+      ),
     });
     return;
   }
@@ -269,32 +279,40 @@ export async function installPlugin(plugin: GalleryPlugin, sourceUrl?: string): 
     const signed = from?.trust === 'trusted' || from?.trust === 'pinned';
     if (signed && !plugin.sha256) {
       throw new Error(
-        'La galería está firmada pero este plugin no trae sha256: la firma no puede garantizar su código. No se instala.',
+        tr(
+          'La galería está firmada pero este plugin no trae sha256: la firma no puede garantizar su código. No se instala.',
+          'The gallery is signed but this plugin has no sha256: the signature can’t vouch for its code. Not installed.',
+        ),
       );
     }
     if (plugin.sha256) {
       const got = await sha256Base64(source);
       if (got !== plugin.sha256) {
         throw new Error(
-          'El archivo no coincide con lo que firmó la galería: ha cambiado desde que se publicó.',
+          tr(
+            'El archivo no coincide con lo que firmó la galería: ha cambiado desde que se publicó.',
+            'The file doesn’t match what the gallery signed: it changed after it was published.',
+          ),
         );
       }
     }
 
     const parsed = parsePluginSource(source);
     if (!parsed) {
-      throw new Error('Eso no declara ni createEffect ni createInstrument: no es un plugin');
+      throw new Error(
+        tr('Eso no declara ni createEffect ni createInstrument: no es un plugin', 'That declares neither createEffect nor createInstrument: it isn’t a plugin'),
+      );
     }
     await api.plugins.write(`${plugin.id}.js`, source);
     // Que aparezca ya en el rack y en el mixer, sin reiniciar.
     await rescanPlugins();
     useGallery.setState((s) => ({
       installed: s.installed.includes(plugin.id) ? s.installed : [...s.installed, plugin.id],
-      notice: `Instalado: ${parsed.name || plugin.name}`,
+      notice: tr(`Instalado: ${parsed.name || plugin.name}`, `Installed: ${parsed.name || plugin.name}`),
     }));
   } catch (err) {
     useGallery.setState({
-      notice: err instanceof Error ? err.message : `No se pudo instalar ${plugin.name}`,
+      notice: err instanceof Error ? err.message : tr(`No se pudo instalar ${plugin.name}`, `Couldn’t install ${plugin.name}`),
     });
   } finally {
     useGallery.setState({ busy: null });
@@ -308,6 +326,6 @@ export async function uninstallPlugin(id: string): Promise<void> {
   await rescanPlugins();
   useGallery.setState((s) => ({
     installed: s.installed.filter((x) => x !== id),
-    notice: `Quitado: ${id}`,
+    notice: tr(`Quitado: ${id}`, `Removed: ${id}`),
   }));
 }

@@ -15,7 +15,7 @@
  */
 
 import { compileProject, encodeWav, renderProject } from '@orbit/engine';
-import { newId, type Clip, type Command, type SampleRef } from '@orbit/core';
+import { newId, type Clip, type Command, type SampleRef, tr } from '@orbit/core';
 import { create } from 'zustand';
 import { sha1Hex } from '../browser/sample-io';
 import { collectPluginSources, collectSamples } from '../export/render-inputs';
@@ -81,7 +81,10 @@ export function bounceableClipsOfTrack(trackId: string): Clip[] {
 export async function bounceTrack(trackId: string): Promise<void> {
   const track = store.project.playlistTracks[trackId];
   if (!track) return;
-  await bounceClips(bounceableClipsOfTrack(trackId), `pista "${track.name}"`);
+  await bounceClips(bounceableClipsOfTrack(trackId), {
+    file: `pista "${track.name}"`,
+    shown: tr(`pista "${track.name}"`, `track "${track.name}"`),
+  });
 }
 
 /**
@@ -96,10 +99,14 @@ export async function freezeTrack(trackId: string): Promise<void> {
   if (!track) return;
   const clips = bounceableClipsOfTrack(trackId);
   if (clips.length === 0) {
-    notify('Esa pista no tiene nada que congelar.', 'warning');
+    notify(tr('Esa pista no tiene nada que congelar.', 'That track has nothing to freeze.'), 'warning');
     return;
   }
-  await bounceClips(clips, `pista "${track.name}"`, { freeze: true });
+  await bounceClips(
+    clips,
+    { file: `pista "${track.name}"`, shown: tr(`pista "${track.name}"`, `track "${track.name}"`) },
+    { freeze: true },
+  );
 }
 
 /** Clip congelado de una pista, si lo hay. */
@@ -116,7 +123,7 @@ export function unfreezeTrack(trackId: string): void {
   const sources = (frozen.frozenFrom ?? [])
     .map((id) => store.project.clips[id])
     .filter((c): c is Clip => c !== undefined);
-  const label = 'Descongelar pista';
+  const label = tr('Descongelar pista', 'Unfreeze track');
   store.dispatch(
     {
       type: 'batch',
@@ -140,21 +147,25 @@ export function unfreezeTrack(trackId: string): void {
 export async function bounceClip(clipId: string): Promise<void> {
   const clip = store.project.clips[clipId];
   if (!clip || clip.kind === 'automation') return;
-  await bounceClips([clip], 'clip');
+  await bounceClips([clip], { file: 'clip', shown: 'clip' });
 }
 
 async function bounceClips(
   clips: Clip[],
-  what: string,
+  /**
+   * Qué se consolida: `file` arma el nombre del WAV en disco (siempre en
+   * español, es un nombre de archivo) y `shown`, lo que lee el usuario.
+   */
+  target: { file: string; shown: string },
   opts: { freeze?: boolean } = {},
 ): Promise<void> {
   if (useBounceStore.getState().busy) return;
   if (clips.length === 0) {
-    notify('No hay nada que consolidar ahí.', 'warning');
+    notify(tr('No hay nada que consolidar ahí.', 'There’s nothing to bounce there.'), 'warning');
     return;
   }
   if (!window.orbit) {
-    notify('Consolidar a audio requiere la app de escritorio.', 'warning');
+    notify(tr('Consolidar a audio requiere la app de escritorio.', 'Bouncing to audio requires the desktop app.'), 'warning');
     return;
   }
 
@@ -165,7 +176,7 @@ async function bounceClips(
   const trackId = clips[0]!.playlistTrackId;
   const arrangementId = project.playlistTracks[trackId]?.arrangementId;
   if (!arrangementId || !project.arrangements[arrangementId]) {
-    notify('No se consolidó: el arreglo de destino ya no existe.', 'error');
+    notify(tr('No se consolidó: el arreglo de destino ya no existe.', 'Not bounced: the target arrangement no longer exists.'), 'error');
     return;
   }
 
@@ -187,9 +198,12 @@ async function bounceClips(
       kind: 'warning',
       sticky: true,
       dedupeKey: BOUNCE_RECOVERY_TOAST,
-      text:
+      text: tr(
         `Consolidado de «${project.meta.title}» no insertado: ${reason}. WAV conservado: «${file}». ` +
-        'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar el WAV al proyecto.',
+          'La ruta de datos está en Ayuda → Acerca de. En esa ruta, abre recordings; puedes arrastrar el WAV al proyecto.',
+        `Bounce of “${project.meta.title}” not inserted: ${reason}. WAV kept: “${file}”. ` +
+          'The data path is in Help → About. In that path, open recordings; you can drag the WAV into the project.',
+      ),
     });
   };
   const canContinue = () => {
@@ -197,9 +211,11 @@ async function bounceClips(
     // Es conservador incluso ante un renombrado: nunca sustituir una revisión
     // nueva con el render anterior. Navegar o mover el caret no cambia version.
     if (ownsUi() && store.version === version) return true;
-    const reason = sameSession() ? 'el proyecto cambió; vuelve a consolidar' : 'cambiaste de proyecto';
+    const reason = sameSession()
+      ? tr('el proyecto cambió; vuelve a consolidar', 'the project changed; bounce again')
+      : tr('cambiaste de proyecto', 'you switched projects');
     reportRecovery(reason);
-    if (ownsNotice()) notify(`No se consolidó: ${reason}.`, 'warning');
+    if (ownsNotice()) notify(tr(`No se consolidó: ${reason}.`, `Not bounced: ${reason}.`), 'warning');
     return false;
   };
   let unsubscribe: () => void = () => undefined;
@@ -211,7 +227,10 @@ async function bounceClips(
   });
   unsubscribe = () => { off(); unsubscribe = () => undefined; };
 
-  useBounceStore.setState({ busy: `${opts.freeze ? 'Congelando' : 'Consolidando'} ${what}…` });
+  const what = target.shown;
+  useBounceStore.setState({
+    busy: opts.freeze ? tr(`Congelando ${what}…`, `Freezing ${what}…`) : tr(`Consolidando ${what}…`, `Bouncing ${what}…`),
+  });
   try {
     // Ceder un frame para que la UI pinte el estado antes del render (bloquea).
     // nextPaint lleva un timeout de respaldo: con la ventana oculta no hay rAF y
@@ -250,7 +269,7 @@ async function bounceClips(
     const sampleId = newId();
     const hash = (await sha1Hex(buffer)) ?? sampleId;
     if (!canContinue()) return;
-    const base = `Consolidado ${what.replace(/[^\p{L}\p{N} _-]/gu, '')} b${start.toFixed(0)}`;
+    const base = `Consolidado ${target.file.replace(/[^\p{L}\p{N} _-]/gu, '')} b${start.toFixed(0)}`;
     file = await api.recording.save(`${base} ${hash}.wav`, wav);
     if (!canContinue()) return;
 
@@ -308,7 +327,9 @@ async function bounceClips(
         commands.push({ type: 'removeClips', clipIds: liveClips.map((c) => c.id) });
       }
       commands.push({ type: 'addClips', clips: [audioClip] });
-      const label = opts.freeze ? `Congelar ${what}` : `Consolidar ${what} a audio`;
+      const label = opts.freeze
+        ? tr(`Congelar ${what}`, `Freeze ${what}`)
+        : tr(`Consolidar ${what} a audio`, `Bounce ${what} to audio`);
       store.dispatch({ type: 'batch', label, commands }, { label });
       inserted = true;
       // Solo el archivo insertado pertenece al ledger de esta sesión. Si A ya
@@ -316,22 +337,27 @@ async function bounceClips(
       noteRecordingWritten({ sampleId, path: `recording:${file}`, bytes: wav.byteLength });
 
       const warn = [
-        ...(missing.length ? [`sin samples: ${missing.join(', ')}`] : []),
-        ...(missingPlugins.length ? [`plugins en bypass: ${missingPlugins.join(', ')}`] : []),
+        ...(missing.length ? [tr(`sin samples: ${missing.join(', ')}`, `missing samples: ${missing.join(', ')}`)] : []),
+        ...(missingPlugins.length
+          ? [tr(`plugins en bypass: ${missingPlugins.join(', ')}`, `bypassed plugins: ${missingPlugins.join(', ')}`)]
+          : []),
       ];
       if (ownsNotice()) {
         // Consolidar borra los clips de origen: el aviso ofrece volver atrás
         // en un clic, por el mismo historial que Ctrl+Z.
         noticeRevision++;
         toastWithUndo(
-          `${opts.freeze ? 'Congelada' : 'Consolidado'} ${what}: ${liveClips.length} clip(s) → ${sample.name}` +
+          (opts.freeze
+            ? tr(`Congelada ${what}`, `Frozen ${what}`)
+            : tr(`Consolidado ${what}`, `Bounced ${what}`)) +
+            `: ${liveClips.length} clip(s) → ${sample.name}` +
             (warn.length ? ` (${warn.join('; ')})` : ''),
           lastLocalUndo(store),
         );
       }
     });
   } catch (err) {
-    const error = err instanceof Error ? err.message : 'No se pudo consolidar';
+    const error = err instanceof Error ? err.message : tr('No se pudo consolidar', 'Couldn’t bounce');
     if (!inserted) reportRecovery(error);
     if (ownsNotice()) notify(error, 'error');
   } finally {

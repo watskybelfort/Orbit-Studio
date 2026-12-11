@@ -23,6 +23,7 @@ import {
   type Clip,
   type Command,
   type SampleRef,
+  tr,
 } from '@orbit/core';
 import { encodeWav } from '@orbit/engine';
 import { create } from 'zustand';
@@ -180,7 +181,9 @@ export async function recoverInterruptedTake(): Promise<void> {
       const versions = recoveredVersions(route);
       const left = versions.raw.left;
       if (left.length === 0) continue;
-      const human = route.name ? `${route.name} · toma recuperada` : 'Toma recuperada';
+      const human = route.name
+        ? tr(`${route.name} · toma recuperada`, `${route.name} · recovered take`)
+        : tr('Toma recuperada', 'Recovered take');
       const onDisk = `Toma recuperada ${clockOf(offer.startedAt)}${route.name ? ` ${route.name}` : ''}`;
       // La cruda siempre; la impresa al lado, con el mismo nombre que al grabar.
       const rawSaved = await saveWav(versions.raw, versions.printed ? `${onDisk} cruda` : onDisk);
@@ -228,7 +231,7 @@ export async function recoverInterruptedTake(): Promise<void> {
       const tracks = Object.values(store.project.playlistTracks)
         .filter((track) => track.arrangementId === arrangementId)
         .sort((a, b) => a.order - b.order);
-      const track = createPlaylistTrack(arrangementId, tracks.length, 'Toma recuperada');
+      const track = createPlaylistTrack(arrangementId, tracks.length, tr('Toma recuperada', 'Recovered take'));
       track.height = heightForTakeLanes(56, segments.length);
       commands.push({ type: 'registerSample', sample });
       if (printedSample) commands.push({ type: 'registerSample', sample: printedSample });
@@ -261,7 +264,7 @@ export async function recoverInterruptedTake(): Promise<void> {
     }
 
     if (inserted) {
-      const label = 'Recuperar toma interrumpida';
+      const label = tr('Recuperar toma interrumpida', 'Recover interrupted take');
       try {
         store.dispatch({ type: 'batch', label, commands: [...commands, ...printedCommands] }, { label });
       } catch (err) {
@@ -280,8 +283,14 @@ export async function recoverInterruptedTake(): Promise<void> {
     toast({
       text:
         (inserted
-          ? `Toma interrumpida recuperada en la pista «Toma recuperada» (${saved.join(', ')}).`
-          : `Toma interrumpida recuperada como ${saved.join(', ')}. Está en recordings; arrástrala al proyecto.`) +
+          ? tr(
+              `Toma interrumpida recuperada en la pista «Toma recuperada» (${saved.join(', ')}).`,
+              `Interrupted take recovered on the “Recovered take” track (${saved.join(', ')}).`,
+            )
+          : tr(
+              `Toma interrumpida recuperada como ${saved.join(', ')}. Está en recordings; arrástrala al proyecto.`,
+              `Interrupted take recovered as ${saved.join(', ')}. It’s in recordings; drag it into the project.`,
+            )) +
         recoveryPrintedNote(inserted, printedRoutes, printedWithChain, printedNoChain),
       kind: 'success',
       dedupeKey: RECORDER_TOAST,
@@ -290,7 +299,7 @@ export async function recoverInterruptedTake(): Promise<void> {
   } catch (err) {
     useTakeRecovery.setState({
       busy: false,
-      error: err instanceof Error ? err.message : 'No se pudo recuperar la toma',
+      error: err instanceof Error ? err.message : tr('No se pudo recuperar la toma', 'Couldn’t recover the take'),
     });
   }
 }

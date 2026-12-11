@@ -12,7 +12,7 @@
  *    nuevas debajo de la de origen, clips en el mismo sitio, original muteado.
  */
 
-import { newId, type Id, type SampleRef } from '@orbit/core';
+import { newId, type Id, type SampleRef, tr } from '@orbit/core';
 import { create } from 'zustand';
 import { sha1Hex } from '../browser/sample-io';
 import { engine, store } from './app';
@@ -107,7 +107,7 @@ function runStemWorker(req: StemWorkerRequest): Promise<EncodedStem[]> {
     try {
       worker = new Worker(new URL('./stem-worker.ts', import.meta.url), { type: 'module' });
     } catch {
-      reject(new Error('No se pudo arrancar el preparador de stems.'));
+      reject(new Error(tr('No se pudo arrancar el preparador de stems.', 'Couldn’t start the stem preparer.')));
       return;
     }
     worker.onmessage = (e: MessageEvent<StemWorkerResponse>) => {
@@ -121,7 +121,7 @@ function runStemWorker(req: StemWorkerRequest): Promise<EncodedStem[]> {
     };
     worker.onerror = (ev) => {
       worker.terminate();
-      reject(new Error(ev.message || 'El preparador de stems se detuvo.'));
+      reject(new Error(ev.message || tr('El preparador de stems se detuvo.', 'The stem preparer stopped.')));
     };
     worker.postMessage(req);
   });
@@ -139,17 +139,17 @@ export async function runStemSeparation(): Promise<boolean> {
   const ai = globalThis.window?.orbit?.ai;
   const orbit = globalThis.window?.orbit;
   if (!ai || !orbit) {
-    useStems.setState({ error: 'Separar stems requiere la app de escritorio.' });
+    useStems.setState({ error: tr('Separar stems requiere la app de escritorio.', 'Splitting stems requires the desktop app.') });
     return false;
   }
   const kinds = stemsToProduce(selection);
   if (kinds.length === 0) {
-    useStems.setState({ error: 'Elige al menos un stem.' });
+    useStems.setState({ error: tr('Elige al menos un stem.', 'Pick at least one stem.') });
     return false;
   }
   await loadAiLocal();
   if (!isModelInstalled('htdemucs')) {
-    useStems.setState({ error: 'Falta descargar el modelo de separación (Ajustes → IA local).' });
+    useStems.setState({ error: tr('Falta descargar el modelo de separación (Ajustes → IA local).', 'The separation model hasn’t been downloaded (Settings → Local AI).') });
     return false;
   }
   const sample = store.project.samples[sampleId];
@@ -203,22 +203,28 @@ export async function runStemSeparation(): Promise<boolean> {
       if (!sameSession()) return false;
       const plan = planStemCommands(store.project, trackId, sampleId, produced, { skipSilent });
       if (plan.added.length === 0) {
-        useStems.setState({ error: 'Todos los stems salieron vacíos: no se añadió nada.' });
+        useStems.setState({ error: tr('Todos los stems salieron vacíos: no se añadió nada.', 'All stems came out empty: nothing was added.') });
         return false;
       }
       store.dispatch({ type: 'batch', label: plan.label, commands: plan.commands }, { label: plan.label });
       inserted = true;
       for (const p of live) noteRecordingWritten({ sampleId: p.sample.id, path: p.sample.path, bytes: p.bytes });
       const skippedText = plan.skipped.length
-        ? ` · sin ${plan.skipped.map((k) => STEM_LABELS[k]).join(', ')} (vacío${plan.skipped.length > 1 ? 's' : ''})`
+        ? tr(
+            ` · sin ${plan.skipped.map((k) => STEM_LABELS[k]).join(', ')} (vacío${plan.skipped.length > 1 ? 's' : ''})`,
+            ` · no ${plan.skipped.map((k) => STEM_LABELS[k]).join(', ')} (empty)`,
+          )
         : '';
       useStems.setState({
-        notice: `${plan.added.length} stem${plan.added.length > 1 ? 's' : ''}: ${plan.added.map((k) => STEM_LABELS[k]).join(', ')}${skippedText}. El original quedó muteado.`,
+        notice: tr(
+          `${plan.added.length} stem${plan.added.length > 1 ? 's' : ''}: ${plan.added.map((k) => STEM_LABELS[k]).join(', ')}${skippedText}. El original quedó muteado.`,
+          `${plan.added.length} stem${plan.added.length > 1 ? 's' : ''}: ${plan.added.map((k) => STEM_LABELS[k]).join(', ')}${skippedText}. The original was muted.`,
+        ),
       });
       return true;
     });
   } catch (err) {
-    if (useStems.getState().jobId === jobId) useStems.setState({ error: cleanIpcError(err, 'No se pudo separar.') });
+    if (useStems.getState().jobId === jobId) useStems.setState({ error: cleanIpcError(err, tr('No se pudo separar.', 'Couldn’t split.')) });
     return false;
   } finally {
     if (loaded.length && !inserted) collectWorkletSamples(engine, store.project);
@@ -229,6 +235,6 @@ export async function runStemSeparation(): Promise<boolean> {
 export async function cancelStemSeparation(): Promise<void> {
   const { jobId } = useStems.getState();
   if (!jobId) return;
-  useStems.setState({ jobId: null, phase: 'idle', fraction: 0, error: null, notice: 'Separación cancelada: no se añadió nada.' });
+  useStems.setState({ jobId: null, phase: 'idle', fraction: 0, error: null, notice: tr('Separación cancelada: no se añadió nada.', 'Split cancelled: nothing was added.') });
   await globalThis.window?.orbit?.ai.cancel(jobId);
 }

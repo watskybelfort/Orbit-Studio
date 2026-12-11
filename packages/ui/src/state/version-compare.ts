@@ -11,6 +11,8 @@
  * Todo esto es puro y vive aparte para poder probarlo sin Electron delante.
  */
 
+import { tr } from '@orbit/core';
+
 /** El lado que no es un archivo: el proyecto tal y como está ahora mismo. */
 export const CURRENT_KEY = '';
 
@@ -36,7 +38,7 @@ export interface ComparePick {
  * comparar contra algo que no existe.
  */
 export function resolvePick(key: string, entries: ComparableVersion[]): ComparePick | null {
-  if (key === CURRENT_KEY) return { key: CURRENT_KEY, label: 'El proyecto de ahora', at: null };
+  if (key === CURRENT_KEY) return { key: CURRENT_KEY, label: tr('El proyecto de ahora', 'The current project'), at: null };
   const found = entries.find((entry) => entry.file === key);
   return found ? { key: found.file, label: found.label, at: found.at } : null;
 }
@@ -57,8 +59,8 @@ export function compareDirection(from: ComparePick, to: ComparePick): CompareDir
 
 /** El encabezado del panel: siempre con la dirección delante. */
 export function compareTitle(from: ComparePick, to: ComparePick): string {
-  if (from.key === to.key) return `«${from.label}» consigo misma`;
-  return `De «${from.label}» a «${to.label}»`;
+  if (from.key === to.key) return tr(`«${from.label}» consigo misma`, `“${from.label}” against itself`);
+  return tr(`De «${from.label}» a «${to.label}»`, `From “${from.label}” to “${to.label}”`);
 }
 
 /**
@@ -66,9 +68,12 @@ export function compareTitle(from: ComparePick, to: ComparePick): string {
  * significa que esas notas están en la versión VIEJA y no en la nueva.
  */
 export function compareHint(direction: CompareDirection): string | null {
-  if (direction === 'same') return 'Es lo mismo a los dos lados.';
+  if (direction === 'same') return tr('Es lo mismo a los dos lados.', 'Both sides are the same.');
   if (direction === 'backward') {
-    return 'Vas hacia atrás en el tiempo: lo que sale como añadido es lo que había antes y ya no está.';
+    return tr(
+      'Vas hacia atrás en el tiempo: lo que sale como añadido es lo que había antes y ya no está.',
+      'You’re going back in time: what shows as added is what was there before and is gone now.',
+    );
   }
   return null;
 }

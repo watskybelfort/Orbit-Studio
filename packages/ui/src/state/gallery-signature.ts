@@ -20,6 +20,8 @@
  * banderas, y aquí la compatibilidad vale más que los 32 bytes de firma.
  */
 
+import { tr } from '@orbit/core';
+
 /** Lo que hay que firmar y verificar, en el orden en que se serializa. */
 export interface SignablePlugin {
   id: string;
@@ -90,7 +92,7 @@ export function canonicalIndex(index: SignableIndex): string {
 
 function subtle(): SubtleCrypto {
   const api = globalThis.crypto;
-  if (!api?.subtle) throw new Error('Sin WebCrypto no se pueden verificar firmas');
+  if (!api?.subtle) throw new Error(tr('Sin WebCrypto no se pueden verificar firmas', 'Signatures can’t be verified without WebCrypto'));
   return api.subtle;
 }
 
@@ -136,7 +138,7 @@ export async function verifyIndex(
   signature: IndexSignature,
 ): Promise<VerifyResult> {
   if (signature.alg !== SIGNATURE_ALG) {
-    return { ok: false, reason: `Algoritmo de firma desconocido: ${String(signature.alg)}` };
+    return { ok: false, reason: tr(`Algoritmo de firma desconocido: ${String(signature.alg)}`, `Unknown signature algorithm: ${String(signature.alg)}`) };
   }
   try {
     const key = await importPublicKey(signature.key);
@@ -147,14 +149,14 @@ export async function verifyIndex(
       buf(fromBase64(signature.sig)),
       buf(data),
     );
-    if (!ok) return { ok: false, reason: 'La firma no cuadra con el contenido del índice' };
+    if (!ok) return { ok: false, reason: tr('La firma no cuadra con el contenido del índice', 'The signature doesn’t match the index contents') };
     return { ok: true, fingerprint: await fingerprint(signature.key) };
   } catch (err) {
     // Una clave o una firma mal formadas hacen lanzar a WebCrypto: eso es "no
     // verificado", no un fallo de la app.
     return {
       ok: false,
-      reason: err instanceof Error ? `Firma ilegible: ${err.message}` : 'Firma ilegible',
+      reason: err instanceof Error ? tr(`Firma ilegible: ${err.message}`, `Unreadable signature: ${err.message}`) : tr('Firma ilegible', 'Unreadable signature'),
     };
   }
 }
