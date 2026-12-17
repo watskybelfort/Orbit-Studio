@@ -13,6 +13,7 @@ import type {
   CompiledChannel,
   CompiledEffect,
   CompiledInputRoute,
+  CompiledMixerTrack,
   CompiledParamTarget,
   CompiledProject,
   FromKernel,
@@ -72,7 +73,10 @@ const GG_SRC_BASE = 3;
 const GG_STEP = 4;
 const GG_READ = 5;
 const GG_GRAIN_OFFSET = 6;
-const GG_SIZE = 7;
+const GG_CLIP_SEC = 7; // entrada: segundos del clip
+const GG_SRC_SEC = 8; // trabajo
+const GG_SPEED = 9; // trabajo
+const GG_SIZE = 10;
 
 /**
  * Plan de stretch tal como lo guarda el kernel: los arranques precalculados
@@ -94,14 +98,17 @@ interface BoundPlan {
  * porque la clave tiene que coincidir con lo que lee `process()` bit a bit.
  * Escribe en `out` (índices `GG_*`); cero alocaciones.
  */
-function clipGrainGeometry(
-  clip: CompiledAudioClip,
-  data: SampleData,
-  clipSec: number,
-  sr: number,
-  out: Float64Array,
-): void {
-  const srcSec = clip.sourceLength ?? (data.left.length / data.rate - clip.offset);
+function clipGrainGeometry(clip: CompiledAudioClip, data: SampleData, sr: number, out: Float64Array): void {
+  // La duración del clip entra por `out[GG_CLIP_SEC]` y no como argumento:
+  // se llama por clip y bloque, y un double que cruza una llamada que no se
+  // inlina se empaqueta en un HeapNumber nuevo.
+  const clipSec = out[GG_CLIP_SEC]!;
+  // Por ramas y a través de `out`, no con `??` ni ternarias que mezclen un
+  // campo opcional o una constante entera con un double: esas mezclas el JIT
+  // las resuelve como valor genérico y empaqueta el double (por clip y bloque).
+  if (clip.sourceLength !== undefined) out[GG_SRC_SEC] = clip.sourceLength;
+  else out[GG_SRC_SEC] = data.left.length / data.rate - clip.offset;
+  const srcSec = out[GG_SRC_SEC]!;
   // Una pieza pequeña conserva el modo del original aunque el corte deje
   // menos de 10 ms. Los clips antiguos mantienen su umbral de siempre.
   const minSpan = clip.sourceLength === undefined ? 0.01 : 0;
@@ -112,14 +119,17 @@ function clipGrainGeometry(
   // avanzan los arranques de grain (eso devuelve la duración a su sitio).
   // Separando las dos velocidades el tono y el tiempo dejan de ir atados.
   const semitones = clip.pitch ?? 0;
-  const speed = semitones === 0 ? 1 : Math.pow(2, semitones / 12);
+  if (semitones === 0) out[GG_SPEED] = 1;
+  else out[GG_SPEED] = Math.pow(2, semitones / 12);
+  const speed = out[GG_SPEED]!;
   // Avance de la fuente por sample de salida: con stretch, el que haga
   // falta para llenar el clip; sin él, tiempo natural (1).
-  const ratio = doStretch ? srcSec / clipSec : 1;
+  if (doStretch) out[GG_RATIO] = srcSec / clipSec;
+  else out[GG_RATIO] = 1;
+  const ratio = out[GG_RATIO]!;
   const natRate = data.rate / sr;
   const grainOffset = clip.grainOffset ?? 0;
   out[GG_USE] = doStretch || speed !== 1 ? 1 : 0;
-  out[GG_RATIO] = ratio;
   out[GG_HOP] = Math.max(64, Math.round(STRETCH_HOP_SEC * sr)); // medio grain ~22 ms
   out[GG_SRC_BASE] = (clip.offset - grainOffset) * data.rate;
   // Grains, en muestras de la FUENTE: cuánto avanza el arranque por
@@ -360,6 +370,16 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private gPlan: BoundPlan | null = null;
   /** Trabajo de `clipGrainGeometry` (índices `GG_*`). */
   private grainGeom = new Float64Array(GG_SIZE);
+  /**
+   * Geometría de cada clip del proyecto puesto (`GG_SIZE` números por clip),
+   * calculada al poner el snapshot o cargar un sample (`bindStretchPlans`),
+   * y el audio con el que se calculó. `process()` la lee en vez de llamar a
+   * `clipGrainGeometry` por clip y bloque: según cómo la inline el JIT, esa
+   * llamada dejaba hasta ~60 KB/s de HeapNumbers. Si el audio ya no es el
+   * mismo, `process()` la recalcula como antes (mismo resultado).
+   */
+  private clipGeom = new Float64Array(0);
+  private clipGeomData: (SampleData | null)[] = [];
   /**
    * Planes de stretch recibidos (`stretchPlan`), por clave, y el de cada clip
    * del proyecto puesto (o null). Los resuelve `bindStretchPlans` entre
@@ -1034,16 +1054,24 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.clipPlanKeys.length = n;
     const wanted = new Map<string, StretchPlanRequest>();
     const used = new Set<string>();
+    if (this.clipGeom.length !== n * GG_SIZE) this.clipGeom = new Float64Array(n * GG_SIZE);
+    this.clipGeomData.length = n;
     const geom = this.grainGeom;
     const tail = Math.max(1, Math.round(STRETCH_TAIL_SEC * this.sr));
     for (let i = 0; i < n; i++) {
       this.clipPlans[i] = null;
       this.clipPlanKeys[i] = null;
+      this.clipGeomData[i] = null;
       const clip = p!.audioClips[i]!;
       const data = this.samples.get(clip.sampleId);
       if (!data) continue;
       const clipSec = this.clipEndSecs[i]! - this.clipStartSecs[i]!;
-      clipGrainGeometry(clip, data, clipSec, this.sr, geom);
+      geom[GG_CLIP_SEC] = clipSec;
+      clipGrainGeometry(clip, data, this.sr, geom);
+      // La geometría de cada clip queda guardada para `process()`, que así no
+      // la recalcula por bloque (ver `clipGeom`).
+      this.clipGeom.set(geom, i * GG_SIZE);
+      this.clipGeomData[i] = data;
       if (geom[GG_USE] !== 1) continue;
       const transients = this.sampleTransients.get(clip.sampleId) ?? null;
       const frames = Math.min(data.left.length, data.right.length);
@@ -2961,8 +2989,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
           this.releaseAllVoices();
         }
       }
-      // Note-off por duración (granularidad de bloque).
-      for (const v of this.voices) {
+      // Note-off por duración (granularidad de bloque). Por índice: un
+      // `for…of` por bloque es un iterador nuevo cada vez.
+      for (let vi = 0; vi < this.voices.length; vi++) {
+        const v = this.voices[vi]!;
         if (!v.released && this.posBeats >= v.offBeat) {
           v.voice.noteOff();
           v.released = true;
@@ -2997,7 +3027,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
           ngL = Math.cos(((av.pan + 1) / 4) * Math.PI) * 1.414;
           ngR = Math.sin(((av.pan + 1) / 4) * Math.PI) * 1.414;
         }
-        alive = av.voice.render(this.chBufL[slot]!, this.chBufR[slot]!, from, n, ngL, ngR);
+        const gains = Voice.gains;
+        gains[0] = ngL;
+        gains[1] = ngR;
+        alive = av.voice.renderInto(this.chBufL[slot]!, this.chBufR[slot]!, from, n, gains);
       } else {
         const track = Math.min(nTracks - 1, Math.max(0, ch.mixerTrack));
         // Pan de la nota combinado con el del canal (sumados y acotados): una
@@ -3011,7 +3044,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
         const vol = ch.audible ? ch.volume : 0;
         const gainL = vol * Math.cos(((pan + 1) / 4) * Math.PI) * 1.414;
         const gainR = vol * Math.sin(((pan + 1) / 4) * Math.PI) * 1.414;
-        alive = av.voice.render(this.bufL[track]!, this.bufR[track]!, from, n, gainL, gainR);
+        // Las ganancias van en `Voice.gains` y no como argumentos: la llamada
+        // es megamórfica (una clase por instrumento) y dos doubles que la
+        // cruzan se empaquetan en dos HeapNumbers por voz y bloque (~46 KB/s
+        // con una batería). Ver `Voice.renderInto` en `dsp/voice-base.ts`.
+        const gains = Voice.gains;
+        gains[0] = gainL;
+        gains[1] = gainR;
+        alive = av.voice.renderInto(this.bufL[track]!, this.bufR[track]!, from, n, gains);
       }
       if (!alive) {
         av.voice.dispose();
@@ -3075,6 +3115,17 @@ export class KernelCore {  private project: CompiledProject | null = null;
       // automatización y los LFOs — y no la integral del mapa estático.
       const preStartSec = blockStartSec;
       const postStartSec = wrapAt >= 0 ? wrapStartSec : 0;
+      // Los cuatro orígenes del bloque (beat y segundos, antes y después del
+      // salto del loop) se leen por muestra de un `Float64Array` y no con
+      // `wrapped ? wrapBeat : blockStartBeat`: `wrapBeat` arranca en un 0
+      // entero, y mezclarlo con un double en cada muestra hacía que el JIT
+      // empaquetara el resultado en un HeapNumber nuevo (~780 KB/s con un solo
+      // clip sonando; ver `test/alloc-heap-v1.test.ts`). Mismos números.
+      const bases = CLIP_BASES;
+      bases[0] = blockStartBeat;
+      bases[1] = preStartSec;
+      bases[2] = wrapBeat;
+      bases[3] = postStartSec;
       const preCount = wrapAt >= 0 ? wrapAt : n;
       const postCount = wrapAt >= 0 ? n - wrapAt : 0;
       for (let ci = 0; ci < p.audioClips.length; ci++) {
@@ -3108,21 +3159,27 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // si no, de la búsqueda en línea. Los dos dan el mismo número.
         const clipStartSec = this.clipStartSecs[ci]!;
         const clipSec = this.clipEndSecs[ci]! - clipStartSec;
-        const geom = this.grainGeom;
-        clipGrainGeometry(clip, data, clipSec, this.sr, geom);
-        const useGrains = geom[GG_USE] === 1;
-        const ratio = geom[GG_RATIO]!;
+        let geom = this.clipGeom;
+        let gb = ci * GG_SIZE;
+        if (this.clipGeomData[ci] !== data) {
+          geom = this.grainGeom;
+          gb = 0;
+          geom[GG_CLIP_SEC] = clipSec;
+          clipGrainGeometry(clip, data, this.sr, geom);
+        }
+        const useGrains = geom[gb + GG_USE] === 1;
+        const ratio = geom[gb + GG_RATIO]!;
         const fadeIn = clip.fadeIn ?? 0;
         const fadeOut = clip.fadeOut ?? 0;
         const fadeOutFrom = clip.length - fadeOut;
-        const grainOffset = geom[GG_GRAIN_OFFSET]!;
+        const grainOffset = geom[gb + GG_GRAIN_OFFSET]!;
         const lastIdx = data.left.length - 1;
         const transients = useGrains ? this.sampleTransients.get(clip.sampleId) ?? null : null;
         if (useGrains) {
-          this.gHop = geom[GG_HOP]!;
-          this.gSrcBase = geom[GG_SRC_BASE]!;
-          this.gStep = geom[GG_STEP]!;
-          this.gRead = geom[GG_READ]!;
+          this.gHop = geom[gb + GG_HOP]!;
+          this.gSrcBase = geom[gb + GG_SRC_BASE]!;
+          this.gStep = geom[gb + GG_STEP]!;
+          this.gRead = geom[gb + GG_READ]!;
           this.gLastIdx = lastIdx;
           this.gTolerance = Math.max(8, Math.round(STRETCH_TOLERANCE_SEC * data.rate));
           this.gPlan = this.clipPlans[ci] ?? null;
@@ -3134,13 +3191,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
           // loop se comía las muestras que quedaban por delante del salto.
           const wrapped = wrapAt >= 0 && i >= wrapAt;
           const segFrom = wrapped ? i - wrapAt : i;
-          const beatAt = (wrapped ? wrapBeat : blockStartBeat) + segFrom * spb - clip.start;
+          const b = wrapped ? 2 : 0;
+          const beatAt = bases[b]! + segFrom * spb - clip.start;
           if (beatAt < 0 || beatAt >= clip.length) continue;
           // Segundos reales desde el arranque del clip: lo acumulado hasta el
           // inicio del TRAMO (del mapa de tempo) más el avance dentro del tramo
           // a tiempo real. Sustituye a beatAt × secPerBeat, que saltaba al tempo.
-          const elapsedSec =
-            (wrapped ? postStartSec : preStartSec) - clipStartSec + segFrom / this.sr;
+          const elapsedSec = bases[b + 1]! - clipStartSec + segFrom / this.sr;
           let l = 0;
           let r = 0;
           if (useGrains) {
@@ -3230,8 +3287,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
     }
 
-    // Cadena de mixer en orden topológico
-    for (const t of p.mixerOrder) {
+    // Cadena de mixer en orden topológico (por índice: sin iterador por bloque)
+    const mixerOrder = p.mixerOrder;
+    for (let mi = 0; mi < mixerOrder.length; mi++) {
+      const t = mixerOrder[mi]!;
       const track = p.mixer[t]!;
       const bl = this.bufL[t]!;
       const br = this.bufR[t]!;
@@ -3284,7 +3343,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // los coeficientes solo se recalculan cuando cambian las ganancias.
         const eq = this.trackEq[t];
         if (eq && (track.eqLow !== 0 || track.eqMid !== 0 || track.eqHigh !== 0)) {
-          eq.update(track.eqLow, track.eqMid, track.eqHigh, this.sr);
+          eq.update(track, this.sr);
           eq.process(bl, br, n);
         }
 
@@ -3403,7 +3462,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
        * para tratarlo, y dejarlo pegado a su lado obligaría a corregir el pan
        * en el destino.
        */
-      for (const send of track.sends) {
+      for (let si = 0; si < track.sends.length; si++) {
+        const send = track.sends[si]!;
         if (send.mute || send.level === 0) continue;
         const dl = this.bufL[send.target];
         const dr = this.bufR[send.target];
@@ -3906,6 +3966,12 @@ const EQ_HIGH_HZ = 6000;
  * coeficientes se recalculan SOLO cuando cambia alguna ganancia (moverlos por
  * bloque con un LFO encima costaría más que filtrar).
  */
+/** Orígenes del bloque para el bucle de clips de audio (ver `process`). */
+const CLIP_BASES = new Float64Array(4);
+
+/** Trabajo de `StripEq.process` (un solo hilo de audio; se usa y se suelta en la llamada). */
+const STRIP_EQ_SCRATCH = new Float64Array(MAX_BLOCK);
+
 class StripEq {
   private lowL = new Biquad();
   private lowR = new Biquad();
@@ -3913,15 +3979,29 @@ class StripEq {
   private midR = new Biquad();
   private highL = new Biquad();
   private highR = new Biquad();
-  private low = NaN;
-  private mid = NaN;
-  private high = NaN;
+  /** Últimas ganancias aplicadas [bajo, medio, alto] (NaN = ninguna). */
+  private last = new Float64Array([NaN, NaN, NaN]);
 
-  update(low: number, mid: number, high: number, sr: number): void {
-    if (low === this.low && mid === this.mid && high === this.high) return;
-    this.low = low;
-    this.mid = mid;
-    this.high = high;
+  /**
+   * Recibe la pista y no sus tres ganancias: se llama por bloque, y tres
+   * números con decimales como argumentos de una llamada que no se inlina
+   * eran tres HeapNumbers por bloque y pista con EQ (~11 KB/s).
+   */
+  update(track: CompiledMixerTrack, sr: number): void {
+    // `+` delante: el campo de la pista llega sin tipo conocido, y comparar
+    // «cualquier cosa» con un double obliga al JIT a empaquetar el double
+    // para la comparación genérica. Con `+` los dos lados son números.
+    const last = this.last;
+    const lo = +track.eqLow;
+    const md = +track.eqMid;
+    const hi = +track.eqHigh;
+    if (lo === last[0] && md === last[1] && hi === last[2]) return;
+    last[0] = lo;
+    last[1] = md;
+    last[2] = hi;
+    const low = last[0];
+    const mid = last[1];
+    const high = last[2];
     this.lowL.lowShelf(EQ_LOW_HZ, low, sr);
     this.lowR.copyFrom(this.lowL);
     this.midL.peaking(EQ_MID_HZ, mid, EQ_MID_Q, sr);
@@ -3930,11 +4010,27 @@ class StripEq {
     this.highR.copyFrom(this.highL);
   }
 
+  /**
+   * Por bloques (`Biquad.processBlock`) y no con `tick` por muestra: tres
+   * `tick` anidados no se inlinan todos, y cada uno que no se inlina
+   * empaqueta su entrada y su salida en HeapNumbers nuevos (~3 MB/s con un
+   * EQ de pista activo; ver `test/alloc-heap-v1.test.ts`). El resultado es
+   * el mismo bit a bit: cada etapa ve la salida de la anterior en double
+   * (el scratch es `Float64Array`), y solo se redondea a float32 al final,
+   * igual que antes.
+   */
   process(l: Float32Array, r: Float32Array, n: number): void {
-    for (let i = 0; i < n; i++) {
-      l[i] = this.highL.tick(this.midL.tick(this.lowL.tick(l[i]!)));
-      r[i] = this.highR.tick(this.midR.tick(this.lowR.tick(r[i]!)));
-    }
+    const s = STRIP_EQ_SCRATCH;
+    for (let i = 0; i < n; i++) s[i] = l[i]!;
+    this.lowL.processBlock(s, 0, n);
+    this.midL.processBlock(s, 0, n);
+    this.highL.processBlock(s, 0, n);
+    for (let i = 0; i < n; i++) l[i] = s[i]!;
+    for (let i = 0; i < n; i++) s[i] = r[i]!;
+    this.lowR.processBlock(s, 0, n);
+    this.midR.processBlock(s, 0, n);
+    this.highR.processBlock(s, 0, n);
+    for (let i = 0; i < n; i++) r[i] = s[i]!;
   }
 }
 

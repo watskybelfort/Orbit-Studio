@@ -32,6 +32,7 @@ import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 import type { CompiledProject } from '../src/protocol';
 import { stretchTransients } from '../src/render/stretch';
 import { serveStretchRequests } from '../src/render/stretch-plan';
+import { GOLDEN_FIXTURES } from './golden/fixtures';
 
 const SR = 48000;
 const SRC_SR = 44100;
@@ -46,7 +47,13 @@ interface ProfileNode {
 }
 
 /** KB asignados por segundo de audio dentro de código del kernel, y dónde. */
-async function kernelAllocations(core: KernelCore, blocks: number): Promise<{ kbPerSec: number; where: string[] }> {
+async function kernelAllocations(
+  core: KernelCore,
+  blocks: number,
+  files: RegExp = KERNEL_FILES,
+  /** Funciones cuya asignación NO cuenta (las de un evento, no las de un bloque). */
+  ignore: RegExp = /^$/,
+): Promise<{ kbPerSec: number; where: string[] }> {
   const l = new Float32Array(MAX_BLOCK);
   const r = new Float32Array(MAX_BLOCK);
   // Calentamiento: que el JIT optimice antes de medir (en el worklet, el
@@ -66,9 +73,9 @@ async function kernelAllocations(core: KernelCore, blocks: number): Promise<{ kb
     let bytes = 0;
     const where = new Map<string, number>();
     const walk = (n: ProfileNode): void => {
-      if (n.selfSize > 0 && KERNEL_FILES.test(n.callFrame.url.replace(/\\/g, '/'))) {
+      if (n.selfSize > 0 && files.test(n.callFrame.url.replace(/\\/g, '/')) && !ignore.test(n.callFrame.functionName)) {
         bytes += n.selfSize;
-        const name = n.callFrame.functionName || '(anónima)';
+        const name = `${n.callFrame.functionName || '(anónima)'} (${n.callFrame.url.split(/[\\/]/).pop()})`;
         where.set(name, (where.get(name) ?? 0) + n.selfSize);
       }
       for (const c of n.children) walk(c);
@@ -184,5 +191,53 @@ describe('basura en process(): HeapNumbers e iteradores que el GC del worklet te
     const res = await kernelAllocations(core, 3000);
     core.dispose();
     expect(res.kbPerSec).toBeGreaterThan(5);
+  }, 30_000);
+});
+
+describe('basura en process(): voces y EQ de pista (v3.22)', () => {
+  it('las voces reciben sus ganancias por `Voice.gains`: una batería sonando, < 1 KB/s en el kernel (antes ~46 KB/s)', async () => {
+    // Dos números por voz y bloque cruzaban `voice.render(…, gainL, gainR)`,
+    // una llamada megamórfica que nunca se inlina: dos HeapNumbers cada vez.
+    const fixture = GOLDEN_FIXTURES.find((f) => f.name === 'inst-drums-kit0')!;
+    const project = fixture.build();
+    const core = new KernelCore(SR);
+    core.handleMessage({ type: 'snapshot', project });
+    core.handleMessage({ type: 'setLoop', start: 0, end: project.lengthBeats, enabled: true });
+    core.handleMessage({ type: 'play', fromBeat: 0 });
+    // Lo que nace con cada nota (la voz, su entrada en la lista) es un objeto
+    // por evento, firmado en el código (`spawnVoice`, `triggerRange`): no cuenta.
+    const res = await kernelAllocations(core, 3000, KERNEL_FILES, /^(spawnVoice|triggerRange)$/);
+    core.dispose();
+    expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(1);
+  }, 30_000);
+
+  it('el EQ de pista (`StripEq`) por bloques y un clip de audio sonando: < 1 KB/s en los filtros (antes ~3 MB/s), < 32 en el kernel (antes ~800)', async () => {
+    // Tres `Biquad.tick` anidados por muestra y canal: los que el JIT no
+    // inlina empaquetan entrada y salida. Sin voces ni efectos, para que lo
+    // que se mida sea solo la pista y su EQ.
+    const p = stretchedProject();
+    const src = loop();
+    p.audioClips = [{ start: 0, length: 8, sampleId: 's', offset: 0, gain: 1, mixerTrack: 1, stretch: false }];
+    const track = p.mixer[1]!;
+    track.eqLow = 4;
+    track.eqMid = -3;
+    track.eqHigh = 5;
+    const core = new KernelCore(SR);
+    core.handleMessage({ type: 'loadSample', sampleId: 's', left: src.left, right: src.right, sampleRate: SRC_SR });
+    core.handleMessage({ type: 'snapshot', project: p });
+    core.handleMessage({ type: 'setLoop', start: 0, end: 8, enabled: true });
+    core.handleMessage({ type: 'play', fromBeat: 0 });
+    const res = await kernelAllocations(core, 3000, /(kernel-core|dsp\/filters)\.ts/);
+    core.dispose();
+    const filters = res.where.filter((w) => w.includes('(filters.ts)'));
+    const filtersKb = filters.reduce((s, w) => s + Number(/: ([\d.]+) KB\/s/.exec(w)![1]), 0);
+    // Los biquads del EQ, que con `tick` por muestra eran ~3 MB/s.
+    expect(filtersKb, filters.join(' · ')).toBeLessThan(1);
+    // El kernel entero con el clip: ~800 KB/s mientras el bucle de clips
+    // mezclaba un 0 entero con doubles por muestra. Lo que queda (de 1 a
+    // 17 KB/s según el humor del JIT, medido) son uno o dos HeapNumbers por bloque
+    // que no se deja localizar: un techo que muerde lo de antes sin
+    // volverse intermitente.
+    expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(32);
   }, 30_000);
 });
