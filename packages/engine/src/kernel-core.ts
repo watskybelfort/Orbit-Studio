@@ -40,6 +40,7 @@ import {
   type StretchPlanRequest,
   type StretchSource,
 } from './render/stretch-plan';
+import { STRETCH_SOURCE_CHUNK, type StretchSourceChunk } from './render/stretch-sources';
 
 /**
  * Memoria del motor de grains por clip de audio, en un solo `Float64Array`
@@ -371,6 +372,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private stretchOutbox: StretchPlanRequest[] | null = null;
   /** Firma de la última petición, para no repetirla en cada snapshot. */
   private stretchAsked = '';
+  /** Trozos de audio para la UI (`stretchSourceRead`), pendientes de mandar. */
+  private stretchChunks: StretchSourceChunk[] = [];
   /** Índices de tramo actuales en los mapas de tempo/compás (avanzan solos). */
   private tempoIdx = 0;
   private meterIdx = 0;
@@ -840,6 +843,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
       case 'stretchPlan':
         this.acceptStretchPlan(msg.plan);
         break;
+      case 'stretchSourceRead':
+        this.readStretchSource(msg.sampleId, msg.token, msg.from, msg.frames);
+        break;
       case 'collectSamples':
         this.collectSamples(msg.keep);
         break;
@@ -1134,6 +1140,38 @@ export class KernelCore {  private project: CompiledProject | null = null;
   takeStretchRequest(): StretchPlanRequest[] | null {
     const out = this.stretchOutbox;
     this.stretchOutbox = null;
+    return out;
+  }
+
+  /**
+   * Un trozo del audio de `sampleId` para el hilo de la UI (ver
+   * `render/stretch-sources.ts`). Corre en el manejador de mensajes, entre
+   * bloques: copia como mucho `STRETCH_SOURCE_CHUNK` muestras por canal
+   * (~1 MB, una décima de milisegundo), y el trozo viaja transferido.
+   */
+  private readStretchSource(sampleId: string, token: number, from: number, frames: number): void {
+    const data = this.samples.get(sampleId);
+    const total = data ? Math.min(data.left.length, data.right.length) : -1;
+    const a = Math.max(0, Math.min(total, Math.floor(from)));
+    const b = Math.max(a, Math.min(total, a + Math.min(Math.max(0, Math.floor(frames)), STRETCH_SOURCE_CHUNK)));
+    const chunk: StretchSourceChunk = {
+      sampleId,
+      token,
+      total,
+      rate: data ? data.rate : 0,
+      from: a,
+      left: data ? data.left.slice(a, b) : new Float32Array(0),
+      right: data ? data.right.slice(a, b) : new Float32Array(0),
+    };
+    if (data && a === 0) chunk.transients = (this.sampleTransients.get(sampleId) ?? new Float64Array(0)).slice();
+    this.stretchChunks.push(chunk);
+  }
+
+  /** Los trozos de audio pendientes de mandar (los vacía). */
+  takeStretchSourceChunks(): StretchSourceChunk[] | null {
+    if (this.stretchChunks.length === 0) return null;
+    const out = this.stretchChunks;
+    this.stretchChunks = [];
     return out;
   }
 
@@ -1771,7 +1809,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private pushInstrumentParams(channelIndex: number): void {
     const ch = this.project?.channels[channelIndex];
     if (!ch || ch.instrumentPluginId === undefined) return;
-    for (const v of this.voices) {
+    // Por índice: la automatización llama aquí por curva y por bloque, y un
+    // `for…of` es un iterador nuevo cada vez.
+    const voices = this.voices;
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i]!;
       if (v.voice.channelIndex === channelIndex && v.voice instanceof PluginVoice) {
         v.voice.setParams(ch.params);
       }
@@ -2149,6 +2191,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
         case 'channelParam': {
           const ch = p.channels[t.channelIndex];
           if (ch) {
+            // Esta escritura (y las de `effect`/`channelFx`) deja UN HeapNumber
+            // por curva y bloque (~4,5 KB/s por curva). No es la escritura en
+            // sí: la clave es variable, así que el JIT no la inlina y llama al
+            // stub genérico, que solo acepta el número empaquetado. Ni un
+            // `Reflect.set` ni un setter por curva lo evitarían (cualquier llamada
+            // no inlinada empaqueta igual); solo cambiar `params` de
+            // `Record<string, number>` a un array con índices, que es cambiar
+            // la forma pública del modelo y lo que leen los `setParams` de dsp.
             ch.params[t.key] = value;
             this.pushInstrumentParams(t.channelIndex);
           }

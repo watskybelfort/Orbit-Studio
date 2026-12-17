@@ -17,6 +17,16 @@ class OrbitKernelProcessor extends AudioWorkletProcessor {
     this.port.onmessage = (e: MessageEvent<ToKernel>) => {
       this.core.handleMessage(e.data);
       this.sendStretchRequest();
+      // Trozos de audio que pidió la UI para sus planes de stretch: viajan
+      // transferidos (son copias recién hechas, nadie más las usa).
+      const chunks = this.core.takeStretchSourceChunks();
+      if (chunks) {
+        for (const chunk of chunks) {
+          const transfer: ArrayBuffer[] = [chunk.left.buffer as ArrayBuffer, chunk.right.buffer as ArrayBuffer];
+          if (chunk.transients) transfer.push(chunk.transients.buffer as ArrayBuffer);
+          this.port.postMessage({ type: 'stretchSourceChunk', chunk }, transfer);
+        }
+      }
     };
     this.port.postMessage({ type: 'ready' });
   }

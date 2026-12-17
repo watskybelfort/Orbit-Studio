@@ -15,7 +15,8 @@ import {
   type ToKernel,
 } from './protocol';
 import { stretchTransients } from './render/stretch';
-import { StretchPlanner, type StretchSource } from './render/stretch-plan';
+import { StretchPlanner } from './render/stretch-plan';
+import { StretchSourceStore, stretchedSampleIds } from './render/stretch-sources';
 // Vite empaqueta el worklet como worker aparte y nos da su URL.
 import workletUrl from './worklet/kernel.worklet?worker&url';
 
@@ -66,14 +67,19 @@ export class AudioEngine {
   private sampleLoads = new Map<string, SampleLoad>();
   private sampleLoadEpoch = 0;
   /**
-   * El audio de cada sample tal como lo tiene el kernel (mismas muestras,
-   * mismos ataques), para calcular aquí los planes de time-stretch
-   * (`render/stretch-plan.ts`) en vez de que el kernel busque cada empalme
-   * WSOLA dentro de `process()`. Son las vistas del `AudioBuffer`
-   * decodificado, no una copia más: lo que cuesta es retenerlo (lo mismo que
-   * ocupa el sample en el worklet). Se suelta con `keepOnlySamples`/`dispose`.
+   * El audio de los samples que ESTIRA o TRANSPONE algún clip, tal como lo
+   * tiene el kernel (mismas muestras, mismos ataques), para calcular aquí los
+   * planes de time-stretch (`render/stretch-plan.ts`) en vez de que el kernel
+   * busque cada empalme WSOLA dentro de `process()`. Solo esos: el resto no
+   * se retiene, y se sueltan en cuanto ningún clip los estira
+   * (`render/stretch-sources.ts`). Si un clip pasa a estirarse después de
+   * decodificar su sample, el audio se trae del kernel a trozos.
    */
-  private stretchSources = new Map<string, StretchSource>();
+  private stretchSources: StretchSourceStore = new StretchSourceStore(
+    (sampleId, token, from, frames) => this.send({ type: 'stretchSourceRead', sampleId, token, from, frames }),
+    (sampleId) => this.stretchPlanner.forgetSample(sampleId),
+    (sampleId) => this.stretchPlanner.sourceReady(sampleId),
+  );
   private stretchPlanner = new StretchPlanner(
     (id) => this.stretchSources.get(id),
     (plan) => this.send({ type: 'stretchPlan', plan }),
@@ -162,6 +168,8 @@ export class AudioEngine {
         // El kernel dice qué planes de stretch le faltan; se calculan a
         // trozos en este hilo y vuelven por `stretchPlan`.
         this.stretchPlanner.request(msg.items);
+      } else if (msg.type === 'stretchSourceChunk') {
+        this.stretchSources.chunk(msg.chunk);
       }
     };
     node.connect(ctx.destination);
@@ -211,7 +219,9 @@ export class AudioEngine {
 
   /** Compila y envía el proyecto entero (llamar en cada cambio del store). */
   syncProject(project: Project): void {
-    this.send({ type: 'snapshot', project: compileProject(project, this.playMode) });
+    const compiled = compileProject(project, this.playMode);
+    this.stretchSources.setNeeded(stretchedSampleIds(compiled));
+    this.send({ type: 'snapshot', project: compiled });
   }
 
   /**
@@ -220,7 +230,9 @@ export class AudioEngine {
    * la UI lo actualiza cuando detecta el salto de posición.
    */
   queueSnapshot(project: Project, play: PlayMode): void {
-    this.send({ type: 'queueSnapshot', project: compileProject(project, play) });
+    const compiled = compileProject(project, play);
+    this.stretchSources.setNeeded(stretchedSampleIds(compiled), true);
+    this.send({ type: 'queueSnapshot', project: compiled });
   }
 
   /** Registra (o actualiza) un plugin JS de usuario en el kernel. */
@@ -484,14 +496,14 @@ export class AudioEngine {
   }
 
   /**
-   * Guarda lo que necesita el planificador de stretch para `sampleId`. Se
-   * llama ANTES de mandar el sample al kernel (los ataques llegan copiados:
-   * los originales viajan transferidos), y lo primero es olvidar lo calculado
-   * con el audio anterior de ese id: un plan suyo no puede llegar después.
+   * Entrega a `StretchSourceStore` el audio recién decodificado de
+   * `sampleId`: lo retiene SOLO si algún clip lo estira o transpone, y en
+   * cualquier caso olvida lo calculado con el audio anterior de ese id (un
+   * plan suyo no puede llegar después). Se llama ANTES de mandar el sample al
+   * kernel: los ataques llegan copiados, los originales viajan transferidos.
    */
   private keepStretchSource(sampleId: string, decoded: AudioBuffer, transients: Float64Array): void {
-    this.stretchPlanner.forgetSample(sampleId);
-    this.stretchSources.set(sampleId, {
+    this.stretchSources.decoded(sampleId, {
       left: decoded.getChannelData(0),
       right: decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : decoded.getChannelData(0),
       rate: decoded.sampleRate,
@@ -531,11 +543,7 @@ export class AudioEngine {
       if (!alive.has(id)) this.sampleDurations.delete(id);
     }
     for (const id of this.sampleDigests.keys()) if (!alive.has(id)) this.sampleDigests.delete(id);
-    for (const id of [...this.stretchSources.keys()]) {
-      if (alive.has(id)) continue;
-      this.stretchSources.delete(id);
-      this.stretchPlanner.forgetSample(id);
-    }
+    for (const id of this.stretchSources.retained) if (!alive.has(id)) this.stretchSources.forget(id);
     for (const [id, request] of this.sampleLoads) {
       if (!alive.has(id)) { request.obsolete = true; this.sampleLoads.delete(id); }
     }

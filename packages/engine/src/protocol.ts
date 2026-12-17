@@ -10,6 +10,7 @@ import type { EffectKind, InstrumentKind, KeymapZone } from '@orbit/core';
 import type { NovaLayerDef, NovaMacroDef } from './dsp/voices';
 import type { PrismaDef } from './dsp/prisma-voice';
 import type { StretchPlanData, StretchPlanRequest } from './render/stretch-plan';
+import type { StretchSourceChunk } from './render/stretch-sources';
 
 // ── Proyecto compilado ───────────────────────────────────────────────────────
 
@@ -492,7 +493,14 @@ export type ToKernel =
    * dentro de `process()`; si la clave ya no casa con ningún clip, o con el
    * audio cargado, los ignora y sigue calculando en línea (suena igual).
    */
-  | { type: 'stretchPlan'; plan: StretchPlanData };
+  | { type: 'stretchPlan'; plan: StretchPlanData }
+  /**
+   * La UI pide un trozo del audio de un sample para calcular planes de
+   * stretch (ver `render/stretch-sources.ts`): solo de samples que no retiene
+   * porque cuando se decodificaron ningún clip los estiraba. A trozos, para
+   * que cada copia quepa entre dos bloques.
+   */
+  | { type: 'stretchSourceRead'; sampleId: string; token: number; from: number; frames: number };
 
 // ── Mensajes kernel → UI ─────────────────────────────────────────────────────
 
@@ -575,7 +583,9 @@ export type FromKernel =
    * lista COMPLETA, que sustituye a la anterior (ver `StretchPlanner`). Sale
    * al poner un snapshot o cargar un sample, nunca por bloque.
    */
-  | { type: 'stretchRequest'; items: StretchPlanRequest[] };
+  | { type: 'stretchRequest'; items: StretchPlanRequest[] }
+  /** Respuesta a `stretchSourceRead`: un trozo del audio (transferido). */
+  | { type: 'stretchSourceChunk'; chunk: StretchSourceChunk };
 
 export const KERNEL_NAME = 'orbit-kernel';
 export const METER_INTERVAL_BLOCKS = 16; // ~46 ms a 128 samples/48 kHz

@@ -259,6 +259,8 @@ function planBytes(p: StretchPlanData): number {
  */
 export class StretchPlanner {
   private queue: StretchPlanRequest[] = [];
+  /** Pedidos cuyo audio aún no está en este hilo (se está trayendo del kernel). */
+  private waiting: StretchPlanRequest[] = [];
   private job: {
     req: StretchPlanRequest;
     src: StretchSource;
@@ -292,6 +294,7 @@ export class StretchPlanner {
       next.push(req);
     }
     this.queue = next;
+    this.waiting = [];
     if (this.job && !next.some((r) => r.key === this.job!.req.key && r.outFrom >= this.job!.req.outFrom && r.outTo <= this.job!.req.outTo)) {
       this.job = null;
     }
@@ -306,12 +309,23 @@ export class StretchPlanner {
       this.cache.delete(key);
     }
     this.queue = this.queue.filter((r) => r.sampleId !== sampleId);
+    this.waiting = this.waiting.filter((r) => r.sampleId !== sampleId);
     if (this.job?.req.sampleId === sampleId) this.job = null;
+  }
+
+  /** Ya está el audio de `sampleId`: lo que esperaba por él vuelve a la cola. */
+  sourceReady(sampleId: string): void {
+    const back = this.waiting.filter((r) => r.sampleId === sampleId);
+    if (back.length === 0) return;
+    this.waiting = this.waiting.filter((r) => r.sampleId !== sampleId);
+    this.queue.push(...back);
+    this.kick();
   }
 
   /** Olvida todo (cambio de proyecto, `dispose`). */
   clear(): void {
     this.queue = [];
+    this.waiting = [];
     this.job = null;
     this.cache.clear();
     this.cacheBytes = 0;
@@ -339,7 +353,12 @@ export class StretchPlanner {
         const req = this.queue.shift();
         if (!req) break;
         const src = this.source(req.sampleId);
-        if (!src) continue;
+        if (!src) {
+          // Sin audio aquí: espera a `sourceReady` (lo está trayendo
+          // `StretchSourceStore` del kernel) o a la próxima petición.
+          this.waiting.push(req);
+          continue;
+        }
         this.job = { req, src, it: stretchPlanSteps(src, req) };
       }
       const job = this.job;

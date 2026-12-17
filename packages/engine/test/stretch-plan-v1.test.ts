@@ -538,8 +538,14 @@ describe('cableado (lectura del código fuente: engine.ts y el worklet necesitan
     expect(keep).toBeGreaterThan(0);
     expect(keep).toBeLessThan(send);
     const keepOnly = engine.slice(engine.indexOf('keepOnlySamples(keep'), engine.indexOf('async dispose('));
-    expect(keepOnly).toMatch(/this\.stretchSources\.delete\(id\)/);
-    expect(keepOnly).toMatch(/this\.stretchPlanner\.forgetSample\(id\)/);
+    expect(keepOnly).toMatch(/this\.stretchSources\.forget\(id\)/);
+    // Y solo retiene lo que estira algún clip: lo decide cada snapshot.
+    expect(engine).toMatch(/stretchSources\.setNeeded\(stretchedSampleIds\(compiled\)\);\s*this\.send\(\{ type: 'snapshot', project: compiled \}\)/);
+    expect(engine).toMatch(/stretchSources\.setNeeded\(stretchedSampleIds\(compiled\), true\);\s*this\.send\(\{ type: 'queueSnapshot', project: compiled \}\)/);
+    // Lo que olvida el almacén lo olvida el planificador, y lo que llega lo retoma.
+    expect(engine).toMatch(/\(sampleId\) => this\.stretchPlanner\.forgetSample\(sampleId\)/);
+    expect(engine).toMatch(/\(sampleId\) => this\.stretchPlanner\.sourceReady\(sampleId\)/);
+    expect(engine).toMatch(/msg\.type === 'stretchSourceChunk'[\s\S]{0,80}this\.stretchSources\.chunk\(msg\.chunk\)/);
     const dispose = engine.slice(engine.indexOf('async dispose('));
     expect(dispose).toMatch(/this\.stretchPlanner\.clear\(\)/);
   });
@@ -547,5 +553,6 @@ describe('cableado (lectura del código fuente: engine.ts y el worklet necesitan
   it('el worklet vacía el buzón tras cada mensaje y tras un process() que lo llenó', () => {
     expect(worklet).toMatch(/this\.core\.handleMessage\(e\.data\);\s*this\.sendStretchRequest\(\);/);
     expect(worklet).toMatch(/if \(this\.core\.stretchRequestPending\) this\.sendStretchRequest\(\);/);
+    expect(worklet).toMatch(/takeStretchSourceChunks\(\)[\s\S]{0,400}type: 'stretchSourceChunk', chunk \}, transfer/);
   });
 });

@@ -146,8 +146,10 @@
   el acto con `serveStretchRequests`, así que el golden vigila el plan. Sin
   plan (aún no llegó, otro tempo, otro audio) el kernel busca en línea y suena
   bit a bit igual (`test/stretch-plan-v1.test.ts`). Coste: ~22 KB por minuto
-  de clip, más el `AudioBuffer` decodificado que retiene `engine.ts` mientras
-  el sample siga en uso (lo mismo que ocupa ese sample en el worklet).
+  de clip, más el audio que retiene `engine.ts` SOLO de los samples que
+  estira o transpone algún clip (`render/stretch-sources.ts`); si un clip pasa
+  a estirarse después de decodificar su sample, el audio se trae del kernel a
+  trozos (`stretchSourceRead` → `stretchSourceChunk`).
 - Afinar al tema (v3.19), todo offline y fuera del kernel: `analysis/pitch-yin.ts`
   (YIN/pYIN con decisión de voz), `analysis/harmony.ts` (tonalidad y acorde por
   compás desde el MIDI de los patrones o desde el audio del beat),
