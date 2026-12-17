@@ -409,8 +409,11 @@ describe('plan de stretch: el plan en sí', () => {
   });
 
   it('memoria: unos 22 KB por minuto de clip', () => {
-    // 64 compases a 141 BPM de un loop de 128: ~1,8 min de salida.
-    const beats = 256;
+    // 16 compases a 141 BPM de un loop de 128: ~27 s de salida. Es una
+    // proporción (KB por minuto), así que no hace falta un clip más largo; con
+    // 64 compases el test tardaba ~2 s, al 40 % del timeout por defecto, y con
+    // la suite entera cargando la máquina se iba a salir.
+    const beats = 64;
     const p = project(141, [{ start: 0, length: beats, stretch: true, pitch: 2 }], (beats / 8) * (loop.left.length / SRC_SR));
     // El sample real es de 8 beats; para medir un clip largo hace falta una fuente larga.
     const long = drumLoop(beats * (128 / 141));
