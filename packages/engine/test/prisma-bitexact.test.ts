@@ -320,6 +320,8 @@ function hashOf(s: Scenario): string {
 // - «mips por grupo de 4 semitonos»: tablas de onda con un mip cada 4
 //   semitonos y fundido entre vecinos. Mueve lo que lee tablas (wt, pulse,
 //   organ, formant) y nada más.
+// - «drive sobremuestreado ×2»: la saturación de la voz a doble frecuencia
+//   con un media banda IIR polifásico. Mueve solo el escenario con drive.
 const EXPECTED: Record<string, string> = {
   'wt/unison-lfo-pitch-lp': 'bcc2fe6bfcb71695167e2434', // mips por grupo de 4 semitonos (v3.22)
   'wt/wave-mod-glide-bend-bp': '41d03b4da8b1b897693abf3b', // mips por grupo de 4 semitonos (v3.22)
@@ -339,7 +341,7 @@ const EXPECTED: Record<string, string> = {
   'formant/wave-mod-glide-bend-bp': 'b802a6e3ef3bf5c33e5da670', // mips por grupo de 4 semitonos (v3.22)
   'sub/unison-lfo-pitch-lp': 'b61736e2ea5ece4debce1f62',
   'sub/wave-mod-glide-bend-bp': '60b07de9e4c6056a329a03a8',
-  'nueve-capas/hp-drive-tono': '111b692b933494a3e5c63bcb', // mips por grupo de 4 semitonos (v3.22)
+  'nueve-capas/hp-drive-tono': '366a26f4592cf02b7bb997f5', // mips por grupo de 4 semitonos (v3.22) · drive sobremuestreado ×2 (v3.22)
   'nueve-capas/notch-level-pan-bloque37': 'e4a0481f82f602f2823fb869', // afinación de la cuerda · mips por grupo de 4 semitonos (v3.22)
   'wt+noise+sub/cutoff-mod-pan-lfo-bloque1': '7b9ed5e6873c3dfc6f259dbb', // mips por grupo de 4 semitonos (v3.22)
   'noise/unison8-wave-lfo': '5d86550a5c0b7111c7da4365',

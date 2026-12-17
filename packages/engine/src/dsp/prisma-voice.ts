@@ -1033,6 +1033,107 @@ function createOsc(
   }
 }
 
+// ── Drive sobremuestreado ×2 ─────────────────────────────────────────────────
+// `tanh` a la frecuencia de muestreo genera armónicos por encima de Nyquist que
+// vuelven doblados (alias): medido, −29/−32 dB con drive 0,6 sobre una sierra.
+// Aquí la saturación corre a 2× entre dos filtros de media banda: lo que
+// genera entre 1× y 2× Nyquist se queda fuera en vez de doblarse.
+
+/**
+ * Media banda IIR polifásico (dos ramas de allpass de primer orden, diseño de
+ * HIIR de L. de Soras con 4 coeficientes y transición 0,04: banda de paso
+ * plana hasta ~20 kHz a 48 kHz, rechazo medido ~50 dB). Mucho más barato que
+ * un FIR largo: 4 secciones de tres operaciones por muestra y sentido.
+ * H(z) = ½·[A0(z²) + z⁻¹·A1(z²)].
+ */
+const HB_A0 = Float64Array.of(0.13570398134779132, 0.6977781305199374);
+const HB_A1 = Float64Array.of(0.4256488803262474, 0.90561229880179);
+const N0 = HB_A0.length;
+const N1 = HB_A1.length;
+
+/**
+ * tanh por la fracción continua de Lambert (7/6), saturada en |x| ≥ 5. Error
+ * máximo 1,0e-4 (−80 dB, justo en la saturación; mucho menos por debajo),
+ * ~3 veces más rápida que `Math.tanh`: es lo que deja el sobremuestreo dentro
+ * del presupuesto de CPU.
+ */
+function tanhR(x: number): number {
+  if (x > 5) return 1;
+  if (x < -5) return -1;
+  const x2 = x * x;
+  return (x * (135135 + x2 * (17325 + x2 * (378 + x2)))) / (135135 + x2 * (62370 + x2 * (3150 + x2 * 28)));
+}
+
+/** tanh(x·k)·comp a 2× entre dos medias bandas IIR. */
+class TanhOS2 {
+  // Estado [x_prev, y_prev] de cada sección: subida (ramas 0 y 1) y bajada.
+  private readonly u0 = new Float64Array(2 * N0);
+  private readonly u1 = new Float64Array(2 * N1);
+  private readonly d0 = new Float64Array(2 * N0);
+  private readonly d1 = new Float64Array(2 * N1);
+  private readonly delayed = new Float64Array(1);
+  /**
+   * [k, comp]: fijos al crear la voz. Van aquí y no como argumentos de
+   * `process` porque dos doubles cruzando una llamada no inlineada se
+   * empaquetan (HeapNumber) en cada trozo: medido 46 KB/s con el
+   * `inst-prisma-default` en `alloc-dsp-heap-v1`.
+   */
+  private readonly kc = new Float64Array(2);
+
+  constructor(k: number, comp: number) {
+    this.kc[0] = k;
+    this.kc[1] = comp;
+  }
+
+  process(buf: Float64Array, n: number): void {
+    const k = this.kc[0]!;
+    const comp = this.kc[1]!;
+    const u0 = this.u0;
+    const u1 = this.u1;
+    const d0 = this.d0;
+    const d1 = this.d1;
+    let delayed = this.delayed[0]!;
+    for (let j = 0; j < n; j++) {
+      const x = buf[j]!;
+      // Subida: la rama 0 da la muestra par a 2×, la rama 1 la impar.
+      let e = x;
+      for (let i = 0; i < N0; i++) {
+        const y = HB_A0[i]! * (e - u0[2 * i + 1]!) + u0[2 * i]!;
+        u0[2 * i] = e;
+        u0[2 * i + 1] = y;
+        e = y;
+      }
+      let o = x;
+      for (let i = 0; i < N1; i++) {
+        const y = HB_A1[i]! * (o - u1[2 * i + 1]!) + u1[2 * i]!;
+        u1[2 * i] = o;
+        u1[2 * i + 1] = y;
+        o = y;
+      }
+      // Saturación a 2× con `tanhR` (ver abajo): dos por muestra en vez de
+      // un `Math.tanh`, al mismo coste.
+      let ze = tanhR(e * k) * comp;
+      let zo = tanhR(o * k) * comp;
+      // Bajada: ½·(A0(par) + A1(impar) retrasada una muestra).
+      for (let i = 0; i < N0; i++) {
+        const y = HB_A0[i]! * (ze - d0[2 * i + 1]!) + d0[2 * i]!;
+        d0[2 * i] = ze;
+        d0[2 * i + 1] = y;
+        ze = y;
+      }
+      for (let i = 0; i < N1; i++) {
+        const y = HB_A1[i]! * (zo - d1[2 * i + 1]!) + d1[2 * i]!;
+        d1[2 * i] = zo;
+        d1[2 * i + 1] = y;
+        zo = y;
+      }
+      buf[j] = 0.5 * (ze + delayed);
+      delayed = zo;
+    }
+    this.delayed[0] = delayed;
+  }
+}
+
 // ── Capa viva ────────────────────────────────────────────────────────────────
 
 // Clases y no objetos literales, a propósito. El código optimizado de los
@@ -1170,6 +1271,8 @@ export class PrismaVoice extends DspVoice {
   private readonly driveK: number = 0;
   private readonly driveComp: number = 0;
   private readonly hasDrive: boolean;
+  private readonly driveL: TanhOS2 | null;
+  private readonly driveR: TanhOS2 | null;
   private readonly hasTone: boolean;
 
   private alive = true;
@@ -1259,6 +1362,8 @@ export class PrismaVoice extends DspVoice {
     this.hasDrive = drive > 0.001;
     this.driveK = 1 + drive * 9;
     this.driveComp = this.hasDrive ? 1 / Math.tanh(this.driveK) : 1;
+    this.driveL = this.hasDrive ? new TanhOS2(this.driveK, this.driveComp) : null;
+    this.driveR = this.hasDrive ? new TanhOS2(this.driveK, this.driveComp) : null;
 
     const bass = p['bass'] ?? 0;
     const treble = p['treble'] ?? 0;
@@ -1561,12 +1666,8 @@ export class PrismaVoice extends DspVoice {
     const gainR = gains[1]!;
     if (this.filterOn) this.filterPass(len);
     if (this.hasDrive) {
-      const k = this.driveK;
-      const comp = this.driveComp;
-      for (let j = 0; j < len; j++) {
-        SUM_L[j] = Math.tanh(SUM_L[j]! * k) * comp;
-        SUM_R[j] = Math.tanh(SUM_R[j]! * k) * comp;
-      }
+      this.driveL!.process(SUM_L, len);
+      this.driveR!.process(SUM_R, len);
     }
     if (this.hasTone) {
       this.toneLowL.processBlock(SUM_L, 0, len);
