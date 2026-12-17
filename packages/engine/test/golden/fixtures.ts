@@ -253,20 +253,50 @@ export function goldenVoiceSample(): Map<string, SampleData> {
 }
 
 /**
- * Un clip de audio del loop, en modo canción, con el stretch y el tono que se
- * pidan. Tempo 140 y clip de 4 beats: el loop de 2 s a 120 se oye a 140
- * (×1,17 con stretch).
+ * Una nota sostenida SIN ataques: 3 s de un tono armónico a 196 Hz (Sol 3),
+ * con un vibrato lento y fundidos de 10 ms. Es el material que más sufre un
+ * time-stretch por grains —voz larga, pad, cola de 808— y el que el loop de
+ * golpes no cubre: con un golpe cada 0,5 s, la cadena WSOLA se reinicia en
+ * cada ataque y nunca llega a recorrer un tramo largo sin ellos.
+ */
+export function goldenToneSample(): Map<string, SampleData> {
+  const n = 3 * GOLDEN_SR;
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  const fade = Math.round(0.01 * GOLDEN_SR);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / GOLDEN_SR;
+    phase += (2 * Math.PI * 196 * (1 + 0.004 * Math.sin(2 * Math.PI * 4.5 * t))) / GOLDEN_SR;
+    let v = 0;
+    for (let k = 1; k <= 8; k++) v += Math.sin(k * phase) / k;
+    const env = Math.min(1, i / fade, (n - 1 - i) / fade);
+    left[i] = 0.16 * v * env;
+    right[i] = 0.16 * v * env * 0.92;
+  }
+  return new Map([['golden-tone', { left, right, rate: GOLDEN_SR }]]);
+}
+
+/**
+ * Un clip de audio, en modo canción, con el stretch y el tono que se pidan.
+ * Por defecto el loop de golpes: tempo 140 y clip de 4 beats, el loop de 2 s a
+ * 120 se oye a 140 (×1,17 con stretch).
  */
 function audioClipFixture(
   name: string,
   covers: string,
   clipOpts: { stretch: boolean; pitch?: number; length: number },
+  source: { id: string; duration: number; samples: () => Map<string, SampleData> } = {
+    id: 'golden-loop',
+    duration: 2,
+    samples: goldenLoopSample,
+  },
 ): GoldenFixture {
   return {
     name,
     covers,
     tailSeconds: 0.25,
-    samples: goldenLoopSample,
+    samples: source.samples,
     build() {
       const { project } = base(name, 140);
       const track = Object.values(project.playlistTracks).find(
@@ -274,7 +304,7 @@ function audioClipFixture(
       )!;
       applyCommand(project, {
         type: 'registerSample',
-        sample: { id: 'golden-loop', name: 'golden-loop', path: 'qa:golden-loop', hash: 'golden-loop', duration: 2 },
+        sample: { id: source.id, name: source.id, path: `qa:${source.id}`, hash: source.id, duration: source.duration },
       });
       applyCommand(project, {
         type: 'addClips',
@@ -286,7 +316,7 @@ function audioClipFixture(
             start: 0,
             length: clipOpts.length,
             muted: false,
-            sampleId: 'golden-loop',
+            sampleId: source.id,
             audioStretch: clipOpts.stretch,
             ...(clipOpts.pitch !== undefined ? { audioPitch: clipOpts.pitch } : {}),
           },
@@ -718,6 +748,17 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     'audio-clip-pitch',
     'Pitch-shift de clips de audio (+3 st, duración intacta)',
     { stretch: false, pitch: 3, length: 4.667 },
+  ),
+  // v3.22: una nota sostenida sin ataques, estirada y transpuesta a la vez. La
+  // cadena WSOLA se re-anclaba cada 48 grains (~1 s) sin alinear y dejaba un
+  // salto de fase por segundo en voces largas, pads y colas de 808; los dos
+  // fixtures de arriba no lo veían porque su loop tiene un golpe cada 0,5 s.
+  // 3 s de tono en 8 beats a 140 (3,43 s, ×1,14) cruzan varias de esas anclas.
+  audioClipFixture(
+    'audio-clip-sustained',
+    'v3.22: stretch + pitch (+2 st) de una nota sostenida sin ataques: la cadena WSOLA sin re-anclar cada segundo',
+    { stretch: true, pitch: 2, length: 8 },
+    { id: 'golden-tone', duration: 3, samples: goldenToneSample },
   ),
 
   // v3.20: Orbit Autotune, la afinación en tiempo real del insert (detector

@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "orbitVersion": "3.21.0",
-  "recordedAt": "2026-12-17T22:43:29.554Z",
+  "recordedAt": "2026-12-17T23:00:46.448Z",
   "recordedOn": {
     "platform": "win32",
     "arch": "x64",
     "node": "24.22.1",
     "v8": "13.6.233.17-node.58"
   },
-  "accepted": "stretch y pitch de clips de audio: fundido adaptado a la coherencia, empalme que sigue la fase de los agudos y lectura con sinc enventanado; los hats recuperan los agudos que la interpolación lineal cortaba, escuchado y aprobado por el usuario",
+  "accepted": "fixture nuevo audio-clip-sustained: nota sostenida sin ataques estirada y transpuesta, con la cadena WSOLA sin anclas",
   "fixtures": {
     "inst-sub808-glide": {
       "covers": "Sub808Voice: glide, pitch env, SVF de tone, saturación",
@@ -2410,6 +2410,95 @@
           "highMid": 0,
           "high": 0,
           "corr": 1
+        }
+      ]
+    },
+    "audio-clip-sustained": {
+      "covers": "v3.22: stretch + pitch (+2 st) de una nota sostenida sin ataques: la cadena WSOLA sin re-anclar cada segundo",
+      "hash": "a489df09ecb72e3e60427371c58033a58fa3496e9c946428239cf69d18e258ea",
+      "samples": 162304,
+      "sampleRate": 44100,
+      "total": {
+        "lufs": -15.27149079135975,
+        "peakDb": -11.440518994309858,
+        "low": -12.659616864392941,
+        "lowMid": -0.735124650227144,
+        "highMid": -9.938702973375621,
+        "high": -37.22822876105147,
+        "corr": 0.9999999999999242
+      },
+      "windows": [
+        {
+          "lufs": -15.221123452110719,
+          "peakDb": -11.440899705905487,
+          "low": -12.666262923516578,
+          "lowMid": -0.7403112786516375,
+          "highMid": -9.933723611263298,
+          "high": -37.22458523253346,
+          "corr": 0.9999999999999717
+        },
+        {
+          "lufs": -15.183069058216466,
+          "peakDb": -11.440552813192522,
+          "low": -12.667801791132376,
+          "lowMid": -0.7414795933204094,
+          "highMid": -9.935772618557516,
+          "high": -36.89650136919248,
+          "corr": 0.9999999999999669
+        },
+        {
+          "lufs": -15.182888246641614,
+          "peakDb": -11.440518994309858,
+          "low": -12.632457386885251,
+          "lowMid": -0.739067498330081,
+          "highMid": -9.940147067529727,
+          "high": -37.2278548734283,
+          "corr": 0.9999999999999716
+        },
+        {
+          "lufs": -15.174086485081476,
+          "peakDb": -11.440918065515868,
+          "low": -12.658444520262456,
+          "lowMid": -0.7451775557276226,
+          "highMid": -9.949335721792224,
+          "high": -36.93120926741323,
+          "corr": 0.9999999999999689
+        },
+        {
+          "lufs": -15.162956508517597,
+          "peakDb": -11.441170272512908,
+          "low": -12.633672118080446,
+          "lowMid": -0.7601717516075628,
+          "highMid": -9.907651339721129,
+          "high": -36.08247967582579,
+          "corr": 0.9999999999999731
+        },
+        {
+          "lufs": -15.174462900193317,
+          "peakDb": -11.44099826847943,
+          "low": -12.638196180850557,
+          "lowMid": -0.7423757186853946,
+          "highMid": -9.94115474524126,
+          "high": -36.50284378276412,
+          "corr": 0.9999999999999665
+        },
+        {
+          "lufs": -15.185160936819011,
+          "peakDb": -11.441088135330443,
+          "low": -12.656516504685822,
+          "lowMid": -0.7403248429001991,
+          "highMid": -9.936484122764606,
+          "high": -37.018838585555294,
+          "corr": 0.9999999999999734
+        },
+        {
+          "lufs": -19.072050158811823,
+          "peakDb": -11.441075573241601,
+          "low": -12.596392906555922,
+          "lowMid": -0.7399939027113309,
+          "highMid": -9.932406092759837,
+          "high": -37.14330354063133,
+          "corr": 0.9999999999999748
         }
       ]
     },

@@ -10,7 +10,7 @@ está en el diseño sino en si alguien comprobó que muerde.
 
 | archivo | qué es |
 | --- | --- |
-| `packages/engine/test/golden/fixtures.ts` | El banco: 28 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
+| `packages/engine/test/golden/fixtures.ts` | El banco: 30 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
 | `packages/engine/test/golden/fingerprint.ts` | Qué se compara (hash + métricas) y con cuánta tolerancia |
 | `packages/engine/test/golden/platform.ts` | La medida de reproducibilidad entre plataformas |
 | `packages/engine/test/golden/run.ts` | Renderizar/codificar un fixture; lo comparten test y herramientas |
@@ -198,6 +198,30 @@ principal (`engine.ts`, al cargar el sample) y viaja transferido en el mensaje
 `loadSample`; el worklet solo lo calcula si no viene. Es la misma función sobre
 el mismo audio, así que no movió el golden: lo que cambia es que unos 9 ms por
 tema de 3 minutos ya no se gastan en el hilo de audio.
+
+### 5. Calidad del stretch y la cadena sin anclas (v3.22)
+
+Dos aceptaciones, escuchadas y aprobadas por el usuario con WAV A/B:
+
+1. **Fundido, empalme y lectura** (commit `8794a92`): fundido entre grains
+   adaptado a la coherencia de cada par, empalme que sigue la fase de los
+   agudos y lectura con sinc enventanado al estirar o transponer. Ruido
+   estirado ×1,1: modulación 27,7 % → 0,1 %; 12 kHz estirado: nivel coherente
+   −8,7 → +0,1 dB; alias de 14 kHz a +12 st: −2,8 → −41,3 dB. Movió solo
+   `audio-clip-stretch` (banda alta +3,5 dB, pico +2,5 dB: los hats que la
+   lineal cortaba) y `audio-clip-pitch` (banda alta +0,7 dB).
+2. **Sin anclas.** La cadena WSOLA se re-anclaba cada 48 grains (~1 s) sin
+   alinear: un salto de fase por segundo en notas sostenidas (100 Hz estirado
+   perdía −4,6 dB de nivel coherente; 1 kHz a +2 st, −3,1 dB; costura de
+   1,50 dB). Sin anclas, 0,0 dB y costura de 0,01 dB. El plan offline es
+   exacto; en vivo, sin plan todavía, el respaldo recalcula como mucho 4 grains
+   tras un salto y vuelve a la cadena exacta al llegar el plan.
+
+**Esto no lo veía ningún fixture**: los dos de arriba tienen un golpe cada
+0,5 s, la cadena se reinicia en cada ataque y nunca llega a 48 grains. Por eso
+entró `audio-clip-sustained` (3 s de un tono armónico a 196 Hz sin ataques,
+estirado ×1,14 y +2 st). Se comprobó que muerde: con las anclas de vuelta,
+cambia en 23 medidas (banda alta ±1 dB entre ventanas, pico +0,75 dB).
 
 ### 5. El Autotune en tiempo real (v3.19)
 
