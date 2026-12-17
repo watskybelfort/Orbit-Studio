@@ -246,13 +246,13 @@ function nextPow2(n: number): number {
 }
 
 export class AutotuneUnit implements EffectUnit {
-  private readonly sr: number;
+  private readonly sr: number = 0;
   private readonly det: PitchDetector;
 
   // Entrada
   private readonly bufL: Float32Array;
   private readonly bufR: Float32Array;
-  private readonly mask: number;
+  private readonly mask: number = 0;
   /** Muestras procesadas desde el principio (tiempo absoluto). */
   private now = 0;
 
@@ -288,7 +288,7 @@ export class AutotuneUnit implements EffectUnit {
   private gCount = 0;
   private readonly hann = new Float64Array(HANN_N + 2);
   private xf = 0;
-  private readonly xfStep: number;
+  private readonly xfStep: number = 0;
   // Nivelador de Formantes, en dos bandas: energía de lo procesado y de lo seco.
   private eWetLo = 0;
   /** 0 → 1 en los primeros AGC_SEC de voz procesada (ver `process`). */
@@ -300,7 +300,7 @@ export class AutotuneUnit implements EffectUnit {
   private readonly hpWetL = new Biquad();
   private readonly hpWetR = new Biquad();
   private readonly hpDry = new Biquad();
-  private readonly agcCoef: number;
+  private readonly agcCoef: number = 0;
 
   // Directo: dos cabezas de lectura con fundido de Hann en contrafase.
   private dPhase = 0.5;
@@ -308,12 +308,12 @@ export class AutotuneUnit implements EffectUnit {
   private dd2 = 0;
   private dWin = 1;
   private dRatio = 1;
-  private readonly dMinWin: number;
-  private readonly dFloorWin: number;
-  private readonly dMaxDelay: number;
+  private readonly dMinWin: number = 0;
+  private readonly dFloorWin: number = 0;
+  private readonly dMaxDelay: number = 0;
 
   // Control
-  private readonly holdSamples: number;
+  private readonly holdSamples: number = 0;
   private holdLeft = 0;
   private curP = 0;
   private curCorr = 0;
@@ -889,7 +889,7 @@ export class AutotuneUnit implements EffectUnit {
       bufL[w] = xl;
       bufR[w] = xr;
 
-      if (this.det.tick((xl + xr) * 0.5)) this.onDetect(now);
+      if (this.det.tickPair(l, r, i)) this.onDetect(now);
 
       // ── Marcas de análisis ──
       if (this.chain) {
@@ -959,9 +959,17 @@ export class AutotuneUnit implements EffectUnit {
       const dryR = bufR[d]!;
       const xf = this.xf;
       // Bandas (paso-alto y su resto exacto) de lo procesado y de lo seco.
-      const hiL = this.hpWetL.tick(wetL);
-      const hiR = this.hpWetR.tick(wetR);
-      const dHi = this.hpDry.tick(dryL + dryR);
+      // Por `AT_HP` y `tickAt`: sin un double que cruce una llamada por
+      // muestra (sin inlinear se empaquetaba; ver `Biquad.tickAt`).
+      AT_HP[0] = wetL;
+      AT_HP[1] = wetR;
+      AT_HP[2] = dryL + dryR;
+      this.hpWetL.tickAt(AT_HP, 0);
+      this.hpWetR.tickAt(AT_HP, 1);
+      this.hpDry.tickAt(AT_HP, 2);
+      const hiL = AT_HP[0]!;
+      const hiR = AT_HP[1]!;
+      const dHi = AT_HP[2]!;
       if (xf > 0) {
         // Nivelador: la energía de los granos depende de cuánto se solapan y
         // de la fuente (la raíz de pOut/h la acertaba con armónicos 1/k, pero
@@ -1238,7 +1246,7 @@ export class AutotuneUnit implements EffectUnit {
       const w = now & mask;
       bufL[w] = xl;
       bufR[w] = xr;
-      if (this.det.tick((xl + xr) * 0.5)) this.onDetect(now);
+      if (this.det.tickPair(l, r, i)) this.onDetect(now);
 
       const d = (now - lat) & mask;
       const dryL = bufL[d]!;
@@ -1283,8 +1291,17 @@ export class AutotuneUnit implements EffectUnit {
       const p2 = now - d2;
       const i1 = Math.floor(p1);
       const i2 = Math.floor(p2);
-      const wetL = g1 * hermite(bufL, i1, p1 - i1, mask) + g2 * hermite(bufL, i2, p2 - i2, mask);
-      const wetR = g1 * hermite(bufR, i1, p1 - i1, mask) + g2 * hermite(bufR, i2, p2 - i2, mask);
+      // Las cuatro lecturas por `AT_H` (fracción de entrada, muestra de
+      // salida): con `hermite(…, f, …)` el JIT no inlineaba las cuatro y cada
+      // `f` y cada valor de vuelta era un HeapNumber nuevo (~1,2 MB/s).
+      AT_H[0] = p1 - i1;
+      AT_H[1] = p2 - i2;
+      hermiteInto(bufL, i1, mask, 0, 2);
+      hermiteInto(bufL, i2, mask, 1, 3);
+      const wetL = g1 * AT_H[2]! + g2 * AT_H[3]!;
+      hermiteInto(bufR, i1, mask, 0, 2);
+      hermiteInto(bufR, i2, mask, 1, 3);
+      const wetR = g1 * AT_H[2]! + g2 * AT_H[3]!;
       l[i] = dryL + xf * (wetL - dryL);
       r[i] = dryR + xf * (wetR - dryR);
       this.now = now + 1;
@@ -1292,8 +1309,27 @@ export class AutotuneUnit implements EffectUnit {
   }
 }
 
+/** Entrada/salida de los paso-altos del nivelador (ver `process`). Un solo hilo. */
+const AT_HP = new Float64Array(3);
+
 function clamp01(x: number): number {
   return x < 0 ? 0 : x > 1 ? 1 : x;
+}
+
+/** Fracciones y lecturas de `hermiteInto` (ver `processDirect`). Un solo hilo. */
+const AT_H = new Float64Array(4);
+
+/** `AT_H[outK] = hermite(buf, ip, AT_H[fK], mask)`, sin pasar ni devolver doubles. */
+function hermiteInto(buf: Float32Array, ip: number, mask: number, fK: number, outK: number): void {
+  const f = AT_H[fK]!;
+  const xm1 = buf[(ip - 1) & mask]!;
+  const x0 = buf[ip & mask]!;
+  const x1 = buf[(ip + 1) & mask]!;
+  const x2 = buf[(ip + 2) & mask]!;
+  const c1 = 0.5 * (x1 - xm1);
+  const c2 = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2;
+  const c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
+  AT_H[outK] = ((c3 * f + c2) * f + c1) * f + x0;
 }
 
 /** Lectura fraccionaria (Hermite de 4 puntos) en la posición absoluta `ip + f`. */

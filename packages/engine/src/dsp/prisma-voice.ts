@@ -28,7 +28,7 @@
 import { ADSR } from './env';
 import { Biquad, SVF } from './filters';
 import { TWO_PI } from './osc';
-import { Voice, type VoiceContext } from './voice-base';
+import { DspVoice, type VoiceContext } from './voice-base';
 
 // ── Contrato con el compilador ───────────────────────────────────────────────
 
@@ -236,32 +236,41 @@ const L_WAVE = new Float64Array(CHUNK);
 /** Suma de los unísonos de la capa en curso (antes `l`/`r`). */
 const U_L = new Float64Array(CHUNK);
 const U_R = new Float64Array(CHUNK);
+/** Ruido blanco de la capa de ruido, antes y después de su pasa-banda. */
+const N_BUF = new Float64Array(CHUNK);
+/** `dt` y `wave` para `NoiseOsc.retarget` (ver allí por qué no son argumentos). */
+const NOISE_ARGS = new Float64Array(2);
+/** Formantes: fuente glotal, una campana y la suma de las tres. */
+const F_SRC = new Float64Array(CHUNK);
+const F_TMP = new Float64Array(CHUNK);
+const F_ACC = new Float64Array(CHUNK);
 
 // ── Osciladores ──────────────────────────────────────────────────────────────
 
 /**
- * Un oscilador de una capa. `tick` recibe el avance de fase ya modulado y el
- * `wave` efectivo, así el motor no vuelve a mirar los params por sample.
+ * Un oscilador de una capa.
  *
- * `block` recorre `n` muestras de la capa en curso: lee `L_DT`/`L_WAVE`, y
- * suma su salida con su paneo en `U_L`/`U_R`. Cada clase lleva su PROPIA copia
- * de ese bucle de cuatro líneas, y la repetición es el punto: dentro de ella
- * `this.tick` tiene una sola clase detrás y V8 lo inlinea. Con un solo bucle
- * compartido (o el `unit.osc.tick()` genérico de antes) la llamada ve nueve
- * clases, es megamórfica y cada muestra de cada unísono pagaba una llamada de
- * verdad. Medido: es lo que más pesaba de Prisma en el perfil del hilo de
- * audio.
+ * `block` recorre `n` muestras de la capa en curso: lee el avance de fase y el
+ * `wave` ya modulados de `L_DT`/`L_WAVE`, y suma su salida con el paneo de su
+ * unísono en `U_L`/`U_R`. Cada clase escribe su bucle con el cálculo DENTRO,
+ * sin llamar a un `tick` por muestra, por dos razones medidas:
+ * - Velocidad: un `unit.osc.tick()` con nueve clases detrás es un punto de
+ *   llamada megamórfico y V8 no inlinea ninguna; era lo que más pesaba de
+ *   Prisma en el perfil del hilo de audio.
+ * - Basura: un double que cruza una llamada no inlineada (el `dt` de
+ *   entrada, la muestra de salida) se empaqueta en un HeapNumber nuevo. Con
+ *   un `tick` por muestra eran MB/s (`alloc-dsp-heap-v1.test.ts`).
+ * Recibe la `LiveUnit` entera y no sus tres números por la misma razón.
  */
 interface PrismaOsc {
-  tick(dt: number, wave: number): number;
-  block(n: number, ratio: number, gainL: number, gainR: number): void;
+  block(n: number, unit: LiveUnit): void;
   /** Devuelve recursos prestados (solo la cuerda pulsada tiene). */
   dispose(): void;
 }
 
 /** Tabla de ondas con morph. El motor base de casi todo. */
 class WtOsc implements PrismaOsc {
-  private phase: number;
+  private phase: number = 0;
 
   constructor(phase: number) {
     this.phase = phase;
@@ -283,7 +292,10 @@ class WtOsc implements PrismaOsc {
    * (`x`, `i`, `f`), que en el morph se hacía dos veces con la misma fase, y
    * buscar la tabla en `TABLES` por llamada.
    */
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
     let phase = this.phase;
     for (let j = 0; j < n; j++) {
       const dt = L_DT[j]! * ratio;
@@ -299,7 +311,10 @@ class WtOsc implements PrismaOsc {
       const i1 = (xi + 1) & TABLE_MASK;
       const w = wave * (SHAPES - 1);
       const lo = w | 0;
-      let s: number;
+      // Inicializada a propósito: un `let s: number;` sin valor arrastra
+      // `undefined` como valor posible y el JIT empaquetaba `s` en un
+      // HeapNumber en cada muestra (~760 KB/s por voz, perfilador de heap).
+      let s = 0;
       if (lo >= SHAPES - 1) {
         const tb = TABLES[(SHAPES - 1) * MIPS + mip]!;
         const a = tb[i0]!;
@@ -331,29 +346,42 @@ class WtOsc implements PrismaOsc {
  * duty (0.5 = cuadrada); moverlo con un LFO da el PWM de toda la vida.
  */
 class PulseOsc implements PrismaOsc {
-  private phase: number;
+  private phase: number = 0;
 
   constructor(phase: number) {
     this.phase = phase;
   }
 
-  tick(dt: number, wave: number): number {
-    const t = this.phase;
-    this.phase += dt;
-    this.phase -= Math.floor(this.phase);
-    const duty = clamp(0.06 + wave * 0.88, 0.02, 0.98);
-    const mip = mipFor(dt);
-    let t2 = t + duty;
-    if (t2 >= 1) t2 -= 1;
-    return (readTable(2, mip, t) - readTable(2, mip, t2)) * 0.6;
-  }
-
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    let phase = this.phase;
     for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
+      const dt = L_DT[j]! * ratio;
+      const wave = L_WAVE[j]!;
+      const t = phase;
+      phase += dt;
+      phase -= Math.floor(phase);
+      const d0 = 0.06 + wave * 0.88;
+      const duty = d0 < 0.02 ? 0.02 : d0 > 0.98 ? 0.98 : d0;
+      const mip = dt <= MIP_DT0 ? 0 : dt <= MIP_DT1 ? 1 : dt <= MIP_DT2 ? 2 : 3;
+      let t2 = t + duty;
+      if (t2 >= 1) t2 -= 1;
+      const tb = TABLES[2 * MIPS + mip]!;
+      const x1 = t * TABLE_SIZE;
+      const i1 = x1 | 0;
+      const a1 = tb[i1 & TABLE_MASK]!;
+      const r1 = a1 + (tb[(i1 + 1) & TABLE_MASK]! - a1) * (x1 - i1);
+      const x2 = t2 * TABLE_SIZE;
+      const i2 = x2 | 0;
+      const a2 = tb[i2 & TABLE_MASK]!;
+      const r2 = a2 + (tb[(i2 + 1) & TABLE_MASK]! - a2) * (x2 - i2);
+      const s = (r1 - r2) * 0.6;
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
     }
+    this.phase = phase;
   }
 
   dispose(): void {}
@@ -361,9 +389,9 @@ class PulseOsc implements PrismaOsc {
 
 /** Ruido por un pasa-banda que sigue a la tecla: aire, caja, hats, viento. */
 class NoiseOsc implements PrismaOsc {
-  private state: number;
+  private state: number = 0;
   private svf = new SVF();
-  private res: number;
+  private res: number = 0;
   private lastCenter = 0;
   /**
    * `dt` y `wave` con los que se calculó `center` por última vez. El centro
@@ -382,31 +410,20 @@ class NoiseOsc implements PrismaOsc {
     this.res = clamp((q - 0.5) / 9.5, 0, 1);
   }
 
-  private white(): number {
-    let x = this.state;
-    x ^= x << 13;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    this.state = x | 0;
-    return (this.state / 0x7fffffff) * 0.999;
-  }
-
-  tick(dt: number, wave: number): number {
+    /**
+   * El centro con sus entradas nuevas (en `NOISE_ARGS`: dt, wave). Es el
+   * camino raro —sin modulación de tono ni de wave, UNA vez por nota— y
+   * recibe los dos números por un buffer y no como argumentos para no
+   * empaquetarlos en cada llamada cuando sí hay modulación.
+   */
+  private retarget(): void {
+    const dt = NOISE_ARGS[0]!;
+    const wave = NOISE_ARGS[1]!;
+    this.lastDt = dt;
+    this.lastWave = wave;
     // El centro sube con `wave` y con la nota tocada: dos octavas por debajo
     // hasta cinco por encima. Los coeficientes solo se recalculan cuando el
     // centro se mueve de verdad (> 1 %), no en cada sample.
-    if (dt !== this.lastDt || wave !== this.lastWave) this.retarget(dt, wave);
-    return this.svf.tick(this.white(), 2) * 2.2;
-  }
-
-  /**
-   * El centro con sus entradas nuevas. Aparte de `tick` para que este quede
-   * pequeño (V8 inlinea por tamaño) y porque es el camino raro: sin
-   * modulación de tono ni de wave se ejecuta UNA vez por nota.
-   */
-  private retarget(dt: number, wave: number): void {
-    this.lastDt = dt;
-    this.lastWave = wave;
     const center = clamp(dt * this.sr * Math.pow(2, -2 + wave * 7), 40, this.sr * 0.45);
     if (center > this.lastCenter * 1.01 || center < this.lastCenter * 0.99) {
       this.lastCenter = center;
@@ -414,9 +431,40 @@ class NoiseOsc implements PrismaOsc {
     }
   }
 
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  /**
+   * Ruido blanco en `N_BUF` y luego el pasa-banda por tramos: el SVF recorre
+   * el bloque dentro de su clase (`processBlock`) y solo se corta el tramo
+   * donde el centro cambia, en esa misma muestra. Así el filtro ve la misma
+   * secuencia de `set()` y muestras que con un `tick` por muestra.
+   */
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    const svf = this.svf;
+    let state = this.state;
+    let runStart = 0;
     for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
+      const dt = L_DT[j]! * ratio;
+      const wave = L_WAVE[j]!;
+      if (dt !== this.lastDt || wave !== this.lastWave) {
+        if (j > runStart) svf.processBlock(N_BUF, runStart, j, 2);
+        runStart = j;
+        NOISE_ARGS[0] = dt;
+        NOISE_ARGS[1] = wave;
+        this.retarget();
+      }
+      let x = state;
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      state = x | 0;
+      N_BUF[j] = (state / 0x7fffffff) * 0.999;
+    }
+    svf.processBlock(N_BUF, runStart, n, 2);
+    this.state = state;
+    for (let j = 0; j < n; j++) {
+      const s = N_BUF[j]! * 2.2;
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
     }
@@ -427,8 +475,8 @@ class NoiseOsc implements PrismaOsc {
 
 /** FM de dos operadores con realimentación; `wave` es el índice. */
 class FmOsc implements PrismaOsc {
-  private carrier: number;
-  private modPhase: number;
+  private carrier: number = 0;
+  private modPhase: number = 0;
   private last = 0;
 
   constructor(
@@ -440,22 +488,31 @@ class FmOsc implements PrismaOsc {
     this.modPhase = phase;
   }
 
-  tick(dt: number, wave: number): number {
-    this.modPhase += dt * this.ratio;
-    if (this.modPhase >= 1) this.modPhase -= 1;
-    const mod = Math.sin(TWO_PI * this.modPhase + this.last * this.feedback * 4);
-    this.last = mod;
-    this.carrier += dt;
-    if (this.carrier >= 1) this.carrier -= 1;
-    return Math.sin(TWO_PI * this.carrier + mod * wave * 10);
-  }
-
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    const fmRatio = this.ratio;
+    const feedback = this.feedback;
+    let modPhase = this.modPhase;
+    let carrier = this.carrier;
+    let last = this.last;
     for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
+      const dt = L_DT[j]! * ratio;
+      const wave = L_WAVE[j]!;
+      modPhase += dt * fmRatio;
+      if (modPhase >= 1) modPhase -= 1;
+      const mod = Math.sin(TWO_PI * modPhase + last * feedback * 4);
+      last = mod;
+      carrier += dt;
+      if (carrier >= 1) carrier -= 1;
+      const s = Math.sin(TWO_PI * carrier + mod * wave * 10);
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
     }
+    this.modPhase = modPhase;
+    this.carrier = carrier;
+    this.last = last;
   }
 
   dispose(): void {}
@@ -472,9 +529,19 @@ class PluckOsc implements PrismaOsc {
   private len = 2;
   private pos = 0;
   private last = 0;
-  private damp: number;
+  private damp: number = 0;
   private primed = false;
-  private seed: number;
+  private seed: number = 0;
+  /**
+   * Allpass de primer orden que pone la parte fraccional del periodo (afinación
+   * de Jaffe–Smith). Sin él la cuerda solo podía medir un número entero de
+   * muestras y, encima, el promedio de dos muestras le suma medio sample de
+   * retardo: siempre sonaba baja. Medido a 48 kHz: -10 cents en F#4, -24 en
+   * C6, -42 en C7 (a 44,1 kHz, hasta -79). Con él, menos de 1 cent de C2 a E7.
+   */
+  private apC = 0;
+  private apX1 = 0;
+  private apY1 = 0;
 
   constructor(seed: number, damp: number, phase: number) {
     this.line = takePluckLine();
@@ -492,42 +559,74 @@ class PluckOsc implements PrismaOsc {
     return (this.seed / 0x7fffffff) * 0.999;
   }
 
-  tick(dt: number, wave: number): number {
-    const line = this.line;
-    if (!line) return this.fallback!.tick(dt, 0.35);
-    if (!this.primed) {
-      // El largo se fija con la primera frecuencia: una cuerda no cambia de
-      // tamaño a mitad de nota (eso sería un glide, no una cuerda).
-      this.len = clamp(Math.round(dt > 0 ? 1 / dt : PLUCK_MAX), 2, PLUCK_MAX);
-      const bright = clamp01(wave);
-      let smoothed = 0;
-      for (let i = 0; i < this.len; i++) {
-        const n = this.white();
-        // Más brillo = menos suavizado en la excitación.
-        smoothed = n * (0.3 + bright * 0.7) + smoothed * (0.7 - bright * 0.7);
-        line[i] = smoothed;
-      }
-      this.pos = 0;
-      this.last = 0;
-      this.primed = true;
+  /** Excitación: la línea se llena con el golpe de ruido. Una vez por nota. */
+  private prime(dt: number, wave: number, line: Float32Array): void {
+    // El largo se fija con la primera frecuencia: una cuerda no cambia de
+    // tamaño a mitad de nota (eso sería un glide, no una cuerda).
+    // Periodo = línea (entera) + 0,5 (el promedio) + Δ (el allpass). Δ se deja
+    // en [0,1, 1,1): por debajo de 0,1 el allpass se acerca a C = 1 y se
+    // vuelve lento y resonante.
+    const period = dt > 0 ? 1 / dt : PLUCK_MAX;
+    this.len = clamp(Math.floor(period - 0.6), 2, PLUCK_MAX);
+    const frac = clamp(period - 0.5 - this.len, 0.1, 1.1);
+    this.apC = (1 - frac) / (1 + frac);
+    this.apX1 = 0;
+    this.apY1 = 0;
+    const bright = clamp01(wave);
+    let smoothed = 0;
+    for (let i = 0; i < this.len; i++) {
+      const n = this.white();
+      // Más brillo = menos suavizado en la excitación.
+      smoothed = n * (0.3 + bright * 0.7) + smoothed * (0.7 - bright * 0.7);
+      line[i] = smoothed;
     }
-    const current = line[this.pos]!;
-    // Media móvil de dos muestras: pasa-bajos suave que apaga los agudos antes
-    // que los graves, como una cuerda de verdad.
-    const filtered = (current + this.last) * 0.5;
-    this.last = current;
-    line[this.pos] = filtered * (0.9995 - this.damp * 0.02);
-    this.pos++;
-    if (this.pos >= this.len) this.pos = 0;
-    return current;
+    this.pos = 0;
+    this.last = 0;
+    this.primed = true;
   }
 
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
-    for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
-      U_L[j]! += s * gainL;
-      U_R[j]! += s * gainR;
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    const line = this.line;
+    if (!line) {
+      // Sin línea libre en el pool: suena el respaldo de tabla con wave fijo.
+      const fb = this.fallback!;
+      for (let j = 0; j < n; j++) {
+        const s = fb.tick(L_DT[j]! * ratio, 0.35);
+        U_L[j]! += s * gainL;
+        U_R[j]! += s * gainR;
+      }
+      return;
     }
+    if (!this.primed) this.prime(L_DT[0]! * ratio, L_WAVE[0]!, line);
+    const keep = 0.9995 - this.damp * 0.02;
+    const len = this.len;
+    const apC = this.apC;
+    let apX1 = this.apX1;
+    let apY1 = this.apY1;
+    let pos = this.pos;
+    let last = this.last;
+    for (let j = 0; j < n; j++) {
+      const current = line[pos]!;
+      // Media móvil de dos muestras: pasa-bajos suave que apaga los agudos
+      // antes que los graves, como una cuerda de verdad.
+      const filtered = (current + last) * 0.5;
+      last = current;
+      const tuned = apC * filtered + apX1 - apC * apY1;
+      apX1 = filtered;
+      apY1 = tuned;
+      line[pos] = tuned * keep;
+      pos++;
+      if (pos >= len) pos = 0;
+      U_L[j]! += current * gainL;
+      U_R[j]! += current * gainR;
+    }
+    this.pos = pos;
+    this.last = last;
+    this.apX1 = apX1;
+    this.apY1 = apY1;
   }
 
   dispose(): void {
@@ -542,10 +641,10 @@ class PluckOsc implements PrismaOsc {
 const ORGAN_PARTIALS = [1, 2, 3, 4, 6, 8];
 
 class OrganOsc implements PrismaOsc {
-  private phase: number;
-  private perc: number;
+  private phase: number = 0;
+  private perc: number = 0;
   private percEnv = 1;
-  private percCoef: number;
+  private percCoef: number = 0;
 
   constructor(phase: number, perc: number, sr: number) {
     this.phase = phase;
@@ -553,40 +652,62 @@ class OrganOsc implements PrismaOsc {
     this.percCoef = Math.exp(-1 / (0.12 * sr));
   }
 
-  tick(dt: number, wave: number): number {
-    this.phase += dt;
-    this.phase -= Math.floor(this.phase);
-    const mip = mipFor(dt);
-    let s = 0;
-    let norm = 0;
-    for (let i = 0; i < ORGAN_PARTIALS.length; i++) {
-      // Cada registro entra cuando `wave` lo alcanza: la perilla se recorre
-      // como los tiradores de un Hammond, no como un filtro.
-      const reach = clamp01(wave * ORGAN_PARTIALS.length - i + 0.5);
-      if (reach <= 0) continue;
-      const k = ORGAN_PARTIALS[i]!;
-      const amp = reach / k;
-      let ph = this.phase * k;
-      ph -= ph | 0;
-      s += readTable(0, mip, ph) * amp;
-      norm += amp;
-    }
-    if (norm > 0) s /= norm;
-    if (this.perc > 0.001) {
-      this.percEnv *= this.percCoef;
-      let ph = this.phase * 4;
-      ph -= ph | 0;
-      s += readTable(0, mip, ph) * this.percEnv * this.perc * 0.5;
-    }
-    return s;
-  }
-
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    const perc = this.perc;
+    const percCoef = this.percCoef;
+    const nPartials = ORGAN_PARTIALS.length;
+    let phase = this.phase;
+    let percEnv = this.percEnv;
     for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
+      const dt = L_DT[j]! * ratio;
+      const wave = L_WAVE[j]!;
+      phase += dt;
+      phase -= Math.floor(phase);
+      const mip = dt <= MIP_DT0 ? 0 : dt <= MIP_DT1 ? 1 : dt <= MIP_DT2 ? 2 : 3;
+      const tb = TABLES[mip]!; // forma 0 (seno)
+      let s = 0;
+      let norm = 0;
+      for (let i = 0; i < nPartials; i++) {
+        // Cada registro entra cuando `wave` lo alcanza: la perilla se recorre
+        // como los tiradores de un Hammond, no como un filtro.
+        const reach = clamp01(wave * nPartials - i + 0.5);
+        if (reach <= 0) continue;
+        const k = ORGAN_PARTIALS[i]!;
+        const amp = reach / k;
+        let ph = phase * k;
+        ph -= ph | 0;
+        const x = ph * TABLE_SIZE;
+        const xi = x | 0;
+        const a = tb[xi & TABLE_MASK]!;
+        s += (a + (tb[(xi + 1) & TABLE_MASK]! - a) * (x - xi)) * amp;
+        norm += amp;
+      }
+      if (norm > 0) s /= norm;
+      if (perc > 0.001) {
+        percEnv *= percCoef;
+        // Suelo: sin él `percEnv` llega a subnormal a los ~85 s de nota y se
+        // queda atascado en 4,9e-324 para siempre (una multiplicación
+        // subnormal por muestra, ~14 veces más lenta). Bajo 1e-30 lo que
+        // aporta es < 5e-31 (−600 dB): inaudible. No es bit a bit en general
+        // —con `s` justo en un cruce por cero, sumar 5e-31 puede mover su
+        // último bit—, pero el golden no lo ve (llegar a 1e-30 pide 8,3 s de
+        // nota sostenida).
+        if (percEnv < 1e-30) percEnv = 0;
+        let ph = phase * 4;
+        ph -= ph | 0;
+        const x = ph * TABLE_SIZE;
+        const xi = x | 0;
+        const a = tb[xi & TABLE_MASK]!;
+        s += (a + (tb[(xi + 1) & TABLE_MASK]! - a) * (x - xi)) * percEnv * perc * 0.5;
+      }
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
     }
+    this.phase = phase;
+    this.percEnv = percEnv;
   }
 
   dispose(): void {}
@@ -600,8 +721,8 @@ class OrganOsc implements PrismaOsc {
 const BELL_RATIOS = [1, 2.76, 5.4, 8.93, 13.34, 18.64, 24.2, 30.6];
 
 class BellOsc implements PrismaOsc {
-  private readonly count: number;
-  private readonly stretch: number;
+  private readonly count: number = 0;
+  private readonly stretch: number = 0;
   private readonly phases: Float64Array;
   private readonly amps: Float64Array;
   private readonly coefs: Float64Array;
@@ -620,29 +741,39 @@ class BellOsc implements PrismaOsc {
     }
   }
 
-  tick(dt: number, wave: number): number {
-    const heard = 1 + wave * (this.count - 1);
-    let s = 0;
-    let norm = 0;
-    for (let i = 0; i < this.count; i++) {
-      if (i > heard) break;
-      const ratio = 1 + (BELL_RATIOS[i]! - 1) * this.stretch;
-      let ph = this.phases[i]! + dt * ratio;
-      ph -= ph | 0;
-      this.phases[i] = ph;
-      const amp = this.amps[i]! * clamp01(heard - i);
-      this.amps[i] = this.amps[i]! * this.coefs[i]!;
-      s += Math.sin(TWO_PI * ph) * amp;
-      norm += amp;
-    }
-    return norm > 0 ? s / (norm < 0.35 ? 0.35 : norm) : 0;
-  }
-
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    const count = this.count;
+    const stretch = this.stretch;
+    const phases = this.phases;
+    const amps = this.amps;
+    const coefs = this.coefs;
     for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
-      U_L[j]! += s * gainL;
-      U_R[j]! += s * gainR;
+      const dt = L_DT[j]! * ratio;
+      const wave = L_WAVE[j]!;
+      const heard = 1 + wave * (count - 1);
+      let s = 0;
+      let norm = 0;
+      for (let i = 0; i < count; i++) {
+        if (i > heard) break;
+        const pr = 1 + (BELL_RATIOS[i]! - 1) * stretch;
+        let ph = phases[i]! + dt * pr;
+        ph -= ph | 0;
+        phases[i] = ph;
+        const amp = amps[i]! * clamp01(heard - i);
+        // Suelo: mismo atasco subnormal que `OrganOsc.percEnv` (a los ~156 s
+        // en el parcial más agudo). Bajo 1e-30 el parcial aporta < 3e-30 a la
+        // salida (−590 dB): inaudible; el golden no lo ve.
+        const next = amps[i]! * coefs[i]!;
+        amps[i] = next < 1e-30 ? 0 : next;
+        s += Math.sin(TWO_PI * ph) * amp;
+        norm += amp;
+      }
+      const out = norm > 0 ? s / (norm < 0.35 ? 0.35 : norm) : 0;
+      U_L[j]! += out * gainL;
+      U_R[j]! += out * gainR;
     }
   }
 
@@ -660,7 +791,7 @@ const VOWELS: number[][] = [
 const VOWEL_GAINS = [1, 0.5, 0.28];
 
 class FormantOsc implements PrismaOsc {
-  private phase: number;
+  private phase: number = 0;
   private readonly bands = [new Biquad(), new Biquad(), new Biquad()];
   private lastStep = -1;
 
@@ -679,31 +810,57 @@ class FormantOsc implements PrismaOsc {
     }
   }
 
-  tick(dt: number, wave: number): number {
-    // Recalcular las tres campanas por sample sería tirar CPU: la vocal solo
-    // se mueve cuando alguien la mueve, y con paso de 1/64 no se oye escalón.
-    // Estos biquads se quedan a propósito en `'per-block'` (ver `CoefSource`
-    // en filters.ts): lo que reciben NO es un valor continuo por muestra, es
-    // una escalera de 1/64 — exactamente el caso que el suavizado existe para
-    // rellenar. Aquí quitarlo devolvería el escalón, no punch.
-    const step = (wave * 64) | 0;
-    if (step !== this.lastStep) {
-      this.lastStep = step;
-      this.setVowel(step / 64);
+  /** Pasa `F_SRC[from..to)` por las tres campanas y lo suma en `F_ACC`. */
+  private bandsRun(from: number, to: number): void {
+    for (let b = 0; b < 3; b++) {
+      for (let j = from; j < to; j++) F_TMP[j] = F_SRC[j]!;
+      this.bands[b]!.processBlock(F_TMP, from, to);
+      const g = VOWEL_GAINS[b]!;
+      for (let j = from; j < to; j++) F_ACC[j]! += F_TMP[j]! * g;
     }
-    this.phase += dt;
-    this.phase -= Math.floor(this.phase);
-    // Pulso glotal: sierra con el filo redondeado (menos alias, más voz).
-    const saw = readTable(2, mipFor(dt), this.phase);
-    const source = saw - saw * saw * saw * 0.3;
-    let s = 0;
-    for (let b = 0; b < 3; b++) s += this.bands[b]!.tick(source) * VOWEL_GAINS[b]!;
-    return s * 0.6;
   }
 
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    let phase = this.phase;
+    let runStart = 0;
     for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
+      const dt = L_DT[j]! * ratio;
+      const wave = L_WAVE[j]!;
+      // Recalcular las tres campanas por sample sería tirar CPU: la vocal
+      // solo se mueve cuando alguien la mueve, y con paso de 1/64 no se oye
+      // escalón. Estos biquads se quedan a propósito en `'per-block'` (ver
+      // `CoefSource` en filters.ts): lo que reciben NO es un valor continuo
+      // por muestra, es una escalera de 1/64 — exactamente el caso que el
+      // suavizado existe para rellenar. Aquí quitarlo devolvería el escalón,
+      // no punch. Las campanas van por tramos: el tramo se corta justo donde
+      // cambia la vocal, así cada biquad ve sus `peaking()` en la misma
+      // muestra que antes.
+      const step = (wave * 64) | 0;
+      if (step !== this.lastStep) {
+        if (j > runStart) this.bandsRun(runStart, j);
+        runStart = j;
+        this.lastStep = step;
+        this.setVowel(step / 64);
+      }
+      phase += dt;
+      phase -= Math.floor(phase);
+      // Pulso glotal: sierra con el filo redondeado (menos alias, más voz).
+      const mip = dt <= MIP_DT0 ? 0 : dt <= MIP_DT1 ? 1 : dt <= MIP_DT2 ? 2 : 3;
+      const tb = TABLES[2 * MIPS + mip]!;
+      const x = phase * TABLE_SIZE;
+      const xi = x | 0;
+      const a = tb[xi & TABLE_MASK]!;
+      const saw = a + (tb[(xi + 1) & TABLE_MASK]! - a) * (x - xi);
+      F_SRC[j] = saw - saw * saw * saw * 0.3;
+      F_ACC[j] = 0;
+    }
+    this.bandsRun(runStart, n);
+    this.phase = phase;
+    for (let j = 0; j < n; j++) {
+      const s = F_ACC[j]! * 0.6;
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
     }
@@ -714,9 +871,9 @@ class FormantOsc implements PrismaOsc {
 
 /** Seno grave con caída de tono y saturación: el sub/808 de la casa. */
 class SubOsc implements PrismaOsc {
-  private phase: number;
+  private phase: number = 0;
   private drop = 1;
-  private readonly dropCoef: number;
+  private readonly dropCoef: number = 0;
   /** `wave` y `tanh(k)` de la última muestra: `wave` casi nunca se mueve. */
   private lastWave = Number.NaN;
   private norm = 1;
@@ -726,35 +883,41 @@ class SubOsc implements PrismaOsc {
     this.dropCoef = Math.exp(-1 / (0.018 * sr));
   }
 
-  tick(dt: number, wave: number): number {
-    this.drop *= this.dropCoef;
-    // Suelo de la caída de tono. Sin él, `drop` baja a subnormal a los ~12,7 s
-    // de nota y SE QUEDA en el subnormal más pequeño para siempre (4,9e-324
-    // por un coeficiente < 1 vuelve a redondear a 4,9e-324): una
-    // multiplicación subnormal por muestra, medida 14 veces más lenta que una
-    // normal, mientras dure la nota. Bajo 1e-20 el término ya no hace nada
-    // —`1 + drop · 1.2` es exactamente 1 desde drop < 9,2e-17 (a ~0,66 s)—, así
-    // que ponerlo a 0 no cambia ni un bit de la salida.
-    if (this.drop < 1e-20) this.drop = 0;
-    this.phase += dt * (1 + this.drop * 1.2);
-    this.phase -= Math.floor(this.phase);
-    const s = Math.sin(TWO_PI * this.phase);
-    const k = 1 + wave * 9;
-    // Mismo divisor que antes (`Math.tanh(k)`), solo que calculado cuando
-    // cambia `wave`: se divide por él igual, no se multiplica por su inverso.
-    if (wave !== this.lastWave) {
-      this.lastWave = wave;
-      this.norm = Math.tanh(k);
-    }
-    return Math.tanh(s * k) / this.norm;
-  }
-
-  block(n: number, ratio: number, gainL: number, gainR: number): void {
+  block(n: number, unit: LiveUnit): void {
+    const ratio = unit.ratio;
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    const dropCoef = this.dropCoef;
+    let drop = this.drop;
+    let phase = this.phase;
     for (let j = 0; j < n; j++) {
-      const s = this.tick(L_DT[j]! * ratio, L_WAVE[j]!);
-      U_L[j]! += s * gainL;
-      U_R[j]! += s * gainR;
+      const dt = L_DT[j]! * ratio;
+      const wave = L_WAVE[j]!;
+      drop *= dropCoef;
+      // Suelo de la caída de tono. Sin él, `drop` baja a subnormal a los
+      // ~12,7 s de nota y SE QUEDA en el subnormal más pequeño para siempre
+      // (4,9e-324 por un coeficiente < 1 vuelve a redondear a 4,9e-324): una
+      // multiplicación subnormal por muestra, medida 14 veces más lenta que
+      // una normal, mientras dure la nota. Bajo 1e-20 el término ya no hace
+      // nada —`1 + drop · 1.2` es exactamente 1 desde drop < 9,2e-17 (a
+      // ~0,66 s)—, así que ponerlo a 0 no cambia ni un bit de la salida.
+      if (drop < 1e-20) drop = 0;
+      phase += dt * (1 + drop * 1.2);
+      phase -= Math.floor(phase);
+      const s = Math.sin(TWO_PI * phase);
+      const k = 1 + wave * 9;
+      // Mismo divisor que antes (`Math.tanh(k)`), solo que calculado cuando
+      // cambia `wave`: se divide por él igual, no se multiplica por su inverso.
+      if (wave !== this.lastWave) {
+        this.lastWave = wave;
+        this.norm = Math.tanh(k);
+      }
+      const out = Math.tanh(s * k) / this.norm;
+      U_L[j]! += out * gainL;
+      U_R[j]! += out * gainR;
     }
+    this.drop = drop;
+    this.phase = phase;
   }
 
   dispose(): void {}
@@ -782,26 +945,39 @@ function createOsc(
 
 // ── Capa viva ────────────────────────────────────────────────────────────────
 
-interface LiveUnit {
-  osc: PrismaOsc;
-  /** Multiplicador de frecuencia de este unísono (detune). */
-  ratio: number;
-  gainL: number;
-  gainR: number;
+// Clases y no objetos literales, a propósito. El código optimizado de los
+// `block` y de `render` depende de la forma (el *map*) de estos objetos. La de
+// un literal `{ osc, ratio, … }` la sostienen solo los objetos vivos: cuando
+// se callan todas las voces el GC se la lleva, V8 tira el código que dependía
+// de ella («embedded weak objects cleared», visto con `--trace-deopt`) y los
+// bucles vuelven a correr sin optimizar —donde cada double es un HeapNumber
+// nuevo— hasta que se recalientan. La forma de una clase la sostiene el propio
+// constructor y no muere nunca.
+
+class LiveUnit {
+  constructor(
+    readonly osc: PrismaOsc,
+    /** Multiplicador de frecuencia de este unísono (detune). */
+    readonly ratio: number,
+    readonly gainL: number,
+    readonly gainR: number,
+  ) {}
 }
 
-interface LiveLayer {
-  units: LiveUnit[];
-  env: ADSR;
-  /** Desplazamiento de wave propio de la capa, centrado en 0.5. */
-  wave: number;
-  level: number;
-  /** Ratio de frecuencia de la capa (semis + fine). */
-  ratio: number;
-  /** Coeficiente del pasa-bajos de un polo de la capa; 0 = sin filtro. */
-  lpCoef: number;
-  lpL: number;
-  lpR: number;
+class LiveLayer {
+  lpL = 0;
+  lpR = 0;
+  constructor(
+    readonly units: LiveUnit[],
+    readonly env: ADSR,
+    /** Desplazamiento de wave propio de la capa, centrado en 0.5. */
+    readonly wave: number,
+    readonly level: number,
+    /** Ratio de frecuencia de la capa (semis + fine). */
+    readonly ratio: number,
+    /** Coeficiente del pasa-bajos de un polo de la capa; 0 = sin filtro. */
+    readonly lpCoef: number,
+  ) {}
 }
 
 // ── Destinos de modulación ───────────────────────────────────────────────────
@@ -848,8 +1024,8 @@ const SHIFT_SAFE = 0.00045;
 /** Techo de osciladores por voz: capas × unísono nunca pasa de aquí. */
 const MAX_UNITS = 12;
 
-export class PrismaVoice extends Voice {
-  private readonly sr: number;
+export class PrismaVoice extends DspVoice {
+  private readonly sr: number = 0;
   private readonly layers: LiveLayer[] = [];
   private readonly modEnv = new ADSR();
   // 'per-sample': el corte lo mueven la envolvente de modulación y el LFO
@@ -864,7 +1040,7 @@ export class PrismaVoice extends Voice {
   private readonly toneHighR = new Biquad();
 
   /** Frecuencia de la nota con la que nació (base del glide). */
-  private readonly bornFreq: number;
+  private readonly bornFreq: number = 0;
   /**
    * Transposición del canal (octava + semis + fino) como multiplicador, fijada
    * UNA vez al nacer. Antes se recalculaba en cada `glideTo` dividiendo por
@@ -872,37 +1048,37 @@ export class PrismaVoice extends Voice {
    * adelante se aplicaba el intervalo previo como desafinación y la voz se
    * quedaba clavada en la nota del primero.
    */
-  private readonly tuneRatio: number;
-  private freq: number;
-  private targetFreq: number;
-  private readonly glideCoef: number;
+  private readonly tuneRatio: number = 0;
+  private freq: number = 0;
+  private targetFreq: number = 0;
+  private readonly glideCoef: number = 0;
 
-  private readonly cutoff: number;
-  private readonly resonance: number;
-  private readonly filterType: number;
-  private readonly filterEnv: number;
-  private readonly keytrackMul: number;
+  private readonly cutoff: number = 0;
+  private readonly resonance: number = 0;
+  private readonly filterType: number = 0;
+  private readonly filterEnv: number = 0;
+  private readonly keytrackMul: number = 0;
   private readonly filterOn: boolean;
   private lastCutoff = -1;
   /** `shift` con el que se calculó `lastCutoff` (NaN = todavía ninguno). */
   private lastSetShift = Number.NaN;
 
-  private readonly modAmount: number;
-  private readonly modTarget: number;
-  private readonly lfoShape: number;
-  private readonly lfoInc: number;
-  private readonly lfoAmount: number;
-  private readonly lfoTarget: number;
-  private readonly lfoDelaySamples: number;
+  private readonly modAmount: number = 0;
+  private readonly modTarget: number = 0;
+  private readonly lfoShape: number = 0;
+  private readonly lfoInc: number = 0;
+  private readonly lfoAmount: number = 0;
+  private readonly lfoTarget: number = 0;
+  private readonly lfoDelaySamples: number = 0;
   private lfoPhase = 0;
   private lfoAge = 0;
 
-  private readonly velGain: number;
-  private readonly level: number;
-  private readonly width: number;
-  private readonly wave: number;
-  private readonly driveK: number;
-  private readonly driveComp: number;
+  private readonly velGain: number = 0;
+  private readonly level: number = 0;
+  private readonly width: number = 0;
+  private readonly wave: number = 0;
+  private readonly driveK: number = 0;
+  private readonly driveComp: number = 0;
   private readonly hasDrive: boolean;
   private readonly hasTone: boolean;
 
@@ -1041,30 +1217,31 @@ export class PrismaVoice extends Voice {
         // El unísono se abanica alrededor del pan de la capa sin salirse.
         const pan = clamp(layerPan + spread * uniWidth * (1 - Math.abs(layerPan)), -1, 1);
         const angle = ((pan + 1) / 4) * Math.PI;
-        units.push({
-          osc: createOsc(d, seed, phase, sr),
-          // uniDetune 1 = ±50 cents.
-          ratio: semiRatio((spread * uniDetune * 50) / 100),
-          gainL: Math.cos(angle) * 1.414,
-          gainR: Math.sin(angle) * 1.414,
-        });
+        units.push(
+          new LiveUnit(
+            createOsc(d, seed, phase, sr),
+            // uniDetune 1 = ±50 cents.
+            semiRatio((spread * uniDetune * 50) / 100),
+            Math.cos(angle) * 1.414,
+            Math.sin(angle) * 1.414,
+          ),
+        );
       }
 
       const cutoffMul = d.cutoffOct === 0 ? 1 : Math.pow(2, d.cutoffOct);
       const layerVel = 1 - d.velTrack + d.velTrack * clamp01(velocity);
-      this.layers.push({
-        units,
-        env,
-        wave: d.wave - 0.5,
-        level: (d.level * layerVel) / Math.sqrt(perLayer),
-        ratio: semiRatio(d.semi + d.fine / 100),
-        lpCoef:
+      this.layers.push(
+        new LiveLayer(
+          units,
+          env,
+          d.wave - 0.5,
+          (d.level * layerVel) / Math.sqrt(perLayer),
+          semiRatio(d.semi + d.fine / 100),
           cutoffMul === 1
             ? 0
             : Math.exp((-2 * Math.PI * Math.min(this.cutoff * cutoffMul, sr * 0.45)) / sr),
-        lpL: 0,
-        lpR: 0,
-      });
+        ),
+      );
     }
   }
 
@@ -1098,13 +1275,12 @@ export class PrismaVoice extends Voice {
     if (snap || this.glideCoef === 0) this.freq = this.targetFreq;
   }
 
-  render(
+  override renderInto(
     outL: Float32Array,
     outR: Float32Array,
     from: number,
     to: number,
-    gainL: number,
-    gainR: number,
+    gains: Float64Array,
   ): boolean {
     if (!this.alive) return false;
     if (this.layers.length === 0) {
@@ -1118,7 +1294,7 @@ export class PrismaVoice extends Voice {
     // sigue exactamente la misma secuencia muestra a muestra.
     for (let start = from; start < to; start += CHUNK) {
       const end = start + CHUNK < to ? start + CHUNK : to;
-      if (!this.renderChunk(outL, outR, start, end - start, gainL, gainR)) {
+      if (!this.renderChunk(outL, outR, start, end - start, gains)) {
         this.alive = false;
         this.dispose();
         return false;
@@ -1145,15 +1321,14 @@ export class PrismaVoice extends Voice {
     outR: Float32Array,
     start: number,
     n: number,
-    gainL: number,
-    gainR: number,
+    gains: Float64Array,
   ): boolean {
     // Tres métodos y no uno: con todo junto el cuerpo era tan grande que V8
     // agotaba su presupuesto de inlineado y dejaba como llamadas de verdad los
     // `tick` de las envolventes, del filtro y de los biquads de tono.
     this.controlPass(n);
     const voiceLen = this.layersPass(n);
-    this.outputPass(outL, outR, start, voiceLen, gainL, gainR);
+    this.outputPass(outL, outR, start, voiceLen, gains);
     return voiceLen === n;
   }
 
@@ -1257,7 +1432,7 @@ export class PrismaVoice extends Voice {
       const units = layer.units;
       for (let u = 0; u < units.length; u++) {
         const unit = units[u]!;
-        unit.osc.block(alive, unit.ratio, unit.gainL, unit.gainR);
+        unit.osc.block(alive, unit);
       }
 
       const level = layer.level;
@@ -1290,9 +1465,10 @@ export class PrismaVoice extends Voice {
     outR: Float32Array,
     start: number,
     len: number,
-    gainL: number,
-    gainR: number,
+    gains: Float64Array,
   ): void {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     if (this.filterOn) this.filterPass(len);
     if (this.hasDrive) {
       const k = this.driveK;
@@ -1303,10 +1479,10 @@ export class PrismaVoice extends Voice {
       }
     }
     if (this.hasTone) {
-      this.toneLowL.processBlock(SUM_L, len);
-      this.toneHighL.processBlock(SUM_L, len);
-      this.toneLowR.processBlock(SUM_R, len);
-      this.toneHighR.processBlock(SUM_R, len);
+      this.toneLowL.processBlock(SUM_L, 0, len);
+      this.toneHighL.processBlock(SUM_L, 0, len);
+      this.toneLowR.processBlock(SUM_R, 0, len);
+      this.toneHighR.processBlock(SUM_R, 0, len);
     }
 
     const outGain = this.level * this.velGain * 0.5;

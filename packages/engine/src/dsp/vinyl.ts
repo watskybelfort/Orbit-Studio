@@ -27,6 +27,18 @@ const FLUTTER_MAX = 0.00025;
  * disco sucio y pasa a ser un ruido continuo.
  */
 const CRACKLE_DENSITY = 420;
+// Buffers de trabajo, del módulo (los vinilos se procesan uno detrás de otro
+// en el mismo hilo). `Float64Array` para que entre etapas la señal siga siendo
+// el double de antes. Antes iba todo en un bucle por muestra con ocho biquads,
+// ocho ruidos y cuatro accesos a la línea de retardo: el JIT no inlineaba
+// todos y cada double que cruzaba una de esas llamadas era un HeapNumber nuevo
+// (~12 MB/s, medido en `alloc-dsp-heap-v1.test.ts`).
+const VN_CHUNK = 128;
+const VN_A = new Float64Array(VN_CHUNK);
+const VN_B = new Float64Array(VN_CHUNK);
+const VN_T = new Float64Array(VN_CHUNK);
+const VN_U = new Float64Array(VN_CHUNK);
+
 /** Cola de un chasquido: por encima de esto deja de ser un tic y es un golpe. */
 const CRACKLE_TAU = 0.0012;
 
@@ -50,7 +62,7 @@ export class Vinyl {
   private readonly clickHpR = new Biquad();
   private readonly toneL = new Biquad();
   private readonly toneR = new Biquad();
-  private readonly crackleCoef: number;
+  private readonly crackleCoef: number = 0;
 
   private wowPhase = 0;
   private flutPhase = 0.31;
@@ -101,13 +113,36 @@ export class Vinyl {
     this.toneR.copyFrom(this.toneL);
   }
 
-  /** Procesa in-place. Cero alocaciones. */
+  /**
+   * Procesa in-place. Cero alocaciones —tampoco de números: va por pasadas
+   * sobre buffers `Float64Array` del módulo (ver `VN_A`)—.
+   */
   process(l: Float32Array, r: Float32Array, n: number): void {
+    for (let start = 0; start < n; start += VN_CHUNK) {
+      const m = Math.min(VN_CHUNK, n - start);
+      this.platter(l, r, start, m);
+      this.surface(VN_A, 0, m, this.hissL, this.hissHpL, this.rumbleL, this.rumbleLpL, this.trigL, this.clickL, this.clickHpL, true);
+      this.surface(VN_B, 0, m, this.hissR, this.hissHpR, this.rumbleR, this.rumbleLpR, this.trigR, this.clickR, this.clickHpR, false);
+      // Ancho de banda de la cadena: aguja + previo no llegan arriba.
+      this.toneL.processBlock(VN_A, 0, m);
+      this.toneR.processBlock(VN_B, 0, m);
+      for (let j = 0; j < m; j++) {
+        l[start + j] = VN_A[j]!;
+        r[start + j] = VN_B[j]!;
+      }
+    }
+  }
+
+  /**
+   * El plato: wow/flutter leyendo de la línea de retardo, muestra a muestra
+   * (la lectura llega a solo 2 muestras de lo que se escribe, así que esta
+   * parte no se puede partir en bloques). Deja la señal leída en VN_A/VN_B.
+   */
+  private platter(l: Float32Array, r: Float32Array, start: number, m: number): void {
     const wowInc = WOW_HZ / this.sr;
     const flutInc = FLUTTER_HZ / this.sr;
     const flut2Inc = FLUTTER2_HZ / this.sr;
-    const prob = this.crackleProb;
-    for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
       // El wow/flutter es del PLATO, no del canal: la misma desviación de
       // velocidad para L y R, o el estéreo se abriría solo.
       const mod =
@@ -116,31 +151,10 @@ export class Vinyl {
           (0.72 * Math.sin(TWO_PI * this.flutPhase) +
             0.28 * Math.sin(TWO_PI * this.flut2Phase));
       const d = this.baseDelay + mod;
-      let a = this.dlL.read(d);
-      let b = this.dlR.read(d);
-      this.dlL.write(l[i]!);
-      this.dlR.write(r[i]!);
-
-      // Superficie: siseo + rumble del motor.
-      a += this.hissHpL.tick(this.hissL.tick()) * this.hissGain;
-      b += this.hissHpR.tick(this.hissR.tick()) * this.hissGain;
-      a += this.rumbleLpL.tick(this.rumbleL.tick()) * this.rumbleGain;
-      b += this.rumbleLpR.tick(this.rumbleR.tick()) * this.rumbleGain;
-
-      // Chasquidos: sorteo por muestra (Poisson pobre pero convincente). La
-      // amplitud sale del mismo sorteo, así el flujo no depende de la rama.
-      const uL = 0.5 + 0.5 * this.trigL.tick();
-      if (uL < prob) this.clickEnvL = this.crackleAmp * (0.3 + (0.7 * uL) / prob);
-      const uR = 0.5 + 0.5 * this.trigR.tick();
-      if (uR < prob) this.clickEnvR = this.crackleAmp * (0.3 + (0.7 * uR) / prob);
-      a += this.clickHpL.tick(this.clickL.tick() * this.clickEnvL);
-      b += this.clickHpR.tick(this.clickR.tick() * this.clickEnvR);
-      this.clickEnvL = this.clickEnvL > 1e-6 ? this.clickEnvL * this.crackleCoef : 0;
-      this.clickEnvR = this.clickEnvR > 1e-6 ? this.clickEnvR * this.crackleCoef : 0;
-
-      // Ancho de banda de la cadena: aguja + previo no llegan arriba.
-      l[i] = this.toneL.tick(a);
-      r[i] = this.toneR.tick(b);
+      VN_A[j] = this.dlL.read(d);
+      VN_B[j] = this.dlR.read(d);
+      this.dlL.write(l[start + j]!);
+      this.dlR.write(r[start + j]!);
 
       this.wowPhase += wowInc;
       if (this.wowPhase >= 1) this.wowPhase -= 1;
@@ -149,6 +163,55 @@ export class Vinyl {
       this.flut2Phase += flut2Inc;
       if (this.flut2Phase >= 1) this.flut2Phase -= 1;
     }
+  }
+
+  /**
+   * Superficie de un canal sumada a `out`: siseo + rumble del motor +
+   * chasquidos, en ese orden por muestra (el mismo orden de sumas que el
+   * bucle por muestra de antes). Cada ruido y cada filtro recorren el bloque
+   * en su clase (`Noise.fill`, `Biquad.processBlock`).
+   */
+  private surface(
+    out: Float64Array,
+    from: number,
+    to: number,
+    hiss: Noise,
+    hissHp: Biquad,
+    rumble: Noise,
+    rumbleLp: Biquad,
+    trig: Noise,
+    click: Noise,
+    clickHp: Biquad,
+    left: boolean,
+  ): void {
+    hiss.fill(VN_T, from, to);
+    hissHp.processBlock(VN_T, from, to);
+    const hg = this.hissGain;
+    for (let j = from; j < to; j++) out[j]! += VN_T[j]! * hg;
+
+    rumble.fill(VN_T, from, to);
+    rumbleLp.processBlock(VN_T, from, to);
+    const rg = this.rumbleGain;
+    for (let j = from; j < to; j++) out[j]! += VN_T[j]! * rg;
+
+    // Chasquidos: sorteo por muestra (Poisson pobre pero convincente). La
+    // amplitud sale del mismo sorteo, así el flujo no depende de la rama.
+    trig.fill(VN_U, from, to);
+    click.fill(VN_T, from, to);
+    const prob = this.crackleProb;
+    const amp = this.crackleAmp;
+    const coef = this.crackleCoef;
+    let env = left ? this.clickEnvL : this.clickEnvR;
+    for (let j = from; j < to; j++) {
+      const u = 0.5 + 0.5 * VN_U[j]!;
+      if (u < prob) env = amp * (0.3 + (0.7 * u) / prob);
+      VN_T[j] = VN_T[j]! * env;
+      env = env > 1e-6 ? env * coef : 0;
+    }
+    if (left) this.clickEnvL = env;
+    else this.clickEnvR = env;
+    clickHp.processBlock(VN_T, from, to);
+    for (let j = from; j < to; j++) out[j]! += VN_T[j]!;
   }
 
   clear(): void {

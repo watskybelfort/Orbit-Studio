@@ -49,6 +49,38 @@ export class Osc {
         return Math.sin(TWO_PI * t);
     }
   }
+
+  /**
+   * `tick(wave, dt)` para `buf[from..to)` (lo ESCRIBE, no lo suma), con `dt`
+   * fijo en el bloque. Mismas operaciones que `tick`, con la fase en una
+   * variable local. Existe por la basura: un `tick` por muestra que el JIT no
+   * inlinea (en el synth, uno por voz de unísono dentro de un bucle grande)
+   * empaqueta `dt` y la muestra de vuelta en HeapNumbers nuevos (ver
+   * `alloc-dsp-heap-v1.test.ts`). Aquí no cruza ningún double por muestra.
+   */
+  block(buf: Float64Array, from: number, to: number, wave: number, dt: number): void {
+    const w = wave | 0;
+    let phase = this.phase;
+    for (let j = from; j < to; j++) {
+      const t = phase;
+      phase += dt;
+      phase -= Math.floor(phase);
+      let v = 0;
+      if (w === 0) {
+        v = 2 * t - 1 - polyblep(t, dt);
+      } else if (w === 1) {
+        v = t < 0.5 ? 1 : -1;
+        v += polyblep(t, dt);
+        v -= polyblep((t + 0.5) % 1, dt);
+      } else if (w === 2) {
+        v = t < 0.5 ? 4 * t - 1 : 3 - 4 * t;
+      } else {
+        v = Math.sin(TWO_PI * t);
+      }
+      buf[j] = v;
+    }
+    this.phase = phase;
+  }
 }
 
 /**
@@ -56,7 +88,7 @@ export class Osc {
  * Nunca uses Math.random() en el kernel (rompe los golden tests).
  */
 export class Noise {
-  private s: number;
+  private s: number = 0;
 
   constructor(seed = 0x2f6e2b1) {
     this.s = seed | 0 || 1;
@@ -69,5 +101,19 @@ export class Noise {
     x ^= x << 5;
     this.s = x | 0;
     return (this.s / 0x7fffffff) * 0.999;
+  }
+
+  /** `tick()` para `buf[from..to)`, escrito. Ver `Osc.block`: es por la basura. */
+  fill(buf: Float64Array, from: number, to: number): void {
+    let s = this.s;
+    for (let j = from; j < to; j++) {
+      let x = s;
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      s = x | 0;
+      buf[j] = (s / 0x7fffffff) * 0.999;
+    }
+    this.s = s;
   }
 }

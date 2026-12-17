@@ -7,7 +7,7 @@
  */
 
 export class Fft {
-  readonly n: number;
+  readonly n: number = 0;
   /** Twiddles en doble precisión: cuestan lo mismo y no arrastran error. */
   private readonly cosTab: Float64Array;
   private readonly sinTab: Float64Array;

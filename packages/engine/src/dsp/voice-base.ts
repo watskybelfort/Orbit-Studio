@@ -106,4 +106,62 @@ export abstract class Voice {
     gainL: number,
     gainR: number,
   ): boolean;
+
+  /**
+   * Lo mismo que `render`, con las ganancias L/R en `gains[0]`/`gains[1]`. Es
+   * lo que llama el kernel.
+   *
+   * Por qué un buffer y no dos números: el kernel llama sobre voces de clases
+   * distintas (llamada megamórfica, nunca inlineada), y dos doubles que
+   * cruzan una llamada así se empaquetan en dos HeapNumbers nuevos por voz y
+   * por bloque (medido con el perfilador de heap: ~46 KB/s con una batería).
+   * Un `Float64Array` cruza como referencia. Por defecto delega en `render`
+   * (la voz de plugins del kernel); las de `dsp/` lo implementan de verdad
+   * vía `DspVoice`. Las voces leen `gains` al empezar y no lo vuelven a
+   * mirar, así que quien llama puede reutilizar el mismo buffer.
+   */
+  renderInto(
+    outL: Float32Array,
+    outR: Float32Array,
+    from: number,
+    to: number,
+    gains: Float64Array,
+  ): boolean {
+    return this.render(outL, outR, from, to, gains[0]!, gains[1]!);
+  }
+
+  /** Buffer de ganancias para quien llama a `renderInto` (un solo hilo de audio). */
+  static readonly gains = new Float64Array(2);
 }
+
+/**
+ * Base de las voces de `dsp/`: implementan `renderInto` (ganancias por
+ * buffer) y heredan `render`, que queda como la puerta cómoda para tests y
+ * herramientas.
+ */
+export abstract class DspVoice extends Voice {
+  override render(
+    outL: Float32Array,
+    outR: Float32Array,
+    from: number,
+    to: number,
+    gainL: number,
+    gainR: number,
+  ): boolean {
+    const gains = DSP_RENDER_GAINS;
+    gains[0] = gainL;
+    gains[1] = gainR;
+    return this.renderInto(outL, outR, from, to, gains);
+  }
+
+  abstract override renderInto(
+    outL: Float32Array,
+    outR: Float32Array,
+    from: number,
+    to: number,
+    gains: Float64Array,
+  ): boolean;
+}
+
+/** El de `DspVoice.render`, aparte de `Voice.gains` para no pisar el del kernel. */
+const DSP_RENDER_GAINS = new Float64Array(2);

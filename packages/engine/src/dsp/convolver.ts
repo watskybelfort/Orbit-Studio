@@ -42,9 +42,9 @@ const STAGE_1_PARTS = STAGE_BLOCK_2 / STAGE_BLOCK_1 - 1; // cubre [1024, 8192)
  */
 class ConvStage {
   private readonly fft: Fft;
-  private readonly size: number; // tamaño FFT = 2 * block
-  private readonly bins: number; // block + 1 bins útiles
-  private readonly stride: number; // bins * 2 (re/im intercalados)
+  private readonly size: number = 0; // tamaño FFT = 2 * block
+  private readonly bins: number = 0; // block + 1 bins útiles
+  private readonly stride: number = 0; // bins * 2 (re/im intercalados)
   private readonly h: Float32Array; // espectros de las particiones de la IR
   private readonly fdl: Float32Array; // espectros de los bloques de entrada
   private readonly workRe: Float32Array;
@@ -55,10 +55,10 @@ class ConvStage {
   private readonly accRe: Float32Array; // suma parcial de X[m-k]·H[k], k>=1
   private readonly accIm: Float32Array;
   /** Particiones que se acumulan por cada sub-bloque de 128 muestras. */
-  private readonly perSub: number;
+  private readonly perSub: number = 0;
   /** true solo para la etapa que empieza en el desplazamiento 0. */
   private readonly immediate: boolean;
-  private head: number;
+  private head: number = 0;
   private pos = 0;
   private macCursor = 0;
 

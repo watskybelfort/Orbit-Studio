@@ -10,7 +10,7 @@ import { ADSR, DecayEnv } from './env';
 import { Noise, Osc, TWO_PI } from './osc';
 import { Biquad, SVF } from './filters';
 import { PrismaVoice, type PrismaDef } from './prisma-voice';
-import { Voice, type SampleData, type VoiceContext } from './voice-base';
+import { DspVoice, Voice, type SampleData, type VoiceContext } from './voice-base';
 
 // La base vive en `voice-base.ts` (ver el porqué allí), pero se re-exporta
 // desde aquí: el kernel y los tests llevan importándola de `./dsp/voices`
@@ -19,23 +19,39 @@ export { Voice } from './voice-base';
 export type { SampleData, VoiceContext } from './voice-base';
 export type { PrismaDef, PrismaLayerDef, PrismaMacroDef } from './prisma-voice';
 
+// Buffers de trabajo de las voces que van por pasadas sobre el bloque (synth,
+// supersaw, vox). Es por la basura: con todo en un bucle por muestra, el JIT no
+// inlineaba todos los `tick` de osciladores, envolventes y filtros, y cada
+// double que cruzaba una de esas llamadas se empaquetaba en un HeapNumber
+// nuevo —MB/s por voz, medido en `alloc-dsp-heap-v1.test.ts`—. Con pasadas,
+// cada objeto recorre el bloque en su propia clase (`Osc.block`,
+// `SVF.processBlock`…) y recibe la MISMA secuencia que antes, así que la salida
+// es la misma bit a bit (golden). `Float64Array` para no redondear a float32
+// entre etapas. Del módulo y no por voz: las voces se renderizan una detrás de
+// otra en el mismo hilo y cada `render` los usa enteros antes de volver.
+const V_CHUNK = 128;
+const V_A = new Float64Array(V_CHUNK);
+const V_B = new Float64Array(V_CHUNK);
+const V_C = new Float64Array(V_CHUNK);
+const V_D = new Float64Array(V_CHUNK);
+
 // ── Orbit Sub (808) ──────────────────────────────────────────────────────────
 
-export class Sub808Voice extends Voice {
+export class Sub808Voice extends DspVoice {
   private phase = 0;
-  private freq: number;
-  private targetFreq: number;
-  private glideCoef: number;
+  private freq: number = 0;
+  private targetFreq: number = 0;
+  private glideCoef: number = 0;
   private pitchEnv = 1;
-  private pitchCoef: number;
+  private pitchCoef: number = 0;
   private amp = new DecayEnv();
   private tone = new SVF();
-  private drive: number;
-  private punch: number;
-  private releaseCoef: number;
+  private drive: number = 0;
+  private punch: number = 0;
+  private releaseCoef: number = 0;
   private releaseGain = 1;
   /** Semitonos de afinación del canal: el slide también los tiene que aplicar. */
-  private tune: number;
+  private tune: number = 0;
 
   constructor(
     channelIndex: number,
@@ -78,11 +94,19 @@ export class Sub808Voice extends Voice {
     this.releasing = true;
   }
 
-  render(outL: Float32Array, outR: Float32Array, from: number, to: number, gainL: number, gainR: number): boolean {
+  override renderInto(outL: Float32Array, outR: Float32Array, from: number, to: number, gains: Float64Array): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     const driveNorm = Math.tanh(this.drive * 0.8);
     for (let i = from; i < to; i++) {
       this.freq = this.targetFreq + (this.freq - this.targetFreq) * this.glideCoef;
       this.pitchEnv *= this.pitchCoef;
+      // Suelo: sin él `pitchEnv` acaba en el subnormal más pequeño y SE QUEDA
+      // ahí (4,9e-324 por un coeficiente < 1 vuelve a redondear a 4,9e-324):
+      // una multiplicación subnormal por muestra mientras viva la nota.
+      // Bit a bit: bajo 1e-20, `1 + punch·3·pitchEnv` ya es exactamente 1
+      // para cualquier punch < 3700.
+      if (this.pitchEnv < 1e-20) this.pitchEnv = 0;
       const f = this.freq * (1 + this.punch * 3 * this.pitchEnv);
       this.phase += f / this.sr;
       this.phase -= Math.floor(this.phase);
@@ -101,7 +125,7 @@ export class Sub808Voice extends Voice {
 
 // ── Orbit Synth (sustractivo) ────────────────────────────────────────────────
 
-export class SynthVoice extends Voice {
+export class SynthVoice extends DspVoice {
   private oscs: Osc[] = [];
   private detunes: number[] = [];
   private ampEnv = new ADSR();
@@ -113,16 +137,14 @@ export class SynthVoice extends Voice {
   // moverse, así que esta voz no tiene ningún parámetro por bloque del que
   // hacerse cargo. Ver `CoefSource` en filters.ts.
   private svfL = new SVF('per-sample');
-  private wave: number;
-  private cutoff: number;
-  private resonance: number;
-  private envAmount: number;
-  private unison: number;
-  private baseFreq: number;
+  private wave: number = 0;
+  private cutoff: number = 0;
+  private resonance: number = 0;
+  private envAmount: number = 0;
+  private unison: number = 0;
+  private baseFreq: number = 0;
   /** Octavas de desplazamiento del canal: la rueda también las respeta. */
-  private octave: number;
-  /** Último corte con el que se llamó a `svfL.set()` (ver render). */
-  private lastCutoff = -1;
+  private octave: number = 0;
 
   constructor(
     channelIndex: number,
@@ -164,32 +186,42 @@ export class SynthVoice extends Voice {
     this.filtEnv.off();
   }
 
-  render(outL: Float32Array, outR: Float32Array, from: number, to: number, gainL: number, gainR: number): boolean {
+  override renderInto(outL: Float32Array, outR: Float32Array, from: number, to: number, gains: Float64Array): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     const norm = 1 / Math.sqrt(this.unison);
-    for (let i = from; i < to; i++) {
-      const fe = this.filtEnv.tick();
-      const fc = this.cutoff * Math.pow(2, this.envAmount * 4 * fe);
-      // Coeficientes solo cuando el corte se mueve de verdad (> 0.2 %), igual
-      // que prisma-voice.ts y AutofilterUnit. La guarda ahorra el `Math.tan`
-      // de `set()` cuando `fc` está quieto (release, sustain con envAmount
-      // chico), y nada más: está MEDIDO que durante los 5 ms de ataque por
-      // defecto `fc` se mueve más de 0.2 % en casi todas las muestras, así que
-      // no era —ni podía ser— lo que le devolviera el punch al pluck. Eso lo
-      // arregla el `'per-sample'` del SVF de arriba. Son dos cosas distintas y
-      // las dos hacen falta.
-      if (fc > this.lastCutoff * 1.002 || fc < this.lastCutoff * 0.998) {
-        this.lastCutoff = fc;
-        this.svfL.set(fc, this.resonance, this.sr);
+    for (let start = from; start < to; start += V_CHUNK) {
+      const m = Math.min(V_CHUNK, to - start);
+      // Corte pedido en cada muestra (V_A).
+      const filtEnv = this.filtEnv;
+      for (let j = 0; j < m; j++) {
+        const fe = filtEnv.tick();
+        V_A[j] = this.cutoff * Math.pow(2, this.envAmount * 4 * fe);
       }
-      let s = 0;
+      // Suma del unísono (V_B), oscilador por oscilador: por muestra se suma
+      // en el mismo orden que antes, desde 0.
+      for (let j = 0; j < m; j++) V_B[j] = 0;
       for (let o = 0; o < this.unison; o++) {
         const dt = (this.baseFreq * this.detunes[o]!) / this.sr;
-        s += this.oscs[o]!.tick(this.wave, dt);
+        this.oscs[o]!.block(V_C, 0, m, this.wave, dt);
+        for (let j = 0; j < m; j++) V_B[j]! += V_C[j]!;
       }
-      s = this.svfL.tick(s * norm, 0);
-      const v = s * this.ampEnv.tick() * this.velocity * 0.6;
-      outL[i]! += v * gainL;
-      outR[i]! += v * gainR;
+      for (let j = 0; j < m; j++) V_B[j] = V_B[j]! * norm;
+      // Coeficientes solo cuando el corte se mueve de verdad (> 0.2 %), igual
+      // que prisma-voice.ts y AutofilterUnit; la guarda vive ahora dentro de
+      // `processGuarded`. Ahorra el `Math.tan` de `set()` cuando `fc` está
+      // quieto (release, sustain con envAmount chico), y nada más: está MEDIDO
+      // que durante los 5 ms de ataque por defecto `fc` se mueve más de 0.2 %
+      // en casi todas las muestras, así que no era —ni podía ser— lo que le
+      // devolviera el punch al pluck. Eso lo arregla el `'per-sample'` del SVF
+      // de arriba. Son dos cosas distintas y las dos hacen falta.
+      this.svfL.processGuarded(V_B, V_A, 0, m, 0, this.resonance, this.sr);
+      const ampEnv = this.ampEnv;
+      for (let j = 0; j < m; j++) {
+        const v = V_B[j]! * ampEnv.tick() * this.velocity * 0.6;
+        outL[start + j]! += v * gainL;
+        outR[start + j]! += v * gainR;
+      }
     }
     return this.ampEnv.active;
   }
@@ -200,16 +232,16 @@ export class SynthVoice extends Voice {
 const SS_DETUNE = [-1, -0.64, -0.27, 0, 0.27, 0.64, 1];
 const SS_PAN = [-1, 0.7, -0.4, 0, 0.4, -0.7, 1];
 
-export class SupersawVoice extends Voice {
+export class SupersawVoice extends DspVoice {
   private oscs: Osc[] = [];
   private ratios: number[] = [];
   private env = new ADSR();
   private svfL = new SVF();
   private svfR = new SVF();
-  private blend: number;
-  private width: number;
-  private baseFreq: number;
-  private octave: number;
+  private blend: number = 0;
+  private width: number = 0;
+  private baseFreq: number = 0;
+  private octave: number = 0;
 
   constructor(
     channelIndex: number,
@@ -247,20 +279,38 @@ export class SupersawVoice extends Voice {
     this.env.off();
   }
 
-  render(outL: Float32Array, outR: Float32Array, from: number, to: number, gainL: number, gainR: number): boolean {
-    for (let i = from; i < to; i++) {
-      let sl = 0;
-      let sr_ = 0;
+  override renderInto(outL: Float32Array, outR: Float32Array, from: number, to: number, gains: Float64Array): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
+    for (let start = from; start < to; start += V_CHUNK) {
+      const m = Math.min(V_CHUNK, to - start);
+      // Siete sierras sumadas con su paneo en V_A (L) y V_B (R), oscilador por
+      // oscilador: por muestra, mismas sumas en el mismo orden que antes.
+      for (let j = 0; j < m; j++) {
+        V_A[j] = 0;
+        V_B[j] = 0;
+      }
       for (let o = 0; o < 7; o++) {
         const dt = (this.baseFreq * this.ratios[o]!) / this.sr;
-        const s = this.oscs[o]!.tick(0, dt) * (o === 3 ? 1 : this.blend);
+        this.oscs[o]!.block(V_C, 0, m, 0, dt);
+        const amt = o === 3 ? 1 : this.blend;
         const pan = SS_PAN[o]! * this.width;
-        sl += s * (1 - Math.max(0, pan));
-        sr_ += s * (1 + Math.min(0, pan));
+        const toL = 1 - Math.max(0, pan);
+        const toR = 1 + Math.min(0, pan);
+        for (let j = 0; j < m; j++) {
+          const s = V_C[j]! * amt;
+          V_A[j]! += s * toL;
+          V_B[j]! += s * toR;
+        }
       }
-      const e = this.env.tick() * this.velocity * 0.22;
-      outL[i]! += this.svfL.tick(sl, 0) * e * gainL;
-      outR[i]! += this.svfR.tick(sr_, 0) * e * gainR;
+      this.svfL.processBlock(V_A, 0, m, 0);
+      this.svfR.processBlock(V_B, 0, m, 0);
+      const env = this.env;
+      for (let j = 0; j < m; j++) {
+        const e = env.tick() * this.velocity * 0.22;
+        outL[start + j]! += V_A[j]! * e * gainL;
+        outR[start + j]! += V_B[j]! * e * gainR;
+      }
     }
     return this.env.active;
   }
@@ -268,15 +318,15 @@ export class SupersawVoice extends Voice {
 
 // ── Orbit FM (2 operadores) ──────────────────────────────────────────────────
 
-export class FmVoice extends Voice {
+export class FmVoice extends DspVoice {
   private carPhase = 0;
   private modPhase = 0;
   private env = new ADSR();
   private idxEnv = new DecayEnv();
-  private freq: number;
-  private ratio: number;
-  private index: number;
-  private octave: number;
+  private freq: number = 0;
+  private ratio: number = 0;
+  private index: number = 0;
+  private octave: number = 0;
 
   constructor(
     channelIndex: number,
@@ -307,7 +357,9 @@ export class FmVoice extends Voice {
     this.env.off();
   }
 
-  render(outL: Float32Array, outR: Float32Array, from: number, to: number, gainL: number, gainR: number): boolean {
+  override renderInto(outL: Float32Array, outR: Float32Array, from: number, to: number, gains: Float64Array): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     const dtC = this.freq / this.sr;
     const dtM = (this.freq * this.ratio) / this.sr;
     for (let i = from; i < to; i++) {
@@ -325,7 +377,7 @@ export class FmVoice extends Voice {
 
 // ── Orbit Drums (kit sintetizado) ────────────────────────────────────────────
 
-export class DrumVoice extends Voice {
+export class DrumVoice extends DspVoice {
   private piece: string;
   private t = 0;
   private amp = new DecayEnv();
@@ -484,10 +536,14 @@ export class DrumVoice extends Voice {
     if (this.piece === 'openhat') this.amp.trigger(0.02, this.sr);
   }
 
-  render(outL: Float32Array, outR: Float32Array, from: number, to: number, gainL: number, gainR: number): boolean {
+  override renderInto(outL: Float32Array, outR: Float32Array, from: number, to: number, gains: Float64Array): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     if (this.done) return false;
     for (let i = from; i < to; i++) {
       this.pitchEnv *= this.pitchCoef;
+      // Suelo bit a bit (bajo 1e-20, `1 + pitchEnv` ya es 1): ver Sub808Voice.
+      if (this.pitchEnv < 1e-20) this.pitchEnv = 0;
       let s = 0;
       if (this.toneMix > 0) {
         const f = this.baseFreq * (1 + this.pitchEnv);
@@ -522,9 +578,9 @@ export class DrumVoice extends Voice {
 
 // ── Orbit Sampler ────────────────────────────────────────────────────────────
 
-export class SamplerVoice extends Voice {
-  private pos: number;
-  private rate: number;
+export class SamplerVoice extends DspVoice {
+  private pos: number = 0;
+  private rate: number = 0;
   /**
    * De qué sale `rate`: la razón entre el muestreo de la fuente y el del
    * motor, y los semitonos de transposición SIN la rueda. Guardarlos por
@@ -532,21 +588,21 @@ export class SamplerVoice extends Voice {
    * arrastrar el error de ir multiplicando `rate` por razones sucesivas, que
    * al soltar la rueda no vuelve exactamente al sitio.
    */
-  private rateBase: number;
-  private semisBase: number;
+  private rateBase: number = 0;
+  private semisBase: number = 0;
   private env = new ADSR();
   private data: SampleData | null;
   private reverse: boolean;
   private loop: boolean;
   /** +1 normal, -1 fase invertida. */
-  private polarity: number;
-  private gain: number;
+  private polarity: number = 0;
+  private gain: number = 0;
   /** Región de lectura en samples de la FUENTE (start/end del canal). */
-  private lo: number;
-  private hi: number;
+  private lo: number = 0;
+  private hi: number = 0;
   /** Fades en samples de la fuente (0 = sin fade). */
-  private fadeInSrc: number;
-  private fadeOutSrc: number;
+  private fadeInSrc: number = 0;
+  private fadeOutSrc: number = 0;
 
   constructor(
     channelIndex: number,
@@ -605,7 +661,9 @@ export class SamplerVoice extends Voice {
     this.env.off();
   }
 
-  render(outL: Float32Array, outR: Float32Array, from: number, to: number, gainL: number, gainR: number): boolean {
+  override renderInto(outL: Float32Array, outR: Float32Array, from: number, to: number, gains: Float64Array): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     const d = this.data;
     if (!d) return false;
     const step = this.reverse ? -this.rate : this.rate;
@@ -654,6 +712,15 @@ export interface NovaMacroDef {
   targets: { layer: number; param: string; min: number; max: number }[];
 }
 
+/** Una capa viva de Nova. Clase y no literal: ver `LiveUnit` en prisma-voice.ts. */
+class NovaLayer {
+  constructor(
+    readonly voice: Voice,
+    readonly gainL: number,
+    readonly gainR: number,
+  ) {}
+}
+
 /**
  * Voz de Nova: apila las voces de sus capas y las mezcla.
  *
@@ -662,9 +729,11 @@ export interface NovaMacroDef {
  * una copia de los params de cada capa — el preset nunca se modifica y dos
  * canales con el mismo sonido no se pisan.
  */
-export class NovaVoice extends Voice {
-  private layers: { voice: Voice; gainL: number; gainR: number }[] = [];
-  private drive: number;
+export class NovaVoice extends DspVoice {
+  private layers: NovaLayer[] = [];
+  /** Ganancias de la capa en curso para `renderInto` (ver `Voice.renderInto`). */
+  private readonly layerGains = new Float64Array(2);
+  private drive: number = 0;
   private driveK = 1;
   private driveComp = 1;
 
@@ -716,11 +785,11 @@ export class NovaVoice extends Voice {
       const layerKey = key + def.transpose + octave * 12;
       const voice = createVoice(def.engine, channelIndex, layerKey, order, velocity, params, ctx);
       const pan = Math.max(-1, Math.min(1, def.pan * panScale));
-      this.layers.push({
+      this.layers.push(new NovaLayer(
         voice,
-        gainL: def.gain * Math.cos(((pan + 1) / 4) * Math.PI) * 1.414,
-        gainR: def.gain * Math.sin(((pan + 1) / 4) * Math.PI) * 1.414,
-      });
+        def.gain * Math.cos(((pan + 1) / 4) * Math.PI) * 1.414,
+        def.gain * Math.sin(((pan + 1) / 4) * Math.PI) * 1.414,
+      ));
     }
   }
 
@@ -744,28 +813,37 @@ export class NovaVoice extends Voice {
     for (const l of this.layers) l.voice.setBend(semitones, snap);
   }
 
-  render(
+  override renderInto(
     outL: Float32Array,
     outR: Float32Array,
     from: number,
     to: number,
-    gainL: number,
-    gainR: number,
+    gains: Float64Array,
   ): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     let alive = false;
     const sl = this.ctx.scratchL;
     const sr = this.ctx.scratchR;
     // Sin drive las capas suman directas al bus: ni copia ni buffer intermedio.
+    const lg = this.layerGains;
+    const layers = this.layers;
     if (this.drive <= 0.001 || !sl || !sr) {
-      for (const l of this.layers) {
-        alive = l.voice.render(outL, outR, from, to, gainL * l.gainL, gainR * l.gainR) || alive;
+      for (let li = 0; li < layers.length; li++) {
+        const l = layers[li]!;
+        lg[0] = gainL * l.gainL;
+        lg[1] = gainR * l.gainR;
+        alive = l.voice.renderInto(outL, outR, from, to, lg) || alive;
       }
       return alive;
     }
     sl.fill(0, from, to);
     sr.fill(0, from, to);
-    for (const l of this.layers) {
-      alive = l.voice.render(sl, sr, from, to, l.gainL, l.gainR) || alive;
+    for (let li = 0; li < layers.length; li++) {
+      const l = layers[li]!;
+      lg[0] = l.gainL;
+      lg[1] = l.gainR;
+      alive = l.voice.renderInto(sl, sr, from, to, lg) || alive;
     }
     const k = this.driveK;
     const comp = this.driveComp;
@@ -823,18 +901,18 @@ const VOWEL_FORMANTS: { f: number; g: number; q: number }[][] = [
  * son las que "dicen" la vocal. Con vibrato lento la voz deja de sonar a
  * máquina; sin él canta demasiado recto para ser creíble.
  */
-export class VoxVoice extends Voice {
+export class VoxVoice extends DspVoice {
   private phase = 0;
-  private freq: number;
+  private freq: number = 0;
   private env = new ADSR();
   private noise = new Noise();
   private bands: Biquad[] = [];
   private gains: number[] = [];
-  private breath: number;
-  private vibratoDepth: number;
+  private breath: number = 0;
+  private vibratoDepth: number = 0;
   private vibratoPhase = 0;
   /** Octavas de desplazamiento del canal: el slide también las aplica. */
-  private octave: number;
+  private octave: number = 0;
 
   constructor(
     channelIndex: number,
@@ -869,33 +947,44 @@ export class VoxVoice extends Voice {
     this.freq = midiToHz(this.key + this.octave * 12 + this.bend);
   }
 
-  render(
+  override renderInto(
     outL: Float32Array,
     outR: Float32Array,
     from: number,
     to: number,
-    gainL: number,
-    gainR: number,
+    gains: Float64Array,
   ): boolean {
-    for (let i = from; i < to; i++) {
-      // Vibrato de 5.2 Hz sobre la altura.
-      this.vibratoPhase += (2 * Math.PI * 5.2) / this.sr;
-      if (this.vibratoPhase > TWO_PI) this.vibratoPhase -= TWO_PI;
-      const f = this.freq * (1 + Math.sin(this.vibratoPhase) * this.vibratoDepth);
-      this.phase += f / this.sr;
-      this.phase -= Math.floor(this.phase);
-
-      // Pulso glotal: sierra con el filo redondeado (menos alias, más voz).
-      const saw = 2 * this.phase - 1;
-      const source = saw - saw * saw * saw * 0.3 + this.noise.tick() * this.breath * 0.5;
-
-      let voiced = 0;
-      for (let b = 0; b < this.bands.length; b++) {
-        voiced += this.bands[b]!.tick(source) * this.gains[b]!;
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
+    for (let start = from; start < to; start += V_CHUNK) {
+      const m = Math.min(V_CHUNK, to - start);
+      // Aliento (V_A) y fuente glotal (V_B).
+      this.noise.fill(V_A, 0, m);
+      for (let j = 0; j < m; j++) {
+        // Vibrato de 5.2 Hz sobre la altura.
+        this.vibratoPhase += (2 * Math.PI * 5.2) / this.sr;
+        if (this.vibratoPhase > TWO_PI) this.vibratoPhase -= TWO_PI;
+        const f = this.freq * (1 + Math.sin(this.vibratoPhase) * this.vibratoDepth);
+        this.phase += f / this.sr;
+        this.phase -= Math.floor(this.phase);
+        // Pulso glotal: sierra con el filo redondeado (menos alias, más voz).
+        const saw = 2 * this.phase - 1;
+        V_B[j] = saw - saw * saw * saw * 0.3 + V_A[j]! * this.breath * 0.5;
       }
-      const s = voiced * 0.22 * this.env.tick() * this.velocity;
-      outL[i]! += s * gainL;
-      outR[i]! += s * gainR;
+      // Formantes, banda por banda, sumados en V_D en su orden desde 0.
+      for (let j = 0; j < m; j++) V_D[j] = 0;
+      for (let b = 0; b < this.bands.length; b++) {
+        for (let j = 0; j < m; j++) V_C[j] = V_B[j]!;
+        this.bands[b]!.processBlock(V_C, 0, m);
+        const g = this.gains[b]!;
+        for (let j = 0; j < m; j++) V_D[j]! += V_C[j]! * g;
+      }
+      const env = this.env;
+      for (let j = 0; j < m; j++) {
+        const s = V_D[j]! * 0.22 * env.tick() * this.velocity;
+        outL[start + j]! += s * gainL;
+        outR[start + j]! += s * gainR;
+      }
     }
     return this.env.active;
   }
@@ -908,12 +997,12 @@ export class VoxVoice extends Voice {
  * C3 (36) como un drum rack: la tecla elige el trozo. Es el Fruity Slicer de
  * toda la vida — el pegamento entre un loop y el step sequencer.
  */
-export class SlicerVoice extends Voice {
+export class SlicerVoice extends DspVoice {
   private pos = 0;
   private end = 0;
-  private rate: number;
-  private rateBase: number;
-  private semisBase: number;
+  private rate: number = 0;
+  private rateBase: number = 0;
+  private semisBase: number = 0;
   private env = new ADSR();
   private data: SampleData | null;
   private reverse: boolean;
@@ -962,14 +1051,15 @@ export class SlicerVoice extends Voice {
     this.env.off();
   }
 
-  render(
+  override renderInto(
     outL: Float32Array,
     outR: Float32Array,
     from: number,
     to: number,
-    gainL: number,
-    gainR: number,
+    gains: Float64Array,
   ): boolean {
+    const gainL = gains[0]!;
+    const gainR = gains[1]!;
     const d = this.data;
     if (!d) return false;
     const last = d.left.length - 1;
@@ -1010,7 +1100,7 @@ export class SlicerVoice extends Voice {
  * Las capas son UNA voz para el kernel: un acorde de cuatro notas con tres
  * micros cada una no puede contar como doce voces contra el tope.
  */
-export class MultiSamplerVoice extends Voice {
+export class MultiSamplerVoice extends DspVoice {
   private layers: SamplerVoice[] = [];
 
   constructor(
@@ -1059,13 +1149,13 @@ export class MultiSamplerVoice extends Voice {
     this.layers.length = 0;
   }
 
-  render(outL: Float32Array, outR: Float32Array, from: number, to: number, gainL: number, gainR: number): boolean {
+  override renderInto(outL: Float32Array, outR: Float32Array, from: number, to: number, gains: Float64Array): boolean {
     let alive = false;
     for (const l of this.layers) {
       // Se renderizan TODAS aunque una haya terminado antes: cada capa suma lo
       // suyo y la voz vive mientras quede alguna. Cortar en la primera muerta
       // silenciaría a las que aún tienen cola.
-      if (l.render(outL, outR, from, to, gainL, gainR)) alive = true;
+      if (l.renderInto(outL, outR, from, to, gains)) alive = true;
     }
     return alive;
   }

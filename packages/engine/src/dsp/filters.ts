@@ -105,6 +105,8 @@ export class SVF {
   private den = 1;
   private denG = 0;
   private denK = 1;
+  /** Último corte que pasó la guarda de `processGuarded` (-1 = ninguno). */
+  private guardCut = -1;
   /** Ver `CoefSource`: false = el llamante ya modula por muestra, no suavizar. */
   private readonly smooths: boolean;
 
@@ -172,6 +174,133 @@ export class SVF {
       default: return v2;
     }
   }
+
+  /**
+   * Para el llamante que mueve el corte por muestra (el ADSR de filtro del
+   * synth): `cut[j]` es el corte que pide en la muestra j. Hace, en este orden
+   * y dentro del mismo bucle, lo que el llamante hacía a mano con `set` y
+   * `tick`:
+   *
+   *   si cut[j] se movió más de un 0,2 % desde el último que pasó → set(cut[j], res, sr)
+   *   buf[j] = tick(buf[j], type)
+   *
+   * La guarda del 0,2 % es la de voices.ts/prisma-voice.ts/AutofilterUnit y
+   * ahora vive aquí, con su `-1` inicial. `cut[j]` NaN no pasa nunca la guarda
+   * (sirve para «este no toca»). Las cuentas de `tick` van escritas en el
+   * bucle para que no cruce ningún double una llamada por muestra.
+   */
+  processGuarded(
+    buf: Float64Array,
+    cut: Float64Array,
+    from: number,
+    to: number,
+    type: number,
+    res: number,
+    sr: number,
+  ): void {
+    const t = type | 0;
+    let guard = this.guardCut;
+    let gT = this.gTarget;
+    let kT = this.kTarget;
+    let c = this.smoothCoef;
+    let g = this.g;
+    let k = this.k;
+    let den = this.den;
+    let denG = this.denG;
+    let denK = this.denK;
+    let ic1eq = this.ic1eq;
+    let ic2eq = this.ic2eq;
+    for (let j = from; j < to; j++) {
+      const want = cut[j]!;
+      if (want > guard * 1.002 || want < guard * 0.998) {
+        guard = want;
+        // El `set()` de verdad (y no sus cuentas copiadas aquí): así quien
+        // vigila `SVF.prototype.set` —dsp-per-sample-smoothing.test.ts cuenta
+        // cuántas veces salta la guarda— lo sigue viendo. Es pequeño y aquí
+        // monomórfico, así que el JIT lo inlinea. `set` puede tocar g/k (al
+        // cebarse), por eso se sincronizan antes y después.
+        this.g = g;
+        this.k = k;
+        this.set(want, res, sr);
+        gT = this.gTarget;
+        kT = this.kTarget;
+        c = this.smoothCoef;
+        g = this.g;
+        k = this.k;
+      }
+      // = tick(buf[j], type)
+      if (g !== gT || k !== kT) {
+        g = gT + c * (g - gT);
+        k = kT + c * (k - kT);
+      }
+      if (g !== denG || k !== denK) {
+        den = 1 + g * (g + k);
+        denG = g;
+        denK = k;
+      }
+      const x = buf[j]!;
+      const v1 = (ic1eq + g * (x - ic2eq)) / den;
+      const v2 = ic2eq + g * v1;
+      ic1eq = 2 * v1 - ic1eq + ANTI_DENORMAL;
+      ic2eq = 2 * v2 - ic2eq;
+      buf[j] = t === 1 ? x - k * v1 - v2 : t === 2 ? v1 : t === 3 ? x - k * v1 : v2;
+    }
+    this.guardCut = guard;
+    this.gTarget = gT;
+    this.kTarget = kT;
+    this.smoothCoef = c;
+    this.g = g;
+    this.k = k;
+    this.den = den;
+    this.denG = denG;
+    this.denK = denK;
+    this.ic1eq = ic1eq;
+    this.ic2eq = ic2eq;
+  }
+
+  /**
+   * `tick(buf[j], type)` para cada muestra de `buf[from..to)`, en sitio y con el
+   * cuerpo escrito dentro del bucle (ver `Biquad.processBlock`: es por la
+   * basura de doubles empaquetados). Solo para llamantes que no tocan el
+   * corte dentro del bloque; el que lo mueve por muestra usa `tick`.
+   */
+  processBlock(buf: Float64Array, from: number, to: number, type: number): void {
+    const gT = this.gTarget;
+    const kT = this.kTarget;
+    const c = this.smoothCoef;
+    const t = type | 0;
+    let g = this.g;
+    let k = this.k;
+    let den = this.den;
+    let denG = this.denG;
+    let denK = this.denK;
+    let ic1eq = this.ic1eq;
+    let ic2eq = this.ic2eq;
+    for (let j = from; j < to; j++) {
+      if (g !== gT || k !== kT) {
+        g = gT + c * (g - gT);
+        k = kT + c * (k - kT);
+      }
+      if (g !== denG || k !== denK) {
+        den = 1 + g * (g + k);
+        denG = g;
+        denK = k;
+      }
+      const x = buf[j]!;
+      const v1 = (ic1eq + g * (x - ic2eq)) / den;
+      const v2 = ic2eq + g * v1;
+      ic1eq = 2 * v1 - ic1eq + ANTI_DENORMAL;
+      ic2eq = 2 * v2 - ic2eq;
+      buf[j] = t === 1 ? x - k * v1 - v2 : t === 2 ? v1 : t === 3 ? x - k * v1 : v2;
+    }
+    this.g = g;
+    this.k = k;
+    this.den = den;
+    this.denG = denG;
+    this.denK = denK;
+    this.ic1eq = ic1eq;
+    this.ic2eq = ic2eq;
+  }
 }
 
 /**
@@ -236,14 +365,71 @@ export class Biquad {
   }
 
   /**
-   * `tick` sobre `buf[0..n)`, en sitio. Da exactamente lo mismo que llamarlo
-   * muestra a muestra —es ese mismo bucle—; existe para el llamante que ya
-   * trabaja por bloques (PrismaVoice): dentro de este método `tick` tiene una
-   * sola clase detrás y V8 lo inlinea, mientras que cuatro `tick` sueltos en
-   * un bucle grande se quedaban como llamadas de verdad por muestra.
+   * `tick` sobre `buf[from..to)`, en sitio, con el cuerpo de `tick` escrito dentro
+   * del bucle: las MISMAS operaciones en el mismo orden, con coeficientes y
+   * estado en variables locales y guardados al final.
+   *
+   * Existe por la basura, no por la velocidad. Un `tick(x)` que el JIT no
+   * inlinea —y en un bucle con cuatro o diez filtros (EQ, vinilo, tono de
+   * Prisma) no los inlinea todos: se acaba el presupuesto— empaqueta `x` y
+   * el valor de vuelta en un HeapNumber nuevo por muestra. Medido con el
+   * perfilador de heap (`alloc-dsp-heap-v1.test.ts`): ~3 MB/s por cada par
+   * L/R de biquads. Aquí no cruza ningún double una llamada. El buffer es
+   * `Float64Array` a propósito: entre dos etapas el valor no se redondea a
+   * float32, igual que cuando iba en una variable local.
    */
-  processBlock(buf: Float64Array, n: number): void {
-    for (let j = 0; j < n; j++) buf[j] = this.tick(buf[j]!);
+  processBlock(buf: Float64Array, from: number, to: number): void {
+    const c = this.smoothCoef;
+    const b0T = this.b0T, b1T = this.b1T, b2T = this.b2T, a1T = this.a1T, a2T = this.a2T;
+    let b0 = this.b0, b1 = this.b1, b2 = this.b2, a1 = this.a1, a2 = this.a2;
+    let z1 = this.z1;
+    let z2 = this.z2;
+    for (let j = from; j < to; j++) {
+      if (b0 !== b0T || b1 !== b1T || b2 !== b2T || a1 !== a1T || a2 !== a2T) {
+        b0 = b0T + c * (b0 - b0T);
+        b1 = b1T + c * (b1 - b1T);
+        b2 = b2T + c * (b2 - b2T);
+        a1 = a1T + c * (a1 - a1T);
+        a2 = a2T + c * (a2 - a2T);
+      }
+      const x = buf[j]!;
+      const y = b0 * x + z1;
+      z1 = b1 * x - a1 * y + z2 + ANTI_DENORMAL;
+      z2 = b2 * x - a2 * y;
+      buf[j] = y;
+    }
+    this.b0 = b0; this.b1 = b1; this.b2 = b2; this.a1 = a1; this.a2 = a2;
+    this.z1 = z1;
+    this.z2 = z2;
+  }
+
+  /**
+   * `buf[j] = tick(buf[j])`, con el cuerpo de `tick` dentro. Para el llamante
+   * que NO puede ir por bloques porque intercala otra cosa entre muestra y
+   * muestra (el autotune, que detecta tono a mitad de bucle): el valor entra
+   * y sale por el buffer, así que aunque esta llamada no se inlinee no se
+   * empaqueta ningún double (ver `processBlock`).
+   */
+  tickAt(buf: Float64Array, j: number): void {
+    if (
+      this.b0 !== this.b0T ||
+      this.b1 !== this.b1T ||
+      this.b2 !== this.b2T ||
+      this.a1 !== this.a1T ||
+      this.a2 !== this.a2T
+    ) {
+      const c = this.smoothCoef;
+      this.b0 = this.b0T + c * (this.b0 - this.b0T);
+      this.b1 = this.b1T + c * (this.b1 - this.b1T);
+      this.b2 = this.b2T + c * (this.b2 - this.b2T);
+      this.a1 = this.a1T + c * (this.a1 - this.a1T);
+      this.a2 = this.a2T + c * (this.a2 - this.a2T);
+    }
+    const x = buf[j]!;
+    const y = this.b0 * x + this.z1;
+    this.z1 = this.b1 * x - this.a1 * y + this.z2 + ANTI_DENORMAL;
+    this.z2 = this.b2 * x - this.a2 * y;
+    buf[j] = y;
   }
 
   /** Fija el objetivo (y, la primera vez, el valor vivo) y arma el deslizamiento. */
@@ -390,6 +576,13 @@ export class EnvFollower {
     const a = Math.abs(x);
     const coef = a > this.value ? attackCoef : releaseCoef;
     this.value = a + coef * (this.value - a);
+    // Suelo: en silencio (a = 0) el valor decae a subnormal y se queda
+    // atascado en 4,9e-324 —el compresor, la puerta y el autofiltro corren en
+    // cada pista también cuando no suena nada—. Bajo 1e-30 no cambia nada de
+    // lo que se decide con él: el compresor trata todo lo que esté bajo 1e-6
+    // como −120 dB, el umbral de la puerta queda muchos órdenes por encima y
+    // en el autofiltro `env·2` < 2e-30 no mueve `Math.pow(2, …)`.
+    if (this.value < 1e-30) this.value = 0;
     return this.value;
   }
 }

@@ -53,6 +53,22 @@ const dbToLin = (db: number) => Math.pow(10, db / 20);
 // piso de 24 bits (~6e-8).
 const ANTI_DENORMAL = 1e-20;
 
+// Buffers de trabajo para los efectos que pasan la señal por varios filtros
+// en cadena (EQ, delay, distorsión, tono del vinilo…). El filtro recorre el
+// bloque dentro de su propia clase (`Biquad.processBlock`), así que ningún
+// double cruza una llamada por muestra; en una cadena de `tick` sueltos el JIT
+// no las inlineaba todas y cada una empaquetaba un HeapNumber nuevo (medido:
+// ~3 MB/s por par L/R de biquads, `alloc-dsp-heap-v1.test.ts`). Son
+// `Float64Array` para que entre dos etapas el valor siga siendo el double de
+// antes y no se redondee a float32. Del módulo, no por efecto: los efectos se
+// procesan uno detrás de otro en el mismo hilo y cada `process` los usa
+// enteros antes de volver.
+const FX_CHUNK = 128;
+const FX_A = new Float64Array(FX_CHUNK);
+const FX_B = new Float64Array(FX_CHUNK);
+const FX_C = new Float64Array(FX_CHUNK);
+const FX_D = new Float64Array(FX_CHUNK);
+
 // ── EQ paramétrico ───────────────────────────────────────────────────────────
 
 class EqUnit implements EffectUnit {
@@ -82,15 +98,24 @@ class EqUnit implements EffectUnit {
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
-    for (let i = 0; i < n; i++) {
-      let a = l[i]!;
-      let b = r[i]!;
-      if (this.useHp) { a = this.hpL.tick(a); b = this.hpR.tick(b); }
-      a = this.lowL.tick(a); b = this.lowR.tick(b);
-      a = this.midL.tick(a); b = this.midR.tick(b);
-      a = this.highL.tick(a); b = this.highR.tick(b);
-      if (this.useLp) { a = this.lpL.tick(a); b = this.lpR.tick(b); }
-      l[i] = a; r[i] = b;
+    // Etapa por etapa sobre el bloque: cada biquad ve sus muestras en el mismo
+    // orden que en el bucle por muestra de antes, y la señal solo se
+    // redondea a float32 al final, como antes.
+    for (let start = 0; start < n; start += FX_CHUNK) {
+      const m = Math.min(FX_CHUNK, n - start);
+      for (let j = 0; j < m; j++) {
+        FX_A[j] = l[start + j]!;
+        FX_B[j] = r[start + j]!;
+      }
+      if (this.useHp) { this.hpL.processBlock(FX_A, 0, m); this.hpR.processBlock(FX_B, 0, m); }
+      this.lowL.processBlock(FX_A, 0, m); this.lowR.processBlock(FX_B, 0, m);
+      this.midL.processBlock(FX_A, 0, m); this.midR.processBlock(FX_B, 0, m);
+      this.highL.processBlock(FX_A, 0, m); this.highR.processBlock(FX_B, 0, m);
+      if (this.useLp) { this.lpL.processBlock(FX_A, 0, m); this.lpR.processBlock(FX_B, 0, m); }
+      for (let j = 0; j < m; j++) {
+        l[start + j] = FX_A[j]!;
+        r[start + j] = FX_B[j]!;
+      }
     }
   }
 }
@@ -389,18 +414,36 @@ class DelayUnit implements EffectUnit {
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
-    for (let i = 0; i < n; i++) {
-      const tapL = this.fbFilterL.tick(this.dl.read(this.delaySamples));
-      const tapR = this.fbFilterR.tick(this.dr.read(this.delaySamples));
-      if (this.pingpong) {
-        this.dl.write(l[i]! * 0.5 + r[i]! * 0.5 + tapR * this.feedback + ANTI_DENORMAL);
-        this.dr.write(tapL * this.feedback + ANTI_DENORMAL);
-      } else {
-        this.dl.write(l[i]! + tapL * this.feedback + ANTI_DENORMAL);
-        this.dr.write(r[i]! + tapR * this.feedback + ANTI_DENORMAL);
+    // Por tramos de como mucho `floor(delay)` muestras: en un tramo así
+    // ninguna lectura alcanza lo que se escribe dentro del mismo tramo, así
+    // que leer el tramo entero, filtrarlo y luego escribirlo da lo mismo que
+    // leer-filtrar-escribir muestra a muestra (ver `DelayLine.readBlock`).
+    const d = this.delaySamples;
+    const span = Math.max(1, Math.floor(Math.max(1, d)));
+    const fb = this.feedback;
+    for (let start = 0; start < n; ) {
+      const m = Math.min(FX_CHUNK, span, n - start);
+      this.dl.readBlock(FX_A, 0, m, d);
+      this.dr.readBlock(FX_B, 0, m, d);
+      this.fbFilterL.processBlock(FX_A, 0, m);
+      this.fbFilterR.processBlock(FX_B, 0, m);
+      for (let j = 0; j < m; j++) {
+        const tapL = FX_A[j]!;
+        const tapR = FX_B[j]!;
+        const i = start + j;
+        if (this.pingpong) {
+          FX_C[j] = l[i]! * 0.5 + r[i]! * 0.5 + tapR * fb + ANTI_DENORMAL;
+          FX_D[j] = tapL * fb + ANTI_DENORMAL;
+        } else {
+          FX_C[j] = l[i]! + tapL * fb + ANTI_DENORMAL;
+          FX_D[j] = r[i]! + tapR * fb + ANTI_DENORMAL;
+        }
+        l[i] = tapL;
+        r[i] = tapR;
       }
-      l[i] = tapL;
-      r[i] = tapR;
+      this.dl.writeBlock(FX_C, 0, m);
+      this.dr.writeBlock(FX_D, 0, m);
+      start += m;
     }
   }
 }
@@ -573,33 +616,54 @@ class DistortionUnit implements EffectUnit {
     this.toneR.copyFrom(this.toneL);
   }
 
-  private shape(x: number): number {
+  /**
+   * La curva sobre `buf[0..m)`, en sitio. Un bucle por modo y no un
+   * `shape(x)` por muestra: esa llamada, sin inlinear, empaquetaba la muestra
+   * de ida y de vuelta (ver `FX_A`).
+   */
+  private shapeBlock(buf: Float64Array, m: number): void {
     const k = 1 + this.drive * 24;
     switch (this.mode) {
-      case 1: {
-        const y = x * k * 0.5;
-        return Math.max(-1, Math.min(1, y));
-      }
-      case 2: {
-        const y = x * k * 0.4;
-        // Foldback: pliega la señal dentro de [-1, 1]. Triángulo centrado en
-        // (y-1): para |y|<=1 devuelve el propio y (identidad, aún no pliega) y
-        // conserva la polaridad. Con (y+1) salía -y — la señal quedaba en
-        // contrafase y un seno por debajo del umbral se atenuaba en vez de
-        // saturar. El % de JS conserva el signo, así que se normaliza a módulo
-        // positivo para que la curva sea simétrica.
-        const m = (((y - 1) % 4) + 4) % 4;
-        return Math.abs(m - 2) - 1;
-      }
+      case 1:
+        for (let j = 0; j < m; j++) {
+          const y = buf[j]! * k * 0.5;
+          buf[j] = Math.max(-1, Math.min(1, y));
+        }
+        break;
+      case 2:
+        for (let j = 0; j < m; j++) {
+          const y = buf[j]! * k * 0.4;
+          // Foldback: pliega la señal dentro de [-1, 1]. Triángulo centrado en
+          // (y-1): para |y|<=1 devuelve el propio y (identidad, aún no pliega)
+          // y conserva la polaridad. Con (y+1) salía -y — la señal quedaba en
+          // contrafase y un seno por debajo del umbral se atenuaba en vez de
+          // saturar. El % de JS conserva el signo, así que se normaliza a
+          // módulo positivo para que la curva sea simétrica.
+          const mm = (((y - 1) % 4) + 4) % 4;
+          buf[j] = Math.abs(mm - 2) - 1;
+        }
+        break;
       default:
-        return Math.tanh(x * k) / Math.tanh(k * 0.25);
+        for (let j = 0; j < m; j++) buf[j] = Math.tanh(buf[j]! * k) / Math.tanh(k * 0.25);
     }
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
-    for (let i = 0; i < n; i++) {
-      l[i] = this.toneL.tick(this.shape(l[i]!)) * this.output * 0.5;
-      r[i] = this.toneR.tick(this.shape(r[i]!)) * this.output * 0.5;
+    const out = this.output;
+    for (let start = 0; start < n; start += FX_CHUNK) {
+      const m = Math.min(FX_CHUNK, n - start);
+      for (let j = 0; j < m; j++) {
+        FX_A[j] = l[start + j]!;
+        FX_B[j] = r[start + j]!;
+      }
+      this.shapeBlock(FX_A, m);
+      this.shapeBlock(FX_B, m);
+      this.toneL.processBlock(FX_A, 0, m);
+      this.toneR.processBlock(FX_B, 0, m);
+      for (let j = 0; j < m; j++) {
+        l[start + j] = FX_A[j]! * out * 0.5;
+        r[start + j] = FX_B[j]! * out * 0.5;
+      }
     }
   }
 }
@@ -647,8 +711,8 @@ class AutofilterUnit implements EffectUnit {
   private lfoRate = 2;
   private lfoAmount = 0;
   private envAmount = 0;
-  private attackCoef: number;
-  private releaseCoef: number;
+  private attackCoef: number = 0;
+  private releaseCoef: number = 0;
   private lastCutoff = -1;
   private lastRes = -1;
   /**
@@ -662,7 +726,7 @@ class AutofilterUnit implements EffectUnit {
    */
   private cutoffLive = -1;
   private resLive = -1;
-  private readonly baseCoef: number;
+  private readonly baseCoef: number = 0;
 
   constructor(private sr: number) {
     this.attackCoef = timeCoef(0.005, sr);
@@ -696,7 +760,15 @@ class AutofilterUnit implements EffectUnit {
       this.cutoffLive = this.cutoff + c * (this.cutoffLive - this.cutoff);
       this.resLive = this.resonance + c * (this.resLive - this.resonance);
       const det = Math.max(Math.abs(l[i]!), Math.abs(r[i]!));
-      const env = this.follower.tick(det, this.attackCoef, this.releaseCoef);
+      // `EnvFollower.tick` escrito aquí (mismas cuentas, mismo suelo): con
+      // tres doubles de ida y uno de vuelta, en este bucle el JIT no siempre
+      // lo inlineaba y cada muestra dejaba cuatro HeapNumbers (medido).
+      const follower = this.follower;
+      const prevEnv = follower.value;
+      const fcoef = det > prevEnv ? this.attackCoef : this.releaseCoef;
+      let env = det + fcoef * (prevEnv - det);
+      if (env < 1e-30) env = 0;
+      follower.value = env;
       const lfo = Math.sin(TWO_PI * this.phase);
       // Modulación en octavas alrededor del cutoff base.
       const octaves = this.lfoAmount * 2 * lfo + this.envAmount * 3 * Math.min(1, env * 2);
@@ -733,8 +805,8 @@ class GateUnit implements EffectUnit {
   private thresholdLin = dbToLin(-40);
   private attackCoef = 0;
   private releaseCoef = 0;
-  private detCoefA: number;
-  private detCoefR: number;
+  private detCoefA: number = 0;
+  private detCoefR: number = 0;
 
   constructor(private sr: number) {
     this.detCoefA = timeCoef(0.0005, sr);
@@ -756,6 +828,10 @@ class GateUnit implements EffectUnit {
       const target = env >= this.thresholdLin ? 1 : 0;
       const coef = target > this.gain ? this.attackCoef : this.releaseCoef;
       this.gain = target + (this.gain - target) * coef;
+      // Suelo: con la puerta cerrada la ganancia decae a subnormal y se queda
+      // atascada en 4,9e-324 (ver `EnvFollower`). Bajo 1e-30 la señal que
+      // deja pasar está a −600 dB: inaudible; el golden no lo ve.
+      if (this.gain < 1e-30) this.gain = 0;
       l[i]! *= this.gain;
       r[i]! *= this.gain;
     }

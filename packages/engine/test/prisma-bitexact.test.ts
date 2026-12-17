@@ -306,7 +306,13 @@ function hashOf(s: Scenario): string {
   return h.digest('hex').slice(0, 24);
 }
 
-// Generadas con el código ANTERIOR a la optimización (v3.21.0).
+// Generadas con el código ANTERIOR a la optimización (v3.21.0), salvo las tres
+// marcadas con «afinación de la cuerda»: esas se regrabaron A PROPÓSITO cuando
+// la cuerda pulsada pasó a afinar bien (allpass de Jaffe–Smith en `PluckOsc`:
+// antes sonaba baja, -10 cents en F#4 y hasta -79 en notas agudas a 44,1 kHz;
+// después, menos de 1 cent). Es un cambio de sonido aceptado, no una
+// actualización de test: el golden no se movió porque ningún fixture lleva
+// capa pluck.
 const EXPECTED: Record<string, string> = {
   'wt/unison-lfo-pitch-lp': '7af2beb8d004afbd8fb18216',
   'wt/wave-mod-glide-bend-bp': '73dc677c4ceffa94a730265e',
@@ -316,8 +322,8 @@ const EXPECTED: Record<string, string> = {
   'noise/wave-mod-glide-bend-bp': '891e688919bf88b175300eef',
   'fm/unison-lfo-pitch-lp': '82835fdef8ccea6e82cc7ed2',
   'fm/wave-mod-glide-bend-bp': '6dee2034e61d2a01f292c080',
-  'pluck/unison-lfo-pitch-lp': 'f847530263c60557760179dc',
-  'pluck/wave-mod-glide-bend-bp': 'bb9606a4c0ee22183879cd02',
+  'pluck/unison-lfo-pitch-lp': '5021f95e6687b5a0e5d73b20', // afinación de la cuerda
+  'pluck/wave-mod-glide-bend-bp': '6b262b048f35b809de583f80', // afinación de la cuerda
   'organ/unison-lfo-pitch-lp': '82c410aeb89b994048829f56',
   'organ/wave-mod-glide-bend-bp': '4cf5a2999656f46b18424bdc',
   'bell/unison-lfo-pitch-lp': '732fbd2c0dc6940476990650',
@@ -327,7 +333,7 @@ const EXPECTED: Record<string, string> = {
   'sub/unison-lfo-pitch-lp': 'b61736e2ea5ece4debce1f62',
   'sub/wave-mod-glide-bend-bp': '60b07de9e4c6056a329a03a8',
   'nueve-capas/hp-drive-tono': '4400539564b20cbab2f252ce',
-  'nueve-capas/notch-level-pan-bloque37': 'b5f3ad56978515319ef64bf9',
+  'nueve-capas/notch-level-pan-bloque37': '1f1a84fc640cfe4988c1133e', // afinación de la cuerda
   'wt+noise+sub/cutoff-mod-pan-lfo-bloque1': 'a98084825652e0ca0703a909',
   'noise/unison8-wave-lfo': '5d86550a5c0b7111c7da4365',
   'organ+bell/muere-sola': '7454de2e76b66d2975ad488f',

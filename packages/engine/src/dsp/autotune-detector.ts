@@ -44,6 +44,9 @@
 
 import { Biquad } from './filters';
 
+/** Muestra en curso del detector (ver `tickPair`). Del módulo: un solo hilo. */
+const DET_X = new Float64Array(1);
+
 /** Rangos de `range` (Hz). El orden es el de la perilla «Voz». */
 export const AUTOTUNE_RANGES: readonly { readonly fMin: number; readonly fMax: number }[] = [
   { fMin: 110, fMax: 1100 },
@@ -102,21 +105,21 @@ export class PitchDetector {
   /** RMS de la ventana de la última detección (mono diezmado). */
   rms = 0;
 
-  private readonly sr: number;
+  private readonly sr: number = 0;
   private readonly lp1 = new Biquad();
   private readonly lp2 = new Biquad();
   private readonly decRing: Float32Array;
-  private readonly decMask: number;
+  private readonly decMask: number = 0;
   /** Mono filtrado a tasa completa (para refinar el periodo). */
   private readonly fullRing: Float32Array;
   /** Mono SIN filtrar a tasa completa (cruces por cero). */
   private readonly rawRing: Float32Array;
-  private readonly fullMask: number;
+  private readonly fullMask: number = 0;
   private readonly scratch: Float32Array;
   private readonly diff: Float32Array;
   private readonly refine: Float64Array;
   private hopDec = 1;
-  private readonly zcrLen: number;
+  private readonly zcrLen: number = 0;
 
   private fw = 0;
   private dw = 0;
@@ -221,7 +224,26 @@ export class PitchDetector {
 
   /** Una muestra mono. Devuelve true si en esta muestra se ha detectado. */
   tick(x: number): boolean {
-    const y = this.lp2.tick(this.lp1.tick(x));
+    DET_X[0] = x;
+    return this.step();
+  }
+
+  /**
+   * Lo mismo que `tick((l[i] + r[i]) * 0.5)`, pero leyendo la muestra aquí
+   * dentro: así el autotune no le pasa un double por muestra, que sin
+   * inlinear se empaquetaba en un HeapNumber nuevo (perfilador de heap).
+   */
+  tickPair(l: Float32Array, r: Float32Array, i: number): boolean {
+    DET_X[0] = (l[i]! + r[i]!) * 0.5;
+    return this.step();
+  }
+
+  /** El cuerpo de `tick`, con la muestra en `DET_X[0]`. */
+  private step(): boolean {
+    const x = DET_X[0]!;
+    this.lp1.tickAt(DET_X, 0);
+    this.lp2.tickAt(DET_X, 0);
+    const y = DET_X[0]!;
     const fw = this.fw;
     this.fullRing[fw] = y;
     this.rawRing[fw] = x;
