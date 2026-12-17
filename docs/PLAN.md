@@ -6,6 +6,56 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
+## Estado — 17-12-2026: v3.22.0 — respira: el motor a menos de la mitad y mejor sonido
+
+Red local (sin GitHub Actions): 477 archivos / 5594 tests (5557 en verde y 37
+saltados, los diagnósticos locales de `out/`); typecheck, lint y build
+limpios. Las pasadas siguientes dieron fallos por tiempo distintos cada vez
+con un juego ocupando la mitad de la CPU; cada uno pasa solo. Golden: 30
+renders + 2 Opus, con cuatro cambios de sonido aceptados tras escucharlos.
+
+Encargo directo: medir si migrar a Rust merecía la pena (no: lo que costaba
+era de algoritmo, no de lenguaje), medir el rendimiento real, implementar
+todo lo encontrado sin perder calidad y buscar mejoras de sonido, e
+investigar un cuelgue del renderer.
+
+**Medido en la app** (trap de 6 partes, semilla 7, con y sin 84 clips de
+audio cuadrados a tempo y tono; mismo PC, la v3.21.0 en un worktree): medidor
+de CPU del motor, mediana 36 % → 16 % solo MIDI y 49 % → 17 % con audio.
+
+**Entregado:**
+
+- **Prisma** (`dsp/prisma-voice.ts`): ~50 % del worklet. Por bloques con un
+  `block()` por oscilador (V8 ya puede inlinear), `NoiseOsc` sin `pow` por
+  muestra: ×1,7 sin cambiar un bit (`prisma-bitexact`).
+- **Stretch** (`render/stretch-plan.ts`): los empalmes WSOLA se calculan en
+  el hilo de la UI y el kernel los lee; 6 clips 253 → 27 ms/s, mismo sonido.
+  La UI solo retiene el audio de los clips estirados.
+- **Basura en el worklet**: HeapNumbers (doubles que cruzan llamadas no
+  inlineadas, campos sin inicializar) en kernel y DSP, de MB/s a casi cero.
+  Lo vigilan `alloc-heap-v1` y `alloc-dsp-heap-v1` con el perfilador de heap.
+- **Editores canvas** (`editors/canvas/`): Playlist, Piano Roll y espectros
+  del Mixer con el cursor en su capa y sin repintar lo estático; nitidez a
+  dpr fraccionario.
+- **Cuelgue**: minimizada, Chromium bajaba el renderer (que es también el
+  del audio) a prioridad Idle y se quedaba segundos sin correr;
+  `disable-renderer-backgrounding`. El puente de Claude ya no pierde llamadas
+  en silencio con una recarga o un renderer caído (`claude-dispatch.ts`).
+- **Sonido, escuchado y aceptado**: stretch y pitch sin bombeo en el ruido,
+  con sus agudos y sin alias; cadena WSOLA sin anclas (fixture nuevo
+  `audio-clip-sustained`); Prisma con un mip cada 4 semitonos, drive a 2× y
+  ruido con unísono en dos unidades abiertas; cuerda pulsada afinada.
+
+**Sigue abierto:**
+
+- Automatización de `channelParam`/`effect`/`channelFx`: ~4,5 KB/s por curva
+  de `params[key] = v`; quitarlo exige cambiar la forma pública de `params`.
+- Autotune Directo: ~82 KB/s por detección (no por muestra).
+- Varios tests de colaboración del servidor rondan el 51–76 % de su timeout
+  con la suite cargada (`npm run test:timeouts`).
+
+---
+
 ## Estado — 11-12-2026: v3.21.0 — escúchate: monitor con Autotune, inglés y menús en su sitio
 
 Red local (sin GitHub Actions): 461 archivos / 5407 tests en verde (uno de

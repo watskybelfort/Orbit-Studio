@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.21.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-5407%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v3.22.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-5557%20passing-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,19 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v3.22.0 — "respira".** El motor de audio gasta **menos de la mitad**: con un
+trap de seis partes y 84 clips de audio sonando, el medidor de CPU baja de un
+49 % a un 17 %. El sinte Prisma es 1,7 veces más barato sin cambiar un bit, el
+estiramiento de los loops se calcula fuera del hilo de audio y el motor ya no
+deja basura que el recolector tenga que limpiar mientras suena. La Playlist, el
+Piano Roll y el Mixer dejan de repintarlo todo en cada fotograma y se ven más
+nítidos con la escala de Windows al 125 % o 150 %. Y suena mejor: el
+estiramiento y el cambio de tono de los clips ya no hacen bombear los hats ni
+las colas y conservan los agudos; las notas sostenidas no saltan de fase; las
+ondas de Prisma no cambian de brillo de golpe de un semitono a otro; el drive
+no mete alias; la cuerda pulsada está afinada (sonaba hasta 79 cents baja). Con
+la ventana minimizada, Orbit ya no se queda mudo.
 
 **v3.21.0 — "escúchate".** Oírte con el Autotune mientras cantas ya no
 depende de adivinar nada: el botón de cascos del transporte abre **«Escucharme
