@@ -223,11 +223,17 @@ export function initClaudeBridge(): void {
     claudeTuneHost,
   );
 
-  api.claude.onBridgeStatus((s) => {
+  // Si otra ejecución de este módulo dejó escuchas vivas, fuera antes de
+  // registrar las nuevas (el porqué, al final de esta función).
+  const stale = bridgeHolder()[BRIDGE_OFF_KEY];
+  bridgeHolder()[BRIDGE_OFF_KEY] = undefined;
+  stale?.();
+
+  const offStatus = api.claude.onBridgeStatus((s) => {
     useClaudeStore.setState({ connected: s.connected });
   });
 
-  api.claude.onToolCall((req) => {
+  const offTool = api.claude.onToolCall((req) => {
     const entryId = nextEntryId++;
     pushEntry({
       id: entryId,
@@ -249,4 +255,23 @@ export function initClaudeBridge(): void {
         api.claude.sendToolResult(req.id, { error: message });
       });
   });
+
+  // Una sola escucha por documento, aunque este módulo se ejecute dos veces
+  // (recarga en caliente en desarrollo: el módulo nuevo arranca con `started`
+  // a false y el viejo sigue escuchando). Con dos escuchas cada llamada de
+  // Claude se ejecutaría dos veces; el `window` es lo único que comparten.
+  // La escucha vieja ya se soltó ANTES de registrar estas (arriba): soltarla
+  // manda `claude:unready`, y después del `claude:ready` de la nueva dejaría
+  // al main creyendo que nadie escucha.
+  bridgeHolder()[BRIDGE_OFF_KEY] = () => {
+    offStatus();
+    offTool();
+  };
+}
+
+/** Dónde deja `initClaudeBridge` cómo soltar sus escuchas (ver su final). */
+const BRIDGE_OFF_KEY = '__orbitClaudeBridgeOff';
+
+function bridgeHolder(): Record<typeof BRIDGE_OFF_KEY, (() => void) | undefined> {
+  return window as unknown as Record<typeof BRIDGE_OFF_KEY, (() => void) | undefined>;
 }
