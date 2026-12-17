@@ -94,6 +94,17 @@ export class SVF {
   private kTarget = 1;
   private smoothCoef = 0;
   private primed = false;
+  /**
+   * Denominador `1 + g·(g + k)` de `tick()` y los g/k con los que se calculó.
+   * Con el corte quieto (lo normal entre dos `set()`, y siempre una vez
+   * terminado el deslizamiento) g y k no cambian, y recalcularlo por muestra
+   * era una multiplicación, una suma y —lo caro— nada que ganar. Se guarda la
+   * MISMA expresión, no su inverso: dividir por `den` da el mismo bit que
+   * dividir por la expresión en línea; multiplicar por `1/den`, no.
+   */
+  private den = 1;
+  private denG = 0;
+  private denK = 1;
   /** Ver `CoefSource`: false = el llamante ya modula por muestra, no suavizar. */
   private readonly smooths: boolean;
 
@@ -130,11 +141,24 @@ export class SVF {
   /** type: 0 LP, 1 HP, 2 BP, 3 notch. */
   tick(x: number, type: number): number {
     // `smoothCoef` = 0 (llamante por muestra) deja estas dos líneas en la
-    // identidad: g = gTarget, k = kTarget, sin rama que predecir.
-    this.g = this.gTarget + this.smoothCoef * (this.g - this.gTarget);
-    this.k = this.kTarget + this.smoothCoef * (this.k - this.kTarget);
-    const { g, k } = this;
-    const v1 = (this.ic1eq + g * (x - this.ic2eq)) / (1 + g * (g + k));
+    // identidad: g = gTarget, k = kTarget.
+    //
+    // Si g y k YA están en su objetivo, el deslizamiento da exactamente el
+    // mismo valor (gT + c·0 = gT), así que se salta: es el caso de casi todas
+    // las muestras. Saltarlo no cambia ni un bit, y el test
+    // `prisma-bitexact.test.ts` + el golden lo vigilan.
+    let g = this.g;
+    let k = this.k;
+    if (g !== this.gTarget || k !== this.kTarget) {
+      g = this.g = this.gTarget + this.smoothCoef * (g - this.gTarget);
+      k = this.k = this.kTarget + this.smoothCoef * (k - this.kTarget);
+    }
+    if (g !== this.denG || k !== this.denK) {
+      this.den = 1 + g * (g + k);
+      this.denG = g;
+      this.denK = k;
+    }
+    const v1 = (this.ic1eq + g * (x - this.ic2eq)) / this.den;
     const v2 = this.ic2eq + g * v1;
     this.ic1eq = 2 * v1 - this.ic1eq + ANTI_DENORMAL;
     this.ic2eq = 2 * v2 - this.ic2eq;
@@ -185,16 +209,41 @@ export class Biquad {
   tick(x: number): number {
     // c = 0 (llamante por muestra) deja las cinco líneas de abajo en la
     // identidad: el coeficiente vivo ES el objetivo.
-    const c = this.smoothCoef;
-    this.b0 = this.b0T + c * (this.b0 - this.b0T);
-    this.b1 = this.b1T + c * (this.b1 - this.b1T);
-    this.b2 = this.b2T + c * (this.b2 - this.b2T);
-    this.a1 = this.a1T + c * (this.a1 - this.a1T);
-    this.a2 = this.a2T + c * (this.a2 - this.a2T);
+    //
+    // Con los cinco ya en su objetivo —un EQ quieto, que es casi siempre: el
+    // deslizamiento llega al objetivo EXACTO en unos miles de muestras y ahí
+    // se queda— el deslizamiento devuelve lo mismo (T + c·0 = T), así que se
+    // salta. No cambia ni un bit; lo vigilan el golden y
+    // `prisma-bitexact.test.ts`.
+    if (
+      this.b0 !== this.b0T ||
+      this.b1 !== this.b1T ||
+      this.b2 !== this.b2T ||
+      this.a1 !== this.a1T ||
+      this.a2 !== this.a2T
+    ) {
+      const c = this.smoothCoef;
+      this.b0 = this.b0T + c * (this.b0 - this.b0T);
+      this.b1 = this.b1T + c * (this.b1 - this.b1T);
+      this.b2 = this.b2T + c * (this.b2 - this.b2T);
+      this.a1 = this.a1T + c * (this.a1 - this.a1T);
+      this.a2 = this.a2T + c * (this.a2 - this.a2T);
+    }
     const y = this.b0 * x + this.z1;
     this.z1 = this.b1 * x - this.a1 * y + this.z2 + ANTI_DENORMAL;
     this.z2 = this.b2 * x - this.a2 * y;
     return y;
+  }
+
+  /**
+   * `tick` sobre `buf[0..n)`, en sitio. Da exactamente lo mismo que llamarlo
+   * muestra a muestra —es ese mismo bucle—; existe para el llamante que ya
+   * trabaja por bloques (PrismaVoice): dentro de este método `tick` tiene una
+   * sola clase detrás y V8 lo inlinea, mientras que cuatro `tick` sueltos en
+   * un bucle grande se quedaban como llamadas de verdad por muestra.
+   */
+  processBlock(buf: Float64Array, n: number): void {
+    for (let j = 0; j < n; j++) buf[j] = this.tick(buf[j]!);
   }
 
   /** Fija el objetivo (y, la primera vez, el valor vivo) y arma el deslizamiento. */
