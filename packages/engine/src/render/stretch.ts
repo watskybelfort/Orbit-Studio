@@ -112,9 +112,10 @@ export function stretchTransients(left: Float32Array, right: Float32Array, rate:
  * `target` es donde estaría leyendo el grain anterior al empezar el solape;
  * `nominal` es donde tocaría arrancar sin ajustar. Se comparan `length`
  * muestras avanzando de `read` en `read` (la velocidad de lectura dentro del
- * grain: 1 sin pitch-shift). Primero se barre de 4 en 4 y después se afina
- * ±3 alrededor del mejor: el barrido fino entero costaría cuatro veces más y
- * no cambia el resultado (la correlación es suave a esa escala).
+ * grain: 1 sin pitch-shift). Primero se barre de 4 en 4, después se afina
+ * ±3 alrededor del mejor y por último se prueba la continuación natural
+ * (desfase 0 ±2). Los candidatos van desplazados con la parte fraccionaria de
+ * `target`, así que el arranque devuelto puede ser fraccionario.
  *
  * La medida es la correlación normalizada por la energía del candidato: sin
  * normalizar, la búsqueda prefiere el tramo más FUERTE, no el más parecido.
@@ -144,14 +145,24 @@ export function wsolaAlign(
   let from = Math.max(loInt, centre - tolerance, 0);
   const to = Math.min(Math.floor(hi + 1e-6), centre + tolerance, last);
   if (!(to > from)) return Math.min(hi, Math.max(lo, nominal));
+  // Los candidatos se desplazan con la parte fraccionaria de `target`: así el
+  // desfase entre el grain anterior y el nuevo es un número ENTERO de
+  // muestras, y los dos leen la fuente con la misma fase de interpolación.
+  // Con candidatos enteros y `target` fraccionario (lo normal: `hop · read`
+  // no es entero) el mejor empalme quedaba desalineado hasta media muestra:
+  // nada en grave, pero a 12 kHz media muestra es media vuelta y los agudos
+  // de cada cruce se anulaban (medido: un seno de 12 kHz estirado ×1,1 perdía
+  // 8,7 dB de nivel coherente; ahora lo mismo que sin estirar).
+  const sh = target - Math.floor(target);
   const points = Math.max(8, Math.floor(length / 4));
   const stride = (length * read) / points;
-  let best = nominal;
+  let best = 0;
   let bestScore = -Infinity;
   const coarse = 4;
   from = Math.ceil(from / coarse) * coarse;
   for (let c = from; c <= to; c += coarse) {
-    const s = corr(left, right, target, c, points, stride, last);
+    if (c + sh > hi) continue;
+    const s = corr(left, right, target, c + sh, points, stride, last);
     if (s > bestScore) {
       bestScore = s;
       best = c;
@@ -161,13 +172,29 @@ export function wsolaAlign(
   const lowest = Math.max(loInt, centre - tolerance, 0);
   const center = best;
   for (let c = Math.max(lowest, center - 3); c <= Math.min(to, center + 3); c++) {
-    const s = corr(left, right, target, c, points, stride, last);
+    if (c + sh > hi) continue;
+    const s = corr(left, right, target, c + sh, points, stride, last);
     if (s > bestScore) {
       bestScore = s;
       best = c;
     }
   }
-  return best;
+  // La continuación natural (desfase 0, es decir, seguir leyendo donde iba
+  // el grain anterior) y sus vecinos, si caben en la ventana. El barrido de 4
+  // en 4 casi nunca cae justo ahí, y en material sin periodo (ruido, hats,
+  // colas de reverb) es con diferencia el mejor empalme: es no empalmar.
+  // Medido con ruido blanco estirado ×1,1: la modulación a ritmo de grain
+  // baja del 27,7 % al 3,1 %. Cuesta cinco correlaciones más por grain.
+  const t0 = Math.floor(target);
+  for (let c = Math.max(lowest, t0 - 2); c <= Math.min(to, t0 + 2); c++) {
+    if (c + sh > hi) continue;
+    const s = corr(left, right, target, c + sh, points, stride, last);
+    if (s > bestScore) {
+      bestScore = s;
+      best = c;
+    }
+  }
+  return best + sh;
 }
 
 /**
@@ -313,4 +340,117 @@ function corr(
     energy += y * y;
   }
   return dot / Math.sqrt(energy);
+}
+
+// ── Lectura interpolada de la fuente ─────────────────────────────────────────
+
+/** Medio núcleo del sinc, en muestras de la fuente (16 tomas a 1:1). */
+const SINC_HALF = 8;
+/** Fases por muestra de la tabla (sin interpolar entre ellas: error < -90 dB). */
+const SINC_PHASES = 2048;
+/** Corte, como fracción de Nyquist de la fuente: deja la transición de la ventana por encima de ~20 kHz. */
+const SINC_FC = 0.92;
+/** Beta de la ventana de Kaiser: rechazo de unos 80 dB fuera de banda. */
+const SINC_BETA = 8;
+
+/**
+ * El núcleo h(u) para u en [-SINC_HALF, SINC_HALF], `SINC_PHASES` puntos por
+ * unidad. Se calcula UNA vez al cargar el módulo (en el worklet, al
+ * registrarlo; nunca en `process()`): 32 769 números, 128 KB.
+ */
+const SINC_TABLE = buildSincTable();
+
+function besselI0(x: number): number {
+  let s = 1;
+  let term = 1;
+  for (let k = 1; k < 30; k++) {
+    term *= (x / (2 * k)) ** 2;
+    s += term;
+  }
+  return s;
+}
+
+function buildSincTable(): Float32Array {
+  const n = 2 * SINC_HALF * SINC_PHASES + 1;
+  const t = new Float32Array(n + 1);
+  const norm = besselI0(SINC_BETA);
+  for (let k = 0; k < n; k++) {
+    const u = k / SINC_PHASES - SINC_HALF;
+    const x = Math.PI * SINC_FC * u;
+    const sinc = u === 0 ? 1 : Math.sin(x) / x;
+    const r = u / SINC_HALF;
+    t[k] = (SINC_FC * sinc * besselI0(SINC_BETA * Math.sqrt(Math.max(0, 1 - r * r)))) / norm;
+  }
+  return t;
+}
+
+/**
+ * Lee la fuente en una posición fraccionaria con un sinc enventanado
+ * (Kaiser, 16 tomas) en vez de la interpolación lineal de antes.
+ *
+ * **Por qué.** La lineal es un filtro paso bajo que depende de la fase: a
+ * media muestra promedia dos vecinas y anula Nyquist. Medido a 48 kHz con
+ * fuente de 44,1: −2,1 dB a 12 kHz, −3,5 a 16 k, −1,7 dB de energía en ruido
+ * blanco, y al transponer hacia arriba el alias pasaba casi entero (un seno
+ * de 14 kHz +12 st deja 20 kHz a −2,8 dB). Con el sinc: plano
+ * hasta 16 kHz (−0,3 dB), el ruido entero, y ese alias a −41 dB. La
+ * transición de 16 tomas es ancha (de ~17 a ~24 kHz a 1:1): por encima de
+ * 17 kHz el sinc ya atenúa (−3 dB a 19 kHz).
+ *
+ * **Anti-alias.** Si se lee más rápido que 1:1 (`rate` > 1: transponer hacia
+ * arriba), el núcleo se ensancha por `rate` y su corte baja en la misma
+ * proporción: lo que caería por encima de Nyquist de la salida se filtra
+ * antes de leerlo. Cuesta `16 · rate` tomas.
+ *
+ * **Coste.** Unos 4 ms de CPU por segundo de audio y clip sonando (medido
+ * con `bench/stretch-bench.ts`: 6 clips, de ~26 a ~50 ms/s).
+ *
+ * Los números entran y salen por campos (`pos`, `rate`, `l`, `r`), no por
+ * argumentos: un número con decimales que cruza una llamada no inlinada se
+ * empaqueta en un HeapNumber nuevo, y esto se llama por muestra. Cero
+ * alocaciones.
+ */
+export class SourceReader {
+  /** Posición en muestras de la fuente. */
+  pos = 0.5;
+  /** Muestras de la fuente por muestra de salida (> 1: hay que filtrar). */
+  rate = 1.5;
+  /** Resultado. */
+  l = 0;
+  r = 0;
+
+  read(left: Float32Array, right: Float32Array): void {
+    const pos = this.pos;
+    const i = Math.floor(pos);
+    const last = Math.min(left.length, right.length) - 1;
+    const scale = this.rate > 1 ? 1 / this.rate : 1;
+    const half = scale === 1 ? SINC_HALF : Math.ceil(SINC_HALF / scale);
+    const k0 = i - half + 1;
+    const k1 = i + half;
+    const du = scale * SINC_PHASES;
+    const top = 2 * SINC_HALF * SINC_PHASES;
+    const tab = SINC_TABLE;
+    // Índice en la tabla de la primera toma, +0,5 para redondear con `| 0`.
+    let x = ((k0 - pos) * scale + SINC_HALF) * SINC_PHASES + 0.5;
+    let sl = 0;
+    let sr = 0;
+    if (k0 >= 0 && k1 <= last) {
+      for (let k = k0; k <= k1; k++, x += du) {
+        if (x < 0 || x >= top) continue;
+        const h = tab[x | 0]!;
+        sl += left[k]! * h;
+        sr += right[k]! * h;
+      }
+    } else {
+      // En los bordes del sample, lo que queda fuera cuenta como silencio.
+      for (let k = k0; k <= k1; k++, x += du) {
+        if (k < 0 || k > last || x < 0 || x >= top) continue;
+        const h = tab[x | 0]!;
+        sl += left[k]! * h;
+        sr += right[k]! * h;
+      }
+    }
+    this.l = sl * scale;
+    this.r = sr * scale;
+  }
 }

@@ -29,6 +29,7 @@ import { Voice, createVoice, type SampleData, type VoiceContext } from './dsp/vo
 import {
   GRAIN_ANCHOR,
   GrainChain,
+  SourceReader,
   STRETCH_HOP_SEC,
   STRETCH_TAIL_SEC,
   STRETCH_TOLERANCE_SEC,
@@ -51,13 +52,14 @@ import { STRETCH_SOURCE_CHUNK, type StretchSourceChunk } from './render/stretch-
  */
 const GS_HINT = 0; // último tramo usado: pista para no buscarlo cada muestra
 const GS_CUR = 1; // memoria de la cadena del tramo en curso (4 números)
-const GS_TAIL = 5; // y la del tramo anterior, para la cola de 2 ms
-const GRAIN_STRIDE = 9;
+const GS_TAIL = 6; // y la del tramo anterior, para la cola de 2 ms
+const GRAIN_STRIDE = 11;
 /** Dentro de cada memoria: tramo, grain y los dos arranques. */
 const GSL_SEG = 0;
 const GSL_G = 1;
 const GSL_A = 2;
 const GSL_B = 3;
+const GSL_C = 4; // coherencia del par (ver `pairCoherence`)
 // La cadena de WSOLA en sí (`GrainChain`, `GRAIN_ANCHOR`, `clampGrainStart`)
 // vive en `render/stretch.ts`: la comparte con el precálculo de
 // `render/stretch-plan.ts`, que tiene que dar los mismos números bit a bit.
@@ -349,8 +351,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private grainR = 0;
   /** Tramo cargado (`GrainChain.load`) y arranques de `grainStarts`. */
   private chain = new GrainChain();
+  /** Lectura de la fuente con sinc (ver `SourceReader`): grains y clips directos. */
+  private reader = new SourceReader();
   private startA = 0;
   private startB = 0;
+  /** Coherencia del par de grains cargado (ver `pairCoherence`). */
+  private pairC = 0.5;
   /**
    * Geometría del clip que se está leyendo, puesta por `process()` antes de
    * llamar a `readGrainPair`. Va en campos y no en argumentos A PROPÓSITO: un
@@ -1272,6 +1278,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const srcBase = this.gSrcBase;
     const lastIdx = this.gLastIdx;
     const chain = this.chain;
+    const rd = this.reader;
+    rd.rate = read;
 
     // ── Tramo: el último ataque cuya salida ya llegó ──
     let k = -1;
@@ -1315,21 +1323,40 @@ export class KernelCore {  private project: CompiledProject | null = null;
     let l = 0;
     let r = 0;
     // Grain g (sube 0→1) + grain g-1 (baja 1→0); en el arranque del tramo solo g.
-    const w = g <= 0 ? 1 : inGrain / hop;
+    const w0 = g <= 0 ? 1 : inGrain / hop;
+    // Fundido que se adapta a la coherencia del par (ver `pairCoherence`):
+    // con c = 1 es el lineal de siempre (suma de amplitudes constante, lo
+    // justo para dos grains en fase); con c = 0, potencia constante (lo justo
+    // para dos grains sin relación, que con el lineal bajaban 3 dB en el
+    // centro del cruce). En medio, las ganancias que mantienen la potencia
+    // esperada: a² + b² + 2c·a·b = 1. Medido con ruido blanco estirado: la
+    // modulación a ritmo de grain baja del 27,7 % al 1 %, sin mover el nivel
+    // de un tono (que ya iba en fase y sigue con el lineal).
+    let w = w0;
+    let wb = 1 - w0;
+    if (g > 0) {
+      const c = this.pairC;
+      const den = w0 * w0 + wb * wb + 2 * c * w0 * wb;
+      const k1 = 1 / Math.sqrt(den);
+      w = w0 * k1;
+      wb = wb * k1;
+    }
     const posA = startA + inGrain * read;
     const idxA = Math.floor(posA);
     if (posA < boundary && idxA >= 0 && idxA < lastIdx) {
-      const fA = posA - idxA;
-      l += (left[idxA]! * (1 - fA) + left[idxA + 1]! * fA) * w;
-      r += (right[idxA]! * (1 - fA) + right[idxA + 1]! * fA) * w;
+      rd.pos = posA;
+      rd.read(left, right);
+      l += rd.l * w;
+      r += rd.r * w;
     }
-    if (g > 0 && w < 1) {
+    if (g > 0 && w0 < 1) {
       const posB = startB + (inGrain + hop) * read;
       const idxB = Math.floor(posB);
       if (posB < boundary && idxB >= 0 && idxB < lastIdx) {
-        const fB = posB - idxB;
-        l += (left[idxB]! * (1 - fB) + left[idxB + 1]! * fB) * (1 - w);
-        r += (right[idxB]! * (1 - fB) + right[idxB + 1]! * fB) * (1 - w);
+        rd.pos = posB;
+        rd.read(left, right);
+        l += rd.l * wb;
+        r += rd.r * wb;
       }
     }
 
@@ -1343,21 +1370,32 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const pg = Math.floor(pu / hop);
       const pin = pu - pg * hop;
       this.grainStarts(o + GS_TAIL, data, prev, pg, true);
-      const pw = pg <= 0 ? 1 : pin / hop;
+      const pw0 = pg <= 0 ? 1 : pin / hop;
+      let pw = pw0;
+      let pwb = 1 - pw0;
+      if (pg > 0) {
+        const c = this.pairC;
+        const den = pw0 * pw0 + pwb * pwb + 2 * c * pw0 * pwb;
+        const k1 = 1 / Math.sqrt(den);
+        pw = pw0 * k1;
+        pwb = pwb * k1;
+      }
       const pA = this.startA + pin * read;
       const iA = Math.floor(pA);
       if (pA < segSrc && iA >= 0 && iA < lastIdx) {
-        const f = pA - iA;
-        l += (left[iA]! * (1 - f) + left[iA + 1]! * f) * pw * fade;
-        r += (right[iA]! * (1 - f) + right[iA + 1]! * f) * pw * fade;
+        rd.pos = pA;
+        rd.read(left, right);
+        l += rd.l * pw * fade;
+        r += rd.r * pw * fade;
       }
-      if (pg > 0 && pw < 1) {
+      if (pg > 0 && pw0 < 1) {
         const pB = this.startB + (pin + hop) * read;
         const iB = Math.floor(pB);
         if (pB < segSrc && iB >= 0 && iB < lastIdx) {
-          const f = pB - iB;
-          l += (left[iB]! * (1 - f) + left[iB + 1]! * f) * (1 - pw) * fade;
-          r += (right[iB]! * (1 - f) + right[iB + 1]! * f) * (1 - pw) * fade;
+          rd.pos = pB;
+          rd.read(left, right);
+          l += rd.l * pwb * fade;
+          r += rd.r * pwb * fade;
         }
       }
     }
@@ -1386,6 +1424,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     if (st[slot + GSL_SEG] === k && st[slot + GSL_G] === g) {
       this.startA = st[slot + GSL_A]!;
       this.startB = st[slot + GSL_B]!;
+      this.pairC = st[slot + GSL_C]!;
       return;
     }
     const chain = this.chain;
@@ -1396,8 +1435,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
       st[slot + GSL_G] = g;
       st[slot + GSL_A] = chain.src;
       st[slot + GSL_B] = chain.src;
+      st[slot + GSL_C] = 1;
       this.startA = chain.src;
       this.startB = chain.src;
+      this.pairC = 1;
       return;
     }
     const plan = this.gPlan;
@@ -1419,6 +1460,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
           st[slot + GSL_B] = startB;
           this.startA = startA;
           this.startB = startB;
+          this.pairCoherence(data);
+          st[slot + GSL_C] = this.pairC;
           return;
         }
       }
@@ -1452,6 +1495,43 @@ export class KernelCore {  private project: CompiledProject | null = null;
     st[slot + GSL_B] = startB;
     this.startA = startA;
     this.startB = startB;
+    this.pairCoherence(data);
+    st[slot + GSL_C] = this.pairC;
+  }
+
+  /**
+   * Coherencia del par de grains cargado (`startB` baja, `startA` sube): la
+   * correlación normalizada, en [0, 1], de lo que leen los dos durante el
+   * cruce. Deja el resultado en `pairC`.
+   */
+  private pairCoherence(data: SampleData): void {
+    const a0 = this.startA;
+    const b0 = this.startB + this.gHop * this.gRead;
+    if (!(a0 < Infinity) || !(b0 < Infinity)) {
+      this.pairC = 1;
+      return;
+    }
+    const left = data.left;
+    const right = data.right;
+    const last = Math.min(left.length, right.length) - 1;
+    const stepIn = 2 * this.gRead;
+    const n = this.gHop >> 1;
+    let xy = 0;
+    let xx = 0;
+    let yy = 0;
+    for (let j = 0; j < n; j++) {
+      const ia = Math.round(a0 + j * stepIn);
+      const ib = Math.round(b0 + j * stepIn);
+      if (ia < 0 || ib < 0 || ia > last || ib > last) break;
+      const x = left[ia]! + right[ia]!;
+      const y = left[ib]! + right[ib]!;
+      xy += x * y;
+      xx += x * x;
+      yy += y * y;
+    }
+    const den = Math.sqrt(xx * yy);
+    const c = den > 1e-12 ? xy / den : 1;
+    this.pairC = c < 0 ? 0 : c > 1 ? 1 : c;
   }
 
   /* eslint-disable orbit/no-audio-thread-alloc -- lo llama solo `setSnapshot`: los tempos de los insert se recalculan al cambiar el proyecto. */
@@ -3211,9 +3291,24 @@ export class KernelCore {  private project: CompiledProject | null = null;
             const srcPos = (clip.offset + elapsedSec) * data.rate;
             const idx = Math.floor(srcPos);
             if (idx < 0 || idx >= lastIdx) continue;
-            const frac = srcPos - idx;
-            l = data.left[idx]! * (1 - frac) + data.left[idx + 1]! * frac;
-            r = data.right[idx]! * (1 - frac) + data.right[idx + 1]! * frac;
+            if (data.rate === this.sr) {
+              // Misma frecuencia: la posición cae en una muestra (más un épsilon
+              // del reloj), y ahí la lineal es exacta. El sinc solo filtraría
+              // lo que hay por encima de su corte (~20 kHz) sin ganar nada.
+              const frac = srcPos - idx;
+              l = data.left[idx]! * (1 - frac) + data.left[idx + 1]! * frac;
+              r = data.right[idx]! * (1 - frac) + data.right[idx + 1]! * frac;
+            } else {
+              // Otra frecuencia (un sample de 44,1 kHz en un contexto de 48):
+              // la posición recorre todas las fases, y la lineal era un paso
+              // bajo que se comía los agudos (−2,1 dB a 12 kHz). Ver `SourceReader`.
+              const rd = this.reader;
+              rd.pos = srcPos;
+              rd.rate = data.rate / this.sr;
+              rd.read(data.left, data.right);
+              l = rd.l;
+              r = rd.r;
+            }
           }
           // Fundidos del clip: rampa lineal en amplitud, exactamente la recta
           // que dibuja la playlist. El compilador ya los acotó a la longitud,
