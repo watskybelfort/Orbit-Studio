@@ -41,6 +41,7 @@ import { askYesNo } from '../../shell/confirm-dialog';
 import { lastLocalUndo, toastWithUndo } from '../../state/toasts';
 import { capturePointer } from '../../widgets/pointer';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { fitCanvas, TokenCache } from './canvas-paint';
 
 /** Alto de la franja. Se aplica en línea para que el CSS no pueda desviarse. */
 const SECTION_LANE_H = 22;
@@ -147,6 +148,8 @@ export function SectionLane({
   const [menu, setMenu] = useState<{ x: number; y: number; sectionId: Id } | null>(null);
   const [shapeMenu, setShapeMenu] = useState<{ x: number; y: number } | null>(null);
   const themeVersion = useThemeVersion();
+  /** Tokens del tema de este lienzo, una lectura por versión de tema. */
+  const [tokens] = useState(() => new TokenCache());
 
   const arrangementId = project.activeArrangementId;
   const sections = sectionsOf(project, arrangementId);
@@ -169,30 +172,29 @@ export function SectionLane({
   // ── Dibujo ────────────────────────────────────────────────────────────────
 
   const draw = useCallback(() => {
-    void themeVersion;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-    }
+    // Búfer redondeado y escala exacta (`canvas-paint.ts`): con un dpr
+    // fraccionario el de antes se reasignaba en cada dibujo.
+    const size = fitCanvas(canvas, w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(canvas);
-    const col = (name: string) => css.getPropertyValue(name).trim();
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    // Tokens leídos una vez por tema, no en cada dibujo (se redibuja con
+    // cada paso de scroll o zoom de la Playlist).
+    tokens.sync(themeVersion, canvas.ownerDocument);
+    let style: CSSStyleDeclaration | null = null;
+    const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
+    const col = (name: string) => tokens.get(name, read);
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = col('--pl-ruler-bg');
     ctx.fillRect(0, 0, w, h);
 
-    ctx.font = `10px ${css.fontFamily}`;
+    ctx.font = `10px ${col('font-family')}`;
     ctx.textBaseline = 'middle';
     for (const s of sections) {
       const x0 = beatToX(s.start);
@@ -234,7 +236,7 @@ export function SectionLane({
       ctx.fillRect(x0, 1, Math.max(1, x1 - x0), h - 2);
       ctx.globalAlpha = 1;
     }
-  }, [sections, beatToX, themeVersion]);
+  }, [sections, beatToX, themeVersion, tokens]);
 
   useEffect(() => {
     draw();

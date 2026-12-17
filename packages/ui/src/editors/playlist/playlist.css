@@ -572,6 +572,21 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
   cursor: crosshair;
 }
 
+/* Capa del cursor de reproducción, calcada encima de .pl-canvas: solo ella se
+   repinta en cada fotograma mientras suena. Transparente a los eventos (el
+   puntero, la rueda y el soltar archivos son del lienzo de abajo). Sin
+   z-index a propósito: al estar posicionada ya pinta encima del lienzo (que
+   no lo está), y deja por encima lo que va después en el DOM (los avisos de
+   .pl-empty) y lo que lleva z-index (barras de scroll, caja del marcador),
+   que es el orden que tenía el playhead cuando se pintaba en el lienzo. */
+.pl-canvas-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  pointer-events: none;
+}
+
 .pl-empty {
   position: absolute;
   inset: 26px 0 0 0;

@@ -71,7 +71,7 @@ import {
 } from '../../state/bounce';
 import { packClips, readClipboard, setClipboard, unpackClips } from '../../state/clipboard';
 import { claimEditFocus, registerEditActions, activeEditTarget } from '../../state/edit-focus';
-import { PEAK_COLS, onPeaksReady, requestPeaks } from '../../state/sample-peaks';
+import { onPeaksReady, requestPeaks, type Peaks } from '../../state/sample-peaks';
 import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore } from '../../state/recorder';
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
@@ -117,6 +117,23 @@ import { clipMenuItems, clipMenuTitle, printedTakeContext, printedTakeLabel } fr
 import { useJack } from './route-jack';
 import { mixerTargetLabel } from '../../state/route-cable';
 import { playlistContentBeats } from './scrollbar';
+import { backingSize, fitCanvas, identityOf, TokenCache } from './canvas-paint';
+import { PatternPreviewCache } from './pattern-preview';
+import { frameWork, playheadSignature, playheadWidth, snapToDevice } from './playhead-layer';
+import {
+  fillEnvelope,
+  liveColumnRange,
+  LruBudget,
+  sampleColumnRange,
+  tileColumns,
+  tileWidth,
+  traceEnvelope,
+  visibleTiles,
+  WAVE_CACHE_BUDGET,
+  WAVE_TILE_CSS,
+  waveTileKey,
+  type SampleWaveGeometry,
+} from './wave-paint';
 import './playlist.css';
 
 /** Altura de la regla en px; debe coincidir con .pl-corner del CSS. */
@@ -223,6 +240,27 @@ export function Playlist() {
   const peers = useCollabStore((s) => s.peers);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /**
+   * Capa del cursor de reproducción, encima de `canvasRef` y sin eventos de
+   * puntero: es lo único que se repinta en cada fotograma mientras suena
+   * (ver `playhead-layer.ts`).
+   */
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  /** Lo que muestra ahora la capa del cursor (`playheadSignature`). */
+  const playheadShown = useRef('');
+  /** El último dibujo completo pintó una toma en vivo (`frameWork`). */
+  const liveShown = useRef(false);
+  /**
+   * Cachés del dibujo, una por Playlist montada (identidad estable): tokens
+   * del tema, vistas de patrones, trozos de onda y los búferes de la
+   * envolvente (crecen, no se encogen).
+   */
+  const [paint] = useState(() => ({
+    tokens: new TokenCache(),
+    previews: new PatternPreviewCache(),
+    waves: new LruBudget<Path2D>(WAVE_CACHE_BUDGET),
+    scratch: { top: new Float32Array(0), bot: new Float32Array(0) },
+  }));
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const drag = useRef<DragState | null>(null);
@@ -879,56 +917,143 @@ export function Playlist() {
 
   const themeVersion = useThemeVersion();
 
+  /**
+   * Lector de tokens del tema para un lienzo: cacheado por versión de tema y
+   * documento (`TokenCache`), así que `getComputedStyle` se hace una vez por
+   * tema y no en cada dibujo. `--pl-*` son literales por tema (playlist.css).
+   */
+  const tokenReader = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      paint.tokens.sync(themeVersion, canvas.ownerDocument);
+      let style: CSSStyleDeclaration | null = null;
+      const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
+      return (name: string) => paint.tokens.get(name, read);
+    },
+    [paint, themeVersion],
+  );
+
+  /**
+   * Capa del cursor: el caret (siempre en SONG) y, reproduciendo, la raya del
+   * playhead. Lo pinta el bucle de reproducción en cada fotograma, y solo
+   * toca el lienzo si cambió la columna de dispositivo donde cae
+   * (`playheadSignature`). Lee la posición del store al vuelo.
+   */
+  const drawPlayhead = useCallback(() => {
+    // Señales de repintado con el transporte PARADO (con él en marcha ya
+    // repinta el bucle): el caret movido con un clic o un nudge (`idlePos`),
+    // el paso a parado (la raya se va) y el cambio de modo SONG/PAT.
+    void idlePos;
+    void playing;
+    void playMode;
+    const canvas = overlayRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const size = fitCanvas(canvas, w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
+    const ui = useUiStore.getState();
+    const visible = ui.playMode === 'song';
+    const x = beatToX(ui.positionBeats);
+    const signature = playheadSignature({
+      canvas: identityOf(canvas),
+      width: size.width,
+      height: size.height,
+      theme: themeVersion,
+      visible,
+      line: ui.playing,
+      x,
+      scale: size.scaleX,
+    });
+    if (signature === playheadShown.current) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    playheadShown.current = signature;
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!visible) return;
+    // Alineado a la columna de dispositivo: una raya nítida, no una de 1,5 px
+    // repartida con antialias entre dos o tres columnas.
+    const lw = playheadWidth(size.scaleX);
+    const px = snapToDevice(x, size.scaleX);
+    const cx = px + lw / 2;
+    ctx.fillStyle = tokenReader(canvas)('--pl-playhead');
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, RULER_H - 8);
+    ctx.lineTo(cx + 4, RULER_H - 8);
+    ctx.lineTo(cx, RULER_H - 1);
+    ctx.closePath();
+    ctx.fill();
+    if (ui.playing) ctx.fillRect(px, RULER_H, lw, h - RULER_H);
+  }, [beatToX, themeVersion, idlePos, playing, playMode, tokenReader]);
+
   const draw = useCallback(() => {
-    // themeVersion en deps: los tokens se leen con getComputedStyle por tema.
-    void themeVersion;
     // recPhase: invalida al terminar una toma (ver su declaración).
     void recPhase;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-    }
+    const size = fitCanvas(canvas, w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    /** Píxeles de búfer por píxel CSS: la resolución a la que se calculan las ondas. */
+    const scale = size.scaleX;
+    /** Línea fina: un número entero de píxeles de dispositivo (1 a dpr 1–1,49). */
+    const hair = Math.max(1, Math.round(scale)) / scale;
 
-    const css = getComputedStyle(canvas);
-    const col = (name: string) => css.getPropertyValue(name).trim();
-    const font = css.fontFamily;
+    const col = tokenReader(canvas);
+    const font = col('font-family');
     const accent = col('--accent');
 
     ctx.clearRect(0, 0, w, h);
 
-    // Preview de notas por patrón (se calcula una vez por dibujado).
-    const patCache = new Map<Id, { notes: { start: number; duration: number; key: number }[]; min: number; span: number }>();
-    const patternPreview = (pid: Id) => {
-      let entry = patCache.get(pid);
-      if (!entry) {
-        const pat = project.patterns[pid];
-        const flat: { start: number; duration: number; key: number }[] = [];
-        let min = Infinity;
-        let max = -Infinity;
-        if (pat) {
-          for (const list of Object.values(pat.notes)) {
-            for (const n of list) {
-              flat.push(n);
-              if (n.key < min) min = n.key;
-              if (n.key > max) max = n.key;
-            }
-          }
-        }
-        entry = { notes: flat, min, span: Math.max(1, max - min) };
-        patCache.set(pid, entry);
+    // Vista de notas por patrón: cacheada mientras no cambie el proyecto
+    // (`pattern-preview.ts` explica por qué no por identidad del patrón).
+    const patternPreview = (pid: Id) => paint.previews.get(project, pid, project.patterns[pid]);
+
+    /** Búferes de la envolvente con sitio para `n` columnas. */
+    const envelope = (n: number) => {
+      const s = paint.scratch;
+      if (s.top.length < n) {
+        s.top = new Float32Array(Math.max(n, s.top.length * 2));
+        s.bot = new Float32Array(s.top.length);
       }
-      return entry;
+      return s;
+    };
+
+    /**
+     * Un trozo de la onda de un clip de audio, como figura en coordenadas del
+     * trozo (origen en su esquina izquierda, a la altura de `top`). Sale de la
+     * caché si nada de lo que la dibuja cambió (`waveTileKey`).
+     */
+    const waveTile = (pk: Peaks, g: SampleWaveGeometry, height: number, tile: number): Path2D => {
+      const key = waveTileKey({
+        peaks: identityOf(pk),
+        offset: g.offset,
+        spanSec: g.spanSec,
+        clipW: g.clipW,
+        height,
+        dpr: scale,
+        tile,
+      });
+      const hit = paint.waves.get(key);
+      if (hit) return hit;
+      const width = tileWidth(g.clipW, tile);
+      const cols = tileColumns(width, scale);
+      const env = envelope(cols);
+      fillEnvelope(cols, sampleColumnRange(g, tile * WAVE_TILE_CSS, scale), pk, env.top, env.bot);
+      const path = new Path2D();
+      traceEnvelope(path, env.top, env.bot, cols, {
+        dpr: scale,
+        mid: height / 2,
+        amp: height / 2 - 0.5,
+        width,
+        minThick: 1,
+      });
+      paint.waves.set(key, path, Math.max(1, cols));
+      return path;
     };
 
     /** Pinta un clip (cuerpo, franja de nombre y contenido según su kind). */
@@ -1024,17 +1149,24 @@ export function Playlist() {
           const patLen = Math.max(0.25, pat.length);
           ctx.globalAlpha = base * 0.75;
           ctx.fillStyle = color;
+          // Todas las notas en UNA figura y un solo `fill()` (antes, un
+          // `fillRect` por nota y repetición). Cada nota cae en una fila de
+          // píxeles de dispositivo: barras nítidas, no de 2 px a medio píxel.
+          ctx.beginPath();
           let tiles = 0;
           for (let tile = -(c.patternOffset ?? 0); tile < c.length && tiles < 64; tile += patLen, tiles++) {
             for (const n of pv.notes) {
               const s = tile + n.start;
               if (s + n.duration <= 0 || s >= c.length) continue;
               const nx = x + Math.max(0, s) * zoom;
+              if (nx > w) continue;
               const nw = Math.max(1.5, (Math.min(c.length, s + n.duration) - Math.max(0, s)) * zoom - 0.5);
-              const ny = top + (1 - (n.key - pv.min) / pv.span) * (ah - 2);
-              ctx.fillRect(nx, ny, nw, 2);
+              if (nx + nw < 0) continue;
+              const ny = snapToDevice(top + (1 - (n.key - pv.min) / pv.span) * (ah - 2), scale);
+              ctx.rect(nx, ny, nw, 2);
             }
           }
+          ctx.fill();
         }
       } else if (c.kind === 'automation' && ah > 4) {
         // El mismo valor del editor/motor, incluso con anclas fuera del clip cortado.
@@ -1077,17 +1209,32 @@ export function Playlist() {
           const spanSec = c.audioStretch
             ? Math.max(0.001, c.audioSourceLength ?? (pk.duration - offset))
             : c.length * (60 / project.tempo);
-          const mid = top + ah / 2;
-          const amp = ah / 2 - 0.5;
-          const from = Math.max(0, Math.floor(-x));
-          const to = Math.min(cw, Math.ceil(w - x));
-          for (let px = from; px < to; px++) {
-            const sec = offset + (px / cw) * spanSec;
-            if (sec < 0 || sec >= pk.duration) continue;
-            const ci = Math.min(PEAK_COLS - 1, Math.floor((sec / pk.duration) * PEAK_COLS));
-            const yTop = mid - pk.max[ci]! * amp;
-            const yBot = mid - pk.min[ci]! * amp;
-            ctx.fillRect(x + px, yTop, 1, Math.max(1, yBot - yTop));
+          // Una columna por píxel de DISPOSITIVO con el min/max de todo lo que
+          // cubre, rellena de una vez y cacheada por trozos (`wave-paint.ts`).
+          const seen = visibleTiles(x, cw, w);
+          if (seen) {
+            const g: SampleWaveGeometry = {
+              offset,
+              spanSec,
+              clipW: cw,
+              duration: pk.duration,
+              peakCols: Math.min(pk.max.length, pk.min.length),
+            };
+            let shape: Path2D;
+            if (seen.first === seen.last) {
+              shape = waveTile(pk, g, ah, seen.first);
+              ctx.translate(x + seen.first * WAVE_TILE_CSS, top);
+            } else {
+              // Varios trozos en una sola figura: un solo relleno, sin costura
+              // de antialias entre trozos.
+              shape = new Path2D();
+              for (let t = seen.first; t <= seen.last; t++) {
+                shape.addPath(waveTile(pk, g, ah, t), { a: 1, b: 0, c: 0, d: 1, e: t * WAVE_TILE_CSS, f: 0 });
+              }
+              ctx.translate(x, top);
+            }
+            ctx.fill(shape);
+            ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
           }
         } else {
           ctx.fillRect(x + 2, top + ah / 2, cw - 4, 1.5);
@@ -1149,7 +1296,7 @@ export function Playlist() {
       ctx.fillStyle = col('--pl-row');
       ctx.fillRect(0, Math.max(RULER_H, y), w, Math.min(rh, y + rh - RULER_H));
       ctx.fillStyle = col('--pl-row-line');
-      ctx.fillRect(0, y + rh - 1, w, 1);
+      ctx.fillRect(0, snapToDevice(y + rh - 1, scale), w, hair);
     }
 
     // La rejilla (líneas, clips, loop) no invade la regla.
@@ -1166,14 +1313,18 @@ export function Playlist() {
       barStarts.add(Math.round(bar.beat * 1000));
       if (bar.index % 2 === 1) {
         ctx.fillStyle = col('--pl-bar-alt');
-        ctx.fillRect(beatToX(bar.beat), RULER_H, bar.num * zoom, h - RULER_H);
+        const bx = snapToDevice(beatToX(bar.beat), scale);
+        ctx.fillRect(bx, RULER_H, snapToDevice(beatToX(bar.beat + bar.num), scale) - bx, h - RULER_H);
       }
     }
+    // Líneas alineadas a la columna de dispositivo y de un número entero de
+    // píxeles de dispositivo: con el scroll en fracción de beat, una línea de
+    // 1 px a media columna salía como dos columnas grises a media opacidad.
     for (let b = Math.floor(scrollX); b <= lastBeat; b++) {
       const isBar = barStarts.has(Math.round(b * 1000));
       if (!isBar && zoom < 12) continue; // beats solo con zoom suficiente
       ctx.fillStyle = isBar ? col('--pl-grid-bar') : col('--pl-grid-beat');
-      ctx.fillRect(beatToX(b), RULER_H, 1, h - RULER_H);
+      ctx.fillRect(snapToDevice(beatToX(b), scale), RULER_H, hair, h - RULER_H);
     }
 
     // Región de loop: banda tenue + límites.
@@ -1195,6 +1346,7 @@ export function Playlist() {
     // Lo que el clic derecho mantenido ya se llevó: no se pinta (se borra al soltar).
     const erasing = drag.current?.mode === 'erase' ? drag.current.ids : null;
     const live = liveRecordingView();
+    liveShown.current = live.length > 0;
     const liveLanes = new Map<Id, number>();
     for (const v of live) {
       for (const c of v.clips) liveLanes.set(v.trackId, Math.max(liveLanes.get(v.trackId) ?? 0, c.lane + 1));
@@ -1238,7 +1390,7 @@ export function Playlist() {
       // Línea fina entre carriles para que se vea que hay tomas apiladas.
       if (lanes > 1) {
         ctx.fillStyle = col('--pl-grid-beat');
-        for (let l = 1; l < lanes; l++) ctx.fillRect(0, y + l * laneH, w, 1);
+        for (let l = 1; l < lanes; l++) ctx.fillRect(0, snapToDevice(y + l * laneH, scale), w, hair);
       }
     }
     if (live.length > 0) {
@@ -1277,17 +1429,20 @@ export function Playlist() {
           const top = y + 1.5 + (laneH >= 18 ? stripH + 2 : 0);
           const ah = y + laneH - 4 - top;
           if (ah > 4) {
-            const mid = top + ah / 2;
-            const amp = ah / 2 - 0.5;
             ctx.globalAlpha = base * 0.85;
+            // Misma figura que las ondas de los clips, pero sin caché: la toma
+            // crece en cada fotograma. Solo el tramo visible.
             const from = Math.max(0, Math.floor(-x));
-            const to = Math.min(cw, Math.ceil(w - x));
-            for (let px = from; px < to; px++) {
-              const column = v.peaks.columnAt((c.offsetBeats + px / zoom) * framesPerBeat);
-              if (column < 0) continue;
-              const yTop = mid - Math.min(1, v.peaks.max[column]!) * amp;
-              const yBot = mid - Math.max(-1, v.peaks.min[column]!) * amp;
-              ctx.fillRect(x + px, yTop, 1, Math.max(1, yBot - yTop));
+            const width = Math.min(cw, Math.ceil(w - x)) - from;
+            const cols = tileColumns(width, scale);
+            if (cols > 0) {
+              const env = envelope(cols);
+              fillEnvelope(cols, liveColumnRange(v.peaks, c.offsetBeats, zoom, framesPerBeat, from, scale), v.peaks, env.top, env.bot);
+              const shape = new Path2D();
+              traceEnvelope(shape, env.top, env.bot, cols, { dpr: scale, mid: ah / 2, amp: ah / 2 - 0.5, width, minThick: 1 });
+              ctx.translate(x + from, top);
+              ctx.fill(shape);
+              ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
             }
           }
           ctx.restore();
@@ -1397,7 +1552,7 @@ export function Playlist() {
     for (const bar of bars) {
       const x = beatToX(bar.beat);
       ctx.fillStyle = col('--pl-grid-bar');
-      ctx.fillRect(x, RULER_H - 7, 1, 7);
+      ctx.fillRect(snapToDevice(x, scale), RULER_H - 7, hair, 7);
       if (bar.index % every === 0) {
         ctx.fillStyle = col('--pl-ruler-text');
         ctx.fillText(String(bar.index + 1), x + 3, RULER_H - 9);
@@ -1438,47 +1593,76 @@ export function Playlist() {
       ctx.globalAlpha = 1;
     }
 
-    // Caret de posición (siempre en SONG) + playhead en reproducción.
-    const ui = useUiStore.getState();
-    if (ui.playMode === 'song') {
-      const px = beatToX(ui.positionBeats);
-      ctx.fillStyle = col('--pl-playhead');
-      ctx.beginPath();
-      ctx.moveTo(px - 4, RULER_H - 8);
-      ctx.lineTo(px + 4, RULER_H - 8);
-      ctx.lineTo(px, RULER_H - 1);
-      ctx.closePath();
-      ctx.fill();
-      if (ui.playing) ctx.fillRect(px, RULER_H, 1.5, h - RULER_H);
-    }
-    // `idlePos` no se lee arriba (el caret usa `useUiStore.getState().positionBeats`
-    // al vuelo): es la señal de invalidación para el `useEffect(() => draw(), [draw])`
-    // de más abajo. Sin ella, mover el caret parado (clic en la regla, nudge)
-    // no redibuja hasta que cambie alguna otra dep — el RAF que sí redibuja
-    // el playhead está gateado a `playing`, así que en pausa esto es lo único
-    // que dispara el repintado.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, idlePos, peers, themeVersion, laneCount, barsIn, takeMark, selection, recPhase, analysisEntries]);
+    // El caret y el playhead van en su propia capa (`drawPlayhead`). Se le
+    // da la vuelta aquí también porque este dibujo es el que corre al
+    // redimensionar: la capa tiene que crecer con el lienzo. Si no cambió
+    // nada, `drawPlayhead` sale sin tocar el lienzo.
+    drawPlayhead();
+  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, tokenReader, drawPlayhead, selection, recPhase, analysisEntries]);
 
   useEffect(() => {
     draw();
   }, [draw]);
 
+  // El caret parado se mueve sin repintar la rejilla: solo su capa.
+  useEffect(() => {
+    drawPlayhead();
+  }, [drawPlayhead]);
+
   // Los picos de un sample llegan tarde (hay que decodificar el archivo): el
   // clip se pinta ya y se repinta solo cuando su onda está lista.
   useEffect(() => onPeaksReady(draw), [draw]);
 
-  // Redibuja el playhead mientras suena la canción.
+  // Mientras suena la canción: cada fotograma mueve SOLO la capa del cursor.
+  // La rejilla entera se repinta únicamente si hay una toma en vivo creciendo
+  // (`frameWork`) o si el lienzo dejó de casar con su tamaño (cambio de dpr
+  // al pasar la ventana a otra pantalla), que antes curaba este mismo bucle.
   useEffect(() => {
     if (!playing || playMode !== 'song') return;
     let raf = 0;
     const loop = () => {
-      draw();
+      const canvas = canvasRef.current;
+      const wrap = wrapRef.current;
+      let stale = false;
+      if (canvas && wrap) {
+        const want = backingSize(
+          wrap.clientWidth,
+          wrap.clientHeight,
+          (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1,
+        );
+        stale = canvas.width !== want.width || canvas.height !== want.height;
+      }
+      if (stale || frameWork(useRecorderStore.getState().phase, liveShown.current) === 'full') draw();
+      else drawPlayhead();
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing, playMode, draw]);
+  }, [playing, playMode, draw, drawPlayhead]);
+
+  // Con el transporte parado nada repinta solo, así que lo que cambia fuera
+  // de React se escucha: el dpr (ventana a otra pantalla) y las fuentes web
+  // que terminan de cargar (los nombres se pintaron con la de reserva).
+  useEffect(() => {
+    const view = wrapRef.current?.ownerDocument.defaultView ?? window;
+    let query: MediaQueryList | null = null;
+    const onDpr = () => {
+      watch();
+      draw();
+    };
+    const watch = () => {
+      query?.removeEventListener('change', onDpr);
+      query = view.matchMedia(`(resolution: ${view.devicePixelRatio || 1}dppx)`);
+      query.addEventListener('change', onDpr);
+    };
+    watch();
+    const fonts = view.document.fonts as FontFaceSet | undefined;
+    fonts?.addEventListener('loadingdone', draw);
+    return () => {
+      query?.removeEventListener('change', onDpr);
+      fonts?.removeEventListener('loadingdone', draw);
+    };
+  }, [draw]);
 
   // Redibuja al cambiar el tamaño del contenedor (ventana interna o app).
   useEffect(() => {
@@ -2764,6 +2948,10 @@ export function Playlist() {
             onWheel={onWheel}
             onContextMenu={(e) => e.preventDefault()}
           />
+          {/* Capa del cursor de reproducción: encima de la rejilla, sin
+              eventos (los clics, la rueda y el soltar siguen yendo al lienzo
+              de abajo). Ver `playhead-layer.ts`. */}
+          <canvas ref={overlayRef} className="pl-canvas-overlay" aria-hidden="true" />
           {rows.length === 0 && (
             <div className="pl-empty">{tr('Sin pistas — añade una con “+ Pista”.', 'No tracks — add one with “+ Track”.')}</div>
           )}
