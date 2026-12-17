@@ -59,7 +59,11 @@ function runWorkflow(f: ReturnType<typeof fixture>, exists: boolean, status: str
   });
 }
 
-describe('038: actualizar assets también actualiza la nota CI sin borrar notas', () => {
+// Margen propio para todo el bloque: cada test arranca un Git Bash en un
+// subproceso, y su arranque depende de la carga de la máquina, no de este
+// código. Medido 0,5 s solo y 9 s con la suite completa (falló una vez de dos
+// con el default de 5 s).
+describe('038: actualizar assets también actualiza la nota CI sin borrar notas', { timeout: 30_000 }, () => {
   it('actualiza release existente y es idempotente, preservando notas como datos', () => {
     const notes = '## Cambios\nTexto con `código`, "comillas", $() y español.\n\n- Sonidos nuevos\n';
     const f = fixture(`Estado de \`CI\` para este commit al momento de publicar: CI VIEJA.\n\n${notes}`);

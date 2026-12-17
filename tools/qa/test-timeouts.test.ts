@@ -183,5 +183,10 @@ describe('test-timeouts · el contrato con Vitest', () => {
     const resumenReal = JSON.parse(readFileSync(resumenPath, 'utf8'));
     expect(resumenReal.tests).toBe(crudoReal.filas.length);
     expect(resumenReal.sinTimeout).toBe(0);
-  });
+    // Margen propio porque arranca un Vitest ENTERO en un subproceso, y lo que
+    // tarda en arrancar lo decide la carga de la máquina, no este código:
+    // medido 1 s solo y 11,7 s con la suite completa ocupando todos los núcleos
+    // (falló dos veces de dos con el default de 5 s tras sumarse los tests de
+    // alocaciones del motor, que corren el perfilador de heap de V8).
+  }, 30_000);
 });
