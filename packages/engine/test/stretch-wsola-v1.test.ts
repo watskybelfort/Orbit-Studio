@@ -264,7 +264,10 @@ describe('stretch WSOLA con ataques bloqueados', () => {
     // La regla de ESLint `no-audio-thread-alloc` vigila kernel-core.ts, no
     // render/: este test cubre lo que ella no ve. El cuerpo de las dos
     // funciones que corren por muestra no puede crear nada.
-    const source = readFileSync(new URL('../src/render/stretch.ts', import.meta.url), 'utf8');
+    // Normalizado a LF: el corte de abajo busca `\n}\n`, y en un checkout de
+    // Windows con `core.autocrlf` el archivo llega con CRLF; sin esto el corte
+    // no encontraba el final y el «cuerpo» se comía el resto del archivo.
+    const source = readFileSync(new URL('../src/render/stretch.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     for (const fn of ['export function wsolaAlign(', 'function corr(']) {
       const start = source.indexOf(fn);
       expect(start, fn).toBeGreaterThan(-1);
