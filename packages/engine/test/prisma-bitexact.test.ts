@@ -313,31 +313,38 @@ function hashOf(s: Scenario): string {
 // después, menos de 1 cent). Es un cambio de sonido aceptado, no una
 // actualización de test: el golden no se movió porque ningún fixture lleva
 // capa pluck.
+//
+// v3.22, tres cambios de sonido más, escuchados y aprobados por el usuario,
+// cada uno con su etiqueta en las líneas que movió (las que no la llevan
+// siguen dando lo mismo que antes):
+// - «mips por grupo de 4 semitonos»: tablas de onda con un mip cada 4
+//   semitonos y fundido entre vecinos. Mueve lo que lee tablas (wt, pulse,
+//   organ, formant) y nada más.
 const EXPECTED: Record<string, string> = {
-  'wt/unison-lfo-pitch-lp': '7af2beb8d004afbd8fb18216',
-  'wt/wave-mod-glide-bend-bp': '73dc677c4ceffa94a730265e',
-  'pulse/unison-lfo-pitch-lp': '97153d048ee51d510f6404dd',
-  'pulse/wave-mod-glide-bend-bp': '109d2ed68c8436e5167cbb6f',
+  'wt/unison-lfo-pitch-lp': 'bcc2fe6bfcb71695167e2434', // mips por grupo de 4 semitonos (v3.22)
+  'wt/wave-mod-glide-bend-bp': '41d03b4da8b1b897693abf3b', // mips por grupo de 4 semitonos (v3.22)
+  'pulse/unison-lfo-pitch-lp': '084274912719c2ae71cf3f65', // mips por grupo de 4 semitonos (v3.22)
+  'pulse/wave-mod-glide-bend-bp': 'ed2c9baeaceac6d7545bfc41', // mips por grupo de 4 semitonos (v3.22)
   'noise/unison-lfo-pitch-lp': '3eb873ffcfa3743bfe370f84',
   'noise/wave-mod-glide-bend-bp': '891e688919bf88b175300eef',
   'fm/unison-lfo-pitch-lp': '82835fdef8ccea6e82cc7ed2',
   'fm/wave-mod-glide-bend-bp': '6dee2034e61d2a01f292c080',
   'pluck/unison-lfo-pitch-lp': '5021f95e6687b5a0e5d73b20', // afinación de la cuerda
   'pluck/wave-mod-glide-bend-bp': '6b262b048f35b809de583f80', // afinación de la cuerda
-  'organ/unison-lfo-pitch-lp': '82c410aeb89b994048829f56',
-  'organ/wave-mod-glide-bend-bp': '4cf5a2999656f46b18424bdc',
+  'organ/unison-lfo-pitch-lp': '169f5da287a934d432ab9f48', // mips por grupo de 4 semitonos (v3.22)
+  'organ/wave-mod-glide-bend-bp': '252ad5264317c76574b2ed6e', // mips por grupo de 4 semitonos (v3.22)
   'bell/unison-lfo-pitch-lp': '732fbd2c0dc6940476990650',
   'bell/wave-mod-glide-bend-bp': 'ab389d3396c77275d9333f3d',
-  'formant/unison-lfo-pitch-lp': '76e4c9d383ba56243bbacfbf',
-  'formant/wave-mod-glide-bend-bp': '1c25e90ec73aaaa84dbe0e89',
+  'formant/unison-lfo-pitch-lp': '436753c5c69609f4f7ef348b', // mips por grupo de 4 semitonos (v3.22)
+  'formant/wave-mod-glide-bend-bp': 'b802a6e3ef3bf5c33e5da670', // mips por grupo de 4 semitonos (v3.22)
   'sub/unison-lfo-pitch-lp': 'b61736e2ea5ece4debce1f62',
   'sub/wave-mod-glide-bend-bp': '60b07de9e4c6056a329a03a8',
-  'nueve-capas/hp-drive-tono': '4400539564b20cbab2f252ce',
-  'nueve-capas/notch-level-pan-bloque37': '1f1a84fc640cfe4988c1133e', // afinación de la cuerda
-  'wt+noise+sub/cutoff-mod-pan-lfo-bloque1': 'a98084825652e0ca0703a909',
+  'nueve-capas/hp-drive-tono': '111b692b933494a3e5c63bcb', // mips por grupo de 4 semitonos (v3.22)
+  'nueve-capas/notch-level-pan-bloque37': 'e4a0481f82f602f2823fb869', // afinación de la cuerda · mips por grupo de 4 semitonos (v3.22)
+  'wt+noise+sub/cutoff-mod-pan-lfo-bloque1': '7b9ed5e6873c3dfc6f259dbb', // mips por grupo de 4 semitonos (v3.22)
   'noise/unison8-wave-lfo': '5d86550a5c0b7111c7da4365',
-  'organ+bell/muere-sola': '7454de2e76b66d2975ad488f',
-  'wt+pulse+formant/agudo': '5a594aec502b72bf0c675f6e',
+  'organ+bell/muere-sola': '8af5590fdc959bae008c9778', // mips por grupo de 4 semitonos (v3.22)
+  'wt+pulse+formant/agudo': '005995206c78dc26e1ca3510', // mips por grupo de 4 semitonos (v3.22)
 };
 
 describe('Prisma bit a bit', () => {
@@ -368,4 +375,4 @@ describe('Prisma bit a bit', () => {
   });
 });
 
-const PLUCK_FALLBACK = '18d97ce325c220c78222c197';
+const PLUCK_FALLBACK = 'c17ad5e7f8453a695eb7e435';

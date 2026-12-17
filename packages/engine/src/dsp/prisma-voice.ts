@@ -94,14 +94,23 @@ const semiRatio = (semis: number): number => Math.exp(semis * 0.0577622650466621
 const TABLE_SIZE = 2048;
 const TABLE_MASK = TABLE_SIZE - 1;
 const SHAPES = 5;
-const MIP_HARMONICS = [128, 48, 16, 5];
-const MIPS = MIP_HARMONICS.length;
-/** Avance de fase máximo de cada mip (dt = freq/sr): 0.5/armónicos. */
-const MIP_DT = [0.5 / 128, 0.5 / 48, 0.5 / 16];
-// Los mismos tres umbrales sueltos, para el bucle en línea de `WtOsc.block`.
-const MIP_DT0 = MIP_DT[0]!;
-const MIP_DT1 = MIP_DT[1]!;
-const MIP_DT2 = MIP_DT[2]!;
+// Mips: TRES por octava (uno cada 4 semitonos), del más rico (1023
+// armónicos, lo que cabe en 2048 puntos) al de un armónico. El mip j no tiene
+// alias hasta dt_j = DT0·r^j (su armónico más alto cae justo en Nyquist), y
+// entre dt_{j-1} y dt_j se funde con el siguiente según la posición: el
+// contenido llega siempre al menos a 0,5/r = 0,397·sr (19 kHz a 48 kHz) y no
+// hay escalones al cruzar de mip con un vibrato. Antes eran cuatro mips (128,
+// 48, 16 y 5 armónicos) elegidos a saltos: de B4 a C5 la energía por encima de
+// 9 kHz caía de −17 a −101 dB.
+const MIPS_PER_OCTAVE = 3;
+const MIP_MAX_HARMONICS = 256;
+const DT0 = 0.5 / MIP_MAX_HARMONICS;
+const MIPS = 26;
+
+function mipHarmonics(j: number): number {
+  const dt = DT0 * Math.pow(2, j / MIPS_PER_OCTAVE);
+  return Math.max(1, Math.min(MIP_MAX_HARMONICS, Math.floor(0.5 / dt)));
+}
 
 /** Amplitud del armónico k (1-based) de cada forma. 0 = no suena. */
 function harmonicAmp(shape: number, k: number): number {
@@ -119,51 +128,99 @@ function harmonicAmp(shape: number, k: number): number {
   }
 }
 
+/**
+ * Síntesis aditiva con un seno tabulado (`sin(2π·k·i/N)` = tabla[(k·i) mod N],
+ * exacto en los puntos de la tabla) y acumulando de mip en mip: el mip j+1 es
+ * el j menos los armónicos que le sobran, así que cada armónico se suma una
+ * sola vez. Todos los mips de una forma se normalizan con el MISMO factor (el
+ * pico del más rico): así un armónico suena igual de fuerte en todos y el
+ * nivel no salta al cambiar de mip (antes cada mip se normalizaba a su propio
+ * pico).
+ */
+/**
+ * Tamaño de la tabla del mip j: el mínimo (potencia de 2, ≥ 2048) que deja
+ * al menos 8 puntos por periodo de su armónico más alto. Con menos, la
+ * lectura lineal crea imágenes (alias) — medido: 256 armónicos en 2048
+ * puntos daban −63 dB de alias en graves, peor que los −72 de antes, cuyo mip
+ * más rico tenía justo 8 puntos por periodo (128 en 2048).
+ */
+const TABLE_OS = 32;
+function tableSize(j: number): number {
+  let size = TABLE_SIZE;
+  while (size < TABLE_OS * mipHarmonics(j)) size *= 2;
+  return size;
+}
+
+/**
+ * Síntesis aditiva con un seno tabulado (`sin(2π·k·i/N)` = tabla[(k·i) mod N],
+ * exacto en los puntos de la tabla). Todos los mips de una forma se
+ * normalizan con el MISMO factor (el pico del más rico): un armónico suena
+ * igual de fuerte en todos y el nivel no salta al cambiar de mip.
+ */
 function buildTables(): Float32Array[] {
+  const sines = new Map<number, Float64Array>();
+  const sineOf = (size: number): Float64Array => {
+    let t = sines.get(size);
+    if (!t) {
+      t = new Float64Array(size);
+      for (let i = 0; i < size; i++) t[i] = Math.sin((i / size) * TWO_PI);
+      sines.set(size, t);
+    }
+    return t;
+  };
   const tables: Float32Array[] = [];
   for (let shape = 0; shape < SHAPES; shape++) {
-    for (let mip = 0; mip < MIPS; mip++) {
-      const limit = MIP_HARMONICS[mip]!;
-      const table = new Float32Array(TABLE_SIZE);
-      let peak = 0;
-      for (let i = 0; i < TABLE_SIZE; i++) {
-        const ph = (i / TABLE_SIZE) * TWO_PI;
-        let s = 0;
-        for (let k = 1; k <= limit; k++) {
-          const amp = harmonicAmp(shape, k);
-          if (amp !== 0) s += amp * Math.sin(ph * k);
-        }
-        table[i] = s;
-        const a = s < 0 ? -s : s;
-        if (a > peak) peak = a;
+    const raw: Float64Array[] = [];
+    for (let j = 0; j < MIPS; j++) {
+      const size = tableSize(j);
+      const mask = size - 1;
+      const sine = sineOf(size);
+      const acc = new Float64Array(size);
+      const lim = mipHarmonics(j);
+      for (let k = 1; k <= lim; k++) {
+        const amp = harmonicAmp(shape, k);
+        if (amp === 0) continue;
+        for (let i = 0; i < size; i++) acc[i]! += amp * sine[(k * i) & mask]!;
       }
-      if (peak > 0) {
-        for (let i = 0; i < TABLE_SIZE; i++) table[i] = table[i]! / peak;
-      }
-      tables.push(table);
+      raw.push(acc);
+    }
+    let peak = 0;
+    for (const v of raw[0]!) peak = Math.max(peak, Math.abs(v));
+    const norm = peak > 0 ? 1 / peak : 1;
+    for (const acc of raw) {
+      const t = new Float32Array(acc.length);
+      for (let i = 0; i < acc.length; i++) t[i] = acc[i]! * norm;
+      tables.push(t);
     }
   }
   return tables;
 }
 
 const TABLES = buildTables();
+/** Tamaño de tabla de cada mip (igual para todas las formas). */
+const TABLE_SIZES = Int32Array.from({ length: MIPS }, (_, j) => tableSize(j));
 
-/** Mip adecuado para un avance de fase dado. Tres comparaciones, sin división. */
+/** Posición continua en la escala de mips para un avance de fase (≤ 0: el más rico). */
+function mipPos(dt: number): number {
+  return dt <= DT0 ? 0 : MIPS_PER_OCTAVE * Math.log2(dt / DT0);
+}
+
+/** Mip sin alias para `dt` (sin fundido): el usan pulso, formantes y el respaldo. */
 function mipFor(dt: number): number {
-  if (dt <= MIP_DT[0]!) return 0;
-  if (dt <= MIP_DT[1]!) return 1;
-  if (dt <= MIP_DT[2]!) return 2;
-  return 3;
+  const x = mipPos(dt);
+  return x <= 0 ? 0 : Math.min(MIPS - 1, Math.ceil(x));
 }
 
 /** Lectura interpolada de una tabla (phase 0..1). */
 function readTable(shape: number, mip: number, phase: number): number {
   const table = TABLES[shape * MIPS + mip]!;
-  const x = phase * TABLE_SIZE;
+  const size = table.length;
+  const mask = size - 1;
+  const x = phase * size;
   const i = x | 0;
   const f = x - i;
-  const a = table[i & TABLE_MASK]!;
-  const b = table[(i + 1) & TABLE_MASK]!;
+  const a = table[i & mask]!;
+  const b = table[(i + 1) & mask]!;
   return a + (b - a) * f;
 }
 
@@ -297,40 +354,72 @@ class WtOsc implements PrismaOsc {
     const gainL = unit.gainL;
     const gainR = unit.gainR;
     let phase = this.phase;
+    // Mips del fundido: se recalculan solo si cambia `dt` (sin modulación de
+    // tono, una vez por nota).
+    let lastDt = -1;
+    let m0 = 0;
+    let m1 = 0;
+    let mt = 0;
+    let sz0 = TABLE_SIZES[0]!;
+    let sz1 = sz0;
+    let mk0 = sz0 - 1;
+    let mk1 = mk0;
     for (let j = 0; j < n; j++) {
       const dt = L_DT[j]! * ratio;
       const wave = L_WAVE[j]!;
       const t = phase;
       phase += dt;
       phase -= Math.floor(phase);
-      const mip = dt <= MIP_DT0 ? 0 : dt <= MIP_DT1 ? 1 : dt <= MIP_DT2 ? 2 : 3;
-      const x = t * TABLE_SIZE;
-      const xi = x | 0;
-      const xf = x - xi;
-      const i0 = xi & TABLE_MASK;
-      const i1 = (xi + 1) & TABLE_MASK;
-      const w = wave * (SHAPES - 1);
-      const lo = w | 0;
-      // Inicializada a propósito: un `let s: number;` sin valor arrastra
-      // `undefined` como valor posible y el JIT empaquetaba `s` en un
-      // HeapNumber en cada muestra (~760 KB/s por voz, perfilador de heap).
-      let s = 0;
-      if (lo >= SHAPES - 1) {
-        const tb = TABLES[(SHAPES - 1) * MIPS + mip]!;
-        const a = tb[i0]!;
-        s = a + (tb[i1]! - a) * xf;
-      } else {
-        const f = w - lo;
-        const ta = TABLES[lo * MIPS + mip]!;
-        const a0 = ta[i0]!;
-        const a = a0 + (ta[i1]! - a0) * xf;
-        if (f === 0) {
-          s = a;
+      if (dt !== lastDt) {
+        lastDt = dt;
+        const x = mipPos(dt);
+        if (x <= 0) {
+          m0 = 0;
+          m1 = 0;
+          mt = 0;
         } else {
-          const tb = TABLES[(lo + 1) * MIPS + mip]!;
-          const b0 = tb[i0]!;
-          s = a + (b0 + (tb[i1]! - b0) * xf - a) * f;
+          const c = Math.ceil(x);
+          m0 = c < MIPS ? c : MIPS - 1;
+          m1 = c + 1 < MIPS ? c + 1 : MIPS - 1;
+          mt = x - (c - 1);
         }
+        sz0 = TABLE_SIZES[m0]!;
+        sz1 = TABLE_SIZES[m1]!;
+        mk0 = sz0 - 1;
+        mk1 = sz1 - 1;
+      }
+      // Índices en cada uno de los dos mips (pueden tener tamaños distintos).
+      const xa = t * sz0;
+      const xia = xa | 0;
+      const xfa = xa - xia;
+      const ia0 = xia & mk0;
+      const ia1 = (xia + 1) & mk0;
+      const xb = t * sz1;
+      const xib = xb | 0;
+      const xfb = xb - xib;
+      const ib0 = xib & mk1;
+      const ib1 = (xib + 1) & mk1;
+      const w = wave * (SHAPES - 1);
+      const lo0 = w | 0;
+      const lo = lo0 >= SHAPES - 1 ? SHAPES - 1 : lo0;
+      const f = lo0 >= SHAPES - 1 ? 0 : w - lo0;
+      // Forma `lo` en los dos mips, fundidos.
+      const ta = TABLES[lo * MIPS + m0]!;
+      const tb = TABLES[lo * MIPS + m1]!;
+      const a0 = ta[ia0]!;
+      const b0 = tb[ib0]!;
+      const va = a0 + (ta[ia1]! - a0) * xfa;
+      const vb = b0 + (tb[ib1]! - b0) * xfb;
+      let s = va + (vb - va) * mt;
+      if (f !== 0) {
+        const tc = TABLES[(lo + 1) * MIPS + m0]!;
+        const td = TABLES[(lo + 1) * MIPS + m1]!;
+        const c0 = tc[ia0]!;
+        const d0 = td[ib0]!;
+        const vc = c0 + (tc[ia1]! - c0) * xfa;
+        const vd = d0 + (td[ib1]! - d0) * xfb;
+        const s2 = vc + (vd - vc) * mt;
+        s = s + (s2 - s) * f;
       }
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
@@ -365,18 +454,20 @@ class PulseOsc implements PrismaOsc {
       phase -= Math.floor(phase);
       const d0 = 0.06 + wave * 0.88;
       const duty = d0 < 0.02 ? 0.02 : d0 > 0.98 ? 0.98 : d0;
-      const mip = dt <= MIP_DT0 ? 0 : dt <= MIP_DT1 ? 1 : dt <= MIP_DT2 ? 2 : 3;
+      const mip = mipFor(dt);
       let t2 = t + duty;
       if (t2 >= 1) t2 -= 1;
       const tb = TABLES[2 * MIPS + mip]!;
-      const x1 = t * TABLE_SIZE;
+      const tsz = tb.length;
+      const tmk = tsz - 1;
+      const x1 = t * tsz;
       const i1 = x1 | 0;
-      const a1 = tb[i1 & TABLE_MASK]!;
-      const r1 = a1 + (tb[(i1 + 1) & TABLE_MASK]! - a1) * (x1 - i1);
-      const x2 = t2 * TABLE_SIZE;
+      const a1 = tb[i1 & tmk]!;
+      const r1 = a1 + (tb[(i1 + 1) & tmk]! - a1) * (x1 - i1);
+      const x2 = t2 * tsz;
       const i2 = x2 | 0;
-      const a2 = tb[i2 & TABLE_MASK]!;
-      const r2 = a2 + (tb[(i2 + 1) & TABLE_MASK]! - a2) * (x2 - i2);
+      const a2 = tb[i2 & tmk]!;
+      const r2 = a2 + (tb[(i2 + 1) & tmk]! - a2) * (x2 - i2);
       const s = (r1 - r2) * 0.6;
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
@@ -666,8 +757,7 @@ class OrganOsc implements PrismaOsc {
       const wave = L_WAVE[j]!;
       phase += dt;
       phase -= Math.floor(phase);
-      const mip = dt <= MIP_DT0 ? 0 : dt <= MIP_DT1 ? 1 : dt <= MIP_DT2 ? 2 : 3;
-      const tb = TABLES[mip]!; // forma 0 (seno)
+      const tb = TABLES[0]!; // forma 0 (seno): un armónico, igual en todos los mips
       let s = 0;
       let norm = 0;
       for (let i = 0; i < nPartials; i++) {
@@ -679,10 +769,10 @@ class OrganOsc implements PrismaOsc {
         const amp = reach / k;
         let ph = phase * k;
         ph -= ph | 0;
-        const x = ph * TABLE_SIZE;
+        const x = ph * tb.length;
         const xi = x | 0;
-        const a = tb[xi & TABLE_MASK]!;
-        s += (a + (tb[(xi + 1) & TABLE_MASK]! - a) * (x - xi)) * amp;
+        const a = tb[xi & (tb.length - 1)]!;
+        s += (a + (tb[(xi + 1) & (tb.length - 1)]! - a) * (x - xi)) * amp;
         norm += amp;
       }
       if (norm > 0) s /= norm;
@@ -698,10 +788,10 @@ class OrganOsc implements PrismaOsc {
         if (percEnv < 1e-30) percEnv = 0;
         let ph = phase * 4;
         ph -= ph | 0;
-        const x = ph * TABLE_SIZE;
+        const x = ph * tb.length;
         const xi = x | 0;
-        const a = tb[xi & TABLE_MASK]!;
-        s += (a + (tb[(xi + 1) & TABLE_MASK]! - a) * (x - xi)) * percEnv * perc * 0.5;
+        const a = tb[xi & (tb.length - 1)]!;
+        s += (a + (tb[(xi + 1) & (tb.length - 1)]! - a) * (x - xi)) * percEnv * perc * 0.5;
       }
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
@@ -848,12 +938,12 @@ class FormantOsc implements PrismaOsc {
       phase += dt;
       phase -= Math.floor(phase);
       // Pulso glotal: sierra con el filo redondeado (menos alias, más voz).
-      const mip = dt <= MIP_DT0 ? 0 : dt <= MIP_DT1 ? 1 : dt <= MIP_DT2 ? 2 : 3;
+      const mip = mipFor(dt);
       const tb = TABLES[2 * MIPS + mip]!;
-      const x = phase * TABLE_SIZE;
+      const x = phase * tb.length;
       const xi = x | 0;
-      const a = tb[xi & TABLE_MASK]!;
-      const saw = a + (tb[(xi + 1) & TABLE_MASK]! - a) * (x - xi);
+      const a = tb[xi & (tb.length - 1)]!;
+      const saw = a + (tb[(xi + 1) & (tb.length - 1)]! - a) * (x - xi);
       F_SRC[j] = saw - saw * saw * saw * 0.3;
       F_ACC[j] = 0;
     }
