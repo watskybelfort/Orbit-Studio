@@ -9,6 +9,7 @@ import type { EffectKind, InstrumentKind, KeymapZone } from '@orbit/core';
 
 import type { NovaLayerDef, NovaMacroDef } from './dsp/voices';
 import type { PrismaDef } from './dsp/prisma-voice';
+import type { StretchPlanData, StretchPlanRequest } from './render/stretch-plan';
 
 // ── Proyecto compilado ───────────────────────────────────────────────────────
 
@@ -483,7 +484,15 @@ export type ToKernel =
    * id —insert o de entrada; de entrada, la instancia de la PRIMERA ruta que lo
    * tenga— y publica los puntos en `MeterFrame.tune`. `null` apaga el medidor.
    */
-  | { type: 'watchTune'; slotId: string | null };
+  | { type: 'watchTune'; slotId: string | null }
+  /**
+   * Arranques de grain de un clip estirado o transpuesto, calculados en el
+   * hilo de la UI (`render/stretch-plan.ts`) en respuesta a un
+   * `stretchRequest`. El kernel los lee en vez de buscar cada empalme WSOLA
+   * dentro de `process()`; si la clave ya no casa con ningún clip, o con el
+   * audio cargado, los ignora y sigue calculando en línea (suena igual).
+   */
+  | { type: 'stretchPlan'; plan: StretchPlanData };
 
 // ── Mensajes kernel → UI ─────────────────────────────────────────────────────
 
@@ -560,7 +569,13 @@ export interface MeterFrame {
 
 export type FromKernel =
   | { type: 'meters'; frame: MeterFrame }
-  | { type: 'ready' };
+  | { type: 'ready' }
+  /**
+   * Planes de stretch que le faltan al kernel para el proyecto puesto: la
+   * lista COMPLETA, que sustituye a la anterior (ver `StretchPlanner`). Sale
+   * al poner un snapshot o cargar un sample, nunca por bloque.
+   */
+  | { type: 'stretchRequest'; items: StretchPlanRequest[] };
 
 export const KERNEL_NAME = 'orbit-kernel';
 export const METER_INTERVAL_BLOCKS = 16; // ~46 ms a 128 samples/48 kHz

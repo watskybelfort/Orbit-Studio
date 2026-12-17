@@ -10,6 +10,10 @@
  *   entero: se llama al cargar el sample (`loadSample`), nunca en `process()`.
  * - `wsolaAlign` es aritmética sobre arrays que ya existen: cero alocaciones,
  *   apta para el hilo de audio.
+ * - `GrainChain` es la cadena de arranques de grain de un tramo. La usan el
+ *   kernel (en línea, el respaldo) y `stretch-plan.ts` (el precálculo fuera
+ *   del hilo de audio, que es el camino normal): una sola copia de la
+ *   aritmética para que los dos den el mismo número bit a bit.
  *
  * Por qué hace falta cada una:
  *
@@ -164,6 +168,127 @@ export function wsolaAlign(
     }
   }
   return best;
+}
+
+/**
+ * Cada cuántos grains se re-ancla la cadena de WSOLA (~1 s a 22 ms): lo que
+ * cuesta, como mucho, recalcularla tras un seek o en la segunda pieza de un
+ * corte. Un ancla es un empalme sin alinear, como los de antes del WSOLA.
+ */
+export const GRAIN_ANCHOR = 48;
+
+/**
+ * Arranque nominal de un grain, recortado para que no lea más allá del ataque
+ * siguiente (`maxStart`). Si el nominal ya está pasado el límite, el tramo se
+ * acabó y el grain no suena (Infinity): recortarlo lo repetiría en bucle.
+ */
+export function clampGrainStart(nominal: number, maxStart: number, boundary: number): number {
+  if (nominal >= boundary) return Infinity;
+  return nominal < maxStart ? nominal : maxStart;
+}
+
+/**
+ * Un tramo del motor de grains y su cadena de WSOLA: la aritmética que decide
+ * DÓNDE arranca cada grain, sin nada de la mezcla.
+ *
+ * Vive aquí y no dentro del kernel porque la usan dos sitios que tienen que
+ * dar el MISMO número, bit a bit: el kernel cuando calcula en línea (dentro de
+ * `process()`, el camino de respaldo) y el precálculo de `stretch-plan.ts`
+ * (fuera del hilo de audio). Una sola copia de las expresiones es lo que hace
+ * que la igualdad sea por construcción y no por cuidado: cualquier cambio de
+ * orden en una suma de coma flotante movería un empalme en uno de los dos.
+ *
+ * El tramo `k` empieza en el ataque `k` (o en el origen de grains del clip,
+ * con `k = -1`) y acaba en el ataque siguiente. Ver `readGrainPair` en
+ * `kernel-core.ts` para cómo se mezclan los grains.
+ *
+ * Cero alocaciones: el kernel tiene una instancia y la recarga.
+ */
+export class GrainChain {
+  /** Ataque (o origen) del tramo, en muestras de la fuente. */
+  src = 0;
+  /** Salida donde empieza el tramo, en muestras desde el origen de grains. */
+  out = 0;
+  /** Ataque siguiente (Infinity en el último tramo). */
+  boundary = 0;
+  /** Último arranque de grain que no lee más allá de `boundary`. */
+  maxStart = 0;
+
+  /**
+   * Origen, salida y límite del tramo `k` (-1 = antes del primer ataque). El
+   * límite es el ataque siguiente; el último tramo no tiene (lee hasta donde
+   * haya fuente, igual que el motor de antes: un clip cortado tiene que poder
+   * leer más allá de su ventana para sonar igual que entero).
+   */
+  load(
+    transients: Float64Array | null,
+    nT: number,
+    k: number,
+    srcBase: number,
+    step: number,
+    hop: number,
+    read: number,
+  ): void {
+    const segSrc = k < 0 ? srcBase : transients![k]!;
+    let next = k + 1;
+    if (k < 0 && transients) {
+      // Desde el tramo -1, el primer ataque DESPUÉS del origen.
+      let lo = 0;
+      let hi = nT;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (transients[mid]! > srcBase) hi = mid;
+        else lo = mid + 1;
+      }
+      next = lo;
+    }
+    const boundary = transients && next < nT ? transients[next]! : Infinity;
+    this.src = segSrc;
+    this.out = k < 0 ? 0 : (segSrc - srcBase) / step;
+    this.boundary = boundary;
+    this.maxStart = Math.max(segSrc, boundary - 2 * hop * read);
+  }
+
+  /** Arranque de un ancla de la cadena: el ataque (grain 0) o su nominal. */
+  anchor(j: number, hop: number, step: number, pastEnd: boolean): number {
+    if (j <= 0) return this.src;
+    return clampGrainStart(this.src + j * hop * step, this.maxStart, pastEnd ? Infinity : this.boundary);
+  }
+
+  /** Un eslabón de la cadena: el grain `j` a partir del arranque del `j-1`. */
+  link(
+    left: Float32Array,
+    right: Float32Array,
+    j: number,
+    prev: number,
+    hop: number,
+    step: number,
+    read: number,
+    tolerance: number,
+    pastEnd: boolean,
+  ): number {
+    if (j % GRAIN_ANCHOR === 0) return this.anchor(j, hop, step, pastEnd);
+    const nominal = clampGrainStart(this.src + j * hop * step, this.maxStart, pastEnd ? Infinity : this.boundary);
+    // Un grain que ya cae pasado el límite no suena (Infinity).
+    if (nominal === Infinity || prev === Infinity) return nominal;
+    return wsolaAlign(left, right, prev + hop * read, nominal, this.src, this.maxStart, tolerance, hop * read, read);
+  }
+
+  /**
+   * Primer grain del tramo que cae pasado su límite (y por tanto no suena en
+   * la cadena normal): el primer `j >= 1` con `src + j·hop·step >= boundary`.
+   * Infinity si el tramo no tiene límite. Evalúa la MISMA expresión que
+   * `anchor` y `link`, no una división: el redondeo tiene que coincidir.
+   */
+  firstSilent(hop: number, step: number): number {
+    if (this.boundary === Infinity) return Infinity;
+    const span = hop * step;
+    if (!(span > 0)) return Infinity;
+    let j = Math.max(1, Math.floor((this.boundary - this.src) / span) - 1);
+    while (j > 1 && this.src + (j - 1) * hop * step >= this.boundary) j--;
+    while (this.src + j * hop * step < this.boundary) j++;
+    return j;
+  }
 }
 
 function corr(

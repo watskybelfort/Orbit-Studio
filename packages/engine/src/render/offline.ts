@@ -7,6 +7,7 @@
 import { KernelCore, MAX_BLOCK } from '../kernel-core';
 import type { CompiledProject } from '../protocol';
 import type { SampleData } from '../dsp/voices';
+import { serveStretchRequests } from './stretch-plan';
 
 export interface RenderOptions {
   sampleRate?: number;
@@ -137,6 +138,11 @@ export function renderProject(
     }
   }
   core.handleMessage({ type: 'snapshot', project: isolate(project) });
+  // Los arranques de grain de los clips estirados, servidos antes del primer
+  // bloque: el render usa el MISMO plan que el vivo recibe del hilo de la UI.
+  // No es por velocidad (aquí da igual quién busque los empalmes) sino para
+  // que el golden —grabado con el cálculo en línea— vigile también el plan.
+  serveStretchRequests(core, (id) => core.stretchSource(id));
   core.handleMessage({ type: 'setLoop', start: 0, end: project.lengthBeats, enabled: false });
   core.handleMessage({ type: 'play', fromBeat: startBeat });
 

@@ -136,6 +136,18 @@
   el hilo de audio). `engine.ts` calcula los ataques en el hilo principal y los
   manda transferidos en `loadSample.transients`; el kernel solo los calcula si
   no vienen. El export pasa por el mismo `loadSample`, así que suena igual.
+- `render/stretch-plan.ts`: los **empalmes WSOLA se precalculan fuera del
+  hilo de audio**. La cadena de arranques de grain es una función pura del
+  índice de grain (`GrainChain`, en `stretch.ts`, la comparten kernel y
+  precálculo). Al poner un snapshot, el kernel calcula la clave de cada clip
+  estirado/transpuesto (sample, origen, `step`, `read`, hop…) y pide lo que le
+  falta por el puerto (`stretchRequest`); `engine.ts` lo calcula a trozos con
+  `StretchPlanner` y lo devuelve (`stretchPlan`). El render offline lo sirve en
+  el acto con `serveStretchRequests`, así que el golden vigila el plan. Sin
+  plan (aún no llegó, otro tempo, otro audio) el kernel busca en línea y suena
+  bit a bit igual (`test/stretch-plan-v1.test.ts`). Coste: ~22 KB por minuto
+  de clip, más el `AudioBuffer` decodificado que retiene `engine.ts` mientras
+  el sample siga en uso (lo mismo que ocupa ese sample en el worklet).
 - Afinar al tema (v3.19), todo offline y fuera del kernel: `analysis/pitch-yin.ts`
   (YIN/pYIN con decisión de voz), `analysis/harmony.ts` (tonalidad y acorde por
   compás desde el MIDI de los patrones o desde el audio del beat),

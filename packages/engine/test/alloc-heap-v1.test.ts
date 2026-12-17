@@ -1,0 +1,188 @@
+/**
+ * Basura en el hilo de audio, medida con el perfilador de heap de V8.
+ *
+ * `audio-thread-alloc-v1.test.ts` cuenta vistas y cortes de `Float32Array`
+ * (parcheando el prototype) y `stretch-wsola-v1.test.ts` los constructores de
+ * typed arrays. Ninguno de los dos puede ver la basura que de verdad hacía
+ * saltar el GC del worklet (perfil por CDP: «(garbage collector)» de 150 a
+ * 190 ms en cada perfil de 12-15 s): los NÚMEROS. Un número con decimales que
+ * cruza una llamada que el JIT no inlina —como argumento o como valor de
+ * vuelta— se empaqueta en un HeapNumber nuevo. No hay `new`, no hay `[]`, no
+ * hay nada que una regla de lint o un parche de prototype pueda cazar, y con
+ * seis clips estirados eran ~13,7 MB/s (cuatro argumentos de `readGrainPair`
+ * por muestra y por clip).
+ *
+ * Aquí se mide de verdad: `HeapProfiler.startSampling` con los objetos que
+ * recoge el GC incluidos (si no, solo se verían los que sobreviven), y se
+ * suma lo que se asigna DENTRO de código del kernel (`kernel-core.ts` y
+ * `render/stretch*.ts`). Lo que asignan las voces y los efectos (`dsp/**`)
+ * se mide aparte en el informe, no aquí: es de otro módulo.
+ *
+ * El perfilador muestrea (de media un objeto cada `INTERVAL` bytes), así que
+ * el umbral es un presupuesto, no un cero: 1 KB por segundo de audio, cuando
+ * lo que se cazó eran de 18 KB/s a 13 700 KB/s. El último test comprueba que
+ * la medida muerde con un caso que asigna de verdad.
+ */
+
+import { Session } from 'node:inspector/promises';
+import { describe, expect, it } from 'vitest';
+import { applyCommand, createEmptyProject } from '@orbit/core';
+import { compileProject } from '../src/compile';
+import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
+import type { CompiledProject } from '../src/protocol';
+import { stretchTransients } from '../src/render/stretch';
+import { serveStretchRequests } from '../src/render/stretch-plan';
+
+const SR = 48000;
+const SRC_SR = 44100;
+const INTERVAL = 64;
+/** Archivos cuya asignación cuenta como «del kernel». */
+const KERNEL_FILES = /(kernel-core|render\/stretch(-plan)?)\.ts/;
+
+interface ProfileNode {
+  callFrame: { functionName: string; url: string };
+  selfSize: number;
+  children: ProfileNode[];
+}
+
+/** KB asignados por segundo de audio dentro de código del kernel, y dónde. */
+async function kernelAllocations(core: KernelCore, blocks: number): Promise<{ kbPerSec: number; where: string[] }> {
+  const l = new Float32Array(MAX_BLOCK);
+  const r = new Float32Array(MAX_BLOCK);
+  // Calentamiento: que el JIT optimice antes de medir (en el worklet, el
+  // régimen que importa es el estable).
+  for (let b = 0; b < 1500; b++) core.process(l, r, MAX_BLOCK);
+  const session = new Session();
+  session.connect();
+  try {
+    await session.post('HeapProfiler.enable');
+    await session.post('HeapProfiler.startSampling', {
+      samplingInterval: INTERVAL,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    } as Parameters<Session['post']>[1]);
+    for (let b = 0; b < blocks; b++) core.process(l, r, MAX_BLOCK);
+    const { profile } = (await session.post('HeapProfiler.stopSampling')) as { profile: { head: ProfileNode } };
+    let bytes = 0;
+    const where = new Map<string, number>();
+    const walk = (n: ProfileNode): void => {
+      if (n.selfSize > 0 && KERNEL_FILES.test(n.callFrame.url.replace(/\\/g, '/'))) {
+        bytes += n.selfSize;
+        const name = n.callFrame.functionName || '(anónima)';
+        where.set(name, (where.get(name) ?? 0) + n.selfSize);
+      }
+      for (const c of n.children) walk(c);
+    };
+    walk(profile.head);
+    const seconds = (blocks * MAX_BLOCK) / SR;
+    return {
+      kbPerSec: bytes / 1024 / seconds,
+      where: [...where].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${(v / 1024 / seconds).toFixed(1)} KB/s`),
+    };
+  } finally {
+    await session.post('HeapProfiler.disable').catch(() => undefined);
+    session.disconnect();
+  }
+}
+
+function loop(): { left: Float32Array; right: Float32Array } {
+  const n = Math.round((8 * 60 * SRC_SR) / 128);
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = 0.1 * Math.sin((2 * Math.PI * 220 * i) / SRC_SR);
+    left[i] = v;
+    right[i] = v * 0.9;
+  }
+  for (let b = 0; b < 8; b++) {
+    const at = Math.round((b * 60 * SRC_SR) / 128);
+    for (let i = 0; i < 4000; i++) {
+      const v = 0.5 * Math.exp(-i / 800) * Math.sin(i / 20);
+      left[at + i] = left[at + i]! + v;
+      right[at + i] = right[at + i]! + v;
+    }
+  }
+  return { left, right };
+}
+
+/** Seis pistas con clips estirados a 141 y +2 st, como el proyecto perfilado en vivo. */
+function stretchedProject(): CompiledProject {
+  const p = createEmptyProject('Basura');
+  p.tempo = 141;
+  const tracks = Object.values(p.playlistTracks).filter((t) => t.arrangementId === p.activeArrangementId);
+  const src = loop();
+  applyCommand(p, {
+    type: 'registerSample',
+    sample: { id: 's', name: 's', path: 'qa:s', hash: 's', duration: src.left.length / SRC_SR },
+  });
+  const clips = [];
+  for (let c = 0; c < 6; c++) {
+    for (let at = 0; at < 64; at += 8) {
+      clips.push({
+        id: `c${c}-${at}`,
+        kind: 'audio' as const,
+        playlistTrackId: tracks[c % tracks.length]!.id,
+        start: at,
+        length: 8,
+        muted: false,
+        sampleId: 's',
+        audioStretch: true,
+        audioPitch: 2,
+      });
+    }
+  }
+  applyCommand(p, { type: 'addClips', clips });
+  return compileProject(p, { mode: 'song' });
+}
+
+function coreWith(project: CompiledProject, plan: boolean): KernelCore {
+  const core = new KernelCore(SR);
+  const src = loop();
+  const transients = stretchTransients(src.left, src.right, SRC_SR);
+  core.handleMessage({ type: 'loadSample', sampleId: 's', left: src.left, right: src.right, sampleRate: SRC_SR, transients });
+  core.handleMessage({ type: 'snapshot', project });
+  if (plan) serveStretchRequests(core, (id) => core.stretchSource(id));
+  else core.takeStretchRequest();
+  core.handleMessage({ type: 'play', fromBeat: 0 });
+  return core;
+}
+
+describe('basura en process(): HeapNumbers e iteradores que el GC del worklet tenía que recoger', () => {
+  it('seis clips estirados y transpuestos, con su plan: < 1 KB/s (antes 13 700 KB/s)', async () => {
+    const core = coreWith(stretchedProject(), true);
+    expect(core.stretchPlannedClips).toBeGreaterThan(0);
+    const res = await kernelAllocations(core, 3000);
+    core.dispose();
+    expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(1);
+  }, 30_000);
+
+  it('automatización, loop que envuelve y transporte en marcha: < 1 KB/s (antes ~50 KB/s)', async () => {
+    const p = stretchedProject();
+    // Sin clips: solo el transporte, el disparo de eventos (`triggerRange`,
+    // que recibía tres números por bloque) y dos curvas de automatización
+    // (`applyAutomation`, que creaba un iterador por bloque).
+    p.audioClips = [];
+    p.automation = [
+      { startBeat: 0, step: 1 / 32, values: Array.from({ length: 512 }, (_, i) => 0.5 + 0.4 * Math.sin(i / 9)), target: { scope: 'mixer', trackIndex: 1, key: 'volume' } },
+      { startBeat: 0, step: 1 / 32, values: Array.from({ length: 512 }, (_, i) => Math.sin(i / 13)), target: { scope: 'mixer', trackIndex: 1, key: 'pan' } },
+    ];
+    const core = new KernelCore(SR);
+    core.handleMessage({ type: 'snapshot', project: p });
+    core.handleMessage({ type: 'setLoop', start: 0.5, end: 3.25, enabled: true });
+    core.handleMessage({ type: 'play', fromBeat: 0.5 });
+    const res = await kernelAllocations(core, 3000);
+    core.dispose();
+    expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(1);
+  }, 30_000);
+
+  it('y la medida muerde: el respaldo en línea del stretch sí asigna (el plan es lo que lo evita)', async () => {
+    // Sin plan, cada empalme WSOLA cruza `GrainChain.link` con números con
+    // decimales: unos 30 KB/s. Es el régimen de los primeros instantes, hasta
+    // que el plan llega del hilo de la UI; aquí sirve de control de que el
+    // perfilador ve la basura del kernel.
+    const core = coreWith(stretchedProject(), false);
+    const res = await kernelAllocations(core, 3000);
+    core.dispose();
+    expect(res.kbPerSec).toBeGreaterThan(5);
+  }, 30_000);
+});

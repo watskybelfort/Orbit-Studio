@@ -15,6 +15,7 @@ import {
   type ToKernel,
 } from './protocol';
 import { stretchTransients } from './render/stretch';
+import { StretchPlanner, type StretchSource } from './render/stretch-plan';
 // Vite empaqueta el worklet como worker aparte y nos da su URL.
 import workletUrl from './worklet/kernel.worklet?worker&url';
 
@@ -64,6 +65,19 @@ export class AudioEngine {
   private sampleDigests = new Map<string, string>();
   private sampleLoads = new Map<string, SampleLoad>();
   private sampleLoadEpoch = 0;
+  /**
+   * El audio de cada sample tal como lo tiene el kernel (mismas muestras,
+   * mismos ataques), para calcular aquí los planes de time-stretch
+   * (`render/stretch-plan.ts`) en vez de que el kernel busque cada empalme
+   * WSOLA dentro de `process()`. Son las vistas del `AudioBuffer`
+   * decodificado, no una copia más: lo que cuesta es retenerlo (lo mismo que
+   * ocupa el sample en el worklet). Se suelta con `keepOnlySamples`/`dispose`.
+   */
+  private stretchSources = new Map<string, StretchSource>();
+  private stretchPlanner = new StretchPlanner(
+    (id) => this.stretchSources.get(id),
+    (plan) => this.send({ type: 'stretchPlan', plan }),
+  );
   /**
    * Arranque en vuelo. `init()` tarda dos `await` en asignar `this.ctx`, así que
    * dos llamadas casi a la vez (el pointerdown que despierta el audio y el click
@@ -144,6 +158,10 @@ export class AudioEngine {
         // paquetes no pueden depender de que la UI llegue a repintar.
         if (msg.frame.inputCaptures) this.onInputCaptures?.(msg.frame.inputCaptures);
         this.onMeters?.(msg.frame);
+      } else if (msg.type === 'stretchRequest') {
+        // El kernel dice qué planes de stretch le faltan; se calculan a
+        // trozos en este hilo y vuelven por `stretchPlan`.
+        this.stretchPlanner.request(msg.items);
       }
     };
     node.connect(ctx.destination);
@@ -453,6 +471,7 @@ export class AudioEngine {
     // mensaje, y eso son unos 9 ms de un tema de 3 minutos robados al hilo de
     // audio justo cuando el usuario suelta un loop con la canción sonando.
     const transients = stretchTransients(left, right, decoded.sampleRate);
+    this.keepStretchSource(sampleId, decoded, transients.slice());
     this.send(
       { type: 'loadSample', sampleId, left, right, sampleRate: decoded.sampleRate, transients },
       [left.buffer, right.buffer, transients.buffer],
@@ -462,6 +481,22 @@ export class AudioEngine {
     if (digest !== null) this.sampleDigests.set(sampleId, digest);
     else this.sampleDigests.delete(sampleId);
     return { duration: decoded.duration };
+  }
+
+  /**
+   * Guarda lo que necesita el planificador de stretch para `sampleId`. Se
+   * llama ANTES de mandar el sample al kernel (los ataques llegan copiados:
+   * los originales viajan transferidos), y lo primero es olvidar lo calculado
+   * con el audio anterior de ese id: un plan suyo no puede llegar después.
+   */
+  private keepStretchSource(sampleId: string, decoded: AudioBuffer, transients: Float64Array): void {
+    this.stretchPlanner.forgetSample(sampleId);
+    this.stretchSources.set(sampleId, {
+      left: decoded.getChannelData(0),
+      right: decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : decoded.getChannelData(0),
+      rate: decoded.sampleRate,
+      transients,
+    });
   }
 
   /** Retira cargas pendientes al cambiar de proyecto; no corta voces ya enviadas. */
@@ -496,6 +531,11 @@ export class AudioEngine {
       if (!alive.has(id)) this.sampleDurations.delete(id);
     }
     for (const id of this.sampleDigests.keys()) if (!alive.has(id)) this.sampleDigests.delete(id);
+    for (const id of [...this.stretchSources.keys()]) {
+      if (alive.has(id)) continue;
+      this.stretchSources.delete(id);
+      this.stretchPlanner.forgetSample(id);
+    }
     for (const [id, request] of this.sampleLoads) {
       if (!alive.has(id)) { request.obsolete = true; this.sampleLoads.delete(id); }
     }
@@ -513,6 +553,8 @@ export class AudioEngine {
     this.loadedSamples.clear();
     this.sampleDurations.clear();
     this.sampleDigests.clear();
+    this.stretchSources.clear();
+    this.stretchPlanner.clear();
     this.pending = [];
   }
 }

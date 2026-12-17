@@ -8,6 +8,7 @@
 
 import { MAX_INPUT_CHANNELS, MAX_INPUT_ROUTES } from '@orbit/core';
 import type {
+  CompiledAudioClip,
   CompiledAutomationEvent,
   CompiledChannel,
   CompiledEffect,
@@ -25,12 +26,20 @@ import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
 import { Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
 import {
+  GRAIN_ANCHOR,
+  GrainChain,
   STRETCH_HOP_SEC,
   STRETCH_TAIL_SEC,
   STRETCH_TOLERANCE_SEC,
   stretchTransients,
-  wsolaAlign,
 } from './render/stretch';
+import {
+  PLAN_META,
+  stretchPlanKey,
+  type StretchPlanData,
+  type StretchPlanRequest,
+  type StretchSource,
+} from './render/stretch-plan';
 
 /**
  * Memoria del motor de grains por clip de audio, en un solo `Float64Array`
@@ -47,21 +56,76 @@ const GSL_SEG = 0;
 const GSL_G = 1;
 const GSL_A = 2;
 const GSL_B = 3;
-/**
- * Cada cuántos grains se re-ancla la cadena de WSOLA (~1 s a 22 ms): lo que
- * cuesta, como mucho, recalcularla tras un seek o en la segunda pieza de un
- * corte. Un ancla es un empalme sin alinear, como los de antes del WSOLA.
- */
-const GRAIN_ANCHOR = 48;
+// La cadena de WSOLA en sí (`GrainChain`, `GRAIN_ANCHOR`, `clampGrainStart`)
+// vive en `render/stretch.ts`: la comparte con el precálculo de
+// `render/stretch-plan.ts`, que tiene que dar los mismos números bit a bit.
 
 /**
- * Arranque nominal de un grain, recortado para que no lea más allá del ataque
- * siguiente (`maxStart`). Si el nominal ya está pasado el límite, el tramo se
- * acabó y el grain no suena (Infinity): recortarlo lo repetiría en bucle.
+ * Geometría de grains de un clip, la que sale de `clipGrainGeometry`: índices
+ * en un `Float64Array` de trabajo, para no devolver un objeto por clip y bloque.
  */
-function clampGrainStart(nominal: number, maxStart: number, boundary: number): number {
-  if (nominal >= boundary) return Infinity;
-  return nominal < maxStart ? nominal : maxStart;
+const GG_USE = 0; // 1 = el clip pasa por el motor de grains
+const GG_RATIO = 1;
+const GG_HOP = 2;
+const GG_SRC_BASE = 3;
+const GG_STEP = 4;
+const GG_READ = 5;
+const GG_GRAIN_OFFSET = 6;
+const GG_SIZE = 7;
+
+/**
+ * Plan de stretch tal como lo guarda el kernel: los arranques precalculados
+ * de un clip (`render/stretch-plan.ts`).
+ */
+interface BoundPlan {
+  key: string;
+  sampleId: string;
+  outFrom: number;
+  outTo: number;
+  meta: Float64Array;
+  starts: Float64Array;
+}
+
+/**
+ * Geometría de grains del clip: si pasa por el motor de grains y con qué
+ * avance. La usan `process()` (por bloque) y `bindStretchPlans` (al poner el
+ * snapshot, para la clave del plan): las mismas expresiones en un solo sitio,
+ * porque la clave tiene que coincidir con lo que lee `process()` bit a bit.
+ * Escribe en `out` (índices `GG_*`); cero alocaciones.
+ */
+function clipGrainGeometry(
+  clip: CompiledAudioClip,
+  data: SampleData,
+  clipSec: number,
+  sr: number,
+  out: Float64Array,
+): void {
+  const srcSec = clip.sourceLength ?? (data.left.length / data.rate - clip.offset);
+  // Una pieza pequeña conserva el modo del original aunque el corte deje
+  // menos de 10 ms. Los clips antiguos mantienen su umbral de siempre.
+  const minSpan = clip.sourceLength === undefined ? 0.01 : 0;
+  const doStretch = clip.stretch && srcSec > minSpan && clipSec > minSpan;
+  // Pitch-shift = resample + stretch inverso, con el MISMO motor de
+  // grains: `speed` es lo rápido que se lee DENTRO del grain (eso sube o
+  // baja el tono y de paso acortaría el clip) y `ratio` lo rápido que
+  // avanzan los arranques de grain (eso devuelve la duración a su sitio).
+  // Separando las dos velocidades el tono y el tiempo dejan de ir atados.
+  const semitones = clip.pitch ?? 0;
+  const speed = semitones === 0 ? 1 : Math.pow(2, semitones / 12);
+  // Avance de la fuente por sample de salida: con stretch, el que haga
+  // falta para llenar el clip; sin él, tiempo natural (1).
+  const ratio = doStretch ? srcSec / clipSec : 1;
+  const natRate = data.rate / sr;
+  const grainOffset = clip.grainOffset ?? 0;
+  out[GG_USE] = doStretch || speed !== 1 ? 1 : 0;
+  out[GG_RATIO] = ratio;
+  out[GG_HOP] = Math.max(64, Math.round(STRETCH_HOP_SEC * sr)); // medio grain ~22 ms
+  out[GG_SRC_BASE] = (clip.offset - grainOffset) * data.rate;
+  // Grains, en muestras de la FUENTE: cuánto avanza el arranque por
+  // muestra de salida (`step`) y cuánto se lee dentro del grain (`read`).
+  out[GG_STEP] = ratio * natRate;
+  out[GG_READ] = speed * natRate;
+  out[GG_GRAIN_OFFSET] = grainOffset;
 }
 
 export const MAX_BLOCK = 128;
@@ -272,13 +336,41 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /** Salida de `readGrainPair` (dos números, sin alocar un objeto). */
   private grainL = 0;
   private grainR = 0;
-  /** Tramo cargado por `loadGrainSegment` y arranques de `grainStarts`. */
-  private segSrc = 0;
-  private segOut = 0;
-  private segBoundary = 0;
-  private segMaxStart = 0;
+  /** Tramo cargado (`GrainChain.load`) y arranques de `grainStarts`. */
+  private chain = new GrainChain();
   private startA = 0;
   private startB = 0;
+  /**
+   * Geometría del clip que se está leyendo, puesta por `process()` antes de
+   * llamar a `readGrainPair`. Va en campos y no en argumentos A PROPÓSITO: un
+   * número con decimales que cruza una llamada no inlinada se empaqueta en un
+   * HeapNumber nuevo, y `readGrainPair` se llama por muestra y por clip.
+   * Medido con el perfilador de heap: 4 argumentos así eran ~13,7 MB/s de
+   * basura con seis clips estirados (ver `test/alloc-grains-v1.test.ts`).
+   */
+  private gTOut = 0.5;
+  private gStep = 0.5;
+  private gRead = 0.5;
+  private gSrcBase = 0.5;
+  private gHop = 0;
+  private gTolerance = 0;
+  private gLastIdx = 0;
+  /** Plan precalculado del clip que se está leyendo (null = cálculo en línea). */
+  private gPlan: BoundPlan | null = null;
+  /** Trabajo de `clipGrainGeometry` (índices `GG_*`). */
+  private grainGeom = new Float64Array(GG_SIZE);
+  /**
+   * Planes de stretch recibidos (`stretchPlan`), por clave, y el de cada clip
+   * del proyecto puesto (o null). Los resuelve `bindStretchPlans` entre
+   * bloques; `process()` solo lee `clipPlans[ci]`.
+   */
+  private stretchPlans = new Map<string, BoundPlan>();
+  private clipPlans: (BoundPlan | null)[] = [];
+  private clipPlanKeys: (string | null)[] = [];
+  /** Lo que falta pedir al hilo de la UI (lo recoge `takeStretchRequest`). */
+  private stretchOutbox: StretchPlanRequest[] | null = null;
+  /** Firma de la última petición, para no repetirla en cada snapshot. */
+  private stretchAsked = '';
   /** Índices de tramo actuales en los mapas de tempo/compás (avanzan solos). */
   private tempoIdx = 0;
   private meterIdx = 0;
@@ -436,6 +528,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private peaks = new Float32Array(1);
   /** Sum-of-squares por pista ((l²+r²)/2 acumulado) para el RMS del frame. */
   private trackSumSq = new Float32Array(1);
+  /** Los dos arrays que reutiliza `meterFrame(cpu, true)` (el worklet). */
+  private meterPeaksOut = new Float32Array(0);
+  private meterRmsOut = new Float32Array(0);
   private masterSumSq: [number, number] = [0, 0];
   private meterSamples = 0;
   /** Orbit Scope: anillo con los últimos samples de la pista tapeada (mono). */
@@ -737,6 +832,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // no, el aplazamiento de la versión ANTERIOR (una voz que aún sonaba)
         // borraría la que se acaba de cargar en cuanto esa voz muriese.
         this.unpend(msg.sampleId);
+        // Los planes de stretch del audio anterior con este id ya no valen, y
+        // los clips que esperaban este sample ya pueden pedir el suyo.
+        this.dropStretchPlans(msg.sampleId);
+        this.bindStretchPlans();
+        break;
+      case 'stretchPlan':
+        this.acceptStretchPlan(msg.plan);
         break;
       case 'collectSamples':
         this.collectSamples(msg.keep);
@@ -902,13 +1004,174 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.clipStartSecs[i] = this.secondsAtBeatRuntime(clip.start);
       this.clipEndSecs[i] = this.secondsAtBeatRuntime(clip.start + clip.length);
     }
+    this.bindStretchPlans();
+  }
+
+  // ── Planes de stretch (render/stretch-plan.ts) ───────────────────────────
+  //
+  // Todo esto corre entre bloques: al poner un snapshot (que puede ser dentro
+  // de `process()` cuando entra uno en cola, igual que el resto de
+  // `setSnapshot`), al cargar un sample y al llegar un plan. Construye claves
+  // de texto y arrays: alocar aquí es lo que permite no hacerlo por muestra.
+
+  /**
+   * Resuelve el plan de cada clip del proyecto puesto y apunta en el buzón
+   * los que faltan. La clave sale de `clipGrainGeometry` con los mismos
+   * segundos de clip que usará `process()`: si el tempo cambia, la clave
+   * cambia y el plan viejo deja de aplicarse solo (hasta que llegue el nuevo,
+   * el clip se calcula en línea, que suena igual).
+   */
+  private bindStretchPlans(): void {
+    const p = this.project;
+    const n = p ? p.audioClips.length : 0;
+    this.clipPlans.length = n;
+    this.clipPlanKeys.length = n;
+    const wanted = new Map<string, StretchPlanRequest>();
+    const used = new Set<string>();
+    const geom = this.grainGeom;
+    const tail = Math.max(1, Math.round(STRETCH_TAIL_SEC * this.sr));
+    for (let i = 0; i < n; i++) {
+      this.clipPlans[i] = null;
+      this.clipPlanKeys[i] = null;
+      const clip = p!.audioClips[i]!;
+      const data = this.samples.get(clip.sampleId);
+      if (!data) continue;
+      const clipSec = this.clipEndSecs[i]! - this.clipStartSecs[i]!;
+      clipGrainGeometry(clip, data, clipSec, this.sr, geom);
+      if (geom[GG_USE] !== 1) continue;
+      const transients = this.sampleTransients.get(clip.sampleId) ?? null;
+      const frames = Math.min(data.left.length, data.right.length);
+      const nT = transients ? transients.length : 0;
+      const hop = geom[GG_HOP]!;
+      const tolerance = Math.max(8, Math.round(STRETCH_TOLERANCE_SEC * data.rate));
+      const key = stretchPlanKey(
+        clip.sampleId, frames, nT, geom[GG_SRC_BASE]!, geom[GG_STEP]!, geom[GG_READ]!, hop, tolerance, tail,
+      );
+      // La ventana de salida del clip: `tOut` va de `grainOffset / ratio`
+      // segundos a eso más la duración del clip (ver el bucle de `process`).
+      const lead = (geom[GG_GRAIN_OFFSET]! / geom[GG_RATIO]!) * this.sr;
+      const outFrom = lead - 2 * hop;
+      const outTo = lead + clipSec * this.sr + 2 * hop;
+      this.clipPlanKeys[i] = key;
+      used.add(key);
+      const have = this.stretchPlans.get(key);
+      if (have && have.outFrom <= outFrom && have.outTo >= outTo) {
+        this.clipPlans[i] = have;
+        continue;
+      }
+      // Sin plan, o con uno que no llega a esta ventana (un corte que alarga
+      // el clip): se pide la unión, y mientras tanto lo que haya sirve.
+      if (have) this.clipPlans[i] = have;
+      const prev = wanted.get(key);
+      if (prev) {
+        prev.outFrom = Math.min(prev.outFrom, outFrom);
+        prev.outTo = Math.max(prev.outTo, outTo);
+      } else {
+        wanted.set(key, {
+          key,
+          sampleId: clip.sampleId,
+          frames,
+          transientCount: nT,
+          srcBase: geom[GG_SRC_BASE]!,
+          step: geom[GG_STEP]!,
+          read: geom[GG_READ]!,
+          hop,
+          tolerance,
+          tail,
+          outFrom: have ? Math.min(have.outFrom, outFrom) : outFrom,
+          outTo: have ? Math.max(have.outTo, outTo) : outTo,
+        });
+      }
+    }
+    // Lo que ningún clip usa se suelta: el hilo de la UI guarda su copia y
+    // la reenvía sin recalcular si vuelve a hacer falta.
+    for (const key of this.stretchPlans.keys()) if (!used.has(key)) this.stretchPlans.delete(key);
+    const items = [...wanted.values()];
+    const sig = items.map((r) => `${r.key}@${r.outFrom}:${r.outTo}`).join('\n');
+    if (sig === this.stretchAsked) return;
+    this.stretchAsked = sig;
+    this.stretchOutbox = items.length > 0 ? items : null;
+  }
+
+  /** Un plan llega del hilo de la UI: se guarda si casa con el audio cargado. */
+  private acceptStretchPlan(plan: StretchPlanData): void {
+    const data = this.samples.get(plan.sampleId);
+    const transients = this.sampleTransients.get(plan.sampleId);
+    if (!data || Math.min(data.left.length, data.right.length) !== plan.frames) return;
+    if ((transients ? transients.length : 0) !== plan.transientCount) return;
+    if (!this.clipPlanKeys.includes(plan.key)) return;
+    const bound: BoundPlan = {
+      key: plan.key,
+      sampleId: plan.sampleId,
+      outFrom: plan.outFrom,
+      outTo: plan.outTo,
+      meta: plan.meta,
+      starts: plan.starts,
+    };
+    this.stretchPlans.set(plan.key, bound);
+    for (let i = 0; i < this.clipPlanKeys.length; i++) {
+      if (this.clipPlanKeys[i] === plan.key) this.clipPlans[i] = bound;
+    }
+    // Lo pedido ya llegó: la próxima vez que falte algo hay que volver a pedirlo.
+    this.stretchAsked = '';
+  }
+
+  /** Olvida los planes calculados con el audio de `sampleId`. */
+  private dropStretchPlans(sampleId: string): void {
+    for (const [key, plan] of this.stretchPlans) if (plan.sampleId === sampleId) this.stretchPlans.delete(key);
+    for (let i = 0; i < this.clipPlans.length; i++) {
+      if (this.clipPlans[i]?.sampleId === sampleId) this.clipPlans[i] = null;
+    }
+    this.stretchAsked = '';
+  }
+
+  /**
+   * Las peticiones de plan pendientes, o null. Lo llama quien tenga el
+   * puerto (el worklet, al acabar cada mensaje y cuando un snapshot en cola
+   * entra en `process()`) o quien sirva los planes en el acto
+   * (`serveStretchRequests`). Vacía el buzón.
+   */
+  takeStretchRequest(): StretchPlanRequest[] | null {
+    const out = this.stretchOutbox;
+    this.stretchOutbox = null;
+    return out;
+  }
+
+  /** ¿Hay peticiones de plan en el buzón? (sin alocar: el worklet lo mira tras `process()`). */
+  get stretchRequestPending(): boolean {
+    return this.stretchOutbox !== null;
+  }
+
+  /**
+   * El audio y los ataques con los que el kernel estira `sampleId`, para
+   * servir planes en el mismo hilo (render offline). En vivo el hilo de la UI
+   * tiene su propia copia: esto no cruza el puerto.
+   */
+  stretchSource(sampleId: string): StretchSource | undefined {
+    const data = this.samples.get(sampleId);
+    if (!data) return undefined;
+    return {
+      left: data.left,
+      right: data.right,
+      rate: data.rate,
+      transients: this.sampleTransients.get(sampleId) ?? new Float64Array(0),
+    };
+  }
+
+  /** ¿Cuántos clips del proyecto puesto leen de un plan? (tests y banco) */
+  get stretchPlannedClips(): number {
+    let n = 0;
+    for (let i = 0; i < this.clipPlans.length; i++) if (this.clipPlans[i]) n++;
+    return n;
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
 
   /**
    * Una muestra estéreo del motor de grains para el clip `ci`, en el instante
-   * de salida `tOut` (muestras desde el origen de grains del clip). Deja el
-   * resultado en `grainL`/`grainR`.
+   * de salida `gTOut` (muestras desde el origen de grains del clip). Deja el
+   * resultado en `grainL`/`grainR`. La geometría del clip (`gStep`, `gRead`,
+   * `gSrcBase`, `gHop`, `gTolerance`, `gLastIdx`, `gPlan`) la pone `process()`
+   * en campos antes de llamar: ver por qué en su declaración.
    *
    * La salida se parte en TRAMOS, uno por ataque del sample: el tramo k
    * empieza en la salida donde le toca sonar a su ataque (`(T[k] - srcBase) /
@@ -924,27 +1187,25 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * la cadena de WSOLA desde su ancla y sale lo mismo), igual que tras un seek
    * o en bloques de cualquier tamaño. La cadena se re-ancla cada
    * `GRAIN_ANCHOR` grains para que recalcularla tras un salto cueste, como
-   * mucho, ~1 s de grains.
+   * mucho, ~1 s de grains. Y por eso mismo se puede precalcular fuera del
+   * hilo de audio (`render/stretch-plan.ts`): con plan, `grainStarts` lee los
+   * arranques en vez de buscarlos.
    *
    * Cero alocaciones: la llama `process()` por muestra.
    */
-  private readGrainPair(
-    ci: number,
-    data: SampleData,
-    transients: Float64Array | null,
-    tOut: number,
-    hop: number,
-    step: number,
-    read: number,
-    srcBase: number,
-    lastIdx: number,
-  ): void {
+  private readGrainPair(ci: number, data: SampleData, transients: Float64Array | null): void {
     const st = this.grainState;
     const o = ci * GRAIN_STRIDE;
     const left = data.left;
     const right = data.right;
     const nT = transients ? transients.length : 0;
-    const tolerance = Math.max(8, Math.round(STRETCH_TOLERANCE_SEC * data.rate));
+    const tOut = this.gTOut;
+    const hop = this.gHop;
+    const step = this.gStep;
+    const read = this.gRead;
+    const srcBase = this.gSrcBase;
+    const lastIdx = this.gLastIdx;
+    const chain = this.chain;
 
     // ── Tramo: el último ataque cuya salida ya llegó ──
     let k = -1;
@@ -975,13 +1236,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
     }
 
     // ── El tramo en curso ──
-    this.loadGrainSegment(transients, nT, k, srcBase, step, hop, read);
-    const segSrc = this.segSrc;
-    const boundary = this.segBoundary;
-    const u = tOut - this.segOut;
+    chain.load(transients, nT, k, srcBase, step, hop, read);
+    const segSrc = chain.src;
+    const boundary = chain.boundary;
+    const u = tOut - chain.out;
     const g = Math.floor(u / hop);
     const inGrain = u - g * hop;
-    this.grainStarts(o + GS_CUR, data, k, g, hop, step, read, tolerance, false);
+    this.grainStarts(o + GS_CUR, data, k, g, false);
     const startA = this.startA;
     const startB = this.startB;
 
@@ -1011,11 +1272,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
     if (k >= 0 && u < tail) {
       const fade = 1 - u / tail;
       const prev = k - 1 >= 0 && transients![k - 1]! > srcBase ? k - 1 : -1;
-      this.loadGrainSegment(transients, nT, prev, srcBase, step, hop, read);
-      const pu = tOut - this.segOut;
+      chain.load(transients, nT, prev, srcBase, step, hop, read);
+      const pu = tOut - chain.out;
       const pg = Math.floor(pu / hop);
       const pin = pu - pg * hop;
-      this.grainStarts(o + GS_TAIL, data, prev, pg, hop, step, read, tolerance, true);
+      this.grainStarts(o + GS_TAIL, data, prev, pg, true);
       const pw = pg <= 0 ? 1 : pin / hop;
       const pA = this.startA + pin * read;
       const iA = Math.floor(pA);
@@ -1040,69 +1301,68 @@ export class KernelCore {  private project: CompiledProject | null = null;
   }
 
   /**
-   * Origen, salida y límite del tramo `k` (-1 = antes del primer ataque) en
-   * `segSrc`/`segOut`/`segBoundary`/`segMaxStart`. El límite es el ataque
-   * siguiente; el último tramo no tiene (lee hasta donde haya fuente, igual
-   * que el motor de antes: un clip cortado tiene que poder leer más allá de su
-   * ventana para sonar igual que entero).
-   */
-  private loadGrainSegment(
-    transients: Float64Array | null,
-    nT: number,
-    k: number,
-    srcBase: number,
-    step: number,
-    hop: number,
-    read: number,
-  ): void {
-    const segSrc = k < 0 ? srcBase : transients![k]!;
-    let next = k + 1;
-    if (k < 0 && transients) {
-      // Desde el tramo -1, el primer ataque DESPUÉS del origen.
-      let lo = 0;
-      let hi = nT;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (transients[mid]! > srcBase) hi = mid;
-        else lo = mid + 1;
-      }
-      next = lo;
-    }
-    const boundary = transients && next < nT ? transients[next]! : Infinity;
-    this.segSrc = segSrc;
-    this.segOut = k < 0 ? 0 : (segSrc - srcBase) / step;
-    this.segBoundary = boundary;
-    this.segMaxStart = Math.max(segSrc, boundary - 2 * hop * read);
-  }
-
-  /**
-   * Arranques en la fuente de los grains `g` y `g-1` del tramo cargado, en
-   * `startA`/`startB`. Definición (pura): el grain 0 del tramo arranca en su
-   * ataque; cada `GRAIN_ANCHOR` grains hay un ancla en su posición nominal; y
-   * cualquier otro sale de WSOLA contra la continuación del anterior. `slot`
-   * es la memoria (tramo, grain, arranques) que evita recalcular la cadena
-   * en el caso normal, que es avanzar un grain cada 22 ms.
+   * Arranques en la fuente de los grains `g` y `g-1` del tramo cargado en
+   * `chain`, en `startA`/`startB`. Definición (pura): el grain 0 del tramo
+   * arranca en su ataque; cada `GRAIN_ANCHOR` grains hay un ancla en su
+   * posición nominal; y cualquier otro sale de WSOLA contra la continuación
+   * del anterior. `slot` es la memoria (tramo, grain, arranques) que evita
+   * recalcular la cadena en el caso normal, que es avanzar un grain cada 22 ms.
+   *
+   * Orden: la memoria; luego el plan precalculado del clip (`gPlan`), si
+   * cubre `g` y `g-1`; y si no, la cadena en línea, que es el respaldo y da
+   * exactamente lo mismo (es la misma `GrainChain`).
    *
    * `pastEnd`: para la cola, un grain pasado el límite se queda en el último
    * arranque posible en vez de callarse.
    */
-  private grainStarts(
-    slot: number,
-    data: SampleData,
-    k: number,
-    g: number,
-    hop: number,
-    step: number,
-    read: number,
-    tolerance: number,
-    pastEnd: boolean,
-  ): void {
+  private grainStarts(slot: number, data: SampleData, k: number, g: number, pastEnd: boolean): void {
     const st = this.grainState;
     if (st[slot + GSL_SEG] === k && st[slot + GSL_G] === g) {
       this.startA = st[slot + GSL_A]!;
       this.startB = st[slot + GSL_B]!;
       return;
     }
+    const chain = this.chain;
+    if (g <= 0) {
+      // El primer grain del tramo (o antes): los dos arranques son el ataque.
+      // Es lo que da la cadena (`anchor(0)`), sin llamar a nada.
+      st[slot + GSL_SEG] = k;
+      st[slot + GSL_G] = g;
+      st[slot + GSL_A] = chain.src;
+      st[slot + GSL_B] = chain.src;
+      this.startA = chain.src;
+      this.startB = chain.src;
+      return;
+    }
+    const plan = this.gPlan;
+    if (plan !== null) {
+      const m = (k + 1) * PLAN_META;
+      const meta = plan.meta;
+      if (m + PLAN_META <= meta.length) {
+        const gLo = meta[m + 1]!;
+        if (g - 1 >= gLo && g <= meta[m + 2]!) {
+          // El plan guarda la cadena de la cola («pastEnd»); la normal es la
+          // misma hasta `gSilent` e Infinity (grain callado) desde ahí.
+          const silent = pastEnd ? Infinity : meta[m + 3]!;
+          const at = meta[m]! - gLo;
+          const startB = g - 1 >= silent ? Infinity : plan.starts[at + g - 1]!;
+          const startA = g >= silent ? Infinity : plan.starts[at + g]!;
+          st[slot + GSL_SEG] = k;
+          st[slot + GSL_G] = g;
+          st[slot + GSL_A] = startA;
+          st[slot + GSL_B] = startB;
+          this.startA = startA;
+          this.startB = startB;
+          return;
+        }
+      }
+    }
+    const left = data.left;
+    const right = data.right;
+    const hop = this.gHop;
+    const step = this.gStep;
+    const read = this.gRead;
+    const tolerance = this.gTolerance;
     let prev: number;
     let from: number;
     if (st[slot + GSL_SEG] === k && st[slot + GSL_G] === g - 1) {
@@ -1112,58 +1372,20 @@ export class KernelCore {  private project: CompiledProject | null = null;
       // Sin memoria útil (salto, corte, primera muestra): la cadena desde
       // el ancla de g-1. Como mucho GRAIN_ANCHOR búsquedas, una vez.
       const anchorB = g - 1 >= 0 ? Math.floor((g - 1) / GRAIN_ANCHOR) * GRAIN_ANCHOR : 0;
-      prev = this.anchorStart(anchorB, hop, step, pastEnd);
+      prev = chain.anchor(anchorB, hop, step, pastEnd);
       for (let j = anchorB + 1; j < g; j++) {
-        prev = this.chainStep(data, j, prev, hop, step, read, tolerance, pastEnd);
+        prev = chain.link(left, right, j, prev, hop, step, read, tolerance, pastEnd);
       }
       from = g;
     }
-    const startB = g > 0 ? prev : this.segSrc;
-    const startA = g <= 0 ? this.segSrc : this.chainStep(data, from, prev, hop, step, read, tolerance, pastEnd);
+    const startB = g > 0 ? prev : chain.src;
+    const startA = g <= 0 ? chain.src : chain.link(left, right, from, prev, hop, step, read, tolerance, pastEnd);
     st[slot + GSL_SEG] = k;
     st[slot + GSL_G] = g;
     st[slot + GSL_A] = startA;
     st[slot + GSL_B] = startB;
     this.startA = startA;
     this.startB = startB;
-  }
-
-  /** Arranque de un ancla de la cadena: el ataque (grain 0) o su nominal. */
-  private anchorStart(j: number, hop: number, step: number, pastEnd: boolean): number {
-    if (j <= 0) return this.segSrc;
-    return clampGrainStart(this.segSrc + j * hop * step, this.segMaxStart, pastEnd ? Infinity : this.segBoundary);
-  }
-
-  /** Un eslabón de la cadena: el grain `j` a partir del arranque del `j-1`. */
-  private chainStep(
-    data: SampleData,
-    j: number,
-    prev: number,
-    hop: number,
-    step: number,
-    read: number,
-    tolerance: number,
-    pastEnd: boolean,
-  ): number {
-    if (j % GRAIN_ANCHOR === 0) return this.anchorStart(j, hop, step, pastEnd);
-    const nominal = clampGrainStart(
-      this.segSrc + j * hop * step,
-      this.segMaxStart,
-      pastEnd ? Infinity : this.segBoundary,
-    );
-    // Un grain que ya cae pasado el límite no suena (Infinity).
-    if (nominal === Infinity || prev === Infinity) return nominal;
-    return wsolaAlign(
-      data.left,
-      data.right,
-      prev + hop * read,
-      nominal,
-      this.segSrc,
-      this.segMaxStart,
-      tolerance,
-      hop * read,
-      read,
-    );
   }
 
   /* eslint-disable orbit/no-audio-thread-alloc -- lo llama solo `setSnapshot`: los tempos de los insert se recalculan al cambiar el proyecto. */
@@ -1337,11 +1559,26 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.eventCursor = lo;
   }
 
-  /** Dispara eventos en [fromBeat, toBeat); offsets relativos a sampleBase. */
+  /**
+   * Ventana de `triggerRange`: [trigFrom, trigTo) en beats y segundos por
+   * beat. Van en campos y no como argumentos porque `triggerRange` se llama en
+   * CADA bloque y no se inlina: tres números con decimales en la llamada eran
+   * tres HeapNumber nuevos por bloque (~47 bytes, ~18 KB/s de basura con el
+   * transporte parado de eventos; medido con el perfilador de heap, ver
+   * `test/alloc-heap-v1.test.ts`).
+   */
+  private trigFrom = 0.5;
+  private trigTo = 0.5;
+  private trigSpb = 0.5;
+
+  /** Dispara eventos en [trigFrom, trigTo); offsets relativos a sampleBase. */
   /* eslint-disable orbit/no-audio-thread-alloc -- dispara un RANGO de notas (cruce de loop o fin de arreglo): nace una voz por nota y una voz es un objeto nuevo. Es por evento, no por bloque. */
-  private triggerRange(fromBeat: number, toBeat: number, sampleBase: number, spb: number): void {
+  private triggerRange(sampleBase: number): void {
     const p = this.project;
     if (!p) return;
+    const fromBeat = this.trigFrom;
+    const toBeat = this.trigTo;
+    const spb = this.trigSpb;
     const events = p.events;
     while (this.eventCursor < events.length) {
       const ev = events[this.eventCursor]!;
@@ -1883,8 +2120,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const a = p.automation[i]!;
       const target = a.target;
       if (target.scope !== 'transport' || target.key !== 'tempo') continue;
-      const v = automationValueAt(a, beat);
-      if (v !== null) t = v;
+      AUTO_VALUE[1] = beat;
+      if (automationValueAt(a)) t = AUTO_VALUE[0]!;
     }
     return t > 0 ? t : 1;
   }
@@ -1899,9 +2136,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private applyAutomation(): void {
     const p = this.project;
     if (!p || !this.playing) return;
-    for (const a of p.automation) {
-      const value = automationValueAt(a, this.posBeats);
-      if (value === null) continue;
+    // Recorrido por índice: un `for…of` crea un iterador por bloque que el
+    // JIT no siempre elimina (medido: ~32 KB/s de basura sin una sola curva).
+    const list = p.automation;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i]!;
+      AUTO_VALUE[1] = this.posBeats;
+      if (!automationValueAt(a)) continue;
+      const value = AUTO_VALUE[0]!;
       const t = a.target;
       switch (t.scope) {
         case 'channelParam': {
@@ -1923,7 +2165,20 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         case 'mixer': {
           const track = p.mixer[t.trackIndex];
-          if (track) track[t.key] = value;
+          // Por nombre y no `track[t.key] = value`: la escritura con clave variable
+          // va por el camino genérico y empaqueta el número en un HeapNumber
+          // nuevo por curva y bloque (medido: ~12 KB/s por curva, ver
+          // `test/alloc-heap-v1.test.ts`). Por nombre, el campo se actualiza en su sitio.
+          if (track) {
+            switch (t.key) {
+              case 'volume': track.volume = value; break;
+              case 'pan': track.pan = value; break;
+              case 'stereoWidth': track.stereoWidth = value; break;
+              case 'eqLow': track.eqLow = value; break;
+              case 'eqMid': track.eqMid = value; break;
+              case 'eqHigh': track.eqHigh = value; break;
+            }
+          }
           break;
         }
         case 'effect': {
@@ -2065,7 +2320,20 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       case 'mixer': {
         const track = p.mixer[t.trackIndex];
-        if (track) track[t.key] = value;
+        // Por nombre y no `track[t.key] = value`: la escritura con clave variable
+        // va por el camino genérico y empaqueta el número en un HeapNumber
+        // nuevo por curva y bloque (medido: ~12 KB/s por curva, ver
+        // `test/alloc-heap-v1.test.ts`). Por nombre, el campo se actualiza en su sitio.
+        if (track) {
+          switch (t.key) {
+            case 'volume': track.volume = value; break;
+            case 'pan': track.pan = value; break;
+            case 'stereoWidth': track.stereoWidth = value; break;
+            case 'eqLow': track.eqLow = value; break;
+            case 'eqMid': track.eqMid = value; break;
+            case 'eqHigh': track.eqHigh = value; break;
+          }
+        }
         break;
       }
       case 'effect': {
@@ -2603,7 +2871,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
       if (this.loopEnabled && end > this.loopEnd && this.posBeats < this.loopEnd) {
         // El loop envuelve dentro de este bloque: dos segmentos.
         const wrapSamples = Math.round((this.loopEnd - this.posBeats) / spb);
-        this.triggerRange(this.posBeats, this.loopEnd, 0, spb);
+        this.trigFrom = this.posBeats;
+        this.trigTo = this.loopEnd;
+        this.trigSpb = spb;
+        this.triggerRange(0);
         // El pase termina aquí: lo que siguiera sonando se suelta EN el cierre.
         // Si no, nada lo suelta ya (el playhead vuelve atrás) y se acumula.
         this.releaseSequencedVoices();
@@ -2620,13 +2891,19 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // Se apunta DESPUÉS del snapshot en cola: `applyQueued` puede haber
         // movido `loopStart`, y lo que vale es de dónde se reanuda de verdad.
         wrapStartSec = this.secondsAtBeatRuntime(this.loopStart);
-        this.triggerRange(this.loopStart, this.loopStart + remainBeats, wrapSamples, spb);
+        this.trigFrom = this.loopStart;
+        this.trigTo = this.loopStart + remainBeats;
+        this.trigSpb = spb;
+        this.triggerRange(wrapSamples);
         this.posBeats = this.loopStart + remainBeats;
         wrapAt = Math.min(n, Math.max(0, wrapSamples));
         wrapBeat = this.loopStart;
         this.posSeconds = wrapStartSec + (n - wrapAt) / this.sr;
       } else {
-        this.triggerRange(this.posBeats, end, 0, spb);
+        this.trigFrom = this.posBeats;
+        this.trigTo = end;
+        this.trigSpb = spb;
+        this.triggerRange(0);
         this.posBeats = end;
         this.posSeconds += n / this.sr;
         if (!this.loopEnabled && this.posBeats >= p.lengthBeats) {
@@ -2775,37 +3052,31 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // y sonaba dos veces: un flam—. Ver `render/stretch.ts`. Sin stretch
         // ni pitch, lectura directa como siempre. Cero alocaciones en los dos
         // caminos: escalares y el estado preasignado de `grainState`.
+        //
+        // Los arranques de grain salen del plan precalculado del clip si lo
+        // hay (`render/stretch-plan.ts`, calculado fuera del hilo de audio);
+        // si no, de la búsqueda en línea. Los dos dan el mismo número.
         const clipStartSec = this.clipStartSecs[ci]!;
-        const srcSec = clip.sourceLength ?? (data.left.length / data.rate - clip.offset);
         const clipSec = this.clipEndSecs[ci]! - clipStartSec;
-        // Una pieza pequeña conserva el modo del original aunque el corte deje
-        // menos de 10 ms. Los clips antiguos mantienen su umbral de siempre.
-        const minSpan = clip.sourceLength === undefined ? 0.01 : 0;
-        const doStretch = clip.stretch && srcSec > minSpan && clipSec > minSpan;
-        // Pitch-shift = resample + stretch inverso, con el MISMO motor de
-        // grains: `speed` es lo rápido que se lee DENTRO del grain (eso sube o
-        // baja el tono y de paso acortaría el clip) y `ratio` lo rápido que
-        // avanzan los arranques de grain (eso devuelve la duración a su sitio).
-        // Separando las dos velocidades el tono y el tiempo dejan de ir atados.
-        const semitones = clip.pitch ?? 0;
-        const speed = semitones === 0 ? 1 : Math.pow(2, semitones / 12);
-        const useGrains = doStretch || speed !== 1;
-        // Avance de la fuente por sample de salida: con stretch, el que haga
-        // falta para llenar el clip; sin él, tiempo natural (1).
-        const ratio = doStretch ? srcSec / clipSec : 1;
-        const hop = Math.max(64, Math.round(STRETCH_HOP_SEC * this.sr)); // medio grain ~22 ms
+        const geom = this.grainGeom;
+        clipGrainGeometry(clip, data, clipSec, this.sr, geom);
+        const useGrains = geom[GG_USE] === 1;
+        const ratio = geom[GG_RATIO]!;
         const fadeIn = clip.fadeIn ?? 0;
         const fadeOut = clip.fadeOut ?? 0;
         const fadeOutFrom = clip.length - fadeOut;
-        const natRate = data.rate / this.sr;
-        const grainOffset = clip.grainOffset ?? 0;
-        const srcBase = (clip.offset - grainOffset) * data.rate;
+        const grainOffset = geom[GG_GRAIN_OFFSET]!;
         const lastIdx = data.left.length - 1;
-        // Grains, en muestras de la FUENTE: cuánto avanza el arranque por
-        // muestra de salida (`step`) y cuánto se lee dentro del grain (`read`).
-        const step = ratio * natRate;
-        const read = speed * natRate;
         const transients = useGrains ? this.sampleTransients.get(clip.sampleId) ?? null : null;
+        if (useGrains) {
+          this.gHop = geom[GG_HOP]!;
+          this.gSrcBase = geom[GG_SRC_BASE]!;
+          this.gStep = geom[GG_STEP]!;
+          this.gRead = geom[GG_READ]!;
+          this.gLastIdx = lastIdx;
+          this.gTolerance = Math.max(8, Math.round(STRETCH_TOLERANCE_SEC * data.rate));
+          this.gPlan = this.clipPlans[ci] ?? null;
+        }
 
         for (let i = 0; i < n; i++) {
           // Tras el salto, el sample `i` NO continúa al anterior en el timeline:
@@ -2825,8 +3096,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
           if (useGrains) {
             // El corte conserva la fase del par de grains original. Se expresa
             // en fuente para que un cambio posterior de tempo escale su tiempo.
-            const tOut = (elapsedSec + grainOffset / ratio) * this.sr;
-            this.readGrainPair(ci, data, transients, tOut, hop, step, read, srcBase, lastIdx);
+            this.gTOut = (elapsedSec + grainOffset / ratio) * this.sr;
+            this.readGrainPair(ci, data, transients);
             l = this.grainL;
             r = this.grainR;
           } else {
@@ -3302,14 +3573,37 @@ export class KernelCore {  private project: CompiledProject | null = null;
     }
   }
 
-  meterFrame(cpu = 0): MeterFrame {
-
+  /**
+   * El cuadro de medidores desde el anterior (y resetea los acumuladores).
+   *
+   * `reuse`: los arrays de picos y RMS son SIEMPRE los mismos dos, que se
+   * sobrescriben. Es lo que hace el worklet, que lo manda por el puerto en el
+   * acto: `postMessage` copia (clon estructurado) al llamarlo, así que el
+   * siguiente cuadro puede pisar los mismos arrays. Ahorra dos typed arrays
+   * por cuadro (~22 KB/s de basura con una mesa normal, medido con el
+   * perfilador de heap). Sin `reuse` —tests, quien guarde cuadros— cada
+   * cuadro trae sus propias copias, como siempre.
+   */
+  meterFrame(cpu = 0, reuse = false): MeterFrame {
     const ms = Math.max(1, this.meterSamples);
-    // RMS por pista: emitir aloca (como peaks.slice()); los acumuladores se resetean.
-    const rms = new Float32Array(this.trackSumSq.length);
-    for (let i = 0; i < rms.length; i++) rms[i] = Math.sqrt(this.trackSumSq[i]! / ms);
+    // RMS por pista: emitir aloca (como peaks.slice()) salvo con `reuse`; los
+    // acumuladores se resetean.
+    const nt = this.trackSumSq.length;
+    let rms: Float32Array;
+    let peaks: Float32Array;
+    if (reuse) {
+      if (this.meterRmsOut.length !== nt) this.meterRmsOut = new Float32Array(nt);
+      if (this.meterPeaksOut.length !== this.peaks.length) this.meterPeaksOut = new Float32Array(this.peaks.length);
+      rms = this.meterRmsOut;
+      peaks = this.meterPeaksOut;
+      peaks.set(this.peaks);
+    } else {
+      rms = new Float32Array(nt);
+      peaks = this.peaks.slice();
+    }
+    for (let i = 0; i < nt; i++) rms[i] = Math.sqrt(this.trackSumSq[i]! / ms);
     const frame: MeterFrame = {
-      peaks: this.peaks.slice(),
+      peaks,
       rms,
       masterRms: [
         Math.sqrt(this.masterSumSq[0] / ms),
@@ -3328,12 +3622,15 @@ export class KernelCore {  private project: CompiledProject | null = null;
     // sonando un rato, pero su tecla ya no está pulsada y debe apagarse. El
     // dato viaja empaquetado (canal<<8 | key) para no alocar un objeto por voz
     // en cada frame de medidores.
+    // Por índice: cada `for…of` es un iterador nuevo por cuadro (~5 KB/s).
+    const voices = this.voices;
     let sounding = 0;
-    for (const v of this.voices) if (!v.released) sounding++;
+    for (let i = 0; i < voices.length; i++) if (!voices[i]!.released) sounding++;
     if (sounding > 0) {
       const notes = new Uint16Array(sounding);
       let n = 0;
-      for (const v of this.voices) {
+      for (let i = 0; i < voices.length; i++) {
+        const v = voices[i]!;
         if (v.released) continue;
         const ch = v.voice.channelIndex;
         const key = Math.round(v.voice.key);
@@ -3594,23 +3891,35 @@ class StripEq {
 // ── Curvas de tempo ──────────────────────────────────────────────────────────
 
 /**
- * Valor de una curva de automatización en `beat`, o null si la curva no cubre
- * ese beat (antes de su inicio o después de su última muestra). Es la misma
- * interpolación lineal que aplica `applyAutomation`, compartida para que la
- * integral de `secondsAtBeatRuntime` no tenga una segunda versión que se
- * desincronice.
+ * Entrada y salida de `automationValueAt`: `[1]` es el beat que se consulta y
+ * `[0]` el valor que sale. Ni el beat entra como argumento ni el valor sale
+ * como `number | null`: un número con decimales que cruza una llamada que no
+ * se inlina se empaqueta en un HeapNumber nuevo, y `applyAutomation` la llama
+ * por curva y por bloque (medido: ~12 KB/s por curva, ver
+ * `test/alloc-heap-v1.test.ts`).
  */
-function automationValueAt(a: CompiledAutomationEvent, beat: number): number | null {
-  if (a.activeStartBeat !== undefined && beat < a.activeStartBeat) return null;
-  if (a.activeEndBeat !== undefined && beat >= a.activeEndBeat) return null;
+const AUTO_VALUE = new Float64Array(2);
+
+/**
+ * Valor de una curva de automatización en el beat `AUTO_VALUE[1]` (en
+ * `AUTO_VALUE[0]`), o false si la curva no cubre ese beat (antes de su inicio
+ * o después de su última muestra). Es la misma interpolación lineal que aplica
+ * `applyAutomation`, compartida para que la integral de
+ * `secondsAtBeatRuntime` no tenga una segunda versión que se desincronice.
+ */
+function automationValueAt(a: CompiledAutomationEvent): boolean {
+  const beat = AUTO_VALUE[1]!;
+  if (a.activeStartBeat !== undefined && beat < a.activeStartBeat) return false;
+  if (a.activeEndBeat !== undefined && beat >= a.activeEndBeat) return false;
   const rel = beat - a.startBeat;
-  if (rel < 0) return null;
+  if (rel < 0) return false;
   const idx = rel / a.step;
   const i0 = Math.floor(idx);
-  if (i0 >= a.values.length) return null;
+  if (i0 >= a.values.length) return false;
   const i1 = Math.min(a.values.length - 1, i0 + 1);
   const frac = idx - i0;
-  return a.values[i0]! * (1 - frac) + a.values[i1]! * frac;
+  AUTO_VALUE[0] = a.values[i0]! * (1 - frac) + a.values[i1]! * frac;
+  return true;
 }
 
 /**
