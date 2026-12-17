@@ -98,26 +98,38 @@ export class Sub808Voice extends DspVoice {
     const gainL = gains[0]!;
     const gainR = gains[1]!;
     const driveNorm = Math.tanh(this.drive * 0.8);
-    for (let i = from; i < to; i++) {
-      this.freq = this.targetFreq + (this.freq - this.targetFreq) * this.glideCoef;
-      this.pitchEnv *= this.pitchCoef;
-      // Suelo: sin él `pitchEnv` acaba en el subnormal más pequeño y SE QUEDA
-      // ahí (4,9e-324 por un coeficiente < 1 vuelve a redondear a 4,9e-324):
-      // una multiplicación subnormal por muestra mientras viva la nota.
-      // Bit a bit: bajo 1e-20, `1 + punch·3·pitchEnv` ya es exactamente 1
-      // para cualquier punch < 3700.
-      if (this.pitchEnv < 1e-20) this.pitchEnv = 0;
-      const f = this.freq * (1 + this.punch * 3 * this.pitchEnv);
-      this.phase += f / this.sr;
-      this.phase -= Math.floor(this.phase);
-      let s = Math.sin(TWO_PI * this.phase);
-      s = Math.tanh(s * this.drive) / driveNorm;
-      s = this.tone.tick(s, 0);
-      const env = this.amp.tick();
-      if (this.releasing) this.releaseGain *= this.releaseCoef;
-      const v = s * env * this.releaseGain * this.velocity;
-      outL[i]! += v * gainL;
-      outR[i]! += v * gainR;
+    // Por trozos y con el tono en `processBlock`: `this.tone.tick(s, 0)` por
+    // muestra devolvía un double que, si V8 no inlineaba la llamada, salía
+    // empaquetado (HeapNumber) en CADA muestra. Que la inlinee o no depende de
+    // lo que el proceso haya ejecutado antes, así que no se puede fiar: medido
+    // 886 KB/s con una historia y ~0 con otra (`alloc-dsp-heap-v1`). Mismas
+    // operaciones en el mismo orden: el tono no comparte estado con el
+    // oscilador ni con la envolvente, y `processBlock` es el cuerpo de `tick`.
+    for (let base = from; base < to; base += V_CHUNK) {
+      const n = Math.min(V_CHUNK, to - base);
+      for (let j = 0; j < n; j++) {
+        this.freq = this.targetFreq + (this.freq - this.targetFreq) * this.glideCoef;
+        this.pitchEnv *= this.pitchCoef;
+        // Suelo: sin él `pitchEnv` acaba en el subnormal más pequeño y SE QUEDA
+        // ahí (4,9e-324 por un coeficiente < 1 vuelve a redondear a 4,9e-324):
+        // una multiplicación subnormal por muestra mientras viva la nota.
+        // Bit a bit: bajo 1e-20, `1 + punch·3·pitchEnv` ya es exactamente 1
+        // para cualquier punch < 3700.
+        if (this.pitchEnv < 1e-20) this.pitchEnv = 0;
+        const f = this.freq * (1 + this.punch * 3 * this.pitchEnv);
+        this.phase += f / this.sr;
+        this.phase -= Math.floor(this.phase);
+        const s = Math.sin(TWO_PI * this.phase);
+        V_A[j] = Math.tanh(s * this.drive) / driveNorm;
+      }
+      this.tone.processBlock(V_A, 0, n, 0);
+      for (let j = 0; j < n; j++) {
+        const env = this.amp.tick();
+        if (this.releasing) this.releaseGain *= this.releaseCoef;
+        const v = V_A[j]! * env * this.releaseGain * this.velocity;
+        outL[base + j]! += v * gainL;
+        outR[base + j]! += v * gainR;
+      }
     }
     return this.amp.active && this.releaseGain > 0.0005;
   }
@@ -540,36 +552,45 @@ export class DrumVoice extends DspVoice {
     const gainL = gains[0]!;
     const gainR = gains[1]!;
     if (this.done) return false;
-    for (let i = from; i < to; i++) {
-      this.pitchEnv *= this.pitchCoef;
-      // Suelo bit a bit (bajo 1e-20, `1 + pitchEnv` ya es 1): ver Sub808Voice.
-      if (this.pitchEnv < 1e-20) this.pitchEnv = 0;
-      let s = 0;
-      if (this.toneMix > 0) {
-        const f = this.baseFreq * (1 + this.pitchEnv);
-        this.phase += f / this.sr;
-        this.phase -= Math.floor(this.phase);
-        s += Math.sin(TWO_PI * this.phase) * this.toneMix;
+    // El ruido y su pasabanda, por trozos (`Noise.fill` + `processBlock`), por
+    // lo mismo que el tono de Sub808Voice: `noise.tick()` y `bp.tick(nz)` por
+    // muestra devolvían doubles que salían empaquetados cuando V8 no inlineaba
+    // la llamada. Ni el ruido ni el filtro comparten estado con el resto, y el
+    // generador avanza las mismas veces (solo si hay mezcla de ruido).
+    const noisy = this.noiseMix > 0;
+    for (let base = from; base < to; base += V_CHUNK) {
+      const n = Math.min(V_CHUNK, to - base);
+      if (noisy) {
+        this.noise.fill(V_B, 0, n);
+        if (this.useBp) this.bp.processBlock(V_B, 0, n);
       }
-      if (this.noiseMix > 0) {
-        let nz = this.noise.tick();
-        if (this.useBp) nz = this.bp.tick(nz);
-        s += nz * this.noiseMix;
-      }
-      let env = this.amp.tick();
-      // Clap: ráfagas retriggeadas cada ~11 ms.
-      if (this.clapBursts > 0) {
-        this.t++;
-        if (this.t % Math.floor(0.011 * this.sr) === 0 && this.clapBursts > 1) {
-          this.amp.trigger(0.16, this.sr);
-          this.clapBursts--;
+      for (let j = 0; j < n; j++) {
+        this.pitchEnv *= this.pitchCoef;
+        // Suelo bit a bit (bajo 1e-20, `1 + pitchEnv` ya es 1): ver Sub808Voice.
+        if (this.pitchEnv < 1e-20) this.pitchEnv = 0;
+        let s = 0;
+        if (this.toneMix > 0) {
+          const f = this.baseFreq * (1 + this.pitchEnv);
+          this.phase += f / this.sr;
+          this.phase -= Math.floor(this.phase);
+          s += Math.sin(TWO_PI * this.phase) * this.toneMix;
         }
-        env = Math.min(1, env * 1.2);
+        if (noisy) s += V_B[j]! * this.noiseMix;
+        let env = this.amp.tick();
+        // Clap: ráfagas retriggeadas cada ~11 ms.
+        if (this.clapBursts > 0) {
+          this.t++;
+          if (this.t % Math.floor(0.011 * this.sr) === 0 && this.clapBursts > 1) {
+            this.amp.trigger(0.16, this.sr);
+            this.clapBursts--;
+          }
+          env = Math.min(1, env * 1.2);
+        }
+        if (this.drive > 1) s = Math.tanh(s * this.drive);
+        const v = s * env * this.velocity;
+        outL[base + j]! += v * gainL;
+        outR[base + j]! += v * gainR;
       }
-      if (this.drive > 1) s = Math.tanh(s * this.drive);
-      const v = s * env * this.velocity;
-      outL[i]! += v * gainL;
-      outR[i]! += v * gainR;
     }
     if (!this.amp.active && this.clapBursts <= 1) this.done = true;
     return !this.done;

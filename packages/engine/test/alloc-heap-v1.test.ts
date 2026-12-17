@@ -59,6 +59,26 @@ async function kernelAllocations(
   // Calentamiento: que el JIT optimice antes de medir (en el worklet, el
   // régimen que importa es el estable).
   for (let b = 0; b < 1500; b++) core.process(l, r, MAX_BLOCK);
+  // Dos medidas seguidas y vale la menor. V8 compila el código optimizado en
+  // un hilo de fondo: con la suite entera cargando la máquina, a veces llega
+  // DESPUÉS del calentamiento y la primera medida se come el tramo sin
+  // optimizar, que sí empaqueta (falló así una vez de tres, y pasaba solo).
+  // Una basura de verdad sale en las dos medidas, así que la menor la sigue
+  // viendo; lo que no ve es un JIT que llega tarde.
+  const first = await sampleOnce(core, l, r, blocks, files, ignore);
+  if (first.kbPerSec === 0) return first;
+  const second = await sampleOnce(core, l, r, blocks, files, ignore);
+  return second.kbPerSec < first.kbPerSec ? second : first;
+}
+
+async function sampleOnce(
+  core: KernelCore,
+  l: Float32Array,
+  r: Float32Array,
+  blocks: number,
+  files: RegExp,
+  ignore: RegExp,
+): Promise<{ kbPerSec: number; where: string[] }> {
   const session = new Session();
   session.connect();
   try {

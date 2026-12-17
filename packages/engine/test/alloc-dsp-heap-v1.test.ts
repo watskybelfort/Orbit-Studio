@@ -57,6 +57,16 @@ async function dspAllocations(core: KernelCore, blocks: number): Promise<DspAllo
   const l = new Float32Array(MAX_BLOCK);
   const r = new Float32Array(MAX_BLOCK);
   for (let b = 0; b < 1500; b++) core.process(l, r, MAX_BLOCK);
+  // Dos medidas y vale la menor, por lo mismo que `alloc-heap-v1`: con la
+  // suite cargando la máquina, el código optimizado puede llegar después del
+  // calentamiento. Una basura de verdad sale en las dos.
+  const first = await sampleOnce(core, l, r, blocks);
+  if (first.kbPerSec === 0) return first;
+  const second = await sampleOnce(core, l, r, blocks);
+  return second.kbPerSec < first.kbPerSec ? second : first;
+}
+
+async function sampleOnce(core: KernelCore, l: Float32Array, r: Float32Array, blocks: number): Promise<DspAllocations> {
   const session = new Session();
   session.connect();
   try {
