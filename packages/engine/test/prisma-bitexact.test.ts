@@ -322,13 +322,16 @@ function hashOf(s: Scenario): string {
 //   organ, formant) y nada más.
 // - «drive sobremuestreado ×2»: la saturación de la voz a doble frecuencia
 //   con un media banda IIR polifásico. Mueve solo el escenario con drive.
+// - «ruido con 2 unidades abiertas»: una capa de ruido con unísono suena con
+//   dos unidades, una a cada lado, en vez de N desafinadas (desafinar ruido no
+//   se oye; abrirlo sí). Mueve solo los escenarios con capa de ruido.
 const EXPECTED: Record<string, string> = {
   'wt/unison-lfo-pitch-lp': 'bcc2fe6bfcb71695167e2434', // mips por grupo de 4 semitonos (v3.22)
   'wt/wave-mod-glide-bend-bp': '41d03b4da8b1b897693abf3b', // mips por grupo de 4 semitonos (v3.22)
   'pulse/unison-lfo-pitch-lp': '084274912719c2ae71cf3f65', // mips por grupo de 4 semitonos (v3.22)
   'pulse/wave-mod-glide-bend-bp': 'ed2c9baeaceac6d7545bfc41', // mips por grupo de 4 semitonos (v3.22)
-  'noise/unison-lfo-pitch-lp': '3eb873ffcfa3743bfe370f84',
-  'noise/wave-mod-glide-bend-bp': '891e688919bf88b175300eef',
+  'noise/unison-lfo-pitch-lp': 'd1ee6a3693a760222e2a3caf', // ruido con 2 unidades abiertas (v3.22)
+  'noise/wave-mod-glide-bend-bp': '4d9209d8cc8b4166856fab74', // ruido con 2 unidades abiertas (v3.22)
   'fm/unison-lfo-pitch-lp': '82835fdef8ccea6e82cc7ed2',
   'fm/wave-mod-glide-bend-bp': '6dee2034e61d2a01f292c080',
   'pluck/unison-lfo-pitch-lp': '5021f95e6687b5a0e5d73b20', // afinación de la cuerda
@@ -343,8 +346,8 @@ const EXPECTED: Record<string, string> = {
   'sub/wave-mod-glide-bend-bp': '60b07de9e4c6056a329a03a8',
   'nueve-capas/hp-drive-tono': '366a26f4592cf02b7bb997f5', // mips por grupo de 4 semitonos (v3.22) · drive sobremuestreado ×2 (v3.22)
   'nueve-capas/notch-level-pan-bloque37': 'e4a0481f82f602f2823fb869', // afinación de la cuerda · mips por grupo de 4 semitonos (v3.22)
-  'wt+noise+sub/cutoff-mod-pan-lfo-bloque1': '7b9ed5e6873c3dfc6f259dbb', // mips por grupo de 4 semitonos (v3.22)
-  'noise/unison8-wave-lfo': '5d86550a5c0b7111c7da4365',
+  'wt+noise+sub/cutoff-mod-pan-lfo-bloque1': '9042d559cefe4f5f9d00cf82', // mips por grupo de 4 semitonos (v3.22) · ruido con 2 unidades abiertas (v3.22)
+  'noise/unison8-wave-lfo': 'ecaa416b30541880e10fa0c4', // ruido con 2 unidades abiertas (v3.22)
   'organ+bell/muere-sola': '8af5590fdc959bae008c9778', // mips por grupo de 4 semitonos (v3.22)
   'wt+pulse+formant/agudo': '005995206c78dc26e1ca3510', // mips por grupo de 4 semitonos (v3.22)
 };

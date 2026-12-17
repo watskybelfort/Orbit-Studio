@@ -1404,9 +1404,16 @@ export class PrismaVoice extends DspVoice {
       env.on();
 
       const layerPan = clamp(d.pan * this.width, -1, 1);
+      // Ruido con unísono: dos unidades abiertas, no N desafinadas. Desafinar
+      // ruido no se oye (medido: el centroide se mueve ≤ 2 % con detune 1) y
+      // lo único que aporta el unísono a una capa de ruido es decorrelar L/R;
+      // con dos fuentes independientes, una a cada lado, la decorrelación es
+      // total (corr ≈ 0) y el resto de unidades solo gastaban CPU — y, con la
+      // del centro, volvían a correlar el estéreo (unison 3: corr 0,34).
+      const nUnits = d.engine === 'noise' ? Math.min(perLayer, 2) : perLayer;
       const units: LiveUnit[] = [];
-      for (let u = 0; u < perLayer; u++) {
-        const spread = perLayer === 1 ? 0 : (u / (perLayer - 1)) * 2 - 1;
+      for (let u = 0; u < nUnits; u++) {
+        const spread = nUnits === 1 ? 0 : (u / (nUnits - 1)) * 2 - 1;
         const seed = (order * 9176 + li * 613 + u * 71 + key) | 0;
         const phase = d.phase < 0 ? hashUnit(seed) : (d.phase + u * 0.37) % 1;
         // El unísono se abanica alrededor del pan de la capa sin salirse.
@@ -1430,7 +1437,7 @@ export class PrismaVoice extends DspVoice {
           units,
           env,
           d.wave - 0.5,
-          (d.level * layerVel) / Math.sqrt(perLayer),
+          (d.level * layerVel) / Math.sqrt(nUnits),
           semiRatio(d.semi + d.fine / 100),
           cutoffMul === 1
             ? 0
