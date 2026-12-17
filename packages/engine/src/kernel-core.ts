@@ -27,7 +27,7 @@ import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
 import { Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
 import {
-  GRAIN_ANCHOR,
+  GRAIN_FALLBACK_SPAN,
   GrainChain,
   SourceReader,
   STRETCH_HOP_SEC,
@@ -60,7 +60,7 @@ const GSL_G = 1;
 const GSL_A = 2;
 const GSL_B = 3;
 const GSL_C = 4; // coherencia del par (ver `pairCoherence`)
-// La cadena de WSOLA en sí (`GrainChain`, `GRAIN_ANCHOR`, `clampGrainStart`)
+// La cadena de WSOLA en sí (`GrainChain`, `GRAIN_FALLBACK_SPAN`, `clampGrainStart`)
 // vive en `render/stretch.ts`: la comparte con el precálculo de
 // `render/stretch-plan.ts`, que tiene que dar los mismos números bit a bit.
 
@@ -68,6 +68,11 @@ const GSL_C = 4; // coherencia del par (ver `pairCoherence`)
  * Geometría de grains de un clip, la que sale de `clipGrainGeometry`: índices
  * en un `Float64Array` de trabajo, para no devolver un objeto por clip y bloque.
  */
+/** Infinity leído de un Float64Array: un `Infinity` literal en una rama es un
+ * HeapNumber constante, y mezclarlo con números leídos de arrays obliga a
+ * algunos niveles del JIT a empaquetar el resultado. */
+const POS_INF = new Float64Array([Infinity]);
+
 const GG_USE = 0; // 1 = el clip pasa por el motor de grains
 const GG_RATIO = 1;
 const GG_HOP = 2;
@@ -1253,15 +1258,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * contra la continuación del anterior. Al entrar un ataque, lo que sonaba
    * se apaga en 2 ms en vez de cortarse.
    *
-   * Es una función PURA del instante y de la fuente: el estado de
-   * `grainState` es solo una memoria de los arranques ya calculados. Por eso
-   * un clip cortado en dos suena igual que entero (la segunda pieza recalcula
-   * la cadena de WSOLA desde su ancla y sale lo mismo), igual que tras un seek
-   * o en bloques de cualquier tamaño. La cadena se re-ancla cada
-   * `GRAIN_ANCHOR` grains para que recalcularla tras un salto cueste, como
-   * mucho, ~1 s de grains. Y por eso mismo se puede precalcular fuera del
-   * hilo de audio (`render/stretch-plan.ts`): con plan, `grainStarts` lee los
-   * arranques en vez de buscarlos.
+   * La cadena de arranques es una función PURA del tramo y del índice de grain
+   * (desde el ataque, sin anclas: ver `GRAIN_FALLBACK_SPAN`), así que se
+   * precalcula fuera del hilo de audio (`render/stretch-plan.ts`) y con plan
+   * `grainStarts` la lee: un clip cortado en dos suena igual que entero, y
+   * lo mismo tras un seek o en bloques de cualquier tamaño. Sin plan, el
+   * respaldo en línea es exacto avanzando grain a grain desde el ataque, y
+   * aproximado tras un salto lejos del ataque hasta que el plan llega.
    *
    * Cero alocaciones: la llama `process()` por muestra.
    */
@@ -1310,6 +1313,16 @@ export class KernelCore {  private project: CompiledProject | null = null;
     }
 
     // ── El tramo en curso ──
+    // Al entrar en un tramo, la memoria del tramo que acaba de sonar pasa a la
+    // de la cola: la cola de 2 ms lee los últimos grains de ESE tramo, y sin
+    // anclas recalcularlos desde su ataque no cabe en un bloque. Con su
+    // memoria, la cola sigue la cadena exacta con una búsqueda como mucho.
+    if (k >= 0 && st[o + GS_CUR + GSL_SEG] !== k && st[o + GS_TAIL + GSL_SEG] !== st[o + GS_CUR + GSL_SEG]) {
+      const prevSeg = k - 1 >= 0 && transients![k - 1]! > srcBase ? k - 1 : -1;
+      if (st[o + GS_CUR + GSL_SEG] === prevSeg) {
+        for (let q = 0; q < GS_TAIL - GS_CUR; q++) st[o + GS_TAIL + q] = st[o + GS_CUR + q]!;
+      }
+    }
     chain.load(transients, nT, k, srcBase, step, hop, read);
     const segSrc = chain.src;
     const boundary = chain.boundary;
@@ -1407,14 +1420,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /**
    * Arranques en la fuente de los grains `g` y `g-1` del tramo cargado en
    * `chain`, en `startA`/`startB`. Definición (pura): el grain 0 del tramo
-   * arranca en su ataque; cada `GRAIN_ANCHOR` grains hay un ancla en su
-   * posición nominal; y cualquier otro sale de WSOLA contra la continuación
-   * del anterior. `slot` es la memoria (tramo, grain, arranques) que evita
+   * arranca en su ataque y cualquier otro sale de WSOLA contra la
+   * continuación del anterior, sin anclas (ver `GRAIN_FALLBACK_SPAN`). `slot` es la memoria (tramo, grain, arranques) que evita
    * recalcular la cadena en el caso normal, que es avanzar un grain cada 22 ms.
    *
    * Orden: la memoria; luego el plan precalculado del clip (`gPlan`), si
-   * cubre `g` y `g-1`; y si no, la cadena en línea, que es el respaldo y da
-   * exactamente lo mismo (es la misma `GrainChain`).
+   * cubre `g` y `g-1`; y si no, la cadena en línea, que es el respaldo: la
+   * misma `GrainChain`, exacta salvo tras un salto a más de
+   * `GRAIN_FALLBACK_SPAN` grains del ataque.
    *
    * `pastEnd`: para la cola, un grain pasado el límite se queda en el último
    * arranque posible en vez de callarse.
@@ -1450,10 +1463,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (g - 1 >= gLo && g <= meta[m + 2]!) {
           // El plan guarda la cadena de la cola («pastEnd»); la normal es la
           // misma hasta `gSilent` e Infinity (grain callado) desde ahí.
-          const silent = pastEnd ? Infinity : meta[m + 3]!;
           const at = meta[m]! - gLo;
-          const startB = g - 1 >= silent ? Infinity : plan.starts[at + g - 1]!;
-          const startA = g >= silent ? Infinity : plan.starts[at + g]!;
+          let startB = plan.starts[at + g - 1]!;
+          let startA = plan.starts[at + g]!;
+          if (!pastEnd) {
+            const silent = meta[m + 3]!;
+            if (g - 1 >= silent) startB = POS_INF[0]!;
+            if (g >= silent) startA = POS_INF[0]!;
+          }
           st[slot + GSL_SEG] = k;
           st[slot + GSL_G] = g;
           st[slot + GSL_A] = startA;
@@ -1478,9 +1495,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
       prev = st[slot + GSL_A]!;
       from = g;
     } else {
-      // Sin memoria útil (salto, corte, primera muestra): la cadena desde
-      // el ancla de g-1. Como mucho GRAIN_ANCHOR búsquedas, una vez.
-      const anchorB = g - 1 >= 0 ? Math.floor((g - 1) / GRAIN_ANCHOR) * GRAIN_ANCHOR : 0;
+      // Sin memoria útil ni plan (salto, corte, primera muestra). La cadena
+      // exacta va desde el ataque del tramo; si g-1 está a más de
+      // `GRAIN_FALLBACK_SPAN` grains, recalcularla entera no cabe en un
+      // bloque y se arranca APROXIMADO en el nominal de g-1. Como mucho
+      // GRAIN_FALLBACK_SPAN búsquedas, una vez; la memoria sigue desde ahí y
+      // el plan, al llegar, devuelve la cadena exacta.
+      const anchorB = g - 1 > GRAIN_FALLBACK_SPAN ? g - 1 : 0;
       prev = chain.anchor(anchorB, hop, step, pastEnd);
       for (let j = anchorB + 1; j < g; j++) {
         prev = chain.link(left, right, j, prev, hop, step, read, tolerance, pastEnd);

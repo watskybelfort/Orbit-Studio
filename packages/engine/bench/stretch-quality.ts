@@ -160,7 +160,7 @@ function voice(seconds: number): Float32Array {
   let seed = 99;
   for (let i = 0; i < o.length; i++) {
     const t = i / SRC;
-    const note = t < 1.2 ? 220 : t < 2.4 ? 247 : 196;
+    const note = t < seconds * 0.4 ? 220 : t < seconds * 0.8 ? 247 : 196;
     const hz = note * (1 + 0.01 * Math.sin(2 * Math.PI * 5.3 * t));
     phase += (2 * Math.PI * hz) / SRC;
     let v = 0;
@@ -172,7 +172,7 @@ function voice(seconds: number): Float32Array {
     }
     seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
     const breath = ((seed / 4294967296) * 2 - 1) * 0.02;
-    const sib = t > 2.4 && t < 2.6 ? ((seed / 4294967296) * 2 - 1) * 0.15 : 0;
+    const sib = t > seconds * 0.8 && t < seconds * 0.8 + 0.2 ? ((seed / 4294967296) * 2 - 1) * 0.15 : 0;
     const env = Math.min(1, t / 0.03, (seconds - t) / 0.05);
     o[i] = env * (0.12 * v + breath + sib);
   }
@@ -368,6 +368,24 @@ console.log('— Loop de batería con hats a 141 BPM (+2 st) —');
   wav('loop-141-mas2', o.left, o.right);
 }
 
+// ── Tonos sostenidos: lo que delata un empalme sin alinear (las anclas) ──
+console.log('— Tonos sostenidos: nivel coherente en 1,2 s (baja si la fase salta entre grains) —');
+{
+  const fr = Math.round(0.3 * SR);
+  const to = Math.round(1.5 * SR);
+  for (const [f, clip, label] of [
+    [100, { stretch: true, seconds: 2.2 }, '100 Hz estirado ×1,1'],
+    [220, { stretch: true, seconds: 2.6 }, '220 Hz estirado ×1,3'],
+    [1000, { stretch: false, pitch: 2, seconds: 2 }, '1 kHz +2 st'],
+    [440, { stretch: false, pitch: -5, seconds: 2 }, '440 Hz −5 st'],
+  ] as const) {
+    const s = sine(f, 2);
+    const o = render(...mono(s), clip);
+    const out = f * Math.pow(2, ((clip as { pitch?: number }).pitch ?? 0) / 12);
+    console.log(`  ${label.padEnd(22)} ${db(amp(o.left, out, fr, to) / 0.5)} dB`);
+  }
+}
+
 // ── Solo WAV: barrido y voz ──
 if (wavTag) {
   const sw = sweep(6);
@@ -376,6 +394,26 @@ if (wavTag) {
   wav('barrido-stretch', a.left, a.right);
   const b = render(...mono(sw), { stretch: false, pitch: 2, seconds: 6 });
   wav('barrido-pitch2', b.left, b.right);
+  // Nota sostenida (diente de sierra suave, 8 s sin un solo ataque) y una voz
+  // larga: el material donde se oían las anclas, una vez por segundo.
+  const note = new Float32Array(8 * SRC);
+  for (let i = 0; i < note.length; i++) {
+    const t = i / SRC;
+    let v = 0;
+    for (let k = 1; k <= 10; k++) v += Math.sin(2 * Math.PI * 146.83 * k * t) / k;
+    note[i] = 0.15 * v * Math.min(1, t / 0.05, (8 - t) / 0.1);
+  }
+  wavSource('nota-sostenida', ...mono(note));
+  const n1 = render(...mono(note), { stretch: true, seconds: 8.8 });
+  wav('nota-sostenida-stretch', n1.left, n1.right);
+  const n2 = render(...mono(note), { stretch: false, pitch: 2, seconds: 8 });
+  wav('nota-sostenida-pitch2', n2.left, n2.right);
+  const vl = voice(7);
+  wavSource('voz-larga', ...mono(vl));
+  const v2 = render(...mono(vl), { stretch: false, pitch: 2, seconds: 7 });
+  wav('voz-larga-pitch2', v2.left, v2.right);
+  const v3 = render(...mono(vl), { stretch: true, seconds: 7.7 });
+  wav('voz-larga-stretch', v3.left, v3.right);
   const v = voice(3);
   wavSource('voz', ...mono(v));
   const c = render(...mono(v), { stretch: true, pitch: 3, seconds: 3.3 });

@@ -198,11 +198,25 @@ export function wsolaAlign(
 }
 
 /**
- * Cada cuántos grains se re-ancla la cadena de WSOLA (~1 s a 22 ms): lo que
- * cuesta, como mucho, recalcularla tras un seek o en la segunda pieza de un
- * corte. Un ancla es un empalme sin alinear, como los de antes del WSOLA.
+ * Cuántos grains, como mucho, recalcula de golpe el respaldo en línea del
+ * kernel cuando no tiene ni plan ni memoria (un seek, la segunda pieza de un
+ * corte, un cambio de tempo con el clip sonando). Cada uno es una búsqueda
+ * WSOLA de ~0,45 ms: con el ancla de antes (48) un seek sin plan costaba
+ * ~22 ms por clip en un solo bloque de 2,7 ms (medido); con 4, ~2 ms.
+ *
+ * La cadena de WSOLA NO tiene anclas: cada grain se alinea con el anterior
+ * desde el ataque del tramo, sin cortes. Antes se re-anclaba cada 48 grains
+ * en su posición nominal para que el respaldo nunca tuviera que recalcular
+ * más que esto, y cada ancla era un empalme sin alinear: un salto de fase por
+ * segundo en todo lo sostenido (medido: el nivel coherente de un 100 Hz
+ * estirado ×1,1 bajaba 4,6 dB; el de un 1 kHz a +2 st, 3,1 dB). Ahora el plan
+ * (`stretch-plan.ts`) da la cadena exacta; el respaldo solo es exacto hasta
+ * este número de grains desde el ataque; más allá arranca APROXIMADO en el
+ * nominal del grain anterior, sigue alineando grain a grain desde ahí y
+ * vuelve a la cadena exacta cuando llega el plan (un empalme sin alinear al
+ * llegar, una vez).
  */
-export const GRAIN_ANCHOR = 48;
+export const GRAIN_FALLBACK_SPAN = 4;
 
 /**
  * Arranque nominal de un grain, recortado para que no lea más allá del ataque
@@ -294,7 +308,6 @@ export class GrainChain {
     tolerance: number,
     pastEnd: boolean,
   ): number {
-    if (j % GRAIN_ANCHOR === 0) return this.anchor(j, hop, step, pastEnd);
     const nominal = clampGrainStart(this.src + j * hop * step, this.maxStart, pastEnd ? Infinity : this.boundary);
     // Un grain que ya cae pasado el límite no suena (Infinity).
     if (nominal === Infinity || prev === Infinity) return nominal;

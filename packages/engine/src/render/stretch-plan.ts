@@ -35,7 +35,7 @@
  * (~4 KB/min en un loop de batería). Un tema de 3 min estirado entero: ~80 KB.
  */
 
-import { GrainChain, GRAIN_ANCHOR } from './stretch';
+import { GrainChain } from './stretch';
 
 /** Números por tramo en `StretchPlanData.meta`: [desplazamiento, gLo, gHi, gSilent]. */
 export const PLAN_META = 4;
@@ -167,11 +167,11 @@ export function* stretchPlanSteps(
     const k = s - 1;
     chain.load(T, nT, k, srcBase, step, hop, read);
     meta[m + 3] = chain.firstSilent(hop, step);
-    // La cadena arranca en el ancla de gLo, igual que la del kernel.
-    const anchor = Math.floor(gLo / GRAIN_ANCHOR) * GRAIN_ANCHOR;
-    let prev = chain.anchor(anchor, hop, step, true);
-    if (anchor >= gLo) starts[off + anchor - gLo] = prev;
-    for (let j = anchor + 1; j <= gHi; j++) {
+    // La cadena exacta: desde el ataque del tramo, sin anclas (ver
+    // `GRAIN_FALLBACK_SPAN`). Lo anterior a gLo se calcula y no se guarda.
+    let prev = chain.anchor(0, hop, step, true);
+    if (gLo === 0) starts[off] = prev;
+    for (let j = 1; j <= gHi; j++) {
       prev = chain.link(src.left, src.right, j, prev, hop, step, read, tolerance, true);
       if (j >= gLo) starts[off + j - gLo] = prev;
       if (++sinceYield >= GRAINS_PER_YIELD) {

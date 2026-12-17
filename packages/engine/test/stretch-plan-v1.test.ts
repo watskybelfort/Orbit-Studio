@@ -224,6 +224,17 @@ function expectSame(
   return { inline, plan };
 }
 
+/** Bloques de 128 que dura un grain y medio a 48 kHz (el grain en curso al llegar el plan, y su cruce). */
+const GRAIN_BLOCKS = Math.ceil((1.5 * 0.022 * SR) / MAX_BLOCK) + 1;
+
+/** A partir del bloque `fromBlock`, `a` y `b` son iguales bit a bit. */
+function expectConvergedAfter(a: Float32Array, b: Float32Array, fromBlock: number): void {
+  expect(a.length).toBe(b.length);
+  const from = fromBlock * MAX_BLOCK * 2;
+  expect(from).toBeLessThan(a.length);
+  expect(firstDiff(a.subarray(from), b.subarray(from)), 'primera muestra distinta tras llegar el plan').toBe(-1);
+}
+
 const play = (fromBeat: number): Step => ({ kind: 'msg', build: () => ({ type: 'play', fromBeat }) });
 const snap = (p: CompiledProject): Step => ({ kind: 'msg', build: () => ({ type: 'snapshot', project: structuredClone(p) }) });
 const serve: Step = { kind: 'serve' };
@@ -253,15 +264,18 @@ describe('plan de stretch: igual bit a bit que el cálculo en línea', () => {
 
   it('empezar desde la mitad del clip, un seek y un loop que envuelve dentro', () => {
     const p = project(141, [{ start: 0, length: 8, stretch: true, pitch: 2 }], loopSec);
-    expectSame(loop, [
-      snap(p),
-      serve,
-      { kind: 'msg', build: () => ({ type: 'setLoop', start: 2.37, end: 6.61, enabled: true }) },
-      play(5.13),
-      blocks(500),
-      { kind: 'msg', build: () => ({ type: 'seek', beat: 3.71 }) },
-      blocks(900),
-    ]);
+    const loopMsg: Step = { kind: 'msg', build: () => ({ type: 'setLoop', start: 2.37, end: 6.61, enabled: true }) };
+    const seek: Step = { kind: 'msg', build: () => ({ type: 'seek', beat: 3.71 }) };
+    // Con plan desde el principio: la cadena exacta, ni una búsqueda en process().
+    const exact = run(loop, [snap(p), serve, loopMsg, play(5.13), blocks(500), seek, blocks(900)], true);
+    expect(exact.links).toBe(0);
+    expect(peak(exact.out)).toBeGreaterThan(0.05);
+    // Sin plan, tras un salto lejos del ataque el respaldo arranca aproximado
+    // (sin anclas, recalcular la cadena entera no cabe en un bloque); al
+    // llegar el plan vuelve a la exacta en cuanto pasa el grain en curso.
+    const late = run(loop, [snap(p), loopMsg, play(5.13), blocks(500), seek, blocks(100), serve, blocks(800)], true);
+    expect(firstDiff(late.out, exact.out), 'sin plan, el respaldo se desvía').toBeGreaterThanOrEqual(0);
+    expectConvergedAfter(late.out, exact.out, 600 + GRAIN_BLOCKS);
   });
 
   it('un clip cortado en dos suena igual con plan', () => {
@@ -301,11 +315,13 @@ describe('plan de stretch: igual bit a bit que el cálculo en línea', () => {
   it('un cambio de tempo deja el plan viejo sin efecto hasta que llega el nuevo', () => {
     const a = project(141, [{ start: 0, length: 8, stretch: true, pitch: 2 }], loopSec);
     const b = project(120, [{ start: 0, length: 8, stretch: true, pitch: 2 }], loopSec);
-    // Snapshot a otro tempo sin servir: el clip se calcula en línea (clave
-    // distinta) y suena exactamente como sin plan.
-    expectSame(loop, [snap(a), serve, play(0), blocks(400), snap(b), blocks(400)], { planSearches: 'some' });
-    // Y servido, otra vez cero búsquedas.
-    expectSame(loop, [snap(a), serve, play(0), blocks(400), snap(b), serve, blocks(600)]);
+    // Servido en el acto: cero búsquedas, la cadena exacta del tempo nuevo.
+    const exact = run(loop, [snap(a), serve, play(0), blocks(400), snap(b), serve, blocks(600)], true);
+    expect(exact.links).toBe(0);
+    // Con el plan nuevo tarde: el respaldo aproximado suena mientras tanto, y
+    // al llegar el plan la salida vuelve a ser la exacta.
+    const late = run(loop, [snap(a), serve, play(0), blocks(400), snap(b), blocks(150), serve, blocks(450)], true);
+    expectConvergedAfter(late.out, exact.out, 550 + GRAIN_BLOCKS);
   });
 
   it('un mapa de tempo (el step sale de la integral de runtime)', () => {
