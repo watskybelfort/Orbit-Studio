@@ -107,16 +107,15 @@ const BUDGET = 40;
  * - `fx-strip-eq`: el EQ de pista (`StripEq`) vive en `kernel-core.ts` y llama
  *   a `Biquad.tick` por muestra: ~3 MB/s. El arreglo es suyo y ya tiene la
  *   herramienta: `Biquad.processBlock` (o `tickAt` si tiene que intercalar).
- * - `fx-autotune-hard`: el modo Directo del autotune (`processDirect`) asigna
- *   ~1,3 MB/s, solo mientras hay detecciones de tono (con `onDetect` vacío
- *   desaparece). Ni las lecturas Hermite, ni los campos de las cabezas, ni
- *   `directReset` por separado lo explican; pendiente.
+ * - Los dos del autotune: ~50-80 KB/s por DETECCIÓN de tono (~200/s), no por
+ *   muestra: `onDetect`, `pickNote`, `directReset`, `usable` se pasan números
+ *   entre sí. El modo Directo llegó a 1,3 MB/s por muestra: `d1`/`d2` se
+ *   mezclaban con el double que devolvía `directReset` y se guardaban en
+ *   campos; ahora van por `Float64Array` (ver `dHead` en autotune.ts).
  */
 const CEILING: Record<string, number> = {
   'fx-strip-eq': 3600,
-  'fx-autotune-hard': 1600,
-  // Por detección de tono (~200/s), no por muestra: `onDetect`, `startChain`,
-  // `usable`, `pickNote` pasan números entre sí. ~50 KB/s.
+  'fx-autotune-hard': 120,
   'fx-autotune-formant': 80,
 };
 

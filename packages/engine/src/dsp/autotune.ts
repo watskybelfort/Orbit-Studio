@@ -287,7 +287,11 @@ export class AutotuneUnit implements EffectUnit {
   private readonly gV = new Uint8Array(GRAINS);
   private gCount = 0;
   private readonly hann = new Float64Array(HANN_N + 2);
-  private xf = 0;
+  /**
+   * Fundido voz ↔ resto, en `xfBox[0]`. En un `Float64Array` y no en un campo
+   * por la misma razón que `dHead` (ver allí): se escribe por muestra.
+   */
+  private readonly xfBox = new Float64Array(1);
   private readonly xfStep: number = 0;
   // Nivelador de Formantes, en dos bandas: energía de lo procesado y de lo seco.
   private eWetLo = 0;
@@ -303,9 +307,14 @@ export class AutotuneUnit implements EffectUnit {
   private readonly agcCoef: number = 0;
 
   // Directo: dos cabezas de lectura con fundido de Hann en contrafase.
-  private dPhase = 0.5;
-  private dd1 = 0;
-  private dd2 = 0;
+  /**
+   * Estado por muestra de las dos cabezas: [fase, retardo 1, retardo 2]. En un
+   * `Float64Array` y no en campos, a propósito: se escribe en cada muestra, y
+   * con campos (que V8 tenía en representación genérica en esta clase) cada
+   * escritura era un HeapNumber nuevo — ~1,3 MB/s con voz, visto en el código
+   * máquina de `processDirect` (perfilador de heap, `alloc-dsp-heap-v1`).
+   */
+  private readonly dHead = Float64Array.of(0.5, 0, 0);
   private dWin = 1;
   private dRatio = 1;
   private readonly dMinWin: number = 0;
@@ -513,7 +522,7 @@ export class AutotuneUnit implements EffectUnit {
     this.synth = false;
     this.selK = 0;
     this.gCount = 0;
-    this.xf = 0;
+    this.xfBox[0] = 0;
     this.eWetLo = 0;
     this.agcWarm = 0;
     this.eDryLo = 0;
@@ -524,9 +533,9 @@ export class AutotuneUnit implements EffectUnit {
     this.hpDry.reset();
     this.holdLeft = 0;
     this.curVoiced = false;
-    this.dd1 = this.lat;
-    this.dd2 = this.lat;
-    this.dPhase = 0.5;
+    this.dHead[1] = this.lat;
+    this.dHead[2] = this.lat;
+    this.dHead[0] = 0.5;
     this.dRatio = 1;
     this.resetControl();
   }
@@ -952,12 +961,13 @@ export class AutotuneUnit implements EffectUnit {
 
       // ── Fundido voz ↔ resto ──
       const target = voiced;
-      if (this.xf < target) this.xf = Math.min(target, this.xf + this.xfStep);
-      else if (this.xf > target) this.xf = Math.max(target, this.xf - this.xfStep);
+      const xfPrev = this.xfBox[0]!;
+      if (xfPrev < target) this.xfBox[0] = Math.min(target, xfPrev + this.xfStep);
+      else if (xfPrev > target) this.xfBox[0] = Math.max(target, xfPrev - this.xfStep);
       const d = (now - lat) & mask;
       const dryL = bufL[d]!;
       const dryR = bufR[d]!;
-      const xf = this.xf;
+      const xf = this.xfBox[0]!;
       // Bandas (paso-alto y su resto exacto) de lo procesado y de lo seco.
       // Por `AT_HP` y `tickAt`: sin un double que cruce una llamada por
       // muestra (sin inlinear se empaquetaba; ver `Biquad.tickAt`).
@@ -1218,7 +1228,12 @@ export class AutotuneUnit implements EffectUnit {
    * desplazado periodos enteros hacia atrás si al final de su vida llegara a
    * leer el futuro.
    */
-  private directReset(other: number, step: number): number {
+  private directReset(): void {
+    // Entrada y salida por `AT_DR` ([otra cabeza, paso] → [2] = retardo nuevo):
+    // devolver el double hacía que el JIT mantuviera `d1`/`d2` empaquetados en
+    // TODAS las muestras, no solo en las que reinician cabeza.
+    const other = AT_DR[0]!;
+    const step = AT_DR[1]!;
     const w = this.dWin;
     let d0 = this.lat - 0.5 * step * w;
     const period = this.curP > 0 ? this.curP : this.lat;
@@ -1229,7 +1244,7 @@ export class AutotuneUnit implements EffectUnit {
     if (dMin < DIRECT_MIN_DELAY) d0 += period * Math.ceil((DIRECT_MIN_DELAY - dMin) / period);
     const dMax = step > 0 ? d0 + step * w : d0;
     if (dMax > this.dMaxDelay) d0 -= dMax - this.dMaxDelay;
-    return d0;
+    AT_DR[2] = d0;
   }
 
   private processDirect(l: Float32Array, r: Float32Array, n: number): void {
@@ -1239,6 +1254,7 @@ export class AutotuneUnit implements EffectUnit {
     const lat = this.lat;
     const hann = this.hann;
     const maxD = this.dMaxDelay;
+    const head = this.dHead;
     for (let i = 0; i < n; i++) {
       const now = this.now;
       const xl = l[i]!;
@@ -1252,36 +1268,43 @@ export class AutotuneUnit implements EffectUnit {
       const dryL = bufL[d]!;
       const dryR = bufR[d]!;
       const target = this.curVoiced ? 1 : 0;
-      if (this.xf < target) this.xf = Math.min(target, this.xf + this.xfStep);
-      else if (this.xf > target) this.xf = Math.max(target, this.xf - this.xfStep);
-      const xf = this.xf;
+      const xfPrev = this.xfBox[0]!;
+      if (xfPrev < target) this.xfBox[0] = Math.min(target, xfPrev + this.xfStep);
+      else if (xfPrev > target) this.xfBox[0] = Math.max(target, xfPrev - this.xfStep);
+      const xf = this.xfBox[0]!;
       if (xf === 0) {
         // Fuera de la voz sale la entrada retrasada `latency`; las cabezas
         // esperan ahí mismo, para que la próxima nota afinada arranque sin
         // salto y una nota que no necesita corrección sea un retardo puro.
-        this.dd1 = lat;
-        this.dd2 = lat;
+        head[1] = lat;
+        head[2] = lat;
         l[i] = dryL;
         r[i] = dryR;
         this.now = now + 1;
         continue;
       }
       const step = 1 - this.dRatio;
-      const prev = this.dPhase;
+      const prev = head[0]!;
       let phase = prev + 1 / this.dWin;
-      let d1 = this.dd1 + step;
-      let d2 = this.dd2 + step;
+      let d1 = head[1]! + step;
+      let d2 = head[2]! + step;
       if (phase >= 1) {
         phase -= 1;
-        d1 = this.directReset(d2, step);
+        AT_DR[0] = d2;
+        AT_DR[1] = step;
+        this.directReset();
+        d1 = AT_DR[2]!;
       } else if (prev < 0.5 && phase >= 0.5) {
-        d2 = this.directReset(d1, step);
+        AT_DR[0] = d1;
+        AT_DR[1] = step;
+        this.directReset();
+        d2 = AT_DR[2]!;
       }
       d1 = d1 < DIRECT_MIN_DELAY ? DIRECT_MIN_DELAY : d1 > maxD ? maxD : d1;
       d2 = d2 < DIRECT_MIN_DELAY ? DIRECT_MIN_DELAY : d2 > maxD ? maxD : d2;
-      this.dPhase = phase;
-      this.dd1 = d1;
-      this.dd2 = d2;
+      head[0] = phase;
+      head[1] = d1;
+      head[2] = d2;
       // Peso de la cabeza 1: 0,5 − 0,5·cos(2π·fase), de la tabla de Hann.
       const u = phase * HANN_N;
       const iu = Math.floor(u);
@@ -1318,6 +1341,8 @@ function clamp01(x: number): number {
 
 /** Fracciones y lecturas de `hermiteInto` (ver `processDirect`). Un solo hilo. */
 const AT_H = new Float64Array(4);
+/** Entrada/salida de `directReset`. Un solo hilo. */
+const AT_DR = new Float64Array(3);
 
 /** `AT_H[outK] = hermite(buf, ip, AT_H[fK], mask)`, sin pasar ni devolver doubles. */
 function hermiteInto(buf: Float32Array, ip: number, mask: number, fK: number, outK: number): void {
