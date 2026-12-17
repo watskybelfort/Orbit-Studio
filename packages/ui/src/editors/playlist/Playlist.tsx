@@ -117,9 +117,10 @@ import { clipMenuItems, clipMenuTitle, printedTakeContext, printedTakeLabel } fr
 import { useJack } from './route-jack';
 import { mixerTargetLabel } from '../../state/route-cable';
 import { playlistContentBeats } from './scrollbar';
-import { backingSize, fitCanvas, identityOf, TokenCache } from './canvas-paint';
+import { fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
+import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { PatternPreviewCache } from './pattern-preview';
-import { frameWork, playheadSignature, playheadWidth, snapToDevice } from './playhead-layer';
+import { frameWork, playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import {
   fillEnvelope,
   liveColumnRange,
@@ -1623,15 +1624,12 @@ export function Playlist() {
     const loop = () => {
       const canvas = canvasRef.current;
       const wrap = wrapRef.current;
-      let stale = false;
-      if (canvas && wrap) {
-        const want = backingSize(
-          wrap.clientWidth,
-          wrap.clientHeight,
-          (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1,
-        );
-        stale = canvas.width !== want.width || canvas.height !== want.height;
-      }
+      const stale = !!canvas && !!wrap && isBackingStale(
+        canvas,
+        wrap.clientWidth,
+        wrap.clientHeight,
+        (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1,
+      );
       if (stale || frameWork(useRecorderStore.getState().phase, liveShown.current) === 'full') draw();
       else drawPlayhead();
       raf = requestAnimationFrame(loop);
@@ -1643,26 +1641,10 @@ export function Playlist() {
   // Con el transporte parado nada repinta solo, así que lo que cambia fuera
   // de React se escucha: el dpr (ventana a otra pantalla) y las fuentes web
   // que terminan de cargar (los nombres se pintaron con la de reserva).
-  useEffect(() => {
-    const view = wrapRef.current?.ownerDocument.defaultView ?? window;
-    let query: MediaQueryList | null = null;
-    const onDpr = () => {
-      watch();
-      draw();
-    };
-    const watch = () => {
-      query?.removeEventListener('change', onDpr);
-      query = view.matchMedia(`(resolution: ${view.devicePixelRatio || 1}dppx)`);
-      query.addEventListener('change', onDpr);
-    };
-    watch();
-    const fonts = view.document.fonts as FontFaceSet | undefined;
-    fonts?.addEventListener('loadingdone', draw);
-    return () => {
-      query?.removeEventListener('change', onDpr);
-      fonts?.removeEventListener('loadingdone', draw);
-    };
-  }, [draw]);
+  useEffect(
+    () => watchCanvasEnvironment(wrapRef.current?.ownerDocument.defaultView ?? window, draw),
+    [draw],
+  );
 
   // Redibuja al cambiar el tamaño del contenedor (ventana interna o app).
   useEffect(() => {

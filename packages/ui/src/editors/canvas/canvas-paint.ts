@@ -1,6 +1,7 @@
 /**
- * Lo común a los lienzos de la Playlist (rejilla, capa del cursor y franja de
- * secciones): cuánto mide el búfer de cada uno y de dónde sacan sus colores.
+ * Lo común a los lienzos de los editores (Playlist y su franja de secciones,
+ * Piano Roll y su minimapa, los espectros del Mixer): cuánto mide el búfer de
+ * cada uno y de dónde sacan sus colores.
  *
  * Puro y sin DOM, para poder probarlo en Node: el `.tsx` pasa la lectura de
  * verdad (`getComputedStyle`) como función.
@@ -89,6 +90,16 @@ export function identityOf(obj: object): number {
     identities.set(obj, id);
   }
   return id;
+}
+
+/**
+ * ¿El búfer del lienzo ya no casa con su tamaño CSS y el dpr de ahora? Es lo
+ * que comprueba el bucle de reproducción antes de mover solo el cursor: si la
+ * ventana pasó a otra pantalla (otro dpr), hay que repintar el lienzo entero.
+ */
+export function isBackingStale(canvas: { width: number; height: number }, cssW: number, cssH: number, dpr: number): boolean {
+  const want = backingSize(cssW, cssH, dpr);
+  return canvas.width !== want.width || canvas.height !== want.height;
 }
 
 /**

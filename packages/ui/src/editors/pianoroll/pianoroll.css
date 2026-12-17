@@ -204,6 +204,19 @@ html[data-theme='light'] .pr-key.black {
   cursor: col-resize;
 }
 
+/* Capa del cursor de reproducción, calcada encima de .pr-canvas: solo ella se
+   repinta en cada fotograma mientras suena. Transparente a los eventos (todos
+   los gestos son del lienzo de abajo). Sin z-index a propósito: al estar
+   posicionada ya pinta encima del lienzo, y deja por encima lo que lleva
+   z-index (Riff machine, arpegiador). */
+.pr-canvas-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  pointer-events: none;
+}
+
 /* ── Riff machine ── */
 
 .pr-riff {

@@ -97,6 +97,10 @@ import { EffectMenu } from './EffectMenu';
 import { isVoiceName } from './effect-groups';
 import { readBeatKey } from '../../state/flow-tune';
 import { freqToBin, SpectrumAnalyzer, SPECTRUM_DB_FLOOR } from '../../scope/spectrum';
+import { onThemeVersionChange } from '../../theme/useThemeVersion';
+import { backingSize, fitCanvas, TokenCache } from '../canvas/canvas-paint';
+import { snapToDevice } from '../canvas/playhead-layer';
+import { eqCurveKey, maxAbsDelta, SpectrumGate } from './spectrum-gate';
 import { Fader } from '../../widgets/Fader';
 import { Knob } from '../../widgets/Knob';
 import { LevelMeter } from '../../widgets/LevelMeter';
@@ -605,37 +609,39 @@ function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slotIndex: 
     let raf = 0;
 
     const spectrum = new SpectrumAnalyzer();
+    const painter = createSpectrumPainter(spectrum);
+    /** Curva del EQ por columna de dispositivo, rehecha solo si cambian sus parámetros o el tamaño. */
+    let curve: { key: string; ys: Float32Array } | null = null;
 
     const drawLoop = () => {
       raf = requestAnimationFrame(drawLoop);
       const canvas = canvasRef.current;
       const wrap = wrapRef.current;
       if (!canvas || !wrap) return;
-      const dpr = window.devicePixelRatio || 1;
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (w === 0 || h === 0) return;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        canvas.style.width = `${w}px`;
-        canvas.style.height = `${h}px`;
-      }
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const css = getComputedStyle(canvas);
-      const col = (name: string) => css.getPropertyValue(name).trim();
+      // Igual que el Orbit Scope: si otra vista se llevó el tap por delante,
+      // no se dibuja el audio de una pista ajena como si fuera la de aquí.
+      const owns = isScopeTrackActive(trackIndex);
+      const frame = owns ? useUiStore.getState().scopeFrame : null;
+      const sr = engine.sampleRate;
+      // Params en vivo del store (la perilla mueve la curva en el mismo frame).
+      const slot = store.project.mixer[trackIndex]?.slots[slotIndex];
+      const eqKey = slot?.kind === 'eq' ? eqCurveKey(slot.params) : '';
+      const paint = painter.begin(canvas, w, h, frame, `${owns ? 1 : 0}|${sr}|${eqKey}`);
+      if (!paint) return;
+      const { ctx, col, cols } = paint;
       const accent = col('--accent');
       const dim = col('--text-dim');
       const line = col('--border');
+      const font = col('font-family');
 
       ctx.clearRect(0, 0, w, h);
       ctx.strokeStyle = line;
       ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
 
-      const sr = engine.sampleRate;
       const nyquist = sr / 2;
       const logMin = Math.log10(FREQ_MIN);
       const logMax = Math.log10(nyquist);
@@ -645,40 +651,25 @@ function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slotIndex: 
 
       // Rejilla de frecuencias
       ctx.fillStyle = dim;
-      ctx.font = `9px ${css.fontFamily}`;
+      ctx.font = `9px ${font}`;
       for (const f of [100, 1000, 10000]) {
-        const x = freqToX(f);
+        const x = paint.snap(freqToX(f));
         ctx.globalAlpha = 0.3;
-        ctx.fillRect(x, 0, 1, h);
+        ctx.fillRect(x, 0, paint.hair, h);
         ctx.globalAlpha = 1;
         ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x + 3, h - 3);
       }
 
       // ── Espectro en vivo (relleno translúcido) ──
-      // Igual que el Orbit Scope: si otra vista se llevó el tap por delante,
-      // no se dibuja el audio de una pista ajena como si fuera la de aquí.
-      const owns = isScopeTrackActive(trackIndex);
-      const frame = owns ? useUiStore.getState().scopeFrame : null;
       if (frame) {
-        spectrum.update(frame);
-        const db = spectrum.db;
-        ctx.beginPath();
-        ctx.moveTo(0, h);
-        for (let x = 0; x < w; x++) {
-          const f = xToFreq(x);
-          const bin = freqToBin(f, spectrum.fftN, sr);
-          const mag = db[bin]!;
-          ctx.lineTo(x, Math.min(h, (mag / SPECTRUM_DB_FLOOR) * h));
-        }
-        ctx.lineTo(w, h);
-        ctx.closePath();
+        paint.spectrumPath(xToFreq, sr);
         ctx.fillStyle = accent;
         ctx.globalAlpha = 0.35;
         ctx.fill();
         ctx.globalAlpha = 1;
       } else if (!owns) {
         ctx.fillStyle = dim;
-        ctx.font = `9px ${css.fontFamily}`;
+        ctx.font = `9px ${font}`;
         ctx.fillText(tr('En pausa — Orbit Scope u otra pista tiene el tap', 'Paused — Orbit Scope or another track has the tap'), 6, h / 2);
       }
 
@@ -693,20 +684,29 @@ function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slotIndex: 
       ctx.stroke();
       ctx.globalAlpha = 1;
 
-      // Params en vivo del store (la perilla mueve la curva en el mismo frame).
-      const slot = store.project.mixer[trackIndex]?.slots[slotIndex];
       if (slot?.kind === 'eq') {
-        const stages = eqStages(slot.params, sr);
+        // Una columna por píxel de DISPOSITIVO (antes, por píxel CSS): la curva
+        // sale lisa en HiDPI. Solo se recalcula si cambian sus parámetros, la
+        // frecuencia de muestreo o el tamaño.
+        const key = `${eqKey}${sr}|${w}x${h}|${cols}`;
+        if (!curve || curve.key !== key) {
+          const stages = eqStages(slot.params, sr);
+          const ys = new Float32Array(cols + 1);
+          for (let i = 0; i <= cols; i++) {
+            const f = xToFreq((i / cols) * w);
+            let db = 0;
+            for (const c of stages) db += biquadDb(c, f, sr);
+            ys[i] = dbToY(db);
+          }
+          curve = { key, ys };
+        }
         ctx.strokeStyle = accent;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        for (let x = 0; x < w; x++) {
-          const f = xToFreq(x);
-          let db = 0;
-          for (const c of stages) db += biquadDb(c, f, sr);
-          const y = dbToY(db);
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+        for (let i = 0; i <= cols; i++) {
+          const x = (i / cols) * w;
+          if (i === 0) ctx.moveTo(x, curve.ys[i]!);
+          else ctx.lineTo(x, curve.ys[i]!);
         }
         ctx.stroke();
         ctx.lineWidth = 1;
@@ -716,6 +716,7 @@ function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slotIndex: 
 
     return () => {
       cancelAnimationFrame(raf);
+      painter.dispose();
       releaseScope();
     };
   }, [trackIndex, slotIndex]);
@@ -725,6 +726,79 @@ function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slotIndex: 
       <canvas ref={canvasRef} />
     </div>
   );
+}
+
+/**
+ * Lo común a los dos espectros en vivo (Orbit EQ y pista seleccionada):
+ * búfer del lienzo redondeado y con su escala exacta, colores leídos una vez
+ * por tema y la puerta que decide si este fotograma alimenta la FFT y si
+ * pinta (`spectrum-gate.ts`). Vive lo que el efecto del bucle: se crea al
+ * montar y `dispose()` da de baja el aviso de tema.
+ */
+function createSpectrumPainter(spectrum: SpectrumAnalyzer) {
+  const tokens = new TokenCache();
+  const gate = new SpectrumGate();
+  /** Espectro de antes de alimentar la FFT, para medir cuánto se movió. */
+  const before = new Float32Array(spectrum.db.length);
+  // Contador de tema propio: el bucle vive fuera de React, así que en vez de
+  // `useThemeVersion` se escucha el mismo aviso directamente.
+  let theme = 0;
+  const offTheme = onThemeVersionChange(() => {
+    theme += 1;
+  });
+  return {
+    /**
+     * Prepara el fotograma: alimenta la FFT si toca y decide si se pinta.
+     * Devuelve `null` si no hay nada que repintar (el lienzo ya muestra esto).
+     */
+    begin(canvas: HTMLCanvasElement, w: number, h: number, frame: Float32Array | null, scene: string) {
+      let moved = false;
+      if (frame && gate.shouldFeed(frame)) {
+        before.set(spectrum.db);
+        spectrum.update(frame);
+        moved = gate.fed(frame, maxAbsDelta(before, spectrum.db));
+      }
+      const dpr = (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1;
+      const want = backingSize(w, h, dpr);
+      const fullScene = `${want.width}x${want.height}|${theme}|${frame ? 1 : 0}|${scene}`;
+      if (!gate.shouldPaint(fullScene, moved)) return null;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      const size = fitCanvas(canvas, w, h, dpr);
+      ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+      tokens.sync(theme, canvas.ownerDocument);
+      let style: CSSStyleDeclaration | null = null;
+      const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
+      const scale = size.scaleX;
+      /** Columnas de dispositivo a lo ancho: el espectro y la curva van a esa resolución. */
+      const cols = Math.max(1, Math.round(w * scale));
+      return {
+        ctx,
+        cols,
+        col: (name: string) => tokens.get(name, read),
+        /** Línea fina de un número entero de píxeles de dispositivo. */
+        hair: Math.max(1, Math.round(scale)) / scale,
+        /** x alineada a la columna de dispositivo (líneas nítidas). */
+        snap: (x: number) => snapToDevice(x, scale),
+        /** Traza el contorno del espectro (cerrado contra el suelo) como trayecto actual. */
+        spectrumPath(xToFreq: (x: number) => number, sr: number) {
+          const db = spectrum.db;
+          ctx.beginPath();
+          ctx.moveTo(0, h);
+          for (let i = 0; i <= cols; i++) {
+            const x = (i / cols) * w;
+            const mag = db[freqToBin(xToFreq(x), spectrum.fftN, sr)]!;
+            ctx.lineTo(x, Math.min(h, (mag / SPECTRUM_DB_FLOOR) * h));
+          }
+          ctx.lineTo(w, h);
+          ctx.closePath();
+        },
+      };
+    },
+    dispose() {
+      offTheme();
+    },
+  };
 }
 
 /**
@@ -746,37 +820,32 @@ function TrackSpectrum({ trackIndex }: { trackIndex: number }) {
     const releaseScope = acquireScopeTracked(trackIndex);
     let raf = 0;
     const spectrum = new SpectrumAnalyzer();
+    const painter = createSpectrumPainter(spectrum);
 
     const drawLoop = () => {
       raf = requestAnimationFrame(drawLoop);
       const canvas = canvasRef.current;
       const wrap = wrapRef.current;
       if (!canvas || !wrap) return;
-      const dpr = window.devicePixelRatio || 1;
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (w === 0 || h === 0) return;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        canvas.style.width = `${w}px`;
-        canvas.style.height = `${h}px`;
-      }
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const css = getComputedStyle(canvas);
-      const col = (name: string) => css.getPropertyValue(name).trim();
+      const owns = isScopeTrackActive(trackIndex);
+      const frame = owns ? useUiStore.getState().scopeFrame : null;
+      const sr = engine.sampleRate;
+      const paint = painter.begin(canvas, w, h, frame, `${owns ? 1 : 0}|${sr}`);
+      if (!paint) return;
+      const { ctx, col } = paint;
       const accent = col('--accent');
       const dim = col('--text-dim');
       const line = col('--border');
+      const font = col('font-family');
 
       ctx.clearRect(0, 0, w, h);
       ctx.strokeStyle = line;
       ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
 
-      const sr = engine.sampleRate;
       const nyquist = sr / 2;
       const logMin = Math.log10(FREQ_MIN);
       const logMax = Math.log10(nyquist);
@@ -784,37 +853,24 @@ function TrackSpectrum({ trackIndex }: { trackIndex: number }) {
         ((Math.log10(Math.max(FREQ_MIN, f)) - logMin) / (logMax - logMin)) * w;
 
       ctx.fillStyle = dim;
-      ctx.font = `9px ${css.fontFamily}`;
+      ctx.font = `9px ${font}`;
       for (const f of [60, 250, 1000, 5000, 12000]) {
-        const x = freqToX(f);
+        const x = paint.snap(freqToX(f));
         ctx.globalAlpha = 0.3;
-        ctx.fillRect(x, 0, 1, h);
+        ctx.fillRect(x, 0, paint.hair, h);
         ctx.globalAlpha = 1;
         ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x + 3, h - 3);
       }
 
-      const owns = isScopeTrackActive(trackIndex);
-      const frame = owns ? useUiStore.getState().scopeFrame : null;
       if (frame) {
-        spectrum.update(frame);
-        const db = spectrum.db;
-        ctx.beginPath();
-        ctx.moveTo(0, h);
-        for (let x = 0; x < w; x++) {
-          const f = Math.pow(10, logMin + (x / w) * (logMax - logMin));
-          const bin = freqToBin(f, spectrum.fftN, sr);
-          const mag = db[bin]!;
-          ctx.lineTo(x, Math.min(h, (mag / SPECTRUM_DB_FLOOR) * h));
-        }
-        ctx.lineTo(w, h);
-        ctx.closePath();
+        paint.spectrumPath((x) => Math.pow(10, logMin + (x / w) * (logMax - logMin)), sr);
         ctx.fillStyle = accent;
         ctx.globalAlpha = 0.4;
         ctx.fill();
         ctx.globalAlpha = 1;
       } else if (!owns) {
         ctx.fillStyle = dim;
-        ctx.font = `9px ${css.fontFamily}`;
+        ctx.font = `9px ${font}`;
         ctx.fillText(tr('En pausa — el Orbit Scope tiene el tap abierto', 'Paused — the Orbit Scope has the tap open'), 6, h / 2);
       }
     };
@@ -822,6 +878,7 @@ function TrackSpectrum({ trackIndex }: { trackIndex: number }) {
 
     return () => {
       cancelAnimationFrame(raf);
+      painter.dispose();
       releaseScope();
     };
   }, [trackIndex]);

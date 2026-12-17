@@ -1,0 +1,130 @@
+/**
+ * Espectros del Mixer: el bucle sigue vivo, pero solo alimenta la FFT y pinta
+ * cuando algo cambia de verdad — sin perder la animación de caída. Se simula
+ * el bucle con el `SpectrumAnalyzer` real (puro) y se lee el fuente del
+ * `.tsx` para el cableado.
+ */
+import { describe, expect, it } from 'vitest';
+import { SpectrumAnalyzer, SPECTRUM_FFT_N } from '../src/scope/spectrum';
+import { eqCurveKey, maxAbsDelta, SPECTRUM_SETTLE_DB, SpectrumGate } from '../src/editors/mixer/spectrum-gate';
+import { readSource } from './read-source';
+
+function sine(freqBin: number, amp: number): Float32Array {
+  const f = new Float32Array(SPECTRUM_FFT_N * 2);
+  for (let i = 0; i < f.length; i++) f[i] = amp * Math.sin((2 * Math.PI * freqBin * i) / SPECTRUM_FFT_N);
+  return f;
+}
+
+/** Un fotograma del bucle tal como lo hace `createSpectrumPainter.begin`. */
+function frameStep(gate: SpectrumGate, spectrum: SpectrumAnalyzer, before: Float32Array, frame: Float32Array | null, scene: string) {
+  let fed = false;
+  let moved = false;
+  if (frame && gate.shouldFeed(frame)) {
+    before.set(spectrum.db);
+    spectrum.update(frame);
+    fed = true;
+    moved = gate.fed(frame, maxAbsDelta(before, spectrum.db));
+  }
+  return { fed, painted: gate.shouldPaint(scene, moved) };
+}
+
+describe('SpectrumGate', () => {
+  it('la caída se anima fotograma a fotograma igual que antes, y luego el bucle descansa', () => {
+    const gate = new SpectrumGate();
+    const spectrum = new SpectrumAnalyzer();
+    const before = new Float32Array(spectrum.db.length);
+    // Un golpe fuerte y después silencio (el mismo bloque silencioso repetido,
+    // que es lo que ve el bucle entre dos bloques del kernel).
+    frameStep(gate, spectrum, before, sine(40, 0.8), 's');
+    const silence = new Float32Array(SPECTRUM_FFT_N * 2);
+    const reference = new SpectrumAnalyzer();
+    reference.update(sine(40, 0.8));
+
+    let animated = 0;
+    let lastFed = -1;
+    for (let i = 0; i < 400; i++) {
+      const { fed, painted } = frameStep(gate, spectrum, before, silence, 's');
+      if (fed) {
+        // Mientras alimenta, es exactamente lo que hacía el bucle de antes.
+        reference.update(silence);
+        expect(Array.from(spectrum.db)).toEqual(Array.from(reference.db));
+        lastFed = i;
+      }
+      if (painted) animated++;
+    }
+    expect(animated).toBeGreaterThan(10); // la caída se vio
+    expect(lastFed).toBeLessThan(399); // y en algún momento dejó de trabajar
+    // Lo que quedó sin alimentar está a menos de lo invisible del de antes.
+    for (let i = 0; i < 50; i++) reference.update(silence);
+    expect(maxAbsDelta(spectrum.db, reference.db)).toBeLessThan(SPECTRUM_SETTLE_DB * 4);
+  });
+
+  it('parado y sin señal: los bloques nuevos de silencio no repintan', () => {
+    const gate = new SpectrumGate();
+    const spectrum = new SpectrumAnalyzer();
+    const before = new Float32Array(spectrum.db.length);
+    expect(frameStep(gate, spectrum, before, new Float32Array(SPECTRUM_FFT_N * 2), 's').painted).toBe(true);
+    let paints = 0;
+    for (let i = 0; i < 100; i++) {
+      // Un bloque nuevo cada ~12 fotogramas (50 ms a 240 Hz), todos de silencio.
+      const frame = new Float32Array(SPECTRUM_FFT_N * 2);
+      for (let k = 0; k < 12; k++) if (frameStep(gate, spectrum, before, frame, 's').painted) paints++;
+    }
+    expect(paints).toBe(0);
+  });
+
+  it('un bloque nuevo con audio vuelve a animar', () => {
+    const gate = new SpectrumGate();
+    const spectrum = new SpectrumAnalyzer();
+    const before = new Float32Array(spectrum.db.length);
+    const silence = new Float32Array(SPECTRUM_FFT_N * 2);
+    for (let i = 0; i < 50; i++) frameStep(gate, spectrum, before, silence, 's');
+    expect(frameStep(gate, spectrum, before, sine(100, 0.5), 's')).toEqual({ fed: true, painted: true });
+  });
+
+  it('sin bloque (otra vista tiene el tap) no alimenta, y pinta solo al cambiar la escena', () => {
+    const gate = new SpectrumGate();
+    const spectrum = new SpectrumAnalyzer();
+    const before = new Float32Array(spectrum.db.length);
+    expect(frameStep(gate, spectrum, before, null, 'pausa')).toEqual({ fed: false, painted: true });
+    expect(frameStep(gate, spectrum, before, null, 'pausa')).toEqual({ fed: false, painted: false });
+    expect(frameStep(gate, spectrum, before, null, 'otro tamaño')).toEqual({ fed: false, painted: true });
+  });
+});
+
+describe('eqCurveKey', () => {
+  it('cambia con cualquier parámetro de la curva, y los ausentes valen su default', () => {
+    expect(eqCurveKey({})).toBe(eqCurveKey({ hpFreq: 20, lowFreq: 120, midQ: 1 }));
+    expect(eqCurveKey({ midGain: 3 })).not.toBe(eqCurveKey({}));
+    expect(eqCurveKey({ lpFreq: 8000 })).not.toBe(eqCurveKey({}));
+    // Lo que no mueve la curva no cuenta.
+    expect(eqCurveKey({ mix: 0.5 })).toBe(eqCurveKey({}));
+  });
+});
+
+describe('Mixer.tsx: los espectros pasan por la puerta', () => {
+  const src = readSource('editors/mixer/Mixer.tsx');
+
+  for (const name of ['function EqAnalyzer(', 'function TrackSpectrum(']) {
+    it(`${name.slice(9, -1)}: sin getComputedStyle ni reasignar el búfer en cada fotograma`, () => {
+      const at = src.indexOf(name);
+      expect(at).toBeGreaterThanOrEqual(0);
+      const body = src.slice(at, src.indexOf('\nfunction ', at + 10));
+      expect(body).not.toContain('getComputedStyle');
+      expect(body).not.toContain('canvas.width = ');
+      expect(body).toContain('painter.begin(canvas, w, h, frame,');
+      expect(body).toContain('if (!paint) return;');
+      expect(body).toContain('painter.dispose();');
+    });
+  }
+
+  it('el pintor común lee estilos solo por tema y mide el movimiento del espectro', () => {
+    const at = src.indexOf('function createSpectrumPainter(');
+    const body = src.slice(at, src.indexOf('\nfunction ', at + 10));
+    expect(body).toContain('tokens.sync(theme, canvas.ownerDocument);');
+    expect(body).toContain('onThemeVersionChange(');
+    expect(body).toContain('gate.shouldFeed(frame)');
+    expect(body).toContain('gate.fed(frame, maxAbsDelta(before, spectrum.db))');
+    expect(body).toContain('fitCanvas(');
+  });
+});

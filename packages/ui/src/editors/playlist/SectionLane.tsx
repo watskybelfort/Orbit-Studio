@@ -41,7 +41,7 @@ import { askYesNo } from '../../shell/confirm-dialog';
 import { lastLocalUndo, toastWithUndo } from '../../state/toasts';
 import { capturePointer } from '../../widgets/pointer';
 import { MenuPortal } from '../../widgets/MenuPortal';
-import { fitCanvas, TokenCache } from './canvas-paint';
+import { fitCanvas, TokenCache } from '../canvas/canvas-paint';
 
 /** Alto de la franja. Se aplica en línea para que el CSS no pueda desviarse. */
 const SECTION_LANE_H = 22;

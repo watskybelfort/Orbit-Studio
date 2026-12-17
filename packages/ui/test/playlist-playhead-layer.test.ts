@@ -8,7 +8,7 @@
  * antes siga llegando al dibujo.
  */
 import { describe, expect, it } from 'vitest';
-import { frameWork, playheadSignature, playheadWidth, snapToDevice, type PlayheadFrame } from '../src/editors/playlist/playhead-layer';
+import { frameWork, playheadSignature, playheadWidth, snapToDevice, type PlayheadFrame } from '../src/editors/canvas/playhead-layer';
 import { readSource } from './read-source';
 
 describe('frameWork: qué pinta cada fotograma', () => {
@@ -123,7 +123,7 @@ describe('Playlist.tsx: dos capas, y ningún repintado perdido', () => {
     // Los efectos que repintan siguen ahí.
     expect(src).toMatch(/useEffect\(\(\) => \{\s*draw\(\);\s*\}, \[draw\]\);/);
     expect(src).toMatch(/useEffect\(\(\) => onPeaksReady\(draw\), \[draw\]\);/);
-    expect(src).toContain("fonts?.addEventListener('loadingdone', draw);");
+    expect(src).toContain('watchCanvasEnvironment(wrapRef.current?.ownerDocument.defaultView ?? window, draw)');
   });
 
   it('nada de getComputedStyle ni fillRect por píxel dentro del dibujo', () => {

@@ -1,9 +1,9 @@
 /**
- * Lienzos de la Playlist: el tamaño del búfer (dpr fraccionario) y la caché de
+ * Lienzos de los editores (Playlist, Piano Roll, espectros del Mixer): el tamaño del búfer (dpr fraccionario) y la caché de
  * tokens del tema, que sustituye al `getComputedStyle` de cada dibujo.
  */
 import { describe, expect, it } from 'vitest';
-import { backingSize, fitCanvas, identityOf, TokenCache, type SizableCanvas } from '../src/editors/playlist/canvas-paint';
+import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache, type SizableCanvas } from '../src/editors/canvas/canvas-paint';
 
 describe('backingSize: el búfer en píxeles de dispositivo', () => {
   it('a dpr entero, css × dpr y escala dpr', () => {
@@ -124,5 +124,14 @@ describe('identityOf', () => {
     const b = {};
     expect(identityOf(a)).toBe(identityOf(a));
     expect(identityOf(a)).not.toBe(identityOf(b));
+  });
+});
+
+describe('isBackingStale: el bucle de reproducción nota un cambio de dpr', () => {
+  it('casa con su tamaño → no; otra pantalla (otro dpr) o redimensionado → sí', () => {
+    const c = { width: 1001, height: 416 };
+    expect(isBackingStale(c, 801, 333, 1.25)).toBe(false);
+    expect(isBackingStale(c, 801, 333, 1.5)).toBe(true);
+    expect(isBackingStale(c, 802, 333, 1.25)).toBe(true);
   });
 });

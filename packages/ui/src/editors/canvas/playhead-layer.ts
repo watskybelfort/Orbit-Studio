@@ -1,10 +1,15 @@
 /**
- * La capa del cursor de reproducción: qué se repinta en cada fotograma.
+ * La capa del cursor de reproducción: qué se repinta en cada fotograma. La
+ * usan la Playlist (`pl-canvas-overlay`) y el Piano Roll (`pr-canvas-overlay`).
  *
  * Antes, mientras sonaba la canción, el bucle de `requestAnimationFrame` llamaba
  * al dibujo ENTERO de la Playlist —rejilla, clips, ondas, nombres— solo para
  * mover una raya: ~15 % de un núcleo a 240 Hz con seis pistas MIDI, y mucho más
- * con ochenta clips de audio. Ahora la Playlist son dos lienzos apilados:
+ * con ochenta clips de audio. El Piano Roll hacía lo mismo, y en modo SONG
+ * repintaba todo en cada fotograma sin tener siquiera cursor que mover. Ahora
+ * cada editor son dos lienzos apilados (lo que sigue, con la Playlist de
+ * ejemplo; el Piano Roll no tiene toma en vivo, así que su bucle solo pinta la
+ * capa salvo que el búfer haya quedado viejo):
  *
  * - el de abajo (estático) lleva todo lo que solo cambia cuando cambia algo
  *   —proyecto, scroll, zoom, tamaño, tema, selección, arrastres, picos que

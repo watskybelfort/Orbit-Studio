@@ -51,6 +51,10 @@ import {
 import { affectedNoteIds, quantizePatches, transposePatches } from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
+import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
+import { watchCanvasEnvironment } from '../canvas/canvas-env';
+import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
+import { pianoRollFrameWork, pianoRollPlayheadBeat, pianoRollPlayheadVisible } from './playhead';
 import './pianoroll.css';
 
 const KEY_H = 14;
@@ -126,8 +130,18 @@ export function PianoRoll() {
   const channelId =
     useUiStore((s) => s.pianoRollChannelId) ?? project.channelOrder[0] ?? null;
   const playing = useUiStore((s) => s.playing);
+  const playMode = useUiStore((s) => s.playMode);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /**
+   * Capa del cursor de reproducción, encima de `canvasRef` y sin eventos de
+   * puntero: lo único que se repinta en cada fotograma mientras suena.
+   */
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  /** Lo que muestra ahora la capa del cursor (`playheadSignature`). */
+  const playheadShown = useRef('');
+  /** Tokens del tema de los lienzos, una lectura por versión de tema. */
+  const [tokens] = useState(() => new TokenCache());
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   /** El ratón está encima del piano roll: los atajos de una tecla solo van aquí. */
@@ -316,43 +330,102 @@ export function PianoRoll() {
 
   const themeVersion = useThemeVersion();
 
+  /**
+   * Lector de tokens del tema para un lienzo: cacheado por versión de tema y
+   * documento (`TokenCache`), así que `getComputedStyle` se hace una vez por
+   * tema y no en cada dibujo. `--pr-*` son literales por tema (pianoroll.css).
+   */
+  const tokenReader = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      tokens.sync(themeVersion, canvas.ownerDocument);
+      let style: CSSStyleDeclaration | null = null;
+      const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
+      return (name: string) => tokens.get(name, read);
+    },
+    [tokens, themeVersion],
+  );
+
+  /**
+   * Capa del cursor (solo sonando en modo PAT, ver `playhead.ts`). La pinta
+   * el bucle de reproducción en cada fotograma y solo toca el lienzo si cambió
+   * la columna de dispositivo donde cae (`playheadSignature`).
+   */
+  const drawPlayhead = useCallback(() => {
+    // Señales: al parar o pasar a SONG la raya se va (antes se quedaba
+    // pintada en el lienzo hasta la siguiente edición).
+    void playing;
+    void playMode;
+    const canvas = overlayRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const size = fitCanvas(canvas, w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
+    const ui = useUiStore.getState();
+    const visible = pianoRollPlayheadVisible(ui.playing, ui.playMode);
+    const x = beatToX(pianoRollPlayheadBeat(ui.positionBeats, pattern?.length ?? 4));
+    const signature = playheadSignature({
+      canvas: identityOf(canvas),
+      width: size.width,
+      height: size.height,
+      theme: themeVersion,
+      visible,
+      line: true,
+      x,
+      scale: size.scaleX,
+    });
+    if (signature === playheadShown.current) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    playheadShown.current = signature;
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!visible) return;
+    // Alineada a la columna de dispositivo: nítida, no 1,5 px con antialias.
+    ctx.fillStyle = tokenReader(canvas)('--pr-playhead');
+    ctx.fillRect(snapToDevice(x, size.scaleX), 0, playheadWidth(size.scaleX), h);
+  }, [beatToX, pattern, themeVersion, playing, playMode, tokenReader]);
+
   const draw = useCallback(() => {
-    // themeVersion en deps: los tokens se leen con getComputedStyle por tema.
-    void themeVersion;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-    }
+    // Búfer redondeado y escala exacta (`canvas-paint.ts`): con un dpr
+    // fraccionario el de antes se reasignaba —y se borraba— en cada dibujo.
+    const size = fitCanvas(canvas, w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    // (`scale`, a secas, es la escala MUSICAL del componente: no confundir.)
+    /** Píxeles de búfer por píxel CSS. */
+    const devScale = size.scaleX;
+    /** Línea fina: un número entero de píxeles de dispositivo (1 a dpr 1–1,49). */
+    const hair = Math.max(1, Math.round(devScale)) / devScale;
+    /** x alineada a la columna de dispositivo: una línea de 1 px a media columna salía como dos grises. */
+    const snapX = (x: number) => snapToDevice(x, devScale);
 
-    const css = getComputedStyle(canvas);
-    const col = (name: string) => css.getPropertyValue(name).trim();
+    const col = tokenReader(canvas);
     const gridH = h - VEL_LANE_H;
 
     ctx.clearRect(0, 0, w, h);
 
-    // Filas (teclas) — resalta la escala
+    // Filas (teclas) — resalta la escala. Bordes en fila de dispositivo: con
+    // el scroll en fracción de píxel, dos filas vecinas dejaban entre ellas
+    // una costura de antialias.
     for (let k = 0; k < KEYS; k++) {
       const y = keyToY(k);
       if (y + KEY_H < 0 || y > gridH) continue;
       const semitone = ((k % 12) + 12) % 12;
       const isBlack = [1, 3, 6, 8, 10].includes(semitone);
       const inSc = inScale(k, scaleRoot, scale);
+      const y0 = snapToDevice(y, size.scaleY);
       ctx.fillStyle = inSc ? col('--pr-row-scale') : isBlack ? col('--pr-row-black') : col('--pr-row');
-      ctx.fillRect(0, y, w, KEY_H);
+      ctx.fillRect(0, y0, w, snapToDevice(y + KEY_H, size.scaleY) - y0);
       if (semitone === 0) {
         ctx.fillStyle = col('--pr-row-line');
-        ctx.fillRect(0, y + KEY_H - 1, w, 1);
+        ctx.fillRect(0, snapToDevice(y + KEY_H - 1, size.scaleY), w, hair);
       }
     }
 
@@ -364,12 +437,12 @@ export function PianoRoll() {
       const x = beatToX(b);
       const isBar = b % beatsInBar(project.timeSig) === 0;
       ctx.fillStyle = isBar ? col('--pr-grid-bar') : col('--pr-grid-beat');
-      ctx.fillRect(x, 0, 1, gridH);
+      ctx.fillRect(snapX(x), 0, hair, gridH);
       // Subdivisiones 1/4 de beat
       if (zoomX >= 32) {
         for (let s = 1; s < 4; s++) {
           ctx.fillStyle = col('--pr-grid-sub');
-          ctx.fillRect(x + (s * zoomX) / 4, 0, 1, gridH);
+          ctx.fillRect(snapX(x + (s * zoomX) / 4), 0, hair, gridH);
         }
       }
     }
@@ -378,11 +451,11 @@ export function PianoRoll() {
     const measure = beatsInBar(project.timeSig);
     for (let bar = Math.ceil(scrollX / measure); bar * measure <= lastBeat; bar++) {
       ctx.fillStyle = col('--pr-grid-bar');
-      ctx.fillRect(beatToX(bar * measure), 0, 1, gridH);
+      ctx.fillRect(snapX(beatToX(bar * measure)), 0, hair, gridH);
     }
     // Fin del patrón
     ctx.fillStyle = col('--pr-pattern-end');
-    ctx.fillRect(beatToX(patLen), 0, 2, gridH);
+    ctx.fillRect(snapX(beatToX(patLen)), 0, 2 * hair, gridH);
 
     // Ghost notes (otros canales de ESTE patrón; se pueden apagar)
     if (showGhosts && pattern && channelId) {
@@ -514,7 +587,7 @@ export function PianoRoll() {
       if (a.key !== undefined) {
         ctx.fillRect(px - 4, keyToY(a.key), 9, KEY_H);
       }
-      ctx.font = `9px ${css.fontFamily}`;
+      ctx.font = `9px ${col('font-family')}`;
       const tw = ctx.measureText(p.user.name).width;
       ctx.fillRect(px, 2, tw + 8, 12);
       ctx.fillStyle = col('--pr-lane-bg');
@@ -522,30 +595,53 @@ export function PianoRoll() {
       ctx.globalAlpha = 1;
     }
 
-    // Playhead (modo patrón)
-    const ui = useUiStore.getState();
-    if (ui.playing && ui.playMode === 'pattern') {
-      const x = beatToX(ui.positionBeats % Math.max(1, patLen));
-      ctx.fillStyle = col('--pr-playhead');
-      ctx.fillRect(x, 0, 1.5, h);
-    }
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, beatToX, keyToY, themeVersion]);
+    // El playhead va en su propia capa (`drawPlayhead`). Se le da la vuelta
+    // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
+    // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
+    drawPlayhead();
+  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, beatToX, keyToY, tokenReader, drawPlayhead]);
 
   useEffect(() => {
     draw();
   }, [draw]);
 
-  // Redibuja el playhead mientras suena
+  // Parar, cambiar de modo o de patrón mueve (o quita) el cursor sin
+  // repintar la rejilla: solo su capa.
   useEffect(() => {
-    if (!playing) return;
+    drawPlayhead();
+  }, [drawPlayhead]);
+
+  // Mientras suena en modo PAT: cada fotograma mueve SOLO la capa del cursor.
+  // La rejilla entera se repinta únicamente si el búfer quedó viejo (cambio
+  // de dpr al pasar la ventana a otra pantalla), que antes curaba este mismo
+  // bucle. En SONG no hay cursor que mover y el bucle ni arranca (antes
+  // repintaba todo en cada fotograma igual).
+  useEffect(() => {
+    if (!pianoRollPlayheadVisible(playing, playMode)) return;
     let raf = 0;
     const loop = () => {
-      draw();
+      const canvas = canvasRef.current;
+      const wrap = wrapRef.current;
+      const stale = !!canvas && !!wrap && isBackingStale(
+        canvas,
+        wrap.clientWidth,
+        wrap.clientHeight,
+        (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1,
+      );
+      if (pianoRollFrameWork(stale) === 'full') draw();
+      else drawPlayhead();
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing, draw]);
+  }, [playing, playMode, draw, drawPlayhead]);
+
+  // Con el transporte parado nada repinta solo: el dpr y las fuentes web que
+  // terminan de cargar se escuchan (`canvas-env.ts`).
+  useEffect(
+    () => watchCanvasEnvironment(wrapRef.current?.ownerDocument.defaultView ?? window, draw),
+    [draw],
+  );
 
   useEffect(() => {
     const onResize = () => draw();
@@ -1524,19 +1620,21 @@ export function PianoRoll() {
   const drawMini = useCallback(() => {
     const canvas = miniRef.current;
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+    // Aquí el tamaño lo pone el CSS (no se fija `style.width`: la caja es
+    // elástica), así que solo se ajusta el búfer, redondeado y con su escala
+    // exacta (`backingSize`).
+    const size = backingSize(w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
+    if (canvas.width !== size.width || canvas.height !== size.height) {
+      canvas.width = size.width;
+      canvas.height = size.height;
     }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(canvas);
-    const col = (name: string) => css.getPropertyValue(name).trim();
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    const col = tokenReader(canvas);
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = col('--pr-lane-bg');
     ctx.fillRect(0, 0, w, h);
@@ -1571,11 +1669,11 @@ export function PianoRoll() {
     ctx.globalAlpha = 0.8;
     ctx.strokeRect(v0 + 0.5, 0.5, Math.max(6, v1 - v0) - 1, h - 1);
     ctx.globalAlpha = 1;
-  }, [notes, pattern, scrollX, zoomX]);
+  }, [notes, pattern, scrollX, zoomX, tokenReader]);
 
   useEffect(() => {
     drawMini();
-  }, [drawMini, themeVersion]);
+  }, [drawMini]);
 
   // El minimapa es un canvas: su bitmap no sigue el tamaño CSS de la caja.
   useEffect(() => {
@@ -1910,6 +2008,10 @@ export function PianoRoll() {
             onWheel={onWheel}
             onContextMenu={(e) => e.preventDefault()}
           />
+          {/* Capa del cursor de reproducción: encima de la rejilla y sin
+              eventos (los gestos siguen yendo al lienzo de abajo). Ver
+              `editors/canvas/playhead-layer.ts`. */}
+          <canvas ref={overlayRef} className="pr-canvas-overlay" aria-hidden="true" />
         </div>
         {arpOpen && (
           <ArpDialog
