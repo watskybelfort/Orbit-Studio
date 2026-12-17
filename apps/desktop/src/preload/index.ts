@@ -443,7 +443,13 @@ const api: OrbitApi = {
         req: { id: string; tool: string; args: unknown },
       ) => cb(req);
       ipcRenderer.on('claude:tool-call', listener);
-      return () => ipcRenderer.removeListener('claude:tool-call', listener);
+      // Desde aquí este documento escucha: el main deja de encolar y le
+      // entrega lo que llegó mientras la página se montaba (claude-dispatch.ts).
+      ipcRenderer.send('claude:ready');
+      return () => {
+        ipcRenderer.removeListener('claude:tool-call', listener);
+        ipcRenderer.send('claude:unready');
+      };
     },
     sendToolResult: (id, result) => ipcRenderer.send('claude:tool-result', id, result),
     onBridgeStatus: (cb) => {

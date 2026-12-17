@@ -40,6 +40,7 @@ import {
 } from './project-dirs';
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write';
 import { createAutosaveExitGate } from './discard-on-exit';
+import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } from './claude-dispatch';
 import { registerAiIpc } from './ai/ai-host';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -78,6 +79,24 @@ const debugPort = !app.isPackaged ? process.env['ORBIT_DEBUG_PORT'] : undefined;
 if (debugPort) {
   app.commandLine.appendSwitch('remote-debugging-port', debugPort);
 }
+
+/*
+ * El renderer NO baja de prioridad cuando la ventana se minimiza u oculta.
+ *
+ * Chromium, al ocultarse la página, pasa el proceso renderer de prioridad
+ * Normal a Idle (medido en Windows 11: base 8 → 4). Un proceso Idle solo corre
+ * cuando nada más quiere CPU, así que con la máquina ocupada (un render, un
+ * build, otros programas al 35-65 %) el renderer pasaba SEGUNDOS seguidos sin
+ * ejecutar nada: 0 % de CPU, CDP sin contestar, y el puente de Claude
+ * esperando hasta «no respondió en 60 s». Volvía al restaurar la ventana.
+ * Medido: minimizada sin este switch, se calló en 4 de 4 ciclos de 15 s; con
+ * él, 0 silencios en 45 s y compose_beat en 155-369 ms con la ventana oculta.
+ *
+ * Un DAW tiene que seguir trabajando minimizado (grabar, recibir a la sala,
+ * atender a Claude). Solo mantiene la prioridad: la página sigue «hidden» y
+ * sin pintar (rAF parado), así que minimizada no gasta en dibujar.
+ */
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 const OPAQUE_BG = { dark: '#141518', light: '#f4f5f7' } as const;
 const TRANSPARENT_BG = '#00000000';
@@ -791,8 +810,20 @@ function createWindow(): BrowserWindow {
     win.loadFile(join(__dirname, '../renderer/index.html'));
   }
   mainWindow = win;
+  // Puente de Claude: un documento nuevo (recarga, también la de Vite en
+  // desarrollo) o un renderer caído pierden las llamadas que tenían en vuelo;
+  // el despachador las falla al momento en vez de esperar 60 s.
+  win.webContents.on('did-navigate', () => {
+    if (mainWindow === win) claudeDispatch.markGone('reload');
+  });
+  win.webContents.on('render-process-gone', () => {
+    if (mainWindow === win) claudeDispatch.markGone('crash');
+  });
   win.on('closed', () => {
-    if (mainWindow === win) mainWindow = null;
+    if (mainWindow === win) {
+      mainWindow = null;
+      claudeDispatch.markGone('closed');
+    }
   });
   return win;
 }
@@ -803,7 +834,18 @@ function createWindow(): BrowserWindow {
 // el ProjectStore vivo, y la respuesta vuelve por la pasarela genérica
 // 'claude:tool-result'.
 
-const CLAUDE_TOOL_TIMEOUT_MS = 60_000;
+// Cola, entrega y errores de las llamadas: ver `claude-dispatch.ts` (por qué
+// una recarga de la página o un renderer caído ya no se comen 60 s en silencio).
+const claudeDispatch = createClaudeDispatcher({
+  send: (msg) => {
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    if (!win || win.webContents.isDestroyed()) throw new Error('Orbit Studio no tiene ninguna ventana abierta');
+    win.webContents.send('claude:tool-call', msg);
+  },
+  newId: randomUUID,
+  timeoutMs: CLAUDE_TOOL_TIMEOUT_MS,
+  readyWaitMs: CLAUDE_READY_WAIT_MS,
+});
 
 let bridgeHost: BridgeHost | null = null;
 
@@ -866,33 +908,10 @@ function dispatchClaudeTool(req: {
   tool: string;
   args: unknown;
 }): Promise<{ text: string } | { error: string }> {
-  const win =
-    mainWindow && !mainWindow.isDestroyed() ? mainWindow : BrowserWindow.getAllWindows()[0];
-  if (!win || win.isDestroyed()) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
     return Promise.resolve({ error: 'Orbit Studio no tiene ninguna ventana abierta' });
   }
-  const id = randomUUID();
-  const channel = `claude:tool-result:${id}`;
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      ipcMain.removeAllListeners(channel);
-      resolve({ error: `El editor no respondió a "${req.tool}" en ${CLAUDE_TOOL_TIMEOUT_MS / 1000} s` });
-    }, CLAUDE_TOOL_TIMEOUT_MS);
-    ipcMain.once(channel, (_event, result: unknown) => {
-      clearTimeout(timer);
-      resolve(normalizeToolResult(result));
-    });
-    win.webContents.send('claude:tool-call', { id, tool: req.tool, args: req.args });
-  });
-}
-
-function normalizeToolResult(result: unknown): { text: string } | { error: string } {
-  if (typeof result === 'object' && result !== null) {
-    const r = result as { text?: unknown; error?: unknown };
-    if (typeof r.error === 'string') return { error: r.error };
-    if (typeof r.text === 'string') return { text: r.text };
-  }
-  return { error: 'Respuesta inválida del editor (se esperaba { text } o { error })' };
+  return claudeDispatch.dispatch(req);
 }
 
 function startClaudeBridge(): void {
@@ -1332,12 +1351,20 @@ function registerIpc(): void {
     return collabServerStatus();
   });
 
-  // Pasarela genérica del renderer para responder tool calls de Claude:
-  // el preload manda (id, result) y aquí se re-emite al canal por-id que
-  // espera dispatchClaudeTool con ipcMain.once.
-  ipcMain.on('claude:tool-result', (event, id: unknown, result: unknown) => {
+  // Pasarela del renderer para responder tool calls de Claude: el preload
+  // manda (id, result) y el despachador resuelve la llamada que espera.
+  ipcMain.on('claude:tool-result', (_event, id: unknown, result: unknown) => {
     if (typeof id !== 'string') return;
-    ipcMain.emit(`claude:tool-result:${id}`, event, result);
+    claudeDispatch.deliver(id, result);
+  });
+  // El preload avisa al registrar (o quitar) el listener de tool calls: hasta
+  // entonces las llamadas esperan en cola en vez de perderse. Solo cuenta la
+  // ventana principal (las desacopladas heredan el preload pero no escuchan).
+  ipcMain.on('claude:ready', (event) => {
+    if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) claudeDispatch.markReady();
+  });
+  ipcMain.on('claude:unready', (event) => {
+    if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) claudeDispatch.markUnready();
   });
 
   // Diálogo de guardado (filtro WAV). Devuelve la ruta elegida o null.

@@ -145,7 +145,16 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
 
   wss.on('error', (err) => {
     // Típicamente EADDRINUSE (otra instancia de la app). No tirar el proceso.
-    console.error(`[claude-bridge] error del servidor WS (puerto ${port}):`, err.message);
+    // Se dice claro: las llamadas de Claude van a parar a la OTRA instancia
+    // (que puede estar cerrándose, con su ventana ya muerta, y contestar «no
+    // respondió» a todo), y esta no tiene puente.
+    const inUse = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
+    console.error(
+      inUse
+        ? `[claude-bridge] el puerto ${port} ya lo tiene otro proceso (¿otra instancia de Orbit, quizá cerrándose?): ` +
+            'ESTA instancia se queda sin puente y las llamadas de Claude irán a la otra.'
+        : `[claude-bridge] error del servidor WS (puerto ${port}): ${err.message}`,
+    );
   });
 
   return {
