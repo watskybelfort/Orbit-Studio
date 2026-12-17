@@ -142,7 +142,12 @@ describe('discard: baja REVERSIBLE, no borrado', () => {
       expect(new Uint8Array(await s1.read(nombre))).toEqual(bytes(i));
       expect(await listarRelativo(root)).not.toContain(nombre);
     }
-  });
+    // Margen propio: son 20 rondas de escribir, renombrar a la vez y releer en
+    // disco. Solo tarda < 0,3 s; con la suite entera escribiendo a la vez (y el
+    // antivirus revisando cada archivo nuevo) `test:timeouts` lo midió a 5,2 s,
+    // el 104 % del default, y se caía una vez de cada dos. Lo que cuesta es el
+    // disco compartido, no este código.
+  }, 20_000);
 
   it('si la fecha de retención no se puede registrar, no se descarta y el archivo sigue vivo', async () => {
     // `utimes` revienta (EPERM de permisos, FS raro): sin fecha no hay ventana

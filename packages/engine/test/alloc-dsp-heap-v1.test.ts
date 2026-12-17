@@ -53,15 +53,16 @@ function coreFor(f: GoldenFixture): KernelCore {
 }
 
 /** KB asignados por segundo de audio dentro de `src/dsp/**`, y dónde. */
-async function dspAllocations(core: KernelCore, blocks: number): Promise<DspAllocations> {
+async function dspAllocations(core: KernelCore, blocks: number, budget = Infinity): Promise<DspAllocations> {
   const l = new Float32Array(MAX_BLOCK);
   const r = new Float32Array(MAX_BLOCK);
   for (let b = 0; b < 1500; b++) core.process(l, r, MAX_BLOCK);
-  // Dos medidas y vale la menor, por lo mismo que `alloc-heap-v1`: con la
-  // suite cargando la máquina, el código optimizado puede llegar después del
-  // calentamiento. Una basura de verdad sale en las dos.
+  // Por encima del presupuesto, otra medida y vale la menor, por lo mismo
+  // que `alloc-heap-v1`: el código optimizado puede llegar después del
+  // calentamiento. Una basura de verdad sale en las dos. Solo cuando hace
+  // falta, para no duplicar el perfilador de heap en toda la suite.
   const first = await sampleOnce(core, l, r, blocks);
-  if (first.kbPerSec === 0) return first;
+  if (first.kbPerSec < budget) return first;
   const second = await sampleOnce(core, l, r, blocks);
   return second.kbPerSec < first.kbPerSec ? second : first;
 }
@@ -134,7 +135,7 @@ describe('basura en dsp/: HeapNumbers que el GC del worklet tenía que recoger',
     const limit = CEILING[f.name] ?? BUDGET;
     it(`${f.name}: < ${limit} KB/s`, async () => {
       const core = coreFor(f);
-      const res = await dspAllocations(core, 1500);
+      const res = await dspAllocations(core, 1500, limit);
       core.dispose();
       // Con DSP_HEAP_OUT=<archivo> deja el informe por fixture (para medir).
       const out = process.env['DSP_HEAP_OUT'];

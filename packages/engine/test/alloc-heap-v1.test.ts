@@ -53,20 +53,23 @@ async function kernelAllocations(
   files: RegExp = KERNEL_FILES,
   /** Funciones cuya asignación NO cuenta (las de un evento, no las de un bloque). */
   ignore: RegExp = /^$/,
+  /** Por encima de esto se mide otra vez (ver abajo); por debajo, ya pasa. */
+  budget = 1,
 ): Promise<{ kbPerSec: number; where: string[] }> {
   const l = new Float32Array(MAX_BLOCK);
   const r = new Float32Array(MAX_BLOCK);
   // Calentamiento: que el JIT optimice antes de medir (en el worklet, el
   // régimen que importa es el estable).
   for (let b = 0; b < 1500; b++) core.process(l, r, MAX_BLOCK);
-  // Dos medidas seguidas y vale la menor. V8 compila el código optimizado en
-  // un hilo de fondo: con la suite entera cargando la máquina, a veces llega
-  // DESPUÉS del calentamiento y la primera medida se come el tramo sin
-  // optimizar, que sí empaqueta (falló así una vez de tres, y pasaba solo).
-  // Una basura de verdad sale en las dos medidas, así que la menor la sigue
-  // viendo; lo que no ve es un JIT que llega tarde.
+  // Si la primera medida se pasa del presupuesto, otra más y vale la menor.
+  // V8 compila el código optimizado en un hilo de fondo: con la suite entera
+  // cargando la máquina, a veces llega DESPUÉS del calentamiento y la primera
+  // medida se come el tramo sin optimizar, que sí empaqueta (falló así una vez
+  // de tres, y pasaba solo). Una basura de verdad sale en las dos, así que la
+  // menor la sigue viendo. Solo se repite cuando hace falta: medir siempre dos
+  // veces duplicaba el perfilador de heap y ahogaba a otros tests de la suite.
   const first = await sampleOnce(core, l, r, blocks, files, ignore);
-  if (first.kbPerSec === 0) return first;
+  if (first.kbPerSec < budget) return first;
   const second = await sampleOnce(core, l, r, blocks, files, ignore);
   return second.kbPerSec < first.kbPerSec ? second : first;
 }
@@ -247,7 +250,7 @@ describe('basura en process(): voces y EQ de pista (v3.22)', () => {
     core.handleMessage({ type: 'snapshot', project: p });
     core.handleMessage({ type: 'setLoop', start: 0, end: 8, enabled: true });
     core.handleMessage({ type: 'play', fromBeat: 0 });
-    const res = await kernelAllocations(core, 3000, /(kernel-core|dsp\/filters)\.ts/);
+    const res = await kernelAllocations(core, 3000, /(kernel-core|dsp\/filters)\.ts/, /^$/, 32);
     core.dispose();
     const filters = res.where.filter((w) => w.includes('(filters.ts)'));
     const filtersKb = filters.reduce((s, w) => s + Number(/: ([\d.]+) KB\/s/.exec(w)![1]), 0);
