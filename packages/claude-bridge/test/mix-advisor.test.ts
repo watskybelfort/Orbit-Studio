@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ProjectStore } from '@orbit/core';
+import { ProjectStore, setLocale } from '@orbit/core';
 import { neededSampleIds, type MixAnalysis } from '@orbit/engine';
 import { ToolExecutor } from '../src/executor';
 import {
@@ -426,5 +426,21 @@ describe('advise_mix apply usa adviceCommands, no una copia (hallazgo 10)', () =
     const src = readFileSync(fileURLToPath(new URL('../src/executor.ts', import.meta.url)), 'utf8');
     const body = src.slice(src.indexOf('private applyAdvice('));
     expect(body.slice(0, body.indexOf('\n  }\n'))).toContain('adviceCommands(advice, { newId })');
+  });
+});
+
+describe('advise_mix responde en un solo idioma (hallazgo 20)', () => {
+  it('con la interfaz en inglés, el texto para el modelo sigue entero en español; headline sigue a la UI', () => {
+    setLocale('en');
+    try {
+      const a = mix({ bands: { low: -0.2, lowMid: -15, highMid: -21.6, high: -23.3 } });
+      const advice = adviseMix(a, ctx({ genre: 'trap' }));
+      const text = formatAdvice(advice, a, 'canción');
+      expect(text.split('\n')[0]).not.toMatch(/The mix|thing\(s\)|Nothing serious/);
+      expect(text.split('\n')[0]).toMatch(/La mezcla está en su sitio|cosa\(s\) que arreglar|Nada grave/);
+      expect(advice.headline).toMatch(/The mix|thing\(s\)|Nothing serious/);
+    } finally {
+      setLocale('es');
+    }
   });
 });

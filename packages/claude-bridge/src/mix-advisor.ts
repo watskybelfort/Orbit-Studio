@@ -630,6 +630,29 @@ function buildChain(
 // ── API ──────────────────────────────────────────────────────────────────────
 
 /**
+ * El titular del consejo en un idioma concreto. `adviseMix` lo da en el de la
+ * interfaz (`headline`, lo pinta la acción de mezcla de la UI); `formatAdvice`
+ * —la respuesta de la tool, que va al modelo— lo pide en español, como el resto
+ * de su texto: antes salía el titular en inglés y lo demás en español.
+ */
+function headlineText(issues: readonly MixIssue[], genre: MixGenre, targetLufs: number, lang: 'es' | 'en'): string {
+  const graves = issues.filter((i) => i.severity === 'grave').length;
+  if (issues.length === 0) {
+    return lang === 'es'
+      ? `La mezcla está en su sitio para ${GENRE_LABELS[genre]} a ${targetLufs} LUFS.`
+      : `The mix is where it should be for ${GENRE_LABELS_EN[genre]} at ${targetLufs} LUFS.`;
+  }
+  if (graves > 0) {
+    return lang === 'es'
+      ? `${graves} cosa(s) que arreglar antes de dar el master por bueno.`
+      : `${graves} thing(s) to fix before calling the master done.`;
+  }
+  return lang === 'es'
+    ? `Nada grave: ${issues.length} ajuste(s) finos.`
+    : `Nothing serious: ${issues.length} fine adjustment(s).`;
+}
+
+/**
  * Diagnóstico + cadena propuesta a partir del análisis del motor.
  * Pura: mismo análisis y mismo contexto → mismo consejo.
  */
@@ -656,19 +679,10 @@ export function adviseMix(analysis: MixAnalysis, ctx: MixContext): MixAdvice {
 
   const { chain, gains } = buildChain(issues, analysis, ctx, warnings);
 
-  const graves = issues.filter((i) => i.severity === 'grave').length;
-  const headline =
-    issues.length === 0
-      ? tr(
-          `La mezcla está en su sitio para ${GENRE_LABELS[ctx.genre]} a ${ctx.targetLufs} LUFS.`,
-          `The mix is where it should be for ${GENRE_LABELS_EN[ctx.genre]} at ${ctx.targetLufs} LUFS.`,
-        )
-      : graves > 0
-        ? tr(
-            `${graves} cosa(s) que arreglar antes de dar el master por bueno.`,
-            `${graves} thing(s) to fix before calling the master done.`,
-          )
-        : tr(`Nada grave: ${issues.length} ajuste(s) finos.`, `Nothing serious: ${issues.length} fine adjustment(s).`);
+  const headline = tr(
+    headlineText(issues, ctx.genre, ctx.targetLufs, 'es'),
+    headlineText(issues, ctx.genre, ctx.targetLufs, 'en'),
+  );
 
   return {
     genre: ctx.genre,
@@ -766,11 +780,15 @@ export function resolveMixGenre(input: { composed?: string | null; bpm: number }
   };
 }
 
-/** Texto del consejo en el formato compacto que usan las demás tools. */
+/**
+ * Texto del consejo en el formato compacto que usan las demás tools. Todo en
+ * español, sea cual sea el idioma de la interfaz: es la respuesta al modelo.
+ */
 export function formatAdvice(advice: MixAdvice, analysis: MixAnalysis, what: string): string {
   const lines: string[] = [];
   lines.push(
-    `Consejo de mezcla (${what}, criterio ${GENRE_LABELS[advice.genre]}, objetivo ${advice.targetLufs} LUFS): ${advice.headline}`,
+    `Consejo de mezcla (${what}, criterio ${GENRE_LABELS[advice.genre]}, objetivo ${advice.targetLufs} LUFS): ` +
+      headlineText(advice.issues, advice.genre, advice.targetLufs, 'es'),
   );
   lines.push(
     `Medidas: LUFS ${round(analysis.lufsIntegrated)} (${dbText(advice.gainToTargetDb)} al objetivo) · ` +
