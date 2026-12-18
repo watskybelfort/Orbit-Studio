@@ -1143,7 +1143,7 @@ export class ToolExecutor {
       const track = this.playlistTrack(optNumber(a, 'trackIndex') ?? 0);
       const start = optBoundedNumber(a, 'startBeat', 0, MAX_BEATS) ?? 0;
       const length = optBoundedNumber(a, 'lengthBeats', 0, MAX_BEATS) ?? pattern.length;
-      if (length <= 0) throw new ToolError('startBeat >= 0 y lengthBeats > 0');
+      if (length <= 0) throw new ToolError('lengthBeats debe ser > 0');
       const clip: Clip = {
         id: newId(),
         kind: 'pattern',
@@ -2044,6 +2044,9 @@ export class ToolExecutor {
 
     const style = a['style'];
     if (style !== undefined) {
+      if (style !== null && typeof style !== 'string') {
+        throw new ToolError(`"style" debe ser un string (llegó ${describeArg(style)})`);
+      }
       // Acepta también los géneros del compositor: reggaeton/neoperreo → latin, rave → techno.
       const packStyle = normalizePackStyle(style);
       if (packStyle === null) {
@@ -2064,8 +2067,14 @@ export class ToolExecutor {
     }
 
     const name = a['name'];
+    if (name !== undefined && name !== null && typeof name !== 'string') {
+      throw new ToolError(`"name" debe ser un string (llegó ${describeArg(name)})`);
+    }
     if (typeof name === 'string' && name.trim() !== '') request.name = name.trim();
     const key = a['key'];
+    if (key !== undefined && key !== null && typeof key !== 'string') {
+      throw new ToolError(`"key" debe ser un string (llegó ${describeArg(key)})`);
+    }
     if (typeof key === 'string' && key.trim() !== '') {
       // Con bemol también («Bb» → «A#»), como compose_beat o riff.
       const clean = normalizePackKey(key);
@@ -2077,9 +2086,12 @@ export class ToolExecutor {
       request.key = clean;
     }
     const seed = a['seed'];
-    if (typeof seed === 'number' && Number.isFinite(seed)) request.seed = Math.round(seed);
+    if (seed !== undefined && seed !== null && (typeof seed !== 'number' || !Number.isFinite(seed))) {
+      throw new ToolError(`"seed" debe ser un número finito (llegó ${describeArg(seed)})`);
+    }
+    if (typeof seed === 'number') request.seed = Math.round(seed);
 
-    const addChannels = a['addChannels'] === true;
+    const addChannels = optBoolean(a, 'addChannels') === true;
     const generate = this.generatePack;
     const { pack, repeated } = await this.packOnce({ request, addChannels }, () =>
       generate(request, {
@@ -2157,7 +2169,7 @@ export class ToolExecutor {
     const bars = Math.round(optBoundedNumber(a, 'bars', 1, 64) ?? Math.max(1, Math.round(pattern.length / bpb)));
     const character = (optString(a, 'character') ?? 'sincopado') as RiffCharacter;
     if (!['sostenido', 'sincopado', 'puntillo'].includes(character)) {
-      throw new ToolError('character: sostenido | sincopado | puntillo');
+      throw new ToolError(`character inválido "${character}" (sostenido | sincopado | puntillo)`);
     }
     const seed = Math.floor(optBoundedNumber(a, 'seed', 0, 0xffffffff) ?? Math.random() * 0xffffffff) >>> 0;
     const notes = riff({
@@ -2201,16 +2213,21 @@ export class ToolExecutor {
           seed,
         });
         break;
-      case 'strum':
+      case 'strum': {
+        const direction = optString(a, 'direction');
+        if (direction !== undefined && direction !== 'up' && direction !== 'down') {
+          throw new ToolError(`direction debe ser "up" o "down" (llegó ${describeArg(direction)})`);
+        }
         next = strum(notes, {
           spread: optBoundedNumber(a, 'amount', 0, 2) ?? 0.12,
-          direction: optString(a, 'direction') === 'down' ? 'down' : 'up',
+          direction: direction === 'down' ? 'down' : 'up',
         });
         break;
+      }
       case 'arpeggiate': {
         const mode = (optString(a, 'mode') ?? 'up') as ArpMode;
         if (!['up', 'down', 'updown', 'downup', 'alternate', 'random', 'chord'].includes(mode)) {
-          throw new ToolError('mode: up | down | updown | downup | alternate | random | chord');
+          throw new ToolError(`mode inválido "${mode}" (up | down | updown | downup | alternate | random | chord)`);
         }
         const rate = optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25;
         const octaves = Math.round(optBoundedNumber(a, 'octaves', 1, 4) ?? 1);
@@ -2226,7 +2243,15 @@ export class ToolExecutor {
       }
       case 'chordify': {
         const raw = a['intervals'];
-        const intervals: unknown[] = Array.isArray(raw) ? raw : [0, 4, 7];
+        let intervals: unknown[] = [0, 4, 7];
+        if (raw !== undefined && raw !== null) {
+          if (!Array.isArray(raw)) {
+            throw new ToolError(
+              `intervals debe ser una lista de 1 a 8 semitonos enteros (-24..24) (llegó ${describeArg(raw)})`,
+            );
+          }
+          intervals = raw;
+        }
         if (
           intervals.length === 0 ||
           intervals.length > 8 ||
@@ -2328,7 +2353,7 @@ export class ToolExecutor {
       const bars = optBoundedNumber(a, 'bars', 0.25, 1024) ?? 4;
       const kind = optString(a, 'kind');
       if (kind !== undefined && !['intro', 'build', 'drop', 'break', 'outro'].includes(kind)) {
-        throw new ToolError('kind: intro | build | drop | break | outro');
+        throw new ToolError(`kind inválido "${kind}" (intro | build | drop | break | outro)`);
       }
       const section: ArrangementSection = {
         id: newId(),
@@ -2348,7 +2373,7 @@ export class ToolExecutor {
       this.dispatch({ type: 'removeSections', sectionIds: [hit.id] }, `Quitar sección "${hit.name}"`);
       return `Sección "${hit.name}" quitada (los clips siguen en su sitio).`;
     }
-    throw new ToolError('action: list | add | remove');
+    throw new ToolError(`action inválida "${action}" (list | add | remove)`);
   }
 
   /**

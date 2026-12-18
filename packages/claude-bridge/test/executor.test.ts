@@ -965,3 +965,53 @@ describe('generate_pack: los géneros del compositor valen como estilo (hallazgo
     await expect(executor.execute('generate_pack', { family: 'kicks', style: 'cumbia' })).rejects.toThrow(/reggaeton = latin/);
   });
 });
+
+describe('validación de entrada: los tipos equivocados no se tragan en silencio', () => {
+  it('transform_notes strum rechaza una direction desconocida en vez de tocarla hacia arriba', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 1, key: 60 }] });
+    const before = JSON.stringify(store.project);
+    await expect(
+      executor.execute('transform_notes', { patternId, channelId, op: 'strum', direction: 'sideways' }),
+    ).rejects.toThrow(/direction debe ser "up" o "down".*"sideways"/);
+    expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('transform_notes chordify rechaza intervals que no es lista en vez de suponer un acorde mayor', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 1, key: 60 }] });
+    const before = JSON.stringify(store.project);
+    await expect(
+      executor.execute('transform_notes', { patternId, channelId, op: 'chordify', intervals: 'mayor' }),
+    ).rejects.toThrow(/intervals debe ser una lista.*"mayor"/);
+    expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('generate_pack rechaza argumentos de tipo equivocado sin llamar al generador', async () => {
+    let called = false;
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async () => {
+      called = true;
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    const casos: Array<[Record<string, unknown>, RegExp]> = [
+      [{ family: 'hats', style: 5 }, /"style" debe ser un string/],
+      [{ family: 'hats', key: 5 }, /"key" debe ser un string/],
+      [{ family: 'hats', name: 5 }, /"name" debe ser un string/],
+      [{ family: 'hats', seed: '3' }, /"seed" debe ser un número finito/],
+      [{ family: 'hats', addChannels: 'sí' }, /"addChannels" debe ser boolean/],
+    ];
+    for (const [args, msg] of casos) {
+      await expect(executor.execute('generate_pack', args)).rejects.toThrow(msg);
+    }
+    expect(called).toBe(false);
+  });
+
+  it('arrange_clip add nombra lengthBeats cuando vale 0', async () => {
+    const { executor, patternId } = setup();
+    await expect(
+      executor.execute('arrange_clip', { action: 'add', patternId, lengthBeats: 0 }),
+    ).rejects.toThrow(/lengthBeats debe ser > 0/);
+  });
+});
