@@ -773,3 +773,54 @@ describe('transform_notes: tope de notas (auditoría 2026-12-17, hallazgo 2)', (
     expect(store.project.patterns[patternId]!.notes[channelId]).toHaveLength(6000);
   });
 });
+
+describe('generate_pack: un reintento del mismo encargo no duplica el pack (hallazgo 5)', () => {
+  function slowGenerator() {
+    const calls: PackRequest[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async (request, opts) => {
+      calls.push(request);
+      await gate;
+      return { slug: 'beats-de-trap', name: 'Beats de trap', count: 2, dir: 'd', seconds: 120, added: opts.addChannels ? 2 : 0 };
+    });
+    return { executor, calls, release };
+  }
+
+  it('el reintento mientras el primero sigue en marcha espera a ese, no genera otro', async () => {
+    const { executor, calls, release } = slowGenerator();
+    const first = executor.execute('generate_pack', { family: 'beats', count: 2, addChannels: true });
+    const retry = executor.execute('generate_pack', { family: 'beats', count: 2, addChannels: true });
+    release();
+    expect((await first).text).toContain('generado');
+    expect((await retry).text).toMatch(/ya se generó hace un momento.*No se ha generado otra copia/s);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('el reintento después de terminar devuelve el mismo pack', async () => {
+    const { executor, calls, release } = slowGenerator();
+    release();
+    await executor.execute('generate_pack', { family: 'kicks', style: 'drill' });
+    const { text } = await executor.execute('generate_pack', { family: 'kicks', style: 'drill' });
+    expect(text).toContain('Beats de trap');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('otro encargo (otra semilla) sí genera', async () => {
+    const { executor, calls, release } = slowGenerator();
+    release();
+    await executor.execute('generate_pack', { family: 'kicks', seed: 1 });
+    await executor.execute('generate_pack', { family: 'kicks', seed: 2 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('un encargo que falló se puede reintentar', async () => {
+    let n = 0;
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async () => {
+      if (n++ === 0) throw new Error('disco lleno');
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    await expect(executor.execute('generate_pack', { family: 'hats' })).rejects.toThrow('disco lleno');
+    expect((await executor.execute('generate_pack', { family: 'hats' })).text).toContain('generado');
+  });
+});

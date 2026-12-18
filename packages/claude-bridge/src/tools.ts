@@ -679,7 +679,9 @@ export const TOOLS: ToolDef[] = [
       String(MAX_PACK_SOUNDS) +
       ' (por defecto 8): las variaciones recorren TODO el rango de la familia, de lo más oscuro a ' +
       'lo más brillante. OJO: `beats` tiene su propio tope de ' + String(MAX_STRUCTURED_BEATS) +
-      ' (por defecto 2), porque cada uno dura entre medio minuto y minuto y medio. `key` es la ' +
+      ' (por defecto 2), porque cada uno dura entre medio minuto y minuto y medio (y generarlo lleva ' +
+      'unos segundos por tema: si la llamada no responde a tiempo, repetirla IGUAL no duplica el pack, ' +
+      'devuelve el mismo). `key` es la ' +
       'nota raíz de los 808s ("C", "F", "A#"). `seed` cambia las variaciones sin cambiar nada más ' +
       '(mismo encargo + misma semilla = mismo pack, siempre). Con `addChannels` true, además mete ' +
       'cada sonido en un canal sampler del proyecto.',

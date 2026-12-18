@@ -264,6 +264,13 @@ export interface TuneHost {
 /** Estilos que acepta `tune_to_song` (los del modelo). */
 const TUNE_STYLES: readonly VocalTuneStyle[] = VOCAL_TUNE_STYLES;
 
+/**
+ * Cuánto se recuerda un encargo de pack ya hecho para no duplicarlo en un
+ * reintento (`packOnce`). Cubre el reintento tras el «no respondió» de los 60 s
+ * del main con holgura, sin impedir pedir lo mismo a propósito más tarde.
+ */
+const PACK_REPEAT_WINDOW_MS = 10 * 60_000;
+
 /** Notas que se listan en la respuesta de `tune_to_song` (el resto se resume). */
 const TUNE_NOTES_LISTED = 40;
 
@@ -1981,11 +1988,22 @@ export class ToolExecutor {
     const seed = a['seed'];
     if (typeof seed === 'number' && Number.isFinite(seed)) request.seed = Math.round(seed);
 
-    const pack = await this.generatePack(request, {
-      addChannels: a['addChannels'] === true,
-      origin: 'claude',
-      label: `Generar pack "${request.name ?? request.family}"`,
-    });
+    const addChannels = a['addChannels'] === true;
+    const generate = this.generatePack;
+    const { pack, repeated } = await this.packOnce({ request, addChannels }, () =>
+      generate(request, {
+        addChannels,
+        origin: 'claude',
+        label: `Generar pack "${request.name ?? request.family}"`,
+      }),
+    );
+    if (repeated) {
+      return (
+        `Ese mismo encargo ya se generó hace un momento: es el pack "${pack.name}" (${pack.count} sonidos en ${pack.dir}). ` +
+        'No se ha generado otra copia (mismo encargo + misma semilla = mismo pack). ' +
+        'Para variaciones distintas, repite con otra `seed`.'
+      );
+    }
     const added =
       pack.added > 0 ? ` Y ${pack.added} canal(es) sampler nuevos en el proyecto.` : '';
     return (
@@ -1993,6 +2011,46 @@ export class ToolExecutor {
 ` +
       `Ya está en el browser, sección "Packs generados": se arrastran al rack o a la playlist como los de fábrica.${added}`
     );
+  }
+
+  /** Encargos de pack recientes (o en marcha), por su contenido. Ver `packOnce`. */
+  private readonly recentPacks = new Map<string, { at: number; pending: Promise<GeneratedPackInfo> }>();
+
+  /**
+   * Un encargo de pack IDÉNTICO a uno reciente no genera otra copia.
+   *
+   * Un pack de beats puede tardar más que los 60 s que el main espera: Claude
+   * recibe «no respondió», repite la llamada (con un id de petición nuevo, así
+   * que no sirve casar por id) y salía un pack duplicado con slug «-2» y, con
+   * `addChannels`, los canales dos veces. El pack es determinista (mismo
+   * encargo + misma semilla = mismos sonidos), así que la identidad útil es el
+   * encargo: si está en marcha, se espera a ese; si terminó hace menos de
+   * `PACK_REPEAT_WINDOW_MS`, se devuelve el que salió. Un encargo que falló se
+   * olvida y se puede reintentar.
+   */
+  private async packOnce(
+    key: { request: PackRequest; addChannels: boolean },
+    run: () => Promise<GeneratedPackInfo>,
+  ): Promise<{ pack: GeneratedPackInfo; repeated: boolean }> {
+    const id = JSON.stringify([
+      key.request.family, key.request.style ?? null, key.request.count ?? null, key.request.name ?? null,
+      key.request.key ?? null, key.request.seed ?? null, key.addChannels,
+    ]);
+    const now = Date.now();
+    for (const [k, v] of this.recentPacks) if (now - v.at > PACK_REPEAT_WINDOW_MS) this.recentPacks.delete(k);
+    const hit = this.recentPacks.get(id);
+    if (hit) return { pack: await hit.pending, repeated: true };
+    const pending = run();
+    this.recentPacks.set(id, { at: now, pending });
+    try {
+      const pack = await pending;
+      // La ventana cuenta desde que TERMINA: es cuando llega el reintento.
+      this.recentPacks.set(id, { at: Date.now(), pending });
+      return { pack, repeated: false };
+    } catch (err) {
+      this.recentPacks.delete(id);
+      throw err;
+    }
   }
 
   // ── Undo / redo ──────────────────────────────────────────────────────────
