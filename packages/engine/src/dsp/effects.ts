@@ -193,6 +193,12 @@ const TP_COEF: Float64Array = (() => {
 })();
 
 class LimiterUnit implements EffectUnit {
+  /**
+   * El lookahead: la salida va `LOOKAHEAD` muestras por detrás de la entrada.
+   * Declararlo es lo que deja a quien encadena efectos compensarlo (hoy, la
+   * cadena de entrada al alinear la toma impresa con la cruda).
+   */
+  readonly latency = LOOKAHEAD;
   private dl = new DelayLine(LOOKAHEAD + 4);
   private dr = new DelayLine(LOOKAHEAD + 4);
   private envGain = 1;
