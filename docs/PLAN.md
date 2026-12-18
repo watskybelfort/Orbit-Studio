@@ -47,6 +47,15 @@ y los comentarios que la repetían.
   FL (pico −6 dBFS, stems por canal), Preparar la voz, grabación compensada
   con la latencia de la mezcla, nombres en el idioma de la interfaz, editores
   más legibles en ventanas estrechas, chunk inicial −12 %.
+- **Segunda ronda del crítico** (91): 20 de 30 resueltos a la primera; lo
+  parcial y los nueve nuevos, arreglados y comprobados en la app. La voz
+  grabada (también con «Grabar con autotune») va al primer insert libre y no
+  al del kick; el historial de deshacer sobrevive al cambio de idioma (el
+  historial compartía objetos con el proyecto); stems con el nombre del
+  canal; un beat a 140 en Do importado ya no se lee «70 · Do#»; escalas del
+  Mixer con su signo; contraste en Acrílico; a 1280×720 la barra en dos
+  filas, la escala automática a 100 % y las ventanas escaladas en conjunto
+  sin pisarse; «Nuevo beat» en Ctrl+K y en Archivo.
 
 **Sigue abierto** (tarjeta `v3.24 · Abiertos de la auditoría del 17-12`):
 

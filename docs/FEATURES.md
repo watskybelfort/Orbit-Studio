@@ -374,6 +374,24 @@ la pista por la que pasa tu voz se elige y se ve siempre.
 | **Paneles flotantes que se arrastran y nunca se cortan**: el del Autotune se coge por su barra, se recoloca si crece, desplaza su contenido si no cabe, recuerda dónde lo dejaste y no se cierra al tocar el mixer. Los menús contextuales se recolocan al crecer | v3.21 |
 | **Menús en su sitio**: «Grabar voz sobre un beat…» pasa de Archivo a Grabar; fuera los duplicados (Exportar en Mezcla, Importar audio en Audio, editores en Crear). Los submenús de la barra ya no salen recortados y los desplegables cerca del borde se abren hacia dentro | v3.21 |
 
+## 10 quinquies. Pulido de la auditoría y del crítico (v3.23)
+
+Un usuario crítico usó la app dos veces (`docs/AUDIT/2026-12-17/90` y `91`);
+esto es lo que se nota al usarla.
+
+| Funcionalidad | Desde |
+|---|---|
+| **«Nuevo beat» con kit**: kick, clap, hat, open hat y 808 ya en el rack y ruteados a los inserts 1–5, en un paso de deshacer. En la pantalla de inicio, en Archivo y en Ctrl+K | v3.23 |
+| **Preparar la voz** antes de grabar: entrada, nivel con aviso si no llega señal, a qué pista va y la latencia. La voz (y «Grabar con autotune») va al primer insert libre, nunca al de otro sonido | v3.23 |
+| **Export pensado para seguir en FL**: pico a −6 dBFS, stems por canal con su nombre (`beat-01-Kick Trap 01.wav`), el slide del 808 como pitch bend en el `.mid` y dither TPDF opcional a 16 bits | v3.23 |
+| **Toma compensada** con la latencia de la mezcla (PDC) aunque no se haya calibrado | v3.23 |
+| **Compensación de latencia de inserts**: Autotune y limitador ya no retrasan su pista | v3.23 |
+| **Medidor del master estéreo** (L y R en dB) y escalas del Mixer legibles | v3.23 |
+| **Audio importado sin sorpresas**: no se transforma solo; tempo y tonalidad leídos con el tempo del proyecto (un trap a 140 ya no sale a 70) | v3.23 |
+| **Idioma**: los nombres de fábrica (canales, clips, inserts, partes del compositor) se pintan en el idioma de la interfaz, y el historial de deshacer viaja al cambiarlo | v3.23 |
+| **Pantallas pequeñas**: a 1280×720 la barra va en dos filas, la escala automática no pasa de 100 % y las ventanas abiertas se escalan en conjunto sin pisarse | v3.23 |
+| **Undo por gesto**: arrastrar una perilla o un fader es un solo paso de deshacer | v3.23 |
+
 ## 11. Export / render
 
 | Función | Versión |
