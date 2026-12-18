@@ -50,7 +50,7 @@ import {
   type RenderResult,
   type WavDepth,
 } from '@orbit/engine';
-import { encodeFormat, type EncodeRequest, type Mp3Encoder } from './encode-formats';
+import { deliveryQuantize, encodeFormat, type EncodeRequest, type Mp3Encoder } from './encode-formats';
 import { clipWarning, countClipped, resolveExportGain } from './headroom';
 import { planStemTargets, type StemTarget } from './stem-targets';
 import { collectPluginSources, collectSamples } from './render-inputs';
@@ -559,7 +559,8 @@ async function renderAndWrite(
   // corta antes de generar el archivo — no lo interrumpe a medias.
   throwIfCancelled();
   let target = path;
-  const wav = encodeWav(mix.left, mix.right, mix.sampleRate, opts.depth);
+  // Dither TPDF solo a 16 bits (master y stems): ver `deliveryQuantize`.
+  const wav = encodeWav(mix.left, mix.right, mix.sampleRate, opts.depth, deliveryQuantize(opts.depth));
   try {
     await orbit.file.write(target, wav);
   } catch (e) {
@@ -847,7 +848,7 @@ async function renderAndWrite(
         try {
           await orbit.file.write(
             stemPath,
-            encodeWav(res.left, res.right, res.sampleRate, opts.depth),
+            encodeWav(res.left, res.right, res.sampleRate, opts.depth, deliveryQuantize(opts.depth)),
           );
           stemsWritten++;
         } catch (e) {

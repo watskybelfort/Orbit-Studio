@@ -63,3 +63,29 @@ describe('cableado', () => {
     expect(worker).toContain("import { encodeMp3 } from './mp3';");
   });
 });
+
+describe('dither TPDF solo en el entregable de 16 bits', () => {
+  it('deliveryQuantize: 16 sí; 24 y 32 no', async () => {
+    const { deliveryQuantize } = await import('../src/export/encode-formats');
+    expect(deliveryQuantize(16)).toEqual({ dither: true });
+    expect(deliveryQuantize(24)).toEqual({ dither: false });
+    expect(deliveryQuantize(32)).toEqual({ dither: false });
+  });
+
+  it('FLAC de 16 bits lleva dither y el de 24 no', async () => {
+    const { encodeFlac } = await import('@orbit/engine');
+    const { left, right } = tone(4096, 44100);
+    const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
+    const f16 = encodeFormat({ format: 'flac', left, right, sampleRate: 44100, depth: 16 }, () => new Uint8Array());
+    expect(same(f16, encodeFlac(left, right, 44100, 16))).toBe(false);
+    expect(same(f16, encodeFlac(left, right, 44100, 16, { dither: true }))).toBe(true);
+    const f24 = encodeFormat({ format: 'flac', left, right, sampleRate: 44100, depth: 24 }, () => new Uint8Array());
+    expect(same(f24, encodeFlac(left, right, 44100, 24))).toBe(true);
+  });
+
+  it('el WAV del master y de los stems usan la misma regla', () => {
+    const run = readSource('export/run-export.ts');
+    expect(run).toContain('encodeWav(mix.left, mix.right, mix.sampleRate, opts.depth, deliveryQuantize(opts.depth))');
+    expect(run).toContain('encodeWav(res.left, res.right, res.sampleRate, opts.depth, deliveryQuantize(opts.depth))');
+  });
+});

@@ -35,6 +35,16 @@ export interface EncodeRequest {
   tags?: Record<string, string>;
 }
 
+/**
+ * Dither TPDF del entregable (E1, 365dabf): SOLO a 16 bits, donde el error de
+ * redondeo se oye como distorsión en colas y fundidos. A 24/32 bits no hace
+ * falta; y nunca en los WAV de trabajo ni en los packs (no pasan por aquí).
+ * Semilla fija: el mismo audio da el mismo archivo.
+ */
+export function deliveryQuantize(depth: number): { dither: boolean } {
+  return { dither: depth === 16 };
+}
+
 export type Mp3Encoder = (left: Float32Array, right: Float32Array, sampleRate: number) => Uint8Array;
 
 /** Entrelaza L/R para el encoder de Opus, en float32 (ver la cabecera). */
@@ -54,9 +64,11 @@ export function encodeFormat(req: EncodeRequest, mp3: Mp3Encoder): Uint8Array {
     case 'mp3':
       return mp3(req.left, req.right, req.sampleRate);
     case 'flac':
-      return encodeFlac(req.left, req.right, req.sampleRate, req.depth ?? 24);
+      return encodeFlac(req.left, req.right, req.sampleRate, req.depth ?? 24, deliveryQuantize(req.depth ?? 24));
     case 'ogg':
-      return encodeOggFlac(encodeFlacStream(req.left, req.right, req.sampleRate, req.depth ?? 24));
+      return encodeOggFlac(
+        encodeFlacStream(req.left, req.right, req.sampleRate, req.depth ?? 24, deliveryQuantize(req.depth ?? 24)),
+      );
     case 'opus':
       return encodeOpusFile(interleaveStereo(req.left, req.right), {
         channels: 2,
