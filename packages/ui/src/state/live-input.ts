@@ -47,6 +47,7 @@ import {
 } from './midi-learn';
 import { loadLatencySettings, persistSettings } from './latency-calibration';
 import { SustainPedal } from './sustain';
+import { isModalOpen } from '../hooks/shortcut-space';
 
 import { useUiStore } from './ui';
 
@@ -165,9 +166,15 @@ export function pcKeyId(code: string): string {
   return 'pc:' + code;
 }
 
-/** ¿Hay un `<dialog>` modal abierto? (los de la app usan `showModal()`) */
+/**
+ * ¿Hay un `<dialog>` modal abierto? La MISMA regla que los atajos globales
+ * (`isModalOpen` de `hooks/shortcut-space.ts`): un piano y unos atajos que
+ * discreparan sobre qué es «un modal delante» dejarían letras sonando detrás.
+ */
 export function modalOpen(doc: { querySelector?: (sel: string) => unknown } | undefined): boolean {
-  return !!doc?.querySelector?.('dialog[open]');
+  const qs = doc?.querySelector;
+  if (!qs) return false;
+  return isModalOpen({ querySelector: (sel: string) => qs.call(doc, sel) });
 }
 
 interface HeldNote {

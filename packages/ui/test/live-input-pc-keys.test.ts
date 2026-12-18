@@ -44,7 +44,7 @@ describe('piano del PC: reglas', () => {
   it('04-H10: con un diálogo modal delante, o escribiendo, nada suena', () => {
     expect(pcKeyNote(key('KeyZ'), { typing: false, modal: true })).toBeNull();
     expect(pcKeyNote(key('KeyZ'), { typing: true, modal: false })).toBeNull();
-    expect(modalOpen({ querySelector: (sel: string) => (sel === 'dialog[open]' ? {} : null) })).toBe(true);
+    expect(modalOpen({ querySelector: (sel: string) => (sel === 'dialog:modal' ? {} : null) })).toBe(true);
     expect(modalOpen({ querySelector: () => null })).toBe(false);
     expect(modalOpen(undefined)).toBe(false);
   });
@@ -76,7 +76,7 @@ describe('piano del PC: cableado', () => {
     });
     vi.stubGlobal('document', {
       activeElement: null,
-      querySelector: (sel: string) => (modal && sel === 'dialog[open]' ? {} : null),
+      querySelector: (sel: string) => (modal && sel === 'dialog:modal' ? {} : null),
     });
     vi.stubGlobal('navigator', {});
     const core = await import('@orbit/core');
