@@ -26,7 +26,12 @@ a la vez, sin pisarse y sin conflictos.
   cierra con 1013 y el motivo dentro, y el cliente NO reintenta: lo enseña en
   pantalla ("La sala está llena"). Lo mismo con 1008 (código inválido).
 - Persistencia: snapshot del doc + updates incrementales en disco; si el host
-  se cae, la sesión sobrevive.
+  se cae, la sesión sobrevive. **Guardado con espera máxima (v3.23)**: tras
+  1,5 s de calma, pero como tarde a los 10 s del primer cambio sin guardar
+  aunque siga llegando tráfico (antes una sesión con actividad constante no
+  guardaba hasta que hubiera calma). La escritura periódica es asíncrona, a su
+  propio `.async.bin.tmp` + rename, sin solapar dos de la misma sala y sin
+  pisar con una instantánea vieja la del cierre.
 - **Dónde escucha (v1.4)**: el desplegable "Escucha en" del panel elige la
   dirección — solo esta máquina (por defecto), una IPv4 concreta de la máquina
   (Radmin VPN, Wi-Fi, Ethernet…: el main las etiqueta y las ordena poniendo las
@@ -60,6 +65,19 @@ a la vez, sin pisarse y sin conflictos.
   que converge; el cliente que se pasó detecta que le han retirado algo ya
   aplicado y re-deriva desde snapshot + log (distinto de una compactación, que
   también vacía el log y no debe deshacer nada).
+- **Compactación y reconexión (v3.23)**: al volver de un corte, el sync step2
+  trae «snapshot nuevo + log recortado» de una vez y las entradas absorbidas
+  nunca llegan como entradas. El binding cuenta cuántas de sus aplicadas
+  desaparecieron contra lo que avanzó `snapshotSeq`; si no cuadra, el snapshot
+  trae trabajo que este cliente no vio y re-deriva desde él. El snapshot se
+  escribe sin sangría (`serializeProjectCompact`): un 40 % menos por peer.
+- **Topes en el servidor (v3.23)**: una entrada del log de más de 4 MB, con
+  `user`/`origin`/`mergeKey` de más de 200 caracteres o con textos de `setMeta`
+  por encima de su tope se retira con su motivo. Del chat se retira lo que
+  pase de `MAX_CHAT_TEXT`/`MAX_CHAT_USER`/`MAX_CHAT_FIELD`, lo nuevo firmado con
+  el clientID de otro socket vivo (la misma regla que el log), y se recorta a
+  `MAX_CHAT_MESSAGES` por la cabeza. Los `denied` llevan el motivo también en
+  inglés (`reasonEn`) y el cliente elige por idioma.
 - **Streaming del master (v1.8)**: mensaje tipo 3, mono Int16 a la sample rate
   del emisor. El servidor lo reparte y NO lo guarda: no es parte del proyecto.
   El que escucha lo saca por el AudioContext de la app (fuera del kernel) con
@@ -242,6 +260,11 @@ El scoping por origen NO lo hace Yjs: no hay ningún `Y.UndoManager` en el repo.
 Lo hace `ProjectStore` (`packages/core/src/store.ts`), con `undo(origin)` /
 `redo(origin)` sobre sus dos pilas — cada entrada lleva su origen (`local`,
 `claude`, `remote:<usuario>`) y el undo busca la más reciente que sea tuya.
+
+Los pasos de un colaborador no echan los tuyos: la entrada del log lleva el
+`mergeKey` del dispatch original y el receptor funde la ráfaga de una perilla
+igual que el emisor, y al pasar del tope de 500 sale primero la entrada
+`remote:*` más vieja (v3.23; antes 600 ticks ajenos dejaban 0 Ctrl+Z propios).
 
 Y hay una consecuencia que conviene tener presente: **en Orbit un undo no
 rebobina nada**. Aplica el comando inverso y lo emite como un cambio más, que
