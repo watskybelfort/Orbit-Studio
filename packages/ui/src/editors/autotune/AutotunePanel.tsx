@@ -56,6 +56,7 @@ import {
   type GraphView,
 } from './pitch-graph';
 import { engineSampleRate, startTuneWatch, tuneHistory } from './tune-feed';
+import { graphNeedsRepaint, LiveClock, tunerKey } from './live-clock';
 import { formatCents, tunerReading } from './tuner';
 import { monitorTrackIndex, stopListening, useInputMonitorStore } from '../../state/input-monitor';
 import { listenWithTrack, openMonitorPanel } from '../../monitor/monitor-panel';
@@ -431,27 +432,42 @@ function NoteKeyboard({
 
 // ── Lo vivo ─────────────────────────────────────────────────────────────────
 
-/** Repinta a ~30 fps mientras está montado y devuelve el instante del frame. */
-function useLiveClock(): number {
-  const [now, setNow] = useState(() => performance.now());
-  useEffect(() => {
-    let raf = 0;
-    let last = 0;
-    const tick = (t: number) => {
-      if (t - last >= 33) {
-        last = t;
-        setNow(t);
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  return now;
+/** Un solo rAF para la gráfica, el afinador y la latencia (`live-clock.ts`). */
+const liveClock = new LiveClock();
+
+/**
+ * Un valor que se relee en cada tic del reloj compartido. Si `read` devuelve
+ * lo mismo que la vez anterior (`Object.is`), React no re-renderiza: cada
+ * consumidor decide así si lo que enseña cambió.
+ */
+function useLiveValue<T>(read: (now: number) => T, initial: () => T): T {
+  const [value, setValue] = useState(initial);
+  const readRef = useRef(read);
+  readRef.current = read;
+  useEffect(() => liveClock.subscribe((now) => setValue(readRef.current(now))), []);
+  return value;
 }
 
 function PitchGraph({ root, scale, noteMask, range }: { root: number; scale: number; noteMask: number; range: number }) {
-  const now = useLiveClock();
+  const windowMs = GRAPH_WINDOW_SEC * 1000;
+  // El instante del último pintado y el punto más nuevo que había entonces: si
+  // no llegó nada y lo pintado ya no se ve, el tic devuelve el mismo `now` y la
+  // gráfica no se reconcilia (con el micro en silencio, ni un render).
+  const painted = useRef<{ now: number; newest: number | null }>({ now: Number.NaN, newest: null });
+  const now = useLiveValue(
+    (t) => {
+      const newest = tuneHistory.newestTime();
+      const last = painted.current;
+      if (!graphNeedsRepaint(newest, last.now, last.newest, windowMs)) return last.now;
+      painted.current = { now: t, newest };
+      return t;
+    },
+    () => {
+      const t = performance.now();
+      painted.current = { now: t, newest: tuneHistory.newestTime() };
+      return t;
+    },
+  );
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 480, height: 200 });
   const center = useRef<number | null>(null);
@@ -468,7 +484,6 @@ function PitchGraph({ root, scale, noteMask, range }: { root: number; scale: num
     return () => ro.disconnect();
   }, []);
 
-  const windowMs = GRAPH_WINDOW_SEC * 1000;
   const all = tuneHistory.since(now - windowMs - 200);
 
   // Auto-centrado: se desliza hacia donde se canta.
@@ -535,9 +550,14 @@ function PitchGraph({ root, scale, noteMask, range }: { root: number; scale: num
 }
 
 function Tuner() {
-  const now = useLiveClock();
-  // Una lectura «caduca» a los 250 ms sin voz: la aguja no se queda colgada.
-  const reading = tunerReading(tuneHistory.lastVoiced(now - 250));
+  // Una lectura «caduca» a los 250 ms sin voz: la aguja no se queda colgada. La
+  // clave es el instante del último punto con voz vigente: solo re-renderiza
+  // cuando llega otro o cuando caduca.
+  const key = useLiveValue(
+    (now) => tunerKey(tuneHistory, now),
+    () => tunerKey(tuneHistory, performance.now()),
+  );
+  const reading = tunerReading(key === null ? null : tuneHistory.lastVoiced(key));
   const angle = reading ? reading.needle * 45 : 0;
   return (
     <div className={`at-tuner ${reading ? '' : 'is-idle'} ${reading?.inTune ? 'is-in-tune' : ''}`}>
@@ -564,9 +584,13 @@ function Tuner() {
 }
 
 function LatencyChip({ hasMode }: { hasMode: boolean }) {
-  const now = useLiveClock();
-  void now; // repinta con el reloj: la latencia llega con los medidores.
-  const info = latencyInfo(tuneHistory.latency, engineSampleRate(), hasMode);
+  // La latencia llega con los medidores y casi nunca cambia: se relee en el
+  // tic, pero solo re-renderiza cuando el número es otro.
+  const latency = useLiveValue(
+    () => tuneHistory.latency,
+    () => tuneHistory.latency,
+  );
+  const info = latencyInfo(latency, engineSampleRate(), hasMode);
   if (!info) return <span className="at-latency is-unknown">{tr('Latencia: —', 'Latency: —')}</span>;
   return (
     <span className={`at-latency ${info.high ? 'is-high' : ''}`} title={info.hint ?? tr('Retardo que mete el efecto', 'Delay added by the effect')}>
