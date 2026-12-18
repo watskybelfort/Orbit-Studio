@@ -700,3 +700,40 @@ export function nextTakeCaption(plan: NextTake | null): string {
     : plan.label;
   return `${label} · ${where}${plan.warning ? tr(' · después del final del beat', ' · after the end of the beat') : ''}`;
 }
+
+// ── ¿Se enseña la próxima toma? (C-30) ──────────────────────────────────────
+
+/** Nombres de pista que son voz (sin acentos ni mayúsculas): «Voz», «Vocal», «Vox»… */
+const VOICE_TRACK = /^(voz|vox|vocal|vocals|voice|lead vocal|ad-?libs?|dobles|coros?)\b/;
+
+function plainName(name: string): string {
+  return name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+}
+
+/**
+ * ¿Hay intención de grabar? Solo entonces el transporte enseña «Próxima toma ·
+ * compás 1 · Voz» y la Playlist su línea roja: en un proyecto de beat, sin voz
+ * ni nada armado, eran ruido visual siempre a la vista (C-30).
+ *
+ * Cuenta como intención:
+ * - una toma en marcha (cuenta atrás, grabando o guardando);
+ * - el micro abierto (preparando la voz o escuchándose);
+ * - una entrada armada A MANO (`project.inputRoutes`; la implícita del
+ *   sistema no cuenta: existe siempre);
+ * - una pista de voz en el arreglo activo.
+ *
+ * Pura: la usan el transporte (`RecordMenu.tsx`) y la Playlist.
+ */
+export function recordingInView(
+  project: Pick<Project, 'inputRoutes' | 'playlistTracks' | 'activeArrangementId'>,
+  live: { listening: boolean; phase: 'idle' | 'countin' | 'recording' | 'saving' },
+): boolean {
+  if (live.phase !== 'idle' || live.listening) return true;
+  for (const route of Object.values(project.inputRoutes ?? {})) {
+    if (route?.armed) return true;
+  }
+  for (const track of Object.values(project.playlistTracks)) {
+    if (track && track.arrangementId === project.activeArrangementId && VOICE_TRACK.test(plainName(track.name))) return true;
+  }
+  return false;
+}

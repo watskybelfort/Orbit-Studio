@@ -18,6 +18,7 @@ import {
   parseRecordPrefs,
   planNextTake,
   planRecordStart,
+  recordingInView,
   resolvePunchRegion,
   resolveRecordTarget,
   snapUp,
@@ -471,5 +472,34 @@ describe('tanda 2: el caso de Pausa, el canal del monitor y la línea del botón
     const encima = planNextTake({ ...base, caret: 0, playing: false, prefs: { ...DEFAULT_RECORD_PREFS, mode: 'toma' } })!;
     expect(encima.stack).toBe(true);
     expect(nextTakeCaption(encima)).toMatch(/^Toma encima · compás \d+ · /);
+  });
+});
+
+describe('C-30: la próxima toma solo con intención de grabar', () => {
+  const idle = { listening: false, phase: 'idle' as const };
+
+  it('un proyecto de beat, sin voz ni nada armado, no la enseña', () => {
+    expect(recordingInView(project(), idle)).toBe(false);
+  });
+
+  it('una pista de voz en el arreglo activo, sí (también «Vocals» o «Ad-libs»)', () => {
+    for (const name of ['Voz', 'voz 2', 'Vocals', 'Ad-libs', 'Dobles']) {
+      const p = project();
+      tracks(p)[0]!.name = name;
+      expect(recordingInView(p, idle), name).toBe(true);
+    }
+    const p = project();
+    tracks(p)[0]!.name = 'Vozarrón';
+    expect(recordingInView(p, idle)).toBe(false);
+  });
+
+  it('una entrada armada a mano, el micro abierto o una toma en marcha, sí', () => {
+    const p = project();
+    const route = createInputRoute(0, 1, 'Micro');
+    route.armed = true;
+    p.inputRoutes = { [route.id]: route };
+    expect(recordingInView(p, idle)).toBe(true);
+    expect(recordingInView(project(), { listening: true, phase: 'idle' })).toBe(true);
+    expect(recordingInView(project(), { listening: false, phase: 'countin' })).toBe(true);
   });
 });

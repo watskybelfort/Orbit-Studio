@@ -147,7 +147,33 @@ describe('Transport.tsx: un solo grabador', () => {
 
   it('la línea de la próxima toma sale de nextTakePlan, la misma decisión que startRecording', () => {
     expect(menu).toContain('nextTakeCaption(plan)');
-    expect(menu).toMatch(/const plan = phase === 'idle' \? nextTakePlan\(\) : null;/);
+    expect(menu).toMatch(/\(phase === 'idle' && inView \? nextTakePlan\(\) : null\)/);
+  });
+
+  it('04-H2: el botón no repinta con cada frame de posición; el plan se memoiza por compás', () => {
+    const button = menu.slice(menu.indexOf('export function RecordButton'), menu.indexOf('// ── Preparar la voz'));
+    expect(button).not.toMatch(/useUiStore\(\(s\) => s\.positionBeats\)/);
+    expect(button).toMatch(/const bar = useUiStore\(\(s\) => Math\.floor\(s\.positionBeats \/ beatsInBar/);
+    expect(button).toMatch(/const plan = useMemo\(/);
+    // Y el transporte reparte lo que cambia en cada frame en hojas propias.
+    const body = transport.slice(transport.indexOf('export function Transport()'));
+    for (const hot of ['s.positionBeats', 's.masterPeakL', 's.masterRms', 's.cpu', 's.peak']) {
+      expect(body, hot).not.toContain(hot);
+    }
+    for (const leaf of ['<PositionDisplay />', '<CpuDisplay />', '<MasterMeter />', '<MonitorButton />']) {
+      expect(body).toContain(leaf);
+    }
+  });
+
+  it('C-30: la «Próxima toma» solo con intención de grabar', () => {
+    expect(menu).toContain('const inView = recordingInView(store.project, { listening, phase });');
+    expect(menu).toMatch(/\{\(phase !== 'idle' \|\| inView\) && \(\s*<span\s+className="rec-split__caption"/);
+  });
+
+  it('C-24: Swing con la etiqueta en línea, no debajo de la perilla', () => {
+    const swing = transport.slice(transport.indexOf('className="transport-swing"'));
+    expect(swing).toMatch(/<span className="timesig-sep">Swing<\/span>\s*<Knob/);
+    expect(swing.slice(0, swing.indexOf('/>'))).not.toContain('label=');
   });
 
   it('Enfoque por el catálogo, TAP como «Marcar tempo», monitor con auriculares y la tonalidad a la vista', () => {

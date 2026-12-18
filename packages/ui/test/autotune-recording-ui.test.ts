@@ -186,7 +186,11 @@ describe('«Grabar con autotune»', () => {
     const menu = readSource('shell/RecordMenu.tsx');
     expect(menu).toContain('const tune = recordAutotuneView();');
     expect(menu).toContain('toggleAutotune: toggleRecordAutotune');
-    expect(menu).not.toMatch(/useState\(/);
+    // El BOTÓN no guarda estado propio del autotune (el panel «Preparar la
+    // voz», más abajo en el mismo archivo, sí tiene el suyo: medir el micro).
+    const button = menu.slice(menu.indexOf('export function RecordButton'), menu.indexOf('// ── Preparar la voz'));
+    expect(button.length).toBeGreaterThan(0);
+    expect(button).not.toMatch(/useState\(/);
     const action = readSource('state/record-autotune-action.ts');
     expect(action).toContain('store.dispatch(command, { label })');
     expect(action).toContain('presetForGenre(guessGenre(project.tempo))');
