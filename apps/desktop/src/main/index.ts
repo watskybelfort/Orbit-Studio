@@ -1419,16 +1419,38 @@ function registerIpc(): void {
     return typeof raw === 'string' && raw.trim() !== '' ? raw : 'Orbit';
   }
 
-  startDiscovery(installId(), currentName(), {
-    onPeers: (list: Peer[]) => broadcastToRenderer('net:peers', list),
-    onInvite: (invite) => broadcastToRenderer('net:invite', invite),
+  /*
+   * El socket de descubrimiento (UDP 47900, en todas las interfaces) ya no se
+   * abre en el primer arranque (05-H20). En Windows, el primer `bind` de
+   * escucha de un ejecutable nuevo saca el diálogo del Firewall antes de que
+   * el usuario sepa qué es la colaboración, y si lo rechaza las invitaciones
+   * no llegan sin que nada lo explique. Se abre la primera vez que el panel
+   * de colaboración pregunta por la red (`net:state`, al montarse el panel),
+   * y desde ahí queda apuntado en `discoveryEnabled`: en los arranques
+   * siguientes escucha desde el principio, como antes, para que las
+   * invitaciones lleguen con el panel cerrado.
+   */
+  let discoveryStarted = false;
+  function ensureDiscovery(): void {
+    if (discoveryStarted) return;
+    discoveryStarted = true;
+    startDiscovery(installId(), currentName(), {
+      onPeers: (list: Peer[]) => broadcastToRenderer('net:peers', list),
+      onInvite: (invite) => broadcastToRenderer('net:invite', invite),
+    });
+    if (readSettings()['discoveryEnabled'] !== true) writeSettings({ ...readSettings(), discoveryEnabled: true });
+  }
+  if (readSettings()['discoveryEnabled'] === true) ensureDiscovery();
+
+  ipcMain.handle('net:state', () => {
+    ensureDiscovery();
+    return { ...discoveryState(), peers: knownPeers() };
   });
 
-  ipcMain.handle('net:state', () => ({ ...discoveryState(), peers: knownPeers() }));
-
-  ipcMain.handle('net:announce', (_event, on: unknown, name: unknown) =>
-    setAnnouncing(on === true, typeof name === 'string' ? name : currentName()),
-  );
+  ipcMain.handle('net:announce', (_event, on: unknown, name: unknown) => {
+    ensureDiscovery();
+    return setAnnouncing(on === true, typeof name === 'string' ? name : currentName());
+  });
 
   /**
    * Manda una invitación. La dirección se comprueba contra los vecinos vistos y
