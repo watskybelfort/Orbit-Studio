@@ -32,6 +32,7 @@ import {
 import { countSampleRefs, sampleIsUsed, SampleLoadCancelledError } from '@orbit/engine';
 import { handlePlacedAudio, type PlacedAudioClip } from '../state/flow-match';
 import { engine, ensureAudioReady, store } from '../state/app';
+import { routeNewChannel } from '../editors/mixer/auto-route';
 import { notifyBanner } from '../state/bounce';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
 import { useUiStore } from '../state/ui';
@@ -554,6 +555,8 @@ export async function addSamplerChannels(
 
     let index = store.project.channelOrder.length;
     let lastId: Id | null = null;
+    /** Inserts ya dados en este lote (aún no despachados). */
+    const taken = new Set<number>();
     for (const sound of loaded) {
       const { entry } = sound;
       const channel = createChannel('sampler', index++, entry.name);
@@ -571,6 +574,10 @@ export async function addSamplerChannels(
       // El ruteo va en el MISMO comando que la creación: si se pidió una pista,
       // el canal nace ya en ella y el paso de undo es uno solo.
       if (options.mixerTrack !== undefined) channel.mixerTrack = options.mixerTrack;
+      // C-10: con «Cada canal a su insert» encendido, lo cargado desde el
+      // Browser nace en su pista libre (antes, siempre en el Master), en el
+      // mismo comando: un solo deshacer.
+      else routeNewChannel(store.project, channel, taken);
       commands.push({ type: 'addChannel', channel });
       lastId = channel.id;
     }
