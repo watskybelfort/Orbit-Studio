@@ -4,8 +4,13 @@
  */
 
 import { KernelCore } from '../kernel-core';
+import { setConvolverIrAsync } from '../dsp/convolver';
 import { KERNEL_NAME, METER_INTERVAL_BLOCKS, type ToKernel } from '../protocol';
 import { KernelLoadMeter } from './load-meter';
+
+// En vivo, el Convolver no construye su IR en este hilo: la pide al de la UI
+// (02-H1). Fuera del worklet —render offline, tests— sigue siendo síncrono.
+setConvolverIrAsync(true);
 
 class OrbitKernelProcessor extends AudioWorkletProcessor {
   private core = new KernelCore(sampleRate);
@@ -17,6 +22,7 @@ class OrbitKernelProcessor extends AudioWorkletProcessor {
     this.port.onmessage = (e: MessageEvent<ToKernel>) => {
       this.core.handleMessage(e.data);
       this.sendStretchRequest();
+      this.sendConvolverIrRequest();
       // Trozos de audio que pidió la UI para sus planes de stretch: viajan
       // transferidos (son copias recién hechas, nadie más las usa).
       const chunks = this.core.takeStretchSourceChunks();
@@ -46,6 +52,19 @@ class OrbitKernelProcessor extends AudioWorkletProcessor {
     if (items) this.port.postMessage({ type: 'stretchRequest', items });
   }
 
+  /**
+   * Pide al hilo de la UI las IR de Convolver que faltan (02-H1). Como los
+   * planes de stretch: un evento —mover `size`/`decay`/`damp`, nacer la
+   * unidad—, no un bloque. Desde `process()` solo se llega si el getter dijo
+   * que sí (una automatización de `decay` que cruzó un paso de la rejilla).
+   */
+  private sendConvolverIrRequest(): void {
+    // eslint-disable-next-line orbit/no-audio-thread-alloc
+    const items = this.core.takeConvolverIrRequests();
+    // eslint-disable-next-line orbit/no-audio-thread-alloc
+    if (items) this.port.postMessage({ type: 'convolverIrRequest', items });
+  }
+
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0];
     if (!out || out.length === 0) return true;
@@ -67,6 +86,7 @@ class OrbitKernelProcessor extends AudioWorkletProcessor {
     // peticiones de plan. Es un evento (un cambio cuantizado), no algo que
     // pase por bloque: el envío aloca, pero solo entonces.
     if (this.core.stretchRequestPending) this.sendStretchRequest();
+    if (this.core.convolverIrPending) this.sendConvolverIrRequest();
 
     if (++this.blocks >= METER_INTERVAL_BLOCKS) {
       this.blocks = 0;

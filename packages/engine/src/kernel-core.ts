@@ -23,6 +23,12 @@ import type {
 } from './protocol';
 import { TUNE_POINT_STRIDE, TUNE_WATCH_POINTS } from './protocol';
 import { createEffect, type EffectUnit } from './dsp/effects';
+import {
+  convolverIrPending,
+  drainConvolverIrOutbox,
+  type ConvolverIrRequest,
+  type OrbitConvolver,
+} from './dsp/convolver';
 import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
 import { Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
@@ -466,6 +472,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private stretchPlans = new Map<string, BoundPlan>();
   private clipPlans: (BoundPlan | null)[] = [];
   private clipPlanKeys: (string | null)[] = [];
+  /** IR de Convolver pedidas al hilo de la UI y aún sin respuesta, por id de petición. */
+  private irInflight = new Map<number, OrbitConvolver>();
+  private irRequestId = 0;
   /** Lo que falta pedir al hilo de la UI (lo recoge `takeStretchRequest`). */
   private stretchOutbox: StretchPlanRequest[] | null = null;
   /** Firma de la última petición, para no repetirla en cada snapshot. */
@@ -941,6 +950,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
       case 'stretchPlan':
         this.acceptStretchPlan(msg.plan);
         break;
+      case 'convolverIr': {
+        const conv = this.irInflight.get(msg.id);
+        this.irInflight.delete(msg.id);
+        // Si el convolver pidió otra IR después, esta ya es vieja.
+        if (conv && conv.seq === msg.seq) conv.install(msg.spec);
+        break;
+      }
       case 'stretchSourceRead':
         this.readStretchSource(msg.sampleId, msg.token, msg.from, msg.frames);
         break;
@@ -1317,6 +1333,28 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const out = this.stretchChunks;
     this.stretchChunks = [];
     return out;
+  }
+
+  /**
+   * Las IR de Convolver que hay que pedir al hilo de la UI (02-H1; ver el
+   * buzón en `dsp/convolver.ts`). Un evento —cambiar la perilla, nacer la
+   * unidad—, no un bloque: aloca la lista. El kernel guarda a quién va cada
+   * respuesta hasta que llegue.
+   */
+  takeConvolverIrRequests(): ConvolverIrRequest[] | null {
+    if (!convolverIrPending()) return null;
+    const out: ConvolverIrRequest[] = [];
+    for (const conv of drainConvolverIrOutbox()) {
+      const id = ++this.irRequestId;
+      this.irInflight.set(id, conv);
+      out.push(conv.irRequest(id));
+    }
+    return out;
+  }
+
+  /** ¿Algún Convolver espera IR? (sin alocar: el worklet lo mira tras `process()`). */
+  get convolverIrPending(): boolean {
+    return convolverIrPending();
   }
 
   /** ¿Hay peticiones de plan en el buzón? (sin alocar: el worklet lo mira tras `process()`). */
@@ -4318,6 +4356,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.voices.length = 0;
     this.effects.clear();
     this.inputUnits.clear();
+    this.irInflight.clear();
   }
 }
 

@@ -40,10 +40,12 @@ describe('ui-scheduler-v1', () => {
     expect(n).toBe(50);
   });
 
-  it('engine.ts programa el planificador de stretch con él, no con setTimeout', () => {
+  it('engine.ts programa el planificador de stretch y el de IR con él, no con setTimeout', () => {
     const src = readFileSync(new URL('../src/engine.ts', import.meta.url), 'utf8');
     const planner = /new StretchPlanner\(([\s\S]*?)\n\s{2}\);/.exec(src)?.[1] ?? '';
     expect(planner).toContain('scheduleUnthrottled');
+    const ir = /new ConvolverIrBuilder\(([\s\S]*?)\n\s{2}\);/.exec(src)?.[1] ?? '';
+    expect(ir).toContain('scheduleUnthrottled');
     expect(src).not.toMatch(/setTimeout\(/);
   });
 });
