@@ -29,13 +29,19 @@ async function rig() {
 }
 
 describe('Afinar al tema desde el menú', () => {
-  it('se registra, y sin voz que afinar sale apagada', async () => {
+  it('se registra, y sin voz que afinar sigue activa y dice qué falta (C-22)', async () => {
     const r = await rig();
+    const toasts = await import('../src/state/toasts');
     expect(r.menu.flowActionHandler('audio.afinar-al-tema')).toBeUndefined();
     r.flow.registerTuneFlow();
     const handler = r.menu.flowActionHandler('audio.afinar-al-tema');
     expect(handler).toBeDefined();
-    expect(handler!.disabled?.()).toBe(true);
+    // Gris y sin motivo era peor: activa, y al pulsarla explica qué falta.
+    expect(handler!.disabled?.() ?? false).toBe(false);
+    const spy = vi.spyOn(toasts, 'toast');
+    handler!.run();
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringMatching(/No hay voz que afinar/) }));
+    expect(r.ui.useUiStore.getState().windows.audioEditor.open).toBe(false);
     // Registrar dos veces no deja dos manejadores (el segundo sustituye).
     r.flow.registerTuneFlow();
     expect(r.menu.availableFlowActions().filter((a) => a.info.id === 'audio.afinar-al-tema')).toHaveLength(1);
@@ -56,7 +62,7 @@ describe('Afinar al tema desde el menú', () => {
     });
     r.flow.registerTuneFlow();
     const handler = r.menu.flowActionHandler('audio.afinar-al-tema')!;
-    expect(handler.disabled?.()).toBe(false);
+    expect(handler.disabled?.() ?? false).toBe(false);
     handler.run();
     const state = r.ui.useUiStore.getState();
     expect(state.audioClipId).toBe('nueva');
