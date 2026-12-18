@@ -657,6 +657,29 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'voice_over_beat',
+    description:
+      'La regla de la casa en un paso: la voz por encima del beat. En cada pista del beat pone un ' +
+      'compresor con sidechain desde la pista de la voz (ratio 2, ataque 5 ms, release 150 ms: agacha ' +
+      '2-3 dB mientras canta y nada en los huecos), un EQ que abre -2 dB en 2-4 kHz (donde se entiende ' +
+      'la voz) y baja su fader 1,5 dB. Es lo mismo que el botón «Voz por encima del beat» del mixer. ' +
+      'Detecta sola la voz (nombre «Voz», «Adlibs», «Coros», «Toma»…, un Autotune o un canal Vox) y las ' +
+      'pistas del beat (todo lo que suena por su insert y no es voz); se pueden forzar. Idempotente: una ' +
+      'pista que ya se agacha con la voz no se toca otra vez. Un paso de undo.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        voiceTrack: { type: 'integer', minimum: 1, description: 'Pista de mixer de la voz (si no, se detecta).' },
+        beatTracks: {
+          type: 'array',
+          items: { type: 'integer', minimum: 1 },
+          maxItems: 16,
+          description: 'Pistas de mixer del beat (si no, todas las que suenan y no son voz).',
+        },
+      },
+    },
+  },
+  {
     name: 'list_library',
     description:
       'Lista los sonidos de la librería del browser: el pack de fábrica y los packs generados ' +

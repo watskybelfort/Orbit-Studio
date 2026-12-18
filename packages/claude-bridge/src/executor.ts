@@ -127,7 +127,7 @@ import {
   f,
 } from './args';
 import { ComposerTools, parseKeyRoot, parseScale, type ComposerHost } from './composer-tools';
-import { VOICE_NAME, findVoiceTrack } from './voice-over-beat';
+import { VOICE_NAME, findVoiceTrack, planVoiceOverBeat } from './voice-over-beat';
 
 /** Guarda `data` con nombre sugerido y devuelve la ruta final. */
 export type SaveFileFn = (suggestedName: string, data: Uint8Array) => Promise<string>;
@@ -466,6 +466,7 @@ export class ToolExecutor {
       case 'render': return { text: await this.render(a) };
       case 'analyze_mix': return { text: await this.analyzeMixTool() };
       case 'advise_mix': return { text: await this.adviseMixTool(a) };
+      case 'voice_over_beat': return { text: this.voiceOverBeat(a) };
       case 'list_library': return { text: await this.listLibrary(a) };
       case 'load_sample': return { text: await this.loadSample(a) };
       case 'generate_pack': return { text: await this.generatePackTool(a) };
@@ -1818,6 +1819,46 @@ export class ToolExecutor {
       label,
     );
     return `Aplicado en un solo paso de undo: ${done.join(', ')}.`;
+  }
+
+  // ── Voz por encima del beat ───────────────────────────────────────────────
+
+  /**
+   * La regla del producto como tool: el mismo `planVoiceOverBeat` que el botón
+   * del mixer, despachado en UN paso de undo de Claude. Sin ella, Claude tenía
+   * que reconstruirla a mano con add_effect + set_mixer.
+   */
+  private voiceOverBeat(a: Record<string, unknown>): string {
+    const voiceTrack = optNumber(a, 'voiceTrack');
+    if (voiceTrack !== undefined) {
+      if (voiceTrack === 0) throw new ToolError('voiceTrack no puede ser el master (0)');
+      this.mixerTrack(voiceTrack);
+    }
+    let beatTracks: number[] | undefined;
+    if (a['beatTracks'] !== undefined) {
+      beatTracks = reqArray(a, 'beatTracks').map((v, i) => {
+        if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0) {
+          throw new ToolError(`beatTracks[${i}] debe ser una pista de mixer (entero >= 1)`);
+        }
+        this.mixerTrack(v);
+        return v;
+      });
+      if (beatTracks.length === 0) throw new ToolError('beatTracks vacío: quita el parámetro para que se detecten');
+    }
+    const plan = planVoiceOverBeat(this.project, {
+      ...(voiceTrack !== undefined ? { voiceTrack } : {}),
+      ...(beatTracks !== undefined ? { beatTracks } : {}),
+      say: (es) => es,
+    });
+    if (!plan.ok) throw new ToolError(plan.error);
+    this.dispatch(plan.command, 'Voz por encima del beat');
+    const beats = plan.beats.map((b) => `${b.index} "${b.name}"`).join(', ');
+    const lines = [
+      `${plan.summary}.`,
+      `Voz = mixer ${plan.voice.index} "${plan.voice.name}"; beat = mixer ${beats}. Un paso de undo.`,
+    ];
+    if (plan.skipped.length > 0) lines.push(`Sin tocar: ${plan.skipped.join(' ')}`);
+    return lines.join('\n');
   }
 
   // ── Librería de sonidos ───────────────────────────────────────────
