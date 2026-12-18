@@ -225,3 +225,29 @@ export function naturalRatePieces(
   }
   return pieces;
 }
+
+/**
+ * El segundo de FUENTE del sample que suena en el beat de canción `beat`
+ * dentro de `clip`, o `null` si el clip no está sonando ahí (03-H12: el cursor
+ * de reproducción del Editor de audio).
+ *
+ * Misma aritmética que el motor y que los cortes de arriba: los beats pasan a
+ * segundos por el mapa de tempo, y con stretch el tramo de salida consume su
+ * parte proporcional de la ventana de fuente (`sourceSpanForOutput`).
+ */
+export function sourceSecAtSongBeat(
+  clip: Pick<Clip, 'start' | 'length' | 'audioOffset' | 'audioSourceLength' | 'audioStretch'>,
+  beat: number,
+  sampleDuration: number,
+  tempoMap: readonly TempoSegment[],
+  fallbackTempo: number,
+): number | null {
+  if (!(beat >= clip.start) || beat >= clip.start + clip.length) return null;
+  const offset = clip.audioOffset ?? 0;
+  const t0 = secondsAtBeat(tempoMap, clip.start, fallbackTempo);
+  const outSec = secondsAtBeat(tempoMap, beat, fallbackTempo) - t0;
+  const clipSec = secondsAtBeat(tempoMap, clip.start + clip.length, fallbackTempo) - t0;
+  const sourceSec = clip.audioSourceLength ?? Math.max(0, sampleDuration - offset);
+  const src = offset + sourceSpanForOutput(outSec, clipSec, sourceSec, !!clip.audioStretch);
+  return src >= offset + sourceSec + 1e-9 && !clip.audioStretch ? null : Math.min(sampleDuration, src);
+}

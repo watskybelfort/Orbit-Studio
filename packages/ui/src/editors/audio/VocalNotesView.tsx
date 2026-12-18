@@ -22,6 +22,8 @@ import { store } from '../../state/app';
 import { TuneCancelledError } from '../../state/tune-worker-protocol';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
+import { fitCanvas, TokenCache } from '../canvas/canvas-paint';
+import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import type { AudioChannels } from './audio-edit-actions';
 import { loadSampleChannels } from './audio-pcm';
 import { notesBreakdown, shortKeyLabel } from './tune-panel-model';
@@ -114,6 +116,14 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  /** Tokens `--vt-*` del tema: una lectura por versión de tema (no en cada dibujo). */
+  const [tokens] = useState(() => new TokenCache());
+  /** Cambió el dpr (ventana a otra pantalla) o cargó una fuente: repintar. */
+  const [, setEnvTick] = useState(0);
+  useEffect(
+    () => watchCanvasEnvironment(wrapRef.current?.ownerDocument.defaultView ?? window, () => setEnvTick((t) => t + 1)),
+    [],
+  );
   const [selected, setSelected] = useState<string | null>(null);
   const drag = useRef<{ noteId: string; startKey: number; startY: number; lastKey: number } | null>(null);
 
@@ -144,21 +154,19 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
   const lines = curve ? curvePolylines(curve, view) : [];
 
   const draw = () => {
-    void themeVersion;
     const canvas = canvasRef.current;
     if (!canvas || size.w === 0 || size.h === 0) return;
-    const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== size.w * dpr || canvas.height !== size.h * dpr) {
-      canvas.width = size.w * dpr;
-      canvas.height = size.h * dpr;
-      canvas.style.width = `${size.w}px`;
-      canvas.style.height = `${size.h}px`;
-    }
+    // `fitCanvas` (03-H6, 00-H1): búfer redondeado y escala exacta con el dpr
+    // de la ventana dueña. Antes, a 125/150 %, cada dibujo reasignaba (y
+    // borraba) el búfer y la escala no casaba con él: borroso.
+    const sz = fitCanvas(canvas, size.w, size.h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(canvas);
-    const col = (name: string) => css.getPropertyValue(name).trim();
+    ctx.setTransform(sz.scaleX, 0, 0, sz.scaleY, 0, 0);
+    tokens.sync(themeVersion, canvas.ownerDocument);
+    let css: CSSStyleDeclaration | null = null;
+    const read = (name: string) => (css ??= getComputedStyle(canvas)).getPropertyValue(name);
+    const col = (name: string) => tokens.get(name, read);
     const { w, h } = size;
     ctx.fillStyle = col('--vt-bg');
     ctx.fillRect(0, 0, w, h);
@@ -217,7 +225,7 @@ export function VocalNotesView({ tune, preview, onEdited }: Props) {
     }
 
     // Destinos: barra llena (sin corregir = hueca) y el salto que se corrige.
-    ctx.font = `10px ${css.fontFamily}`;
+    ctx.font = `10px ${col('font-family')}`;
     ctx.textBaseline = 'middle';
     for (const b of boxes) {
       const width = Math.max(2, b.x1 - b.x0);

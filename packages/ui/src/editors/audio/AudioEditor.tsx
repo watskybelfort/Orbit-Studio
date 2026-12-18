@@ -23,7 +23,7 @@
  * el que «detectó» en la voz: el pulso de una voz no es el tempo.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newId, tr, vocalTuneOf, type Clip, type Command, type ProjectKey, type SampleRef } from '@orbit/core';
 import { detectTransients } from '@orbit/engine';
 import {
@@ -45,7 +45,10 @@ import { useUiStore } from '../../state/ui';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
 import { Knob } from '../../widgets/Knob';
-import { naturalRatePieces, trimAudioWindow, trimStartShift } from '../clip-slice';
+import { naturalRatePieces, projectTempoMap, sourceSecAtSongBeat, trimAudioWindow, trimStartShift } from '../clip-slice';
+import { fitCanvas, identityOf, TokenCache } from '../canvas/canvas-paint';
+import { watchCanvasEnvironment } from '../canvas/canvas-env';
+import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { createAudioEditActions, type AudioChannels as Channels } from './audio-edit-actions';
 import { clearEditorPcm, loadSampleChannels } from './audio-pcm';
 import { isVocalTake, joinPitch, PITCH_SEMITONES_MAX, pitchLabel, splitPitch } from './tune-panel-model';
@@ -256,34 +259,47 @@ export function AudioEditor() {
 
   // ── Dibujo ────────────────────────────────────────────────────────────────
 
+  /** Capa del cursor de reproducción (03-H12), encima de la onda y sin eventos. */
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  /** Lo que enseña ahora la capa del cursor (`playheadSignature`). */
+  const playheadShown = useRef('');
+  /** Tokens del tema, una lectura por versión de tema y documento. */
+  const [tokens] = useState(() => new TokenCache());
+  const tokenReader = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      tokens.sync(themeVersion, canvas.ownerDocument);
+      let style: CSSStyleDeclaration | null = null;
+      const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
+      return (name: string) => tokens.get(name, read);
+    },
+    [tokens, themeVersion],
+  );
+
+  /*
+   * El lienzo se ajusta con `fitCanvas` (03-H6, 00-H1): búfer redondeado y
+   * escala exacta, con el dpr de la ventana DUEÑA (el editor desacoplado en
+   * otra pantalla). Comparando el búfer con el ancho por dpr sin redondear, a 1,25/1,5 el
+   * búfer se reasignaba —y se borraba— en cada dibujo y salía borroso.
+   */
   const draw = useCallback(() => {
-    // themeVersion en deps: los tokens se leen con getComputedStyle por tema.
-    void themeVersion;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
     if (w === 0 || h === 0) return;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-    }
+    const size = fitCanvas(canvas, w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(canvas);
-    const col = (name: string) => css.getPropertyValue(name).trim();
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    const col = tokenReader(canvas);
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = col('--surface');
     ctx.fillRect(0, 0, w, h);
 
     if (!channels) {
       ctx.fillStyle = col('--text-dim');
-      ctx.font = `11px ${css.fontFamily}`;
+      ctx.font = `11px ${col('font-family')}`;
       ctx.fillText(tr('Cargando forma de onda…', 'Loading waveform…'), 12, h / 2);
       return;
     }
@@ -341,7 +357,76 @@ export function AudioEditor() {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-  }, [channels, offsetSec, clipSec, themeVersion, slices]);
+    // Si el tamaño cambió, la capa del cursor crece con el lienzo.
+    playheadRef.current();
+  }, [channels, offsetSec, clipSec, tokenReader, slices]);
+
+  const tempoMap = useMemo(
+    () => projectTempoMap(Object.values(project.markers), project.tempo),
+    [project],
+  );
+
+  /**
+   * El cursor de reproducción sobre la onda (03-H12): dónde va la canción
+   * DENTRO de este clip, pasado a segundos del sample con la misma aritmética
+   * que el motor (`sourceSecAtSongBeat`). Solo sonando en modo canción y con
+   * el cursor dentro del clip; solo repinta si cambia su columna de píxel.
+   */
+  const drawPlayhead = useCallback(() => {
+    const canvas = overlayRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    if (w === 0 || h === 0) return;
+    const size = fitCanvas(canvas, w, h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
+    const ui = useUiStore.getState();
+    const c = audioClipId ? store.project.clips[audioClipId] : undefined;
+    const dur = channels?.duration ?? 0;
+    const sec =
+      c && dur > 0 && ui.playing && ui.playMode === 'song'
+        ? sourceSecAtSongBeat(c, ui.positionBeats, dur, tempoMap, store.project.tempo)
+        : null;
+    const visible = sec !== null;
+    const x = visible ? (sec / dur) * w : 0;
+    const signature = playheadSignature({
+      canvas: identityOf(canvas),
+      width: size.width,
+      height: size.height,
+      theme: themeVersion,
+      visible,
+      line: true,
+      x,
+      scale: size.scaleX,
+    });
+    if (signature === playheadShown.current) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    playheadShown.current = signature;
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!visible) return;
+    ctx.fillStyle = tokenReader(canvas)('--warn');
+    ctx.fillRect(snapToDevice(x, size.scaleX), 0, playheadWidth(size.scaleX), h);
+  }, [audioClipId, channels, tempoMap, themeVersion, tokenReader]);
+  const playheadRef = useRef(drawPlayhead);
+  playheadRef.current = drawPlayhead;
+
+  const playing = useUiStore((s) => s.playing);
+  const playMode = useUiStore((s) => s.playMode);
+  // Sonando: cada fotograma solo mueve la capa del cursor. Al parar, una
+  // última pasada lo quita.
+  useEffect(() => {
+    drawPlayhead();
+    if (!playing || playMode !== 'song') return;
+    let raf = 0;
+    const loop = () => {
+      drawPlayhead();
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, playMode, drawPlayhead]);
 
   useEffect(() => {
     draw();
@@ -354,6 +439,12 @@ export function AudioEditor() {
     ro.observe(wrap);
     return () => ro.disconnect();
   }, [draw]);
+
+  // El dpr (ventana a otra pantalla) y las fuentes que terminan de cargar.
+  useEffect(
+    () => watchCanvasEnvironment(wrapRef.current?.ownerDocument.defaultView ?? window, draw),
+    [draw],
+  );
 
   // ── Asas de recorte ───────────────────────────────────────────────────────
 
@@ -549,7 +640,11 @@ export function AudioEditor() {
 
   return (
     <div className="audio-editor">
+      {/* Dos filas (C-16): lo del clip arriba y las herramientas abajo. Cada
+          fila se parte si no cabe, pero ningún botón se encoge ni se monta sobre
+          el de al lado. */}
       <div className="ae-toolbar">
+        <div className="ae-toolbar-row">
         <span className="ae-name" title={sample.path}>
           {sample.name}
         </span>
@@ -619,6 +714,8 @@ export function AudioEditor() {
             onChange={(v) => setPitch(pitch.semitones, v)}
           />
         </span>
+        </div>
+        <div className="ae-toolbar-row">
         <button
           className={`tbtn${slices ? ' active' : ''}`}
           disabled={!channels}
@@ -648,6 +745,7 @@ export function AudioEditor() {
               {OP_LABELS[op]}
             </button>
           ))}
+        </div>
         </div>
       </div>
       <div className="ae-analysis">
@@ -750,6 +848,7 @@ export function AudioEditor() {
           onPointerCancel={onPointerUp}
           onLostPointerCapture={onPointerUp}
         />
+        <canvas ref={overlayRef} className="ae-wave-overlay" aria-hidden="true" />
       </div>
       <div className="ae-hint">
         {tr(

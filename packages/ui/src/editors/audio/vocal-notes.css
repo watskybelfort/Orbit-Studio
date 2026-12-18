@@ -64,9 +64,15 @@ html[data-theme='acrylic'] .vt-view {
   flex: 1;
   min-height: 120px;
   position: relative;
+  overflow: hidden;
 }
 
+/* Posicionado: el tamaño en línea del lienzo no entra en el flujo, así que
+   ajustarlo no cambia el del contenedor que mira el ResizeObserver (C-28). */
 .vt-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: block;
   touch-action: none;
   outline: none;

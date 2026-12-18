@@ -300,3 +300,57 @@ export function shapePoints(options: ShapeOptions): AutomationPoint[] {
   }
   return out.sort((a, b) => a.time - b.time);
 }
+
+/** Una marca del eje de tiempo del editor de automatización. */
+export interface TimeTick {
+  /** Tiempo dentro del clip, en beats. */
+  time: number;
+  bar: boolean;
+  /** Rótulo («5» = compás 5, «5.3» = su tercer beat); vacío si no cabe. */
+  label: string;
+}
+
+/**
+ * Las marcas del eje de tiempo, alineadas a la CANCIÓN (C-16).
+ *
+ * Antes el eje contaba beats desde el inicio del clip y solo rotulaba los
+ * múltiplos de compás que cupieran: un clip de 4 beats enseñaba un «0» y nada
+ * más. Ahora cada marca cae en un beat de la canción, los compases se rotulan
+ * con su número (como la regla de la Playlist, desde 1) y, si hay sitio, los
+ * beats también («5.3»).
+ */
+export function timeAxisTicks(
+  clipStart: number,
+  clipLength: number,
+  barLen: number,
+  pxPerBeat: number,
+): TimeTick[] {
+  const ticks: TimeTick[] = [];
+  if (!(clipLength > 0) || !(barLen > 0) || !(pxPerBeat > 0)) return ticks;
+  const eps = 1e-6;
+  const labelBars = pxPerBeat * barLen > 22;
+  const labelBeats = pxPerBeat > 30;
+  const showBeats = pxPerBeat >= 7;
+  for (let b = Math.ceil(clipStart - eps); b <= clipStart + clipLength + eps; b++) {
+    const inBar = ((b % barLen) + barLen) % barLen;
+    const isBar = inBar < eps || barLen - inBar < eps;
+    if (!isBar && !showBeats) continue;
+    const bar = Math.floor((b + eps) / barLen) + 1;
+    const label = isBar
+      ? labelBars ? String(bar) : ''
+      : labelBeats ? `${bar}.${Math.round(inBar) + 1}` : '';
+    ticks.push({ time: b - clipStart, bar: isBar, label });
+  }
+  return ticks;
+}
+
+/**
+ * Una ganancia lineal en dB, como la lee un productor (C-16): «0.0 dB» es la
+ * unidad, «-6.0 dB» la mitad, «+6.0 dB» el doble y el cero es «-∞ dB».
+ */
+export function gainToDbLabel(gain: number): string {
+  if (!(gain > 1e-5)) return '-∞ dB';
+  const db = 20 * Math.log10(gain);
+  const r = Math.abs(db) < 0.05 ? 0 : db;
+  return `${r > 0 ? '+' : ''}${r.toFixed(1)} dB`;
+}
