@@ -682,7 +682,7 @@ export const TOOLS: ToolDef[] = [
       ' (por defecto 2), porque cada uno dura entre medio minuto y minuto y medio (y generarlo lleva ' +
       'unos segundos por tema: si la llamada no responde a tiempo, repetirla IGUAL no duplica el pack, ' +
       'devuelve el mismo). `key` es la ' +
-      'nota raíz de los 808s ("C", "F", "A#"). `seed` cambia las variaciones sin cambiar nada más ' +
+      'nota raíz de los 808s ("C", "F", "A#", "Bb"). `seed` cambia las variaciones sin cambiar nada más ' +
       '(mismo encargo + misma semilla = mismo pack, siempre). Con `addChannels` true, además mete ' +
       'cada sonido en un canal sampler del proyecto.',
     inputSchema: {
@@ -705,7 +705,7 @@ export const TOOLS: ToolDef[] = [
           description: 'Cuántos sonidos (por defecto 8).',
         },
         name: { type: 'string', description: 'Nombre del pack (por defecto, familia + estilo).' },
-        key: { type: 'string', description: 'Nota raíz de los 808s ("C", "D#", "F"...).' },
+        key: { type: 'string', description: 'Nota raíz de los 808s ("C", "D#", "F", "Bb"...; con sostenido o bemol).' },
         seed: { type: 'number', description: 'Semilla de las variaciones.' },
         addChannels: {
           type: 'boolean',

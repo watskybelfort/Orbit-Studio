@@ -111,6 +111,7 @@ export {
   PACK_STYLES,
   isPackFamily,
   isPackKey,
+  normalizePackKey,
   isPackStyle,
   packKeys,
   planPack,

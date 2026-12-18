@@ -87,8 +87,8 @@ import {
   PACK_FAMILIES,
   PACK_STYLES,
   isPackFamily,
-  isPackKey,
   isPackStyle,
+  normalizePackKey,
   packKeys,
   type PackRequest,
 } from '@orbit/sound-library';
@@ -1977,10 +1977,11 @@ export class ToolExecutor {
     if (typeof name === 'string' && name.trim() !== '') request.name = name.trim();
     const key = a['key'];
     if (typeof key === 'string' && key.trim() !== '') {
-      const clean = key.trim().toUpperCase();
-      if (!isPackKey(clean)) {
+      // Con bemol también («Bb» → «A#»), como compose_beat o riff.
+      const clean = normalizePackKey(key);
+      if (clean === null) {
         throw new ToolError(
-          `Tonalidad desconocida: "${key}". Válidas: ${packKeys().join(', ')}`,
+          `Tonalidad desconocida: "${key}". Válidas: ${packKeys().join(', ')} (o con bemol: Db, Eb, Gb, Ab, Bb)`,
         );
       }
       request.key = clean;

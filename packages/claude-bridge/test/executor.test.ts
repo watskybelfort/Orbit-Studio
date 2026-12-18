@@ -824,3 +824,17 @@ describe('generate_pack: un reintento del mismo encargo no duplica el pack (hall
     expect((await executor.execute('generate_pack', { family: 'hats' })).text).toContain('generado');
   });
 });
+
+describe('generate_pack: tonalidad con bemol (hallazgo 7)', () => {
+  it('"Bb" llega al generador como "A#" en vez de «Tonalidad desconocida»', async () => {
+    const encargos: PackRequest[] = [];
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async (request) => {
+      encargos.push(request);
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    await executor.execute('generate_pack', { family: '808s', key: 'Bb' });
+    await executor.execute('generate_pack', { family: '808s', key: 'eb' });
+    expect(encargos.map((r) => r.key)).toEqual(['A#', 'D#']);
+    await expect(executor.execute('generate_pack', { family: '808s', key: 'H' })).rejects.toThrow(/con bemol/);
+  });
+});

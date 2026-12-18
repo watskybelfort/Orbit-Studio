@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { EFFECT_PARAMS, INSTRUMENT_PARAMS, type EffectKind, type InstrumentKind } from '@orbit/core';
 import {
+  normalizePackKey,
   MAX_PACK_SOUNDS,
   PACK_BYTE_BUDGET,
   PACK_FAMILIES,
@@ -150,6 +151,20 @@ describe('los sonidos', () => {
     const f = planPack({ family: '808s', count: 1, key: 'f' });
     expect(f.sounds[0]!.keyRoot).toBe('F');
     expect(f.sounds[0]!.project.events[0]!.key).toBe(29);
+  });
+
+  it('acepta bemoles y los pasa a su sostenido (auditoría 2026-12-17, hallazgo 7)', () => {
+    expect(normalizePackKey('Bb')).toBe('A#');
+    expect(normalizePackKey('eb')).toBe('D#');
+    expect(normalizePackKey('G♭')).toBe('F#');
+    expect(normalizePackKey('Cb')).toBe('B');
+    expect(normalizePackKey(' f# ')).toBe('F#');
+    expect(normalizePackKey('H')).toBeNull();
+    expect(normalizePackKey('Bbb')).toBeNull();
+    const bb = planPack({ family: '808s', count: 1, key: 'Bb' }).sounds[0]!;
+    const aSharp = planPack({ family: '808s', count: 1, key: 'A#' }).sounds[0]!;
+    expect(bb.keyRoot).toBe('A#');
+    expect(bb.project.events[0]!.key).toBe(aSharp.project.events[0]!.key);
   });
 
   it('los risers suben y los downlifters bajan', () => {

@@ -186,9 +186,29 @@ const DRUM = {
   shaker: 70,
 } as const;
 
-/** Semitonos de cada nota respecto a C (para la raíz de los 808s). */
+/**
+ * Nombre de nota con sostenido que entiende el pack, o `null` si no es una nota.
+ *
+ * Acepta bemoles («Bb», «Eb», «Gb», con `b` o `♭») y los pasa a su sostenido:
+ * en trap y reggaetón lo habitual es Bb o Eb menor, y `compose_beat`, `riff` y
+ * `tune_to_song` ya los aceptaban, pero aquí «Bb» se volvía «BB» y daba
+ * «Tonalidad desconocida». La escritura de los nombres del pack (`A#m`, raíz
+ * de los 808s) sigue con sostenidos, así que un pack en Bb sale igual que uno
+ * en A#.
+ */
+export function normalizePackKey(key: string): string | null {
+  const m = /^\s*([A-Ga-g])\s*([#♯b♭]?)\s*$/.exec(key);
+  if (!m) return null;
+  const letters = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  let pc = NOTE_OFFSETS[m[1]!.toUpperCase()]!;
+  if (m[2] === '#' || m[2] === '♯') pc += 1;
+  if (m[2] === 'b' || m[2] === '♭') pc -= 1;
+  return letters[(pc + 12) % 12]!;
+}
+
+/** ¿Es una nota que entiende el pack (con sostenido o con bemol)? */
 export function isPackKey(key: string): boolean {
-  return Object.hasOwn(NOTE_OFFSETS, key.trim().toUpperCase());
+  return normalizePackKey(key) !== null;
 }
 
 export function packKeys(): string[] {
@@ -1049,8 +1069,8 @@ export function planPack(request: PackRequest): PackPlan {
 
   // La nota se normaliza antes del lookup: NOTE_OFFSETS escribe en mayúscula y
   // un 'f' (o ' f ') caía a C sin decir nada, desafinando el pack entero.
-  const pedida = request.key?.trim().toUpperCase() ?? '';
-  const keyName = NOTE_OFFSETS[pedida] !== undefined ? pedida : 'C';
+  // Los bemoles se pasan a su sostenido («Bb» → «A#»): ver `normalizePackKey`.
+  const keyName = normalizePackKey(request.key ?? '') ?? 'C';
   const rootKey = 24 + (NOTE_OFFSETS[keyName] ?? 0); // C1 = 24
 
   const name = request.name?.trim() || `${FAMILY_LABELS[family]} de ${STYLE_LABELS[style]}`;
