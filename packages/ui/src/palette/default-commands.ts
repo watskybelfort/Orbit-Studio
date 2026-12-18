@@ -52,7 +52,8 @@ import {
 import { PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
 import { tuneTargetClip } from '../editors/audio/tune-panel-model';
 import { importAudioToPlaylist } from './import-audio';
-import { registerPaletteProvider, type PaletteCommand } from './registry';
+import { registerPaletteProvider, setPaletteWindowSource, type PaletteCommand } from './registry';
+import { preloadPaletteSounds, soundCommands } from './sound-commands';
 
 
 // ── Acciones de patrón ───────────────────────────────────────────────────────
@@ -337,6 +338,9 @@ let registered = false;
 export function registerDefaultCommands(): void {
   if (registered) return;
   registered = true;
+  // Las acciones del editor que esté delante (registerEditorPaletteProvider)
+  // salen primero: la paleta sabe cuál es por el mapa de ventanas.
+  setPaletteWindowSource(() => useUiStore.getState().windows);
   registerPaletteProvider((): PaletteCommand[] => {
     const ui = useUiStore.getState();
     const rec = useRecorderStore.getState();
@@ -685,4 +689,8 @@ export function registerDefaultCommands(): void {
         : []),
     ];
   });
+  // Los sonidos de la librería (crítico C-26): solo salen buscando, y el
+  // manifest se pide ya para que estén en la primera apertura.
+  registerPaletteProvider(soundCommands);
+  preloadPaletteSounds();
 }

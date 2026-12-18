@@ -26,6 +26,11 @@ export interface PaletteCommand {
    * «Abrir reciente».
    */
   strictName?: string;
+  /**
+   * Solo sale buscando, nunca con la paleta vacía: los sonidos de la librería
+   * son cientos y, sin nada escrito, taparían los comandos de siempre.
+   */
+  searchOnly?: boolean;
   run(): void;
 }
 
@@ -42,9 +47,61 @@ export function registerPaletteProvider(provider: PaletteProvider): () => void {
   };
 }
 
-/** Todos los comandos actuales (proveedores concatenados, en orden de registro). */
+// ── Acciones del editor activo ───────────────────────────────────────────────
+
+/**
+ * Cada editor puede registrar sus propias acciones (Slide, Cuantizar,
+ * Dividir…) para cuando esté DELANTE (crítico C-26: buscar «808» no
+ * encontraba la acción Slide del Piano Roll). La paleta solo enseña las del
+ * editor abierto de más arriba: las del resto no tendrían sobre qué actuar.
+ */
+const editorProviders = new Map<string, PaletteProvider>();
+
+/** Registra las acciones de un editor (id de su ventana); devuelve el unregister. */
+export function registerEditorPaletteProvider(windowId: string, provider: PaletteProvider): () => void {
+  editorProviders.set(windowId, provider);
+  return () => {
+    if (editorProviders.get(windowId) === provider) editorProviders.delete(windowId);
+  };
+}
+
+/** Lo mínimo de una ventana para saber cuál está delante. */
+export interface WindowStackEntry {
+  open: boolean;
+  z: number;
+}
+
+/**
+ * La ventana abierta de más arriba ENTRE las que tienen acciones registradas,
+ * o null. Pura: la paleta le pasa el mapa de ventanas de `useUiStore`.
+ */
+export function frontEditor(
+  windows: Readonly<Record<string, WindowStackEntry>>,
+  withActions: Iterable<string>,
+): string | null {
+  let best: string | null = null;
+  let bestZ = -Infinity;
+  for (const id of withActions) {
+    const w = windows[id];
+    if (!w?.open || w.z <= bestZ) continue;
+    best = id;
+    bestZ = w.z;
+  }
+  return best;
+}
+
+/** De dónde sale el mapa de ventanas (lo inyecta `CommandPalette` al abrir). */
+let readWindows: () => Readonly<Record<string, WindowStackEntry>> = () => ({});
+
+export function setPaletteWindowSource(read: () => Readonly<Record<string, WindowStackEntry>>): void {
+  readWindows = read;
+}
+
+/** Todos los comandos actuales: proveedores en orden de registro y, delante, los del editor activo. */
 export function getPaletteCommands(): PaletteCommand[] {
   const out: PaletteCommand[] = [];
+  const front = frontEditor(readWindows(), editorProviders.keys());
+  if (front !== null) out.push(...editorProviders.get(front)!());
   for (const provider of providers) out.push(...provider());
   return out;
 }

@@ -185,10 +185,12 @@ export function searchCommands(
 
   const q = normalize(query.trim());
   if (q === '') {
-    const used = commands
+    // Los `searchOnly` (sonidos de la librería) solo salen buscando.
+    const listed = commands.filter((c) => !c.searchOnly);
+    const used = listed
       .filter((c) => rank.has(c.id))
       .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
-    const rest = commands.filter((c) => !rank.has(c.id));
+    const rest = listed.filter((c) => !rank.has(c.id));
     return [...used, ...rest].slice(0, limit);
   }
 
