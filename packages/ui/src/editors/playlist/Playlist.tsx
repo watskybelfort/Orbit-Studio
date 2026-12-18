@@ -76,6 +76,8 @@ import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore }
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
 import { recordingInView } from '../../state/record-plan';
+import { registerEditorPaletteProvider, type PaletteCommand } from '../../palette/registry';
+import { playlistPaletteCommands } from './palette-actions';
 import {
   clampHeaderWidth,
   getViewPrefs,
@@ -1733,7 +1735,7 @@ export function Playlist() {
     const cut = useUiStore.getState().positionBeats;
     const commands = sliceClipsAt(project, selectedIds, cut);
     if (commands.length === 0) {
-      notifyBanner(tr('Movés el playhead dentro de un clip seleccionado para dividirlo.', 'Move the playhead inside a selected clip to split it.'));
+      notifyBanner(tr('Mueve el cursor de reproducción dentro de un clip seleccionado para dividirlo.', 'Move the playhead inside a selected clip to split it.'));
       return;
     }
     const count = Math.ceil(commands.length / 2);
@@ -2480,6 +2482,20 @@ export function Playlist() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selectAll, duplicateSelection, deleteSelection, clearSelection, toggleSelectionMuted, nudgeSelection, selection, splitSelectionAtPlayhead]);
+
+  // Acciones de la Playlist en la paleta cuando está delante (C-26): un
+  // proveedor que lee este ref, con la selección y los manejadores de ahora.
+  const paletteRef = useRef<() => PaletteCommand[]>(() => []);
+  paletteRef.current = () =>
+    playlistPaletteCommands(selectedIds.length, {
+      split: splitSelectionAtPlayhead,
+      duplicate: duplicateSelection,
+      toggleMute: toggleSelectionMuted,
+      remove: deleteSelection,
+      selectAll,
+      clearSelection,
+    });
+  useEffect(() => registerEditorPaletteProvider('playlist', () => paletteRef.current()), []);
 
   // ── Toolbar ───────────────────────────────────────────────────────────────
 
