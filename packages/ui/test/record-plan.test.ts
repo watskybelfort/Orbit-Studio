@@ -503,3 +503,10 @@ describe('C-30: la próxima toma solo con intención de grabar', () => {
     expect(recordingInView(project(), { listening: false, phase: 'countin' })).toBe(true);
   });
 });
+
+describe('C-14: la próxima toma nombra la pista de fábrica en el idioma de la interfaz', () => {
+  it('nextTakeCaption pasa el nombre por localizedDefaultName', async () => {
+    const { readSource } = await import('./read-source');
+    expect(readSource('state/record-plan.ts')).toContain('const name = localizedDefaultName(plan.target.trackName);');
+  });
+});

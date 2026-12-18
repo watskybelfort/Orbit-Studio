@@ -40,6 +40,7 @@ import {
   tr,
 } from '@orbit/core';
 import type { OverlapPolicy } from './take-stack';
+import { localizedDefaultName } from '../i18n/default-names';
 
 // ── Preferencias del grabador ───────────────────────────────────────────
 
@@ -690,7 +691,10 @@ export function describeTakeStart(project: Project, plan: RecordStartPlan, caret
  */
 export function nextTakeCaption(plan: NextTake | null): string {
   if (!plan) return tr('Sin entrada armada', 'No input armed');
-  const where = plan.target.exists ? plan.target.trackName : tr(`${plan.target.trackName} (nueva)`, `${plan.target.trackName} (new)`);
+  // «Voz» es un nombre de fábrica: en inglés se lee «Vocal» (C-14); un nombre
+  // puesto por el usuario sale tal cual.
+  const name = localizedDefaultName(plan.target.trackName);
+  const where = plan.target.exists ? name : tr(`${name} (nueva)`, `${name} (new)`);
   if (plan.reason === 'vivo') return tr(`Graba en vivo · ${where}`, `Recording live · ${where}`);
   // En «Nueva toma encima» la marca no sigue a lo último: que el texto lo diga,
   // o quien grabó así la sesión anterior cree que su siguiente línea pisará el
