@@ -225,7 +225,7 @@ export function ChannelRack() {
   const visibleRows: { id: Id; index: number; channel: Channel }[] = [];
   project.channelOrder.forEach((id, index) => {
     const channel = project.channels[id];
-    if (channel && matchesChannel(channel, filterId, query)) {
+    if (channel && matchesChannel(channel, filterId, query, project.samples)) {
       visibleRows.push({ id, index, channel });
     }
   });
@@ -233,7 +233,7 @@ export function ChannelRack() {
   const filterCount = (id: string): number =>
     project.channelOrder.reduce((acc, cid) => {
       const ch = project.channels[cid];
-      return ch && matchesKind(ch, id) && matchesQuery(ch, query) ? acc + 1 : acc;
+      return ch && matchesKind(ch, id, project.samples) && matchesQuery(ch, query) ? acc + 1 : acc;
     }, 0);
 
   // ── Carpetas ──────────────────────────────────────────────────────────────
