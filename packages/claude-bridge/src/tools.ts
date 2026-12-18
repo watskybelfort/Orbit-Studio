@@ -575,7 +575,10 @@ export const TOOLS: ToolDef[] = [
       'ACCIONABLE más una cadena de efectos concreta con valores reales. Dice qué banda sobra o ' +
       'falta (por la diferencia entre bandas, no por su valor absoluto), si hay problema de fase, y ' +
       'si el master pega o se queda corto para los -14 LUFS de streaming. Criterio de género: trap, ' +
-      'boombap, reggaeton o generico (por defecto se deduce del tempo). Detecta sola la pista de voz, ' +
+      'boombap, reggaeton o generico. Con "auto" (por defecto) usa el del último beat de compose_beat ' +
+      '(neo perreo = reggaeton; techno y rave aún no tienen perfil: genérico) y, si no hay, el tempo solo ' +
+      'donde no es ambiguo (60-83 BPM); en 84-100 o 130-160 BPM usa el genérico y lo dice: pásale genre. ' +
+      'La respuesta dice de dónde salió el criterio. Detecta sola la pista de voz, ' +
       'la del 808/sub y la del beat por su nombre; se pueden forzar con voiceTrack/lowTrack/beatTrack. ' +
       'Con apply=true aplica la cadena por el bus de comandos en UN solo paso de undo (inserta los ' +
       'efectos en slots libres, reajusta los que ya estén y mueve los faders propuestos); sin apply ' +
@@ -591,7 +594,7 @@ export const TOOLS: ToolDef[] = [
         genre: {
           type: 'string',
           enum: ['trap', 'boombap', 'reggaeton', 'generico', 'auto'],
-          description: 'Criterio de balance. "auto" (por defecto) lo deduce del tempo.',
+          description: 'Criterio de balance. "auto" (por defecto): el del último beat compuesto o, si el tempo no es ambiguo, el del tempo; si no, genérico.',
         },
         targetLufs: {
           type: 'number',

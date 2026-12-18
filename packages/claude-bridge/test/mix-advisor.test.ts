@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ProjectStore } from '@orbit/core';
-import type { MixAnalysis } from '@orbit/engine';
+import { neededSampleIds, type MixAnalysis } from '@orbit/engine';
 import { ToolExecutor } from '../src/executor';
 import {
   CEILING_DB,
@@ -19,6 +19,7 @@ import {
   adviseMix,
   formatAdvice,
   guessGenre,
+  resolveMixGenre,
   type MixAdvice,
   type MixContext,
   type MixIssueId,
@@ -312,3 +313,64 @@ describe('guessGenre', () => {
   });
 });
 
+
+describe('resolveMixGenre (auditoría 2026-12-17, hallazgo 4)', () => {
+  it('el género del último beat manda sobre el tempo', () => {
+    expect(resolveMixGenre({ composed: 'boombap', bpm: 90 })).toMatchObject({ genre: 'boombap', source: 'beat' });
+    expect(resolveMixGenre({ composed: 'neoperreo', bpm: 96 }).genre).toBe('reggaeton');
+    expect(resolveMixGenre({ composed: 'trap', bpm: 140 }).genre).toBe('trap');
+  });
+
+  it('techno y rave no se mezclan con el perfil de trap', () => {
+    for (const composed of ['techno', 'rave']) {
+      const r = resolveMixGenre({ composed, bpm: composed === 'techno' ? 134 : 156 });
+      expect(r.genre).toBe('generico');
+      expect(r.note).toMatch(/no tiene perfil de mezcla propio/);
+    }
+  });
+
+  it('sin beat, los tempos ambiguos no aplican reggaetón ni trap a ciegas y lo dicen', () => {
+    for (const bpm of [84, 90, 94, 100]) {
+      const r = resolveMixGenre({ bpm });
+      expect(r.genre).toBe('generico');
+      expect(r.note).toMatch(/reggaetón o boom bap/);
+    }
+    for (const bpm of [134, 140, 156]) {
+      const r = resolveMixGenre({ bpm });
+      expect(r.genre).toBe('generico');
+      expect(r.note).toMatch(/trap a doble tiempo, techno o rave/);
+      expect(r.note).toMatch(/Pasa genre/);
+    }
+  });
+
+  it('las franjas sin ambigüedad siguen deduciéndose del tempo', () => {
+    expect(resolveMixGenre({ bpm: 64 })).toMatchObject({ genre: 'boombap', source: 'tempo' });
+    expect(resolveMixGenre({ bpm: 76 })).toMatchObject({ genre: 'trap', source: 'tempo' });
+  });
+
+  it('advise_mix auto usa el género del beat compuesto y lo dice en la respuesta', async () => {
+    const store = new ProjectStore();
+    // La batería de boom bap es sampleada: un tono cualquiera por cada muestra.
+    const pcm = Float32Array.from({ length: 4410 }, (_, i) => 0.3 * Math.sin(i * 0.05));
+    const executor = new ToolExecutor(store, undefined, undefined, undefined, undefined, async (_p, compiled) => ({
+      samples: new Map([...neededSampleIds(compiled)].map((id) => [id, { left: pcm, right: pcm, rate: 44100 }])),
+      plugins: new Map(),
+    }));
+    await executor.execute('compose_beat', { genre: 'boombap', seed: 7, bpm: 90, shape: 'loop', loopBars: 2 });
+    const { text } = await executor.execute('advise_mix', {});
+    expect(text).toContain('criterio boom bap');
+    expect(text).toMatch(/Género: criterio boom bap, el del beat que montó compose_beat \(boombap\)/);
+  });
+
+  it('advise_mix auto a 134 BPM sin beat compuesto dice que el género es desconocido', async () => {
+    const store = new ProjectStore();
+    const executor = new ToolExecutor(store);
+    await executor.execute('set_tempo', { bpm: 134 });
+    const patternId = store.project.patternOrder[0]!;
+    await executor.execute('add_channel', { kind: 'drums', name: 'Kit', mixerTrack: 1 });
+    await executor.execute('set_steps', { patternId, channelId: 'Kit', steps: 'x---x---x---x---' });
+    const { text } = await executor.execute('advise_mix', {});
+    expect(text).toContain('criterio genérico');
+    expect(text).toMatch(/Género: género sin determinar/);
+  });
+});

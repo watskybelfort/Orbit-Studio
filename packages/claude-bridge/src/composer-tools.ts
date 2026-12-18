@@ -155,6 +155,18 @@ export class ComposerTools {
     private readonly host?: ComposerHost,
   ) {}
 
+  /**
+   * Género del último beat montado, si alguna de sus partes sigue en el
+   * proyecto. Es el mejor criterio que tiene `advise_mix` cuando nadie le dice
+   * el género: el tempo solo no distingue boom bap de reggaetón ni techno de
+   * trap a doble tiempo.
+   */
+  lastGenre(): ComposerGenre | null {
+    if (!this.last) return null;
+    const channels = this.store.project.channels;
+    return this.last.applied.parts.some((p) => Object.hasOwn(channels, p.channelId)) ? this.last.plan.genre : null;
+  }
+
   private dispatchBatch(label: string, commands: Parameters<ProjectStore['dispatch']>[0][]): void {
     this.store.dispatch({ type: 'batch', label, commands }, { origin: 'claude', label });
   }

@@ -36,6 +36,7 @@ export {
   adviseMix,
   formatAdvice,
   guessGenre,
+  resolveMixGenre,
 } from './mix-advisor';
 export {
   BEAT_FADER_DB,
@@ -55,7 +56,9 @@ export type {
   MixAdvice,
   MixContext,
   MixGenre,
+  MixGenreSource,
   MixIssue,
   MixIssueId,
+  ResolvedMixGenre,
   TrackSlots,
 } from './mix-advisor';

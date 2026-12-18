@@ -93,10 +93,11 @@ import {
   type PackRequest,
 } from '@orbit/sound-library';
 import {
+  GENRE_LABELS,
   STREAMING_LUFS,
   adviseMix,
   formatAdvice,
-  guessGenre,
+  resolveMixGenre,
   type MixAdvice,
   type MixContext,
   type MixGenre,
@@ -1621,8 +1622,11 @@ export class ToolExecutor {
     if (genreArg !== 'auto' && !genres.includes(genreArg as MixGenre)) {
       throw new ToolError(`genre inválido "${genreArg}". Válidos: ${genres.join(', ')}, auto`);
     }
-    const genre: MixGenre =
-      genreArg === 'auto' ? guessGenre(this.project.tempo) : (genreArg as MixGenre);
+    const resolved =
+      genreArg === 'auto'
+        ? resolveMixGenre({ composed: this.composer.lastGenre(), bpm: this.project.tempo })
+        : { genre: genreArg as MixGenre, note: `criterio ${GENRE_LABELS[genreArg as MixGenre]}, el pedido` };
+    const genre = resolved.genre;
 
     const targetLufs = optNumber(a, 'targetLufs') ?? STREAMING_LUFS;
     if (targetLufs < -30 || targetLufs > -6) {
@@ -1658,7 +1662,12 @@ export class ToolExecutor {
       ctx.beat ? `beat = mixer ${ctx.beat.index} "${ctx.beat.name}"` : null,
     ].filter(Boolean);
 
-    const parts = [formatAdvice(advice, analysis, what), '', `Pistas: ${detected.join(' · ')}.`];
+    const parts = [
+      formatAdvice(advice, analysis, what),
+      '',
+      `Género: ${resolved.note}.`,
+      `Pistas: ${detected.join(' · ')}.`,
+    ];
     if (optBoolean(a, 'apply') === true) {
       parts.push(this.applyAdvice(advice));
     } else {

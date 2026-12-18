@@ -696,6 +696,76 @@ export function guessGenre(bpm: number): MixGenre {
   return 'generico';
 }
 
+/** De dónde salió el criterio de género de `advise_mix`. */
+export type MixGenreSource = 'argumento' | 'beat' | 'tempo';
+
+export interface ResolvedMixGenre {
+  genre: MixGenre;
+  source: MixGenreSource;
+  /** Frase para la respuesta: de dónde sale el criterio y, si hace falta, por qué no otro. */
+  note: string;
+}
+
+/**
+ * Perfil de mezcla de cada género del compositor. Techno y rave todavía no
+ * tienen el suyo (sus rangos sanos son criterio de sonido y se fijan con el
+ * crítico de audio): mientras tanto, el genérico, nunca el de trap.
+ */
+const COMPOSER_TO_MIX: Record<string, MixGenre> = {
+  trap: 'trap',
+  reggaeton: 'reggaeton',
+  neoperreo: 'reggaeton',
+  boombap: 'boombap',
+  techno: 'generico',
+  rave: 'generico',
+};
+
+/**
+ * El criterio de género de `advise_mix` cuando no lo dice quien llama.
+ *
+ * `guessGenre` por tempo solo es fiable donde un tempo es de UN género: el
+ * boom bap del compositor va de 84 a 96 BPM, encima del dembow (84–100), y el
+ * techno (134) y el rave (156) caen donde el trap se cuenta a doble tiempo.
+ * Aplicar ahí reggaetón o trap a ciegas movía EQ y faders con el perfil de
+ * otro género (auditoría 2026-12-17). Así que, por orden:
+ * 1. el género del último beat que montó `compose_beat` en esta sesión;
+ * 2. el tempo, solo en las franjas sin ambigüedad (60–83 BPM);
+ * 3. si no, el criterio genérico, DICIÉNDOLO, para que el modelo pase `genre`.
+ *
+ * `guessGenre` se queda como está: lo usan la UI (cadena vocal al grabar,
+ * «Master a -14 LUFS») con otras reglas de desempate.
+ */
+export function resolveMixGenre(input: { composed?: string | null; bpm: number }): ResolvedMixGenre {
+  const composed = input.composed ?? null;
+  if (composed !== null && composed in COMPOSER_TO_MIX) {
+    const genre = COMPOSER_TO_MIX[composed]!;
+    const own = genre !== 'generico';
+    return {
+      genre,
+      source: 'beat',
+      note: own
+        ? `criterio ${GENRE_LABELS[genre]}, el del beat que montó compose_beat (${composed})`
+        : `${composed} todavía no tiene perfil de mezcla propio: criterio genérico (no el de trap). Pasa genre si quieres otro`,
+    };
+  }
+  const bpm = Math.round(input.bpm);
+  if (bpm >= 60 && bpm < 84) {
+    const genre = guessGenre(input.bpm);
+    return { genre, source: 'tempo', note: `criterio ${GENRE_LABELS[genre]}, deducido de los ${bpm} BPM` };
+  }
+  const why =
+    bpm >= 84 && bpm <= 100
+      ? `${bpm} BPM puede ser reggaetón o boom bap`
+      : bpm >= 130 && bpm <= 160
+        ? `${bpm} BPM puede ser trap a doble tiempo, techno o rave`
+        : `${bpm} BPM no apunta a ningún género con perfil`;
+  return {
+    genre: 'generico',
+    source: 'tempo',
+    note: `género sin determinar (${why}): criterio genérico. Pasa genre (trap, boombap, reggaeton) para afinar el consejo`,
+  };
+}
+
 /** Texto del consejo en el formato compacto que usan las demás tools. */
 export function formatAdvice(advice: MixAdvice, analysis: MixAnalysis, what: string): string {
   const lines: string[] = [];
