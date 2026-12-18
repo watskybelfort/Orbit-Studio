@@ -771,7 +771,7 @@ export function SettingsPanel() {
         </section>
       )}
       {visibleSection === 'updates' && (
-        <section className="settings-section" aria-label={tr('Actualizaciones', 'Updates')}>
+        <section className="settings-section" aria-label={tr('Acerca de', 'About')}>
           <UpdateSection />
         </section>
       )}
