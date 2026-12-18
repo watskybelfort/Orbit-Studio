@@ -23,6 +23,12 @@ import type {
 } from './protocol';
 import { TUNE_POINT_STRIDE, TUNE_WATCH_POINTS } from './protocol';
 import { createEffect, type EffectUnit } from './dsp/effects';
+import {
+  convolverIrPending,
+  drainConvolverIrOutbox,
+  type ConvolverIrRequest,
+  type OrbitConvolver,
+} from './dsp/convolver';
 import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
 import { Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
@@ -181,9 +187,44 @@ interface ActiveVoice {
    * canal haya pasado a B mientras su cola termina de sonar.
    */
   sampleRef: string | readonly string[] | null;
+  /**
+   * Ganancias L/R con las que la voz sumó al bus en el bloque anterior (solo
+   * canales sin inserts; NaN = aún ninguna). Si cambian —fader, pan, mute del
+   * canal— el bloque va en rampa de una a otra (02-H5).
+   */
+  gL: number;
+  gR: number;
 }
 
 const MAX_VOICES = 64;
+
+/**
+ * Entrada de las rampas de ganancia (02-H5): g0 L/R del bloque anterior y g1
+ * L/R de este. Por un array y no como argumentos: un double que cruza una
+ * llamada que no se inlina se empaqueta en un HeapNumber.
+ */
+const RAMP = new Float64Array(4);
+/** El `mix` del bloque anterior del slot que se está procesando (ver `runSlots`). */
+const MIX_PREV = new Float64Array(1);
+
+/**
+ * Drenaje de colas al mutear (02-H4). Una cadena muteada no deja de procesarse
+ * de golpe: sigue corriendo con entrada a cero, sin sonar, hasta que su salida
+ * lleva `DRAIN_QUIET_SECONDS` por debajo de `DRAIN_FLOOR` (−100 dBFS), o como
+ * mucho `DRAIN_MAX_SECONDS`. Sin esto la cola de un delay o una reverb se
+ * quedaba CONGELADA tal cual al mutear y salía entera al desmutear, aunque
+ * hubieran pasado minutos (medido: −7,8 dBFS tras 10 s, casi el pico que había
+ * al mutear). Quitar un solo desmutea todas las pistas a la vez, así que todas
+ * soltaban su cola vieja juntas.
+ *
+ * Los 4 s de silencio cubren el hueco más largo entre dos repeticiones de un
+ * delay (1/2 a 60 BPM = 2 s, más predelay); el tope corta los efectos que no
+ * callan nunca (ruido de vinilo, realimentación al máximo). Mientras drena,
+ * una cadena cuesta lo mismo que sonando; después, nada.
+ */
+const DRAIN_FLOOR = 1e-5;
+const DRAIN_QUIET_SECONDS = 4;
+const DRAIN_MAX_SECONDS = 30;
 
 /**
  * Los samples que una voz de este canal puede acabar leyendo.
@@ -304,6 +345,38 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /** Canales con cadena propia, en orden de índice. */
   private fxChannels: number[] = [];
 
+  /**
+   * Drenaje de colas al mutear (ver `DRAIN_FLOOR`), por pista y por canal:
+   * si sonó en el bloque anterior (1/0), muestras que le quedan de drenaje
+   * como mucho, y muestras seguidas que lleva su salida en silencio.
+   */
+  private trackHeard = new Uint8Array(0);
+  private trackDrain = new Float64Array(0);
+  private trackQuiet = new Float64Array(0);
+  private chHeard = new Uint8Array(0);
+  /**
+   * Ganancias aplicadas en el bloque anterior (02-H5), para que un cambio de
+   * fader, pan, ancho, envío, `mix` o mute vaya en rampa dentro del bloque en
+   * vez de en escalón. NaN = aún ninguna (el primer bloque no tiene de dónde
+   * venir). Cuando no cambian se usa el bucle de siempre, tal cual: el golden
+   * no se mueve.
+   */
+  private chGL = new Float64Array(0);
+  private chGR = new Float64Array(0);
+  private trackVol = new Float64Array(0);
+  private trackWidth = new Float64Array(0);
+  private trackPgL = new Float64Array(0);
+  private trackPgR = new Float64Array(0);
+  /** Por pista, `gl, gr` de cada envío. */
+  private sendPrev: Float64Array[] = [];
+  /** Por id de slot, el `mix` del bloque anterior. */
+  private slotMix = new Map<string, Float64Array>();
+  /** Una voz en rampa se renderiza aquí a ganancia unidad (02-H5). */
+  private rampL = new Float32Array(MAX_BLOCK);
+  private rampR = new Float32Array(MAX_BLOCK);
+  private chDrain = new Float64Array(0);
+  private chQuiet = new Float64Array(0);
+
   private voices: ActiveVoice[] = [];
   private voiceOrder = 0;
   /**
@@ -399,6 +472,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private stretchPlans = new Map<string, BoundPlan>();
   private clipPlans: (BoundPlan | null)[] = [];
   private clipPlanKeys: (string | null)[] = [];
+  /** IR de Convolver pedidas al hilo de la UI y aún sin respuesta, por id de petición. */
+  private irInflight = new Map<number, OrbitConvolver>();
+  private irRequestId = 0;
   /** Lo que falta pedir al hilo de la UI (lo recoge `takeStretchRequest`). */
   private stretchOutbox: StretchPlanRequest[] | null = null;
   /** Firma de la última petición, para no repetirla en cada snapshot. */
@@ -874,6 +950,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
       case 'stretchPlan':
         this.acceptStretchPlan(msg.plan);
         break;
+      case 'convolverIr': {
+        const conv = this.irInflight.get(msg.id);
+        this.irInflight.delete(msg.id);
+        // Si el convolver pidió otra IR después, esta ya es vieja.
+        if (conv && conv.seq === msg.seq) conv.install(msg.spec);
+        break;
+      }
       case 'stretchSourceRead':
         this.readStretchSource(msg.sampleId, msg.token, msg.from, msg.frames);
         break;
@@ -915,6 +998,23 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.peaks = new Float32Array(n);
       this.trackSumSq = new Float32Array(n);
       this.trackEq = Array.from({ length: n }, () => new StripEq());
+      // Lo que suena al cargar es el punto de partida: una pista que llega ya
+      // muteada no tiene cola que drenar.
+      this.trackHeard = Uint8Array.from(p.mixer, (t) => (t.audible ? 1 : 0));
+      this.trackDrain = new Float64Array(n);
+      this.trackQuiet = new Float64Array(n);
+      this.trackVol = new Float64Array(n).fill(NaN);
+      this.trackWidth = new Float64Array(n).fill(NaN);
+      this.trackPgL = new Float64Array(n).fill(NaN);
+      this.trackPgR = new Float64Array(n).fill(NaN);
+    }
+    // Envíos: el estado sobrevive a recompilar mientras la pista tenga los
+    // mismos envíos (el fader de un envío llega por snapshot).
+    this.sendPrev.length = n;
+    for (let t = 0; t < n; t++) {
+      const len = p.mixer[t]!.sends.length * 2;
+      const prev = this.sendPrev[t];
+      if (!prev || prev.length !== len) this.sendPrev[t] = new Float64Array(len).fill(NaN);
     }
     // Canales con inserts propios: un buffer para cada uno. Basta con que el
     // slot EXISTA (aunque esté en bypass) para reservarle sitio, si no
@@ -948,6 +1048,23 @@ export class KernelCore {  private project: CompiledProject | null = null;
     // tenga que copiar la referencia.
     this.channelSampleIds.length = nCh;
     for (let i = 0; i < nCh; i++) this.channelSampleIds[i] = channelSampleRef(p.channels[i]!);
+    if (this.chHeard.length !== nCh) {
+      const prevHeard = this.chHeard;
+      const prevDrain = this.chDrain;
+      const prevQuiet = this.chQuiet;
+      this.chHeard = Uint8Array.from(p.channels, (c) => (c.audible ? 1 : 0));
+      this.chHeard.set(prevHeard.subarray(0, Math.min(prevHeard.length, nCh)));
+      this.chDrain = new Float64Array(nCh);
+      this.chDrain.set(prevDrain.subarray(0, Math.min(prevDrain.length, nCh)));
+      this.chQuiet = new Float64Array(nCh);
+      this.chQuiet.set(prevQuiet.subarray(0, Math.min(prevQuiet.length, nCh)));
+      const prevGL = this.chGL;
+      const prevGR = this.chGR;
+      this.chGL = new Float64Array(nCh).fill(NaN);
+      this.chGL.set(prevGL.subarray(0, Math.min(prevGL.length, nCh)));
+      this.chGR = new Float64Array(nCh).fill(NaN);
+      this.chGR.set(prevGR.subarray(0, Math.min(prevGR.length, nCh)));
+    }
     if (this.chBufOf.length !== nCh) this.chBufOf = new Int32Array(nCh);
     this.chBufOf.fill(-1);
     this.fxChannels.length = 0;
@@ -976,6 +1093,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       unit?.setParams(slot.params);
       unit?.setTempo?.(this.tempo);
+      if (!this.slotMix.has(slot.id)) this.slotMix.set(slot.id, new Float64Array(1).fill(NaN));
     };
     for (const t of p.mixer) {
       for (const slot of t.slots) if (slot) ensureUnit(slot);
@@ -985,6 +1103,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
     }
     for (const id of this.effects.keys()) {
       if (!alive.has(id)) this.effects.delete(id);
+    }
+    for (const id of this.slotMix.keys()) {
+      if (!alive.has(id)) this.slotMix.delete(id);
     }
     // Cadenas de entrada por ruta, tabla del modo MIDI y slot vigilado: todo
     // depende de las unidades que acaban de quedar vivas.
@@ -1056,7 +1177,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * los que faltan. La clave sale de `clipGrainGeometry` con los mismos
    * segundos de clip que usará `process()`: si el tempo cambia, la clave
    * cambia y el plan viejo deja de aplicarse solo (hasta que llegue el nuevo,
-   * el clip se calcula en línea, que suena igual).
+   * el clip se calcula en línea: exacto avanzando desde el ataque, aproximado
+   * tras el salto que supone el cambio de tempo; ver `GRAIN_FALLBACK_SPAN`).
    */
   private bindStretchPlans(): void {
     const p = this.project;
@@ -1212,6 +1334,28 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const out = this.stretchChunks;
     this.stretchChunks = [];
     return out;
+  }
+
+  /**
+   * Las IR de Convolver que hay que pedir al hilo de la UI (02-H1; ver el
+   * buzón en `dsp/convolver.ts`). Un evento —cambiar la perilla, nacer la
+   * unidad—, no un bloque: aloca la lista. El kernel guarda a quién va cada
+   * respuesta hasta que llegue.
+   */
+  takeConvolverIrRequests(): ConvolverIrRequest[] | null {
+    if (!convolverIrPending()) return null;
+    const out: ConvolverIrRequest[] = [];
+    for (const conv of drainConvolverIrOutbox()) {
+      const id = ++this.irRequestId;
+      this.irInflight.set(id, conv);
+      out.push(conv.irRequest(id));
+    }
+    return out;
+  }
+
+  /** ¿Algún Convolver espera IR? (sin alocar: el worklet lo mira tras `process()`). */
+  get convolverIrPending(): boolean {
+    return convolverIrPending();
   }
 
   /** ¿Hay peticiones de plan en el buzón? (sin alocar: el worklet lo mira tras `process()`). */
@@ -1895,6 +2039,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
       pan,
       // Copiar, no calcular: la lista la dejó hecha `setSnapshot`.
       sampleRef: this.channelSampleIds[channelIndex] ?? null,
+      gL: NaN,
+      gR: NaN,
     });
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
@@ -2302,6 +2448,165 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.posSeconds = this.secondsAtBeatRuntime(this.posBeats);
   }
 
+  /**
+   * Una cadena de inserts (de canal o de pista) sobre `bl`/`br`, con el
+   * dry/wet de cada slot. Si el `mix` de un slot cambió desde el bloque
+   * anterior, el cruce va en rampa por muestra (02-H5); si no, la mezcla de
+   * siempre, tal cual.
+   */
+  private runSlots(
+    slots: readonly (CompiledEffect | null)[],
+    bl: Float32Array,
+    br: Float32Array,
+    n: number,
+  ): void {
+    for (let s = 0; s < slots.length; s++) {
+      const slot = slots[s];
+      if (!slot || !slot.enabled) continue;
+      const unit = this.effects.get(slot.id);
+      if (!unit) continue;
+      const mix = slot.mix;
+      // El `mix` anterior se lee y se compara dentro del array, sin sacarlo a
+      // una variable que mezcle dos orígenes: esa mezcla empaquetaba un
+      // HeapNumber por slot y bloque (~7 KB/s medido en `alloc-heap-v1`).
+      const st = this.slotMix.get(slot.id);
+      let rampMix = false;
+      if (st !== undefined) {
+        rampMix = !Number.isNaN(st[0]!) && st[0]! !== mix;
+        MIX_PREV[0] = st[0]!;
+        st[0] = mix;
+      }
+      const useDry = mix < 0.999 || rampMix;
+      if (useDry) {
+        this.copiar(this.dryL, bl, n);
+        this.copiar(this.dryR, br, n);
+      }
+      const scIdx = slot.sidechainSource;
+      const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
+      const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
+      unit.process(bl, br, n, scL, scR);
+      if (rampMix) {
+        const m0 = MIX_PREV[0]!;
+        const step = (mix - m0) / n;
+        for (let i = 0; i < n; i++) {
+          const m = m0 + step * (i + 1);
+          bl[i] = this.dryL[i]! * (1 - m) + bl[i]! * m;
+          br[i] = this.dryR[i]! * (1 - m) + br[i]! * m;
+        }
+      } else if (useDry) {
+        for (let i = 0; i < n; i++) {
+          bl[i] = this.dryL[i]! * (1 - mix) + bl[i]! * mix;
+          br[i] = this.dryR[i]! * (1 - mix) + br[i]! * mix;
+        }
+      }
+    }
+  }
+
+  /**
+   * Un envío cuyo nivel cambió desde el bloque anterior: la misma suma que el
+   * `switch` de los envíos, con la ganancia en rampa de `RAMP[0..1]` a
+   * `RAMP[2..3]` (02-H5).
+   */
+  private sendRamped(
+    part: CompiledMixerTrack['sends'][number]['part'],
+    sl: Float32Array,
+    sr: Float32Array,
+    dl: Float32Array,
+    dr: Float32Array,
+    n: number,
+  ): void {
+    const g0l = RAMP[0]!;
+    const g0r = RAMP[1]!;
+    const stepL = (RAMP[2]! - g0l) / n;
+    const stepR = (RAMP[3]! - g0r) / n;
+    for (let i = 0; i < n; i++) {
+      const gl = g0l + stepL * (i + 1);
+      const gr = g0r + stepR * (i + 1);
+      let a: number;
+      let b: number;
+      switch (part) {
+        case 'mid':
+          a = (sl[i]! + sr[i]!) * 0.5;
+          b = a;
+          break;
+        case 'side':
+          a = (sl[i]! - sr[i]!) * 0.5;
+          b = -a;
+          break;
+        case 'left':
+          a = sl[i]!;
+          b = a;
+          break;
+        case 'right':
+          a = sr[i]!;
+          b = a;
+          break;
+        default:
+          a = sl[i]!;
+          b = sr[i]!;
+          break;
+      }
+      dl[i]! += a * gl;
+      dr[i]! += b * gr;
+    }
+  }
+
+  /**
+   * Una voz cuya ganancia hacia el bus cambió desde el bloque anterior: se
+   * renderiza a ganancia unidad en `rampL/R` y se suma al bus con una rampa
+   * lineal de `RAMP[0..1]` a `RAMP[2..3]` (02-H5). Solo en esos bloques; el
+   * resto va por `renderInto` con las ganancias, como siempre.
+   */
+  private renderVoiceRamped(voice: Voice, dl: Float32Array, dr: Float32Array, from: number, n: number): boolean {
+    const rl = this.rampL;
+    const rr = this.rampR;
+    rl.fill(0, 0, n);
+    rr.fill(0, 0, n);
+    const gains = Voice.gains;
+    gains[0] = 1;
+    gains[1] = 1;
+    const alive = voice.renderInto(rl, rr, from, n, gains);
+    const g0L = RAMP[0]!;
+    const g0R = RAMP[1]!;
+    const stepL = (RAMP[2]! - g0L) / n;
+    const stepR = (RAMP[3]! - g0R) / n;
+    for (let i = from; i < n; i++) {
+      dl[i]! += rl[i]! * (g0L + stepL * (i + 1));
+      dr[i]! += rr[i]! * (g0R + stepR * (i + 1));
+    }
+    return alive;
+  }
+
+  /**
+   * Pasa los buffers (ya a cero) por los slots encendidos de una cadena
+   * muteada, para que sus colas sigan decayendo sin sonar (02-H4). Devuelve
+   * si la salida quedó por debajo de `DRAIN_FLOOR`. El `mix` no se aplica:
+   * no cambia el estado de la unidad y la salida se tira.
+   */
+  private drainSlots(
+    slots: readonly (CompiledEffect | null)[],
+    bl: Float32Array,
+    br: Float32Array,
+    n: number,
+  ): boolean {
+    for (let s = 0; s < slots.length; s++) {
+      const slot = slots[s];
+      if (!slot || !slot.enabled) continue;
+      const unit = this.effects.get(slot.id);
+      if (!unit) continue;
+      const scIdx = slot.sidechainSource;
+      const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
+      const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
+      unit.process(bl, br, n, scL, scR);
+    }
+    for (let i = 0; i < n; i++) {
+      if (bl[i]! > DRAIN_FLOOR || bl[i]! < -DRAIN_FLOOR || br[i]! > DRAIN_FLOOR || br[i]! < -DRAIN_FLOOR) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // ── Automatización ────────────────────────────────────────────────────────
 
   private applyAutomation(): void {
@@ -2319,7 +2624,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
       switch (t.scope) {
         case 'channelParam': {
           const ch = p.channels[t.channelIndex];
-          if (ch) {
+          // Mismo valor que ya tiene: nada que escribir ni que reenviar a las
+          // voces. En una curva real los tramos planos son la mayoría (02-A1).
+          // El `+` es para que comparar un valor sin tipo con un double no
+          // obligue al JIT a empaquetarlo (lo mismo que en `StripEq.update`).
+          if (ch && +ch.params[t.key]! !== value) {
             // Esta escritura (y las de `effect`/`channelFx`) deja UN HeapNumber
             // por curva y bloque (~4,5 KB/s por curva). No es la escritura en
             // sí: la clave es variable, así que el JIT no la inlina y llama al
@@ -2328,6 +2637,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
             // no inlinada empaqueta igual); solo cambiar `params` de
             // `Record<string, number>` a un array con índices, que es cambiar
             // la forma pública del modelo y lo que leen los `setParams` de dsp.
+            // Con la guarda de arriba solo se paga mientras la curva se MUEVE;
+            // el techo está escrito en `test/alloc-heap-v1.test.ts`.
             ch.params[t.key] = value;
             this.pushInstrumentParams(t.channelIndex);
           }
@@ -2362,7 +2673,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         case 'effect': {
           const slot = p.mixer[t.trackIndex]?.slots[t.slotIndex];
-          if (slot) {
+          // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+          if (slot && +slot.params[t.key]! !== value) {
             slot.params[t.key] = value;
             this.effects.get(slot.id)?.setParams(slot.params);
           }
@@ -2370,7 +2682,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         case 'channelFx': {
           const slot = p.channels[t.channelIndex]?.fx?.[t.slotIndex];
-          if (slot) {
+          // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+          if (slot && +slot.params[t.key]! !== value) {
             slot.params[t.key] = value;
             this.effects.get(slot.id)?.setParams(slot.params);
           }
@@ -2482,7 +2795,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     switch (t.scope) {
       case 'channelParam': {
         const ch = p.channels[t.channelIndex];
-        if (ch) {
+        if (ch && +ch.params[t.key]! !== value) {
           ch.params[t.key] = value;
           this.pushInstrumentParams(t.channelIndex);
         }
@@ -2517,7 +2830,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       case 'effect': {
         const slot = p.mixer[t.trackIndex]?.slots[t.slotIndex];
-        if (slot) {
+        // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+        if (slot && +slot.params[t.key]! !== value) {
           slot.params[t.key] = value;
           this.effects.get(slot.id)?.setParams(slot.params);
         }
@@ -2525,7 +2839,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       case 'channelFx': {
         const slot = p.channels[t.channelIndex]?.fx?.[t.slotIndex];
-        if (slot) {
+        // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+        if (slot && +slot.params[t.key]! !== value) {
           slot.params[t.key] = value;
           this.effects.get(slot.id)?.setParams(slot.params);
         }
@@ -3149,10 +3464,24 @@ export class KernelCore {  private project: CompiledProject | null = null;
         // es megamórfica (una clase por instrumento) y dos doubles que la
         // cruzan se empaquetan en dos HeapNumbers por voz y bloque (~46 KB/s
         // con una batería). Ver `Voice.renderInto` en `dsp/voice-base.ts`.
-        const gains = Voice.gains;
-        gains[0] = gainL;
-        gains[1] = gainR;
-        alive = av.voice.renderInto(this.bufL[track]!, this.bufR[track]!, from, n, gains);
+        const g0L = av.gL;
+        const g0R = av.gR;
+        av.gL = gainL;
+        av.gR = gainR;
+        if (Number.isNaN(g0L) || (g0L === gainL && g0R === gainR)) {
+          const gains = Voice.gains;
+          gains[0] = gainL;
+          gains[1] = gainR;
+          alive = av.voice.renderInto(this.bufL[track]!, this.bufR[track]!, from, n, gains);
+        } else {
+          // La ganancia cambió desde el bloque anterior (fader, pan o mute del
+          // canal): rampa por muestra en vez de escalón (02-H5).
+          RAMP[0] = g0L;
+          RAMP[1] = g0R;
+          RAMP[2] = gainL;
+          RAMP[3] = gainR;
+          alive = this.renderVoiceRamped(av.voice, this.bufL[track]!, this.bufR[track]!, from, n);
+        }
       }
       if (!alive) {
         av.voice.dispose();
@@ -3165,46 +3494,59 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const chIndex = this.fxChannels[c]!;
       const ch = p.channels[chIndex];
       if (!ch) continue;
-      // Canal muteado: ni se procesa la cadena ni se suma nada. Sin esto, un
-      // insert que se inventa señal (vinyl, ruido, un delay con cola) seguía
-      // metiendo audio en la pista con el canal silenciado.
-      if (!ch.audible) continue;
       const bl = this.chBufL[c]!;
       const br = this.chBufR[c]!;
-      const slots = ch.fx;
-      if (slots) {
-        for (let s = 0; s < slots.length; s++) {
-          const slot = slots[s];
-          if (!slot || !slot.enabled) continue;
-          const unit = this.effects.get(slot.id);
-          if (!unit) continue;
-          const mix = slot.mix;
-          const useDry = mix < 0.999;
-          if (useDry) {
-            this.copiar(this.dryL, bl, n);
-            this.copiar(this.dryR, br, n);
-          }
-          const scIdx = slot.sidechainSource;
-          const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
-          const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
-          unit.process(bl, br, n, scL, scR);
-          if (useDry) {
-            for (let i = 0; i < n; i++) {
-              bl[i] = this.dryL[i]! * (1 - mix) + bl[i]! * mix;
-              br[i] = this.dryR[i]! * (1 - mix) + br[i]! * mix;
-            }
-          }
+      // Canal muteado: no se suma nada. Sin esto, un insert que se inventa
+      // señal (vinyl, ruido, un delay con cola) seguía metiendo audio en la
+      // pista con el canal silenciado. Su cadena sigue un rato con entrada a
+      // cero para que su cola no espere congelada al desmutear (02-H4).
+      // El bloque en que se mutea todavía pasa por la cadena y sale en rampa
+      // hasta 0 (02-H5); el drenaje empieza en el siguiente.
+      const muted = !ch.audible;
+      if (muted && this.chHeard[chIndex] === 0) {
+        this.chGL[chIndex] = 0;
+        this.chGR[chIndex] = 0;
+        if (this.chDrain[chIndex]! > 0 && ch.fx) {
+          bl.fill(0, 0, n);
+          br.fill(0, 0, n);
+          const quiet = this.drainSlots(ch.fx, bl, br, n);
+          this.chQuiet[chIndex] = quiet ? this.chQuiet[chIndex]! + n : 0;
+          this.chDrain[chIndex] =
+            this.chQuiet[chIndex]! >= DRAIN_QUIET_SECONDS * this.sr ? 0 : this.chDrain[chIndex]! - n;
         }
+        continue;
       }
+      if (muted) {
+        this.chHeard[chIndex] = 0;
+        this.chDrain[chIndex] = DRAIN_MAX_SECONDS * this.sr;
+        this.chQuiet[chIndex] = 0;
+      } else {
+        this.chHeard[chIndex] = 1;
+      }
+      if (ch.fx) this.runSlots(ch.fx, bl, br, n);
       const track = Math.min(nTracks - 1, Math.max(0, ch.mixerTrack));
       const dl = this.bufL[track]!;
       const dr = this.bufR[track]!;
       const pan = ch.pan;
-      const gainL = ch.volume * Math.cos(((pan + 1) / 4) * Math.PI) * 1.414;
-      const gainR = ch.volume * Math.sin(((pan + 1) / 4) * Math.PI) * 1.414;
-      for (let i = 0; i < n; i++) {
-        dl[i]! += bl[i]! * gainL;
-        dr[i]! += br[i]! * gainR;
+      const gainL = muted ? 0 : ch.volume * Math.cos(((pan + 1) / 4) * Math.PI) * 1.414;
+      const gainR = muted ? 0 : ch.volume * Math.sin(((pan + 1) / 4) * Math.PI) * 1.414;
+      const g0L = this.chGL[chIndex]!;
+      const g0R = this.chGR[chIndex]!;
+      this.chGL[chIndex] = gainL;
+      this.chGR[chIndex] = gainR;
+      if (Number.isNaN(g0L) || (g0L === gainL && g0R === gainR)) {
+        for (let i = 0; i < n; i++) {
+          dl[i]! += bl[i]! * gainL;
+          dr[i]! += br[i]! * gainR;
+        }
+      } else {
+        // Fader, pan o mute del canal cambiaron: rampa por muestra (02-H5).
+        const stepL = (gainL - g0L) / n;
+        const stepR = (gainR - g0R) / n;
+        for (let i = 0; i < n; i++) {
+          dl[i]! += bl[i]! * (g0L + stepL * (i + 1));
+          dr[i]! += br[i]! * (g0R + stepR * (i + 1));
+        }
       }
     }
 
@@ -3257,7 +3599,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
         //
         // Los arranques de grain salen del plan precalculado del clip si lo
         // hay (`render/stretch-plan.ts`, calculado fuera del hilo de audio);
-        // si no, de la búsqueda en línea. Los dos dan el mismo número.
+        // si no, de la búsqueda en línea. Dan el mismo número mientras la
+        // búsqueda recorra la cadena desde el ataque; tras un salto lejos de
+        // él es aproximada hasta que llega el plan (`GRAIN_FALLBACK_SPAN`).
         const clipStartSec = this.clipStartSecs[ci]!;
         const clipSec = this.clipEndSecs[ci]! - clipStartSec;
         let geom = this.clipGeom;
@@ -3424,7 +3768,21 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
       }
 
-      if (!track.audible && !track.keyOnly) {
+      // El bloque en que se mutea todavía suena y baja en rampa hasta 0
+      // (02-H5); a partir del siguiente, la pista calla y su cadena drena.
+      const muting = !track.audible && !track.keyOnly;
+      if (muting && this.trackHeard[t] === 0) {
+        // Muteada: su cadena drena un rato con entrada a cero (02-H4) y se
+        // descarta lo que saque; luego la pista calla como siempre.
+        this.trackVol[t] = 0;
+        if (this.trackDrain[t]! > 0) {
+          bl.fill(0, 0, n);
+          br.fill(0, 0, n);
+          const quiet = this.drainSlots(track.slots, bl, br, n);
+          this.trackQuiet[t] = quiet ? this.trackQuiet[t]! + n : 0;
+          this.trackDrain[t] =
+            this.trackQuiet[t]! >= DRAIN_QUIET_SECONDS * this.sr ? 0 : this.trackDrain[t]! - n;
+        }
         bl.fill(0, 0, n);
         br.fill(0, 0, n);
         if (needsPre) {
@@ -3432,29 +3790,15 @@ export class KernelCore {  private project: CompiledProject | null = null;
           this.preR.fill(0, 0, n);
         }
       } else {
-        // Slots de efectos
-        for (let s = 0; s < track.slots.length; s++) {
-          const slot = track.slots[s];
-          if (!slot || !slot.enabled) continue;
-          const unit = this.effects.get(slot.id);
-          if (!unit) continue;
-          const mix = slot.mix;
-          const useDry = mix < 0.999;
-          if (useDry) {
-            this.copiar(this.dryL, bl, n);
-            this.copiar(this.dryR, br, n);
-          }
-          const scIdx = slot.sidechainSource;
-          const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
-          const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
-          unit.process(bl, br, n, scL, scR);
-          if (useDry) {
-            for (let i = 0; i < n; i++) {
-              bl[i] = this.dryL[i]! * (1 - mix) + bl[i]! * mix;
-              br[i] = this.dryR[i]! * (1 - mix) + br[i]! * mix;
-            }
-          }
+        if (muting) {
+          this.trackHeard[t] = 0;
+          this.trackDrain[t] = DRAIN_MAX_SECONDS * this.sr;
+          this.trackQuiet[t] = 0;
+        } else if (track.audible) {
+          this.trackHeard[t] = 1;
         }
+        // Slots de efectos
+        this.runSlots(track.slots, bl, br, n);
         // EQ del strip (post-efectos, pre-fader). Plano = ni se toca el audio:
         // los coeficientes solo se recalculan cuando cambian las ganancias.
         const eq = this.trackEq[t];
@@ -3475,25 +3819,69 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (needsPre) {
           this.copiar(this.preL, bl, n);
           this.copiar(this.preR, br, n);
+          // Al mutear, lo pre-fader también se va en rampa: si no, el envío
+          // pre se cortaría en seco en el bloque siguiente.
+          if (muting) {
+            for (let i = 0; i < n; i++) {
+              const g = 1 - (i + 1) / n;
+              this.preL[i]! *= g;
+              this.preR[i]! *= g;
+            }
+          }
         }
 
         // Width / pan / volumen
         const width = track.stereoWidth;
         const pan = track.pan;
-        const vol = track.volume;
+        const vol = muting ? 0 : track.volume;
         const pgL = Math.cos(((pan + 1) / 4) * Math.PI) * 1.414;
         const pgR = Math.sin(((pan + 1) / 4) * Math.PI) * 1.414;
-        for (let i = 0; i < n; i++) {
-          let l = bl[i]!;
-          let r = br[i]!;
-          if (width !== 1) {
-            const mid = (l + r) * 0.5;
-            const side = (l - r) * 0.5 * width;
-            l = mid + side;
-            r = mid - side;
+        const v0 = this.trackVol[t]!;
+        const w0 = this.trackWidth[t]!;
+        const l0 = this.trackPgL[t]!;
+        const r0 = this.trackPgR[t]!;
+        this.trackVol[t] = vol;
+        this.trackWidth[t] = width;
+        this.trackPgL[t] = pgL;
+        this.trackPgR[t] = pgR;
+        if (Number.isNaN(v0) || (v0 === vol && w0 === width && l0 === pgL && r0 === pgR)) {
+          for (let i = 0; i < n; i++) {
+            let l = bl[i]!;
+            let r = br[i]!;
+            if (width !== 1) {
+              const mid = (l + r) * 0.5;
+              const side = (l - r) * 0.5 * width;
+              l = mid + side;
+              r = mid - side;
+            }
+            bl[i] = l * vol * pgL;
+            br[i] = r * vol * pgR;
           }
-          bl[i] = l * vol * pgL;
-          br[i] = r * vol * pgR;
+        } else {
+          // Fader, pan, ancho o mute cambiaron desde el bloque anterior: cada
+          // uno va en rampa lineal dentro del bloque (02-H5). Antes era un
+          // escalón por bloque —y por snapshot, cada ≤120 ms, al arrastrar un
+          // fader—: un zumbido a ~375 Hz en un duck y un clic en cada salto.
+          // Un ancho o un pan que aún no se había aplicado (pista que llega
+          // muteada) parten de su valor de ahora.
+          const w0s = Number.isNaN(w0) ? width : w0;
+          const l0s = Number.isNaN(l0) ? pgL : l0;
+          const r0s = Number.isNaN(r0) ? pgR : r0;
+          const dv = (vol - v0) / n;
+          const dw = (width - w0s) / n;
+          const dl = (pgL - l0s) / n;
+          const dr = (pgR - r0s) / n;
+          for (let i = 0; i < n; i++) {
+            const k = i + 1;
+            const w = w0s + dw * k;
+            const l = bl[i]!;
+            const r = br[i]!;
+            const mid = (l + r) * 0.5;
+            const side = (l - r) * 0.5 * w;
+            const v = v0 + dv * k;
+            bl[i] = (mid + side) * v * (l0s + dl * k);
+            br[i] = (mid - side) * v * (r0s + dr * k);
+          }
         }
       }
 
@@ -3578,19 +3966,35 @@ export class KernelCore {  private project: CompiledProject | null = null;
        * para tratarlo, y dejarlo pegado a su lado obligaría a corregir el pan
        * en el destino.
        */
+      const sendPrev = this.sendPrev[t]!;
       for (let si = 0; si < track.sends.length; si++) {
         const send = track.sends[si]!;
-        if (send.mute || send.level === 0) continue;
+        const off = send.mute || send.level === 0;
+        const gain = off ? 0 : send.invert ? -send.level : send.level;
+        // Pan del envío con la misma ley de potencia constante que el strip.
+        const p = send.pan;
+        const gl = off || p === 0 ? gain : gain * Math.cos(((p + 1) / 4) * Math.PI) * 1.414;
+        const gr = off || p === 0 ? gain : gain * Math.sin(((p + 1) / 4) * Math.PI) * 1.414;
+        const g0l = sendPrev[si * 2]!;
+        const g0r = sendPrev[si * 2 + 1]!;
+        sendPrev[si * 2] = gl;
+        sendPrev[si * 2 + 1] = gr;
+        const ramp = !Number.isNaN(g0l) && (g0l !== gl || g0r !== gr);
+        if (off && !ramp) continue;
         const dl = this.bufL[send.target];
         const dr = this.bufR[send.target];
         if (!dl || !dr) continue;
         const sl = send.tap === 'pre' ? this.preL : bl;
         const sr = send.tap === 'pre' ? this.preR : br;
-        const gain = send.invert ? -send.level : send.level;
-        // Pan del envío con la misma ley de potencia constante que el strip.
-        const p = send.pan;
-        const gl = p === 0 ? gain : gain * Math.cos(((p + 1) / 4) * Math.PI) * 1.414;
-        const gr = p === 0 ? gain : gain * Math.sin(((p + 1) / 4) * Math.PI) * 1.414;
+        if (ramp) {
+          // Nivel, pan o mute del envío cambiaron: rampa por muestra (02-H5).
+          RAMP[0] = g0l;
+          RAMP[1] = g0r;
+          RAMP[2] = gl;
+          RAMP[3] = gr;
+          this.sendRamped(send.part, sl, sr, dl, dr, n);
+          continue;
+        }
 
         switch (send.part) {
           case 'mid':
@@ -3955,6 +4359,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.voices.length = 0;
     this.effects.clear();
     this.inputUnits.clear();
+    this.irInflight.clear();
   }
 }
 
@@ -4180,7 +4585,15 @@ function automationValueAt(a: CompiledAutomationEvent): boolean {
   if (i0 >= a.values.length) return false;
   const i1 = Math.min(a.values.length - 1, i0 + 1);
   const frac = idx - i0;
-  AUTO_VALUE[0] = a.values[i0]! * (1 - frac) + a.values[i1]! * frac;
+  const v0 = a.values[i0]!;
+  // `v0 + (v1 − v0)·f` y no `v0·(1−f) + v1·f`: en un tramo plano da `v0`
+  // EXACTO, y la otra forma puede salir un ulp por encima o por debajo —lo
+  // bastante para que la guarda de «no escribir si no cambia» (02-A1) viera
+  // un cambio que no existe y rehiciera el `setParams` del efecto—. Sin rama
+  // a propósito: una rama nueva en esta función tan caliente desoptimizaba al
+  // tomarla por primera vez. Ningún fixture del golden lleva curvas (solo
+  // LFOs, que no pasan por aquí), así que el cambio de redondeo no lo mueve.
+  AUTO_VALUE[0] = v0 + (a.values[i1]! - v0) * frac;
   return true;
 }
 

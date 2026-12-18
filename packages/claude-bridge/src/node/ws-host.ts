@@ -9,13 +9,27 @@
  *
  * Cada petición se resuelve con el `dispatch` inyectado (que la reenvía por
  * IPC al renderer, donde vive el ToolExecutor). Errores de un cliente nunca
- * tiran el proceso; se soportan varias conexiones a la vez.
+ * tiran el proceso; se soportan varias conexiones a la vez, pero sus tools se
+ * ejecutan de una en una (una sola cola para todo el host).
  */
 
+import { timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { clearBridgeInfo, writeBridgeInfo } from './bridge-auth';
+import { createSerialQueue } from '../tool-queue';
 
 export const BRIDGE_DEFAULT_PORT = 7855;
+
+/**
+ * Tope de un mensaje entrante. Lo más grande que manda el relay es un
+ * `set_notes` de 4096 notas (~0,5 MB): el default de `ws` (100 MiB) dejaba a
+ * cualquier proceso local hacer un `JSON.parse` de 100 MiB ANTES de saber si
+ * traía token.
+ */
+export const BRIDGE_MAX_PAYLOAD = 4 * 1024 * 1024;
+
+/** Plazo para presentar el token; un socket callado se cierra en vez de vivir para siempre. */
+export const BRIDGE_AUTH_TIMEOUT_MS = 5_000;
 
 export interface BridgeDispatch {
   (req: { tool: string; args: unknown }): Promise<{ text: string } | { error: string }>;
@@ -35,6 +49,8 @@ export interface BridgeHostOptions {
   dispatch: BridgeDispatch;
   /** Notifica si hay algún cliente MCP conectado (indicador de la UI). */
   onStatus?: (s: { connected: boolean }) => void;
+  /** Plazo del handshake en ms (por defecto `BRIDGE_AUTH_TIMEOUT_MS`; los tests lo acortan). */
+  authTimeoutMs?: number;
 }
 
 export interface BridgeHost {
@@ -45,8 +61,22 @@ export interface BridgeHost {
 export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
   const port = opts.port ?? BRIDGE_DEFAULT_PORT;
   const requireAuth = typeof opts.token === 'string' && opts.token.length > 0;
-  const wss = new WebSocketServer({ host: '127.0.0.1', port });
+  const wss = new WebSocketServer({ host: '127.0.0.1', port, maxPayload: BRIDGE_MAX_PAYLOAD });
   const clients = new Set<WebSocket>();
+  /**
+   * TODOS los sockets abiertos, autenticados o no. `clients` (los que cuentan
+   * para «conectado») no basta para `close()`: uno que conectó y no mandó nada
+   * quedaba vivo, y `wss.close()` de ws 8 no termina conexiones abiertas.
+   */
+  const sockets = new Set<WebSocket>();
+  const authTimeoutMs = opts.authTimeoutMs ?? BRIDGE_AUTH_TIMEOUT_MS;
+  /**
+   * Una tool a la vez en TODO el host, no por conexión: dos sesiones de Claude
+   * Code sobre el mismo Orbit entraban en paralelo en el mismo executor (dos
+   * `generate_pack` con el mismo slug, `load_sample` atribuyéndose canales de
+   * la otra llamada). El porqué completo, en `tool-queue.ts`.
+   */
+  const serial = createSerialQueue();
 
   /*
    * El token se PUBLICA cuando el puerto está escuchando, no antes.
@@ -73,16 +103,14 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
       socket.close(1008, 'Origin no permitido');
       return;
     }
+    sockets.add(socket);
     let authed = !requireAuth;
-    /**
-     * Una tool a la vez por conexión.
-     *
-     * El executor y el renderer asumen un proyecto estable durante la llamada;
-     * dos `generate_pack` en paralelo elegían el mismo slug y el segundo pisaba
-     * al primero, y `load_sample` atribuía a una llamada los canales de la otra.
-     * El protocolo MCP permite paralelismo, así que la serialización va aquí.
-     */
-    let chain: Promise<unknown> = Promise.resolve();
+    // Sin token a tiempo, fuera: un socket callado no puede vivir para siempre.
+    const authTimer = authed
+      ? null
+      : setTimeout(() => {
+          if (!authed) socket.close(1008, 'Sin autenticación a tiempo');
+        }, authTimeoutMs);
     // Sin token la conexión se acepta de entrada (autenticación implícita):
     // hay que registrarla YA, o `onStatus` no dice nunca "conectado" y
     // `close()` no cierra a nadie. Con token, el alta llega en el handshake.
@@ -104,8 +132,9 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
       // el token. Cualquier otra cosa antes de autenticarse cierra el socket.
       if (!authed) {
         const { type, token } = (msg ?? {}) as { type?: unknown; token?: unknown };
-        if (type === 'auth' && typeof token === 'string' && token === opts.token) {
+        if (type === 'auth' && tokenMatches(token, opts.token!)) {
           authed = true;
+          if (authTimer) clearTimeout(authTimer);
           clients.add(socket);
           notify();
           return;
@@ -119,28 +148,28 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
         safeSend(socket, { error: 'Petición inválida: se espera { id, tool, args? }' });
         return;
       }
-      // Serializada por conexión (ver `chain`): la siguiente espera a que
-      // termine la anterior, pase lo que pase con ella.
-      chain = chain
-        .then(() => opts.dispatch({ tool, args }))
-        .then((result) => {
+      // Serializada en todo el host (ver `serial`): la siguiente espera a que
+      // termine la anterior, venga de la conexión que venga y pase lo que pase.
+      serial(() => opts.dispatch({ tool, args })).then(
+        (result) => {
           if ('error' in result) safeSend(socket, { id, error: result.error });
           else safeSend(socket, { id, result });
-        })
-        .catch((err: unknown) => {
+        },
+        (err: unknown) => {
           safeSend(socket, { id, error: errorMessage(err) });
-        });
+        },
+      );
     });
 
-    socket.on('close', () => {
+    const forget = () => {
+      if (authTimer) clearTimeout(authTimer);
+      sockets.delete(socket);
       clients.delete(socket);
       notify();
-    });
+    };
+    socket.on('close', forget);
     // Sin handler, un error de socket sería una excepción no capturada.
-    socket.on('error', () => {
-      clients.delete(socket);
-      notify();
-    });
+    socket.on('error', forget);
   });
 
   wss.on('error', (err) => {
@@ -161,19 +190,28 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
     port,
     close() {
       closed = true;
-      for (const socket of clients) {
+      for (const socket of sockets) {
         try {
           socket.close();
         } catch {
           // ignorar: cerrar es best-effort
         }
       }
+      sockets.clear();
       clients.clear();
       wss.close();
       if (requireAuth) clearBridgeInfo();
       notify();
     },
   };
+}
+
+/** Comparación de token en tiempo constante (no filtra por cuánto tarda en fallar). */
+function tokenMatches(given: unknown, expected: string): boolean {
+  if (typeof given !== 'string') return false;
+  const a = Buffer.from(given, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function safeSend(socket: WebSocket, payload: unknown): void {

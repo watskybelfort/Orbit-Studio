@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { parseVersionFile, versionFileName } from '@orbit/core';
+import { parseVersionFile, tr, versionFileName } from '@orbit/core';
 import { writeFileAtomic } from '../src/main/atomic-write';
 
 let sandbox: string | undefined;
@@ -25,7 +25,7 @@ async function rig() {
   runInNewContext(stripTypeScriptTypes(source.slice(start, end)), {
     ipcMain: { handle: (name: string, fn: Handler) => handlers.set(name, fn) },
     Date: FixedDate, app: { getPath: () => sandbox }, join, mkdir, readFile, readdir,
-    stat, rm, writeFile, writeFileAtomic, randomUUID, parseVersionFile, versionFileName,
+    stat, rm, writeFile, writeFileAtomic, randomUUID, parseVersionFile, versionFileName, tr,
   });
   return {
     dir: join(sandbox, 'versions', 'project-a'),

@@ -21,8 +21,17 @@
 //
 // Sin argumentos: busca dentro de apps/desktop/dist/ una carpeta *-unpacked
 // (la que deja electron-builder con target nsis antes de armar el instalador)
-// y un *.exe suelto (el instalador). Si hay varios, exige rutas explícitas:
-// elegir por nombre, fecha o versión más alta podría validar otro build.
+// y el instalador. Si hay varios instaladores, toma el que se llama como la
+// versión ACTUAL de apps/desktop/package.json (`Orbit-Studio-Setup-<v>.exe`,
+// el artifactName de electron-builder.yml): es determinista y no adivina «el
+// más nuevo» (auditoría 05-H17: en dist/ se juntaban 5 instaladores viejos y
+// el smoke sin argumentos fallaba). Si ninguno o más de uno casa, exige rutas
+// explícitas: elegir por fecha o versión más alta podría validar otro build.
+//
+// Además lee los FUSIBLES del ejecutable (auditoría 05-H12): el `.exe` no
+// puede servir de Node genérico (`ELECTRON_RUN_AS_NODE`), ni aceptar
+// `NODE_OPTIONS` ni `--inspect`, y solo carga la app del asar. La guarda del
+// CDP de arriba no cubría eso: las opciones de Node seguían vivas.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -57,6 +66,16 @@ function findUnpackedDir() {
   return join(distDir, candidates[0].name);
 }
 
+/** Versión actual de la app, o null si no se puede leer. */
+function currentVersion() {
+  try {
+    const pkg = JSON.parse(readFileSync(join(repoRoot, 'apps', 'desktop', 'package.json'), 'utf8'));
+    return typeof pkg.version === 'string' ? pkg.version : null;
+  } catch {
+    return null;
+  }
+}
+
 function findInstaller() {
   if (process.argv[3]) {
     const explicit = resolve(process.argv[3]);
@@ -66,8 +85,52 @@ function findInstaller() {
   if (!existsSync(distDir)) return null;
   const candidates = readdirSync(distDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.exe'));
-  if (candidates.length > 1) fail(`hay varios instaladores en ${distDir}; indicá la ruta explícita del build actual como segundo argumento`);
+  if (candidates.length > 1) {
+    const version = currentVersion();
+    const matching = version ? candidates.filter((entry) => entry.name.endsWith(`-${version}.exe`)) : [];
+    if (matching.length === 1) return join(distDir, matching[0].name);
+    fail(`hay varios instaladores en ${distDir} y ninguno es justo el de la versión actual (${version ?? 'desconocida'}); indicá la ruta explícita del build actual como segundo argumento`);
+  }
   return candidates.length === 1 ? join(distDir, candidates[0].name) : null;
+}
+
+// ── Fusibles de Electron ─────────────────────────────────────────────────────
+// Formato (el de @electron/fuses, leído a mano para no depender de un paquete
+// transitivo): el centinela, un byte de versión (1), un byte de longitud y un
+// byte por fusible: '0' apagado, '1' encendido, 'r' retirado.
+const FUSE_SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
+const FUSE_NAMES = [
+  'RunAsNode',
+  'EnableCookieEncryption',
+  'EnableNodeOptionsEnvironmentVariable',
+  'EnableNodeCliInspectArguments',
+  'EnableEmbeddedAsarIntegrityValidation',
+  'OnlyLoadAppFromAsar',
+  'LoadBrowserProcessSpecificV8Snapshot',
+  'GrantFileProtocolExtraPrivileges',
+];
+/** Lo que exige `electronFuses` de apps/desktop/electron-builder.yml. */
+const REQUIRED_FUSES = {
+  RunAsNode: false,
+  EnableNodeOptionsEnvironmentVariable: false,
+  EnableNodeCliInspectArguments: false,
+  OnlyLoadAppFromAsar: true,
+  EnableCookieEncryption: true,
+};
+
+function readFuses(exePath) {
+  const bytes = readFileSync(exePath);
+  const at = bytes.indexOf(FUSE_SENTINEL);
+  if (at === -1) fail(`no encontré los fusibles de Electron en ${exePath}`);
+  const pos = at + FUSE_SENTINEL.length;
+  if (bytes[pos] !== 1) fail(`versión de fusibles desconocida (${bytes[pos]}) en ${exePath}`);
+  const length = bytes[pos + 1];
+  const fuses = {};
+  for (let i = 0; i < length && i < FUSE_NAMES.length; i++) {
+    const state = String.fromCharCode(bytes[pos + 2 + i]);
+    fuses[FUSE_NAMES[i]] = state === '1' ? true : state === '0' ? false : state;
+  }
+  return fuses;
 }
 
 const unpackedDir = findUnpackedDir();
@@ -142,6 +205,16 @@ console.log(`OK — pack de sonidos completo: ${entries.length} entradas, manife
 const exeInRoot = readdirSync(unpackedDir).find((name) => name.toLowerCase().endsWith('.exe'));
 if (!exeInRoot) fail(`no hay ningún .exe en la raíz de ${unpackedDir}`);
 console.log(`OK — ejecutable empaquetado: ${exeInRoot}`);
+
+// 4b) Fusibles: ni Node genérico, ni NODE_OPTIONS, ni --inspect; solo el asar.
+const fuses = readFuses(join(unpackedDir, exeInRoot));
+const wrongFuses = Object.entries(REQUIRED_FUSES)
+  .filter(([name, want]) => fuses[name] !== want)
+  .map(([name, want]) => `${name}=${String(fuses[name])} (debe ser ${want})`);
+if (wrongFuses.length > 0) {
+  fail(`fusibles de Electron sin endurecer (electronFuses en electron-builder.yml): ${wrongFuses.join(', ')}`);
+}
+console.log(`OK — fusibles: ${Object.entries(REQUIRED_FUSES).map(([n, v]) => `${n}=${v}`).join(', ')}`);
 
 // 5) Tamaño del instalador (el que se sube a la Release).
 const installerPath = findInstaller();

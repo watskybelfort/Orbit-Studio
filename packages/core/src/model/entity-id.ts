@@ -59,11 +59,6 @@ export function nullPool<T>(): Record<string, T> {
   return Object.create(null) as Record<string, T>;
 }
 
-/** Lectura PROPIA de un pool (nunca la heredada). Para pools que vengan de fuera. */
-export function ownOf<T>(pool: Record<string, T>, id: string): T | undefined {
-  return Object.prototype.hasOwnProperty.call(pool, id) ? pool[id] : undefined;
-}
-
 /**
  * Copia las entradas PROPIAS de un pool a uno nuevo sin prototipo, descartando
  * los ids reservados. Hace falta para lo que llega parseado: `JSON.parse` crea

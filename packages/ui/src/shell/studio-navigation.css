@@ -57,7 +57,7 @@
 .studio-nav__editor {
   position: relative;
   padding: 12px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   border-bottom: 2px solid transparent;
 }
@@ -76,7 +76,7 @@
 
 .studio-nav kbd {
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
@@ -95,7 +95,7 @@
 .studio-nav__search {
   padding: 6px 9px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -114,13 +114,13 @@
   cursor: pointer;
 }
 .studio-nav__tools[aria-expanded='true'] { background: var(--titlebar-hover); }
-.studio-nav__caret { font-size: 9px; color: var(--text-dim); }
+.studio-nav__caret { font-size: var(--text-2xs); color: var(--text-dim); }
 .studio-nav__layout { margin-right: 4px; }
 /* El desplegable de Organizar vive a la derecha de la barra: se abre hacia
    dentro para no salirse de la ventana. */
 .studio-nav__utilities .menu-dropdown { left: auto; right: 0; }
 .studio-nav__editors .menu-dropdown { left: 0; right: auto; }
-.studio-nav__utility { padding: 6px 8px; border-radius: 6px; font-size: 11px; }
+.studio-nav__utility { padding: 6px 8px; border-radius: 6px; font-size: var(--text-xs); }
 .studio-nav__utility[aria-pressed='true'] { color: var(--accent); }
 .studio-nav__search { margin-left: 6px; gap: 16px; }
 

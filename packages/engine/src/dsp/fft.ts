@@ -56,6 +56,16 @@ export class Fft {
     }
   }
 
+  /**
+   * DFT inversa SIN escalar: deja `N·x` en `re` (e `im`). Para quien aplica
+   * el 1/N él mismo en una pasada que ya hace (el overlap-add del Convolver),
+   * y solo sobre lo que va a usar. Escalar después con `Math.fround(v * (1/N))`
+   * da exactamente los mismos bits que `inverse`.
+   */
+  inverseUnscaled(re: Float32Array, im: Float32Array): void {
+    this.transform(im, re);
+  }
+
   private transform(re: Float32Array, im: Float32Array): void {
     const n = this.n;
     const rev = this.rev;

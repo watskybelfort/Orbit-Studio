@@ -111,7 +111,7 @@ describe('Playlist.tsx: dos capas, y ningún repintado perdido', () => {
     const deps = depsAfter(src, end);
     for (const d of [
       'rows', 'clipsByTrack', 'project', 'zoom', 'scrollX', 'scrollY', 'loopRegion', 'barLen', 'beatToX',
-      'peers', 'laneCount', 'barsIn', 'takeMark', 'selection', 'recPhase', 'analysisEntries', 'drawPlayhead',
+      'peers', 'laneCount', 'barsIn', 'takeMark', 'selection', 'recPhase', 'analysisEntries',
     ]) {
       expect(deps, d).toContain(d);
     }
@@ -119,7 +119,10 @@ describe('Playlist.tsx: dos capas, y ningún repintado perdido', () => {
     expect(deps).toContain('tokenReader');
     expect(depsAfter(src, bodyAfter(src, 'const tokenReader = useCallback(').end)).toContain('themeVersion');
     // Y al redimensionar, la capa del cursor crece con el lienzo.
-    expect(body).toContain('drawPlayhead();');
+    // La capa se llama por ref y NO es dep: un seek parado o un play/stop ya
+    // no repintan la rejilla entera (03-H10, ver playhead-ref-deps.test.ts).
+    expect(deps).not.toContain('drawPlayhead');
+    expect(body).toContain('drawPlayheadRef.current();');
     // Los efectos que repintan siguen ahí.
     expect(src).toMatch(/useEffect\(\(\) => \{\s*draw\(\);\s*\}, \[draw\]\);/);
     expect(src).toMatch(/useEffect\(\(\) => onPeaksReady\(draw\), \[draw\]\);/);

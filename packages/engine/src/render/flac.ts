@@ -6,6 +6,8 @@
  * ("desconocido", permitido por la spec).
  */
 
+import { Quantizer, type QuantizeOptions } from './wav';
+
 export type FlacDepth = 16 | 24;
 
 const BLOCK_SIZE = 4096;
@@ -266,8 +268,9 @@ export function encodeFlac(
   right: Float32Array,
   sampleRate: number,
   depth: FlacDepth = 16,
+  opts: QuantizeOptions = {},
 ): Uint8Array {
-  const stream = encodeFlacStream(left, right, sampleRate, depth);
+  const stream = encodeFlacStream(left, right, sampleRate, depth, opts);
   let total = stream.header.length;
   for (const frame of stream.frames) total += frame.length;
   const out = new Uint8Array(total);
@@ -286,16 +289,19 @@ export function encodeFlacStream(
   right: Float32Array,
   sampleRate: number,
   depth: FlacDepth = 16,
+  opts: QuantizeOptions = {},
 ): FlacStream {
   const nFrames = left.length;
   const scale = depth === 16 ? 32767 : 8388607;
 
-  // Cuantización idéntica al WAV de Orbit (clamp + round).
+  // Cuantización idéntica al WAV de Orbit (clamp + round, y el mismo dither
+  // opcional a 16 bits, en el mismo orden L, R: mismos enteros que el WAV).
+  const q = new Quantizer(scale, opts);
   const li = new Int32Array(nFrames);
   const ri = new Int32Array(nFrames);
   for (let i = 0; i < nFrames; i++) {
-    li[i] = Math.round(Math.max(-1, Math.min(1, left[i]!)) * scale);
-    ri[i] = Math.round(Math.max(-1, Math.min(1, right[i]!)) * scale);
+    li[i] = q.next(left[i]!);
+    ri[i] = q.next(right[i]!);
   }
 
   const bw = new BitWriter();

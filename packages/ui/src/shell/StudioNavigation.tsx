@@ -5,17 +5,18 @@ import { create } from 'zustand';
 import { IconBrowser, IconClaude, IconHelp, IconSearch, IconSettings } from '../icons';
 import { usePaletteStore } from '../palette';
 import { WINDOW_IDS, useUiStore, type WindowId } from '../state/ui';
-import { applyLayout, applyPreset, LAYOUT_PRESETS, listLayouts, saveLayout, LAYOUT_TOAST_KEY } from '../state/layouts';
+import { applyLayout, applyPreset, LAYOUT_PRESETS, listLayouts, saveLayout, workspaceArea, LAYOUT_TOAST_KEY } from '../state/layouts';
+import { isWindowShown } from '../state/window-actions';
 import { toast } from '../state/toasts';
 import { StudioGuide } from './StudioGuide';
 import { askName } from './name-dialog';
 import { MenuButton } from './menu-list';
 import { organizeItems, toolItems, type MenuItem } from './menu-model';
 import { PANEL_NAMES, WINDOW_CATALOG, windowTooltip } from './window-catalog';
+import { editorNavKey, NAV_EDITORS, parseEditorNavKey } from './studio-nav-key';
 import './studio-navigation.css';
 
-/** Los editores con botón propio, en el orden del flujo (nombres del catálogo). */
-const EDITORS: readonly WindowId[] = ['channelRack', 'pianoRoll', 'playlist', 'mixer', 'export'];
+const EDITORS = NAV_EDITORS;
 
 /**
  * La Guía del estudio se abre desde aquí y desde Ayuda → Guía del estudio, así
@@ -50,8 +51,8 @@ export function saveCurrentDesktop(): void {
 
 /** Las entradas de «Más herramientas», frescas en cada apertura. */
 function moreToolsItems(): MenuItem[] {
-  const ui = useUiStore.getState();
-  const windowsOpen = Object.fromEntries(WINDOW_IDS.map((id) => [id, ui.windows[id].open])) as Record<
+  const area = workspaceArea();
+  const windowsOpen = Object.fromEntries(WINDOW_IDS.map((id) => [id, isWindowShown(id, area)])) as Record<
     WindowId,
     boolean
   >;
@@ -79,7 +80,10 @@ function organizeMenuItems(): MenuItem[] {
 export function StudioNavigation() {
   const guideOpen = useStudioGuide((s) => s.open);
   const guideTrigger = useRef<HTMLButtonElement>(null);
-  const windows = useUiStore((s) => s.windows);
+  // Solo lo que se pinta: qué editores están abiertos y cuál va delante, como
+  // texto. Suscribirse al mapa `windows` repintaba la barra en cada
+  // `pointermove` al arrastrar CUALQUIER ventana (H15 de la auditoría).
+  const navKey = useUiStore((s) => editorNavKey(s.windows));
   const openWindow = useUiStore((s) => s.openWindow);
   const browserOpen = useUiStore((s) => s.browserOpen);
   const claudePanelOpen = useUiStore((s) => s.claudePanelOpen);
@@ -87,7 +91,7 @@ export function StudioNavigation() {
   // «Al frente» se decide solo entre editores: si la ventana de arriba es
   // Ajustes o el Historial, la barra no debe quedarse sin ninguna pestaña
   // marcada — el editor que sigue abierto detrás es el contexto real.
-  const front = EDITORS.filter((id) => windows[id]?.open).sort((a, b) => windows[b]!.z - windows[a]!.z)[0];
+  const { front, open } = parseEditorNavKey(navKey);
 
   return (
     <div className="studio-nav-container">
@@ -107,7 +111,7 @@ export function StudioNavigation() {
                 <Icon size={16} />
                 <span>{name}</span>
                 {key && <kbd>{key}</kbd>}
-                <span className={`studio-nav__indicator${windows[id].open ? ' is-open' : ''}`} aria-label={windows[id].open ? tr('Abierto', 'Open') : undefined} />
+                <span className={`studio-nav__indicator${open.has(id) ? ' is-open' : ''}`} aria-label={open.has(id) ? tr('Abierto', 'Open') : undefined} />
               </button>
             );
           })}

@@ -76,9 +76,12 @@ import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore }
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
 import {
+  clampHeaderWidth,
   getViewPrefs,
+  PLAYLIST_HEADER_W,
   projectScroll,
   setEditorView,
+  setPlaylistHeaderWidth,
   setProjectScroll,
   subscribeViewPrefs,
 } from '../../state/editor-view-prefs';
@@ -119,6 +122,7 @@ import { mixerTargetLabel } from '../../state/route-cable';
 import { playlistContentBeats } from './scrollbar';
 import { fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
+import { wheelIntent, zoomAnchored } from '../canvas/wheel';
 import { PatternPreviewCache } from './pattern-preview';
 import { frameWork, playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import {
@@ -285,6 +289,18 @@ export function Playlist() {
   /** Tamaño del lienzo, para las barras de scroll (lo mide el ResizeObserver). */
   const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
   const [snapIdx, setSnapIdx] = useState(() => getViewPrefs().playlist.snapIdx);
+  /**
+   * Ancho de la columna de cabeceras (C-09): se arrastra su borde derecho y se
+   * recuerda por máquina. Llega al CSS como `--pl-head-w`, que también usa la
+   * esquina de la franja de secciones para que la rejilla quede alineada.
+   */
+  const [headW, setHeadW] = useState(() => getViewPrefs().playlistHeaderW);
+  const headDrag = useRef<{ x: number; w: number } | null>(null);
+  const applyHeadW = useCallback((w: number) => {
+    const next = clampHeaderWidth(w);
+    setHeadW(next);
+    setPlaylistHeaderWidth(next);
+  }, []);
   /**
    * Marcador en edición (caja flotante sobre la regla). NO guarda la x: la
    * posición se deriva del beat del marcador en cada render. Guardarla dejaba
@@ -513,6 +529,7 @@ export function Playlist() {
         const prefs = getViewPrefs();
         setZoom(prefs.playlist.zoom);
         setSnapIdx(prefs.playlist.snapIdx);
+        setHeadW(prefs.playlistHeaderW);
         const saved = projectScroll(prefs, store.project.id, 'playlist');
         if (saved) {
           setScrollX(saved.x);
@@ -986,6 +1003,15 @@ export function Playlist() {
     ctx.fill();
     if (ui.playing) ctx.fillRect(px, RULER_H, lw, h - RULER_H);
   }, [beatToX, themeVersion, idlePos, playing, playMode, tokenReader]);
+  /**
+   * `draw` llama a la capa del cursor por este ref y NO la lista en sus deps
+   * (03-H10): `drawPlayhead` cambia de identidad con cada seek parado y cada
+   * play/stop, y arrastrarla hacía que esos gestos repintaran la rejilla entera
+   * (y re-suscribieran el ResizeObserver y el entorno del lienzo). La capa ya
+   * tiene su propio efecto para eso.
+   */
+  const drawPlayheadRef = useRef(drawPlayhead);
+  drawPlayheadRef.current = drawPlayhead;
 
   const draw = useCallback(() => {
     // recPhase: invalida al terminar una toma (ver su declaración).
@@ -1086,7 +1112,9 @@ export function Playlist() {
       ctx.beginPath();
       ctx.roundRect(x + 0.5, rowY + 1.5, cw, rowH - 4, 3);
       ctx.fillStyle = color;
-      ctx.globalAlpha = base * (c.kind === 'automation' ? 0.14 : 0.24);
+      // Opacidad del cuerpo por tema (`--pl-clip-fill-alpha`, más alta en Claro: C-15).
+      const fillAlpha = Number.parseFloat(col('--pl-clip-fill-alpha')) || 0.24;
+      ctx.globalAlpha = base * (c.kind === 'automation' ? fillAlpha * 0.6 : fillAlpha);
       ctx.fill();
       ctx.globalAlpha = base * (ghost ? 0.55 : 0.9);
       ctx.strokeStyle = ghost ? col('--pl-ghost') : color;
@@ -1598,8 +1626,8 @@ export function Playlist() {
     // da la vuelta aquí también porque este dibujo es el que corre al
     // redimensionar: la capa tiene que crecer con el lienzo. Si no cambió
     // nada, `drawPlayhead` sale sin tocar el lienzo.
-    drawPlayhead();
-  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, tokenReader, drawPlayhead, selection, recPhase, analysisEntries]);
+    drawPlayheadRef.current();
+  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, tokenReader, selection, recPhase, analysisEntries]);
 
   useEffect(() => {
     draw();
@@ -1736,6 +1764,9 @@ export function Playlist() {
       const canvas = canvasRef.current;
       if (!canvas) return;
       capturePointer(canvas, e.pointerId);
+      // Un arrastre = UN paso de undo aunque se pare más de 800 ms, y dos
+      // arrastres seguidos son dos pasos (gesto del historial, 03-H3).
+      store.beginGesture();
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -2258,6 +2289,9 @@ export function Playlist() {
   );
 
   const onPointerUp = useCallback(() => {
+    // Cierra el gesto abierto en pointerdown (idempotente: el
+    // lostpointercapture que sigue a un pointerup no hace nada).
+    store.endGesture();
     const d = drag.current;
     drag.current = null;
     if (!d) return;
@@ -2337,28 +2371,43 @@ export function Playlist() {
     }
   }, [project, doSeek, draw, xToBeat, scrollY, rows, clipsByTrack, laneCount]);
 
+  /**
+   * Zoom y scroll de AHORA para la rueda: dos eventos en el mismo tick (la
+   * rueda los agrupa, un trackpad manda decenas) partían del mismo zoom del
+   * cierre y se perdía uno. El manejador escribe aquí en el acto y el render
+   * lo vuelve a poner al día.
+   */
+  const wheelView = useRef({ zoom, scrollX });
+  wheelView.current = { zoom, scrollX };
+
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
-      if (e.ctrlKey) {
-        // Zoom horizontal anclado al beat bajo el cursor.
-        const canvas = canvasRef.current;
-        const rect = canvas?.getBoundingClientRect();
+      // Zoom (Ctrl o pellizco) y desplazamiento en x/y escalados por la
+      // magnitud del evento; `deltaX` del trackpad incluido (`canvas/wheel.ts`).
+      const intent = wheelIntent(e);
+      if (intent.kind === 'zoom') {
+        const rect = canvasRef.current?.getBoundingClientRect();
         const x = rect ? e.clientX - rect.left : 0;
-        const beatAt = xToBeat(x);
-        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * (e.deltaY < 0 ? 1.15 : 0.87)));
-        setZoom(next);
-        setScrollX(Math.max(0, beatAt - x / next));
-      } else if (e.shiftKey) {
-        // Actualización funcional: dos ruedas en el mismo tick (la rueda las
-        // agrupa) partían las dos del MISMO scroll y la segunda se perdía.
-        setScrollX((s) => Math.max(0, s + (e.deltaY > 0 ? 2 : -2)));
-      } else {
+        const v = wheelView.current;
+        const next = zoomAnchored(v.zoom, v.scrollX, x, intent.factor, MIN_ZOOM, MAX_ZOOM);
+        wheelView.current = next;
+        setZoom(next.zoom);
+        setScrollX(next.scrollX);
+        return;
+      }
+      if (intent.dxPx !== 0) {
+        const v = wheelView.current;
+        const nextX = Math.max(0, v.scrollX + intent.dxPx / v.zoom);
+        wheelView.current = { ...v, scrollX: nextX };
+        setScrollX(nextX);
+      }
+      if (intent.dyPx !== 0) {
         const viewH = (wrapRef.current?.clientHeight ?? 0) - RULER_H;
         const max = Math.max(0, totalH - viewH);
-        setScrollY((s) => Math.min(max, Math.max(0, s + e.deltaY)));
+        setScrollY((s) => Math.min(max, Math.max(0, s + intent.dyPx)));
       }
     },
-    [zoom, totalH, xToBeat],
+    [totalH],
   );
 
   /**
@@ -2557,6 +2606,7 @@ export function Playlist() {
     <div
       className="playlist"
       ref={rootRef}
+      style={{ '--pl-head-w': `${headW}px` } as React.CSSProperties}
       // Tocar la Playlist le da el turno de edición: a partir de aquí,
       // Ctrl+C/X/V y el menú Editar hablan de SUS clips, no de las notas.
       onPointerDown={() => claimEditFocus('playlist')}
@@ -2790,6 +2840,47 @@ export function Playlist() {
               ))}
             </div>
           </div>
+          <div
+            className="pl-headers-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={tr('Ancho de las cabeceras de pista', 'Track header width')}
+            aria-valuemin={PLAYLIST_HEADER_W.min}
+            aria-valuemax={PLAYLIST_HEADER_W.max}
+            aria-valuenow={headW}
+            tabIndex={0}
+            title={tr(
+              'Arrastra para ensanchar los nombres de pista · doble clic: ancho de fábrica',
+              'Drag to widen the track names · double-click: default width',
+            )}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              capturePointer(e.currentTarget, e.pointerId);
+              headDrag.current = { x: e.clientX, w: headW };
+            }}
+            onPointerMove={(e) => {
+              const d = headDrag.current;
+              if (d) applyHeadW(d.w + (e.clientX - d.x));
+            }}
+            onPointerUp={() => {
+              headDrag.current = null;
+            }}
+            onPointerCancel={() => {
+              headDrag.current = null;
+            }}
+            onLostPointerCapture={() => {
+              headDrag.current = null;
+            }}
+            onDoubleClick={() => applyHeadW(PLAYLIST_HEADER_W.def)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                e.stopPropagation();
+                applyHeadW(headW + (e.key === 'ArrowLeft' ? -10 : 10));
+              }
+            }}
+          />
         </div>
         <div className="pl-canvas-wrap" ref={wrapRef}>
           {markerEdit && (
@@ -3298,8 +3389,12 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           `Clic: silenciar pista · Arrastra para conectar su audio a un canal del Mixer (ahora: ${routeName})`,
           `Click: mute track · Drag to connect its audio to a Mixer channel (now: ${routeName})`,
         )}
+        aria-label={tr(`Silenciar «${track.name}»`, `Mute “${track.name}”`)}
+        aria-pressed={track.muted}
         {...ledJack}
-      />
+      >
+        M
+      </button>
       {/* Swatch de color. Es un BOTÓN, no un <label> con un input invisible de
           12 px: a ese tamaño no se veía que se pudiera pulsar. No corta el
           pointerdown: el arrastre de la ventana solo empieza en su cabecera,
@@ -3391,6 +3486,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           e.stopPropagation();
           capturePointer(e.currentTarget, e.pointerId);
           resize.current = { y: e.clientY, height: track.height };
+          store.beginGesture();
         }}
         onPointerMove={(e) => {
           const r = resize.current;
@@ -3406,11 +3502,13 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           }
         }}
         onPointerUp={() => {
+          if (resize.current) store.endGesture();
           resize.current = null;
         }}
         // Sin esto, un gesto cancelado dejaba el arrastre vivo y la pista
         // cambiaba de altura con solo pasar el ratón por el tirador.
         onPointerCancel={() => {
+          if (resize.current) store.endGesture();
           resize.current = null;
         }}
         onDoubleClick={() =>

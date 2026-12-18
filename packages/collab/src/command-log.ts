@@ -15,7 +15,7 @@
  * estado completo desde snapshot + log para respetar ese orden total.
  *
  * Compactación: cuando el log supera el umbral, el host (clientID más bajo
- * presente) escribe snapshot = serializeProject(proyecto), suma las entradas
+ * presente) escribe snapshot = serializeProjectCompact(proyecto), suma las entradas
  * absorbidas a snapshotSeq y recorta el log en la misma transacción.
  */
 
@@ -25,7 +25,7 @@ import {
   commandProblem,
   tr,
   parseProject,
-  serializeProject,
+  serializeProjectCompact,
   type Command,
   type Id,
   type Project,
@@ -72,6 +72,21 @@ export interface LogEntry {
   role?: CollabRole;
   /** El emisor borra algo que él mismo creó en esta sesión (ver roles.ts). */
   own?: boolean;
+  /**
+   * `mergeKey` del dispatch original (ráfaga de una perilla). El receptor lo usa
+   * para fundir la ráfaga en su historial igual que el emisor (01-H2). Solo
+   * afecta al historial, nunca al proyecto: un valor raro se ignora.
+   */
+  mergeKey?: string;
+}
+
+/** Tope de longitud de un `mergeKey` que viene de la red. */
+const MAX_MERGE_KEY = 200;
+
+/** El `mergeKey` de una entrada si es usable, o undefined. */
+function remoteMergeKey(entry: LogEntry): string | undefined {
+  const key = entry.mergeKey;
+  return typeof key === 'string' && key.length > 0 && key.length <= MAX_MERGE_KEY ? key : undefined;
 }
 
 /** Aviso de comando rechazado por permisos (para que la UI lo enseñe). */
@@ -230,19 +245,19 @@ export class CommandLogBinding {
     }
 
     // Entradas remotas nuevas → aplicar (las transacciones propias se saltan).
-    this.observer = (_event, transaction) => {
+    this.observer = (event, transaction) => {
       if (transaction.origin === this) return;
-      this.process();
+      if (!this.processAppend(event)) this.process();
     };
     this.log.observe(this.observer);
 
     // Comandos locales (o de Claude) → anexar al log. Los que aplicamos
     // nosotros desde el log llegan con origin 'remote:*' y no se re-anexan.
-    this.unsubscribeCommands = this.store.subscribeCommands((cmd, origin) => {
+    this.unsubscribeCommands = this.store.subscribeCommands((cmd, origin, _label, mergeKey) => {
       if (origin.startsWith('remote:')) return;
       // El inverso de un comando denegado que estamos revirtiendo: ni al log.
       if (this.reverting) return;
-      this.append(cmd, origin);
+      this.append(cmd, origin, mergeKey);
     });
 
     // Por si el doc traía entradas pendientes fuera del caso estándar.
@@ -280,6 +295,9 @@ export class CommandLogBinding {
   /** Carga snapshot + log en el store (sustituye el proyecto local). */
   private join(snapshotJson: string): void {
     const project = this.parseSnapshot(snapshotJson);
+    // La base que tenemos es la de ESTE snapshot: lo que absorba la próxima
+    // compactación se cuenta desde aquí (ver `process`).
+    this.lastSnapshotSeq = this.currentSnapshotSeq();
     if (!project) return;
     // Con la regla de idempotencia de `applyLogAlProyecto`: la primera entrada de
     // cada clave gana (BUG 015). Antes se aplicaban todas, y quien entraba tarde
@@ -297,14 +315,14 @@ export class CommandLogBinding {
   /** Publica el proyecto local como base del room. */
   private bootstrap(): void {
     this.doc.transact(() => {
-      this.meta.set('snapshot', serializeProject(this.store.project));
+      this.meta.set('snapshot', serializeProjectCompact(this.store.project));
       this.meta.set('snapshotSeq', 0);
     }, this);
   }
 
   // ── Local → log ────────────────────────────────────────────────────────────
 
-  private append(cmd: Command, origin: string): void {
+  private append(cmd: Command, origin: string, mergeKey?: string): void {
     const role = this.getRole();
     const own = this.deletesOnlyOwnTracks(cmd);
     const verdict = checkRole(role, cmd, { ownCreation: own, masterHasAutotune: masterHasAutotune(this.store.project) });
@@ -325,6 +343,7 @@ export class CommandLogBinding {
       seq: this.seq++,
       role,
       ...(own ? { own: true } : null),
+      ...(mergeKey && mergeKey.length <= MAX_MERGE_KEY ? { mergeKey } : null),
     };
     // Ya está aplicado localmente (dispatch ocurrió antes de emitir).
     this.applied.add(entryKey(entry.client, entry.seq));
@@ -434,6 +453,49 @@ export class CommandLogBinding {
    * ANTES de alguna ya aplicada, el orden local difiere del orden total del
    * log → re-derivar todo el estado (snapshot + log).
    */
+  /**
+   * El caso normal, sin recorrer el log: el update solo AÑADE entradas al final
+   * (ni borra nada ni inserta delante de lo ya aplicado) y no hubo
+   * compactación. Entonces lo pendiente es exactamente lo insertado, en orden.
+   * Antes cada update rehacía el conjunto de aplicadas y el array del log
+   * entero: 0,64 ms por comando con el log cerca del umbral (auditoría
+   * 2026-12-17, 01-H12). Devuelve false si no es el caso normal (y entonces
+   * decide `process`).
+   */
+  private processAppend(event: Y.YArrayEvent<LogEntry>): boolean {
+    if (event.changes.deleted.size > 0) return false;
+    if (this.currentSnapshotSeq() !== this.lastSnapshotSeq) return false;
+    const delta = event.changes.delta;
+    let inserted: LogEntry[] | null = null;
+    let retained = 0;
+    for (const part of delta) {
+      if (part.retain !== undefined) {
+        if (inserted !== null) return false; // algo insertado ANTES de lo que había
+        retained += part.retain;
+      } else if (part.insert !== undefined) {
+        if (inserted !== null || !Array.isArray(part.insert)) return false;
+        inserted = part.insert as LogEntry[];
+      } else {
+        return false;
+      }
+    }
+    if (inserted === null || retained + inserted.length !== this.log.length) return false;
+    // Lo de antes de este update tiene que estar todo aplicado: si no, algo
+    // quedó pendiente de otra pasada y la decisión es de `process`.
+    if (this.applied.size < retained) return false;
+    const pending: LogEntry[] = [];
+    const enEstaPasada = new Set<string>();
+    for (const entry of inserted) {
+      const key = entryKey(entry.client, entry.seq);
+      if (this.applied.has(key) || enEstaPasada.has(key)) continue;
+      enEstaPasada.add(key);
+      pending.push(entry);
+    }
+    this.applyPending(pending);
+    this.maybeCompact();
+    return true;
+  }
+
   private process(): void {
     const entries = this.log.toArray();
     const pending: LogEntry[] = [];
@@ -464,56 +526,69 @@ export class CommandLogBinding {
     // `snapshotSeq`) o que el servidor RETIRARA una entrada que nuestro rol no
     // permitía. Lo primero es rutina; lo segundo obliga a re-derivar, o nos
     // quedaríamos con un cambio aplicado que la sala ya no tiene.
-    let retired = false;
+    let removed = 0;
     for (const key of this.applied) {
-      if (!present.has(key)) {
-        retired = true;
-        break;
-      }
+      if (!present.has(key)) removed++;
     }
-    const snapshotSeq = Number(this.meta.get('snapshotSeq') ?? 0);
+    const snapshotSeq = this.currentSnapshotSeq();
     const compacted = snapshotSeq !== this.lastSnapshotSeq;
+    const absorbed = snapshotSeq - this.lastSnapshotSeq;
     this.lastSnapshotSeq = snapshotSeq;
-    if (retired && !compacted) {
+    // Compactación: el snapshot se tragó `absorbed` entradas. Si no son
+    // EXACTAMENTE las que nosotros habíamos aplicado y ya no están, el snapshot
+    // trae trabajo que este cliente nunca vio como entradas: es lo que pasa al
+    // volver de un corte, cuando el sync step2 trae «snapshot nuevo + log
+    // recortado» de una vez y lo intermedio llega ya borrado (auditoría
+    // 2026-12-17, 01-H1: B se quedaba con swing 0 y A con 0.3, sin aviso). La
+    // única base fiable entonces es el snapshot: se re-deriva. Si además se
+    // retiró algo por permisos a la vez, el conteo tampoco cuadra y re-derivar
+    // también es lo correcto.
+    if (compacted ? removed !== absorbed : removed > 0) {
       this.replay(entries);
       this.maybeCompact();
       return;
     }
-    if (retired) {
-      // Compactación: lo absorbido por el snapshot sale de `applied` para que
-      // la comprobación de arriba no mienta la próxima vez.
+    if (removed > 0) {
+      // Compactación al día: lo absorbido sale de `applied` para que la
+      // comprobación de arriba no mienta la próxima vez.
       this.applied = new Set([...this.applied].filter((key) => present.has(key)));
     }
 
     if (outOfOrder) {
       this.replay(entries);
     } else {
-      for (const entry of pending) {
-        this.applied.add(entryKey(entry.client, entry.seq));
-        if (!this.entryAllowed(entry)) {
-          // Un cliente con permisos caducados (o manipulado) mandó algo que su
-          // rol no permite: se descarta en TODOS los clientes por igual.
-          const role = isCollabRole(entry.role) ? entry.role : DEFAULT_ROLE;
-          this.onDenied?.({
-            cmd: entry.cmd,
-            role,
-            reason: checkRole(role, entry.cmd, roleContext(entry, this.store.project)).reason ?? '',
-            user: entry.user,
-            local: false,
-          });
-          continue;
-        }
-        try {
-          this.store.dispatch(structuredClone(entry.cmd), {
-            origin: `remote:${entry.user}`,
-          });
-        } catch (err) {
-          // Determinista: si aquí no aplica, no aplica en ningún cliente.
-          console.warn('[collab] comando remoto no aplicable (se ignora):', err);
-        }
-      }
+      this.applyPending(pending);
     }
     this.maybeCompact();
+  }
+
+  /** Aplica en orden entradas nuevas del log (ya sabidas pendientes). */
+  private applyPending(pending: LogEntry[]): void {
+    for (const entry of pending) {
+      this.applied.add(entryKey(entry.client, entry.seq));
+      if (!this.entryAllowed(entry)) {
+        // Un cliente con permisos caducados (o manipulado) mandó algo que su
+        // rol no permite: se descarta en TODOS los clientes por igual.
+        const role = isCollabRole(entry.role) ? entry.role : DEFAULT_ROLE;
+        this.onDenied?.({
+          cmd: entry.cmd,
+          role,
+          reason: checkRole(role, entry.cmd, roleContext(entry, this.store.project)).reason ?? '',
+          user: entry.user,
+          local: false,
+        });
+        continue;
+      }
+      try {
+        this.store.dispatch(structuredClone(entry.cmd), {
+          origin: `remote:${entry.user}`,
+          mergeKey: remoteMergeKey(entry),
+        });
+      } catch (err) {
+        // Determinista: si aquí no aplica, no aplica en ningún cliente.
+        console.warn('[collab] comando remoto no aplicable (se ignora):', err);
+      }
+    }
   }
 
   /**
@@ -522,6 +597,7 @@ export class CommandLogBinding {
    * solo ocurre con ediciones concurrentes que se cruzaron en el merge.
    */
   private replay(entries: LogEntry[]): void {
+    this.lastSnapshotSeq = this.currentSnapshotSeq();
     const snapshotJson = this.meta.get('snapshot');
     const project = typeof snapshotJson === 'string' ? this.parseSnapshot(snapshotJson) : null;
     if (!project) {
@@ -535,6 +611,7 @@ export class CommandLogBinding {
         try {
           this.store.dispatch(structuredClone(entry.cmd), {
             origin: `remote:${entry.user}`,
+            mergeKey: remoteMergeKey(entry),
           });
         } catch (err) {
           console.warn('[collab] comando remoto no aplicable (se ignora):', err);
@@ -550,6 +627,12 @@ export class CommandLogBinding {
     );
     this.store.replaceProject(project);
     this.notifyProjectReplaced();
+  }
+
+  /** `snapshotSeq` del doc ahora mismo (0 si falta o no es un número). */
+  private currentSnapshotSeq(): number {
+    const seq = Number(this.meta.get('snapshotSeq') ?? 0);
+    return Number.isFinite(seq) ? seq : 0;
   }
 
   private safeApply(project: Project, cmd: Command): void {
@@ -592,9 +675,13 @@ export class CommandLogBinding {
     const prev = this.meta.get('snapshotSeq');
     const snapshotSeq = (typeof prev === 'number' ? prev : 0) + count;
     this.doc.transact(() => {
-      this.meta.set('snapshot', serializeProject(this.store.project));
+      this.meta.set('snapshot', serializeProjectCompact(this.store.project));
       this.meta.set('snapshotSeq', snapshotSeq);
       this.log.delete(0, count);
     }, this);
+    // Nuestra propia compactación no pasa por `process` (el observer salta las
+    // transacciones propias): se anota aquí que lo absorbido ya está contado.
+    this.lastSnapshotSeq = snapshotSeq;
+    for (const entry of entries) this.applied.delete(entryKey(entry.client, entry.seq));
   }
 }

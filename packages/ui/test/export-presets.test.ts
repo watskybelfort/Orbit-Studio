@@ -146,6 +146,14 @@ describe('ExportPanel usa el módulo, no una copia', () => {
     expect(src).toContain('loudnessHint(measured?.integrated ?? null');
     expect(src).toContain('presetOptions(preset.id, opts)');
     expect(src).toMatch(/className="exp-row exp-actions">\s*<button className="exp-export"/);
-    expect(readSource('export/export.css')).toMatch(/\.exp-actions \{\s*position: sticky;/);
+    // C-02: el pie va FUERA del cuerpo que hace scroll, no pegado con sticky
+    // dentro de él: el cuerpo se cierra antes del pie.
+    const body = src.indexOf('<div className="exp-body">');
+    const actions = src.indexOf('className="exp-row exp-actions"');
+    expect(body).toBeGreaterThan(-1);
+    expect(src.slice(body, actions)).toMatch(/<\/div>\s*\{\/\* Pie fijo/);
+    const css = readSource('export/export.css');
+    expect(css).toMatch(/\.exp-body \{[^}]*overflow: auto;/);
+    expect(css).toMatch(/\.exp-actions \{\s*flex: none;/);
   });
 });

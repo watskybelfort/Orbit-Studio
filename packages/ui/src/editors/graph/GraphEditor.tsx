@@ -224,8 +224,12 @@ export function GraphEditor() {
 
   // ── Nivel de un envío: arrastrar su chapa arriba/abajo ────────────────────
 
+  // La chapa solo arranca el gesto: el move/up/cancel le llegan a `.graph-view`
+  // por burbujeo (con la captura puesta en la chapa, el evento sube igual). Si la
+  // chapa los escuchara también, cada movimiento despacharía dos `setSend`.
   const startSendDrag = (e: React.PointerEvent, link: GraphLink) => {
     e.stopPropagation();
+    if (e.button !== 0) return;
     capturePointer(e.currentTarget, e.pointerId);
     sendDrag.current = {
       from: link.from.ref as number,
@@ -434,8 +438,6 @@ export function GraphEditor() {
                     )
                   }
                   onPointerDown={(e) => startSendDrag(e, link)}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
                   onDoubleClick={() => cutLink(link)}
                 >
                   {gainDb(link.level ?? 0)}

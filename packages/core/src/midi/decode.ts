@@ -5,7 +5,7 @@
  * Orbit Studio (start/duration en beats, velocity 0..1, ids nuevos).
  * Está pensado para archivos de terceros (FL Studio, etc.), no solo los
  * nuestros: soporta running status, y los eventos que no interesan
- * (program change, CC, pitch bend, sysex, metas desconocidos) se saltan
+ * (program change, CC salvo el RPN 0, sysex, metas desconocidos) se saltan
  * con corrección de longitud sin descarrilar el parser.
  *
  * Decisiones:
@@ -19,6 +19,9 @@
  *   por canal MIDI usado; su track name va a DecodedMidi.name.
  * - Formato 1: una DecodedMidiTrack por pista con notas; midiChannel es el
  *   canal dominante (más notas; empate → el más bajo).
+ * - Pitch bend: se lee (con el rango que declare el RPN 0 de su canal, 2
+ *   semitonos si no declara ninguno) y sale en `bends` de la pista. Es lo que
+ *   escribe el export para el slide del 808; las notas no lo aplican.
  */
 
 import { tr } from '../i18n';
@@ -34,6 +37,20 @@ export interface DecodedMidiTrack {
   midiChannel: number;
   /** Notas en beats según la división del archivo; velocity 0..1; ids nuevos. */
   notes: Note[];
+  /** Eventos de pitch bend de la pista, en orden (solo si hay alguno). */
+  bends?: DecodedBend[];
+}
+
+/** Un evento de pitch bend leído del archivo. */
+export interface DecodedBend {
+  beat: number;
+  channel: number;
+  /** Valor de 14 bits (0..16383; 8192 = centro). */
+  value: number;
+  /** Rango declarado (RPN 0) en ese momento, en semitonos. */
+  range: number;
+  /** Desplazamiento en semitonos: (value - 8192) / 8192 · range. */
+  semitones: number;
 }
 
 export interface DecodedMidi {
@@ -125,6 +142,14 @@ interface ParsedTrack {
   tempo: number | null;
   timeSig: { num: number; den: number } | null;
   notes: RawNote[];
+  bends: RawBend[];
+}
+
+interface RawBend {
+  tick: number;
+  channel: number;
+  value: number;
+  range: number;
 }
 
 /**
@@ -138,6 +163,11 @@ function parseTrack(data: Uint8Array): ParsedTrack {
   /** Colas FIFO de note-on abiertos, por slot canal*128 + key. */
   const open = new Map<number, { startTick: number; velocity: number }[]>();
   const notes: RawNote[] = [];
+  const bends: RawBend[] = [];
+  /** Por canal: RPN seleccionado (101/100) y rango de bend vigente. */
+  const rpnMsb = new Array<number>(16).fill(127);
+  const rpnLsb = new Array<number>(16).fill(127);
+  const bendRange = new Array<number>(16).fill(2);
   let name: string | null = null;
   let tempo: number | null = null;
   let timeSig: { num: number; den: number } | null = null;
@@ -252,10 +282,27 @@ function parseTrack(data: Uint8Array): ParsedTrack {
         break;
       }
       case 0xa0: // aftertouch polifónico
-      case 0xb0: // control change
-      case 0xe0: // pitch bend
         r.skip(2);
         break;
+      case 0xb0: {
+        // Control change: solo interesa el RPN 0 (rango del pitch bend).
+        const cc = r.u8() & 0x7f;
+        const value = r.u8() & 0x7f;
+        if (cc === 101) rpnMsb[channel] = value;
+        else if (cc === 100) rpnLsb[channel] = value;
+        else if (cc === 6 && rpnMsb[channel] === 0 && rpnLsb[channel] === 0) {
+          bendRange[channel] = value;
+        } else if (cc === 38 && rpnMsb[channel] === 0 && rpnLsb[channel] === 0) {
+          bendRange[channel] = Math.floor(bendRange[channel]!) + value / 100;
+        }
+        break;
+      }
+      case 0xe0: {
+        const lsb = r.u8() & 0x7f;
+        const msb = r.u8() & 0x7f;
+        bends.push({ tick, channel, value: (msb << 7) | lsb, range: bendRange[channel]! });
+        break;
+      }
       case 0xc0: // program change
       case 0xd0: // aftertouch de canal
         r.skip(1);
@@ -280,7 +327,7 @@ function parseTrack(data: Uint8Array): ParsedTrack {
     }
   }
 
-  return { name, tempo, timeSig, notes };
+  return { name, tempo, timeSig, notes, bends };
 }
 
 // ── Ensamblado del resultado ─────────────────────────────────────────────────
@@ -359,6 +406,17 @@ export function decodeMidi(bytes: Uint8Array): DecodedMidi {
     slide: false,
   });
 
+  const toBend = (raw: RawBend): DecodedBend => ({
+    beat: raw.tick / division,
+    channel: raw.channel,
+    value: raw.value,
+    range: raw.range,
+    semitones: ((raw.value - 8192) / 8192) * raw.range,
+  });
+  /** `bends` solo si hay alguno: la forma de siempre para quien no los usa. */
+  const withBends = (track: DecodedMidiTrack, raws: RawBend[]): DecodedMidiTrack =>
+    raws.length > 0 ? { ...track, bends: raws.map(toBend) } : track;
+
   const tracks: DecodedMidiTrack[] = [];
   if (format === 0) {
     // La única pista se separa lógicamente: una DecodedMidiTrack por canal.
@@ -374,20 +432,20 @@ export function decodeMidi(bytes: Uint8Array): DecodedMidi {
       }
     }
     for (const channel of [...byChannel.keys()].sort((a, b) => a - b)) {
-      tracks.push({
+      tracks.push(withBends({
         name: `Pista ${tracks.length + 1}`,
         midiChannel: channel,
         notes: sortNotes(byChannel.get(channel)!.map(toNote)),
-      });
+      }, parsed.flatMap((t) => t.bends.filter((b) => b.channel === channel))));
     }
   } else {
     for (const track of parsed) {
       if (track.notes.length === 0) continue;
-      tracks.push({
+      tracks.push(withBends({
         name: track.name ?? `Pista ${tracks.length + 1}`,
         midiChannel: dominantChannel(track.notes),
         notes: sortNotes(track.notes.map(toNote)),
-      });
+      }, track.bends));
     }
   }
 

@@ -42,4 +42,17 @@ describe('credencial de sesión en el canal de control', () => {
     expect(decoding.readVarUint(decoder)).toBe(2);
     expect(readControlBody(decoder)).toEqual({ type: 'resume', token, clientIds: [3] });
   });
+
+  it('denied lleva el motivo en inglés si el servidor lo manda (01-H10)', () => {
+    expect(parseControl(JSON.stringify({ type: 'denied', reason: 'No.', reasonEn: 'No.', command: 'x' }))).toEqual({
+      type: 'denied',
+      reason: 'No.',
+      reasonEn: 'No.',
+      command: 'x',
+    });
+    // Un servidor viejo sin reasonEn sigue valiendo; un reasonEn raro se ignora.
+    expect(parseControl(JSON.stringify({ type: 'denied', reason: 'No.' }))).toEqual({ type: 'denied', reason: 'No.' });
+    expect(parseControl(JSON.stringify({ type: 'denied', reason: 'No.', reasonEn: 3 }))).toEqual({ type: 'denied', reason: 'No.' });
+  });
 });
+

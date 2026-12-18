@@ -6,9 +6,10 @@
  * call es UN paso de undo, se ve al instante en la UI y queda en el historial
  * marcada como de Claude.
  *
- * render/analyze_mix usan el motor puro de @orbit/engine (compileProject +
- * renderProject + analyzeMix + encodeWav); para guardar el WAV se inyecta un
- * `saveFile` (el renderer lo cablea con IPC file:save-dialog + file:write).
+ * render/analyze_mix/advise_mix usan el motor puro de @orbit/engine
+ * (compileProject + render + analyzeMix + encodeWav). El render lo inyecta el
+ * renderer (`RenderFn`, su worker) para no congelar la ventana; para guardar
+ * el WAV se inyecta un `saveFile` (IPC file:save-dialog + file:write).
  */
 
 import {
@@ -42,10 +43,12 @@ import {
   newId,
   normalizeKeymap,
   noteToMidi,
+  NOVA_PRESETS,
+  PRISMA_PRESETS,
+  prismaPresetParams,
   spreadKeymapRanges,
   spreadKeymapVelocities,
   trackOfChannel,
-  trackEffects,
   type AutomationPoint,
 
   type Channel,
@@ -78,6 +81,7 @@ import {
   type CompiledProject,
   type MixAnalysis,
   type PlayMode,
+  type RenderResult,
   type SampleData,
 } from '@orbit/engine';
 import {
@@ -85,16 +89,19 @@ import {
   PACK_FAMILIES,
   PACK_STYLES,
   isPackFamily,
-  isPackKey,
-  isPackStyle,
+  normalizePackKey,
+  normalizePackStyle,
+  PACK_STYLE_ALIASES,
   packKeys,
   type PackRequest,
 } from '@orbit/sound-library';
 import {
+  GENRE_LABELS,
   STREAMING_LUFS,
+  adviceCommands,
   adviseMix,
   formatAdvice,
-  guessGenre,
+  resolveMixGenre,
   type MixAdvice,
   type MixContext,
   type MixGenre,
@@ -120,6 +127,7 @@ import {
   f,
 } from './args';
 import { ComposerTools, parseKeyRoot, parseScale, type ComposerHost } from './composer-tools';
+import { VOICE_NAME, findVoiceTrack, planVoiceOverBeat } from './voice-over-beat';
 
 /** Guarda `data` con nombre sugerido y devuelve la ruta final. */
 export type SaveFileFn = (suggestedName: string, data: Uint8Array) => Promise<string>;
@@ -130,6 +138,21 @@ export interface RenderInputs {
   plugins: Map<string, string>;
 }
 export type ResolveRenderInputsFn = (project: Project, compiled: CompiledProject) => Promise<RenderInputs>;
+
+/** Lo que el executor le pide a un render: el mismo subconjunto que acepta el worker. */
+export interface BridgeRenderOptions extends RenderInputs {
+  sampleRate: number;
+  tailSeconds: number;
+}
+
+/**
+ * Cómo se renderiza (`render`, `analyze_mix`, `advise_mix`). La inyecta el
+ * renderer con el worker de render de la app: un tema de tres minutos son
+ * ~13 s de cómputo y, en el hilo de la UI, otros tantos de ventana congelada
+ * —además de ejecutar ahí el código JS de los plugins—. Sin ella (tests,
+ * Node) se cae al `renderProject` directo, que da exactamente lo mismo.
+ */
+export type RenderFn = (compiled: CompiledProject, opts: BridgeRenderOptions) => Promise<RenderResult>;
 
 /** Resumen de un pack recién generado (lo que el modelo necesita saber). */
 export interface GeneratedPackInfo {
@@ -246,6 +269,13 @@ export interface TuneHost {
 /** Estilos que acepta `tune_to_song` (los del modelo). */
 const TUNE_STYLES: readonly VocalTuneStyle[] = VOCAL_TUNE_STYLES;
 
+/**
+ * Cuánto se recuerda un encargo de pack ya hecho para no duplicarlo en un
+ * reintento (`packOnce`). Cubre el reintento tras el «no respondió» de los 60 s
+ * del main con holgura, sin impedir pedir lo mismo a propósito más tarde.
+ */
+const PACK_REPEAT_WINDOW_MS = 10 * 60_000;
+
 /** Notas que se listan en la respuesta de `tune_to_song` (el resto se resume). */
 const TUNE_NOTES_LISTED = 40;
 
@@ -305,6 +335,69 @@ function validateParams(
   return out;
 }
 
+/**
+ * Nombres de la pista del grave para `advise_mix`: palabra entera, no
+ * subcadena —«sub» a secas tomaba por 808 una pista «Subida»—, pero sí
+ * «808s», «Sub808», «Sub bass», «Bajo», «Bassline».
+ */
+const LOW_NAME = /(?:^|[^a-z0-9])(?:808s?|sub(?:s|bass|808)?|bajos?|bass(?:line)?)(?![a-z])/i;
+
+// ── Tope de notas de transform_notes ─────────────────────────────────────────
+
+/**
+ * `chop` y `arpeggiate` multiplican notas: una sola nota de 100000 beats
+ * troceada a 1/32 eran 3,2 millones de notas y ~700 MB antes de llegar al
+ * store. Una transformación puede dejar el canal como mucho con lo que cabe en
+ * una llamada de `set_notes` (`MAX_NOTES_PER_CALL`), o con lo que ya tenía si
+ * era más (humanize, transpose… no deben fallar sobre un canal grande).
+ */
+function assertNoteBudget(op: string, before: number, after: number): void {
+  const limit = Math.max(before, MAX_NOTES_PER_CALL);
+  if (after > limit) {
+    throw new ToolError(
+      `${op} dejaría ${after} notas en el canal (tope ${limit}): usa un grid más grande o aplícalo a menos notas`,
+    );
+  }
+}
+
+/** Notas que saldrán de `chop` (mismo bucle que core, sin crear ninguna). */
+function estimateChopNotes(notes: readonly Note[], grid: number): number {
+  let total = 0;
+  for (const n of notes) total += Math.max(1, Math.ceil(n.duration / grid));
+  return total;
+}
+
+/**
+ * Notas que saldrán de `arpeggiate`: un paso por `rate` en la ventana de cada
+ * grupo de notas solapadas (como agrupa core); en modo acorde cada paso suelta
+ * el grupo entero × octavas (`chordOctaves`; 0 = no es modo acorde).
+ */
+function estimateArpNotes(notes: readonly Note[], rate: number, chordOctaves: number): number {
+  const sorted = [...notes].sort((x, y) => x.start - y.start);
+  let total = 0;
+  let start = 0;
+  let end = -Infinity;
+  let size = 0;
+  const flush = () => {
+    if (size === 0) return;
+    const steps = Math.max(1, Math.ceil((end - start) / rate));
+    total += chordOctaves > 0 ? steps * size * chordOctaves : steps;
+  };
+  for (const n of sorted) {
+    if (size > 0 && n.start < end) {
+      end = Math.max(end, n.start + n.duration);
+      size++;
+    } else {
+      flush();
+      start = n.start;
+      end = n.start + n.duration;
+      size = 1;
+    }
+  }
+  flush();
+  return total;
+}
+
 // ── Executor ─────────────────────────────────────────────────────────────────
 
 export class ToolExecutor {
@@ -323,6 +416,8 @@ export class ToolExecutor {
     composerHost?: ComposerHost,
     /** «Afinar al tema» (lo cablea el renderer). Sin él, `tune_to_song` lo explica. */
     private readonly tuneHost?: TuneHost,
+    /** Render fuera del hilo de la UI (lo cablea el renderer con su worker). */
+    private readonly renderFn?: RenderFn,
   ) {
     this.composer = new ComposerTools(store, composerHost);
   }
@@ -371,6 +466,7 @@ export class ToolExecutor {
       case 'render': return { text: await this.render(a) };
       case 'analyze_mix': return { text: await this.analyzeMixTool() };
       case 'advise_mix': return { text: await this.adviseMixTool(a) };
+      case 'voice_over_beat': return { text: this.voiceOverBeat(a) };
       case 'list_library': return { text: await this.listLibrary(a) };
       case 'load_sample': return { text: await this.loadSample(a) };
       case 'generate_pack': return { text: await this.generatePackTool(a) };
@@ -691,11 +787,11 @@ export class ToolExecutor {
     }
     commands.push({ type: 'addNotes', patternId: pattern.id, channelId: channel.id, notes });
 
-    // El patrón crece si las notas se salen (redondeado a compás de 4 beats).
+    // El patrón crece si las notas se salen (redondeado a compases enteros).
     const maxEnd = Math.max(...notes.map((n) => n.start + n.duration));
     let grew = '';
     if (maxEnd > pattern.length) {
-      const newLength = Math.ceil(maxEnd / 4) * 4;
+      const newLength = this.grownLength(maxEnd);
       commands.push({ type: 'patchPattern', patternId: pattern.id, patch: { length: newLength } });
       grew = ` (patrón ampliado a ${newLength} beats)`;
     }
@@ -765,7 +861,7 @@ export class ToolExecutor {
         // puede venir ya limpio y sin ella.
         samples.map((s) => ({ id: s.id, name: s.path.replace(/^[a-z]+:/, '') || s.name })),
         {
-          octaveOffset: optNumber(a, 'octaveOffset') ?? 0,
+          octaveOffset: this.octaveOffsetArg(a),
           velocityLayers: optBoolean(a, 'velocityLayers') !== false,
         },
       );
@@ -786,6 +882,28 @@ export class ToolExecutor {
     const range = `${midiToNote(zones[0]!.keyLow)}–${midiToNote(zones[zones.length - 1]!.keyHigh)}`;
     const aviso = unreadable.length > 0 ? ` (fuera, sin nota legible: ${unreadable.join(', ')})` : '';
     return `Keymap de "${channel.name}": ${zones.length} zona(s) cubriendo ${range}${aviso}`;
+  }
+
+  /**
+   * `octaveOffset` de set_keymap: entero -4..4, como promete el esquema. Antes
+   * valía cualquier número; con 12 todas las raíces se salían de 0..127 y la
+   * tool contestaba «no he sabido leer la nota de ninguno de esos nombres»,
+   * que mandaba a buscar el fallo donde no estaba.
+   */
+  private octaveOffsetArg(a: Record<string, unknown>): number {
+    const offset = optBoundedNumber(a, 'octaveOffset', -4, 4) ?? 0;
+    if (!Number.isInteger(offset)) throw new ToolError(`octaveOffset debe ser un entero -4..4 (llegó ${offset})`);
+    return offset;
+  }
+
+  /**
+   * Longitud a la que crece un patrón para que quepa hasta `end`: en compases
+   * enteros del compás del proyecto (lo mismo que riff y sections), no en
+   * múltiplos de 4 beats, que en 3/4 o 6/8 no son compases.
+   */
+  private grownLength(end: number): number {
+    const bar = Math.max(1, this.project.timeSig.num);
+    return Math.ceil(end / bar) * bar;
   }
 
   private setSteps(a: Record<string, unknown>): string {
@@ -839,7 +957,7 @@ export class ToolExecutor {
     const stepBeats = steps.length * 0.25;
     let grew = '';
     if (stepBeats > pattern.length) {
-      const newLength = Math.ceil(stepBeats / 4) * 4;
+      const newLength = this.grownLength(stepBeats);
       commands.push({ type: 'patchPattern', patternId: pattern.id, patch: { length: newLength } });
       grew = ` (patrón ampliado a ${newLength} beats)`;
     }
@@ -862,18 +980,85 @@ export class ToolExecutor {
     if (!INSTRUMENT_KINDS.includes(kind)) {
       throw new ToolError(`kind inválido "${kind}". Válidos: ${INSTRUMENT_KINDS.join(', ')}`);
     }
-    const channel = createChannel(kind, this.project.channelOrder.length, optString(a, 'name'));
+    const name = optString(a, 'name');
+    const channel = createChannel(kind, this.project.channelOrder.length, name);
     const mixerTrack = optNumber(a, 'mixerTrack');
     if (mixerTrack !== undefined) {
       this.mixerTrack(mixerTrack); // valida el rango
       channel.mixerTrack = mixerTrack;
+    }
+    const extra: string[] = [];
+    const presetRef = optString(a, 'preset');
+    if (presetRef !== undefined) {
+      const loaded = ToolExecutor.loadPreset(channel, presetRef);
+      // Sin nombre pedido, el canal se llama como su preset (como en el panel).
+      if (name === undefined) channel.name = loaded;
+      extra.push(`preset «${loaded}»`);
+    }
+    const sampleRef = optString(a, 'sample');
+    if (sampleRef !== undefined) {
+      const sample = this.sampleFor(kind, sampleRef);
+      channel.sampleId = sample.id;
+      extra.push(`sample «${sample.name}»`);
     }
     if (a['params'] !== undefined) {
       const params = validateParams(a['params'], INSTRUMENT_PARAMS[kind], kind);
       Object.assign(channel.params, params);
     }
     this.dispatch({ type: 'addChannel', channel }, `Añadir canal "${channel.name}"`);
-    return `Canal "${channel.name}" (${kind}) creado con id=${channel.id}, mixer ${channel.mixerTrack}.`;
+    const con = extra.length > 0 ? ` con ${extra.join(' y ')}` : '';
+    const aviso = (kind === 'sampler' || kind === 'slicer') && !channel.sampleId
+      ? ' Aún no tiene audio: pásale `sample` (set_channel) con un sample del proyecto, o usa load_sample.'
+      : '';
+    return `Canal "${channel.name}" (${kind})${con} creado con id=${channel.id}, mixer ${channel.mixerTrack}.${aviso}`;
+  }
+
+  /**
+   * Carga un preset de Nova o Prisma (id o nombre, sin mayúsculas ni acentos)
+   * en un canal recién creado, igual que su panel: Nova fija sus dos macros;
+   * Prisma escribe todas sus perillas. Devuelve el nombre del preset.
+   */
+  private static loadPreset(channel: Channel, ref: string): string {
+    const want = ToolExecutor.plano(ref.trim());
+    const pick = <P extends { id: string; name: string }>(list: readonly P[], what: string): P => {
+      const hit = list.find((p) => p.id === ref.trim() || ToolExecutor.plano(p.name) === want);
+      if (hit) return hit;
+      const names = list.slice(0, 40).map((p) => `"${p.name}"`).join(', ');
+      throw new ToolError(
+        `No hay ningún preset de ${what} "${ref}". Hay ${list.length}: ${names}${list.length > 40 ? '…' : ''} (vale el id o el nombre)`,
+      );
+    };
+    if (channel.kind === 'nova') {
+      const preset = pick(NOVA_PRESETS, 'Nova');
+      channel.novaPreset = preset.id;
+      channel.params['macro1'] = preset.macros[0].value;
+      channel.params['macro2'] = preset.macros[1].value;
+      return preset.name;
+    }
+    if (channel.kind === 'prisma') {
+      const preset = pick(PRISMA_PRESETS, 'Prisma');
+      channel.prismaPreset = preset.id;
+      channel.params = prismaPresetParams(preset);
+      return preset.name;
+    }
+    throw new ToolError(`preset solo vale para nova y prisma (el canal es ${channel.kind})`);
+  }
+
+  /**
+   * El sample de un sampler o un slicer: uno YA registrado en el proyecto (por
+   * id o nombre exacto). Un sonido de la librería se registra con load_sample.
+   */
+  private sampleFor(kind: InstrumentKind, ref: string): SampleRef {
+    if (kind !== 'sampler' && kind !== 'slicer') {
+      throw new ToolError(`sample solo vale para sampler y slicer (el canal es ${kind})`);
+    }
+    try {
+      return this.findSample(ref);
+    } catch (err) {
+      throw new ToolError(
+        `${(err as Error).message}. Para usar un sonido de la librería, cárgalo antes con load_sample (registra su sample).`,
+      );
+    }
   }
 
   private setChannel(a: Record<string, unknown>): string {
@@ -900,6 +1085,12 @@ export class ToolExecutor {
       this.mixerTrack(mixerTrack);
       simple.mixerTrack = mixerTrack;
       changed.push(`mixer ${mixerTrack}`);
+    }
+    const sampleRef = optString(patch, 'sample');
+    if (sampleRef !== undefined) {
+      const sample = this.sampleFor(channel.kind, sampleRef);
+      simple.sampleId = sample.id;
+      changed.push(`sample «${sample.name}»`);
     }
     if (Object.keys(simple).length > 0) {
       commands.push({ type: 'patchChannel', channelId: channel.id, patch: simple });
@@ -1263,6 +1454,15 @@ export class ToolExecutor {
         };
       })
       .sort((x, y) => x.time - y.time);
+    // Un punto más allá del final del clip se guardaba y no sonaba nunca,
+    // mientras la respuesta lo contaba como si valiera.
+    const outside = points.filter((p) => p.time > lengthBeats);
+    if (outside.length > 0) {
+      throw new ToolError(
+        `${outside.length} punto(s) caen fuera del clip (time ${outside.map((p) => f(p.time)).join(', ')} > lengthBeats ${f(lengthBeats)}): ` +
+          'time es relativo al inicio del clip y tiene que ir de 0 a lengthBeats; alarga el clip o mueve los puntos',
+      );
+    }
 
     const clip: Clip = {
       id: newId(),
@@ -1384,6 +1584,11 @@ export class ToolExecutor {
     return inputs;
   }
 
+  /** El render inyectado (worker) o, sin host, el directo del motor. */
+  private async renderAudio(compiled: CompiledProject, opts: BridgeRenderOptions): Promise<RenderResult> {
+    return this.renderFn ? this.renderFn(compiled, opts) : renderProject(compiled, opts);
+  }
+
   private async render(a: Record<string, unknown>): Promise<string> {
     if (!this.saveFile) {
       throw new ToolError(
@@ -1404,7 +1609,7 @@ export class ToolExecutor {
 
     const inputs = await this.renderInputs(project, compiled);
     this.assertRenderCurrent(version);
-    const { left, right, sampleRate } = renderProject(compiled, { sampleRate: 44100, tailSeconds: 2, ...inputs });
+    const { left, right, sampleRate } = await this.renderAudio(compiled, { sampleRate: 44100, tailSeconds: 2, ...inputs });
     const analysis = analyzeMix(left, right, sampleRate);
     const wav = encodeWav(left, right, sampleRate, 16);
 
@@ -1443,7 +1648,7 @@ export class ToolExecutor {
     }
     const inputs = await this.renderInputs(project, compiled);
     this.assertRenderCurrent(version);
-    const { left, right, sampleRate } = renderProject(compiled, { sampleRate: 44100, tailSeconds: 1, ...inputs });
+    const { left, right, sampleRate } = await this.renderAudio(compiled, { sampleRate: 44100, tailSeconds: 1, ...inputs });
     return {
       analysis: analyzeMix(left, right, sampleRate),
       what,
@@ -1513,20 +1718,6 @@ export class ToolExecutor {
     return undefined;
   }
 
-  /**
-   * La primera pista (no master) con un Autotune, en inserts o en la entrada: la
-   * voz aunque nadie la haya nombrado. La entrada cuenta porque es donde se pone
-   * para grabar con él (v3.20).
-   */
-  private autotuneTrack(): TrackSlots | undefined {
-    const p = this.project;
-    for (let i = 1; i < p.mixer.length; i++) {
-      const track = p.mixer[i];
-      if (track && trackEffects(track).some((e) => e.slot.kind === 'autotune')) return this.trackSlots(i);
-    }
-    return undefined;
-  }
-
   private async adviseMixTool(a: Record<string, unknown>): Promise<string> {
     const { analysis, what, version } = await this.renderForAnalysis();
     this.assertRenderCurrent(version);
@@ -1541,8 +1732,11 @@ export class ToolExecutor {
     if (genreArg !== 'auto' && !genres.includes(genreArg as MixGenre)) {
       throw new ToolError(`genre inválido "${genreArg}". Válidos: ${genres.join(', ')}, auto`);
     }
-    const genre: MixGenre =
-      genreArg === 'auto' ? guessGenre(this.project.tempo) : (genreArg as MixGenre);
+    const resolved =
+      genreArg === 'auto'
+        ? resolveMixGenre({ composed: this.composer.lastGenre(), bpm: this.project.tempo })
+        : { genre: genreArg as MixGenre, note: `criterio ${GENRE_LABELS[genreArg as MixGenre]}, el pedido` };
+    const genre = resolved.genre;
 
     const targetLufs = optNumber(a, 'targetLufs') ?? STREAMING_LUFS;
     if (targetLufs < -30 || targetLufs > -6) {
@@ -1556,9 +1750,15 @@ export class ToolExecutor {
       return this.trackSlots(index);
     };
 
+    // La voz, con el MISMO detector que el botón «Voz por encima del beat»
+    // (`findVoiceTrack`: nombre de la pista, de su carril o de su canal —«Adlibs»,
+    // «Coros», «Toma 3»…—, un Autotune o un canal Vox); y, si no, por el canal
+    // que la alimenta a través de una carpeta con bus.
+    const voiceIndex = findVoiceTrack(this.project);
     const voice =
-      explicit('voiceTrack') ?? this.findRoleTrack(/voz|vocal|vox|voice|cantad/i, ['vox']) ?? this.autotuneTrack();
-    const low = explicit('lowTrack') ?? this.findRoleTrack(/808|sub|bajo|bass/i, ['sub808']);
+      explicit('voiceTrack') ??
+      (voiceIndex !== null ? this.trackSlots(voiceIndex) : this.findRoleTrack(VOICE_NAME, ['vox']));
+    const low = explicit('lowTrack') ?? this.findRoleTrack(LOW_NAME, ['sub808']);
     const beat = explicit('beatTrack') ?? this.findRoleTrack(/beat|instrumental|pista base/i, []);
 
     const ctx: MixContext = {
@@ -1578,7 +1778,12 @@ export class ToolExecutor {
       ctx.beat ? `beat = mixer ${ctx.beat.index} "${ctx.beat.name}"` : null,
     ].filter(Boolean);
 
-    const parts = [formatAdvice(advice, analysis, what), '', `Pistas: ${detected.join(' · ')}.`];
+    const parts = [
+      formatAdvice(advice, analysis, what),
+      '',
+      `Género: ${resolved.note}.`,
+      `Pistas: ${detected.join(' · ')}.`,
+    ];
     if (optBoolean(a, 'apply') === true) {
       parts.push(this.applyAdvice(advice));
     } else {
@@ -1587,74 +1792,26 @@ export class ToolExecutor {
     return parts.join('\n');
   }
 
-  /** Aplica la cadena propuesta como UN comando batch (un paso de undo). */
+  /**
+   * Aplica la cadena propuesta como UN comando batch (un paso de undo).
+   *
+   * Los comandos salen de `adviceCommands`, lo mismo que aplica la acción de
+   * mezcla de la UI: aquí había una copia que ya se había separado (lanzaba con
+   * una clave de parámetro desconocida donde la original la salta) y cada
+   * arreglo había que hacerlo dos veces. El texto sí es propio: las respuestas
+   * al modelo van en español fijo, y los `done` de `adviceCommands` siguen el
+   * idioma de la interfaz.
+   */
   private applyAdvice(advice: MixAdvice): string {
-    const commands: Command[] = [];
-    const done: string[] = [];
-
-    for (const step of advice.chain) {
-      const specs = EFFECT_PARAMS[step.kind];
-      const params = validateParams(step.params, specs, step.kind);
-      if (step.existing) {
-        // Un efecto que YA estaba conserva sus parámetros viejos si solo se
-        // mandan los del plan. Lo anunciado era «esta cadena», así que se
-        // reescribe entera: defaults del tipo y encima los del consejo, igual
-        // que hace el camino de inserción.
-        const full: Record<string, number> = {};
-        for (const spec of specs) full[spec.key] = spec.default;
-        Object.assign(full, params);
-        for (const [key, value] of Object.entries(full)) {
-          commands.push({
-            type: 'setEffectParam',
-            trackIndex: step.trackIndex,
-            slotIndex: step.slotIndex,
-            key,
-            value,
-          });
-        }
-        const patch: { enabled?: boolean; mix?: number; sidechainSource?: number } = { enabled: true };
-        patch.mix = clamp(step.mix ?? 1, 0, 1);
-        if (step.sidechainSource !== undefined) patch.sidechainSource = step.sidechainSource;
-        commands.push({
-          type: 'patchEffect',
-          trackIndex: step.trackIndex,
-          slotIndex: step.slotIndex,
-          patch,
-        });
-        done.push(`ajustado ${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`);
-      } else {
-        const full: Record<string, number> = {};
-        for (const spec of specs) full[spec.key] = spec.default;
-        Object.assign(full, params);
-        const slot: EffectSlot = {
-          id: newId(),
-          kind: step.kind,
-          enabled: true,
-          mix: clamp(step.mix ?? 1, 0, 1),
-          params: full,
-          ...(step.sidechainSource !== undefined
-            ? { sidechainSource: step.sidechainSource }
-            : {}),
-        };
-        commands.push({
-          type: 'setEffect',
-          trackIndex: step.trackIndex,
-          slotIndex: step.slotIndex,
-          slot,
-        });
-        done.push(`${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`);
-      }
-    }
-
-    for (const gain of advice.gains) {
-      commands.push({
-        type: 'patchMixerTrack',
-        trackIndex: gain.trackIndex,
-        patch: { volume: clamp(dbToGain(gain.volumeDb), 0, 2) },
-      });
-      done.push(`fader de mixer ${gain.trackIndex} a ${f(gain.volumeDb, 1)} dB`);
-    }
-
+    const { commands } = adviceCommands(advice, { newId });
+    const done = [
+      ...advice.chain.map((step) =>
+        step.existing
+          ? `ajustado ${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`
+          : `${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`,
+      ),
+      ...advice.gains.map((gain) => `fader de mixer ${gain.trackIndex} a ${f(gain.volumeDb, 1)} dB`),
+    ];
     if (commands.length === 0) return 'No había nada que aplicar.';
     const label = `Cadena de mezcla (${advice.chain.length} efecto(s))`;
     this.dispatch(
@@ -1662,6 +1819,46 @@ export class ToolExecutor {
       label,
     );
     return `Aplicado en un solo paso de undo: ${done.join(', ')}.`;
+  }
+
+  // ── Voz por encima del beat ───────────────────────────────────────────────
+
+  /**
+   * La regla del producto como tool: el mismo `planVoiceOverBeat` que el botón
+   * del mixer, despachado en UN paso de undo de Claude. Sin ella, Claude tenía
+   * que reconstruirla a mano con add_effect + set_mixer.
+   */
+  private voiceOverBeat(a: Record<string, unknown>): string {
+    const voiceTrack = optNumber(a, 'voiceTrack');
+    if (voiceTrack !== undefined) {
+      if (voiceTrack === 0) throw new ToolError('voiceTrack no puede ser el master (0)');
+      this.mixerTrack(voiceTrack);
+    }
+    let beatTracks: number[] | undefined;
+    if (a['beatTracks'] !== undefined) {
+      beatTracks = reqArray(a, 'beatTracks').map((v, i) => {
+        if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0) {
+          throw new ToolError(`beatTracks[${i}] debe ser una pista de mixer (entero >= 1)`);
+        }
+        this.mixerTrack(v);
+        return v;
+      });
+      if (beatTracks.length === 0) throw new ToolError('beatTracks vacío: quita el parámetro para que se detecten');
+    }
+    const plan = planVoiceOverBeat(this.project, {
+      ...(voiceTrack !== undefined ? { voiceTrack } : {}),
+      ...(beatTracks !== undefined ? { beatTracks } : {}),
+      say: (es) => es,
+    });
+    if (!plan.ok) throw new ToolError(plan.error);
+    this.dispatch(plan.command, 'Voz por encima del beat');
+    const beats = plan.beats.map((b) => `${b.index} "${b.name}"`).join(', ');
+    const lines = [
+      `${plan.summary}.`,
+      `Voz = mixer ${plan.voice.index} "${plan.voice.name}"; beat = mixer ${beats}. Un paso de undo.`,
+    ];
+    if (plan.skipped.length > 0) lines.push(`Sin tocar: ${plan.skipped.join(' ')}`);
+    return lines.join('\n');
   }
 
   // ── Librería de sonidos ───────────────────────────────────────────
@@ -1812,26 +2009,6 @@ export class ToolExecutor {
     });
     if (created.length === 0) throw new ToolError('No se pudo cargar ningún sonido');
 
-    // Red de seguridad: si el renderer todavía no lee `mixerTrack` de las
-    // opciones, los canales vienen sin rutear y se aplica aquí para no perder
-    // el destino (serán dos entradas hasta que pase las opciones; cuando las
-    // pase, esto no dispara nada).
-    if (mixerTrack !== undefined) {
-      const sinRutear = created.filter((c) => this.project.channels[c.id]?.mixerTrack !== mixerTrack);
-      if (sinRutear.length > 0) {
-        const commands: Command[] = sinRutear.map((channel) => ({
-          type: 'patchChannel',
-          channelId: channel.id,
-          patch: { mixerTrack },
-        }));
-        const labelRuteo = `Enrutar ${sinRutear.length} sampler(s) al mixer ${mixerTrack}`;
-        this.dispatch(
-          commands.length === 1 ? commands[0]! : { type: 'batch', label: labelRuteo, commands },
-          labelRuteo,
-        );
-      }
-    }
-
     const destino = mixerTrack !== undefined ? `, en el mixer ${mixerTrack}` : '';
     const lista = created.map((c) => `  - "${c.name}" id=${c.id}`).join('\n');
     return `${created.length} canal(es) sampler creados${destino}:\n${lista}`;
@@ -1861,12 +2038,15 @@ export class ToolExecutor {
 
     const style = a['style'];
     if (style !== undefined) {
-      if (!isPackStyle(style)) {
+      // Acepta también los géneros del compositor: reggaeton/neoperreo → latin, rave → techno.
+      const packStyle = normalizePackStyle(style);
+      if (packStyle === null) {
         throw new ToolError(
-          `Estilo desconocido: "${String(style)}". Válidos: ${PACK_STYLES.join(', ')}`,
+          `Estilo desconocido: "${String(style)}". Válidos: ${PACK_STYLES.join(', ')} ` +
+            `(y sus equivalentes: ${Object.entries(PACK_STYLE_ALIASES).map(([k, v]) => `${k} = ${v}`).join(', ')})`,
         );
       }
-      request.style = style;
+      request.style = packStyle;
     }
 
     const count = a['count'];
@@ -1881,10 +2061,11 @@ export class ToolExecutor {
     if (typeof name === 'string' && name.trim() !== '') request.name = name.trim();
     const key = a['key'];
     if (typeof key === 'string' && key.trim() !== '') {
-      const clean = key.trim().toUpperCase();
-      if (!isPackKey(clean)) {
+      // Con bemol también («Bb» → «A#»), como compose_beat o riff.
+      const clean = normalizePackKey(key);
+      if (clean === null) {
         throw new ToolError(
-          `Tonalidad desconocida: "${key}". Válidas: ${packKeys().join(', ')}`,
+          `Tonalidad desconocida: "${key}". Válidas: ${packKeys().join(', ')} (o con bemol: Db, Eb, Gb, Ab, Bb)`,
         );
       }
       request.key = clean;
@@ -1892,11 +2073,22 @@ export class ToolExecutor {
     const seed = a['seed'];
     if (typeof seed === 'number' && Number.isFinite(seed)) request.seed = Math.round(seed);
 
-    const pack = await this.generatePack(request, {
-      addChannels: a['addChannels'] === true,
-      origin: 'claude',
-      label: `Generar pack "${request.name ?? request.family}"`,
-    });
+    const addChannels = a['addChannels'] === true;
+    const generate = this.generatePack;
+    const { pack, repeated } = await this.packOnce({ request, addChannels }, () =>
+      generate(request, {
+        addChannels,
+        origin: 'claude',
+        label: `Generar pack "${request.name ?? request.family}"`,
+      }),
+    );
+    if (repeated) {
+      return (
+        `Ese mismo encargo ya se generó hace un momento: es el pack "${pack.name}" (${pack.count} sonidos en ${pack.dir}). ` +
+        'No se ha generado otra copia (mismo encargo + misma semilla = mismo pack). ' +
+        'Para variaciones distintas, repite con otra `seed`.'
+      );
+    }
     const added =
       pack.added > 0 ? ` Y ${pack.added} canal(es) sampler nuevos en el proyecto.` : '';
     return (
@@ -1904,6 +2096,46 @@ export class ToolExecutor {
 ` +
       `Ya está en el browser, sección "Packs generados": se arrastran al rack o a la playlist como los de fábrica.${added}`
     );
+  }
+
+  /** Encargos de pack recientes (o en marcha), por su contenido. Ver `packOnce`. */
+  private readonly recentPacks = new Map<string, { at: number; pending: Promise<GeneratedPackInfo> }>();
+
+  /**
+   * Un encargo de pack IDÉNTICO a uno reciente no genera otra copia.
+   *
+   * Un pack de beats puede tardar más que los 60 s que el main espera: Claude
+   * recibe «no respondió», repite la llamada (con un id de petición nuevo, así
+   * que no sirve casar por id) y salía un pack duplicado con slug «-2» y, con
+   * `addChannels`, los canales dos veces. El pack es determinista (mismo
+   * encargo + misma semilla = mismos sonidos), así que la identidad útil es el
+   * encargo: si está en marcha, se espera a ese; si terminó hace menos de
+   * `PACK_REPEAT_WINDOW_MS`, se devuelve el que salió. Un encargo que falló se
+   * olvida y se puede reintentar.
+   */
+  private async packOnce(
+    key: { request: PackRequest; addChannels: boolean },
+    run: () => Promise<GeneratedPackInfo>,
+  ): Promise<{ pack: GeneratedPackInfo; repeated: boolean }> {
+    const id = JSON.stringify([
+      key.request.family, key.request.style ?? null, key.request.count ?? null, key.request.name ?? null,
+      key.request.key ?? null, key.request.seed ?? null, key.addChannels,
+    ]);
+    const now = Date.now();
+    for (const [k, v] of this.recentPacks) if (now - v.at > PACK_REPEAT_WINDOW_MS) this.recentPacks.delete(k);
+    const hit = this.recentPacks.get(id);
+    if (hit) return { pack: await hit.pending, repeated: true };
+    const pending = run();
+    this.recentPacks.set(id, { at: now, pending });
+    try {
+      const pack = await pending;
+      // La ventana cuenta desde que TERMINA: es cuando llega el reintento.
+      this.recentPacks.set(id, { at: Date.now(), pending });
+      return { pack, repeated: false };
+    } catch (err) {
+      this.recentPacks.delete(id);
+      throw err;
+    }
   }
 
   // ── Undo / redo ──────────────────────────────────────────────────────────
@@ -1974,17 +2206,18 @@ export class ToolExecutor {
         if (!['up', 'down', 'updown', 'downup', 'alternate', 'random', 'chord'].includes(mode)) {
           throw new ToolError('mode: up | down | updown | downup | alternate | random | chord');
         }
-        next = arpeggiate(notes, {
-          rate: optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25,
-          mode,
-          octaves: Math.round(optBoundedNumber(a, 'octaves', 1, 4) ?? 1),
-          seed,
-        });
+        const rate = optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25;
+        const octaves = Math.round(optBoundedNumber(a, 'octaves', 1, 4) ?? 1);
+        assertNoteBudget(op, notes.length, estimateArpNotes(notes, rate, mode === 'chord' ? octaves : 0));
+        next = arpeggiate(notes, { rate, mode, octaves, seed });
         break;
       }
-      case 'chop':
-        next = chop(notes, { grid: optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25 });
+      case 'chop': {
+        const grid = optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25;
+        assertNoteBudget(op, notes.length, estimateChopNotes(notes, grid));
+        next = chop(notes, { grid });
         break;
+      }
       case 'chordify': {
         const raw = a['intervals'];
         const intervals: unknown[] = Array.isArray(raw) ? raw : [0, 4, 7];
@@ -2005,7 +2238,11 @@ export class ToolExecutor {
         break;
       }
       case 'transpose': {
-        const semis = Math.round(optBoundedNumber(a, 'amount', -48, 48) ?? 12);
+        // Obligatorio: olvidarlo subía una octava entera sin decir nada.
+        if (a['amount'] === undefined || a['amount'] === null) {
+          throw new ToolError('transpose necesita amount (semitonos, -48..48; p. ej. 12 = una octava arriba)');
+        }
+        const semis = Math.round(boundedNumber(a, 'amount', -48, 48));
         next = notes.map((n) => ({ ...n, key: clamp(n.key + semis, 0, 127) }));
         break;
       }
@@ -2026,6 +2263,9 @@ export class ToolExecutor {
       default:
         throw new ToolError('op: humanize | strum | arpeggiate | chop | chordify | transpose | quantize | velocity');
     }
+    // Red de seguridad tras calcular (la estimación de arriba es la que evita
+    // gastar la memoria; esta cubre a chordify y a cualquier op futura).
+    assertNoteBudget(op, notes.length, added ? notes.length + added.length : next.length);
     const commands: Command[] = [];
     if (added) {
       if (added.length === 0) return 'chordify no añadió nada (las notas ya formaban esos acordes).';

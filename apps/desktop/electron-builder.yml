@@ -10,6 +10,19 @@ productName: Orbit Studio
 electronVersion: 43.7.7
 directories:
   output: dist
+# Fusibles de Electron (auditoría 05-H12), los que recomienda su guía de
+# seguridad: el .exe no sirve de Node genérico (ELECTRON_RUN_AS_NODE), ni
+# acepta NODE_OPTIONS ni --inspect, y solo carga la app del asar. La app no
+# usa process.fork ni nada que dependa de RunAsNode (la IA va en
+# worker_threads). La validación de integridad del asar queda para cuando
+# haya firma (05-H19): cambia el flujo de firmado. tools/qa/package-smoke.mjs
+# lee estos fusibles del .exe empaquetado y falla si no están así.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
 files:
   - out/**
   - resources/**
@@ -23,13 +36,42 @@ files:
   - "!**/node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**"
   - "!**/node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
   - "!**/node_modules/onnxruntime-web/**"
+  # DirectML (37,5 MB): la IA local va solo por CPU (`device: 'cpu'` y
+  # `executionProviders: ['cpu']` en src/main/ai/inference.ts), y
+  # onnxruntime.dll importa DirectML.dll en DIFERIDO (solo se carga si se pide
+  # el EP de DML); dxcompiler y dxil ni siquiera están en sus imports.
+  # Auditoría 05-H8.
+  - "!**/node_modules/onnxruntime-node/bin/napi-v*/win32/x64/{DirectML,dxcompiler,dxil}.dll"
+  # sharp + libvips (20 MB): transformers.js lo importa de forma estática, pero
+  # Orbit solo procesa audio. Se cambia por el sustituto de tools/stubs/sharp
+  # (el porqué, en su index.js). Auditoría 05-H9.
+  - "!**/node_modules/sharp/**"
+  - "!**/node_modules/@img/**"
+  - from: ../../tools/stubs/sharp
+    to: node_modules/sharp
 # Lo nativo no se puede cargar desde dentro del asar.
 asarUnpack:
   - "**/node_modules/onnxruntime-node/bin/**"
-  - "**/node_modules/@img/**"
+# Solo los idiomas de Chromium que la app usa (47 MB de .pak → los de es/en).
+# Chromium los usa para sus propios textos (menús contextuales nativos, avisos
+# de formularios); la interfaz de Orbit va con su propio tr(es, en).
+# Auditoría 05-H7.
+electronLanguages:
+  - es
+  - es-419
+  - en-US
 extraResources:
   - from: ../../packages/sound-library/factory
     to: sound-library
+# Doble clic en un .orbit abre Orbit con ese proyecto (auditoría 05-H13). El
+# main lee la ruta del argv al arrancar y del de la segunda instancia
+# (src/main/launch-args.ts). Con perMachine: false se registra en HKCU.
+fileAssociations:
+  - ext: orbit
+    name: Orbit Studio Project
+    description: Proyecto de Orbit Studio
+    icon: resources/icon.ico
+    role: Editor
 win:
   target:
     - target: nsis

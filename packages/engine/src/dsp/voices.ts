@@ -123,8 +123,9 @@ export class Sub808Voice extends DspVoice {
         V_A[j] = Math.tanh(s * this.drive) / driveNorm;
       }
       this.tone.processBlock(V_A, 0, n, 0);
+      this.amp.fill(V_B, 0, n);
       for (let j = 0; j < n; j++) {
-        const env = this.amp.tick();
+        const env = V_B[j]!;
         if (this.releasing) this.releaseGain *= this.releaseCoef;
         const v = V_A[j]! * env * this.releaseGain * this.velocity;
         outL[base + j]! += v * gainL;
@@ -205,10 +206,10 @@ export class SynthVoice extends DspVoice {
     for (let start = from; start < to; start += V_CHUNK) {
       const m = Math.min(V_CHUNK, to - start);
       // Corte pedido en cada muestra (V_A).
-      const filtEnv = this.filtEnv;
+      // Envolventes con `ADSR.fill` y no con `tick()` por muestra: ver env.ts.
+      this.filtEnv.fill(V_A, 0, m);
       for (let j = 0; j < m; j++) {
-        const fe = filtEnv.tick();
-        V_A[j] = this.cutoff * Math.pow(2, this.envAmount * 4 * fe);
+        V_A[j] = this.cutoff * Math.pow(2, this.envAmount * 4 * V_A[j]!);
       }
       // Suma del unísono (V_B), oscilador por oscilador: por muestra se suma
       // en el mismo orden que antes, desde 0.
@@ -228,9 +229,9 @@ export class SynthVoice extends DspVoice {
       // devolviera el punch al pluck. Eso lo arregla el `'per-sample'` del SVF
       // de arriba. Son dos cosas distintas y las dos hacen falta.
       this.svfL.processGuarded(V_B, V_A, 0, m, 0, this.resonance, this.sr);
-      const ampEnv = this.ampEnv;
+      this.ampEnv.fill(V_C, 0, m);
       for (let j = 0; j < m; j++) {
-        const v = V_B[j]! * ampEnv.tick() * this.velocity * 0.6;
+        const v = V_B[j]! * V_C[j]! * this.velocity * 0.6;
         outL[start + j]! += v * gainL;
         outR[start + j]! += v * gainR;
       }
@@ -317,9 +318,9 @@ export class SupersawVoice extends DspVoice {
       }
       this.svfL.processBlock(V_A, 0, m, 0);
       this.svfR.processBlock(V_B, 0, m, 0);
-      const env = this.env;
+      this.env.fill(V_C, 0, m);
       for (let j = 0; j < m; j++) {
-        const e = env.tick() * this.velocity * 0.22;
+        const e = V_C[j]! * this.velocity * 0.22;
         outL[start + j]! += V_A[j]! * e * gainL;
         outR[start + j]! += V_B[j]! * e * gainR;
       }
@@ -374,14 +375,28 @@ export class FmVoice extends DspVoice {
     const gainR = gains[1]!;
     const dtC = this.freq / this.sr;
     const dtM = (this.freq * this.ratio) / this.sr;
-    for (let i = from; i < to; i++) {
-      this.modPhase = (this.modPhase + dtM) % 1;
-      this.carPhase = (this.carPhase + dtC) % 1;
-      const mod = Math.sin(TWO_PI * this.modPhase) * this.index * this.idxEnv.tick();
-      const s = Math.sin(TWO_PI * this.carPhase + mod);
-      const v = s * this.env.tick() * this.velocity * 0.6;
-      outL[i]! += v * gainL;
-      outR[i]! += v * gainR;
+    // Por trozos, con las envolventes en `fill` y las fases en locales: ver
+    // env.ts y SlicerVoice (un double por muestra que cruza una llamada o un
+    // campo puede salir empaquetado). Mismas operaciones en el mismo orden.
+    const index = this.index;
+    const velocity = this.velocity;
+    for (let base = from; base < to; base += V_CHUNK) {
+      const n = Math.min(V_CHUNK, to - base);
+      this.idxEnv.fill(V_A, 0, n);
+      this.env.fill(V_B, 0, n);
+      let modPhase = this.modPhase;
+      let carPhase = this.carPhase;
+      for (let j = 0; j < n; j++) {
+        modPhase = (modPhase + dtM) % 1;
+        carPhase = (carPhase + dtC) % 1;
+        const mod = Math.sin(TWO_PI * modPhase) * index * V_A[j]!;
+        const s = Math.sin(TWO_PI * carPhase + mod);
+        const v = s * V_B[j]! * velocity * 0.6;
+        outL[base + j]! += v * gainL;
+        outR[base + j]! += v * gainR;
+      }
+      this.modPhase = modPhase;
+      this.carPhase = carPhase;
     }
     return this.env.active;
   }
@@ -558,12 +573,17 @@ export class DrumVoice extends DspVoice {
     // la llamada. Ni el ruido ni el filtro comparten estado con el resto, y el
     // generador avanza las mismas veces (solo si hay mezcla de ruido).
     const noisy = this.noiseMix > 0;
+    // La envolvente también por trozos (`DecayEnv.fill`), salvo en el clap: sus
+    // ráfagas la re-disparan a mitad de trozo, y ahí sigue con `tick()`.
+    // `clapBursts` nunca baja de 1 una vez puesto, así que la rama es fija.
+    const clap = this.clapBursts > 0;
     for (let base = from; base < to; base += V_CHUNK) {
       const n = Math.min(V_CHUNK, to - base);
       if (noisy) {
         this.noise.fill(V_B, 0, n);
         if (this.useBp) this.bp.processBlock(V_B, 0, n);
       }
+      if (!clap) this.amp.fill(V_C, 0, n);
       for (let j = 0; j < n; j++) {
         this.pitchEnv *= this.pitchCoef;
         // Suelo bit a bit (bajo 1e-20, `1 + pitchEnv` ya es 1): ver Sub808Voice.
@@ -576,9 +596,9 @@ export class DrumVoice extends DspVoice {
           s += Math.sin(TWO_PI * this.phase) * this.toneMix;
         }
         if (noisy) s += V_B[j]! * this.noiseMix;
-        let env = this.amp.tick();
+        let env = clap ? this.amp.tick() : V_C[j]!;
         // Clap: ráfagas retriggeadas cada ~11 ms.
-        if (this.clapBursts > 0) {
+        if (clap) {
           this.t++;
           if (this.t % Math.floor(0.011 * this.sr) === 0 && this.clapBursts > 1) {
             this.amp.trigger(0.16, this.sr);
@@ -688,30 +708,53 @@ export class SamplerVoice extends DspVoice {
     const d = this.data;
     if (!d) return false;
     const step = this.reverse ? -this.rate : this.rate;
-    for (let i = from; i < to; i++) {
-      if (this.pos < this.lo || this.pos > this.hi) {
-        // Fuera de la región: o vuelve a empezar, o la voz terminó.
-        if (!this.loop) return false;
-        this.pos = this.reverse ? this.hi : this.lo;
+    // Por trozos, con la envolvente en `ADSR.fill` y la posición en una local
+    // que se guarda al final de cada trozo: `this.env.tick()` y
+    // `this.pos += step` por muestra sacaban un double empaquetado por muestra
+    // cuando V8 no inlineaba (o no podía guardar el campo sin caja), cosa que
+    // depende de la historia del proceso (`alloc-dsp-heap-v1`, historia
+    // mezclada). La envolvente avanza una vez por muestra leída, igual que
+    // antes: si la voz muere a mitad de trozo, lo que sobra no se usa.
+    const lo = this.lo;
+    const hi = this.hi;
+    const reverse = this.reverse;
+    const fadeInSrc = this.fadeInSrc;
+    const fadeOutSrc = this.fadeOutSrc;
+    const polarity = this.polarity;
+    for (let base = from; base < to; base += V_CHUNK) {
+      const n = Math.min(V_CHUNK, to - base);
+      this.env.fill(V_A, 0, n);
+      let pos = this.pos;
+      for (let j = 0; j < n; j++) {
+        if (pos < lo || pos > hi) {
+          // Fuera de la región: o vuelve a empezar, o la voz terminó.
+          if (!this.loop) {
+            this.pos = pos;
+            return false;
+          }
+          pos = reverse ? hi : lo;
+        }
+        const idx = Math.floor(pos);
+        const frac = pos - idx;
+        const sl = d.left[idx]! * (1 - frac) + d.left[idx + 1]! * frac;
+        const srr = d.right[idx]! * (1 - frac) + d.right[idx + 1]! * frac;
+        let e = V_A[j]! * this.velocity * this.gain;
+        // Los fades se miden en la fuente, así que no cambian al transponer.
+        if (fadeInSrc > 0) {
+          const entered = reverse ? hi - pos : pos - lo;
+          if (entered < fadeInSrc) e *= entered / fadeInSrc;
+        }
+        if (fadeOutSrc > 0) {
+          const left = reverse ? pos - lo : hi - pos;
+          if (left < fadeOutSrc) e *= left < 0 ? 0 : left / fadeOutSrc;
+        }
+        e *= polarity;
+        const i = base + j;
+        outL[i]! += sl * e * gainL;
+        outR[i]! += srr * e * gainR;
+        pos += step;
       }
-      const idx = Math.floor(this.pos);
-      const frac = this.pos - idx;
-      const sl = d.left[idx]! * (1 - frac) + d.left[idx + 1]! * frac;
-      const srr = d.right[idx]! * (1 - frac) + d.right[idx + 1]! * frac;
-      let e = this.env.tick() * this.velocity * this.gain;
-      // Los fades se miden en la fuente, así que no cambian al transponer.
-      if (this.fadeInSrc > 0) {
-        const entered = this.reverse ? this.hi - this.pos : this.pos - this.lo;
-        if (entered < this.fadeInSrc) e *= entered / this.fadeInSrc;
-      }
-      if (this.fadeOutSrc > 0) {
-        const left = this.reverse ? this.pos - this.lo : this.hi - this.pos;
-        if (left < this.fadeOutSrc) e *= left < 0 ? 0 : left / this.fadeOutSrc;
-      }
-      e *= this.polarity;
-      outL[i]! += sl * e * gainL;
-      outR[i]! += srr * e * gainR;
-      this.pos += step;
+      this.pos = pos;
     }
     return this.env.active;
   }
@@ -1000,9 +1043,9 @@ export class VoxVoice extends DspVoice {
         const g = this.gains[b]!;
         for (let j = 0; j < m; j++) V_D[j]! += V_C[j]! * g;
       }
-      const env = this.env;
+      this.env.fill(V_C, 0, m);
       for (let j = 0; j < m; j++) {
-        const s = V_D[j]! * 0.22 * env.tick() * this.velocity;
+        const s = V_D[j]! * 0.22 * V_C[j]! * this.velocity;
         outL[start + j]! += s * gainL;
         outR[start + j]! += s * gainR;
       }
@@ -1083,27 +1126,53 @@ export class SlicerVoice extends DspVoice {
     const gainR = gains[1]!;
     const d = this.data;
     if (!d) return false;
-    const last = d.left.length - 1;
-    for (let i = from; i < to; i++) {
-      const idx = Math.floor(this.pos);
-      if (idx < 0 || idx > last) return false;
-      // La última muestra solo es legible en REVERSA: ahí es el ARRANQUE del
-      // último trozo (`stop - 1`), y con la guarda vieja (`idx >= last`) la voz
-      // moría antes de leer nada y el trozo no sonaba. En avance se mantiene la
-      // guarda de siempre: no hay muestra siguiente con la que interpolar.
-      const finalReverse = idx === last;
-      if (finalReverse && !this.reverse) return false;
-      // En reversa `end` es el principio del trozo: con `<=` se cortaba justo al
-      // llegar y nunca sonaba la primera muestra; con `<` sí suena.
-      if (this.reverse ? idx < this.end : idx >= this.end) return false;
-      const next = finalReverse ? last : idx + 1;
-      const frac = finalReverse ? 0 : this.pos - idx;
-      const sl = d.left[idx]! * (1 - frac) + d.left[next]! * frac;
-      const sr = d.right[idx]! * (1 - frac) + d.right[next]! * frac;
-      const e = this.env.tick() * this.velocity;
-      outL[i]! += sl * e * gainL;
-      outR[i]! += sr * e * gainR;
-      this.pos += this.reverse ? -this.rate : this.rate;
+    const left = d.left;
+    const right = d.right;
+    const last = left.length - 1;
+    const reverse = this.reverse;
+    const end = this.end;
+    const step = reverse ? -this.rate : this.rate;
+    // Por trozos, con la envolvente en `ADSR.fill` y la posición en una local:
+    // ver SamplerVoice. Medido con historia mezclada: 1,3 MB/s en este bucle.
+    // Ojo al salir: `pos` se guarda en línea y no pasándolo a un método. Un
+    // double de bucle que llega a una llamada no inlineada obliga a V8 a
+    // tenerlo empaquetado EN TODO EL BUCLE (2 MB/s medidos con un `stopAt(pos)`).
+    for (let base = from; base < to; base += V_CHUNK) {
+      const n = Math.min(V_CHUNK, to - base);
+      this.env.fill(V_A, 0, n);
+      let pos = this.pos;
+      for (let j = 0; j < n; j++) {
+        const i = base + j;
+        const idx = Math.floor(pos);
+        if (idx < 0 || idx > last) {
+          this.pos = pos;
+          return false;
+        }
+        // La última muestra solo es legible en REVERSA: ahí es el ARRANQUE del
+        // último trozo (`stop - 1`), y con la guarda vieja (`idx >= last`) la voz
+        // moría antes de leer nada y el trozo no sonaba. En avance se mantiene la
+        // guarda de siempre: no hay muestra siguiente con la que interpolar.
+        const finalReverse = idx === last;
+        if (finalReverse && !reverse) {
+          this.pos = pos;
+          return false;
+        }
+        // En reversa `end` es el principio del trozo: con `<=` se cortaba justo al
+        // llegar y nunca sonaba la primera muestra; con `<` sí suena.
+        if (reverse ? idx < end : idx >= end) {
+          this.pos = pos;
+          return false;
+        }
+        const next = finalReverse ? last : idx + 1;
+        const frac = finalReverse ? 0 : pos - idx;
+        const sl = left[idx]! * (1 - frac) + left[next]! * frac;
+        const sr = right[idx]! * (1 - frac) + right[next]! * frac;
+        const e = V_A[j]! * this.velocity;
+        outL[i]! += sl * e * gainL;
+        outR[i]! += sr * e * gainR;
+        pos += step;
+      }
+      this.pos = pos;
     }
     return this.env.active;
   }

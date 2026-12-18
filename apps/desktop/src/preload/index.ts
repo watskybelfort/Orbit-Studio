@@ -144,6 +144,11 @@ export interface OrbitApi {
      * main no tiene `localStorage`; sin esta llamada se queda en español.
      */
     setLocale(locale: 'es' | 'en'): Promise<void>;
+    /**
+     * Abre la carpeta de registros del main (`userData/logs`, 05-H15) en el
+     * explorador. Devuelve '' si fue bien o el error del sistema.
+     */
+    openLogs(): Promise<string>;
   };
   readonly window: {
     minimize(): Promise<void>;
@@ -251,6 +256,18 @@ export interface OrbitApi {
     openRecent(path: string): Promise<{ path: string; json: string } | null>;
     /** Olvida un reciente; sin ruta, vacía la lista. Devuelve la lista nueva. */
     forgetRecent(path?: string): Promise<string[]>;
+    /**
+     * El `.orbit` con el que se lanzó la app (doble clic en el Explorador), una
+     * sola vez; null si se abrió sin archivo. Ya está autorizado y en
+     * recientes: se abre con `openRecent(path)`.
+     */
+    takeLaunchPath(): Promise<string | null>;
+    /**
+     * Doble clic en un `.orbit` con Orbit ya abierto. La ruta ya está en
+     * recientes: se abre con `openRecent(path)`, pasando por la guardia de
+     * cambios sin guardar. Devuelve la función para dejar de escuchar.
+     */
+    onOpenRequest(cb: (path: string) => void): () => void;
   };
   /**
    * Gente con Orbit abierto en la misma red local, y los amigos guardados.
@@ -408,6 +425,7 @@ const api: OrbitApi = {
     },
     cancelSaveAndClose: () => ipcRenderer.invoke('app:save-and-close-cancelled'),
     setLocale: (locale) => ipcRenderer.invoke('app:set-locale', locale),
+    openLogs: () => ipcRenderer.invoke('app:open-logs'),
   },
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
@@ -486,6 +504,14 @@ const api: OrbitApi = {
     recent: () => ipcRenderer.invoke('project:recent'),
     openRecent: (path) => ipcRenderer.invoke('project:open-recent', path),
     forgetRecent: (path) => ipcRenderer.invoke('project:forget-recent', path),
+    takeLaunchPath: () => ipcRenderer.invoke('project:take-launch-path'),
+    onOpenRequest: (cb) => {
+      const listener = (_e: IpcRendererEvent, path: unknown) => {
+        if (typeof path === 'string') cb(path);
+      };
+      ipcRenderer.on('project:open-request', listener);
+      return () => ipcRenderer.removeListener('project:open-request', listener);
+    },
   },
   net: {
     state: () => ipcRenderer.invoke('net:state'),

@@ -12,6 +12,9 @@
   user-select: none;
   font-size: 12px;
   color: var(--text);
+  /* Ancho de la columna de cabeceras: lo pisa el TSX con el que eligió el
+     usuario (C-09); la esquina de la franja de secciones usa el mismo. */
+  --pl-head-w: 200px;
 
   --pl-ruler-bg: #1c1e23;
   --pl-ruler-text: #9a9da6;
@@ -35,16 +38,20 @@
   --pl-rec-label-bg: rgba(23, 25, 29, 0.92);
   /* Borde de una pila de tomas (las versiones de lo mismo). */
   --pl-take-stack: rgba(232, 233, 236, 0.35);
+  /* Opacidad del cuerpo de un clip (un número, no un color): en Claro, el
+     color del clip al 24 % sobre fila casi blanca apenas se veía (C-15). */
+  --pl-clip-fill-alpha: 0.24;
 }
 
 html[data-theme='light'] .playlist {
   --pl-ruler-bg: #eceef1;
   --pl-ruler-text: #5f6470;
   --pl-row: #f7f8fa;
-  --pl-bar-alt: rgba(0, 0, 0, 0.03);
-  --pl-row-line: #e2e4e9;
-  --pl-grid-bar: #c3c8d1;
-  --pl-grid-beat: #e0e3e8;
+  --pl-bar-alt: rgba(0, 0, 0, 0.035);
+  --pl-row-line: #d9dce2;
+  --pl-grid-bar: #abb1bc;
+  --pl-grid-beat: #d8dbe1;
+  --pl-clip-fill-alpha: 0.42;
   --pl-playhead: #c99a1e;
   --pl-clip-text: #14161a;
   --pl-ghost: rgba(23, 24, 28, 0.4);
@@ -75,6 +82,7 @@ html[data-theme='acrylic'] .playlist {
   --pl-rec-punch: rgba(240, 110, 110, 0.08);
   --pl-rec-label-bg: rgba(16, 17, 21, 0.85);
   --pl-take-stack: rgba(232, 233, 236, 0.4);
+  --pl-clip-fill-alpha: 0.24;
 }
 
 /* ── Toolbar ── */
@@ -191,7 +199,8 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-headers {
   flex: none;
-  width: 140px;
+  position: relative;
+  width: var(--pl-head-w);
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--border);
@@ -400,17 +409,26 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-led {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 15px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 4px;
   background: var(--surface-2);
   border: 1px solid var(--border);
+  /* «M» de silenciar (C-09): las tres bolitas iguales solo se distinguían por
+     el tooltip. Encendido = suena (el LED verde de FL); apagado = silenciada. */
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
 }
 
 .pl-led.on {
   background: var(--meter);
   border-color: var(--meter);
+  color: var(--meter-ink);
   box-shadow: 0 0 6px color-mix(in srgb, var(--meter) 60%, transparent);
 }
 
@@ -480,8 +498,11 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
   flex: 1;
   min-width: 0;
   height: 24px;
-  display: inline-flex;
-  align-items: center;
+  /* `block` y no `inline-flex`: dentro de un contenedor flex el texto es un
+     ítem anónimo y `text-overflow` no se aplica, así que el nombre se cortaba
+     a medio carácter («Meloc») en vez de acabar en «…» (C-09). */
+  display: block;
+  line-height: 24px;
   padding: 0 4px;
   background: transparent;
   border: none;
@@ -824,7 +845,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 /* ── Franja de secciones ──
    Fila propia entre la toolbar y la rejilla. El hueco de la izquierda mide lo
-   mismo que .pl-headers (140 px) para que el lienzo empiece exactamente donde
+   mismo que .pl-headers (--pl-head-w) para que el lienzo empiece exactamente donde
    empieza la rejilla: si no, la forma del tema quedaría desplazada respecto a
    los clips que describe. La altura la pone el TSX en línea. */
 
@@ -836,7 +857,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-sections-corner {
   flex: none;
-  width: 140px;
+  width: var(--pl-head-w);
   display: flex;
   align-items: center;
   padding: 0 8px;
@@ -888,13 +909,30 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
    canvas: usa los tokens globales, el mismo rojo que el ● del transporte. */
 .pl-arm {
   flex: none;
-  width: 12px;
-  height: 12px;
+  position: relative;
+  width: 14px;
+  height: 14px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: transparent;
   cursor: pointer;
+}
+
+/* El punto rojo de grabar, tenue en reposo: así se lee «rec» y no se confunde
+   con el LED de silenciar ni con el color de la pista (C-09). */
+.pl-arm::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--meter-clip);
+  opacity: 0.35;
+}
+
+.pl-arm.armada::after,
+.pl-arm.destino::after {
+  opacity: 1;
 }
 
 .pl-arm:hover {
@@ -933,4 +971,22 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Tirador del ancho de las cabeceras (C-09): el borde derecho de la columna. */
+.pl-headers-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pl-headers-resize:hover,
+.pl-headers-resize:focus-visible {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: none;
 }

@@ -142,7 +142,9 @@ describe('panel y registro de la ventana (código fuente real)', () => {
   it('el puente de Claude recibe el host del compositor', () => {
     const src = readSource('state/claude.ts');
     expect(src).toMatch(/import \{ composerHost \} from '\.\/composer'/);
-    expect(src).toMatch(/composerHost\(\),\s*claudeTuneHost,\s*\);/);
+    // Detrás pueden venir más hosts (el render en worker, v3.23): lo que se
+    // afirma es que el del compositor llega en su sitio, antes que el de afinar.
+    expect(src).toMatch(/composerHost\(\),\s*claudeTuneHost,/);
   });
 
   it('el puente de Claude recibe el host de afinar (tune_to_song)', () => {

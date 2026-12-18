@@ -1,6 +1,7 @@
 /** Estado de UI (no del proyecto): ventanas, selección, transporte visible. */
 
 import { create } from 'zustand';
+import { markPlaced } from './window-restore';
 
 export type WindowId =
   | 'channelRack'
@@ -113,6 +114,12 @@ const defaultWindows: Record<WindowId, WindowState> = {
   stems: { open: false, x: 340, y: 110, w: 460, h: 540, z: 1 },
 };
 
+/** Caja de fábrica de una ventana (el suelo del tamaño inicial, ver `window-placement`). */
+export function factoryWindowSize(id: WindowId): { w: number; h: number } {
+  const box = defaultWindows[id];
+  return { w: box.w, h: box.h };
+}
+
 /** Todos los editores, en runtime (para validar lo que venga de settings.json). */
 export const WINDOW_IDS = Object.keys(defaultWindows) as WindowId[];
 
@@ -210,8 +217,14 @@ export const useUiStore = create<UiState>((set) => ({
       };
     }),
   focusWindow: (id) => set((s) => raiseWindows(s.windows, id) ?? s),
-  moveWindow: (id, x, y) =>
-    set((s) => ({ windows: { ...s.windows, [id]: { ...s.windows[id], x, y } } })),
-  resizeWindow: (id, w, h) =>
-    set((s) => ({ windows: { ...s.windows, [id]: { ...s.windows[id], w, h } } })),
+  // Mover y redimensionar solo los hace el gesto del usuario: desde ahí su
+  // caja manda y la ventana ya no se recoloca sola al abrirse (C-02).
+  moveWindow: (id, x, y) => {
+    markPlaced(id);
+    set((s) => ({ windows: { ...s.windows, [id]: { ...s.windows[id], x, y } } }));
+  },
+  resizeWindow: (id, w, h) => {
+    markPlaced(id);
+    set((s) => ({ windows: { ...s.windows, [id]: { ...s.windows[id], w, h } } }));
+  },
 }));

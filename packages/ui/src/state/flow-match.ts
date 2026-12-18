@@ -42,16 +42,22 @@ import {
   DEFAULT_MATCH_ON_DROP,
   adoptCommand,
   adoptOfferText,
+  autoDropPlan,
   autoMatchCommand,
   decideOnDrop,
   loopDescription,
+  askMatchToast,
   matchIsNoop,
   matchToastText,
+  semitonesText,
+  tempoOnlyPlan,
   parseMatchOnDrop,
   planAdoptFromLoop,
   planAutoMatch,
   projectHasTempoMaterial,
+  type AutoMatchPlan,
   type MatchOnDrop,
+  type MatchScope,
 } from './auto-match';
 import { ACTION_TTL_MS, lastLocalUndo, toast, toastWithUndo, undoAction, type ToastAction } from './toasts';
 import { useUiStore } from './ui';
@@ -153,12 +159,38 @@ function sameSession(): () => boolean {
 // ── Cuadrar / adoptar ────────────────────────────────────────────────────────
 
 /** Despacha el cuadre de un clip ya analizado y avisa con Deshacer. */
-function dispatchMatch(target: ClipAudio, category: string | undefined, fromDrop: boolean): boolean {
+function dispatchMatch(
+  target: ClipAudio,
+  category: string | undefined,
+  fromDrop: boolean,
+  scope: MatchScope = 'all',
+): boolean {
   const clip = store.project.clips[target.clip.id];
   if (!clip || clip.kind !== 'audio') return false;
-  const plan = planAutoMatch(store.project, target.summary, 'auto', { name: target.name, category });
-  if (matchIsNoop(plan)) {
+  const full = planAutoMatch(store.project, target.summary, 'auto', { name: target.name, category });
+  let plan: AutoMatchPlan = full;
+  let heldSemitones = 0;
+  if (scope === 'tempo') plan = tempoOnlyPlan(full);
+  else if (scope === 'auto-drop') ({ apply: plan, heldSemitones } = autoDropPlan(full));
+  if (matchIsNoop(plan) && heldSemitones === 0) {
     toast({ text: tr(`«${target.name}» ya cuadra con el proyecto.`, `“${target.name}” already matches the project.`), kind: 'info' });
+    return false;
+  }
+  if (matchIsNoop(plan)) {
+    // Ya va a tempo y a nivel; solo quedaría transponer, y eso se pregunta.
+    toast({
+      text: tr(
+        `«${target.name}» ya va a tempo; para el tono del proyecto habría que transponerlo ${semitonesText(heldSemitones)}.`,
+        `“${target.name}” is already in time; to fit the project key it would need ${semitonesText(heldSemitones)}.`,
+      ),
+      kind: 'info',
+      ttlMs: ACTION_TTL_MS,
+      dedupeKey: `match:${clip.id}`,
+      action: {
+        label: tr(`Transponer ${semitonesText(heldSemitones)}`, `Transpose ${semitonesText(heldSemitones)}`),
+        run: () => void matchClipToProject(clip.id),
+      },
+    });
     return false;
   }
   store.dispatch(autoMatchCommand(plan, clip, store.project), {
@@ -186,6 +218,13 @@ function dispatchMatch(target: ClipAudio, category: string | undefined, fromDrop
       },
     });
   }
+  // Un beat entero no se transpone sin confirmación: el aviso lo ofrece.
+  if (heldSemitones !== 0) {
+    actions.push({
+      label: tr(`Transponer ${semitonesText(heldSemitones)}`, `Transpose ${semitonesText(heldSemitones)}`),
+      run: () => void matchClipToProject(clip.id),
+    });
+  }
   toast({ text, kind: 'success', dedupeKey: `match:${clip.id}`, ttlMs: ACTION_TTL_MS, actions });
   if (plan.suggestAdopt) {
     toast({
@@ -201,8 +240,11 @@ function dispatchMatch(target: ClipAudio, category: string | undefined, fromDrop
   return true;
 }
 
-/** «Cuadrar al proyecto»: tempo, tono, el 1 en la barra y la ganancia. Un undo. */
-export async function matchClipToProject(clipId: string): Promise<void> {
+/**
+ * «Cuadrar al proyecto»: tempo, tono, el 1 en la barra y la ganancia (o, con
+ * `scope: 'tempo'`, solo el tempo y el 1). Un undo.
+ */
+export async function matchClipToProject(clipId: string, scope: MatchScope = 'all'): Promise<void> {
   const current = sameSession();
   const target = await clipAudio(clipId);
   if (!current()) return;
@@ -210,7 +252,7 @@ export async function matchClipToProject(clipId: string): Promise<void> {
     toast({ text: tr(`No se pudo cuadrar: ${target}`, `Couldn’t match: ${target}`), kind: 'error' });
     return;
   }
-  dispatchMatch(target, undefined, false);
+  dispatchMatch(target, undefined, false, scope);
 }
 
 /**
@@ -291,19 +333,23 @@ export async function handlePlacedAudio(
   );
   switch (decision) {
     case 'match':
-      dispatchMatch({ ...target, name: item.entryName }, item.category, true);
+      dispatchMatch({ ...target, name: item.entryName }, item.category, true, 'auto-drop');
       return;
-    case 'ask':
+    case 'ask': {
+      // Pregunta diciendo QUÉ cambiaría (C-05): BPM, semitonos y dB.
+      const ask = askMatchToast(item.entryName, description, plan, project);
       toast({
-        text: description
-          ? tr(`«${item.entryName}»: ${description}. ¿Lo cuadro al proyecto?`, `“${item.entryName}”: ${description}. Match it to the project?`)
-          : tr(`¿Cuadro «${item.entryName}» al proyecto?`, `Match “${item.entryName}” to the project?`),
+        text: ask.text,
         kind: 'info',
         ttlMs: ACTION_TTL_MS,
         dedupeKey: `match:${item.clipId}`,
-        action: { label: tr('Cuadrar', 'Match'), run: () => void matchClipToProject(item.clipId) },
+        actions: ask.actions.map((a) => ({
+          label: a.label,
+          run: () => void matchClipToProject(item.clipId, a.scope),
+        })),
       });
       return;
+    }
     case 'offer-adopt':
       if (!options.announce) return;
       toast({

@@ -70,7 +70,7 @@
 
 .iw-snap-preview {
   position: fixed;
-  z-index: 400;
+  z-index: var(--z-snap-preview);
   pointer-events: none;
   border: 2px solid var(--accent);
   border-radius: var(--radius);

@@ -19,9 +19,9 @@ import {
   describePlan,
   extendProfile,
   extractTrackFeatures,
+  GENRE_PRESETS,
   loadManifest,
   parseProfile,
-  planToCommands,
   recomposePart,
   replacePartCommands,
   trackDisplayName,
@@ -40,7 +40,18 @@ import { decodeToMono } from './audio-analysis';
 import { readSampleBytes } from '../browser/sample-io';
 import { packEntries } from '../browser/pack-generator';
 import { pathOf } from '../browser/sound-actions';
-import { MAX_TRAIN_FILES, isAudioFileName, parseForm, rollSeed, type ComposerForm } from '../composer/composer-form';
+import {
+  MAX_TRAIN_FILES,
+  isAudioFileName,
+  missingPartsNote,
+  parseForm,
+  rollSeed,
+  type ComposerForm,
+  type PlacementChoice,
+  type ProjectContext,
+} from '../composer/composer-form';
+import { newArrangementName, placePlan, projectChanges } from '../composer/compose-placement';
+import { isProjectEmpty } from '../shell/start-flow';
 import type { ComposerWorkerRequest, ComposerWorkerResponse } from '../composer/composer-worker-protocol';
 
 const PROFILES_KEY = 'composerProfiles';
@@ -333,20 +344,47 @@ function registeredIn(commands: readonly Command[]): SampleRef[] {
 
 // ── Componer ─────────────────────────────────────────────────────────────────
 
-/** Compone y monta el beat en el proyecto (un paso de undo). */
-export function composeIntoProject(options: ComposeOptions): BeatPlan | null {
+/** Lo que el formulario necesita saber del proyecto abierto (tempo, tonalidad, si ya suena algo). */
+export function projectContext(): ProjectContext {
+  const p = store.project;
+  return { tempo: p.tempo, key: p.key, hasContent: !isProjectEmpty(p) };
+}
+
+/**
+ * Compone y monta el beat en el proyecto (un paso de undo): detrás de lo que
+ * hay, o en un arreglo nuevo si el proyecto ya tiene algo y se pidió así. La
+ * línea de estado dice lo que cambió del proyecto (tempo, tonalidad) y qué
+ * partes marcadas no salieron y por qué (crítico externo C-08).
+ */
+export function composeIntoProject(options: ComposeOptions, placement: PlacementChoice = 'append'): BeatPlan | null {
   try {
     const plan = composeBeat(options);
-    const { commands, applied, samples } = planToCommands(store.project, plan);
+    const project = store.project;
+    const before = { tempo: project.tempo, key: project.key };
+    const hasContent = !isProjectEmpty(project);
+    const { commands, applied, samples, arrangement } = placePlan(
+      project,
+      plan,
+      placement,
+      hasContent,
+      newArrangementName(project, GENRE_PRESETS[plan.genre].name),
+    );
     const label = tr(`Componer beat (${describePlan(plan).split(' · ')[0]})`, `Compose beat (${describePlan(plan).split(' · ')[0]})`);
     store.dispatch({ type: 'batch', label, commands }, { label });
     void loadSamplesIntoEngine(samples);
+    const after = store.project;
+    const extra = [
+      ...(arrangement ? [tr(`En el arreglo nuevo «${arrangement.name}».`, `In the new arrangement “${arrangement.name}”.`)] : []),
+      ...projectChanges(before, { tempo: after.tempo, key: after.key }),
+      missingPartsNote(options.roles ?? [], plan.parts.map((p) => p.role), plan.genre, options.variant ?? null),
+    ].filter((x): x is string => x !== null);
     useComposerStore.setState({
       last: { plan, applied, options },
-      status: tr(
-        `${describePlan(plan)} · semilla ${plan.seed}. Ctrl+Z lo deshace entero.`,
-        `${describePlan(plan)} · seed ${plan.seed}. Ctrl+Z undoes all of it.`,
-      ),
+      status:
+        tr(
+          `${describePlan(plan)} · semilla ${plan.seed}. Ctrl+Z lo deshace entero.`,
+          `${describePlan(plan)} · seed ${plan.seed}. Ctrl+Z undoes all of it.`,
+        ) + (extra.length > 0 ? ` ${extra.join(' ')}` : ''),
       error: null,
     });
     return plan;

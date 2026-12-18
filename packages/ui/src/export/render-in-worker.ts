@@ -20,6 +20,7 @@
 
 import { tr } from '@orbit/core';
 import type { CompiledProject, RenderResult, SampleData, StemBatchResult } from '@orbit/engine';
+import type { EncodeRequest } from './encode-formats';
 
 export interface WorkerRenderOpts {
   samples?: Map<string, SampleData>;
@@ -32,10 +33,12 @@ export interface WorkerRenderOpts {
 
 /**
  * Dueño de un worker. `export` y `bounce` son los dos que pueden correr a la
- * vez en la app; `default` queda para llamadas nuevas que no elijan carril
- * (no pierden el comportamiento de siempre y no comparten el de nadie).
+ * vez en la app; `claude` es el de los renders que pide Claude (y los packs):
+ * antes iban por `bounce` y un consolidar del usuario los cortaba, y por
+ * `default` los cancelaría cerrar Exportar. `default` queda para llamadas
+ * nuevas que no elijan carril (no comparten el de nadie).
  */
-export type RenderLane = 'export' | 'bounce' | 'default';
+export type RenderLane = 'export' | 'bounce' | 'claude' | 'default';
 
 interface Resp {
   id: number;
@@ -45,6 +48,8 @@ interface Resp {
   stems?: { idx: number; result: RenderResult }[];
   /** Pistas del lote que reventaron sin tirar la petición entera. Ver `renderStemsInWorker`. */
   failed?: { idx: number; error: string }[];
+  /** Petición `encode`: el archivo codificado. */
+  bytes?: Uint8Array;
 }
 
 /**
@@ -224,6 +229,18 @@ function request(
   });
 }
 
+/**
+ * Codifica un formato en el worker (04-H3). La mezcla se COPIA al worker (no
+ * se transfiere: el export la sigue usando para los demás formatos), y el
+ * archivo vuelve transferido. Cancelar el carril corta la codificación en el
+ * acto, igual que un render.
+ */
+export async function encodeInWorker(req: EncodeRequest, lane: RenderLane = 'default'): Promise<Uint8Array> {
+  const resp = await request({ kind: 'encode', req }, lane);
+  if (!resp.bytes) throw new Error(tr('El worker no devolvió el archivo codificado', 'The worker did not return the encoded file'));
+  return resp.bytes;
+}
+
 export async function renderProjectInWorker(
   compiled: CompiledProject,
   opts: WorkerRenderOpts,
@@ -252,8 +269,10 @@ export async function renderStemsInWorker(
   opts: WorkerRenderOpts,
   onProgress?: (index: number, total: number) => void,
   lane: RenderLane = 'default',
+  /** 'channel': los índices son canales del rack (`renderChannelStems`). */
+  by: 'track' | 'channel' = 'track',
 ): Promise<StemBatchResult> {
-  const resp = await request({ kind: 'stems', compiled, trackIndices, opts }, lane, onProgress);
+  const resp = await request({ kind: 'stems', compiled, trackIndices, opts, by }, lane, onProgress);
   const results = new Map<number, RenderResult>();
   for (const s of resp.stems ?? []) results.set(s.idx, s.result);
   const errors = new Map<number, string>();

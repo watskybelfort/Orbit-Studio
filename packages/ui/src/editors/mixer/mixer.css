@@ -44,6 +44,7 @@
 }
 
 .strip.master {
+  width: 96px;
   background: var(--surface-2);
 }
 
@@ -129,7 +130,60 @@
 .strip-fader-row {
   display: flex;
   align-items: stretch;
-  gap: 5px;
+  gap: 4px;
+}
+
+/* Marcas del fader (C-10): rótulos en dB al lado del carril, a la altura a la
+   que el pulgar marca ese valor. Texto de la app, no mono. */
+.fader-scale {
+  position: relative;
+  width: 14px;
+}
+
+.fader-tick,
+.master-meter-tick {
+  position: absolute;
+  left: 0;
+  font-size: 8px;
+  line-height: 1;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+
+.fader-tick::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 1px;
+  margin-right: 1px;
+  vertical-align: middle;
+  background: var(--text-dim);
+}
+
+.fader-tick.unity {
+  color: var(--text);
+}
+
+/* Medidor del master en dB con su escala (C-10). */
+.master-meter {
+  display: flex;
+  gap: 2px;
+}
+
+.master-meter-scale {
+  position: relative;
+  width: 16px;
+}
+
+.master-meter-tick {
+  left: auto;
+  right: 0;
+}
+
+.master-meter-bar {
+  width: 8px;
 }
 
 .strip-db {
@@ -139,7 +193,11 @@
   line-height: 1;
 }
 
-/* LUFS integrado del master, en vivo (solo en el strip índice 0). */
+/* LUFS del master, en vivo (solo en el strip índice 0): integrado (I) y corto
+   plazo (C). El verde es solo para una medida EN VIVO dentro de -14; en
+   silencio es «—» y parado o en pausa va en gris (C-10). Los tonos cuelgan de
+   .strip-lufs para ganarle a la regla de la capa suave (native.css), que
+   pinta .strip-lufs-val siempre con la tinta del medidor. */
 .strip-lufs {
   display: flex;
   flex-direction: column;
@@ -147,20 +205,39 @@
   line-height: 1.1;
 }
 
+.strip-lufs-row {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.strip-lufs-key {
+  font-size: 8px;
+  color: var(--text-dim);
+}
+
 .strip-lufs-val {
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--meter);
 }
 
-.strip-lufs-val.hot {
-  color: var(--meter-hot);
+.strip-lufs-val.small {
+  font-size: 10px;
+  font-weight: 600;
 }
 
-.strip-lufs.stale .strip-lufs-val {
+.strip-lufs .strip-lufs-val.tone-ok {
+  color: var(--meter-ink);
+}
+
+.strip-lufs .strip-lufs-val.tone-hot {
+  color: var(--meter-hot-ink);
+}
+
+.strip-lufs .strip-lufs-val.tone-idle,
+.strip-lufs .strip-lufs-val.tone-none {
   color: var(--text-dim);
-  opacity: 0.7;
 }
 
 .strip-lufs-label {

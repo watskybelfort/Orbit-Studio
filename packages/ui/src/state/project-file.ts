@@ -16,6 +16,7 @@ import {
   tr,
 } from '@orbit/core';
 import { saveVersionSnapshot } from './versions';
+import { localizedDefaultName } from '../i18n/default-names';
 import { create } from 'zustand';
 import { rehydrateSamples } from '../browser/sound-actions';
 import { engine, setActivePattern, store } from './app';
@@ -48,11 +49,13 @@ export const useProjectFile = create<ProjectFileState>(() => ({
 }));
 
 /**
- * El título de la ventana. Con archivo abierto mandan su nombre y su carpeta:
- * antes ganaba `meta.title`, y abrir «cero estres.orbit» sobre la plantilla
- * seguía diciendo «Nuevo proyecto — Orbit Studio». Sin archivo, el título del
- * proyecto; si además vino del autoguardado, «(sin guardar)». El punto
- * delante dice que hay cambios sin guardar.
+ * El título de la ventana. Con archivo abierto manda su nombre: antes ganaba
+ * `meta.title`, y abrir «cero estres.orbit» sobre la plantilla seguía diciendo
+ * «Nuevo proyecto — Orbit Studio». La carpeta ya NO va: la ruta absoluta
+ * enseñaba la carpeta del usuario del sistema en cualquier captura o directo
+ * (crítico C-23). Sin archivo, el título del proyecto —el de fábrica, en el
+ * idioma de la interfaz (C-14)—; si además vino del autoguardado, «(sin
+ * guardar)». El punto delante dice que hay cambios sin guardar.
  */
 export function projectWindowTitle(opts: {
   title: string;
@@ -64,10 +67,9 @@ export function projectWindowTitle(opts: {
   if (opts.path) {
     const cut = Math.max(opts.path.lastIndexOf('/'), opts.path.lastIndexOf('\\'));
     const name = opts.path.slice(cut + 1).replace(/\.orbit$/i, '');
-    const folder = cut > 0 ? opts.path.slice(0, cut) : '';
-    return `${dot}${name}${folder ? ` (${folder})` : ''} — Orbit Studio`;
+    return `${dot}${name} — Orbit Studio`;
   }
-  const title = opts.title.trim() || tr('Sin título', 'Untitled');
+  const title = localizedDefaultName(opts.title.trim()) || tr('Sin título', 'Untitled');
   return `${dot}${title}${opts.recovered ? tr(' (sin guardar)', ' (unsaved)') : ''} — Orbit Studio`;
 }
 
@@ -352,7 +354,7 @@ export async function saveProject(saveAs = false): Promise<void> {
     // nombre del archivo abierto, no el título de la plantilla («Nuevo
     // proyecto»). Sin ruta (nuevo o recuperado del autoguardado) pregunta.
     const openPath = useProjectFile.getState().path;
-    const title = (openPath ? fileName(openPath).replace(/\.orbit$/i, '') : '') || store.project.meta.title || 'proyecto';
+    const title = (openPath ? fileName(openPath).replace(/\.orbit$/i, '') : '') || store.project.meta.title || tr('proyecto', 'project');
     // Se captura la versión JUNTO al JSON, antes del diálogo: lo que se marca
     // limpio es esta foto, no el estado de después (que un peer/Claude pudo
     // mover mientras el diálogo estaba abierto).

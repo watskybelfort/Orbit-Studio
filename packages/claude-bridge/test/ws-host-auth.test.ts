@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { startBridgeHost, type BridgeHost } from '../src/node/ws-host';
+import { BRIDGE_MAX_PAYLOAD, startBridgeHost, type BridgeHost } from '../src/node/ws-host';
 import { clearBridgeInfo } from '../src/node/bridge-auth';
 
 const PORT = 17855;
@@ -125,5 +125,71 @@ describe('startBridgeHost: sin token (uso embebido)', () => {
     await cerrado;
     expect(ws.readyState).toBe(WebSocket.CLOSED);
     expect(estados[estados.length - 1]).toBe(false);
+  });
+});
+
+describe('startBridgeHost: una tool a la vez en todo el host', () => {
+  it('dos clientes MCP no ejecutan en paralelo (auditoría 2026-12-17, hallazgo 3)', async () => {
+    let running = 0;
+    let maxRunning = 0;
+    host = startBridgeHost({
+      port: PORT,
+      token: TOKEN,
+      dispatch: async ({ tool }) => {
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        await new Promise((r) => setTimeout(r, 30));
+        running--;
+        return { text: `ok:${tool}` };
+      },
+    });
+    const a = await open();
+    const b = await open();
+    for (const ws of [a, b]) ws.send(JSON.stringify({ type: 'auth', token: TOKEN }));
+    const replies = Promise.all([nextMessage(a), nextMessage(b)]);
+    a.send(JSON.stringify({ id: '1', tool: 'generate_pack', args: {} }));
+    b.send(JSON.stringify({ id: '2', tool: 'generate_pack', args: {} }));
+    expect(await replies).toEqual([
+      { id: '1', result: { text: 'ok:generate_pack' } },
+      { id: '2', result: { text: 'ok:generate_pack' } },
+    ]);
+    expect(maxRunning).toBe(1);
+    a.close();
+    b.close();
+  });
+});
+
+describe('startBridgeHost: endurecido (auditoría 2026-12-17, hallazgo 16)', () => {
+  it('cierra un socket que no presenta el token a tiempo', async () => {
+    host = startBridgeHost({ port: PORT, token: TOKEN, authTimeoutMs: 50, dispatch: () => Promise.resolve({ text: 'x' }) });
+    const ws = await open();
+    expect(await closeCode(ws)).toBe(1008);
+  });
+
+  it('close() cierra también los sockets que aún no se autenticaron', async () => {
+    host = startBridgeHost({ port: PORT, token: TOKEN, dispatch: () => Promise.resolve({ text: 'x' }) });
+    const ws = await open();
+    const closed = closeCode(ws);
+    host.close();
+    await closed;
+    expect(ws.readyState).toBe(WebSocket.CLOSED);
+  });
+
+  it('rechaza mensajes más grandes que el tope sin llegar a parsearlos', async () => {
+    const calls: string[] = [];
+    host = startBridgeHost({ port: PORT, token: TOKEN, dispatch: ({ tool }) => { calls.push(tool); return Promise.resolve({ text: 'x' }); } });
+    const ws = await open();
+    const code = closeCode(ws);
+    ws.send('x'.repeat(BRIDGE_MAX_PAYLOAD + 1));
+    expect(await code).toBe(1009); // Message Too Big
+    expect(calls).toEqual([]);
+  });
+
+  it('un token de otra longitud no revienta la comparación en tiempo constante', async () => {
+    host = startBridgeHost({ port: PORT, token: TOKEN, dispatch: () => Promise.resolve({ text: 'x' }) });
+    const ws = await open();
+    const code = closeCode(ws);
+    ws.send(JSON.stringify({ type: 'auth', token: 'corto' }));
+    expect(await code).toBe(1008);
   });
 });

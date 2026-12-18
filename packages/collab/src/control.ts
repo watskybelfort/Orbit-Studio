@@ -44,7 +44,11 @@ export type ControlMessage =
   /** Productor → servidor: cambia el rol de otro. */
   | { type: 'setRole'; client: number; role: CollabRole }
   /** Servidor → el que se pasó: su comando no entró al log. */
-  | { type: 'denied'; reason: string; command?: string }
+  /**
+   * `reasonEn`: el mismo motivo en inglés (el servidor corre en Node, donde `tr`
+   * es siempre español). El cliente elige con `tr(reason, reasonEn)`.
+   */
+  | { type: 'denied'; reason: string; reasonEn?: string; command?: string }
   /**
    * Servidor → el que llama a la puerta: esta sala tiene contraseña. Con la
    * sal y las iteraciones el cliente deriva su clave, y con el nonce (de un
@@ -147,9 +151,13 @@ export function parseControl(json: string): ControlMessage | null {
       const reason = o['reason'];
       if (typeof reason !== 'string') return null;
       const command = o['command'];
-      return typeof command === 'string'
-        ? { type: 'denied', reason, command }
-        : { type: 'denied', reason };
+      const reasonEn = o['reasonEn'];
+      return {
+        type: 'denied',
+        reason,
+        ...(typeof reasonEn === 'string' ? { reasonEn } : null),
+        ...(typeof command === 'string' ? { command } : null),
+      };
     }
     case 'challenge': {
       const salt = o['salt'];

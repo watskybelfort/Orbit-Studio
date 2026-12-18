@@ -1,5 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, session, shell } from 'electron';
-import type { WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
+import type {
+  MenuItemConstructorOptions,
+  OpenDialogOptions,
+  OpenDialogReturnValue,
+  SaveDialogOptions,
+  SaveDialogReturnValue,
+  WebContents,
+} from 'electron';
 import { readFileSync } from 'node:fs';
 import {
   copyFile,
@@ -16,7 +23,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { networkInterfaces, release } from 'node:os';
+import { homedir, networkInterfaces, release } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { isLocale, parseVersionFile, setLocale, tr, versionFileName } from '@orbit/core';
 import { startBridgeHost, type BridgeHost } from '@orbit/claude-bridge/node/ws-host';
@@ -32,7 +39,7 @@ import {
   type MainWindowState,
   type SettledGate,
 } from './main-window-state';
-import { isBlockedIp, isRealPathWithin, pathWithin, realpathOrNearest } from './path-guard';
+import { isBlockedIp, isRealPathWithin, isWriteAllowedBy, realpathOrNearest, type WriteKind } from './path-guard';
 import {
   projectOpenDefaultPath,
   projectSaveDefaultPath,
@@ -42,6 +49,11 @@ import { writeFileAtomic, writeFileAtomicSync } from './atomic-write';
 import { createAutosaveExitGate } from './discard-on-exit';
 import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } from './claude-dispatch';
 import { registerAiIpc } from './ai/ai-host';
+import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
+import { createDialogLock } from './dialog-lock';
+import { orbitPathFromArgv } from './launch-args';
+import { createMainLog } from './main-log';
+import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
 import { SETTINGS_LOCKED, isAllowedServerHost, requiresNetworkConfirmation } from './settings-guard';
@@ -56,6 +68,10 @@ import {
   startDiscovery,
   stopDiscovery,
 } from './discovery';
+// Solo lo puro (direcciones de escucha, sin red ni Yjs) se importa al
+// arrancar. El servidor en sí —yjs, y-protocols, lib0 y ws— se carga con
+// `import()` la primera vez que alguien pulsa «Hospedar» (05-H6): antes iba
+// entero en el bundle del main y se parseaba en cada arranque para nada.
 import {
   HOST_ALL,
   HOST_LOCAL,
@@ -64,10 +80,9 @@ import {
   isOpenToNetwork,
   resolveHost,
   sortAddresses,
-  startServer,
   type HostAddress,
-  type ServerHandle,
-} from '@orbit/server';
+} from '../../../server/src/host';
+import type { ServerHandle } from '@orbit/server';
 
 type ThemeId = 'dark' | 'light' | 'acrylic';
 type Settings = Record<string, unknown>;
@@ -97,6 +112,29 @@ if (debugPort) {
  * sin pintar (rAF parado), así que minimizada no gasta en dibujar.
  */
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
+
+// ─── Registro persistente (05-H15) ───────────────────────────────────────────
+// userData/logs/main.log, rotado y sin la carpeta del usuario (ver
+// main-log.ts). Recoge los console.warn/error del main —que empaquetado no van
+// a ningún sitio—, las excepciones y promesas sin capturar y los procesos que
+// se caen. Con el manejador de `uncaughtException` puesto, Electron ya no saca
+// su caja nativa en inglés con el stack: queda en el registro.
+const mainLog = createMainLog({ dir: () => join(app.getPath('userData'), 'logs'), home: homedir() });
+for (const level of ['warn', 'error'] as const) {
+  const original = console[level].bind(console);
+  console[level] = (...args: unknown[]) => {
+    original(...args);
+    mainLog.write(level, ...args);
+  };
+}
+process.on('uncaughtException', (err) => mainLog.write('error', '[main] uncaughtException', err));
+process.on('unhandledRejection', (reason) => mainLog.write('error', '[main] unhandledRejection', reason));
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason !== 'clean-exit') {
+    mainLog.write('error', '[main] child-process-gone', details.type, details.reason, details.exitCode);
+  }
+});
+app.on('ready', () => mainLog.write('info', `[main] arranca Orbit ${app.getVersion()} (Electron ${process.versions.electron})`));
 
 const OPAQUE_BG = { dark: '#141518', light: '#f4f5f7' } as const;
 const TRANSPARENT_BG = '#00000000';
@@ -379,7 +417,7 @@ async function fetchGalleryText(url: string): Promise<string> {
     const response = await requestPinned(current, target, signal);
     // Los 3xx se siguen a mano para poder revalidar el host de cada salto.
     if (response.status >= 300 && response.status < 400) {
-      if (!response.location) throw new Error(`Redirección sin destino (${response.status})`);
+      if (!response.location) throw new Error(tr(`Redirección sin destino (${response.status})`, `Redirect without a destination (${response.status})`));
       current = new URL(response.location, current); // resuelve relativas
       continue;
     }
@@ -475,11 +513,20 @@ function adoptDetachedWindow(child: BrowserWindow, frameName: string): void {
   if (!id) return;
   detachedWindows.set(id, child);
   if (detachedOnTop(id, readSettings())) child.setAlwaysOnTop(true);
+  // Sin barra de menú: con frame nativo y `autoHideMenuBar`, Alt sacaba
+  // «File Edit View…» en inglés, y en un DAW Alt se pulsa a todas horas (05-H1).
+  child.removeMenu();
+  child.webContents.on('before-input-event', (event, input) => {
+    if (isDevToolsShortcut(input, !app.isPackaged)) {
+      event.preventDefault();
+      child.webContents.toggleDevTools();
+    }
+  });
 
   // Las mismas dos redes que la ventana principal. Las hijas heredan el preload
-  // con la API `orbit` y `sandbox: false`, así que una navegación a una página
-  // ajena AQUÍ le daría a esa página `file.write`, `settings` y compañía. Hoy
-  // no hay nada en el DOM de estas ventanas que navegue, pero la red no puede
+  // con la API `orbit` (en sandbox, pero con la API entera), así que una
+  // navegación a una página ajena AQUÍ le daría a esa página `file.write`,
+  // `settings` y compañía. Hoy no hay nada en el DOM de estas ventanas que navegue, pero la red no puede
   // estar puesta solo en una de las ventanas que comparten el mismo preload.
   child.webContents.setWindowOpenHandler((details) => {
     if (/^https?:\/\//i.test(details.url)) void shell.openExternal(details.url);
@@ -543,6 +590,14 @@ let unsavedChanges = false;
  * el aviso: el usuario ya decidió y está en el diálogo de guardar.
  */
 let closeRequestInFlight = false;
+/**
+ * El aviso «¿Guardar?» está en pantalla. Con la caja asíncrona el cierre no
+ * espera a la respuesta, así que una segunda X mientras sigue abierta tiene
+ * que ignorarse en vez de apilar otro aviso.
+ */
+let closePromptOpen = false;
+/** La app está saliendo: los renderers que se van no son caídas que avisar. */
+let appQuitting = false;
 
 /**
  * Compuerta «geometría asentada» de cada ventana principal, por su
@@ -607,8 +662,13 @@ function createWindow(): BrowserWindow {
     titleBarStyle: 'hidden',
     backgroundColor: OPAQUE_BG.dark,
     webPreferences: {
-      preload: join(__dirname, '../preload/index.mjs'),
-      sandbox: false,
+      // Preload en CJS y renderer en sandbox (05-H11): el preload solo habla
+      // por contextBridge/ipcRenderer, así que no necesita Node. Las hijas
+      // desacopladas heredan estas mismas preferencias.
+      preload: join(__dirname, '../preload/index.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
     },
   });
 
@@ -619,7 +679,7 @@ function createWindow(): BrowserWindow {
   // Ventanas desacopladas: el renderer hace window.open('') y porta el editor
   // ahí (mismo contexto JS). Frame nativo normal — mover/cerrar es del OS.
   // SOLO se permite about:blank/'' : las ventanas hijas heredan el preload con
-  // la API orbit y sandbox:false, así que abrir una URL externa aquí sería darle
+  // la API orbit, así que abrir una URL externa aquí sería darle
   // a esa página acceso a file.write, settings, etc. Los enlaces http(s) van al
   // navegador del sistema; el resto se deniega.
   win.webContents.setWindowOpenHandler((details) => {
@@ -676,6 +736,13 @@ function createWindow(): BrowserWindow {
     if (input.type === 'keyDown' && input.key === 'F11' && !input.alt && !input.control && !input.meta) {
       event.preventDefault();
       win.setFullScreen(!win.isFullScreen());
+      return;
+    }
+    // DevTools solo en desarrollo: sin el menú por defecto de Electron ya no
+    // hay Ctrl+Shift+I, y empaquetada no debe haberlo (05-H1).
+    if (isDevToolsShortcut(input, !app.isPackaged)) {
+      event.preventDefault();
+      win.webContents.toggleDevTools();
     }
   });
 
@@ -732,6 +799,117 @@ function createWindow(): BrowserWindow {
     closeRequestInFlight = false;
   });
 
+  /*
+   * Renderer caído o colgado (05-H2). Los botones de la ventana los pinta el
+   * DOM: sin renderer, la ventana queda vacía y sin forma de cerrarla salvo
+   * Alt+F4. Aquí el main saca su propia caja (asíncrona, como todas: ver
+   * 05-H3). Recargar vuelve a cargar la página, y el renderer ofrece al
+   * arrancar el autoguardado como siempre. La regla anti-bucle y los textos
+   * de los botones, en `renderer-recovery.ts`.
+   */
+  const crashGuard = createCrashLoopGuard();
+  let recoveryPromptOpen = false;
+  /** Caja de «no responde» abierta: si después se cae del todo, se cierra para dar paso a la de caída. */
+  let hangPrompt: AbortController | null = null;
+  /** La recarga de un renderer colgado lo mata a propósito: esa caída no se avisa. */
+  let expectingKill = false;
+  win.webContents.on('render-process-gone', (_event, details) => {
+    mainLog.write('error', '[renderer] render-process-gone', details.reason, details.exitCode);
+    if (expectingKill) {
+      expectingKill = false;
+      return;
+    }
+    if (hangPrompt) {
+      hangPrompt.abort();
+      hangPrompt = null;
+      recoveryPromptOpen = false;
+    }
+    if (win.isDestroyed() || recoveryPromptOpen || !needsCrashPrompt(details.reason, appQuitting)) return;
+    const offer = crashGuard.record();
+    const buttons =
+      offer === 'close-only'
+        ? [tr('Cerrar', 'Close')]
+        : [tr('Recargar', 'Reload'), tr('Cerrar', 'Close')];
+    recoveryPromptOpen = true;
+    void dialog
+      .showMessageBox(win, {
+        type: 'error',
+        buttons,
+        defaultId: 0,
+        cancelId: buttons.length - 1,
+        noLink: true,
+        title: 'Orbit Studio',
+        message: tr('Orbit Studio se ha cerrado inesperadamente.', 'Orbit Studio closed unexpectedly.'),
+        detail:
+          offer === 'close-only'
+            ? tr(
+                'Se ha caído varias veces seguidas. Ciérralo y vuelve a abrirlo: te ofrecerá recuperar el último autoguardado.',
+                'It crashed several times in a row. Close it and open it again: it will offer to recover the last autosave.',
+              )
+            : tr(
+                'Al recargar, Orbit te ofrecerá recuperar el último autoguardado.',
+                'After reloading, Orbit will offer to recover the last autosave.',
+              ),
+      })
+      .then(({ response }) => {
+        recoveryPromptOpen = false;
+        if (win.isDestroyed()) return;
+        if (offer === 'reload-or-close' && response === CRASH_BUTTONS.reload) win.webContents.reload();
+        else win.close();
+      });
+  });
+
+  win.on('unresponsive', () => {
+    mainLog.write('warn', '[renderer] unresponsive');
+    if (win.isDestroyed() || recoveryPromptOpen || appQuitting) return;
+    recoveryPromptOpen = true;
+    // Si el renderer vuelve en sí con la caja abierta, la caja se va sola.
+    const abort = new AbortController();
+    hangPrompt = abort;
+    const onResponsive = () => {
+      if (hangPrompt === abort) {
+        hangPrompt = null;
+        recoveryPromptOpen = false;
+      }
+      abort.abort();
+    };
+    win.once('responsive', onResponsive);
+    void dialog
+      .showMessageBox(win, {
+        type: 'warning',
+        buttons: [tr('Esperar', 'Wait'), tr('Recargar', 'Reload'), tr('Cerrar', 'Close')],
+        defaultId: HANG_BUTTONS.wait,
+        cancelId: HANG_BUTTONS.wait,
+        noLink: true,
+        signal: abort.signal,
+        title: 'Orbit Studio',
+        message: tr('Orbit Studio no responde.', 'Orbit Studio is not responding.'),
+        detail: tr(
+          'Puedes esperar a que termine, o recargar: al recargar, Orbit te ofrecerá recuperar el último autoguardado.',
+          'You can wait for it to finish, or reload: after reloading, Orbit will offer to recover the last autosave.',
+        ),
+      })
+      .then(({ response }) => {
+        win.removeListener('responsive', onResponsive);
+        if (abort.signal.aborted) return; // volvió en sí, o la caja de caída la sustituyó
+        hangPrompt = null;
+        recoveryPromptOpen = false;
+        if (win.isDestroyed()) return;
+        if (response === HANG_BUTTONS.reload) {
+          unsavedChanges = false;
+          closeRequestInFlight = false;
+          expectingKill = true;
+          // Un renderer colgado no atiende un reload: primero se mata.
+          win.webContents.forcefullyCrashRenderer();
+          win.webContents.reload();
+        } else if (response === HANG_BUTTONS.close) {
+          // destroy y no close: el aviso de «¿Guardar?» necesitaría al renderer
+          // colgado para guardar. El autoguardado sigue en disco.
+          win.destroy();
+        }
+      });
+  });
+
   win.on('close', (e) => {
     if (!unsavedChanges || win.isDestroyed()) return;
     // Renderer colgado/caído: no se puede guardar ni esperar respuesta.
@@ -743,7 +921,14 @@ function createWindow(): BrowserWindow {
     // podía encolar dos guardados. Ahora el cierre espera a que el renderer
     // termine o cancele (`app:save-and-close-cancelled`).
     if (closeRequestInFlight) return;
-    const choice = dialog.showMessageBoxSync(win, {
+    // El aviso ya está abierto: una segunda X no apila otro.
+    if (closePromptOpen) return;
+    // Caja ASÍNCRONA (05-H3): la síncrona paraba el bucle de eventos del main
+    // mientras el usuario decidía, y con él el servidor de colaboración y el
+    // host del puente de Claude, que corren en este mismo proceso. Los
+    // compañeros de la sala dejaban de recibir y las tool calls esperaban.
+    closePromptOpen = true;
+    void dialog.showMessageBox(win, {
       type: 'warning',
       buttons: [tr('Guardar y salir', 'Save and quit'), tr('Salir sin guardar', 'Quit without saving'), tr('Cancelar', 'Cancel')],
       defaultId: 0,
@@ -754,21 +939,24 @@ function createWindow(): BrowserWindow {
         'Si sales ahora se perderá lo que hayas hecho desde el último guardado.',
         'If you quit now, everything since the last save will be lost.',
       ),
+    }).then(({ response: choice }) => {
+      closePromptOpen = false;
+      if (win.isDestroyed()) return;
+      if (choice === 1) {
+        unsavedChanges = false;
+        closeRequestInFlight = false;
+        // Elegido a propósito: lo pendiente no se ofrece al volver a abrir, y el
+        // renderer no puede recrearlo en lo que tarda la ventana en irse.
+        autosaveExitGate.discard();
+        win.close();
+      } else if (choice === 0) {
+        // Se le pide al renderer que guarde y vuelva a cerrar. El flag queda
+        // puesto hasta que confirme limpio o cancele: no hay timeout que reabra
+        // el aviso mientras el usuario elige dónde guardar.
+        closeRequestInFlight = true;
+        win.webContents.send('app:save-and-close');
+      }
     });
-    if (choice === 1) {
-      unsavedChanges = false;
-      closeRequestInFlight = false;
-      // Elegido a propósito: lo pendiente no se ofrece al volver a abrir, y el
-      // renderer no puede recrearlo en lo que tarda la ventana en irse.
-      autosaveExitGate.discard();
-      win.close();
-    } else if (choice === 0) {
-      // Se le pide al renderer que guarde y vuelva a cerrar. El flag queda
-      // puesto hasta que confirme limpio o cancele: no hay timeout que reabra
-      // el aviso mientras el usuario elige dónde guardar.
-      closeRequestInFlight = true;
-      win.webContents.send('app:save-and-close');
-    }
   });
   win.on('closed', () => {
     closeRequestInFlight = false;
@@ -839,7 +1027,7 @@ function createWindow(): BrowserWindow {
 const claudeDispatch = createClaudeDispatcher({
   send: (msg) => {
     const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-    if (!win || win.webContents.isDestroyed()) throw new Error('Orbit Studio no tiene ninguna ventana abierta');
+    if (!win || win.webContents.isDestroyed()) throw new Error(tr('Orbit Studio no tiene ninguna ventana abierta', 'Orbit Studio has no open window'));
     win.webContents.send('claude:tool-call', msg);
   },
   newId: randomUUID,
@@ -909,7 +1097,7 @@ function dispatchClaudeTool(req: {
   args: unknown;
 }): Promise<{ text: string } | { error: string }> {
   if (!mainWindow || mainWindow.isDestroyed()) {
-    return Promise.resolve({ error: 'Orbit Studio no tiene ninguna ventana abierta' });
+    return Promise.resolve({ error: tr('Orbit Studio no tiene ninguna ventana abierta', 'Orbit Studio has no open window') });
   }
   return claudeDispatch.dispatch(req);
 }
@@ -936,23 +1124,115 @@ function startClaudeBridge(): void {
 
 const grantedWritePaths = new Set<string>();
 
-async function isWriteAllowed(target: string): Promise<boolean> {
+async function isWriteAllowed(target: string, kind: WriteKind): Promise<boolean> {
   if (grantedWritePaths.has(target)) return true;
   // 'userData' NO está: autosave, grabaciones y settings tienen sus propios
   // canales, y dejar file:write llegar ahí permitiría reescribir settings.json
-  // o plantar plugins. Las carpetas de usuario son para exports.
-  const roots = ['downloads', 'music', 'documents', 'desktop', 'temp'] as const;
-  const realTarget = await realpathOrNearest(target);
-  for (const root of roots) {
+  // o plantar plugins. Las carpetas de usuario son para exports. La regla
+  // (extensión por canal, hermanos de una ruta elegida), en `path-guard.ts`.
+  const names = ['downloads', 'music', 'documents', 'desktop', 'temp'] as const;
+  const roots: string[] = [];
+  for (const name of names) {
     try {
-      const dir = app.getPath(root);
-      const base = await realpath(dir).catch(() => resolvePath(dir));
-      if (pathWithin(realTarget, base)) return true;
+      const dir = app.getPath(name);
+      roots.push(await realpath(dir).catch(() => resolvePath(dir)));
     } catch {
       // ese path especial no existe en esta plataforma: se salta
     }
   }
-  return false;
+  return isWriteAllowedBy({
+    target,
+    realTarget: await realpathOrNearest(target),
+    kind,
+    granted: grantedWritePaths,
+    roots,
+  });
+}
+
+/** Cuántos proyectos recientes se recuerdan. */
+const RECENT_KEEP = 10;
+
+function readRecents(): string[] {
+  const raw = readSettings()['recentProjects'];
+  return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string') : [];
+}
+
+/**
+ * Sube una ruta al principio de los recientes.
+ *
+ * Solo se llama tras un diálogo aceptado (abrir o guardar como) o tras
+ * sobrescribir una ruta ya autorizada: la lista es, por construcción, un
+ * subconjunto de lo que el usuario ha elegido con sus propias manos.
+ *
+ * La comparación es sin distinguir mayúsculas porque en Windows
+ * `C:\Beats\x.orbit` y `c:\beats\X.ORBIT` son el MISMO archivo, y sin esto la
+ * lista se llenaba de duplicados del mismo proyecto.
+ */
+function rememberRecent(path: string): void {
+  const key = path.toLowerCase();
+  const next = [path, ...readRecents().filter((p) => p.toLowerCase() !== key)].slice(
+    0,
+    RECENT_KEEP,
+  );
+  writeSettings({ ...readSettings(), recentProjects: next });
+}
+
+
+// ─── Abrir un .orbit desde el Explorador (05-H13) ────────────────────────────
+// Doble clic en un `.orbit` (asociación del instalador) lanza la app con la
+// ruta en argv; si Orbit ya estaba abierto, llega por `second-instance`. El
+// main comprueba que sea un archivo `.orbit` que existe, lo autoriza como si
+// se hubiera elegido en «Abrir» (grantedWritePaths) y lo sube a recientes. El
+// renderer lo abre con `project:open-recent`, el mismo camino —con la misma
+// guardia de cambios sin guardar— que un reciente cualquiera.
+
+/** Ruta pendiente de abrir hasta que el renderer la recoja al arrancar. */
+let pendingLaunchPath: string | null = null;
+
+async function acceptLaunchPath(candidate: string | null): Promise<string | null> {
+  if (!candidate) return null;
+  const path = resolvePath(candidate);
+  const ok = await stat(path).then(
+    (s) => s.isFile(),
+    () => false,
+  );
+  if (!ok) {
+    console.warn('[launch] el .orbit del argumento no existe o no es un archivo');
+    return null;
+  }
+  grantedWritePaths.add(path);
+  rememberRecent(path);
+  rememberProjectDir(path);
+  return path;
+}
+
+// ─── Diálogos de archivo: uno a la vez (C-25) ────────────────────────────────
+// El porqué y la regla, en `dialog-lock.ts`. Todos los diálogos de archivo del
+// main pasan por aquí; el segundo que llega con otro abierto se resuelve como
+// cancelado, con el pitido y el foco que da Windows al tocar una ventana
+// bloqueada por un modal.
+
+const fileDialogLock = createDialogLock();
+
+function warnDialogBusy(win: BrowserWindow | null): void {
+  shell.beep();
+  if (win && !win.isDestroyed()) win.focus();
+}
+
+function showSaveDialogOnce(win: BrowserWindow | null, options: SaveDialogOptions): Promise<SaveDialogReturnValue> {
+  return fileDialogLock.run(
+    () => (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options)),
+    { canceled: true, filePath: '' },
+    () => warnDialogBusy(win),
+  );
+}
+
+function showOpenDialogOnce(win: BrowserWindow | null, options: OpenDialogOptions): Promise<OpenDialogReturnValue> {
+  return fileDialogLock.run(
+    () => (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)),
+    { canceled: true, filePaths: [] },
+    () => warnDialogBusy(win),
+  );
 }
 
 // ─── IPC ─────────────────────────────────────────────────────────────────────
@@ -1077,6 +1357,12 @@ function registerIpc(): void {
    * arrancar. Lo que no sea 'es' o 'en' se ignora (todo lo que entra por IPC se
    * valida) y el main sigue en el que tenía.
    */
+  /** Ajustes → Acerca de → «Abrir carpeta de registros» (05-H15). */
+  ipcMain.handle('app:open-logs', async () => {
+    await mkdir(mainLog.dir, { recursive: true });
+    return shell.openPath(mainLog.dir);
+  });
+
   ipcMain.handle('app:set-locale', (_event, locale: unknown) => {
     if (isLocale(locale)) setLocale(locale);
   });
@@ -1133,16 +1419,38 @@ function registerIpc(): void {
     return typeof raw === 'string' && raw.trim() !== '' ? raw : 'Orbit';
   }
 
-  startDiscovery(installId(), currentName(), {
-    onPeers: (list: Peer[]) => broadcastToRenderer('net:peers', list),
-    onInvite: (invite) => broadcastToRenderer('net:invite', invite),
+  /*
+   * El socket de descubrimiento (UDP 47900, en todas las interfaces) ya no se
+   * abre en el primer arranque (05-H20). En Windows, el primer `bind` de
+   * escucha de un ejecutable nuevo saca el diálogo del Firewall antes de que
+   * el usuario sepa qué es la colaboración, y si lo rechaza las invitaciones
+   * no llegan sin que nada lo explique. Se abre la primera vez que el panel
+   * de colaboración pregunta por la red (`net:state`, al montarse el panel),
+   * y desde ahí queda apuntado en `discoveryEnabled`: en los arranques
+   * siguientes escucha desde el principio, como antes, para que las
+   * invitaciones lleguen con el panel cerrado.
+   */
+  let discoveryStarted = false;
+  function ensureDiscovery(): void {
+    if (discoveryStarted) return;
+    discoveryStarted = true;
+    startDiscovery(installId(), currentName(), {
+      onPeers: (list: Peer[]) => broadcastToRenderer('net:peers', list),
+      onInvite: (invite) => broadcastToRenderer('net:invite', invite),
+    });
+    if (readSettings()['discoveryEnabled'] !== true) writeSettings({ ...readSettings(), discoveryEnabled: true });
+  }
+  if (readSettings()['discoveryEnabled'] === true) ensureDiscovery();
+
+  ipcMain.handle('net:state', () => {
+    ensureDiscovery();
+    return { ...discoveryState(), peers: knownPeers() };
   });
 
-  ipcMain.handle('net:state', () => ({ ...discoveryState(), peers: knownPeers() }));
-
-  ipcMain.handle('net:announce', (_event, on: unknown, name: unknown) =>
-    setAnnouncing(on === true, typeof name === 'string' ? name : currentName()),
-  );
+  ipcMain.handle('net:announce', (_event, on: unknown, name: unknown) => {
+    ensureDiscovery();
+    return setAnnouncing(on === true, typeof name === 'string' ? name : currentName());
+  });
 
   /**
    * Manda una invitación. La dirección se comprueba contra los vecinos vistos y
@@ -1180,7 +1488,7 @@ function registerIpc(): void {
     // Una IP de internet no es un amigo de la red local: el que se escriba a
     // mano tiene que ser alcanzable por aquí, o la invitación nunca saldría.
     if (!isLanAddress(f.address)) return readFriends();
-    const name = typeof f.name === 'string' && f.name.trim() !== '' ? f.name.trim() : 'Sin nombre';
+    const name = typeof f.name === 'string' && f.name.trim() !== '' ? f.name.trim() : tr('Sin nombre', 'Unnamed');
     const rest = readFriends().filter((x) => x.id !== f.id);
     return writeFriends([...rest, { id: f.id, name, address: f.address }]);
   });
@@ -1315,9 +1623,11 @@ function registerIpc(): void {
             "anyone who reaches the port and knows the code gets in. If you don't need it, stay on localhost.",
         ),
       };
-      const choice = win
-        ? dialog.showMessageBoxSync(win, options)
-        : dialog.showMessageBoxSync(options);
+      // Asíncrona (05-H3): con la síncrona, mientras el usuario lee el aviso
+      // el main entero —puente de Claude incluido— se quedaba parado.
+      const { response: choice } = win
+        ? await dialog.showMessageBox(win, options)
+        : await dialog.showMessageBox(options);
       if (choice !== 0) {
         return {
           running: false,
@@ -1329,6 +1639,7 @@ function registerIpc(): void {
       }
     }
     try {
+      const { startServer } = await import('@orbit/server');
       collabServer = await startServer({
         host: resolvedHost,
         roomsDir: join(app.getPath('userData'), 'collab-rooms'),
@@ -1381,9 +1692,7 @@ function registerIpc(): void {
         { name: tr('Todos los archivos', 'All files'), extensions: ['*'] },
       ],
     };
-    const result = win
-      ? await dialog.showSaveDialog(win, options)
-      : await dialog.showSaveDialog(options);
+    const result = await showSaveDialogOnce(win, options);
     if (result.canceled || !result.filePath) return null;
     const chosen = resolvePath(result.filePath);
     grantedWritePaths.add(chosen); // el usuario la eligió: queda autorizada
@@ -1400,9 +1709,14 @@ function registerIpc(): void {
     else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
     else throw new Error('file:write requiere datos Uint8Array o ArrayBuffer');
     const target = resolvePath(path);
-    if (!(await isWriteAllowed(target))) {
+    if (!(await isWriteAllowed(target, 'export'))) {
+      // Sin la ruta en el mensaje: sale en el aviso de un export fallido, y
+      // en una captura enseñaría la carpeta del usuario.
       throw new Error(
-        `Ruta no permitida: ${target}. Usa file:save-dialog o una carpeta de usuario (descargas, música, documentos...)`,
+        tr(
+          'No se puede escribir ahí. Elige la carpeta con «Exportar» o guarda en Música, Documentos o Descargas (formatos de audio y MIDI).',
+          "Can't write there. Pick the folder with “Export” or save to Music, Documents or Downloads (audio and MIDI formats).",
+        ),
       );
     }
     await mkdir(dirname(target), { recursive: true });
@@ -1411,33 +1725,15 @@ function registerIpc(): void {
 
   // ── Proyectos .orbit (diálogos + fs SOLO en el main) ───────────────────────
 
-  /** Cuántos proyectos recientes se recuerdan. */
-  const RECENT_KEEP = 10;
-
-  function readRecents(): string[] {
-    const raw = readSettings()['recentProjects'];
-    return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string') : [];
-  }
-
   /**
-   * Sube una ruta al principio de los recientes.
-   *
-   * Solo se llama tras un diálogo aceptado (abrir o guardar como) o tras
-   * sobrescribir una ruta ya autorizada: la lista es, por construcción, un
-   * subconjunto de lo que el usuario ha elegido con sus propias manos.
-   *
-   * La comparación es sin distinguir mayúsculas porque en Windows
-   * `C:\Beats\x.orbit` y `c:\beats\X.ORBIT` son el MISMO archivo, y sin esto la
-   * lista se llenaba de duplicados del mismo proyecto.
+   * El `.orbit` con el que se lanzó la app, una sola vez: el renderer lo pide
+   * al arrancar y lo abre por `project:open-recent` (ya está en recientes).
    */
-  function rememberRecent(path: string): void {
-    const key = path.toLowerCase();
-    const next = [path, ...readRecents().filter((p) => p.toLowerCase() !== key)].slice(
-      0,
-      RECENT_KEEP,
-    );
-    writeSettings({ ...readSettings(), recentProjects: next });
-  }
+  ipcMain.handle('project:take-launch-path', () => {
+    const path = pendingLaunchPath;
+    pendingLaunchPath = null;
+    return path;
+  });
 
   /** Los recientes con su nombre y si el archivo sigue estando. */
   ipcMain.handle('project:recent', async () => {
@@ -1504,9 +1800,7 @@ function registerIpc(): void {
       ],
       properties: ['openFile' as const],
     };
-    const result = win
-      ? await dialog.showOpenDialog(win, options)
-      : await dialog.showOpenDialog(options);
+    const result = await showOpenDialogOnce(win, options);
     const path = result.filePaths[0];
     if (result.canceled || !path) return null;
     const chosen = resolvePath(path);
@@ -1531,7 +1825,7 @@ function registerIpc(): void {
         // Una ruta suministrada por el renderer debe estar autorizada: elegida
         // antes por diálogo (project:save/open) o en una carpeta de usuario. Si
         // no, se rechaza para que no se pueda escribir a rutas arbitrarias.
-        if (!(await isWriteAllowed(target))) {
+        if (!(await isWriteAllowed(target, 'project'))) {
           throw new Error(tr(`Ruta no permitida: ${target}. Usa "Guardar como".`, `Path not allowed: ${target}. Use "Save as".`));
         }
       } else {
@@ -1546,9 +1840,7 @@ function registerIpc(): void {
           defaultPath: projectSaveDefaultPath(readSettings(), app.getPath('documents'), name),
           filters: [{ name: tr('Proyecto Orbit', 'Orbit project'), extensions: ['orbit'] }],
         };
-        const result = win
-          ? await dialog.showSaveDialog(win, options)
-          : await dialog.showSaveDialog(options);
+        const result = await showSaveDialogOnce(win, options);
         if (result.canceled || !result.filePath) return null;
         target = resolvePath(result.filePath);
         grantedWritePaths.add(target); // el usuario la eligió: queda autorizada
@@ -1637,9 +1929,7 @@ function registerIpc(): void {
       title: tr('Añadir carpeta de sonidos', 'Add sounds folder'),
       properties: ['openDirectory' as const],
     };
-    const result = win
-      ? await dialog.showOpenDialog(win, options)
-      : await dialog.showOpenDialog(options);
+    const result = await showOpenDialogOnce(win, options);
     const dir = result.filePaths[0];
     if (result.canceled || !dir) return null;
     const full = resolvePath(dir);
@@ -1676,7 +1966,7 @@ function registerIpc(): void {
     if (typeof dir !== 'string') throw new Error('folder:scan requiere la ruta de la carpeta');
     const base = resolvePath(dir);
     if (!userFolders().some((f) => resolvePath(f) === base)) {
-      throw new Error('Carpeta no registrada en userFolders');
+      throw new Error(tr('Esa carpeta no está entre tus carpetas de sonidos.', "That folder isn't one of your sound folders."));
     }
     const found: { file: string; name: string }[] = [];
     const walk = async (d: string, depth: number): Promise<void> => {
@@ -1715,7 +2005,7 @@ function registerIpc(): void {
         break;
       }
     }
-    if (!allowed) throw new Error('folder:read solo sirve archivos de tus carpetas registradas');
+    if (!allowed) throw new Error(tr('Ese archivo no está en tus carpetas de sonidos.', "That file isn't in your sound folders."));
     const buf = await readFile(target);
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
   });
@@ -1732,9 +2022,7 @@ function registerIpc(): void {
       ],
       properties: ['openFile' as const],
     };
-    const result = win
-      ? await dialog.showOpenDialog(win, options)
-      : await dialog.showOpenDialog(options);
+    const result = await showOpenDialogOnce(win, options);
     const path = result.filePaths[0];
     if (result.canceled || !path) return null;
     const buf = await readFile(path);
@@ -1883,7 +2171,7 @@ function registerIpc(): void {
 
   ipcMain.handle('plugins:write', async (_event, file: unknown, source: unknown) => {
     if (typeof file !== 'string' || !PLUGIN_FILE_RE.test(file)) {
-      throw new Error(`Nombre de plugin no válido: ${String(file)}`);
+      throw new Error(tr(`Nombre de plugin no válido: ${String(file)}`, `Invalid plugin name: ${String(file)}`));
     }
     if (typeof source !== 'string' || source.length === 0) {
       throw new Error('plugins:write requiere el código del plugin');
@@ -1897,7 +2185,7 @@ function registerIpc(): void {
 
   ipcMain.handle('plugins:remove', async (_event, file: unknown) => {
     if (typeof file !== 'string' || !PLUGIN_FILE_RE.test(file)) {
-      throw new Error(`Nombre de plugin no válido: ${String(file)}`);
+      throw new Error(tr(`Nombre de plugin no válido: ${String(file)}`, `Invalid plugin name: ${String(file)}`));
     }
     await rm(join(pluginsDir(), file), { force: true });
     return true;
@@ -1931,7 +2219,7 @@ function registerIpc(): void {
 
   function versionProjectDir(projectId: unknown): string {
     if (typeof projectId !== 'string' || !VERSION_ID_RE.test(projectId)) {
-      throw new Error(`Id de proyecto no válido: ${String(projectId)}`);
+      throw new Error(tr(`Id de proyecto no válido: ${String(projectId)}`, `Invalid project id: ${String(projectId)}`));
     }
     return versionsDir(projectId);
   }
@@ -1978,14 +2266,14 @@ function registerIpc(): void {
 
   ipcMain.handle('version:read', async (_event, projectId: unknown, file: unknown) => {
     if (typeof file !== 'string' || !parseVersionFile(file)) {
-      throw new Error(`Versión no válida: ${String(file)}`);
+      throw new Error(tr(`Versión no válida: ${String(file)}`, `Invalid version: ${String(file)}`));
     }
     return readFile(join(versionProjectDir(projectId), file), 'utf8');
   });
 
   ipcMain.handle('version:remove', async (_event, projectId: unknown, file: unknown) => {
     if (typeof file !== 'string' || !parseVersionFile(file)) {
-      throw new Error(`Versión no válida: ${String(file)}`);
+      throw new Error(tr(`Versión no válida: ${String(file)}`, `Invalid version: ${String(file)}`));
     }
     await rm(join(versionProjectDir(projectId), file), { force: true });
     return true;
@@ -2015,7 +2303,7 @@ function registerIpc(): void {
     const base = factoryDir();
     const target = resolvePath(base, file);
     if (!(await isRealPathWithin(target, base))) {
-      throw new Error(`Ruta fuera del pack: ${file}`);
+      throw new Error(tr(`Ruta fuera del pack: ${file}`, `Path outside the pack: ${file}`));
     }
     const bytes = await readFile(target);
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -2038,7 +2326,7 @@ function registerIpc(): void {
 
   function packDirOf(slug: unknown): string {
     if (typeof slug !== 'string' || !SLUG_RE.test(slug)) {
-      throw new Error(`Nombre de pack no válido: ${String(slug)}`);
+      throw new Error(tr(`Nombre de pack no válido: ${String(slug)}`, `Invalid pack name: ${String(slug)}`));
     }
     return join(packsDir(), slug);
   }
@@ -2056,7 +2344,7 @@ function registerIpc(): void {
     for (const raw of files as { path?: unknown; data?: unknown }[]) {
       const path = raw?.path;
       if (typeof path !== 'string' || !PACK_FILE_RE.test(path) || path.includes('..')) {
-        throw new Error(`Ruta de pack no válida: ${String(path)}`);
+        throw new Error(tr(`Ruta de pack no válida: ${String(path)}`, `Invalid pack path: ${String(path)}`));
       }
       const data = raw?.data;
       const bytes =
@@ -2065,7 +2353,7 @@ function registerIpc(): void {
           : data instanceof ArrayBuffer
             ? new Uint8Array(data)
             : null;
-      if (!bytes) throw new Error(`El archivo ${path} no trae bytes`);
+      if (!bytes) throw new Error(tr(`El archivo ${path} no trae bytes`, `The file ${path} has no bytes`));
       total += bytes.byteLength;
       if (total > PACK_MAX_BYTES) throw new Error(tr('El pack pasa del tope de 64 MB', 'The pack exceeds the 64 MB limit'));
       written.push({ path, bytes });
@@ -2109,7 +2397,7 @@ function registerIpc(): void {
     const base = packsDir();
     const target = resolvePath(base, file);
     if (!(await isRealPathWithin(target, base))) {
-      throw new Error(`Ruta fuera de los packs: ${file}`);
+      throw new Error(tr(`Ruta fuera de los packs: ${file}`, `Path outside the packs: ${file}`));
     }
     const bytes = await readFile(target);
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -2140,15 +2428,30 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv, workingDirectory) => {
     const win = mainWindow ?? BrowserWindow.getAllWindows()[0];
     if (win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
       win.focus();
     }
+    // Doble clic en un .orbit con Orbit ya abierto: la ruta viene en el argv
+    // de la segunda instancia, relativa a SU carpeta de trabajo.
+    void acceptLaunchPath(orbitPathFromArgv(argv, workingDirectory)).then((path) => {
+      if (!path) return;
+      const target = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+      if (target && !target.webContents.isLoading()) target.webContents.send('project:open-request', path);
+      else pendingLaunchPath = path; // aún arrancando: lo recogerá con take-launch-path
+    });
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    // Antes de crear la ventana: el renderer pide la ruta al arrancar.
+    pendingLaunchPath = await acceptLaunchPath(orbitPathFromArgv(process.argv, process.cwd()));
+    // Antes de crear ninguna ventana: sin esto Electron pone su menú por
+    // defecto, con Ctrl+R (recargar y perder lo no guardado) y Ctrl+Shift+I
+    // (DevTools) vivos también en la app instalada. Ver `app-menu.ts`.
+    const menu = appMenuTemplate(process.platform);
+    Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu as MenuItemConstructorOptions[]) : null);
     installCsp();
     installPermissionHandlers();
     registerIpc();
@@ -2175,4 +2478,7 @@ app.on('window-all-closed', () => {
 // El socket de descubrimiento se cierra al salir: dejarlo abierto mantendría el
 // puerto cogido y, en macOS (donde la app sigue viva sin ventanas), seguiría
 // anunciando a alguien que ya no está trabajando.
-app.on('before-quit', () => stopDiscovery());
+app.on('before-quit', () => {
+  appQuitting = true;
+  stopDiscovery();
+});

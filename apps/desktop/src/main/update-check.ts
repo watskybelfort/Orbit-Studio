@@ -65,6 +65,33 @@ export function parseLatestRelease(body: unknown): LatestRelease | null {
 }
 
 /**
+ * Lee el cuerpo por trozos y corta en cuanto pasa de `max` bytes (05-H22).
+ * Antes se miraba solo `content-length`: una respuesta chunked (sin esa
+ * cabecera) se acumulaba entera en `response.text()` antes de comprobar el
+ * tope. Devuelve null si se pasa; cancela el resto de la descarga.
+ */
+export async function readBodyCapped(
+  body: ReadableStream<Uint8Array> | null,
+  max: number,
+): Promise<string | null> {
+  if (!body) return '';
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
  * Trae la última release de GitHub. Falla EN SILENCIO ante cualquier cosa:
  * sin red, host caído, 403 por rate-limit, JSON raro — todo cae a `null`.
  */
@@ -82,8 +109,8 @@ export async function fetchLatestRelease(): Promise<LatestRelease | null> {
     if (!response.ok) return null;
     const declared = Number(response.headers.get('content-length') ?? '0');
     if (declared > MAX_BYTES) return null;
-    const text = await response.text();
-    if (text.length > MAX_BYTES) return null;
+    const text = await readBodyCapped(response.body, MAX_BYTES);
+    if (text === null) return null;
     return parseLatestRelease(JSON.parse(text) as unknown);
   } catch {
     return null;

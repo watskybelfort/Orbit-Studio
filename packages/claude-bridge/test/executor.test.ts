@@ -428,6 +428,16 @@ describe('set_keymap', () => {
     expect(keymap[keymap.length - 1]!.keyHigh).toBe(127);
   });
 
+  it('octaveOffset fuera de -4..4 o no entero es un error que habla de octaveOffset (hallazgo 11)', async () => {
+    const { store, executor } = setup();
+    await addChannel(executor, store, 'sampler', 'Piano');
+    withSamples(store, ['Piano_C3.wav', 'Piano_C4.wav']);
+    const args = { channelId: 'Piano', samples: ['Piano_C3.wav', 'Piano_C4.wav'] };
+    await expect(executor.execute('set_keymap', { ...args, octaveOffset: 12 })).rejects.toThrow(/octaveOffset.*fuera de rango/);
+    await expect(executor.execute('set_keymap', { ...args, octaveOffset: 1.5 })).rejects.toThrow(/octaveOffset debe ser un entero/);
+    await executor.execute('set_keymap', { ...args, octaveOffset: -1 });
+  });
+
   it('acepta las raíces a mano cuando el nombre no dice nada', async () => {
     const { store, executor } = setup();
     const id = await addChannel(executor, store, 'sampler', 'Kit');
@@ -644,32 +654,6 @@ describe('load_sample: los canales de Claude son deshacibles', () => {
     await executor.execute('undo', {});
     expect(store.project.channelOrder).toHaveLength(0);
   });
-
-  it('si el renderer aún no lee las opciones, el ruteo no se pierde', async () => {
-    // Red de seguridad: una librería que despacha sin mirar `mixerTrack`
-    // (implementación vieja) no puede dejar los canales en Master mientras la
-    // tool dice "en el mixer 2".
-    const store = new ProjectStore();
-    const executor = new ToolExecutor(store, undefined, undefined, undefined, {
-      list: async () => CATALOGO,
-      load: async (ids) =>
-        ids.map((id) => {
-          const c = { id: newId(), name: CATALOGO.find((s) => s.id === id)!.name };
-          store.dispatch({
-            type: 'addChannel',
-            channel: {
-              id: c.id, name: c.name, color: '#fff', kind: 'sampler', params: {},
-              volume: 1, pan: 0, mute: false, solo: false,
-              mixerTrack: 0, fx: [null, null, null, null],
-            },
-          });
-          return c;
-        }),
-    });
-    await executor.execute('load_sample', { sonidos: ['Kick Rumble 01'], mixerTrack: 2 });
-    const channelId = store.project.channelOrder[0]!;
-    expect(store.project.channels[channelId]!.mixerTrack).toBe(2);
-  });
 });
 
 describe('mensajes de error: dicen en qué nota y con qué rango', () => {
@@ -717,5 +701,223 @@ describe('mensajes de error: dicen en qué nota y con qué rango', () => {
     await expect(executor.execute('add_pattern', { length: 100_001 })).rejects.toThrow(
       /length debe ser > 0 y como máximo/,
     );
+  });
+});
+
+describe('transform_notes: tope de notas (auditoría 2026-12-17, hallazgo 2)', () => {
+  async function longNote(duration: number) {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration, key: 60 }] });
+    return { store, executor, patternId, channelId };
+  }
+
+  it('chop de una nota enorme a 1/32 se rechaza ANTES de trocear, diciendo cuántas saldrían', async () => {
+    const { store, executor, patternId, channelId } = await longNote(100000);
+    const before = store.project.patterns[patternId]!.notes[channelId]!;
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'chop', grid: 0.03125 }))
+      .rejects.toThrow(/chop dejaría 3200000 notas en el canal \(tope 4096\)/);
+    expect(store.project.patterns[patternId]!.notes[channelId]).toBe(before);
+  });
+
+  it('arpeggiate de una nota enorme también', async () => {
+    const { executor, patternId, channelId } = await longNote(100000);
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'arpeggiate', grid: 0.03125 }))
+      .rejects.toThrow(/arpeggiate dejaría \d+ notas/);
+  });
+
+  it('el modo acorde cuenta el acorde entero en cada paso', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Keys');
+    // 4 notas solapadas de 300 beats, 4 octavas, a 1/4: 1200 pasos × 16 = 19200.
+    await executor.execute('set_notes', {
+      patternId, channelId,
+      notes: [60, 64, 67, 71].map((key) => ({ start: 0, duration: 300, key })),
+    });
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'arpeggiate', mode: 'chord', octaves: 4, grid: 0.25 }))
+      .rejects.toThrow(/dejaría 19200 notas/);
+  });
+
+  it('dentro del tope sigue funcionando', async () => {
+    const { store, executor, patternId, channelId } = await longNote(4);
+    await executor.execute('transform_notes', { patternId, channelId, op: 'chop', grid: 0.25 });
+    expect(store.project.patterns[patternId]!.notes[channelId]).toHaveLength(16);
+  });
+
+  it('un canal que ya tiene más notas que el tope se puede humanizar', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'drums', 'Hats');
+    for (let k = 0; k < 2; k++) {
+      await executor.execute('set_notes', {
+        patternId, channelId,
+        notes: Array.from({ length: 3000 }, (_, i) => ({ start: (k * 3000 + i) * 0.25, duration: 0.25, key: 42 })),
+      });
+    }
+    await executor.execute('transform_notes', { patternId, channelId, op: 'humanize' });
+    expect(store.project.patterns[patternId]!.notes[channelId]).toHaveLength(6000);
+  });
+});
+
+describe('generate_pack: un reintento del mismo encargo no duplica el pack (hallazgo 5)', () => {
+  function slowGenerator() {
+    const calls: PackRequest[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async (request, opts) => {
+      calls.push(request);
+      await gate;
+      return { slug: 'beats-de-trap', name: 'Beats de trap', count: 2, dir: 'd', seconds: 120, added: opts.addChannels ? 2 : 0 };
+    });
+    return { executor, calls, release };
+  }
+
+  it('el reintento mientras el primero sigue en marcha espera a ese, no genera otro', async () => {
+    const { executor, calls, release } = slowGenerator();
+    const first = executor.execute('generate_pack', { family: 'beats', count: 2, addChannels: true });
+    const retry = executor.execute('generate_pack', { family: 'beats', count: 2, addChannels: true });
+    release();
+    expect((await first).text).toContain('generado');
+    expect((await retry).text).toMatch(/ya se generó hace un momento.*No se ha generado otra copia/s);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('el reintento después de terminar devuelve el mismo pack', async () => {
+    const { executor, calls, release } = slowGenerator();
+    release();
+    await executor.execute('generate_pack', { family: 'kicks', style: 'drill' });
+    const { text } = await executor.execute('generate_pack', { family: 'kicks', style: 'drill' });
+    expect(text).toContain('Beats de trap');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('otro encargo (otra semilla) sí genera', async () => {
+    const { executor, calls, release } = slowGenerator();
+    release();
+    await executor.execute('generate_pack', { family: 'kicks', seed: 1 });
+    await executor.execute('generate_pack', { family: 'kicks', seed: 2 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('un encargo que falló se puede reintentar', async () => {
+    let n = 0;
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async () => {
+      if (n++ === 0) throw new Error('disco lleno');
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    await expect(executor.execute('generate_pack', { family: 'hats' })).rejects.toThrow('disco lleno');
+    expect((await executor.execute('generate_pack', { family: 'hats' })).text).toContain('generado');
+  });
+});
+
+describe('generate_pack: tonalidad con bemol (hallazgo 7)', () => {
+  it('"Bb" llega al generador como "A#" en vez de «Tonalidad desconocida»', async () => {
+    const encargos: PackRequest[] = [];
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async (request) => {
+      encargos.push(request);
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    await executor.execute('generate_pack', { family: '808s', key: 'Bb' });
+    await executor.execute('generate_pack', { family: '808s', key: 'eb' });
+    expect(encargos.map((r) => r.key)).toEqual(['A#', 'D#']);
+    await expect(executor.execute('generate_pack', { family: '808s', key: 'H' })).rejects.toThrow(/con bemol/);
+  });
+});
+
+describe('add_channel: preset, sample y la ayuda de cada kind (hallazgo 8)', () => {
+  it('la descripción explica TODOS los kinds del registro', () => {
+    const desc = findTool('add_channel')!.description;
+    for (const kind of ['sub808', 'synth', 'supersaw', 'fm', 'drums', 'sampler', 'nova', 'prisma', 'vox', 'slicer']) {
+      expect(desc).toMatch(new RegExp(`${kind} \\(`));
+    }
+  });
+
+  it('nova y prisma cargan el preset pedido (por nombre o id) y el canal se llama como él', async () => {
+    const { store, executor } = setup();
+    await executor.execute('add_channel', { kind: 'prisma', preset: 'piano de vidrio' });
+    const prisma = store.project.channels[store.project.channelOrder.at(-1)!]!;
+    expect(prisma.prismaPreset).toBe('keys/piano-vidrio');
+    expect(prisma.name).toBe('Piano de Vidrio');
+    await executor.execute('add_channel', { kind: 'nova', preset: 'keys/ep-oscuro', name: 'Teclas' });
+    const nova = store.project.channels[store.project.channelOrder.at(-1)!]!;
+    expect(nova.novaPreset).toBe('keys/ep-oscuro');
+    expect(nova.name).toBe('Teclas');
+  });
+
+  it('un preset que no existe o un kind sin presets dan un error claro', async () => {
+    const { executor } = setup();
+    await expect(executor.execute('add_channel', { kind: 'nova', preset: 'no-existe' })).rejects.toThrow(/No hay ningún preset de Nova "no-existe"/);
+    await expect(executor.execute('add_channel', { kind: 'synth', preset: 'x' })).rejects.toThrow(/solo vale para nova y prisma/);
+  });
+
+  it('sampler y slicer reciben un sample del proyecto (al crear o con set_channel)', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'registerSample', sample: { id: 's1', name: 'Loop Soul', path: 'x.wav', hash: 'h', duration: 2 } });
+    await executor.execute('add_channel', { kind: 'slicer', sample: 'loop soul' });
+    const slicer = store.project.channels[store.project.channelOrder.at(-1)!]!;
+    expect(slicer.sampleId).toBe('s1');
+    const { text } = await executor.execute('add_channel', { kind: 'sampler', name: 'Vacío' });
+    expect(text).toMatch(/Aún no tiene audio/);
+    await executor.execute('set_channel', { channelId: 'Vacío', patch: { sample: 's1' } });
+    expect(store.project.channels[store.project.channelOrder.at(-1)!]!.sampleId).toBe('s1');
+    await expect(executor.execute('add_channel', { kind: 'slicer', sample: 'nada' })).rejects.toThrow(/load_sample/);
+    await expect(executor.execute('add_channel', { kind: 'synth', sample: 's1' })).rejects.toThrow(/solo vale para sampler y slicer/);
+  });
+});
+
+describe('el patrón crece en compases del compás del proyecto (hallazgo 12)', () => {
+  it('en 3/4, set_notes y set_steps alargan a múltiplos de 3 beats', async () => {
+    const { store, executor, patternId } = setup();
+    store.dispatch({ type: 'setTimeSig', timeSig: { num: 3, den: 4 } });
+    const channelId = await addChannel(executor, store, 'synth', 'Vals');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 4, duration: 1, key: 60 }] });
+    expect(store.project.patterns[patternId]!.length).toBe(6);
+    const drums = await addChannel(executor, store, 'drums', 'Kit');
+    await executor.execute('set_steps', { patternId, channelId: drums, steps: 'x'.repeat(28) }); // 7 beats
+    expect(store.project.patterns[patternId]!.length).toBe(9);
+  });
+});
+
+describe('set_automation y transform_notes transpose (hallazgos 13 y 14)', () => {
+  it('un punto más allá del final del clip es un error, no un punto que no suena', async () => {
+    const { store, executor } = setup();
+    const before = Object.keys(store.project.clips).length;
+    await expect(executor.execute('set_automation', {
+      trackIndex: 0, startBeat: 0, lengthBeats: 16,
+      targetJson: { kind: 'mixer', trackIndex: 0, param: 'volume' },
+      points: [{ time: 0, value: 0.5 }, { time: 40, value: 1 }],
+    })).rejects.toThrow(/1 punto\(s\) caen fuera del clip \(time 40 > lengthBeats 16\)/);
+    expect(Object.keys(store.project.clips)).toHaveLength(before);
+    await executor.execute('set_automation', {
+      trackIndex: 0, startBeat: 0, lengthBeats: 16,
+      targetJson: { kind: 'mixer', trackIndex: 0, param: 'volume' },
+      points: [{ time: 0, value: 0.5 }, { time: 16, value: 1 }],
+    });
+  });
+
+  it('transpose sin amount no sube una octava a escondidas', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 1, key: 60 }] });
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'transpose' })).rejects.toThrow(/transpose necesita amount/);
+    expect(store.project.patterns[patternId]!.notes[channelId]![0]!.key).toBe(60);
+    await executor.execute('transform_notes', { patternId, channelId, op: 'transpose', amount: -2 });
+    expect(store.project.patterns[patternId]!.notes[channelId]![0]!.key).toBe(58);
+  });
+});
+
+describe('generate_pack: los géneros del compositor valen como estilo (hallazgo 19)', () => {
+  it('reggaeton y neoperreo piden latin; rave, techno', async () => {
+    const encargos: PackRequest[] = [];
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async (request) => {
+      encargos.push(request);
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    // Semillas distintas: el mismo encargo repetido no se regenera (hallazgo 5).
+    for (const [seed, style] of ['reggaeton', 'neoperreo', 'rave', 'Techno'].entries()) {
+      await executor.execute('generate_pack', { family: 'kicks', style, seed });
+    }
+    expect(encargos.map((r) => r.style)).toEqual(['latin', 'latin', 'techno', 'techno']);
+    expect(findTool('generate_pack')!.description).toMatch(/reggaeton y neoperreo = latin, rave = techno/);
+    await expect(executor.execute('generate_pack', { family: 'kicks', style: 'cumbia' })).rejects.toThrow(/reggaeton = latin/);
   });
 });

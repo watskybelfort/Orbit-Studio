@@ -3,9 +3,9 @@
 // Este índice solo exporta lo browser-safe (tools + executor, para el
 // renderer). El lado Node (host WS para Electron main y relay MCP stdio) se
 // importa por subruta: '@orbit/claude-bridge/node/ws-host'.
-export const BRIDGE_VERSION = '0.1.0';
 
 export { TOOLS, findTool, type ToolDef, type ToolInputSchema } from './tools';
+export { createSerialQueue, type SerialQueue } from './tool-queue';
 export {
   ToolExecutor,
   type GeneratePackFn,
@@ -13,6 +13,8 @@ export {
   type LibraryFn,
   type LibrarySound,
   type SaveFileFn,
+  type BridgeRenderOptions,
+  type RenderFn,
   type RenderInputs,
   type ResolveRenderInputsFn,
 } from './executor';
@@ -33,6 +35,7 @@ export {
   adviseMix,
   formatAdvice,
   guessGenre,
+  resolveMixGenre,
 } from './mix-advisor';
 export {
   BEAT_FADER_DB,
@@ -52,7 +55,9 @@ export type {
   MixAdvice,
   MixContext,
   MixGenre,
+  MixGenreSource,
   MixIssue,
   MixIssueId,
+  ResolvedMixGenre,
   TrackSlots,
 } from './mix-advisor';

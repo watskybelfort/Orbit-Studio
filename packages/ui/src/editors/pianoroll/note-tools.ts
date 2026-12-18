@@ -55,3 +55,115 @@ export function transposePatches(
     .filter((n) => ids.has(n.id))
     .map((n) => ({ id: n.id, key: Math.min(maxKey, Math.max(0, n.key + semis)) }));
 }
+
+/**
+ * Las notas de un canal en un patrón, como un array NUEVO en cada llamada.
+ *
+ * Por qué una copia y no `pattern.notes[channelId]` tal cual: el núcleo muta
+ * ese array EN SITIO (`addNotes` hace push, `patchNotes` y el undo hacen
+ * `Object.assign` sobre cada nota), así que tras un comando hecho por otro —el
+ * Channel Rack, Ctrl+Z, Claude por MCP, un colaborador— la referencia es la
+ * misma de antes. El Piano Roll la usaba de dependencia de `draw` y
+ * `drawMini`: React veía la misma identidad, no volvía a dibujar, y en
+ * pantalla quedaba lo de antes mientras el hit-test ya tocaba lo nuevo.
+ *
+ * Copiar es O(n) por versión del proyecto (un patrón tiene decenas o cientos
+ * de notas), y hace que «cambió el proyecto» llegue a todo lo que depende de
+ * `notes` sin listar `project` a mano en cada hook.
+ */
+export function channelNotesSnapshot(
+  patternNotes: Readonly<Record<string, readonly Note[]>> | undefined,
+  channelId: string | null,
+): Note[] {
+  if (!patternNotes || !channelId) return [];
+  const list = patternNotes[channelId];
+  return list ? list.slice() : [];
+}
+
+/**
+ * Estirar varias notas a la vez: todas reciben el MISMO delta de duración que
+ * la nota agarrada (como en FL), no «acabar donde está el cursor».
+ *
+ * `grabbedEnd` es el fin original de la nota agarrada y `newEnd` el fin que el
+ * cursor (ya con snap) le pide. Ninguna baja de `minDuration`.
+ */
+export function resizeDurations(
+  orig: ReadonlyMap<string, Note>,
+  grabbedEnd: number,
+  newEnd: number,
+  minDuration: number,
+): Map<string, number> {
+  const delta = newEnd - grabbedEnd;
+  const out = new Map<string, number>();
+  for (const [id, n] of orig) out.set(id, Math.max(minDuration, n.duration + delta));
+  return out;
+}
+
+/**
+ * Mover la selección con las flechas (← →): un paso de rejilla en el tiempo.
+ * El grupo se frena en bloque contra el beat 0, igual que al arrastrar: si
+ * alguna nota no cabe, no se mueve ninguna (las posiciones relativas mandan).
+ */
+export function nudgeStartPatches(
+  notes: readonly Note[],
+  ids: ReadonlySet<string>,
+  deltaBeats: number,
+): NotePatch[] {
+  const sel = notes.filter((n) => ids.has(n.id));
+  if (sel.length === 0 || deltaBeats === 0) return [];
+  const minStart = Math.min(...sel.map((n) => n.start));
+  const d = Math.max(-minStart, deltaBeats);
+  if (d === 0) return [];
+  return sel.map((n) => ({ id: n.id, start: n.start + d }));
+}
+
+/**
+ * Transponer con las flechas (↑ ↓): como `transposePatches`, pero el grupo se
+ * frena en bloque en los bordes del teclado en vez de aplastar las notas
+ * extremas contra el borde (un acorde llevado arriba del todo seguiría siendo
+ * el mismo acorde, solo que no sube más).
+ */
+export function shiftKeyPatches(
+  notes: readonly Note[],
+  ids: ReadonlySet<string>,
+  semis: number,
+  maxKey: number,
+): NotePatch[] {
+  const sel = notes.filter((n) => ids.has(n.id));
+  if (sel.length === 0 || semis === 0) return [];
+  const lo = Math.min(...sel.map((n) => n.key));
+  const hi = Math.max(...sel.map((n) => n.key));
+  const d = Math.min(maxKey - hi, Math.max(-lo, semis));
+  if (d === 0) return [];
+  return sel.map((n) => ({ id: n.id, key: n.key + d }));
+}
+
+/**
+ * De qué nota sale el slide de `slide` (C-13: dibujar la rampa como FL).
+ *
+ * Es la misma regla que el motor (`kernel-core.ts`, `triggerRange`): el slide
+ * reusa la ÚLTIMA voz del canal que sigue sonando cuando él empieza. En el
+ * lienzo eso es la nota que empezó antes y aún no acabó (la más reciente; en
+ * empate, la última del array, que es la última voz que nació). Sin ninguna
+ * sonando, el motor dispara una voz nueva y no hay glide: `null`.
+ */
+export function slideSource(notes: readonly Note[], slide: Note): Note | null {
+  let best: Note | null = null;
+  for (const n of notes) {
+    if (n.id === slide.id) continue;
+    if (n.start >= slide.start - 1e-9) continue;
+    if (n.start + n.duration <= slide.start + 1e-9) continue;
+    if (!best || n.start >= best.start) best = n;
+  }
+  return best;
+}
+
+/**
+ * Cuánto dura a la vista el glide, en beats: el portamento del 808 es
+ * exponencial con constante `glideSec` (`voices.ts`), así que a 3 constantes
+ * ya recorrió el 95 % del salto. Acotado a la nota: el glide no sigue después.
+ */
+export function slideRampBeats(glideSec: number, tempo: number, noteDuration: number): number {
+  const beats = (3 * Math.max(0.001, glideSec) * Math.max(1, tempo)) / 60;
+  return Math.min(noteDuration, beats);
+}

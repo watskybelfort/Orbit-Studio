@@ -630,6 +630,29 @@ function buildChain(
 // ── API ──────────────────────────────────────────────────────────────────────
 
 /**
+ * El titular del consejo en un idioma concreto. `adviseMix` lo da en el de la
+ * interfaz (`headline`, lo pinta la acción de mezcla de la UI); `formatAdvice`
+ * —la respuesta de la tool, que va al modelo— lo pide en español, como el resto
+ * de su texto: antes salía el titular en inglés y lo demás en español.
+ */
+function headlineText(issues: readonly MixIssue[], genre: MixGenre, targetLufs: number, lang: 'es' | 'en'): string {
+  const graves = issues.filter((i) => i.severity === 'grave').length;
+  if (issues.length === 0) {
+    return lang === 'es'
+      ? `La mezcla está en su sitio para ${GENRE_LABELS[genre]} a ${targetLufs} LUFS.`
+      : `The mix is where it should be for ${GENRE_LABELS_EN[genre]} at ${targetLufs} LUFS.`;
+  }
+  if (graves > 0) {
+    return lang === 'es'
+      ? `${graves} cosa(s) que arreglar antes de dar el master por bueno.`
+      : `${graves} thing(s) to fix before calling the master done.`;
+  }
+  return lang === 'es'
+    ? `Nada grave: ${issues.length} ajuste(s) finos.`
+    : `Nothing serious: ${issues.length} fine adjustment(s).`;
+}
+
+/**
  * Diagnóstico + cadena propuesta a partir del análisis del motor.
  * Pura: mismo análisis y mismo contexto → mismo consejo.
  */
@@ -656,19 +679,10 @@ export function adviseMix(analysis: MixAnalysis, ctx: MixContext): MixAdvice {
 
   const { chain, gains } = buildChain(issues, analysis, ctx, warnings);
 
-  const graves = issues.filter((i) => i.severity === 'grave').length;
-  const headline =
-    issues.length === 0
-      ? tr(
-          `La mezcla está en su sitio para ${GENRE_LABELS[ctx.genre]} a ${ctx.targetLufs} LUFS.`,
-          `The mix is where it should be for ${GENRE_LABELS_EN[ctx.genre]} at ${ctx.targetLufs} LUFS.`,
-        )
-      : graves > 0
-        ? tr(
-            `${graves} cosa(s) que arreglar antes de dar el master por bueno.`,
-            `${graves} thing(s) to fix before calling the master done.`,
-          )
-        : tr(`Nada grave: ${issues.length} ajuste(s) finos.`, `Nothing serious: ${issues.length} fine adjustment(s).`);
+  const headline = tr(
+    headlineText(issues, ctx.genre, ctx.targetLufs, 'es'),
+    headlineText(issues, ctx.genre, ctx.targetLufs, 'en'),
+  );
 
   return {
     genre: ctx.genre,
@@ -696,11 +710,85 @@ export function guessGenre(bpm: number): MixGenre {
   return 'generico';
 }
 
-/** Texto del consejo en el formato compacto que usan las demás tools. */
+/** De dónde salió el criterio de género de `advise_mix`. */
+export type MixGenreSource = 'argumento' | 'beat' | 'tempo';
+
+export interface ResolvedMixGenre {
+  genre: MixGenre;
+  source: MixGenreSource;
+  /** Frase para la respuesta: de dónde sale el criterio y, si hace falta, por qué no otro. */
+  note: string;
+}
+
+/**
+ * Perfil de mezcla de cada género del compositor. Techno y rave todavía no
+ * tienen el suyo (sus rangos sanos son criterio de sonido y se fijan con el
+ * crítico de audio): mientras tanto, el genérico, nunca el de trap.
+ */
+const COMPOSER_TO_MIX: Record<string, MixGenre> = {
+  trap: 'trap',
+  reggaeton: 'reggaeton',
+  neoperreo: 'reggaeton',
+  boombap: 'boombap',
+  techno: 'generico',
+  rave: 'generico',
+};
+
+/**
+ * El criterio de género de `advise_mix` cuando no lo dice quien llama.
+ *
+ * `guessGenre` por tempo solo es fiable donde un tempo es de UN género: el
+ * boom bap del compositor va de 84 a 96 BPM, encima del dembow (84–100), y el
+ * techno (134) y el rave (156) caen donde el trap se cuenta a doble tiempo.
+ * Aplicar ahí reggaetón o trap a ciegas movía EQ y faders con el perfil de
+ * otro género (auditoría 2026-12-17). Así que, por orden:
+ * 1. el género del último beat que montó `compose_beat` en esta sesión;
+ * 2. el tempo, solo en las franjas sin ambigüedad (60–83 BPM);
+ * 3. si no, el criterio genérico, DICIÉNDOLO, para que el modelo pase `genre`.
+ *
+ * `guessGenre` se queda como está: lo usan la UI (cadena vocal al grabar,
+ * «Master a -14 LUFS») con otras reglas de desempate.
+ */
+export function resolveMixGenre(input: { composed?: string | null; bpm: number }): ResolvedMixGenre {
+  const composed = input.composed ?? null;
+  if (composed !== null && composed in COMPOSER_TO_MIX) {
+    const genre = COMPOSER_TO_MIX[composed]!;
+    const own = genre !== 'generico';
+    return {
+      genre,
+      source: 'beat',
+      note: own
+        ? `criterio ${GENRE_LABELS[genre]}, el del beat que montó compose_beat (${composed})`
+        : `${composed} todavía no tiene perfil de mezcla propio: criterio genérico (no el de trap). Pasa genre si quieres otro`,
+    };
+  }
+  const bpm = Math.round(input.bpm);
+  if (bpm >= 60 && bpm < 84) {
+    const genre = guessGenre(input.bpm);
+    return { genre, source: 'tempo', note: `criterio ${GENRE_LABELS[genre]}, deducido de los ${bpm} BPM` };
+  }
+  const why =
+    bpm >= 84 && bpm <= 100
+      ? `${bpm} BPM puede ser reggaetón o boom bap`
+      : bpm >= 130 && bpm <= 160
+        ? `${bpm} BPM puede ser trap a doble tiempo, techno o rave`
+        : `${bpm} BPM no apunta a ningún género con perfil`;
+  return {
+    genre: 'generico',
+    source: 'tempo',
+    note: `género sin determinar (${why}): criterio genérico. Pasa genre (trap, boombap, reggaeton) para afinar el consejo`,
+  };
+}
+
+/**
+ * Texto del consejo en el formato compacto que usan las demás tools. Todo en
+ * español, sea cual sea el idioma de la interfaz: es la respuesta al modelo.
+ */
 export function formatAdvice(advice: MixAdvice, analysis: MixAnalysis, what: string): string {
   const lines: string[] = [];
   lines.push(
-    `Consejo de mezcla (${what}, criterio ${GENRE_LABELS[advice.genre]}, objetivo ${advice.targetLufs} LUFS): ${advice.headline}`,
+    `Consejo de mezcla (${what}, criterio ${GENRE_LABELS[advice.genre]}, objetivo ${advice.targetLufs} LUFS): ` +
+      headlineText(advice.issues, advice.genre, advice.targetLufs, 'es'),
   );
   lines.push(
     `Medidas: LUFS ${round(analysis.lufsIntegrated)} (${dbText(advice.gainToTargetDb)} al objetivo) · ` +

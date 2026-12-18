@@ -2,7 +2,6 @@
 // sesión WebSocket (protocolo y-websocket a mano), presencia por awareness,
 // permisos por rol, chat de sala con notas ancladas al timeline y los BYTES de
 // los samples viajando por la sala (indexados por hash).
-export const COLLAB_VERSION = '0.1.0';
 
 export { CollabSession } from './session';
 export type { CollabSessionOptions, PeerActivity, PeerInfo, PeerView } from './session';
@@ -15,7 +14,6 @@ export {
   DEFAULT_ROLE,
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
-  canEdit,
   checkRole,
   isCollabRole,
   masterHasAutotune,
@@ -86,7 +84,16 @@ export {
 
 export { USER_COLORS, colorForName, pickDistinctColor } from './colors';
 
-export { ChatBinding, isChatMessage, chatProblem, MAX_CHAT_MESSAGES, MAX_CHAT_TEXT } from './chat';
+export {
+  ChatBinding,
+  isChatMessage,
+  chatProblem,
+  chatOversize,
+  MAX_CHAT_MESSAGES,
+  MAX_CHAT_TEXT,
+  MAX_CHAT_USER,
+  MAX_CHAT_FIELD,
+} from './chat';
 export type { ChatMessage, ChatOptions } from './chat';
 
 export {

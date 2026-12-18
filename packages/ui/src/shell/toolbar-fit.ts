@@ -1,0 +1,49 @@
+/**
+ * Cómo cabe la barra superior (menús + transporte) en el ancho que hay (C-18
+ * del crítico).
+ *
+ * A 1280×720 la barra se partía en tres filas (~210 px de los 720): los siete
+ * menús se llevaban la primera mitad de la fila y el transporte caía debajo.
+ * Ahora la barra se mide y elige:
+ *
+ * - `full`: los siete menús y el transporte en una fila (lo de siempre).
+ * - `compact`: los menús se recogen en un solo botón «≡» (sus menús salen como
+ *   submenús, con las mismas entradas y atajos) y el transporte sigue en la
+ *   misma fila. Es lo que hace cualquier app de escritorio estrecha.
+ * - `stacked`: ni así cabe el transporte; se apila debajo (la regla de antes,
+ *   que solo queda para anchos muy pequeños o escalas muy altas).
+ *
+ * Puro: recibe medidas en px de layout y devuelve el modo.
+ */
+
+export type ToolbarFit = 'full' | 'compact' | 'stacked';
+
+export interface ToolbarMeasure {
+  /** Ancho útil de la barra (sin su padding). */
+  inner: number;
+  /** Ancho de los siete menús desplegados. */
+  fullMenus: number;
+  /** Ancho del botón «≡» que los recoge. */
+  compactMenus: number;
+  /** Ancho natural del transporte (sus grupos y huecos, sin el espaciador). */
+  transport: number;
+  /** Hueco entre los menús y el transporte. */
+  gap: number;
+}
+
+export function toolbarFit(m: ToolbarMeasure): ToolbarFit {
+  if (m.inner >= m.fullMenus + m.gap + m.transport) return 'full';
+  if (m.inner >= m.compactMenus + m.gap + m.transport) return 'compact';
+  return 'stacked';
+}
+
+/**
+ * Ancho natural de una fila flex con `gap`: la suma de los hijos más los
+ * huecos entre ellos. Los grupos del transporte no encogen (`flex-shrink: 0`),
+ * así que su `offsetWidth` es su ancho natural aunque la fila esté partida.
+ */
+export function rowNaturalWidth(childWidths: readonly number[], gap: number): number {
+  const widths = childWidths.filter((w) => w > 0);
+  if (widths.length === 0) return 0;
+  return widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
+}

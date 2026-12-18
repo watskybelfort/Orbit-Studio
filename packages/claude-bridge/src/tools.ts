@@ -1,10 +1,11 @@
 /**
- * Definición de las tools MCP de Orbit Studio (v0.1).
+ * Definición de las tools MCP de Orbit Studio.
  *
  * Este archivo es DATOS puros (nombre + descripción + JSON Schema): lo consume
  * el servidor MCP stdio (node/mcp-stdio.ts) para anunciar las tools, y sirve
  * de contrato para el ToolExecutor del renderer. Sin dependencias de Node ni
- * del SDK — browser-safe.
+ * del SDK — browser-safe. La tabla de `docs/CLAUDE-INTEGRATION.md` tiene que
+ * nombrar las mismas (lo comprueba `test/tools-docs.test.ts`).
  *
  * Convenciones que las descripciones enseñan al modelo:
  * - Tiempos en beats (negra = 1). Un patrón de 4 beats = 1 compás de 4/4.
@@ -15,7 +16,14 @@
  *   aceptan el nombre exacto ("Patrón 1", "Orbit Sub").
  */
 
-import { EFFECT_PARAMS, INSTRUMENT_PARAMS, SCALES } from '@orbit/core';
+import {
+  EFFECT_PARAMS,
+  INSTRUMENT_PARAMS,
+  NOVA_PRESETS,
+  PRISMA_PRESETS,
+  SCALES,
+  type InstrumentKind,
+} from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_ROLES,
@@ -23,6 +31,7 @@ import {
   MAX_STRUCTURED_BEATS,
   PACK_FAMILIES,
   PACK_STYLES,
+  PACK_STYLE_ALIASES,
 } from '@orbit/sound-library';
 import { MAX_LEARN_SAMPLES as MAX_LEARN } from './composer-tools';
 
@@ -55,6 +64,29 @@ const effectParamsHelp = Object.entries(EFFECT_PARAMS)
 
 const EFFECT_KINDS = Object.keys(EFFECT_PARAMS).filter((k) => k !== 'plugin');
 const INSTRUMENT_KINDS = Object.keys(INSTRUMENT_PARAMS);
+
+/**
+ * Qué es cada instrumento, una línea por kind. Tipado con `InstrumentKind`: si
+ * core gana un instrumento, esto no compila hasta que se explique —antes la
+ * descripción de add_channel contaba 6 de 10 y Prisma, Nova, Vox y Slicer
+ * salían en el enum sin decir qué eran—.
+ */
+const INSTRUMENT_HELP: Record<InstrumentKind, string> = {
+  sub808: 'bajo 808 con glide y drive',
+  synth: 'sustractivo',
+  supersaw: 'pads/leads anchos',
+  fm: 'bells/keys FM',
+  drums: 'kit por drum map: kick=36 rim=37 snare=38 clap=39 hat=42 openhat=46 tom=45 conga=48 crash=49 shaker=70',
+  sampler: 'reproduce un sample del proyecto (`sample`) o un multisample (set_keymap)',
+  nova: `sinte de presets por capas (${NOVA_PRESETS.length} presets: \`preset\`)`,
+  prisma: `sinte de presets con perillas absolutas, el de la v3.22 (${PRISMA_PRESETS.length} presets: \`preset\`)`,
+  vox: 'sinte de voz por formantes (vocales A/E/I/O/U, aire, vibrato); no necesita audio',
+  slicer: 'trocea un sample del proyecto (`sample`) y toca un trozo por tecla',
+};
+
+const instrumentKindsHelp = (Object.keys(INSTRUMENT_HELP) as InstrumentKind[])
+  .map((kind) => `${kind} (${INSTRUMENT_HELP[kind]})`)
+  .join(', ');
 
 // ── Sub-esquemas reutilizados ────────────────────────────────────────────────
 
@@ -110,7 +142,7 @@ const paramsObjectSchema = (help: string) =>
     description: `Parámetros por clave (valores reales, se ajustan al rango válido). ${help}`,
   }) as const;
 
-// ── Tools v0.1 ───────────────────────────────────────────────────────────────
+// ── Tools ────────────────────────────────────────────────────────────────────
 
 /**
  * «Afinar al tema» por MCP. Llama al mismo módulo que el editor de audio
@@ -217,9 +249,10 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'add_channel',
     description:
-      'Crea un canal (instrumento) en el channel rack. kinds: sub808 (bajo 808 con glide y drive), ' +
-      'synth (sustractivo), supersaw (pads/leads anchos), fm (bells/keys FM), drums (kit por drum map: ' +
-      'kick=36 rim=37 snare=38 clap=39 hat=42 openhat=46 tom=45 conga=48 crash=49 shaker=70), sampler. ' +
+      `Crea un canal (instrumento) en el channel rack. kinds: ${instrumentKindsHelp}. ` +
+      '`preset` (solo nova/prisma): id o nombre del preset; sin él nace con el de por defecto. ' +
+      '`sample` (solo sampler/slicer): id o nombre de un sample YA registrado en el proyecto (los de ' +
+      'la librería se registran con load_sample). ' +
       `Parámetros opcionales por kind — ${instrumentParamsHelp}. Devuelve el id del canal creado.`,
     inputSchema: {
       type: 'object',
@@ -231,6 +264,8 @@ export const TOOLS: ToolDef[] = [
           minimum: 0,
           description: 'Pista de mixer destino (0 = Master, 1..N = inserts). Por defecto 0.',
         },
+        preset: { type: 'string', description: 'Solo nova/prisma: id ("keys/rhodes-calido") o nombre del preset.' },
+        sample: { type: 'string', description: 'Solo sampler/slicer: id o nombre de un sample del proyecto.' },
         params: paramsObjectSchema(''),
       },
       required: ['kind'],
@@ -240,7 +275,8 @@ export const TOOLS: ToolDef[] = [
     name: 'set_channel',
     description:
       'Ajusta un canal existente: nombre, volumen (lineal 0..2 con `volume` o en dB con `volumeDb`), ' +
-      'pan, mute, solo, pista de mixer y parámetros del instrumento (merge, no reemplaza los demás). ' +
+      'pan, mute, solo, pista de mixer, `sample` (sampler/slicer: un sample del proyecto) y parámetros ' +
+      'del instrumento (merge, no reemplaza los demás). ' +
       'Un solo paso de undo.',
     inputSchema: {
       type: 'object',
@@ -256,6 +292,7 @@ export const TOOLS: ToolDef[] = [
             mute: { type: 'boolean' },
             solo: { type: 'boolean' },
             mixerTrack: { type: 'integer', minimum: 0 },
+            sample: { type: 'string', description: 'Solo sampler/slicer: id o nombre de un sample del proyecto.' },
             params: paramsObjectSchema(instrumentParamsHelp),
           },
         },
@@ -514,7 +551,7 @@ export const TOOLS: ToolDef[] = [
       '{"kind":"channel","channelId":id,"param":clave} · {"kind":"channelMix","channelId":id,"param":"volume"|"pan"} · ' +
       '{"kind":"effect","trackIndex":N,"slotIndex":M,"param":clave} · {"kind":"transport","param":"tempo"}. ' +
       'Para ajustar el swing global usa set_swing; no admite curvas de automatización. ' +
-      'points: time en beats relativos al clip, value normalizado 0..1 (se desnormaliza al rango real ' +
+      'points: time en beats relativos al clip (0..lengthBeats; fuera del clip es un error), value normalizado 0..1 (se desnormaliza al rango real ' +
       'del parámetro), tension -1..1 (curvatura hacia el siguiente punto; 0 = lineal).',
     inputSchema: {
       type: 'object',
@@ -575,7 +612,10 @@ export const TOOLS: ToolDef[] = [
       'ACCIONABLE más una cadena de efectos concreta con valores reales. Dice qué banda sobra o ' +
       'falta (por la diferencia entre bandas, no por su valor absoluto), si hay problema de fase, y ' +
       'si el master pega o se queda corto para los -14 LUFS de streaming. Criterio de género: trap, ' +
-      'boombap, reggaeton o generico (por defecto se deduce del tempo). Detecta sola la pista de voz, ' +
+      'boombap, reggaeton o generico. Con "auto" (por defecto) usa el del último beat de compose_beat ' +
+      '(neo perreo = reggaeton; techno y rave aún no tienen perfil: genérico) y, si no hay, el tempo solo ' +
+      'donde no es ambiguo (60-83 BPM); en 84-100 o 130-160 BPM usa el genérico y lo dice: pásale genre. ' +
+      'La respuesta dice de dónde salió el criterio. Detecta sola la pista de voz, ' +
       'la del 808/sub y la del beat por su nombre; se pueden forzar con voiceTrack/lowTrack/beatTrack. ' +
       'Con apply=true aplica la cadena por el bus de comandos en UN solo paso de undo (inserta los ' +
       'efectos en slots libres, reajusta los que ya estén y mueve los faders propuestos); sin apply ' +
@@ -591,7 +631,7 @@ export const TOOLS: ToolDef[] = [
         genre: {
           type: 'string',
           enum: ['trap', 'boombap', 'reggaeton', 'generico', 'auto'],
-          description: 'Criterio de balance. "auto" (por defecto) lo deduce del tempo.',
+          description: 'Criterio de balance. "auto" (por defecto): el del último beat compuesto o, si el tempo no es ambiguo, el del tempo; si no, genérico.',
         },
         targetLufs: {
           type: 'number',
@@ -613,6 +653,29 @@ export const TOOLS: ToolDef[] = [
           type: 'integer',
           minimum: 1,
           description: 'Pista del 808/sub (si no, se busca por nombre).',
+        },
+      },
+    },
+  },
+  {
+    name: 'voice_over_beat',
+    description:
+      'La regla de la casa en un paso: la voz por encima del beat. En cada pista del beat pone un ' +
+      'compresor con sidechain desde la pista de la voz (ratio 2, ataque 5 ms, release 150 ms: agacha ' +
+      '2-3 dB mientras canta y nada en los huecos), un EQ que abre -2 dB en 2-4 kHz (donde se entiende ' +
+      'la voz) y baja su fader 1,5 dB. Es lo mismo que el botón «Voz por encima del beat» del mixer. ' +
+      'Detecta sola la voz (nombre «Voz», «Adlibs», «Coros», «Toma»…, un Autotune o un canal Vox) y las ' +
+      'pistas del beat (todo lo que suena por su insert y no es voz); se pueden forzar. Idempotente: una ' +
+      'pista que ya se agacha con la voz no se toca otra vez. Un paso de undo.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        voiceTrack: { type: 'integer', minimum: 1, description: 'Pista de mixer de la voz (si no, se detecta).' },
+        beatTracks: {
+          type: 'array',
+          items: { type: 'integer', minimum: 1 },
+          maxItems: 16,
+          description: 'Pistas de mixer del beat (si no, todas las que suenan y no son voz).',
         },
       },
     },
@@ -672,12 +735,15 @@ export const TOOLS: ToolDef[] = [
       'percs, 808s, impacts, risers, downlifters), hay loops (melodic-loops, drum-loops, ' +
       'bass-loops) y está `beats`, que son TEMAS ENTEROS con estructura (intro, subida, drop, ' +
       'vuelta y cierre encadenados, con batería, 808 y melodía sonando a la vez). `style` le da el ' +
-      'carácter (trap, drill, boombap, latin, house, techno, lofi; por defecto trap). `count` 1..' +
+      'carácter (trap, drill, boombap, latin, house, techno, lofi; por defecto trap; también valen los ' +
+      'géneros del compositor: reggaeton y neoperreo = latin, rave = techno). `count` 1..' +
       String(MAX_PACK_SOUNDS) +
       ' (por defecto 8): las variaciones recorren TODO el rango de la familia, de lo más oscuro a ' +
       'lo más brillante. OJO: `beats` tiene su propio tope de ' + String(MAX_STRUCTURED_BEATS) +
-      ' (por defecto 2), porque cada uno dura entre medio minuto y minuto y medio. `key` es la ' +
-      'nota raíz de los 808s ("C", "F", "A#"). `seed` cambia las variaciones sin cambiar nada más ' +
+      ' (por defecto 2), porque cada uno dura entre medio minuto y minuto y medio (y generarlo lleva ' +
+      'unos segundos por tema: si la llamada no responde a tiempo, repetirla IGUAL no duplica el pack, ' +
+      'devuelve el mismo). `key` es la ' +
+      'nota raíz de los 808s ("C", "F", "A#", "Bb"). `seed` cambia las variaciones sin cambiar nada más ' +
       '(mismo encargo + misma semilla = mismo pack, siempre). Con `addChannels` true, además mete ' +
       'cada sonido en un canal sampler del proyecto.',
     inputSchema: {
@@ -690,8 +756,8 @@ export const TOOLS: ToolDef[] = [
         },
         style: {
           type: 'string',
-          enum: [...PACK_STYLES],
-          description: 'Carácter del pack (por defecto "trap").',
+          enum: [...PACK_STYLES, ...Object.keys(PACK_STYLE_ALIASES).filter((k) => /^[a-z]+$/.test(k))],
+          description: 'Carácter del pack (por defecto "trap"). reggaeton/neoperreo = latin, rave = techno.',
         },
         count: {
           type: 'number',
@@ -700,7 +766,7 @@ export const TOOLS: ToolDef[] = [
           description: 'Cuántos sonidos (por defecto 8).',
         },
         name: { type: 'string', description: 'Nombre del pack (por defecto, familia + estilo).' },
-        key: { type: 'string', description: 'Nota raíz de los 808s ("C", "D#", "F"...).' },
+        key: { type: 'string', description: 'Nota raíz de los 808s ("C", "D#", "F", "Bb"...; con sostenido o bemol).' },
         seed: { type: 'number', description: 'Semilla de las variaciones.' },
         addChannels: {
           type: 'boolean',
@@ -888,7 +954,7 @@ export const TOOLS: ToolDef[] = [
       'Transforma las notas de un canal en un patrón, en un paso de undo. op: humanize (amount = ' +
       'timing en beats, velocity), strum (amount = beats, direction up/down), arpeggiate (grid, mode, ' +
       'octaves), chop (grid), chordify (intervals en semitonos, o scale+key para acordes en escala), ' +
-      'transpose (amount = semitonos), quantize (grid, amount = fuerza 0..1), velocity (amount = factor).',
+      'transpose (amount = semitonos, obligatorio), quantize (grid, amount = fuerza 0..1), velocity (amount = factor).',
     inputSchema: {
       type: 'object',
       properties: {

@@ -25,7 +25,7 @@
 }
 
 .rec-split__glyph {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
 }
 
@@ -35,12 +35,12 @@
   margin-left: -1px;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  font-size: 9px;
+  font-size: var(--text-2xs);
 }
 
 .rec-split__caption {
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
@@ -49,7 +49,7 @@
 }
 
 .rec-split__chip {
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }
 
 /* Con poco ancho, la línea de la próxima toma se queda en el tooltip. */
@@ -71,7 +71,7 @@
 
 .key-select__label {
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   letter-spacing: 0;
   white-space: nowrap;
@@ -80,7 +80,21 @@
 /* El TAP de siempre, ahora con su nombre en español: texto, no sigla. */
 .tbtn.tap-tempo {
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   letter-spacing: 0;
+}
+
+/* «Preparar la voz» (C-06): la toma sale de un botón explícito, al pie. */
+.vprep-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.vprep-record {
+  gap: 6px;
+  padding: 0 12px;
+  font-weight: 600;
 }

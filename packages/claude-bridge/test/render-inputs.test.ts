@@ -96,3 +96,21 @@ describe('bridge: mismas muestras y plugins que el render offline', () => {
     expect(JSON.stringify(store.project)).toBe(before);
   });
 });
+
+describe('bridge: el render se puede sacar del hilo de la UI', () => {
+  it.each(['render', 'analyze_mix', 'advise_mix'])('%s usa el render inyectado y da lo mismo que el directo', async (tool) => {
+    const { store, play } = scene('keymap');
+    const save = vi.fn(async (_name: string, _data: Uint8Array) => 'render.wav');
+    const renderFn = vi.fn(async (compiled: Parameters<typeof renderProject>[0], opts: Parameters<typeof renderProject>[1]) =>
+      renderProject(compiled, opts));
+    const tools = new ToolExecutor(store, save, undefined, undefined, undefined, async () => inputs(),
+      undefined, undefined, renderFn);
+    const direct = new ToolExecutor(store, save, undefined, undefined, undefined, async () => inputs());
+    const args = { mode: play.mode };
+    const viaWorker = (await tools.execute(tool, args)).text;
+    expect(renderFn).toHaveBeenCalledOnce();
+    // Solo pasa al render lo que el worker sabe clonar (nada de funciones).
+    expect(Object.keys(renderFn.mock.calls[0]![1]!).sort()).toEqual(['plugins', 'sampleRate', 'samples', 'tailSeconds']);
+    expect(viaWorker).toBe((await direct.execute(tool, args)).text);
+  });
+});

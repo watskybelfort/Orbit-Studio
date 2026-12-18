@@ -17,10 +17,21 @@ const alias = {
   '@orbit/server': r('../../apps/server/src/index.ts'),
 };
 
+// Minificado (auditoría 05-H4): electron-vite deja `minify: false` por defecto
+// también en el renderer, y el bundle entraba en el asar legible (4,3 MB el
+// renderer, 0,8 MB el main). Con esbuild: la mitad de tamaño y ~70 ms menos de
+// parseo en cada arranque. Ningún código depende del nombre de una función o
+// clase (`constructor.name`, `fn.name`: 0 usos fuera de los tests), así que no
+// hace falta `keepNames`. Que no cambia el sonido lo comprueba
+// `tools/qa/minify-bitexact.test.ts`: el render del golden minificado con
+// este mismo esbuild sale bit a bit igual que sin minificar.
+const minify = 'esbuild' as const;
+
 export default defineConfig({
   main: {
     resolve: { alias },
     build: {
+      minify,
       outDir: 'out/main',
       rollupOptions: {
         // El worker de IA es una entrada propia: corre en un worker_thread y
@@ -39,7 +50,15 @@ export default defineConfig({
     },
   },
   preload: {
-    build: { outDir: 'out/preload' },
+    build: {
+      outDir: 'out/preload',
+      // CJS y no ESM (05-H11): un preload ESM no puede correr en sandbox, y
+      // `sandbox: true` es lo que acota el daño de un renderer comprometido.
+      // El preload solo usa `contextBridge` e `ipcRenderer`, que el preload
+      // sandboxeado tiene. Como el paquete es "type": "module", la extensión
+      // `.cjs` es la que hace que se cargue como CommonJS.
+      rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } },
+    },
   },
   renderer: {
     root: 'src/renderer',
@@ -51,6 +70,7 @@ export default defineConfig({
     plugins: [react()],
     resolve: { alias },
     build: {
+      minify,
       outDir: 'out/renderer',
       rollupOptions: { input: r('src/renderer/index.html') },
     },

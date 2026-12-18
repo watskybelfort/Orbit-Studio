@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isBlockedIp, pathWithin } from '../src/main/path-guard';
+import { join } from 'node:path';
+import {
+  hasWritableExtension,
+  isBlockedIp,
+  isSiblingOfGranted,
+  isWriteAllowedBy,
+  pathWithin,
+  type WriteCheck,
+} from '../src/main/path-guard';
 
 describe('isBlockedIp — guarda anti-SSRF de gallery:fetch', () => {
   it('bloquea loopback, privadas y link-local (v4)', () => {
@@ -103,4 +111,46 @@ describe('pathWithin — prefijo de ruta contra escapes', () => {
       expect(pathWithin('c:\\beats\\KICK.wav', 'C:\\Beats')).toBe(true);
     });
   }
+});
+
+describe('isWriteAllowedBy — escrituras de file:write y project:save (05-H14)', () => {
+  const music = join('/', 'home', 'u', 'Musica');
+  const desktop = join('/', 'home', 'u', 'Escritorio');
+  const elsewhere = join('/', 'mnt', 'beats');
+  const check = (target: string, kind: WriteCheck['kind'], granted: string[] = []): boolean =>
+    isWriteAllowedBy({ target, realTarget: target, kind, granted: new Set(granted), roots: [music, desktop] });
+
+  it('en las carpetas de usuario solo valen las extensiones del canal', () => {
+    expect(check(join(music, 'beat.wav'), 'export')).toBe(true);
+    expect(check(join(music, 'beat.MP3'), 'export')).toBe(true);
+    expect(check(join(music, 'beat.mid'), 'export')).toBe(true);
+    expect(check(join(desktop, 'malo.bat'), 'export')).toBe(false);
+    expect(check(join(desktop, 'acceso.lnk'), 'export')).toBe(false);
+    expect(check(join(music, 'carta.docx'), 'export')).toBe(false);
+    expect(check(join(music, 'beat.orbit'), 'export')).toBe(false);
+    expect(check(join(music, 'beat.orbit'), 'project')).toBe(true);
+    expect(check(join(music, 'beat.wav'), 'project')).toBe(false);
+    expect(check(join(music, 'sin-extension'), 'export')).toBe(false);
+  });
+
+  it('la ruta exacta elegida por diálogo vale con cualquier extensión', () => {
+    const chosen = join(elsewhere, 'raro.dat');
+    expect(check(chosen, 'export', [chosen])).toBe(true);
+  });
+
+  it('fuera de las carpetas de usuario solo valen los hermanos de una ruta elegida', () => {
+    const chosen = join(elsewhere, 'tema.wav');
+    expect(check(join(elsewhere, 'tema.mp3'), 'export', [chosen])).toBe(true);
+    expect(check(join(elsewhere, 'tema-bajo.wav'), 'export', [chosen])).toBe(true);
+    expect(check(join(elsewhere, 'otro.wav'), 'export', [chosen])).toBe(false);
+    expect(check(join(elsewhere, 'tema.bat'), 'export', [chosen])).toBe(false);
+    expect(check(join(elsewhere, 'sub', 'tema.mp3'), 'export', [chosen])).toBe(false);
+    expect(check(join(elsewhere, 'tema.mp3'), 'export')).toBe(false);
+  });
+
+  it('hasWritableExtension e isSiblingOfGranted por separado', () => {
+    expect(hasWritableExtension('x.opus', 'export')).toBe(true);
+    expect(hasWritableExtension('.wav', 'export')).toBe(false);
+    expect(isSiblingOfGranted(join(elsewhere, 'temazo.wav'), [join(elsewhere, 'tema.wav')])).toBe(false);
+  });
 });

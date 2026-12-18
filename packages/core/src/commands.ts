@@ -688,6 +688,19 @@ export function applyCommand(project: Project, cmd: Command): Command {
   // quedan intactos y el prototipo global no se toca (ver `model/entity-id.ts`:
   // el pool sin prototipo es la segunda barrera, esta es la que lo dice).
   assertNoReservedIds(cmd, cmd.type);
+  return applyValidated(project, cmd);
+}
+
+/**
+ * El despacho de verdad, SIN validar: solo para un comando que ya pasó la
+ * puerta de `applyCommand`. La validación del lote baja en cascada por todos
+ * sus hijos (`commandProblem` y `assertNoReservedIds` recorren el árbol
+ * entero), así que el `batch` despacha sus hijos por aquí. Antes cada hijo se
+ * volvía a validar —y en un lote anidado a profundidad d, cada hoja d+1 veces—:
+ * unos 10 de los 37 ms de un lote de 64×256 parches (auditoría 2026-12-17,
+ * 01-H8).
+ */
+function applyValidated(project: Project, cmd: Command): Command {
   switch (cmd.type) {
     // Transport / proyecto
     case 'setTempo': {
@@ -1913,7 +1926,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
       const inverses: Command[] = [];
       try {
         for (const sub of cmd.commands) {
-          inverses.push(applyCommand(project, sub));
+          inverses.push(applyValidated(project, sub));
         }
       } catch (err) {
         // Rollback: un batch es todo-o-nada. Si un sub lanza (una entidad que

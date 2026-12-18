@@ -90,3 +90,48 @@ export function shouldHandleRecordKey(event: {
   }
   return true;
 }
+
+/**
+ * ¿Se reenvía a la ventana principal esta tecla de una ventana desacoplada?
+ * (H8 de la auditoría 2026-12-17)
+ *
+ * La desacoplada clona la tecla y la despacha sobre el `window` principal, y
+ * ahí el `target` del clon ya no es el control enfocado de la hija: con un
+ * botón o un `<select>` enfocado en el Mixer desacoplado, Espacio lo activaba
+ * Y además arrancaba la canción. Por eso la regla del Espacio se decide aquí,
+ * sobre el evento ORIGINAL (cuyo `target` sí es el control). Tampoco se
+ * reenvía nada mientras se escribe, y un `<select>` cuenta como escribir: las
+ * letras saltan a una opción.
+ */
+export function shouldForwardDetachedKey(event: {
+  code: string;
+  defaultPrevented: boolean;
+  repeat?: boolean;
+  target: unknown;
+}): boolean {
+  if (event.defaultPrevented) return false;
+  const node = event.target && typeof event.target === 'object' ? event.target as ShortcutNode : null;
+  const tag = node?.tagName?.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || node?.isContentEditable === true) return false;
+  if (event.code === 'Space') return shouldHandleTransportSpace({ ...event, repeat: false });
+  return true;
+}
+
+/**
+ * ¿Hay un diálogo modal delante? (H10 de la auditoría 2026-12-17)
+ *
+ * Con «¿Guardar los cambios?», «Acerca de», la guía o la pantalla de inicio
+ * abiertos —todos `<dialog>` con `showModal()`—, Ctrl+Z deshacía en el
+ * proyecto de detrás (cambiando lo que el diálogo iba a guardar), Ctrl+S
+ * lanzaba otro guardado y F5…F10 abrían ventanas detrás. `:modal` distingue
+ * un `showModal()` de un `show()`; si el motor no lo entiende, cualquier
+ * `<dialog open>` cuenta (mejor callar un atajo que actuar detrás).
+ */
+export function isModalOpen(doc: { querySelector(selector: string): unknown } | null | undefined): boolean {
+  if (!doc) return false;
+  try {
+    return doc.querySelector('dialog:modal') != null;
+  } catch {
+    return doc.querySelector('dialog[open]') != null;
+  }
+}

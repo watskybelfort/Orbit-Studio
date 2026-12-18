@@ -22,7 +22,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { parseProject, tr, trCount } from '@orbit/core';
 import {
-  CATEGORY_LABELS,
+  categoryLabel,
   loadManifest,
   PACK_FAMILIES,
   PACK_STYLES,
@@ -52,7 +52,7 @@ import {
   type ProjectFit,
 } from '../state/auto-match';
 import { loadMatchPrefs, setMatchOnDrop, useMatchPrefs } from '../state/flow-match';
-import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
+import { lastLocalUndo, toast, toastGrouped, toastWithUndo } from '../state/toasts';
 import { windowName } from '../shell/window-catalog';
 import { IconSearch } from '../icons';
 import { Knob } from '../widgets/Knob';
@@ -68,7 +68,7 @@ import {
 } from './selection';
 import { pendingAnalysis, queueAnalysis } from './analysis-queue';
 import { reasonOf } from './status';
-import { generatePack, onPacksChanged, packEntries } from './pack-generator';
+import { generatePack, notifyPacksChanged, onPacksChanged, packEntries } from './pack-generator';
 import {
   BPM_MAX,
   BPM_MIN,
@@ -432,7 +432,9 @@ export function Browser() {
   const removePack = async (slug: string, name: string) => {
     try {
       await window.orbit?.pack.remove(slug);
-      await refreshPacks();
+      // A todos los que leen packs (este Browser incluido, que se refresca
+      // con su `onPacksChanged`): el compositor y Claude dejan de ofrecerlo.
+      notifyPacksChanged();
       setStatus(tr(`Pack "${name}" borrado`, `Pack "${name}" deleted`));
     } catch (err) {
       setStatus(err instanceof Error ? err.message : tr('No se pudo borrar el pack', "Couldn't delete the pack"));
@@ -738,14 +740,21 @@ export function Browser() {
       await addSamplerChannel(entry);
       check();
       const added = lastLocalUndo(store);
-      toastWithUndo(
-        tr(
+      // C-20: varios dobles clics seguidos son UN aviso («4 sonidos añadidos
+      // al Channel Rack · Deshacer», y ese Deshacer quita los cuatro).
+      toastGrouped({
+        groupKey: 'rack-add',
+        text: tr(
           `«${entry.name}»: añadido al ${windowName('channelRack')}.`,
           `“${entry.name}”: added to the ${windowName('channelRack')}.`,
         ),
-        added,
-        `rack:${entry.id}`,
-        [
+        groupText: (count) =>
+          tr(
+            `${count} sonidos añadidos al ${windowName('channelRack')}.`,
+            `${count} sounds added to the ${windowName('channelRack')}.`,
+          ),
+        undo: added,
+        more: [
           {
             label: tr(`Llevar a la ${windowName('playlist')}`, `Move to the ${windowName('playlist')}`),
             // Llevar, no copiar: si el canal recién creado sigue siendo lo
@@ -756,7 +765,7 @@ export function Browser() {
             },
           },
         ],
-      );
+      });
     }, setStatus);
   };
 
@@ -933,10 +942,12 @@ export function Browser() {
             className="browser-cat-head"
             onClick={() => toggleCategory(category)}
             aria-expanded={!isClosed}
-            {...groupDrag(all, tr(`los ${CATEGORY_LABELS[category]}`, `the ${CATEGORY_LABELS[category]}`))}
+            /* 06-20: la categoría en el idioma de la interfaz, y sin artículo
+                pegado («the Instrumentos», «los Percusión latina»). */
+            {...groupDrag(all, tr(`todo «${categoryLabel(category)}»`, `all of “${categoryLabel(category)}”`))}
           >
             <span className="browser-caret">{isClosed ? '▸' : '▾'}</span>
-            <span className="browser-cat-name">{CATEGORY_LABELS[category]}</span>
+            <span className="browser-cat-name">{categoryLabel(category)}</span>
             <span className="browser-cat-count">{total}</span>
           </button>
           {!isClosed &&
@@ -1402,7 +1413,7 @@ export function Browser() {
               label={tr('Categoría', 'Category')}
               values={facets.categories}
               selected={filters.categories}
-              labelOf={(c) => CATEGORY_LABELS[c]}
+              labelOf={categoryLabel}
               onToggle={(c) => patchFilters({ categories: toggleIn(filters.categories, c) })}
             />
             <FilterChips

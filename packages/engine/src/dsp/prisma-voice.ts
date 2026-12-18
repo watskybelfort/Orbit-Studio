@@ -300,6 +300,8 @@ const NOISE_ARGS = new Float64Array(2);
 const F_SRC = new Float64Array(CHUNK);
 const F_TMP = new Float64Array(CHUNK);
 const F_ACC = new Float64Array(CHUNK);
+/** Corte que `filterPass` manda poner en cada muestra (NaN = no se toca). */
+const F_CUT = new Float64Array(CHUNK);
 
 // ── Osciladores ──────────────────────────────────────────────────────────────
 
@@ -1705,15 +1707,24 @@ export class PrismaVoice extends DspVoice {
     const sr = this.sr;
     const type = this.filterType;
     const base = this.cutoff * this.keytrackMul;
+    // Primero se decide, muestra a muestra, dónde se mueve el corte (F_CUT,
+    // NaN = no) y luego los dos filtros recorren el trozo con
+    // `processSetAt`, que hace `set` + `tick` en el mismo orden. Con
+    // `filtL.tick(x, type)` por muestra la muestra cruzaba la llamada de ida y
+    // de vuelta (empaquetada si el JIT no la inlineaba). L y R no comparten
+    // estado: pasar L entero y luego R da lo mismo que intercalarlos.
+    let lastCutoff = this.lastCutoff;
+    let lastSetShift = this.lastSetShift;
     for (let j = 0; j < len; j++) {
+      F_CUT[j] = Number.NaN;
       const shift = C_CUTOFF[j]! + this.filterEnv * C_MODENV[j]!;
       // Atajo exacto: si el desplazamiento apenas se movió desde el último
       // `set()`, el corte no puede haber salido de la guarda del 0,2 % de
       // abajo, y la cuenta (con su `Math.exp`) no cambiaría nada. Ver
       // `SHIFT_SAFE`. Los dos distintos de 0 porque `shift === 0` toma la
       // rama SIN `clamp`, y entre las dos ramas el corte puede saltar.
-      const d = shift - this.lastSetShift;
-      if (shift !== 0 && this.lastSetShift !== 0 && d < SHIFT_SAFE && d > -SHIFT_SAFE) {
+      const d = shift - lastSetShift;
+      if (shift !== 0 && lastSetShift !== 0 && d < SHIFT_SAFE && d > -SHIFT_SAFE) {
         // Sin `set()`: igual que cuando la guarda de abajo no salta.
       } else {
         const target =
@@ -1724,17 +1735,18 @@ export class PrismaVoice extends DspVoice {
         // la MISMA guarda que voices.ts y AutofilterUnit, y ahorra el
         // `Math.tan` de `set()`; el retraso del suavizado lo quita el
         // `'per-sample'` del filtro, no esto.
-        if (target > this.lastCutoff * 1.002 || target < this.lastCutoff * 0.998) {
-          this.lastCutoff = target;
-          this.lastSetShift = shift;
-          this.filtL.set(target, this.resonance, sr);
-          this.filtR.set(target, this.resonance, sr);
+        if (target > lastCutoff * 1.002 || target < lastCutoff * 0.998) {
+          lastCutoff = target;
+          lastSetShift = shift;
+          F_CUT[j] = target;
         }
       }
-      // 0 LP · 1 HP · 2 BP · 3 notch (el SVF hace el notch bien: x - k·BP).
-      SUM_L[j] = this.filtL.tick(SUM_L[j]!, type);
-      SUM_R[j] = this.filtR.tick(SUM_R[j]!, type);
     }
+    this.lastCutoff = lastCutoff;
+    this.lastSetShift = lastSetShift;
+    // 0 LP · 1 HP · 2 BP · 3 notch (el SVF hace el notch bien: x - k·BP).
+    this.filtL.processSetAt(SUM_L, F_CUT, 0, len, type, this.resonance, sr);
+    this.filtR.processSetAt(SUM_R, F_CUT, 0, len, type, this.resonance, sr);
   }
 
   /** Devuelve al pool las líneas de retardo prestadas. Idempotente. */

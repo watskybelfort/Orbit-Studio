@@ -7,12 +7,14 @@
  * todo saliera en Do sin que nada fallara.
  */
 
-import { SCALES } from '@orbit/core';
+import { SCALES, scaleLabel, tr, type ProjectKey } from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_ROLES,
   GENRE_PRESETS,
   genreVariants,
+  NOTE_LABELS,
+  ROLE_LABELS,
   type ComposeOptions,
   type ComposerGenre,
   type ComposerRole,
@@ -31,6 +33,13 @@ export function isAudioFileName(name: string): boolean {
 
 export type ShapeChoice = 'song' | 'loop';
 
+/**
+ * Dónde cae el beat cuando el proyecto ya tiene algo: detrás de lo que hay en
+ * el arreglo activo, o en un arreglo nuevo (crítico externo C-08: el arreglo
+ * se añadía junto al trabajo existente sin preguntar).
+ */
+export type PlacementChoice = 'append' | 'new-arrangement';
+
 export interface ComposerForm {
   genre: ComposerGenre;
   /** Variante del género, o `null` para la de siempre. */
@@ -48,6 +57,7 @@ export interface ComposerForm {
   influence: number;
   complexity: number;
   soundVariation: number;
+  placement: PlacementChoice;
 }
 
 export function defaultForm(seed: number): ComposerForm {
@@ -65,6 +75,7 @@ export function defaultForm(seed: number): ComposerForm {
     influence: 0.5,
     complexity: 0.5,
     soundVariation: 0.35,
+    placement: 'append',
   };
 }
 
@@ -92,6 +103,7 @@ export function toComposeOptions(
   form: ComposerForm,
   profiles: readonly StyleProfile[],
   reference: StyleProfile | null = null,
+  project: ProjectContext | null = null,
 ): ComposeOptions {
   const profile = reference ?? profiles.find((p) => p.id === form.profileId) ?? null;
   const opts: ComposeOptions = {
@@ -117,7 +129,136 @@ export function toComposeOptions(
     opts.profile = profile;
     opts.influence = form.influence;
   }
+  // «Auto» con un proyecto que ya suena: su tempo (si cabe en el género) y su
+  // tonalidad, en vez de los del género. Una referencia manda sobre esto: es lo
+  // último que el usuario pidió (y trae su propio tempo y tono).
+  if (project && !reference) {
+    const auto = autoFromProject(form, project);
+    if (auto.bpm !== undefined && opts.bpm === undefined) opts.bpm = auto.bpm;
+    if (auto.keyRoot !== undefined && opts.keyRoot === undefined) opts.keyRoot = auto.keyRoot;
+    if (auto.scale !== undefined && opts.scale === undefined) opts.scale = auto.scale;
+  }
   return opts;
+}
+
+// ── El proyecto en el que se compone (C-08) ─────────────────────────────────
+
+/** Lo que el compositor necesita saber del proyecto abierto. */
+export interface ProjectContext {
+  tempo: number;
+  key: ProjectKey | undefined;
+  /** ¿Hay ya algo (canales o clips)? Con un proyecto vacío, el género manda. */
+  hasContent: boolean;
+}
+
+/** El preset del género con su variante (el mismo que enseña `bpmHint`). */
+function presetOf(genre: ComposerGenre, variant: string | null) {
+  return genreVariants(genre).find((v) => v.id === variant)?.preset ?? GENRE_PRESETS[genre];
+}
+
+/** ¿Este tempo cabe en el rango del género (y su variante)? */
+export function tempoFitsGenre(tempo: number, genre: ComposerGenre, variant: string | null = null): boolean {
+  const { min, max } = presetOf(genre, variant).bpm;
+  return Number.isFinite(tempo) && tempo >= min && tempo <= max;
+}
+
+/**
+ * Lo que «Auto» toma del proyecto. El crítico compuso con «Auto · 142» sobre
+ * su beat a 142 y el proyecto pasó a 141 y a Re menor: Auto tiene que
+ * respetar el tempo del proyecto si cae en el rango del género, y la
+ * tonalidad que el tema ya tenga. Con el proyecto vacío no hay nada que
+ * respetar: decide el género, como siempre.
+ */
+export function autoFromProject(
+  form: Pick<ComposerForm, 'genre' | 'variant' | 'bpm' | 'keyRoot' | 'scale'>,
+  project: ProjectContext,
+): { bpm?: number; keyRoot?: number; scale?: string } {
+  const out: { bpm?: number; keyRoot?: number; scale?: string } = {};
+  if (!project.hasContent) return out;
+  if (form.bpm === null && tempoFitsGenre(project.tempo, form.genre, form.variant)) out.bpm = project.tempo;
+  if (form.keyRoot === null && project.key) {
+    out.keyRoot = ((Math.round(project.key.root) % 12) + 12) % 12;
+    if (form.scale === null && knownScale(project.key.scale) !== null) out.scale = project.key.scale;
+  }
+  return out;
+}
+
+/**
+ * Lo que componer va a cambiar del proyecto, dicho ANTES de pulsar: el tempo
+ * (si el proyecto suena fuera del rango del género, o si se fijó otro) y la
+ * tonalidad (si el tema no tiene ninguna, la fija el compositor). Vacío si no
+ * se toca nada del proyecto que ya existe.
+ */
+export function composeNotices(form: ComposerForm, project: ProjectContext): string[] {
+  if (!project.hasContent) return [];
+  const notes: string[] = [];
+  const preset = presetOf(form.genre, form.variant);
+  const tempo = Math.round(project.tempo);
+  if (form.bpm !== null && Math.round(form.bpm) !== tempo) {
+    notes.push(
+      tr(
+        `Componer cambia el tempo del proyecto de ${tempo} a ${Math.round(form.bpm)} BPM.`,
+        `Composing changes the project tempo from ${tempo} to ${Math.round(form.bpm)} BPM.`,
+      ),
+    );
+  } else if (form.bpm === null && !tempoFitsGenre(project.tempo, form.genre, form.variant)) {
+    notes.push(
+      tr(
+        `El proyecto va a ${tempo} BPM, fuera del rango de ${preset.name} (${preset.bpm.min}–${preset.bpm.max}): componer cambia el tempo del proyecto. Para mantenerlo, escribe ${tempo} en Tempo.`,
+        `The project runs at ${tempo} BPM, outside ${preset.name}’s range (${preset.bpm.min}–${preset.bpm.max}): composing changes the project tempo. To keep it, type ${tempo} in Tempo.`,
+      ),
+    );
+  }
+  if (form.keyRoot === null && !project.key) {
+    notes.push(
+      tr(
+        'El tema no tiene tonalidad: el compositor fijará la suya. Elige una en Tonalidad si quieres otra.',
+        'The song has no key: the composer will set its own. Pick one in Key if you want another.',
+      ),
+    );
+  } else if (form.keyRoot !== null && project.key && project.key.source !== 'manual' && form.keyRoot !== project.key.root) {
+    notes.push(
+      tr(
+        `Componer cambia la tonalidad del tema (${NOTE_LABELS[project.key.root] ?? '?'} ${scaleLabel(project.key.scale)}).`,
+        `Composing changes the song key (${NOTE_LABELS[project.key.root] ?? '?'} ${scaleLabel(project.key.scale)}).`,
+      ),
+    );
+  }
+  return notes;
+}
+
+/**
+ * Las partes marcadas que no salieron, con el porqué (crítico externo C-08:
+ * marcó Percusión y FX y no apareció ninguna pista, sin una palabra). Si el
+ * género no trae sonidos para la parte, no la tiene; si los trae, el patrón
+ * del género (o la densidad) la dejó vacía. null si salió todo lo pedido.
+ */
+export function missingPartsNote(
+  requested: readonly ComposerRole[],
+  produced: readonly ComposerRole[],
+  genre: ComposerGenre,
+  variant: string | null = null,
+): string | null {
+  const missing = requested.filter((r) => !produced.includes(r));
+  if (missing.length === 0) return null;
+  const preset = presetOf(genre, variant);
+  const isDrum = (r: ComposerRole) => r === 'kick' || r === 'snare' || r === 'hats' || r === 'perc';
+  const noSound = missing.filter((r) => (isDrum(r) ? preset.sounds.drums : preset.sounds[r as 'bass' | 'chords' | 'melody' | 'fx']).length === 0);
+  const empty = missing.filter((r) => !noSound.includes(r));
+  const names = (rs: ComposerRole[]) => rs.map((r) => ROLE_LABELS[r]).join(', ');
+  const parts: string[] = [];
+  if (noSound.length > 0) {
+    parts.push(tr(`${preset.name} no lleva ${names(noSound)}`, `${preset.name} has no ${names(noSound)}`));
+  }
+  if (empty.length > 0) {
+    parts.push(
+      tr(
+        `${names(empty)}: el patrón de ${preset.name} no las toca con esta semilla y densidad (prueba otra semilla o más densidad)`,
+        `${names(empty)}: ${preset.name}’s pattern doesn’t play them with this seed and density (try another seed or more density)`,
+      ),
+    );
+  }
+  return tr(`No salieron: ${parts.join('; ')}.`, `Not generated: ${parts.join('; ')}.`);
 }
 
 /** Un formulario que llega de settings.json, saneado campo a campo. */
@@ -153,12 +294,18 @@ export function parseForm(raw: unknown, seed: number): ComposerForm {
     influence: num(r['influence'], 0, 1) ?? base.influence,
     complexity: num(r['complexity'], 0, 1) ?? base.complexity,
     soundVariation: num(r['soundVariation'], 0, 1) ?? base.soundVariation,
+    placement: r['placement'] === 'new-arrangement' ? 'new-arrangement' : 'append',
   };
 }
 
 /** El rango de tempo del género, para el placeholder del campo BPM. */
-export function bpmHint(genre: ComposerGenre, variant: string | null = null): string {
-  const preset = genreVariants(genre).find((v) => v.id === variant)?.preset ?? GENRE_PRESETS[genre];
+export function bpmHint(genre: ComposerGenre, variant: string | null = null, project: ProjectContext | null = null): string {
+  const preset = presetOf(genre, variant);
   const { min, max, default: def } = preset.bpm;
+  // Con un proyecto que ya suena dentro del rango, Auto es SU tempo: el campo
+  // tiene que decir el número que va a salir, no el del género.
+  if (project && project.hasContent && tempoFitsGenre(project.tempo, genre, variant)) {
+    return tr(`${Math.round(project.tempo)} del proyecto (${min}–${max})`, `${Math.round(project.tempo)} from the project (${min}–${max})`);
+  }
   return `${def} (${min}–${max})`;
 }

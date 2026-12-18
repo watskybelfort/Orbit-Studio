@@ -131,6 +131,66 @@ export function voiceStartNotice(beatImported: boolean): string {
     : tr('La pista Voz está lista. Trae el beat con Archivo → Importar audio… o arrastrándolo a la Playlist.', 'The Vocal track is ready. Bring in the beat with File → Import audio… or by dragging it onto the Playlist.');
 }
 
+// ── El kit de «Nuevo beat» ───────────────────────────────────────────────────
+
+/**
+ * «Nuevo beat» abría un rack vacío («Sin canales») mientras FL arranca con un
+ * kit (crítico externo C-29). El kit básico son cinco piezas de la librería de
+ * fábrica, del género elegido: kick, clap (o caja), hat, open hat y un 808 largo.
+ * Aquí se ELIGEN, en puro, contra el manifest; cargarlas es lo de siempre
+ * (`addSamplerChannels` del Browser, en un solo paso de undo).
+ */
+export type KitGenre = 'trap' | 'boombap' | 'reggaeton';
+
+/** Una pieza del kit: con qué etiqueta se busca y en qué categoría. */
+interface KitPiece {
+  category: string;
+  /** Etiquetas aceptadas, en orden de preferencia. */
+  tags: readonly string[];
+}
+
+/** El golpe de la caja depende del género: palmada en trap, caja en los otros dos. */
+function kitPieces(genre: KitGenre): KitPiece[] {
+  return [
+    { category: 'drums', tags: ['kick'] },
+    { category: 'drums', tags: genre === 'trap' ? ['clap', 'snare'] : ['snare', 'clap'] },
+    { category: 'drums', tags: ['hat'] },
+    { category: 'drums', tags: ['openhat'] },
+    { category: '808s', tags: ['long', '808'] },
+  ];
+}
+
+/** Lo mínimo de una entrada del manifest (`SoundEntry` de `@orbit/sound-library`). */
+export interface KitEntryLike {
+  id: string;
+  category: string;
+  subcategory?: string;
+  tags: readonly string[];
+}
+
+/**
+ * Las piezas del kit básico, en el orden del rack. Prefiere el género pedido y,
+ * si al género le falta una pieza (el reggaetón no trae open hat), la toma de
+ * cualquier otro. Las capas sueltas (`layer`, un click de kick) no cuentan como
+ * pieza. Lo que no aparece en el manifest, simplemente no entra.
+ */
+export function newBeatKit<T extends KitEntryLike>(entries: readonly T[], genre: KitGenre = 'trap'): T[] {
+  const out: T[] = [];
+  for (const piece of kitPieces(genre)) {
+    const fits = (e: T) => e.category === piece.category && !e.tags.includes('layer') && !out.includes(e);
+    let found: T | undefined;
+    for (const tag of piece.tags) {
+      const withTag = (e: T) => fits(e) && e.tags.includes(tag);
+      found =
+        entries.find((e) => withTag(e) && (e.subcategory === genre || e.tags.includes(genre))) ??
+        entries.find(withTag);
+      if (found) break;
+    }
+    if (found) out.push(found);
+  }
+  return out;
+}
+
 /** Recientes que se pueden abrir (los que siguen en disco), hasta `max`. */
 export function startRecents<T extends { exists: boolean }>(recents: readonly T[], max = 5): T[] {
   return recents.filter((r) => r.exists).slice(0, max);

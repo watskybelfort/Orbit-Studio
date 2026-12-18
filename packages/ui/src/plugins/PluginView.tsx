@@ -30,6 +30,8 @@ import { replayDisplayList, type Canvas2DLike } from './view-replay';
 import { CANVAS_FALLBACK_INK, CANVAS_FALLBACK_MUTED } from '../theme/palette';
 import { PALETTE_VARS, VIEW_MAX_HEIGHT, VIEW_MIN_HEIGHT } from './view-protocol';
 import { PluginViewSession, type DeathReason, type ViewPort } from './view-session';
+import { fitCanvas, TokenCache } from '../editors/canvas/canvas-paint';
+import { onThemeVersionChange } from '../theme/useThemeVersion';
 import './plugin-view.css';
 
 export interface PluginViewProps {
@@ -118,6 +120,20 @@ export function PluginView({
     const level = new Float32Array(2);
     const palette: string[] = PALETTE_VARS.map(() => CANVAS_FALLBACK_INK);
     const spectrum = view.needs.spectrum ? new SpectrumAnalyzer() : null;
+    // Colores y fuente se leen una vez por versión de tema y por documento (la
+    // vista puede ir en una ventana desacoplada), no en cada fotograma: es el
+    // `getComputedStyle` que la Playlist y el Mixer ya dejaron de pagar. El
+    // bucle vive fuera de React, así que escucha el aviso de tema directamente.
+    const tokens = new TokenCache();
+    let theme = 0;
+    const offTheme = onThemeVersionChange(() => {
+      theme += 1;
+    });
+    /** Fuente de las etiquetas, leída por versión de tema (vacía = sin leer aún). */
+    let font = '';
+    let fontTheme = -1;
+    /** dpr de la ventana DUEÑA del lienzo (desacoplada en otra pantalla, otro dpr). */
+    const dprOf = (cv: HTMLCanvasElement) => (cv.ownerDocument.defaultView ?? window).devicePixelRatio || 1;
 
     const port: ViewPort = {
       post: (message, transfer) => {
@@ -143,13 +159,22 @@ export function PluginView({
         const w = wrap.clientWidth;
         const h = wrap.clientHeight;
         if (w === 0 || h === 0) return;
-        const css = getComputedStyle(cv);
+        tokens.sync(theme, cv.ownerDocument);
+        let css: CSSStyleDeclaration | null = null;
+        const read = (name: string) => (css ??= getComputedStyle(cv)).getPropertyValue(name);
         for (let i = 0; i < PALETTE_VARS.length; i++) {
-          palette[i] = css.getPropertyValue(PALETTE_VARS[i]!).trim() || CANVAS_FALLBACK_MUTED;
+          palette[i] = tokens.get(PALETTE_VARS[i]!, read) || CANVAS_FALLBACK_MUTED;
         }
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        const dpr = window.devicePixelRatio || 1;
-        ctx.scale(dpr, dpr);
+        if (fontTheme !== theme || font === '') {
+          const family = (css ??= getComputedStyle(cv)).fontFamily;
+          // Una lectura vacía (hoja aún sin cargar) no se guarda: se relee.
+          font = family ? `10px ${family}` : '';
+          fontTheme = theme;
+        }
+        // La escala EXACTA del búfer redondeado (no el dpr a secas): con 125/150 %
+        // el dpr no da píxeles enteros y la vista salía estirada una fracción.
+        const size = fitCanvas(cv, w, h, dprOf(cv));
+        ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
         ctx.clearRect(0, 0, w, h);
         // El repintado lo hace el HOST: la lista es solo datos, y aquí se
         // valida cada número antes de convertirlo en un píxel.
@@ -158,7 +183,7 @@ export function PluginView({
           height: h,
           palette,
           labels: view.labels,
-          font: `10px ${css.fontFamily}`,
+          font,
         });
       },
       onDeath: (reason, detail) => {
@@ -185,13 +210,8 @@ export function PluginView({
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (w === 0 || h === 0) return;
-      const dpr = window.devicePixelRatio || 1;
-      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-        cv.width = Math.round(w * dpr);
-        cv.height = Math.round(h * dpr);
-        cv.style.width = `${w}px`;
-        cv.style.height = `${h}px`;
-      }
+      // Solo toca el búfer si cambió (reasignarlo lo borra y lo realoja).
+      fitCanvas(cv, w, h, dprOf(cv));
 
       // Esta llamada corre SIEMPRE, tenga o no que mandar frame: es la que le
       // da al watchdog la oportunidad de cazar un worker colgado.
@@ -224,6 +244,7 @@ export function PluginView({
 
     return () => {
       cancelAnimationFrame(raf);
+      offTheme();
       session.dispose();
       releaseScope?.();
     };

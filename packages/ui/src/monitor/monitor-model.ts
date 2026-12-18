@@ -26,6 +26,7 @@ import {
   type ResolvedInputRoute,
 } from '@orbit/core';
 import { insertEffectParams } from '../editors/mixer/vocal-chain';
+import { localizedDefaultName } from '../i18n/default-names';
 
 /** Lo que lleva encendido la pista por la que te escuchas. */
 export interface ChainSummary {
@@ -105,7 +106,7 @@ export function listenPlan(routes: readonly ResolvedInputRoute[], trackIndex: nu
 
 /** Nombre de una pista del mixer tal como se lista en el panel. */
 export function trackLabel(project: Pick<Project, 'mixer'>, index: number): string {
-  const name = project.mixer[index]?.name ?? '';
+  const name = localizedDefaultName(project.mixer[index]?.name ?? '');
   return index === 0 ? 'Master' : `${index} · ${name}`;
 }
 

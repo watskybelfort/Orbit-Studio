@@ -14,8 +14,13 @@
  * la cola. La etapa de 128 arranca en el desplazamiento 0 y por eso procesa el
  * bloque actual en el acto (sin latencia interna).
  *
- * Medido en esta máquina, cola de 8 s en estéreo: ~5 % de un núcleo, con el
- * peor bloque en 1.6 ms sobre los 2.7 ms que dura un quantum de 128 a 48 k.
+ * Medido (2026-12-17, máquina cargada con otros procesos; vale la comparación,
+ * no el absoluto), 20 s de ruido a 48 kHz: media 0,20 ms por bloque con la
+ * cola de 1,8 s y 0,32 ms con la de 8 s; p99 2,1 y 2,3 ms, sobre los 2,67 ms
+ * que dura un quantum. El peor bloque sigue pasando del quantum cuando
+ * cierran a la vez las etapas de 1024 y 4096 (dos pares de FFT de 2048 y
+ * 8192 por canal en un solo bloque): repartir esas FFT o empaquetar L+R en una
+ * sola FFT compleja cambia el redondeo, así que va con el golden (02-H2).
  */
 
 import { Fft } from './fft';
@@ -33,6 +38,88 @@ const STAGE_BLOCK_2 = 4096;
 const STAGE_0_PARTS = STAGE_BLOCK_1 / CONV_BLOCK; // cubre [0, 1024)
 const STAGE_1_PARTS = STAGE_BLOCK_2 / STAGE_BLOCK_1 - 1; // cubre [1024, 8192)
 
+/**
+ * Una etapa YA CALCULADA: su forma y los espectros de sus particiones de IR
+ * (`parts` bloques de `block + 1` bins complejos, re/im intercalados). Es lo
+ * caro de cambiar de IR —las FFT de toda la cola—, y es solo una función de
+ * la IR, así que se puede hacer en otro hilo y mandarse transferida.
+ */
+export interface ConvStageSpec {
+  block: number;
+  parts: number;
+  /** Desplazamiento de la IR que cubre la etapa. */
+  offset: number;
+  h: Float32Array;
+}
+
+/** Una IR estéreo ya partida en etapas, lista para `OrbitConvolver.install`. */
+export interface ConvolverIrSpec {
+  /** Muestras de la IR (lo que dura su cola). */
+  length: number;
+  l: ConvStageSpec[];
+  r: ConvStageSpec[];
+}
+
+/** La forma de las etapas para una IR de `len` muestras. */
+function stageLayout(len: number): { block: number; parts: number; offset: number }[] {
+  const out: { block: number; parts: number; offset: number }[] = [];
+  if (len <= 0) return out;
+  out.push({ block: CONV_BLOCK, parts: Math.min(STAGE_0_PARTS, Math.ceil(len / CONV_BLOCK)), offset: 0 });
+  if (len > STAGE_BLOCK_1) {
+    const p1 = Math.min(STAGE_1_PARTS, Math.ceil((len - STAGE_BLOCK_1) / STAGE_BLOCK_1));
+    out.push({ block: STAGE_BLOCK_1, parts: p1, offset: STAGE_BLOCK_1 });
+  }
+  if (len > STAGE_BLOCK_2) {
+    out.push({ block: STAGE_BLOCK_2, parts: Math.ceil((len - STAGE_BLOCK_2) / STAGE_BLOCK_2), offset: STAGE_BLOCK_2 });
+  }
+  return out;
+}
+
+/**
+ * Los espectros de una IR mono, partición a partición, cediendo el paso
+ * (`yield`) tras cada una: quien llama decide cuántas hace por tarea. Los
+ * números son los mismos se hagan de golpe o a trozos (mismas FFT, mismo
+ * orden): la vía síncrona y la del hilo de la UI dan la misma IR bit a bit.
+ */
+function* stageSpectra(ir: Float32Array, length: number): Generator<void, ConvStageSpec[], void> {
+  const len = Math.min(length, ir.length);
+  const specs: ConvStageSpec[] = [];
+  for (const { block, parts, offset } of stageLayout(len)) {
+    const size = block * 2;
+    const bins = block + 1;
+    const stride = bins * 2;
+    const fft = new Fft(size);
+    const workRe = new Float32Array(size);
+    const workIm = new Float32Array(size);
+    const h = new Float32Array(parts * stride);
+    // Espectro de cada partición de la IR (mitad alta rellena a cero: es lo
+    // que convierte la convolución circular de la FFT en lineal).
+    for (let k = 0; k < parts; k++) {
+      const start = offset + k * block;
+      workRe.fill(0);
+      workIm.fill(0);
+      const count = Math.min(block, Math.max(0, len - start));
+      for (let j = 0; j < count; j++) workRe[j] = ir[start + j]!;
+      fft.forward(workRe, workIm);
+      const base = k * stride;
+      for (let b = 0; b < bins; b++) {
+        h[base + b * 2] = workRe[b]!;
+        h[base + b * 2 + 1] = workIm[b]!;
+      }
+      yield;
+    }
+    specs.push({ block, parts, offset, h });
+  }
+  return specs;
+}
+
+function runToEnd<T>(it: Generator<void, T, void>): T {
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
 // ── Una etapa de la convolución particionada ─────────────────────────────────
 
 /**
@@ -41,6 +128,8 @@ const STAGE_1_PARTS = STAGE_BLOCK_2 / STAGE_BLOCK_1 - 1; // cubre [1024, 8192)
  * superior se reconstruye por simetría antes de la IFFT.
  */
 class ConvStage {
+  readonly block: number;
+  readonly parts: number;
   private readonly fft: Fft;
   private readonly size: number = 0; // tamaño FFT = 2 * block
   private readonly bins: number = 0; // block + 1 bins útiles
@@ -50,6 +139,10 @@ class ConvStage {
   private readonly workRe: Float32Array;
   private readonly workIm: Float32Array;
   private readonly inBuf: Float32Array; // acumulador de entrada del bloque
+  /** Los bits de `inBuf`, para ver en una pasada si el bloque es todo +0. */
+  private readonly inBits: Uint32Array;
+  /** 1/N de la IFFT, aplicado en el overlap-add (ver `compute`). */
+  private readonly invN: number;
   private readonly emit: Float32Array; // salida lista de la etapa
   private readonly carry: Float32Array; // segunda mitad del overlap-add
   private readonly accRe: Float32Array; // suma parcial de X[m-k]·H[k], k>=1
@@ -62,45 +155,31 @@ class ConvStage {
   private pos = 0;
   private macCursor = 0;
 
-  constructor(
-    readonly block: number,
-    readonly parts: number,
-    offset: number,
-    ir: Float32Array,
-    irLength: number,
-  ) {
+  constructor(spec: ConvStageSpec) {
+    this.block = spec.block;
+    this.parts = spec.parts;
+    const block = this.block;
     this.size = block * 2;
     this.bins = block + 1;
     this.stride = this.bins * 2;
     this.fft = new Fft(this.size);
-    this.h = new Float32Array(parts * this.stride);
-    this.fdl = new Float32Array(parts * this.stride);
+    // Los espectros de la IR llegan hechos (`stageSpectra`): pueden venir de
+    // otro hilo (`convolverIrSteps`), y así construir la etapa en el hilo de
+    // audio es solo reservar sus buffers de trabajo, sin una sola FFT.
+    this.h = spec.h;
+    this.fdl = new Float32Array(this.parts * this.stride);
     this.workRe = new Float32Array(this.size);
     this.workIm = new Float32Array(this.size);
     this.inBuf = new Float32Array(block);
+    this.inBits = new Uint32Array(this.inBuf.buffer);
+    this.invN = 1 / this.size;
     this.emit = new Float32Array(block);
     this.carry = new Float32Array(block);
     this.accRe = new Float32Array(this.bins);
     this.accIm = new Float32Array(this.bins);
-    this.perSub = Math.max(1, Math.ceil(((parts - 1) * CONV_BLOCK) / block));
-    this.immediate = offset === 0;
-    this.head = parts - 1;
-
-    // Espectro de cada partición de la IR (mitad alta rellena a cero: es lo
-    // que convierte la convolución circular de la FFT en lineal).
-    for (let k = 0; k < parts; k++) {
-      const start = offset + k * block;
-      this.workRe.fill(0);
-      this.workIm.fill(0);
-      const count = Math.min(block, Math.max(0, irLength - start));
-      for (let j = 0; j < count; j++) this.workRe[j] = ir[start + j]!;
-      this.fft.forward(this.workRe, this.workIm);
-      const base = k * this.stride;
-      for (let b = 0; b < this.bins; b++) {
-        this.h[base + b * 2] = this.workRe[b]!;
-        this.h[base + b * 2 + 1] = this.workIm[b]!;
-      }
-    }
+    this.perSub = Math.max(1, Math.ceil(((this.parts - 1) * CONV_BLOCK) / block));
+    this.immediate = spec.offset === 0;
+    this.head = this.parts - 1;
   }
 
   /** Suma su aportación de CONV_BLOCK muestras sobre `out`. Sin alocar. */
@@ -163,7 +242,12 @@ class ConvStage {
     workRe.set(this.inBuf);
     workRe.fill(0, block);
     workIm.fill(0);
-    this.fft.forward(workRe, workIm);
+    // Un bloque de entrada todo a +0 (silencio entre golpes, la cola vieja que
+    // sigue sonando con entrada a cero tras cambiar de IR) tiene espectro todo
+    // +0: la FFT de ceros positivos no produce otra cosa (cada mariposa suma
+    // y resta +0 y −0 que dan +0), así que se salta y los bits son los mismos.
+    // Se miran los BITS y no `=== 0`: un −0 sí podría dejar algún −0.
+    if (!this.silentIn()) this.fft.forward(workRe, workIm);
     this.head = (this.head + 1) % this.parts;
     const base = this.head * stride;
     for (let b = 0; b < bins; b++) {
@@ -193,12 +277,23 @@ class ConvStage {
       workRe[size - b] = workRe[b]!;
       workIm[size - b] = -workIm[b]!;
     }
-    this.fft.inverse(workRe, workIm);
-    // 4) Overlap-add: la cola del bloque anterior cae sobre este.
+    // 4) IFFT sin escalar y overlap-add con el 1/N dentro: una pasada menos
+    // sobre 2·N y solo la parte real (la imaginaria se tiraba). `fround`
+    // reproduce el redondeo a float32 de la pasada de escalado de antes, así
+    // que los bits salen iguales que con `inverse` (02-H2).
+    this.fft.inverseUnscaled(workRe, workIm);
+    const inv = this.invN;
     for (let j = 0; j < block; j++) {
-      this.emit[j] = workRe[j]! + this.carry[j]!;
-      this.carry[j] = workRe[block + j]!;
+      this.emit[j] = Math.fround(workRe[j]! * inv) + this.carry[j]!;
+      this.carry[j] = workRe[block + j]! * inv;
     }
+  }
+
+  /** ¿`inBuf` es todo +0? (bits a cero; sin alocar). */
+  private silentIn(): boolean {
+    const bits = this.inBits;
+    for (let i = 0; i < bits.length; i++) if (bits[i] !== 0) return false;
+    return true;
   }
 
   clear(): void {
@@ -218,28 +313,25 @@ class ConvStage {
 
 /** Convolucionador mono por particiones. Consume y produce bloques de 128. */
 export class PartitionedConvolver {
-  private stages: ConvStage[] = [];
+  private stages: ConvStage[] = NO_STAGES;
 
   /** Carga la IR y reconstruye las etapas. Asigna: NUNCA desde process(). */
   setIr(ir: Float32Array, length: number): void {
-    const len = Math.min(length, ir.length);
-    const stages: ConvStage[] = [];
-    if (len > 0) {
-      const p0 = Math.min(STAGE_0_PARTS, Math.ceil(len / CONV_BLOCK));
-      stages.push(new ConvStage(CONV_BLOCK, p0, 0, ir, len));
-      if (len > STAGE_BLOCK_1) {
-        const p1 = Math.min(
-          STAGE_1_PARTS,
-          Math.ceil((len - STAGE_BLOCK_1) / STAGE_BLOCK_1),
-        );
-        stages.push(new ConvStage(STAGE_BLOCK_1, p1, STAGE_BLOCK_1, ir, len));
-      }
-      if (len > STAGE_BLOCK_2) {
-        const p2 = Math.ceil((len - STAGE_BLOCK_2) / STAGE_BLOCK_2);
-        stages.push(new ConvStage(STAGE_BLOCK_2, p2, STAGE_BLOCK_2, ir, len));
-      }
-    }
-    this.stages = stages;
+    this.setStages(runToEnd(stageSpectra(ir, length)));
+  }
+
+  /** Etapas ya calculadas (ver `ConvStageSpec`). Asigna sus buffers de trabajo: fuera de process(). */
+  setStages(specs: readonly ConvStageSpec[]): void {
+    this.stages = specs.length === 0 ? NO_STAGES : specs.map((spec) => new ConvStage(spec));
+  }
+
+  /** Suelta la IR y su memoria (sin alocar: se queda con la lista vacía compartida). */
+  release(): void {
+    this.stages = NO_STAGES;
+  }
+
+  get active(): boolean {
+    return this.stages.length > 0;
   }
 
   /** `inBuf` y `out` deben ser arrays distintos de CONV_BLOCK muestras. */
@@ -254,6 +346,8 @@ export class PartitionedConvolver {
     for (let s = 0; s < this.stages.length; s++) this.stages[s]!.clear();
   }
 }
+
+const NO_STAGES: ConvStage[] = [];
 
 // ── IR sintética ─────────────────────────────────────────────────────────────
 
@@ -358,6 +452,95 @@ export function buildSyntheticIr(
   return { l, r };
 }
 
+/**
+ * La IR sintética YA PARTIDA en etapas, a trozos: un `yield` tras cada canal
+ * de IR y tras cada partición. Es lo que corre en el hilo de la UI
+ * (`render/convolver-ir.ts`) para que el hilo de audio no haga nunca esas
+ * FFT. `size`, `decay` y `damp` son los ya redondeados a la rejilla.
+ */
+export function* convolverIrSteps(
+  sr: number,
+  size: number,
+  decay: number,
+  damp: number,
+): Generator<void, ConvolverIrSpec, void> {
+  const rt60 = Math.min(MAX_IR_SECONDS, Math.max(0.05, decay));
+  const len = Math.max(CONV_BLOCK, Math.round(rt60 * sr));
+  const sz = Math.min(1, Math.max(0, size));
+  const dp = Math.min(1, Math.max(0, damp));
+  const l = new Float32Array(len);
+  renderIrChannel(l, sr, sz, rt60, dp, IR_SEED_L);
+  yield;
+  const r = new Float32Array(len);
+  renderIrChannel(r, sr, sz, rt60, dp, IR_SEED_R);
+  yield;
+  const sl = yield* stageSpectra(l, len);
+  const sr2 = yield* stageSpectra(r, len);
+  return { length: len, l: sl, r: sr2 };
+}
+
+/** Lo mismo, de una vez (render offline, tests, y el hilo de audio si nadie se lo sirve). */
+export function buildConvolverIr(sr: number, size: number, decay: number, damp: number): ConvolverIrSpec {
+  return runToEnd(convolverIrSteps(sr, size, decay, damp));
+}
+
+/** Lo que el kernel pide para un Convolver: su IR, con la rejilla ya aplicada. */
+export interface ConvolverIrRequest {
+  /** Id de la petición (el kernel la casa con su convolver al volver). */
+  id: number;
+  /** Id del convolver: dos peticiones del mismo, solo vale la última. */
+  conv: number;
+  /** Versión de los params del convolver al pedir: una respuesta vieja se tira. */
+  seq: number;
+  sr: number;
+  size: number;
+  decay: number;
+  damp: number;
+}
+
+// ── Buzón de IR (02-H1) ──────────────────────────────────────────────────────
+//
+// Cambiar `size`/`decay`/`damp` del Convolver regeneraba la IR y TODAS sus
+// FFT dentro del hilo de audio: de 47 a 227 ms por paso de la perilla (de 18
+// a 85 quanta sin audio), y cada paso cortaba en seco la cola que sonaba.
+//
+// En modo asíncrono (lo enciende el worklet), `OrbitConvolver.set` ya no
+// construye nada: deja el convolver en este buzón, el kernel lo convierte en
+// una petición (`takeConvolverIrRequests`), el hilo de la UI la calcula a
+// trozos y la devuelve (`convolverIr`). Mientras llega, suena la IR anterior.
+// Fuera del worklet (render offline, tests) el modo es síncrono, como
+// siempre: el render sigue siendo determinista y el golden no se mueve.
+
+let irAsync = false;
+const IR_OUTBOX: OrbitConvolver[] = [];
+let nextConvId = 1;
+
+/** El worklet lo enciende: a partir de ahí las IR se piden, no se construyen aquí. */
+export function setConvolverIrAsync(on: boolean): void {
+  irAsync = on;
+}
+
+/** ¿Algún convolver espera IR? Getter sin alocar, para mirarlo desde process(). */
+export function convolverIrPending(): boolean {
+  return IR_OUTBOX.length > 0;
+}
+
+/** Vacía el buzón (lo llama el kernel). Un evento: aloca la lista. */
+export function drainConvolverIrOutbox(): OrbitConvolver[] {
+  const out = IR_OUTBOX.slice();
+  IR_OUTBOX.length = 0;
+  for (const c of out) c.queued = false;
+  return out;
+}
+
+/**
+ * Cuánto sigue sonando la IR vieja tras cambiar de IR: su longitud más el
+ * retraso de la etapa larga (lo que aún tiene a medio emitir).
+ */
+const TAIL_SLACK = STAGE_BLOCK_2 + CONV_BLOCK;
+/** Fundido de salida de una cola vieja que hay que soltar antes de tiempo. */
+const DIE_BLOCKS = 8;
+
 // ── Reverb de convolución estéreo ────────────────────────────────────────────
 
 /**
@@ -367,8 +550,28 @@ export function buildSyntheticIr(
  * completo; en un reverb eso es predelay de más, inaudible.
  */
 export class OrbitConvolver {
-  private readonly convL = new PartitionedConvolver();
-  private readonly convR = new PartitionedConvolver();
+  /**
+   * Tres pares de convolucionadores que rotan: `cur` recibe la entrada; `tail`
+   * es la IR anterior, que sigue sonando con entrada a CERO hasta agotar su
+   * cola; `dying`, una cola aún más vieja que hubo que soltar antes de tiempo
+   * y se va en un fundido corto. Cambiar de IR así no corta nada: lo que entró
+   * antes del cambio reverbera con la sala vieja y lo de después con la nueva,
+   * que es lo que haría una sala de verdad (y la suma es continua).
+   */
+  private curL = new PartitionedConvolver();
+  private curR = new PartitionedConvolver();
+  private tailL = new PartitionedConvolver();
+  private tailR = new PartitionedConvolver();
+  private dyingL = new PartitionedConvolver();
+  private dyingR = new PartitionedConvolver();
+  private tailLeft = 0;
+  private dyingLeft = 0;
+  private hasIr = false;
+  /** Muestras de la IR de `cur`: lo que dura su cola cuando pase a `tail`. */
+  private irLength = 0;
+  private readonly zero = new Float32Array(CONV_BLOCK);
+  private readonly tmpL = new Float32Array(CONV_BLOCK);
+  private readonly tmpR = new Float32Array(CONV_BLOCK);
   private readonly inL = new Float32Array(CONV_BLOCK);
   private readonly inR = new Float32Array(CONV_BLOCK);
   private readonly outL = new Float32Array(CONV_BLOCK);
@@ -383,6 +586,12 @@ export class OrbitConvolver {
   private lastSize = -1;
   private lastDecay = -1;
   private lastDamp = -1;
+  /** Identidad para el buzón de IR (ver `setConvolverIrAsync`). */
+  readonly convId = nextConvId++;
+  /** Versión de los params de la IR: sube con cada cambio. */
+  seq = 0;
+  /** Ya está en el buzón (no se mete dos veces). */
+  queued = false;
 
   constructor(private readonly sr: number) {
     const maxPre = Math.max(2, Math.ceil(0.25 * sr) + 1);
@@ -405,17 +614,73 @@ export class OrbitConvolver {
       this.lastSize = sz;
       this.lastDecay = dc;
       this.lastDamp = dp;
-      const ir = buildSyntheticIr(this.sr, sz, dc, dp);
-      this.convL.setIr(ir.l, ir.l.length);
-      this.convR.setIr(ir.r, ir.r.length);
-      this.outL.fill(0);
-      this.outR.fill(0);
+      this.seq++;
+      if (irAsync) {
+        // Se pide al hilo de la UI; mientras llega, suena la IR que hay.
+        if (!this.queued) {
+          this.queued = true;
+          IR_OUTBOX.push(this);
+        }
+      } else {
+        this.install(buildConvolverIr(this.sr, sz, dc, dp));
+      }
     }
     this.width = Math.min(1, Math.max(0, width));
     this.preSamples = Math.min(
       this.preL.length - 1,
       Math.max(0, Math.floor(predelay * this.sr)),
     );
+  }
+
+  /** La petición de IR para los params vigentes (la arma el kernel con su id). */
+  irRequest(id: number): ConvolverIrRequest {
+    return {
+      id,
+      conv: this.convId,
+      seq: this.seq,
+      sr: this.sr,
+      size: this.lastSize,
+      decay: this.lastDecay,
+      damp: this.lastDamp,
+    };
+  }
+
+  /**
+   * Pone una IR ya partida. La primera entra tal cual; las siguientes dejan
+   * la anterior sonando su cola con entrada a cero (`tail`). Asigna los
+   * buffers de trabajo de las etapas: entre bloques, nunca desde process().
+   */
+  install(spec: ConvolverIrSpec): void {
+    if (!this.hasIr) {
+      this.curL.setStages(spec.l);
+      this.curR.setStages(spec.r);
+      this.irLength = spec.length;
+      this.hasIr = true;
+      return;
+    }
+    if (this.tailLeft > 0) {
+      // Ya había una cola sonando: se va en un fundido corto. Si además
+      // quedaba otra muriendo (tres cambios en ~20 ms), esa se suelta ya.
+      const dl = this.dyingL;
+      const dr = this.dyingR;
+      dl.release();
+      dr.release();
+      this.dyingL = this.tailL;
+      this.dyingR = this.tailR;
+      this.dyingLeft = DIE_BLOCKS;
+      this.tailL = dl;
+      this.tailR = dr;
+    }
+    const tl = this.tailL;
+    const tr = this.tailR;
+    this.tailL = this.curL;
+    this.tailR = this.curR;
+    this.tailLeft = this.irLength + TAIL_SLACK;
+    tl.setStages(spec.l);
+    tr.setStages(spec.r);
+    this.curL = tl;
+    this.curR = tr;
+    this.irLength = spec.length;
   }
 
   /** Escribe el wet sobre l/r. Cero alocaciones. */
@@ -443,15 +708,65 @@ export class OrbitConvolver {
       this.fill = f + 1;
       if (this.fill >= CONV_BLOCK) {
         this.fill = 0;
-        this.convL.processBlock(this.inL, this.outL);
-        this.convR.processBlock(this.inR, this.outR);
+        this.curL.processBlock(this.inL, this.outL);
+        this.curR.processBlock(this.inR, this.outR);
+        if (this.tailLeft > 0) this.runTail();
+        if (this.dyingLeft > 0) this.runDying();
       }
     }
   }
 
+  /** La IR anterior, con entrada a cero, suma su cola hasta agotarla. */
+  private runTail(): void {
+    const tl = this.tmpL;
+    const tr = this.tmpR;
+    this.tailL.processBlock(this.zero, tl);
+    this.tailR.processBlock(this.zero, tr);
+    const ol = this.outL;
+    const or = this.outR;
+    for (let j = 0; j < CONV_BLOCK; j++) {
+      ol[j] = ol[j]! + tl[j]!;
+      or[j] = or[j]! + tr[j]!;
+    }
+    this.tailLeft -= CONV_BLOCK;
+    if (this.tailLeft <= 0) {
+      this.tailLeft = 0;
+      this.tailL.release();
+      this.tailR.release();
+    }
+  }
+
+  /** Una cola vieja soltada antes de tiempo: se va en `DIE_BLOCKS` bloques. */
+  private runDying(): void {
+    const tl = this.tmpL;
+    const tr = this.tmpR;
+    this.dyingL.processBlock(this.zero, tl);
+    this.dyingR.processBlock(this.zero, tr);
+    const ol = this.outL;
+    const or = this.outR;
+    const total = DIE_BLOCKS * CONV_BLOCK;
+    const done = (DIE_BLOCKS - this.dyingLeft) * CONV_BLOCK;
+    for (let j = 0; j < CONV_BLOCK; j++) {
+      const g = 1 - (done + j + 1) / total;
+      ol[j] = ol[j]! + tl[j]! * g;
+      or[j] = or[j]! + tr[j]! * g;
+    }
+    this.dyingLeft--;
+    if (this.dyingLeft <= 0) {
+      this.dyingL.release();
+      this.dyingR.release();
+    }
+  }
+
   clear(): void {
-    this.convL.clear();
-    this.convR.clear();
+    this.curL.clear();
+    this.curR.clear();
+    this.tailL.release();
+    this.tailR.release();
+    this.dyingL.release();
+    this.dyingR.release();
+    this.tailLeft = 0;
+    this.dyingLeft = 0;
     this.preL.fill(0);
     this.preR.fill(0);
     this.outL.fill(0);

@@ -39,11 +39,9 @@ import {
 import {
   analyzeMix,
   compileProject,
-  encodeFlac,
-  encodeFlacStream,
-  encodeOggFlac,
   encodeWav,
   gainToTarget,
+  renderChannelStems,
   renderProject,
   renderStems,
   secondsAtBeat,
@@ -51,13 +49,15 @@ import {
   type FlacDepth,
   type RenderResult,
   type WavDepth,
-  encodeOpusFile,
 } from '@orbit/engine';
-import { encodeMp3 } from './mp3';
+import { encodeFormat, type EncodeRequest, type Mp3Encoder } from './encode-formats';
+import { clipWarning, countClipped, resolveExportGain } from './headroom';
+import { planStemTargets, type StemTarget } from './stem-targets';
 import { collectPluginSources, collectSamples } from './render-inputs';
 import {
   canUseRenderWorker,
   cancelActiveRenderWorker,
+  encodeInWorker,
   renderProjectInWorker,
   renderStemsInWorker,
 } from './render-in-worker';
@@ -95,6 +95,12 @@ export interface ExportOptions {
   /** Región en beats cuando `source` es 'selection'. */
   region: Region | null;
   normalize: boolean;
+  /**
+   * Margen para seguir mezclando: si el pico pasa de −6 dBFS, se baja la mezcla
+   * (y los stems, con la misma ganancia) hasta ahí. Nunca sube. Con
+   * `normalize` puesto no se aplica: la normalización ya fija el nivel.
+   */
+  headroom: boolean;
   stems: boolean;
   midi: boolean;
   mp3: boolean;
@@ -115,6 +121,7 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   patternId: null,
   region: null,
   normalize: false,
+  headroom: false,
   stems: false,
   midi: true,
   mp3: false,
@@ -135,6 +142,10 @@ export interface ExportSummary {
   lufs: number;
   /** Ganancia de normalización aplicada, o null si no se normalizó. */
   gainDb: number | null;
+  /** Ganancia del margen para mezclar (negativa), o null si no hizo falta. */
+  headroomDb: number | null;
+  /** Muestras por encima de 0 dBFS que el archivo recortó (0 = limpio). */
+  clippedSamples: number;
   stemsWritten: number;
   /** Ruta del .mid exportado junto al WAV, o null si no se pidió/falló. */
   midiPath: string | null;
@@ -430,7 +441,12 @@ async function renderAndWrite(
   // (mientras se renderiza la mezcla principal, por ejemplo) y `totalStems`
   // tiene que existir ya en ese momento. Se calcula con la misma compilación
   // que va a sonar, incluidos los clips de audio de la playlist.
-  const stemTracks = opts.stems ? usedMixerTracks(proj, compiled) : [];
+  // C-03: por canal del rack lo que va al Master, por pista lo demás
+  // (`stem-targets.ts`); antes, con todo al Master, el único «stem» era la mezcla.
+  const stemPlan = opts.stems
+    ? planStemTargets(compiled, usedMixerTracks(proj, compiled), (id) => proj.channels[id]?.name ?? id)
+    : { targets: [] as StemTarget[], warnings: [] as string[] };
+  const stemTracks = stemPlan.targets;
   const totalStems = stemTracks.length;
   /** Ruta del WAV principal una vez escrita (null hasta entonces). */
   let mainPathWritten: string | null = null;
@@ -516,14 +532,21 @@ async function renderAndWrite(
   mix = cut(mix);
 
   const analysis = analyzeMix(mix.left, mix.right, mix.sampleRate);
-  let gainDb: number | null = null;
-  if (opts.normalize) {
-    gainDb = gainToTarget(analysis, TARGET_LUFS);
-    applyGain(mix, gainDb);
-  }
-  // Una ganancia lineal desplaza peak y LUFS exactamente en gainDb.
-  const finalLufs = analysis.lufsIntegrated + (gainDb ?? 0);
-  const finalPeak = analysis.peakDb + (gainDb ?? 0);
+  // Normalizar a −14 o, para seguir mezclando, dejar el pico en −6 dBFS
+  // (`headroom.ts` explica por qué así y no en float sin limitar).
+  const { normalizeDb: gainDb, headroomDb } = resolveExportGain(opts, analysis.peakDb, () =>
+    gainToTarget(analysis, TARGET_LUFS),
+  );
+  /** La ganancia que lleva todo el export: mezcla y stems por igual. */
+  const appliedDb = gainDb ?? headroomDb;
+  if (appliedDb !== null) applyGain(mix, appliedDb);
+  // Una ganancia lineal desplaza peak y LUFS exactamente en appliedDb.
+  const finalLufs = analysis.lufsIntegrated + (appliedDb ?? 0);
+  const finalPeak = analysis.peakDb + (appliedDb ?? 0);
+  // Lo que pase de 0 dBFS lo recortan todos los códecs al escribir: se dice.
+  const clippedSamples = countClipped(mix.left, mix.right);
+  const clipText = clipWarning(clippedSamples, opts.headroom && !opts.normalize);
+  if (clipText) warnings.push(clipText);
 
   // ── Escritura del WAV principal ────────────────────────────────────────────
   // El main solo autoriza lo elegido en un diálogo y las carpetas de usuario
@@ -553,6 +576,25 @@ async function renderAndWrite(
   }
   mainPathWritten = target;
 
+  // Los códecs van al worker del export (04-H3): la UI no se congela y
+  // Cancelar tira el worker en el acto. Sin Worker (Node/tests), aquí mismo;
+  // lamejs solo se carga si se pide un MP3 (05-H5).
+  const encode = async (req: EncodeRequest): Promise<Uint8Array> => {
+    try {
+      if (canUseRenderWorker()) return await encodeInWorker(req, 'export');
+      const mp3: Mp3Encoder =
+        req.format === 'mp3'
+          ? (await import('./mp3')).encodeMp3
+          : () => {
+              throw new Error('mp3');
+            };
+      return encodeFormat(req, mp3);
+    } catch (e) {
+      if (cancelRequested) throw new ExportCancelledError(partialSummary());
+      throw e;
+    }
+  };
+
   // MP3 al lado del WAV (para pasar demos rápido).
   let mp3Path: string | null = null;
   if (opts.mp3 && mix.sampleRate > MP3_MAX_RATE) {
@@ -568,7 +610,9 @@ async function renderAndWrite(
     try {
       await report(tr('Codificando MP3…', 'Encoding MP3…'));
       throwIfCancelled();
-      await orbit.file.write(mp3Path, encodeMp3(mix.left, mix.right, mix.sampleRate));
+      const bytes = await encode({ format: 'mp3', left: mix.left, right: mix.right, sampleRate: mix.sampleRate });
+      throwIfCancelled();
+      await orbit.file.write(mp3Path, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${mp3Path}: ${errorText(e)}`, `Could not write ${mp3Path}: ${errorText(e)}`));
@@ -586,7 +630,9 @@ async function renderAndWrite(
       throwIfCancelled();
       const flacDepth: FlacDepth = opts.depth === 16 ? 16 : 24;
       if (opts.depth === 32) warnings.push(tr('FLAC no admite float: el .flac va a 24 bits.', 'FLAC does not support float: the .flac is 24-bit.'));
-      await orbit.file.write(flacPath, encodeFlac(mix.left, mix.right, mix.sampleRate, flacDepth));
+      const bytes = await encode({ format: 'flac', left: mix.left, right: mix.right, sampleRate: mix.sampleRate, depth: flacDepth });
+      throwIfCancelled();
+      await orbit.file.write(flacPath, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${flacPath}: ${errorText(e)}`, `Could not write ${flacPath}: ${errorText(e)}`));
@@ -606,8 +652,9 @@ async function renderAndWrite(
       throwIfCancelled();
       const oggDepth: FlacDepth = opts.depth === 16 ? 16 : 24;
       if (opts.depth === 32) warnings.push(tr('OGG (FLAC) no admite float: el .ogg va a 24 bits.', 'OGG (FLAC) does not support float: the .ogg is 24-bit.'));
-      const stream = encodeFlacStream(mix.left, mix.right, mix.sampleRate, oggDepth);
-      await orbit.file.write(oggPath, encodeOggFlac(stream));
+      const bytes = await encode({ format: 'ogg', left: mix.left, right: mix.right, sampleRate: mix.sampleRate, depth: oggDepth });
+      throwIfCancelled();
+      await orbit.file.write(oggPath, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${oggPath}: ${errorText(e)}`, `Could not write ${oggPath}: ${errorText(e)}`));
@@ -632,25 +679,20 @@ async function renderAndWrite(
     try {
       await report(tr('Codificando Opus…', 'Encoding Opus…'));
       throwIfCancelled();
-      // El encoder recibe las muestras entrelazadas.
-      const frames = mix.left.length;
-      const pcm = new Float64Array(frames * 2);
-      for (let i = 0; i < frames; i++) {
-        pcm[i * 2] = mix.left[i]!;
-        pcm[i * 2 + 1] = mix.right[i]!;
-      }
-      await orbit.file.write(
-        opusPath,
-        encodeOpusFile(pcm, {
-          channels: 2,
-          bitrate: opts.opusBitrate,
-          tags: {
-            ...(proj.meta.title ? { TITLE: proj.meta.title } : {}),
-            ...(proj.meta.author ? { ARTIST: proj.meta.author } : {}),
-            ENCODER: 'Orbit Studio',
-          },
-        }),
-      );
+      const bytes = await encode({
+        format: 'opus',
+        left: mix.left,
+        right: mix.right,
+        sampleRate: mix.sampleRate,
+        opusBitrate: opts.opusBitrate,
+        tags: {
+          ...(proj.meta.title ? { TITLE: proj.meta.title } : {}),
+          ...(proj.meta.author ? { ARTIST: proj.meta.author } : {}),
+          ENCODER: 'Orbit Studio',
+        },
+      });
+      throwIfCancelled();
+      await orbit.file.write(opusPath, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${opusPath}: ${errorText(e)}`, `Could not write ${opusPath}: ${errorText(e)}`));
@@ -710,12 +752,20 @@ async function renderAndWrite(
   // sin tirar lo demás.
   const STEM_BATCH_SIZE = 4;
   if (totalStems > 0) {
+    warnings.push(...stemPlan.warnings);
     const usedSlugs = new Set<string>();
-    for (let start = 0; start < totalStems; start += STEM_BATCH_SIZE) {
+    // Lotes de UN tipo (canal o pista): cada petición al motor es de una clase.
+    const batches: StemTarget[][] = [];
+    for (const by of ['channel', 'track'] as const) {
+      const group = stemTracks.filter((t) => t.by === by);
+      for (let i = 0; i < group.length; i += STEM_BATCH_SIZE) batches.push(group.slice(i, i + STEM_BATCH_SIZE));
+    }
+    let start = 0;
+    for (const batch of batches) {
       // Checkpoint ENTRE lotes: el fácil, el que ya alcanzaba para el caso
       // común (12 stems ⇒ como mucho 3 peticiones de por medio).
       throwIfCancelled();
-      const batch = stemTracks.slice(start, start + STEM_BATCH_SIZE);
+      const by = batch[0]!.by;
       const batchIndices = batch.map((t) => t.idx);
       const reportStem = (localIndex: number): void => {
         const t = batch[localIndex];
@@ -752,9 +802,11 @@ async function renderAndWrite(
             renderOpts,
             (idx) => reportStem(idx),
             'export',
+            by,
           ));
         } else {
-          ({ results, errors } = renderStems(compiled, batchIndices, { ...renderOpts, isCancelled }));
+          const render = by === 'channel' ? renderChannelStems : renderStems;
+          ({ results, errors } = render(compiled, batchIndices, { ...renderOpts, isCancelled }));
         }
       } catch (e) {
         if (cancelRequested) throw new ExportCancelledError(partialSummary());
@@ -787,7 +839,7 @@ async function renderAndWrite(
           continue;
         }
         res = cut(res);
-        if (gainDb !== null) applyGain(res, gainDb); // misma ganancia que el master
+        if (appliedDb !== null) applyGain(res, appliedDb); // misma ganancia que el master
         let slug = slugName(t.name);
         if (usedSlugs.has(slug)) slug = `${slug}-${t.idx}`;
         usedSlugs.add(slug);
@@ -803,6 +855,7 @@ async function renderAndWrite(
         }
       }
 
+      start += batch.length;
       // Atiende también cancelar durante la escritura del último stem.
       throwIfCancelled();
     }
@@ -816,6 +869,8 @@ async function renderAndWrite(
     peakDb: finalPeak,
     lufs: finalLufs,
     gainDb,
+    headroomDb,
+    clippedSamples,
     stemsWritten,
     midiPath,
     mp3Path,
@@ -843,6 +898,24 @@ interface LastExportState {
 }
 
 export const useLastExportStore = create<LastExportState>(() => ({ last: null, loaded: false }));
+
+/**
+ * Un último export guardado antes de existir el margen no trae `headroom`.
+ * Si era el de «Para seguir en FL» (sin normalizar, con .mid y stems, solo
+ * WAV), se le pone: es el que recortaba y el que lo necesita. Cualquier otro,
+ * tal cual estaba.
+ */
+function legacyHeadroom(o: Record<string, unknown>): boolean {
+  return (
+    o['normalize'] === false &&
+    o['stems'] === true &&
+    o['midi'] === true &&
+    o['mp3'] !== true &&
+    o['flac'] !== true &&
+    o['ogg'] !== true &&
+    o['opus'] !== true
+  );
+}
 
 function parseLastExport(raw: unknown): LastExport | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -873,6 +946,7 @@ function parseLastExport(raw: unknown): LastExport | null {
       patternId: typeof o['patternId'] === 'string' ? o['patternId'] : null,
       region,
       normalize: bool(o['normalize'], DEFAULT_EXPORT_OPTIONS.normalize),
+      headroom: bool(o['headroom'], legacyHeadroom(o)),
       stems: bool(o['stems'], DEFAULT_EXPORT_OPTIONS.stems),
       midi: bool(o['midi'], DEFAULT_EXPORT_OPTIONS.midi),
       mp3: bool(o['mp3'], DEFAULT_EXPORT_OPTIONS.mp3),

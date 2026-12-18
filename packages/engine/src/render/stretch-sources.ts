@@ -16,7 +16,8 @@
  * de golpe serían ~20 ms del hilo de audio, y un trozo de 2^17 muestras es
  * ~1 MB, del orden de una décima de milisegundo entre dos bloques. Lo que
  * llega es bit a bit lo que suena, ataques incluidos. Mientras tanto el clip
- * se calcula en línea (suena igual; solo cuesta más).
+ * se calcula en línea: cuesta más, y tras un salto lejos del ataque suena
+ * aproximado hasta que llega el plan (ver «Respaldo» en `stretch-plan.ts`).
  *
  * Módulo puro (sin AudioContext): `engine.ts` lo cablea, y los tests lo
  * ejercitan con un `KernelCore` de verdad al otro lado.

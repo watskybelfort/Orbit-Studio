@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { AI_MODEL_IDS, AI_MODELS, isAiModelId, modelBytes, type AiModelId } from './model-catalog';
 import { createModelStore, type ModelStore } from './model-store';
-import { checkJobId, checkPcm, isAiLanguage, MAX_SEPARATE_SAMPLES, MAX_TRANSCRIBE_SAMPLES } from './ai-guards';
+import { checkJobId, checkPcm, explainAiError, isAiLanguage, MAX_SEPARATE_SAMPLES, MAX_TRANSCRIBE_SAMPLES } from './ai-guards';
 import type { AiJobRequest, AiWorkerOutbound } from './ai-protocol';
 
 const IDLE_SHUTDOWN_MS = 5 * 60_000;
@@ -58,13 +58,13 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
         return;
       }
       pending.delete(msg.jobId);
-      if (msg.kind === 'failed') job.reject(new Error(msg.error));
+      if (msg.kind === 'failed') job.reject(new Error(explainAiError(msg.error)));
       else if (msg.kind === 'transcribed') job.resolve({ language: msg.language, model: msg.model, words: msg.words });
       else job.resolve(msg.stems);
       scheduleIdle();
     });
     w.on('error', (err) => {
-      failAll(err instanceof Error ? err : new Error(String(err)));
+      failAll(new Error(explainAiError(err instanceof Error ? err.message : String(err))));
       worker = null;
     });
     w.on('exit', (code) => {
@@ -135,7 +135,7 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
   });
 
   ipcMain.handle('ai:download', async (event, id: unknown) => {
-    if (!isAiModelId(id)) throw new Error('Modelo desconocido');
+    if (!isAiModelId(id)) throw new Error(tr('Modelo desconocido', 'Unknown model'));
     const ctrl = downloads.get(id) ?? new AbortController();
     downloads.set(id, ctrl);
     let lastPct = -1;
@@ -156,13 +156,13 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
   });
 
   ipcMain.handle('ai:cancelDownload', async (_event, id: unknown) => {
-    if (!isAiModelId(id)) throw new Error('Modelo desconocido');
+    if (!isAiModelId(id)) throw new Error(tr('Modelo desconocido', 'Unknown model'));
     downloads.get(id)?.abort(new Error(tr('Descarga cancelada', 'Download cancelled')));
     return true;
   });
 
   ipcMain.handle('ai:remove', async (_event, id: unknown) => {
-    if (!isAiModelId(id)) throw new Error('Modelo desconocido');
+    if (!isAiModelId(id)) throw new Error(tr('Modelo desconocido', 'Unknown model'));
     return store.remove(id);
   });
 
@@ -170,9 +170,9 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
     const r = (req ?? {}) as Record<string, unknown>;
     const jobId = checkJobId(r['jobId']);
     const model = r['model'];
-    if (model !== 'whisper-small' && model !== 'whisper-base') throw new Error('Modelo de transcripción desconocido');
+    if (model !== 'whisper-small' && model !== 'whisper-base') throw new Error(tr('Modelo de transcripción desconocido', 'Unknown transcription model'));
     const language = r['language'] === null ? null : isAiLanguage(r['language']) ? r['language'] : null;
-    const pcm = checkPcm(r['pcm'], MAX_TRANSCRIBE_SAMPLES, 'Transcribir');
+    const pcm = checkPcm(r['pcm'], MAX_TRANSCRIBE_SAMPLES, tr('Transcribir', 'Transcribe'));
     await requireInstalled(model);
     return run(event, { kind: 'transcribe', jobId, modelRoot: store.root, model, language, pcm }, []);
   });
@@ -180,9 +180,9 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
   ipcMain.handle('ai:separate', async (event, req: unknown) => {
     const r = (req ?? {}) as Record<string, unknown>;
     const jobId = checkJobId(r['jobId']);
-    const left = checkPcm(r['left'], MAX_SEPARATE_SAMPLES, 'Separar');
-    const right = checkPcm(r['right'], MAX_SEPARATE_SAMPLES, 'Separar');
-    if (left.length !== right.length) throw new Error('Separar: los dos canales deben medir lo mismo');
+    const left = checkPcm(r['left'], MAX_SEPARATE_SAMPLES, tr('Separar', 'Separate'));
+    const right = checkPcm(r['right'], MAX_SEPARATE_SAMPLES, tr('Separar', 'Separate'));
+    if (left.length !== right.length) throw new Error(tr('Separar: los dos canales deben medir lo mismo', 'Separate: both channels must be the same length'));
     await requireInstalled('htdemucs');
     return run(event, { kind: 'separate', jobId, modelRoot: store.root, left, right }, []);
   });

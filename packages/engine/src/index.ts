@@ -15,6 +15,9 @@ export { AudioEngine, SampleLoadCancelledError, outputDeviceSupported } from './
 export {
   renderProject,
   renderStems,
+  renderChannelStems,
+  trackStemProject,
+  channelStemProject,
   RenderCancelledError,
   RenderLimitError,
   type RenderOptions,

@@ -8,9 +8,11 @@
  * referencia (ver la cabecera de src/mix-advisor.ts).
  */
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ProjectStore } from '@orbit/core';
-import type { MixAnalysis } from '@orbit/engine';
+import { ProjectStore, setLocale } from '@orbit/core';
+import { neededSampleIds, type MixAnalysis } from '@orbit/engine';
 import { ToolExecutor } from '../src/executor';
 import {
   CEILING_DB,
@@ -19,6 +21,7 @@ import {
   adviseMix,
   formatAdvice,
   guessGenre,
+  resolveMixGenre,
   type MixAdvice,
   type MixContext,
   type MixIssueId,
@@ -312,3 +315,132 @@ describe('guessGenre', () => {
   });
 });
 
+
+describe('resolveMixGenre (auditoría 2026-12-17, hallazgo 4)', () => {
+  it('el género del último beat manda sobre el tempo', () => {
+    expect(resolveMixGenre({ composed: 'boombap', bpm: 90 })).toMatchObject({ genre: 'boombap', source: 'beat' });
+    expect(resolveMixGenre({ composed: 'neoperreo', bpm: 96 }).genre).toBe('reggaeton');
+    expect(resolveMixGenre({ composed: 'trap', bpm: 140 }).genre).toBe('trap');
+  });
+
+  it('techno y rave no se mezclan con el perfil de trap', () => {
+    for (const composed of ['techno', 'rave']) {
+      const r = resolveMixGenre({ composed, bpm: composed === 'techno' ? 134 : 156 });
+      expect(r.genre).toBe('generico');
+      expect(r.note).toMatch(/no tiene perfil de mezcla propio/);
+    }
+  });
+
+  it('sin beat, los tempos ambiguos no aplican reggaetón ni trap a ciegas y lo dicen', () => {
+    for (const bpm of [84, 90, 94, 100]) {
+      const r = resolveMixGenre({ bpm });
+      expect(r.genre).toBe('generico');
+      expect(r.note).toMatch(/reggaetón o boom bap/);
+    }
+    for (const bpm of [134, 140, 156]) {
+      const r = resolveMixGenre({ bpm });
+      expect(r.genre).toBe('generico');
+      expect(r.note).toMatch(/trap a doble tiempo, techno o rave/);
+      expect(r.note).toMatch(/Pasa genre/);
+    }
+  });
+
+  it('las franjas sin ambigüedad siguen deduciéndose del tempo', () => {
+    expect(resolveMixGenre({ bpm: 64 })).toMatchObject({ genre: 'boombap', source: 'tempo' });
+    expect(resolveMixGenre({ bpm: 76 })).toMatchObject({ genre: 'trap', source: 'tempo' });
+  });
+
+  it('advise_mix auto usa el género del beat compuesto y lo dice en la respuesta', async () => {
+    const store = new ProjectStore();
+    // La batería de boom bap es sampleada: un tono cualquiera por cada muestra.
+    const pcm = Float32Array.from({ length: 4410 }, (_, i) => 0.3 * Math.sin(i * 0.05));
+    const executor = new ToolExecutor(store, undefined, undefined, undefined, undefined, async (_p, compiled) => ({
+      samples: new Map([...neededSampleIds(compiled)].map((id) => [id, { left: pcm, right: pcm, rate: 44100 }])),
+      plugins: new Map(),
+    }));
+    await executor.execute('compose_beat', { genre: 'boombap', seed: 7, bpm: 90, shape: 'loop', loopBars: 2 });
+    const { text } = await executor.execute('advise_mix', {});
+    expect(text).toContain('criterio boom bap');
+    expect(text).toMatch(/Género: criterio boom bap, el del beat que montó compose_beat \(boombap\)/);
+  });
+
+  it('advise_mix auto a 134 BPM sin beat compuesto dice que el género es desconocido', async () => {
+    const store = new ProjectStore();
+    const executor = new ToolExecutor(store);
+    await executor.execute('set_tempo', { bpm: 134 });
+    const patternId = store.project.patternOrder[0]!;
+    await executor.execute('add_channel', { kind: 'drums', name: 'Kit', mixerTrack: 1 });
+    await executor.execute('set_steps', { patternId, channelId: 'Kit', steps: 'x---x---x---x---' });
+    const { text } = await executor.execute('advise_mix', {});
+    expect(text).toContain('criterio genérico');
+    expect(text).toMatch(/Género: género sin determinar/);
+  });
+});
+
+describe('advise_mix detecta la voz como el botón «Voz por encima del beat» (hallazgo 9)', () => {
+  async function withTracks(names: string[]) {
+    const store = new ProjectStore();
+    const executor = new ToolExecutor(store);
+    const patternId = store.project.patternOrder[0]!;
+    await executor.execute('add_channel', { kind: 'drums', name: 'Kit', mixerTrack: 1 });
+    await executor.execute('set_steps', { patternId, channelId: 'Kit', steps: 'x---x---x---x---' });
+    names.forEach((name, i) => store.dispatch({ type: 'patchMixerTrack', trackIndex: i + 2, patch: { name } }));
+    return executor;
+  }
+
+  it.each(['Adlibs', 'Coros', 'Acapella', 'Dobles', 'Toma 3'])('«%s» es la voz', async (name) => {
+    const executor = await withTracks([name]);
+    expect((await executor.execute('advise_mix', { genre: 'trap' })).text).toContain(`voz = mixer 2 "${name}"`);
+  });
+
+  it('«Subida» no es el 808; «808s» y «Sub bass» sí', async () => {
+    let executor = await withTracks(['Subida']);
+    expect((await executor.execute('advise_mix', { genre: 'trap' })).text).not.toContain('808/sub = mixer 2');
+    for (const name of ['808s', 'Sub bass', 'Bajo']) {
+      executor = await withTracks([name]);
+      expect((await executor.execute('advise_mix', { genre: 'trap' })).text).toContain(`808/sub = mixer 2 "${name}"`);
+    }
+  });
+});
+
+describe('advise_mix apply usa adviceCommands, no una copia (hallazgo 10)', () => {
+  it('el executor despacha exactamente los comandos de adviceCommands', async () => {
+    const store = new ProjectStore();
+    const executor = new ToolExecutor(store);
+    const patternId = store.project.patternOrder[0]!;
+    await executor.execute('add_channel', { kind: 'sub808', name: '808', mixerTrack: 2 });
+    await executor.execute('set_notes', { patternId, channelId: '808', notes: [{ start: 0, duration: 4, note: 'F1' }] });
+    const seen: unknown[] = [];
+    const dispatch = store.dispatch.bind(store);
+    store.dispatch = ((cmd, opts) => {
+      seen.push(cmd);
+      return dispatch(cmd, opts);
+    }) as typeof store.dispatch;
+    await executor.execute('advise_mix', { apply: true, genre: 'trap' });
+    const applied = seen.at(-1) as { type: string; commands?: { type: string }[] };
+    expect(applied.type).toBe('batch');
+    // Misma forma que adviceCommands: cada efecto existente se reescribe entero
+    // y uno nuevo entra con setEffect; los faders, con patchMixerTrack.
+    const types = new Set(applied.commands!.map((c) => c.type));
+    for (const t of types) expect(['setEffect', 'setEffectParam', 'patchEffect', 'patchMixerTrack']).toContain(t);
+    const src = readFileSync(fileURLToPath(new URL('../src/executor.ts', import.meta.url)), 'utf8');
+    const body = src.slice(src.indexOf('private applyAdvice('));
+    expect(body.slice(0, body.indexOf('\n  }\n'))).toContain('adviceCommands(advice, { newId })');
+  });
+});
+
+describe('advise_mix responde en un solo idioma (hallazgo 20)', () => {
+  it('con la interfaz en inglés, el texto para el modelo sigue entero en español; headline sigue a la UI', () => {
+    setLocale('en');
+    try {
+      const a = mix({ bands: { low: -0.2, lowMid: -15, highMid: -21.6, high: -23.3 } });
+      const advice = adviseMix(a, ctx({ genre: 'trap' }));
+      const text = formatAdvice(advice, a, 'canción');
+      expect(text.split('\n')[0]).not.toMatch(/The mix|thing\(s\)|Nothing serious/);
+      expect(text.split('\n')[0]).toMatch(/La mezcla está en su sitio|cosa\(s\) que arreglar|Nada grave/);
+      expect(advice.headline).toMatch(/The mix|thing\(s\)|Nothing serious/);
+    } finally {
+      setLocale('es');
+    }
+  });
+});

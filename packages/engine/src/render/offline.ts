@@ -5,7 +5,13 @@
  */
 
 import { KernelCore, MAX_BLOCK } from '../kernel-core';
-import type { CompiledProject } from '../protocol';
+import type {
+  CompiledChannel,
+  CompiledEffect,
+  CompiledMixerTrack,
+  CompiledParamTarget,
+  CompiledProject,
+} from '../protocol';
 import type { SampleData } from '../dsp/voices';
 import { serveStretchRequests } from './stretch-plan';
 
@@ -259,24 +265,48 @@ export function renderStems(
   trackIndices: number[],
   opts: RenderOptions = {},
 ): StemBatchResult {
+  return renderBatch(trackIndices, (idx) => trackStemProject(project, idx), opts);
+}
+
+/**
+ * Stems POR CANAL DEL RACK: un render por canal, con sus inserts propios, la
+ * cadena de su pista de mixer y todo lo que va de ahí al master (routeTo,
+ * envíos y master, como el stem de pista). Los demás canales, mudos; los clips
+ * de audio, fuera (no son de ningún canal).
+ *
+ * Existe porque el stem por pista no sirve cuando todos los canales van al
+ * Master —el caso por defecto de un beat nuevo—: entonces la única pista con
+ * contenido es el Master y su "stem" es la mezcla entera otra vez (C-03 del
+ * crítico del 17-12-2026). Por canal, el kick, el 808 y los hats salen cada uno
+ * en su archivo aunque compartan pista.
+ *
+ * Lo que NO puede aislar: si otro canal de la misma pista alimenta un
+ * compresor sidechain de esa pista, su señal está en el camino del stem, así
+ * que no se puede procesar "solo para el detector" sin que se oiga; en ese
+ * caso el stem sale sin ese ducking. Un sidechain desde OTRA pista sí se
+ * conserva (`keyOnly`, igual que en el stem por pista).
+ *
+ * El resultado va por índice de canal (`project.channels[i]`).
+ */
+export function renderChannelStems(
+  project: CompiledProject,
+  channelIndices: number[],
+  opts: RenderOptions = {},
+): StemBatchResult {
+  return renderBatch(channelIndices, (idx) => channelStemProject(project, idx), opts);
+}
+
+function renderBatch(
+  indices: number[],
+  build: (idx: number) => CompiledProject,
+  opts: RenderOptions,
+): StemBatchResult {
   const results = new Map<number, RenderResult>();
   const errors = new Map<number, string>();
-  for (const idx of trackIndices) {
+  for (const idx of indices) {
     if (opts.isCancelled?.()) break;
     try {
-      const keep = audibleTracksForStem(project, idx);
-      const keys = sidechainKeysFor(project, keep);
-      const solo: CompiledProject = {
-        ...project,
-        mixer: project.mixer.map((t, i) => ({
-          ...t,
-          slots: t.slots.map((s) => (s ? { ...s, params: { ...s.params } } : null)),
-          sends: t.sends.map((s) => ({ ...s })),
-          audible: keep.has(i) ? t.audible : false,
-          ...(!keep.has(i) && keys.has(i) ? { keyOnly: true } : null),
-        })),
-      };
-      results.set(idx, renderProject(solo, opts));
+      results.set(idx, renderProject(build(idx), opts));
     } catch (e) {
       if (e instanceof RenderCancelledError) break;
       // `renderProject` puede reventar a mitad de render (tras haber llamado ya
@@ -291,6 +321,167 @@ export function renderStems(
     }
   }
   return { results, errors };
+}
+
+/** La pista a la que de verdad va un canal o un clip: el kernel acota igual. */
+function trackOf(project: CompiledProject, mixerTrack: number): number {
+  return Math.min(project.mixer.length - 1, Math.max(0, mixerTrack));
+}
+
+/**
+ * El proyecto que se renderiza para el stem de la pista `idx`: las pistas
+ * fuera de `audibleTracksForStem` mudas (o `keyOnly` si alimentan un
+ * sidechain), y además PODADO: los canales y clips de audio que van a una
+ * pista que no suena ni alimenta un detector no se sintetizan.
+ *
+ * Antes solo se silenciaban las pistas, y cada stem sintetizaba el proyecto
+ * ENTERO —voces, inserts de canal, clips estirados— para tirarlo a cero en la
+ * pista muda: 6 stems de un trap de 97 s, 250 s de render; podado, 46 s
+ * (5,4×; auditoría 2026-12-17, 02-H6). La poda es exactamente la del solo de
+ * la app (`compile.ts`, `channel.audible &&= soloSources…`), así que el stem
+ * suena como la pista en solo dentro de Orbit.
+ *
+ * Eso tiene una consecuencia que se acepta a sabiendas: el robo de voces es
+ * global (`MAX_VOICES`) y el pool de cuerdas de Prisma es de módulo, así que
+ * con todo sonando un canal puede perder voces por culpa de los demás. El
+ * stem podado no las pierde: es más fiel a la pista en solo, y puede no ser
+ * idéntico bit a bit a "lo que esa pista aportaba a la mezcla" cuando la
+ * mezcla saturaba la polifonía.
+ */
+export function trackStemProject(project: CompiledProject, idx: number): CompiledProject {
+  const keep = audibleTracksForStem(project, idx);
+  const keys = sidechainKeysFor(project, keep);
+  const mixer = project.mixer.map((t, i) => ({
+    ...t,
+    slots: t.slots.map((s) => (s ? { ...s, params: { ...s.params } } : null)),
+    sends: t.sends.map((s) => ({ ...s })),
+    audible: keep.has(i) ? t.audible : false,
+    ...(!keep.has(i) && keys.has(i) ? { keyOnly: true } : null),
+  }));
+  const sounding = new Set<number>([...keep, ...keys]);
+  const channels = project.channels.map((ch) =>
+    sounding.has(trackOf(project, ch.mixerTrack)) ? ch : { ...ch, audible: false },
+  );
+  keepMidiSources(project, channels, mixer, null);
+  return {
+    ...project,
+    channels,
+    mixer,
+    audioClips: project.audioClips.filter((c) => sounding.has(trackOf(project, c.mixerTrack))),
+  };
+}
+
+/**
+ * El proyecto que se renderiza para el stem del canal `chIndex` (ver
+ * `renderChannelStems`): su pista y lo que hay aguas abajo de ella, audibles;
+ * las pistas que alimentan un sidechain de ese camino (o de los inserts del
+ * canal), `keyOnly` con sus canales y clips; todo lo demás, mudo y podado.
+ */
+export function channelStemProject(project: CompiledProject, chIndex: number): CompiledProject {
+  const target = project.channels[chIndex];
+  if (!target) throw new Error(`No hay canal ${chIndex} en el proyecto.`);
+  const track = trackOf(project, target.mixerTrack);
+  const keep = downstreamTracks(project, track);
+  const keys = new Set<number>();
+  for (const i of keep) {
+    for (const s of project.mixer[i]?.slots ?? []) {
+      if (s?.sidechainSource !== undefined) keys.add(s.sidechainSource);
+    }
+  }
+  for (const s of target.fx ?? []) if (s?.sidechainSource !== undefined) keys.add(s.sidechainSource);
+  // Un detector alimentado desde el propio camino del stem no se puede separar
+  // de lo que suena (ver el comentario de `renderChannelStems`).
+  for (const i of keep) keys.delete(i);
+
+  const mixer = project.mixer.map((t, i) => ({
+    ...t,
+    slots: t.slots.map((s) => (s ? { ...s, params: { ...s.params } } : null)),
+    sends: t.sends.map((s) => ({ ...s })),
+    audible: keep.has(i) ? t.audible : false,
+    ...(keys.has(i) ? { keyOnly: true } : null),
+  }));
+  const channels = project.channels.map((ch, i) =>
+    i === chIndex || keys.has(trackOf(project, ch.mixerTrack)) ? ch : { ...ch, audible: false },
+  );
+  const silenced = keepMidiSources(project, channels, mixer, keep);
+  return {
+    ...project,
+    channels,
+    mixer,
+    audioClips: project.audioClips.filter((c) => keys.has(trackOf(project, c.mixerTrack))),
+    automation: project.automation.filter((a) => !silencesVolume(a.target, silenced)),
+    lfos: project.lfos.filter((l) => !silencesVolume(l.target, silenced)),
+  };
+}
+
+function silencesVolume(target: CompiledParamTarget, silenced: ReadonlySet<number>): boolean {
+  return target.scope === 'channelMix' && target.key === 'volume' && silenced.has(target.channelIndex);
+}
+
+/**
+ * Un Autotune en modo MIDI afina hacia las notas VIVAS de su canal fuente, y
+ * un canal mudo no lanza notas (`triggerRange`). Si la poda dejó muda la
+ * fuente de un Autotune que sí suena en el stem, el stem saldría sin afinar.
+ * Se le devuelve el `audible` original:
+ *  - si su pista no suena en el stem, la pista muda ya lo calla;
+ *  - si su pista SÍ suena (`audibleTracks`, solo en el stem por canal: dos
+ *    canales en el Master), se le pone el volumen a 0 —el fader del canal va
+ *    después de su cadena, así que no llega nada al bus— y se devuelve en el
+ *    conjunto para quitarle la automatización de volumen, que lo reabriría.
+ */
+function keepMidiSources(
+  project: CompiledProject,
+  channels: CompiledChannel[],
+  mixer: CompiledMixerTrack[],
+  audibleTracks: ReadonlySet<number> | null,
+): Set<number> {
+  const silenced = new Set<number>();
+  const sources = new Set<number>();
+  const add = (slots: readonly (CompiledEffect | null)[] | undefined) => {
+    for (const s of slots ?? []) {
+      if (s?.kind === 'autotune' && s.midiSource !== undefined) sources.add(s.midiSource);
+    }
+  };
+  mixer.forEach((t, i) => {
+    if (t.audible || t.keyOnly) add(project.mixer[i]?.slots);
+  });
+  channels.forEach((ch) => {
+    if (ch.audible) add(ch.fx);
+  });
+  for (const src of sources) {
+    const orig = project.channels[src];
+    const now = channels[src];
+    if (!orig || !now || now.audible || !orig.audible) continue;
+    if (audibleTracks?.has(trackOf(project, orig.mixerTrack))) {
+      channels[src] = { ...orig, volume: 0 };
+      silenced.add(src);
+    } else {
+      channels[src] = orig;
+    }
+  }
+  return silenced;
+}
+
+/** La pista `idx`, el master y todo lo que lleva su audio hacia él (routeTo y envíos). */
+function downstreamTracks(project: CompiledProject, idx: number): Set<number> {
+  const keep = new Set<number>([0, idx]);
+  const down = [idx];
+  while (down.length > 0) {
+    const t = down.pop()!;
+    const track = project.mixer[t];
+    if (!track) continue;
+    if (track.routeTo !== null && !keep.has(track.routeTo)) {
+      keep.add(track.routeTo);
+      down.push(track.routeTo);
+    }
+    for (const send of track.sends) {
+      if (!keep.has(send.target)) {
+        keep.add(send.target);
+        down.push(send.target);
+      }
+    }
+  }
+  return keep;
 }
 
 /**
@@ -330,25 +521,8 @@ export function sidechainKeysFor(project: CompiledProject, keep: ReadonlySet<num
  * exactamente igual que antes.
  */
 export function audibleTracksForStem(project: CompiledProject, idx: number): Set<number> {
-  const keep = new Set<number>([0, idx]);
-
   // Aguas abajo: por dónde sale lo de `idx` camino del master.
-  const down = [idx];
-  while (down.length > 0) {
-    const t = down.pop()!;
-    const track = project.mixer[t];
-    if (!track) continue;
-    if (track.routeTo !== null && !keep.has(track.routeTo)) {
-      keep.add(track.routeTo);
-      down.push(track.routeTo);
-    }
-    for (const send of track.sends) {
-      if (!keep.has(send.target)) {
-        keep.add(send.target);
-        down.push(send.target);
-      }
-    }
-  }
+  const keep = downstreamTracks(project, idx);
 
   // Aguas arriba: quién alimenta a `idx`. Se hace sobre el grafo INVERSO, que
   // se construye una vez; seguirlo desde el master traería todo el proyecto,

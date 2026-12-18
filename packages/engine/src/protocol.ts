@@ -9,6 +9,7 @@ import type { EffectKind, InstrumentKind, KeymapZone } from '@orbit/core';
 
 import type { NovaLayerDef, NovaMacroDef } from './dsp/voices';
 import type { PrismaDef } from './dsp/prisma-voice';
+import type { ConvolverIrRequest, ConvolverIrSpec } from './dsp/convolver';
 import type { StretchPlanData, StretchPlanRequest } from './render/stretch-plan';
 import type { StretchSourceChunk } from './render/stretch-sources';
 
@@ -491,9 +492,18 @@ export type ToKernel =
    * hilo de la UI (`render/stretch-plan.ts`) en respuesta a un
    * `stretchRequest`. El kernel los lee en vez de buscar cada empalme WSOLA
    * dentro de `process()`; si la clave ya no casa con ningún clip, o con el
-   * audio cargado, los ignora y sigue calculando en línea (suena igual).
+   * audio cargado, los ignora y sigue calculando en línea (exacto avanzando
+   * desde el ataque; aproximado tras un salto lejos de él hasta que llega un
+   * plan que case; el export siempre usa el plan).
    */
   | { type: 'stretchPlan'; plan: StretchPlanData }
+  /**
+   * La IR de un Convolver, ya partida en etapas y con sus FFT hechas, calculada
+   * en el hilo de la UI (`render/convolver-ir.ts`) en respuesta a un
+   * `convolverIrRequest` (02-H1). Si el convolver ya pidió otra después
+   * (`seq` distinto), el kernel la tira.
+   */
+  | { type: 'convolverIr'; id: number; seq: number; spec: ConvolverIrSpec }
   /**
    * La UI pide un trozo del audio de un sample para calcular planes de
    * stretch (ver `render/stretch-sources.ts`): solo de samples que no retiene
@@ -585,7 +595,12 @@ export type FromKernel =
    */
   | { type: 'stretchRequest'; items: StretchPlanRequest[] }
   /** Respuesta a `stretchSourceRead`: un trozo del audio (transferido). */
-  | { type: 'stretchSourceChunk'; chunk: StretchSourceChunk };
+  | { type: 'stretchSourceChunk'; chunk: StretchSourceChunk }
+  /**
+   * IR de Convolver que el kernel ya no construye en el hilo de audio (02-H1):
+   * sale cuando cambia `size`/`decay`/`damp` o nace la unidad, nunca por bloque.
+   */
+  | { type: 'convolverIrRequest'; items: ConvolverIrRequest[] };
 
 export const KERNEL_NAME = 'orbit-kernel';
 export const METER_INTERVAL_BLOCKS = 16; // ~46 ms a 128 samples/48 kHz

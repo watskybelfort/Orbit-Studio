@@ -16,7 +16,7 @@
  */
 
 import { checkRole, trackDeletionTargets, type CollabRole } from '@orbit/collab';
-import { assertNoReservedIds, commandProblem, type Command, type Id } from '@orbit/core';
+import { assertNoReservedIds, commandProblem, tr, type Command, type Id } from '@orbit/core';
 
 /** Rol de quien entra en una sala que ya tiene productor. */
 export const JOIN_ROLE: CollabRole = 'invitado';
@@ -135,6 +135,64 @@ export class RoomRoles {
   }
 }
 
+/**
+ * Tope de bytes (JSON) de UNA entrada del log. Antes el único tope era el
+ * `maxPayload` del socket (192 MB) y un `setMeta` con un título de 8 MB entraba,
+ * se repartía y se guardaba (auditoría 2026-12-17, 01-H4). 4 MB deja sitio a lo
+ * legítimo más gordo —una letra entera en `setTranscript`, un `addNotes` de
+ * decenas de miles de notas al importar un MIDI— y corta lo desmesurado.
+ */
+export const MAX_ENTRY_BYTES = 4 * 1024 * 1024;
+
+/** Topes de los textos de `setMeta` (título, autor y comentarios). */
+export const MAX_META_TITLE = 500;
+export const MAX_META_AUTHOR = 500;
+export const MAX_META_COMMENTS = 100_000;
+
+/** Tope de los campos de texto sueltos de una entrada (`user`, `origin`, `mergeKey`). */
+const MAX_ENTRY_FIELD = 200;
+
+/** Motivo por el que una entrada es demasiado grande, o null. */
+export function entrySizeProblem(entry: RawLogEntry): string | null {
+  const raw = entry as Record<string, unknown>;
+  for (const campo of ['user', 'origin', 'mergeKey']) {
+    const v = raw[campo];
+    if (typeof v === 'string' && v.length > MAX_ENTRY_FIELD) {
+      return tr(`El campo «${campo}» de la entrada es demasiado largo.`, `The entry's “${campo}” field is too long.`);
+    }
+  }
+  const cmd = entry.cmd as { type?: unknown; patch?: unknown };
+  if (cmd.type === 'setMeta' && typeof cmd.patch === 'object' && cmd.patch !== null) {
+    const patch = cmd.patch as Record<string, unknown>;
+    const topes: [string, number][] = [
+      ['title', MAX_META_TITLE],
+      ['author', MAX_META_AUTHOR],
+      ['comments', MAX_META_COMMENTS],
+    ];
+    for (const [campo, tope] of topes) {
+      const v = patch[campo];
+      if (typeof v === 'string' && v.length > tope) {
+        return tr(
+          `Texto de «${campo}» demasiado largo (máximo ${tope} caracteres).`,
+          `“${campo}” text too long (at most ${tope} characters).`,
+        );
+      }
+    }
+  }
+  let bytes: number;
+  try {
+    bytes = Buffer.byteLength(JSON.stringify(entry));
+  } catch {
+    return tr('Entrada que no se puede serializar.', "Entry that can't be serialized.");
+  }
+  if (bytes > MAX_ENTRY_BYTES) {
+    const kb = Math.round(bytes / 1024);
+    const mb = MAX_ENTRY_BYTES / 1024 / 1024;
+    return tr(`Entrada demasiado grande (${kb} KB; máximo ${mb} MB).`, `Entry too large (${kb} KB; at most ${mb} MB).`);
+  }
+  return null;
+}
+
 /** Entrada del log tal y como la ve el servidor (no confía en su forma). */
 export interface RawLogEntry {
   cmd?: unknown;
@@ -143,6 +201,7 @@ export interface RawLogEntry {
   user?: unknown;
   role?: unknown;
   own?: unknown;
+  mergeKey?: unknown;
 }
 
 export interface EntryVerdict {
@@ -162,8 +221,10 @@ export interface EntryVerdict {
 export function checkEntry(entry: RawLogEntry, role: CollabRole, ownCreation: boolean): EntryVerdict {
   const cmd = entry.cmd;
   if (typeof cmd !== 'object' || cmd === null || typeof (cmd as Command).type !== 'string') {
-    return { allowed: false, reason: 'Entrada sin comando válido.' };
+    return { allowed: false, reason: tr('Entrada sin comando válido.', 'Entry without a valid command.') };
   }
+  const tamano = entrySizeProblem(entry);
+  if (tamano !== null) return { allowed: false, reason: tamano };
   // La FORMA primero: un tipo de comando inexistente o un `commands: null`
   // llegaban al switch y devolvían `undefined` —quien espera un inverso se come
   // un `undefined` sin saber de dónde— o reventaban al reproducir el lote, desde
@@ -182,11 +243,14 @@ export function checkEntry(entry: RawLogEntry, role: CollabRole, ownCreation: bo
   } catch (error) {
     return {
       allowed: false,
-      reason: `Comando que no se puede juzgar: ${(error as Error).message}`,
+      reason: tr(
+        `Comando que no se puede juzgar: ${(error as Error).message}`,
+        `Command that can't be judged: ${(error as Error).message}`,
+      ),
     };
   }
   if (problema !== null) {
-    return { allowed: false, reason: `Comando inválido: ${problema}` };
+    return { allowed: false, reason: tr(`Comando inválido: ${problema}`, `Invalid command: ${problema}`) };
   }
   // Un id RESERVADO no puede entrar en el log. El bus de core ya lo rechaza al
   // aplicar, pero aquí importa otra cosa: la entrada se reparte a TODOS los

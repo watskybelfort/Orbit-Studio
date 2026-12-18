@@ -3,6 +3,14 @@
  * Arrastre vertical (Shift = fino), doble clic = valor por defecto,
  * rueda = pasos. Soporta curva exponencial para frecuencias/tiempos.
  *
+ * Con teclado (03-H13): se enfoca con Tab y es un `role="slider"` con sus
+ * `aria-value*`; ↑/↓ un paso (Mayús = fino), RePág/AvPág un salto, Inicio =
+ * valor por defecto, Fin = máximo (`slider-keys.ts`).
+ *
+ * Un arrastre es UN gesto del historial (`store.beginGesture` al agarrar,
+ * `endGesture` al soltar, 03-H3): aunque el usuario se pare más de 800 ms a
+ * afinar, Ctrl+Z lo deshace entero, y dos arrastres seguidos son dos pasos.
+ *
  * Con `paramRef` la perilla queda enlazada a un destino automatizable: avisa
  * al registro de "último parámetro tocado" en cada movimiento y ofrece su
  * menú contextual (crear clip de automatización, poner LFO).
@@ -11,8 +19,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { tr, type ParamRef } from '@orbit/core';
 import { touchParam } from '../state/param-touch';
+import { store } from '../state/app';
 import { capturePointer } from './pointer';
 import { ParamMenu } from './ParamMenu';
+import { applySliderAction, KNOB_STEPS, sliderKeyAction, wheelSteps } from './slider-keys';
 import './widgets.css';
 
 export interface KnobProps {
@@ -26,7 +36,11 @@ export interface KnobProps {
   size?: number;
   format?: (v: number) => string;
   onChange: (v: number) => void;
-  /** Se llama al soltar (para cerrar el mergeKey del undo). */
+  /**
+   * Se llama al soltar. El cierre del paso de undo ya lo hace la perilla
+   * (`store.endGesture`); esto es para lo que el llamador quiera hacer al
+   * final del gesto.
+   */
   onCommit?: () => void;
   /** Destino automatizable que mueve esta perilla (habilita el menú y el registro). */
   paramRef?: ParamRef;
@@ -76,13 +90,20 @@ export function Knob({
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
+      // Solo el botón izquierdo arrastra (03-H14): el derecho abre el menú de
+      // automatización y, con un leve movimiento pulsado, cambiaba el valor.
+      // Misma regla que el fader y el número.
+      if (e.button !== 0) return;
       e.preventDefault();
       // Sobre currentTarget (el <svg>), NUNCA sobre e.target: ahí caen el
       // <circle> y el <path> del dibujo, que React reemplaza en cuanto cambia
       // el valor — y con el nodo capturado fuera del DOM el gesto se muere a
       // medio arrastre.
       capturePointer(e.currentTarget, e.pointerId);
+      // El foco a la perilla: después del arrastre, las flechas la afinan.
+      (e.currentTarget as SVGElement).focus({ preventScroll: true });
       drag.current = { startY: e.clientY, startNorm: norm };
+      store.beginGesture();
     },
     [norm],
   );
@@ -98,7 +119,9 @@ export function Knob({
   );
 
   const onPointerUp = useCallback(() => {
+    if (!drag.current) return;
     drag.current = null;
+    store.endGesture();
     onCommit?.();
   }, [onCommit]);
 
@@ -110,6 +133,7 @@ export function Knob({
   const onPointerCancel = useCallback(() => {
     if (!drag.current) return;
     drag.current = null;
+    store.endGesture();
     onCommit?.();
   }, [onCommit]);
 
@@ -122,11 +146,32 @@ export function Knob({
 
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
-      const step = e.shiftKey ? 0.005 : 0.03;
-      emit(fromNorm(norm + (e.deltaY < 0 ? step : -step), min, max, curve));
+      const dir = wheelSteps(e.deltaY);
+      if (dir === 0) return;
+      const step = e.shiftKey ? KNOB_STEPS.alt : KNOB_STEPS.step;
+      emit(fromNorm(norm + dir * step, min, max, curve));
       onCommit?.();
     },
     [norm, emit, onCommit, min, max, curve],
+  );
+
+  const onKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const action = sliderKeyAction(e.key, e.shiftKey, KNOB_STEPS);
+      if (!action) return;
+      e.preventDefault();
+      // Que la flecha no la use también el editor de debajo (mover notas…).
+      e.stopPropagation();
+      const next =
+        action.kind === 'home'
+          ? defaultValue ?? min
+          : action.kind === 'end'
+            ? max
+            : fromNorm(applySliderAction(action, norm, 0, 1), min, max, curve);
+      emit(next);
+      onCommit?.();
+    },
+    [norm, emit, onCommit, min, max, curve, defaultValue],
   );
 
   const onContextMenu = useCallback(
@@ -154,6 +199,14 @@ export function Knob({
       <svg
         width={size}
         height={size}
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={value}
+        aria-valuetext={shown}
+        onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

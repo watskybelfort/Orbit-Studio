@@ -20,7 +20,7 @@
  */
 
 import { Session } from 'node:inspector/promises';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 import { GOLDEN_FIXTURES, type GoldenFixture } from './golden/fixtures';
 
@@ -52,11 +52,25 @@ function coreFor(f: GoldenFixture): KernelCore {
   return core;
 }
 
+/**
+ * Bloques de calentamiento antes de medir. El código por muestra se optimiza
+ * en unos pocos bloques; el del autotune que corre por DETECCIÓN de tono
+ * (`onDetect`, `pickNote`…, ~200 veces por segundo, no 48 000) necesita
+ * decenas de segundos de voz para llegar a su código optimizado final: con
+ * 1500 bloques (4 s) se mide todavía su JIT a medio hacer —código sin
+ * optimizar o compilado con la información de tipos a medias, que empaqueta
+ * todos sus doubles—, no su régimen. Medido con historia mezclada: el Directo
+ * da ~35 KB/s a los 4 s y ~6 a los 16 s y a los 40.
+ */
+function warmBlocks(f: GoldenFixture): number {
+  return f.name.startsWith('fx-autotune') || f.name === 'inst-nova-default' ? 15_000 : 1500;
+}
+
 /** KB asignados por segundo de audio dentro de `src/dsp/**`, y dónde. */
-async function dspAllocations(core: KernelCore, blocks: number, budget = Infinity): Promise<DspAllocations> {
+async function dspAllocations(core: KernelCore, blocks: number, budget = Infinity, warm = 1500): Promise<DspAllocations> {
   const l = new Float32Array(MAX_BLOCK);
   const r = new Float32Array(MAX_BLOCK);
-  for (let b = 0; b < 1500; b++) core.process(l, r, MAX_BLOCK);
+  for (let b = 0; b < warm; b++) core.process(l, r, MAX_BLOCK);
   // Por encima del presupuesto, otra medida y vale la menor, por lo mismo
   // que `alloc-heap-v1`: el código optimizado puede llegar después del
   // calentamiento. Una basura de verdad sale en las dos. Solo cuando hace
@@ -113,29 +127,26 @@ async function sampleOnce(core: KernelCore, l: Float32Array, r: Float32Array, bl
 const BUDGET = 40;
 
 /**
- * Las excepciones, con su medida de hoy como techo (para que no empeoren
- * sin que nadie lo vea) y el porqué:
- * - `fx-strip-eq`: el EQ de pista (`StripEq`) vive en `kernel-core.ts` y llama
- *   a `Biquad.tick` por muestra: ~3 MB/s. El arreglo es suyo y ya tiene la
- *   herramienta: `Biquad.processBlock` (o `tickAt` si tiene que intercalar).
- * - Los dos del autotune: ~50-80 KB/s por DETECCIÓN de tono (~200/s), no por
- *   muestra: `onDetect`, `pickNote`, `directReset`, `usable` se pasan números
- *   entre sí. El modo Directo llegó a 1,3 MB/s por muestra: `d1`/`d2` se
- *   mezclaban con el double que devolvía `directReset` y se guardaban en
- *   campos; ahora van por `Float64Array` (ver `dHead` en autotune.ts).
+ * Las excepciones, con su medida de hoy como techo (para que no empeoren sin
+ * que nadie lo vea) y el porqué. Hoy, ninguna. Las que hubo:
+ * - `fx-strip-eq`, 3600 KB/s mientras `StripEq` llamaba a `Biquad.tick` por
+ *   muestra; desde que va por `processBlock` mide ~6 KB/s. Con ese techo
+ *   pasaba en verde una regresión de 500 veces.
+ * - Los dos del autotune, 120 y 80 KB/s: ~50-80 KB/s por DETECCIÓN de tono
+ *   (~200/s), de doubles que cruzaban llamadas (`pickNote(midi, hyst)`,
+ *   `pushPoint(a, b, c)`, `halfGrain(k, fr)`…) y de campos escritos en cada
+ *   detección. Ahora ese estado vive en `ctl` (un `Float64Array`) y las
+ *   llamadas pasan los doubles por buffers del módulo (`PICK_IO`, `PT_IO`,
+ *   `AT_G`); ver `warmBlocks` para cuánto calentamiento piden.
  */
-const CEILING: Record<string, number> = {
-  'fx-strip-eq': 3600,
-  'fx-autotune-hard': 120,
-  'fx-autotune-formant': 80,
-};
+const CEILING: Record<string, number> = {};
 
 describe('basura en dsp/: HeapNumbers que el GC del worklet tenía que recoger', () => {
   for (const f of GOLDEN_FIXTURES) {
     const limit = CEILING[f.name] ?? BUDGET;
     it(`${f.name}: < ${limit} KB/s`, async () => {
       const core = coreFor(f);
-      const res = await dspAllocations(core, 1500, limit);
+      const res = await dspAllocations(core, 1500, limit, warmBlocks(f));
       core.dispose();
       // Con DSP_HEAP_OUT=<archivo> deja el informe por fixture (para medir).
       const out = process.env['DSP_HEAP_OUT'];
@@ -171,4 +182,45 @@ describe('basura en dsp/: HeapNumbers que el GC del worklet tenía que recoger',
     const res = await dspAllocations(fake, 1500);
     expect(res.kbPerSec).toBeGreaterThan(200);
   }, 30_000);
+});
+
+/**
+ * Lo mismo con la historia del worklet: antes de medir cada fixture, en este
+ * mismo proceso han sonado TODOS, intercalados bloque a bloque (instrumentos y
+ * efectos de todo tipo, como en un proyecto de verdad). Arriba cada fixture se
+ * mide con lo que el proceso ejecutó hasta él, que es una historia más limpia
+ * que la del worklet; y que V8 inlinee una llamada o no depende de esa
+ * historia (así se escondió en la v3.22 el `tone.tick` del 808: ~0 con una
+ * historia, 886 KB/s con otra).
+ *
+ * Mide el régimen ESTABLE: tras la mezcla, cada fixture vuelve a sonar solo
+ * (el calentamiento de `dspAllocations`) antes de medir. Sin ese
+ * calentamiento salen MB/s en voces que luego no asignan nada: son los
+ * primeros milisegundos tras invalidarse su código optimizado, que corren sin
+ * optimizar (y ahí todo double es un HeapNumber). Eso es el JIT recompilando,
+ * no basura de régimen, y no se arregla con la forma del código.
+ */
+describe('basura en dsp/ con historia mezclada (todos los fixtures en el mismo proceso)', () => {
+  const cores: KernelCore[] = [];
+
+  beforeAll(() => {
+    for (const f of GOLDEN_FIXTURES) cores.push(coreFor(f));
+    const l = new Float32Array(MAX_BLOCK);
+    const r = new Float32Array(MAX_BLOCK);
+    for (let b = 0; b < 400; b++) {
+      for (const c of cores) c.process(l, r, MAX_BLOCK);
+    }
+  }, 60_000);
+
+  afterAll(() => {
+    for (const c of cores) c.dispose();
+  });
+
+  GOLDEN_FIXTURES.forEach((f, i) => {
+    const limit = CEILING[f.name] ?? BUDGET;
+    it(`${f.name}: < ${limit} KB/s tras sonar todos`, async () => {
+      const res = await dspAllocations(cores[i]!, 1500, limit, warmBlocks(f));
+      expect(res.kbPerSec, res.where.slice(0, 5).join(' · ')).toBeLessThan(limit);
+    }, 30_000);
+  });
 });

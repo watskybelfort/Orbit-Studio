@@ -198,3 +198,86 @@ export function isBlockedIp(ip: string): boolean {
   if (!bytes) return false; // no es una IPv6 válida
   return blockedV6(bytes);
 }
+
+// ─── Escrituras: extensión y origen de la ruta (auditoría 05-H14) ────────────
+// `file:write` y `project:save` aceptaban cualquier ruta dentro de Descargas,
+// Música, Documentos, Escritorio o Temp, con cualquier extensión y aunque el
+// archivo existiera: un renderer comprometido podía dejar un `.bat` o un `.lnk`
+// en el Escritorio o machacar `Documentos/loquesea.docx`. Ahora:
+//
+//  - La ruta EXACTA elegida en un diálogo sigue valiendo sin más: la eligió el
+//    usuario con sus manos.
+//  - El resto tiene que llevar una extensión de lo que la app escribe de
+//    verdad: exports de audio y MIDI en `file:write`, `.orbit` en `project:save`.
+//  - Con esa extensión, vale en las carpetas de usuario de siempre y también
+//    JUNTO a una ruta elegida por diálogo con el mismo nombre base: el export
+//    escribe ahí sus hermanos (`beat.mp3`, `beat.mid`, `beat-bajo.wav`…), y
+//    antes fallaban si el usuario había elegido una carpeta fuera de esas cinco.
+
+export type WriteKind = 'export' | 'project';
+
+/** Lo que el export escribe: audio, MIDI y los stems (WAV). */
+export const EXPORT_WRITE_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.wav',
+  '.mp3',
+  '.flac',
+  '.ogg',
+  '.opus',
+  '.mid',
+  '.midi',
+]);
+export const PROJECT_WRITE_EXTENSIONS: ReadonlySet<string> = new Set(['.orbit']);
+
+function extensionOf(p: string): string {
+  const name = basename(p);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot).toLowerCase() : '';
+}
+
+/** ¿La extensión es de lo que ese canal escribe? */
+export function hasWritableExtension(target: string, kind: WriteKind): boolean {
+  const set = kind === 'project' ? PROJECT_WRITE_EXTENSIONS : EXPORT_WRITE_EXTENSIONS;
+  return set.has(extensionOf(target));
+}
+
+function caseFold(p: string): string {
+  return process.platform === 'win32' ? p.toLowerCase() : p;
+}
+
+/**
+ * ¿Está en la misma carpeta que una ruta elegida por diálogo y empieza por su
+ * nombre base? (`D:\Beats\tema.wav` elegida → `D:\Beats\tema.mp3` y
+ * `D:\Beats\tema-bajo.wav`, pero no `D:\Beats\otro.wav`.)
+ */
+export function isSiblingOfGranted(target: string, granted: Iterable<string>): boolean {
+  const dir = caseFold(dirname(target));
+  const name = caseFold(basename(target));
+  for (const g of granted) {
+    if (caseFold(dirname(g)) !== dir) continue;
+    const gName = caseFold(basename(g));
+    const dot = gName.lastIndexOf('.');
+    const stem = dot > 0 ? gName.slice(0, dot) : gName;
+    if (stem !== '' && (name.startsWith(`${stem}.`) || name.startsWith(`${stem}-`))) return true;
+  }
+  return false;
+}
+
+export interface WriteCheck {
+  /** Ruta resuelta tal como llega (sin seguir enlaces). */
+  target: string;
+  /** La misma con los enlaces resueltos (`realpathOrNearest`). */
+  realTarget: string;
+  kind: WriteKind;
+  /** Rutas elegidas por diálogo (o abiertas desde recientes) en esta sesión. */
+  granted: ReadonlySet<string>;
+  /** Carpetas de usuario ya resueltas con realpath. */
+  roots: readonly string[];
+}
+
+/** La regla completa de escritura de `file:write` y `project:save`. */
+export function isWriteAllowedBy(check: WriteCheck): boolean {
+  if (check.granted.has(check.target)) return true;
+  if (!hasWritableExtension(check.target, check.kind)) return false;
+  if (isSiblingOfGranted(check.target, check.granted)) return true;
+  return check.roots.some((root) => pathWithin(check.realTarget, root));
+}

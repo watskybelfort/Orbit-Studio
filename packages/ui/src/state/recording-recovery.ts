@@ -126,6 +126,35 @@ export function dropOfferIfInProject(): boolean {
   return true;
 }
 
+/**
+ * Mientras haya una toma ofrecida, mira cada cambio del proyecto por si ya
+ * entró (Recuperar el autoguardado la trae dentro) y entonces quita el cartel.
+ *
+ * Vivía en `App` como un efecto sobre el proyecto ENTERO, y eso obligaba al
+ * shell a suscribirse a todo el proyecto y a repintarse —Browser y ventanas
+ * incluidos— con cada comando (auditoría 04-H1). Aquí solo se escucha el store
+ * mientras hay oferta. Devuelve la baja.
+ */
+export function watchOfferInProject(): () => void {
+  let offStore: (() => void) | null = null;
+  const sync = (hasOffer: boolean) => {
+    if (hasOffer && !offStore) {
+      offStore = store.subscribe(() => void dropOfferIfInProject());
+      dropOfferIfInProject();
+    } else if (!hasOffer && offStore) {
+      offStore();
+      offStore = null;
+    }
+  };
+  const offOffer = useTakeRecovery.subscribe((s) => sync(s.offer !== null));
+  sync(useTakeRecovery.getState().offer !== null);
+  return () => {
+    offOffer();
+    offStore?.();
+    offStore = null;
+  };
+}
+
 function two(n: number): string {
   return String(n).padStart(2, '0');
 }

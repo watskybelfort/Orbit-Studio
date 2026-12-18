@@ -16,7 +16,10 @@ import { engine, ensureAudioReady } from '../state/app';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
 import { acquireScopeTracked, isScopeTrackActive, MASTER_TRACK } from '../state/scope-track';
 import { useUiStore } from '../state/ui';
-import { freqToBin, SpectrumAnalyzer, SPECTRUM_DB_FLOOR } from './spectrum';
+import { backingSize, fitCanvas, identityOf, TokenCache } from '../editors/canvas/canvas-paint';
+import { SPECTRUM_SETTLE_DB } from '../editors/mixer/spectrum-gate';
+import { onThemeVersionChange } from '../theme/useThemeVersion';
+import { freqToBin, SpectrumAnalyzer, SPECTRUM_DB_FLOOR, SPECTRUM_REF_FRAME_MS } from './spectrum';
 import './scope.css';
 
 const FREQ_MIN = 20;
@@ -46,11 +49,15 @@ function ScopeLoudness() {
         <span className={`scope-lufs-val${overTarget ? ' hot' : ''}`}>{fmtLufs(integrated)}</span>
       </div>
       <div className="scope-lufs-item">
-        <span className="scope-lufs-label">Short-term</span>
+        <span className="scope-lufs-label" title={tr('Loudness de los últimos 3 s (short-term)', 'Loudness over the last 3 s')}>
+          {tr('Corto plazo', 'Short-term')}
+        </span>
         <span className="scope-lufs-val">{fmtLufs(shortTerm)}</span>
       </div>
       <div className="scope-lufs-item">
-        <span className="scope-lufs-label">True peak</span>
+        <span className="scope-lufs-label" title={tr('Pico real entre muestras (true peak)', 'Inter-sample true peak')}>
+          {tr('Pico real', 'True peak')}
+        </span>
         <span className={`scope-lufs-val${clip ? ' clip' : hot ? ' hot' : ''}`}>
           {Number.isFinite(truePeak) ? truePeak.toFixed(1) : '—'}
         </span>
@@ -72,36 +79,30 @@ export function ScopePanel() {
     let raf = 0;
 
     const spectrum = new SpectrumAnalyzer();
+    // Colores una vez por tema (no `getComputedStyle` por fotograma), y el
+    // contador de tema propio porque el bucle vive fuera de React.
+    const tokens = new TokenCache();
+    let theme = 0;
+    const offTheme = onThemeVersionChange(() => {
+      theme += 1;
+    });
+    /** Último bloque del kernel que pasó por la FFT (cada bloque es un array nuevo). */
+    let analyzed: Float32Array | null = null;
+    let lastTime = -1;
+    /** Firma de lo pintado: si no cambia y el espectro no se mueve, no se repinta. */
+    let shown = '';
 
-    const drawLoop = () => {
+    const drawLoop = (now: number) => {
       raf = requestAnimationFrame(drawLoop);
+      const dt = lastTime < 0 ? SPECTRUM_REF_FRAME_MS : Math.min(250, now - lastTime);
+      lastTime = now;
       const canvas = canvasRef.current;
       const wrap = wrapRef.current;
       if (!canvas || !wrap) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1;
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (w === 0 || h === 0) return;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        canvas.style.width = `${w}px`;
-        canvas.style.height = `${h}px`;
-      }
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const css = getComputedStyle(canvas);
-      const col = (name: string) => css.getPropertyValue(name).trim();
-      const accent = col('--accent');
-      const dim = col('--text-dim');
-      const line = col('--border');
-
-      ctx.clearRect(0, 0, w, h);
-      const waveH = Math.floor(h * 0.42);
-      const specTop = waveH + 8;
-      const specH = h - specTop - 14;
 
       // Si otra vista (un EQ del mixer, el espectro de una pista) pidió el tap
       // después que esta ventana, es SU audio el que viaja ahora por
@@ -109,9 +110,42 @@ export function ScopePanel() {
       // fuera el master. Se deja en blanco (con la rejilla) en vez de mentir.
       const owns = isScopeTrackActive(MASTER_TRACK);
       const frame = owns ? useUiStore.getState().scopeFrame : null;
+
+      // La FFT, una vez por bloque del kernel (~46 ms), no por fotograma; el
+      // suavizado, por tiempo: la caída se ve igual a 60 que a 144 Hz (04-H14).
+      if (frame && frame !== analyzed) {
+        spectrum.analyze(frame);
+        analyzed = frame;
+      }
+      const moved = frame ? spectrum.advance(dt) >= SPECTRUM_SETTLE_DB : false;
+      const want = backingSize(w, h, dpr);
+      const scene = `${want.width}x${want.height}|${theme}|${owns ? 1 : 0}|${frame ? identityOf(frame) : 0}|${engine.sampleRate}`;
+      if (!moved && scene === shown) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      shown = scene;
+      // Búfer redondeado y con su escala exacta: a 125/150 % ya no se
+      // realoja en cada fotograma ni sale borroso (00-H1).
+      const size = fitCanvas(canvas, w, h, dpr);
+      ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+
+      tokens.sync(theme, canvas.ownerDocument);
+      let style: CSSStyleDeclaration | null = null;
+      const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
+      const col = (name: string) => tokens.get(name, read);
+      const accent = col('--accent');
+      const dim = col('--text-dim');
+      const line = col('--border');
+      const font = col('font-family');
+
+      ctx.clearRect(0, 0, w, h);
+      const waveH = Math.floor(h * 0.42);
+      const specTop = waveH + 8;
+      const specH = h - specTop - 14;
+
       if (!owns) {
         ctx.fillStyle = dim;
-        ctx.font = `10px ${css.fontFamily}`;
+        ctx.font = `10px ${font}`;
         ctx.fillText(tr('En pausa — hay un espectro de otra pista abierto', 'Paused — a spectrum for another track is open'), 8, waveH / 2 + 3);
       }
 
@@ -146,7 +180,7 @@ export function ScopePanel() {
       const freqToX = (f: number) => ((Math.log10(Math.max(FREQ_MIN, f)) - logMin) / (logMax - logMin)) * w;
 
       ctx.fillStyle = dim;
-      ctx.font = `9px ${css.fontFamily}`;
+      ctx.font = `9px ${font}`;
       for (const f of [100, 1000, 10000]) {
         const x = freqToX(f);
         ctx.globalAlpha = 0.35;
@@ -156,7 +190,6 @@ export function ScopePanel() {
       }
 
       if (frame) {
-        spectrum.update(frame);
         const db = spectrum.db;
         ctx.beginPath();
         ctx.moveTo(0, specTop + specH);
@@ -179,6 +212,7 @@ export function ScopePanel() {
 
     return () => {
       cancelAnimationFrame(raf);
+      offTheme();
       releaseScope();
     };
   }, []);

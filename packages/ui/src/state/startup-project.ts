@@ -1,7 +1,8 @@
 /**
  * Decisiones de arranque, en puro (sin React ni DOM) para poder probarlas:
  *
- * 1. Qué proyecto se abre al iniciar Orbit (Ajustes → «Al abrir Orbit»).
+ * 1. Qué proyecto se abre al iniciar Orbit (Ajustes → «Al abrir Orbit»), o
+ *    el `.orbit` con el que se lanzó (doble clic en el Explorador).
  *    Hasta la v3.18 siempre arrancaba vacío, y para seguir con la canción de
  *    ayer había que ir a Recientes. Ahora, por defecto, se reabre el último.
  * 2. Qué botones de ventana lleva la barra de título (los de Windows a la
@@ -42,6 +43,12 @@ export interface StartupInput {
   recents: readonly StartupRecent[];
   /** Hay un autosave o una toma interrumpida que ofrecer. */
   recoveryPending: boolean;
+  /**
+   * El `.orbit` con el que se lanzó la app (doble clic en el Explorador,
+   * `orbit.project.takeLaunchPath()`). Gana a la preferencia de arranque: el
+   * usuario pidió ESE archivo. La recuperación sigue mandando por encima.
+   */
+  launchPath?: string | null;
 }
 
 export type StartupDecision =
@@ -56,6 +63,7 @@ export type StartupDecision =
  */
 export function decideStartup(input: StartupInput): StartupDecision {
   if (input.recoveryPending) return { kind: 'recovery' };
+  if (input.launchPath) return { kind: 'open', path: input.launchPath };
   if (input.setting === 'empty') return { kind: 'empty' };
   const last = input.recents[0];
   if (!last) return { kind: 'empty' };

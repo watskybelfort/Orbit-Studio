@@ -66,7 +66,8 @@ export function registerTuneFlow(): void {
         });
       }
     },
-    disabled: () => target() === null,
+    // Sin `disabled`: gris y sin explicación era peor que activa con su aviso
+    // (C-22). Sin voz que afinar, `run` dice qué falta y cómo conseguirlo.
   });
 }
 

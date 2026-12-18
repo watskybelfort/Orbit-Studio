@@ -100,6 +100,16 @@ import { onThemeVersionChange } from '../../theme/useThemeVersion';
 import { backingSize, fitCanvas, TokenCache } from '../canvas/canvas-paint';
 import { snapToDevice } from '../canvas/playhead-layer';
 import { eqCurveKey, maxAbsDelta, SpectrumGate } from './spectrum-gate';
+import { setAutoRoute, spreadToInsertsCommand, useAutoRoute } from './auto-route';
+import {
+  FADER_TICKS,
+  faderTickPos,
+  loudnessReadout,
+  METER_TICKS,
+  meterPos,
+  meterPosDb,
+  tickLabel,
+} from './meter-scale';
 import { Fader } from '../../widgets/Fader';
 import { Knob } from '../../widgets/Knob';
 import { LevelMeter } from '../../widgets/LevelMeter';
@@ -198,7 +208,54 @@ function StripMeter({ index }: { index: number }) {
   const peak = useUiStore((s) => (s.trackPeaks ? (s.trackPeaks[index] ?? 0) : 0));
   // Línea de RMS de SU pista (el kernel mide todas por frame).
   const rms = useUiStore((s) => s.trackRms?.[index]);
+  if (index === 0) return <MasterMeter peak={peak} rms={rms} />;
   return <LevelMeter peak={peak} rms={rms} height={FADER_H} />;
+}
+
+/**
+ * El medidor del master, en dB y con su escala (crítico externo C-10): de
+ * −60 dBFS a 0, con marcas. El de las pistas sigue siendo el lineal de
+ * siempre; el del master es la referencia de la mezcla y tiene que leerse.
+ */
+function MasterMeter({ peak, rms }: { peak: number; rms: number | undefined }) {
+  const hot = peak > 0.89; // ≈ -1 dB
+  const clip = peak >= 0.999;
+  const rmsPos = rms !== undefined && rms > 0.001 ? meterPos(rms) : 0;
+  return (
+    <div
+      className="master-meter"
+      style={{ height: FADER_H }}
+      title={tr('Master: pico (relleno) y RMS (línea), en dBFS', 'Master: peak (fill) and RMS (line), in dBFS')}
+    >
+      <div className="master-meter-scale" aria-hidden="true">
+        {METER_TICKS.map((db) => (
+          <span key={db} className="master-meter-tick" style={{ bottom: `${meterPosDb(db) * 100}%` }}>
+            {tickLabel(db)}
+          </span>
+        ))}
+      </div>
+      <div className="meter master-meter-bar">
+        <div
+          className={`meter-fill${hot ? ' hot' : ''}${clip ? ' clip' : ''}`}
+          style={{ height: `${meterPos(peak) * 100}%` }}
+        />
+        {rmsPos > 0 && <div className="meter-rms" style={{ bottom: `${rmsPos * 100}%` }} />}
+      </div>
+    </div>
+  );
+}
+
+/** Marcas en dB al lado del fader, con el mismo mapeo que su pulgar. */
+function FaderScale() {
+  return (
+    <div className="fader-scale" style={{ height: FADER_H }} aria-hidden="true">
+      {FADER_TICKS.map((db) => (
+        <span key={db} className={`fader-tick${db === 0 ? ' unity' : ''}`} style={{ bottom: `${faderTickPos(db) * 100}%` }}>
+          {tickLabel(db)}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -210,23 +267,23 @@ function StripMeter({ index }: { index: number }) {
  */
 function MasterLoudness() {
   const integrated = useLiveLoudness((s) => s.integrated);
+  const shortTerm = useLiveLoudness((s) => s.shortTerm);
   const stale = useLiveLoudness((s) => s.stale);
+  const playing = useUiStore((s) => s.playing);
   useEffect(() => acquireLiveLoudness(), []);
-  const over = integrated !== null && integrated > -14;
+  // «—» en silencio (nunca -120.7, y nunca en verde), el integrado separado
+  // del corto plazo, y parado en gris: es la última reproducción, no lo que
+  // suena (crítico externo C-10). Reglas en `meter-scale.ts`.
+  const r = loudnessReadout({ integrated, shortTerm, stale, playing });
   return (
-    <div
-      className={`strip-lufs${stale ? ' stale' : ''}`}
-      title={
-        stale
-          ? tr(
-              'LUFS del master — en pausa: hay un espectro de otra pista abierto (el tap del kernel solo puede mirar una pista a la vez)',
-              'Master LUFS — paused: another track has a spectrum open (the kernel tap can only watch one track at a time)',
-            )
-          : tr('LUFS integrado del master en vivo — objetivo de streaming: -14 LUFS', 'Live integrated master LUFS — streaming target: -14 LUFS')
-      }
-    >
-      <span className={`strip-lufs-val${over ? ' hot' : ''}`}>
-        {integrated === null ? '—' : integrated.toFixed(1)}
+    <div className="strip-lufs" title={r.title}>
+      <span className="strip-lufs-row">
+        <span className="strip-lufs-key">I</span>
+        <span className={`strip-lufs-val tone-${r.integrated.tone}`}>{r.integrated.text}</span>
+      </span>
+      <span className="strip-lufs-row">
+        <span className="strip-lufs-key">{tr('C', 'S')}</span>
+        <span className={`strip-lufs-val small tone-${r.shortTerm.tone}`}>{r.shortTerm.text}</span>
       </span>
       <span className="strip-lufs-label">LUFS</span>
     </div>
@@ -432,6 +489,7 @@ function Strip({
           onChange={setVolume}
           paramRef={{ kind: 'mixer', trackIndex: index, param: 'volume' }}
         />
+        <FaderScale />
       </div>
       <div className="strip-db">{db <= -96 ? '-∞' : db.toFixed(1)}</div>
       {index === 0 && <MasterLoudness />}
@@ -443,7 +501,7 @@ function Strip({
             e.stopPropagation();
             store.dispatch(
               { type: 'patchMixerTrack', trackIndex: index, patch: { mute: !track.mute } },
-              { label: track.mute ? tr('Quitar mute', 'Unmute') : 'Mute' },
+              { label: track.mute ? tr('Quitar mute', 'Unmute') : tr('Silenciar', 'Mute') },
             );
           }}
         >
@@ -456,7 +514,7 @@ function Strip({
             e.stopPropagation();
             store.dispatch(
               { type: 'patchMixerTrack', trackIndex: index, patch: { solo: !track.solo } },
-              { label: track.solo ? tr('Quitar solo', 'Unsolo') : 'Solo' },
+              { label: track.solo ? tr('Quitar solo', 'Unsolo') : tr('Solo', 'Solo') },
             );
           }}
         >
@@ -1670,6 +1728,8 @@ export function Mixer() {
   } | null>(null);
   /** Panel de efectos plegado a una franja (para ver más canales). */
   const [chainFolded, setChainFolded] = useState(false);
+  /** «Canales nuevos a su propio insert» (C-10): preferencia, encendida por defecto. */
+  const autoRoute = useAutoRoute((s) => s.enabled);
 
   const mixer = project.mixer;
   /** Pista → carpeta del rack que suma en ella (ver model/groups.ts en core). */
@@ -1839,6 +1899,47 @@ export function Mixer() {
             }}
           >
             {sendActive ? tr('Quitar send hacia aquí', 'Remove send to here') : tr('Send hacia aquí', 'Send to here')}
+          </button>
+          <div className="menu-sep" />
+          {(() => {
+            const spread = spreadToInsertsCommand(project);
+            return (
+              <button
+                className="menu-item"
+                disabled={spread === null}
+                title={
+                  spread
+                    ? tr(
+                        'Cada canal del rack que va al Master pasa a un canal del Mixer libre, que toma su nombre (un solo deshacer)',
+                        'Every rack channel going to the Master moves to a free Mixer channel, which takes its name (one undo)',
+                      )
+                    : tr('No hay canales del rack en el Master, o no quedan canales del Mixer libres', 'No rack channels on the Master, or no free Mixer channels left')
+                }
+                onClick={() => {
+                  if (spread) store.dispatch(spread.command, { label: spread.label });
+                  setStripMenu(null);
+                }}
+              >
+                {tr('Repartir canales del rack a su propio insert', 'Spread rack channels to their own insert')}
+                {spread ? ` (${spread.moved})` : ''}
+              </button>
+            );
+          })()}
+          <button
+            className="menu-item"
+            role="menuitemcheckbox"
+            aria-checked={autoRoute}
+            title={tr(
+              'Cada canal nuevo del rack va a un canal del Mixer libre, con su nombre, en vez de al Master',
+              'Every new rack channel goes to a free Mixer channel, with its name, instead of the Master',
+            )}
+            onClick={() => {
+              setAutoRoute(!autoRoute);
+              setStripMenu(null);
+            }}
+          >
+            {autoRoute ? '✓ ' : ''}
+            {tr('Canales nuevos a su propio insert', 'New channels to their own insert')}
           </button>
         </FloatingMenu>
       )}

@@ -19,11 +19,19 @@
  *
  * No cierra por `blur`: perder el foco no es motivo para cerrar un menú, y ese
  * listener hacía desaparecer el menú al abrir un selector de color nativo.
+ *
+ * Teclado (03-H15, 03-H16): es un `role="menu"`; al abrirse lleva el foco a su
+ * primer control (salvo que un campo de dentro ya lo haya pedido), ↑/↓ e
+ * Inicio/Fin recorren los botones habilitados, Intro/Espacio los pulsan (lo
+ * hace el botón) y Esc cierra. El Esc se escucha en fase de CAPTURA y no sigue
+ * su camino: antes llegaba también al editor de debajo, que vaciaba su
+ * selección. Al cerrarse, el foco vuelve a donde estaba al abrirse.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { clampToView } from './floating-place';
+import { nextMenuIndex } from './menu-keys';
 
 /** Los menús van por encima de todo lo demás de la app. */
 export const MENU_Z = 4000;
@@ -79,22 +87,62 @@ export function MenuPortal({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        // El Esc es del menú: ni el editor de debajo (vaciar la selección) ni
+        // otro atajo lo ven.
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      const el = ref.current;
+      if (!el) return;
+      const target = e.target as HTMLElement | null;
+      // Las flechas dentro de un campo de texto del menú son del campo.
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
+      const items = [...el.querySelectorAll<HTMLElement>('button:not([disabled]), [role="menuitem"]:not([aria-disabled="true"])')];
+      const current = items.indexOf(doc.activeElement as HTMLElement);
+      const next = nextMenuIndex(e.key, current, items.length);
+      if (next === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      items[next]?.focus();
     };
     view.addEventListener('pointerdown', onClose);
-    view.addEventListener('keydown', onKey);
+    view.addEventListener('keydown', onKey, true);
     view.addEventListener('resize', onClose);
     return () => {
       view.removeEventListener('pointerdown', onClose);
-      view.removeEventListener('keydown', onKey);
+      view.removeEventListener('keydown', onKey, true);
       view.removeEventListener('resize', onClose);
     };
-  }, [onClose, view]);
+  }, [onClose, view, doc]);
+
+  // De vuelta a donde estaba el foco al abrir, si al cerrar estaba dentro.
+  useEffect(() => {
+    const before = doc.activeElement as HTMLElement | null;
+    const el = ref.current;
+    return () => {
+      if (el && el.contains(doc.activeElement) && before && before.isConnected) {
+        before.focus({ preventScroll: true });
+      }
+    };
+  }, [doc]);
+
+  // Foco al primer control cuando ya se ve (invisible hasta medirlo, y un
+  // elemento con `visibility: hidden` no acepta el foco), salvo que un campo
+  // de dentro ya lo haya pedido con autoFocus.
+  useEffect(() => {
+    const el = ref.current;
+    if (!measured || !el || el.contains(doc.activeElement)) return;
+    el.querySelector<HTMLElement>('button:not([disabled]), [role="menuitem"], input, select')?.focus({ preventScroll: true });
+  }, [measured, doc]);
 
   return createPortal(
     <div
       ref={ref}
       className={`popup menu-portal ${className}`.trim()}
+      role="menu"
       style={{
         position: 'fixed',
         left: pos.x,

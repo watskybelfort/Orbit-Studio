@@ -63,3 +63,22 @@ describe('limiter con true peak', () => {
     expect(Array.from(l)).toEqual(Array.from(run(0)));
   });
 });
+
+describe('Limiter: declara su latencia', () => {
+  // El lookahead retrasa la salida 64 muestras. Sin declararlo, la cadena de
+  // entrada (`runInputChain`, que suma `latency` para alinear la toma impresa
+  // con la cruda) dejaba la toma con limitador 64 muestras corrida.
+  it('`latency` es exactamente el retardo de la salida', () => {
+    const lim = createEffect('limiter', 48000)!;
+    lim.setParams({ gain: 0, ceiling: -0.3, release: 0.05, truePeak: 0 });
+    expect(lim.latency).toBe(64);
+    const n = 1024;
+    const l = new Float32Array(n);
+    const r = new Float32Array(n);
+    l[100] = 0.25;
+    r[100] = 0.25;
+    lim.process(l, r, n, null, null);
+    expect(l.findIndex((x) => x !== 0)).toBe(100 + lim.latency!);
+    expect(l[100 + lim.latency!]).toBeCloseTo(0.25, 6);
+  });
+});

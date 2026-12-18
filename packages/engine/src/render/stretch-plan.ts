@@ -14,7 +14,8 @@
  * memoria. Así que se puede calcular antes, en otro hilo, y el kernel no
  * notará la diferencia: este módulo y el camino en línea del kernel llaman a
  * la MISMA `GrainChain` (`render/stretch.ts`), con los mismos argumentos.
- * Igualdad bit a bit por construcción, comprobada en
+ * Igualdad bit a bit por construcción CUANDO el respaldo recorre la cadena
+ * desde el ataque (más allá de un salto, ver «Respaldo»), comprobada en
  * `test/stretch-plan-v1.test.ts` y por el golden (el render offline usa el
  * plan; la línea base se grabó con el cálculo en línea).
  *
@@ -27,8 +28,13 @@
  * offline lo sirve en el acto con `serveStretchRequests`.
  *
  * **Respaldo.** Mientras el plan no llega —o si no cubre un grain, o si el
- * tempo cambió y la clave ya es otra— el kernel calcula en línea como
- * siempre. Suena igual; solo cuesta más.
+ * tempo cambió y la clave ya es otra— el kernel calcula en línea. NO siempre
+ * suena igual: avanzando desde el ataque de un tramo es exacto, pero tras un
+ * salto lejos del ataque (seek, cambio de tempo con el clip sonando) arranca
+ * APROXIMADO (`GRAIN_FALLBACK_SPAN` en `render/stretch.ts`) y vuelve a la
+ * cadena exacta cuando llega el plan, con un empalme sin alinear esa vez. El
+ * export siempre usa el plan. Ver `test/stretch-plan-v1.test.ts` («sin plan,
+ * el respaldo se desvía»).
  *
  * **Memoria.** Un `Float64Array` por grain de salida (22 ms): ~2 730 números
  * por minuto de clip, unos 22 KB/min, más 32 bytes por ataque del sample

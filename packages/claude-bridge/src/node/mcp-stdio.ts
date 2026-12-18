@@ -19,6 +19,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import WebSocket from 'ws';
 import { TOOLS } from '../tools';
 import { readBridgeInfo } from './bridge-auth';
@@ -51,9 +52,15 @@ const NOT_OPEN_MSG =
 
 /** El host cierra con esto cuando el token no vale (o no llegó). */
 const CLOSE_POLICY = 1008;
+/*
+ * Basta con repetir: el relay relee bridge.json en cada conexión (ver
+ * `bridgeNow`), así que la siguiente llamada ya presenta el token nuevo. El
+ * consejo viejo («reinicia el servidor MCP») era de antes de ese arreglo y
+ * mandaba a hacer algo que no hace falta.
+ */
 const BAD_TOKEN_MSG =
-  'Orbit Studio rechazó el puente: el token de la sesión ya no vale (la app se ' +
-  'reinició). Reinicia el servidor MCP para que lea el nuevo.';
+  'Orbit Studio rechazó el puente: la app se reinició con otro token de sesión. ' +
+  'Repite la llamada (el relay ya lee el nuevo).';
 
 // ── Cliente WebSocket con reconexión perezosa ────────────────────────────────
 
@@ -92,7 +99,7 @@ function connectOnce(): Promise<WebSocket> {
     ws.on('open', () => {
       // Handshake: presentarse con el token de la sesión antes que nada. El host
       // cierra la conexión si no llega o no coincide.
-      if (token) ws.send(JSON.stringify({ type: 'auth', token }));
+      ws.send(JSON.stringify({ type: 'auth', token }));
       settled = true;
       resolve(ws);
     });
@@ -184,9 +191,24 @@ async function callOrbit(tool: string, args: unknown): Promise<string> {
 
 // ── Servidor MCP stdio ───────────────────────────────────────────────────────
 
+/**
+ * Versión que anuncia el servidor MCP: la de la app (package.json raíz; el
+ * relay corre desde el repo, ver .mcp.json). Antes decía un «0.1.0» fijo de la
+ * primera versión del puente, con la app ya en la 3.x.
+ */
+function appVersion(): string {
+  try {
+    const raw = readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8');
+    const version = (JSON.parse(raw) as { version?: unknown }).version;
+    return typeof version === 'string' && version !== '' ? version : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
 async function main(): Promise<void> {
   const server = new Server(
-    { name: 'orbit-studio', version: '0.1.0' },
+    { name: 'orbit-studio', version: appVersion() },
     { capabilities: { tools: {} } },
   );
 

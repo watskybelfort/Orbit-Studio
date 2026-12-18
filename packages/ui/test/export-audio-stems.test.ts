@@ -96,6 +96,9 @@ describe('stems de audio de la playlist', () => {
     expect(result.stemsWritten).toBe(0);
     expect(r.written).toHaveLength(1);
     const source = readFileSync(new URL('../src/export/ExportPanel.tsx', import.meta.url), 'utf8');
-    expect(source).toContain("opts.source === 'pattern' ? { audioClips: [] } : undefined");
+    // El panel compila con la MISMA fuente que el export (en modo patrón no
+    // hay clips de la canción) y planifica igual (`planStemTargets`).
+    expect(source).toContain("{ mode: 'pattern', patternId: selectedPattern }");
+    expect(source).toContain('planStemTargets(compiled, usedMixerTracks(project, compiled)');
   });
 });

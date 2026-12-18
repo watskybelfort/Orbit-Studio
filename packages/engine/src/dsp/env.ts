@@ -67,6 +67,55 @@ export class ADSR {
     }
     return this.value;
   }
+
+  /**
+   * `tick()` para `buf[from..to)`, escrito: la misma secuencia de valores y
+   * de etapas, con el valor y la etapa en locales. Existe por la basura: un
+   * `tick()` por muestra que V8 no inlinea devuelve un double empaquetado
+   * (HeapNumber) en cada muestra, y que lo inlinee o no depende de lo que el
+   * proceso haya ejecutado antes (ver `alloc-dsp-heap-v1.test.ts`, «historia
+   * mezclada»). Aquí no cruza ningún double por muestra.
+   */
+  fill(buf: Float64Array, from: number, to: number): void {
+    let stage = this.stage;
+    let value = this.value;
+    const attackInc = this.attackInc;
+    const decayCoef = this.decayCoef;
+    const releaseCoef = this.releaseCoef;
+    const sustain = this.sustain;
+    for (let j = from; j < to; j++) {
+      switch (stage) {
+        case Stage.Attack:
+          value += attackInc;
+          if (value >= 1) {
+            value = 1;
+            stage = Stage.Decay;
+          }
+          break;
+        case Stage.Decay:
+          value = sustain + (value - sustain) * decayCoef;
+          if (value - sustain < 0.001) stage = Stage.Sustain;
+          break;
+        case Stage.Sustain:
+          value = sustain;
+          if (sustain <= 0.0005) stage = Stage.Done;
+          break;
+        case Stage.Release:
+          value *= releaseCoef;
+          if (value < 0.0005) {
+            value = 0;
+            stage = Stage.Done;
+          }
+          break;
+        default:
+          buf[j] = 0;
+          continue;
+      }
+      buf[j] = value;
+    }
+    this.stage = stage;
+    this.value = value;
+  }
 }
 
 /** Envolvente de un solo decay exponencial (percusión). */
@@ -84,6 +133,17 @@ export class DecayEnv {
   tick(): number {
     this.value *= this.coef;
     return this.value;
+  }
+
+  /** `tick()` para `buf[from..to)`, escrito. Ver `ADSR.fill`: es por la basura. */
+  fill(buf: Float64Array, from: number, to: number): void {
+    let value = this.value;
+    const coef = this.coef;
+    for (let j = from; j < to; j++) {
+      value *= coef;
+      buf[j] = value;
+    }
+    this.value = value;
   }
 
   get active(): boolean {

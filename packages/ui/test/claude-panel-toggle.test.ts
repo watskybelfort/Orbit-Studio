@@ -22,7 +22,7 @@ describe('botones para ocultar el panel de Claude', () => {
 
   it('la cabecera del panel lleva una × que solo lo cierra', () => {
     const src = readSource('App.tsx');
-    expect(src).toContain('aria-label="Ocultar el panel de Claude"');
+    expect(src).toContain("aria-label={tr('Ocultar el panel de Claude', 'Hide the Claude panel')}");
     expect(src).toContain('onClick={() => useUiStore.setState({ claudePanelOpen: false })}');
     // El panel se pinta con ese mismo flag: si se renombrara, la × apagaría otro.
     expect(src).toContain('{claudePanelOpen && !compact && (');

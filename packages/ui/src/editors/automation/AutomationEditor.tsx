@@ -40,6 +40,8 @@ import {
   formatParamRef,
   newId,
   paramRefNorm,
+  paramRefValue,
+  paramValueNorm,
   tr,
   type AutomationPoint,
   type Clip,
@@ -50,7 +52,10 @@ import {
 import { store } from '../../state/app';
 import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { simplifyCurve, type CurveSample } from '../../state/simplify';
-import { lineBetween, quantizeValue, replaceRange, strokeToPoints } from './curve-tools';
+import { gainToDbLabel, lineBetween, quantizeValue, replaceRange, strokeToPoints, timeAxisTicks } from './curve-tools';
+import { fitCanvas, identityOf, TokenCache } from '../canvas/canvas-paint';
+import { watchCanvasEnvironment } from '../canvas/canvas-env';
+import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { ShapeDialog } from './ShapeDialog';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -87,9 +92,20 @@ const SIMPLIFY_TOAST_KEY = 'automation-simplify';
 // @orbit/core (model/paramref.ts): el motor compila las curvas con ESAS
 // mismas funciones, así que aquí no puede haber una copia que se desvíe.
 
-/** Texto del valor bajo el cursor (sin destino aún, se muestra 0..1 crudo). */
+/** ¿El destino es un volumen (ganancia lineal 0..2 en el modelo)? */
+function isVolumeRef(ref: ParamRef | undefined): boolean {
+  return !!ref && (ref.kind === 'mixer' || ref.kind === 'channelMix') && ref.param === 'volume';
+}
+
+/**
+ * Texto del valor bajo el cursor (sin destino aún, se muestra 0..1 crudo). Los
+ * volúmenes van en dB: el modelo los guarda como ganancia lineal 0..2 y el
+ * editor enseñaba «0.00 … 2.00», que no es como se piensa una mezcla.
+ */
 function formatValue(ref: ParamRef | undefined, project: Project, norm: number): string {
-  return ref ? formatParamRef(ref, project, norm) : norm.toFixed(2);
+  if (!ref) return norm.toFixed(2);
+  if (isVolumeRef(ref)) return gainToDbLabel(paramRefValue(norm, ref, project));
+  return formatParamRef(ref, project, norm);
 }
 
 // ── Componente raíz ──────────────────────────────────────────────────────────
@@ -543,28 +559,93 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
   // ── Dibujo ────────────────────────────────────────────────────────────────
 
   const themeVersion = useThemeVersion();
+  /** Tokens `--au-*` y globales, una lectura por versión de tema y documento. */
+  const [tokens] = useState(() => new TokenCache());
+  const tokenReader = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      tokens.sync(themeVersion, canvas.ownerDocument);
+      let style: CSSStyleDeclaration | null = null;
+      const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
+      return (name: string) => tokens.get(name, read);
+    },
+    [tokens, themeVersion],
+  );
+  /** Capa del cursor de reproducción (03-H12), encima de la curva y sin eventos. */
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  const playheadShown = useRef('');
 
+  /**
+   * El cursor de reproducción sobre la curva (03-H12): dónde va la canción
+   * dentro del clip. Solo sonando en modo canción y con el cursor dentro; solo
+   * repinta si cambia su columna de píxel (`playheadSignature`).
+   */
+  const drawPlayhead = useCallback(() => {
+    const canvas = overlayRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+    const g = geom();
+    if (g.w === 0 || g.h === 0) return;
+    const size = fitCanvas(canvas, g.w, g.h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
+    const ui = useUiStore.getState();
+    const local = ui.positionBeats - clip.start;
+    const visible = ui.playing && ui.playMode === 'song' && local >= 0 && local <= clip.length;
+    const x = visible ? g.timeToX(local) : 0;
+    const signature = playheadSignature({
+      canvas: identityOf(canvas),
+      width: size.width,
+      height: size.height,
+      theme: themeVersion,
+      visible,
+      line: true,
+      x,
+      scale: size.scaleX,
+    });
+    if (signature === playheadShown.current) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    playheadShown.current = signature;
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
+    ctx.clearRect(0, 0, g.w, g.h);
+    if (!visible) return;
+    ctx.fillStyle = tokenReader(canvas)('--au-playhead');
+    ctx.fillRect(snapToDevice(x, size.scaleX), g.y0, playheadWidth(size.scaleX), g.y1 - g.y0);
+  }, [geom, clip.start, clip.length, themeVersion, tokenReader]);
+  const playheadRef = useRef(drawPlayhead);
+  playheadRef.current = drawPlayhead;
+
+  const playing = useUiStore((s) => s.playing);
+  const playMode = useUiStore((s) => s.playMode);
+  // Sonando en modo canción: cada fotograma solo mueve la capa del cursor.
+  useEffect(() => {
+    drawPlayhead();
+    if (!playing || playMode !== 'song') return;
+    let raf = 0;
+    const loop = () => {
+      drawPlayhead();
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, playMode, drawPlayhead]);
+
+  /*
+   * `fitCanvas` (03-H6, 00-H1): búfer redondeado y escala exacta con el dpr de
+   * la ventana DUEÑA. Antes, comparando el búfer con el ancho por dpr sin redondear y Windows a
+   * 125/150 %, cada pointermove de un arrastre reasignaba (y borraba) el búfer,
+   * salía borroso y se leían los estilos en cada dibujo.
+   */
   const draw = useCallback(() => {
-    // themeVersion en deps: los tokens se leen con getComputedStyle por tema.
-    void themeVersion;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
-    const dpr = window.devicePixelRatio || 1;
     const g = geom();
-    if (canvas.width !== g.w * dpr || canvas.height !== g.h * dpr) {
-      canvas.width = g.w * dpr;
-      canvas.height = g.h * dpr;
-      canvas.style.width = `${g.w}px`;
-      canvas.style.height = `${g.h}px`;
-    }
+    const size = fitCanvas(canvas, g.w, g.h, (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
 
-    const css = getComputedStyle(canvas);
-    const col = (name: string) => css.getPropertyValue(name).trim();
-    const font = css.fontFamily;
+    const col = tokenReader(canvas);
+    const font = col('font-family');
     const curveColor = clip.color ?? col('--accent');
 
     ctx.clearRect(0, 0, g.w, g.h);
@@ -594,18 +675,17 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       ctx.restore();
     }
 
-    // Rejilla por beats (compases más marcados; beats solo con sitio).
+    // Rejilla y eje de tiempo alineados a la CANCIÓN: compases numerados
+    // como en la Playlist y, si caben, sus beats (C-16; antes solo «0»).
     const pxPerBeat = (g.x1 - g.x0) / Math.max(1e-6, clip.length);
     ctx.font = `9px ${font}`;
-    for (let b = 0; b <= Math.floor(clip.length); b++) {
-      const isBar = b % barLen === 0;
-      if (!isBar && pxPerBeat < 7) continue;
-      const x = g.timeToX(b);
-      ctx.fillStyle = isBar ? col('--au-grid-bar') : col('--au-grid-beat');
+    for (const tick of timeAxisTicks(clip.start, clip.length, barLen, pxPerBeat)) {
+      const x = g.timeToX(tick.time);
+      ctx.fillStyle = tick.bar ? col('--au-grid-bar') : col('--au-grid-beat');
       ctx.fillRect(x, g.y0, 1, g.y1 - g.y0);
-      if (isBar && pxPerBeat * barLen > 26) {
+      if (tick.label) {
         ctx.fillStyle = col('--au-text');
-        ctx.fillText(String(b), x + 3, g.y1 + 12);
+        ctx.fillText(tick.label, x + 3, g.y1 + 12);
       }
     }
     // Borde final del clip.
@@ -616,6 +696,17 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
     ctx.fillStyle = col('--au-text');
     ctx.fillText(formatValue(target, project, 1), g.x0 + 4, g.y0 + 10);
     ctx.fillText(formatValue(target, project, 0), g.x0 + 4, g.y1 - 4);
+    // En un volumen, la raya de 0 dB (ganancia 1): la referencia de la mezcla.
+    if (target && isVolumeRef(target)) {
+      const unity = paramValueNorm(1, target, project);
+      if (unity > 0.02 && unity < 0.98) {
+        const y = g.valueToY(unity);
+        ctx.fillStyle = col('--au-edge');
+        ctx.fillRect(g.x0, y, g.x1 - g.x0, 1);
+        ctx.fillStyle = col('--au-text');
+        ctx.fillText('0 dB', g.x1 - 30, y - 3);
+      }
+    }
 
     // Curva con la interpolación EXACTA del motor, muestreada cada 2 px.
     if (points.length > 0) {
@@ -722,11 +813,19 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       ctx.fillStyle = col('--au-tip-text');
       ctx.fillText(t.text, bx + 5, by + 12);
     }
-  }, [geom, points, clip, project, target, barLen, themeVersion, valueSteps]);
+    // Si cambió el tamaño, la capa del cursor crece con el lienzo.
+    playheadRef.current();
+  }, [geom, points, clip, project, target, barLen, tokenReader, valueSteps]);
 
   useEffect(() => {
     draw();
   }, [draw]);
+
+  // El dpr (ventana a otra pantalla) y las fuentes que terminan de cargar.
+  useEffect(
+    () => watchCanvasEnvironment(wrapRef.current?.ownerDocument.defaultView ?? window, draw),
+    [draw],
+  );
 
   // Redibuja al cambiar el tamaño del contenedor (ventana interna o app).
   useEffect(() => {
@@ -846,6 +945,9 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       const canvas = canvasRef.current;
       if (!canvas) return;
       capturePointer(canvas, e.pointerId);
+      // Un arrastre = UN paso de undo aunque se pare más de 800 ms, y dos
+      // arrastres seguidos son dos pasos (gesto del historial, 03-H3).
+      store.beginGesture();
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -1001,6 +1103,8 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
    * solo paso de undo, que es como se espera deshacer "lo que acabo de pintar".
    */
   const onPointerUp = useCallback(() => {
+    // Cierra el gesto de pointerdown (idempotente).
+    store.endGesture();
     const d = drag.current;
     if (d?.mode === 'pencil') {
       const fresh = strokeToPoints(stroke.current, { eps: PENCIL_EPS, valueSteps });
@@ -1183,6 +1287,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
           onDoubleClick={onDoubleClick}
           onContextMenu={(e) => e.preventDefault()}
         />
+        <canvas ref={overlayRef} className="au-canvas-overlay" aria-hidden="true" />
         {shapeOpen && (
           <ShapeDialog
             clipLength={clip.length}

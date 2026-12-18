@@ -9,7 +9,7 @@
  */
 
 import { tr } from '@orbit/core';
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDetachedStore } from '../state/detached';
 import { useUiStore, type WindowId, WINDOW_IDS } from '../state/ui';
@@ -394,7 +394,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         height={win.h}
         onClose={() => attach(id)}
       >
-        {children}
+        <Suspense fallback={null}>{children}</Suspense>
       </DetachedWindow>
     );
   }
@@ -485,7 +485,9 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
           <ol>{EDITOR_GUIDES[id].steps.map((step) => <li key={step}>{step}</li>)}</ol>
         </aside>
       )}
-      <div className="iw-body">{children}</div>
+      {/* Los paneles se cargan perezosos (Workspace.tsx): mientras llega su
+          código, la ventana ya está con su marco y el cuerpo vacío. */}
+      <div className="iw-body"><Suspense fallback={null}>{children}</Suspense></div>
       {/* Maximizada: el asa no tiene nada que redimensionar y engaña al ratón. */}
       {!maximized && (
         <div

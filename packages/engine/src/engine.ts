@@ -16,6 +16,8 @@ import {
 } from './protocol';
 import { stretchTransients } from './render/stretch';
 import { StretchPlanner } from './render/stretch-plan';
+import { ConvolverIrBuilder } from './render/convolver-ir';
+import { scheduleUnthrottled } from './render/ui-scheduler';
 import { StretchSourceStore, stretchedSampleIds } from './render/stretch-sources';
 // Vite empaqueta el worklet como worker aparte y nos da su URL.
 import workletUrl from './worklet/kernel.worklet?worker&url';
@@ -80,9 +82,18 @@ export class AudioEngine {
     (sampleId) => this.stretchPlanner.forgetSample(sampleId),
     (sampleId) => this.stretchPlanner.sourceReady(sampleId),
   );
+  // Los dos trabajan a trozos con `scheduleUnthrottled` y no con
+  // `setTimeout`: minimizada, la ventana estrangula los temporizadores a uno
+  // por segundo, y Orbit tiene que seguir trabajando minimizado (00-H6).
   private stretchPlanner = new StretchPlanner(
     (id) => this.stretchSources.get(id),
     (plan) => this.send({ type: 'stretchPlan', plan }),
+    scheduleUnthrottled,
+  );
+  /** Las IR del Convolver, fuera del hilo de audio (02-H1, `render/convolver-ir.ts`). */
+  private convolverIr = new ConvolverIrBuilder(
+    (reply, transfer) => this.send(reply, transfer),
+    scheduleUnthrottled,
   );
   /**
    * Arranque en vuelo. `init()` tarda dos `await` en asignar `this.ctx`, así que
@@ -170,6 +181,8 @@ export class AudioEngine {
         this.stretchPlanner.request(msg.items);
       } else if (msg.type === 'stretchSourceChunk') {
         this.stretchSources.chunk(msg.chunk);
+      } else if (msg.type === 'convolverIrRequest') {
+        this.convolverIr.request(msg.items);
       }
     };
     node.connect(ctx.destination);
@@ -563,6 +576,7 @@ export class AudioEngine {
     this.sampleDigests.clear();
     this.stretchSources.clear();
     this.stretchPlanner.clear();
+    this.convolverIr.clear();
     this.pending = [];
   }
 }

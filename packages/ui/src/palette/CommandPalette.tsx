@@ -7,6 +7,7 @@
 
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -75,6 +76,10 @@ function PaletteBox() {
   const [commands] = useState<PaletteCommand[]>(getPaletteCommands);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  // Ids del patrón combobox → listbox: el lector de pantalla anuncia la fila
+  // elegida con las flechas sin que el foco salga del buscador (04-H16).
+  const listId = useId();
+  const optionId = (index: number) => `${listId}-o${index}`;
 
   // Los recientes se congelan al abrir: releerlos en cada tecla reordenaría la
   // lista bajo el dedo justo después de ejecutar algo.
@@ -103,7 +108,7 @@ function PaletteBox() {
       // El foco no puede escapar al estudio de atrás: es un diálogo modal.
       const nodes = dialogRef.current?.querySelectorAll<HTMLElement>('input, button');
       if (!nodes || nodes.length === 0) return;
-      const list = Array.from(nodes).filter((el) => !el.hasAttribute('disabled'));
+      const list = Array.from(nodes).filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0);
       const at = list.indexOf(document.activeElement as HTMLElement);
       const next = e.shiftKey
         ? (at <= 0 ? list.length - 1 : at - 1)
@@ -149,6 +154,11 @@ function PaletteBox() {
           <input
             className="palette-input"
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={results.length > 0 ? optionId(selected) : undefined}
             autoFocus
             spellCheck={false}
             aria-label={tr('Buscar un comando', 'Search for a command')}
@@ -160,13 +170,17 @@ function PaletteBox() {
             }}
           />
         </div>
-        <div className="palette-list" ref={listRef}>
+        <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label={tr('Resultados', 'Results')}>
           {groups.map((g) => (
-            <div key={g.group} className="palette-group">
-              <div className="palette-group-label">{g.group}</div>
+            <div key={g.group} className="palette-group" role="group" aria-label={g.group}>
+              <div className="palette-group-label" aria-hidden="true">{g.group}</div>
               {g.items.map(({ cmd, index }) => (
                 <button
                   key={cmd.id}
+                  id={optionId(index)}
+                  role="option"
+                  aria-selected={index === selected}
+                  tabIndex={-1}
                   className={`palette-item${index === selected ? ' selected' : ''}`}
                   onPointerEnter={() => setSelected(index)}
                   onClick={() => runCommand(cmd)}

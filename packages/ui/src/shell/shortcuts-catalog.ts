@@ -89,7 +89,11 @@ export const SHORTCUTS: ShortcutGroup[] = [
     title: 'Piano Roll',
     rows: [
       { keys: 'P · B · C', what: tr('Herramienta: dibujar, pincel, cortar', 'Tool: draw, paint, slice') },
-      { keys: 'Q', what: tr('Cuantizar a la rejilla del snap', 'Quantize to the snap grid') },
+      // Ctrl+Q, no Q: la Q a secas es una nota del piano del PC (H11).
+      { keys: 'Ctrl+Q', what: tr('Cuantizar a la rejilla del snap', 'Quantize to the snap grid') },
+      { keys: '← · →', what: tr('Mover las notas seleccionadas un paso de la rejilla', 'Move the selected notes one grid step') },
+      { keys: '↑ · ↓', what: tr('Subir o bajar las notas seleccionadas un semitono', 'Move the selected notes up or down a semitone') },
+      { keys: 'Shift+↑ · Shift+↓', what: tr('Subir o bajar las notas seleccionadas una octava', 'Move the selected notes up or down an octave') },
       { keys: 'Alt+C', what: tr('Acorde sobre la selección', 'Chord on the selection') },
       { keys: 'Alt+A', what: tr('Arpegiador (Esc lo cancela)', 'Arpeggiator (Esc cancels it)') },
       { keys: 'Alt+G', what: 'Riff machine' },

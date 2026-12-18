@@ -52,7 +52,9 @@ import {
 import { PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
 import { tuneTargetClip } from '../editors/audio/tune-panel-model';
 import { importAudioToPlaylist } from './import-audio';
-import { registerPaletteProvider, type PaletteCommand } from './registry';
+import { registerPaletteProvider, setPaletteWindowSource, type PaletteCommand } from './registry';
+import { preloadPaletteSounds, soundCommands } from './sound-commands';
+import { localizedDefaultName } from '../i18n/default-names';
 
 
 // ── Acciones de patrón ───────────────────────────────────────────────────────
@@ -105,7 +107,7 @@ export function patternClipsHint(patternId: Id): string {
 /** Crea un patrón vacío al final y lo deja activo. */
 export function addPattern(): void {
   const p = createPattern(store.project.patternOrder.length);
-  store.dispatch({ type: 'addPattern', pattern: p }, { label: tr(`Añadir "${p.name}"`, `Add "${p.name}"`) });
+  store.dispatch({ type: 'addPattern', pattern: p }, { label: tr(`Añadir "${localizedDefaultName(p.name)}"`, `Add "${localizedDefaultName(p.name)}"`) });
   setActivePattern(p.id);
 }
 
@@ -119,7 +121,7 @@ export function clonePattern(patternId?: Id): void {
   }
   const clon: Pattern = {
     id: newId(),
-    name: `${pattern.name} (copia)`,
+    name: `${pattern.name} ${tr('(copia)', '(copy)')}`,
     color: pattern.color,
     length: pattern.length,
     notes,
@@ -127,7 +129,7 @@ export function clonePattern(patternId?: Id): void {
   const index = store.project.patternOrder.indexOf(pattern.id);
   store.dispatch(
     { type: 'addPattern', pattern: clon, index: index + 1 },
-    { label: tr(`Clonar "${pattern.name}"`, `Clone "${pattern.name}"`) },
+    { label: tr(`Clonar "${localizedDefaultName(pattern.name)}"`, `Clone "${localizedDefaultName(pattern.name)}"`) },
   );
   setActivePattern(clon.id);
 }
@@ -137,7 +139,7 @@ export function renamePattern(patternId?: Id): void {
   const pattern = patternId ? store.project.patterns[patternId] : activePattern();
   if (!pattern) return;
   void askName({
-    title: tr(`Renombrar «${pattern.name}»`, `Rename “${pattern.name}”`),
+    title: tr(`Renombrar «${localizedDefaultName(pattern.name)}»`, `Rename “${localizedDefaultName(pattern.name)}”`),
     label: tr('Nombre del patrón', 'Pattern name'),
     initial: pattern.name,
     confirmLabel: tr('Renombrar', 'Rename'),
@@ -156,7 +158,7 @@ export function setPatternColor(patternId: Id, color: string): void {
   if (!pattern || pattern.color === color) return;
   store.dispatch(
     { type: 'patchPattern', patternId, patch: { color } },
-    { label: tr(`Color de "${pattern.name}"`, `"${pattern.name}" color`), mergeKey: `pattern:${patternId}:color` },
+    { label: tr(`Color de "${localizedDefaultName(pattern.name)}"`, `"${localizedDefaultName(pattern.name)}" color`), mergeKey: `pattern:${patternId}:color` },
   );
 }
 
@@ -181,7 +183,7 @@ export function removePattern(patternId: Id): void {
   }
   const index = store.project.patternOrder.indexOf(patternId);
   const hint = patternClipsHint(patternId);
-  store.dispatch({ type: 'removePattern', patternId }, { label: tr(`Borrar "${pattern.name}"`, `Delete "${pattern.name}"`) });
+  store.dispatch({ type: 'removePattern', patternId }, { label: tr(`Borrar "${localizedDefaultName(pattern.name)}"`, `Delete "${localizedDefaultName(pattern.name)}"`) });
 
   // El patrón activo es estado de UI y core no lo toca: si apuntaba al que se
   // acaba de borrar, salta al vecino de abajo (o al último si era el final).
@@ -194,8 +196,8 @@ export function removePattern(patternId: Id): void {
   }
   patternNotice(
     tr(
-      `Borrado "${pattern.name}"${hint} · Ctrl+Z lo devuelve entero.`,
-      `Deleted "${pattern.name}"${hint} · Ctrl+Z brings it all back.`,
+      `Borrado "${localizedDefaultName(pattern.name)}"${hint} · Ctrl+Z lo devuelve entero.`,
+      `Deleted "${localizedDefaultName(pattern.name)}"${hint} · Ctrl+Z brings it all back.`,
     ),
   );
 }
@@ -337,6 +339,9 @@ let registered = false;
 export function registerDefaultCommands(): void {
   if (registered) return;
   registered = true;
+  // Las acciones del editor que esté delante (registerEditorPaletteProvider)
+  // salen primero: la paleta sabe cuál es por el mapa de ventanas.
+  setPaletteWindowSource(() => useUiStore.getState().windows);
   registerPaletteProvider((): PaletteCommand[] => {
     const ui = useUiStore.getState();
     const rec = useRecorderStore.getState();
@@ -409,14 +414,14 @@ export function registerDefaultCommands(): void {
             },
             {
               id: 'patron.clonar',
-              title: tr(`Clonar "${pattern.name}"`, `Clone "${pattern.name}"`),
+              title: tr(`Clonar "${localizedDefaultName(pattern.name)}"`, `Clone "${localizedDefaultName(pattern.name)}"`),
               group: PATTERN,
               keywords: 'pattern duplicar copia duplicate copy',
               run: () => clonePattern(),
             },
             {
               id: 'patron.renombrar',
-              title: tr(`Renombrar "${pattern.name}"…`, `Rename "${pattern.name}"…`),
+              title: tr(`Renombrar "${localizedDefaultName(pattern.name)}"…`, `Rename "${localizedDefaultName(pattern.name)}"…`),
               group: PATTERN,
               keywords: 'pattern nombre name',
               run: () => renamePattern(),
@@ -428,8 +433,8 @@ export function registerDefaultCommands(): void {
                   {
                     id: 'patron.borrar',
                     title: tr(
-                      `Borrar "${pattern.name}"${patternClipsHint(pattern.id)}`,
-                      `Delete "${pattern.name}"${patternClipsHint(pattern.id)}`,
+                      `Borrar "${localizedDefaultName(pattern.name)}"${patternClipsHint(pattern.id)}`,
+                      `Delete "${localizedDefaultName(pattern.name)}"${patternClipsHint(pattern.id)}`,
                     ),
                     group: PATTERN,
                     shortcut: tr('Ctrl+Shift+Supr', 'Ctrl+Shift+Del'),
@@ -685,4 +690,8 @@ export function registerDefaultCommands(): void {
         : []),
     ];
   });
+  // Los sonidos de la librería (crítico C-26): solo salen buscando, y el
+  // manifest se pide ya para que estén en la primera apertura.
+  registerPaletteProvider(soundCommands);
+  preloadPaletteSounds();
 }

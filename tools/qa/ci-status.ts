@@ -23,6 +23,34 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+/**
+ * Las Actions del repo están desactivadas a mano (`disabled_manually`): la
+ * verificación y la publicación se hacen desde el PC. Sin esto, `gh run list
+ * --workflow=CI` fallaba con «could not find any workflows named CI» y el
+ * script culpaba a `gh` («¿instalado y autenticado?») cuando estaba bien
+ * (auditoría 05-H16).
+ */
+export const CI_DISABLED_MESSAGE =
+  'CI — desactivada en GitHub (Actions apagadas a mano): la verificación es local, ' +
+  '`npm run typecheck && npm run test`. No es un fallo de `gh`.';
+
+/** ¿El estado del workflow CI dice que está apagado? (`gh workflow list --all --json name,state`) */
+export function ciWorkflowDisabled(workflowsJson: string): boolean {
+  try {
+    const list = JSON.parse(workflowsJson) as { name?: unknown; state?: unknown }[];
+    const ci = list.find((w) => w.name === 'CI');
+    return typeof ci?.state === 'string' && ci.state.startsWith('disabled');
+  } catch {
+    return false;
+  }
+}
+
+/** ¿El error de `gh run list` es el de un workflow que no existe o está apagado? */
+export function looksLikeMissingWorkflow(message: string): boolean {
+  return /could not find any workflows|workflow .* (not found|disabled)|disabled_manually/i.test(message);
+}
 
 type EstadoRun = {
   conclusion: string;
@@ -111,9 +139,23 @@ function main(): void {
   try {
     runs = listarRuns(sha);
   } catch (err) {
-    // Casi siempre `gh` sin instalar o sin `gh auth login` — no un rojo real,
-    // así que se reporta distinto de un rojo de verdad. stdout por la misma
-    // razón que en `resolverSha`.
+    // Primero: ¿está la CI apagada en GitHub? Entonces no hay nada que
+    // consultar y la pista de «¿gh instalado?» sería falsa (05-H16).
+    const message = (err as Error).message;
+    let disabled = false;
+    try {
+      disabled = ciWorkflowDisabled(sh('gh', ['workflow', 'list', '--all', '--json', 'name,state']));
+    } catch {
+      disabled = looksLikeMissingWorkflow(message);
+    }
+    if (disabled) {
+      console.log(CI_DISABLED_MESSAGE);
+      process.exit(2);
+      return;
+    }
+    // Si no: casi siempre `gh` sin instalar o sin `gh auth login` — no un rojo
+    // real, así que se reporta distinto de un rojo de verdad. stdout por la
+    // misma razón que en `resolverSha`.
     console.log(
       `CI — no pude consultar \`gh run list\` (¿"gh" instalado y autenticado?): ${
         (err as Error).message
@@ -153,4 +195,5 @@ function main(): void {
   process.exit(1);
 }
 
-main();
+// Solo al correrlo como script: el test importa las funciones puras.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

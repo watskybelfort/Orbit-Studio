@@ -26,7 +26,7 @@
 
 import { Session } from 'node:inspector/promises';
 import { describe, expect, it } from 'vitest';
-import { applyCommand, createEmptyProject } from '@orbit/core';
+import { applyCommand, createEmptyProject, defaultEffectParams } from '@orbit/core';
 import { compileProject } from '../src/compile';
 import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 import type { CompiledProject } from '../src/protocol';
@@ -262,5 +262,76 @@ describe('basura en process(): voces y EQ de pista (v3.22)', () => {
     // que no se deja localizar: un techo que muerde lo de antes sin
     // volverse intermitente.
     expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(32);
+  }, 30_000);
+});
+
+describe('basura en process(): automatización sobre un efecto (02-A1)', () => {
+  /** Delay en la pista 1 con una curva sobre su `feedback`. */
+  function delayCore(values: number[]): KernelCore {
+    const p = stretchedProject();
+    p.audioClips = [];
+    p.mixer[1]!.slots[0] = {
+      id: 'dly',
+      kind: 'delay',
+      enabled: true,
+      mix: 0.5,
+      params: { ...defaultEffectParams('delay') },
+    };
+    p.automation = [
+      { startBeat: 0, step: 1 / 32, values, target: { scope: 'effect', trackIndex: 1, slotIndex: 0, key: 'feedback' } },
+    ];
+    const core = new KernelCore(SR);
+    core.handleMessage({ type: 'snapshot', project: p });
+    core.handleMessage({ type: 'setLoop', start: 0, end: 8, enabled: true });
+    core.handleMessage({ type: 'play', fromBeat: 0 });
+    return core;
+  }
+  const FX_FILES = /(kernel-core|dsp\/effects)\.ts/;
+
+  it('una curva PLANA no rehace el `setParams` del efecto en ningún bloque (antes, en todos)', () => {
+    const core = delayCore(Array.from({ length: 256 }, () => 0.42));
+    const unit = (core as unknown as { effects: Map<string, { setParams: (p: unknown) => void }> }).effects.get('dly')!;
+    const l = new Float32Array(MAX_BLOCK);
+    const r = new Float32Array(MAX_BLOCK);
+    // El primer bloque escribe 0,42 sobre el 0,4 de fábrica: eso sí es un cambio.
+    core.process(l, r, MAX_BLOCK);
+    let calls = 0;
+    const original = unit.setParams.bind(unit);
+    unit.setParams = (params) => {
+      calls++;
+      original(params);
+    };
+    for (let b = 0; b < 2000; b++) core.process(l, r, MAX_BLOCK);
+    core.dispose();
+    // 2000 bloques recorren el loop de 8 beats varias veces: ni una llamada.
+    // Antes, una por bloque; y con la interpolación `v·(1−f) + v·f`, algunas
+    // sueltas por el ulp de diferencia que da en un tramo plano.
+    expect(calls).toBe(0);
+  });
+
+  it('una curva PLANA sobre un efecto: < 3 KB/s de basura (antes ~19 KB/s)', async () => {
+    // Por qué 3 y no 1: en este archivo, `automationValueAt` deja 1–1,7 KB/s
+    // que no son de la guarda ni de la curva plana —la fórmula de antes deja lo
+    // mismo—: los tests de arriba entrenan esa función con otras formas de
+    // objeto y V8 la desoptimiza («embedded weak objects cleared») a mitad de
+    // la medida. Sola, esta medida sale < 1. El techo sigue mordiendo lo que
+    // se arregló: escritura + `setParams` por bloque eran ~19 KB/s.
+    const core = delayCore(Array.from({ length: 256 }, () => 0.42));
+    const res = await kernelAllocations(core, 3000, FX_FILES, /^$/, 3);
+    core.dispose();
+    expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(3);
+  }, 30_000);
+
+  it('techo con la curva EN MOVIMIENTO: < 16 KB/s (medido ~12; el resto exige `params` por índice)', async () => {
+    // Lo que queda es la escritura con clave variable (un HeapNumber por
+    // curva y bloque) y el `setParams` del efecto. Quitarlo de verdad pide
+    // cambiar `params: Record<string, number>` por un array con índices
+    // resueltos en `compile.ts` (paso 2 de 02-A1, sin hacer). A 12 KB/s el
+    // scavenge de la generación joven llega cada ~80 s por curva: se acepta
+    // y se deja escrito como techo, igual que los del Autotune.
+    const core = delayCore(Array.from({ length: 256 }, (_, i) => 0.3 + 0.2 * Math.sin(i / 7)));
+    const res = await kernelAllocations(core, 3000, FX_FILES, /^$/, 16);
+    core.dispose();
+    expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(16);
   }, 30_000);
 });

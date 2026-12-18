@@ -23,11 +23,12 @@
 
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { WebSocketServer, WebSocket as WsSocket, type RawData } from 'ws';
 import * as Y from 'yjs';
-import { parseProject } from '@orbit/core';
+import { getLocale, parseProject, setLocale, tr } from '@orbit/core';
 import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
@@ -52,6 +53,8 @@ import {
   readAudioChunkBody,
   verifyProof,
   isChatMessage,
+  chatOversize,
+  MAX_CHAT_MESSAGES,
   isSampleAsset,
   type CollabRole,
   type RoomAuthRecord,
@@ -99,6 +102,13 @@ const DEFAULT_HOST = process.env.HOST ?? '127.0.0.1';
 // Carpeta de persistencia de salas; startServer puede cambiarla (p. ej. a
 // userData cuando la arranca la app empaquetada, donde ./rooms sería de solo lectura).
 let roomsDir = resolve('./rooms');
+/**
+ * Cuándo se guarda una sala con actividad: tras `debounceMs` de calma, pero
+ * nunca más tarde de `maxWaitMs` desde el primer cambio sin guardar. Antes cada
+ * update reiniciaba el debounce y una sesión con cambios constantes no
+ * guardaba hasta que hubiera calma (auditoría 2026-12-17, 01-H5).
+ */
+const persistTiming = { debounceMs: 1500, maxWaitMs: 10_000 };
 const PING_INTERVAL_MS = 30000;
 
 // Cotas para que un cliente hostil no agote memoria/disco abriendo salas y
@@ -206,6 +216,38 @@ const MAX_PAYLOAD_BYTES = 192 * 1024 * 1024;
  */
 const MAX_CONTROL_BYTES = 8 * 1024;
 const MAX_AUDIO_MESSAGE_BYTES = 512 * 1024;
+
+/**
+ * Un `denied` con el motivo en los dos idiomas. El servidor corre en Node, donde
+ * `tr` siempre da español, y el usuario con la interfaz en inglés veía «Solo el
+ * productor puede compactar el log. (delete did not reach the room)»
+ * (auditoría 2026-12-17, 01-H10). El cliente elige con `tr(reason, reasonEn)`.
+ */
+function denied(es: string, en: string, command?: string): DeniedMessage {
+  return command === undefined
+    ? { type: 'denied', reason: es, reasonEn: en }
+    : { type: 'denied', reason: es, reasonEn: en, command };
+}
+
+type DeniedMessage = { type: 'denied'; reason: string; reasonEn?: string; command?: string };
+
+/**
+ * Evalúa `fn` (que construye un motivo con `tr`) en español y en inglés. El
+ * servidor es de un solo hilo y esto es síncrono: el cambio de idioma no se ve
+ * desde ningún otro sitio.
+ */
+function enLosDos(fn: () => string): { es: string; en: string } {
+  const prev = getLocale();
+  try {
+    setLocale('es');
+    const es = fn();
+    setLocale('en');
+    const en = fn();
+    return { es, en };
+  } finally {
+    setLocale(prev);
+  }
+}
 
 function roomFile(code: string): string {
   return join(roomsDir, `${code}.bin`);
@@ -461,6 +503,16 @@ class Room {
    * sobrevive).
    */
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Cuándo llegó el primer cambio que aún no está en disco (null = al día). */
+  private dirtySince: number | null = null;
+  /** Hay una escritura asíncrona en marcha (nunca dos de la misma sala a la vez). */
+  private writing = false;
+  /** Llegaron cambios mientras se escribía: al acabar, otra vuelta. */
+  private dirtyWhileWriting = false;
+  /** Generación de cada instantánea codificada y la última que llegó al .bin. */
+  private writeGen = 0;
+  private renamedGen = 0;
+  private destroyed = false;
   /** clientID que cada sesión puede reclamar al volver. */
   private readonly sessionClients = new Map<string, Set<number>>();
   /**
@@ -569,20 +621,53 @@ class Room {
     // y el servidor lo guardaba en el .bin: el chat quedaba inservible hasta
     // limpiar el documento. Aquí se poda lo malformado del doc, que es lo único
     // que puede hacerse sin dividirlo entre peers.
-    const pruneChat = () => {
+    //
+    // Y además los TOPES, que antes solo respetaba el cliente (auditoría
+    // 2026-12-17, 01-H4: un mensaje de 8 MB, 1001 mensajes y 1000 firmados como
+    // otro entraban, se repartían y se guardaban): texto/nombre/color/id
+    // desmesurados fuera; un mensaje NUEVO cuyo `client` es el clientID de otro
+    // socket vivo, fuera (la misma regla que el log en `clavesQueNoEntran`); y lo
+    // que pase de MAX_CHAT_MESSAGES, recortado por la cabeza como hace el cliente.
+    const pruneChat = (inserted?: ReadonlySet<number>, from?: WsSocket) => {
       const chat = this.doc.getArray<unknown>('chat');
-      const malos: number[] = [];
-      chat.toArray().forEach((mensaje, i) => {
-        if (!isChatMessage(mensaje)) malos.push(i);
+      const malos = new Set<number>();
+      const mensajes = chat.toArray();
+      mensajes.forEach((mensaje, i) => {
+        if (!isChatMessage(mensaje) || chatOversize(mensaje) !== null) {
+          malos.add(i);
+          return;
+        }
+        if (from !== undefined && inserted?.has(i)) {
+          const dueno = this.clientOwner.get(mensaje.client);
+          if (dueno !== undefined && dueno !== from) malos.add(i);
+        }
       });
-      if (malos.length === 0) return;
+      let sobran = mensajes.length - malos.size - MAX_CHAT_MESSAGES;
+      for (let i = 0; i < mensajes.length && sobran > 0; i++) {
+        if (malos.has(i)) continue;
+        malos.add(i);
+        sobran--;
+      }
+      if (malos.size === 0) return;
       this.doc.transact(() => {
         // De atrás hacia delante: borrar por índice mueve lo que viene después.
-        for (const indice of malos.reverse()) chat.delete(indice, 1);
+        for (const indice of [...malos].sort((a, b) => b - a)) chat.delete(indice, 1);
       }, ROLE_ENFORCER);
     };
-    this.doc.getArray<unknown>('chat').observe((_event, transaction) => {
-      if (transaction.origin !== ROLE_ENFORCER) pruneChat();
+    this.doc.getArray<unknown>('chat').observe((event, transaction) => {
+      if (transaction.origin === ROLE_ENFORCER) return;
+      const from = transaction.origin instanceof WsSocket ? transaction.origin : undefined;
+      // Índices (en el estado nuevo) de lo que entra en esta transacción.
+      const inserted = new Set<number>();
+      let index = 0;
+      for (const part of event.changes.delta) {
+        if (part.retain !== undefined) index += part.retain;
+        else if (part.insert !== undefined) {
+          const n = Array.isArray(part.insert) ? part.insert.length : 1;
+          for (let k = 0; k < n; k++) inserted.add(index++);
+        }
+      }
+      pruneChat(inserted, from);
     });
     // Una versión anterior pudo persistir el dato inválido antes de esta guarda.
     // Sanear también al abrir, antes de sincronizar el primer cliente.
@@ -590,17 +675,9 @@ class Room {
     // Cualquier update del doc (venga del socket que venga) → a todos.
     this.doc.on('update', (update: Uint8Array) => {
       // Guardado periódico además del de cierre: 1,5 s de debounce agrupa las
-      // ráfagas de un arrastre y acota a eso lo que se pierde en un crash. Antes
-      // solo se guardaba al quedar la sala vacía.
-      if (this.persistTimer !== null) clearTimeout(this.persistTimer);
-      this.persistTimer = setTimeout(() => {
-        this.persistTimer = null;
-        try {
-          this.persist();
-        } catch (err) {
-          console.error(`[room ${this.code}] no se pudo guardar:`, err);
-        }
-      }, 1500);
+      // ráfagas de un arrastre, con una espera máxima para que la actividad
+      // constante no lo aplace sin fin (ver `schedulePersist`).
+      this.schedulePersist();
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, MESSAGE_SYNC);
       syncProtocol.writeUpdate(encoder, update);
@@ -1100,11 +1177,77 @@ class Room {
     // no deja un .bin truncado que luego brickee la sala.
     const file = roomFile(this.code);
     const tmp = `${file}.tmp`;
+    const gen = ++this.writeGen;
     writeFileSync(tmp, Y.encodeStateAsUpdate(this.doc));
     renameSync(tmp, file);
+    this.renamedGen = gen;
+    this.dirtySince = null;
+  }
+
+  /**
+   * Programa el guardado tras un cambio: `debounceMs` de calma o, como tarde,
+   * `maxWaitMs` desde el primer cambio pendiente.
+   */
+  private schedulePersist(): void {
+    const now = Date.now();
+    if (this.dirtySince === null) this.dirtySince = now;
+    if (this.persistTimer !== null) clearTimeout(this.persistTimer);
+    const limite = this.dirtySince + persistTiming.maxWaitMs - now;
+    const delay = Math.max(0, Math.min(persistTiming.debounceMs, limite));
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      void this.persistAsync();
+    }, delay);
+  }
+
+  /**
+   * Guardado periódico SIN bloquear el proceso con la escritura (hasta los
+   * 64 MB de samples más el proyecto): se codifica en el hilo —Yjs no se puede
+   * leer desde otro— y el disco se hace con `fs.promises`. Nunca hay dos
+   * escrituras de la misma sala a la vez, y una instantánea más vieja que la
+   * que ya está en disco (el guardado síncrono del cierre) no la pisa.
+   */
+  private async persistAsync(): Promise<void> {
+    if (this.destroyed) return;
+    if (this.writing) {
+      this.dirtyWhileWriting = true;
+      return;
+    }
+    this.writing = true;
+    this.dirtySince = null;
+    const gen = ++this.writeGen;
+    const file = roomFile(this.code);
+    // Su propio temporal (el síncrono usa `.bin.tmp`): nunca hay dos asíncronas
+    // de la misma sala a la vez, y si el proceso cae a mitad, el barrido de
+    // arranque lo recoge como cualquier `.bin.tmp`.
+    const tmp = join(roomsDir, `${this.code}.async.bin.tmp`);
+    try {
+      mkdirSync(roomsDir, { recursive: true });
+      await writeFile(tmp, Y.encodeStateAsUpdate(this.doc));
+      if (gen > this.renamedGen) {
+        renameSync(tmp, file);
+        this.renamedGen = gen;
+      } else {
+        unlinkSync(tmp);
+      }
+    } catch (err) {
+      console.error(`[room ${this.code}] no se pudo guardar:`, err);
+      try {
+        unlinkSync(tmp);
+      } catch {
+        // no llegó a crearse
+      }
+    } finally {
+      this.writing = false;
+    }
+    if (this.dirtyWhileWriting && !this.destroyed) {
+      this.dirtyWhileWriting = false;
+      this.schedulePersist();
+    }
   }
 
   destroy(): void {
+    this.destroyed = true;
     if (this.persistTimer !== null) {
       clearTimeout(this.persistTimer);
       this.persistTimer = null;
@@ -1165,10 +1308,10 @@ class Room {
     const targetKey = target === undefined ? undefined : this.connKeys.get(target);
     if (targetKey === undefined) return;
     if (!this.roles.setRole(by, targetKey, message.role)) {
-      this.sendControl(conn, {
-        type: 'denied',
-        reason: 'No puedes cambiar ese rol (o dejarías la sala sin productor).',
-      });
+      this.sendControl(conn, denied(
+        'No puedes cambiar ese rol (o dejarías la sala sin productor).',
+        "You can't change that role (or the room would be left without a producer).",
+      ));
       return;
     }
     if (target) {
@@ -1190,10 +1333,10 @@ class Room {
   private handleSetPassword(conn: WsSocket, record: RoomAuthRecord | null): void {
     const by = this.connKeys.get(conn);
     if (by === undefined || !this.roles.isProducer(by)) {
-      this.sendControl(conn, {
-        type: 'denied',
-        reason: 'Solo el productor cambia la contraseña de la sala.',
-      });
+      this.sendControl(conn, denied(
+        'Solo el productor cambia la contraseña de la sala.',
+        'Only the producer can change the room password.',
+      ));
       return;
     }
     this.hooks.setPassword(record);
@@ -1207,10 +1350,10 @@ class Room {
   }
 
   /** Solo el productor toca las llaves de la sala. Devuelve si puede seguir. */
-  private guardProducer(conn: WsSocket, what: string): boolean {
+  private guardProducer(conn: WsSocket, what: string, whatEn: string): boolean {
     const by = this.connKeys.get(conn);
     if (by !== undefined && this.roles.isProducer(by)) return true;
-    this.sendControl(conn, { type: 'denied', reason: `Solo el productor ${what}.` });
+    this.sendControl(conn, denied(`Solo el productor ${what}.`, `Only the producer ${whatEn}.`));
     return false;
   }
 
@@ -1227,12 +1370,12 @@ class Room {
    * hace otra. Va solo al que la pidió, no a la sala.
    */
   private async handleCreateInvite(conn: WsSocket, ttlMs: number, uses: number): Promise<void> {
-    if (!this.guardProducer(conn, 'crea invitaciones')) return;
+    if (!this.guardProducer(conn, 'crea invitaciones', 'creates invitations')) return;
     if (!this.hooks.isProtected()) {
-      this.sendControl(conn, {
-        type: 'denied',
-        reason: 'Ponle contraseña a la sala primero: sin puerta, entra quien sepa el código.',
-      });
+      this.sendControl(conn, denied(
+        'Ponle contraseña a la sala primero: sin puerta, entra quien sepa el código.',
+        'Set a room password first: without a lock, anyone with the code gets in.',
+      ));
       return;
     }
     // Leer → await(hash) → escribir va DENTRO del candado de la sala: dos
@@ -1242,10 +1385,10 @@ class Room {
     await withInviteLock(this.code, async () => {
       const live = this.hooks.invites();
       if (live.length >= INVITE_MAX_PER_ROOM) {
-        this.sendControl(conn, {
-          type: 'denied',
-          reason: `Ya hay ${live.length} invitaciones vivas: revoca alguna antes.`,
-        });
+        this.sendControl(conn, denied(
+          `Ya hay ${live.length} invitaciones vivas: revoca alguna antes.`,
+          `There are already ${live.length} live invitations: revoke one first.`,
+        ));
         return;
       }
       try {
@@ -1259,7 +1402,7 @@ class Room {
           Date.now(),
         );
         if (!this.hooks.setInvites([...live, record])) {
-          this.sendControl(conn, { type: 'denied', reason: 'No se pudo guardar la invitación.' });
+          this.sendControl(conn, denied('No se pudo guardar la invitación.', "The invitation couldn't be saved."));
           return;
         }
         this.sendControl(conn, {
@@ -1275,13 +1418,13 @@ class Room {
         );
       } catch (err) {
         console.error(`[room ${this.code}] no se pudo crear la invitación:`, err);
-        this.sendControl(conn, { type: 'denied', reason: 'No se pudo crear la invitación.' });
+        this.sendControl(conn, denied('No se pudo crear la invitación.', "The invitation couldn't be created."));
       }
     });
   }
 
   private handleRevokeInvite(conn: WsSocket, id: string): void {
-    if (!this.guardProducer(conn, 'revoca invitaciones')) return;
+    if (!this.guardProducer(conn, 'revoca invitaciones', 'revokes invitations')) return;
     // Bajo el MISMO candado que crear: leer → filtrar → escribir sin él dejaba
     // resucitar una invitación revocada si un alta concurrente terminaba
     // después con la lista vieja.
@@ -1311,7 +1454,7 @@ class Room {
     // socket que inserta, no el `client` que diga la entrada.
     const autorKeys =
       from === undefined ? [] : this.credencialesDe(from);
-    const offenders: { index: number; reason: string; type: string }[] = [];
+    const offenders: { index: number; reason: string; reasonEn: string; type: string }[] = [];
 
     // Borrar entradas del log solo lo hace legítimamente el compactador
     // (productor) al hacer snapshot. Un no-productor que borre entradas destruye
@@ -1324,11 +1467,11 @@ class Room {
         log.delete(0, log.length);
         log.insert(0, this.logShadow.map((e) => ({ ...e })));
       }, ROLE_ENFORCER);
-      this.sendControl(from, {
-        type: 'denied',
-        reason: 'Solo el productor puede compactar el log.',
-        command: 'delete',
-      });
+      this.sendControl(from, denied(
+        'Solo el productor puede compactar el log.',
+        'Only the producer can compact the log.',
+        'delete',
+      ));
       return;
     }
 
@@ -1366,9 +1509,16 @@ class Room {
         const verdict = checkEntry(entry, role, ownCreation);
         if (!verdict.allowed) {
           const raw = entry.cmd as { type?: unknown } | undefined;
+          // El motivo, en los dos idiomas: se vuelve a juzgar SOLO lo rechazado.
+          const motivo = enLosDos(
+            () =>
+              checkEntry(entry, role, ownCreation).reason ??
+              tr('Tu rol no permite ese cambio.', "Your role doesn't allow that change."),
+          );
           offenders.push({
             index,
-            reason: verdict.reason ?? 'Tu rol no permite ese cambio.',
+            reason: motivo.es,
+            reasonEn: motivo.en,
             type: typeof raw?.type === 'string' ? raw.type : '?',
           });
         } else if (cmd) {
@@ -1404,7 +1554,7 @@ class Room {
     // insertado: hay que compararla con las entradas que ya estaban, y para eso
     // hace falta una pasada entera (ver `clavesQueNoEntran`).
     for (const mala of this.clavesQueNoEntran(insertados, from)) {
-      offenders.push({ index: mala.index, reason: mala.reason, type: mala.type });
+      offenders.push({ index: mala.index, reason: mala.reason, reasonEn: mala.reasonEn, type: mala.type });
     }
 
     if (offenders.length > 0) {
@@ -1418,11 +1568,7 @@ class Room {
       for (const offender of offenders) {
         console.warn(`[room ${this.code}] retirado del log: ${offender.type} (${offender.reason})`);
         if (from) {
-          this.sendControl(from, {
-            type: 'denied',
-            reason: offender.reason,
-            command: offender.type,
-          });
+          this.sendControl(from, denied(offender.reason, offender.reasonEn, offender.type));
         }
       }
     }
@@ -1454,15 +1600,16 @@ class Room {
   private clavesQueNoEntran(
     insertados: ReadonlySet<number>,
     from: WsSocket | undefined,
-  ): { index: number; reason: string; type: string }[] {
+  ): { index: number; reason: string; reasonEn: string; type: string }[] {
     const log = this.doc.getArray<RawLogEntry>('commands');
     const vistas = new Set<string>();
-    const malas: { index: number; reason: string; type: string }[] = [];
-    const marcar = (i: number, reason: string, entry: RawLogEntry): void => {
+    const malas: { index: number; reason: string; reasonEn: string; type: string }[] = [];
+    const marcar = (i: number, reason: string, reasonEn: string, entry: RawLogEntry): void => {
       const raw = entry.cmd as { type?: unknown } | undefined;
       malas.push({
         index: i,
         reason,
+        reasonEn,
         type: typeof raw?.type === 'string' ? raw.type : '?',
       });
     };
@@ -1472,7 +1619,7 @@ class Room {
       if (clave === null) {
         // Sin clave no hay idempotencia que respetar: dos entradas así compartirían
         // clave y una taparía a la otra, así que la que entra se retira.
-        if (esNueva) marcar(i, 'La entrada no tiene una clave válida.', entry);
+        if (esNueva) marcar(i, 'La entrada no tiene una clave válida.', "The entry doesn't have a valid key.", entry);
         return;
       }
       if (!esNueva) {
@@ -1480,14 +1627,24 @@ class Room {
         return;
       }
       if (vistas.has(clave)) {
-        marcar(i, 'Esa entrada del registro ya estaba: no se aplica dos veces.', entry);
+        marcar(
+          i,
+          'Esa entrada del registro ya estaba: no se aplica dos veces.',
+          'That log entry was already there: it is not applied twice.',
+          entry,
+        );
         return;
       }
       vistas.add(clave);
       if (from !== undefined) {
         const dueno = this.clientOwner.get(Number((entry as { client: number }).client));
         if (dueno !== undefined && dueno !== from) {
-          marcar(i, 'La entrada viene firmada con el clientID de otro.', entry);
+          marcar(
+            i,
+            'La entrada viene firmada con el clientID de otro.',
+            "The entry is signed with someone else's clientID.",
+            entry,
+          );
         }
       }
     });
@@ -1556,13 +1713,17 @@ class Room {
     }, ROLE_ENFORCER);
     console.warn(`[room ${this.code}] revertido en meta: ${toRevert.map(({ key }) => key).join(', ')}`);
     if (from) {
-      this.sendControl(from, {
-        type: 'denied',
-        reason: invalidSnapshot
-          ? 'Ese snapshot no es un proyecto válido: se mantiene la base anterior.'
-          : 'Solo el productor puede reescribir la base del proyecto.',
-        command: 'snapshot',
-      });
+      this.sendControl(from, invalidSnapshot
+        ? denied(
+          'Ese snapshot no es un proyecto válido: se mantiene la base anterior.',
+          "That snapshot isn't a valid project: the previous base is kept.",
+          'snapshot',
+        )
+        : denied(
+          'Solo el productor puede reescribir la base del proyecto.',
+          'Only the producer can rewrite the project base.',
+          'snapshot',
+        ));
     }
   }
 
@@ -1709,18 +1870,21 @@ class Room {
         ].join(', ')})`,
       );
       if (from) {
-        this.sendControl(from, {
-          type: 'denied',
-          // Ojo con el motivo: la identidad del contenido NO la tiene ningún rol. Un
-          // invitado puede publicar y el productor puede borrar, pero cambiar los
-          // bytes de un sample ya publicado no lo puede hacer nadie: por eso aquí el
-          // motivo no puede ser el del oyente.
-          reason:
-            senderRole === 'oyente'
-              ? 'Estás como oyente: no puedes borrar ni cambiar los sonidos compartidos de la sala.'
-              : 'Los bytes de un sample no se pueden cambiar: su hash es su identidad.',
-          command: 'asset.delete',
-        });
+        // Ojo con el motivo: la identidad del contenido NO la tiene ningún rol. Un
+        // invitado puede publicar y el productor puede borrar, pero cambiar los
+        // bytes de un sample ya publicado no lo puede hacer nadie: por eso aquí el
+        // motivo no puede ser el del oyente.
+        this.sendControl(from, senderRole === 'oyente'
+          ? denied(
+            'Estás como oyente: no puedes borrar ni cambiar los sonidos compartidos de la sala.',
+            "You're a listener: you can't delete or change the room's shared sounds.",
+            'asset.delete',
+          )
+          : denied(
+            'Los bytes de un sample no se pueden cambiar: su hash es su identidad.',
+            "A sample's bytes can't change: its hash is its identity.",
+            'asset.delete',
+          ));
       }
     }
     if (malformed.length > 0) {
@@ -1733,16 +1897,19 @@ class Room {
       console.warn(`[room ${this.code}] samples rechazados por tope: ${rejected.join(', ')}`);
     }
     if (from && toDelete.size > 0) {
-      this.sendControl(from, {
-        type: 'denied',
-        reason:
-          senderRole === 'oyente'
-            ? 'Estás como oyente: no puedes publicar sonidos en la sala.'
-            : malformed.length > 0
-              ? 'Ese sample llegó malformado (sin sus bytes) y se ha descartado.'
-              : 'Ese sample supera el tope de la sala.',
-        command: 'asset',
-      });
+      this.sendControl(from, senderRole === 'oyente'
+        ? denied(
+          'Estás como oyente: no puedes publicar sonidos en la sala.',
+          "You're a listener: you can't publish sounds to the room.",
+          'asset',
+        )
+        : malformed.length > 0
+          ? denied(
+            'Ese sample llegó malformado (sin sus bytes) y se ha descartado.',
+            'That sample arrived malformed (without its bytes) and was discarded.',
+            'asset',
+          )
+          : denied('Ese sample supera el tope de la sala.', "That sample exceeds the room's limit.", 'asset'));
     }
     this.refreshAssetShadow();
   }
@@ -1859,6 +2026,10 @@ export interface ServerOptions {
   roomCapacity?: number;
   /** Carpeta donde persistir las salas (.bin). Por defecto ./rooms. */
   roomsDir?: string;
+  /** Calma tras la que se guarda una sala con cambios (ms). Por defecto 1500. */
+  persistDebounceMs?: number;
+  /** Espera máxima desde el primer cambio sin guardar (ms). Por defecto 10 000. */
+  persistMaxWaitMs?: number;
 }
 
 export interface ServerHandle {
@@ -1886,6 +2057,8 @@ export function startServer(opts: ServerOptions = {}): Promise<ServerHandle> {
       (rawCapacity === undefined || rawCapacity.trim() === '' ? undefined : Number(rawCapacity)),
   );
   if (opts.roomsDir) roomsDir = resolve(opts.roomsDir);
+  persistTiming.debounceMs = opts.persistDebounceMs ?? 1500;
+  persistTiming.maxWaitMs = opts.persistMaxWaitMs ?? 10_000;
   // Las salas cerradas no se recogían nunca: al arrancar (sin ninguna abierta)
   // se borra lo que pasa del tope o de la edad. Best-effort: que no se pueda
   // limpiar no puede impedir arrancar.

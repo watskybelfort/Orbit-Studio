@@ -9,7 +9,6 @@ import {
   autoMapKeymap,
   createChannel,
   createKeymapZone,
-  midiNoteName,
   newId,
   normalizeKeymap,
   spreadKeymapRanges,
@@ -24,15 +23,16 @@ import {
 } from '@orbit/core';
 
 import {
-  dynamicLabel,
   entrySamples,
   sampleIdFor,
+  takeName,
   type SoundEntry,
   type SoundSample,
 } from '@orbit/sound-library';
 import { countSampleRefs, sampleIsUsed, SampleLoadCancelledError } from '@orbit/engine';
 import { handlePlacedAudio, type PlacedAudioClip } from '../state/flow-match';
 import { engine, ensureAudioReady, store } from '../state/app';
+import { routeNewChannel } from '../editors/mixer/auto-route';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
 import { useUiStore } from '../state/ui';
 import { planBeatImport } from '../editors/playlist/beat-import';
@@ -457,7 +457,8 @@ async function registerPart(entry: SoundEntry, part: LoadedPart, session: SoundL
   session.check();
   const sample: SampleRef = {
     id: part.id,
-    name: nombreDeToma(entry, part),
+    // El mismo nombre que le pone el compositor (`takeName` de la librería).
+    name: takeName(entry, part.sample),
     path: pathOf(entry, part.sample.file),
     hash,
     // La de verdad, no la que traiga la entrada: lo de "Tus carpetas" llega con
@@ -471,21 +472,6 @@ async function registerPart(entry: SoundEntry, part: LoadedPart, session: SoundL
  * ese alta haría que su undo desregistrara el sample que usa el primer drop. */
 function keepNewRegistration(command: Command): boolean {
   return command.type !== 'registerSample' || store.project.samples[command.sample.id] === undefined;
-}
-
-/**
- * Cómo se llama una grabación en la lista de zonas del editor.
- *
- * La principal conserva el nombre del sonido a secas. Las demás llevan su nota
- * y, si el instrumento trae capas de fuerza, su marca de dinámica: seis filas
- * que pusieran "Piano Suave" no dicen nada, y seis que pusieran "Piano Suave
- * Do4" dicen la mitad, porque hay dos por nota.
- */
-function nombreDeToma(entry: SoundEntry, part: LoadedPart): string {
-  if (part.id === entry.id) return entry.name;
-  const nota = midiNoteName(part.sample.rootMidi);
-  const capa = dynamicLabel(part.sample);
-  return capa === undefined ? `${entry.name} ${nota}` : `${entry.name} ${nota} ${capa}`;
 }
 
 /**
@@ -568,6 +554,8 @@ export async function addSamplerChannels(
 
     let index = store.project.channelOrder.length;
     let lastId: Id | null = null;
+    /** Inserts ya dados en este lote (aún no despachados). */
+    const taken = new Set<number>();
     for (const sound of loaded) {
       const { entry } = sound;
       const channel = createChannel('sampler', index++, entry.name);
@@ -585,6 +573,10 @@ export async function addSamplerChannels(
       // El ruteo va en el MISMO comando que la creación: si se pidió una pista,
       // el canal nace ya en ella y el paso de undo es uno solo.
       if (options.mixerTrack !== undefined) channel.mixerTrack = options.mixerTrack;
+      // C-10: con «Cada canal a su insert» encendido, lo cargado desde el
+      // Browser nace en su pista libre (antes, siempre en el Master), en el
+      // mismo comando: un solo deshacer.
+      else routeNewChannel(store.project, channel, taken);
       commands.push({ type: 'addChannel', channel });
       lastId = channel.id;
     }

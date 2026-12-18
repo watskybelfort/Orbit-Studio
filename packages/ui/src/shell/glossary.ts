@@ -55,8 +55,9 @@ export const TRANSLATED_TERMS: readonly { term: string; es: string }[] = [
   { term: 'Plugins JS', es: 'Mis plugins' },
 ];
 
-/**
- * Notación de notas: en español en todo lo que se LEE en pantalla —Do, Re, Mi…,
+/*
+ * Notación de notas (la regla; antes colgaba de una constante NOTE_NAMING que
+ * nadie leía, H18 de la auditoría 2026-12-17): en español en todo lo que se LEE en pantalla —Do, Re, Mi…,
  * «Re menor», «Do5»—, con una sola fuente en core (`KEY_ROOT_NAMES` y sus
  * funciones `keyRootName`, `spanishKeyName`, `midiNoteName`). Va también en el
  * teclado del Piano Roll: solo se rotula el Do de cada octava, y «Do5» cabe de
@@ -67,7 +68,6 @@ export const TRANSLATED_TERMS: readonly { term: string; es: string }[] = [
  * analizar audio en versiones antiguas. Cuando uno de esos llega a la pantalla
  * se traduce al pintarlo (`summaryKeyName`, `keyTagLabel`), sin tocar el dato.
  */
-export const NOTE_NAMING = 'es' as const;
 
 /**
  * Grupos de sinónimos para buscar. Todo en minúsculas y sin acentos (la paleta

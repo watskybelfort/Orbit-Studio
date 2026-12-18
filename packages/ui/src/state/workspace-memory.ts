@@ -38,7 +38,7 @@ import {
 } from './layouts';
 import { useUiStore, isWindowId, type WindowId } from './ui';
 import { maximizeWindow } from './window-actions';
-import { isMarkedMaximized } from './window-restore';
+import { isMarkedMaximized, markPlaced, placedWindows } from './window-restore';
 
 /** Clave de settings.json con la disposición de la última sesión. */
 const SETTINGS_KEY = 'workspaceLayout';
@@ -51,6 +51,8 @@ const SAVE_DEBOUNCE_MS = 700;
 /** Claves de metadatos dentro de `workspaceLayout` (no son ventanas). */
 const AREA_KEY = '__area';
 const COMPACT_KEY = '__compact';
+/** Ventanas con sitio elegido (por un layout o por el usuario), ver `window-restore`. */
+const PLACED_KEY = '__placed';
 
 /**
  * Ventanas que NO se reabren al arrancar aunque se cerrara la app con ellas
@@ -129,6 +131,12 @@ export interface WorkspaceMeta {
   compact: boolean | null;
   /** Cajas tal cual se guardaron (sin recortar), ya sin las que no se reabren. */
   boxes: Record<string, LayoutWindow>;
+  /**
+   * Ventanas que ya tenían sitio. null en lo guardado antes de la v3.23: ahí
+   * solo cuentan las que vuelven abiertas, y el resto se coloca a la medida
+   * del escritorio la primera vez que se abra (C-02).
+   */
+  placed: WindowId[] | null;
 }
 
 function parseArea(raw: unknown): LayoutArea | null {
@@ -146,10 +154,12 @@ function startupBox(key: WindowId, box: LayoutWindow): LayoutWindow {
 
 /** Metadatos y cajas en bruto de lo guardado (ver `WorkspaceMeta`). */
 export function parseWorkspaceMeta(raw: unknown): WorkspaceMeta {
-  const meta: WorkspaceMeta = { area: null, maximized: [], compact: null, boxes: {} };
+  const meta: WorkspaceMeta = { area: null, maximized: [], compact: null, boxes: {}, placed: null };
   if (typeof raw !== 'object' || raw === null) return meta;
   const record = raw as Record<string, unknown>;
   meta.area = parseArea(record[AREA_KEY]);
+  const placed = record[PLACED_KEY];
+  if (Array.isArray(placed)) meta.placed = placed.filter(isWindowId);
   if (typeof record[COMPACT_KEY] === 'boolean') meta.compact = record[COMPACT_KEY];
   for (const [key, value] of Object.entries(record)) {
     if (key === BROWSER_KEY || key === CLAUDE_KEY) {
@@ -209,6 +219,7 @@ export function captureWorkspaceMemory(): Record<string, unknown> {
   const area = workspaceArea();
   layout[AREA_KEY] = { w: area.w, h: area.h };
   layout[COMPACT_KEY] = useUiStore.getState().compact;
+  layout[PLACED_KEY] = placedWindows().sort();
   return layout;
 }
 
@@ -355,6 +366,9 @@ export async function initWorkspaceMemory(): Promise<boolean> {
       // La marca de maximizada se vuelve a poner con la acción de siempre, así
       // que «Restaurar» tiene su caja de vuelta.
       for (const id of meta.maximized) maximizeWindow(id, area);
+      // Las abiertas ya las marcó el layout; las cerradas con sitio elegido
+      // vuelven a salir donde estaban, no recolocadas.
+      for (const id of meta.placed ?? []) markPlaced(id);
       syncReflowKey();
       restored = true;
     }

@@ -21,11 +21,13 @@
 
 import { useDetachedStore } from './detached';
 import { workspaceArea } from './layouts';
-import { useUiStore, type WindowId } from './ui';
+import { factoryWindowSize, useUiStore, type WindowId } from './ui';
 import { windowMinimum } from './window-minimums';
 import {
   isMarkedMaximized,
+  isPlaced,
   markMaximized,
+  markPlaced,
   peekWindowBox,
   rememberWindowBox,
   takeWindowBox,
@@ -40,6 +42,8 @@ import {
   type WindowBox,
   type WorkspaceSize,
 } from '../shell/window-bounds';
+import { isWindowShownIn, windowKeyAction, type StackedWindow } from '../shell/window-visibility';
+import { initialWindowSize, placeNewWindow, placesOnFirstOpen, type PlacedNeighbour } from '../shell/window-placement';
 
 export { clearWindowRestore } from './window-restore';
 
@@ -222,4 +226,86 @@ export function restoreActiveWindow(
   const id = activeWindowId();
   if (!id) return null;
   return restoreWindow(id, area, minimum ?? windowMinimum(id)) ? id : null;
+}
+
+// ── Abrir, traer al frente o cerrar (F5/F6/F7/F9 y el menú Ver) ─────────────
+
+/** Las ventanas con lo que hace falta para saber cuál tapa a cuál. */
+function stackedWindows(): Record<WindowId, StackedWindow> {
+  const ui = useUiStore.getState();
+  const detached = useDetachedStore.getState().detached;
+  const out = {} as Record<WindowId, StackedWindow>;
+  for (const [key, win] of Object.entries(ui.windows) as [WindowId, (typeof ui.windows)[WindowId]][]) {
+    out[key] = { ...win, detached: detached[key] === true, minimum: windowMinimum(key) };
+  }
+  return out;
+}
+
+/** ¿Se ve la ventana? Abierta y sin otra encima que la tape (ver `window-visibility`). */
+export function isWindowShown(id: WindowId, area: WorkspaceSize = workspaceArea()): boolean {
+  return isWindowShownIn(id, stackedWindows(), area);
+}
+
+/**
+ * El atajo de una ventana (F6 = Channel Rack…) y su entrada del menú Ver.
+ * Antes era un «abrir/cerrar» a secas: con el rack abierto debajo de la
+ * Playlist, F6 lo CERRABA (C-17 del crítico). Ahora, si está tapado, lo trae
+ * al frente; solo cierra lo que ya está a la vista.
+ */
+export function toggleWindowShown(id: WindowId, area: WorkspaceSize = workspaceArea()): void {
+  const ui = useUiStore.getState();
+  switch (windowKeyAction(id, stackedWindows(), area)) {
+    case 'open':
+      ui.openWindow(id);
+      break;
+    case 'raise':
+      ui.focusWindow(id);
+      break;
+    case 'close':
+      ui.closeWindow(id);
+      break;
+  }
+}
+
+// ── Primera apertura: tamaño y sitio pensados para el escritorio (C-02) ──────
+
+/**
+ * Coloca una ventana que se acaba de abrir y que nadie había colocado: tamaño
+ * proporcional al escritorio y el sitio que menos tapa a las demás (ver
+ * `shell/window-placement.ts`). Queda marcada: la próxima vez vuelve donde
+ * estaba, y si el usuario la mueve, donde la deje. Devuelve si la movió.
+ */
+export function placeOnFirstOpen(id: WindowId, area: WorkspaceSize = workspaceArea()): boolean {
+  if (isPlaced(id) || !placesOnFirstOpen(id) || isDetached(id)) return false;
+  const ui = useUiStore.getState();
+  const win = ui.windows[id];
+  if (!win?.open || area.w <= 0 || area.h <= 0) return false;
+  markPlaced(id);
+  const minimum = windowMinimum(id);
+  const size = initialWindowSize(id, area, factoryWindowSize(id), minimum);
+  const detached = useDetachedStore.getState().detached;
+  const others: PlacedNeighbour[] = [];
+  for (const [key, other] of Object.entries(ui.windows) as [WindowId, (typeof ui.windows)[WindowId]][]) {
+    if (key === id || !other.open || detached[key]) continue;
+    const shown = fitWindowToWorkspace(other, area, windowMinimum(key));
+    others.push({ id: key, floating: placesOnFirstOpen(key) && key !== 'pianoRoll' && key !== 'mixer', ...shown });
+  }
+  setBox(id, placeNewWindow(id, size, area, others, minimum));
+  return true;
+}
+
+/**
+ * Vigila las aperturas: cualquier camino que abra una ventana (atajo, menú,
+ * paleta, doble clic en el rack, Claude) pasa por el store, así que la
+ * colocación va aquí y no en cada llamada. La instala `WorkspaceArea`, que es
+ * quien sabe que hay escritorio; zustand avisa dentro del mismo `setState`, así
+ * que la caja nueva llega antes del primer pintado (no se ve el salto).
+ */
+export function watchFirstOpen(): () => void {
+  return useUiStore.subscribe((state, previous) => {
+    if (state.windows === previous.windows) return;
+    for (const id of Object.keys(state.windows) as WindowId[]) {
+      if (state.windows[id].open && !previous.windows[id]?.open) placeOnFirstOpen(id);
+    }
+  });
 }

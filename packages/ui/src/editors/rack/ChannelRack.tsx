@@ -40,10 +40,12 @@
  */
 
 import {
+  useEffect,
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
   anyChannelSoloOn,
@@ -117,7 +119,16 @@ import {
 import { getChannelDrag, isChannelDrag, setChannelDrag } from './channel-drag';
 import { asSingleCommand, createGroupBusCommands, setGroupBusCommands } from './group-bus';
 import { humanizeStepsCommand, randomizeStepsCommand } from './step-tools';
-import { DEFAULT_VELOCITY, defaultKey, isMelodic, STEP, stepIndexOf } from './steps';
+import { DEFAULT_VELOCITY, defaultKey, isMelodic, playStepOf, STEP, stepIndexOf } from './steps';
+import {
+  paintGestureCommand,
+  startPaintGesture,
+  touchErase,
+  touchPaint,
+  type PaintGesture,
+} from './paint-gesture';
+import { instrumentMenuItems, isKeyboardClick } from './instrument-menu';
+import { routeNewChannel } from '../mixer/auto-route';
 import { VelocityGraph } from './VelocityGraph';
 import './rack.css';
 
@@ -201,12 +212,19 @@ export function ChannelRack() {
   const pattern = patternId !== undefined ? project.patterns[patternId] : undefined;
   const patternLength = pattern?.length ?? 0;
 
-  // Paso bajo el playhead (solo en modo patrón y reproduciendo); -1 = ninguno.
-  const playStep = useUiStore((s) =>
-    s.playing && s.playMode === 'pattern' && patternLength > 0
-      ? Math.floor((((s.positionBeats % patternLength) + patternLength) % patternLength) / STEP)
-      : -1,
-  );
+  // El paso bajo el playhead NO se lee aquí: lo lee cada celda (y la
+  // mini-preview y el graph de velocity) por su cuenta. Leído en la raíz, cada
+  // semicorchea sonando re-renderizaba el rack entero (auditoría 03-H4).
+
+  // ── Pintar pasos arrastrando: un gesto, un undo (auditoría 03-H2) ──────────
+  // La verdad del gesto vive en el ref (el pointerup puede llegar antes del
+  // render del último toque); el estado es su espejo para pintar las celdas
+  // pendientes. Se despacha UN comando al soltar, en la ventana dueña del rack
+  // (que puede estar desacoplado).
+  const gestureRef = useRef<PaintGesture | null>(null);
+  const [gesture, setGesture] = useState<PaintGesture | null>(null);
+  const detachGestureEnd = useRef<(() => void) | null>(null);
+  useEffect(() => () => detachGestureEnd.current?.(), []);
 
   if (!pattern || patternId === undefined) {
     return <div className="rack rack-empty">{tr('No hay patrones en el proyecto.', 'There are no patterns in the project.')}</div>;
@@ -225,7 +243,7 @@ export function ChannelRack() {
   const visibleRows: { id: Id; index: number; channel: Channel }[] = [];
   project.channelOrder.forEach((id, index) => {
     const channel = project.channels[id];
-    if (channel && matchesChannel(channel, filterId, query)) {
+    if (channel && matchesChannel(channel, filterId, query, project.samples)) {
       visibleRows.push({ id, index, channel });
     }
   });
@@ -233,7 +251,7 @@ export function ChannelRack() {
   const filterCount = (id: string): number =>
     project.channelOrder.reduce((acc, cid) => {
       const ch = project.channels[cid];
-      return ch && matchesKind(ch, id) && matchesQuery(ch, query) ? acc + 1 : acc;
+      return ch && matchesKind(ch, id, project.samples) && matchesQuery(ch, query) ? acc + 1 : acc;
     }, 0);
 
   // ── Carpetas ──────────────────────────────────────────────────────────────
@@ -279,6 +297,49 @@ export function ChannelRack() {
   // ── Acciones del menú contextual de canal ──────────────────────────────────
 
   const menuChannel = chanMenu ? project.channels[chanMenu.id] : undefined;
+
+  /** Cierra el gesto de pintar: un solo comando con todo lo tocado. */
+  const commitGesture = () => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    setGesture(null);
+    if (!g) return;
+    const p = store.project;
+    const done = paintGestureCommand(
+      g,
+      (cid) => {
+        const ch = p.channels[cid];
+        return ch ? defaultKey(ch.kind) : null;
+      },
+      (cid) => p.channels[cid]?.name ?? '',
+    );
+    if (done) store.dispatch(done.command, { label: done.label });
+  };
+
+  /** Toca una celda dentro del gesto (lo abre si no lo había). */
+  const touchStep = (channelId: Id, op: StepOp, step: number, noteIds: readonly string[], view: Window) => {
+    const prev = gestureRef.current ?? startPaintGesture(patternId);
+    const next = op === 'add' ? touchPaint(prev, channelId, step) : touchErase(prev, channelId, step, noteIds);
+    if (next === gestureRef.current) return;
+    gestureRef.current = next;
+    setGesture(next);
+    if (detachGestureEnd.current) return;
+    const end = () => {
+      detach();
+      commitGesture();
+    };
+    const detach = () => {
+      view.removeEventListener('pointerup', end);
+      view.removeEventListener('pointercancel', end);
+      view.removeEventListener('blur', end);
+      detachGestureEnd.current = null;
+    };
+    view.addEventListener('pointerup', end);
+    view.addEventListener('pointercancel', end);
+    // Soltar fuera de la ventana no llega como pointerup: perder el foco cierra.
+    view.addEventListener('blur', end);
+    detachGestureEnd.current = detach;
+  };
 
   /** Añade un paso cada `every` celdas (solo en las vacías), como FL. */
   const fillEvery = (channelId: Id, every: number) => {
@@ -612,7 +673,9 @@ export function ChannelRack() {
       // una sola implementación de la regla, no una copia por sitio).
       effectiveTrack={trackOfChannel(project, id)}
       audible={channelAudible(project, channel, anySolo)}
-      playStep={playStep}
+      pendingAdds={gesture?.patternId === patternId ? gesture.adds[id] : undefined}
+      pendingRemoves={gesture?.patternId === patternId ? gesture.removes[id] : undefined}
+      onTouchStep={(op, step, noteIds, view) => touchStep(id, op, step, noteIds, view)}
       renaming={renamingId === id}
       onRenameDone={() => setRenamingId(null)}
       dragging={dragId === id}
@@ -665,6 +728,7 @@ export function ChannelRack() {
     const channel = createChannel('synth', project.channelOrder.length, plugin.name);
     channel.instrumentPluginId = plugin.id;
     for (const spec of plugin.params) channel.params[spec.key] = spec.default;
+    routeNewChannel(store.project, channel);
     store.dispatch(
       { type: 'addChannel', channel },
       { label: tr(`Añadir "${plugin.name}" (plugin JS)`, `Add “${plugin.name}” (JS plugin)`) },
@@ -672,8 +736,19 @@ export function ChannelRack() {
     setAddMenu(null);
   };
 
+  /** Abre o cierra el menú de «+ Añadir canal» colgado de su botón. */
+  const toggleAddMenu = (el: HTMLElement) => {
+    // El elemento se guarda ANTES del updater: React vacía currentTarget en
+    // cuanto el manejador vuelve.
+    const r = el.getBoundingClientRect();
+    setAddMenu((open) => (open ? null : { x: r.left, y: r.bottom + 4, anchor: el }));
+  };
+
   const addChannel = (kind: InstrumentKind) => {
     const channel = createChannel(kind, project.channelOrder.length);
+    // A su insert libre (si la preferencia está encendida), en el MISMO
+    // comando: un paso de undo, y el Mixer enseña el canal con su nombre.
+    routeNewChannel(store.project, channel);
     store.dispatch({ type: 'addChannel', channel }, { label: tr(`Añadir canal "${channel.name}"`, `Add channel “${channel.name}”`) });
     // Nova y Prisma llegan con preset cargado: además de seleccionarlos, se
     // apunta su panel al canal nuevo para que "Presets" abra el suyo y no el
@@ -1037,7 +1112,7 @@ export function ChannelRack() {
           patternId={patternId}
           notes={pattern.notes[graphRow.id] ?? EMPTY_NOTES}
           steps={steps}
-          playStep={playStep}
+          patternLength={pattern.length}
         />
       )}
 
@@ -1346,16 +1421,21 @@ export function ChannelRack() {
         <div className="rack-add">
           <button
             className="rack-add-btn"
+            aria-haspopup="menu"
+            aria-expanded={addMenu !== null}
             onPointerDown={(e) => {
               // Abre en pointerdown y CORTA la propagación: MenuPortal escucha
               // el cierre en la ventana, así que sin esto el mismo clic que
               // abre el menú lo cerraría acto seguido.
+              if (e.button !== 0) return;
               e.stopPropagation();
-              // El elemento se guarda ANTES del updater: React vacía
-              // currentTarget en cuanto el manejador vuelve.
-              const el = e.currentTarget;
-              const r = el.getBoundingClientRect();
-              setAddMenu((open) => (open ? null : { x: r.left, y: r.bottom + 4, anchor: el }));
+              toggleAddMenu(e.currentTarget);
+            }}
+            onClick={(e) => {
+              // Enter/Espacio (y un click() programático) solo llegan aquí: sin
+              // esto el menú no se abría con teclado. El clic de ratón ya lo
+              // atendió el pointerdown.
+              if (isKeyboardClick(e)) toggleAddMenu(e.currentTarget);
             }}
           >
             {tr('+ Añadir canal', '+ Add channel')}
@@ -1378,9 +1458,15 @@ export function ChannelRack() {
               className="rack-add-menu"
               onClose={() => setAddMenu(null)}
             >
-              {INSTRUMENT_KINDS.map((kind) => (
-                <button key={kind} className="menu-item" onClick={() => addChannel(kind)}>
-                  {INSTRUMENT_LABELS[kind]}
+              {instrumentMenuItems(INSTRUMENT_KINDS).map((item) => (
+                <button
+                  key={item.kind}
+                  className="menu-item rack-add-item"
+                  title={item.blurb}
+                  onClick={() => addChannel(item.kind)}
+                >
+                  <span className="rack-add-item-name">{item.label}</span>
+                  {item.blurb && <span className="rack-add-item-blurb">{item.blurb}</span>}
                 </button>
               ))}
               {instrumentPlugins.length > 0 && (
@@ -1434,7 +1520,11 @@ interface ChannelRowProps {
   effectiveTrack: number;
   /** Suena ahora mismo (mute/solo resueltos): enciende el LED. */
   audible: boolean;
-  playStep: number;
+  /** Pasos que el gesto en curso va a pintar / borrar en este canal (se ven ya). */
+  pendingAdds: readonly number[] | undefined;
+  pendingRemoves: readonly number[] | undefined;
+  /** Toque de una celda dentro del gesto de pintar del rack. */
+  onTouchStep: (op: StepOp, step: number, noteIds: readonly string[], view: Window) => void;
   /** El nombre está en modo edición (lo pide el menú contextual). */
   renaming: boolean;
   onRenameDone: () => void;
@@ -1463,7 +1553,9 @@ function ChannelRow({
   busTrack,
   effectiveTrack,
   audible,
-  playStep,
+  pendingAdds,
+  pendingRemoves,
+  onTouchStep,
   renaming,
   onRenameDone,
   dragging,
@@ -1593,35 +1685,6 @@ function ChannelRow({
     store.dispatch(
       { type: 'patchChannel', channelId: channel.id, patch: { mixerTrack } },
       { label: `${channel.name} → ${defaultMixerTrackName(mixerTrack)}` },
-    );
-  };
-
-  const paint = (i: number) => {
-    const note: Note = {
-      id: newId(),
-      start: i * STEP,
-      duration: STEP,
-      key,
-      velocity: DEFAULT_VELOCITY,
-      pan: 0,
-      slide: false,
-    };
-    store.dispatch(
-      { type: 'addNotes', patternId, channelId: channel.id, notes: [note] },
-      { label: tr(`Paso en ${channel.name}`, `Step on ${channel.name}`) },
-    );
-  };
-
-  const erase = (cellNotes: Note[]) => {
-    if (cellNotes.length === 0) return;
-    store.dispatch(
-      {
-        type: 'removeNotes',
-        patternId,
-        channelId: channel.id,
-        noteIds: cellNotes.map((n) => n.id),
-      },
-      { label: tr(`Borrar paso en ${channel.name}`, `Delete step on ${channel.name}`) },
     );
   };
 
@@ -1769,48 +1832,45 @@ function ChannelRow({
           patternLength={patternLength}
           steps={steps}
           color={channel.color}
-          playStep={playStep}
           onOpen={openPianoRoll}
         />
       ) : (
         <div className="rack-steps" onContextMenu={(e) => e.preventDefault()}>
           {cells.map((cellNotes, i) => {
-            const occupied = cellNotes.length > 0;
-            const first = cellNotes[0];
+            const removing = pendingRemoves?.includes(i) ?? false;
+            const occupied = cellNotes.length > 0 && !removing;
+            // Lo que el gesto va a pintar ya se ve pintado (se despacha al soltar).
+            const filled = occupied || (pendingAdds?.includes(i) ?? false);
+            const first = occupied ? cellNotes[0] : undefined;
             const vel = first ? first.velocity : DEFAULT_VELOCITY;
             const opacity =
               Math.abs(vel - DEFAULT_VELOCITY) < 0.001 ? 1 : Math.max(0.15, Math.min(1, vel));
-            const cls = [
-              'step',
-              Math.floor(i / 4) % 2 === 0 ? 'ga' : 'gb',
-              i % 4 === 0 && i > 0 ? 'gs' : '',
-              i === playStep ? 'ph' : '',
-            ]
-              .filter(Boolean)
-              .join(' ');
+            const ids = () => cellNotes.map((n) => n.id);
+            const viewOf = (el: Element) => el.ownerDocument.defaultView ?? window;
             return (
-              <div
+              <StepCell
                 key={i}
-                className={cls}
+                index={i}
+                patternLength={patternLength}
+                fill={filled ? channel.color : null}
+                opacity={opacity}
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  const view = viewOf(e.currentTarget);
                   if (e.button === 0) {
-                    if (occupied) erase(cellNotes);
-                    else paint(i);
+                    if (occupied) onTouchStep('remove', i, ids(), view);
+                    else if (!filled) onTouchStep('add', i, [], view);
                   } else if (e.button === 2 && occupied) {
-                    erase(cellNotes);
+                    onTouchStep('remove', i, ids(), view);
                   }
                 }}
                 onPointerEnter={(e) => {
                   // Pintar arrastrando (izq: solo celdas vacías; der: borra).
-                  if ((e.buttons & 1) !== 0 && !occupied) paint(i);
-                  else if ((e.buttons & 2) !== 0 && occupied) erase(cellNotes);
+                  const view = viewOf(e.currentTarget);
+                  if ((e.buttons & 1) !== 0 && !filled) onTouchStep('add', i, [], view);
+                  else if ((e.buttons & 2) !== 0 && occupied) onTouchStep('remove', i, ids(), view);
                 }}
-              >
-                {occupied && (
-                  <div className="step-fill" style={{ background: channel.color, opacity }} />
-                )}
-              </div>
+              />
             );
           })}
         </div>
@@ -1849,11 +1909,10 @@ interface MiniPreviewProps {
   patternLength: number;
   steps: number;
   color: string;
-  playStep: number;
   onOpen: () => void;
 }
 
-function MiniPreview({ notes, patternLength, steps, color, playStep, onOpen }: MiniPreviewProps) {
+function MiniPreview({ notes, patternLength, steps, color, onOpen }: MiniPreviewProps) {
   let minKey = Infinity;
   let maxKey = -Infinity;
   for (const n of notes) {
@@ -1882,13 +1941,57 @@ function MiniPreview({ notes, patternLength, steps, color, playStep, onOpen }: M
           />
         );
       })}
-      {playStep >= 0 && (
-        <span
-          className="rack-mini-ph"
-          style={{ left: `${(playStep / steps) * 100}%`, width: `${100 / steps}%` }}
-        />
-      )}
+      <MiniPlayhead patternLength={patternLength} steps={steps} />
       <span className="rack-mini-hint">Piano Roll ▸</span>
     </button>
+  );
+}
+
+// ── Lo que se mueve con el playhead: hojas que se suscriben solas ───────────
+
+/** Qué hace un toque de celda dentro del gesto de pintar. */
+type StepOp = 'add' | 'remove';
+
+interface StepCellProps {
+  index: number;
+  patternLength: number;
+  /** Color del relleno, o null si la celda está vacía. */
+  fill: string | null;
+  opacity: number;
+  onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  onPointerEnter: (e: ReactPointerEvent<HTMLDivElement>) => void;
+}
+
+/**
+ * Una celda del step sequencer. Lee ELLA el paso que suena: sonando el patrón,
+ * de cada fila solo re-renderizan la celda que se apaga y la que se enciende,
+ * no la fila entera ni el rack (auditoría 03-H4).
+ */
+function StepCell({ index, patternLength, fill, opacity, onPointerDown, onPointerEnter }: StepCellProps) {
+  const here = useUiStore((s) => playStepOf(s, patternLength) === index);
+  const cls = [
+    'step',
+    Math.floor(index / 4) % 2 === 0 ? 'ga' : 'gb',
+    index % 4 === 0 && index > 0 ? 'gs' : '',
+    here ? 'ph' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <div className={cls} data-step={index} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter}>
+      {fill !== null && <div className="step-fill" style={{ background: fill, opacity }} />}
+    </div>
+  );
+}
+
+/** El cursor de la mini-preview de melodía, con su propia suscripción. */
+function MiniPlayhead({ patternLength, steps }: { patternLength: number; steps: number }) {
+  const playStep = useUiStore((s) => playStepOf(s, patternLength));
+  if (playStep < 0) return null;
+  return (
+    <span
+      className="rack-mini-ph"
+      style={{ left: `${(playStep / steps) * 100}%`, width: `${100 / steps}%` }}
+    />
   );
 }

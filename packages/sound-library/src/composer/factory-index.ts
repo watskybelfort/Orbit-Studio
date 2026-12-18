@@ -9,6 +9,7 @@
  */
 
 import manifest from '../../factory/manifest.json';
+import { sampleIdFor, takeName } from '../takes';
 
 export interface FactorySound {
   id: string;
@@ -42,26 +43,20 @@ export interface FactoryTake extends FactorySound {
 
 const ENTRIES = manifest.entries as ManifestEntry[];
 
-/**
- * El id de cada toma sigue la convención del browser (`sampleIdFor`): la
- * principal es el id de la entrada; las demás, su ruta sin extensión. Así un
- * beat del compositor y un instrumento soltado desde el browser comparten
- * samples en el proyecto en vez de duplicarlos.
- */
-function takeId(entry: ManifestEntry, file: string): string {
-  return file === entry.file ? entry.id : file.replace(/\.[a-z0-9]+$/i, '');
-}
-
 const INDEX = new Map<string, FactorySound>();
 const INSTRUMENTS = new Map<string, FactoryTake[]>();
 for (const e of ENTRIES) {
   INDEX.set(e.id, { id: e.id, name: e.name, file: e.file, durationSec: e.durationSec });
   if (!e.samples || e.samples.length < 2) continue;
   const takes = e.samples.map((t): FactoryTake => {
-    const id = takeId(e, t.file);
+    // Id y nombre, los del browser (`sampleIdFor`, `takeName`): un beat del
+    // compositor y un instrumento soltado desde el browser comparten samples
+    // en el proyecto en vez de duplicarlos, y con el MISMO nombre, lo registre
+    // quien lo registre primero.
+    const id = sampleIdFor(e, t.file);
     return {
       id,
-      name: id === e.id ? e.name : `${e.name} ${t.rootMidi}${t.velHigh !== undefined && t.velHigh < 1 ? ` (${t.velHigh < 0.5 ? 'pp' : 'p'})` : ''}`,
+      name: takeName(e, t),
       file: t.file,
       durationSec: t.durationSec,
       rootMidi: t.rootMidi,

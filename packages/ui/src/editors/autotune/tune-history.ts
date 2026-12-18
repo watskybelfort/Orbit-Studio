@@ -120,6 +120,12 @@ export class TuneHistory {
     };
   }
 
+  /** Instante del punto más nuevo, o null si no hay ninguno. */
+  newestTime(): number | null {
+    if (this.count === 0) return null;
+    return this.t[(this.head - 1 + this.capacity) % this.capacity]!;
+  }
+
   /** Los puntos con `t >= sinceMs`, del más antiguo al más nuevo. */
   since(sinceMs: number): TunePoint[] {
     const out: TunePoint[] = [];

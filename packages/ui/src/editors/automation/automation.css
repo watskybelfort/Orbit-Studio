@@ -21,6 +21,8 @@
   --au-tip-text: #e8e9ec;
   /* Lo que se está dibujando, antes de soltar: distinto de la curva guardada. */
   --au-draw: #7ce65a;
+  /* Cursor de reproducción (el mismo amarillo que --pr-playhead). */
+  --au-playhead: #e6c95a;
 }
 
 html[data-theme='light'] .automation {
@@ -34,6 +36,7 @@ html[data-theme='light'] .automation {
   --au-tip-bg: rgba(255, 255, 255, 0.94);
   --au-tip-text: #17181c;
   --au-draw: #2f9e2f;
+  --au-playhead: #c99a1e;
 }
 
 html[data-theme='acrylic'] .automation {
@@ -47,6 +50,7 @@ html[data-theme='acrylic'] .automation {
   --au-tip-bg: rgba(0, 0, 0, 0.6);
   --au-tip-text: #e8e9ec;
   --au-draw: #7ce65a;
+  --au-playhead: #e6c95a;
 }
 
 /* ── Toolbar (cabecera del clip) ── */
@@ -124,6 +128,15 @@ html[data-theme='acrylic'] .automation {
   display: block;
   touch-action: none;
   cursor: crosshair;
+}
+
+/* Capa del cursor de reproducción, calcada encima del lienzo y sin eventos. */
+.au-canvas-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  pointer-events: none;
 }
 
 /* ── Estado vacío + formulario "Nuevo clip de automatización" ── */
