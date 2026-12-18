@@ -129,6 +129,7 @@ import {
 } from './paint-gesture';
 import { instrumentMenuItems, isKeyboardClick } from './instrument-menu';
 import { localizedDefaultName } from '../../i18n/default-names';
+import { formatPan } from '../channel/format';
 import { routeNewChannel } from '../mixer/auto-route';
 import { VelocityGraph } from './VelocityGraph';
 import './rack.css';
@@ -141,11 +142,6 @@ const LENGTH_CHOICES = [
   { steps: 32, beats: 8 },
   { steps: 64, beats: 16 },
 ] as const;
-
-function formatPan(v: number): string {
-  if (Math.abs(v) < 0.005) return 'C';
-  return v < 0 ? `${Math.round(-v * 100)}L` : `${Math.round(v * 100)}R`;
-}
 
 /** Estado de un menú flotante: dónde va y en qué ventana vive (MenuPortal). */
 interface MenuAt {
