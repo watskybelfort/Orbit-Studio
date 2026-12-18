@@ -74,8 +74,6 @@ const sample = (id: string): SampleRef => ({
   duration: 1,
 });
 
-const ruta = (id: string): Parameters<typeof mkRuta>[0] => id;
-
 function mkRuta(id: string): {
   id: string;
   name: string;

@@ -216,7 +216,11 @@ const round3 = (x: number): number => Math.round(x * 1000) / 1000;
 /** Comprueba y normaliza las opciones; lanza `Error` con un motivo legible. */
 export function normalizeComposeOptions(opts: ComposeOptions): Required<Omit<ComposeOptions, 'bpm' | 'keyRoot' | 'scale' | 'profile' | 'progression' | 'shape' | 'variant'>> &
   Pick<ComposeOptions, 'bpm' | 'keyRoot' | 'scale' | 'profile' | 'progression' | 'shape' | 'variant'> {
-  if (!GENRE_PRESETS[opts.genre]) throw new Error(`género desconocido "${String(opts.genre)}"`);
+  // `Object.hasOwn` y no `GENRE_PRESETS[genre]`: con la segunda, «toString» o
+  // «constructor» pasaban como géneros/escalas porque heredan de Object.prototype.
+  if (!Object.hasOwn(GENRE_PRESETS, opts.genre)) {
+    throw new Error(`género desconocido "${String(opts.genre)}" (válidos: ${Object.keys(GENRE_PRESETS).join(', ')})`);
+  }
   if (opts.variant !== undefined && typeof opts.variant !== 'string') throw new Error('variant debe ser texto');
   // Lanza si la variante no existe para el género.
   resolvePreset(opts.genre, opts.variant);
@@ -225,12 +229,13 @@ export function normalizeComposeOptions(opts: ComposeOptions): Required<Omit<Com
   if (opts.keyRoot !== undefined && !(Number.isInteger(opts.keyRoot) && opts.keyRoot >= 0 && opts.keyRoot < 12)) {
     throw new Error('keyRoot debe ser un entero 0..11');
   }
-  if (opts.scale !== undefined && !SCALES[opts.scale]) {
-    throw new Error(`escala desconocida "${opts.scale}" (${Object.keys(SCALES).join(', ')})`);
+  if (opts.scale !== undefined && (typeof opts.scale !== 'string' || !Object.hasOwn(SCALES, opts.scale))) {
+    throw new Error(`escala desconocida "${String(opts.scale)}" (${Object.keys(SCALES).join(', ')})`);
   }
   const loopBars = opts.loopBars ?? 8;
   if (!(Number.isInteger(loopBars) && loopBars >= 1 && loopBars <= 32)) throw new Error('loopBars debe ser un entero 1..32');
   const roles = opts.roles ?? COMPOSER_ROLES;
+  if (!Array.isArray(roles)) throw new Error('roles debe ser una lista de partes');
   if (roles.length === 0) throw new Error('hay que pedir al menos una parte');
   for (const r of roles) if (!COMPOSER_ROLES.includes(r)) throw new Error(`parte desconocida "${String(r)}"`);
   if (opts.progression !== undefined) {
@@ -240,9 +245,21 @@ export function normalizeComposeOptions(opts: ComposeOptions): Required<Omit<Com
     for (const d of opts.progression) if (!(Number.isInteger(d) && d >= 0 && d <= 6)) throw new Error('progression: grados enteros 0..6');
   }
   const shape = opts.shape;
-  if (shape !== undefined && shape !== 'loop' && !(Number.isInteger(shape) && shape >= 0 && shape < 100)) {
-    throw new Error('shape: índice de forma o "loop"');
+  if (shape !== undefined && shape !== 'loop' && !(Number.isInteger(shape) && shape >= 0 && shape < SHAPE_TOTAL)) {
+    throw new Error(`shape: índice de forma 0..${SHAPE_TOTAL - 1} o "loop"`);
   }
+  if (opts.profile !== undefined && opts.profile !== null) {
+    if (typeof opts.profile !== 'object' || !Array.isArray((opts.profile as { tracks?: unknown }).tracks)) {
+      throw new Error('profile debe ser un perfil válido con "tracks" (usa parseProfile)');
+    }
+  }
+  const unit = (value: number | undefined, name: string, fallback: number): number => {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      throw new Error(`${name} debe ser un número entre 0 y 1`);
+    }
+    return clamp(value, 0, 1);
+  };
   return {
     genre: opts.genre,
     variant: opts.variant || undefined,
@@ -254,9 +271,9 @@ export function normalizeComposeOptions(opts: ComposeOptions): Required<Omit<Com
     loopBars,
     roles: [...new Set(roles)],
     profile: opts.profile ?? null,
-    influence: clamp(opts.influence ?? 0.5, 0, 1),
-    soundVariation: clamp(opts.soundVariation ?? 0.35, 0, 1),
-    complexity: clamp(opts.complexity ?? 0.5, 0, 1),
+    influence: unit(opts.influence, 'influence', 0.5),
+    soundVariation: unit(opts.soundVariation, 'soundVariation', 0.35),
+    complexity: unit(opts.complexity, 'complexity', 0.5),
     progression: opts.progression,
   };
 }

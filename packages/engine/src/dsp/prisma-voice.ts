@@ -92,7 +92,6 @@ const semiRatio = (semis: number): number => Math.exp(semis * 0.0577622650466621
 // alias en las notas agudas sin apagar las graves.
 
 const TABLE_SIZE = 2048;
-const TABLE_MASK = TABLE_SIZE - 1;
 const SHAPES = 5;
 // Mips: TRES por octava (uno cada 4 semitonos), del más rico (1023
 // armónicos, lo que cabe en 2048 puntos) al de un armónico. El mip j no tiene

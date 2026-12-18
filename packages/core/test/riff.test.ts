@@ -215,7 +215,11 @@ describe('riff · contrato', () => {
 
   it('rechaza opciones imposibles', () => {
     expect(() => make({ bars: 0 })).toThrow(/bars/);
+    expect(() => make({ bars: Number.NaN })).toThrow(/bars/);
     expect(() => make({ beatsPerBar: 0 })).toThrow(/beatsPerBar/);
+    expect(() => make({ beatsPerBar: Number.POSITIVE_INFINITY })).toThrow(/beatsPerBar/);
+    expect(() => make({ density: Number.NaN })).toThrow(/density/);
+    expect(() => make({ octaveLow: Number.NaN })).toThrow(/octaveLow/);
     expect(() => make({ scale: [] })).toThrow(/grado/);
   });
 });

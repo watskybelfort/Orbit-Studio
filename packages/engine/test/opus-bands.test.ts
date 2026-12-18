@@ -53,16 +53,6 @@ function spectrum(channels: number, seed: number): Float64Array {
   return out;
 }
 
-const maxError = (a: Float64Array, b: Float64Array): number => {
-  let peak = 1e-30;
-  let worst = 0;
-  for (let i = 0; i < a.length; i++) {
-    peak = Math.max(peak, Math.abs(a[i]!), Math.abs(b[i]!));
-    worst = Math.max(worst, Math.abs(a[i]! - b[i]!));
-  }
-  return worst / peak;
-};
-
 describe('bandas · separar energía y forma no pierde nada', () => {
   it('normalizar y desnormalizar devuelve los coeficientes codificados', () => {
     for (const channels of [1, 2]) {

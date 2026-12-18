@@ -203,6 +203,12 @@ describe('composeBeat', () => {
     expect(() => composeBeat({ genre: 'trap', seed: 1, roles: [] })).toThrow(/parte/);
     expect(() => composeBeat({ genre: 'trap', seed: 1, progression: [9] })).toThrow(/progression/);
     expect(() => composeBeat({ genre: 'trap', seed: 1, shape: 'loop', loopBars: 99 })).toThrow(/loopBars/);
+    expect(() => composeBeat({ genre: 'trap', seed: 1, shape: 99 })).toThrow(/shape/);
+    expect(() => composeBeat({ genre: 'trap', seed: 1, roles: 'kick' as never })).toThrow(/roles/);
+    expect(() => composeBeat({ genre: 'trap', seed: 1, influence: Number.NaN })).toThrow(/influence/);
+    expect(() => composeBeat({ genre: 'trap', seed: 1, profile: {} as never })).toThrow(/profile/);
+    expect(() => composeBeat({ genre: 'toString' as never, seed: 1 })).toThrow(/género/);
+    expect(() => composeBeat({ genre: 'trap', seed: 1, scale: 'toString' as never })).toThrow(/escala/);
   });
 
   it('la variación de sonido mueve las perillas dentro de rango, sin tocarlas a 0', () => {

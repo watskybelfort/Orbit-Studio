@@ -914,8 +914,9 @@ npm run lint       # reglas duras + hooks; exhaustive-deps es error, rompe la CI
 **Claude como colaborador:** abre la carpeta con Claude Code y la app en
 marcha; el `.mcp.json` del repo conecta el bridge (stdio → WS local 7855) y las
 40 tools aparecen solas (entre ellas las del compositor de beats: `compose_beat`,
-`recompose_part`, `learn_style`, `compose_from_reference`…). Todo lo que haga Claude sale en su panel (menú Ver →
-Panel de Claude).
+`recompose_part`, `learn_style`, `compose_from_reference`, y las de voz y
+tomas impresas: `tune_to_song`, `move_effect`, `use_take`…). Todo lo que haga
+Claude sale en su panel (menú Ver → Panel de Claude).
 
 ## Documentación
 
@@ -927,6 +928,7 @@ Panel de Claude).
 | [docs/CLAUDE-INTEGRATION.md](docs/CLAUDE-INTEGRATION.md) | Claude como colaborador (MCP) |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | SDK de plugins JS (efectos e instrumentos) con ejemplo |
 | [docs/THEMING.md](docs/THEMING.md) | Sistema de temas: oscuro, claro, acrílico, semáforo Mac |
+| [docs/AUTOTUNE.md](docs/AUTOTUNE.md) | Autotune v2 y grabación impresa: DSP, perillas y contrato |
 | [docs/GOLDEN.md](docs/GOLDEN.md) | Golden tests: cómo se fija el sonido y por qué el banco muerde |
 | [docs/HISTORY.md](docs/HISTORY.md) | Historial en árbol: las ramas del undo que no se pierden |
 | [docs/FIRMA.md](docs/FIRMA.md) | Firma del instalador: qué falta y cómo se activa sola |

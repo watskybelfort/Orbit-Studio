@@ -83,7 +83,9 @@ export function parseKeyRoot(raw: unknown): number | undefined {
     throw new ToolError('key numérica: entero 0..11 (0 = C)');
   }
   if (typeof raw !== 'string') throw new ToolError('key: nombre de nota ("F#", "Bb") o 0..11');
-  const m = /^\s*([A-Ga-g])\s*([#b♯♭]?)/.exec(raw);
+  // Anclada al final: sin `$`, «F#m» o «C foo» se aceptaban como F#/C y se
+  // perdía en silencio lo que el modelo había pedido de verdad.
+  const m = /^\s*([A-Ga-g])\s*([#b♯♭]?)\s*$/.exec(raw);
   if (!m) throw new ToolError(`key "${raw}" no es una nota (C, C#, Db, D, …, B)`);
   const base: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   let pc = base[m[1]!.toUpperCase()]!;

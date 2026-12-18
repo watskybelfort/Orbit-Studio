@@ -183,10 +183,6 @@ async function serve(): Promise<ServerHandle> {
   return handle;
 }
 
-function patron(id: string, nombre: string): Record<string, unknown> {
-  return { id, name: nombre, color: '#5aa9e6', length: 4, notes: {} };
-}
-
 function pista(id: string, order: number): Record<string, unknown> {
   return {
     id,

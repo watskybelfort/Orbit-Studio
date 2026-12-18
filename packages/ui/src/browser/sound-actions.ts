@@ -33,7 +33,6 @@ import { countSampleRefs, sampleIsUsed, SampleLoadCancelledError } from '@orbit/
 import { handlePlacedAudio, type PlacedAudioClip } from '../state/flow-match';
 import { engine, ensureAudioReady, store } from '../state/app';
 import { routeNewChannel } from '../editors/mixer/auto-route';
-import { notifyBanner } from '../state/bounce';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
 import { useUiStore } from '../state/ui';
 import { planBeatImport } from '../editors/playlist/beat-import';

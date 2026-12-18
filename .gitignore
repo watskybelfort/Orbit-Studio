@@ -5,6 +5,8 @@ out/
 release/
 build/
 *.log
+# Volcados de memoria de procesos caidos (p. ej. node abortado): nunca al repo.
+core.*
 .DS_Store
 Thumbs.db
 .env
