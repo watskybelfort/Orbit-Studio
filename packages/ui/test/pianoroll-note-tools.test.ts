@@ -12,9 +12,13 @@ import { describe, expect, it } from 'vitest';
 import type { Note } from '@orbit/core';
 import {
   affectedNoteIds,
+  nudgeStartPatches,
   quantizePatches,
+  resizeDurations,
+  shiftKeyPatches,
   transposePatches,
 } from '../src/editors/pianoroll/note-tools';
+import { readSource } from './read-source';
 
 const nota = (id: string, over: Partial<Note> = {}): Note => ({
   id,
@@ -79,5 +83,80 @@ describe('Transponer: mueve semitonos y recorta al rango MIDI de la rejilla', ()
     expect(transposePatches([nota('a', { key: 80 })], new Set(['a']), 12, 87)).toEqual([
       { id: 'a', key: 87 },
     ]);
+  });
+});
+
+describe('estirar varias notas (03-H7)', () => {
+  const orig = new Map([
+    ['a', nota('a', { start: 0, duration: 0.25 })],
+    ['b', nota('b', { start: 1, duration: 0.25 })],
+    ['c', nota('c', { start: 2, duration: 0.5 })],
+  ]);
+
+  it('todas reciben el mismo delta que la agarrada, no «acabar en el cursor»', () => {
+    // Se agarra «a» (fin 0,25) y se lleva a 0,5: +0,25 para todas.
+    const d = resizeDurations(orig, 0.25, 0.5, 0.0625);
+    expect(d.get('a')).toBe(0.5);
+    expect(d.get('b')).toBe(0.5);
+    expect(d.get('c')).toBe(0.75);
+  });
+
+  it('encoger no baja de la duración mínima', () => {
+    const d = resizeDurations(orig, 0.25, 0, 0.0625);
+    expect(d.get('a')).toBe(0.0625);
+    expect(d.get('c')).toBe(0.25);
+  });
+});
+
+describe('flechas sobre la selección (03-H11)', () => {
+  const notes = [nota('a', { start: 0.5, key: 60 }), nota('b', { start: 1, key: 67 }), nota('c', { start: 0, key: 10 })];
+
+  it('← → mueven la selección un paso y no tocan lo demás', () => {
+    expect(nudgeStartPatches(notes, new Set(['a', 'b']), 0.25)).toEqual([
+      { id: 'a', start: 0.75 },
+      { id: 'b', start: 1.25 },
+    ]);
+  });
+
+  it('el grupo se frena en bloque contra el beat 0', () => {
+    expect(nudgeStartPatches(notes, new Set(['a', 'b']), -1)).toEqual([
+      { id: 'a', start: 0 },
+      { id: 'b', start: 0.5 },
+    ]);
+    expect(nudgeStartPatches(notes, new Set(['c']), -0.25)).toEqual([]);
+  });
+
+  it('↑ ↓ transponen el grupo y se frenan en bloque en el borde del teclado', () => {
+    expect(shiftKeyPatches(notes, new Set(['a', 'b']), 1, 119)).toEqual([
+      { id: 'a', key: 61 },
+      { id: 'b', key: 68 },
+    ]);
+    // 67 + 12 = 79 cabe; con tope 70 solo sube 3 y el intervalo se conserva.
+    expect(shiftKeyPatches(notes, new Set(['a', 'b']), 12, 70)).toEqual([
+      { id: 'a', key: 63 },
+      { id: 'b', key: 70 },
+    ]);
+    expect(shiftKeyPatches(notes, new Set(['c']), -12, 119)).toEqual([{ id: 'c', key: 0 }]);
+  });
+
+  it('sin selección no hay parches', () => {
+    expect(nudgeStartPatches(notes, new Set(), 1)).toEqual([]);
+    expect(shiftKeyPatches(notes, new Set(), 1, 119)).toEqual([]);
+  });
+});
+
+describe('PianoRoll.tsx cablea la nota agarrada (03-H7, 03-H18)', () => {
+  const source = readSource('editors/pianoroll/PianoRoll.tsx');
+
+  it('el estirado usa resizeDurations con el fin de la nota agarrada', () => {
+    expect(source).toContain('resizeDurations(d.orig, grabbed.start + grabbed.duration');
+  });
+
+  it('la pre-escucha al mover suena la agarrada, no la última del bucle', () => {
+    expect(source).toContain('if (id === d.grabbedId || previewKey === undefined) previewKey = key;');
+  });
+
+  it('las flechas llaman a nudgeSelection desde el atajo del editor activo', () => {
+    expect(source).toContain('nudgeSelection(dir, e.shiftKey)');
   });
 });

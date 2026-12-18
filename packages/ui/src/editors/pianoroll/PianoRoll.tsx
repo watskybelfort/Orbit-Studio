@@ -51,7 +51,10 @@ import {
 import {
   affectedNoteIds,
   channelNotesSnapshot,
+  nudgeStartPatches,
   quantizePatches,
+  resizeDurations,
+  shiftKeyPatches,
   transposePatches,
 } from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
@@ -110,6 +113,12 @@ interface DragState {
   /** Copia de las notas al empezar el gesto (por id). */
   orig: Map<string, Note>;
   createdId?: string;
+  /**
+   * Nota que tiene el ratón (mover/estirar). Con varias seleccionadas, el
+   * estirado aplica SU delta a todas y la pre-escucha suena ESTA, no la
+   * última que visitó el bucle.
+   */
+  grabbedId?: string;
   moved: boolean;
   lastPreviewKey?: number;
   /** Fin del gesto de área: marquee y línea de corte comparten puntero. */
@@ -898,6 +907,7 @@ export function PianoRoll() {
           startX: x,
           startY: y,
           orig,
+          grabbedId: hit.note.id,
           moved: false,
         };
         previewNote(channelIndex, hit.note.key, true);
@@ -943,7 +953,16 @@ export function PianoRoll() {
       // umbral, y a partir de ahí el modo ya no cambia.
       const orig = new Map(created.map((n) => [n.id, { ...n }]));
       ghost.current = new Map(created.map((n) => [n.id, { ...n }]));
-      drag.current = { mode: 'create', startX: x, startY: y, orig, createdId: created[0]!.id, moved: false, lastPreviewKey: key };
+      drag.current = {
+        mode: 'create',
+        startX: x,
+        startY: y,
+        orig,
+        createdId: created[0]!.id,
+        grabbedId: created[0]!.id,
+        moved: false,
+        lastPreviewKey: key,
+      };
       previewNote(channelIndex, key, true);
     },
     // `applyVelocityAt` faltaba en la lista original. Ojo con el porqué, que la
@@ -1038,7 +1057,8 @@ export function PianoRoll() {
           // arrastrar en horizontal no toca la key.
           if (scaleLock && dKey !== 0) key = snapToScale(key);
           g.set(id, { ...orig, start, key });
-          previewKey = key;
+          // Suena la nota que tienes agarrada; sin ella, la primera que pase.
+          if (id === d.grabbedId || previewKey === undefined) previewKey = key;
         }
         if (previewKey !== undefined && previewKey !== d.lastPreviewKey && channelIndex >= 0) {
           if (d.lastPreviewKey !== undefined) previewNote(channelIndex, d.lastPreviewKey, false);
@@ -1046,10 +1066,14 @@ export function PianoRoll() {
           d.lastPreviewKey = previewKey;
         }
       } else if (d.mode === 'resize') {
-        for (const [id, orig] of d.orig) {
+        // El MISMO delta para toda la selección, medido sobre la nota
+        // agarrada (como FL). Antes cada nota acababa en el cursor: estirar
+        // una fila de hats dejaba la primera larga y el resto en el mínimo.
+        const grabbed = (d.grabbedId ? d.orig.get(d.grabbedId) : undefined) ?? d.orig.values().next().value;
+        if (grabbed) {
           const end = doSnap(xToBeat(x), false);
-          const duration = Math.max(snapStep ?? 0.05, end - orig.start);
-          g.set(id, { ...orig, duration });
+          const durations = resizeDurations(d.orig, grabbed.start + grabbed.duration, end, snapStep ?? 0.05);
+          for (const [id, orig] of d.orig) g.set(id, { ...orig, duration: durations.get(id) ?? orig.duration });
         }
       }
       draw();
@@ -1145,8 +1169,8 @@ export function PianoRoll() {
     }
     // Recuerda la última duración usada al redimensionar
     if (d.mode === 'resize' && ghost.current) {
-      const first = [...ghost.current.values()][0];
-      if (first) setLastDuration(first.duration);
+      const grabbed = (d.grabbedId ? ghost.current.get(d.grabbedId) : undefined) ?? [...ghost.current.values()][0];
+      if (grabbed) setLastDuration(grabbed.duration);
     }
     commitGesture();
   }, [activePatternId, channelId, channelIndex, notes, xToBeat, yToKey, keyToY, draw, commitGesture]);
@@ -1208,6 +1232,46 @@ export function PianoRoll() {
     );
     setSelection(new Set(clones.map((c) => c.id)));
   }, [activePatternId, channelId, selection, selectedNotes]);
+
+  /**
+   * Flechas con notas seleccionadas (03-H11): ← → un paso de rejilla en el
+   * tiempo (Mayús = un cuarto de paso), ↑ ↓ un semitono (Mayús = octava). Con
+   * el bloqueo a escala, ↑ ↓ saltan al siguiente grado de la escala de la
+   * nota más grave, y el resto del grupo se mueve con ella. Un paso de undo
+   * por pulsación.
+   */
+  const nudgeSelection = useCallback(
+    (dir: 'left' | 'right' | 'up' | 'down', fine: boolean) => {
+      if (!activePatternId || !channelId || selection.size === 0) return;
+      let patches;
+      let label;
+      if (dir === 'left' || dir === 'right') {
+        const step = (snapStep ?? 0.25) / (fine ? 4 : 1);
+        patches = nudgeStartPatches(notes, selection, dir === 'left' ? -step : step);
+        label = tr('Mover notas', 'Move notes');
+      } else {
+        const sign = dir === 'up' ? 1 : -1;
+        let semis = fine ? 12 * sign : sign;
+        if (!fine && scaleLock) {
+          const sel = notes.filter((n) => selection.has(n.id));
+          const low = Math.min(...sel.map((n) => n.key));
+          for (let d = 1; d <= 12; d++) {
+            if (inScale(low + d * sign, scaleRoot, scale)) {
+              semis = d * sign;
+              break;
+            }
+          }
+        }
+        patches = shiftKeyPatches(notes, selection, semis, KEYS - 1);
+        label = Math.abs(semis) === 12
+          ? sign > 0 ? tr('Subir octava', 'Octave up') : tr('Bajar octava', 'Octave down')
+          : tr('Transponer', 'Transpose');
+      }
+      if (patches.length === 0) return;
+      store.dispatch({ type: 'patchNotes', patternId: activePatternId, channelId, patches }, { label });
+    },
+    [activePatternId, channelId, selection, notes, snapStep, scaleLock, scaleRoot, scale],
+  );
 
   const selectAllNotes = useCallback(() => {
     setSelection(new Set(notes.map((n) => n.id)));
@@ -1316,10 +1380,25 @@ export function PianoRoll() {
         // herramientas en «todo el patrón», que es su estado sin selección.
         setSelection(new Set());
       }
+      // Flechas: mover la selección (Ctrl+Mayús+↑/↓ sigue siendo el atajo de
+      // octava del otro manejador; aquí solo sin Ctrl ni Alt).
+      // (Un menú abierto que ya consumió la flecha la marca como usada.)
+      if (!e.defaultPrevented && !e.ctrlKey && !e.altKey && !e.metaKey && selection.size > 0) {
+        const dir =
+          e.code === 'ArrowLeft' ? 'left'
+            : e.code === 'ArrowRight' ? 'right'
+              : e.code === 'ArrowUp' ? 'up'
+                : e.code === 'ArrowDown' ? 'down'
+                  : null;
+        if (dir) {
+          e.preventDefault();
+          nudgeSelection(dir, e.shiftKey);
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selection, activePatternId, channelId, deleteSelection, duplicateSelection, selectAllNotes]);
+  }, [selection, activePatternId, channelId, deleteSelection, duplicateSelection, selectAllNotes, nudgeSelection]);
 
   // Cambiar de patrón o de canal invalida la selección: eran ids de OTRO sitio.
   // Sin esto, `affectedNoteIds` no encontraba ninguna viva y devolvía todas las

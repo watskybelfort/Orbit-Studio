@@ -79,3 +79,61 @@ export function channelNotesSnapshot(
   const list = patternNotes[channelId];
   return list ? list.slice() : [];
 }
+
+/**
+ * Estirar varias notas a la vez: todas reciben el MISMO delta de duración que
+ * la nota agarrada (como en FL), no «acabar donde está el cursor».
+ *
+ * `grabbedEnd` es el fin original de la nota agarrada y `newEnd` el fin que el
+ * cursor (ya con snap) le pide. Ninguna baja de `minDuration`.
+ */
+export function resizeDurations(
+  orig: ReadonlyMap<string, Note>,
+  grabbedEnd: number,
+  newEnd: number,
+  minDuration: number,
+): Map<string, number> {
+  const delta = newEnd - grabbedEnd;
+  const out = new Map<string, number>();
+  for (const [id, n] of orig) out.set(id, Math.max(minDuration, n.duration + delta));
+  return out;
+}
+
+/**
+ * Mover la selección con las flechas (← →): un paso de rejilla en el tiempo.
+ * El grupo se frena en bloque contra el beat 0, igual que al arrastrar: si
+ * alguna nota no cabe, no se mueve ninguna (las posiciones relativas mandan).
+ */
+export function nudgeStartPatches(
+  notes: readonly Note[],
+  ids: ReadonlySet<string>,
+  deltaBeats: number,
+): NotePatch[] {
+  const sel = notes.filter((n) => ids.has(n.id));
+  if (sel.length === 0 || deltaBeats === 0) return [];
+  const minStart = Math.min(...sel.map((n) => n.start));
+  const d = Math.max(-minStart, deltaBeats);
+  if (d === 0) return [];
+  return sel.map((n) => ({ id: n.id, start: n.start + d }));
+}
+
+/**
+ * Transponer con las flechas (↑ ↓): como `transposePatches`, pero el grupo se
+ * frena en bloque en los bordes del teclado en vez de aplastar las notas
+ * extremas contra el borde (un acorde llevado arriba del todo seguiría siendo
+ * el mismo acorde, solo que no sube más).
+ */
+export function shiftKeyPatches(
+  notes: readonly Note[],
+  ids: ReadonlySet<string>,
+  semis: number,
+  maxKey: number,
+): NotePatch[] {
+  const sel = notes.filter((n) => ids.has(n.id));
+  if (sel.length === 0 || semis === 0) return [];
+  const lo = Math.min(...sel.map((n) => n.key));
+  const hi = Math.max(...sel.map((n) => n.key));
+  const d = Math.min(maxKey - hi, Math.max(-lo, semis));
+  if (d === 0) return [];
+  return sel.map((n) => ({ id: n.id, key: n.key + d }));
+}
