@@ -826,9 +826,15 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         break;
       }
+      // El fader, el pan y el mute llegan por el camino rápido (sin
+      // recompilar) y, como las perillas de abajo, se aplican también al
+      // proyecto EN COLA de la vista Live: si no, al entrar un cambio de
+      // patrón encolado el fader volvía a su valor de antes, y nadie lo
+      // corregía porque la UI ya no manda snapshot por un fader.
       case 'channelMix': {
-        const ch = this.project?.channels[msg.channelIndex];
-        if (ch) {
+        for (const p of this.liveAndQueued()) {
+          const ch = p.channels[msg.channelIndex];
+          if (!ch) continue;
           ch.volume = msg.volume;
           ch.pan = msg.pan;
           ch.audible = msg.audible;
@@ -836,13 +842,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
         break;
       }
       case 'mixerParam': {
-        const t = this.project?.mixer[msg.trackIndex];
-        if (t) t[msg.key] = msg.value;
+        for (const p of this.liveAndQueued()) {
+          const t = p.mixer[msg.trackIndex];
+          if (t) t[msg.key] = msg.value;
+        }
         break;
       }
       case 'mixerAudible': {
-        const p = this.project;
-        if (p) {
+        for (const p of this.liveAndQueued()) {
           for (let i = 0; i < p.mixer.length && i < msg.audible.length; i++) {
             p.mixer[i]!.audible = msg.audible[i]!;
           }
@@ -2605,6 +2612,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
     }
     return true;
+  }
+
+  /** El proyecto que suena y el que espera en cola (vista Live), los que haya. */
+  private liveAndQueued(): CompiledProject[] {
+    const out: CompiledProject[] = [];
+    if (this.project) out.push(this.project);
+    if (this.pendingProject && this.pendingProject !== this.project) out.push(this.pendingProject);
+    return out;
   }
 
   // ── Automatización ────────────────────────────────────────────────────────
