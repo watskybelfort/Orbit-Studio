@@ -26,8 +26,6 @@ import {
   type Project,
 } from '@orbit/core';
 
-export type AutotuneChain = 'insert' | 'input' | 'channel';
-
 /** Un slot de pista del mixer: inserts o cadena de entrada. */
 export interface TrackSlotAddress {
   chain: 'insert' | 'input';
@@ -56,11 +54,6 @@ export function readAutotuneSlot(project: Project, a: SlotAddress): EffectSlot |
     slot = list?.[a.slotIndex];
   }
   return slot && slot.kind === 'autotune' ? slot : null;
-}
-
-/** Specs del autotune, siempre leídas del registro (nunca copiadas). */
-export function autotuneSpecs(): readonly ParamSpec[] {
-  return EFFECT_PARAMS.autotune;
 }
 
 export function specFor(key: string): ParamSpec | undefined {
