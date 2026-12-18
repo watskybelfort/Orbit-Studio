@@ -108,3 +108,13 @@ describe('remapLane', () => {
     expect(remapLane(lane, 4)).toBeNull();
   });
 });
+
+describe('FFT del centroide (auditoría 2026-12-17, hallazgo 23)', () => {
+  it('usa la FFT cacheada por tamaño, no una nueva por pista', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { fileURLToPath } = await import('node:url');
+    const src = readFileSync(fileURLToPath(new URL('../src/composer/features.ts', import.meta.url)), 'utf8');
+    expect(src).toContain('getFft(size)');
+    expect(src).not.toMatch(/new Fft\(/);
+  });
+});

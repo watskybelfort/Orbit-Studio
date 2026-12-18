@@ -18,7 +18,7 @@
  */
 
 import { analyzeAudio, onsetEnvelope } from '@orbit/engine';
-import { Fft } from '../fft';
+import { getFft } from '../fft';
 import type { TrackFeatures } from './profile';
 
 /** Segundos de audio que se miden como mucho (el centro del tema). */
@@ -78,7 +78,9 @@ function beatIndexAt(beats: readonly number[], t: number): number {
 function spectralCentroid(pcm: Float32Array, sampleRate: number): number {
   const size = 2048;
   if (pcm.length < size) return 0;
-  const fft = new Fft(size);
+  // La de la caché: misma FFT (mismo resultado), sin recalcular las tablas
+  // de twiddles y la permutación en cada pista medida.
+  const fft = getFft(size);
   const re = new Float64Array(size);
   const im = new Float64Array(size);
   const frames = 96;
