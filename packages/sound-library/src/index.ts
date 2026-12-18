@@ -31,6 +31,7 @@ export {
 
 export { Fft, getFft, hannWindow } from './fft';
 
+import { tr } from '@orbit/core';
 import type { SoundCategory, SoundEntry, SoundSample } from './types';
 
 /**
@@ -57,7 +58,11 @@ export const DEFAULT_ROOT_MIDI = 60;
 // usa el índice de fábrica del compositor, que no puede importar este índice).
 export { dynamicLabel, sampleIdFor, takeName } from './takes';
 
-/** Etiquetas visibles (español) de las categorías del browser. */
+/**
+ * Etiquetas de las categorías en español. Son las que sirven de DATO (el
+ * puente de Claude, que responde siempre en español); para pintar en la
+ * interfaz está `categoryLabel`, que sigue el idioma.
+ */
 export const CATEGORY_LABELS: Record<SoundCategory, string> = {
   drums: 'Drums',
   '808s': '808s',
@@ -66,6 +71,26 @@ export const CATEGORY_LABELS: Record<SoundCategory, string> = {
   fx: 'FX',
   'melodic-loops': 'Loops melódicos',
 };
+
+/** Las mismas en inglés. */
+export const CATEGORY_LABELS_EN: Record<SoundCategory, string> = {
+  drums: 'Drums',
+  '808s': '808s',
+  instrumentos: 'Instruments',
+  'percusion-latina': 'Latin percussion',
+  fx: 'FX',
+  'melodic-loops': 'Melodic loops',
+};
+
+/**
+ * Etiqueta visible de una categoría del browser en el idioma de la interfaz.
+ * Con la UI en inglés el browser enseñaba «Instrumentos», «Percusión latina»
+ * y el arrastre decía «the Instrumentos» (auditoría 2026-12-17). Se llama al
+ * pintar, no al cargar el módulo: así sigue al idioma.
+ */
+export function categoryLabel(category: SoundCategory): string {
+  return tr(CATEGORY_LABELS[category], CATEGORY_LABELS_EN[category]);
+}
 
 // Packs a medida (los que pide Claude): recetas puras, sin fs ni render.
 export {

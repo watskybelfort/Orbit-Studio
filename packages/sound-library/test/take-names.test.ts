@@ -32,3 +32,19 @@ describe('nombres de toma', () => {
     }
   });
 });
+
+describe('categoryLabel (auditoría 2026-12-17, hallazgo 20)', () => {
+  it('sigue el idioma de la interfaz; CATEGORY_LABELS sigue siendo el español', async () => {
+    const { setLocale } = await import('@orbit/core');
+    const { CATEGORY_LABELS, categoryLabel } = await import('../src');
+    expect(categoryLabel('instrumentos')).toBe(CATEGORY_LABELS.instrumentos);
+    setLocale('en');
+    try {
+      expect(categoryLabel('instrumentos')).toBe('Instruments');
+      expect(categoryLabel('percusion-latina')).toBe('Latin percussion');
+      expect(categoryLabel('melodic-loops')).toBe('Melodic loops');
+    } finally {
+      setLocale('es');
+    }
+  });
+});
