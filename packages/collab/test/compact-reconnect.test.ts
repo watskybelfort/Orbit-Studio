@@ -74,4 +74,15 @@ describe('01-H1: volver tras una compactación converge', () => {
     expect(c.storeA.project.swing).toBe(c.storeB.project.swing);
     expect(serializeProject(c.storeB.project)).toBe(serializeProject(c.storeA.project));
   });
+
+  it('01-H3: el snapshot de la sala va sin sangría y se lee igual', () => {
+    const c = pair(2);
+    for (let i = 0; i < 4; i++) c.storeA.dispatch({ type: 'setTempo', tempo: 90 + i });
+    const snapshot = c.docA.getMap('meta').get('snapshot') as string;
+    expect(snapshot.includes('\n')).toBe(false);
+    expect(snapshot.length).toBeLessThan(serializeProject(c.storeA.project).length);
+    // Compactó al pasar de 2 entradas (90, 91, 92); el 93 sigue en el log.
+    expect(parseProject(snapshot).tempo).toBe(92);
+    expect(serializeProject(c.storeB.project)).toBe(serializeProject(c.storeA.project));
+  });
 });

@@ -50,6 +50,17 @@ export function serializeProject(project: Project): string {
   return JSON.stringify(project, null, 1);
 }
 
+/**
+ * El mismo proyecto sin sangría, para lo que viaja por la red y no lee nadie a
+ * mano: el snapshot de una sala de colaboración. La sangría de 1 inflaba el
+ * JSON un 66 % (11,65 MB frente a 7,00 MB en el proyecto de la auditoría
+ * 2026-12-17, 01-H3), y ese texto va entero a cada peer en cada compactación.
+ * `parseProject` lee los dos igual; el `.orbit` en disco sigue con sangría.
+ */
+export function serializeProjectCompact(project: Project): string {
+  return JSON.stringify(project);
+}
+
 export function parseProject(json: string): Project {
   let data: unknown;
   try {

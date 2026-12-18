@@ -15,7 +15,7 @@
  * estado completo desde snapshot + log para respetar ese orden total.
  *
  * Compactación: cuando el log supera el umbral, el host (clientID más bajo
- * presente) escribe snapshot = serializeProject(proyecto), suma las entradas
+ * presente) escribe snapshot = serializeProjectCompact(proyecto), suma las entradas
  * absorbidas a snapshotSeq y recorta el log en la misma transacción.
  */
 
@@ -25,7 +25,7 @@ import {
   commandProblem,
   tr,
   parseProject,
-  serializeProject,
+  serializeProjectCompact,
   type Command,
   type Id,
   type Project,
@@ -315,7 +315,7 @@ export class CommandLogBinding {
   /** Publica el proyecto local como base del room. */
   private bootstrap(): void {
     this.doc.transact(() => {
-      this.meta.set('snapshot', serializeProject(this.store.project));
+      this.meta.set('snapshot', serializeProjectCompact(this.store.project));
       this.meta.set('snapshotSeq', 0);
     }, this);
   }
@@ -627,7 +627,7 @@ export class CommandLogBinding {
     const prev = this.meta.get('snapshotSeq');
     const snapshotSeq = (typeof prev === 'number' ? prev : 0) + count;
     this.doc.transact(() => {
-      this.meta.set('snapshot', serializeProject(this.store.project));
+      this.meta.set('snapshot', serializeProjectCompact(this.store.project));
       this.meta.set('snapshotSeq', snapshotSeq);
       this.log.delete(0, count);
     }, this);
