@@ -217,6 +217,22 @@ function sameBits(a: Float32Array, b: Float32Array): boolean {
   return a.length === b.length && Buffer.from(a.buffer).equals(Buffer.from(b.buffer));
 }
 
+/** Correlación L/R (1 = idéntico, 0 = independiente). Salta el ataque. */
+function corrLR(left: Float32Array, right: Float32Array, from = Math.round(0.05 * SR)): number {
+  let sl = 0;
+  let sr = 0;
+  let slr = 0;
+  for (let i = from; i < left.length; i++) {
+    const l = left[i]!;
+    const r = right[i]!;
+    sl += l * l;
+    sr += r * r;
+    slr += l * r;
+  }
+  const den = Math.sqrt(sl * sr);
+  return den > 0 ? slr / den : 0;
+}
+
 /** Proyecto de un canal Prisma tocando las teclas dadas. */
 function prismaProject(opts: {
   presetId?: string;
@@ -405,6 +421,28 @@ describe('Orbit Prisma · los nueve motores de capa', () => {
     });
     const f0 = 440 * Math.pow(2, (96 - 69) / 12); // ~2093 Hz
     expect(lowBandRatio(res.left, Math.round(0.05 * SR), f0 * 0.7)).toBeLessThan(0.02);
+  });
+
+  it('el unísono de una capa de ruido abre el estéreo con dos fuentes, no con N', () => {
+    // Desafinar ruido no se oye; lo único que aporta el unísono es decorrelar
+    // L/R, y con una sola fuente en el centro las dos vías son idénticas.
+    // Con 2 fuentes (una a cada lado) el estéreo queda abierto; con más, las
+    // unidades extra del centro volvían a correlar y solo gastaban CPU.
+    const def: PrismaDef = { layers: [layerDef('noise')], macros: [] };
+    const params = chanParams({ resonance: 0, sustain: 0.9, uniDetune: 0.6, uniWidth: 1 });
+
+    const solo = renderVoice(def, { ...params, unison: 1 }, 60, { seconds: 0.3 });
+    expect(corrLR(solo.left, solo.right), 'sin unísono el ruido ya no es mono').toBeGreaterThan(0.99);
+
+    const dos = renderVoice(def, { ...params, unison: 2 }, 60, { seconds: 0.3 });
+    expect(peak(dos.left)).toBeGreaterThan(0.005);
+    expect(Math.abs(corrLR(dos.left, dos.right)), 'el unísono de ruido no decorrela L/R').toBeLessThan(0.15);
+
+    for (const unison of [3, 8]) {
+      const n = renderVoice(def, { ...params, unison }, 60, { seconds: 0.3 });
+      expect(sameBits(n.left, dos.left), `unison ${unison} genera más de dos fuentes de ruido`).toBe(true);
+      expect(sameBits(n.right, dos.right), `unison ${unison} genera más de dos fuentes de ruido`).toBe(true);
+    }
   });
 });
 
