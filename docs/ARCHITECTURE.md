@@ -144,8 +144,11 @@
   falta por el puerto (`stretchRequest`); `engine.ts` lo calcula a trozos con
   `StretchPlanner` y lo devuelve (`stretchPlan`). El render offline lo sirve en
   el acto con `serveStretchRequests`, así que el golden vigila el plan. Sin
-  plan (aún no llegó, otro tempo, otro audio) el kernel busca en línea y suena
-  bit a bit igual (`test/stretch-plan-v1.test.ts`). Coste: ~22 KB por minuto
+  plan (aún no llegó, otro tempo, otro audio) el kernel busca en línea: exacto
+  avanzando desde el ataque; aproximado tras un salto lejos del ataque (seek,
+  cambio de tempo) hasta que llega el plan, con un empalme sin alinear esa vez
+  (`GRAIN_FALLBACK_SPAN`, `test/stretch-plan-v1.test.ts`). El export siempre
+  usa el plan. Coste: ~22 KB por minuto
   de clip, más el audio que retiene `engine.ts` SOLO de los samples que
   estira o transpone algún clip (`render/stretch-sources.ts`); si un clip pasa
   a estirarse después de decodificar su sample, el audio se trae del kernel a

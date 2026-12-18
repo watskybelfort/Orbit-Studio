@@ -1177,7 +1177,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * los que faltan. La clave sale de `clipGrainGeometry` con los mismos
    * segundos de clip que usará `process()`: si el tempo cambia, la clave
    * cambia y el plan viejo deja de aplicarse solo (hasta que llegue el nuevo,
-   * el clip se calcula en línea, que suena igual).
+   * el clip se calcula en línea: exacto avanzando desde el ataque, aproximado
+   * tras el salto que supone el cambio de tempo; ver `GRAIN_FALLBACK_SPAN`).
    */
   private bindStretchPlans(): void {
     const p = this.project;
@@ -3598,7 +3599,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
         //
         // Los arranques de grain salen del plan precalculado del clip si lo
         // hay (`render/stretch-plan.ts`, calculado fuera del hilo de audio);
-        // si no, de la búsqueda en línea. Los dos dan el mismo número.
+        // si no, de la búsqueda en línea. Dan el mismo número mientras la
+        // búsqueda recorra la cadena desde el ataque; tras un salto lejos de
+        // él es aproximada hasta que llega el plan (`GRAIN_FALLBACK_SPAN`).
         const clipStartSec = this.clipStartSecs[ci]!;
         const clipSec = this.clipEndSecs[ci]! - clipStartSec;
         let geom = this.clipGeom;

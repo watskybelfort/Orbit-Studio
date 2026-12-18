@@ -492,7 +492,9 @@ export type ToKernel =
    * hilo de la UI (`render/stretch-plan.ts`) en respuesta a un
    * `stretchRequest`. El kernel los lee en vez de buscar cada empalme WSOLA
    * dentro de `process()`; si la clave ya no casa con ningún clip, o con el
-   * audio cargado, los ignora y sigue calculando en línea (suena igual).
+   * audio cargado, los ignora y sigue calculando en línea (exacto avanzando
+   * desde el ataque; aproximado tras un salto lejos de él hasta que llega un
+   * plan que case; el export siempre usa el plan).
    */
   | { type: 'stretchPlan'; plan: StretchPlanData }
   /**
