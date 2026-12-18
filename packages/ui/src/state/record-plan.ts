@@ -409,11 +409,36 @@ export function implicitMixerToKeep(project: Project, route: ResolvedInputRoute)
   const index = route.mixerTrack;
   if (!(index > 0) || index >= project.mixer.length) return undefined;
   const track = project.mixer[index];
+  if (!track) return undefined;
   // Los efectos de ENTRADA también cuentan (v3.20): con «Grabar con autotune»
   // el Autotune vive en la entrada de este canal, y mudar la voz a otro la
-  // grabaría sin él.
-  const chain = (track?.slots.some((slot) => slot !== null) ?? false) || (track ? hasInputEffects(track) : false);
+  // grabaría sin él. Esos son de la voz, así que ganan siempre.
+  if (hasInputEffects(track)) return index;
+  // N-01: si por ese canal ya suena el beat (el kick de «Nuevo beat» en el 1),
+  // ni el monitor ni sus inserts son de la voz: el monitor encendido por el
+  // canal 1 de fábrica no es una elección, y los efectos son del bombo. Quedarse
+  // ahí sumaba voz y bombo en el mismo insert.
+  if (insertCarriesOtherSound(project, index)) return undefined;
+  const chain = track.slots.some((slot) => slot !== null);
   return route.monitor || chain ? index : undefined;
+}
+
+/**
+ * ¿Al insert `index` ya le llega otro sonido? Un canal del rack, un carril de
+ * la Playlist (salvo `exceptTrackId`, la propia pista de la voz), otra pista
+ * del mixer o un envío. Es la parte de «ocupado» de `isMixerTrackFree`
+ * (sound-library) que importa para no mezclar la voz con el beat: el nombre o
+ * los inserts puestos no la hacen de otro, una fuente sí.
+ */
+export function insertCarriesOtherSound(project: Project, index: number, exceptTrackId?: Id | null): boolean {
+  for (const id of project.channelOrder) if (project.channels[id]?.mixerTrack === index) return true;
+  for (const lane of Object.values(project.playlistTracks)) {
+    if (lane.id !== exceptTrackId && (lane.mixerTrack ?? 0) === index) return true;
+  }
+  for (const [j, t] of project.mixer.entries()) {
+    if (j !== index && (t.routeTo === index || t.sends.some((s) => s.target === index))) return true;
+  }
+  return false;
 }
 
 export interface RecordTargetContext {

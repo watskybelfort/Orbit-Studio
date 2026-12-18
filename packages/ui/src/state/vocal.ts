@@ -38,7 +38,9 @@ import {
   type Project,
   tr,
 } from '@orbit/core';
+import { isMixerTrackFree } from '@orbit/sound-library';
 import { store } from './app';
+import { insertCarriesOtherSound } from './record-plan';
 
 export const VOCAL_TRACK_NAME = 'Voz';
 
@@ -57,32 +59,51 @@ export interface VocalSetupPlan {
 }
 
 /**
- * Primer canal de mixer libre (sin contar el master). Si no queda ninguno,
- * cae al 1: mejor compartir canal que apuntar a un índice que no existe.
+ * El canal de mixer de la voz. Si no queda ninguno libre, cae al 1: mejor
+ * compartir canal que apuntar a un índice que no existe.
  *
  * `prefer` gana a todo: es el canal por el que el micro YA se está oyendo
  * (monitor encendido o cadena puesta, ver `implicitMixerToKeep` en
- * `record-plan.ts`). Mudar la voz al canal «Voz» la dejaría sin esa cadena.
+ * `record-plan.ts`, que ya descarta el canal por el que suena el beat).
+ * Mudar la voz al canal «Voz» la dejaría sin esa cadena.
+ *
+ * «Libre» es el MISMO criterio que usan el rack, el compositor y el Mixer
+ * (`isMixerTrackFree`, N-01): antes solo se miraban las pistas de la Playlist
+ * y las rutas de entrada, así que tras «Nuevo beat» (kit en los inserts 1–5)
+ * la voz caía en el 1, el del kick, y compartía insert con el bombo.
  */
 function freeMixerTrack(project: Project, trackId: Id | null, routeId: Id | null, prefer?: number): number {
   if (prefer !== undefined && prefer > 0 && prefer < project.mixer.length) return Math.round(prefer);
   const named = project.mixer.findIndex((track, index) => index > 0 && norm(track.name) === 'voz');
   if (named > 0) return named;
   // Lo que la pista ya eligió (o la ruta que ya entra por ahí) manda: preparar
-  // dos veces no puede mudar la voz de canal.
+  // dos veces no puede mudar la voz de canal. La ruta, solo si por ese canal
+  // no suena ya otra cosa: la «Entrada 1» genérica entra por el 1 de fábrica,
+  // que en un beat nuevo es el del kick.
   const current = trackId !== null ? project.playlistTracks[trackId] : undefined;
   if (current?.mixerTrack !== undefined && current.mixerTrack > 0) return current.mixerTrack;
   const currentRoute = routeId !== null ? project.inputRoutes[routeId] : undefined;
-  if (currentRoute && currentRoute.mixerTrack > 0) return currentRoute.mixerTrack;
+  if (
+    currentRoute &&
+    currentRoute.mixerTrack > 0 &&
+    currentRoute.mixerTrack < project.mixer.length &&
+    !insertCarriesOtherSound(project, currentRoute.mixerTrack, trackId)
+  ) {
+    return currentRoute.mixerTrack;
+  }
 
-  const used = new Set<number>();
-  for (const track of Object.values(project.playlistTracks)) {
-    if (track.id !== trackId && track.mixerTrack !== undefined) used.add(track.mixerTrack);
-  }
+  const routed = new Set<number>();
   for (const route of projectInputRoutes(project)) {
-    if (route.id !== routeId) used.add(route.mixerTrack);
+    if (route.id !== routeId) routed.add(route.mixerTrack);
   }
-  for (let i = 1; i < project.mixer.length; i++) if (!used.has(i)) return i;
+  for (let i = 1; i < project.mixer.length; i++) {
+    if (!routed.has(i) && isMixerTrackFree(project, i)) return i;
+  }
+  // Ninguno del todo libre (renombrados o con efectos): al menos uno por el
+  // que no suene nada más.
+  for (let i = 1; i < project.mixer.length; i++) {
+    if (!routed.has(i) && !insertCarriesOtherSound(project, i, trackId)) return i;
+  }
   return 1;
 }
 

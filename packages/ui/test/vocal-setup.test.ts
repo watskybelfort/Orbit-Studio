@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand,
+  createChannel,
   createEmptyProject,
   createInputRoute,
   createPlaylistTrack,
@@ -163,5 +164,84 @@ describe('Rec sin rutas declaradas converge con el botón Voz', () => {
       vocalPlan: planVocalSetup,
     });
     expect(target).toMatchObject({ trackId: plan.trackId, source: 'declarada', commands: [] });
+  });
+});
+
+/**
+ * N-01 (regresión de la ronda 2 del crítico): tras «Nuevo beat» el kit queda
+ * en los inserts 1–5 con el kick en el 1, y la voz grabada caía en el 1: voz y
+ * bombo compartían insert y el mixer renombraba la tira del kick.
+ */
+describe('la voz no comparte insert con el beat (N-01)', () => {
+  const KIT = ['Kick Trap 01', 'Clap Trap 01', 'Hat Trap 01', 'Open Hat 01', '808 Trap 01'];
+
+  /** El proyecto como lo deja «Nuevo beat»: un canal por pieza, cada uno en su insert. */
+  function newBeat(): Project {
+    const project = createEmptyProject('Beat');
+    KIT.forEach((name, i) => {
+      const channel = createChannel('sampler', i, name);
+      channel.mixerTrack = i + 1;
+      applyCommand(project, { type: 'addChannel', channel });
+      applyCommand(project, { type: 'patchMixerTrack', trackIndex: i + 1, patch: { name } });
+    });
+    return project;
+  }
+
+  const ctx = (project: Project) => ({
+    arrangementId: project.activeArrangementId,
+    claimed: new Set<string>(),
+    memory: new Map<string, string>(),
+    primary: true,
+    armedCount: 1,
+    vocalPlan: planVocalSetup,
+  });
+
+  it('«Preparar pista de voz» lleva la voz al primer insert libre (el 6)', () => {
+    const project = newBeat();
+    const plan = planVocalSetup(project);
+    apply(project, plan);
+    expect(project.playlistTracks[plan.trackId]!.mixerTrack).toBe(6);
+    expect(project.inputRoutes[plan.routeId]!.mixerTrack).toBe(6);
+    expect(project.mixer[1]!.name).toBe('Kick Trap 01');
+  });
+
+  it('Rec con la entrada implícita y el monitor encendido por el canal 1 tampoco se queda en el del kick', () => {
+    for (const monitor of [false, true]) {
+      const project = newBeat();
+      const [implicit] = resolveInputRoutes(project, { fallback: { mixerTrack: 1, gain: 1, monitor } });
+      const target = resolveRecordTarget(project, implicit!, ctx(project));
+      for (const command of target.commands) applyCommand(project, command);
+      expect(project.playlistTracks[target.trackId]!.mixerTrack, `monitor ${monitor}`).toBe(6);
+      expect(Object.values(project.inputRoutes)[0]!.mixerTrack, `monitor ${monitor}`).toBe(6);
+    }
+  });
+
+  it('la «Entrada 1» genérica que ya entraba por el 1 se muda a un insert libre', () => {
+    const project = newBeat();
+    const route = createInputRoute(0, undefined, 'Entrada 1');
+    route.mixerTrack = 1;
+    applyCommand(project, { type: 'addInputRoute', route });
+    const plan = planVocalSetup(project);
+    expect(plan.routeId).toBe(route.id);
+    apply(project, plan);
+    expect(project.inputRoutes[route.id]!.mixerTrack).toBe(6);
+  });
+
+  it('salta los inserts libres de nombre pero que reciben algo, y siguen al siguiente', () => {
+    const project = newBeat();
+    // El 6 recibe un envío del 2: no está libre aunque se llame de fábrica.
+    project.mixer[2]!.sends.push({ target: 6, level: 0.5 } as never);
+    const plan = planVocalSetup(project);
+    apply(project, plan);
+    expect(project.playlistTracks[plan.trackId]!.mixerTrack).toBe(7);
+  });
+
+  it('con autotune en la ENTRADA del canal del micro, la voz se queda con esa cadena', () => {
+    const project = newBeat();
+    project.mixer[9]!.inputSlots = [{ id: 'at', type: 'autotune', enabled: true, params: {} }, null, null, null] as never;
+    const [implicit] = resolveInputRoutes(project, { fallback: { mixerTrack: 9, gain: 1, monitor: false } });
+    const target = resolveRecordTarget(project, implicit!, ctx(project));
+    for (const command of target.commands) applyCommand(project, command);
+    expect(project.playlistTracks[target.trackId]!.mixerTrack).toBe(9);
   });
 });
