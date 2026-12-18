@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLatestRelease } from '../src/main/update-check';
+import { parseLatestRelease, readBodyCapped } from '../src/main/update-check';
 
 describe('parseLatestRelease — respuesta de GET /releases/latest', () => {
   it('acepta una release normal y le quita la "v" del tag', () => {
@@ -66,3 +66,31 @@ describe('parseLatestRelease — respuesta de GET /releases/latest', () => {
 // real es `dueToRecheck`, en `packages/ui/src/state/update-check.ts`, y ESE
 // es el que se prueba (ver `packages/ui/test/update-check.test.ts`). Ver el
 // comentario de cabecera del módulo para el porqué.
+
+describe('readBodyCapped — tope antes de acumular (05-H22)', () => {
+  function streamOf(chunks: number[], onPull?: () => void): ReadableStream<Uint8Array> {
+    let i = 0;
+    return new ReadableStream<Uint8Array>({
+      pull(ctrl) {
+        onPull?.();
+        if (i < chunks.length) ctrl.enqueue(new Uint8Array(chunks[i++]!).fill(0x61));
+        else ctrl.close();
+      },
+    });
+  }
+
+  it('lee una respuesta dentro del tope', async () => {
+    await expect(readBodyCapped(streamOf([3, 4]), 10)).resolves.toBe('aaaaaaa');
+  });
+
+  it('corta en cuanto se pasa, sin leer el resto (chunked sin content-length)', async () => {
+    let pulls = 0;
+    const result = await readBodyCapped(streamOf([6, 6, 6, 6, 6, 6], () => pulls++), 10);
+    expect(result).toBeNull();
+    expect(pulls).toBeLessThanOrEqual(3);
+  });
+
+  it('sin cuerpo, texto vacío', async () => {
+    await expect(readBodyCapped(null, 10)).resolves.toBe('');
+  });
+});
