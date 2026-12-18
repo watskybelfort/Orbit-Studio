@@ -10,6 +10,19 @@ productName: Orbit Studio
 electronVersion: 43.7.7
 directories:
   output: dist
+# Fusibles de Electron (auditoría 05-H12), los que recomienda su guía de
+# seguridad: el .exe no sirve de Node genérico (ELECTRON_RUN_AS_NODE), ni
+# acepta NODE_OPTIONS ni --inspect, y solo carga la app del asar. La app no
+# usa process.fork ni nada que dependa de RunAsNode (la IA va en
+# worker_threads). La validación de integridad del asar queda para cuando
+# haya firma (05-H19): cambia el flujo de firmado. tools/qa/package-smoke.mjs
+# lee estos fusibles del .exe empaquetado y falla si no están así.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
 files:
   - out/**
   - resources/**

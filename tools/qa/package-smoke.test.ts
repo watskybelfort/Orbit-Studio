@@ -14,6 +14,16 @@ function put(path: string, data: string | Buffer) {
   writeFileSync(path, data);
 }
 
+// Ejecutable de mentira con el cable de fusibles de Electron: centinela, versión
+// 1, longitud y un byte por fusible ('0'/'1'), en el orden de @electron/fuses.
+const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
+// RunAsNode, Cookie, NodeOptions, Inspect, AsarIntegrity, OnlyAsar, V8Snapshot, FileProtocol
+const HARDENED = '01000101';
+const DEFAULTS = '10110001';
+function fakeExe(wire: string): Buffer {
+  return Buffer.concat([Buffer.from('MZ relleno '), Buffer.from(SENTINEL), Buffer.from([1, wire.length]), Buffer.from(wire), Buffer.from(' cola')]);
+}
+
 function fixture() {
   const root = mkdtempSync(prefix);
   roots.push(root);
@@ -27,7 +37,7 @@ function fixture() {
     put(join(dir, 'manifest.json'), JSON.stringify(manifest));
     put(join(dir, 'drums/kick.wav'), Buffer.from([1, 2, 3, 4]));
   }
-  put(join(unpacked, 'Orbit Studio.exe'), 'placeholder: no se ejecuta');
+  put(join(unpacked, 'Orbit Studio.exe'), fakeExe(HARDENED));
   const run = (...args: string[]) => spawnSync(process.execPath, [executable, ...args], { encoding: 'utf8', windowsHide: true });
   return { root, source, dist, unpacked, pack, run };
 }
@@ -125,5 +135,62 @@ describe('030: detección de artefactos sin elegir una versión antigua por orde
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('varias carpetas');
     expect(f.run(f.unpacked).status).toBe(0);
+  });
+});
+
+describe('05-H12: el smoke lee los fusibles del ejecutable', () => {
+  it('fusibles por defecto (RunAsNode, NODE_OPTIONS, --inspect vivos) → falla', () => {
+    const f = fixture();
+    put(join(f.unpacked, 'Orbit Studio.exe'), fakeExe(DEFAULTS));
+    const result = f.run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('RunAsNode=true');
+    expect(result.stderr).toContain('EnableNodeCliInspectArguments=true');
+  });
+
+  it('sin cable de fusibles → falla', () => {
+    const f = fixture();
+    put(join(f.unpacked, 'Orbit Studio.exe'), 'no es electron');
+    const result = f.run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('fusibles');
+  });
+
+  it('endurecido → pasa y lo dice', () => {
+    const f = fixture();
+    const result = f.run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('RunAsNode=false');
+  });
+
+  it('electron-builder.yml declara los mismos fusibles que exige el smoke', () => {
+    const yml = readFileSync(new URL('../../apps/desktop/electron-builder.yml', import.meta.url), 'utf8');
+    const block = yml.slice(yml.indexOf('electronFuses:'));
+    for (const line of ['runAsNode: false', 'enableNodeOptionsEnvironmentVariable: false', 'enableNodeCliInspectArguments: false', 'onlyLoadAppFromAsar: true', 'enableCookieEncryption: true']) {
+      expect(block).toContain(line);
+    }
+  });
+});
+
+describe('05-H17: con varios instaladores toma el de la versión actual', () => {
+  it('elige Orbit-Studio-Setup-<version>.exe de apps/desktop/package.json', () => {
+    const f = fixture();
+    put(join(f.root, 'apps/desktop/package.json'), JSON.stringify({ version: '4.0.0' }));
+    put(join(f.dist, 'Orbit-Studio-Setup-3.0.0.exe'), 'viejo');
+    const current = join(f.dist, 'Orbit-Studio-Setup-4.0.0.exe');
+    put(current, 'nuevo');
+    const result = f.run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain(`instalador: ${current}`);
+  });
+
+  it('si ninguno es el de la versión actual, sigue pidiendo ruta explícita', () => {
+    const f = fixture();
+    put(join(f.root, 'apps/desktop/package.json'), JSON.stringify({ version: '5.0.0' }));
+    put(join(f.dist, 'Orbit-Studio-Setup-3.0.0.exe'), 'viejo');
+    put(join(f.dist, 'Orbit-Studio-Setup-4.0.0.exe'), 'nuevo');
+    const result = f.run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('explícita');
   });
 });
