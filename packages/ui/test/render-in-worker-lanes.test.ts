@@ -76,6 +76,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   cancelActiveRenderWorker('export');
   cancelActiveRenderWorker('bounce');
+  cancelActiveRenderWorker('claude');
   cancelActiveRenderWorker('default');
 });
 
@@ -112,6 +113,21 @@ describe('carriles del worker de render', () => {
 
     bounceWorker.respond({ result: { left: new Float32Array(1), right: new Float32Array(1), sampleRate: 48000 } });
     await expect(bounceJob).resolves.toBeTruthy();
+  });
+
+  it('Claude tiene su carril: ni el export ni un consolidar lo cortan', async () => {
+    const claudeJob = renderProjectInWorker(COMPILED, {}, 'claude');
+    const exportJob = renderProjectInWorker(COMPILED, {}, 'export').catch((e: Error) => e);
+    const bounceJob = renderProjectInWorker(COMPILED, {}, 'bounce').catch((e: Error) => e);
+    const [claudeWorker] = FakeWorker.all as [FakeWorker];
+    expect(FakeWorker.all).toHaveLength(3);
+    cancelActiveRenderWorker('export');
+    cancelActiveRenderWorker('bounce');
+    cancelActiveRenderWorker('default');
+    expect(claudeWorker.terminated).toBe(false);
+    await Promise.all([exportJob, bounceJob]);
+    claudeWorker.respond({ result: { left: new Float32Array(1), right: new Float32Array(1), sampleRate: 48000 } });
+    await expect(claudeJob).resolves.toBeTruthy();
   });
 
   it('cancelar el bounce NO toca el worker del export', async () => {

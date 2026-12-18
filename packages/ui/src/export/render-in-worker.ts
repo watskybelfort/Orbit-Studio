@@ -32,10 +32,12 @@ export interface WorkerRenderOpts {
 
 /**
  * Dueño de un worker. `export` y `bounce` son los dos que pueden correr a la
- * vez en la app; `default` queda para llamadas nuevas que no elijan carril
- * (no pierden el comportamiento de siempre y no comparten el de nadie).
+ * vez en la app; `claude` es el de los renders que pide Claude (y los packs):
+ * antes iban por `bounce` y un consolidar del usuario los cortaba, y por
+ * `default` los cancelaría cerrar Exportar. `default` queda para llamadas
+ * nuevas que no elijan carril (no comparten el de nadie).
  */
-export type RenderLane = 'export' | 'bounce' | 'default';
+export type RenderLane = 'export' | 'bounce' | 'claude' | 'default';
 
 interface Resp {
   id: number;
