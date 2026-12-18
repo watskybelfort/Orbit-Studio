@@ -118,7 +118,10 @@
 
 .browser-view {
   flex: 1;
-  min-width: 0;
+  /* Con min-width 0 la fila lo encogía hasta que la flecha nativa tapaba el
+     texto («All» salía cortado, C-14): lo justo para la palabra más corta
+     y su flecha. */
+  min-width: 72px;
   padding: 3px 4px;
   border: 1px solid var(--border);
   border-radius: 5px;
