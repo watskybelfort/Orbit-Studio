@@ -1452,6 +1452,15 @@ export class ToolExecutor {
         };
       })
       .sort((x, y) => x.time - y.time);
+    // Un punto más allá del final del clip se guardaba y no sonaba nunca,
+    // mientras la respuesta lo contaba como si valiera.
+    const outside = points.filter((p) => p.time > lengthBeats);
+    if (outside.length > 0) {
+      throw new ToolError(
+        `${outside.length} punto(s) caen fuera del clip (time ${outside.map((p) => f(p.time)).join(', ')} > lengthBeats ${f(lengthBeats)}): ` +
+          'time es relativo al inicio del clip y tiene que ir de 0 a lengthBeats; alarga el clip o mueve los puntos',
+      );
+    }
 
     const clip: Clip = {
       id: newId(),
@@ -2204,7 +2213,11 @@ export class ToolExecutor {
         break;
       }
       case 'transpose': {
-        const semis = Math.round(optBoundedNumber(a, 'amount', -48, 48) ?? 12);
+        // Obligatorio: olvidarlo subía una octava entera sin decir nada.
+        if (a['amount'] === undefined || a['amount'] === null) {
+          throw new ToolError('transpose necesita amount (semitonos, -48..48; p. ej. 12 = una octava arriba)');
+        }
+        const semis = Math.round(boundedNumber(a, 'amount', -48, 48));
         next = notes.map((n) => ({ ...n, key: clamp(n.key + semis, 0, 127) }));
         break;
       }

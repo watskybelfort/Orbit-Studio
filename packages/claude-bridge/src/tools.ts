@@ -549,7 +549,7 @@ export const TOOLS: ToolDef[] = [
       '{"kind":"channel","channelId":id,"param":clave} · {"kind":"channelMix","channelId":id,"param":"volume"|"pan"} · ' +
       '{"kind":"effect","trackIndex":N,"slotIndex":M,"param":clave} · {"kind":"transport","param":"tempo"}. ' +
       'Para ajustar el swing global usa set_swing; no admite curvas de automatización. ' +
-      'points: time en beats relativos al clip, value normalizado 0..1 (se desnormaliza al rango real ' +
+      'points: time en beats relativos al clip (0..lengthBeats; fuera del clip es un error), value normalizado 0..1 (se desnormaliza al rango real ' +
       'del parámetro), tension -1..1 (curvatura hacia el siguiente punto; 0 = lineal).',
     inputSchema: {
       type: 'object',
@@ -928,7 +928,7 @@ export const TOOLS: ToolDef[] = [
       'Transforma las notas de un canal en un patrón, en un paso de undo. op: humanize (amount = ' +
       'timing en beats, velocity), strum (amount = beats, direction up/down), arpeggiate (grid, mode, ' +
       'octaves), chop (grid), chordify (intervals en semitonos, o scale+key para acordes en escala), ' +
-      'transpose (amount = semitonos), quantize (grid, amount = fuerza 0..1), velocity (amount = factor).',
+      'transpose (amount = semitonos, obligatorio), quantize (grid, amount = fuerza 0..1), velocity (amount = factor).',
     inputSchema: {
       type: 'object',
       properties: {

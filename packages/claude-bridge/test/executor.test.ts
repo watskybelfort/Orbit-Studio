@@ -902,3 +902,31 @@ describe('el patrón crece en compases del compás del proyecto (hallazgo 12)', 
     expect(store.project.patterns[patternId]!.length).toBe(9);
   });
 });
+
+describe('set_automation y transform_notes transpose (hallazgos 13 y 14)', () => {
+  it('un punto más allá del final del clip es un error, no un punto que no suena', async () => {
+    const { store, executor } = setup();
+    const before = Object.keys(store.project.clips).length;
+    await expect(executor.execute('set_automation', {
+      trackIndex: 0, startBeat: 0, lengthBeats: 16,
+      targetJson: { kind: 'mixer', trackIndex: 0, param: 'volume' },
+      points: [{ time: 0, value: 0.5 }, { time: 40, value: 1 }],
+    })).rejects.toThrow(/1 punto\(s\) caen fuera del clip \(time 40 > lengthBeats 16\)/);
+    expect(Object.keys(store.project.clips)).toHaveLength(before);
+    await executor.execute('set_automation', {
+      trackIndex: 0, startBeat: 0, lengthBeats: 16,
+      targetJson: { kind: 'mixer', trackIndex: 0, param: 'volume' },
+      points: [{ time: 0, value: 0.5 }, { time: 16, value: 1 }],
+    });
+  });
+
+  it('transpose sin amount no sube una octava a escondidas', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 1, key: 60 }] });
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'transpose' })).rejects.toThrow(/transpose necesita amount/);
+    expect(store.project.patterns[patternId]!.notes[channelId]![0]!.key).toBe(60);
+    await executor.execute('transform_notes', { patternId, channelId, op: 'transpose', amount: -2 });
+    expect(store.project.patterns[patternId]!.notes[channelId]![0]!.key).toBe(58);
+  });
+});
