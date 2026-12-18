@@ -119,6 +119,7 @@ import { mixerTargetLabel } from '../../state/route-cable';
 import { playlistContentBeats } from './scrollbar';
 import { fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
+import { wheelIntent, zoomAnchored } from '../canvas/wheel';
 import { PatternPreviewCache } from './pattern-preview';
 import { frameWork, playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import {
@@ -2337,28 +2338,43 @@ export function Playlist() {
     }
   }, [project, doSeek, draw, xToBeat, scrollY, rows, clipsByTrack, laneCount]);
 
+  /**
+   * Zoom y scroll de AHORA para la rueda: dos eventos en el mismo tick (la
+   * rueda los agrupa, un trackpad manda decenas) partían del mismo zoom del
+   * cierre y se perdía uno. El manejador escribe aquí en el acto y el render
+   * lo vuelve a poner al día.
+   */
+  const wheelView = useRef({ zoom, scrollX });
+  wheelView.current = { zoom, scrollX };
+
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
-      if (e.ctrlKey) {
-        // Zoom horizontal anclado al beat bajo el cursor.
-        const canvas = canvasRef.current;
-        const rect = canvas?.getBoundingClientRect();
+      // Zoom (Ctrl o pellizco) y desplazamiento en x/y escalados por la
+      // magnitud del evento; `deltaX` del trackpad incluido (`canvas/wheel.ts`).
+      const intent = wheelIntent(e);
+      if (intent.kind === 'zoom') {
+        const rect = canvasRef.current?.getBoundingClientRect();
         const x = rect ? e.clientX - rect.left : 0;
-        const beatAt = xToBeat(x);
-        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * (e.deltaY < 0 ? 1.15 : 0.87)));
-        setZoom(next);
-        setScrollX(Math.max(0, beatAt - x / next));
-      } else if (e.shiftKey) {
-        // Actualización funcional: dos ruedas en el mismo tick (la rueda las
-        // agrupa) partían las dos del MISMO scroll y la segunda se perdía.
-        setScrollX((s) => Math.max(0, s + (e.deltaY > 0 ? 2 : -2)));
-      } else {
+        const v = wheelView.current;
+        const next = zoomAnchored(v.zoom, v.scrollX, x, intent.factor, MIN_ZOOM, MAX_ZOOM);
+        wheelView.current = next;
+        setZoom(next.zoom);
+        setScrollX(next.scrollX);
+        return;
+      }
+      if (intent.dxPx !== 0) {
+        const v = wheelView.current;
+        const nextX = Math.max(0, v.scrollX + intent.dxPx / v.zoom);
+        wheelView.current = { ...v, scrollX: nextX };
+        setScrollX(nextX);
+      }
+      if (intent.dyPx !== 0) {
         const viewH = (wrapRef.current?.clientHeight ?? 0) - RULER_H;
         const max = Math.max(0, totalH - viewH);
-        setScrollY((s) => Math.min(max, Math.max(0, s + e.deltaY)));
+        setScrollY((s) => Math.min(max, Math.max(0, s + intent.dyPx)));
       }
     },
-    [zoom, totalH, xToBeat],
+    [totalH],
   );
 
   /**

@@ -61,6 +61,7 @@ import { projectKeySignature, scaleFromProjectKey } from './scale-default';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
 import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
+import { wheelIntent, zoomAnchored } from '../canvas/wheel';
 import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { pianoRollFrameWork, pianoRollPlayheadBeat, pianoRollPlayheadVisible } from './playhead';
 import './pianoroll.css';
@@ -1175,28 +1176,41 @@ export function PianoRoll() {
     commitGesture();
   }, [activePatternId, channelId, channelIndex, notes, xToBeat, yToKey, keyToY, draw, commitGesture]);
 
+  /** Zoom y scroll de AHORA para la rueda (ver el de la Playlist): sin cierres viejos. */
+  const wheelView = useRef({ zoom: zoomX, scrollX });
+  wheelView.current = { zoom: zoomX, scrollX };
+
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      if (e.ctrlKey) {
-        // Zoom anclado al puntero: el beat bajo el cursor no se mueve. Antes
-        // solo cambiaba `zoomX` y el contenido se iba bajo la mano.
+      // Zoom anclado al puntero y desplazamientos por la magnitud del evento,
+      // `deltaX` del trackpad incluido (`canvas/wheel.ts`, 03-H8).
+      const intent = wheelIntent(e);
+      if (intent.kind === 'zoom') {
         const px = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-        const beat = px / zoomX + scrollX;
-        const next = Math.min(160, Math.max(12, zoomX * (e.deltaY < 0 ? 1.15 : 0.87)));
-        setZoomX(next);
-        setScrollX(Math.max(0, beat - px / next));
-      } else if (e.shiftKey) {
-        setScrollX(Math.max(0, scrollX + (e.deltaY > 0 ? 2 : -2)));
-      } else {
+        const v = wheelView.current;
+        const next = zoomAnchored(v.zoom, v.scrollX, px, intent.factor, 12, 160);
+        wheelView.current = next;
+        setZoomX(next.zoom);
+        setScrollX(next.scrollX);
+        return;
+      }
+      if (intent.dxPx !== 0) {
+        const v = wheelView.current;
+        const nextX = Math.max(0, v.scrollX + intent.dxPx / v.zoom);
+        wheelView.current = { ...v, scrollX: nextX };
+        setScrollX(nextX);
+      }
+      if (intent.dyPx !== 0) {
         // El tope sale del alto MEDIDO del teclado, no de 200 px fijos: con una
         // ventana alta no se llegaba a las teclas graves, y con una baja se
         // pasaba del final.
         const gridH = Math.max(1, rect.height - VEL_LANE_H);
-        setScrollY(Math.min(Math.max(0, KEYS * KEY_H - gridH), Math.max(0, scrollY + e.deltaY)));
+        const max = Math.max(0, KEYS * KEY_H - gridH);
+        setScrollY((y) => Math.min(max, Math.max(0, y + intent.dyPx)));
       }
     },
-    [zoomX, scrollX, scrollY],
+    [],
   );
 
   // ── Selección: borrar, duplicar, seleccionar todo y portapapeles ──────────
