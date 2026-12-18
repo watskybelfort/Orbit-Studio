@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import './theme/base.css';
 import './theme/tokens.css';
 import { TitleBar } from './shell/TitleBar';
@@ -72,14 +72,13 @@ import { dismissRecorderError, dismissRecorderRecovery, useRecorderStore } from 
 import {
   checkRecordingRecovery,
   discardInterruptedTake,
-  dropOfferIfInProject,
   recoverInterruptedTake,
   useTakeRecovery,
+  watchOfferInProject,
 } from './state/recording-recovery';
 import { formatTakeDuration } from './state/take-journal';
 import { formatWhen } from './state/format-when';
 import { dismissAudioEditRecovery, useAudioEditStore } from './editors/audio/audio-edit-actions';
-import { useProject } from './state/useProject';
 import { useUiStore } from './state/ui';
 import { dismissUpdate, initUpdateCheck, useUpdateCheck } from './state/update-check';
 // Capa de diseño nativo: se importa al final para que sus reglas ganen sobre
@@ -132,6 +131,14 @@ if (typeof document !== 'undefined') document.documentElement.lang = getLocale()
 // que no tiene localStorage: se le dice el idioma al arrancar.
 void window.orbit?.app.setLocale?.(getLocale());
 
+/** La tarjeta de recuperación apila sus filas (solo medidas: el color es del tema). */
+const RECOVERY_STACK = { flexDirection: 'column', alignItems: 'stretch' } as const;
+const RECOVERY_ROW = { display: 'flex', alignItems: 'center', gap: 10 } as const;
+
+function readProjectTitle(): string {
+  return store.project.meta.title;
+}
+
 export function App() {
   const trafficLights = useUiStore((s) => s.trafficLights);
   const browserOpen = useUiStore((s) => s.browserOpen);
@@ -142,7 +149,9 @@ export function App() {
   const projectPath = useProjectFile((s) => s.path);
   const projectRecovered = useProjectFile((s) => s.recovered);
   const dirty = useAutosave((s) => s.dirty);
-  const project = useProject();
+  // Solo el título: suscribirse al proyecto entero repintaba todo el shell
+  // (Browser y ventanas incluidos) con cada comando (auditoría 04-H1).
+  const projectTitle = useSyncExternalStore(store.subscribe, readProjectTitle);
   const bounceBusy = useBounceStore((s) => s.busy);
   const [recovery, setRecovery] = useState<RecoveryOffer | null>(null);
   const recoveryError = useAutosave((s) => s.error);
@@ -348,17 +357,16 @@ export function App() {
    * con dos proyectos abiertos en dos ventanas no se sabía cuál era cuál.
    */
   const windowTitle = projectWindowTitle({
-    title: project.meta.title,
+    title: projectTitle,
     path: projectPath,
     recovered: projectRecovered,
     dirty,
   });
 
   // La toma ofrecida ya está en el proyecto (p. ej. tras Recuperar el
-  // autoguardado): el cartel sobra.
-  useEffect(() => {
-    if (takeOffer) dropOfferIfInProject();
-  }, [project, takeOffer]);
+  // autoguardado): el cartel sobra. Lo vigila su propio módulo, solo mientras
+  // hay oferta.
+  useEffect(() => watchOfferInProject(), []);
 
   return (
     <div className={`app-shell${compact ? ' compact' : ''}`}>
@@ -385,8 +393,11 @@ export function App() {
               <span>Claude</span>
               <button
                 className="sidebar-header__close"
-                title="Ocultar el panel de Claude (se vuelve a abrir con el botón Claude de la barra)"
-                aria-label="Ocultar el panel de Claude"
+                title={tr(
+                  'Ocultar el panel de Claude (se vuelve a abrir con el botón Claude de la barra)',
+                  'Hide the Claude panel (the Claude button in the toolbar brings it back)',
+                )}
+                aria-label={tr('Ocultar el panel de Claude', 'Hide the Claude panel')}
                 onClick={() => useUiStore.setState({ claudePanelOpen: false })}
               >
                 <IconClose size={12} />
@@ -418,6 +429,7 @@ export function App() {
       {updateAvailable && updateRelease && (
         <div
           className="popup"
+          role="status"
           style={{
             position: 'fixed',
             bottom: 14,
@@ -438,6 +450,7 @@ export function App() {
           <button
             onClick={dismissUpdate}
             title={tr('Cerrar', 'Close')}
+            aria-label={tr('Cerrar el aviso de versión nueva', 'Close the new version notice')}
             style={{
               background: 'transparent',
               border: 'none',
@@ -458,79 +471,98 @@ export function App() {
           {fileNotice}
         </div>
       )}
-      {recovery && (
-        <div className="app-recovery popup">
-          <span className="recovery-text">
-            {recoveryError ??
-              tr(
-                `Hay trabajo sin guardar de la sesión anterior (${formatWhen(recovery.mtimeMs)}).`,
-                `There is unsaved work from the previous session (${formatWhen(recovery.mtimeMs)}).`,
-              )}
-          </span>
-          <button
-            className="recovery-btn primary"
-            onClick={() => {
-              // Si el autosave está a medias (que es justo el caso para el que
-              // existe), el cartel se queda con el motivo en vez de irse sin
-              // haber hecho nada.
-              // applyRecovery puede preguntar antes (diálogo propio) y entonces
-              // devuelve una promesa: el cartel solo se va si de verdad se
-              // recuperó, no si el usuario canceló.
-              void Promise.resolve(applyRecovery(recovery)).then((ok) => {
-                if (ok) setRecovery(null);
-              });
-            }}
-          >
-            {tr('Recuperar', 'Recover')}
-          </button>
-          <button
-            className="recovery-btn"
-            onClick={() => {
-              discardRecovery();
-              setRecovery(null);
-              // Descartado lo de la sesión anterior, se arranca como si no
-              // hubiera habido nada: la pantalla de inicio, si está encendida
-              // (y si no queda el cartel de la toma interrumpida).
-              showStartAfterDiscard(false);
-            }}
-          >
-            {tr('Descartar', 'Discard')}
-          </button>
+      {/*
+        Las dos recuperaciones (autoguardado y toma interrumpida) conviven en
+        el caso típico —la app murió grabando después de un autoguardado— y
+        eran dos tarjetas fijas en el MISMO sitio: la segunda tapaba la primera
+        (auditoría 04-H5). Ahora es una sola tarjeta con una fila por oferta,
+        cada una con su `role` para que un lector de pantalla la anuncie.
+      */}
+      {(recovery || takeOffer) && (
+        <div className="app-recovery popup" style={RECOVERY_STACK}>
+          {recovery && (
+            <div
+              role="alertdialog"
+              aria-label={tr('Recuperar el trabajo sin guardar', 'Recover unsaved work')}
+              style={RECOVERY_ROW}
+            >
+              <span className="recovery-text">
+                {recoveryError ??
+                  tr(
+                    `Hay trabajo sin guardar de la sesión anterior (${formatWhen(recovery.mtimeMs)}).`,
+                    `There is unsaved work from the previous session (${formatWhen(recovery.mtimeMs)}).`,
+                  )}
+              </span>
+              <button
+                className="recovery-btn primary"
+                onClick={() => {
+                  // Si el autosave está a medias (que es justo el caso para el que
+                  // existe), el cartel se queda con el motivo en vez de irse sin
+                  // haber hecho nada.
+                  // applyRecovery puede preguntar antes (diálogo propio) y entonces
+                  // devuelve una promesa: el cartel solo se va si de verdad se
+                  // recuperó, no si el usuario canceló.
+                  void Promise.resolve(applyRecovery(recovery)).then((ok) => {
+                    if (ok) setRecovery(null);
+                  });
+                }}
+              >
+                {tr('Recuperar', 'Recover')}
+              </button>
+              <button
+                className="recovery-btn"
+                onClick={() => {
+                  discardRecovery();
+                  setRecovery(null);
+                  // Descartado lo de la sesión anterior, se arranca como si no
+                  // hubiera habido nada: la pantalla de inicio, si está encendida
+                  // (y si no queda el cartel de la toma interrumpida).
+                  showStartAfterDiscard(false);
+                }}
+              >
+                {tr('Descartar', 'Discard')}
+              </button>
+            </div>
+          )}
+          {takeOffer && (() => {
+            const duration = formatTakeDuration(takeOffer.frames, takeOffer.sampleRate);
+            return (
+              <div
+                role="alertdialog"
+                aria-label={tr('Recuperar la toma interrumpida', 'Recover the interrupted take')}
+                style={RECOVERY_ROW}
+              >
+                <span className="recovery-text">
+                  {takeError ??
+                    tr(
+                      `Quedó sin guardar una toma de «${takeOffer.title}» (${duration}, ${formatWhen(takeOffer.startedAt)}): la app se cerró mientras se grababa.`,
+                      `A take of “${takeOffer.title}” was left unsaved (${duration}, ${formatWhen(takeOffer.startedAt)}): the app closed while recording.`,
+                    )}
+                </span>
+                <button
+                  className="recovery-btn primary"
+                  disabled={takeBusy}
+                  onClick={() => void recoverInterruptedTake()}
+                >
+                  {takeBusy ? tr('Recuperando…', 'Recovering…') : tr('Recuperar', 'Recover')}
+                </button>
+                <button
+                  className="recovery-btn"
+                  disabled={takeBusy}
+                  onClick={() => {
+                    // Igual que Descartar del autosave: sin nada más que recuperar,
+                    // la pantalla de inicio.
+                    const autosavePending = recovery !== null;
+                    void discardInterruptedTake().then(() => showStartAfterDiscard(autosavePending));
+                  }}
+                >
+                  {tr('Descartar', 'Discard')}
+                </button>
+              </div>
+            );
+          })()}
         </div>
       )}
-      {takeOffer && (() => {
-        const duration = formatTakeDuration(takeOffer.frames, takeOffer.sampleRate);
-        return (
-          <div className="app-recovery popup">
-            <span className="recovery-text">
-              {takeError ??
-                tr(
-                  `Quedó sin guardar una toma de «${takeOffer.title}» (${duration}, ${formatWhen(takeOffer.startedAt)}): la app se cerró mientras se grababa.`,
-                  `A take of “${takeOffer.title}” was left unsaved (${duration}, ${formatWhen(takeOffer.startedAt)}): the app closed while recording.`,
-                )}
-            </span>
-            <button
-              className="recovery-btn primary"
-              disabled={takeBusy}
-              onClick={() => void recoverInterruptedTake()}
-            >
-              {takeBusy ? tr('Recuperando…', 'Recovering…') : tr('Recuperar', 'Recover')}
-            </button>
-            <button
-              className="recovery-btn"
-              disabled={takeBusy}
-              onClick={() => {
-                // Igual que Descartar del autosave: sin nada más que recuperar,
-                // la pantalla de inicio.
-                const autosavePending = recovery !== null;
-                void discardInterruptedTake().then(() => showStartAfterDiscard(autosavePending));
-              }}
-            >
-              {tr('Descartar', 'Discard')}
-            </button>
-          </div>
-        );
-      })()}
     </div>
   );
 }
