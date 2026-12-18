@@ -31,7 +31,7 @@ import type { Note } from '../model/types';
 // ── API pública ──────────────────────────────────────────────────────────────
 
 export interface DecodedMidiTrack {
-  /** Meta track name (0x03), o 'Pista N'. */
+  /** Meta track name (0x03), o 'Pista N' / 'Track N' según el idioma. */
   name: string;
   /** Canal MIDI dominante de la pista (0-15; 9 = percusión GM). */
   midiChannel: number;
@@ -433,7 +433,7 @@ export function decodeMidi(bytes: Uint8Array): DecodedMidi {
     }
     for (const channel of [...byChannel.keys()].sort((a, b) => a - b)) {
       tracks.push(withBends({
-        name: `Pista ${tracks.length + 1}`,
+        name: tr(`Pista ${tracks.length + 1}`, `Track ${tracks.length + 1}`),
         midiChannel: channel,
         notes: sortNotes(byChannel.get(channel)!.map(toNote)),
       }, parsed.flatMap((t) => t.bends.filter((b) => b.channel === channel))));
@@ -442,7 +442,7 @@ export function decodeMidi(bytes: Uint8Array): DecodedMidi {
     for (const track of parsed) {
       if (track.notes.length === 0) continue;
       tracks.push(withBends({
-        name: track.name ?? `Pista ${tracks.length + 1}`,
+        name: track.name ?? tr(`Pista ${tracks.length + 1}`, `Track ${tracks.length + 1}`),
         midiChannel: dominantChannel(track.notes),
         notes: sortNotes(track.notes.map(toNote)),
       }, track.bends));
