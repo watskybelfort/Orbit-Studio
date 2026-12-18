@@ -20,3 +20,11 @@ describe('borrar un pack avisa a todos los que leen packs', () => {
     expect(body).toMatch(/await window\.orbit\?\.pack\.remove\(slug\);[\s\S]*notifyPacksChanged\(\);/);
   });
 });
+
+describe('nombre de las tomas multisample', () => {
+  it('el Browser usa takeName de la librería, el mismo que el compositor', () => {
+    const src = readSource('browser/sound-actions.ts');
+    expect(src).toContain('name: takeName(entry, part.sample),');
+    expect(src).not.toContain('nombreDeToma');
+  });
+});

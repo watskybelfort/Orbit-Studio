@@ -9,7 +9,6 @@ import {
   autoMapKeymap,
   createChannel,
   createKeymapZone,
-  midiNoteName,
   newId,
   normalizeKeymap,
   spreadKeymapRanges,
@@ -24,9 +23,9 @@ import {
 } from '@orbit/core';
 
 import {
-  dynamicLabel,
   entrySamples,
   sampleIdFor,
+  takeName,
   type SoundEntry,
   type SoundSample,
 } from '@orbit/sound-library';
@@ -458,7 +457,8 @@ async function registerPart(entry: SoundEntry, part: LoadedPart, session: SoundL
   session.check();
   const sample: SampleRef = {
     id: part.id,
-    name: nombreDeToma(entry, part),
+    // El mismo nombre que le pone el compositor (`takeName` de la librería).
+    name: takeName(entry, part.sample),
     path: pathOf(entry, part.sample.file),
     hash,
     // La de verdad, no la que traiga la entrada: lo de "Tus carpetas" llega con
@@ -472,21 +472,6 @@ async function registerPart(entry: SoundEntry, part: LoadedPart, session: SoundL
  * ese alta haría que su undo desregistrara el sample que usa el primer drop. */
 function keepNewRegistration(command: Command): boolean {
   return command.type !== 'registerSample' || store.project.samples[command.sample.id] === undefined;
-}
-
-/**
- * Cómo se llama una grabación en la lista de zonas del editor.
- *
- * La principal conserva el nombre del sonido a secas. Las demás llevan su nota
- * y, si el instrumento trae capas de fuerza, su marca de dinámica: seis filas
- * que pusieran "Piano Suave" no dicen nada, y seis que pusieran "Piano Suave
- * Do4" dicen la mitad, porque hay dos por nota.
- */
-function nombreDeToma(entry: SoundEntry, part: LoadedPart): string {
-  if (part.id === entry.id) return entry.name;
-  const nota = midiNoteName(part.sample.rootMidi);
-  const capa = dynamicLabel(part.sample);
-  return capa === undefined ? `${entry.name} ${nota}` : `${entry.name} ${nota} ${capa}`;
 }
 
 /**
