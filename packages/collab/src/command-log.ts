@@ -72,6 +72,21 @@ export interface LogEntry {
   role?: CollabRole;
   /** El emisor borra algo que él mismo creó en esta sesión (ver roles.ts). */
   own?: boolean;
+  /**
+   * `mergeKey` del dispatch original (ráfaga de una perilla). El receptor lo usa
+   * para fundir la ráfaga en su historial igual que el emisor (01-H2). Solo
+   * afecta al historial, nunca al proyecto: un valor raro se ignora.
+   */
+  mergeKey?: string;
+}
+
+/** Tope de longitud de un `mergeKey` que viene de la red. */
+const MAX_MERGE_KEY = 200;
+
+/** El `mergeKey` de una entrada si es usable, o undefined. */
+function remoteMergeKey(entry: LogEntry): string | undefined {
+  const key = entry.mergeKey;
+  return typeof key === 'string' && key.length > 0 && key.length <= MAX_MERGE_KEY ? key : undefined;
 }
 
 /** Aviso de comando rechazado por permisos (para que la UI lo enseñe). */
@@ -238,11 +253,11 @@ export class CommandLogBinding {
 
     // Comandos locales (o de Claude) → anexar al log. Los que aplicamos
     // nosotros desde el log llegan con origin 'remote:*' y no se re-anexan.
-    this.unsubscribeCommands = this.store.subscribeCommands((cmd, origin) => {
+    this.unsubscribeCommands = this.store.subscribeCommands((cmd, origin, _label, mergeKey) => {
       if (origin.startsWith('remote:')) return;
       // El inverso de un comando denegado que estamos revirtiendo: ni al log.
       if (this.reverting) return;
-      this.append(cmd, origin);
+      this.append(cmd, origin, mergeKey);
     });
 
     // Por si el doc traía entradas pendientes fuera del caso estándar.
@@ -307,7 +322,7 @@ export class CommandLogBinding {
 
   // ── Local → log ────────────────────────────────────────────────────────────
 
-  private append(cmd: Command, origin: string): void {
+  private append(cmd: Command, origin: string, mergeKey?: string): void {
     const role = this.getRole();
     const own = this.deletesOnlyOwnTracks(cmd);
     const verdict = checkRole(role, cmd, { ownCreation: own, masterHasAutotune: masterHasAutotune(this.store.project) });
@@ -328,6 +343,7 @@ export class CommandLogBinding {
       seq: this.seq++,
       role,
       ...(own ? { own: true } : null),
+      ...(mergeKey && mergeKey.length <= MAX_MERGE_KEY ? { mergeKey } : null),
     };
     // Ya está aplicado localmente (dispatch ocurrió antes de emitir).
     this.applied.add(entryKey(entry.client, entry.seq));
@@ -516,6 +532,7 @@ export class CommandLogBinding {
         try {
           this.store.dispatch(structuredClone(entry.cmd), {
             origin: `remote:${entry.user}`,
+            mergeKey: remoteMergeKey(entry),
           });
         } catch (err) {
           // Determinista: si aquí no aplica, no aplica en ningún cliente.
@@ -546,6 +563,7 @@ export class CommandLogBinding {
         try {
           this.store.dispatch(structuredClone(entry.cmd), {
             origin: `remote:${entry.user}`,
+            mergeKey: remoteMergeKey(entry),
           });
         } catch (err) {
           console.warn('[collab] comando remoto no aplicable (se ignora):', err);
