@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { AI_MODEL_IDS, AI_MODELS, isAiModelId, modelBytes, type AiModelId } from './model-catalog';
 import { createModelStore, type ModelStore } from './model-store';
-import { checkJobId, checkPcm, isAiLanguage, MAX_SEPARATE_SAMPLES, MAX_TRANSCRIBE_SAMPLES } from './ai-guards';
+import { checkJobId, checkPcm, explainAiError, isAiLanguage, MAX_SEPARATE_SAMPLES, MAX_TRANSCRIBE_SAMPLES } from './ai-guards';
 import type { AiJobRequest, AiWorkerOutbound } from './ai-protocol';
 
 const IDLE_SHUTDOWN_MS = 5 * 60_000;
@@ -58,13 +58,13 @@ export function registerAiIpc(opts: { userData: string; workerPath: string }): v
         return;
       }
       pending.delete(msg.jobId);
-      if (msg.kind === 'failed') job.reject(new Error(msg.error));
+      if (msg.kind === 'failed') job.reject(new Error(explainAiError(msg.error)));
       else if (msg.kind === 'transcribed') job.resolve({ language: msg.language, model: msg.model, words: msg.words });
       else job.resolve(msg.stems);
       scheduleIdle();
     });
     w.on('error', (err) => {
-      failAll(err instanceof Error ? err : new Error(String(err)));
+      failAll(new Error(explainAiError(err instanceof Error ? err.message : String(err))));
       worker = null;
     });
     w.on('exit', (code) => {
