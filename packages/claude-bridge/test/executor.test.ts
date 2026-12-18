@@ -930,3 +930,20 @@ describe('set_automation y transform_notes transpose (hallazgos 13 y 14)', () =>
     expect(store.project.patterns[patternId]!.notes[channelId]![0]!.key).toBe(58);
   });
 });
+
+describe('generate_pack: los géneros del compositor valen como estilo (hallazgo 19)', () => {
+  it('reggaeton y neoperreo piden latin; rave, techno', async () => {
+    const encargos: PackRequest[] = [];
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async (request) => {
+      encargos.push(request);
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    // Semillas distintas: el mismo encargo repetido no se regenera (hallazgo 5).
+    for (const [seed, style] of ['reggaeton', 'neoperreo', 'rave', 'Techno'].entries()) {
+      await executor.execute('generate_pack', { family: 'kicks', style, seed });
+    }
+    expect(encargos.map((r) => r.style)).toEqual(['latin', 'latin', 'techno', 'techno']);
+    expect(findTool('generate_pack')!.description).toMatch(/reggaeton y neoperreo = latin, rave = techno/);
+    await expect(executor.execute('generate_pack', { family: 'kicks', style: 'cumbia' })).rejects.toThrow(/reggaeton = latin/);
+  });
+});

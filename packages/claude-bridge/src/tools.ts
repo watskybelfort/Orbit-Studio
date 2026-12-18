@@ -30,6 +30,7 @@ import {
   MAX_STRUCTURED_BEATS,
   PACK_FAMILIES,
   PACK_STYLES,
+  PACK_STYLE_ALIASES,
 } from '@orbit/sound-library';
 import { MAX_LEARN_SAMPLES as MAX_LEARN } from './composer-tools';
 
@@ -710,7 +711,8 @@ export const TOOLS: ToolDef[] = [
       'percs, 808s, impacts, risers, downlifters), hay loops (melodic-loops, drum-loops, ' +
       'bass-loops) y está `beats`, que son TEMAS ENTEROS con estructura (intro, subida, drop, ' +
       'vuelta y cierre encadenados, con batería, 808 y melodía sonando a la vez). `style` le da el ' +
-      'carácter (trap, drill, boombap, latin, house, techno, lofi; por defecto trap). `count` 1..' +
+      'carácter (trap, drill, boombap, latin, house, techno, lofi; por defecto trap; también valen los ' +
+      'géneros del compositor: reggaeton y neoperreo = latin, rave = techno). `count` 1..' +
       String(MAX_PACK_SOUNDS) +
       ' (por defecto 8): las variaciones recorren TODO el rango de la familia, de lo más oscuro a ' +
       'lo más brillante. OJO: `beats` tiene su propio tope de ' + String(MAX_STRUCTURED_BEATS) +
@@ -730,8 +732,8 @@ export const TOOLS: ToolDef[] = [
         },
         style: {
           type: 'string',
-          enum: [...PACK_STYLES],
-          description: 'Carácter del pack (por defecto "trap").',
+          enum: [...PACK_STYLES, ...Object.keys(PACK_STYLE_ALIASES).filter((k) => /^[a-z]+$/.test(k))],
+          description: 'Carácter del pack (por defecto "trap"). reggaeton/neoperreo = latin, rave = techno.',
         },
         count: {
           type: 'number',

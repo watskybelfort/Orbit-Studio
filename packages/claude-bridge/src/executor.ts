@@ -89,8 +89,9 @@ import {
   PACK_FAMILIES,
   PACK_STYLES,
   isPackFamily,
-  isPackStyle,
   normalizePackKey,
+  normalizePackStyle,
+  PACK_STYLE_ALIASES,
   packKeys,
   type PackRequest,
 } from '@orbit/sound-library';
@@ -2016,12 +2017,15 @@ export class ToolExecutor {
 
     const style = a['style'];
     if (style !== undefined) {
-      if (!isPackStyle(style)) {
+      // Acepta también los géneros del compositor: reggaeton/neoperreo → latin, rave → techno.
+      const packStyle = normalizePackStyle(style);
+      if (packStyle === null) {
         throw new ToolError(
-          `Estilo desconocido: "${String(style)}". Válidos: ${PACK_STYLES.join(', ')}`,
+          `Estilo desconocido: "${String(style)}". Válidos: ${PACK_STYLES.join(', ')} ` +
+            `(y sus equivalentes: ${Object.entries(PACK_STYLE_ALIASES).map(([k, v]) => `${k} = ${v}`).join(', ')})`,
         );
       }
-      request.style = style;
+      request.style = packStyle;
     }
 
     const count = a['count'];

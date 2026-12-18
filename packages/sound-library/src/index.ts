@@ -76,6 +76,8 @@ export {
   isPackFamily,
   isPackKey,
   normalizePackKey,
+  normalizePackStyle,
+  PACK_STYLE_ALIASES,
   isPackStyle,
   packKeys,
   planPack,

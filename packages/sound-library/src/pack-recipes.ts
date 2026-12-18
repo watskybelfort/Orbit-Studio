@@ -1010,6 +1010,33 @@ export function isPackStyle(value: unknown): value is PackStyle {
   return typeof value === 'string' && (PACK_STYLES as readonly string[]).includes(value);
 }
 
+/**
+ * Géneros del compositor (y de la mezcla) que no son un estilo de pack, con
+ * el estilo que les corresponde. Hay tres vocabularios de género en la app
+ * —compositor: trap, reggaeton, neoperreo, boombap, techno, rave; packs: trap,
+ * drill, boombap, latin, house, techno, lofi; mezcla: trap, boombap,
+ * reggaeton, generico— y «hazme 10 kicks de reggaetón» exigía saber que eso se
+ * pide como `latin`.
+ */
+export const PACK_STYLE_ALIASES: Readonly<Record<string, PackStyle>> = {
+  reggaeton: 'latin',
+  'reggaetón': 'latin',
+  neoperreo: 'latin',
+  'neo perreo': 'latin',
+  dembow: 'latin',
+  rave: 'techno',
+  'boom bap': 'boombap',
+  'lo-fi': 'lofi',
+};
+
+/** Un estilo de pack, o su alias del compositor (`reggaeton` → `latin`); `null` si no es ninguno. */
+export function normalizePackStyle(value: unknown): PackStyle | null {
+  if (typeof value !== 'string') return null;
+  const clean = value.trim().toLowerCase();
+  if (isPackStyle(clean)) return clean;
+  return Object.hasOwn(PACK_STYLE_ALIASES, clean) ? PACK_STYLE_ALIASES[clean]! : null;
+}
+
 /** Texto a slug: minúsculas, sin acentos y solo con letras, números y guiones. */
 export function slugifyName(text: string): string {
   // \p{Diacritic} en vez de un rango de combinantes: el rango se escribe con
