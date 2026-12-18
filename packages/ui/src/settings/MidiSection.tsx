@@ -38,6 +38,7 @@ import {
   useMidiLearnStore,
 } from '../state/midi-learn';
 import { BEND_RANGES, VELOCITY_CURVES } from '../state/midi-message';
+import { midiLedOffIn } from './midi-activity';
 import { useProject } from '../state/useProject';
 import {
   addInputRoute,
@@ -57,8 +58,23 @@ import {
 } from '../state/latency-calibration';
 import { NumberScrubber } from '../widgets/NumberScrubber';
 
-/** Cuánto se queda encendido el LED tras el último mensaje. */
-const ACTIVITY_MS = 250;
+/**
+ * El LED de actividad, con su propia suscripción: cada mensaje MIDI y su
+ * apagado repintan solo este punto, no la sección entera (auditoría 04-H15).
+ */
+function MidiActivityLed() {
+  const [, setNow] = useState(0);
+  const lastMessageAt = useLiveInputStore((s) => s.lastMessageAt);
+  const now = performance.now();
+  const offIn = midiLedOffIn(lastMessageAt, now);
+  useEffect(() => {
+    if (offIn === null) return;
+    // Un solo temporizador, hasta el instante en que toca apagarse.
+    const id = setTimeout(() => setNow(performance.now()), offIn + 1);
+    return () => clearTimeout(id);
+  }, [lastMessageAt, offIn]);
+  return <span className={`midi-led${offIn !== null ? ' on' : ''}`} />;
+}
 
 export function MidiSection() {
   const project = useProject();
@@ -72,7 +88,6 @@ export function MidiSection() {
 
   const heldKeys = useLiveInputStore((s) => s.heldKeys);
   const sustainedKeys = useLiveInputStore((s) => s.sustainedKeys);
-  const lastMessageAt = useLiveInputStore((s) => s.lastMessageAt);
   const mappings = useMidiLearnStore((s) => s.mappings);
   const learning = useMidiLearnStore((s) => s.learning);
 
@@ -91,15 +106,6 @@ export function MidiSection() {
   const latConfidence = useLatencyCalibrationStore((s) => s.confidence);
   const latError = useLatencyCalibrationStore((s) => s.error);
   const latStale = useLatencyCalibrationStore((s) => s.stale);
-
-  // El LED se apaga solo: sin este tic nadie repinta cuando dejan de llegar
-  // mensajes y se quedaría encendido para siempre tras la última nota.
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 150);
-    return () => clearInterval(id);
-  }, []);
-  const active = lastMessageAt > 0 && performance.now() - lastMessageAt < ACTIVITY_MS;
 
   // Cambiar de dispositivo de entrada es EL motivo típico de que el número
   // calibrado deje de valer: recalcular el aviso en cuanto pasa (y también al
@@ -137,7 +143,7 @@ export function MidiSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Actividad', 'Activity')}</span>
-        <span className={`midi-led${active ? ' on' : ''}`} />
+        <MidiActivityLed />
         <span className="set-value">
           {devices.length === 0
             ? tr('Ningún controlador conectado', 'No controller connected')
