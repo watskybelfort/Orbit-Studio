@@ -86,7 +86,16 @@ export {
 
 export { USER_COLORS, colorForName, pickDistinctColor } from './colors';
 
-export { ChatBinding, isChatMessage, chatProblem, MAX_CHAT_MESSAGES, MAX_CHAT_TEXT } from './chat';
+export {
+  ChatBinding,
+  isChatMessage,
+  chatProblem,
+  chatOversize,
+  MAX_CHAT_MESSAGES,
+  MAX_CHAT_TEXT,
+  MAX_CHAT_USER,
+  MAX_CHAT_FIELD,
+} from './chat';
 export type { ChatMessage, ChatOptions } from './chat';
 
 export {

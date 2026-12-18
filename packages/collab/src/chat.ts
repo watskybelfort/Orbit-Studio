@@ -78,6 +78,26 @@ export const MAX_CHAT_MESSAGES = 300;
  */
 export const MAX_CHAT_TEXT = 4000;
 
+/** Tope de longitud del nombre visible que firma un mensaje. */
+export const MAX_CHAT_USER = 100;
+/** Tope de longitud del color de identidad y del id de un mensaje. */
+export const MAX_CHAT_FIELD = 128;
+
+/**
+ * ¿Pasa este mensaje (ya con forma válida) de los topes? Devuelve el motivo o
+ * null. Lo usa el SERVIDOR para retirar del doc lo que un cliente modificado
+ * mete saltándose `send`: antes aceptaba un texto de 8 MB, lo repartía a todos
+ * y lo guardaba en el .bin (auditoría 2026-12-17, 01-H4). La lectura del
+ * cliente sigue recortando el texto, como siempre.
+ */
+export function chatOversize(m: ChatMessage): string | null {
+  if (m.text.length > MAX_CHAT_TEXT) return 'texto demasiado largo';
+  if (m.user.length > MAX_CHAT_USER) return 'nombre demasiado largo';
+  if (m.color.length > MAX_CHAT_FIELD) return 'color demasiado largo';
+  if (m.id.length > MAX_CHAT_FIELD) return 'id demasiado largo';
+  return null;
+}
+
 export interface ChatOptions {
   /** Tope de mensajes (por defecto MAX_CHAT_MESSAGES). */
   maxMessages?: number;

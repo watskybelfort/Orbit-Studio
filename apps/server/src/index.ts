@@ -52,6 +52,8 @@ import {
   readAudioChunkBody,
   verifyProof,
   isChatMessage,
+  chatOversize,
+  MAX_CHAT_MESSAGES,
   isSampleAsset,
   type CollabRole,
   type RoomAuthRecord,
@@ -569,20 +571,53 @@ class Room {
     // y el servidor lo guardaba en el .bin: el chat quedaba inservible hasta
     // limpiar el documento. Aquí se poda lo malformado del doc, que es lo único
     // que puede hacerse sin dividirlo entre peers.
-    const pruneChat = () => {
+    //
+    // Y además los TOPES, que antes solo respetaba el cliente (auditoría
+    // 2026-12-17, 01-H4: un mensaje de 8 MB, 1001 mensajes y 1000 firmados como
+    // otro entraban, se repartían y se guardaban): texto/nombre/color/id
+    // desmesurados fuera; un mensaje NUEVO cuyo `client` es el clientID de otro
+    // socket vivo, fuera (la misma regla que el log en `clavesQueNoEntran`); y lo
+    // que pase de MAX_CHAT_MESSAGES, recortado por la cabeza como hace el cliente.
+    const pruneChat = (inserted?: ReadonlySet<number>, from?: WsSocket) => {
       const chat = this.doc.getArray<unknown>('chat');
-      const malos: number[] = [];
-      chat.toArray().forEach((mensaje, i) => {
-        if (!isChatMessage(mensaje)) malos.push(i);
+      const malos = new Set<number>();
+      const mensajes = chat.toArray();
+      mensajes.forEach((mensaje, i) => {
+        if (!isChatMessage(mensaje) || chatOversize(mensaje) !== null) {
+          malos.add(i);
+          return;
+        }
+        if (from !== undefined && inserted?.has(i)) {
+          const dueno = this.clientOwner.get(mensaje.client);
+          if (dueno !== undefined && dueno !== from) malos.add(i);
+        }
       });
-      if (malos.length === 0) return;
+      let sobran = mensajes.length - malos.size - MAX_CHAT_MESSAGES;
+      for (let i = 0; i < mensajes.length && sobran > 0; i++) {
+        if (malos.has(i)) continue;
+        malos.add(i);
+        sobran--;
+      }
+      if (malos.size === 0) return;
       this.doc.transact(() => {
         // De atrás hacia delante: borrar por índice mueve lo que viene después.
-        for (const indice of malos.reverse()) chat.delete(indice, 1);
+        for (const indice of [...malos].sort((a, b) => b - a)) chat.delete(indice, 1);
       }, ROLE_ENFORCER);
     };
-    this.doc.getArray<unknown>('chat').observe((_event, transaction) => {
-      if (transaction.origin !== ROLE_ENFORCER) pruneChat();
+    this.doc.getArray<unknown>('chat').observe((event, transaction) => {
+      if (transaction.origin === ROLE_ENFORCER) return;
+      const from = transaction.origin instanceof WsSocket ? transaction.origin : undefined;
+      // Índices (en el estado nuevo) de lo que entra en esta transacción.
+      const inserted = new Set<number>();
+      let index = 0;
+      for (const part of event.changes.delta) {
+        if (part.retain !== undefined) index += part.retain;
+        else if (part.insert !== undefined) {
+          const n = Array.isArray(part.insert) ? part.insert.length : 1;
+          for (let k = 0; k < n; k++) inserted.add(index++);
+        }
+      }
+      pruneChat(inserted, from);
     });
     // Una versión anterior pudo persistir el dato inválido antes de esta guarda.
     // Sanear también al abrir, antes de sincronizar el primer cliente.
