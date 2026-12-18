@@ -97,6 +97,7 @@ import {
 import {
   GENRE_LABELS,
   STREAMING_LUFS,
+  adviceCommands,
   adviseMix,
   formatAdvice,
   resolveMixGenre,
@@ -1758,74 +1759,26 @@ export class ToolExecutor {
     return parts.join('\n');
   }
 
-  /** Aplica la cadena propuesta como UN comando batch (un paso de undo). */
+  /**
+   * Aplica la cadena propuesta como UN comando batch (un paso de undo).
+   *
+   * Los comandos salen de `adviceCommands`, lo mismo que aplica la acción de
+   * mezcla de la UI: aquí había una copia que ya se había separado (lanzaba con
+   * una clave de parámetro desconocida donde la original la salta) y cada
+   * arreglo había que hacerlo dos veces. El texto sí es propio: las respuestas
+   * al modelo van en español fijo, y los `done` de `adviceCommands` siguen el
+   * idioma de la interfaz.
+   */
   private applyAdvice(advice: MixAdvice): string {
-    const commands: Command[] = [];
-    const done: string[] = [];
-
-    for (const step of advice.chain) {
-      const specs = EFFECT_PARAMS[step.kind];
-      const params = validateParams(step.params, specs, step.kind);
-      if (step.existing) {
-        // Un efecto que YA estaba conserva sus parámetros viejos si solo se
-        // mandan los del plan. Lo anunciado era «esta cadena», así que se
-        // reescribe entera: defaults del tipo y encima los del consejo, igual
-        // que hace el camino de inserción.
-        const full: Record<string, number> = {};
-        for (const spec of specs) full[spec.key] = spec.default;
-        Object.assign(full, params);
-        for (const [key, value] of Object.entries(full)) {
-          commands.push({
-            type: 'setEffectParam',
-            trackIndex: step.trackIndex,
-            slotIndex: step.slotIndex,
-            key,
-            value,
-          });
-        }
-        const patch: { enabled?: boolean; mix?: number; sidechainSource?: number } = { enabled: true };
-        patch.mix = clamp(step.mix ?? 1, 0, 1);
-        if (step.sidechainSource !== undefined) patch.sidechainSource = step.sidechainSource;
-        commands.push({
-          type: 'patchEffect',
-          trackIndex: step.trackIndex,
-          slotIndex: step.slotIndex,
-          patch,
-        });
-        done.push(`ajustado ${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`);
-      } else {
-        const full: Record<string, number> = {};
-        for (const spec of specs) full[spec.key] = spec.default;
-        Object.assign(full, params);
-        const slot: EffectSlot = {
-          id: newId(),
-          kind: step.kind,
-          enabled: true,
-          mix: clamp(step.mix ?? 1, 0, 1),
-          params: full,
-          ...(step.sidechainSource !== undefined
-            ? { sidechainSource: step.sidechainSource }
-            : {}),
-        };
-        commands.push({
-          type: 'setEffect',
-          trackIndex: step.trackIndex,
-          slotIndex: step.slotIndex,
-          slot,
-        });
-        done.push(`${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`);
-      }
-    }
-
-    for (const gain of advice.gains) {
-      commands.push({
-        type: 'patchMixerTrack',
-        trackIndex: gain.trackIndex,
-        patch: { volume: clamp(dbToGain(gain.volumeDb), 0, 2) },
-      });
-      done.push(`fader de mixer ${gain.trackIndex} a ${f(gain.volumeDb, 1)} dB`);
-    }
-
+    const { commands } = adviceCommands(advice, { newId });
+    const done = [
+      ...advice.chain.map((step) =>
+        step.existing
+          ? `ajustado ${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`
+          : `${step.kind} en mixer ${step.trackIndex} (slot ${step.slotIndex})`,
+      ),
+      ...advice.gains.map((gain) => `fader de mixer ${gain.trackIndex} a ${f(gain.volumeDb, 1)} dB`),
+    ];
     if (commands.length === 0) return 'No había nada que aplicar.';
     const label = `Cadena de mezcla (${advice.chain.length} efecto(s))`;
     this.dispatch(

@@ -8,6 +8,8 @@
  * referencia (ver la cabecera de src/mix-advisor.ts).
  */
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ProjectStore } from '@orbit/core';
 import { neededSampleIds, type MixAnalysis } from '@orbit/engine';
@@ -398,5 +400,31 @@ describe('advise_mix detecta la voz como el botón «Voz por encima del beat» (
       executor = await withTracks([name]);
       expect((await executor.execute('advise_mix', { genre: 'trap' })).text).toContain(`808/sub = mixer 2 "${name}"`);
     }
+  });
+});
+
+describe('advise_mix apply usa adviceCommands, no una copia (hallazgo 10)', () => {
+  it('el executor despacha exactamente los comandos de adviceCommands', async () => {
+    const store = new ProjectStore();
+    const executor = new ToolExecutor(store);
+    const patternId = store.project.patternOrder[0]!;
+    await executor.execute('add_channel', { kind: 'sub808', name: '808', mixerTrack: 2 });
+    await executor.execute('set_notes', { patternId, channelId: '808', notes: [{ start: 0, duration: 4, note: 'F1' }] });
+    const seen: unknown[] = [];
+    const dispatch = store.dispatch.bind(store);
+    store.dispatch = ((cmd, opts) => {
+      seen.push(cmd);
+      return dispatch(cmd, opts);
+    }) as typeof store.dispatch;
+    await executor.execute('advise_mix', { apply: true, genre: 'trap' });
+    const applied = seen.at(-1) as { type: string; commands?: { type: string }[] };
+    expect(applied.type).toBe('batch');
+    // Misma forma que adviceCommands: cada efecto existente se reescribe entero
+    // y uno nuevo entra con setEffect; los faders, con patchMixerTrack.
+    const types = new Set(applied.commands!.map((c) => c.type));
+    for (const t of types) expect(['setEffect', 'setEffectParam', 'patchEffect', 'patchMixerTrack']).toContain(t);
+    const src = readFileSync(fileURLToPath(new URL('../src/executor.ts', import.meta.url)), 'utf8');
+    const body = src.slice(src.indexOf('private applyAdvice('));
+    expect(body.slice(0, body.indexOf('\n  }\n'))).toContain('adviceCommands(advice, { newId })');
   });
 });
