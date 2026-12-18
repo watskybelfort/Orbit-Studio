@@ -15,7 +15,14 @@
  *   aceptan el nombre exacto ("Patrón 1", "Orbit Sub").
  */
 
-import { EFFECT_PARAMS, INSTRUMENT_PARAMS, SCALES } from '@orbit/core';
+import {
+  EFFECT_PARAMS,
+  INSTRUMENT_PARAMS,
+  NOVA_PRESETS,
+  PRISMA_PRESETS,
+  SCALES,
+  type InstrumentKind,
+} from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_ROLES,
@@ -55,6 +62,29 @@ const effectParamsHelp = Object.entries(EFFECT_PARAMS)
 
 const EFFECT_KINDS = Object.keys(EFFECT_PARAMS).filter((k) => k !== 'plugin');
 const INSTRUMENT_KINDS = Object.keys(INSTRUMENT_PARAMS);
+
+/**
+ * Qué es cada instrumento, una línea por kind. Tipado con `InstrumentKind`: si
+ * core gana un instrumento, esto no compila hasta que se explique —antes la
+ * descripción de add_channel contaba 6 de 10 y Prisma, Nova, Vox y Slicer
+ * salían en el enum sin decir qué eran—.
+ */
+const INSTRUMENT_HELP: Record<InstrumentKind, string> = {
+  sub808: 'bajo 808 con glide y drive',
+  synth: 'sustractivo',
+  supersaw: 'pads/leads anchos',
+  fm: 'bells/keys FM',
+  drums: 'kit por drum map: kick=36 rim=37 snare=38 clap=39 hat=42 openhat=46 tom=45 conga=48 crash=49 shaker=70',
+  sampler: 'reproduce un sample del proyecto (`sample`) o un multisample (set_keymap)',
+  nova: `sinte de presets por capas (${NOVA_PRESETS.length} presets: \`preset\`)`,
+  prisma: `sinte de presets con perillas absolutas, el de la v3.22 (${PRISMA_PRESETS.length} presets: \`preset\`)`,
+  vox: 'sinte de voz por formantes (vocales A/E/I/O/U, aire, vibrato); no necesita audio',
+  slicer: 'trocea un sample del proyecto (`sample`) y toca un trozo por tecla',
+};
+
+const instrumentKindsHelp = (Object.keys(INSTRUMENT_HELP) as InstrumentKind[])
+  .map((kind) => `${kind} (${INSTRUMENT_HELP[kind]})`)
+  .join(', ');
 
 // ── Sub-esquemas reutilizados ────────────────────────────────────────────────
 
@@ -217,9 +247,10 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'add_channel',
     description:
-      'Crea un canal (instrumento) en el channel rack. kinds: sub808 (bajo 808 con glide y drive), ' +
-      'synth (sustractivo), supersaw (pads/leads anchos), fm (bells/keys FM), drums (kit por drum map: ' +
-      'kick=36 rim=37 snare=38 clap=39 hat=42 openhat=46 tom=45 conga=48 crash=49 shaker=70), sampler. ' +
+      `Crea un canal (instrumento) en el channel rack. kinds: ${instrumentKindsHelp}. ` +
+      '`preset` (solo nova/prisma): id o nombre del preset; sin él nace con el de por defecto. ' +
+      '`sample` (solo sampler/slicer): id o nombre de un sample YA registrado en el proyecto (los de ' +
+      'la librería se registran con load_sample). ' +
       `Parámetros opcionales por kind — ${instrumentParamsHelp}. Devuelve el id del canal creado.`,
     inputSchema: {
       type: 'object',
@@ -231,6 +262,8 @@ export const TOOLS: ToolDef[] = [
           minimum: 0,
           description: 'Pista de mixer destino (0 = Master, 1..N = inserts). Por defecto 0.',
         },
+        preset: { type: 'string', description: 'Solo nova/prisma: id ("keys/rhodes-calido") o nombre del preset.' },
+        sample: { type: 'string', description: 'Solo sampler/slicer: id o nombre de un sample del proyecto.' },
         params: paramsObjectSchema(''),
       },
       required: ['kind'],
@@ -240,7 +273,8 @@ export const TOOLS: ToolDef[] = [
     name: 'set_channel',
     description:
       'Ajusta un canal existente: nombre, volumen (lineal 0..2 con `volume` o en dB con `volumeDb`), ' +
-      'pan, mute, solo, pista de mixer y parámetros del instrumento (merge, no reemplaza los demás). ' +
+      'pan, mute, solo, pista de mixer, `sample` (sampler/slicer: un sample del proyecto) y parámetros ' +
+      'del instrumento (merge, no reemplaza los demás). ' +
       'Un solo paso de undo.',
     inputSchema: {
       type: 'object',
@@ -256,6 +290,7 @@ export const TOOLS: ToolDef[] = [
             mute: { type: 'boolean' },
             solo: { type: 'boolean' },
             mixerTrack: { type: 'integer', minimum: 0 },
+            sample: { type: 'string', description: 'Solo sampler/slicer: id o nombre de un sample del proyecto.' },
             params: paramsObjectSchema(instrumentParamsHelp),
           },
         },

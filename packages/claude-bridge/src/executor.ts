@@ -43,6 +43,9 @@ import {
   newId,
   normalizeKeymap,
   noteToMidi,
+  NOVA_PRESETS,
+  PRISMA_PRESETS,
+  prismaPresetParams,
   spreadKeymapRanges,
   spreadKeymapVelocities,
   trackOfChannel,
@@ -945,18 +948,85 @@ export class ToolExecutor {
     if (!INSTRUMENT_KINDS.includes(kind)) {
       throw new ToolError(`kind inválido "${kind}". Válidos: ${INSTRUMENT_KINDS.join(', ')}`);
     }
-    const channel = createChannel(kind, this.project.channelOrder.length, optString(a, 'name'));
+    const name = optString(a, 'name');
+    const channel = createChannel(kind, this.project.channelOrder.length, name);
     const mixerTrack = optNumber(a, 'mixerTrack');
     if (mixerTrack !== undefined) {
       this.mixerTrack(mixerTrack); // valida el rango
       channel.mixerTrack = mixerTrack;
+    }
+    const extra: string[] = [];
+    const presetRef = optString(a, 'preset');
+    if (presetRef !== undefined) {
+      const loaded = ToolExecutor.loadPreset(channel, presetRef);
+      // Sin nombre pedido, el canal se llama como su preset (como en el panel).
+      if (name === undefined) channel.name = loaded;
+      extra.push(`preset «${loaded}»`);
+    }
+    const sampleRef = optString(a, 'sample');
+    if (sampleRef !== undefined) {
+      const sample = this.sampleFor(kind, sampleRef);
+      channel.sampleId = sample.id;
+      extra.push(`sample «${sample.name}»`);
     }
     if (a['params'] !== undefined) {
       const params = validateParams(a['params'], INSTRUMENT_PARAMS[kind], kind);
       Object.assign(channel.params, params);
     }
     this.dispatch({ type: 'addChannel', channel }, `Añadir canal "${channel.name}"`);
-    return `Canal "${channel.name}" (${kind}) creado con id=${channel.id}, mixer ${channel.mixerTrack}.`;
+    const con = extra.length > 0 ? ` con ${extra.join(' y ')}` : '';
+    const aviso = (kind === 'sampler' || kind === 'slicer') && !channel.sampleId
+      ? ' Aún no tiene audio: pásale `sample` (set_channel) con un sample del proyecto, o usa load_sample.'
+      : '';
+    return `Canal "${channel.name}" (${kind})${con} creado con id=${channel.id}, mixer ${channel.mixerTrack}.${aviso}`;
+  }
+
+  /**
+   * Carga un preset de Nova o Prisma (id o nombre, sin mayúsculas ni acentos)
+   * en un canal recién creado, igual que su panel: Nova fija sus dos macros;
+   * Prisma escribe todas sus perillas. Devuelve el nombre del preset.
+   */
+  private static loadPreset(channel: Channel, ref: string): string {
+    const want = ToolExecutor.plano(ref.trim());
+    const pick = <P extends { id: string; name: string }>(list: readonly P[], what: string): P => {
+      const hit = list.find((p) => p.id === ref.trim() || ToolExecutor.plano(p.name) === want);
+      if (hit) return hit;
+      const names = list.slice(0, 40).map((p) => `"${p.name}"`).join(', ');
+      throw new ToolError(
+        `No hay ningún preset de ${what} "${ref}". Hay ${list.length}: ${names}${list.length > 40 ? '…' : ''} (vale el id o el nombre)`,
+      );
+    };
+    if (channel.kind === 'nova') {
+      const preset = pick(NOVA_PRESETS, 'Nova');
+      channel.novaPreset = preset.id;
+      channel.params['macro1'] = preset.macros[0].value;
+      channel.params['macro2'] = preset.macros[1].value;
+      return preset.name;
+    }
+    if (channel.kind === 'prisma') {
+      const preset = pick(PRISMA_PRESETS, 'Prisma');
+      channel.prismaPreset = preset.id;
+      channel.params = prismaPresetParams(preset);
+      return preset.name;
+    }
+    throw new ToolError(`preset solo vale para nova y prisma (el canal es ${channel.kind})`);
+  }
+
+  /**
+   * El sample de un sampler o un slicer: uno YA registrado en el proyecto (por
+   * id o nombre exacto). Un sonido de la librería se registra con load_sample.
+   */
+  private sampleFor(kind: InstrumentKind, ref: string): SampleRef {
+    if (kind !== 'sampler' && kind !== 'slicer') {
+      throw new ToolError(`sample solo vale para sampler y slicer (el canal es ${kind})`);
+    }
+    try {
+      return this.findSample(ref);
+    } catch (err) {
+      throw new ToolError(
+        `${(err as Error).message}. Para usar un sonido de la librería, cárgalo antes con load_sample (registra su sample).`,
+      );
+    }
   }
 
   private setChannel(a: Record<string, unknown>): string {
@@ -983,6 +1053,12 @@ export class ToolExecutor {
       this.mixerTrack(mixerTrack);
       simple.mixerTrack = mixerTrack;
       changed.push(`mixer ${mixerTrack}`);
+    }
+    const sampleRef = optString(patch, 'sample');
+    if (sampleRef !== undefined) {
+      const sample = this.sampleFor(channel.kind, sampleRef);
+      simple.sampleId = sample.id;
+      changed.push(`sample «${sample.name}»`);
     }
     if (Object.keys(simple).length > 0) {
       commands.push({ type: 'patchChannel', channelId: channel.id, patch: simple });

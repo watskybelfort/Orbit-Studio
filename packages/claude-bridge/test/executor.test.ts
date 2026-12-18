@@ -838,3 +838,44 @@ describe('generate_pack: tonalidad con bemol (hallazgo 7)', () => {
     await expect(executor.execute('generate_pack', { family: '808s', key: 'H' })).rejects.toThrow(/con bemol/);
   });
 });
+
+describe('add_channel: preset, sample y la ayuda de cada kind (hallazgo 8)', () => {
+  it('la descripción explica TODOS los kinds del registro', () => {
+    const desc = findTool('add_channel')!.description;
+    for (const kind of ['sub808', 'synth', 'supersaw', 'fm', 'drums', 'sampler', 'nova', 'prisma', 'vox', 'slicer']) {
+      expect(desc).toMatch(new RegExp(`${kind} \\(`));
+    }
+  });
+
+  it('nova y prisma cargan el preset pedido (por nombre o id) y el canal se llama como él', async () => {
+    const { store, executor } = setup();
+    await executor.execute('add_channel', { kind: 'prisma', preset: 'piano de vidrio' });
+    const prisma = store.project.channels[store.project.channelOrder.at(-1)!]!;
+    expect(prisma.prismaPreset).toBe('keys/piano-vidrio');
+    expect(prisma.name).toBe('Piano de Vidrio');
+    await executor.execute('add_channel', { kind: 'nova', preset: 'keys/ep-oscuro', name: 'Teclas' });
+    const nova = store.project.channels[store.project.channelOrder.at(-1)!]!;
+    expect(nova.novaPreset).toBe('keys/ep-oscuro');
+    expect(nova.name).toBe('Teclas');
+  });
+
+  it('un preset que no existe o un kind sin presets dan un error claro', async () => {
+    const { executor } = setup();
+    await expect(executor.execute('add_channel', { kind: 'nova', preset: 'no-existe' })).rejects.toThrow(/No hay ningún preset de Nova "no-existe"/);
+    await expect(executor.execute('add_channel', { kind: 'synth', preset: 'x' })).rejects.toThrow(/solo vale para nova y prisma/);
+  });
+
+  it('sampler y slicer reciben un sample del proyecto (al crear o con set_channel)', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'registerSample', sample: { id: 's1', name: 'Loop Soul', path: 'x.wav', hash: 'h', duration: 2 } });
+    await executor.execute('add_channel', { kind: 'slicer', sample: 'loop soul' });
+    const slicer = store.project.channels[store.project.channelOrder.at(-1)!]!;
+    expect(slicer.sampleId).toBe('s1');
+    const { text } = await executor.execute('add_channel', { kind: 'sampler', name: 'Vacío' });
+    expect(text).toMatch(/Aún no tiene audio/);
+    await executor.execute('set_channel', { channelId: 'Vacío', patch: { sample: 's1' } });
+    expect(store.project.channels[store.project.channelOrder.at(-1)!]!.sampleId).toBe('s1');
+    await expect(executor.execute('add_channel', { kind: 'slicer', sample: 'nada' })).rejects.toThrow(/load_sample/);
+    await expect(executor.execute('add_channel', { kind: 'synth', sample: 's1' })).rejects.toThrow(/solo vale para sampler y slicer/);
+  });
+});
