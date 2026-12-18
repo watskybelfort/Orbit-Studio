@@ -61,6 +61,13 @@ html[data-theme='acrylic'] .pianoroll {
   row-gap: 4px;
 }
 
+/* Anfitrión de la barra: mide su ancho para las container queries de abajo. */
+.pr-toolbar-host {
+  flex: none;
+  container-type: inline-size;
+  container-name: pr-toolbar;
+}
+
 /* Un bloque de la toolbar: su etiqueta arriba y sus controles debajo. El
    separador es el borde izquierdo del bloque siguiente, no un elemento
    aparte: asi al hacer wrap no quedan rayas sueltas colgando. */
@@ -439,4 +446,43 @@ html[data-theme='acrylic'] .pr-key.black.active {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ── Barra compacta (C-18) ──
+   Con etiquetas encima de cada grupo, a 1280 px la barra se partía en tres
+   filas y dejaba ~250 px para las notas. Por debajo de 1200 px de ancho cada
+   grupo pasa a una fila sin su etiqueta (el tooltip de cada control ya dice
+   qué hace): como mucho dos filas. Por debajo de 760 px, una sola fila que se
+   desplaza en horizontal en vez de crecer hacia abajo. */
+@container pr-toolbar (max-width: 1200px) {
+  .pr-toolbar {
+    padding: 3px 6px;
+    row-gap: 3px;
+  }
+
+  .pr-group {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 6px;
+  }
+
+  .pr-group-label {
+    display: none;
+  }
+
+  .pr-group-row {
+    gap: 4px;
+  }
+}
+
+@container pr-toolbar (max-width: 760px) {
+  .pr-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .pr-group-view {
+    margin-left: 0;
+  }
 }

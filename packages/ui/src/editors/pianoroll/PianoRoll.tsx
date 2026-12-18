@@ -2023,6 +2023,12 @@ export function PianoRoll() {
         se busca por sitio y no por memoria: lo que edita lo que ya hay, lo que
         inventa notas nuevas y lo que solo cambia la vista no se mezclan.
       */}
+      {/* El anfitrión mide el ancho (container query): por debajo de ~1200 px
+          la barra se compacta a una fila por grupo y, muy estrecha, a una sola
+          fila con desplazamiento (C-18). Va en un envoltorio y no en
+          `.pianoroll` porque la contención de un contenedor convierte al
+          elemento en bloque contenedor de los `position: fixed` de dentro. */}
+      <div className="pr-toolbar-host">
       <div className="pr-toolbar">
         <div className="pr-group pr-group-context">
           <span className="pr-group-label">{tr('Editando', 'Editing')}</span>
@@ -2253,6 +2259,7 @@ export function PianoRoll() {
             </button>
           </div>
         </div>
+      </div>
       </div>
       <div className="pr-minimap-wrap">
         <canvas
