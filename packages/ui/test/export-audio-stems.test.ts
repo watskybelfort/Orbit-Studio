@@ -31,7 +31,7 @@ async function rig() {
   const exp = await import('../src/export/run-export');
   const project = core.createEmptyProject('Voz sola');
   const lane = Object.values(project.playlistTracks)[0]!;
-  core.applyCommand(project, { type: 'patchPlaylistTrack', trackId: lane.id, patch: { mixerTrack: 3 } });
+  core.applyCommand(project, { type: 'patchPlaylistTrack', trackId: lane.id, patch: { mixerTrack: 3, name: 'Voz' } });
   const pcm = Float32Array.from({ length: 22050 }, (_, i) => 0.1 * Math.sin(i * 2 * Math.PI * 220 / 44100));
   const wav = engine.encodeWav(pcm, pcm, 44100, 32);
   const read = vi.fn(async () => wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
@@ -58,7 +58,7 @@ describe('stems de audio de la playlist', () => {
     const result = await r.exp.runExport('/out/voz.wav', r.options);
     expect(result.warnings).toEqual([]);
     expect(result.stemsWritten).toBe(1);
-    expect(r.written.map((w) => w.path)).toEqual(['/out/voz.wav', '/out/voz-canal-3.wav']);
+    expect(r.written.map((w) => w.path)).toEqual(['/out/voz.wav', '/out/voz-03-Voz.wav']);
     expect(r.read).toHaveBeenCalled();
     expect(peak(r.written[0]!.bytes)).toBeGreaterThan(0.08);
     expect(peak(r.written[1]!.bytes)).toBeGreaterThan(0.08);

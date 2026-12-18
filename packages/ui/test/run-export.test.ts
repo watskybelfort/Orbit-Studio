@@ -411,7 +411,23 @@ describe('runExport: orquestación de render, corte y formatos', () => {
     const summary = await runExport('/salida/beat.wav', { ...BASE_OPTS, stems: true });
 
     expect(summary.stemsWritten).toBe(1); // un canal, en Master
-    expect(writes.some((w) => /beat-master\.wav$/.test(w.path))).toBe(true);
+    expect(writes.some((w) => /beat-Master\.wav$/.test(w.path))).toBe(true);
+  });
+
+  it('stems (N-07): cada archivo lleva el número y el nombre que enseña el Mixer', async () => {
+    const { runExport, writes, addChannelOnTrack } = await rig();
+    const { store } = await import('../src/state/app');
+    // Insert de fábrica con un solo canal: se llama como el canal («Kick Trap 01»).
+    const kick = addChannelOnTrack(1);
+    store.dispatch({ type: 'patchChannel', channelId: kick, patch: { name: 'Kick Trap 01' } }, { label: 'nombre' });
+    // Insert con nombre propio, con caracteres que Windows no admite.
+    addChannelOnTrack(2);
+    store.dispatch({ type: 'patchMixerTrack', trackIndex: 2, patch: { name: 'Clap / Snare: "duro"?' } }, { label: 'nombre' });
+
+    await runExport('/salida/beat.wav', { ...BASE_OPTS, stems: true });
+    const paths = writes.map((w) => w.path);
+    expect(paths).toContain('/salida/beat-01-Kick Trap 01.wav');
+    expect(paths).toContain('/salida/beat-02-Clap Snare duro.wav');
   });
 
   it('stems: 12 pistas piden EXACTAMENTE 3 lotes de 4 al motor de render, no 12 ni 1', async () => {
@@ -457,11 +473,11 @@ describe('runExport: orquestación de render, corte y formatos', () => {
     // TODO el lote: los stems de Master, 1 y 3 (ya renderizados con éxito)
     // también se perdían. Con el fix, los tres se escriben igual.
     expect(summary.stemsWritten).toBe(3);
-    expect(writes.some((w) => /beat-canal-4\.wav$/.test(w.path))).toBe(true);
-    expect(writes.some((w) => /beat-canal-1\.wav$/.test(w.path))).toBe(true);
-    expect(writes.some((w) => /beat-canal-3\.wav$/.test(w.path))).toBe(true);
+    expect(writes.some((w) => /beat-04-Canal 4\.wav$/.test(w.path))).toBe(true);
+    expect(writes.some((w) => /beat-01-Canal 1\.wav$/.test(w.path))).toBe(true);
+    expect(writes.some((w) => /beat-03-Canal 3\.wav$/.test(w.path))).toBe(true);
     // La pista rota no se escribe (nada corrupto ni a medias)...
-    expect(writes.some((w) => /beat-canal-2\.wav$/.test(w.path))).toBe(false);
+    expect(writes.some((w) => /beat-02-Canal 2\.wav$/.test(w.path))).toBe(false);
     // ...pero tampoco desaparece en silencio: queda un aviso con cuál faltó.
     expect(
       summary.warnings.some((w) => /canal 2/i.test(w) && /fallo simulado/.test(w)),

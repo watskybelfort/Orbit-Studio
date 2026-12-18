@@ -53,6 +53,8 @@ import {
 import { deliveryQuantize, encodeFormat, type EncodeRequest, type Mp3Encoder } from './encode-formats';
 import { clipWarning, countClipped, resolveExportGain } from './headroom';
 import { planStemTargets, type StemTarget } from './stem-targets';
+import { stemFileSuffixes } from './stem-names';
+import { insertIdentity } from '../editors/mixer/insert-identity';
 import { collectPluginSources, collectSamples } from './render-inputs';
 import {
   canUseRenderWorker,
@@ -169,19 +171,6 @@ export type ExportProgress = (label: string) => void;
 export function sanitizeFileName(name: string): string {
   const clean = name.replace(/[\\/:*?"<>|]/g, '-').trim();
   return clean || 'export';
-}
-
-/** Slug para sufijos de stems: sin acentos, solo [a-z0-9-]. */
-function slugName(name: string): string {
-  const s = name
-    // NFD separa la tilde de la letra y \p{M} se lleva la tilde: "canción"
-    // acaba en "cancion" y no en "canci-n".
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .toLowerCase();
-  return s || 'pista';
 }
 
 /** Parte una ruta en base + extensión (la extensión, con el punto). */
@@ -444,7 +433,13 @@ async function renderAndWrite(
   // C-03: por canal del rack lo que va al Master, por pista lo demás
   // (`stem-targets.ts`); antes, con todo al Master, el único «stem» era la mezcla.
   const stemPlan = opts.stems
-    ? planStemTargets(compiled, usedMixerTracks(proj, compiled), (id) => proj.channels[id]?.name ?? id)
+    ? planStemTargets(
+        compiled,
+        // El nombre que se ve en la tira (N-07): un insert de fábrica que
+        // recibe el kick se llama «Kick Trap 01», no «Canal 1».
+        usedMixerTracks(proj, compiled).map((t) => ({ idx: t.idx, name: insertIdentity(proj, t.idx).name })),
+        (id) => proj.channels[id]?.name ?? id,
+      )
     : { targets: [] as StemTarget[], warnings: [] as string[] };
   const stemTracks = stemPlan.targets;
   const totalStems = stemTracks.length;
@@ -714,7 +709,7 @@ async function renderAndWrite(
     }
   }
 
-  // Stems: rutas hermanas <base>-<pista>.wav derivadas de la principal.
+  // Stems: rutas hermanas <base>-<NN-Nombre>.wav derivadas de la principal.
   //
   // Se piden por LOTES de `STEM_BATCH_SIZE` (4) — NO en una sola petición para
   // todas ni una por stem. La tarea que introdujo esto se tituló "una sola
@@ -754,7 +749,10 @@ async function renderAndWrite(
   const STEM_BATCH_SIZE = 4;
   if (totalStems > 0) {
     warnings.push(...stemPlan.warnings);
-    const usedSlugs = new Set<string>();
+    // N-07: `01-Kick Trap 01`, el número y el nombre que enseña el Mixer,
+    // saneados para Windows y sin dos iguales (`stem-names.ts`).
+    const suffixes = stemFileSuffixes(stemTracks);
+    const suffixOf = new Map(stemTracks.map((t, i) => [t, suffixes[i]!] as const));
     // Lotes de UN tipo (canal o pista): cada petición al motor es de una clase.
     const batches: StemTarget[][] = [];
     for (const by of ['channel', 'track'] as const) {
@@ -841,10 +839,7 @@ async function renderAndWrite(
         }
         res = cut(res);
         if (appliedDb !== null) applyGain(res, appliedDb); // misma ganancia que el master
-        let slug = slugName(t.name);
-        if (usedSlugs.has(slug)) slug = `${slug}-${t.idx}`;
-        usedSlugs.add(slug);
-        const stemPath = siblingPath(target, slug);
+        const stemPath = siblingPath(target, suffixOf.get(t) ?? `${t.by}-${t.idx}`);
         try {
           await orbit.file.write(
             stemPath,
