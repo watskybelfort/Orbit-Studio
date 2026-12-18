@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { startBridgeHost, type BridgeHost } from '../src/node/ws-host';
+import { BRIDGE_MAX_PAYLOAD, startBridgeHost, type BridgeHost } from '../src/node/ws-host';
 import { clearBridgeInfo } from '../src/node/bridge-auth';
 
 const PORT = 17855;
@@ -156,5 +156,40 @@ describe('startBridgeHost: una tool a la vez en todo el host', () => {
     expect(maxRunning).toBe(1);
     a.close();
     b.close();
+  });
+});
+
+describe('startBridgeHost: endurecido (auditoría 2026-12-17, hallazgo 16)', () => {
+  it('cierra un socket que no presenta el token a tiempo', async () => {
+    host = startBridgeHost({ port: PORT, token: TOKEN, authTimeoutMs: 50, dispatch: () => Promise.resolve({ text: 'x' }) });
+    const ws = await open();
+    expect(await closeCode(ws)).toBe(1008);
+  });
+
+  it('close() cierra también los sockets que aún no se autenticaron', async () => {
+    host = startBridgeHost({ port: PORT, token: TOKEN, dispatch: () => Promise.resolve({ text: 'x' }) });
+    const ws = await open();
+    const closed = closeCode(ws);
+    host.close();
+    await closed;
+    expect(ws.readyState).toBe(WebSocket.CLOSED);
+  });
+
+  it('rechaza mensajes más grandes que el tope sin llegar a parsearlos', async () => {
+    const calls: string[] = [];
+    host = startBridgeHost({ port: PORT, token: TOKEN, dispatch: ({ tool }) => { calls.push(tool); return Promise.resolve({ text: 'x' }); } });
+    const ws = await open();
+    const code = closeCode(ws);
+    ws.send('x'.repeat(BRIDGE_MAX_PAYLOAD + 1));
+    expect(await code).toBe(1009); // Message Too Big
+    expect(calls).toEqual([]);
+  });
+
+  it('un token de otra longitud no revienta la comparación en tiempo constante', async () => {
+    host = startBridgeHost({ port: PORT, token: TOKEN, dispatch: () => Promise.resolve({ text: 'x' }) });
+    const ws = await open();
+    const code = closeCode(ws);
+    ws.send(JSON.stringify({ type: 'auth', token: 'corto' }));
+    expect(await code).toBe(1008);
   });
 });
