@@ -239,6 +239,50 @@ const DIRECT_MIN_WINDOW_SEC = 0.012;
 /** …salvo que la excursión no quepa en el retardo; entonces nunca < 4 ms. */
 const DIRECT_FLOOR_WINDOW_SEC = 0.004;
 
+// Índices de `AutotuneUnit.ctl`: el estado de control que es un double.
+/** Nivel de la detección anterior (para ver un ataque en un hueco). */
+const C_LAST_RMS = 0;
+/** Centro suavizado del tono de entrada (MIDI). */
+const C_CENTER = 1;
+/** Inicio de frase: muestras que quedan para elegir nota. */
+const C_ONSET_LEFT = 2;
+/** Muestras que quedan del asentamiento tras un cambio de nota. */
+const C_SETTLE_LEFT = 3;
+/** Tiempo acumulado (muestras) con otra nota más cerca del tono suavizado. */
+const C_NEARER_ACC = 4;
+/** Las dos correcciones suavizadas (hacia la nota y hacia el centro). */
+const C_CTRL_A = 5;
+const C_CTRL_B = 6;
+const C_VIB_PHASE = 7;
+/** Corrección (semitonos) y periodo de la última detección con voz. */
+const C_CUR_CORR = 8;
+const C_CUR_P = 9;
+/** Suma móvil de la media de un ciclo de vibrato (ver `boxBuf`). */
+const C_BOX_SUM = 10;
+/** Vueltas del tono: extremos y las dos últimas (instante, amplitud). */
+const C_EXT_HI = 11;
+const C_EXT_LO = 12;
+const C_TURN_T0 = 13;
+const C_TURN_T1 = 14;
+const C_TURN_A0 = 15;
+const C_TURN_A1 = 16;
+/** Marcas de análisis: la siguiente, y desde dónde hay voz en el tren. */
+const C_NEXT_MARK = 17;
+const C_VOICED_FROM = 18;
+/** Nivelador de Formantes: 0 → 1 en los primeros AGC_SEC de voz procesada… */
+const C_AGC_WARM = 19;
+/** …y la energía de lo procesado y de lo seco, en dos bandas. */
+const C_E_WET_LO = 20;
+const C_E_DRY_LO = 21;
+const C_E_WET_HI = 22;
+const C_E_DRY_HI = 23;
+/** Directo: ventana de las cabezas y razón de tono. */
+const C_D_WIN = 24;
+const C_D_RATIO = 25;
+/** Centro del próximo grano de síntesis. */
+const C_S_NEXT = 26;
+const C_COUNT = 27;
+
 function nextPow2(n: number): number {
   let p = 1;
   while (p < n) p <<= 1;
@@ -269,15 +313,12 @@ export class AutotuneUnit implements EffectUnit {
   private readonly mCorr = new Float64Array(MARKS);
   private readonly mVoiced = new Uint8Array(MARKS);
   private markCount = 0;
-  private nextMark = 0;
   private chain = false;
-  private voicedFrom = 0;
   /** Marcas colocadas en el tren actual (la primera no tiene a quién engancharse). */
   private chainMarks = 0;
 
   // Síntesis
   private synth = false;
-  private sNext = 0;
   private selK = 0;
   private readonly gS = new Float64Array(GRAINS);
   private readonly gT = new Float64Array(GRAINS);
@@ -293,13 +334,6 @@ export class AutotuneUnit implements EffectUnit {
    */
   private readonly xfBox = new Float64Array(1);
   private readonly xfStep: number = 0;
-  // Nivelador de Formantes, en dos bandas: energía de lo procesado y de lo seco.
-  private eWetLo = 0;
-  /** 0 → 1 en los primeros AGC_SEC de voz procesada (ver `process`). */
-  private agcWarm = 0;
-  private eDryLo = 0;
-  private eWetHi = 0;
-  private eDryHi = 0;
   /** Paso-altos (Butterworth de 2.º orden) que separan las bandas; la baja es el resto. */
   private readonly hpWetL = new Biquad();
   private readonly hpWetR = new Biquad();
@@ -315,59 +349,47 @@ export class AutotuneUnit implements EffectUnit {
    * máquina de `processDirect` (perfilador de heap, `alloc-dsp-heap-v1`).
    */
   private readonly dHead = Float64Array.of(0.5, 0, 0);
-  private dWin = 1;
-  private dRatio = 1;
   private readonly dMinWin: number = 0;
   private readonly dFloorWin: number = 0;
   private readonly dMaxDelay: number = 0;
 
+  /**
+   * Estado de control en doubles, con índices `C_*` (ver su lista arriba del
+   * archivo). En un `Float64Array` y no en campos, por lo mismo que `dHead`:
+   * en esta clase V8 guardaba esos campos sin representación de double, y
+   * cada escritura en una detección (~200 por segundo) era un HeapNumber
+   * nuevo — 50-80 KB/s entre `onDetect`, `pickNote`, `startChain`…
+   * (`alloc-dsp-heap-v1`).
+   */
+  private readonly ctl = new Float64Array(C_COUNT);
+
   // Control
   private readonly holdSamples: number = 0;
   private holdLeft = 0;
-  private curP = 0;
-  private curCorr = 0;
   private curVoiced = false;
   /** Detecciones seguidas sin voz y sin ser «voz débil». */
   private strongGap = 0;
-  private lastRms = 0;
   private heldNote = -1;
-  private center = 0;
   private centerInit = false;
   /** Detecciones seguidas con la entrada lejos del centro. */
   private arrivedCount = 0;
-  /** Tiempo acumulado (muestras) con otra nota más cerca del tono suavizado. */
-  private nearerAcc = 0;
   /** La última nota que se dejó (volver a ella por la vía lenta pide NOTE_BACK). */
   private lastLeft = -1;
   private readonly boxBuf = new Float64Array(BOX_MAX);
   private boxLen = 1;
   private boxPos = 0;
   private boxFill = 0;
-  private boxSum = 0;
-  // Vueltas del tono: dirección, extremos y las dos últimas (instante, amplitud).
+  /** Vueltas del tono: dirección (los extremos y las dos últimas, en `ctl`). */
   private turnDir = 0;
-  private extHi = -Infinity;
-  private extLo = Infinity;
-  private turnT0 = -Infinity;
-  private turnT1 = -Infinity;
-  private turnA0 = 0;
-  private turnA1 = 0;
   private readonly avgBuf = new Float64Array(NOTE_AVG);
   private avgPos = 0;
   private avgFill = 0;
-  /** Inicio de frase: muestras que quedan para elegir nota, y estabilidad. */
-  private onsetLeft = 0;
   /** Detecciones vistas en el ataque y sus tonos (anillo de ONSET_SPAN + 1). */
   private stableCount = 0;
   private stillSteps = 0;
   private readonly onsetHist = new Float64Array(ONSET_SPAN + 1);
-  /** Muestras que quedan del asentamiento tras un cambio de nota. */
-  private settleLeft = 0;
   private settleCoef = 0;
   private sinceNote = 0;
-  private ctrlA = 0;
-  private ctrlB = 0;
-  private vibPhase = 0;
   private centerCoef = 0;
 
   // Parámetros
@@ -422,6 +444,13 @@ export class AutotuneUnit implements EffectUnit {
     this.dFloorWin = DIRECT_FLOOR_WINDOW_SEC * sr;
     this.dMaxDelay = ring - 8;
     this.holdSamples = Math.round(HOLD_SEC * sr);
+    // Los que no arrancan en 0 (los de las vueltas los pone también `resetControl`).
+    this.ctl[C_EXT_HI] = -Infinity;
+    this.ctl[C_EXT_LO] = Infinity;
+    this.ctl[C_TURN_T0] = -Infinity;
+    this.ctl[C_TURN_T1] = -Infinity;
+    this.ctl[C_D_WIN] = 1;
+    this.ctl[C_D_RATIO] = 1;
     this.setParams({});
   }
 
@@ -523,11 +552,11 @@ export class AutotuneUnit implements EffectUnit {
     this.selK = 0;
     this.gCount = 0;
     this.xfBox[0] = 0;
-    this.eWetLo = 0;
-    this.agcWarm = 0;
-    this.eDryLo = 0;
-    this.eWetHi = 0;
-    this.eDryHi = 0;
+    this.ctl[C_E_WET_LO] = 0;
+    this.ctl[C_AGC_WARM] = 0;
+    this.ctl[C_E_DRY_LO] = 0;
+    this.ctl[C_E_WET_HI] = 0;
+    this.ctl[C_E_DRY_HI] = 0;
     this.hpWetL.reset();
     this.hpWetR.reset();
     this.hpDry.reset();
@@ -536,7 +565,7 @@ export class AutotuneUnit implements EffectUnit {
     this.dHead[1] = this.lat;
     this.dHead[2] = this.lat;
     this.dHead[0] = 0.5;
-    this.dRatio = 1;
+    this.ctl[C_D_RATIO] = 1;
     this.resetControl();
   }
 
@@ -544,34 +573,39 @@ export class AutotuneUnit implements EffectUnit {
     this.heldNote = -1;
     this.centerInit = false;
     this.arrivedCount = 0;
-    this.nearerAcc = 0;
+    this.ctl[C_NEARER_ACC] = 0;
     this.lastLeft = -1;
     this.boxPos = 0;
     this.boxFill = 0;
-    this.boxSum = 0;
+    this.ctl[C_BOX_SUM] = 0;
     this.avgFill = 0;
     this.avgPos = 0;
     this.turnDir = 0;
-    this.extHi = -Infinity;
-    this.extLo = Infinity;
-    this.turnT0 = -Infinity;
-    this.turnT1 = -Infinity;
-    this.turnA0 = 0;
-    this.turnA1 = 0;
-    this.onsetLeft = 0;
+    this.ctl[C_EXT_HI] = -Infinity;
+    this.ctl[C_EXT_LO] = Infinity;
+    this.ctl[C_TURN_T0] = -Infinity;
+    this.ctl[C_TURN_T1] = -Infinity;
+    this.ctl[C_TURN_A0] = 0;
+    this.ctl[C_TURN_A1] = 0;
+    this.ctl[C_ONSET_LEFT] = 0;
     this.stableCount = 0;
-    this.settleLeft = 0;
-    this.ctrlA = 0;
-    this.ctrlB = 0;
-    this.curCorr = this.transpose;
+    this.ctl[C_SETTLE_LEFT] = 0;
+    this.ctl[C_CTRL_A] = 0;
+    this.ctl[C_CTRL_B] = 0;
+    this.ctl[C_CUR_CORR] = this.transpose;
     this.sinceNote = 0;
   }
 
-  private recordTurn(n: number, amp: number): void {
-    this.turnT1 = this.turnT0;
-    this.turnA1 = this.turnA0;
-    this.turnT0 = n;
-    this.turnA0 = amp;
+  /**
+   * Una vuelta del tono en el instante `n`, con la amplitud de los extremos de
+   * ahora. La amplitud se lee aquí y no llega de argumento: un double que
+   * cruza una llamada sin inlinear sale empaquetado.
+   */
+  private recordTurn(n: number): void {
+    this.ctl[C_TURN_T1] = this.ctl[C_TURN_T0]!;
+    this.ctl[C_TURN_A1] = this.ctl[C_TURN_A0]!;
+    this.ctl[C_TURN_T0] = n;
+    this.ctl[C_TURN_A0] = this.ctl[C_EXT_HI]! - this.ctl[C_EXT_LO]!;
   }
 
   /** ¿Es `note` una nota a la que se puede afinar ahora (MIDI o escala)? */
@@ -584,8 +618,16 @@ export class AutotuneUnit implements EffectUnit {
     return this.activeMask[(((note - this.root) % 12) + 12) % 12] === 1;
   }
 
-  /** La nota permitida más cercana a `midi`; la que ya suena gana si está a menos de `hyst` de diferencia. */
-  private pickNote(midi: number, hyst: number): number {
+  /**
+   * La nota permitida más cercana a `midi`; la que ya suena gana si está a
+   * menos de `hyst` de diferencia. Los dos llegan por `PICK_IO` ([midi, hyst]),
+   * no de argumento: era la mayor parte de la basura por detección (dos
+   * doubles empaquetados por llamada, hasta cuatro llamadas por detección).
+   * La nota que devuelve es un entero: no se empaqueta.
+   */
+  private pickNote(): number {
+    const midi = PICK_IO[0]!;
+    const hyst = PICK_IO[1]!;
     if (this.midiMode && this.targetCount > 0) {
       let best = -1;
       let bestDist = Infinity;
@@ -603,12 +645,21 @@ export class AutotuneUnit implements EffectUnit {
       }
       return best;
     }
-    let best = Math.round(midi);
+    // Sin tono no hay nota: es lo que daba siempre (`Math.round(NaN)`, sin
+    // vueltas en el bucle), dicho antes de pasar a enteros.
+    if (Number.isNaN(midi)) return NaN;
+    // `| 0`: notas MIDI, enteros pequeños. Con `best` y `k` en doubles, la
+    // nota de vuelta y cada `k` del bucle salían empaquetados (mismos
+    // valores: la nota elegida es la misma).
+    let best = Math.round(midi) | 0;
     let bestDist = Infinity;
-    const lo = Math.floor(midi) - 7;
-    const hi = Math.ceil(midi) + 7;
+    const lo = (Math.floor(midi) - 7) | 0;
+    const hi = (Math.ceil(midi) + 7) | 0;
+    const root = this.root;
+    const mask = this.activeMask;
     for (let k = lo; k <= hi; k++) {
-      if (!this.inMask(k)) continue;
+      // = `inMask(k)`, escrito aquí.
+      if (mask[(((k - root) % 12) + 12) % 12] !== 1) continue;
       const d = Math.abs(k - midi);
       if (d < bestDist) {
         bestDist = d;
@@ -620,11 +671,16 @@ export class AutotuneUnit implements EffectUnit {
     return best;
   }
 
-  private pushPoint(a: number, b: number, c: number, v: number): void {
+  /**
+   * Un punto del historial: los tres tonos llegan en `PT_IO` y `v` (0|1) de
+   * argumento. Por `PT_IO` y no de argumentos: tres doubles por detección que
+   * salían empaquetados en la llamada (ver `PICK_IO`).
+   */
+  private pushPoint(v: number): void {
     const at = (this.ptsHead % POINTS) * 4;
-    this.pts[at] = a;
-    this.pts[at + 1] = b;
-    this.pts[at + 2] = c;
+    this.pts[at] = PT_IO[0]!;
+    this.pts[at + 1] = PT_IO[1]!;
+    this.pts[at + 2] = PT_IO[2]!;
     this.pts[at + 3] = v;
     this.ptsHead++;
     if (this.ptsHead >= 0x40000000) {
@@ -644,8 +700,8 @@ export class AutotuneUnit implements EffectUnit {
   private onDetect(n: number): void {
     const det = this.det;
     const hop = det.hopSamples;
-    const prevRms = this.lastRms;
-    this.lastRms = det.rms;
+    const prevRms = this.ctl[C_LAST_RMS]!;
+    this.ctl[C_LAST_RMS] = det.rms;
     if (!det.voiced) {
       if (this.chain) {
         // Un hueco de «voz débil» dentro de la vocal se sostiene CORREGIDO:
@@ -667,7 +723,10 @@ export class AutotuneUnit implements EffectUnit {
           this.resetControl();
         }
       }
-      this.pushPoint(NaN, NaN, NaN, 0);
+      PT_IO[0] = NaN;
+      PT_IO[1] = NaN;
+      PT_IO[2] = NaN;
+      this.pushPoint(0);
       return;
     }
     this.holdLeft = this.holdSamples;
@@ -682,14 +741,14 @@ export class AutotuneUnit implements EffectUnit {
     let slowSwitch = -1;
     if (!this.centerInit) {
       // Inicio de frase (tras silencio, o tras un hueco sin voz de verdad).
-      this.center = inM;
+      this.ctl[C_CENTER] = inM;
       this.centerInit = true;
-      this.onsetLeft = ONSET_SEC * sr;
+      this.ctl[C_ONSET_LEFT] = ONSET_SEC * sr;
       this.stableCount = 0;
       this.stillSteps = 0;
     }
-    if (this.onsetLeft > 0) {
-      this.onsetLeft -= hop;
+    if (this.ctl[C_ONSET_LEFT]! > 0) {
+      this.ctl[C_ONSET_LEFT]! -= hop;
       this.onsetHist[this.stableCount % (ONSET_SPAN + 1)] = inM;
       this.stableCount++;
       const seen = this.stableCount > ONSET_SPAN;
@@ -697,11 +756,11 @@ export class AutotuneUnit implements EffectUnit {
       const prev = this.onsetHist[(this.stableCount - 2 + 10 * (ONSET_SPAN + 1)) % (ONSET_SPAN + 1)]!;
       this.stillSteps = this.stableCount > 1 && Math.abs(inM - prev) < ONSET_STILL_ST ? this.stillSteps + 1 : 0;
       const still = this.stillSteps >= ONSET_STILL_STEPS || (seen && Math.abs(inM - old) < ONSET_STABLE_ST);
-      if (!still && this.onsetLeft > 0) {
+      if (!still && this.ctl[C_ONSET_LEFT]! > 0) {
         gliding = true;
-        this.center = inM;
+        this.ctl[C_CENTER] = inM;
       } else {
-        this.onsetLeft = 0;
+        this.ctl[C_ONSET_LEFT] = 0;
         fresh = true;
       }
     }
@@ -715,34 +774,36 @@ export class AutotuneUnit implements EffectUnit {
       for (let k = 0; k < this.avgFill; k++) mAvg += this.avgBuf[k]!;
       mAvg /= this.avgFill;
       // Media de un ciclo de vibrato (suma móvil sobre un anillo preasignado).
-      if (this.boxFill === this.boxLen) this.boxSum -= this.boxBuf[this.boxPos]!;
+      if (this.boxFill === this.boxLen) this.ctl[C_BOX_SUM]! -= this.boxBuf[this.boxPos]!;
       else this.boxFill++;
       this.boxBuf[this.boxPos] = mAvg;
-      this.boxSum += mAvg;
+      this.ctl[C_BOX_SUM]! += mAvg;
       this.boxPos = (this.boxPos + 1) % this.boxLen;
       // Vueltas del tono (para saber si hay vibrato).
       if (this.turnDir >= 0) {
-        if (mAvg > this.extHi) this.extHi = mAvg;
-        else if (this.extHi - mAvg > VIB_TURN_ST) {
-          this.recordTurn(n, this.extHi - this.extLo);
+        if (mAvg > this.ctl[C_EXT_HI]!) this.ctl[C_EXT_HI] = mAvg;
+        else if (this.ctl[C_EXT_HI]! - mAvg > VIB_TURN_ST) {
+          this.recordTurn(n);
           this.turnDir = -1;
-          this.extLo = mAvg;
+          this.ctl[C_EXT_LO] = mAvg;
         }
-      } else if (mAvg < this.extLo) {
-        this.extLo = mAvg;
-      } else if (mAvg - this.extLo > VIB_TURN_ST) {
-        this.recordTurn(n, this.extHi - this.extLo);
+      } else if (mAvg < this.ctl[C_EXT_LO]!) {
+        this.ctl[C_EXT_LO] = mAvg;
+      } else if (mAvg - this.ctl[C_EXT_LO]! > VIB_TURN_ST) {
+        this.recordTurn(n);
         this.turnDir = 1;
-        this.extHi = mAvg;
+        this.ctl[C_EXT_HI] = mAvg;
       }
       const vib =
-        n - this.turnT1 <= VIB_SEEN_SEC * sr &&
-        this.turnT0 - this.turnT1 <= VIB_HALF_SEC * sr &&
-        this.turnA1 >= VIB_SEEN_ST &&
-        this.turnA0 >= VIB_SEEN_ST;
+        n - this.ctl[C_TURN_T1]! <= VIB_SEEN_SEC * sr &&
+        this.ctl[C_TURN_T0]! - this.ctl[C_TURN_T1]! <= VIB_HALF_SEC * sr &&
+        this.ctl[C_TURN_A1]! >= VIB_SEEN_ST &&
+        this.ctl[C_TURN_A0]! >= VIB_SEEN_ST;
       const arrivedSec = vib ? NOTE_ARRIVED_VIB_SEC : NOTE_ARRIVED_SEC;
       if (!fresh && held >= 0 && this.allowed(held)) {
-        const cand = this.pickNote(mAvg, 0);
+        PICK_IO[0] = mAvg;
+        PICK_IO[1] = 0;
+        const cand = this.pickNote();
         const jump = Math.abs(mAvg - held) > NOTE_JUMP_NOW && Math.abs(mAvg - cand) <= NOTE_JUMP_NEAR;
         if (cand !== held) {
           const dIn = Math.abs(mAvg - cand);
@@ -751,21 +812,26 @@ export class AutotuneUnit implements EffectUnit {
         } else {
           this.arrivedCount = 0;
         }
-        const sp = vib ? this.boxSum / this.boxFill : mAvg;
-        const sCand = vib ? this.pickNote(sp, 0) : cand;
+        const sp = vib ? this.ctl[C_BOX_SUM]! / this.boxFill : mAvg;
+        let sCand = cand;
+        if (vib) {
+          PICK_IO[0] = sp;
+          PICK_IO[1] = 0;
+          sCand = this.pickNote();
+        }
         const margin = sCand === this.lastLeft ? NOTE_BACK : NOTE_NEARER;
         if (
           this.sinceNote >= NOTE_NEARER_HOLD_SEC * sr &&
           sCand !== held &&
           Math.abs(sp - held) - Math.abs(sp - sCand) >= margin
         ) {
-          this.nearerAcc += hop;
+          this.ctl[C_NEARER_ACC]! += hop;
         } else {
-          this.nearerAcc = this.nearerAcc > 0.5 * hop ? this.nearerAcc - 0.5 * hop : 0;
+          this.ctl[C_NEARER_ACC] = this.ctl[C_NEARER_ACC]! > 0.5 * hop ? this.ctl[C_NEARER_ACC]! - 0.5 * hop : 0;
         }
         if (jump || this.arrivedCount * hop >= arrivedSec * sr) {
           fresh = true;
-        } else if (this.nearerAcc >= NOTE_NEARER_SEC * sr) {
+        } else if (this.ctl[C_NEARER_ACC]! >= NOTE_NEARER_SEC * sr) {
           fresh = true;
           slowSwitch = sCand;
         }
@@ -776,31 +842,38 @@ export class AutotuneUnit implements EffectUnit {
         // Cambio por la vía lenta: sin asentamiento (con el centro rápido, la
         // cresta del vibrato la devolvía a la anterior).
         this.lastLeft = held;
-        this.center = mAvg;
+        this.ctl[C_CENTER] = mAvg;
         this.arrivedCount = 0;
-        this.nearerAcc = 0;
-        this.settleLeft = 0;
+        this.ctl[C_NEARER_ACC] = 0;
+        this.ctl[C_SETTLE_LEFT] = 0;
       } else if (fresh) {
         if (held >= 0) this.lastLeft = held;
-        this.center = inM;
+        this.ctl[C_CENTER] = inM;
         this.avgFill = 1;
         this.avgPos = 1;
         this.avgBuf[0] = inM;
         this.arrivedCount = 0;
-        this.nearerAcc = 0;
-        this.settleLeft = SETTLE_SEC * sr;
+        this.ctl[C_NEARER_ACC] = 0;
+        this.ctl[C_SETTLE_LEFT] = SETTLE_SEC * sr;
       } else {
-        const settling = this.settleLeft > 0;
-        this.settleLeft -= hop;
-        this.center += (inM - this.center) * (settling ? this.settleCoef : this.centerCoef);
+        const settling = this.ctl[C_SETTLE_LEFT]! > 0;
+        this.ctl[C_SETTLE_LEFT]! -= hop;
+        this.ctl[C_CENTER]! += (inM - this.ctl[C_CENTER]!) * (settling ? this.settleCoef : this.centerCoef);
       }
     }
-    const center = this.center;
+    const center = this.ctl[C_CENTER]!;
     let note: number;
     if (gliding) note = -1;
     else if (slowSwitch >= 0) note = slowSwitch;
-    else if (fresh) note = this.pickNote(inM, 0);
-    else if (this.settleLeft > 0) note = this.pickNote(center, SETTLE_HYSTERESIS);
+    else if (fresh) {
+      PICK_IO[0] = inM;
+      PICK_IO[1] = 0;
+      note = this.pickNote();
+    } else if (this.ctl[C_SETTLE_LEFT]! > 0) {
+      PICK_IO[0] = center;
+      PICK_IO[1] = SETTLE_HYSTERESIS;
+      note = this.pickNote();
+    }
     else note = this.heldNote;
     const changed = note !== this.heldNote;
     this.heldNote = note;
@@ -825,40 +898,37 @@ export class AutotuneUnit implements EffectUnit {
     const coef = tauMs <= 0 ? 1 : 1 - Math.exp(-hop / ((tauMs * sr) / 1000));
     const dA = eff - inM;
     const dB = center - inM;
-    this.ctrlA += (dA - this.ctrlA) * coef;
-    this.ctrlB += (dB - this.ctrlB) * coef;
-    let corr = this.amount * (this.ctrlA + (1 - this.vibKeep) * (dB - this.ctrlB)) + this.transpose;
+    this.ctl[C_CTRL_A]! += (dA - this.ctl[C_CTRL_A]!) * coef;
+    this.ctl[C_CTRL_B]! += (dB - this.ctl[C_CTRL_B]!) * coef;
+    let corr = this.amount * (this.ctl[C_CTRL_A]! + (1 - this.vibKeep) * (dB - this.ctl[C_CTRL_B]!)) + this.transpose;
 
     // Vibrato añadido, que entra después de cada cambio de nota.
     if (this.vibDepth > 0) {
-      this.vibPhase += (2 * Math.PI * this.vibRate * hop) / sr;
-      if (this.vibPhase > 2 * Math.PI) this.vibPhase -= 2 * Math.PI;
+      this.ctl[C_VIB_PHASE]! += (2 * Math.PI * this.vibRate * hop) / sr;
+      if (this.ctl[C_VIB_PHASE]! > 2 * Math.PI) this.ctl[C_VIB_PHASE]! -= 2 * Math.PI;
       const ramp = Math.min(1, this.sinceNote / (VIB_RAMP_SEC * sr));
-      corr += this.vibDepth * ramp * Math.sin(this.vibPhase);
+      corr += this.vibDepth * ramp * Math.sin(this.ctl[C_VIB_PHASE]!);
     }
-    this.curCorr = corr;
-    this.curP = period;
+    this.ctl[C_CUR_CORR] = corr;
+    this.ctl[C_CUR_P] = period;
     this.curVoiced = true;
-    if (this.mode === 1) this.directWindow(period, corr);
-    this.pushPoint(inM, eff + this.transpose, inM + corr, 1);
+    // `directWindow` y `startChain` leen el periodo y la corrección de `ctl`,
+    // recién escritos: de argumento, salían empaquetados (ver `PICK_IO`).
+    if (this.mode === 1) this.directWindow();
+    PT_IO[0] = inM;
+    PT_IO[1] = eff + this.transpose;
+    PT_IO[2] = inM + corr;
+    this.pushPoint(1);
 
-    if (!this.chain) this.startChain(n, period);
+    if (!this.chain) this.startChain(n);
   }
 
   /** Empieza un tren de marcas: ancla en el pico de la onda y relleno hacia atrás. */
-  private startChain(n: number, period: number): void {
+  private startChain(n: number): void {
+    const period = this.ctl[C_CUR_P]!;
     const hi = Math.floor(n);
     const lo = Math.ceil(hi - period);
-    const mask = this.mask;
-    let anchor = hi;
-    let peak = -1;
-    for (let t = lo; t <= hi; t++) {
-      const v = Math.abs(this.bufL[t & mask]! + this.bufR[t & mask]!);
-      if (v > peak) {
-        peak = v;
-        anchor = t;
-      }
-    }
+    const anchor = peakAnchor(this.bufL, this.bufR, lo, hi, this.mask);
     let low = n - this.lat - period;
     if (this.markCount > 0) {
       const last = (this.markCount - 1) & MARK_MASK;
@@ -866,17 +936,17 @@ export class AutotuneUnit implements EffectUnit {
       if (after > low) low = after;
     }
     const k = anchor > low ? Math.floor((anchor - low) / period) : 0;
-    this.nextMark = anchor - k * period;
+    this.ctl[C_NEXT_MARK] = anchor - k * period;
     // El detector ve una ventana de ~2·Pmax: antes de eso, la voz aún no estaba.
-    this.voicedFrom = n - 2 * this.pMax;
+    this.ctl[C_VOICED_FROM] = n - 2 * this.pMax;
     this.chain = true;
     // Frase nueva: el nivelador empieza de 1 y no arrastra la ganancia de la
     // anterior (con otra nota y otra vocal, daba +6 dB durante 300 ms).
-    this.agcWarm = 0;
-    this.eWetLo = 0;
-    this.eDryLo = 0;
-    this.eWetHi = 0;
-    this.eDryHi = 0;
+    this.ctl[C_AGC_WARM] = 0;
+    this.ctl[C_E_WET_LO] = 0;
+    this.ctl[C_E_DRY_LO] = 0;
+    this.ctl[C_E_WET_HI] = 0;
+    this.ctl[C_E_DRY_HI] = 0;
     this.chainMarks = 0;
   }
 
@@ -902,16 +972,24 @@ export class AutotuneUnit implements EffectUnit {
 
       // ── Marcas de análisis ──
       if (this.chain) {
-        while (this.nextMark + this.lockReach(this.curP) <= now) {
+        // Cuánto puede correrse una marca al engancharse a la onda, escrito
+        // aquí; y `lockMark` lee el periodo y la candidata de `ctl`. Con
+        // doubles de argumento y de vuelta (aquí, en cada muestra) salían
+        // empaquetados cuando el JIT no inlineaba.
+        while (this.ctl[C_NEXT_MARK]! + Math.max(2, Math.ceil(0.04 * this.ctl[C_CUR_P]!)) <= now) {
           const k = this.markCount & MARK_MASK;
-          const pos = this.chainMarks > 0 ? this.lockMark(this.nextMark, this.curP) : this.nextMark;
+          let pos = this.ctl[C_NEXT_MARK]!;
+          if (this.chainMarks > 0) {
+            this.lockMark();
+            pos = AT_G[0]!;
+          }
           this.mPos[k] = pos;
-          this.mP[k] = this.curP;
-          this.mCorr[k] = this.curCorr;
-          this.mVoiced[k] = this.curVoiced && pos >= this.voicedFrom ? 1 : 0;
+          this.mP[k] = this.ctl[C_CUR_P]!;
+          this.mCorr[k] = this.ctl[C_CUR_CORR]!;
+          this.mVoiced[k] = this.curVoiced && pos >= this.ctl[C_VOICED_FROM]! ? 1 : 0;
           this.markCount++;
           this.chainMarks++;
-          this.nextMark = pos + this.curP;
+          this.ctl[C_NEXT_MARK] = pos + this.ctl[C_CUR_P]!;
         }
       }
 
@@ -953,8 +1031,14 @@ export class AutotuneUnit implements EffectUnit {
           const pos = this.gT[g]! + m * this.gFr[g]!;
           const ip = Math.floor(pos);
           const f = pos - ip;
-          wetL += wg * hermite(bufL, ip, f, mask);
-          wetR += wg * hermite(bufR, ip, f, mask);
+          // Por `AT_H`, como el Directo: con `hermite(…, f, …)` la fracción
+          // y la lectura salían empaquetadas cuando el JIT no la inlineaba
+          // (648 KB/s medidos con historia mezclada). Mismas cuentas.
+          AT_H[0] = f;
+          hermiteInto(bufL, ip, mask, 0, 2);
+          hermiteInto(bufR, ip, mask, 0, 3);
+          wetL += wg * AT_H[2]!;
+          wetR += wg * AT_H[3]!;
         }
         g++;
       }
@@ -998,12 +1082,12 @@ export class AutotuneUnit implements EffectUnit {
         const wHi = hiL + hiR;
         const dLo = dryL + dryR - dHi;
         const c = this.agcCoef;
-        this.eWetLo += (wLo * wLo - this.eWetLo) * c;
-        this.eDryLo += (dLo * dLo - this.eDryLo) * c;
-        this.eWetHi += (wHi * wHi - this.eWetHi) * c;
-        this.eDryHi += (dHi * dHi - this.eDryHi) * c;
-        let gLo = Math.sqrt((this.eDryLo + 1e-12) / (this.eWetLo + 1e-12));
-        let gHi = Math.sqrt((this.eDryHi + 1e-12) / (this.eWetHi + 1e-12));
+        this.ctl[C_E_WET_LO]! += (wLo * wLo - this.ctl[C_E_WET_LO]!) * c;
+        this.ctl[C_E_DRY_LO]! += (dLo * dLo - this.ctl[C_E_DRY_LO]!) * c;
+        this.ctl[C_E_WET_HI]! += (wHi * wHi - this.ctl[C_E_WET_HI]!) * c;
+        this.ctl[C_E_DRY_HI]! += (dHi * dHi - this.ctl[C_E_DRY_HI]!) * c;
+        let gLo = Math.sqrt((this.ctl[C_E_DRY_LO]! + 1e-12) / (this.ctl[C_E_WET_LO]! + 1e-12));
+        let gHi = Math.sqrt((this.ctl[C_E_DRY_HI]! + 1e-12) / (this.ctl[C_E_WET_HI]! + 1e-12));
         // ±12 dB: al subir una octava una vocal de formantes graves (una «u»)
         // conservando las formantes, el fundamental cae donde la envolvente es
         // pobre y lo procesado queda ~12 dB por debajo en la banda baja; con
@@ -1013,9 +1097,9 @@ export class AutotuneUnit implements EffectUnit {
         // En frío las dos energías parten de 0 y su cociente no dice nada
         // (al primer ataque daba ×2 y un frente más brusco que el de la voz):
         // la ganancia entra en los primeros 80 ms de voz procesada.
-        if (this.agcWarm < 1) {
-          this.agcWarm += c;
-          const k = this.agcWarm > 1 ? 1 : this.agcWarm;
+        if (this.ctl[C_AGC_WARM]! < 1) {
+          this.ctl[C_AGC_WARM]! += c;
+          const k = this.ctl[C_AGC_WARM]! > 1 ? 1 : this.ctl[C_AGC_WARM]!;
           gLo = 1 + (gLo - 1) * k;
           gHi = 1 + (gHi - 1) * k;
         }
@@ -1035,16 +1119,11 @@ export class AutotuneUnit implements EffectUnit {
       if (this.mPos[k & MARK_MASK]! + this.lat >= now) {
         this.synth = true;
         this.selK = k;
-        this.sNext = this.mPos[k & MARK_MASK]! + this.lat;
+        this.ctl[C_S_NEXT] = this.mPos[k & MARK_MASK]! + this.lat;
         return;
       }
     }
     this.selK = this.markCount;
-  }
-
-  /** Cuánto puede correrse una marca al engancharse a la onda. */
-  private lockReach(period: number): number {
-    return Math.max(2, Math.ceil(0.04 * period));
   }
 
   /**
@@ -1058,10 +1137,16 @@ export class AutotuneUnit implements EffectUnit {
    * un vibrato la distancia entre marcas no es el periodo de verdad, los granos
    * consecutivos no están en fase y el corrector duro dejaba 6,4 cents de
    * temblor (1,4 con las marcas medio periodo atrás, a costa de latencia).
+   *
+   * La candidata y el periodo salen de `ctl` (`C_NEXT_MARK`, `C_CUR_P`) y la
+   * posición enganchada queda en `AT_G[0]`: ver `PICK_IO`.
    */
-  private lockMark(cand: number, period: number): number {
+  private lockMark(): void {
+    const cand = this.ctl[C_NEXT_MARK]!;
+    const period = this.ctl[C_CUR_P]!;
     const prev = this.mPos[(this.markCount - 1) & MARK_MASK]!;
-    const reach = this.lockReach(period);
+    // Cuánto puede correrse la marca (el mismo alcance que mira `process`).
+    const reach = Math.max(2, Math.ceil(0.04 * period));
     const mask = this.mask;
     const bufL = this.bufL;
     const bufR = this.bufR;
@@ -1100,22 +1185,24 @@ export class AutotuneUnit implements EffectUnit {
     }
     // El periodo de verdad respecto a la marca anterior (entera) más la fracción
     // que la anterior ya tenía: así el tren no acumula el redondeo.
-    return base + best + frac + (prev - pr);
+    AT_G[0] = base + best + frac + (prev - pr);
   }
 
   /**
    * Medio grano de la marca k: dos periodos re-muestreados por `fr`, sin pasar
    * de lo que cabe en la latencia (formante abajo en el tono más grave).
    */
-  private halfGrain(k: number, fr: number): number {
-    const h = this.mP[k & MARK_MASK]! / fr;
+  /**
+   * El re-muestreo `fr` del grano de la marca k en `AT_G[0]` y su medio grano
+   * en `AT_G[1]`. Por `AT_G` y no devueltos: ver `PICK_IO`.
+   */
+  private grainInto(k: number): void {
+    const kk = k & MARK_MASK;
+    const fr = this.preserve ? this.formantF : this.formantF * Math.pow(2, this.mCorr[kk]! / 12);
+    const h = this.mP[kk]! / fr;
     const cap = this.lat - 3;
-    return h > cap ? cap : h;
-  }
-
-  private grainFr(k: number): number {
-    if (this.preserve) return this.formantF;
-    return this.formantF * Math.pow(2, this.mCorr[k & MARK_MASK]! / 12);
+    AT_G[0] = fr;
+    AT_G[1] = h > cap ? cap : h;
   }
 
   /**
@@ -1127,9 +1214,10 @@ export class AutotuneUnit implements EffectUnit {
   private usable(k: number, now: number): boolean {
     const pos = this.mPos[k & MARK_MASK]!;
     if (pos > now - 3) return false;
-    const h = this.halfGrain(k, this.grainFr(k));
+    this.grainInto(k);
+    const h = AT_G[1]!;
     const reach = Math.max(h, this.mP[k & MARK_MASK]! - h);
-    return pos <= this.sNext - reach - 3;
+    return pos <= this.ctl[C_S_NEXT]! - reach - 3;
   }
 
   /**
@@ -1140,7 +1228,7 @@ export class AutotuneUnit implements EffectUnit {
   private spawn(now: number): void {
     const lat = this.lat;
     for (let guard = 0; guard < GRAINS; guard++) {
-      const target = this.sNext - lat;
+      const target = this.ctl[C_S_NEXT]! - lat;
       let k = this.selK;
       if (k < this.markCount - MARKS) k = this.markCount - MARKS;
       while (
@@ -1158,7 +1246,7 @@ export class AutotuneUnit implements EffectUnit {
         // Hueco entre dos trenes de marcas.
         if (k + 1 < this.markCount && this.mPos[(k + 1) & MARK_MASK]! > target) {
           this.selK = k + 1;
-          this.sNext = this.mPos[(k + 1) & MARK_MASK]! + lat;
+          this.ctl[C_S_NEXT] = this.mPos[(k + 1) & MARK_MASK]! + lat;
           continue;
         }
         if (!this.chain) {
@@ -1171,12 +1259,13 @@ export class AutotuneUnit implements EffectUnit {
       const ratio = Math.pow(2, corr / 12);
       let pOut = period / ratio;
       if (pOut < 2) pOut = 2;
-      const fr = this.grainFr(k);
-      const h = this.halfGrain(k, fr);
-      if (now < this.sNext - h) return;
+      this.grainInto(k);
+      const fr = AT_G[0]!;
+      const h = AT_G[1]!;
+      if (now < this.ctl[C_S_NEXT]! - h) return;
       if (this.gCount < GRAINS) {
         const g = this.gCount++;
-        this.gS[g] = this.sNext;
+        this.gS[g] = this.ctl[C_S_NEXT]!;
         this.gT[g] = pos;
         this.gH[g] = h;
         this.gFr[g] = fr;
@@ -1195,7 +1284,7 @@ export class AutotuneUnit implements EffectUnit {
         // procesado (que no están en fase) temblaba 71 c (crítico, ronda 2).
         this.gV[g] = this.neutral ? 0 : this.mVoiced[kk]!;
       }
-      this.sNext += pOut;
+      this.ctl[C_S_NEXT]! += pOut;
     }
   }
 
@@ -1207,9 +1296,11 @@ export class AutotuneUnit implements EffectUnit {
    * largo de su vida (|1 − ratio|·ventana) no quepa alrededor del retardo fijo;
    * entonces se acorta, nunca por debajo de 4 ms.
    */
-  private directWindow(period: number, corr: number): void {
+  private directWindow(): void {
+    const period = this.ctl[C_CUR_P]!;
+    const corr = this.ctl[C_CUR_CORR]!;
     const ratio = Math.pow(2, corr / 12);
-    this.dRatio = ratio;
+    this.ctl[C_D_RATIO] = ratio;
     const two = 2 * period;
     let w = two * Math.max(1, Math.ceil(this.dMinWin / two));
     const step = Math.abs(1 - ratio);
@@ -1217,34 +1308,7 @@ export class AutotuneUnit implements EffectUnit {
       const budget = (2 * (this.lat - DIRECT_MIN_DELAY)) / step;
       if (w > budget) w = Math.max(this.dFloorWin, budget);
     }
-    this.dWin = w;
-  }
-
-  /**
-   * Retardo con el que vuelve a nacer una cabeza (cuando su peso es 0): el que
-   * la deja pasando por `latency` a mitad de su vida, corrido lo justo (medio
-   * periodo como mucho) para quedar a un número ENTERO de periodos de la otra
-   * cabeza —las dos leen la misma fase de la onda y suman sin peine—, y
-   * desplazado periodos enteros hacia atrás si al final de su vida llegara a
-   * leer el futuro.
-   */
-  private directReset(): void {
-    // Entrada y salida por `AT_DR` ([otra cabeza, paso] → [2] = retardo nuevo):
-    // devolver el double hacía que el JIT mantuviera `d1`/`d2` empaquetados en
-    // TODAS las muestras, no solo en las que reinician cabeza.
-    const other = AT_DR[0]!;
-    const step = AT_DR[1]!;
-    const w = this.dWin;
-    let d0 = this.lat - 0.5 * step * w;
-    const period = this.curP > 0 ? this.curP : this.lat;
-    let off = (((other - d0) % period) + period) % period;
-    if (off > 0.5 * period) off -= period;
-    d0 += off;
-    const dMin = step < 0 ? d0 + step * w : d0;
-    if (dMin < DIRECT_MIN_DELAY) d0 += period * Math.ceil((DIRECT_MIN_DELAY - dMin) / period);
-    const dMax = step > 0 ? d0 + step * w : d0;
-    if (dMax > this.dMaxDelay) d0 -= dMax - this.dMaxDelay;
-    AT_DR[2] = d0;
+    this.ctl[C_D_WIN] = w;
   }
 
   private processDirect(l: Float32Array, r: Float32Array, n: number): void {
@@ -1283,22 +1347,43 @@ export class AutotuneUnit implements EffectUnit {
         this.now = now + 1;
         continue;
       }
-      const step = 1 - this.dRatio;
+      const step = 1 - this.ctl[C_D_RATIO]!;
       const prev = head[0]!;
-      let phase = prev + 1 / this.dWin;
+      let phase = prev + 1 / this.ctl[C_D_WIN]!;
       let d1 = head[1]! + step;
       let d2 = head[2]! + step;
+      // Qué cabeza vuelve a nacer (cuando su peso es 0): 1, 2 o ninguna (0).
+      let reborn = 0;
       if (phase >= 1) {
         phase -= 1;
-        AT_DR[0] = d2;
-        AT_DR[1] = step;
-        this.directReset();
-        d1 = AT_DR[2]!;
+        reborn = 1;
       } else if (prev < 0.5 && phase >= 0.5) {
-        AT_DR[0] = d1;
-        AT_DR[1] = step;
-        this.directReset();
-        d2 = AT_DR[2]!;
+        reborn = 2;
+      }
+      if (reborn !== 0) {
+        // Retardo con el que vuelve a nacer: el que la deja pasando por
+        // `latency` a mitad de su vida, corrido lo justo (medio periodo como
+        // mucho) para quedar a un número ENTERO de periodos de la otra cabeza
+        // —las dos leen la misma fase de la onda y suman sin peine—, y
+        // desplazado periodos enteros hacia atrás si al final de su vida
+        // llegara a leer el futuro. Escrito aquí y no en un método: llamado
+        // ~200 veces por segundo, ese método no llegaba nunca a optimizarse y
+        // cada cuenta suya dejaba un HeapNumber (`alloc-dsp-heap-v1`); antes
+        // aún, devolver el double mantenía `d1`/`d2` empaquetados en TODAS las
+        // muestras.
+        const other = reborn === 1 ? d2 : d1;
+        const win = this.ctl[C_D_WIN]!;
+        let d0 = lat - 0.5 * step * win;
+        const period = this.ctl[C_CUR_P]! > 0 ? this.ctl[C_CUR_P]! : lat;
+        let off = (((other - d0) % period) + period) % period;
+        if (off > 0.5 * period) off -= period;
+        d0 += off;
+        const dMin = step < 0 ? d0 + step * win : d0;
+        if (dMin < DIRECT_MIN_DELAY) d0 += period * Math.ceil((DIRECT_MIN_DELAY - dMin) / period);
+        const dMax = step > 0 ? d0 + step * win : d0;
+        if (dMax > maxD) d0 -= dMax - maxD;
+        if (reborn === 1) d1 = d0;
+        else d2 = d0;
       }
       d1 = d1 < DIRECT_MIN_DELAY ? DIRECT_MIN_DELAY : d1 > maxD ? maxD : d1;
       d2 = d2 < DIRECT_MIN_DELAY ? DIRECT_MIN_DELAY : d2 > maxD ? maxD : d2;
@@ -1341,10 +1426,37 @@ function clamp01(x: number): number {
 
 /** Fracciones y lecturas de `hermiteInto` (ver `processDirect`). Un solo hilo. */
 const AT_H = new Float64Array(4);
-/** Entrada/salida de `directReset`. Un solo hilo. */
-const AT_DR = new Float64Array(3);
+/** Entrada de `pickNote` ([midi, hyst]). Un solo hilo. */
+const PICK_IO = new Float64Array(2);
+/** Salida de `grainInto` ([fr, medio grano]). Un solo hilo. */
+const AT_G = new Float64Array(2);
+/** Entrada de `pushPoint` (los tres tonos del punto). Un solo hilo. */
+const PT_IO = new Float64Array(3);
 
-/** `AT_H[outK] = hermite(buf, ip, AT_H[fK], mask)`, sin pasar ni devolver doubles. */
+/**
+ * La muestra de más amplitud (L+R) entre `lo` y `hi`, ambas incluidas: el
+ * ancla de un tren de marcas nuevo (`startChain`). Aparte y pequeña a
+ * propósito: `startChain` corre una vez por frase y no llega a optimizarse, y
+ * sin optimizar cada vuelta de este bucle dejaba sus doubles en HeapNumbers;
+ * una función corta con un bucle sí se optimiza enseguida.
+ */
+function peakAnchor(bufL: Float32Array, bufR: Float32Array, lo: number, hi: number, mask: number): number {
+  let anchor = hi;
+  let peak = -1;
+  for (let t = lo; t <= hi; t++) {
+    const v = Math.abs(bufL[t & mask]! + bufR[t & mask]!);
+    if (v > peak) {
+      peak = v;
+      anchor = t;
+    }
+  }
+  return anchor;
+}
+
+/**
+ * Lectura fraccionaria (Hermite de 4 puntos) en la posición absoluta
+ * `ip + AT_H[fK]`, escrita en `AT_H[outK]`: sin pasar ni devolver doubles.
+ */
 function hermiteInto(buf: Float32Array, ip: number, mask: number, fK: number, outK: number): void {
   const f = AT_H[fK]!;
   const xm1 = buf[(ip - 1) & mask]!;
@@ -1355,16 +1467,4 @@ function hermiteInto(buf: Float32Array, ip: number, mask: number, fK: number, ou
   const c2 = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2;
   const c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
   AT_H[outK] = ((c3 * f + c2) * f + c1) * f + x0;
-}
-
-/** Lectura fraccionaria (Hermite de 4 puntos) en la posición absoluta `ip + f`. */
-function hermite(buf: Float32Array, ip: number, f: number, mask: number): number {
-  const xm1 = buf[(ip - 1) & mask]!;
-  const x0 = buf[ip & mask]!;
-  const x1 = buf[(ip + 1) & mask]!;
-  const x2 = buf[(ip + 2) & mask]!;
-  const c1 = 0.5 * (x1 - xm1);
-  const c2 = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2;
-  const c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
-  return ((c3 * f + c2) * f + c1) * f + x0;
 }
