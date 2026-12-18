@@ -14,6 +14,7 @@ import { peaksCacheStats, peaksListenerCount } from './sample-peaks';
 import { pushCaptureChunk } from './track-capture';
 import { ingestTuneFrame } from '../editors/autotune/tune-feed';
 import { decideSync } from './engine-fast-path';
+import { masterSides, pushMasterSides } from '../editors/mixer/master-meter';
 
 
 import { pushMasterStreamChunk } from '../collab/master-stream';
@@ -192,6 +193,8 @@ engine.onMeters = (frame) => {
     trackRms: frame.rms,
     scopeFrame: frame.scope ?? null,
   });
+  // Medidor estéreo del master (L/R): su propio store, solo lo lee el Mixer.
+  pushMasterSides(masterSides(frame));
   // Teclas que suenan de verdad (secuenciador incluido) para los teclados.
   setKernelNotes(frame.notes);
   setInputPeak(frame.inputPeak);

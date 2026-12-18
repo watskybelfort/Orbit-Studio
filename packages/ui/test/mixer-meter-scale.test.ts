@@ -81,7 +81,7 @@ describe('LUFS del master', () => {
     const src = readFileSync(new URL('../src/editors/mixer/Mixer.tsx', import.meta.url), 'utf8');
     expect(src).toContain('loudnessReadout({ integrated, shortTerm, stale, playing })');
     expect(src).not.toContain("integrated.toFixed(1)");
-    expect(src).toContain('if (index === 0) return <MasterMeter');
+    expect(src).toContain('index === 0 ? <MasterMeter /> : <TrackMeter index={index} />');
     expect(src).toContain('<FaderScale />');
   });
 });

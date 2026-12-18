@@ -102,6 +102,7 @@ import { backingSize, fitCanvas, TokenCache } from '../canvas/canvas-paint';
 import { snapToDevice } from '../canvas/playhead-layer';
 import { eqCurveKey, maxAbsDelta, SpectrumGate } from './spectrum-gate';
 import { setAutoRoute, spreadToInsertsCommand, useAutoRoute } from './auto-route';
+import { useMasterMeter } from './master-meter';
 import { localizedDefaultName } from '../../i18n/default-names';
 import {
   FADER_TICKS,
@@ -208,27 +209,49 @@ function FloatingMenu({
 
 /** Medidor aislado: solo él re-renderiza a ~20 fps con los peaks del kernel. */
 function StripMeter({ index }: { index: number }) {
+  // El master lee su propio store (L/R); las pistas, sus peaks del estado de UI.
+  return index === 0 ? <MasterMeter /> : <TrackMeter index={index} />;
+}
+
+function TrackMeter({ index }: { index: number }) {
   const peak = useUiStore((s) => (s.trackPeaks ? (s.trackPeaks[index] ?? 0) : 0));
   // Línea de RMS de SU pista (el kernel mide todas por frame).
   const rms = useUiStore((s) => s.trackRms?.[index]);
-  if (index === 0) return <MasterMeter peak={peak} rms={rms} />;
   return <LevelMeter peak={peak} rms={rms} height={FADER_H} />;
 }
 
-/**
- * El medidor del master, en dB y con su escala (crítico externo C-10): de
- * −60 dBFS a 0, con marcas. El de las pistas sigue siendo el lineal de
- * siempre; el del master es la referencia de la mezcla y tiene que leerse.
- */
-function MasterMeter({ peak, rms }: { peak: number; rms: number | undefined }) {
+/** Una barra del medidor del master: pico (relleno) y RMS (línea), en dB. */
+function MasterBar({ peak, rms, side }: { peak: number; rms: number; side: string }) {
   const hot = peak > 0.89; // ≈ -1 dB
   const clip = peak >= 0.999;
-  const rmsPos = rms !== undefined && rms > 0.001 ? meterPos(rms) : 0;
+  const rmsPos = rms > 0.001 ? meterPos(rms) : 0;
+  return (
+    <div className="meter master-meter-bar" data-side={side}>
+      <div
+        className={`meter-fill${hot ? ' hot' : ''}${clip ? ' clip' : ''}`}
+        style={{ height: `${meterPos(peak) * 100}%` }}
+      />
+      {rmsPos > 0 && <div className="meter-rms" style={{ bottom: `${rmsPos * 100}%` }} />}
+    </div>
+  );
+}
+
+/**
+ * El medidor del master, estéreo y en dB con su escala (crítico externo C-10):
+ * L y R de −60 dBFS a 0, con marcas. Lee `useMasterMeter` (lo llena
+ * `state/app.ts` con `masterPeaks`/`masterRms` del kernel); el de las pistas
+ * sigue siendo el lineal de siempre.
+ */
+function MasterMeter() {
+  const peakL = useMasterMeter((s) => s.peakL);
+  const peakR = useMasterMeter((s) => s.peakR);
+  const rmsL = useMasterMeter((s) => s.rmsL);
+  const rmsR = useMasterMeter((s) => s.rmsR);
   return (
     <div
       className="master-meter"
       style={{ height: FADER_H }}
-      title={tr('Master: pico (relleno) y RMS (línea), en dBFS', 'Master: peak (fill) and RMS (line), in dBFS')}
+      title={tr('Master L/R: pico (relleno) y RMS (línea), en dBFS', 'Master L/R: peak (fill) and RMS (line), in dBFS')}
     >
       <div className="master-meter-scale" aria-hidden="true">
         {METER_TICKS.map((db) => (
@@ -237,13 +260,8 @@ function MasterMeter({ peak, rms }: { peak: number; rms: number | undefined }) {
           </span>
         ))}
       </div>
-      <div className="meter master-meter-bar">
-        <div
-          className={`meter-fill${hot ? ' hot' : ''}${clip ? ' clip' : ''}`}
-          style={{ height: `${meterPos(peak) * 100}%` }}
-        />
-        {rmsPos > 0 && <div className="meter-rms" style={{ bottom: `${rmsPos * 100}%` }} />}
-      </div>
+      <MasterBar peak={peakL} rms={rmsL} side="L" />
+      <MasterBar peak={peakR} rms={rmsR} side="R" />
     </div>
   );
 }
