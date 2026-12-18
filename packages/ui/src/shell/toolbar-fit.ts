@@ -47,3 +47,45 @@ export function rowNaturalWidth(childWidths: readonly number[], gap: number): nu
   if (widths.length === 0) return 0;
   return widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
 }
+
+// ── Apretar el transporte antes de partirlo (C-18, segunda ronda) ───────────
+
+/**
+ * Con una pista de voz aparece en el transporte la línea «Próxima toma ·
+ * compás 2 · Voz» (hasta `CAPTION_MAX` px). A 1280 px eso bastaba para que
+ * el transporte no cupiera junto a «≡ Menú»: la CPU y «Modo enfoque» caían a
+ * una segunda línea y la barra se iba a tres filas. Antes de apilar, la línea
+ * se recorta a `CAPTION_TIGHT` px con elipsis (el texto entero sigue en su
+ * tooltip): `squeeze`.
+ */
+export const CAPTION_MAX = 230;
+export const CAPTION_TIGHT = 110;
+
+export interface ToolbarLayout {
+  fit: ToolbarFit;
+  /** Recortar la línea de la próxima toma para que el transporte quepa. */
+  squeeze: boolean;
+}
+
+/**
+ * Como `toolbarFit`, pero sabiendo cuánto se puede ahorrar apretando
+ * (`saving`, px). `transport` es siempre el ancho SIN apretar: medirlo
+ * apretado haría oscilar la decisión (cabe → se suelta → no cabe → aprieta).
+ */
+export function toolbarLayout(m: ToolbarMeasure & { saving: number }): ToolbarLayout {
+  const plain = toolbarFit(m);
+  if (plain !== 'stacked') return { fit: plain, squeeze: false };
+  const tight = toolbarFit({ ...m, transport: m.transport - Math.max(0, m.saving) });
+  return tight === 'stacked' ? { fit: 'stacked', squeeze: false } : { fit: tight, squeeze: true };
+}
+
+/**
+ * Ancho de la línea de la próxima toma sin apretar y lo que se ahorra
+ * apretándola, a partir de su ancho de contenido (`scrollWidth`, que no
+ * cambia con la elipsis) y del que ocupa ahora (`offsetWidth`).
+ */
+export function captionWidths(scrollWidth: number, offsetWidth: number): { natural: number; extra: number; saving: number } {
+  const natural = Math.min(CAPTION_MAX, Math.max(0, scrollWidth));
+  const tight = Math.min(CAPTION_TIGHT, natural);
+  return { natural, extra: natural - Math.max(0, offsetWidth), saving: natural - tight };
+}

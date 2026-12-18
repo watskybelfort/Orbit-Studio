@@ -33,6 +33,13 @@
   display: none;
 }
 
+/* Apretado (C-18): la línea «Próxima toma · compás N · Voz» se recorta a
+   CAPTION_TIGHT (shell/toolbar-fit.ts) con elipsis para que el transporte
+   quepa junto a «≡ Menú» en vez de partirse en dos líneas. */
+.toolbar:has(> .menubar[data-squeeze='on']) .rec-split__caption {
+  max-width: 110px;
+}
+
 .menu {
   position: relative;
 }

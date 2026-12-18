@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { rowNaturalWidth, toolbarFit } from '../src/shell/toolbar-fit';
+import { CAPTION_MAX, CAPTION_TIGHT, captionWidths, rowNaturalWidth, toolbarFit, toolbarLayout } from '../src/shell/toolbar-fit';
 
 const src = (rel: string) => readFileSync(join(__dirname, '../src', rel), 'utf8');
 
@@ -53,5 +53,40 @@ describe('MenuBar y CSS', () => {
     const menu = src('shell/MenuBar.tsx');
     expect(menu).toContain("window.addEventListener('blur', cancel)");
     expect(menu).toContain("window.removeEventListener('blur', cancel)");
+  });
+});
+
+/**
+ * C-18, segunda ronda: con una pista de voz, la línea «Próxima toma · compás
+ * 2 · Voz» hacía que a 1280 el transporte no cupiera junto a «≡ Menú» y la
+ * barra se iba a tres filas. Antes de apilar, se aprieta esa línea.
+ */
+describe('toolbarLayout: apretar antes de apilar', () => {
+  const base = { fullMenus: 420, compactMenus: 76, gap: 16, inner: 1280 - 24 };
+
+  it('sin la línea de la próxima toma no aprieta nada', () => {
+    expect(toolbarLayout({ ...base, transport: 1000, saving: 0 })).toEqual({ fit: 'compact', squeeze: false });
+  });
+
+  it('con la línea, si apretada cabe, queda en una fila apretada', () => {
+    const cap = captionWidths(200, 200);
+    expect(cap.saving).toBe(200 - CAPTION_TIGHT);
+    expect(toolbarLayout({ ...base, transport: 1000 + 200, saving: cap.saving })).toEqual({ fit: 'compact', squeeze: true });
+  });
+
+  it('si ni apretada cabe, se apila sin apretar', () => {
+    expect(toolbarLayout({ ...base, transport: 1600, saving: 120 })).toEqual({ fit: 'stacked', squeeze: false });
+  });
+
+  it('mide la línea sin apretar aunque ya esté apretada (no oscila)', () => {
+    // Apretada ocupa 110 pero su contenido mide 200: el transporte natural suma 90 más.
+    expect(captionWidths(200, CAPTION_TIGHT)).toEqual({ natural: 200, extra: 200 - CAPTION_TIGHT, saving: 200 - CAPTION_TIGHT });
+    expect(captionWidths(500, 230).natural).toBe(CAPTION_MAX);
+  });
+
+  it('el CSS aprieta a CAPTION_TIGHT y MenuBar marca data-squeeze', () => {
+    expect(src('shell/shell.css')).toMatch(new RegExp(`data-squeeze='on'\\]\\) \\.rec-split__caption \\{\\s*max-width: ${CAPTION_TIGHT}px;`));
+    expect(src('shell/MenuBar.tsx')).toContain("data-squeeze={squeeze ? 'on' : undefined}");
+    expect(src('shell/record-menu.css')).toContain(`max-width: ${CAPTION_MAX}px;`);
   });
 });
