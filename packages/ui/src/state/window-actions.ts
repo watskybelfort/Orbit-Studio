@@ -21,11 +21,13 @@
 
 import { useDetachedStore } from './detached';
 import { workspaceArea } from './layouts';
-import { useUiStore, type WindowId } from './ui';
+import { factoryWindowSize, useUiStore, type WindowId } from './ui';
 import { windowMinimum } from './window-minimums';
 import {
   isMarkedMaximized,
+  isPlaced,
   markMaximized,
+  markPlaced,
   peekWindowBox,
   rememberWindowBox,
   takeWindowBox,
@@ -41,6 +43,7 @@ import {
   type WorkspaceSize,
 } from '../shell/window-bounds';
 import { isWindowShownIn, windowKeyAction, type StackedWindow } from '../shell/window-visibility';
+import { initialWindowSize, placeNewWindow, placesOnFirstOpen, type PlacedNeighbour } from '../shell/window-placement';
 
 export { clearWindowRestore } from './window-restore';
 
@@ -262,4 +265,47 @@ export function toggleWindowShown(id: WindowId, area: WorkspaceSize = workspaceA
       ui.closeWindow(id);
       break;
   }
+}
+
+// ── Primera apertura: tamaño y sitio pensados para el escritorio (C-02) ──────
+
+/**
+ * Coloca una ventana que se acaba de abrir y que nadie había colocado: tamaño
+ * proporcional al escritorio y el sitio que menos tapa a las demás (ver
+ * `shell/window-placement.ts`). Queda marcada: la próxima vez vuelve donde
+ * estaba, y si el usuario la mueve, donde la deje. Devuelve si la movió.
+ */
+export function placeOnFirstOpen(id: WindowId, area: WorkspaceSize = workspaceArea()): boolean {
+  if (isPlaced(id) || !placesOnFirstOpen(id) || isDetached(id)) return false;
+  const ui = useUiStore.getState();
+  const win = ui.windows[id];
+  if (!win?.open || area.w <= 0 || area.h <= 0) return false;
+  markPlaced(id);
+  const minimum = windowMinimum(id);
+  const size = initialWindowSize(id, area, factoryWindowSize(id), minimum);
+  const detached = useDetachedStore.getState().detached;
+  const others: PlacedNeighbour[] = [];
+  for (const [key, other] of Object.entries(ui.windows) as [WindowId, (typeof ui.windows)[WindowId]][]) {
+    if (key === id || !other.open || detached[key]) continue;
+    const shown = fitWindowToWorkspace(other, area, windowMinimum(key));
+    others.push({ id: key, floating: placesOnFirstOpen(key) && key !== 'pianoRoll' && key !== 'mixer', ...shown });
+  }
+  setBox(id, placeNewWindow(id, size, area, others, minimum));
+  return true;
+}
+
+/**
+ * Vigila las aperturas: cualquier camino que abra una ventana (atajo, menú,
+ * paleta, doble clic en el rack, Claude) pasa por el store, así que la
+ * colocación va aquí y no en cada llamada. La instala `WorkspaceArea`, que es
+ * quien sabe que hay escritorio; zustand avisa dentro del mismo `setState`, así
+ * que la caja nueva llega antes del primer pintado (no se ve el salto).
+ */
+export function watchFirstOpen(): () => void {
+  return useUiStore.subscribe((state, previous) => {
+    if (state.windows === previous.windows) return;
+    for (const id of Object.keys(state.windows) as WindowId[]) {
+      if (state.windows[id].open && !previous.windows[id]?.open) placeOnFirstOpen(id);
+    }
+  });
 }

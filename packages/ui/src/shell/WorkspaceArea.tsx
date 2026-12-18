@@ -1,5 +1,6 @@
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { reflowWorkspace } from '../state/layouts';
+import { watchFirstOpen } from '../state/window-actions';
 import type { WorkspaceSize } from './window-bounds';
 
 export const WorkspaceAreaContext = createContext<WorkspaceSize | null>(null);
@@ -22,6 +23,10 @@ export function WorkspaceArea({ children }: { children: ReactNode }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // Primera apertura de una ventana sin sitio: tamaño y posición pensados para
+  // este escritorio (C-02). Solo con escritorio montado: sin él no hay área.
+  useEffect(() => watchFirstOpen(), []);
 
   // El escritorio cambió de tamaño (maximizar Orbit, abrir un panel): el layout
   // activo se recoloca para llenarlo. Va en un efecto del PADRE, así que corre

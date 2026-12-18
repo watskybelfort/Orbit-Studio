@@ -26,7 +26,7 @@ import { PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
 import { windowName } from '../shell/window-catalog';
 import { dismissToastByKey, toast } from './toasts';
 import { useUiStore, type WindowId, type WindowState } from './ui';
-import { clearWindowRestore, isMarkedMaximized, peekWindowBox, rememberWindowBox } from './window-restore';
+import { clearWindowRestore, isMarkedMaximized, markPlaced, peekWindowBox, rememberWindowBox } from './window-restore';
 
 /** Paneles fijos del shell dentro del layout (no son ventanas internas). */
 export const BROWSER_KEY = 'browser';
@@ -134,6 +134,8 @@ export function applyLayoutWindows(windows: Record<string, LayoutWindow>, source
     // El mismo recorte que el camino de settings: un layout guardado con otro
     // monitor no puede dejar ventanas fuera de la pantalla de ahora.
     const fitted = fitToArea(box, area);
+    // Abierta por el layout = colocada: no se recoloca sola al volver a abrirla.
+    if (fitted.open) markPlaced(id);
     next[id] = {
       ...next[id],
       open: fitted.open,
@@ -298,6 +300,7 @@ function writeReflow(target: Record<string, LayoutWindow>, area: LayoutArea, bui
       continue;
     }
     const open = build ? fitted.open : current.open;
+    if (build && fitted.open) markPlaced(id);
     if (
       current.open === open
       && current.x === fitted.x

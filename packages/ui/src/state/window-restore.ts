@@ -75,3 +75,35 @@ export function clearWindowRestore(): void {
   boxes.clear();
   maximized.clear();
 }
+
+// ── Ventanas ya colocadas ────────────────────────────────────────────────────
+//
+// Una ventana que nadie ha colocado sale, la primera vez que se abre, con un
+// tamaño y un sitio pensados para el escritorio de ahora (C-02, ver
+// `shell/window-placement.ts`). «Colocada» = la puso un layout (abierta en él)
+// o el usuario la movió/redimensionó; desde entonces su caja manda y se
+// recuerda (la guarda `workspace-memory` con `__placed`). Vive aquí, y no en
+// `window-actions`, por la misma razón que las cajas de vuelta: `ui.ts` y
+// `layouts.ts` la marcan sin importar nada de la app.
+
+const placed = new Set<WindowId>();
+
+/** La ventana ya tiene un sitio elegido (por un layout o por el usuario). */
+export function markPlaced(id: WindowId): void {
+  placed.add(id);
+}
+
+export function isPlaced(id: WindowId): boolean {
+  return placed.has(id);
+}
+
+/** Las colocadas, para guardarlas. */
+export function placedWindows(): WindowId[] {
+  return [...placed];
+}
+
+/** Sustituye el conjunto (al restaurar la memoria del escritorio; tests). */
+export function setPlacedWindows(ids: Iterable<WindowId>): void {
+  placed.clear();
+  for (const id of ids) placed.add(id);
+}
