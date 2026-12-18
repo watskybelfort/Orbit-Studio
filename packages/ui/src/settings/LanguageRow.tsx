@@ -1,11 +1,13 @@
 /**
- * Ajustes → Escritorio → Idioma. Cambiarlo recarga la interfaz (ver
- * `i18n/locale.ts`), así que la fila lo dice antes de que nadie lo descubra.
+ * Ajustes → General → Idioma. Cambiarlo recarga la interfaz (ver
+ * `i18n/locale.ts`), pero el proyecto vivo cruza el recargo con su historial
+ * (`i18n/locale-handoff.ts`), así que la fila solo dice que vuelve tal cual.
  */
 
 import { LOCALES, getLocale, tr, type Locale } from '@orbit/core';
 import { LOCALE_NAMES, changeLocale } from '../i18n/locale';
-import { confirmDiscard } from '../state/autosave';
+import { captureLocaleHandoff, confirmLocaleHistoryLoss } from '../i18n/locale-session';
+import { confirmDiscard, discardRecoveryAndWait, isDirty } from '../state/autosave';
 import { useProjectFile } from '../state/project-file';
 
 export function LanguageRow() {
@@ -24,6 +26,10 @@ export function LanguageRow() {
               confirmDiscard,
               projectPath: () => useProjectFile.getState().path,
               reload: () => window.location.reload(),
+              handoff: captureLocaleHandoff,
+              confirmHistoryLoss: confirmLocaleHistoryLoss,
+              isDirty,
+              discardPending: discardRecoveryAndWait,
             })
           }
         >
@@ -35,8 +41,8 @@ export function LanguageRow() {
         </select>
         <span className="set-value">
           {tr(
-            'Al cambiarlo, Orbit recarga la interfaz y vuelve a abrir tu proyecto',
-            'Changing it reloads the interface and reopens your project',
+            'Al cambiarlo, Orbit recarga la interfaz y tu proyecto vuelve tal cual, con su historial de deshacer',
+            'Changing it reloads the interface and your project comes back as it was, undo history included',
           )}
         </span>
       </div>

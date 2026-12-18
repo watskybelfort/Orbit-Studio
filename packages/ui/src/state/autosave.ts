@@ -195,6 +195,31 @@ export function discardRecovery(): void {
   clearPending();
 }
 
+/** ¿Hay un cartel de «Recuperar» sin resolver? (el traspaso de idioma lo lleva). */
+export function isRecoveryPending(): boolean {
+  return recoveryPending;
+}
+
+/**
+ * El `pending.orbit` que encontró el arranque es el autoguardado del MISMO
+ * proyecto que acaba de cruzar el recargo del cambio de idioma: no es «trabajo
+ * de la sesión anterior» y no se ofrece. No se borra: sigue siendo la red de
+ * esos cambios sin guardar, y el bucle vuelve a escribir encima (04-H12).
+ */
+export function settleRecoveryOffer(): void {
+  recoveryPending = false;
+}
+
+/**
+ * Descarta el autoguardado y ESPERA a que el disco termine. Para quien va a
+ * recargar justo después (cambio de idioma con «No guardar»): sin esperar, el
+ * recargo podía encontrar el pendiente aún vivo y ofrecerlo como «Recuperar».
+ */
+export async function discardRecoveryAndWait(): Promise<void> {
+  discardRecovery();
+  while (pendingIo) await pendingIo.catch(() => undefined);
+}
+
 /** El estado actual pasa a ser el punto limpio (tras guardar o abrir). */
 export function markClean(): void {
   markCleanAt(store.version);

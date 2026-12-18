@@ -36,6 +36,7 @@ import {
   discardRecovery,
   initAutosave,
   isDirty,
+  settleRecoveryOffer,
   useAutosave,
   type RecoveryOffer,
 } from './state/autosave';
@@ -52,7 +53,8 @@ import {
   resolveWindowButtons,
 } from './state/startup-project';
 import { initClaudeBridge } from './state/claude';
-import { consumeLocaleReopen, getLocale, tr } from './i18n/locale';
+import { consumeLocaleHandoff, consumeLocaleReopen, getLocale, tr } from './i18n/locale';
+import { restoreLocaleHandoff } from './i18n/locale-session';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
 import { CommandPalette, loadRecentCommands } from './palette';
@@ -120,6 +122,11 @@ function showStartAfterDiscard(otherRecoveryPending: boolean): void {
  * monta el efecto dos veces y el primero, abortado, se lo comería.
  */
 let localeReopen: string | null = consumeLocaleReopen();
+/**
+ * El proyecto VIVO que cruzó el recargo del cambio de idioma, con su historial
+ * (`i18n/locale-handoff.ts`). Mismo motivo que arriba para leerlo aquí.
+ */
+let localeHandoff = consumeLocaleHandoff();
 if (typeof document !== 'undefined') document.documentElement.lang = getLocale();
 // Los diálogos nativos (abrir, guardar, cerrar sin guardar) los pinta el main,
 // que no tiene localStorage: se le dice el idioma al arrancar.
@@ -217,9 +224,22 @@ export function App() {
     // después arrancar el bucle (que no escribe hasta que algo cambie).
     // Diario de una toma que la app no cerró: si queda uno, se ofrece.
     const recordingChecked = checkRecordingRecovery();
-    void checkRecovery().then(async (offer) => {
+    void checkRecovery().then(async (found) => {
+      // Tras cambiar de idioma: si no había un cartel de Recuperar sin
+      // resolver, el pendiente que haya es el autoguardado de este mismo
+      // proyecto, que vuelve ahora entero — no se ofrece (04-H12).
+      const handoff = alive ? localeHandoff : null;
+      if (handoff) localeHandoff = null;
+      let offer = found;
+      if (handoff && offer && !handoff.recoveryPending) {
+        settleRecoveryOffer();
+        offer = null;
+      }
       if (alive && offer) setRecovery(offer);
       initAutosave();
+      // El proyecto vuelve tal cual estaba, sin pasar por la decisión de
+      // arranque ni por la pantalla de inicio.
+      if (handoff && restoreLocaleHandoff(handoff)) return;
       // Reabrir el último proyecto va DESPUÉS de mirar las recuperaciones, y
       // solo si no hay ninguna: nunca compite con el cartel de Recuperar.
       await recordingChecked;
