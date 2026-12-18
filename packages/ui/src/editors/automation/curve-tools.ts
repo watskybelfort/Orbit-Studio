@@ -343,14 +343,3 @@ export function timeAxisTicks(
   }
   return ticks;
 }
-
-/**
- * Una ganancia lineal en dB, como la lee un productor (C-16): «0.0 dB» es la
- * unidad, «-6.0 dB» la mitad, «+6.0 dB» el doble y el cero es «-∞ dB».
- */
-export function gainToDbLabel(gain: number): string {
-  if (!(gain > 1e-5)) return '-∞ dB';
-  const db = 20 * Math.log10(gain);
-  const r = Math.abs(db) < 0.05 ? 0 : db;
-  return `${r > 0 ? '+' : ''}${r.toFixed(1)} dB`;
-}
