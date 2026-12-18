@@ -6,13 +6,17 @@
  * altura con una ventana coseno². La diferencia importa en los graves: un 808
  * en Do1 tiene su fundamental a 32,7 Hz y, con un croma de bins, la fuga de la
  * ventana reparte esa energía entre Re y Si; con picos, la fundamental cae en
- * Do y la quinta (tercer armónico) no se lleva el crédito.
+ * Do y la quinta (tercer armónico) no se lleva el crédito. Por debajo de
+ * 100 Hz ni los picos bastan cuando la nota es corta (un 808 de media negra):
+ * ahí la altura la da un seguimiento de f0 en el tiempo (`bassTrack`).
  *
  * Tres detalles más, cada uno por un error observado:
  *
  * - **Afinación**: si el tema está a -18 cents (pasa en vinilos y en samples
  *   grabados a otra referencia), el croma pierde energía entre dos semitonos.
- *   Se estima la desviación global y se corrige antes de mapear.
+ *   Se estima la desviación global y se corrige antes de mapear, pero solo
+ *   cuando la música entera la comparte: un beat de batería y 808 se queda en
+ *   La 440 (`TuningVotes`).
  * - **Supresión de armónicos**: un Do4 con mucho quinto armónico parece tener
  *   un Mi. Si existe un pico fuerte en f/2 o f/3, el pico actual es un armónico
  *   y se atenúa. Así el croma representa notas tocadas, no su serie armónica.
@@ -23,6 +27,8 @@
  */
 
 import { Fft } from '../dsp/fft';
+import { Biquad } from '../dsp/filters';
+import { detectPitchYin } from './pitch-yin';
 import { clamp01, hannWindow } from './signal';
 import {
   KEY_MODE_LABELS,
@@ -160,9 +166,8 @@ function analyzePeaks(pcm: Float32Array, sampleRate: number, opts: ChromaOptions
 
   const framePeaksList: SpectralPeak[][] = [];
   const frameIndex: number[] = [];
-  let tuningRe = 0;
-  let tuningIm = 0;
-  let tuningWeight = 0;
+  const tuning = new TuningVotes();
+  const bass = bassTrack(pcm, sampleRate, minHz);
 
   for (let f = 0; f < frames; f++) {
     const off = f * hop;
@@ -174,15 +179,11 @@ function analyzePeaks(pcm: Float32Array, sampleRate: number, opts: ChromaOptions
     for (let k = 0; k < bins; k++) mag[k] = Math.hypot(re[k]!, im[k]!);
     const peaks: SpectralPeak[] = [];
     framePeaks(mag, bins, hzPerBin, minHz, maxHz, peaks);
+    if (bass) replaceBassPeaks(peaks, bass, off, size, win, minHz);
     if (peaks.length === 0) continue;
 
     for (const peak of peaks) {
-      const semitones = 12 * Math.log2(peak.hz / 440);
-      const phase = 2 * Math.PI * semitones;
-      const w = peak.amp;
-      tuningRe += w * Math.cos(phase);
-      tuningIm += w * Math.sin(phase);
-      tuningWeight += w;
+      tuning.vote(12 * Math.log2(peak.hz / 440), peak.amp, tuningResolutionTrust(peak.hz, hzPerBin));
     }
     // La supresión de armónicos necesita la magnitud del frame; se guarda el
     // peso ya calculado junto al pico.
@@ -205,9 +206,251 @@ function analyzePeaks(pcm: Float32Array, sampleRate: number, opts: ChromaOptions
     frameIndex.push(f);
   }
 
-  if (framePeaksList.length === 0 || tuningWeight <= 0) return null;
-  const tuningSemitones = Math.atan2(tuningIm, tuningRe) / (2 * Math.PI);
+  if (framePeaksList.length === 0) return null;
+  const tuningSemitones = tuning.estimate();
   return { frames: framePeaksList, frameIndex, tuningSemitones, hop, size };
+}
+
+/**
+ * Por debajo de esto la altura de los picos de la FFT no vale: la sustituye el
+ * seguimiento de f0 en el tiempo (`bassTrack`).
+ */
+const BASS_TRACK_MAX_HZ = 100;
+/** Decimación del seguimiento del bajo (a la frecuencia de análisis, 22 050 / 8 ≈ 2756 Hz). */
+const BASS_TRACK_DECIMATE = 8;
+/** Salto del seguimiento, en muestras decimadas (~11,6 ms a 2756 Hz). */
+const BASS_TRACK_HOP = 32;
+/** Dos frames vecinos a más de esto (cents) no son una nota quieta: glide o ataque. */
+const BASS_STEADY_CENTS = 25;
+/** Periodicidad mínima (1 − d' de YIN) para creerse la f0 de un frame. */
+const BASS_MIN_CONFIDENCE = 0.8;
+
+/** Frames del bajo con una f0 quieta: centro (muestra del pcm), f0 y amplitud. */
+interface BassTrack {
+  centre: Float64Array;
+  hz: Float64Array;
+  amp: Float64Array;
+  count: number;
+  /** Media anchura (en muestras del pcm) que representa cada frame. */
+  halfSpan: number;
+}
+
+/**
+ * La altura de los graves, medida en el TIEMPO y no en la FFT.
+ *
+ * Un 808 en Do1 son 32,7 Hz y el Do# está a 1,9 Hz. Una nota de 808 de media
+ * negra a 140 dura 0,21 s: siete ciclos, y su pico espectral mide 1/0,21 ≈
+ * 5 Hz de ancho —más de dos semitonos—, con el ataque del 808 (que arranca
+ * agudo y cae a la nota en 40 ms) tirando del centro hacia arriba. Medido en el
+ * kit de «Nuevo beat» (N-06, crítico ronda 2): con notas de 808 cortas, el
+ * croma daba Do# por encima de Do aunque el 808 está clavado en Do. Ninguna
+ * ventana de FFT lo arregla —el problema es la duración de la nota, no la
+ * resolución del análisis—; contar ciclos sí: YIN sobre los graves filtrados
+ * mide el periodo de cada 11 ms, y solo se quedan los frames en los que la f0
+ * no se mueve (fuera ataques, glides y el barrido del bombo).
+ *
+ * `null` si no hay señal periódica en los graves: entonces se queda la FFT.
+ */
+function bassTrack(pcm: Float32Array, sampleRate: number, minHz: number): BassTrack | null {
+  const rate = sampleRate / BASS_TRACK_DECIMATE;
+  if (!(rate >= BASS_TRACK_MAX_HZ * 4)) return null;
+  const lp1 = new Biquad().lowpass(BASS_TRACK_MAX_HZ * 1.5, 0.707, sampleRate);
+  const lp2 = new Biquad().lowpass(BASS_TRACK_MAX_HZ * 1.5, 0.707, sampleRate);
+  const lp3 = new Biquad().lowpass(BASS_TRACK_MAX_HZ * 1.5, 0.707, sampleRate);
+  const n = Math.floor(pcm.length / BASS_TRACK_DECIMATE);
+  if (n < 64) return null;
+  const low = new Float32Array(n);
+  for (let i = 0, j = 0; i < pcm.length && j < n; i++) {
+    const y = lp3.tick(lp2.tick(lp1.tick(pcm[i]!)));
+    if (i % BASS_TRACK_DECIMATE === 0) low[j++] = y;
+  }
+  const track = detectPitchYin(low, rate, {
+    minHz: Math.max(20, minHz * 0.95),
+    maxHz: BASS_TRACK_MAX_HZ * 1.2,
+    hop: BASS_TRACK_HOP,
+  });
+  const frames = track.f0.length;
+  if (frames < 3) return null;
+  const centre = new Float64Array(frames);
+  const hz = new Float64Array(frames);
+  const amp = new Float64Array(frames);
+  const half = BASS_TRACK_HOP / 2;
+  let count = 0;
+  for (let f = 1; f + 1 < frames; f++) {
+    const f0 = track.f0[f]!;
+    if (!(f0 > 0) || track.confidence[f]! < BASS_MIN_CONFIDENCE) continue;
+    const prev = track.f0[f - 1]!;
+    const next = track.f0[f + 1]!;
+    if (!(prev > 0) || !(next > 0)) continue;
+    if (Math.abs(1200 * Math.log2(f0 / prev)) > BASS_STEADY_CENTS) continue;
+    if (Math.abs(1200 * Math.log2(next / f0)) > BASS_STEADY_CENTS) continue;
+    const at = f * BASS_TRACK_HOP + track.offset;
+    const from = Math.max(0, Math.round(at - half));
+    const to = Math.min(n, Math.round(at + half));
+    let energy = 0;
+    for (let i = from; i < to; i++) energy += low[i]! * low[i]!;
+    const rms = to > from ? Math.sqrt(energy / (to - from)) : 0;
+    if (!(rms > 0)) continue;
+    centre[count] = at * BASS_TRACK_DECIMATE;
+    hz[count] = f0;
+    // Amplitud de pico de la sinusoide: así pesa como la habría pesado la FFT.
+    amp[count] = rms * Math.SQRT2;
+    count++;
+  }
+  if (count === 0) return null;
+  return { centre, hz, amp, count, halfSpan: (BASS_TRACK_HOP * BASS_TRACK_DECIMATE) / 2 };
+}
+
+/**
+ * Cambia los picos graves de un frame de FFT por los frames quietos del
+ * seguimiento del bajo que caen dentro de él, con la misma escala de amplitud
+ * que tendría el pico de una sinusoide bajo la ventana de Hann (A/2 · Σw).
+ * Si el bajo no tiene ningún frame quieto en esta ventana, el frame se queda
+ * con sus picos de FFT: mejor una altura aproximada que ninguna.
+ */
+function replaceBassPeaks(
+  peaks: SpectralPeak[],
+  bass: BassTrack,
+  off: number,
+  size: number,
+  win: Float32Array,
+  minHz: number,
+): void {
+  const end = off + size;
+  const span = bass.halfSpan * 2;
+  let first = -1;
+  for (let j = 0; j < bass.count; j++) {
+    const c = bass.centre[j]!;
+    if (c < off) continue;
+    if (c >= end) break;
+    if (first < 0) {
+      first = j;
+      // Los picos graves de la FFT salen: el seguimiento manda en esta ventana.
+      let w = 0;
+      for (let i = 0; i < peaks.length; i++) if (peaks[i]!.hz >= BASS_TRACK_MAX_HZ) peaks[w++] = peaks[i]!;
+      peaks.length = w;
+    }
+    const hz = bass.hz[j]!;
+    if (hz < minHz || hz >= BASS_TRACK_MAX_HZ) continue;
+    const weight = win[Math.min(size - 1, Math.max(0, Math.round(c - off)))]!;
+    peaks.push({ hz, amp: (bass.amp[j]! / 2) * weight * span });
+  }
+}
+
+/** Resolución del histograma de afinación: un cent por casilla. */
+const TUNING_BINS = 100;
+/** Media anchura (cents) de la ventana con que se agrupa una afinación. */
+const TUNING_SPREAD = 8;
+/**
+ * Fracción de la masa de la moda que tiene que reunir La 440 para quedarse.
+ * La referencia gana los empates: es a la que renderiza cualquier DAW.
+ */
+const TUNING_REFERENCE_SHARE = 0.5;
+
+/**
+ * Fracción mínima de la masa tonal que tiene que poder votar. Medido en N-06:
+ * la música con armonía en los medios vota en torno a la mitad de su masa o
+ * más; un beat de 808 y batería, menos del 1 % (el 808 vive donde no se
+ * resuelven cents). Con tan pocos votos la moda es la de unos restos de
+ * palmada o del bombo, no la afinación del tema.
+ */
+const TUNING_MIN_EVIDENCE = 0.1;
+
+/**
+ * Fracción mínima de todos los votos que tiene que reunir la moda. Repartidos
+ * al azar, ±8 cents se llevan un 17 %: por debajo de esto no hay afinación,
+ * hay picos sueltos.
+ */
+const TUNING_MIN_CONCENTRATION = 0.35;
+
+/**
+ * Cuánto vale el voto de afinación de un pico según la resolución de la FFT a
+ * su frecuencia. Un bin son 1,35 Hz: a 33 Hz (el 808 en Do1) eso son 70 cents,
+ * y la interpolación de una nota corta —o con el bombo filtrándose al lado—
+ * se desvía decenas de cents (medido: +18 a +41 ct con el 808 clavado en Do).
+ * Esos picos siguen contando para el CROMA —caen en su semitono de sobra—,
+ * pero no pueden decidir la afinación. Votan entero con una resolución mejor
+ * que 0,1 semitonos y nada por encima de 0,3.
+ */
+function tuningResolutionTrust(hz: number, hzPerBin: number): number {
+  if (!(hz > 0)) return 0;
+  const resolution = 12 * Math.log2(1 + hzPerBin / hz);
+  return clamp01((0.15 - resolution) / 0.1);
+}
+
+/**
+ * Votos de afinación: la desviación de cada pico respecto al semitono más
+ * cercano, en un histograma circular de un cent.
+ *
+ * Antes era la media circular de TODOS los picos, y en un beat esa media no es
+ * de nadie (N-06, crítico ronda 2): el kit de trap de la librería tiene el 808
+ * en Do clavado y el bombo en Sol#+41 ct, y la media cayó en +38 ct. Con la
+ * rejilla corrida 38 ct, el 808 quedaba a 0,38 semitonos del centro de Do y la
+ * ventana coseno² le dejaba un 13 % de su peso: la tonalidad pasaba a
+ * depender del bombo. La moda no promedia dos afinaciones que no comparten
+ * nada: elige el grupo con más masa. Y La 440 se queda mientras reúna al menos
+ * la mitad de esa masa, porque correr la rejilla solo vale la pena cuando la
+ * música entera está corrida (un vinilo, un sample a otra referencia), no
+ * cuando un golpe de batería viene afinado a su aire.
+ */
+class TuningVotes {
+  private readonly mass = new Float64Array(TUNING_BINS);
+  private readonly re = new Float64Array(TUNING_BINS);
+  private readonly im = new Float64Array(TUNING_BINS);
+  /** Suma de los votos que cuentan para la afinación. */
+  total = 0;
+  /** Suma de TODOS los picos tonales, voten o no (el 808 no vota). */
+  peakMass = 0;
+
+  /** Un pico de amplitud `amp`; `trust` (0..1) es cuánto vale su voto. */
+  vote(semitones: number, amp: number, trust: number): void {
+    if (!(amp > 0) || !Number.isFinite(semitones)) return;
+    this.peakMass += amp;
+    const weight = amp * trust;
+    if (!(weight > 0)) return;
+    const deviation = semitones - Math.round(semitones); // -0,5..0,5
+    const bin = (((Math.round(deviation * TUNING_BINS) % TUNING_BINS) + TUNING_BINS) % TUNING_BINS);
+    const phase = 2 * Math.PI * deviation;
+    this.mass[bin] = this.mass[bin]! + weight;
+    this.re[bin] = this.re[bin]! + weight * Math.cos(phase);
+    this.im[bin] = this.im[bin]! + weight * Math.sin(phase);
+    this.total += weight;
+  }
+
+  /** Masa de la ventana de ±TUNING_SPREAD cents centrada en `bin`. */
+  private windowMass(bin: number): number {
+    let sum = 0;
+    for (let d = -TUNING_SPREAD; d <= TUNING_SPREAD; d++) {
+      sum += this.mass[(((bin + d) % TUNING_BINS) + TUNING_BINS) % TUNING_BINS]!;
+    }
+    return sum;
+  }
+
+  /** Afinación en semitonos (-0,5..0,5); 0 si la referencia aguanta. */
+  estimate(): number {
+    if (!(this.total > 0) || this.total < this.peakMass * TUNING_MIN_EVIDENCE) return 0;
+    let mode = 0;
+    let modeMass = -1;
+    for (let b = 0; b < TUNING_BINS; b++) {
+      const m = this.windowMass(b);
+      if (m > modeMass) {
+        modeMass = m;
+        mode = b;
+      }
+    }
+    if (this.windowMass(0) >= modeMass * TUNING_REFERENCE_SHARE) return 0;
+    if (modeMass < this.total * TUNING_MIN_CONCENTRATION) return 0;
+    // La moda se afina con la media circular de SU grupo, no del histograma
+    // entero: así sale al cent aunque haya otro grupo lejos.
+    let re = 0;
+    let im = 0;
+    for (let d = -2 * TUNING_SPREAD; d <= 2 * TUNING_SPREAD; d++) {
+      const b = (((mode + d) % TUNING_BINS) + TUNING_BINS) % TUNING_BINS;
+      re += this.re[b]!;
+      im += this.im[b]!;
+    }
+    return Math.atan2(im, re) / (2 * Math.PI);
+  }
 }
 
 /** Pasada 2 de un frame: cada pico a su clase de altura, con la afinación corregida. */
