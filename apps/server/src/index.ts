@@ -23,7 +23,8 @@
 
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { WebSocketServer, WebSocket as WsSocket, type RawData } from 'ws';
 import * as Y from 'yjs';
@@ -101,6 +102,13 @@ const DEFAULT_HOST = process.env.HOST ?? '127.0.0.1';
 // Carpeta de persistencia de salas; startServer puede cambiarla (p. ej. a
 // userData cuando la arranca la app empaquetada, donde ./rooms sería de solo lectura).
 let roomsDir = resolve('./rooms');
+/**
+ * Cuándo se guarda una sala con actividad: tras `debounceMs` de calma, pero
+ * nunca más tarde de `maxWaitMs` desde el primer cambio sin guardar. Antes cada
+ * update reiniciaba el debounce y una sesión con cambios constantes no
+ * guardaba hasta que hubiera calma (auditoría 2026-12-17, 01-H5).
+ */
+const persistTiming = { debounceMs: 1500, maxWaitMs: 10_000 };
 const PING_INTERVAL_MS = 30000;
 
 // Cotas para que un cliente hostil no agote memoria/disco abriendo salas y
@@ -463,6 +471,16 @@ class Room {
    * sobrevive).
    */
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Cuándo llegó el primer cambio que aún no está en disco (null = al día). */
+  private dirtySince: number | null = null;
+  /** Hay una escritura asíncrona en marcha (nunca dos de la misma sala a la vez). */
+  private writing = false;
+  /** Llegaron cambios mientras se escribía: al acabar, otra vuelta. */
+  private dirtyWhileWriting = false;
+  /** Generación de cada instantánea codificada y la última que llegó al .bin. */
+  private writeGen = 0;
+  private renamedGen = 0;
+  private destroyed = false;
   /** clientID que cada sesión puede reclamar al volver. */
   private readonly sessionClients = new Map<string, Set<number>>();
   /**
@@ -625,17 +643,9 @@ class Room {
     // Cualquier update del doc (venga del socket que venga) → a todos.
     this.doc.on('update', (update: Uint8Array) => {
       // Guardado periódico además del de cierre: 1,5 s de debounce agrupa las
-      // ráfagas de un arrastre y acota a eso lo que se pierde en un crash. Antes
-      // solo se guardaba al quedar la sala vacía.
-      if (this.persistTimer !== null) clearTimeout(this.persistTimer);
-      this.persistTimer = setTimeout(() => {
-        this.persistTimer = null;
-        try {
-          this.persist();
-        } catch (err) {
-          console.error(`[room ${this.code}] no se pudo guardar:`, err);
-        }
-      }, 1500);
+      // ráfagas de un arrastre, con una espera máxima para que la actividad
+      // constante no lo aplace sin fin (ver `schedulePersist`).
+      this.schedulePersist();
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, MESSAGE_SYNC);
       syncProtocol.writeUpdate(encoder, update);
@@ -1135,11 +1145,77 @@ class Room {
     // no deja un .bin truncado que luego brickee la sala.
     const file = roomFile(this.code);
     const tmp = `${file}.tmp`;
+    const gen = ++this.writeGen;
     writeFileSync(tmp, Y.encodeStateAsUpdate(this.doc));
     renameSync(tmp, file);
+    this.renamedGen = gen;
+    this.dirtySince = null;
+  }
+
+  /**
+   * Programa el guardado tras un cambio: `debounceMs` de calma o, como tarde,
+   * `maxWaitMs` desde el primer cambio pendiente.
+   */
+  private schedulePersist(): void {
+    const now = Date.now();
+    if (this.dirtySince === null) this.dirtySince = now;
+    if (this.persistTimer !== null) clearTimeout(this.persistTimer);
+    const limite = this.dirtySince + persistTiming.maxWaitMs - now;
+    const delay = Math.max(0, Math.min(persistTiming.debounceMs, limite));
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      void this.persistAsync();
+    }, delay);
+  }
+
+  /**
+   * Guardado periódico SIN bloquear el proceso con la escritura (hasta los
+   * 64 MB de samples más el proyecto): se codifica en el hilo —Yjs no se puede
+   * leer desde otro— y el disco se hace con `fs.promises`. Nunca hay dos
+   * escrituras de la misma sala a la vez, y una instantánea más vieja que la
+   * que ya está en disco (el guardado síncrono del cierre) no la pisa.
+   */
+  private async persistAsync(): Promise<void> {
+    if (this.destroyed) return;
+    if (this.writing) {
+      this.dirtyWhileWriting = true;
+      return;
+    }
+    this.writing = true;
+    this.dirtySince = null;
+    const gen = ++this.writeGen;
+    const file = roomFile(this.code);
+    // Su propio temporal (el síncrono usa `.bin.tmp`): nunca hay dos asíncronas
+    // de la misma sala a la vez, y si el proceso cae a mitad, el barrido de
+    // arranque lo recoge como cualquier `.bin.tmp`.
+    const tmp = join(roomsDir, `${this.code}.async.bin.tmp`);
+    try {
+      mkdirSync(roomsDir, { recursive: true });
+      await writeFile(tmp, Y.encodeStateAsUpdate(this.doc));
+      if (gen > this.renamedGen) {
+        renameSync(tmp, file);
+        this.renamedGen = gen;
+      } else {
+        unlinkSync(tmp);
+      }
+    } catch (err) {
+      console.error(`[room ${this.code}] no se pudo guardar:`, err);
+      try {
+        unlinkSync(tmp);
+      } catch {
+        // no llegó a crearse
+      }
+    } finally {
+      this.writing = false;
+    }
+    if (this.dirtyWhileWriting && !this.destroyed) {
+      this.dirtyWhileWriting = false;
+      this.schedulePersist();
+    }
   }
 
   destroy(): void {
+    this.destroyed = true;
     if (this.persistTimer !== null) {
       clearTimeout(this.persistTimer);
       this.persistTimer = null;
@@ -1894,6 +1970,10 @@ export interface ServerOptions {
   roomCapacity?: number;
   /** Carpeta donde persistir las salas (.bin). Por defecto ./rooms. */
   roomsDir?: string;
+  /** Calma tras la que se guarda una sala con cambios (ms). Por defecto 1500. */
+  persistDebounceMs?: number;
+  /** Espera máxima desde el primer cambio sin guardar (ms). Por defecto 10 000. */
+  persistMaxWaitMs?: number;
 }
 
 export interface ServerHandle {
@@ -1921,6 +2001,8 @@ export function startServer(opts: ServerOptions = {}): Promise<ServerHandle> {
       (rawCapacity === undefined || rawCapacity.trim() === '' ? undefined : Number(rawCapacity)),
   );
   if (opts.roomsDir) roomsDir = resolve(opts.roomsDir);
+  persistTiming.debounceMs = opts.persistDebounceMs ?? 1500;
+  persistTiming.maxWaitMs = opts.persistMaxWaitMs ?? 10_000;
   // Las salas cerradas no se recogían nunca: al arrancar (sin ninguna abierta)
   // se borra lo que pasa del tope o de la edad. Best-effort: que no se pueda
   // limpiar no puede impedir arrancar.
