@@ -1,10 +1,11 @@
 /**
- * Definición de las tools MCP de Orbit Studio (v0.1).
+ * Definición de las tools MCP de Orbit Studio.
  *
  * Este archivo es DATOS puros (nombre + descripción + JSON Schema): lo consume
  * el servidor MCP stdio (node/mcp-stdio.ts) para anunciar las tools, y sirve
  * de contrato para el ToolExecutor del renderer. Sin dependencias de Node ni
- * del SDK — browser-safe.
+ * del SDK — browser-safe. La tabla de `docs/CLAUDE-INTEGRATION.md` tiene que
+ * nombrar las mismas (lo comprueba `test/tools-docs.test.ts`).
  *
  * Convenciones que las descripciones enseñan al modelo:
  * - Tiempos en beats (negra = 1). Un patrón de 4 beats = 1 compás de 4/4.
@@ -141,7 +142,7 @@ const paramsObjectSchema = (help: string) =>
     description: `Parámetros por clave (valores reales, se ajustan al rango válido). ${help}`,
   }) as const;
 
-// ── Tools v0.1 ───────────────────────────────────────────────────────────────
+// ── Tools ────────────────────────────────────────────────────────────────────
 
 /**
  * «Afinar al tema» por MCP. Llama al mismo módulo que el editor de audio
