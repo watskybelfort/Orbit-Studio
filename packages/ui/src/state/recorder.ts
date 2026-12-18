@@ -69,7 +69,6 @@ import {
   barLabel,
   DEFAULT_RECORD_PREFS,
   describeTakeStart,
-  nextRecordMode,
   parseRecordPrefs,
   planNextTake,
   RECORD_PREFS_KEY,
@@ -183,11 +182,6 @@ export async function loadRecorderPrefs(): Promise<void> {
 /** Modo de grabación: seguir después de lo último, nueva toma encima o desde el cursor. */
 export function setRecordMode(mode: RecordMode): void {
   setPrefs({ mode });
-}
-
-/** Pasa al modo siguiente del ciclo (para un atajo o el glifo del botón). */
-export function cycleRecordMode(): void {
-  setPrefs({ mode: nextRecordMode(useRecorderStore.getState().mode) });
 }
 
 /** Rejilla a la que se redondea el inicio en modo «seguir después». */
