@@ -343,3 +343,50 @@ Los otros 27 renders y los 2 flujos Opus, iguales bit a bit. El desplazamiento
 exacto se comprobó comparando los renders de antes y de después muestra a
 muestra; la cancelación de un impulso con su inverso por dos pistas (una con
 el efecto) la fija `test/pdc-v1.test.ts`.
+
+## v3.23: el fin de nota cae en su muestra (diff aceptado)
+
+El note-on siempre fue exacto, pero el note-off iba a granularidad de BLOQUE:
+el kernel soltaba la voz en la muestra 0 del bloque en que caía su final. Cada
+nota se acortaba entre 0 y 127 muestras (hasta 2,7 ms; un 5 % de un hat de
+1/32 a 140 BPM), distinto nota a nota según dónde cayera el bloque, y una nota
+que nacía y moría dentro de un bloque sonaba entera en release (auditoría
+2026-12-17, 02-H7). Ahora el render de la voz se parte en la muestra del final
+(`renderInto` hasta ahí, `noteOff()`, el resto), y en el cierre del loop cada
+voz se suelta en su muestra (la de su final, o la del cierre), no en la 0.
+
+Las notas duran lo que dicen, así que lo que más se mueve es la cola (las
+ventanas finales suben unas décimas de dB). Lo peor, por fixture:
+
+| Fixture | Medida que más se mueve | Δ |
+| --- | --- | --- |
+| `inst-sub808-glide` | solo el hash; ninguna medida | — |
+| `inst-synth-sweep` | ventana 8/8, high −42,35 → −41,64 dB | 0,70 dB |
+| `inst-supersaw-chord` | ventana 7/8, LUFS −67,83 → −67,79 | 0,04 dB |
+| `inst-fm-bell` | ventana 8/8, LUFS −72,90 → −72,75 | 0,16 dB |
+| `inst-drums-kit0` / `kit2` | ventana 3/8, high −7,28 → −7,20 dB | 0,08 dB |
+| `inst-drums-kit1` | ventana 3/8, high −5,38 → −5,31 dB | 0,07 dB |
+| `inst-vox-vowels` | ventana 8/8, LUFS −52,14 → −51,98 | 0,16 dB |
+| `inst-nova-default` | ventana 7/8, pico −25,65 → −25,50 dB | 0,15 dB |
+| `inst-prisma-default` | ventana 8/8, pico −35,16 → −35,05 dB | 0,11 dB |
+| `inst-sampler-pitched` | ventana 5/8, high −53,03 → −52,78 dB | 0,25 dB |
+| `fx-reverb` | ventana 4/8, high −25,84 → −25,65 dB | 0,18 dB |
+| `fx-convolver` | ventana 6/8, high −13,87 → −13,71 dB | 0,17 dB |
+| `fx-vinyl` | ventana 4/8, pico −10,52 → −10,42 dB | 0,10 dB |
+| `fx-delay` | ventana 3/8, high −12,73 → −12,64 dB | 0,09 dB |
+| `fx-flanger` | ventana 4/8, high −26,83 → −25,92 dB | 0,91 dB |
+| `fx-phaser` | ventana 4/8, pico −37,35 → −36,90 dB | 0,46 dB |
+| `fx-autofilter` | ventana 5/8, pico −39,56 → −39,16 dB | 0,39 dB |
+| `fx-autofilter-sweep` | ventana 5/8, high −36,25 → −36,82 dB | 0,56 dB |
+| `fx-eq-smoothing` | ventana 5/8, LUFS −54,53 → −54,13 | 0,40 dB |
+| `fx-strip-eq` | ventana 3/8, high −6,73 → −6,62 dB | 0,11 dB |
+| `fx-distortion-bitcrush` | ventana 5/8, LUFS −42,84 → −42,28 | 0,56 dB |
+| `fx-chorus-gate` | ventana 5/8, LUFS −59,21 → −58,80 | 0,41 dB |
+| `fx-master-chain` | ventana 5/8, LUFS −52,85 → −52,56 | 0,28 dB |
+| `opus-chord`, `opus-sub` | otro flujo (mismo tamaño) | — |
+
+Iguales bit a bit: `inst-slicer-loop`, los tres `audio-clip-*` y los dos
+`fx-autotune-*` (sus fuentes no son notas que terminen a mitad de bloque).
+Los cambios grandes están todos en ventanas de −26 a −57 dB. La propiedad
+(una nota desplazada N muestras suena igual, desplazada) la fija
+`test/note-off-sample-v1.test.ts`.

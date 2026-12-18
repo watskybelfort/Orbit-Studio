@@ -194,6 +194,12 @@ interface ActiveVoice {
    */
   gL: number;
   gR: number;
+  /**
+   * Muestra del bloque en curso en la que cae su note-off (02-H7), o -1. La
+   * voz ya cuenta como soltada (`released`), pero la envolvente arranca su
+   * release EN esa muestra y no en la 0 del bloque: el render se parte ahí.
+   */
+  offAt: number;
 }
 
 const MAX_VOICES = 64;
@@ -206,6 +212,8 @@ const MAX_VOICES = 64;
 const RAMP = new Float64Array(4);
 /** El `mix` del bloque anterior del slot que se está procesando (ver `runSlots`). */
 const MIX_PREV = new Float64Array(1);
+/** Ganancias L/R de la voz que se está renderizando por tramos (ver `renderSpan`). */
+const VOICE_G = new Float64Array(2);
 
 /**
  * Retardo estéreo de la compensación de latencia (02-H3): un anillo de
@@ -2182,6 +2190,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
       sampleRef: this.channelSampleIds[channelIndex] ?? null,
       gL: NaN,
       gR: NaN,
+      offAt: -1,
     });
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
@@ -2267,6 +2276,29 @@ export class KernelCore {  private project: CompiledProject | null = null;
         v.voice.noteOff();
         v.released = true;
       }
+    }
+  }
+
+  /**
+   * Lo mismo que `releaseSequencedVoices` en el cierre del loop DENTRO de un
+   * bloque (02-H7): cada voz se suelta en su muestra —la de su final si cae
+   * antes del cierre, la del cierre (`wrapAt`) si no—, no en la 0 del bloque.
+   * La voz cuenta como soltada ya (no la recoge un slide del pase nuevo); el
+   * note-off lo da el render en `offAt`.
+   */
+  private releaseSequencedAt(blockStartBeat: number, spb: number, wrapAt: number, loopEnd: number): void {
+    const voices = this.voices;
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i]!;
+      if (v.released || v.previewKey !== null) continue;
+      let k = wrapAt;
+      if (v.offBeat < loopEnd) {
+        k = Math.round((v.offBeat - blockStartBeat) / spb);
+        if (k < 0) k = 0;
+        if (k > wrapAt) k = wrapAt;
+      }
+      v.offAt = k;
+      v.released = true;
     }
   }
 
@@ -2699,25 +2731,40 @@ export class KernelCore {  private project: CompiledProject | null = null;
   }
 
   /**
-   * Una voz cuya ganancia hacia el bus cambió desde el bloque anterior: se
-   * renderiza a ganancia unidad en `rampL/R` y se suma al bus con una rampa
-   * lineal de `RAMP[0..1]` a `RAMP[2..3]` (02-H5). Solo en esos bloques; el
-   * resto va por `renderInto` con las ganancias, como siempre.
+   * Renderiza el tramo `[from, to)` de una voz sobre `dl`/`dr` con las
+   * ganancias de `VOICE_G`. Con `ramp`, su ganancia cambió desde el bloque
+   * anterior: se renderiza a ganancia unidad en `rampL/R` y se suma con una
+   * rampa lineal de `RAMP[0..1]` a `RAMP[2..3]` a lo largo de los `n` del
+   * bloque (02-H5). Se llama una vez por voz y bloque, o dos si el note-off
+   * cae dentro (02-H7).
    */
-  private renderVoiceRamped(voice: Voice, dl: Float32Array, dr: Float32Array, from: number, n: number): boolean {
+  private renderSpan(
+    voice: Voice,
+    dl: Float32Array,
+    dr: Float32Array,
+    from: number,
+    to: number,
+    n: number,
+    ramp: boolean,
+  ): boolean {
+    const gains = Voice.gains;
+    if (!ramp) {
+      gains[0] = VOICE_G[0]!;
+      gains[1] = VOICE_G[1]!;
+      return voice.renderInto(dl, dr, from, to, gains);
+    }
     const rl = this.rampL;
     const rr = this.rampR;
-    rl.fill(0, 0, n);
-    rr.fill(0, 0, n);
-    const gains = Voice.gains;
+    rl.fill(0, from, to);
+    rr.fill(0, from, to);
     gains[0] = 1;
     gains[1] = 1;
-    const alive = voice.renderInto(rl, rr, from, n, gains);
+    const alive = voice.renderInto(rl, rr, from, to, gains);
     const g0L = RAMP[0]!;
     const g0R = RAMP[1]!;
     const stepL = (RAMP[2]! - g0L) / n;
     const stepR = (RAMP[3]! - g0R) / n;
-    for (let i = from; i < n; i++) {
+    for (let i = from; i < to; i++) {
       dl[i]! += rl[i]! * (g0L + stepL * (i + 1));
       dr[i]! += rr[i]! * (g0R + stepR * (i + 1));
     }
@@ -3720,9 +3767,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
         this.trigTo = this.loopEnd;
         this.trigSpb = spb;
         this.triggerRange(0);
-        // El pase termina aquí: lo que siguiera sonando se suelta EN el cierre.
-        // Si no, nada lo suelta ya (el playhead vuelve atrás) y se acumula.
-        this.releaseSequencedVoices();
+        // El pase termina aquí: lo que siguiera sonando se suelta EN el cierre
+        // —en su muestra, no en la 0 del bloque—, y lo que acababa antes, en
+        // la suya. Si no, nada lo suelta ya (el playhead vuelve atrás) y se
+        // acumula.
+        this.releaseSequencedAt(blockStartBeat, spb, Math.min(n, Math.max(0, wrapSamples)), this.loopEnd);
         const remainBeats = end - this.loopEnd;
         // Cambio cuantizado (vista Live): el snapshot en cola entra EXACTO
         // en el cierre del loop, con precisión de sample.
@@ -3756,12 +3805,21 @@ export class KernelCore {  private project: CompiledProject | null = null;
           this.releaseAllVoices();
         }
       }
-      // Note-off por duración (granularidad de bloque). Por índice: un
+      // Note-off por duración, EN SU MUESTRA (02-H7): antes se soltaba en la
+      // muestra 0 del bloque en que caía el final, así que cada nota se
+      // acortaba entre 0 y 127 muestras (hasta un 5 % de un hat de 1/32) y
+      // variaba nota a nota. Aquí se apunta dónde cae; el render de la voz se
+      // parte en ese punto. Tras envolver el loop, lo que queda sin soltar
+      // nació después del salto y cuenta desde `wrapBeat`. Por índice: un
       // `for…of` por bloque es un iterador nuevo cada vez.
       for (let vi = 0; vi < this.voices.length; vi++) {
         const v = this.voices[vi]!;
         if (!v.released && this.posBeats >= v.offBeat) {
-          v.voice.noteOff();
+          const k =
+            wrapAt >= 0
+              ? wrapAt + Math.round((v.offBeat - wrapBeat) / spb)
+              : Math.round((v.offBeat - blockStartBeat) / spb);
+          v.offAt = k < 0 ? 0 : k > n ? n : k;
           v.released = true;
         }
       }
@@ -3783,7 +3841,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const slot = this.chBufOf[chIndex] ?? -1;
       const from = av.pendingOffset;
       av.pendingOffset = 0;
-      let alive: boolean;
+      let tl: Float32Array;
+      let tr: Float32Array;
+      let ramp = false;
       if (slot >= 0) {
         // Con inserts, el pan del CANAL se aplica post-cadena; el de la NOTA se
         // aplica aquí, en la voz. Sin pan de nota (el caso normal) es unidad, y
@@ -3794,10 +3854,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
           ngL = Math.cos(((av.pan + 1) / 4) * Math.PI) * 1.414;
           ngR = Math.sin(((av.pan + 1) / 4) * Math.PI) * 1.414;
         }
-        const gains = Voice.gains;
-        gains[0] = ngL;
-        gains[1] = ngR;
-        alive = av.voice.renderInto(this.chBufL[slot]!, this.chBufR[slot]!, from, n, gains);
+        VOICE_G[0] = ngL;
+        VOICE_G[1] = ngR;
+        tl = this.chBufL[slot]!;
+        tr = this.chBufR[slot]!;
       } else {
         const track = Math.min(nTracks - 1, Math.max(0, ch.mixerTrack));
         // Pan de la nota combinado con el del canal (sumados y acotados): una
@@ -3819,20 +3879,33 @@ export class KernelCore {  private project: CompiledProject | null = null;
         const g0R = av.gR;
         av.gL = gainL;
         av.gR = gainR;
-        if (Number.isNaN(g0L) || (g0L === gainL && g0R === gainR)) {
-          const gains = Voice.gains;
-          gains[0] = gainL;
-          gains[1] = gainR;
-          alive = av.voice.renderInto(this.bufL[track]!, this.bufR[track]!, from, n, gains);
-        } else {
+        VOICE_G[0] = gainL;
+        VOICE_G[1] = gainR;
+        if (!Number.isNaN(g0L) && (g0L !== gainL || g0R !== gainR)) {
           // La ganancia cambió desde el bloque anterior (fader, pan o mute del
           // canal): rampa por muestra en vez de escalón (02-H5).
           RAMP[0] = g0L;
           RAMP[1] = g0R;
           RAMP[2] = gainL;
           RAMP[3] = gainR;
-          alive = this.renderVoiceRamped(av.voice, this.bufL[track]!, this.bufR[track]!, from, n);
+          ramp = true;
         }
+        tl = this.bufL[track]!;
+        tr = this.bufR[track]!;
+      }
+      let alive: boolean;
+      const off = av.offAt;
+      if (off < 0) {
+        alive = this.renderSpan(av.voice, tl, tr, from, n, n, ramp);
+      } else {
+        // El note-off cae dentro de este bloque: hasta su muestra, soltar, y
+        // el resto ya en release (02-H7).
+        av.offAt = -1;
+        const k = off < from ? from : off;
+        alive = true;
+        if (k > from) alive = this.renderSpan(av.voice, tl, tr, from, k, n, ramp);
+        av.voice.noteOff();
+        if (alive && k < n) alive = this.renderSpan(av.voice, tl, tr, k, n, n, ramp);
       }
       if (!alive) {
         av.voice.dispose();
