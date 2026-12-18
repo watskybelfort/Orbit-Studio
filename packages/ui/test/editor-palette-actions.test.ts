@@ -5,7 +5,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { pianoRollPaletteCommands, type PianoRollPaletteActions } from '../src/editors/pianoroll/palette-actions';
+import { pianoRollPaletteCommands, SLIDE_NEEDS_SELECTION, type PianoRollPaletteActions } from '../src/editors/pianoroll/palette-actions';
+import { backgroundEditorCommands, type PaletteCommand } from '../src/palette/registry';
+import { closedEditorFallbacks } from '../src/palette/editor-fallbacks';
 import { playlistPaletteCommands, type PlaylistPaletteActions } from '../src/editors/playlist/palette-actions';
 import { readSource } from './read-source';
 
@@ -25,9 +27,21 @@ describe('Piano Roll', () => {
 
   it('sin selección no ofrece lo que no tendría sobre qué actuar', () => {
     const ids = pianoRollPaletteCommands({ hasSelection: false, lanesAvailable: false, lanesShown: false }, prActs()).map((c) => c.id);
-    expect(ids).not.toContain('pianoroll.slide');
+    expect(ids).not.toContain('pianoroll.duplicate');
     expect(ids).toContain('pianoroll.quantize');
     expect(ids).not.toContain('pianoroll.lanes');
+  });
+
+  it('sin selección, buscar «slide» sí da algo: dice que hay que seleccionar (ronda 2)', () => {
+    const a = prActs();
+    const notify = vi.fn();
+    const cmds = pianoRollPaletteCommands({ hasSelection: false, lanesAvailable: false, lanesShown: false }, a, notify);
+    const slide = cmds.find((c) => c.id === 'pianoroll.slide')!;
+    expect(slide.searchOnly).toBe(true);
+    expect(slide.keywords).toContain('808');
+    slide.run();
+    expect(a.toggleSlide).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(SLIDE_NEEDS_SELECTION());
   });
 
   it('carriles/teclado solo en canales de batería, y el título dice a qué cambia', () => {
@@ -63,5 +77,40 @@ describe('los editores se registran con su id de ventana', () => {
   it('Piano Roll y Playlist', () => {
     expect(readSource('editors/pianoroll/PianoRoll.tsx')).toContain("registerEditorPaletteProvider('pianoRoll', () => paletteRef.current())");
     expect(readSource('editors/playlist/Playlist.tsx')).toContain("registerEditorPaletteProvider('playlist', () => paletteRef.current())");
+  });
+});
+
+describe('editores tapados o cerrados (crítico ronda 2, C-26)', () => {
+  const cmd = (id: string, run = vi.fn()): PaletteCommand => ({ id, title: id, group: 'g', run });
+
+  it('las acciones de un editor abierto pero tapado salen al buscar y lo traen al frente', () => {
+    const slideRun = vi.fn();
+    const providers = new Map([
+      ['pianoRoll', () => [cmd('pianoroll.slide', slideRun)]],
+      ['playlist', () => [cmd('playlist.split')]],
+    ]);
+    const windows = { pianoRoll: { open: true, z: 3 }, playlist: { open: true, z: 9 } };
+    const focus = vi.fn();
+    const out = backgroundEditorCommands(windows, providers, 'playlist', focus);
+    expect(out.map((c) => c.id)).toEqual(['pianoroll.slide']);
+    expect(out[0]!.searchOnly).toBe(true);
+    out[0]!.run();
+    expect(focus).toHaveBeenCalledWith('pianoRoll');
+    expect(slideRun).toHaveBeenCalledOnce();
+  });
+
+  it('un editor cerrado no aporta comandos tapados', () => {
+    const providers = new Map([['pianoRoll', () => [cmd('pianoroll.slide')]]]);
+    expect(backgroundEditorCommands({ pianoRoll: { open: false, z: 3 } }, providers, null, vi.fn())).toEqual([]);
+  });
+
+  it('con el Piano Roll cerrado, «slide» lo abre y explica el paso', () => {
+    const act = { openPianoRoll: vi.fn(), notify: vi.fn() };
+    const out = closedEditorFallbacks(false, act);
+    expect(out[0]!.keywords).toContain('slide');
+    out[0]!.run();
+    expect(act.openPianoRoll).toHaveBeenCalledOnce();
+    expect(act.notify).toHaveBeenCalledWith(SLIDE_NEEDS_SELECTION());
+    expect(closedEditorFallbacks(true, act)).toEqual([]);
   });
 });

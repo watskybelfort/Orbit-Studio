@@ -75,7 +75,7 @@ describe('acciones del editor activo en la paleta (crítico C-26)', () => {
     expect(frontEditor(windows, ['mixer'])).toBeNull();
   });
 
-  it('las del editor de delante salen primero; las de un editor de detrás, no', () => {
+  it('las del editor de delante salen primero; las de un editor de detrás, solo buscando (ronda 2, C-26)', () => {
     const windows: Record<string, { open: boolean; z: number }> = {
       pianoRoll: { open: true, z: 5 },
       playlist: { open: true, z: 2 },
@@ -88,9 +88,13 @@ describe('acciones del editor activo en la paleta (crítico C-26)', () => {
     const offPl = registerEditorPaletteProvider('playlist', () => [
       { id: 'pl.split', title: 'Dividir clips', group: 'Playlist', run: () => undefined },
     ]);
-    expect(getPaletteCommands().map((c) => c.id)).toEqual(['pr.slide', 'archivo.guardar']);
+    const front = getPaletteCommands();
+    expect(front.map((c) => c.id)).toEqual(['pr.slide', 'pl.split', 'archivo.guardar']);
+    expect(front.map((c) => c.searchOnly === true)).toEqual([false, true, false]);
     windows['playlist'] = { open: true, z: 7 };
-    expect(getPaletteCommands().map((c) => c.id)).toEqual(['pl.split', 'archivo.guardar']);
+    const swapped = getPaletteCommands();
+    expect(swapped.map((c) => c.id)).toEqual(['pl.split', 'pr.slide', 'archivo.guardar']);
+    expect(swapped.map((c) => c.searchOnly === true)).toEqual([false, true, false]);
     offPr();
     offPl();
     offBase();

@@ -37,7 +37,7 @@ import { recordAutotuneView, toggleRecordAutotune } from '../state/record-autotu
 import { RECORD_AUTOTUNE_LABEL } from '../shell/transport-menus';
 import { openTuneToSong } from '../state/flow-tune';
 import { toast } from '../state/toasts';
-import { WINDOW_IDS, useUiStore } from '../state/ui';
+import { WINDOW_IDS, useUiStore, type WindowId } from '../state/ui';
 import { prepareVocalSetup } from '../state/vocal';
 import { availableFlowActions, flowActionHandler } from '../shell/menu-model';
 import { openStudioGuide } from '../shell/StudioNavigation';
@@ -53,7 +53,14 @@ import {
 import { PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
 import { tuneTargetClip } from '../editors/audio/tune-panel-model';
 import { importAudioToPlaylist } from './import-audio';
-import { registerPaletteProvider, setPaletteWindowSource, type PaletteCommand } from './registry';
+import {
+  hasEditorPaletteProvider,
+  registerPaletteProvider,
+  setPaletteWindowFocus,
+  setPaletteWindowSource,
+  type PaletteCommand,
+} from './registry';
+import { closedEditorFallbacks } from './editor-fallbacks';
 import { preloadPaletteSounds, soundCommands } from './sound-commands';
 import { localizedDefaultName } from '../i18n/default-names';
 import { loadManifest } from '@orbit/sound-library';
@@ -375,6 +382,17 @@ export function registerDefaultCommands(): void {
   // Las acciones del editor que esté delante (registerEditorPaletteProvider)
   // salen primero: la paleta sabe cuál es por el mapa de ventanas.
   setPaletteWindowSource(() => useUiStore.getState().windows);
+  setPaletteWindowFocus((id) => {
+    if ((WINDOW_IDS as readonly string[]).includes(id)) useUiStore.getState().focusWindow(id as WindowId);
+  });
+  // Con el Piano Roll cerrado sus acciones no están registradas: «slide»
+  // tiene que llevar igual a donde se hace (crítico ronda 2, C-26).
+  registerPaletteProvider(() =>
+    closedEditorFallbacks(hasEditorPaletteProvider('pianoRoll'), {
+      openPianoRoll: () => useUiStore.getState().openWindow('pianoRoll'),
+      notify: (text) => toast({ text, kind: 'info', dedupeKey: 'palette-slide' }),
+    }),
+  );
   registerPaletteProvider((): PaletteCommand[] => {
     const ui = useUiStore.getState();
     const rec = useRecorderStore.getState();

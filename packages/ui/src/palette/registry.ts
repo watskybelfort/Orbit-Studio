@@ -97,11 +97,54 @@ export function setPaletteWindowSource(read: () => Readonly<Record<string, Windo
   readWindows = read;
 }
 
+/** Cómo se trae una ventana al frente (lo inyecta el registro por defecto). */
+let focusWindow: (windowId: string) => void = () => {};
+
+export function setPaletteWindowFocus(focus: (windowId: string) => void): void {
+  focusWindow = focus;
+}
+
+/** ¿Hay un editor con acciones registradas (montado) para esta ventana? */
+export function hasEditorPaletteProvider(windowId: string): boolean {
+  return editorProviders.has(windowId);
+}
+
+/**
+ * Las acciones de los editores abiertos pero TAPADOS (crítico ronda 2, C-26:
+ * buscar «slide» con la Playlist delante no daba nada aunque el Piano Roll
+ * estuviera abierto debajo). Salen solo buscando, para no llenar la paleta
+ * vacía, y al elegirlas traen su editor al frente antes de actuar.
+ */
+export function backgroundEditorCommands(
+  windows: Readonly<Record<string, WindowStackEntry>>,
+  providersById: ReadonlyMap<string, PaletteProvider>,
+  front: string | null,
+  focus: (windowId: string) => void,
+): PaletteCommand[] {
+  const out: PaletteCommand[] = [];
+  for (const [id, provider] of providersById) {
+    if (id === front || !windows[id]?.open) continue;
+    for (const cmd of provider()) {
+      out.push({
+        ...cmd,
+        searchOnly: true,
+        run: () => {
+          focus(id);
+          cmd.run();
+        },
+      });
+    }
+  }
+  return out;
+}
+
 /** Todos los comandos actuales: proveedores en orden de registro y, delante, los del editor activo. */
 export function getPaletteCommands(): PaletteCommand[] {
   const out: PaletteCommand[] = [];
-  const front = frontEditor(readWindows(), editorProviders.keys());
+  const windows = readWindows();
+  const front = frontEditor(windows, editorProviders.keys());
   if (front !== null) out.push(...editorProviders.get(front)!());
+  out.push(...backgroundEditorCommands(windows, editorProviders, front, focusWindow));
   for (const provider of providers) out.push(...provider());
   return out;
 }

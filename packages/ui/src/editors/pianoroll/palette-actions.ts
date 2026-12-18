@@ -7,6 +7,7 @@
 
 import { tr } from '@orbit/core';
 import type { PaletteCommand } from '../../palette/registry';
+import { toast } from '../../state/toasts';
 
 export interface PianoRollPaletteState {
   /** ¿Hay notas seleccionadas? (Slide y Duplicar las piden). */
@@ -30,12 +31,33 @@ export interface PianoRollPaletteActions {
   selectAll(): void;
 }
 
+/**
+ * Lo que dice «Slide» elegido sin notas seleccionadas. Antes la entrada ni
+ * salía, y buscar «slide» no daba nada (crítico ronda 2, C-26).
+ */
+export const SLIDE_NEEDS_SELECTION = (): string =>
+  tr(
+    'Slide se pone en notas: selecciona las del 808 en el Piano Roll (arrastra o Ctrl+A) y vuelve a elegirlo.',
+    'Slide goes on notes: select the 808 notes in the Piano Roll (drag or Ctrl+A) and pick it again.',
+  );
+
 export function pianoRollPaletteCommands(
   state: PianoRollPaletteState,
   act: PianoRollPaletteActions,
+  notify: (text: string) => void = (text) => toast({ text, kind: 'info', dedupeKey: 'palette-slide' }),
 ): PaletteCommand[] {
   const group = 'Piano Roll';
   const cmds: PaletteCommand[] = [];
+  if (!state.hasSelection) {
+    cmds.push({
+      id: 'pianoroll.slide',
+      title: tr('Slide (glide del 808): primero selecciona las notas', 'Slide (808 glide): select the notes first'),
+      group,
+      keywords: '808 glide portamento deslizar',
+      searchOnly: true,
+      run: () => notify(SLIDE_NEEDS_SELECTION()),
+    });
+  }
   if (state.hasSelection) {
     cmds.push({
       id: 'pianoroll.slide',
