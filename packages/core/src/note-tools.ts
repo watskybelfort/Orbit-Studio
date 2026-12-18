@@ -232,13 +232,22 @@ function arpCycle<T extends { key: number }>(
  * que se quiere casi siempre, y por eso es lo de fábrica).
  */
 export function arpeggiate(notes: readonly Note[], opts: ArpeggiateOptions): Note[] {
-  if (opts.rate <= 0) throw new Error(`arpeggiate: rate debe ser > 0 (${opts.rate})`);
+  if (!Number.isFinite(opts.rate) || opts.rate <= 0) throw new Error(`arpeggiate: rate debe ser > 0 (${opts.rate})`);
+  if (opts.octaves !== undefined && !Number.isFinite(opts.octaves)) throw new Error(`arpeggiate: octaves debe ser un número finito (${opts.octaves})`);
+  if (opts.timeMul !== undefined && !Number.isFinite(opts.timeMul)) throw new Error(`arpeggiate: timeMul debe ser un número finito (${opts.timeMul})`);
+  if (opts.gate !== undefined && !Number.isFinite(opts.gate)) throw new Error(`arpeggiate: gate debe ser un número finito (${opts.gate})`);
+  if (opts.seed !== undefined && !Number.isFinite(opts.seed)) throw new Error(`arpeggiate: seed debe ser un número finito (${opts.seed})`);
   const octaves = Math.max(1, Math.floor(opts.octaves ?? 1));
   const timeMul = opts.timeMul !== undefined && opts.timeMul > 0 ? opts.timeMul : 1;
   const step = opts.rate * timeMul;
   const gate = opts.gate !== undefined && opts.gate > 0 ? opts.gate : 1;
   const reverse = opts.octaveMode === 'reverse';
   const levels = opts.levels ?? {};
+  for (const [key, value] of Object.entries(levels)) {
+    if (value !== undefined && !Number.isFinite(value)) {
+      throw new Error(`arpeggiate: levels.${key} debe ser un número finito (${String(value)})`);
+    }
+  }
   const rand = mulberry32(opts.seed ?? 1);
   const out: Note[] = [];
 
@@ -297,6 +306,9 @@ function clamp(v: number, lo: number, hi: number): number {
  * duración se acorta (mínimo 1e-3). Conserva ids.
  */
 export function strum(notes: readonly Note[], opts: StrumOptions): Note[] {
+  if (!Number.isFinite(opts.spread) || opts.spread < 0) {
+    throw new Error(`strum: spread debe ser un número >= 0 (${opts.spread})`);
+  }
   const src = [...notes].sort(byStartThenKey);
   const out: Note[] = [];
 
@@ -332,6 +344,13 @@ export function strum(notes: readonly Note[], opts: StrumOptions): Note[] {
  * Conserva ids y duraciones.
  */
 export function humanize(notes: readonly Note[], opts: HumanizeOptions): Note[] {
+  if (!Number.isFinite(opts.timing) || opts.timing < 0) {
+    throw new Error(`humanize: timing debe ser un número >= 0 (${opts.timing})`);
+  }
+  if (!Number.isFinite(opts.velocity) || opts.velocity < 0) {
+    throw new Error(`humanize: velocity debe ser un número >= 0 (${opts.velocity})`);
+  }
+  if (!Number.isFinite(opts.seed)) throw new Error(`humanize: seed debe ser un número finito (${opts.seed})`);
   const rand = mulberry32(opts.seed);
   const out = notes.map((n) => {
     const dt = (rand() * 2 - 1) * opts.timing;
@@ -353,7 +372,7 @@ export function humanize(notes: readonly Note[], opts: HumanizeOptions): Note[] 
  * solo queda en el último trozo si la nota lo tenía.
  */
 export function chop(notes: readonly Note[], opts: ChopOptions): Note[] {
-  if (opts.grid <= 0) throw new Error(`chop: grid debe ser > 0 (${opts.grid})`);
+  if (!Number.isFinite(opts.grid) || opts.grid <= 0) throw new Error(`chop: grid debe ser > 0 (${opts.grid})`);
   const out: Note[] = [];
 
   for (const n of notes) {
@@ -399,10 +418,22 @@ export function chop(notes: readonly Note[], opts: ChopOptions): Note[] {
  * llamadas son los `id`, que siempre son nuevos (newId).
  */
 export function riff(opts: RiffOptions): Note[] {
+  if (!Number.isFinite(opts.bars)) throw new Error(`riff: bars debe ser un número finito (${opts.bars})`);
   const bars = Math.floor(opts.bars);
   if (bars <= 0) throw new Error(`riff: bars debe ser > 0 (${opts.bars})`);
   const beatsPerBar = opts.beatsPerBar ?? 4;
-  if (beatsPerBar <= 0) throw new Error(`riff: beatsPerBar debe ser > 0 (${beatsPerBar})`);
+  if (!Number.isFinite(beatsPerBar) || beatsPerBar <= 0) throw new Error(`riff: beatsPerBar debe ser > 0 (${beatsPerBar})`);
+  if (!Number.isFinite(opts.density)) throw new Error(`riff: density debe ser un número finito (${opts.density})`);
+  if (!Number.isFinite(opts.octaves)) throw new Error(`riff: octaves debe ser un número finito (${opts.octaves})`);
+  if (!Number.isFinite(opts.octaveLow)) throw new Error(`riff: octaveLow debe ser un número finito (${opts.octaveLow})`);
+  if (!Number.isFinite(opts.root)) throw new Error(`riff: root debe ser un número finito (${opts.root})`);
+  if (opts.velocity !== undefined && !Number.isFinite(opts.velocity)) {
+    throw new Error(`riff: velocity debe ser un número finito (${opts.velocity})`);
+  }
+  if (opts.start !== undefined && !Number.isFinite(opts.start)) {
+    throw new Error(`riff: start debe ser un número finito (${opts.start})`);
+  }
+  if (!Array.isArray(opts.scale)) throw new Error('riff: scale debe ser una lista de intervalos');
   const perBar = Math.min(RIFF_MAX_DENSITY, Math.max(1, Math.round(opts.density)));
   const octaves = Math.max(1, Math.floor(opts.octaves));
 
@@ -559,7 +590,13 @@ function inScaleList(midi: number, root: number, scale: readonly number[]): bool
  * madre, y nunca llevan slide: el glide es de la fundamental.
  */
 export function chordify(notes: readonly Note[], opts: ChordifyOptions): Note[] {
+  if (!Array.isArray(opts.intervals) || opts.intervals.some((iv) => typeof iv !== 'number' || !Number.isFinite(iv))) {
+    throw new Error('chordify: intervals debe ser una lista de semitonos finitos');
+  }
   const maxKey = opts.maxKey ?? 127;
+  if (!Number.isInteger(maxKey) || maxKey < 0 || maxKey > 127) {
+    throw new Error(`chordify: maxKey debe ser un entero MIDI 0..127 (${String(opts.maxKey)})`);
+  }
   const intervals = [...new Set(opts.intervals)].sort((a, b) => a - b);
   if (intervals.length === 0) return [];
 

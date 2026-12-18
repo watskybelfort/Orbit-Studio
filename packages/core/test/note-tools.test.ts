@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newId, type Note } from '../src/index';
-import { arpeggiate, chop, humanize, strum } from '../src/note-tools';
+import { arpeggiate, chordify, chop, humanize, strum } from '../src/note-tools';
 
 // ── Helpers de construcción ──────────────────────────────────────────────────
 
@@ -208,5 +208,28 @@ describe('pureza', () => {
     chop(input, { grid: 0.5 });
 
     expect(JSON.parse(JSON.stringify(input))).toEqual(snapshot);
+  });
+});
+
+describe('validación de entradas', () => {
+  const una = [makeNote(0, 1, 60)];
+
+  it('rechaza NaN e infinitos con el nombre de la opción', () => {
+    expect(() => arpeggiate(una, { rate: Number.NaN, mode: 'up' })).toThrow(/arpeggiate: rate/);
+    expect(() => arpeggiate(una, { rate: 0.5, mode: 'up', octaves: Number.POSITIVE_INFINITY })).toThrow(/arpeggiate: octaves/);
+    expect(() => arpeggiate(una, { rate: 0.5, mode: 'up', levels: { pitch: Number.NaN } })).toThrow(/arpeggiate: levels\.pitch/);
+    expect(() => chop(una, { grid: Number.NaN })).toThrow(/chop: grid/);
+    expect(() => strum(una, { spread: Number.NaN, direction: 'up' })).toThrow(/strum: spread/);
+    expect(() => strum(una, { spread: -1, direction: 'up' })).toThrow(/strum: spread/);
+    expect(() => humanize(una, { timing: Number.NaN, velocity: 0, seed: 1 })).toThrow(/humanize: timing/);
+    expect(() => humanize(una, { timing: 0, velocity: Number.NaN, seed: 1 })).toThrow(/humanize: velocity/);
+    expect(() => chordify(una, { intervals: [0, Number.NaN] })).toThrow(/chordify: intervals/);
+    expect(() => chordify(una, { intervals: [0], maxKey: 200 })).toThrow(/chordify: maxKey/);
+  });
+
+  it('deja pasar los valores de siempre (0 en opciones opcionales sigue siendo válido)', () => {
+    expect(() => chop(una, { grid: 0.5 })).not.toThrow();
+    expect(() => humanize(una, { timing: 0, velocity: 0, seed: 0 })).not.toThrow();
+    expect(() => chordify(una, { intervals: [] })).not.toThrow();
   });
 });

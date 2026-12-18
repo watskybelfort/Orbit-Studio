@@ -14,12 +14,20 @@ const NAME_TO_SEMITONE: Record<string, number> = {
  */
 export function noteToMidi(name: string): number {
   const m = /^([A-Ga-g][#b]?)(-?\d+)$/.exec(name.trim());
-  if (!m) throw new Error(`Nota inválida: "${name}"`);
+  const help = 'usa un nombre como "F2", "A#4" o "Bb3"';
+  if (!m) throw new Error(`Nota inválida: "${name}" (${help})`);
   const pitch = m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1);
   const semitone = NAME_TO_SEMITONE[pitch];
-  if (semitone === undefined) throw new Error(`Nota inválida: "${name}"`);
+  if (semitone === undefined) throw new Error(`Nota inválida: "${name}" (${help})`);
   const octave = parseInt(m[2]!, 10);
-  return semitone + octave * 12; // C5=60: octava 5 → 60
+  const midi = semitone + octave * 12; // C5=60: octava 5 → 60
+  // El rango MIDI es 0..127: fuera de él la tecla se pierde o revienta más
+  // tarde al compilar. Mejor decirlo con el número que salió que dejar pasar
+  // un "C99" como si fuera una nota.
+  if (midi < 0 || midi > 127) {
+    throw new Error(`Nota inválida: "${name}" (MIDI ${midi} fuera de 0..127)`);
+  }
+  return midi;
 }
 
 /**

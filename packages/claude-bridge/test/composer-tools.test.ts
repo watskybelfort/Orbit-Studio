@@ -62,9 +62,13 @@ describe('parseKeyRoot / parseScale', () => {
     expect(parseKeyRoot('F#')).toBe(6);
     expect(parseKeyRoot('Bb')).toBe(10);
     expect(parseKeyRoot('cb')).toBe(11);
+    expect(parseKeyRoot(' F# ')).toBe(6);
     expect(parseKeyRoot(3)).toBe(3);
     expect(parseKeyRoot(undefined)).toBeUndefined();
     expect(() => parseKeyRoot('H')).toThrow();
+    // Sin anclar el final, «F#m» se colaba como F# y perdía el modo pedido.
+    expect(() => parseKeyRoot('F#m')).toThrow(/no es una nota/);
+    expect(() => parseKeyRoot('C foo')).toThrow(/no es una nota/);
     expect(parseScale('minor')).toBe('Menor natural');
     expect(parseScale('frigio')).toBe('Frigio');
     expect(() => parseScale('lidio')).toThrow(/desconocida/);

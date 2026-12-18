@@ -1189,6 +1189,7 @@ export function genreVariants(genre: ComposerGenre): readonly GenreVariant[] {
 
 /** El preset de un género y una variante; lanza con un motivo legible si la variante no existe. */
 export function resolvePreset(genre: ComposerGenre, variant?: string | null): GenrePreset {
+  if (!Object.hasOwn(GENRE_PRESETS, genre)) throw new Error(`género desconocido "${String(genre)}"`);
   const base = GENRE_PRESETS[genre];
   if (!base) throw new Error(`género desconocido "${String(genre)}"`);
   if (variant === undefined || variant === null || variant === '') return base;
