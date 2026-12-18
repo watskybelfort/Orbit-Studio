@@ -142,7 +142,7 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
         onDragLeave={() => setDropping(false)}
         onDrop={(e) => void runSoundLoadAction((check) => drop(e, check), setNotice)}
         title={tr(
-          'Suelta aquí sonidos del Browser (uno, o los que tengas seleccionados) o archivos de audio del Explorador: entran con su nota leída del nombre',
+          'Suelta aquí sonidos del Navegador (uno, o los que tengas seleccionados) o archivos de audio del Explorador: entran con su nota leída del nombre',
           'Drop sounds from the Browser here (one, or all the selected ones) or audio files from Explorer: each one comes in on the note read from its name',
         )}
       >

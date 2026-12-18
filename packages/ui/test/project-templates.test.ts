@@ -159,7 +159,7 @@ describe('el nombre de una plantilla nueva', () => {
   it('rechaza uno repetido y dice cuál es el que ya está', () => {
     const message = templateNameProblem('Trap propio', [saved('Trap propio')]);
     expect(message).toContain('Ya tienes una plantilla llamada «Trap propio»');
-    expect(message).toContain('bórrala antes en el Browser');
+    expect(message).toContain('bórrala antes en el Navegador');
   });
 
   it('la comparación no distingue mayúsculas ni espacios de sobra', () => {

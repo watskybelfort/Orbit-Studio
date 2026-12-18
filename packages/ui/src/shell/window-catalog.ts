@@ -295,7 +295,7 @@ export const PANEL_NAMES = {
     // «Modo Zen», «Modo compacto» y «Enfoque» eran la misma cosa con tres nombres.
     name: tr('Modo enfoque', 'Focus mode'),
     aliases: ['zen', 'compacto', 'limpio', 'ocultar paneles', 'focus', 'compact', 'hide panels'],
-    purpose: tr('Oculta el Browser y el panel de Claude sin perder su estado', 'Hides the Browser and the Claude panel without losing their state'),
+    purpose: tr('Oculta el Navegador y el panel de Claude sin perder su estado', 'Hides the Browser and the Claude panel without losing their state'),
   },
 } as const;
 

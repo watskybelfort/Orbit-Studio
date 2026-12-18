@@ -468,7 +468,7 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
     id: 'arreglar',
     name: tr('Arreglar', 'Arrange'),
     hint: tr(
-      `${windowName('playlist')} a pantalla completa con el Browser de samples.`,
+      `${windowName('playlist')} a pantalla completa con el Navegador de samples.`,
       `${windowName('playlist')} full screen with the sample Browser.`,
     ),
     build: (area) => ({

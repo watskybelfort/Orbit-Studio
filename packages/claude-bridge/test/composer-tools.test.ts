@@ -76,7 +76,7 @@ describe('compose_beat', () => {
     const { store, executor } = setup();
     const before = JSON.stringify(store.project);
     const text = (await executor.execute('compose_beat', { genre: 'neoperreo', seed: 3, key: 'F#', scale: 'Frigio', bpm: 98 })).text;
-    expect(text).toMatch(/Neo perreo · 98 BPM · F# Frigio/);
+    expect(text).toMatch(/Neo perreo · 98 BPM · Fa# frigio/);
     expect(store.project.tempo).toBe(98);
     // Bombo, caja, hats, bajo, acordes y melodía: el neo perreo despojado no lleva
     // percusión suelta, y en forma de canción de rap no hay subida que pida FX.

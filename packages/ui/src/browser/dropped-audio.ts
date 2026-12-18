@@ -250,11 +250,11 @@ export function describeTriage(triage: DropTriage, failed: readonly RejectedFile
     avisos.push(
       triage.folders === 1
         ? tr(
-            'Una carpeta no entra soltándola: añádela en el Browser → Añadir carpeta',
+            'Una carpeta no entra soltándola: añádela en el Navegador → Añadir carpeta',
             "A folder can't be dropped in: add it in the Browser → Add folder",
           )
         : tr(
-            `${triage.folders} carpetas no entran soltándolas: añádelas en el Browser → Añadir carpeta`,
+            `${triage.folders} carpetas no entran soltándolas: añádelas en el Navegador → Añadir carpeta`,
             `${triage.folders} folders can't be dropped in: add them in the Browser → Add folder`,
           ),
     );

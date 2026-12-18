@@ -215,7 +215,7 @@ export function templateNameProblem(
   const clash = templates.find((t) => comparableTemplateName(t.name) === wanted);
   if (!clash) return null;
   return tr(
-    `Ya tienes una plantilla llamada «${clash.name}». Elige otro nombre, o bórrala antes en el Browser.`,
+    `Ya tienes una plantilla llamada «${clash.name}». Elige otro nombre, o bórrala antes en el Navegador.`,
     `You already have a template named “${clash.name}”. Pick another name, or delete it first in the Browser.`,
   );
 }

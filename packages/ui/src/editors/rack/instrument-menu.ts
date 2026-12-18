@@ -40,7 +40,7 @@ function blurbOf(kind: InstrumentKind): string {
     case 'drums':
       return tr('Batería sintética en un canal: cada tecla es una pieza', 'Synth drum kit in one channel: each key is a piece');
     case 'sampler':
-      return tr('Toca un sample: kick, clap, hat o lo que arrastres del Browser', 'Plays a sample: kick, clap, hat or anything you drag from the Browser');
+      return tr('Toca un sample: kick, clap, hat o lo que arrastres del Navegador', 'Plays a sample: kick, clap, hat or anything you drag from the Browser');
     case 'prisma':
       return tr('Sinte grande de presets: capas, ocho macros, pads, leads, campanas', 'Big preset synth: layers, eight macros, pads, leads, bells');
     case 'nova':

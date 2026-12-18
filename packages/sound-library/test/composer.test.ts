@@ -192,7 +192,7 @@ describe('composeBeat', () => {
     expect(plan.scaleName).toBe('Dórico');
     expect(plan.progression).toEqual([0, 3]);
     expect(plan.parts.map((p) => p.role)).toEqual(['kick', 'melody']);
-    expect(describePlan(plan)).toMatch(/92 BPM · D Dórico/);
+    expect(describePlan(plan)).toMatch(/92 BPM · Re dórico/);
   });
 
   it('rechaza opciones que no tienen sentido', () => {

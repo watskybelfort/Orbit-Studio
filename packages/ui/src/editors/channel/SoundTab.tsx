@@ -222,7 +222,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
           ) : (
             <p className="chan-warn">
               {tr(
-                'Este canal no tiene sample. Arrastra un sonido del Browser al Channel Rack para cargarlo.',
+                'Este canal no tiene sample. Arrastra un sonido del Navegador al Channel Rack para cargarlo.',
                 'This channel has no sample. Drag a sound from the Browser onto the Channel Rack to load it.',
               )}
             </p>
@@ -330,7 +330,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
           ) : (
             <p className="chan-warn">
               {tr(
-                'Este canal no tiene sample. Arrastra un loop del Browser al Channel Rack para trocearlo.',
+                'Este canal no tiene sample. Arrastra un loop del Navegador al Channel Rack para trocearlo.',
                 'This channel has no sample. Drag a loop from the Browser onto the Channel Rack to slice it.',
               )}
             </p>

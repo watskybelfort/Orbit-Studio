@@ -21,7 +21,7 @@
  *   acorde y responde en el cuarto compás; nunca sale de la escala.
  */
 
-import { SCALES } from '@orbit/core';
+import { SCALES, keyRootName, scaleLabel, tr } from '@orbit/core';
 import { densityOf, planSections, type Section, type SectionKind } from '../pack-structure';
 import {
   COMPOSER_ROLES,
@@ -1191,9 +1191,19 @@ export function recomposePart(
   return beat.parts[0] ?? null;
 }
 
-/** Una línea legible del plan («Neo perreo · 98 BPM · F# Frigio · 40 compases · 8 partes»). */
+/**
+ * Una línea legible del plan («Neo perreo · 98 BPM · Fa# frigio · 40 compases ·
+ * 8 partes»), en el idioma de la interfaz. La tonalidad se escribe igual que en
+ * el transporte (`projectKeyLabel`): el resumen decía «D Menor natural» al lado
+ * de un transporte con «Re menor natural» (crítico ronda 2, N-03).
+ */
 export function describePlan(plan: BeatPlan): string {
   const name = presetLabel(plan.genre, plan.variant);
-  const style = plan.style ? ` · estilo «${plan.style.profile}» (${plan.style.matched} pistas)` : '';
-  return `${name} · ${plan.bpm} BPM · ${NOTE_LABELS[plan.keyRoot]} ${plan.scaleName} · ${plan.totalBars} compases · ${plan.parts.length} partes${style}`;
+  const style = plan.style
+    ? tr(` · estilo «${plan.style.profile}» (${plan.style.matched} pistas)`, ` · style “${plan.style.profile}” (${plan.style.matched} tracks)`)
+    : '';
+  const key = `${keyRootName(plan.keyRoot)} ${scaleLabel(plan.scaleName).toLowerCase()}`;
+  const bars = tr(`${plan.totalBars} compases`, `${plan.totalBars} bars`);
+  const parts = tr(`${plan.parts.length} partes`, `${plan.parts.length} parts`);
+  return `${name} · ${plan.bpm} BPM · ${key} · ${bars} · ${parts}${style}`;
 }
