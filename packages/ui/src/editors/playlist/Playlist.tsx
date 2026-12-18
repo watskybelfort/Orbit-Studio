@@ -1112,7 +1112,9 @@ export function Playlist() {
       ctx.beginPath();
       ctx.roundRect(x + 0.5, rowY + 1.5, cw, rowH - 4, 3);
       ctx.fillStyle = color;
-      ctx.globalAlpha = base * (c.kind === 'automation' ? 0.14 : 0.24);
+      // Opacidad del cuerpo por tema (`--pl-clip-fill-alpha`, más alta en Claro: C-15).
+      const fillAlpha = Number.parseFloat(col('--pl-clip-fill-alpha')) || 0.24;
+      ctx.globalAlpha = base * (c.kind === 'automation' ? fillAlpha * 0.6 : fillAlpha);
       ctx.fill();
       ctx.globalAlpha = base * (ghost ? 0.55 : 0.9);
       ctx.strokeStyle = ghost ? col('--pl-ghost') : color;

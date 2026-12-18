@@ -555,6 +555,9 @@ export function PianoRoll() {
 
     // Notas del canal (las que borra el pincel-borrador se ocultan ya)
     const accent = channel?.color ?? col('--accent');
+    // Opacidad mínima y borde de las notas, por tema (C-15: en Claro se perdían).
+    const alphaMin = Number.parseFloat(col('--pr-note-alpha-min')) || 0.35;
+    const noteEdge = col('--pr-note-edge');
     const current = ghost.current;
     const d = drag.current;
     for (const raw of notes) {
@@ -566,11 +569,14 @@ export function PianoRoll() {
       if (y + rowH < 0 || y > gridH || x + nw < 0 || x > w) continue;
       const selected = selection.has(n.id);
       ctx.fillStyle = accent;
-      ctx.globalAlpha = 0.35 + n.velocity * 0.6;
+      ctx.globalAlpha = Math.min(1, alphaMin + n.velocity * (0.95 - 0.35));
       ctx.beginPath();
       ctx.roundRect(x + 1, y + 1.5, nw, rowH - 3, 3);
       ctx.fill();
       ctx.globalAlpha = 1;
+      ctx.strokeStyle = noteEdge;
+      ctx.lineWidth = 1;
+      ctx.stroke();
       if (selected) {
         ctx.strokeStyle = col('--text');
         ctx.lineWidth = 1.4;
@@ -633,7 +639,7 @@ export function PianoRoll() {
         const nw = Math.max(3, n.duration * zoomX - 1);
         if (y + rowH < 0 || y > gridH || x + nw < 0 || x > w) continue;
         ctx.fillStyle = accent;
-        ctx.globalAlpha = 0.35 + n.velocity * 0.6;
+        ctx.globalAlpha = Math.min(1, alphaMin + n.velocity * (0.95 - 0.35));
         ctx.beginPath();
         ctx.roundRect(x + 1, y + 1.5, nw, rowH - 3, 3);
         ctx.fill();

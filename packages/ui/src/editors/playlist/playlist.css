@@ -38,16 +38,20 @@
   --pl-rec-label-bg: rgba(23, 25, 29, 0.92);
   /* Borde de una pila de tomas (las versiones de lo mismo). */
   --pl-take-stack: rgba(232, 233, 236, 0.35);
+  /* Opacidad del cuerpo de un clip (un número, no un color): en Claro, el
+     color del clip al 24 % sobre fila casi blanca apenas se veía (C-15). */
+  --pl-clip-fill-alpha: 0.24;
 }
 
 html[data-theme='light'] .playlist {
   --pl-ruler-bg: #eceef1;
   --pl-ruler-text: #5f6470;
   --pl-row: #f7f8fa;
-  --pl-bar-alt: rgba(0, 0, 0, 0.03);
-  --pl-row-line: #e2e4e9;
-  --pl-grid-bar: #c3c8d1;
-  --pl-grid-beat: #e0e3e8;
+  --pl-bar-alt: rgba(0, 0, 0, 0.035);
+  --pl-row-line: #d9dce2;
+  --pl-grid-bar: #abb1bc;
+  --pl-grid-beat: #d8dbe1;
+  --pl-clip-fill-alpha: 0.42;
   --pl-playhead: #c99a1e;
   --pl-clip-text: #14161a;
   --pl-ghost: rgba(23, 24, 28, 0.4);
@@ -78,6 +82,7 @@ html[data-theme='acrylic'] .playlist {
   --pl-rec-punch: rgba(240, 110, 110, 0.08);
   --pl-rec-label-bg: rgba(16, 17, 21, 0.85);
   --pl-take-stack: rgba(232, 233, 236, 0.4);
+  --pl-clip-fill-alpha: 0.24;
 }
 
 /* ── Toolbar ── */

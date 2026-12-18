@@ -20,20 +20,31 @@
   --pr-ghost: rgba(154, 157, 166, 0.28);
   --pr-playhead: #e6c95a;
   --pr-lane-bg: #17191d;
+  /* Notas: borde para separarlas del fondo y opacidad mínima (la de una
+     nota a velocity 0). No son colores de tema sino de legibilidad: en Claro
+     una nota menta translúcida sobre la fila de escala casi desaparecía
+     (C-15). `--pr-note-alpha-min` es un número, no un color. */
+  --pr-note-edge: rgba(0, 0, 0, 0.35);
+  --pr-note-alpha-min: 0.35;
 }
 
 html[data-theme='light'] .pianoroll {
-  --pr-row: #f7f8fa;
-  --pr-row-black: #eceef1;
-  --pr-row-scale: #e2e8f2;
-  --pr-row-line: #d8dbe1;
-  --pr-grid-bar: #b9bec8;
-  --pr-grid-beat: #dcdfe5;
-  --pr-grid-sub: #e9ebef;
+  /* Más contraste en Claro (C-15): filas casi blancas y neutras (la escala
+     ya no es lavanda) y rejilla más marcada, para que las notas de color
+     se lean encima. */
+  --pr-row: #ffffff;
+  --pr-row-black: #e9ecf0;
+  --pr-row-scale: #f0f2f5;
+  --pr-row-line: #cfd3da;
+  --pr-grid-bar: #a3a9b4;
+  --pr-grid-beat: #d4d8df;
+  --pr-grid-sub: #e6e8ec;
   --pr-pattern-end: #a9aeb8;
   --pr-ghost: rgba(95, 100, 112, 0.3);
   --pr-playhead: #c99a1e;
   --pr-lane-bg: #eef0f3;
+  --pr-note-edge: rgba(20, 22, 28, 0.6);
+  --pr-note-alpha-min: 0.62;
 }
 
 html[data-theme='acrylic'] .pianoroll {
@@ -46,6 +57,8 @@ html[data-theme='acrylic'] .pianoroll {
   --pr-grid-sub: rgba(255, 255, 255, 0.03);
   --pr-pattern-end: rgba(255, 255, 255, 0.25);
   --pr-lane-bg: rgba(0, 0, 0, 0.2);
+  --pr-note-edge: rgba(0, 0, 0, 0.35);
+  --pr-note-alpha-min: 0.35;
 }
 
 /* ── Toolbar ── */
