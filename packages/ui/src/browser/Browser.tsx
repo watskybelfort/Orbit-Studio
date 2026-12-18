@@ -52,7 +52,7 @@ import {
   type ProjectFit,
 } from '../state/auto-match';
 import { loadMatchPrefs, setMatchOnDrop, useMatchPrefs } from '../state/flow-match';
-import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
+import { lastLocalUndo, toast, toastGrouped, toastWithUndo } from '../state/toasts';
 import { windowName } from '../shell/window-catalog';
 import { IconSearch } from '../icons';
 import { Knob } from '../widgets/Knob';
@@ -740,14 +740,21 @@ export function Browser() {
       await addSamplerChannel(entry);
       check();
       const added = lastLocalUndo(store);
-      toastWithUndo(
-        tr(
+      // C-20: varios dobles clics seguidos son UN aviso («4 sonidos añadidos
+      // al Channel Rack · Deshacer», y ese Deshacer quita los cuatro).
+      toastGrouped({
+        groupKey: 'rack-add',
+        text: tr(
           `«${entry.name}»: añadido al ${windowName('channelRack')}.`,
           `“${entry.name}”: added to the ${windowName('channelRack')}.`,
         ),
-        added,
-        `rack:${entry.id}`,
-        [
+        groupText: (count) =>
+          tr(
+            `${count} sonidos añadidos al ${windowName('channelRack')}.`,
+            `${count} sounds added to the ${windowName('channelRack')}.`,
+          ),
+        undo: added,
+        more: [
           {
             label: tr(`Llevar a la ${windowName('playlist')}`, `Move to the ${windowName('playlist')}`),
             // Llevar, no copiar: si el canal recién creado sigue siendo lo
@@ -758,7 +765,7 @@ export function Browser() {
             },
           },
         ],
-      );
+      });
     }, setStatus);
   };
 

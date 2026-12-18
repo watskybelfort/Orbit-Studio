@@ -28,3 +28,13 @@ describe('nombre de las tomas multisample', () => {
     expect(src).not.toContain('nombreDeToma');
   });
 });
+
+describe('C-20: dobles clics seguidos al rack son un solo aviso', () => {
+  it('addToProject publica con toastGrouped y la clave rack-add', () => {
+    const src = readSource('browser/Browser.tsx');
+    const body = src.slice(src.indexOf('const addToProject = async'), src.indexOf('const renderEntry'));
+    expect(body).toContain("groupKey: 'rack-add'");
+    expect(body).toMatch(/toastGrouped\(\{/);
+    expect(body).not.toMatch(/toastWithUndo\(/);
+  });
+});
