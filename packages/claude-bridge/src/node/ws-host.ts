@@ -9,11 +9,13 @@
  *
  * Cada petición se resuelve con el `dispatch` inyectado (que la reenvía por
  * IPC al renderer, donde vive el ToolExecutor). Errores de un cliente nunca
- * tiran el proceso; se soportan varias conexiones a la vez.
+ * tiran el proceso; se soportan varias conexiones a la vez, pero sus tools se
+ * ejecutan de una en una (una sola cola para todo el host).
  */
 
 import { WebSocketServer, type WebSocket } from 'ws';
 import { clearBridgeInfo, writeBridgeInfo } from './bridge-auth';
+import { createSerialQueue } from '../tool-queue';
 
 export const BRIDGE_DEFAULT_PORT = 7855;
 
@@ -47,6 +49,13 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
   const requireAuth = typeof opts.token === 'string' && opts.token.length > 0;
   const wss = new WebSocketServer({ host: '127.0.0.1', port });
   const clients = new Set<WebSocket>();
+  /**
+   * Una tool a la vez en TODO el host, no por conexión: dos sesiones de Claude
+   * Code sobre el mismo Orbit entraban en paralelo en el mismo executor (dos
+   * `generate_pack` con el mismo slug, `load_sample` atribuyéndose canales de
+   * la otra llamada). El porqué completo, en `tool-queue.ts`.
+   */
+  const serial = createSerialQueue();
 
   /*
    * El token se PUBLICA cuando el puerto está escuchando, no antes.
@@ -74,15 +83,6 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
       return;
     }
     let authed = !requireAuth;
-    /**
-     * Una tool a la vez por conexión.
-     *
-     * El executor y el renderer asumen un proyecto estable durante la llamada;
-     * dos `generate_pack` en paralelo elegían el mismo slug y el segundo pisaba
-     * al primero, y `load_sample` atribuía a una llamada los canales de la otra.
-     * El protocolo MCP permite paralelismo, así que la serialización va aquí.
-     */
-    let chain: Promise<unknown> = Promise.resolve();
     // Sin token la conexión se acepta de entrada (autenticación implícita):
     // hay que registrarla YA, o `onStatus` no dice nunca "conectado" y
     // `close()` no cierra a nadie. Con token, el alta llega en el handshake.
@@ -119,17 +119,17 @@ export function startBridgeHost(opts: BridgeHostOptions): BridgeHost {
         safeSend(socket, { error: 'Petición inválida: se espera { id, tool, args? }' });
         return;
       }
-      // Serializada por conexión (ver `chain`): la siguiente espera a que
-      // termine la anterior, pase lo que pase con ella.
-      chain = chain
-        .then(() => opts.dispatch({ tool, args }))
-        .then((result) => {
+      // Serializada en todo el host (ver `serial`): la siguiente espera a que
+      // termine la anterior, venga de la conexión que venga y pase lo que pase.
+      serial(() => opts.dispatch({ tool, args })).then(
+        (result) => {
           if ('error' in result) safeSend(socket, { id, error: result.error });
           else safeSend(socket, { id, result });
-        })
-        .catch((err: unknown) => {
+        },
+        (err: unknown) => {
           safeSend(socket, { id, error: errorMessage(err) });
-        });
+        },
+      );
     });
 
     socket.on('close', () => {

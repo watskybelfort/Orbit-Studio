@@ -6,6 +6,7 @@
 export const BRIDGE_VERSION = '0.1.0';
 
 export { TOOLS, findTool, type ToolDef, type ToolInputSchema } from './tools';
+export { createSerialQueue, type SerialQueue } from './tool-queue';
 export {
   ToolExecutor,
   type GeneratePackFn,

@@ -7,6 +7,7 @@
 import { create } from 'zustand';
 import {
   ToolExecutor,
+  createSerialQueue,
   type GeneratePackFn,
   type LibraryFn,
   type LibrarySound,
@@ -256,6 +257,14 @@ export function initClaudeBridge(): void {
     useClaudeStore.setState({ connected: s.connected });
   });
 
+  /**
+   * Una tool a la vez, hasta que termine DE VERDAD. El main da una llamada por
+   * perdida a los 60 s y pasa a la siguiente, pero esta sigue viva aquí (un
+   * pack de beats, un render largo): sin esta cola las dos corrían a la vez
+   * contra el mismo proyecto. El porqué, en `tool-queue.ts` de claude-bridge.
+   */
+  const serial = createSerialQueue();
+
   const offTool = api.claude.onToolCall((req) => {
     const entryId = nextEntryId++;
     pushEntry({
@@ -266,8 +275,7 @@ export function initClaudeBridge(): void {
       running: true,
       at: Date.now(),
     });
-    void executor
-      .execute(req.tool, req.args)
+    void serial(() => executor.execute(req.tool, req.args))
       .then((result) => {
         updateEntry(entryId, { running: false, ok: true, summary: firstLine(result.text) });
         api.claude.sendToolResult(req.id, result);

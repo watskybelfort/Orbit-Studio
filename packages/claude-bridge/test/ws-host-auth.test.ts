@@ -127,3 +127,34 @@ describe('startBridgeHost: sin token (uso embebido)', () => {
     expect(estados[estados.length - 1]).toBe(false);
   });
 });
+
+describe('startBridgeHost: una tool a la vez en todo el host', () => {
+  it('dos clientes MCP no ejecutan en paralelo (auditoría 2026-12-17, hallazgo 3)', async () => {
+    let running = 0;
+    let maxRunning = 0;
+    host = startBridgeHost({
+      port: PORT,
+      token: TOKEN,
+      dispatch: async ({ tool }) => {
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        await new Promise((r) => setTimeout(r, 30));
+        running--;
+        return { text: `ok:${tool}` };
+      },
+    });
+    const a = await open();
+    const b = await open();
+    for (const ws of [a, b]) ws.send(JSON.stringify({ type: 'auth', token: TOKEN }));
+    const replies = Promise.all([nextMessage(a), nextMessage(b)]);
+    a.send(JSON.stringify({ id: '1', tool: 'generate_pack', args: {} }));
+    b.send(JSON.stringify({ id: '2', tool: 'generate_pack', args: {} }));
+    expect(await replies).toEqual([
+      { id: '1', result: { text: 'ok:generate_pack' } },
+      { id: '2', result: { text: 'ok:generate_pack' } },
+    ]);
+    expect(maxRunning).toBe(1);
+    a.close();
+    b.close();
+  });
+});
