@@ -521,6 +521,14 @@ export interface MeterFrame {
   rms: Float32Array;
   /** RMS master L/R. */
   masterRms: [number, number];
+  /**
+   * Pico del master POR LADO: `[L, R]`, lineal, post-fader, con el mismo
+   * decaimiento visual que `peaks` (`peaks[0]` es el mayor de los dos). Lo
+   * emite siempre el kernel; opcional en el tipo solo para no romper los
+   * cuadros de mentira de los tests. En el worklet es el mismo array en cada
+   * cuadro (`postMessage` lo copia al enviarlo).
+   */
+  masterPeaks?: Float32Array;
   /** Últimos samples de la pista tapeada (mono L+R/2) para el Orbit Scope; solo si está activado. */
   scope?: Float32Array;
   /** Audio grabado de la pista en captura desde el frame anterior (estéreo). */

@@ -642,6 +642,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private meterPeaksOut = new Float32Array(0);
   private meterRmsOut = new Float32Array(0);
   private masterSumSq: [number, number] = [0, 0];
+  /**
+   * Pico del master POR LADO (L, R), con el mismo decaimiento visual que
+   * `peaks`: `peaks[0]` es el mayor de los dos y no deja pintar un medidor
+   * estéreo. Lo emite `meterFrame` en `masterPeaks`.
+   */
+  private masterPeak = new Float64Array(2);
+  /** El array que reutiliza `meterFrame(cpu, true)` para `masterPeaks`. */
+  private masterPeaksOut = new Float32Array(2);
   private meterSamples = 0;
   /** Orbit Scope: anillo con los últimos samples de la pista tapeada (mono). */
   private scopeEnabled = false;
@@ -3946,12 +3954,21 @@ export class KernelCore {  private project: CompiledProject | null = null;
 
       if (t === 0) {
         // Master → salida
+        const mp = this.masterPeak;
+        let pkL = mp[0]! * 0.85; // decay visual, el mismo que `peaks`
+        let pkR = mp[1]! * 0.85;
         for (let i = 0; i < n; i++) {
           outL[i] = bl[i]!;
           outR[i] = br[i]!;
           this.masterSumSq[0] += bl[i]! * bl[i]!;
           this.masterSumSq[1] += br[i]! * br[i]!;
+          const a = Math.abs(bl[i]!);
+          const b = Math.abs(br[i]!);
+          if (a > pkL) pkL = a;
+          if (b > pkR) pkR = b;
         }
+        mp[0] = pkL;
+        mp[1] = pkR;
         this.meterSamples += n;
       } else if (track.routeTo !== null) {
         // La pista destino puede no existir (un `routeTo` corrupto, un archivo
@@ -4236,6 +4253,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const nt = this.trackSumSq.length;
     let rms: Float32Array;
     let peaks: Float32Array;
+    const masterPeaks = reuse ? this.masterPeaksOut : new Float32Array(2);
+    masterPeaks[0] = this.masterPeak[0]!;
+    masterPeaks[1] = this.masterPeak[1]!;
     if (reuse) {
       if (this.meterRmsOut.length !== nt) this.meterRmsOut = new Float32Array(nt);
       if (this.meterPeaksOut.length !== this.peaks.length) this.meterPeaksOut = new Float32Array(this.peaks.length);
@@ -4254,6 +4274,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         Math.sqrt(this.masterSumSq[0] / ms),
         Math.sqrt(this.masterSumSq[1] / ms),
       ],
+      masterPeaks,
       positionBeats: this.posBeats,
       playing: this.playing,
       cpu,
