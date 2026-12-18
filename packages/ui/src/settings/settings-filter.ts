@@ -12,6 +12,13 @@
  * «dark» para el tema en una interfaz en español—, se enseña entera: mejor la
  * categoría completa que una pantalla vacía.
  *
+ * El «se enseña entera» mira la CATEGORÍA, no cada `<section>` por separado
+ * (crítico ronda 2): Apariencia son varias secciones —Idioma, Color, Estilo,
+ * Lectura y tamaño…— y, decidido sección a sección, buscar «idioma» dejaba
+ * enteras todas las que no tenían la palabra. Ahora, si alguna fila de la
+ * categoría casa, las secciones sin ninguna se esconden enteras
+ * (`filterSettingsSections`).
+ *
  * Puro: el panel saca el texto de cada fila del DOM y aplica el resultado.
  */
 
@@ -47,4 +54,37 @@ export function filterSettingsItems(items: readonly SettingsFilterItem[], query:
     visible[i] = keep;
   }
   return visible;
+}
+
+/** Lo que queda a la vista de cada sección de la categoría. */
+export interface SettingsSectionFilter {
+  /** ¿Se ve la sección? (false = no le queda nada que casa). */
+  section: boolean;
+  /** Elemento a elemento, mismo orden que la entrada. */
+  items: boolean[];
+}
+
+/**
+ * La búsqueda sobre TODAS las secciones de la categoría a la vez. Si alguna
+ * fila casa en cualquiera de ellas, cada sección enseña solo lo suyo que casa
+ * y las que no tienen nada desaparecen. Si no casa ninguna fila en toda la
+ * categoría (salió por un sinónimo), todo a la vista.
+ */
+export function filterSettingsSections(
+  sections: readonly (readonly SettingsFilterItem[])[],
+  query: string,
+): SettingsSectionFilter[] {
+  const terms = normalizeSettingsText(query).trim().split(/\s+/).filter(Boolean);
+  const all = () => sections.map((items) => ({ section: true, items: items.map(() => true) }));
+  if (terms.length === 0) return all();
+  const hits = (item: SettingsFilterItem) => {
+    if (item.kind !== 'row') return false;
+    const text = normalizeSettingsText(item.text);
+    return terms.every((term) => text.includes(term));
+  };
+  if (!sections.some((items) => items.some(hits))) return all();
+  return sections.map((items) => {
+    if (!items.some(hits)) return { section: false, items: items.map(() => false) };
+    return { section: true, items: filterSettingsItems(items, query) };
+  });
 }

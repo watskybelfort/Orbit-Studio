@@ -16,7 +16,7 @@ import { RecordingSection } from './RecordingSection';
 import { UpdateSection } from './UpdateSection';
 import { LanguageRow } from './LanguageRow';
 import { findSettingsSections, type SettingsSectionId } from './settings-catalog';
-import { filterSettingsItems, type SettingsFilterItem } from './settings-filter';
+import { filterSettingsSections, type SettingsFilterItem } from './settings-filter';
 import { consumeSettingsRequest, useSettingsNav } from './settings-nav';
 
 import {
@@ -102,23 +102,30 @@ type FileNotice = { kind: 'ok' | 'error'; text: string } | null;
 const SEARCH_MISS = 'set-search-miss';
 
 /**
- * Aplica `filterSettingsItems` a las filas y títulos de las secciones visibles.
+ * Aplica `filterSettingsSections` a las filas y títulos de las secciones visibles.
  * Solo las de primer nivel: una fila anidada en otra (las rutas de entrada)
  * va con su madre.
  */
 function applyRowFilter(body: HTMLElement, query: string): void {
-  for (const section of Array.from(body.querySelectorAll<HTMLElement>('.settings-section'))) {
-    if (section.hidden) continue;
-    const nodes = Array.from(section.querySelectorAll<HTMLElement>('.set-heading, .set-row')).filter(
+  const sections = Array.from(body.querySelectorAll<HTMLElement>('.settings-section')).filter((section) => !section.hidden);
+  const nodesOf = sections.map((section) =>
+    Array.from(section.querySelectorAll<HTMLElement>('.set-heading, .set-row')).filter(
       (node) => !node.parentElement?.closest('.set-row'),
-    );
-    const items: SettingsFilterItem[] = nodes.map((node) => ({
+    ),
+  );
+  const items: SettingsFilterItem[][] = nodesOf.map((nodes) =>
+    nodes.map((node) => ({
       kind: node.classList.contains('set-heading') ? 'heading' : 'row',
       text: `${node.textContent ?? ''} ${node.dataset['keywords'] ?? ''} ${node.getAttribute('title') ?? ''}`,
-    }));
-    const visible = filterSettingsItems(items, query);
-    nodes.forEach((node, i) => node.classList.toggle(SEARCH_MISS, !visible[i]));
-  }
+    })),
+  );
+  // La categoría entera a la vez: una sección sin nada que case se esconde
+  // (antes salía completa, y «idioma» enseñaba Color, Estilo y Lectura).
+  const result = filterSettingsSections(items, query);
+  sections.forEach((section, s) => {
+    section.classList.toggle(SEARCH_MISS, !result[s]!.section);
+    nodesOf[s]!.forEach((node, i) => node.classList.toggle(SEARCH_MISS, !result[s]!.items[i]));
+  });
 }
 
 export function SettingsPanel() {
