@@ -11,7 +11,9 @@ import {
   clampRowDelta,
   drumLanes,
   fitPatternZoom,
+  ghostVisible,
   keyByRows,
+  keySpace,
   pianoRows,
   rowIndex,
 } from '../src/editors/pianoroll/drum-lanes';
@@ -106,5 +108,36 @@ describe('PianoRoll.tsx cablea los carriles', () => {
 
   it('ajusta el zoom al patrón al cambiar de patrón o de canal', () => {
     expect(src).toMatch(/fitPatternZoom\(len, width, zoom, ZOOM_MIN, ZOOM_MAX\)[\s\S]*?\}, \[activePatternId, channelId\]\);/);
+  });
+});
+
+/**
+ * C-12, segunda ronda: en el Piano Roll del 808 las ghost notes del bombo, la
+ * palmada y los hats (one-shots, todos en la tecla 60) salían apiladas en la
+ * fila Do5, una altura que no tocan.
+ */
+describe('ghost notes: solo las que tienen fila útil', () => {
+  it('cada canal dice qué significa su tecla', () => {
+    expect(keySpace('sampler', true)).toBe('one-shot');
+    expect(keySpace('sampler', false)).toBe('pitch');
+    expect(keySpace('drums', true)).toBe('drum-map');
+  });
+
+  it('en el teclado del 808 no se pintan los one-shots de batería ni Orbit Drums', () => {
+    expect(ghostVisible('pitch', 'one-shot')).toBe(false);
+    expect(ghostVisible('pitch', 'drum-map')).toBe(false);
+    expect(ghostVisible('pitch', 'pitch')).toBe(true);
+  });
+
+  it('en carriles: Orbit Drums ve a otro Orbit Drums; un one-shot no ve a nadie', () => {
+    expect(ghostVisible('drum-map', 'drum-map')).toBe(true);
+    expect(ghostVisible('one-shot', 'one-shot')).toBe(false);
+    expect(ghostVisible('one-shot', 'pitch')).toBe(false);
+  });
+
+  it('el lienzo filtra las ghost notes con esa regla', () => {
+    const src = readSource('editors/pianoroll/PianoRoll.tsx');
+    expect(src).toContain('ghostVisible(mine, keySpace(other.kind, otherDrums))');
+    expect(src).toContain("if (cid === channelId || !ghostChannels.has(cid)) continue;");
   });
 });

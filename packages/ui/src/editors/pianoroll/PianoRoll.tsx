@@ -64,7 +64,7 @@ import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from '
 import { pianoRollPaletteCommands } from './palette-actions';
 import { registerEditorPaletteProvider } from '../../palette/registry';
 import type { PaletteCommand } from '../../palette/registry';
-import { clampRowDelta, drumLanes, fitPatternZoom, keyByRows, pianoRows, rowIndex } from './drum-lanes';
+import { clampRowDelta, drumLanes, fitPatternZoom, ghostVisible, keyByRows, keySpace, pianoRows, rowIndex } from './drum-lanes';
 import { channelFamily } from '../rack/filters';
 import { localizedDefaultName } from '../../i18n/default-names';
 import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
@@ -300,6 +300,20 @@ export function PianoRoll() {
     () => (channel ? drumLanes(channel.kind, channel.name, isDrumFamily, notes.map((n) => n.key)) : null),
     [channel, isDrumFamily, notes],
   );
+  // Canales cuyas notas se pintan como ghost notes: solo los que hablan el
+  // mismo idioma de teclas que este (C-12, `ghostVisible` en drum-lanes.ts).
+  const ghostChannels = useMemo(() => {
+    const out = new Set<string>();
+    if (!channel || !pattern) return out;
+    const mine = keySpace(channel.kind, isDrumFamily);
+    for (const cid of Object.keys(pattern.notes)) {
+      const other = project.channels[cid];
+      if (!other || cid === channelId) continue;
+      const otherDrums = channelFamily(other, other.sampleId ? project.samples[other.sampleId] : undefined) === 'drums';
+      if (ghostVisible(mine, keySpace(other.kind, otherDrums))) out.add(cid);
+    }
+    return out;
+  }, [channel, channelId, isDrumFamily, pattern, project.channels, project.samples]);
   const [keyboardFor, setKeyboardFor] = useState<string | null>(null);
   const drumView = lanes !== null && keyboardFor !== channelId;
   const rows = useMemo(() => (drumView && lanes ? lanes.map((l) => l.key) : PIANO_ROWS), [drumView, lanes]);
@@ -548,7 +562,7 @@ export function PianoRoll() {
     if (showGhosts && pattern && channelId) {
       ctx.fillStyle = col('--pr-ghost');
       for (const [cid, list] of Object.entries(pattern.notes)) {
-        if (cid === channelId) continue;
+        if (cid === channelId || !ghostChannels.has(cid)) continue;
         for (const n of list) {
           const y = keyToY(n.key);
           if (y + rowH < 0 || y > gridH) continue;
@@ -729,7 +743,7 @@ export function PianoRoll() {
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
     drawPlayheadRef.current();
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, viewScrollY, drumView]);
+  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, viewScrollY, drumView]);
 
   useEffect(() => {
     draw();

@@ -78,6 +78,36 @@ export function drumLanes(
   return null;
 }
 
+/**
+ * Qué significa la tecla de las notas de un canal:
+ * - `pitch`: una altura de verdad (instrumentos melódicos, el 808, un
+ *   sampler que no es de batería).
+ * - `drum-map`: una pieza del kit de Orbit Drums (`DRUM_MAP`).
+ * - `one-shot`: nada; un one-shot de batería toca siempre su sonido y el
+ *   rack lo escribe en la tecla 60 (Do5).
+ */
+export type KeySpace = 'pitch' | 'drum-map' | 'one-shot';
+
+export function keySpace(kind: InstrumentKind, isDrumFamily: boolean): KeySpace {
+  if (kind === 'drums') return 'drum-map';
+  if (kind === 'sampler' && isDrumFamily) return 'one-shot';
+  return 'pitch';
+}
+
+/**
+ * ¿Se pinta como ghost note una nota de otro canal? Solo si su tecla quiere
+ * decir lo mismo que las filas del canal que se edita (C-12 del crítico).
+ * Antes el bombo, la palmada y los hats —one-shots, todos en la tecla 60—
+ * salían apilados en la fila Do5 del Piano Roll del 808: tres fantasmas en una
+ * altura que no tocan. Un one-shot no tiene fila útil en un teclado (su tecla
+ * no es una altura) ni en los carriles de otro one-shot (cada uno tiene su
+ * propio carril en la 60), así que no se pinta; las notas de Orbit Drums sí
+ * caen en su carril en los carriles de otro Orbit Drums.
+ */
+export function ghostVisible(current: KeySpace, other: KeySpace): boolean {
+  return current === other && current !== 'one-shot';
+}
+
 /** Las 120 teclas del teclado, de arriba (B9) abajo (C0). */
 export function pianoRows(keys: number): number[] {
   const rows: number[] = [];
