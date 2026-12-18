@@ -74,3 +74,33 @@ describe('nombres accesibles y textos traducidos (auditoría 04-H16)', () => {
     expect(read('state/project-file.ts')).toMatch(/tr\('proyecto', 'project'\)/);
   });
 });
+
+describe('segunda tanda v3.23: cableados de otras lanes', () => {
+  const read = (rel: string) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+
+  it('App abre el .orbit del doble clic: al arrancar y con la app ya abierta (con baja)', () => {
+    expect(APP).toMatch(/const launchPath = await window\.orbit\?\.project\.takeLaunchPath\(\)/);
+    expect(APP).toMatch(/recoveryPending,\s*launchPath,\s*\}\)/);
+    expect(APP).toMatch(/useEffect\(\(\) => window\.orbit\?\.project\.onOpenRequest\(\(path\) => void openRecentProject\(path\)\), \[\]\)/);
+  });
+
+  it('Ajustes → Acerca de abre la carpeta de registros', () => {
+    expect(read('settings/UpdateSection.tsx')).toMatch(/\.openLogs\?\.\(\)/);
+    expect(read('settings/settings-catalog.ts')).toMatch(/id: 'updates', label: tr\('Acerca de', 'About'\)/);
+  });
+
+  it('«Nuevo beat» carga el kit en un solo paso; las ventanas de la paleta usan toggleWindowShown', () => {
+    const src = read('palette/default-commands.ts');
+    expect(src).toMatch(/addSamplerChannels\(kit, \{ label:/);
+    expect(src).toMatch(/newBeatKit\(loadManifest\(json\)\.entries\)/);
+    expect(src).toMatch(/run: \(\) => toggleWindowShown\(id\)/);
+    expect(src).not.toMatch(/openWindow\('export'\)/);
+    expect(read('shell/start-flow.ts')).not.toMatch(/Un proyecto vacío con el Channel Rack/);
+  });
+
+  it('los z-index de la paleta y del aviso de versión salen de la escala de tokens', () => {
+    expect(read('palette/palette.css')).toMatch(/z-index: var\(--z-palette\)/);
+    expect(APP).toMatch(/zIndex: 'var\(--z-banner\)'/);
+    expect(APP).not.toMatch(/zIndex: \d/);
+  });
+});
