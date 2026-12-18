@@ -545,7 +545,30 @@ html[data-style='soft'] .studio-nav__search-label {
   display: inline;
 }
 
-@container studio-navigation (max-width: 1080px) {
+/* Barra estrecha (C-18, umbral utilitiesIcons de shell/compact-layout.ts):
+   las utilidades se quedan en su icono —el nombre sigue en el title y en el
+   aria-label— y «Más herramientas» pasa a «Más». Solo en el acabado suave,
+   que es el que pinta esos iconos. */
+@container studio-navigation (max-width: 1150px) {
+  html[data-style='soft'] .studio-nav__utility > span,
+  html[data-style='soft'] .studio-nav__tools-long {
+    display: none;
+  }
+
+  html[data-style='soft'] .studio-nav__tools-short {
+    display: inline;
+  }
+
+  html[data-style='soft'] .studio-nav__utility {
+    padding-inline: 7px;
+  }
+}
+
+.studio-nav__tools-short {
+  display: none;
+}
+
+@container studio-navigation (max-width: 1250px) {
   html[data-style='soft'] .studio-nav__search-label {
     display: none;
   }

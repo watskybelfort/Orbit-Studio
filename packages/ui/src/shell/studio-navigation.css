@@ -124,7 +124,9 @@
 .studio-nav__utility[aria-pressed='true'] { color: var(--accent); }
 .studio-nav__search { margin-left: 6px; gap: 16px; }
 
-@container studio-navigation (max-width: 1200px) {
+/* Umbrales: NAV_BREAKPOINTS de shell/compact-layout.ts (C-18), que el test
+   compara con estos números. */
+@container studio-navigation (max-width: 1400px) {
   .studio-nav { gap: 4px 8px; padding-inline: 8px; }
   .studio-nav__editor kbd { display: none; }
   .studio-nav__editor > svg { display: none; }

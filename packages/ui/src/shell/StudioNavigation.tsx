@@ -119,7 +119,9 @@ export function StudioNavigation() {
         {/* Un menú de verdad, no un desplegable nativo: con el foco encima,
             una flecha ya no abre nada; solo Enter, Espacio o el clic. */}
         <MenuButton className="studio-nav__tools" aria-label={tr('Abrir otra herramienta', 'Open another tool')} items={moreToolsItems}>
-          {tr('Más herramientas', 'More tools')} <span className="studio-nav__caret" aria-hidden="true">▾</span>
+          <span className="studio-nav__tools-long">{tr('Más herramientas', 'More tools')}</span>
+          <span className="studio-nav__tools-short">{tr('Más', 'More')}</span>{' '}
+          <span className="studio-nav__caret" aria-hidden="true">▾</span>
         </MenuButton>
       </div>
       <div className="studio-nav__utilities">
@@ -134,19 +136,21 @@ export function StudioNavigation() {
         <button
           className="studio-nav__utility"
           aria-pressed={browserOpen && !compact}
+          aria-label={PANEL_NAMES.browser.name}
           title={tr(`Mostrar u ocultar el ${PANEL_NAMES.browser.name}: ${PANEL_NAMES.browser.purpose.toLowerCase()}`, `Show or hide the ${PANEL_NAMES.browser.name}: ${PANEL_NAMES.browser.purpose.toLowerCase()}`)}
           onClick={() => useUiStore.setState({ browserOpen: !browserOpen || compact, compact: false })}
         ><IconBrowser size={15} /><span>{PANEL_NAMES.browser.name}</span></button>
         <button
           className="studio-nav__utility"
           aria-pressed={claudePanelOpen && !compact}
+          aria-label="Claude"
           title={tr('Mostrar u ocultar el panel de Claude (a la derecha)', 'Show or hide the Claude panel (on the right)')}
           onClick={() => useUiStore.setState({ claudePanelOpen: !claudePanelOpen || compact, compact: false })}
         ><IconClaude size={15} /><span>Claude</span></button>
-        <button className="studio-nav__utility" title={windowTooltip('settings')} onClick={() => openWindow('settings')}>
+        <button className="studio-nav__utility" title={windowTooltip('settings')} aria-label={WINDOW_CATALOG.settings.name} onClick={() => openWindow('settings')}>
           <IconSettings size={15} /><span>{WINDOW_CATALOG.settings.name}</span>
         </button>
-        <button ref={guideTrigger} className="studio-nav__utility studio-nav__guide" onClick={openStudioGuide} aria-haspopup="dialog"><IconHelp size={15} /><span>{tr('Guía', 'Guide')}</span></button>
+        <button ref={guideTrigger} className="studio-nav__utility studio-nav__guide" title={tr('Guía del estudio', 'Studio guide')} aria-label={tr('Guía', 'Guide')} onClick={openStudioGuide} aria-haspopup="dialog"><IconHelp size={15} /><span>{tr('Guía', 'Guide')}</span></button>
         <button className="studio-nav__search" title={tr('Buscar comandos, editores y acciones (Ctrl+K)', 'Search commands, editors and actions (Ctrl+K)')} onClick={() => usePaletteStore.getState().openPalette()}>
           <IconSearch size={14} />
           <span className="studio-nav__search-label">{tr('Buscar acciones', 'Search actions')}</span>

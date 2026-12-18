@@ -63,6 +63,11 @@ const shimmed = new WeakSet<Window>();
 /** Ventanas desacopladas vivas (editores sacados con window.open). */
 const childWindows = new Set<Window>();
 
+/** La escala aplicada ahora mismo (1 = 100 %). */
+export function currentUiScale(): number {
+  return currentScale;
+}
+
 /** Deja la escala dentro de rango (y descarta basura persistida). */
 export function clampUiScale(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);

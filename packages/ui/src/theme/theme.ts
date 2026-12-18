@@ -8,7 +8,7 @@
 // theme/appearance.ts; se cargan aquí, en el mismo arranque, para que la
 // primera pintada ya salga con el tamaño y la fuente del usuario.
 
-import { appearanceFromSettings, applyAppearance, DEFAULT_APPEARANCE, type Appearance } from './appearance';
+import { appearanceFromSettings, applyAppearance, DEFAULT_APPEARANCE, followWindowScale, type Appearance } from './appearance';
 
 export type ThemeId = 'dark' | 'light' | 'acrylic';
 
@@ -95,6 +95,8 @@ export async function loadThemeFromSettings(): Promise<ThemeState> {
     // La apariencia primero: si hay escala, el shim ya está puesto cuando el
     // resto de la UI empieza a medir.
     applyAppearance(appearance);
+    // Sin escala elegida, la automática sigue al tamaño de la ventana (C-18).
+    followWindowScale(settings, () => appearance);
     await applyTheme(theme, overrides);
     return { theme, overrides, appearance };
   } catch {

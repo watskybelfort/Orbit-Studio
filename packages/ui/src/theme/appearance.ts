@@ -23,7 +23,8 @@
  * transiciones con una sola regla global.
  */
 
-import { applyUiScale, clampUiScale, themedWindows, UI_SCALE_DEFAULT } from './ui-scale';
+import { autoUiScale, type WindowSize } from '../shell/compact-layout';
+import { applyUiScale, clampUiScale, currentUiScale, themedWindows, UI_SCALE_DEFAULT } from './ui-scale';
 
 /** Familias tipográficas ofrecidas: lista corta y de fuentes que ya existen
  *  en el sistema (nada que descargar, nada que falle sin conexión). */
@@ -194,6 +195,17 @@ export function suggestedUiScale(screen: ScreenSize | null): number {
   return clampUiScale(Math.max(UI_SCALE_DEFAULT, Math.round(ratio * 20) / 20));
 }
 
+/**
+ * Tamaño de la ventana en px CSS SIN la escala de la interfaz. `innerWidth`
+ * pasa por el shim de ui-scale.ts (devuelve px de layout), así que se vuelve
+ * a multiplicar por la escala aplicada.
+ */
+export function currentWindowSize(): WindowSize | null {
+  if (typeof window === 'undefined' || !(window.innerWidth > 0)) return null;
+  const scale = currentUiScale();
+  return { width: window.innerWidth * scale, height: window.innerHeight * scale };
+}
+
 function currentScreen(): ScreenSize | null {
   if (typeof window === 'undefined' || !window.screen) return null;
   return { width: window.screen.width, height: window.screen.height };
@@ -202,15 +214,19 @@ function currentScreen(): ScreenSize | null {
 /**
  * Lee la apariencia de unos settings ya cargados (claves planas). Si el
  * usuario nunca tocó el tamaño de interfaz (`uiScale` ausente), se propone uno
- * según la pantalla y NO se guarda: sigue adaptándose si cambia de monitor
- * hasta que lo elija él, y entonces manda lo suyo.
+ * según la pantalla —recortado por el tamaño de la ventana, para que una
+ * ventana de 1280×720 en un monitor grande no arranque al 115 % (C-18)— y NO
+ * se guarda: sigue adaptándose si cambia de monitor o de tamaño de ventana
+ * (`followWindowScale`) hasta que lo elija él, y entonces manda lo suyo.
  */
 export function appearanceFromSettings(
   settings: Record<string, unknown>,
   screen: ScreenSize | null = currentScreen(),
+  win: WindowSize | null = currentWindowSize(),
 ): Appearance {
   return normalizeAppearance({
-    scale: settings['uiScale'] ?? suggestedUiScale(screen),
+    // La propuesta de la pantalla, sin agrandar una ventana pequeña (C-18).
+    scale: settings['uiScale'] ?? autoUiScale(suggestedUiScale(screen), win),
     font: settings['uiFont'],
     radius: settings['uiRadius'],
     style: settings['uiStyle'],
@@ -221,6 +237,7 @@ export function appearanceFromSettings(
 
 /** Persiste la apariencia en settings.json (merge superficial). */
 export async function saveAppearanceToSettings(a: Appearance): Promise<void> {
+  autoScale = false;
   const api = orbit();
   if (!api) return;
   await api.settings.set({
@@ -241,10 +258,42 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Aplica ya y persiste al soltar (para sliders y selectores). */
 export function commitAppearance(a: Appearance): void {
+  autoScale = false;
   applyAppearance(a);
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
     void saveAppearanceToSettings(a);
   }, SAVE_DEBOUNCE_MS);
+}
+
+// ── Escala automática que sigue a la ventana (C-18) ─────────────────────────
+
+/** Sigue viva mientras el usuario no haya elegido escala. */
+let autoScale = false;
+let autoScaleTimer: ReturnType<typeof setTimeout> | null = null;
+let autoScaleListening = false;
+
+/**
+ * Mientras el usuario no elija tamaño de interfaz, la escala automática se
+ * recalcula al redimensionar la ventana: maximizar en el monitor grande la
+ * sube al 115 %, bajar la ventana a 1280×720 la deja al 100 %. Elegir una
+ * escala en Ajustes (que la guarda) apaga esto para siempre.
+ */
+export function followWindowScale(settings: Record<string, unknown>, getAppearance: () => Appearance): void {
+  if (typeof window === 'undefined' || settings['uiScale'] !== undefined) return;
+  autoScale = true;
+  if (autoScaleListening) return;
+  autoScaleListening = true;
+  window.addEventListener('resize', () => {
+    if (!autoScale) return;
+    if (autoScaleTimer) clearTimeout(autoScaleTimer);
+    autoScaleTimer = setTimeout(() => {
+      autoScaleTimer = null;
+      if (!autoScale) return;
+      const next = autoUiScale(suggestedUiScale(currentScreen()), currentWindowSize());
+      if (Math.abs(next - currentUiScale()) < 1e-6) return;
+      applyAppearance({ ...getAppearance(), scale: next });
+    }, 150);
+  });
 }
