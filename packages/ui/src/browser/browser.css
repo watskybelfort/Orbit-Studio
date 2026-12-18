@@ -457,13 +457,14 @@
 
 /* ── Menú de colecciones ── */
 
-/* z-index en el rango de overlays (por debajo del 4000 de los menús por
-   portal, ver widgets/MenuPortal): con 40/41 el velo y el menú quedaban
-   sepultados bajo cualquier ventana interna y el menú "no se abría". */
+/* z-index en el rango de overlays (--z-context-menu, por debajo de los menús
+   por portal, --z-portal; escala en theme/tokens.css): con 40/41 el velo y el
+   menú quedaban sepultados bajo cualquier ventana interna y el menú "no se
+   abría". */
 .browser-menu-veil {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: var(--z-context-menu);
 }
 
 .browser-menu {
@@ -471,7 +472,7 @@
   left: 8px;
   right: 8px;
   bottom: 8px;
-  z-index: 3001;
+  z-index: calc(var(--z-context-menu) + 1);
   display: flex;
   flex-direction: column;
   gap: 2px;

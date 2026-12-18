@@ -22,7 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { MENU_Z } from '../widgets/MenuPortal';
+import { MENU_Z_VAR } from '../widgets/MenuPortal';
 import { dropdownPosition, submenuPosition } from '../widgets/floating-place';
 import type { MenuItem } from './menu-model';
 
@@ -89,7 +89,7 @@ function SubmenuPortal({ row, children }: { row: HTMLElement | null; children: R
         position: 'fixed',
         left: pos?.x ?? 0,
         top: pos?.y ?? 0,
-        zIndex: MENU_Z,
+        zIndex: MENU_Z_VAR,
         visibility: pos ? 'visible' : 'hidden',
       }}
     >

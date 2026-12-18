@@ -387,7 +387,7 @@
   top: calc(var(--titlebar-h) + 46px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1001;
+  z-index: var(--z-banner);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -514,6 +514,6 @@
 
 /* El token de una invitación: monoespaciado y seleccionable de una pasada. */
 .invite-token {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
 }

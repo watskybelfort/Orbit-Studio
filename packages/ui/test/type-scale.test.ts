@@ -40,6 +40,23 @@ describe('escala tipográfica', () => {
   });
 });
 
+describe('H17 fuera del shell: los overlays usan la escala', () => {
+  it('Sala, Navegador, Claude y los menús por portal leen los tokens', () => {
+    const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
+    expect(read('collab/collab.css')).toContain('z-index: var(--z-banner);');
+    expect(read('collab/collab.css')).toContain('font-family: var(--font-mono);');
+    expect(read('browser/browser.css')).not.toMatch(/z-index: \d{3,}/);
+    expect(read('claude/claude.css')).not.toContain('var(--font-mono, monospace)');
+    expect(read('widgets/MenuPortal.tsx')).toContain('zIndex: MENU_Z_VAR');
+  });
+
+  it('el número de MenuPortal coincide con --z-portal', async () => {
+    const { MENU_Z } = await import('../src/widgets/MenuPortal');
+    const tokens = readFileSync(join(SRC, 'theme/tokens.css'), 'utf8');
+    expect(tokens).toContain(`--z-portal: ${MENU_Z};`);
+  });
+});
+
 describe('tamaño de interfaz de partida', () => {
   it('un portátil y un 1080p se quedan al 100 %', () => {
     expect(suggestedUiScale({ width: 1280, height: 720 })).toBe(1);
