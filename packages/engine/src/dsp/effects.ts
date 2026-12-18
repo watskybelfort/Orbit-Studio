@@ -489,7 +489,18 @@ class DelayUnit implements EffectUnit {
 
 class ChorusUnit implements EffectUnit {
   private lines: DelayLine[] = [];
-  private phases: number[] = [];
+  /** Fase del LFO de cada voz (en un `Float64Array`: se escribe por muestra). */
+  private readonly phases = new Float64Array(6);
+  /**
+   * Ganancias de paneo de cada voz, que solo dependen de la voz y de cuántas
+   * hay: se calculaban (dos `Math.sqrt`) por voz y por MUESTRA. Cada voz se
+   * reparte por el campo estéreo con potencia constante, en vez de ir
+   * alternando izquierda/derecha: alternando, con un número IMPAR de voces la
+   * izquierda recibe un tap más que la derecha y la imagen se descentra. Con 3
+   * voces —el valor por defecto— eran 2,35 dB a la izquierda.
+   */
+  private readonly panL = new Float64Array(6);
+  private readonly panR = new Float64Array(6);
   private rate = 0.8;
   private depth = 0.5;
   private voices = 3;
@@ -497,39 +508,47 @@ class ChorusUnit implements EffectUnit {
   constructor(private sr: number) {
     for (let i = 0; i < 6; i++) {
       this.lines.push(new DelayLine(Math.ceil(sr * 0.06)));
-      this.phases.push(i / 6);
+      this.phases[i] = i / 6;
     }
+    this.setPans();
   }
 
   setParams(p: Record<string, number>): void {
     this.rate = p['rate'] ?? 0.8;
     this.depth = p['depth'] ?? 0.5;
     this.voices = Math.min(6, Math.max(2, Math.round(p['voices'] ?? 3)));
+    this.setPans();
+  }
+
+  /** Las mismas cuentas que se hacían por muestra: el mismo double. */
+  private setPans(): void {
+    for (let v = 0; v < this.voices; v++) {
+      const pan = this.voices === 1 ? 0 : (v / (this.voices - 1)) * 2 - 1;
+      this.panL[v] = Math.sqrt((1 - pan) / 2);
+      this.panR[v] = Math.sqrt((1 + pan) / 2);
+    }
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
     const inc = this.rate / this.sr;
     const base = 0.014 * this.sr;
     const mod = 0.008 * this.sr * this.depth;
+    const phases = this.phases;
+    const panL = this.panL;
+    const panR = this.panR;
     for (let i = 0; i < n; i++) {
       const mono = (l[i]! + r[i]!) * 0.5;
       let outL = 0;
       let outR = 0;
       for (let v = 0; v < this.voices; v++) {
         const line = this.lines[v]!;
-        const ph = this.phases[v]!;
+        const ph = phases[v]!;
         const d = base + mod * Math.sin(TWO_PI * ph);
         const s = line.read(d);
         line.write(mono);
-        // Cada voz se reparte por el campo estéreo con potencia constante, en
-        // vez de ir alternando izquierda/derecha: alternando, con un número
-        // IMPAR de voces la izquierda recibe un tap más que la derecha y la
-        // imagen se descentra. Con 3 voces —el valor por defecto— eran 2,35 dB
-        // a la izquierda.
-        const pan = this.voices === 1 ? 0 : (v / (this.voices - 1)) * 2 - 1;
-        outL += s * Math.sqrt((1 - pan) / 2);
-        outR += s * Math.sqrt((1 + pan) / 2);
-        this.phases[v] = (ph + inc * (1 + v * 0.07)) % 1;
+        outL += s * panL[v]!;
+        outR += s * panR[v]!;
+        phases[v] = (ph + inc * (1 + v * 0.07)) % 1;
       }
       const norm = 2 / this.voices;
       l[i] = outL * norm;
@@ -680,8 +699,12 @@ class DistortionUnit implements EffectUnit {
           buf[j] = Math.abs(mm - 2) - 1;
         }
         break;
-      default:
-        for (let j = 0; j < m; j++) buf[j] = Math.tanh(buf[j]! * k) / Math.tanh(k * 0.25);
+      default: {
+        // El denominador es constante en el bloque: fuera del bucle (el mismo
+        // double; era la mitad de los `tanh` del modo por defecto).
+        const norm = Math.tanh(k * 0.25);
+        for (let j = 0; j < m; j++) buf[j] = Math.tanh(buf[j]! * k) / norm;
+      }
     }
   }
 
