@@ -256,6 +256,10 @@ export function App() {
       const settings = await window.orbit?.settings.get().catch(() => undefined);
       if (!settings || !alive) return;
       const recents = await window.orbit?.project.recent().catch(() => []) ?? [];
+      // Doble clic en un `.orbit` con la app cerrada: ese archivo manda sobre
+      // el ajuste de arranque (no sobre un cartel de Recuperar).
+      const launchPath = await window.orbit?.project.takeLaunchPath().catch(() => null) ?? null;
+      if (!alive) return;
       const recoveryPending = offer !== null || useTakeRecovery.getState().offer !== null;
       // Tras cambiar de idioma se vuelve al proyecto que estaba abierto, sea
       // cual sea el ajuste de arranque (ver `i18n/locale.ts`).
@@ -267,6 +271,7 @@ export function App() {
             setting: parseStartupSetting(settings[STARTUP_PROJECT_KEY]),
             recents,
             recoveryPending,
+            launchPath,
           });
       if (!alive) return;
       if (decision.kind === 'open') await openRecentProject(decision.path);
@@ -363,6 +368,10 @@ export function App() {
     dirty,
   });
 
+  // Doble clic en un `.orbit` con Orbit ya abierto: se abre aquí, pasando por
+  // la guardia de cambios sin guardar de `openRecentProject`.
+  useEffect(() => window.orbit?.project.onOpenRequest((path) => void openRecentProject(path)), []);
+
   // La toma ofrecida ya está en el proyecto (p. ej. tras Recuperar el
   // autoguardado): el cartel sobra. Lo vigila su propio módulo, solo mientras
   // hay oferta.
@@ -434,7 +443,7 @@ export function App() {
             position: 'fixed',
             bottom: 14,
             right: 14,
-            zIndex: 1001,
+            zIndex: 'var(--z-banner)',
             display: 'flex',
             alignItems: 'center',
             gap: 10,
