@@ -66,6 +66,7 @@ import { registerEditorPaletteProvider } from '../../palette/registry';
 import type { PaletteCommand } from '../../palette/registry';
 import { clampRowDelta, drumLanes, fitPatternZoom, keyByRows, pianoRows, rowIndex } from './drum-lanes';
 import { channelFamily } from '../rack/filters';
+import { localizedDefaultName } from '../../i18n/default-names';
 import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { wheelIntent, zoomAnchored } from '../canvas/wheel';
@@ -2080,7 +2081,7 @@ export function PianoRoll() {
               <select value={pattern.id} onChange={(e) => setActivePattern(e.target.value)}>
                 {project.patternOrder.map((pid) => (
                   <option key={pid} value={pid}>
-                    {project.patterns[pid]?.name ?? pid}
+                    {localizedDefaultName(project.patterns[pid]?.name ?? pid)}
                   </option>
                 ))}
               </select>

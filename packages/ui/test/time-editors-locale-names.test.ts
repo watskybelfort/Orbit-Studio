@@ -1,0 +1,35 @@
+/**
+ * C-14 (crítico externo), parte Playlist y Piano Roll: los nombres de fábrica
+ * del proyecto («Pista 1», «Patrón 1», «Arreglo 1») salían en el idioma con
+ * que se crearon. Se PINTAN con `localizedDefaultName` sin tocar el proyecto;
+ * al renombrar se edita el nombre crudo. (La traducción en sí se prueba en
+ * default-names.test.ts.)
+ */
+
+import { describe, expect, it } from 'vitest';
+import { readSource } from './read-source';
+
+describe('nombres de fábrica en el idioma de la interfaz', () => {
+  const pl = readSource('editors/playlist/Playlist.tsx');
+  const pr = readSource('editors/pianoroll/PianoRoll.tsx');
+
+  it('Playlist: cabecera de pista, clips de patrón, arreglos y patrón activo', () => {
+    expect(pl).toContain('{localizedDefaultName(track.name)}');
+    expect(pl).toContain('return name ? localizedDefaultName(name) : tr(');
+    expect(pl).toContain('{localizedDefaultName(project.arrangements[id]?.name ?? id)}');
+    expect(pl).toContain('{localizedDefaultName(activePattern.name)}');
+  });
+
+  it('Playlist: renombrar parte del nombre crudo', () => {
+    expect(pl).toContain('defaultValue={track.name}');
+  });
+
+  it('Piano Roll: el selector de patrón', () => {
+    expect(pr).toContain('{localizedDefaultName(project.patterns[pid]?.name ?? pid)}');
+  });
+
+  it('Piano Roll: «Fantasma» y «Máquina de riffs» pasan por tr', () => {
+    expect(pr).toContain("{tr('Fantasma', 'Ghost')}");
+    expect(readSource('editors/pianoroll/RiffDialog.tsx')).toContain("{tr('Máquina de riffs', 'Riff machine')}");
+  });
+});
