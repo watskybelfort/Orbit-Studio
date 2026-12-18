@@ -77,6 +77,7 @@ import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeL
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
 import { recordingInView } from '../../state/record-plan';
 import { localizedDefaultName } from '../../i18n/default-names';
+import { clipLabel } from './clip-label';
 import { registerEditorPaletteProvider, type PaletteCommand } from '../../palette/registry';
 import { playlistPaletteCommands } from './palette-actions';
 import {
@@ -174,19 +175,6 @@ function quant(beat: number, snap: number | null, round: boolean): number {
   if (snap === null) return Math.max(0, beat);
   const q = round ? Math.round(beat / snap) : Math.floor(beat / snap);
   return Math.max(0, q * snap);
-}
-
-/** Nombre visible de un clip: patrón, sample o parámetro automatizado. */
-function clipLabel(clip: Clip, project: Project): string {
-  if (clip.kind === 'pattern') {
-    // El nombre de fábrica («Patrón 1») en el idioma de la interfaz (C-14).
-    const name = clip.patternId ? project.patterns[clip.patternId]?.name : undefined;
-    return name ? localizedDefaultName(name) : tr('Patrón', 'Pattern');
-  }
-  if (clip.kind === 'audio') {
-    return (clip.sampleId && project.samples[clip.sampleId]?.name) || 'Audio';
-  }
-  return clip.target ? `Auto · ${clip.target.param}` : tr('Automatización', 'Automation');
 }
 
 interface RowLayout {

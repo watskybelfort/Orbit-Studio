@@ -15,6 +15,7 @@
  */
 import { defaultMixerTrackName, isDefaultMixerTrackName, type Id, type Project } from '@orbit/core';
 import { create } from 'zustand';
+import { localizedDefaultName } from '../i18n/default-names';
 
 export interface CableDrag {
   trackId: Id;
@@ -109,7 +110,9 @@ export function playlistSourcesByInsert(project: Project): Map<number, { name: s
     const index = t.mixerTrack ?? 0;
     if (index <= 0 || index >= project.mixer.length) continue;
     const list = out.get(index) ?? [];
-    list.push({ name: t.name, color: t.color });
+    // El nombre de fábrica («Bombo», «Melodía») en el idioma de la interfaz:
+    // la marca «← Bombo» del Mixer seguía en español en inglés (N-03).
+    list.push({ name: localizedDefaultName(t.name), color: t.color });
     out.set(index, list);
   }
   return out;

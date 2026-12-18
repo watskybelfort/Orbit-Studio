@@ -10,6 +10,7 @@
  *   (lectura de la fuente, sin jsdom).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createEmptyProject, setLocale } from '@orbit/core';
 import {
   beginCableDrag,
   cablePath,
@@ -80,6 +81,21 @@ describe('el gesto', () => {
     moveCable(10, 10, () => 1);
     cancelCableDrag();
     expect(endCableDrag()).toBeNull();
+  });
+});
+
+describe('la marca «← pista» del Mixer (crítico ronda 2, N-03)', () => {
+  afterEach(() => setLocale('es'));
+
+  it('el nombre de fábrica de la pista sale en el idioma de la interfaz', () => {
+    const project = createEmptyProject();
+    const track = Object.values(project.playlistTracks).filter((t) => t.arrangementId === project.activeArrangementId)[0]!;
+    track.name = 'Bombo';
+    track.mixerTrack = 1;
+    setLocale('en');
+    expect(playlistSourcesByInsert(project).get(1)?.map((s) => s.name)).toEqual(['Kick']);
+    track.name = 'Mi voz';
+    expect(playlistSourcesByInsert(project).get(1)?.map((s) => s.name)).toEqual(['Mi voz']);
   });
 });
 

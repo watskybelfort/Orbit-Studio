@@ -17,6 +17,7 @@
  */
 
 import { getLocale, type Locale } from '@orbit/core';
+import { GENRE_PRESETS } from '@orbit/sound-library';
 
 /** Pares [español, inglés] de nombres de fábrica sin número. */
 const WORDS: readonly (readonly [string, string])[] = [
@@ -27,6 +28,27 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['Bajo', 'Bass'],
   ['Órgano', 'Organ'],
 ];
+
+/**
+ * Pares [español, inglés] que solo se traducen del español al inglés: las
+ * partes y secciones que escribe el Compositor («Bombo · Verso»), siempre en
+ * español en el proyecto (crítico ronda 2, N-03). Al revés no: «Kick» o
+ * «Snare» son también nombres de sample que el usuario pone, y un productor
+ * hispanohablante los escribe así.
+ */
+const ES_ONLY: readonly (readonly [string, string])[] = [
+  ['Bombo', 'Kick'],
+  ['Caja', 'Snare'],
+  ['Percusión', 'Percussion'],
+  ['Acordes', 'Chords'],
+  ['Verso', 'Verse'],
+  ['Subida', 'Build'],
+  ['Puente', 'Break'],
+  ['Final', 'Outro'],
+];
+
+/** Partes de un nombre compuesto que son iguales en los dos idiomas. */
+const SAME_IN_BOTH = new Set(['Hats', 'FX', 'Hook', 'Intro', 'Drop', ...Object.values(GENRE_PRESETS).map((g) => g.name)]);
 
 /** Pares [español, inglés] de prefijos numerados («Patrón 3»). */
 const NUMBERED: readonly (readonly [string, string, ...string[]])[] = [
@@ -71,5 +93,26 @@ export function localizedDefaultName(name: string, locale: Locale = getLocale())
   }
   const copy = COPY.exec(name);
   if (copy) return `${localizedDefaultName(copy[1]!, locale)} ${locale === 'en' ? '(copy)' : '(copia)'}`;
+
+  const esOnly = ES_ONLY.find(([es]) => name === es);
+  if (esOnly) return locale === 'en' ? esOnly[1] : name;
+
+  // «Caja · Verso», «Arreglo 2 · Trap»: se traduce solo si TODAS las partes
+  // son de fábrica; con una sola puesta por el usuario se deja tal cual.
+  if (name.includes(' · ')) {
+    const parts = name.split(' · ');
+    if (parts.every((p) => SAME_IN_BOTH.has(p) || isFactoryPart(p))) {
+      return parts.map((p) => localizedDefaultName(p, locale)).join(' · ');
+    }
+  }
   return name;
+}
+
+/** ¿Esta parte suelta es un nombre de fábrica que sabemos traducir? */
+function isFactoryPart(part: string): boolean {
+  if (part.includes(' · ')) return false;
+  if (WORDS.some(([es, en]) => part === es || part === en)) return true;
+  if (ES_ONLY.some(([es]) => part === es)) return true;
+  const numbered = /^(\S+) (\d+)$/.exec(part);
+  return numbered !== null && NUMBERED.some((p) => p.includes(numbered[1]!));
 }

@@ -15,7 +15,9 @@ describe('nombres de fábrica en el idioma de la interfaz', () => {
 
   it('Playlist: cabecera de pista, clips de patrón, arreglos y patrón activo', () => {
     expect(pl).toContain('{localizedDefaultName(track.name)}');
-    expect(pl).toContain('return name ? localizedDefaultName(name) : tr(');
+    // La etiqueta del clip vive en su módulo puro (`clip-label.ts`, ronda 2 N-03).
+    expect(pl).toContain("import { clipLabel } from './clip-label';");
+    expect(readSource('editors/playlist/clip-label.ts')).toContain('return name ? localizedDefaultName(name) : tr(');
     expect(pl).toContain('{localizedDefaultName(project.arrangements[id]?.name ?? id)}');
     expect(pl).toContain('{localizedDefaultName(activePattern.name)}');
   });

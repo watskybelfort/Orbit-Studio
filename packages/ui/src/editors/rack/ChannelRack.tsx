@@ -876,9 +876,9 @@ export function ChannelRack() {
           <button
             className={`rack-len wide${graphOpen ? ' active' : ''}`}
             onClick={() => setGraphOpen((v) => !v)}
-            title={tr('Editor de velocity: la fuerza de cada paso del canal seleccionado', 'Graph editor: step velocity of the selected channel')}
+            title={tr('Editor de fuerza (velocity): la fuerza de cada paso del canal seleccionado', 'Graph editor: step velocity of the selected channel')}
           >
-            Velocity
+            {tr('Fuerza', 'Velocity')}
           </button>
           <div className="rack-lengths" title={tr('Pasos del patrón', 'Pattern steps')}>
             {LENGTH_CHOICES.map((c) => (
@@ -1764,7 +1764,7 @@ function ChannelRow({
           onPointerLeave={() => preview(false)}
           onPointerCancel={() => preview(false)}
         >
-          {channel.name}
+          {localizedDefaultName(channel.name)}
         </button>
       )}
       {editingMix ? (

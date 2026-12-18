@@ -37,6 +37,34 @@ describe('nombres de fábrica traducidos al vuelo (crítico C-14)', () => {
     expect(localizedDefaultName('Lead · toma 2', 'en')).toBe('Lead · take 2');
   });
 
+  it('lo que escribe el Compositor sale en inglés (crítico ronda 2, N-03)', () => {
+    const en = (n: string) => localizedDefaultName(n, 'en');
+    expect(en('Bombo')).toBe('Kick');
+    expect(en('Caja')).toBe('Snare');
+    expect(en('Acordes')).toBe('Chords');
+    expect(en('Percusión')).toBe('Percussion');
+    // Las etiquetas de los clips: parte · sección.
+    expect(en('Caja · Verso')).toBe('Snare · Verse');
+    expect(en('Bajo · Verso')).toBe('Bass · Verse');
+    expect(en('Bombo · Hook')).toBe('Kick · Hook');
+    expect(en('Melodía · Subida')).toBe('Melody · Build');
+    expect(en('Hats · Final')).toBe('Hats · Outro');
+    // El arreglo nuevo del Compositor.
+    expect(en('Arreglo 2 · Trap')).toBe('Arrangement 2 · Trap');
+    expect(localizedDefaultName('Arrangement 2 · Trap', 'es')).toBe('Arreglo 2 · Trap');
+    expect(en('Caja · Verso (copia)')).toBe('Snare · Verse (copy)');
+  });
+
+  it('en español no se tocan, y un nombre compuesto con algo del usuario sale tal cual', () => {
+    const es = (n: string) => localizedDefaultName(n, 'es');
+    expect(es('Caja · Verso')).toBe('Caja · Verso');
+    // «Kick» o «Snare» también son nombres de sample: no se pasan al español.
+    expect(es('Kick')).toBe('Kick');
+    expect(es('Snare')).toBe('Snare');
+    expect(localizedDefaultName('Bajo · mi idea', 'en')).toBe('Bajo · mi idea');
+    expect(localizedDefaultName('Arreglo 2 · Remix de Ana', 'en')).toBe('Arreglo 2 · Remix de Ana');
+  });
+
   it('sin idioma explícito usa el de la interfaz', () => {
     setLocale('en');
     expect(localizedDefaultName('Patrón 1')).toBe('Pattern 1');
