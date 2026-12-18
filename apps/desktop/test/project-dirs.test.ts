@@ -71,7 +71,8 @@ describe('cableado en el main', () => {
     const src = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
     expect(src).toContain('defaultPath: projectOpenDefaultPath(readSettings()');
     expect(src).toContain('defaultPath: projectSaveDefaultPath(readSettings()');
-    // Una llamada en open-recent, otra en open y otra en save.
-    expect(src.match(/rememberProjectDir\(/g)).toHaveLength(4);
+    // La definición, y una llamada en open-recent, open, save y en el .orbit
+    // abierto desde el Explorador (acceptLaunchPath, 05-H13).
+    expect(src.match(/rememberProjectDir\(/g)).toHaveLength(5);
   });
 });

@@ -84,29 +84,6 @@ import {
 } from '../../../server/src/host';
 import type { ServerHandle } from '@orbit/server';
 
-// ─── Registro persistente (05-H15) ───────────────────────────────────────────
-// userData/logs/main.log, rotado y sin la carpeta del usuario (ver
-// main-log.ts). Recoge los console.warn/error del main —que empaquetado no van
-// a ningún sitio—, las excepciones y promesas sin capturar y los procesos que
-// se caen. Con el manejador de `uncaughtException` puesto, Electron ya no saca
-// su caja nativa en inglés con el stack: queda en el registro.
-const mainLog = createMainLog({ dir: () => join(app.getPath('userData'), 'logs'), home: homedir() });
-for (const level of ['warn', 'error'] as const) {
-  const original = console[level].bind(console);
-  console[level] = (...args: unknown[]) => {
-    original(...args);
-    mainLog.write(level, ...args);
-  };
-}
-process.on('uncaughtException', (err) => mainLog.write('error', '[main] uncaughtException', err));
-process.on('unhandledRejection', (reason) => mainLog.write('error', '[main] unhandledRejection', reason));
-app.on('child-process-gone', (_event, details) => {
-  if (details.reason !== 'clean-exit') {
-    mainLog.write('error', '[main] child-process-gone', details.type, details.reason, details.exitCode);
-  }
-});
-app.on('ready', () => mainLog.write('info', `[main] arranca Orbit ${app.getVersion()} (Electron ${process.versions.electron})`));
-
 type ThemeId = 'dark' | 'light' | 'acrylic';
 type Settings = Record<string, unknown>;
 
@@ -135,6 +112,29 @@ if (debugPort) {
  * sin pintar (rAF parado), así que minimizada no gasta en dibujar.
  */
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
+
+// ─── Registro persistente (05-H15) ───────────────────────────────────────────
+// userData/logs/main.log, rotado y sin la carpeta del usuario (ver
+// main-log.ts). Recoge los console.warn/error del main —que empaquetado no van
+// a ningún sitio—, las excepciones y promesas sin capturar y los procesos que
+// se caen. Con el manejador de `uncaughtException` puesto, Electron ya no saca
+// su caja nativa en inglés con el stack: queda en el registro.
+const mainLog = createMainLog({ dir: () => join(app.getPath('userData'), 'logs'), home: homedir() });
+for (const level of ['warn', 'error'] as const) {
+  const original = console[level].bind(console);
+  console[level] = (...args: unknown[]) => {
+    original(...args);
+    mainLog.write(level, ...args);
+  };
+}
+process.on('uncaughtException', (err) => mainLog.write('error', '[main] uncaughtException', err));
+process.on('unhandledRejection', (reason) => mainLog.write('error', '[main] unhandledRejection', reason));
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason !== 'clean-exit') {
+    mainLog.write('error', '[main] child-process-gone', details.type, details.reason, details.exitCode);
+  }
+});
+app.on('ready', () => mainLog.write('info', `[main] arranca Orbit ${app.getVersion()} (Electron ${process.versions.electron})`));
 
 const OPAQUE_BG = { dark: '#141518', light: '#f4f5f7' } as const;
 const TRANSPARENT_BG = '#00000000';
@@ -417,7 +417,7 @@ async function fetchGalleryText(url: string): Promise<string> {
     const response = await requestPinned(current, target, signal);
     // Los 3xx se siguen a mano para poder revalidar el host de cada salto.
     if (response.status >= 300 && response.status < 400) {
-      if (!response.location) throw new Error(`Redirección sin destino (${response.status})`);
+      if (!response.location) throw new Error(tr(`Redirección sin destino (${response.status})`, `Redirect without a destination (${response.status})`));
       current = new URL(response.location, current); // resuelve relativas
       continue;
     }
@@ -1027,7 +1027,7 @@ function createWindow(): BrowserWindow {
 const claudeDispatch = createClaudeDispatcher({
   send: (msg) => {
     const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-    if (!win || win.webContents.isDestroyed()) throw new Error('Orbit Studio no tiene ninguna ventana abierta');
+    if (!win || win.webContents.isDestroyed()) throw new Error(tr('Orbit Studio no tiene ninguna ventana abierta', 'Orbit Studio has no open window'));
     win.webContents.send('claude:tool-call', msg);
   },
   newId: randomUUID,
@@ -1097,7 +1097,7 @@ function dispatchClaudeTool(req: {
   args: unknown;
 }): Promise<{ text: string } | { error: string }> {
   if (!mainWindow || mainWindow.isDestroyed()) {
-    return Promise.resolve({ error: 'Orbit Studio no tiene ninguna ventana abierta' });
+    return Promise.resolve({ error: tr('Orbit Studio no tiene ninguna ventana abierta', 'Orbit Studio has no open window') });
   }
   return claudeDispatch.dispatch(req);
 }
@@ -1466,7 +1466,7 @@ function registerIpc(): void {
     // Una IP de internet no es un amigo de la red local: el que se escriba a
     // mano tiene que ser alcanzable por aquí, o la invitación nunca saldría.
     if (!isLanAddress(f.address)) return readFriends();
-    const name = typeof f.name === 'string' && f.name.trim() !== '' ? f.name.trim() : 'Sin nombre';
+    const name = typeof f.name === 'string' && f.name.trim() !== '' ? f.name.trim() : tr('Sin nombre', 'Unnamed');
     const rest = readFriends().filter((x) => x.id !== f.id);
     return writeFriends([...rest, { id: f.id, name, address: f.address }]);
   });
@@ -1688,8 +1688,13 @@ function registerIpc(): void {
     else throw new Error('file:write requiere datos Uint8Array o ArrayBuffer');
     const target = resolvePath(path);
     if (!(await isWriteAllowed(target, 'export'))) {
+      // Sin la ruta en el mensaje: sale en el aviso de un export fallido, y
+      // en una captura enseñaría la carpeta del usuario.
       throw new Error(
-        `Ruta no permitida: ${target}. Usa file:save-dialog o una carpeta de usuario (descargas, música, documentos...)`,
+        tr(
+          'No se puede escribir ahí. Elige la carpeta con «Exportar» o guarda en Música, Documentos o Descargas (formatos de audio y MIDI).',
+          "Can't write there. Pick the folder with “Export” or save to Music, Documents or Downloads (audio and MIDI formats).",
+        ),
       );
     }
     await mkdir(dirname(target), { recursive: true });
@@ -1939,7 +1944,7 @@ function registerIpc(): void {
     if (typeof dir !== 'string') throw new Error('folder:scan requiere la ruta de la carpeta');
     const base = resolvePath(dir);
     if (!userFolders().some((f) => resolvePath(f) === base)) {
-      throw new Error('Carpeta no registrada en userFolders');
+      throw new Error(tr('Esa carpeta no está entre tus carpetas de sonidos.', "That folder isn't one of your sound folders."));
     }
     const found: { file: string; name: string }[] = [];
     const walk = async (d: string, depth: number): Promise<void> => {
@@ -1978,7 +1983,7 @@ function registerIpc(): void {
         break;
       }
     }
-    if (!allowed) throw new Error('folder:read solo sirve archivos de tus carpetas registradas');
+    if (!allowed) throw new Error(tr('Ese archivo no está en tus carpetas de sonidos.', "That file isn't in your sound folders."));
     const buf = await readFile(target);
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
   });
@@ -2144,7 +2149,7 @@ function registerIpc(): void {
 
   ipcMain.handle('plugins:write', async (_event, file: unknown, source: unknown) => {
     if (typeof file !== 'string' || !PLUGIN_FILE_RE.test(file)) {
-      throw new Error(`Nombre de plugin no válido: ${String(file)}`);
+      throw new Error(tr(`Nombre de plugin no válido: ${String(file)}`, `Invalid plugin name: ${String(file)}`));
     }
     if (typeof source !== 'string' || source.length === 0) {
       throw new Error('plugins:write requiere el código del plugin');
@@ -2158,7 +2163,7 @@ function registerIpc(): void {
 
   ipcMain.handle('plugins:remove', async (_event, file: unknown) => {
     if (typeof file !== 'string' || !PLUGIN_FILE_RE.test(file)) {
-      throw new Error(`Nombre de plugin no válido: ${String(file)}`);
+      throw new Error(tr(`Nombre de plugin no válido: ${String(file)}`, `Invalid plugin name: ${String(file)}`));
     }
     await rm(join(pluginsDir(), file), { force: true });
     return true;
@@ -2192,7 +2197,7 @@ function registerIpc(): void {
 
   function versionProjectDir(projectId: unknown): string {
     if (typeof projectId !== 'string' || !VERSION_ID_RE.test(projectId)) {
-      throw new Error(`Id de proyecto no válido: ${String(projectId)}`);
+      throw new Error(tr(`Id de proyecto no válido: ${String(projectId)}`, `Invalid project id: ${String(projectId)}`));
     }
     return versionsDir(projectId);
   }
@@ -2239,14 +2244,14 @@ function registerIpc(): void {
 
   ipcMain.handle('version:read', async (_event, projectId: unknown, file: unknown) => {
     if (typeof file !== 'string' || !parseVersionFile(file)) {
-      throw new Error(`Versión no válida: ${String(file)}`);
+      throw new Error(tr(`Versión no válida: ${String(file)}`, `Invalid version: ${String(file)}`));
     }
     return readFile(join(versionProjectDir(projectId), file), 'utf8');
   });
 
   ipcMain.handle('version:remove', async (_event, projectId: unknown, file: unknown) => {
     if (typeof file !== 'string' || !parseVersionFile(file)) {
-      throw new Error(`Versión no válida: ${String(file)}`);
+      throw new Error(tr(`Versión no válida: ${String(file)}`, `Invalid version: ${String(file)}`));
     }
     await rm(join(versionProjectDir(projectId), file), { force: true });
     return true;
@@ -2276,7 +2281,7 @@ function registerIpc(): void {
     const base = factoryDir();
     const target = resolvePath(base, file);
     if (!(await isRealPathWithin(target, base))) {
-      throw new Error(`Ruta fuera del pack: ${file}`);
+      throw new Error(tr(`Ruta fuera del pack: ${file}`, `Path outside the pack: ${file}`));
     }
     const bytes = await readFile(target);
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -2299,7 +2304,7 @@ function registerIpc(): void {
 
   function packDirOf(slug: unknown): string {
     if (typeof slug !== 'string' || !SLUG_RE.test(slug)) {
-      throw new Error(`Nombre de pack no válido: ${String(slug)}`);
+      throw new Error(tr(`Nombre de pack no válido: ${String(slug)}`, `Invalid pack name: ${String(slug)}`));
     }
     return join(packsDir(), slug);
   }
@@ -2317,7 +2322,7 @@ function registerIpc(): void {
     for (const raw of files as { path?: unknown; data?: unknown }[]) {
       const path = raw?.path;
       if (typeof path !== 'string' || !PACK_FILE_RE.test(path) || path.includes('..')) {
-        throw new Error(`Ruta de pack no válida: ${String(path)}`);
+        throw new Error(tr(`Ruta de pack no válida: ${String(path)}`, `Invalid pack path: ${String(path)}`));
       }
       const data = raw?.data;
       const bytes =
@@ -2326,7 +2331,7 @@ function registerIpc(): void {
           : data instanceof ArrayBuffer
             ? new Uint8Array(data)
             : null;
-      if (!bytes) throw new Error(`El archivo ${path} no trae bytes`);
+      if (!bytes) throw new Error(tr(`El archivo ${path} no trae bytes`, `The file ${path} has no bytes`));
       total += bytes.byteLength;
       if (total > PACK_MAX_BYTES) throw new Error(tr('El pack pasa del tope de 64 MB', 'The pack exceeds the 64 MB limit'));
       written.push({ path, bytes });
@@ -2370,7 +2375,7 @@ function registerIpc(): void {
     const base = packsDir();
     const target = resolvePath(base, file);
     if (!(await isRealPathWithin(target, base))) {
-      throw new Error(`Ruta fuera de los packs: ${file}`);
+      throw new Error(tr(`Ruta fuera de los packs: ${file}`, `Path outside the packs: ${file}`));
     }
     const bytes = await readFile(target);
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);

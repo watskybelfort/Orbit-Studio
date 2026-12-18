@@ -19,14 +19,14 @@ export function isAiLanguage(v: unknown): v is (typeof AI_LANGUAGES)[number] {
 }
 
 export function checkPcm(value: unknown, max: number, what: string): Float32Array {
-  if (!(value instanceof Float32Array)) throw new Error(`${what}: se esperaba audio Float32Array`);
-  if (value.length === 0) throw new Error(`${what}: el audio está vacío`);
-  if (value.length > max) throw new Error(`${what}: el audio es demasiado largo`);
+  if (!(value instanceof Float32Array)) throw new Error(tr(`${what}: se esperaba audio Float32Array`, `${what}: expected Float32Array audio`));
+  if (value.length === 0) throw new Error(tr(`${what}: el audio está vacío`, `${what}: the audio is empty`));
+  if (value.length > max) throw new Error(tr(`${what}: el audio es demasiado largo`, `${what}: the audio is too long`));
   return value;
 }
 
 export function checkJobId(value: unknown): string {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) throw new Error('Id de trabajo no válido');
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) throw new Error(tr('Id de trabajo no válido', 'Invalid job id'));
   return value;
 }
 
