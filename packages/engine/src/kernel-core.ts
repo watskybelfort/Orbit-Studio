@@ -2319,7 +2319,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
       switch (t.scope) {
         case 'channelParam': {
           const ch = p.channels[t.channelIndex];
-          if (ch) {
+          // Mismo valor que ya tiene: nada que escribir ni que reenviar a las
+          // voces. En una curva real los tramos planos son la mayoría (02-A1).
+          // El `+` es para que comparar un valor sin tipo con un double no
+          // obligue al JIT a empaquetarlo (lo mismo que en `StripEq.update`).
+          if (ch && +ch.params[t.key]! !== value) {
             // Esta escritura (y las de `effect`/`channelFx`) deja UN HeapNumber
             // por curva y bloque (~4,5 KB/s por curva). No es la escritura en
             // sí: la clave es variable, así que el JIT no la inlina y llama al
@@ -2328,6 +2332,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
             // no inlinada empaqueta igual); solo cambiar `params` de
             // `Record<string, number>` a un array con índices, que es cambiar
             // la forma pública del modelo y lo que leen los `setParams` de dsp.
+            // Con la guarda de arriba solo se paga mientras la curva se MUEVE;
+            // el techo está escrito en `test/alloc-heap-v1.test.ts`.
             ch.params[t.key] = value;
             this.pushInstrumentParams(t.channelIndex);
           }
@@ -2362,7 +2368,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         case 'effect': {
           const slot = p.mixer[t.trackIndex]?.slots[t.slotIndex];
-          if (slot) {
+          // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+          if (slot && +slot.params[t.key]! !== value) {
             slot.params[t.key] = value;
             this.effects.get(slot.id)?.setParams(slot.params);
           }
@@ -2370,7 +2377,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         case 'channelFx': {
           const slot = p.channels[t.channelIndex]?.fx?.[t.slotIndex];
-          if (slot) {
+          // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+          if (slot && +slot.params[t.key]! !== value) {
             slot.params[t.key] = value;
             this.effects.get(slot.id)?.setParams(slot.params);
           }
@@ -2482,7 +2490,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     switch (t.scope) {
       case 'channelParam': {
         const ch = p.channels[t.channelIndex];
-        if (ch) {
+        if (ch && +ch.params[t.key]! !== value) {
           ch.params[t.key] = value;
           this.pushInstrumentParams(t.channelIndex);
         }
@@ -2517,7 +2525,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       case 'effect': {
         const slot = p.mixer[t.trackIndex]?.slots[t.slotIndex];
-        if (slot) {
+        // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+        if (slot && +slot.params[t.key]! !== value) {
           slot.params[t.key] = value;
           this.effects.get(slot.id)?.setParams(slot.params);
         }
@@ -2525,7 +2534,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       case 'channelFx': {
         const slot = p.channels[t.channelIndex]?.fx?.[t.slotIndex];
-        if (slot) {
+        // Mismo valor: ni se escribe ni se rehace el `setParams` del efecto (02-A1).
+        if (slot && +slot.params[t.key]! !== value) {
           slot.params[t.key] = value;
           this.effects.get(slot.id)?.setParams(slot.params);
         }
@@ -4180,7 +4190,15 @@ function automationValueAt(a: CompiledAutomationEvent): boolean {
   if (i0 >= a.values.length) return false;
   const i1 = Math.min(a.values.length - 1, i0 + 1);
   const frac = idx - i0;
-  AUTO_VALUE[0] = a.values[i0]! * (1 - frac) + a.values[i1]! * frac;
+  const v0 = a.values[i0]!;
+  // `v0 + (v1 − v0)·f` y no `v0·(1−f) + v1·f`: en un tramo plano da `v0`
+  // EXACTO, y la otra forma puede salir un ulp por encima o por debajo —lo
+  // bastante para que la guarda de «no escribir si no cambia» (02-A1) viera
+  // un cambio que no existe y rehiciera el `setParams` del efecto—. Sin rama
+  // a propósito: una rama nueva en esta función tan caliente desoptimizaba al
+  // tomarla por primera vez. Ningún fixture del golden lleva curvas (solo
+  // LFOs, que no pasan por aquí), así que el cambio de redondeo no lo mueve.
+  AUTO_VALUE[0] = v0 + (a.values[i1]! - v0) * frac;
   return true;
 }
 
