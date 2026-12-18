@@ -364,3 +364,32 @@ export function placePrerollClip(input: PrerollClipInput): PrerollClipPlacement 
   const lengthBeats = Math.max(0.25, (Math.max(0, input.durationSec) - audioOffset) * bps);
   return { start, audioOffset, lengthBeats, pickup };
 }
+
+/**
+ * Cuántas muestras correr la toma hacia atrás al alinearla.
+ *
+ * Desde el PDC del motor (263bfd5), con un Autotune o un limitador en el
+ * proyecto TODO lo que suena va `mixLatencySec` tarde respecto al timeline,
+ * también lo que oye quien graba: canta encima de un beat retrasado, y su toma
+ * cae tarde en esa misma cantidad.
+ *
+ * - Calibrado: el bucle medido (salida + entrada del aparato; el chirp se
+ *   reproduce directo, sin pasar por la mezcla) más la latencia de la mezcla.
+ * - Sin calibrar: lo único que se sabe, la latencia de salida del contexto
+ *   de audio (null si el audio no arrancó) más la de la mezcla.
+ */
+export function takeCompensationSamples(
+  calibratedSamples: number,
+  mixLatencySec: number,
+  outputLatencySec: number | null,
+  sampleRate: number,
+): number {
+  const mix = Number.isFinite(mixLatencySec) && mixLatencySec > 0 ? mixLatencySec : 0;
+  const base =
+    calibratedSamples > 0
+      ? calibratedSamples
+      : outputLatencySec !== null && Number.isFinite(outputLatencySec) && outputLatencySec > 0
+        ? outputLatencySec * sampleRate
+        : 0;
+  return Math.max(0, Math.round(base + mix * sampleRate));
+}

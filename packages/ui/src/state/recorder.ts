@@ -49,7 +49,7 @@ import {
   useInputMonitorStore,
 } from './input-monitor';
 import { getLatencyCompensationSamples, useLatencyCalibrationStore } from './latency-calibration';
-import { latencyBeats, placePrerollClip } from './input-latency';
+import { latencyBeats, placePrerollClip, takeCompensationSamples } from './input-latency';
 import { noSignalText, peakOf, shouldWarnNoSignal, silentTakeWarning, takeClipWarning } from './capture-peak';
 import {
   activeRecordingJournalId,
@@ -696,7 +696,16 @@ async function startRecording(): Promise<void> {
   const take: RecordingSession = {
     epoch: store.historyEpoch, projectId: project.id, title: project.meta.title,
     arrangementId: project.activeArrangementId, tempo: project.tempo,
-    rate: engine.sampleRate, latency: getLatencyCompensationSamples(), start: 0, captureStart: 0,
+    // La latencia de la toma incluye la de la MEZCLA (PDC de Autotune o
+    // limitador): lo que se oía al cantar iba así de tarde (`takeCompensationSamples`).
+    rate: engine.sampleRate,
+    latency: takeCompensationSamples(
+      getLatencyCompensationSamples(),
+      engine.mixLatencySeconds(),
+      engine.outputLatencySeconds(),
+      engine.sampleRate,
+    ),
+    start: 0, captureStart: 0,
     policy: 'cursor', punch: null, trimSilence: useRecorderStore.getState().trimSilence, armedCount: 1, primaryIndex: 0,
     ownsInput: false, inputGeneration: -1, cancelled: false,
     metronome: useUiStore.getState().metronome,
