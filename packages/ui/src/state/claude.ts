@@ -99,6 +99,88 @@ function firstLine(text: string): string {
   return line.length > 160 ? `${line.slice(0, 157)}…` : line;
 }
 
+/** Lo que la librería de Claude necesita de `window.orbit`. */
+export type ClaudeLibraryApi = Pick<OrbitApi, 'library' | 'pack'>;
+
+/**
+ * Librería para las tools `list_library` / `load_sample`: el pack de fábrica
+ * más los generados, con las MISMAS entradas que ve el browser — los ids y
+ * las rutas de un pack van prefijados por `packEntries`, que es de donde sabe
+ * `loadIntoEngine` por dónde leer el WAV.
+ *
+ * Leer la librería es IPC: el manifest de fábrica, la carpeta de packs y el
+ * manifest de CADA pack generado, validados uno a uno. `load_sample` llama a
+ * `list()` para resolver los nombres y luego a `load(ids)`, que volvía a leerlo
+ * todo para reencontrar entradas que ya tenía. Ahora `load` usa lo que leyó el
+ * `list()` de la misma llamada (las tools van de una en una) y solo relee si
+ * le piden un id que no estaba. ENTRE llamadas no se cachea (cada `list()`
+ * vuelve a leer): borrar un pack desde el browser no avisa a nadie todavía, y
+ * una lista vieja ofrecería sonidos cuyo WAV ya no existe.
+ */
+export function makeClaudeLibrary(
+  api: ClaudeLibraryApi,
+  addChannels: typeof addSamplerChannels = addSamplerChannels,
+): LibraryFn {
+  let lastRead = new Map<string, SoundEntry>();
+
+  const read = async (): Promise<{ entry: SoundEntry; pack: string }[]> => {
+    const entries: { entry: SoundEntry; pack: string }[] = [];
+    const factoryJson = await api.library.manifest().catch(() => null);
+    if (factoryJson !== null) {
+      try {
+        const manifest = loadManifest(factoryJson);
+        for (const entry of manifest.entries) entries.push({ entry, pack: manifest.pack });
+      } catch {
+        // manifest a medias: igual que el browser, mejor no enseñarlo que romper
+      }
+    }
+    for (const raw of await api.pack.list().catch(() => [])) {
+      try {
+        const manifest = loadManifest(raw.manifest);
+        for (const entry of packEntries(raw.slug, manifest)) entries.push({ entry, pack: manifest.pack });
+      } catch {
+        // ídem
+      }
+    }
+    lastRead = new Map(entries.map(({ entry }) => [entry.id, entry]));
+    return entries;
+  };
+
+  return {
+    async list(): Promise<LibrarySound[]> {
+      return (await read()).map(({ entry, pack }) => ({
+        id: entry.id,
+        name: entry.name,
+        pack,
+        category: entry.category,
+        ...(entry.subcategory !== undefined ? { subcategory: entry.subcategory } : {}),
+        tags: entry.tags,
+        durationSec: entry.durationSec,
+        ...(entry.bpm !== undefined ? { bpm: entry.bpm } : {}),
+        ...(entry.keyRoot !== undefined ? { keyRoot: entry.keyRoot } : {}),
+      }));
+    },
+
+    async load(ids, opts): Promise<{ id: string; name: string }[]> {
+      if (ids.some((id) => !lastRead.has(id))) await read();
+      // Se respeta el ORDEN que pidió quien llama, no el del manifest: quien
+      // carga bombo, bajo y hat espera esos tres canales en ese orden.
+      const ordered = ids.flatMap((id) => {
+        const entry = lastRead.get(id);
+        return entry ? [entry] : [];
+      });
+
+      const before = new Set(store.project.channelOrder);
+      // Las opciones del bridge (origin 'claude', etiqueta y mixerTrack) van
+      // tal cual: son las que hacen que la tool sea un solo paso de undo.
+      await addChannels(ordered, opts);
+      return store.project.channelOrder
+        .filter((id) => !before.has(id))
+        .map((id) => ({ id, name: store.project.channels[id]?.name ?? id }));
+    },
+  };
+}
+
 let started = false;
 
 /**
@@ -141,91 +223,7 @@ export function initClaudeBridge(): void {
     return { ...pack, added };
   };
 
-  /**
-   * Librería para las tools `list_library` / `load_sample`: el pack de fábrica
-   * más los generados, con las MISMAS entradas que ve el browser — los ids y
-   * las rutas de un pack van prefijados por `packEntries`, que es de donde sabe
-   * `loadIntoEngine` por dónde leer el WAV.
-   */
-  const library: LibraryFn = {
-    async list(): Promise<LibrarySound[]> {
-      const entries: { entry: SoundEntry; pack: string }[] = [];
-
-      const factoryJson = await api.library.manifest().catch(() => null);
-      if (factoryJson !== null) {
-        try {
-          const manifest = loadManifest(factoryJson);
-          for (const entry of manifest.entries) entries.push({ entry, pack: manifest.pack });
-        } catch {
-          // manifest a medias: igual que el browser, mejor no enseñarlo que romper
-        }
-      }
-
-      for (const raw of await api.pack.list().catch(() => [])) {
-        try {
-          const manifest = loadManifest(raw.manifest);
-          for (const entry of packEntries(raw.slug, manifest)) {
-            entries.push({ entry, pack: manifest.pack });
-          }
-        } catch {
-          // ídem
-        }
-      }
-
-      return entries.map(({ entry, pack }) => ({
-        id: entry.id,
-        name: entry.name,
-        pack,
-        category: entry.category,
-        ...(entry.subcategory !== undefined ? { subcategory: entry.subcategory } : {}),
-        tags: entry.tags,
-        durationSec: entry.durationSec,
-        ...(entry.bpm !== undefined ? { bpm: entry.bpm } : {}),
-        ...(entry.keyRoot !== undefined ? { keyRoot: entry.keyRoot } : {}),
-      }));
-    },
-
-    async load(ids, opts): Promise<{ id: string; name: string }[]> {
-      const wanted = new Set(ids);
-      const found: SoundEntry[] = [];
-
-      const factoryJson = await api.library.manifest().catch(() => null);
-      if (factoryJson !== null) {
-        try {
-          for (const entry of loadManifest(factoryJson).entries) {
-            if (wanted.has(entry.id)) found.push(entry);
-          }
-        } catch {
-          // ídem
-        }
-      }
-      for (const raw of await api.pack.list().catch(() => [])) {
-        try {
-          for (const entry of packEntries(raw.slug, loadManifest(raw.manifest))) {
-            if (wanted.has(entry.id)) found.push(entry);
-          }
-        } catch {
-          // ídem
-        }
-      }
-
-      // Se respeta el ORDEN que pidió quien llama, no el del manifest: quien
-      // carga bombo, bajo y hat espera esos tres canales en ese orden.
-      const byId = new Map(found.map((entry) => [entry.id, entry]));
-      const ordered = ids.flatMap((id) => {
-        const entry = byId.get(id);
-        return entry ? [entry] : [];
-      });
-
-      const before = new Set(store.project.channelOrder);
-      // Las opciones del bridge (origin 'claude', etiqueta y mixerTrack) van
-      // tal cual: son las que hacen que la tool sea un solo paso de undo.
-      await addSamplerChannels(ordered, opts);
-      return store.project.channelOrder
-        .filter((id) => !before.has(id))
-        .map((id) => ({ id, name: store.project.channels[id]?.name ?? id }));
-    },
-  };
+  const library = makeClaudeLibrary(api);
 
   const executor = new ToolExecutor(
     store,
