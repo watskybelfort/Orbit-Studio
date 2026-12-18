@@ -13,7 +13,7 @@
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-sm);
   box-shadow: var(--shadow-modal);
 }
 
@@ -63,7 +63,7 @@
 }
 
 .about-name {
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 
@@ -123,7 +123,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .about-btn:hover:not(:disabled) {

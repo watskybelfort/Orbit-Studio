@@ -64,11 +64,40 @@
   /* Halo de foco tipo macOS: un anillo suave alrededor del control. */
   --focus-halo: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
 
-  /* Tipografía: una sola escala para toda la app (el acabado suave la usa). */
+  /*
+   * Tipografía: UNA escala de cinco pasos para toda la app (C-19 del crítico:
+   * se medían diez tamaños, de 8,5 a 13 px, y lo de 9 px no se leía en un
+   * monitor grande). Un `font-size` de texto va por uno de estos; los números
+   * grandes de pantalla (contadores de 18 px o más) son dibujo, no lectura.
+   *   2xs  etiquetas mínimas: atajos (kbd), insignias, escalas de medidor
+   *   xs   texto secundario: subtítulos, ayudas, metadatos
+   *   sm   el texto de la interfaz: menús, botones, filas
+   *   md   texto destacado: títulos de ventana y de sección
+   *   lg   encabezados de diálogo y de panel
+   */
   --text-2xs: 10px;
   --text-xs: 11px;
   --text-sm: 12px;
   --text-md: 13px;
+  --text-lg: 15px;
+  /* Monoespaciada SOLO para etiquetas cortas que son dato (un token, el nombre
+     de una tool); nunca para texto de lectura. */
+  --font-mono: 'Cascadia Mono', ui-monospace, Consolas, monospace;
+
+  /*
+   * Escala de apilado de lo que flota sobre el escritorio (las ventanas
+   * internas viven en 10–40, ver state/ui.ts). Un overlay nuevo elige su
+   * escalón aquí en vez de inventarse un número.
+   */
+  --z-snap-preview: 400;
+  --z-menu: 1000;
+  --z-notice: 1000;
+  --z-banner: 1001;
+  --z-toast: 1002;
+  --z-palette: 1200;
+  --z-context-menu: 3000;
+  --z-portal: 4000;
+  --z-route-cable: 9000;
 
   /* Pomo de los sliders: blanco en los tres temas, como el control nativo. */
   --slider-thumb: #ffffff;

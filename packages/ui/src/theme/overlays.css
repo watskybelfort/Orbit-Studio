@@ -16,7 +16,7 @@
   align-items: center;
   gap: 6px;
   max-width: min(680px, calc(100vw / var(--ui-scale, 1) - 32px));
-  z-index: 1002;
+  z-index: var(--z-toast);
   pointer-events: none;
 }
 
@@ -76,7 +76,7 @@
   background: transparent;
   color: var(--text-dim);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-lg);
   line-height: 1;
   cursor: pointer;
 }

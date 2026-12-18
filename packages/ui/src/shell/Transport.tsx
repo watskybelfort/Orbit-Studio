@@ -35,22 +35,102 @@ export function playDirect(mode: 'pattern' | 'song'): void {
   void play();
 }
 
-export function Transport() {
-  const project = useProject();
-  const playing = useUiStore((s) => s.playing);
-  const playMode = useUiStore((s) => s.playMode);
-  const positionBeats = useUiStore((s) => s.positionBeats);
-  const metronome = useUiStore((s) => s.metronome);
+// ── Hojas que cambian con cada frame de medidores ───────────────────────────
+//
+// 04-H2: el transporte entero se suscribía a la posición, los medidores del
+// master, la CPU y el pico de entrada, que `state/app.ts` escribe en cada frame
+// (~22 por segundo, también parado). Cada frame repintaba el transporte con
+// todos sus hijos —el botón de grabar y su plan de la próxima toma incluidos—.
+// Ahora cada cosa que se mueve sola es una hoja con su propia suscripción, y
+// se suscribe al valor YA redondeado (compás:beat, % de CPU): con la canción
+// parada, la posición no repinta nada y la CPU solo cuando cambia el número.
+
+/** «compás:beat» del caret; repinta solo cuando cambia el texto. */
+function PositionDisplay() {
+  const text = useUiStore((s) => {
+    // El proyecto se muta en sitio: leído aquí, el compás está al día (el
+    // transporte, que sí se suscribe al proyecto, repinta esta hoja con él).
+    const project = store.project;
+    const positionBeats = s.positionBeats;
+    const barLength = beatsInBar(project.timeSig);
+    const bar = Math.floor(positionBeats / barLength) + 1;
+    const beat = Math.floor((positionBeats % barLength) / meterBeatUnit(project.timeSig)) + 1;
+    return `${bar}:${beat}`;
+  });
+  return <span className="pos-display">{text}</span>;
+}
+
+/** Carga del motor, en % entero. */
+function CpuDisplay() {
+  const pct = useUiStore((s) => Math.round(s.cpu * 100));
+  return (
+    <span className={`cpu-display${pct > 85 ? ' hot' : pct > 60 ? ' warm' : ''}`} title={tr('Carga del motor de audio', 'Audio engine load')}>
+      CPU {pct}%
+    </span>
+  );
+}
+
+/** Medidor del master y LED de saturación. */
+function MasterMeter() {
   const masterPeak = useUiStore((s) => s.masterPeakL);
   const masterRms = useUiStore((s) => s.masterRms);
   const clipped = useUiStore((s) => s.clipped);
-  const cpu = useUiStore((s) => s.cpu);
-  const compact = useUiStore((s) => s.compact);
+  return (
+    <div className="transport-group meter-group" title={tr('Nivel master (peak + línea RMS)', 'Master level (peak + RMS line)')}>
+      <LevelMeter peak={masterPeak} rms={masterRms} height={22} />
+      <button
+        className={`clip-led${clipped ? ' on' : ''}`}
+        aria-label={clipped ? tr('Restablecer aviso de saturación', 'Reset clipping warning') : tr('Sin saturación', 'No clipping')}
+        title={clipped ? tr('Hubo clipping — clic para resetear', 'Clipping occurred — click to reset') : tr('Sin clipping', 'No clipping')}
+        onClick={() => useUiStore.setState({ clipped: false })}
+      />
+    </div>
+  );
+}
+
+/**
+ * Cascos: abre «Escucharme en vivo» (entrada, salida, por qué pista pasa la
+ * voz y con qué efectos). Antes encendía el monitor a ciegas por la pista 1
+ * del mixer, aunque el Autotune estuviera en otra: te oías sin afinar y nada
+ * decía por qué. Lleva el pico de entrada, así que es hoja propia.
+ */
+function MonitorButton() {
   const monitorOn = useInputMonitorStore((s) => s.monitor);
   const inputPeak = useInputMonitorStore((s) => s.peak);
   // Repinta el título cuando cambia la pista del interruptor.
   useInputMonitorStore((s) => s.trackIndex);
   const monitorPanelOpen = useMonitorPanel((s) => s.open);
+  return (
+    <button
+      className={`tbtn mon${monitorOn ? ' active' : ''}${inputPeak >= 0.99 ? ' hot' : ''}${monitorPanelOpen ? ' open' : ''}`}
+      aria-label={tr('Escucharme en vivo', 'Live monitoring')}
+      aria-pressed={monitorOn}
+      aria-expanded={monitorPanelOpen}
+      title={
+        monitorOn
+          ? tr(
+              `Te estás escuchando por la pista ${monitorTrackIndex()} — clic para ver o cambiar entrada, salida y pista`,
+              `You are monitoring through track ${monitorTrackIndex()} — click to see or change input, output and track`,
+            )
+          : tr(
+              'Escucharme en vivo: micro, salida y por qué pista (con su Autotune) te oyes',
+              'Live monitoring: mic, output and the track (with its Autotune) you hear yourself through',
+            )
+      }
+      onClick={(e) => toggleMonitorPanel(e.currentTarget)}
+    >
+      <IconHeadphones size={15} />
+      <span className="mon-level" style={{ transform: `scaleX(${Math.min(1, inputPeak)})` }} />
+    </button>
+  );
+}
+
+export function Transport() {
+  const project = useProject();
+  const playing = useUiStore((s) => s.playing);
+  const playMode = useUiStore((s) => s.playMode);
+  const metronome = useUiStore((s) => s.metronome);
+  const compact = useUiStore((s) => s.compact);
 
   const setTempo = useCallback((tempo: number) => {
     store.dispatch({ type: 'setTempo', tempo }, { mergeKey: 'transport:tempo' });
@@ -109,10 +189,6 @@ export function Transport() {
       !playing && playMode === mode ? ' armed' : ''
     }`;
 
-  const barLength = beatsInBar(project.timeSig);
-  const bar = Math.floor(positionBeats / barLength) + 1;
-  const beat = Math.floor((positionBeats % barLength) / meterBeatUnit(project.timeSig)) + 1;
-
   return (
     <div className="transport" role="group" aria-label={tr('Reproducción y grabación', 'Playback and recording')}>
       <div className="transport-group">
@@ -152,31 +228,7 @@ export function Transport() {
             flecha abre el modo, la cuenta, el clic y los otros grabadores
             (voz, MIDI, perillas). Ver RecordMenu.tsx. */}
         <RecordButton />
-        {/* Cascos: abre «Escucharme en vivo» (entrada, salida, por qué
-            pista pasa la voz y con qué efectos). Antes encendía el monitor a
-            ciegas por la pista 1 del mixer, aunque el Autotune estuviera en
-            otra: te oías sin afinar y nada decía por qué. */}
-        <button
-          className={`tbtn mon${monitorOn ? ' active' : ''}${inputPeak >= 0.99 ? ' hot' : ''}${monitorPanelOpen ? ' open' : ''}`}
-          aria-label={tr('Escucharme en vivo', 'Live monitoring')}
-          aria-pressed={monitorOn}
-          aria-expanded={monitorPanelOpen}
-          title={
-            monitorOn
-              ? tr(
-                  `Te estás escuchando por la pista ${monitorTrackIndex()} — clic para ver o cambiar entrada, salida y pista`,
-                  `You are monitoring through track ${monitorTrackIndex()} — click to see or change input, output and track`,
-                )
-              : tr(
-                  'Escucharme en vivo: micro, salida y por qué pista (con su Autotune) te oyes',
-                  'Live monitoring: mic, output and the track (with its Autotune) you hear yourself through',
-                )
-          }
-          onClick={(e) => toggleMonitorPanel(e.currentTarget)}
-        >
-          <IconHeadphones size={15} />
-          <span className="mon-level" style={{ transform: `scaleX(${Math.min(1, inputPeak)})` }} />
-        </button>
+        <MonitorButton />
         <button
           className={`tbtn${metronome ? ' active' : ''}`}
           aria-pressed={metronome}
@@ -221,17 +273,22 @@ export function Transport() {
             onChange={setTimeSigDen}
           />
         </span>
-        <Knob
-          value={project.swing}
-          min={0}
-          max={1}
-          defaultValue={0}
-          label="Swing"
-          size={26}
-          format={(v) => `${Math.round(v * 100)}%`}
-          onChange={setSwing}
-          paramRef={{ kind: 'transport', param: 'swing' }}
-        />
+        {/* C-24: la etiqueta en línea, a la izquierda, como el resto del
+            transporte; debajo de la perilla la hacía más alta que la fila y
+            descuadraba la línea. */}
+        <span className="transport-swing" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <span className="timesig-sep">Swing</span>
+          <Knob
+            value={project.swing}
+            min={0}
+            max={1}
+            defaultValue={0}
+            size={22}
+            format={(v) => `Swing ${Math.round(v * 100)}%`}
+            onChange={setSwing}
+            paramRef={{ kind: 'transport', param: 'swing' }}
+          />
+        </span>
         <button
           className="tbtn tap tap-tempo"
           title={tr('Marcar tempo (Tap tempo): pulsa al ritmo y el BPM sigue tus clics', 'Tap tempo: click in time and the BPM follows your clicks')}
@@ -243,31 +300,16 @@ export function Transport() {
       </div>
 
       <div className="transport-group pos" title={tr('Compás : beat', 'Bar : beat')}>
-        <span className="pos-display">
-          {bar}:{beat}
-        </span>
+        <PositionDisplay />
       </div>
 
       {/* Empuja medidores, CPU y Zen a la derecha de la toolbar. */}
       <div className="transport-spacer" />
 
-      <div className="transport-group meter-group" title={tr('Nivel master (peak + línea RMS)', 'Master level (peak + RMS line)')}>
-        <LevelMeter peak={masterPeak} rms={masterRms} height={22} />
-        <button
-          className={`clip-led${clipped ? ' on' : ''}`}
-          aria-label={clipped ? tr('Restablecer aviso de saturación', 'Reset clipping warning') : tr('Sin saturación', 'No clipping')}
-          title={clipped ? tr('Hubo clipping — clic para resetear', 'Clipping occurred — click to reset') : tr('Sin clipping', 'No clipping')}
-          onClick={() => useUiStore.setState({ clipped: false })}
-        />
-      </div>
+      <MasterMeter />
 
       <div className="transport-group">
-        <span
-          className={`cpu-display${cpu > 0.85 ? ' hot' : cpu > 0.6 ? ' warm' : ''}`}
-          title={tr('Carga del motor de audio', 'Audio engine load')}
-        >
-          CPU {Math.round(cpu * 100)}%
-        </span>
+        <CpuDisplay />
         <button
           className={`tbtn zen${compact ? ' active' : ''}`}
           aria-pressed={compact}

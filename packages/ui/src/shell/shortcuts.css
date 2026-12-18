@@ -18,7 +18,7 @@
   border-radius: 12px;
   border: 1px solid var(--border);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-sm);
   box-shadow: var(--shadow-modal);
 }
 
@@ -33,7 +33,7 @@
 }
 
 .sc-title {
-  font-size: 14px;
+  font-size: var(--text-lg);
   font-weight: 600;
   flex: none;
 }
@@ -48,7 +48,7 @@
   border-radius: 6px;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .sc-search:focus {
@@ -96,7 +96,7 @@
 
 .sc-group-title {
   margin: 10px 0 6px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -128,7 +128,7 @@
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -142,13 +142,13 @@
 /* "o" entre dos formas de hacer lo mismo (Ctrl+Y o Ctrl+Shift+Z). */
 .sc-or {
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   margin: 0 4px;
 }
 
 .sc-plus {
   color: var(--text-dim);
-  font-size: 9px;
+  font-size: var(--text-2xs);
   margin: 0 1px;
 }
 
@@ -162,7 +162,7 @@
 .sc-where {
   display: block;
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }
 
 .sc-empty {

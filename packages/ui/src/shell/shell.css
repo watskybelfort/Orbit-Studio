@@ -42,7 +42,7 @@
   border: none;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   padding: 5px 10px;
   border-radius: 5px;
   cursor: default;
@@ -68,7 +68,7 @@
   min-width: 240px;
   max-width: min(460px, calc(100vw - 24px));
   padding: 5px;
-  z-index: 1000;
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   /*
@@ -100,7 +100,7 @@
   border: none;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   padding: 6px 10px;
   border-radius: 5px;
   cursor: default;
@@ -112,7 +112,7 @@
   display: inline-block;
   width: 11px;
   flex: none;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--accent);
 }
 
@@ -121,7 +121,7 @@
 }
 
 .menu-arrow {
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-dim);
   line-height: 1;
 }
@@ -159,7 +159,7 @@
 }
 
 .menu-shortcut {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -218,7 +218,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.4px;
   cursor: pointer;
@@ -264,7 +264,7 @@
 }
 
 .tbtn.play .play-label {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.5px;
 }
 
@@ -289,18 +289,18 @@
 }
 
 .timesig .scrubber {
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 2px 5px;
 }
 
 .timesig-sep {
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .pos-display {
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text);
   min-width: 44px;
   text-align: center;
@@ -359,7 +359,7 @@
 
 .cpu-display {
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   min-width: 52px;
   text-align: right;
@@ -428,7 +428,7 @@ html[data-theme='acrylic'] .sidebar {
 
 .sidebar-header {
   padding: 8px 12px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.6px;
   color: var(--text-dim);
@@ -541,7 +541,7 @@ html[data-style='soft'] .panel-splitter::after {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-sm);
   box-shadow: var(--shadow-modal);
 }
 
@@ -555,7 +555,7 @@ html[data-style='soft'] .panel-splitter::after {
 
 .name-dialog__title {
   margin: 0 0 14px;
-  font-size: 14px;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 
@@ -602,7 +602,7 @@ html[data-style='soft'] .panel-splitter::after {
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .name-dialog__btn:hover:not(:disabled),
@@ -618,7 +618,7 @@ html[data-style='soft'] .panel-splitter::after {
 
 .panel-placeholder {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: var(--text-sm);
   padding: 16px;
 }
 
@@ -649,7 +649,7 @@ html[data-style='soft'] .panel-splitter::after {
 }
 
 .iw-title-text {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
 }
@@ -712,8 +712,8 @@ html[data-style='soft'] .panel-splitter::after {
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 12px;
-  z-index: 1000;
+  font-size: var(--text-sm);
+  z-index: var(--z-notice);
   pointer-events: none;
 }
 
@@ -729,14 +729,14 @@ html[data-style='soft'] .panel-splitter::after {
   align-items: center;
   gap: 10px;
   padding: 9px 14px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
-  z-index: 1001;
+  z-index: var(--z-banner);
 }
 
 .recovery-btn {
   padding: 4px 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface-2);
@@ -776,7 +776,7 @@ html[data-style='soft'] .panel-splitter::after {
 .menu-item-subtitle {
   flex: none;
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -801,7 +801,7 @@ html[data-style='soft'] .panel-splitter::after {
 /* Cuenta atrás de grabación: el número que corre en el botón de grabar */
 
 .countin-num {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--meter-clip);
   font-variant-numeric: tabular-nums;
@@ -816,7 +816,7 @@ html[data-style='soft'] .panel-splitter::after {
 /* Cabecera de grupo dentro de un desplegable: separa bloques sin gastar una
    línea de separador por cada uno y dice de qué va lo de debajo. */
 .menu-heading {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -883,7 +883,7 @@ html[data-style='soft'] .panel-splitter::after {
 .route-cable {
   position: fixed;
   inset: 0;
-  z-index: 9000;
+  z-index: var(--z-route-cable);
   pointer-events: none;
 }
 
@@ -922,7 +922,7 @@ html[data-style='soft'] .panel-splitter::after {
   position: absolute;
   padding: 4px 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   white-space: nowrap;
   color: var(--text);
   box-shadow: var(--shadow-popup);

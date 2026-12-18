@@ -19,8 +19,8 @@
  * solo se conectan a los stores.
  */
 
-import { useEffect, useRef, useState } from 'react';
-import { detectionMayReplaceKey, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { beatsInBar, detectionMayReplaceKey, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
 import { harmonyFromNotes } from '@orbit/engine';
 import { engine, setPlayMode, store } from '../state/app';
 import {
@@ -46,7 +46,7 @@ import { FloatingPanel } from '../widgets/FloatingPanel';
 import { recordAutotuneView, toggleRecordAutotune, turnOnRecordMonitor } from '../state/record-autotune-action';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
-import { nextTakeCaption } from '../state/record-plan';
+import { nextTakeCaption, recordingInView } from '../state/record-plan';
 import {
   nextTakePlan,
   setClickInCountIn,
@@ -59,7 +59,7 @@ import {
 } from '../state/recorder';
 import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
 import { useUiStore } from '../state/ui';
-import { useProject } from '../state/useProject';
+import { useProject, useProjectVersion } from '../state/useProject';
 import { recordVoiceTake } from '../palette/default-commands';
 import { readBeatKey } from '../state/flow-tune';
 import { askYesNo } from './confirm-dialog';
@@ -87,16 +87,18 @@ export function toggleRecordFromUi(): void {
 }
 
 export function RecordButton() {
-  // Lo que cambia la marca: el proyecto, el caret, las rutas de entrada y las
-  // preferencias del grabador. `nextTakePlan` lee los stores al llamarla; estas
-  // suscripciones solo piden el repintado.
-  useProject();
-  useUiStore((s) => s.positionBeats);
-  useUiStore((s) => s.loopRegion);
+  // Lo que cambia la marca: el proyecto, el COMPÁS del caret (no cada frame
+  // de posición: 04-H2), las rutas de entrada y las preferencias del
+  // grabador. `nextTakePlan` lee los stores al llamarla; estas suscripciones
+  // solo dicen cuándo hay que recalcularlo (memo de abajo).
+  const version = useProjectVersion();
+  const bar = useUiStore((s) => Math.floor(s.positionBeats / beatsInBar(store.project.timeSig)));
+  const loopRegion = useUiStore((s) => s.loopRegion);
   const playing = useUiStore((s) => s.playing);
-  useInputMonitorStore((s) => s.channelCount);
-  useInputMonitorStore((s) => s.monitor);
-  useInputMonitorStore((s) => s.trackIndex);
+  const channelCount = useInputMonitorStore((s) => s.channelCount);
+  const monitor = useInputMonitorStore((s) => s.monitor);
+  const trackIndex = useInputMonitorStore((s) => s.trackIndex);
+  const listening = useInputMonitorStore((s) => s.listening);
   const phase = useRecorderStore((s) => s.phase);
   const error = useRecorderStore((s) => s.error);
   const countdown = useRecorderStore((s) => s.countdown);
@@ -110,7 +112,16 @@ export function RecordButton() {
   const paramArmed = useParamRecord((s) => s.armed);
   const paramRecording = useParamRecord((s) => s.recording);
 
-  const plan = phase === 'idle' ? nextTakePlan() : null;
+  // C-30: «Próxima toma · compás 1 · Voz» solo con intención de grabar (algo
+  // armado a mano, una pista de voz, el micro abierto o una toma en marcha).
+  // En un proyecto de beat era ruido fijo en el transporte.
+  const inView = recordingInView(store.project, { listening, phase });
+  const plan = useMemo(
+    () => (phase === 'idle' && inView ? nextTakePlan() : null),
+    // `nextTakePlan` lee los stores; estas son las entradas que lo cambian.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [version, bar, playing, loopRegion, channelCount, monitor, trackIndex, phase, inView, mode, grid, countInBars, selection],
+  );
   const caption =
     phase === 'recording'
       ? tr('Grabando · clic en ● para parar', 'Recording · click ● to stop')
@@ -186,12 +197,14 @@ export function RecordButton() {
           ▾
         </MenuButton>
       </div>
-      <span
-        className="rec-split__caption"
-        title={plan?.warning ?? (plan?.target ? tr(`La toma cae en «${plan.target.trackName}»`, `The take lands on “${plan.target.trackName}”`) : caption)}
-      >
-        {caption}
-      </span>
+      {(phase !== 'idle' || inView) && (
+        <span
+          className="rec-split__caption"
+          title={plan?.warning ?? (plan?.target ? tr(`La toma cae en «${plan.target.trackName}»`, `The take lands on “${plan.target.trackName}”`) : caption)}
+        >
+          {caption}
+        </span>
+      )}
       {/* La toma caería después del final del beat: el aviso va en el plan y
           aquí, con la salida a un clic. */}
       {plan?.warning && (

@@ -171,10 +171,46 @@ export function applyAppearance(a: Appearance): void {
   applyUiScale(a.scale);
 }
 
-/** Lee la apariencia de unos settings ya cargados (claves planas). */
-export function appearanceFromSettings(settings: Record<string, unknown>): Appearance {
+/** Tamaño de la pantalla en px CSS (ya con la escala del sistema aplicada). */
+export interface ScreenSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * Tamaño de interfaz de partida según la pantalla (C-19 del crítico).
+ *
+ * En un 3440×1440 al 100 % la letra de 11–12 px queda diminuta y nadie sabe
+ * que existe Ajustes → Tamaño de interfaz. `screen` ya viene en px CSS, o sea
+ * con la escala de Windows aplicada: un 4K al 150 % da 2560×1440 y aquí cuenta
+ * como lo que es para el ojo. La referencia es la pantalla para la que se
+ * diseñó la densidad (≈ 2200×1250 de px CSS útiles); se toma la menor de las
+ * dos proporciones para que un ultrapanorámico no se agrande por ancho, y se
+ * redondea a pasos de 5 %. Nunca baja de 100 %: en un portátil no se encoge.
+ */
+export function suggestedUiScale(screen: ScreenSize | null): number {
+  if (!screen || !(screen.width > 0) || !(screen.height > 0)) return UI_SCALE_DEFAULT;
+  const ratio = Math.min(screen.height / 1250, screen.width / 2200);
+  return clampUiScale(Math.max(UI_SCALE_DEFAULT, Math.round(ratio * 20) / 20));
+}
+
+function currentScreen(): ScreenSize | null {
+  if (typeof window === 'undefined' || !window.screen) return null;
+  return { width: window.screen.width, height: window.screen.height };
+}
+
+/**
+ * Lee la apariencia de unos settings ya cargados (claves planas). Si el
+ * usuario nunca tocó el tamaño de interfaz (`uiScale` ausente), se propone uno
+ * según la pantalla y NO se guarda: sigue adaptándose si cambia de monitor
+ * hasta que lo elija él, y entonces manda lo suyo.
+ */
+export function appearanceFromSettings(
+  settings: Record<string, unknown>,
+  screen: ScreenSize | null = currentScreen(),
+): Appearance {
   return normalizeAppearance({
-    scale: settings['uiScale'],
+    scale: settings['uiScale'] ?? suggestedUiScale(screen),
     font: settings['uiFont'],
     radius: settings['uiRadius'],
     style: settings['uiStyle'],
