@@ -17,6 +17,17 @@
  *   solo el arrangement activo, se saltan clips y pistas muteadas, cada nota
  *   se desplaza por el inicio del clip y se recorta a la ventana
  *   [patternOffset, patternOffset + length). El swing NO se aplica al export.
+ * - Slide (glide del 808): igual que el motor, una nota con `slide` no ataca
+ *   una voz nueva sino que arrastra la última que sigue sonando en el canal.
+ *   En el .mid eso es UNA nota (la que atacó) alargada hasta el final de la
+ *   cadena y una rampa de pitch bend hacia cada altura nueva, con la curva del
+ *   motor (aproximación exponencial en Hz con la constante `glide` del canal).
+ *   El rango se declara por RPN 0 al principio de la pista, el justo para el
+ *   salto más grande (mínimo 2, máximo 24 semitonos; un salto mayor se
+ *   exporta como nota nueva). El bend es de todo el canal MIDI: si una nota
+ *   normal ataca con el canal doblado, el bend vuelve a 0 justo antes, para
+ *   que esa nota salga afinada. Sin slides, la pista es byte a byte la de
+ *   siempre (ni RPN ni bend).
  */
 
 import type { Note, Project } from '../model/types';
@@ -102,6 +113,8 @@ interface NoteSpan {
   duration: number;
   key: number;
   velocity: number;
+  /** Nota slide: arrastra la voz activa (808) en vez de atacar. */
+  slide: boolean;
 }
 
 /** Ventana de recorte de un clip (beats relativos al patrón). */
@@ -148,6 +161,7 @@ function collectPatternNotes(
         duration,
         key: note.key,
         velocity: note.velocity,
+        slide: note.slide === true,
       });
     }
   }
@@ -187,14 +201,21 @@ function collectNotes(project: Project, opts: EncodeMidiOptions): Map<string, No
 
 // ── Codificación de pistas ───────────────────────────────────────────────────
 
-const NOTE_OFF = 0; // ordena antes que note-on en empates de tick
-const NOTE_ON = 1;
+/** Orden dentro de un mismo tick: off, después control (RPN/bend), después on. */
+const NOTE_OFF = 0;
+const CONTROL = 1;
+const NOTE_ON = 2;
 
 interface MidiEvent {
   tick: number;
-  kind: typeof NOTE_OFF | typeof NOTE_ON;
+  kind: typeof NOTE_OFF | typeof CONTROL | typeof NOTE_ON;
+  /** Tecla (notas) para desempatar; 0 en los de control. */
   key: number;
-  velocity: number; // byte MIDI ya resuelto (note-off = 0)
+  /** Bytes de datos tras el status (el status lo pone `kind`/`status`). */
+  status: number;
+  data: [number, number];
+  /** Orden de inserción: un RPN son varios CC que no se pueden desordenar. */
+  seq: number;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -213,34 +234,194 @@ function beatToTick(beat: number): number {
 /** Canales MIDI melódicos: todos menos el 9 (reservado a percusión GM). */
 const MELODIC_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15] as const;
 
+/** Rango de bend mínimo (el de fábrica de casi todo sinte) y máximo que se declara. */
+const MIN_BEND_RANGE = 2;
+export const MAX_BEND_RANGE = 24;
+/** Glide del 808 por defecto (`params.ts`), en segundos. */
+const DEFAULT_GLIDE_SECONDS = 0.06;
+/** Por debajo de esto el motor salta sin rampa (`prisma-voice.ts`). */
+const INSTANT_GLIDE_SECONDS = 0.0005;
+/** Margen de «sigue sonando»: el motor suelta la voz por bloques, no antes. */
+const EPS_BEATS = 1e-9;
+
+/** Una voz del canal tal como la lleva el motor (kernel-core `triggerRange`). */
+interface SimVoice {
+  onKey: number;
+  onTick: number;
+  velocity: number;
+  offBeat: number;
+  /** Último glide de esta voz (semitonos relativos a `onKey`). */
+  glide: { startBeat: number; from: number; to: number } | null;
+}
+
+/** Tramo del bend del canal: desde `beat`, de `from` a `to` semitonos. */
+interface BendSegment {
+  beat: number;
+  from: number;
+  to: number;
+}
+
+interface GlideCurve {
+  /** Segundos por beat al tempo del proyecto. */
+  secondsPerBeat: number;
+  /** Constante de tiempo del glide en segundos (0 = salto). */
+  tau: number;
+}
+
+/**
+ * Altura (semitonos relativos) de un glide `from → to` a `seconds` de empezar.
+ * Es la curva del motor: la FRECUENCIA se acerca a la de destino con un polo
+ * (`freq = target + (freq - target) · e^(-1/(τ·sr))` por muestra), así que en
+ * semitonos no es una exponencial pura: se calcula en Hz y se vuelve a pasar.
+ */
+function glideSemitones(from: number, to: number, seconds: number, tau: number): number {
+  if (tau < INSTANT_GLIDE_SECONDS || seconds <= 0) return seconds <= 0 ? from : to;
+  const f0 = 2 ** (from / 12);
+  const f1 = 2 ** (to / 12);
+  const f = f1 + (f0 - f1) * Math.exp(-seconds / tau);
+  return 12 * Math.log2(f);
+}
+
+function voicePitchAt(v: SimVoice, beat: number, curve: GlideCurve): number {
+  if (!v.glide) return 0;
+  const seconds = (beat - v.glide.startBeat) * curve.secondsPerBeat;
+  return glideSemitones(v.glide.from, v.glide.to, seconds, curve.tau);
+}
+
+/** Valor de 14 bits del bend para `semitones` con el rango `range`. */
+function bendValue(semitones: number, range: number): number {
+  return clamp(8192 + Math.round((semitones / range) * 8192), 0, 16383);
+}
+
 function encodeChannelTrack(
   name: string,
   midiChannel: number,
   spans: NoteSpan[],
+  curve: GlideCurve,
 ): ByteWriter {
+  const ch = midiChannel & 0x0f;
   const events: MidiEvent[] = [];
-  for (const span of spans) {
+  let seq = 0;
+  const push = (tick: number, kind: MidiEvent['kind'], status: number, d1: number, d2: number, key = 0): void => {
+    events.push({ tick, kind, key, status: status | ch, data: [d1 & 0x7f, d2 & 0x7f], seq: seq++ });
+  };
+
+  // ── Simulación de voces, en el orden del motor (por inicio) ──────────────
+  const ordered = spans
+    .map((span, index) => ({ span, index }))
+    .sort((a, b) => a.span.start - b.span.start || a.index - b.index)
+    .map((x) => x.span);
+  const finished: SimVoice[] = [];
+  let active: SimVoice[] = [];
+  const bends: BendSegment[] = [];
+  /** Semitonos del bend del canal al terminar el último tramo (0 = recto). */
+  let channelBent = false;
+
+  for (const span of ordered) {
+    // Las voces cuyo final ya pasó se sueltan (el motor no las arrastra).
+    const still: SimVoice[] = [];
+    for (const v of active) (v.offBeat + EPS_BEATS >= span.start ? still : finished).push(v);
+    active = still;
+
+    const key = clamp(Math.round(span.key), 0, 127);
+    if (span.slide && active.length > 0) {
+      const v = active[active.length - 1]!;
+      const to = key - v.onKey;
+      if (Math.abs(to) <= MAX_BEND_RANGE) {
+        const from = voicePitchAt(v, span.start, curve);
+        v.glide = { startBeat: span.start, from, to };
+        v.offBeat = Math.max(v.offBeat, span.start + span.duration);
+        bends.push({ beat: span.start, from, to });
+        channelBent = true;
+        continue;
+      }
+      // Salto más grande que el rango: se exporta como nota nueva.
+    }
     // Una nota muda no emite on ni off. Un on con velocity 0 significa off
     // en MIDI y podría cortar otra nota audible de la misma tecla/canal.
     if (!(span.velocity > 0)) continue;
-    const key = clamp(Math.round(span.key), 0, 127);
-    const onTick = beatToTick(span.start);
-    // Garantiza al menos 1 tick de duración para no soltar antes de sonar.
-    const offTick = Math.max(onTick + 1, beatToTick(span.start + span.duration));
-    events.push({ tick: onTick, kind: NOTE_ON, key, velocity: velocityByte(span.velocity) });
-    events.push({ tick: offTick, kind: NOTE_OFF, key, velocity: 0 });
+    if (channelBent) {
+      // El bend es de todo el canal: la nota nueva tiene que salir afinada.
+      bends.push({ beat: span.start, from: 0, to: 0 });
+      channelBent = false;
+    }
+    active.push({
+      onKey: key,
+      onTick: beatToTick(span.start),
+      velocity: span.velocity,
+      offBeat: span.start + span.duration,
+      glide: null,
+    });
   }
-  events.sort((a, b) => a.tick - b.tick || a.kind - b.kind || a.key - b.key);
+  finished.push(...active);
+
+  let lastTick = 0;
+  for (const v of finished) {
+    // Garantiza al menos 1 tick de duración para no soltar antes de sonar.
+    const offTick = Math.max(v.onTick + 1, beatToTick(v.offBeat));
+    push(v.onTick, NOTE_ON, 0x90, v.onKey, velocityByte(v.velocity), v.onKey);
+    push(offTick, NOTE_OFF, 0x80, v.onKey, 0, v.onKey);
+    lastTick = Math.max(lastTick, offTick);
+  }
+
+  // ── Pitch bend: RPN 0 + rampas ────────────────────────────────────────────
+  if (bends.some((b) => b.to !== 0 || b.from !== 0)) {
+    let maxJump = 0;
+    for (const b of bends) maxJump = Math.max(maxJump, Math.abs(b.from), Math.abs(b.to));
+    const range = clamp(Math.ceil(maxJump), MIN_BEND_RANGE, MAX_BEND_RANGE);
+    // RPN 0 (pitch bend sensitivity): 101/100 = 0, data entry = semitonos,
+    // y RPN nulo (127/127) para que un CC 6 posterior no lo reescriba.
+    push(0, CONTROL, 0xb0, 101, 0);
+    push(0, CONTROL, 0xb0, 100, 0);
+    push(0, CONTROL, 0xb0, 6, range);
+    push(0, CONTROL, 0xb0, 38, 0);
+    push(0, CONTROL, 0xb0, 101, 127);
+    push(0, CONTROL, 0xb0, 100, 127);
+    const emitBend = (tick: number, value: number): void => {
+      push(tick, CONTROL, 0xe0, value & 0x7f, (value >> 7) & 0x7f);
+    };
+    let current = 8192;
+    emitBend(0, current);
+    for (let i = 0; i < bends.length; i++) {
+      const seg = bends[i]!;
+      const startTick = beatToTick(seg.beat);
+      const nextTick = i + 1 < bends.length ? beatToTick(bends[i + 1]!.beat) : Infinity;
+      const target = bendValue(seg.to, range);
+      // Sin glide (Prisma con `glide` 0) el motor salta: el bend también.
+      let value = curve.tau < INSTANT_GLIDE_SECONDS ? target : bendValue(seg.from, range);
+      if (value !== current) emitBend(startTick, value);
+      current = value;
+      for (let tick = startTick + 1; tick < nextTick && current !== target; tick++) {
+        const seconds = ((tick - startTick) / PPQ) * curve.secondsPerBeat;
+        const semis = glideSemitones(seg.from, seg.to, seconds, curve.tau);
+        value = Math.abs(semis - seg.to) < 1e-3 ? target : bendValue(semis, range);
+        if (value !== current) {
+          emitBend(tick, value);
+          current = value;
+        }
+      }
+    }
+    // El canal no se queda doblado al acabar (un bucle del DAW volvería a
+    // empezar con el bend puesto).
+    if (current !== 8192) {
+      const endTick = Math.max(lastTick, ...events.map((e) => e.tick));
+      emitBend(endTick, 8192);
+    }
+  }
+
+  events.sort(
+    (a, b) => a.tick - b.tick || a.kind - b.kind || (a.kind === CONTROL ? a.seq - b.seq : a.key - b.key),
+  );
 
   const w = new ByteWriter();
   metaText(w, 0x03, name);
-  let lastTick = 0;
+  let prevTick = 0;
   for (const ev of events) {
-    w.vlq(ev.tick - lastTick);
-    lastTick = ev.tick;
-    w.u8((ev.kind === NOTE_ON ? 0x90 : 0x80) | (midiChannel & 0x0f));
-    w.u8(ev.key);
-    w.u8(ev.velocity);
+    w.vlq(ev.tick - prevTick);
+    prevTick = ev.tick;
+    w.u8(ev.status);
+    w.u8(ev.data[0]);
+    w.u8(ev.data[1]);
   }
   endOfTrack(w);
   return w;
@@ -346,7 +527,11 @@ export function encodeMidi(project: Project, opts: EncodeMidiOptions): Uint8Arra
       channel.kind === 'drums'
         ? 9
         : MELODIC_CHANNELS[melodicIndex++ % MELODIC_CHANNELS.length]!;
-    tracks.push(encodeChannelTrack(channel.name, midiChannel, spans));
+    const glide = channel.params?.['glide'];
+    tracks.push(encodeChannelTrack(channel.name, midiChannel, spans, {
+      secondsPerBeat: 60 / project.tempo,
+      tau: typeof glide === 'number' && Number.isFinite(glide) ? Math.max(0, glide) : DEFAULT_GLIDE_SECONDS,
+    }));
   }
 
   const out = new ByteWriter();
