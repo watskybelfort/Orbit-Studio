@@ -21,7 +21,7 @@ Consecuencias de diseño (por qué es elegante):
 - En una sesión colaborativa, Claude publica **presencia**: aparece en la lista
   de conectados como "Claude", con color propio, y se ve qué editor está tocando.
 
-## Herramientas MCP (36, v3.18)
+## Herramientas MCP (39, v3.20)
 
 | Tool | Qué hace |
 |---|---|
@@ -35,7 +35,9 @@ Consecuencias de diseño (por qué es elegante):
 | `arrange_clip` / `sections` | Colocar/mover/cortar clips en la playlist; listar, añadir o quitar secciones del arreglo (intro, drop…) |
 | `set_tempo` / `set_swing` | Transport |
 | `set_mixer` | Fader/pan/mute/solo/routing/sends de pistas |
-| `add_effect` / `set_effect` / `remove_effect` | Insertar efecto en un slot, ajustar sus parámetros o quitarlo |
+| `add_effect` / `set_effect` / `remove_effect` / `move_effect` | Insertar efecto en un slot, ajustar sus parámetros, quitarlo o moverlo entre inserts y la cadena de entrada; con `chain: 'input'` se graba impreso en la toma |
+| `use_take` | Alternar entre la toma impresa (con la cadena de entrada) y la cruda de un clip de voz |
+| `tune_to_song` | Afinar una toma de voz al tema (tonalidad y acordes por compás), en un paso de undo |
 | `set_automation` | Crear/editar clips de automatización |
 | `render` / `analyze_mix` / `advise_mix` | Exportar el master a WAV; medir LUFS, peak, balance espectral y correlación; diagnosticar la mezcla y proponer (o aplicar) la cadena con valores reales |
 | `list_library` / `load_sample` / `generate_pack` | Qué hay en el browser; meter sonidos en el rack como canales sampler; generar un pack nuevo por síntesis |
