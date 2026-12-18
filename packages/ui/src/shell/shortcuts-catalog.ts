@@ -96,7 +96,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Shift+↑ · Shift+↓', what: tr('Subir o bajar las notas seleccionadas una octava', 'Move the selected notes up or down an octave') },
       { keys: 'Alt+C', what: tr('Acorde sobre la selección', 'Chord on the selection') },
       { keys: 'Alt+A', what: tr('Arpegiador (Esc lo cancela)', 'Arpeggiator (Esc cancels it)') },
-      { keys: 'Alt+G', what: 'Riff machine' },
+      { keys: 'Alt+G', what: tr('Generador de riffs', 'Riff machine') },
       { keys: tr('Ctrl+rueda', 'Ctrl+wheel'), what: tr('Zoom horizontal', 'Horizontal zoom') },
     ],
   },
