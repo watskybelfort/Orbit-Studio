@@ -120,12 +120,20 @@ html[data-theme='acrylic'] .pianoroll {
   margin-left: auto;
 }
 
+/* El nombre del canal va en una línea: en una ventana estrecha «808 C long»
+   se partía en tres («808 / C / long»). Se recorta con elipsis y el nombre
+   entero va en el title. */
 .pr-channel {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
   border-left: 3px solid var(--accent);
   padding-left: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 180px;
 }
 
 .pr-field {

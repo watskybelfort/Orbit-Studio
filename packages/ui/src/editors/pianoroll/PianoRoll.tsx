@@ -2084,7 +2084,7 @@ export function PianoRoll() {
         <div className="pr-group pr-group-context">
           <span className="pr-group-label">{tr('Editando', 'Editing')}</span>
           <div className="pr-group-row">
-            <span className="pr-channel" style={{ borderLeftColor: channel.color }}>
+            <span className="pr-channel" style={{ borderLeftColor: channel.color }} title={channel.name}>
               {channel.name}
             </span>
             <label
