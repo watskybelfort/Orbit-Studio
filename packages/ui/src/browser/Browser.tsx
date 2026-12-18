@@ -68,7 +68,7 @@ import {
 } from './selection';
 import { pendingAnalysis, queueAnalysis } from './analysis-queue';
 import { reasonOf } from './status';
-import { generatePack, onPacksChanged, packEntries } from './pack-generator';
+import { generatePack, notifyPacksChanged, onPacksChanged, packEntries } from './pack-generator';
 import {
   BPM_MAX,
   BPM_MIN,
@@ -432,7 +432,9 @@ export function Browser() {
   const removePack = async (slug: string, name: string) => {
     try {
       await window.orbit?.pack.remove(slug);
-      await refreshPacks();
+      // A todos los que leen packs (este Browser incluido, que se refresca
+      // con su `onPacksChanged`): el compositor y Claude dejan de ofrecerlo.
+      notifyPacksChanged();
       setStatus(tr(`Pack "${name}" borrado`, `Pack "${name}" deleted`));
     } catch (err) {
       setStatus(err instanceof Error ? err.message : tr('No se pudo borrar el pack', "Couldn't delete the pack"));

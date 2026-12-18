@@ -12,3 +12,11 @@ describe('06-20: categorías del Browser en el idioma de la interfaz', () => {
     expect(src).not.toMatch(/`los \$\{/);
   });
 });
+
+describe('borrar un pack avisa a todos los que leen packs', () => {
+  it('removePack llama a notifyPacksChanged tras borrarlo', () => {
+    const src = readSource('browser/Browser.tsx');
+    const body = src.slice(src.indexOf('const removePack = async'), src.indexOf('const removeFolder'));
+    expect(body).toMatch(/await window\.orbit\?\.pack\.remove\(slug\);[\s\S]*notifyPacksChanged\(\);/);
+  });
+});
