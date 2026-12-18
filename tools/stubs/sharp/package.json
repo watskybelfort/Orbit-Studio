@@ -1,0 +1,7 @@
+{
+  "name": "sharp",
+  "version": "0.0.0-orbit-stub",
+  "private": true,
+  "description": "Sustituto vacío de sharp para el instalador de Orbit Studio (ver index.js).",
+  "main": "index.js"
+}
