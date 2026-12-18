@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { store } from '../src/state/app';
 import { useUiStore } from '../src/state/ui';
-import { applyLayout, applyLayoutWindows, applyPreset, applyStartupLayout, areaAfterPanels, captureLayout, LAYOUT_PRESETS, savePresetAs, showLayoutNotice, LAYOUT_TOAST_KEY, workspaceArea } from '../src/state/layouts';
+import { applyLayout, applyLayoutWindows, applyPreset, applyStartupLayout, areaAfterPanels, captureLayout, LAYOUT_PRESETS, rackWidthForSteps, savePresetAs, showLayoutNotice, LAYOUT_TOAST_KEY, workspaceArea } from '../src/state/layouts';
 import { useToasts } from '../src/state/toasts';
 import { fitWindowToWorkspace, PRESET_EDITOR_MINIMUMS, type WorkspaceSize } from '../src/shell/window-bounds';
 import type { LayoutWindow } from '@orbit/core';
@@ -101,11 +101,14 @@ describe('BUG028: medir el área de destino de un layout', () => {
     const rack = useUiStore.getState().windows.channelRack;
     const piano = useUiStore.getState().windows.pianoRoll;
     const targetWidth = view.total.w - 240;
-    if (scale === 1) {
-      expect(rack.w).toBe(Math.round(targetWidth * 0.3));
+    if (scale !== 1.5) {
+      // C-01: no caben lado a lado con el patrón entero, así que se apilan:
+      // el rack a todo el ancho arriba y el Piano Roll debajo.
+      expect(rack.w).toBe(targetWidth - 24);
+      expect(rack.w).toBeGreaterThanOrEqual(rackWidthForSteps(16));
       expect(piano.open).toBe(true);
-      expect(piano.x).toBe(rack.w + 24);
-      expect(piano.w).toBe(targetWidth - rack.w - 36);
+      expect(piano.x).toBe(rack.x);
+      expect(piano.y).toBe(rack.y + rack.h + 12);
       expect(layoutToast()).toBeNull();
     } else {
       expect(rack.w).toBe(targetWidth - 24);
@@ -257,7 +260,11 @@ describe('presets: cabida con los mínimos reales de los editores', () => {
     ['componer', { w: 852, h: 450 }, ['channelRack']],
     ['componer', { w: 670, h: 337 }, ['channelRack']],
     ['componer', { w: 250, h: 170 }, ['channelRack']],
-    ['componer', { w: 915, h: 600 }, ['channelRack']],
+    // C-01: sin ancho para el lado a lado con el patrón entero, se apilan si
+    // el alto da para el rack (200) y un Piano Roll con su barra (260).
+    ['componer', { w: 915, h: 600 }, ['channelRack', 'pianoRoll']],
+    ['componer', { w: 915, h: 495 }, ['channelRack']],
+    ['componer', { w: 915, h: 496 }, ['channelRack', 'pianoRoll']],
     ['componer', { w: 916, h: 600 }, ['channelRack', 'pianoRoll']],
     ['mezclar', { w: 1366, h: 600 }, ['playlist', 'mixer']],
     ['mezclar', { w: 911, h: 337 }, ['mixer']],

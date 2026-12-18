@@ -247,11 +247,6 @@ export function syncReflowKey(): void {
   reflowKey = boxesKey();
 }
 
-/** El layout activo, para quien tenga que mirarlo (tests, memoria). */
-export function getReflowSource(): ReflowSource | null {
-  return reflowSource;
-}
-
 /**
  * El escritorio cambió de tamaño: recoloca el layout activo para llenarlo.
  * La llama `WorkspaceArea` con cada medida; devuelve si movió algo.
@@ -424,27 +419,12 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
     id: 'componer',
     name: tr('Componer', 'Compose'),
     hint: tr(
-      `${windowName('channelRack')} y ${windowName('pianoRoll')} lado a lado; en espacios reducidos empieza por ${windowName('channelRack')}.`,
-      `${windowName('channelRack')} and ${windowName('pianoRoll')} side by side; in tight spaces it starts with the ${windowName('channelRack')}.`,
+      `${windowName('channelRack')} con el patrón entero y ${windowName('pianoRoll')} al lado (o debajo, si no caben); en espacios reducidos empieza por ${windowName('channelRack')}.`,
+      `${windowName('channelRack')} showing the whole pattern with the ${windowName('pianoRoll')} beside it (or below, if they don't fit); in tight spaces it starts with the ${windowName('channelRack')}.`,
     ),
-    build: (area): Record<string, LayoutWindow> => {
-      const { channelRack, pianoRoll } = PRESET_EDITOR_MINIMUMS;
-      const h = area.h - GAP * 2;
-      if (area.w < channelRack.w + pianoRoll.w + GAP * 3 || h < Math.max(channelRack.h, pianoRoll.h)) {
-        return {
-          channelRack: box(GAP, GAP, area.w - GAP * 2, h),
-          [BROWSER_KEY]: panelFlag(true),
-          [CLAUDE_KEY]: panelFlag(false),
-        };
-      }
-      const rackW = clamp(Math.round(area.w * 0.3), channelRack.w, Math.min(460, area.w - pianoRoll.w - GAP * 3));
-      return {
-        channelRack: box(GAP, GAP, rackW, h),
-        pianoRoll: box(GAP * 2 + rackW, GAP, area.w - rackW - GAP * 3, h),
-        [BROWSER_KEY]: panelFlag(true),
-        [CLAUDE_KEY]: panelFlag(false),
-      };
-    },
+    // Lee el proyecto en cada construcción: al redimensionar, el reparto se
+    // rehace con el patrón y los canales de AHORA (ver `composeContent`).
+    build: (area) => buildComposeLayout(area, composeContent()),
   },
   {
     id: 'mezclar',
@@ -523,7 +503,134 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
   },
 ];
 
-/** Aplica un predefinido por su id. false si ese id no existe. */
+// ── Componer: el rack con el patrón entero ──────────────────────────────────
+
+/**
+ * Medidas de una fila del Channel Rack, espejo de `editors/rack/rack.css`
+ * (`--rack-lead`, `--rack-step-gap`, `--rack-group-gap`, los `padding` de
+ * `.rack-rows` y `.rack-row`). `layouts-compose.test.ts` las lee del CSS y
+ * falla si se separan: el reparto de «Componer» depende de ellas.
+ */
+export const RACK_ROW_METRICS = {
+  /** LED + dos perillas + nombre + pista + ranura de vista + 6 huecos. */
+  lead: 302,
+  stepGap: 3,
+  groupGap: 8,
+  /** `.rack-rows` (10+10) + `.rack-row` (6+6). */
+  padding: 32,
+} as const;
+
+/**
+ * Ancho de paso con el que se reparte: el CSS deja 16 px de mínimo, pero a 16
+ * cuesta acertar con el ratón; 20 es lo que se ve como un rack de FL.
+ */
+const RACK_STEP_COMFORT = 20;
+/** Borde de la ventana interna y la barra de desplazamiento vertical del rack. */
+const RACK_CHROME = 14;
+
+/** Ancho de ventana con el que el Channel Rack enseña `steps` pasos sin desplazarse. */
+export function rackWidthForSteps(steps: number): number {
+  const n = Math.max(1, Math.round(steps));
+  const groups = Math.ceil(n / 4) - 1;
+  const { lead, stepGap, groupGap, padding } = RACK_ROW_METRICS;
+  return lead + n * RACK_STEP_COMFORT + (n - 1) * stepGap + groups * groupGap + padding + RACK_CHROME;
+}
+
+/** Lo que el reparto de «Componer» necesita saber del proyecto. */
+export interface ComposeContent {
+  /** Pasos del patrón activo (16 en un patrón de un compás). */
+  steps: number;
+  /** ¿Hay algo que se edite en el Piano Roll (un instrumento melódico o notas largas)? */
+  melodic: boolean;
+}
+
+/** Instrumentos que se tocan en el Piano Roll y no en los pasos. */
+const MELODIC_KINDS: ReadonlySet<string> = new Set(['sub808', 'synth', 'supersaw', 'fm', 'nova', 'prisma']);
+
+/**
+ * Lee el contenido del proyecto (pura sobre sus argumentos). Una nota que no
+ * cabe en un paso —larga o fuera de la rejilla de semicorcheas— también
+ * cuenta como melodía: un 808 cargado como sample se toca así.
+ */
+export function composeContentOf(project: Project, activePatternId: string | null): ComposeContent {
+  const patternId = activePatternId !== null && project.patterns[activePatternId]
+    ? activePatternId
+    : project.patternOrder.find((id) => project.patterns[id] !== undefined);
+  const pattern = patternId !== undefined ? project.patterns[patternId] : undefined;
+  const steps = pattern ? Math.max(1, Math.round(pattern.length * 4)) : 16;
+  let melodic = Object.values(project.channels).some((c) => MELODIC_KINDS.has(c.kind));
+  if (!melodic) {
+    for (const p of Object.values(project.patterns)) {
+      for (const notes of Object.values(p.notes)) {
+        if (notes.some((n) => n.duration > 0.25 + 1e-3 || Math.abs(n.start * 4 - Math.round(n.start * 4)) > 0.2)) {
+          melodic = true;
+          break;
+        }
+      }
+      if (melodic) break;
+    }
+  }
+  return { steps, melodic };
+}
+
+function composeContent(): ComposeContent {
+  return composeContentOf(store.project, useUiStore.getState().activePatternId);
+}
+
+/** Alto mínimo del Piano Roll cuando va debajo del rack: su barra y unas octavas. */
+const STACKED_PIANO_MIN_H = 260;
+
+/**
+ * Reparto de «Componer» (puro). En orden de preferencia:
+ * 1. Lado a lado con el patrón ENTERO en el rack. El Piano Roll se queda con
+ *    el resto, pero sin melodía en el proyecto no se lleva más de la mitad:
+ *    con solo baterías lo que se trabaja es el rack.
+ * 2. Apilados: el rack arriba a todo el ancho (patrón entero) y el Piano Roll
+ *    debajo. Es lo que cabe en un portátil, donde el lado a lado dejaba el
+ *    rack con 7 pasos visibles.
+ * 3. Lado a lado con el rack en su mínimo (el reparto de antes).
+ * 4. Solo el rack, con el aviso de cómo abrir el Piano Roll.
+ */
+export function buildComposeLayout(area: LayoutArea, content: ComposeContent): Record<string, LayoutWindow> {
+  const { channelRack, pianoRoll } = PRESET_EDITOR_MINIMUMS;
+  const panels = { [BROWSER_KEY]: panelFlag(true), [CLAUDE_KEY]: panelFlag(false) };
+  const w = area.w - GAP * 2;
+  const h = area.h - GAP * 2;
+  const tallEnough = h >= Math.max(channelRack.h, pianoRoll.h);
+  const rackNeed = rackWidthForSteps(content.steps);
+
+  if (tallEnough && area.w >= rackNeed + pianoRoll.w + GAP * 3) {
+    const share = content.melodic ? 0.3 : 0.5;
+    const rackW = clamp(Math.round(area.w * share), rackNeed, area.w - pianoRoll.w - GAP * 3);
+    return {
+      channelRack: box(GAP, GAP, rackW, h),
+      pianoRoll: box(GAP * 2 + rackW, GAP, area.w - rackW - GAP * 3, h),
+      ...panels,
+    };
+  }
+  if (w >= Math.max(channelRack.w, pianoRoll.w) && h >= channelRack.h + STACKED_PIANO_MIN_H + GAP) {
+    const rackH = clamp(
+      Math.round((h - GAP) * (content.melodic ? 0.42 : 0.55)),
+      channelRack.h,
+      h - GAP - STACKED_PIANO_MIN_H,
+    );
+    return {
+      channelRack: box(GAP, GAP, w, rackH),
+      pianoRoll: box(GAP, GAP * 2 + rackH, w, h - rackH - GAP),
+      ...panels,
+    };
+  }
+  if (tallEnough && area.w >= channelRack.w + pianoRoll.w + GAP * 3) {
+    const rackW = clamp(Math.round(area.w * 0.3), channelRack.w, area.w - pianoRoll.w - GAP * 3);
+    return {
+      channelRack: box(GAP, GAP, rackW, h),
+      pianoRoll: box(GAP * 2 + rackW, GAP, area.w - rackW - GAP * 3, h),
+      ...panels,
+    };
+  }
+  return { channelRack: box(GAP, GAP, w, h), ...panels };
+}
+
 /**
  * Disposición de primer arranque, adaptada al ancho real.
  *
@@ -547,7 +654,10 @@ export function buildStartupLayout(area: LayoutArea): { windows: Record<string, 
   const w = Math.max(320, area.w - GAP * 2);
   const h = Math.max(200, area.h - GAP * 2);
   if (wide) {
-    const rackW = clamp(Math.round(area.w * 0.38), 320, Math.max(320, area.w - 480 - GAP * 3));
+    // El rack enseña el patrón entero (C-01 del crítico: a 0,38 del ancho
+    // salían 7 de 16 pasos en cuanto el escritorio era algo estrecho).
+    const rackNeed = rackWidthForSteps(composeContent().steps);
+    const rackW = clamp(Math.max(Math.round(area.w * 0.38), rackNeed), 320, Math.max(320, area.w - 480 - GAP * 3));
     return {
       windows: {
         channelRack: box(GAP, GAP, rackW, h),
@@ -591,6 +701,7 @@ export function buildStartupLayout(area: LayoutArea): { windows: Record<string, 
   };
 }
 
+/** Aplica un predefinido por su id. false si ese id no existe. */
 export function applyPreset(id: string): boolean {
   const preset = LAYOUT_PRESETS.find((p) => p.id === id);
   if (!preset) return false;
