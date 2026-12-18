@@ -167,7 +167,7 @@ describe('Alt+R graba (tanda 2)', () => {
     expect(shouldHandleRecordKey({ code: 'KeyR', defaultPrevented: false, target: null })).toBe(false);
     // Y es verdad que la R toca: si el mapa del piano del PC dejara de usarla,
     // este atajo podría volver a ser la R de FL.
-    expect(readSource('state/live-input.ts')).toMatch(/\be: 76, r: 77,/);
+    expect(readSource('state/live-input.ts')).toMatch(/\bKeyE: 76, KeyR: 77,/);
   });
 
   it('nunca escribiendo: campos, áreas de texto, selects, contenteditable y roles de texto', () => {
