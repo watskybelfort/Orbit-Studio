@@ -43,6 +43,7 @@ import { createAutosaveExitGate } from './discard-on-exit';
 import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } from './claude-dispatch';
 import { registerAiIpc } from './ai/ai-host';
 import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
+import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
 import { SETTINGS_LOCKED, isAllowedServerHost, requiresNetworkConfirmation } from './settings-guard';
@@ -559,6 +560,8 @@ let closeRequestInFlight = false;
  * que ignorarse en vez de apilar otro aviso.
  */
 let closePromptOpen = false;
+/** La app está saliendo: los renderers que se van no son caídas que avisar. */
+let appQuitting = false;
 
 /**
  * Compuerta «geometría asentada» de cada ventana principal, por su
@@ -753,6 +756,115 @@ function createWindow(): BrowserWindow {
   win.webContents.on('render-process-gone', () => {
     unsavedChanges = false;
     closeRequestInFlight = false;
+  });
+
+  /*
+   * Renderer caído o colgado (05-H2). Los botones de la ventana los pinta el
+   * DOM: sin renderer, la ventana queda vacía y sin forma de cerrarla salvo
+   * Alt+F4. Aquí el main saca su propia caja (asíncrona, como todas: ver
+   * 05-H3). Recargar vuelve a cargar la página, y el renderer ofrece al
+   * arrancar el autoguardado como siempre. La regla anti-bucle y los textos
+   * de los botones, en `renderer-recovery.ts`.
+   */
+  const crashGuard = createCrashLoopGuard();
+  let recoveryPromptOpen = false;
+  /** Caja de «no responde» abierta: si después se cae del todo, se cierra para dar paso a la de caída. */
+  let hangPrompt: AbortController | null = null;
+  /** La recarga de un renderer colgado lo mata a propósito: esa caída no se avisa. */
+  let expectingKill = false;
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (expectingKill) {
+      expectingKill = false;
+      return;
+    }
+    if (hangPrompt) {
+      hangPrompt.abort();
+      hangPrompt = null;
+      recoveryPromptOpen = false;
+    }
+    if (win.isDestroyed() || recoveryPromptOpen || !needsCrashPrompt(details.reason, appQuitting)) return;
+    const offer = crashGuard.record();
+    const buttons =
+      offer === 'close-only'
+        ? [tr('Cerrar', 'Close')]
+        : [tr('Recargar', 'Reload'), tr('Cerrar', 'Close')];
+    recoveryPromptOpen = true;
+    void dialog
+      .showMessageBox(win, {
+        type: 'error',
+        buttons,
+        defaultId: 0,
+        cancelId: buttons.length - 1,
+        noLink: true,
+        title: 'Orbit Studio',
+        message: tr('Orbit Studio se ha cerrado inesperadamente.', 'Orbit Studio closed unexpectedly.'),
+        detail:
+          offer === 'close-only'
+            ? tr(
+                'Se ha caído varias veces seguidas. Ciérralo y vuelve a abrirlo: te ofrecerá recuperar el último autoguardado.',
+                'It crashed several times in a row. Close it and open it again: it will offer to recover the last autosave.',
+              )
+            : tr(
+                'Al recargar, Orbit te ofrecerá recuperar el último autoguardado.',
+                'After reloading, Orbit will offer to recover the last autosave.',
+              ),
+      })
+      .then(({ response }) => {
+        recoveryPromptOpen = false;
+        if (win.isDestroyed()) return;
+        if (offer === 'reload-or-close' && response === CRASH_BUTTONS.reload) win.webContents.reload();
+        else win.close();
+      });
+  });
+
+  win.on('unresponsive', () => {
+    if (win.isDestroyed() || recoveryPromptOpen || appQuitting) return;
+    recoveryPromptOpen = true;
+    // Si el renderer vuelve en sí con la caja abierta, la caja se va sola.
+    const abort = new AbortController();
+    hangPrompt = abort;
+    const onResponsive = () => {
+      if (hangPrompt === abort) {
+        hangPrompt = null;
+        recoveryPromptOpen = false;
+      }
+      abort.abort();
+    };
+    win.once('responsive', onResponsive);
+    void dialog
+      .showMessageBox(win, {
+        type: 'warning',
+        buttons: [tr('Esperar', 'Wait'), tr('Recargar', 'Reload'), tr('Cerrar', 'Close')],
+        defaultId: HANG_BUTTONS.wait,
+        cancelId: HANG_BUTTONS.wait,
+        noLink: true,
+        signal: abort.signal,
+        title: 'Orbit Studio',
+        message: tr('Orbit Studio no responde.', 'Orbit Studio is not responding.'),
+        detail: tr(
+          'Puedes esperar a que termine, o recargar: al recargar, Orbit te ofrecerá recuperar el último autoguardado.',
+          'You can wait for it to finish, or reload: after reloading, Orbit will offer to recover the last autosave.',
+        ),
+      })
+      .then(({ response }) => {
+        win.removeListener('responsive', onResponsive);
+        if (abort.signal.aborted) return; // volvió en sí, o la caja de caída la sustituyó
+        hangPrompt = null;
+        recoveryPromptOpen = false;
+        if (win.isDestroyed()) return;
+        if (response === HANG_BUTTONS.reload) {
+          unsavedChanges = false;
+          closeRequestInFlight = false;
+          expectingKill = true;
+          // Un renderer colgado no atiende un reload: primero se mata.
+          win.webContents.forcefullyCrashRenderer();
+          win.webContents.reload();
+        } else if (response === HANG_BUTTONS.close) {
+          // destroy y no close: el aviso de «¿Guardar?» necesitaría al renderer
+          // colgado para guardar. El autoguardado sigue en disco.
+          win.destroy();
+        }
+      });
   });
 
   win.on('close', (e) => {
@@ -2215,4 +2327,7 @@ app.on('window-all-closed', () => {
 // El socket de descubrimiento se cierra al salir: dejarlo abierto mantendría el
 // puerto cogido y, en macOS (donde la app sigue viva sin ventanas), seguiría
 // anunciando a alguien que ya no está trabajando.
-app.on('before-quit', () => stopDiscovery());
+app.on('before-quit', () => {
+  appQuitting = true;
+  stopDiscovery();
+});
