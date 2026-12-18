@@ -128,6 +128,7 @@ import {
   type PaintGesture,
 } from './paint-gesture';
 import { instrumentMenuItems, isKeyboardClick } from './instrument-menu';
+import { localizedDefaultName } from '../../i18n/default-names';
 import { routeNewChannel } from '../mixer/auto-route';
 import { VelocityGraph } from './VelocityGraph';
 import './rack.css';
@@ -382,7 +383,7 @@ export function ChannelRack() {
     if (!ch || list.length === 0) return;
     store.dispatch(
       { type: 'removeNotes', patternId, channelId, noteIds: list.map((n) => n.id) },
-      { label: tr(`Vaciar ${ch.name} en ${pattern.name}`, `Clear ${ch.name} in ${pattern.name}`) },
+      { label: tr(`Vaciar ${ch.name} en ${localizedDefaultName(pattern.name)}`, `Clear ${ch.name} in ${localizedDefaultName(pattern.name)}`) },
     );
   };
 
@@ -854,7 +855,7 @@ export function ChannelRack() {
                 setPatMenu(menuAtEvent(e));
               }}
             >
-              {pattern.name}
+              {localizedDefaultName(pattern.name)}
             </span>
           )}
           <span className="rack-pattern-count">
@@ -875,7 +876,7 @@ export function ChannelRack() {
           <button
             className={`rack-len wide${graphOpen ? ' active' : ''}`}
             onClick={() => setGraphOpen((v) => !v)}
-            title={tr('Graph editor: velocity de los pasos del canal seleccionado', 'Graph editor: step velocity of the selected channel')}
+            title={tr('Editor de velocity: la fuerza de cada paso del canal seleccionado', 'Graph editor: step velocity of the selected channel')}
           >
             Velocity
           </button>
@@ -1125,7 +1126,7 @@ export function ChannelRack() {
           onClose={() => setPatMenu(null)}
         >
           <div className="rack-chan-menu-title" style={{ borderLeftColor: pattern.color }}>
-            {pattern.name}
+            {localizedDefaultName(pattern.name)}
           </div>
           <button
             className="menu-item"

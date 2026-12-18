@@ -102,6 +102,7 @@ import { backingSize, fitCanvas, TokenCache } from '../canvas/canvas-paint';
 import { snapToDevice } from '../canvas/playhead-layer';
 import { eqCurveKey, maxAbsDelta, SpectrumGate } from './spectrum-gate';
 import { setAutoRoute, spreadToInsertsCommand, useAutoRoute } from './auto-route';
+import { localizedDefaultName } from '../../i18n/default-names';
 import {
   FADER_TICKS,
   faderTickPos,
@@ -159,7 +160,8 @@ function formatParam(spec: ParamSpec, v: number): string {
 
 function trackLabel(index: number, mixer: MixerTrack[]): string {
   if (index === 0) return 'Master';
-  return mixer[index]?.name ?? `#${index}`;
+  const name = mixer[index]?.name;
+  return name === undefined ? `#${index}` : localizedDefaultName(name);
 }
 
 /** Nombre visible de un slot: los kind 'plugin' toman el del registro. */
@@ -291,9 +293,24 @@ function MasterLoudness() {
   );
 }
 
-function StripName({ index, name, derivedFrom }: { index: number; name: string; derivedFrom?: string }) {
+function StripName({
+  index,
+  name,
+  rawName,
+  derivedFrom,
+}: {
+  index: number;
+  /** Lo que se pinta (de fábrica, en el idioma de la interfaz). */
+  name: string;
+  /** Lo guardado: lo que se edita al renombrar. */
+  rawName: string;
+  derivedFrom?: string;
+}) {
   const [editing, setEditing] = useState(false);
   const cancelled = useRef(false);
+  // Lo que se edita: el nombre derivado (para fijarlo como propio) o el
+  // guardado —nunca la traducción de uno de fábrica, que se escribiría tal cual—.
+  const initial = derivedFrom ? name : rawName;
 
   if (!editing) {
     return (
@@ -320,7 +337,7 @@ function StripName({ index, name, derivedFrom }: { index: number; name: string; 
     <input
       className="strip-name-input"
       autoFocus
-      defaultValue={name}
+      defaultValue={initial}
       onFocus={(e) => e.currentTarget.select()}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
@@ -336,7 +353,7 @@ function StripName({ index, name, derivedFrom }: { index: number; name: string; 
         if (cancelled.current) return;
         setEditing(false);
         const trimmed = e.currentTarget.value.trim();
-        if (trimmed && trimmed !== name) {
+        if (trimmed && trimmed !== initial) {
           store.dispatch(
             { type: 'patchMixerTrack', trackIndex: index, patch: { name: trimmed } },
             { label: tr(`Renombrar pista → "${trimmed}"`, `Rename track → "${trimmed}"`) },
@@ -444,6 +461,7 @@ function Strip({
       <StripName
         index={index}
         name={identity.name}
+        rawName={identity.rawName}
         derivedFrom={identity.derived && identity.from ? derivedFromLabel(identity.from) : undefined}
       />
       {(() => {
@@ -497,7 +515,7 @@ function Strip({
       <div className="strip-ms">
         <button
           className={`strip-btn${track.mute ? ' on-mute' : ''}`}
-          title="Mute"
+          title={tr('Silenciar', 'Mute')}
           onClick={(e) => {
             e.stopPropagation();
             store.dispatch(
@@ -510,7 +528,7 @@ function Strip({
         </button>
         <button
           className={`strip-btn${track.solo ? ' on-solo' : ''}`}
-          title="Solo"
+          title={tr('Solo (escuchar solo esta pista)', 'Solo (hear only this track)')}
           onClick={(e) => {
             e.stopPropagation();
             store.dispatch(

@@ -9,6 +9,7 @@
  * cortos y sin cruces gratuitos, que es lo único que hace legible un grafo.
  */
 
+import { localizedDefaultName } from '../../i18n/default-names';
 import {
   channelsByTrack,
   routingEdges,
@@ -107,7 +108,7 @@ export function layoutGraph(project: Project, opts: LayoutOptions): GraphLayout 
     const node: GraphNode = {
       key: `trk:${index}`,
       kind: 'track',
-      label: track.name,
+      label: localizedDefaultName(track.name),
       color: track.color,
       ref: index,
       detail: chainOf(track.slots) || db(track.volume),
@@ -168,7 +169,7 @@ export function layoutGraph(project: Project, opts: LayoutOptions): GraphLayout 
       pushSource({
         key: `lane:${id}`,
         kind: 'lane',
-        label: lane.name,
+        label: localizedDefaultName(lane.name),
         color: lane.color,
         ref: id,
         detail: 'audio',

@@ -13,9 +13,16 @@
  */
 
 import { busTracks, isDefaultMixerTrackName, type Project } from '@orbit/core';
+import { localizedDefaultName } from '../../i18n/default-names';
 
 export interface InsertIdentity {
+  /**
+   * Nombre a PINTAR: los de fábrica («Canal 3», «Pista 1», «Voz») salen en el
+   * idioma de la interfaz (crítico C-14, `i18n/default-names.ts`).
+   */
   name: string;
+  /** El nombre guardado en la pista, tal cual: el que se edita al renombrar. */
+  rawName: string;
   color: string;
   /** true = sale de lo enrutado (el insert no tiene nombre propio). */
   derived: boolean;
@@ -25,8 +32,8 @@ export interface InsertIdentity {
 
 export function insertIdentity(project: Project, index: number): InsertIdentity {
   const track = project.mixer[index];
-  if (!track) return { name: `#${index}`, color: '', derived: false };
-  const own: InsertIdentity = { name: track.name, color: track.color, derived: false };
+  if (!track) return { name: `#${index}`, rawName: `#${index}`, color: '', derived: false };
+  const own: InsertIdentity = { name: localizedDefaultName(track.name), rawName: track.name, color: track.color, derived: false };
   if (index === 0 || !isDefaultMixerTrackName(track.name)) return own;
 
   const sources: { name: string; color: string; from: InsertIdentity['from'] }[] = [];
@@ -48,5 +55,11 @@ export function insertIdentity(project: Project, index: number): InsertIdentity 
   const names = new Set(sources.map((s) => s.name.trim()).filter((n) => n !== ''));
   if (names.size !== 1) return own;
   const first = sources.find((s) => s.name.trim() !== '')!;
-  return { name: first.name.trim(), color: first.color || track.color, derived: true, from: first.from };
+  return {
+    name: localizedDefaultName(first.name.trim()),
+    rawName: track.name,
+    color: first.color || track.color,
+    derived: true,
+    from: first.from,
+  };
 }
