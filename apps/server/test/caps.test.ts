@@ -14,7 +14,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
-import { MAX_CHAT_MESSAGES } from '@orbit/collab';
+import { MAX_CHAT_MESSAGES, MESSAGE_CONTROL, readControlBody, type ControlMessage } from '@orbit/collab';
 import { startServer, type ServerHandle } from '../src/index';
 import { entrySizeProblem, MAX_ENTRY_BYTES } from '../src/room-roles';
 
@@ -42,6 +42,7 @@ class Peer {
   readonly doc = new Y.Doc();
   private readonly ws: WebSocket;
   private readonly awareness: awarenessProtocol.Awareness;
+  readonly control: ControlMessage[] = [];
 
   constructor(port: number, readonly name: string) {
     this.awareness = new awarenessProtocol.Awareness(this.doc);
@@ -110,6 +111,9 @@ class Peer {
       encoding.writeVarUint(encoder, SYNC);
       syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
       if (encoding.length(encoder) > 1) this.send(encoding.toUint8Array(encoder));
+    } else if (type === MESSAGE_CONTROL) {
+      const msg = readControlBody(decoder);
+      if (msg) this.control.push(msg);
     } else if (type === AWARENESS) {
       awarenessProtocol.applyAwarenessUpdate(
         this.awareness,
@@ -203,3 +207,23 @@ describe('entrySizeProblem', () => {
     expect(entrySizeProblem({ cmd: { type: 'setTempo', tempo: 90 }, user: 'u'.repeat(201) })).toMatch(/user/);
   });
 });
+
+describe('01-H10: los motivos del servidor llegan en los dos idiomas', () => {
+  it('una entrada retirada trae reason y reasonEn', async () => {
+    const server = await serve();
+    const host = new Peer(server.port, 'host');
+    await host.open();
+    const log = host.doc.getArray<unknown>('commands');
+    host.doc.transact(() => {
+      log.push([{ cmd: { type: 'noExiste' }, origin: 'local', user: 'host', client: host.doc.clientID, seq: 0 }]);
+    });
+    await sleep(300);
+    const denied = host.control.filter((m) => m.type === 'denied');
+    expect(denied).toHaveLength(1);
+    expect(denied[0]).toMatchObject({ type: 'denied', command: 'noExiste' });
+    const d = denied[0] as { reason: string; reasonEn?: string };
+    expect(d.reason).toMatch(/^Comando inválido/);
+    expect(d.reasonEn).toMatch(/^Invalid command/);
+  });
+});
+

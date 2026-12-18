@@ -400,8 +400,11 @@ export class CollabSession {
         // viejo— echaba de la sala a quien lo recibiera.
         this.onServerDenied?.(
           message.command
-            ? tr(`${message.reason} (${message.command} no entró en la sala)`, `${message.reason} (${message.command} did not reach the room)`)
-            : message.reason,
+            ? tr(
+              `${message.reason} (${message.command} no entró en la sala)`,
+              `${message.reasonEn ?? message.reason} (${message.command} did not reach the room)`,
+            )
+            : tr(message.reason, message.reasonEn ?? message.reason),
         );
         break;
       case 'challenge':

@@ -16,7 +16,7 @@
  */
 
 import { checkRole, trackDeletionTargets, type CollabRole } from '@orbit/collab';
-import { assertNoReservedIds, commandProblem, type Command, type Id } from '@orbit/core';
+import { assertNoReservedIds, commandProblem, tr, type Command, type Id } from '@orbit/core';
 
 /** Rol de quien entra en una sala que ya tiene productor. */
 export const JOIN_ROLE: CollabRole = 'invitado';
@@ -158,7 +158,7 @@ export function entrySizeProblem(entry: RawLogEntry): string | null {
   for (const campo of ['user', 'origin', 'mergeKey']) {
     const v = raw[campo];
     if (typeof v === 'string' && v.length > MAX_ENTRY_FIELD) {
-      return `El campo «${campo}» de la entrada es demasiado largo.`;
+      return tr(`El campo «${campo}» de la entrada es demasiado largo.`, `The entry's “${campo}” field is too long.`);
     }
   }
   const cmd = entry.cmd as { type?: unknown; patch?: unknown };
@@ -172,7 +172,10 @@ export function entrySizeProblem(entry: RawLogEntry): string | null {
     for (const [campo, tope] of topes) {
       const v = patch[campo];
       if (typeof v === 'string' && v.length > tope) {
-        return `Texto de «${campo}» demasiado largo (máximo ${tope} caracteres).`;
+        return tr(
+          `Texto de «${campo}» demasiado largo (máximo ${tope} caracteres).`,
+          `“${campo}” text too long (at most ${tope} characters).`,
+        );
       }
     }
   }
@@ -180,10 +183,12 @@ export function entrySizeProblem(entry: RawLogEntry): string | null {
   try {
     bytes = Buffer.byteLength(JSON.stringify(entry));
   } catch {
-    return 'Entrada que no se puede serializar.';
+    return tr('Entrada que no se puede serializar.', "Entry that can't be serialized.");
   }
   if (bytes > MAX_ENTRY_BYTES) {
-    return `Entrada demasiado grande (${Math.round(bytes / 1024)} KB; máximo ${MAX_ENTRY_BYTES / 1024 / 1024} MB).`;
+    const kb = Math.round(bytes / 1024);
+    const mb = MAX_ENTRY_BYTES / 1024 / 1024;
+    return tr(`Entrada demasiado grande (${kb} KB; máximo ${mb} MB).`, `Entry too large (${kb} KB; at most ${mb} MB).`);
   }
   return null;
 }
@@ -216,7 +221,7 @@ export interface EntryVerdict {
 export function checkEntry(entry: RawLogEntry, role: CollabRole, ownCreation: boolean): EntryVerdict {
   const cmd = entry.cmd;
   if (typeof cmd !== 'object' || cmd === null || typeof (cmd as Command).type !== 'string') {
-    return { allowed: false, reason: 'Entrada sin comando válido.' };
+    return { allowed: false, reason: tr('Entrada sin comando válido.', 'Entry without a valid command.') };
   }
   const tamano = entrySizeProblem(entry);
   if (tamano !== null) return { allowed: false, reason: tamano };
@@ -238,11 +243,14 @@ export function checkEntry(entry: RawLogEntry, role: CollabRole, ownCreation: bo
   } catch (error) {
     return {
       allowed: false,
-      reason: `Comando que no se puede juzgar: ${(error as Error).message}`,
+      reason: tr(
+        `Comando que no se puede juzgar: ${(error as Error).message}`,
+        `Command that can't be judged: ${(error as Error).message}`,
+      ),
     };
   }
   if (problema !== null) {
-    return { allowed: false, reason: `Comando inválido: ${problema}` };
+    return { allowed: false, reason: tr(`Comando inválido: ${problema}`, `Invalid command: ${problema}`) };
   }
   // Un id RESERVADO no puede entrar en el log. El bus de core ya lo rechaza al
   // aplicar, pero aquí importa otra cosa: la entrada se reparte a TODOS los
