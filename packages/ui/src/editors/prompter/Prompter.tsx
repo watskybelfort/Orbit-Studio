@@ -104,7 +104,12 @@ function seekTo(beat: number): void {
 export function Prompter() {
   const project = useProject();
   const playing = useUiStore((s) => s.playing);
-  const positionBeats = useUiStore((s) => s.positionBeats);
+  // La posición solo cuenta PARADO (el caret que mueve el usuario). Sonando,
+  // `engine.onMeters` la reescribe ~20 veces/s: leerla en crudo re-renderizaba
+  // el Apuntador entero y reiniciaba el rAF de abajo en cada frame de medidores,
+  // el bucle que existe justo para no depender de ellos. Mismo selector que la
+  // Playlist.
+  const idlePos = useUiStore((s) => (s.playing ? -1 : s.positionBeats));
 
   const trackId = project.prompterTrackId ?? null;
   const options = useMemo(() => prompterTrackOptions(project), [project]);
@@ -143,7 +148,7 @@ export function Prompter() {
       setCursor((prev) => (sameCursor(prev, next) ? prev : next));
     };
     if (!playing) {
-      apply(positionBeats);
+      apply(idlePos);
       return;
     }
     // Sonando: `currentBeat()` extrapola entre frames de medidores (~46 ms), así
@@ -156,7 +161,7 @@ export function Prompter() {
     };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, [playing, positionBeats, lines]);
+  }, [playing, idlePos, lines]);
 
   // ── Selección y edición ──
   const [selected, setSelected] = useState<string | null>(null);
