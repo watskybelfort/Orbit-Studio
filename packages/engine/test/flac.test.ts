@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { encodeFlac, type FlacDepth } from '../src/render/flac';
+import { encodeWav } from '../src/render/wav';
 
 // ── Mini-decodificador del subset de Orbit ───────────────────────────────────
 
@@ -227,5 +228,87 @@ describe('encodeFlac', () => {
     const dec = decodeOrbitFlac(flac);
     expect(dec.left).toEqual(quantize(left, 16));
     expect(dec.right).toEqual(quantize(right, 16));
+  });
+});
+
+describe('dither TPDF a 16 bits (opcional, para el entregable)', () => {
+  /** Las muestras de 16 bits de un WAV de Orbit, intercaladas L, R. */
+  function wavInts(bytes: Uint8Array): Int16Array {
+    return new Int16Array(bytes.buffer.slice(44));
+  }
+
+  it('apagado por defecto: el WAV y el FLAC de siempre', () => {
+    const { left, right } = makeSignal(5000);
+    const a = encodeWav(left, right, 44100, 16);
+    const b = encodeWav(left, right, 44100, 16, { dither: false });
+    expect(b).toEqual(a);
+    const ints = wavInts(a);
+    const ref = quantize(left, 16);
+    for (let i = 0; i < 5000; i++) expect(ints[2 * i]).toBe(ref[i]);
+  });
+
+  it('determinista: misma entrada y semilla, mismo archivo; otra semilla, otro ruido', () => {
+    const { left, right } = makeSignal(5000);
+    const a = encodeWav(left, right, 44100, 16, { dither: true });
+    const b = encodeWav(left, right, 44100, 16, { dither: true });
+    const c = encodeWav(left, right, 44100, 16, { dither: true, seed: 7 });
+    expect(b).toEqual(a);
+    expect(c).not.toEqual(a);
+    expect(encodeWav(left, right, 44100, 16, { dither: true })).not.toEqual(encodeWav(left, right, 44100, 16));
+  });
+
+  it('el FLAC da los mismos enteros que el WAV', () => {
+    const { left, right } = makeSignal(4096 + 777);
+    const ints = wavInts(encodeWav(left, right, 44100, 16, { dither: true }));
+    const dec = decodeOrbitFlac(encodeFlac(left, right, 44100, 16, { dither: true }));
+    for (let i = 0; i < left.length; i++) {
+      expect(dec.left[i]).toBe(ints[2 * i]);
+      expect(dec.right[i]).toBe(ints[2 * i + 1]);
+    }
+  });
+
+  it('error acotado (< 1,5 LSB), de media nula y sin tocar el techo', () => {
+    const n = 48000;
+    const l = new Float32Array(n);
+    for (let i = 0; i < n; i++) l[i] = 0.3 * Math.sin(i * 0.01);
+    l[100] = 1;
+    l[101] = -1;
+    const ints = wavInts(encodeWav(l, l, 48000, 16, { dither: true }));
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const e = ints[2 * i]! - l[i]! * 32767;
+      expect(Math.abs(e)).toBeLessThan(1.5);
+      sum += e;
+    }
+    expect(Math.abs(sum / n)).toBeLessThan(0.02);
+    expect(ints[200]).toBeLessThanOrEqual(32767);
+    expect(ints[202]).toBeGreaterThanOrEqual(-32767);
+  });
+
+  it('un seno por debajo de 1 LSB sobrevive (sin dither se pierde entero)', () => {
+    // 0,4 LSB de amplitud: redondeando sale todo a 0. Con TPDF el seno sigue
+    // dentro del ruido, y correlar la salida con él lo encuentra.
+    const n = 48000;
+    const l = new Float32Array(n);
+    for (let i = 0; i < n; i++) l[i] = (0.4 / 32767) * Math.sin((2 * Math.PI * 440 * i) / 48000);
+    const plain = wavInts(encodeWav(l, l, 48000, 16));
+    const dith = wavInts(encodeWav(l, l, 48000, 16, { dither: true }));
+    let corrPlain = 0;
+    let corr = 0;
+    for (let i = 0; i < n; i++) {
+      const ref = Math.sin((2 * Math.PI * 440 * i) / 48000);
+      corrPlain += plain[2 * i]! * ref;
+      corr += dith[2 * i]! * ref;
+    }
+    expect(corrPlain).toBe(0);
+    // Amplitud recuperada: 2·Σ(y·sin)/n ≈ 0,4 LSB.
+    expect((2 * corr) / n).toBeGreaterThan(0.3);
+    expect((2 * corr) / n).toBeLessThan(0.5);
+  });
+
+  it('a 24 bits no hace nada', () => {
+    const { left, right } = makeSignal(3000);
+    expect(encodeWav(left, right, 44100, 24, { dither: true })).toEqual(encodeWav(left, right, 44100, 24));
+    expect(encodeFlac(left, right, 44100, 24, { dither: true })).toEqual(encodeFlac(left, right, 44100, 24));
   });
 });
