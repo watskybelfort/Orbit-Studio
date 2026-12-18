@@ -41,8 +41,8 @@ export function LanguageRow() {
         </select>
         <span className="set-value">
           {tr(
-            'Al cambiarlo, Orbit recarga la interfaz y tu proyecto vuelve tal cual, con su historial de deshacer',
-            'Changing it reloads the interface and your project comes back as it was, undo history included',
+            'Al cambiarlo, Orbit recarga la interfaz y tu proyecto vuelve tal cual, con su historial de deshacer (lo que quede por rehacer no viaja). Si estás grabando o en una sala compartida, antes te pide guardar',
+            'Changing it reloads the interface and your project comes back as it was, undo history included (anything left to redo doesn’t carry over). While recording or in a shared room, it asks you to save first',
           )}
         </span>
       </div>

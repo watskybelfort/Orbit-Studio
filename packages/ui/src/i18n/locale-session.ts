@@ -42,8 +42,8 @@ export function confirmLocaleHistoryLoss(): Promise<boolean> {
   return askYesNo({
     title: tr('Cambiar el idioma', 'Change the language'),
     body: tr(
-      'Orbit recarga la interfaz para cambiar el idioma. Tu proyecto y sus cambios sin guardar se conservan, pero esta vez el historial de deshacer no se puede llevar al otro lado: después del cambio, Ctrl+Z empezará de cero.',
-      'Orbit reloads the interface to change the language. Your project and its unsaved changes are kept, but this time the undo history can’t be carried over: after the change, Ctrl+Z starts from scratch.',
+      'Orbit recarga la interfaz para cambiar el idioma. Tu proyecto y sus cambios sin guardar se conservan, pero esta vez el historial de deshacer no se puede llevar al otro lado: es demasiado grande para el traspaso, o mezcla cambios de Claude o de una sala que no se pueden repetir en orden. Después del cambio, Ctrl+Z empezará de cero.',
+      'Orbit reloads the interface to change the language. Your project and its unsaved changes are kept, but this time the undo history can’t be carried over: it’s too large for the handoff, or it mixes changes from Claude or a shared room that can’t be replayed in order. After the change, Ctrl+Z starts from scratch.',
     ),
     confirmLabel: tr('Cambiar igualmente', 'Change anyway'),
   });
