@@ -9,7 +9,8 @@
  * del kit, y se pasa por el mismo `analyzeStereo` que la importación. Las dos
  * variantes son las que, antes del arreglo, reproducían el fallo: notas de 808
  * de media negra (Do# menor, afinación medida −49 cents) y bombo con hats en
- * semicorcheas (70 BPM).
+ * semicorcheas (70 BPM). De paso salieron 52 y 105 (3/8 y 3/4 del pulso) con
+ * el bombo 0 · 1,5 · 2,75, que también se fijan aquí.
  */
 
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, createChannel, createEmptyProject, newId, type Note } from '@orbit/core';
 import { compileProject } from '../src/compile';
 import { renderProject } from '../src/render/offline';
-import { analyzeStereo, NOTE_NAMES } from '../src/analysis/index';
+import { analyzeStereo, NOTE_NAMES, type AudioAnalysisOptions } from '../src/analysis/index';
 
 const SAMPLE_RATE = 44100;
 /** El renderer decodifica a 48 kHz: es la frecuencia que ve el análisis al importar. */
@@ -60,13 +61,15 @@ const note = (start: number, duration: number): Note => ({
 interface BeatSpec {
   kicks: number[];
   hatStep: number;
-  /** Duración de cada nota del 808, en negras. */
+  /** Duración de cada nota del 808, en negras (en 0 · 1,5 · 2,75). */
   bassLength: number;
+  /** Notas del 808 a mano ([inicio, duración] en negras); mandan sobre `bassLength`. */
+  bassNotes?: [number, number][];
   bars: number;
 }
 
 /** El beat de 140 con el kit de «Nuevo beat»: clap en el 3, 808 en Do con el bombo. */
-function renderBeat(spec: BeatSpec) {
+function renderBeat(spec: BeatSpec, opts: AudioAnalysisOptions = {}) {
   const project = createEmptyProject();
   project.tempo = 140;
   const patternId = project.patternOrder[0]!;
@@ -87,7 +90,8 @@ function renderBeat(spec: BeatSpec) {
     notes[1]!.push(note(t + 2, 0.25));
     for (let h = 0; h < 4 / spec.hatStep; h++) notes[2]!.push(note(t + h * spec.hatStep, 0.25));
     notes[3]!.push(note(t + 3.5, 0.25));
-    for (const b of [0, 1.5, 2.75]) notes[4]!.push(note(t + b, spec.bassLength));
+    const bass = spec.bassNotes ?? [0, 1.5, 2.75].map((b): [number, number] => [b, spec.bassLength]);
+    for (const [start, length] of bass) notes[4]!.push(note(t + start, length));
   }
   notes.forEach((list, i) => applyCommand(project, { type: 'addNotes', patternId, channelId: ids[i]!, notes: list }));
   const render = renderProject(compileProject(project, { mode: 'pattern', patternId }), {
@@ -96,7 +100,7 @@ function renderBeat(spec: BeatSpec) {
     endBeat: spec.bars * 4,
     samples,
   });
-  return analyzeStereo(render.left, render.right, OUT_RATE);
+  return analyzeStereo(render.left, render.right, OUT_RATE, opts);
 }
 
 // Diez compases del motor con cinco samplers y el análisis completo: ~2 s por
@@ -118,5 +122,33 @@ describe('N-06: el beat del kit de «Nuevo beat» se etiqueta bien al importarlo
     const analysis = renderBeat({ kicks: [0, 1.5, 2.75], hatStep: 0.5, bassLength: 1.25, bars: 4 });
     expect(NOTE_NAMES[analysis.key!.root]).toBe('C');
     expect(Math.abs(analysis.key!.tuningCents)).toBeLessThanOrEqual(5);
+  });
+
+  it('hats en semicorcheas y bombo a medio tiempo: 140, no 70', { timeout: RENDER_TIMEOUT }, () => {
+    const analysis = renderBeat({
+      kicks: [0, 0.75, 2.5],
+      hatStep: 0.25,
+      bassLength: 0,
+      bassNotes: [[0, 2], [2.75, 1.25]],
+      bars: 10,
+    });
+    expect(analysis.tempo!.bpm).toBeCloseTo(140, 0);
+    // La mitad sigue ofrecida como alternativa, no escondida.
+    expect(analysis.tempo!.candidates.some((c) => Math.abs(c.bpm - 70) <= 1)).toBe(true);
+  });
+
+  it('bombo 0 · 1,5 · 2,75: ni 52 ni 105, sino 140', { timeout: RENDER_TIMEOUT }, () => {
+    for (const bars of [4, 10]) {
+      const analysis = renderBeat({ kicks: [0, 1.5, 2.75], hatStep: 0.5, bassLength: 0.5, bars });
+      expect(analysis.tempo!.bpm, `${bars} compases`).toBeCloseTo(140, 0);
+    }
+  });
+
+  it('el tempo del proyecto elige la octava, pero no inventa otra rejilla', { timeout: RENDER_TIMEOUT }, () => {
+    const spec = { kicks: [0, 0.75, 2.5], hatStep: 0.25, bassLength: 1.25, bars: 4 };
+    expect(renderBeat(spec, { contextBpm: 70 }).tempo!.bpm).toBeCloseTo(70, 0);
+    expect(renderBeat(spec, { contextBpm: 140 }).tempo!.bpm).toBeCloseTo(140, 0);
+    // 90 no es la mitad ni el doble de 140: el proyecto no puede imponerlo.
+    expect(renderBeat(spec, { contextBpm: 90 }).tempo!.bpm).toBeCloseTo(140, 0);
   });
 });

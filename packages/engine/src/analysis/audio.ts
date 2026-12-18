@@ -71,6 +71,9 @@ export function analyzeAudio(
       tempoPriorBpm: opts.tempoPriorBpm,
       tempoPriorOctaves: opts.tempoPriorOctaves,
       barPrior: opts.barPrior,
+      contextBpm: opts.contextBpm,
+      preferredMinBpm: opts.preferredMinBpm,
+      preferredMaxBpm: opts.preferredMaxBpm,
       durationSec: pcm.length / sr,
       fullFile: picked.wholeFile,
     });
@@ -146,6 +149,9 @@ export function estimateTempo(
     tempoPriorBpm: opts.tempoPriorBpm,
     tempoPriorOctaves: opts.tempoPriorOctaves,
     barPrior: opts.barPrior,
+    contextBpm: opts.contextBpm,
+    preferredMinBpm: opts.preferredMinBpm,
+    preferredMaxBpm: opts.preferredMaxBpm,
     durationSec: prepared.pcm.length / prepared.sampleRate,
     fullFile: true,
   });

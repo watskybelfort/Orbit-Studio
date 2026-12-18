@@ -163,6 +163,14 @@ export interface AudioAnalysisOptions {
    * razonable. Por defecto sí.
    */
   barPrior?: boolean;
+  /**
+   * Tempo del proyecto donde entra el audio. Solo desempata la mitad y el doble
+   * de la misma rejilla (un beat de 70/140 en un proyecto a 140 se lee a 140).
+   */
+  contextBpm?: number;
+  /** Rango natural del pulso para elegir octava. Por defecto 80–170. */
+  preferredMinBpm?: number;
+  preferredMaxBpm?: number;
   /** Umbral de confianza para dar el tempo por bueno. Por defecto 0 (sin filtro). */
   minTempoConfidence?: number;
   /** Umbral de confianza para dar la tonalidad por buena. Por defecto 0 (sin filtro). */

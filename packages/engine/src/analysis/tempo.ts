@@ -39,6 +39,18 @@ export interface TempoOptions {
   durationSec?: number;
   /** `true` si se analizó el archivo entero (si se recortó, el cuadre no vale). */
   fullFile?: boolean;
+  /**
+   * Tempo del proyecto al que entra el audio. Solo elige entre la mitad y el
+   * doble de la misma rejilla: un beat de 70/140 que entra en un proyecto a
+   * 140 se lee a 140. Nunca convierte un 90 en 140 (no es la misma rejilla).
+   */
+  contextBpm?: number;
+  /**
+   * Rango en el que se lee el pulso cuando la mitad y el doble explican la
+   * señal parecido. Por defecto 80–170: trap, reggaetón y boom bap.
+   */
+  preferredMinBpm?: number;
+  preferredMaxBpm?: number;
 }
 
 /** Mínimo de ataques para hablar de pulso. */
@@ -52,6 +64,27 @@ const TRACK_TIGHTNESS = 55;
 const LOOP_BARS = [1, 2, 4, 8, 16];
 const LOOP_TOL_BARS = 0.02;
 const LOOP_MAX_SEC = 32;
+/** Rango natural del pulso en el flujo de Orbit (trap, reggaetón, boom bap). */
+const DEFAULT_PREFERRED_MIN_BPM = 80;
+const DEFAULT_PREFERRED_MAX_BPM = 170;
+/** Tolerancia para dar por igual un tempo y el del proyecto, en octavas (~3,5 %). */
+const CONTEXT_TOLERANCE = 0.05;
+/**
+ * Lo mínimo que tiene que sostener la otra octava para poder elegirla por
+ * contexto: casi todos sus pulsos con ataque y no mucho menos que la elegida.
+ * Un doble que deja la mitad de los pulsos vacíos (soporte ~0,5) no pasa.
+ */
+const OCTAVE_MIN_SUPPORT = 0.6;
+const OCTAVE_MAX_SUPPORT_DROP = 0.3;
+const OCTAVE_MIN_BASE_RATIO = 0.85;
+/** Ni una rejilla mucho más irregular: un camino que salta de golpe en golpe no es un pulso. */
+const OCTAVE_MAX_STABILITY_DROP = 0.1;
+/**
+ * Subdivisiones del pulso que se buscan (corcheas, tresillos, semicorcheas) y
+ * cuánto pesa en la calidad que la música caiga en ellas. Ver `trackBeats`.
+ */
+const SUBDIVISIONS = [2, 3, 4] as const;
+const SUBDIVISION_WEIGHT = 0.3;
 /** Separación mínima entre candidatos, en octavas (2 %). */
 const CANDIDATE_SEPARATION = 0.025;
 
@@ -266,11 +299,32 @@ function trackBeats(env: Float32Array, rate: number, bpm: number): BeatPath | nu
   strength /= count;
   const support = supported / count;
   const clarity = clamp01(strength / (meanEnv * 3.5));
-  const coverage = gridCoverage(env, unique);
+  // La cobertura se mide sobre la rejilla REGULAR de la regresión, no sobre
+  // los pulsos del seguimiento: el seguimiento puede estirar cada intervalo
+  // entre 0,5 y 2 periodos para engancharse a los golpes, y un camino que
+  // salta de bombo en bombo (estabilidad 0,63, medido en N-06) se apuntaba
+  // un 0,88 de cobertura sin ser un pulso.
+  const origin = meanT - fittedPeriod * meanI;
+  const coverage = gridCoverage(env, regularGrid(origin, fittedPeriod, n));
+  // Un pulso de verdad tiene sus subdivisiones llenas: a 140, los hats en
+  // corcheas y el bombo en semicorcheas caen en la rejilla de 1/2 o 1/4 del
+  // pulso. Un candidato a 3/8 o 3/4 del real (52 o 105 en un trap a 140: el
+  // bombo 0 · 1,5 · 2,75 los sugiere) puede pasar por los bombos, pero sus
+  // subdivisiones caen entre los hats. Medido en N-06 con el kit real: sin
+  // esto 52,4 y 105 ganaban a 140 por 0,02 de calidad; con esto pierden por
+  // más de 0,1. La tolerancia es de ±1 frame (±12 ms): con ±2 una rejilla de
+  // semicorcheas a 140 cubre media línea de tiempo por pura casualidad.
+  let subdivision = 0;
+  for (const parts of SUBDIVISIONS) {
+    const value = gridCoverage(env, regularGrid(origin, fittedPeriod / parts, n), 1);
+    if (value > subdivision) subdivision = value;
+  }
   // `coverage` es el árbitro de la métrica: un candidato a 4/3 del pulso real
   // puede pasar por los bombos (3+3+2) pero deja la caja sin explicar, y esa
   // energía sin rejilla es exactamente lo que separa 85 de 113.
-  const quality = clamp01(0.36 * clarity + 0.27 * support + 0.15 * stability + 0.22 * coverage);
+  const quality =
+    clamp01(0.36 * clarity + 0.27 * support + 0.15 * stability + 0.22 * coverage) *
+    (1 - SUBDIVISION_WEIGHT + SUBDIVISION_WEIGHT * subdivision);
   const refinedBpm = (60 * rate) / fittedPeriod;
 
   return {
@@ -285,18 +339,29 @@ function trackBeats(env: Float32Array, rate: number, bpm: number): BeatPath | nu
   };
 }
 
+/** Frames de una rejilla REGULAR (origen y periodo de la regresión) dentro de `[0, n)`. */
+function regularGrid(origin: number, period: number, n: number): number[] {
+  const frames: number[] = [];
+  if (!(period > 0)) return frames;
+  let i = Math.ceil(-origin / period);
+  for (let t = origin + i * period; t < n; i++, t = origin + i * period) {
+    if (t >= 0) frames.push(Math.round(t));
+  }
+  return frames;
+}
+
 /**
  * Fracción de la energía de la envolvente que cae dentro de ±2 frames de un
  * pulso. Se pondera al cuadrado para que un bombo pese más que un hat: si la
  * rejilla solo explica las partes débiles, no es la rejilla del tema.
  */
-function gridCoverage(env: Float32Array, frames: number[]): number {
+function gridCoverage(env: Float32Array, frames: number[], radius = 2): number {
   const n = env.length;
   if (n === 0 || frames.length === 0) return 0;
   const near = new Uint8Array(n);
   for (const f of frames) {
-    const lo = Math.max(0, f - 2);
-    const hi = Math.min(n - 1, f + 2);
+    const lo = Math.max(0, f - radius);
+    const hi = Math.min(n - 1, f + radius);
     for (let i = lo; i <= hi; i++) near[i] = 1;
   }
   let total = 0;
@@ -326,6 +391,59 @@ function sameGrid(a: number, b: number): boolean {
   if (!(a > 0) || !(b > 0)) return false;
   const ratio = a / b;
   return Math.abs(ratio - 1) <= 0.03 || Math.abs(ratio - 2) <= 0.06 || Math.abs(ratio - 0.5) <= 0.03;
+}
+
+interface OctaveEntry {
+  path: BeatPath;
+  base: number;
+  levelScore: number;
+}
+
+/**
+ * La octava del pulso, con el contexto que la señal sola no tiene.
+ *
+ * N-06 (crítico ronda 2): un trap a 140 —bombo y palmada a medio tiempo, hats
+ * en semicorcheas— salía a 70. No es un error de la rejilla (70 y 140 son la
+ * misma) sino del nivel: a 140, los pulsos que solo llevan hat quedan por
+ * debajo del umbral de «ataque claro» y el filtro de soporte tiraba la
+ * lectura de 140 antes de que el prior pudiera elegirla. Aquí se decide con lo
+ * que sí se sabe:
+ *
+ * 1. Si el proyecto tiene tempo y una lectura de la misma rejilla coincide con
+ *    él, esa: el beat entra en un proyecto a 140 y 140 es lo que va a cuadrar.
+ * 2. Si no, si la elegida cae fuera del rango natural (80–170) y la otra
+ *    octava cae dentro, la de dentro.
+ *
+ * En los dos casos la otra octava tiene que sostenerse: casi todos sus pulsos
+ * con ataque y una calidad parecida. Un doble con medio compás vacío no pasa,
+ * que es justo lo que el filtro de soporte protegía.
+ */
+function pickOctave<T extends OctaveEntry>(chosen: T, ranked: readonly T[], opts: TempoOptions): T {
+  const family = ranked.filter((entry) => entry === chosen || sameGrid(entry.path.bpm, chosen.path.bpm));
+  const sustains = (entry: T): boolean =>
+    entry === chosen ||
+    (entry.path.support >= Math.max(OCTAVE_MIN_SUPPORT, chosen.path.support - OCTAVE_MAX_SUPPORT_DROP) &&
+      entry.path.stability >= chosen.path.stability - OCTAVE_MAX_STABILITY_DROP &&
+      entry.base >= chosen.base * OCTAVE_MIN_BASE_RATIO);
+
+  const context = opts.contextBpm;
+  if (context !== undefined && context > 0) {
+    const match = family.find(
+      (entry) => Math.abs(Math.log2(entry.path.bpm / context)) <= CONTEXT_TOLERANCE && sustains(entry),
+    );
+    if (match) return match;
+  }
+
+  const lo = opts.preferredMinBpm ?? DEFAULT_PREFERRED_MIN_BPM;
+  const hi = opts.preferredMaxBpm ?? DEFAULT_PREFERRED_MAX_BPM;
+  const inRange = (bpm: number): boolean => bpm >= lo && bpm <= hi;
+  if (inRange(chosen.path.bpm)) return chosen;
+  let pick = chosen;
+  for (const entry of family) {
+    if (entry === chosen || !inRange(entry.path.bpm) || !sustains(entry)) continue;
+    if (pick === chosen || entry.levelScore > pick.levelScore) pick = entry;
+  }
+  return pick;
 }
 
 /**
@@ -436,7 +554,7 @@ export function detectTempo(onset: OnsetEnvelope, opts: TempoOptions = {}): Temp
   // Si la rejilla rápida explica MUCHA más energía (un bombo y caja por pulso
   // a 174 no es lo mismo que su mitad), la calidad manda sobre el prior; el
   // prior solo desempata lecturas que explican la señal casi igual de bien.
-  const best = top.base >= byPrior.base * 1.3 ? top : byPrior;
+  const best = pickOctave(top.base >= byPrior.base * 1.3 ? top : byPrior, ranked, opts);
 
   // Margen sobre la mejor lectura que NO sea la misma rejilla (ni su mitad ni
   // su doble): es lo que separa "claro" de "podría ser cualquiera de estos".
