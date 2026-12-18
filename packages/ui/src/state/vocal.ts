@@ -51,6 +51,8 @@ export interface VocalSetupPlan {
   /** Siempre «Voz»: lo lee la marca de «próxima toma» (`record-plan.ts`). */
   trackName: string;
   routeId: Id;
+  /** El insert del mixer de la voz (el de la pista y el de la ruta). */
+  mixerTrack: number;
   trackCreated: boolean;
   /** Se reutilizó una pista vacía de fábrica, renombrada a «Voz». */
   trackRenamed: boolean;
@@ -197,6 +199,7 @@ export function planVocalSetup(project: Project, opts: VocalSetupOptions = {}): 
     trackId: track.id,
     trackName: VOCAL_TRACK_NAME,
     routeId: route.id,
+    mixerTrack,
     trackCreated,
     trackRenamed,
     routeCreated,

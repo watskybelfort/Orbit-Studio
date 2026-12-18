@@ -28,10 +28,12 @@ import {
   firstFreeSlot,
   type Command,
   type EffectSlot,
+  type Id,
   type Project,
   tr,
 } from '@orbit/core';
 import { autotuneParams, VOCAL_STYLE_PRESET } from '../editors/mixer/vocal-chain';
+import { insertCarriesOtherSound } from './record-plan';
 
 export interface RecordAutotuneState {
   /** Canal de mixer por el que entra la grabación; null si no hay ninguno válido. */
@@ -124,6 +126,85 @@ export function recordAutotuneCommand(
     slotIndex: firstFreeSlot(track.inputSlots, INPUT_SLOTS),
     slot,
   };
+}
+
+// ── Dónde va el Autotune si la voz aún no tiene insert propio ───────────────
+
+/** Lo que hace falta saber de la entrada principal armada. */
+export interface RecordAutotuneRoute {
+  /** null = la entrada implícita (no hay rutas declaradas). */
+  routeId: Id | null;
+  mixerTrack: number;
+  playlistTrackId?: Id | null;
+  monitor: boolean;
+  gain: number;
+}
+
+/** El plan de «Preparar pista de voz» (inyectado: `planVocalSetup` de `vocal.ts`). */
+export type VocalSetupFn = (project: Project) => { routeId: Id; mixerTrack: number; commands: Command[] };
+
+export interface RecordAutotuneTarget {
+  /** Canal donde va (o está) el Autotune de grabación; null sin entrada armada. */
+  trackIndex: number | null;
+  /** Lo que hay que despachar ANTES para que la voz llegue a ese canal ([] si ya está). */
+  setup: Command[];
+}
+
+/**
+ * En qué canal se graba con autotune.
+ *
+ * El de la entrada principal, salvo que por él ya suene otra cosa: tras «Nuevo
+ * beat» (kit en 1–5) la entrada implícita entra por el 1, el del kick, y el
+ * Autotune acababa en la entrada del insert del bombo, con la voz sumada a él
+ * (N-01). En ese caso se prepara antes la voz —el mismo plan que «Preparar
+ * pista de voz», que elige un insert libre con `isMixerTrackFree`— y el
+ * Autotune va a ESE insert.
+ *
+ * No se muda: un Autotune ya encendido en ese canal (se respeta, igual que
+ * `implicitMixerToKeep`), el Master (lo explica `recordAutotuneState`) ni una
+ * entrada declarada que no es la de la voz (una guitarra: no es nuestra).
+ */
+export function recordAutotuneTarget(
+  project: Project,
+  route: RecordAutotuneRoute | null,
+  vocalSetup: VocalSetupFn,
+): RecordAutotuneTarget {
+  if (!route) return { trackIndex: null, setup: [] };
+  const index = route.mixerTrack;
+  const stay: RecordAutotuneTarget = { trackIndex: index, setup: [] };
+  if (!(index > 0) || index >= project.mixer.length) return stay;
+  if (recordAutotuneState(project, index).on) return stay;
+  if (!insertCarriesOtherSound(project, index, route.playlistTrackId ?? null)) return stay;
+  const plan = vocalSetup(project);
+  if (route.routeId !== null && plan.routeId !== route.routeId) return stay;
+  if (plan.mixerTrack === index) return stay;
+  // La ruta que nace sustituye a la implícita: conserva su monitor y su
+  // ganancia (misma regla que `resolveRecordTarget`).
+  const setup = plan.commands.map((cmd): Command =>
+    cmd.type === 'addInputRoute' && route.routeId === null
+      ? { ...cmd, route: { ...cmd.route, monitor: route.monitor, gain: route.gain } }
+      : cmd,
+  );
+  return { trackIndex: plan.mixerTrack, setup };
+}
+
+/**
+ * El interruptor entero en UN comando (un paso de undo): preparar la voz en
+ * un insert libre si hace falta (solo al encender) y poner o quitar el
+ * Autotune. null si no hay nada que hacer o está bloqueado.
+ */
+export function recordAutotuneToggleCommand(
+  project: Project,
+  route: RecordAutotuneRoute | null,
+  on: boolean,
+  opts: { presetId: string; newId: () => string; vocalSetup: VocalSetupFn },
+): Command | null {
+  const target = on ? recordAutotuneTarget(project, route, opts.vocalSetup) : { trackIndex: route?.mixerTrack ?? null, setup: [] };
+  // Los comandos de preparar solo tocan pistas de la Playlist y rutas de
+  // entrada, no el mixer: el Autotune se calcula sobre el proyecto de ahora.
+  const command = recordAutotuneCommand(project, target.trackIndex, on, opts);
+  if (!command || target.setup.length === 0) return command;
+  return { type: 'batch', label: recordAutotuneLabel(on), commands: [...target.setup, command] };
 }
 
 /** Etiqueta del paso de undo. */

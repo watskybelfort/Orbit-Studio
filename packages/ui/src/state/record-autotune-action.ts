@@ -8,7 +8,15 @@ import { armedInputRoutes, newId, tr } from '@orbit/core';
 import { guessGenre } from '@orbit/claude-bridge';
 import { store } from './app';
 import { currentInputRoutes, patchInputRoute, toggleInputMonitor, useInputMonitorStore } from './input-monitor';
-import { presetForGenre, recordAutotuneCommand, recordAutotuneLabel, recordAutotuneState, type RecordAutotuneState } from './record-autotune';
+import {
+  presetForGenre,
+  recordAutotuneLabel,
+  recordAutotuneState,
+  recordAutotuneTarget,
+  recordAutotuneToggleCommand,
+  type RecordAutotuneState,
+} from './record-autotune';
+import { planVocalSetup } from './vocal';
 import { lastLocalUndo, toast, toastWithUndo } from './toasts';
 
 /** Lo que el menú enseña: el estado del proyecto y si el monitor deja oírse. */
@@ -23,7 +31,10 @@ function primaryRoute() {
 
 export function recordAutotuneView(): RecordAutotuneView {
   const route = primaryRoute();
-  const state = recordAutotuneState(store.project, route ? route.mixerTrack : null);
+  // El canal donde ACABARÍA el Autotune: si la entrada aún entra por el insert
+  // del kick, el de la voz que se prepararía (N-01), no el del bombo.
+  const target = recordAutotuneTarget(store.project, route, planVocalSetup);
+  const state = recordAutotuneState(store.project, target.trackIndex);
   // Se oye por la pista con el interruptor maestro del monitor Y el de la ruta.
   const monitorOff = !(useInputMonitorStore.getState().monitor && (route?.monitor ?? false));
   return { ...state, monitorOff };
@@ -33,15 +44,19 @@ export function recordAutotuneView(): RecordAutotuneView {
 export function toggleRecordAutotune(): void {
   const route = primaryRoute();
   const project = store.project;
-  const state = recordAutotuneState(project, route ? route.mixerTrack : null);
+  const target = recordAutotuneTarget(project, route, planVocalSetup);
+  const state = recordAutotuneState(project, target.trackIndex);
   if (state.blocked) {
     toast({ text: state.blocked, kind: 'warning' });
     return;
   }
   const on = !state.on;
-  const command = recordAutotuneCommand(project, state.trackIndex, on, {
+  // Al encender con la entrada aún en el insert del beat, prepara la voz en
+  // uno libre y pone allí el Autotune, todo en un paso de undo (N-01).
+  const command = recordAutotuneToggleCommand(project, route, on, {
     presetId: presetForGenre(guessGenre(project.tempo)),
     newId,
+    vocalSetup: planVocalSetup,
   });
   if (!command) return;
   const label = recordAutotuneLabel(on);

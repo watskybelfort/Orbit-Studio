@@ -9,6 +9,7 @@ import {
 } from '@orbit/core';
 import { planVocalSetup, VOCAL_TRACK_NAME } from '../src/state/vocal';
 import { resolveRecordTarget } from '../src/state/record-plan';
+import { recordAutotuneState, recordAutotuneTarget, recordAutotuneToggleCommand } from '../src/state/record-autotune';
 import { resolveInputRoutes } from '@orbit/core';
 
 function apply(project: Project, plan: ReturnType<typeof planVocalSetup>): void {
@@ -234,6 +235,44 @@ describe('la voz no comparte insert con el beat (N-01)', () => {
     const plan = planVocalSetup(project);
     apply(project, plan);
     expect(project.playlistTracks[plan.trackId]!.mixerTrack).toBe(7);
+  });
+
+  it('«Grabar con autotune» antes de preparar la voz: voz y Autotune al 6, el insert 1 intacto, un solo undo', () => {
+    const project = newBeat();
+    const kickBefore = JSON.stringify(project.mixer[1]);
+    const [implicit] = resolveInputRoutes(project, { fallback: { mixerTrack: 1, gain: 0.8, monitor: true } });
+    // El menú ya dice dónde va a ir, antes de pulsar.
+    expect(recordAutotuneTarget(project, implicit!, planVocalSetup).trackIndex).toBe(6);
+
+    let n = 0;
+    const command = recordAutotuneToggleCommand(project, implicit!, true, {
+      presetId: 'natural',
+      newId: () => `id-${n++}`,
+      vocalSetup: planVocalSetup,
+    });
+    expect(command?.type).toBe('batch');
+    applyCommand(project, command!);
+
+    expect(JSON.stringify(project.mixer[1])).toBe(kickBefore);
+    expect(recordAutotuneState(project, 6).on).toBe(true);
+    const voz = Object.values(project.playlistTracks).find((t) => t.name === VOCAL_TRACK_NAME)!;
+    expect(voz.mixerTrack).toBe(6);
+    const routes = resolveInputRoutes(project);
+    expect(routes).toHaveLength(1);
+    // La ruta nueva conserva el monitor y la ganancia de la implícita.
+    expect(routes[0]).toMatchObject({ mixerTrack: 6, armed: true, playlistTrackId: voz.id, monitor: true, gain: 0.8 });
+
+    // Ya en su insert: apagar y volver a encender no muda nada más.
+    expect(recordAutotuneTarget(project, routes[0]!, planVocalSetup)).toEqual({ trackIndex: 6, setup: [] });
+    const off = recordAutotuneToggleCommand(project, routes[0]!, false, { presetId: 'natural', newId: () => 'x', vocalSetup: planVocalSetup });
+    expect(off?.type).toBe('moveInputToEffect');
+  });
+
+  it('«Grabar con autotune» con la entrada ya en un insert libre no prepara nada', () => {
+    const project = newBeat();
+    const [implicit] = resolveInputRoutes(project, { fallback: { mixerTrack: 8, gain: 1, monitor: false } });
+    const command = recordAutotuneToggleCommand(project, implicit!, true, { presetId: 'natural', newId: () => 'a', vocalSetup: planVocalSetup });
+    expect(command).toMatchObject({ type: 'setInputEffect', trackIndex: 8 });
   });
 
   it('con autotune en la ENTRADA del canal del micro, la voz se queda con esa cadena', () => {
