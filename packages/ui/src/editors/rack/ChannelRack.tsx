@@ -118,6 +118,7 @@ import { getChannelDrag, isChannelDrag, setChannelDrag } from './channel-drag';
 import { asSingleCommand, createGroupBusCommands, setGroupBusCommands } from './group-bus';
 import { humanizeStepsCommand, randomizeStepsCommand } from './step-tools';
 import { DEFAULT_VELOCITY, defaultKey, isMelodic, STEP, stepIndexOf } from './steps';
+import { instrumentMenuItems, isKeyboardClick } from './instrument-menu';
 import { VelocityGraph } from './VelocityGraph';
 import './rack.css';
 
@@ -670,6 +671,14 @@ export function ChannelRack() {
       { label: tr(`Añadir "${plugin.name}" (plugin JS)`, `Add “${plugin.name}” (JS plugin)`) },
     );
     setAddMenu(null);
+  };
+
+  /** Abre o cierra el menú de «+ Añadir canal» colgado de su botón. */
+  const toggleAddMenu = (el: HTMLElement) => {
+    // El elemento se guarda ANTES del updater: React vacía currentTarget en
+    // cuanto el manejador vuelve.
+    const r = el.getBoundingClientRect();
+    setAddMenu((open) => (open ? null : { x: r.left, y: r.bottom + 4, anchor: el }));
   };
 
   const addChannel = (kind: InstrumentKind) => {
@@ -1346,16 +1355,21 @@ export function ChannelRack() {
         <div className="rack-add">
           <button
             className="rack-add-btn"
+            aria-haspopup="menu"
+            aria-expanded={addMenu !== null}
             onPointerDown={(e) => {
               // Abre en pointerdown y CORTA la propagación: MenuPortal escucha
               // el cierre en la ventana, así que sin esto el mismo clic que
               // abre el menú lo cerraría acto seguido.
+              if (e.button !== 0) return;
               e.stopPropagation();
-              // El elemento se guarda ANTES del updater: React vacía
-              // currentTarget en cuanto el manejador vuelve.
-              const el = e.currentTarget;
-              const r = el.getBoundingClientRect();
-              setAddMenu((open) => (open ? null : { x: r.left, y: r.bottom + 4, anchor: el }));
+              toggleAddMenu(e.currentTarget);
+            }}
+            onClick={(e) => {
+              // Enter/Espacio (y un click() programático) solo llegan aquí: sin
+              // esto el menú no se abría con teclado. El clic de ratón ya lo
+              // atendió el pointerdown.
+              if (isKeyboardClick(e)) toggleAddMenu(e.currentTarget);
             }}
           >
             {tr('+ Añadir canal', '+ Add channel')}
@@ -1378,9 +1392,15 @@ export function ChannelRack() {
               className="rack-add-menu"
               onClose={() => setAddMenu(null)}
             >
-              {INSTRUMENT_KINDS.map((kind) => (
-                <button key={kind} className="menu-item" onClick={() => addChannel(kind)}>
-                  {INSTRUMENT_LABELS[kind]}
+              {instrumentMenuItems(INSTRUMENT_KINDS).map((item) => (
+                <button
+                  key={item.kind}
+                  className="menu-item rack-add-item"
+                  title={item.blurb}
+                  onClick={() => addChannel(item.kind)}
+                >
+                  <span className="rack-add-item-name">{item.label}</span>
+                  {item.blurb && <span className="rack-add-item-blurb">{item.blurb}</span>}
                 </button>
               ))}
               {instrumentPlugins.length > 0 && (

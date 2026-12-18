@@ -759,10 +759,34 @@
 .rack-add-menu {
   display: flex;
   flex-direction: column;
-  min-width: 160px;
+  min-width: 260px;
   max-height: 80vh;
   overflow-y: auto;
   padding: 5px;
+}
+
+/* Cada instrumento con su línea de «para qué sirve» debajo del nombre (C-29).
+   Texto de lectura: la fuente de texto de la app, nunca la mono. */
+.rack-add-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  text-align: left;
+  white-space: normal;
+}
+
+.rack-add-item-name {
+  color: var(--text);
+}
+
+.rack-add-item-blurb {
+  max-width: 300px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-dim);
 }
 
 /* Separador de sección dentro del menú de añadir canal (Plugins JS) */
