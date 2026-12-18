@@ -129,3 +129,17 @@ describe('arrastres de Playlist y Automatización = un gesto del historial (03-H
     });
   }
 });
+
+describe('la perilla a 0 % no pinta un punto suelto (C-24)', () => {
+  it('sin recorrido no hay arco; con un poco, sí', async () => {
+    const { knobArcVisible } = await import('../src/widgets/Knob');
+    expect(knobArcVisible(0)).toBe(false);
+    expect(knobArcVisible(0.0005)).toBe(false);
+    expect(knobArcVisible(0.01)).toBe(true);
+    expect(knobArcVisible(1)).toBe(true);
+  });
+
+  it('el JSX solo pinta el arco si knobArcVisible lo dice', () => {
+    expect(readSource('widgets/Knob.tsx')).toMatch(/\{knobArcVisible\(norm\) && \(\s*<path d=\{arcPath/);
+  });
+});

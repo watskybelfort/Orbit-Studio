@@ -218,7 +218,11 @@ export function Knob({
         className="knob-svg"
       >
         <circle cx={size / 2} cy={size / 2} r={r} className="knob-body" />
-        <path d={arcPath(size / 2, size / 2, r + 2, -135, angle)} className="knob-arc" />
+        {/* A 0 % no hay arco: con longitud cero, el extremo redondeado
+            dejaba un punto suelto (C-24). */}
+        {knobArcVisible(norm) && (
+          <path d={arcPath(size / 2, size / 2, r + 2, -135, angle)} className="knob-arc" />
+        )}
         <line
           x1={size / 2}
           y1={size / 2}
@@ -239,6 +243,15 @@ export function Knob({
       )}
     </div>
   );
+}
+
+/**
+ * ¿Hay arco que pintar? Por debajo de medio grado de recorrido (1/540 del
+ * total) el trazo es un punto: el `stroke-linecap: round` lo convierte en una
+ * bolita suelta en el arranque del dial.
+ */
+export function knobArcVisible(norm: number): boolean {
+  return norm * 270 >= 0.5;
 }
 
 function round3(v: number): number {
