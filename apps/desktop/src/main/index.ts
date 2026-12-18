@@ -66,6 +66,10 @@ import {
   startDiscovery,
   stopDiscovery,
 } from './discovery';
+// Solo lo puro (direcciones de escucha, sin red ni Yjs) se importa al
+// arrancar. El servidor en sí —yjs, y-protocols, lib0 y ws— se carga con
+// `import()` la primera vez que alguien pulsa «Hospedar» (05-H6): antes iba
+// entero en el bundle del main y se parseaba en cada arranque para nada.
 import {
   HOST_ALL,
   HOST_LOCAL,
@@ -74,10 +78,9 @@ import {
   isOpenToNetwork,
   resolveHost,
   sortAddresses,
-  startServer,
   type HostAddress,
-  type ServerHandle,
-} from '@orbit/server';
+} from '../../../server/src/host';
+import type { ServerHandle } from '@orbit/server';
 
 type ThemeId = 'dark' | 'light' | 'acrylic';
 type Settings = Record<string, unknown>;
@@ -1524,6 +1527,7 @@ function registerIpc(): void {
       }
     }
     try {
+      const { startServer } = await import('@orbit/server');
       collabServer = await startServer({
         host: resolvedHost,
         roomsDir: join(app.getPath('userData'), 'collab-rooms'),
