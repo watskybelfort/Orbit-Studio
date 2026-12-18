@@ -49,11 +49,15 @@ function ScopeLoudness() {
         <span className={`scope-lufs-val${overTarget ? ' hot' : ''}`}>{fmtLufs(integrated)}</span>
       </div>
       <div className="scope-lufs-item">
-        <span className="scope-lufs-label">Short-term</span>
+        <span className="scope-lufs-label" title={tr('Loudness de los últimos 3 s (short-term)', 'Loudness over the last 3 s')}>
+          {tr('Corto plazo', 'Short-term')}
+        </span>
         <span className="scope-lufs-val">{fmtLufs(shortTerm)}</span>
       </div>
       <div className="scope-lufs-item">
-        <span className="scope-lufs-label">True peak</span>
+        <span className="scope-lufs-label" title={tr('Pico real entre muestras (true peak)', 'Inter-sample true peak')}>
+          {tr('Pico real', 'True peak')}
+        </span>
         <span className={`scope-lufs-val${clip ? ' clip' : hot ? ' hot' : ''}`}>
           {Number.isFinite(truePeak) ? truePeak.toFixed(1) : '—'}
         </span>

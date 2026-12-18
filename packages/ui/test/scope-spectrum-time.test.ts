@@ -51,3 +51,13 @@ describe('Orbit Scope: FFT por bloque y suavizado por tiempo (auditoría 04-H14)
     expect(src).toMatch(/if \(!moved && scene === shown\) return;/);
   });
 });
+
+describe('Orbit Scope en español (crítico C-14)', () => {
+  it('las etiquetas de loudness van con tr(), no en inglés fijo', () => {
+    const src = readFileSync(new URL('../src/scope/ScopePanel.tsx', import.meta.url), 'utf8');
+    expect(src).toMatch(/tr\('Corto plazo', 'Short-term'\)/);
+    expect(src).toMatch(/tr\('Pico real', 'True peak'\)/);
+    expect(src).not.toMatch(/>Short-term</);
+    expect(src).not.toMatch(/>True peak</);
+  });
+});
