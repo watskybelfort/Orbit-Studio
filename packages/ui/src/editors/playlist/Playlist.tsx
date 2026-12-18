@@ -75,6 +75,10 @@ import { onPeaksReady, requestPeaks, type Peaks } from '../../state/sample-peaks
 import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore } from '../../state/recorder';
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
+import { recordingInView } from '../../state/record-plan';
+import { localizedDefaultName } from '../../i18n/default-names';
+import { registerEditorPaletteProvider, type PaletteCommand } from '../../palette/registry';
+import { playlistPaletteCommands } from './palette-actions';
 import {
   clampHeaderWidth,
   getViewPrefs,
@@ -175,7 +179,9 @@ function quant(beat: number, snap: number | null, round: boolean): number {
 /** Nombre visible de un clip: patrón, sample o parámetro automatizado. */
 function clipLabel(clip: Clip, project: Project): string {
   if (clip.kind === 'pattern') {
-    return (clip.patternId && project.patterns[clip.patternId]?.name) || tr('Patrón', 'Pattern');
+    // El nombre de fábrica («Patrón 1») en el idioma de la interfaz (C-14).
+    const name = clip.patternId ? project.patterns[clip.patternId]?.name : undefined;
+    return name ? localizedDefaultName(name) : tr('Patrón', 'Pattern');
   }
   if (clip.kind === 'audio') {
     return (clip.sampleId && project.samples[clip.sampleId]?.name) || 'Audio';
@@ -582,9 +588,18 @@ export function Playlist() {
     void inputRoutes;
     return recPhase === 'idle' && !playing ? nextTakePlan() : null;
   }, [project, recPhase, playing, idlePos, loopRegion, recMode, recGrid, recCountIn, recSelection, inputRoutes]);
+  /*
+   * La línea roja de «próxima toma» sale con la MISMA regla que el aviso del
+   * transporte (C-30): solo con intención de grabar —algo armado, una pista de
+   * voz, el micro abierto o una toma en marcha—. En un proyecto de beat era
+   * ruido fijo sobre la rejilla. (El punto de armado de cada cabecera sigue
+   * usando `takePlan`: es el control para armar, tiene que verse siempre.)
+   */
+  const recListening = useInputMonitorStore((s) => s.listening);
+  const recInView = recordingInView(project, { listening: recListening, phase: recPhase });
   const takeMark = useMemo(
-    () => nextTakeMarker(takePlan, { playing, idle: recPhase === 'idle' }),
-    [takePlan, playing, recPhase],
+    () => (recInView ? nextTakeMarker(takePlan, { playing, idle: recPhase === 'idle' }) : null),
+    [recInView, takePlan, playing, recPhase],
   );
   // Dónde iba a entrar la toma, para llevar la vista ahí al pulsar Rec (en
   // cuanto arranca, `takeMark` ya es null).
@@ -1723,7 +1738,7 @@ export function Playlist() {
     const cut = useUiStore.getState().positionBeats;
     const commands = sliceClipsAt(project, selectedIds, cut);
     if (commands.length === 0) {
-      notifyBanner(tr('Movés el playhead dentro de un clip seleccionado para dividirlo.', 'Move the playhead inside a selected clip to split it.'));
+      notifyBanner(tr('Mueve el cursor de reproducción dentro de un clip seleccionado para dividirlo.', 'Move the playhead inside a selected clip to split it.'));
       return;
     }
     const count = Math.ceil(commands.length / 2);
@@ -2471,6 +2486,20 @@ export function Playlist() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selectAll, duplicateSelection, deleteSelection, clearSelection, toggleSelectionMuted, nudgeSelection, selection, splitSelectionAtPlayhead]);
 
+  // Acciones de la Playlist en la paleta cuando está delante (C-26): un
+  // proveedor que lee este ref, con la selección y los manejadores de ahora.
+  const paletteRef = useRef<() => PaletteCommand[]>(() => []);
+  paletteRef.current = () =>
+    playlistPaletteCommands(selectedIds.length, {
+      split: splitSelectionAtPlayhead,
+      duplicate: duplicateSelection,
+      toggleMute: toggleSelectionMuted,
+      remove: deleteSelection,
+      selectAll,
+      clearSelection,
+    });
+  useEffect(() => registerEditorPaletteProvider('playlist', () => paletteRef.current()), []);
+
   // ── Toolbar ───────────────────────────────────────────────────────────────
 
   const changeArrangement = (arrangementId: string) => {
@@ -2652,7 +2681,7 @@ export function Playlist() {
             >
               {project.arrangementOrder.map((id) => (
                 <option key={id} value={id}>
-                  {project.arrangements[id]?.name ?? id}
+                  {localizedDefaultName(project.arrangements[id]?.name ?? id)}
                 </option>
               ))}
             </select>
@@ -2688,7 +2717,7 @@ export function Playlist() {
         {activePattern && (
           <span className="pl-chip" title={tr('Patrón que pinta el clic izquierdo', 'Pattern painted by left-click')}>
             <span className="pl-dot" style={{ background: activePattern.color }} />
-            {activePattern.name}
+            {localizedDefaultName(activePattern.name)}
           </span>
         )}
         <button className="pl-add pl-add--track" onClick={addTrack} title={tr('Añadir pista a esta versión del arreglo', 'Add a track to this arrangement version')}>
@@ -3448,7 +3477,9 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
             e.dataTransfer.effectAllowed = 'link';
           }}
         >
-          {track.name}
+          {/* Pintado en el idioma de la interfaz si es de fábrica («Pista 1»,
+              «Voz»); al renombrar se edita el nombre crudo (C-14). */}
+          {localizedDefaultName(track.name)}
         </button>
       )}
       <button
@@ -3525,7 +3556,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           anchor={takeMenu.anchor}
           onClose={() => setTakeMenu(null)}
         >
-          <div className="pl-take-title">{tr(`Tomas de «${track.name}»`, `Takes of “${track.name}”`)}</div>
+          <div className="pl-take-title">{tr(`Tomas de «${localizedDefaultName(track.name)}»`, `Takes of “${localizedDefaultName(track.name)}”`)}</div>
           {takes.map((row) => {
             const sampleRef = row.clip.sampleId ? project.samples[row.clip.sampleId] : undefined;
             const sampleName = sampleRef?.name;
@@ -3598,7 +3629,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           anchor={colorMenu.anchor}
           onClose={() => setColorMenu(null)}
         >
-          <div className="pl-take-title">{tr(`Color de «${track.name}»`, `Color of “${track.name}”`)}</div>
+          <div className="pl-take-title">{tr(`Color de «${localizedDefaultName(track.name)}»`, `Color of “${localizedDefaultName(track.name)}”`)}</div>
           <ColorPicker
             current={track.color}
             onPick={(hex) => setColor(hex)}

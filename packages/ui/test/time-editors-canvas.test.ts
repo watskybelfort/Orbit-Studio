@@ -9,7 +9,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { sourceSecAtSongBeat, projectTempoMap } from '../src/editors/clip-slice';
-import { gainToDbLabel, timeAxisTicks } from '../src/editors/automation/curve-tools';
+import { timeAxisTicks } from '../src/editors/automation/curve-tools';
+import { gainToDbLabel } from '@orbit/core';
 import { readSource } from './read-source';
 
 const MAP = projectTempoMap([], 120); // 0,5 s por beat
@@ -67,9 +68,10 @@ describe('volumen en dB', () => {
     expect(gainToDbLabel(0)).toBe('-∞ dB');
   });
 
-  it('el editor de automatización formatea los volúmenes con gainToDbLabel', () => {
+  it('el editor de automatización deja el formato a formatParamRef de core (que da dB)', () => {
     const src = readSource('editors/automation/AutomationEditor.tsx');
-    expect(src).toContain('if (isVolumeRef(ref)) return gainToDbLabel(paramRefValue(norm, ref, project));');
+    expect(src).toContain('return ref ? formatParamRef(ref, project, norm) : norm.toFixed(2);');
+    expect(src).not.toContain('gainToDbLabel');
   });
 });
 

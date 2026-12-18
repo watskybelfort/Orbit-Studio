@@ -78,7 +78,7 @@ export function RiffDialog({
   return (
     <div className="pr-riff" onPointerDown={(e) => e.stopPropagation()}>
       <div className="pr-riff-head">
-        <span className="pr-riff-title">Riff machine</span>
+        <span className="pr-riff-title">{tr('Máquina de riffs', 'Riff machine')}</span>
         <button className="tbtn" onClick={onClose} title={tr('Cerrar (Alt+G)', 'Close (Alt+G)')}>
           ✕
         </button>

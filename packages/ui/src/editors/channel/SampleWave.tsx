@@ -17,6 +17,7 @@ import { tr, type SampleRef } from '@orbit/core';
 import { PEAK_COLS as COLS, peaksOf, type Peaks } from '../../state/sample-peaks';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
+import { fitCanvas } from '../canvas/canvas-paint';
 
 export interface SampleWaveProps {
   sample: SampleRef;
@@ -79,19 +80,18 @@ export function SampleWave({
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
-    const dpr = window.devicePixelRatio || 1;
+    // dpr de la ventana DUEÑA (el editor puede ir desacoplado en otra pantalla).
+    const dpr = (canvas.ownerDocument.defaultView ?? window).devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
     if (w === 0 || h === 0) return;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Búfer redondeado y escala EXACTA de ese búfer: con 125/150 % el dpr a
+    // secas no casa con el búfer y la onda salía estirada una fracción de
+    // píxel (auditoría 00-H1). `fitCanvas` solo realoja si el tamaño cambia.
+    const size = fitCanvas(canvas, w, h, dpr);
+    ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0);
     const css = getComputedStyle(canvas);
     const col = (name: string) => css.getPropertyValue(name).trim();
     ctx.clearRect(0, 0, w, h);

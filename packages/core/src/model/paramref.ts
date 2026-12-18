@@ -14,6 +14,7 @@ import type { Command } from '../commands';
 import { tr } from '../i18n';
 import { EFFECT_LABELS, EFFECT_PARAMS, INSTRUMENT_PARAMS, denormalizeParam, findParamSpec, normalizeParam, type ParamSpec } from './params';
 import type { ParamRef, Project } from './types';
+import { gainToDb } from './notes';
 
 
 /** Rango del tempo cuando se automatiza (BPM). */
@@ -39,6 +40,39 @@ function isEqParam(param: string): boolean {
 }
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+/**
+ * Ganancia lineal como texto en dB: «0.0 dB», «-6.0 dB», «+6.0 dB», «-∞ dB».
+ * Es la forma que ya usaba el editor de automatización (`curve-tools.ts`), ahora
+ * en core para que el volumen se lea igual en todas partes (crítico C-16: el
+ * volumen del master salía como ganancia 0.00–2.00).
+ */
+export function gainToDbLabel(gain: number): string {
+  if (!(gain > 1e-5)) return '-∞ dB';
+  const db = gainToDb(gain); // la de `notes.ts`; por encima de 1e-5 no toca su suelo
+  const r = Math.abs(db) < 0.05 ? 0 : db;
+  return `${r > 0 ? '+' : ''}${r.toFixed(1)} dB`;
+}
+
+/**
+ * Nombre legible de los parámetros fijos de mezcla y transporte (los que no
+ * tienen spec con `label`). Antes se pintaba la clave cruda: «Master · volume»
+ * con la interfaz en español (crítico C-14).
+ */
+export function mixParamLabel(param: string): string {
+  switch (param) {
+    case 'volume': return tr('Volumen', 'Volume');
+    case 'pan': return tr('Panorama', 'Pan');
+    case 'stereoWidth': return tr('Anchura estéreo', 'Stereo width');
+    case 'eqLow': return tr('EQ graves', 'EQ low');
+    case 'eqMid': return tr('EQ medios', 'EQ mid');
+    case 'eqHigh': return tr('EQ agudos', 'EQ high');
+    case 'tempo': return 'Tempo';
+    case 'swing': return 'Swing';
+    case 'bend': return tr('rueda de tono', 'pitch wheel');
+    default: return param;
+  }
+}
 
 /**
  * Clave estable de un destino: dos ParamRef equivalentes dan la misma cadena.
@@ -120,11 +154,11 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
     case 'channelMix': {
       const ch = project.channels[ref.channelId];
       if (ref.param === 'bend') return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${tr('rueda de tono', 'pitch wheel')}`;
-      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${ref.param} (${tr('mezcla', 'mix')})`;
+      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${mixParamLabel(ref.param)} (${tr('mezcla', 'mix')})`;
     }
     case 'mixer': {
       const t = project.mixer[ref.trackIndex];
-      return `${t?.name ?? `Mixer ${ref.trackIndex}`} · ${ref.param}`;
+      return `${t?.name ?? `Mixer ${ref.trackIndex}`} · ${mixParamLabel(ref.param)}`;
     }
     case 'effect': {
       const t = project.mixer[ref.trackIndex];
@@ -141,7 +175,7 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
       return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${fx} · ${spec?.label ?? ref.param}`;
     }
     case 'transport':
-      return `${tr('Transporte', 'Transport')} · ${ref.param}`;
+      return `${tr('Transporte', 'Transport')} · ${mixParamLabel(ref.param)}`;
   }
 }
 
@@ -251,7 +285,10 @@ export function formatParamRef(ref: ParamRef, project: Project, norm: number): s
       return `${real >= 0 ? '+' : ''}${real.toFixed(2)} st`;
     }
     if (ref.kind === 'mixer' || ref.kind === 'channelMix') {
-      return ref.param === 'pan' ? formatPanValue(real) : real.toFixed(2);
+      if (ref.param === 'pan') return formatPanValue(real);
+      if (ref.param === 'volume') return gainToDbLabel(real);
+      if (ref.param === 'stereoWidth') return `${Math.round(real * 100)} %`;
+      return real.toFixed(2);
     }
     return real.toFixed(2);
   }

@@ -100,10 +100,17 @@ describe('H11: modificadores exactos y catálogo', () => {
     expect(src('editors/pianoroll/PianoRoll.tsx')).toMatch(/e\.ctrlKey[^\n]*e\.code === 'KeyQ'/);
   });
 
-  it('el catálogo enseña las flechas del Piano Roll (Mayús = octava)', () => {
+  it('el catálogo enseña las flechas del Piano Roll tal como las implementa el editor', () => {
     const catalog = src('shell/shortcuts-catalog.ts');
     expect(catalog).toContain("keys: 'Shift+↑ · Shift+↓'");
-    expect(catalog).toContain("keys: '← · →'");
+    expect(catalog).toMatch(/keys: '← · →', what: tr\('[^']*con Mayús, un cuarto/);
+    expect(catalog).toMatch(/keys: '↑ · ↓', what: tr\('[^']*en carriles de batería, a la pieza de al lado/);
+    // Y el editor hace eso: Mayús divide el paso entre 4 en horizontal y es
+    // la octava en vertical; en carriles, ↑ ↓ cambian de fila.
+    const roll = src('editors/pianoroll/PianoRoll.tsx');
+    expect(roll).toContain('(snapStep ?? 0.25) / (fine ? 4 : 1)');
+    expect(roll).toContain('let semis = fine ? 12 * sign : sign;');
+    expect(roll).toMatch(/if \(drumView\) \{[\s\S]{0,120}pieza de al lado/);
   });
 });
 

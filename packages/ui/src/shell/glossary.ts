@@ -12,8 +12,10 @@
  *   un término de la lista de traducir. Así el glosario no se degrada en la
  *   siguiente ronda.
  *
- * La regla de nombres de las VENTANAS (Playlist, Channel Rack, Piano Roll,
- * Mixer y Browser se llaman como en FL) vive en `window-catalog.ts`.
+ * La regla de nombres de las VENTANAS (Playlist, Channel Rack, Piano Roll y
+ * Mixer se llaman como en FL) vive en `window-catalog.ts`. El Browser no: es
+ * un panel, y en español salía como un texto sin traducir (C-14 del crítico);
+ * ahora es el «Navegador», con «browser» en sus alias.
  */
 
 /**
@@ -32,7 +34,6 @@ export const KEPT_TERMS: readonly string[] = [
   'Channel Rack',
   'Piano Roll',
   'Mixer',
-  'Browser',
 ];
 
 /**

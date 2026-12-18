@@ -1,5 +1,7 @@
 /**
- * Ajustes → Actualizaciones: el interruptor del aviso de versión nueva.
+ * Ajustes → Acerca de: el interruptor del aviso de versión nueva y la carpeta
+ * de registros del main (para mandar un fallo sin buscarla a mano).
+ *
  *
  * Orbit no tiene autoUpdater — se instala por NSIS y ahí se acaba. Esto solo
  * mira si hay una release más nueva publicada y, si la hay, enseña un cartel
@@ -15,6 +17,16 @@ import { setUpdateCheckEnabled, UPDATE_CHECK_ENABLED_KEY } from '../state/update
 
 export function UpdateSection() {
   const [enabled, setEnabled] = useState(true);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const canOpenLogs = typeof window.orbit?.app.openLogs === 'function';
+
+  const openLogs = () => {
+    setLogsError(null);
+    void window.orbit?.app
+      .openLogs?.()
+      .then((error) => setLogsError(error ? error : null))
+      .catch((err: unknown) => setLogsError(err instanceof Error ? err.message : String(err)));
+  };
 
   useEffect(() => {
     void (async () => {
@@ -41,6 +53,18 @@ export function UpdateSection() {
           {enabled
             ? tr('Se mira una vez al día; sin descargar ni reiniciar nada', 'Checked once a day; nothing is downloaded or restarted')
             : tr('No se comprueba nada', 'Nothing is checked')}
+        </span>
+      </div>
+      <h3 className="set-heading">{tr('Registros', 'Logs')}</h3>
+      <div className="set-row" data-keywords="registros logs carpeta folder diagnostico errores soporte">
+        <span className="set-label">{tr('Registros de la app', 'App logs')}</span>
+        <button className="tbtn" disabled={!canOpenLogs} onClick={openLogs}>
+          {tr('Abrir carpeta de registros', 'Open logs folder')}
+        </button>
+        <span className="set-value" role={logsError ? 'alert' : undefined}>
+          {logsError
+            ? tr(`No se pudo abrir: ${logsError}`, `Couldn’t open it: ${logsError}`)
+            : tr('Lo que anota Orbit al fallar algo: adjúntalo si reportas un error', 'What Orbit writes down when something fails: attach it when you report a bug')}
         </span>
       </div>
     </>

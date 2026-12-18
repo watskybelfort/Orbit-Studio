@@ -40,7 +40,6 @@ import {
   formatParamRef,
   newId,
   paramRefNorm,
-  paramRefValue,
   paramValueNorm,
   tr,
   type AutomationPoint,
@@ -52,7 +51,7 @@ import {
 import { store } from '../../state/app';
 import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { simplifyCurve, type CurveSample } from '../../state/simplify';
-import { gainToDbLabel, lineBetween, quantizeValue, replaceRange, strokeToPoints, timeAxisTicks } from './curve-tools';
+import { lineBetween, quantizeValue, replaceRange, strokeToPoints, timeAxisTicks } from './curve-tools';
 import { fitCanvas, identityOf, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
@@ -99,13 +98,10 @@ function isVolumeRef(ref: ParamRef | undefined): boolean {
 
 /**
  * Texto del valor bajo el cursor (sin destino aún, se muestra 0..1 crudo). Los
- * volúmenes van en dB: el modelo los guarda como ganancia lineal 0..2 y el
- * editor enseñaba «0.00 … 2.00», que no es como se piensa una mezcla.
+ * volúmenes salen en dB: `formatParamRef` de core ya los da así (C-16).
  */
 function formatValue(ref: ParamRef | undefined, project: Project, norm: number): string {
-  if (!ref) return norm.toFixed(2);
-  if (isVolumeRef(ref)) return gainToDbLabel(paramRefValue(norm, ref, project));
-  return formatParamRef(ref, project, norm);
+  return ref ? formatParamRef(ref, project, norm) : norm.toFixed(2);
 }
 
 // ── Componente raíz ──────────────────────────────────────────────────────────

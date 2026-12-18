@@ -6,6 +6,7 @@
 
 import { AUTOTUNE_SCALES, type EffectKind, type InstrumentKind } from './types';
 import { KEY_ROOT_NAMES } from './notes';
+import { tr } from '../i18n';
 
 export interface ParamSpec {
   /** Clave en `params`. */
@@ -381,7 +382,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   autofilter: 'Orbit Filter',
   gate: 'Orbit Gate',
   stereo: 'Orbit Stereo',
-  analyzer: 'Orbit Scope',
+  analyzer: tr('Orbit Analizador', 'Orbit Scope'),
   autotune: 'Orbit Autotune',
   plugin: 'Plugin JS',
 };

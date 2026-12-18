@@ -642,6 +642,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private meterPeaksOut = new Float32Array(0);
   private meterRmsOut = new Float32Array(0);
   private masterSumSq: [number, number] = [0, 0];
+  /**
+   * Pico del master POR LADO (L, R), con el mismo decaimiento visual que
+   * `peaks`: `peaks[0]` es el mayor de los dos y no deja pintar un medidor
+   * estéreo. Lo emite `meterFrame` en `masterPeaks`.
+   */
+  private masterPeak = new Float64Array(2);
+  /** El array que reutiliza `meterFrame(cpu, true)` para `masterPeaks`. */
+  private masterPeaksOut = new Float32Array(2);
   private meterSamples = 0;
   /** Orbit Scope: anillo con los últimos samples de la pista tapeada (mono). */
   private scopeEnabled = false;
@@ -826,9 +834,15 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         break;
       }
+      // El fader, el pan y el mute llegan por el camino rápido (sin
+      // recompilar) y, como las perillas de abajo, se aplican también al
+      // proyecto EN COLA de la vista Live: si no, al entrar un cambio de
+      // patrón encolado el fader volvía a su valor de antes, y nadie lo
+      // corregía porque la UI ya no manda snapshot por un fader.
       case 'channelMix': {
-        const ch = this.project?.channels[msg.channelIndex];
-        if (ch) {
+        for (const p of this.liveAndQueued()) {
+          const ch = p.channels[msg.channelIndex];
+          if (!ch) continue;
           ch.volume = msg.volume;
           ch.pan = msg.pan;
           ch.audible = msg.audible;
@@ -836,13 +850,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
         break;
       }
       case 'mixerParam': {
-        const t = this.project?.mixer[msg.trackIndex];
-        if (t) t[msg.key] = msg.value;
+        for (const p of this.liveAndQueued()) {
+          const t = p.mixer[msg.trackIndex];
+          if (t) t[msg.key] = msg.value;
+        }
         break;
       }
       case 'mixerAudible': {
-        const p = this.project;
-        if (p) {
+        for (const p of this.liveAndQueued()) {
           for (let i = 0; i < p.mixer.length && i < msg.audible.length; i++) {
             p.mixer[i]!.audible = msg.audible[i]!;
           }
@@ -2607,6 +2622,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
     return true;
   }
 
+  /** El proyecto que suena y el que espera en cola (vista Live), los que haya. */
+  private liveAndQueued(): CompiledProject[] {
+    const out: CompiledProject[] = [];
+    if (this.project) out.push(this.project);
+    if (this.pendingProject && this.pendingProject !== this.project) out.push(this.pendingProject);
+    return out;
+  }
+
   // ── Automatización ────────────────────────────────────────────────────────
 
   private applyAutomation(): void {
@@ -3931,12 +3954,21 @@ export class KernelCore {  private project: CompiledProject | null = null;
 
       if (t === 0) {
         // Master → salida
+        const mp = this.masterPeak;
+        let pkL = mp[0]! * 0.85; // decay visual, el mismo que `peaks`
+        let pkR = mp[1]! * 0.85;
         for (let i = 0; i < n; i++) {
           outL[i] = bl[i]!;
           outR[i] = br[i]!;
           this.masterSumSq[0] += bl[i]! * bl[i]!;
           this.masterSumSq[1] += br[i]! * br[i]!;
+          const a = Math.abs(bl[i]!);
+          const b = Math.abs(br[i]!);
+          if (a > pkL) pkL = a;
+          if (b > pkR) pkR = b;
         }
+        mp[0] = pkL;
+        mp[1] = pkR;
         this.meterSamples += n;
       } else if (track.routeTo !== null) {
         // La pista destino puede no existir (un `routeTo` corrupto, un archivo
@@ -4221,6 +4253,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const nt = this.trackSumSq.length;
     let rms: Float32Array;
     let peaks: Float32Array;
+    const masterPeaks = reuse ? this.masterPeaksOut : new Float32Array(2);
+    masterPeaks[0] = this.masterPeak[0]!;
+    masterPeaks[1] = this.masterPeak[1]!;
     if (reuse) {
       if (this.meterRmsOut.length !== nt) this.meterRmsOut = new Float32Array(nt);
       if (this.meterPeaksOut.length !== this.peaks.length) this.meterPeaksOut = new Float32Array(this.peaks.length);
@@ -4239,6 +4274,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         Math.sqrt(this.masterSumSq[0] / ms),
         Math.sqrt(this.masterSumSq[1] / ms),
       ],
+      masterPeaks,
       positionBeats: this.posBeats,
       playing: this.playing,
       cpu,

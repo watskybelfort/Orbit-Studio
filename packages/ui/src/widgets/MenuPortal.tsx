@@ -33,8 +33,14 @@ import { createPortal } from 'react-dom';
 import { clampToView } from './floating-place';
 import { nextMenuIndex } from './menu-keys';
 
-/** Los menús van por encima de todo lo demás de la app. */
+/**
+ * Los menús van por encima de todo lo demás de la app. El escalón es el token
+ * `--z-portal` de theme/tokens.css (la escala de apilado, H17); el número se
+ * queda exportado para quien tenga que ponerse justo debajo (FloatingPanel) y
+ * un test comprueba que los dos coinciden.
+ */
 export const MENU_Z = 4000;
+export const MENU_Z_VAR = 'var(--z-portal)';
 
 export interface MenuPortalProps {
   /**
@@ -147,7 +153,7 @@ export function MenuPortal({
         position: 'fixed',
         left: pos.x,
         top: pos.y,
-        zIndex: MENU_Z,
+        zIndex: MENU_Z_VAR,
         // Hasta medirlo se pinta invisible: si no, se ve saltar de sitio.
         visibility: measured ? 'visible' : 'hidden',
       }}

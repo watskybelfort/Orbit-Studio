@@ -292,10 +292,16 @@ export default [
   // grain. Por eso va aparte, con esa función como entrada. `stretchTransients`
   // aloca (devuelve el mapa de ataques) y se queda fuera A PROPÓSITO: se llama al
   // cargar el sample (`loadSample`), nunca dentro de `process()`.
+  //
+  // La v3.22 añadió a este archivo dos clases que el kernel llama en cada bloque
+  // (auditoría 17-12-2026, 00-H10): `GrainChain.anchor`/`link` encadenan los
+  // grains y `SourceReader.read` lee la fuente con sinc muestra a muestra. Hoy no
+  // alocan; entran como entradas para que siga siendo así. `GrainChain.load` se
+  // queda fuera: carga el tramo entre bloques, no por muestra.
   {
     files: ['packages/engine/src/render/stretch.ts'],
     rules: {
-      'orbit/no-audio-thread-alloc': ['error', { entries: ['wsolaAlign'] }],
+      'orbit/no-audio-thread-alloc': ['error', { entries: ['wsolaAlign', 'anchor', 'link', 'read'] }],
     },
   },
 

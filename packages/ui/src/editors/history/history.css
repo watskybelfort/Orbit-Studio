@@ -6,7 +6,7 @@
   flex-direction: column;
   height: 100%;
   user-select: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
 }
 
@@ -24,13 +24,13 @@
 }
 
 .hist-pending {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
 .hist-hint {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -38,7 +38,7 @@
   margin: 0;
   padding: 14px;
   max-width: 460px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   color: var(--text-dim);
 }
@@ -65,7 +65,7 @@
   border-radius: 6px;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -131,7 +131,7 @@
 
 .hist-who {
   flex: none;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
 }
 
@@ -151,7 +151,7 @@
   flex: none;
   min-width: 38px;
   text-align: right;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -174,7 +174,7 @@
 }
 
 .ver-title {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text);
 }
@@ -184,7 +184,7 @@
   min-width: 0;
   padding: 2px 6px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -194,7 +194,7 @@
 .ver-btn {
   padding: 2px 8px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -214,12 +214,12 @@
 
 .ver-btn.small {
   padding: 1px 6px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }
 
 .ver-empty {
   margin: 4px 0;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -239,7 +239,7 @@
   gap: 6px;
   padding: 2px 4px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   text-align: left;
   color: var(--text);
   background: transparent;
@@ -265,7 +265,7 @@
 }
 
 .ver-when {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -280,14 +280,14 @@
 }
 
 .ver-diff-sum {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text);
   margin-bottom: 3px;
 }
 
 .ver-diff-line {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   line-height: 1.5;
 }
@@ -308,7 +308,7 @@
 }
 
 .ver-compare-label {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-dim);
 }
@@ -317,7 +317,7 @@
   flex: 1 1 120px;
   min-width: 90px;
   max-width: 200px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 2px 4px;
   color: var(--text);
   background: var(--surface-1);
@@ -337,7 +337,7 @@
 }
 
 .ver-diff-hint {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--warn);
   line-height: 1.5;
   margin-bottom: 3px;

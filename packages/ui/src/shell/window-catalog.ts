@@ -220,8 +220,11 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
   },
   scope: {
     id: 'scope',
-    name: 'Orbit Scope',
-    aliases: ['osciloscopio', 'analizador', 'espectro', 'senal', 'oscilloscope', 'analyzer', 'spectrum', 'signal'],
+    // C-14 del crítico: en español salía «Orbit Scope». Mismo `tr` que el
+    // efecto analizador de core, para que efecto y ventana se llamen igual en
+    // los dos idiomas. El nombre inglés sigue en los alias.
+    name: tr('Orbit Analizador', 'Orbit Scope'),
+    aliases: ['osciloscopio', 'analizador', 'espectro', 'senal', 'scope', 'orbit scope', 'oscilloscope', 'analyzer', 'spectrum', 'signal'],
     purpose: tr('Mira la señal de una pista', 'Watch a track’s signal'),
     group: 'mezcla',
     Icon: IconWave,
@@ -276,8 +279,11 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
  */
 export const PANEL_NAMES = {
   browser: {
-    name: 'Browser',
-    aliases: ['sonidos', 'biblioteca', 'libreria', 'samples', 'packs', 'sounds', 'library'],
+    // C-14: «Browser» salía en inglés en la interfaz en español. «Navegador»
+    // (masculino: encaja en «Mostrar el …» de la barra, el menú y la paleta);
+    // «browser» queda de alias para quien venga de FL.
+    name: tr('Navegador', 'Browser'),
+    aliases: ['sonidos', 'biblioteca', 'libreria', 'samples', 'packs', 'browser', 'sounds', 'library'],
     purpose: tr('La biblioteca de sonidos, packs y tus carpetas', 'The library of sounds, packs and your folders'),
   },
   claude: {

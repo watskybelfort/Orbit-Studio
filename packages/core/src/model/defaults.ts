@@ -142,7 +142,9 @@ export function createPlaylistTrack(
   return {
     id: newId(),
     arrangementId,
-    name: name ?? `Pista ${order + 1}`,
+    // En el idioma de la interfaz; la UI reconoce los dos al pintarlo
+    // (`ui/src/i18n/default-names.ts`), así que un proyecto viejo sigue igual.
+    name: name ?? tr(`Pista ${order + 1}`, `Track ${order + 1}`),
     color: pickColor(order),
     height: 56,
     muted: false,

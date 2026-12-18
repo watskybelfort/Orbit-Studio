@@ -83,7 +83,7 @@ export const START_CHOICES: readonly StartChoice[] = [
   {
     id: 'nuevo-beat',
     title: tr('Nuevo beat', 'New beat'),
-    text: tr('Un proyecto vacío con el Channel Rack y el Piano Roll para programar desde cero.', 'An empty project with the Channel Rack and Piano Roll to program from scratch.'),
+    text: tr('Un proyecto nuevo con un kit básico ya en el Channel Rack —kick, clap, hats y 808— y el Piano Roll para programar.', 'A new project with a basic kit already in the Channel Rack —kick, clap, hats and 808— and the Piano Roll to program.'),
   },
   {
     id: 'plantilla',

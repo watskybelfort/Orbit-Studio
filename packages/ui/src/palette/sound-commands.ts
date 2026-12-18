@@ -5,7 +5,7 @@
  */
 
 import { tr } from '@orbit/core';
-import { CATEGORY_LABELS, loadManifest, type SoundEntry } from '@orbit/sound-library';
+import { categoryLabel, loadManifest, type SoundEntry } from '@orbit/sound-library';
 import { isLoopEntry } from '../browser/filters';
 import { addSamplerChannel, placeInPlaylist, runSoundLoadAction } from '../browser/sound-actions';
 import { windowName } from '../shell/window-catalog';
@@ -69,7 +69,7 @@ export function soundCommands(): PaletteCommand[] {
   return soundPaletteCommands(entries, {
     rackName: windowName('channelRack'),
     playlistName: windowName('playlist'),
-    categoryLabel: (category) => CATEGORY_LABELS[category] ?? category,
+    categoryLabel,
     isLoop: isLoopEntry,
     load: (entry) => void loadSound(entry),
   });

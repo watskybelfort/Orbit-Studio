@@ -48,7 +48,7 @@
 }
 
 .claude-hint code {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text);
 }
@@ -101,7 +101,7 @@
 }
 
 .claude-entry-tool {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text);
 }

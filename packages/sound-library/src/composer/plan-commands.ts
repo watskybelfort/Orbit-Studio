@@ -14,6 +14,7 @@
 
 import {
   SCALES,
+  busTracks,
   createChannel,
   createKeymapZone,
   detectionMayReplaceKey,
@@ -210,16 +211,41 @@ function channelFor(part: PlanPart, index: number, mixerOf: MixerOf = () => unde
   return channel;
 }
 
-/** Inserts del mixer sin usar: ni canal enrutado, ni efectos, ni nombre propio. */
+/**
+ * ¿La pista `i` del Mixer está sin usar? El MISMO criterio que `isInsertFree`
+ * del Mixer (`ui/src/editors/mixer/auto-route.ts`): sound-library no puede
+ * importar ui (grafo de paquetes), así que la regla está escrita dos veces y
+ * `ui/test/mixer-free-insert-sync.test.ts` comprueba que las dos dicen lo
+ * mismo en los mismos casos.
+ *
+ * Antes el compositor solo miraba canales, efectos de inserts y nombre: un
+ * beat podía caer en una pista que recibía un carril de audio de la Playlist
+ * (la voz), un envío u otra pista, o que era el bus de una carpeta, y le
+ * cambiaba el nombre y le sumaba sus canales.
+ */
+export function isMixerTrackFree(project: Project, i: number): boolean {
+  const track = project.mixer[i];
+  if (i <= 0 || !track) return false;
+  // Tocada a mano: nombre propio, efectos (inserts o entrada), envíos o una
+  // salida que no es el master.
+  if (!isDefaultMixerTrackName(track.name)) return false;
+  if (track.slots.some((s) => s !== null) || (track.inputSlots ?? []).some((s) => s !== null)) return false;
+  if (track.sends.length > 0 || (track.routeTo ?? 0) !== 0) return false;
+  // Le llega algo: un canal, un carril de la Playlist (de cualquier arreglo),
+  // otra pista o un envío, o es el bus de una carpeta.
+  for (const id of project.channelOrder) if (project.channels[id]?.mixerTrack === i) return false;
+  for (const pt of Object.values(project.playlistTracks)) if ((pt?.mixerTrack ?? 0) === i) return false;
+  for (const [j, t] of project.mixer.entries()) {
+    if (j !== i && (t.routeTo === i || t.sends.some((s) => s.target === i))) return false;
+  }
+  if (busTracks(project).has(i)) return false;
+  return true;
+}
+
+/** Inserts del mixer sin usar, en orden (ver `isMixerTrackFree`). */
 function freeMixerTracks(project: Project): number[] {
-  const used = new Set(Object.values(project.channels).map((c) => c.mixerTrack));
   const free: number[] = [];
-  project.mixer.forEach((t, i) => {
-    if (i === 0 || used.has(i)) return;
-    if (t.slots.some((s) => s !== null)) return;
-    if (!isDefaultMixerTrackName(t.name)) return;
-    free.push(i);
-  });
+  for (let i = 1; i < project.mixer.length; i++) if (isMixerTrackFree(project, i)) free.push(i);
   return free;
 }
 

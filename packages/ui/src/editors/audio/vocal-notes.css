@@ -84,7 +84,7 @@ html[data-theme='acrylic'] .vt-view {
   gap: 10px;
   flex-wrap: wrap;
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   border-top: 1px solid var(--border);
 }
@@ -96,5 +96,5 @@ html[data-theme='acrylic'] .vt-view {
 
 .vt-legend {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }

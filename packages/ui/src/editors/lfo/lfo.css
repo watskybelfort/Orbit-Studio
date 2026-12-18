@@ -6,7 +6,7 @@
   flex-direction: column;
   height: 100%;
   user-select: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
 }
 
@@ -25,7 +25,7 @@
 
 .lfo-hint {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -33,7 +33,7 @@
   margin: 0;
   padding: 16px;
   max-width: 520px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   color: var(--text-dim);
 }
@@ -89,14 +89,14 @@
 }
 
 .lfo-name {
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .lfo-range {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -120,7 +120,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   flex: none;
 }
@@ -131,7 +131,7 @@
   border: 1px solid var(--border);
   border-radius: 5px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 3px 5px;
   outline: none;
 }
@@ -146,7 +146,7 @@
   border-radius: 5px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1;
   cursor: pointer;
 }

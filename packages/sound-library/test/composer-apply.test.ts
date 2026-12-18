@@ -150,3 +150,18 @@ describe('sidechain del bajo al bombo', () => {
   });
 });
 
+
+describe('el beat no se monta en pistas del Mixer que ya reciben algo', () => {
+  it('salta la pista de la voz (carril de la Playlist), un bus de carpeta y la que recibe envíos', () => {
+    const project = createEmptyProject('t');
+    Object.values(project.playlistTracks)[0]!.mixerTrack = 1; // la voz grabada
+    project.channelGroups['g'] = { id: 'g', name: 'Batería', color: 'x', collapsed: false, busTrack: 2 };
+    project.channelGroupOrder.push('g');
+    project.mixer[9]!.sends = [{ target: 3, level: 0.5 }];
+    const plan = composeBeat({ genre: 'trap', seed: 1, shape: 'loop', loopBars: 2 });
+    const { applied } = planToCommands(project, plan);
+    const used = applied.parts.map((p) => p.mixerTrack);
+    for (const busy of [1, 2, 3]) expect(used).not.toContain(busy);
+    expect(used[0]).toBe(4);
+  });
+});

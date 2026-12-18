@@ -365,6 +365,15 @@ class WtOsc implements PrismaOsc {
     let sz1 = sz0;
     let mk0 = sz0 - 1;
     let mk1 = mk0;
+    // Las cuatro tablas (forma `lo` y `lo + 1` en los dos mips) solo cambian
+    // cuando cambia la forma o los mips: se buscan en `TABLES` entonces y no
+    // en cada muestra. Son los mismos arrays: bit a bit igual. `curLo = -1`
+    // obliga a buscarlas (al empezar y cada vez que se mueven los mips).
+    let curLo = -1;
+    let ta = TABLES[0]!;
+    let tb = ta;
+    let tc = ta;
+    let td = ta;
     for (let j = 0; j < n; j++) {
       const dt = L_DT[j]! * ratio;
       const wave = L_WAVE[j]!;
@@ -373,6 +382,7 @@ class WtOsc implements PrismaOsc {
       phase -= Math.floor(phase);
       if (dt !== lastDt) {
         lastDt = dt;
+        curLo = -1;
         const x = mipPos(dt);
         if (x <= 0) {
           m0 = 0;
@@ -404,17 +414,23 @@ class WtOsc implements PrismaOsc {
       const lo0 = w | 0;
       const lo = lo0 >= SHAPES - 1 ? SHAPES - 1 : lo0;
       const f = lo0 >= SHAPES - 1 ? 0 : w - lo0;
+      if (lo !== curLo) {
+        curLo = lo;
+        ta = TABLES[lo * MIPS + m0]!;
+        tb = TABLES[lo * MIPS + m1]!;
+        // Con `lo` en la última forma `f` es 0 y la segunda pareja no se lee.
+        if (lo < SHAPES - 1) {
+          tc = TABLES[(lo + 1) * MIPS + m0]!;
+          td = TABLES[(lo + 1) * MIPS + m1]!;
+        }
+      }
       // Forma `lo` en los dos mips, fundidos.
-      const ta = TABLES[lo * MIPS + m0]!;
-      const tb = TABLES[lo * MIPS + m1]!;
       const a0 = ta[ia0]!;
       const b0 = tb[ib0]!;
       const va = a0 + (ta[ia1]! - a0) * xfa;
       const vb = b0 + (tb[ib1]! - b0) * xfb;
       let s = va + (vb - va) * mt;
       if (f !== 0) {
-        const tc = TABLES[(lo + 1) * MIPS + m0]!;
-        const td = TABLES[(lo + 1) * MIPS + m1]!;
         const c0 = tc[ia0]!;
         const d0 = td[ib0]!;
         const vc = c0 + (tc[ia1]! - c0) * xfa;

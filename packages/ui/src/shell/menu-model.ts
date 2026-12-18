@@ -253,7 +253,13 @@ export interface MenuActions {
   removePattern(): void;
   // Grabar
   toggleRecording(): void;
-  /** «Preparar y grabar voz…»: pista Voz, micro, modo Canción y la toma. */
+  /**
+   * «Preparar y grabar voz…»: abre el panel de preparación (entrada, nivel,
+   * pista y latencia) y se graba con su botón (C-06 del crítico: antes grababa
+   * en el acto).
+   */
+  prepareVoice(): void;
+  /** «Grabar voz ahora»: pista Voz, micro, modo Canción y la toma, sin preguntar. */
   recordVoice(): void;
   setCountIn(bars: number): void;
   /** Abre el panel «Escucharme en vivo». */
@@ -552,8 +558,20 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       // abajo, «Preparar la pista de voz»— y la paleta tenía una tercera.
       // Preparar sin grabar es la mitad de esto: «Grabar (entrada armada)»
       // sigue debajo para las tomas siguientes.
+      // C-06 del crítico: «Preparar» tiene que preparar. Abre el panel con la
+      // entrada, el nivel, la pista y la latencia; la toma sale de su botón.
+      // Quien quiera grabar ya tiene «Grabar voz ahora» justo debajo.
       label: tr('Preparar y grabar voz…', 'Set up and record vocals…'),
       icon: IconMic,
+      title: tr(
+        'Abre la preparación: entrada, nivel del micro, pista «Voz» y latencia. Se graba con su botón',
+        'Opens the setup: input, mic level, “Voz” track and latency. Record with its button',
+      ),
+      disabled: busy || rec.phase !== 'idle',
+      action: act.prepareVoice,
+    },
+    {
+      label: tr('Grabar voz ahora', 'Record vocals now'),
       title: tr(
         'Crea o reutiliza la pista «Voz», le enlaza el micro, pasa a modo Canción y empieza la toma (con la cuenta atrás)',
         'Creates or reuses the “Voz” track, links the mic, switches to Song mode and starts the take (with count-in)',

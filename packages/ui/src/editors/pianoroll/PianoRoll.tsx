@@ -61,8 +61,12 @@ import {
 } from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
+import { pianoRollPaletteCommands } from './palette-actions';
+import { registerEditorPaletteProvider } from '../../palette/registry';
+import type { PaletteCommand } from '../../palette/registry';
 import { clampRowDelta, drumLanes, fitPatternZoom, keyByRows, pianoRows, rowIndex } from './drum-lanes';
 import { channelFamily } from '../rack/filters';
+import { localizedDefaultName } from '../../i18n/default-names';
 import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { wheelIntent, zoomAnchored } from '../canvas/wheel';
@@ -1769,7 +1773,7 @@ export function PianoRoll() {
           patch: { length: Math.ceil(end / bar) * bar },
         });
       }
-      const label = replace ? tr('Riff machine (reemplazar)', 'Riff machine (replace)') : 'Riff machine';
+      const label = replace ? tr('Máquina de riffs (reemplazar)', 'Riff machine (replace)') : tr('Máquina de riffs', 'Riff machine');
       store.dispatch(
         commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
         { label },
@@ -1850,6 +1854,33 @@ export function PianoRoll() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [openArp, doStrum, doChop, doHumanize, quantize, transpose, applyChordToSelection, arpOpen, cancelArp]);
+
+  // ── Paleta (Ctrl+K) ───────────────────────────────────────────────────────
+  // Las acciones del Piano Roll salen en la paleta cuando está delante (C-26).
+  // Se registra un PROVEEDOR que lee este ref: así la paleta ve la selección y
+  // los manejadores de ahora, sin re-registrarse en cada render.
+  const paletteRef = useRef<() => PaletteCommand[]>(() => []);
+  paletteRef.current = () =>
+    pianoRollPaletteCommands(
+      { hasSelection: selection.size > 0, lanesAvailable: lanes !== null, lanesShown: drumView },
+      {
+        toggleSlide,
+        quantize,
+        transpose,
+        toggleLanes: () => setKeyboardFor(drumView ? channelId : null),
+        chop: doChop,
+        strum: doStrum,
+        humanize: doHumanize,
+        arpeggiate: openArp,
+        riff: () => {
+          if (arpOpen) cancelArp();
+          setRiffOpen(true);
+        },
+        duplicate: duplicateSelection,
+        selectAll: selectAllNotes,
+      },
+    );
+  useEffect(() => registerEditorPaletteProvider('pianoRoll', () => paletteRef.current()), []);
 
   // ── Minimapa ──────────────────────────────────────────────────────────────
   // Vista completa del patrón con las notas y el rectángulo del viewport;
@@ -2050,7 +2081,7 @@ export function PianoRoll() {
               <select value={pattern.id} onChange={(e) => setActivePattern(e.target.value)}>
                 {project.patternOrder.map((pid) => (
                   <option key={pid} value={pid}>
-                    {project.patterns[pid]?.name ?? pid}
+                    {localizedDefaultName(project.patterns[pid]?.name ?? pid)}
                   </option>
                 ))}
               </select>
@@ -2224,7 +2255,7 @@ export function PianoRoll() {
                 if (arpOpen) cancelArp();
                 setRiffOpen(!riffOpen);
               }}
-              title={tr('Riff machine: generar un motivo sobre la escala activa (Alt+G)', 'Riff machine: generate a motif on the active scale (Alt+G)')}
+              title={tr('Máquina de riffs: generar un motivo sobre la escala activa (Alt+G)', 'Riff machine: generate a motif on the active scale (Alt+G)')}
             >
               Riff
             </button>
@@ -2257,11 +2288,11 @@ export function PianoRoll() {
               className={`tbtn${showGhosts ? ' active' : ''}`}
               onClick={() => setShowGhosts(!showGhosts)}
               title={tr(
-                'Ghost notes: notas tenues de los OTROS canales de este patrón (no son del patrón anterior; apágalas si molestan)',
+                'Notas fantasma: notas tenues de los OTROS canales de este patrón (no son del patrón anterior; apágalas si molestan)',
                 'Ghost notes: faint notes from the OTHER channels in this pattern (not the previous pattern; turn them off if they get in the way)',
               )}
             >
-              Ghost
+              {tr('Fantasma', 'Ghost')}
             </button>
           </div>
         </div>

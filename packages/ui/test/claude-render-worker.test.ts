@@ -25,8 +25,8 @@ describe('render de Claude fuera del hilo de la UI', () => {
 
   it('no usa el carril que cancela la medida de loudness', async () => {
     const { CLAUDE_RENDER_LANE } = await import('../src/state/claude');
-    expect(CLAUDE_RENDER_LANE).not.toBe('default');
-    expect(CLAUDE_RENDER_LANE).not.toBe('export');
+    // El suyo: ni el de la medida de loudness, ni el del export, ni el de Consolidar.
+    expect(CLAUDE_RENDER_LANE).toBe('claude');
   });
 
   it('sin worker (Node) cae al render directo y da lo mismo', async () => {
@@ -51,6 +51,6 @@ describe('render de Claude fuera del hilo de la UI', () => {
     const body = src.slice(src.indexOf('export async function renderPackPlan'));
     expect(body).toContain('canUseRenderWorker()');
     expect(body).toContain('renderProjectInWorker(spec.project, renderOpts, PACK_RENDER_LANE)');
-    expect(src).not.toMatch(/PACK_RENDER_LANE: RenderLane = 'default'/);
+    expect(src).toMatch(/PACK_RENDER_LANE: RenderLane = 'claude'/);
   });
 });

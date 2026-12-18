@@ -440,7 +440,7 @@ la pista por la que pasa tu voz se elige y se ve siempre.
 | Función | Versión |
 |---|---|
 | Servidor **MCP** expuesto por la app (`.mcp.json` en el repo, stdio→WS) | v0.1 |
-| **39 tools** (22 en la v0.1; `list_library` y `load_sample` en la v3.11; las doce del compositor y de edición en la v3.18; `tune_to_song` en la v3.19; `move_effect` y `use_take` en la v3.20): proyecto, notas, canales, steps, keymaps, patrones, clips, tempo/swing, mixer, efectos, automatización, render, análisis, consejo de mezcla, packs de sonidos, librería y carga de samples, compositor de beats, riff, transformaciones de notas, borrado, secciones, afinar la voz al tema, undo/redo | v0.1 |
+| **40 tools** (22 en la v0.1; `list_library` y `load_sample` en la v3.11; las doce del compositor y de edición en la v3.18; `tune_to_song` en la v3.19; `move_effect` y `use_take` en la v3.20; `voice_over_beat` en la v3.23): proyecto, notas, canales, steps, keymaps, patrones, clips, tempo/swing, mixer, efectos, automatización, render, análisis, consejo de mezcla, packs de sonidos, librería y carga de samples, compositor de beats, riff, transformaciones de notas, borrado, secciones, afinar la voz al tema, voz por encima del beat, undo/redo | v0.1 |
 | Todas sus ediciones pasan por el bus de comandos → undo separado del tuyo | v0.1 |
 | **Panel de Claude**: feed de actividad en vivo (qué tocó, con qué resultado) | v0.1 |
 | Análisis de mezcla (`analyze_mix`: LUFS, peak, balance por bandas, correlación) | v0.1 |

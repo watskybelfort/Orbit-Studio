@@ -21,7 +21,7 @@
 .fx-pick-search {
   flex: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -49,7 +49,7 @@
 
 .fx-pick-title {
   padding: 6px 10px 2px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -58,7 +58,7 @@
 
 .fx-pick-hint {
   padding: 2px 10px 6px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 

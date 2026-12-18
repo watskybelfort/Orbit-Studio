@@ -54,7 +54,11 @@ export interface RecordMenuActions {
   setCountIn: (bars: number) => void;
   setClick: (on: boolean) => void;
   setTrim: (on: boolean) => void;
-  /** Prepara la pista «Voz» y graba (`recordVoiceTake`). */
+  /**
+   * «Preparar la voz…»: abre el panel de preparación (`openVoicePrep`); la
+   * toma sale de su botón. El nombre del campo se conserva por compatibilidad
+   * con `RecordMenu`, que lo cablea.
+   */
   recordVoice: () => void;
   toggleMidi: () => void;
   toggleParam: () => void;
@@ -167,8 +171,8 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
 
   items.push({ label: tr('Otros grabadores', 'Other recorders'), heading: true });
   items.push({
-    label: tr('Grabar en la pista «Voz»', 'Record on the “Vocal” track'),
-    title: tr('Prepara la pista «Voz» con su canal y su entrada, y empieza la toma ahí', 'Sets up the “Vocal” track with its channel and input, and starts the take there'),
+    label: tr('Preparar la voz…', 'Set up vocals…'),
+    title: tr('Elige la entrada, mira el nivel del micro, la pista «Voz» y la latencia, y graba desde ahí', 'Pick the input, check the mic level, the “Vocal” track and the latency, and record from there'),
     disabled: locked,
     action: act.recordVoice,
   });

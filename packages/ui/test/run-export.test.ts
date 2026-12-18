@@ -211,6 +211,23 @@ describe('runExport: orquestación de render, corte y formatos', () => {
     expect(maxAbs).toBeGreaterThan(8388607 * 0.49);
   });
 
+  it('el WAV de 16 bits sale con dither TPDF y el de 24 sin él', async () => {
+    loudPeak = 0.3;
+    const engine = await vi.importActual<typeof import('@orbit/engine')>('@orbit/engine');
+    const n = 44100;
+    const left = new Float32Array(n);
+    for (let i = 0; i < n; i++) left[i] = 0.3 * Math.sin((2 * Math.PI * 100 * i) / 44100);
+    const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
+    for (const depth of [16, 24] as const) {
+      const { runExport, writes } = await rig();
+      await runExport('/salida/beat.wav', { ...BASE_OPTS, depth });
+      const plain = engine.encodeWav(left, left.slice(), 44100, depth);
+      const dithered = engine.encodeWav(left, left.slice(), 44100, depth, { dither: true });
+      expect(same(writes[0]!.bytes, depth === 16 ? dithered : plain), `${depth} bits`).toBe(true);
+      if (depth === 16) expect(same(writes[0]!.bytes, plain)).toBe(false);
+    }
+  });
+
   it('no deja lanzar dos exports a la vez', async () => {
     const { runExport } = await rig();
     const first = runExport('/salida/a.wav', BASE_OPTS);

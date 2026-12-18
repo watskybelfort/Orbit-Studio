@@ -7,7 +7,7 @@
   flex-direction: column;
   height: 100%;
   user-select: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
 }
 
@@ -58,7 +58,7 @@
 
 .live-pad-meta {
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -67,7 +67,7 @@
   position: absolute;
   top: 7px;
   right: 9px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--pad-color, var(--accent));
   pointer-events: none;
 }
@@ -141,7 +141,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
 }
 
@@ -152,7 +152,7 @@
 
 .live-queued-info {
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -161,7 +161,7 @@
 .live-hint {
   margin-left: auto;
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -182,7 +182,7 @@
   padding: 4px 8px 6px;
   border-left: 3px solid transparent;
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;

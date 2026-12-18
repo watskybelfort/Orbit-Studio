@@ -75,7 +75,7 @@
 }
 
 .strip-num {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   line-height: 1;
   margin-top: 3px;
@@ -89,7 +89,7 @@
 .strip-name {
   height: 14px;
   max-width: 58px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text);
   text-align: center;
   overflow: hidden;
@@ -103,7 +103,7 @@
   max-width: 58px;
   margin-top: 1px;
   padding: 0 4px;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   line-height: 13px;
   color: var(--text-dim);
   background: var(--surface-2);
@@ -118,7 +118,7 @@
 .strip-name-input {
   width: 58px;
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--accent);
@@ -137,14 +137,14 @@
    que el pulgar marca ese valor. Texto de la app, no mono. */
 .fader-scale {
   position: relative;
-  width: 14px;
+  width: 18px;
 }
 
 .fader-tick,
 .master-meter-tick {
   position: absolute;
   left: 0;
-  font-size: 8px;
+  font-size: var(--text-2xs);
   line-height: 1;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
@@ -174,7 +174,7 @@
 
 .master-meter-scale {
   position: relative;
-  width: 16px;
+  width: 20px;
 }
 
 .master-meter-tick {
@@ -187,7 +187,7 @@
 }
 
 .strip-db {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -212,18 +212,18 @@
 }
 
 .strip-lufs-key {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
 }
 
 .strip-lufs-val {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .strip-lufs-val.small {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
 }
 
@@ -241,7 +241,7 @@
 }
 
 .strip-lufs-label {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.04em;
   color: var(--text-dim);
 }
@@ -257,7 +257,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -304,7 +304,7 @@
 
 .strip-route-arrow {
   color: var(--accent);
-  font-size: 9px;
+  font-size: var(--text-2xs);
   line-height: 1;
 }
 
@@ -356,7 +356,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: var(--text-md);
   line-height: 1;
   cursor: pointer;
 }
@@ -388,7 +388,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 .mixer-chain-unfold-text {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  font-size: 11px;
+  font-size: var(--text-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -396,7 +396,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 .mixer-chain-title {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.4px;
   color: var(--text);
@@ -406,7 +406,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 .mixer-chain-route {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
 }
 
@@ -414,7 +414,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 .vocal-chain-btn {
   margin-top: 4px;
   padding: 3px 8px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   border-radius: 6px;
   border: 1px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -452,7 +452,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   background: none;
   border: none;
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -476,7 +476,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   padding: 0 3px;
   border: 1px solid currentColor;
   border-radius: 3px;
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.3px;
   opacity: 0.9;
 }
@@ -485,7 +485,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   border: none;
   background: none;
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   cursor: pointer;
   padding: 2px 4px;
 }
@@ -523,7 +523,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-dim);
   border-radius: var(--radius);
 }
@@ -558,7 +558,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   flex: 1;
   min-width: 0;
   text-align: left;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -626,7 +626,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 .fx-empty {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   padding: 2px 4px;
 }
@@ -660,13 +660,13 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 .fx-side span {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
 }
 
 .mixer-select {
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -697,7 +697,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 
 /* Aviso en el editor de un slot 'plugin' cuyo .js ya no está en la carpeta */
 .fx-warn {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--meter-hot);
   padding: 2px 4px;
 }
@@ -715,7 +715,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
@@ -741,7 +741,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 .strip-eq-label {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text-dim);
@@ -756,7 +756,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 .send-menu-title {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text);
   margin-bottom: 8px;
@@ -767,7 +767,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   margin-bottom: 2px;
 }
@@ -777,7 +777,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   flex: 1;
   min-width: 0;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .send-menu-row select {
@@ -792,7 +792,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
    nombre como "mid" o "pre". */
 .send-menu-note {
   margin: 0 0 8px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   line-height: 1.35;
   color: var(--text-dim);
   opacity: 0.85;
@@ -802,7 +802,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   padding: 2px 0;
 }
@@ -811,7 +811,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   margin-top: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--border);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--accent);
 }
 
@@ -941,7 +941,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   margin-top: 1px;
   padding: 0 4px;
   font-family: var(--font-ui);
-  font-size: 8.5px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   line-height: 12px;
@@ -960,7 +960,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   gap: 6px;
   padding: 2px 6px 3px;
   font-family: var(--font-ui);
-  font-size: 9.5px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
