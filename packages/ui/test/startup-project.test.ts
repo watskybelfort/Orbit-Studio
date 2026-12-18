@@ -122,14 +122,14 @@ describe('cableado en App.tsx (lectura del código)', () => {
  * autoguardado sin archivo, «(sin guardar)».
  */
 describe('título de la ventana', () => {
-  it('con archivo abierto mandan el nombre del archivo y su carpeta, no el título de la plantilla', async () => {
+  it('con archivo abierto manda el nombre del archivo —sin la carpeta (C-23)—, no el título de la plantilla', async () => {
     const { projectWindowTitle } = await import('../src/state/project-file');
     expect(projectWindowTitle({
       title: 'Nuevo proyecto', path: 'C:\\Beats\\cero estres.orbit', recovered: false, dirty: false,
-    })).toBe('cero estres (C:\\Beats) — Orbit Studio');
+    })).toBe('cero estres — Orbit Studio');
     expect(projectWindowTitle({
       title: 'Nuevo proyecto', path: '/home/yo/beats/cero estres.orbit', recovered: false, dirty: true,
-    })).toBe('● cero estres (/home/yo/beats) — Orbit Studio');
+    })).toBe('● cero estres — Orbit Studio');
   });
 
   it('sin archivo: el título del proyecto, y «(sin guardar)» si vino del autoguardado', async () => {
