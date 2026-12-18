@@ -20,6 +20,11 @@
   --rack-step-gap: 3px;
   --rack-step-min: 16px;
   --rack-group-gap: 8px;
+  /* Pasos vacíos: los dos tonos de grupo y su borde. En oscuro y acrílico son
+     las superficies de siempre; en Claro se oscurecen (abajo). */
+  --rack-step-a: var(--surface);
+  --rack-step-b: var(--surface-2);
+  --rack-step-border: var(--border);
 
   display: flex;
   flex-direction: column;
@@ -521,6 +526,16 @@
 
 /* ── Steps ── */
 
+/* En Claro los pasos vacíos eran blanco (#fff) y gris casi blanco sobre la fila
+   blanca, con un borde de 1,3:1: no se veía dónde pintar (crítico externo C-15).
+   Se tiñen con la tinta del tema —sin literales: mezcla de tokens— hasta que la
+   rejilla se lee; `rack-step-contrast.test.ts` mide estas proporciones. */
+html[data-theme='light'] .rack {
+  --rack-step-a: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --rack-step-b: color-mix(in srgb, var(--text) 17%, var(--surface));
+  --rack-step-border: color-mix(in srgb, var(--text) 38%, var(--surface));
+}
+
 .rack-steps {
   flex: 1;
   display: flex;
@@ -532,18 +547,18 @@
   position: relative;
   flex: 1 0 var(--rack-step-min);
   height: 26px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--rack-step-border);
   border-radius: 4px;
   overflow: hidden;
 }
 
 /* Dos tonos alternos por grupo de 4 (como FL) */
 .step.ga {
-  background: var(--surface);
+  background: var(--rack-step-a);
 }
 
 .step.gb {
-  background: var(--surface-2);
+  background: var(--rack-step-b);
 }
 
 /* Separación entre grupos de 4 */
