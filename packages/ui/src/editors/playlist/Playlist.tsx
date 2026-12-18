@@ -75,6 +75,7 @@ import { onPeaksReady, requestPeaks, type Peaks } from '../../state/sample-peaks
 import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore } from '../../state/recorder';
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
+import { recordingInView } from '../../state/record-plan';
 import {
   clampHeaderWidth,
   getViewPrefs,
@@ -582,9 +583,18 @@ export function Playlist() {
     void inputRoutes;
     return recPhase === 'idle' && !playing ? nextTakePlan() : null;
   }, [project, recPhase, playing, idlePos, loopRegion, recMode, recGrid, recCountIn, recSelection, inputRoutes]);
+  /*
+   * La línea roja de «próxima toma» sale con la MISMA regla que el aviso del
+   * transporte (C-30): solo con intención de grabar —algo armado, una pista de
+   * voz, el micro abierto o una toma en marcha—. En un proyecto de beat era
+   * ruido fijo sobre la rejilla. (El punto de armado de cada cabecera sigue
+   * usando `takePlan`: es el control para armar, tiene que verse siempre.)
+   */
+  const recListening = useInputMonitorStore((s) => s.listening);
+  const recInView = recordingInView(project, { listening: recListening, phase: recPhase });
   const takeMark = useMemo(
-    () => nextTakeMarker(takePlan, { playing, idle: recPhase === 'idle' }),
-    [takePlan, playing, recPhase],
+    () => (recInView ? nextTakeMarker(takePlan, { playing, idle: recPhase === 'idle' }) : null),
+    [recInView, takePlan, playing, recPhase],
   );
   // Dónde iba a entrar la toma, para llevar la vista ahí al pulsar Rec (en
   // cuanto arranca, `takeMark` ya es null).
