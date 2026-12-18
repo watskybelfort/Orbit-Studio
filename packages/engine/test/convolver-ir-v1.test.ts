@@ -17,6 +17,7 @@ import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 import type { CompiledProject } from '../src/protocol';
 import { OrbitConvolver, buildConvolverIr, setConvolverIrAsync } from '../src/dsp/convolver';
 import { ConvolverIrBuilder, type ConvolverIrReply } from '../src/render/convolver-ir';
+import { Fft } from '../src/dsp/fft';
 
 const SR = 48000;
 
@@ -228,5 +229,37 @@ describe('ConvolverIrBuilder', () => {
     const whole = buildConvolverIr(SR, 0.6, 8, 0.45);
     expect(replies[0]!.spec.l.length).toBe(whole.l.length);
     expect(Array.from(replies[0]!.spec.r[2]!.h.subarray(0, 64))).toEqual(Array.from(whole.r[2]!.h.subarray(0, 64)));
+  });
+});
+
+describe('02-H2: atajos del Convolver que no cambian un bit', () => {
+  it('IFFT sin escalar + fround(v·1/N) da los mismos bits que `inverse`', () => {
+    const n = 2048;
+    const a = new Fft(n);
+    const re1 = new Float32Array(n);
+    const im1 = new Float32Array(n);
+    let seed = 3;
+    for (let i = 0; i < n; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      re1[i] = (seed / 4294967296) * 2 - 1;
+      im1[i] = re1[(i * 7) % n]! * 0.5;
+    }
+    const re2 = re1.slice();
+    const im2 = im1.slice();
+    a.inverse(re1, im1);
+    a.inverseUnscaled(re2, im2);
+    const scaled = new Float32Array(n);
+    for (let i = 0; i < n; i++) scaled[i] = Math.fround(re2[i]! * (1 / n));
+    expect(new Uint32Array(scaled.buffer)).toEqual(new Uint32Array(re1.buffer));
+  });
+
+  it('la FFT de un bloque todo +0 es todo +0 (por eso se puede saltar)', () => {
+    for (const n of [256, 2048, 8192]) {
+      const re = new Float32Array(n);
+      const im = new Float32Array(n);
+      new Fft(n).forward(re, im);
+      expect(new Uint32Array(re.buffer).every((b) => b === 0)).toBe(true);
+      expect(new Uint32Array(im.buffer).every((b) => b === 0)).toBe(true);
+    }
   });
 });

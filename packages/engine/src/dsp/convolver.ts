@@ -14,8 +14,13 @@
  * la cola. La etapa de 128 arranca en el desplazamiento 0 y por eso procesa el
  * bloque actual en el acto (sin latencia interna).
  *
- * Medido en esta máquina, cola de 8 s en estéreo: ~5 % de un núcleo, con el
- * peor bloque en 1.6 ms sobre los 2.7 ms que dura un quantum de 128 a 48 k.
+ * Medido (2026-12-17, máquina cargada con otros procesos; vale la comparación,
+ * no el absoluto), 20 s de ruido a 48 kHz: media 0,20 ms por bloque con la
+ * cola de 1,8 s y 0,32 ms con la de 8 s; p99 2,1 y 2,3 ms, sobre los 2,67 ms
+ * que dura un quantum. El peor bloque sigue pasando del quantum cuando
+ * cierran a la vez las etapas de 1024 y 4096 (dos pares de FFT de 2048 y
+ * 8192 por canal en un solo bloque): repartir esas FFT o empaquetar L+R en una
+ * sola FFT compleja cambia el redondeo, así que va con el golden (02-H2).
  */
 
 import { Fft } from './fft';
@@ -134,6 +139,10 @@ class ConvStage {
   private readonly workRe: Float32Array;
   private readonly workIm: Float32Array;
   private readonly inBuf: Float32Array; // acumulador de entrada del bloque
+  /** Los bits de `inBuf`, para ver en una pasada si el bloque es todo +0. */
+  private readonly inBits: Uint32Array;
+  /** 1/N de la IFFT, aplicado en el overlap-add (ver `compute`). */
+  private readonly invN: number;
   private readonly emit: Float32Array; // salida lista de la etapa
   private readonly carry: Float32Array; // segunda mitad del overlap-add
   private readonly accRe: Float32Array; // suma parcial de X[m-k]·H[k], k>=1
@@ -162,6 +171,8 @@ class ConvStage {
     this.workRe = new Float32Array(this.size);
     this.workIm = new Float32Array(this.size);
     this.inBuf = new Float32Array(block);
+    this.inBits = new Uint32Array(this.inBuf.buffer);
+    this.invN = 1 / this.size;
     this.emit = new Float32Array(block);
     this.carry = new Float32Array(block);
     this.accRe = new Float32Array(this.bins);
@@ -231,7 +242,12 @@ class ConvStage {
     workRe.set(this.inBuf);
     workRe.fill(0, block);
     workIm.fill(0);
-    this.fft.forward(workRe, workIm);
+    // Un bloque de entrada todo a +0 (silencio entre golpes, la cola vieja que
+    // sigue sonando con entrada a cero tras cambiar de IR) tiene espectro todo
+    // +0: la FFT de ceros positivos no produce otra cosa (cada mariposa suma
+    // y resta +0 y −0 que dan +0), así que se salta y los bits son los mismos.
+    // Se miran los BITS y no `=== 0`: un −0 sí podría dejar algún −0.
+    if (!this.silentIn()) this.fft.forward(workRe, workIm);
     this.head = (this.head + 1) % this.parts;
     const base = this.head * stride;
     for (let b = 0; b < bins; b++) {
@@ -261,12 +277,23 @@ class ConvStage {
       workRe[size - b] = workRe[b]!;
       workIm[size - b] = -workIm[b]!;
     }
-    this.fft.inverse(workRe, workIm);
-    // 4) Overlap-add: la cola del bloque anterior cae sobre este.
+    // 4) IFFT sin escalar y overlap-add con el 1/N dentro: una pasada menos
+    // sobre 2·N y solo la parte real (la imaginaria se tiraba). `fround`
+    // reproduce el redondeo a float32 de la pasada de escalado de antes, así
+    // que los bits salen iguales que con `inverse` (02-H2).
+    this.fft.inverseUnscaled(workRe, workIm);
+    const inv = this.invN;
     for (let j = 0; j < block; j++) {
-      this.emit[j] = workRe[j]! + this.carry[j]!;
-      this.carry[j] = workRe[block + j]!;
+      this.emit[j] = Math.fround(workRe[j]! * inv) + this.carry[j]!;
+      this.carry[j] = workRe[block + j]! * inv;
     }
+  }
+
+  /** ¿`inBuf` es todo +0? (bits a cero; sin alocar). */
+  private silentIn(): boolean {
+    const bits = this.inBits;
+    for (let i = 0; i < bits.length; i++) if (bits[i] !== 0) return false;
+    return true;
   }
 
   clear(): void {
