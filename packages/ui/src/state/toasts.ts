@@ -265,3 +265,91 @@ export function toastWithUndo(
     actions: [...(target ? [undoAction(target)] : []), ...more],
   });
 }
+
+// ── Avisos agrupados ─────────────────────────────────────────────────────────
+
+/**
+ * Avisos del MISMO tipo seguidos se funden en uno (crítico C-20): añadir
+ * cuatro samples con doble clic dejaba cuatro avisos apilados, cada uno con su
+ * «Deshacer» y su «Llevar a la Playlist», más «Hay 1 aviso más en espera».
+ * Ahora sale «4 sonidos añadidos al rack · Deshacer», y ese Deshacer quita los
+ * cuatro.
+ */
+export interface GroupedToastInput {
+  /** Avisos seguidos con la misma clave (mientras el anterior siga a la vista) se funden. */
+  groupKey: string;
+  /** Texto del aviso suelto. */
+  text: string;
+  /** Texto del grupo, con `count` ≥ 2. */
+  groupText: (count: number) => string;
+  /** Deshacer de ESTE paso (null = sin historial local). */
+  undo: UndoTarget | null;
+  /** Acciones que solo tienen sentido con uno (se quitan al agrupar). */
+  more?: readonly ToastAction[];
+  kind?: ToastKind;
+}
+
+/** Lo acumulado de un grupo vivo. */
+export interface ToastGroup {
+  count: number;
+  undos: UndoTarget[];
+}
+
+/**
+ * Deshacer de varios pasos seguidos: del más nuevo al más viejo, y solo
+ * mientras cada uno siga siendo lo último (si el usuario hizo otra cosa
+ * después, `canUndo` es falso y el botón avisa en vez de deshacer otra cosa).
+ */
+export function combineUndo(targets: readonly UndoTarget[]): UndoTarget | null {
+  if (targets.length === 0) return null;
+  if (targets.length === 1) return targets[0]!;
+  return {
+    canUndo: () => targets[targets.length - 1]!.canUndo(),
+    undo: () => {
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const t = targets[i]!;
+        if (!t.canUndo()) break;
+        t.undo();
+      }
+    },
+  };
+}
+
+/**
+ * Parte pura: dado el grupo vivo (o null) y el aviso nuevo, el grupo que queda
+ * y el `ToastInput` que hay que publicar (con la misma `dedupeKey`, así
+ * ACTUALIZA el aviso que ya estaba en vez de apilar otro).
+ */
+export function groupToast(prev: ToastGroup | null, input: GroupedToastInput): { group: ToastGroup; toast: ToastInput } {
+  const undos = input.undo ? [...(prev?.undos ?? []), input.undo] : [...(prev?.undos ?? [])];
+  const count = (prev?.count ?? 0) + 1;
+  const undo = combineUndo(undos);
+  const actions = [...(undo ? [undoAction(undo)] : []), ...(count === 1 ? input.more ?? [] : [])];
+  return {
+    group: { count, undos },
+    toast: {
+      text: count === 1 ? input.text : input.groupText(count),
+      kind: input.kind ?? 'success',
+      actions,
+      dedupeKey: groupDedupeKey(input.groupKey),
+    },
+  };
+}
+
+function groupDedupeKey(groupKey: string): string {
+  return `group:${groupKey}`;
+}
+
+const groups = new Map<string, ToastGroup>();
+
+/**
+ * Publica un aviso agrupable. Si el aviso anterior de la misma clave sigue a
+ * la vista, se funde con él; si ya caducó o se cerró, empieza un grupo nuevo.
+ */
+export function toastGrouped(input: GroupedToastInput): number {
+  const key = groupDedupeKey(input.groupKey);
+  const alive = useToasts.getState().toasts.some((t) => t.dedupeKey === key);
+  const { group, toast: next } = groupToast(alive ? groups.get(input.groupKey) ?? null : null, input);
+  groups.set(input.groupKey, group);
+  return toast(next);
+}
