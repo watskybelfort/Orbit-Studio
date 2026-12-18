@@ -63,3 +63,13 @@ describe('PluginView: lienzo y colores', () => {
     expect(writes).toBe(first);
   });
 });
+
+describe('SampleWave: lienzo con fitCanvas (auditoría 00-H1)', () => {
+  const wave = readFileSync(new URL('../src/editors/channel/SampleWave.tsx', import.meta.url), 'utf8');
+  it('dimensiona con fitCanvas, escala exacta y el dpr de su ventana', () => {
+    expect(wave).toContain('fitCanvas(canvas, w, h, dpr)');
+    expect(wave).toContain('ctx.setTransform(size.scaleX, 0, 0, size.scaleY, 0, 0)');
+    expect(wave).not.toMatch(/canvas\.width\s*=/);
+    expect(wave).toContain('canvas.ownerDocument.defaultView ?? window');
+  });
+});
