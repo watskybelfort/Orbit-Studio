@@ -553,6 +553,12 @@ let unsavedChanges = false;
  * el aviso: el usuario ya decidió y está en el diálogo de guardar.
  */
 let closeRequestInFlight = false;
+/**
+ * El aviso «¿Guardar?» está en pantalla. Con la caja asíncrona el cierre no
+ * espera a la respuesta, así que una segunda X mientras sigue abierta tiene
+ * que ignorarse en vez de apilar otro aviso.
+ */
+let closePromptOpen = false;
 
 /**
  * Compuerta «geometría asentada» de cada ventana principal, por su
@@ -760,7 +766,14 @@ function createWindow(): BrowserWindow {
     // podía encolar dos guardados. Ahora el cierre espera a que el renderer
     // termine o cancele (`app:save-and-close-cancelled`).
     if (closeRequestInFlight) return;
-    const choice = dialog.showMessageBoxSync(win, {
+    // El aviso ya está abierto: una segunda X no apila otro.
+    if (closePromptOpen) return;
+    // Caja ASÍNCRONA (05-H3): la síncrona paraba el bucle de eventos del main
+    // mientras el usuario decidía, y con él el servidor de colaboración y el
+    // host del puente de Claude, que corren en este mismo proceso. Los
+    // compañeros de la sala dejaban de recibir y las tool calls esperaban.
+    closePromptOpen = true;
+    void dialog.showMessageBox(win, {
       type: 'warning',
       buttons: [tr('Guardar y salir', 'Save and quit'), tr('Salir sin guardar', 'Quit without saving'), tr('Cancelar', 'Cancel')],
       defaultId: 0,
@@ -771,21 +784,24 @@ function createWindow(): BrowserWindow {
         'Si sales ahora se perderá lo que hayas hecho desde el último guardado.',
         'If you quit now, everything since the last save will be lost.',
       ),
+    }).then(({ response: choice }) => {
+      closePromptOpen = false;
+      if (win.isDestroyed()) return;
+      if (choice === 1) {
+        unsavedChanges = false;
+        closeRequestInFlight = false;
+        // Elegido a propósito: lo pendiente no se ofrece al volver a abrir, y el
+        // renderer no puede recrearlo en lo que tarda la ventana en irse.
+        autosaveExitGate.discard();
+        win.close();
+      } else if (choice === 0) {
+        // Se le pide al renderer que guarde y vuelva a cerrar. El flag queda
+        // puesto hasta que confirme limpio o cancele: no hay timeout que reabra
+        // el aviso mientras el usuario elige dónde guardar.
+        closeRequestInFlight = true;
+        win.webContents.send('app:save-and-close');
+      }
     });
-    if (choice === 1) {
-      unsavedChanges = false;
-      closeRequestInFlight = false;
-      // Elegido a propósito: lo pendiente no se ofrece al volver a abrir, y el
-      // renderer no puede recrearlo en lo que tarda la ventana en irse.
-      autosaveExitGate.discard();
-      win.close();
-    } else if (choice === 0) {
-      // Se le pide al renderer que guarde y vuelva a cerrar. El flag queda
-      // puesto hasta que confirme limpio o cancele: no hay timeout que reabra
-      // el aviso mientras el usuario elige dónde guardar.
-      closeRequestInFlight = true;
-      win.webContents.send('app:save-and-close');
-    }
   });
   win.on('closed', () => {
     closeRequestInFlight = false;
@@ -1332,9 +1348,11 @@ function registerIpc(): void {
             "anyone who reaches the port and knows the code gets in. If you don't need it, stay on localhost.",
         ),
       };
-      const choice = win
-        ? dialog.showMessageBoxSync(win, options)
-        : dialog.showMessageBoxSync(options);
+      // Asíncrona (05-H3): con la síncrona, mientras el usuario lee el aviso
+      // el main entero —puente de Claude incluido— se quedaba parado.
+      const { response: choice } = win
+        ? await dialog.showMessageBox(win, options)
+        : await dialog.showMessageBox(options);
       if (choice !== 0) {
         return {
           running: false,
