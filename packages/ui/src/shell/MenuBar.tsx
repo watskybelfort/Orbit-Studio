@@ -59,7 +59,7 @@ import {
   MENU_LABELS,
 } from './menu-model';
 import { MenuList, isInsideMenu } from './menu-list';
-import { rowNaturalWidth, toolbarFit, type ToolbarFit } from './toolbar-fit';
+import { captionWidths, rowNaturalWidth, toolbarLayout, type ToolbarLayout } from './toolbar-fit';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
@@ -232,8 +232,8 @@ const COMPACT_FALLBACK_W = 76;
  * App) y el transporte su hermano; se observan los dos, y cada grupo del
  * transporte, porque su contenido cambia de ancho (la próxima toma, la CPU).
  */
-function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButton: React.RefObject<HTMLButtonElement | null>): ToolbarFit {
-  const [fit, setFit] = useState<ToolbarFit>('full');
+function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButton: React.RefObject<HTMLButtonElement | null>): ToolbarLayout {
+  const [layout, setLayout] = useState<ToolbarLayout>({ fit: 'full', squeeze: false });
   /** Última medida de los menús desplegados (ocultos miden 0). */
   const fullMenus = useRef(0);
   useLayoutEffect(() => {
@@ -255,22 +255,35 @@ function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButto
           .filter((c) => !c.classList.contains('transport-spacer'))
           .map((c) => (c as HTMLElement).offsetWidth)
         : [];
-      const next = toolbarFit({
+      // La línea de la próxima toma se mide SIN apretar (scrollWidth no
+      // cambia con la elipsis): si no, la decisión oscilaría.
+      const caption = transport?.querySelector<HTMLElement>('.rec-split__caption');
+      const cap = caption ? captionWidths(caption.scrollWidth, caption.offsetWidth) : { extra: 0, saving: 0 };
+      const next = toolbarLayout({
         inner: toolbar.clientWidth - px(style.paddingLeft) - px(style.paddingRight),
         fullMenus: fullMenus.current,
         compactMenus: compactButton.current?.offsetWidth || COMPACT_FALLBACK_W,
-        transport: transport ? rowNaturalWidth(groups, px(view.getComputedStyle(transport).columnGap)) : 0,
+        transport: transport ? rowNaturalWidth(groups, px(view.getComputedStyle(transport).columnGap)) + cap.extra : 0,
         gap: px(style.columnGap),
+        saving: cap.saving,
       });
-      setFit((previous) => (previous === next ? previous : next));
+      setLayout((previous) => (previous.fit === next.fit && previous.squeeze === next.squeeze ? previous : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(toolbar);
     if (transport) for (const child of transport.children) observer.observe(child);
-    return () => observer.disconnect();
+    // La línea de la próxima toma aparece dentro de un grupo que, apretado,
+    // no siempre cambia de tamaño: se vigila que entre o salga. Solo nodos,
+    // no texto: la posición y la CPU cambian de texto a cada cuadro.
+    const mutations = transport ? new MutationObserver(measure) : null;
+    if (transport && mutations) mutations.observe(transport, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      mutations?.disconnect();
+    };
   }, [bar, compactButton]);
-  return fit;
+  return layout;
 }
 
 export function MenuBar() {
@@ -279,7 +292,7 @@ export function MenuBar() {
   const [keyboard, setKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const compactRef = useRef<HTMLButtonElement>(null);
-  const fit = useToolbarFit(ref, compactRef);
+  const { fit, squeeze } = useToolbarFit(ref, compactRef);
   /** Para el Alt, cuyo efecto no se vuelve a montar con cada cambio de ancho. */
   const fitRef = useRef(fit);
   fitRef.current = fit;
@@ -359,7 +372,7 @@ export function MenuBar() {
   const menus = open ? buildMenus(readSnapshot(), ACTIONS) : null;
 
   return (
-    <div className="menubar" ref={ref} role="menubar" data-fit={fit}>
+    <div className="menubar" ref={ref} role="menubar" data-fit={fit} data-squeeze={squeeze ? 'on' : undefined}>
       {/* Barra estrecha: los siete menús en uno, como submenús (C-18). El CSS
           enseña este botón o los siete según `data-fit`. */}
       <div className="menu menubar-compact">
