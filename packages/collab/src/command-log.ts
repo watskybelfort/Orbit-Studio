@@ -280,6 +280,9 @@ export class CommandLogBinding {
   /** Carga snapshot + log en el store (sustituye el proyecto local). */
   private join(snapshotJson: string): void {
     const project = this.parseSnapshot(snapshotJson);
+    // La base que tenemos es la de ESTE snapshot: lo que absorba la próxima
+    // compactación se cuenta desde aquí (ver `process`).
+    this.lastSnapshotSeq = this.currentSnapshotSeq();
     if (!project) return;
     // Con la regla de idempotencia de `applyLogAlProyecto`: la primera entrada de
     // cada clave gana (BUG 015). Antes se aplicaban todas, y quien entraba tarde
@@ -464,24 +467,31 @@ export class CommandLogBinding {
     // `snapshotSeq`) o que el servidor RETIRARA una entrada que nuestro rol no
     // permitía. Lo primero es rutina; lo segundo obliga a re-derivar, o nos
     // quedaríamos con un cambio aplicado que la sala ya no tiene.
-    let retired = false;
+    let removed = 0;
     for (const key of this.applied) {
-      if (!present.has(key)) {
-        retired = true;
-        break;
-      }
+      if (!present.has(key)) removed++;
     }
-    const snapshotSeq = Number(this.meta.get('snapshotSeq') ?? 0);
+    const snapshotSeq = this.currentSnapshotSeq();
     const compacted = snapshotSeq !== this.lastSnapshotSeq;
+    const absorbed = snapshotSeq - this.lastSnapshotSeq;
     this.lastSnapshotSeq = snapshotSeq;
-    if (retired && !compacted) {
+    // Compactación: el snapshot se tragó `absorbed` entradas. Si no son
+    // EXACTAMENTE las que nosotros habíamos aplicado y ya no están, el snapshot
+    // trae trabajo que este cliente nunca vio como entradas: es lo que pasa al
+    // volver de un corte, cuando el sync step2 trae «snapshot nuevo + log
+    // recortado» de una vez y lo intermedio llega ya borrado (auditoría
+    // 2026-12-17, 01-H1: B se quedaba con swing 0 y A con 0.3, sin aviso). La
+    // única base fiable entonces es el snapshot: se re-deriva. Si además se
+    // retiró algo por permisos a la vez, el conteo tampoco cuadra y re-derivar
+    // también es lo correcto.
+    if (compacted ? removed !== absorbed : removed > 0) {
       this.replay(entries);
       this.maybeCompact();
       return;
     }
-    if (retired) {
-      // Compactación: lo absorbido por el snapshot sale de `applied` para que
-      // la comprobación de arriba no mienta la próxima vez.
+    if (removed > 0) {
+      // Compactación al día: lo absorbido sale de `applied` para que la
+      // comprobación de arriba no mienta la próxima vez.
       this.applied = new Set([...this.applied].filter((key) => present.has(key)));
     }
 
@@ -522,6 +532,7 @@ export class CommandLogBinding {
    * solo ocurre con ediciones concurrentes que se cruzaron en el merge.
    */
   private replay(entries: LogEntry[]): void {
+    this.lastSnapshotSeq = this.currentSnapshotSeq();
     const snapshotJson = this.meta.get('snapshot');
     const project = typeof snapshotJson === 'string' ? this.parseSnapshot(snapshotJson) : null;
     if (!project) {
@@ -550,6 +561,12 @@ export class CommandLogBinding {
     );
     this.store.replaceProject(project);
     this.notifyProjectReplaced();
+  }
+
+  /** `snapshotSeq` del doc ahora mismo (0 si falta o no es un número). */
+  private currentSnapshotSeq(): number {
+    const seq = Number(this.meta.get('snapshotSeq') ?? 0);
+    return Number.isFinite(seq) ? seq : 0;
   }
 
   private safeApply(project: Project, cmd: Command): void {
@@ -596,5 +613,9 @@ export class CommandLogBinding {
       this.meta.set('snapshotSeq', snapshotSeq);
       this.log.delete(0, count);
     }, this);
+    // Nuestra propia compactación no pasa por `process` (el observer salta las
+    // transacciones propias): se anota aquí que lo absorbido ya está contado.
+    this.lastSnapshotSeq = snapshotSeq;
+    for (const entry of entries) this.applied.delete(entryKey(entry.client, entry.seq));
   }
 }
