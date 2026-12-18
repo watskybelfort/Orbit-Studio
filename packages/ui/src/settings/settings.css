@@ -156,6 +156,9 @@
 
 /* ── A mi manera (escala, tipografía, radio) ── */
 .set-select {
+  /* No encoge por debajo de su opción más larga: en una fila con un texto
+     largo al lado, el desplegable de idioma salía como «Españo|» (C-27). */
+  flex: none;
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -163,6 +166,11 @@
   padding: 4px 8px;
   font-size: 12px;
   max-width: 200px;
+}
+
+/* Fila o título que no casa con la búsqueda de Ajustes (`settings-filter.ts`). */
+.set-search-miss {
+  display: none !important;
 }
 
 .set-reset {

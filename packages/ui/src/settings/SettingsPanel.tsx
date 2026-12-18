@@ -16,6 +16,7 @@ import { RecordingSection } from './RecordingSection';
 import { UpdateSection } from './UpdateSection';
 import { LanguageRow } from './LanguageRow';
 import { findSettingsSections, type SettingsSectionId } from './settings-catalog';
+import { filterSettingsItems, type SettingsFilterItem } from './settings-filter';
 import { consumeSettingsRequest, useSettingsNav } from './settings-nav';
 
 import {
@@ -97,6 +98,29 @@ function parseCustomThemes(raw: unknown): CustomThemes {
 /** Aviso del exportar/importar de temas (verde = bien, rojo = archivo malo). */
 type FileNotice = { kind: 'ok' | 'error'; text: string } | null;
 
+/** Clase que esconde una fila que no casa con la búsqueda (ver `settings.css`). */
+const SEARCH_MISS = 'set-search-miss';
+
+/**
+ * Aplica `filterSettingsItems` a las filas y títulos de las secciones visibles.
+ * Solo las de primer nivel: una fila anidada en otra (las rutas de entrada)
+ * va con su madre.
+ */
+function applyRowFilter(body: HTMLElement, query: string): void {
+  for (const section of Array.from(body.querySelectorAll<HTMLElement>('.settings-section'))) {
+    if (section.hidden) continue;
+    const nodes = Array.from(section.querySelectorAll<HTMLElement>('.set-heading, .set-row')).filter(
+      (node) => !node.parentElement?.closest('.set-row'),
+    );
+    const items: SettingsFilterItem[] = nodes.map((node) => ({
+      kind: node.classList.contains('set-heading') ? 'heading' : 'row',
+      text: `${node.textContent ?? ''} ${node.dataset['keywords'] ?? ''} ${node.getAttribute('title') ?? ''}`,
+    }));
+    const visible = filterSettingsItems(items, query);
+    nodes.forEach((node, i) => node.classList.toggle(SEARCH_MISS, !visible[i]));
+  }
+}
+
 export function SettingsPanel() {
   const [section, setSection] = useState<SettingsSectionId>('appearance');
   const [query, setQuery] = useState('');
@@ -134,6 +158,21 @@ export function SettingsPanel() {
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [visibleSection]);
+
+  // La búsqueda filtra también las FILAS de la categoría visible (crítico
+  // C-27). Las secciones de Audio/MIDI, IA… montan filas a su ritmo (listas
+  // de dispositivos, modelos): un observador vuelve a aplicar el filtro cuando
+  // entran filas nuevas mientras haya algo escrito.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const apply = () => applyRowFilter(body, query);
+    apply();
+    if (query.trim() === '') return;
+    const observer = new MutationObserver(apply);
+    observer.observe(body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [query, visibleSection]);
 
   useEffect(() => {
     void (async () => {
@@ -279,7 +318,7 @@ export function SettingsPanel() {
             <input
               className="settings-search"
               type="search"
-              aria-label={tr('Buscar una categoría de ajustes', 'Search a settings category')}
+              aria-label={tr('Buscar en los ajustes', 'Search the settings')}
               placeholder={tr('Buscar: tema, micro, latencia…', 'Search: theme, mic, latency…')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -304,6 +343,10 @@ export function SettingsPanel() {
           <button className="tbtn" onClick={() => setQuery('')}>{tr('Ver todos los ajustes', 'See all settings')}</button>
         </div>
       )}
+      <section className="settings-section" aria-label={tr('Idioma', 'Language')} hidden={visibleSection !== 'appearance'}>
+      {/* Lo primero de la primera categoría: estaba escondido en «Escritorio» (C-27). */}
+      <LanguageRow />
+      </section>
       <section className="settings-section" aria-label={tr('Color y transparencia', 'Color and transparency')} hidden={visibleSection !== 'appearance'}>
       <h3 className="set-heading">{tr('Color y transparencia', 'Color and transparency')}</h3>
 
@@ -394,7 +437,6 @@ export function SettingsPanel() {
 
       </section>
       <section className="settings-section" aria-label={tr('Espacio de trabajo', 'Workspace')} hidden={visibleSection !== 'workspace'}>
-      <LanguageRow />
       <h3 className="set-heading">{tr('Ventanas y concentración', 'Windows and focus')}</h3>
       <div className="set-row">
         <span className="set-label">{tr('Semáforo macOS', 'macOS traffic lights')}</span>

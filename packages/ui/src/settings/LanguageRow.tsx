@@ -15,7 +15,7 @@ export function LanguageRow() {
   return (
     <>
       <h3 className="set-heading">{tr('Idioma', 'Language')}</h3>
-      <div className="set-row">
+      <div className="set-row" data-keywords="idioma language lengua ingles english espanol spanish traducir translate">
         <span className="set-label">{tr('Idioma', 'Language')}</span>
         <select
           className="set-select"
