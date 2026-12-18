@@ -987,6 +987,15 @@ export function Playlist() {
     ctx.fill();
     if (ui.playing) ctx.fillRect(px, RULER_H, lw, h - RULER_H);
   }, [beatToX, themeVersion, idlePos, playing, playMode, tokenReader]);
+  /**
+   * `draw` llama a la capa del cursor por este ref y NO la lista en sus deps
+   * (03-H10): `drawPlayhead` cambia de identidad con cada seek parado y cada
+   * play/stop, y arrastrarla hacía que esos gestos repintaran la rejilla entera
+   * (y re-suscribieran el ResizeObserver y el entorno del lienzo). La capa ya
+   * tiene su propio efecto para eso.
+   */
+  const drawPlayheadRef = useRef(drawPlayhead);
+  drawPlayheadRef.current = drawPlayhead;
 
   const draw = useCallback(() => {
     // recPhase: invalida al terminar una toma (ver su declaración).
@@ -1599,8 +1608,8 @@ export function Playlist() {
     // da la vuelta aquí también porque este dibujo es el que corre al
     // redimensionar: la capa tiene que crecer con el lienzo. Si no cambió
     // nada, `drawPlayhead` sale sin tocar el lienzo.
-    drawPlayhead();
-  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, tokenReader, drawPlayhead, selection, recPhase, analysisEntries]);
+    drawPlayheadRef.current();
+  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, tokenReader, selection, recPhase, analysisEntries]);
 
   useEffect(() => {
     draw();

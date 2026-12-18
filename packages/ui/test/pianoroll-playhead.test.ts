@@ -71,13 +71,16 @@ describe('PianoRoll.tsx: dos capas, y ningún repintado perdido', () => {
     const deps = depsAfter(src, end);
     for (const d of [
       'notes', 'pattern', 'channel', 'channelId', 'selection', 'laneMode', 'peers', 'scrollX', 'zoomX',
-      'scaleRoot', 'scale', 'showGhosts', 'project.timeSig', 'beatToX', 'keyToY', 'tokenReader', 'drawPlayhead',
+      'scaleRoot', 'scale', 'showGhosts', 'project.timeSig', 'beatToX', 'keyToY', 'tokenReader',
     ]) {
       expect(deps, d).toContain(d);
     }
     expect(body).not.toContain('getComputedStyle');
     expect(body).not.toContain('positionBeats');
-    expect(body).toContain('drawPlayhead();');
+    // La capa se llama por ref y NO es dep: un seek parado o un play/stop ya
+    // no repintan la rejilla entera (03-H10, ver playhead-ref-deps.test.ts).
+    expect(deps).not.toContain('drawPlayhead');
+    expect(body).toContain('drawPlayheadRef.current();');
     expect(src).toMatch(/useEffect\(\(\) => \{\s*draw\(\);\s*\}, \[draw\]\);/);
     expect(src).toContain('watchCanvasEnvironment(wrapRef.current?.ownerDocument.defaultView ?? window, draw)');
   });

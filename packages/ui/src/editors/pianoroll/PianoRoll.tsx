@@ -402,6 +402,15 @@ export function PianoRoll() {
     ctx.fillStyle = tokenReader(canvas)('--pr-playhead');
     ctx.fillRect(snapToDevice(x, size.scaleX), 0, playheadWidth(size.scaleX), h);
   }, [beatToX, pattern, themeVersion, playing, playMode, tokenReader]);
+  /**
+   * `draw` llama a la capa del cursor por este ref y NO la lista en sus deps
+   * (03-H10): `drawPlayhead` cambia de identidad con cada seek parado y cada
+   * play/stop, y arrastrarla hacía que esos gestos repintaran la rejilla entera
+   * (y re-suscribieran el ResizeObserver y el entorno del lienzo). La capa ya
+   * tiene su propio efecto para eso.
+   */
+  const drawPlayheadRef = useRef(drawPlayhead);
+  drawPlayheadRef.current = drawPlayhead;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -615,8 +624,8 @@ export function PianoRoll() {
     // El playhead va en su propia capa (`drawPlayhead`). Se le da la vuelta
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
-    drawPlayhead();
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, beatToX, keyToY, tokenReader, drawPlayhead]);
+    drawPlayheadRef.current();
+  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, beatToX, keyToY, tokenReader]);
 
   useEffect(() => {
     draw();
