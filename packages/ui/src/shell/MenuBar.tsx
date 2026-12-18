@@ -40,7 +40,8 @@ import {
   useRecentProjects,
 } from '../state/project-file';
 import { allTemplates, loadUserTemplates, templateNameProblem } from '../state/project-templates';
-import { LAYOUT_PRESETS, listLayouts } from '../state/layouts';
+import { LAYOUT_PRESETS, listLayouts, workspaceArea } from '../state/layouts';
+import { isWindowShown, toggleWindowShown } from '../state/window-actions';
 import { openSettingsSection } from '../settings/settings-nav';
 import { askName } from './name-dialog';
 import { usePaletteStore } from '../palette';
@@ -96,7 +97,10 @@ function readSnapshot(): MenuSnapshot {
   const pattern = activePattern();
   const edit = activeEditActions();
   const rec = useRecorderStore.getState();
-  const windowsOpen = Object.fromEntries(WINDOW_IDS.map((id) => [id, ui.windows[id].open])) as Record<
+  // El ✓ dice si se VE, no solo si está abierta: una ventana tapada por otra
+  // salía marcada y el clic la cerraba en vez de enseñarla (C-17).
+  const area = workspaceArea();
+  const windowsOpen = Object.fromEntries(WINDOW_IDS.map((id) => [id, isWindowShown(id, area)])) as Record<
     WindowId,
     boolean
   >;
@@ -138,7 +142,7 @@ function readSnapshot(): MenuSnapshot {
 
 /** Lo que hace cada entrada. Las mismas funciones que la paleta y el transporte. */
 const ACTIONS: MenuActions = {
-  toggleWindow: (id) => useUiStore.getState().toggleWindow(id),
+  toggleWindow: (id) => toggleWindowShown(id),
   openWindow: (id) => useUiStore.getState().openWindow(id),
   newProject: () => newProject(),
   newFromTemplate: (id) => void newProjectFromStoredTemplate(id),

@@ -11,7 +11,7 @@ import { setPlayMode, store, togglePlay } from '../state/app';
 import { activeEditActions } from '../state/edit-focus';
 import { newProject, openProject, saveProject } from '../state/project-file';
 import { useUiStore } from '../state/ui';
-import { restoreActiveWindow, tileActiveWindow } from '../state/window-actions';
+import { restoreActiveWindow, tileActiveWindow, toggleWindowShown } from '../state/window-actions';
 import { shouldHandleRecordKey, shouldHandleTransportSpace } from './shortcut-space';
 
 export function useShortcuts(): void {
@@ -170,6 +170,8 @@ export function useShortcuts(): void {
         void saveProject(e.shiftKey);
         return;
       }
+      // F5…F10: abre; si está abierta pero tapada, la trae al frente; solo
+      // cierra la que ya se ve (`toggleWindowShown`, C-17).
       switch (e.code) {
         case 'F1':
           e.preventDefault();
@@ -177,27 +179,27 @@ export function useShortcuts(): void {
           break;
         case 'F5':
           e.preventDefault();
-          ui.toggleWindow('playlist');
+          toggleWindowShown('playlist');
           break;
         case 'F6':
           e.preventDefault();
-          ui.toggleWindow('channelRack');
+          toggleWindowShown('channelRack');
           break;
         case 'F7':
           e.preventDefault();
-          ui.toggleWindow('pianoRoll');
+          toggleWindowShown('pianoRoll');
           break;
         case 'F8':
           e.preventDefault();
-          ui.toggleWindow('liveView');
+          toggleWindowShown('liveView');
           break;
         case 'F9':
           e.preventDefault();
-          ui.toggleWindow('mixer');
+          toggleWindowShown('mixer');
           break;
         case 'F10':
           e.preventDefault();
-          ui.toggleWindow('settings');
+          toggleWindowShown('settings');
           break;
         case 'KeyL':
           setPlayMode(ui.playMode === 'song' ? 'pattern' : 'song');
