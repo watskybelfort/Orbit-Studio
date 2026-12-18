@@ -26,6 +26,14 @@
  *    `batch`.
  * 4. Un insert con un LFO encima va por snapshot: el LFO oscila alrededor del
  *    valor del proyecto (`baseNorm`), que se calcula AL COMPILAR.
+ * 5. Faders y panoramas (v3.23): `patchMixerTrack` solo con
+ *    `volume`/`pan`/`stereoWidth`/`eqLow`/`eqMid`/`eqHigh` → `mixerParam`, y
+ *    `patchChannel` solo con `volume`/`pan` → `channelMix` (con el `audible`
+ *    resuelto igual que al compilar: solo/mute del canal y de su carpeta). El
+ *    fader del Mixer llegaba al motor por snapshot, con 40–120 ms de retardo y
+ *    a escalones mientras se arrastraba. Lo mismo que con los inserts: un LFO
+ *    sobre ese parámetro, snapshot. Nombre, color, mute, solo, rutas o el
+ *    canal de mixer de un canal cambian la disposición: snapshot.
  *
  * Los valores se leen del proyecto YA aplicado, no del comando: es la verdad
  * que el siguiente snapshot va a mandar. Por eso undo y redo valen igual —el
@@ -35,14 +43,29 @@
  * `test/engine-fast-path.test.ts`.
  */
 
-import type { Command, Project } from '@orbit/core';
+import { anyChannelSoloOn, channelAudible, type Command, type Project } from '@orbit/core';
 import type { ToKernel } from '@orbit/engine';
 
 /** Los mensajes que admite el camino ligero. */
 export type FastPathMessage = Extract<
   ToKernel,
-  { type: 'effectParam' | 'effectState' | 'inputEffectParam' | 'inputEffectState' | 'inputEffectParams' }
+  {
+    type:
+      | 'effectParam'
+      | 'effectState'
+      | 'inputEffectParam'
+      | 'inputEffectState'
+      | 'inputEffectParams'
+      | 'mixerParam'
+      | 'channelMix';
+  }
 >;
+
+/** Lo que `mixerParam` sabe llevar (y lo que el compilador copia tal cual, `eq*` con `?? 0`). */
+const MIXER_KEYS = ['volume', 'pan', 'stereoWidth', 'eqLow', 'eqMid', 'eqHigh'] as const;
+type MixerKey = (typeof MIXER_KEYS)[number];
+const MIXER_KEY_SET: ReadonlySet<string> = new Set(MIXER_KEYS);
+const CHANNEL_MIX_KEYS: ReadonlySet<string> = new Set(['volume', 'pan']);
 
 /**
  * Los mensajes del camino ligero para `cmd`, leyendo el resultado en `project`
@@ -104,9 +127,56 @@ export function fastPathMessages(cmd: Command, project: Project): FastPathMessag
       }
       return out.length > 0 ? out : null;
     }
+    case 'patchMixerTrack': {
+      if (!onlyKeys(cmd.patch, MIXER_KEY_SET)) return null;
+      const track = project.mixer[cmd.trackIndex];
+      if (!track) return null;
+      const out: FastPathMessage[] = [];
+      for (const key of Object.keys(cmd.patch) as MixerKey[]) {
+        if (hasLfoOn(project, (t) => t.kind === 'mixer' && t.trackIndex === cmd.trackIndex && t.param === key)) return null;
+        const raw = key === 'eqLow' || key === 'eqMid' || key === 'eqHigh' ? (track[key] ?? 0) : track[key];
+        if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+        out.push({ type: 'mixerParam', trackIndex: cmd.trackIndex, key, value: raw });
+      }
+      return out.length > 0 ? out : null;
+    }
+    case 'patchChannel': {
+      if (!onlyKeys(cmd.patch, CHANNEL_MIX_KEYS)) return null;
+      const channel = project.channels[cmd.channelId];
+      // El kernel indexa los canales por su posición en `channelOrder` (la
+      // misma que usa el compilador).
+      const channelIndex = project.channelOrder.indexOf(cmd.channelId);
+      if (!channel || channelIndex < 0) return null;
+      if (
+        hasLfoOn(
+          project,
+          (t) => t.kind === 'channelMix' && t.channelId === cmd.channelId && (t.param === 'volume' || t.param === 'pan'),
+        )
+      ) {
+        return null;
+      }
+      if (!Number.isFinite(channel.volume) || !Number.isFinite(channel.pan)) return null;
+      return [
+        {
+          type: 'channelMix',
+          channelIndex,
+          volume: channel.volume,
+          pan: channel.pan,
+          audible: channelAudible(project, channel, anyChannelSoloOn(project)),
+        },
+      ];
+    }
     default:
       return null;
   }
+}
+
+/** ¿Algún LFO encendido apunta a un destino que cumpla `match`? */
+function hasLfoOn(project: Project, match: (target: NonNullable<Project['lfos']>[string]['target']) => boolean): boolean {
+  for (const lfo of Object.values(project.lfos ?? {})) {
+    if (lfo && lfo.enabled && match(lfo.target)) return true;
+  }
+  return false;
 }
 
 const STATE_KEYS: ReadonlySet<string> = new Set(['enabled', 'mix']);
