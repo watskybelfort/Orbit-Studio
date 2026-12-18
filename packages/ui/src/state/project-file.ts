@@ -352,7 +352,7 @@ export async function saveProject(saveAs = false): Promise<void> {
     // nombre del archivo abierto, no el título de la plantilla («Nuevo
     // proyecto»). Sin ruta (nuevo o recuperado del autoguardado) pregunta.
     const openPath = useProjectFile.getState().path;
-    const title = (openPath ? fileName(openPath).replace(/\.orbit$/i, '') : '') || store.project.meta.title || 'proyecto';
+    const title = (openPath ? fileName(openPath).replace(/\.orbit$/i, '') : '') || store.project.meta.title || tr('proyecto', 'project');
     // Se captura la versión JUNTO al JSON, antes del diálogo: lo que se marca
     // limpio es esta foto, no el estado de después (que un peer/Claude pudo
     // mover mientras el diálogo estaba abierto).

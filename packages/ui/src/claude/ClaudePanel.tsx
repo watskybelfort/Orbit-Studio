@@ -91,7 +91,12 @@ export function ClaudePanel() {
         {pendingRequest && (
           <div className="claude-pending" title={pendingRequest}>
             {tr('Petición pendiente:', 'Pending request:')} {pendingRequest}
-            <button className="claude-pending-clear" onClick={() => setClaudeRequest(null)}>
+            <button
+              className="claude-pending-clear"
+              title={tr('Quitar la petición pendiente', 'Remove the pending request')}
+              aria-label={tr('Quitar la petición pendiente', 'Remove the pending request')}
+              onClick={() => setClaudeRequest(null)}
+            >
               ✕
             </button>
           </div>
@@ -106,7 +111,9 @@ export function ClaudePanel() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') submit();
+              // Durante una composición (IME, acentos muertos) Enter confirma
+              // el carácter, no la petición (04-H16).
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit();
             }}
           />
           <button className="claude-ask-send" disabled={draft.trim() === ''} onClick={submit}>

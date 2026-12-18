@@ -51,3 +51,26 @@ describe('watchOfferInProject: el cartel de la toma se va solo cuando la toma ya
     off();
   });
 });
+
+describe('nombres accesibles y textos traducidos (auditoría 04-H16)', () => {
+  const read = (rel: string) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+
+  it('la paleta es un combobox que anuncia la fila elegida con las flechas', () => {
+    const src = read('palette/CommandPalette.tsx');
+    expect(src).toMatch(/role="combobox"/);
+    expect(src).toMatch(/aria-activedescendant=\{/);
+    expect(src).toMatch(/role="listbox"/);
+    expect(src).toMatch(/role="option"/);
+    expect(src).toMatch(/aria-selected=\{index === selected\}/);
+  });
+
+  it('el ✕ de la petición pendiente tiene nombre, y Enter no envía a mitad de una composición', () => {
+    const src = read('claude/ClaudePanel.tsx');
+    expect(src).toMatch(/aria-label=\{tr\('Quitar la petición pendiente'/);
+    expect(src).toMatch(/e\.key === 'Enter' && !e\.nativeEvent\.isComposing/);
+  });
+
+  it('el nombre de archivo de reserva sale en el idioma de la interfaz', () => {
+    expect(read('state/project-file.ts')).toMatch(/tr\('proyecto', 'project'\)/);
+  });
+});
