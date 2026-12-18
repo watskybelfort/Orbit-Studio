@@ -2,11 +2,26 @@
    control), todo con tokens de theme/tokens.css; ningún color hardcodeado. */
 
 .export-panel {
+  /* Columna a toda la altura de la ventana: el cuerpo hace scroll y el pie
+     (.exp-actions) queda siempre a la vista, sin depender de un sticky. */
+  height: 100%;
   padding: 14px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   color: var(--text);
+}
+
+.exp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* Que la barra de scroll no se coma el texto pegado al borde. */
+  margin-right: -10px;
+  padding-right: 10px;
 }
 
 .exp-heading {
@@ -228,7 +243,8 @@
    Tres tarjetas que solo rellenan opciones (`export-presets.ts`). */
 .exp-presets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  /* Las tres en una fila aun a 380 px: solo llevan el título. */
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 8px;
 }
 
@@ -237,7 +253,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  padding: 9px 11px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-2);
@@ -267,6 +283,7 @@
 }
 
 .exp-preset__desc {
+  margin: 0;
   font-size: 11px;
   line-height: 1.35;
   color: var(--text-dim);
@@ -305,11 +322,10 @@
   margin-top: 10px;
 }
 
-/* El botón Exportar no se va nunca de la vista: fijo al pie del panel. */
+/* El botón Exportar no se va nunca de la vista: pie fijo fuera del cuerpo
+   que hace scroll (C-02). */
 .exp-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+  flex: none;
   flex-wrap: wrap;
   margin: 0 -18px -14px;
   padding: 10px 18px;

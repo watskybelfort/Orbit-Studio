@@ -28,6 +28,7 @@ import { useRecorderStore } from '../state/recorder';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
 import {
   EXPORT_PRESETS,
+  exportPreset,
   initialExportOptions,
   loudnessHint,
   matchPreset,
@@ -235,303 +236,312 @@ export function ExportPanel() {
 
   return (
     <div className="export-panel">
-      <h3 className="exp-heading">{tr('Para qué es', 'What it is for')}</h3>
-      <div className="exp-presets" role="radiogroup" aria-label={tr('Destino del export', 'Export destination')}>
-        {EXPORT_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            role="radio"
-            aria-checked={activePreset === preset.id}
-            className={`exp-preset${activePreset === preset.id ? ' selected' : ''}`}
-            disabled={busy}
-            onClick={() => setUserOpts(presetOptions(preset.id, opts))}
-          >
-            <span className="exp-preset__title">{preset.title}</span>
-            <span className="exp-preset__desc">{preset.description}</span>
-          </button>
-        ))}
-      </div>
-      {activePreset === null && (
-        <p className="exp-note">
-          {tr('Opciones a tu medida: ninguna tarjeta coincide con lo elegido abajo.', 'Custom options: no card matches what you picked below.')}
-        </p>
-      )}
-
-      <p className={`exp-loudness exp-loudness--${hint.level}`} role="status">
-        {hint.text}
-      </p>
-
-      <h3 className="exp-heading">{tr('Qué exportar', 'What to export')}</h3>
-
-      <div className="exp-row">
-        <span className="exp-label">{tr('Fuente', 'Source')}</span>
-        <div className="exp-seg">
-          <button
-            className={`exp-seg-btn${opts.source === 'song' ? ' selected' : ''}`}
-            disabled={busy}
-            onClick={() => set('source', 'song')}
-          >
-            {tr('Canción (playlist)', 'Song (Playlist)')}
-          </button>
-          <button
-            className={`exp-seg-btn${opts.source === 'pattern' ? ' selected' : ''}`}
-            disabled={busy || patternOptions.length === 0}
-            onClick={() => set('source', 'pattern')}
-          >
-            {tr('Patrón', 'Pattern')}
-          </button>
-          <button
-            className={`exp-seg-btn${opts.source === 'selection' ? ' selected' : ''}`}
-            disabled={busy || loopRegion === null}
-            title={
-              loopRegion === null
-                ? tr(
-                    'Marca una región arrastrando en la mitad superior de la regla de la playlist',
-                    'Mark a region by dragging on the top half of the Playlist ruler',
-                  )
-                : undefined
-            }
-            onClick={() => set('source', 'selection')}
-          >
-            {tr('Selección', 'Selection')}
-          </button>
-        </div>
-      </div>
-
-      {opts.source === 'selection' && loopRegion && (
-        <p className="exp-note">
-          {tr(
-            `Región marcada: compás ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${(loopRegion.end - loopRegion.start).toFixed(2)} beats). Se renderiza la canción entera y se recorta ahí, así que lo que sonaba antes entra con su cola.`,
-            `Marked region: bar ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${(loopRegion.end - loopRegion.start).toFixed(2)} beats). The whole song is rendered and trimmed there, so whatever was playing before comes in with its tail.`,
-          )}
-        </p>
-      )}
-
-      {opts.source === 'pattern' && (
-        <div className="exp-row">
-          <span className="exp-label">{tr('Patrón', 'Pattern')}</span>
-          {patternOptions.length > 0 ? (
-            <select
-              className="exp-select"
+      {/* Cuerpo con scroll propio y pie FUERA de él (C-02): el botón Exportar y
+          Repetir no dependen de hasta dónde se haya bajado. */}
+      <div className="exp-body">
+        <h3 className="exp-heading">{tr('Para qué es', 'What it is for')}</h3>
+        {/* Tarjetas compactas en una fila (el título); la descripción, solo la
+            del destino elegido, debajo. Con las tres descripciones dentro, las
+            tarjetas ocupaban dos filas y empujaban «Opciones avanzadas» fuera. */}
+        <div className="exp-presets" role="radiogroup" aria-label={tr('Destino del export', 'Export destination')}>
+          {EXPORT_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              role="radio"
+              aria-checked={activePreset === preset.id}
+              className={`exp-preset${activePreset === preset.id ? ' selected' : ''}`}
+              title={preset.description}
               disabled={busy}
-              value={selectedPattern ?? ''}
-              onChange={(e) => set('patternId', e.target.value)}
+              onClick={() => setUserOpts(presetOptions(preset.id, opts))}
             >
-              {patternOptions.map((id) => (
-                <option key={id} value={id}>
-                  {project.patterns[id]?.name ?? id}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="exp-note">{tr('El proyecto no tiene patrones.', 'The project has no patterns.')}</span>
-          )}
+              <span className="exp-preset__title">{preset.title}</span>
+            </button>
+          ))}
         </div>
-      )}
+        {activePreset === null ? (
+          <p className="exp-note">
+            {tr('Opciones a tu medida: ninguna tarjeta coincide con lo elegido abajo.', 'Custom options: no card matches what you picked below.')}
+          </p>
+        ) : (
+          <p className="exp-preset__desc">{exportPreset(activePreset).description}</p>
+        )}
 
-      <details
-        className="exp-advanced"
-        open={advancedOpen || activePreset === null}
-        onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
-      >
-        <summary className="exp-heading exp-advanced__summary">{tr('Opciones avanzadas', 'Advanced options')}</summary>
-        <div className="exp-advanced__body">
-          <label className="exp-check">
-            <input
-              type="checkbox"
+        <p className={`exp-loudness exp-loudness--${hint.level}`} role="status">
+          {hint.text}
+        </p>
+
+        <h3 className="exp-heading">{tr('Qué exportar', 'What to export')}</h3>
+
+        <div className="exp-row">
+          <span className="exp-label">{tr('Fuente', 'Source')}</span>
+          <div className="exp-seg">
+            <button
+              className={`exp-seg-btn${opts.source === 'song' ? ' selected' : ''}`}
               disabled={busy}
-              checked={opts.normalize}
-              onChange={(e) => set('normalize', e.target.checked)}
-            />
-            {tr('Normalizar a −14 LUFS (streaming)', 'Normalize to −14 LUFS (streaming)')}
-          </label>
+              onClick={() => set('source', 'song')}
+            >
+              {tr('Canción (playlist)', 'Song (Playlist)')}
+            </button>
+            <button
+              className={`exp-seg-btn${opts.source === 'pattern' ? ' selected' : ''}`}
+              disabled={busy || patternOptions.length === 0}
+              onClick={() => set('source', 'pattern')}
+            >
+              {tr('Patrón', 'Pattern')}
+            </button>
+            <button
+              className={`exp-seg-btn${opts.source === 'selection' ? ' selected' : ''}`}
+              disabled={busy || loopRegion === null}
+              title={
+                loopRegion === null
+                  ? tr(
+                      'Marca una región arrastrando en la mitad superior de la regla de la playlist',
+                      'Mark a region by dragging on the top half of the Playlist ruler',
+                    )
+                  : undefined
+              }
+              onClick={() => set('source', 'selection')}
+            >
+              {tr('Selección', 'Selection')}
+            </button>
+          </div>
+        </div>
 
-          <label
-            className={`exp-check${opts.normalize ? ' disabled' : ''}`}
-            title={tr(
-              'Si el pico pasa de −6 dBFS, baja la mezcla y los stems hasta ahí para seguir mezclando sin recortar. Nunca sube el nivel.',
-              'If the peak goes over −6 dBFS, lowers the mix and stems to there so you can keep mixing without clipping. Never raises the level.',
+        {opts.source === 'selection' && loopRegion && (
+          <p className="exp-note">
+            {tr(
+              `Región marcada: compás ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${(loopRegion.end - loopRegion.start).toFixed(2)} beats). Se renderiza la canción entera y se recorta ahí, así que lo que sonaba antes entra con su cola.`,
+              `Marked region: bar ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${(loopRegion.end - loopRegion.start).toFixed(2)} beats). The whole song is rendered and trimmed there, so whatever was playing before comes in with its tail.`,
             )}
-          >
-            <input
-              type="checkbox"
-              disabled={busy || opts.normalize}
-              checked={opts.headroom && !opts.normalize}
-              onChange={(e) => set('headroom', e.target.checked)}
-            />
-            {tr('Margen para mezclar (pico a −6 dBFS)', 'Mixing headroom (peak at −6 dBFS)')}
-          </label>
+          </p>
+        )}
 
-          <label className={`exp-check${stemTracks.length === 0 ? ' disabled' : ''}`}>
-            <input
-              type="checkbox"
-              disabled={busy || stemTracks.length === 0}
-              checked={opts.stems && stemTracks.length > 0}
-              onChange={(e) => set('stems', e.target.checked)}
-            />
-            {tr('Exportar stems (un WAV por pista de mixer usada)', 'Export stems (one WAV per used mixer track)')}
-          </label>
-          {opts.stems && stemTracks.length > 0 && (
-            <p className="exp-note">
-              {stemTracks.length}{' '}
-              {stemTracks.length === 1 ? tr('pista usada', 'track used') : tr('pistas usadas', 'tracks used')}:{' '}
-              {stemTracks.map((t) => t.name).join(', ')}
-            </p>
-          )}
-
-          <label className="exp-check">
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={opts.midi}
-              onChange={(e) => set('midi', e.target.checked)}
-            />
-            {tr('MIDI multipista (.mid junto al WAV)', 'Multitrack MIDI (.mid next to the WAV)')}
-          </label>
-
-          <label className="exp-check">
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={opts.mp3}
-              onChange={(e) => set('mp3', e.target.checked)}
-            />
-            {tr('También MP3 a 192 kbps (para pasar demos)', 'Also MP3 at 192 kbps (for sharing demos)')}
-          </label>
-
-          <label className="exp-check">
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={opts.flac}
-              onChange={(e) => set('flac', e.target.checked)}
-            />
-            {tr('También FLAC sin pérdida (.flac junto al WAV)', 'Also lossless FLAC (.flac next to the WAV)')}
-          </label>
-
-          <label className="exp-check" title={tr('Ogg FLAC: el mismo audio sin pérdida, en contenedor Ogg', 'Ogg FLAC: the same lossless audio, in an Ogg container')}>
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={opts.ogg}
-              onChange={(e) => set('ogg', e.target.checked)}
-            />
-            {tr('También OGG (Ogg FLAC, sin pérdida)', 'Also OGG (Ogg FLAC, lossless)')}
-          </label>
-
-          <label
-            className="exp-check"
-            title={tr('Opus con el códec propio de Orbit. Trabaja a 48 kHz: a otra frecuencia se salta.', 'Opus with Orbit’s own codec. Works at 48 kHz: skipped at any other rate.')}
-          >
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={opts.opus}
-              onChange={(e) => set('opus', e.target.checked)}
-            />
-            {tr('También OPUS (códec propio, con pérdida)', 'Also OPUS (own codec, lossy)')}
-          </label>
-
-          {opts.opus && (
-            <div className="exp-row">
-              <span className="exp-label">{tr('Bitrate Opus', 'Opus bitrate')}</span>
+        {opts.source === 'pattern' && (
+          <div className="exp-row">
+            <span className="exp-label">{tr('Patrón', 'Pattern')}</span>
+            {patternOptions.length > 0 ? (
               <select
                 className="exp-select"
                 disabled={busy}
-                value={String(opts.opusBitrate)}
-                onChange={(e) => set('opusBitrate', Number(e.target.value))}
+                value={selectedPattern ?? ''}
+                onChange={(e) => set('patternId', e.target.value)}
               >
-                <option value="64000">64 kbps</option>
-                <option value="96000">96 kbps</option>
-                <option value="128000">128 kbps</option>
-                <option value="192000">192 kbps</option>
-                <option value="256000">256 kbps</option>
+                {patternOptions.map((id) => (
+                  <option key={id} value={id}>
+                    {project.patterns[id]?.name ?? id}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="exp-note">{tr('El proyecto no tiene patrones.', 'The project has no patterns.')}</span>
+            )}
+          </div>
+        )}
+
+        <details
+          className="exp-advanced"
+          open={advancedOpen || activePreset === null}
+          onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+        >
+          <summary className="exp-heading exp-advanced__summary">{tr('Opciones avanzadas', 'Advanced options')}</summary>
+          <div className="exp-advanced__body">
+            <label className="exp-check">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={opts.normalize}
+                onChange={(e) => set('normalize', e.target.checked)}
+              />
+              {tr('Normalizar a −14 LUFS (streaming)', 'Normalize to −14 LUFS (streaming)')}
+            </label>
+
+            <label
+              className={`exp-check${opts.normalize ? ' disabled' : ''}`}
+              title={tr(
+                'Si el pico pasa de −6 dBFS, baja la mezcla y los stems hasta ahí para seguir mezclando sin recortar. Nunca sube el nivel.',
+                'If the peak goes over −6 dBFS, lowers the mix and stems to there so you can keep mixing without clipping. Never raises the level.',
+              )}
+            >
+              <input
+                type="checkbox"
+                disabled={busy || opts.normalize}
+                checked={opts.headroom && !opts.normalize}
+                onChange={(e) => set('headroom', e.target.checked)}
+              />
+              {tr('Margen para mezclar (pico a −6 dBFS)', 'Mixing headroom (peak at −6 dBFS)')}
+            </label>
+
+            <label className={`exp-check${stemTracks.length === 0 ? ' disabled' : ''}`}>
+              <input
+                type="checkbox"
+                disabled={busy || stemTracks.length === 0}
+                checked={opts.stems && stemTracks.length > 0}
+                onChange={(e) => set('stems', e.target.checked)}
+              />
+              {tr('Exportar stems (un WAV por pista de mixer usada)', 'Export stems (one WAV per used mixer track)')}
+            </label>
+            {opts.stems && stemTracks.length > 0 && (
+              <p className="exp-note">
+                {stemTracks.length}{' '}
+                {stemTracks.length === 1 ? tr('pista usada', 'track used') : tr('pistas usadas', 'tracks used')}:{' '}
+                {stemTracks.map((t) => t.name).join(', ')}
+              </p>
+            )}
+
+            <label className="exp-check">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={opts.midi}
+                onChange={(e) => set('midi', e.target.checked)}
+              />
+              {tr('MIDI multipista (.mid junto al WAV)', 'Multitrack MIDI (.mid next to the WAV)')}
+            </label>
+
+            <label className="exp-check">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={opts.mp3}
+                onChange={(e) => set('mp3', e.target.checked)}
+              />
+              {tr('También MP3 a 192 kbps (para pasar demos)', 'Also MP3 at 192 kbps (for sharing demos)')}
+            </label>
+
+            <label className="exp-check">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={opts.flac}
+                onChange={(e) => set('flac', e.target.checked)}
+              />
+              {tr('También FLAC sin pérdida (.flac junto al WAV)', 'Also lossless FLAC (.flac next to the WAV)')}
+            </label>
+
+            <label className="exp-check" title={tr('Ogg FLAC: el mismo audio sin pérdida, en contenedor Ogg', 'Ogg FLAC: the same lossless audio, in an Ogg container')}>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={opts.ogg}
+                onChange={(e) => set('ogg', e.target.checked)}
+              />
+              {tr('También OGG (Ogg FLAC, sin pérdida)', 'Also OGG (Ogg FLAC, lossless)')}
+            </label>
+
+            <label
+              className="exp-check"
+              title={tr('Opus con el códec propio de Orbit. Trabaja a 48 kHz: a otra frecuencia se salta.', 'Opus with Orbit’s own codec. Works at 48 kHz: skipped at any other rate.')}
+            >
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={opts.opus}
+                onChange={(e) => set('opus', e.target.checked)}
+              />
+              {tr('También OPUS (códec propio, con pérdida)', 'Also OPUS (own codec, lossy)')}
+            </label>
+
+            {opts.opus && (
+              <div className="exp-row">
+                <span className="exp-label">{tr('Bitrate Opus', 'Opus bitrate')}</span>
+                <select
+                  className="exp-select"
+                  disabled={busy}
+                  value={String(opts.opusBitrate)}
+                  onChange={(e) => set('opusBitrate', Number(e.target.value))}
+                >
+                  <option value="64000">64 kbps</option>
+                  <option value="96000">96 kbps</option>
+                  <option value="128000">128 kbps</option>
+                  <option value="192000">192 kbps</option>
+                  <option value="256000">256 kbps</option>
+                </select>
+              </div>
+            )}
+
+            <div className="exp-row">
+              <span className="exp-label">{tr('Profundidad', 'Bit depth')}</span>
+              <select
+                className="exp-select"
+                disabled={busy}
+                value={String(opts.depth)}
+                onChange={(e) => set('depth', Number(e.target.value) as WavDepth)}
+              >
+                <option value="16">16 bits</option>
+                <option value="24">24 bits</option>
+                <option value="32">32 bits (float)</option>
               </select>
             </div>
-          )}
 
-          <div className="exp-row">
-            <span className="exp-label">{tr('Profundidad', 'Bit depth')}</span>
-            <select
-              className="exp-select"
-              disabled={busy}
-              value={String(opts.depth)}
-              onChange={(e) => set('depth', Number(e.target.value) as WavDepth)}
-            >
-              <option value="16">16 bits</option>
-              <option value="24">24 bits</option>
-              <option value="32">32 bits (float)</option>
-            </select>
+            <div className="exp-row">
+              <span className="exp-label">{tr('Frecuencia', 'Sample rate')}</span>
+              <select
+                className="exp-select"
+                disabled={busy}
+                value={String(opts.sampleRate)}
+                onChange={(e) => set('sampleRate', Number(e.target.value))}
+              >
+                {SAMPLE_RATES.map((sr) => (
+                  <option key={sr} value={sr}>
+                    {sr === 44100 ? '44.1 kHz' : `${sr / 1000} kHz`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="exp-row">
+              <span className="exp-label">{tr('Cola (reverb/delay)', 'Tail (reverb/delay)')}</span>
+              <select
+                className="exp-select"
+                disabled={busy}
+                value={String(opts.tailSeconds)}
+                onChange={(e) => set('tailSeconds', Number(e.target.value))}
+              >
+                {[0, 1, 2, 4, 8].map((s) => (
+                  <option key={s} value={s}>
+                    {s} s
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+        </details>
 
-          <div className="exp-row">
-            <span className="exp-label">{tr('Frecuencia', 'Sample rate')}</span>
-            <select
-              className="exp-select"
-              disabled={busy}
-              value={String(opts.sampleRate)}
-              onChange={(e) => set('sampleRate', Number(e.target.value))}
-            >
-              {SAMPLE_RATES.map((sr) => (
-                <option key={sr} value={sr}>
-                  {sr === 44100 ? '44.1 kHz' : `${sr / 1000} kHz`}
-                </option>
-              ))}
-            </select>
-          </div>
+        {repeatTarget && !busy && (
+          <p className="exp-note">
+            {tr('El próximo «Repetir» escribirá', 'The next “Repeat” will write')} <strong>{repeatTarget}</strong>{' '}
+            {tr('con las mismas opciones.', 'with the same options.')}
+          </p>
+        )}
 
-          <div className="exp-row">
-            <span className="exp-label">{tr('Cola (reverb/delay)', 'Tail (reverb/delay)')}</span>
-            <select
-              className="exp-select"
-              disabled={busy}
-              value={String(opts.tailSeconds)}
-              onChange={(e) => set('tailSeconds', Number(e.target.value))}
-            >
-              {[0, 1, 2, 4, 8].map((s) => (
-                <option key={s} value={s}>
-                  {s} s
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </details>
+        {!isDesktop && <p className="exp-note">{tr('Exportar requiere la app de escritorio.', 'Exporting requires the desktop app.')}</p>}
 
-      {repeatTarget && !busy && (
-        <p className="exp-note">
-          {tr('El próximo «Repetir» escribirá', 'The next “Repeat” will write')} <strong>{repeatTarget}</strong>{' '}
-          {tr('con las mismas opciones.', 'with the same options.')}
-        </p>
-      )}
+        {status.kind === 'error' && <p className="exp-error">
+            {tr('Error al exportar:', 'Export error:')} {status.message}
+          </p>}
 
-      {!isDesktop && <p className="exp-note">{tr('Exportar requiere la app de escritorio.', 'Exporting requires the desktop app.')}</p>}
+        {status.kind === 'cancelled' && (
+          <p className="exp-cancelled">
+            {tr('Export cancelado.', 'Export cancelled.')}{' '}
+            {status.partial.path
+              ? tr(
+                  `El WAV principal (${fileNameOf(status.partial.path)}) ya se había escrito y se queda.`,
+                  `The main WAV (${fileNameOf(status.partial.path)}) had already been written and is kept.`,
+                )
+              : tr('El WAV principal no llegó a escribirse.', 'The main WAV was never written.')}
+            {status.partial.totalStems > 0 &&
+              tr(
+                ` Stems: ${status.partial.stemsWritten}/${status.partial.totalStems} escritos antes de cortar.`,
+                ` Stems: ${status.partial.stemsWritten}/${status.partial.totalStems} written before stopping.`,
+              )}
+          </p>
+        )}
 
-      {status.kind === 'error' && <p className="exp-error">
-          {tr('Error al exportar:', 'Export error:')} {status.message}
-        </p>}
+        {status.kind === 'done' && <ExportSummaryView summary={status.summary} />}
+      </div>
 
-      {status.kind === 'cancelled' && (
-        <p className="exp-cancelled">
-          {tr('Export cancelado.', 'Export cancelled.')}{' '}
-          {status.partial.path
-            ? tr(
-                `El WAV principal (${fileNameOf(status.partial.path)}) ya se había escrito y se queda.`,
-                `The main WAV (${fileNameOf(status.partial.path)}) had already been written and is kept.`,
-              )
-            : tr('El WAV principal no llegó a escribirse.', 'The main WAV was never written.')}
-          {status.partial.totalStems > 0 &&
-            tr(
-              ` Stems: ${status.partial.stemsWritten}/${status.partial.totalStems} escritos antes de cortar.`,
-              ` Stems: ${status.partial.stemsWritten}/${status.partial.totalStems} written before stopping.`,
-            )}
-        </p>
-      )}
-
-      {status.kind === 'done' && <ExportSummaryView summary={status.summary} />}
-
-      {/* Fijo abajo (sticky): visible con cualquier cantidad de opciones abiertas. */}
+      {/* Pie fijo, fuera del cuerpo que hace scroll: visible siempre. */}
       <div className="exp-row exp-actions">
         <button className="exp-export" disabled={!canExport} onClick={() => void doExport()}>
           {tr('Exportar…', 'Export…')}
