@@ -362,7 +362,7 @@ function PresetRow({ matchedId, onPick }: { matchedId: string | null; onPick: (i
   const matched = AUTOTUNE_PRESETS.find((p) => p.id === matchedId) ?? null;
   return (
     <div className="at-presets">
-      <div className="at-preset-list" role="group" aria-label="Presets">
+      <div className="at-preset-list" role="group" aria-label={tr('Presets', 'Presets')}>
         {AUTOTUNE_PRESETS.map((p) => (
           <button
             key={p.id}

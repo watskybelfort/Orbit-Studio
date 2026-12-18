@@ -444,7 +444,7 @@ function Strip({
             e.stopPropagation();
             store.dispatch(
               { type: 'patchMixerTrack', trackIndex: index, patch: { mute: !track.mute } },
-              { label: track.mute ? tr('Quitar mute', 'Unmute') : 'Mute' },
+              { label: track.mute ? tr('Quitar mute', 'Unmute') : tr('Silenciar', 'Mute') },
             );
           }}
         >
@@ -457,7 +457,7 @@ function Strip({
             e.stopPropagation();
             store.dispatch(
               { type: 'patchMixerTrack', trackIndex: index, patch: { solo: !track.solo } },
-              { label: track.solo ? tr('Quitar solo', 'Unsolo') : 'Solo' },
+              { label: track.solo ? tr('Quitar solo', 'Unsolo') : tr('Solo', 'Solo') },
             );
           }}
         >
