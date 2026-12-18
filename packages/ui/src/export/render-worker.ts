@@ -10,7 +10,7 @@
  * fuentes de plugins) y las manda ya listas; aquí solo se hace el cómputo puro.
  */
 
-import { renderProject, renderStems } from '@orbit/engine';
+import { renderChannelStems, renderProject, renderStems } from '@orbit/engine';
 import type { CompiledProject, RenderResult } from '@orbit/engine';
 import type { SampleData } from '@orbit/engine';
 import { trackStemProgress } from './stem-progress';
@@ -27,7 +27,15 @@ interface RenderOpts {
 
 type Req =
   | { id: number; kind: 'project'; compiled: CompiledProject; opts: RenderOpts }
-  | { id: number; kind: 'stems'; compiled: CompiledProject; trackIndices: number[]; opts: RenderOpts };
+  | {
+      id: number;
+      kind: 'stems';
+      compiled: CompiledProject;
+      trackIndices: number[];
+      opts: RenderOpts;
+      /** Por pista de mixer (de siempre) o por canal del rack (C-03). */
+      by?: 'track' | 'channel';
+    };
 
 // El tsconfig usa la lib DOM, así que `self` sale tipado como Window (cuyo
 // postMessage no acepta una lista de transferibles). Se castea al scope real del
@@ -115,7 +123,8 @@ ctx.addEventListener('message', (e: MessageEvent<Req>) => {
     const onProgress = trackStemProgress(total, (index) => {
       post({ id: msg.id, progress: { index, total } });
     });
-    const { results, errors } = renderStems(msg.compiled, msg.trackIndices, { ...msg.opts, onProgress });
+    const render = msg.by === 'channel' ? renderChannelStems : renderStems;
+    const { results, errors } = render(msg.compiled, msg.trackIndices, { ...msg.opts, onProgress });
     const stems = [...results.entries()].map(([idx, result]) => ({ idx, result }));
     const failed = [...errors.entries()].map(([idx, error]) => ({ idx, error }));
     const transfer = stems.flatMap((s) => transferOf(s.result));

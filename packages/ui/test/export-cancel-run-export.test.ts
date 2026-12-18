@@ -188,11 +188,11 @@ describe('cancelar un export: entre lotes de stems', () => {
   it('cancelar durante el primer stem deja ese archivo, sin escribir los demás ya renderizados', async () => {
     const r = await rig();
     for (let t = 1; t <= 3; t++) r.addChannelOnTrack(t);
-    r.cancelOnWriteEndingWith('-master.wav');
+    r.cancelOnWriteEndingWith('-canal-1.wav');
     const result: unknown = await r.runExport('/salida/cancel.wav', BASE_OPTS).catch((e: unknown) => e);
     expect(result).toBeInstanceOf(r.ExportCancelledError);
     expect((result as InstanceType<typeof r.ExportCancelledError>).partial.stemsWritten).toBe(1);
-    expect(r.writes.map((write) => write.path)).toEqual(['/salida/cancel.wav', '/salida/cancel-master.wav']);
+    expect(r.writes.map((write) => write.path)).toEqual(['/salida/cancel.wav', '/salida/cancel-canal-1.wav']);
   });
 
   it('cancelar mientras está abierto el diálogo alternativo impide iniciar la escritura elegida', async () => {
@@ -209,12 +209,12 @@ describe('cancelar un export: entre lotes de stems', () => {
   it('corta ANTES del segundo lote: deja los 4 stems del primero en disco y no pide el segundo', async () => {
     const { runExport, ExportCancelledError, writes, addChannelOnTrack, cancelOnWriteEndingWith } =
       await rig();
-    // El canal de rig() ya usa Master (pista 0); se suman 1..7 para llegar a
-    // 8 pistas de stem ⇒ 2 lotes de 4: [Master,1,2,3] y [4,5,6,7].
-    for (let t = 1; t <= 7; t++) addChannelOnTrack(t);
+    // El canal de rig() va al Master sin notas (sin stem, C-03); las pistas
+    // 1..8 dan 8 stems ⇒ 2 lotes de 4: [1,2,3,4] y [5,6,7,8].
+    for (let t = 1; t <= 8; t++) addChannelOnTrack(t);
     // El último stem del PRIMER lote: cuando se escribe, el lote ya terminó
     // de principio a fin, así que cancelar aquí es justo "entre lotes".
-    cancelOnWriteEndingWith('beat-canal-3.wav');
+    cancelOnWriteEndingWith('beat-canal-4.wav');
 
     const result: unknown = await runExport('/salida/beat.wav', BASE_OPTS).catch((e: unknown) => e);
 
@@ -223,16 +223,16 @@ describe('cancelar un export: entre lotes de stems', () => {
 
     // Solo se pidió el primer lote al motor de render — nunca el segundo.
     expect(renderStemsSpy).toHaveBeenCalledTimes(1);
-    expect(renderStemsSpy.mock.calls[0]![0]).toEqual([0, 1, 2, 3]);
+    expect(renderStemsSpy.mock.calls[0]![0]).toEqual([1, 2, 3, 4]);
 
     // Los 4 stems del primer lote se quedan en disco (decisión: no se borran).
     expect(writes.map((w) => w.path).sort()).toEqual(
       [
         '/salida/beat.wav',
-        '/salida/beat-master.wav',
         '/salida/beat-canal-1.wav',
         '/salida/beat-canal-2.wav',
         '/salida/beat-canal-3.wav',
+        '/salida/beat-canal-4.wav',
       ].sort(),
     );
 

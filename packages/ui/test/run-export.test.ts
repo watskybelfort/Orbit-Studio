@@ -399,9 +399,9 @@ describe('runExport: orquestación de render, corte y formatos', () => {
 
   it('stems: 12 pistas piden EXACTAMENTE 3 lotes de 4 al motor de render, no 12 ni 1', async () => {
     const { runExport, addChannelOnTrack } = await rig();
-    // El canal de rig() ya usa Master (pista 0); se suman las pistas 1..11
-    // para llegar a 12 pistas de stem en total.
-    for (let t = 1; t <= 11; t++) addChannelOnTrack(t);
+    // El canal de rig() va al Master sin notas: con otras pistas usadas, su
+    // stem (silencio) ya no sale (C-03, `stem-targets.ts`). Pistas 1..12.
+    for (let t = 1; t <= 12; t++) addChannelOnTrack(t);
 
     const summary = await runExport('/salida/beat.wav', { ...BASE_OPTS, stems: true });
 
@@ -416,7 +416,7 @@ describe('runExport: orquestación de render, corte y formatos', () => {
 
   it('stems: 13 pistas piden 4 lotes, el último de una sola pista suelta', async () => {
     const { runExport, addChannelOnTrack } = await rig();
-    for (let t = 1; t <= 12; t++) addChannelOnTrack(t);
+    for (let t = 1; t <= 13; t++) addChannelOnTrack(t);
 
     const summary = await runExport('/salida/beat.wav', { ...BASE_OPTS, stems: true });
 
@@ -427,10 +427,11 @@ describe('runExport: orquestación de render, corte y formatos', () => {
 
   it('stems: un stem que revienta no se lleva a los hermanos ya renderizados en su mismo lote', async () => {
     const { runExport, writes, addChannelOnTrack } = await rig();
-    // 4 pistas de stem en UN SOLO lote (Master + 1, 2, 3): la pista 2 revienta.
+    // 4 pistas de stem en UN SOLO lote (1, 2, 3, 4): la pista 2 revienta.
     addChannelOnTrack(1);
     addChannelOnTrack(2);
     addChannelOnTrack(3);
+    addChannelOnTrack(4);
     failStemIndex = 2;
 
     const summary = await runExport('/salida/beat.wav', { ...BASE_OPTS, stems: true });
@@ -439,7 +440,7 @@ describe('runExport: orquestación de render, corte y formatos', () => {
     // TODO el lote: los stems de Master, 1 y 3 (ya renderizados con éxito)
     // también se perdían. Con el fix, los tres se escriben igual.
     expect(summary.stemsWritten).toBe(3);
-    expect(writes.some((w) => /beat-master\.wav$/.test(w.path))).toBe(true);
+    expect(writes.some((w) => /beat-canal-4\.wav$/.test(w.path))).toBe(true);
     expect(writes.some((w) => /beat-canal-1\.wav$/.test(w.path))).toBe(true);
     expect(writes.some((w) => /beat-canal-3\.wav$/.test(w.path))).toBe(true);
     // La pista rota no se escribe (nada corrupto ni a medias)...

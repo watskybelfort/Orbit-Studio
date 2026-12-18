@@ -252,8 +252,10 @@ export async function renderStemsInWorker(
   opts: WorkerRenderOpts,
   onProgress?: (index: number, total: number) => void,
   lane: RenderLane = 'default',
+  /** 'channel': los índices son canales del rack (`renderChannelStems`). */
+  by: 'track' | 'channel' = 'track',
 ): Promise<StemBatchResult> {
-  const resp = await request({ kind: 'stems', compiled, trackIndices, opts }, lane, onProgress);
+  const resp = await request({ kind: 'stems', compiled, trackIndices, opts, by }, lane, onProgress);
   const results = new Map<number, RenderResult>();
   for (const s of resp.stems ?? []) results.set(s.idx, s.result);
   const errors = new Map<number, string>();

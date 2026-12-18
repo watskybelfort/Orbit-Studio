@@ -23,7 +23,8 @@ import { beatsInBar, tr, type Project } from '@orbit/core';
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { type WavDepth } from '@orbit/engine';
+import { compileProject, type WavDepth } from '@orbit/engine';
+import { planStemTargets } from './stem-targets';
 import { useRecorderStore } from '../state/recorder';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
 import {
@@ -179,10 +180,16 @@ export function ExportPanel() {
   const measuring = offlineNow === null && !busy;
   const hint = loudnessHint(measured?.integrated ?? null, measured?.truePeak ?? null, opts.normalize, measuring);
 
-  const stemTracks = useMemo(
-    () => usedMixerTracks(project, opts.source === 'pattern' ? { audioClips: [] } : undefined),
-    [project, opts.source],
-  );
+  // Lo que va a salir de verdad: por canal lo que va al Master, por pista lo
+  // demás (C-03, `stem-targets.ts`), con la misma compilación que el export.
+  const stemTracks = useMemo(() => {
+    const play =
+      opts.source === 'pattern' && selectedPattern
+        ? ({ mode: 'pattern', patternId: selectedPattern } as const)
+        : ({ mode: 'song' } as const);
+    const compiled = compileProject(project, play);
+    return planStemTargets(compiled, usedMixerTracks(project, compiled), (id) => project.channels[id]?.name ?? id).targets;
+  }, [project, opts.source, selectedPattern]);
   const beatsPerBar = beatsInBar(project.timeSig);
 
   /** Lo que se exporta de verdad: las opciones del panel + lo que hay vivo. */
@@ -379,12 +386,15 @@ export function ExportPanel() {
                 checked={opts.stems && stemTracks.length > 0}
                 onChange={(e) => set('stems', e.target.checked)}
               />
-              {tr('Exportar stems (un WAV por pista de mixer usada)', 'Export stems (one WAV per used mixer track)')}
+              {tr(
+                'Exportar stems (un WAV por canal; lo que tiene pista propia, por pista)',
+                'Export stems (one WAV per channel; anything with its own track, per track)',
+              )}
             </label>
             {opts.stems && stemTracks.length > 0 && (
               <p className="exp-note">
                 {stemTracks.length}{' '}
-                {stemTracks.length === 1 ? tr('pista usada', 'track used') : tr('pistas usadas', 'tracks used')}:{' '}
+                {stemTracks.length === 1 ? tr('archivo', 'file') : tr('archivos', 'files')}:{' '}
                 {stemTracks.map((t) => t.name).join(', ')}
               </p>
             )}

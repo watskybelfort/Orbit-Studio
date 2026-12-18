@@ -44,6 +44,7 @@ import {
   encodeOggFlac,
   encodeWav,
   gainToTarget,
+  renderChannelStems,
   renderProject,
   renderStems,
   secondsAtBeat,
@@ -55,6 +56,7 @@ import {
 } from '@orbit/engine';
 import { encodeMp3 } from './mp3';
 import { clipWarning, countClipped, resolveExportGain } from './headroom';
+import { planStemTargets, type StemTarget } from './stem-targets';
 import { collectPluginSources, collectSamples } from './render-inputs';
 import {
   canUseRenderWorker,
@@ -442,7 +444,12 @@ async function renderAndWrite(
   // (mientras se renderiza la mezcla principal, por ejemplo) y `totalStems`
   // tiene que existir ya en ese momento. Se calcula con la misma compilación
   // que va a sonar, incluidos los clips de audio de la playlist.
-  const stemTracks = opts.stems ? usedMixerTracks(proj, compiled) : [];
+  // C-03: por canal del rack lo que va al Master, por pista lo demás
+  // (`stem-targets.ts`); antes, con todo al Master, el único «stem» era la mezcla.
+  const stemPlan = opts.stems
+    ? planStemTargets(compiled, usedMixerTracks(proj, compiled), (id) => proj.channels[id]?.name ?? id)
+    : { targets: [] as StemTarget[], warnings: [] as string[] };
+  const stemTracks = stemPlan.targets;
   const totalStems = stemTracks.length;
   /** Ruta del WAV principal una vez escrita (null hasta entonces). */
   let mainPathWritten: string | null = null;
@@ -729,12 +736,20 @@ async function renderAndWrite(
   // sin tirar lo demás.
   const STEM_BATCH_SIZE = 4;
   if (totalStems > 0) {
+    warnings.push(...stemPlan.warnings);
     const usedSlugs = new Set<string>();
-    for (let start = 0; start < totalStems; start += STEM_BATCH_SIZE) {
+    // Lotes de UN tipo (canal o pista): cada petición al motor es de una clase.
+    const batches: StemTarget[][] = [];
+    for (const by of ['channel', 'track'] as const) {
+      const group = stemTracks.filter((t) => t.by === by);
+      for (let i = 0; i < group.length; i += STEM_BATCH_SIZE) batches.push(group.slice(i, i + STEM_BATCH_SIZE));
+    }
+    let start = 0;
+    for (const batch of batches) {
       // Checkpoint ENTRE lotes: el fácil, el que ya alcanzaba para el caso
       // común (12 stems ⇒ como mucho 3 peticiones de por medio).
       throwIfCancelled();
-      const batch = stemTracks.slice(start, start + STEM_BATCH_SIZE);
+      const by = batch[0]!.by;
       const batchIndices = batch.map((t) => t.idx);
       const reportStem = (localIndex: number): void => {
         const t = batch[localIndex];
@@ -771,9 +786,11 @@ async function renderAndWrite(
             renderOpts,
             (idx) => reportStem(idx),
             'export',
+            by,
           ));
         } else {
-          ({ results, errors } = renderStems(compiled, batchIndices, { ...renderOpts, isCancelled }));
+          const render = by === 'channel' ? renderChannelStems : renderStems;
+          ({ results, errors } = render(compiled, batchIndices, { ...renderOpts, isCancelled }));
         }
       } catch (e) {
         if (cancelRequested) throw new ExportCancelledError(partialSummary());
@@ -822,6 +839,7 @@ async function renderAndWrite(
         }
       }
 
+      start += batch.length;
       // Atiende también cancelar durante la escritura del último stem.
       throwIfCancelled();
     }
