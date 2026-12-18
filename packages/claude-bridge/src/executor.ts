@@ -322,6 +322,62 @@ function validateParams(
   return out;
 }
 
+// ── Tope de notas de transform_notes ─────────────────────────────────────────
+
+/**
+ * `chop` y `arpeggiate` multiplican notas: una sola nota de 100000 beats
+ * troceada a 1/32 eran 3,2 millones de notas y ~700 MB antes de llegar al
+ * store. Una transformación puede dejar el canal como mucho con lo que cabe en
+ * una llamada de `set_notes` (`MAX_NOTES_PER_CALL`), o con lo que ya tenía si
+ * era más (humanize, transpose… no deben fallar sobre un canal grande).
+ */
+function assertNoteBudget(op: string, before: number, after: number): void {
+  const limit = Math.max(before, MAX_NOTES_PER_CALL);
+  if (after > limit) {
+    throw new ToolError(
+      `${op} dejaría ${after} notas en el canal (tope ${limit}): usa un grid más grande o aplícalo a menos notas`,
+    );
+  }
+}
+
+/** Notas que saldrán de `chop` (mismo bucle que core, sin crear ninguna). */
+function estimateChopNotes(notes: readonly Note[], grid: number): number {
+  let total = 0;
+  for (const n of notes) total += Math.max(1, Math.ceil(n.duration / grid));
+  return total;
+}
+
+/**
+ * Notas que saldrán de `arpeggiate`: un paso por `rate` en la ventana de cada
+ * grupo de notas solapadas (como agrupa core); en modo acorde cada paso suelta
+ * el grupo entero × octavas (`chordOctaves`; 0 = no es modo acorde).
+ */
+function estimateArpNotes(notes: readonly Note[], rate: number, chordOctaves: number): number {
+  const sorted = [...notes].sort((x, y) => x.start - y.start);
+  let total = 0;
+  let start = 0;
+  let end = -Infinity;
+  let size = 0;
+  const flush = () => {
+    if (size === 0) return;
+    const steps = Math.max(1, Math.ceil((end - start) / rate));
+    total += chordOctaves > 0 ? steps * size * chordOctaves : steps;
+  };
+  for (const n of sorted) {
+    if (size > 0 && n.start < end) {
+      end = Math.max(end, n.start + n.duration);
+      size++;
+    } else {
+      flush();
+      start = n.start;
+      end = n.start + n.duration;
+      size = 1;
+    }
+  }
+  flush();
+  return total;
+}
+
 // ── Executor ─────────────────────────────────────────────────────────────────
 
 export class ToolExecutor {
@@ -1998,17 +2054,18 @@ export class ToolExecutor {
         if (!['up', 'down', 'updown', 'downup', 'alternate', 'random', 'chord'].includes(mode)) {
           throw new ToolError('mode: up | down | updown | downup | alternate | random | chord');
         }
-        next = arpeggiate(notes, {
-          rate: optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25,
-          mode,
-          octaves: Math.round(optBoundedNumber(a, 'octaves', 1, 4) ?? 1),
-          seed,
-        });
+        const rate = optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25;
+        const octaves = Math.round(optBoundedNumber(a, 'octaves', 1, 4) ?? 1);
+        assertNoteBudget(op, notes.length, estimateArpNotes(notes, rate, mode === 'chord' ? octaves : 0));
+        next = arpeggiate(notes, { rate, mode, octaves, seed });
         break;
       }
-      case 'chop':
-        next = chop(notes, { grid: optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25 });
+      case 'chop': {
+        const grid = optBoundedNumber(a, 'grid', 0.03125, 4) ?? 0.25;
+        assertNoteBudget(op, notes.length, estimateChopNotes(notes, grid));
+        next = chop(notes, { grid });
         break;
+      }
       case 'chordify': {
         const raw = a['intervals'];
         const intervals: unknown[] = Array.isArray(raw) ? raw : [0, 4, 7];
@@ -2050,6 +2107,9 @@ export class ToolExecutor {
       default:
         throw new ToolError('op: humanize | strum | arpeggiate | chop | chordify | transpose | quantize | velocity');
     }
+    // Red de seguridad tras calcular (la estimación de arriba es la que evita
+    // gastar la memoria; esta cubre a chordify y a cualquier op futura).
+    assertNoteBudget(op, notes.length, added ? notes.length + added.length : next.length);
     const commands: Command[] = [];
     if (added) {
       if (added.length === 0) return 'chordify no añadió nada (las notas ya formaban esos acordes).';

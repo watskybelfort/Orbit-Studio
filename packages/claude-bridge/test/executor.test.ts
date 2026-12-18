@@ -719,3 +719,57 @@ describe('mensajes de error: dicen en qué nota y con qué rango', () => {
     );
   });
 });
+
+describe('transform_notes: tope de notas (auditoría 2026-12-17, hallazgo 2)', () => {
+  async function longNote(duration: number) {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration, key: 60 }] });
+    return { store, executor, patternId, channelId };
+  }
+
+  it('chop de una nota enorme a 1/32 se rechaza ANTES de trocear, diciendo cuántas saldrían', async () => {
+    const { store, executor, patternId, channelId } = await longNote(100000);
+    const before = store.project.patterns[patternId]!.notes[channelId]!;
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'chop', grid: 0.03125 }))
+      .rejects.toThrow(/chop dejaría 3200000 notas en el canal \(tope 4096\)/);
+    expect(store.project.patterns[patternId]!.notes[channelId]).toBe(before);
+  });
+
+  it('arpeggiate de una nota enorme también', async () => {
+    const { executor, patternId, channelId } = await longNote(100000);
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'arpeggiate', grid: 0.03125 }))
+      .rejects.toThrow(/arpeggiate dejaría \d+ notas/);
+  });
+
+  it('el modo acorde cuenta el acorde entero en cada paso', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Keys');
+    // 4 notas solapadas de 300 beats, 4 octavas, a 1/4: 1200 pasos × 16 = 19200.
+    await executor.execute('set_notes', {
+      patternId, channelId,
+      notes: [60, 64, 67, 71].map((key) => ({ start: 0, duration: 300, key })),
+    });
+    await expect(executor.execute('transform_notes', { patternId, channelId, op: 'arpeggiate', mode: 'chord', octaves: 4, grid: 0.25 }))
+      .rejects.toThrow(/dejaría 19200 notas/);
+  });
+
+  it('dentro del tope sigue funcionando', async () => {
+    const { store, executor, patternId, channelId } = await longNote(4);
+    await executor.execute('transform_notes', { patternId, channelId, op: 'chop', grid: 0.25 });
+    expect(store.project.patterns[patternId]!.notes[channelId]).toHaveLength(16);
+  });
+
+  it('un canal que ya tiene más notas que el tope se puede humanizar', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'drums', 'Hats');
+    for (let k = 0; k < 2; k++) {
+      await executor.execute('set_notes', {
+        patternId, channelId,
+        notes: Array.from({ length: 3000 }, (_, i) => ({ start: (k * 3000 + i) * 0.25, duration: 0.25, key: 42 })),
+      });
+    }
+    await executor.execute('transform_notes', { patternId, channelId, op: 'humanize' });
+    expect(store.project.patterns[patternId]!.notes[channelId]).toHaveLength(6000);
+  });
+});
