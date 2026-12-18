@@ -23,6 +23,17 @@ import {
   type SoundManifest,
 } from '@orbit/sound-library';
 import { nextPaint } from '../state/next-paint';
+import { canUseRenderWorker, renderProjectInWorker, type RenderLane } from '../export/render-in-worker';
+
+/**
+ * Carril del worker de render para los packs (los pida Claude o el botón).
+ * Un `beats` es un tema entero —~5 s de cómputo cada uno— y en el hilo de la
+ * UI eso eran ~20 s de ventana congelada con el tope de cuatro (y, en una
+ * máquina lenta, el main daba la llamada por perdida y Claude la repetía).
+ * El mismo carril que los renders de Claude (`CLAUDE_RENDER_LANE` en
+ * `state/claude.ts`, donde está el porqué de no usar `default`).
+ */
+const PACK_RENDER_LANE: RenderLane = 'bounce';
 
 const SAMPLE_RATE = 44100;
 /** Pico al que se normaliza cada sonido. */
@@ -180,14 +191,15 @@ export async function renderPackPlan(
   for (let i = 0; i < plan.sounds.length; i++) {
     const spec = plan.sounds[i]!;
     opts.onProgress?.(i, plan.sounds.length, spec.name);
-    // Un respiro entre sonidos: el render es síncrono y sin esto la ventana
-    // se queda congelada mientras se hace un pack de 32.
+    // Un respiro entre sonidos para que pinte el progreso (y, sin worker, para
+    // que la ventana no se quede congelada mientras se hace un pack de 32).
     await nextPaint();
 
-    const result = renderProject(spec.project, {
-      sampleRate: SAMPLE_RATE,
-      tailSeconds: spec.tail,
-    });
+    // Mismo motor en el worker que en el hilo: el pack suena idéntico.
+    const renderOpts = { sampleRate: SAMPLE_RATE, tailSeconds: spec.tail };
+    const result = canUseRenderWorker()
+      ? await renderProjectInWorker(spec.project, renderOpts, PACK_RENDER_LANE)
+      : renderProject(spec.project, renderOpts);
     if (!normalize(result.left, result.right)) {
       throw new Error(tr(`"${spec.name}" salió en silencio`, `"${spec.name}" came out silent`));
     }
