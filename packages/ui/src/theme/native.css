@@ -479,6 +479,25 @@ html[data-style='soft'] .studio-nav__utility[aria-pressed='true'] {
   color: var(--accent);
 }
 
+/* Acrílico: la pestaña activa y la utilidad pulsada llevan su velo propio y
+   el texto claro (tokens --nav-active-*, N-05). Va en los dos acabados y
+   con :hover, para ganarle a las reglas de arriba en especificidad. El
+   acento queda en la tecla (sobre el velo oscuro sí se lee) y en el borde
+   inferior de la pestaña. */
+html[data-theme='acrylic'] .studio-nav__editor.is-front,
+html[data-theme='acrylic'] .studio-nav__editor.is-front:hover,
+html[data-theme='acrylic'] .studio-nav__utility[aria-pressed='true'],
+html[data-theme='acrylic'] .studio-nav__utility[aria-pressed='true']:hover {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-ink);
+}
+
+html[data-theme='acrylic'][data-style='soft'] .studio-nav__editor.is-front {
+  box-shadow:
+    inset 0 -2px 0 var(--accent),
+    inset 0 0 0 0.5px var(--hairline);
+}
+
 html[data-style='soft'] .studio-nav__utility:focus-visible,
 html[data-style='soft'] .studio-nav__search:focus-visible {
   outline: none;

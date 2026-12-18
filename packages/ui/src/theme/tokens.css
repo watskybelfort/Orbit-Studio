@@ -298,6 +298,17 @@ html[data-theme='acrylic'] {
   --popup-bg: color-mix(in srgb, var(--glass-tint) 78%, transparent);
   --shadow-popup: 0 8px 32px rgba(0, 0, 0, 0.5);
 
+  /* Estado activo de la barra superior (pestaña al frente, «Navegador»
+     pulsado). Con el azul de acento sobre un blanco al 13 % encima del
+     vidrio, la pestaña activa casi no se leía (N-05 del crítico): el
+     contraste dependía del fondo de escritorio. Aquí la pastilla activa
+     lleva su propio velo del tinte, lo bastante opaco para que el texto
+     claro pase 4,5:1 hasta sobre un escritorio BLANCO (lo mide
+     `test/acrylic-contrast.test.ts`), y el texto va en --text. Es una
+     pastilla pequeña, no un panel: no acumula alfa sobre otra región. */
+  --nav-active-bg: color-mix(in srgb, var(--glass-tint) 72%, transparent);
+  --nav-active-ink: var(--text);
+
   /* La barra de título de una ventana interna es región propia (no se
      solapa con el main): puede llevar tinte de vidrio sin acumular alfa,
      igual que --titlebar-bg arriba. */
