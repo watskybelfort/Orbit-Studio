@@ -54,6 +54,9 @@ describe('margen para mezclar (C-03)', () => {
     expect(fl.fields.headroom).toBe(true);
     expect(fl.fields.normalize).toBe(false);
     expect(fl.description).toMatch(/−6 dBFS/);
+    // C-04: el .mid lleva el glide del 808 como pitch bend, y se dice el rango.
+    expect(fl.description).toMatch(/glide del 808 como pitch bend/);
+    expect(fl.description).toMatch(/RPN 0/);
     expect(HEADROOM_PEAK_DB).toBe(-6);
   });
 });

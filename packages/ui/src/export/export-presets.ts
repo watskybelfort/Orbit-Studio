@@ -49,8 +49,8 @@ export const EXPORT_PRESETS: readonly ExportPreset[] = [
     id: 'fl',
     title: tr('Para seguir en FL', 'To continue in FL'),
     description: tr(
-      'WAV de 24 bits con margen para mezclar (pico a −6 dBFS), .mid multipista y un WAV por pista (stems).',
-      '24-bit WAV with mixing headroom (peak at −6 dBFS), multitrack .mid and one WAV per track (stems).',
+      'WAV de 24 bits con margen para mezclar (pico a −6 dBFS), .mid multipista y un WAV por pista (stems). El .mid incluye el glide del 808 como pitch bend: el rango va declarado por RPN 0 (el salto mayor, hasta 24 semitonos). Si tu plugin en FL no lee RPN, pon su rango de pitch a ese valor.',
+      '24-bit WAV with mixing headroom (peak at −6 dBFS), multitrack .mid and one WAV per track (stems). The .mid includes the 808 glide as pitch bend, with the range declared via RPN 0 (the largest jump, up to 24 semitones). If your FL plugin ignores RPN, set its pitch range to that value.',
     ),
     fields: { normalize: false, headroom: true, stems: true, midi: true, mp3: false, flac: false, ogg: false, opus: false, depth: 24 },
   },
