@@ -359,9 +359,13 @@ export class ComposerTools {
     const refs = reqArray(a, 'samples');
     if (refs.length === 0 || refs.length > MAX_LEARN_SAMPLES) throw new ToolError(`samples: de 1 a ${MAX_LEARN_SAMPLES}`);
     const name = optString(a, 'name') ?? 'Mi estilo';
+    // El perfil a ampliar se busca ANTES de medir y sin tragarse el error: un
+    // nombre mal escrito acababa en un perfil NUEVO llamado «Mi estilo» y la
+    // respuesta decía «Perfil creado» sin avisar. `findProfile` ya lista los
+    // que hay. Sin `profile`, se crea uno.
+    const existing = await this.findProfile(optString(a, 'profile'));
     const { ok, failed } = await this.measure(refs);
     if (ok.length === 0) throw new ToolError(`No se pudo medir ninguno (${failed.join(', ')}): ¿son audios con batería de más de 6 s?`);
-    const existing = await this.findProfile(optString(a, 'profile')).catch(() => null);
     const profile = existing
       ? extendProfile(existing, ok)
       : createProfile(`perfil-${Date.now().toString(36)}`, name, ok, Date.now());

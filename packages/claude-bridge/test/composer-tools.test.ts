@@ -182,6 +182,16 @@ describe('perfiles y referencias', () => {
     expect(store.project.tempo).toBe(97);
   });
 
+  it('learn_style con un profile que no existe falla diciendo cuáles hay, sin crear otro (hallazgo 6)', async () => {
+    const { executor, profiles, measured } = setup();
+    await executor.execute('learn_style', { samples: ['beat-a'], name: 'Mi Estilo 2' });
+    await expect(executor.execute('learn_style', { samples: ['beat-b'], profile: 'Mi estilo 3' }))
+      .rejects.toThrow(/No hay ningún perfil "Mi estilo 3". Hay: "Mi Estilo 2"/);
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]!.tracks).toHaveLength(1);
+    expect(measured).toEqual(['beat-a']); // ni siquiera se midió
+  });
+
   it('acota cuántos audios se miden de una vez', async () => {
     const { executor, measured } = setup();
     await expect(executor.execute('learn_style', { samples: Array.from({ length: 33 }, (_, i) => `s${i}`) })).rejects.toThrow(/1 a 32/);
