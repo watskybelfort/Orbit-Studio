@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyProject, defaultEffectParams } from '@orbit/core';
 import { compileProject } from '../src/compile';
 import { renderProject } from '../src/render/offline';
+import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 import type { CompiledEffect, CompiledProject } from '../src/protocol';
 import type { SampleData } from '../src/dsp/voices';
 
@@ -101,5 +102,23 @@ describe('pdc-v1: compensación de latencia de los inserts', () => {
     c.audioClips = [c.audioClips[1]!];
     const out = render(c);
     expect(firstNonZero(out)).toBe(SPB + AT);
+  });
+});
+
+describe('pdc-v1: la latencia de la mezcla viaja en los medidores', () => {
+  it('MeterFrame.mixLatency dice las muestras que el master va tarde (0 sin efectos con latencia)', () => {
+    const run = (c: CompiledProject): number => {
+      const k = new KernelCore(SR);
+      k.handleMessage({ type: 'snapshot', project: c });
+      const l = new Float32Array(MAX_BLOCK);
+      const r = new Float32Array(MAX_BLOCK);
+      k.process(l, r, MAX_BLOCK);
+      const lat = k.meterFrame().mixLatency!;
+      k.dispose();
+      return lat;
+    };
+    expect(run(project(null))).toBe(0);
+    expect(run(project(slot('limiter'), 0))).toBe(64);
+    expect(run(project(slot('autotune')))).toBe(240);
   });
 });

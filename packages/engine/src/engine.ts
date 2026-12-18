@@ -225,6 +225,19 @@ export class AudioEngine {
     return (ctx.baseLatency || 0) + (typeof out === 'number' && Number.isFinite(out) ? out : 0);
   }
 
+  /**
+   * Latencia de la MEZCLA en segundos: lo que la compensación de latencia de
+   * inserts (PDC) retrasa todo lo que suena respecto al timeline cuando hay un
+   * Autotune o un limitador en el proyecto (0 si no). Sale del último cuadro de
+   * medidores (`MeterFrame.mixLatency`, en muestras), así que se actualiza
+   * cada ~46 ms. Para alinear una toma: lo que se oía al grabar llegaba
+   * `outputLatencySeconds() + mixLatencySeconds()` tarde.
+   */
+  mixLatencySeconds(): number {
+    const samples = this.lastMeters?.mixLatency ?? 0;
+    return samples > 0 ? samples / this.sampleRate : 0;
+  }
+
   send(msg: ToKernel, transfer: Transferable[] = []): void {
     if (this.node) this.node.port.postMessage(msg, transfer);
     else this.pending.push(msg);

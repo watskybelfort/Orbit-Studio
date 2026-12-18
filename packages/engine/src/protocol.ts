@@ -529,6 +529,15 @@ export interface MeterFrame {
    * cuadro (`postMessage` lo copia al enviarlo).
    */
   masterPeaks?: Float32Array;
+  /**
+   * Latencia de la mezcla en MUESTRAS (a la frecuencia del contexto): lo que
+   * la compensación de inserts (PDC, 02-H3) retrasa todo lo que sale por el
+   * master respecto al timeline. 0 sin ningún efecto con latencia (Autotune,
+   * limitador). Quien alinee una toma grabada con lo que se oía tiene que
+   * sumarla a la latencia de salida del aparato. Ver
+   * `AudioEngine.mixLatencySeconds()`.
+   */
+  mixLatency?: number;
   /** Últimos samples de la pista tapeada (mono L+R/2) para el Orbit Scope; solo si está activado. */
   scope?: Float32Array;
   /** Audio grabado de la pista en captura desde el frame anterior (estéreo). */

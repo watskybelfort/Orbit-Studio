@@ -4698,6 +4698,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         Math.sqrt(this.masterSumSq[1] / ms),
       ],
       masterPeaks,
+      mixLatency: this.outputLatency,
       positionBeats: this.posBeats,
       playing: this.playing,
       cpu,
