@@ -56,7 +56,7 @@ describe('menú del botón de grabar', () => {
     expect(act.setClick).toHaveBeenCalledWith(false);
     find(items, 'Recortar silencio final').action!();
     expect(act.setTrim).toHaveBeenCalledWith(false);
-    find(items, 'Grabar en la pista «Voz»').action!();
+    find(items, 'Preparar la voz…').action!();
     expect(act.recordVoice).toHaveBeenCalled();
     find(items, 'Grabar MIDI').action!();
     find(items, 'Grabar perillas').action!();
@@ -80,7 +80,7 @@ describe('menú del botón de grabar', () => {
   it('con una toma en marcha, lo que cambiaría la toma queda en gris; MIDI y perillas no', () => {
     const items = recordMenuItems(state({ idle: false, midiArmed: true }), actions());
     expect(find(items, 'Nueva toma encima').disabled).toBe(true);
-    expect(find(items, 'Grabar en la pista «Voz»').disabled).toBe(true);
+    expect(find(items, 'Preparar la voz…').disabled).toBe(true);
     expect(find(items, 'Grabar MIDI').disabled).toBeFalsy();
     expect(find(items, 'Grabar MIDI').checked).toBe(true);
   });

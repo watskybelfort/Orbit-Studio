@@ -12,6 +12,7 @@ import { activeEditActions } from '../state/edit-focus';
 import { useInputMonitorStore } from '../state/input-monitor';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
+import { openVoicePrep } from '../state/record-prep';
 import { setCountInBars, toggleRecording, useRecorderStore } from '../state/recorder';
 import {
   activePattern,
@@ -187,6 +188,8 @@ const ACTIONS: MenuActions = {
   removePattern: () => removeActivePattern(),
   toggleRecording: () => void toggleRecording(),
   // La misma función que el comando de la paleta (ver su comentario).
+  // Sin botón de origen: el panel cae en su sitio por defecto, bajo la barra.
+  prepareVoice: () => openVoicePrep(document.querySelector('.rec-split')),
   recordVoice: () => recordVoiceTake(),
   // Por el setter: se guarda en settings.json como el resto de las preferencias del grabador.
   setCountIn: (bars) => setCountInBars(bars),
