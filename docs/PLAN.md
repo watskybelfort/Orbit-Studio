@@ -6,6 +6,60 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
+## Estado — 18-12-2026: v3.23.0 — pulido: la auditoría completa y un usuario crítico
+
+Red local (sin GitHub Actions): 569 archivos / 6302 tests en verde (37
+saltados, diagnósticos locales); typecheck, lint, lint:css y build limpios.
+Con la máquina cargada, algún test caro del motor puede pasar de los 5 s y
+aislado pasa (`analysis-v1`, `instruments-v1`); `npm run test:timeouts` los
+enseña. Golden: dos cambios aceptados, compensación de latencia (solo
+desplazamiento, bit a bit) y fin de nota en su muestra (máx +0,91 dB en
+colas de −26 a −57 dB).
+
+Encargo directo: auditoría de pulido y optimización de toda la app con varios
+agentes, y un crítico externo que la usara como usuario; implementar todo su
+feedback. Informes en `docs/AUDIT/2026-12-17/` (00 revisión de la v3.22,
+01–06 por área, 90 y 91 el crítico).
+
+**Revisión de la v3.22:** la cifra del stretch (27 ms/s) no era reproducible;
+medido de nuevo, 76–89 ms/s con plan y 208–244 sin él. Corregidas las cifras
+y los comentarios que la repetían.
+
+**Entregado (≈180 commits, diez lanes):**
+
+- **Motor:** stems podados y por canal (14,4 → 3,4 s); compensación de
+  latencia de inserts (PDC); fin de nota por muestra; Convolver sin construir
+  su IR en el hilo de audio; ganancias en rampa (fader/pan/envíos sin clics);
+  Autotune Directo de 84 a 6 KB/s de basura; compresor, chorus, distorsión,
+  reverb y Prisma más baratos sin cambiar un bit; dither TPDF opcional en 16
+  bits; medidor del master estéreo L/R.
+- **Núcleo y colaboración:** undo por gesto (`beginGesture`/`endGesture`),
+  dispatch con ramas de 1,29 a 0,009 ms, reentrada tras compactación que
+  converge, topes y guardado con plazo en el servidor, `.mid` con el slide
+  del 808 como pitch bend.
+- **Escritorio:** sandbox con preload CJS, fusibles, sin menú por defecto,
+  renderer caído recuperable, renderer minificado (4,32 → 2,23 MB),
+  instalador de 221,7 a 192,2 MB, servidor de colaboración perezoso, `.orbit`
+  con doble clic, registro persistente del main.
+- **Puente de Claude:** 40 tools (nueva `voice_over_beat`), renders y packs en
+  el worker, una tool a la vez en todo el puente, validaciones y textos.
+- **Interfaz (los 30 hallazgos del crítico):** export pensado para seguir en
+  FL (pico −6 dBFS, stems por canal), Preparar la voz, grabación compensada
+  con la latencia de la mezcla, nombres en el idioma de la interfaz, editores
+  más legibles en ventanas estrechas, chunk inicial −12 %.
+
+**Sigue abierto** (tarjeta `v3.24 · Abiertos de la auditoría del 17-12`):
+
+- Log de colaboración: un tick de perilla es una entrada (01-H3(1)); el
+  servidor valida el proyecto entero al compactar (01-H6) y copia el
+  conjunto de aplicadas por update (01-H12).
+- Convolver peor bloque y Phaser más barato: mueven el golden, piden escucha.
+- Firma de código del instalador: necesita certificado.
+- Compositor de trap sin Percusión ni FX y perfiles de mezcla techno/rave:
+  decisiones de sonido, con crítico de audio.
+
+---
+
 ## Estado — 17-12-2026: v3.22.0 — respira: el motor a menos de la mitad y mejor sonido
 
 Red local (sin GitHub Actions): 477 archivos / 5594 tests (5557 en verde y 37
