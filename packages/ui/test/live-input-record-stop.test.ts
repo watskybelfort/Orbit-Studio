@@ -59,6 +59,8 @@ async function rig(): Promise<Rig> {
     keydown: (key: string) => {
       listeners.get('keydown')?.({
         key,
+        // El piano del PC va por la posición física (`e.code`, 04-H7).
+        code: `Key${key.toUpperCase()}`,
         repeat: false,
         ctrlKey: false,
         metaKey: false,

@@ -120,11 +120,55 @@ export const useLiveInputStore = create<{
   bendSemitones: 0,
 }));
 
-/** Nota MIDI por tecla del PC (fila Z = C4=60, fila Q = C5=72). */
-const KEY_TO_NOTE: Record<string, number> = {
-  z: 60, s: 61, x: 62, d: 63, c: 64, v: 65, g: 66, b: 67, h: 68, n: 69, j: 70, m: 71, ',': 72,
-  q: 72, '2': 73, w: 74, '3': 75, e: 76, r: 77, '5': 78, t: 79, '6': 80, y: 81, '7': 82, u: 83, i: 84,
+/**
+ * Nota MIDI por tecla del PC (fila Z = C4=60, fila Q = C5=72), por `e.code`:
+ * la POSICIÓN física de la tecla, no el carácter que escribe. Con `e.key`,
+ * Mayús cambiaba el carácter entre el keydown y el keyup («2» → «"») y la
+ * nota se quedaba colgada (04-H7); y en AZERTY o QWERTZ el piano salía con
+ * las teclas cambiadas de sitio.
+ */
+export const CODE_TO_NOTE: Readonly<Record<string, number>> = {
+  KeyZ: 60, KeyS: 61, KeyX: 62, KeyD: 63, KeyC: 64, KeyV: 65, KeyG: 66, KeyB: 67, KeyH: 68, KeyN: 69, KeyJ: 70, KeyM: 71, Comma: 72,
+  KeyQ: 72, Digit2: 73, KeyW: 74, Digit3: 75, KeyE: 76, KeyR: 77, Digit5: 78, KeyT: 79, Digit6: 80, KeyY: 81, Digit7: 82, KeyU: 83, KeyI: 84,
 };
+
+/** Lo que el piano del PC mira de un evento de teclado. */
+export interface PcKeyEvent {
+  code: string;
+  repeat: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  defaultPrevented: boolean;
+}
+
+/**
+ * La nota (sin transponer) que debe sonar con este keydown, o null.
+ *
+ * - Escribiendo en un campo, con Ctrl/Alt/Cmd o con la tecla repetida, nada.
+ * - **Si un editor ya usó la tecla** (`defaultPrevented`: la S de dividir y la
+ *   M de silenciar de la Playlist, la B y la C del Piano Roll…), nada: antes
+ *   sonaba un Do#4 al dividir un clip y, con el MIDI armado, entraba en el
+ *   patrón (04-H6). Los editores registran su `keydown` antes que este, así
+ *   que su `preventDefault` ya se ve aquí.
+ * - **Con un diálogo modal delante** (`¿Guardar los cambios?`, Acerca de…),
+ *   nada (04-H10): las letras no tocan el proyecto de detrás.
+ */
+export function pcKeyNote(e: PcKeyEvent, ctx: { typing: boolean; modal: boolean }): number | null {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return null;
+  if (ctx.typing || ctx.modal) return null;
+  return CODE_TO_NOTE[e.code] ?? null;
+}
+
+/** El id de la nota de una tecla: el mismo en keydown y keyup (por `code`). */
+export function pcKeyId(code: string): string {
+  return 'pc:' + code;
+}
+
+/** ¿Hay un `<dialog>` modal abierto? (los de la app usan `showModal()`) */
+export function modalOpen(doc: { querySelector?: (sel: string) => unknown } | undefined): boolean {
+  return !!doc?.querySelector?.('dialog[open]');
+}
 
 interface HeldNote {
   key: number;
@@ -546,17 +590,17 @@ export function initLiveInput(): void {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable;
   };
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing()) return;
-    const base = KEY_TO_NOTE[e.key.toLowerCase()];
-    if (base === undefined) return;
+    if (CODE_TO_NOTE[e.code] === undefined) return;
+    const base = pcKeyNote(e, { typing: typing(), modal: modalOpen(document) });
+    if (base === null) return;
     const note = transposeKey(base, useLiveInputStore.getState().octave);
     if (note === null) return;
-    noteOn('pc:' + e.key.toLowerCase(), note, 0.8, e.timeStamp);
+    noteOn(pcKeyId(e.code), note, 0.8, e.timeStamp);
   });
+  // Soltar no mira nada más: una nota que sonó tiene que callarse siempre.
   window.addEventListener('keyup', (e) => {
-    const note = KEY_TO_NOTE[e.key.toLowerCase()];
-    if (note === undefined) return;
-    noteOff('pc:' + e.key.toLowerCase(), e.timeStamp);
+    if (CODE_TO_NOTE[e.code] === undefined) return;
+    noteOff(pcKeyId(e.code), e.timeStamp);
   });
 
   window.addEventListener('blur', () => releaseAll());
