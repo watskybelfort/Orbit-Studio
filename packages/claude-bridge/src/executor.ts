@@ -785,11 +785,11 @@ export class ToolExecutor {
     }
     commands.push({ type: 'addNotes', patternId: pattern.id, channelId: channel.id, notes });
 
-    // El patrón crece si las notas se salen (redondeado a compás de 4 beats).
+    // El patrón crece si las notas se salen (redondeado a compases enteros).
     const maxEnd = Math.max(...notes.map((n) => n.start + n.duration));
     let grew = '';
     if (maxEnd > pattern.length) {
-      const newLength = Math.ceil(maxEnd / 4) * 4;
+      const newLength = this.grownLength(maxEnd);
       commands.push({ type: 'patchPattern', patternId: pattern.id, patch: { length: newLength } });
       grew = ` (patrón ampliado a ${newLength} beats)`;
     }
@@ -859,7 +859,7 @@ export class ToolExecutor {
         // puede venir ya limpio y sin ella.
         samples.map((s) => ({ id: s.id, name: s.path.replace(/^[a-z]+:/, '') || s.name })),
         {
-          octaveOffset: optNumber(a, 'octaveOffset') ?? 0,
+          octaveOffset: this.octaveOffsetArg(a),
           velocityLayers: optBoolean(a, 'velocityLayers') !== false,
         },
       );
@@ -880,6 +880,28 @@ export class ToolExecutor {
     const range = `${midiToNote(zones[0]!.keyLow)}–${midiToNote(zones[zones.length - 1]!.keyHigh)}`;
     const aviso = unreadable.length > 0 ? ` (fuera, sin nota legible: ${unreadable.join(', ')})` : '';
     return `Keymap de "${channel.name}": ${zones.length} zona(s) cubriendo ${range}${aviso}`;
+  }
+
+  /**
+   * `octaveOffset` de set_keymap: entero -4..4, como promete el esquema. Antes
+   * valía cualquier número; con 12 todas las raíces se salían de 0..127 y la
+   * tool contestaba «no he sabido leer la nota de ninguno de esos nombres»,
+   * que mandaba a buscar el fallo donde no estaba.
+   */
+  private octaveOffsetArg(a: Record<string, unknown>): number {
+    const offset = optBoundedNumber(a, 'octaveOffset', -4, 4) ?? 0;
+    if (!Number.isInteger(offset)) throw new ToolError(`octaveOffset debe ser un entero -4..4 (llegó ${offset})`);
+    return offset;
+  }
+
+  /**
+   * Longitud a la que crece un patrón para que quepa hasta `end`: en compases
+   * enteros del compás del proyecto (lo mismo que riff y sections), no en
+   * múltiplos de 4 beats, que en 3/4 o 6/8 no son compases.
+   */
+  private grownLength(end: number): number {
+    const bar = Math.max(1, this.project.timeSig.num);
+    return Math.ceil(end / bar) * bar;
   }
 
   private setSteps(a: Record<string, unknown>): string {
@@ -933,7 +955,7 @@ export class ToolExecutor {
     const stepBeats = steps.length * 0.25;
     let grew = '';
     if (stepBeats > pattern.length) {
-      const newLength = Math.ceil(stepBeats / 4) * 4;
+      const newLength = this.grownLength(stepBeats);
       commands.push({ type: 'patchPattern', patternId: pattern.id, patch: { length: newLength } });
       grew = ` (patrón ampliado a ${newLength} beats)`;
     }

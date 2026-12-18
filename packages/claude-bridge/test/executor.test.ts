@@ -428,6 +428,16 @@ describe('set_keymap', () => {
     expect(keymap[keymap.length - 1]!.keyHigh).toBe(127);
   });
 
+  it('octaveOffset fuera de -4..4 o no entero es un error que habla de octaveOffset (hallazgo 11)', async () => {
+    const { store, executor } = setup();
+    await addChannel(executor, store, 'sampler', 'Piano');
+    withSamples(store, ['Piano_C3.wav', 'Piano_C4.wav']);
+    const args = { channelId: 'Piano', samples: ['Piano_C3.wav', 'Piano_C4.wav'] };
+    await expect(executor.execute('set_keymap', { ...args, octaveOffset: 12 })).rejects.toThrow(/octaveOffset.*fuera de rango/);
+    await expect(executor.execute('set_keymap', { ...args, octaveOffset: 1.5 })).rejects.toThrow(/octaveOffset debe ser un entero/);
+    await executor.execute('set_keymap', { ...args, octaveOffset: -1 });
+  });
+
   it('acepta las raíces a mano cuando el nombre no dice nada', async () => {
     const { store, executor } = setup();
     const id = await addChannel(executor, store, 'sampler', 'Kit');
@@ -877,5 +887,18 @@ describe('add_channel: preset, sample y la ayuda de cada kind (hallazgo 8)', () 
     expect(store.project.channels[store.project.channelOrder.at(-1)!]!.sampleId).toBe('s1');
     await expect(executor.execute('add_channel', { kind: 'slicer', sample: 'nada' })).rejects.toThrow(/load_sample/);
     await expect(executor.execute('add_channel', { kind: 'synth', sample: 's1' })).rejects.toThrow(/solo vale para sampler y slicer/);
+  });
+});
+
+describe('el patrón crece en compases del compás del proyecto (hallazgo 12)', () => {
+  it('en 3/4, set_notes y set_steps alargan a múltiplos de 3 beats', async () => {
+    const { store, executor, patternId } = setup();
+    store.dispatch({ type: 'setTimeSig', timeSig: { num: 3, den: 4 } });
+    const channelId = await addChannel(executor, store, 'synth', 'Vals');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 4, duration: 1, key: 60 }] });
+    expect(store.project.patterns[patternId]!.length).toBe(6);
+    const drums = await addChannel(executor, store, 'drums', 'Kit');
+    await executor.execute('set_steps', { patternId, channelId: drums, steps: 'x'.repeat(28) }); // 7 beats
+    expect(store.project.patterns[patternId]!.length).toBe(9);
   });
 });
