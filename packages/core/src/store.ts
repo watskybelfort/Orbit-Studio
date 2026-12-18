@@ -91,6 +91,15 @@ const MERGE_WINDOW_MS = 800;
  */
 const MAX_BRANCHES = 200;
 
+/**
+ * Copia profunda de un comando para el historial. Lo que aplica `applyCommand`
+ * pasa a ser parte del proyecto (y lo mutan los comandos siguientes); lo que
+ * se anota en el historial no puede moverse con él.
+ */
+function cloneCommand(cmd: Command): Command {
+  return structuredClone(cmd);
+}
+
 export class ProjectStore {
   project: Project;
   version = 0;
@@ -200,6 +209,15 @@ export class ProjectStore {
   dispatch(cmd: Command, opts: DispatchOptions = {}): void {
     const origin = opts.origin ?? 'local';
     const label = opts.label ?? describeCommand(cmd);
+    // El historial guarda una FOTO del comando, tomada antes de aplicarlo.
+    // `applyCommand` mete en el proyecto los objetos del comando tal cual (el
+    // `pattern` de un `addPattern`, el canal de un `addChannel`), así que sin la
+    // foto el comando del historial quedaba enlazado con el proyecto vivo: el
+    // `addNotes` siguiente del mismo lote llenaba también el `addPattern` ya
+    // anotado, y volver a despachar el historial desde el principio (el
+    // traspaso del cambio de idioma, crítico ronda 2 N-02) chocaba con «Ya
+    // existe: nota». Lo mismo, abajo, con el inverso que aplican undo y redo.
+    const snapshot = cloneCommand(cmd);
     const inverse = applyCommand(this.project, cmd);
     // El mundo cambió: un paso que ayer no podía aplicarse puede aplicar hoy
     // (Claude repuso la entidad) y uno bloqueado no puede quedarse bloqueado
@@ -216,13 +234,13 @@ export class ProjectStore {
     const target = this.mergeTarget(opts.mergeKey, origin, top, now);
     if (target) {
       // Ráfaga: conserva el inverso original, sustituye el comando final.
-      target.command = cmd;
+      target.command = snapshot;
       target.at = now;
     } else {
       const entry: HistoryEntry = {
         id: newId(),
         label,
-        command: cmd,
+        command: snapshot,
         inverse,
         origin,
         mergeKey: opts.mergeKey,
@@ -368,7 +386,7 @@ export class ProjectStore {
       if (this.undoBlocked.has(entry.id)) continue;
       let redoInverse: Command;
       try {
-        redoInverse = applyCommand(this.project, entry.inverse);
+        redoInverse = applyCommand(this.project, cloneCommand(entry.inverse));
       } catch {
         this.undoBlocked.add(entry.id);
         return false;
@@ -392,7 +410,7 @@ export class ProjectStore {
       if (this.redoBlocked.has(entry.id)) continue;
       let undoInverse: Command;
       try {
-        undoInverse = applyCommand(this.project, entry.inverse);
+        undoInverse = applyCommand(this.project, cloneCommand(entry.inverse));
       } catch {
         this.redoBlocked.add(entry.id);
         return false;
