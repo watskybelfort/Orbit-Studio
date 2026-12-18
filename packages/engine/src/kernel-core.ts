@@ -214,6 +214,8 @@ const RAMP = new Float64Array(4);
 const MIX_PREV = new Float64Array(1);
 /** Ganancias L/R de la voz que se está renderizando por tramos (ver `renderSpan`). */
 const VOICE_G = new Float64Array(2);
+/** Orígenes del bloque para `markNoteOffs` (ver ahí). */
+const NOTE_OFF_BASES = new Float64Array(3);
 
 /**
  * Retardo estéreo de la compensación de latencia (02-H3): un anillo de
@@ -2280,6 +2282,29 @@ export class KernelCore {  private project: CompiledProject | null = null;
   }
 
   /**
+   * Apunta en qué muestra del bloque cae el note-off de cada voz cuyo final
+   * ya pasó (02-H7). Orígenes en `NOTE_OFF_BASES`: [inicio del bloque, beat
+   * de reanudación tras el loop, beats por muestra].
+   */
+  private markNoteOffs(wrapAt: number, n: number): void {
+    const blockStartBeat = NOTE_OFF_BASES[0]!;
+    const wrapBeat = NOTE_OFF_BASES[1]!;
+    const spb = NOTE_OFF_BASES[2]!;
+    const voices = this.voices;
+    for (let vi = 0; vi < voices.length; vi++) {
+      const v = voices[vi]!;
+      if (!v.released && this.posBeats >= v.offBeat) {
+        const k =
+          wrapAt >= 0
+            ? wrapAt + Math.round((v.offBeat - wrapBeat) / spb)
+            : Math.round((v.offBeat - blockStartBeat) / spb);
+        v.offAt = k < 0 ? 0 : k > n ? n : k;
+        v.released = true;
+      }
+    }
+  }
+
+  /**
    * Lo mismo que `releaseSequencedVoices` en el cierre del loop DENTRO de un
    * bloque (02-H7): cada voz se suelta en su muestra —la de su final si cae
    * antes del cierre, la del cierre (`wrapAt`) si no—, no en la 0 del bloque.
@@ -2728,6 +2753,28 @@ export class KernelCore {  private project: CompiledProject | null = null;
       dl[i]! += a * gl;
       dr[i]! += b * gr;
     }
+  }
+
+  /**
+   * El note-off de la voz cae dentro de este bloque (02-H7): hasta su
+   * muestra, soltar, y el resto ya en release.
+   */
+  private renderWithNoteOff(
+    av: ActiveVoice,
+    tl: Float32Array,
+    tr: Float32Array,
+    from: number,
+    n: number,
+    ramp: boolean,
+  ): boolean {
+    const off = av.offAt;
+    av.offAt = -1;
+    const k = off < from ? from : off;
+    let alive = true;
+    if (k > from) alive = this.renderSpan(av.voice, tl, tr, from, k, n, ramp);
+    av.voice.noteOff();
+    if (alive && k < n) alive = this.renderSpan(av.voice, tl, tr, k, n, n, ramp);
+    return alive;
   }
 
   /**
@@ -3812,17 +3859,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
       // parte en ese punto. Tras envolver el loop, lo que queda sin soltar
       // nació después del salto y cuenta desde `wrapBeat`. Por índice: un
       // `for…of` por bloque es un iterador nuevo cada vez.
-      for (let vi = 0; vi < this.voices.length; vi++) {
-        const v = this.voices[vi]!;
-        if (!v.released && this.posBeats >= v.offBeat) {
-          const k =
-            wrapAt >= 0
-              ? wrapAt + Math.round((v.offBeat - wrapBeat) / spb)
-              : Math.round((v.offBeat - blockStartBeat) / spb);
-          v.offAt = k < 0 ? 0 : k > n ? n : k;
-          v.released = true;
-        }
-      }
+      // Los orígenes van por un Float64Array y no como argumentos: un double
+      // que cruza una llamada que no se inlina se empaqueta.
+      const nb = NOTE_OFF_BASES;
+      nb[0] = blockStartBeat;
+      nb[1] = wrapBeat;
+      nb[2] = spb;
+      this.markNoteOffs(wrapAt, n);
     }
 
     // Voces → buffer del canal (si tiene inserts) o directo al bus de pista.
@@ -3893,20 +3936,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
         tl = this.bufL[track]!;
         tr = this.bufR[track]!;
       }
-      let alive: boolean;
-      const off = av.offAt;
-      if (off < 0) {
-        alive = this.renderSpan(av.voice, tl, tr, from, n, n, ramp);
-      } else {
-        // El note-off cae dentro de este bloque: hasta su muestra, soltar, y
-        // el resto ya en release (02-H7).
-        av.offAt = -1;
-        const k = off < from ? from : off;
-        alive = true;
-        if (k > from) alive = this.renderSpan(av.voice, tl, tr, from, k, n, ramp);
-        av.voice.noteOff();
-        if (alive && k < n) alive = this.renderSpan(av.voice, tl, tr, k, n, n, ramp);
-      }
+      const alive =
+        av.offAt < 0
+          ? this.renderSpan(av.voice, tl, tr, from, n, n, ramp)
+          : this.renderWithNoteOff(av, tl, tr, from, n, ramp);
       if (!alive) {
         av.voice.dispose();
         this.removeVoiceAt(i);
