@@ -117,3 +117,15 @@ describe('cableado de los tres widgets', () => {
     expect(css).toMatch(/\.knob-svg:focus-visible,\s*\.fader:focus-visible,\s*\.scrubber:focus-visible \{[^}]*outline: 2px solid var\(--accent\);/);
   });
 });
+
+describe('arrastres de Playlist y Automatización = un gesto del historial (03-H3)', () => {
+  for (const file of ['editors/playlist/Playlist.tsx', 'editors/automation/AutomationEditor.tsx']) {
+    it(file, () => {
+      const src = readSource(file);
+      const down = src.slice(src.indexOf('const onPointerDown = useCallback('));
+      expect(down.slice(0, 700)).toContain('store.beginGesture();');
+      const up = src.slice(src.indexOf('const onPointerUp = useCallback(() => {'));
+      expect(up.slice(0, 300)).toContain('store.endGesture();');
+    });
+  }
+});

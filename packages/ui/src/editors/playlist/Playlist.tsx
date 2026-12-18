@@ -1762,6 +1762,9 @@ export function Playlist() {
       const canvas = canvasRef.current;
       if (!canvas) return;
       capturePointer(canvas, e.pointerId);
+      // Un arrastre = UN paso de undo aunque se pare más de 800 ms, y dos
+      // arrastres seguidos son dos pasos (gesto del historial, 03-H3).
+      store.beginGesture();
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -2284,6 +2287,9 @@ export function Playlist() {
   );
 
   const onPointerUp = useCallback(() => {
+    // Cierra el gesto abierto en pointerdown (idempotente: el
+    // lostpointercapture que sigue a un pointerup no hace nada).
+    store.endGesture();
     const d = drag.current;
     drag.current = null;
     if (!d) return;
@@ -3478,6 +3484,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           e.stopPropagation();
           capturePointer(e.currentTarget, e.pointerId);
           resize.current = { y: e.clientY, height: track.height };
+          store.beginGesture();
         }}
         onPointerMove={(e) => {
           const r = resize.current;
@@ -3493,11 +3500,13 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           }
         }}
         onPointerUp={() => {
+          if (resize.current) store.endGesture();
           resize.current = null;
         }}
         // Sin esto, un gesto cancelado dejaba el arrastre vivo y la pista
         // cambiaba de altura con solo pasar el ratón por el tirador.
         onPointerCancel={() => {
+          if (resize.current) store.endGesture();
           resize.current = null;
         }}
         onDoubleClick={() =>

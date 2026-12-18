@@ -945,6 +945,9 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       const canvas = canvasRef.current;
       if (!canvas) return;
       capturePointer(canvas, e.pointerId);
+      // Un arrastre = UN paso de undo aunque se pare más de 800 ms, y dos
+      // arrastres seguidos son dos pasos (gesto del historial, 03-H3).
+      store.beginGesture();
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -1100,6 +1103,8 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
    * solo paso de undo, que es como se espera deshacer "lo que acabo de pintar".
    */
   const onPointerUp = useCallback(() => {
+    // Cierra el gesto de pointerdown (idempotente).
+    store.endGesture();
     const d = drag.current;
     if (d?.mode === 'pencil') {
       const fresh = strokeToPoints(stroke.current, { eps: PENCIL_EPS, valueSteps });
