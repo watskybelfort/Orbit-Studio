@@ -79,7 +79,7 @@ describe('los dos editores usan el módulo y un ref de AHORA', () => {
       const src = readSource(file);
       expect(src).toContain('wheelIntent(e)');
       expect(src).toContain('zoomAnchored(v.zoom, v.scrollX');
-      expect(src).toContain('wheelView.current = next;');
+      expect(src).toMatch(/wheelView\.current = (next|\{ \.\.\.v, \.\.\.next \});/);
     });
   }
 });

@@ -422,3 +422,21 @@ html[data-theme='acrylic'] .pr-key.black.active {
 .pr-arp .pr-riff-actions {
   justify-content: flex-end;
 }
+
+/* ── Carriles de batería (C-12) ──
+   Una fila por pieza con su nombre en la fuente de texto de la interfaz, a la
+   izquierda y recortado con puntos suspensivos si no cabe. */
+.pr-lane {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 8px;
+  cursor: pointer;
+}
+
+.pr-lane-label {
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

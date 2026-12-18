@@ -61,6 +61,8 @@ import {
 } from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
+import { clampRowDelta, drumLanes, fitPatternZoom, keyByRows, pianoRows, rowIndex } from './drum-lanes';
+import { channelFamily } from '../rack/filters';
 import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { wheelIntent, zoomAnchored } from '../canvas/wheel';
@@ -72,6 +74,15 @@ const KEY_H = 14;
 const KEYS = 120; // B9..C0 hacia abajo
 const VEL_LANE_H = 64;
 const KEYBOARD_W = 64;
+/** Alto de un carril de batería (más que una tecla: se lee el nombre). */
+const LANE_H = 24;
+/** Ancho de la columna de nombres de los carriles. */
+const LANE_LABEL_W = 112;
+/** Topes del zoom horizontal, en píxeles por beat. */
+const ZOOM_MIN = 12;
+const ZOOM_MAX = 320;
+/** Las filas del teclado de siempre: B9 arriba, C0 abajo. */
+const PIANO_ROWS = pianoRows(KEYS);
 
 /** 'magnet' = posición libre que se pega a la rejilla solo si está cerca. */
 type SnapValue = number | null | 'magnet';
@@ -272,6 +283,28 @@ export function PianoRoll() {
     [pattern, channelId, project],
   );
   const channelIndex = channelId ? project.channelOrder.indexOf(channelId) : -1;
+
+  // ── Carriles de batería (C-12) ──────────────────────────────────────────
+  // Orbit Drums y los one-shots de batería se editan por carriles con el
+  // nombre de cada pieza en vez de por un teclado de 120 teclas. El botón
+  // «Carriles» de Ver deja volver al teclado; vale para ese canal mientras
+  // el editor siga abierto (`drum-lanes.ts`).
+  const isDrumFamily = channel
+    ? channelFamily(channel, channel.sampleId ? project.samples[channel.sampleId] : undefined) === 'drums'
+    : false;
+  const lanes = useMemo(
+    () => (channel ? drumLanes(channel.kind, channel.name, isDrumFamily, notes.map((n) => n.key)) : null),
+    [channel, isDrumFamily, notes],
+  );
+  const [keyboardFor, setKeyboardFor] = useState<string | null>(null);
+  const drumView = lanes !== null && keyboardFor !== channelId;
+  const rows = useMemo(() => (drumView && lanes ? lanes.map((l) => l.key) : PIANO_ROWS), [drumView, lanes]);
+  const rowOf = useMemo(() => rowIndex(rows), [rows]);
+  /** Alto de una fila: tecla o carril. */
+  const rowH = drumView ? LANE_H : KEY_H;
+  /** Scroll vertical de los carriles: aparte del del teclado, que se recuerda por proyecto. */
+  const [laneScrollY, setLaneScrollY] = useState(0);
+  const viewScrollY = drumView ? laneScrollY : scrollY;
   /** Teclas de este canal que están sonando (se iluminan en el teclado lateral). */
   const activeKeys = useActiveKeys(channelIndex);
   const snap = SNAPS[snapIdx]?.value ?? 0.25;
@@ -316,8 +349,15 @@ export function PianoRoll() {
 
   const beatToX = useCallback((b: number) => (b - scrollX) * zoomX, [scrollX, zoomX]);
   const xToBeat = useCallback((x: number) => x / zoomX + scrollX, [scrollX, zoomX]);
-  const keyToY = useCallback((k: number) => (KEYS - 1 - k) * KEY_H - scrollY, [scrollY]);
-  const yToKey = useCallback((y: number) => KEYS - 1 - Math.floor((y + scrollY) / KEY_H), [scrollY]);
+  /** Fila bajo una y del lienzo (puede caer fuera: -1 o ≥ filas). */
+  const yToRow = useCallback((y: number) => Math.floor((y + viewScrollY) / rowH), [viewScrollY, rowH]);
+  // Una tecla sin fila (otra pieza fuera de los carriles) cae muy fuera de la
+  // vista y los dibujos la saltan; una y fuera de las filas da -1.
+  const keyToY = useCallback(
+    (k: number) => (rowOf.get(k) ?? -1e6) * rowH - viewScrollY,
+    [rowOf, rowH, viewScrollY],
+  );
+  const yToKey = useCallback((y: number) => rows[yToRow(y)] ?? -1, [rows, yToRow]);
 
   const noteAt = useCallback(
     (x: number, y: number): { note: Note; edge: boolean } | null => {
@@ -442,19 +482,34 @@ export function PianoRoll() {
     // Filas (teclas) — resalta la escala. Bordes en fila de dispositivo: con
     // el scroll en fracción de píxel, dos filas vecinas dejaban entre ellas
     // una costura de antialias.
-    for (let k = 0; k < KEYS; k++) {
-      const y = keyToY(k);
-      if (y + KEY_H < 0 || y > gridH) continue;
+    for (let r = 0; r < rows.length; r++) {
+      const k = rows[r]!;
+      const y = r * rowH - viewScrollY;
+      if (y + rowH < 0 || y > gridH) continue;
+      const y0 = snapToDevice(y, size.scaleY);
+      if (drumView) {
+        // Carriles: alternos y con raya entre cada uno; sin escala que resaltar.
+        ctx.fillStyle = r % 2 === 0 ? col('--pr-row') : col('--pr-row-black');
+        ctx.fillRect(0, y0, w, snapToDevice(y + rowH, size.scaleY) - y0);
+        ctx.fillStyle = col('--pr-row-line');
+        ctx.fillRect(0, snapToDevice(y + rowH - 1, size.scaleY), w, hair);
+        continue;
+      }
       const semitone = ((k % 12) + 12) % 12;
       const isBlack = [1, 3, 6, 8, 10].includes(semitone);
       const inSc = inScale(k, scaleRoot, scale);
-      const y0 = snapToDevice(y, size.scaleY);
       ctx.fillStyle = inSc ? col('--pr-row-scale') : isBlack ? col('--pr-row-black') : col('--pr-row');
-      ctx.fillRect(0, y0, w, snapToDevice(y + KEY_H, size.scaleY) - y0);
+      ctx.fillRect(0, y0, w, snapToDevice(y + rowH, size.scaleY) - y0);
       if (semitone === 0) {
         ctx.fillStyle = col('--pr-row-line');
-        ctx.fillRect(0, snapToDevice(y + KEY_H - 1, size.scaleY), w, hair);
+        ctx.fillRect(0, snapToDevice(y + rowH - 1, size.scaleY), w, hair);
       }
+    }
+    // Debajo del último carril no hay filas: se pinta como el fondo del carril de abajo.
+    const rowsEnd = rows.length * rowH - viewScrollY;
+    if (rowsEnd < gridH) {
+      ctx.fillStyle = col('--pr-lane-bg');
+      ctx.fillRect(0, Math.max(0, rowsEnd), w, gridH - Math.max(0, rowsEnd));
     }
 
     // Líneas verticales
@@ -492,8 +547,8 @@ export function PianoRoll() {
         if (cid === channelId) continue;
         for (const n of list) {
           const y = keyToY(n.key);
-          if (y + KEY_H < 0 || y > gridH) continue;
-          ctx.fillRect(beatToX(n.start) + 1, y + 3, Math.max(2, n.duration * zoomX - 2), KEY_H - 6);
+          if (y + rowH < 0 || y > gridH) continue;
+          ctx.fillRect(beatToX(n.start) + 1, y + 3, Math.max(2, n.duration * zoomX - 2), rowH - 6);
         }
       }
     }
@@ -508,12 +563,12 @@ export function PianoRoll() {
       const y = keyToY(n.key);
       const x = beatToX(n.start);
       const nw = Math.max(3, n.duration * zoomX - 1);
-      if (y + KEY_H < 0 || y > gridH || x + nw < 0 || x > w) continue;
+      if (y + rowH < 0 || y > gridH || x + nw < 0 || x > w) continue;
       const selected = selection.has(n.id);
       ctx.fillStyle = accent;
       ctx.globalAlpha = 0.35 + n.velocity * 0.6;
       ctx.beginPath();
-      ctx.roundRect(x + 1, y + 1.5, nw, KEY_H - 3, 3);
+      ctx.roundRect(x + 1, y + 1.5, nw, rowH - 3, 3);
       ctx.fill();
       ctx.globalAlpha = 1;
       if (selected) {
@@ -527,8 +582,8 @@ export function PianoRoll() {
         ctx.fillStyle = col('--text');
         ctx.beginPath();
         ctx.moveTo(x + 3, y + 3);
-        ctx.lineTo(x + 9, y + KEY_H / 2);
-        ctx.lineTo(x + 3, y + KEY_H - 3);
+        ctx.lineTo(x + 9, y + rowH / 2);
+        ctx.lineTo(x + 3, y + rowH - 3);
         ctx.closePath();
         ctx.fill();
       }
@@ -551,8 +606,8 @@ export function PianoRoll() {
       const x0 = beatToX(n.start);
       const x1 = x0 + Math.max(6, slideRampBeats(glideSec, project.tempo, n.duration) * zoomX);
       if (x1 < 0 || x0 > w) continue;
-      const y0 = keyToY(from.key) + KEY_H / 2;
-      const y1 = keyToY(n.key) + KEY_H / 2;
+      const y0 = keyToY(from.key) + rowH / 2;
+      const y1 = keyToY(n.key) + rowH / 2;
       if (Math.max(y0, y1) < 0 || Math.min(y0, y1) > gridH) continue;
       ctx.globalAlpha = 0.9;
       ctx.beginPath();
@@ -576,11 +631,11 @@ export function PianoRoll() {
         const y = keyToY(n.key);
         const x = beatToX(n.start);
         const nw = Math.max(3, n.duration * zoomX - 1);
-        if (y + KEY_H < 0 || y > gridH || x + nw < 0 || x > w) continue;
+        if (y + rowH < 0 || y > gridH || x + nw < 0 || x > w) continue;
         ctx.fillStyle = accent;
         ctx.globalAlpha = 0.35 + n.velocity * 0.6;
         ctx.beginPath();
-        ctx.roundRect(x + 1, y + 1.5, nw, KEY_H - 3, 3);
+        ctx.roundRect(x + 1, y + 1.5, nw, rowH - 3, 3);
         ctx.fill();
         ctx.globalAlpha = 1;
       }
@@ -650,7 +705,7 @@ export function PianoRoll() {
       ctx.globalAlpha = 0.85;
       ctx.fillRect(px, 0, 1.5, gridH);
       if (a.key !== undefined) {
-        ctx.fillRect(px - 4, keyToY(a.key), 9, KEY_H);
+        ctx.fillRect(px - 4, keyToY(a.key), 9, rowH);
       }
       ctx.font = `9px ${col('font-family')}`;
       const tw = ctx.measureText(p.user.name).width;
@@ -664,7 +719,7 @@ export function PianoRoll() {
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
     drawPlayheadRef.current();
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, project.tempo, beatToX, keyToY, tokenReader]);
+  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, viewScrollY, drumView]);
 
   useEffect(() => {
     draw();
@@ -783,8 +838,8 @@ export function PianoRoll() {
       const d = drag.current;
       if (!d || d.mode !== 'paint' || !d.painted) return;
       const rawKey = yToKey(y);
-      const key = scaleLock ? snapToScale(rawKey) : rawKey;
-      if (key < 0 || key >= KEYS) return;
+      if (rawKey < 0 || rawKey >= KEYS) return;
+      const key = scaleLock && !drumView ? snapToScale(rawKey) : rawKey;
       const start = Math.max(0, Math.floor(xToBeat(x) / brushStep) * brushStep);
       const cell = `${key}:${start}`;
       if (cell === d.lastCell) return;
@@ -807,7 +862,7 @@ export function PianoRoll() {
       }
       draw();
     },
-    [notes, yToKey, xToBeat, brushStep, lastDuration, scaleLock, snapToScale, channelIndex, draw],
+    [notes, yToKey, xToBeat, brushStep, lastDuration, scaleLock, snapToScale, channelIndex, draw, drumView],
   );
 
   /** Pincel-borrador: marca la nota bajo el puntero (se borran todas al soltar). */
@@ -974,8 +1029,12 @@ export function PianoRoll() {
       const start = doSnap(xToBeat(x));
       // Con bloqueo a escala la fundamental se ajusta primero; los intervalos
       // del acorde NO se reajustan (se apilan tal cual desde ahí).
-      const key = scaleLock ? snapToScale(yToKey(y)) : yToKey(y);
-      const chordDef = CHORDS[chordIdx];
+      const rawKey = yToKey(y);
+      // Debajo del último carril no hay fila: ahí no se crea nada.
+      if (rawKey < 0) return;
+      const key = scaleLock && !drumView ? snapToScale(rawKey) : rawKey;
+      // Un acorde en los carriles de batería serían golpes en piezas al azar.
+      const chordDef = drumView ? undefined : CHORDS[chordIdx];
       const created: Note[] = [];
       if (chordDef?.intervals) {
         // Stamp de acorde: todas las notas en UN dispatch (undo limpio).
@@ -1020,7 +1079,7 @@ export function PianoRoll() {
     // `paintAt` ya estaba listado, así que la cerradura nunca llegaba a ser vieja.
     // Se lista igual porque esa cobertura es ACCIDENTAL: el día que `paintAt`
     // deje de arrastrar `draw`, el bug aparece de verdad y nadie se entera.
-    [activePatternId, channelId, channelIndex, notes, selection, noteAt, doSnap, xToBeat, yToKey, lastDuration, scaleLock, snapToScale, chordIdx, tool, paintAt, eraseAt, applyVelocityAt],
+    [activePatternId, channelId, channelIndex, notes, selection, noteAt, doSnap, xToBeat, yToKey, lastDuration, scaleLock, snapToScale, chordIdx, tool, paintAt, eraseAt, applyVelocityAt, drumView],
   );
 
   const onPointerMove = useCallback(
@@ -1086,25 +1145,22 @@ export function PianoRoll() {
         // frena en bloque y conserva las posiciones relativas, en vez de que
         // cada nota se clave en el borde y se apilen unas sobre otras.
         let minStart = Infinity;
-        let minKey = Infinity;
-        let maxKey = -Infinity;
         for (const orig of d.orig.values()) {
           if (orig.start < minStart) minStart = orig.start;
-          if (orig.key < minKey) minKey = orig.key;
-          if (orig.key > maxKey) maxKey = orig.key;
         }
         const dBeat = Math.max(-minStart, (x - d.startX) / zoomX);
-        const dKey = Math.min(
-          KEYS - 1 - maxKey,
-          Math.max(-minKey, yToKey(y) - yToKey(d.startY)),
-        );
+        // En FILAS, no en semitonos: así el mismo arrastre vale para el
+        // teclado (una fila = un semitono) y para los carriles de batería
+        // (una fila = la pieza de al lado, aunque su tecla esté lejos).
+        const keysNow = [...d.orig.values()].map((n) => n.key);
+        const dRow = clampRowDelta(rowOf, rows.length, keysNow, yToRow(y) - yToRow(d.startY));
         let previewKey: number | undefined;
         for (const [id, orig] of d.orig) {
           const start = doSnap(orig.start + dBeat, snap === null);
-          let key = orig.key + dKey;
-          // Bloqueo a escala: solo si hay movimiento vertical (dKey !== 0);
-          // arrastrar en horizontal no toca la key.
-          if (scaleLock && dKey !== 0) key = snapToScale(key);
+          let key = keyByRows(rows, rowOf, orig.key, dRow);
+          // Bloqueo a escala: solo si hay movimiento vertical (dRow !== 0);
+          // arrastrar en horizontal no toca la key. En carriles no hay escala.
+          if (scaleLock && !drumView && dRow !== 0) key = snapToScale(key);
           g.set(id, { ...orig, start, key });
           // Suena la nota que tienes agarrada; sin ella, la primera que pase.
           if (id === d.grabbedId || previewKey === undefined) previewKey = key;
@@ -1127,7 +1183,7 @@ export function PianoRoll() {
       }
       draw();
     },
-    [zoomX, yToKey, doSnap, snap, snapStep, scaleLock, snapToScale, xToBeat, draw, applyVelocityAt, paintAt, eraseAt, channelIndex, channel, tool, noteAt],
+    [zoomX, yToKey, yToRow, rows, rowOf, drumView, doSnap, snap, snapStep, scaleLock, snapToScale, xToBeat, draw, applyVelocityAt, paintAt, eraseAt, channelIndex, channel, tool, noteAt],
   );
 
   const onPointerUp = useCallback(() => {
@@ -1176,7 +1232,7 @@ export function PianoRoll() {
       const cuts = sliceCuts(
         notes,
         { x0: d.startX, y0: d.startY, x1: end.x, y1: end.y },
-        (key) => keyToY(key) + KEY_H / 2,
+        (key) => keyToY(key) + rowH / 2,
         xToBeat,
       );
       const { patches, tails } = applySliceCuts(cuts);
@@ -1222,11 +1278,11 @@ export function PianoRoll() {
       if (grabbed) setLastDuration(grabbed.duration);
     }
     commitGesture();
-  }, [activePatternId, channelId, channelIndex, notes, xToBeat, yToKey, keyToY, draw, commitGesture]);
+  }, [activePatternId, channelId, channelIndex, notes, xToBeat, yToKey, keyToY, rowH, draw, commitGesture]);
 
   /** Zoom y scroll de AHORA para la rueda (ver el de la Playlist): sin cierres viejos. */
-  const wheelView = useRef({ zoom: zoomX, scrollX });
-  wheelView.current = { zoom: zoomX, scrollX };
+  const wheelView = useRef({ zoom: zoomX, scrollX, rowsH: rows.length * rowH, drum: drumView });
+  wheelView.current = { zoom: zoomX, scrollX, rowsH: rows.length * rowH, drum: drumView };
 
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
@@ -1237,8 +1293,8 @@ export function PianoRoll() {
       if (intent.kind === 'zoom') {
         const px = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
         const v = wheelView.current;
-        const next = zoomAnchored(v.zoom, v.scrollX, px, intent.factor, 12, 160);
-        wheelView.current = next;
+        const next = zoomAnchored(v.zoom, v.scrollX, px, intent.factor, ZOOM_MIN, ZOOM_MAX);
+        wheelView.current = { ...v, ...next };
         setZoomX(next.zoom);
         setScrollX(next.scrollX);
         return;
@@ -1254,8 +1310,10 @@ export function PianoRoll() {
         // ventana alta no se llegaba a las teclas graves, y con una baja se
         // pasaba del final.
         const gridH = Math.max(1, rect.height - VEL_LANE_H);
-        const max = Math.max(0, KEYS * KEY_H - gridH);
-        setScrollY((y) => Math.min(max, Math.max(0, y + intent.dyPx)));
+        const v = wheelView.current;
+        const max = Math.max(0, v.rowsH - gridH);
+        const setY = v.drum ? setLaneScrollY : setScrollY;
+        setY((y) => Math.min(max, Math.max(0, y + intent.dyPx)));
       }
     },
     [],
@@ -1324,7 +1382,14 @@ export function PianoRoll() {
             }
           }
         }
-        patches = shiftKeyPatches(notes, selection, semis, KEYS - 1);
+        if (drumView) {
+          // En carriles, ↑ ↓ pasan a la pieza de al lado (una fila).
+          const sel = notes.filter((n) => selection.has(n.id));
+          const dRow = clampRowDelta(rowOf, rows.length, sel.map((n) => n.key), -sign);
+          patches = dRow === 0 ? [] : sel.map((n) => ({ id: n.id, key: keyByRows(rows, rowOf, n.key, dRow) }));
+        } else {
+          patches = shiftKeyPatches(notes, selection, semis, KEYS - 1);
+        }
         label = Math.abs(semis) === 12
           ? sign > 0 ? tr('Subir octava', 'Octave up') : tr('Bajar octava', 'Octave down')
           : tr('Transponer', 'Transpose');
@@ -1332,7 +1397,7 @@ export function PianoRoll() {
       if (patches.length === 0) return;
       store.dispatch({ type: 'patchNotes', patternId: activePatternId, channelId, patches }, { label });
     },
-    [activePatternId, channelId, selection, notes, snapStep, scaleLock, scaleRoot, scale],
+    [activePatternId, channelId, selection, notes, snapStep, scaleLock, scaleRoot, scale, drumView, rows, rowOf],
   );
 
   const selectAllNotes = useCallback(() => {
@@ -1461,6 +1526,27 @@ export function PianoRoll() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selection, activePatternId, channelId, deleteSelection, duplicateSelection, selectAllNotes, nudgeSelection]);
+
+  /*
+   * Zoom inicial ajustado al patrón (C-12): al abrir el editor o cambiar de
+   * patrón o de canal, si el patrón entero cabe en la vista con más de la
+   * mitad del ancho vacía —un compás dibujado en 140 de 2600 px—, se acerca
+   * hasta llenarla (con un margen) y se vuelve al principio. Solo acerca:
+   * un zoom que ya enseña el patrón, o uno que no lo deja entero, se respeta.
+   */
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const pat = activePatternId ? store.project.patterns[activePatternId] : undefined;
+    if (!wrap || !pat) return;
+    const width = wrap.clientWidth;
+    const len = Math.max(1, pat.length);
+    const zoom = wheelView.current.zoom;
+    const fit = fitPatternZoom(len, width, zoom, ZOOM_MIN, ZOOM_MAX);
+    if (fit === null) return;
+    wheelView.current = { ...wheelView.current, zoom: fit, scrollX: 0 };
+    setZoomX(fit);
+    setScrollX(0);
+  }, [activePatternId, channelId]);
 
   // Cambiar de patrón o de canal invalida la selección: eran ids de OTRO sitio.
   // Sin esto, `affectedNoteIds` no encontraba ninguna viva y devolvía todas las
@@ -1850,6 +1936,35 @@ export function PianoRoll() {
 
   const keyboard = useMemo(() => {
     const keys = [];
+    if (drumView && lanes) {
+      // Carriles: el nombre de cada pieza (o del one-shot), y un clic la suena.
+      for (const lane of lanes) {
+        const k = lane.key;
+        keys.push(
+          <div
+            key={k}
+            className={`pr-key pr-lane${activeKeys.has(k) ? ' active' : ''}`}
+            style={{ height: LANE_H }}
+            title={`${lane.label} · ${midiNoteName(k)}`}
+            onPointerDown={() => {
+              if (channelIndex >= 0) previewNote(channelIndex, k, true);
+            }}
+            onPointerUp={() => {
+              if (channelIndex >= 0) previewNote(channelIndex, k, false);
+            }}
+            onPointerLeave={() => {
+              if (channelIndex >= 0) previewNote(channelIndex, k, false);
+            }}
+            onPointerCancel={() => {
+              if (channelIndex >= 0) previewNote(channelIndex, k, false);
+            }}
+          >
+            <span className="pr-lane-label">{lane.label}</span>
+          </div>,
+        );
+      }
+      return keys;
+    }
     for (let k = KEYS - 1; k >= 0; k--) {
       const semitone = ((k % 12) + 12) % 12;
       const isBlack = [1, 3, 6, 8, 10].includes(semitone);
@@ -1876,7 +1991,7 @@ export function PianoRoll() {
       );
     }
     return keys;
-  }, [channelIndex, activeKeys]);
+  }, [channelIndex, activeKeys, drumView, lanes]);
 
   if (!pattern || !channel) {
     return (
@@ -2107,6 +2222,18 @@ export function PianoRoll() {
         <div className="pr-group pr-group-view">
           <span className="pr-group-label">{tr('Ver', 'View')}</span>
           <div className="pr-group-row">
+            {lanes !== null && (
+              <button
+                className={`tbtn${drumView ? ' active' : ''}`}
+                onClick={() => setKeyboardFor(drumView ? channelId : null)}
+                title={tr(
+                  'Carriles de batería: una fila con nombre por pieza. Apágalo para ver el teclado entero',
+                  'Drum lanes: one named row per piece. Turn it off to see the full keyboard',
+                )}
+              >
+                {tr('Carriles', 'Lanes')}
+              </button>
+            )}
             <button
               className={`tbtn${laneMode === 'pan' ? ' active' : ''}`}
               onClick={() => setLaneMode(laneMode === 'velocity' ? 'pan' : 'velocity')}
@@ -2137,7 +2264,10 @@ export function PianoRoll() {
         />
       </div>
       <div className="pr-main">
-        <div className="pr-keyboard" style={{ width: KEYBOARD_W, transform: `translateY(${-scrollY}px)` }}>
+        <div
+          className="pr-keyboard"
+          style={{ width: drumView ? LANE_LABEL_W : KEYBOARD_W, transform: `translateY(${-viewScrollY}px)` }}
+        >
           {keyboard}
         </div>
         <div className="pr-canvas-wrap" ref={wrapRef}>
