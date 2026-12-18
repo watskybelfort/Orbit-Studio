@@ -47,6 +47,14 @@ export function showLayoutNotice(text: string | null): void {
 
 /** Margen del escritorio para los predefinidos. */
 const GAP = 12;
+/**
+ * Hueco ENTRE dos ventanas de un predefinido: ninguno, se tocan. Con 12 px
+ * entre el rack y el Piano Roll asomaba por la rendija la ventana de detrás
+ * (un clip de la Playlist, C-15 del crítico): una rendija entre paneles es
+ * una ventana a lo que haya debajo, no aire. El margen con el borde del
+ * escritorio sí se queda (ahí detrás solo está el fondo).
+ */
+const SEAM = 0;
 
 /** Mínimos de una ventana interna (los de InternalWindow). */
 const MIN_W = 320;
@@ -439,17 +447,17 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
     build: (area): Record<string, LayoutWindow> => {
       const w = area.w - GAP * 2;
       const { playlist, mixer } = PRESET_EDITOR_MINIMUMS;
-      if (area.h < playlist.h + mixer.h + GAP * 3 || w < Math.max(playlist.w, mixer.w)) {
+      if (area.h < playlist.h + mixer.h + GAP * 2 + SEAM || w < Math.max(playlist.w, mixer.w)) {
         return {
           mixer: box(GAP, GAP, w, area.h - GAP * 2),
           [BROWSER_KEY]: panelFlag(false),
           [CLAUDE_KEY]: panelFlag(false),
         };
       }
-      const topH = clamp(Math.round((area.h - GAP * 3) * 0.46), playlist.h, area.h - GAP * 3 - mixer.h);
+      const topH = clamp(Math.round((area.h - GAP * 2 - SEAM) * 0.46), playlist.h, area.h - GAP * 2 - SEAM - mixer.h);
       return {
         playlist: box(GAP, GAP, w, topH),
-        mixer: box(GAP, GAP * 2 + topH, w, area.h - topH - GAP * 3),
+        mixer: box(GAP, GAP + topH + SEAM, w, area.h - topH - GAP * 2 - SEAM),
         // Sin navegador: el mixer agradece cada píxel de ancho.
         [BROWSER_KEY]: panelFlag(false),
         [CLAUDE_KEY]: panelFlag(false),
@@ -487,16 +495,16 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
       const { playlist, mixer } = PRESET_EDITOR_MINIMUMS;
       const w = area.w - GAP * 2;
       const panels = { [BROWSER_KEY]: panelFlag(false), [CLAUDE_KEY]: panelFlag(false) };
-      if (area.h < playlist.h + mixer.h + GAP * 3 || w < Math.max(playlist.w, mixer.w)) {
+      if (area.h < playlist.h + mixer.h + GAP * 2 + SEAM || w < Math.max(playlist.w, mixer.w)) {
         return { playlist: box(GAP, GAP, w, area.h - GAP * 2), ...panels };
       }
-      const topH = clamp(Math.round((area.h - GAP * 3) * 0.58), playlist.h, area.h - GAP * 3 - mixer.h);
-      const mixerBox = box(GAP, GAP * 2 + topH, w, area.h - topH - GAP * 3);
+      const topH = clamp(Math.round((area.h - GAP * 2 - SEAM) * 0.58), playlist.h, area.h - GAP * 2 - SEAM - mixer.h);
+      const mixerBox = box(GAP, GAP + topH + SEAM, w, area.h - topH - GAP * 2 - SEAM);
       const prompterW = clamp(Math.round(area.w * 0.24), PROMPTER_MIN_W, 460);
-      if (w - GAP - prompterW >= playlist.w && topH >= PROMPTER_MIN_H) {
+      if (w - SEAM - prompterW >= playlist.w && topH >= PROMPTER_MIN_H) {
         return {
-          playlist: box(GAP, GAP, w - GAP - prompterW, topH),
-          prompter: box(GAP * 2 + (w - GAP - prompterW), GAP, prompterW, topH),
+          playlist: box(GAP, GAP, w - SEAM - prompterW, topH),
+          prompter: box(GAP + (w - SEAM - prompterW) + SEAM, GAP, prompterW, topH),
           mixer: mixerBox,
           ...panels,
         };
@@ -602,32 +610,32 @@ export function buildComposeLayout(area: LayoutArea, content: ComposeContent): R
   const tallEnough = h >= Math.max(channelRack.h, pianoRoll.h);
   const rackNeed = rackWidthForSteps(content.steps);
 
-  if (tallEnough && area.w >= rackNeed + pianoRoll.w + GAP * 3) {
+  if (tallEnough && area.w >= rackNeed + pianoRoll.w + GAP * 2 + SEAM) {
     const share = content.melodic ? 0.3 : 0.5;
-    const rackW = clamp(Math.round(area.w * share), rackNeed, area.w - pianoRoll.w - GAP * 3);
+    const rackW = clamp(Math.round(area.w * share), rackNeed, area.w - pianoRoll.w - GAP * 2 - SEAM);
     return {
       channelRack: box(GAP, GAP, rackW, h),
-      pianoRoll: box(GAP * 2 + rackW, GAP, area.w - rackW - GAP * 3, h),
+      pianoRoll: box(GAP + rackW + SEAM, GAP, area.w - rackW - GAP * 2 - SEAM, h),
       ...panels,
     };
   }
-  if (w >= Math.max(channelRack.w, pianoRoll.w) && h >= channelRack.h + STACKED_PIANO_MIN_H + GAP) {
+  if (w >= Math.max(channelRack.w, pianoRoll.w) && h >= channelRack.h + STACKED_PIANO_MIN_H + SEAM) {
     const rackH = clamp(
-      Math.round((h - GAP) * (content.melodic ? 0.42 : 0.55)),
+      Math.round((h - SEAM) * (content.melodic ? 0.42 : 0.55)),
       channelRack.h,
-      h - GAP - STACKED_PIANO_MIN_H,
+      h - SEAM - STACKED_PIANO_MIN_H,
     );
     return {
       channelRack: box(GAP, GAP, w, rackH),
-      pianoRoll: box(GAP, GAP * 2 + rackH, w, h - rackH - GAP),
+      pianoRoll: box(GAP, GAP + rackH + SEAM, w, h - rackH - SEAM),
       ...panels,
     };
   }
-  if (tallEnough && area.w >= channelRack.w + pianoRoll.w + GAP * 3) {
-    const rackW = clamp(Math.round(area.w * 0.3), channelRack.w, area.w - pianoRoll.w - GAP * 3);
+  if (tallEnough && area.w >= channelRack.w + pianoRoll.w + GAP * 2 + SEAM) {
+    const rackW = clamp(Math.round(area.w * 0.3), channelRack.w, area.w - pianoRoll.w - GAP * 2 - SEAM);
     return {
       channelRack: box(GAP, GAP, rackW, h),
-      pianoRoll: box(GAP * 2 + rackW, GAP, area.w - rackW - GAP * 3, h),
+      pianoRoll: box(GAP + rackW + SEAM, GAP, area.w - rackW - GAP * 2 - SEAM, h),
       ...panels,
     };
   }
@@ -660,18 +668,18 @@ export function buildStartupLayout(area: LayoutArea): { windows: Record<string, 
     // El rack enseña el patrón entero (C-01 del crítico: a 0,38 del ancho
     // salían 7 de 16 pasos en cuanto el escritorio era algo estrecho).
     const rackNeed = rackWidthForSteps(composeContent().steps);
-    const rackW = clamp(Math.max(Math.round(area.w * 0.38), rackNeed), 320, Math.max(320, area.w - 480 - GAP * 3));
+    const rackW = clamp(Math.max(Math.round(area.w * 0.38), rackNeed), 320, Math.max(320, area.w - 480 - GAP * 2 - SEAM));
     return {
       windows: {
         channelRack: box(GAP, GAP, rackW, h),
-        playlist: box(GAP * 2 + rackW, GAP, Math.max(480, area.w - rackW - GAP * 3), h),
+        playlist: box(GAP + rackW + SEAM, GAP, Math.max(480, area.w - rackW - GAP * 2 - SEAM), h),
         [BROWSER_KEY]: panelFlag(true),
         [CLAUDE_KEY]: panelFlag(false),
       },
       notice: null,
     };
   }
-  const rackH = clamp(Math.round(h * 0.45), 200, Math.max(200, h - 200 - GAP));
+  const rackH = clamp(Math.round(h * 0.45), 200, Math.max(200, h - 200 - SEAM));
   /*
    * Con menos de dos mínimos + márgenes no hay reparto que valga: el render
    * sube cada caja a su mínimo (`fitWindowToWorkspace`), así que pedir 200 y
@@ -680,7 +688,7 @@ export function buildStartupLayout(area: LayoutArea): { windows: Record<string, 
    * vista de la canción— y decir cómo se abre el otro, que es la misma política
    * que ya usan los predefinidos.
    */
-  if (h < MIN_H * 2 + GAP * 2) {
+  if (h < MIN_H * 2 + SEAM) {
     return {
       windows: {
         playlist: box(GAP, GAP, w, h),
@@ -696,7 +704,7 @@ export function buildStartupLayout(area: LayoutArea): { windows: Record<string, 
   return {
     windows: {
       channelRack: box(GAP, GAP, w, rackH),
-      playlist: box(GAP, GAP * 2 + rackH, w, Math.max(200, h - rackH - GAP)),
+      playlist: box(GAP, GAP + rackH + SEAM, w, Math.max(200, h - rackH - SEAM)),
       [BROWSER_KEY]: panelFlag(true),
       [CLAUDE_KEY]: panelFlag(false),
     },

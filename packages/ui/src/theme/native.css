@@ -581,17 +581,15 @@ html[data-style='soft'] .iw.is-active {
   box-shadow: var(--shadow-window-active);
 }
 
-/* En acrílico la ventana interna es de vidrio, pero 78 % dejaba leer el texto
-   de la ventana de ATRÁS a través de la de delante (una Playlist detrás de un
-   Mixer se transparentaba entera). 96 % conserva el vidrio y devuelve la
-   legibilidad sin blur (el blur está reservado a los popups); maximizada no
-   tiene nada que enseñar del escritorio y pasa a opaca, como una ventana
-   maximizada nativa. */
+/* En acrílico las ventanas internas son OPACAS: el vidrio es el escritorio
+   (lo que hay detrás de la app), y una ventana de la app casi siempre tiene
+   otra ventana de la app debajo. Al 78 % se leía la Playlist entera a través
+   del Mixer; al 96 % seguían asomando sus cabeceras («Pista — M») entre las
+   filas del Channel Rack (C-15 del crítico). El vidrio queda donde de verdad
+   hay escritorio detrás: el fondo del área de trabajo, la barra y los paneles
+   laterales (arquitectura A del skill acrylic-theming: alfa de ventana + DWM;
+   el blur solo en popups). Mismo tinte que el vidrio, sin alfa. */
 html[data-style='soft'][data-theme='acrylic'] .iw {
-  background: color-mix(in srgb, var(--glass-tint) 96%, transparent);
-}
-
-html[data-style='soft'][data-theme='acrylic'] .iw.iw-is-max {
   background: var(--glass-tint);
 }
 

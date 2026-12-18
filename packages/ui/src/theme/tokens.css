@@ -342,6 +342,15 @@ html[data-theme='acrylic'] .popup:not(.iw) {
   backdrop-filter: blur(var(--blur-popup));
 }
 
+/* Las ventanas internas, en cambio, opacas: el vidrio de la ventana es el
+   ESCRITORIO, y debajo de una ventana interna casi siempre hay otra ventana de
+   la app, no escritorio. Con el --popup-bg al 78 % las cabeceras de la
+   Playlist se leían a través del Channel Rack (C-15 del crítico). El mismo
+   tinte del vidrio, sin alfa; el acabado suave lo repite en native.css. */
+html[data-theme='acrylic'] .popup.iw {
+  background: var(--glass-tint);
+}
+
 /* ── Acabado suave de los controles ─────────────────────────────────────────
    Solo radio, color de hover y transición. Nada de padding, alto ni tamaño de
    fuente: mover la caja rompería la densidad de la app. */

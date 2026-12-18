@@ -120,10 +120,11 @@ function candidates(
   }
   const rack = others.find((o) => o.id === 'channelRack');
   if (id === 'pianoRoll' && rack) {
-    const rightX = rack.x + rack.w + GAP;
+    // Pegado al rack, sin rendija (por una rendija asoma lo de detrás, C-15).
+    const rightX = rack.x + rack.w;
     const rightW = area.w - rightX - GAP;
     if (rightW >= minimum.w) out.push({ x: rightX, y: rack.y, w: rightW, h: Math.max(minimum.h, rack.h) });
-    const belowY = rack.y + rack.h + GAP;
+    const belowY = rack.y + rack.h;
     const belowH = area.h - belowY - GAP;
     if (belowH >= minimum.h) out.push({ x: GAP, y: belowY, w: Math.max(minimum.w, area.w - GAP * 2), h: belowH });
   }

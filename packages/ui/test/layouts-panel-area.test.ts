@@ -108,7 +108,8 @@ describe('BUG028: medir el área de destino de un layout', () => {
       expect(rack.w).toBeGreaterThanOrEqual(rackWidthForSteps(16));
       expect(piano.open).toBe(true);
       expect(piano.x).toBe(rack.x);
-      expect(piano.y).toBe(rack.y + rack.h + 12);
+      // C-15: pegados, sin rendija por la que asome la ventana de detrás.
+      expect(piano.y).toBe(rack.y + rack.h);
       expect(layoutToast()).toBeNull();
     } else {
       expect(rack.w).toBe(targetWidth - 24);
@@ -261,20 +262,25 @@ describe('presets: cabida con los mínimos reales de los editores', () => {
     ['componer', { w: 670, h: 337 }, ['channelRack']],
     ['componer', { w: 250, h: 170 }, ['channelRack']],
     // C-01: sin ancho para el lado a lado con el patrón entero, se apilan si
-    // el alto da para el rack (200) y un Piano Roll con su barra (260).
+    // el alto da para el rack (200) y un Piano Roll con su barra (260),
+    // pegados (C-15) y con 12 px de margen arriba y abajo.
     ['componer', { w: 915, h: 600 }, ['channelRack', 'pianoRoll']],
-    ['componer', { w: 915, h: 495 }, ['channelRack']],
-    ['componer', { w: 915, h: 496 }, ['channelRack', 'pianoRoll']],
+    ['componer', { w: 915, h: 484 }, ['channelRack', 'pianoRoll']],
+    // Sin alto para apilar: lado a lado con el rack en su mínimo si caben
+    // 320 + 560 + 24; si no, solo el rack.
+    ['componer', { w: 904, h: 483 }, ['channelRack', 'pianoRoll']],
+    ['componer', { w: 903, h: 483 }, ['channelRack']],
     ['componer', { w: 916, h: 600 }, ['channelRack', 'pianoRoll']],
     ['mezclar', { w: 1366, h: 600 }, ['playlist', 'mixer']],
     ['mezclar', { w: 911, h: 337 }, ['mixer']],
-    ['mezclar', { w: 1366, h: 435 }, ['mixer']],
-    ['mezclar', { w: 1366, h: 436 }, ['playlist', 'mixer']],
+    // Pegados (C-15): 200 + 200 + 24 de margen.
+    ['mezclar', { w: 1366, h: 423 }, ['mixer']],
+    ['mezclar', { w: 1366, h: 424 }, ['playlist', 'mixer']],
     ['mezclar', { w: 583, h: 600 }, ['mixer']],
     ['mezclar', { w: 584, h: 600 }, ['playlist', 'mixer']],
     ['grabar-voz', { w: 1366, h: 600 }, ['playlist', 'mixer']],
     ['grabar-voz', { w: 800, h: 600 }, ['playlist', 'mixer']],
-    ['grabar-voz', { w: 1366, h: 435 }, ['playlist']],
+    ['grabar-voz', { w: 1366, h: 423 }, ['playlist']],
     ['grabar-voz', { w: 583, h: 600 }, ['playlist']],
   ] as const)('%s en %j conserva visibles %j sin solapar', (id, area, expected) => {
     const preset = LAYOUT_PRESETS.find((p) => p.id === id)!;
@@ -308,7 +314,7 @@ describe('escritorio «Grabar voz»', () => {
 
   it('sin sitio para el Mixer avisa de cómo abrirlo, con los nombres del catálogo', async () => {
     const { presetNotice } = await import('../src/state/layouts');
-    expect(presetNotice('grabar-voz', build({ w: 1366, h: 435 }))).toBe(
+    expect(presetNotice('grabar-voz', build({ w: 1366, h: 423 }))).toBe(
       'Espacio reducido: Playlist ocupa el escritorio. Abre Mixer desde la barra para ajustar el nivel de la voz.',
     );
     expect(presetNotice('grabar-voz', build({ w: 1366, h: 600 }))).toBeNull();
