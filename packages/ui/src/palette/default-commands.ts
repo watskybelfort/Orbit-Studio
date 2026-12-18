@@ -409,6 +409,15 @@ export function registerDefaultCommands(): void {
     return [
       // Archivo
       { id: 'archivo.nuevo', title: tr('Nuevo proyecto', 'New project'), group: FILE, run: () => newProject() },
+      {
+        // Solo vivía en la pantalla de inicio: buscar «nuevo beat» en Ctrl+K
+        // daba «Pantalla de inicio» y «Grabar voz sobre un beat…».
+        id: 'archivo.nuevo-beat',
+        title: tr('Nuevo beat', 'New beat'),
+        group: FILE,
+        keywords: 'empezar proyecto kit kick clap hat 808 rack componer start project drums',
+        run: () => void startNewBeat(),
+      },
       { id: 'archivo.abrir', title: tr('Abrir proyecto…', 'Open project…'), group: FILE, shortcut: 'Ctrl+O', run: () => void openProject() },
       // Recientes: uno por archivo, con su nombre en el título para que se
       // encuentren escribiendo el nombre del beat y no "reciente".

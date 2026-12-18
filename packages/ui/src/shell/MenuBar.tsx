@@ -25,6 +25,7 @@ import {
   recordVoiceTake,
   removeActivePattern,
   renamePattern,
+  startNewBeat,
   startVoiceOverBeat,
   toggleFullScreen,
 } from '../palette/default-commands';
@@ -147,6 +148,7 @@ const ACTIONS: MenuActions = {
   toggleWindow: (id) => toggleWindowShown(id),
   openWindow: (id) => useUiStore.getState().openWindow(id),
   newProject: () => newProject(),
+  newBeat: () => void startNewBeat(),
   newFromTemplate: (id) => void newProjectFromStoredTemplate(id),
   saveAsTemplate: () => {
     // El prompt del navegador lanza en Electron 43; `askName` abre el diálogo

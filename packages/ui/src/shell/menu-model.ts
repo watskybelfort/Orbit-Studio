@@ -225,6 +225,7 @@ export interface MenuActions {
   openWindow(id: WindowId): void;
   // Archivo
   newProject(): void;
+  newBeat(): void;
   newFromTemplate(id: string): void;
   startVoiceOverBeat(): void;
   saveAsTemplate(): void;
@@ -403,6 +404,15 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
 
   const archivo: MenuItem[] = [
     { label: tr('Nuevo proyecto', 'New project'), icon: IconNew, shortcut: 'Ctrl+N', action: act.newProject },
+    {
+      label: tr('Nuevo beat', 'New beat'),
+      icon: IconNew,
+      title: tr(
+        'Proyecto nuevo con un kit básico en el rack (kick, clap, hat, open hat y 808)',
+        'New project with a basic kit in the rack (kick, clap, hat, open hat and 808)',
+      ),
+      action: act.newBeat,
+    },
     {
       // Las plantillas eran una entrada suelta CADA UNA en el primer nivel: el
       // menú medía catorce líneas y «Abrir» quedaba enterrado.
