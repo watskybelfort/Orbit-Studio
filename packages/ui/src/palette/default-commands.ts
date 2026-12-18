@@ -46,6 +46,7 @@ import {
   NEW_BEAT_DESKTOP,
   VOICE_TEMPLATE_ID,
   desktopForTemplate,
+  newBeatKit,
   openStartScreen,
   voiceStartNotice,
 } from '../shell/start-flow';
@@ -55,6 +56,10 @@ import { importAudioToPlaylist } from './import-audio';
 import { registerPaletteProvider, setPaletteWindowSource, type PaletteCommand } from './registry';
 import { preloadPaletteSounds, soundCommands } from './sound-commands';
 import { localizedDefaultName } from '../i18n/default-names';
+import { loadManifest } from '@orbit/sound-library';
+import { addSamplerChannels, SoundLoadCancelledError } from '../browser/sound-actions';
+import { toggleWindowShown } from '../state/window-actions';
+import { openVoicePrep } from '../state/record-prep';
 
 
 // ── Acciones de patrón ───────────────────────────────────────────────────────
@@ -269,12 +274,40 @@ export async function startVoiceOverBeat(): Promise<void> {
   toast({ text: voiceStartNotice(beatImported), kind: 'success', dedupeKey: 'start-voice' });
 }
 
-/** «Nuevo beat»: proyecto vacío (pregunta si hay cambios) y el escritorio de componer. */
+/**
+ * «Nuevo beat»: proyecto nuevo (pregunta si hay cambios) con un kit básico ya
+ * en el rack —kick, clap/snare, hat, open hat y 808— y el escritorio de
+ * componer. Antes abría un rack vacío («Sin canales») y había que buscar cada
+ * pieza en el Browser (crítico C-29). El kit entra en UN solo paso del
+ * historial: un Ctrl+Z lo quita entero. Sin pack de fábrica, proyecto vacío.
+ */
 export async function startNewBeat(): Promise<void> {
   const before = store.project.id;
   await newProject();
   if (store.project.id === before) return;
   applyPresetUnfocused(NEW_BEAT_DESKTOP);
+  await loadNewBeatKit();
+}
+
+/** Carga el kit de «Nuevo beat» en el rack del proyecto recién creado. */
+async function loadNewBeatKit(): Promise<void> {
+  const api = window.orbit;
+  if (!api) return;
+  try {
+    const json = await api.library.manifest();
+    if (!json) return;
+    const kit = newBeatKit(loadManifest(json).entries);
+    if (kit.length === 0) return;
+    await addSamplerChannels(kit, { label: tr('Kit básico de «Nuevo beat»', 'Basic “New beat” kit') });
+  } catch (err) {
+    // Se cambió de proyecto mientras cargaba: no es un error que contar.
+    if (err instanceof SoundLoadCancelledError) return;
+    toast({
+      text: tr('No se pudo cargar el kit básico: el proyecto queda vacío.', 'Couldn’t load the basic kit: the project stays empty.'),
+      kind: 'warning',
+      dedupeKey: 'new-beat-kit',
+    });
+  }
 }
 
 /** Proyecto desde una plantilla guardada, con el escritorio que le toca. */
@@ -384,7 +417,7 @@ export function registerDefaultCommands(): void {
         run: () => void importAudioToPlaylist(),
       },
       { id: 'archivo.importar-midi', title: tr('Importar MIDI…', 'Import MIDI…'), group: FILE, keywords: 'mid smf import', run: () => void importMidi() },
-      { id: 'archivo.exportar', title: tr('Exportar…', 'Export…'), group: FILE, keywords: 'wav mp3 stems render export bounce', run: () => ui.openWindow('export') },
+      { id: 'archivo.exportar', title: tr('Exportar…', 'Export…'), group: FILE, keywords: 'wav mp3 stems render export bounce', run: () => toggleWindowShown('export') },
       {
         id: 'ayuda.atajos',
         title: tr('Atajos de teclado…', 'Keyboard shortcuts…'),
@@ -455,7 +488,8 @@ export function registerDefaultCommands(): void {
           group: VIEW,
           keywords: windowKeywords(id),
           ...(w.key ? { shortcut: w.key } : null),
-          run: () => useUiStore.getState().openWindow(id),
+          // Traer al frente si está tapada, cerrar solo si ya se ve (C-17).
+          run: () => toggleWindowShown(id),
         };
       }),
       {
@@ -578,6 +612,15 @@ export function registerDefaultCommands(): void {
               title: tr('Preparar y grabar voz…', 'Set up and record vocals…'),
               group: RECORD,
               keywords: 'voz vocal toma rec record cantar rap micro pista armar preparar cabina voice take sing mic track arm prepare booth',
+              // Con «…»: abre «Preparar la voz» (entrada, nivel, latencia y
+              // pista) en vez de grabar a ciegas, igual que el menú.
+              run: () => openVoicePrep(),
+            },
+            {
+              id: 'grabar.voz-ahora',
+              title: tr('Grabar voz ahora', 'Record vocals now'),
+              group: RECORD,
+              keywords: 'voz vocal toma rec record cantar rap micro ya directo voice take sing mic now direct',
               run: () => recordVoiceTake(),
             },
           ]

@@ -89,7 +89,9 @@ describe('menú Grabar: una sola entrada para preparar y grabar la voz', () => {
     expect(src).toContain("title: tr('Preparar y grabar voz…'");
     expect(src).not.toContain("'Grabar voz en su pista'");
     expect(src).not.toContain("'Preparar para grabar voz'");
-    expect(src).toMatch(/title: tr\('Preparar y grabar voz…',[\s\S]{0,400}run: \(\) => recordVoiceTake\(\)/);
+    // «…» abre «Preparar la voz»; la que graba al instante es «Grabar voz ahora».
+    expect(src).toMatch(/title: tr\('Preparar y grabar voz…',[\s\S]{0,400}run: \(\) => openVoicePrep\(\)/);
+    expect(src).toMatch(/title: tr\('Grabar voz ahora',[\s\S]{0,300}run: \(\) => recordVoiceTake\(\)/);
   });
 });
 
