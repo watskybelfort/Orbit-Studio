@@ -101,6 +101,7 @@ import { onThemeVersionChange } from '../../theme/useThemeVersion';
 import { backingSize, fitCanvas, TokenCache } from '../canvas/canvas-paint';
 import { snapToDevice } from '../canvas/playhead-layer';
 import { eqCurveKey, maxAbsDelta, SpectrumGate } from './spectrum-gate';
+import { setAutoRoute, spreadToInsertsCommand, useAutoRoute } from './auto-route';
 import {
   FADER_TICKS,
   faderTickPos,
@@ -1728,6 +1729,8 @@ export function Mixer() {
   } | null>(null);
   /** Panel de efectos plegado a una franja (para ver más canales). */
   const [chainFolded, setChainFolded] = useState(false);
+  /** «Canales nuevos a su propio insert» (C-10): preferencia, encendida por defecto. */
+  const autoRoute = useAutoRoute((s) => s.enabled);
 
   const mixer = project.mixer;
   /** Pista → carpeta del rack que suma en ella (ver model/groups.ts en core). */
@@ -1897,6 +1900,47 @@ export function Mixer() {
             }}
           >
             {sendActive ? tr('Quitar send hacia aquí', 'Remove send to here') : tr('Send hacia aquí', 'Send to here')}
+          </button>
+          <div className="menu-sep" />
+          {(() => {
+            const spread = spreadToInsertsCommand(project);
+            return (
+              <button
+                className="menu-item"
+                disabled={spread === null}
+                title={
+                  spread
+                    ? tr(
+                        'Cada canal del rack que va al Master pasa a un canal del Mixer libre, que toma su nombre (un solo deshacer)',
+                        'Every rack channel going to the Master moves to a free Mixer channel, which takes its name (one undo)',
+                      )
+                    : tr('No hay canales del rack en el Master, o no quedan canales del Mixer libres', 'No rack channels on the Master, or no free Mixer channels left')
+                }
+                onClick={() => {
+                  if (spread) store.dispatch(spread.command, { label: spread.label });
+                  setStripMenu(null);
+                }}
+              >
+                {tr('Repartir canales del rack a su propio insert', 'Spread rack channels to their own insert')}
+                {spread ? ` (${spread.moved})` : ''}
+              </button>
+            );
+          })()}
+          <button
+            className="menu-item"
+            role="menuitemcheckbox"
+            aria-checked={autoRoute}
+            title={tr(
+              'Cada canal nuevo del rack va a un canal del Mixer libre, con su nombre, en vez de al Master',
+              'Every new rack channel goes to a free Mixer channel, with its name, instead of the Master',
+            )}
+            onClick={() => {
+              setAutoRoute(!autoRoute);
+              setStripMenu(null);
+            }}
+          >
+            {autoRoute ? '✓ ' : ''}
+            {tr('Canales nuevos a su propio insert', 'New channels to their own insert')}
           </button>
         </FloatingMenu>
       )}

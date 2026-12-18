@@ -128,6 +128,7 @@ import {
   type PaintGesture,
 } from './paint-gesture';
 import { instrumentMenuItems, isKeyboardClick } from './instrument-menu';
+import { routeNewChannel } from '../mixer/auto-route';
 import { VelocityGraph } from './VelocityGraph';
 import './rack.css';
 
@@ -727,6 +728,7 @@ export function ChannelRack() {
     const channel = createChannel('synth', project.channelOrder.length, plugin.name);
     channel.instrumentPluginId = plugin.id;
     for (const spec of plugin.params) channel.params[spec.key] = spec.default;
+    routeNewChannel(store.project, channel);
     store.dispatch(
       { type: 'addChannel', channel },
       { label: tr(`Añadir "${plugin.name}" (plugin JS)`, `Add “${plugin.name}” (JS plugin)`) },
@@ -744,6 +746,9 @@ export function ChannelRack() {
 
   const addChannel = (kind: InstrumentKind) => {
     const channel = createChannel(kind, project.channelOrder.length);
+    // A su insert libre (si la preferencia está encendida), en el MISMO
+    // comando: un paso de undo, y el Mixer enseña el canal con su nombre.
+    routeNewChannel(store.project, channel);
     store.dispatch({ type: 'addChannel', channel }, { label: tr(`Añadir canal "${channel.name}"`, `Add channel “${channel.name}”`) });
     // Nova y Prisma llegan con preset cargado: además de seleccionarlos, se
     // apunta su panel al canal nuevo para que "Presets" abra el suyo y no el
