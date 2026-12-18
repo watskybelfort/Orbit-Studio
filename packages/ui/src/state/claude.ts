@@ -26,16 +26,14 @@ import { canUseRenderWorker, renderProjectInWorker, type RenderLane } from '../e
 
 /**
  * Carril del worker para los renders de Claude (`render`, `analyze_mix`,
- * `advise_mix`) y los packs que genera.
+ * `advise_mix`) y los packs que genera: el suyo, `claude`.
  *
- * No es `default`: ese lo usa la medida de loudness de Exportar y se cancela
+ * No `default`: ese lo usa la medida de loudness de Exportar y se cancela
  * tirando el worker cuando el panel se cierra o el proyecto cambia, y se
- * llevaría por delante el render de Claude a medio camino. `bounce` no lo
- * cancela nadie (solo muere por error o por su watchdog), así que un render de
- * Claude como mucho espera en cola a un Consolidar. Lo propio sería un carril
- * `claude` en `render-in-worker.ts`; mientras no exista, este.
+ * llevaría por delante el render de Claude a medio camino. Ni `bounce`: un
+ * render de Claude esperaría en cola a un Consolidar del usuario.
  */
-export const CLAUDE_RENDER_LANE: RenderLane = 'bounce';
+export const CLAUDE_RENDER_LANE: RenderLane = 'claude';
 
 /** El render de las tools de Claude, en el worker; sin worker (tests), directo. */
 export const renderForClaude: RenderFn = (compiled, opts) =>

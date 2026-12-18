@@ -33,7 +33,7 @@ import { canUseRenderWorker, renderProjectInWorker, type RenderLane } from '../e
  * El mismo carril que los renders de Claude (`CLAUDE_RENDER_LANE` en
  * `state/claude.ts`, donde está el porqué de no usar `default`).
  */
-const PACK_RENDER_LANE: RenderLane = 'bounce';
+const PACK_RENDER_LANE: RenderLane = 'claude';
 
 const SAMPLE_RATE = 44100;
 /** Pico al que se normaliza cada sonido. */
