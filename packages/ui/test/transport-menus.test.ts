@@ -138,9 +138,11 @@ describe('Transport.tsx: un solo grabador', () => {
     expect(menu.match(/onClick=\{toggleRecordFromUi\}/g)).toHaveLength(1);
   });
 
-  it('«Grabar en la pista Voz» llama a recordVoiceTake, la misma que el menú y la paleta', () => {
+  it('la entrada de voz abre «Preparar la voz»; su «Grabar» llama a recordVoiceTake, la misma que el menú y la paleta', () => {
     expect(menu).toContain("import { recordVoiceTake } from '../palette/default-commands';");
-    expect(menu).toContain('recordVoice: recordVoiceTake');
+    // C-06: el menú del botón ● ya no graba en el acto, prepara.
+    expect(menu).toMatch(/recordVoice: \(\) => openVoicePrep\(/);
+    expect(menu).toContain('recordVoiceTake();');
   });
 
   it('la línea de la próxima toma sale de nextTakePlan, la misma decisión que startRecording', () => {

@@ -19,10 +19,30 @@
  * solo se conectan a los stores.
  */
 
+import { useEffect, useRef, useState } from 'react';
 import { detectionMayReplaceKey, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
 import { harmonyFromNotes } from '@orbit/engine';
-import { setPlayMode, store } from '../state/app';
-import { useInputMonitorStore } from '../state/input-monitor';
+import { engine, setPlayMode, store } from '../state/app';
+import {
+  refreshInputDevices,
+  setInputDevice,
+  startInputMonitor,
+  stopInputMonitor,
+  useInputGuardReason,
+  useInputMonitorStore,
+} from '../state/input-monitor';
+import { useLatencyCalibrationStore } from '../state/latency-calibration';
+import {
+  closeVoicePrep,
+  openVoicePrep,
+  prepInputStatus,
+  prepLatencyText,
+  prepTargetText,
+  useVoicePrep,
+} from '../state/record-prep';
+import { planVocalSetup } from '../state/vocal';
+import { IconMic } from '../icons';
+import { FloatingPanel } from '../widgets/FloatingPanel';
 import { recordAutotuneView, toggleRecordAutotune, turnOnRecordMonitor } from '../state/record-autotune-action';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
@@ -120,7 +140,9 @@ export function RecordButton() {
         setCountIn: setCountInBars,
         setClick: setClickInCountIn,
         setTrim: setTrimSilence,
-        recordVoice: recordVoiceTake,
+        // C-06: la entrada de voz del menú PREPARA (panel con entrada, nivel,
+        // pista y latencia); se graba con su botón «Grabar».
+        recordVoice: () => openVoicePrep(document.querySelector('.rec-split')),
         toggleMidi: toggleMidiArmed,
         toggleParam: toggleParamRecordArmed,
         toggleAutotune: toggleRecordAutotune,
@@ -200,6 +222,174 @@ export function RecordButton() {
           {tr('Perillas', 'Knobs')}
         </button>
       )}
+      <VoicePrepHost />
+    </div>
+  );
+}
+
+// ── Preparar la voz (C-06) ──────────────────────────────────────────────────
+
+/** El panel flotante; va con el botón de grabar, que siempre está montado. */
+function VoicePrepHost() {
+  const open = useVoicePrep((s) => s.open);
+  const x = useVoicePrep((s) => s.x);
+  const y = useVoicePrep((s) => s.y);
+  if (!open) return null;
+  return (
+    <FloatingPanel
+      x={x}
+      y={y}
+      memoryKey="voice-prep"
+      className="mon-popup"
+      title={
+        <span className="mon-title">
+          <IconMic size={14} /> {tr('Preparar la voz', 'Set up vocals')}
+        </span>
+      }
+      onClose={closeVoicePrep}
+    >
+      <VoicePrepPanel />
+    </FloatingPanel>
+  );
+}
+
+/**
+ * Entrada, nivel, pista y latencia, y la toma con un botón explícito. Abre el
+ * micro para medir (sin oírse) y, si lo abrió él, lo cierra al cerrarse sin
+ * grabar.
+ */
+function VoicePrepPanel() {
+  const project = useProject();
+  const listening = useInputMonitorStore((s) => s.listening);
+  const devices = useInputMonitorStore((s) => s.devices);
+  const deviceId = useInputMonitorStore((s) => s.deviceId);
+  const peak = useInputMonitorStore((s) => s.peak);
+  const error = useInputMonitorStore((s) => s.error);
+  const guard = useInputGuardReason();
+  const phase = useRecorderStore((s) => s.phase);
+  const calibration = useLatencyCalibrationStore();
+
+  // Pico máximo desde que se abrió el micro (el del medidor cae enseguida) y
+  // cuándo se abrió: con eso se distingue «di algo» de «no llega nada».
+  const maxPeak = useRef(0);
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => performance.now());
+  if (peak > maxPeak.current) maxPeak.current = peak;
+  useEffect(() => {
+    if (!listening) {
+      setOpenedAt(null);
+      maxPeak.current = 0;
+      return undefined;
+    }
+    setOpenedAt(performance.now());
+    // Un tic por segundo basta para pasar de «di algo» a «no llega nada».
+    const id = window.setInterval(() => setNow(performance.now()), 500);
+    return () => window.clearInterval(id);
+  }, [listening, deviceId]);
+
+  // Abrir el micro al abrir el panel; cerrarlo al irse si lo abrió el panel y
+  // no se quedó grabando.
+  useEffect(() => {
+    void refreshInputDevices();
+    let openedHere = false;
+    let alive = true;
+    const closeIfOurs = (): void => {
+      const st = useInputMonitorStore.getState();
+      if (openedHere && st.listening && !st.monitor && useRecorderStore.getState().phase === 'idle') stopInputMonitor();
+    };
+    if (!useInputMonitorStore.getState().listening) {
+      void startInputMonitor().then((ok) => {
+        openedHere = ok;
+        // Cerrado el panel antes de que el permiso del micro volviera.
+        if (!alive) closeIfOurs();
+      });
+    }
+    return () => {
+      alive = false;
+      closeIfOurs();
+    };
+  }, []);
+
+  const status = prepInputStatus({
+    listening,
+    error,
+    guard,
+    maxPeak: maxPeak.current,
+    listeningForMs: openedAt === null ? 0 : now - openedAt,
+  });
+  const target = planVocalSetup(project);
+  const db = peak > 0 ? 20 * Math.log10(peak) : -Infinity;
+  const busy = phase !== 'idle';
+
+  return (
+    <div className="mon-panel">
+      <section className="mon-section">
+        <h4 className="mon-heading">{tr('Entrada', 'Input')}</h4>
+        <div className="mon-row">
+          <select
+            className="set-select mon-grow"
+            aria-label={tr('Micro', 'Microphone')}
+            value={deviceId}
+            disabled={guard !== null}
+            title={guard ?? undefined}
+            onChange={(e) => void setInputDevice(e.target.value)}
+          >
+            <option value="">{tr('El micro del sistema', 'System microphone')}</option>
+            {devices.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="mon-row">
+          <span className="mon-label">{tr('Nivel', 'Level')}</span>
+          <span className="in-meter mon-grow">
+            <span className={`in-meter-fill${peak >= 0.99 ? ' hot' : ''}`} style={{ transform: `scaleX(${Math.min(1, peak)})` }} />
+          </span>
+          <span className="mon-value">
+            {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : `${db.toFixed(1)} dB`}
+          </span>
+        </div>
+        <p className={status.level === 'dead' || status.level === 'blocked' ? 'mon-warn' : 'mon-note'} role="status">
+          {status.text}
+        </p>
+        {status.level === 'closed' && (
+          <button className="set-reset" onClick={() => void startInputMonitor()}>
+            {tr('Abrir el micro', 'Open the mic')}
+          </button>
+        )}
+      </section>
+
+      <section className="mon-section">
+        <h4 className="mon-heading">{tr('Pista', 'Track')}</h4>
+        <p className="mon-note">{prepTargetText(target)}</p>
+      </section>
+
+      <section className="mon-section">
+        <h4 className="mon-heading">{tr('Latencia', 'Latency')}</h4>
+        <p className="mon-note">{prepLatencyText(calibration, engine.sampleRate)}</p>
+      </section>
+
+      <div className="vprep-actions">
+        <button
+          className="tbtn rec vprep-record"
+          disabled={busy || guard !== null}
+          title={tr(
+            'Pasa a modo Canción, prepara la pista y empieza la toma (con la cuenta atrás)',
+            'Switches to Song mode, sets up the track and starts the take (with count-in)',
+          )}
+          onClick={() => {
+            closeVoicePrep();
+            recordVoiceTake();
+          }}
+        >
+          <span className="rec-dot" /> {tr('Grabar', 'Record')}
+        </button>
+        <button className="set-reset" onClick={closeVoicePrep}>
+          {tr('Cerrar', 'Close')}
+        </button>
+      </div>
     </div>
   );
 }
