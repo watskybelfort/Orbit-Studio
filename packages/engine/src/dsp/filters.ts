@@ -176,6 +176,103 @@ export class SVF {
   }
 
   /**
+   * `buf[j] = tick(buf[j], type)` para UNA muestra, sin que cruce un double la
+   * llamada (ver `Biquad.tickAt`). Para el llamante que tiene que intercalar
+   * un `set()` entre muestras con una lógica que no es la de
+   * `processGuarded`/`processSetAt` (AutofilterUnit). Mismas cuentas que `tick`.
+   */
+  tickAt(buf: Float64Array, j: number, type: number): void {
+    let g = this.g;
+    let k = this.k;
+    if (g !== this.gTarget || k !== this.kTarget) {
+      g = this.g = this.gTarget + this.smoothCoef * (g - this.gTarget);
+      k = this.k = this.kTarget + this.smoothCoef * (k - this.kTarget);
+    }
+    if (g !== this.denG || k !== this.denK) {
+      this.den = 1 + g * (g + k);
+      this.denG = g;
+      this.denK = k;
+    }
+    const x = buf[j]!;
+    const v1 = (this.ic1eq + g * (x - this.ic2eq)) / this.den;
+    const v2 = this.ic2eq + g * v1;
+    this.ic1eq = 2 * v1 - this.ic1eq + ANTI_DENORMAL;
+    this.ic2eq = 2 * v2 - this.ic2eq;
+    const t = type | 0;
+    buf[j] = t === 1 ? x - k * v1 - v2 : t === 2 ? v1 : t === 3 ? x - k * v1 : v2;
+  }
+
+  /**
+   * `set(cut[j], res, sr)` cuando `cut[j]` no es NaN, y luego
+   * `buf[j] = tick(buf[j], type)`, para cada j de `from..to`. Para el
+   * llamante que ya decidió él (con su propia guarda) en qué muestras se
+   * mueve el corte: PrismaVoice, que lleva el mismo corte a dos filtros.
+   * Mismo orden de operaciones que `set` + `tick` a mano, sin que cruce un
+   * double la llamada por muestra.
+   */
+  processSetAt(
+    buf: Float64Array,
+    cut: Float64Array,
+    from: number,
+    to: number,
+    type: number,
+    res: number,
+    sr: number,
+  ): void {
+    const t = type | 0;
+    let gT = this.gTarget;
+    let kT = this.kTarget;
+    let c = this.smoothCoef;
+    let g = this.g;
+    let k = this.k;
+    let den = this.den;
+    let denG = this.denG;
+    let denK = this.denK;
+    let ic1eq = this.ic1eq;
+    let ic2eq = this.ic2eq;
+    for (let j = from; j < to; j++) {
+      const want = cut[j]!;
+      if (!Number.isNaN(want)) {
+        // El `set()` de verdad, como en `processGuarded` (y por lo mismo).
+        this.g = g;
+        this.k = k;
+        this.set(want, res, sr);
+        gT = this.gTarget;
+        kT = this.kTarget;
+        c = this.smoothCoef;
+        g = this.g;
+        k = this.k;
+      }
+      // = tick(buf[j], type)
+      if (g !== gT || k !== kT) {
+        g = gT + c * (g - gT);
+        k = kT + c * (k - kT);
+      }
+      if (g !== denG || k !== denK) {
+        den = 1 + g * (g + k);
+        denG = g;
+        denK = k;
+      }
+      const x = buf[j]!;
+      const v1 = (ic1eq + g * (x - ic2eq)) / den;
+      const v2 = ic2eq + g * v1;
+      ic1eq = 2 * v1 - ic1eq + ANTI_DENORMAL;
+      ic2eq = 2 * v2 - ic2eq;
+      buf[j] = t === 1 ? x - k * v1 - v2 : t === 2 ? v1 : t === 3 ? x - k * v1 : v2;
+    }
+    this.gTarget = gT;
+    this.kTarget = kT;
+    this.smoothCoef = c;
+    this.g = g;
+    this.k = k;
+    this.den = den;
+    this.denG = denG;
+    this.denK = denK;
+    this.ic1eq = ic1eq;
+    this.ic2eq = ic2eq;
+  }
+
+  /**
    * Para el llamante que mueve el corte por muestra (el ADSR de filtro del
    * synth): `cut[j]` es el corte que pide en la muestra j. Hace, en este orden
    * y dentro del mismo bucle, lo que el llamante hacía a mano con `set` y

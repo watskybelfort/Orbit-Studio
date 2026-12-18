@@ -16,6 +16,15 @@ const REF_SR = 44100;
 // allpass) sigue siendo silencio a todo efecto práctico, pero nunca denormal.
 const ANTI_DENORMAL = 1e-20;
 
+// Buffers de trabajo de `Reverb.processBlock`: la entrada al banco de combs y
+// la salida de cada canal. `Float64Array` para que entre etapas el valor siga
+// siendo el double de `tick` (sin redondear a float32). Del módulo: un solo
+// hilo y cada `processBlock` los usa enteros antes de volver.
+const RV_CHUNK = 128;
+const RV_IN = new Float64Array(RV_CHUNK);
+const RV_L = new Float64Array(RV_CHUNK);
+const RV_R = new Float64Array(RV_CHUNK);
+
 class Comb {
   private buf: Float32Array;
   private idx = 0;
@@ -33,6 +42,25 @@ class Comb {
     this.buf[this.idx] = x + this.filterStore * this.feedback;
     this.idx = (this.idx + 1) % this.buf.length;
     return out;
+  }
+
+  /** `out[j] += tick(input[j])` para j en `0..n`, con el estado en locales. */
+  addBlock(input: Float64Array, out: Float64Array, n: number): void {
+    const buf = this.buf;
+    const len = buf.length;
+    const damp = this.damp;
+    const feedback = this.feedback;
+    let idx = this.idx;
+    let filterStore = this.filterStore;
+    for (let j = 0; j < n; j++) {
+      const o = buf[idx]!;
+      filterStore = o * (1 - damp) + filterStore * damp + ANTI_DENORMAL;
+      buf[idx] = input[j]! + filterStore * feedback;
+      idx = (idx + 1) % len;
+      out[j]! += o;
+    }
+    this.idx = idx;
+    this.filterStore = filterStore;
   }
 
   clear(): void {
@@ -55,6 +83,21 @@ class AllpassFV {
     this.buf[this.idx] = x + bufOut * 0.5 + ANTI_DENORMAL;
     this.idx = (this.idx + 1) % this.buf.length;
     return out;
+  }
+
+  /** `io[j] = tick(io[j])` para j en `0..n`, en sitio y con el índice en local. */
+  processBlock(io: Float64Array, n: number): void {
+    const buf = this.buf;
+    const len = buf.length;
+    let idx = this.idx;
+    for (let j = 0; j < n; j++) {
+      const x = io[j]!;
+      const bufOut = buf[idx]!;
+      buf[idx] = x + bufOut * 0.5 + ANTI_DENORMAL;
+      idx = (idx + 1) % len;
+      io[j] = bufOut - x;
+    }
+    this.idx = idx;
   }
 
   clear(): void {
@@ -122,6 +165,53 @@ export class Reverb {
     const wet2 = (1 - this.width) / 2;
     out[0] = outL * wet1 + outR * wet2;
     out[1] = outR * wet1 + outL * wet2;
+  }
+
+  /**
+   * `tick` para todo el bloque, en sitio sobre `l`/`r`: las mismas cuentas en
+   * el mismo orden por muestra, pero cada comb y cada allpass recorren el trozo
+   * dentro de su clase. Con `tick` por muestra, 24 llamadas que devuelven un
+   * double por muestra, y un double que cruza una llamada sin inlinear sale
+   * empaquetado (ver `alloc-dsp-heap-v1.test.ts`). Los combs no comparten
+   * estado entre sí, y los allpass van en serie: pasar el trozo entero por el
+   * primero y luego por el segundo da, muestra a muestra, lo mismo.
+   */
+  processBlock(l: Float32Array, r: Float32Array, n: number): void {
+    const len = this.preDelayL.length;
+    const preL = this.preDelayL;
+    const preR = this.preDelayR;
+    const wet1 = this.width / 2 + 0.5;
+    const wet2 = (1 - this.width) / 2;
+    for (let start = 0; start < n; start += RV_CHUNK) {
+      const m = Math.min(RV_CHUNK, n - start);
+      let preIdx = this.preIdx;
+      const preSamples = this.preSamples;
+      for (let j = 0; j < m; j++) {
+        // Pre-delay: se ESCRIBE antes de leer (ver `tick`).
+        preL[preIdx] = l[start + j]!;
+        preR[preIdx] = r[start + j]!;
+        const readIdx = (preIdx - preSamples + len) % len;
+        RV_IN[j] = (preL[readIdx]! + preR[readIdx]!) * 0.015;
+        preIdx = (preIdx + 1) % len;
+        RV_L[j] = 0;
+        RV_R[j] = 0;
+      }
+      this.preIdx = preIdx;
+      for (let i = 0; i < 8; i++) {
+        this.combsL[i]!.addBlock(RV_IN, RV_L, m);
+        this.combsR[i]!.addBlock(RV_IN, RV_R, m);
+      }
+      for (let i = 0; i < 4; i++) {
+        this.apL[i]!.processBlock(RV_L, m);
+        this.apR[i]!.processBlock(RV_R, m);
+      }
+      for (let j = 0; j < m; j++) {
+        const outL = RV_L[j]!;
+        const outR = RV_R[j]!;
+        l[start + j] = outL * wet1 + outR * wet2;
+        r[start + j] = outR * wet1 + outL * wet2;
+      }
+    }
   }
 
   clear(): void {

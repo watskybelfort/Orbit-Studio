@@ -8,7 +8,7 @@ import type { EffectKind } from '@orbit/core';
 import { AutotuneUnit } from './autotune';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
-import { Allpass1, Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
+import { Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
 import { TWO_PI } from './osc';
 import { Reverb } from './reverb';
 import { Vinyl } from './vinyl';
@@ -335,7 +335,6 @@ class LimiterUnit implements EffectUnit {
 
 class ReverbUnit implements EffectUnit {
   private rv: Reverb;
-  private out: [number, number] = [0, 0];
 
   constructor(private sr: number) {
     this.rv = new Reverb(sr);
@@ -346,11 +345,7 @@ class ReverbUnit implements EffectUnit {
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
-    for (let i = 0; i < n; i++) {
-      this.rv.tick(l[i]!, r[i]!, this.out);
-      l[i] = this.out[0];
-      r[i] = this.out[1];
-    }
+    this.rv.processBlock(l, r, n);
   }
 }
 
@@ -598,9 +593,27 @@ class FlangerUnit implements EffectUnit {
 
 // ── Phaser ───────────────────────────────────────────────────────────────────
 
+/** Etapas máximas del phaser (el `ParamSpec` llega a 8). */
+const PH_STAGES = 8;
+
 class PhaserUnit implements EffectUnit {
-  private apsL: Allpass1[] = [];
-  private apsR: Allpass1[] = [];
+  /**
+   * Las `2·PH_STAGES` allpass de primer orden (L en `0..7`, R en `8..15`),
+   * con su estado en `Float64Array`: son exactamente `Allpass1` (mismo `set`,
+   * mismo `tick`, mismo suavizado del coeficiente), escritas dentro del bucle
+   * del phaser. Con un `Allpass1.set` y un `Allpass1.tick` por etapa, canal y
+   * muestra, cada uno pasaba y devolvía doubles por una llamada (hasta 32 por
+   * muestra) que el JIT no siempre inlineaba, y salían empaquetados. El
+   * phaser tiene realimentación, así que no se puede pasar etapa por etapa
+   * sobre el bloque: va por muestra, pero sin llamadas.
+   */
+  private readonly apZ = new Float64Array(2 * PH_STAGES);
+  private readonly apA = new Float64Array(2 * PH_STAGES);
+  private readonly apTarget = new Float64Array(2 * PH_STAGES);
+  /** 1 = la etapa ya recibió su primer `set` (y aplicó de una). */
+  private readonly apPrimed = new Uint8Array(2 * PH_STAGES);
+  /** `timeCoef(COEF_SMOOTH_SECONDS, sr)`: el de `Allpass1`, igual para todas. */
+  private readonly apSmooth: number = 0;
   private phase = 0;
   private rate = 0.4;
   private depth = 0.7;
@@ -610,10 +623,7 @@ class PhaserUnit implements EffectUnit {
   private fbR = 0;
 
   constructor(private sr: number) {
-    for (let i = 0; i < 8; i++) {
-      this.apsL.push(new Allpass1());
-      this.apsR.push(new Allpass1());
-    }
+    this.apSmooth = timeCoef(COEF_SMOOTH_SECONDS, sr);
   }
 
   setParams(p: Record<string, number>): void {
@@ -625,31 +635,73 @@ class PhaserUnit implements EffectUnit {
 
   process(l: Float32Array, r: Float32Array, n: number): void {
     const inc = this.rate / this.sr;
+    const sr = this.sr;
+    const stages = this.stages;
+    const depth = this.depth;
+    const feedback = this.feedback;
+    const z = this.apZ;
+    const a1 = this.apA;
+    const target = this.apTarget;
+    const primed = this.apPrimed;
+    const smooth = this.apSmooth;
+    const fMax = sr * 0.49;
+    let phase = this.phase;
+    let fbL = this.fbL;
+    let fbR = this.fbR;
     for (let i = 0; i < n; i++) {
-      const lfo = 0.5 + 0.5 * Math.sin(TWO_PI * this.phase);
-      const f = 300 * Math.pow(10, this.depth * lfo);
+      const lfo = 0.5 + 0.5 * Math.sin(TWO_PI * phase);
+      const f = 300 * Math.pow(10, depth * lfo);
       // Estos allpass se quedan a propósito en el suavizado por bloque (ver
       // `CoefSource` en filters.ts). Sí, el LFO los mueve por muestra, pero
       // aquí el one-pole de 5 ms no le quita punch a nada: el barrido dura del
       // orden del segundo y 5 ms de retraso sobre la posición de la muesca no
       // se oyen, mientras que `depth`/`stages` sí llegan por bloque. Quitarlo
       // movería el sonido del phaser a cambio de nada.
-      for (let s = 0; s < this.stages; s++) {
-        this.apsL[s]!.set(f * (1 + s * 0.15), this.sr);
-        this.apsR[s]!.set(f * (1 + s * 0.15) * 1.03, this.sr);
+      // = `Allpass1.set(fs, sr)` para cada etapa, L y luego R.
+      for (let s = 0; s < stages; s++) {
+        const fl = f * (1 + s * 0.15);
+        const fr = f * (1 + s * 0.15) * 1.03;
+        const tl = Math.tan((Math.PI * Math.min(fl, fMax)) / sr);
+        target[s] = (tl - 1) / (tl + 1);
+        if (primed[s] === 0) {
+          a1[s] = target[s]!;
+          primed[s] = 1;
+        }
+        const ri = PH_STAGES + s;
+        const tr = Math.tan((Math.PI * Math.min(fr, fMax)) / sr);
+        target[ri] = (tr - 1) / (tr + 1);
+        if (primed[ri] === 0) {
+          a1[ri] = target[ri]!;
+          primed[ri] = 1;
+        }
       }
-      let a = l[i]! + this.fbL * this.feedback;
-      let b = r[i]! + this.fbR * this.feedback;
-      for (let s = 0; s < this.stages; s++) {
-        a = this.apsL[s]!.tick(a);
-        b = this.apsR[s]!.tick(b);
+      let a = l[i]! + fbL * feedback;
+      let b = r[i]! + fbR * feedback;
+      // = `Allpass1.tick` por etapa, L y luego R.
+      for (let s = 0; s < stages; s++) {
+        const ri = PH_STAGES + s;
+        const tL = target[s]!;
+        const aL = tL + smooth * (a1[s]! - tL);
+        a1[s] = aL;
+        const yL = aL * a + z[s]!;
+        z[s] = a - aL * yL + ANTI_DENORMAL;
+        a = yL;
+        const tR = target[ri]!;
+        const aR = tR + smooth * (a1[ri]! - tR);
+        a1[ri] = aR;
+        const yR = aR * b + z[ri]!;
+        z[ri] = b - aR * yR + ANTI_DENORMAL;
+        b = yR;
       }
-      this.fbL = a + ANTI_DENORMAL;
-      this.fbR = b + ANTI_DENORMAL;
+      fbL = a + ANTI_DENORMAL;
+      fbR = b + ANTI_DENORMAL;
       l[i] = l[i]! + a;
       r[i] = r[i]! + b;
-      this.phase = (this.phase + inc) % 1;
+      phase = (phase + inc) % 1;
     }
+    this.phase = phase;
+    this.fbL = fbL;
+    this.fbR = fbR;
   }
 }
 
@@ -850,8 +902,14 @@ class AutofilterUnit implements EffectUnit {
         this.svfL.set(fc, res, this.sr);
         this.svfR.set(fc, res, this.sr);
       }
-      l[i] = this.svfL.tick(l[i]!, this.type);
-      r[i] = this.svfR.tick(r[i]!, this.type);
+      // Por `tickAt` (la muestra en un `Float64Array`): con `tick(x, type)`
+      // la muestra cruzaba la llamada de ida y de vuelta. Mismas cuentas.
+      FX_A[0] = l[i]!;
+      FX_A[1] = r[i]!;
+      this.svfL.tickAt(FX_A, 0, this.type);
+      this.svfR.tickAt(FX_A, 1, this.type);
+      l[i] = FX_A[0]!;
+      r[i] = FX_A[1]!;
       this.phase = (this.phase + inc) % 1;
     }
   }
@@ -884,7 +942,14 @@ class GateUnit implements EffectUnit {
   process(l: Float32Array, r: Float32Array, n: number): void {
     for (let i = 0; i < n; i++) {
       const det = Math.max(Math.abs(l[i]!), Math.abs(r[i]!));
-      const env = this.follower.tick(det, this.detCoefA, this.detCoefR);
+      // `EnvFollower.tick` escrito aquí (mismas cuentas, mismo suelo), como en
+      // AutofilterUnit: tres doubles de ida y uno de vuelta por muestra.
+      const follower = this.follower;
+      const prevEnv = follower.value;
+      const fcoef = det > prevEnv ? this.detCoefA : this.detCoefR;
+      let env = det + fcoef * (prevEnv - det);
+      if (env < 1e-30) env = 0;
+      follower.value = env;
       const target = env >= this.thresholdLin ? 1 : 0;
       const coef = target > this.gain ? this.attackCoef : this.releaseCoef;
       this.gain = target + (this.gain - target) * coef;
@@ -918,13 +983,27 @@ class StereoUnit implements EffectUnit {
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
-    for (let i = 0; i < n; i++) {
-      const mid = (l[i]! + r[i]!) * 0.5;
-      let side = (l[i]! - r[i]!) * 0.5 * this.width;
+    // Por trozos: el paso-altos del side recorre el trozo en `processBlock`
+    // en vez de un `tick(side)` por muestra (un double de ida y otro de
+    // vuelta por una llamada). El filtro solo ve el side, en el mismo orden.
+    const width = this.width;
+    const gain = this.gain;
+    const mono = this.monoBelow > 1;
+    for (let start = 0; start < n; start += FX_CHUNK) {
+      const m = Math.min(FX_CHUNK, n - start);
+      for (let j = 0; j < m; j++) {
+        const i = start + j;
+        FX_A[j] = (l[i]! + r[i]!) * 0.5;
+        FX_B[j] = (l[i]! - r[i]!) * 0.5 * width;
+      }
       // Low-end mono: el componente side pierde los graves.
-      if (this.monoBelow > 1) side = this.sideHpL.tick(side);
-      l[i] = (mid + side) * this.gain;
-      r[i] = (mid - side) * this.gain;
+      if (mono) this.sideHpL.processBlock(FX_B, 0, m);
+      for (let j = 0; j < m; j++) {
+        const mid = FX_A[j]!;
+        const side = FX_B[j]!;
+        l[start + j] = (mid + side) * gain;
+        r[start + j] = (mid - side) * gain;
+      }
     }
   }
 }
