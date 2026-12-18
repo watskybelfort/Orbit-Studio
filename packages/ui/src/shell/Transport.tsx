@@ -253,6 +253,7 @@ export function Transport() {
           dragStep={1}
           decimals={1}
           suffix="BPM"
+          label={tr('Tempo', 'Tempo')}
           onChange={setTempo}
         />
         <span className="timesig" title={tr('Compás (pulsos por compás / figura)', 'Time signature (beats per bar / note value)')}>
@@ -261,6 +262,7 @@ export function Transport() {
             min={1}
             max={16}
             step={1}
+            label={tr('Pulsos por compás', 'Beats per bar')}
             onChange={setTimeSigNum}
           />
           <span className="timesig-sep">/</span>
@@ -270,6 +272,7 @@ export function Transport() {
             max={8}
             step={4}
             dragStep={1}
+            label={tr('Figura del pulso', 'Beat note value')}
             onChange={setTimeSigDen}
           />
         </span>
