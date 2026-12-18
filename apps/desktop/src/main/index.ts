@@ -51,6 +51,7 @@ import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } 
 import { registerAiIpc } from './ai/ai-host';
 import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
 import { createDialogLock } from './dialog-lock';
+import { orbitPathFromArgv } from './launch-args';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -1122,6 +1123,63 @@ async function isWriteAllowed(target: string, kind: WriteKind): Promise<boolean>
   });
 }
 
+/** Cuántos proyectos recientes se recuerdan. */
+const RECENT_KEEP = 10;
+
+function readRecents(): string[] {
+  const raw = readSettings()['recentProjects'];
+  return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string') : [];
+}
+
+/**
+ * Sube una ruta al principio de los recientes.
+ *
+ * Solo se llama tras un diálogo aceptado (abrir o guardar como) o tras
+ * sobrescribir una ruta ya autorizada: la lista es, por construcción, un
+ * subconjunto de lo que el usuario ha elegido con sus propias manos.
+ *
+ * La comparación es sin distinguir mayúsculas porque en Windows
+ * `C:\Beats\x.orbit` y `c:\beats\X.ORBIT` son el MISMO archivo, y sin esto la
+ * lista se llenaba de duplicados del mismo proyecto.
+ */
+function rememberRecent(path: string): void {
+  const key = path.toLowerCase();
+  const next = [path, ...readRecents().filter((p) => p.toLowerCase() !== key)].slice(
+    0,
+    RECENT_KEEP,
+  );
+  writeSettings({ ...readSettings(), recentProjects: next });
+}
+
+
+// ─── Abrir un .orbit desde el Explorador (05-H13) ────────────────────────────
+// Doble clic en un `.orbit` (asociación del instalador) lanza la app con la
+// ruta en argv; si Orbit ya estaba abierto, llega por `second-instance`. El
+// main comprueba que sea un archivo `.orbit` que existe, lo autoriza como si
+// se hubiera elegido en «Abrir» (grantedWritePaths) y lo sube a recientes. El
+// renderer lo abre con `project:open-recent`, el mismo camino —con la misma
+// guardia de cambios sin guardar— que un reciente cualquiera.
+
+/** Ruta pendiente de abrir hasta que el renderer la recoja al arrancar. */
+let pendingLaunchPath: string | null = null;
+
+async function acceptLaunchPath(candidate: string | null): Promise<string | null> {
+  if (!candidate) return null;
+  const path = resolvePath(candidate);
+  const ok = await stat(path).then(
+    (s) => s.isFile(),
+    () => false,
+  );
+  if (!ok) {
+    console.warn('[launch] el .orbit del argumento no existe o no es un archivo');
+    return null;
+  }
+  grantedWritePaths.add(path);
+  rememberRecent(path);
+  rememberProjectDir(path);
+  return path;
+}
+
 // ─── Diálogos de archivo: uno a la vez (C-25) ────────────────────────────────
 // El porqué y la regla, en `dialog-lock.ts`. Todos los diálogos de archivo del
 // main pasan por aquí; el segundo que llega con otro abierto se resuelve como
@@ -1608,33 +1666,15 @@ function registerIpc(): void {
 
   // ── Proyectos .orbit (diálogos + fs SOLO en el main) ───────────────────────
 
-  /** Cuántos proyectos recientes se recuerdan. */
-  const RECENT_KEEP = 10;
-
-  function readRecents(): string[] {
-    const raw = readSettings()['recentProjects'];
-    return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string') : [];
-  }
-
   /**
-   * Sube una ruta al principio de los recientes.
-   *
-   * Solo se llama tras un diálogo aceptado (abrir o guardar como) o tras
-   * sobrescribir una ruta ya autorizada: la lista es, por construcción, un
-   * subconjunto de lo que el usuario ha elegido con sus propias manos.
-   *
-   * La comparación es sin distinguir mayúsculas porque en Windows
-   * `C:\Beats\x.orbit` y `c:\beats\X.ORBIT` son el MISMO archivo, y sin esto la
-   * lista se llenaba de duplicados del mismo proyecto.
+   * El `.orbit` con el que se lanzó la app, una sola vez: el renderer lo pide
+   * al arrancar y lo abre por `project:open-recent` (ya está en recientes).
    */
-  function rememberRecent(path: string): void {
-    const key = path.toLowerCase();
-    const next = [path, ...readRecents().filter((p) => p.toLowerCase() !== key)].slice(
-      0,
-      RECENT_KEEP,
-    );
-    writeSettings({ ...readSettings(), recentProjects: next });
-  }
+  ipcMain.handle('project:take-launch-path', () => {
+    const path = pendingLaunchPath;
+    pendingLaunchPath = null;
+    return path;
+  });
 
   /** Los recientes con su nombre y si el archivo sigue estando. */
   ipcMain.handle('project:recent', async () => {
@@ -2329,15 +2369,25 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv, workingDirectory) => {
     const win = mainWindow ?? BrowserWindow.getAllWindows()[0];
     if (win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
       win.focus();
     }
+    // Doble clic en un .orbit con Orbit ya abierto: la ruta viene en el argv
+    // de la segunda instancia, relativa a SU carpeta de trabajo.
+    void acceptLaunchPath(orbitPathFromArgv(argv, workingDirectory)).then((path) => {
+      if (!path) return;
+      const target = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+      if (target && !target.webContents.isLoading()) target.webContents.send('project:open-request', path);
+      else pendingLaunchPath = path; // aún arrancando: lo recogerá con take-launch-path
+    });
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    // Antes de crear la ventana: el renderer pide la ruta al arrancar.
+    pendingLaunchPath = await acceptLaunchPath(orbitPathFromArgv(process.argv, process.cwd()));
     // Antes de crear ninguna ventana: sin esto Electron pone su menú por
     // defecto, con Ctrl+R (recargar y perder lo no guardado) y Ctrl+Shift+I
     // (DevTools) vivos también en la app instalada. Ver `app-menu.ts`.

@@ -43,6 +43,15 @@ asarUnpack:
 extraResources:
   - from: ../../packages/sound-library/factory
     to: sound-library
+# Doble clic en un .orbit abre Orbit con ese proyecto (auditoría 05-H13). El
+# main lee la ruta del argv al arrancar y del de la segunda instancia
+# (src/main/launch-args.ts). Con perMachine: false se registra en HKCU.
+fileAssociations:
+  - ext: orbit
+    name: Orbit Studio Project
+    description: Proyecto de Orbit Studio
+    icon: resources/icon.ico
+    role: Editor
 win:
   target:
     - target: nsis
