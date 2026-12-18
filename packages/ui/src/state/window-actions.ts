@@ -34,9 +34,12 @@ import {
   unmarkMaximized,
 } from './window-restore';
 import {
+  arrangementScaled,
+  fitArrangementToWorkspace,
   fitWindowToWorkspace,
   isMaximizedBox,
   maximizeBox,
+  openArrangementExtent,
   tileBox,
   type SnapZone,
   type WindowBox,
@@ -308,4 +311,24 @@ export function watchFirstOpen(): () => void {
       if (state.windows[id].open && !previous.windows[id]?.open) placeOnFirstOpen(id);
     }
   });
+}
+
+/**
+ * Fija en el store las cajas que se están pintando cuando el arreglo va
+ * escalado para caber (`fitArrangementToWorkspace`). Se llama al empezar a
+ * mover o redimensionar una ventana con el escritorio encogido: si no, la
+ * ventana arrastrada saldría de la escala (su caja nueva ya cabe) y las demás
+ * no, y todo saltaría bajo el puntero. Desde ese gesto, el arreglo es el que
+ * el usuario ve.
+ */
+export function settleArrangement(area: WorkspaceSize | null): void {
+  if (!area) return;
+  const ui = useUiStore.getState();
+  const detached = useDetachedStore.getState().detached;
+  const extent = openArrangementExtent(ui.windows, detached);
+  if (!arrangementScaled(extent, area)) return;
+  for (const [key, win] of Object.entries(ui.windows) as [WindowId, (typeof ui.windows)[WindowId]][]) {
+    if (!win.open || detached[key]) continue;
+    setBox(key, fitArrangementToWorkspace(win, extent, area, windowMinimum(key)));
+  }
 }

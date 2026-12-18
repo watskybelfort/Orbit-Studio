@@ -45,6 +45,69 @@ export function fitWindowToWorkspace(
 }
 
 /**
+ * Lo que ocupa el arreglo de ventanas: el borde derecho e inferior más lejano
+ * de las cajas guardadas de las ventanas internas abiertas.
+ */
+export function arrangementExtent(boxes: Iterable<WindowBox>): WorkspaceSize {
+  let w = 0;
+  let h = 0;
+  for (const b of boxes) {
+    w = Math.max(w, b.x + b.w);
+    h = Math.max(h, b.y + b.h);
+  }
+  return { w, h };
+}
+
+/**
+ * La caja que se pinta cuando el escritorio encoge (C-18, segunda ronda): al
+ * pasar de la pantalla grande a 1280, recortar cada ventana por su cuenta
+ * (`fitWindowToWorkspace`) las amontonaba en la esquina —el Piano Roll
+ * encima del rack, el Mixer encima de los dos—. Si el arreglo entero
+ * (`extent`) no cabe, se escala como un todo, en x y en y por separado,
+ * hasta caber: lo que estaba lado a lado sigue lado a lado. Después se
+ * recorta como siempre (los mínimos mandan). Es geometría de pintado, no se
+ * guarda: al volver a la pantalla grande vuelve el arreglo del usuario.
+ */
+export function fitArrangementToWorkspace(
+  box: WindowBox,
+  extent: WorkspaceSize | null,
+  area: WorkspaceSize | null,
+  minimum: WorkspaceSize,
+): WindowBox {
+  if (!area || area.w <= 0 || area.h <= 0 || !extent) return fitWindowToWorkspace(box, area, minimum);
+  const sx = extent.w > area.w ? area.w / extent.w : 1;
+  const sy = extent.h > area.h ? area.h / extent.h : 1;
+  if (sx === 1 && sy === 1) return fitWindowToWorkspace(box, area, minimum);
+  const x = Math.round(box.x * sx);
+  const y = Math.round(box.y * sy);
+  const scaled = {
+    x,
+    y,
+    // Los bordes se escalan, no el ancho: dos ventanas que se tocaban se
+    // siguen tocando sin un píxel de hueco ni de solape por el redondeo.
+    w: Math.round((box.x + box.w) * sx) - x,
+    h: Math.round((box.y + box.h) * sy) - y,
+  };
+  return fitWindowToWorkspace(scaled, area, minimum);
+}
+
+/**
+ * El `arrangementExtent` de las ventanas internas abiertas (las
+ * desacopladas viven en su propia ventana nativa y no cuentan).
+ */
+export function openArrangementExtent(
+  windows: Readonly<Record<string, WindowBox & { open: boolean; detached?: boolean }>>,
+  detached: Readonly<Record<string, boolean | undefined>> = {},
+): WorkspaceSize {
+  return arrangementExtent(Object.entries(windows).filter(([id, w]) => w.open && !w.detached && !detached[id]).map(([, w]) => w));
+}
+
+/** ¿El arreglo de ventanas se está pintando escalado para caber? */
+export function arrangementScaled(extent: WorkspaceSize | null, area: WorkspaceSize | null): boolean {
+  return !!extent && !!area && area.w > 0 && area.h > 0 && (extent.w > area.w || extent.h > area.h);
+}
+
+/**
  * Tamaño de una ventana mientras se redimensiona, sin pasarse del borde del
  * escritorio.
  *

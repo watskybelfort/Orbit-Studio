@@ -10,7 +10,7 @@
  * Puro (sin stores): lo usan `window-actions` (el atajo y el menú) y los tests.
  */
 
-import { fitWindowToWorkspace, type WindowBox, type WorkspaceSize } from './window-bounds';
+import { fitArrangementToWorkspace, openArrangementExtent, type WindowBox, type WorkspaceSize } from './window-bounds';
 
 /**
  * Parte de la ventana que tiene que quedar tapada para tratarla como tapada.
@@ -28,9 +28,9 @@ export interface StackedWindow extends WindowBox {
   minimum?: WorkspaceSize;
 }
 
-/** La caja que se ve de verdad: la del store recortada como la pinta el escritorio. */
-function shownBox(win: StackedWindow, area: WorkspaceSize | null): WindowBox {
-  return fitWindowToWorkspace(win, area, win.minimum ?? { w: 0, h: 0 });
+/** La caja que se ve de verdad: la del store ajustada como la pinta el escritorio. */
+function shownBox(win: StackedWindow, area: WorkspaceSize | null, extent: WorkspaceSize | null): WindowBox {
+  return fitArrangementToWorkspace(win, extent, area, win.minimum ?? { w: 0, h: 0 });
 }
 
 /**
@@ -47,12 +47,13 @@ export function coveredFraction(
 ): number {
   const target = windows[id];
   if (!target?.open || target.detached) return 0;
-  const box = shownBox(target, area);
+  const extent = openArrangementExtent(windows);
+  const box = shownBox(target, area, extent);
   if (box.w <= 0 || box.h <= 0) return 0;
   const above: WindowBox[] = [];
   for (const [other, win] of Object.entries(windows)) {
     if (other === id || !win.open || win.detached || win.z <= target.z) continue;
-    const b = shownBox(win, area);
+    const b = shownBox(win, area, extent);
     if (b.x < box.x + box.w && b.x + b.w > box.x && b.y < box.y + box.h && b.y + b.h > box.y) above.push(b);
   }
   if (above.length === 0) return 0;

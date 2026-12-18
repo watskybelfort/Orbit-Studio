@@ -9,7 +9,7 @@
  */
 
 import { tr } from '@orbit/core';
-import { Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDetachedStore } from '../state/detached';
 import { useUiStore, type WindowId, WINDOW_IDS } from '../state/ui';
@@ -18,6 +18,7 @@ import { isMarkedMaximized } from '../state/window-restore';
 import {
   maximizeWindow,
   refreshMaximizedWindow,
+  settleArrangement,
   tileWindow,
   toggleMaximizeWindow,
 } from '../state/window-actions';
@@ -25,10 +26,12 @@ import { capturePointer } from '../widgets/pointer';
 import { DetachedWindow } from './DetachedWindow';
 import { WorkspaceAreaContext } from './WorkspaceArea';
 import {
+  arrangementScaled,
   clampResize,
-  fitWindowToWorkspace,
+  fitArrangementToWorkspace,
   isMaximizedBox,
   maximizeBox,
+  openArrangementExtent,
   snapZoneAt,
   tileBox,
   type SnapZone,
@@ -121,6 +124,15 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
     return top;
   });
   const isActive = topOpenId === id;
+  // Como texto para no repintar si el arreglo no cambió de tamaño.
+  const extentKey = useUiStore((s) => {
+    const e = openArrangementExtent(s.windows, detachedMap);
+    return `${e.w}x${e.h}`;
+  });
+  const extent = useMemo(() => {
+    const [w, h] = extentKey.split('x').map(Number);
+    return { w: w ?? 0, h: h ?? 0 };
+  }, [extentKey]);
   const area = useContext(WorkspaceAreaContext);
   const minimum = { w: minW, h: minH };
   // El mínimo real de este editor queda disponible para los atajos y el
@@ -145,9 +157,14 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
   // decide gestos ni botones.
   const maximized = !isDetached && isMarkedMaximized(id);
   // La ventana nativa tiene su propio monitor y tamaño: solo acotamos internas.
+  // Con el escritorio encogido (de la pantalla grande a 1280), el arreglo de
+  // ventanas se escala como un todo para que no se amontonen (C-18). Ver
+  // `fitArrangementToWorkspace`; es solo pintado, no se guarda.
   const box = maximized && area
     ? maximizeBox(area, minimum)
-    : fitWindowToWorkspace(win, isDetached ? null : area, minimum);
+    : isDetached
+      ? fitArrangementToWorkspace(win, null, null, minimum)
+      : fitArrangementToWorkspace(win, extent, area, minimum);
   // Ocupa el escritorio SIN marca: la memoria de una versión anterior guardó la
   // geometría maximizada y la marca no sobrevive al reinicio. «Maximizar» no
   // tendría nada que hacer ahí, así que el botón se deshabilita con el porqué en
@@ -291,6 +308,9 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
    */
   const beginDrag = useCallback(
     (e: React.PointerEvent, mode: 'move' | 'resize') => {
+      // Si el arreglo se pinta escalado, se fija antes del gesto: si no, esta
+      // ventana saldría de la escala y las demás no (saltos bajo el puntero).
+      if (!isDetached && arrangementScaled(extent, area)) settleArrangement(area);
       drag.current = {
         mode,
         startX: e.clientX,
@@ -319,7 +339,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         doc.removeEventListener('pointercancel', cancel);
       };
     },
-    [box.x, box.y, box.w, box.h, applyDrag, endGesture, cancelGesture, isDetached],
+    [box.x, box.y, box.w, box.h, applyDrag, endGesture, cancelGesture, isDetached, extent, area],
   );
 
   const onTitlePointerDown = useCallback(
