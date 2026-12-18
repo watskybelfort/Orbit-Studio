@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.22.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-5557%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v3.23.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-6368%20passing-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,20 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v3.23.0 — "pulido".** Una auditoría de toda la app y un usuario crítico que
+la usó dos veces de principio a fin, con todo lo que encontró arreglado.
+**«Nuevo beat»** arranca con un kit ya en el rack y en el mixer, y **«Preparar
+la voz»** te enseña la entrada, el nivel y a qué pista va antes de grabar; la
+voz cae siempre en un insert libre, nunca en el del bombo. El **export para
+seguir en FL** sale con margen (pico a −6 dBFS), stems con el nombre de cada
+canal y el slide del 808 dentro del `.mid`. El Autotune y el limitador ya no
+retrasan su pista, las notas terminan en su muestra, y los stems salen cuatro
+veces más rápido. El audio importado no se transforma sin preguntar y un trap a
+140 en Do se lee 140 y Do. Mover una perilla es un solo paso de deshacer, el
+historial sobrevive al cambio de idioma, los nombres de fábrica salen en tu
+idioma, y a 1280×720 todo cabe. El instalador pesa 30 MB menos y la app va en
+sandbox.
 
 **v3.22.0 — "respira".** El motor de audio gasta **menos de la mitad**: con un
 trap de seis partes y 84 clips de audio sonando, el medidor de CPU baja de un
