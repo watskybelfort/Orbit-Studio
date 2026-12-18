@@ -1,5 +1,4 @@
 // @orbit/sound-library — contenido de fábrica + manifest clasificado
-export const LIBRARY_VERSION = '0.1.0';
 
 export {
   SOUND_CATEGORIES,
@@ -11,12 +10,12 @@ export {
 } from './types';
 
 // Análisis automático (BPM y tonalidad) — funciones puras, ver analyze.ts.
+// `detectBpm`, `detectKey`, `chromagram` y `onsetEnvelope` siguen en
+// analyze.ts (los usa `analyzeSample` y los prueba su test), pero ya no se
+// exportan del paquete: fuera de él nadie los llamaba; el DSP de verdad está
+// en @orbit/engine.
 export {
   analyzeSample,
-  chromagram,
-  detectBpm,
-  detectKey,
-  onsetEnvelope,
   toMono,
   KEY_MODE_LABELS,
   NOTE_NAMES,

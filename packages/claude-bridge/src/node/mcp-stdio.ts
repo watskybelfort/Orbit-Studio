@@ -19,6 +19,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import WebSocket from 'ws';
 import { TOOLS } from '../tools';
 import { readBridgeInfo } from './bridge-auth';
@@ -190,9 +191,24 @@ async function callOrbit(tool: string, args: unknown): Promise<string> {
 
 // ── Servidor MCP stdio ───────────────────────────────────────────────────────
 
+/**
+ * Versión que anuncia el servidor MCP: la de la app (package.json raíz; el
+ * relay corre desde el repo, ver .mcp.json). Antes decía un «0.1.0» fijo de la
+ * primera versión del puente, con la app ya en la 3.x.
+ */
+function appVersion(): string {
+  try {
+    const raw = readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8');
+    const version = (JSON.parse(raw) as { version?: unknown }).version;
+    return typeof version === 'string' && version !== '' ? version : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
 async function main(): Promise<void> {
   const server = new Server(
-    { name: 'orbit-studio', version: '0.1.0' },
+    { name: 'orbit-studio', version: appVersion() },
     { capabilities: { tools: {} } },
   );
 
