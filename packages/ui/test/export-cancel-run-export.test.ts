@@ -47,6 +47,7 @@ const BASE_OPTS = {
   patternId: null,
   region: null,
   normalize: false,
+  headroom: false,
   stems: true,
   midi: false,
   mp3: false,

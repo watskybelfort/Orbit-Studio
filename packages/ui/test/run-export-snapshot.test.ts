@@ -44,6 +44,7 @@ const BASE_OPTS: ExportOptions = {
   patternId: null,
   region: null,
   normalize: false,
+  headroom: false,
   stems: false,
   midi: true,
   mp3: false,

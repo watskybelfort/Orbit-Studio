@@ -36,10 +36,24 @@ import type { ExportOptions, RunExportConfig } from '../src/export/run-export';
  */
 const renderStemsSpy = vi.fn();
 let failStemIndex: number | null = null;
+/**
+ * Si no es null, `renderProject` devuelve una mezcla senoidal con ese pico
+ * lineal (1,5 = +3,5 dBFS, lo que recortaba «Para seguir en FL», C-03) en vez
+ * del silencio del proyecto de prueba.
+ */
+let loudPeak: number | null = null;
 vi.mock('@orbit/engine', async () => {
   const actual = await vi.importActual<typeof import('@orbit/engine')>('@orbit/engine');
   return {
     ...actual,
+    renderProject: (...args: Parameters<typeof actual.renderProject>) => {
+      const res = actual.renderProject(...args);
+      if (loudPeak === null) return res;
+      const n = res.sampleRate; // un segundo de seno a 100 Hz
+      const left = new Float32Array(n);
+      for (let i = 0; i < n; i++) left[i] = loudPeak * Math.sin((2 * Math.PI * 100 * i) / res.sampleRate);
+      return { left, right: left.slice(), sampleRate: res.sampleRate };
+    },
     renderStems: (
       project: Parameters<typeof actual.renderStems>[0],
       trackIndices: Parameters<typeof actual.renderStems>[1],
@@ -61,6 +75,7 @@ const BASE_OPTS = {
   patternId: null,
   region: null,
   normalize: false,
+  headroom: false,
   stems: false,
   midi: false,
   mp3: false,
@@ -150,6 +165,7 @@ describe('runExport: orquestación de render, corte y formatos', () => {
   afterEach(() => {
     renderStemsSpy.mockClear();
     failStemIndex = null;
+    loudPeak = null;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -164,6 +180,35 @@ describe('runExport: orquestación de render, corte y formatos', () => {
     expect(summary.stemsWritten).toBe(0);
     expect(summary.midiPath).toBeNull();
     expect(summary.warnings).toEqual([]);
+  });
+
+  it('una mezcla que pasa de 0 dBFS: sin margen avisa de las muestras recortadas', async () => {
+    loudPeak = 1.5;
+    const { runExport } = await rig();
+    const summary = await runExport('/salida/beat.wav', { ...BASE_OPTS, depth: 24 });
+    expect(summary.clippedSamples).toBeGreaterThan(0);
+    expect(summary.headroomDb).toBeNull();
+    expect(summary.warnings.some((w) => /0 dBFS/.test(w))).toBe(true);
+  });
+
+  it('con margen para mezclar el pico queda en −6 dBFS y el WAV no recorta nada', async () => {
+    loudPeak = 1.5;
+    const { runExport, writes } = await rig();
+    const summary = await runExport('/salida/beat.wav', { ...BASE_OPTS, depth: 24, headroom: true });
+    expect(summary.clippedSamples).toBe(0);
+    expect(summary.peakDb).toBeCloseTo(-6, 1);
+    expect(summary.headroomDb).toBeCloseTo(-6 - 20 * Math.log10(1.5), 1);
+    expect(summary.warnings).toEqual([]);
+    // El archivo: ninguna muestra de 24 bits a fondo de escala.
+    const bytes = writes[0]!.bytes;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let maxAbs = 0;
+    for (let off = 44; off + 3 <= bytes.length; off += 3) {
+      const raw = view.getUint8(off) | (view.getUint8(off + 1) << 8) | (view.getInt8(off + 2) << 16);
+      maxAbs = Math.max(maxAbs, Math.abs(raw));
+    }
+    expect(maxAbs).toBeLessThan(8388607 * 0.51);
+    expect(maxAbs).toBeGreaterThan(8388607 * 0.49);
   });
 
   it('no deja lanzar dos exports a la vez', async () => {

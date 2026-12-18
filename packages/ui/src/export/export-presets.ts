@@ -6,8 +6,8 @@
  * diseña Orbit (CLAUDE.md, «Contexto de producto») tiene tres salidas claras:
  *
  *   · Streaming: master a -14 LUFS (WAV 24 bits) y un MP3 de cortesía.
- *   · Seguir en FL: WAV sin normalizar, MIDI multipista y stems, para mezclar
- *     allí con todo el margen.
+ *   · Seguir en FL: WAV sin normalizar pero con margen (pico a −6 dBFS, ver
+ *     `headroom.ts`), MIDI multipista y stems, para mezclar allí.
  *   · Demo: un MP3 para pasar (con su WAV, que es la salida base del render),
  *     ya a -14 para que suene a nivel en el móvil.
  *
@@ -28,7 +28,7 @@ export type ExportPresetId = 'streaming' | 'fl' | 'demo';
 /** Los campos que fija un preajuste (los de formato; no la fuente ni la cola). */
 type PresetFields = Pick<
   ExportOptions,
-  'normalize' | 'stems' | 'midi' | 'mp3' | 'flac' | 'ogg' | 'opus' | 'depth'
+  'normalize' | 'headroom' | 'stems' | 'midi' | 'mp3' | 'flac' | 'ogg' | 'opus' | 'depth'
 >;
 
 export interface ExportPreset {
@@ -43,19 +43,22 @@ export const EXPORT_PRESETS: readonly ExportPreset[] = [
     id: 'streaming',
     title: tr('Para streaming', 'For streaming'),
     description: tr('Master a −14 LUFS en WAV de 24 bits, y un MP3 de cortesía.', 'Master at −14 LUFS as a 24-bit WAV, plus a courtesy MP3.'),
-    fields: { normalize: true, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 24 },
+    fields: { normalize: true, headroom: false, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 24 },
   },
   {
     id: 'fl',
     title: tr('Para seguir en FL', 'To continue in FL'),
-    description: tr('WAV sin normalizar, .mid multipista y un WAV por pista (stems).', 'Unnormalized WAV, multitrack .mid and one WAV per track (stems).'),
-    fields: { normalize: false, stems: true, midi: true, mp3: false, flac: false, ogg: false, opus: false, depth: 24 },
+    description: tr(
+      'WAV de 24 bits con margen para mezclar (pico a −6 dBFS), .mid multipista y un WAV por pista (stems).',
+      '24-bit WAV with mixing headroom (peak at −6 dBFS), multitrack .mid and one WAV per track (stems).',
+    ),
+    fields: { normalize: false, headroom: true, stems: true, midi: true, mp3: false, flac: false, ogg: false, opus: false, depth: 24 },
   },
   {
     id: 'demo',
     title: 'Demo MP3',
     description: tr('MP3 a 192 kbps para pasar, ya a −14 LUFS.', '192 kbps MP3 for sharing, already at −14 LUFS.'),
-    fields: { normalize: true, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 16 },
+    fields: { normalize: true, headroom: false, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 16 },
   },
 ];
 

@@ -54,6 +54,7 @@ import {
   encodeOpusFile,
 } from '@orbit/engine';
 import { encodeMp3 } from './mp3';
+import { clipWarning, countClipped, resolveExportGain } from './headroom';
 import { collectPluginSources, collectSamples } from './render-inputs';
 import {
   canUseRenderWorker,
@@ -95,6 +96,12 @@ export interface ExportOptions {
   /** Región en beats cuando `source` es 'selection'. */
   region: Region | null;
   normalize: boolean;
+  /**
+   * Margen para seguir mezclando: si el pico pasa de −6 dBFS, se baja la mezcla
+   * (y los stems, con la misma ganancia) hasta ahí. Nunca sube. Con
+   * `normalize` puesto no se aplica: la normalización ya fija el nivel.
+   */
+  headroom: boolean;
   stems: boolean;
   midi: boolean;
   mp3: boolean;
@@ -115,6 +122,7 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   patternId: null,
   region: null,
   normalize: false,
+  headroom: false,
   stems: false,
   midi: true,
   mp3: false,
@@ -135,6 +143,10 @@ export interface ExportSummary {
   lufs: number;
   /** Ganancia de normalización aplicada, o null si no se normalizó. */
   gainDb: number | null;
+  /** Ganancia del margen para mezclar (negativa), o null si no hizo falta. */
+  headroomDb: number | null;
+  /** Muestras por encima de 0 dBFS que el archivo recortó (0 = limpio). */
+  clippedSamples: number;
   stemsWritten: number;
   /** Ruta del .mid exportado junto al WAV, o null si no se pidió/falló. */
   midiPath: string | null;
@@ -516,14 +528,21 @@ async function renderAndWrite(
   mix = cut(mix);
 
   const analysis = analyzeMix(mix.left, mix.right, mix.sampleRate);
-  let gainDb: number | null = null;
-  if (opts.normalize) {
-    gainDb = gainToTarget(analysis, TARGET_LUFS);
-    applyGain(mix, gainDb);
-  }
-  // Una ganancia lineal desplaza peak y LUFS exactamente en gainDb.
-  const finalLufs = analysis.lufsIntegrated + (gainDb ?? 0);
-  const finalPeak = analysis.peakDb + (gainDb ?? 0);
+  // Normalizar a −14 o, para seguir mezclando, dejar el pico en −6 dBFS
+  // (`headroom.ts` explica por qué así y no en float sin limitar).
+  const { normalizeDb: gainDb, headroomDb } = resolveExportGain(opts, analysis.peakDb, () =>
+    gainToTarget(analysis, TARGET_LUFS),
+  );
+  /** La ganancia que lleva todo el export: mezcla y stems por igual. */
+  const appliedDb = gainDb ?? headroomDb;
+  if (appliedDb !== null) applyGain(mix, appliedDb);
+  // Una ganancia lineal desplaza peak y LUFS exactamente en appliedDb.
+  const finalLufs = analysis.lufsIntegrated + (appliedDb ?? 0);
+  const finalPeak = analysis.peakDb + (appliedDb ?? 0);
+  // Lo que pase de 0 dBFS lo recortan todos los códecs al escribir: se dice.
+  const clippedSamples = countClipped(mix.left, mix.right);
+  const clipText = clipWarning(clippedSamples, opts.headroom && !opts.normalize);
+  if (clipText) warnings.push(clipText);
 
   // ── Escritura del WAV principal ────────────────────────────────────────────
   // El main solo autoriza lo elegido en un diálogo y las carpetas de usuario
@@ -787,7 +806,7 @@ async function renderAndWrite(
           continue;
         }
         res = cut(res);
-        if (gainDb !== null) applyGain(res, gainDb); // misma ganancia que el master
+        if (appliedDb !== null) applyGain(res, appliedDb); // misma ganancia que el master
         let slug = slugName(t.name);
         if (usedSlugs.has(slug)) slug = `${slug}-${t.idx}`;
         usedSlugs.add(slug);
@@ -816,6 +835,8 @@ async function renderAndWrite(
     peakDb: finalPeak,
     lufs: finalLufs,
     gainDb,
+    headroomDb,
+    clippedSamples,
     stemsWritten,
     midiPath,
     mp3Path,
@@ -843,6 +864,24 @@ interface LastExportState {
 }
 
 export const useLastExportStore = create<LastExportState>(() => ({ last: null, loaded: false }));
+
+/**
+ * Un último export guardado antes de existir el margen no trae `headroom`.
+ * Si era el de «Para seguir en FL» (sin normalizar, con .mid y stems, solo
+ * WAV), se le pone: es el que recortaba y el que lo necesita. Cualquier otro,
+ * tal cual estaba.
+ */
+function legacyHeadroom(o: Record<string, unknown>): boolean {
+  return (
+    o['normalize'] === false &&
+    o['stems'] === true &&
+    o['midi'] === true &&
+    o['mp3'] !== true &&
+    o['flac'] !== true &&
+    o['ogg'] !== true &&
+    o['opus'] !== true
+  );
+}
 
 function parseLastExport(raw: unknown): LastExport | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -873,6 +912,7 @@ function parseLastExport(raw: unknown): LastExport | null {
       patternId: typeof o['patternId'] === 'string' ? o['patternId'] : null,
       region,
       normalize: bool(o['normalize'], DEFAULT_EXPORT_OPTIONS.normalize),
+      headroom: bool(o['headroom'], legacyHeadroom(o)),
       stems: bool(o['stems'], DEFAULT_EXPORT_OPTIONS.stems),
       midi: bool(o['midi'], DEFAULT_EXPORT_OPTIONS.midi),
       mp3: bool(o['mp3'], DEFAULT_EXPORT_OPTIONS.mp3),

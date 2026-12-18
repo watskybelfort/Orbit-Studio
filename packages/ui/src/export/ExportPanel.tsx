@@ -347,6 +347,22 @@ export function ExportPanel() {
             {tr('Normalizar a −14 LUFS (streaming)', 'Normalize to −14 LUFS (streaming)')}
           </label>
 
+          <label
+            className={`exp-check${opts.normalize ? ' disabled' : ''}`}
+            title={tr(
+              'Si el pico pasa de −6 dBFS, baja la mezcla y los stems hasta ahí para seguir mezclando sin recortar. Nunca sube el nivel.',
+              'If the peak goes over −6 dBFS, lowers the mix and stems to there so you can keep mixing without clipping. Never raises the level.',
+            )}
+          >
+            <input
+              type="checkbox"
+              disabled={busy || opts.normalize}
+              checked={opts.headroom && !opts.normalize}
+              onChange={(e) => set('headroom', e.target.checked)}
+            />
+            {tr('Margen para mezclar (pico a −6 dBFS)', 'Mixing headroom (peak at −6 dBFS)')}
+          </label>
+
           <label className={`exp-check${stemTracks.length === 0 ? ' disabled' : ''}`}>
             <input
               type="checkbox"
@@ -450,7 +466,7 @@ export function ExportPanel() {
           </div>
 
           <div className="exp-row">
-            <span className="exp-label">Sample rate</span>
+            <span className="exp-label">{tr('Frecuencia', 'Sample rate')}</span>
             <select
               className="exp-select"
               disabled={busy}
@@ -562,7 +578,7 @@ function ExportSummaryView({ summary }: { summary: ExportSummary }) {
         </span>
       </div>
       <div className="exp-summary-row">
-        <span className="exp-summary-key">Peak</span>
+        <span className="exp-summary-key">{tr('Pico', 'Peak')}</span>
         <span className="exp-summary-val">{summary.peakDb.toFixed(1)} dBFS</span>
       </div>
       <div className="exp-summary-row">
@@ -575,6 +591,14 @@ function ExportSummaryView({ summary }: { summary: ExportSummary }) {
           <span className="exp-summary-val">
             {summary.gainDb >= 0 ? '+' : ''}
             {summary.gainDb.toFixed(1)} dB
+          </span>
+        </div>
+      )}
+      {summary.headroomDb !== null && (
+        <div className="exp-summary-row">
+          <span className="exp-summary-key">{tr('Margen', 'Headroom')}</span>
+          <span className="exp-summary-val">
+            {summary.headroomDb.toFixed(1)} dB {tr('(pico a −6 dBFS)', '(peak at −6 dBFS)')}
           </span>
         </div>
       )}
