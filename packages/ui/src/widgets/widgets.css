@@ -156,6 +156,23 @@
   outline: none;
 }
 
+/* ── Foco de teclado (03-H13) ──
+   Perilla, fader y número se enfocan con Tab: el anillo solo con teclado
+   (`:focus-visible`), con el acento del tema, igual en los tres temas. */
+.knob-svg:focus,
+.fader:focus,
+.scrubber:focus {
+  outline: none;
+}
+
+.knob-svg:focus-visible,
+.fader:focus-visible,
+.scrubber:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* ── Menús por portal ──
    La posición y la capa las pone MenuPortal en línea (mide el menú y lo mete
    dentro de SU ventana); aquí solo va el aspecto. Nada de `transform`,
