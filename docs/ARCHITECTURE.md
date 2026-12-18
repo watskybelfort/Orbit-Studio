@@ -251,9 +251,16 @@
     fade anti-click, mono cuando L==R y releer el pico del archivo.
 
 ### `apps/desktop`
-- `src/main/index.ts`: BrowserWindow frameless; acrílico por `backgroundMaterial` DWM
-  (arquitectura A del skill); IPC tipado (`preload.ts` con contextBridge);
-  diálogos de archivo; watcher de carpetas del usuario para el browser.
+- `src/main/index.ts`: BrowserWindow con `titleBarStyle: 'hidden'` (con frame:
+  sin él, DWM no compone el acrílico) y sin menú de aplicación (`app-menu.ts`:
+  ni Ctrl+R ni DevTools fuera de desarrollo); acrílico por `backgroundMaterial`
+  DWM (arquitectura A del skill); IPC tipado (preload en CJS con contextBridge,
+  ventanas en `sandbox: true`); diálogos de archivo, uno a la vez
+  (`dialog-lock.ts`); el browser escanea las carpetas del usuario bajo demanda
+  (`folder:scan`), sin watcher. Caída o cuelgue del renderer → caja con
+  Recargar/Cerrar (`renderer-recovery.ts`); registro en `userData/logs`
+  (`main-log.ts`); `.orbit` por argumento o segunda instancia (`launch-args.ts`).
+  El servidor de colaboración se carga con `import()` al hospedar.
 - La opción semáforo Mac la dibuja `packages/ui/src/shell/TitleBar.tsx`; el
   main solo ejecuta minimize/maximize/close.
 - `src/main/ai/`: IA local (transcripción y stems). `model-catalog.ts` fija
