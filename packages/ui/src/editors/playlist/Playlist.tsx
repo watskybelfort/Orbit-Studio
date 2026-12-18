@@ -76,9 +76,12 @@ import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore }
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
 import {
+  clampHeaderWidth,
   getViewPrefs,
+  PLAYLIST_HEADER_W,
   projectScroll,
   setEditorView,
+  setPlaylistHeaderWidth,
   setProjectScroll,
   subscribeViewPrefs,
 } from '../../state/editor-view-prefs';
@@ -286,6 +289,18 @@ export function Playlist() {
   /** Tamaño del lienzo, para las barras de scroll (lo mide el ResizeObserver). */
   const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
   const [snapIdx, setSnapIdx] = useState(() => getViewPrefs().playlist.snapIdx);
+  /**
+   * Ancho de la columna de cabeceras (C-09): se arrastra su borde derecho y se
+   * recuerda por máquina. Llega al CSS como `--pl-head-w`, que también usa la
+   * esquina de la franja de secciones para que la rejilla quede alineada.
+   */
+  const [headW, setHeadW] = useState(() => getViewPrefs().playlistHeaderW);
+  const headDrag = useRef<{ x: number; w: number } | null>(null);
+  const applyHeadW = useCallback((w: number) => {
+    const next = clampHeaderWidth(w);
+    setHeadW(next);
+    setPlaylistHeaderWidth(next);
+  }, []);
   /**
    * Marcador en edición (caja flotante sobre la regla). NO guarda la x: la
    * posición se deriva del beat del marcador en cada render. Guardarla dejaba
@@ -514,6 +529,7 @@ export function Playlist() {
         const prefs = getViewPrefs();
         setZoom(prefs.playlist.zoom);
         setSnapIdx(prefs.playlist.snapIdx);
+        setHeadW(prefs.playlistHeaderW);
         const saved = projectScroll(prefs, store.project.id, 'playlist');
         if (saved) {
           setScrollX(saved.x);
@@ -2582,6 +2598,7 @@ export function Playlist() {
     <div
       className="playlist"
       ref={rootRef}
+      style={{ '--pl-head-w': `${headW}px` } as React.CSSProperties}
       // Tocar la Playlist le da el turno de edición: a partir de aquí,
       // Ctrl+C/X/V y el menú Editar hablan de SUS clips, no de las notas.
       onPointerDown={() => claimEditFocus('playlist')}
@@ -2815,6 +2832,47 @@ export function Playlist() {
               ))}
             </div>
           </div>
+          <div
+            className="pl-headers-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={tr('Ancho de las cabeceras de pista', 'Track header width')}
+            aria-valuemin={PLAYLIST_HEADER_W.min}
+            aria-valuemax={PLAYLIST_HEADER_W.max}
+            aria-valuenow={headW}
+            tabIndex={0}
+            title={tr(
+              'Arrastra para ensanchar los nombres de pista · doble clic: ancho de fábrica',
+              'Drag to widen the track names · double-click: default width',
+            )}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              capturePointer(e.currentTarget, e.pointerId);
+              headDrag.current = { x: e.clientX, w: headW };
+            }}
+            onPointerMove={(e) => {
+              const d = headDrag.current;
+              if (d) applyHeadW(d.w + (e.clientX - d.x));
+            }}
+            onPointerUp={() => {
+              headDrag.current = null;
+            }}
+            onPointerCancel={() => {
+              headDrag.current = null;
+            }}
+            onLostPointerCapture={() => {
+              headDrag.current = null;
+            }}
+            onDoubleClick={() => applyHeadW(PLAYLIST_HEADER_W.def)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                e.stopPropagation();
+                applyHeadW(headW + (e.key === 'ArrowLeft' ? -10 : 10));
+              }
+            }}
+          />
         </div>
         <div className="pl-canvas-wrap" ref={wrapRef}>
           {markerEdit && (
@@ -3323,8 +3381,12 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           `Clic: silenciar pista · Arrastra para conectar su audio a un canal del Mixer (ahora: ${routeName})`,
           `Click: mute track · Drag to connect its audio to a Mixer channel (now: ${routeName})`,
         )}
+        aria-label={tr(`Silenciar «${track.name}»`, `Mute “${track.name}”`)}
+        aria-pressed={track.muted}
         {...ledJack}
-      />
+      >
+        M
+      </button>
       {/* Swatch de color. Es un BOTÓN, no un <label> con un input invisible de
           12 px: a ese tamaño no se veía que se pudiera pulsar. No corta el
           pointerdown: el arrastre de la ventana solo empieza en su cabecera,

@@ -33,9 +33,12 @@ describe('auditoría de noviembre: las puertas que se cerraron en la UI', () => 
   });
 
   it('el zoom del Piano Roll ancla el beat bajo el cursor', () => {
+    // Desde 03-H8 el anclaje vive en `canvas/wheel.ts` (`zoomAnchored`, con
+    // su test en canvas-wheel.test.ts) y el Piano Roll lo llama con el puntero.
     expect(readSource('editors/pianoroll/PianoRoll.tsx')).toContain(
-      'const beat = px / zoomX + scrollX;',
+      'zoomAnchored(v.zoom, v.scrollX, px, intent.factor',
     );
+    expect(readSource('editors/canvas/wheel.ts')).toContain('const beat = px / zoom + scrollX;');
   });
 
   it('el worker de la vista no deja el manejador real en self.onmessage', () => {

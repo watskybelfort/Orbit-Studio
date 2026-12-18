@@ -15,6 +15,8 @@
  *
  * - Por editor: el zoom y la rejilla elegida (`snapIdx`, el índice de su lista
  *   de rejillas).
+ * - El ancho de la columna de cabeceras de pista de la Playlist
+ *   (`playlistHeaderW`), que el usuario arrastra para leer nombres largos.
  * - Por proyecto: la última posición de scroll (`byProject[<id del proyecto>]`),
  *   con tope LRU de 20 proyectos, para volver al compás donde se estaba
  *   grabando. La clave es el id del proyecto, no su ruta: no se apunta en un
@@ -44,6 +46,8 @@ export interface ScrollPos {
 export interface EditorViewPrefs {
   playlist: EditorView;
   pianoRoll: EditorView;
+  /** Ancho en px de la columna de cabeceras de pista de la Playlist. */
+  playlistHeaderW: number;
   /** Último scroll por proyecto; el orden es de uso (el último, el más reciente). */
   byProject: Record<string, Partial<Record<ViewEditor, ScrollPos>>>;
 }
@@ -57,12 +61,27 @@ export const MAX_PROJECT_SCROLLS = 20;
 /** Límites reales de cada editor (los mismos que aplica su rueda). */
 export const VIEW_LIMITS: Record<ViewEditor, { min: number; max: number; zoom: number; snaps: number }> = {
   playlist: { min: 6, max: 120, zoom: 24, snaps: 5 },
-  pianoRoll: { min: 12, max: 160, zoom: 48, snaps: 9 },
+  pianoRoll: { min: 12, max: 320, zoom: 48, snaps: 9 },
 };
+
+/**
+ * Columna de cabeceras de la Playlist (C-09): con 140 px fijos, «Pista 1» se
+ * leía «Pista» y «Melodía», «Meloc». El mínimo deja ~12 caracteres de nombre
+ * después de los tres botones y la salida; el máximo, que la rejilla siga
+ * siendo lo principal.
+ */
+export const PLAYLIST_HEADER_W = { min: 180, max: 420, def: 200 } as const;
+
+/** El ancho de cabeceras dentro de sus límites; basura → el de fábrica. */
+export function clampHeaderWidth(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return PLAYLIST_HEADER_W.def;
+  return Math.round(Math.min(PLAYLIST_HEADER_W.max, Math.max(PLAYLIST_HEADER_W.min, value)));
+}
 
 export const DEFAULT_VIEW_PREFS: EditorViewPrefs = {
   playlist: { zoom: VIEW_LIMITS.playlist.zoom, snapIdx: 0 },
   pianoRoll: { zoom: VIEW_LIMITS.pianoRoll.zoom, snapIdx: 0 },
+  playlistHeaderW: PLAYLIST_HEADER_W.def,
   byProject: {},
 };
 
@@ -92,10 +111,12 @@ export function parseViewPrefs(raw: unknown): EditorViewPrefs {
   const out: EditorViewPrefs = {
     playlist: { ...DEFAULT_VIEW_PREFS.playlist },
     pianoRoll: { ...DEFAULT_VIEW_PREFS.pianoRoll },
+    playlistHeaderW: DEFAULT_VIEW_PREFS.playlistHeaderW,
     byProject: {},
   };
   if (!raw || typeof raw !== 'object') return out;
   const src = raw as Record<string, unknown>;
+  if (src['playlistHeaderW'] !== undefined) out.playlistHeaderW = clampHeaderWidth(src['playlistHeaderW']);
   for (const editor of EDITORS) {
     const view = src[editor];
     if (!view || typeof view !== 'object') continue;
@@ -208,6 +229,15 @@ export function setEditorView(editor: ViewEditor, patch: Partial<EditorView>): v
   scheduleSave();
 }
 
+/** El ancho de las cabeceras de la Playlist cambió (guardado con retardo). */
+export function setPlaylistHeaderWidth(width: number): void {
+  const w = clampHeaderWidth(width);
+  if (w === prefs.playlistHeaderW) return;
+  touched = true;
+  prefs = { ...prefs, playlistHeaderW: w };
+  scheduleSave();
+}
+
 /** El scroll de un editor en un proyecto cambió (guardado con retardo). */
 export function setProjectScroll(projectId: string, editor: ViewEditor, pos: ScrollPos): void {
   const before = projectScroll(prefs, projectId, editor);
@@ -261,16 +291,6 @@ export async function loadEditorViewPrefs(): Promise<void> {
 /** ¿Llegaron ya las guardadas? (para no pisar con lo de fábrica). */
 export function viewPrefsLoaded(): boolean {
   return loaded;
-}
-
-/** Solo para tests: vuelve al estado de fábrica sin tocar ajustes. */
-export function resetViewPrefsForTest(): void {
-  if (saveTimer !== null) clearTimeout(saveTimer);
-  saveTimer = null;
-  prefs = parseViewPrefs(null);
-  touched = false;
-  loaded = false;
-  listeners.clear();
 }
 
 if (typeof window !== 'undefined' && window.orbit?.settings?.get) void loadEditorViewPrefs();
