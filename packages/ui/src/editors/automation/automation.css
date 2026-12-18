@@ -7,7 +7,7 @@
   flex-direction: column;
   height: 100%;
   user-select: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
 
   --au-bg: #17191d;
@@ -67,7 +67,7 @@ html[data-theme='acrylic'] .automation {
 
 /* Destino legible ("Insert 3 · volume", "Canal 808 · glide"…) */
 .au-title {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
   border-left: 3px solid var(--accent);
@@ -82,7 +82,7 @@ html[data-theme='acrylic'] .automation {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -92,7 +92,7 @@ html[data-theme='acrylic'] .automation {
   border: 1px solid var(--border);
   border-radius: 5px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 3px 5px;
   outline: none;
   max-width: 170px;
@@ -107,7 +107,7 @@ html[data-theme='acrylic'] .automation {
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .au-delete:hover {
@@ -151,7 +151,7 @@ html[data-theme='acrylic'] .automation {
 .au-note {
   margin: 0 0 12px;
   max-width: 480px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--text-dim);
 }
@@ -179,7 +179,7 @@ html[data-theme='acrylic'] .automation {
   border-radius: 6px;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .au-create:hover:not(:disabled) {
@@ -210,7 +210,7 @@ html[data-theme='acrylic'] .automation {
   border-radius: 5px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
@@ -256,7 +256,7 @@ html[data-theme='acrylic'] .automation {
 }
 
 .au-shape-title {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -303,7 +303,7 @@ html[data-theme='acrylic'] .automation {
    y conviene verlo ANTES de aplicar. */
 .au-shape-count {
   margin-right: auto;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -311,7 +311,7 @@ html[data-theme='acrylic'] .automation {
 /* Cuántos breakpoints tiene el clip: con el lápiz sube rápido y saber si vas
    por veinte o por doscientos es lo que dice si toca simplificar. */
 .au-count {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }

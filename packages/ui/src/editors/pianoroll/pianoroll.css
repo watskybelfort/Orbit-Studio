@@ -98,7 +98,7 @@ html[data-theme='acrylic'] .pianoroll {
 }
 
 .pr-group-label {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   line-height: 1;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -121,7 +121,7 @@ html[data-theme='acrylic'] .pianoroll {
 }
 
 .pr-channel {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
   border-left: 3px solid var(--accent);
@@ -132,7 +132,7 @@ html[data-theme='acrylic'] .pianoroll {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -142,7 +142,7 @@ html[data-theme='acrylic'] .pianoroll {
   border: 1px solid var(--border);
   border-radius: 5px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 3px 5px;
   outline: none;
 }
@@ -197,7 +197,7 @@ html[data-theme='light'] .pr-key.black {
   position: absolute;
   right: 5px;
   top: 0;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   line-height: 14px;
 }
@@ -263,14 +263,14 @@ html[data-theme='light'] .pr-key.black {
 }
 
 .pr-riff-title {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
 }
 
 .pr-riff-scale {
   margin: 0;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
 }
 
@@ -300,7 +300,7 @@ html[data-theme='light'] .pr-key.black {
   border: 1px solid var(--border);
   border-radius: 5px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 3px 5px;
   outline: none;
   width: 100%;
@@ -310,7 +310,7 @@ html[data-theme='light'] .pr-key.black {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
   cursor: pointer;
 }
@@ -353,7 +353,7 @@ html[data-theme='light'] .pr-key.black {
   min-width: 22px;
   height: 22px;
   padding: 0 5px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   letter-spacing: 0;
 }
 
@@ -433,7 +433,7 @@ html[data-theme='acrylic'] .pr-key.black.active {
 }
 
 .pr-arp-legend {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -454,7 +454,7 @@ html[data-theme='acrylic'] .pr-key.black.active {
 }
 
 .pr-lane-label {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;

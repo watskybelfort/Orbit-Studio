@@ -32,7 +32,7 @@
 }
 
 .knob-label {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   max-width: 52px;
   overflow: hidden;
@@ -142,7 +142,7 @@
 .scrubber-suffix {
   color: var(--text-dim);
   margin-left: 3px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }
 
 .scrubber-input {
@@ -191,7 +191,7 @@
   padding: 5px;
   display: flex;
   flex-direction: column;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .param-menu-item {
@@ -229,7 +229,7 @@
   max-width: 240px;
   padding: 6px 10px;
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.35;
 }
 
@@ -287,7 +287,7 @@
   justify-content: center;
   border-radius: var(--radius-sm);
   color: var(--text-dim);
-  font-size: 14px;
+  font-size: var(--text-md);
   cursor: default;
 }
 
