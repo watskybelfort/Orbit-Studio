@@ -18,6 +18,21 @@
   align-items: center;
 }
 
+/* Barra estrecha (C-18): los siete menús se recogen en «≡ Menú» y el
+   transporte sigue en la misma fila. Lo decide MenuBar midiendo (`data-fit`,
+   ver shell/toolbar-fit.ts); aquí solo se enseña uno u otro. */
+.menubar-compact {
+  display: none;
+}
+
+.menubar[data-fit='compact'] > .menubar-compact {
+  display: block;
+}
+
+.menubar[data-fit='compact'] > .menu:not(.menubar-compact) {
+  display: none;
+}
+
 .menu {
   position: relative;
 }

@@ -536,26 +536,26 @@ html[data-style='soft'] .studio-nav__search-label {
   }
 }
 
-/* A partir de 1180 px el menú y el transporte no caben en la misma línea.
-   En vez de dejar que el transporte se parta solo (la CPU y «Enfoque» caían
-   en una segunda línea medio vacía), se apilan los dos como dos regiones:
-   menú arriba, transporte a todo el ancho debajo. */
-@media (max-width: 1180px) {
-  html[data-style='soft'] .toolbar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1px;
-    padding-block: 4px 5px;
-  }
+/* Cuando el transporte no cabe ni con los menús recogidos en «≡ Menú»
+   (MenuBar mide y pone `data-fit`, ver shell/toolbar-fit.ts), en vez de dejar
+   que se parta solo (la CPU y «Enfoque» caían en una segunda línea medio
+   vacía), se apilan los dos como dos regiones: menú arriba, transporte a todo
+   el ancho debajo. Antes esto pasaba por debajo de 1180 px siempre; con el
+   menú recogido, a 1280×720 ya cabe todo en una fila (C-18). */
+html[data-style='soft'] .toolbar:has(> .menubar[data-fit='stacked']) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  padding-block: 4px 5px;
+}
 
-  html[data-style='soft'] .toolbar > .menubar {
-    align-self: flex-start;
-  }
+html[data-style='soft'] .toolbar:has(> .menubar[data-fit='stacked']) > .menubar {
+  align-self: flex-start;
+}
 
-  html[data-style='soft'] .transport {
-    width: 100%;
-    gap: 6px;
-  }
+html[data-style='soft'] .toolbar:has(> .menubar[data-fit='stacked']) > .transport {
+  width: 100%;
+  gap: 6px;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────

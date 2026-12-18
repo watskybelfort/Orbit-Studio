@@ -4,7 +4,7 @@
  * acciones y se lleva el teclado de la barra (Alt, ← y →).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { repeatLastExport } from '../export';
 import { engine, store } from '../state/app';
 import { clipboardKind } from '../state/clipboard';
@@ -57,6 +57,7 @@ import {
   MENU_LABELS,
 } from './menu-model';
 import { MenuList, isInsideMenu } from './menu-list';
+import { rowNaturalWidth, toolbarFit, type ToolbarFit } from './toolbar-fit';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
@@ -213,11 +214,70 @@ const ACTIONS: MenuActions = {
   runFlowAction: (id) => flowActionHandler(id)?.run(),
 };
 
+/** El botón «≡» que recoge los siete menús en una barra estrecha. */
+const ALL_MENUS = 'all';
+type OpenMenu = MenuName | typeof ALL_MENUS;
+
+/** Ancho de reserva del botón «≡» mientras está oculto y no se puede medir. */
+const COMPACT_FALLBACK_W = 76;
+
+/**
+ * Mide la barra y decide si caben los siete menús junto al transporte (ver
+ * `toolbar-fit.ts`, C-18). La barra es el padre de `.menubar` (`.toolbar` en
+ * App) y el transporte su hermano; se observan los dos, y cada grupo del
+ * transporte, porque su contenido cambia de ancho (la próxima toma, la CPU).
+ */
+function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButton: React.RefObject<HTMLButtonElement | null>): ToolbarFit {
+  const [fit, setFit] = useState<ToolbarFit>('full');
+  /** Última medida de los menús desplegados (ocultos miden 0). */
+  const fullMenus = useRef(0);
+  useLayoutEffect(() => {
+    const menubar = bar.current;
+    const toolbar = menubar?.parentElement;
+    const view = toolbar?.ownerDocument.defaultView;
+    if (!menubar || !toolbar || !view || typeof ResizeObserver === 'undefined') return;
+    const transport = toolbar.querySelector<HTMLElement>(':scope > .transport');
+    const px = (value: string) => Number.parseFloat(value) || 0;
+    const measure = () => {
+      const style = view.getComputedStyle(toolbar);
+      const menus = rowNaturalWidth(
+        [...menubar.querySelectorAll<HTMLElement>(':scope > .menu:not(.menubar-compact)')].map((m) => m.offsetWidth),
+        0,
+      );
+      if (menus > 0) fullMenus.current = menus;
+      const groups = transport
+        ? [...transport.children]
+          .filter((c) => !c.classList.contains('transport-spacer'))
+          .map((c) => (c as HTMLElement).offsetWidth)
+        : [];
+      const next = toolbarFit({
+        inner: toolbar.clientWidth - px(style.paddingLeft) - px(style.paddingRight),
+        fullMenus: fullMenus.current,
+        compactMenus: compactButton.current?.offsetWidth || COMPACT_FALLBACK_W,
+        transport: transport ? rowNaturalWidth(groups, px(view.getComputedStyle(transport).columnGap)) : 0,
+        gap: px(style.columnGap),
+      });
+      setFit((previous) => (previous === next ? previous : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(toolbar);
+    if (transport) for (const child of transport.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [bar, compactButton]);
+  return fit;
+}
+
 export function MenuBar() {
-  const [open, setOpen] = useState<MenuName | null>(null);
+  const [open, setOpen] = useState<OpenMenu | null>(null);
   /** El menú abierto con el teclado entra con el foco puesto; con el ratón, no. */
   const [keyboard, setKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const compactRef = useRef<HTMLButtonElement>(null);
+  const fit = useToolbarFit(ref, compactRef);
+  /** Para el Alt, cuyo efecto no se vuelve a montar con cada cambio de ancho. */
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
 
   // El submenú "Nuevo desde plantilla" necesita las guardadas por el usuario
   // ANTES del primer clic en Archivo — no se puede esperar a que el Browser
@@ -253,7 +313,7 @@ export function MenuBar() {
       bare = false;
       e.preventDefault();
       setKeyboard(true);
-      setOpen((current) => (current === null ? MENU_ORDER[0] : null));
+      setOpen((current) => (current === null ? (fitRef.current === 'compact' ? ALL_MENUS : MENU_ORDER[0]) : null));
     };
     const cancel = () => {
       bare = false;
@@ -261,15 +321,20 @@ export function MenuBar() {
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('pointerdown', cancel);
+    // Alt+Tab: el keydown de Alt llega aquí y el Tab se lo queda el sistema.
+    // Sin esto, al volver con Alt+Tab el keyup de Alt encontraba `bare` aún en
+    // true y abría el menú Archivo (H9 de la auditoría).
+    window.addEventListener('blur', cancel);
     return () => {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('pointerdown', cancel);
+      window.removeEventListener('blur', cancel);
     };
   }, []);
 
   /** Cierra, y devuelve el foco al botón del menú (si se venía del teclado). */
-  const closeMenu = (name?: MenuName) => {
+  const closeMenu = (name?: OpenMenu) => {
     setOpen(null);
     setKeyboard(false);
     if (name === undefined) return;
@@ -289,7 +354,44 @@ export function MenuBar() {
   const menus = open ? buildMenus(readSnapshot(), ACTIONS) : null;
 
   return (
-    <div className="menubar" ref={ref} role="menubar">
+    <div className="menubar" ref={ref} role="menubar" data-fit={fit}>
+      {/* Barra estrecha: los siete menús en uno, como submenús (C-18). El CSS
+          enseña este botón o los siete según `data-fit`. */}
+      <div className="menu menubar-compact">
+        <button
+          ref={compactRef}
+          className={`menu-btn${open === ALL_MENUS ? ' open' : ''}`}
+          data-menu={ALL_MENUS}
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={open === ALL_MENUS}
+          aria-label={tr('Menús de Orbit (Alt)', 'Orbit menus (Alt)')}
+          title={tr('Archivo, Editar, Crear, Grabar, Ver y Ayuda (Alt)', 'File, Edit, Create, Record, View and Help (Alt)')}
+          onClick={() => {
+            setKeyboard(false);
+            setOpen(open === ALL_MENUS ? null : ALL_MENUS);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setKeyboard(true);
+              setOpen(ALL_MENUS);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              closeMenu();
+            }
+          }}
+        >
+          <span aria-hidden="true">≡</span> {tr('Menú', 'Menu')}
+        </button>
+        {open === ALL_MENUS && menus && (
+          <MenuList
+            items={menus.map((m) => ({ label: MENU_LABELS[m.name], submenu: m.items }))}
+            autoFocus={keyboard}
+            onRun={() => closeMenu(ALL_MENUS)}
+          />
+        )}
+      </div>
       {MENU_ORDER.map((name) => (
         <div
           key={name}
