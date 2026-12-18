@@ -14,6 +14,9 @@ import { renderChannelStems, renderProject, renderStems } from '@orbit/engine';
 import type { CompiledProject, RenderResult } from '@orbit/engine';
 import type { SampleData } from '@orbit/engine';
 import { trackStemProgress } from './stem-progress';
+import { encodeFormat, type EncodeRequest } from './encode-formats';
+// lamejs viaja con el worker, no con el chunk principal (05-H5).
+import { encodeMp3 } from './mp3';
 
 interface RenderOpts {
   samples?: Map<string, SampleData>;
@@ -35,7 +38,8 @@ type Req =
       opts: RenderOpts;
       /** Por pista de mixer (de siempre) o por canal del rack (C-03). */
       by?: 'track' | 'channel';
-    };
+    }
+  | { id: number; kind: 'encode'; req: EncodeRequest };
 
 // El tsconfig usa la lib DOM, así que `self` sale tipado como Window (cuyo
 // postMessage no acepta una lista de transferibles). Se castea al scope real del
@@ -101,6 +105,12 @@ function transferOf(r: RenderResult): Transferable[] {
 ctx.addEventListener('message', (e: MessageEvent<Req>) => {
   const msg = e.data;
   try {
+    if (msg.kind === 'encode') {
+      // 04-H3: el códec fuera del hilo de la UI. Los bytes vuelven transferidos.
+      const bytes = encodeFormat(msg.req, encodeMp3);
+      post({ id: msg.id, ok: true, bytes }, [bytes.buffer]);
+      return;
+    }
     if (msg.kind === 'project') {
       const result = renderProject(msg.compiled, msg.opts);
       post({ id: msg.id, ok: true, result }, transferOf(result));

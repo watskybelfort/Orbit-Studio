@@ -39,9 +39,6 @@ import {
 import {
   analyzeMix,
   compileProject,
-  encodeFlac,
-  encodeFlacStream,
-  encodeOggFlac,
   encodeWav,
   gainToTarget,
   renderChannelStems,
@@ -52,15 +49,15 @@ import {
   type FlacDepth,
   type RenderResult,
   type WavDepth,
-  encodeOpusFile,
 } from '@orbit/engine';
-import { encodeMp3 } from './mp3';
+import { encodeFormat, type EncodeRequest, type Mp3Encoder } from './encode-formats';
 import { clipWarning, countClipped, resolveExportGain } from './headroom';
 import { planStemTargets, type StemTarget } from './stem-targets';
 import { collectPluginSources, collectSamples } from './render-inputs';
 import {
   canUseRenderWorker,
   cancelActiveRenderWorker,
+  encodeInWorker,
   renderProjectInWorker,
   renderStemsInWorker,
 } from './render-in-worker';
@@ -579,6 +576,25 @@ async function renderAndWrite(
   }
   mainPathWritten = target;
 
+  // Los códecs van al worker del export (04-H3): la UI no se congela y
+  // Cancelar tira el worker en el acto. Sin Worker (Node/tests), aquí mismo;
+  // lamejs solo se carga si se pide un MP3 (05-H5).
+  const encode = async (req: EncodeRequest): Promise<Uint8Array> => {
+    try {
+      if (canUseRenderWorker()) return await encodeInWorker(req, 'export');
+      const mp3: Mp3Encoder =
+        req.format === 'mp3'
+          ? (await import('./mp3')).encodeMp3
+          : () => {
+              throw new Error('mp3');
+            };
+      return encodeFormat(req, mp3);
+    } catch (e) {
+      if (cancelRequested) throw new ExportCancelledError(partialSummary());
+      throw e;
+    }
+  };
+
   // MP3 al lado del WAV (para pasar demos rápido).
   let mp3Path: string | null = null;
   if (opts.mp3 && mix.sampleRate > MP3_MAX_RATE) {
@@ -594,7 +610,9 @@ async function renderAndWrite(
     try {
       await report(tr('Codificando MP3…', 'Encoding MP3…'));
       throwIfCancelled();
-      await orbit.file.write(mp3Path, encodeMp3(mix.left, mix.right, mix.sampleRate));
+      const bytes = await encode({ format: 'mp3', left: mix.left, right: mix.right, sampleRate: mix.sampleRate });
+      throwIfCancelled();
+      await orbit.file.write(mp3Path, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${mp3Path}: ${errorText(e)}`, `Could not write ${mp3Path}: ${errorText(e)}`));
@@ -612,7 +630,9 @@ async function renderAndWrite(
       throwIfCancelled();
       const flacDepth: FlacDepth = opts.depth === 16 ? 16 : 24;
       if (opts.depth === 32) warnings.push(tr('FLAC no admite float: el .flac va a 24 bits.', 'FLAC does not support float: the .flac is 24-bit.'));
-      await orbit.file.write(flacPath, encodeFlac(mix.left, mix.right, mix.sampleRate, flacDepth));
+      const bytes = await encode({ format: 'flac', left: mix.left, right: mix.right, sampleRate: mix.sampleRate, depth: flacDepth });
+      throwIfCancelled();
+      await orbit.file.write(flacPath, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${flacPath}: ${errorText(e)}`, `Could not write ${flacPath}: ${errorText(e)}`));
@@ -632,8 +652,9 @@ async function renderAndWrite(
       throwIfCancelled();
       const oggDepth: FlacDepth = opts.depth === 16 ? 16 : 24;
       if (opts.depth === 32) warnings.push(tr('OGG (FLAC) no admite float: el .ogg va a 24 bits.', 'OGG (FLAC) does not support float: the .ogg is 24-bit.'));
-      const stream = encodeFlacStream(mix.left, mix.right, mix.sampleRate, oggDepth);
-      await orbit.file.write(oggPath, encodeOggFlac(stream));
+      const bytes = await encode({ format: 'ogg', left: mix.left, right: mix.right, sampleRate: mix.sampleRate, depth: oggDepth });
+      throwIfCancelled();
+      await orbit.file.write(oggPath, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${oggPath}: ${errorText(e)}`, `Could not write ${oggPath}: ${errorText(e)}`));
@@ -658,25 +679,20 @@ async function renderAndWrite(
     try {
       await report(tr('Codificando Opus…', 'Encoding Opus…'));
       throwIfCancelled();
-      // El encoder recibe las muestras entrelazadas.
-      const frames = mix.left.length;
-      const pcm = new Float64Array(frames * 2);
-      for (let i = 0; i < frames; i++) {
-        pcm[i * 2] = mix.left[i]!;
-        pcm[i * 2 + 1] = mix.right[i]!;
-      }
-      await orbit.file.write(
-        opusPath,
-        encodeOpusFile(pcm, {
-          channels: 2,
-          bitrate: opts.opusBitrate,
-          tags: {
-            ...(proj.meta.title ? { TITLE: proj.meta.title } : {}),
-            ...(proj.meta.author ? { ARTIST: proj.meta.author } : {}),
-            ENCODER: 'Orbit Studio',
-          },
-        }),
-      );
+      const bytes = await encode({
+        format: 'opus',
+        left: mix.left,
+        right: mix.right,
+        sampleRate: mix.sampleRate,
+        opusBitrate: opts.opusBitrate,
+        tags: {
+          ...(proj.meta.title ? { TITLE: proj.meta.title } : {}),
+          ...(proj.meta.author ? { ARTIST: proj.meta.author } : {}),
+          ENCODER: 'Orbit Studio',
+        },
+      });
+      throwIfCancelled();
+      await orbit.file.write(opusPath, bytes);
     } catch (e) {
       if (e instanceof ExportCancelledError) throw e;
       warnings.push(tr(`No se pudo escribir ${opusPath}: ${errorText(e)}`, `Could not write ${opusPath}: ${errorText(e)}`));
