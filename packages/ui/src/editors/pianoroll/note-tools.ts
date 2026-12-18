@@ -137,3 +137,33 @@ export function shiftKeyPatches(
   if (d === 0) return [];
   return sel.map((n) => ({ id: n.id, key: n.key + d }));
 }
+
+/**
+ * De qué nota sale el slide de `slide` (C-13: dibujar la rampa como FL).
+ *
+ * Es la misma regla que el motor (`kernel-core.ts`, `triggerRange`): el slide
+ * reusa la ÚLTIMA voz del canal que sigue sonando cuando él empieza. En el
+ * lienzo eso es la nota que empezó antes y aún no acabó (la más reciente; en
+ * empate, la última del array, que es la última voz que nació). Sin ninguna
+ * sonando, el motor dispara una voz nueva y no hay glide: `null`.
+ */
+export function slideSource(notes: readonly Note[], slide: Note): Note | null {
+  let best: Note | null = null;
+  for (const n of notes) {
+    if (n.id === slide.id) continue;
+    if (n.start >= slide.start - 1e-9) continue;
+    if (n.start + n.duration <= slide.start + 1e-9) continue;
+    if (!best || n.start >= best.start) best = n;
+  }
+  return best;
+}
+
+/**
+ * Cuánto dura a la vista el glide, en beats: el portamento del 808 es
+ * exponencial con constante `glideSec` (`voices.ts`), así que a 3 constantes
+ * ya recorrió el 95 % del salto. Acotado a la nota: el glide no sigue después.
+ */
+export function slideRampBeats(glideSec: number, tempo: number, noteDuration: number): number {
+  const beats = (3 * Math.max(0.001, glideSec) * Math.max(1, tempo)) / 60;
+  return Math.min(noteDuration, beats);
+}

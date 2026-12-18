@@ -55,6 +55,8 @@ import {
   quantizePatches,
   resizeDurations,
   shiftKeyPatches,
+  slideRampBeats,
+  slideSource,
   transposePatches,
 } from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
@@ -519,7 +521,8 @@ export function PianoRoll() {
         ctx.lineWidth = 1.4;
         ctx.stroke();
       }
-      // Slide: triángulo a la izquierda
+      // Slide: la marca de la nota (el triángulo de siempre); la rampa de
+      // tono desde la nota de la que sale va en una pasada aparte, encima.
       if (n.slide) {
         ctx.fillStyle = col('--text');
         ctx.beginPath();
@@ -530,6 +533,42 @@ export function PianoRoll() {
         ctx.fill();
       }
     }
+
+    // Rampas de slide (C-13), como FL: una curva del centro de la nota que
+    // sonaba (la misma que elige el motor, `slideSource`) al centro de la nota
+    // con slide, con la forma exponencial del portamento del 808 y el largo
+    // de su glide (`slideRampBeats`). Sin nota sonando, el motor no desliza y
+    // no hay rampa: queda solo la marca.
+    const live = current ? notes.map((raw) => current.get(raw.id) ?? raw) : notes;
+    const glideSec = channel?.params['glide'] ?? 0.06;
+    ctx.strokeStyle = col('--text');
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (const n of live) {
+      if (!n.slide || d?.erased?.has(n.id)) continue;
+      const from = slideSource(live, n);
+      if (!from || from.key === n.key) continue;
+      const x0 = beatToX(n.start);
+      const x1 = x0 + Math.max(6, slideRampBeats(glideSec, project.tempo, n.duration) * zoomX);
+      if (x1 < 0 || x0 > w) continue;
+      const y0 = keyToY(from.key) + KEY_H / 2;
+      const y1 = keyToY(n.key) + KEY_H / 2;
+      if (Math.max(y0, y1) < 0 || Math.min(y0, y1) > gridH) continue;
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      // Control en la altura de llegada, pegado al inicio: sale casi vertical
+      // y aterriza plano, que es como suena un glide exponencial.
+      ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.15, y1, x1, y1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x0, y0, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = col('--text');
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'butt';
 
     // Notas del pincel: aún no están en el store, se pintan igual que las vivas.
     if (d?.painted) {
@@ -625,7 +664,7 @@ export function PianoRoll() {
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
     drawPlayheadRef.current();
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, beatToX, keyToY, tokenReader]);
+  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, project.timeSig, project.tempo, beatToX, keyToY, tokenReader]);
 
   useEffect(() => {
     draw();

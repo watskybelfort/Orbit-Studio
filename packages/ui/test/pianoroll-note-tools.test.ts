@@ -16,6 +16,8 @@ import {
   quantizePatches,
   resizeDurations,
   shiftKeyPatches,
+  slideRampBeats,
+  slideSource,
   transposePatches,
 } from '../src/editors/pianoroll/note-tools';
 import { readSource } from './read-source';
@@ -158,5 +160,35 @@ describe('PianoRoll.tsx cablea la nota agarrada (03-H7, 03-H18)', () => {
 
   it('las flechas llaman a nudgeSelection desde el atajo del editor activo', () => {
     expect(source).toContain('nudgeSelection(dir, e.shiftKey)');
+  });
+});
+
+describe('rampa del slide del 808 (C-13)', () => {
+  it('sale de la nota que sigue sonando cuando empieza el slide (la regla del motor)', () => {
+    const c = nota('c', { start: 0, duration: 1, key: 36 });
+    const g = nota('g', { start: 1, duration: 1, key: 43, slide: true });
+    // «c» acaba justo donde empieza «g»: ya no suena, no hay glide.
+    expect(slideSource([c, g], g)).toBeNull();
+    const larga = { ...c, duration: 1.5 };
+    expect(slideSource([larga, g], g)?.id).toBe('c');
+  });
+
+  it('con dos sonando, la más reciente', () => {
+    const a = nota('a', { start: 0, duration: 4, key: 36 });
+    const b = nota('b', { start: 1, duration: 4, key: 38 });
+    const s = nota('s', { start: 2, duration: 1, key: 41, slide: true });
+    expect(slideSource([a, b, s], s)?.id).toBe('b');
+  });
+
+  it('una nota que empieza a la vez no es el origen', () => {
+    const a = nota('a', { start: 2, duration: 4, key: 36 });
+    const s = nota('s', { start: 2, duration: 1, key: 41, slide: true });
+    expect(slideSource([a, s], s)).toBeNull();
+  });
+
+  it('el largo de la rampa es 3 constantes del glide, acotado a la nota', () => {
+    // 0,06 s · 3 a 120 BPM = 0,18 s = 0,36 beats.
+    expect(slideRampBeats(0.06, 120, 4)).toBeCloseTo(0.36, 9);
+    expect(slideRampBeats(2, 140, 0.5)).toBe(0.5);
   });
 });
