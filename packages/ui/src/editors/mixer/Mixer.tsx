@@ -482,6 +482,8 @@ function Strip({
         rawName={identity.rawName}
         derivedFrom={identity.derived && identity.from ? derivedFromLabel(identity.from) : undefined}
       />
+      {/* Fila de chapas: se reserva en todas las tiras si alguna lleva (N-04). */}
+      <div className="strip-tags">
       {(() => {
         const badge = printedBadge(track);
         return badge.show ? (
@@ -508,6 +510,7 @@ function Strip({
           ← {sources[0]!.name}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
         </div>
       )}
+      </div>
       <Knob
         value={track.pan}
         min={-1}
@@ -1834,7 +1837,7 @@ export function Mixer() {
 
   return (
     <div className="mixer">
-      <div className="mixer-strips">
+      <div className={`mixer-strips${buses.size > 0 || sources.size > 0 || mixer.some((t) => printedBadge(t).show) ? ' has-tags' : ''}`}>
         {mixer.map((t, i) => (
           <Strip
             key={t.id}

@@ -115,6 +115,32 @@
   white-space: nowrap;
 }
 
+/* Fila de chapas (impreso, bus de carpeta, «← Voz»). Se reserva en TODAS
+   las tiras en cuanto alguna lleva chapa (.has-tags la pone el Mixer): si no,
+   la tira con chapa bajaba su knob y su fader 15 px y la fila de faders se
+   veía escalonada (N-04). Sin chapas en ningún sitio no ocupa nada. Las
+   chapas van en una sola línea y se encogen con elipsis. */
+.strip-tags {
+  display: none;
+}
+
+.mixer-strips.has-tags .strip-tags {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 15px;
+  padding: 0 3px;
+  box-sizing: border-box;
+}
+
+.strip-tags > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-top: 0;
+  align-self: flex-start;
+}
+
 .strip-name-input {
   width: 58px;
   font: inherit;
@@ -134,7 +160,9 @@
 }
 
 /* Marcas del fader (C-10): rótulos en dB al lado del carril, a la altura a la
-   que el pulgar marca ese valor. Texto de la app, no mono. */
+   que el pulgar marca ese valor. Texto de la app, no mono. Sin raya delante:
+   la raya más el signo menos se leían «--12» (N-04); el número solo, con el
+   menos tipográfico, ya marca la altura. */
 .fader-scale {
   position: relative;
   width: 18px;
@@ -150,16 +178,6 @@
   font-variant-numeric: tabular-nums;
   transform: translateY(50%);
   white-space: nowrap;
-}
-
-.fader-tick::before {
-  content: '';
-  display: inline-block;
-  width: 3px;
-  height: 1px;
-  margin-right: 1px;
-  vertical-align: middle;
-  background: var(--text-dim);
 }
 
 .fader-tick.unity {

@@ -63,9 +63,14 @@ export function faderTickPos(db: number): number {
   return faderPos(Math.pow(10, db / 20));
 }
 
-/** Rótulo de una marca: «+6», «0», «-12». */
+/**
+ * Rótulo de una marca: «+6», «0», «−12». El negativo lleva el signo menos
+ * tipográfico (U+2212), no el guion: al lado de la raya de la marca, «-12»
+ * se leía «--12» (crítico externo N-04), y el guion es además más corto que
+ * el «+», así que la columna no quedaba alineada.
+ */
 export function tickLabel(db: number): string {
-  return db > 0 ? `+${db}` : `${db}`;
+  return db > 0 ? `+${db}` : db < 0 ? `−${-db}` : '0';
 }
 
 // ── LUFS del master ─────────────────────────────────────────────────────────

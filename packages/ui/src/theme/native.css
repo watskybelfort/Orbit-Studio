@@ -2134,7 +2134,13 @@ html[data-style='soft'] .strip.selected {
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
+/* El ancho propio del master hay que repetirlo aquí: `.strip` de arriba
+   (70 px) le gana por especificidad a `.strip.master` de mixer.css, y con
+   70 px la escala del medidor L/R perdía el signo por la izquierda y la
+   columna de marcas del fader salía cortada por la derecha (N-04). Cabe:
+   escala 20 + L/R 2×(5+2) + 6 + fader 26 + 6 + marcas 18 = 90, más aire. */
 html[data-style='soft'] .strip.master {
+  width: 104px;
   background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 

@@ -28,7 +28,9 @@ describe('medidor del master en dB', () => {
     expect([...METER_TICKS].sort((a, b) => b - a)).toEqual([...METER_TICKS]);
     expect(tickLabel(6)).toBe('+6');
     expect(tickLabel(0)).toBe('0');
-    expect(tickLabel(-12)).toBe('-12');
+    expect(tickLabel(-12)).toBe('\u221212');
+    // El menos tipográfico, nunca el guion: junto a la raya se leía «--12» (N-04).
+    for (const db of [...METER_TICKS, ...FADER_TICKS]) expect(tickLabel(db)).not.toContain('-');
   });
 });
 
