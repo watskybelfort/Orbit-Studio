@@ -245,9 +245,9 @@ export class CommandLogBinding {
     }
 
     // Entradas remotas nuevas → aplicar (las transacciones propias se saltan).
-    this.observer = (_event, transaction) => {
+    this.observer = (event, transaction) => {
       if (transaction.origin === this) return;
-      this.process();
+      if (!this.processAppend(event)) this.process();
     };
     this.log.observe(this.observer);
 
@@ -453,6 +453,49 @@ export class CommandLogBinding {
    * ANTES de alguna ya aplicada, el orden local difiere del orden total del
    * log → re-derivar todo el estado (snapshot + log).
    */
+  /**
+   * El caso normal, sin recorrer el log: el update solo AÑADE entradas al final
+   * (ni borra nada ni inserta delante de lo ya aplicado) y no hubo
+   * compactación. Entonces lo pendiente es exactamente lo insertado, en orden.
+   * Antes cada update rehacía el conjunto de aplicadas y el array del log
+   * entero: 0,64 ms por comando con el log cerca del umbral (auditoría
+   * 2026-12-17, 01-H12). Devuelve false si no es el caso normal (y entonces
+   * decide `process`).
+   */
+  private processAppend(event: Y.YArrayEvent<LogEntry>): boolean {
+    if (event.changes.deleted.size > 0) return false;
+    if (this.currentSnapshotSeq() !== this.lastSnapshotSeq) return false;
+    const delta = event.changes.delta;
+    let inserted: LogEntry[] | null = null;
+    let retained = 0;
+    for (const part of delta) {
+      if (part.retain !== undefined) {
+        if (inserted !== null) return false; // algo insertado ANTES de lo que había
+        retained += part.retain;
+      } else if (part.insert !== undefined) {
+        if (inserted !== null || !Array.isArray(part.insert)) return false;
+        inserted = part.insert as LogEntry[];
+      } else {
+        return false;
+      }
+    }
+    if (inserted === null || retained + inserted.length !== this.log.length) return false;
+    // Lo de antes de este update tiene que estar todo aplicado: si no, algo
+    // quedó pendiente de otra pasada y la decisión es de `process`.
+    if (this.applied.size < retained) return false;
+    const pending: LogEntry[] = [];
+    const enEstaPasada = new Set<string>();
+    for (const entry of inserted) {
+      const key = entryKey(entry.client, entry.seq);
+      if (this.applied.has(key) || enEstaPasada.has(key)) continue;
+      enEstaPasada.add(key);
+      pending.push(entry);
+    }
+    this.applyPending(pending);
+    this.maybeCompact();
+    return true;
+  }
+
   private process(): void {
     const entries = this.log.toArray();
     const pending: LogEntry[] = [];
@@ -514,33 +557,38 @@ export class CommandLogBinding {
     if (outOfOrder) {
       this.replay(entries);
     } else {
-      for (const entry of pending) {
-        this.applied.add(entryKey(entry.client, entry.seq));
-        if (!this.entryAllowed(entry)) {
-          // Un cliente con permisos caducados (o manipulado) mandó algo que su
-          // rol no permite: se descarta en TODOS los clientes por igual.
-          const role = isCollabRole(entry.role) ? entry.role : DEFAULT_ROLE;
-          this.onDenied?.({
-            cmd: entry.cmd,
-            role,
-            reason: checkRole(role, entry.cmd, roleContext(entry, this.store.project)).reason ?? '',
-            user: entry.user,
-            local: false,
-          });
-          continue;
-        }
-        try {
-          this.store.dispatch(structuredClone(entry.cmd), {
-            origin: `remote:${entry.user}`,
-            mergeKey: remoteMergeKey(entry),
-          });
-        } catch (err) {
-          // Determinista: si aquí no aplica, no aplica en ningún cliente.
-          console.warn('[collab] comando remoto no aplicable (se ignora):', err);
-        }
-      }
+      this.applyPending(pending);
     }
     this.maybeCompact();
+  }
+
+  /** Aplica en orden entradas nuevas del log (ya sabidas pendientes). */
+  private applyPending(pending: LogEntry[]): void {
+    for (const entry of pending) {
+      this.applied.add(entryKey(entry.client, entry.seq));
+      if (!this.entryAllowed(entry)) {
+        // Un cliente con permisos caducados (o manipulado) mandó algo que su
+        // rol no permite: se descarta en TODOS los clientes por igual.
+        const role = isCollabRole(entry.role) ? entry.role : DEFAULT_ROLE;
+        this.onDenied?.({
+          cmd: entry.cmd,
+          role,
+          reason: checkRole(role, entry.cmd, roleContext(entry, this.store.project)).reason ?? '',
+          user: entry.user,
+          local: false,
+        });
+        continue;
+      }
+      try {
+        this.store.dispatch(structuredClone(entry.cmd), {
+          origin: `remote:${entry.user}`,
+          mergeKey: remoteMergeKey(entry),
+        });
+      } catch (err) {
+        // Determinista: si aquí no aplica, no aplica en ningún cliente.
+        console.warn('[collab] comando remoto no aplicable (se ignora):', err);
+      }
+    }
   }
 
   /**
