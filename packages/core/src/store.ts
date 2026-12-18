@@ -75,7 +75,12 @@ export interface HistoryView {
 }
 
 export type StoreListener = () => void;
-export type CommandListener = (cmd: Command, origin: string, label: string) => void;
+/**
+ * `mergeKey` es el del `dispatch` que lo originó (undefined en undo/redo): la
+ * colaboración lo lleva en la entrada del log para que el receptor funda la
+ * ráfaga igual que el emisor (auditoría 2026-12-17, 01-H2).
+ */
+export type CommandListener = (cmd: Command, origin: string, label: string, mergeKey?: string) => void;
 
 const MAX_HISTORY = 500;
 const MERGE_WINDOW_MS = 800;
@@ -113,6 +118,14 @@ export class ProjectStore {
   private redoBlocked = new Set<string>();
   /** Ramas abandonadas, colgadas del punto del tronco donde se bifurcaron. */
   private branches: HistoryBranch[] = [];
+  /**
+   * Gestos abiertos por origen (`beginGesture`): para cada `mergeKey`, la
+   * entrada del historial que está acumulando ESTE gesto. Mientras el gesto
+   * está abierto, la ráfaga se funde sin mirar el reloj.
+   */
+  private gestures = new Map<string, Map<string, HistoryEntry>>();
+  /** Entradas cerradas: ningún `dispatch` posterior se funde con ellas. */
+  private sealed = new WeakSet<HistoryEntry>();
 
   constructor(project?: Project) {
     this.project = project ?? createEmptyProject();
@@ -151,13 +164,13 @@ export class ProjectStore {
     return () => this.beforeReplaceListeners.delete(listener);
   }
 
-  private emit(cmd: Command, origin: string, label: string) {
+  private emit(cmd: Command, origin: string, label: string, mergeKey?: string) {
     // Un intento que puede terminar en «no ha pasado nada» (el salto de
     // `restoreBranch`) no emite nada AÚN: guarda los eventos en un buffer. Si el
     // intento prospera se sueltan todos (si no, la sala no converge: el otro cliente
     // se queda sin el salto); si se rechaza, se tiran, porque no pasó nada que contar.
     if (this.silencioso !== null) {
-      this.silencioso.push({ cmd, origin, label });
+      this.silencioso.push({ cmd, origin, label, mergeKey });
       return;
     }
     this.version++;
@@ -175,7 +188,7 @@ export class ProjectStore {
     }
     for (const l of this.commandListeners) {
       try {
-        l(cmd, origin, label);
+        l(cmd, origin, label, mergeKey);
       } catch (err) {
         console.warn('[orbit] listener de comandos roto:', err);
       }
@@ -200,18 +213,13 @@ export class ProjectStore {
     // de donde colgará la rama que estamos a punto de abandonar.
     const forkAt = top?.id ?? null;
 
-    if (
-      opts.mergeKey &&
-      top &&
-      top.mergeKey === opts.mergeKey &&
-      top.origin === origin &&
-      now - top.at < MERGE_WINDOW_MS
-    ) {
+    const target = this.mergeTarget(opts.mergeKey, origin, top, now);
+    if (target) {
       // Ráfaga: conserva el inverso original, sustituye el comando final.
-      top.command = cmd;
-      top.at = now;
+      target.command = cmd;
+      target.at = now;
     } else {
-      this.undoStack.push({
+      const entry: HistoryEntry = {
         id: newId(),
         label,
         command: cmd,
@@ -219,11 +227,10 @@ export class ProjectStore {
         origin,
         mergeKey: opts.mergeKey,
         at: now,
-      });
-      if (this.undoStack.length > MAX_HISTORY) {
-        const dropped = this.undoStack.shift();
-        if (dropped) this.forgetEntry(dropped.id);
-      }
+      };
+      this.undoStack.push(entry);
+      if (opts.mergeKey) this.gestures.get(origin)?.set(opts.mergeKey, entry);
+      if (this.undoStack.length > MAX_HISTORY) this.evictOne();
     }
     // Un comando nuevo saca del futuro SOLO lo de su propio origen: el redo de
     // un colaborador (o de Claude) sobrevive a que yo edite, y el mío sobrevive
@@ -233,7 +240,113 @@ export class ProjectStore {
     // Y lo que sale del futuro ya no se TIRA: se archiva como rama colgada de
     // `forkAt`. Eso es todo el árbol — divergir deja de ser destructivo.
     this.stashRedo(origin, forkAt);
-    this.emit(cmd, origin, label);
+    this.emit(cmd, origin, label, opts.mergeKey);
+  }
+
+  /**
+   * ¿Con qué entrada se funde este `dispatch`? (o undefined: entrada nueva).
+   *
+   * - Con un gesto abierto en este origen, con la entrada que ESTE gesto creó
+   *   para ese `mergeKey`, sin mirar el reloj: un arrastre que se para a pensar
+   *   sigue siendo un solo paso de undo (auditoría 2026-12-17, 03-H3).
+   * - Sin gesto, la regla de siempre: la entrada de arriba, mismo `mergeKey` y
+   *   origen, dentro de la ventana de 800 ms, y que no esté sellada.
+   */
+  private mergeTarget(
+    mergeKey: string | undefined,
+    origin: string,
+    top: HistoryEntry | undefined,
+    now: number,
+  ): HistoryEntry | undefined {
+    if (!mergeKey) return undefined;
+    const gesture = this.gestures.get(origin);
+    if (gesture) {
+      const entry = gesture.get(mergeKey);
+      // Si un undo se la llevó al futuro ya no está en el pasado: entrada nueva.
+      return entry && this.undoStack.includes(entry) ? entry : undefined;
+    }
+    if (
+      top &&
+      top.mergeKey === mergeKey &&
+      top.origin === origin &&
+      !this.sealed.has(top) &&
+      now - top.at < MERGE_WINDOW_MS
+    ) {
+      return top;
+    }
+    return undefined;
+  }
+
+  /**
+   * El historial pasó del tope: sale UNA entrada. Primero la más vieja de un
+   * colaborador (`remote:*`), y solo si no hay ninguna, la más vieja de todas.
+   * Con un tope común, la perilla de otro expulsaba todos tus pasos de deshacer
+   * (auditoría 2026-12-17, 01-H2: 500 `remote:` y 0 locales). Las remotas no se
+   * deshacen desde aquí —cada cual deshace lo suyo en su cliente—, así que son
+   * las que menos se pierden.
+   */
+  private evictOne(): void {
+    let index = this.undoStack.findIndex((e) => e.origin.startsWith('remote:'));
+    if (index < 0) index = 0;
+    const [dropped] = this.undoStack.splice(index, 1);
+    if (dropped) this.forgetEntry(dropped.id);
+  }
+
+  // ── Gestos (un arrastre = un paso de deshacer) ────────────────────────────
+
+  /**
+   * Abre un gesto de `origin` (pointerdown de una perilla, empezar a arrastrar
+   * un clip). Mientras esté abierto, cada `dispatch` de ese origen con
+   * `mergeKey` se funde en la entrada que el gesto abrió para esa clave, por
+   * mucho que el usuario se pare entre medias; y nada del gesto se funde con
+   * lo de ANTES de abrirlo (dos arrastres seguidos son dos pasos).
+   *
+   * Sin `mergeKey` no se funde nada (no se pueden componer comandos
+   * distintos): un gesto que toca varias cosas usa una clave por cosa.
+   * Abrir un gesto con otro abierto en el mismo origen cierra el anterior.
+   */
+  beginGesture(origin = 'local'): void {
+    this.endGesture(origin);
+    this.sealLatest(origin);
+    this.gestures.set(origin, new Map());
+  }
+
+  /**
+   * Cierra el gesto de `origin` (pointerup / pointercancel / onCommit). Sus
+   * entradas quedan selladas: el siguiente `dispatch`, aunque llegue en menos
+   * de 800 ms con la misma clave, abre un paso nuevo. Sin gesto abierto es
+   * inocuo. Devuelve si había un gesto abierto.
+   */
+  endGesture(origin = 'local'): boolean {
+    const gesture = this.gestures.get(origin);
+    if (!gesture) return false;
+    for (const entry of gesture.values()) this.sealed.add(entry);
+    this.gestures.delete(origin);
+    return true;
+  }
+
+  /** ¿Hay un gesto abierto en este origen? */
+  isGestureOpen(origin = 'local'): boolean {
+    return this.gestures.has(origin);
+  }
+
+  /**
+   * Cierra la ráfaga en curso de `origin` sin abrir gesto: el siguiente
+   * `dispatch` con el mismo `mergeKey` ya no se funde con lo anterior. Es lo
+   * mínimo que necesita un `onCommit` que no abre gesto al empezar.
+   */
+  sealMerge(origin = 'local'): void {
+    this.endGesture(origin);
+    this.sealLatest(origin);
+  }
+
+  private sealLatest(origin: string): void {
+    for (let i = this.undoStack.length - 1; i >= 0; i--) {
+      const entry = this.undoStack[i]!;
+      if (entry.origin !== origin) continue;
+      this.sealed.add(entry);
+      return;
+    }
   }
 
   /**
@@ -285,7 +398,10 @@ export class ProjectStore {
         return false;
       }
       this.redoStack.splice(i, 1);
-      this.undoStack.push({ ...entry, command: entry.inverse, inverse: undoInverse });
+      const redone: HistoryEntry = { ...entry, command: entry.inverse, inverse: undoInverse };
+      // Un paso rehecho es un paso cerrado: el siguiente arrastre no se funde en él.
+      this.sealed.add(redone);
+      this.undoStack.push(redone);
       this.redoBlocked.clear();
       this.undoBlocked.clear();
       this.emit(entry.inverse, origin, `${tr('Rehacer', 'Redo')}: ${entry.label}`);
@@ -439,7 +555,7 @@ export class ProjectStore {
    * Eventos encolados mientras hay un intento que puede rechazarse (ver `emit`).
    * `null` = fuera de un intento.
    */
-  private silencioso: { cmd: Command; origin: string; label: string }[] | null = null;
+  private silencioso: { cmd: Command; origin: string; label: string; mergeKey?: string }[] | null = null;
 
   /**
    * Cuántas entradas de este origen habría que REHACER para llegar a `boundary`
@@ -506,14 +622,38 @@ export class ProjectStore {
     if (this.branches.length === before) return false;
     this.pruneUnreachableBranches();
     this.version++;
-    for (const l of this.listeners) l();
+    this.notifyListeners();
     return true;
+  }
+
+  /**
+   * Avisa a los listeners de proyecto aislando cada uno: un listener roto no
+   * puede dejar sin aviso a los siguientes ni subir la excepción a quien
+   * sustituyó el proyecto (auditoría 2026-12-17, 01-H9: `CommandLogBinding`
+   * ya no llamaba a `notifyProjectReplaced` y el kernel se quedaba sin samples).
+   */
+  private notifyListeners(): void {
+    for (const l of this.listeners) {
+      try {
+        l();
+      } catch (err) {
+        console.warn('[orbit] listener de proyecto roto:', err);
+      }
+    }
   }
 
   /** ¿Esta entrada sigue en el camino sacado (pasado o futuro)? */
   private inTrunk = (entryId: string): boolean =>
     this.undoStack.some((e) => e.id === entryId) ||
     this.redoStack.some((e) => e.id === entryId);
+
+  /** Los ids del tronco de una vez, para preguntar muchas veces seguidas. */
+  private trunkIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const e of this.undoStack) ids.add(e.id);
+    for (const e of this.redoStack) ids.add(e.id);
+    return ids;
+  }
 
   /**
    * Saca del futuro todo lo de `origin` y lo archiva como rama colgada de
@@ -618,7 +758,7 @@ export class ProjectStore {
     const eventos = this.silencioso;
     this.silencioso = null;
     if (!ok) return 0;
-    for (const e of eventos ?? []) this.emit(e.cmd, e.origin, e.label);
+    for (const e of eventos ?? []) this.emit(e.cmd, e.origin, e.label, e.mergeKey);
 
     this.stashRedo(origin, branch.anchorId);
     this.branches = this.branches.filter((b) => b.id !== branch.id);
@@ -637,14 +777,21 @@ export class ProjectStore {
 
   /** Una entrada se cayó del historial (tope de 500): sus ramas no se recolocan. */
   private forgetEntry(entryId: string): void {
+    const before = this.branches.length;
     this.branches = this.branches.filter((b) => b.anchorId !== entryId);
-    this.pruneUnreachableBranches();
+    // Si no colgaba ninguna rama de la entrada caída, no hay nada nuevo
+    // inalcanzable: las cadenas que llegaban al tronco siguen llegando. Podar
+    // siempre costaba 1,29 ms por dispatch con el historial lleno y 200 ramas
+    // (auditoría 2026-12-17, 01-H7).
+    if (this.branches.length !== before) this.pruneUnreachableBranches();
   }
 
   /** Quita las ramas cuya cadena de anclas ya no llega al tronco. */
   private pruneUnreachableBranches(): void {
+    const trunk = this.trunkIds();
+    const inTrunk = (entryId: string): boolean => trunk.has(entryId);
     this.branches = this.branches.filter(
-      (b) => branchChain(this.branches, b.id, this.inTrunk) !== null,
+      (b) => branchChain(this.branches, b.id, inTrunk) !== null,
     );
   }
 
@@ -670,9 +817,10 @@ export class ProjectStore {
     this.undoStack = [];
     this.redoStack = [];
     this.branches = [];
+    this.gestures.clear();
     this.historyEpoch++;
     this.version++;
-    for (const l of this.listeners) l();
+    this.notifyListeners();
   }
 }
 
