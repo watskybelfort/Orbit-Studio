@@ -39,7 +39,15 @@ export default defineConfig({
     },
   },
   preload: {
-    build: { outDir: 'out/preload' },
+    build: {
+      outDir: 'out/preload',
+      // CJS y no ESM (05-H11): un preload ESM no puede correr en sandbox, y
+      // `sandbox: true` es lo que acota el daño de un renderer comprometido.
+      // El preload solo usa `contextBridge` e `ipcRenderer`, que el preload
+      // sandboxeado tiene. Como el paquete es "type": "module", la extensión
+      // `.cjs` es la que hace que se cargue como CommonJS.
+      rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } },
+    },
   },
   renderer: {
     root: 'src/renderer',

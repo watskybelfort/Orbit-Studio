@@ -496,9 +496,9 @@ function adoptDetachedWindow(child: BrowserWindow, frameName: string): void {
   });
 
   // Las mismas dos redes que la ventana principal. Las hijas heredan el preload
-  // con la API `orbit` y `sandbox: false`, así que una navegación a una página
-  // ajena AQUÍ le daría a esa página `file.write`, `settings` y compañía. Hoy
-  // no hay nada en el DOM de estas ventanas que navegue, pero la red no puede
+  // con la API `orbit` (en sandbox, pero con la API entera), así que una
+  // navegación a una página ajena AQUÍ le daría a esa página `file.write`,
+  // `settings` y compañía. Hoy no hay nada en el DOM de estas ventanas que navegue, pero la red no puede
   // estar puesta solo en una de las ventanas que comparten el mismo preload.
   child.webContents.setWindowOpenHandler((details) => {
     if (/^https?:\/\//i.test(details.url)) void shell.openExternal(details.url);
@@ -634,8 +634,13 @@ function createWindow(): BrowserWindow {
     titleBarStyle: 'hidden',
     backgroundColor: OPAQUE_BG.dark,
     webPreferences: {
-      preload: join(__dirname, '../preload/index.mjs'),
-      sandbox: false,
+      // Preload en CJS y renderer en sandbox (05-H11): el preload solo habla
+      // por contextBridge/ipcRenderer, así que no necesita Node. Las hijas
+      // desacopladas heredan estas mismas preferencias.
+      preload: join(__dirname, '../preload/index.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
     },
   });
 
@@ -646,7 +651,7 @@ function createWindow(): BrowserWindow {
   // Ventanas desacopladas: el renderer hace window.open('') y porta el editor
   // ahí (mismo contexto JS). Frame nativo normal — mover/cerrar es del OS.
   // SOLO se permite about:blank/'' : las ventanas hijas heredan el preload con
-  // la API orbit y sandbox:false, así que abrir una URL externa aquí sería darle
+  // la API orbit, así que abrir una URL externa aquí sería darle
   // a esa página acceso a file.write, settings, etc. Los enlaces http(s) van al
   // navegador del sistema; el resto se deniega.
   win.webContents.setWindowOpenHandler((details) => {
