@@ -315,3 +315,9 @@ html[data-theme='acrylic'] .automation {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
+
+/* Lo mismo que el número, en compases y tiempos (N-09): no compite con él. */
+.au-unit-hint {
+  color: var(--text-dim);
+  white-space: nowrap;
+}

@@ -184,6 +184,28 @@ export function autoFromProject(
 }
 
 /**
+ * La descripción del género con el tempo que va a salir de verdad. Las
+ * descripciones lo cuentan con el tempo típico del género («Half-time a
+ * 142: …»), pero con «Auto» sobre un proyecto a 140 el beat sale a 140, y el
+ * panel decía dos números distintos (crítico ronda 2, N-09). Con una
+ * referencia soltada el tempo lo trae ella: la descripción queda tal cual.
+ */
+export function genreDescription(
+  form: Pick<ComposerForm, 'genre' | 'variant' | 'bpm' | 'keyRoot' | 'scale'>,
+  project: ProjectContext | null,
+  hasReference = false,
+): string {
+  const preset = presetOf(form.genre, form.variant);
+  if (hasReference) return preset.description;
+  const bpm = form.bpm ?? (project ? autoFromProject(form, project).bpm : undefined);
+  if (bpm === undefined) return preset.description;
+  const tempo = Math.round(bpm);
+  if (tempo === preset.bpm.default) return preset.description;
+  // Solo el primer número igual al tempo típico: es el que lo cuenta.
+  return preset.description.replace(new RegExp(`\\b${preset.bpm.default}\\b`), String(tempo));
+}
+
+/**
  * Lo que componer va a cambiar del proyecto, dicho ANTES de pulsar: el tempo
  * (si el proyecto suena fuera del rango del género, o si se fijó otro) y la
  * tonalidad (si el tema no tiene ninguna, la fija el compositor). Vacío si no

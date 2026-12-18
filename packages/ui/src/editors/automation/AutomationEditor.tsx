@@ -56,6 +56,7 @@ import { fitCanvas, identityOf, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { ShapeDialog } from './ShapeDialog';
+import { barBeatLength, barBeatPosition, beatUnit } from './beat-units';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { NumberScrubber } from '../../widgets/NumberScrubber';
@@ -405,9 +406,11 @@ function NewClipForm({ project }: NewClipFormProps) {
                 max={4096}
                 step={0.25}
                 decimals={2}
-                suffix="b"
+                suffix={beatUnit()}
+                label={tr('Inicio', 'Start')}
                 onChange={setStart}
               />
+              <span className="au-unit-hint">{barBeatPosition(start, beatsInBar(project.timeSig))}</span>
             </label>
             <label className="au-field">
               {tr('Longitud', 'Length')}
@@ -417,9 +420,11 @@ function NewClipForm({ project }: NewClipFormProps) {
                 max={4096}
                 step={0.25}
                 decimals={2}
-                suffix="b"
+                suffix={beatUnit()}
+                label={tr('Longitud', 'Length')}
                 onChange={setLength}
               />
+              <span className="au-unit-hint">{barBeatLength(length, beatsInBar(project.timeSig))}</span>
             </label>
           </div>
 
@@ -1220,9 +1225,11 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
             max={4096}
             step={0.25}
             decimals={2}
-            suffix="b"
+            suffix={beatUnit()}
+            label={tr('Inicio', 'Start')}
             onChange={(v) => patchClip({ start: v }, tr('Mover clip de automatización', 'Move automation clip'), 'start')}
           />
+          <span className="au-unit-hint">{barBeatPosition(clip.start, barLen)}</span>
         </label>
         <label className="au-field">
           {tr('Longitud', 'Length')}
@@ -1232,9 +1239,11 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
             max={4096}
             step={0.25}
             decimals={2}
-            suffix="b"
+            suffix={beatUnit()}
+            label={tr('Longitud', 'Length')}
             onChange={(v) => patchClip({ length: v }, tr('Cambiar longitud de la automatización', 'Change automation length'), 'len')}
           />
+          <span className="au-unit-hint">{barBeatLength(clip.length, barLen)}</span>
         </label>
         <label className="au-field" title={tr('Alturas a las que se pega el valor al dibujar', 'Levels the value snaps to while drawing')}>
           {tr('Valor', 'Value')}

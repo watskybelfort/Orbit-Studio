@@ -36,7 +36,7 @@ import {
 import { askName } from '../shell/name-dialog';
 import { isProjectEmpty } from '../shell/start-flow';
 import { useProject } from '../state/useProject';
-import { bpmHint, composeNotices, rollSeed, toComposeOptions, type ProjectContext } from './composer-form';
+import { bpmHint, composeNotices, genreDescription, rollSeed, toComposeOptions, type ProjectContext } from './composer-form';
 import './composer.css';
 
 const pct = (v: number): string => `${Math.round(v * 100)} %`;
@@ -63,7 +63,6 @@ export function ComposerPanel() {
   }, []);
 
   const variants = genreVariants(form.genre);
-  const preset = variants.find((v) => v.id === form.variant)?.preset ?? GENRE_PRESETS[form.genre];
   const profile = profiles.find((p) => p.id === form.profileId) ?? null;
   const working = busy || training !== null;
 
@@ -161,7 +160,7 @@ export function ComposerPanel() {
               ))}
             </div>
           )}
-          <p className="cmp-note">{preset.description}</p>
+          <p className="cmp-note">{genreDescription(form, ctx, reference !== null)}</p>
         </section>
 
         <section className="cmp-block">
