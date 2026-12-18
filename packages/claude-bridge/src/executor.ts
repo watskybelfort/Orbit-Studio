@@ -32,6 +32,7 @@ import {
   type ArrangementSection,
   type RiffCharacter,
   autoMapKeymap,
+  beatsInBar,
   createChannel,
   createKeymapZone,
   createPattern,
@@ -900,9 +901,14 @@ export class ToolExecutor {
    * Longitud a la que crece un patrón para que quepa hasta `end`: en compases
    * enteros del compás del proyecto (lo mismo que riff y sections), no en
    * múltiplos de 4 beats, que en 3/4 o 6/8 no son compases.
+   *
+   * El compás se mide con `beatsInBar` y no con `timeSig.num`: en 6/8 el
+   * numerador es 6 pero el compás ocupa 3 negras (el modelo cuenta en negras,
+   * no en corcheas). Usar el numerador a secas alargaba los patrones al doble
+   * de compás en los compases con denominador distinto de 4.
    */
   private grownLength(end: number): number {
-    const bar = Math.max(1, this.project.timeSig.num);
+    const bar = Math.max(1, beatsInBar(this.project.timeSig));
     return Math.ceil(end / bar) * bar;
   }
 
@@ -2147,7 +2153,7 @@ export class ToolExecutor {
     const channel = this.findChannel(reqString(a, 'channelId'));
     const root = parseKeyRoot(a['key']) ?? 0;
     const scaleName = parseScale(a['scale']) ?? 'Menor natural';
-    const bpb = this.project.timeSig.num;
+    const bpb = beatsInBar(this.project.timeSig);
     const bars = Math.round(optBoundedNumber(a, 'bars', 1, 64) ?? Math.max(1, Math.round(pattern.length / bpb)));
     const character = (optString(a, 'character') ?? 'sincopado') as RiffCharacter;
     if (!['sostenido', 'sincopado', 'puntillo'].includes(character)) {
@@ -2306,7 +2312,7 @@ export class ToolExecutor {
   private sectionsTool(a: Record<string, unknown>): string {
     const action = reqString(a, 'action');
     const p = this.project;
-    const bpb = p.timeSig.num;
+    const bpb = beatsInBar(p.timeSig);
     const sections = Object.values(p.sections ?? {})
       .filter((s) => s.arrangementId === p.activeArrangementId)
       .sort((x, y) => x.start - y.start);

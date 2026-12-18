@@ -875,6 +875,26 @@ describe('el patrón crece en compases del compás del proyecto (hallazgo 12)', 
     await executor.execute('set_steps', { patternId, channelId: drums, steps: 'x'.repeat(28) }); // 7 beats
     expect(store.project.patterns[patternId]!.length).toBe(9);
   });
+
+  it('en 6/8 el compás ocupa 3 negras, no 6: patrones, riff y secciones usan beatsInBar', async () => {
+    const { store, executor, patternId } = setup();
+    store.dispatch({ type: 'setTimeSig', timeSig: { num: 6, den: 8 } });
+    const drums = await addChannel(executor, store, 'drums', 'Kit');
+    await executor.execute('set_steps', { patternId, channelId: drums, steps: 'x'.repeat(28) }); // 7 negras → 9
+    expect(store.project.patterns[patternId]!.length).toBe(9);
+    const lead = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId: lead, notes: [{ start: 12, duration: 1, key: 60 }] }); // termina en 13 → 15
+    expect(store.project.patterns[patternId]!.length).toBe(15);
+
+    await executor.execute('riff', { patternId, channelId: lead, bars: 2, density: 4, seed: 1 });
+    const riffNotes = store.project.patterns[patternId]!.notes[lead]!;
+    expect(Math.max(...riffNotes.map((n) => n.start + n.duration))).toBeLessThanOrEqual(6);
+
+    await executor.execute('sections', { action: 'add', name: 'Drop', startBar: 2, bars: 4, kind: 'drop' });
+    const section = Object.values(store.project.sections)[0]!;
+    expect(section.start).toBe(6);
+    expect(section.length).toBe(12);
+  });
 });
 
 describe('set_automation y transform_notes transpose (hallazgos 13 y 14)', () => {
