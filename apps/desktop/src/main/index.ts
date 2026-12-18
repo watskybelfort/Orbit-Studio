@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, session, shell } from 'electron';
-import type { WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
+import type { MenuItemConstructorOptions, WebContents } from 'electron';
 import { readFileSync } from 'node:fs';
 import {
   copyFile,
@@ -42,6 +42,7 @@ import { writeFileAtomic, writeFileAtomicSync } from './atomic-write';
 import { createAutosaveExitGate } from './discard-on-exit';
 import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } from './claude-dispatch';
 import { registerAiIpc } from './ai/ai-host';
+import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
 import { SETTINGS_LOCKED, isAllowedServerHost, requiresNetworkConfirmation } from './settings-guard';
@@ -475,6 +476,15 @@ function adoptDetachedWindow(child: BrowserWindow, frameName: string): void {
   if (!id) return;
   detachedWindows.set(id, child);
   if (detachedOnTop(id, readSettings())) child.setAlwaysOnTop(true);
+  // Sin barra de menú: con frame nativo y `autoHideMenuBar`, Alt sacaba
+  // «File Edit View…» en inglés, y en un DAW Alt se pulsa a todas horas (05-H1).
+  child.removeMenu();
+  child.webContents.on('before-input-event', (event, input) => {
+    if (isDevToolsShortcut(input, !app.isPackaged)) {
+      event.preventDefault();
+      child.webContents.toggleDevTools();
+    }
+  });
 
   // Las mismas dos redes que la ventana principal. Las hijas heredan el preload
   // con la API `orbit` y `sandbox: false`, así que una navegación a una página
@@ -676,6 +686,13 @@ function createWindow(): BrowserWindow {
     if (input.type === 'keyDown' && input.key === 'F11' && !input.alt && !input.control && !input.meta) {
       event.preventDefault();
       win.setFullScreen(!win.isFullScreen());
+      return;
+    }
+    // DevTools solo en desarrollo: sin el menú por defecto de Electron ya no
+    // hay Ctrl+Shift+I, y empaquetada no debe haberlo (05-H1).
+    if (isDevToolsShortcut(input, !app.isPackaged)) {
+      event.preventDefault();
+      win.webContents.toggleDevTools();
     }
   });
 
@@ -2149,6 +2166,11 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    // Antes de crear ninguna ventana: sin esto Electron pone su menú por
+    // defecto, con Ctrl+R (recargar y perder lo no guardado) y Ctrl+Shift+I
+    // (DevTools) vivos también en la app instalada. Ver `app-menu.ts`.
+    const menu = appMenuTemplate(process.platform);
+    Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu as MenuItemConstructorOptions[]) : null);
     installCsp();
     installPermissionHandlers();
     registerIpc();
