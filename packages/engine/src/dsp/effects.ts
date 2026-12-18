@@ -130,6 +130,16 @@ class CompressorUnit implements EffectUnit {
   private ratio = 4;
   private knee = 6;
   private makeupLin = 1;
+  /**
+   * Envolvente por debajo de la cual el compresor no toca nada: ahí `gr` es 0
+   * y la ganancia es `makeupLin` EXACTA (`10^(0/20)` = 1), así que se salta
+   * el `log10` y el `pow` de cada muestra. Es el umbral menos medio codo
+   * pasado a lineal, con un margen relativo de 1e-9 (≈ 1e-8 dB, millones de
+   * veces el error de redondeo de `log10`) para que el borde vaya siempre
+   * por el camino largo. 0 = sin atajo (umbral por debajo de los −120 dB a los
+   * que se planta una envolvente ≤ 1e-6).
+   */
+  private quietBelow = 0;
 
   constructor(private sr: number) {}
 
@@ -140,14 +150,35 @@ class CompressorUnit implements EffectUnit {
     this.ratio = Math.max(1, p['ratio'] ?? 4);
     this.knee = p['knee'] ?? 6;
     this.makeupLin = dbToLin(p['makeup'] ?? 0);
+    // Sin compresión mientras `over <= -|knee|/2` (con codo negativo, la
+    // primera rama ya actúa desde `-|knee|/2`).
+    const quietDb = this.threshold - Math.abs(this.knee) / 2;
+    this.quietBelow = quietDb > -119 ? dbToLin(quietDb) * (1 - 1e-9) : 0;
   }
 
   process(l: Float32Array, r: Float32Array, n: number, scL: Float32Array | null, scR: Float32Array | null): void {
     const detL = scL ?? l;
     const detR = scR ?? r;
+    const follower = this.env;
+    const attackCoef = this.attackCoef;
+    const releaseCoef = this.releaseCoef;
+    const quietBelow = this.quietBelow;
+    const makeup = this.makeupLin;
     for (let i = 0; i < n; i++) {
       const det = Math.max(Math.abs(detL[i]!), Math.abs(detR[i]!));
-      const env = this.env.tick(det, this.attackCoef, this.releaseCoef);
+      // `EnvFollower.tick` escrito aquí (mismas cuentas, mismo suelo), como en
+      // AutofilterUnit: tres doubles de ida y uno de vuelta por muestra.
+      const prevEnv = follower.value;
+      const fcoef = det > prevEnv ? attackCoef : releaseCoef;
+      let env = det + fcoef * (prevEnv - det);
+      if (env < 1e-30) env = 0;
+      follower.value = env;
+      if (env < quietBelow) {
+        // Bajo el umbral: la misma ganancia que da el camino largo, sin él.
+        l[i]! *= makeup;
+        r[i]! *= makeup;
+        continue;
+      }
       const envDb = env <= 1e-6 ? -120 : 20 * Math.log10(env);
       const over = envDb - this.threshold;
       let gr = 0;
