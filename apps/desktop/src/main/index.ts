@@ -39,7 +39,7 @@ import {
   type MainWindowState,
   type SettledGate,
 } from './main-window-state';
-import { isBlockedIp, isRealPathWithin, pathWithin, realpathOrNearest } from './path-guard';
+import { isBlockedIp, isRealPathWithin, isWriteAllowedBy, realpathOrNearest, type WriteKind } from './path-guard';
 import {
   projectOpenDefaultPath,
   projectSaveDefaultPath,
@@ -1089,23 +1089,29 @@ function startClaudeBridge(): void {
 
 const grantedWritePaths = new Set<string>();
 
-async function isWriteAllowed(target: string): Promise<boolean> {
+async function isWriteAllowed(target: string, kind: WriteKind): Promise<boolean> {
   if (grantedWritePaths.has(target)) return true;
   // 'userData' NO está: autosave, grabaciones y settings tienen sus propios
   // canales, y dejar file:write llegar ahí permitiría reescribir settings.json
-  // o plantar plugins. Las carpetas de usuario son para exports.
-  const roots = ['downloads', 'music', 'documents', 'desktop', 'temp'] as const;
-  const realTarget = await realpathOrNearest(target);
-  for (const root of roots) {
+  // o plantar plugins. Las carpetas de usuario son para exports. La regla
+  // (extensión por canal, hermanos de una ruta elegida), en `path-guard.ts`.
+  const names = ['downloads', 'music', 'documents', 'desktop', 'temp'] as const;
+  const roots: string[] = [];
+  for (const name of names) {
     try {
-      const dir = app.getPath(root);
-      const base = await realpath(dir).catch(() => resolvePath(dir));
-      if (pathWithin(realTarget, base)) return true;
+      const dir = app.getPath(name);
+      roots.push(await realpath(dir).catch(() => resolvePath(dir)));
     } catch {
       // ese path especial no existe en esta plataforma: se salta
     }
   }
-  return false;
+  return isWriteAllowedBy({
+    target,
+    realTarget: await realpathOrNearest(target),
+    kind,
+    granted: grantedWritePaths,
+    roots,
+  });
 }
 
 // ─── Diálogos de archivo: uno a la vez (C-25) ────────────────────────────────
@@ -1582,7 +1588,7 @@ function registerIpc(): void {
     else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
     else throw new Error('file:write requiere datos Uint8Array o ArrayBuffer');
     const target = resolvePath(path);
-    if (!(await isWriteAllowed(target))) {
+    if (!(await isWriteAllowed(target, 'export'))) {
       throw new Error(
         `Ruta no permitida: ${target}. Usa file:save-dialog o una carpeta de usuario (descargas, música, documentos...)`,
       );
@@ -1711,7 +1717,7 @@ function registerIpc(): void {
         // Una ruta suministrada por el renderer debe estar autorizada: elegida
         // antes por diálogo (project:save/open) o en una carpeta de usuario. Si
         // no, se rechaza para que no se pueda escribir a rutas arbitrarias.
-        if (!(await isWriteAllowed(target))) {
+        if (!(await isWriteAllowed(target, 'project'))) {
           throw new Error(tr(`Ruta no permitida: ${target}. Usa "Guardar como".`, `Path not allowed: ${target}. Use "Save as".`));
         }
       } else {
