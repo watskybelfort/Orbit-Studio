@@ -55,3 +55,27 @@ export function transposePatches(
     .filter((n) => ids.has(n.id))
     .map((n) => ({ id: n.id, key: Math.min(maxKey, Math.max(0, n.key + semis)) }));
 }
+
+/**
+ * Las notas de un canal en un patrón, como un array NUEVO en cada llamada.
+ *
+ * Por qué una copia y no `pattern.notes[channelId]` tal cual: el núcleo muta
+ * ese array EN SITIO (`addNotes` hace push, `patchNotes` y el undo hacen
+ * `Object.assign` sobre cada nota), así que tras un comando hecho por otro —el
+ * Channel Rack, Ctrl+Z, Claude por MCP, un colaborador— la referencia es la
+ * misma de antes. El Piano Roll la usaba de dependencia de `draw` y
+ * `drawMini`: React veía la misma identidad, no volvía a dibujar, y en
+ * pantalla quedaba lo de antes mientras el hit-test ya tocaba lo nuevo.
+ *
+ * Copiar es O(n) por versión del proyecto (un patrón tiene decenas o cientos
+ * de notas), y hace que «cambió el proyecto» llegue a todo lo que depende de
+ * `notes` sin listar `project` a mano en cada hook.
+ */
+export function channelNotesSnapshot(
+  patternNotes: Readonly<Record<string, readonly Note[]>> | undefined,
+  channelId: string | null,
+): Note[] {
+  if (!patternNotes || !channelId) return [];
+  const list = patternNotes[channelId];
+  return list ? list.slice() : [];
+}

@@ -48,7 +48,12 @@ import {
   previewArpSession,
   type ArpSession,
 } from './arp-session';
-import { affectedNoteIds, quantizePatches, transposePatches } from './note-tools';
+import {
+  affectedNoteIds,
+  channelNotesSnapshot,
+  quantizePatches,
+  transposePatches,
+} from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
 import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
@@ -244,11 +249,13 @@ export function PianoRoll() {
   const channel = channelId ? project.channels[channelId] : undefined;
   // `project` no se lee dentro del cuerpo: es la señal de invalidación. Los
   // comandos mutan `pattern.notes[channelId]` EN SITIO (push/Object.assign en
-  // commands.ts) sin siempre reemplazar el array ni el objeto `pattern`; sin
-  // `project` (nueva referencia por versión, ver useProject.ts) el memo podría
-  // no recalcular tras un `addNotes`/`patchNotes` que no cambia esas referencias.
+  // commands.ts) sin reemplazar el array ni el objeto `pattern`. Recalcular el
+  // memo no basta: si devolviera el MISMO array, `draw`/`drawMini`/`noteAt`
+  // (que dependen de `notes`) conservarían su identidad y el lienzo no se
+  // repintaría tras un undo, un paso del rack o un `patchNotes` de Claude.
+  // Por eso la instantánea es una copia nueva por versión (`note-tools.ts`).
   const notes = useMemo(
-    () => (pattern && channelId ? pattern.notes[channelId] ?? [] : []),
+    () => channelNotesSnapshot(pattern?.notes, channelId),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pattern, channelId, project],
   );
