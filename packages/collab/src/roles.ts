@@ -205,8 +205,3 @@ export function checkRole(
 
   return ALLOWED;
 }
-
-/** Atajo legible: ¿este rol puede tocar algo del proyecto? */
-export function canEdit(role: CollabRole): boolean {
-  return role !== 'oyente';
-}

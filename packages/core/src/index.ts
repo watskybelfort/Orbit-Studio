@@ -1,5 +1,4 @@
 // @orbit/core — modelo de proyecto, comandos y formato .orbit
-export const CORE_VERSION = '0.1.0';
 
 export * from './model/types';
 export { automationCurveValue } from './model/automation-curve';
