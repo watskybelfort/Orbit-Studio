@@ -25,7 +25,7 @@ const post = ctx.postMessage.bind(ctx);
 ctx.onmessage = (e) => {
   let response: AnalysisWorkerResponse;
   try {
-    response = { ok: true, analysis: analyzeAudio(e.data.mono, e.data.sampleRate) };
+    response = { ok: true, analysis: analyzeAudio(e.data.mono, e.data.sampleRate, { contextBpm: e.data.contextBpm }) };
   } catch (error) {
     response = {
       ok: false,

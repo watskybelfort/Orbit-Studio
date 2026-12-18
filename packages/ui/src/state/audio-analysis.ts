@@ -23,6 +23,7 @@ import { tr, type SampleRef } from '@orbit/core';
 import { analyzeAudio, type AudioAnalysis } from '@orbit/engine';
 import { create } from 'zustand';
 import { readSampleBytes } from '../browser/sample-io';
+import { store } from './app';
 import type { AnalysisWorkerRequest, AnalysisWorkerResponse } from './analysis-worker-protocol';
 import {
   analysisKeyOf,
@@ -167,14 +168,14 @@ function downmix(left: Float32Array, right: Float32Array): Float32Array {
   return mono;
 }
 
-async function runAnalysis(mono: Float32Array, sampleRate: number): Promise<AudioAnalysis> {
-  if (typeof Worker !== 'function') return analyzeAudio(mono, sampleRate);
+async function runAnalysis(mono: Float32Array, sampleRate: number, contextBpm?: number): Promise<AudioAnalysis> {
+  if (typeof Worker !== 'function') return analyzeAudio(mono, sampleRate, { contextBpm });
   let worker: Worker;
   try {
     worker = new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' });
   } catch {
     // Sin worker se pierde la respuesta, no el resultado: el DSP es el mismo.
-    return analyzeAudio(mono, sampleRate);
+    return analyzeAudio(mono, sampleRate, { contextBpm });
   }
   return new Promise<AudioAnalysis>((resolve, reject) => {
     const finish = (done: () => void) => {
@@ -191,7 +192,7 @@ async function runAnalysis(mono: Float32Array, sampleRate: number): Promise<Audi
     };
     try {
       worker.postMessage(
-        { mono, sampleRate } satisfies AnalysisWorkerRequest,
+        { mono, sampleRate, contextBpm } satisfies AnalysisWorkerRequest,
         [mono.buffer],
       );
     } catch (error) {
@@ -219,13 +220,21 @@ export async function decodeToMono(bytes: ArrayBuffer): Promise<{ mono: Float32A
   return { mono: right ? downmix(left, right) : left, sampleRate: decoded.sampleRate };
 }
 
+/** Tempo del proyecto abierto, si lo hay. */
+function projectTempo(): number | undefined {
+  const tempo = store.project.tempo;
+  return Number.isFinite(tempo) && tempo > 0 ? tempo : undefined;
+}
+
 /** Decodifica el archivo y mide tempo/tonalidad; no consulta ni guarda caché. */
 async function analyzeNow(sample: SampleRef): Promise<AnalysisSummary> {
   const bytes = await readSampleBytes(sample.path);
   if (!bytes) throw new Error(tr('No se pudo leer el audio del sample.', 'Couldn’t read the sample’s audio.'));
   // El worker recibe MONO ya mezclado.
   const { mono, sampleRate } = await decodeToMono(bytes);
-  const result = await runAnalysis(mono, sampleRate);
+  // N-06: el tempo del proyecto solo decide la octava (70 o 140 de la MISMA
+  // rejilla); un beat a 90 en un proyecto a 140 sigue saliendo a 90.
+  const result = await runAnalysis(mono, sampleRate, projectTempo());
   return summarizeAnalysis(result);
 }
 
