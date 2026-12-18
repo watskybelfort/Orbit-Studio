@@ -105,7 +105,8 @@ npm run pack:warehouse  # regenera el pack Warehouse (techno/rave) en la app
 npm run golden:update   # diff de sonido; sin --accept NO escribe (docs/GOLDEN.md)
 npm run golden:bite     # ¿algún fixture del golden dejó de medir?
 npm run listen:kit      # renderiza a out/escucha lo que hay que juzgar con el oído
-npm run ci:status       # cómo quedó el último push (o cualquier SHA), en una línea
+npm run ci:status       # cómo quedó el último push (o cualquier SHA); con las Actions
+                        # apagadas lo dice y manda a la verificación local
 npm run test:timeouts   # qué tests se están acercando a su timeout. AVISA, no falla
 ```
 
