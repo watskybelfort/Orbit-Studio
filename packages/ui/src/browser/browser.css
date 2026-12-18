@@ -81,13 +81,19 @@
 
 /* ── Barra de filtros ── */
 
+/* Si no cabe (Navegador estrecho, «Limpiar» visible, escala alta), la fila
+   pasa un botón ENTERO a la línea de abajo; nunca parte el texto de un botón
+   en varias líneas (N-08). */
 .browser-filter-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
 }
 
 .browser-fbtn {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 4px;

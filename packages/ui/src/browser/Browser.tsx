@@ -1370,13 +1370,17 @@ export function Browser() {
             type="button"
             className={filters.fitsProject ? 'browser-fbtn open' : 'browser-fbtn'}
             aria-pressed={filters.fitsProject}
+            aria-label={tr('Cuadra con el proyecto', 'Fits the project')}
             onClick={() => patchFilters({ fitsProject: !filters.fitsProject })}
             title={tr(
-              'Solo los sonidos con BPM y tonalidad compatibles con el proyecto',
-              'Only sounds with BPM and key compatible with the project',
+              'Cuadra con el proyecto: solo los sonidos con BPM y tonalidad compatibles con el proyecto',
+              'Fits the project: only sounds with BPM and key compatible with the project',
             )}
           >
-            {tr('Cuadra con el proyecto', 'Fits the project')}
+            {/* Rótulo corto: «Cuadra con el proyecto» se partía en tres líneas
+                y descuadraba la fila (N-08). La frase entera va en el
+                aria-label y en el title. */}
+            {tr('Cuadra', 'Fits')}
           </button>
 
           <span className="browser-count">{resultCount}</span>
