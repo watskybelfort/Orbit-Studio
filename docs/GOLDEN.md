@@ -317,3 +317,29 @@ ronda cambió el DSP. Sobre la línea base de arriba:
   transponer, la guarda de octava y el corte a retardo puro cuando no hay
   corrección.
 - Los otros 27 renders y los 2 flujos Opus, iguales bit a bit.
+
+## v3.23: compensación de latencia de inserts (PDC, diff aceptado)
+
+Hasta aquí la `latency` de un efecto solo se usaba en la cadena de ENTRADA. En
+la mesa no se compensaba nada: una pista con Autotune sonaba 240 muestras tarde
+(Directo, 5 ms) o 832 (Formantes, 17 ms) respecto al beat, en la reproducción y
+en el export; el limitador, 64. Contra un doble sin afinar eso es un filtro
+peine en la voz (auditoría 2026-12-17, 02-H3).
+
+Ahora el kernel suma la latencia de los slots encendidos (canal y pista), la
+propaga por el grafo del mixer y retrasa cada rama más rápida hasta la más
+lenta de su destino (lo directo a la pista, los canales con latencia, rutas y
+envíos; el seco de un slot con `mix` < 1 también). El render recorta del
+principio la latencia que queda en el master (`KernelCore.outputLatency`), así
+que el export queda alineado con el timeline.
+
+| Fixture | Qué cambió | Por qué se acepta |
+| --- | --- | --- |
+| `fx-master-chain` | solo el hash; ninguna medida fuera de 0,01 dB | limitador en el master: el audio es el de antes adelantado 64 muestras, bit a bit |
+| `fx-autotune-hard` | solo el hash; ninguna medida fuera de 0,01 dB | adelantado 240 muestras, bit a bit |
+| `fx-autotune-formant` | solo el hash; ninguna medida fuera de 0,01 dB | adelantado 832 muestras, bit a bit |
+
+Los otros 27 renders y los 2 flujos Opus, iguales bit a bit. El desplazamiento
+exacto se comprobó comparando los renders de antes y de después muestra a
+muestra; la cancelación de un impulso con su inverso por dos pistas (una con
+el efecto) la fija `test/pdc-v1.test.ts`.

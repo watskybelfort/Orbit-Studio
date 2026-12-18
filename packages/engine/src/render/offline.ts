@@ -167,11 +167,24 @@ export function renderProject(
 
   let written = 0;
   let tailLeft = Math.ceil(tail * sr);
+  /**
+   * Latencia de la mezcla con la compensación de inserts puesta (02-H3): con
+   * un Autotune o un limitador, todo sale esas muestras tarde respecto al
+   * timeline. Se renderizan de más y se recortan del principio, para que el
+   * export quede alineado con la línea de tiempo (en FL, el beat cae en su
+   * sitio). Se toma la del primer bloque: lo que haya entonces es lo que suena
+   * en el arranque.
+   */
+  let latency = -1;
   let complete = false;
   const estTotal = Math.ceil(estSeconds * sr);
 
   while (written < capSamples) {
     core.process(blockL, blockR, MAX_BLOCK);
+    if (latency < 0) {
+      latency = core.outputLatency;
+      tailLeft += latency;
+    }
     chunks.push(blockL.slice());
     chunksR.push(blockR.slice());
     written += MAX_BLOCK;
@@ -205,12 +218,17 @@ export function renderProject(
   // arrays aparentemente completos: el error viaja por worker, export y bridge.
   if (!complete) throw new RenderLimitError(capSamples / sr);
 
-  const left = new Float32Array(written);
-  const right = new Float32Array(written);
+  const allL = new Float32Array(written);
+  const allR = new Float32Array(written);
   for (let i = 0; i < chunks.length; i++) {
-    left.set(chunks[i]!, i * MAX_BLOCK);
-    right.set(chunksR[i]!, i * MAX_BLOCK);
+    allL.set(chunks[i]!, i * MAX_BLOCK);
+    allR.set(chunksR[i]!, i * MAX_BLOCK);
   }
+  // Sin latencia, el array entero tal cual (lo de siempre); con ella, desde
+  // la muestra en que el timeline empieza a sonar.
+  const skip = Math.max(0, Math.min(written, latency));
+  const left = skip > 0 ? allL.slice(skip) : allL;
+  const right = skip > 0 ? allR.slice(skip) : allR;
   opts.onProgress?.(1);
   return { left, right, sampleRate: sr };
 }

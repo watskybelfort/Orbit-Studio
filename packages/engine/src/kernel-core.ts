@@ -208,6 +208,65 @@ const RAMP = new Float64Array(4);
 const MIX_PREV = new Float64Array(1);
 
 /**
+ * Retardo estéreo de la compensación de latencia (02-H3): un anillo de
+ * potencia de dos, en sitio sobre el bloque. Con `delay` 0 devuelve lo mismo
+ * que entra. Se crea al aparecer una latencia (un evento), nunca por bloque.
+ */
+class PdcDelay {
+  private readonly l: Float32Array;
+  private readonly r: Float32Array;
+  private readonly mask: number;
+  private w = 0;
+  delay = 0;
+
+  constructor(maxDelay: number) {
+    let size = 1;
+    while (size < maxDelay + MAX_BLOCK) size <<= 1;
+    this.l = new Float32Array(size);
+    this.r = new Float32Array(size);
+    this.mask = size - 1;
+  }
+
+  get capacity(): number {
+    return this.mask + 1 - MAX_BLOCK;
+  }
+
+  process(bl: Float32Array, br: Float32Array, n: number): void {
+    const l = this.l;
+    const r = this.r;
+    const mask = this.mask;
+    const d = this.delay;
+    let w = this.w;
+    for (let i = 0; i < n; i++) {
+      l[w] = bl[i]!;
+      r[w] = br[i]!;
+      const rd = (w - d) & mask;
+      bl[i] = l[rd]!;
+      br[i] = r[rd]!;
+      w = (w + 1) & mask;
+    }
+    this.w = w;
+  }
+}
+
+/**
+ * La línea de una rama con retardo `delay`: la que ya tenía si le cabe, una
+ * nueva si no (aparece o crece una latencia: un evento), o ninguna si ni
+ * hace falta ni la había. Con `delay` 0 la línea se queda, a 0.
+ */
+/* eslint-disable orbit/no-audio-thread-alloc -- crea la línea solo al aparecer o crecer una latencia (un evento, como nacer una voz), nunca por bloque. */
+function pdcLine(line: PdcDelay | null, delay: number): PdcDelay | null {
+  if (delay <= 0) {
+    if (line) line.delay = 0;
+    return line;
+  }
+  const out = line && line.capacity >= delay ? line : new PdcDelay(delay);
+  out.delay = delay;
+  return out;
+}
+/* eslint-enable orbit/no-audio-thread-alloc */
+
+/**
  * Drenaje de colas al mutear (02-H4). Una cadena muteada no deja de procesarse
  * de golpe: sigue corriendo con entrada a cero, sin sonar, hasta que su salida
  * lleva `DRAIN_QUIET_SECONDS` por debajo de `DRAIN_FLOOR` (−100 dBFS), o como
@@ -371,6 +430,36 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private sendPrev: Float64Array[] = [];
   /** Por id de slot, el `mix` del bloque anterior. */
   private slotMix = new Map<string, Float64Array>();
+  /**
+   * Compensación de latencia de inserts (02-H3). Por bloque se suman las
+   * `latency` de los slots encendidos (canal y pista) y se propaga por el
+   * grafo del mixer en orden topológico: `pdcIn[t]` es la latencia con la que
+   * llega TODO a la pista `t` una vez alineado (la de su rama más lenta) y
+   * `pdcOut[t]` la que sale de ella (más la de sus inserts). Cada rama más
+   * rápida se retrasa lo que le falta. Sin ninguna latencia en el proyecto
+   * (`pdcActive` falso) no se toca nada: el camino de siempre, bit a bit.
+   */
+  private pdcActive = false;
+  /** Hay que recalcular la compensación antes del próximo bloque. */
+  private pdcDirty = true;
+  private pdcIn = new Int32Array(0);
+  private pdcOut = new Int32Array(0);
+  private pdcSlotLat = new Int32Array(0);
+  /** Latencia de la cadena propia de cada canal (0 = sin inserts o sin latencia). */
+  private pdcChLat = new Int32Array(0);
+  /** Retardo de lo que entra directo a la pista (voces, clips, entrada, canales sin latencia). */
+  private pdcDirect: (PdcDelay | null)[] = [];
+  /** Canales con latencia: van a su pista por aquí (ya retrasados lo que les falta). */
+  private pdcStageL: Float32Array[] = [];
+  private pdcStageR: Float32Array[] = [];
+  private pdcStaged = new Uint8Array(0);
+  private pdcCh: (PdcDelay | null)[] = [];
+  private pdcRoute: (PdcDelay | null)[] = [];
+  private pdcSend: (PdcDelay | null)[][] = [];
+  /** El seco de un slot con latencia y `mix` < 1 va retrasado lo mismo que el mojado. */
+  private pdcDry = new Map<string, PdcDelay>();
+  private pdcScratchL = new Float32Array(MAX_BLOCK);
+  private pdcScratchR = new Float32Array(MAX_BLOCK);
   /** Una voz en rampa se renderiza aquí a ganancia unidad (02-H5). */
   private rampL = new Float32Array(MAX_BLOCK);
   private rampR = new Float32Array(MAX_BLOCK);
@@ -681,6 +770,16 @@ export class KernelCore {  private project: CompiledProject | null = null;
   // ── Mensajes ──────────────────────────────────────────────────────────────
 
   handleMessage(msg: ToKernel): void {
+    // Lo que puede cambiar la latencia de una unidad (el modo del Autotune) o
+    // encender/apagar un slot obliga a recalcular la compensación (02-H3).
+    if (
+      msg.type === 'effectParam' ||
+      msg.type === 'effectState' ||
+      msg.type === 'channelEffectParam' ||
+      msg.type === 'channelEffectState'
+    ) {
+      this.pdcDirty = true;
+    }
     switch (msg.type) {
       case 'snapshot':
         this.pendingProject = null; // un snapshot directo cancela la cola
@@ -998,6 +1097,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /* eslint-disable orbit/no-audio-thread-alloc -- un CAMBIO DE PROYECTO se aplica aqui (tambien desde process, si estaba en cola): compilar el proyecto aloca por definicion y es un evento raro, no el camino por bloque. */
   private setSnapshot(p: CompiledProject): void {
     this.project = p;
+    this.pdcDirty = true;
     // Un tempo 0 o NaN congela el transporte sin ningún error visible: no hay
     // eventos, no hay wrap y la app se queda muda. Los comandos ya validan
     // 20..999, así que esto solo puede venir de un archivo manipulado.
@@ -1031,6 +1131,29 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const prev = this.sendPrev[t];
       if (!prev || prev.length !== len) this.sendPrev[t] = new Float64Array(len).fill(NaN);
     }
+    // Compensación de latencia (02-H3): arrays por pista y por canal. Las
+    // líneas de retardo se conservan por índice (sus colas siguen) y se crean
+    // solo cuando aparece una latencia.
+    if (this.pdcIn.length !== n) {
+      this.pdcIn = new Int32Array(n);
+      this.pdcOut = new Int32Array(n);
+      this.pdcSlotLat = new Int32Array(n);
+      this.pdcStaged = new Uint8Array(n);
+    }
+    this.pdcDirect.length = n;
+    this.pdcRoute.length = n;
+    this.pdcSend.length = n;
+    this.pdcStageL.length = n;
+    this.pdcStageR.length = n;
+    for (let t = 0; t < n; t++) {
+      this.pdcDirect[t] ??= null;
+      this.pdcRoute[t] ??= null;
+      this.pdcStageL[t] ??= new Float32Array(MAX_BLOCK);
+      this.pdcStageR[t] ??= new Float32Array(MAX_BLOCK);
+      const sends = this.pdcSend[t];
+      const ns = p.mixer[t]!.sends.length;
+      if (!sends || sends.length !== ns) this.pdcSend[t] = new Array<PdcDelay | null>(ns).fill(null);
+    }
     // Canales con inserts propios: un buffer para cada uno. Basta con que el
     // slot EXISTA (aunque esté en bypass) para reservarle sitio, si no
     // reactivar un efecto sin recompilar se quedaría sin buffer donde sonar.
@@ -1063,6 +1186,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
     // tenga que copiar la referencia.
     this.channelSampleIds.length = nCh;
     for (let i = 0; i < nCh; i++) this.channelSampleIds[i] = channelSampleRef(p.channels[i]!);
+    if (this.pdcChLat.length !== nCh) this.pdcChLat = new Int32Array(nCh);
+    this.pdcCh.length = nCh;
+    for (let c = 0; c < nCh; c++) this.pdcCh[c] ??= null;
     if (this.chHeard.length !== nCh) {
       const prevHeard = this.chHeard;
       const prevDrain = this.chDrain;
@@ -2500,6 +2626,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
       const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
       unit.process(bl, br, n, scL, scR);
+      // Con latencia, el mojado sale tarde: el seco se retrasa lo mismo para
+      // que el dry/wet no sea un filtro peine (02-H3).
+      if (useDry) {
+        const lat = unit.latency;
+        if (lat !== undefined && lat > 0) this.alignDry(slot.id, lat, n);
+      }
       if (rampMix) {
         const m0 = MIX_PREV[0]!;
         const step = (mix - m0) / n;
@@ -2622,6 +2754,190 @@ export class KernelCore {  private project: CompiledProject | null = null;
     return true;
   }
 
+  /**
+   * Recalcula la compensación de latencia (02-H3): latencias por canal y por
+   * pista, propagación por el grafo en orden topológico y el retardo de cada
+   * rama. Por bloque y sin alocar salvo cuando aparece una latencia nueva o
+   * más larga (crea su línea: un evento, como nacer una voz).
+   */
+  /* eslint-disable orbit/no-audio-thread-alloc -- solo crea una línea de retardo cuando aparece o crece una latencia (`pdcLine`), un evento; el resto es aritmética sobre arrays preasignados en `setSnapshot`. */
+  private updatePdc(p: CompiledProject): void {
+    const nt = p.mixer.length;
+    const pin = this.pdcIn;
+    const pout = this.pdcOut;
+    const slotLat = this.pdcSlotLat;
+    let any = false;
+    for (let c = 0; c < p.channels.length; c++) {
+      const fx = p.channels[c]!.fx;
+      let lat = 0;
+      if (fx) {
+        for (let s = 0; s < fx.length; s++) {
+          const slot = fx[s];
+          if (!slot || !slot.enabled) continue;
+          lat += this.effects.get(slot.id)?.latency ?? 0;
+        }
+      }
+      this.pdcChLat[c] = Math.round(lat);
+      if (lat > 0) any = true;
+    }
+    for (let t = 0; t < nt; t++) {
+      const slots = p.mixer[t]!.slots;
+      let lat = 0;
+      for (let s = 0; s < slots.length; s++) {
+        const slot = slots[s];
+        if (!slot || !slot.enabled) continue;
+        lat += this.effects.get(slot.id)?.latency ?? 0;
+      }
+      slotLat[t] = Math.round(lat);
+      if (lat > 0) any = true;
+      pin[t] = 0;
+    }
+    if (!any) {
+      if (this.pdcActive) {
+        this.pdcActive = false;
+        pout.fill(0);
+      }
+      return;
+    }
+    this.pdcActive = true;
+    // Entradas de cada pista: sus canales con latencia…
+    for (let c = 0; c < p.channels.length; c++) {
+      const lat = this.pdcChLat[c]!;
+      if (lat === 0) continue;
+      const t = Math.min(nt - 1, Math.max(0, p.channels[c]!.mixerTrack));
+      if (lat > pin[t]!) pin[t] = lat;
+    }
+    // …y las pistas que desembocan en ella, que en orden topológico ya están.
+    const order = p.mixerOrder;
+    for (let i = 0; i < order.length; i++) {
+      const t = order[i]!;
+      const track = p.mixer[t]!;
+      pout[t] = pin[t]! + slotLat[t]!;
+      if (t === 0) continue;
+      const to = track.routeTo;
+      if (to !== null && to >= 0 && to < nt && pout[t]! > pin[to]!) pin[to] = pout[t]!;
+      for (let si = 0; si < track.sends.length; si++) {
+        const dst = track.sends[si]!.target;
+        if (dst >= 0 && dst < nt && pout[t]! > pin[dst]!) pin[dst] = pout[t]!;
+      }
+    }
+    // Retardos: lo directo a cada pista, cada canal con latencia, cada ruta y
+    // cada envío, lo que les falta hasta la rama más lenta de su destino. Una
+    // arista hacia atrás (un ciclo que el orden rompió) no se retrasa.
+    for (let t = 0; t < nt; t++) {
+      const d = pin[t]!;
+      this.pdcDirect[t] = pdcLine(this.pdcDirect[t] ?? null, d);
+    }
+    for (let c = 0; c < p.channels.length; c++) {
+      const lat = this.pdcChLat[c]!;
+      if (lat === 0) continue;
+      const t = Math.min(nt - 1, Math.max(0, p.channels[c]!.mixerTrack));
+      this.pdcCh[c] = pdcLine(this.pdcCh[c] ?? null, Math.max(0, pin[t]! - lat));
+    }
+    for (let t = 1; t < nt; t++) {
+      const track = p.mixer[t]!;
+      const to = track.routeTo;
+      if (to !== null && to >= 0 && to < nt) {
+        const d = Math.max(0, pin[to]! - pout[t]!);
+        this.pdcRoute[t] = pdcLine(this.pdcRoute[t] ?? null, d);
+      }
+      const lines = this.pdcSend[t]!;
+      for (let si = 0; si < track.sends.length && si < lines.length; si++) {
+        const dst = track.sends[si]!.target;
+        if (dst < 0 || dst >= nt) continue;
+        const d = Math.max(0, pin[dst]! - pout[t]!);
+        lines[si] = pdcLine(lines[si] ?? null, d);
+      }
+    }
+  }
+
+  /**
+   * Antes de la mesa (02-H3): lo que entró directo a cada pista se retrasa la
+   * latencia de su rama más lenta, y se suma lo de los canales con latencia
+   * (que ya viene retrasado lo justo).
+   */
+  private pdcPreMix(nTracks: number, n: number): void {
+    for (let t = 0; t < nTracks; t++) {
+      const line = this.pdcDirect[t];
+      if (line && line.delay > 0) line.process(this.bufL[t]!, this.bufR[t]!, n);
+      if (this.pdcStaged[t] === 1) {
+        this.pdcStaged[t] = 0;
+        const bl = this.bufL[t]!;
+        const br = this.bufR[t]!;
+        const sl = this.pdcStageL[t]!;
+        const sr = this.pdcStageR[t]!;
+        for (let i = 0; i < n; i++) {
+          bl[i]! += sl[i]!;
+          br[i]! += sr[i]!;
+        }
+      }
+    }
+  }
+
+  /**
+   * Un canal con latencia propia: retrasa su salida lo que le falta y deja
+   * su pista lista para recibirlo por `pdcStage` (true). Sin latencia, false.
+   */
+  private pdcStageChannel(chIndex: number, track: number, bl: Float32Array, br: Float32Array, n: number): boolean {
+    if (this.pdcChLat[chIndex]! <= 0) return false;
+    const line = this.pdcCh[chIndex];
+    if (line && line.delay > 0) line.process(bl, br, n);
+    if (this.pdcStaged[track] === 0) {
+      this.pdcStageL[track]!.fill(0, 0, n);
+      this.pdcStageR[track]!.fill(0, 0, n);
+      this.pdcStaged[track] = 1;
+    }
+    return true;
+  }
+
+  /**
+   * La ruta de la pista `t` a su destino, si lleva retardo de compensación
+   * (02-H3): la suma retrasada y devuelve true. Si no lleva, false y la suma
+   * la hace el bucle de siempre.
+   */
+  private routeDelayed(
+    t: number,
+    bl: Float32Array,
+    br: Float32Array,
+    dl: Float32Array,
+    dr: Float32Array,
+    n: number,
+  ): boolean {
+    const line = this.pdcRoute[t];
+    if (!line || line.delay <= 0) return false;
+    const sl = this.pdcScratchL;
+    const sr = this.pdcScratchR;
+    this.copiar(sl, bl, n);
+    this.copiar(sr, br, n);
+    line.process(sl, sr, n);
+    for (let i = 0; i < n; i++) {
+      dl[i]! += sl[i]!;
+      dr[i]! += sr[i]!;
+    }
+    return true;
+  }
+
+  /** El seco del slot en `dryL/R`, retrasado `lat` muestras (su línea, por id de slot). */
+  private alignDry(slotId: string, lat: number, n: number): void {
+    let line = this.pdcDry.get(slotId);
+    if (!line || line.capacity < lat) {
+      line = new PdcDelay(lat);
+      this.pdcDry.set(slotId, line);
+    }
+    line.delay = Math.round(lat);
+    line.process(this.dryL, this.dryR, n);
+  }
+  /* eslint-enable orbit/no-audio-thread-alloc */
+
+  /**
+   * Latencia de la mezcla respecto al timeline, en muestras: la que sale del
+   * master con la compensación puesta (02-H3). El render offline la recorta
+   * del principio para que el archivo quede alineado con la línea de tiempo.
+   */
+  get outputLatency(): number {
+    return this.pdcActive ? this.pdcOut[0] ?? 0 : 0;
+  }
+
   /** El proyecto que suena y el que espera en cola (vista Live), los que haya. */
   private liveAndQueued(): CompiledProject[] {
     const out: CompiledProject[] = [];
@@ -2700,6 +3016,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
           if (slot && +slot.params[t.key]! !== value) {
             slot.params[t.key] = value;
             this.effects.get(slot.id)?.setParams(slot.params);
+            this.pdcDirty = true;
           }
           break;
         }
@@ -2709,6 +3026,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
           if (slot && +slot.params[t.key]! !== value) {
             slot.params[t.key] = value;
             this.effects.get(slot.id)?.setParams(slot.params);
+            this.pdcDirty = true;
           }
           break;
         }
@@ -2857,6 +3175,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (slot && +slot.params[t.key]! !== value) {
           slot.params[t.key] = value;
           this.effects.get(slot.id)?.setParams(slot.params);
+          this.pdcDirty = true;
         }
         break;
       }
@@ -2866,6 +3185,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (slot && +slot.params[t.key]! !== value) {
           slot.params[t.key] = value;
           this.effects.get(slot.id)?.setParams(slot.params);
+          this.pdcDirty = true;
         }
         break;
       }
@@ -3364,6 +3684,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
     // UNA verdad del tempo para los efectos sincronizados: después de que la
     // automatización y los LFOs hayan movido `this.tempo`, no antes.
     this.syncEffectTempos();
+    // Después de automatización y LFOs: un `setParams` puede cambiar la
+    // latencia de una unidad (el modo del Autotune). Solo cuando algo pudo
+    // cambiarla: sumar `latency` de todas las unidades en cada bloque
+    // empaquetaba números (la propiedad es de clases distintas).
+    if (this.pdcDirty) {
+      this.pdcDirty = false;
+      this.updatePdc(p);
+    }
 
     const spb = this.tempo / 60 / this.sr; // beats por sample
     const blockBeats = n * spb;
@@ -3548,8 +3876,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       if (ch.fx) this.runSlots(ch.fx, bl, br, n);
       const track = Math.min(nTracks - 1, Math.max(0, ch.mixerTrack));
-      const dl = this.bufL[track]!;
-      const dr = this.bufR[track]!;
+      // Canal con latencia propia (02-H3): se retrasa lo que le falta hasta
+      // la rama más lenta de su pista y entra por el buffer de la pista que
+      // NO se retrasa otra vez (`pdcStage`).
+      const staged = this.pdcActive && this.pdcStageChannel(chIndex, track, bl, br, n);
+      const dl = staged ? this.pdcStageL[track]! : this.bufL[track]!;
+      const dr = staged ? this.pdcStageR[track]! : this.bufR[track]!;
       const pan = ch.pan;
       const gainL = muted ? 0 : ch.volume * Math.cos(((pan + 1) / 4) * Math.PI) * 1.414;
       const gainR = muted ? 0 : ch.volume * Math.sin(((pan + 1) / 4) * Math.PI) * 1.414;
@@ -3770,6 +4102,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
     }
 
+    // Compensación de latencia (02-H3): lo que entró directo a cada pista se
+    // retrasa la latencia de su rama más lenta, y luego se suma lo de los
+    // canales con latencia (que ya viene retrasado lo justo).
+    if (this.pdcActive) this.pdcPreMix(nTracks, n);
+
     // Cadena de mixer en orden topológico (por índice: sin iterador por bloque)
     const mixerOrder = p.mixerOrder;
     for (let mi = 0; mi < mixerOrder.length; mi++) {
@@ -3978,9 +4315,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
         const dl = this.bufL[track.routeTo];
         const dr = this.bufR[track.routeTo];
         if (dl && dr) {
-          for (let i = 0; i < n; i++) {
-            dl[i]! += bl[i]!;
-            dr[i]! += br[i]!;
+          if (this.pdcActive && this.routeDelayed(t, bl, br, dl, dr, n)) {
+            // Ya sumada con su retardo (02-H3).
+          } else {
+            for (let i = 0; i < n; i++) {
+              dl[i]! += bl[i]!;
+              dr[i]! += br[i]!;
+            }
           }
         }
       }
@@ -4016,8 +4357,17 @@ export class KernelCore {  private project: CompiledProject | null = null;
         const dl = this.bufL[send.target];
         const dr = this.bufR[send.target];
         if (!dl || !dr) continue;
-        const sl = send.tap === 'pre' ? this.preL : bl;
-        const sr = send.tap === 'pre' ? this.preR : br;
+        let sl = send.tap === 'pre' ? this.preL : bl;
+        let sr = send.tap === 'pre' ? this.preR : br;
+        // El envío llega antes que la rama más lenta de su destino (02-H3).
+        const sendLine = this.pdcActive ? this.pdcSend[t]![si] : null;
+        if (sendLine && sendLine.delay > 0) {
+          this.copiar(this.pdcScratchL, sl, n);
+          this.copiar(this.pdcScratchR, sr, n);
+          sl = this.pdcScratchL;
+          sr = this.pdcScratchR;
+          sendLine.process(sl, sr, n);
+        }
         if (ramp) {
           // Nivel, pan o mute del envío cambiaron: rampa por muestra (02-H5).
           RAMP[0] = g0l;
