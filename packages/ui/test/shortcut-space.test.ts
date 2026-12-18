@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { shouldHandleRecordKey, shouldHandleTransportSpace } from '../src/hooks/shortcut-space';
+import { isModalOpen, shouldHandleRecordKey, shouldHandleTransportSpace } from '../src/hooks/shortcut-space';
 import { readSource } from './read-source';
 
 function node(tagName?: string, attributes: Record<string, string> = {}, parentElement?: ReturnTypeNode): ReturnTypeNode {
@@ -83,6 +83,8 @@ function callbackRig(decide = shouldHandleTransportSpace) {
   const context = {
     shouldHandleTransportSpace: decision,
     shouldHandleRecordKey,
+    // H10: el callback real sale si hay un modal; aquí no hay `document`.
+    isModalOpen,
     toggleRecordFromUi,
     importAudioToPlaylist,
     setTimeout,

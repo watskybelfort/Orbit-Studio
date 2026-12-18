@@ -270,6 +270,25 @@ export function setActivePattern(patternId: string): void {
 let transportRevision = 0;
 store.subscribeBeforeReplace(() => { transportRevision++; });
 
+/**
+ * Otro proyecto (nuevo, abierto, recuperado): lo que el escritorio recuerda
+ * del anterior no le vale (H13 de la auditoría 2026-12-17). La región marcada
+ * (compases 33–41 del tema de antes) seguía ofreciéndose en Exportar →
+ * «Selección» y en el plan de grabación, y el cursor arrancaba donde iba la
+ * canción anterior, quizá más allá del final de esta. El clip del Editor de
+ * audio también era de aquel proyecto.
+ */
+export function resetTransportViewForNewProject(): void {
+  modePos.pattern = 0;
+  modePos.song = 0;
+  const playing = useUiStore.getState().playing;
+  useUiStore.setState({ loopRegion: null, positionBeats: 0, audioClipId: null });
+  // Sonando, el cursor lo mueve quien para el transporte; parado, el kernel
+  // tiene que volver a 0 o el próximo medidor devolvería el caret de antes.
+  if (!playing) engine.seek(0);
+}
+store.subscribeBeforeReplace(resetTransportViewForNewProject);
+
 /** Identidad de la última intención de transporte, incluso antes del primer medidor. */
 export function playbackRequestVersion(): number { return transportRevision; }
 

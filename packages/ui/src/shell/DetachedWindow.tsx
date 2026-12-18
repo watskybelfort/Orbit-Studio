@@ -15,6 +15,7 @@
  *    segundo monitor era un editor mudo.
  */
 
+import { shouldForwardDetachedKey } from '../hooks/shortcut-space';
 import { tr } from '@orbit/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -34,13 +35,6 @@ export interface DetachedWindowProps {
   children: ReactNode;
 }
 
-/** ¿Se está escribiendo en un campo? Entonces la tecla no es un atajo. */
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  const tag = el?.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || el?.isContentEditable === true;
-}
-
 /**
  * Reenvía a la ventana principal las teclas de la hija.
  *
@@ -51,7 +45,9 @@ function isTyping(target: EventTarget | null): boolean {
  */
 function bridgeKeys(child: Window): () => void {
   const forward = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || isTyping(e.target)) return;
+    // Escribiendo, o Espacio sobre un control de la hija: la tecla es suya
+    // (ver `shouldForwardDetachedKey`, H8).
+    if (!shouldForwardDetachedKey(e)) return;
     const clone = new KeyboardEvent(e.type, {
       key: e.key,
       code: e.code,

@@ -12,7 +12,7 @@ import { activeEditActions } from '../state/edit-focus';
 import { newProject, openProject, saveProject } from '../state/project-file';
 import { useUiStore } from '../state/ui';
 import { restoreActiveWindow, tileActiveWindow, toggleWindowShown } from '../state/window-actions';
-import { shouldHandleRecordKey, shouldHandleTransportSpace } from './shortcut-space';
+import { isModalOpen, shouldHandleRecordKey, shouldHandleTransportSpace } from './shortcut-space';
 
 export function useShortcuts(): void {
   useEffect(() => {
@@ -20,6 +20,9 @@ export function useShortcuts(): void {
       // Los widgets/modales tienen prioridad: no repetir una tecla consumida
       // por su manejador antes de que burbujee hasta window.
       if (e.defaultPrevented) return;
+      // Con un diálogo modal delante, las teclas son del diálogo: ni deshacer
+      // detrás, ni guardar otra vez, ni abrir ventanas que no se ven (H10).
+      if (isModalOpen(typeof document === 'undefined' ? null : document)) return;
       const target = e.target as HTMLElement | null;
       // SELECT también cuenta: con un desplegable enfocado (el sidechain del
       // compresor, el formato del export…), el espacio lo abre y las letras
@@ -143,7 +146,9 @@ export function useShortcuts(): void {
         }
       }
       // Ctrl+E: repite el último export sin diálogo (sufijo incremental).
-      if (e.ctrlKey && e.code === 'KeyE') {
+      // Los atajos de Ctrl exigen SUS modificadores y ninguno más (H11): con
+      // Ctrl+Alt+S o Ctrl+Shift+E no se guarda ni se exporta de rebote.
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyE') {
         e.preventDefault();
         void repeatLastExport();
         return;
@@ -160,12 +165,13 @@ export function useShortcuts(): void {
         void importAudioToPlaylist();
         return;
       }
-      if (e.ctrlKey && e.code === 'KeyO') {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyO') {
         e.preventDefault();
         void openProject();
         return;
       }
-      if (e.ctrlKey && e.code === 'KeyS') {
+      // Ctrl+S guarda y Ctrl+Mayús+S «guardar como»; con Alt, nada.
+      if (e.ctrlKey && !e.altKey && e.code === 'KeyS') {
         e.preventDefault();
         void saveProject(e.shiftKey);
         return;
@@ -202,6 +208,8 @@ export function useShortcuts(): void {
           toggleWindowShown('settings');
           break;
         case 'KeyL':
+          // L a secas: Ctrl+L / Alt+L no cambian el modo de reproducción.
+          if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) break;
           setPlayMode(ui.playMode === 'song' ? 'pattern' : 'song');
           break;
         default:
