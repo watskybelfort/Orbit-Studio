@@ -17,7 +17,15 @@ import {
   type Project,
 } from '@orbit/core';
 import { compileProject } from '../src/compile';
-import { renderProject, renderStems } from '../src/render/offline';
+import {
+  audibleTracksForStem,
+  channelStemProject,
+  renderChannelStems,
+  renderProject,
+  renderStems,
+  trackStemProject,
+} from '../src/render/offline';
+import type { CompiledProject } from '../src/protocol';
 
 const SR = 44100;
 
@@ -177,5 +185,105 @@ describe('renderStems: una pista rota no se lleva a sus hermanas del lote', () =
     expect(results.has(2)).toBe(false);
     expect(errors.size).toBe(1);
     expect(errors.get(2)).toMatch(/fallo simulado/);
+  });
+});
+
+/** Mezcla de referencia: renderiza el proyecto con solo esos canales sonando. */
+function renderOnly(compiled: CompiledProject, chans: number[]): Float32Array {
+  const only: CompiledProject = {
+    ...compiled,
+    channels: compiled.channels.map((c, i) => (chans.includes(i) ? c : { ...c, audible: false })),
+  };
+  return renderProject(only, { tailSeconds: 0.3, sampleRate: SR }).left;
+}
+
+describe('stems podados (02-H6): los canales que no aportan al stem no se sintetizan', () => {
+  it('el stem de pista mutea y quita los canales y clips de las pistas que no suenan', () => {
+    const project = projectWithChannelsOn([1, 2, 3]);
+    const compiled = compileProject(project, { mode: 'pattern', patternId: project.patternOrder[0]! });
+    compiled.audioClips.push(
+      { start: 0, length: 1, sampleId: 's', offset: 0, gain: 1, mixerTrack: 3, stretch: false },
+      { start: 0, length: 1, sampleId: 's', offset: 0, gain: 1, mixerTrack: 2, stretch: false },
+    );
+    const pruned = trackStemProject(compiled, 2);
+    expect(pruned.channels.map((c) => c.audible)).toEqual([false, true, false]);
+    expect(pruned.audioClips.map((c) => c.mixerTrack)).toEqual([2]);
+    // El compilado de entrada no se toca: el mismo sirve para la mezcla y cada stem.
+    expect(compiled.channels.every((c) => c.audible)).toBe(true);
+    expect(compiled.audioClips).toHaveLength(2);
+  });
+
+  it('el canal de una pista que alimenta un sidechain del stem sigue sintetizándose', () => {
+    const project = projectWithChannelsOn([1, 2]);
+    const compiled = compileProject(project, { mode: 'pattern', patternId: project.patternOrder[0]! });
+    compiled.mixer[2]!.slots[0] = {
+      id: 'sc', kind: 'compressor', enabled: true, mix: 1, params: {}, sidechainSource: 1,
+    };
+    const pruned = trackStemProject(compiled, 2);
+    expect(pruned.mixer[1]!.keyOnly).toBe(true);
+    expect(pruned.channels.map((c) => c.audible)).toEqual([true, true]);
+  });
+
+  it('sin polifonía saturada, el stem podado es bit a bit el de antes (solo pistas mudas)', () => {
+    const project = projectWithChannelsOn([1, 2, 3]);
+    const compiled = compileProject(project, { mode: 'pattern', patternId: project.patternOrder[0]! });
+    const keep = audibleTracksForStem(compiled, 2);
+    const unpruned: CompiledProject = {
+      ...compiled,
+      mixer: compiled.mixer.map((t, i) => ({ ...t, audible: keep.has(i) ? t.audible : false })),
+    };
+    const before = renderProject(unpruned, { tailSeconds: 0.3, sampleRate: SR }).left;
+    const after = renderStems(compiled, [2], { tailSeconds: 0.3, sampleRate: SR }).results.get(2)!.left;
+    expect(after.length).toBe(before.length);
+    let diff = 0;
+    for (let i = 0; i < after.length; i++) if (after[i] !== before[i]) diff++;
+    expect(diff).toBe(0);
+  });
+});
+
+describe('stems por canal del rack (C-03): con todo en el Master, cada canal sale en su archivo', () => {
+  it('dos canales en el Master: cada stem es su canal solo, no la mezcla', () => {
+    const project = projectWithChannelsOn([0, 0]);
+    const compiled = compileProject(project, { mode: 'pattern', patternId: project.patternOrder[0]! });
+    const mix = renderProject(compiled, { tailSeconds: 0.3, sampleRate: SR }).left;
+    const { results, errors } = renderChannelStems(compiled, [0, 1], { tailSeconds: 0.3, sampleRate: SR });
+    expect(errors.size).toBe(0);
+    const a = results.get(0)!.left;
+    const b = results.get(1)!.left;
+    expect(rms(a)).toBeGreaterThan(1e-3);
+    expect(rms(b)).toBeGreaterThan(1e-3);
+    // Cada stem es exactamente su canal a solas por la cadena del master…
+    expect(Array.from(a)).toEqual(Array.from(renderOnly(compiled, [0])));
+    expect(Array.from(b)).toEqual(Array.from(renderOnly(compiled, [1])));
+    // …y no la mezcla.
+    let same = 0;
+    for (let i = 0; i < mix.length; i++) if (mix[i] === a[i]) same++;
+    expect(same).toBeLessThan(mix.length);
+  });
+
+  it('el stem de canal sigue su pista por el bus y el envío, y mutea lo demás', () => {
+    const project = projectWithChannelsOn([2, 2, 5]);
+    project.mixer[2]!.routeTo = 3;
+    project.mixer[2]!.sends = [{ target: 4, level: 1 }];
+    const compiled = compileProject(project, { mode: 'pattern', patternId: project.patternOrder[0]! });
+    const p = channelStemProject(compiled, 1);
+    expect(p.channels.map((c) => c.audible)).toEqual([false, true, false]);
+    const audible = p.mixer.flatMap((t, i) => (t.audible ? [i] : []));
+    expect(audible).toEqual([0, 2, 3, 4]);
+  });
+
+  it('un Autotune MIDI del camino conserva las notas de su canal fuente, que no se oye', () => {
+    const project = projectWithChannelsOn([0, 0]);
+    const compiled = compileProject(project, { mode: 'pattern', patternId: project.patternOrder[0]! });
+    compiled.mixer[0]!.slots[0] = {
+      id: 'at', kind: 'autotune', enabled: true, mix: 1, params: {}, midiSource: 1,
+    };
+    compiled.automation.push({
+      startBeat: 0, step: 1, values: [1, 1], target: { scope: 'channelMix', channelIndex: 1, key: 'volume' },
+    });
+    const p = channelStemProject(compiled, 0);
+    expect(p.channels[1]!.audible).toBe(true); // lanza notas para el detector…
+    expect(p.channels[1]!.volume).toBe(0); // …pero no llega nada al Master
+    expect(p.automation).toHaveLength(0); // y su curva de volumen no lo reabre
   });
 });
