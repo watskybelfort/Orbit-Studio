@@ -5,7 +5,7 @@
   flex-direction: column;
   height: 100%;
   user-select: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
 }
 
@@ -13,7 +13,7 @@
   margin: 0;
   padding: 16px;
   max-width: 520px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   color: var(--text-dim);
 }
@@ -41,7 +41,7 @@
 
 .nova-preset {
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -56,7 +56,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   cursor: pointer;
   flex: none;
 }
@@ -93,7 +93,7 @@
   border-radius: 6px;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   outline: none;
 }
 
@@ -113,7 +113,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   text-align: left;
   cursor: pointer;
 }
@@ -130,7 +130,7 @@
 }
 
 .nova-count {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   opacity: 0.7;
 }
 
@@ -150,7 +150,7 @@
 
 .nova-none {
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 6px;
 }
 
@@ -179,14 +179,14 @@
 }
 
 .nova-item-name {
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .nova-item-tags {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;

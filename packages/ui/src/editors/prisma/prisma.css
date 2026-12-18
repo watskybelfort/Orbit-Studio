@@ -12,7 +12,7 @@
   flex-direction: column;
   height: 100%;
   user-select: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
   container-type: inline-size;
 }
@@ -21,7 +21,7 @@
   margin: 0;
   padding: 16px;
   max-width: 560px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--text-dim);
 }
@@ -29,7 +29,7 @@
 .prisma-warn {
   margin: 0;
   padding: 4px 2px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -63,7 +63,7 @@
 }
 
 .prisma-title b {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -72,7 +72,7 @@
 
 .prisma-title em {
   font-style: normal;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -95,7 +95,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   cursor: pointer;
   flex: none;
 }
@@ -159,7 +159,7 @@
   border-radius: 6px;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   outline: none;
   flex: none;
 }
@@ -180,7 +180,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   cursor: pointer;
   flex: none;
   overflow: hidden;
@@ -198,7 +198,7 @@
 }
 
 .prisma-caret {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   opacity: 0.8;
 }
 
@@ -223,7 +223,7 @@
   border-radius: 6px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   text-align: left;
   cursor: pointer;
   flex: none;
@@ -246,7 +246,7 @@
 }
 
 .prisma-count {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
 }
@@ -255,7 +255,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   cursor: pointer;
   flex: none;
@@ -278,7 +278,7 @@
 
 .prisma-none {
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 6px;
 }
 
@@ -296,7 +296,7 @@
   gap: 8px;
   margin: 0 0 5px;
   padding: 2px 2px 4px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -341,14 +341,14 @@
 }
 
 .prisma-item-name {
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .prisma-item-tags {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -374,7 +374,7 @@
   gap: 8px;
   margin: 0 0 6px;
   padding-bottom: 3px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -383,7 +383,7 @@
 }
 
 .prisma-block-hint {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
@@ -434,7 +434,7 @@
 .prisma-macro .knob-label {
   max-width: 74px;
   color: var(--text);
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }
 
 .prisma-macro.free {
@@ -466,7 +466,7 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 6px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
 }
 
@@ -558,7 +558,7 @@
 }
 
 .prisma-value {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   color: var(--text);
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
@@ -577,7 +577,7 @@
   border-radius: 6px;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   outline: none;
   cursor: pointer;
 }
@@ -602,7 +602,7 @@
   border: none;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   text-align: left;
   cursor: pointer;
 }
@@ -645,7 +645,7 @@
 }
 
 .prisma-keys-range {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   min-width: 56px;
   text-align: center;
@@ -715,7 +715,7 @@ html[data-theme='acrylic'] .prisma-key.black {
   right: 0;
   bottom: 2px;
   text-align: center;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   color: var(--text-dim);
   pointer-events: none;
 }
