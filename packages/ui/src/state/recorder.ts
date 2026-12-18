@@ -50,7 +50,7 @@ import {
 } from './input-monitor';
 import { getLatencyCompensationSamples, useLatencyCalibrationStore } from './latency-calibration';
 import { latencyBeats, placePrerollClip } from './input-latency';
-import { peakOf, takeClipWarning } from './capture-peak';
+import { noSignalText, peakOf, shouldWarnNoSignal, silentTakeWarning, takeClipWarning } from './capture-peak';
 import {
   activeRecordingJournalId,
   discardRecordingJournal,
@@ -294,6 +294,8 @@ interface TakeBuffer {
    * el único momento en que el usuario ya está esperando su WAV.
    */
   peak: number;
+  /** Ya se avisó en vivo de que no llega señal (C-07): una vez por toma. */
+  silenceWarned?: boolean;
   /** Carril de comping que le tocó al colocarla (lo pone `placeOnTrack` al guardar). */
   lane?: number;
   /** Forma de onda resumida para pintar la toma en la Playlist mientras se graba. */
@@ -400,6 +402,12 @@ function pushTakeChunk(
   take.total += left.length;
   const peak = peakOf(left, right);
   if (peak > take.peak) take.peak = peak;
+  // Entrada muerta: a los pocos segundos sin nada, se dice YA, mientras aún
+  // se puede parar y revisar el micro (C-07).
+  if (shouldWarnNoSignal(take.peak, take.total, session?.rate ?? 0, take.silenceWarned === true)) {
+    take.silenceWarned = true;
+    recorderToast(noSignalText(), 'warning');
+  }
   take.live.push(left, right);
   // Copia de seguridad en disco: si la app muere, esto es lo único que queda.
   journalChunk(routeIndex, left, right);
@@ -1509,9 +1517,10 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         inserted = true;
         // El pico se midió sobre el audio CRUDO, así que este aviso habla de la
         // toma y no del master: el LED de clipping del transporte es otra cosa.
-        const warning = takeClipWarning(
-          written.map(({ sample, take }) => ({ name: sample.name, peak: take.peak })),
-        );
+        // Una toma en silencio digital se guarda (es del usuario), pero no se
+        // anuncia como «Toma guardada»: se dice que no llegó señal (C-07).
+        const peaks = written.map(({ sample, take }) => ({ name: sample.name, peak: take.peak }));
+        const warning = silentTakeWarning(peaks) ?? takeClipWarning(peaks);
         if (warning) {
           // El aviso de saturación ocupa el hueco del de «toma guardada»: si
           // además calló la anterior, lo dice aquí (callar nunca es mudo).

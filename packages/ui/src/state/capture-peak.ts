@@ -64,3 +64,50 @@ export function takeClipWarning(
     `${clipped.length === 1 ? 'Take' : 'Takes'} ${names.replace(/«/g, '“').replace(/»/g, '”')} hit the ceiling and may sound clipped. Lower the gain on the device or system before recording (Orbit’s comes after and doesn’t change the captured WAV); if it sounds broken, record it again.`,
   );
 }
+
+// ── Entrada muerta (C-07) ────────────────────────────────────────────────────
+//
+// El crítico grabó con un perfil sin micro utilizable: la toma era silencio
+// digital (−∞ dBFS) y salió «Toma guardada en «Voz», compás 1», con un clip
+// sin onda y sin aviso. Una toma así no es una toma: se guarda igual (el audio
+// es del usuario y no se tira), pero se dice en vivo, a los pocos segundos de
+// empezar, y al guardar, en vez de «Toma guardada».
+
+/**
+ * Por debajo de −90 dBFS no hay micro: silencio digital o un dispositivo que
+ * no entrega nada. El ruido de fondo de un previo real con la ganancia al
+ * mínimo queda por encima (−70…−85 dBFS), así que una voz bajita no avisa.
+ */
+export const SILENT_TAKE_PEAK = Math.pow(10, -90 / 20);
+
+/** Segundos grabando sin señal antes de avisar en vivo. */
+export const NO_SIGNAL_AFTER_SEC = 2;
+
+/** ¿Este pico es «no llega nada»? */
+export function isSilentTake(peak: number): boolean {
+  return !Number.isFinite(peak) || peak < SILENT_TAKE_PEAK;
+}
+
+/** El aviso, tal cual lo pidió el crítico: qué pasa y dónde mirar. */
+export function noSignalText(): string {
+  return tr(
+    'No llega señal del micro — revisa Entrada, micro y latencia.',
+    'No signal from the mic — check Input, mic and latency.',
+  );
+}
+
+/** ¿Toca avisar en vivo? Solo una vez, tras `NO_SIGNAL_AFTER_SEC` en silencio. */
+export function shouldWarnNoSignal(peak: number, frames: number, rate: number, alreadyWarned: boolean): boolean {
+  return !alreadyWarned && rate > 0 && frames >= rate * NO_SIGNAL_AFTER_SEC && isSilentTake(peak);
+}
+
+/** El aviso al guardar si alguna toma llegó en silencio, o `null`. */
+export function silentTakeWarning(takes: readonly { name: string; peak: number }[]): string | null {
+  const silent = takes.filter((take) => isSilentTake(take.peak));
+  if (silent.length === 0) return null;
+  const names = silent.map((take) => `«${take.name}»`).join(', ');
+  return tr(
+    `${noSignalText()} ${silent.length === 1 ? 'La toma' : 'Las tomas'} ${names} se guardó en silencio.`,
+    `${noSignalText()} ${silent.length === 1 ? 'Take' : 'Takes'} ${names.replace(/«/g, '“').replace(/»/g, '”')} saved as silence.`,
+  );
+}
