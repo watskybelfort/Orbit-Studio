@@ -186,6 +186,25 @@ interface ActiveVoice {
 const MAX_VOICES = 64;
 
 /**
+ * Drenaje de colas al mutear (02-H4). Una cadena muteada no deja de procesarse
+ * de golpe: sigue corriendo con entrada a cero, sin sonar, hasta que su salida
+ * lleva `DRAIN_QUIET_SECONDS` por debajo de `DRAIN_FLOOR` (−100 dBFS), o como
+ * mucho `DRAIN_MAX_SECONDS`. Sin esto la cola de un delay o una reverb se
+ * quedaba CONGELADA tal cual al mutear y salía entera al desmutear, aunque
+ * hubieran pasado minutos (medido: −7,8 dBFS tras 10 s, casi el pico que había
+ * al mutear). Quitar un solo desmutea todas las pistas a la vez, así que todas
+ * soltaban su cola vieja juntas.
+ *
+ * Los 4 s de silencio cubren el hueco más largo entre dos repeticiones de un
+ * delay (1/2 a 60 BPM = 2 s, más predelay); el tope corta los efectos que no
+ * callan nunca (ruido de vinilo, realimentación al máximo). Mientras drena,
+ * una cadena cuesta lo mismo que sonando; después, nada.
+ */
+const DRAIN_FLOOR = 1e-5;
+const DRAIN_QUIET_SECONDS = 4;
+const DRAIN_MAX_SECONDS = 30;
+
+/**
  * Los samples que una voz de este canal puede acabar leyendo.
  *
  * El keymap devuelve TODAS sus zonas y además el `sampleId` del canal: elegir
@@ -303,6 +322,18 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private chBufOf = new Int32Array(0);
   /** Canales con cadena propia, en orden de índice. */
   private fxChannels: number[] = [];
+
+  /**
+   * Drenaje de colas al mutear (ver `DRAIN_FLOOR`), por pista y por canal:
+   * si sonó en el bloque anterior (1/0), muestras que le quedan de drenaje
+   * como mucho, y muestras seguidas que lleva su salida en silencio.
+   */
+  private trackHeard = new Uint8Array(0);
+  private trackDrain = new Float64Array(0);
+  private trackQuiet = new Float64Array(0);
+  private chHeard = new Uint8Array(0);
+  private chDrain = new Float64Array(0);
+  private chQuiet = new Float64Array(0);
 
   private voices: ActiveVoice[] = [];
   private voiceOrder = 0;
@@ -915,6 +946,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.peaks = new Float32Array(n);
       this.trackSumSq = new Float32Array(n);
       this.trackEq = Array.from({ length: n }, () => new StripEq());
+      // Lo que suena al cargar es el punto de partida: una pista que llega ya
+      // muteada no tiene cola que drenar.
+      this.trackHeard = Uint8Array.from(p.mixer, (t) => (t.audible ? 1 : 0));
+      this.trackDrain = new Float64Array(n);
+      this.trackQuiet = new Float64Array(n);
     }
     // Canales con inserts propios: un buffer para cada uno. Basta con que el
     // slot EXISTA (aunque esté en bypass) para reservarle sitio, si no
@@ -948,6 +984,17 @@ export class KernelCore {  private project: CompiledProject | null = null;
     // tenga que copiar la referencia.
     this.channelSampleIds.length = nCh;
     for (let i = 0; i < nCh; i++) this.channelSampleIds[i] = channelSampleRef(p.channels[i]!);
+    if (this.chHeard.length !== nCh) {
+      const prevHeard = this.chHeard;
+      const prevDrain = this.chDrain;
+      const prevQuiet = this.chQuiet;
+      this.chHeard = Uint8Array.from(p.channels, (c) => (c.audible ? 1 : 0));
+      this.chHeard.set(prevHeard.subarray(0, Math.min(prevHeard.length, nCh)));
+      this.chDrain = new Float64Array(nCh);
+      this.chDrain.set(prevDrain.subarray(0, Math.min(prevDrain.length, nCh)));
+      this.chQuiet = new Float64Array(nCh);
+      this.chQuiet.set(prevQuiet.subarray(0, Math.min(prevQuiet.length, nCh)));
+    }
     if (this.chBufOf.length !== nCh) this.chBufOf = new Int32Array(nCh);
     this.chBufOf.fill(-1);
     this.fxChannels.length = 0;
@@ -2302,6 +2349,36 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.posSeconds = this.secondsAtBeatRuntime(this.posBeats);
   }
 
+  /**
+   * Pasa los buffers (ya a cero) por los slots encendidos de una cadena
+   * muteada, para que sus colas sigan decayendo sin sonar (02-H4). Devuelve
+   * si la salida quedó por debajo de `DRAIN_FLOOR`. El `mix` no se aplica:
+   * no cambia el estado de la unidad y la salida se tira.
+   */
+  private drainSlots(
+    slots: readonly (CompiledEffect | null)[],
+    bl: Float32Array,
+    br: Float32Array,
+    n: number,
+  ): boolean {
+    for (let s = 0; s < slots.length; s++) {
+      const slot = slots[s];
+      if (!slot || !slot.enabled) continue;
+      const unit = this.effects.get(slot.id);
+      if (!unit) continue;
+      const scIdx = slot.sidechainSource;
+      const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
+      const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
+      unit.process(bl, br, n, scL, scR);
+    }
+    for (let i = 0; i < n; i++) {
+      if (bl[i]! > DRAIN_FLOOR || bl[i]! < -DRAIN_FLOOR || br[i]! > DRAIN_FLOOR || br[i]! < -DRAIN_FLOOR) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // ── Automatización ────────────────────────────────────────────────────────
 
   private applyAutomation(): void {
@@ -3175,12 +3252,29 @@ export class KernelCore {  private project: CompiledProject | null = null;
       const chIndex = this.fxChannels[c]!;
       const ch = p.channels[chIndex];
       if (!ch) continue;
-      // Canal muteado: ni se procesa la cadena ni se suma nada. Sin esto, un
-      // insert que se inventa señal (vinyl, ruido, un delay con cola) seguía
-      // metiendo audio en la pista con el canal silenciado.
-      if (!ch.audible) continue;
       const bl = this.chBufL[c]!;
       const br = this.chBufR[c]!;
+      // Canal muteado: no se suma nada. Sin esto, un insert que se inventa
+      // señal (vinyl, ruido, un delay con cola) seguía metiendo audio en la
+      // pista con el canal silenciado. Su cadena sigue un rato con entrada a
+      // cero para que su cola no espere congelada al desmutear (02-H4).
+      if (!ch.audible) {
+        if (this.chHeard[chIndex] === 1) {
+          this.chHeard[chIndex] = 0;
+          this.chDrain[chIndex] = DRAIN_MAX_SECONDS * this.sr;
+          this.chQuiet[chIndex] = 0;
+        }
+        if (this.chDrain[chIndex]! > 0 && ch.fx) {
+          bl.fill(0, 0, n);
+          br.fill(0, 0, n);
+          const quiet = this.drainSlots(ch.fx, bl, br, n);
+          this.chQuiet[chIndex] = quiet ? this.chQuiet[chIndex]! + n : 0;
+          this.chDrain[chIndex] =
+            this.chQuiet[chIndex]! >= DRAIN_QUIET_SECONDS * this.sr ? 0 : this.chDrain[chIndex]! - n;
+        }
+        continue;
+      }
+      this.chHeard[chIndex] = 1;
       const slots = ch.fx;
       if (slots) {
         for (let s = 0; s < slots.length; s++) {
@@ -3435,6 +3529,21 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
 
       if (!track.audible && !track.keyOnly) {
+        // Muteada: su cadena drena un rato con entrada a cero (02-H4) y se
+        // descarta lo que saque; luego la pista calla como siempre.
+        if (this.trackHeard[t] === 1) {
+          this.trackHeard[t] = 0;
+          this.trackDrain[t] = DRAIN_MAX_SECONDS * this.sr;
+          this.trackQuiet[t] = 0;
+        }
+        if (this.trackDrain[t]! > 0) {
+          bl.fill(0, 0, n);
+          br.fill(0, 0, n);
+          const quiet = this.drainSlots(track.slots, bl, br, n);
+          this.trackQuiet[t] = quiet ? this.trackQuiet[t]! + n : 0;
+          this.trackDrain[t] =
+            this.trackQuiet[t]! >= DRAIN_QUIET_SECONDS * this.sr ? 0 : this.trackDrain[t]! - n;
+        }
         bl.fill(0, 0, n);
         br.fill(0, 0, n);
         if (needsPre) {
@@ -3442,6 +3551,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
           this.preR.fill(0, 0, n);
         }
       } else {
+        if (track.audible) this.trackHeard[t] = 1;
         // Slots de efectos
         for (let s = 0; s < track.slots.length; s++) {
           const slot = track.slots[s];
