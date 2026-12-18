@@ -45,6 +45,15 @@ describe('initialWindowSize', () => {
     expect(tiny.h).toBe(460);
   });
 
+  it('Exportar sale con alto para sus opciones (≥ 600 px si el escritorio da)', async () => {
+    const { factoryWindowSize } = await import('../src/state/ui');
+    const factory = factoryWindowSize('export');
+    expect(factory.h).toBeGreaterThanOrEqual(600);
+    expect(initialWindowSize('export', { w: 1040, h: 700 }, factory, { w: 380, h: 200 }).h).toBeGreaterThanOrEqual(600);
+    // Donde no cabe, el escritorio manda.
+    expect(initialWindowSize('export', { w: 1040, h: 480 }, factory, { w: 380, h: 200 }).h).toBe(480 - 24);
+  });
+
   it('el rack y la Playlist los colocan los layouts, no la primera apertura', () => {
     expect(placesOnFirstOpen('channelRack')).toBe(false);
     expect(placesOnFirstOpen('playlist')).toBe(false);
