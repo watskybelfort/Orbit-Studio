@@ -59,7 +59,7 @@ import {
   MENU_LABELS,
 } from './menu-model';
 import { MenuList, isInsideMenu } from './menu-list';
-import { captionWidths, rowNaturalWidth, toolbarLayout, type ToolbarLayout } from './toolbar-fit';
+import { captionWidths, rowNaturalWidth, toolbarLayout, transportNaturalWidth, type ToolbarLayout } from './toolbar-fit';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
@@ -263,7 +263,13 @@ function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButto
         inner: toolbar.clientWidth - px(style.paddingLeft) - px(style.paddingRight),
         fullMenus: fullMenus.current,
         compactMenus: compactButton.current?.offsetWidth || COMPACT_FALLBACK_W,
-        transport: transport ? rowNaturalWidth(groups, px(view.getComputedStyle(transport).columnGap)) + cap.extra : 0,
+        transport: transport
+          ? transportNaturalWidth(
+            groups,
+            px(view.getComputedStyle(transport).columnGap),
+            transport.querySelectorAll(':scope > .transport-spacer').length,
+          ) + cap.extra
+          : 0,
         gap: px(style.columnGap),
         saving: cap.saving,
       });

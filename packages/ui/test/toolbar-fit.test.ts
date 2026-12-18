@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CAPTION_MAX, CAPTION_TIGHT, captionWidths, rowNaturalWidth, toolbarFit, toolbarLayout } from '../src/shell/toolbar-fit';
+import { CAPTION_MAX, CAPTION_TIGHT, captionWidths, rowNaturalWidth, toolbarFit, toolbarLayout, transportNaturalWidth } from '../src/shell/toolbar-fit';
 
 const src = (rel: string) => readFileSync(join(__dirname, '../src', rel), 'utf8');
 
@@ -88,5 +88,13 @@ describe('toolbarLayout: apretar antes de apilar', () => {
     expect(src('shell/shell.css')).toMatch(new RegExp(`data-squeeze='on'\\]\\) \\.rec-split__caption \\{\\s*max-width: ${CAPTION_TIGHT}px;`));
     expect(src('shell/MenuBar.tsx')).toContain("data-squeeze={squeeze ? 'on' : undefined}");
     expect(src('shell/record-menu.css')).toContain(`max-width: ${CAPTION_MAX}px;`);
+  });
+});
+
+describe('transportNaturalWidth', () => {
+  it('el espaciador se lleva su hueco aunque mida 0 (si no, faltan 12 px y la CPU cae de línea)', () => {
+    expect(transportNaturalWidth([513, 367, 54, 18, 153], 12, 1)).toBe(513 + 367 + 54 + 18 + 153 + 5 * 12);
+    expect(transportNaturalWidth([100, 50], 12, 0)).toBe(162);
+    expect(transportNaturalWidth([], 12, 1)).toBe(0);
   });
 });

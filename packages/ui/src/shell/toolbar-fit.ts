@@ -89,3 +89,15 @@ export function captionWidths(scrollWidth: number, offsetWidth: number): { natur
   const tight = Math.min(CAPTION_TIGHT, natural);
   return { natural, extra: natural - Math.max(0, offsetWidth), saving: natural - tight };
 }
+
+/**
+ * Ancho natural del transporte. El espaciador (`.transport-spacer`, que
+ * empuja la CPU y «Modo enfoque» a la derecha) no ocupa nada cuando la fila va
+ * justa, pero SÍ se lleva su hueco del `gap`: contarlo como ausente
+ * quedaba 12 px corto, la barra decidía que cabía y el último grupo caía a
+ * otra línea (medido con la ventana real a 1280).
+ */
+export function transportNaturalWidth(groupWidths: readonly number[], gap: number, spacers: number): number {
+  const base = rowNaturalWidth(groupWidths, gap);
+  return base > 0 ? base + gap * Math.max(0, spacers) : 0;
+}
