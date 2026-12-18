@@ -1,5 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
-import type { MenuItemConstructorOptions, WebContents } from 'electron';
+import type {
+  MenuItemConstructorOptions,
+  OpenDialogOptions,
+  OpenDialogReturnValue,
+  SaveDialogOptions,
+  SaveDialogReturnValue,
+  WebContents,
+} from 'electron';
 import { readFileSync } from 'node:fs';
 import {
   copyFile,
@@ -43,6 +50,7 @@ import { createAutosaveExitGate } from './discard-on-exit';
 import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } from './claude-dispatch';
 import { registerAiIpc } from './ai/ai-host';
 import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
+import { createDialogLock } from './dialog-lock';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -1100,6 +1108,35 @@ async function isWriteAllowed(target: string): Promise<boolean> {
   return false;
 }
 
+// ─── Diálogos de archivo: uno a la vez (C-25) ────────────────────────────────
+// El porqué y la regla, en `dialog-lock.ts`. Todos los diálogos de archivo del
+// main pasan por aquí; el segundo que llega con otro abierto se resuelve como
+// cancelado, con el pitido y el foco que da Windows al tocar una ventana
+// bloqueada por un modal.
+
+const fileDialogLock = createDialogLock();
+
+function warnDialogBusy(win: BrowserWindow | null): void {
+  shell.beep();
+  if (win && !win.isDestroyed()) win.focus();
+}
+
+function showSaveDialogOnce(win: BrowserWindow | null, options: SaveDialogOptions): Promise<SaveDialogReturnValue> {
+  return fileDialogLock.run(
+    () => (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options)),
+    { canceled: true, filePath: '' },
+    () => warnDialogBusy(win),
+  );
+}
+
+function showOpenDialogOnce(win: BrowserWindow | null, options: OpenDialogOptions): Promise<OpenDialogReturnValue> {
+  return fileDialogLock.run(
+    () => (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)),
+    { canceled: true, filePaths: [] },
+    () => warnDialogBusy(win),
+  );
+}
+
 // ─── IPC ─────────────────────────────────────────────────────────────────────
 
 function windowOf(sender: WebContents): BrowserWindow | null {
@@ -1528,9 +1565,7 @@ function registerIpc(): void {
         { name: tr('Todos los archivos', 'All files'), extensions: ['*'] },
       ],
     };
-    const result = win
-      ? await dialog.showSaveDialog(win, options)
-      : await dialog.showSaveDialog(options);
+    const result = await showSaveDialogOnce(win, options);
     if (result.canceled || !result.filePath) return null;
     const chosen = resolvePath(result.filePath);
     grantedWritePaths.add(chosen); // el usuario la eligió: queda autorizada
@@ -1651,9 +1686,7 @@ function registerIpc(): void {
       ],
       properties: ['openFile' as const],
     };
-    const result = win
-      ? await dialog.showOpenDialog(win, options)
-      : await dialog.showOpenDialog(options);
+    const result = await showOpenDialogOnce(win, options);
     const path = result.filePaths[0];
     if (result.canceled || !path) return null;
     const chosen = resolvePath(path);
@@ -1693,9 +1726,7 @@ function registerIpc(): void {
           defaultPath: projectSaveDefaultPath(readSettings(), app.getPath('documents'), name),
           filters: [{ name: tr('Proyecto Orbit', 'Orbit project'), extensions: ['orbit'] }],
         };
-        const result = win
-          ? await dialog.showSaveDialog(win, options)
-          : await dialog.showSaveDialog(options);
+        const result = await showSaveDialogOnce(win, options);
         if (result.canceled || !result.filePath) return null;
         target = resolvePath(result.filePath);
         grantedWritePaths.add(target); // el usuario la eligió: queda autorizada
@@ -1784,9 +1815,7 @@ function registerIpc(): void {
       title: tr('Añadir carpeta de sonidos', 'Add sounds folder'),
       properties: ['openDirectory' as const],
     };
-    const result = win
-      ? await dialog.showOpenDialog(win, options)
-      : await dialog.showOpenDialog(options);
+    const result = await showOpenDialogOnce(win, options);
     const dir = result.filePaths[0];
     if (result.canceled || !dir) return null;
     const full = resolvePath(dir);
@@ -1879,9 +1908,7 @@ function registerIpc(): void {
       ],
       properties: ['openFile' as const],
     };
-    const result = win
-      ? await dialog.showOpenDialog(win, options)
-      : await dialog.showOpenDialog(options);
+    const result = await showOpenDialogOnce(win, options);
     const path = result.filePaths[0];
     if (result.canceled || !path) return null;
     const buf = await readFile(path);
