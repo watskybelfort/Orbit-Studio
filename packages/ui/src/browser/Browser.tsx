@@ -22,7 +22,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { parseProject, tr, trCount } from '@orbit/core';
 import {
-  CATEGORY_LABELS,
+  categoryLabel,
   loadManifest,
   PACK_FAMILIES,
   PACK_STYLES,
@@ -933,10 +933,12 @@ export function Browser() {
             className="browser-cat-head"
             onClick={() => toggleCategory(category)}
             aria-expanded={!isClosed}
-            {...groupDrag(all, tr(`los ${CATEGORY_LABELS[category]}`, `the ${CATEGORY_LABELS[category]}`))}
+            /* 06-20: la categoría en el idioma de la interfaz, y sin artículo
+                pegado («the Instrumentos», «los Percusión latina»). */
+            {...groupDrag(all, tr(`todo «${categoryLabel(category)}»`, `all of “${categoryLabel(category)}”`))}
           >
             <span className="browser-caret">{isClosed ? '▸' : '▾'}</span>
-            <span className="browser-cat-name">{CATEGORY_LABELS[category]}</span>
+            <span className="browser-cat-name">{categoryLabel(category)}</span>
             <span className="browser-cat-count">{total}</span>
           </button>
           {!isClosed &&
@@ -1402,7 +1404,7 @@ export function Browser() {
               label={tr('Categoría', 'Category')}
               values={facets.categories}
               selected={filters.categories}
-              labelOf={(c) => CATEGORY_LABELS[c]}
+              labelOf={categoryLabel}
               onToggle={(c) => patchFilters({ categories: toggleIn(filters.categories, c) })}
             />
             <FilterChips
