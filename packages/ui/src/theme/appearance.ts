@@ -285,7 +285,7 @@ export function followWindowScale(settings: Record<string, unknown>, getAppearan
   autoScale = true;
   if (autoScaleListening) return;
   autoScaleListening = true;
-  window.addEventListener('resize', () => {
+  const follow = () => {
     if (!autoScale) return;
     if (autoScaleTimer) clearTimeout(autoScaleTimer);
     autoScaleTimer = setTimeout(() => {
@@ -295,5 +295,9 @@ export function followWindowScale(settings: Record<string, unknown>, getAppearan
       if (Math.abs(next - currentUiScale()) < 1e-6) return;
       applyAppearance({ ...getAppearance(), scale: next });
     }, 150);
-  });
+  };
+  window.addEventListener('resize', follow);
+  // Los settings se leen asíncronos: si la ventana cambió de tamaño mientras
+  // tanto (Electron la maximiza al abrir), ese resize ya pasó sin oyente.
+  follow();
 }
