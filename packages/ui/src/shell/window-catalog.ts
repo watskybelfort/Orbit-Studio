@@ -220,9 +220,10 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
   },
   scope: {
     id: 'scope',
-    // C-14 del crítico: en español salía «Orbit Scope». El nombre inglés sigue
-    // en los alias para quien lo busque así.
-    name: tr('Osciloscopio', 'Orbit Scope'),
+    // C-14 del crítico: en español salía «Orbit Scope». Mismo `tr` que el
+    // efecto analizador de core, para que efecto y ventana se llamen igual en
+    // los dos idiomas. El nombre inglés sigue en los alias.
+    name: tr('Orbit Analizador', 'Orbit Scope'),
     aliases: ['osciloscopio', 'analizador', 'espectro', 'senal', 'scope', 'orbit scope', 'oscilloscope', 'analyzer', 'spectrum', 'signal'],
     purpose: tr('Mira la señal de una pista', 'Watch a track’s signal'),
     group: 'mezcla',

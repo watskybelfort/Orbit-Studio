@@ -11,8 +11,10 @@ import { PANEL_NAMES, WINDOW_CATALOG } from '../src/shell/window-catalog';
 const src = (rel: string) => readFileSync(join(__dirname, '../src', rel), 'utf8');
 
 describe('etiquetas del shell en español', () => {
-  it('el Scope y el panel de sonidos se nombran en español (en tests corre el español)', () => {
-    expect(WINDOW_CATALOG.scope.name).toBe('Osciloscopio');
+  it('el Analizador y el panel de sonidos se nombran en español (en tests corre el español)', () => {
+    expect(WINDOW_CATALOG.scope.name).toBe('Orbit Analizador');
+    // El mismo nombre que el efecto analizador de core.
+    expect(src('shell/window-catalog.ts')).toContain("name: tr('Orbit Analizador', 'Orbit Scope')");
     expect(PANEL_NAMES.browser.name).toBe('Navegador');
   });
 
