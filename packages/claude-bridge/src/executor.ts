@@ -6,9 +6,10 @@
  * call es UN paso de undo, se ve al instante en la UI y queda en el historial
  * marcada como de Claude.
  *
- * render/analyze_mix usan el motor puro de @orbit/engine (compileProject +
- * renderProject + analyzeMix + encodeWav); para guardar el WAV se inyecta un
- * `saveFile` (el renderer lo cablea con IPC file:save-dialog + file:write).
+ * render/analyze_mix/advise_mix usan el motor puro de @orbit/engine
+ * (compileProject + render + analyzeMix + encodeWav). El render lo inyecta el
+ * renderer (`RenderFn`, su worker) para no congelar la ventana; para guardar
+ * el WAV se inyecta un `saveFile` (IPC file:save-dialog + file:write).
  */
 
 import {
@@ -78,6 +79,7 @@ import {
   type CompiledProject,
   type MixAnalysis,
   type PlayMode,
+  type RenderResult,
   type SampleData,
 } from '@orbit/engine';
 import {
@@ -130,6 +132,21 @@ export interface RenderInputs {
   plugins: Map<string, string>;
 }
 export type ResolveRenderInputsFn = (project: Project, compiled: CompiledProject) => Promise<RenderInputs>;
+
+/** Lo que el executor le pide a un render: el mismo subconjunto que acepta el worker. */
+export interface BridgeRenderOptions extends RenderInputs {
+  sampleRate: number;
+  tailSeconds: number;
+}
+
+/**
+ * Cómo se renderiza (`render`, `analyze_mix`, `advise_mix`). La inyecta el
+ * renderer con el worker de render de la app: un tema de tres minutos son
+ * ~13 s de cómputo y, en el hilo de la UI, otros tantos de ventana congelada
+ * —además de ejecutar ahí el código JS de los plugins—. Sin ella (tests,
+ * Node) se cae al `renderProject` directo, que da exactamente lo mismo.
+ */
+export type RenderFn = (compiled: CompiledProject, opts: BridgeRenderOptions) => Promise<RenderResult>;
 
 /** Resumen de un pack recién generado (lo que el modelo necesita saber). */
 export interface GeneratedPackInfo {
@@ -323,6 +340,8 @@ export class ToolExecutor {
     composerHost?: ComposerHost,
     /** «Afinar al tema» (lo cablea el renderer). Sin él, `tune_to_song` lo explica. */
     private readonly tuneHost?: TuneHost,
+    /** Render fuera del hilo de la UI (lo cablea el renderer con su worker). */
+    private readonly renderFn?: RenderFn,
   ) {
     this.composer = new ComposerTools(store, composerHost);
   }
@@ -1384,6 +1403,11 @@ export class ToolExecutor {
     return inputs;
   }
 
+  /** El render inyectado (worker) o, sin host, el directo del motor. */
+  private async renderAudio(compiled: CompiledProject, opts: BridgeRenderOptions): Promise<RenderResult> {
+    return this.renderFn ? this.renderFn(compiled, opts) : renderProject(compiled, opts);
+  }
+
   private async render(a: Record<string, unknown>): Promise<string> {
     if (!this.saveFile) {
       throw new ToolError(
@@ -1404,7 +1428,7 @@ export class ToolExecutor {
 
     const inputs = await this.renderInputs(project, compiled);
     this.assertRenderCurrent(version);
-    const { left, right, sampleRate } = renderProject(compiled, { sampleRate: 44100, tailSeconds: 2, ...inputs });
+    const { left, right, sampleRate } = await this.renderAudio(compiled, { sampleRate: 44100, tailSeconds: 2, ...inputs });
     const analysis = analyzeMix(left, right, sampleRate);
     const wav = encodeWav(left, right, sampleRate, 16);
 
@@ -1443,7 +1467,7 @@ export class ToolExecutor {
     }
     const inputs = await this.renderInputs(project, compiled);
     this.assertRenderCurrent(version);
-    const { left, right, sampleRate } = renderProject(compiled, { sampleRate: 44100, tailSeconds: 1, ...inputs });
+    const { left, right, sampleRate } = await this.renderAudio(compiled, { sampleRate: 44100, tailSeconds: 1, ...inputs });
     return {
       analysis: analyzeMix(left, right, sampleRate),
       what,

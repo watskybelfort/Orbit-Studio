@@ -13,6 +13,8 @@ export {
   type LibraryFn,
   type LibrarySound,
   type SaveFileFn,
+  type BridgeRenderOptions,
+  type RenderFn,
   type RenderInputs,
   type ResolveRenderInputsFn,
 } from './executor';
