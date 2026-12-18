@@ -42,7 +42,6 @@ import {
   type Id,
   type Marker,
   type PlaylistTrack,
-  type Project,
 } from '@orbit/core';
 import { hasSystemFiles, importTriaged, triageDrop } from '../../browser/dropped-audio';
 import {

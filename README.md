@@ -77,8 +77,8 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    Piano Roll con slide notes, escalas, ghost notes y **teclas que se iluminan
    con lo que suena**, Playlist con clips y arrangements, editor de
    automatización con curvas de tensión y LFOs, Mixer con 10 slots por pista.
-   Export offline a WAV 16/24/32, FLAC, MP3, stems por pista y normalización a
-   -14 LUFS.
+   Export offline a WAV 16/24/32, FLAC, OGG (Ogg FLAC), Opus propio, MP3,
+   stems por pista y normalización a -14 LUFS.
 3. **Se toca y se graba** — controladores MIDI de verdad (cada dispositivo
    aparte, canal, octava, curva de pulsación, pedal de sostenido, **rueda de
    tono que reafina la voz viva** en los diez instrumentos y **MIDI learn**
@@ -824,7 +824,7 @@ nuestro propio decodificador pasaba en verde mientras el archivo era ilegible
 para cualquier otro. Ningún test interno los habría pillado. **Sólo los vio
 ffmpeg.**
 
-### Lo que todavía no hace
+### Lo que queda
 
 **El reparto de bits ya no falta.** El VBR por trama, la intensidad estéreo y el
 estéreo dual están desde la v3.6 (`render/opus/vbr.ts`, `celt-encoder.ts`), y son
@@ -833,13 +833,14 @@ sola sombra conocida: cómo reparte bits el VBR en el fundido de salida, que es 
 peor caso del cuadro de arriba (−10,61 dB en el acorde estéreo a 128k). Es una
 *decisión* de reparto, no sintaxis: el archivo sale válido siempre.
 
-También están el dynalloc (refuerzo a las bandas que sobresalen sobre sus vecinas,
-sin el cual un tono puro suena sucio a bitrate medio), la elección intra/inter
-de la energía —que se decide **codificando las dos y quedándose con la que
-menos recorta**—, la **inclinación del reparto**, que sale de la pendiente del
-espectro en vez de estar fija en neutro, la **dispersión adaptativa** —que
-estuvo un tiempo fuera por no poder demostrarse y entró en cuanto hubo con qué
-medirla (abajo)—, la **detección de transitorios** y el **postfiltro**.
+El resto del camino de la RFC ya está tomado: el dynalloc (refuerzo a las bandas
+que sobresalen sobre sus vecinas, sin el cual un tono puro suena sucio a bitrate
+medio), la elección intra/inter de la energía —que se decide **codificando las
+dos y quedándose con la que menos recorta**—, la **inclinación del reparto**, que
+sale de la pendiente del espectro en vez de estar fija en neutro, la
+**dispersión adaptativa** —que estuvo un tiempo fuera por no poder demostrarse y
+entró en cuanto hubo con qué medirla (abajo)—, la **detección de transitorios** y
+el **postfiltro**.
 
 Del postfiltro conviene desmentir algo que este README llegó a afirmar: **no
 hace falta correr el decodificador dentro del encoder**. El encoder es un FIR

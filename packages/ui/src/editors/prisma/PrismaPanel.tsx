@@ -50,7 +50,7 @@ import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
-import { formatParam } from '../channel/format';
+import { formatPan, formatParam } from '../channel/format';
 import { channelParamLabel, channelParamOption } from '../channel/param-labels';
 import './prisma.css';
 
@@ -141,12 +141,6 @@ function formatPrisma(spec: ParamSpec, v: number): string {
   if (spec.key === 'level' || spec.key === 'width') return `×${v.toFixed(2)}`;
   if (!spec.unit && spec.min >= -1 && spec.max <= 1) return `${Math.round(v * 100)}%`;
   return formatParam(spec, v);
-}
-
-/** Pan de una capa: C / 40L / 65R. */
-function formatLayerPan(v: number): string {
-  if (Math.abs(v) < 0.005) return 'C';
-  return v < 0 ? `${Math.round(-v * 100)}L` : `${Math.round(v * 100)}R`;
 }
 
 /** Transposición de una capa (semitonos + cents) en una sola etiqueta. */
@@ -760,7 +754,7 @@ function LayerRow({ index, layer }: { index: number; layer: PrismaLayer }) {
         <span style={{ width: `${Math.round(Math.min(1, layer.level) * 100)}%` }} />
       </span>
       <span className="prisma-layer-num">{Math.round(layer.level * 100)}%</span>
-      <span className="prisma-layer-num">{formatLayerPan(layer.pan)}</span>
+      <span className="prisma-layer-num">{formatPan(layer.pan)}</span>
       <span className="prisma-layer-tune">{formatLayerTune(layer)}</span>
       {!full && (
         <span className="prisma-layer-range">
