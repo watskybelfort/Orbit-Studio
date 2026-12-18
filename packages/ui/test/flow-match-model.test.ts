@@ -15,6 +15,13 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyProject, ProjectStore, type Clip, type Project } from '@orbit/core';
 import type { SoundEntry } from '@orbit/sound-library';
 import {
+  askMatchToast,
+  autoDropPlan,
+  autoMatchPatch,
+  DEFAULT_MATCH_ON_DROP,
+  matchChangesText,
+  semitonesText,
+  tempoOnlyPlan,
   adoptCommand,
   adoptOfferText,
   decideOnDrop,
@@ -85,12 +92,12 @@ function entry(extra: Partial<SoundEntry>): SoundEntry {
 }
 
 describe('preferencia «Al soltar audio»', () => {
-  it('se lee saneada: lo desconocido es «Cuadrar siempre»', () => {
+  it('se lee saneada: lo desconocido es «Preguntar» (C-05: nada se transforma sin pedirlo)', () => {
     expect(parseMatchOnDrop('preguntar')).toBe('preguntar');
     expect(parseMatchOnDrop('nunca')).toBe('nunca');
     expect(parseMatchOnDrop('siempre')).toBe('siempre');
     for (const raw of [undefined, null, 3, 'SIEMPRE', { a: 1 }, '__proto__']) {
-      expect(parseMatchOnDrop(raw)).toBe('siempre');
+      expect(parseMatchOnDrop(raw)).toBe('preguntar');
     }
   });
 });
@@ -140,7 +147,7 @@ describe('qué pasa al soltar un loop', () => {
     const plan = planAutoMatch(p, loop(90), 'melodic');
     const text = matchToastText(plan, p);
     expect(text.startsWith('Cuadrado a 140 BPM y Re menor')).toBe(true);
-    expect(text).toContain('+5 st');
+    expect(text).toContain('+5 semitonos');
     // Drums: sin tonalidad en el aviso.
     const drums = planAutoMatch(p, loop(90), 'drums');
     expect(matchToastText(drums, p).startsWith('Cuadrado a 140 BPM')).toBe(true);
@@ -246,5 +253,57 @@ describe('un solo nombre para la misma tonalidad en los avisos', () => {
     const plan = planAdoptFromLoop(project(120), summary, { kind: 'melodic' });
     expect(adoptOfferText(plan)).toBe('Usar 92 BPM y La menor de este loop para el proyecto');
     expect(plan.summary).toBe('Proyecto a 92 BPM · La menor');
+  });
+});
+
+describe('C-05: importar audio no lo transforma sin preguntar', () => {
+  it('por defecto se pregunta; «Cuadrar siempre» elegido se respeta', () => {
+    expect(DEFAULT_MATCH_ON_DROP).toBe('preguntar');
+    expect(parseMatchOnDrop('siempre')).toBe('siempre');
+  });
+
+  it('la pregunta dice qué cambiaría: BPM, semitonos y dB, y ofrece «Solo tempo»', () => {
+    const p = project(140);
+    p.key = { root: 2, scale: 'Menor natural', source: 'manual' };
+    const plan = planAutoMatch(p, loop(120), 'melodic');
+    const changes = matchChangesText(plan, p);
+    expect(changes).toContain('tempo 120 → 140 BPM');
+    expect(changes).toContain('+5 semitonos (La menor → Re menor)');
+    expect(changes).toMatch(/bajado \d+,\d dB/);
+    const ask = askMatchToast('Mi beat', '120 BPM · La menor', plan, p);
+    expect(ask.text).toContain('«Mi beat» (120 BPM · La menor)');
+    expect(ask.text).toContain('cambiaría');
+    expect(ask.actions.map((a) => a.scope)).toEqual(['all', 'tempo']);
+  });
+
+  it('«Solo tempo» estira y alinea, pero no toca tono ni ganancia (ni resetea un tono puesto)', () => {
+    const p = project(140);
+    p.key = { root: 2, scale: 'Menor natural', source: 'manual' };
+    const clip = audioClip(p, { audioPitch: 3 });
+    const tempo = tempoOnlyPlan(planAutoMatch(p, loop(90), 'melodic'));
+    const patch = autoMatchPatch(tempo, clip, p);
+    expect(patch.audioStretch).toBe(true);
+    expect(patch.audioPitch).toBeUndefined();
+    expect(patch.audioGain).toBeUndefined();
+  });
+
+  it('con «Cuadrar siempre», un beat entero nunca se transpone sin confirmación', () => {
+    const p = project(140);
+    p.key = { root: 2, scale: 'Menor natural', source: 'manual' };
+    const full = planAutoMatch(p, loop(90), 'full');
+    expect(full.semitones).toBe(5);
+    const auto = autoDropPlan(full);
+    expect(auto.heldSemitones).toBe(5);
+    expect(autoMatchPatch(auto.apply, audioClip(p), p).audioPitch).toBeUndefined();
+    // El aviso del cuadre no dice «y Re menor» si no se transpuso.
+    expect(matchToastText(auto.apply, p)).not.toContain('Re menor');
+    expect(matchToastText(auto.apply, p)).toContain('sin transponer');
+    // Una melodía sí se cuadra entera.
+    expect(autoDropPlan(planAutoMatch(p, loop(90), 'melodic')).heldSemitones).toBe(0);
+  });
+
+  it('los semitonos se dicen con palabras', () => {
+    expect(semitonesText(2)).toBe('+2 semitonos');
+    expect(semitonesText(-1)).toBe('−1 semitono');
   });
 });

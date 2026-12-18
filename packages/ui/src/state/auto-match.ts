@@ -114,6 +114,12 @@ export interface AutoMatchPlan {
   reasons: string[];
   /** Una línea para el aviso: «Cuadrado: 90 → 140 BPM · +3 st (Am → Cm) · …». */
   summary: string;
+  /**
+   * El tono del clip no se toca (ni se transpone ni se resetea): lo pone
+   * `withoutPitch`, para el «Solo tempo» y para no transponer un beat entero
+   * sin confirmación (C-05).
+   */
+  skipPitch?: boolean;
 }
 
 export interface AdoptPlan {
@@ -617,7 +623,7 @@ export function autoMatchPatch(plan: AutoMatchPlan, clip: Clip, project: Project
     }
     patch.audioStretch = true;
   }
-  if (plan.kind !== 'drums' && plan.kind !== 'percussion' && plan.pitch !== (clip.audioPitch ?? 0)) {
+  if (!plan.skipPitch && plan.kind !== 'drums' && plan.kind !== 'percussion' && plan.pitch !== (clip.audioPitch ?? 0)) {
     patch.audioPitch = plan.pitch;
   }
   if (plan.gainDb !== 0) patch.audioGain = round(dbToGain(plan.gainDb), 4);
@@ -917,7 +923,10 @@ export const MATCH_ON_DROP_OPTIONS: readonly { id: MatchOnDrop; label: string; t
   {
     id: 'preguntar',
     label: tr('Preguntar', 'Ask'),
-    title: tr('El aviso ofrece «Cuadrar»; no se toca nada hasta que lo pulses', 'The notice offers “Match”; nothing changes until you click it'),
+    title: tr(
+      'El aviso dice qué cambiaría (BPM, semitonos, dB) y ofrece «Cuadrar» o «Solo tempo»; no se toca nada hasta que lo pulses',
+      'The notice says what would change (BPM, semitones, dB) and offers “Match” or “Tempo only”; nothing changes until you click it',
+    ),
   },
   {
     id: 'nunca',
@@ -926,8 +935,14 @@ export const MATCH_ON_DROP_OPTIONS: readonly { id: MatchOnDrop; label: string; t
   },
 ];
 
-/** Por defecto se cuadra: es lo que pidió el flujo («que lo haga solo»). */
-export const DEFAULT_MATCH_ON_DROP: MatchOnDrop = 'siempre';
+/**
+ * Por defecto se PREGUNTA. Antes era «Cuadrar siempre» («que lo haga solo»),
+ * y el crítico (C-05) importó su propio beat y le cambió tempo, tono y
+ * ganancia sin pedirlo. Quien eligió «Cuadrar siempre» lo tiene guardado en
+ * settings.json (`setMatchOnDrop` solo escribe lo que el usuario elige), así
+ * que su preferencia se respeta: esto solo cambia lo que ve quien nunca la tocó.
+ */
+export const DEFAULT_MATCH_ON_DROP: MatchOnDrop = 'preguntar';
 
 /** Lectura saneada de settings.json: cualquier otra cosa es el valor por defecto. */
 export function parseMatchOnDrop(raw: unknown): MatchOnDrop {
@@ -981,6 +996,89 @@ export function decideOnDrop(input: {
   return input.mode === 'siempre' ? 'match' : 'ask';
 }
 
+/** El plan sin tocar el tono del clip (ni transponer ni deshacer un tono puesto). */
+export function withoutPitch(plan: AutoMatchPlan): AutoMatchPlan {
+  return { ...plan, semitones: 0, tuningSemitones: 0, pitch: 0, toKey: null, skipPitch: true };
+}
+
+/** «Solo tempo»: estirar y llevar el 1 a la barra; ni tono ni ganancia. */
+export function tempoOnlyPlan(plan: AutoMatchPlan): AutoMatchPlan {
+  return { ...withoutPitch(plan), gainDb: 0 };
+}
+
+/** ¿Cuadrar transpondría el clip? (los drums nunca se transponen). */
+export function planTransposes(plan: AutoMatchPlan): boolean {
+  return !plan.skipPitch && plan.kind !== 'drums' && plan.kind !== 'percussion' && plan.semitones !== 0;
+}
+
+/**
+ * Lo que se aplica SOLO al soltar con «Cuadrar siempre». Un beat entero
+ * (`full`) nunca se transpone sin confirmación: se cuadra a tempo y nivel, y
+ * los semitonos quedan como oferta en el aviso (`heldSemitones`).
+ */
+export function autoDropPlan(plan: AutoMatchPlan): { apply: AutoMatchPlan; heldSemitones: number } {
+  if (plan.kind === 'full' && planTransposes(plan)) return { apply: withoutPitch(plan), heldSemitones: plan.semitones };
+  return { apply: plan, heldSemitones: 0 };
+}
+
+/**
+ * Qué parte del cuadre: todo, solo el tempo (y el 1 en la barra), o lo que
+ * aplica «Cuadrar siempre» al soltar (todo salvo transponer un beat entero,
+ * que queda como oferta en el aviso: `autoDropPlan`).
+ */
+export type MatchScope = 'all' | 'tempo' | 'auto-drop';
+
+/**
+ * El aviso de «Preguntar»: lo medido, lo que cambiaría y las dos salidas
+ * («Cuadrar» todo, o «Solo tempo» cuando además se transpondría o se tocaría
+ * la ganancia). Lo prueba `test/flow-match-model.test.ts`.
+ */
+export function askMatchToast(
+  name: string,
+  description: string,
+  plan: AutoMatchPlan,
+  project: Project,
+): { text: string; actions: { label: string; scope: MatchScope }[] } {
+  const changes = matchChangesText(plan, project);
+  const head = description ? `«${name}» (${description})` : `«${name}»`;
+  const text = changes
+    ? tr(`${head}. Cuadrarlo al proyecto cambiaría: ${changes}.`, `${head}. Matching it to the project would change: ${changes}.`)
+    : tr(`¿Cuadro ${head} al proyecto?`, `Match ${head} to the project?`);
+  const actions: { label: string; scope: MatchScope }[] = [{ label: tr('Cuadrar', 'Match'), scope: 'all' }];
+  const tempoOnly = tempoOnlyPlan(plan);
+  if (plan.stretch && !matchIsNoop(tempoOnly) && matchChangesText(tempoOnly, project) !== changes) {
+    actions.push({ label: tr('Solo tempo', 'Tempo only'), scope: 'tempo' });
+  }
+  return { text, actions };
+}
+
+/** «+2 semitonos», «−1 semitono». */
+export function semitonesText(n: number): string {
+  const abs = Math.abs(n);
+  const sign = n > 0 ? '+' : n < 0 ? '−' : '';
+  return abs === 1 ? tr(`${sign}1 semitono`, `${sign}1 semitone`) : tr(`${sign}${abs} semitonos`, `${sign}${abs} semitones`);
+}
+
+/**
+ * Qué cambiaría el cuadre, en palabras, para PREGUNTAR antes: «tempo 92 → 140
+ * BPM · +3 semitonos (La menor → Do menor) · bajado 4,5 dB para igualar
+ * volumen». Vacío si no cambia nada audible.
+ */
+export function matchChangesText(plan: AutoMatchPlan, project: Project): string {
+  const tempo = project.tempo > 0 ? project.tempo : 120;
+  const parts: string[] = [];
+  if (plan.stretch && plan.sourceBpm) {
+    parts.push(tr(`tempo ${formatBpm(plan.sourceBpm)} → ${formatBpm(tempo)} BPM`, `tempo ${formatBpm(plan.sourceBpm)} → ${formatBpm(tempo)} BPM`));
+  }
+  if (planTransposes(plan)) {
+    const keys =
+      plan.fromKey && plan.toKey ? ` (${spanishKeyLabel(plan.fromKey)} → ${spanishKeyLabel(plan.toKey)})` : '';
+    parts.push(`${semitonesText(plan.semitones)}${keys}`);
+  }
+  if (plan.gainDb !== 0) parts.push(matchGainText(plan.gainDb));
+  return parts.join(' · ');
+}
+
 /**
  * Lo que hizo la ganancia del cuadre, en palabras: «bajado 8,8 dB para igualar
  * volumen». Un «(-8,8 dB)» suelto no decía de qué eran esos decibelios.
@@ -996,7 +1094,11 @@ export function matchGainText(gainDb: number): string {
 export function matchToastText(plan: AutoMatchPlan, project: Project): string {
   const tempo = project.tempo > 0 ? project.tempo : 120;
   const bpm = plan.sourceBpm ? `${formatBpm(tempo)} BPM` : null;
-  const key = plan.toKey ? spanishKeyLabel(plan.toKey) : null;
+  // La tonalidad solo se nombra si de verdad se transpuso: «Cuadrado a 141
+  // BPM y Re menor» sin mover un semitono hacía creer que se cambió el tono
+  // (C-05). Y el detalle dice cuántos semitonos, con palabras.
+  const transposed = planTransposes(plan);
+  const key = plan.toKey && transposed ? spanishKeyLabel(plan.toKey) : null;
   const text =
     bpm && key
       ? tr(`Cuadrado a ${bpm} y ${key}`, `Matched to ${bpm} and ${key}`)
@@ -1006,7 +1108,8 @@ export function matchToastText(plan: AutoMatchPlan, project: Project): string {
           ? tr(`Cuadrado en ${key}`, `Matched to ${key}`)
           : tr('Cuadrado al proyecto', 'Matched to project');
   const detail: string[] = [];
-  if (plan.semitones !== 0) detail.push(`${signed(plan.semitones)} st`);
+  if (transposed) detail.push(semitonesText(plan.semitones));
+  else if (plan.skipPitch) detail.push(tr('sin transponer', 'not transposed'));
   if (plan.gainDb !== 0) detail.push(matchGainText(plan.gainDb));
   return detail.length > 0 ? `${text} (${detail.join(' · ')})` : text;
 }
