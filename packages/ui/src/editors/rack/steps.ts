@@ -45,3 +45,21 @@ export function isMelodic(n: Note): boolean {
   const rel = n.start / STEP;
   return Math.abs(rel - Math.round(rel)) > STEP_TOL || n.duration > STEP + 1e-3;
 }
+
+/** Lo que hace falta del estado de UI para saber qué paso suena. */
+export interface PlayStepState {
+  playing: boolean;
+  playMode: string;
+  positionBeats: number;
+}
+
+/**
+ * Paso bajo el playhead (solo en modo patrón y sonando); -1 = ninguno. Cada
+ * celda (y la mini-preview, y el graph de velocity) se suscribe a esto por su
+ * cuenta: si lo leyera el rack entero, cada semicorchea re-renderizaría todas
+ * las filas con todas sus celdas (auditoría 03-H4).
+ */
+export function playStepOf(s: PlayStepState, patternLength: number): number {
+  if (!s.playing || s.playMode !== 'pattern' || !(patternLength > 0)) return -1;
+  return Math.floor((((s.positionBeats % patternLength) + patternLength) % patternLength) / STEP);
+}

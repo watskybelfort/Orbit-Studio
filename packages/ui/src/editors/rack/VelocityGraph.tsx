@@ -19,7 +19,8 @@ import { tr } from '@orbit/core';
 import type { Channel, Id, Note, NotePatch } from '@orbit/core';
 import { store } from '../../state/app';
 import { capturePointer } from '../../widgets/pointer';
-import { DEFAULT_VELOCITY, isMelodic, stepIndexOf } from './steps';
+import { useUiStore } from '../../state/ui';
+import { DEFAULT_VELOCITY, isMelodic, playStepOf, stepIndexOf } from './steps';
 
 /** Velocity mínima editable (0 = nota muda; mejor dejar un hilo de señal). */
 const MIN_VELOCITY = 0.05;
@@ -31,8 +32,8 @@ export interface VelocityGraphProps {
   patternId: Id;
   notes: readonly Note[];
   steps: number;
-  /** Paso bajo el playhead, o -1. */
-  playStep: number;
+  /** Duración del patrón en beats: el graph calcula solo el paso que suena. */
+  patternLength: number;
 }
 
 /** Columna bajo el puntero; si cae en un hueco, la más cercana. */
@@ -52,7 +53,10 @@ function columnAt(container: HTMLElement, clientX: number): number {
   return best;
 }
 
-export function VelocityGraph({ channel, patternId, notes, steps, playStep }: VelocityGraphProps) {
+export function VelocityGraph({ channel, patternId, notes, steps, patternLength }: VelocityGraphProps) {
+  // Se suscribe él al paso que suena (no se lo pasa el rack, que así no
+  // re-renderiza entero en cada semicorchea — auditoría 03-H4).
+  const playStep = useUiStore((s) => playStepOf(s, patternLength));
   const barsRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
   /** mergeKey del arrastre en curso (uno nuevo por gesto). */
