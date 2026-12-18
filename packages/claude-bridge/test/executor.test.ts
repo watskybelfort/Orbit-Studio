@@ -654,32 +654,6 @@ describe('load_sample: los canales de Claude son deshacibles', () => {
     await executor.execute('undo', {});
     expect(store.project.channelOrder).toHaveLength(0);
   });
-
-  it('si el renderer aún no lee las opciones, el ruteo no se pierde', async () => {
-    // Red de seguridad: una librería que despacha sin mirar `mixerTrack`
-    // (implementación vieja) no puede dejar los canales en Master mientras la
-    // tool dice "en el mixer 2".
-    const store = new ProjectStore();
-    const executor = new ToolExecutor(store, undefined, undefined, undefined, {
-      list: async () => CATALOGO,
-      load: async (ids) =>
-        ids.map((id) => {
-          const c = { id: newId(), name: CATALOGO.find((s) => s.id === id)!.name };
-          store.dispatch({
-            type: 'addChannel',
-            channel: {
-              id: c.id, name: c.name, color: '#fff', kind: 'sampler', params: {},
-              volume: 1, pan: 0, mute: false, solo: false,
-              mixerTrack: 0, fx: [null, null, null, null],
-            },
-          });
-          return c;
-        }),
-    });
-    await executor.execute('load_sample', { sonidos: ['Kick Rumble 01'], mixerTrack: 2 });
-    const channelId = store.project.channelOrder[0]!;
-    expect(store.project.channels[channelId]!.mixerTrack).toBe(2);
-  });
 });
 
 describe('mensajes de error: dicen en qué nota y con qué rango', () => {

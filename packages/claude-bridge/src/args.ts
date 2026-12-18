@@ -123,5 +123,3 @@ export function f(x: number, decimals = 2): string {
   const p = Math.pow(10, decimals);
   return String(Math.round(x * p) / p);
 }
-
-/** Valida un objeto de params contra los specs del registro y los clampa. */

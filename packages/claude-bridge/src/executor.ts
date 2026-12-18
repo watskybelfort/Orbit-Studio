@@ -2009,26 +2009,6 @@ export class ToolExecutor {
     });
     if (created.length === 0) throw new ToolError('No se pudo cargar ningún sonido');
 
-    // Red de seguridad: si el renderer todavía no lee `mixerTrack` de las
-    // opciones, los canales vienen sin rutear y se aplica aquí para no perder
-    // el destino (serán dos entradas hasta que pase las opciones; cuando las
-    // pase, esto no dispara nada).
-    if (mixerTrack !== undefined) {
-      const sinRutear = created.filter((c) => this.project.channels[c.id]?.mixerTrack !== mixerTrack);
-      if (sinRutear.length > 0) {
-        const commands: Command[] = sinRutear.map((channel) => ({
-          type: 'patchChannel',
-          channelId: channel.id,
-          patch: { mixerTrack },
-        }));
-        const labelRuteo = `Enrutar ${sinRutear.length} sampler(s) al mixer ${mixerTrack}`;
-        this.dispatch(
-          commands.length === 1 ? commands[0]! : { type: 'batch', label: labelRuteo, commands },
-          labelRuteo,
-        );
-      }
-    }
-
     const destino = mixerTrack !== undefined ? `, en el mixer ${mixerTrack}` : '';
     const lista = created.map((c) => `  - "${c.name}" id=${c.id}`).join('\n');
     return `${created.length} canal(es) sampler creados${destino}:\n${lista}`;

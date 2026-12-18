@@ -61,4 +61,14 @@ describe('makeClaudeLibrary', () => {
     expect(api.library.manifest).toHaveBeenCalledTimes(1);
     expect(added[0]!.map((e) => e.id)).toEqual(['snare']);
   });
+
+  it('pasa a addSamplerChannels las opciones del puente (origen, etiqueta y mixerTrack en el mismo paso)', async () => {
+    // Es lo que hace innecesaria la vieja «red de seguridad» de load_sample,
+    // que reenrutaba en un segundo dispatch por si el renderer no las leía.
+    const { makeClaudeLibrary } = await import('../src/state/claude');
+    const seen: unknown[] = [];
+    const library = makeClaudeLibrary(fakeApi() as never, async (_entries, opts) => { seen.push(opts); });
+    await library.load(['kick'], { mixerTrack: 3, origin: 'claude', label: 'Cargar' });
+    expect(seen).toEqual([{ mixerTrack: 3, origin: 'claude', label: 'Cargar' }]);
+  });
 });
