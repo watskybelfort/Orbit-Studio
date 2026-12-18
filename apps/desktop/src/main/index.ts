@@ -23,7 +23,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { networkInterfaces, release } from 'node:os';
+import { homedir, networkInterfaces, release } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { isLocale, parseVersionFile, setLocale, tr, versionFileName } from '@orbit/core';
 import { startBridgeHost, type BridgeHost } from '@orbit/claude-bridge/node/ws-host';
@@ -52,6 +52,7 @@ import { registerAiIpc } from './ai/ai-host';
 import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
 import { createDialogLock } from './dialog-lock';
 import { orbitPathFromArgv } from './launch-args';
+import { createMainLog } from './main-log';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -82,6 +83,29 @@ import {
   type HostAddress,
 } from '../../../server/src/host';
 import type { ServerHandle } from '@orbit/server';
+
+// ─── Registro persistente (05-H15) ───────────────────────────────────────────
+// userData/logs/main.log, rotado y sin la carpeta del usuario (ver
+// main-log.ts). Recoge los console.warn/error del main —que empaquetado no van
+// a ningún sitio—, las excepciones y promesas sin capturar y los procesos que
+// se caen. Con el manejador de `uncaughtException` puesto, Electron ya no saca
+// su caja nativa en inglés con el stack: queda en el registro.
+const mainLog = createMainLog({ dir: () => join(app.getPath('userData'), 'logs'), home: homedir() });
+for (const level of ['warn', 'error'] as const) {
+  const original = console[level].bind(console);
+  console[level] = (...args: unknown[]) => {
+    original(...args);
+    mainLog.write(level, ...args);
+  };
+}
+process.on('uncaughtException', (err) => mainLog.write('error', '[main] uncaughtException', err));
+process.on('unhandledRejection', (reason) => mainLog.write('error', '[main] unhandledRejection', reason));
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason !== 'clean-exit') {
+    mainLog.write('error', '[main] child-process-gone', details.type, details.reason, details.exitCode);
+  }
+});
+app.on('ready', () => mainLog.write('info', `[main] arranca Orbit ${app.getVersion()} (Electron ${process.versions.electron})`));
 
 type ThemeId = 'dark' | 'light' | 'acrylic';
 type Settings = Record<string, unknown>;
@@ -790,6 +814,7 @@ function createWindow(): BrowserWindow {
   /** La recarga de un renderer colgado lo mata a propósito: esa caída no se avisa. */
   let expectingKill = false;
   win.webContents.on('render-process-gone', (_event, details) => {
+    mainLog.write('error', '[renderer] render-process-gone', details.reason, details.exitCode);
     if (expectingKill) {
       expectingKill = false;
       return;
@@ -835,6 +860,7 @@ function createWindow(): BrowserWindow {
   });
 
   win.on('unresponsive', () => {
+    mainLog.write('warn', '[renderer] unresponsive');
     if (win.isDestroyed() || recoveryPromptOpen || appQuitting) return;
     recoveryPromptOpen = true;
     // Si el renderer vuelve en sí con la caja abierta, la caja se va sola.
@@ -1331,6 +1357,12 @@ function registerIpc(): void {
    * arrancar. Lo que no sea 'es' o 'en' se ignora (todo lo que entra por IPC se
    * valida) y el main sigue en el que tenía.
    */
+  /** Ajustes → Acerca de → «Abrir carpeta de registros» (05-H15). */
+  ipcMain.handle('app:open-logs', async () => {
+    await mkdir(mainLog.dir, { recursive: true });
+    return shell.openPath(mainLog.dir);
+  });
+
   ipcMain.handle('app:set-locale', (_event, locale: unknown) => {
     if (isLocale(locale)) setLocale(locale);
   });

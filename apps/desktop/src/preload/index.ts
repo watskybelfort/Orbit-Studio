@@ -144,6 +144,11 @@ export interface OrbitApi {
      * main no tiene `localStorage`; sin esta llamada se queda en español.
      */
     setLocale(locale: 'es' | 'en'): Promise<void>;
+    /**
+     * Abre la carpeta de registros del main (`userData/logs`, 05-H15) en el
+     * explorador. Devuelve '' si fue bien o el error del sistema.
+     */
+    openLogs(): Promise<string>;
   };
   readonly window: {
     minimize(): Promise<void>;
@@ -420,6 +425,7 @@ const api: OrbitApi = {
     },
     cancelSaveAndClose: () => ipcRenderer.invoke('app:save-and-close-cancelled'),
     setLocale: (locale) => ipcRenderer.invoke('app:set-locale', locale),
+    openLogs: () => ipcRenderer.invoke('app:open-logs'),
   },
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),

@@ -147,6 +147,11 @@ interface OrbitApi {
      * Opcional: un preload antiguo no lo trae.
      */
     setLocale?(locale: 'es' | 'en'): Promise<void>;
+    /**
+     * Abre la carpeta de registros del main (`userData/logs`, 05-H15) en el
+     * explorador. Devuelve '' si fue bien o el error del sistema.
+     */
+    openLogs?(): Promise<string>;
   };
   readonly window: {
     minimize(): Promise<void>;
