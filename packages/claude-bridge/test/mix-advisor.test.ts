@@ -374,3 +374,29 @@ describe('resolveMixGenre (auditoría 2026-12-17, hallazgo 4)', () => {
     expect(text).toMatch(/Género: género sin determinar/);
   });
 });
+
+describe('advise_mix detecta la voz como el botón «Voz por encima del beat» (hallazgo 9)', () => {
+  async function withTracks(names: string[]) {
+    const store = new ProjectStore();
+    const executor = new ToolExecutor(store);
+    const patternId = store.project.patternOrder[0]!;
+    await executor.execute('add_channel', { kind: 'drums', name: 'Kit', mixerTrack: 1 });
+    await executor.execute('set_steps', { patternId, channelId: 'Kit', steps: 'x---x---x---x---' });
+    names.forEach((name, i) => store.dispatch({ type: 'patchMixerTrack', trackIndex: i + 2, patch: { name } }));
+    return executor;
+  }
+
+  it.each(['Adlibs', 'Coros', 'Acapella', 'Dobles', 'Toma 3'])('«%s» es la voz', async (name) => {
+    const executor = await withTracks([name]);
+    expect((await executor.execute('advise_mix', { genre: 'trap' })).text).toContain(`voz = mixer 2 "${name}"`);
+  });
+
+  it('«Subida» no es el 808; «808s» y «Sub bass» sí', async () => {
+    let executor = await withTracks(['Subida']);
+    expect((await executor.execute('advise_mix', { genre: 'trap' })).text).not.toContain('808/sub = mixer 2');
+    for (const name of ['808s', 'Sub bass', 'Bajo']) {
+      executor = await withTracks([name]);
+      expect((await executor.execute('advise_mix', { genre: 'trap' })).text).toContain(`808/sub = mixer 2 "${name}"`);
+    }
+  });
+});

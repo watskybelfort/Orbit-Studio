@@ -49,7 +49,6 @@ import {
   spreadKeymapRanges,
   spreadKeymapVelocities,
   trackOfChannel,
-  trackEffects,
   type AutomationPoint,
 
   type Channel,
@@ -126,6 +125,7 @@ import {
   f,
 } from './args';
 import { ComposerTools, parseKeyRoot, parseScale, type ComposerHost } from './composer-tools';
+import { VOICE_NAME, findVoiceTrack } from './voice-over-beat';
 
 /** Guarda `data` con nombre sugerido y devuelve la ruta final. */
 export type SaveFileFn = (suggestedName: string, data: Uint8Array) => Promise<string>;
@@ -332,6 +332,13 @@ function validateParams(
   }
   return out;
 }
+
+/**
+ * Nombres de la pista del grave para `advise_mix`: palabra entera, no
+ * subcadena —«sub» a secas tomaba por 808 una pista «Subida»—, pero sí
+ * «808s», «Sub808», «Sub bass», «Bajo», «Bassline».
+ */
+const LOW_NAME = /(?:^|[^a-z0-9])(?:808s?|sub(?:s|bass|808)?|bajos?|bass(?:line)?)(?![a-z])/i;
 
 // ── Tope de notas de transform_notes ─────────────────────────────────────────
 
@@ -1677,20 +1684,6 @@ export class ToolExecutor {
     return undefined;
   }
 
-  /**
-   * La primera pista (no master) con un Autotune, en inserts o en la entrada: la
-   * voz aunque nadie la haya nombrado. La entrada cuenta porque es donde se pone
-   * para grabar con él (v3.20).
-   */
-  private autotuneTrack(): TrackSlots | undefined {
-    const p = this.project;
-    for (let i = 1; i < p.mixer.length; i++) {
-      const track = p.mixer[i];
-      if (track && trackEffects(track).some((e) => e.slot.kind === 'autotune')) return this.trackSlots(i);
-    }
-    return undefined;
-  }
-
   private async adviseMixTool(a: Record<string, unknown>): Promise<string> {
     const { analysis, what, version } = await this.renderForAnalysis();
     this.assertRenderCurrent(version);
@@ -1723,9 +1716,15 @@ export class ToolExecutor {
       return this.trackSlots(index);
     };
 
+    // La voz, con el MISMO detector que el botón «Voz por encima del beat»
+    // (`findVoiceTrack`: nombre de la pista, de su carril o de su canal —«Adlibs»,
+    // «Coros», «Toma 3»…—, un Autotune o un canal Vox); y, si no, por el canal
+    // que la alimenta a través de una carpeta con bus.
+    const voiceIndex = findVoiceTrack(this.project);
     const voice =
-      explicit('voiceTrack') ?? this.findRoleTrack(/voz|vocal|vox|voice|cantad/i, ['vox']) ?? this.autotuneTrack();
-    const low = explicit('lowTrack') ?? this.findRoleTrack(/808|sub|bajo|bass/i, ['sub808']);
+      explicit('voiceTrack') ??
+      (voiceIndex !== null ? this.trackSlots(voiceIndex) : this.findRoleTrack(VOICE_NAME, ['vox']));
+    const low = explicit('lowTrack') ?? this.findRoleTrack(LOW_NAME, ['sub808']);
     const beat = explicit('beatTrack') ?? this.findRoleTrack(/beat|instrumental|pista base/i, []);
 
     const ctx: MixContext = {
