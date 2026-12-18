@@ -3,15 +3,43 @@
    texto va en la fuente de la interfaz (--font-ui, heredada): nada de mono. */
 
 .composer-panel {
-  padding: 14px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  font-size: 12px;
+  overflow: hidden;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+/* Lo que se desplaza: género, estilo, ajustes y partes. */
+.cmp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  color: var(--text);
-  font-size: 12px;
-  overflow: auto;
-  height: 100%;
-  box-sizing: border-box;
+}
+
+/* El pie fijo (C-02): semilla, dónde, avisos y Componer siempre a la vista,
+   por baja que sea la ventana. */
+.cmp-footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* Lo que componer va a cambiar del proyecto, dicho antes de pulsar (C-08). */
+.cmp-notice {
+  margin: 0;
+  color: var(--warn-ink);
+  line-height: 1.45;
 }
 
 .cmp-block {
@@ -267,9 +295,4 @@
   margin: 0;
   color: var(--danger);
   line-height: 1.45;
-}
-
-.cmp-go {
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
 }
