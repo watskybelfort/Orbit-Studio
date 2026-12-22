@@ -289,12 +289,89 @@ describe('«Escucharme» pone el Autotune solo (de punta a punta)', () => {
 
   it('con una toma en curso se oye, pero el proyecto no cambia', async () => {
     const { mod, store, on, state, recorder } = await tuned();
-    await on(() => mod.startInputMonitor());
+    await on(() => mod.startInputMonitor('meter'));
     recorder.useRecorderStore.setState({ phase: 'recording' });
     const before = JSON.stringify(store.project);
     await mod.toggleInputMonitor();
     expect(state()).toMatchObject({ monitor: true, tuneSkip: 'recording' });
     expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('grabar sin «Escucharme» también afina: el Autotune está puesto cuando el grabador copia la cadena', async () => {
+    const { mod, store, on, voice, texts, state } = await tuned();
+    const before = store.history.length;
+    // Lo que hace `startRecording` con el micro cerrado.
+    await on(() => mod.startInputMonitor());
+    expect(voice()).toMatchObject({ chain: 'input' });
+    expect(state().monitor).toBe(false);
+    expect(store.history.length).toBe(before + 1);
+    expect(texts().some((t) => /Autotune puesto/.test(t))).toBe(true);
+    // Otra toma no pone un segundo.
+    mod.tuneForTake();
+    expect(store.history.length).toBe(before + 1);
+  });
+
+  it('grabar respeta lo que se decidió: preferencia apagada, quitado a mano, medir o calibrar no ponen nada', async () => {
+    const { mod, store, on, voice } = await tuned();
+    const prefs = await import('../src/monitor/auto-tune-prefs');
+    const { useLatencyCalibrationStore } = await import('../src/state/latency-calibration');
+    await on(() => mod.startInputMonitor('meter'));
+    expect(voice()).toBeNull();
+    useLatencyCalibrationStore.setState({ status: 'measuring' });
+    mod.tuneForTake();
+    expect(voice()).toBeNull();
+    useLatencyCalibrationStore.setState({ status: 'idle' });
+    prefs.setAutoTuneEnabled(false);
+    mod.tuneForTake();
+    expect(voice()).toBeNull();
+    prefs.setAutoTuneEnabled(true);
+    mod.tuneForTake();
+    expect(voice()).not.toBeNull();
+    store.undo();
+    mod.tuneForTake();
+    expect(voice()).toBeNull();
+  });
+
+  it('encender «Escucharme» a mitad de la primera toma: al parar suena por la «Voz» nueva, afinado', async () => {
+    const { mod, core, store, on, settle, voice, audible, state, recorder } = await tuned();
+    await on(() => mod.startInputMonitor('meter'));
+    recorder.useRecorderStore.setState({ phase: 'recording' });
+    await mod.toggleInputMonitor();
+    expect(audible()).toBe(true);
+    // La toma se guarda y estrena la entrada con el monitor de cuando empezó.
+    const route = { ...core.createInputRoute(0, undefined, 'Voz'), mixerTrack: 6, monitor: false };
+    store.dispatch({ type: 'addInputRoute', route });
+    recorder.useRecorderStore.setState({ phase: 'saving' });
+    recorder.useRecorderStore.setState({ phase: 'idle' });
+    await settle();
+    expect(state()).toMatchObject({ monitor: true, tuneSkip: null });
+    expect(audible()).toBe(true);
+    expect(voice()).toMatchObject({ chain: 'input', trackIndex: 6 });
+  });
+
+  it('si lo apagas antes de parar, la toma acaba sin tocar nada', async () => {
+    const { mod, store, on, settle, state, recorder } = await tuned();
+    await on(() => mod.startInputMonitor('meter'));
+    recorder.useRecorderStore.setState({ phase: 'recording' });
+    await mod.toggleInputMonitor();
+    mod.stopListening();
+    const before = JSON.stringify(store.project);
+    recorder.useRecorderStore.setState({ phase: 'idle' });
+    await settle();
+    expect(JSON.stringify(store.project)).toBe(before);
+    expect(state()).toMatchObject({ monitor: false, tuneSkip: null });
+  });
+
+  it('un Ctrl+Z que pasa por encima del Autotune no cuenta como quitarlo', async () => {
+    const { mod, store, on, voice } = await tuned();
+    await on();
+    store.dispatch({ type: 'setTempo', tempo: 97 });
+    store.undo();
+    store.undo();
+    expect(voice()).toBeNull();
+    mod.stopListening();
+    await mod.toggleInputMonitor();
+    expect(voice()).not.toBeNull();
   });
 
   it('abrir otro proyecto mientras te escuchas: la voz entra afinada en el nuevo, y no por la pista del anterior', async () => {

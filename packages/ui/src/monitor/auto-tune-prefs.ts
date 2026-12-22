@@ -2,7 +2,7 @@
  * Lo que se recuerda del Autotune que se pone solo. Es del EQUIPO y del
  * cantante, no del proyecto: por eso va en `localStorage` y no en el `.orbit`.
  *
- * - la preferencia «Ponerme Autotune al escucharme» (encendida de fábrica);
+ * - la preferencia «Ponerme Autotune al escucharme o grabar» (encendida de fábrica);
  * - el tipo de voz elegido en la vista Simple: una voz grave lo es en todos los
  *   temas, y volver a elegirlo cada vez es justo lo que hacía sonar raro;
  * - en qué pistas ya hubo un Autotune: si ahora no está, lo quitó el usuario, y
@@ -68,6 +68,11 @@ const seen = new Set<string>(parseSeen(read(SEEN_KEY)));
 
 export function hasSeenAutotune(key: string): boolean {
   return seen.has(key);
+}
+
+/** Quitarlo no fue una decisión (se deshizo de paso): puede volver a ponerse solo. */
+export function forgetAutotuneSeen(key: string): void {
+  if (seen.delete(key)) write(SEEN_KEY, JSON.stringify([...seen]));
 }
 
 export function markAutotuneSeen(key: string): void {

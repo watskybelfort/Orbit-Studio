@@ -22,7 +22,6 @@ import {
   autoTuneDecision,
   autoTuneMessage,
   autoTuneSkipText,
-  isFactoryRouteName,
   isVoiceRoute,
   seenKey,
   voiceAutotune,
@@ -130,9 +129,8 @@ describe('el Autotune se pone solo al escucharse', () => {
     const generic = createInputRoute(0, 1);
     store.dispatch({ type: 'addInputRoute', route: generic });
     const at = (i: number) => resolveInputRoutes(store.project)[i]!;
-    // El nombre que core da de fábrica es el que aquí se toma por «sin nombre».
-    expect(isFactoryRouteName(inputRouteLabel(0))).toBe(true);
-    expect(isFactoryRouteName(inputRouteLabel(0, 1))).toBe(true);
+    // Los nombres que core da de fábrica se toman por «sin nombre».
+    for (const name of [inputRouteLabel(0), inputRouteLabel(0, 1)]) expect(isVoiceRoute(store.project, { ...at(0), name })).toBe(true);
     expect(isVoiceRoute(store.project, at(0))).toBe(true);
     store.dispatch({ type: 'addInputRoute', route: createInputRoute(2, undefined, 'Voz') });
     expect(isVoiceRoute(store.project, at(1))).toBe(true);

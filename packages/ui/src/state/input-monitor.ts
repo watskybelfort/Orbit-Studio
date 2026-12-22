@@ -18,6 +18,7 @@
 import {
   MAX_INPUT_CHANNELS,
   MAX_INPUT_ROUTES,
+  armedInputRoutes,
   createInputRoute,
   inputRouteLabel,
   inputRoutesSignature,
@@ -32,6 +33,7 @@ import {
 import { outputDeviceSupported } from '@orbit/engine';
 import { create } from 'zustand';
 import { engine, ensureAudioReady, store } from './app';
+import { useLatencyCalibrationStore } from './latency-calibration';
 import { abortRecordingForLostDevice, useRecorderStore } from './recorder';
 import type { AutoTuneDecision, AutoTuneSkip } from '../monitor/auto-tune-model';
 import { anyRouteHeard, listenPlan, micErrorText, primaryRoute } from '../monitor/monitor-model';
@@ -264,6 +266,9 @@ const keySignature = (): string => JSON.stringify([store.project.key?.root, stor
 function watchProject(): void {
   watched = { projectId: store.project.id, key: keySignature() };
   if (unsubscribeProject) return;
+  useRecorderStore.subscribe((now, was) => {
+    if (now.phase === 'idle' && was.phase !== 'idle') followTakeEnd();
+  });
   unsubscribeProject = store.subscribe(() => {
     pushRoutes();
     followProject();
@@ -293,6 +298,32 @@ function followProject(): void {
   const trackIndex = monitorTrackIndex();
   voiceTuner?.note(trackIndex);
   if (before && before.key !== watched.key) voiceTuner?.keyChanged(trackIndex);
+}
+
+/** «Escucharme» se encendió con una toma en curso: falta terminar de ponerlo. */
+let pendingAfterTake = false;
+
+/**
+ * La toma acabó. Si «Escucharme» se encendió mientras corría, lo que entonces no
+ * se podía tocar se hace ahora: la primera toma estrena la entrada «Voz», que
+ * nace con el monitor que había al EMPEZAR (apagado), así que el panel decía «Te
+ * escuchas» y no salía nada; y el Autotune se quedó esperando a que parases.
+ */
+function followTakeEnd(): void {
+  const pending = pendingAfterTake;
+  pendingAfterTake = false;
+  if (useInputMonitorStore.getState().tuneSkip === 'recording') useInputMonitorStore.setState({ tuneSkip: null });
+  if (!pending) return;
+  // Fuera de este aviso: el grabador aún está cerrando la sesión.
+  queueMicrotask(() => {
+    if (!useInputMonitorStore.getState().monitor) return;
+    if (inputGuardReason() !== null) {
+      pendingAfterTake = true;
+      return;
+    }
+    hearWithAutotune();
+    push();
+  });
 }
 
 /** Manda al kernel el estado actual. */
@@ -526,8 +557,20 @@ export function stopInputMonitor(): void {
  * abrían DOS capturas del mismo aparato —los tracks de la primera no los
  * paraba nadie— y conectaban dos fuentes al kernel (nivel duplicado). La
  * segunda espera a la primera y recibe su mismo resultado.
+ *
+ * `purpose`: para qué se abre. El grabador lo abre para una TOMA, y entonces la
+ * voz queda con su Autotune antes de que él copie la cadena de entrada (ver
+ * `tuneForTake`); medir el nivel o escucharse no pasan por ahí.
  */
-export async function startInputMonitor(): Promise<boolean> {
+export async function startInputMonitor(purpose: 'take' | 'meter' = 'take'): Promise<boolean> {
+  const projectId = store.project.id;
+  const opened = await openShared();
+  // Si se abrió otro proyecto mientras viajaba el permiso, esa toma ya no existe.
+  if (opened && purpose === 'take' && store.project.id === projectId) tuneForTake();
+  return opened;
+}
+
+async function openShared(): Promise<boolean> {
   if (stream) return true;
   if (starting) return starting;
   const operation = openInputMonitor(++openRequest);
@@ -536,6 +579,29 @@ export async function startInputMonitor(): Promise<boolean> {
     return await operation;
   } finally {
     if (starting === operation) starting = null;
+  }
+}
+
+/**
+ * Grabar también es «poner el micro»: con la preferencia encendida, la voz se
+ * graba con su Autotune (y la cruda aparte) aunque no se haya pulsado
+ * «Escucharme». Mismas reglas y mismo aviso con «Deshacer» que al escucharse.
+ *
+ * Se llama ANTES de la toma y con el micro abierto: el grabador copia la cadena
+ * de entrada al empezar, y ponerla después no entraría en ella. No mira si te
+ * estás oyendo: con el monitor puesto ya se decidió al encenderlo.
+ */
+export function tuneForTake(): void {
+  if (!voiceTuner || !stream || useInputMonitorStore.getState().monitor) return;
+  // La calibración abre el micro para medir un pitido, no una voz.
+  if (inputGuardReason() !== null || useLatencyCalibrationStore.getState().status === 'measuring') return;
+  const route = armedInputRoutes(currentInputRoutes())[0]?.route ?? null;
+  if (!route) return;
+  try {
+    useInputMonitorStore.setState({ tuneSkip: voiceTuner.apply({ route, recording: false }).skip });
+  } catch (err) {
+    // Que no se pueda poner no puede costar la toma.
+    console.warn('[orbit] no se pudo poner el Autotune al grabar:', err);
   }
 }
 
@@ -616,7 +682,7 @@ async function turnMonitorOn(trackIndex?: number): Promise<boolean> {
   if (!useInputMonitorStore.getState().listening) {
     if (!starting) openedToHear = true;
     useInputMonitorStore.setState({ opening: true, error: null });
-    const opened = await startInputMonitor();
+    const opened = await startInputMonitor('meter');
     // Otra petición más nueva (otro clic, apagar, cambiar de micro) ya manda.
     if (intent !== monitorIntent) return useInputMonitorStore.getState().monitor;
     openedToHear = false;
@@ -632,6 +698,7 @@ async function turnMonitorOn(trackIndex?: number): Promise<boolean> {
 
   const turningOn = !useInputMonitorStore.getState().monitor;
   if (turningOn) claims++;
+  if (inputGuardReason() !== null) pendingAfterTake = true;
   useInputMonitorStore.setState({ monitor: true });
 
   hearWithAutotune({ asked, tune: turningOn });
@@ -710,7 +777,7 @@ export async function toggleInputListening(): Promise<boolean> {
     stopInputMonitor();
     return true;
   }
-  return startInputMonitor();
+  return startInputMonitor('meter');
 }
 
 export function setInputTrack(trackIndex: number): void {
@@ -774,7 +841,7 @@ export async function setInputDevice(deviceId: string): Promise<boolean> {
   if (!open && !hearing) return true;
   stopInputMonitor();
   if (hearing) await turnMonitorOn();
-  else await startInputMonitor();
+  else await startInputMonitor('meter');
   return true;
 }
 

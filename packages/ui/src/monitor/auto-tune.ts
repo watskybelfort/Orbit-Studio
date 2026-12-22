@@ -1,7 +1,7 @@
 /**
  * La parte con stores de «que el Autotune se ponga solo» (la decisión, pura y
  * probada, en `auto-tune-model.ts`). Se registra solo en `state/input-monitor.ts`
- * (`setVoiceTuner`), que lo llama al encender «Escucharme», venga de donde venga.
+ * (`setVoiceTuner`), que lo llama al encender «Escucharme» y al empezar a grabar.
  */
 
 import {
@@ -29,7 +29,7 @@ import {
   voiceAutotune,
   type AutoTuneDecision,
 } from './auto-tune-model';
-import { hasSeenAutotune, markAutotuneSeen, useAutoTunePrefs } from './auto-tune-prefs';
+import { forgetAutotuneSeen, hasSeenAutotune, markAutotuneSeen, useAutoTunePrefs } from './auto-tune-prefs';
 
 /**
  * Confianza mínima para guardar como tonalidad del tema la que dicen las notas.
@@ -44,7 +44,27 @@ function keyFromNotes(project: Project): ProjectKey | null {
   return projectKeyFromDetection(key.root, key.mode, 'midi', key.confidence);
 }
 
+/** El último que se puso solo: qué paso del historial fue y cómo se recordó. */
+let lastPut: { projectId: string; entryId: string; key: string } | null = null;
+
+/**
+ * Deshacer JUSTO el Autotune es quitarlo. Deshacer otra cosa y pasar por encima
+ * no: volver diez pasos atrás no es decir «aquí no lo quiero», y se quedaba
+ * marcado para siempre en esa pista. Se distinguen por el orden de lo
+ * rehacible: si se deshizo algo antes que él, no era él lo que se quería quitar.
+ */
+function forgetIfPassedOver(): void {
+  if (!lastPut || lastPut.projectId !== store.project.id) return;
+  const { entries, present } = store.historyView();
+  const undone = entries.slice(present).filter((e) => e.origin === 'local');
+  const at = undone.findIndex((e) => e.id === lastPut!.entryId);
+  if (at < 0 || at === undone.length - 1) return;
+  forgetAutotuneSeen(lastPut.key);
+  lastPut = null;
+}
+
 export function decideAutoTune(request: VoiceTuneRequest): AutoTuneDecision {
+  forgetIfPassedOver();
   const prefs = useAutoTunePrefs.getState();
   return autoTuneDecision(store.project, request.route, {
     enabled: request.explicit === true || prefs.enabled,
@@ -78,6 +98,10 @@ export function applyAutoTune(request: VoiceTuneRequest): AutoTuneDecision {
       : decision.command,
     { label: AUTO_TUNE_LABEL },
   );
+  const entry = store.history.at(-1);
+  lastPut = entry && decision.trackIndex !== null
+    ? { projectId: store.project.id, entryId: entry.id, key: seenKey(store.project, decision.trackIndex) }
+    : null;
   toastWithUndo(
     autoTuneMessage(findAutotunePreset(presetId)?.label ?? presetId, store.project.key, decision.detectedKey !== null),
     lastLocalUndo(store),
@@ -91,6 +115,7 @@ export function applyAutoTune(request: VoiceTuneRequest): AutoTuneDecision {
  * pusiera), se recuerda, para que quitarlo cuente como una decisión.
  */
 export function noteVoiceAutotune(trackIndex: number): void {
+  forgetIfPassedOver();
   if (voiceAutotune(store.project, trackIndex)) markAutotuneSeen(seenKey(store.project, trackIndex));
 }
 

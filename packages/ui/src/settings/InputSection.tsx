@@ -94,15 +94,15 @@ export function InputSection() {
           className={`set-toggle${autoTune ? ' on' : ''}`}
           role="switch"
           aria-checked={autoTune}
-          aria-label={tr('Ponerme Autotune al escucharme', 'Add Autotune when I monitor')}
+          aria-label={tr('Ponerme Autotune al escucharme o grabar', 'Add Autotune when I monitor or record')}
           onClick={() => setAutoTuneEnabled(!autoTune)}
         >
           <span className="set-toggle-knob" />
         </button>
         <span className="set-value">
           {autoTune
-            ? tr('Al escucharte, tu voz pasa sola por un Autotune en la tonalidad del tema', 'When you monitor, your voice goes through an Autotune in the song key')
-            : tr('Te escuchas tal cual; el Autotune lo pones tú', 'You hear yourself as is; you add the Autotune')}
+            ? tr('Al escucharte o grabar, tu voz pasa sola por un Autotune en la tonalidad del tema', 'When you monitor or record, your voice goes through an Autotune in the song key')
+            : tr('Te escuchas y te grabas tal cual; el Autotune lo pones tú', 'You hear and record yourself as is; you add the Autotune')}
         </span>
       </div>
 

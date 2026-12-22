@@ -27,6 +27,7 @@ import {
   refreshInputDevices,
   setInputDevice,
   startInputMonitor,
+  tuneForTake,
   stopInputMonitor,
   useInputGuardReason,
   useInputMonitorStore,
@@ -83,6 +84,9 @@ import './record-menu.css';
 export function toggleRecordFromUi(): void {
   const phase = useRecorderStore.getState().phase;
   if (phase === 'idle' && useUiStore.getState().playMode !== 'song') setPlayMode('song');
+  // Con el micro ya abierto (midiendo) el grabador no lo abre, y es al abrirlo
+  // cuando la voz queda con su Autotune.
+  if (phase === 'idle') tuneForTake();
   void toggleRecording();
 }
 
@@ -311,7 +315,7 @@ function VoicePrepPanel() {
       if (openedHere && st.listening && !st.monitor && useRecorderStore.getState().phase === 'idle') stopInputMonitor();
     };
     if (!useInputMonitorStore.getState().listening) {
-      void startInputMonitor().then((ok) => {
+      void startInputMonitor('meter').then((ok) => {
         openedHere = ok;
         // Cerrado el panel antes de que el permiso del micro volviera.
         if (!alive) closeIfOurs();
@@ -368,7 +372,7 @@ function VoicePrepPanel() {
           {status.text}
         </p>
         {status.level === 'closed' && (
-          <button className="set-reset" onClick={() => void startInputMonitor()}>
+          <button className="set-reset" onClick={() => void startInputMonitor('meter')}>
             {tr('Abrir el micro', 'Open the mic')}
           </button>
         )}

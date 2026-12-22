@@ -106,7 +106,7 @@ export function seenKey(project: Pick<Project, 'id' | 'mixer'>, trackIndex: numb
 }
 
 export interface AutoTuneOptions {
-  /** La preferencia «Ponerme Autotune al escucharme». */
+  /** La preferencia «Ponerme Autotune al escucharme o grabar». */
   enabled: boolean;
   /** Hay una toma en curso. */
   recording: boolean;
@@ -170,7 +170,7 @@ export function autoTuneDecision(
 }
 
 /** Etiqueta del paso de undo. */
-export const AUTO_TUNE_LABEL = tr('Escucharme con Autotune', 'Hear myself with Autotune');
+export const AUTO_TUNE_LABEL = tr('Autotune en la voz', 'Autotune on the voice');
 
 /** El aviso al ponerlo: qué, en qué tonalidad y qué pasa con la toma. */
 export function autoTuneMessage(styleLabel: string, key: ProjectKey | null | undefined, detected: boolean): string {
@@ -209,9 +209,4 @@ export function autoTuneSkipText(skip: AutoTuneSkip | null): string | null {
     default:
       return null;
   }
-}
-
-/** ¿Es un nombre de entrada que puso la app? (para los tests: que no se separe de core). */
-export function isFactoryRouteName(name: string): boolean {
-  return FACTORY_NAME.test(name.trim());
 }
