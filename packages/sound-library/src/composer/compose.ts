@@ -8,17 +8,14 @@
  * dembow?, ¿el 808 cae con el bombo?, ¿la melodía está en la escala?) sin
  * montar un proyecto, y que el MCP describa un plan antes de aplicarlo.
  *
- * Cómo piensa, parte a parte:
- * - **Batería**: cada carril se sortea UNA vez por beat a partir de las
- *   probabilidades del género (mezcladas con las del perfil si lo hay). Así el
- *   groove es el mismo en todo el tema y las secciones solo lo recortan o lo
- *   rellenan — como cuando uno programa un patrón y lo va abriendo.
- * - **Bajo**: sigue la raíz del acorde de cada compás y se apoya en el bombo
- *   (808 y sub) o en su propio patrón (contratiempo, rodando, tocado).
- * - **Acordes**: grados de la escala con conducción de voces (cada acorde se
- *   coloca en la inversión más cercana al anterior).
- * - **Melodía**: un motivo de uno o dos compases que se repite ajustándose al
- *   acorde y responde en el cuarto compás; nunca sale de la escala.
+ * Dos motores, según el género:
+ * - **Con oficio** (trap, reggaetón, neo perreo, boom bap y sus variantes): el
+ *   vocabulario está en `craft.ts` y cada parte tiene su módulo —`harmony.ts`,
+ *   `melody.ts`, `bassline.ts`, `drums.ts`—. Las partes se escuchan entre sí:
+ *   el bajo cae con el bombo que de verdad sale, y la melodía, el bajo y los
+ *   acordes leen la misma armonía (`plan.harmony`).
+ * - **De patrones** (techno y rave): el de siempre, aquí abajo. Su huella está
+ *   acordada; un test comprueba que salen nota por nota iguales.
  */
 
 import { SCALES, keyRootName, scaleLabel, tr } from '@orbit/core';
@@ -38,6 +35,11 @@ import {
   type StepProb,
 } from './genres';
 import { fitTempo, styleHint, type StyleHint, type StyleProfile } from './profile';
+import { bassForBars } from './bassline';
+import { craftOf, type GenreCraft } from './craft';
+import { drumsForSection, type DrumGroove, type DrumLaneId, type DrumSpec } from './drums';
+import { buildHarmony, chordAtBeat, degreePc, loopFits, voiceLead, type Harmony, type PlanChord } from './harmony';
+import { describePhrase, melodyForSection, writePhrase, type Phrase, type PhraseSpec } from './melody';
 import { createRng, hashString, type Rng } from './rng';
 import { factoryInstrument, factorySound } from './factory-index';
 import { DRUM_PITCH, kickTune } from './drum-pitch';
@@ -46,6 +48,18 @@ export const BEATS_PER_BAR = 4;
 /** Compases como mucho de un beat (tope de seguridad para MCP y UI). */
 export const MAX_COMPOSE_BARS = 128;
 const STEP = 0.25; // una semicorchea, en beats
+
+/**
+ * El carácter que se le pide al beat, para quien no quiere tocar escalas ni
+ * grados. Inclina lo que el género ya permite (escala, progresión, registro,
+ * densidad); no lo saca de él.
+ */
+export const COMPOSER_MOODS = ['auto', 'oscuro', 'emotivo', 'energico'] as const;
+export type ComposerMood = (typeof COMPOSER_MOODS)[number];
+
+export function isComposerMood(value: unknown): value is ComposerMood {
+  return typeof value === 'string' && (COMPOSER_MOODS as readonly string[]).includes(value);
+}
 
 export interface ComposeOptions {
   genre: ComposerGenre;
@@ -77,6 +91,8 @@ export interface ComposeOptions {
   complexity?: number;
   /** Grados de la escala por compás, para forzar una progresión concreta. */
   progression?: number[];
+  /** Carácter del beat (por defecto `auto`: lo que salga del género). */
+  mood?: ComposerMood;
 }
 
 export interface PlanNote {
@@ -133,6 +149,8 @@ export interface PlanPart {
   fx: FxChoice[];
   patterns: PlanPattern[];
   clips: PlanClip[];
+  /** Solo la melodía: su idea contada en una frase, para quien no lee partituras. */
+  idea?: string;
 }
 
 export interface PlanSection {
@@ -153,6 +171,14 @@ export interface BeatPlan {
   scaleName: string;
   /** Grados por compás del bucle armónico (se repite). */
   progression: number[];
+  /**
+   * Los acordes de verdad (préstamos, séptimas y el giro de medio compás),
+   * en los géneros con oficio. Un plan sin esto —techno, rave o uno viejo—
+   * se lee por `progression`.
+   */
+  harmony?: PlanChord[];
+  /** Carácter pedido (solo si no es `auto`). */
+  mood?: ComposerMood;
   /** Forma usada (índice de `planSections` o `'loop'`), para recomponer encima. */
   shape: number | 'loop';
   loopBars: number;
@@ -232,6 +258,7 @@ export function normalizeComposeOptions(opts: ComposeOptions): Required<Omit<Com
   if (opts.scale !== undefined && (typeof opts.scale !== 'string' || !Object.hasOwn(SCALES, opts.scale))) {
     throw new Error(`escala desconocida "${String(opts.scale)}" (${Object.keys(SCALES).join(', ')})`);
   }
+  if (opts.mood !== undefined && !isComposerMood(opts.mood)) throw new Error(`mood desconocido "${String(opts.mood)}" (${COMPOSER_MOODS.join(', ')})`);
   const loopBars = opts.loopBars ?? 8;
   if (!(Number.isInteger(loopBars) && loopBars >= 1 && loopBars <= 32)) throw new Error('loopBars debe ser un entero 1..32');
   const roles = opts.roles ?? COMPOSER_ROLES;
@@ -275,17 +302,11 @@ export function normalizeComposeOptions(opts: ComposeOptions): Required<Omit<Com
     soundVariation: unit(opts.soundVariation, 'soundVariation', 0.35),
     complexity: unit(opts.complexity, 'complexity', 0.5),
     progression: opts.progression,
+    mood: opts.mood ?? 'auto',
   };
 }
 
 // ── Armonía ───────────────────────────────────────────────────────────────────
-
-/** Semitono (0..11 relativo a la tónica) del grado `degree` de la escala. */
-function degreePc(scale: readonly number[], degree: number): number {
-  const n = scale.length;
-  const octave = Math.floor(degree / n);
-  return scale[((degree % n) + n) % n]! + 12 * octave;
-}
 
 /**
  * Acorde por terceras apiladas sobre la escala (funciona igual en pentatónicas
@@ -299,7 +320,7 @@ export function chordTones(scale: readonly number[], degree: number, seventh: bo
 }
 
 /** Coloca el acorde en la inversión más cercana a `center` (MIDI). */
-function voiceChord(pcs: number[], keyRoot: number, center: number, clusterPenalty = 0): number[] {
+function voiceChord(pcs: number[], keyRoot: number, center: number): number[] {
   let best: number[] = [];
   let bestScore = Infinity;
   for (let inv = 0; inv < pcs.length; inv++) {
@@ -314,9 +335,7 @@ function voiceChord(pcs: number[], keyRoot: number, center: number, clusterPenal
         prev = key;
       }
       const mid = (notes[0]! + notes[notes.length - 1]!) / 2;
-      let score = Math.abs(mid - center) + (notes[notes.length - 1]! - notes[0]!) * 0.05;
-      // Dos notas a un semitono (la 7.ª mayor pegada a la raíz) embarran el acorde en el grave.
-      if (clusterPenalty > 0) for (let i = 1; i < notes.length; i++) if (notes[i]! - notes[i - 1]! === 1) score += clusterPenalty;
+      const score = Math.abs(mid - center) + (notes[notes.length - 1]! - notes[0]!) * 0.05;
       if (score < bestScore) {
         bestScore = score;
         best = notes;
@@ -326,15 +345,10 @@ function voiceChord(pcs: number[], keyRoot: number, center: number, clusterPenal
   return best;
 }
 
-/**
- * Tecla de bajo para una nota de la escala: en `lo`..`lo + 11` (por defecto
- * 27..38, como el 808 de la plantilla; el trap duro lo baja a 26).
- */
-function bassKey(keyRoot: number, pc: number, lo = 27): number {
-  let key = 24 + ((((keyRoot + pc) % 12) + 12) % 12);
-  while (key < lo) key += 12;
-  while (key >= lo + 12) key -= 12;
-  return key;
+/** Tecla de bajo para una nota de la escala: en 27..38, como el 808 de la plantilla. */
+function bassKey(keyRoot: number, pc: number): number {
+  const key = 24 + ((((keyRoot + pc) % 12) + 12) % 12);
+  return key < 27 ? key + 12 : key;
 }
 
 /** Lleva una nota al rango por octavas (sin salirse de la escala, al contrario que recortar). */
@@ -358,8 +372,6 @@ function snapToScale(key: number, keyRoot: number, scale: readonly number[]): nu
 
 // ── Batería ───────────────────────────────────────────────────────────────────
 
-type DrumLaneId = 'kick' | 'snare' | 'hats' | 'perc';
-
 /** Mezcla las probabilidades del género con las del perfil, sin perder los anclajes. */
 function blendLane(genre: StepProb[], learned: number[] | null, influence: number): StepProb[] {
   if (!learned || influence <= 0) return genre;
@@ -379,12 +391,6 @@ function rollBar(lane: StepProb[], rng: Rng, densityBoost: number): number[] {
     const p = s.p >= 1 ? 1 : clamp(s.p * (0.6 + densityBoost * 0.8), 0, 1);
     return rng.chance(p) ? s.vel : 0;
   });
-}
-
-interface DrumGroove {
-  /** Compás base y relleno (último compás de cada frase de 4). */
-  main: number[];
-  fill: number[];
 }
 
 function drumGrooves(
@@ -465,7 +471,7 @@ function hatRoll(bar: number, beat: number, key: number, rng: Rng): PlanNote[] {
   return notes;
 }
 
-// ── Generación por sección ────────────────────────────────────────────────────
+// ── Motor de patrones (techno y rave) ────────────────────────────────────────────────────
 
 interface Ctx {
   preset: GenrePreset;
@@ -477,8 +483,6 @@ interface Ctx {
   complexity: number;
   motif: { start: number; duration: number; degree: number; velocity: number }[];
   motifBars: number;
-  bpm: number;
-  swing: number;
 }
 
 function chordAt(ctx: Ctx, absBar: number): number {
@@ -557,51 +561,6 @@ function drumPart(
         }
       }
     }
-    // Remate de caja al cerrar cada frase de 4 en verso y hook (urbanos): sin
-    // él la caja era idéntica 16 compases seguidos.
-    if (lane === 'snare' && preset.drums.snareFills && (kind === 'verse' || kind === 'hook') && phraseEnd) {
-      const at = (i: number) => b * BEATS_PER_BAR + i * STEP;
-      const fill = rng.pick([[13, 15], [14, 15], [11, 14, 15], [13, 14, 15]]);
-      for (const [j, i] of fill.entries()) {
-        if (notes.some((n) => Math.abs(n.start - at(i)) < 1e-6 && n.key === key)) continue;
-        notes.push({ start: at(i), duration: STEP * 0.8, key, velocity: round3(0.45 + 0.4 * (j / Math.max(1, fill.length - 1))) });
-      }
-    }
-    // Redoble de timbales (reggaetón de los 2000): cierra la frase de 8, el
-    // hook y, más largo, el compás que entra al hook (donde el bombo se corta).
-    const tim = preset.drums.timbales;
-    if (lane === 'perc' && tim && (kind === 'verse' || kind === 'hook')) {
-      const preHook = kind === 'verse' && last;
-      if (preHook || b % 8 === 7 || (kind === 'hook' && last)) {
-        const from = preHook ? 8 : 12;
-        const barStart = b * BEATS_PER_BAR;
-        for (let i = notes.length - 1; i >= 0; i--) if (notes[i]!.start >= barStart + from * STEP) notes.splice(i, 1);
-        const roll: [number, 'h' | 'l'][] = preHook
-          ? rng.pick([
-              [[8, 'h'], [10, 'h'], [11, 'h'], [12, 'l'], [13, 'l'], [14, 'h'], [15, 'l']],
-              [[8, 'h'], [9, 'h'], [10, 'l'], [11, 'l'], [12, 'h'], [13, 'h'], [14, 'l'], [15, 'l']],
-            ] as [number, 'h' | 'l'][][])
-          : rng.pick([
-              [[12, 'h'], [13, 'h'], [14, 'l'], [15, 'l']],
-              [[12, 'h'], [14, 'h'], [15, 'l']],
-              [[13, 'h'], [14, 'l'], [15, 'l']],
-            ] as [number, 'h' | 'l'][][]);
-        roll.forEach(([i, which], j) => {
-          notes.push({
-            start: barStart + i * STEP,
-            duration: STEP * 0.9,
-            key: which === 'h' ? tim.hi : tim.lo,
-            velocity: round3(0.55 + 0.4 * (j / Math.max(1, roll.length - 1))),
-          });
-        });
-      }
-    }
-    // Palmas doblando la caja en el drop.
-    if (lane === 'snare' && isFull(kind) && preset.drums.clapLayer !== undefined) {
-      steps.forEach((v, i) => {
-        if (v >= 0.8) notes.push({ start: b * BEATS_PER_BAR + i * STEP, duration: STEP * 0.9, key: preset.drums.clapLayer!, velocity: round3(v * 0.8) });
-      });
-    }
     // Redoble de caja al cerrar la subida (anuncia el drop).
     if (lane === 'snare' && density.roll && last) {
       for (let i = notes.length - 1; i >= 0; i--) if (notes[i]!.start >= b * BEATS_PER_BAR) notes.splice(i, 1);
@@ -611,8 +570,6 @@ function drumPart(
       }
     }
   }
-  const feel = preset.drums.feelMs?.[lane];
-  if (feel) applyFeel(notes, feel, ctx.bpm, ctx.swing);
   return notes.sort((a, b) => a.start - b.start || a.key - b.key);
 }
 
@@ -628,9 +585,9 @@ function withOctaveBelow(notes: PlanNote[]): PlanNote[] {
   return [...notes, ...doubled].sort((a, b) => a.start - b.start || a.key - b.key);
 }
 
-/** Las opciones de sonido de una parte; la melodía (con `tune`) no repite el timbre de los acordes. */
+/** Las opciones de sonido de una parte; la melodía no repite el timbre de los acordes. */
 function timbreChoices(choices: SoundChoice[], role: ComposerRole, preset: GenrePreset, chordsTimbre: string | undefined): SoundChoice[] {
-  if (role !== 'melody' || !preset.melody.tune || !chordsTimbre) return choices;
+  if (role !== 'melody' || !chordsTimbre) return choices;
   const other = choices.filter((c) => {
     const id = c.preset ?? (c.instrument ? factoryInstrument(c.instrument)?.[0]?.id : undefined);
     return id !== chordsTimbre;
@@ -658,80 +615,18 @@ function applyFeel(notes: PlanNote[], ms: number, bpm: number, swing: number): v
 }
 
 function bassPart(ctx: Ctx, kind: SectionKind, bars: number, sectionStartBar: number): PlanNote[] {
-  const notes = bassNotes(ctx, kind, bars, sectionStartBar);
-  if (kind !== 'verse') return notes;
-  // El corte antes del hook, igual que el bombo: nada de bajo en la segunda
-  // mitad del último compás del verso, y lo que venía sonando se apaga ahí.
-  const cut = (bars - 1) * BEATS_PER_BAR + 2;
-  return notes
-    .filter((n) => n.start < cut)
-    .map((n) => (n.start + n.duration > cut ? { ...n, duration: round3(cut - n.start) } : n));
-}
-
-function bassNotes(ctx: Ctx, kind: SectionKind, bars: number, sectionStartBar: number): PlanNote[] {
-  const base = densityOf(kind);
-  // La intro de un género con `inIntro` lleva el bajo (entero, o su fracción final si es un número).
-  const inIntro = ctx.preset.bass.inIntro;
-  const introBass = inIntro === true ? 1 : typeof inIntro === 'number' ? clamp(inIntro, 0, 1) : 0;
-  const density = kind === 'intro' && introBass > 0 ? { ...base, bass: introBass } : base;
+  const density = densityOf(kind);
   if (density.bass <= 0) return [];
   const { preset, keyRoot, scale } = ctx;
   const rng = ctx.rng.fork(`bass-${kind}-${bars}-${sectionStartBar}`);
   const style = preset.bass.style;
   const notes: PlanNote[] = [];
   const activeBars = density.bass < 1 ? Math.max(1, Math.round(bars * density.bass)) : bars;
-  // En la intro con `inIntro` fraccionario el bajo ocupa los ÚLTIMOS compases: entra y empuja al hook.
-  const firstBar = kind === 'intro' && introBass > 0 && introBass < 1 ? bars - activeBars : 0;
-  for (let b = firstBar; b < firstBar + activeBars; b++) {
+  for (let b = 0; b < activeBars; b++) {
     const degree = chordAt(ctx, sectionStartBar + b);
-    const root = bassKey(keyRoot, degreePc(scale, degree), preset.bass.lowKey);
-    const fifth = bassKey(keyRoot, degreePc(scale, degree + 4), preset.bass.lowKey);
+    const root = bassKey(keyRoot, degreePc(scale, degree));
     const barStart = b * BEATS_PER_BAR;
-    const kicks = (b % 4 === 3 && isFull(kind) ? ctx.grooves.kick.fill : ctx.grooves.kick.main)
-      .map((v, i) => (v > 0 ? i : -1))
-      .filter((i) => i >= 0);
-
-    if (style === '808' || style === 'sub') {
-      const hits = preset.bass.hits ?? (kicks.length > 0 ? kicks : [0]);
-      hits.forEach((step, idx) => {
-        const next = hits[idx + 1] ?? 16;
-        const len = (next - step) * STEP;
-        let key = root;
-        let slide = false;
-        // El glide va donde lo pone un productor: cerrando la frase (último
-        // compás de cada 4, segunda mitad) y casi siempre hacia la quinta. Un
-        // slide en cada nota pierde el impacto (Output, Attack): por eso aquí
-        // ya no se sortea en cualquier golpe.
-        const phraseTail = (sectionStartBar + b) % 4 === 3 && step >= 8;
-        if (idx > 0 && phraseTail && rng.chance(Math.min(1, preset.bass.glide * (1.2 + ctx.complexity)))) {
-          key = rng.chance(0.7) ? fifth : root + 12;
-          slide = style === '808';
-        }
-        notes.push({
-          start: barStart + step * STEP,
-          duration: round3(style === 'sub' ? Math.min(len * 0.85, preset.bass.maxLen ?? 0.75) : Math.max(STEP, len * 0.96)),
-          key,
-          velocity: round3(idx === 0 ? 0.95 : rng.range(0.78, 0.9)),
-          ...(slide ? { slide: true } : null),
-        });
-      });
-    } else if (style === 'walk') {
-      const hits = [...new Set([...kicks, 14])].sort((a, z) => a - z);
-      hits.forEach((step, idx) => {
-        const next = hits[idx + 1] ?? 16;
-        const isPickup = step === 14 && !kicks.includes(14);
-        const nextRoot = bassKey(keyRoot, degreePc(scale, chordAt(ctx, sectionStartBar + b + 1)), preset.bass.lowKey);
-        const raw = isPickup ? snapToScale(nextRoot + (rng.chance(0.5) ? -1 : 2), keyRoot, scale) : idx === 0 ? root : rng.pick([root, fifth, root + 12]);
-        // La nota de paso puede caer un semitono por debajo del grave del bajo: se dobla arriba.
-        const key = foldOctave(raw, 27, 51);
-        notes.push({
-          start: barStart + step * STEP,
-          duration: round3(Math.min((next - step) * STEP * 0.8, 1)),
-          key,
-          velocity: round3(rng.range(0.7, 0.9)),
-        });
-      });
-    } else if (style === 'offbeat') {
+    if (style === 'offbeat') {
       for (const step of [2, 6, 10, 14]) {
         notes.push({
           start: barStart + step * STEP,
@@ -761,37 +656,22 @@ function chordPart(ctx: Ctx, kind: SectionKind, bars: number, sectionStartBar: n
   if (density.melody <= 0) return [];
   const { preset, keyRoot, scale } = ctx;
   const rng = ctx.rng.fork(`chords-${kind}-${bars}-${sectionStartBar}`);
-  const center = preset.chords.center ?? 12 * preset.chords.octave + 7; // ~G de esa octava (C5 = 60)
+  const center = 12 * preset.chords.octave + 7; // ~G de esa octava (C5 = 60)
   const notes: PlanNote[] = [];
   let prevCenter = center;
   const sevenths = rng.chance(preset.chords.sevenths);
   for (let b = 0; b < bars; b++) {
     const degree = chordAt(ctx, sectionStartBar + b);
     const pcs = chordTones(scale, degree, sevenths);
-    const voiced = voiceChord(pcs, keyRoot, (prevCenter * 2 + center) / 3, preset.chords.openVoicing ? 6 : 0);
+    const voiced = voiceChord(pcs, keyRoot, (prevCenter * 2 + center) / 3);
     prevCenter = (voiced[0]! + voiced[voiced.length - 1]!) / 2;
     const barStart = b * BEATS_PER_BAR;
     const hits: { at: number; len: number; vel: number }[] = [];
-    switch (preset.chords.style) {
-      case 'pad':
-        hits.push({ at: 0, len: BEATS_PER_BAR * 0.98, vel: 0.7 });
-        break;
-      case 'stabs': {
-        const offs = [0.5, 1.5, 2.5, 3.5].filter((_, i) => i === 0 || rng.chance(0.55 + ctx.complexity * 0.3));
-        for (const at of offs) hits.push({ at, len: 0.3, vel: 0.72 });
-        break;
-      }
-      case 'perreo':
-        // En el verso, con `sparseVerse`, el rasgueo deja huecos para la voz.
-        for (const at of kind === 'verse' && preset.chords.sparseVerse ? [0, 1.5, 2, 3.5] : [0, 0.75, 1.5, 2, 2.75, 3.5]) {
-          hits.push({ at, len: 0.4, vel: at % 2 === 0 ? 0.78 : 0.66 });
-        }
-        break;
-      case 'chops':
-        hits.push({ at: 0, len: 1.4, vel: 0.74 });
-        if (rng.chance(0.7)) hits.push({ at: 1.75, len: 0.5, vel: 0.6 });
-        hits.push({ at: 2.5, len: 1.4, vel: 0.68 });
-        break;
+    if (preset.chords.style === 'pad') {
+      hits.push({ at: 0, len: BEATS_PER_BAR * 0.98, vel: 0.7 });
+    } else {
+      const offs = [0.5, 1.5, 2.5, 3.5].filter((_, i) => i === 0 || rng.chance(0.55 + ctx.complexity * 0.3));
+      for (const at of offs) hits.push({ at, len: 0.3, vel: 0.72 });
     }
     // En la intro y el puente los acordes van más suaves.
     const soft = kind === 'intro' || kind === 'break' ? 0.82 : 1;
@@ -809,53 +689,14 @@ function chordPart(ctx: Ctx, kind: SectionKind, bars: number, sectionStartBar: n
   return notes;
 }
 
-/** El motivo: ritmo y grados relativos al acorde, compuesto una vez por beat. */
-function buildMotif(preset: GenrePreset, rng: Rng, complexity: number): { notes: Ctx['motif']; bars: number } {
-  const style = preset.melody.style;
-  const bars = style === 'hook' ? 2 : style === 'riff' ? 1 : rng.pick([1, 2]);
+/** El riff: ritmo y grados relativos al acorde, compuesto una vez por beat. Dos o tres alturas, en semicorcheas sueltas: hipnótico. */
+function buildRiff(preset: GenrePreset, rng: Rng, complexity: number): { notes: Ctx['motif']; bars: number } {
   const perBar = clamp(Math.round(preset.melody.density * (0.6 + complexity * 0.8)), 2, 12);
-  const notes: Ctx['motif'] = [];
-  for (let b = 0; b < bars; b++) {
-    if (style === 'arp') {
-      const step = perBar > 6 ? 0.25 : 0.5;
-      const shape = rng.pick([[0, 2, 4, 2], [0, 2, 4, 7], [4, 2, 0, 2], [0, 4, 2, 4]]);
-      for (let i = 0; i * step < BEATS_PER_BAR; i++) {
-        notes.push({ start: b * BEATS_PER_BAR + i * step, duration: step * 0.9, degree: shape[i % shape.length]!, velocity: i % 4 === 0 ? 0.85 : 0.68 });
-      }
-      continue;
-    }
-    if (style === 'riff') {
-      // Dos o tres alturas, en semicorcheas sueltas: hipnótico.
-      const pool = rng.pick([[0, 0, 7], [0, 1, 0], [0, 7, 6], [0, 2, 4]]);
-      const slots = Array.from({ length: 16 }, (_, i) => i).filter((i) => rng.chance((perBar / 16) * (i % 2 === 0 ? 1.3 : 0.7)));
-      if (!slots.includes(0)) slots.unshift(0);
-      for (const s of slots) {
-        notes.push({ start: b * BEATS_PER_BAR + s * STEP, duration: STEP * rng.pick([0.9, 1.8]), degree: rng.pick(pool), velocity: s % 4 === 0 ? 0.84 : 0.7 });
-      }
-      continue;
-    }
-    // motif / hook: posiciones en corcheas (hook: con huecos para la voz).
-    const grid = style === 'hook' ? 0.5 : rng.chance(0.5) ? 0.5 : 0.25;
-    const slotsInBar = BEATS_PER_BAR / grid;
-    const chosen = new Set<number>([0]);
-    while (chosen.size < Math.min(perBar, slotsInBar)) chosen.add(rng.int(0, slotsInBar - 1));
-    const sorted = [...chosen].sort((a, z) => a - z);
-    let degree = rng.pick([0, 2, 4]);
-    sorted.forEach((slot, i) => {
-      const next = sorted[i + 1] ?? slotsInBar;
-      const gap = (next - slot) * grid;
-      // Paso a paso por la escala, con algún salto; los tiempos fuertes tiran al acorde.
-      const strong = (slot * grid) % 2 === 0;
-      degree = strong ? rng.pick([0, 2, 4, degree]) : clamp(degree + rng.weighted([-2, -1, 1, 2, 3], [1, 3, 3, 1, 0.5]), -3, 9);
-      notes.push({
-        start: b * BEATS_PER_BAR + slot * grid,
-        duration: round3(Math.max(grid * 0.8, Math.min(gap * (style === 'hook' ? 0.95 : 0.7), 2))),
-        degree,
-        velocity: round3(strong ? rng.range(0.78, 0.9) : rng.range(0.62, 0.78)),
-      });
-    });
-  }
-  return { notes, bars };
+  const pool = rng.pick([[0, 0, 7], [0, 1, 0], [0, 7, 6], [0, 2, 4]]);
+  const slots = Array.from({ length: 16 }, (_, i) => i).filter((i) => rng.chance((perBar / 16) * (i % 2 === 0 ? 1.3 : 0.7)));
+  if (!slots.includes(0)) slots.unshift(0);
+  const notes = slots.map((s) => ({ start: s * STEP, duration: STEP * rng.pick([0.9, 1.8]), degree: rng.pick(pool), velocity: s % 4 === 0 ? 0.84 : 0.7 }));
+  return { notes, bars: 1 };
 }
 
 function melodyPart(ctx: Ctx, kind: SectionKind, bars: number, sectionStartBar: number): PlanNote[] {
@@ -878,20 +719,12 @@ function melodyPart(ctx: Ctx, kind: SectionKind, bars: number, sectionStartBar: 
       if (answer) deg += rng.pick([-1, 1, 2]);
       const isLast = answer && m === ctx.motif[ctx.motif.length - 1];
       if (isLast) deg = Math.round(deg / scale.length) * scale.length;
-      let key = snapToScale(keyRoot + base + degreePc(scale, deg), keyRoot, scale);
-      const tune = preset.melody.tune;
-      if (tune) {
-        // Un semitono por encima de una nota del acorde (b9: G sobre el F# de un
-        // Re, C sobre el B de un Mi menor) choca: se baja a esa nota del acorde.
-        const tones = chordTones(scale, chordDeg, false).map((pc) => (keyRoot + pc) % 12);
-        if (tones.some((pc) => (((key - pc) % 12) + 12) % 12 === 1)) key -= 1;
-      }
+      const key = snapToScale(keyRoot + base + degreePc(scale, deg), keyRoot, scale);
       notes.push({
         start: b * BEATS_PER_BAR + m.start,
         duration: m.duration,
-        key: foldOctave(key, preset.melody.range?.[0] ?? 48, preset.melody.range?.[1] ?? 96),
-        // Con `tune`, la fuerza respira (±10 %): dos velocidades fijas suenan a máquina.
-        velocity: round3(clamp(m.velocity * (kind === 'intro' ? 0.85 : 1) * (tune ? rng.range(0.88, 1.08) : 1), 0.1, 1)),
+        key: foldOctave(key, 48, 96),
+        velocity: round3(clamp(m.velocity * (kind === 'intro' ? 0.85 : 1), 0.1, 1)),
       });
     }
   }
@@ -933,6 +766,204 @@ function fxPart(kind: SectionKind, bars: number, keyRoot: number): PlanNote[] {
   }
   if (kind === 'intro') return [{ start: 0, duration: Math.min(bars, 2) * BEATS_PER_BAR, key, velocity: 0.6 }];
   return [];
+}
+
+// ── Qué patrón toca cada sección ─────────────────────────────────────────────
+
+/**
+ * Los dos drops (o las dos subidas) comparten patrón si miden lo mismo, como
+ * en un arreglo hecho a mano. Cada verso se compone aparte (otros redobles,
+ * otros remates): copiar el primero en el segundo sonaba a bucle. Los hooks sí
+ * se repiten iguales, salvo el último de una forma de rap: la melodía se dobla
+ * una octava abajo (más cuerpo), para que el cierre no sea copia del resto.
+ */
+function patternOf(s: Section, role: ComposerRole, sections: readonly Section[]): { pid: string; at: number } {
+  if (s.kind === 'verse') return { pid: `${s.kind}-${s.bars}-${s.startBar}`, at: s.startBar };
+  const final = role === 'melody' && s.kind === 'hook' && s === lastHookOf(sections);
+  return { pid: final ? `${s.kind}-${s.bars}-final` : `${s.kind}-${s.bars}`, at: 0 };
+}
+
+/** Quien escribe las notas de cada parte en cada sección. */
+interface Score {
+  write(role: Exclude<ComposerRole, 'fx'>, s: Section, at: number, pid: string): PlanNote[];
+  idea?: string;
+}
+
+/** El corte antes del hook, igual que el bombo: el bajo se calla en la segunda mitad del último compás del verso. */
+function cutBeforeHook(notes: PlanNote[], bars: number): PlanNote[] {
+  const cut = (bars - 1) * BEATS_PER_BAR + 2;
+  return notes.filter((n) => n.start < cut).map((n) => (n.start + n.duration > cut ? { ...n, duration: round3(cut - n.start) } : n));
+}
+
+/** El motor de patrones: techno y rave. */
+function patternScore(ctx: Ctx): Score {
+  return {
+    write: (role, s, at, pid) => {
+      if (role === 'bass') {
+        const notes = bassPart(ctx, s.kind, s.bars, at);
+        return s.kind === 'verse' ? cutBeforeHook(notes, s.bars) : notes;
+      }
+      if (role === 'chords') return chordPart(ctx, s.kind, s.bars, at);
+      if (role !== 'melody') return drumPart(ctx, role, s.kind, s.bars, at);
+      const notes = melodyPart(ctx, s.kind, s.bars, at);
+      return pid.endsWith('-final') ? withOctaveBelow(notes) : notes;
+    },
+  };
+}
+
+interface CraftCtx {
+  preset: GenrePreset;
+  craft: GenreCraft;
+  rng: Rng;
+  keyRoot: number;
+  scale: readonly number[];
+  harmony: Harmony;
+  grooves: Record<DrumLaneId, DrumGroove>;
+  complexity: number;
+  register: number;
+  bpm: number;
+  swing: number;
+  sections: readonly Section[];
+}
+
+/** Un bucle del género que suene entero en la escala que salió, inclinado por el carácter. */
+function pickLoop(preset: GenrePreset, scale: readonly number[], mood: ComposerMood, rng: Rng): number[] {
+  const fits = preset.progressions.filter((p) => loopFits(scale, p));
+  const loops = fits.length > 0 ? fits : preset.progressions;
+  return rng.weighted(loops, loops.map((l) => moodLoopWeight(mood, l)));
+}
+
+/** El motor con oficio: las partes se escriben escuchándose. */
+function craftScore(ctx: CraftCtx, given: Given | null): Score {
+  const { preset, craft, rng, keyRoot, scale, harmony, grooves, complexity } = ctx;
+  const drums: DrumSpec = { preset, craft, grooves, complexity, beat: rng.fork('frases-bateria') };
+  const lanePattern = (lane: DrumLaneId, s: Section, pid: string): PlanNote[] => {
+    const next = ctx.sections[ctx.sections.indexOf(s) + 1];
+    return drumsForSection(drums, lane, s.kind, s.bars, rng.fork(`${lane}-${pid}`), next !== undefined && isFull(next.kind));
+  };
+  // El bombo que de verdad suena: el del plan si ya estaba escrito.
+  const kickPart = given?.parts.find((p) => p.role === 'kick');
+  const kicksOf = (s: Section, pid: string): ((bar: number) => number[]) => {
+    const notes = kickPart ? (kickPart.patterns.find((p) => p.id === pid)?.notes ?? []) : lanePattern('kick', s, pid);
+    return (bar) => {
+      const steps = notes.map((n) => Math.round(n.start / STEP)).filter((i) => Math.floor(i / 16) === bar).map((i) => i % 16);
+      // Sin bombo en la sección (la intro), la línea es la del groove.
+      const own = steps.length > 0 ? steps : grooves.kick.main.flatMap((v, i) => (v > 0 ? [i] : []));
+      return [...new Set(own)].sort((a, b) => a - b);
+    };
+  };
+
+  const [lo, hi] = preset.melody.range ?? [60, 81];
+  const spec: PhraseSpec = { harmony, scale, keyRoot, range: [lo, hi], craft: craft.melody, complexity, register: ctx.register };
+  // Sin sonidos de melodía (trap sin melodía) no hay frase que escribir.
+  const phrase: Phrase | null = preset.sounds.melody.length > 0 ? writePhrase(spec, rng.fork('frase')) : null;
+
+  const bass = (s: Section, pid: string): PlanNote[] => {
+    // La intro de un género con `inIntro` lleva el bajo (entero, o su fracción final si es un número).
+    const { inIntro } = preset.bass;
+    const intro = s.kind === 'intro' ? (inIntro === true ? 1 : typeof inIntro === 'number' ? clamp(inIntro, 0, 1) : 0) : null;
+    const level = intro ?? densityOf(s.kind).bass;
+    if (level <= 0) return [];
+    const active = level < 1 ? Math.max(1, Math.round(s.bars * level)) : s.bars;
+    // En la intro el bajo ocupa los ÚLTIMOS compases: entra y empuja al hook.
+    const first = intro !== null ? s.bars - active : 0;
+    const notes = bassForBars({ preset, craft, harmony, scale, keyRoot, line: rng.fork('linea-bajo'), complexity, kicks: kicksOf(s, pid) }, first, active);
+    return s.kind === 'verse' ? cutBeforeHook(notes, s.bars) : notes;
+  };
+
+  const comping = rng.fork('acompanamiento');
+  // Los tres compases de un acompañamiento con la vuelta de otro.
+  const main: [string, string] = [comping.pick(craft.comps)[0], comping.pick(craft.comps)[1]];
+  const verses = [...craft.verseComps];
+  const firstVerse = comping.int(0, verses.length - 1);
+  const voicings = voicedLoop(harmony, keyRoot, preset.chords.center ?? 60);
+  const chords = (s: Section, at: number, pid: string): PlanNote[] => {
+    if (densityOf(s.kind).melody <= 0) return [];
+    const verseIndex = s.kind === 'verse' ? ctx.sections.filter((x) => x.kind === 'verse' && x.startBar < at).length : 0;
+    const comp =
+      s.kind === 'verse' ? verses[(firstVerse + verseIndex) % verses.length]!
+        : s.kind === 'intro' || s.kind === 'outro' ? verses[firstVerse]!
+          : s.kind === 'break' ? (['X---------------', 'X-------X-------'] as [string, string])
+            : main;
+    return compChords(harmony, voicings, comp, s, rng.fork(`acordes-${pid}`));
+  };
+
+  const melody = (s: Section, pid: string): PlanNote[] => {
+    if (!phrase) return [];
+    const notes = melodyForSection(phrase, spec, s.kind, s.bars, rng.fork(`melodia-${pid}`))
+      .map((n) => ({ start: round3(n.at * STEP), duration: round3(n.len * STEP), key: n.key, velocity: round3(n.velocity) }));
+    return pid.endsWith('-final') ? withOctaveBelow(notes) : notes;
+  };
+
+  return {
+    ...(phrase ? { idea: describePhrase(phrase, craft.melody.kind) } : null),
+    write: (role, s, at, pid) => {
+      if (role === 'bass') return bass(s, pid);
+      if (role === 'chords') return chords(s, at, pid);
+      if (role === 'melody') return melody(s, pid);
+      const notes = lanePattern(role, s, pid);
+      const feel = preset.drums.feelMs?.[role];
+      if (feel) applyFeel(notes, feel, ctx.bpm, ctx.swing);
+      return notes.sort((a, b) => a.start - b.start || a.key - b.key);
+    },
+  };
+}
+
+/** La armonía de un plan, venga de donde venga (sin `harmony`, un acorde por compás según `progression`). */
+export function planHarmony(plan: Pick<BeatPlan, 'harmony' | 'progression' | 'scaleName'>): Harmony {
+  const scale = SCALES[plan.scaleName]!;
+  return {
+    bars: plan.progression.length,
+    chords: plan.harmony ?? plan.progression.map((degree, bar) => ({ bar, beat: 0, degree, tones: chordTones(scale, degree, false) })),
+  };
+}
+
+/** Los voicings del bucle, cada uno conducido desde el anterior (y el primero, desde el último: el bucle también enlaza). */
+function voicedLoop(harmony: Harmony, keyRoot: number, center: number): Map<PlanChord, number[]> {
+  const out = new Map<PlanChord, number[]>();
+  let prev: number[] | null = null;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const c of harmony.chords) {
+      prev = voiceLead(prev, c.tones, keyRoot, center);
+      out.set(c, prev);
+    }
+  }
+  return out;
+}
+
+/** Toca los acordes con un acompañamiento de `craft.ts` (ver ahí la notación). */
+function compChords(harmony: Harmony, voicings: Map<PlanChord, number[]>, comp: readonly [string, string], s: Section, rng: Rng): PlanNote[] {
+  const notes: PlanNote[] = [];
+  const soft = s.kind === 'intro' || s.kind === 'break' || s.kind === 'outro' ? 0.82 : s.kind === 'verse' ? 0.92 : 1;
+  for (let b = 0; b < s.bars; b++) {
+    let cell = [...(b % 4 === 3 ? comp[1] : comp[0])];
+    // Donde el acorde cambia a mitad de compás hay que tocarlo, aunque el patrón lo mantuviera.
+    if (chordAtBeat(harmony, b * 4 + 2) !== chordAtBeat(harmony, b * 4) && (cell[8] === '-' || cell[8] === '.')) {
+      cell[8] = 'X';
+      if (cell[9] === '.') cell[9] = '-';
+    }
+    // La última nota de la sección no se adelanta a un acorde que ya no es suyo.
+    if (b === s.bars - 1) cell = cell.map((c) => (c === 'P' ? 'X' : c));
+    cell.forEach((c, i) => {
+      if (c === '.' || c === '-') return;
+      let len = 1;
+      while (cell[i + len] === '-') len++;
+      const chord = chordAtBeat(harmony, c === 'P' ? (b + 1) * 4 : b * 4 + i * STEP);
+      const v = voicings.get(chord)!;
+      const keys = c === 'a' ? v.slice(-2) : c === 'b' ? v.slice(0, 1) : v;
+      const accent = i === 0 ? 0.77 : i % 4 === 0 ? 0.73 : 0.69;
+      const touch = rng.range(0.95, 1.03);
+      for (const key of keys) {
+        notes.push({
+          start: b * BEATS_PER_BAR + i * STEP,
+          duration: round3(Math.max(0.3, len * STEP * 0.96)),
+          key,
+          velocity: round3(clamp(accent * (c === 'a' ? 0.88 : 1) * soft * touch, 0.1, 1)),
+        });
+      }
+    });
+  }
+  return notes;
 }
 
 // ── Sonidos ───────────────────────────────────────────────────────────────────
@@ -1035,10 +1066,36 @@ function sectionsFor(shape: number | 'loop', loopBars: number): Section[] {
   return planSections(shape);
 }
 
+/** Lo que ya está escrito cuando solo se rehace una parte: el resto del beat manda. */
+type Given = Pick<BeatPlan, 'harmony' | 'parts'>;
+
+/** Cuánto pesa cada escala y cada bucle según el carácter pedido. */
+const MOOD_SCALES: Record<ComposerMood, Partial<Record<string, number>>> = {
+  auto: {},
+  oscuro: { Frigio: 3, 'Menor armónica': 2, 'Menor natural': 0.7, 'Dórico': 0.2, Mayor: 0 },
+  emotivo: { 'Menor natural': 2, 'Dórico': 1.5, Mayor: 1.5, 'Menor armónica': 0.6, Frigio: 0.1 },
+  energico: {},
+};
+function moodLoopWeight(mood: ComposerMood, loop: readonly number[]): number {
+  const distinct = new Set(loop).size;
+  // Oscuro: pocos acordes que no van a ninguna parte, y el semitono sobre la tónica.
+  if (mood === 'oscuro') return (distinct <= 2 ? 4 : distinct === 3 ? 1 : 0.3) * (loop.includes(1) ? 2 : 1);
+  if (mood === 'emotivo') return distinct >= 3 ? 3 : 0.4;
+  return 1;
+}
+const MOOD_COMPLEXITY: Record<ComposerMood, number> = { auto: 0, oscuro: 0, emotivo: -0.12, energico: 0.22 };
+const MOOD_REGISTER: Record<ComposerMood, number> = { auto: 0, oscuro: -2, emotivo: 1, energico: 1 };
+
 export function composeBeat(input: ComposeOptions): BeatPlan {
+  return compose(input, null);
+}
+
+function compose(input: ComposeOptions, given: Given | null): BeatPlan {
   const opts = normalizeComposeOptions(input);
   const preset = resolvePreset(opts.genre, opts.variant);
-  // Sin variante, la misma semilla de siempre: los beats ya hechos no cambian.
+  const craft = craftOf(opts.genre, opts.variant);
+  const { mood } = opts;
+  const complexity = clamp(opts.complexity + MOOD_COMPLEXITY[mood], 0, 1);
   const rng = createRng(hashString(opts.variant ? `${opts.genre}/${opts.variant}` : opts.genre, opts.seed));
   const hint = opts.profile ? styleHint(opts.profile, opts.genre) : null;
   const influence = hint ? opts.influence : 0;
@@ -1065,13 +1122,14 @@ export function composeBeat(input: ComposeOptions): BeatPlan {
     // Si el perfil dice mayor, se prefieren las escalas mayores del género (y al revés).
     const weights = candidates.map((s) => {
       const major = SCALES[s.name]![2] === 4;
-      if (!hint?.keyMode || influence <= 0) return s.weight;
-      return s.weight * ((hint.keyMode === 'major') === major ? 1 + influence * 3 : 1);
+      const weight = s.weight * (MOOD_SCALES[mood][s.name] ?? 1);
+      if (!hint?.keyMode || influence <= 0) return weight;
+      return weight * ((hint.keyMode === 'major') === major ? 1 + influence * 3 : 1);
     });
     scaleName = kr.weighted(candidates.map((s) => s.name), weights);
   }
   const scale = SCALES[scaleName]!;
-  const progression = opts.progression ?? kr.pick(preset.progressions);
+  const progression = opts.progression ?? (craft ? pickLoop(preset, scale, mood, rng.fork('bucle')) : kr.pick(preset.progressions));
 
   const swing = round3(clamp(hint && influence > 0 ? (1 - influence) * preset.swing + influence * hint.swing : preset.swing, 0, 0.75));
   const shape = resolveShape(opts, preset, rng.fork('shape'));
@@ -1079,26 +1137,25 @@ export function composeBeat(input: ComposeOptions): BeatPlan {
   const totalBars = sections.reduce((s, x) => s + x.bars, 0);
   if (totalBars > MAX_COMPOSE_BARS) throw new Error(`el tema mide ${totalBars} compases (máximo ${MAX_COMPOSE_BARS})`);
 
-  const motif = buildMotif(preset, rng.fork('motif'), opts.complexity);
-  const ctx: Ctx = {
-    preset,
-    rng,
-    keyRoot,
-    scale,
-    progression,
-    grooves: drumGrooves(preset, hint, influence, opts.complexity, rng.fork('grooves')),
-    complexity: opts.complexity,
-    motif: motif.notes,
-    motifBars: motif.bars,
-    bpm,
-    swing,
-  };
+  const grooves = drumGrooves(preset, hint, influence, complexity, rng.fork('grooves'));
+  let harmony: Harmony | null = null;
+  let score: Score;
+  if (craft) {
+    harmony = given?.harmony && given.harmony.length > 0
+      ? { bars: progression.length, chords: given.harmony }
+      : buildHarmony(scale, progression, { ...craft, sevenths: preset.chords.sevenths }, rng.fork('armonia'), opts.progression !== undefined);
+    score = craftScore({ preset, craft, rng, keyRoot, scale, harmony, grooves, complexity, register: MOOD_REGISTER[mood], bpm, swing, sections }, given);
+  } else {
+    const riff = buildRiff(preset, rng.fork('motif'), complexity);
+    score = patternScore({ preset, rng, keyRoot, scale, progression, grooves, complexity, motif: riff.notes, motifBars: riff.bars });
+  }
 
   const parts: PlanPart[] = [];
   const sr = rng.fork('sounds');
   // El timbre de los acordes, para no repetirlo en la melodía (dos partes con el
   // mismo piano eléctrico se tapan en la misma banda).
-  let chordsTimbre: string | undefined;
+  const givenChords = given?.parts.find((p) => p.role === 'chords')?.sound;
+  let chordsTimbre: string | undefined = givenChords?.preset ?? givenChords?.zones?.[0]?.sampleId;
   for (const role of COMPOSER_ROLES) {
     if (!opts.roles.includes(role)) continue;
     const isDrum = role === 'kick' || role === 'snare' || role === 'hats' || role === 'perc';
@@ -1117,32 +1174,14 @@ export function composeBeat(input: ComposeOptions): BeatPlan {
     const clips: PlanClip[] = [];
     const byKey = new Map<string, PlanPattern>();
     for (const s of sections) {
-      // Los dos drops (o las dos subidas) comparten patrón si miden lo mismo,
-      // como en un arreglo hecho a mano; el bajo y la armonía dependen del
-      // compás de arranque solo a través de la progresión, que es cíclica.
-      // Cada verso se compone aparte (otros redobles, otros remates): copiar el
-      // primero en el segundo sonaba a bucle. Los hooks sí se repiten iguales.
-      // El último hook de una forma de rap sube un escalón: la melodía se dobla
-      // una octava abajo (más cuerpo), para que el cierre no sea copia del resto.
-      const finalHook = role === 'melody' && s.kind === 'hook' && s === lastHookOf(sections);
-      const pid = s.kind === 'verse' ? `${s.kind}-${s.bars}-${s.startBar}` : finalHook ? `${s.kind}-${s.bars}-final` : `${s.kind}-${s.bars}`;
-      const at = s.kind === 'verse' ? s.startBar : 0;
+      const { pid, at } = patternOf(s, role, sections);
       let pattern = byKey.get(pid);
       if (!pattern) {
-        const notes =
-          role === 'bass'
-            ? bassPart(ctx, s.kind, s.bars, at)
-            : role === 'chords'
-              ? chordPart(ctx, s.kind, s.bars, at)
-              : role === 'melody'
-                ? finalHook
-                  ? withOctaveBelow(melodyPart(ctx, s.kind, s.bars, at))
-                  : melodyPart(ctx, s.kind, s.bars, at)
-                : role === 'fx'
-                  ? preset.fxKit
-                    ? fxSamplePart(s.kind, s.bars, bpm, preset.fxKit.riser, preset.fxKit.hookImpact ?? false)
-                    : fxPart(s.kind, s.bars, keyRoot)
-                  : drumPart(ctx, role, s.kind, s.bars, at);
+        const notes = role === 'fx'
+          ? preset.fxKit
+            ? fxSamplePart(s.kind, s.bars, bpm, preset.fxKit.riser, preset.fxKit.hookImpact ?? false)
+            : fxPart(s.kind, s.bars, keyRoot)
+          : score.write(role, s, at, pid);
         pattern = { id: pid, name: `${ROLE_LABELS[role]} · ${SECTION_LABELS[s.kind]}`, bars: s.bars, notes };
         byKey.set(pid, pattern);
         if (notes.length > 0) patterns.push(pattern);
@@ -1159,7 +1198,7 @@ export function composeBeat(input: ComposeOptions): BeatPlan {
     if (clips.length === 0) continue;
     // El volumen de la batería se reparte por pieza, según el balance del género.
     if (isDrum) sound.volume = round3(clamp(sound.volume * preset.drumMix[role as DrumLaneId], 0.1, 1.6));
-    parts.push({ role, name: ROLE_LABELS[role], sound, fx: preset.fx[role] ?? [], patterns, clips });
+    parts.push({ role, name: ROLE_LABELS[role], sound, fx: preset.fx[role] ?? [], patterns, clips, ...(role === 'melody' && score.idea ? { idea: score.idea } : null) });
   }
 
   return {
@@ -1171,6 +1210,8 @@ export function composeBeat(input: ComposeOptions): BeatPlan {
     keyRoot,
     scaleName,
     progression,
+    ...(harmony ? { harmony: [...harmony.chords] } : null),
+    ...(mood !== 'auto' ? { mood } : null),
     shape,
     loopBars: opts.loopBars,
     sections: sections.map((s) => ({ kind: s.kind, name: SECTION_LABELS[s.kind], startBar: s.startBar, bars: s.bars })),
@@ -1183,7 +1224,9 @@ export function composeBeat(input: ComposeOptions): BeatPlan {
 
 /**
  * Vuelve a componer UNA parte dejando el resto igual: misma tonalidad, tempo,
- * progresión y forma; otra semilla para esa parte. Es el «no me gusta la
+ * armonía y forma; otra semilla para esa parte. La parte nueva escucha a las
+ * que se quedan: un bajo rehecho cae con el bombo que ya hay, no con el que
+ * habría salido con su semilla. Es el «no me gusta la
  * melodía, dame otra» del MCP y del panel.
  */
 export function recomposePart(
@@ -1192,7 +1235,7 @@ export function recomposePart(
   seed: number,
   extra: Pick<ComposeOptions, 'profile' | 'influence' | 'soundVariation' | 'complexity'> = {},
 ): PlanPart | null {
-  const beat = composeBeat({
+  const options: ComposeOptions = {
     genre: plan.genre,
     variant: plan.variant,
     seed,
@@ -1203,8 +1246,10 @@ export function recomposePart(
     shape: plan.shape,
     loopBars: plan.loopBars,
     roles: [role],
+    ...(plan.mood ? { mood: plan.mood } : null),
     ...extra,
-  });
+  };
+  const beat = compose(options, plan);
   return beat.parts[0] ?? null;
 }
 

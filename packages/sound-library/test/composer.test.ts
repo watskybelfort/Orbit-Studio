@@ -3,6 +3,7 @@ import { SCALES, inScale } from '@orbit/core';
 import {
   COMPOSER_GENRES,
   GENRE_PRESETS,
+  chordAtBeat,
   composeBeat,
   createProfile,
   describePlan,
@@ -15,7 +16,9 @@ import {
   guessGenre,
   parseProfile,
   parseSteps,
+  planHarmony,
   resolvePreset,
+  scaleUnder,
   styleHint,
   type BeatPlan,
   type TrackFeatures,
@@ -94,13 +97,23 @@ describe('composeBeat', () => {
     }
   });
 
-  it.each(COMPOSER_GENRES)('%s: bajo, acordes y melodía nunca se salen de la escala', (genre) => {
-    for (const seed of [11, 12, 13, 14]) {
+  it.each(COMPOSER_GENRES)('%s: bajo, acordes y melodía no se salen de la escala que rige en cada acorde', (genre) => {
+    for (let seed = 1; seed <= 30; seed++) {
       const plan = composeBeat({ genre, seed });
       const scale = SCALES[plan.scaleName]!;
+      const h = planHarmony(plan);
       for (const role of ['bass', 'chords', 'melody']) {
         for (const pat of part(plan, role)!.patterns) {
-          for (const n of pat.notes) expect(inScale(n.key, plan.keyRoot, scale)).toBe(true);
+          const notes = [...pat.notes].sort((a, b) => a.start - b.start);
+          notes.forEach((n, i) => {
+            // El acorde del compás siguiente también vale para los acordes que se adelantan.
+            const here = [n.start, ...(role === 'chords' ? [n.start + 0.75] : [])].map((t) => scaleUnder(scale, chordAtBeat(h, t)));
+            if (here.some((s) => inScale(n.key, plan.keyRoot, s))) return;
+            // La única nota ajena: el cromatismo del bajo tocado, y solo si resuelve por semitono en la siguiente.
+            expect(genre === 'boombap' && role === 'bass', `${seed} ${role} ${pat.id} @${n.start} ${n.key}`).toBe(true);
+            const next = notes[i + 1];
+            if (next) expect(Math.abs(next.key - n.key), `${seed} ${pat.id} @${n.start}`).toBe(1);
+          });
         }
       }
     }
@@ -457,12 +470,11 @@ describe('reglas de la investigación de género', () => {
     for (const g of ['trap', 'reggaeton', 'neoperreo', 'boombap'] as const) {
       for (const seed of [1, 2, 3, 4]) {
         const plan = composeBeat({ genre: g, seed });
-        const scale = SCALES[plan.scaleName]!;
+        const h = planHarmony(plan);
         const mel = part(plan, 'melody')!;
         for (const pt of mel.patterns) {
           for (const n of pt.notes) {
-            const deg = plan.progression[Math.floor(n.start / 4) % plan.progression.length]!;
-            const tones = [0, 2, 4].map((o) => (plan.keyRoot + scale[(deg + o) % scale.length]!) % 12);
+            const tones = chordAtBeat(h, n.start).tones.slice(0, 3).map((t) => (plan.keyRoot + t) % 12);
             expect(tones.some((pc) => (((n.key - pc) % 12) + 12) % 12 === 1), `${g} ${seed} ${pt.id} ${n.key}`).toBe(false);
           }
         }

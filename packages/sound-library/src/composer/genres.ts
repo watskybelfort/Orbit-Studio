@@ -96,25 +96,15 @@ export type BassStyle =
   /** Semicorcheas rodando entre bombos (rave / hardtek). */
   | 'rolling';
 
+/**
+ * Cómo tocan los acordes los géneros del motor de patrones (techno y rave).
+ * Los demás tienen sus acompañamientos y su melodía escritos en `craft.ts`.
+ */
 export type ChordStyle =
   /** Acordes largos, uno por compás. */
   | 'pad'
   /** Golpes cortos a contratiempo. */
-  | 'stabs'
-  /** El rasgueo sincopado del perreo (3-3-2). */
-  | 'perreo'
-  /** Acordes de séptima/novena en la parte débil, como un sample troceado. */
-  | 'chops';
-
-export type MelodyStyle =
-  /** Motivo corto y oscuro que se repite (campanas, flauta, piano). */
-  | 'motif'
-  /** Arpegio sobre el acorde. */
-  | 'arp'
-  /** Frase cantable, con huecos para la voz. */
-  | 'hook'
-  /** Riff hipnótico de una o dos notas (techno). */
-  | 'riff';
+  | 'stabs';
 
 export interface GenrePreset {
   id: ComposerGenre;
@@ -144,7 +134,7 @@ export interface GenrePreset {
     openHats: number;
     /** Pieza de caja que dobla con palmas en el drop (si hay). */
     clapLayer?: number;
-    /** Microtiming fijo por carril, en ms (+ = tarde). El boom bap lo lleva; el resto, a la rejilla. */
+    /** Microtiming fijo por carril, en ms (+ = tarde): el boom bap entero, la caja del trap y la clave del reggaetón moderno. */
     feelMs?: Partial<Record<'kick' | 'snare' | 'hats' | 'perc', number>>;
     /** Afina el bombo sampleado a la tónica o la quinta (su altura medida en `DRUM_PITCH`). */
     tuneKick?: boolean;
@@ -165,13 +155,10 @@ export interface GenrePreset {
   /** `lowKey`: tecla más grave del bajo (por defecto 27, Re#1); el registro es `lowKey`..`lowKey + 11`. */
   /** `inIntro` numérico (0..1): el bajo entra en esa fracción final de la intro, para que suba hacia el hook. */
   bass: { style: BassStyle; glide: number; octave: number; hits?: number[]; maxLen?: number; inIntro?: boolean | number; lowKey?: number };
-  /** `center`: nota MIDI alrededor de la que se colocan los acordes (si no, sale de la octava). */
-  /** `openVoicing`: evita dos notas a un semitono en el voicing (barro en el grave). */
-  /** `sparseVerse`: en el verso, el rasgueo `perreo` deja huecos para la voz. */
-  chords: { style: ChordStyle; sevenths: number; octave: number; center?: number; openVoicing?: boolean; sparseVerse?: boolean };
-  /** `range`: tesitura MIDI de la melodía [grave, agudo]; lo que se sale se dobla por octavas. */
-  /** `tune`: quita las b9 contra la raíz del acorde y deja respirar la fuerza de las notas. */
-  melody: { style: MelodyStyle; density: number; octave: number; range?: [number, number]; tune?: boolean };
+  /** `center`: nota MIDI alrededor de la que se colocan los acordes. `style` y `octave`, solo en el motor de patrones. */
+  chords: { sevenths: number; center?: number; style?: ChordStyle; octave: number };
+  /** `range`: tesitura MIDI de la melodía [grave, agudo] en los géneros con oficio. `density` y `octave`, en el motor de patrones. */
+  melody: { octave: number; density: number; range?: [number, number] };
   sounds: Record<Exclude<ComposerRole, 'kick' | 'snare' | 'hats' | 'perc'> | 'drums', SoundChoice[]>;
   /** Parámetros del canal de batería (kit, tone, decay, punch). */
   kit: Record<string, number>;
@@ -309,13 +296,19 @@ const REGGAETON_MODERNO: GenrePreset = {
     { name: 'Dórico', weight: 1 },
     { name: 'Mayor', weight: 1 },
   ],
-  // i-VI-III-VII, i-iv-VII-III, iv-i-VI-VII, vamp i-VII, VI-VII-i-i.
+  // i-VI-III-VII, i-iv-VII-III, iv-i-VI-VII, vamp i-VII, VI-VII-i-i; i-VI-iv-v
+  // (con su V prestado), VI-iv-i-VII y dos de ocho compases con otra salida.
   progressions: [
     [0, 5, 2, 6],
     [0, 3, 6, 2],
     [3, 0, 5, 6],
     [0, 6, 0, 6],
     [5, 6, 0, 0],
+    [0, 5, 3, 4],
+    [5, 3, 0, 6],
+    [3, 4, 0, 5],
+    [0, 5, 2, 6, 3, 5, 0, 4],
+    [0, 0, 3, 3, 5, 5, 4, 4],
   ],
   drums: {
     kick: ['X...x...X...x...', 'X...x...X...x..?'],
@@ -331,6 +324,8 @@ const REGGAETON_MODERNO: GenrePreset = {
     tuneKick: true,
     snareFills: true,
     clapLayer: CLAP,
+    // La clave se recuesta: el dembow empuja y ella llega tarde, como tocada a mano.
+    feelMs: { perc: 9 },
   },
   drumKit: {
     [KICK]: ['drums/reggaeton/kick-01', 'drums/reggaeton/kick-02'],
@@ -342,8 +337,8 @@ const REGGAETON_MODERNO: GenrePreset = {
   fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/impact-02' },
   // Bajo corto (0,4 tiempos): con notas largas tapaba al bombo +7 dB.
   bass: { style: 'sub', glide: 0.05, octave: 2, maxLen: 0.4 },
-  chords: { style: 'perreo', sevenths: 0.1, octave: 4, center: 62, openVoicing: true, sparseVerse: true },
-  melody: { style: 'hook', density: 4, octave: 5, range: [60, 79], tune: true },
+  chords: { sevenths: 0.1, octave: 4, center: 62 },
+  melody: { density: 4, octave: 5, range: [60, 79] },
   sounds: {
     drums: [{ kind: 'drums' }],
     bass: [
@@ -408,12 +403,16 @@ const NEOPERREO_OSCURO: GenrePreset = {
     { name: 'Menor natural', weight: 4 },
     { name: 'Menor armónica', weight: 2 },
   ],
-  // Uno o dos acordes en bucle: i, i-bVI, i-bII, i-iv.
+  // Uno o dos acordes en bucle: i, i-bVI, i-bII, i-iv; y el bII solo como sombra al final.
   progressions: [
     [0, 0, 0, 0],
     [0, 0, 5, 5],
     [0, 1, 0, 1],
     [0, 0, 3, 3],
+    [0, 0, 0, 1],
+    [0, 0, 1, 0],
+    [0, 5, 0, 5],
+    [0, 0, 0, 5],
   ],
   drums: {
     // Bombo en las cuatro negras: con solo el 1 y el 9 era medio tiempo de trap bajo una caja dembow.
@@ -441,8 +440,8 @@ const NEOPERREO_OSCURO: GenrePreset = {
   // El 808 largo sobre el 1 y el 9, no en negras pegadas al bombo.
   // `inIntro`: el 808 ya suena en la intro (sin él la intro quedaba 10 dB por debajo del hook).
   bass: { style: '808', glide: 0.3, octave: 2, hits: [0, 8], inIntro: true },
-  chords: { style: 'stabs', sevenths: 0.05, octave: 4, center: 60, openVoicing: true },
-  melody: { style: 'riff', density: 4, octave: 5, range: [57, 79], tune: true },
+  chords: { sevenths: 0.05, octave: 4, center: 60 },
+  melody: { density: 4, octave: 5, range: [57, 79] },
   sounds: {
     drums: [{ kind: 'drums' }],
     bass: [
@@ -505,13 +504,21 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       { name: 'Menor armónica', weight: 3 },
       { name: 'Frigio', weight: 2 },
     ],
-    // Bucles de 2-4 acordes menores: i-VI, i-iv, i-v, i-VI-v-i.
+    // Bucles de 2-4 acordes menores: i-VI, i-iv, i-v, i-VI-v-i, VI-VII-i, i-bII; y dos
+    // de ocho compases en los que la segunda mitad sale por otro lado.
     progressions: [
       [0, 0, 5, 5],
       [0, 3, 0, 3],
       [0, 5, 4, 0],
       [0, 0, 4, 3],
       [0, 5, 0, 6],
+      [0, 5, 3, 4],
+      [5, 6, 0, 0],
+      [5, 4, 0, 0],
+      [0, 0, 5, 1],
+      [0, 0, 3, 1],
+      [0, 0, 5, 5, 0, 0, 3, 4],
+      [0, 0, 5, 5, 3, 3, 1, 0],
     ],
     drums: {
       // Bombo: 1 + 1-3 síncopas, nunca en el 9 (el 3 es de la caja), anacrusa en 15-16.
@@ -526,6 +533,8 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       tuneKick: true,
       kickLayer: 'drums/trap/kick-click-01',
       snareFills: true,
+      // La caja un pelo tarde contra unos hats clavados: peso sin arrastre.
+      feelMs: { snare: 5 },
     },
     drumKit: {
       [KICK]: ['drums/trap/kick-01', 'drums/trap/kick-03'],
@@ -536,8 +545,8 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     },
     fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/impact-01' },
     bass: { style: '808', glide: 0.5, octave: 2 },
-    chords: { style: 'pad', sevenths: 0.1, octave: 4, center: 58, openVoicing: true },
-    melody: { style: 'motif', density: 4, octave: 5, range: [60, 81], tune: true },
+    chords: { sevenths: 0.1, octave: 4, center: 58 },
+    melody: { density: 4, octave: 5, range: [60, 81] },
     sounds: {
       drums: [{ kind: 'drums' }],
       // El 808 lleva más saturación (armónicos que se oyen en un móvil) y va
@@ -611,6 +620,12 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       [0, 0, 5, 4],
       [0, 5, 0, 4],
       [3, 4, 0, 0],
+      [0, 3, 5, 4],
+      [5, 4, 0, 0],
+      [0, 0, 3, 4],
+      [0, 1, 0, 1],
+      [0, 5, 3, 4, 0, 5, 4, 0],
+      [0, 0, 3, 3, 5, 5, 4, 4],
     ],
     drums: {
       kick: ['X...x...X...x...', 'X...x...X...x...', 'X...x...X...x..?'],
@@ -638,8 +653,8 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     // Platillo con cola al entrar cada coro: la marca de la época.
     fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/crash-reverb-01', hookImpact: true },
     bass: { style: 'sub', glide: 0, octave: 2, maxLen: 0.7 },
-    chords: { style: 'perreo', sevenths: 0, octave: 4, center: 64, openVoicing: true, sparseVerse: true },
-    melody: { style: 'hook', density: 4, octave: 5, range: [62, 84], tune: true },
+    chords: { sevenths: 0, octave: 4, center: 64 },
+    melody: { density: 4, octave: 5, range: [62, 84] },
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
@@ -748,6 +763,10 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       [0, 6, 5, 6],
       [0, 0, 3, 3],
       [0, 5, 2, 6],
+      [0, 0, 6, 6],
+      [5, 5, 6, 0],
+      [0, 1, 0, 6],
+      [0, 0, 5, 6, 0, 0, 3, 6],
     ],
     drums: {
       kick: ['X...x...X...x...', 'X...x...X...x...', 'X...x...X...x.x.'],
@@ -772,8 +791,8 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/zap-01', hookImpact: true },
     // Sin bajo en la intro: con él la intro era lo más fuerte del beat (-7,5 a -9 LUFS frente a -10).
     bass: { style: 'sub', glide: 0.05, octave: 2, maxLen: 0.5 },
-    chords: { style: 'stabs', sevenths: 0, octave: 4, center: 62, openVoicing: true },
-    melody: { style: 'arp', density: 4, octave: 5, range: [60, 84], tune: true },
+    chords: { sevenths: 0, octave: 4, center: 62 },
+    melody: { density: 4, octave: 5, range: [60, 84] },
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
@@ -843,12 +862,18 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       { name: 'Dórico', weight: 4 },
       { name: 'Blues', weight: 1 },
     ],
-    // Uno o dos acordes por loop casi siempre: i7-iv7, i9-bVImaj7, ii7-V7-i.
+    // Uno o dos acordes por loop casi siempre: i7-iv7, i9-bVImaj7, ii7-V7-i; bVI-ii-V y
+    // el bucle de ocho que solo sale de casa al final.
     progressions: [
       [0, 0, 3, 3],
       [0, 3, 0, 3],
       [0, 0, 5, 5],
       [1, 4, 0, 0],
+      [3, 3, 0, 0],
+      [0, 5, 1, 4],
+      [0, 3, 1, 4],
+      [0, 0, 2, 3],
+      [0, 0, 3, 3, 0, 0, 1, 4],
     ],
     drums: {
       // Bombo: 1 + 11 (casi siempre), 7-8 (a menudo), 3 (a veces, suave).
@@ -874,8 +899,8 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       [OPENHAT]: ['drums/boombap/openhat-01'],
     },
     bass: { style: 'walk', glide: 0, octave: 2 },
-    chords: { style: 'chops', sevenths: 0.9, octave: 4, center: 64, openVoicing: true },
-    melody: { style: 'hook', density: 3, octave: 5, range: [55, 77], tune: true },
+    chords: { sevenths: 0.9, octave: 4, center: 64 },
+    melody: { density: 3, octave: 5, range: [55, 77] },
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
@@ -953,7 +978,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     },
     bass: { style: 'offbeat', glide: 0, octave: 2 },
     chords: { style: 'stabs', sevenths: 0.3, octave: 5 },
-    melody: { style: 'riff', density: 6, octave: 6 },
+    melody: { density: 6, octave: 6 },
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
@@ -1009,7 +1034,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     },
     bass: { style: 'rolling', glide: 0, octave: 2 },
     chords: { style: 'pad', sevenths: 0, octave: 5 },
-    melody: { style: 'riff', density: 8, octave: 6 },
+    melody: { density: 8, octave: 6 },
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
@@ -1082,6 +1107,9 @@ const TRAP_DURO: GenrePreset = {
     [0, 0, 1, 1],
     [0, 1, 0, 1],
     [0, 0, 5, 5],
+    [0, 0, 0, 1],
+    [0, 0, 5, 1],
+    [0, 0, 3, 1],
   ],
   drums: {
     ...GENRE_PRESETS.trap.drums,
@@ -1095,8 +1123,8 @@ const TRAP_DURO: GenrePreset = {
   // Golpe al entrar cada hook: en la forma de rap no hay drop y el FX no sonaba nunca.
   fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/impact-01', hookImpact: true },
   bass: { style: '808', glide: 0.85, octave: 2, lowKey: 26 },
-  chords: { style: 'pad', sevenths: 0, octave: 4, center: 55, openVoicing: true },
-  melody: { style: 'riff', density: 4, octave: 5, range: [55, 79], tune: true },
+  chords: { sevenths: 0, octave: 4, center: 55 },
+  melody: { density: 4, octave: 5, range: [55, 79] },
   sounds: {
     ...GENRE_PRESETS.trap.sounds,
     bass: [

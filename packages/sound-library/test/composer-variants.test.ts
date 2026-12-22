@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCALES } from '@orbit/core';
-import { COMPOSER_GENRES, GENRE_PRESETS, MAX_PART_FX, composeBeat, describePlan, factoryInstrument, factorySound, genreVariants, recomposePart, resolvePreset } from '../src';
+import { COMPOSER_GENRES, GENRE_PRESETS, MAX_PART_FX, chordAtBeat, composeBeat, describePlan, factoryInstrument, factorySound, genreVariants, planHarmony, recomposePart, resolvePreset } from '../src';
 
 describe('variantes de género', () => {
   it('sin variante se usa el preset de siempre', () => {
@@ -65,11 +64,10 @@ describe('variantes de género', () => {
           }
           const notes = mel!.patterns.flatMap((pt) => pt.notes);
           expect(notes.reduce((s, n) => s + n.key, 0) / notes.length).toBeLessThan(84);
-          const scale = SCALES[plan.scaleName]!;
+          const h = planHarmony(plan);
           for (const pt of mel!.patterns) {
             for (const n of pt.notes) {
-              const deg = plan.progression[Math.floor(n.start / 4) % plan.progression.length]!;
-              const tones = [0, 2, 4].map((o) => (plan.keyRoot + scale[(deg + o) % scale.length]!) % 12);
+              const tones = chordAtBeat(h, n.start).tones.slice(0, 3).map((t) => (plan.keyRoot + t) % 12);
               expect(tones.some((pc) => (((n.key - pc) % 12) + 12) % 12 === 1), `${seed} ${pt.id} ${n.key}`).toBe(false);
             }
           }
