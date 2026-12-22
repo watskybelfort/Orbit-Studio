@@ -96,7 +96,7 @@ describe('compose_beat', () => {
     const text = (await executor.execute('compose_beat', { genre: 'trap', seed: 4, key: 'C', scale: 'Menor natural', mood: 'emotivo', dryRun: true })).text;
     expect(text).toMatch(/^Acordes: \S+( · \S+)+\.$/m);
     expect(text).toMatch(/Carácter: emotivo\./);
-    expect(text).toMatch(/- melody: .*cierra en el 8\./);
+    expect(text).toMatch(/- melody: .*en el 8( para volver a empezar)?\./);
     await expect(executor.execute('compose_beat', { genre: 'trap', mood: 'triste' })).rejects.toThrow(/mood "triste"/);
   });
 

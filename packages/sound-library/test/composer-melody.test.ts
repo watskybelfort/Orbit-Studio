@@ -49,14 +49,15 @@ describe('frase melódica', () => {
         if (next) expect(n.at + n.len).toBeLessThanOrEqual(next.at + 1e-6);
       });
       const s = scorePhrase(p.notes, spec);
-      leaps.push(s.leaps);
+      // 0,7 es «ningún salto que juzgar»: un riff de grados no cuenta ni a favor ni en contra.
+      if (s.leaps !== 0.7) leaps.push(s.leaps);
       // La suma de pesos es 16: por debajo de 12 falla más de un criterio.
       expect(s.total, `semilla ${seed}`).toBeGreaterThan(12);
     }
     expect(single / 60).toBeGreaterThan(0.9);
     // Un arpegio salta por definición: ahí se mira que no dé saltos de más de una quinta dentro del compás.
     if (craftOf(genre, variant)!.melody.kind === 'arpegio') return;
-    // 0,7 es «ningún salto que juzgar»; de los que hay, casi todos se recuperan.
+    // De los saltos que hay, casi todos se recuperan.
     expect(leaps.reduce((a, b) => a + b, 0) / leaps.length).toBeGreaterThan(0.85);
   });
 

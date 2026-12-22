@@ -133,7 +133,12 @@ function options(spec: PhraseSpec, p: Placed, lo: number, hi: number, ending: En
     const sub = keys.filter(f);
     if (sub.length > 0) keys = sub;
   };
-  if (isStrong(p) || ending) keep((k) => isChordTone(spec.keyRoot, chord, k));
+  if (isStrong(p) || ending) {
+    const inChord = (k: number) => isChordTone(spec.keyRoot, chord, k);
+    // Un riff de ámbito estrecho puede no tener ninguna nota del acorde nuevo: se busca una cuarta más abajo (arriba taparía la cima).
+    if (!keys.some(inChord)) keys = [...allowedKeys(spec, chord, lo - 5, lo - 1), ...keys];
+    keep(inChord);
+  }
   if (pool) keep((k) => pool.has(mod12(k - spec.keyRoot)));
   const tonic = (k: number) => mod12(k - spec.keyRoot) === 0;
   if (ending === 'abierta') keep((k) => !tonic(k));
