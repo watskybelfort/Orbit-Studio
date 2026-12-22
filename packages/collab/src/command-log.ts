@@ -12,7 +12,9 @@
  * guard por (clientID, seq). Como los comandos de core son deterministas y el
  * log Yjs tiene orden total, todos los clientes convergen: si un merge inserta
  * entradas ANTES de algo ya aplicado (edición concurrente), se re-deriva el
- * estado completo desde snapshot + log para respetar ese orden total.
+ * estado completo desde snapshot + log para respetar ese orden total —salvo que
+ * lo cruzado conmute (dos perillas distintas), que se aplica sin más: ver
+ * `applyCrossed` y commute.ts—.
  *
  * Compactación: cuando el log supera el umbral, el host (clientID más bajo
  * presente) escribe snapshot = serializeProjectCompact(proyecto), suma las entradas
@@ -40,6 +42,7 @@ import {
   type CollabRole,
   type RoleContext,
 } from './roles';
+import { commandEffect, sameWrite, writesExisting, type CommandEffect } from './commute';
 
 /**
  * Contexto con el que se juzga una entrada del log: `own` viaja sellado en la
@@ -123,6 +126,29 @@ export interface CommandLogOptions {
    * replaceProject el modelo está lleno de referencias y el kernel, vacío.
    */
   onProjectReplaced?: () => void;
+  /**
+   * Un arrastre manda al log como mucho una entrada cada tantos ms, más la
+   * última (por defecto `COALESCE_MS`; 0 = todas).
+   */
+  coalesceMs?: number;
+}
+
+/**
+ * Ritmo al que un arrastre de perilla viaja por la sala. El arrastre emite un
+ * comando por fotograma y cada uno era una entrada: 10 s de perilla, 610
+ * entradas, y a las 2 000 el proyecto entero vuelve a viajar a todos en una
+ * compactación (auditoría 2026-12-17, 01-H3). El motor de cada peer agrupa sus
+ * cambios cada 40 ms, así que más de 20 por segundo no se oyen.
+ */
+export const COALESCE_MS = 50;
+
+/** Escritura local ya aplicada que aún no está en el log (ver `append`). */
+interface HeldWrite {
+  cmd: Command;
+  origin: string;
+  mergeKey: string;
+  effect: CommandEffect;
+  role: CollabRole;
 }
 
 /** Umbral de compactación por defecto. */
@@ -209,6 +235,12 @@ export class CommandLogBinding {
     | ((event: Y.YArrayEvent<LogEntry>, transaction: Y.Transaction) => void)
     | null = null;
   private started = false;
+  private readonly coalesceMs: number;
+  /** Lo último de un arrastre, esperando su turno para entrar en el log. */
+  private held: HeldWrite | null = null;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  /** El arrastre en curso: qué escribe y cuándo mandó su última entrada. */
+  private burst: { mergeKey: string; origin: string; effect: CommandEffect; at: number } | null = null;
 
   constructor(
     store: ProjectStore,
@@ -226,6 +258,7 @@ export class CommandLogBinding {
     this.getRole = opts.getRole ?? (() => DEFAULT_ROLE);
     this.onDenied = opts.onDenied;
     this.onProjectReplaced = opts.onProjectReplaced;
+    this.coalesceMs = opts.coalesceMs ?? COALESCE_MS;
   }
 
   /**
@@ -247,7 +280,11 @@ export class CommandLogBinding {
     // Entradas remotas nuevas → aplicar (las transacciones propias se saltan).
     this.observer = (event, transaction) => {
       if (transaction.origin === this) return;
-      if (!this.processAppend(event)) this.process();
+      if (this.processAppend(event)) return;
+      // Lo que esté esperando ya está aplicado aquí: entra en el log antes de
+      // la pasada completa, o una re-derivación se lo llevaría por delante.
+      this.flushHeld();
+      this.process();
     };
     this.log.observe(this.observer);
 
@@ -266,6 +303,7 @@ export class CommandLogBinding {
 
   /** Suelta observers y suscripciones. No toca el doc ni el store. */
   destroy(): void {
+    this.flushHeld();
     this.unsubscribeCommands?.();
     this.unsubscribeCommands = null;
     if (this.observer) {
@@ -332,6 +370,60 @@ export class CommandLogBinding {
     }
     this.rememberOwnCreations(cmd);
 
+    if (this.hold(cmd, origin, role, mergeKey)) return;
+    this.push(cmd, origin, role, own, mergeKey);
+  }
+
+  /**
+   * ¿Se queda esperando este comando? Solo un arrastre que reescribe LO MISMO
+   * (misma ráfaga, mismo destino): el valor intermedio no lo necesita nadie, y
+   * el último entra siempre, como tarde a los `coalesceMs`. Cualquier otro
+   * comando manda antes lo que estuviera esperando, así que el log conserva el
+   * orden en que pasaron las cosas.
+   */
+  private hold(cmd: Command, origin: string, role: CollabRole, mergeKey: string | undefined): boolean {
+    const effect = mergeKey && this.coalesceMs > 0 ? commandEffect(cmd) : null;
+    if (!mergeKey || effect === null || effect.kind !== 'set') {
+      this.flushHeld();
+      this.burst = null;
+      return false;
+    }
+    const now = performance.now();
+    const burst = this.burst;
+    const same =
+      burst !== null && burst.mergeKey === mergeKey && burst.origin === origin && sameWrite(burst.effect, effect);
+    if (!same) {
+      this.flushHeld();
+      this.burst = { mergeKey, origin, effect, at: now };
+      return false;
+    }
+    const wait = burst.at + this.coalesceMs - now;
+    if (wait <= 0 && this.held === null) {
+      burst.at = now;
+      return false;
+    }
+    this.held = { cmd: structuredClone(cmd), origin, mergeKey, effect, role };
+    this.heldTimer ??= setTimeout(() => this.flushHeld(), Math.max(0, wait));
+    return true;
+  }
+
+  /** Manda al log lo que estuviera esperando, si algo. */
+  private flushHeld(): void {
+    if (this.heldTimer !== null) {
+      clearTimeout(this.heldTimer);
+      this.heldTimer = null;
+    }
+    const held = this.held;
+    if (held === null) return;
+    this.held = null;
+    if (this.burst) this.burst.at = performance.now();
+    // Con el rol de cuando se hizo, no el de ahora. Un 'set' no borra nada:
+    // `own` no le aplica.
+    this.push(held.cmd, held.origin, held.role, false, held.mergeKey);
+  }
+
+  /** Escribe la entrada en el log (el comando ya está aplicado en local). */
+  private push(cmd: Command, origin: string, role: CollabRole, own: boolean, mergeKey?: string): void {
     const entry: LogEntry = {
       // Clon profundo: congela los valores en el momento del append (los
       // objetos del comando siguen vivos dentro del proyecto y mutarían el
@@ -479,10 +571,13 @@ export class CommandLogBinding {
         return false;
       }
     }
-    if (inserted === null || retained + inserted.length !== this.log.length) return false;
+    if (inserted === null) return false;
+    // Lo que va detrás de lo insertado (si algo): ediciones nuestras que se
+    // cruzaron con estas en la red.
+    const after = this.log.length - retained - inserted.length;
     // Lo de antes de este update tiene que estar todo aplicado: si no, algo
     // quedó pendiente de otra pasada y la decisión es de `process`.
-    if (this.applied.size < retained) return false;
+    if (after < 0 || this.applied.size < retained + after) return false;
     const pending: LogEntry[] = [];
     const enEstaPasada = new Set<string>();
     for (const entry of inserted) {
@@ -491,9 +586,61 @@ export class CommandLogBinding {
       enEstaPasada.add(key);
       pending.push(entry);
     }
-    this.applyPending(pending);
+    const ready = after === 0 && this.held === null
+      ? pending
+      : this.crossed(pending, after === 0 ? [] : this.log.slice(retained + inserted.length));
+    if (ready === null) return false;
+    this.applyPending(ready);
     this.maybeCompact();
     return true;
+  }
+
+  /**
+   * `pending` va en el log ANTES de `later`, que aquí ya está aplicado. ¿Se
+   * puede aplicar ahora sin re-derivar el proyecto? Sí si cada pendiente
+   * conmuta con todo lo posterior: escriben cosas distintas, o lo posterior
+   * tapa entero al pendiente (la misma perilla: gana la última del log), que
+   * entonces no se aplica. Lo que está esperando (`held`) cuenta como
+   * posterior: entrará en el log detrás de todo esto. Devuelve lo que hay que aplicar, en orden, o null
+   * si hay que re-derivar. Ver commute.ts.
+   */
+  private crossed(pending: LogEntry[], later: LogEntry[]): LogEntry[] | null {
+    const writes = new Map<string, CommandEffect>();
+    const keys = new Set<string>();
+    for (const entry of later) {
+      const key = entryKey(entry.client, entry.seq);
+      if (!this.applied.has(key) || keys.has(key)) return null;
+      keys.add(key);
+      // Una denegada no llegó a escribir nada.
+      if (!this.entryAllowed(entry)) continue;
+      const effect = commandEffect(entry.cmd);
+      if (effect === null) return null;
+      for (const target of effect.targets) writes.set(target, effect);
+    }
+    if (this.held) for (const target of this.held.effect.targets) writes.set(target, this.held.effect);
+    const ready: LogEntry[] = [];
+    const covered: string[] = [];
+    for (const entry of pending) {
+      if (!this.entryAllowed(entry)) {
+        ready.push(entry); // `applyPending` la descarta y avisa
+        continue;
+      }
+      const effect = commandEffect(entry.cmd);
+      if (effect === null || !writesExisting(this.store.project, entry.cmd)) return null;
+      const over = effect.targets.filter((target) => writes.has(target));
+      if (over.length === 0) {
+        ready.push(entry);
+      } else if (
+        effect.kind === 'set' && over.length === effect.targets.length &&
+        over.every((target) => writes.get(target)!.kind === 'set')
+      ) {
+        covered.push(entryKey(entry.client, entry.seq));
+      } else {
+        return null;
+      }
+    }
+    for (const key of covered) this.applied.add(key);
+    return ready;
   }
 
   private process(): void {
@@ -597,6 +744,7 @@ export class CommandLogBinding {
    * solo ocurre con ediciones concurrentes que se cruzaron en el merge.
    */
   private replay(entries: LogEntry[]): void {
+    this.burst = null;
     this.lastSnapshotSeq = this.currentSnapshotSeq();
     const snapshotJson = this.meta.get('snapshot');
     const project = typeof snapshotJson === 'string' ? this.parseSnapshot(snapshotJson) : null;

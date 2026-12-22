@@ -33,7 +33,8 @@ function room() {
   dB.on('update', (u: Uint8Array, o: unknown) => {
     if (o !== 'n') Y.applyUpdate(dA, u, 'n');
   });
-  new CommandLogBinding(sA, dA, { name: 'A', color: '#000' }, { isHost: () => true }).start();
+  // `coalesceMs: 0`: el peor caso, una entrada por tick (como un cliente anterior).
+  new CommandLogBinding(sA, dA, { name: 'A', color: '#000' }, { isHost: () => true, coalesceMs: 0 }).start();
   new CommandLogBinding(sB, dB, { name: 'B', color: '#000' }, { isHost: () => false }).start();
   return { sA, sB, dA, ch };
 }
