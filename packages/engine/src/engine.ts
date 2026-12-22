@@ -6,6 +6,7 @@
 
 import { MAX_INPUT_CHANNELS, type Project } from '@orbit/core';
 import { compileProject, type PlayMode } from './compile';
+import { packForKernel } from './snapshot-pack';
 import {
   KERNEL_NAME,
   type CompiledInputRoute,
@@ -247,7 +248,8 @@ export class AudioEngine {
   syncProject(project: Project): void {
     const compiled = compileProject(project, this.playMode);
     this.stretchSources.setNeeded(stretchedSampleIds(compiled));
-    this.send({ type: 'snapshot', project: compiled });
+    const packed = packForKernel(compiled);
+    this.send({ type: 'snapshot', project: packed.project }, packed.transfer);
   }
 
   /**
@@ -258,7 +260,8 @@ export class AudioEngine {
   queueSnapshot(project: Project, play: PlayMode): void {
     const compiled = compileProject(project, play);
     this.stretchSources.setNeeded(stretchedSampleIds(compiled), true);
-    this.send({ type: 'queueSnapshot', project: compiled });
+    const packed = packForKernel(compiled);
+    this.send({ type: 'queueSnapshot', project: packed.project }, packed.transfer);
   }
 
   /** Registra (o actualiza) un plugin JS de usuario en el kernel. */

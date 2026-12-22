@@ -22,6 +22,17 @@ import type {
   ToKernel,
 } from './protocol';
 import { TUNE_POINT_STRIDE, TUNE_WATCH_POINTS } from './protocol';
+import {
+  EVENT_STRIDE,
+  EV_CHANNEL,
+  EV_DURATION,
+  EV_KEY,
+  EV_PAN,
+  EV_SLIDE,
+  EV_START,
+  EV_VELOCITY,
+  packEvents,
+} from './snapshot-pack';
 import { createEffect, type EffectUnit } from './dsp/effects';
 import {
   convolverIrPending,
@@ -1107,6 +1118,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /* eslint-disable orbit/no-audio-thread-alloc -- un CAMBIO DE PROYECTO se aplica aqui (tambien desde process, si estaba en cola): compilar el proyecto aloca por definicion y es un evento raro, no el camino por bloque. */
   private setSnapshot(p: CompiledProject): void {
     this.project = p;
+    // Lo normal en vivo es que venga empaquetado (`packForKernel`); un render o
+    // un test que mande `events` se empaqueta aquí, una vez.
+    this.events = p.packedEvents ?? packEvents(p.events);
     this.pdcDirty = true;
     // Un tempo 0 o NaN congela el transporte sin ningún error visible: no hay
     // eventos, no hay wrap y la app se queda muda. Los comandos ya validan
@@ -2006,16 +2020,18 @@ export class KernelCore {  private project: CompiledProject | null = null;
 
   // ── Scheduler ─────────────────────────────────────────────────────────────
 
+  /** Notas del proyecto puesto, `EVENT_STRIDE` doubles cada una. */
+  private events: Float64Array = new Float64Array(0);
+  /** Índice de la siguiente nota por disparar (en notas, no en doubles). */
   private eventCursor = 0;
 
   private resyncCursor(): void {
-    const events = this.project?.events;
-    if (!events) return;
+    const events = this.events;
     let lo = 0;
-    let hi = events.length;
+    let hi = (events.length / EVENT_STRIDE) | 0;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (events[mid]!.start < this.posBeats - 1e-9) lo = mid + 1;
+      if (events[mid * EVENT_STRIDE + EV_START]! < this.posBeats - 1e-9) lo = mid + 1;
       else hi = mid;
     }
     this.eventCursor = lo;
@@ -2041,38 +2057,47 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const fromBeat = this.trigFrom;
     const toBeat = this.trigTo;
     const spb = this.trigSpb;
-    const events = p.events;
-    while (this.eventCursor < events.length) {
-      const ev = events[this.eventCursor]!;
-      if (ev.start >= toBeat) break;
+    const events = this.events;
+    const count = (events.length / EVENT_STRIDE) | 0;
+    while (this.eventCursor < count) {
+      const o = this.eventCursor * EVENT_STRIDE;
+      const start = events[o + EV_START]!;
+      if (start >= toBeat) break;
       this.eventCursor++;
-      if (ev.start < fromBeat - 1e-9) continue;
-      const ch = p.channels[ev.channelIndex];
+      if (start < fromBeat - 1e-9) continue;
+      const channelIndex = events[o + EV_CHANNEL]! | 0;
+      const ch = p.channels[channelIndex];
       if (!ch || !ch.audible) continue;
       const offset = Math.min(
         MAX_BLOCK - 1,
-        Math.max(0, sampleBase + Math.round((ev.start - fromBeat) / spb)),
+        Math.max(0, sampleBase + Math.round((start - fromBeat) / spb)),
       );
-      const offBeat = ev.start + ev.duration;
-      if (ev.slide) {
+      // Tecla entera como entero pequeño (y no como double del buffer): es lo
+      // que llegaba antes en el objeto, y `Voice.key` no se empaqueta.
+      const rawKey = events[o + EV_KEY]!;
+      const intKey = rawKey | 0;
+      const key = intKey === rawKey ? intKey : rawKey;
+      const velocity = events[o + EV_VELOCITY]!;
+      const offBeat = start + events[o + EV_DURATION]!;
+      if (events[o + EV_SLIDE] !== 0) {
         // Slide: reusa la voz activa del canal (glide 808). La ÚLTIMA, no la
         // primera: `find` recorría desde el principio y en un sinte poli el
         // slide arrastraba una nota vieja que podía ser otra distinta.
         let existing: ActiveVoice | undefined;
         for (let i = this.voices.length - 1; i >= 0; i--) {
           const v = this.voices[i]!;
-          if (v.voice.channelIndex === ev.channelIndex && !v.released && v.previewKey === null) {
+          if (v.voice.channelIndex === channelIndex && !v.released && v.previewKey === null) {
             existing = v;
             break;
           }
         }
         if (existing) {
-          existing.voice.glideTo(ev.key, ev.velocity);
+          existing.voice.glideTo(key, velocity);
           existing.offBeat = Math.max(existing.offBeat, offBeat);
           continue;
         }
       }
-      this.spawnVoice(ev.channelIndex, ev.key, ev.velocity, offset, offBeat, null, ev.pan);
+      this.spawnVoice(channelIndex, key, velocity, offset, offBeat, null, events[o + EV_PAN]!);
     }
   }
   /* eslint-enable orbit/no-audio-thread-alloc */

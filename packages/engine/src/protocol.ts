@@ -150,7 +150,8 @@ export interface CompiledAutomationEvent {
   startBeat: number;
   /** Paso entre muestras en beats. */
   step: number;
-  values: number[];
+  /** `Float64Array` cuando viaja al hilo de audio (`snapshot-pack.ts`). */
+  values: number[] | Float64Array;
   target: CompiledParamTarget;
 }
 
@@ -246,6 +247,12 @@ export interface CompiledProject {
   lengthBeats: number;
   channels: CompiledChannel[];
   events: CompiledNoteEvent[];
+  /**
+   * Las mismas notas en un `Float64Array` (`snapshot-pack.ts`). Si viene, el
+   * kernel lee ESTO e ignora `events`, que entonces viaja vacío: así el hilo
+   * de audio no deserializa un objeto por nota en cada edición.
+   */
+  packedEvents?: Float64Array;
   audioClips: CompiledAudioClip[];
   automation: CompiledAutomationEvent[];
   /** Moduladores continuos; se aplican DESPUÉS de la automatización. */
