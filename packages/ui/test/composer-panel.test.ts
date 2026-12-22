@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { COMPOSER_ROLES, composeBeat, createProfile, type TrackFeatures } from '@orbit/sound-library';
+import { COMPOSER_MOODS, COMPOSER_ROLES, composeBeat, createProfile, type TrackFeatures } from '@orbit/sound-library';
 import {
   MAX_TRAIN_FILES,
   bpmHint,
   defaultForm,
   isAudioFileName,
+  moodText,
   parseForm,
   rollSeed,
   toComposeOptions,
@@ -166,5 +167,26 @@ describe('samples de fábrica en la app', () => {
     expect(src).toMatch(/void loadSamplesIntoEngine\(registeredIn\(commands\)\);/);
     expect(src).toMatch(/loadSamples: loadSamplesIntoEngine,/);
     expect(src).toMatch(/await engine\.loadSample\(ref\.id, bytes\)/);
+  });
+});
+
+describe('carácter', () => {
+  it('auto no se manda; el elegido llega al plan y se guarda saneado', () => {
+    expect(toComposeOptions(defaultForm(5), [])).not.toHaveProperty('mood');
+    expect(composeBeat(toComposeOptions({ ...defaultForm(5), mood: 'oscuro' }, [])).mood).toBe('oscuro');
+    expect(parseForm({ mood: 'emotivo' }, 1).mood).toBe('emotivo');
+    expect(parseForm({ mood: 'toString' }, 1).mood).toBe('auto');
+  });
+
+  it('cada carácter tiene nombre y explicación', () => {
+    for (const m of COMPOSER_MOODS) {
+      expect(moodText(m).name.length).toBeGreaterThan(0);
+      expect(moodText(m).note.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('el pie ofrece otra melodía sin tocar el resto', () => {
+    const src = readSource('composer/ComposerPanel.tsx');
+    expect(src).toMatch(/\{melody && \(\s*<button[\s\S]*?recomposeLast\('melody', newSound\)/);
   });
 });

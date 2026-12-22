@@ -13,6 +13,7 @@ import { useEffect, useState, type DragEvent } from 'react';
 import { SCALES, tr, trCount, scaleLabel } from '@orbit/core';
 import {
   COMPOSER_GENRES,
+  COMPOSER_MOODS,
   COMPOSER_ROLES,
   GENRE_PRESETS,
   genreVariants,
@@ -36,7 +37,7 @@ import {
 import { askName } from '../shell/name-dialog';
 import { isProjectEmpty } from '../shell/start-flow';
 import { useProject } from '../state/useProject';
-import { bpmHint, composeNotices, genreDescription, rollSeed, toComposeOptions, type ProjectContext } from './composer-form';
+import { bpmHint, composeNotices, genreDescription, moodText, rollSeed, toComposeOptions, type ProjectContext } from './composer-form';
 import './composer.css';
 
 const pct = (v: number): string => `${Math.round(v * 100)} %`;
@@ -65,6 +66,7 @@ export function ComposerPanel() {
   const variants = genreVariants(form.genre);
   const profile = profiles.find((p) => p.id === form.profileId) ?? null;
   const working = busy || training !== null;
+  const melody = last?.plan.parts.find((p) => p.role === 'melody');
 
   const compose = (seed = form.seed) => {
     if (seed !== form.seed) updateForm({ seed });
@@ -161,6 +163,24 @@ export function ComposerPanel() {
             </div>
           )}
           <p className="cmp-note">{genreDescription(form, ctx, reference !== null)}</p>
+        </section>
+
+        <section className="cmp-block">
+          <h3 className="cmp-heading">{tr('Carácter', 'Mood')}</h3>
+          <div className="cmp-genres" role="radiogroup" aria-label={tr('Carácter', 'Mood')}>
+            {COMPOSER_MOODS.map((m) => (
+              <button
+                key={m}
+                role="radio"
+                aria-checked={form.mood === m}
+                className={`cmp-chip${form.mood === m ? ' selected' : ''}`}
+                onClick={() => updateForm({ mood: m })}
+              >
+                {moodText(m).name}
+              </button>
+            ))}
+          </div>
+          <p className="cmp-note">{moodText(form.mood).note}</p>
         </section>
 
         <section className="cmp-block">
@@ -375,6 +395,11 @@ export function ComposerPanel() {
               <input type="checkbox" checked={newSound} onChange={(e) => setNewSound(e.target.checked)} />
               {tr('Con sonido nuevo', 'With a new sound')}
             </label>
+            {melody?.idea && (
+              <p className="cmp-note">
+                {tr('Melodía:', 'Melody:')} {melody.idea}
+              </p>
+            )}
           </section>
         )}
       </div>
@@ -429,6 +454,16 @@ export function ComposerPanel() {
           </p>
         ))}
         <div className="cmp-row cmp-actions">
+          {melody && (
+            <button
+              className="cmp-btn"
+              disabled={working}
+              title={tr('Otra melodía sobre el mismo beat: batería, bajo y acordes se quedan', 'Another melody over the same beat: drums, bass and chords stay')}
+              onClick={() => recomposeLast('melody', newSound)}
+            >
+              {tr('Otra melodía', 'Another melody')}
+            </button>
+          )}
           <button className="cmp-btn" disabled={working} onClick={() => compose(rollSeed())}>
             {tr('Otro beat', 'Another beat')}
           </button>

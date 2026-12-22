@@ -13,10 +13,12 @@ import {
   COMPOSER_ROLES,
   GENRE_PRESETS,
   genreVariants,
+  isComposerMood,
   NOTE_LABELS,
   ROLE_LABELS,
   type ComposeOptions,
   type ComposerGenre,
+  type ComposerMood,
   type ComposerRole,
   type StyleProfile,
 } from '@orbit/sound-library';
@@ -57,6 +59,8 @@ export interface ComposerForm {
   influence: number;
   complexity: number;
   soundVariation: number;
+  /** Hacia dónde tira el beat: escalas, acordes, registro y densidad. */
+  mood: ComposerMood;
   placement: PlacementChoice;
 }
 
@@ -75,8 +79,23 @@ export function defaultForm(seed: number): ComposerForm {
     influence: 0.5,
     complexity: 0.5,
     soundVariation: 0.35,
+    mood: 'auto',
     placement: 'append',
   };
+}
+
+/** El carácter dicho para quien no lee partituras: nombre y qué cambia al oírlo. */
+export function moodText(mood: ComposerMood): { name: string; note: string } {
+  switch (mood) {
+    case 'auto':
+      return { name: 'Auto', note: tr('El que le pega al género; cada semilla trae el suyo.', 'Whatever suits the genre; each seed brings its own.') };
+    case 'oscuro':
+      return { name: tr('Oscuro', 'Dark'), note: tr('Tenso y cerrado: pocos acordes, melodía más grave.', 'Tense and closed-in: few chords, lower melody.') };
+    case 'emotivo':
+      return { name: tr('Emotivo', 'Emotional'), note: tr('Acordes que se mueven y más aire: pide una voz encima.', 'Chords that move and more air: made for a vocal on top.') };
+    case 'energico':
+      return { name: tr('Con energía', 'Energetic'), note: tr('Más golpes, más redobles y la melodía un poco más arriba.', 'More hits, more rolls and a slightly higher melody.') };
+  }
 }
 
 /** Semilla nueva de 32 bits (el botón del dado). */
@@ -114,6 +133,7 @@ export function toComposeOptions(
     soundVariation: form.soundVariation,
   };
   if (form.variant !== null && genreVariants(form.genre).some((v) => v.id === form.variant)) opts.variant = form.variant;
+  if (form.mood !== 'auto') opts.mood = form.mood;
   if (form.bpm !== null) opts.bpm = form.bpm;
   if (form.keyRoot !== null) opts.keyRoot = form.keyRoot;
   // La escala también se valida aquí: un formulario construido a mano (o uno
@@ -316,6 +336,7 @@ export function parseForm(raw: unknown, seed: number): ComposerForm {
     influence: num(r['influence'], 0, 1) ?? base.influence,
     complexity: num(r['complexity'], 0, 1) ?? base.complexity,
     soundVariation: num(r['soundVariation'], 0, 1) ?? base.soundVariation,
+    mood: isComposerMood(r['mood']) ? r['mood'] : 'auto',
     placement: r['placement'] === 'new-arrangement' ? 'new-arrangement' : 'append',
   };
 }
