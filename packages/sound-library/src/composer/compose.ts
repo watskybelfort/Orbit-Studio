@@ -1168,7 +1168,8 @@ function moodLoopWeight(mood: ComposerMood, loop: readonly number[]): number {
   if (mood === 'emotivo') return distinct >= 3 ? 3 : 0.4;
   return 1;
 }
-const MOOD_COMPLEXITY: Record<ComposerMood, number> = { auto: 0, oscuro: 0, emotivo: -0.12, energico: 0.22 };
+/** Emotivo pide aire de verdad: con -0,12 la melodía y los hats salían con las mismas notas que en auto. */
+const MOOD_COMPLEXITY: Record<ComposerMood, number> = { auto: 0, oscuro: 0, emotivo: -0.45, energico: 0.3 };
 const MOOD_REGISTER: Record<ComposerMood, number> = { auto: 0, oscuro: -2, emotivo: 1, energico: 1 };
 
 export function composeBeat(input: ComposeOptions): BeatPlan {

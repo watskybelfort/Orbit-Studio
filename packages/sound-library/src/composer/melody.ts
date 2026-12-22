@@ -378,6 +378,13 @@ function writeArpeggio(spec: PhraseSpec, rng: Rng): { notes: PhraseNote[]; conto
         prevChord = chord;
       }
       let key = ladder[clamp(base + raise + figure[idx++ % figure.length]!, 0, ladder.length - 1)]!;
+      // Dentro del compás se salta de peldaño en peldaño: más de una quinta se acorta sin cambiar
+      // de dirección. El primer golpe no: la figura tiene que volver igual cada vez.
+      const prev = events[events.length - 1]?.key;
+      if (i > 0 && prev !== undefined && Math.abs(key - prev) > 7) {
+        const near = ladder.filter((k) => Math.abs(k - prev) <= 7 && Math.sign(k - prev) === Math.sign(key - prev));
+        if (near.length > 0) key = key > prev ? near[near.length - 1]! : near[0]!;
+      }
       if (rest && i === list.length - 1) key = nearestEnd(spec, chord, events[events.length - 1]?.key ?? key, lo - 5, hi);
       events.push({ p, key });
     });
@@ -412,6 +419,14 @@ function writeArpeggio(spec: PhraseSpec, rng: Rng): { notes: PhraseNote[]; conto
     const chord = chordAtBeat(spec.harmony, peak.p.at / 4);
     const above = allowedKeys(spec, chord, top + 1, hi).find((k) => isChordTone(spec.keyRoot, chord, k));
     if (above !== undefined) peak.key = above;
+    // Sin sitio arriba, las demás bajan al peldaño de debajo: la cima sigue siendo una.
+    else {
+      for (const e of events) {
+        if (e === peak || e.key !== top) continue;
+        const c = chordAtBeat(spec.harmony, e.p.at / 4);
+        e.key = allowedKeys(spec, c, top - 7, top - 1).filter((k) => isChordTone(spec.keyRoot, c, k)).pop() ?? e.key;
+      }
+    }
   }
   return { notes: voice(events, spec, rng), contour: shape[0]! > shape[1]! ? 'caida' : 'arco', lift: 'secuencia' };
 }
@@ -507,6 +522,13 @@ export function scorePhrase(notes: readonly PhraseNote[], spec: Pick<PhraseSpec,
   return { ...s, total };
 }
 
+/**
+ * Lo mismo para un riff fijo, más ancho: los criterios que miden una frase
+ * (cima, grados, síncopa) apenas separan un riff bueno de otro, y con el margen
+ * de la frase cien semillas acababan en cincuenta ritmos.
+ */
+const TIE_RIFF = 1.5;
+
 /** Puntos (de 16) por debajo de la mejor en los que una frase se considera igual de buena. */
 const TIE = 0.5;
 
@@ -523,7 +545,7 @@ export function writePhrase(spec: PhraseSpec, rng: Rng): Phrase {
     all.push({ ...c, score: scorePhrase(c.notes, spec) });
   }
   const top = Math.max(...all.map((p) => p.score.total));
-  return rng.fork('eleccion').pick(all.filter((p) => p.score.total >= top - TIE));
+  return rng.fork('eleccion').pick(all.filter((p) => p.score.total >= top - (spec.craft.kind === 'obstinato' ? TIE_RIFF : TIE)));
 }
 
 const CONTOUR_TEXT: Record<Contour, () => string> = {

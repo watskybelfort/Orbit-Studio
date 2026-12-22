@@ -97,6 +97,9 @@ const TRAP_DURO: GenreCraft = {
     heads: [
       'x..x..x...x.....', 'x..x..x.....x...', 'x.x...x...x.....', 'x.....x..x..x...', 'x..x....x..x....',
       'x...x..x..x.....', 'x.xx..x...x.....', 'x..x.x..x.......', 'x.....x.x.x.....', '..x..x..x...x...',
+      'x.x..x..x.......', 'x...x.x....x....', 'xx....x...x.....', 'x..xx...x.......', '..x.x...x.x.....',
+      'x....x..x..x....', 'x.x.x.......x...', 'x...x.....x.x...', '...x..x.x.x.....', 'x..x......x..x..',
+      'x....xx...x.....', 'x.x....x..x.....', 'x......x.x..x...', '..xx....x..x....', 'x..x.x....x.....',
     ],
     tails: ['x..x............', 'x..x..x.........', 'x.....x.........', 'x.x.............', '..x..x..........'],
     closes: ['x...............', 'x..x............', 'x.....x.........'],
@@ -211,7 +214,17 @@ const NEOPERREO_OSCURO: GenreCraft = {
   ...NEOPERREO,
   dominant: 0,
   ninths: 0,
-  melody: { ...TRAP_DURO.melody, legato: 0.6 },
+  melody: {
+    ...TRAP_DURO.melody,
+    // El riff de ringtone va sobre el tresillo del dembow, no sobre la síncopa del trap.
+    heads: [
+      'x..x..x...x.....', 'x..x..x.x.......', 'x..x..x....x....', '...x..x.x..x....', 'x.....x.x..x....',
+      'x..x....x..x..x.', 'x.x...x...x.....', 'x..xx.x.........', '..x..x..x..x....', 'x...x.x....x....',
+      'x..x..xx........', 'x.....x....x..x.', 'x.xx..x.x.......', '...x..x....x..x.', 'x..x.x..x.......',
+      'xx....x.x.......', 'x...x..x..x.....', 'x..x......x.x...', '..xx..x....x....', 'x.x..x..x..x....',
+    ],
+    legato: 0.6,
+  },
   rollTargets: [16],
 };
 

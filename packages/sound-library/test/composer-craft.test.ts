@@ -168,6 +168,17 @@ describe('carácter', () => {
     expect(colors(warm)).toBeGreaterThan(colors(dark) + 0.7);
   });
 
+  it('emotivo deja más aire que auto, y con energía hay más golpes', () => {
+    const count = (mood: 'auto' | 'emotivo' | 'energico', role: ComposerRole) => {
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) n += hook(composeBeat({ genre: 'trap', seed, mood }), role).length;
+      return n;
+    };
+    expect(count('emotivo', 'melody')).toBeLessThan(count('auto', 'melody') * 0.92);
+    expect(count('emotivo', 'hats')).toBeLessThan(count('auto', 'hats'));
+    expect(count('energico', 'hats')).toBeGreaterThan(count('auto', 'hats'));
+  });
+
   it('rehacer una parte conserva el carácter', () => {
     const plan = composeBeat({ genre: 'trap', seed: 9, mood: 'oscuro' });
     expect(recomposePart(plan, 'melody', 9)).toEqual(partOf(plan, 'melody'));

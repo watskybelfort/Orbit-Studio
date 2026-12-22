@@ -5,19 +5,22 @@
 import { describe, expect, it } from 'vitest';
 import { SCALES } from '@orbit/core';
 import { craftOf, onsets } from '../src/composer/craft';
-import { buildHarmony, chordAtBeat } from '../src/composer/harmony';
+import { buildHarmony, chordAtBeat, loopFits } from '../src/composer/harmony';
 import { isChordTone, melodyForSection, scorePhrase, writePhrase, type Phrase, type PhraseSpec } from '../src/composer/melody';
+import { resolvePreset } from '../src/composer/genres';
 import { createRng } from '../src/composer/rng';
 
-const STYLES = [['trap'], ['trap', 'duro'], ['reggaeton'], ['reggaeton', 'moderno'], ['neoperreo', 'oscuro'], ['boombap']] as const;
+const STYLES = [['trap'], ['trap', 'duro'], ['reggaeton'], ['reggaeton', 'moderno'], ['neoperreo'], ['neoperreo', 'oscuro'], ['boombap']] as const;
 const scale = SCALES['Menor natural']!;
 
 function make(genre: Parameters<typeof craftOf>[0], variant: string | undefined, seed: number): { p: Phrase; spec: PhraseSpec } {
   const craft = craftOf(genre, variant)!;
-  // El riff fijo vive sobre uno o dos acordes; la frase, sobre un bucle que se mueve.
-  const loop = craft.melody.kind === 'obstinato' ? [0, 0, 5, 5] : [0, 5, 3, 4];
+  // Los bucles y la tesitura del género, no unos de laboratorio.
+  const preset = resolvePreset(genre, variant);
+  const loops = preset.progressions.filter((l) => loopFits(scale, l));
+  const loop = loops[seed % loops.length]!;
   const harmony = buildHarmony(scale, loop, { dominant: 0.5, turnaround: 0.5, sevenths: 0.3, ninths: 0 }, createRng(seed), false);
-  const spec: PhraseSpec = { harmony, scale, keyRoot: seed % 12, range: [60, 81], craft: craft.melody, complexity: 0.5, register: 0 };
+  const spec: PhraseSpec = { harmony, scale, keyRoot: seed % 12, range: preset.melody.range!, craft: craft.melody, complexity: 0.5, register: 0 };
   return { p: writePhrase(spec, createRng(seed)), spec };
 }
 const rhythm = (p: Phrase, bar: number) => p.notes.filter((n) => Math.floor(n.at / 16) === bar).map((n) => n.at % 16);
@@ -51,8 +54,25 @@ describe('frase melódica', () => {
       expect(s.total, `semilla ${seed}`).toBeGreaterThan(12);
     }
     expect(single / 60).toBeGreaterThan(0.9);
+    // Un arpegio salta por definición: ahí se mira que no dé saltos de más de una quinta dentro del compás.
+    if (craftOf(genre, variant)!.melody.kind === 'arpegio') return;
     // 0,7 es «ningún salto que juzgar»; de los que hay, casi todos se recuperan.
     expect(leaps.reduce((a, b) => a + b, 0) / leaps.length).toBeGreaterThan(0.85);
+  });
+
+  it('el arpegio no da saltos de más de una quinta dentro del compás, y su figura vuelve', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const { p } = make('neoperreo', undefined, seed);
+      p.notes.forEach((n, i) => {
+        const next = p.notes[i + 1];
+        if (next && Math.floor(n.at / 16) === Math.floor(next.at / 16) && Math.floor(n.at / 32) !== 2) expect(Math.abs(next.key - n.key), `semilla ${seed} @${n.at}`).toBeLessThanOrEqual(7);
+      });
+    }
+  });
+
+  it.each([['trap', 'duro'], ['neoperreo', 'oscuro']] as const)('%s %s: el riff no se repite de una semilla a otra', (genre, variant) => {
+    const seen = new Set(Array.from({ length: 100 }, (_, i) => rhythm(make(genre, variant, i + 101).p, 0).join()));
+    expect(seen.size).toBeGreaterThan(52);
   });
 
   it('en el verso deja sitio a la voz y en el puente se aclara', () => {
