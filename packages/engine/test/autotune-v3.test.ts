@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { AUTOTUNE_SCALES } from '@orbit/core';
 import { AutotuneUnit } from '../src/dsp/autotune';
 import { PitchDetector } from '../src/dsp/autotune-detector';
+import { melody, rap, voice } from './autotune-voz';
 
 const MENOR = AUTOTUNE_SCALES.indexOf('Menor natural');
 const RATES = [44100, 48000];
@@ -208,5 +209,86 @@ describe.each(RATES)('Autotune v3.24 a %i Hz — puerta de nivel', (sr) => {
     for (let i = Math.round(1.5 * sr); i < x.length; i++) x[i] = x[i]! * (i < 1.7 * sr ? 0 : soft);
     const p = autotune(sr, x, { mode: 1 }).points.filter((q) => q.at > 4);
     expect(p.every((q) => q.voiced && Math.abs(q.output - 57) < 0.05)).toBe(true);
+  });
+});
+
+/** Una frase de ocho sílabas alrededor de `midi`, con un silencio delante de cada una. */
+const phrase = (sr: number, midi: number): Float32Array => {
+  const step = Math.round(0.2 * sr);
+  const x = new Float32Array(8 * step);
+  [0.3, 2.2, 0.3, -1.8, 0.3, 3.2, 2.2, 0.3].forEach((d, k) => {
+    x.set(sing(sr, 0.15, () => midi + d, k % 2 ? I : A), k * step + Math.round(0.05 * sr));
+  });
+  return x;
+};
+
+describe.each(RATES)('Autotune v3.24 a %i Hz — la voz no se queda en seco', (sr) => {
+  it('la frase que sigue a un grito 24 dB más fuerte se afina desde la primera sílaba', () => {
+    // La puerta relativa la dejaba en seco ~1 s (90 % a −26 dB, medido).
+    const shout = sing(sr, 0.8, () => 62, A);
+    const soft = phrase(sr, 57);
+    const g = Math.pow(10, -24 / 20);
+    const x = new Float32Array(shout.length + soft.length);
+    x.set(shout, 0);
+    soft.forEach((v, i) => (x[shout.length + i] = v * g));
+    const start = shout.length / sr;
+    const p = autotune(sr, x, { mode: 1 }).points.filter((q) => {
+      const t = (q.at - start) % 0.2;
+      return q.at > start && t > 0.075 && t < 0.195;
+    });
+    expect(p.length).toBeGreaterThan(300);
+    expect(p.filter((q) => q.voiced).length / p.length).toBeGreaterThan(0.97);
+  });
+
+  /** Tanto por uno de `out` que es la entrada retrasada tal cual, entre los instantes que acepta `inside`. */
+  const dryShare = (x: Float32Array, run: Run, inside: (t: number) => boolean): number => {
+    let dry = 0;
+    let n = 0;
+    for (let i = run.latency; i + 32 <= x.length; i += 32) {
+      if (!inside((i - run.latency) / sr)) continue;
+      let e = 0;
+      for (let j = 0; j < 32; j++) e = Math.max(e, Math.abs(run.out[i + j]! - x[i + j - run.latency]!));
+      n++;
+      if (e < 1e-6) dry++;
+    }
+    return dry / n;
+  };
+
+  it('al transponer, el rap grave no deja trozos en la octava de abajo', () => {
+    // Las lecturas que esperan a creerse, y el salto de nivel de una «m» a la
+    // vocal, salían en seco: con «Ardilla», trozos una octava por debajo del
+    // resto (del 4,9 al 13,4 % de las tramas de rap grave).
+    const { x, truth } = voice(sr, rap(42, 45, 31));
+    const run = autotune(sr, x, { mode: 1, range: 2, transpose: 12 });
+    const back = Math.round(0.03 * sr);
+    const v = dryShare(x, run, (t) => {
+      const i = Math.round(t * sr);
+      return !Number.isNaN(truth[i]!) && !Number.isNaN(truth[i - back] ?? NaN);
+    });
+    expect(v).toBeLessThan(0.02);
+  });
+});
+
+describe.each(RATES)('Autotune v3.24 a %i Hz — melodía con aire', (sr) => {
+  it('la voz aguda con aire y vibrato se va menos a la octava y a la duodécima de abajo', () => {
+    let bad = 0;
+    let voiced = 0;
+    let all = 0;
+    for (const seed of [6, 11]) {
+      const { x, truth } = voice(sr, melody(64, 10, seed), { scale: 1.17, breath: 0.1 });
+      for (const r of readings(sr, x, 0)) {
+        const i = Math.round((r.at - 0.006) * sr);
+        const t = truth[i] ?? NaN;
+        if (Number.isNaN(t) || Number.isNaN(truth[i - Math.round(0.02 * sr)] ?? NaN)) continue;
+        all++;
+        if (Number.isNaN(r.midi)) continue;
+        voiced++;
+        if (Math.abs(r.midi - t) > 6) bad++;
+      }
+    }
+    expect(voiced / all).toBeGreaterThan(0.95);
+    // Antes 0,28-0,30; ahora 0,20-0,22. No es cero: ver «Lo que NO resuelve» en
+    // la cabecera de `AIR_APER`.
+    expect(bad / voiced).toBeLessThan(0.25);
   });
 });

@@ -211,7 +211,19 @@ const COHERENT_BACK_ST = 0.5;
  * YIN lee a veces un pulso irregular medio semitono fuera y, a velocidad 0, la
  * corrección lo copiaba entero.
  */
-const WOBBLE_ST = 0.4;
+const WOBBLE_ST = 0.6;
+/**
+ * Al TRANSPONER, una lectura que aún no se cree no puede sonar en seco: serían
+ * trozos una octava por debajo del resto («Ardilla»: del 4,9 al 13,4 % de las
+ * tramas de rap grave). Si es así de periódica es voz: se transpone sin afinar.
+ */
+const UNSURE_APER = 0.25;
+/**
+ * Un salto de nivel solo es un ataque (y suelta la voz) si la onda no se repite:
+ * de una «m» o una «l» a la vocal también se dobla el nivel, y soltarla ahí
+ * dejaba hasta 50 ms de sílaba en seco.
+ */
+const ATTACK_APER = 0.5;
 /** Un paso previo de esto en la misma dirección ya anuncia el deslizamiento. */
 const WOBBLE_LEAD_ST = 0.1;
 /**
@@ -409,6 +421,8 @@ export class AutotuneUnit implements EffectUnit {
   private coherent = 0;
   /** La detección anterior ya esperó por `WOBBLE_ST`: no se espera dos veces. */
   private wobbled = false;
+  /** Suena transpuesta pero sin afinar, a la espera de creerse (`UNSURE_APER`). */
+  private unsure = false;
   private heldNote = -1;
   private centerInit = false;
   /** Detecciones seguidas con la entrada lejos del centro. */
@@ -630,6 +644,7 @@ export class AutotuneUnit implements EffectUnit {
     this.ctl[C_ONSET_LEFT] = 0;
     this.stableCount = 0;
     this.coherent = 0;
+    this.unsure = false;
     this.ctl[C_SETTLE_LEFT] = 0;
     this.ctl[C_CTRL_A] = 0;
     this.ctl[C_CTRL_B] = 0;
@@ -782,7 +797,8 @@ export class AutotuneUnit implements EffectUnit {
         // Y un salto de nivel de ≥ 6 dB en el hueco es un ataque nuevo (una
         // oclusiva): se suelta en el acto, o la ráfaga pasaba por el corrector
         // con la corrección vieja y se cancelaba en parte.
-        const attack = det.rms > 2 * prevRms;
+        // Si aun así la onda se repite, no es un ataque (ver `ATTACK_APER`).
+        const attack = det.rms > 2 * prevRms && !(det.weak && det.aperiodicity < ATTACK_APER);
         if (this.strongGap >= 2 || attack) this.curVoiced = false;
         this.spendHold(hop);
       }
@@ -815,6 +831,18 @@ export class AutotuneUnit implements EffectUnit {
       // Lectura todavía sin creer: ni nota, ni corrección, ni periodo nuevos.
       // El sostén se gasta igual que en un hueco: basura continua no lo alarga.
       if (this.chain) this.spendHold(hop);
+      if (this.transpose !== 0 && this.chain && (!this.curVoiced || this.unsure) && det.aperiodicity < UNSURE_APER) {
+        this.unsure = true;
+        this.curVoiced = true;
+        this.ctl[C_CUR_CORR] = this.transpose;
+        this.ctl[C_CUR_P] = det.period > this.pMax ? this.pMax : det.period < 8 ? 8 : det.period;
+        if (this.mode === 1) this.directWindow();
+        PT_IO[0] = inM;
+        PT_IO[1] = inM + this.transpose;
+        PT_IO[2] = inM + this.transpose;
+        this.pushPoint(1);
+        return;
+      }
       if (this.curVoiced) this.repeatPoint();
       else this.pushGap();
       return;
@@ -823,6 +851,7 @@ export class AutotuneUnit implements EffectUnit {
     // sílabas), o un salto que ya se cree: la nota se elige de nuevo. Con la
     // media de antes, un salto de 38 a 57 pasaba 2 ms por el 40.
     const resumed = !onset && (!this.curVoiced || believed <= COHERENT_HOPS);
+    this.unsure = false;
     this.ctl[C_GOOD_IN] = inM;
     this.holdLeft = this.holdSamples;
     this.strongGap = 0;

@@ -104,6 +104,54 @@ const GATE_LEARN_APER = 0.15;
 const GATE_LEARN_SEC = 0.05;
 /** El nivel aprendido se olvida a este ritmo: tras una estrofa fuerte, la suave entra. */
 const GATE_DECAY_DB = 3;
+/**
+ * …salvo que sea SU voz. La relativa sola dejaba en seco la frase que sigue a
+ * un grito (90 % del primer segundo a −26 dB) y abría huecos de 180 ms dentro
+ * de una nota aguda. Una lectura limpia (`GATE_OWN_APER`) pasa `GATE_OWN` más
+ * abajo si sigue la misma nota, o si está a menos de `GATE_OWN_ST` y SALE de
+ * algo `GATE_OWN_RISE` veces más bajo: una sílaba empieza; lo que se cuela del
+ * beat ya estaba ahí cuando la voz se calló. Al entrar, ese pasa a ser el nivel
+ * de la voz.
+ */
+const GATE_OWN_APER = 0.1;
+const GATE_OWN_ST = 7;
+const GATE_OWN_RISE = 2;
+const GATE_OWN = Math.pow(10, -14 / 20);
+/**
+ * VOZ CON AIRE Y SÍLABAS SUCIAS (cierre de la v3.24). La ventana es tan corta
+ * (4-9 ms) que con ruido T, 2T y 3T se repiten igual de mal y gana cualquiera:
+ * octavas y duodécimas abajo. Si la onda de ahora no es limpia (`AIR_APER`), el
+ * periodo se elige con la diferencia PROMEDIADA de las últimas detecciones
+ * (`AIR_KEEP` por detección, ~11 ms): el primer valle que queda a `AIR_SLACK` +
+ * `AIR_SLACK_K`·d del más hondo (con más ruido, más se separan entre sí los
+ * múltiplos del mismo periodo).
+ *
+ * El promedio recuerda la sílaba anterior: si AHORA la onda no se repite en ese
+ * periodo (`AIR_NOW`), o ni promediada es periódica (`AIR_MAX`: más ruido que
+ * voz), no hay voz. Ahí una octava inventada es peor que dejarla en seco.
+ *
+ * Lo que NO resuelve: una «o» o una «e» con aire y el 2.º armónico dominante da
+ * los mismos números que una voz diplofónica (corto/largo 0,10/0,03 y
+ * 0,18/0,06 en `octaveOf`) y puede salir una octava arriba.
+ */
+const AIR_APER = 0.1;
+const AIR_KEEP = 0.8;
+const AIR_SLACK = 0.04;
+const AIR_SLACK_K = 0.4;
+/** Con el promedio, la mitad del periodo solo gana si es casi igual de buena. */
+const AIR_HALF = 0.03;
+const AIR_MAX = 0.45;
+const AIR_NOW = 0.7;
+/** Una lectura así de buena que no concuerda con el promedio es una nota nueva. */
+const AIR_TRUST = 0.2;
+/** …y al empezar a cantar se le pide menos: el promedio aún trae el silencio. */
+const AIR_TRUST_NEW = 0.3;
+/** «No concuerda»: en el periodo del promedio, la onda de ahora es esto peor. */
+const AIR_AGREE = 0.1;
+/** Cuánto puede apartarse de 2T o 3T y seguir siendo un múltiplo (fracción). */
+const AIR_MULTIPLE = 0.05;
+/** Fracción del límite de aperiodicidad desde la que mandan los cruces por cero. */
+const NOISY_APER = 0.5;
 /** Hasta cuánto después de la última voz sigue valiendo la guarda de octava. */
 const GUARD_GAP_SEC = 0.06;
 
@@ -150,6 +198,10 @@ export class PitchDetector {
   private readonly fullMask: number = 0;
   private readonly scratch: Float32Array;
   private readonly diff: Float32Array;
+  /** Diferencia (sin normalizar) promediada en el tiempo (ver `AIR_APER`). */
+  private readonly acc: Float32Array;
+  /** La CMNDF de solo esta detección, mientras `diff` lleva la promediada. */
+  private readonly inst: Float32Array;
   private readonly refine: Float64Array;
   private hopDec = 1;
   private readonly zcrLen: number = 0;
@@ -174,6 +226,8 @@ export class PitchDetector {
    * `GATE_DECAY_DB` por segundo. En un `Float64Array` por lo mismo que `DET_X`.
    */
   private readonly voiceRms = new Float64Array(1);
+  /** Lo más bajo que ha sonado desde la última voz (ver `GATE_OWN`). */
+  private readonly dip = new Float64Array(1);
   private lvlUp = 0;
   private lvlDown = 1;
   private zcrMax = 7000;
@@ -203,6 +257,8 @@ export class PitchDetector {
     this.fullMask = fullLen - 1;
     this.scratch = new Float32Array(2 * tauMaxAll + 2);
     this.diff = new Float32Array(tauMaxAll + 2);
+    this.acc = new Float32Array(tauMaxAll + 2);
+    this.inst = new Float32Array(tauMaxAll + 2);
     this.refine = new Float64Array(2 * decMax + 8);
     this.configure(1, 0.5);
   }
@@ -223,6 +279,7 @@ export class PitchDetector {
       const cutoff = Math.min(0.4 * this.srd, 6000);
       this.lp1.lowpass(cutoff, 0.5412, this.sr);
       this.lp2.lowpass(cutoff, 1.3066, this.sr);
+      this.acc.fill(0);
       this.decFilled = 0;
       this.decCount = 0;
       this.sinceDetect = 0;
@@ -253,7 +310,9 @@ export class PitchDetector {
     this.lp1.reset();
     this.lp2.reset();
     this.voiceRms[0] = 0;
+    this.dip[0] = 0;
     this.decRing.fill(0);
+    this.acc.fill(0);
     this.fullRing.fill(0);
     this.rawRing.fill(0);
     this.decFilled = 0;
@@ -370,6 +429,39 @@ export class PitchDetector {
     DET_PRE[out] = best;
   }
 
+  /**
+   * Voz con aire: cambia la CMNDF de esta detección (`diff`) por la de la
+   * diferencia promediada y devuelve su primer valle a `AIR_SLACK` del más
+   * hondo, o −1 si no hay ninguno (y entonces `diff` vale para lo mismo).
+   */
+  private airyPeriod(): number {
+    const a = this.acc;
+    const d = this.diff;
+    const hi = this.tauMax;
+    let running = 0;
+    let min = Infinity;
+    for (let tau = 1; tau <= hi; tau++) {
+      running += a[tau]!;
+      const v = running > 0 ? (a[tau]! * tau) / running : 1;
+      this.inst[tau] = d[tau]!;
+      d[tau] = v;
+      if (tau >= this.tauMin && v < min) min = v;
+    }
+    for (let tau = this.tauMin; tau < hi; tau++) {
+      if (d[tau]! < min + AIR_SLACK + AIR_SLACK_K * min && d[tau]! <= d[tau - 1]! && d[tau]! <= d[tau + 1]!) return tau;
+    }
+    return -1;
+  }
+
+  /** Cuánto se repite la onda AHORA en el periodo elegido con la promediada. */
+  private instAt(tau: number): number {
+    let v = this.inst[tau]!;
+    const lo = Math.max(this.tauMin, tau - 2);
+    const hi = Math.min(this.tauMax, tau + 2);
+    for (let k = lo; k <= hi; k++) if (this.inst[k]! < v) v = this.inst[k]!;
+    return v;
+  }
+
   private detect(): void {
     // Sin voz, ventana corta: la sílaba se detecta en cuanto hay W + τ de voz.
     // Con voz, al menos 1,25 periodos de ESA voz: más corta que un periodo,
@@ -428,6 +520,7 @@ export class PitchDetector {
         s += a * a;
       }
       running += s;
+      this.acc[tau] = this.acc[tau]! * AIR_KEEP + s;
       d[tau] = running > 0 ? (s * tau) / running : 1;
     }
 
@@ -451,7 +544,23 @@ export class PitchDetector {
     }
     // Guarda (a): ¿el periodo o su octava? Ver `octaveOf`.
     let sure = false;
-    const picked = d[best]!;
+    const raw = d[best]!;
+    let airy = raw > AIR_APER;
+    if (airy) {
+      const now = best;
+      const air = this.airyPeriod();
+      const times = Math.round(now / air);
+      const multiple = air > 0 && times >= 2 && Math.abs(now / air - times) < AIR_MULTIPLE * times;
+      if (!multiple && raw < (this.voiced ? AIR_TRUST : AIR_TRUST_NEW) && (air < 0 || this.instAt(air) > raw + AIR_AGREE)) {
+        // Nota nueva: el promedio aún va por la anterior. Manda la de ahora
+        // (salvo que sea 2T o 3T del promedio: eso es el ruido, no otra nota).
+        d.set(this.inst);
+        airy = false;
+        best = now;
+      } else if (air >= 0) best = air;
+    }
+    const lost = airy && (d[best]! > AIR_MAX || this.instAt(best) > AIR_NOW);
+    const picked = d[best]! < raw ? d[best]! : raw;
     // Con ruido, 3T se repite tan bien como T y ganaba a ratos (una quinta y
     // una octava más abajo).
     const third = this.localMin(Math.round(best / 3));
@@ -472,7 +581,7 @@ export class PitchDetector {
         // decidir del todo y la guarda (b) puede volver al tono anterior.
         sure = o > 0;
         best = dbl;
-      } else if (half >= 0 && d[best]! < HALF_MAX && d[half]! < Math.min(HALF_NEAR * d[best]!, d[best]! + HALF_SLACK) + HALF_SLACK) {
+      } else if (half >= 0 && d[best]! < HALF_MAX && d[half]! < (airy ? d[best]! + AIR_HALF : Math.min(HALF_NEAR * d[best]!, d[best]! + HALF_SLACK) + HALF_SLACK)) {
         const o = this.octaveOf(half, best);
         sure = o !== 0;
         if (o > 0) break;
@@ -484,8 +593,15 @@ export class PitchDetector {
     const aperLimit = wasVoiced ? this.aperMax * 1.25 : this.aperMax;
     // Se olvida también en los huecos: si no, la puerta no volvería a bajar.
     this.voiceRms[0] = this.voiceRms[0]! * this.lvlDown;
+    if (wasVoiced) this.dip[0] = rms;
+    else if (rms < this.dip[0]!) this.dip[0] = rms;
+    let own = 1;
+    if (d[best]! < GATE_OWN_APER) {
+      const away = Math.abs(69 + 12 * Math.log2(this.srd / best / 440) - this.lastMidi);
+      if (away <= 1 || (away <= GATE_OWN_ST && rms > GATE_OWN_RISE * this.dip[0]!)) own = GATE_OWN;
+    }
     const clear = d[best]! < GATE_CLEAR_APER ? GATE_CLEAR : 1;
-    const floor = this.voiceRms[0]! * (wasVoiced ? GATE_REL_KEEP : GATE_REL_START);
+    const floor = this.voiceRms[0]! * (wasVoiced ? GATE_REL_KEEP : GATE_REL_START) * own;
     const abs = this.rmsGate * clear * (wasVoiced ? 0.7 : 1);
     const rmsLimit = floor > abs ? floor : abs;
     const zcrLimit = wasVoiced ? this.zcrMax * 1.2 : this.zcrMax;
@@ -496,8 +612,8 @@ export class PitchDetector {
     // cruza mucho entre pulso y pulso (el ruido manda donde la onda es pequeña)
     // y sigue siendo voz clara; una «z» o un ruido donde el YIN ve una
     // periodicidad espuria, no.
-    const noisy = zcrRate > zcrLimit && aper > 0.5 * aperLimit;
-    if (aper >= aperLimit || rms < rmsLimit || noisy) {
+    const noisy = zcrRate > zcrLimit && raw > NOISY_APER * aperLimit;
+    if (aper >= aperLimit || rms < rmsLimit || noisy || lost) {
       this.weak = !noisy && zcrRate <= zcrLimit && rms >= rmsLimit && aper < 1.8 * aperLimit;
       this.voiced = false;
       this.gapHops++;
@@ -598,6 +714,8 @@ export class PitchDetector {
       this.pendingMidi = NaN;
     }
 
+    // Aceptada muy por debajo de lo aprendido: ahora canta a este nivel.
+    if (own < 1 && !wasVoiced && rms < this.voiceRms[0]! * GATE_REL_START) this.voiceRms[0] = rms / GATE_REL_START;
     if (aper < GATE_LEARN_APER) {
       const lvl = this.voiceRms[0]!;
       if (rms > lvl) this.voiceRms[0] = lvl + (rms - lvl) * this.lvlUp;
