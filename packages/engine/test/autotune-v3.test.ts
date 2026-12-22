@@ -4,6 +4,8 @@
  *
  *  - Octavas sostenidas: una «i» o una «u» (2.º armónico sobre la primera
  *    formante) subía una octava, y la voz con aire la bajaba, cientos de ms.
+ *  - Lecturas sueltas en el borde de una consonante movían nota y corrección
+ *    durante 5-10 ms: el gorgoteo del rap (29 saltos de corrección por segundo).
  *  - Puerta de nivel absoluta: afinaba el beat colado al micro entre frases y
  *    no veía una voz limpia grabada baja.
  */
@@ -130,6 +132,48 @@ describe.each(RATES)('Autotune v3.24 a %i Hz — octavas', (sr) => {
       // Antes: 98-100 % de las lecturas una octava abajo.
       expect(octaveErrors(r, () => midi, 0.1)).toBeLessThan(0.06);
     }
+  });
+});
+
+describe.each(RATES)('Autotune v3.24 a %i Hz — lecturas que nadie ha cantado', (sr) => {
+  /** Una vocal en 44,3 con trozos de `ms` de otro tono metidos dentro. */
+  const interrupted = (ms: number): { x: Float32Array; at: number[] } => {
+    const x = sing(sr, 2.2, () => 44.3, A);
+    const others = [48.6, 39.2, 51.5, 41].map((m) => sing(sr, 0.1, () => m, A));
+    const at: number[] = [];
+    others.forEach((o, k) => {
+      const from = Math.round((0.5 + 0.4 * k) * sr);
+      at.push(from / sr);
+      x.set(o.subarray(0, Math.round((ms / 1000) * sr)), from);
+    });
+    return { x, at };
+  };
+
+  it.each([
+    ['Formantes', 0],
+    ['Directo', 1],
+  ])('un borde de consonante de 10 ms no cambia la nota ni mueve la corrección [%s]', (_n, mode) => {
+    const { x } = interrupted(10);
+    const p = autotune(sr, x, { mode }).points.filter((q) => q.at > 0.2 && q.voiced);
+    expect(p.length).toBeGreaterThan(600);
+    // La nota es La1 (45) toda la vocal…
+    expect(p.filter((q) => Math.round(q.target) !== 45).length).toBe(0);
+    // …y la corrección no salta detrás de una lectura suelta.
+    let jumps = 0;
+    for (let i = 1; i < p.length; i++) {
+      if (Math.abs(p[i]!.output - p[i]!.input - (p[i - 1]!.output - p[i - 1]!.input)) > 0.6) jumps++;
+    }
+    expect(jumps).toBe(0);
+  });
+
+  it('un salto de verdad no pasa por una nota intermedia', () => {
+    // De La1 a Mi3 (19 st) de golpe: la media de 10 ms mezclaba los dos tonos
+    // y elegía 2 ms una nota de en medio.
+    const x = sing(sr, 1, (t) => (t < 0.5 ? 45.1 : 64.1), A);
+    const p = autotune(sr, x, { mode: 1 }).points.filter((q) => q.at > 0.2 && q.voiced);
+    expect([...new Set(p.map((q) => Math.round(q.target)))]).toEqual([45, 64]);
+    const first = p.find((q) => Math.round(q.target) === 64)!;
+    expect(first.at - 0.5).toBeLessThan(0.025);
   });
 });
 

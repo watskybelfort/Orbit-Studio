@@ -185,6 +185,36 @@ const BOX_MAX = 128;
 const NOTE_JUMP_NOW = 1.5;
 const NOTE_JUMP_NEAR = 0.5;
 /**
+ * LECTURAS CREÍBLES (v3.24). En el borde de una consonante o al apagarse una
+ * palabra el YIN da 1-3 lecturas sueltas que nadie ha cantado (44 → 47,5; 45 →
+ * 36 → 40 → 43). Cada una movía la corrección, y con ella la nota, durante
+ * 5-10 ms: medido en 18 tomas reales de rap, 29 saltos de corrección por
+ * segundo y 22 notas de menos de 45 ms por segundo —el gorgoteo que hacía
+ * «rara» la voz hablada—. Una cuerda vocal no cambia más de `COHERENT_ST`
+ * entre dos detecciones (2,5 ms): una lectura que lo hace no se cree hasta que
+ * `COHERENT_HOPS` más la siguen (las muy periódicas, `COHERENT_CLEAR`, valen
+ * por dos, y si además repiten la anterior al detalle basta con una), salvo que vuelva a `COHERENT_BACK_ST`
+ * del último tono bueno. Mientras, si la voz ya sonaba afinada la
+ * corrección se queda como estaba; si sonaba en seco (tras una consonante o un
+ * silencio), sigue en seco.
+ */
+const COHERENT_ST = 1;
+const COHERENT_HOPS = 3;
+const COHERENT_CLEAR = 0.1;
+/** Peor que esto no suma: ruido que se parece a sí mismo un par de veces. */
+const COHERENT_POOR = 0.25;
+const COHERENT_STILL_ST = 0.05;
+const COHERENT_BACK_ST = 0.5;
+/**
+ * Dentro de la vocal, un paso de más de `WOBBLE_ST` que no continúa al anterior
+ * (un deslizamiento de verdad acelera poco a poco) espera UNA detección: el
+ * YIN lee a veces un pulso irregular medio semitono fuera y, a velocidad 0, la
+ * corrección lo copiaba entero.
+ */
+const WOBBLE_ST = 0.4;
+/** Un paso previo de esto en la misma dirección ya anuncia el deslizamiento. */
+const WOBBLE_LEAD_ST = 0.1;
+/**
  * INICIO DE FRASE: mientras el tono se mueve más de `ONSET_STABLE_ST` en
  * 10 ms (el portamento con el que se ataca, que suele empezar despacio), no se
  * corrige y no se elige nota, como mucho `ONSET_SEC`. Elegirla con la primera detección
@@ -281,7 +311,13 @@ const C_D_WIN = 24;
 const C_D_RATIO = 25;
 /** Centro del próximo grano de síntesis. */
 const C_S_NEXT = 26;
-const C_COUNT = 27;
+/** Tono de la detección anterior con voz, creída o no (ver `COHERENT_ST`). */
+const C_PREV_IN = 27;
+/** Paso de tono de la detección anterior (ver `WOBBLE_ST`). */
+const C_PREV_STEP = 28;
+/** Último tono creído (ver `COHERENT_BACK_ST`). */
+const C_GOOD_IN = 29;
+const C_COUNT = 30;
 
 function nextPow2(n: number): number {
   let p = 1;
@@ -369,6 +405,10 @@ export class AutotuneUnit implements EffectUnit {
   private curVoiced = false;
   /** Detecciones seguidas sin voz y sin ser «voz débil». */
   private strongGap = 0;
+  /** Detecciones seguidas que concuerdan con la anterior (ver `COHERENT_ST`). */
+  private coherent = 0;
+  /** La detección anterior ya esperó por `WOBBLE_ST`: no se espera dos veces. */
+  private wobbled = false;
   private heldNote = -1;
   private centerInit = false;
   /** Detecciones seguidas con la entrada lejos del centro. */
@@ -589,6 +629,7 @@ export class AutotuneUnit implements EffectUnit {
     this.ctl[C_TURN_A1] = 0;
     this.ctl[C_ONSET_LEFT] = 0;
     this.stableCount = 0;
+    this.coherent = 0;
     this.ctl[C_SETTLE_LEFT] = 0;
     this.ctl[C_CTRL_A] = 0;
     this.ctl[C_CTRL_B] = 0;
@@ -696,6 +737,32 @@ export class AutotuneUnit implements EffectUnit {
     }
   }
 
+  /** Un punto del historial sin voz. */
+  private pushGap(): void {
+    PT_IO[0] = NaN;
+    PT_IO[1] = NaN;
+    PT_IO[2] = NaN;
+    this.pushPoint(0);
+  }
+
+  /** Lo que sigue sonando mientras una lectura no se cree: el punto anterior. */
+  private repeatPoint(): void {
+    const at = ((this.ptsHead + POINTS - 1) % POINTS) * 4;
+    PT_IO[0] = this.pts[at]!;
+    PT_IO[1] = this.pts[at + 1]!;
+    PT_IO[2] = this.pts[at + 2]!;
+    this.pushPoint(this.pts[at + 3]!);
+  }
+
+  /** Gasta el sostén de un hueco; agotado, se olvida la nota y sale en seco. */
+  private spendHold(hop: number): void {
+    this.holdLeft -= hop;
+    if (this.holdLeft > 0) return;
+    this.chain = false;
+    this.curVoiced = false;
+    this.resetControl();
+  }
+
   /** Una detección nueva: actualiza la corrección y el tren de marcas. */
   private onDetect(n: number): void {
     const det = this.det;
@@ -717,26 +784,53 @@ export class AutotuneUnit implements EffectUnit {
         // con la corrección vieja y se cancelaba en parte.
         const attack = det.rms > 2 * prevRms;
         if (this.strongGap >= 2 || attack) this.curVoiced = false;
-        this.holdLeft -= hop;
-        if (this.holdLeft <= 0) {
-          this.chain = false;
-          this.resetControl();
-        }
+        this.spendHold(hop);
       }
-      PT_IO[0] = NaN;
-      PT_IO[1] = NaN;
-      PT_IO[2] = NaN;
-      this.pushPoint(0);
+      if (!this.curVoiced) this.coherent = 0;
+      this.pushGap();
       return;
     }
+    const inM = det.midi;
+    const believed = this.coherent;
+    const step1 = inM - this.ctl[C_PREV_IN]!;
+    if (believed > 0 && Math.abs(step1) <= COHERENT_ST) {
+      const clear = det.aperiodicity < COHERENT_CLEAR;
+      this.coherent = believed + (det.aperiodicity > COHERENT_POOR ? 0 : !clear ? 1 : Math.abs(step1) < COHERENT_STILL_ST ? COHERENT_HOPS : 2);
+    } else {
+      this.coherent = 1;
+    }
+    // Vuelve al tono de antes del hueco: es la misma voz, no hay que esperar.
+    if (this.chain && Math.abs(inM - this.ctl[C_GOOD_IN]!) <= COHERENT_BACK_ST && this.coherent <= COHERENT_HOPS) {
+      this.coherent = COHERENT_HOPS + 1;
+    }
+    const wobble =
+      !this.wobbled && Math.abs(step1) > WOBBLE_ST && (step1 > 0 ? this.ctl[C_PREV_STEP]! : -this.ctl[C_PREV_STEP]!) < WOBBLE_LEAD_ST;
+    this.wobbled = wobble;
+    this.ctl[C_PREV_IN] = inM;
+    this.ctl[C_PREV_STEP] = step1;
+    // En el ataque de una frase no hace falta: ahí ya no se corrige ni se elige
+    // nota hasta que el tono se queda quieto (`ONSET_SEC`).
+    const onset = !this.centerInit || this.ctl[C_ONSET_LEFT]! > 0;
+    if (!onset && (this.coherent <= COHERENT_HOPS || wobble)) {
+      // Lectura todavía sin creer: ni nota, ni corrección, ni periodo nuevos.
+      // El sostén se gasta igual que en un hueco: basura continua no lo alarga.
+      if (this.chain) this.spendHold(hop);
+      if (this.curVoiced) this.repeatPoint();
+      else this.pushGap();
+      return;
+    }
+    // Vuelve la voz tras sonar en seco dentro del sostén (la «t» entre dos
+    // sílabas), o un salto que ya se cree: la nota se elige de nuevo. Con la
+    // media de antes, un salto de 38 a 57 pasaba 2 ms por el 40.
+    const resumed = !onset && (!this.curVoiced || believed <= COHERENT_HOPS);
+    this.ctl[C_GOOD_IN] = inM;
     this.holdLeft = this.holdSamples;
     this.strongGap = 0;
     let period = det.period;
     if (period > this.pMax) period = this.pMax;
     if (period < 8) period = 8;
-    const inM = det.midi;
     const sr = this.sr;
-    let fresh = false;
+    let fresh = resumed;
     let gliding = false;
     let slowSwitch = -1;
     if (!this.centerInit) {
@@ -756,8 +850,10 @@ export class AutotuneUnit implements EffectUnit {
       const prev = this.onsetHist[(this.stableCount - 2 + 10 * (ONSET_SPAN + 1)) % (ONSET_SPAN + 1)]!;
       this.stillSteps = this.stableCount > 1 && Math.abs(inM - prev) < ONSET_STILL_ST ? this.stillSteps + 1 : 0;
       const still = this.stillSteps >= ONSET_STILL_STEPS || (seen && Math.abs(inM - old) < ONSET_STABLE_ST);
-      if (!still && this.ctl[C_ONSET_LEFT]! > 0) {
+      if (this.coherent <= COHERENT_HOPS || (!still && this.ctl[C_ONSET_LEFT]! > 0)) {
         gliding = true;
+        // Agotado el tiempo en una lectura que no se cree, se espera a otra.
+        if (this.ctl[C_ONSET_LEFT]! <= 0) this.ctl[C_ONSET_LEFT] = hop;
         this.ctl[C_CENTER] = inM;
       } else {
         this.ctl[C_ONSET_LEFT] = 0;
