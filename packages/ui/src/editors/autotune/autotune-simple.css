@@ -1,0 +1,366 @@
+/* Vista Simple del Autotune (SimpleTune.tsx). La comparten el panel del
+   Autotune y «Escucharme en vivo». Solo tokens del tema y la fuente de la
+   interfaz; las cifras con tabular-nums. */
+
+.ats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
+.ats-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ats-label {
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* La leyenda de un fieldset no cuenta en el gap del flex. */
+legend.ats-label {
+  margin-bottom: 6px;
+}
+
+.ats-help {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.ats-help.is-warn {
+  color: var(--warn-ink);
+}
+
+.ats-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Encendido ── */
+
+.ats-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ats-power {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ats-power input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+.ats-power-track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  transition: background var(--motion-fast) var(--ease-soft);
+}
+
+.ats-power-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-soft);
+}
+
+.ats-power input:checked + .ats-power-track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ats-power input:checked + .ats-power-track::after {
+  background: var(--on-accent);
+  transform: translateX(14px);
+}
+
+.ats-power input:focus-visible + .ats-power-track {
+  box-shadow: var(--focus-halo);
+}
+
+/* ── La nota ── */
+
+.ats-live {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  text-align: center;
+}
+
+.ats-notes {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 12px;
+  width: 100%;
+}
+
+.ats-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ats-note small {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.ats-note strong {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+/* Mezclado con el texto: el acento solo no llega a AA sobre el fondo claro. */
+.ats-note.is-target strong {
+  color: color-mix(in srgb, var(--accent) 65%, var(--text));
+}
+
+.ats-arrow {
+  padding-bottom: 4px;
+  color: var(--text-dim);
+  font-size: 18px;
+}
+
+.ats-live.is-idle strong {
+  color: var(--text-dim);
+}
+
+.ats-live.is-in-tune .ats-help {
+  color: var(--meter-ink);
+}
+
+/* Raya con el centro marcado: el punto se aparta hacia donde te vas. */
+.ats-lean {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  height: 10px;
+}
+
+.ats-lean::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.ats-lean::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--text-dim);
+}
+
+.ats-lean-dot {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.ats-live.is-in-tune .ats-lean-dot {
+  background: var(--meter);
+}
+
+.ats-live.is-idle .ats-lean-dot {
+  visibility: hidden;
+}
+
+/* ── Opciones ── */
+
+.ats-seg {
+  display: flex;
+  gap: 4px;
+}
+
+.ats-opt {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-soft), border-color var(--motion-fast) var(--ease-soft);
+}
+
+.ats-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.ats-opt:hover:not(.is-on),
+.ats-btn:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+.ats-opt.is-on {
+  border-color: var(--accent);
+  background: var(--fill-selected);
+  font-weight: 600;
+}
+
+.ats-btn.is-warn {
+  border-color: var(--warn);
+}
+
+.ats-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ats-opt:focus-visible,
+.ats-btn:focus-visible,
+.ats-select:focus-visible,
+.ats-range:focus-visible,
+.ats-odd summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* ── Fuerza ── */
+
+.ats-value {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ats-range {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  border-radius: var(--radius-pill);
+}
+
+.ats-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.ats-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--select-bg);
+  color: var(--select-text);
+  font: inherit;
+}
+
+/* ── Avisos ── */
+
+.ats-extras {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.ats-odd summary {
+  width: fit-content;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ats-odd ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ats-odd li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.ats.is-off .ats-block {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ats * {
+    transition: none;
+  }
+}

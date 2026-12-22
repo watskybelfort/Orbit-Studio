@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject, newId, setLocale, type EffectSlot, type Project, type ResolvedInputRoute } from '@orbit/core';
-import { addAutotuneCommand, chainSummary, latencyText, listenPlan, primaryRoute, statusLine } from '../src/monitor/monitor-model';
+import { chainSummary, latencyText, listenPlan, primaryRoute, statusLine } from '../src/monitor/monitor-model';
 import { readSource } from './read-source';
 
 afterEach(() => {
@@ -37,13 +37,6 @@ describe('qué lleva la pista por la que te escuchas', () => {
     expect(chainSummary(p, 3)).toMatchObject({ autotune: null, autotuneOff: true });
     p.mixer[3]!.inputSlots = [autotune()];
     expect(chainSummary(p, 3).autotune).toBe('input');
-  });
-
-  it('«Añadir Autotune» va al primer hueco de inserts, y nunca al Master', () => {
-    const p = withVoice();
-    const cmd = addAutotuneCommand(p, 3, newId);
-    expect(cmd).toMatchObject({ type: 'setEffect', trackIndex: 3, slotIndex: 1, slot: { kind: 'autotune', enabled: true } });
-    expect(addAutotuneCommand(p, 0, newId)).toBeNull();
   });
 });
 
@@ -94,5 +87,23 @@ describe('dónde se abre', () => {
     const src = readSource('App.tsx');
     expect(src).toContain('<MonitorPanelHost />');
     expect(src).toContain('restoreOutputDevice();');
+  });
+});
+
+describe('los controles simples del Autotune, a mano y una sola vez', () => {
+  it('«Escucharme en vivo» y el panel del Autotune usan el MISMO componente', () => {
+    for (const file of ['monitor/MonitorPanel.tsx', 'editors/autotune/AutotunePanel.tsx']) {
+      expect(readSource(file)).toMatch(/import \{ SimpleTune \} from '.*SimpleTune'/);
+    }
+  });
+
+  it('el botón grande no fija pista: si la del interruptor es la del bombo, la voz va a una libre', () => {
+    const src = readSource('monitor/MonitorPanel.tsx');
+    expect(src).toContain('else void toggleInputMonitor();');
+    expect(src).toContain('if (opening) return;');
+  });
+
+  it('ponerlo solo se ve y se apaga en el panel y en Ajustes', () => {
+    for (const file of ['monitor/MonitorPanel.tsx', 'settings/InputSection.tsx']) expect(readSource(file)).toContain('setAutoTuneEnabled(');
   });
 });

@@ -5,10 +5,11 @@
  *
  * De arriba abajo, en el orden en que se piensa:
  *   1. el interruptor grande y la frase que dice QUÉ estás oyendo;
- *   2. por qué pista pasa la voz y qué lleva (con «Añadir Autotune» si no
- *      lleva);
- *   3. de dónde entra (micro, nivel, ganancia);
- *   4. por dónde sale (cascos/altavoces) y cuánto retardo suma.
+ *   2. el Autotune, con los mismos controles que la vista Simple de su panel
+ *      (es el mismo componente), y si se pone solo al encender;
+ *   3. por qué pista pasa la voz y qué más lleva;
+ *   4. de dónde entra (micro, nivel, ganancia);
+ *   5. por dónde sale (cascos/altavoces) y cuánto retardo suma.
  *
  * Se abre desde el botón de cascos del transporte, desde Grabar → «Escucharme
  * en vivo…» y desde el propio panel del Autotune. Las reglas viven en
@@ -16,9 +17,13 @@
  */
 
 import { useEffect, useState } from 'react';
-import { newId, tr } from '@orbit/core';
-import { engine, store } from '../state/app';
+import { tr } from '@orbit/core';
+import { AutotunePanel } from '../editors/autotune';
+import { setAutotuneView } from '../editors/autotune/autotune-view';
+import { SimpleTune } from '../editors/autotune/SimpleTune';
+import { engine } from '../state/app';
 import {
+  addVoiceAutotune,
   listenThroughTrack,
   monitorGain,
   monitorTrackIndex,
@@ -34,8 +39,10 @@ import {
 import { useProject } from '../state/useProject';
 import { IconHeadphones } from '../icons';
 import { FloatingPanel } from '../widgets/FloatingPanel';
-import { addAutotuneCommand, chainSummary, latencyText, statusLine, trackLabel } from './monitor-model';
-import { closeMonitorPanel, useMonitorPanel } from './monitor-panel';
+import { autoTuneSkipText, voiceAutotune } from './auto-tune-model';
+import { setAutoTuneEnabled, useAutoTunePrefs } from './auto-tune-prefs';
+import { chainSummary, latencyText, statusLine, trackLabel } from './monitor-model';
+import { closeMonitorPanel, closeTunePanel, openTunePanel, useMonitorPanel } from './monitor-panel';
 // Registra quien pone el Autotune al encender «Escucharme» (este módulo lo
 // carga la app al arrancar, esté el panel abierto o no).
 import './auto-tune';
@@ -46,7 +53,26 @@ export function MonitorPanelHost() {
   const open = useMonitorPanel((s) => s.open);
   const x = useMonitorPanel((s) => s.x);
   const y = useMonitorPanel((s) => s.y);
-  if (!open) return null;
+  return (
+    <>
+      {open && <MonitorFloating x={x} y={y} />}
+      <TuneFloating />
+    </>
+  );
+}
+
+/** El panel entero del Autotune, abierto desde «Ajustes avanzados…». */
+function TuneFloating() {
+  const tune = useMonitorPanel((s) => s.tune);
+  if (!tune) return null;
+  return (
+    <FloatingPanel x={tune.x} y={tune.y} memoryKey="autotune" title="Orbit Autotune" onClose={closeTunePanel}>
+      <AutotunePanel chain={tune.chain} trackIndex={tune.trackIndex} slotIndex={tune.slotIndex} />
+    </FloatingPanel>
+  );
+}
+
+function MonitorFloating({ x, y }: { x: number; y: number }) {
   return (
     <FloatingPanel
       x={x}
@@ -69,6 +95,9 @@ function MonitorPanel() {
   const project = useProject();
   const listening = useInputMonitorStore((s) => s.listening);
   const monitor = useInputMonitorStore((s) => s.monitor);
+  const opening = useInputMonitorStore((s) => s.opening);
+  const tuneSkip = useInputMonitorStore((s) => s.tuneSkip);
+  const autoTune = useAutoTunePrefs((s) => s.enabled);
   const devices = useInputMonitorStore((s) => s.devices);
   const deviceId = useInputMonitorStore((s) => s.deviceId);
   const outputs = useInputMonitorStore((s) => s.outputs);
@@ -86,6 +115,8 @@ function MonitorPanel() {
   const gain = monitorGain();
   const summary = chainSummary(project, track);
   const name = trackLabel(project, track);
+  const tune = voiceAutotune(project, track);
+  const skipText = monitor || !autoTune ? autoTuneSkipText(tuneSkip) : null;
   const [latency, setLatency] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,6 +129,8 @@ function MonitorPanel() {
 
   const db = peak > 0 ? 20 * Math.log10(peak) : -Infinity;
   const toggle = () => {
+    // Doble clic: la apertura ya va en camino, y el segundo la cancelaría.
+    if (opening) return;
     if (monitor) stopListening();
     // Sin pista pedida: la voz entra por la suya, o por una libre si la del
     // interruptor es la del bombo (ver `hearWithAutotune`).
@@ -110,147 +143,189 @@ function MonitorPanel() {
         <button
           className={`mon-switch${monitor ? ' on' : ''}`}
           aria-pressed={monitor}
+          aria-busy={opening}
           onClick={toggle}
           title={monitor ? tr('Dejar de escucharme', 'Stop monitoring') : tr('Oírme por la pista elegida', 'Hear myself through the chosen track')}
         >
           <IconHeadphones size={18} />
-          <span>{monitor ? tr('Escuchándome', 'Monitoring') : tr('Escucharme', 'Monitor me')}</span>
+          <span>{opening ? tr('Abriendo el micro…', 'Opening the mic…') : monitor ? tr('Escuchándome', 'Monitoring') : tr('Escucharme', 'Monitor me')}</span>
         </button>
-        <p className="mon-status">{statusLine({ monitor, listening, track: name, summary })}</p>
-      </div>
-      <p className="mon-warn">
-        {tr(
-          'Con auriculares: por altavoces el micro coge lo que sale y se acopla.',
-          'Use headphones: through speakers the mic picks up the output and feeds back.',
-        )}
-      </p>
-
-      <section className="mon-section">
-        <h4 className="mon-heading">{tr('Pasa por la pista', 'Through the track')}</h4>
-        <div className="mon-row">
-          <select
-            className="set-select mon-grow"
-            aria-label={tr('Pista por la que te escuchas', 'Track you monitor through')}
-            value={track}
-            onChange={(e) => void listenThroughTrack(Number(e.target.value))}
-          >
-            {project.mixer.map((_, i) =>
-              i === 0 ? null : (
-                <option key={i} value={i}>
-                  {trackLabel(project, i)}
-                </option>
-              ),
+        <div className="mon-hero-text">
+          <p className="mon-status">{statusLine({ monitor, listening, track: name, summary })}</p>
+          <p className="mon-warn">
+            {tr(
+              'Con auriculares: por altavoces el micro coge lo que sale y se acopla.',
+              'Use headphones: through speakers the mic picks up the output and feeds back.',
             )}
-          </select>
+          </p>
         </div>
-        <div className="mon-chain">
-          {summary.autotune ? (
-            <span className="mon-chip on">
-              {summary.autotune === 'input'
-                ? tr('Autotune en la entrada · se graba afinado', 'Autotune on the input · records tuned')
-                : tr('Autotune en los inserts', 'Autotune on the inserts')}
-            </span>
-          ) : (
-            <>
-              <span className="mon-chip">
-                {summary.autotuneOff
-                  ? tr('El Autotune de esta pista está apagado', 'This track’s Autotune is off')
-                  : tr('Esta pista no lleva Autotune', 'This track has no Autotune')}
-              </span>
-              {!summary.autotuneOff && summary.canAdd && (
+      </div>
+
+      {(error || outputError || guard) && (
+        <p className="set-error" role="alert">
+          {guard ?? error ?? outputError}
+        </p>
+      )}
+
+      <div className="mon-cols">
+        <section className="mon-section mon-tune">
+          {tune ? (
+            <SimpleTune
+              addr={tune}
+              slot={tune.slot}
+              aside={
                 <button
-                  className="set-reset"
-                  onClick={() => {
-                    const cmd = addAutotuneCommand(store.project, track, newId);
-                    if (cmd) store.dispatch(cmd, { label: tr('Insertar Autotune', 'Insert Autotune') });
+                  type="button"
+                  className="mon-link"
+                  onClick={(e) => {
+                    setAutotuneView('advanced');
+                    openTunePanel(tune, e.currentTarget);
                   }}
                 >
-                  {tr('Añadir Autotune', 'Add Autotune')}
+                  {tr('Ajustes avanzados…', 'Advanced settings…')}
+                </button>
+              }
+            />
+          ) : (
+            <div className="mon-empty">
+              <h4 className="mon-heading">Autotune</h4>
+              <p className="mon-status">
+                {skipText ??
+                  (monitor || !autoTune
+                    ? tr('Tu voz suena sin afinar.', 'Your voice plays untuned.')
+                    : tr('Al encender «Escucharme», tu voz pasa por un Autotune ya ajustado a la tonalidad del tema.', 'When you turn on “Monitor me”, your voice goes through an Autotune already set to the song key.'))}
+              </p>
+              {(monitor || !autoTune) && (
+                <button className="mon-add" disabled={guard !== null} title={guard ?? undefined} onClick={addVoiceAutotune}>
+                  {tr('Ponerme Autotune', 'Add Autotune to my voice')}
                 </button>
               )}
-            </>
+            </div>
           )}
-        </div>
-        {summary.effects.length > 0 && (
-          <p className="mon-note">
-            {tr('Lleva', 'Chain')}: {summary.effects.join(' → ')}
-          </p>
-        )}
-      </section>
+        </section>
 
-      <section className="mon-section">
-        <h4 className="mon-heading">{tr('Entrada', 'Input')}</h4>
-        <div className="mon-row">
-          <select
-            className="set-select mon-grow"
-            aria-label={tr('Micro', 'Microphone')}
-            value={deviceId}
-            disabled={guard !== null}
-            title={guard ?? undefined}
-            onChange={(e) => void setInputDevice(e.target.value)}
-          >
-            <option value="">{tr('El micro del sistema', 'System microphone')}</option>
-            {devices.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="mon-row">
-          <span className="mon-label">{tr('Nivel', 'Level')}</span>
-          <span className="in-meter mon-grow">
-            <span className={`in-meter-fill${peak >= 0.99 ? ' hot' : ''}`} style={{ transform: `scaleX(${Math.min(1, peak)})` }} />
-          </span>
-          <span className="mon-value">
-            {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : `${db.toFixed(1)} dB`}
-          </span>
-        </div>
-        <div className="mon-row">
-          <span className="mon-label">{tr('Ganancia', 'Gain')}</span>
-          <input
-            className="mon-grow"
-            type="range"
-            min={0}
-            max={4}
-            step={0.05}
-            value={gain}
-            aria-label={tr('Ganancia de entrada', 'Input gain')}
-            onChange={(e) => setInputGain(Number(e.target.value))}
-          />
-          <span className="mon-value">{gain === 0 ? tr('Cerrada', 'Closed') : `${(20 * Math.log10(gain)).toFixed(1)} dB`}</span>
-        </div>
-      </section>
+        <div className="mon-col">
+          <section className="mon-section">
+            <h4 className="mon-heading">{tr('Pasa por la pista', 'Through the track')}</h4>
+            <div className="mon-row">
+              <select
+                className="set-select mon-grow"
+                aria-label={tr('Pista por la que te escuchas', 'Track you monitor through')}
+                value={track}
+                onChange={(e) => void listenThroughTrack(Number(e.target.value))}
+              >
+                {project.mixer.map((_, i) =>
+                  i === 0 ? null : (
+                    <option key={i} value={i}>
+                      {trackLabel(project, i)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+            {summary.effects.length > 0 && (
+              <p className="mon-note">
+                {tr('Lleva', 'Chain')}: {summary.effects.join(' → ')}
+              </p>
+            )}
+          </section>
 
-      <section className="mon-section">
-        <h4 className="mon-heading">{tr('Salida', 'Output')}</h4>
-        <div className="mon-row">
-          <select
-            className="set-select mon-grow"
-            aria-label={tr('Salida de audio', 'Audio output')}
-            value={outputId}
-            disabled={!outputSupported}
-            onChange={(e) => void setOutputDevice(e.target.value)}
-          >
-            <option value="">{tr('La salida del sistema', 'System output')}</option>
-            {outputs.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <p className="mon-note">
-          {!outputSupported
-            ? tr('Este sistema no deja elegir la salida desde Orbit: cámbiala en Windows.', 'This system does not let Orbit choose the output: change it in Windows.')
-            : outputs.length === 0
-              ? tr('Abre el micro para ver los nombres de las salidas.', 'Open the mic to see the output names.')
-              : tr('Todo el audio de Orbit sale por aquí: el beat y tu voz.', 'All of Orbit’s audio goes out here: the beat and your voice.')}
-          {latency && ` ${tr('Retardo de salida', 'Output delay')}: ${latency}.`}
-        </p>
-      </section>
+          <section className="mon-section">
+            <h4 className="mon-heading">{tr('Entrada', 'Input')}</h4>
+            <div className="mon-row">
+              <select
+                className="set-select mon-grow"
+                aria-label={tr('Micro', 'Microphone')}
+                value={deviceId}
+                disabled={guard !== null}
+                title={guard ?? undefined}
+                onChange={(e) => void setInputDevice(e.target.value)}
+              >
+                <option value="">{tr('El micro del sistema', 'System microphone')}</option>
+                {devices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="mon-row">
+              <span className="mon-label">{tr('Nivel', 'Level')}</span>
+              <span className="in-meter mon-grow">
+                <span className={`in-meter-fill${peak >= 0.99 ? ' hot' : ''}`} style={{ transform: `scaleX(${Math.min(1, peak)})` }} />
+              </span>
+              <span className="mon-value">
+                {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : `${db.toFixed(1)} dB`}
+              </span>
+            </div>
+            <div className="mon-row">
+              <span className="mon-label">{tr('Ganancia', 'Gain')}</span>
+              <input
+                className="mon-grow"
+                type="range"
+                min={0}
+                max={4}
+                step={0.05}
+                value={gain}
+                aria-label={tr('Ganancia de entrada', 'Input gain')}
+                onChange={(e) => setInputGain(Number(e.target.value))}
+              />
+              <span className="mon-value">{gain === 0 ? tr('Cerrada', 'Closed') : `${(20 * Math.log10(gain)).toFixed(1)} dB`}</span>
+            </div>
+          </section>
 
-      {(error || outputError || guard) && <p className="set-error">{guard ?? error ?? outputError}</p>}
+          <section className="mon-section">
+            <h4 className="mon-heading">{tr('Salida', 'Output')}</h4>
+            <div className="mon-row">
+              <select
+                className="set-select mon-grow"
+                aria-label={tr('Salida de audio', 'Audio output')}
+                value={outputId}
+                disabled={!outputSupported}
+                onChange={(e) => void setOutputDevice(e.target.value)}
+              >
+                <option value="">{tr('La salida del sistema', 'System output')}</option>
+                {outputs.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="mon-note">
+              {!outputSupported
+                ? tr('Este sistema no deja elegir la salida desde Orbit: cámbiala en Windows.', 'This system does not let Orbit choose the output: change it in Windows.')
+                : outputs.length === 0
+                  ? tr('Abre el micro para ver los nombres de las salidas.', 'Open the mic to see the output names.')
+                  : tr('Todo el audio de Orbit sale por aquí: el beat y tu voz.', 'All of Orbit’s audio goes out here: the beat and your voice.')}
+              {latency && ` ${tr('Retardo de salida', 'Output delay')}: ${latency}.`}
+            </p>
+          </section>
+
+          <section className="mon-section">
+            <h4 className="mon-heading">Autotune</h4>
+            <label className="mon-check">
+              <input
+                type="checkbox"
+                checked={autoTune}
+                onChange={(e) => {
+                  setAutoTuneEnabled(e.target.checked);
+                  // Encenderlo mientras te oyes en seco es pedirlo ya.
+                  if (e.target.checked && monitor && !tune && guard === null) addVoiceAutotune();
+                }}
+              />
+              <span>{tr('Ponerlo solo cada vez que me escuche', 'Add it automatically whenever I monitor')}</span>
+            </label>
+            {tune && (
+              <p className="mon-note">
+                {tune.chain === 'input'
+                  ? tr('Lo que grabes queda afinado; tu voz sin afinar se guarda aparte.', 'What you record is tuned; your untuned voice is kept separately.')
+                  : tr('Va después de grabar: la toma se guarda sin afinar y lo oyes afinado.', 'It runs after recording: the take is saved untuned and you hear it tuned.')}
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

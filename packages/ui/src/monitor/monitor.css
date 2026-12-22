@@ -7,8 +7,116 @@
   color: var(--text);
 }
 
+/* Dos columnas (el Autotune a la izquierda; pista, entrada y salida a la
+   derecha): en una sola no cabía en 720 px de alto sin desplazarse. En una
+   ventana estrecha vuelve a una. */
+.mon-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  gap: 20px;
+}
+
+.mon-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mon-tune {
+  gap: 12px;
+}
+
+/* La cabecera ya separa: sin raya doble al empezar cada columna. */
+.mon-col > .mon-section:first-child,
+.mon-cols > .mon-tune {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 760px) {
+  .mon-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mon-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mon-panel .set-select {
+  flex: 1 1 auto;
+  max-width: none;
+}
+
+.mon-link {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.mon-link:hover {
+  color: var(--accent);
+}
+
+.mon-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mon-add {
+  padding: 7px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--fill-selected);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mon-add:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.mon-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mon-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.mon-check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.mon-switch:focus-visible,
+.mon-link:focus-visible,
+.mon-add:focus-visible,
+.mon-check input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
 .mon-panel {
-  width: 360px;
+  width: 720px;
   max-width: calc(100vw - 16px);
   padding: 12px 14px 14px;
   display: flex;
@@ -104,25 +212,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.mon-chain {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mon-chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-dim);
-  font-size: 11px;
-}
-
-.mon-chip.on {
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
-  color: var(--text);
-}
 
 .mon-note {
   margin: 0;

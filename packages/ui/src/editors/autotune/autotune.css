@@ -16,6 +16,51 @@
   user-select: none;
 }
 
+/* Simple es una columna: con el ancho de Avanzada quedaban huecos. */
+.at-panel.is-simple {
+  width: 400px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+}
+
+.at-panel.is-simple .at-listen-on {
+  flex-basis: 100%;
+}
+
+.at-views {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.at-view {
+  height: 24px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.at-view:hover {
+  color: var(--text);
+}
+
+.at-view.is-on {
+  background: var(--fill-selected);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.at-view:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
 .at-missing {
   color: var(--text-dim);
   min-width: 0;
@@ -30,10 +75,6 @@
   flex-wrap: wrap;
 }
 
-.at-title {
-  font-size: var(--text-md);
-  font-weight: 600;
-}
 
 .at-chain {
   padding: 1px 8px;

@@ -9,6 +9,7 @@
 
 import { useEffect } from 'react';
 import { tr, trCount } from '@orbit/core';
+import { setAutoTuneEnabled, useAutoTunePrefs } from '../monitor/auto-tune-prefs';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import {
   monitorGain,
@@ -31,6 +32,7 @@ export function InputSection() {
   const devices = useInputMonitorStore((s) => s.devices);
   const deviceId = useInputMonitorStore((s) => s.deviceId);
   const opening = useInputMonitorStore((s) => s.opening);
+  const autoTune = useAutoTunePrefs((s) => s.enabled);
   // Pista y ganancia, las de la entrada PRINCIPAL: con entradas declaradas son
   // las de su ruta (del proyecto, que ya repinta esto) y no las del store.
   useInputMonitorStore((s) => s.trackIndex);
@@ -83,6 +85,24 @@ export function InputSection() {
             'Micro, salida y por qué pista (con su Autotune) te oyes, en un solo panel',
             'Mic, output and which track (with its Autotune) you hear yourself through, in one panel',
           )}
+        </span>
+      </div>
+
+      <div className="set-row">
+        <span className="set-label">Autotune</span>
+        <button
+          className={`set-toggle${autoTune ? ' on' : ''}`}
+          role="switch"
+          aria-checked={autoTune}
+          aria-label={tr('Ponerme Autotune al escucharme', 'Add Autotune when I monitor')}
+          onClick={() => setAutoTuneEnabled(!autoTune)}
+        >
+          <span className="set-toggle-knob" />
+        </button>
+        <span className="set-value">
+          {autoTune
+            ? tr('Al escucharte, tu voz pasa sola por un Autotune en la tonalidad del tema', 'When you monitor, your voice goes through an Autotune in the song key')
+            : tr('Te escuchas tal cual; el Autotune lo pones tú', 'You hear yourself as is; you add the Autotune')}
         </span>
       </div>
 

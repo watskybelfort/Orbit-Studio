@@ -210,10 +210,10 @@ describe('patchSend con mergeKey funde el arrastre del pan (ProjectStore real)',
 // nuevo a pasar por uno existente ni a acordarse de la mergeKey.
 //
 // Lo que SÍ es textual, barato, y no se puede esquivar sin que algo se rompa:
-// hoy hay exactamente DOCE `<input type="range">` en todo `packages/ui/src`.
-// Un inventario cerrado los nombra a los doce con su veredicto — toca el
+// hoy hay exactamente TRECE `<input type="range">` en todo `packages/ui/src`.
+// Un inventario cerrado los nombra a los trece con su veredicto — toca el
 // ProjectStore o no, y si lo toca, por qué su mergeKey está garantizada — y
-// si aparece un duodécimo, este test se rompe por la CUENTA antes de que nadie
+// si aparece otro, este test se rompe por la CUENTA antes de que nadie
 // tenga que acordarse de mirar. No adivina si el próximo slider está bien:
 // obliga a que alguien lo decida AQUÍ, a mano, la primera vez que aparece —
 // que es más barato y más de fiar que un analizador que un día deja de
@@ -273,12 +273,13 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
     throw new Error(`"${startMarker}" nunca cierra`);
   }
 
-  it('son exactamente estos doce, ni uno más ni uno menos — uno nuevo rompe este test', () => {
+  it('son exactamente estos trece, ni uno más ni uno menos — uno nuevo rompe este test', () => {
     expect(findRangeInputs()).toEqual([
       'collab/CollabPanel.tsx#range-1',
       'composer/ComposerPanel.tsx#range-1',
       'composer/ComposerPanel.tsx#range-2',
       'composer/ComposerPanel.tsx#range-3',
+      'editors/autotune/SimpleTune.tsx#range-1',
       'editors/mixer/Mixer.tsx#range-1',
       'monitor/MonitorPanel.tsx#range-1',
       'settings/InputSection.tsx#range-1',
@@ -329,6 +330,15 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
 
   // Desde la v3.24, con una entrada DECLARADA la ganancia sí va al proyecto
   // (`patchInputRoute`, que ya funde la ráfaga): el motor solo oye la de la ruta.
+  // La «Fuerza» de la vista Simple del Autotune: un batch por pulsación, fundido
+  // por `strengthMergeKey` (el arrastre entero en un paso está probado sobre el
+  // store en `autotune-simple.test.ts`).
+  it('SimpleTune (fuerza): cada pulsación va con strengthMergeKey', () => {
+    const src = readSource('editors/autotune/SimpleTune.tsx');
+    expect(src).toContain('onChange={(e) => setStrength(Number(e.target.value))}');
+    expect(src).toContain('run(strengthCommand(addr, value), STRENGTH_LABEL, strengthMergeKey(addr))');
+  });
+
   it('MonitorPanel (ganancia de entrada): setInputGain nunca despacha a pelo, sin mergeKey', () => {
     const panel = readSource('monitor/MonitorPanel.tsx');
     expect(panel).toContain('onChange={(e) => setInputGain(Number(e.target.value))}');

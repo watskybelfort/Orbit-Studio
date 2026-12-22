@@ -218,6 +218,8 @@ describe('la nota que cantas', () => {
     expect(sungNote({ input: 59.7, target: 60 })).toMatchObject({ state: 'low', cents: -30 });
     expect(sungNote({ input: 60.3, target: 60 })).toMatchObject({ state: 'high' });
     expect(sungNote({ input: 61.1, target: 60 })).toMatchObject({ sungMidi: 61, targetMidi: 60, state: 'other-note' });
+    // Con transponer (Avanzada) el motor manda el objetivo ya movido: cantar bien sigue siendo cantar bien.
+    expect(sungNote({ input: 60.05, target: 55 }, -5)).toMatchObject({ sungMidi: 60, targetMidi: 55, cents: 5, state: 'in-tune' });
     expect(sungNote({ input: 60.2, target: Number.NaN })).toMatchObject({ targetMidi: 60 });
     expect(sungNote(null)).toBeNull();
     expect(sungNote({ input: Number.NaN, target: 60 })).toBeNull();

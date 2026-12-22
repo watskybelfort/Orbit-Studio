@@ -5,6 +5,7 @@
  */
 
 import { create } from 'zustand';
+import type { SlotAddress } from '../editors/autotune/autotune-actions';
 import { listenThroughTrack } from '../state/input-monitor';
 
 interface MonitorPanelState {
@@ -12,9 +13,14 @@ interface MonitorPanelState {
   /** Dónde abrirlo si el usuario aún no lo movió (FloatingPanel lo recuerda). */
   x: number;
   y: number;
+  /** El Autotune abierto entero desde aquí («Ajustes avanzados…»), o null. */
+  tune: (TuneSlot & { x: number; y: number }) | null;
 }
 
-export const useMonitorPanel = create<MonitorPanelState>(() => ({ open: false, x: 120, y: 80 }));
+/** El Autotune de la voz: siempre en una pista del mixer. */
+export type TuneSlot = Extract<SlotAddress, { trackIndex: number }>;
+
+export const useMonitorPanel = create<MonitorPanelState>(() => ({ open: false, x: 120, y: 80, tune: null }));
 
 /** Abre el panel; `near` = el botón que lo abre (cae al lado). */
 export function openMonitorPanel(near?: Element | null): void {
@@ -24,6 +30,16 @@ export function openMonitorPanel(near?: Element | null): void {
 
 export function closeMonitorPanel(): void {
   useMonitorPanel.setState({ open: false });
+}
+
+/** Abre el panel entero de ese Autotune, al lado del botón. */
+export function openTunePanel({ chain, trackIndex, slotIndex }: TuneSlot, near: Element): void {
+  const r = near.getBoundingClientRect();
+  useMonitorPanel.setState({ tune: { chain, trackIndex, slotIndex, x: r.right + 24, y: 80 } });
+}
+
+export function closeTunePanel(): void {
+  useMonitorPanel.setState({ tune: null });
 }
 
 export function toggleMonitorPanel(near?: Element | null): void {

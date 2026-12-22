@@ -75,13 +75,13 @@ export function strengthParams(strength: number): StrengthParams {
   const a = STRENGTH_ANCHORS[next - 1]!;
   const t = (s - a.at) / (b.at - a.at);
   const mix = (x: number, y: number): number => x + (y - x) * t;
-  const round = (v: number, step: number): number => Math.round(v / step) * step;
+  const round = (v: number, decimals: number): number => Number(v.toFixed(decimals));
   return {
-    speed: round(earToSpeed(mix(speedToEar(a.params.speed), speedToEar(b.params.speed))), 0.01),
-    amount: round(mix(a.params.amount, b.params.amount), 0.0001),
-    humanize: round(mix(a.params.humanize, b.params.humanize), 0.0001),
-    flex: round(mix(a.params.flex, b.params.flex), 0.0001),
-    vibrato: round(mix(a.params.vibrato, b.params.vibrato), 0.0001),
+    speed: round(earToSpeed(mix(speedToEar(a.params.speed), speedToEar(b.params.speed))), 2),
+    amount: round(mix(a.params.amount, b.params.amount), 4),
+    humanize: round(mix(a.params.humanize, b.params.humanize), 4),
+    flex: round(mix(a.params.flex, b.params.flex), 4),
+    vibrato: round(mix(a.params.vibrato, b.params.vibrato), 4),
   };
 }
 
@@ -325,12 +325,15 @@ export interface SungNote {
 /** Hasta aquí se cuenta como «vas bien»: la mitad de lo que se nota al oído. */
 const CLOSE_CENTS = 15;
 
-export function sungNote(point: { input: number; target: number } | null): SungNote | null {
+/** `transpose`: el objetivo del motor ya lo lleva sumado; el desvío se mide sin él. */
+export function sungNote(point: { input: number; target: number } | null, transpose = 0): SungNote | null {
   if (!point || !Number.isFinite(point.input)) return null;
   const sungMidi = Math.round(point.input);
-  const targetMidi = Number.isFinite(point.target) ? Math.round(point.target) : sungMidi;
-  const cents = Math.round((point.input - targetMidi) * 100);
-  const state = sungMidi !== targetMidi ? 'other-note' : Math.abs(cents) <= CLOSE_CENTS ? 'in-tune' : cents < 0 ? 'low' : 'high';
+  const shift = Math.round(transpose);
+  const targetMidi = Number.isFinite(point.target) ? Math.round(point.target) : sungMidi + shift;
+  const aim = targetMidi - shift;
+  const cents = Math.round((point.input - aim) * 100);
+  const state = sungMidi !== aim ? 'other-note' : Math.abs(cents) <= CLOSE_CENTS ? 'in-tune' : cents < 0 ? 'low' : 'high';
   return { sungMidi, targetMidi, cents, state };
 }
 

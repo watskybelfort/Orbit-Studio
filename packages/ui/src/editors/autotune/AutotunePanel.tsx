@@ -56,10 +56,13 @@ import {
   type GraphView,
 } from './pitch-graph';
 import { engineSampleRate, startTuneWatch, tuneHistory } from './tune-feed';
-import { graphNeedsRepaint, LiveClock, tunerKey } from './live-clock';
+import { graphNeedsRepaint, tunerKey } from './live-clock';
 import { formatCents, tunerReading } from './tuner';
 import { monitorTrackIndex, stopListening, useInputMonitorStore } from '../../state/input-monitor';
 import { listenWithTrack, openMonitorPanel } from '../../monitor/monitor-panel';
+import { setAutotuneView, useAutotuneView, type AutotuneView } from './autotune-view';
+import { useLiveValue } from './live-value';
+import { SimpleTune } from './SimpleTune';
 import './autotune.css';
 
 /** Etiqueta de una perilla: en español la de core tal cual; en inglés, traducida. */
@@ -75,8 +78,13 @@ export type AutotunePanelProps =
   | { chain: 'insert' | 'input'; trackIndex: number; slotIndex: number }
   | { chain: 'channel'; channelId: string; slotIndex: number };
 
+/**
+ * El panel, en la vista que se dejó: Simple (de fábrica) o Avanzada. Las dos
+ * tocan los mismos parámetros del mismo efecto.
+ */
 export function AutotunePanel(props: AutotunePanelProps) {
   const project = useProject();
+  const view = useAutotuneView((s) => s.view);
   const { chain, slotIndex } = props;
   const owner = props.chain === 'channel' ? props.channelId : props.trackIndex;
   const addr = useMemo<SlotAddress>(
@@ -87,7 +95,8 @@ export function AutotunePanel(props: AutotunePanelProps) {
     [chain, owner, slotIndex],
   );
   const slot = readAutotuneSlot(project, addr);
-  const slotId = slot?.id ?? null;
+  // La vista Simple vigila por su cuenta (también la usa «Escucharme en vivo»).
+  const slotId = view === 'advanced' ? (slot?.id ?? null) : null;
 
   // Medidor de afinación: se vigila este slot mientras el panel está abierto.
   useEffect(() => {
@@ -109,6 +118,24 @@ export function AutotunePanel(props: AutotunePanelProps) {
     );
   }
 
+  const listenRow = (
+    <ListenRow
+      trackIndex={chain === 'channel' ? (project.channels[String(owner)]?.mixerTrack ?? null) : Number(owner)}
+      enabled={slot.enabled}
+    />
+  );
+  if (view === 'simple') {
+    return (
+      <div className="at-panel is-simple">
+        <header className="at-head">
+          <ViewSwitch view={view} />
+        </header>
+        {listenRow}
+        <SimpleTune addr={addr} slot={slot} />
+      </div>
+    );
+  }
+
   const root = paramValue(slot, 'root');
   const scale = paramValue(slot, 'scale');
   const noteMask = normalizeMask(paramValue(slot, 'noteMask'));
@@ -119,7 +146,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
   return (
     <div className="at-panel">
       <header className="at-head">
-        <span className="at-title">Orbit Autotune</span>
+        <ViewSwitch view={view} />
         <span className={`at-chain ${chain === 'input' ? 'is-input' : ''}`}>
           {chain === 'input'
             ? tr('Entrada · se graba impreso', 'Input · recorded printed')
@@ -130,10 +157,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
         <LatencyChip hasMode={hasMode} />
       </header>
 
-      <ListenRow
-        trackIndex={chain === 'channel' ? (project.channels[String(owner)]?.mixerTrack ?? null) : Number(owner)}
-        enabled={slot.enabled}
-      />
+      {listenRow}
 
       <PresetRow
         matchedId={matched?.id ?? null}
@@ -198,6 +222,32 @@ export function AutotunePanel(props: AutotunePanelProps) {
           </section>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ── Simple / Avanzada ───────────────────────────────────────────────────────
+
+const VIEWS: readonly { id: AutotuneView; label: string; title: string }[] = [
+  { id: 'simple', label: 'Simple', title: tr('Lo justo para cantar, explicado', 'Just what you need to sing, explained') },
+  { id: 'advanced', label: tr('Avanzada', 'Advanced'), title: tr('Todos los parámetros, la gráfica de tono y las notas', 'Every parameter, the pitch graph and the notes') },
+];
+
+function ViewSwitch({ view }: { view: AutotuneView }) {
+  return (
+    <div className="at-views" role="group" aria-label={tr('Vista del panel', 'Panel view')}>
+      {VIEWS.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          className={`at-view ${view === v.id ? 'is-on' : ''}`}
+          aria-pressed={view === v.id}
+          title={v.title}
+          onClick={() => setAutotuneView(v.id)}
+        >
+          {v.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -432,21 +482,6 @@ function NoteKeyboard({
 
 // ── Lo vivo ─────────────────────────────────────────────────────────────────
 
-/** Un solo rAF para la gráfica, el afinador y la latencia (`live-clock.ts`). */
-const liveClock = new LiveClock();
-
-/**
- * Un valor que se relee en cada tic del reloj compartido. Si `read` devuelve
- * lo mismo que la vez anterior (`Object.is`), React no re-renderiza: cada
- * consumidor decide así si lo que enseña cambió.
- */
-function useLiveValue<T>(read: (now: number) => T, initial: () => T): T {
-  const [value, setValue] = useState(initial);
-  const readRef = useRef(read);
-  readRef.current = read;
-  useEffect(() => liveClock.subscribe((now) => setValue(readRef.current(now))), []);
-  return value;
-}
 
 function PitchGraph({ root, scale, noteMask, range }: { root: number; scale: number; noteMask: number; range: number }) {
   const windowMs = GRAPH_WINDOW_SEC * 1000;

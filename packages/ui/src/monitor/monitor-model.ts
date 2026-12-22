@@ -17,16 +17,12 @@
 
 import {
   EFFECT_LABELS,
-  MIXER_SLOTS,
-  firstFreeSlot,
   tr,
-  type Command,
   type EffectSlot,
   type Project,
   type ResolvedInputRoute,
 } from '@orbit/core';
-import { insertEffectParams } from '../editors/mixer/vocal-chain';
-import { localizedDefaultName } from '../i18n/default-names';
+import { insertIdentity } from '../editors/mixer/insert-identity';
 
 /** Lo que lleva encendido la pista por la que te escuchas. */
 export interface ChainSummary {
@@ -36,8 +32,6 @@ export interface ChainSummary {
   autotuneOff: boolean;
   /** Nombres de los efectos encendidos, entrada primero (es el orden en que suenan). */
   effects: string[];
-  /** La pista tiene hueco en inserts para añadir uno. */
-  canAdd: boolean;
 }
 
 function enabledLabels(slots: readonly (EffectSlot | null | undefined)[]): string[] {
@@ -46,7 +40,7 @@ function enabledLabels(slots: readonly (EffectSlot | null | undefined)[]): strin
 
 export function chainSummary(project: Pick<Project, 'mixer'>, trackIndex: number): ChainSummary {
   const track = project.mixer[trackIndex];
-  if (!track) return { autotune: null, autotuneOff: false, effects: [], canAdd: false };
+  if (!track) return { autotune: null, autotuneOff: false, effects: [] };
   const input = track.inputSlots ?? [];
   const inserts = track.slots;
   const on = (list: readonly (EffectSlot | null | undefined)[]) => list.some((s) => s?.kind === 'autotune' && s.enabled);
@@ -56,25 +50,6 @@ export function chainSummary(project: Pick<Project, 'mixer'>, trackIndex: number
     autotune,
     autotuneOff: autotune === null && (any(input) || any(inserts)),
     effects: [...enabledLabels(input), ...enabledLabels(inserts)],
-    canAdd: firstFreeSlot(inserts, MIXER_SLOTS) >= 0 && firstFreeSlot(inserts, MIXER_SLOTS) < MIXER_SLOTS,
-  };
-}
-
-/**
- * El comando que pone un Autotune en el primer hueco de inserts de la pista,
- * en la tonalidad del tema (igual que el menú de efectos del mixer), o null si
- * no queda hueco o la pista no existe.
- */
-export function addAutotuneCommand(project: Project, trackIndex: number, newId: () => string): Command | null {
-  const track = project.mixer[trackIndex];
-  if (!track || trackIndex === 0) return null;
-  const slotIndex = firstFreeSlot(track.slots, MIXER_SLOTS);
-  if (slotIndex < 0 || slotIndex >= MIXER_SLOTS) return null;
-  return {
-    type: 'setEffect',
-    trackIndex,
-    slotIndex,
-    slot: { id: newId(), kind: 'autotune', enabled: true, mix: 1, params: insertEffectParams('autotune', project) },
   };
 }
 
@@ -137,9 +112,8 @@ export function micErrorText(err: unknown): string {
 }
 
 /** Nombre de una pista del mixer tal como se lista en el panel. */
-export function trackLabel(project: Pick<Project, 'mixer'>, index: number): string {
-  const name = localizedDefaultName(project.mixer[index]?.name ?? '');
-  return index === 0 ? 'Master' : `${index} · ${name}`;
+export function trackLabel(project: Project, index: number): string {
+  return index === 0 ? 'Master' : `${index} · ${insertIdentity(project, index).name}`;
 }
 
 /** «12 ms» de retardo, o null si no se sabe. */
