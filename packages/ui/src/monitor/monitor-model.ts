@@ -104,6 +104,38 @@ export function listenPlan(routes: readonly ResolvedInputRoute[], trackIndex: nu
   return Object.keys(patch).length === 0 ? { kind: 'ready' } : { kind: 'route', routeId: route.routeId, patch };
 }
 
+/** ¿Alguna entrada que graba sale ya por su pista? (con el interruptor general puesto). */
+export function anyRouteHeard(routes: readonly ResolvedInputRoute[]): boolean {
+  return routes.some((r) => r.monitor && r.available);
+}
+
+/**
+ * Por qué no se abrió el micro, en llano y con la salida. El navegador lo dice
+ * en inglés («Permission denied») o no lo dice: el error del aparato que ya no
+ * está llega con el mensaje VACÍO, y el botón parecía no hacer nada.
+ */
+export function micErrorText(err: unknown): string {
+  const name = err instanceof Error || (typeof err === 'object' && err !== null) ? (err as { name?: string }).name : undefined;
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return tr(
+        'Windows no deja usar el micro. Actívalo en Configuración → Privacidad → Micrófono y vuelve a probar.',
+        'Windows is blocking the mic. Allow it in Settings → Privacy → Microphone and try again.',
+      );
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return tr('Ese micro ya no está conectado. Conéctalo o elige otro en la lista.', 'That mic is no longer connected. Plug it in or pick another one from the list.');
+    case 'NotReadableError':
+    case 'AbortError':
+      return tr('Otro programa está usando el micro. Ciérralo y vuelve a probar.', 'Another app is using the mic. Close it and try again.');
+    default:
+      break;
+  }
+  const message = err instanceof Error ? err.message.trim() : '';
+  return message || tr('No se pudo abrir el micro.', 'Could not open the mic.');
+}
+
 /** Nombre de una pista del mixer tal como se lista en el panel. */
 export function trackLabel(project: Pick<Project, 'mixer'>, index: number): string {
   const name = localizedDefaultName(project.mixer[index]?.name ?? '');

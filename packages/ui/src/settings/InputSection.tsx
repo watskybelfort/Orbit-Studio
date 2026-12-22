@@ -11,10 +11,12 @@ import { useEffect } from 'react';
 import { tr, trCount } from '@orbit/core';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import {
+  monitorGain,
+  monitorTrackIndex,
   refreshInputDevices,
   setInputDevice,
   setInputGain,
-  setInputTrack,
+  setMonitorTrack,
   toggleInputListening,
   toggleInputMonitor,
   useInputGuardReason,
@@ -28,8 +30,13 @@ export function InputSection() {
   const monitor = useInputMonitorStore((s) => s.monitor);
   const devices = useInputMonitorStore((s) => s.devices);
   const deviceId = useInputMonitorStore((s) => s.deviceId);
-  const trackIndex = useInputMonitorStore((s) => s.trackIndex);
-  const gain = useInputMonitorStore((s) => s.gain);
+  const opening = useInputMonitorStore((s) => s.opening);
+  // Pista y ganancia, las de la entrada PRINCIPAL: con entradas declaradas son
+  // las de su ruta (del proyecto, que ya repinta esto) y no las del store.
+  useInputMonitorStore((s) => s.trackIndex);
+  useInputMonitorStore((s) => s.gain);
+  const trackIndex = monitorTrackIndex();
+  const gain = monitorGain();
   const peak = useInputMonitorStore((s) => s.peak);
   const error = useInputMonitorStore((s) => s.error);
 
@@ -137,7 +144,7 @@ export function InputSection() {
         <select
           className="set-select"
           value={trackIndex}
-          onChange={(e) => setInputTrack(Number(e.target.value))}
+          onChange={(e) => setMonitorTrack(Number(e.target.value))}
         >
           {project.mixer.map((t, i) => (
             <option key={i} value={i}>
@@ -171,11 +178,15 @@ export function InputSection() {
         <button
           className={`set-toggle${monitor ? ' on' : ''}`}
           title={tr('Sacar la entrada por su pista', 'Send the input through its track')}
-          onClick={() => void toggleInputMonitor()}
+          aria-pressed={monitor}
+          aria-busy={opening}
+          onClick={() => {
+            if (!opening) void toggleInputMonitor();
+          }}
         >
           <span className="set-toggle-knob" />
         </button>
-        <span className="set-value">{monitor ? tr('Sonando', 'On') : tr('Apagado', 'Off')}</span>
+        <span className="set-value">{opening ? tr('Abriendo el micro…', 'Opening the mic…') : monitor ? tr('Sonando', 'On') : tr('Apagado', 'Off')}</span>
       </div>
 
       {recording && <p className="set-error">{guardReason}</p>}

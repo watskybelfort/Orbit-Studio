@@ -20,6 +20,7 @@ import { newId, tr } from '@orbit/core';
 import { engine, store } from '../state/app';
 import {
   listenThroughTrack,
+  monitorGain,
   monitorTrackIndex,
   refreshInputDevices,
   setInputDevice,
@@ -70,7 +71,7 @@ function MonitorPanel() {
   const outputId = useInputMonitorStore((s) => s.outputId);
   const outputSupported = useInputMonitorStore((s) => s.outputSupported);
   const outputError = useInputMonitorStore((s) => s.outputError);
-  const gain = useInputMonitorStore((s) => s.gain);
+  useInputMonitorStore((s) => s.gain);
   const peak = useInputMonitorStore((s) => s.peak);
   const error = useInputMonitorStore((s) => s.error);
   // La pista se relee en cada repintado: depende del proyecto (rutas) y del
@@ -78,6 +79,7 @@ function MonitorPanel() {
   useInputMonitorStore((s) => s.trackIndex);
   const guard = useInputGuardReason();
   const track = Math.min(monitorTrackIndex(), project.mixer.length - 1);
+  const gain = monitorGain();
   const summary = chainSummary(project, track);
   const name = trackLabel(project, track);
   const [latency, setLatency] = useState<string | null>(null);

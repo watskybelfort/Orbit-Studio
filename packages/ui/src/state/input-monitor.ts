@@ -33,7 +33,7 @@ import { outputDeviceSupported } from '@orbit/engine';
 import { create } from 'zustand';
 import { engine, ensureAudioReady, store } from './app';
 import { abortRecordingForLostDevice, useRecorderStore } from './recorder';
-import { listenPlan, primaryRoute } from '../monitor/monitor-model';
+import { anyRouteHeard, listenPlan, micErrorText, primaryRoute } from '../monitor/monitor-model';
 
 export interface InputDevice {
   id: string;
@@ -51,6 +51,8 @@ interface InputMonitorState {
   listening: boolean;
   /** Además saliendo por la pista (con su cadena puesta). */
   monitor: boolean;
+  /** Se pidió escucharse y el micro aún se está abriendo (permiso, aparato). */
+  opening: boolean;
   /** Pista de mixer por la que entra. */
   trackIndex: number;
   /** Ganancia de entrada (lineal). */
@@ -83,6 +85,7 @@ interface InputMonitorState {
 export const useInputMonitorStore = create<InputMonitorState>(() => ({
   listening: false,
   monitor: false,
+  opening: false,
   trackIndex: 1,
   gain: 1,
   deviceId: '',
@@ -118,8 +121,25 @@ let source: MediaStreamAudioSourceNode | null = null;
 let starting: Promise<boolean> | null = null;
 let openRequest = 0;
 
-/** Identidad del stream/apertura que puede cederse al grabador. */
-export function inputMonitorGeneration(): number { return openRequest; }
+/**
+ * Lo último que se pidió con «Escucharme». Encenderlo tarda lo que tarde el
+ * permiso del micro: si mientras tanto se apagó, se cambió de aparato o se
+ * volvió a pulsar, la petición vieja ya no manda y no enciende nada.
+ */
+let monitorIntent = 0;
+/** Pista pedida mientras se abre el micro, y de qué proyecto era. */
+let askedTrack: { projectId: Id; trackIndex: number } | null = null;
+/** ¿La apertura en vuelo la empezó «Escucharme»? (si no, no es suya para cerrarla). */
+let openedToHear = false;
+/** Veces que «Escucharme» se quedó con un micro que ya estaba abierto. */
+let claims = 0;
+
+/**
+ * Identidad del stream/apertura que puede cederse al grabador. Encender el
+ * monitor también la cambia: el grabador que abrió el micro lo cerraba al
+ * acabar la toma aunque ya te estuvieras escuchando por él.
+ */
+export function inputMonitorGeneration(): number { return openRequest + claims; }
 export function isInputMonitorOpening(): boolean { return starting !== null; }
 
 /** Lo llama el bucle de medidores del kernel. */
@@ -394,6 +414,9 @@ function watchDeviceChanges(): void {
 export function stopInputMonitor(): void {
   openRequest++;
   starting = null;
+  monitorIntent++;
+  askedTrack = null;
+  openedToHear = false;
   source?.disconnect();
   source = null;
   stream?.getTracks().forEach((t) => {
@@ -407,6 +430,7 @@ export function stopInputMonitor(): void {
   useInputMonitorStore.setState({
     listening: false,
     monitor: false,
+    opening: false,
     peak: 0,
     // Con el micro cerrado no se sabe cuántas entradas hay: dejar el número
     // puesto marcaría como disponibles rutas que ahora mismo no lo están.
@@ -449,6 +473,12 @@ async function openInputMonitor(request: number): Promise<boolean> {
       return false;
     }
     stream = opened.media;
+    // Un aparato que se fue MIENTRAS se abría entrega un track ya muerto, y su
+    // `onended` no va a saltar: sin esto quedaba «abierto» y en silencio.
+    const tracks = stream.getAudioTracks();
+    if (tracks.length > 0 && tracks.every((t) => t.readyState === 'ended')) {
+      throw new Error(tr('El micro se desconectó.', 'The mic was disconnected.'));
+    }
     // Hot-unplug: si el hardware se va a mitad de una toma, la captura se
     // queda muda sin que nada lo explique (ver `handleStreamLost` arriba).
     // `onended` es el aviso de verdad — un `stop()` nuestro no lo dispara (se
@@ -483,7 +513,7 @@ async function openInputMonitor(request: number): Promise<boolean> {
       monitor: false,
       channelCount: 0,
       routePeaks: [],
-      error: err instanceof Error ? err.message : tr('No se pudo abrir el micro', 'Could not open the mic'),
+      error: micErrorText(err),
     });
     return false;
   }
@@ -491,15 +521,52 @@ async function openInputMonitor(request: number): Promise<boolean> {
 
 /** Enciende/apaga el monitor (abriendo el micro si hacía falta). */
 export async function toggleInputMonitor(): Promise<void> {
-  const st = useInputMonitorStore.getState();
-  if (st.monitor) {
-    useInputMonitorStore.setState({ monitor: false });
-    push();
-    return;
+  if (useInputMonitorStore.getState().monitor) stopListening();
+  else await turnMonitorOn();
+}
+
+/**
+ * El ÚNICO sitio que enciende «Escucharme», lo pida quien lo pida (panel,
+ * ajustes, menú de grabar, paleta o el panel del Autotune). Primero abre el
+ * micro y solo si se abrió toca el proyecto: con el permiso denegado no queda
+ * ni una ruta movida ni un efecto puesto.
+ *
+ * `trackIndex` = por qué pista oírse; sin él, por la de la entrada principal.
+ */
+async function turnMonitorOn(trackIndex?: number): Promise<boolean> {
+  const intent = ++monitorIntent;
+  if (trackIndex !== undefined) askedTrack = { projectId: store.project.id, trackIndex };
+  if (!useInputMonitorStore.getState().listening) {
+    if (!starting) openedToHear = true;
+    useInputMonitorStore.setState({ opening: true, error: null });
+    const opened = await startInputMonitor();
+    // Otra petición más nueva (otro clic, apagar, cambiar de micro) ya manda.
+    if (intent !== monitorIntent) return useInputMonitorStore.getState().monitor;
+    openedToHear = false;
+    useInputMonitorStore.setState({ opening: false });
+    if (!opened) {
+      askedTrack = null;
+      return false;
+    }
   }
-  if (!st.listening && !(await startInputMonitor())) return;
+  // La pista pedida era de OTRO proyecto si se abrió uno mientras tanto.
+  const asked = askedTrack?.projectId === store.project.id ? askedTrack.trackIndex : undefined;
+  askedTrack = null;
+
+  const turningOn = !useInputMonitorStore.getState().monitor;
+  if (turningOn) claims++;
   useInputMonitorStore.setState({ monitor: true });
+
+  const routes = currentInputRoutes();
+  if (asked !== undefined || !anyRouteHeard(routes)) {
+    const plan = listenPlan(routes, asked ?? monitorTrackIndex());
+    if (plan.kind === 'implicit') setInputTrack(plan.trackIndex);
+    else if (plan.kind === 'route') {
+      patchInputRoute(plan.routeId, plan.patch, tr('Escucharme por esta pista', 'Monitor through this track'));
+    }
+  }
   push();
+  return true;
 }
 
 /**
@@ -528,9 +595,35 @@ export function setInputTrack(trackIndex: number): void {
   push();
 }
 
+/**
+ * La ganancia de la entrada principal. Con entradas declaradas la que oye el
+ * motor es la de SU ruta, no la de este store: el deslizador del panel se movía
+ * y no cambiaba nada en cuanto existía la pista «Voz».
+ */
 export function setInputGain(gain: number): void {
-  useInputMonitorStore.setState({ gain: Math.max(0, gain) });
+  const next = Math.max(0, gain);
+  const route = primaryRoute(currentInputRoutes());
+  if (route?.routeId) {
+    patchInputRoute(route.routeId, { gain: next });
+    return;
+  }
+  useInputMonitorStore.setState({ gain: next });
   push();
+}
+
+/** La ganancia que se oye AHORA (la de la entrada principal). */
+export function monitorGain(): number {
+  return primaryRoute(currentInputRoutes())?.gain ?? useInputMonitorStore.getState().gain;
+}
+
+/**
+ * Por qué pista entra la voz, sin encender nada (el selector de Ajustes). Con
+ * entradas declaradas mueve la principal; sin ellas, la del interruptor.
+ */
+export function setMonitorTrack(trackIndex: number): void {
+  const route = primaryRoute(currentInputRoutes());
+  if (route?.routeId) patchInputRoute(route.routeId, { mixerTrack: Math.max(0, Math.round(trackIndex)) });
+  else setInputTrack(trackIndex);
 }
 
 /**
@@ -549,13 +642,16 @@ export async function setInputDevice(deviceId: string): Promise<boolean> {
     return false;
   }
   const was = useInputMonitorStore.getState();
+  // «Escuchándose» es también estar en camino: dos cambios seguidos, o cambiar
+  // mientras el permiso viaja, no pueden perder el monitor ni dejar abierto el
+  // aparato que ya no es el elegido.
+  const hearing = was.monitor || was.opening;
+  const open = was.listening || starting !== null;
   useInputMonitorStore.setState({ deviceId });
-  if (!was.listening) return true;
+  if (!open && !hearing) return true;
   stopInputMonitor();
-  if (await startInputMonitor()) {
-    useInputMonitorStore.setState({ monitor: was.monitor });
-    push();
-  }
+  if (hearing) await turnMonitorOn();
+  else await startInputMonitor();
   return true;
 }
 
@@ -811,19 +907,24 @@ export function monitorTrackIndex(): number {
  * Resuelve si quedó sonando.
  */
 export async function listenThroughTrack(trackIndex: number): Promise<boolean> {
-  const plan = listenPlan(currentInputRoutes(), trackIndex);
-  if (plan.kind === 'implicit') setInputTrack(plan.trackIndex);
-  else if (plan.kind === 'route') {
-    patchInputRoute(plan.routeId, plan.patch, tr('Escucharme por esta pista', 'Monitor through this track'));
-  }
-  if (!useInputMonitorStore.getState().monitor) await toggleInputMonitor();
-  else push();
-  return useInputMonitorStore.getState().monitor;
+  return turnMonitorOn(trackIndex);
 }
 
 /** Deja de oírse (el micro sigue abierto, midiendo). */
 export function stopListening(): void {
-  if (!useInputMonitorStore.getState().monitor) return;
+  const st = useInputMonitorStore.getState();
+  if (st.opening) {
+    // Aún se estaba abriendo: la petición se anula, y el micro se cierra si
+    // solo lo había pedido «Escucharme».
+    if (openedToHear) stopInputMonitor();
+    else {
+      monitorIntent++;
+      askedTrack = null;
+      useInputMonitorStore.setState({ opening: false });
+    }
+    return;
+  }
+  if (!st.monitor) return;
   useInputMonitorStore.setState({ monitor: false });
   push();
 }

@@ -327,7 +327,9 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
     expect(panel).not.toContain('store.dispatch');
   });
 
-  it('MonitorPanel (ganancia de entrada) no toca el ProjectStore: setInputGain es del monitor, no del proyecto', () => {
+  // Desde la v3.24, con una entrada DECLARADA la ganancia sí va al proyecto
+  // (`patchInputRoute`, que ya funde la ráfaga): el motor solo oye la de la ruta.
+  it('MonitorPanel (ganancia de entrada): setInputGain nunca despacha a pelo, sin mergeKey', () => {
     const panel = readSource('monitor/MonitorPanel.tsx');
     expect(panel).toContain('onChange={(e) => setInputGain(Number(e.target.value))}');
     const monitor = readSource('state/input-monitor.ts');
@@ -347,7 +349,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
     expect(body).not.toContain('store.dispatch');
   });
 
-  it('InputSection (ganancia de escucha) no toca el ProjectStore: setInputGain es el monitor en vivo, no InputRoute.gain', () => {
+  it('InputSection (ganancia de escucha): el mismo setInputGain, sin despachar a pelo', () => {
     expect(readSource('settings/InputSection.tsx')).toContain(
       'onChange={(e) => setInputGain(Number(e.target.value))}',
     );
