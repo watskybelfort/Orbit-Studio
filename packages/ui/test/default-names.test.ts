@@ -88,6 +88,9 @@ describe('dónde se usa', () => {
   it('el monitor nombra la pista del mixer en el idioma de la interfaz', async () => {
     const { trackLabel } = await import('../src/monitor/monitor-model');
     setLocale('en');
-    expect(trackLabel({ mixer: [{ name: 'Master' }, { name: 'Canal 1' }] } as never, 1)).toBe('1 · Insert 1');
+    const { createEmptyProject } = await import('@orbit/core');
+    const project = createEmptyProject('Nombres');
+    project.mixer[1]!.name = 'Canal 1';
+    expect(trackLabel(project, 1)).toBe('1 · Insert 1');
   });
 });
