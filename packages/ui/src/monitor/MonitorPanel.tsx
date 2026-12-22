@@ -19,7 +19,6 @@
 import { useEffect, useState } from 'react';
 import { tr } from '@orbit/core';
 import { AutotunePanel } from '../editors/autotune';
-import { setAutotuneView } from '../editors/autotune/autotune-view';
 import { SimpleTune } from '../editors/autotune/SimpleTune';
 import { engine } from '../state/app';
 import {
@@ -42,7 +41,7 @@ import { FloatingPanel } from '../widgets/FloatingPanel';
 import { autoTuneSkipText, voiceAutotune } from './auto-tune-model';
 import { setAutoTuneEnabled, useAutoTunePrefs } from './auto-tune-prefs';
 import { chainSummary, latencyText, statusLine, trackLabel } from './monitor-model';
-import { closeMonitorPanel, closeTunePanel, openTunePanel, useMonitorPanel } from './monitor-panel';
+import { closeMonitorPanel, closeTunePanel, openTunePanel, showMonitorPanel, useMonitorPanel } from './monitor-panel';
 // Registra quien pone el Autotune al encender «Escucharme» (este módulo lo
 // carga la app al arrancar, esté el panel abierto o no).
 import './auto-tune';
@@ -61,13 +60,19 @@ export function MonitorPanelHost() {
   );
 }
 
+/** «Simple» en ese panel: la vista Simple ya está en «Escucharme en vivo». */
+function backToSimple(): void {
+  closeTunePanel();
+  showMonitorPanel();
+}
+
 /** El panel entero del Autotune, abierto desde «Ajustes avanzados…». */
 function TuneFloating() {
   const tune = useMonitorPanel((s) => s.tune);
   if (!tune) return null;
   return (
     <FloatingPanel x={tune.x} y={tune.y} memoryKey="autotune" title="Orbit Autotune" onClose={closeTunePanel}>
-      <AutotunePanel chain={tune.chain} trackIndex={tune.trackIndex} slotIndex={tune.slotIndex} />
+      <AutotunePanel chain={tune.chain} trackIndex={tune.trackIndex} slotIndex={tune.slotIndex} onSimple={backToSimple} />
     </FloatingPanel>
   );
 }
@@ -154,8 +159,8 @@ function MonitorPanel() {
           <p className="mon-status">{statusLine({ monitor, listening, track: name, summary })}</p>
           <p className="mon-warn">
             {tr(
-              'Con auriculares: por altavoces el micro coge lo que sale y se acopla.',
-              'Use headphones: through speakers the mic picks up the output and feeds back.',
+              'Usa auriculares: por altavoces el micro coge el beat, se acopla y el Autotune lo afina como si fuera tu voz.',
+              'Use headphones: through speakers the mic picks up the beat, feeds back, and the Autotune tunes it as if it were your voice.',
             )}
           </p>
         </div>
@@ -177,10 +182,7 @@ function MonitorPanel() {
                 <button
                   type="button"
                   className="mon-link"
-                  onClick={(e) => {
-                    setAutotuneView('advanced');
-                    openTunePanel(tune, e.currentTarget);
-                  }}
+                  onClick={(e) => openTunePanel(tune, e.currentTarget)}
                 >
                   {tr('Ajustes avanzados…', 'Advanced settings…')}
                 </button>
@@ -193,7 +195,7 @@ function MonitorPanel() {
                 {skipText ??
                   (monitor || !autoTune
                     ? tr('Tu voz suena sin afinar.', 'Your voice plays untuned.')
-                    : tr('Al encender «Escucharme», tu voz pasa por un Autotune ya ajustado a la tonalidad del tema.', 'When you turn on “Monitor me”, your voice goes through an Autotune already set to the song key.'))}
+                    : tr('Al encender «Escucharme» o grabar, tu voz pasa por un Autotune ya ajustado a la tonalidad del tema.', 'When you turn on “Monitor me” or record, your voice goes through an Autotune already set to the song key.'))}
               </p>
               {(monitor || !autoTune) && (
                 <button className="mon-add" disabled={guard !== null} title={guard ?? undefined} onClick={addVoiceAutotune}>
@@ -314,7 +316,7 @@ function MonitorPanel() {
                   if (e.target.checked && monitor && !tune && guard === null) addVoiceAutotune();
                 }}
               />
-              <span>{tr('Ponerlo solo cada vez que me escuche', 'Add it automatically whenever I monitor')}</span>
+              <span>{tr('Ponerlo solo cada vez que me escuche o grabe', 'Add it automatically whenever I monitor or record')}</span>
             </label>
             {tune && (
               <p className="mon-note">

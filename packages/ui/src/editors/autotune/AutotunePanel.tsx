@@ -74,9 +74,17 @@ function atLabel(label: string): string {
  * Dónde vive el slot: un insert o la entrada de una pista del mixer
  * (`trackIndex`), o un efecto propio de canal (`channelId`).
  */
-export type AutotunePanelProps =
+export type AutotunePanelProps = {
+  /**
+   * Quien ya enseña la vista Simple al lado («Escucharme en vivo») abre este
+   * panel SOLO en Avanzada: no cambia la vista recordada para los demás, y
+   * pulsar «Simple» vuelve a la suya en vez de pintarla dos veces.
+   */
+  onSimple?: () => void;
+} & (
   | { chain: 'insert' | 'input'; trackIndex: number; slotIndex: number }
-  | { chain: 'channel'; channelId: string; slotIndex: number };
+  | { chain: 'channel'; channelId: string; slotIndex: number }
+);
 
 /**
  * El panel, en la vista que se dejó: Simple (de fábrica) o Avanzada. Las dos
@@ -84,8 +92,9 @@ export type AutotunePanelProps =
  */
 export function AutotunePanel(props: AutotunePanelProps) {
   const project = useProject();
-  const view = useAutotuneView((s) => s.view);
-  const { chain, slotIndex } = props;
+  const saved = useAutotuneView((s) => s.view);
+  const { chain, slotIndex, onSimple } = props;
+  const view = onSimple ? 'advanced' : saved;
   const owner = props.chain === 'channel' ? props.channelId : props.trackIndex;
   const addr = useMemo<SlotAddress>(
     () =>
@@ -146,7 +155,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
   return (
     <div className="at-panel">
       <header className="at-head">
-        <ViewSwitch view={view} />
+        <ViewSwitch view={view} {...(onSimple ? { onSimple } : null)} />
         <span className={`at-chain ${chain === 'input' ? 'is-input' : ''}`}>
           {chain === 'input'
             ? tr('Entrada · se graba impreso', 'Input · recorded printed')
@@ -233,7 +242,7 @@ const VIEWS: readonly { id: AutotuneView; label: string; title: string }[] = [
   { id: 'advanced', label: tr('Avanzada', 'Advanced'), title: tr('Todos los parámetros, la gráfica de tono y las notas', 'Every parameter, the pitch graph and the notes') },
 ];
 
-function ViewSwitch({ view }: { view: AutotuneView }) {
+function ViewSwitch({ view, onSimple }: { view: AutotuneView; onSimple?: () => void }) {
   return (
     <div className="at-views" role="group" aria-label={tr('Vista del panel', 'Panel view')}>
       {VIEWS.map((v) => (
@@ -243,7 +252,10 @@ function ViewSwitch({ view }: { view: AutotuneView }) {
           className={`at-view ${view === v.id ? 'is-on' : ''}`}
           aria-pressed={view === v.id}
           title={v.title}
-          onClick={() => setAutotuneView(v.id)}
+          onClick={() => {
+            if (!onSimple) setAutotuneView(v.id);
+            else if (v.id === 'simple') onSimple();
+          }}
         >
           {v.label}
         </button>

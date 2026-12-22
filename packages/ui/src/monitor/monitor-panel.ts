@@ -28,6 +28,11 @@ export function openMonitorPanel(near?: Element | null): void {
   useMonitorPanel.setState({ open: true, ...(r ? { x: r.left, y: r.bottom + 6 } : null) });
 }
 
+/** Lo deja a la vista donde estuviera, sin moverlo. */
+export function showMonitorPanel(): void {
+  useMonitorPanel.setState({ open: true });
+}
+
 export function closeMonitorPanel(): void {
   useMonitorPanel.setState({ open: false });
 }

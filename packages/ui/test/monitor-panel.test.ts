@@ -103,6 +103,15 @@ describe('los controles simples del Autotune, a mano y una sola vez', () => {
     expect(src).toContain('if (opening) return;');
   });
 
+  it('«Ajustes avanzados…» no cambia la vista recordada ni pinta dos vistas Simple', () => {
+    const src = readSource('monitor/MonitorPanel.tsx');
+    expect(src).not.toContain('setAutotuneView');
+    expect(src).toContain('onSimple={backToSimple}');
+    const panel = readSource('editors/autotune/AutotunePanel.tsx');
+    expect(panel).toContain("const view = onSimple ? 'advanced' : saved;");
+    expect(panel.match(/setAutotuneView\(/g)).toHaveLength(1);
+  });
+
   it('ponerlo solo se ve y se apaga en el panel y en Ajustes', () => {
     for (const file of ['monitor/MonitorPanel.tsx', 'settings/InputSection.tsx']) expect(readSource(file)).toContain('setAutoTuneEnabled(');
   });
