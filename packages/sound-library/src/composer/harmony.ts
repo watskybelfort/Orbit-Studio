@@ -97,6 +97,9 @@ function spell(scale: readonly number[], degree: number, color: ChordColor | und
 /** ¿Se puede tocar este bucle en esta escala sin tríadas rotas (contando los préstamos)? */
 export function loopFits(scale: readonly number[], degrees: readonly number[]): boolean {
   if (scale.length !== 7) return true;
+  // El napolitano es un color de paso: si ocupa más de un compás de cada cuatro,
+  // el tema ya no está en esta escala (está en frigio) y sus notas la contradicen.
+  if (degrees.filter((d) => neapolitan(scale, d)).length > degrees.length / 4) return false;
   return degrees.every((d) => isStable(spell(scale, d, neapolitan(scale, d) ? 'b2' : undefined, false, false)));
 }
 

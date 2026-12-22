@@ -106,10 +106,10 @@ export function bassForBars(spec: BassSpec, firstBar: number, count: number): Pl
             if (key === notes[notes.length - 1]?.key) key = root + 12;
             slide = true;
           } else if (lastHit && passing && step >= 10 && mod12(upcoming - root) !== 0) {
-            key = approach(upcoming, root, scaleUnder(scale, chordAt(b, step)), keyRoot, false, lo, lo + 13);
+            key = approach(upcoming, root, scaleUnder(scale, chordAt(b, step)), keyRoot, false, lo, lo + 11);
           } else if (p === 1 && lastHit && answer !== 'raiz') {
             key = answer === 'octava' ? root + 12 : fifthAt(b, step);
-            if (key > lo + 12) key -= 12;
+            if (key > lo + 11) key -= 12;
           }
         }
         // El silencio también es línea: en los compases impares la primera nota se corta para que respire la caja.

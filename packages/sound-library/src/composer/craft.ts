@@ -200,7 +200,7 @@ const NEOPERREO: GenreCraft = {
   bassLines: [
     ['R...R...R...R...', 'R...R...R..R..5.'],
     ['R..R..R.R..R..R.', 'R..R..R.R..R..n.'],
-    ['R..R..8.R..R..8.', 'R..R..8.R..5..n.'],
+    ['R..R..R.R..R..5.', 'R..R..8.R..5..n.'],
     ['R.R...R.R.R...5.', 'R.R...R.R...R.n.'],
     ['R.....R.R..R..5.', 'R.....R.R..R..n.'],
   ],

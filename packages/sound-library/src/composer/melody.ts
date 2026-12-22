@@ -13,7 +13,7 @@
  * Las reglas de altura son las de siempre: nota del acorde en tiempo fuerte o
  * en nota larga, tensiones de paso que se mueven por grado, y un salto se
  * recupera en sentido contrario. Se escriben varias frases candidatas por
- * semilla y se queda la que mejor puntúa en `scorePhrase`, que devuelve sus
+ * semilla y se queda una de las que mejor puntúan en `scorePhrase`, que devuelve sus
  * criterios por separado: se puede leer por qué ganó.
  *
  * Todo es determinista: mismas opciones, misma frase.
@@ -181,10 +181,36 @@ function writeLine(spec: PhraseSpec, steps: readonly Placed[], line: LineSpec, s
 }
 
 /**
+ * ¿Vale la cabeza tal cual sobre lo que suena ahora? Repetir las mismas notas
+ * mientras la armonía cambia debajo es lo que hace pegadizo a un gancho: basta
+ * con que ninguna choque, que el 1 del compás sea del acorde y que, fuera de
+ * un riff fijo, no haya más de una tensión en otro tiempo fuerte.
+ */
+function fitsLiterally(spec: PhraseSpec, model: readonly number[], steps: readonly Placed[], state: LineState): boolean {
+  if (!recovers(state, model[0]!)) return false;
+  let tension = 0;
+  for (const [i, p] of steps.entries()) {
+    const chord = chordAtBeat(spec.harmony, p.at / 4);
+    const key = model[i]!;
+    if (allowedKeys(spec, chord, key, key).length === 0) return false;
+    if (isChordTone(spec.keyRoot, chord, key) || !isStrong(p)) continue;
+    if (p.at % BAR === 0) return false;
+    tension++;
+  }
+  return spec.craft.kind === 'obstinato' || tension <= 1;
+}
+
+/**
  * La misma cabeza sobre otros acordes: cada nota se queda donde estaba si cabe
  * y, si no, va a la más cercana que conserve el dibujo (si subía, sube).
  */
 function restate(spec: PhraseSpec, model: readonly number[], steps: readonly Placed[], shift: number, lo: number, hi: number, state: LineState): number[] {
+  if (shift === 0 && fitsLiterally(spec, model, steps, state)) {
+    return steps.map((_p, i) => {
+      advance(state, model[i]!);
+      return model[i]!;
+    });
+  }
   let modelPrev: number | null = null;
   return steps.map((p, i) => {
     const want = model[i]! + shift;
@@ -264,6 +290,7 @@ function writeCandidate(spec: PhraseSpec, rng: Rng): { notes: PhraseNote[]; cont
 
   const head = shapeCell(pickCell(craft.heads, rng), rng, spec.complexity, 3);
   const [tailA, tailB, tailC] = [pickCell(craft.tails, rng), pickCell(craft.tails, rng), pickCell(craft.tails, rng)].map((c) => shapeCell(c, rng, spec.complexity, 1));
+  if (obst) tailA!.splice(0, tailA!.length, ...head);
   const close = onsets(rng.pick(craft.closes));
 
   const state: LineState = { prev: null, prevIv: 0 };
@@ -279,7 +306,10 @@ function writeCandidate(spec: PhraseSpec, rng: Rng): { notes: PhraseNote[]; cont
   // 1. Pregunta.
   const h1 = writeLine(spec, headSteps(0, tailA!), line(0, {}), state, rng);
   push(headSteps(0, tailA!), h1);
-  push(tailSteps(0, tailA!), writeLine(spec, tailSteps(0, tailA!), line(0, { ending: 'abierta' }), state, rng));
+  // El riff fijo se dice dos veces seguidas: la repetición es su gancho.
+  push(tailSteps(0, tailA!), obst
+    ? restate(spec, h1, tailSteps(0, tailA!), 0, floor, ceiling, state)
+    : writeLine(spec, tailSteps(0, tailA!), line(0, { ending: 'abierta' }), state, rng));
   const top = Math.max(...events.map((e) => e.key));
 
   // 2. Respuesta: misma cabeza, otra cola.
@@ -477,16 +507,23 @@ export function scorePhrase(notes: readonly PhraseNote[], spec: Pick<PhraseSpec,
   return { ...s, total };
 }
 
-/** Escribe `CANDIDATES` frases y se queda con la mejor. */
+/** Puntos (de 16) por debajo de la mejor en los que una frase se considera igual de buena. */
+const TIE = 0.5;
+
+/**
+ * Escribe `CANDIDATES` frases y elige entre las mejores. Quedarse siempre con
+ * la primera hacía que semillas distintas acabaran en los mismos ritmos: los
+ * que un criterio favorece por décimas.
+ */
 export function writePhrase(spec: PhraseSpec, rng: Rng): Phrase {
-  let best: Phrase | null = null;
+  const all: Phrase[] = [];
   for (let i = 0; i < CANDIDATES; i++) {
     const r = rng.fork(`frase-${i}`);
     const c = spec.craft.kind === 'arpegio' ? writeArpeggio(spec, r) : writeCandidate(spec, r);
-    const score = scorePhrase(c.notes, spec);
-    if (!best || score.total > best.score.total + 1e-9) best = { ...c, score };
+    all.push({ ...c, score: scorePhrase(c.notes, spec) });
   }
-  return best!;
+  const top = Math.max(...all.map((p) => p.score.total));
+  return rng.fork('eleccion').pick(all.filter((p) => p.score.total >= top - TIE));
 }
 
 const CONTOUR_TEXT: Record<Contour, () => string> = {
