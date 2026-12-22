@@ -45,6 +45,28 @@
  * nada de trucos de fase) y bajos en mono (regla de low-end mono del repo).
  */
 
+import {
+  TAU,
+  HZ_C2,
+  HZ_C3,
+  HZ_C4,
+  HZ_C5,
+  centavos,
+  semillaDe,
+  mulberry32,
+  tablaSierra,
+  parcialesPara,
+  leerTabla,
+  leerPulso,
+  FiltroLP1,
+  FiltroSVF,
+  envAtaque,
+  envSalida,
+  rampa,
+  crearCanales,
+  terminar,
+} from './sintesis';
+
 // ── Tipos públicos ───────────────────────────────────────────────────────────
 
 /** Subcategorías del browser para instrumentos con altura. */
@@ -131,230 +153,6 @@ export const DYNAMICS = [0.35, 0.675, 1] as const;
 /** Nota MIDI de una frecuencia (la 440 = 69). */
 export function midiDeHz(hz: number): number {
   return Math.round(69 + 12 * Math.log2(hz / 440));
-}
-
-// ── Constantes de afinación ──────────────────────────────────────────────────
-
-const TAU = Math.PI * 2;
-const HZ_C2 = 65.41;
-const HZ_C3 = 130.81;
-const HZ_C4 = 261.63;
-const HZ_C5 = 523.25;
-
-/** Relación de frecuencias para un desvío en centésimas de semitono. */
-function centavos(c: number): number {
-  return Math.pow(2, c / 1200);
-}
-
-// ── PRNG determinista ────────────────────────────────────────────────────────
-
-/** Hash FNV-1a de 32 bits: semilla estable a partir del slug. */
-function hashSlug(slug: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < slug.length; i++) {
-    h ^= slug.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
-/**
- * Semilla de UNA toma concreta: el instrumento y la altura a la que se graba.
- *
- * La altura entra en la semilla a propósito. Las tres tomas de un pad comparten
- * slug, y con la semilla vieja compartían también las desafinaciones, las fases
- * de arranque y las frecuencias de la deriva lenta: al sonar juntas en el
- * teclado no sonaban a sección, sonaban a una sola fuente doblada, porque su
- * "respiración" iba enganchada. Se redondea a centésimas de Hz para que la
- * semilla no dependa del ruido del punto flotante.
- */
-function semillaDe(slug: string, f0: number): number {
-  return hashSlug(`${slug}@${Math.round(f0 * 100)}`);
-}
-
-/** mulberry32: PRNG rápido y determinista; devuelve [0, 1). */
-function mulberry32(semilla: number): () => number {
-  let a = semilla >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// ── Osciladores de tabla (banda limitada, sin alias) ─────────────────────────
-
-const TAM_TABLA = 4096;
-const cacheTablas = new Map<string, Float32Array>();
-
-/** Tabla aditiva de un ciclo, normalizada a pico 1 y cacheada por clave. */
-function tablaAditiva(
-  clave: string,
-  parciales: number,
-  amplitud: (n: number) => number,
-): Float32Array {
-  const guardada = cacheTablas.get(clave);
-  if (guardada) return guardada;
-  const t = new Float32Array(TAM_TABLA);
-  for (let n = 1; n <= parciales; n++) {
-    const a = amplitud(n);
-    if (a === 0) continue;
-    for (let i = 0; i < TAM_TABLA; i++) {
-      t[i] = t[i]! + a * Math.sin((TAU * n * i) / TAM_TABLA);
-    }
-  }
-  let pico = 0;
-  for (let i = 0; i < TAM_TABLA; i++) {
-    const v = Math.abs(t[i]!);
-    if (v > pico) pico = v;
-  }
-  if (pico > 0) {
-    for (let i = 0; i < TAM_TABLA; i++) t[i] = t[i]! / pico;
-  }
-  cacheTablas.set(clave, t);
-  return t;
-}
-
-function tablaSierra(parciales: number): Float32Array {
-  return tablaAditiva(`sierra-${parciales}`, parciales, (n) => 1 / n);
-}
-
-/**
- * Nº de parciales para una raíz: banda limitada y al Nyquist.
- *
- * El tope sube de 12 a 14 kHz con el pack multisample, y es la mejora que
- * viene gratis: el margen existía para que el sampler pudiera repitchear hacia
- * arriba sin alias grosero, y con una raíz por octava el estiramiento hacia
- * arriba es de media octava (×1,41) en vez de tres octavas. 14 kHz × 1,41 son
- * 19,8 kHz, todavía por debajo del Nyquist de 44,1. Y el tamaño del archivo no
- * cambia: en PCM depende de la duración, no del ancho de banda.
- */
-function parcialesPara(f0: number, sr: number): number {
-  const tope = Math.min(14000, sr * 0.42);
-  return Math.max(8, Math.min(120, Math.floor(tope / f0)));
-}
-
-/** Lectura de tabla con interpolación lineal; `fase` en ciclos (0..1 se repite). */
-function leerTabla(tabla: Float32Array, fase: number): number {
-  const p = (fase - Math.floor(fase)) * TAM_TABLA;
-  const i = p | 0;
-  const f = p - i;
-  const a = tabla[i]!;
-  const b = tabla[(i + 1) & (TAM_TABLA - 1)]!;
-  return a + (b - a) * f;
-}
-
-/** Pulso de ancho variable como resta de dos sierras (media cero, sin DC). */
-function leerPulso(sierra: Float32Array, fase: number, ancho: number): number {
-  return 0.5 * (leerTabla(sierra, fase) - leerTabla(sierra, fase + ancho));
-}
-
-// ── Filtros ──────────────────────────────────────────────────────────────────
-
-/** Paso bajo de un polo (6 dB/oct): suavizados, excitaciones y cuerpos cálidos. */
-class FiltroLP1 {
-  private y = 0;
-  constructor(private readonly sr: number) {}
-  procesar(x: number, fcHz: number): number {
-    const a = 1 - Math.exp((-TAU * fcHz) / this.sr);
-    this.y += a * (x - this.y);
-    return this.y;
-  }
-}
-
-/**
- * Filtro de variable de estado TPT (Zavalishin): estable con el cutoff
- * modulado por muestra. Deja lp/bp/hp en campos (sin alocar por muestra).
- */
-class FiltroSVF {
-  private ic1 = 0;
-  private ic2 = 0;
-  lp = 0;
-  bp = 0;
-  hp = 0;
-  constructor(private readonly sr: number) {}
-  procesar(x: number, fcHz: number, q: number): void {
-    const g = Math.tan((Math.PI * Math.min(fcHz, this.sr * 0.45)) / this.sr);
-    const k = 1 / Math.max(0.4, q);
-    const a1 = 1 / (1 + g * (g + k));
-    const v1 = a1 * (this.ic1 + g * (x - this.ic2));
-    const v2 = this.ic2 + g * v1;
-    this.ic1 = 2 * v1 - this.ic1;
-    this.ic2 = 2 * v2 - this.ic2;
-    this.lp = v2;
-    this.bp = v1;
-    this.hp = x - k * v1 - v2;
-  }
-}
-
-// ── Envolventes y post-procesado ─────────────────────────────────────────────
-
-/** Ataque smoothstep de `ataqueSec` (0 → 1 sin click ni codo duro). */
-function envAtaque(t: number, ataqueSec: number): number {
-  if (ataqueSec <= 0) return 1;
-  const x = t / ataqueSec;
-  if (x >= 1) return 1;
-  if (x <= 0) return 0;
-  return x * x * (3 - 2 * x);
-}
-
-/** Meseta hasta `inicioRel` y cola exponencial con constante `relSec`. */
-function envSalida(t: number, inicioRel: number, relSec: number): number {
-  return t <= inicioRel ? 1 : Math.exp(-(t - inicioRel) / relSec);
-}
-
-/** Rampa 0→1 entre `desde` y `desde + dur`: vibratos tardíos, etc. */
-function rampa(t: number, desde: number, dur: number): number {
-  if (t <= desde) return 0;
-  const x = (t - desde) / dur;
-  return x >= 1 ? 1 : x;
-}
-
-function crearCanales(sr: number, dur: number): { l: Float32Array; r: Float32Array; n: number } {
-  const n = Math.max(1, Math.round(dur * sr));
-  return { l: new Float32Array(n), r: new Float32Array(n), n };
-}
-
-/** Fade-in lineal de 3 ms y fade-out de 40 ms (anti-click en ambos bordes). */
-function aplicarFades(l: Float32Array, r: Float32Array, sr: number): void {
-  const nIn = Math.min(l.length, Math.max(1, Math.round(0.003 * sr)));
-  for (let i = 0; i < nIn; i++) {
-    const g = i / nIn; // la primera muestra queda exactamente en 0
-    l[i] = l[i]! * g;
-    r[i] = r[i]! * g;
-  }
-  const nOut = Math.min(l.length, Math.max(1, Math.round(0.04 * sr)));
-  const desde = l.length - nOut;
-  for (let i = 0; i < nOut; i++) {
-    const g = 1 - (i + 1) / nOut; // la última muestra queda exactamente en 0
-    l[desde + i] = l[desde + i]! * g;
-    r[desde + i] = r[desde + i]! * g;
-  }
-}
-
-/** Normaliza in-place al pico objetivo (~0.9 lineal). */
-function normalizarPico(slug: string, l: Float32Array, r: Float32Array, objetivo: number): void {
-  let p = 0;
-  for (let i = 0; i < l.length; i++) {
-    const a = Math.abs(l[i]!);
-    const b = Math.abs(r[i]!);
-    if (a > p) p = a;
-    if (b > p) p = b;
-  }
-  if (p <= 1e-9) throw new Error(`"${slug}": render en silencio, revisa la síntesis`);
-  const g = objetivo / p;
-  for (let i = 0; i < l.length; i++) {
-    l[i] = l[i]! * g;
-    r[i] = r[i]! * g;
-  }
-}
-
-/** Post común: fades anti-click + pico interno a 0.9. */
-function terminar(slug: string, l: Float32Array, r: Float32Array, sr: number): StereoRender {
-  aplicarFades(l, r, sr);
-  normalizarPico(slug, l, r, 0.9);
-  return { left: l, right: r };
 }
 
 // ── Familias de síntesis ─────────────────────────────────────────────────────

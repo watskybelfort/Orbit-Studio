@@ -2,7 +2,8 @@
  * Generador del pack de fábrica "Orbit Essentials".
  *
  * Ejecutar desde la raíz del repo:
- *   npx tsx packages/sound-library/generate/generate.ts
+ *   npx tsx packages/sound-library/generate/generate.ts --faltan
+ * (los demás modos, en `USO`; ninguno se ejecuta por defecto).
  *
  * Renderiza cada sonido con el motor REAL (@orbit/engine → renderProject,
  * el mismo KernelCore que suena en vivo) a partir de CompiledProject mínimos
@@ -18,7 +19,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DYNAMICS, INSTRUMENTS, midiDeHz, rootsFor } from './instruments';
+import { GOLPES, type GolpeSpec } from './golpes';
+import { DYNAMICS, INSTRUMENTS, midiDeHz, rootsFor, type InstrumentSpec } from './instruments';
 import { proyecto } from './project';
 import {
   encodeWavMono,
@@ -683,137 +685,144 @@ const SPECS: SonidoSpec[] = [
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
-function main(): void {
-  console.log(`Generando pack "Orbit Essentials" en ${PACK_DIR}`);
-  fs.rmSync(PACK_DIR, { recursive: true, force: true });
-  fs.mkdirSync(PACK_DIR, { recursive: true });
+interface Archivo {
+  file: string;
+  wav: Uint8Array;
+}
 
-  const entries: SoundEntry[] = [];
-  let totalBytes = 0;
-  const porCategoria = new Map<SoundCategory, number>();
+/** Un sonido ya renderizado: su ficha del manifest y los WAV que la acompañan. */
+interface Render {
+  entry: SoundEntry;
+  archivos: Archivo[];
+}
 
-  SPECS.forEach((s, i) => {
-    const { project, tail, exactSamples, maxSec } = s.build();
-    const r = renderProject(project, { sampleRate: SR, tailSeconds: tail });
-    let l = r.left;
-    let rr = r.right;
+/** Audio → WAV con las reglas de la casa (mono si L==R bit a bit, 16 bits). */
+function aWav(l: Float32Array, r: Float32Array): Uint8Array {
+  return esMono(l, r) ? encodeWavMono(l, SR) : encodeWav(l, r, SR, 16);
+}
 
-    if (exactSamples !== undefined) {
-      // Loop: duración exacta de 4 compases al BPM dado, sin cola.
-      if (l.length < exactSamples) {
-        throw new Error(`${s.id}: el render (${l.length}) es más corto que el loop (${exactSamples})`);
-      }
-      l = l.slice(0, exactSamples);
-      rr = rr.slice(0, exactSamples);
-      normalizar(l, rr, -1);
-    } else {
+const segundos = (n: number): number => Math.round((n / SR) * 1000) / 1000;
+
+function renderSonido(s: SonidoSpec, plan: ReturnType<SonidoSpec['build']>): Render {
+  const { project, tail, exactSamples, maxSec } = plan;
+  const r = renderProject(project, { sampleRate: SR, tailSeconds: tail });
+  let l = r.left;
+  let rr = r.right;
+
+  if (exactSamples !== undefined) {
+    // Loop: duración exacta de 4 compases al BPM dado, sin cola.
+    if (l.length < exactSamples) {
+      throw new Error(`${s.id}: el render (${l.length}) es más corto que el loop (${exactSamples})`);
+    }
+    l = l.slice(0, exactSamples);
+    rr = rr.slice(0, exactSamples);
+    normalizar(l, rr, -1);
+  } else {
+    normalizar(l, rr, -1);
+    [l, rr] = recortarCola(l, rr, SR, -60, 0.05);
+    if (maxSec !== undefined && l.length > maxSec * SR) {
+      const n = Math.round(maxSec * SR);
+      l = l.slice(0, n);
+      rr = rr.slice(0, n);
+    }
+  }
+  fadeOut(l, rr, SR, 5);
+
+  const entry: SoundEntry = {
+    id: s.id,
+    name: s.name,
+    category: s.category,
+    file: s.file,
+    tags: s.tags,
+    durationSec: segundos(l.length),
+    gainSuggestion: s.gainSuggestion,
+  };
+  if (s.subcategory !== undefined) entry.subcategory = s.subcategory;
+  if (s.keyRoot !== undefined) entry.keyRoot = s.keyRoot;
+  if (s.bpm !== undefined) entry.bpm = s.bpm;
+  return { entry, archivos: [{ file: s.file, wav: aWav(l, rr) }] };
+}
+
+/** Golpe por capas (`golpes.ts`): síntesis directa, sin pasar por el kernel. */
+function renderGolpe(g: GolpeSpec): Render {
+  const crudo = g.render(SR);
+  let l = crudo.left;
+  let rr = crudo.right;
+  normalizar(l, rr, -1);
+  [l, rr] = recortarCola(l, rr, SR, -60, 0.02);
+  fadeOut(l, rr, SR, 5);
+  const file = `${g.id}.wav`;
+  const entry: SoundEntry = {
+    id: g.id,
+    name: g.name,
+    category: g.category,
+    file,
+    tags: g.tags,
+    durationSec: segundos(l.length),
+    gainSuggestion: g.gainSuggestion,
+  };
+  if (g.subcategory !== undefined) entry.subcategory = g.subcategory;
+  if (g.keyRoot !== undefined) entry.keyRoot = g.keyRoot;
+  return { entry, archivos: [{ file, wav: aWav(l, rr) }] };
+}
+
+/**
+ * Un instrumento con altura: varias tomas en UNA entrada del manifest.
+ *
+ * Cada instrumento se graba en su registro natural y una octava a cada lado, y
+ * cada una de esas alturas con las pulsaciones de `DYNAMICS`. En el browser
+ * sigue siendo un sonido —un piano, no nueve archivos sueltos— y al soltarlo en
+ * el rack entra ya repartido por el teclado y por la fuerza.
+ *
+ * La toma del registro natural con el golpe entero conserva el nombre de
+ * archivo de siempre (`instrumentos/<slug>.wav`); las demás llevan detrás su
+ * nota MIDI y su marca de dinámica. No es capricho: un proyecto guardado
+ * apunta a esa ruta, y renombrarla habría dejado mudos los canales de quien ya
+ * tuviera el pack.
+ *
+ * Todas las capas van normalizadas a -1 dBFS, como todo el pack, y eso NO deja
+ * la floja sonando igual de fuerte: el sampler ya multiplica por la velocidad
+ * de la nota, así que el nivel lo pone el teclado y la grabación pone el
+ * timbre. Hornear además la diferencia de nivel en el archivo la aplicaría dos
+ * veces y una nota floja se caería de la mezcla.
+ */
+function renderInstrumento(spec: InstrumentSpec): Render {
+  const base = midiDeHz(spec.rootHz);
+  const samples: SoundSample[] = [];
+  const archivos: Archivo[] = [];
+  let principal: SoundSample | undefined;
+
+  for (const hz of rootsFor(spec)) {
+    const midi = midiDeHz(hz);
+    DYNAMICS.forEach((dyn, capa) => {
+      const rendered = spec.render(SR, hz, dyn);
+      let l = rendered.left;
+      let rr = rendered.right;
       normalizar(l, rr, -1);
       [l, rr] = recortarCola(l, rr, SR, -60, 0.05);
-      if (maxSec !== undefined && l.length > maxSec * SR) {
-        const n = Math.round(maxSec * SR);
-        l = l.slice(0, n);
-        rr = rr.slice(0, n);
-      }
-    }
-    fadeOut(l, rr, SR, 5);
+      fadeOut(l, rr, SR, 5);
 
-    const mono = esMono(l, rr);
-    const wav = mono ? encodeWavMono(l, SR) : encodeWav(l, rr, SR, 16);
-    const ruta = path.join(PACK_DIR, s.file);
-    fs.mkdirSync(path.dirname(ruta), { recursive: true });
-    fs.writeFileSync(ruta, wav);
-    totalBytes += wav.length;
-    porCategoria.set(s.category, (porCategoria.get(s.category) ?? 0) + 1);
-
-    const durationSec = Math.round((l.length / SR) * 1000) / 1000;
-    const entry: SoundEntry = {
-      id: s.id,
-      name: s.name,
-      category: s.category,
-      file: s.file,
-      tags: s.tags,
-      durationSec,
-      gainSuggestion: s.gainSuggestion,
-    };
-    if (s.subcategory !== undefined) entry.subcategory = s.subcategory;
-    if (s.keyRoot !== undefined) entry.keyRoot = s.keyRoot;
-    if (s.bpm !== undefined) entry.bpm = s.bpm;
-    entries.push(entry);
-
-    console.log(
-      `[${String(i + 1).padStart(2)}/${SPECS.length}] ${s.file.padEnd(40)} ` +
-      `${durationSec.toFixed(2)}s ${(wav.length / 1024).toFixed(0).padStart(5)} KB ${mono ? 'mono' : 'stereo'}`,
-    );
-  });
-
-  // ── Instrumentos con altura (multisample: varias tomas por instrumento) ────
-  //
-  // Cada instrumento se graba en su registro natural y una octava a cada lado,
-  // y cada una de esas alturas con dos pulsaciones. El manifest las lleva
-  // todas juntas en UNA entrada: en el browser sigue siendo un sonido —un
-  // piano, no seis archivos sueltos— y al soltarlo en el rack entra ya
-  // repartido por el teclado y por la fuerza.
-  //
-  // La toma del registro natural con el golpe entero conserva el nombre de
-  // archivo de siempre (`instrumentos/<slug>.wav`); las demás llevan detrás su
-  // nota MIDI y, la capa floja, su marca de dinámica. No es capricho: un
-  // proyecto guardado apunta a esa ruta, y renombrarla habría dejado mudos los
-  // canales de quien ya tuviera el pack.
-  //
-  // Las dos capas van normalizadas a -1 dBFS, como todo el pack, y eso NO deja
-  // la floja sonando igual de fuerte: el sampler ya multiplica por la
-  // velocidad de la nota, así que el nivel lo pone el teclado y la grabación
-  // pone el timbre. Hornear además la diferencia de nivel en el archivo la
-  // aplicaría dos veces y una nota floja se caería de la mezcla.
-  if (SUFIJO_CAPA.length !== DYNAMICS.length) {
-    throw new Error('Cada pulsación necesita su sufijo de archivo');
+      const file =
+        `instrumentos/${spec.slug}` +
+        `${midi === base ? '' : `-${midi}`}${SUFIJO_CAPA[capa]!}.wav`;
+      archivos.push({ file, wav: aWav(l, rr) });
+      const muestra: SoundSample = {
+        file,
+        rootMidi: midi,
+        durationSec: segundos(l.length),
+        ...franjaDeCapa(capa, DYNAMICS.length),
+      };
+      samples.push(muestra);
+      // La principal es la del registro natural con el golpe entero: la que se
+      // escucha en el browser y la que se coloca si sueltas el instrumento en
+      // la playlist.
+      if (midi === base && capa === DYNAMICS.length - 1) principal = muestra;
+    });
   }
-  INSTRUMENTS.forEach((spec, i) => {
-    const raices = rootsFor(spec);
-    const base = midiDeHz(spec.rootHz);
-    const samples: SoundSample[] = [];
-    let bytesInstrumento = 0;
-    let principal: SoundSample | undefined;
+  if (principal === undefined) throw new Error(`"${spec.slug}": sin toma principal`);
 
-    for (const hz of raices) {
-      const midi = midiDeHz(hz);
-      DYNAMICS.forEach((dyn, capa) => {
-        const rendered = spec.render(SR, hz, dyn);
-        let l = rendered.left;
-        let rr = rendered.right;
-        normalizar(l, rr, -1);
-        [l, rr] = recortarCola(l, rr, SR, -60, 0.05);
-        fadeOut(l, rr, SR, 5);
-
-        const mono = esMono(l, rr);
-        const wav = mono ? encodeWavMono(l, SR) : encodeWav(l, rr, SR, 16);
-        const file =
-          `instrumentos/${spec.slug}` +
-          `${midi === base ? '' : `-${midi}`}${SUFIJO_CAPA[capa]!}.wav`;
-        const ruta = path.join(PACK_DIR, file);
-        fs.mkdirSync(path.dirname(ruta), { recursive: true });
-        fs.writeFileSync(ruta, wav);
-        totalBytes += wav.length;
-        bytesInstrumento += wav.length;
-
-        const muestra: SoundSample = {
-          file,
-          rootMidi: midi,
-          durationSec: Math.round((l.length / SR) * 1000) / 1000,
-          ...franjaDeCapa(capa, DYNAMICS.length),
-        };
-        samples.push(muestra);
-        // La principal es la del registro natural con el golpe entero: la que
-        // se escucha en el browser y la que se coloca si sueltas el
-        // instrumento en la playlist.
-        if (midi === base && capa === DYNAMICS.length - 1) principal = muestra;
-      });
-    }
-
-    porCategoria.set('instrumentos', (porCategoria.get('instrumentos') ?? 0) + 1);
-    if (principal === undefined) throw new Error(`"${spec.slug}": sin toma principal`);
-
-    entries.push({
+  return {
+    entry: {
       id: `instrumentos/${spec.slug}`,
       name: spec.name,
       category: 'instrumentos',
@@ -824,13 +833,99 @@ function main(): void {
       keyRoot: spec.keyRoot,
       durationSec: principal.durationSec,
       gainSuggestion: spec.gainSuggestion,
-    });
+    },
+    archivos,
+  };
+}
 
+const USO = `Uso: npx tsx packages/sound-library/generate/generate.ts <modo>
+  --faltan        genera solo los sonidos que aún no están en el manifest
+  --solo a,b,c    regenera SOLO esos ids (reemplaza sus archivos y su ficha)
+  --comprobar     no escribe: dice qué archivos ya no salen idénticos
+  --todo          borra el pack y lo regenera entero`;
+
+/**
+ * El modo es obligatorio. Regenerar el pack entero cambia el audio de sonidos
+ * que ya nadie quería tocar: el motor ha evolucionado desde que se grabaron y
+ * `sweep-up`, `sweep-down` y el loop hardtek salen hoy distintos. Un proyecto
+ * guardado los referencia por id, así que eso se decide, no se tropieza.
+ */
+function main(): void {
+  const [modo, lista = ''] = process.argv.slice(2);
+  if (!['--faltan', '--solo', '--comprobar', '--todo'].includes(modo ?? '')) {
+    console.error(USO);
+    process.exitCode = 1;
+    return;
+  }
+  if (SUFIJO_CAPA.length !== DYNAMICS.length) {
+    throw new Error('Cada pulsación necesita su sufijo de archivo');
+  }
+  const rutaManifest = path.join(PACK_DIR, 'manifest.json');
+  const previas: SoundEntry[] =
+    modo !== '--todo' && fs.existsSync(rutaManifest)
+      ? loadManifest(fs.readFileSync(rutaManifest, 'utf8')).entries
+      : [];
+
+  // `build()` se llama para TODOS aunque solo se vaya a renderizar uno: reparte
+  // los ids de canal por orden, y ese id siembra el ruido. Saltarse uno movería
+  // el audio de los que vienen detrás.
+  const planes = SPECS.map((s) => s.build());
+  const catalogo: { id: string; render: () => Render }[] = [
+    ...SPECS.map((s, i) => ({ id: s.id, render: () => renderSonido(s, planes[i]!) })),
+    ...INSTRUMENTS.map((s) => ({
+      id: `instrumentos/${s.slug}`,
+      render: () => renderInstrumento(s),
+    })),
+    ...GOLPES.map((g) => ({ id: g.id, render: () => renderGolpe(g) })),
+  ];
+
+  const pedidos = new Set(lista.split(',').filter(Boolean));
+  for (const id of pedidos) {
+    if (!catalogo.some((c) => c.id === id)) throw new Error(`No existe el sonido "${id}"`);
+  }
+  const yaEstan = new Set(previas.map((e) => e.id));
+  const elegidos = catalogo.filter((c) =>
+    modo === '--solo' ? pedidos.has(c.id) : modo === '--faltan' ? !yaEstan.has(c.id) : true,
+  );
+
+  if (modo === '--comprobar') {
+    let distintos = 0;
+    for (const c of elegidos) {
+      for (const { file, wav } of c.render().archivos) {
+        const ruta = path.join(PACK_DIR, file);
+        if (fs.existsSync(ruta) && Buffer.compare(fs.readFileSync(ruta), Buffer.from(wav)) === 0) {
+          continue;
+        }
+        distintos++;
+        console.log(`distinto: ${file}`);
+      }
+    }
+    console.log(`${elegidos.length} sonidos comprobados · ${distintos} archivos distintos`);
+    return;
+  }
+
+  console.log(`Pack "Orbit Essentials" en ${PACK_DIR}: ${elegidos.length} sonidos por generar`);
+  if (modo === '--todo') fs.rmSync(PACK_DIR, { recursive: true, force: true });
+
+  const entries = [...previas];
+  elegidos.forEach((c, i) => {
+    const { entry, archivos } = c.render();
+    let bytes = 0;
+    for (const { file, wav } of archivos) {
+      const ruta = path.join(PACK_DIR, file);
+      fs.mkdirSync(path.dirname(ruta), { recursive: true });
+      fs.writeFileSync(ruta, wav);
+      bytes += wav.length;
+    }
+    // Una ficha que ya existía se queda en su sitio: el orden del manifest es
+    // el del browser y el que usa «Nuevo beat» para elegir el kit.
+    const donde = entries.findIndex((e) => e.id === entry.id);
+    if (donde >= 0) entries[donde] = entry;
+    else entries.push(entry);
     console.log(
-      `[inst ${String(i + 1).padStart(2)}/${INSTRUMENTS.length}] ${spec.slug.padEnd(30)} ` +
-      `${samples.length} tomas (${raices.length} alturas × ${DYNAMICS.length} capas, ` +
-      `MIDI ${[...new Set(samples.map((s) => s.rootMidi))].join('/')}) ` +
-      `${(bytesInstrumento / 1024).toFixed(0).padStart(5)} KB`,
+      `[${String(i + 1).padStart(3)}/${elegidos.length}] ${entry.id.padEnd(40)} ` +
+        `${entry.durationSec.toFixed(2)}s ${(bytes / 1024).toFixed(0).padStart(5)} KB ` +
+        `${archivos.length} archivo(s)`,
     );
   });
 
@@ -842,13 +937,15 @@ function main(): void {
   };
   const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
   fs.writeFileSync(path.join(PACK_DIR, 'manifest.json'), manifestJson, 'utf8');
-  totalBytes += Buffer.byteLength(manifestJson);
+  let totalBytes = Buffer.byteLength(manifestJson);
 
   // Verificación: manifest parseable + ficheros presentes + pico > -20 dBFS.
   const cargado = loadManifest(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
   const picoPorCategoria = new Map<SoundCategory, number>();
+  const porCategoria = new Map<SoundCategory, number>();
   let archivos = 0;
   for (const e of cargado.entries) {
+    porCategoria.set(e.category, (porCategoria.get(e.category) ?? 0) + 1);
     // TODAS las tomas, no solo la principal: un instrumento al que le falte una
     // grabación no da error, da un agujero en el teclado — y eso se descubre
     // tocándolo.
@@ -884,7 +981,9 @@ function main(): void {
       const ruta = path.join(PACK_DIR, file);
       if (!fs.existsSync(ruta)) throw new Error(`Falta el fichero ${file}`);
       archivos++;
-      const db = picoDeWavDb(fs.readFileSync(ruta));
+      const bytes = fs.readFileSync(ruta);
+      totalBytes += bytes.length;
+      const db = picoDeWavDb(bytes);
       picoPorCategoria.set(e.category, Math.max(picoPorCategoria.get(e.category) ?? -Infinity, db));
     }
   }
