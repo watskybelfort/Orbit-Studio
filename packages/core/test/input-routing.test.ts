@@ -14,6 +14,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_INPUT_GAIN,
   MAX_INPUT_ROUTES,
   applyCommand,
   armedInputRoutes,
@@ -231,7 +232,7 @@ describe('lo guardado en disco', () => {
     expect(route.channel).toBe(0);
     expect(route.channelRight).toBeLessThan(32);
     expect(route.mixerTrack).toBe(1);
-    expect(route.gain).toBe(2);
+    expect(route.gain).toBe(MAX_INPUT_GAIN);
     expect(route.name).toBe(inputRouteLabel(route.channel, route.channelRight));
   });
 

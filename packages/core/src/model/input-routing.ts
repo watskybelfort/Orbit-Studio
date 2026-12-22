@@ -157,6 +157,9 @@ export function createInputRoute(
  * es una ruta rara, es un bloque de audio con basura o un acceso fuera de la
  * tabla.
  */
+/** Tope de la ganancia de una entrada (+12 dB): el mismo que llega el deslizador. */
+export const MAX_INPUT_GAIN = 4;
+
 export function normalizeInputRoute(raw: unknown): InputRoute | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Partial<InputRoute>;
@@ -176,7 +179,7 @@ export function normalizeInputRoute(raw: unknown): InputRoute | null {
     monitor: r.monitor === true,
     gain:
       typeof r.gain === 'number' && Number.isFinite(r.gain)
-        ? Math.min(2, Math.max(0, r.gain))
+        ? Math.min(MAX_INPUT_GAIN, Math.max(0, r.gain))
         : 1,
     ...(typeof r.playlistTrackId === 'string' && r.playlistTrackId.length > 0
       ? { playlistTrackId: r.playlistTrackId }
