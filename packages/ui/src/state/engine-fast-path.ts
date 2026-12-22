@@ -22,8 +22,10 @@
  * 3. El comando es una perilla pura: `setEffectParam`, `patchEffect` solo con
  *    `enabled`/`mix`, `setInputEffectParam` o `patchInputEffect` solo con
  *    `enabled`/`mix`/`params`. Ni `dropKey` (el inverso que borra una clave),
- *    ni `sidechainSource`/`midiSource` (hay que resolverlos al compilar), ni
- *    `batch`.
+ *    ni `sidechainSource`/`midiSource` (hay que resolverlos al compilar). Un
+ *    `batch` solo vale si TODO lo que lleva son `setEffectParam` /
+ *    `setInputEffectParam` que valdrían sueltos: es la «Fuerza» del Autotune,
+ *    que mueve varias perillas en un gesto.
  * 4. Un insert con un LFO encima va por snapshot: el LFO oscila alrededor del
  *    valor del proyecto (`baseNorm`), que se calcula AL COMPILAR.
  * 5. Faders y panoramas (v3.23): `patchMixerTrack` solo con
@@ -165,6 +167,16 @@ export function fastPathMessages(cmd: Command, project: Project): FastPathMessag
           audible: channelAudible(project, channel, anyChannelSoloOn(project)),
         },
       ];
+    }
+    case 'batch': {
+      const out: FastPathMessage[] = [];
+      for (const inner of cmd.commands) {
+        if (inner.type !== 'setEffectParam' && inner.type !== 'setInputEffectParam') return null;
+        const messages = fastPathMessages(inner, project);
+        if (!messages) return null;
+        out.push(...messages);
+      }
+      return out.length > 0 ? out : null;
     }
     default:
       return null;

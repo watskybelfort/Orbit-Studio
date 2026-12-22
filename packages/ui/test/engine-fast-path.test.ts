@@ -118,13 +118,31 @@ describe('fastPathMessages: qué comandos van por el camino ligero', () => {
     ]);
   });
 
-  it('batch, comandos estructurales y slots que no existen → snapshot', () => {
-    const p = project();
-    const batch: Command = {
+  it('batch solo de perillas (la «Fuerza» del Autotune) → un mensaje por perilla', () => {
+    const { p, cmd } = applied({
       type: 'batch',
-      commands: [{ type: 'setEffectParam', trackIndex: 1, slotIndex: 0, key: 'drive', value: 0.2 }],
-    } as Command;
-    expect(fastPathMessages(batch, p)).toBeNull();
+      label: 'Fuerza',
+      commands: [
+        { type: 'setInputEffectParam', trackIndex: 1, slotIndex: 0, key: 'speed', value: 30 },
+        { type: 'setInputEffectParam', trackIndex: 1, slotIndex: 0, key: 'flex', value: 0.1 },
+      ],
+    });
+    expect(fastPathMessages(cmd, p)).toEqual([
+      { type: 'inputEffectParam', trackIndex: 1, slotIndex: 0, key: 'speed', value: 30 },
+      { type: 'inputEffectParam', trackIndex: 1, slotIndex: 0, key: 'flex', value: 0.1 },
+    ]);
+  });
+
+  it('batch con algo más que perillas, comandos estructurales y slots que no existen → snapshot', () => {
+    const p = project();
+    const knob: Command = { type: 'setEffectParam', trackIndex: 1, slotIndex: 0, key: 'drive', value: 0.2 };
+    const mixed: Command = {
+      type: 'batch',
+      label: 'mixto',
+      commands: [knob, { type: 'setEffect', trackIndex: 1, slotIndex: 1, slot: slot() }],
+    };
+    expect(fastPathMessages(mixed, p)).toBeNull();
+    expect(fastPathMessages({ type: 'batch', label: 'vacío', commands: [] }, p)).toBeNull();
     expect(fastPathMessages({ type: 'setEffect', trackIndex: 1, slotIndex: 1, slot: slot() }, p)).toBeNull();
     expect(
       fastPathMessages({ type: 'setEffectParam', trackIndex: 1, slotIndex: 5, key: 'drive', value: 0.2 }, p),
