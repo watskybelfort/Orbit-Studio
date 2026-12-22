@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.23.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-6368%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v3.24.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-6645%20passing-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,18 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v3.24.0 — "voz fácil".** Enciende «Escucharme» o dale a grabar y tu voz pasa
+sola por un **Autotune en el tono del tema**; la toma queda afinada y la voz cruda
+se guarda aparte. El panel se abre en una **vista Simple**: cómo quieres sonar, una
+«Fuerza» de natural a robot, la tonalidad y tu tipo de voz, con arreglos de un
+clic si algo suena raro. El afinador deja de gorgotear en las consonantes y se
+equivoca mucho menos de octava, con el mismo retardo. El **Compositor** escribe
+melodías con pregunta, respuesta, cima y cierre, 808 que desliza de verdad y
+baterías que anuncian la sección; puedes elegir el carácter o pedir otra melodía
+sin tocar el resto. Hay **41 sonidos nuevos** y ocho presets de Prisma. El motor
+gasta un 15-17 % menos de CPU sin cambiar un bit, y editar entre dos ya no borra
+tu historial de deshacer.
 
 **v3.23.0 — "pulido".** Una auditoría de toda la app y un usuario crítico que
 la usó dos veces de principio a fin, con todo lo que encontró arreglado.
