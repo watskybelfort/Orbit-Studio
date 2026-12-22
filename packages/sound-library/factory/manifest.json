@@ -3635,6 +3635,587 @@
       ],
       "durationSec": 0.15,
       "gainSuggestion": 0.4
+    },
+    {
+      "id": "instrumentos/piano-fieltro",
+      "name": "Piano de Fieltro",
+      "category": "instrumentos",
+      "subcategory": "teclas",
+      "file": "instrumentos/piano-fieltro.wav",
+      "samples": [
+        {
+          "file": "instrumentos/piano-fieltro-48-pp.wav",
+          "rootMidi": 48,
+          "durationSec": 3,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/piano-fieltro-48-p.wav",
+          "rootMidi": 48,
+          "durationSec": 3,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/piano-fieltro-48.wav",
+          "rootMidi": 48,
+          "durationSec": 3,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/piano-fieltro-pp.wav",
+          "rootMidi": 60,
+          "durationSec": 3,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/piano-fieltro-p.wav",
+          "rootMidi": 60,
+          "durationSec": 3,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/piano-fieltro.wav",
+          "rootMidi": 60,
+          "durationSec": 3,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/piano-fieltro-72-pp.wav",
+          "rootMidi": 72,
+          "durationSec": 2.853,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/piano-fieltro-72-p.wav",
+          "rootMidi": 72,
+          "durationSec": 2.853,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/piano-fieltro-72.wav",
+          "rootMidi": 72,
+          "durationSec": 2.853,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        }
+      ],
+      "tags": [
+        "piano",
+        "keys",
+        "fieltro",
+        "oscuro",
+        "trap",
+        "boombap"
+      ],
+      "keyRoot": "C",
+      "durationSec": 3,
+      "gainSuggestion": 1
+    },
+    {
+      "id": "instrumentos/requinto",
+      "name": "Requinto",
+      "category": "instrumentos",
+      "subcategory": "cuerdas",
+      "file": "instrumentos/requinto.wav",
+      "samples": [
+        {
+          "file": "instrumentos/requinto-36-pp.wav",
+          "rootMidi": 36,
+          "durationSec": 2.4,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/requinto-36-p.wav",
+          "rootMidi": 36,
+          "durationSec": 2.4,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/requinto-36.wav",
+          "rootMidi": 36,
+          "durationSec": 2.4,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/requinto-pp.wav",
+          "rootMidi": 48,
+          "durationSec": 2.4,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/requinto-p.wav",
+          "rootMidi": 48,
+          "durationSec": 2.4,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/requinto.wav",
+          "rootMidi": 48,
+          "durationSec": 2.4,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/requinto-60-pp.wav",
+          "rootMidi": 60,
+          "durationSec": 2.326,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/requinto-60-p.wav",
+          "rootMidi": 60,
+          "durationSec": 2.303,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/requinto-60.wav",
+          "rootMidi": 60,
+          "durationSec": 2.28,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        }
+      ],
+      "tags": [
+        "guitarra",
+        "requinto",
+        "nylon",
+        "latin",
+        "reggaeton",
+        "trap"
+      ],
+      "keyRoot": "C",
+      "durationSec": 2.4,
+      "gainSuggestion": 1
+    },
+    {
+      "id": "instrumentos/flauta-madera",
+      "name": "Flauta de Madera",
+      "category": "instrumentos",
+      "subcategory": "leads",
+      "file": "instrumentos/flauta-madera.wav",
+      "samples": [
+        {
+          "file": "instrumentos/flauta-madera-60-pp.wav",
+          "rootMidi": 60,
+          "durationSec": 2.4,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/flauta-madera-60-p.wav",
+          "rootMidi": 60,
+          "durationSec": 2.4,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/flauta-madera-60.wav",
+          "rootMidi": 60,
+          "durationSec": 2.4,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/flauta-madera-pp.wav",
+          "rootMidi": 72,
+          "durationSec": 2.4,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/flauta-madera-p.wav",
+          "rootMidi": 72,
+          "durationSec": 2.4,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/flauta-madera.wav",
+          "rootMidi": 72,
+          "durationSec": 2.4,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/flauta-madera-84-pp.wav",
+          "rootMidi": 84,
+          "durationSec": 2.4,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/flauta-madera-84-p.wav",
+          "rootMidi": 84,
+          "durationSec": 2.4,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/flauta-madera-84.wav",
+          "rootMidi": 84,
+          "durationSec": 2.4,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        }
+      ],
+      "tags": [
+        "flauta",
+        "viento",
+        "aire",
+        "trap",
+        "drill",
+        "boombap"
+      ],
+      "keyRoot": "C",
+      "durationSec": 2.4,
+      "gainSuggestion": 0.68
+    },
+    {
+      "id": "instrumentos/campana-oscura",
+      "name": "Campana Oscura",
+      "category": "instrumentos",
+      "subcategory": "campanas",
+      "file": "instrumentos/campana-oscura.wav",
+      "samples": [
+        {
+          "file": "instrumentos/campana-oscura-60-pp.wav",
+          "rootMidi": 60,
+          "durationSec": 2.8,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/campana-oscura-60-p.wav",
+          "rootMidi": 60,
+          "durationSec": 2.8,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/campana-oscura-60.wav",
+          "rootMidi": 60,
+          "durationSec": 2.8,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/campana-oscura-pp.wav",
+          "rootMidi": 72,
+          "durationSec": 2.8,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/campana-oscura-p.wav",
+          "rootMidi": 72,
+          "durationSec": 2.8,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/campana-oscura.wav",
+          "rootMidi": 72,
+          "durationSec": 2.799,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/campana-oscura-84-pp.wav",
+          "rootMidi": 84,
+          "durationSec": 2.8,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/campana-oscura-84-p.wav",
+          "rootMidi": 84,
+          "durationSec": 2.8,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/campana-oscura-84.wav",
+          "rootMidi": 84,
+          "durationSec": 2.797,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        }
+      ],
+      "tags": [
+        "campana",
+        "bell",
+        "oscuro",
+        "trap",
+        "drill"
+      ],
+      "keyRoot": "C",
+      "durationSec": 2.799,
+      "gainSuggestion": 0.95
+    },
+    {
+      "id": "instrumentos/kalimba",
+      "name": "Kalimba",
+      "category": "instrumentos",
+      "subcategory": "campanas",
+      "file": "instrumentos/kalimba.wav",
+      "samples": [
+        {
+          "file": "instrumentos/kalimba-60-pp.wav",
+          "rootMidi": 60,
+          "durationSec": 1.705,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/kalimba-60-p.wav",
+          "rootMidi": 60,
+          "durationSec": 1.694,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/kalimba-60.wav",
+          "rootMidi": 60,
+          "durationSec": 1.682,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/kalimba-pp.wav",
+          "rootMidi": 72,
+          "durationSec": 1.709,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/kalimba-p.wav",
+          "rootMidi": 72,
+          "durationSec": 1.698,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/kalimba.wav",
+          "rootMidi": 72,
+          "durationSec": 1.684,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/kalimba-84-pp.wav",
+          "rootMidi": 84,
+          "durationSec": 1.709,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/kalimba-84-p.wav",
+          "rootMidi": 84,
+          "durationSec": 1.692,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/kalimba-84.wav",
+          "rootMidi": 84,
+          "durationSec": 1.676,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        }
+      ],
+      "tags": [
+        "kalimba",
+        "mallet",
+        "madera",
+        "afrobeat",
+        "reggaeton",
+        "corta"
+      ],
+      "keyRoot": "C",
+      "durationSec": 1.684,
+      "gainSuggestion": 0.9
+    },
+    {
+      "id": "instrumentos/pluck-cristal",
+      "name": "Pluck de Cristal",
+      "category": "instrumentos",
+      "subcategory": "leads",
+      "file": "instrumentos/pluck-cristal.wav",
+      "samples": [
+        {
+          "file": "instrumentos/pluck-cristal-60-pp.wav",
+          "rootMidi": 60,
+          "durationSec": 1.305,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/pluck-cristal-60-p.wav",
+          "rootMidi": 60,
+          "durationSec": 1.289,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/pluck-cristal-60.wav",
+          "rootMidi": 60,
+          "durationSec": 1.278,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/pluck-cristal-pp.wav",
+          "rootMidi": 72,
+          "durationSec": 1.341,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/pluck-cristal-p.wav",
+          "rootMidi": 72,
+          "durationSec": 1.335,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/pluck-cristal.wav",
+          "rootMidi": 72,
+          "durationSec": 1.325,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/pluck-cristal-84-pp.wav",
+          "rootMidi": 84,
+          "durationSec": 1.282,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/pluck-cristal-84-p.wav",
+          "rootMidi": 84,
+          "durationSec": 1.278,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/pluck-cristal-84.wav",
+          "rootMidi": 84,
+          "durationSec": 1.276,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        }
+      ],
+      "tags": [
+        "pluck",
+        "synth",
+        "corta",
+        "reggaeton",
+        "trap",
+        "brillante"
+      ],
+      "keyRoot": "C",
+      "durationSec": 1.325,
+      "gainSuggestion": 0.8
+    },
+    {
+      "id": "instrumentos/cuerdas-spiccato",
+      "name": "Cuerdas Spiccato",
+      "category": "instrumentos",
+      "subcategory": "cuerdas",
+      "file": "instrumentos/cuerdas-spiccato.wav",
+      "samples": [
+        {
+          "file": "instrumentos/cuerdas-spiccato-48-pp.wav",
+          "rootMidi": 48,
+          "durationSec": 0.851,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato-48-p.wav",
+          "rootMidi": 48,
+          "durationSec": 0.843,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato-48.wav",
+          "rootMidi": 48,
+          "durationSec": 0.836,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato-pp.wav",
+          "rootMidi": 60,
+          "durationSec": 0.816,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato-p.wav",
+          "rootMidi": 60,
+          "durationSec": 0.816,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato.wav",
+          "rootMidi": 60,
+          "durationSec": 0.812,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato-72-pp.wav",
+          "rootMidi": 72,
+          "durationSec": 0.712,
+          "velLow": 0,
+          "velHigh": 0.3333333333333333
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato-72-p.wav",
+          "rootMidi": 72,
+          "durationSec": 0.716,
+          "velLow": 0.3333343333333333,
+          "velHigh": 0.6666666666666666
+        },
+        {
+          "file": "instrumentos/cuerdas-spiccato-72.wav",
+          "rootMidi": 72,
+          "durationSec": 0.716,
+          "velLow": 0.6666676666666667,
+          "velHigh": 1
+        }
+      ],
+      "tags": [
+        "strings",
+        "spiccato",
+        "staccato",
+        "drill",
+        "trap",
+        "cinematica",
+        "corta"
+      ],
+      "keyRoot": "C",
+      "durationSec": 0.812,
+      "gainSuggestion": 0.9
     }
   ]
 }

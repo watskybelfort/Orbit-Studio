@@ -1,7 +1,7 @@
 /**
  * El pack de fábrica que está EN EL REPO, tal como se va a instalar.
  *
- * Estos 132 archivos son un artefacto versionado: se generan a mano con
+ * Estos archivos son un artefacto versionado: se generan a mano con
  * `npx tsx packages/sound-library/generate/generate.ts` y se commitean. El
  * generador se verifica a sí mismo al terminar, pero eso solo corre cuando
  * alguien lo ejecuta — y entre una regeneración y la siguiente pueden pasar
@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { INSTRUMENTS } from '../generate/instruments';
 import { entrySamples, loadManifest, sampleIdFor } from '../src/index';
 
 const PACK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'factory');
@@ -116,8 +117,8 @@ describe.skipIf(!hayPack)('los instrumentos son multisample de verdad', () => {
   const manifest = loadManifest(fs.readFileSync(MANIFEST, 'utf8'));
   const instrumentos = manifest.entries.filter((e) => e.category === 'instrumentos');
 
-  it('hay veinticuatro y todos traen sus nueve tomas (3 alturas × 3 capas)', () => {
-    expect(instrumentos.length).toBe(24);
+  it('están los del catálogo y todos traen sus nueve tomas (3 alturas × 3 capas)', () => {
+    expect(instrumentos.map((e) => e.id)).toEqual(INSTRUMENTS.map((s) => `instrumentos/${s.slug}`));
     for (const entry of instrumentos) {
       expect(entry.samples?.length ?? 0, entry.id).toBe(9);
     }

@@ -234,6 +234,33 @@ export function terminar(slug: string, l: Float32Array, r: Float32Array, sr: num
   return { left: l, right: r };
 }
 
+// ── Respuesta a la pulsación ─────────────────────────────────────────────────
+
+/**
+ * Cuánto se abre un parámetro al pegar más fuerte: `minimo` con `dyn` = 0, su
+ * valor entero con `dyn` = 1.
+ *
+ * Es la forma de casi todas las respuestas a la pulsación —cortes de filtro,
+ * índices de FM, niveles de los parciales de arriba—: no caen a cero al tocar
+ * flojo, caen a un suelo, porque un piano tocado bajito sigue teniendo cuerpo.
+ */
+export function conPulsacion(dyn: number, minimo: number): number {
+  return minimo + (1 - minimo) * dyn;
+}
+
+/**
+ * Lo mismo para lo que SÍ se apaga casi del todo: martillos, púas, ticks y
+ * clicks de tecla.
+ *
+ * El transitorio de ataque es la parte que más depende de la fuerza —es
+ * literalmente la energía del golpe—, y esa curva por encima de 1 es lo que
+ * hace que tocar flojo suene a acariciar el instrumento y no a pegarle igual
+ * pero más bajito.
+ */
+export function golpeDe(dyn: number, exponente = 1.5): number {
+  return Math.pow(dyn, exponente);
+}
+
 // ── Piezas para golpes y modelos físicos ─────────────────────────────────────
 
 /** Ruido blanco sembrado, -1..1. */
@@ -346,5 +373,12 @@ export function picoDe(x: Float32Array): number {
 export function aPico(x: Float32Array, objetivo = 1): Float32Array {
   const p = picoDe(x);
   if (p > 0) for (let i = 0; i < x.length; i++) x[i] = (x[i]! * objetivo) / p;
+  return x;
+}
+
+/** Saturación simétrica compensada: a nivel bajo pasa igual, arriba redondea. */
+export function saturar(x: Float32Array, k: number): Float32Array {
+  const c = Math.tanh(k);
+  for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i]! * k) / c;
   return x;
 }

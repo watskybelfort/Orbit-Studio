@@ -31,6 +31,7 @@ import {
   modal,
   mulberry32,
   ruidoBlanco,
+  saturar,
   sumar,
   type Modo,
 } from './sintesis';
@@ -71,13 +72,6 @@ function rafaga(
 ): Float32Array {
   const x = colar(colar(ruidoBlanco(n, rng), sr, 'hp', o.hp), sr, 'lp', o.lp);
   return envolver(x, sr, o.tau, o.ataque ?? 0.0003);
-}
-
-/** Saturación simétrica compensada: a nivel bajo pasa igual, arriba redondea. */
-function saturar(x: Float32Array, k: number): Float32Array {
-  const c = Math.tanh(k);
-  for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i]! * k) / c;
-  return x;
 }
 
 /**

@@ -65,7 +65,10 @@ import {
   rampa,
   crearCanales,
   terminar,
+  conPulsacion,
+  golpeDe,
 } from './sintesis';
+import { INSTRUMENTOS_FISICOS } from './instruments-fisicos';
 
 // ── Tipos públicos ───────────────────────────────────────────────────────────
 
@@ -168,7 +171,7 @@ type Render = (sampleRate: number) => StereoRender;
  * que nada lo notara. La fuerza entró después, por el mismo motivo: era una
  * constante implícita —el golpe entero— en las quince familias a la vez.
  */
-type PorRaiz = (slug: string, f0: number, dyn: number) => Render;
+export type PorRaiz = (slug: string, f0: number, dyn: number) => Render;
 
 /**
  * Cuánto hay que mover los cortes de filtro de un instrumento SINTÉTICO al
@@ -189,31 +192,6 @@ type PorRaiz = (slug: string, f0: number, dyn: number) => Render;
  */
 function escalaDe(f0: number, base: number): number {
   return f0 / base;
-}
-
-/**
- * Cuánto se abre un parámetro al pegar más fuerte: `minimo` con `dyn` = 0, su
- * valor entero con `dyn` = 1.
- *
- * Es la forma de casi todas las respuestas a la pulsación —cortes de filtro,
- * índices de FM, niveles de los parciales de arriba—: no caen a cero al tocar
- * flojo, caen a un suelo, porque un piano tocado bajito sigue teniendo cuerpo.
- */
-function conPulsacion(dyn: number, minimo: number): number {
-  return minimo + (1 - minimo) * dyn;
-}
-
-/**
- * Lo mismo para lo que SÍ se apaga casi del todo: martillos, púas, ticks y
- * clicks de tecla.
- *
- * El transitorio de ataque es la parte que más depende de la fuerza —es
- * literalmente la energía del golpe—, y esa curva por encima de 1 es lo que
- * hace que tocar flojo suene a acariciar el instrumento y no a pegarle igual
- * pero más bajito.
- */
-function golpeDe(dyn: number, exponente = 1.5): number {
-  return Math.pow(dyn, exponente);
 }
 
 /**
@@ -1179,4 +1157,9 @@ export const INSTRUMENTS: InstrumentSpec[] = [
     flauta(2.7)),
   spec('lead-saw', 'Lead Saw', 'leads', ['lead', 'saw', 'unison', 'synth'], HZ_C4, 0.7,
     leadSierra(2.4)),
+
+  // Modelos físicos y modales (instruments-fisicos.ts), al final: el orden del
+  // catálogo es el del browser.
+  ...INSTRUMENTOS_FISICOS.map((i) =>
+    spec(i.slug, i.name, i.subcategory, i.tags, i.rootHz, i.gainSuggestion, i.crear)),
 ];
