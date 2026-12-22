@@ -461,3 +461,19 @@ describe('catálogo de Prisma · macros', () => {
     expect(prismaMacroLabel(undefined, 0)).toBe('');
   });
 });
+
+// ── Dinámica ─────────────────────────────────────────────────────────────────
+
+describe('catálogo de Prisma · presets con dinámica', () => {
+  it('los marcados «dinamico» reparten la velocidad entre capas', () => {
+    // La voz solo aplica la velocidad como ganancia: si todas las capas tienen
+    // el mismo `velTrack`, tocar fuerte sube el sonido y no lo abre. El tag es
+    // una promesa al buscador, y aquí se comprueba que alguien la cumple.
+    const marcados = PRISMA_PRESETS.filter((p) => p.tags.includes('dinamico'));
+    expect(marcados.length).toBeGreaterThan(0);
+    for (const p of marcados) {
+      const v = p.layers.map((l) => l.velTrack);
+      expect(Math.max(...v) - Math.min(...v), tag(p)).toBeGreaterThanOrEqual(0.7);
+    }
+  });
+});

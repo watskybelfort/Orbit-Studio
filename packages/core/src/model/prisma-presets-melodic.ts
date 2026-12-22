@@ -1678,4 +1678,199 @@ export const PRISMA_MELODIC: PrismaPreset[] = [
       macro('Cuerda', 0.6, [on(1, 'level', 0, 0.5)]),
     ],
   ),
+
+  // ── Con dinámica ────────────────────────────────────────────────────────
+  // Medidos a velocidad 0,35 y 1, casi todos los presets de arriba tienen el
+  // MISMO timbre: la velocidad solo llega a la ganancia. Estos la reparten por
+  // capas —el cuerpo con `velTrack` bajo, lo que brilla con `velTrack` 1—, así
+  // que tocar fuerte abre el sonido en vez de solo subirlo. Van además a un
+  // nivel parejo (-13,5 a -10 dBFS RMS a velocidad 1; el resto del catálogo va de
+  // -3 a -31).
+  preset(
+    'keys/rhodes-pulso',
+    'Rhodes Pulso',
+    'keys',
+    ['rhodes', 'ep', 'boombap', 'rnb', 'dinamico', 'calido'],
+    [
+      layer('fm', { wave: 0.12, level: 0.8, velTrack: 0.15, params: { ratio: 1, feedback: 0.05 } }),
+      layer('fm', { wave: 0.5, level: 0.42, decayMul: 0.35, params: { ratio: 3, feedback: 0.12 } }),
+      layer('bell', { wave: 0.2, level: 0.2, semi: 12, decayMul: 0.2, params: { partials: 3, inharm: 0.2 } }),
+    ],
+    {
+      cutoff: 5200, resonance: 0.05, filterEnv: 0.15,
+      attack: 0.003, decay: 2.2, sustain: 0.18, release: 0.45,
+      lfoShape: 0, lfoRate: 4.6, lfoAmount: 0.05, lfoTarget: 4,
+      drive: 0.1, bass: 1, width: 1, velSens: 0.45, level: 1.3,
+    },
+    [
+      macro('Ladrido', 0.42, [on(1, 'level', 0, 1)]),
+      macro('Campana', 0.4, [on(2, 'level', 0, 0.5)]),
+      macro('Trémolo', 0.25, [chan('lfoAmount', 0, 0.2)]),
+      macro('Cola', 0.5, [chan('decay', 0.6, 3.8), chan('release', 0.1, 0.8)]),
+    ],
+  ),
+  preset(
+    'bass/808-altavoz',
+    '808 Altavoz',
+    'bass',
+    ['808', 'sub', 'trap', 'reggaeton', 'dinamico', 'movil'],
+    [
+      layer('sub', { wave: 0.18, level: 0.8, velTrack: 0.1 }),
+      layer('wt', { wave: 0.55, level: 0.3, semi: 12, decayMul: 0.9, velTrack: 0.8 }),
+      layer('wt', { wave: 0.62, level: 0.65, semi: 24, decayMul: 0.8, velTrack: 1 }),
+      layer('noise', { wave: 0.85, level: 0.1, decayMul: 0.03, params: { q: 1.5 } }),
+    ],
+    {
+      voiceMode: 2, glide: 0.06,
+      cutoff: 2200, resonance: 0.08, filterEnv: 0.3, modDecay: 0.18,
+      attack: 0.002, decay: 2.6, sustain: 0.25, release: 0.18,
+      drive: 0.22, width: 0, velSens: 0.35, level: 0.9,
+    },
+    [
+      macro('Presencia', 0.65, [on(1, 'level', 0, 0.46), on(2, 'level', 0, 1)]),
+      macro('Saturación', 0.22, [chan('drive', 0, 1)]),
+      macro('Cola', 0.5, [chan('decay', 0.6, 4.6)]),
+      macro('Click', 0.25, [on(3, 'level', 0, 0.4)]),
+    ],
+  ),
+  preset(
+    'leads/silbido-nocturno',
+    'Silbido Nocturno',
+    'leads',
+    ['silbido', 'whistle', 'trap', 'drill', 'melodia', 'dinamico'],
+    [
+      layer('wt', { wave: 0.02, level: 0.85, velTrack: 0.2 }),
+      layer('wt', { wave: 0.45, level: 0.3, semi: 12, attackMul: 1.6, velTrack: 1 }),
+      layer('noise', { wave: 0.42, level: 0.21, attackMul: 0.4, velTrack: 1, params: { q: 6 } }),
+    ],
+    {
+      voiceMode: 2, glide: 0.055,
+      cutoff: 7000, resonance: 0.05, keytrack: 0.4,
+      modAttack: 0.001, modDecay: 0.05, modAmount: -0.06, modTarget: 0,
+      attack: 0.025, decay: 1, sustain: 0.8, release: 0.22,
+      lfoShape: 0, lfoRate: 5.4, lfoAmount: 0.03, lfoTarget: 0, lfoDelay: 0.3,
+      width: 0.8, velSens: 0.35, level: 1.05,
+    },
+    [
+      macro('Aire', 0.35, [on(2, 'level', 0, 0.6)]),
+      macro('Vibrato', 0.25, [chan('lfoAmount', 0, 0.12)]),
+      macro('Brillo', 0.3, [on(1, 'level', 0, 1)]),
+      macro('Glide', 0.22, [chan('glide', 0, 0.25)]),
+    ],
+  ),
+  preset(
+    'leads/sierra-rage',
+    'Sierra Rage',
+    'leads',
+    ['rage', 'trap', 'supersaw', 'synth', 'brillante', 'dinamico'],
+    [
+      layer('wt', { wave: 0.3, level: 0.6, phase: -1, velTrack: 0.1 }),
+      layer('pulse', { wave: 0.4, level: 0.55, phase: -1, cutoffOct: 0.6, velTrack: 1 }),
+      layer('wt', { wave: 0.5, level: 0.25, semi: -12, cutoffOct: -1.5, velTrack: 0.2 }),
+    ],
+    {
+      unison: 4, uniDetune: 0.2, uniWidth: 0.75,
+      cutoff: 6500, resonance: 0.18, filterEnv: 0.35, modDecay: 0.28, keytrack: 0.3,
+      attack: 0.003, decay: 0.9, sustain: 0.65, release: 0.2,
+      drive: 0.15, treble: 2, width: 1.1, velSens: 0.3, level: 0.95,
+    },
+    [
+      macro('Filo', 0.15, [chan('drive', 0, 1)]),
+      macro('Barrido', 0.35, [chan('filterEnv', 0, 1)]),
+      macro('Sección', 0.4, [chan('uniDetune', 0.04, 0.44)]),
+      macro('Grave', 0.5, [on(2, 'level', 0, 0.5)]),
+    ],
+  ),
+  preset(
+    'pads/pad-terciopelo',
+    'Pad Terciopelo',
+    'pads',
+    ['pad', 'calido', 'rnb', 'trap', 'suave', 'dinamico'],
+    [
+      layer('wt', { wave: 0.5, level: 0.6, phase: -1, cutoffOct: 0.6, velTrack: 1 }),
+      layer('wt', { wave: 0.12, level: 0.6, velTrack: 0.1 }),
+      layer('organ', { wave: 0.25, level: 0.18, semi: 12, attackMul: 1.6, velTrack: 1, params: { perc: 0 } }),
+    ],
+    {
+      unison: 3, uniDetune: 0.14, uniWidth: 0.7,
+      cutoff: 1900, resonance: 0.08, keytrack: 0.4,
+      modAttack: 0.9, modDecay: 2.5, modSustain: 0.4, filterEnv: 0.18,
+      attack: 0.12, decay: 2, sustain: 0.85, release: 0.9,
+      lfoShape: 0, lfoRate: 0.22, lfoAmount: 0.05, lfoTarget: 1,
+      width: 1, velSens: 0.3, level: 1.45,
+    },
+    [
+      macro('Brillo', 0.4, [chan('cutoff', 500, 4000)]),
+      macro('Aire', 0.36, [on(2, 'level', 0, 0.5)]),
+      macro('Cola', 0.3, [chan('release', 0.15, 2.65)]),
+      macro('Coro', 0.35, [chan('uniDetune', 0, 0.4)]),
+    ],
+  ),
+  preset(
+    'plucks/pluck-perreo',
+    'Pluck Perreo',
+    'plucks',
+    ['reggaeton', 'perreo', 'dembow', 'corto', 'digital', 'dinamico'],
+    [
+      layer('fm', { wave: 0.1, level: 0.75, velTrack: 0.1, params: { ratio: 2, feedback: 0.08 } }),
+      layer('wt', { wave: 0.6, level: 0.6, decayMul: 0.6, cutoffOct: 0.7, velTrack: 1 }),
+      layer('noise', { wave: 0.7, level: 0.12, decayMul: 0.05, params: { q: 3 } }),
+    ],
+    {
+      cutoff: 3800, resonance: 0.2, filterEnv: 0.45, modDecay: 0.09, keytrack: 0.4,
+      attack: 0.002, decay: 0.42, sustain: 0, release: 0.2,
+      drive: 0.18, treble: 1, width: 1, velSens: 0.35, level: 1.4,
+    },
+    [
+      macro('Brillo', 0.6, [on(1, 'level', 0, 1)]),
+      macro('Cola', 0.35, [chan('decay', 0.14, 0.94), chan('release', 0.06, 0.46)]),
+      macro('Ataque', 0.45, [chan('filterEnv', 0, 1)]),
+    ],
+  ),
+  preset(
+    'bells/campana-drill',
+    'Campana Drill',
+    'bells',
+    ['campana', 'bell', 'drill', 'trap', 'oscuro', 'dinamico'],
+    [
+      layer('wt', { wave: 0.04, level: 0.7, velTrack: 0.15 }),
+      layer('bell', { wave: 0.35, level: 0.5, decayMul: 0.7, velTrack: 0.7, params: { partials: 6, inharm: 0.35 } }),
+      layer('fm', { wave: 0.6, level: 0.4, semi: 12, decayMul: 0.2, velTrack: 1, params: { ratio: 3, feedback: 0.1 } }),
+    ],
+    {
+      cutoff: 6000, resonance: 0.04, keytrack: 0.3,
+      attack: 0.001, decay: 1.6, sustain: 0, release: 0.8,
+      width: 1, velSens: 0.35, level: 1.3,
+    },
+    [
+      macro('Metal', 0.5, [on(1, 'level', 0, 1)]),
+      macro('Ataque', 0.4, [on(2, 'level', 0, 1)]),
+      macro('Cola', 0.35, [chan('decay', 0.2, 4.2), chan('release', 0.1, 2.1)]),
+      macro('Brillo', 0.4, [chan('cutoff', 1000, 13500)]),
+    ],
+  ),
+  preset(
+    'strings/cuerdas-oscuras',
+    'Cuerdas Oscuras',
+    'strings',
+    ['cuerdas', 'trap', 'drill', 'cine', 'oscuro', 'dinamico'],
+    [
+      layer('wt', { wave: 0.32, level: 0.6, phase: -1, velTrack: 0.1 }),
+      layer('wt', { wave: 0.5, level: 0.5, fine: 4, attackMul: 1.3, cutoffOct: 0.9, phase: -1, velTrack: 1 }),
+      layer('noise', { wave: 0.6, level: 0.05, velTrack: 1, params: { q: 2 } }),
+    ],
+    {
+      unison: 4, uniDetune: 0.16, uniWidth: 0.8,
+      cutoff: 2300, resonance: 0.05, keytrack: 0.4,
+      attack: 0.07, decay: 1.5, sustain: 0.85, release: 0.35,
+      lfoShape: 0, lfoRate: 5.1, lfoAmount: 0.012, lfoTarget: 0, lfoDelay: 0.5,
+      bass: 1, width: 1.1, velSens: 0.3, level: 1.5,
+    },
+    [
+      macro('Arco', 0.2, [on(2, 'level', 0, 0.25)]),
+      macro('Brillo', 0.5, [on(1, 'level', 0, 1), chan('cutoff', 700, 3900)]),
+      macro('Ataque', 0.2, [chan('attack', 0.01, 0.31)]),
+      macro('Sección', 0.4, [chan('uniDetune', 0.04, 0.34)]),
+    ],
+  ),
 ];
