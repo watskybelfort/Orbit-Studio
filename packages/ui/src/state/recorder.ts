@@ -46,6 +46,7 @@ import {
   setInputStreamFactory,
   startInputMonitor,
   stopInputMonitor,
+  tuneForTake,
   useInputMonitorStore,
 } from './input-monitor';
 import { getLatencyCompensationSamples, useLatencyCalibrationStore } from './latency-calibration';
@@ -762,6 +763,10 @@ async function startRecording(): Promise<void> {
      * fuera (`armedInputRoutes`): armar una entrada que no existe no puede
      * dejar la grabación esperando una toma que no va a llegar nunca.
      */
+    // Con el micro ya abierto solo para medir, grabar desde el menú o la paleta
+    // no pasa por el botón REC: el Autotune automático se pone aquí, antes de
+    // resolver las rutas y de copiar la cadena. Si ya está, no hace nada.
+    tuneForTake();
     const armed = armedInputRoutes(currentInputRoutes());
     if (armed.length === 0) {
       throw new Error(
