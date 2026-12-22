@@ -43,6 +43,7 @@ import { describePhrase, melodyForSection, writePhrase, type Phrase, type Phrase
 import { createRng, hashString, type Rng } from './rng';
 import { factoryInstrument, factorySound } from './factory-index';
 import { DRUM_PITCH, kickTune } from './drum-pitch';
+import { spreadTakes, takeKey, takesOf } from './drum-takes';
 
 export const BEATS_PER_BAR = 4;
 /** Compases como mucho de un beat (tope de seguridad para MCP y UI). */
@@ -129,6 +130,8 @@ export interface ResolvedSound {
   samples?: Record<number, string>;
   /** Solo sampler de batería: afinación de la zona de cada tecla, en semitonos (el bombo a la tonalidad). */
   tunes?: Record<number, number>;
+  /** Solo sampler de batería: volumen de la zona de cada tecla (1 si falta). */
+  gains?: Record<number, number>;
   /** Solo sampler de batería: capas extra que suenan en la MISMA tecla (el click del bombo de trap). */
   layers?: { key: number; sampleId: string }[];
   /**
@@ -1091,6 +1094,8 @@ function resolveSound(
     // Las macros de Prisma son el sitio pensado para mover un preset sin romperlo.
     for (let i = 1; i <= 4; i++) params[`macro${i}`] = jitter(0.5 + (i === 2 ? bright * 0.3 : 0), 0.3, 0.05, 0.95);
   }
+  // El canal llega a 2. Techno y rave se quedan en el tope de siempre: su sonido está acordado.
+  const maxVolume = preset.id === 'techno' || preset.id === 'rave' ? 1.2 : 2;
   const baseVolume = choice.volume ?? (role === 'bass' ? 0.8 : 0.78);
   const takes = choice.instrument ? factoryInstrument(choice.instrument) : undefined;
   return {
@@ -1098,7 +1103,7 @@ function resolveSound(
     ...(takes ? { zones: takes.map((t) => ({ sampleId: t.id, keyRoot: t.rootMidi, velLow: t.velLow, velHigh: t.velHigh })) } : null),
     ...(choice.preset ? { preset: choice.preset } : null),
     params,
-    volume: round3(clamp(baseVolume * (1 + (rng.next() * 2 - 1) * 0.05), 0.1, 1.2)),
+    volume: round3(clamp(baseVolume * (1 + (rng.next() * 2 - 1) * 0.05), 0.05, maxVolume)),
   };
 }
 
@@ -1113,13 +1118,22 @@ function sampledDrum(preset: GenrePreset, lane: DrumLaneId, rng: Rng, keyRoot: n
     lane === 'kick' ? [d.keys.kick]
       : lane === 'snare' ? [d.keys.snare, ...(d.clapLayer !== undefined ? [d.clapLayer] : [])]
         : lane === 'hats' ? [d.keys.hats, ...(d.keys.openhat !== undefined ? [d.keys.openhat] : [])]
-          : [d.keys.perc, ...(d.timbales ? [d.timbales.hi, d.timbales.lo] : [])];
+          : [...new Set([d.keys.perc, ...(d.timbales ? [d.timbales.hi, d.timbales.lo] : []), ...(d.percLayers ?? []).flatMap((l) => Object.values(l.keys))])];
   const samples: Record<number, string> = {};
+  const gains: Record<number, number> = {};
   for (const key of keys) {
     const options = preset.drumKit?.[key];
-    if (options && options.length > 0) samples[key] = rng.pick(options);
+    if (!options || options.length === 0) continue;
+    const id = rng.pick(options);
+    const gain = preset.drumGain?.[id] ?? 1;
+    samples[key] = id;
+    if (gain !== 1) gains[key] = gain;
+    takesOf(id).forEach((take, i) => {
+      samples[takeKey(key, i)] = take.id;
+      gains[takeKey(key, i)] = round3(gain * take.gain);
+    });
   }
-  const sound: ResolvedSound = { kind: 'sampler', params: {}, volume: 0.8, samples };
+  const sound: ResolvedSound = { kind: 'sampler', params: {}, volume: 0.8, samples, ...(Object.keys(gains).length > 0 ? { gains } : null) };
   if (lane === 'kick' && d.tuneKick) {
     const id = samples[d.keys.kick];
     const pitch = id ? DRUM_PITCH[id] : undefined;
@@ -1275,6 +1289,7 @@ function compose(input: ComposeOptions, given: Given | null): BeatPlan {
       if (pattern.notes.length > 0) clips.push({ patternId: pid, startBar: s.startBar, bars: s.bars });
     }
     if (sound.samples) {
+      for (const pt of patterns) pt.notes = spreadTakes(pt.notes, sound.samples);
       const playable = new Set(Object.keys(sound.samples).map(Number));
       for (const pt of patterns) pt.notes = pt.notes.filter((n) => playable.has(n.key));
       const emptied = new Set(patterns.filter((pt) => pt.notes.length === 0).map((pt) => pt.id));

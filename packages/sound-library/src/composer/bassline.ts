@@ -88,11 +88,12 @@ export function bassForBars(spec: BassSpec, firstBar: number, count: number): Pl
     const passing = r.chance(0.55);
     const glides = r.chance(Math.min(1, preset.bass.glide * (1.2 + complexity)));
     const target = r.pick(['octava', 'quinta', 'quinta'] as const);
+    const fixed = preset.bass.hits && spec.line.fork('golpes').pick(preset.bass.hits);
     const extra = !preset.bass.hits && r.chance(preset.bass.glide * 0.5);
     for (let b = firstBar; b < firstBar + count; b++) {
       const p = b % 4;
       const kicks = spec.kicks(b);
-      const hits = preset.bass.hits ?? (kicks.length > 0 ? kicks : [0]);
+      const hits = fixed ?? (kicks.length > 0 ? kicks : [0]);
       hits.forEach((step, i) => {
         const next = hits[i + 1] ?? 16;
         const lastHit = i === hits.length - 1;

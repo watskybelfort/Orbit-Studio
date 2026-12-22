@@ -13,7 +13,7 @@
 
 import { densityOf, type SectionKind } from '../pack-structure';
 import type { GenreCraft } from './craft';
-import type { GenrePreset } from './genres';
+import type { GenrePreset, PercLayer } from './genres';
 import type { PlanNote } from './compose';
 import type { Rng } from './rng';
 
@@ -36,6 +36,14 @@ export interface DrumSpec {
   complexity: number;
   /** Generador del beat: lo que se repite en todo el tema (sitio de los redobles, variación del bombo). */
   beat: Rng;
+}
+
+/** Los golpes de una capa de percusión: letra → tecla; en mayúscula, con acento. */
+function layerHits(layer: PercLayer, turn: boolean): { step: number; key: number; vel: number }[] {
+  return [...(turn ? layer.turn : layer.main)].flatMap((c, step) => {
+    const key = layer.keys[c.toLowerCase()];
+    return key === undefined ? [] : [{ step, key, vel: c === c.toLowerCase() ? 0.55 : 0.82 }];
+  });
 }
 
 interface Roll {
@@ -129,6 +137,7 @@ export function drumsForSection(spec: DrumSpec, lane: DrumLaneId, kind: SectionK
   const openBars = preset.drums.openHats >= 0.25 ? [1, 3, 5, 7] : preset.drums.openHats > 0.1 ? [3, 7] : [5];
   const smallFill = beatRng.pick(FILLS_SMALL);
   const midFill = beatRng.pick(FILLS_MID);
+  const layer = lane === 'perc' && preset.drums.percLayers ? spec.beat.fork('capa-percusion').pick([null, ...preset.drums.percLayers]) : null;
   // Fuerza de cada paso, la misma en todos los compases: el groove se reconoce por sus acentos.
   const touch = Array.from({ length: 16 }, () => beatRng.range(0.94, 1.04));
 
@@ -168,6 +177,12 @@ export function drumsForSection(spec: DrumSpec, lane: DrumLaneId, kind: SectionK
     steps.forEach((v, i) => {
       if (v > 0) hit(b, i, key, v * touch[i]! * barRng.range(0.97, 1.03), lane === 'kick' ? STEP * 1.6 : STEP * 0.9);
     });
+
+    if (layer && full && !opening && !(kind === 'verse' && last)) {
+      for (const h of layerHits(layer, phraseEnd)) {
+        hit(b, h.step, h.key, h.vel * touch[h.step]! * barRng.range(0.95, 1.05));
+      }
+    }
 
     if (lane === 'hats') {
       const roll = full && !opening && !(kind === 'verse' && last) ? rolls.get(b % 8) : undefined;

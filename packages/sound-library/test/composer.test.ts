@@ -467,9 +467,16 @@ describe('reglas de la investigación de género', () => {
     }
   });
 
-  it('neo perreo oscuro: el 808 largo cae en el 1 y el 9', () => {
-    const bass = dropPattern(composeBeat({ genre: 'neoperreo', variant: 'oscuro', seed: 1 }), 'bass')!;
-    for (const n of bass.notes) expect([0, 2]).toContain(n.start % 4);
+  it('neo perreo oscuro: el 808 largo cae siempre en el 1, y contesta en el 9 o en el tresillo de la caja', () => {
+    const lineas = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const bass = dropPattern(composeBeat({ genre: 'neoperreo', variant: 'oscuro', seed }), 'bass')!;
+      const steps = [...new Set(bass.notes.map((n) => (n.start % 4) * 4))].sort((x, y) => x - y);
+      expect(steps[0]).toBe(0);
+      for (const s of steps) expect([0, 6, 8, 14]).toContain(s);
+      lineas.add(steps.join());
+    }
+    expect(lineas.size).toBeGreaterThanOrEqual(3);
   });
 
   it('la melodía no pone b9 sobre ninguna nota del acorde', () => {

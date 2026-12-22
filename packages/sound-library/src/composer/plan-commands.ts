@@ -40,6 +40,7 @@ import {
 } from '@orbit/core';
 import { BEATS_PER_BAR, type BeatPlan, type PlanNote, type PlanPart } from './compose';
 import type { ComposerRole, FxChoice } from './genres';
+import { pieceOfTake } from './drum-takes';
 import { factorySound } from './factory-index';
 
 export interface ApplyPlanOptions {
@@ -169,7 +170,7 @@ function channelFor(part: PlanPart, index: number, mixerOf: MixerOf = () => unde
     const entries = Object.entries(part.sound.samples).map(([k, id]) => [Number(k), id] as const);
     const tune = (key: number) => part.sound.tunes?.[key] ?? 0;
     channel.keymap = [
-      ...entries.map(([key, id]) => createKeymapZone(id, { keyLow: key, keyHigh: key, keyRoot: key, tune: tune(key) })),
+      ...entries.map(([key, id]) => createKeymapZone(id, { keyLow: key, keyHigh: key, keyRoot: key, tune: tune(key), gain: part.sound.gains?.[key] ?? 1 })),
       // Las capas comparten tecla (el keymap dispara todas las zonas que cubren la nota).
       ...(part.sound.layers ?? []).map((l) => createKeymapZone(l.sampleId, { keyLow: l.key, keyHigh: l.key, keyRoot: l.key })),
     ];
@@ -407,6 +408,11 @@ export function replacePartCommands(
 ): Command[] {
   const commands: Command[] = [];
   const bpb = project.timeSig?.num ?? BEATS_PER_BAR;
+  // Si el canal conserva su sonido, puede no tener las tomas que usa la parte
+  // nueva: esas notas van a la pieza de siempre en vez de quedarse mudas.
+  const keymap = opts.sound || !part.sound.samples ? undefined : project.channels[applied.channelId]?.keymap;
+  const playable = (n: PlanNote): PlanNote =>
+    keymap ? { ...n, key: pieceOfTake(n.key, (k) => keymap.some((z) => k >= z.keyLow && k <= z.keyHigh)) } : n;
   for (const p of part.patterns) {
     const patternId = applied.patterns[p.id];
     const pattern = patternId ? project.patterns[patternId] : undefined;
@@ -415,7 +421,7 @@ export function replacePartCommands(
     if (existing.length > 0) {
       commands.push({ type: 'removeNotes', patternId, channelId: applied.channelId, noteIds: existing.map((n) => n.id) });
     }
-    commands.push({ type: 'addNotes', patternId, channelId: applied.channelId, notes: p.notes.map(toNote) });
+    commands.push({ type: 'addNotes', patternId, channelId: applied.channelId, notes: p.notes.map(playable).map(toNote) });
     if (pattern.length !== p.bars * bpb) {
       commands.push({ type: 'patchPattern', patternId, patch: { length: p.bars * bpb } });
     }

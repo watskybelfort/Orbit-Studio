@@ -106,6 +106,13 @@ export type ChordStyle =
   /** Golpes cortos a contratiempo. */
   | 'stabs';
 
+/** Una capa de percusión: compases 1-3 y compás 4, una letra por golpe y su tecla (mayúscula, acento). */
+export interface PercLayer {
+  main: string;
+  turn: string;
+  keys: Readonly<Record<string, number>>;
+}
+
 export interface GenrePreset {
   id: ComposerGenre;
   name: string;
@@ -148,13 +155,19 @@ export interface GenrePreset {
      * entra al hook. Teclas de los dos timbales (sus samples, en `drumKit`).
      */
     timbales?: { hi: number; lo: number };
+    /**
+     * Percusión de acompañamiento: un patrón seguido (güira, bongó, conga) que
+     * suena en verso y hook. Cada beat elige una capa, o ninguna: en un dembow
+     * el bombo y la caja no se tocan, y sin esto dos semillas del mismo género
+     * traían el mismo groove.
+     */
+    percLayers?: readonly PercLayer[];
   };
-  /** `hits`: pasos fijos del bajo (si no, sigue al bombo). */
-  /** `hits`: pasos fijos del bajo (si no, sigue al bombo). `maxLen`: tope de duración de la nota del bajo `sub`, en tiempos. */
+  /** `hits`: ritmos fijos del bajo, y cada beat elige uno (si no hay, sigue al bombo). `maxLen`: tope de duración de la nota del bajo `sub`, en tiempos. */
   /** `inIntro`: el bajo ya suena en la intro (por defecto la intro va sin bajo). */
   /** `lowKey`: tecla más grave del bajo (por defecto 27, Re#1); el registro es `lowKey`..`lowKey + 11`. */
   /** `inIntro` numérico (0..1): el bajo entra en esa fracción final de la intro, para que suba hacia el hook. */
-  bass: { style: BassStyle; glide: number; octave: number; hits?: number[]; maxLen?: number; inIntro?: boolean | number; lowKey?: number };
+  bass: { style: BassStyle; glide: number; octave: number; hits?: readonly (readonly number[])[]; maxLen?: number; inIntro?: boolean | number; lowKey?: number };
   /** `center`: nota MIDI alrededor de la que se colocan los acordes. `style` y `octave`, solo en el motor de patrones. */
   chords: { sevenths: number; center?: number; style?: ChordStyle; octave: number };
   /** `range`: tesitura MIDI de la melodía [grave, agudo] en los géneros con oficio. `density` y `octave`, en el motor de patrones. */
@@ -176,6 +189,13 @@ export interface GenrePreset {
    * rave pero no un trap ni un dembow.
    */
   drumKit?: Partial<Record<number, string[]>>;
+  /**
+   * Volumen de cada sonido del kit dentro de su parte (1 si falta). Los golpes
+   * de fábrica llegan todos al mismo pico, pero no suenan igual de fuerte:
+   * medido, dos cajas del mismo género se llevaban hasta 4 dB, y el balance
+   * del beat dependía de cuál tocara la semilla.
+   */
+  drumGain?: Readonly<Record<string, number>>;
   /** FX de la librería de fábrica: barrido en la subida e impacto al caer el drop (y, con `hookImpact`, al entrar cada hook). */
   fxKit?: { riser: string; impact: string; hookImpact?: boolean };
   /** Insertos por parte, además de la cadena del master. */
@@ -221,6 +241,29 @@ const SHAKER = 70;
 /** Los timbales del reggaetón de los 2000 (teclas libres del sampler; no son del DRUM_MAP). */
 const TIMBAL_HI = 65;
 const TIMBAL_LO = 64;
+/** Percusión latina de las capas (`percLayers`), en sus teclas General MIDI salvo la tumba. */
+const TUMBA = 59;
+const BONGO_MACHO = 60;
+const BONGO_HEMBRA = 61;
+const CONGA_SLAP = 62;
+const CONGA_ABIERTA = 63;
+const GUIRA_CORTA = 73;
+const GUIRA_LARGA = 74;
+const LATIN_KIT: Partial<Record<number, string[]>> = {
+  [TUMBA]: ['percusion-latina/tumba-abierta'],
+  [BONGO_MACHO]: ['percusion-latina/bongo-macho'],
+  [BONGO_HEMBRA]: ['percusion-latina/bongo-hembra'],
+  [CONGA_SLAP]: ['percusion-latina/conga-slap'],
+  [CONGA_ABIERTA]: ['percusion-latina/conga-abierta'],
+  [GUIRA_CORTA]: ['percusion-latina/guira-corta'],
+  [GUIRA_LARGA]: ['percusion-latina/guira-larga'],
+};
+/** Güira: el raspado largo en cada negra y los dos cortos que lo empujan. */
+const GUIRA: PercLayer = { main: 'L.ccL.ccL.ccL.cc', turn: 'L.ccL.ccL.ccLccc', keys: { l: GUIRA_LARGA, c: GUIRA_CORTA } };
+/** El martillo del bongó: corcheas con el macho y la hembra contestando en el 4. */
+const MARTILLO: PercLayer = { main: 'H.h.h.h.H.h.L.l.', turn: 'H.h.h.h.H.hhL.ll', keys: { h: BONGO_MACHO, l: BONGO_HEMBRA } };
+/** El tumbao: seco en el 2, abiertas en el 4 y su contratiempo; la tumba entra en la vuelta. */
+const TUMBAO: PercLayer = { main: '....S.......O.o.', turn: '....S..t..t.O.o.', keys: { s: CONGA_SLAP, o: CONGA_ABIERTA, t: TUMBA } };
 
 /** Low-end en mono por debajo de 110 Hz (regla 3 del repo), antes del limitador. */
 const MONO_LOW: FxChoice = { kind: 'stereo', params: { width: 1, gain: 1, monoBelow: 110 } };
@@ -311,11 +354,11 @@ const REGGAETON_MODERNO: GenrePreset = {
     [0, 0, 3, 3, 5, 5, 4, 4],
   ],
   drums: {
-    kick: ['X...x...X...x...', 'X...x...X...x..?'],
+    kick: ['X...x...X...x...', 'X...x...X...x..?', 'X...x...X...x.o.', 'X...x..?X...x...', 'X...x...X..?x...'],
     // La variedad del reggaetón está en la caja: fantasma en el 10 o el 14.
-    snare: ['...x..x....x..x.', '...x..x..g.x..x.', '...x..x....x.gx.'],
+    snare: ['...x..x....x..x.', '...x..x..g.x..x.', '...x..x....x.gx.', '...x.gx....x..x.', '...x..x....x..xg'],
     // Shaker en las 16 semicorcheas con el acento en el tresillo 3+3+2 del dembow.
-    hats: ['xvvxvvxvxvvxvvxv', 'xvvxvvxvxvvxvvx?'],
+    hats: ['xvvxvvxvxvvxvvxv', 'xvvxvvxvxvvxvvx?', 'xvvxvvxxxvvxvvxv', 'xvvxvvxvxvvxvxxv'],
     // La clave en los huecos de la caja (3, 11, 14), no encima de ella.
     perc: ['..x.......x..x..', '..x.......x..x.o'],
     keys: { kick: KICK, snare: SNARE, hats: SHAKER, perc: RIM },
@@ -326,13 +369,15 @@ const REGGAETON_MODERNO: GenrePreset = {
     clapLayer: CLAP,
     // La clave se recuesta: el dembow empuja y ella llega tarde, como tocada a mano.
     feelMs: { perc: 9 },
+    percLayers: [TUMBAO, MARTILLO],
   },
   drumKit: {
-    [KICK]: ['drums/reggaeton/kick-01', 'drums/reggaeton/kick-02'],
-    [SNARE]: ['drums/reggaeton/snare-01', 'drums/reggaeton/snare-02'],
-    [CLAP]: ['drums/reggaeton/clap-01'],
+    [KICK]: ['drums/reggaeton/kick-01', 'drums/reggaeton/kick-02', 'drums/reggaeton/kick-03'],
+    [SNARE]: ['drums/reggaeton/snare-01', 'drums/reggaeton/snare-02', 'drums/reggaeton/snare-03'],
+    [CLAP]: ['drums/reggaeton/clap-01', 'drums/reggaeton/clap-02'],
     [SHAKER]: ['percusion-latina/shaker-01', 'percusion-latina/shaker-02'],
     [RIM]: ['percusion-latina/rim-01'],
+    ...LATIN_KIT,
   },
   fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/impact-02' },
   // Bajo corto (0,4 tiempos): con notas largas tapaba al bombo +7 dB.
@@ -342,26 +387,47 @@ const REGGAETON_MODERNO: GenrePreset = {
   sounds: {
     drums: [{ kind: 'drums' }],
     bass: [
-      { kind: 'prisma', preset: 'bass/dembow-goma' },
-      { kind: 'sub808', params: { decay: 0.7, drive: 0.2, glide: 0.03, punch: 0.6, tone: 650 } },
+      { kind: 'prisma', preset: 'bass/dembow-goma', volume: 0.875 },
+      { kind: 'sub808', params: { decay: 0.7, drive: 0.2, glide: 0.03, punch: 0.6, tone: 650 }, volume: 1.41 },
     ],
     chords: [
-      // Los instrumentos grabados salían 10-19 dB por debajo del pluck (medido):
-      // el sampler lleva su ganancia al doble y el pluck baja.
-      { kind: 'sampler', instrument: 'instrumentos/guitarra-nylon', params: { gain: 2 }, volume: 1.1 },
-      { kind: 'sampler', instrument: 'instrumentos/piano-suave', params: { gain: 2 }, volume: 0.9 },
-      { kind: 'prisma', preset: 'plucks/pluck-dembow', volume: 0.42 },
+      // El volumen de cada instrumento iguala su nivel MEDIDO dentro del género
+      // (acordes -24,5 LUFS, melodía -21, bombo -14, sin máster). Antes el piano iba a
+      // -3,5 y tapaba el bombo, el bajo y el sitio de la voz.
+      { kind: 'sampler', instrument: 'instrumentos/guitarra-nylon', volume: 0.384 },
+      { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.161 },
+      { kind: 'prisma', preset: 'plucks/pluck-dembow', volume: 0.306 },
+      { kind: 'prisma', preset: 'plucks/pluck-perreo', volume: 0.124 },
     ],
     melody: [
-      { kind: 'sampler', instrument: 'instrumentos/piano-suave', params: { gain: 2 }, volume: 0.85 },
-      { kind: 'sampler', instrument: 'instrumentos/guitarra-nylon', params: { gain: 2 }, volume: 0.95 },
-      { kind: 'sampler', instrument: 'instrumentos/vibrafono', params: { gain: 2 }, volume: 0.75 },
+      { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.403 },
+      { kind: 'sampler', instrument: 'instrumentos/guitarra-nylon', volume: 1.23 },
+      { kind: 'sampler', instrument: 'instrumentos/vibrafono', volume: 0.515 },
+      { kind: 'sampler', instrument: 'instrumentos/kalimba', volume: 0.639 },
+      { kind: 'sampler', instrument: 'instrumentos/pluck-cristal', volume: 0.648 },
+      { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.302 },
     ],
     fx: [{ kind: 'sampler', volume: 0.4 }],
   },
   kit: { kit: 2, tone: 0.55, decay: 0.9, punch: 0.6 },
   // La caja del dembow tiene que mandar en medios: estaba 9,4 dB por debajo del bombo.
   drumMix: { kick: 0.95, snare: 1.6, hats: 0.4, perc: 0.9 },
+  drumGain: {
+    'drums/reggaeton/kick-01': 0.85,
+    'drums/reggaeton/snare-01': 1.02,
+    'percusion-latina/shaker-01': 1.18,
+    'drums/reggaeton/snare-02': 1.22,
+    'drums/reggaeton/kick-03': 1.16,
+    'drums/reggaeton/snare-03': 0.69,
+    'drums/reggaeton/kick-02': 1.23,
+    'percusion-latina/shaker-02': 1.01,
+    // Las capas, 3-4 dB por debajo de la melodía: son relleno, no protagonista.
+    'percusion-latina/conga-slap': 0.62,
+    'percusion-latina/conga-abierta': 0.62,
+    'percusion-latina/tumba-abierta': 0.62,
+    'percusion-latina/bongo-macho': 0.5,
+    'percusion-latina/bongo-hembra': 0.5,
+  },
   fx: {
     // Las cuerdas de la nylon resuenan en 4,7 kHz y el piano en 2,2-2,6: valle y techo.
     // La nylon grabada es casi toda lateral (correlación 0,13): se estrecha para que no se pierda en mono.
@@ -382,7 +448,7 @@ const REGGAETON_MODERNO: GenrePreset = {
     // El rim de la clave llegaba a 20,8 kHz y subía el true peak 1,1 dB.
     perc: AIR_CAP(12000),
   },
-  master: [MONO_LOW, LIMITER_TP(6)],
+  master: [MONO_LOW, LIMITER_TP(4.7)],
   shapes: [3, 4],
 };
 
@@ -433,37 +499,49 @@ const NEOPERREO_OSCURO: GenrePreset = {
     [KICK]: ['drums/neoperreo/kick-01', 'drums/neoperreo/kick-02'],
     [RIM]: ['drums/neoperreo/snare-01', 'drums/neoperreo/rim-01'],
     [SNARE]: ['drums/reggaeton/clap-01'],
-    [HAT]: ['drums/trap/hat-03'],
-    [OPENHAT]: ['drums/trap/openhat-01'],
+    [HAT]: ['drums/trap/hat-03', 'drums/trap/hat-04'],
+    [OPENHAT]: ['drums/trap/openhat-01', 'drums/trap/openhat-03'],
   },
   fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/subdrop-01' },
-  // El 808 largo sobre el 1 y el 9, no en negras pegadas al bombo.
+  // El 808 largo sobre el 1 y el 9, no en negras pegadas al bombo; las otras líneas
+  // contestan en un golpe del tresillo de la caja (7 o 15).
   // `inIntro`: el 808 ya suena en la intro (sin él la intro quedaba 10 dB por debajo del hook).
-  bass: { style: '808', glide: 0.3, octave: 2, hits: [0, 8], inIntro: true },
+  bass: { style: '808', glide: 0.3, octave: 2, hits: [[0, 8], [0, 8], [0, 6], [0, 8, 14], [0, 6, 8]], inIntro: true },
   chords: { sevenths: 0.05, octave: 4, center: 60 },
   melody: { density: 4, octave: 5, range: [57, 79] },
   sounds: {
     drums: [{ kind: 'drums' }],
     bass: [
-      { kind: 'sub808', params: { decay: 1.1, drive: 0.6, glide: 0.07, punch: 0.7, tone: 1400 }, volume: 0.59 },
-      { kind: 'prisma', preset: 'bass/808-carbon', volume: 0.59 },
+      { kind: 'sub808', params: { decay: 1.1, drive: 0.6, glide: 0.07, punch: 0.7, tone: 1400 }, volume: 0.688 },
+      { kind: 'prisma', preset: 'bass/808-carbon', volume: 0.404 },
+      { kind: 'prisma', preset: 'bass/808-altavoz', volume: 0.421 },
     ],
     chords: [
-      // Los acordes quedaban enterrados (-25 LUFS en solitario): +5 dB.
-      { kind: 'prisma', preset: 'pads/pad-vapor', volume: 0.9 },
-      { kind: 'nova', preset: 'keys/ep-oscuro', volume: 0.9 },
-      { kind: 'sampler', instrument: 'instrumentos/pad-calido', params: { gain: 1.8 }, volume: 0.8 },
+      { kind: 'prisma', preset: 'pads/pad-vapor', volume: 2 },
+      { kind: 'nova', preset: 'keys/ep-oscuro', volume: 0.714 },
+      { kind: 'sampler', instrument: 'instrumentos/pad-calido', volume: 0.259 },
+      { kind: 'prisma', preset: 'strings/cuerdas-oscuras', volume: 0.381 },
+      { kind: 'prisma', preset: 'pads/pad-terciopelo', volume: 0.229 },
     ],
     melody: [
-      { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', params: { gain: 1.8 }, volume: 0.8 },
-      { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.78 },
-      { kind: 'nova', preset: 'keys/ep-oscuro', volume: 0.5 },
+      { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', volume: 0.221 },
+      { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.868 },
+      { kind: 'nova', preset: 'keys/ep-oscuro', volume: 0.557 },
+      { kind: 'prisma', preset: 'leads/silbido-nocturno', volume: 0.397 },
     ],
     fx: [{ kind: 'sampler', volume: 0.45 }],
   },
   kit: { kit: 2, tone: 0.4, decay: 0.8, punch: 0.75 },
   // El dembow tiene que cortar: la caja estaba 12 dB por debajo del bombo.
   drumMix: { kick: 0.76, snare: 1.45, hats: 0.78, perc: 0.6 },
+  drumGain: {
+    'drums/neoperreo/kick-01': 0.94,
+    'drums/neoperreo/snare-01': 0.64,
+    'drums/neoperreo/rim-01': 1.71,
+    'drums/neoperreo/kick-02': 1.55,
+    'drums/trap/hat-03': 1.19,
+    'drums/trap/hat-04': 0.84,
+  },
   fx: {
     bass: [{ kind: 'distortion', params: { drive: 0.2, tone: 3000, output: 0.9 } }],
     melody: [
@@ -537,11 +615,11 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       feelMs: { snare: 5 },
     },
     drumKit: {
-      [KICK]: ['drums/trap/kick-01', 'drums/trap/kick-03'],
-      [SNARE]: ['drums/trap/snare-01'],
-      [CLAP]: ['drums/trap/clap-01'],
-      [HAT]: ['drums/trap/hat-01', 'drums/trap/hat-03'],
-      [OPENHAT]: ['drums/trap/openhat-01'],
+      [KICK]: ['drums/trap/kick-01', 'drums/trap/kick-03', 'drums/trap/kick-04'],
+      [SNARE]: ['drums/trap/snare-01', 'drums/trap/snare-03'],
+      [CLAP]: ['drums/trap/clap-01', 'drums/trap/clap-03'],
+      [HAT]: ['drums/trap/hat-01', 'drums/trap/hat-03', 'drums/trap/hat-04'],
+      [OPENHAT]: ['drums/trap/openhat-01', 'drums/trap/openhat-03'],
     },
     fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/impact-01' },
     bass: { style: '808', glide: 0.5, octave: 2 },
@@ -552,23 +630,39 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       // El 808 lleva más saturación (armónicos que se oyen en un móvil) y va
       // 2 dB por debajo: tapaba al bombo +6,8 dB en 30-160 Hz.
       bass: [
-        { kind: 'sub808', params: { decay: 1.6, drive: 0.62, glide: 0.08, punch: 0.6, tone: 1300 }, volume: 0.56 },
-        { kind: 'prisma', preset: 'bass/808-carbon', volume: 0.56 },
+        { kind: 'sub808', params: { decay: 1.6, drive: 0.62, glide: 0.08, punch: 0.6, tone: 1300 }, volume: 0.645 },
+        { kind: 'prisma', preset: 'bass/808-carbon', volume: 0.481 },
+        { kind: 'prisma', preset: 'bass/808-altavoz', volume: 0.637 },
       ],
       chords: [
-        { kind: 'prisma', preset: 'pads/pad-cine-oscuro', volume: 0.4 },
-        { kind: 'sampler', instrument: 'instrumentos/strings-ensemble', volume: 0.33 },
-        { kind: 'nova', preset: 'pads/pad-oscuro', volume: 0.36 },
+        { kind: 'prisma', preset: 'pads/pad-cine-oscuro', volume: 0.596 },
+        { kind: 'sampler', instrument: 'instrumentos/strings-ensemble', volume: 0.15 },
+        { kind: 'nova', preset: 'pads/pad-oscuro', volume: 0.396 },
+        { kind: 'prisma', preset: 'strings/cuerdas-oscuras', volume: 0.141 },
+        { kind: 'prisma', preset: 'pads/pad-terciopelo', volume: 0.112 },
       ],
       melody: [
-        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.6 },
-        { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.55 },
-        { kind: 'sampler', instrument: 'instrumentos/ep-sucio', volume: 0.6 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.379 },
+        { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.657 },
+        { kind: 'sampler', instrument: 'instrumentos/ep-sucio', volume: 0.27 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.755 },
+        { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.315 },
+        { kind: 'prisma', preset: 'leads/silbido-nocturno', volume: 0.455 },
       ],
       fx: [{ kind: 'sampler', volume: 0.45 }],
     },
     kit: { kit: 0, tone: 0.55, decay: 1, punch: 0.65 },
     drumMix: { kick: 1.2, snare: 0.9, hats: 0.7, perc: 0.6 },
+    drumGain: {
+      'drums/trap/snare-01': 1.56,
+      'drums/trap/snare-03': 0.91,
+      'drums/trap/kick-01': 0.97,
+      'drums/trap/kick-03': 1.13,
+      'drums/trap/hat-03': 0.88,
+      'drums/trap/hat-01': 1.21,
+      'drums/trap/hat-04': 0.7,
+      'drums/trap/kick-04': 1.17,
+    },
     fx: {
       melody: [
         // Un valle ancho en 2,6-2,8 kHz: ahí se apilaba un armónico del piano (+14 dB medido).
@@ -590,7 +684,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       // +2 dB en 3 kHz: el trap quedaba 3,7 dB por debajo de tus beats en 2-4 kHz.
       snare: [{ kind: 'eq', params: { midGain: 2, midFreq: 3000, midQ: 1, highGain: 2, highFreq: 6000, lpFreq: 14000 } }, { kind: 'eq', params: { lpFreq: 14000 } }],
     },
-    master: [MONO_LOW, LIMITER_TP(3.4)],
+    master: [MONO_LOW, LIMITER_TP(2)],
     // Forma de canción de rap (intro, hooks de 8, versos de 16): no de club.
     shapes: [3, 4],
   },
@@ -628,11 +722,11 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       [0, 0, 3, 3, 5, 5, 4, 4],
     ],
     drums: {
-      kick: ['X...x...X...x...', 'X...x...X...x...', 'X...x...X...x..?'],
+      kick: ['X...x...X...x...', 'X...x...X...x..?', 'X...x...X...x.o.', 'X...x..?X...x...'],
       // El dembow de siempre; la variación la ponen los timbales, no la caja.
-      snare: ['...x..x....x..x.', '...x..x....x..x.', '...x..x..g.x..x.'],
+      snare: ['...x..x....x..x.', '...x..x..g.x..x.', '...x..xg...x..x.', '...x..x....x..xg', '...x.gx....x.gx.'],
       // Hat cerrado en corcheas (lo de los 2000), no shaker en semicorcheas.
-      hats: ['x.x.x.x.x.x.x.x.', 'x.x.x.x.x.x.x.xo', 'x.xox.x.x.x.x.x.'],
+      hats: ['x.x.x.x.x.x.x.x.', 'x.x.x.x.x.x.x.xo', 'x.xox.x.x.x.x.x.', 'x.x.xox.x.x.x.xo', 'x.x.x.xox.x.xox.', 'x.xox.x.x.xox.x.'],
       // La percusión es de timbales: casi solo los redobles (ver `timbales`).
       perc: ['................', '..............?.'],
       keys: { kick: KICK, snare: SNARE, hats: HAT, perc: TIMBAL_HI },
@@ -641,14 +735,16 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       tuneKick: true,
       clapLayer: CLAP,
       timbales: { hi: TIMBAL_HI, lo: TIMBAL_LO },
+      percLayers: [GUIRA, MARTILLO],
     },
     drumKit: {
-      [KICK]: ['drums/reggaeton/kick-2000'],
-      [SNARE]: ['drums/reggaeton/snare-2000'],
-      [CLAP]: ['drums/reggaeton/clap-01'],
+      [KICK]: ['drums/reggaeton/kick-2000', 'drums/reggaeton/kick-03'],
+      [SNARE]: ['drums/reggaeton/snare-2000', 'drums/reggaeton/snare-03'],
+      [CLAP]: ['drums/reggaeton/clap-01', 'drums/reggaeton/clap-02'],
       [HAT]: ['drums/trap/hat-01', 'drums/boombap/hat-02'],
       [TIMBAL_HI]: ['percusion-latina/timbal-alto-01'],
       [TIMBAL_LO]: ['percusion-latina/timbal-bajo-01'],
+      ...LATIN_KIT,
     },
     // Platillo con cola al entrar cada coro: la marca de la época.
     fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/crash-reverb-01', hookImpact: true },
@@ -658,23 +754,25 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
-        // A 0,62 el sub quedaba en -27 LUFS solo, 19 dB bajo el bombo: no se oía.
-        { kind: 'sub808', params: { decay: 0.6, drive: 0.3, glide: 0.02, punch: 0.7, tone: 900 }, volume: 1.5 },
-        { kind: 'prisma', preset: 'bass/sub-lienzo', volume: 0.22 },
+        // Medido con su bombo: suelto, el sidechain lo comprime contra sí mismo y parece 15 dB más bajo.
+        { kind: 'sub808', params: { decay: 0.6, drive: 0.3, glide: 0.02, punch: 0.7, tone: 900 }, volume: 1.19 },
+        { kind: 'prisma', preset: 'bass/sub-lienzo', volume: 0.326 },
       ],
       chords: [
-        { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 0.42 },
-        { kind: 'prisma', preset: 'plucks/pizzicato-cuerdas', volume: 0.45 },
+        { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 0.873 },
+        { kind: 'prisma', preset: 'plucks/pizzicato-cuerdas', volume: 2 },
         // Sin los metales: tenían formantes fijos en 3.079 y 6.568 Hz (+14 dB en el beat).
-        { kind: 'prisma', preset: 'strings/cuerdas-cine', volume: 0.65 },
+        { kind: 'prisma', preset: 'strings/cuerdas-cine', volume: 0.895 },
+        { kind: 'sampler', instrument: 'instrumentos/cuerdas-spiccato', volume: 0.434 },
       ],
       melody: [
         // El piano suave grabado: el brillante tenía parciales fijos en 2.649 y 5.243 Hz (+17 dB).
-        // Con ganancia 2 iba a -7 LUFS, casi el nivel del beat entero: -8 dB.
-        { kind: 'sampler', instrument: 'instrumentos/piano-suave', params: { gain: 1 }, volume: 0.6 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.368 },
         // Sin el supersaw: su centroide en 4 kHz era justo el agudo raro que ya vetaste.
-        { kind: 'prisma', preset: 'strings/violin-solo', volume: 0.45 },
-        { kind: 'prisma', preset: 'leads/flauta-humo', volume: 0.45 },
+        { kind: 'prisma', preset: 'strings/violin-solo', volume: 0.788 },
+        { kind: 'prisma', preset: 'leads/flauta-humo', volume: 0.689 },
+        { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.301 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.714 },
       ],
       fx: [{ kind: 'sampler', volume: 0.3 }],
     },
@@ -682,6 +780,19 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     // El bombo de los 2000 pega mucho (a 1 iba a -8 LUFS solo, por encima de todo el beat).
     // Los timbales a 0,85 iban a -8 LUFS solos (en los redobles): eran lo más fuerte del beat.
     drumMix: { kick: 0.5, snare: 1.3, hats: 1.1, perc: 0.17 },
+    drumGain: {
+      'drums/reggaeton/kick-03': 1.78,
+      'drums/trap/hat-01': 0.98,
+      'drums/reggaeton/snare-03': 0.93,
+      'drums/reggaeton/kick-2000': 1.26,
+      'drums/boombap/hat-02': 1.23,
+      'drums/reggaeton/snare-2000': 0.8,
+      // El canal va bajo por los redobles de timbal; la güira y el bongó recuperan su sitio aquí.
+      'percusion-latina/guira-larga': 1.8,
+      'percusion-latina/guira-corta': 1.8,
+      'percusion-latina/bongo-macho': 1.45,
+      'percusion-latina/bongo-hembra': 1.45,
+    },
     fx: {
       bass: [DUCK_FROM_KICK],
       // Las cuerdas en staccato llevan el ritmo: medios presentes, sin barro ni chillido.
@@ -735,7 +846,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       kick: [{ kind: 'eq', params: { midGain: -4, midFreq: 350, midQ: 1 } }],
       perc: AIR_CAP(12000),
     },
-    master: [MONO_LOW, LIMITER_TP(8)],
+    master: [MONO_LOW, LIMITER_TP(4.8)],
     shapes: [3, 4],
   },
 
@@ -783,9 +894,9 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     drumKit: {
       [KICK]: ['drums/neoperreo/kick-01', 'drums/reggaeton/kick-2000'],
       [SNARE]: ['drums/reggaeton/snare-02', 'drums/reggaeton/snare-2000'],
-      [CLAP]: ['drums/trap/clap-01', 'drums/reggaeton/clap-01'],
-      [HAT]: ['drums/trap/hat-01'],
-      [OPENHAT]: ['drums/trap/openhat-01'],
+      [CLAP]: ['drums/trap/clap-01', 'drums/reggaeton/clap-01', 'drums/trap/clap-03'],
+      [HAT]: ['drums/trap/hat-01', 'drums/trap/hat-04'],
+      [OPENHAT]: ['drums/trap/openhat-01', 'drums/trap/openhat-03'],
       [RIM]: ['drums/neoperreo/rim-01'],
     },
     fxKit: { riser: 'fx/sweep-up-01', impact: 'fx/zap-01', hookImpact: true },
@@ -796,35 +907,41 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
-        // A 0,6 el sub iba a -29 LUFS solo: 20 dB bajo el bombo.
-        { kind: 'sub808', params: { decay: 0.55, drive: 0.7, glide: 0.04, punch: 0.75, tone: 1600 }, volume: 1.4 },
-        { kind: 'prisma', preset: 'bass/dembow-goma', volume: 0.9 },
+        { kind: 'sub808', params: { decay: 0.55, drive: 0.7, glide: 0.04, punch: 0.75, tone: 1600 }, volume: 0.849 },
+        { kind: 'prisma', preset: 'bass/dembow-goma', volume: 0.718 },
+        { kind: 'prisma', preset: 'bass/808-altavoz', volume: 0.717 },
       ],
       // La capa rave / Y2K: supersaw ancho siempre (10-16 kHz iba 3-5 dB bajo las
       // referencias); el pluck de house no es del género.
       chords: [
-        // +5 dB: el supersaw quedaba enterrado (stem de acordes 13 dB bajo la suma).
-        { kind: 'prisma', preset: 'leads/saw-ancho', volume: 0.6 },
-        { kind: 'prisma', preset: 'pads/pad-neon-house', volume: 2 },
+        { kind: 'prisma', preset: 'leads/saw-ancho', volume: 0.195 },
+        { kind: 'prisma', preset: 'pads/pad-neon-house', volume: 1.42 },
       ],
       melody: [
-        { kind: 'prisma', preset: 'arps/arp-trance', volume: 0.85 },
-        { kind: 'prisma', preset: 'leads/chicle-neon', volume: 0.4 },
+        { kind: 'prisma', preset: 'arps/arp-trance', volume: 1.43 },
+        { kind: 'prisma', preset: 'leads/chicle-neon', volume: 0.723 },
         // El lead de ringtone, el grabado (el que ya pasó el crítico), no el 8 bits.
-        { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', params: { gain: 1 }, volume: 0.42 },
+        { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', volume: 0.342 },
+        { kind: 'prisma', preset: 'plucks/pluck-perreo', volume: 0.356 },
       ],
       fx: [{ kind: 'sampler', volume: 0.4 }],
     },
     kit: { kit: 0, tone: 0.5, decay: 0.8, punch: 0.8 },
     drumMix: { kick: 0.6, snare: 1.2, hats: 0.8, perc: 0.7 },
+    drumGain: {
+      'drums/reggaeton/kick-2000': 1.15,
+      'drums/neoperreo/kick-01': 1,
+      'drums/trap/hat-01': 1.29,
+      'drums/reggaeton/snare-2000': 0.88,
+      'drums/trap/hat-04': 0.67,
+      'drums/reggaeton/snare-02': 1.83,
+    },
     fx: {
       bass: [{ kind: 'distortion', params: { drive: 0.25, tone: 3200, output: 0.9 } }, DUCK_FROM_KICK],
       chords: [
         // El supersaw sumaba medios (+6 dB en 500 Hz-1 kHz) y no brillo: valle en 500, aire en 9 kHz.
         { kind: 'eq', params: { hpFreq: 250, lowGain: -2, lowFreq: 350, midGain: -3, midFreq: 500, midQ: 1, highGain: 3, highFreq: 9000, lpFreq: 13000 } },
         { kind: 'reverb', params: { size: 0.55, damp: 0.6, width: 0.8, predelay: 0.02 } },
-        // Los +5 dB de verdad: el volumen de un instrumento tiene tope 1,2 en el compositor y no
-        // llegaba. La ganancia va por el inserto estéreo (x1,8).
         { kind: 'stereo', params: { width: 1, gain: 1.8, monoBelow: 0 } },
         // El aire en 9 kHz levantaba un pico propio del supersaw en 4.549 Hz (+11,5 dB).
         { kind: 'eq', params: { midGain: -5, midFreq: 4549, midQ: 6 } },
@@ -846,7 +963,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       // El silbido de 14,5 kHz era de los FX (el 97 % del pico).
       fx: [{ kind: 'eq', params: { midGain: -12, midFreq: 14500, midQ: 8, lpFreq: 15000 } }],
     },
-    master: [MONO_LOW, LIMITER_TP(2.5)],
+    master: [MONO_LOW, LIMITER_TP(0.4)],
     shapes: [3, 4],
   },
 
@@ -893,9 +1010,9 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       snareFills: true,
     },
     drumKit: {
-      [KICK]: ['drums/boombap/kick-03', 'drums/boombap/kick-01'],
-      [SNARE]: ['drums/boombap/snare-03'],
-      [HAT]: ['drums/boombap/hat-03'],
+      [KICK]: ['drums/boombap/kick-03', 'drums/boombap/kick-01', 'drums/boombap/kick-04'],
+      [SNARE]: ['drums/boombap/snare-03', 'drums/boombap/snare-04'],
+      [HAT]: ['drums/boombap/hat-03', 'drums/boombap/hat-04'],
       [OPENHAT]: ['drums/boombap/openhat-01'],
     },
     bass: { style: 'walk', glide: 0, octave: 2 },
@@ -904,25 +1021,38 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     sounds: {
       drums: [{ kind: 'drums' }],
       bass: [
-        { kind: 'sampler', instrument: 'instrumentos/bajo-fingered', volume: 0.85 },
-        { kind: 'prisma', preset: 'bass/upright-humo' },
-        { kind: 'sampler', instrument: 'instrumentos/bajo-redondo', volume: 0.85 },
+        { kind: 'sampler', instrument: 'instrumentos/bajo-fingered', volume: 0.773 },
+        { kind: 'prisma', preset: 'bass/upright-humo', volume: 1.18 },
+        { kind: 'sampler', instrument: 'instrumentos/bajo-redondo', volume: 0.35 },
       ],
       chords: [
-        { kind: 'sampler', instrument: 'instrumentos/ep-rhodes', volume: 0.5 },
-        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.5 },
-        { kind: 'prisma', preset: 'keys/piano-cinta', volume: 0.45 },
+        { kind: 'sampler', instrument: 'instrumentos/ep-rhodes', volume: 0.371 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.392 },
+        { kind: 'prisma', preset: 'keys/piano-cinta', volume: 0.659 },
+        { kind: 'prisma', preset: 'keys/rhodes-pulso', volume: 0.288 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.505 },
       ],
       melody: [
-        { kind: 'sampler', instrument: 'instrumentos/vibrafono', volume: 0.5 },
-        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.6 },
+        { kind: 'sampler', instrument: 'instrumentos/vibrafono', volume: 0.473 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.392 },
         // Las cuerdas eran lo más fuerte de la mezcla (medios +6-10 dB sobre la referencia).
-        { kind: 'prisma', preset: 'strings/cuerdas-cinta', volume: 0.3 },
+        { kind: 'prisma', preset: 'strings/cuerdas-cinta', volume: 0.576 },
+        { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.296 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.597 },
       ],
       fx: [],
     },
     kit: { kit: 1, tone: 0.45, decay: 1, punch: 0.55 },
     drumMix: { kick: 1.2, snare: 1.5, hats: 0.5, perc: 0.6 },
+    drumGain: {
+      'drums/boombap/snare-04': 1.47,
+      'drums/boombap/snare-03': 0.85,
+      'drums/boombap/kick-03': 0.71,
+      'drums/boombap/hat-03': 1.21,
+      'drums/boombap/hat-04': 0.76,
+      'drums/boombap/kick-01': 1.39,
+      'drums/boombap/kick-04': 1.62,
+    },
     fx: {
       // El contrabajo era lo que llenaba 1-2 kHz (más que el piano): techo a 900 Hz.
       bass: [{ kind: 'eq', params: { hpFreq: 30, lowGain: 6, lowFreq: 60, lpFreq: 900 } }],
@@ -941,7 +1071,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       // Y fuera la caja de cartón (300 Hz): el crack va arriba, en 1,8 kHz.
       snare: [{ kind: 'eq', params: { hpFreq: 160, lowGain: -4, lowFreq: 320, midGain: -2, midFreq: 1200, midQ: 0.9 } }, ...AIR_CAP(12000)],
     },
-    master: [MONO_LOW, LIMITER_TP(6)],
+    master: [MONO_LOW, LIMITER_TP(1)],
     shapes: [3, 4],
   },
 
@@ -1131,23 +1261,35 @@ const TRAP_DURO: GenrePreset = {
       // El 808 manda (en el type beat de Esbabyface de tus referencias el sub va 9 dB sobre el resto).
       // -2 dB: el 808 quedaba por encima del bombo mientras golpea (+1,3 a +2,7 dB). La otra
       // mitad del problema era el sidechain perdido (quinto inserto del canal).
-      { kind: 'sub808', params: { decay: 1.5, drive: 0.55, glide: 0.1, punch: 0.75, tone: 1200 }, volume: 0.68 },
-      { kind: 'prisma', preset: 'bass/808-carbon', volume: 0.68 },
+      { kind: 'sub808', params: { decay: 1.5, drive: 0.55, glide: 0.1, punch: 0.75, tone: 1200 }, volume: 0.676 },
+      { kind: 'prisma', preset: 'bass/808-carbon', volume: 0.643 },
     ],
     chords: [
       // El colchón, por debajo de todo: a 0,3 era lo que embarraba los medios (-2,8 dB en 250-2k solo).
-      { kind: 'prisma', preset: 'strings/tremolo-tension', volume: 0.12 },
-      { kind: 'prisma', preset: 'atmos/drone-tension', volume: 0.1 },
+      { kind: 'prisma', preset: 'strings/tremolo-tension', volume: 0.177 },
+      { kind: 'prisma', preset: 'atmos/drone-tension', volume: 0.0941 },
+      { kind: 'prisma', preset: 'strings/cuerdas-oscuras', volume: 0.1 },
     ],
     // Sin campanas ni plucks metálicos (el «agudo raro» que ya se vetó): riff grave y oscuro.
     melody: [
-      { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.65 },
+      { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.577 },
       // El corno no: con notas de semicorchea su ataque lento lo dejaba en -34 LUFS (no se oía).
-      { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 0.8 },
-      { kind: 'prisma', preset: 'leads/sierra-drill', volume: 0.45 },
+      { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 1.57 },
+      { kind: 'prisma', preset: 'leads/sierra-drill', volume: 0.384 },
+      { kind: 'sampler', instrument: 'instrumentos/cuerdas-spiccato', volume: 0.974 },
+      { kind: 'prisma', preset: 'leads/sierra-rage', volume: 0.393 },
     ],
   },
   drumMix: { kick: 1.05, snare: 1, hats: 0.65, perc: 0.55 },
+  drumGain: {
+    'drums/trap/kick-05': 0.83,
+    'drums/trap/kick-03': 1.63,
+    'drums/trap/snare-04': 0.66,
+    'drums/trap/hat-01': 1.14,
+    'drums/trap/snare-01': 1.61,
+    'drums/trap/kick-01': 1,
+    'drums/trap/hat-04': 0.59,
+  },
   fx: {
     ...GENRE_PRESETS.trap.fx,
     // El bombo era el 60 % de 250 Hz-1 kHz (+9 dB de medios frente al type beat de Esbabyface).
@@ -1183,8 +1325,13 @@ const TRAP_DURO: GenrePreset = {
     ],
   },
   // El hat-03 tenía picos metálicos fijos (+10 dB en 9,7, 10,7 y 13,6 kHz).
-  drumKit: { ...GENRE_PRESETS.trap.drumKit, [HAT]: ['drums/trap/hat-01'] },
-  master: [MONO_LOW, LIMITER_TP(1.5)],
+  drumKit: {
+    ...GENRE_PRESETS.trap.drumKit,
+    [KICK]: ['drums/trap/kick-01', 'drums/trap/kick-03', 'drums/trap/kick-05'],
+    [SNARE]: ['drums/trap/snare-01', 'drums/trap/snare-04'],
+    [HAT]: ['drums/trap/hat-01', 'drums/trap/hat-04'],
+  },
+  master: [MONO_LOW, LIMITER_TP(0.7)],
   // La forma larga con breakdown (2:08 a 150).
   shapes: [5],
 };

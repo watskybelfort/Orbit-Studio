@@ -12,14 +12,18 @@ export const DRUM_PITCH: Readonly<Record<string, number>> = {
   'drums/boombap/kick-01': 34.51,
   'drums/boombap/kick-02': 34.51,
   'drums/boombap/kick-03': 34.51,
+  'drums/boombap/kick-04': 34.13,
   'drums/neoperreo/kick-01': 33.03,
   'drums/neoperreo/kick-02': 32.68,
   'drums/reggaeton/kick-01': 33.32,
   'drums/reggaeton/kick-02': 33.92,
+  'drums/reggaeton/kick-03': 33.16,
   'drums/reggaeton/kick-2000': 34.51,
   'drums/trap/kick-01': 32.36,
   'drums/trap/kick-02': 34.51,
   'drums/trap/kick-03': 33.31,
+  'drums/trap/kick-04': 32.19,
+  'drums/trap/kick-05': 31.28,
 };
 
 /**

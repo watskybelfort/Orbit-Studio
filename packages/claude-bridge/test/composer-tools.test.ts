@@ -283,7 +283,9 @@ describe('samples de fábrica al motor', () => {
     const executor = new ToolExecutor(store, undefined, undefined, undefined, undefined, undefined, host);
     await executor.execute('compose_beat', { genre: 'boombap', seed: 1 });
     expect(loaded.length).toBeGreaterThan(0);
-    expect(loaded.every((id) => id.startsWith('drums/boombap/'))).toBe(true);
+    // La batería siempre; y las tomas del instrumento si a la semilla le toca uno grabado.
+    expect(loaded.every((id) => /^(drums\/boombap|instrumentos)\//.test(id))).toBe(true);
+    expect(loaded.some((id) => id.startsWith('drums/boombap/'))).toBe(true);
     for (const id of loaded) expect(store.project.samples[id]).toBeDefined();
   });
 });
