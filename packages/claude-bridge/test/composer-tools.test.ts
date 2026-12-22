@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createPattern } from '@orbit/core';
 import type { StyleProfile, TrackFeatures } from '@orbit/sound-library';
+import { chordName } from '../src/composer-tools';
 import { TOOLS, ToolExecutor, parseKeyRoot, parseScale, type ComposerHost } from '../src';
 
 function features(name: string, bpm: number): TrackFeatures {
@@ -88,6 +89,23 @@ describe('compose_beat', () => {
     expect(store.history.at(-1)?.origin).toBe('claude');
     store.undo('claude');
     expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('acepta un carácter, dice los acordes y explica la melodía', async () => {
+    const { executor } = setup();
+    const text = (await executor.execute('compose_beat', { genre: 'trap', seed: 4, key: 'C', scale: 'Menor natural', mood: 'emotivo', dryRun: true })).text;
+    expect(text).toMatch(/^Acordes: \S+( · \S+)+\.$/m);
+    expect(text).toMatch(/Carácter: emotivo\./);
+    expect(text).toMatch(/- melody: .*cierra en el 8\./);
+    await expect(executor.execute('compose_beat', { genre: 'trap', mood: 'triste' })).rejects.toThrow(/mood "triste"/);
+  });
+
+  it('nombra los acordes en cifrado', () => {
+    const chord = (tones: number[]) => ({ bar: 0, beat: 0, degree: 0, tones });
+    expect(chordName(0, chord([0, 3, 7]))).toBe('Cm');
+    expect(chordName(0, chord([0, 3, 7, 10, 14]))).toBe('Cm9');
+    expect(chordName(9, chord([8, 12, 15, 19]))).toBe('Fmaj7');
+    expect(chordName(0, chord([7, 11, 14]))).toBe('G');
   });
 
   it('dryRun describe sin tocar nada', async () => {

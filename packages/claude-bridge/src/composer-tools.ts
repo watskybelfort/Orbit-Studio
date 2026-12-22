@@ -17,6 +17,7 @@
 import { SCALES, projectKeyLabel, type Command, type ProjectStore, type SampleRef } from '@orbit/core';
 import {
   COMPOSER_GENRES,
+  COMPOSER_MOODS,
   COMPOSER_ROLES,
   GENRE_PRESETS,
   MAX_PROFILE_TRACKS,
@@ -29,6 +30,7 @@ import {
   extendProfile,
   guessGenre,
   isComposerGenre,
+  isComposerMood,
   genreVariants,
   presetLabel,
   isComposerRole,
@@ -39,7 +41,9 @@ import {
   type BeatPlan,
   type ComposeOptions,
   type ComposerGenre,
+  type ComposerMood,
   type ComposerRole,
+  type PlanChord,
   type StyleProfile,
   type TrackFeatures,
 } from '@orbit/sound-library';
@@ -109,6 +113,12 @@ export function parseScale(raw: unknown): string | undefined {
   return hit;
 }
 
+function parseMood(raw: unknown): ComposerMood | undefined {
+  if (raw === undefined) return undefined;
+  if (!isComposerMood(raw)) throw new ToolError(`mood "${String(raw)}" desconocido (${COMPOSER_MOODS.join(', ')})`);
+  return raw;
+}
+
 function parseRoles(raw: unknown): ComposerRole[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw) || raw.length === 0) throw new ToolError(`parts: lista no vacía de ${COMPOSER_ROLES.join(', ')}`);
@@ -141,6 +151,18 @@ function seedOf(a: Record<string, unknown>): number {
 
 function registered(commands: readonly Command[]): SampleRef[] {
   return commands.flatMap((c) => (c.type === 'registerSample' ? [c.sample] : []));
+}
+
+/** «Cm7», «Db»: el acorde del plan con su nombre, para un modelo que lee cifrado. */
+export function chordName(keyRoot: number, chord: PlanChord): string {
+  const [root, third, fifth, ...rest] = chord.tones as [number, number, number, ...number[]];
+  const has = (iv: number) => rest.some((t) => (t - root) % 12 === iv);
+  const minor = third - root === 3;
+  const quality = fifth - root === 6 ? 'dim' : fifth - root === 8 ? 'aug' : minor ? 'm' : '';
+  const seventh = has(10) ? '7' : has(11) ? 'maj7' : '';
+  const ninth = has(2) ? (seventh ? '9' : 'add9') : '';
+  const ext = seventh && ninth ? seventh.replace('7', '9') : seventh || ninth;
+  return `${NOTE_LABELS[(((keyRoot + root) % 12) + 12) % 12]}${quality}${ext}`;
 }
 
 function profileSummary(p: StyleProfile): string {
@@ -204,6 +226,7 @@ export class ComposerTools {
       }
     }
     lines.push(`Partes (parts): ${COMPOSER_ROLES.map((r) => `${r} (${ROLE_LABELS[r]})`).join(', ')}.`);
+    lines.push(`Carácter (mood): ${COMPOSER_MOODS.join(', ')} — oscuro: frigio/armónica, pocos acordes, melodía más grave; emotivo: acordes que se mueven y más aire; energico: más golpes y redobles.`);
     lines.push(`Escalas (scale): ${Object.keys(SCALES).join(', ')}.`);
     lines.push('Formas (shape): "song" = la del género (trap, reggaetón, neo perreo y boom bap: canción de rap con versos de 16 y hooks de 8; techno y rave: intro/subida/drop/puente/final); "loop" = un bucle de loopBars compases; 0..2 = formas de club, 3..5 = formas de rap (la 5, larga y con breakdown).');
     if (this.host) {
@@ -230,6 +253,7 @@ export class ComposerTools {
       soundVariation: optBoundedNumber(a, 'soundVariation', 0, 1),
       complexity: optBoundedNumber(a, 'complexity', 0, 1),
       progression: parseProgression(a['progression']),
+      mood: parseMood(a['mood']),
     };
   }
 
@@ -262,6 +286,8 @@ export class ComposerTools {
     const lines = [`${describePlan(plan)} · semilla ${plan.seed} · swing ${plan.swing}`];
     const degrees = plan.progression.map((d) => ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii'][d]).join('-');
     lines.push(`Progresión (grados): ${degrees}. Forma: ${plan.sections.map((s) => `${s.name} ${s.bars}c`).join(' → ')}.`);
+    if (plan.harmony) lines.push(`Acordes: ${plan.harmony.map((c) => chordName(plan.keyRoot, c)).join(' · ')}.`);
+    if (plan.mood) lines.push(`Carácter: ${plan.mood}.`);
     for (const part of plan.parts) {
       const notes = part.patterns.reduce((s, p) => s + p.notes.length, 0);
       const sound = `${part.sound.kind}${part.sound.preset ? ` «${part.sound.preset}»` : ''}`;
@@ -269,7 +295,7 @@ export class ComposerTools {
       const where = a
         ? ` → canal "${project.channels[a.channelId]?.name}" id=${a.channelId}, mixer ${a.mixerTrack}, patrones ${Object.values(a.patterns).join(',')}`
         : '';
-      lines.push(`- ${part.role}: ${sound}, ${part.patterns.length} patrones, ${notes} notas, ${part.clips.length} clips${where}`);
+      lines.push(`- ${part.role}: ${sound}, ${part.patterns.length} patrones, ${notes} notas, ${part.clips.length} clips${where}${part.idea ? `. ${part.idea}` : ''}`);
     }
     if (applied) {
       lines.push(`Montado desde el compás ${applied.startBar} en UN paso de undo. Para cambiar una parte: recompose_part.`);
