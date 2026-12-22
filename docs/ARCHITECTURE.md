@@ -242,7 +242,7 @@
   `engine` (determinista, semilla fija) → WAVs reproducibles. Son **dos** y no
   escriben en el mismo sitio:
   - `generate.ts` → `factory/`, el pack **Orbit Essentials** que viaja dentro
-    del instalador y está versionado en el repo (293 grabaciones, 104 MB de
+    del instalador y está versionado en el repo (390 grabaciones, 113 MB de
     115 de tope).
   - `warehouse.ts` → `userData/packs/warehouse/`, el pack **Warehouse**
     (techno/rave). No va en el repo ni en el instalador: se genera con

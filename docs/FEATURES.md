@@ -277,7 +277,7 @@ sin efectos sigue por el camino rápido de siempre, bit a bit idéntico.
 | Volumen de preview ajustable (persistente) | v1.0 |
 | Doble clic = añade canal sampler con el sonido (desde la v3.19, solo los one-shots: un loop va a la Playlist, ver abajo) | v0.1 |
 | Drag & drop: al Channel Rack (canal sampler) o a la Playlist (clip de audio) | v0.2 |
-| Contenido de fábrica generado por síntesis propia (pack Orbit Essentials: 84 sonidos en 204 grabaciones, 70 MB — cifras del v0.1; hoy son 293 grabaciones y 104 MB) | v0.1 |
+| Contenido de fábrica generado por síntesis propia (pack Orbit Essentials: 84 sonidos en 204 grabaciones, 70 MB — cifras del v0.1; hoy son 390 grabaciones y 113 MB) | v0.1 |
 | **Selección múltiple** (Ctrl/Cmd y Mayús) y **cabeceras que arrastran su grupo entero** —una categoría, una subcarpeta, un pack generado, una carpeta tuya—. La selección no sobrevive al filtro: lo que el buscador esconde sale de ella, o el arrastre se llevaría lo que no se ve | v3.2 |
 | **Drop en bloque**: N muestras al keymap de un canal, N canales al rack o N clips seguidos en la playlist, en UN solo deshacer. Las lecturas de disco van de cuatro en cuatro; el keymap dice lo que entró, lo que no traía nota legible y lo que no cupo bajo el tope de 128 zonas | v3.2 |
 | **Archivos sueltos del Explorador** al keymap, al rack o a la playlist. No hizo falta abrir la puerta que lo tenía parado: un arrastre de verdad trae objetos `File`, así que los bytes se leen en el renderer —Chromium los concede por el gesto del usuario— y el proceso principal no ve una ruta ni lee nada. Lo soltado se IMPORTA a la carpeta de la app, con las tomas y los bounces, porque un `File` se acaba al cerrar y un proyecto que apuntara a él saldría mudo al reabrirlo; se guarda con el nombre de su contenido (`importado-<sha1>.wav`) para que dos `kick.wav` distintos no se pisen y el mismo archivo soltado dos veces no se duplique. Una carpeta soltada no se rechaza: se dice que se registra | v3.4 |
@@ -392,6 +392,14 @@ esto es lo que se nota al usarla.
 | **Pantallas pequeñas**: a 1280×720 la barra va en dos filas, la escala automática no pasa de 100 % y las ventanas abiertas se escalan en conjunto sin pisarse | v3.23 |
 | **Undo por gesto**: arrastrar una perilla o un fader es un solo paso de deshacer | v3.23 |
 
+## 10 sexies. Autotune fácil y automático (v3.24)
+
+| Funcionalidad | Desde |
+|---|---|
+| **Autotune automático**: al encender «Escucharme» o al grabar, la voz pasa por un Autotune con la tonalidad del tema y el estilo del género. Se apaga con una casilla, y si lo quitas no vuelve solo | v3.24 |
+| **Vista Simple**: cómo quieres sonar, una «Fuerza» de natural a robot, tonalidad, tipo de voz, la nota que cantas y la que sale, y «¿Suena raro?» con arreglos de un clic. La Avanzada conserva todas las perillas | v3.24 |
+| **Aviso de tonalidad**: si el tema cambia de tono y el Autotune no lo sigue, se iguala con un clic | v3.24 |
+
 ## 11. Export / render
 
 | Función | Versión |
@@ -480,6 +488,8 @@ esto es lo que se nota al usarla.
 | **Perfiles de estilo**: entrenar con una carpeta o soltando audios; se mide tempo (con candidatos), tonalidad, groove por semicorchea en grave/medio/agudo, swing, brillo y suciedad — sin guardar audio ni notas — y el compositor lo usa en los géneros que encajan | v3.18 |
 | **Referencia**: soltar una pista saca beats nuevos con su temática (tempo, tonalidad, groove, carácter) sin copiar sus notas, y sugiere el género | v3.18 |
 | **Sonidos nuevos por beat**: presets de Prisma/Nova y Orbit Sub con macros y perillas movidas dentro de rangos seguros, empujadas por el brillo y la suciedad del perfil | v3.18 |
+| **Melodías con frase** (pregunta, respuesta, cima y cierre), armonía con función, 808 que enlaza y batería por frases en los géneros urbanos | v3.24 |
+| **Carácter** (Auto, Oscuro, Emotivo, Con energía; `mood` en `compose_beat`) y **«Otra melodía»** sin tocar el resto | v3.24 |
 | Recomponer **una sola parte** (otra melodía, otro bajo) con o sin sonido nuevo, sin tocar el resto | v3.18 |
 
 ## 13 ter. Letras, Apuntador de letras y stems — IA local (v3.18)

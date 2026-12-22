@@ -6,6 +6,52 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
+## Estado — 22-12-2026: v3.24.0 — voz fácil, beats con oficio
+
+Encargo directo: mejores sonidos y beats, un Autotune que no suene raro, que se
+ponga solo con el micro y un modo simple para quien no es técnico. Cinco
+carriles, dos críticos independientes y su corrección. Lo de sonido está medido,
+no escuchado.
+
+- **Autotune** (`docs/AUTOTUNE.md` §6): en tomas reales los saltos de corrección
+  bajan de 29,4 a 8,0 por segundo y los clics de 1,39 a 0 por toma, con la misma
+  latencia y CPU. Se pone solo al escucharse y al grabar. Vista Simple con una
+  «Fuerza» de natural a robot. Golden: `fx-autotune-hard` (peor 0,27 dB) y
+  `fx-autotune-formant` (0,17 dB), aceptados.
+- **Compositor**: los géneros urbanos escriben con oficio (`craft.ts`,
+  `harmony.ts`, `melody.ts`, `bassline.ts`, `drums.ts`): frase de ocho compases
+  con pregunta, respuesta, cima y cierre, elegida entre 24 candidatas por
+  puntuación. En trap, el movimiento por grado pasa del 38 al 62 %. Slides del
+  808 que enlazan, «Carácter» y «Otra melodía». Techno y rave, idénticos con
+  carácter Auto.
+- **Sonidos**: 41 nuevos en el pack (142 sonidos, 390 WAV, 113 MB de 115) y ocho
+  presets de Prisma, usados por el compositor con su nivel medido. Los ids y el
+  audio viejos no cambian, salvo la continua del Bajo Redondo. `generate.ts`
+  exige modo (`--faltan`, `--solo`, `--comprobar`, `--todo`); `--todo` cambiaría
+  14 archivos viejos.
+- **Regla del compositor**: los ids de patrón no dependen de la semilla
+  (`replacePartCommands` casa por id), y un sonido nuevo entra con su volumen
+  medido.
+- **Motor y sala**: 15–17 % menos de CPU al sonar, bit a bit igual; cada edición
+  con el proyecto sonando bloquea el hilo de audio 0,1–0,7 ms en vez de 1–8
+  (`snapshot-pack.ts`); editar entre dos ya no re-deriva el proyecto ni borra el
+  undo (`collab/src/commute.ts`). Cierra 01-H3(1) y 01-H12; 01-H6 se queda como
+  está (17,6 ms por compactación).
+- **Tecnología evaluada**: WASM SIMD no gana en el oscilador; SharedArrayBuffer y
+  WebGPU no compensan hoy.
+
+**Sigue abierto:**
+
+- Techno y rave pasan de 0 dBTP (+1,4 y +1,8): pide visto bueno de sonido.
+- Beat por altavoces: afinar con el máster como referencia.
+- Stems en dos workers (x1,4 medido), Convolver L/R en una FFT y Phaser barato
+  (mueven el golden).
+- Al rehacer solo la percusión en un reggaetón viejo, su kit no tiene las piezas
+  latinas nuevas y esas notas no suenan hasta rehacer también el sonido.
+- El pack tiene 2 MB de margen. Firma del instalador: necesita certificado.
+
+---
+
 ## Estado — 18-12-2026: v3.23.0 — pulido: la auditoría completa y un usuario crítico
 
 Red local (sin GitHub Actions): 569 archivos / 6302 tests en verde (37

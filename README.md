@@ -85,8 +85,8 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    sobre cualquier perilla), grabación al patrón con el tiempo del evento y
    overdub por vuelta, **monitor de micro con la cadena del canal puesta** y
    tomas grabadas **en crudo por el kernel**, sin códec de por medio.
-4. **Librería clasificada** — pack de fábrica *Orbit Essentials* (**101 sonidos
-   en 293 grabaciones, 104 MB**, generados por síntesis propia, con los **24
+4. **Librería clasificada** — pack de fábrica *Orbit Essentials* (**142 sonidos
+   en 390 grabaciones, 113 MB**, generados por síntesis propia, con los **31
    instrumentos en multisample**: tres alturas cada uno, repartidas por el
    teclado) con categorías, tags de género/tonalidad/BPM, detección automática
    de BPM y tonalidad, búsqueda instantánea, **selección múltiple y arrastre
@@ -1039,6 +1039,6 @@ Dos cosas que la licencia **no** cubre y conviene tener claras:
   marca del proyecto (Apache 2.0 §6 no concede derechos de marca): tu fork puede
   hacer lo que quiera, pero con otro nombre.
 - **Los sonidos son libres de verdad.** El pack de fábrica *Orbit Essentials*
-  (293 .wav) no lleva samples de terceros: los genera por síntesis el propio
+  (390 .wav) no lleva samples de terceros: los genera por síntesis el propio
   motor desde `packages/sound-library/generate/generate.ts`. Lo que produzcas
   con ellos es tuyo, sin regalías ni atribución.
