@@ -196,3 +196,37 @@ describe('01-H9: listeners rotos no cortan replaceProject ni dropBranch', () => 
     warn.mockRestore();
   });
 });
+
+describe('un arrastre con alguien editando a la vez', () => {
+  const swing = (store: ProjectStore, v: number, mergeKey = 'swing') =>
+    store.dispatch({ type: 'setSwing', swing: v }, { mergeKey, origin: 'remote:B' });
+
+  it('los ticks del otro no parten el tuyo: un paso para cada uno', () => {
+    const store = new ProjectStore(createEmptyProject('g'));
+    const [tempo0, swing0] = [store.project.tempo, store.project.swing];
+    for (let i = 0; i < 30; i++) {
+      tempo(store, 100 + i);
+      swing(store, i / 100);
+    }
+    expect(store.history.map((e) => e.origin)).toEqual(['local', 'remote:B']);
+    expect(store.undo()).toBe(true);
+    expect(store.project.tempo).toBe(tempo0);
+    expect(store.project.swing).not.toBe(swing0);
+  });
+
+  it('si el otro toca LO MISMO, no se funde: el orden del historial es el real', () => {
+    const store = new ProjectStore(createEmptyProject('g'));
+    tempo(store, 100);
+    tempo(store, 90, 'tempo', 'remote:B');
+    tempo(store, 101);
+    expect(store.history.length).toBe(3);
+  });
+
+  it('un paso propio distinto en medio sigue cortando la ráfaga', () => {
+    const store = new ProjectStore(createEmptyProject('g'));
+    tempo(store, 100);
+    store.dispatch({ type: 'setSwing', swing: 0.1 });
+    tempo(store, 101);
+    expect(store.history.length).toBe(3);
+  });
+});

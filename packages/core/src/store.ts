@@ -84,6 +84,8 @@ export type CommandListener = (cmd: Command, origin: string, label: string, merg
 
 const MAX_HISTORY = 500;
 const MERGE_WINDOW_MS = 800;
+/** Cuántas entradas ajenas se saltan buscando con cuál fundir una ráfaga. */
+const MERGE_LOOKBACK = 64;
 /**
  * Tope de ramas archivadas. Alto a propósito: una rama son punteros a
  * comandos que ya existían (no copias del proyecto), y perder una rama es
@@ -231,7 +233,7 @@ export class ProjectStore {
     // de donde colgará la rama que estamos a punto de abandonar.
     const forkAt = top?.id ?? null;
 
-    const target = this.mergeTarget(opts.mergeKey, origin, top, now);
+    const target = this.mergeTarget(opts.mergeKey, origin, now);
     if (target) {
       // Ráfaga: conserva el inverso original, sustituye el comando final.
       target.command = snapshot;
@@ -267,13 +269,15 @@ export class ProjectStore {
    * - Con un gesto abierto en este origen, con la entrada que ESTE gesto creó
    *   para ese `mergeKey`, sin mirar el reloj: un arrastre que se para a pensar
    *   sigue siendo un solo paso de undo (auditoría 2026-12-17, 03-H3).
-   * - Sin gesto, la regla de siempre: la entrada de arriba, mismo `mergeKey` y
-   *   origen, dentro de la ventana de 800 ms, y que no esté sellada.
+   * - Sin gesto, la regla de siempre: la última entrada de este origen, mismo
+   *   `mergeKey`, dentro de la ventana de 800 ms, y que no esté sellada. Lo de
+   *   OTRO origen que haya caído encima se salta: con alguien editando a la vez,
+   *   cada tick suyo partía tu arrastre y lo dejaba en decenas de pasos. Salvo
+   *   que toque lo mismo (misma clave): ahí el orden importa y no se funde.
    */
   private mergeTarget(
     mergeKey: string | undefined,
     origin: string,
-    top: HistoryEntry | undefined,
     now: number,
   ): HistoryEntry | undefined {
     if (!mergeKey) return undefined;
@@ -283,14 +287,16 @@ export class ProjectStore {
       // Si un undo se la llevó al futuro ya no está en el pasado: entrada nueva.
       return entry && this.undoStack.includes(entry) ? entry : undefined;
     }
-    if (
-      top &&
-      top.mergeKey === mergeKey &&
-      top.origin === origin &&
-      !this.sealed.has(top) &&
-      now - top.at < MERGE_WINDOW_MS
-    ) {
-      return top;
+    const oldest = Math.max(0, this.undoStack.length - MERGE_LOOKBACK);
+    for (let i = this.undoStack.length - 1; i >= oldest; i--) {
+      const entry = this.undoStack[i]!;
+      if (entry.origin !== origin) {
+        if (entry.mergeKey === mergeKey) return undefined;
+        continue;
+      }
+      return entry.mergeKey === mergeKey && !this.sealed.has(entry) && now - entry.at < MERGE_WINDOW_MS
+        ? entry
+        : undefined;
     }
     return undefined;
   }
