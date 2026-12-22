@@ -26,6 +26,7 @@ import {
 } from '@orbit/core';
 import {
   COMPOSER_GENRES,
+  COMPOSER_MOODS,
   COMPOSER_ROLES,
   MAX_PACK_SOUNDS,
   MAX_STRUCTURED_BEATS,
@@ -828,6 +829,7 @@ export const TOOLS: ToolDef[] = [
         },
         profile: { type: 'string', description: 'Perfil de estilo (id o nombre) que empuja tempo, tonalidad, groove y sonido.' },
         influence: { type: 'number', minimum: 0, maximum: 1, description: 'Cuánto manda el perfil sobre el género (0.5).' },
+        mood: { type: 'string', enum: [...COMPOSER_MOODS], description: 'Carácter: auto, oscuro, emotivo o energico.' },
         complexity: { type: 'number', minimum: 0, maximum: 1, description: 'Densidad de notas (0.5).' },
         soundVariation: {
           type: 'number',
@@ -916,6 +918,7 @@ export const TOOLS: ToolDef[] = [
         loopBars: { type: 'integer', minimum: 1, maximum: 32 },
         parts: { type: 'array', items: { type: 'string', enum: [...COMPOSER_ROLES] } },
         influence: { type: 'number', minimum: 0, maximum: 1 },
+        mood: { type: 'string', enum: [...COMPOSER_MOODS], description: 'Carácter: auto, oscuro, emotivo o energico.' },
         complexity: { type: 'number', minimum: 0, maximum: 1 },
         soundVariation: { type: 'number', minimum: 0, maximum: 1 },
         startBar: { type: 'number', minimum: 0 },
