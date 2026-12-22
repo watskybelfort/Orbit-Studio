@@ -559,8 +559,8 @@ describe('cableado (lectura del código fuente: engine.ts y el worklet necesitan
     const keepOnly = engine.slice(engine.indexOf('keepOnlySamples(keep'), engine.indexOf('async dispose('));
     expect(keepOnly).toMatch(/this\.stretchSources\.forget\(id\)/);
     // Y solo retiene lo que estira algún clip: lo decide cada snapshot.
-    expect(engine).toMatch(/stretchSources\.setNeeded\(stretchedSampleIds\(compiled\)\);\s*this\.send\(\{ type: 'snapshot', project: compiled \}\)/);
-    expect(engine).toMatch(/stretchSources\.setNeeded\(stretchedSampleIds\(compiled\), true\);\s*this\.send\(\{ type: 'queueSnapshot', project: compiled \}\)/);
+    expect(engine).toMatch(/stretchSources\.setNeeded\(stretchedSampleIds\(compiled\)\);\s*const packed = packForKernel\(compiled\);\s*this\.send\(\{ type: 'snapshot', project: packed\.project \}, packed\.transfer\)/);
+    expect(engine).toMatch(/stretchSources\.setNeeded\(stretchedSampleIds\(compiled\), true\);\s*const packed = packForKernel\(compiled\);\s*this\.send\(\{ type: 'queueSnapshot', project: packed\.project \}, packed\.transfer\)/);
     // Lo que olvida el almacén lo olvida el planificador, y lo que llega lo retoma.
     expect(engine).toMatch(/\(sampleId\) => this\.stretchPlanner\.forgetSample\(sampleId\)/);
     expect(engine).toMatch(/\(sampleId\) => this\.stretchPlanner\.sourceReady\(sampleId\)/);
