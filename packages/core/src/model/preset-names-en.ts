@@ -29,6 +29,15 @@ const PRESET_NAMES: Readonly<Record<string, string>> = {
   'Clave Barroca': 'Baroque Harpsichord',
   'Juguete Metálico': 'Metal Toy',
   'Mellotron de Polvo': 'Dusty Mellotron',
+  // Los ocho de la v3.24
+  'Rhodes Pulso': 'Pulse Rhodes',
+  '808 Altavoz': 'Speaker 808',
+  'Silbido Nocturno': 'Night Whistle',
+  'Sierra Rage': 'Rage Saw',
+  'Pad Terciopelo': 'Velvet Pad',
+  'Pluck Perreo': 'Perreo Pluck',
+  'Campana Drill': 'Drill Bell',
+  'Cuerdas Oscuras': 'Dark Strings',
   // Bajos
   'Sub Lienzo': 'Canvas Sub',
   'Reese Partido': 'Split Reese',
