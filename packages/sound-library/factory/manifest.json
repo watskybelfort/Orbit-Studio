@@ -3092,6 +3092,549 @@
       "keyRoot": "C",
       "durationSec": 2.4,
       "gainSuggestion": 0.7
+    },
+    {
+      "id": "808s/808-C-cuerpo",
+      "name": "808 C Cuerpo",
+      "category": "808s",
+      "file": "808s/808-C-cuerpo.wav",
+      "tags": [
+        "808",
+        "sub",
+        "trap",
+        "reggaeton",
+        "warm",
+        "cuerpo"
+      ],
+      "durationSec": 2.5,
+      "gainSuggestion": 0.9,
+      "keyRoot": "C"
+    },
+    {
+      "id": "808s/808-F-cuerpo",
+      "name": "808 F Cuerpo",
+      "category": "808s",
+      "file": "808s/808-F-cuerpo.wav",
+      "tags": [
+        "808",
+        "sub",
+        "trap",
+        "reggaeton",
+        "warm",
+        "cuerpo"
+      ],
+      "durationSec": 2.5,
+      "gainSuggestion": 0.9,
+      "keyRoot": "F"
+    },
+    {
+      "id": "808s/808-C-sucio",
+      "name": "808 C Sucio",
+      "category": "808s",
+      "file": "808s/808-C-sucio.wav",
+      "tags": [
+        "808",
+        "sub",
+        "trap",
+        "rage",
+        "distorted",
+        "sucio"
+      ],
+      "durationSec": 2.3,
+      "gainSuggestion": 0.9,
+      "keyRoot": "C"
+    },
+    {
+      "id": "808s/808-F-sucio",
+      "name": "808 F Sucio",
+      "category": "808s",
+      "file": "808s/808-F-sucio.wav",
+      "tags": [
+        "808",
+        "sub",
+        "trap",
+        "rage",
+        "distorted",
+        "sucio"
+      ],
+      "durationSec": 2.3,
+      "gainSuggestion": 0.9,
+      "keyRoot": "F"
+    },
+    {
+      "id": "808s/808-F-drill",
+      "name": "808 F Drill",
+      "category": "808s",
+      "file": "808s/808-F-drill.wav",
+      "tags": [
+        "808",
+        "sub",
+        "drill",
+        "slide",
+        "sostenido"
+      ],
+      "durationSec": 2.4,
+      "gainSuggestion": 0.9,
+      "keyRoot": "F"
+    },
+    {
+      "id": "808s/808-F-golpe",
+      "name": "808 F Golpe",
+      "category": "808s",
+      "file": "808s/808-F-golpe.wav",
+      "tags": [
+        "808",
+        "sub",
+        "trap",
+        "short",
+        "punchy"
+      ],
+      "durationSec": 1.2,
+      "gainSuggestion": 0.9,
+      "keyRoot": "F"
+    },
+    {
+      "id": "drums/trap/kick-04",
+      "name": "Kick Trap Punch",
+      "category": "drums",
+      "file": "drums/trap/kick-04.wav",
+      "tags": [
+        "trap",
+        "kick",
+        "punchy",
+        "tight",
+        "capas"
+      ],
+      "durationSec": 0.6,
+      "gainSuggestion": 0.9,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/trap/kick-05",
+      "name": "Kick Trap Rage",
+      "category": "drums",
+      "file": "drums/trap/kick-05.wav",
+      "tags": [
+        "trap",
+        "rage",
+        "kick",
+        "hard",
+        "distorted",
+        "capas"
+      ],
+      "durationSec": 0.75,
+      "gainSuggestion": 0.8,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/boombap/kick-04",
+      "name": "Kick Boom Bap Madera",
+      "category": "drums",
+      "file": "drums/boombap/kick-04.wav",
+      "tags": [
+        "boombap",
+        "kick",
+        "acoustic",
+        "round",
+        "sala",
+        "capas"
+      ],
+      "durationSec": 0.682,
+      "gainSuggestion": 0.9,
+      "subcategory": "boombap"
+    },
+    {
+      "id": "drums/reggaeton/kick-03",
+      "name": "Kick Reggaeton Seco",
+      "category": "drums",
+      "file": "drums/reggaeton/kick-03.wav",
+      "tags": [
+        "reggaeton",
+        "dembow",
+        "kick",
+        "tight",
+        "punchy",
+        "capas"
+      ],
+      "durationSec": 0.45,
+      "gainSuggestion": 0.95,
+      "subcategory": "reggaeton"
+    },
+    {
+      "id": "drums/trap/snare-03",
+      "name": "Snare Trap Crack",
+      "category": "drums",
+      "file": "drums/trap/snare-03.wav",
+      "tags": [
+        "trap",
+        "snare",
+        "crack",
+        "bright",
+        "capas"
+      ],
+      "durationSec": 0.42,
+      "gainSuggestion": 0.6,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/trap/snare-04",
+      "name": "Snare Trap Rage",
+      "category": "drums",
+      "file": "drums/trap/snare-04.wav",
+      "tags": [
+        "trap",
+        "rage",
+        "snare",
+        "hard",
+        "long",
+        "capas"
+      ],
+      "durationSec": 0.8,
+      "gainSuggestion": 0.45,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/boombap/snare-04",
+      "name": "Snare Boom Bap Sala",
+      "category": "drums",
+      "file": "drums/boombap/snare-04.wav",
+      "tags": [
+        "boombap",
+        "snare",
+        "acoustic",
+        "dusty",
+        "sala",
+        "capas"
+      ],
+      "durationSec": 0.48,
+      "gainSuggestion": 0.68,
+      "subcategory": "boombap"
+    },
+    {
+      "id": "drums/boombap/snare-04-suave",
+      "name": "Snare Boom Bap Fantasma",
+      "category": "drums",
+      "file": "drums/boombap/snare-04-suave.wav",
+      "tags": [
+        "boombap",
+        "snare",
+        "ghost",
+        "soft",
+        "capas"
+      ],
+      "durationSec": 0.28,
+      "gainSuggestion": 0.4,
+      "subcategory": "boombap"
+    },
+    {
+      "id": "drums/reggaeton/snare-03",
+      "name": "Snare Reggaeton Moderna",
+      "category": "drums",
+      "file": "drums/reggaeton/snare-03.wav",
+      "tags": [
+        "reggaeton",
+        "dembow",
+        "snare",
+        "tight",
+        "crack",
+        "capas"
+      ],
+      "durationSec": 0.255,
+      "gainSuggestion": 0.58,
+      "subcategory": "reggaeton"
+    },
+    {
+      "id": "drums/trap/clap-03",
+      "name": "Clap Trap Ancho",
+      "category": "drums",
+      "file": "drums/trap/clap-03.wav",
+      "tags": [
+        "trap",
+        "clap",
+        "wide",
+        "bright",
+        "capas"
+      ],
+      "durationSec": 0.5,
+      "gainSuggestion": 0.9,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/reggaeton/clap-02",
+      "name": "Clap Reggaeton Seco",
+      "category": "drums",
+      "file": "drums/reggaeton/clap-02.wav",
+      "tags": [
+        "reggaeton",
+        "dembow",
+        "clap",
+        "tight",
+        "capas"
+      ],
+      "durationSec": 0.222,
+      "gainSuggestion": 0.85,
+      "subcategory": "reggaeton"
+    },
+    {
+      "id": "drums/trap/snap-01",
+      "name": "Snap",
+      "category": "drums",
+      "file": "drums/trap/snap-01.wav",
+      "tags": [
+        "trap",
+        "reggaeton",
+        "snap",
+        "dedos",
+        "short"
+      ],
+      "durationSec": 0.224,
+      "gainSuggestion": 0.8,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/trap/hat-04",
+      "name": "Hat Trap Metal A",
+      "category": "drums",
+      "file": "drums/trap/hat-04.wav",
+      "tags": [
+        "trap",
+        "hat",
+        "metal",
+        "tight",
+        "round-robin"
+      ],
+      "durationSec": 0.107,
+      "gainSuggestion": 0.48,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/trap/hat-04-b",
+      "name": "Hat Trap Metal B",
+      "category": "drums",
+      "file": "drums/trap/hat-04-b.wav",
+      "tags": [
+        "trap",
+        "hat",
+        "metal",
+        "tight",
+        "round-robin"
+      ],
+      "durationSec": 0.115,
+      "gainSuggestion": 0.58,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/trap/hat-04-c",
+      "name": "Hat Trap Metal C",
+      "category": "drums",
+      "file": "drums/trap/hat-04-c.wav",
+      "tags": [
+        "trap",
+        "hat",
+        "metal",
+        "tight",
+        "round-robin"
+      ],
+      "durationSec": 0.117,
+      "gainSuggestion": 0.58,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/trap/openhat-03",
+      "name": "Open Hat Trap Metal",
+      "category": "drums",
+      "file": "drums/trap/openhat-03.wav",
+      "tags": [
+        "trap",
+        "openhat",
+        "metal",
+        "capas"
+      ],
+      "durationSec": 0.372,
+      "gainSuggestion": 0.65,
+      "subcategory": "trap"
+    },
+    {
+      "id": "drums/boombap/hat-04",
+      "name": "Hat Boom Bap Pedal A",
+      "category": "drums",
+      "file": "drums/boombap/hat-04.wav",
+      "tags": [
+        "boombap",
+        "hat",
+        "acoustic",
+        "dark",
+        "round-robin"
+      ],
+      "durationSec": 0.143,
+      "gainSuggestion": 0.48,
+      "subcategory": "boombap"
+    },
+    {
+      "id": "drums/boombap/hat-04-b",
+      "name": "Hat Boom Bap Pedal B",
+      "category": "drums",
+      "file": "drums/boombap/hat-04-b.wav",
+      "tags": [
+        "boombap",
+        "hat",
+        "acoustic",
+        "dark",
+        "round-robin"
+      ],
+      "durationSec": 0.151,
+      "gainSuggestion": 0.53,
+      "subcategory": "boombap"
+    },
+    {
+      "id": "drums/boombap/ride-01",
+      "name": "Ride Boom Bap",
+      "category": "drums",
+      "file": "drums/boombap/ride-01.wav",
+      "tags": [
+        "boombap",
+        "ride",
+        "jazz",
+        "metal",
+        "long"
+      ],
+      "durationSec": 1.6,
+      "gainSuggestion": 0.5,
+      "subcategory": "boombap"
+    },
+    {
+      "id": "percusion-latina/conga-abierta",
+      "name": "Conga Abierta",
+      "category": "percusion-latina",
+      "file": "percusion-latina/conga-abierta.wav",
+      "tags": [
+        "latin",
+        "conga",
+        "open",
+        "modal"
+      ],
+      "durationSec": 0.7,
+      "gainSuggestion": 0.8
+    },
+    {
+      "id": "percusion-latina/tumba-abierta",
+      "name": "Tumba Abierta",
+      "category": "percusion-latina",
+      "file": "percusion-latina/tumba-abierta.wav",
+      "tags": [
+        "latin",
+        "conga",
+        "tumba",
+        "low",
+        "open",
+        "modal"
+      ],
+      "durationSec": 0.8,
+      "gainSuggestion": 0.75
+    },
+    {
+      "id": "percusion-latina/conga-slap",
+      "name": "Conga Slap Seco",
+      "category": "percusion-latina",
+      "file": "percusion-latina/conga-slap.wav",
+      "tags": [
+        "latin",
+        "conga",
+        "slap",
+        "short",
+        "modal"
+      ],
+      "durationSec": 0.265,
+      "gainSuggestion": 0.85
+    },
+    {
+      "id": "percusion-latina/bongo-macho",
+      "name": "Bongó Macho",
+      "category": "percusion-latina",
+      "file": "percusion-latina/bongo-macho.wav",
+      "tags": [
+        "latin",
+        "bongo",
+        "high",
+        "bachata",
+        "modal"
+      ],
+      "durationSec": 0.4,
+      "gainSuggestion": 0.8
+    },
+    {
+      "id": "percusion-latina/bongo-hembra",
+      "name": "Bongó Hembra",
+      "category": "percusion-latina",
+      "file": "percusion-latina/bongo-hembra.wav",
+      "tags": [
+        "latin",
+        "bongo",
+        "low",
+        "bachata",
+        "modal"
+      ],
+      "durationSec": 0.5,
+      "gainSuggestion": 0.65
+    },
+    {
+      "id": "percusion-latina/guira-larga",
+      "name": "Güira Larga",
+      "category": "percusion-latina",
+      "file": "percusion-latina/guira-larga.wav",
+      "tags": [
+        "latin",
+        "guira",
+        "reggaeton",
+        "dembow",
+        "scrape"
+      ],
+      "durationSec": 0.268,
+      "gainSuggestion": 0.45
+    },
+    {
+      "id": "percusion-latina/guira-corta",
+      "name": "Güira Corta",
+      "category": "percusion-latina",
+      "file": "percusion-latina/guira-corta.wav",
+      "tags": [
+        "latin",
+        "guira",
+        "reggaeton",
+        "dembow",
+        "short"
+      ],
+      "durationSec": 0.118,
+      "gainSuggestion": 0.55
+    },
+    {
+      "id": "percusion-latina/cencerro-01",
+      "name": "Cencerro",
+      "category": "percusion-latina",
+      "file": "percusion-latina/cencerro-01.wav",
+      "tags": [
+        "latin",
+        "cencerro",
+        "cowbell",
+        "salsa"
+      ],
+      "durationSec": 0.55,
+      "gainSuggestion": 0.35
+    },
+    {
+      "id": "percusion-latina/claves-01",
+      "name": "Claves de Palo",
+      "category": "percusion-latina",
+      "file": "percusion-latina/claves-01.wav",
+      "tags": [
+        "latin",
+        "claves",
+        "wood",
+        "short",
+        "modal"
+      ],
+      "durationSec": 0.15,
+      "gainSuggestion": 0.4
     }
   ]
 }

@@ -24,7 +24,7 @@ function medir(file: string): Medidas {
 describe('ningún archivo del pack trae un defecto objetivo', () => {
   // Medir los 290 WAV cuesta unos segundos en reposo; de ahí el margen.
   it('sin continua: se come margen y chasquea al cortar la nota', () => {
-    // El bajo redondo salió a -30 dBFS de continua y nadie lo vio en un año.
+    // El bajo redondo salió a -30 dBFS de continua.
     // El peor de los demás es el loop hardtek, a -45.
     const malos = entries
       .flatMap((e) => entrySamples(e))

@@ -233,3 +233,118 @@ export function terminar(slug: string, l: Float32Array, r: Float32Array, sr: num
   normalizarPico(slug, l, r, 0.9);
   return { left: l, right: r };
 }
+
+// ── Piezas para golpes y modelos físicos ─────────────────────────────────────
+
+/** Ruido blanco sembrado, -1..1. */
+export function ruidoBlanco(n: number, rng: () => number): Float32Array {
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) x[i] = rng() * 2 - 1;
+  return x;
+}
+
+/** Suma `x·g` sobre `destino` a partir de la muestra `desde`. */
+export function sumar(destino: Float32Array, x: Float32Array, g = 1, desde = 0): void {
+  const n = Math.min(x.length, destino.length - desde);
+  for (let i = 0; i < n; i++) destino[desde + i] = destino[desde + i]! + x[i]! * g;
+}
+
+/** Pasa `x` por un SVF fijo y devuelve la salida pedida (12 dB/oct). */
+export function colar(
+  x: Float32Array,
+  sr: number,
+  salida: 'lp' | 'bp' | 'hp',
+  fcHz: number,
+  q = 0.707,
+): Float32Array {
+  const f = new FiltroSVF(sr);
+  const y = new Float32Array(x.length);
+  // La banda del SVF tiene ganancia Q en el centro: se normaliza a 1 para que
+  // estrechar una banda no la suba de nivel.
+  const g = salida === 'bp' ? 1 / q : 1;
+  for (let i = 0; i < x.length; i++) {
+    f.procesar(x[i]!, fcHz, q);
+    y[i] = f[salida] * g;
+  }
+  return y;
+}
+
+/**
+ * Baja de `sr·factor` a `sr` con un FIR de Blackman (corte a 0,45 del destino).
+ *
+ * Los saturadores de los golpes corren sobremuestreados: un `tanh` a 44,1 kHz
+ * dobla sobre la banda todo lo que crea por encima de Nyquist, y en un 808 eso
+ * es un pitido inarmónico que acompaña a la nota.
+ */
+export function diezmar(x: Float32Array, factor: number): Float32Array {
+  if (factor === 1) return x;
+  const M = 48 * factor;
+  const h = new Float64Array(M + 1);
+  const fc = 0.45 / factor;
+  let suma = 0;
+  for (let i = 0; i <= M; i++) {
+    const t = i - M / 2;
+    const sinc = t === 0 ? 2 * fc : Math.sin(TAU * fc * t) / (Math.PI * t);
+    const w = 0.42 - 0.5 * Math.cos((TAU * i) / M) + 0.08 * Math.cos((2 * TAU * i) / M);
+    h[i] = sinc * w;
+    suma += h[i]!;
+  }
+  const n = Math.floor(x.length / factor);
+  const y = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const c = i * factor + M / 2;
+    let s = 0;
+    for (let k = 0; k <= M; k++) s += h[k]! * (x[c - k] ?? 0);
+    y[i] = s / suma;
+  }
+  return y;
+}
+
+/** Un modo de vibración: frecuencia, nivel y constante de caída (s). */
+export interface Modo {
+  hz: number;
+  nivel: number;
+  tau: number;
+  /** Fase inicial en radianes (0 = arranca en cero, sin clic). */
+  fase?: number;
+}
+
+/**
+ * Banco modal: la suma de los modos de un cuerpo que se golpea. `caida` dobla
+ * la afinación al principio (el parche se tensa con el golpe y vuelve).
+ */
+export function modal(
+  n: number,
+  sr: number,
+  modos: readonly Modo[],
+  caida?: { semis: number; tau: number },
+): Float32Array {
+  const y = new Float32Array(n);
+  for (const m of modos) {
+    if (m.hz >= sr * 0.45) continue;
+    let fase = m.fase ?? 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const e = Math.exp(-t / m.tau);
+      if (e < 1e-5) break;
+      y[i] = y[i]! + m.nivel * e * Math.sin(fase);
+      const dobla = caida ? 2 ** ((caida.semis / 12) * Math.exp(-t / caida.tau)) : 1;
+      fase += (TAU * m.hz * dobla) / sr;
+    }
+  }
+  return y;
+}
+
+/** Pico absoluto de una señal. */
+export function picoDe(x: Float32Array): number {
+  let p = 0;
+  for (let i = 0; i < x.length; i++) p = Math.max(p, Math.abs(x[i]!));
+  return p;
+}
+
+/** Lleva la señal a un pico dado, in-place, y la devuelve. */
+export function aPico(x: Float32Array, objetivo = 1): Float32Array {
+  const p = picoDe(x);
+  if (p > 0) for (let i = 0; i < x.length; i++) x[i] = (x[i]! * objetivo) / p;
+  return x;
+}
