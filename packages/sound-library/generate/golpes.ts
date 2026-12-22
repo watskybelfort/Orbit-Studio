@@ -218,6 +218,8 @@ interface OpcionesBombo {
   /** Tiempo que el cuerpo aguanta antes de caer (el «peso»). */
   meseta: number;
   drive: number;
+  /** Cuánto se levanta de 190 Hz para arriba. */
+  pegada: number;
   click: { nivel: number; hp: number; lp: number; tau: number };
   /** Maza: modos cortos en medios que dan el «toc». */
   maza?: { hz: number; nivel: number; tau: number };
@@ -252,7 +254,10 @@ function bombo(o: OpcionesBombo): Mono {
     }
     const c = o.click;
     sumar(x, aPico(rafaga(Math.round(0.06 * osr), osr, rng, c)), c.nivel);
-    let y = diezmar(saturar(aPico(x), 1.1), OS);
+    // El golpe se oye en 200-400 Hz, no en 50: un estante suave ahí es lo que
+    // hace que el bombo siga estando cuando el altavoz se come el cuerpo.
+    sumar(x, colar(x, osr, 'hp', 190, 0.6), o.pegada);
+    let y = diezmar(saturar(aPico(x), 2), OS);
     if (o.sala) {
       const con = new Float32Array(y.length);
       sumar(con, y);
@@ -585,26 +590,26 @@ export const GOLPES: GolpeSpec[] = [
   mono('808s/808-F-golpe', '808 F Golpe', ['808', 'sub', 'trap', 'short', 'punchy'], 0.9, ochoCeroOcho(HZ.F1, GOLPE), { keyRoot: 'F' }),
 
   // ── Bombos ─────────────────────────────────────────────────────────────────
-  mono('drums/trap/kick-04', 'Kick Trap Punch', ['trap', 'kick', 'punchy', 'tight', 'capas'], 0.9, bombo({
-    dur: 0.6, hz: 52, golpeSemis: 34, golpeTau: 0.011, arrastreSemis: 5, arrastreTau: 0.05,
-    tau: 0.085, meseta: 0.03, drive: 1.6,
-    click: { nivel: 0.42, hp: 2200, lp: 9000, tau: 0.0022 }, maza: { hz: 310, nivel: 0.22, tau: 0.011 },
+  mono('drums/trap/kick-04', 'Kick Trap Punch', ['trap', 'kick', 'punchy', 'tight', 'capas'], 1, bombo({
+    dur: 0.6, hz: 52, golpeSemis: 34, golpeTau: 0.017, arrastreSemis: 5, arrastreTau: 0.05,
+    tau: 0.075, meseta: 0.02, drive: 1.6, pegada: 0.8,
+    click: { nivel: 0.32, hp: 2200, lp: 9000, tau: 0.0022 }, maza: { hz: 310, nivel: 0.42, tau: 0.018 },
   })),
-  mono('drums/trap/kick-05', 'Kick Trap Rage', ['trap', 'rage', 'kick', 'hard', 'distorted', 'capas'], 0.8, bombo({
-    dur: 0.75, hz: 49, golpeSemis: 38, golpeTau: 0.014, arrastreSemis: 7, arrastreTau: 0.06,
-    tau: 0.1, meseta: 0.05, drive: 4.2,
-    click: { nivel: 0.5, hp: 1600, lp: 8000, tau: 0.003 }, maza: { hz: 240, nivel: 0.25, tau: 0.014 },
+  mono('drums/trap/kick-05', 'Kick Trap Rage', ['trap', 'rage', 'kick', 'hard', 'distorted', 'capas'], 0.9, bombo({
+    dur: 0.75, hz: 49, golpeSemis: 38, golpeTau: 0.02, arrastreSemis: 7, arrastreTau: 0.06,
+    tau: 0.1, meseta: 0.05, drive: 4.2, pegada: 0.9,
+    click: { nivel: 0.5, hp: 1600, lp: 8000, tau: 0.003 }, maza: { hz: 240, nivel: 0.45, tau: 0.022 },
   })),
-  mono('drums/boombap/kick-04', 'Kick Boom Bap Madera', ['boombap', 'kick', 'acoustic', 'round', 'sala', 'capas'], 0.9, bombo({
-    dur: 0.7, hz: 58, golpeSemis: 12, golpeTau: 0.016, arrastreSemis: 2, arrastreTau: 0.08,
-    tau: 0.09, meseta: 0.02, drive: 1.5,
-    click: { nivel: 0.3, hp: 900, lp: 4200, tau: 0.004 }, maza: { hz: 175, nivel: 0.42, tau: 0.028 },
+  mono('drums/boombap/kick-04', 'Kick Boom Bap Madera', ['boombap', 'kick', 'acoustic', 'round', 'sala', 'capas'], 1, bombo({
+    dur: 0.7, hz: 58, golpeSemis: 19, golpeTau: 0.02, arrastreSemis: 2, arrastreTau: 0.08,
+    tau: 0.075, meseta: 0.02, drive: 1.5, pegada: 1.8,
+    click: { nivel: 0.22, hp: 900, lp: 4200, tau: 0.004 }, maza: { hz: 232, nivel: 0.62, tau: 0.03 },
     sala: { nivel: 0.2, tau: 0.06, lp: 3000 },
   })),
-  mono('drums/reggaeton/kick-03', 'Kick Reggaeton Seco', ['reggaeton', 'dembow', 'kick', 'tight', 'punchy', 'capas'], 0.95, bombo({
-    dur: 0.45, hz: 55, golpeSemis: 26, golpeTau: 0.013, arrastreSemis: 8, arrastreTau: 0.045,
-    tau: 0.065, meseta: 0.05, drive: 2.8,
-    click: { nivel: 0.36, hp: 1800, lp: 7500, tau: 0.0024 }, maza: { hz: 215, nivel: 0.32, tau: 0.018 },
+  mono('drums/reggaeton/kick-03', 'Kick Reggaeton Seco', ['reggaeton', 'dembow', 'kick', 'tight', 'punchy', 'capas'], 1, bombo({
+    dur: 0.45, hz: 55, golpeSemis: 27, golpeTau: 0.02, arrastreSemis: 8, arrastreTau: 0.045,
+    tau: 0.065, meseta: 0.05, drive: 3.6, pegada: 0.8,
+    click: { nivel: 0.36, hp: 1800, lp: 7500, tau: 0.0024 }, maza: { hz: 235, nivel: 0.5, tau: 0.022 },
   })),
 
   // ── Cajas ──────────────────────────────────────────────────────────────────

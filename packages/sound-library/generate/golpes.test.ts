@@ -53,6 +53,14 @@ describe('golpes por capas', () => {
     }
   }, 30_000);
 
+  it('los bombos conservan el golpe donde el altavoz pequeño sí llega', () => {
+    // Los del kernel pierden entre 5 y 10 dB por debajo de 200 Hz. La primera
+    // versión de estos perdía de 12 a 18: gordos en monitores, mudos en el móvil.
+    for (const g of GOLPES.filter((x) => x.id.includes('/kick-'))) {
+      expect(medir(g.id).movilDb, g.id).toBeGreaterThan(-10);
+    }
+  }, 30_000);
+
   it('las tomas de round-robin son golpes distintos del mismo plato', () => {
     const [a, b] = [medir('drums/trap/hat-04'), medir('drums/trap/hat-04-b')];
     expect(render('drums/trap/hat-04').left).not.toEqual(render('drums/trap/hat-04-b').left);

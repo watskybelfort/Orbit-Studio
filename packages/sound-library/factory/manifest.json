@@ -3205,8 +3205,8 @@
         "tight",
         "capas"
       ],
-      "durationSec": 0.6,
-      "gainSuggestion": 0.9,
+      "durationSec": 0.568,
+      "gainSuggestion": 1,
       "subcategory": "trap"
     },
     {
@@ -3223,7 +3223,7 @@
         "capas"
       ],
       "durationSec": 0.75,
-      "gainSuggestion": 0.8,
+      "gainSuggestion": 0.9,
       "subcategory": "trap"
     },
     {
@@ -3239,8 +3239,8 @@
         "sala",
         "capas"
       ],
-      "durationSec": 0.682,
-      "gainSuggestion": 0.9,
+      "durationSec": 0.543,
+      "gainSuggestion": 1,
       "subcategory": "boombap"
     },
     {
@@ -3257,7 +3257,7 @@
         "capas"
       ],
       "durationSec": 0.45,
-      "gainSuggestion": 0.95,
+      "gainSuggestion": 1,
       "subcategory": "reggaeton"
     },
     {
