@@ -1011,7 +1011,8 @@ function main(): void {
   // descargarse Orbit sigue siendo rápido. Subirlo es una decisión, no un
   // trámite — y la de esta vez la tomó el usuario sabiendo lo que costaba.
   // 115 deja el mismo margen (~16 %) que tenía el tope de 80 sobre los 70 MB
-  // reales de antes de esta capa.
+  // reales de antes de esta capa. Desde la v3.24 el pack mide 113,04: el margen
+  // está gastado y el próximo instrumento obliga a decidir.
   const TOPE_MB = 115;
   if (totalBytes > TOPE_MB * 1024 * 1024) {
     throw new Error(`El pack supera los ${TOPE_MB} MB: recorta colas o duraciones`);

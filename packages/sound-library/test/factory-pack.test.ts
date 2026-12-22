@@ -35,6 +35,10 @@ const MANIFEST = path.join(PACK, 'manifest.json');
  * tope de 80 sobre los 70 MB reales de antes. Tiene que coincidir con el
  * tope del generador (`generate.ts`): si uno cambia y el otro no, este test
  * es el que avisa.
+ *
+ * La v3.24 entró con él puesto: 34 golpes por capas y siete instrumentos
+ * físicos dejan el pack en 113,04 MB. Quedan 2: el próximo instrumento de nueve
+ * tomas obliga a decidir, no cabe por inercia.
  */
 const TOPE_MB = 115;
 
