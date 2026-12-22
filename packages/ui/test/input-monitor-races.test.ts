@@ -204,3 +204,132 @@ describe('«Escucharme»: carreras del encendido', () => {
     expect(mod.inputMonitorGeneration()).not.toBe(generation);
   });
 });
+
+describe('«Escucharme» pone el Autotune solo (de punta a punta)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function tuned() {
+    const r = await rig();
+    const saved = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) });
+    await import('../src/monitor/auto-tune');
+    const model = await import('../src/monitor/auto-tune-model');
+    const toasts = await import('../src/state/toasts');
+    const voice = () => model.voiceAutotune(r.store.project, r.mod.monitorTrackIndex());
+    const on = async (run: () => Promise<unknown> = () => r.mod.toggleInputMonitor()) => {
+      const pending = run();
+      await r.settle();
+      r.openings.at(-1)?.ok();
+      await pending;
+      await r.settle();
+    };
+    const texts = () => toasts.useToasts.getState().toasts.map((t) => t.text);
+    return { ...r, voice, on, texts, toasts };
+  }
+
+  it('doble clic: un Autotune y UN paso de deshacer', async () => {
+    const { mod, store, on, voice } = await tuned();
+    const before = store.history.length;
+    await on(() => Promise.all([mod.toggleInputMonitor(), mod.toggleInputMonitor()]));
+    expect(voice()).toMatchObject({ chain: 'input' });
+    expect(store.history.length).toBe(before + 1);
+    const slots = store.project.mixer.flatMap((t) => [...(t.inputSlots ?? []), ...t.slots]).filter((s) => s?.kind === 'autotune');
+    expect(slots).toHaveLength(1);
+  });
+
+  it('con el permiso denegado no se crea nada', async () => {
+    const { mod, store, openings, settle, state } = await tuned();
+    const before = JSON.stringify(store.project);
+    const pending = mod.toggleInputMonitor();
+    await settle();
+    openings[0]!.fail(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }));
+    await pending;
+    expect(JSON.stringify(store.project)).toBe(before);
+    expect(store.history).toHaveLength(0);
+    expect(state().error).toMatch(/Privacidad/);
+  });
+
+  it('una entrada «Voz» sin monitor: se enciende y se afina en el MISMO paso', async () => {
+    const { core, store, on, voice, audible } = await tuned();
+    store.dispatch({ type: 'addInputRoute', route: core.createInputRoute(0, undefined, 'Voz') });
+    const before = store.history.length;
+    await on();
+    expect(audible()).toBe(true);
+    expect(voice()?.slot.enabled).toBe(true);
+    expect(store.history.length).toBe(before + 1);
+  });
+
+  it('si lo deshaces o lo quitas, volver a escucharte no lo repone; el botón sí', async () => {
+    const { mod, store, on, voice, state } = await tuned();
+    await on();
+    store.undo();
+    expect(voice()).toBeNull();
+    mod.stopListening();
+    await mod.toggleInputMonitor();
+    expect(voice()).toBeNull();
+    expect(state().tuneSkip).toBe('removed');
+    mod.addVoiceAutotune();
+    expect(voice()).not.toBeNull();
+  });
+
+  it('uno que pusiste TÚ y quitas mientras te escuchas tampoco vuelve solo', async () => {
+    const { mod, core, store, on, voice } = await tuned();
+    const slot = { id: 'mio', kind: 'autotune' as const, enabled: true, mix: 1, params: core.defaultEffectParams('autotune') };
+    store.dispatch({ type: 'setEffect', trackIndex: 1, slotIndex: 0, slot });
+    await on();
+    expect(voice()?.slot.id).toBe('mio');
+    store.dispatch({ type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: null });
+    mod.stopListening();
+    await mod.toggleInputMonitor();
+    expect(voice()).toBeNull();
+  });
+
+  it('con una toma en curso se oye, pero el proyecto no cambia', async () => {
+    const { mod, store, on, state, recorder } = await tuned();
+    await on(() => mod.startInputMonitor());
+    recorder.useRecorderStore.setState({ phase: 'recording' });
+    const before = JSON.stringify(store.project);
+    await mod.toggleInputMonitor();
+    expect(state()).toMatchObject({ monitor: true, tuneSkip: 'recording' });
+    expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('abrir otro proyecto mientras te escuchas: la voz entra afinada en el nuevo, y no por la pista del anterior', async () => {
+    const { mod, core, store, on, settle, voice, state } = await tuned();
+    await on(() => mod.listenThroughTrack(9));
+    store.replaceProject(core.createEmptyProject('Otro'));
+    await settle();
+    expect(state().trackIndex).toBe(1);
+    expect(voice()).toMatchObject({ chain: 'input', trackIndex: 1 });
+    expect(store.history).toHaveLength(1);
+  });
+
+  it('el tema cambia de tonalidad: si la seguía lo cuenta; si iba por libre ofrece igualar, y un clic basta', async () => {
+    const { store, on, voice, texts, toasts } = await tuned();
+    store.dispatch({ type: 'setProjectKey', key: { root: 0, scale: 'Menor natural', source: 'manual' } });
+    await on();
+    store.dispatch({ type: 'setProjectKey', key: { root: 5, scale: 'Menor natural', source: 'manual' } });
+    expect(voice()!.slot.params['root']).toBe(5);
+    expect(texts().some((t) => /Tu Autotune pasó a Fa menor/.test(t))).toBe(true);
+    const { trackIndex, slotIndex } = voice()!;
+    store.dispatch({ type: 'setInputEffectParam', trackIndex, slotIndex, key: 'root', value: 1 });
+    store.dispatch({ type: 'setProjectKey', key: { root: 7, scale: 'Mayor', source: 'manual' } });
+    expect(voice()!.slot.params['root']).toBe(1);
+    const warn = toasts.useToasts.getState().toasts.find((t) => t.actions.some((a) => a.label === 'Igualar'))!;
+    const before = store.history.length;
+    warn.actions[0]!.run();
+    expect(voice()!.slot.params).toMatchObject({ root: 7, scale: 1 });
+    expect(store.history.length).toBe(before + 1);
+  });
+
+  it('desenchufar el micro mientras te escuchas avisa aunque el panel esté cerrado', async () => {
+    const { on, openings, state, texts } = await tuned();
+    await on();
+    openings[0]!.track.onended!();
+    expect(state().monitor).toBe(false);
+    expect(texts().some((t) => /Dejaste de escucharte/.test(t))).toBe(true);
+  });
+});

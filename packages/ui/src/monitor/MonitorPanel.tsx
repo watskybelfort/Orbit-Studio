@@ -27,6 +27,7 @@ import {
   setInputGain,
   setOutputDevice,
   stopListening,
+  toggleInputMonitor,
   useInputGuardReason,
   useInputMonitorStore,
 } from '../state/input-monitor';
@@ -35,6 +36,9 @@ import { IconHeadphones } from '../icons';
 import { FloatingPanel } from '../widgets/FloatingPanel';
 import { addAutotuneCommand, chainSummary, latencyText, statusLine, trackLabel } from './monitor-model';
 import { closeMonitorPanel, useMonitorPanel } from './monitor-panel';
+// Registra quien pone el Autotune al encender «Escucharme» (este módulo lo
+// carga la app al arrancar, esté el panel abierto o no).
+import './auto-tune';
 import '../settings/settings.css';
 import './monitor.css';
 
@@ -95,7 +99,9 @@ function MonitorPanel() {
   const db = peak > 0 ? 20 * Math.log10(peak) : -Infinity;
   const toggle = () => {
     if (monitor) stopListening();
-    else void listenThroughTrack(track);
+    // Sin pista pedida: la voz entra por la suya, o por una libre si la del
+    // interruptor es la del bombo (ver `hearWithAutotune`).
+    else void toggleInputMonitor();
   };
 
   return (

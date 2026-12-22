@@ -7,7 +7,7 @@
 import { armedInputRoutes, newId, tr } from '@orbit/core';
 import { guessGenre } from '@orbit/claude-bridge';
 import { store } from './app';
-import { currentInputRoutes, patchInputRoute, toggleInputMonitor, useInputMonitorStore } from './input-monitor';
+import { currentInputRoutes, listenThroughTrack, patchInputRoute, toggleInputMonitor, useInputMonitorStore } from './input-monitor';
 import {
   presetForGenre,
   recordAutotuneLabel,
@@ -79,10 +79,15 @@ export function toggleRecordAutotune(): void {
 /**
  * La salida del aviso «no te vas a oír»: enciende lo que falte para oírse por
  * la pista de la voz —el interruptor general del monitor y, con una entrada
- * declarada, el de esa entrada—, sin apagar nada que ya estuviera puesto.
+ * declarada, el de esa entrada—, sin apagar nada que ya estuviera puesto. Con
+ * el micro cerrado va por `listenThroughTrack`, que lo abre ANTES de tocar el
+ * proyecto y lo deja todo en un paso de deshacer.
  */
 export function turnOnRecordMonitor(): void {
   const route = primaryRoute();
-  if (route?.routeId && !route.monitor) patchInputRoute(route.routeId, { monitor: true });
-  if (!useInputMonitorStore.getState().monitor) void toggleInputMonitor();
+  const quiet = route?.routeId && !route.monitor ? route : null;
+  if (useInputMonitorStore.getState().monitor) {
+    if (quiet) patchInputRoute(quiet.routeId!, { monitor: true });
+  } else if (quiet) void listenThroughTrack(quiet.mixerTrack);
+  else void toggleInputMonitor();
 }

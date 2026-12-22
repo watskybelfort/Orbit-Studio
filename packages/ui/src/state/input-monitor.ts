@@ -33,7 +33,9 @@ import { outputDeviceSupported } from '@orbit/engine';
 import { create } from 'zustand';
 import { engine, ensureAudioReady, store } from './app';
 import { abortRecordingForLostDevice, useRecorderStore } from './recorder';
+import type { AutoTuneDecision, AutoTuneSkip } from '../monitor/auto-tune-model';
 import { anyRouteHeard, listenPlan, micErrorText, primaryRoute } from '../monitor/monitor-model';
+import { toast } from './toasts';
 
 export interface InputDevice {
   id: string;
@@ -80,6 +82,8 @@ interface InputMonitorState {
   /** El runtime sabe cambiar la salida (`AudioContext.setSinkId`). */
   outputSupported: boolean;
   outputError: string | null;
+  /** Por qué no se puso el Autotune al encender (para que el panel lo explique). */
+  tuneSkip: AutoTuneSkip | null;
 }
 
 export const useInputMonitorStore = create<InputMonitorState>(() => ({
@@ -98,7 +102,42 @@ export const useInputMonitorStore = create<InputMonitorState>(() => ({
   outputId: readSavedOutput(),
   outputSupported: outputDeviceSupported(),
   outputError: null,
+  tuneSkip: null,
 }));
+
+/** Lo que se pide al Autotune de la voz (`monitor/auto-tune.ts`). */
+export interface VoiceTuneRequest {
+  route: ResolvedInputRoute | null;
+  /** Hay una toma en curso: no se cambia nada. */
+  recording: boolean;
+  /**
+   * El usuario lo PIDIÓ (el botón «Ponerme Autotune»): vale aunque la
+   * preferencia esté apagada o lo hubiera quitado antes.
+   */
+  explicit?: boolean;
+  /** La pista la eligió el usuario a mano: no se le muda la voz a otra. */
+  fixedTrack?: boolean;
+  /** Lo que va delante en el MISMO paso de deshacer (mover la entrada de pista). */
+  before?: readonly Command[];
+}
+
+/**
+ * Quien pone el Autotune al encender. Se INYECTA (lo registra
+ * `monitor/auto-tune.ts`, que carga la app con el panel) en vez de importarlo:
+ * decidir el estilo arrastra `@orbit/claude-bridge` entero, y este módulo lo
+ * cargan el motor de la app y el grabador, que no lo necesitan para nada.
+ */
+export interface VoiceTuner {
+  apply: (request: VoiceTuneRequest) => AutoTuneDecision;
+  /** Hay un Autotune en esa pista: se recuerda, para saber si luego se quita. */
+  note: (trackIndex: number) => void;
+  /** El tema cambió de tonalidad mientras te escuchas. */
+  keyChanged: (trackIndex: number) => void;
+}
+let voiceTuner: VoiceTuner | null = null;
+export function setVoiceTuner(tuner: VoiceTuner | null): void {
+  voiceTuner = tuner;
+}
 
 /** Dónde se recuerda la salida elegida (es del equipo, no del proyecto). */
 const OUTPUT_KEY = 'orbit.outputDevice';
@@ -217,9 +256,43 @@ function pushRoutes(): void {
  */
 let unsubscribeProject: (() => void) | null = null;
 
+/** El proyecto y la tonalidad que se vieron la última vez (para notar el cambio). */
+let watched: { projectId: Id; key: string } | null = null;
+
+const keySignature = (): string => JSON.stringify([store.project.key?.root, store.project.key?.scale]);
+
 function watchProject(): void {
+  watched = { projectId: store.project.id, key: keySignature() };
   if (unsubscribeProject) return;
-  unsubscribeProject = store.subscribe(() => pushRoutes());
+  unsubscribeProject = store.subscribe(() => {
+    pushRoutes();
+    followProject();
+  });
+}
+
+/**
+ * Lo que hay que atender en cada cambio del proyecto mientras el micro está
+ * abierto: que se abrió OTRO (la voz entra ya por sus pistas, no por las del
+ * anterior) y que el tema cambió de tonalidad.
+ */
+function followProject(): void {
+  const before = watched;
+  watched = { projectId: store.project.id, key: keySignature() };
+  if (before && before.projectId !== watched.projectId) {
+    // La pista del interruptor era un índice del mixer de antes.
+    useInputMonitorStore.setState({ trackIndex: 1, tuneSkip: null });
+    if (!useInputMonitorStore.getState().monitor) return;
+    // Fuera de este aviso: el store aún está repartiendo el proyecto nuevo.
+    const id = watched.projectId;
+    queueMicrotask(() => {
+      if (store.project.id === id && useInputMonitorStore.getState().monitor) hearWithAutotune();
+    });
+    return;
+  }
+  if (!useInputMonitorStore.getState().monitor) return;
+  const trackIndex = monitorTrackIndex();
+  voiceTuner?.note(trackIndex);
+  if (before && before.key !== watched.key) voiceTuner?.keyChanged(trackIndex);
 }
 
 /** Manda al kernel el estado actual. */
@@ -372,10 +445,14 @@ function handleStreamLost(cause: string): void {
   // vacía y saldría un clip mudo sin que nadie lo explique.
   const phase = useRecorderStore.getState().phase;
   const takeInProgress = phase === 'recording' || phase === 'countin';
+  const hearing = useInputMonitorStore.getState().monitor;
   stopInputMonitor();
   const reason = takeInProgress ? tr(`${cause} La toma se cortó ahí: repítela.`, `${cause} The take was cut there: record it again.`) : cause;
   useInputMonitorStore.setState({ error: reason });
   if (takeInProgress) void abortRecordingForLostDevice(reason);
+  // Con el panel cerrado, dejar de oírse a media frase parecía un fallo de la
+  // app: se dice por qué. (Con una toma en curso ya lo cuenta el grabador.)
+  else if (hearing) toast({ text: tr(`${cause} Dejaste de escucharte.`, `${cause} You are no longer monitoring.`), kind: 'warning', dedupeKey: 'mic-lost' });
 }
 
 /**
@@ -557,16 +634,62 @@ async function turnMonitorOn(trackIndex?: number): Promise<boolean> {
   if (turningOn) claims++;
   useInputMonitorStore.setState({ monitor: true });
 
-  const routes = currentInputRoutes();
-  if (asked !== undefined || !anyRouteHeard(routes)) {
-    const plan = listenPlan(routes, asked ?? monitorTrackIndex());
-    if (plan.kind === 'implicit') setInputTrack(plan.trackIndex);
-    else if (plan.kind === 'route') {
-      patchInputRoute(plan.routeId, plan.patch, tr('Escucharme por esta pista', 'Monitor through this track'));
-    }
-  }
+  hearWithAutotune({ asked, tune: turningOn });
   push();
   return true;
+}
+
+/**
+ * Deja la entrada principal sonando por su pista y, si toca, con su Autotune,
+ * todo en UN paso de deshacer. Con el micro ya abierto.
+ */
+function hearWithAutotune(opts: { asked?: number; tune?: boolean } = {}): void {
+  const { asked, tune = true } = opts;
+  const routes = currentInputRoutes();
+  let route = primaryRoute(routes);
+  let patch: { routeId: Id; patch: Partial<Omit<InputRoute, 'id'>> } | null = null;
+  if (asked !== undefined || !anyRouteHeard(routes)) {
+    const plan = listenPlan(routes, asked ?? monitorTrackIndex());
+    if (plan.kind === 'implicit') {
+      setInputTrack(plan.trackIndex);
+      route = primaryRoute(currentInputRoutes());
+    } else if (plan.kind === 'route') {
+      patch = { routeId: plan.routeId, patch: plan.patch };
+      if (route) route = { ...route, ...plan.patch };
+    }
+  }
+  if (tune && voiceTuner) {
+    try {
+      const decision = voiceTuner.apply({
+        route,
+        recording: inputGuardReason() !== null,
+        fixedTrack: asked !== undefined,
+        before: patch ? [{ type: 'patchInputRoute', ...patch }] : [],
+      });
+      useInputMonitorStore.setState({ tuneSkip: decision.skip });
+      if (decision.command) return;
+    } catch (err) {
+      // Que no se pueda poner (proyecto raro, sala de solo lectura) no puede
+      // dejar sin oírse a quien ya tiene el micro abierto.
+      console.warn('[orbit] no se pudo poner el Autotune al escucharse:', err);
+    }
+  }
+  if (patch) patchInputRoute(patch.routeId, patch.patch, tr('Escucharme por esta pista', 'Monitor through this track'));
+}
+
+/**
+ * «Ponerme Autotune»: el botón. Lo pide el usuario, así que vale aunque lo
+ * hubiera quitado antes o tenga apagado lo de ponerlo solo.
+ */
+export function addVoiceAutotune(): void {
+  if (!voiceTuner) return;
+  const decision = voiceTuner.apply({
+    route: primaryRoute(currentInputRoutes()),
+    recording: inputGuardReason() !== null,
+    explicit: true,
+  });
+  useInputMonitorStore.setState({ tuneSkip: decision.skip });
+  push();
 }
 
 /**

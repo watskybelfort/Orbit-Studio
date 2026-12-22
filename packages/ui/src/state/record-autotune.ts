@@ -22,6 +22,7 @@
  */
 
 import {
+  AUTOTUNE_SCALES,
   EFFECT_LABELS,
   INPUT_SLOTS,
   MIXER_SLOTS,
@@ -118,7 +119,7 @@ export function recordAutotuneCommand(
     kind: 'autotune',
     enabled: true,
     mix: 1,
-    params: autotuneParams(project, opts.presetId, { live: true }),
+    params: liveAutotuneParams(project, opts.presetId),
   };
   return {
     type: 'setInputEffect',
@@ -126,6 +127,20 @@ export function recordAutotuneCommand(
     slotIndex: firstFreeSlot(track.inputSlots, INPUT_SLOTS),
     slot,
   };
+}
+
+/**
+ * Las perillas del Autotune que se pone para cantar oyéndose: el preset, la
+ * tonalidad del tema y modo Directo. SIN tonalidad afina en Cromática (a la
+ * nota más cercana) y no en La menor: en un tema en otra tonalidad, forzar La
+ * menor arrastra notas buenas a notas que no son —el «suena muy raro»—, y no
+ * hay nada en la pantalla que lo delate. En cuanto el tema tiene tonalidad, el
+ * panel ofrece igualarla con un clic.
+ */
+export function liveAutotuneParams(project: Pick<Project, 'key'>, presetId: string): Record<string, number> {
+  const params = autotuneParams(project, presetId, { live: true });
+  if (!project.key) params['scale'] = AUTOTUNE_SCALES.indexOf('Cromática');
+  return params;
 }
 
 // ── Dónde va el Autotune si la voz aún no tiene insert propio ───────────────
