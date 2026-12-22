@@ -32,6 +32,7 @@ import {
   type Project,
 } from '@orbit/core';
 import { fullParams, paramCommand, paramMergeKey, paramValue, presetCommand, specFor, type SlotAddress } from './autotune-actions';
+import { activeRelative, relClass } from './note-mask';
 
 // ── Fuerza ↔ parámetros ─────────────────────────────────────────────────────
 
@@ -39,11 +40,6 @@ import { fullParams, paramCommand, paramMergeKey, paramValue, presetCommand, spe
 export const STRENGTH_KEYS = ['speed', 'amount', 'humanize', 'flex', 'vibrato'] as const;
 export type StrengthKey = (typeof STRENGTH_KEYS)[number];
 export type StrengthParams = Record<StrengthKey, number>;
-
-/** Hacia dónde va cada parámetro al subir la fuerza. */
-export const STRENGTH_DIRECTION: Readonly<Record<StrengthKey, 1 | -1>> = {
-  speed: -1, amount: 1, humanize: -1, flex: -1, vibrato: -1,
-};
 
 const presetStrength = (id: string): StrengthParams => {
   const p = findAutotunePreset(id)!.params;
@@ -319,21 +315,36 @@ export interface SungNote {
   targetMidi: number;
   /** Cuánto te separas del destino, en cents (− = por debajo). */
   cents: number;
-  state: 'in-tune' | 'low' | 'high' | 'other-note';
+  /** `between`: la nota vale, pero el motor aguanta la anterior hasta que se asiente. */
+  state: 'in-tune' | 'low' | 'high' | 'between' | 'other-note';
 }
 
 /** Hasta aquí se cuenta como «vas bien»: la mitad de lo que se nota al oído. */
 const CLOSE_CENTS = 15;
 
-/** `transpose`: el objetivo del motor ya lo lleva sumado; el desvío se mide sin él. */
-export function sungNote(point: { input: number; target: number } | null, transpose = 0): SungNote | null {
+/** ¿Este Autotune deja esa nota? (la escala, o las notas elegidas a mano). */
+export function noteAllowed(slot: Pick<EffectSlot, 'params'>, midi: number): boolean {
+  const active = activeRelative(paramValue(slot, 'noteMask'), paramValue(slot, 'scale'));
+  return active[relClass(Math.round(midi), paramValue(slot, 'root'))]!;
+}
+
+/**
+ * `transpose`: el objetivo del motor ya lo lleva sumado; el desvío se mide sin
+ * él. `allowed`: qué notas valen. Si la cantada vale y aun así sale otra, quien
+ * canta no se ha equivocado: está cruzando de una a otra.
+ */
+export function sungNote(
+  point: { input: number; target: number } | null,
+  transpose = 0,
+  allowed: (midi: number) => boolean = () => false,
+): SungNote | null {
   if (!point || !Number.isFinite(point.input)) return null;
   const sungMidi = Math.round(point.input);
   const shift = Math.round(transpose);
   const targetMidi = Number.isFinite(point.target) ? Math.round(point.target) : sungMidi + shift;
   const aim = targetMidi - shift;
   const cents = Math.round((point.input - aim) * 100);
-  const state = sungMidi !== aim ? 'other-note' : Math.abs(cents) <= CLOSE_CENTS ? 'in-tune' : cents < 0 ? 'low' : 'high';
+  const state = sungMidi !== aim ? (allowed(sungMidi) ? 'between' : 'other-note') : Math.abs(cents) <= CLOSE_CENTS ? 'in-tune' : cents < 0 ? 'low' : 'high';
   return { sungMidi, targetMidi, cents, state };
 }
 
@@ -347,7 +358,9 @@ export function sungNoteText(note: SungNote | null): string {
     case 'high':
       return tr('Un poco por encima: la baja.', 'A little high: it brings it down.');
     case 'other-note':
-      return tr('Esa nota no es del tema: va a la más cercana.', 'That note is not in the song: it goes to the nearest one.');
+      return tr('Esa nota no está en la tonalidad elegida: va a la más cercana.', 'That note is not in the chosen key: it goes to the nearest one.');
+    case 'between':
+      return tr('Vas de una nota a otra: cambia en cuanto te asientes.', 'You are moving between notes: it switches once you settle.');
   }
 }
 

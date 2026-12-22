@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AUTOTUNE_PRESETS,
+  AUTOTUNE_SCALES,
   EFFECT_PARAMS,
   ProjectStore,
   applyAutotunePreset,
@@ -24,7 +25,7 @@ import {
   SOFTER_STRENGTH,
   SONG_KEY_VALUE,
   STRENGTH_ANCHORS,
-  STRENGTH_DIRECTION,
+  noteAllowed,
   STRENGTH_KEYS,
   VOICE_TYPES,
   advancedExtras,
@@ -66,7 +67,7 @@ describe('fuerza ↔ parámetros', () => {
     for (let s = 1; s <= 100; s++) {
       const a = strengthParams(s - 1);
       const b = strengthParams(s);
-      for (const k of STRENGTH_KEYS) expect((b[k] - a[k]) * STRENGTH_DIRECTION[k], `${k} en ${s}`).toBeGreaterThanOrEqual(0);
+      for (const k of STRENGTH_KEYS) expect((b[k] - a[k]) * (k === 'amount' ? 1 : -1), `${k} en ${s}`).toBeGreaterThanOrEqual(0);
       expect(STRENGTH_KEYS.some((k) => a[k] !== b[k]), String(s)).toBe(true);
     }
   });
@@ -222,6 +223,14 @@ describe('la nota que cantas', () => {
     expect(sungNote({ input: 60.05, target: 55 }, -5)).toMatchObject({ sungMidi: 60, targetMidi: 55, cents: 5, state: 'in-tune' });
     expect(sungNote({ input: 60.2, target: Number.NaN })).toMatchObject({ targetMidi: 60 });
     expect(sungNote(null)).toBeNull();
+    // Cruzar de una nota buena a otra no es «esa nota no vale»: en Cromática valen todas.
+    const inKey = (params: Record<string, number>) => (midi: number) =>
+      noteAllowed({ params: { ...defaultEffectParams('autotune'), ...params } }, midi);
+    expect(sungNote({ input: 66.2, target: 65 }, 0, inKey({ scale: 0 }))).toMatchObject({ state: 'between' });
+    const aMinor = inKey({ root: 9, scale: AUTOTUNE_SCALES.indexOf('Menor natural') });
+    expect(sungNote({ input: 64.1, target: 65 }, 0, aMinor)).toMatchObject({ state: 'between' });
+    expect(sungNote({ input: 66.1, target: 65 }, 0, aMinor)).toMatchObject({ state: 'other-note' });
+    expect(inKey({ root: 0, scale: 0, noteMask: 1 })(61)).toBe(false);
     expect(sungNote({ input: Number.NaN, target: 60 })).toBeNull();
     expect(new Set([null, 60, 59.7, 60.3, 61].map((i) => sungNoteText(i === null ? null : sungNote({ input: i, target: 60 })))).size).toBe(5);
   });

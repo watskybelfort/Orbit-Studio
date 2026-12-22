@@ -35,6 +35,7 @@ import {
   keyOptions,
   keyStatus,
   matchKeyCommand,
+  noteAllowed,
   strengthCommand,
   strengthMergeKey,
   strengthOf,
@@ -108,7 +109,7 @@ export function SimpleTune({ addr, slot, aside }: { addr: SlotAddress; slot: Eff
         {aside}
       </div>
 
-      <SungNoteView off={!slot.enabled} transpose={paramValue(slot, 'transpose')} />
+      <SungNoteView slot={slot} />
 
       <fieldset className="ats-block">
         <legend className="ats-label">{tr('¿Cómo quieres sonar?', 'How do you want to sound?')}</legend>
@@ -260,13 +261,14 @@ export function SimpleTune({ addr, slot, aside }: { addr: SlotAddress; slot: Eff
 }
 
 /** «Cantas Fa# → va a Sol», grande, con la aguja de cuánto te separas. */
-function SungNoteView({ off, transpose }: { off: boolean; transpose: number }) {
+function SungNoteView({ slot }: { slot: EffectSlot }) {
+  const off = !slot.enabled;
   const monitor = useInputMonitorStore((s) => s.monitor);
   const at = useLiveValue(
     (now) => tunerKey(tuneHistory, now),
     () => tunerKey(tuneHistory, performance.now()),
   );
-  const note = off ? null : sungNote(at === null ? null : tuneHistory.lastVoiced(at), transpose);
+  const note = off ? null : sungNote(at === null ? null : tuneHistory.lastVoiced(at), paramValue(slot, 'transpose'), (midi) => noteAllowed(slot, midi));
   const lean = note ? Math.max(-1, Math.min(1, note.cents / 100)) : 0;
   return (
     <div className={`ats-live ${note ? `is-${note.state}` : 'is-idle'}`}>
