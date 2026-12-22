@@ -560,11 +560,18 @@ function bajoRedondo(dur: number): PorRaiz {
     const octava = 0.35 * conPulsacion(dyn, 0.35);
     const drive = 1.7 * conPulsacion(dyn, 0.5);
     const ataque = 0.008 * (1 + (1 - dyn) * 1.2);
+    // La octava desfasada hace la onda asimétrica, y el tanh convierte esa
+    // asimetría en continua: -30 dBFS medidos, que se comían margen y daban un
+    // golpe al cortar la nota. Se resta la media EXACTA del ciclo, no un paso
+    // alto, para no girar la fase del fundamental.
+    const forma = (w: number): number =>
+      Math.tanh((Math.sin(w) + octava * Math.sin(2 * w + 0.4)) * drive) / Math.tanh(drive);
+    let continua = 0;
+    for (let k = 0; k < 1024; k++) continua += forma((TAU * k) / 1024) / 1024;
     for (let i = 0; i < n; i++) {
       const t = i / sr;
       const w = TAU * f0 * t;
-      let x = Math.sin(w) + octava * Math.sin(2 * w + 0.4);
-      x = Math.tanh(x * drive) / Math.tanh(drive);
+      const x = forma(w) - continua;
       const env = envAtaque(t, ataque) * envSalida(t, dur - 0.9, 0.3);
       l[i] = x * env;
       r[i] = x * env;

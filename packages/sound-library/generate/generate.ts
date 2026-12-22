@@ -861,9 +861,12 @@ function main(): void {
     throw new Error('Cada pulsación necesita su sufijo de archivo');
   }
   const rutaManifest = path.join(PACK_DIR, 'manifest.json');
+  // Las fichas previas se copian TAL CUAL están escritas: pasarlas por
+  // `loadManifest` reordena sus claves y ensucia el diff de lo que no cambió.
+  // La validación llega igual, al releer el resultado.
   const previas: SoundEntry[] =
     modo !== '--todo' && fs.existsSync(rutaManifest)
-      ? loadManifest(fs.readFileSync(rutaManifest, 'utf8')).entries
+      ? (JSON.parse(fs.readFileSync(rutaManifest, 'utf8')) as SoundManifest).entries
       : [];
 
   // `build()` se llama para TODOS aunque solo se vaya a renderizar uno: reparte
