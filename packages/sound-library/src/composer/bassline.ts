@@ -42,7 +42,8 @@ export interface BassSpec {
   kicks: (bar: number) => number[];
 }
 
-function low(keyRoot: number, pc: number, lo: number): number {
+/** La nota `pc` (semitonos sobre la tónica) en la octava del bajo que empieza en `lo`. */
+export function low(keyRoot: number, pc: number, lo: number): number {
   return lo + mod12(keyRoot + pc - lo);
 }
 

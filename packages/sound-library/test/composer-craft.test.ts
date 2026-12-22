@@ -38,6 +38,21 @@ describe('rehacer una parte escucha al resto', () => {
     }
   });
 
+  it('el bombo rehecho sigue debajo de cada nota del 808 que ya había', () => {
+    let changed = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const plan = composeBeat({ genre: 'trap', seed });
+      const at = (ns: { start: number }[]) => ns.map((n) => Math.round(n.start * 4));
+      const fresh = recomposePart(plan, 'kick', seed + 999)!.patterns.find((p) => p.id === 'hook-8')!.notes;
+      const kicks = new Set(at(fresh));
+      expect(kicks.size, 'sin golpes repetidos').toBe(fresh.length);
+      for (const n of hook(plan, 'bass')) if (!n.slide) expect(kicks.has(Math.round(n.start * 4)), `semilla ${seed} @${n.start}`).toBe(true);
+      if (JSON.stringify([...kicks].sort()) !== JSON.stringify([...new Set(at(hook(plan, 'kick')))].sort())) changed++;
+    }
+    // Y sigue siendo otro bombo, no una copia del que había.
+    expect(changed).toBeGreaterThan(20);
+  });
+
   it('la melodía rehecha es otra, sobre la misma armonía', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const plan = composeBeat({ genre: 'reggaeton', seed });
@@ -59,7 +74,63 @@ describe('rehacer una parte escucha al resto', () => {
   });
 });
 
+describe('el bajo y los acordes no se pisan', () => {
+  const STYLES = [['trap'], ['trap', 'duro'], ['reggaeton'], ['reggaeton', 'moderno'], ['neoperreo'], ['neoperreo', 'oscuro'], ['boombap']] as const;
+  // La raíz de un acorde que se adelanta sobre una nota de paso del bajo: novena menor, y atacan juntos.
+  const rubs = (bass: { start: number; key: number }[], chords: { start: number; key: number }[]) =>
+    chords.filter((c) => bass.some((b) => Math.abs(b.start - c.start) < 0.03 && c.key > b.key && (c.key - b.key) % 12 === 1));
+
+  it.each(STYLES)('%s %s: ningún acorde ataca a una novena menor del bajo, tampoco al rehacer uno de los dos', (genre, variant?: string) => {
+    for (let seed = 101; seed <= 160; seed++) {
+      const plan = composeBeat({ genre, variant, seed });
+      const check = (bass: ReturnType<typeof partOf>, chords: ReturnType<typeof partOf>, what: string) => {
+        for (const c of chords.patterns) {
+          const b = bass.patterns.find((p) => p.id === c.id);
+          if (b) expect(rubs(b.notes, c.notes), `${what} ${seed} ${c.id}`).toEqual([]);
+        }
+      };
+      check(partOf(plan, 'bass'), partOf(plan, 'chords'), 'beat');
+      if (seed > 130) continue;
+      check(recomposePart(plan, 'bass', seed + 7)!, partOf(plan, 'chords'), 'bajo rehecho');
+      check(partOf(plan, 'bass'), recomposePart(plan, 'chords', seed + 7)!, 'acordes rehechos');
+    }
+  });
+
+  it('los acordes se siguen adelantando: el arreglo mueve el bajo, no quita la síncopa', () => {
+    let pushed = 0;
+    for (let seed = 101; seed <= 200; seed++) {
+      const plan = composeBeat({ genre: 'reggaeton', variant: 'moderno', seed });
+      if (hook(plan, 'chords').some((n) => n.start % 4 === 3.5)) pushed++;
+    }
+    expect(pushed).toBeGreaterThan(60);
+  });
+});
+
 describe('arreglo', () => {
+  it('el tema acaba en la tónica: acorde, bajo y melodía', () => {
+    for (const [genre, variant] of [['trap'], ['trap', 'duro'], ['reggaeton'], ['reggaeton', 'moderno'], ['neoperreo'], ['boombap']] as const) {
+      for (let seed = 101; seed <= 130; seed++) {
+        const plan = composeBeat({ genre, variant, seed });
+        const last = (role: ComposerRole) => {
+          const notes = partOf(plan, role).patterns.find((p) => p.id.startsWith('outro'))!.notes.filter((n) => n.start >= 12);
+          return notes.map((n) => (((n.key - plan.keyRoot) % 12) + 12) % 12);
+        };
+        const chord = new Set(last('chords'));
+        expect(chord.has(0) || (chord.has(3) && chord.has(7)), `${genre} ${seed}`).toBe(true);
+        expect(last('bass'), `${genre} ${seed}`).toEqual([0]);
+        expect(last('melody').at(-1), `${genre} ${seed}`).toBe(0);
+      }
+    }
+  });
+
+  it('la idea de la melodía dice la verdad sobre el compás 8', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const plan = composeBeat({ genre: 'reggaeton', seed });
+      const home = (hook(plan, 'melody').at(-1)!.key - plan.keyRoot) % 12 === 0;
+      expect(partOf(plan, 'melody').idea, `semilla ${seed}`).toMatch(home ? /descansa en la tónica/ : /queda abierto/);
+    }
+  });
+
   it('el hook es lo más lleno y el bajo se corta con el bombo antes de él', () => {
     for (const genre of ['trap', 'reggaeton', 'neoperreo', 'boombap'] as const) {
       for (let seed = 1; seed <= 15; seed++) {

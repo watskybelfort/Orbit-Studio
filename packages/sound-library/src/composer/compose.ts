@@ -35,10 +35,10 @@ import {
   type StepProb,
 } from './genres';
 import { fitTempo, styleHint, type StyleHint, type StyleProfile } from './profile';
-import { bassForBars } from './bassline';
+import { bassForBars, low } from './bassline';
 import { craftOf, type GenreCraft } from './craft';
 import { drumsForSection, type DrumGroove, type DrumLaneId, type DrumSpec } from './drums';
-import { buildHarmony, chordAtBeat, degreePc, loopFits, voiceLead, type Harmony, type PlanChord } from './harmony';
+import { buildHarmony, chordAtBeat, degreePc, harmonyScale, loopFits, sectionHarmony, voiceLead, type Harmony, type PlanChord } from './harmony';
 import { describePhrase, melodyForSection, writePhrase, type Phrase, type PhraseSpec } from './melody';
 import { createRng, hashString, type Rng } from './rng';
 import { factoryInstrument, factorySound } from './factory-index';
@@ -234,6 +234,7 @@ function isFull(kind: SectionKind): boolean {
 
 export const NOTE_LABELS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 
+const mod12 = (x: number): number => ((x % 12) + 12) % 12;
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 const round3 = (x: number): number => Math.round(x * 1000) / 1000;
 
@@ -841,8 +842,11 @@ function craftScore(ctx: CraftCtx, given: Given | null): Score {
     const next = ctx.sections[ctx.sections.indexOf(s) + 1];
     return drumsForSection(drums, lane, s.kind, s.bars, rng.fork(`${lane}-${pid}`), next !== undefined && isFull(next.kind));
   };
+  /** Las notas ya escritas de una parte que se queda (al rehacer otra). */
+  const kept = (role: ComposerRole, pid: string): PlanNote[] | undefined =>
+    given?.redo === role ? undefined : given?.parts.find((p) => p.role === role)?.patterns.find((p) => p.id === pid)?.notes;
   // El bombo que de verdad suena: el del plan si ya estaba escrito.
-  const kickPart = given?.parts.find((p) => p.role === 'kick');
+  const kickPart = given?.redo === 'kick' ? undefined : given?.parts.find((p) => p.role === 'kick');
   const kicksOf = (s: Section, pid: string): ((bar: number) => number[]) => {
     const notes = kickPart ? (kickPart.patterns.find((p) => p.id === pid)?.notes ?? []) : lanePattern('kick', s, pid);
     return (bar) => {
@@ -858,7 +862,26 @@ function craftScore(ctx: CraftCtx, given: Given | null): Score {
   // Sin sonidos de melodía (trap sin melodía) no hay frase que escribir.
   const phrase: Phrase | null = preset.sounds.melody.length > 0 ? writePhrase(spec, rng.fork('frase')) : null;
 
-  const bass = (s: Section, pid: string): PlanNote[] => {
+  /**
+   * Rehacer el bombo oye al bajo: donde una nota del bajo caía con el bombo
+   * viejo tiene que seguir habiendo bombo. Los golpes nuevos entran donde no se
+   * amontonan con esos.
+   */
+  const kickUnderBass = (notes: PlanNote[], pid: string): PlanNote[] => {
+    const old = (role: ComposerRole) => given?.parts.find((p) => p.role === role)?.patterns.find((p) => p.id === pid)?.notes ?? [];
+    const step = (n: PlanNote) => Math.round(n.start / STEP);
+    const oldKicks = new Set(old('kick').map(step));
+    const anchors = new Set(old('bass').filter((n) => !n.slide).map(step).filter((i) => oldKicks.has(i)));
+    if (anchors.size === 0) return notes;
+    const free = notes.filter((n) => anchors.has(step(n)) || step(n) % 16 === 0 || ![-1, 1].some((d) => anchors.has(step(n) + d)));
+    const have = new Set(free.map(step));
+    const missing = [...anchors].filter((i) => !have.has(i)).map((i) => ({ start: i * STEP, duration: round3(STEP * 1.6), key: preset.drums.keys.kick, velocity: 0.82 }));
+    return [...free, ...missing];
+  };
+
+  const harmonyOf = (s: Section): Harmony => sectionHarmony(harmony, scale, s.kind, s.bars);
+
+  const writeBass = (s: Section, pid: string): PlanNote[] => {
     // La intro de un género con `inIntro` lleva el bajo (entero, o su fracción final si es un número).
     const { inIntro } = preset.bass;
     const intro = s.kind === 'intro' ? (inIntro === true ? 1 : typeof inIntro === 'number' ? clamp(inIntro, 0, 1) : 0) : null;
@@ -867,7 +890,13 @@ function craftScore(ctx: CraftCtx, given: Given | null): Score {
     const active = level < 1 ? Math.max(1, Math.round(s.bars * level)) : s.bars;
     // En la intro el bajo ocupa los ÚLTIMOS compases: entra y empuja al hook.
     const first = intro !== null ? s.bars - active : 0;
-    const notes = bassForBars({ preset, craft, harmony, scale, keyRoot, line: rng.fork('linea-bajo'), complexity, kicks: kicksOf(s, pid) }, first, active);
+    const notes = bassForBars({ preset, craft, harmony: harmonyOf(s), scale: harmonyScale(scale), keyRoot, line: rng.fork('linea-bajo'), complexity, kicks: kicksOf(s, pid) }, first, active);
+    // La última palabra del tema: la tónica, sola.
+    if (s.kind === 'outro' && active < s.bars) {
+      const len = preset.bass.style === '808' ? 3.5 : preset.bass.style === 'walk' ? 2 : (preset.bass.maxLen ?? 0.75);
+      const at = chordAtBeat(harmonyOf(s), (s.bars - 1) * BEATS_PER_BAR);
+      notes.push({ start: (s.bars - 1) * BEATS_PER_BAR, duration: len, key: low(keyRoot, at.tones[0]!, preset.bass.lowKey ?? 27), velocity: 0.85 });
+    }
     return s.kind === 'verse' ? cutBeforeHook(notes, s.bars) : notes;
   };
 
@@ -876,32 +905,79 @@ function craftScore(ctx: CraftCtx, given: Given | null): Score {
   const main: [string, string] = [comping.pick(craft.comps)[0], comping.pick(craft.comps)[1]];
   const verses = [...craft.verseComps];
   const firstVerse = comping.int(0, verses.length - 1);
-  const voicings = voicedLoop(harmony, keyRoot, preset.chords.center ?? 60);
-  const chords = (s: Section, at: number, pid: string): PlanNote[] => {
-    if (densityOf(s.kind).melody <= 0) return [];
+  /** El acompañamiento de la sección, un compás de 16 pasos por compás. */
+  const cellsOf = (s: Section, at: number): string[][] => {
     const verseIndex = s.kind === 'verse' ? ctx.sections.filter((x) => x.kind === 'verse' && x.startBar < at).length : 0;
     const comp =
       s.kind === 'verse' ? verses[(firstVerse + verseIndex) % verses.length]!
         : s.kind === 'intro' || s.kind === 'outro' ? verses[firstVerse]!
           : s.kind === 'break' ? (['X---------------', 'X-------X-------'] as [string, string])
             : main;
-    return compChords(harmony, voicings, comp, s, rng.fork(`acordes-${pid}`));
+    return compCells(harmonyOf(s), comp, s);
+  };
+
+  /**
+   * El bajo y los acordes de una sección, ya de acuerdo. Un acorde adelantado
+   * (`P`) entra con el bajo todavía en el compás viejo, y si el bajo ataca ahí
+   * con una nota de paso, la raíz nueva queda a una novena menor: suena a
+   * error. El bajo se adelanta con el acorde; si no puede (su nota ya venía
+   * sonando, o está escrita y no se toca), el que no se adelanta es el acorde.
+   */
+  const together = (s: Section, at: number, pid: string): { bass: PlanNote[]; cells: string[][] } => {
+    const h = harmonyOf(s);
+    const cells = cellsOf(s, at);
+    const fixedBass = kept('bass', pid);
+    const bass = fixedBass ?? writeBass(s, pid);
+    const fixedChords = kept('chords', pid);
+    const lo = preset.bass.lowKey ?? 27;
+    const rub = (bassKey: number, pcs: readonly number[]) => pcs.some((pc) => mod12(pc - bassKey) === 1);
+    const pcsOf = (c: PlanChord) => c.tones.map((t) => t + keyRoot);
+    // Rehacer el bajo: los acordes que mandan son los que ya hay.
+    if (fixedChords && !fixedBass) {
+      for (const n of bass) {
+        const struck = fixedChords.filter((c) => Math.abs(c.start - n.start) < 0.03).map((c) => c.key);
+        if (n.slide || !rub(n.key, struck)) continue;
+        const roots = [chordAtBeat(h, (Math.floor(n.start / 4) + 1) * 4), chordAtBeat(h, n.start)].map((c) => low(keyRoot, c.tones[0]!, lo));
+        n.key = roots.find((k) => !rub(k, struck)) ?? n.key;
+      }
+      return { bass, cells };
+    }
+    cells.forEach((cell, b) => cell.forEach((c, i) => {
+      if (c === '.' || c === '-') return;
+      const t = b * BEATS_PER_BAR + i * STEP;
+      const now = chordAtBeat(h, t);
+      const chord = c === 'P' ? chordAtBeat(h, (b + 1) * BEATS_PER_BAR) : now;
+      const hit = bass.find((n) => Math.abs(n.start - t) < 0.03);
+      if (hit && !fixedBass && !hit.slide && rub(hit.key, pcsOf(chord))) hit.key = low(keyRoot, chord.tones[0]!, lo);
+      const sounding = hit ?? bass.find((n) => n.start < t && n.start + n.duration > t + 0.06);
+      if (c === 'P' && sounding && rub(sounding.key, pcsOf(chord))) cell[i] = 'X';
+      // Con un bajo que no se toca, el acorde que rozaría su nota de paso se queda sonando desde antes.
+      if (fixedBass && cell[i] !== 'P' && hit && rub(hit.key, pcsOf(now))) cell[i] = '-';
+    }));
+    return { bass, cells };
+  };
+
+  const chords = (s: Section, at: number, pid: string): PlanNote[] => {
+    if (densityOf(s.kind).melody <= 0) return [];
+    const h = harmonyOf(s);
+    return compChords(h, voicedLoop(h, keyRoot, preset.chords.center ?? 60), together(s, at, pid).cells, s, rng.fork(`acordes-${pid}`));
   };
 
   const melody = (s: Section, pid: string): PlanNote[] => {
     if (!phrase) return [];
-    const notes = melodyForSection(phrase, spec, s.kind, s.bars, rng.fork(`melodia-${pid}`))
+    const notes = melodyForSection(phrase, { ...spec, harmony: harmonyOf(s) }, s.kind, s.bars, rng.fork(`melodia-${pid}`))
       .map((n) => ({ start: round3(n.at * STEP), duration: round3(n.len * STEP), key: n.key, velocity: round3(n.velocity) }));
     return pid.endsWith('-final') ? withOctaveBelow(notes) : notes;
   };
 
   return {
-    ...(phrase ? { idea: describePhrase(phrase, craft.melody.kind) } : null),
+    ...(phrase ? { idea: describePhrase(phrase, craft.melody.kind, keyRoot) } : null),
     write: (role, s, at, pid) => {
-      if (role === 'bass') return bass(s, pid);
+      if (role === 'bass') return preset.sounds.chords.length > 0 ? together(s, at, pid).bass : writeBass(s, pid);
       if (role === 'chords') return chords(s, at, pid);
       if (role === 'melody') return melody(s, pid);
-      const notes = lanePattern(role, s, pid);
+      const lane = lanePattern(role, s, pid);
+      const notes = role === 'kick' && given?.redo === 'kick' && isFull(s.kind) ? kickUnderBass(lane, pid) : lane;
       const feel = preset.drums.feelMs?.[role];
       if (feel) applyFeel(notes, feel, ctx.bpm, ctx.swing);
       return notes.sort((a, b) => a.start - b.start || a.key - b.key);
@@ -931,11 +1007,11 @@ function voicedLoop(harmony: Harmony, keyRoot: number, center: number): Map<Plan
   return out;
 }
 
-/** Toca los acordes con un acompañamiento de `craft.ts` (ver ahí la notación). */
-function compChords(harmony: Harmony, voicings: Map<PlanChord, number[]>, comp: readonly [string, string], s: Section, rng: Rng): PlanNote[] {
-  const notes: PlanNote[] = [];
-  const soft = s.kind === 'intro' || s.kind === 'break' || s.kind === 'outro' ? 0.82 : s.kind === 'verse' ? 0.92 : 1;
-  for (let b = 0; b < s.bars; b++) {
+/** Los compases de un acompañamiento de `craft.ts` (ver ahí la notación) a lo largo de una sección. */
+function compCells(harmony: Harmony, comp: readonly [string, string], s: Section): string[][] {
+  return Array.from({ length: s.bars }, (_, b) => {
+    // El Final termina con el acorde sonando.
+    if (s.kind === 'outro' && b === s.bars - 1) return [...'X---------------'];
     let cell = [...(b % 4 === 3 ? comp[1] : comp[0])];
     // Donde el acorde cambia a mitad de compás hay que tocarlo, aunque el patrón lo mantuviera.
     if (chordAtBeat(harmony, b * 4 + 2) !== chordAtBeat(harmony, b * 4) && (cell[8] === '-' || cell[8] === '.')) {
@@ -944,6 +1020,15 @@ function compChords(harmony: Harmony, voicings: Map<PlanChord, number[]>, comp: 
     }
     // La última nota de la sección no se adelanta a un acorde que ya no es suyo.
     if (b === s.bars - 1) cell = cell.map((c) => (c === 'P' ? 'X' : c));
+    return cell;
+  });
+}
+
+/** Toca los compases de `compCells` con las voces ya conducidas. */
+function compChords(harmony: Harmony, voicings: Map<PlanChord, number[]>, cells: readonly string[][], s: Section, rng: Rng): PlanNote[] {
+  const notes: PlanNote[] = [];
+  const soft = s.kind === 'intro' || s.kind === 'break' || s.kind === 'outro' ? 0.82 : s.kind === 'verse' ? 0.92 : 1;
+  for (const [b, cell] of cells.entries()) {
     cell.forEach((c, i) => {
       if (c === '.' || c === '-') return;
       let len = 1;
@@ -1067,7 +1152,7 @@ function sectionsFor(shape: number | 'loop', loopBars: number): Section[] {
 }
 
 /** Lo que ya está escrito cuando solo se rehace una parte: el resto del beat manda. */
-type Given = Pick<BeatPlan, 'harmony' | 'parts'>;
+type Given = Pick<BeatPlan, 'harmony' | 'parts'> & { redo: ComposerRole };
 
 /** Cuánto pesa cada escala y cada bucle según el carácter pedido. */
 const MOOD_SCALES: Record<ComposerMood, Partial<Record<string, number>>> = {
@@ -1226,7 +1311,7 @@ function compose(input: ComposeOptions, given: Given | null): BeatPlan {
  * Vuelve a componer UNA parte dejando el resto igual: misma tonalidad, tempo,
  * armonía y forma; otra semilla para esa parte. La parte nueva escucha a las
  * que se quedan: un bajo rehecho cae con el bombo que ya hay, no con el que
- * habría salido con su semilla. Es el «no me gusta la
+ * habría salido con su semilla, y un bombo rehecho sigue debajo del bajo. Es el «no me gusta la
  * melodía, dame otra» del MCP y del panel.
  */
 export function recomposePart(
@@ -1249,7 +1334,7 @@ export function recomposePart(
     ...(plan.mood ? { mood: plan.mood } : null),
     ...extra,
   };
-  const beat = compose(options, plan);
+  const beat = compose(options, { harmony: plan.harmony, parts: plan.parts, redo: role });
   return beat.parts[0] ?? null;
 }
 

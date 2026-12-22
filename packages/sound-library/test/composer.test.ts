@@ -12,6 +12,7 @@ import {
   kickTune,
   factorySound,
   fitTempo,
+  harmonyScale,
   genreDrumLanes,
   guessGenre,
   parseProfile,
@@ -19,11 +20,15 @@ import {
   planHarmony,
   resolvePreset,
   scaleUnder,
+  sectionHarmony,
   styleHint,
   type BeatPlan,
   type TrackFeatures,
 } from '../src';
 
+// La armonía que rige en un patrón: el Final acaba en la tónica aunque el bucle no.
+const harmonyIn = (plan: BeatPlan, pat: { id: string; bars: number }) =>
+  plan.harmony ? sectionHarmony(planHarmony(plan), SCALES[plan.scaleName]!, pat.id.split('-')[0]!, pat.bars) : planHarmony(plan);
 const part = (plan: BeatPlan, role: string) => plan.parts.find((p) => p.role === role);
 // El pico del tema: el drop en las formas de club, el hook en las de rap.
 const dropPattern = (plan: BeatPlan, role: string) =>
@@ -100,14 +105,15 @@ describe('composeBeat', () => {
   it.each(COMPOSER_GENRES)('%s: bajo, acordes y melodía no se salen de la escala que rige en cada acorde', (genre) => {
     for (let seed = 1; seed <= 30; seed++) {
       const plan = composeBeat({ genre, seed });
-      const scale = SCALES[plan.scaleName]!;
-      const h = planHarmony(plan);
       for (const role of ['bass', 'chords', 'melody']) {
+        // La melodía de blues vive en su escala de seis notas; sus acordes y su bajo, en la menor de siete.
+        const scale = role === 'melody' ? SCALES[plan.scaleName]! : harmonyScale(SCALES[plan.scaleName]!);
         for (const pat of part(plan, role)!.patterns) {
+          const h = harmonyIn(plan, pat);
           const notes = [...pat.notes].sort((a, b) => a.start - b.start);
           notes.forEach((n, i) => {
-            // El acorde del compás siguiente también vale para los acordes que se adelantan.
-            const here = [n.start, ...(role === 'chords' ? [n.start + 0.75] : [])].map((t) => scaleUnder(scale, chordAtBeat(h, t)));
+            // El acorde del compás siguiente también vale para los acordes que se adelantan y para el bajo que va con ellos.
+            const here = [n.start, ...(role !== 'melody' ? [n.start + 0.75] : [])].map((t) => scaleUnder(scale, chordAtBeat(h, t)));
             if (here.some((s) => inScale(n.key, plan.keyRoot, s))) return;
             // La única nota ajena: el cromatismo del bajo tocado, y solo si resuelve por semitono en la siguiente.
             expect(genre === 'boombap' && role === 'bass', `${seed} ${role} ${pat.id} @${n.start} ${n.key}`).toBe(true);
@@ -470,9 +476,9 @@ describe('reglas de la investigación de género', () => {
     for (const g of ['trap', 'reggaeton', 'neoperreo', 'boombap'] as const) {
       for (const seed of [1, 2, 3, 4]) {
         const plan = composeBeat({ genre: g, seed });
-        const h = planHarmony(plan);
         const mel = part(plan, 'melody')!;
         for (const pt of mel.patterns) {
+          const h = harmonyIn(plan, pt);
           for (const n of pt.notes) {
             const tones = chordAtBeat(h, n.start).tones.slice(0, 3).map((t) => (plan.keyRoot + t) % 12);
             expect(tones.some((pc) => (((n.key - pc) % 12) + 12) % 12 === 1), `${g} ${seed} ${pt.id} ${n.key}`).toBe(false);

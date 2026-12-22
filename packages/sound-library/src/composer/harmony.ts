@@ -52,6 +52,20 @@ export function chordAtBeat(h: Harmony, beat: number): PlanChord {
   return found;
 }
 
+/**
+ * La armonía de una sección. El Final cambia su último compás por la tónica:
+ * el bucle está escrito para no parar nunca (casi siempre acaba en un acorde
+ * que pide otra vuelta) y un tema no puede despedirse a medio camino.
+ */
+export function sectionHarmony(h: Harmony, melodyScale: readonly number[], kind: string, bars: number): Harmony {
+  if (kind !== 'outro') return h;
+  const home = h.chords.find((c) => c.degree === 0 && !c.color)?.tones ?? spell(harmonyScale(melodyScale), 0, undefined, false, false);
+  const chords: PlanChord[] = [];
+  for (let b = 0; b < bars - 1; b++) for (const c of h.chords) if (c.bar === b % h.bars) chords.push({ ...c, bar: b });
+  chords.push({ bar: bars - 1, beat: 0, degree: 0, tones: home });
+  return { bars, chords };
+}
+
 /** La escala que rige mientras suena un acorde prestado: su nota ajena sustituye a la de la escala. */
 export function scaleUnder(scale: readonly number[], chord: PlanChord): number[] {
   if (chord.color === 'mayor') {
@@ -65,6 +79,21 @@ export function scaleUnder(scale: readonly number[], chord: PlanChord): number[]
 /** ¿Es una tríada estable (quinta justa)? Las aumentadas y disminuidas de una escala menor suenan a error en estos géneros. */
 function isStable(tones: readonly number[]): boolean {
   return mod12(tones[2]! - tones[0]!) === 7;
+}
+
+const MINOR_SCALE = [0, 2, 3, 5, 7, 8, 10];
+const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+
+/**
+ * La escala de la que salen los acordes. Una pentatónica o la de blues son
+ * escalas de melodía: apilar terceras sobre sus cinco o seis notas da grupos
+ * que no son acordes, y su «cuarto grado» es la b5 (el bucle se iba a un
+ * tritono). Los acordes —y el bajo que los toca— salen del modo de siete
+ * notas al que pertenecen; la melodía sigue en la suya.
+ */
+export function harmonyScale(scale: readonly number[]): readonly number[] {
+  if (scale.length === 7) return scale;
+  return scale.includes(4) && !scale.includes(3) ? MAJOR_SCALE : MINOR_SCALE;
 }
 
 export interface HarmonyTaste {
@@ -81,10 +110,6 @@ function spell(scale: readonly number[], degree: number, color: ChordColor | und
   const root = degreePc(scale, degree);
   const third = color === 'mayor' ? root + 4 : degreePc(scale, degree + 2);
   const tones = [root, third, degreePc(scale, degree + 4)];
-  if (scale.length !== 7) {
-    if (seventh) tones.push(degreePc(scale, degree + 6));
-    return tones;
-  }
   const sev = degreePc(scale, degree + 6);
   // La 7.ª mayor sobre un acorde menor es de película de espías, no de estos géneros.
   if (seventh && (sev - root === 10 || third - root === 4)) tones.push(sev);
@@ -95,8 +120,8 @@ function spell(scale: readonly number[], degree: number, color: ChordColor | und
 }
 
 /** ¿Se puede tocar este bucle en esta escala sin tríadas rotas (contando los préstamos)? */
-export function loopFits(scale: readonly number[], degrees: readonly number[]): boolean {
-  if (scale.length !== 7) return true;
+export function loopFits(melodyScale: readonly number[], degrees: readonly number[]): boolean {
+  const scale = harmonyScale(melodyScale);
   // El napolitano es un color de paso: si ocupa más de un compás de cada cuatro,
   // el tema ya no está en esta escala (está en frigio) y sus notas la contradicen.
   if (degrees.filter((d) => neapolitan(scale, d)).length > degrees.length / 4) return false;
@@ -111,7 +136,8 @@ function neapolitan(scale: readonly number[], degree: number): boolean {
  * Viste una progresión de grados. Con `explicit` (la pidió el usuario) se toca
  * tal cual, sin préstamos ni giros: solo las extensiones del género.
  */
-export function buildHarmony(scale: readonly number[], degrees: readonly number[], taste: HarmonyTaste, rng: Rng, explicit: boolean): Harmony {
+export function buildHarmony(melodyScale: readonly number[], degrees: readonly number[], taste: HarmonyTaste, rng: Rng, explicit: boolean): Harmony {
+  const scale = harmonyScale(melodyScale);
   const seventh = rng.chance(taste.sevenths);
   const ninth = rng.chance(taste.ninths);
   const borrow = rng.chance(taste.dominant);

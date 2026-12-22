@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { SCALES } from '@orbit/core';
-import { buildHarmony, chordAtBeat, loopFits, scaleUnder, voiceLead, type HarmonyTaste } from '../src/composer/harmony';
+import { buildHarmony, chordAtBeat, harmonyScale, loopFits, scaleUnder, sectionHarmony, voiceLead, type HarmonyTaste } from '../src/composer/harmony';
 import { createRng } from '../src/composer/rng';
 
 const MINOR = SCALES['Menor natural']!;
@@ -41,6 +41,25 @@ describe('armonía', () => {
   it('un bucle con una tríada rota no cabe en la escala', () => {
     expect(loopFits(MINOR, [0, 5, 3, 4])).toBe(true);
     expect(loopFits(SCALES['Menor armónica']!, [0, 5, 2, 6])).toBe(false);
+  });
+
+  it('en blues y pentatónicas los acordes salen del modo de siete notas: el iv es el iv, no la b5', () => {
+    const blues = SCALES['Blues']!;
+    const h = buildHarmony(blues, [3, 3, 0, 0], PLAIN, createRng(1), false);
+    expect(h.chords.map((c) => c.tones)).toEqual([[5, 8, 12], [5, 8, 12], [0, 3, 7], [0, 3, 7]]);
+    // Un bucle que en menor sonaría roto tampoco cabe en blues: antes se daba por bueno sin mirarlo.
+    expect(loopFits(blues, [0, 1, 0, 1])).toBe(loopFits(MINOR, [0, 1, 0, 1]));
+    expect(harmonyScale(SCALES['Pent. mayor']!)).toEqual(SCALES['Mayor']!);
+    for (const s of ['Dórico', 'Frigio', 'Menor armónica']) expect(harmonyScale(SCALES[s]!)).toBe(SCALES[s]);
+  });
+
+  it('el Final acaba en la tónica aunque el bucle pida otra vuelta; las demás secciones no se tocan', () => {
+    const h = buildHarmony(MINOR, [5, 6, 0, 4], PLAIN, createRng(1), false);
+    expect(sectionHarmony(h, MINOR, 'hook', 8)).toBe(h);
+    const end = sectionHarmony(h, MINOR, 'outro', 4);
+    expect(end.chords.map((c) => c.degree)).toEqual([5, 6, 0, 0]);
+    // También si el bucle no pasa nunca por la tónica.
+    expect(sectionHarmony(buildHarmony(MINOR, [5, 6], PLAIN, createRng(1), false), MINOR, 'outro', 4).chords.at(-1)).toMatchObject({ bar: 3, degree: 0, tones: [0, 3, 7] });
   });
 
   it('las voces se mueven poco de un acorde al siguiente', () => {

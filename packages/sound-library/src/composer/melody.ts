@@ -535,7 +535,7 @@ const CONTOUR_TEXT: Record<Contour, () => string> = {
 };
 
 /** La idea de la melodía en una frase para quien no lee partituras. */
-export function describePhrase(p: Phrase, kind: MelodyCraft['kind']): string {
+export function describePhrase(p: Phrase, kind: MelodyCraft['kind'], keyRoot: number): string {
   const hits = p.notes.filter((n) => n.at < BAR).length;
   const top = p.notes.reduce((a, b) => (b.key > a.key ? b : a));
   const bar = Math.floor(top.at / BAR) + 1;
@@ -545,9 +545,12 @@ export function describePhrase(p: Phrase, kind: MelodyCraft['kind']): string {
       : kind === 'obstinato'
         ? tr(`Riff fijo de ${hits} golpes`, `Fixed ${hits}-hit riff`)
         : tr(`Motivo de ${hits} golpes que ${CONTOUR_TEXT[p.contour]()}`, `${hits}-hit motif that ${CONTOUR_TEXT[p.contour]()}`);
+  // El bucle suele acabar en un acorde que pide otra vuelta: decir que «cierra» ahí era mentira.
+  const home = mod12((p.notes[p.notes.length - 1]?.key ?? keyRoot) - keyRoot) === 0;
+  const end = home ? tr('descansa en la tónica en el 8', 'rests on the tonic in bar 8') : tr('queda abierto en el 8 para volver a empezar', 'stays open in bar 8 to loop again');
   return tr(
-    `${what}: responde en el compás 3, llega a lo más alto en el ${bar} y cierra en el 8.`,
-    `${what}: answers in bar 3, peaks in bar ${bar} and resolves in bar 8.`,
+    `${what}: responde en el compás 3, llega a lo más alto en el ${bar} y ${end}.`,
+    `${what}: answers in bar 3, peaks in bar ${bar} and ${end}.`,
   );
 }
 
@@ -631,9 +634,17 @@ export function melodyForSection(p: Phrase, spec: PhraseSpec, kind: string, bars
       }
       break;
     }
-    case 'outro':
-      out.push(...quote(p, spec, 3 * UNIT, 4 * UNIT, 0, { gain: 0.75 }));
+    case 'outro': {
+      // Se despide: la cabeza una vez más y el cierre en los dos últimos compases, en la tónica.
+      if (bars >= 4) out.push(...quote(p, spec, 0, BAR, 0, { gain: 0.7 }));
+      out.push(...quote(p, spec, 3 * UNIT, 4 * UNIT, Math.max(0, total - UNIT), { gain: 0.75 }));
+      const last = out[out.length - 1];
+      if (last) {
+        last.key = nearestEnd(spec, chordAtBeat(spec.harmony, last.at / 4), last.key, lo - 5, spec.range[1]);
+        last.len = Math.min(12, total - last.at);
+      }
       break;
+    }
   }
   return out.filter((n) => n.at < total - 0.01).map((n) => ({ ...n, len: Math.max(0.5, Math.min(n.len, total - n.at)) }));
 }
