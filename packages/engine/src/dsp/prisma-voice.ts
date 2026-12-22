@@ -289,6 +289,13 @@ const SUM_R = new Float64Array(CHUNK);
 const L_ENV = new Float64Array(CHUNK);
 const L_DT = new Float64Array(CHUNK);
 const L_WAVE = new Float64Array(CHUNK);
+/**
+ * ¿`L_DT` y `L_WAVE` valen lo mismo en todas las muestras del trozo? Lo pone
+ * `layersPass` antes de llamar a los osciladores de la capa: sin LFO ni
+ * envolvente sobre el tono o la onda (lo normal en un pad o un 808 sostenido)
+ * el oscilador no tiene que recalcular nada por muestra.
+ */
+let layerFlat = false;
 /** Suma de los unísonos de la capa en curso (antes `l`/`r`). */
 const U_L = new Float64Array(CHUNK);
 const U_R = new Float64Array(CHUNK);
@@ -351,6 +358,10 @@ class WtOsc implements PrismaOsc {
    * buscar la tabla en `TABLES` por llamada.
    */
   block(n: number, unit: LiveUnit): void {
+    if (layerFlat) {
+      this.flatBlock(n, unit);
+      return;
+    }
     const ratio = unit.ratio;
     const gainL = unit.gainL;
     const gainR = unit.gainR;
@@ -379,7 +390,9 @@ class WtOsc implements PrismaOsc {
       const wave = L_WAVE[j]!;
       const t = phase;
       phase += dt;
-      phase -= Math.floor(phase);
+      // = `phase -= Math.floor(phase)`: entre 1 y 2 el suelo es 1. El salto se
+      // predice casi siempre; el `floor` alargaba la cadena en cada muestra.
+      if (phase >= 1) phase -= phase < 2 ? 1 : Math.floor(phase);
       if (dt !== lastDt) {
         lastDt = dt;
         curLo = -1;
@@ -438,6 +451,89 @@ class WtOsc implements PrismaOsc {
         const s2 = vc + (vd - vc) * mt;
         s = s + (s2 - s) * f;
       }
+      U_L[j]! += s * gainL;
+      U_R[j]! += s * gainR;
+    }
+    this.phase = phase;
+  }
+
+  /**
+   * `block` con el tono y la onda quietos en todo el trozo (`layerFlat`): mips,
+   * forma, tablas y fundidos salen del bucle. Las mismas operaciones por
+   * muestra y en el mismo orden, así que bit a bit lo mismo.
+   */
+  private flatBlock(n: number, unit: LiveUnit): void {
+    const gainL = unit.gainL;
+    const gainR = unit.gainR;
+    const dt = L_DT[0]! * unit.ratio;
+    let m0 = 0;
+    let m1 = 0;
+    let mt = 0;
+    const pos = mipPos(dt);
+    if (pos > 0) {
+      const c = Math.ceil(pos);
+      m0 = c < MIPS ? c : MIPS - 1;
+      m1 = c + 1 < MIPS ? c + 1 : MIPS - 1;
+      mt = pos - (c - 1);
+    }
+    const sz0 = TABLE_SIZES[m0]!;
+    const sz1 = TABLE_SIZES[m1]!;
+    const mk0 = sz0 - 1;
+    const mk1 = sz1 - 1;
+    const w = L_WAVE[0]! * (SHAPES - 1);
+    const lo0 = w | 0;
+    const last = lo0 >= SHAPES - 1;
+    const lo = last ? SHAPES - 1 : lo0;
+    const f = last ? 0 : w - lo0;
+    const ta = TABLES[lo * MIPS + m0]!;
+    const tb = TABLES[lo * MIPS + m1]!;
+    let phase = this.phase;
+    if (f === 0) {
+      for (let j = 0; j < n; j++) {
+        const t = phase;
+        phase += dt;
+        if (phase >= 1) phase -= phase < 2 ? 1 : Math.floor(phase);
+        const xa = t * sz0;
+        const xia = xa | 0;
+        const xb = t * sz1;
+        const xib = xb | 0;
+        const a0 = ta[xia & mk0]!;
+        const b0 = tb[xib & mk1]!;
+        const va = a0 + (ta[(xia + 1) & mk0]! - a0) * (xa - xia);
+        const vb = b0 + (tb[(xib + 1) & mk1]! - b0) * (xb - xib);
+        const s = va + (vb - va) * mt;
+        U_L[j]! += s * gainL;
+        U_R[j]! += s * gainR;
+      }
+      this.phase = phase;
+      return;
+    }
+    const tc = TABLES[(lo + 1) * MIPS + m0]!;
+    const td = TABLES[(lo + 1) * MIPS + m1]!;
+    for (let j = 0; j < n; j++) {
+      const t = phase;
+      phase += dt;
+      if (phase >= 1) phase -= phase < 2 ? 1 : Math.floor(phase);
+      const xa = t * sz0;
+      const xia = xa | 0;
+      const xfa = xa - xia;
+      const ia0 = xia & mk0;
+      const ia1 = (xia + 1) & mk0;
+      const xb = t * sz1;
+      const xib = xb | 0;
+      const xfb = xb - xib;
+      const ib0 = xib & mk1;
+      const ib1 = (xib + 1) & mk1;
+      const a0 = ta[ia0]!;
+      const b0 = tb[ib0]!;
+      const c0 = tc[ia0]!;
+      const d0 = td[ib0]!;
+      const va = a0 + (ta[ia1]! - a0) * xfa;
+      const vb = b0 + (tb[ib1]! - b0) * xfb;
+      const vc = c0 + (tc[ia1]! - c0) * xfa;
+      const vd = d0 + (td[ib1]! - d0) * xfb;
+      const s1 = va + (vb - va) * mt;
+      const s = s1 + (vc + (vd - vc) * mt - s1) * f;
       U_L[j]! += s * gainL;
       U_R[j]! += s * gainR;
     }
@@ -1621,32 +1717,34 @@ export class PrismaVoice extends DspVoice {
     for (let li = 0; li < layers.length; li++) {
       const layer = layers[li]!;
       const env = layer.env;
-      let alive = n;
+      // Muestras vivas de la capa: hasta donde la envolvente se apague.
+      const alive = env.fillAlive(L_ENV, n);
+      if (alive > voiceLen) voiceLen = alive;
+      if (alive === 0) continue;
       // Sin glide ni modulación de tono la frecuencia es la misma en todo el
       // trozo: la división se reutiliza mientras la entrada no cambie (mismo
       // número de entrada, mismo resultado).
-      let lastFreq = Number.NaN;
-      let dt = 0;
-      for (let j = 0; j < n; j++) {
-        const e = env.tick();
-        if (!env.active) {
-          // Tras `Done` el tick ya no cambia nada: no hace falta seguir.
-          alive = j;
-          break;
-        }
-        L_ENV[j] = e;
+      const freqRatio = layer.ratio;
+      const layerWave = layer.wave;
+      let lastFreq = C_FREQ[0]!;
+      let dt = (lastFreq * freqRatio) / sr;
+      const wave0 = C_WAVE[0]!;
+      let flat = true;
+      for (let j = 0; j < alive; j++) {
         const f = C_FREQ[j]!;
         if (f !== lastFreq) {
           lastFreq = f;
-          dt = (f * layer.ratio) / sr;
+          dt = (f * freqRatio) / sr;
+          flat = false;
         }
+        const w = C_WAVE[j]!;
+        if (w !== wave0) flat = false;
         L_DT[j] = dt;
-        L_WAVE[j] = clamp01(0.5 + C_WAVE[j]! + layer.wave);
+        L_WAVE[j] = clamp01(0.5 + w + layerWave);
         U_L[j] = 0;
         U_R[j] = 0;
       }
-      if (alive > voiceLen) voiceLen = alive;
-      if (alive === 0) continue;
+      layerFlat = flat;
 
       const units = layer.units;
       for (let u = 0; u < units.length; u++) {
@@ -1656,19 +1754,27 @@ export class PrismaVoice extends DspVoice {
 
       const level = layer.level;
       const k = layer.lpCoef;
-      for (let j = 0; j < alive; j++) {
-        let l = U_L[j]!;
-        let r = U_R[j]!;
-        if (k !== 0) {
-          layer.lpL = l * (1 - k) + layer.lpL * k;
-          layer.lpR = r * (1 - k) + layer.lpR * k;
-          l = layer.lpL;
-          r = layer.lpR;
+      if (k === 0) {
+        for (let j = 0; j < alive; j++) {
+          const amp = L_ENV[j]! * level;
+          SUM_L[j]! += U_L[j]! * amp;
+          SUM_R[j]! += U_R[j]! * amp;
         }
-        const amp = L_ENV[j]! * level;
-        SUM_L[j]! += l * amp;
-        SUM_R[j]! += r * amp;
+        continue;
       }
+      // El estado del pasa-bajos, en locales: escribirlo en el objeto y volver
+      // a leerlo en cada muestra era una ida y vuelta a memoria por canal.
+      let lpL = layer.lpL;
+      let lpR = layer.lpR;
+      for (let j = 0; j < alive; j++) {
+        lpL = U_L[j]! * (1 - k) + lpL * k;
+        lpR = U_R[j]! * (1 - k) + lpR * k;
+        const amp = L_ENV[j]! * level;
+        SUM_L[j]! += lpL * amp;
+        SUM_R[j]! += lpR * amp;
+      }
+      layer.lpL = lpL;
+      layer.lpR = lpR;
     }
     return voiceLen;
   }
@@ -1694,10 +1800,8 @@ export class PrismaVoice extends DspVoice {
       this.driveR!.process(SUM_R, len);
     }
     if (this.hasTone) {
-      this.toneLowL.processBlock(SUM_L, 0, len);
-      this.toneHighL.processBlock(SUM_L, 0, len);
-      this.toneLowR.processBlock(SUM_R, 0, len);
-      this.toneHighR.processBlock(SUM_R, 0, len);
+      this.toneLowL.processPair(this.toneLowR, SUM_L, SUM_R, 0, len);
+      this.toneHighL.processPair(this.toneHighR, SUM_L, SUM_R, 0, len);
     }
 
     const outGain = this.level * this.velGain * 0.5;
@@ -1761,8 +1865,7 @@ export class PrismaVoice extends DspVoice {
     this.lastCutoff = lastCutoff;
     this.lastSetShift = lastSetShift;
     // 0 LP · 1 HP · 2 BP · 3 notch (el SVF hace el notch bien: x - k·BP).
-    this.filtL.processSetAt(SUM_L, F_CUT, 0, len, type, this.resonance, sr);
-    this.filtR.processSetAt(SUM_R, F_CUT, 0, len, type, this.resonance, sr);
+    this.filtL.processSetAtPair(this.filtR, SUM_L, SUM_R, F_CUT, 0, len, type, this.resonance, sr);
   }
 
   /** Devuelve al pool las líneas de retardo prestadas. Idempotente. */
