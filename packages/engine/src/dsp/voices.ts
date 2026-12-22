@@ -316,8 +316,7 @@ export class SupersawVoice extends DspVoice {
           V_B[j]! += s * toR;
         }
       }
-      this.svfL.processBlock(V_A, 0, m, 0);
-      this.svfR.processBlock(V_B, 0, m, 0);
+      this.svfL.processPair(this.svfR, V_A, V_B, 0, m, 0);
       this.env.fill(V_C, 0, m);
       for (let j = 0; j < m; j++) {
         const e = V_C[j]! * this.velocity * 0.22;

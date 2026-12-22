@@ -116,6 +116,42 @@ export class ADSR {
     this.stage = stage;
     this.value = value;
   }
+
+  /**
+   * `fill` desde 0 que se para donde la envolvente se apaga y devuelve cuántas
+   * muestras siguió viva: la muestra en la que pasa a `Done` ya no cuenta,
+   * igual que `tick()` seguido de `if (!active) break`. Lo sostenido y la caída
+   * final, que son casi toda la vida de una nota, van en su propio bucle.
+   */
+  fillAlive(buf: Float64Array, n: number): number {
+    if (!this.active) return 0;
+    if (this.stage === Stage.Sustain && this.sustain > 0.0005) {
+      this.value = this.sustain;
+      buf.fill(this.sustain, 0, n);
+      return n;
+    }
+    if (this.stage === Stage.Release) {
+      const coef = this.releaseCoef;
+      let value = this.value;
+      for (let j = 0; j < n; j++) {
+        value *= coef;
+        if (value < 0.0005) {
+          this.value = 0;
+          this.stage = Stage.Done;
+          return j;
+        }
+        buf[j] = value;
+      }
+      this.value = value;
+      return n;
+    }
+    for (let j = 0; j < n; j++) {
+      const value = this.tick();
+      if (!this.active) return j;
+      buf[j] = value;
+    }
+    return n;
+  }
 }
 
 /** Envolvente de un solo decay exponencial (percusión). */

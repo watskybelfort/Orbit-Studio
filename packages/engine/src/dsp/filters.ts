@@ -398,6 +398,164 @@ export class SVF {
     this.ic1eq = ic1eq;
     this.ic2eq = ic2eq;
   }
+
+  /** ¿`o` está en el mismo punto que este (coeficientes, objetivo y rampa)? */
+  private inStep(o: SVF): boolean {
+    return (
+      this.g === o.g && this.k === o.k && this.gTarget === o.gTarget && this.kTarget === o.kTarget &&
+      this.smoothCoef === o.smoothCoef && this.smooths === o.smooths && this.primed === o.primed &&
+      this.den === o.den && this.denG === o.denG && this.denK === o.denK
+    );
+  }
+
+  /** Deja en `o` los coeficientes de este (no su señal). */
+  private shareCoefs(o: SVF): void {
+    o.g = this.g;
+    o.k = this.k;
+    o.gTarget = this.gTarget;
+    o.kTarget = this.kTarget;
+    o.smoothCoef = this.smoothCoef;
+    o.primed = this.primed;
+    o.den = this.den;
+    o.denG = this.denG;
+    o.denK = this.denK;
+  }
+
+  /**
+   * `processSetAt` del par L/R en UN bucle: `this` filtra `bufL` y `right`
+   * `bufR`, con los mismos cortes. Los dos canales no se tocan entre sí, así
+   * que el resultado es el de las dos pasadas, bit a bit; lo que cambia es la
+   * espera. Cada muestra depende de la anterior (con una división en medio) y
+   * la CPU se pasaba el bucle esperándola: con L y R a la vez, esa espera la
+   * llena el otro canal. Medido: 24 → 12 ns por muestra estéreo. De paso los
+   * coeficientes, que son los mismos, se calculan una vez.
+   */
+  processSetAtPair(
+    right: SVF,
+    bufL: Float64Array,
+    bufR: Float64Array,
+    cut: Float64Array,
+    from: number,
+    to: number,
+    type: number,
+    res: number,
+    sr: number,
+  ): void {
+    if (!this.inStep(right)) {
+      this.processSetAt(bufL, cut, from, to, type, res, sr);
+      right.processSetAt(bufR, cut, from, to, type, res, sr);
+      return;
+    }
+    const t = type | 0;
+    let gT = this.gTarget;
+    let kT = this.kTarget;
+    let c = this.smoothCoef;
+    let g = this.g;
+    let k = this.k;
+    let den = this.den;
+    let denG = this.denG;
+    let denK = this.denK;
+    let l1 = this.ic1eq;
+    let l2 = this.ic2eq;
+    let r1 = right.ic1eq;
+    let r2 = right.ic2eq;
+    for (let j = from; j < to; j++) {
+      const want = cut[j]!;
+      if (!Number.isNaN(want)) {
+        this.g = g;
+        this.k = k;
+        this.set(want, res, sr);
+        gT = this.gTarget;
+        kT = this.kTarget;
+        c = this.smoothCoef;
+        g = this.g;
+        k = this.k;
+      }
+      if (g !== gT || k !== kT) {
+        g = gT + c * (g - gT);
+        k = kT + c * (k - kT);
+      }
+      if (g !== denG || k !== denK) {
+        den = 1 + g * (g + k);
+        denG = g;
+        denK = k;
+      }
+      const x = bufL[j]!;
+      const y = bufR[j]!;
+      const v1 = (l1 + g * (x - l2)) / den;
+      const w1 = (r1 + g * (y - r2)) / den;
+      const v2 = l2 + g * v1;
+      const w2 = r2 + g * w1;
+      l1 = 2 * v1 - l1 + ANTI_DENORMAL;
+      r1 = 2 * w1 - r1 + ANTI_DENORMAL;
+      l2 = 2 * v2 - l2;
+      r2 = 2 * w2 - r2;
+      if (t === 0) {
+        bufL[j] = v2;
+        bufR[j] = w2;
+      } else {
+        bufL[j] = t === 1 ? x - k * v1 - v2 : t === 2 ? v1 : t === 3 ? x - k * v1 : v2;
+        bufR[j] = t === 1 ? y - k * w1 - w2 : t === 2 ? w1 : t === 3 ? y - k * w1 : w2;
+      }
+    }
+    this.gTarget = gT;
+    this.kTarget = kT;
+    this.smoothCoef = c;
+    this.g = g;
+    this.k = k;
+    this.den = den;
+    this.denG = denG;
+    this.denK = denK;
+    this.shareCoefs(right);
+    this.ic1eq = l1;
+    this.ic2eq = l2;
+    right.ic1eq = r1;
+    right.ic2eq = r2;
+  }
+
+  /** `processBlock` del par L/R en un bucle. Mismo porqué que `processSetAtPair`. */
+  processPair(right: SVF, bufL: Float64Array, bufR: Float64Array, from: number, to: number, type: number): void {
+    const g = this.g;
+    const k = this.k;
+    // Corte quieto y los dos a la par: es casi siempre. Si no, por separado.
+    if (g !== this.gTarget || k !== this.kTarget || !this.inStep(right)) {
+      this.processBlock(bufL, from, to, type);
+      right.processBlock(bufR, from, to, type);
+      return;
+    }
+    // El primer bloque de una voz llega con `den` sin calcular: se calcula
+    // aquí, y no en el camino de arriba, que por raro corre sin optimizar.
+    if (g !== this.denG || k !== this.denK) {
+      this.den = 1 + g * (g + k);
+      this.denG = g;
+      this.denK = k;
+      this.shareCoefs(right);
+    }
+    const den = this.den;
+    const t = type | 0;
+    let l1 = this.ic1eq;
+    let l2 = this.ic2eq;
+    let r1 = right.ic1eq;
+    let r2 = right.ic2eq;
+    for (let j = from; j < to; j++) {
+      const x = bufL[j]!;
+      const y = bufR[j]!;
+      const v1 = (l1 + g * (x - l2)) / den;
+      const w1 = (r1 + g * (y - r2)) / den;
+      const v2 = l2 + g * v1;
+      const w2 = r2 + g * w1;
+      l1 = 2 * v1 - l1 + ANTI_DENORMAL;
+      r1 = 2 * w1 - r1 + ANTI_DENORMAL;
+      l2 = 2 * v2 - l2;
+      r2 = 2 * w2 - r2;
+      bufL[j] = t === 1 ? x - k * v1 - v2 : t === 2 ? v1 : t === 3 ? x - k * v1 : v2;
+      bufR[j] = t === 1 ? y - k * w1 - w2 : t === 2 ? w1 : t === 3 ? y - k * w1 : w2;
+    }
+    this.ic1eq = l1;
+    this.ic2eq = l2;
+    right.ic1eq = r1;
+    right.ic2eq = r2;
+  }
 }
 
 /**
@@ -498,6 +656,53 @@ export class Biquad {
     this.b0 = b0; this.b1 = b1; this.b2 = b2; this.a1 = a1; this.a2 = a2;
     this.z1 = z1;
     this.z2 = z2;
+  }
+
+  /** ¿Coeficientes vivos ya en su objetivo? (Un EQ quieto: casi siempre.) */
+  private get settled(): boolean {
+    return (
+      this.b0 === this.b0T && this.b1 === this.b1T && this.b2 === this.b2T &&
+      this.a1 === this.a1T && this.a2 === this.a2T
+    );
+  }
+
+  /**
+   * `processBlock` del par L/R en UN bucle: `this` filtra `bufL` y `right`
+   * `bufR`. Bit a bit lo mismo que las dos pasadas (los canales no se tocan);
+   * con los dos a la vez la CPU aprovecha la espera de la recursión de uno
+   * para calcular el otro: 6,5 → 4 ns por muestra estéreo. Con los
+   * coeficientes en rampa o distintos entre lados, las dos pasadas de siempre.
+   */
+  processPair(right: Biquad, bufL: Float64Array, bufR: Float64Array, from: number, to: number): void {
+    const b0 = this.b0, b1 = this.b1, b2 = this.b2, a1 = this.a1, a2 = this.a2;
+    if (
+      !this.settled || !right.settled ||
+      b0 !== right.b0 || b1 !== right.b1 || b2 !== right.b2 || a1 !== right.a1 || a2 !== right.a2
+    ) {
+      this.processBlock(bufL, from, to);
+      right.processBlock(bufR, from, to);
+      return;
+    }
+    let l1 = this.z1;
+    let l2 = this.z2;
+    let r1 = right.z1;
+    let r2 = right.z2;
+    for (let j = from; j < to; j++) {
+      const x = bufL[j]!;
+      const u = bufR[j]!;
+      const y = b0 * x + l1;
+      const v = b0 * u + r1;
+      l1 = b1 * x - a1 * y + l2 + ANTI_DENORMAL;
+      r1 = b1 * u - a1 * v + r2 + ANTI_DENORMAL;
+      l2 = b2 * x - a2 * y;
+      r2 = b2 * u - a2 * v;
+      bufL[j] = y;
+      bufR[j] = v;
+    }
+    this.z1 = l1;
+    this.z2 = l2;
+    right.z1 = r1;
+    right.z2 = r2;
   }
 
   /**

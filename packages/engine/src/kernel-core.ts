@@ -5009,7 +5009,8 @@ const EQ_HIGH_HZ = 6000;
 const CLIP_BASES = new Float64Array(4);
 
 /** Trabajo de `StripEq.process` (un solo hilo de audio; se usa y se suelta en la llamada). */
-const STRIP_EQ_SCRATCH = new Float64Array(MAX_BLOCK);
+const STRIP_EQ_L = new Float64Array(MAX_BLOCK);
+const STRIP_EQ_R = new Float64Array(MAX_BLOCK);
 
 class StripEq {
   private lowL = new Biquad();
@@ -5059,17 +5060,19 @@ class StripEq {
    * igual que antes.
    */
   process(l: Float32Array, r: Float32Array, n: number): void {
-    const s = STRIP_EQ_SCRATCH;
-    for (let i = 0; i < n; i++) s[i] = l[i]!;
-    this.lowL.processBlock(s, 0, n);
-    this.midL.processBlock(s, 0, n);
-    this.highL.processBlock(s, 0, n);
-    for (let i = 0; i < n; i++) l[i] = s[i]!;
-    for (let i = 0; i < n; i++) s[i] = r[i]!;
-    this.lowR.processBlock(s, 0, n);
-    this.midR.processBlock(s, 0, n);
-    this.highR.processBlock(s, 0, n);
-    for (let i = 0; i < n; i++) r[i] = s[i]!;
+    const sl = STRIP_EQ_L;
+    const sr = STRIP_EQ_R;
+    for (let i = 0; i < n; i++) {
+      sl[i] = l[i]!;
+      sr[i] = r[i]!;
+    }
+    this.lowL.processPair(this.lowR, sl, sr, 0, n);
+    this.midL.processPair(this.midR, sl, sr, 0, n);
+    this.highL.processPair(this.highR, sl, sr, 0, n);
+    for (let i = 0; i < n; i++) {
+      l[i] = sl[i]!;
+      r[i] = sr[i]!;
+    }
   }
 }
 

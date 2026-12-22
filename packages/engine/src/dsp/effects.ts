@@ -107,11 +107,11 @@ class EqUnit implements EffectUnit {
         FX_A[j] = l[start + j]!;
         FX_B[j] = r[start + j]!;
       }
-      if (this.useHp) { this.hpL.processBlock(FX_A, 0, m); this.hpR.processBlock(FX_B, 0, m); }
-      this.lowL.processBlock(FX_A, 0, m); this.lowR.processBlock(FX_B, 0, m);
-      this.midL.processBlock(FX_A, 0, m); this.midR.processBlock(FX_B, 0, m);
-      this.highL.processBlock(FX_A, 0, m); this.highR.processBlock(FX_B, 0, m);
-      if (this.useLp) { this.lpL.processBlock(FX_A, 0, m); this.lpR.processBlock(FX_B, 0, m); }
+      if (this.useHp) { this.hpL.processPair(this.hpR, FX_A, FX_B, 0, m); }
+      this.lowL.processPair(this.lowR, FX_A, FX_B, 0, m);
+      this.midL.processPair(this.midR, FX_A, FX_B, 0, m);
+      this.highL.processPair(this.highR, FX_A, FX_B, 0, m);
+      if (this.useLp) { this.lpL.processPair(this.lpR, FX_A, FX_B, 0, m); }
       for (let j = 0; j < m; j++) {
         l[start + j] = FX_A[j]!;
         r[start + j] = FX_B[j]!;
@@ -457,8 +457,7 @@ class DelayUnit implements EffectUnit {
       const m = Math.min(FX_CHUNK, span, n - start);
       this.dl.readBlock(FX_A, 0, m, d);
       this.dr.readBlock(FX_B, 0, m, d);
-      this.fbFilterL.processBlock(FX_A, 0, m);
-      this.fbFilterR.processBlock(FX_B, 0, m);
+      this.fbFilterL.processPair(this.fbFilterR, FX_A, FX_B, 0, m);
       for (let j = 0; j < m; j++) {
         const tapL = FX_A[j]!;
         const tapR = FX_B[j]!;
@@ -770,8 +769,7 @@ class DistortionUnit implements EffectUnit {
       }
       this.shapeBlock(FX_A, m);
       this.shapeBlock(FX_B, m);
-      this.toneL.processBlock(FX_A, 0, m);
-      this.toneR.processBlock(FX_B, 0, m);
+      this.toneL.processPair(this.toneR, FX_A, FX_B, 0, m);
       for (let j = 0; j < m; j++) {
         l[start + j] = FX_A[j]! * out * 0.5;
         r[start + j] = FX_B[j]! * out * 0.5;

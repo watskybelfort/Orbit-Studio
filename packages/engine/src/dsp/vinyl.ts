@@ -124,8 +124,7 @@ export class Vinyl {
       this.surface(VN_A, 0, m, this.hissL, this.hissHpL, this.rumbleL, this.rumbleLpL, this.trigL, this.clickL, this.clickHpL, true);
       this.surface(VN_B, 0, m, this.hissR, this.hissHpR, this.rumbleR, this.rumbleLpR, this.trigR, this.clickR, this.clickHpR, false);
       // Ancho de banda de la cadena: aguja + previo no llegan arriba.
-      this.toneL.processBlock(VN_A, 0, m);
-      this.toneR.processBlock(VN_B, 0, m);
+      this.toneL.processPair(this.toneR, VN_A, VN_B, 0, m);
       for (let j = 0; j < m; j++) {
         l[start + j] = VN_A[j]!;
         r[start + j] = VN_B[j]!;
