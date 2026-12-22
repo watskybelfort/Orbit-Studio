@@ -8,8 +8,10 @@
  * los dos caminos a la vez los puntos entrarían dos veces, así que el
  * encadenado se quitó: el reparto vive en un solo sitio.
  *
- * Un solo medidor a la vez (el kernel solo vigila un slot): abrir un segundo
- * panel cambia la vigilancia al suyo, y cerrar el primero ya no la apaga.
+ * Un solo medidor a la vez (el kernel solo vigila un slot): manda el ÚLTIMO
+ * panel abierto, y al cerrarlo la vigilancia vuelve al que quedaba debajo. Con
+ * «Escucharme en vivo» y el panel del mixer abiertos a la vez, cerrar uno
+ * dejaba al otro mudo: ya no.
  */
 
 import type { MeterFrame } from '@orbit/engine';
@@ -19,36 +21,45 @@ import { TuneHistory } from './tune-history';
 /** El historial compartido (≈10 s a un punto cada 2.5 ms). */
 export const tuneHistory = new TuneHistory(4096);
 
-let token = 0;
-/** Hay un panel vigilando: solo entonces se acumulan puntos. */
-let watching = false;
+/** Los paneles abiertos que miran un Autotune, del primero al último. */
+const watchers: { slotId: string }[] = [];
+/** El slot que vigila el motor ahora (null = ninguno: no se acumulan puntos). */
+let watched: string | null = null;
+
+function follow(): void {
+  const next = watchers.at(-1)?.slotId ?? null;
+  // El mismo Autotune visto por dos paneles: no hay que volver a empezar.
+  if (next === watched) return;
+  watched = next;
+  tuneHistory.clear();
+  engine.watchTune(next);
+}
 
 /**
  * Los puntos de afinación de un frame de medidores (lo llama `state/app.ts`).
  * Sin panel abierto no hace nada: el kernel tampoco los manda.
  */
 export function ingestTuneFrame(frame: Pick<MeterFrame, 'tune' | 'tuneLatency'>, nowMs = performance.now()): void {
-  if (!watching) return;
+  if (watched === null) return;
   tuneHistory.ingest(frame.tune, nowMs, frame.tuneLatency);
 }
 
 /** Empieza a vigilar `slotId`. Devuelve la función que lo para. */
 export function startTuneWatch(slotId: string): () => void {
-  const mine = ++token;
-  tuneHistory.clear();
-  watching = true;
-  engine.watchTune(slotId);
+  const mine = { slotId };
+  watchers.push(mine);
+  follow();
   return () => {
-    if (mine !== token) return;
-    engine.watchTune(null);
-    watching = false;
-    tuneHistory.clear();
+    const at = watchers.indexOf(mine);
+    if (at < 0) return;
+    watchers.splice(at, 1);
+    follow();
   };
 }
 
 /** ¿Hay un panel vigilando ahora? (para los tests del reparto). */
 export function isTuneWatching(): boolean {
-  return watching;
+  return watched !== null;
 }
 
 /** Frecuencia de muestreo del motor, para pasar la latencia a ms. */

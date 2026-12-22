@@ -373,6 +373,22 @@ describe('medidor de afinación', () => {
     stop();
     expect(watch).toHaveBeenLastCalledWith(null);
     expect(feed.isTuneWatching()).toBe(false);
+
+    // Dos paneles a la vez: al cerrar el de encima, el de abajo sigue vivo.
+    const first = feed.startTuneWatch('uno');
+    const second = feed.startTuneWatch('dos');
+    expect(watch).toHaveBeenLastCalledWith('dos');
+    second();
+    second();
+    expect(watch).toHaveBeenLastCalledWith('uno');
+    expect(feed.isTuneWatching()).toBe(true);
+    // Y dos vistas del MISMO Autotune no borran lo que ya se veía.
+    feed.ingestTuneFrame(frame, 1000);
+    const twin = feed.startTuneWatch('uno');
+    first();
+    expect(feed.tuneHistory.size).toBe(2);
+    twin();
+    expect(watch).toHaveBeenLastCalledWith(null);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
