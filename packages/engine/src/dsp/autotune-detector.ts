@@ -18,10 +18,10 @@
  *   v1 la ventana fija era la más antigua del tramo y W = un periodo entero:
  *   una sílaba necesitaba 2·Pmax de voz antes de detectarse (37,5 ms en
  *   Grave). Ahora basta W + τ, con τ el periodo de ESA voz.
- * - GUARDA DE OCTAVA. (a) Si el periodo doble tiene una CMNDF claramente más
- *   baja que el elegido, gana el doble: es la voz grave con un 2.º armónico
- *   más fuerte que el fundamental, donde la primera mínima por debajo del
- *   umbral cae en τ/2. (b) Un salto de ≥ 7 semitonos respecto al tono anterior
+ * - GUARDA DE OCTAVA. (a) Si el doble o la mitad del periodo elegido también
+ *   podrían serlo, decide la señal preenfatizada (`octaveOf`, v3.24): la voz
+ *   con un 2.º armónico más fuerte que el fundamental (una «i», una «u») ya no
+ *   sube una octava, y la voz con aire ya no la baja. (b) Un salto de ≥ 7 semitonos respecto al tono anterior
  *   se contrasta con τ/2 y 2τ (gana el que quede más cerca del anterior si su
  *   CMNDF es comparable) y, si sigue siendo un salto, solo se acepta cuando se
  *   confirma en dos detecciones seguidas; entre tanto se sostiene el anterior.
@@ -69,8 +69,41 @@ const DETECT_RATES = [16000, 12000, 8000, 12000];
 const HOP_SEC = 0.0025;
 /** Ventana de la tasa de cruces por cero (tasa completa), en segundos. */
 const ZCR_SEC = 0.008;
+/** Salida de `preDiff` (corto, largo). Del módulo: un solo hilo. */
+const DET_PRE = new Float64Array(2);
+/** Umbrales de `octaveOf`: cuántas veces peor se repite el corto que el largo. */
+const OCTAVE_LONG = 6;
+const OCTAVE_SHORT = 2.5;
+const OCTAVE_CLEAN = 0.25;
+/** Ventana mínima de `preDiff`, en muestras diezmadas. */
+const PRE_MIN = 40;
+/**
+ * El periodo mitad solo se considera si su CMNDF es comparable a la del
+ * elegido: ≤ `HALF_NEAR`·d + `HALF_SLACK`. En una vocal limpia (d ≈ 0,01) la
+ * mitad con 0,2 es el 2.º armónico, no la voz: sin este tope, el jitter de una
+ * voz real ensuciaba la preénfasis y subía octavas (0,8 → 3,8 % en una toma).
+ */
+const HALF_MAX = 0.4;
+const HALF_NEAR = 1.6;
+const HALF_SLACK = 0.05;
 /** CMNDF con la que el periodo corto que sigue al tono anterior basta (guarda b). */
 const HALF_OK = 0.25;
+/**
+ * PUERTA DE NIVEL (v3.24). La absoluta (`rmsGate`) sola fallaba por los dos
+ * lados: afinaba el beat que se cuela al micro entre frase y frase, y no veía
+ * una voz limpia grabada baja (el 73 % de una toma a −50 dBFS salía sin
+ * afinar). Ahora hay además una RELATIVA a quien canta —lo que está
+ * `GATE_REL_START` por debajo de su voz no es él— y a una señal muy periódica
+ * se le perdonan 12 dB de la absoluta.
+ */
+const GATE_REL_START = Math.pow(10, -20 / 20);
+const GATE_REL_KEEP = Math.pow(10, -28 / 20);
+const GATE_CLEAR = 0.25;
+const GATE_CLEAR_APER = 0.1;
+const GATE_LEARN_APER = 0.15;
+const GATE_LEARN_SEC = 0.05;
+/** El nivel aprendido se olvida a este ritmo: tras una estrofa fuerte, la suave entra. */
+const GATE_DECAY_DB = 3;
 /** Hasta cuánto después de la última voz sigue valiendo la guarda de octava. */
 const GUARD_GAP_SEC = 0.06;
 
@@ -136,6 +169,13 @@ export class PitchDetector {
   private firstDip = 0.15;
   private aperMax = 0.3;
   private rmsGate = 0.003;
+  /**
+   * Nivel de la voz de quien canta (RMS): sube en ~50 ms con voz clara y baja
+   * `GATE_DECAY_DB` por segundo. En un `Float64Array` por lo mismo que `DET_X`.
+   */
+  private readonly voiceRms = new Float64Array(1);
+  private lvlUp = 0;
+  private lvlDown = 1;
   private zcrMax = 7000;
 
   // Guarda de octava
@@ -177,6 +217,9 @@ export class PitchDetector {
       this.srd = this.sr / dec;
       this.hopDec = Math.max(4, Math.round(HOP_SEC * this.srd));
       this.hopSamples = this.hopDec * dec;
+      const hopSec = this.hopSamples / this.sr;
+      this.lvlUp = 1 - Math.exp(-hopSec / GATE_LEARN_SEC);
+      this.lvlDown = Math.pow(10, (-GATE_DECAY_DB * hopSec) / 20);
       const cutoff = Math.min(0.4 * this.srd, 6000);
       this.lp1.lowpass(cutoff, 0.5412, this.sr);
       this.lp2.lowpass(cutoff, 1.3066, this.sr);
@@ -209,6 +252,7 @@ export class PitchDetector {
   reset(): void {
     this.lp1.reset();
     this.lp2.reset();
+    this.voiceRms[0] = 0;
     this.decRing.fill(0);
     this.fullRing.fill(0);
     this.rawRing.fill(0);
@@ -268,6 +312,62 @@ export class PitchDetector {
     const hi = Math.min(this.tauMax, tau + 2);
     for (let k = lo; k <= hi; k++) if (d[k]! < d[best]!) best = k;
     return best;
+  }
+
+  /**
+   * ¿Suena en el periodo CORTO (`s`) o en el doble (`l`)? −1 = en el corto,
+   * 1 = en el largo, 0 = no está claro.
+   *
+   * La CMNDF sola no lo distingue: una «i» o una «u» con el 2.º armónico
+   * sobre la primera formante da d(T/2) ≈ 0,2 y d(T) ≈ 0, lo mismo que una voz
+   * diplofónica que se oye en T/2; y con aire el ruido deja d(T) ≈ d(2T) y
+   * gana cualquiera de las dos. Con la señal PREENFATIZADA sí: ahí pesan las
+   * formantes altas, donde los armónicos impares de una vocal son tan fuertes
+   * como los pares (T/2 no la repite: 10-60 veces peor que T, medido) mientras
+   * que la diplofónica y la de aire se repiten casi igual de bien (≈ 1-4).
+   */
+  private octaveOf(s: number, l: number): -1 | 0 | 1 {
+    this.preDiff(s, 0);
+    this.preDiff(l, 1);
+    const short = DET_PRE[0]!;
+    const long = DET_PRE[1]!;
+    if (short > OCTAVE_LONG * long + 0.02) return 1;
+    // «En el corto» solo si arriba se repite de verdad: con jitter ninguno de
+    // los dos se repite (0,4 y 0,35) y eso no dice nada.
+    return short < OCTAVE_CLEAN && short < OCTAVE_SHORT * long + 0.01 ? -1 : 0;
+  }
+
+  /**
+   * Diferencia normalizada (0 = idéntica, 1 = sin relación) de la señal
+   * preenfatizada con ella misma un periodo antes, a tasa completa y en el
+   * mejor de los retardos junto al `tau` diezmado. En `DET_PRE[out]`.
+   */
+  private preDiff(tau: number, out: number): void {
+    const ring = this.fullRing;
+    const fm = this.fullMask;
+    const c = Math.round(this.refinePeriod(tau));
+    const w = Math.min(this.fullMask - c - 4, Math.max(PRE_MIN * this.dec, Math.round(1.5 * c)));
+    const base = this.fw - 1;
+    let best = 2;
+    for (let lag = c - 1; lag <= c + 1; lag++) {
+      let num = 0;
+      let den = 1e-12;
+      let a1 = ring[base & fm]!;
+      let b1 = ring[(base - lag) & fm]!;
+      for (let k = 1; k < w; k++) {
+        const a0 = ring[(base - k) & fm]!;
+        const b0 = ring[(base - lag - k) & fm]!;
+        const p = a1 - a0;
+        const q = b1 - b0;
+        num += (p - q) * (p - q);
+        den += p * p + q * q;
+        a1 = a0;
+        b1 = b0;
+      }
+      const v = num / den;
+      if (v < best) best = v;
+    }
+    DET_PRE[out] = best;
   }
 
   private detect(): void {
@@ -349,25 +449,49 @@ export class PitchDetector {
         }
       }
     }
-    // Guarda (a): 2.º armónico fuerte. Si el doble es claramente más periódico,
-    // el elegido era la octava alta. (En una voz limpia d(2τ) ≈ d(τ) y no salta.)
+    // Guarda (a): ¿el periodo o su octava? Ver `octaveOf`.
+    let sure = false;
+    const picked = d[best]!;
+    // Con ruido, 3T se repite tan bien como T y ganaba a ratos (una quinta y
+    // una octava más abajo).
+    const third = this.localMin(Math.round(best / 3));
+    if (third >= 0 && picked < HALF_MAX && d[third]! < picked + HALF_SLACK && this.octaveOf(third, best) <= 0) best = third;
     for (let guard = 0; guard < 2; guard++) {
       const dbl = this.localMin(2 * best);
-      if (dbl < 0) break;
-      // Solo si la mínima elegida es de verdad mala (> 0,1): con un 2.º
-      // armónico fuerte, d(τ/2) ronda 0,17. Una voz diplofónica (subarmónico
-      // de periodo doble, voz rasposa) da d(τ) ≈ 0,08 y d(2τ) ≈ 0,01: con el
-      // umbral en 0,03 se iba a la octava baja el 78 % del tiempo (crítico,
-      // ronda 2) y Formantes sonaba una octava abajo; su tono percibido es τ.
-      if (d[best]! > 0.1 && d[dbl]! < 0.5 * d[best]!) best = dbl;
-      else break;
+      const half = this.localMin(Math.round(best / 2));
+      if (dbl >= 0 && d[best]! > 0.03 && d[dbl]! < 0.5 * d[best]!) {
+        // Lo que no es periódico no tiene octava: se queda la regla de siempre
+        // (que la mitad de un ruido pareciera peor soltaba la voz en un hueco).
+        const o = d[best]! < HALF_MAX ? this.octaveOf(best, dbl) : 0;
+        if (o <= 0 && d[best]! <= 0.1) {
+          sure = o < 0;
+          break;
+        }
+        // Con d > 0,1 gana el doble (la regla de siempre) aunque la preénfasis
+        // no lo confirme: con jitter o un micro opaco no dice nada. Queda sin
+        // decidir del todo y la guarda (b) puede volver al tono anterior.
+        sure = o > 0;
+        best = dbl;
+      } else if (half >= 0 && d[best]! < HALF_MAX && d[half]! < Math.min(HALF_NEAR * d[best]!, d[best]! + HALF_SLACK) + HALF_SLACK) {
+        const o = this.octaveOf(half, best);
+        sure = o !== 0;
+        if (o > 0) break;
+        best = half;
+      } else break;
     }
 
     const wasVoiced = this.voiced;
     const aperLimit = wasVoiced ? this.aperMax * 1.25 : this.aperMax;
-    const rmsLimit = wasVoiced ? this.rmsGate * 0.7 : this.rmsGate;
+    // Se olvida también en los huecos: si no, la puerta no volvería a bajar.
+    this.voiceRms[0] = this.voiceRms[0]! * this.lvlDown;
+    const clear = d[best]! < GATE_CLEAR_APER ? GATE_CLEAR : 1;
+    const floor = this.voiceRms[0]! * (wasVoiced ? GATE_REL_KEEP : GATE_REL_START);
+    const abs = this.rmsGate * clear * (wasVoiced ? 0.7 : 1);
+    const rmsLimit = floor > abs ? floor : abs;
     const zcrLimit = wasVoiced ? this.zcrMax * 1.2 : this.zcrMax;
-    const aper = d[best]!;
+    // La sonoridad la da la mejor de las dos: que la señal sea periódica no
+    // depende de cuál de sus octavas se elija.
+    const aper = d[best]! < picked ? d[best]! : picked;
     // Los cruces por cero solo vetan lo que ya es dudoso: una voz grave con aire
     // cruza mucho entre pulso y pulso (el ruido manda donde la onda es pequeña)
     // y sigue siendo voz clara; una «z» o un ruido donde el YIN ve una
@@ -385,6 +509,16 @@ export class PitchDetector {
 
     let period = this.refinePeriod(best);
     let midi = 69 + 12 * Math.log2(this.sr / period / 440);
+    // El margen de seguir es para el final de SU nota: otro tono a ese nivel
+    // es el beat que asoma cuando la voz se calla, no la voz.
+    if (wasVoiced && rms < this.voiceRms[0]! * GATE_REL_START && Math.abs(midi - this.lastMidi) > 1) {
+      this.voiced = false;
+      this.weak = false;
+      this.gapHops++;
+      this.midi = NaN;
+      this.pendingMidi = NaN;
+      return;
+    }
 
     // Guarda (b): saltos de ≥ 7 semitonos.
     const last = this.lastMidi;
@@ -393,8 +527,10 @@ export class PitchDetector {
     const recent = wasVoiced || this.gapHops * this.hopSamples <= GUARD_GAP_SEC * this.sr;
     if (recent && !Number.isNaN(last) && Math.abs(midi - last) >= 7) {
       let alt = -1;
-      const half = this.localMin(Math.round(best / 2));
-      const twice = this.localMin(2 * best);
+      // Con la octava decidida por la onda no se discute: el tono anterior
+      // «ganaba» a una «i» una octava más abajo y la dejaba arriba 460 ms.
+      const half = sure ? -1 : this.localMin(Math.round(best / 2));
+      const twice = sure ? -1 : this.localMin(2 * best);
       for (let c = 0; c < 2; c++) {
         const cand = c === 0 ? half : twice;
         if (cand < 0 || cand === best) continue;
@@ -412,6 +548,11 @@ export class PitchDetector {
         // diplofónica 78 % en la octava baja, y Formantes sonaba una abajo).
         if (c === 1 && aper < 0.1) continue;
         if (comparable && Math.abs(mc - last) < Math.abs(midi - last) - 3) {
+          // Y que la onda no diga lo contrario: una «i» cantada tras una nota
+          // más aguda daba d(T/2) ≈ 0,2 y se quedaba una octava arriba.
+          // Bajar a 2τ pide que lo confirme: con aire d(2T) ≈ d(T) siempre, y
+          // una lectura mala dejaba la voz una octava abajo hasta 500 ms.
+          if (c === 0 ? this.octaveOf(cand, best) > 0 : this.octaveOf(best, cand) <= 0) continue;
           if (alt < 0 || d[cand]! < d[alt]!) alt = cand;
         }
       }
@@ -457,6 +598,10 @@ export class PitchDetector {
       this.pendingMidi = NaN;
     }
 
+    if (aper < GATE_LEARN_APER) {
+      const lvl = this.voiceRms[0]!;
+      if (rms > lvl) this.voiceRms[0] = lvl + (rms - lvl) * this.lvlUp;
+    }
     this.voiced = true;
     this.weak = false;
     this.gapHops = 0;
