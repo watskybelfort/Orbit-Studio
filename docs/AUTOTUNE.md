@@ -252,3 +252,61 @@ Lo construido se sale del contrato en estos puntos, a propósito:
 
 Las medidas de cada ronda y los WAV para oírlas están fuera del repo, en
 `out/critico-autotune/` (rondas 1-4).
+
+## 6. v3.24: que no suene raro, que se ponga solo y que sea fácil
+
+Sin parámetros nuevos ni cambio de latencia (a 48 kHz: 240 muestras en
+Directo y 832 en Formantes). Todo lo de sonido está MEDIDO, no escuchado.
+
+### 6.1 Detector (`autotune-detector.ts`)
+
+- **Octava**: si T y 2T (o T/2) son comparables en la CMNDF decide
+  `octaveOf()`, que compara la señal preenfatizada a frecuencia completa. Evita
+  la octava arriba en «i»/«u» y la octava abajo en voz con aire.
+- **Puerta de nivel** absoluta Y relativa a la voz que canta (`voiceRms`):
+  −20 dB para empezar, −28 dB para seguir. Se relaja 14 dB (`GATE_OWN`) para
+  una lectura muy periódica que continúa la nota, así que la frase suave que
+  sigue a un grito se afina desde la primera sílaba.
+- **Voz con ruido**: si la lectura no es limpia (`AIR_APER`), el periodo sale de
+  la diferencia promediada unos 11 ms.
+
+### 6.2 Control (`autotune.ts`, `onDetect`)
+
+- Una lectura que salta más de un semitono no mueve nota ni corrección hasta
+  que otras la confirman (`COHERENT_HOPS`). Era el gorgoteo en consonantes y
+  finales de palabra.
+- Al transponer, una lectura aún no creída pero periódica sale transpuesta sin
+  afinar, en vez de en seco.
+- Regresión en `autotune-v3.test.ts`, con la voz sintética de `autotune-voz.ts`.
+
+### 6.3 Se pone solo
+
+Al encender «Escucharme» o al empezar una toma, la voz pasa por un Autotune en
+la cadena de ENTRADA, con la tonalidad del tema, modo Directo y el estilo del
+género. La decisión es pura (`monitor/auto-tune-model.ts`,
+`autoTuneDecision`): devuelve el comando o el motivo para no ponerlo. Reutiliza
+`recordAutotuneTarget`, así que evita el insert del bombo. No duplica uno que ya
+esté, no pisa sus ajustes y, si el usuario lo quitó, no vuelve solo.
+
+`tuneForTake()` corre antes de que el grabador copie la cadena, venga la toma
+del botón REC, del menú o de la paleta. En `localStorage`, no en el proyecto:
+`orbit.autotune.auto` (preferencia), `.voice`, `.seen` (pistas donde ya hubo uno)
+y `.view`.
+
+### 6.4 Vista Simple
+
+`editors/autotune/simple-model.ts` (puro) y `SimpleTune.tsx`, el mismo componente
+en el panel y en «Escucharme en vivo». La **Fuerza** 0–100 mueve `speed`,
+`amount`, `humanize`, `flex` y `vibrato`, y pasa exactamente por los presets: 25
+boom-bap-suave, 50 natural, 75 reggaeton, 100 trap-duro. Si en Avanzada quedó algo
+que no cae en la curva, muestra «≈ N» y no lo pisa.
+
+### 6.5 Límites conocidos
+
+- Con el beat por altavoces y nadie cantando, el detector afina el beat
+  alrededor del 52 % del tiempo: hay que usar auriculares. Resolverlo pide el
+  máster como referencia.
+- Voz muy susurrada en agudo: alrededor de un tercio de las lecturas cae en otra
+  octava (antes, dos tercios), y se calla más cuando duda.
+- Rap grave con Trap duro: el desvío p90 a la nota sube de 34–40 a 47–53 cents
+  frente a la v3.23. Voz rasposa: la parte afinada baja de un 92 % a un 82 %.
