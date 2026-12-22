@@ -523,6 +523,12 @@ class Room {
    */
   private logShadow: RawLogEntry[] = [];
   /**
+   * Las claves `client:seq` de `logShadow`. Lo que entra casi siempre va al
+   * final del log, y para juzgarlo basta mirar aquí: recorrer el log entero por
+   * cada comando costaba más cuanto más larga era la sesión (01-H12).
+   */
+  private logKeys = new Set<string>();
+  /**
    * Copia autoritativa de los assets ACEPTADOS, **por referencia**: los bytes no
    * se copian (es el mismo `Uint8Array` del doc), así que lo que cuesta es una
    * entrada de mapa por sample.
@@ -582,7 +588,7 @@ class Room {
     // samples con lo que ya había: un borrado no autorizado se restaura desde
     // ahí, y lo cargado del disco es lo único que hay (sus emisores ya no
     // están para reenviarlo).
-    this.logShadow = this.doc.getArray<RawLogEntry>('commands').toArray();
+    this.rebuildLogShadow();
     this.refreshAssetShadow();
 
     // El log es el proyecto: cada entrada nueva se juzga con el rol que ESTE
@@ -1436,6 +1442,16 @@ class Room {
     });
   }
 
+  /** Relee el log entero a la copia autoritativa y a su índice de claves. */
+  private rebuildLogShadow(): void {
+    this.logShadow = this.doc.getArray<RawLogEntry>('commands').toArray();
+    this.logKeys = new Set();
+    for (const entry of this.logShadow) {
+      const clave = claveDeEntrada(entry);
+      if (clave !== null) this.logKeys.add(clave);
+    }
+  }
+
   /**
    * Juzga las entradas nuevas del log y RETIRA las que el rol de su emisor no
    * permite. Borrarlas es una operación normal del CRDT: converge en todos los
@@ -1482,6 +1498,7 @@ class Room {
     // clave ya usada saltaba la validación entera.
     let index = 0;
     const insertados = new Set<number>();
+    const entrantes: RawLogEntry[] = [];
     for (const part of event.changes.delta) {
       if (part.retain !== undefined) {
         index += part.retain;
@@ -1492,6 +1509,7 @@ class Room {
       const inserted = Array.isArray(part.insert) ? (part.insert as RawLogEntry[]) : [];
       for (const entry of inserted) {
         insertados.add(index);
+        entrantes.push(entry);
         const role = this.roleForEntry(entry, from, senderRole);
         const cmd = entryCommand(entry);
         // ownCreation lo decide el SERVIDOR: ¿los ids que borra los creó ESTE
@@ -1551,9 +1569,16 @@ class Room {
     }
 
     // La clave de idempotencia se juzga DESPUÉS del recorrido, sobre el log ya
-    // insertado: hay que compararla con las entradas que ya estaban, y para eso
-    // hace falta una pasada entera (ver `clavesQueNoEntran`).
-    for (const mala of this.clavesQueNoEntran(insertados, from)) {
+    // insertado: hay que compararla con las entradas que ya estaban. Si todo entró
+    // al final, esas son `logKeys`; si algo se coló en medio (ediciones cruzadas),
+    // el orden cuenta y hace falta una pasada entera (ver `clavesQueNoEntran`).
+    const previas = this.logShadow.length;
+    const alFinal =
+      event.changes.deleted.size === 0 &&
+      previas + entrantes.length === log.length &&
+      // La primera que entra (el conjunto va en orden) cae justo detrás de lo que había.
+      (entrantes.length === 0 || insertados.values().next().value === previas);
+    for (const mala of this.clavesQueNoEntran(insertados, from, alFinal ? entrantes : null)) {
       offenders.push({ index: mala.index, reason: mala.reason, reasonEn: mala.reasonEn, type: mala.type });
     }
 
@@ -1574,7 +1599,8 @@ class Room {
     }
     // La copia autoritativa refleja el log ya depurado (con las inserciones
     // aceptadas y sin las retiradas). Desde aquí se restaura si alguien borra.
-    this.logShadow = log.toArray();
+    if (alFinal && offenders.length === 0) this.logShadow.push(...entrantes);
+    else this.rebuildLogShadow();
   }
 
   /**
@@ -1596,13 +1622,17 @@ class Room {
    * Solo se juzga lo que entra AHORA: lo que ya estaba en el log no se re-mira (una sala
    * que arrastra duplicados de antes se limpia sola al compactar, y reescribir historia
    * sería peor que dejarla).
+   *
+   * `alFinal` son las entradas nuevas cuando TODAS van detrás de lo que ya había:
+   * se juzgan contra `logKeys` (que se queda con sus claves) sin recorrer el log.
    */
   private clavesQueNoEntran(
     insertados: ReadonlySet<number>,
     from: WsSocket | undefined,
+    alFinal: readonly RawLogEntry[] | null,
   ): { index: number; reason: string; reasonEn: string; type: string }[] {
-    const log = this.doc.getArray<RawLogEntry>('commands');
-    const vistas = new Set<string>();
+    const vistas = alFinal === null ? new Set<string>() : this.logKeys;
+    const base = alFinal === null ? 0 : this.logShadow.length;
     const malas: { index: number; reason: string; reasonEn: string; type: string }[] = [];
     const marcar = (i: number, reason: string, reasonEn: string, entry: RawLogEntry): void => {
       const raw = entry.cmd as { type?: unknown } | undefined;
@@ -1613,7 +1643,9 @@ class Room {
         type: typeof raw?.type === 'string' ? raw.type : '?',
       });
     };
-    log.toArray().forEach((entry, i) => {
+    const mirar = alFinal ?? this.doc.getArray<RawLogEntry>('commands').toArray();
+    mirar.forEach((entry, desde) => {
+      const i = base + desde;
       const clave = claveDeEntrada(entry);
       const esNueva = insertados.has(i);
       if (clave === null) {

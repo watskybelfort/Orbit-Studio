@@ -249,4 +249,27 @@ describe('015 · el log se queda con claves únicas', () => {
     expect(host.log[0]?.cmd).toEqual({ type: 'setTempo', tempo: 150 });
     expect(host.log[1]?.cmd).toEqual({ type: 'setSwing', swing: 0.2 });
   });
+
+  it('en un log ya largo se sigue cazando la repetida, y una clave retirada queda libre', async () => {
+    const server = await serve();
+    const host = new Peer(server.port, 'host');
+    await host.open();
+    const mio = host.doc.clientID;
+    // De una en una: cada una se juzga contra el índice de claves, no contra el log.
+    for (let i = 0; i < 40; i++) host.meter(mio, i, { type: 'setTempo', tempo: 100 + i });
+    await sleep(300);
+    host.meter(mio, 3, { type: 'setTempo', tempo: 199 });
+    await sleep(300);
+    expect(host.log).toHaveLength(40);
+    expect(host.denegados).toHaveLength(1);
+
+    // La 50 entra con un comando que no vale y se retira: su clave no quedó gastada.
+    host.meter(mio, 50, { type: 'noExiste' });
+    await sleep(300);
+    expect(host.log).toHaveLength(40);
+    host.meter(mio, 50, { type: 'setTempo', tempo: 123 });
+    await sleep(300);
+    expect(host.log).toHaveLength(41);
+    expect(host.log[40]?.cmd).toEqual({ type: 'setTempo', tempo: 123 });
+  });
 });
