@@ -335,7 +335,8 @@ function backgroundColor(value: string): Rgba {
 
 /** El color de un `border` entero o de un `border-color`. */
 function borderColor(value: string): Rgba {
-  return parseColor(splitTop(value, ' ').filter((p) => !/^[\d.]+(px)?$|^(solid|dashed|dotted)$/.test(p)).join(' '));
+  // `border: 0` no dice color: no hay borde.
+  return parseColor(splitTop(value, ' ').filter((p) => !/^[\d.]+(px)?$|^(solid|dashed|dotted)$/.test(p)).join(' ') || 'none');
 }
 
 /** Un color sobre otro, como lo compone el navegador. */

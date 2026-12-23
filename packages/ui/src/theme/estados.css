@@ -92,6 +92,27 @@
     background: var(--rec);
   }
 
+  /* ── Elegido en un segmentado ── Lo dice el pulgar, y la letra va en su color: con el
+     acento sobre gris, en claro se quedaba en 4,4:1. */
+  html[data-style='soft'] .exp-seg-btn.selected,
+  html[data-style='soft'] .chan-tabbtn.active,
+  html[data-style='soft'] .at-view.is-on,
+  html[data-style='soft'] .settings-nav button[aria-pressed='true'] {
+    background: var(--raised);
+    box-shadow: var(--e-1);
+    color: var(--text);
+  }
+
+  /* ── Cuánto cuadra un loop con el tema ── */
+  html[data-style='soft'] .browser-badge.fit.cerca {
+    color: var(--warn-ink);
+  }
+
+  html[data-style='soft'] .browser-badge.fit.lejos {
+    opacity: 1;
+    color: var(--text-dim);
+  }
+
   /* ── Solo y silencio ── */
   html[data-style='soft'] :is(.strip-btn.on-solo, .chan-toggle.solo.on, .rack-group-btn.solo.on) {
     border-color: transparent;

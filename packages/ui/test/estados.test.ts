@@ -36,6 +36,16 @@ describe.each(THEMES)('tema %s', (theme) => {
     expect(solid(paint(theme, path).fill)).toEqual(solid(token(theme, '--on')));
   });
 
+  it.each([
+    ['Exportar', [...WINDOW, '.exp-seg', 'button.exp-seg-btn.selected']],
+    ['el canal', [...WINDOW, '.chan-tabs', 'button.chan-tabbtn.active']],
+    ['Autotune', [...WINDOW, '.at-views', 'button.at-view.is-on']],
+    ['Ajustes', [...WINDOW, '.settings-nav', 'button[aria-pressed=true]']],
+  ] as [string, Path][])('el elegido de un segmentado va en el pulgar, y se lee: %s', (_, path) => {
+    expect(solid(paint(theme, path).fill)).toEqual(solid(token(theme, '--raised')));
+    expect(inkContrast(theme, path)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('el micro que satura se pone rojo', () => {
     expect(solid(paint(theme, [...WINDOW, '.in-meter', 'span.in-meter-fill.hot']).fill)).toEqual(solid(token(theme, '--rec')));
     expect(solid(paint(theme, ['.toolbar', 'button.tbtn.mon.hot', 'span.mon-level']).fill)).toEqual(solid(token(theme, '--rec')));
