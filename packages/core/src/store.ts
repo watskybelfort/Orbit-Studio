@@ -159,6 +159,8 @@ export class ProjectStore {
   private gestures = new Map<string, Map<string, HistoryEntry>>();
   /** Entradas cerradas: ningún `dispatch` posterior se funde con ellas. */
   private sealed = new WeakSet<HistoryEntry>();
+  /** Mientras se avisa de un comando que se fundió: cómo era su paso antes, por si la sala no lo deja pasar. */
+  private folded: { cmd: Command; inverse: Command; entry: HistoryEntry; before: HistoryEntry } | null = null;
 
   constructor(project?: Project) {
     this.project = project ?? createEmptyProject();
@@ -274,6 +276,7 @@ export class ProjectStore {
     const forkAt = top?.id ?? null;
 
     const target = this.mergeTarget(opts.mergeKey, origin, now, opts.mergeWindowMs);
+    const folded = target && { cmd: snapshot, inverse, entry: target, before: { ...target } };
     if (target) {
       // Ráfaga: el paso hace y deshace lo de todos sus tics. Quedarse con lo que
       // deshace el primero dejaba restos en cuanto otro tocaba algo más.
@@ -307,7 +310,9 @@ export class ProjectStore {
     // La foto, no `cmd`: aplicado, ya no es lo que se pidió. En un lote que crea un
     // patrón y le pone notas, el `addPattern` las lleva dentro, y quien lo reciba
     // por la sala rechazaría el lote entero («Ya existe: nota»).
+    this.folded = folded ?? null;
     this.emit(snapshot, inverse, origin, label, opts.mergeKey);
+    this.folded = null;
     return inverse;
   }
 
@@ -538,8 +543,29 @@ export class ProjectStore {
     return false;
   }
 
+  /**
+   * Quita `cmd`, del que se está avisando ahora mismo: la sala no lo deja pasar. Solo
+   * él: si se fundió en un paso con otros que sí valían, esos se quedan, aquí y en el
+   * historial. Si salió de un Deshacer, lo contrario es rehacer: otro Deshacer se
+   * llevaría por delante el paso anterior.
+   */
+  takeBack(cmd: Command, origin = 'local'): boolean {
+    const folded = this.folded;
+    if (folded?.cmd !== cmd) return this.isLastUndone(cmd, origin) ? this.redo(origin) : this.undo(origin);
+    this.folded = null;
+    let back: Command;
+    try {
+      back = applyCommand(this.project, cloneCommand(folded.inverse));
+    } catch {
+      return false;
+    }
+    Object.assign(folded.entry, folded.before);
+    this.emit(folded.inverse, back, origin, `${tr('Deshacer', 'Undo')}: ${describeCommand(cmd, this.project)}`);
+    return true;
+  }
+
   /** ¿Es `cmd` lo que hizo el último Deshacer de `origin`? Entonces se quita con `redo`. */
-  isLastUndone(cmd: Command, origin = 'local'): boolean {
+  private isLastUndone(cmd: Command, origin: string): boolean {
     return this.redoStack.filter((entry) => entry.origin === origin).at(-1)?.command === cmd;
   }
 

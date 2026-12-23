@@ -586,9 +586,7 @@ export class CommandLogBinding {
     this.reverting = true;
     let reverted = false;
     try {
-      // Si lo denegado salió de un Deshacer, lo contrario es rehacer: otro Deshacer
-      // se llevaría por delante el paso anterior.
-      reverted = this.store.isLastUndone(cmd, origin) ? this.store.redo(origin) : this.store.undo(origin);
+      reverted = this.store.takeBack(cmd, origin);
     } finally {
       this.reverting = false;
     }

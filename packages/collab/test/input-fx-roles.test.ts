@@ -132,6 +132,29 @@ describe('CommandLogBinding con efectos de entrada y tomas impresas', () => {
     expect(denied).toHaveLength(1);
   });
 
+  it('en un mismo arrastre, lo que no puede tocar se quita y lo que sí se queda, aquí y en Deshacer', () => {
+    const { storeA, storeB, denied } = room(createEmptyProject('Sala'));
+    const volume = (trackIndex: number, value: number) =>
+      storeB.dispatch({ type: 'patchMixerTrack', trackIndex, patch: { volume: value } }, { mergeKey: 'faders' });
+    const before = serializeProject(storeB.project);
+    storeB.beginGesture();
+    volume(2, 0.3);
+    volume(0, 0.1);
+    volume(3, 0.4);
+    volume(0, 0.2);
+    storeB.endGesture();
+    expect(denied).toHaveLength(2);
+    expect([2, 3].map((i) => storeB.project.mixer[i]!.volume)).toEqual([0.3, 0.4]);
+    expect(serializeProject(storeA.project)).toBe(serializeProject(storeB.project));
+    expect(storeB.history).toHaveLength(1);
+    expect(storeB.undo()).toBe(true);
+    expect(serializeProject(storeB.project)).toBe(before);
+    expect(serializeProject(storeA.project)).toBe(before);
+    expect(storeB.redo()).toBe(true);
+    expect(serializeProject(storeA.project)).toBe(serializeProject(storeB.project));
+    expect(denied).toHaveLength(2);
+  });
+
   it('usar la voz cruda converge: los dos clientes con los mismos inserts copiados', () => {
     const { storeA, storeB, denied } = room(conToma());
     storeB.dispatch({ type: 'usePrintedTake', clipId: 'c1', use: 'raw' });
