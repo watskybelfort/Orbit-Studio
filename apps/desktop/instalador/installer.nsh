@@ -340,12 +340,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     Call un.orbitEsperarCierre
   !else
     ${If} $orbitUi = 0
-      InitPluginsDir
-      File "/oname=$PLUGINSDIR\OrbitSetup.exe" "${ORBIT_UI}"
-      ClearErrors
-      StrCpy $0 0
-      ExecWait '"$PLUGINSDIR\OrbitSetup.exe" --comprobar "$EXEPATH" ${APP_64_HASH} "$INSTDIR" "$PLUGINSDIR" ${ESTIMATED_SIZE}' $0
-      ClearErrors ; si Windows no deja correrlo, se sigue como siempre
+      !insertmacro ORBIT_MOTOR '--comprobar "$EXEPATH" ${APP_64_HASH} "$INSTDIR" "$PLUGINSDIR" ${ESTIMATED_SIZE}'
       ${If} $0 = 10
         !insertmacro ORBIT_DICE "La descarga llegó mal. Vuelve a bajar el instalador: no se ha tocado nada." "The download is damaged. Download the installer again: nothing was changed."
         SetErrorLevel 6
@@ -356,6 +351,8 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
         Quit
       ${ElseIf} $0 = 12
         !insertmacro ORBIT_PARA 3 "Orbit no se puede instalar en esa carpeta. No se ha tocado nada." "Orbit can’t be installed in that folder. Nothing was changed."
+      ${ElseIf} $0 <> 0
+        !insertmacro ORBIT_PARA 2 "No se pudo comprobar la descarga, quizá por el antivirus. No se ha tocado nada." "The download couldn’t be checked, maybe because of your antivirus. Nothing was changed."
       ${EndIf}
     ${EndIf}
     Call orbitEsperarCierre
@@ -437,7 +434,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   ${EndIf}
 !macroend
 !macro ORBIT_VALIDAR
-  ; Deja «si» o «no» en $0. Aquí no se borra nada. Primero lo que NSIS sabe mirar
+  ; Deja «si», «no» o «no se sabe» en $0, y solo «si» deja seguir. Aquí no se borra nada. Primero lo que NSIS sabe mirar
   ; solo, y después la misma función que se prueba en ventana/Rutas.cs.
   Function un.orbitValidar
     StrCpy $0 "si"
@@ -466,14 +463,13 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
       StrCpy $0 "no"
     ${EndIf}
     ${If} $0 == "si"
-      InitPluginsDir
-      File "/oname=$PLUGINSDIR\OrbitRuta.exe" "${ORBIT_UI}"
-      ClearErrors
-      StrCpy $1 0
-      ExecWait '"$PLUGINSDIR\OrbitRuta.exe" --carpeta "$INSTDIR"' $1
-      ClearErrors
-      ${If} $1 = 3
+      !insertmacro ORBIT_MOTOR '--carpeta "$INSTDIR"' ; deja su código en $0
+      ${If} $0 = 0
+        StrCpy $0 "si"
+      ${ElseIf} $0 = 3
         StrCpy $0 "no"
+      ${Else}
+        StrCpy $0 "no se sabe" ; Windows no lo dejó correr, o falló: tampoco se borra
       ${EndIf}
     ${EndIf}
   FunctionEnd
@@ -482,7 +478,9 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
 !macro customUnInit
   !insertmacro ORBIT_SIN_BORRAR_DATOS
   Call un.orbitValidar
-  ${If} $0 != "si"
+  ${If} $0 == "no se sabe"
+    !insertmacro ORBIT_PARA 2 "No se pudo comprobar la carpeta de Orbit, quizá por el antivirus. No se ha borrado nada." "The Orbit folder couldn’t be checked, maybe because of your antivirus. Nothing was deleted."
+  ${ElseIf} $0 != "si"
     !insertmacro ORBIT_DICE "Esa no parece la carpeta de Orbit Studio. No se ha borrado nada." "That doesn’t look like the Orbit Studio folder. Nothing was deleted."
     SetErrorLevel 3
     Quit

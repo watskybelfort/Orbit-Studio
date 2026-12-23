@@ -50,6 +50,21 @@ describe('el guion de NSIS no puede borrar de más', () => {
     expect(/!macro customUnInit\n([\s\S]*?)!macroend/.exec(nsh)?.[1]).toContain('Call un.orbitValidar');
   });
 
+  it('solo el 0 del motor deja seguir: si no puede correr, ni se instala ni se quita', () => {
+    const lineas = nsh.split('\n').map((l) => l.trim());
+    // eslint-disable-next-line no-template-curly-in-string -- es sintaxis de NSIS
+    const alCaer = ['${If} $0 <> 0', '${ElseIf} $0 <> 0', '${Else}'];
+    for (const verbo of ['comprobar', 'preparar', 'carpeta', 'quitar']) {
+      const i = lineas.findIndex((l) => l.startsWith(`!insertmacro ORBIT_MOTOR '--${verbo} `));
+      expect(i, verbo).toBeGreaterThan(0);
+      const bloque = lineas.slice(i, i + 25);
+      expect(alCaer.some((c) => bloque.includes(c)), verbo).toBe(true);
+    }
+    // Sin ejecutarse nunca queda un 0: se parte de -1.
+    expect(nsh).toMatch(/StrCpy \$0 -1\n\s*ExecWait '"\$PLUGINSDIR\\OrbitMotor\.exe" \$1' \$0\n\s*\$\{If\} \$\{Errors\}\n\s*StrCpy \$0 -1/);
+    expect(nsh.match(/ExecWait/g)).toHaveLength(1);
+  });
+
   it('no mata procesos y rechaza la orden que se llevaría las grabaciones', () => {
     expect(nsh).not.toMatch(/taskkill|Stop-Process|nsProcess|KILL_PROCESS/i);
     // La única que se cierra a la fuerza es la propia ventana, si no llega a pintar.
@@ -76,7 +91,7 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
 
   it('lo único que se ejecuta es OrbitSetup.exe, y solo su 0 deja seguir', () => {
     const ordenes = [...`${guion}\n${poner}`.matchAll(/^\s*(?:ExecWait|Exec|ExecShell|nsExec::\w+)\s+(.*)$/gm)].map((m) => m[1]);
-    for (const o of ordenes) expect(o).toMatch(/^'"\$PLUGINSDIR\\Orbit(Setup|Motor|Ruta)\.exe"/);
+    for (const o of ordenes) expect(o).toMatch(/^'"\$PLUGINSDIR\\OrbitMotor\.exe"/);
     expect(poner.indexOf('--poner')).toBeLessThan(poner.indexOf('--confirmar'));
     expect(poner).not.toMatch(/CopyFiles|RMDir \/r/);
   });
