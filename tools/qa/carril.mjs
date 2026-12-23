@@ -31,7 +31,7 @@
 // arregla con `npx vitest run --clearCache`. La puerta de una versión se pasa sin
 // ella: `turno npx vitest run --experimental.fsModuleCache=false`.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { constants, cpus, freemem, setPriority, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -109,27 +109,64 @@ const measureIdle = async (ms) => {
   return idleThreads(before, cpus());
 };
 
+/** Los que esperan en `dir`, por orden de llegada. Quien lleva medio minuto sin dar señales ya no cuenta. */
+function queue(dir) {
+  return readdirSync(dir).filter((f) => f.endsWith('.espera')).sort().filter((f) => {
+    try {
+      if (Date.now() - statSync(join(dir, f)).mtimeMs < 30_000) return true;
+      unlinkSync(join(dir, f));
+    } catch {
+      // se acaba de ir él solo
+    }
+    return false;
+  });
+}
+
+let arrivals = 0;
+
 /**
- * Espera un hueco, ejecuta `work` y lo suelta pase lo que pase. El primer hueco vale
+ * Espera un hueco, ejecuta `work` y lo suelta pase lo que pase. Pasa antes quien lleva
+ * más tiempo esperando: sin cola, una subida esperó ocho minutos viendo pasar a otros
+ * que llegaron después. El primer hueco vale
  * siempre; los demás, solo si hay memoria y sobran los cuatro hilos que usa un Vitest:
  * con el procesador lleno, dos a la vez tardan lo mismo y además caen por tiempo.
  */
 export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, idle = measureIdle, waitMs = 1000, tries = 540 } = {}) {
   mkdirSync(dir, { recursive: true });
+  const ticket = `${Date.now()}-${process.pid}-${String(++arrivals).padStart(4, '0')}.espera`;
+  const slot = await waitSlot(dir, ticket, { free, idle, waitMs, tries }).finally(() => {
+    if (existsSync(join(dir, ticket))) unlinkSync(join(dir, ticket));
+  });
+  try {
+    return await work();
+  } finally {
+    unlinkSync(slot);
+  }
+}
+
+async function waitSlot(dir, ticket, { free, idle, waitMs, tries }) {
   let threads = 0; // sin medir todavía
   for (let i = 0; i < tries; i++) {
+    writeFileSync(join(dir, ticket), ''); // sigo aquí
+    const open = [];
     for (let n = 0; n < (threads >= 4 ? turnsFor(free()) : 1); n++) {
       const slot = join(dir, `${n}.turno`);
       try {
-        if (existsSync(slot) && !alive(Number(readFileSync(slot, 'utf8')))) unlinkSync(slot); // murió sin soltarlo
-        writeFileSync(slot, String(process.pid), { flag: 'wx' });
+        if (alive(Number(readFileSync(slot, 'utf8')))) continue;
+        unlinkSync(slot); // murió sin soltarlo
       } catch {
-        continue; // ocupado, o lo cogió otro en este instante
+        // no existe, o lo acaban de soltar
       }
-      try {
-        return await work();
-      } finally {
-        unlinkSync(slot);
+      open.push(slot);
+    }
+    if (queue(dir).indexOf(ticket) < open.length) {
+      for (const slot of open) {
+        try {
+          writeFileSync(slot, String(process.pid), { flag: 'wx' });
+          return slot;
+        } catch {
+          // lo cogió otro en este instante
+        }
       }
     }
     threads = await idle(waitMs);

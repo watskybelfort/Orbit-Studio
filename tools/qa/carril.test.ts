@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -83,6 +83,21 @@ describe('carril: turnos para lo pesado', () => {
     const fin = await Promise.allSettled([0, 1, 2, 3, 4, 5].map(tarea));
     expect(maximo).toBe(caben);
     expect(fin.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('pasan por orden de llegada, y quien se fue sin avisar no tapa la cola', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orbit-turnos-test-'));
+    const perdido = join(dir, '1000000000000-1-0001.espera');
+    writeFileSync(perdido, '');
+    utimesSync(perdido, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    const orden: number[] = [];
+    // Cada uno mira a su ritmo, y el último es el que mira más a menudo: sin cola ganaría él.
+    await Promise.all([0, 1, 2, 3, 4].map((i) => withTurn(dir, async () => {
+      orden.push(i);
+      await new Promise((r) => setTimeout(r, 15));
+    }, { free: () => 1, waitMs: 9 - 2 * i, tries: 2000 })));
+    expect(orden).toEqual([0, 1, 2, 3, 4]);
     expect(readdirSync(dir)).toEqual([]);
   });
 
