@@ -105,6 +105,7 @@ import { UpdateCardHost } from './shell/UpdateCard';
 // El acabado suave: se importa al final para que sus reglas ganen sobre los CSS
 // de cada componente (todas viven bajo data-style='soft').
 import './theme/suave';
+import './theme/clasico.css'; // «Clásico» en los paneles rehechos
 
 // Shell raíz: tema persistido, barra de título, toolbar (menús + transporte),
 // browser lateral, workspace con ventanas internas y panel de Claude.

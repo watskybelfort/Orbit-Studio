@@ -380,6 +380,7 @@ export function Prompter() {
           actions={
             <PopupButton
               label={tr('Pista cuya letra se lee aquí', 'Track whose lyrics are read here')}
+              classic="prompter-select"
               value=""
               options={trackOptions}
               onChange={(id) => chooseTrack(id || null)}

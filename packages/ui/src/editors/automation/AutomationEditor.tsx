@@ -442,7 +442,7 @@ function NewClipForm({ project }: NewClipFormProps) {
         </div>
 
         <div className="au-foot">
-          <Button look="fill" onClick={create} disabled={!canCreate}>
+          <Button look="fill" classic="au-create" onClick={create} disabled={!canCreate}>
             {tr('Crear', 'Create')}
           </Button>
         </div>
@@ -1234,12 +1234,14 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       >
         <Segmented
           label={tr('Herramienta', 'Tool')}
+          classic={{ track: 'au-tools', option: 'au-tool', on: 'active' }}
           value={tool}
           options={TOOLS.map((t) => ({ value: t.id, label: t.label, title: `${t.hint} (${t.key})` }))}
           onChange={setTool}
         />
         <Button
           size="sm"
+          classic={`tbtn${shapeOpen ? ' active' : ''}`}
           aria-pressed={shapeOpen}
           onClick={() => setShapeOpen((v) => !v)}
           title={tr('Rellenar un tramo con una onda (seno, sierra, cuadrada…)', 'Fill a range with a wave (sine, saw, square…)')}

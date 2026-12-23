@@ -30,6 +30,7 @@ import {
   IconWave,
 } from '../../icons';
 import { EmptyState, Segmented } from '../../kit';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { store } from '../../state/app';
 import { useProjectVersion } from '../../state/useProject';
 import { VersionList } from './VersionList';
@@ -62,6 +63,7 @@ export function HistoryPanel() {
           label={tr('Qué se ve', 'What to show')}
           value={tab}
           kind="tabs"
+          classic={{ track: 'au-tools', option: 'au-tool', on: 'active' }}
           options={[
             { value: 'changes', label: tr('Cambios', 'Changes') },
             { value: 'versions', label: tr('Versiones', 'Versions') },
@@ -129,7 +131,7 @@ function Changes() {
           title={tr('Volver al proyecto tal como estaba antes de tus cambios', 'Go back to the project as it was before your changes')}
           onClick={() => store.jumpTo(null)}
         >
-          <span className="hist-icon"><IconHistory size={16} /></span>
+          <Mark kind="start" icon={<IconHistory size={16} />} />
           <span className="hist-label">{tr('Estado inicial', 'Initial state')}</span>
         </button>
 
@@ -161,6 +163,12 @@ function Group({ title, undone, children }: { title: string; undone?: boolean; c
   );
 }
 
+/** Qué se cambió; en «Clásico», el punto de siempre, que dice quién. */
+function Mark({ kind, icon }: { kind: string; icon: ReactNode }) {
+  if (useUiStyle() === 'classic') return <span className={`hist-dot ${kind}`} />;
+  return <span className="hist-icon">{icon}</span>;
+}
+
 function Row({ item, isNow }: { item: HistoryItem; isNow: boolean }) {
   const kind = originKind(item.origin);
   const label = tidyCount(item.label);
@@ -171,7 +179,7 @@ function Row({ item, isNow }: { item: HistoryItem; isNow: boolean }) {
       title={`${label} · ${originName(item.origin)} · ${fullTime(item.at)}`}
       onClick={() => store.jumpTo(item.id)}
     >
-      <span className="hist-icon">{ICONS[changeIcon(item.type, item.label)]}</span>
+      <Mark kind={kind} icon={ICONS[changeIcon(item.type, item.label)]} />
       <span className="hist-label">{label}</span>
       <span className={`hist-who ${kind}`}>{originName(item.origin)}</span>
       <span className="hist-time">{clockTime(item.at)}</span>

@@ -136,7 +136,7 @@ export function VersionList() {
         <EmptyState
           icon={<IconHistory size={32} />}
           title={tr('Aún no hay versiones', 'No versions yet')}
-          actions={<Button look="fill" disabled={busy} onClick={save}>{tr('Guardar una', 'Save one')}</Button>}
+          actions={<Button look="fill" classic="au-create" disabled={busy} onClick={save}>{tr('Guardar una', 'Save one')}</Button>}
         >
           {tr(
             'Cada vez que guardas el proyecto (Ctrl+S) se apunta otra. Podrás ver qué cambió y volver.',

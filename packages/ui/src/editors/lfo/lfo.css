@@ -20,6 +20,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  container-type: inline-size;
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
@@ -51,9 +52,30 @@
 }
 
 .lfo-controls {
-  flex: 0 1 auto;
-  flex-wrap: wrap;
+  flex: none;
   margin-left: auto;
+}
+
+/* Con dos filas, la × se queda arriba, con el nombre. */
+@container (max-width: 860px) {
+  .lfo-row {
+    position: relative;
+  }
+
+  .lfo-what {
+    padding-right: 32px;
+  }
+
+  .lfo-del {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
+
+  .lfo-controls {
+    margin-right: auto;
+    margin-left: 22px;
+  }
 }
 
 .lfo-row.off {

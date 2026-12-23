@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { hexToOklch, mixOklab, oklchToHex, paintedOver } from '../src/theme/oklch';
 import { TRACK_COLOR_PRESETS } from '../src/theme/track-palette';
-import { clipInk, ClipInkCache, type ClipPaper, type ClipState } from '../src/editors/playlist/clip-ink';
+import { clipInk, ClipInkCache, type ClipPaper, type ClipState, readableOn } from '../src/editors/playlist/clip-ink';
 import { contrastRatio } from '../src/editors/playlist/color-tools';
 import { THEMES, paint, styleOf, type Rgba, type Theme } from './painted';
 
@@ -112,5 +112,15 @@ describe('la caché de tintas', () => {
     expect(cache.get('#5aa9e6', paper, { selected: true })).not.toBe(a);
     expect(cache.get('#5aa9e6', paper, { muted: true })).not.toBe(a);
     expect(cache.get('#5aa9e6', paperOf('light'), {})).not.toEqual(a);
+  });
+});
+
+describe('la onda del Editor de audio', () => {
+  it.each(['#1c1e23', '#f1f2f5'])('se ve a 3:1 sobre %s con cualquier color de pista', (ground) => {
+    for (const { value } of TRACK_COLOR_PRESETS) expect(contrastRatio(readableOn(value, ground), ground), value).toBeGreaterThanOrEqual(3);
+  });
+
+  it('un fondo que no es un color liso deja el color como está', () => {
+    expect(readableOn('#aabbcc', 'color-mix(in srgb, red, blue)')).toBe('#aabbcc');
   });
 });

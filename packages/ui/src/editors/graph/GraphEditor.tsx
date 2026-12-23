@@ -355,6 +355,7 @@ export function GraphEditor() {
       >
         <Segmented
           label={tr('Qué pistas se ven', 'Which tracks to show')}
+          classic={{ track: 'graph-modes', option: 'graph-btn', on: 'on' }}
           value={showAllTracks ? 'all' : 'used'}
           options={[
             { value: 'used', label: tr('En uso', 'In use') },

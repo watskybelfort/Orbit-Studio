@@ -39,7 +39,9 @@ import {
 } from '../../state/audio-analysis';
 import { IconMinus, IconPlay, IconPlus, IconTrim } from '../../icons';
 import { Button, EmptyState, IconButton } from '../../kit';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { EditorBar } from '../bar/EditorBar';
+import { readableOn } from '../playlist/clip-ink';
 import { zoomedWidth } from '../bar/zoom';
 import { importAudioToPlaylist } from '../../palette/import-audio';
 import { openVoicePrep } from '../../state/record-prep';
@@ -135,6 +137,7 @@ export function AudioEditor() {
   const [channels, setChannels] = useState<Channels | null>(null);
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const classic = useUiStyle() === 'classic';
   /** El de la pista donde está el clip: es el mismo que tiene en la Playlist. */
   const waveColor = clip ? clip.color ?? project.playlistTracks[clip.playlistTrackId]?.color ?? null : null;
   const [loadedSample, setLoadedSample] = useState<SampleRef | null>(null);
@@ -322,7 +325,8 @@ export function AudioEditor() {
     ctx.lineTo(w, h / 2);
     ctx.stroke();
     // Dos tonos: el pico, y encima el nivel medio (RMS), que es lo que se oye fuerte.
-    ctx.fillStyle = waveColor ?? col('--accent-mark');
+    // En «Clásico», la de siempre: el pico, entero y del acento.
+    ctx.fillStyle = waveColor && !classic ? readableOn(waveColor, col('--surface')) : col('--accent-mark');
     for (let x = 0; x < w; x++) {
       const i0 = Math.floor((x / w) * n);
       const i1 = Math.max(i0 + 1, Math.floor(((x + 1) / w) * n));
@@ -339,8 +343,9 @@ export function AudioEditor() {
       }
       const y0 = h / 2 - max * (h / 2 - 4);
       const y1 = h / 2 - min * (h / 2 - 4);
-      ctx.globalAlpha = 0.38;
+      ctx.globalAlpha = classic ? 1 : 0.38;
       ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+      if (classic) continue;
       const rms = Math.sqrt(power / count) * (h / 2 - 4);
       ctx.globalAlpha = 0.7;
       ctx.fillRect(x, h / 2 - rms, 1, Math.max(1, rms * 2));
@@ -379,7 +384,7 @@ export function AudioEditor() {
     }
     // Si el tamaño cambió, la capa del cursor crece con el lienzo.
     playheadRef.current();
-  }, [channels, offsetSec, clipSec, tokenReader, slices, waveColor]);
+  }, [channels, offsetSec, clipSec, tokenReader, slices, waveColor, classic]);
 
   const tempoMap = useMemo(
     () => projectTempoMap(Object.values(project.markers), project.tempo),
@@ -639,8 +644,8 @@ export function AudioEditor() {
         title={tr('Ningún clip abierto', 'No clip open')}
         actions={
           <>
-            <Button look="fill" onClick={() => void importAudioToPlaylist()}>{tr('Importar audio…', 'Import audio…')}</Button>
-            <Button onClick={() => openVoicePrep()}>{tr('Grabar…', 'Record…')}</Button>
+            <Button look="fill" classic="au-create" onClick={() => void importAudioToPlaylist()}>{tr('Importar audio…', 'Import audio…')}</Button>
+            <Button classic="au-create" onClick={() => openVoicePrep()}>{tr('Grabar…', 'Record…')}</Button>
           </>
         }
       >
@@ -682,11 +687,12 @@ export function AudioEditor() {
           })),
         ]}
       >
-        <IconButton size="sm" label={tr('Escuchar el sonido', 'Listen to the sound')} onClick={listen}>
+        <IconButton size="sm" label={tr('Escuchar el sonido', 'Listen to the sound')} classic={{ className: 'tbtn', content: <IconPlay size={12} /> }} onClick={listen}>
           <IconPlay size={14} />
         </IconButton>
         <Button
           size="sm"
+          classic={`tbtn${slices ? ' active' : ''}`}
           aria-pressed={slices !== null}
           disabled={!channels}
           title={tr('Detecta dónde empieza cada golpe y lo marca sobre la onda', 'Detects where each hit starts and marks it on the waveform')}
@@ -698,6 +704,7 @@ export function AudioEditor() {
           <Button
             size="sm"
             look="tint"
+            classic="tbtn"
             title={tr('Parte el clip por las marcas: un clip por trozo, en un solo undo', 'Splits the clip at the marks: one clip per slice, in a single undo')}
             onClick={sliceClip}
           >
@@ -706,6 +713,7 @@ export function AudioEditor() {
         )}
         <Button
           size="sm"
+          classic={`tbtn${tuneOpen ? ' active' : ''}`}
           aria-pressed={tuneOpen}
           title={tr('Afinar al tema: lee la tonalidad y los acordes del proyecto y lleva cada nota de la voz a la que encaja', 'Tune to song: reads the project key and chords and takes each vocal note to the one that fits')}
           onClick={() => openTune(!tuneOpen)}
@@ -732,6 +740,7 @@ export function AudioEditor() {
         />
         <Button
           size="sm"
+          classic={`tbtn${clip.audioStretch ? ' active' : ''}`}
           aria-pressed={clip.audioStretch === true}
           title={tr(
             'Estirar (time-stretch): el audio se estira, con el tono intacto, para llenar el largo del clip — redimensiona el clip en la Playlist y el audio lo sigue',
@@ -754,6 +763,7 @@ export function AudioEditor() {
           <IconButton
             size="sm"
             label={tr('Bajar un semitono', 'Down one semitone')}
+            classic={{ className: 'tbtn', content: <IconMinus size={12} /> }}
             disabled={pitch.semitones <= -PITCH_SEMITONES_MAX}
             onClick={() => setPitch(pitch.semitones - 1, pitch.cents)}
           >
@@ -763,6 +773,7 @@ export function AudioEditor() {
           <IconButton
             size="sm"
             label={tr('Subir un semitono', 'Up one semitone')}
+            classic={{ className: 'tbtn', content: <IconPlus size={12} /> }}
             disabled={pitch.semitones >= PITCH_SEMITONES_MAX}
             onClick={() => setPitch(pitch.semitones + 1, pitch.cents)}
           >

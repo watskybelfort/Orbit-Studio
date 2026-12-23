@@ -1,0 +1,428 @@
+/* «Clásico» en los paneles que la v4 rehízo por dentro: Live, Historial, Info del
+   proyecto, Apuntador y la barra de Automatización, LFO, Enrutado y Editor de audio.
+   Las piezas pueden estar en otro sitio, pero los colores, los radios, la letra y las
+   alturas son los de la v3.24. Los controles del kit piden su clase de antes con
+   `classic` (kit/classic.ts), y las que ya no existían están aquí.
+
+   Solo tokens, y todo bajo `data-style='classic'`: Suave no toma nada de esta hoja. */
+
+/* ── Botones y selectores que había ── */
+
+html[data-style='classic'] .live-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+html[data-style='classic'] .live-stop:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+html[data-style='classic'] .au-tools {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+html[data-style='classic'] .au-tool {
+  padding: 3px 9px;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+html[data-style='classic'] .au-tool:hover {
+  color: var(--text);
+}
+
+html[data-style='classic'] .au-tool.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+html[data-style='classic'] .graph-modes {
+  display: inline-flex;
+  gap: 8px;
+}
+
+html[data-style='classic'] .graph-btn {
+  padding: 2px 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+html[data-style='classic'] .graph-btn:hover {
+  color: var(--text);
+}
+
+html[data-style='classic'] .graph-btn.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+html[data-style='classic'] .au-create {
+  height: 28px;
+  padding: 0 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+html[data-style='classic'] .au-create:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+html[data-style='classic'] .au-create:disabled {
+  opacity: 0.45;
+  border-color: var(--border);
+}
+
+/* ── La barra de los editores ── */
+
+html[data-style='classic'] .ebar {
+  gap: 6px 12px;
+  padding: 6px 10px;
+  border-bottom-color: var(--border);
+}
+
+html[data-style='classic'] .ebar-row {
+  gap: 6px 12px;
+  padding: 6px 10px;
+  border-bottom-color: var(--border);
+}
+
+html[data-style='classic'] .ebar-title {
+  font-size: var(--text-sm);
+}
+
+/* Solo Automatización llevaba color: una raya del acento al lado del nombre. */
+html[data-style='classic'] .ebar-color {
+  display: none;
+}
+
+html[data-style='classic'] .automation .ebar-title {
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+}
+
+html[data-style='classic'] .ebar-zoom {
+  gap: 4px;
+}
+
+html[data-style='classic'] .ebar-fit {
+  font-weight: 400;
+}
+
+html[data-style='classic'] .graph .ebar {
+  padding: 5px 10px;
+  background: var(--surface-2);
+}
+
+html[data-style='classic'] .graph-hint {
+  border-top-color: var(--border);
+}
+
+html[data-style='classic'] .lfo-wave path {
+  stroke-width: 1.5;
+}
+
+/* Automatización sin clip: el formulario, sobre el fondo. */
+html[data-style='classic'] .au-cell {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+html[data-style='classic'] .au-cell h3 {
+  color: var(--text-dim);
+  font-weight: 400;
+  font-size: var(--text-xs);
+}
+
+html[data-style='classic'] .au-cell > select {
+  height: auto;
+  padding: 3px 5px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: var(--text-xs);
+}
+
+/* ── Live ── */
+
+html[data-style='classic'] .live-channel {
+  height: 28px;
+  background: var(--popup-bg);
+}
+
+/* El de su ventana, que en acrílico es otro (tokens.css). */
+html[data-style='classic'][data-theme='acrylic'] .live-channel {
+  background: var(--glass-tint);
+}
+
+html[data-style='classic'] .live-pad {
+  gap: 6px;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 9px 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--pad-color, var(--accent));
+  border-radius: var(--radius);
+}
+
+html[data-style='classic'] :is(.live-pad, .live-gap) {
+  height: 78px;
+}
+
+html[data-style='classic'] .live-pad:hover {
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--pad-color, var(--accent)) 55%, var(--border));
+  border-left-color: var(--pad-color, var(--accent));
+}
+
+html[data-style='classic'] .live-pad.sounding {
+  background: color-mix(in srgb, var(--pad-color, var(--accent)) 12%, var(--surface));
+  border-color: var(--pad-color, var(--accent));
+  animation: live-pulse 1.2s ease-in-out infinite;
+}
+
+html[data-style='classic'] .live-pad.queued {
+  animation: live-blink 0.6s steps(2, jump-none) infinite;
+}
+
+html[data-style='classic'] .live-pad.queued::after {
+  content: none;
+}
+
+html[data-style='classic'] .live-pad-name {
+  font: inherit;
+  font-weight: 600;
+}
+
+html[data-style='classic'] .live-pad-meta {
+  color: var(--text-dim);
+  font-size: var(--text-2xs);
+}
+
+html[data-style='classic'] .live-pad-state {
+  top: 7px;
+  right: 9px;
+  color: var(--pad-color, var(--accent));
+}
+
+html[data-style='classic'] .live-pad-progress {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 0;
+  background: none;
+}
+
+html[data-style='classic'] .live-pad-progress i {
+  background: var(--pad-color, var(--accent));
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 4px color-mix(in srgb, var(--pad-color, var(--accent)) 30%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 14px color-mix(in srgb, var(--pad-color, var(--accent)) 60%, transparent);
+  }
+}
+
+@keyframes live-blink {
+  0% {
+    border-color: var(--pad-color, var(--accent));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--pad-color, var(--accent)) 40%, transparent);
+  }
+  100% {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+}
+
+/* ── Historial ── */
+
+html[data-style='classic'] .hist-tabs {
+  justify-content: flex-start;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-style='classic'] .hist-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-style='classic'] .hist-when {
+  padding: 8px 8px 2px;
+  font-weight: 400;
+}
+
+html[data-style='classic'] .hist-row.undone {
+  color: var(--text);
+  opacity: 0.5;
+}
+
+html[data-style='classic'] .hist-row.undone .hist-label {
+  text-decoration: line-through;
+}
+
+html[data-style='classic'] .hist-start .hist-label {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* El punto dice quién lo hizo. */
+html[data-style='classic'] .hist-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+html[data-style='classic'] .hist-dot.local {
+  background: var(--accent);
+}
+
+html[data-style='classic'] .hist-dot.claude {
+  background: var(--meter-hot);
+}
+
+html[data-style='classic'] .hist-dot.remote {
+  background: var(--meter);
+}
+
+html[data-style='classic'] .hist-dot.start {
+  background: transparent;
+  border: 1px solid var(--text-dim);
+}
+
+/* ── Info del proyecto ── */
+
+html[data-style='classic'] .pinfo {
+  gap: 10px;
+  padding: 12px;
+}
+
+html[data-style='classic'] .pinfo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+
+html[data-style='classic'] .pinfo-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-xs);
+}
+
+html[data-style='classic'] .pinfo-field:focus-within {
+  box-shadow: none;
+}
+
+html[data-style='classic'] .pinfo-field > span {
+  padding: 0;
+}
+
+html[data-style='classic'] .pinfo-field :is(input, select, textarea) {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: var(--text-sm);
+}
+
+html[data-style='classic'] .pinfo-field textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+html[data-style='classic'] .pinfo-field :is(input, select, textarea):focus {
+  border-color: var(--accent);
+}
+
+html[data-style='classic'] .pinfo-stats {
+  gap: 6px;
+  margin-top: 2px;
+  padding: 0;
+}
+
+html[data-style='classic'] .pinfo-stat {
+  padding: 7px 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+html[data-style='classic'] .pinfo-stat-value {
+  font: inherit;
+  font-size: var(--text-lg);
+}
+
+html[data-style='classic'] .pinfo-stat-label {
+  font-size: var(--text-2xs);
+}
+
+/* ── Apuntador ── */
+
+html[data-style='classic'] .prompter-line {
+  font-size: calc(clamp(16px, 3.6cqi, 36px) * var(--tp-scale));
+  transition:
+    color var(--motion-base) var(--ease-soft),
+    opacity var(--motion-base) var(--ease-soft);
+}
+
+html[data-style='classic'] .prompter-line.is-past {
+  color: var(--text-dim);
+  opacity: 0.4;
+}
+
+html[data-style='classic'] .prompter-line.is-future {
+  opacity: 0.75;
+}
+
+html[data-style='classic'] .prompter-line.is-next {
+  color: var(--text);
+  opacity: 0.85;
+}

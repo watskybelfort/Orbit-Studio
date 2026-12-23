@@ -51,6 +51,13 @@ function marksOver(color: string, body: string, dark: boolean): string {
   }
 }
 
+/** El color de una pista, legible sobre un fondo liso (la onda del Editor de audio). Si alguno no es `#rrggbb`, tal cual. */
+export function readableOn(color: string, ground: string): string {
+  const base = normalizeHexColor(color);
+  const under = normalizeHexColor(ground.trim());
+  return base && under ? marksOver(base, under, hexToOklch(under).l < 0.6) : color;
+}
+
 /** La letra del tema, teñida del color del clip hasta donde se sigue leyendo. */
 function titleOver(color: string, body: string, ink: string, share: number): string {
   for (let s = share; s > 0; s -= 0.06) {

@@ -178,10 +178,12 @@ export function LiveView() {
       )}
 
       <div className="live-bar">
-        <Button look="danger" icon={<IconStop size={13} />} onClick={stop}>
+        <Button look="danger" classic="live-stop" onClick={stop}>
+          <IconStop size={13} />
           {tr('Parar todo', 'Stop all')}
         </Button>
-        <Button icon={<IconPlus size={13} />} title={tr('Nuevo patrón (escena vacía)', 'New pattern (empty scene)')} onClick={() => addPattern()}>
+        <Button classic="live-stop" title={tr('Nuevo patrón (escena vacía)', 'New pattern (empty scene)')} onClick={() => addPattern()}>
+          <IconPlus size={13} />
           {tr('Nueva escena', 'New scene')}
         </Button>
         {queuedPattern && (

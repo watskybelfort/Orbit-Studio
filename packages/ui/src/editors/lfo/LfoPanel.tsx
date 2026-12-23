@@ -29,6 +29,7 @@ import {
 } from '@orbit/core';
 import { IconClose, IconLfo } from '../../icons';
 import { EmptyState, PopupButton } from '../../kit';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { MenuButton } from '../../shell/menu-list';
 import type { MenuItem } from '../../shell/menu-model';
 import { addLfoFor, removeLfo } from '../../state/param-actions';
@@ -94,6 +95,7 @@ export function LfoPanel() {
 
 /** «Añadir LFO a…»: el Master y cada canal, con lo que más se modula. Lo demás, con clic derecho en su perilla. */
 function AddLfo({ look }: { look?: 'fill' }) {
+  const classic = useUiStyle() === 'classic';
   const items = (): MenuItem[] => [
     { label: tr('Volumen del Master', 'Master volume'), action: () => void addLfoFor({ kind: 'mixer', trackIndex: 0, param: 'volume' }) },
     { separator: true, label: '' },
@@ -112,7 +114,7 @@ function AddLfo({ look }: { look?: 'fill' }) {
     }),
   ];
   return (
-    <MenuButton className="o-btn" look={look} items={items}>
+    <MenuButton className={!classic ? 'o-btn' : look ? 'au-create' : 'tbtn'} look={look} items={items}>
       {tr('Añadir LFO a…', 'Add LFO to…')}
     </MenuButton>
   );
@@ -200,10 +202,10 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
         onChange={(v) => patch({ phase: v }, tr('Fase del LFO', 'LFO phase'), `lfo:${lfo.id}:phase`)}
       />
 
+      </div>
       <button className="lfo-del" title={tr('Quitar este LFO', 'Remove this LFO')} onClick={() => removeLfo(lfo.id)}>
         <IconClose size={14} />
       </button>
-      </div>
     </div>
   );
 }
