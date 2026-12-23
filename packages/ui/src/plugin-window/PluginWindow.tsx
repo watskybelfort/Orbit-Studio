@@ -33,7 +33,7 @@ import type { SlotControls } from './controls';
 import { bandKeys, bandOn, eqBands } from './curves/eq-bands';
 import { slotState, stateCommand } from './slot-state';
 import { SlotMeter } from './SlotMeters';
-import { fxLook, NARROW, REDUCES, ROOMY, UNMETERED } from './specs';
+import { fxLook, NARROW, REDUCES, ROOMY, UNMETERED, shownSpecs } from './specs';
 import { useSlot, useSlotKind, type SlotKind, type SlotView } from './use-slot';
 import { boxFx, closeFx, compactFx, fitSize, keepFx, raiseFx, shownBox, type FxWindow } from './window-store';
 
@@ -146,7 +146,7 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
   const { hero } = fxLook(slot.kind, kind.specs);
   // Lo que casi nunca se toca espera detrás de «Más»: a la vista, cuatro mandos como mucho.
   const extra = kind.specs.some((s) => s.more);
-  const specs = all ? kind.specs : kind.specs.filter((s) => !s.more);
+  const specs = shownSpecs(slot.kind, kind.specs, now.params, all);
   const footKeys = band ? bandKeys(band) : slot.kind === 'autotune' ? [] : specs.map((s) => s.key).filter((key) => key !== hero);
   const knobs = footKeys.filter((key) => !controls.spec(key)?.options);
   const mixBelow = narrow && known && slot.kind !== 'analyzer';

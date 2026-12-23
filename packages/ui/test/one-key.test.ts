@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTOTUNE_SCALES,
   createEmptyProject,
-  defaultEffectParams,
+  defaultEffectParams, freshEffectParams,
   projectKeyFromDetection,
   ProjectStore,
   type ProjectKey,
@@ -111,7 +111,7 @@ describe('el Autotune y la Cadena vocal miran la tonalidad del tema', () => {
     // Sin tonalidad, las de fábrica (y las sigue cuando se lea del beat).
     expect(insertEffectParams('autotune', {})).toEqual(defaultEffectParams('autotune'));
     // Los demás efectos no cambian.
-    expect(insertEffectParams('reverb', { key: doMenor })).toEqual(defaultEffectParams('reverb'));
+    expect(insertEffectParams('reverb', { key: doMenor })).toEqual(freshEffectParams('reverb'));
   });
 
   it('sin tonalidad, la Cadena vocal no afirma La menor', () => {

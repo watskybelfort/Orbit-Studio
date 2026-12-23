@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, defaultEffectParams, effectSpecs, findSlot, EFFECT_LABELS, type EffectKind, type EffectSlot } from '@orbit/core';
 import { copied, flipped, settled, type AbState } from '../src/plugin-window/ab';
 import { slotState, stateCommand } from '../src/plugin-window/slot-state';
-import { fxLook } from '../src/plugin-window/specs';
+import { fxLook, shownSpecs } from '../src/plugin-window/specs';
 import {
   cascaded, firstSpot, fitSize, HEAD_H, FOOT_H, MAX_FX_WINDOWS, parseFxMemory, raised, shownBox, withOpened, without,
   type FxWindow, type FxWindows,
@@ -87,6 +87,24 @@ describe('cada efecto tiene su ventana', () => {
       expect(size.w, kind).toBeGreaterThanOrEqual(380);
       if (hero) expect(specs.find((s) => s.key === hero && !s.options), `${kind}: ${hero}`).toBeDefined();
     }
+  });
+});
+
+describe('los mandos a la vista', () => {
+  const keys = (kind: EffectKind, params: Record<string, number>, all: boolean) =>
+    shownSpecs(kind, effectSpecs(kind), params, all).map((s) => s.key);
+
+  it('los de «Más» esperan detrás', () => {
+    expect(keys('distortion', {}, false)).toEqual(['drive', 'tone', 'mode', 'output']);
+    expect(keys('distortion', {}, true)).toEqual(['drive', 'tone', 'mode', 'output', 'match', 'quality']);
+  });
+
+  it('el delay enseña el compás o los milisegundos, nunca los dos', () => {
+    expect(keys('delay', { unit: 0 }, false)).toEqual(['time', 'feedback', 'pingpong', 'filter']);
+    expect(keys('delay', { unit: 1 }, false)).toEqual(['feedback', 'pingpong', 'filter', 'ms']);
+    expect(keys('delay', { unit: 0 }, true)).not.toContain('ms');
+    expect(keys('delay', { unit: 1 }, true)).not.toContain('time');
+    expect(keys('delay', { unit: 1 }, true)).toContain('unit');
   });
 });
 

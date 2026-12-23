@@ -29,11 +29,12 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   timefx: { size: { w: 620, h: 560 } },
   convolver: { size: S, hero: 'decay' },
   vinyl: { size: S, hero: 'crackle' },
-  delay: { size: M },
+  delay: { size: { w: 660, h: 450 } },
   chorus: { size: S, hero: 'depth' },
   flanger: { size: S, hero: 'depth' },
   phaser: { size: S, hero: 'depth' },
-  distortion: { size: S, hero: 'drive' },
+  // Con «Más» son tres filas de botones debajo de la grande.
+  distortion: { size: { w: 420, h: 430 }, hero: 'drive' },
   bitcrush: { size: S, hero: 'bits' },
   autofilter: { size: M },
   stereo: { size: S, hero: 'width' },
@@ -47,6 +48,19 @@ export const UNMETERED: ReadonlySet<string> = new Set(['autotune', 'analyzer']);
 export function fxLook(kind: string, specs: readonly ParamSpec[]): FxLook {
   const known = Object.hasOwn(LOOKS, kind) ? LOOKS[kind as EffectKind] : undefined;
   return known ?? { size: S, hero: specs.find((s) => !s.options)?.key };
+}
+
+/**
+ * Los mandos a la vista: los de «Más», solo con `all`; y ninguno que ahora no haga nada. Un delay en milisegundos no mira
+ * el compás, y al revés.
+ */
+export function shownSpecs(kind: string, specs: readonly ParamSpec[], params: Readonly<Record<string, number>>, all: boolean): readonly ParamSpec[] {
+  const free = kind === 'delay' && (params['unit'] ?? 0) >= 0.5;
+  return specs.filter((s) => {
+    if (kind === 'delay' && s.key === 'ms') return free;
+    if (free && (s.key === 'time' || s.key === 'triplet')) return false;
+    return all || !s.more;
+  });
 }
 
 /** Por debajo de este ancho, A/B se va a «más» y la mezcla es la última perilla. */
