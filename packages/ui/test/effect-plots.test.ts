@@ -1,4 +1,4 @@
-/** Filtro, delay, reverb, recorte y de-esser (PLG-15): lo que se dibuja es lo que hace el motor. */
+/** Filtro, delay, reverb, recorte, de-esser, bombeo y tiempo (PLG-15): lo que se dibuja es lo que hace el motor. */
 
 import { describe, expect, it } from 'vitest';
 import { defaultEffectParams, effectSpecs, type EffectKind } from '@orbit/core';
@@ -6,6 +6,8 @@ import { createEffect } from '../../engine/src/dsp/effects';
 import { clipOut } from '../src/plugin-window/curves/clip';
 import { deessDb } from '../src/plugin-window/curves/deesser';
 import { DELAY_BEATS, delayRepeats, nearestDivision } from '../src/plugin-window/curves/delay';
+import { curveAt, pumpBeats, pumpGain } from '../src/plugin-window/curves/pump';
+import { timeHeard, timeView } from '../src/plugin-window/curves/time';
 import { filterDb, filterSweep, resonanceAt, resonanceDb } from '../src/plugin-window/curves/filter';
 import { dampForTail, reverbTail, sizeForTail, trebleTail, TREBLE_HZ } from '../src/plugin-window/curves/reverb';
 import { nudge, type NodeSide } from '../src/plugin-window/plot/node-drag';
@@ -167,6 +169,74 @@ describe('el de-esser', () => {
     for (const hz of [500, 2000, 4000, 6000, 10000]) {
       expect(Math.abs(drop({ cut: 12 }, hz) - deessDb(5500, 12, false, hz, SR)), `${hz} Hz`).toBeLessThan(0.1);
       expect(Math.abs(drop({ cut: 6, band: 1 }, hz) - deessDb(5500, 6, true, hz, SR)), `${hz} Hz`).toBeLessThan(0.1);
+    }
+  });
+});
+
+/** Un transporte a 120, en compás de cuatro: lo que el motor le da a cada bloque. */
+function rolling(kind: EffectKind, params: Record<string, number>, beats: number, input: (beat: number) => number): Float32Array {
+  const fx = createEffect(kind, SR);
+  fx.setParams({ ...defaultEffectParams(kind), ...params });
+  const perSample = 120 / 60 / SR;
+  const transport = new Float64Array([0, perSample, 1, 0, 0, 4]);
+  fx.bindTransport?.(transport);
+  const l = Float32Array.from({ length: Math.ceil(beats / perSample / 128) * 128 }, (_, i) => input(i * perSample));
+  const r = l.slice();
+  for (let at = 0; at < l.length; at += 128) {
+    transport[0] = at * perSample;
+    fx.process(l.subarray(at, at + 128), r.subarray(at, at + 128), 128, null, null);
+  }
+  return l;
+}
+
+describe('el bombeo', () => {
+  it('la curva que se dibuja es el volumen que deja el motor', () => {
+    const cases: Record<string, number>[] = [{}, { amount: 1, curve: 1, hold: 0.3 }, { amount: 0.4, curve: -1, hold: 0, length: 5 }, { length: 1, curve: 0.5 }];
+    for (const given of cases) {
+      const params = { ...defaultEffectParams('pump'), ...given, smooth: 0.0005, lead: 0 };
+      const out = rolling('pump', params, 8, () => 1);
+      const beats = pumpBeats(params, 4);
+      for (const phase of [0.2, 0.35, 0.5, 0.75, 0.95]) {
+        const at = Math.round((beats * phase + 4) * (SR / 2));
+        expect(Math.abs(out[at]! - pumpGain(params, phase)), `${JSON.stringify(given)} a ${phase}`).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  it('el nodo de la curva cae donde se suelta', () => {
+    for (const curve of [-1, -0.4, 0, 0.7, 1]) {
+      const p = { amount: 0.6, hold: 0.1, curve };
+      expect(curveAt(p, pumpGain(p, 0.55))).toBeCloseTo(curve, 6);
+    }
+    expect(curveAt({ amount: 0.6, hold: 0 }, 5)).toBeCloseTo(-1, 6);
+    expect(curveAt({ amount: 0, hold: 0 }, 1)).toBeCloseTo(-1, 6);
+  });
+});
+
+describe('el tiempo', () => {
+  it('el momento que se dibuja es el que se oye, en sus ocho modos', () => {
+    for (let mode = 0; mode < 8; mode++) {
+      const cases: Record<string, number>[] = [{ span: 3 }, { span: 1, chunk: 6 }, { span: 2, chunk: 4, when: 2, brake: 2 }];
+      for (const given of cases) {
+        const params: Record<string, number> = { ...defaultEffectParams('timefx'), ...given, mode, smooth: 0.001 };
+        const view = timeView(params, 4);
+        // La entrada es su propio pulso: lo que sale dice qué momento se oye. El segundo grupo, ya con pasado.
+        const cycle = params['when'] ? 8 : 4;
+        const out = rolling('timefx', params, 3 * cycle, (beat) => beat);
+        for (let beat = view.from + 0.03; beat < view.to; beat += 0.0613) {
+          const now = timeHeard(params, view, beat);
+          const near = [-0.02, 0.02].map((by) => timeHeard(params, view, beat + by));
+          // Junto a un salto hay un fundido, y al final de un frenazo el volumen baja.
+          if (near.some((n) => n.piece !== now.piece || n.silent !== now.silent)) continue;
+          if ((mode === 4 && beat - view.start > 0.9 * view.span) || (mode === 5 && beat - view.start < 0.1 * view.span && beat >= view.start)) continue;
+          if ((mode === 4 || mode === 5) && !params['when']) {
+            const t = (beat % view.span) / view.span;
+            if (t > 0.9 || t < 0.1) continue;
+          }
+          const heard = out[Math.round((cycle + beat) * (SR / 2))]!;
+          expect(Math.abs(heard - (now.silent ? 0 : cycle + now.beat)), `modo ${mode} ${JSON.stringify(given)} a ${beat.toFixed(2)}`).toBeLessThan(0.02);
+        }
+      }
     }
   });
 });

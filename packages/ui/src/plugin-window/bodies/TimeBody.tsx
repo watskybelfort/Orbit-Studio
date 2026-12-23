@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { tr } from '@orbit/core';
 import type { GraphProps, SlotControls } from '../controls';
+import { TimePlot } from './TimePlot';
 import { TIME_PADS, isPad, type TimePad } from './time-pads';
 
 /** Pulsado con el ratón o con el teclado, mientras dure. Un gesto entero es un solo paso de Deshacer. */
@@ -51,36 +52,39 @@ function useHold(controls: SlotControls): { held: string | null; props(id: strin
   };
 }
 
-export function TimeBody({ controls, params }: GraphProps) {
+export function TimeBody({ id, controls, params, live }: GraphProps) {
   const { held, props } = useHold(controls);
   const name = (pad: TimePad): string => pad.name;
   return (
-    <div className="time-pads">
-      <div className="time-pad-grid" role="group" aria-label={tr('Qué hace con el tiempo', 'What it does with time')}>
-        {TIME_PADS.map((pad) => {
-          const on = isPad(pad, params);
-          return (
-            <button
-              key={pad.id}
-              type="button"
-              className={`time-pad${on ? ' is-on' : ''}${held === pad.id ? ' is-held' : ''}`}
-              aria-pressed={on}
-              title={tr(`${name(pad)}. Un toque lo deja puesto; mantenlo pulsado para dispararlo ya.`, `${name(pad)}. Tap to leave it on; hold to fire it now.`)}
-              {...props(pad.id, pad.values, name(pad))}
-            >
-              {name(pad)}
-            </button>
-          );
-        })}
+    <>
+      <TimePlot id={id} params={params} live={live} />
+      <div className="time-pads">
+        <div className="time-pad-grid" role="group" aria-label={tr('Qué hace con el tiempo', 'What it does with time')}>
+          {TIME_PADS.map((pad) => {
+            const on = isPad(pad, params);
+            return (
+              <button
+                key={pad.id}
+                type="button"
+                className={`time-pad${on ? ' is-on' : ''}${held === pad.id ? ' is-held' : ''}`}
+                aria-pressed={on}
+                title={tr(`${name(pad)}. Un toque lo deja puesto; mantenlo pulsado para dispararlo ya.`, `${name(pad)}. Tap to leave it on; hold to fire it now.`)}
+                {...props(pad.id, pad.values, name(pad))}
+              >
+                {name(pad)}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className={`time-try${held === 'try' ? ' is-held' : ''}`}
+          title={tr('Con el tema sonando, mantenlo pulsado para oírlo sin esperar a su compás.', 'With the song playing, hold to hear it without waiting for its bar.')}
+          {...props('try', {}, tr('Probar', 'Try'))}
+        >
+          {tr('Probar', 'Try')}
+        </button>
       </div>
-      <button
-        type="button"
-        className={`time-try${held === 'try' ? ' is-held' : ''}`}
-        title={tr('Con el tema sonando, mantenlo pulsado para oírlo sin esperar a su compás.', 'With the song playing, hold to hear it without waiting for its bar.')}
-        {...props('try', {}, tr('Probar', 'Try'))}
-      >
-        {tr('Probar', 'Try')}
-      </button>
-    </div>
+    </>
   );
 }

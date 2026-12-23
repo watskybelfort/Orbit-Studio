@@ -19,6 +19,7 @@ import { EqBody } from './EqBody';
 import { FilterBody } from './FilterBody';
 import { Option } from './Option';
 import { PluginOwnView } from './PluginOwnView';
+import { PumpBody } from './PumpBody';
 import { ReverbBody } from './ReverbBody';
 import { NoteSource, Sidechain } from './Sidechain';
 import { TimeBody } from './TimeBody';
@@ -33,6 +34,7 @@ const GRAPHS: Partial<Record<EffectKind, ComponentType<GraphProps>>> = {
   autofilter: FilterBody,
   delay: DelayBody,
   reverb: ReverbBody,
+  pump: PumpBody,
   timefx: TimeBody,
 };
 
