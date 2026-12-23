@@ -1,83 +1,48 @@
 /**
- * Diálogo de confirmación propio sobre `<dialog>` nativo (top layer, Tab
- * confinado, estudio inerte detrás), hermano de `NameDialog`: mismo velo,
- * misma caja y mismos botones (`.name-dialog*` en `shell.css`), así que hereda
- * el tema y el acrílico sin una regla de color nueva. La lógica —quién gana,
- * qué resuelve cada botón, el flujo de Guardar/No guardar— vive en
- * `confirm-dialog.ts` y se prueba sin DOM.
+ * La pregunta de `askConfirm()`: qué va a pasar y los botones, uno debajo de otro. Lo que
+ * no pierde nada va primero, lleno y con el foco; lo que borra, en rojo. La lógica —quién
+ * gana, qué resuelve cada botón, Guardar/No guardar— vive en `confirm-dialog.ts`.
  */
 
-import { useEffect, useRef } from 'react';
-import { useConfirmDialogStore, type ConfirmRequest } from './confirm-dialog';
+import { Button, Sheet } from '../kit';
+import { useUiStyle } from '../kit/use-ui-style';
+import { safeAction, safestFirst, useConfirmDialogStore, type ConfirmRequest } from './confirm-dialog';
 
 function ConfirmDialog({ request }: { request: ConfirmRequest }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const primaryRef = useRef<HTMLButtonElement>(null);
-
-  // Igual que NameDialog: modal en un efecto, foco a la acción principal y
-  // devuelto a quien abrió al cerrar (si no, los atajos globales actuarían
-  // desde el body sin que se vea dónde está el foco).
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const previousFocus = dialog?.ownerDocument.activeElement;
-    dialog?.showModal();
-    primaryRef.current?.focus({ preventScroll: true });
-    return () => {
-      dialog?.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
-    };
-  }, []);
-
-  const cancel = () => useConfirmDialogStore.getState().cancel();
-  const primaryId = request.actions.find((a) => a.tone === 'primary')?.id ?? null;
-
+  const soft = useUiStyle() === 'soft';
+  const safe = safeAction(request);
+  const primary = request.actions.find((a) => a.tone === 'primary')?.id;
   return (
-    <dialog
-      ref={dialogRef}
-      className="name-dialog confirm-dialog popup"
-      aria-labelledby={`confirm-dialog-title-${request.id}`}
-      aria-describedby={`confirm-dialog-body-${request.id}`}
-      onCancel={(event) => {
-        event.preventDefault();
-        cancel();
+    <Sheet
+      open
+      onClose={() => useConfirmDialogStore.getState().cancel()}
+      title={request.title}
+      detail={request.body}
+      width={360}
+      stacked
+      actions={(soft ? safestFirst(request) : request.actions).map((action) => (
+        <Button
+          key={action.id}
+          size="lg"
+          look={action.id === safe ? 'fill' : action.tone === 'danger' ? 'danger' : 'gray'}
+          data-autofocus={action.id === (soft ? safe : primary) ? '' : undefined}
+          classic={`name-dialog__btn${action.tone === 'primary' ? ' primary' : ''}${action.tone === 'danger' ? ' confirm-dialog__btn--danger' : ''}`}
+          onClick={() => useConfirmDialogStore.getState().choose(action.id)}
+        >
+          {action.label}
+        </Button>
+      ))}
+      classic={{
+        dialog: 'name-dialog confirm-dialog popup',
+        actions: 'name-dialog__actions',
+        head: (id) => (
+          <>
+            <h2 id={id} className="name-dialog__title">{request.title}</h2>
+            <p className="confirm-dialog__body">{request.body}</p>
+          </>
+        ),
       }}
-      onKeyDown={(event) => {
-        // Que Ctrl+S, F5 o Espacio no actúen detrás del modal.
-        event.stopPropagation();
-      }}
-      onPointerDown={(event) => {
-        const box = event.currentTarget.getBoundingClientRect();
-        if (
-          event.target === event.currentTarget &&
-          (event.clientX < box.left || event.clientX > box.right ||
-            event.clientY < box.top || event.clientY > box.bottom)
-        ) {
-          cancel();
-        }
-      }}
-    >
-      <h2 id={`confirm-dialog-title-${request.id}`} className="name-dialog__title">
-        {request.title}
-      </h2>
-      <p id={`confirm-dialog-body-${request.id}`} className="confirm-dialog__body">
-        {request.body}
-      </p>
-      <div className="name-dialog__actions">
-        {request.actions.map((action) => (
-          <button
-            key={action.id}
-            ref={action.id === primaryId ? primaryRef : undefined}
-            type="button"
-            className={`name-dialog__btn${action.tone === 'primary' ? ' primary' : ''}${action.tone === 'danger' ? ' confirm-dialog__btn--danger' : ''}`}
-            onClick={() => useConfirmDialogStore.getState().choose(action.id)}
-          >
-            {action.label}
-          </button>
-        ))}
-      </div>
-    </dialog>
+    />
   );
 }
 

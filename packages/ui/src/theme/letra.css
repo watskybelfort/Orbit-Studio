@@ -41,8 +41,7 @@
       .chan-group-title,
       .sc-group-title,
       .sidebar-header,
-      .pl-corner,
-      .studio-guide__eyebrow
+      .pl-corner
     ) {
     font-size: var(--text-sm);
     font-weight: 600;

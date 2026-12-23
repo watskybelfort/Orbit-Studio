@@ -92,6 +92,18 @@ export const useConfirmDialogStore = create<ConfirmDialogState>((set, get) => ({
   },
 }));
 
+/** El botón que no pierde nada: el principal y, si la pregunta solo ofrece borrar, cancelar. */
+export function safeAction({ actions, cancelId }: Pick<ConfirmRequest, 'actions' | 'cancelId'>): string {
+  return actions.find((a) => a.tone === 'primary')?.id ?? cancelId;
+}
+
+/** Los botones de arriba abajo: el seguro, el que pierde algo y, al final, dejarlo estar. */
+export function safestFirst(request: Pick<ConfirmRequest, 'actions' | 'cancelId'>): ConfirmAction[] {
+  const safe = safeAction(request);
+  const rank = (a: ConfirmAction): number => (a.id === safe ? 0 : a.id === request.cancelId ? 2 : 1);
+  return [...request.actions].sort((a, b) => rank(a) - rank(b));
+}
+
 /** Pregunta y resuelve con el id de la acción elegida. */
 export function askConfirm(options: AskConfirmOptions): Promise<string> {
   return useConfirmDialogStore.getState().open(options);

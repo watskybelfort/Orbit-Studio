@@ -18,7 +18,7 @@ const OTHER = /\.toast$|\.app-notice$|^\.o-notice$|^\.(?:about|sc|name-dialog)$/
 /** El Mixer y los efectos, los menús: los rehace su propia pieza. */
 const PENDING = /\.strip|\.vocal-chain-btn|\.track-rec-btn|\.send-|\.fx|\.param-menu/;
 /** Los de antes: solo se pintan en «Clásico», que no sigue al ajuste. */
-const CLASSIC = /-select$|select:not\(\.o-sel\)$|^\.(?:cmp|exp)-(?:input|seg|btn|export|repeat|cancel)/;
+const CLASSIC = /-select$|select:not\(\.o-sel\)$|^\.(?:about-|name-dialog__|start-screen|studio-guide__close|studio-guide \.tbtn|sc-(?:search|close))|^\.(?:cmp|exp)-(?:input|seg|btn|export|repeat|cancel)/;
 
 describe('esquinas', () => {
   it('siguen al radio de cada uno', () => {

@@ -50,7 +50,6 @@
       .theme-card,
       .style-card,
       .gal-source,
-      .about-rows,
       .studio-guide__steps,
       .browser-filters,
       .live-pad,
@@ -84,7 +83,7 @@
       .pl-icon-btn,
       .pl-take-name-input
     ),
-  :where(html[data-style='soft']) :is(.pinfo-field, .input-route-track, .start-screen__choices, .start-screen__recents) :is(input, select, textarea, button) {
+  :where(html[data-style='soft']) :is(.pinfo-field, .input-route-track) :is(input, select, textarea, button) {
     border-radius: var(--r-sm);
   }
 

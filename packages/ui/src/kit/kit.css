@@ -1390,8 +1390,33 @@
   }
 
   .o-sheet__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .o-sheet__head[data-lead] {
+    align-items: center;
+  }
+
+  .o-sheet__head > div {
     display: grid;
+    flex: 1;
     gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .o-sheet__close {
+    align-self: flex-start;
+    margin: -6px -8px 0 0;
+  }
+
+  /* El nombre de un campo solo, encima. */
+  .o-sheet__field {
+    display: grid;
+    gap: 6px;
+    color: var(--text-dim);
   }
 
   .o-sheet__title {
@@ -1413,6 +1438,15 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
+  }
+
+  .o-sheet__start {
+    margin-right: auto;
+  }
+
+  .o-sheet__actions[data-stacked] {
+    display: grid;
+    justify-content: stretch;
   }
 
   /* ── Aviso ── Lo que acaba de pasar, en una cápsula de cristal: icono, frase y, si hay

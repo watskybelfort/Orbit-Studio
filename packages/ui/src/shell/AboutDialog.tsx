@@ -9,7 +9,9 @@
  */
 
 import { tr } from '@orbit/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Button, ListGroup, ListRow, Sheet } from '../kit';
+import { useUiStyle } from '../kit/use-ui-style';
 import { Emblema, Nombre } from '../marca';
 import { useUiStore } from '../state/ui';
 import { IconClose } from '../icons';
@@ -36,8 +38,7 @@ export function AboutDialog() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const soft = useUiStyle() === 'soft';
   const close = () => useUiStore.setState({ aboutOpen: false });
 
   useEffect(() => {
@@ -57,23 +58,6 @@ export function AboutDialog() {
       });
     return () => {
       alive = false;
-    };
-  }, []);
-
-  // Esc cierra, como cualquier diálogo de la app. El diálogo NATIVO confina
-  // Tab y deja inerte el estudio: el `aria-modal` de un div no hacía ninguna
-  // de las dos cosas, y con el foco escapado los atajos globales (F5/F6,
-  // Ctrl+S) seguían actuando detrás del modal.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const previousFocus = dialog?.ownerDocument.activeElement;
-    dialog?.showModal();
-    closeRef.current?.focus({ preventScroll: true });
-    return () => {
-      dialog?.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
     };
   }, []);
 
@@ -98,72 +82,73 @@ export function AboutDialog() {
       .catch(() => undefined);
   };
 
+  const version = `${info ? `v${info.version}` : failed ? tr('versión no disponible', 'version unavailable') : '…'}${info?.dev ? ' · dev' : ''}`;
+  const problem = failed && tr('No se pudo leer la ficha de la aplicación.', 'Could not read the app details.');
+  const buttons = (
+    <>
+      <Button size="lg" classic="about-btn" onClick={copy} disabled={rows.length === 0}>
+        {copied ? tr('Copiado', 'Copied') : tr('Copiar ficha', 'Copy details')}
+      </Button>
+      <Button look="fill" size="lg" classic="about-btn primary" data-autofocus="quiet" onClick={close}>
+        {tr('Cerrar', 'Close')}
+      </Button>
+    </>
+  );
+
   return (
-    <dialog
-      ref={dialogRef}
-      className="about popup"
-      aria-label={tr('Acerca de Orbit Studio', 'About Orbit Studio')}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onKeyDown={(event) => {
-        // Un keydown del diálogo sube hasta el listener global de atajos:
-        // mientras el modal está abierto, ninguna tecla puede llegar detrás.
-        event.stopPropagation();
-        if (event.code === 'F1') {
-          event.preventDefault();
-          close();
-        }
-      }}
-      onPointerDown={(event) => {
-        // Clic fuera de la caja = cerrar. Con <dialog> el evento llega al
-        // propio elemento cuando cae en el backdrop.
-        const box = event.currentTarget.getBoundingClientRect();
-        if (
-          event.target === event.currentTarget &&
-          (event.clientX < box.left || event.clientX > box.right ||
-            event.clientY < box.top || event.clientY > box.bottom)
-        ) {
-          close();
-        }
+    <Sheet
+      open
+      onClose={close}
+      closeKey="F1"
+      title="Orbit Studio"
+      detail={version}
+      lead={<Emblema size={56} />}
+      actions={buttons}
+      classic={{
+        dialog: 'about popup',
+        actions: 'about-actions',
+        head: (id) => (
+          <>
+            <button className="about-close" title={tr('Cerrar (Esc)', 'Close (Esc)')} aria-label={tr('Cerrar', 'Close')} onClick={close}><IconClose className="glyph" size={12} /></button>
+            <div className="about-head">
+              <Emblema size={56} />
+              <div>
+                <span id={id} aria-label={tr('Acerca de Orbit Studio', 'About Orbit Studio')}><Nombre className="about-name" size={22} /></span>
+                <div className="about-version">{version}</div>
+              </div>
+            </div>
+          </>
+        ),
       }}
     >
-      <button ref={closeRef} className="about-close" title={tr('Cerrar (Esc)', 'Close (Esc)')} onClick={close}>
-        <IconClose className="glyph" size={12} />
-      </button>
-        <div className="about-head">
-          <Emblema size={56} />
-          <div>
-            <Nombre className="about-name" size={22} />
-            <div className="about-version">
-              {info ? `v${info.version}` : failed ? tr('versión no disponible', 'version unavailable') : '…'}
-              {info?.dev ? ' · dev' : ''}
-            </div>
-          </div>
-        </div>
-
-        {failed && <p className="about-error">{tr('No se pudo leer la ficha de la aplicación.', 'Could not read the app details.')}</p>}
-
-        {rows.length > 0 && (
-          <dl className="about-rows">
-            {rows.map(([k, v]) => (
-              <div key={k} className="about-row">
-                <dt>{k}</dt>
-                <dd title={v}>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-
-        <div className="about-actions">
-          <button className="about-btn" onClick={copy} disabled={rows.length === 0}>
-            {copied ? tr('Copiado', 'Copied') : tr('Copiar ficha', 'Copy details')}
-          </button>
-          <button className="about-btn primary" onClick={close}>
-            {tr('Cerrar', 'Close')}
-          </button>
-        </div>
-    </dialog>
+      {soft ? (
+        <>
+          {problem && <p className="o-say" data-kind="error">{problem}</p>}
+          {rows.length > 0 && (
+            <ListGroup>
+              {rows.map(([k, v]) => (
+                <ListRow key={k} label={k}>
+                  <span className="o-cell__value about-value" title={v}>{v}</span>
+                </ListRow>
+              ))}
+            </ListGroup>
+          )}
+        </>
+      ) : (
+        <>
+          {problem && <p className="about-error">{problem}</p>}
+          {rows.length > 0 && (
+            <dl className="about-rows">
+              {rows.map(([k, v]) => (
+                <div key={k} className="about-row">
+                  <dt>{k}</dt>
+                  <dd title={v}>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
+    </Sheet>
   );
 }

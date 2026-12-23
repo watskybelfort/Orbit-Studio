@@ -38,7 +38,7 @@ describe.each(THEMES)('menús de cristal, tema %s', (theme) => {
     expect(sharp * (1 - token(theme, '--mat-popup')[3]) * 255).toBeLessThan(3);
   });
 
-  it.each(['.popup.iw', 'dialog.popup.name-dialog', 'dialog.popup.about'])('%s es opaco y sin filtro', (selector) => {
+  it.each(['.popup.iw', 'dialog.o-sheet'])('%s es opaco y sin filtro', (selector) => {
     expect(styleOf(theme, [selector], 'backdrop-filter') ?? 'none').toBe('none');
     expect(token(theme, '--window')[3]).toBe(1);
     expect(styleOf(theme, [selector], 'background')).toBe(styleOf(theme, ['.popup.iw'], 'background'));
@@ -46,6 +46,6 @@ describe.each(THEMES)('menús de cristal, tema %s', (theme) => {
 });
 
 it('ningún velo desenfoca la app', () => {
-  const css = readSource('theme/suave/14-nombre.css') + readSource('theme/suave/12-dialogos.css') + readSource('theme/material.css');
+  const css = readSource('kit/kit.css') + readSource('theme/suave/12-dialogos.css') + readSource('theme/material.css');
   expect(css).not.toMatch(/backdrop[^{]*\{[^}]*blur\(/);
 });

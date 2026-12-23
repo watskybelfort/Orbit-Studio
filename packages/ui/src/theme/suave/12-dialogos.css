@@ -1,161 +1,11 @@
-/* ─────────────────────────────────────────────────────────────────────────
-   12. Diálogos y paleta
-   ─────────────────────────────────────────────────────────────────────────
-   Acerca de, atajos, guía del estudio, export y paleta de comandos: botones sin
-   caja que se encienden al pasar. El fondo, el radio y el velo, en material.css. */
-
-/* ── Acerca de ── */
-
-html[data-style='soft'] .about {
-  padding: 24px;
-}
-
-html[data-style='soft'] .about-close {
-  top: 12px;
-  right: 12px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .about-close:hover {
-  background: var(--fill-pressed);
-  color: var(--text);
-}
-
-html[data-style='soft'] .about-head {
-  gap: 15px;
-  margin-bottom: 20px;
-}
-
-html[data-style='soft'] .about-version {
-  font-size: var(--text-sm);
-}
-
-html[data-style='soft'] .about-rows {
-  gap: 7px;
-  margin-bottom: 20px;
-  padding: 12px 14px;
-  background: var(--fill-hover);
-}
-
-html[data-style='soft'] .about-row {
-  gap: 14px;
-  font-size: var(--text-sm);
-}
-
-html[data-style='soft'] .about-row dt {
-  width: 84px;
-}
-
-html[data-style='soft'] .about-actions {
-  gap: 8px;
-}
-
-html[data-style='soft'] .about-btn {
-  height: 30px;
-  padding: 0 16px;
-  border: none;
-  border-radius: var(--r-md);
-  background: var(--fill-hover);
-  color: var(--text);
-  font-size: var(--text-sm);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .about-btn:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--fill-pressed);
-  color: var(--text);
-}
-
-html[data-style='soft'] .about-btn.primary {
-  border: none;
-  background: var(--accent-fill);
-  color: var(--on-accent);
-}
-
-html[data-style='soft'] .about-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
-}
-
 /* ── Atajos de teclado ── */
 
-html[data-style='soft'] .sc-head {
-  gap: 10px;
-  padding: 16px 16px 14px;
-  border-bottom-color: var(--hairline);
-}
-
-html[data-style='soft'] .sc-title {
-  font-size: var(--text-lg);
-}
-
-html[data-style='soft'] .sc-search-wrap {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  background: var(--fill-hover);
-  color: var(--text-dim);
-  transition: box-shadow 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .sc-search-wrap > svg {
-  display: block;
-  flex: none;
-  opacity: 0.85;
-}
-
-html[data-style='soft'] .sc-search-wrap:focus-within {
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
-html[data-style='soft'] .sc-search {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--text-md);
-}
-
-html[data-style='soft'] .sc-search:focus {
-  border-color: transparent;
-}
-
-html[data-style='soft'] .sc-close {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  font-size: var(--text-sm);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .sc-close:hover {
-  background: var(--fill-pressed);
-  color: var(--text);
-}
-
 html[data-style='soft'] .sc-body {
-  padding: 8px 16px 16px;
-  column-gap: 28px;
+  max-height: calc(66vh / var(--ui-scale, 1));
+  margin: 0 -8px -8px;
+  padding: 0 8px 8px;
+  /* Con el alto puesto, dos columnas se saldrían por la derecha. */
+  columns: auto;
 }
 
 html[data-style='soft'] .sc-group-title {
@@ -197,64 +47,27 @@ html[data-style='soft'] .sc-where {
   font-size: var(--text-2xs);
 }
 
-html[data-style='soft'] .sc-empty {
-  padding: 24px 0;
-  font-size: var(--text-sm);
-}
-
 /* ── Guía del estudio ── */
 
-html[data-style='soft'] .studio-guide__header {
-  padding: 24px 24px 0;
-}
-
-html[data-style='soft'] .studio-guide__eyebrow {
-  font-size: var(--text-2xs);
-  font-weight: 600;
-}
-
-html[data-style='soft'] .studio-guide h2 {
-  margin-top: 5px;
-  font-size: 23px;
-}
-
-html[data-style='soft'] .studio-guide__close {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  font-size: 18px;
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .studio-guide__intro {
-  margin: 10px 24px 18px;
-  font-size: var(--text-md);
-  line-height: 1.55;
-}
-
 html[data-style='soft'] .studio-guide__steps {
-  margin: 0 16px;
+  margin: 0;
   padding: 0;
   background: var(--fill-hover);
   overflow: hidden;
 }
 
-html[data-style='soft'] .studio-guide__steps button {
+html[data-style='soft'] .studio-guide__steps > li > button {
   gap: 13px;
   padding: 13px 14px;
   border-top-color: var(--hairline);
   transition: background-color 110ms var(--ease-out);
 }
 
-html[data-style='soft'] .studio-guide__steps li:first-child button {
+html[data-style='soft'] .studio-guide__steps > li:first-child > button {
   border-top-color: transparent;
 }
 
-html[data-style='soft'] .studio-guide__steps button:hover {
+html[data-style='soft'] .studio-guide__steps > li > button:hover {
   background: var(--fill-pressed);
 }
 
@@ -287,32 +100,22 @@ html[data-style='soft'] .studio-guide__destination {
 }
 
 html[data-style='soft'] .studio-guide__footer {
-  padding: 16px 24px 24px;
+  padding: 0;
   font-size: var(--text-sm);
   line-height: 1.65;
 }
 
-html[data-style='soft'] .studio-guide kbd {
+html[data-style='soft'] .studio-guide__footer p {
+  margin: 0 0 8px;
+}
+
+html[data-style='soft'] .studio-guide__footer kbd {
+  font: inherit;
   padding: 1px 5px;
   border: none;
   border-radius: var(--r-xs);
   background: var(--fill-pressed);
   font-size: var(--text-xs);
-}
-
-html[data-style='soft'] .studio-guide__footer .tbtn {
-  height: 30px;
-  margin-top: 10px;
-  padding: 0 13px;
-  border: none;
-  border-radius: var(--r-md);
-  background: var(--fill-hover);
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-html[data-style='soft'] .studio-guide__footer .tbtn:hover {
-  background: var(--fill-pressed);
 }
 
 /* ── Paleta de comandos ── */

@@ -10,6 +10,9 @@ import {
   discardQuestion,
   runDiscardFlow,
   useConfirmDialogStore,
+  DISCARD_ACTIONS,
+  safeAction,
+  safestFirst,
 } from '../src/shell/confirm-dialog';
 
 afterEach(() => {
@@ -93,5 +96,19 @@ describe('descartar cambios: Guardar y continuar / No guardar / Cancelar', () =>
     await expect(runDiscardFlow('x', deps('save', { dirtyAfterSave: true }))).resolves.toBe(false);
     // Falló el disco.
     await expect(runDiscardFlow('x', deps('save', { saveThrows: true }))).resolves.toBe(false);
+  });
+});
+
+describe('los botones, de arriba abajo', () => {
+  it('lo que no pierde nada va primero y lleno; lo que borra, después', () => {
+    const save = { actions: DISCARD_ACTIONS, cancelId: 'cancel' };
+    expect(safeAction(save)).toBe('save');
+    expect(safestFirst(save).map((a) => a.id)).toEqual(['save', 'discard', 'cancel']);
+  });
+
+  it('si solo se puede borrar, lo seguro es cancelar', () => {
+    const remove = { actions: [{ id: 'cancel', label: 'Cancelar' }, { id: 'ok', label: 'Borrar', tone: 'danger' as const }], cancelId: 'cancel' };
+    expect(safeAction(remove)).toBe('cancel');
+    expect(safestFirst(remove).map((a) => a.id)).toEqual(['cancel', 'ok']);
   });
 });

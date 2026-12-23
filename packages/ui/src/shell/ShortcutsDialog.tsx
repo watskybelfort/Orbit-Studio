@@ -8,7 +8,9 @@
  */
 
 import { tr } from '@orbit/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { EmptyState, SearchField, Sheet } from '../kit';
+import { useUiStyle } from '../kit/use-ui-style';
 import { SHORTCUTS, type ShortcutRow } from './shortcuts-catalog';
 import { IconClose, IconSearch } from '../icons';
 import { useUiStore } from '../state/ui';
@@ -46,45 +48,28 @@ function keyCombos(keys: string): string[][] {
 }
 
 export function ShortcutsDialog() {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const soft = useUiStyle() === 'soft';
   const [query, setQuery] = useState('');
   const close = () => useUiStore.setState({ shortcutsOpen: false });
   const groups = useMemo(() => filterGroups(query), [query]);
 
-  // El diálogo nativo confina Tab y deja inerte el estudio mientras se lee.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const previousFocus = dialog?.ownerDocument.activeElement;
-    dialog?.showModal();
-    searchRef.current?.focus({ preventScroll: true });
-    return () => {
-      dialog?.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
-    };
-  }, []);
-
+  const title = tr('Atajos de teclado', 'Keyboard shortcuts');
+  const nothing = tr('Ningún atajo casa con eso.', 'No shortcut matches that.');
   return (
-    <dialog
-      ref={dialogRef}
-      className="sc popup"
-      aria-label={tr('Atajos de teclado', 'Keyboard shortcuts')}
-      onCancel={(event) => { event.preventDefault(); close(); }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.code === 'F1') { event.preventDefault(); close(); }
-      }}
-      onPointerDown={(event) => {
-        const box = event.currentTarget.getBoundingClientRect();
-        if (event.target === event.currentTarget && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) close();
-      }}
-    >
+    <Sheet
+      open
+      onClose={close}
+      closeKey="F1"
+      closable
+      width={560}
+      title={title}
+      classic={{ dialog: 'sc popup', head: (id) => (
         <div className="sc-head">
-          <span className="sc-title">{tr('Atajos de teclado', 'Keyboard shortcuts')}</span>
+          <span id={id} className="sc-title">{title}</span>
           <label className="sc-search-wrap">
             <IconSearch size={13} />
             <input
-              ref={searchRef}
+              data-autofocus=""
               className="sc-search"
               type="text"
               aria-label={tr('Buscar atajos de teclado', 'Search keyboard shortcuts')}
@@ -98,7 +83,17 @@ export function ShortcutsDialog() {
             <IconClose className="glyph" size={12} />
           </button>
         </div>
-
+      ) }}
+    >
+        {soft && (
+          <SearchField
+            label={tr('Buscar atajos de teclado', 'Search keyboard shortcuts')}
+            placeholder={tr('Buscar (pegar, ctrl+v, piano…)', 'Search (paste, ctrl+v, piano…)')}
+            data-autofocus=""
+            value={query}
+            onChange={setQuery}
+          />
+        )}
         <div className="sc-body">
           {groups.map((g) => (
             <section key={g.title} className="sc-group">
@@ -126,8 +121,8 @@ export function ShortcutsDialog() {
               ))}
             </section>
           ))}
-          {groups.length === 0 && <div className="sc-empty">{tr('Ningún atajo casa con eso.', 'No shortcut matches that.')}</div>}
+          {groups.length === 0 && (soft ? <EmptyState live icon={<IconSearch size={32} />} title={nothing} /> : <div className="sc-empty">{nothing}</div>)}
         </div>
-    </dialog>
+    </Sheet>
   );
 }

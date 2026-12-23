@@ -31,9 +31,8 @@ import './08-controles.css'; // perillas, faders y medidores
 import './09-mezclador.css';
 import './10-rack.css';
 import './11-piano-roll.css';
-import './12-dialogos.css'; // acerca de, atajos, guía, paleta y exportar
+import './12-dialogos.css'; // atajos, guía y paleta
 import './13-avisos.css';
-import './14-nombre.css';
 import './15-live-historial-sala-automatizacion.css';
 import './16-lfo-enrutado-canal-scope.css';
 import './17-nova-prisma-audio.css';

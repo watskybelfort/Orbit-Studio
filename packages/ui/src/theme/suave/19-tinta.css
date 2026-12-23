@@ -33,8 +33,7 @@ html[data-style='soft'] .collab-note-del:hover {
 }
 
 html[data-style='soft'] .pl-take-del:hover,
-html[data-style='soft'] .pl-color-warn,
-html[data-style='soft'] .name-dialog__error {
+html[data-style='soft'] .pl-color-warn {
   color: var(--danger-ink);
 }
 

@@ -16,7 +16,9 @@
  */
 
 import { tr } from '@orbit/core';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Button, Field, Sheet } from '../kit';
+import { useUiStyle } from '../kit/use-ui-style';
 import {
   MAX_DIALOG_NAME_LENGTH,
   normalizeDialogName,
@@ -45,26 +47,11 @@ export function NameDialog({
 }: NameDialogProps) {
   const [value, setValue] = useState(initialValue);
   const [error, setError] = useState<string | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const soft = useUiStyle() === 'soft';
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Igual que `AboutDialog`: el modal nativo se abre en un efecto para no
-  // pintar un diálogo no modal en el primer frame, y devuelve el foco al
-  // cerrarse. Sin el `finally` del cleanup, cancelar con Esc dejaría el foco
-  // en el body y los atajos globales volverían a actuar sin que se vea dónde.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const previousFocus = dialog?.ownerDocument.activeElement;
-    dialog?.showModal();
-    inputRef.current?.focus({ preventScroll: true });
-    inputRef.current?.select();
-    return () => {
-      dialog?.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
-    };
-  }, []);
+  // La hoja ya ha puesto el foco: lo que haya escrito sale elegido, para escribir encima.
+  useLayoutEffect(() => inputRef.current?.select(), []);
 
   const submit = () => {
     const normalized = normalizeDialogName(value);
@@ -80,80 +67,69 @@ export function NameDialog({
     onConfirm(normalized);
   };
 
-  return (
-    <dialog
-      ref={dialogRef}
-      className="name-dialog popup"
-      aria-label={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
+  const field = (
+    <Field
+      ref={inputRef}
+      label={label}
+      size="lg"
+      classic="name-dialog__input"
+      value={value}
+      maxLength={MAX_DIALOG_NAME_LENGTH}
+      spellCheck={false}
+      error={error}
+      data-autofocus=""
+      onChange={(event) => {
+        setValue(event.target.value);
+        if (error !== null) setError(null);
       }}
       onKeyDown={(event) => {
-        // Un keydown del modal sube hasta el listener global de atajos: con el
-        // foco en el input, F5/Ctrl+S no pueden actuar detrás.
-        event.stopPropagation();
-      }}
-      onPointerDown={(event) => {
-        // Clic en el velo = cancelar, como en «Acerca de».
-        const box = event.currentTarget.getBoundingClientRect();
-        if (
-          event.target === event.currentTarget &&
-          (event.clientX < box.left || event.clientX > box.right ||
-            event.clientY < box.top || event.clientY > box.bottom)
-        ) {
-          onCancel();
-        }
-      }}
-    >
-      <form
-        className="name-dialog__form"
-        onSubmit={(event) => {
+        // Enter confirma aunque el botón esté apagado: así un nombre vacío enseña
+        // «Escribe un nombre» en vez de no hacer nada.
+        if (event.key === 'Enter') {
           event.preventDefault();
           submit();
-        }}
-      >
-        <h2 className="name-dialog__title">{title}</h2>
-        <label className="name-dialog__field">
-          <span>{label}</span>
-          <input
-            ref={inputRef}
-            className="name-dialog__input"
-            value={value}
-            maxLength={MAX_DIALOG_NAME_LENGTH}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={error !== null}
-            aria-describedby={error !== null ? 'name-dialog-error' : undefined}
-            onChange={(event) => {
-              setValue(event.target.value);
-              if (error !== null) setError(null);
-            }}
-            onKeyDown={(event) => {
-              // Enter confirma aunque el botón esté deshabilitado: así un
-              // nombre vacío enseña «Escribe un nombre» en vez de no hacer nada.
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                submit();
-              }
-            }}
-          />
-        </label>
-        {error !== null && (
-          <p id="name-dialog-error" className="name-dialog__error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="name-dialog__actions">
-          <button type="button" className="name-dialog__btn" onClick={onCancel}>
+        }
+      }}
+    />
+  );
+
+  return (
+    <Sheet
+      open
+      onClose={onCancel}
+      title={title}
+      width={380}
+      actions={
+        <>
+          <Button size="lg" classic="name-dialog__btn" onClick={onCancel}>
             {tr('Cancelar', 'Cancel')}
-          </button>
-          <button type="submit" className="name-dialog__btn primary" disabled={normalizeDialogName(value) === null}>
+          </Button>
+          <Button look="fill" size="lg" classic="name-dialog__btn primary" disabled={normalizeDialogName(value) === null} onClick={submit}>
             {confirmLabel}
-          </button>
+          </Button>
+        </>
+      }
+      classic={{
+        dialog: 'name-dialog popup',
+        actions: 'name-dialog__actions',
+        head: (id) => <h2 id={id} className="name-dialog__title">{title}</h2>,
+      }}
+    >
+      {soft ? (
+        <div className="o-sheet__field">
+          <span aria-hidden="true">{label}</span>
+          {field}
         </div>
-      </form>
-    </dialog>
+      ) : (
+        <>
+          <label className="name-dialog__field">
+            <span>{label}</span>
+            {field}
+          </label>
+          {error !== null && <p className="name-dialog__error" role="alert">{error}</p>}
+        </>
+      )}
+    </Sheet>
   );
 }
 
