@@ -9,8 +9,8 @@
  * Doble clic en la cabecera la deja en cabecera y perillas, o la devuelve.
  */
 
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { effectMixAt, formatPercent, isKnownEffect, slotParamRef, tr, type Command, type ParamSpec } from '@orbit/core';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { effectMixAt, formatPercent, isKnownEffect, paramLabel, slotParamRef, tr, type Command, type ParamSpec } from '@orbit/core';
 import { RowMenu } from '../editors/fx-chain/FxChain';
 import { appendIndex, paramCommand, patchSlotCommand, readChain, setSlotCommand, slotMergeKey } from '../editors/fx-chain/chain-address';
 import { duplicateEffect, paste } from '../editors/fx-chain/fx-actions';
@@ -28,6 +28,8 @@ import { Knob } from '../widgets/Knob';
 import { MenuPortal } from '../widgets/MenuPortal';
 import { copied, flipped, otherSide, setAb, settled, useAb, type Side } from './ab';
 import { FxBody } from './bodies/FxBody';
+import type { SlotControls } from './controls';
+import { bandKeys, bandOn, eqBands } from './curves/eq-bands';
 import { PresetSlot } from './PresetSlot';
 import { slotState, stateCommand } from './slot-state';
 import { fxLook, NARROW } from './specs';
@@ -41,12 +43,17 @@ export function PluginWindow({ win, z, front, room }: { win: FxWindow; z: number
 
 /** Se agrupa sin mirar el reloj: ir y venir veinte veces es un solo paso. */
 const ONE_STEP = { mergeWindowMs: Infinity };
+/** Lo que tarda la curva en ir de un lado al otro (`plot.css`), con un margen. */
+const MORPH_MS = 200;
 
 function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z: number; front: boolean; room: Size }) {
   const { slot, at, owner } = view;
   const kind = useSlotKind(slot);
   const root = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
+  const [bandId, setBand] = useState<string | null>(null);
+  const [morph, setMorph] = useState(0);
+  const ranges = useRef<Ranges>(new Map());
   const box = shownBox(win, room);
   const narrow = box.w < NARROW;
   const known = isKnownEffect(slot.kind) && !kind.missing;
@@ -58,6 +65,11 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
   const move = useMove(win, box, room);
   const resize = useResize(win, box, room);
   useWindowLayer(root, win);
+  useEffect(() => {
+    if (!morph) return undefined;
+    const done = setTimeout(() => setMorph(0), MORPH_MS);
+    return () => clearTimeout(done);
+  }, [morph]);
 
   const send = (command: Command | null, label: string, mergeKey?: string): void => {
     if (command) store.dispatch(command, { label, ...(mergeKey ? { mergeKey } : null) });
@@ -66,6 +78,7 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
   const flip = (): void => {
     const next = flipped(ab, now);
     setAb(win.id, next.ab);
+    setMorph(Date.now());
     const label = `${kind.name}: ${next.ab.side}`;
     const command = stateCommand(at, slot, kind.specs, next.apply, label);
     if (command) store.dispatch(command, { label, mergeKey: `ab:${win.id}`, ...ONE_STEP });
@@ -92,22 +105,43 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
     />
   );
 
-  const param = (spec: ParamSpec, size: number) => (
-    <ParamControl
-      key={spec.key}
-      spec={spec}
-      value={now.params[spec.key] ?? spec.default}
-      size={size}
-      showValue
-      onChange={(v) => send(paramCommand(at, spec.key, v), `${kind.name}: ${spec.label}`, slotMergeKey(at, spec.key))}
-      // Un plugin declara sus rangos fuera del registro: sin spec, la automatización y el LFO no sabrían entre
-      // qué valores moverse. Y la entrada no se reproduce, se graba.
-      paramRef={slot.kind === 'plugin' ? undefined : (slotParamRef({ ...at, slot }, spec.key) ?? undefined)}
-    />
-  );
+  const controls: SlotControls = {
+    specs: kind.specs,
+    spec: (key) => ranged(ranges.current, kind.specs.find((s) => s.key === key), now.params[key]),
+    get: (key) => now.params[key] ?? 0,
+    set: (values, what) => {
+      const commands = Object.entries(values)
+        .filter(([key, value]) => now.params[key] !== value)
+        .map(([key, value]) => paramCommand(at, key, value));
+      const label = `${kind.name}: ${what}`;
+      if (commands.length === 0) return;
+      send(commands.length === 1 ? commands[0]! : { type: 'batch', label, commands }, label, slotMergeKey(at, Object.keys(values).join('+')));
+    },
+    // Un plugin declara sus rangos fuera del registro: sin spec, la automatización y el LFO no sabrían entre qué
+    // valores moverse. Y la entrada no se reproduce, se graba.
+    ref: (key) => (slot.kind === 'plugin' ? undefined : (slotParamRef({ ...at, slot }, key) ?? undefined)),
+  };
 
+  const param = (key: string, size: number) => {
+    const spec = controls.spec(key);
+    return spec && (
+      <ParamControl
+        key={key}
+        spec={spec}
+        value={controls.get(key)}
+        size={size}
+        showValue
+        onChange={(v) => controls.set({ [key]: v }, paramLabel(spec.label))}
+        paramRef={controls.ref(key)}
+      />
+    );
+  };
+
+  const bands = slot.kind === 'eq' ? eqBands(kind.specs) : [];
+  const band = bands.find((b) => b.id === bandId) ?? bands.find((b) => bandOn(b, now.params)) ?? bands.find((b) => b.id === 'mid');
   const { hero } = fxLook(slot.kind, kind.specs);
-  const knobs = slot.kind === 'autotune' ? [] : kind.specs.filter((s) => !s.options && s.key !== hero);
+  const footKeys = band ? bandKeys(band) : slot.kind === 'autotune' ? [] : kind.specs.map((s) => s.key).filter((key) => key !== hero);
+  const knobs = footKeys.filter((key) => !controls.spec(key)?.options);
   const mixBelow = narrow && known && slot.kind !== 'analyzer';
   const foot = knobs.length > 0 || mixBelow;
   const title = `${kind.name} · ${owner}`;
@@ -117,6 +151,7 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
       ref={root}
       className={`iw popup fxw${front ? ' is-active' : ''}${slot.enabled ? '' : ' is-off'}${narrow ? ' is-narrow' : ''}`}
       style={{ left: box.x, top: box.y, width: box.w, height: win.compact ? undefined : box.h, zIndex: z }}
+      data-morph={morph ? '' : undefined}
       role="dialog"
       aria-label={title}
       tabIndex={-1}
@@ -165,13 +200,13 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
       {!win.compact && (
         <div className="fxw-body">
           <ErrorBoundary name={title}>
-            <FxBody view={view} kind={kind} hero={hero} param={param} />
+            <FxBody view={view} kind={kind} hero={hero} param={param} controls={controls} params={now.params} bands={bands} band={band} onBand={setBand} />
           </ErrorBoundary>
         </div>
       )}
       {foot && (
         <footer className="fxw-foot">
-          {knobs.map((spec) => param(spec, 44))}
+          {knobs.map((key) => param(key, 44))}
           {mixBelow && mix(44, tr('Mezcla', 'Mix'))}
         </footer>
       )}
@@ -333,4 +368,19 @@ function useResize(win: FxWindow, box: Start['box'], room: Size) {
   }));
 }
 
-export type RenderParam = (spec: ParamSpec, size: number) => ReactNode;
+export type RenderParam = (key: string, size: number) => ReactNode;
+
+type Ranges = Map<string, readonly [number, number]>;
+
+/**
+ * El recorrido de un parámetro, abierto hasta donde llegue lo guardado: el compositor y
+ * algún proyecto dejan valores fuera, y tocar la perilla los llevaba de golpe al tope.
+ * Mientras la ventana sigue abierta no se vuelve a cerrar, o encogería al arrastrar.
+ */
+function ranged(ranges: Ranges, spec: ParamSpec | undefined, value: number | undefined): ParamSpec | undefined {
+  if (!spec || spec.options || value === undefined) return spec;
+  const [min, max] = ranges.get(spec.key) ?? [spec.min, spec.max];
+  if (value < min || value > max) ranges.set(spec.key, [Math.min(min, value), Math.max(max, value)]);
+  const wide = ranges.get(spec.key);
+  return wide ? { ...spec, min: wide[0], max: wide[1] } : spec;
+}

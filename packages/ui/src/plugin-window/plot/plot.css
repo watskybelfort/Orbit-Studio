@@ -1,0 +1,163 @@
+/* Las gráficas de las ventanas de efecto. Sus colores, `--plot-*`, van en theme/tokens.css. */
+
+.plot {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 140px;
+  overflow: hidden;
+  background: var(--plot-bg);
+}
+
+.plot-live,
+.plot-live > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.plot-svg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.plot-grid {
+  pointer-events: none;
+}
+
+.plot-grid line {
+  stroke: var(--plot-grid);
+}
+
+.plot-grid line[data-strong] {
+  stroke: var(--text-dim);
+  stroke-opacity: 0.55;
+}
+
+.plot-grid text {
+  fill: var(--text-dim);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.plot-curve {
+  fill: none;
+  stroke: var(--plot-node);
+  stroke-linejoin: round;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.plot-area {
+  fill: var(--plot-node);
+  fill-opacity: 0.14;
+  pointer-events: none;
+}
+
+.is-off .plot-curve {
+  stroke: var(--plot-node-off);
+}
+
+/* ── Nodos ── */
+
+.plot-node {
+  outline: none;
+  cursor: grab;
+}
+
+.plot-node[data-held] {
+  cursor: grabbing;
+}
+
+.plot-node[data-shape='line'] {
+  cursor: ns-resize;
+}
+
+.plot-hit {
+  fill: transparent;
+}
+
+.plot-dot {
+  fill: var(--plot-node);
+  stroke: var(--plot-bg);
+  stroke-width: 2;
+}
+
+.plot-node[data-off] .plot-dot {
+  fill: var(--plot-node-off);
+}
+
+.plot-node[data-selected] .plot-dot,
+.plot-node:hover .plot-dot {
+  stroke: var(--text);
+}
+
+.plot-node:focus-visible .plot-dot {
+  stroke: var(--accent-mark);
+  stroke-width: 4;
+}
+
+.plot-node-line {
+  stroke: var(--plot-node);
+  stroke-width: 1.5;
+}
+
+.plot-badge {
+  fill: var(--plot-bg);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+/* ── Su cifra ── */
+
+.plot-tip {
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Centrada en el nodo. Junto a un borde se corre lo justo para verse entera. */
+.plot-tip-text {
+  position: absolute;
+  max-width: 100%;
+  padding: 4px 8px;
+  translate: -50%;
+  border-radius: var(--r-sm);
+  background: var(--popup-bg);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Al pasar de A a B o elegir un preajuste, la curva va hasta la otra; al arrastrar, nunca. */
+.fxw[data-morph] .plot-curve,
+.fxw[data-morph] .plot-area {
+  transition: d 120ms ease-out;
+}
+
+.fxw[data-morph] .plot-node-dot {
+  transition: transform 120ms ease-out;
+}
+
+/* ── La tira de opciones, debajo de la gráfica ── */
+
+.plot-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 12px;
+}
+
+.plot-bar-name {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}

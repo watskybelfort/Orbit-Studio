@@ -82,6 +82,21 @@ function rbjHighShelf(f: number, db: number, sr: number): BiquadCoefs {
   };
 }
 
+/** De qué biquads sale cada pendiente (Butterworth). La de 12 lleva el 0,707 de siempre. */
+const SLOPE_QS: readonly (readonly number[])[] = [
+  [0.707],
+  [0.5412, 1.3066],
+  [0.5176, 0.7071, 1.9319],
+  [0.5098, 0.6013, 0.9, 2.5629],
+];
+
+/** `slope`: la opción elegida, de 0 (12 dB por octava) a 3 (48). */
+const slopeQs = (slope: number | undefined): readonly number[] => SLOPE_QS[Math.round(slope ?? 0)] ?? SLOPE_QS[0]!;
+
+/** ¿El corte grave o el agudo están haciendo algo? */
+export const hpOn = (p: Record<string, number>): boolean => (p['hpFreq'] ?? 20) > 22;
+export const lpOn = (p: Record<string, number>): boolean => (p['lpFreq'] ?? 20000) < 19500;
+
 /**
  * Etapas activas del Orbit EQ como biquads RBJ. Mismo orden y mismos umbrales
  * de activación que EqUnit (dsp/effects.ts): HP si > 22 Hz, LP si < 19.5 kHz.
@@ -90,29 +105,41 @@ export function eqStages(p: Record<string, number>, sr: number): BiquadCoefs[] {
   const stages: BiquadCoefs[] = [];
   const hp = p['hpFreq'] ?? 20;
   const lp = p['lpFreq'] ?? 20000;
-  if (hp > 22) stages.push(rbjHighpass(hp, 0.707, sr));
+  if (hpOn(p)) for (const q of slopeQs(p['hpSlope'])) stages.push(rbjHighpass(hp, q, sr));
   stages.push(rbjLowShelf(p['lowFreq'] ?? 120, p['lowGain'] ?? 0, sr));
   stages.push(rbjPeaking(p['midFreq'] ?? 1000, p['midGain'] ?? 0, p['midQ'] ?? 1, sr));
+  // Las dos campanas de la v4: un proyecto de antes no las trae, y a cero no hacen nada.
+  if (p['mid2Gain']) stages.push(rbjPeaking(p['mid2Freq'] ?? 300, p['mid2Gain'], p['mid2Q'] ?? 1, sr));
+  if (p['mid3Gain']) stages.push(rbjPeaking(p['mid3Freq'] ?? 3000, p['mid3Gain'], p['mid3Q'] ?? 1, sr));
   stages.push(rbjHighShelf(p['highFreq'] ?? 6000, p['highGain'] ?? 0, sr));
-  if (lp < 19500) stages.push(rbjLowpass(lp, 0.707, sr));
+  if (lpOn(p)) for (const q of slopeQs(p['lpSlope'])) stages.push(rbjLowpass(lp, q, sr));
   return stages;
+}
+
+/** Lo que el EQ sube o baja a esa frecuencia, en dB. */
+export function stagesDb(stages: readonly BiquadCoefs[], f: number, sr: number): number {
+  let db = 0;
+  for (const c of stages) db += biquadDb(c, f, sr);
+  return db;
 }
 
 /** Por debajo de esto una ganancia no se oye ni se ve en la curva (dB). */
 const FLAT_DB = 0.05;
 
 /**
- * Cuántas de las cinco bandas están cambiando algo: los dos filtros, con los
- * umbrales de arriba, y las tres ganancias que no están a cero.
+ * Cuántas bandas están cambiando algo: los dos filtros, con los
+ * umbrales de arriba, y las ganancias que no están a cero.
  */
 export function eqActiveBands(p: Record<string, number>): number {
   const gain = (key: string): number => (Math.abs(p[key] ?? 0) >= FLAT_DB ? 1 : 0);
   return (
-    ((p['hpFreq'] ?? 20) > 22 ? 1 : 0) +
+    (hpOn(p) ? 1 : 0) +
     gain('lowGain') +
     gain('midGain') +
+    gain('mid2Gain') +
+    gain('mid3Gain') +
     gain('highGain') +
-    ((p['lpFreq'] ?? 20000) < 19500 ? 1 : 0)
+    (lpOn(p) ? 1 : 0)
   );
 }
 

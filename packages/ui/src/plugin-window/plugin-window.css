@@ -136,6 +136,14 @@
   min-width: 60px;
 }
 
+.fxw:not(.is-narrow) .fxw-foot > .knob {
+  min-width: 76px;
+}
+
+.fxw-foot .knob-label {
+  max-width: 100%;
+}
+
 .fxw-hero {
   display: grid;
   flex: 1 1 0;

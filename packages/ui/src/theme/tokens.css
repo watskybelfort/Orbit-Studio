@@ -156,6 +156,15 @@
      vive acá, en el sitio donde viven todos los colores. */
   --shadow-ink: #000000;
 
+  /* Gráficas de las ventanas de efecto. Literales: el lienzo no resuelve un `var()`. */
+  --plot-bg: #121317;
+  --plot-grid: #262931;
+  --plot-in: #5d626d;
+  --plot-out: rgba(90, 169, 230, 0.3);
+  --plot-gr: #e6c95a;
+  --plot-node: #5aa9e6;
+  --plot-node-off: #7d818b;
+
   /* Medidores de nivel */
   --meter: #46c46e;
   --meter-hot: #e6c95a;
@@ -265,6 +274,15 @@ html[data-theme='light'] {
   --meter-clip-ink: #a83427;
   --danger-ink: #ad2b2b;
   --warn-ink: #7f5300;
+
+  /* Gráficas de las ventanas de efecto. Literales: el lienzo no resuelve un `var()`. */
+  --plot-bg: #ffffff;
+  --plot-grid: #e2e5ea;
+  --plot-in: #a7adb8;
+  --plot-out: rgba(47, 127, 190, 0.28);
+  --plot-gr: #8a6500;
+  --plot-node: #2f7fbe;
+  --plot-node-off: #858b97;
 }
 
 /* ── Acrílico ───────────────────────────────────────────────────────────────
@@ -321,6 +339,15 @@ html[data-theme='acrylic'] {
      solapa con el main): puede llevar tinte de vidrio sin acumular alfa,
      igual que --titlebar-bg arriba. */
   --iw-title-bg: rgba(255, 255, 255, 0.05);
+
+  /* Gráficas de las ventanas de efecto. Literales: el lienzo no resuelve un `var()`. */
+  --plot-bg: #0f1013;
+  --plot-grid: #282b33;
+  --plot-in: #666b77;
+  --plot-out: rgba(90, 169, 230, 0.34);
+  --plot-gr: #e6c95a;
+  --plot-node: #5aa9e6;
+  --plot-node-off: #8b909b;
 }
 
 /* ── Estilo suave ───────────────────────────────────────────────────────────

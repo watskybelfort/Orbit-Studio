@@ -1,6 +1,6 @@
 /**
- * Cuándo trabaja de verdad un espectro del Mixer (el del Orbit EQ y el de la
- * pista seleccionada).
+ * Cuándo trabaja de verdad un espectro (el de la gráfica de un efecto y el de
+ * la pista seleccionada).
  *
  * Son vistas EN VIVO y su bucle de `requestAnimationFrame` sigue corriendo
  * mientras están montadas, pero antes cada fotograma lo hacía todo: leer los
@@ -20,9 +20,8 @@
  *   cada fotograma: la caída se ve exactamente igual. Cuando ya no se mueve,
  *   alimentar con el mismo bloque no cambiaría nada.
  * - **Pintar** solo si el espectro se movió o cambió algo de la escena: tamaño
- *   del búfer, tema, quién tiene el tap, si hay bloque, la frecuencia de
- *   muestreo o los parámetros del EQ (la perilla mueve la curva en el mismo
- *   fotograma, como antes).
+ *   del búfer, tema, quién tiene el tap, si hay bloque o la frecuencia de
+ *   muestreo.
  *
  * 0,01 dB es invisible: el espectro ocupa 90 dB del alto de la caja, así que
  * en una caja de 200 px son dos centésimas de píxel.
@@ -69,28 +68,4 @@ export class SpectrumGate {
     this.shown = scene;
     return true;
   }
-}
-
-/** Los parámetros del Orbit EQ que mueven su curva (mismos defaults que `eqStages`). */
-const EQ_KEYS: [string, number][] = [
-  ['hpFreq', 20],
-  ['lpFreq', 20000],
-  ['lowFreq', 120],
-  ['lowGain', 0],
-  ['midFreq', 1000],
-  ['midGain', 0],
-  ['midQ', 1],
-  ['highFreq', 6000],
-  ['highGain', 0],
-];
-
-/**
- * Firma de la curva del EQ: los parámetros que la dibujan. Se lee del store
- * en cada fotograma (el store muta en sitio: no hay identidad que comparar),
- * y la curva solo se recalcula cuando esto cambia.
- */
-export function eqCurveKey(params: Record<string, number>): string {
-  let key = '';
-  for (const [name, fallback] of EQ_KEYS) key += `${params[name] ?? fallback}|`;
-  return key;
 }

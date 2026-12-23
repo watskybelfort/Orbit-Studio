@@ -1,6 +1,6 @@
 /**
- * Los dos espectros en vivo del Mixer: el de la pista elegida, siempre a la
- * vista en el panel de cadena, y el del Orbit EQ, con su curva encima.
+ * El espectro en vivo de la pista elegida, siempre a la vista en el panel de cadena,
+ * y lo que comparte con el de las gráficas de efecto (`plugin-window/plot/PlotSpectrum`).
  */
 
 import { useEffect, useRef } from 'react';
@@ -16,146 +16,16 @@ import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { backingSize, fitCanvas, TokenCache } from '../canvas/canvas-paint';
 import { snapToDevice } from '../canvas/playhead-layer';
 import { sleepyLoop } from '../canvas/sleepy-loop';
-import { biquadDb, CURVE_DB, eqStages, FREQ_MIN } from './eq-response';
-import { eqCurveKey, maxAbsDelta, SpectrumGate } from './spectrum-gate';
-
-/**
- * Canvas del Orbit EQ: espectro en vivo de la pista (tap del kernel) con la
- * curva de respuesta del EQ superpuesta. Mientras está montado redirige el
- * scope a su pista; si el Orbit Scope está abierto a la vez, el último gana.
- */
-export function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slotIndex: number }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const wrap = wrapRef.current;
-    if (!canvas || !wrap) return;
-
-    const spectrum = new SpectrumAnalyzer();
-    const painter = createSpectrumPainter(spectrum);
-    /** Curva del EQ por columna de dispositivo, rehecha solo si cambian sus parámetros o el tamaño. */
-    let curve: { key: string; ys: Float32Array } | null = null;
-
-    const draw = () => {
-      const w = wrap.clientWidth;
-      const h = wrap.clientHeight;
-      if (w === 0 || h === 0) return false;
-
-      // Igual que el Orbit Scope: si otra vista se llevó el tap por delante,
-      // no se dibuja el audio de una pista ajena como si fuera la de aquí.
-      const owns = isScopeTrackActive(trackIndex);
-      const frame = owns ? useUiStore.getState().scopeFrame : null;
-      const sr = engine.sampleRate;
-      // Params en vivo del store (la perilla mueve la curva en el mismo frame).
-      const slot = store.project.mixer[trackIndex]?.slots[slotIndex];
-      const eqKey = slot?.kind === 'eq' ? eqCurveKey(slot.params) : '';
-      const paint = painter.begin(canvas, w, h, frame, `${owns ? 1 : 0}|${sr}|${eqKey}`);
-      if (!paint) return false;
-      const { ctx, col, cols } = paint;
-      const accent = col('--accent-mark');
-      const dim = col('--text-dim');
-      const line = col('--border');
-      const font = col('font-family');
-
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = line;
-      ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
-
-      const nyquist = sr / 2;
-      const logMin = Math.log10(FREQ_MIN);
-      const logMax = Math.log10(nyquist);
-      const xToFreq = (x: number) => Math.pow(10, logMin + (x / w) * (logMax - logMin));
-      const freqToX = (f: number) =>
-        ((Math.log10(Math.max(FREQ_MIN, f)) - logMin) / (logMax - logMin)) * w;
-
-      // Rejilla de frecuencias
-      ctx.fillStyle = dim;
-      ctx.font = `9px ${font}`;
-      for (const f of [100, 1000, 10000]) {
-        const x = paint.snap(freqToX(f));
-        ctx.globalAlpha = 0.3;
-        ctx.fillRect(x, 0, paint.hair, h);
-        ctx.globalAlpha = 1;
-        ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x + 3, h - 3);
-      }
-
-      // ── Espectro en vivo (relleno translúcido) ──
-      if (frame) {
-        paint.spectrumPath(xToFreq, sr);
-        ctx.fillStyle = accent;
-        ctx.globalAlpha = 0.35;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      } else if (!owns) {
-        ctx.fillStyle = dim;
-        ctx.font = `9px ${font}`;
-        ctx.fillText(tr('En pausa — Orbit Scope u otra pista tiene el tap', 'Paused — Orbit Scope or another track has the tap'), 6, h / 2);
-      }
-
-      // ── Curva de respuesta del EQ (±18 dB, línea de 0 dB al centro) ──
-      const dbToY = (db: number) =>
-        h / 2 - (Math.max(-CURVE_DB, Math.min(CURVE_DB, db)) / CURVE_DB) * (h / 2 - 4);
-      ctx.strokeStyle = dim;
-      ctx.globalAlpha = 0.5;
-      ctx.beginPath();
-      ctx.moveTo(0, dbToY(0) + 0.5);
-      ctx.lineTo(w, dbToY(0) + 0.5);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-
-      if (slot?.kind === 'eq') {
-        // Una columna por píxel de DISPOSITIVO (antes, por píxel CSS): la curva
-        // sale lisa en HiDPI. Solo se recalcula si cambian sus parámetros, la
-        // frecuencia de muestreo o el tamaño.
-        const key = `${eqKey}${sr}|${w}x${h}|${cols}`;
-        if (!curve || curve.key !== key) {
-          const stages = eqStages(slot.params, sr);
-          const ys = new Float32Array(cols + 1);
-          for (let i = 0; i <= cols; i++) {
-            const f = xToFreq((i / cols) * w);
-            let db = 0;
-            for (const c of stages) db += biquadDb(c, f, sr);
-            ys[i] = dbToY(db);
-          }
-          curve = { key, ys };
-        }
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        for (let i = 0; i <= cols; i++) {
-          const x = (i / cols) * w;
-          if (i === 0) ctx.moveTo(x, curve.ys[i]!);
-          else ctx.lineTo(x, curve.ys[i]!);
-        }
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
-      return true;
-    };
-
-    const stop = runSpectrum(canvas, wrap, trackIndex, draw);
-    return () => {
-      stop();
-      painter.dispose();
-    };
-  }, [trackIndex, slotIndex]);
-
-  return (
-    <div className="eq-viz" ref={wrapRef}>
-      <canvas ref={canvasRef} />
-    </div>
-  );
-}
+import { FREQ_MIN } from './eq-response';
+import { maxAbsDelta, SpectrumGate } from './spectrum-gate';
 
 /**
  * Pone un espectro en marcha: pide el tap de su pista y lo pinta mientras haya algo
  * nuevo. Con la canción parada se duerme (REN-08), y lo despiertan una señal, el
- * proyecto (la perilla del EQ mueve la curva), el tema, otra vista que suelta el tap o
+ * proyecto, el tema, otra vista que suelta el tap o
  * un cambio de tamaño. Devuelve cómo pararlo.
  */
-function runSpectrum(canvas: HTMLCanvasElement, wrap: HTMLElement, trackIndex: number, draw: () => boolean): () => void {
+export function runSpectrum(canvas: HTMLCanvasElement, wrap: HTMLElement, trackIndex: number, draw: () => boolean): () => void {
   const view = (wrap.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
   const { wake, stop } = sleepyLoop(() => canvas.ownerDocument.defaultView ?? window, draw);
   // Préstamo con recuento: el tap del kernel es uno solo y lo comparte con la
@@ -185,13 +55,13 @@ function runSpectrum(canvas: HTMLCanvasElement, wrap: HTMLElement, trackIndex: n
 }
 
 /**
- * Lo común a los dos espectros en vivo (Orbit EQ y pista seleccionada):
+ * Lo común a los espectros en vivo (gráfica de un efecto y pista seleccionada):
  * búfer del lienzo redondeado y con su escala exacta, colores leídos una vez
  * por tema y la puerta que decide si este fotograma alimenta la FFT y si
  * pinta (`spectrum-gate.ts`). Vive lo que el efecto del bucle: se crea al
  * montar y `dispose()` da de baja el aviso de tema.
  */
-function createSpectrumPainter(spectrum: SpectrumAnalyzer) {
+export function createSpectrumPainter(spectrum: SpectrumAnalyzer) {
   const tokens = new TokenCache();
   const gate = new SpectrumGate();
   /** Espectro de antes de alimentar la FFT, para medir cuánto se movió. */
@@ -259,8 +129,7 @@ function createSpectrumPainter(spectrum: SpectrumAnalyzer) {
 
 /**
  * Espectro en vivo de la pista seleccionada, SIEMPRE visible en el panel de
- * cadena — a diferencia de `EqAnalyzer`, no hace falta insertar ni abrir un
- * EQ para verlo. Es lo que hace falta para encontrar dónde choca el 808 con
+ * cadena: no hace falta insertar ni abrir un EQ para verlo. Es lo que hace falta para encontrar dónde choca el 808 con
  * el bombo sin exportar: seleccioná la pista y mirá dónde se pisa la energía.
  *
  * Mismo tap y misma FFT que el Orbit Scope y el EQ (`SpectrumAnalyzer`,

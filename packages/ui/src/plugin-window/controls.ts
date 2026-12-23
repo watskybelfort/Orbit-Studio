@@ -1,0 +1,13 @@
+/** Lo que una gráfica o una perilla necesitan de su efecto: leer, mover, y qué se automatiza. */
+
+import type { ParamRef, ParamSpec } from '@orbit/core';
+
+export interface SlotControls {
+  specs: readonly ParamSpec[];
+  spec(key: string): ParamSpec | undefined;
+  get(key: string): number;
+  /** Mueve uno o varios a la vez. `what` los nombra en Deshacer; los de un mismo gesto son un paso. */
+  set(values: Readonly<Record<string, number>>, what: string): void;
+  /** Su destino de automatización, si lo tiene. */
+  ref(key: string): ParamRef | undefined;
+}

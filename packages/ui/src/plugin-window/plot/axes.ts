@@ -1,0 +1,32 @@
+/** Las escalas de una gráfica: de un valor a su sitio, 0..1, y vuelta. Sin DOM. */
+
+export interface Axis {
+  min: number;
+  max: number;
+  /** Cada octava mide lo mismo: frecuencias y tiempos. */
+  log?: boolean;
+}
+
+/** Lo que se oye. */
+export const FREQ_AXIS: Axis = { min: 20, max: 20000, log: true };
+
+export function toUnit({ min, max, log }: Axis, value: number): number {
+  return log ? Math.log(Math.max(1e-9, value) / min) / Math.log(max / min) : (value - min) / (max - min);
+}
+
+export function fromUnit({ min, max, log }: Axis, t: number): number {
+  return log ? min * (max / min) ** t : min + t * (max - min);
+}
+
+/** Con tres cifras, o con una décima, basta: un arrastre deja «2,81 kHz» y no «2,8137 kHz». */
+export function tidy({ log }: Axis, value: number, fine: boolean): number {
+  return log ? Number(value.toPrecision(fine ? 4 : 3)) : Number(value.toFixed(fine ? 2 : 1));
+}
+
+/** Una función como trazo de SVG, a un punto cada dos píxeles. `y` va en píxeles, hacia abajo. */
+export function curvePath(w: number, y: (t: number) => number): string {
+  const n = Math.max(2, Math.round(w / 2));
+  let d = '';
+  for (let i = 0; i <= n; i++) d += `${i ? 'L' : 'M'}${((i / n) * w).toFixed(1)} ${y(i / n).toFixed(2)}`;
+  return d;
+}

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { SpectrumAnalyzer, SPECTRUM_FFT_N } from '../src/scope/spectrum';
-import { eqCurveKey, maxAbsDelta, SPECTRUM_SETTLE_DB, SpectrumGate } from '../src/editors/mixer/spectrum-gate';
+import { maxAbsDelta, SPECTRUM_SETTLE_DB, SpectrumGate } from '../src/editors/mixer/spectrum-gate';
 import { readSource } from './read-source';
 
 function sine(freqBin: number, amp: number): Float32Array {
@@ -92,16 +92,6 @@ describe('SpectrumGate', () => {
   });
 });
 
-describe('eqCurveKey', () => {
-  it('cambia con cualquier parámetro de la curva, y los ausentes valen su default', () => {
-    expect(eqCurveKey({})).toBe(eqCurveKey({ hpFreq: 20, lowFreq: 120, midQ: 1 }));
-    expect(eqCurveKey({ midGain: 3 })).not.toBe(eqCurveKey({}));
-    expect(eqCurveKey({ lpFreq: 8000 })).not.toBe(eqCurveKey({}));
-    // Lo que no mueve la curva no cuenta.
-    expect(eqCurveKey({ mix: 0.5 })).toBe(eqCurveKey({}));
-  });
-});
-
 describe('Analyzers.tsx: los espectros pasan por la puerta', () => {
   const src = readSource('editors/mixer/Analyzers.tsx');
   /** El cuerpo de una función del módulo: hasta la siguiente, exportada o no. */
@@ -113,9 +103,9 @@ describe('Analyzers.tsx: los espectros pasan por la puerta', () => {
     return src.slice(at, next < 0 ? undefined : at + 10 + next);
   };
 
-  for (const name of ['function EqAnalyzer(', 'function TrackSpectrum(']) {
-    it(`${name.slice(9, -1)}: sin getComputedStyle ni reasignar el búfer en cada fotograma`, () => {
-      const body = bodyOf(name);
+  const views = { TrackSpectrum: bodyOf('function TrackSpectrum('), PlotSpectrum: readSource('plugin-window/plot/PlotSpectrum.tsx') };
+  for (const [name, body] of Object.entries(views)) {
+    it(`${name}: sin getComputedStyle ni reasignar el búfer en cada fotograma`, () => {
       expect(body).not.toContain('getComputedStyle');
       expect(body).not.toContain('canvas.width = ');
       expect(body).toContain('painter.begin(canvas, w, h, frame,');

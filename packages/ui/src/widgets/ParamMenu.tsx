@@ -32,10 +32,12 @@ import './widgets.css';
 
 /** Lo que se puede hacer con el valor de un control. */
 export interface ParamMenuValue {
-  type: () => void;
+  /** Sin él, no tiene una cifra a la vista donde escribir. */
+  type?: () => void;
   /** Sin él, el control no tiene valor de fábrica. */
   reset?: () => void;
-  copy: () => void;
+  /** Sin él, mueve más de un valor. */
+  copy?: () => void;
   /** Sin él, no hay nada copiado o aquí no significa nada. */
   paste?: () => void;
 }
@@ -58,17 +60,21 @@ export function ParamMenu({ value, target, x, y, anchor, onClose }: ParamMenuPro
   };
   return (
     <MenuPortal anchor={anchor} x={x} y={y} onClose={onClose} className="param-menu">
-      <button className="param-menu-item" onClick={run(value.type)}>
-        {tr('Escribir valor…', 'Type a value…')}
-      </button>
+      {value.type && (
+        <button className="param-menu-item" onClick={run(value.type)}>
+          {tr('Escribir valor…', 'Type a value…')}
+        </button>
+      )}
       {value.reset && (
         <button className="param-menu-item" onClick={run(value.reset)}>
           {tr('Valor de fábrica', 'Reset to default')}
         </button>
       )}
-      <button className="param-menu-item" onClick={run(value.copy)}>
-        {tr('Copiar valor', 'Copy value')}
-      </button>
+      {value.copy && (
+        <button className="param-menu-item" onClick={run(value.copy)}>
+          {tr('Copiar valor', 'Copy value')}
+        </button>
+      )}
       {value.paste && (
         <button className="param-menu-item" onClick={run(value.paste)}>
           {tr('Pegar valor', 'Paste value')}
