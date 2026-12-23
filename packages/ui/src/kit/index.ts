@@ -5,5 +5,6 @@ export { Field, SearchField, type FieldProps, type SearchFieldProps } from './Fi
 export { ListButton, ListGroup, ListRow, Tile, type ListButtonProps, type ListGroupProps, type ListRowProps } from './List';
 export { PopupButton, type PopupButtonProps, type PopupOption } from './PopupButton';
 export { Segmented, type Segment, type SegmentedProps } from './Segmented';
+export { Sheet, type SheetProps } from './Sheet';
 export { Slider, type SliderProps } from './Slider';
 export { Switch, type SwitchProps } from './Switch';
