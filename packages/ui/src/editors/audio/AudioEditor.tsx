@@ -58,6 +58,7 @@ import { fitCanvas, identityOf, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { createAudioEditActions, type AudioChannels as Channels } from './audio-edit-actions';
+import { useMissingSamples } from '../../state/missing-samples';
 import { clearEditorPcm, loadSampleChannels } from './audio-pcm';
 import { isVocalTake, joinPitch, PITCH_SEMITONES_MAX, pitchLabel, splitPitch } from './tune-panel-model';
 import { TunePanel } from './TunePanel';
@@ -190,6 +191,7 @@ export function AudioEditor() {
   }, [audioClipId]);
 
   // Carga (cacheada) del PCM al cambiar de sample.
+  const missing = useMissingSamples((s) => sample !== undefined && s.refs[sample.id] !== undefined);
   useEffect(() => {
     let alive = true;
     setChannels(null);
@@ -202,14 +204,15 @@ export function AudioEditor() {
     return () => {
       alive = false;
     };
-  }, [sample]);
+    // `missing`: al recuperarlo con «Buscar carpeta…» el sample es el mismo y hay que releerlo.
+  }, [sample, missing]);
 
   // El análisis se pide al abrir el editor: cubre los audios que ya estaban en
   // el proyecto (o que entraron antes de que existiera el disparo al colocar) y
   // reutiliza el caché por hash si ya se midió. Nunca bloquea: va en worker.
   useEffect(() => {
-    if (sample) void analyzeSampleRef(sample);
-  }, [sample]);
+    if (sample && !missing) void analyzeSampleRef(sample);
+  }, [sample, missing]);
 
   /**
    * Aplica un BPM al proyecto. El clip abierto se reajusta para conservar sus

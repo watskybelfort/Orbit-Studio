@@ -23,6 +23,15 @@ export function automationParamLabel(ref: ParamRef, project: Project): string {
   return mixParamLabel(ref.param);
 }
 
+/**
+ * El título de un clip de audio cuyo archivo no está en este equipo. Va DELANTE
+ * del nombre: en un clip estrecho solo se lee el principio, y esto explica por
+ * qué no suena.
+ */
+export function missingClipLabel(label: string): string {
+  return tr(`Falta el audio · ${label}`, `Audio missing · ${label}`);
+}
+
 export function clipLabel(clip: Clip, project: Project): string {
   if (clip.kind === 'pattern') {
     // El nombre de fábrica («Patrón 1») en el idioma de la interfaz (C-14).

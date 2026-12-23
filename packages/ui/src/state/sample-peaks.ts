@@ -18,6 +18,7 @@
 
 import type { SampleRef } from '@orbit/core';
 import { readSampleBytes } from '../browser/sound-actions';
+import { useMissingSamples } from './missing-samples';
 import { createUiAudioCache, sampleCacheKey } from './sample-gc';
 
 /** Columnas de picos que se guardan por sample (de sobra para cualquier ancho). */
@@ -99,6 +100,12 @@ const cache = createUiAudioCache<Peaks>({
       if (!live.has(key)) failed.delete(key);
     }
   },
+});
+
+// Un audio recuperado con «Buscar carpeta…» deja de ser imposible: su clip pide
+// la onda en el próximo dibujo.
+useMissingSamples.subscribe((now, before) => {
+  for (const [id, ref] of Object.entries(before.refs)) if (!now.refs[id]) failed.delete(sampleCacheKey(id, ref.hash));
 });
 
 /** Tamaño real de la caché de picos ahora mismo — para medir, no para estimar. */

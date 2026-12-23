@@ -53,6 +53,7 @@ import {
 import { midSentence, PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
 import { tuneTargetClip } from '../editors/audio/tune-panel-model';
 import { importAudioToPlaylist } from './import-audio';
+import { findMissingSamples, useMissingSamples } from '../state/missing-samples';
 import {
   hasEditorPaletteProvider,
   registerPaletteProvider,
@@ -431,6 +432,15 @@ export function registerDefaultCommands(): void {
         run: () => void importAudioToPlaylist(),
       },
       { id: 'archivo.importar-midi', title: tr('Importar MIDI…', 'Import MIDI…'), group: FILE, keywords: 'mid smf import', run: () => void importMidi() },
+      ...(Object.keys(useMissingSamples.getState().refs).length > 0
+        ? [{
+            id: 'archivo.buscar-audios',
+            title: tr('Buscar los audios que faltan…', 'Find missing audio…'),
+            group: FILE,
+            keywords: 'recuperar voz tomas carpeta perdidos mudo recover missing takes folder',
+            run: () => void findMissingSamples(),
+          }]
+        : []),
       { id: 'archivo.exportar', title: tr('Exportar…', 'Export…'), group: FILE, keywords: 'wav mp3 stems render export bounce', run: () => toggleWindowShown('export') },
       {
         id: 'ayuda.atajos',

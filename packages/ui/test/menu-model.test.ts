@@ -106,6 +106,12 @@ describe('barra de menús', () => {
     expect(archivo[audio + 1]).toBe('Importar MIDI…');
   });
 
+  it('Buscar los audios que faltan… solo está si falta alguno', () => {
+    const archivo = (patch: Partial<MenuSnapshot>) => labels(menu(buildMenus(snapshot(patch), actions()), 'Archivo'));
+    expect(archivo({}).some((l) => l.startsWith('Buscar los audios'))).toBe(false);
+    expect(archivo({ missingAudios: 3 })).toContain('Buscar los audios que faltan (3)…');
+  });
+
   it('Importar audio… llama a la acción de importar', () => {
     const act = actions();
     const importAudio = vi.fn();

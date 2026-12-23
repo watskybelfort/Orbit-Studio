@@ -38,6 +38,7 @@ import { handlePlacedAudio, type PlacedAudioClip } from '../state/flow-match';
 import { localizedDefaultName } from '../i18n/default-names';
 import { engine, ensureAudioReady, store } from '../state/app';
 import { routeNewChannel } from '../editors/mixer/auto-route';
+import { reportMissingSamples } from '../state/missing-samples';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
 import { useUiStore } from '../state/ui';
 import { planBeatImport } from '../editors/playlist/beat-import';
@@ -917,8 +918,9 @@ export async function placeInPlaylist(entry: SoundEntry): Promise<void> {
  * clips de audio no sonarían): pack de fábrica y grabaciones. Mejor esfuerzo:
  * lo que falle no tumba el resto — pero SÍ se devuelve, porque quien abrió
  * "desde una plantilla" necesita saber qué faltó en vez de heredar un canal
- * mudo sin explicación (los llamadores que abren un .orbit de siempre pueden
- * seguir descartando el resultado con `void`).
+ * mudo sin explicación. Lo que falta también se publica aquí mismo
+ * (`state/missing-samples.ts`: el aviso, los clips marcados y «Buscar
+ * carpeta…»), así que quien abre un .orbit puede descartarlo con `void`.
  *
  * Esto resuelve SOLO por ruta local, así que no vale para colaboración: en la
  * máquina del otro las rutas `user:`/`recording:` no existen. Ese caso lo lleva
@@ -955,6 +957,7 @@ export async function rehydrateSamples(): Promise<SampleRef[]> {
   // solo entonces se suelta el resto. Al revés, un sample compartido entre los
   // dos proyectos se soltaría para volver a leerse del disco a continuación.
   collectWorkletSamples(engine, store.project);
+  reportMissingSamples(missing);
   return missing;
 }
 

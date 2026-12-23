@@ -208,6 +208,8 @@ export interface MenuSnapshot {
   pattern: { name: string; clipsHint: string } | null;
   canRemovePattern: boolean;
   recents: readonly { path: string; name: string; exists: boolean }[];
+  /** Audios del proyecto que no están en este equipo. */
+  missingAudios?: number;
   templates: readonly { id: string; name: string; factory: boolean }[];
   undoLabel: string | null;
   redoLabel: string | null;
@@ -245,6 +247,7 @@ export interface MenuActions {
   clearRecents(): void;
   save(): void;
   saveAs(): void;
+  findMissingAudios(): void;
   importAudio(): void;
   importMidi(): void;
   repeatExport(): void;
@@ -487,6 +490,10 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       action: act.importAudio,
     },
     { label: tr('Importar MIDI…', 'Import MIDI…'), icon: IconMidi, action: act.importMidi },
+    // Solo si falta alguno: es la vuelta al aviso después de cerrarlo.
+    ...(s.missingAudios
+      ? [{ label: tr(`Buscar los audios que faltan (${s.missingAudios})…`, `Find missing audio (${s.missingAudios})…`), action: act.findMissingAudios }]
+      : []),
     { ...open('export'), label: tr('Exportar…', 'Export…'), checked: undefined },
     { label: tr('Repetir el último export', 'Repeat the last export'), shortcut: 'Ctrl+E', action: act.repeatExport },
     SEPARATOR,

@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, type SampleRef } from '@orbit/core';
+import { useMissingSamples } from '../../state/missing-samples';
 import { PEAK_COLS as COLS, peaksOf, type Peaks } from '../../state/sample-peaks';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
@@ -55,8 +56,11 @@ export function SampleWave({
   const [peaks, setPeaks] = useState<Peaks | null>(null);
   const [failed, setFailed] = useState(false);
   const themeVersion = useThemeVersion();
+  const missing = useMissingSamples((s) => s.refs[sample.id] !== undefined);
 
   useEffect(() => {
+    // Al recuperar el audio con «Buscar carpeta…» el sample es el mismo: vuelve a intentarlo.
+    void missing;
     let alive = true;
     setPeaks(null);
     setFailed(false);
@@ -72,7 +76,7 @@ export function SampleWave({
     return () => {
       alive = false;
     };
-  }, [sample]);
+  }, [sample, missing]);
 
   const draw = useCallback(() => {
     // themeVersion en deps: los tokens se leen con getComputedStyle al pintar.
@@ -102,7 +106,9 @@ export function SampleWave({
       ctx.fillStyle = col('--text-dim');
       ctx.font = `11px ${css.fontFamily}`;
       ctx.fillText(
-        failed
+        missing
+          ? tr('Falta el audio de este sonido en este equipo.', "This sound's audio isn't on this computer.")
+          : failed
           ? tr('Sin forma de onda para este sample.', 'No waveform for this sample.')
           : tr('Cargando forma de onda…', 'Loading waveform…'),
         12,
@@ -170,7 +176,7 @@ export function SampleWave({
     ctx.fillRect(Math.max(0, x1 - 2), 0, 2, h);
     ctx.fillRect(x0, 0, 8, 8);
     ctx.fillRect(Math.max(0, x1 - 8), h - 8, 8, 8);
-  }, [peaks, failed, start, end, color, themeVersion, sliceMode, slicePoints]);
+  }, [peaks, failed, missing, start, end, color, themeVersion, sliceMode, slicePoints]);
 
   useEffect(() => {
     draw();

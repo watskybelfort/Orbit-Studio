@@ -75,13 +75,14 @@ import {
 } from '../../state/bounce';
 import { packClips, readClipboard, setClipboard, unpackClips } from '../../state/clipboard';
 import { claimEditFocus, registerEditActions, activeEditTarget } from '../../state/edit-focus';
+import { useMissingSamples } from '../../state/missing-samples';
 import { onPeaksReady, requestPeaks, type Peaks } from '../../state/sample-peaks';
 import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore } from '../../state/recorder';
 import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
 import { recordingInView } from '../../state/record-plan';
 import { localizedDefaultName } from '../../i18n/default-names';
-import { clipLabel } from './clip-label';
+import { clipLabel, missingClipLabel } from './clip-label';
 import { registerEditorPaletteProvider, type PaletteCommand } from '../../palette/registry';
 import { playlistPaletteCommands } from './palette-actions';
 import {
@@ -249,6 +250,7 @@ export function Playlist() {
   // El dibujo pinta el BPM/clave detectados en la tira del clip de audio; se
   // suscribe para que el badge aparezca en cuanto termina el worker.
   const analysisEntries = useAudioAnalysis((s) => s.entries);
+  const missingSamples = useMissingSamples((s) => s.refs);
   const activePatternId = useUiStore((s) => s.activePatternId);
   const playing = useUiStore((s) => s.playing);
   const playMode = useUiStore((s) => s.playMode);
@@ -1148,6 +1150,8 @@ export function Playlist() {
         : null;
       const base = c.muted && !ink ? 0.45 : 1;
       const box = clipBox(rowY, rowH, soft);
+      /** El archivo de este clip no está en este equipo: se ve y se lee, no sale plano. */
+      const lost = c.kind === 'audio' && c.sampleId !== undefined && missingSamples[c.sampleId] !== undefined;
       /** Color de las notas, la onda y la curva. */
       const marks = ink?.marks ?? color;
 
@@ -1162,6 +1166,11 @@ export function Playlist() {
       ctx.strokeStyle = ghost ? col('--pl-ghost') : marks;
       if (ghost) ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1;
+      if (lost) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col('--pl-rec');
+        ctx.setLineDash([4, 3]);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -1209,9 +1218,8 @@ export function Playlist() {
         // carril estrecho solo se lee el principio, y «Toma 2 de 3 · Callada»
         // es justo lo que hay que saber para elegir (y por qué se ve apagada).
         // Antes era «T2», que nadie sabía leer. Sin tomas apiladas no cambia.
-        const label = take === undefined
-          ? clipLabel(c, project)
-          : `${takeLaneLabel(take.lane, take.total, c.muted)} · ${clipLabel(c, project)}`;
+        const own = lost ? missingClipLabel(clipLabel(c, project)) : clipLabel(c, project);
+        const label = take === undefined ? own : `${takeLaneLabel(take.lane, take.total, c.muted)} · ${own}`;
         // Solo los clips de audio: el BPM/clave del sample se pega al nombre,
         // separado por el mismo punto medio que el número de toma. En una tira
         // estrecha el canvas recorta lo que no cabe, que es lo esperado.
@@ -1285,6 +1293,20 @@ export function Playlist() {
           ctx.fillStyle = marks;
           ctx.fill();
         }
+      } else if (lost && ah > 4) {
+        // Rayado en vez de onda: aquí iría el audio que falta.
+        const from = Math.max(0, x);
+        const to = Math.min(w, x + cw);
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = col('--pl-rec');
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        // Fase fija al clip, para que el rayado no baile al desplazar la vista.
+        for (let sx = from - ((from - x) % 10) - ah; sx < to; sx += 10) {
+          ctx.moveTo(sx, top + ah);
+          ctx.lineTo(sx + ah, top);
+        }
+        ctx.stroke();
       } else if (c.kind === 'audio' && ah > 4) {
         // Forma de onda REAL del sample, no una raya decorativa: con los FX de
         // la librería, ver dónde pega el golpe es la diferencia entre colocar
@@ -1708,7 +1730,7 @@ export function Playlist() {
     // redimensionar: la capa tiene que crecer con el lienzo. Si no cambió
     // nada, `drawPlayhead` sale sin tocar el lienzo.
     drawPlayheadRef.current();
-  }, [rows, totalH, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, soft, tokenReader, selection, recPhase, analysisEntries]);
+  }, [rows, totalH, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, soft, tokenReader, selection, recPhase, analysisEntries, missingSamples]);
 
   useEffect(() => {
     draw();

@@ -32,6 +32,7 @@ import {
   toggleFullScreen,
 } from '../palette/default-commands';
 import { importAudioToPlaylist } from '../palette/import-audio';
+import { findMissingSamples, useMissingSamples } from '../state/missing-samples';
 import {
   clearRecents,
   importMidi,
@@ -123,6 +124,7 @@ function readSnapshot(): MenuSnapshot {
     pattern: pattern ? { name: pattern.name, clipsHint: patternClipsHint(pattern.id) } : null,
     canRemovePattern: canRemovePattern(),
     recents: useRecentProjects.getState().list,
+    missingAudios: Object.keys(useMissingSamples.getState().refs).length,
     // Mismo origen que la rama "Plantillas" del Browser: de fábrica primero.
     templates: allTemplates(),
     undoLabel: nextUndoLabel(),
@@ -183,6 +185,7 @@ const ACTIONS: MenuActions = {
   clearRecents: () => void clearRecents(),
   save: () => void saveProject(),
   saveAs: () => void saveProject(true),
+  findMissingAudios: () => void findMissingSamples(),
   importAudio: () => void importAudioToPlaylist(),
   importMidi: () => void importMidi(),
   repeatExport: () => void repeatLastExport(),
