@@ -6,6 +6,11 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
+## En marcha — v4.0
+
+Auditoría completa el 23-12-2026 (`docs/AUDIT/2026-12-23/`) y plan por carriles y olas en `docs/V4.md`. Ya está la
+base: Electron 45.8.2 con el audio idéntico byte a byte, y copias de prueba sin ventana, mudas y sin nada nativo.
+
 ## Estado — 22-12-2026: v3.24.0 — voz fácil, beats con oficio
 
 Encargo directo: mejores sonidos y beats, un Autotune que no suene raro, que se
