@@ -15,9 +15,10 @@ compositor del sistema (DWM), no un degradado que lo imita.
   contenedores grandes pasan a tintes con alfa. Las opacidades **no se
   acumulan**: solo tiñen las regiones que no se solapan (barra superior,
   sidebar); los contenedores anidados van `transparent`.
-- `backdrop-filter` va **únicamente** en menús, modales, tooltips y ventanas
-  internas flotantes — sobre la ventana transparente no hay píxeles que
-  muestrear, pero dentro de la página sí (difumina la UI que hay debajo).
+- `backdrop-filter` va **únicamente** en lo que flota: menús, paneles, avisos,
+  la paleta y la burbuja de valor. Ventanas, hojas y tarjetas son opacas desde la
+  v4.0. Sobre la ventana transparente no hay píxeles que muestrear; dentro de la
+  página sí.
 - En temas oscuro/claro la ventana vuelve a `backgroundMaterial: 'none'` y fondo
   opaco: apagar es un **teardown real**, no dejar el cristal a medias.
 - Verificación obligatoria: captura con la ventana traída al frente y ciclo
@@ -179,15 +180,14 @@ siguen siendo la base estructural. Las reglas que lo definen:
   la paleta `--au-*`, `--pr-*`, `--pl-*` y `--vt-*` (la vista de notas de voz
   del Editor de audio, v3.19) de los editores que pintan en canvas, y
   `plugins/view-replay.ts` (ver la regla 4 del `CLAUDE.md`).
-- **Acrílico**: las ventanas internas suben al 96 % de opacidad y las maximizadas
-  son opacas; los popups usan `--popup-bg`; los nodos del grafo llevan borde
+- **Acrílico**: las ventanas internas son opacas; los popups usan `--popup-bg`; los nodos del grafo llevan borde
   `--hairline` para no desaparecer sobre la retícula del lienzo.
 - **Teclas de piano**: `--piano-key-white` es claro en los tres temas (en oscuro
   y acrílico las superficies son casi transparentes) y `--piano-key-black`
   oscuro; piano roll y Prisma comparten el criterio.
 
 Los temas custom guardados antes de la v3.15 no traen los campos de acabado;
-`normalizeAppearance` los rellena (`soft`, animaciones `on`, vidrio `off`) al
+`normalizeAppearance` los rellena con lo de fábrica de la v4 (`soft`, animaciones `on`, vidrio `on`) al
 leerlos y `buildThemeFile` los escribe normalizados al exportar.
 
 ### Lo que flota

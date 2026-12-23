@@ -572,7 +572,7 @@ y los ejecuta con onnxruntime en un worker. El audio no sale de la máquina.
 | **Textos en español con un glosario** (`shell/glossary.ts`): «Arreglo 1», «Versión del arreglo …» en el historial, «Silenciar el clip», «Rejilla», «Apuntador de letras»; el glosario añade los sinónimos de búsqueda de la paleta (apuntador/teleprompter/letra, escenas/live/directo…) | v3.19 |
 | **La paleta busca por coincidencia real y sinónimos**: con más de tres letras ya no casa por iniciales sueltas salvo que nada más case (para que una errata encuentre algo); los recientes se buscan solo por su nombre | v3.19 |
 | **Cola de avisos con Deshacer** (`state/toasts.ts`) y **diálogo de confirmación propio**: los avisos de archivo, exportar, consolidar, grabar la toma, layouts y versiones salen en una sola cola, con prioridad, caducidad y sin repetirse (algunos carteles de recuperación y de error del grabador siguen en la franja de antes, anotado en `docs/PLAN.md`); el Deshacer del aviso solo actúa si lo último del historial sigue siendo eso. No queda ningún `window.confirm` | v3.19 |
-| **Los editores recuerdan su vista** (`state/editor-view-prefs.ts`): zoom, rejilla y scroll por proyecto, en los ajustes y no en el proyecto | v3.19 |
+| **Los editores recuerdan su vista** (`state/editor-view-prefs.ts`): zoom, rejilla y scroll por proyecto (en el Piano Roll, desde la v4.0, el scroll es por patrón y canal), en los ajustes y no en el proyecto | v3.19 |
 | **Transporte**: «Marcar tempo» (antes TAP) y **Modo enfoque**; el título de la ventana dice el archivo y su carpeta («cero estres (C:\Beats) — Orbit Studio») o «Nuevo proyecto (sin guardar)» si se recuperó del autoguardado; «Guardar como» propone el nombre del archivo abierto. Las fechas de los carteles se escriben «hoy a las 15:53», «ayer a las 9:05» o «9 dic, 15:53» | v3.19 |
 | **Maximizar trae la ventana al frente**, también por atajo, al acoplarla arrastrando hacia arriba o al restaurar el escritorio; y la navegación de Ajustes baja a una segunda fila en vez de cortar «Ac…» | v3.19 |
 | **«Salir sin guardar» ya no vuelve a ofrecer recuperar** al abrir: el autoguardado de esa sesión se aparta y no se vuelve a escribir mientras se cierra | v3.19 |
@@ -642,3 +642,23 @@ y los ejecuta con onnxruntime en un worker. El audio no sale de la máquina.
 | **Cable de enrutado Playlist → Mixer**: el LED de cada pista y su etiqueta de destino («→ M», «→ 3») se arrastran hasta un canal del Mixer; el Mixer pasa al frente, los canales se ofrecen y el de debajo se ilumina con el destino escrito, y al soltar el audio de la pista suena por ahí (un undo, Esc cancela). Un clic sigue siendo su acción de siempre: el umbral es de 5 px. El canal del Mixer muestra «← Pista» con lo que le entra | v3.14 |
 | **Barras de scroll en la Playlist**: vertical (pistas) y horizontal (tiempo, hasta el último clip más cuatro compases), arrastrables; un clic en el carril salta y el gesto sigue | v3.14 |
 | **Borrar en ráfaga con el clic derecho mantenido**: todo lo que toca el cursor desaparece al momento y se borra junto al soltar, en un solo `removeClips` (un Ctrl+Z lo devuelve todo) | v3.14 |
+
+## 18. Novedades de la v4.0
+
+| Funcionalidad | Desde |
+|---|---|
+| **Aspecto nuevo**: letra Inter, un acento con un tono para cada papel, menús de cristal, ventanas opacas y esquinas que siguen al radio elegido. Quien viene de la v3.24 lo estrena sin perder sus ajustes, y «Clásico» sigue igual | v4.0 |
+| **Icono y arranque**: icono dibujado para cada tamaño, icono propio para los `.orbit`, y la ventana se abre con el logo y se funde con el estudio | v4.0 |
+| **Un solo núcleo de menús**: nacen de donde se pulsa, no se salen de la pantalla, van con el teclado y dejan pulsar, arrastrar y soltar. Esc cierra solo lo de arriba, y un menú contextual enseña solo lo que se puede hacer | v4.0 |
+| **Perillas y faders**: no saltan al agarrarlos, enseñan nombre y valor en una burbuja, se les escribe el número («-18», «1,2k», «40l») y se pegan al valor neutro. Mayús afina | v4.0 |
+| **Una sola lista de efectos**, compacta, en el Mixer y en el canal. Un efecto de una versión más nueva se guarda, tiene nombre y se puede quitar | v4.0 |
+| **Efectos sin clic** al ponerlos, quitarlos, encenderlos o apagarlos; reverb, delay y coro nuevos entran mezclados y no tapan el original | v4.0 |
+| **Stop calla todo en 5 ms**, también la batería; las colas de los efectos siguen | v4.0 |
+| **Aviso de cortes**: si el sonido se corta, Orbit lo dice, y una toma dice dónde | v4.0 |
+| **Piano Roll**: abre donde están las notas; legato, pegar, flam, rotar, strum y trocear con vista previa; fuerza con Alt+rueda | v4.0 |
+| **Rack**: cambiar el sonido de un canal soltándole otro o con las flechas, sin perder notas; duplicar canal; girar el ritmo con Ctrl+Mayús+flechas | v4.0 |
+| **Playlist**: doble clic en un clip abre su patrón, «Hacer único» con Ctrl+Mayús+V y clips que se leen sobre cualquier color | v4.0 |
+| **Género del proyecto**: se guarda y lo usan el Autotune, el máster y el Compositor, que respeta el tempo y la tonalidad puestos a mano | v4.0 |
+| **Automatización, LFO y mando MIDI siguen a su efecto**, aunque se quite o se recupere el de delante | v4.0 |
+| **Un fallo se queda en su ventana**: el beat sigue sonando y se puede volver a abrir; si falla Orbit entero, se guarda una copia | v4.0 |
+| **La página web**, con el motor de Orbit dentro (`npm run web`). Sin publicar | v4.0 |

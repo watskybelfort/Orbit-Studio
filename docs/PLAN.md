@@ -6,10 +6,32 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
-## En marcha — v4.0
+## Estado — 23-12-2026: v4.0.0 — cara nueva
 
-Auditoría completa el 23-12-2026 (`docs/AUDIT/2026-12-23/`) y plan por carriles y olas en `docs/V4.md`. Ya está la
-base: Electron 45.8.2 con el audio idéntico byte a byte, y copias de prueba sin ventana, mudas y sin nada nativo.
+Auditoría completa (`docs/AUDIT/2026-12-23/`), plan en `docs/V4.md` y primera ola
+de once carriles. Las olas 2 a 4 pasan a la siguiente ronda: qué entró y qué
+queda, punto por punto, en `docs/V4.md` §8.
+
+- **Base**: Electron 45.8.2, con el mismo beat dando el mismo audio byte a byte.
+  Copias de prueba sin ventana, mudas y sin nada nativo.
+- **Aspecto**: Inter, un acento con un tono para cada papel, un color por
+  significado, esquinas que siguen al radio elegido, menús de cristal al 86 % y
+  ventanas opacas. «Clásico» no cambia. Emblema, icono y colores salen de una
+  sola fuente (`tools/marca`).
+- **Menús**: un solo núcleo (`kit/overlay`) para menús, listas y paneles.
+- **Controles**: perilla y fader comparten burbuja, número escrito e imán al
+  neutro. El juego de piezas de `kit/` está hecho y todavía no lo usa ninguna
+  pantalla.
+- **Sonido**: efectos y ganancias sin clic, Stop en 5 ms y ningún parámetro saca
+  un NaN. Golden sin cambios. En el corpus nuevo de proyectos de la v3.24, un
+  cambio aceptado: `curvas-ganancias`, como mucho 0,014 dB.
+- **Sala y deshacer**: un gesto es un Deshacer, y lo que dos crean o quitan a la
+  vez queda igual en los dos.
+- **Web** (`apps/web`): portada, la app y «Enciende el micro». Sin publicar.
+
+**Sin comprobar**: la batería entera sobre la versión final, la app empaquetada,
+el acrílico en una ventana de verdad y una sala con la v3.24 y la v4 a la vez. No
+pasó por críticos independientes al terminar.
 
 ## Estado — 22-12-2026: v3.24.0 — voz fácil, beats con oficio
 
