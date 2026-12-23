@@ -28,7 +28,7 @@
 // Es pesado: `node tools/qa/carril.mjs turno node tools/qa/css-volcado.mjs compara …`
 /* global document, getComputedStyle, innerWidth, innerHeight -- los tres trozos que corren dentro de la página */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -415,7 +415,7 @@ async function main(args) {
   if (unknown.length) throw new Error(`no conozco «${unknown.join(', ')}». Hay: ${Object.keys(LOOKS).join(', ')}`);
   if (process.versions.electron) {
     const electron = await import('electron');
-    electron.app.setPath('userData', mkdtempSync(join(tmpdir(), 'orbit-css-')));
+    electron.app.setPath('userData', join(folder, 'perfil')); // siempre el mismo: uno nuevo por comparación llenaba la carpeta temporal
     electron.app.disableHardwareAcceleration();
     electron.app.on('window-all-closed', () => undefined); // el reintento cierra la única ventana
     setTimeout(() => { console.error('TIEMPO AGOTADO (9 min)'); electron.app.exit(2); }, 540_000);
