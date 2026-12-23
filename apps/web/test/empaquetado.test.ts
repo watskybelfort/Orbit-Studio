@@ -70,10 +70,12 @@ describe('la web, empaquetada', () => {
     expect(kB(deEntrada)).toBeLessThan(8);
     expect(kB(de(/\.css$/))).toBeLessThan(14);
     for (const pagina of de(/\.html$/)) expect(kB([pagina]), pagina.fileName).toBeLessThan(18);
-    // Los 135 de §14, los 9 de «Tu voz», los 35 del compositor (la ficha le daba 62) y los 6 de «Llévate tu beat». Las tres bajan al acercarse a su sección.
     const luego = js().filter((f) => !deEntrada.includes(f));
-    expect(kB(luego)).toBeLessThan(190);
-    expect(kB(luego.filter((f) => !/componer|voz|llevar|llegada|enlace/.test(f.fileName)))).toBeLessThan(140);
+    const deSeccion = (f: Archivo) => /componer|voz|notas|llevar|llegada|enlace/.test(f.fileName);
+    // El motor y el modelo eran 135 en la ficha. En la v4 van por 143: medidores por efecto, loops a tempo y redobles.
+    expect(kB(luego.filter((f) => !deSeccion(f)))).toBeLessThan(150);
+    // Bajan al acercarse a su sección: 9 «Tu voz», 36 el compositor (la ficha le daba 62) y 6 «Llévate tu beat».
+    expect(kB(luego.filter(deSeccion))).toBeLessThan(55);
   });
 
   it('la primera pantalla entera cabe en 160 KB, con las letras y la foto más grande', () => {
@@ -92,6 +94,13 @@ describe('la web, empaquetada', () => {
     const { samples, tags } = parseOggOpus(source as Uint8Array);
     expect(samples / 48000).toBeCloseTo((16 * 60) / 140 + 1.5, 1);
     expect(tags.TITLE).toBe('Trap');
+  });
+
+  it('no se publica nada de más: ni mapas del código, ni rutas de este PC, ni claves', () => {
+    expect(de(/\.map$/)).toEqual([]);
+    for (const f of de(/\.(html|css|js|json|xml|txt|webmanifest)$/)) {
+      expect(texto(f), f.fileName).not.toMatch(/sourceMappingURL|[A-Z]:[\\/]+Users|\/home\/|-----BEGIN|\b(?:sk-[a-z]|sk_live_|ghp_|AKIA|AIza)[\w-]{12}/);
+    }
   });
 
   it('React se queda en casa: pinta al construir y no llega al navegador', () => {
