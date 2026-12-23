@@ -8,10 +8,11 @@
  */
 
 import type { ReactNode } from 'react';
-import { tr, type EffectKind } from '@orbit/core';
+import { tr, type EffectKind, type EffectPreset, type UserEffectPreset } from '@orbit/core';
 import { SearchList } from '../../kit';
 import type { SearchListClasses } from '../../kit/SearchList';
 import type { PluginInfo } from '../../state/plugins';
+import { useUserPresets } from '../fx-chain/user-presets';
 import { effectMenu, USER_PLUGINS_TITLE } from './effect-groups';
 import './effect-menu.css';
 
@@ -30,21 +31,23 @@ interface Props {
   /** Canal de voz: «Para la voz» arriba. */
   voice: boolean;
   plugins: readonly PluginInfo[];
-  onInsert: (kind: EffectKind) => void;
+  /** Con `preset`, ya ajustado. */
+  onInsert: (kind: EffectKind, preset?: EffectPreset | UserEffectPreset) => void;
   onInsertPlugin: (plugin: PluginInfo) => void;
   /** Lo que va al final (p. ej. «Abrir carpeta de plugins…»). */
   footer?: ReactNode;
 }
 
 export function EffectMenu({ voice, plugins, onInsert, onInsertPlugin, footer }: Props) {
+  const mine = useUserPresets((s) => s.presets);
   return (
     <SearchList
       label={tr('Buscar efecto', 'Search effects')}
       memory="effects"
       classic={CLASSIC_FIND}
-      find={(query, recent) => effectMenu({ voice, query, plugins, recent })}
-      onPick={({ kind, plugin }) => {
-        if (kind) onInsert(kind);
+      find={(query, recent) => effectMenu({ voice, query, plugins, recent, mine })}
+      onPick={({ kind, plugin, preset }) => {
+        if (kind) onInsert(kind, preset);
         else if (plugin) onInsertPlugin(plugin);
       }}
       empty={tr('Ningún efecto se llama así', 'No effect matches that name')}

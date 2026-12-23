@@ -1,0 +1,134 @@
+/**
+ * Los preajustes de fábrica de los efectos: cinco por efecto como mucho, y cada uno medido con sonidos de la biblioteca
+ * antes de entrar (91 §5). Los del Autotune van aparte (`autotune-presets.ts`): dependen de la voz.
+ *
+ * Un preajuste dice solo lo que cambia; lo demás vuelve al valor de fábrica, y así suena igual venga de donde venga.
+ * Las claves de `EFFECT_CONTEXT_KEYS` no las toca: no son carácter, son dónde está puesto y con quién.
+ */
+
+import { tr } from '../i18n';
+import type { EffectKind } from './types';
+
+export interface EffectPreset {
+  /** Estable: lo guardan los proyectos y las herramientas de Claude. */
+  id: string;
+  kind: EffectKind;
+  name: string;
+  /** Para qué sirve, en una frase. */
+  why: string;
+  params: Readonly<Record<string, number>>;
+  /** Sin él, la mezcla no se toca. */
+  mix?: number;
+}
+
+/** Lo que un preajuste respeta al aplicarse, por efecto. */
+export const EFFECT_CONTEXT_KEYS: Partial<Record<EffectKind, readonly string[]>> = {
+};
+
+const preset = (id: string, kind: EffectKind, name: string, why: string, params: Record<string, number>, mix?: number): EffectPreset => ({
+  id, kind, name, why, params: Object.freeze(params), ...(mix === undefined ? null : { mix }),
+});
+
+export const EFFECT_PRESETS: readonly EffectPreset[] = [
+  preset('comp-voz-pareja', 'compressor', tr('Voz pareja', 'Even vocal'),
+    tr('Sujeta los picos sin que se oiga trabajar.', 'Holds the peaks without being heard.'),
+    { threshold: -20, ratio: 3, attack: 0.008, release: 0.12, knee: 8, makeup: 4 }),
+  preset('comp-voz-al-frente', 'compressor', tr('Voz al frente', 'Upfront vocal'),
+    tr('Rap pegado a la oreja: cada sílaba al mismo nivel.', 'Rap right in your ear: every syllable at the same level.'),
+    { threshold: -26, ratio: 5, attack: 0.003, release: 0.07, knee: 6, makeup: 9 }),
+  preset('comp-808-firme', 'compressor', tr('808 firme', 'Steady 808'),
+    tr('Deja pasar el golpe e iguala la cola, para que las notas pesen lo mismo.', 'Lets the hit through and evens out the tail, so every note weighs the same.'),
+    { threshold: -14, ratio: 4, attack: 0.03, release: 0.12, knee: 4, makeup: 2 }),
+  preset('comp-bateria-con-golpe', 'compressor', tr('Batería con golpe', 'Punchy drums'),
+    tr('Ataque lento: el golpe sale entero y baja lo que viene detrás.', 'Slow attack: the hit gets through whole and what follows comes down.'),
+    { threshold: -18, ratio: 4, attack: 0.03, release: 0.08, knee: 3, makeup: 2 }),
+  preset('limit-red-de-seguridad', 'limiter', tr('Red de seguridad', 'Safety net'),
+    tr('No suena más fuerte: solo evita que algo se pase.', 'No louder: it just stops anything from going over.'),
+    { ceiling: -1, truePeak: 1 }),
+  preset('limit-empujon', 'limiter', tr('Empujón', 'Push'),
+    tr('3 dB más de volumen. Suficiente para enseñar un beat.', '3 dB louder. Enough to show someone a beat.'),
+    { gain: 3, ceiling: -1, release: 0.08, truePeak: 1 }),
+  preset('limit-fuerte', 'limiter', tr('Fuerte', 'Loud'),
+    tr('6 dB más, para competir en volumen. Aplasta los golpes.', '6 dB louder, to compete on volume. It flattens the hits.'),
+    { gain: 6, ceiling: -1, truePeak: 1 }),
+  preset('limit-bateria', 'limiter', tr('Batería al límite', 'Drums to the limit'),
+    tr('Junta la batería y le da densidad.', 'Glues the drums together and makes them dense.'),
+    { gain: 4, ceiling: -0.5, release: 0.03 }),
+  preset('eq-voz-clara', 'eq', tr('Voz clara', 'Clear vocal'),
+    tr('Quita el bajo del cuarto y abre la presencia y el aire.', 'Removes the room rumble and opens up presence and air.'),
+    { hpFreq: 90, lowGain: -2.5, lowFreq: 220, midGain: 1.5, midFreq: 3500, highGain: 2, highFreq: 10000 }),
+  preset('eq-telefono', 'eq', tr('Teléfono', 'Telephone'),
+    tr('Voz por el auricular: solo medios.', 'A voice down the phone line: mids only.'),
+    { hpFreq: 450, midGain: 6, midFreq: 1500, lpFreq: 3200 }),
+  preset('eq-808-sin-barro', 'eq', tr('808 sin barro', '808 without mud'),
+    tr('Más fondo y menos caja, para que no tape a la voz.', 'More depth and less boxiness, so it leaves room for the vocal.'),
+    { hpFreq: 28, lowGain: 2, lowFreq: 55, midGain: -3.5, midFreq: 280 }),
+  preset('eq-caja-con-cuerpo', 'eq', tr('Caja con cuerpo', 'Full snare'),
+    tr('Cuerpo abajo, chasquido arriba y menos cartón en medio.', 'Body below, snap on top and less cardboard in between.'),
+    { hpFreq: 100, lowGain: 2, lowFreq: 190, midGain: -2.5, midFreq: 500, highGain: 2.5, highFreq: 7000 }),
+  preset('eq-hueco-para-la-voz', 'eq', tr('Hueco para la voz', 'Room for the vocal'),
+    tr('En la melodía o los acordes: baja justo donde se entiende la letra.', 'For melody or chords: dips right where the lyrics are understood.'),
+    { midGain: -3, midFreq: 3000, midQ: 0.8 }),
+  preset('reverb-voz-corta', 'reverb', tr('Voz corta', 'Short vocal'),
+    tr('Un poco de sala, sin alejar la voz.', 'A touch of room, without pushing the vocal back.'),
+    { size: 0.35, damp: 0.55, width: 0.9, predelay: 0.02 }, 0.12),
+  preset('reverb-voz-amplia', 'reverb', tr('Voz amplia', 'Wide vocal'),
+    tr('Para estribillos y melodías cantadas.', 'For hooks and sung melodies.'),
+    { size: 0.65, damp: 0.45, width: 1, predelay: 0.04 }, 0.18),
+  preset('reverb-caja', 'reverb', tr('Caja', 'Snare'),
+    tr('Cola corta que alarga la caja sin ensuciar.', 'A short tail that lengthens the snare and stays clean.'),
+    { size: 0.4, damp: 0.35, width: 1, predelay: 0.01 }, 0.22),
+  preset('reverb-cuarto-oscuro', 'reverb', tr('Cuarto oscuro', 'Dark room'),
+    tr('Sin brillo, para teclas y samples de boom bap.', 'No shine, for keys and boom bap samples.'),
+    { size: 0.6, damp: 0.8, width: 1, predelay: 0.03 }, 0.25),
+  preset('reverb-retorno', 'reverb', tr('Retorno', 'Return'),
+    tr('Solo la reverb, para una pista a la que se mandan otras.', 'Reverb only, for a track that others are sent to.'),
+    { size: 0.6, damp: 0.5, width: 1, predelay: 0.03 }, 1),
+  preset('delay-rebote', 'delay', tr('Rebote', 'Bounce'),
+    tr('Corcheas de lado a lado, por debajo de la voz.', 'Eighth notes from side to side, under the vocal.'),
+    { time: 3, feedback: 0.25, pingpong: 1, filter: 3000 }, 0.14),
+  preset('delay-perreo', 'delay', 'Perreo',
+    tr('Corchea con puntillo: cae entre los golpes del dembow.', 'Dotted eighth: it lands between the dembow hits.'),
+    { time: 4, feedback: 0.3, pingpong: 1, filter: 3500 }, 0.16),
+  preset('delay-voz-negra', 'delay', tr('Voz a 1/4', '1/4 vocal'),
+    tr('Una repetición por pulso, centrada.', 'One repeat per beat, centred.'),
+    { time: 5, feedback: 0.25, pingpong: 0, filter: 2800 }, 0.14),
+  preset('delay-final-de-frase', 'delay', tr('Final de frase', 'End of phrase'),
+    tr('Blancas que llenan el hueco cuando la voz calla.', 'Half notes that fill the gap when the vocal stops.'),
+    { time: 7, feedback: 0.45, pingpong: 1, filter: 2200 }, 0.2),
+  preset('delay-dub', 'delay', 'Dub',
+    tr('Repite mucho y cada vez más oscuro.', 'Repeats a lot, darker each time.'),
+    { time: 4, feedback: 0.7, pingpong: 1, filter: 1500 }, 0.28),
+  preset('drive-808-con-armonicos', 'distortion', tr('808 con armónicos', '808 with harmonics'),
+    tr('Le pone medios al 808 para que se oiga en altavoces pequeños.', 'Adds mids to the 808 so small speakers can play it.'),
+    { drive: 0.35, tone: 6000, mode: 0, output: 0.5 }, 0.6),
+  preset('drive-filo-de-voz', 'distortion', tr('Filo de voz', 'Vocal edge'),
+    tr('Grano fino, sin que se note roto.', 'Fine grain that never sounds broken.'),
+    { drive: 0.15, tone: 6000, mode: 0, output: 0.45 }, 0.5),
+  preset('drive-bateria-sucia', 'distortion', tr('Batería sucia', 'Dirty drums'),
+    tr('Batería rota mezclada con la limpia.', 'Broken drums blended with the clean ones.'),
+    { drive: 0.5, tone: 9000, mode: 1, output: 0.8 }, 0.35),
+  preset('drive-bombo-rave', 'distortion', tr('Bombo rave', 'Rave kick'),
+    tr('Bombo saturado de techno duro, con cuerpo y medios.', 'Saturated hard techno kick, with body and mids.'),
+    { drive: 0.7, tone: 5000, mode: 0, output: 0.6 }),
+  preset('drive-acido', 'distortion', tr('Ácido', 'Acid'),
+    tr('Pliega la onda: zumba y muerde. Para leads y bajos.', 'Folds the wave: it buzzes and bites. For leads and basses.'),
+    { drive: 0.45, tone: 7000, mode: 2, output: 0.5 }, 0.5),
+  preset('filter-bajo-el-agua', 'autofilter', tr('Bajo el agua', 'Underwater'),
+    tr('Deja solo lo grave. Para intros y cortes.', 'Keeps only the lows. For intros and breaks.'),
+    { type: 0, cutoff: 500, resonance: 0.05 }),
+  preset('filter-barrido-lento', 'autofilter', tr('Barrido lento', 'Slow sweep'),
+    tr('Se abre y se cierra solo, cada ocho segundos.', 'Opens and closes on its own, every eight seconds.'),
+    { type: 0, cutoff: 900, resonance: 0.1, lfoRate: 0.12, lfoAmount: 0.6 }),
+  preset('filter-wah', 'autofilter', 'Wah',
+    tr('Se abre con cada nota. Para teclas y guitarras.', 'Opens with every note. For keys and guitars.'),
+    { type: 2, cutoff: 900, resonance: 0.3, envAmount: 0.6 }),
+  preset('filter-solo-aire', 'autofilter', tr('Solo aire', 'Air only'),
+    tr('Quita todo lo de abajo. Para subidas y transiciones.', 'Removes everything below. For build-ups and transitions.'),
+    { type: 1, cutoff: 3000, resonance: 0.2 }),
+];
+
+/** Los de un efecto, en su orden. */
+export function effectPresets(kind: EffectKind): readonly EffectPreset[] {
+  return EFFECT_PRESETS.filter((p) => p.kind === kind);
+}

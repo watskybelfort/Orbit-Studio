@@ -14,6 +14,7 @@ import { effectMixAt, formatPercent, isKnownEffect, paramLabel, slotParamRef, tr
 import { RowMenu } from '../editors/fx-chain/FxChain';
 import { appendIndex, paramCommand, patchSlotCommand, readChain, setSlotCommand, slotMergeKey } from '../editors/fx-chain/chain-address';
 import { duplicateEffect, paste } from '../editors/fx-chain/fx-actions';
+import { PresetPicker } from '../editors/fx-chain/PresetPicker';
 import { ParamControl } from '../editors/channel/ParamControl';
 import { INPUT_SECTION_LABEL } from '../editors/mixer/input-chain';
 import { IconClose, IconMore } from '../icons';
@@ -30,7 +31,6 @@ import { copied, flipped, otherSide, setAb, settled, useAb, type Side } from './
 import { FxBody } from './bodies/FxBody';
 import type { SlotControls } from './controls';
 import { bandKeys, bandOn, eqBands } from './curves/eq-bands';
-import { PresetSlot } from './PresetSlot';
 import { slotState, stateCommand } from './slot-state';
 import { SlotMeter } from './SlotMeters';
 import { fxLook, NARROW, REDUCES, UNMETERED } from './specs';
@@ -170,7 +170,7 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
         />
         <span className="fxw-name" title={kind.name}>{kind.name}</span>
         <OwnerChip view={view} />
-        <PresetSlot at={at} slot={slot} />
+        {known && <PresetPicker slot={slot} name={kind.name} />}
         <span className="fxw-gap" />
         {comparable && !narrow && (
           <Segmented

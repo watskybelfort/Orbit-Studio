@@ -10,13 +10,15 @@
  *   que se llama así, luego el que se busca también con esa palabra («afinar»,
  *   «sala», «sidechain») y al final su familia (`kit/search.ts`). El primero es el
  *   que mete Intro.
+ * - Los preajustes salen solo buscándolos, desde tres letras y detrás de los efectos:
+ *   «voz clara» pone el ecualizador ya ajustado, y «reverb» sigue dando la reverb.
  *
  * Lo usan el Mixer y el Editor de canal (`EffectMenu.tsx`), así que el orden y
  * los nombres son los mismos en los dos sitios. Se prueba en
  * `test/effect-groups.test.ts`.
  */
 
-import { EFFECT_LABELS, tr, type EffectKind } from '@orbit/core';
+import { EFFECT_LABELS, EFFECT_PRESETS, tr, type EffectKind, type EffectPreset, type UserEffectPreset } from '@orbit/core';
 import { normalize, type Findable, type Group } from '../../kit/rank';
 import { searchRows, type SearchRow } from '../../kit/search';
 import type { PluginInfo } from '../../state/plugins';
@@ -67,11 +69,14 @@ export function isVoiceName(name: string | undefined | null): boolean {
 export interface EffectChoice extends SearchRow {
   group: string;
   kind?: EffectKind;
+  /** Uno de sus preajustes: solo sale buscándolo. */
+  preset?: EffectPreset | UserEffectPreset;
   plugin?: PluginInfo;
 }
 
 /** Lo que se busca de una fila. El «Orbit» de delante lo llevan todos: no distingue ninguno. */
-function findable({ label, group, kind, plugin }: EffectChoice): Findable {
+function findable({ label, group, kind, plugin, preset }: EffectChoice): Findable {
+  if (preset) return { name: label, group };
   if (plugin) return { name: label, words: `${plugin.id} plugin`, group };
   // La familia cuenta también cuando el efecto sale en «Para la voz».
   const family = FAMILIES.find((f) => f.kinds.includes(kind!))?.label;
@@ -87,7 +92,15 @@ export function effectMenu({
   query = '',
   plugins = [],
   recent = [],
-}: { voice?: boolean; query?: string; plugins?: readonly PluginInfo[]; recent?: readonly string[] } = {}): Group<string, EffectChoice>[] {
+  mine = [],
+}: {
+  voice?: boolean;
+  query?: string;
+  plugins?: readonly PluginInfo[];
+  recent?: readonly string[];
+  /** Los preajustes guardados por quien usa la app. */
+  mine?: readonly UserEffectPreset[];
+} = {}): Group<string, EffectChoice>[] {
   const native = (group: string, kinds: readonly EffectKind[]): EffectChoice[] =>
     kinds.map((kind) => ({ id: kind, label: EFFECT_LABELS[kind], group, kind }));
   const rows: EffectChoice[] = [
@@ -95,5 +108,22 @@ export function effectMenu({
     ...FAMILIES.flatMap((f) => native(f.label, voice ? f.kinds.filter((k) => !VOICE_FIRST.includes(k)) : f.kinds)),
     ...plugins.map((plugin) => ({ id: `plugin:${plugin.id}`, label: plugin.name, group: USER_PLUGINS_TITLE, plugin })),
   ];
-  return searchRows(rows, query, { find: findable, recent });
+  const found = searchRows(rows, query, { find: findable, recent });
+  if (normalize(query).trim().length < 3) return found;
+  const presets: EffectChoice[] = [...mine.filter((preset) => preset.kind !== 'plugin'), ...EFFECT_PRESETS].map((preset) => ({
+    id: `preset:${preset.id}`,
+    label: preset.name,
+    aside: EFFECT_LABELS[preset.kind],
+    group: '',
+    kind: preset.kind,
+    preset,
+  }));
+  const effects = found.reduce((sum, g) => sum + g.rows.length, 0);
+  return [
+    ...found,
+    ...searchRows(presets, query, { find: findable }).map(({ rows: own }) => ({
+      group: tr('Preajustes', 'Presets'),
+      rows: own.map(({ item, at }) => ({ item, at: effects + at })),
+    })),
+  ];
 }

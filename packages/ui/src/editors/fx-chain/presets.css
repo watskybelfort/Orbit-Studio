@@ -1,0 +1,64 @@
+/* El botón de los preajustes (PresetPicker.tsx) y su lista. */
+
+.fx-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 190px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+.fx-preset:hover,
+.fx-preset[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.fx-preset-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-preset-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-mark);
+}
+
+.fx-preset > svg {
+  flex: none;
+  color: var(--text-dim);
+  rotate: 90deg;
+}
+
+.fx-preset-menu {
+  max-width: 320px;
+}
+
+/* En el estilo Clásico, para qué sirve va debajo del nombre. */
+.fx-preset-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.fx-preset-why {
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+}
+
+/* En la cabecera de la ventana encoge antes que partirla. */
+.fxw-head > .fx-preset {
+  flex: 0 1 auto;
+  min-width: 60px;
+}

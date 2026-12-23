@@ -72,6 +72,7 @@ import { restoreLocaleHandoff } from './i18n/locale-session';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
 import { loadRecentPicks } from './kit/recent-picks';
+import { loadUserPresets } from './editors/fx-chain/user-presets';
 import { CommandPalette, usePaletteStore } from './palette';
 import { applyPresetUnfocused, registerDefaultCommands } from './palette/default-commands';
 import { registerTuneFlow } from './state/flow-tune';
@@ -254,6 +255,7 @@ function AppRuntime() {
     registerTuneFlow();
     registerMatchFlow();
     void loadRecentPicks();
+    void loadUserPresets();
     // Los recientes se piden una vez al arrancar; a partir de ahí los refresca
     // cada abrir/guardar (la lista la mantiene el main).
     void refreshRecents();

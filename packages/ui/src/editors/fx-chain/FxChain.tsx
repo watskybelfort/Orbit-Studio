@@ -56,6 +56,7 @@ import { CHAIN_ATTR, dropOn, pressRow, useFxDrag } from './fx-drag';
 import { FxDragGhost } from './FxDragGhost';
 import { beforeAfterMove, rowAfter, rowKeyAction } from './fx-keys';
 import { slotLive } from './fx-live';
+import { rememberPreset } from './preset-list';
 import { newEffectSlot, newPluginSlot } from './new-slot';
 import { revealDelta } from './reveal';
 import './fx-chain.css';
@@ -424,7 +425,11 @@ function Chain({ at }: { at: ChainRef }) {
             // de la reproducción, no en el de la captura. Y un plugin que solo
             // es instrumento no hace nada en una cadena.
             plugins={at.chain === 'input' ? [] : plugins.filter((p) => p.effect)}
-            onInsert={(kind) => add(picker, newEffectSlot(kind, store.project, at), EFFECT_LABELS[kind])}
+            onInsert={(kind, preset) => {
+              const slot = newEffectSlot(kind, store.project, at, preset);
+              if (preset) rememberPreset(slot.id, preset.id);
+              add(picker, slot, preset?.name ?? EFFECT_LABELS[kind]);
+            }}
             onInsertPlugin={(p) => add(picker, newPluginSlot(p), p.name)}
             footer={
               <div className="fx-pick-footer">
