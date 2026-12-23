@@ -34,6 +34,8 @@ export interface PatternPreview {
   /** Nota más grave y rango (≥ 1) para repartir el alto del clip. */
   min: number;
   span: number;
+  /** Todas las notas están a la misma altura (un bombo, una caja). */
+  flat: boolean;
 }
 
 /** Aplana las notas de todos los canales del patrón y mide su rango. */
@@ -50,7 +52,7 @@ export function buildPatternPreview(pat: PreviewPattern | undefined): PatternPre
       }
     }
   }
-  return { notes, min, span: Math.max(1, max - min) };
+  return { notes, min, span: Math.max(1, max - min), flat: max <= min };
 }
 
 export class PatternPreviewCache {

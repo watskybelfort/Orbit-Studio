@@ -1,8 +1,8 @@
 // Los canvas leen los tokens del tema con getComputedStyle al dibujar, así que
-// necesitan redibujarse cuando cambia el tema (data-theme o las perillas del
-// customizador, que son variables inline en <html>). Este hook expone un
-// contador que se incrementa con cada cambio; basta con meterlo en las deps
-// del callback de dibujo.
+// necesitan redibujarse cuando cambia el tema (data-theme, «Suave» o «Clásico», o
+// las perillas del customizador, que son variables inline en <html>). Este hook
+// expone un contador que se incrementa con cada cambio; basta con meterlo en las
+// deps del callback de dibujo.
 
 import { useSyncExternalStore } from 'react';
 
@@ -36,7 +36,7 @@ export function onThemeVersionChange(listener: () => void): () => void {
     });
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-theme', 'style'],
+      attributeFilter: ['data-theme', 'data-style', 'style'],
     });
   }
   listeners.add(listener);

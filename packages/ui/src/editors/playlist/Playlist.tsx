@@ -102,6 +102,7 @@ import { audioSamplesOfTrack, transcribeTrack } from '../../state/transcription'
 import { prepareStemSource } from '../../state/stem-separation';
 import { TRACK_DRAG_MIME } from '../prompter/track-drag';
 import { defaultTrackColor, TRACK_COLOR_PRESETS } from '../../theme/track-palette';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
 import { MenuPortal } from '../../widgets/MenuPortal';
@@ -131,6 +132,8 @@ import { useJack } from './route-jack';
 import { mixerTargetLabel } from '../../state/route-cable';
 import { playlistContentBeats } from './scrollbar';
 import { fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
+import { clipBox, fitTitle, noteThickness } from './clip-box';
+import { ClipInkCache } from './clip-ink';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { wheelIntent, zoomAnchored } from '../canvas/wheel';
 import { editorForPattern } from './pattern-editor';
@@ -263,6 +266,7 @@ export function Playlist() {
   const [paint] = useState(() => ({
     tokens: new TokenCache(),
     previews: new PatternPreviewCache(),
+    inks: new ClipInkCache(),
     waves: new LruBudget<Path2D>(WAVE_CACHE_BUDGET),
     scratch: { top: new Float32Array(0), bot: new Float32Array(0) },
   }));
@@ -942,6 +946,7 @@ export function Playlist() {
   // ── Dibujo ────────────────────────────────────────────────────────────────
 
   const themeVersion = useThemeVersion();
+  const soft = useUiStyle() === 'soft';
 
   /**
    * Lector de tokens del tema para un lienzo: cacheado por versión de tema y
@@ -1041,6 +1046,9 @@ export function Playlist() {
     const col = tokenReader(canvas);
     const font = col('font-family');
     const accent = col('--accent-mark');
+    const paper = { ground: col('--pl-ground'), ink: col('--pl-ink'), dim: col('--pl-ink-dim') };
+    /** Letra de la regla, los marcadores y las etiquetas. */
+    const small = soft ? `500 11px ${font}` : `9px ${font}`;
 
     ctx.clearRect(0, 0, w, h);
 
@@ -1091,7 +1099,7 @@ export function Playlist() {
       return path;
     };
 
-    /** Pinta un clip (cuerpo, franja de nombre y contenido según su kind). */
+    /** Pinta un clip (cuerpo, nombre y contenido según su kind). */
     const drawClip = (
       c: Clip,
       rowY: number,
@@ -1114,18 +1122,28 @@ export function Playlist() {
         accent,
         project.playlistTracks[c.playlistTrackId]?.color,
       );
-      const base = c.muted ? 0.45 : 1;
-      const stripH = Math.max(0, Math.min(13, rowH - 6));
+      // En «Suave» un clip se ve callado también si lo está su pista: con una en
+      // solo, se distingue de un vistazo qué suena.
+      const ink = soft
+        ? paint.inks.get(color, paper, {
+            selected,
+            muted: c.muted || project.playlistTracks[c.playlistTrackId]?.muted === true,
+          })
+        : null;
+      const base = c.muted && !ink ? 0.45 : 1;
+      const box = clipBox(rowY, rowH, soft);
+      /** Color de las notas, la onda y la curva. */
+      const marks = ink?.marks ?? color;
 
       ctx.beginPath();
-      ctx.roundRect(x + 0.5, rowY + 1.5, cw, rowH - 4, 3);
-      ctx.fillStyle = color;
+      ctx.roundRect(x + 0.5, box.y, cw, box.h, box.r);
+      ctx.fillStyle = ink?.body ?? color;
       // Opacidad del cuerpo por tema (`--pl-clip-fill-alpha`, más alta en Claro: C-15).
-      const fillAlpha = Number.parseFloat(col('--pl-clip-fill-alpha')) || 0.24;
+      const fillAlpha = ink?.fill ?? (Number.parseFloat(col('--pl-clip-fill-alpha')) || 0.24);
       ctx.globalAlpha = base * (c.kind === 'automation' ? fillAlpha * 0.6 : fillAlpha);
       ctx.fill();
-      ctx.globalAlpha = base * (ghost ? 0.55 : 0.9);
-      ctx.strokeStyle = ghost ? col('--pl-ghost') : color;
+      ctx.globalAlpha = ghost ? base * 0.55 : ink ? 0.45 : base * 0.9;
+      ctx.strokeStyle = ghost ? col('--pl-ghost') : marks;
       if (ghost) ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1;
       ctx.stroke();
@@ -1134,7 +1152,17 @@ export function Playlist() {
       // Seleccionado: velo + marco del acento. Va con el acento y no con el
       // color del clip porque un clip ya es de su color: sin un tono ajeno,
       // "seleccionado" no se distingue de "es una pista azul".
-      if (selected) {
+      // En «Suave», un anillo del color de la letra: la primera pista nace con el
+      // azul del acento, y ahí un anillo azul no decía nada (92 §3.1).
+      if (selected && ink) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = paper.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x + 1.5, box.y + 1, Math.max(0, cw - 2), box.h - 2, Math.max(0, box.r - 1));
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      } else if (selected) {
         ctx.globalAlpha = 0.2;
         ctx.fillStyle = accent;
         ctx.fill();
@@ -1148,17 +1176,19 @@ export function Playlist() {
       // Todo el contenido queda recortado al rectángulo del clip.
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(x + 0.5, rowY + 1.5, cw, rowH - 4, 3);
+      ctx.roundRect(x + 0.5, box.y, cw, box.h, box.r);
       ctx.clip();
 
-      // Franja superior con el nombre.
-      ctx.globalAlpha = base * 0.85;
-      ctx.fillStyle = color;
-      ctx.fillRect(x + 0.5, rowY + 1.5, cw, stripH);
-      if (cw > 26 && rowH >= 12) {
+      // Franja superior con el nombre. En «Suave» no hay: el nombre va sobre el cuerpo.
+      if (!ink) {
+        ctx.globalAlpha = base * 0.85;
+        ctx.fillStyle = color;
+        ctx.fillRect(x + 0.5, box.y, cw, box.titleH);
+      }
+      const writeTitle = () => {
         ctx.globalAlpha = base;
-        ctx.fillStyle = col('--pl-clip-text');
-        ctx.font = `9px ${font}`;
+        ctx.fillStyle = ink?.title ?? col('--pl-clip-text');
+        ctx.font = ink ? `600 11px ${font}` : `9px ${font}`;
         // En una pista con tomas apiladas la toma va DELANTE del nombre: con el
         // carril estrecho solo se lee el principio, y «Toma 2 de 3 · Callada»
         // es justo lo que hay que saber para elegir (y por qué se ve apagada).
@@ -1173,19 +1203,29 @@ export function Playlist() {
           ? summaryForSample(project.samples[c.sampleId], analysisEntries)
           : undefined;
         const badge = analysis ? analysisBadge(analysis) : '';
-        ctx.fillText(badge ? `${label} · ${badge}` : label, x + 4, rowY + stripH - 2);
-      }
+        const title = badge ? `${label} · ${badge}` : label;
+        if (ink) {
+          // El nombre de un clip que empieza fuera de la vista se queda en el borde:
+          // con el tema largo se veía el clip y no qué era.
+          const tx = Math.max(x, 0) + 7;
+          ctx.fillText(fitTitle(title, x + cw - tx - 5, (s) => ctx.measureText(s).width), tx, box.titleY);
+        } else ctx.fillText(title, x + 4, box.titleY);
+      };
+      const titled = cw > 26 && rowH >= 12;
+      if (titled && !ink) writeTitle();
 
-      const top = rowY + 1.5 + stripH + 2;
-      const ah = rowH - 4 - stripH - 5;
+      const { top, contentH: ah } = box;
       if (c.kind === 'pattern' && c.patternId && ah > 4) {
         // Mini-preview de las notas; el patrón se repite a lo ancho del clip.
         const pat = project.patterns[c.patternId];
         if (pat) {
           const pv = patternPreview(c.patternId);
           const patLen = Math.max(0.25, pat.length);
-          ctx.globalAlpha = base * 0.75;
-          ctx.fillStyle = color;
+          ctx.globalAlpha = ink ? 1 : base * 0.75;
+          ctx.fillStyle = marks;
+          const noteH = ink ? noteThickness(ah, pv.span, scale) : 2;
+          // Un patrón de una sola nota (un bombo) va al medio, no pegado abajo.
+          const flat = ink !== null && pv.flat;
           // Todas las notas en UNA figura y un solo `fill()` (antes, un
           // `fillRect` por nota y repetición). Cada nota cae en una fila de
           // píxeles de dispositivo: barras nítidas, no de 2 px a medio píxel.
@@ -1199,8 +1239,8 @@ export function Playlist() {
               if (nx > w) continue;
               const nw = Math.max(1.5, (Math.min(c.length, s + n.duration) - Math.max(0, s)) * zoom - 0.5);
               if (nx + nw < 0) continue;
-              const ny = snapToDevice(top + (1 - (n.key - pv.min) / pv.span) * (ah - 2), scale);
-              ctx.rect(nx, ny, nw, 2);
+              const ny = snapToDevice(top + (flat ? 0.5 : 1 - (n.key - pv.min) / pv.span) * (ah - noteH), scale);
+              ctx.rect(nx, ny, nw, noteH);
             }
           }
           ctx.fill();
@@ -1218,15 +1258,15 @@ export function Playlist() {
             const time = c.length * i / steps;
             ctx.lineTo(px(time), py(automationCurveValue(pts, time)));
           }
-          ctx.strokeStyle = color;
-          ctx.globalAlpha = base * 0.9;
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = marks;
+          ctx.globalAlpha = ink ? 1 : base * 0.9;
+          ctx.lineWidth = ink ? 1.5 : 1.2;
           ctx.stroke();
           ctx.lineTo(x + cw, top + ah);
           ctx.lineTo(x, top + ah);
           ctx.closePath();
           ctx.globalAlpha = base * 0.2;
-          ctx.fillStyle = color;
+          ctx.fillStyle = marks;
           ctx.fill();
         }
       } else if (c.kind === 'audio' && ah > 4) {
@@ -1237,8 +1277,8 @@ export function Playlist() {
         // el clip nunca sale vacío.
         const sample = c.sampleId ? project.samples[c.sampleId] : undefined;
         const pk = sample ? requestPeaks(sample) : undefined;
-        ctx.globalAlpha = base * 0.7;
-        ctx.fillStyle = color;
+        ctx.globalAlpha = ink ? 1 : base * 0.7;
+        ctx.fillStyle = marks;
         if (pk && pk.duration > 0) {
           const offset = c.audioOffset ?? 0;
           // Con stretch el sample (desde su offset) se estira hasta llenar el
@@ -1283,8 +1323,8 @@ export function Playlist() {
       // nadie sabría que se puede arrastrar.
       if (c.kind === 'audio' && cw > 12) {
         const f = clampFades(c.fadeIn, c.fadeOut, c.length);
-        const yTop = rowY + 2;
-        const yBot = rowY + rowH - 3;
+        const yTop = ink ? box.y + 1 : rowY + 2;
+        const yBot = ink ? box.y + box.h - 1 : rowY + rowH - 3;
         /** Cuña de lo que se está quitando + la recta de la rampa. */
         const wedge = (cornerX: number, tipX: number) => {
           ctx.beginPath();
@@ -1293,7 +1333,7 @@ export function Playlist() {
           ctx.lineTo(cornerX, yBot);
           ctx.closePath();
           ctx.globalAlpha = 0.5;
-          ctx.fillStyle = col('--pl-row');
+          ctx.fillStyle = ink ? paper.ground : col('--pl-row');
           ctx.fill();
           ctx.globalAlpha = 0.9;
           ctx.strokeStyle = col('--pl-fade');
@@ -1306,7 +1346,7 @@ export function Playlist() {
         if (f.fadeIn > 0) wedge(x, x + f.fadeIn * zoom);
         if (f.fadeOut > 0) wedge(x + cw, x + cw - f.fadeOut * zoom);
         ctx.globalAlpha = 1;
-        ctx.fillStyle = col('--pl-fade');
+        ctx.fillStyle = ink ? marks : col('--pl-fade');
         ctx.lineWidth = 1;
         for (const hx of [x + f.fadeIn * zoom, x + cw - f.fadeOut * zoom]) {
           ctx.beginPath();
@@ -1320,6 +1360,8 @@ export function Playlist() {
           ctx.fill();
         }
       }
+      // Lo último, para que la sombra de un fundido no le coma las primeras letras.
+      if (titled && ink) writeTitle();
 
       ctx.restore();
       ctx.globalAlpha = 1;
@@ -1342,6 +1384,9 @@ export function Playlist() {
     ctx.rect(0, RULER_H, w, h - RULER_H);
     ctx.clip();
 
+    // En «Suave», la rejilla acaba con la última pista: debajo no se puede pintar.
+    const gridH = Math.max(0, (soft ? Math.min(h, RULER_H + totalH - scrollY) : h) - RULER_H);
+
     // Compases alternos + líneas verticales (con compases variables).
     const lastBeat = scrollX + w / zoom;
     const bars = barsIn(scrollX, lastBeat);
@@ -1351,7 +1396,7 @@ export function Playlist() {
       if (bar.index % 2 === 1) {
         ctx.fillStyle = col('--pl-bar-alt');
         const bx = snapToDevice(beatToX(bar.beat), scale);
-        ctx.fillRect(bx, RULER_H, snapToDevice(beatToX(bar.beat + bar.num), scale) - bx, h - RULER_H);
+        ctx.fillRect(bx, RULER_H, snapToDevice(beatToX(bar.beat + bar.num), scale) - bx, gridH);
       }
     }
     // Líneas alineadas a la columna de dispositivo y de un número entero de
@@ -1361,7 +1406,7 @@ export function Playlist() {
       const isBar = barStarts.has(Math.round(b * 1000));
       if (!isBar && zoom < 12) continue; // beats solo con zoom suficiente
       ctx.fillStyle = isBar ? col('--pl-grid-bar') : col('--pl-grid-beat');
-      ctx.fillRect(snapToDevice(beatToX(b), scale), RULER_H, hair, h - RULER_H);
+      ctx.fillRect(snapToDevice(beatToX(b), scale), RULER_H, hair, gridH);
     }
 
     // Región de loop: banda tenue + límites.
@@ -1370,10 +1415,10 @@ export function Playlist() {
       const x1 = beatToX(loopRegion.end);
       ctx.fillStyle = accent;
       ctx.globalAlpha = 0.06;
-      ctx.fillRect(x0, RULER_H, x1 - x0, h - RULER_H);
+      ctx.fillRect(x0, RULER_H, x1 - x0, gridH);
       ctx.globalAlpha = 0.35;
-      ctx.fillRect(x0, RULER_H, 1, h - RULER_H);
-      ctx.fillRect(x1, RULER_H, 1, h - RULER_H);
+      ctx.fillRect(x0, RULER_H, 1, gridH);
+      ctx.fillRect(x1, RULER_H, 1, gridH);
       ctx.globalAlpha = 1;
     }
 
@@ -1444,29 +1489,32 @@ export function Playlist() {
           const cw = Math.max(2, c.length * zoom - 1);
           if (x + cw < 0 || x > w) continue;
           const y = rowY + c.lane * laneH;
-          const base = c.muted ? 0.45 : 1;
+          const ink = soft ? paint.inks.get(rec, paper, { muted: c.muted }) : null;
+          const base = c.muted && !ink ? 0.45 : 1;
+          const box = clipBox(y, laneH, soft);
           ctx.beginPath();
-          ctx.roundRect(x + 0.5, y + 1.5, cw, laneH - 4, 3);
+          ctx.roundRect(x + 0.5, box.y, cw, box.h, box.r);
           ctx.fillStyle = rec;
-          ctx.globalAlpha = base * 0.2;
+          ctx.globalAlpha = ink?.fill ?? base * 0.2;
           ctx.fill();
           ctx.globalAlpha = base * 0.9;
-          ctx.strokeStyle = rec;
+          ctx.strokeStyle = ink?.marks ?? rec;
           ctx.lineWidth = 1;
           ctx.stroke();
           ctx.save();
           ctx.clip();
-          const stripH = Math.max(0, Math.min(13, laneH - 6));
           if (cw > 40 && laneH >= 18) {
             ctx.globalAlpha = base;
-            ctx.fillStyle = rec;
-            ctx.font = `9px ${font}`;
-            ctx.fillText(c.muted ? tr('Vuelta anterior', 'Previous pass') : tr('● Grabando', '● Recording'), x + 4, y + stripH - 2);
+            ctx.fillStyle = ink?.title ?? rec;
+            ctx.font = ink ? `600 11px ${font}` : `9px ${font}`;
+            const what = c.muted ? tr('Vuelta anterior', 'Previous pass') : tr('● Grabando', '● Recording');
+            ctx.fillText(what, ink ? Math.max(x, 0) + 7 : x + 4, box.titleY);
           }
-          const top = y + 1.5 + (laneH >= 18 ? stripH + 2 : 0);
-          const ah = y + laneH - 4 - top;
+          const top = laneH >= 18 ? box.top : box.y;
+          const ah = (soft ? box.y + box.h - 4 : y + laneH - 4) - top;
           if (ah > 4) {
-            ctx.globalAlpha = base * 0.85;
+            ctx.fillStyle = ink?.marks ?? rec;
+            ctx.globalAlpha = ink ? 1 : base * 0.85;
             // Misma figura que las ondas de los clips, pero sin caché: la toma
             // crece en cada fotograma. Solo el tramo visible.
             const from = Math.max(0, Math.floor(-x));
@@ -1539,12 +1587,13 @@ export function Playlist() {
         // sobre un fondo propio: sin él, el nombre del clip de debajo la
         // tapaba y se leía «…ima toma».
         if (rh >= 16 && x1 > -200 && x1 < w) {
-          ctx.font = `10px ${font}`;
+          ctx.font = soft ? small : `10px ${font}`;
           const tw = ctx.measureText(takeMark.label).width;
-          const ly = rowY + Math.min(rh - 4, 12);
+          const ly = rowY + Math.min(rh - 4, soft ? 14 : 12);
           ctx.fillStyle = col('--pl-rec-label-bg');
           ctx.beginPath();
-          ctx.roundRect(x1 + 2, ly - 10, tw + 7, 13, 3);
+          if (soft) ctx.roundRect(x1 + 2, ly - 11, tw + 7, 15, 4);
+          else ctx.roundRect(x1 + 2, ly - 10, tw + 7, 13, 3);
           ctx.fill();
           ctx.fillStyle = ghost;
           ctx.fillText(takeMark.label, x1 + 5, ly);
@@ -1584,8 +1633,8 @@ export function Playlist() {
       ctx.globalAlpha = 1;
     }
     // Números de compás (espaciados según zoom) y ticks.
-    ctx.font = `9px ${font}`;
-    const every = Math.max(1, Math.ceil(34 / (barLen * zoom)));
+    ctx.font = small;
+    const every = Math.max(1, Math.ceil((soft ? 40 : 34) / (barLen * zoom)));
     for (const bar of bars) {
       const x = beatToX(bar.beat);
       ctx.fillStyle = col('--pl-grid-bar');
@@ -1603,10 +1652,18 @@ export function Playlist() {
       ctx.fillStyle = m.color;
       ctx.fillRect(mx, 0, 2, RULER_H);
       ctx.globalAlpha = 0.16;
-      ctx.fillRect(mx, RULER_H, 1, h - RULER_H);
+      ctx.fillRect(mx, RULER_H, 1, gridH);
       ctx.globalAlpha = 1;
-      ctx.font = `9px ${font}`;
+      ctx.font = small;
       const tw = ctx.measureText(m.name).width;
+      if (soft) {
+        ctx.beginPath();
+        ctx.roundRect(mx, 1, tw + 10, 14, [0, 4, 4, 0]);
+        ctx.fill();
+        ctx.fillStyle = readableInk(m.color);
+        ctx.fillText(m.name, mx + 5, 12);
+        continue;
+      }
       ctx.globalAlpha = 0.9;
       ctx.fillRect(mx + 2, 1, tw + 8, 11);
       ctx.globalAlpha = 1;
@@ -1621,12 +1678,12 @@ export function Playlist() {
       if (px < -80 || px > w + 20) continue;
       ctx.fillStyle = p.user.color;
       ctx.globalAlpha = 0.9;
-      ctx.fillRect(px, RULER_H, 1.5, h - RULER_H);
-      ctx.font = `9px ${font}`;
+      ctx.fillRect(px, RULER_H, 1.5, gridH);
+      ctx.font = small;
       const tw = ctx.measureText(p.user.name).width;
-      ctx.fillRect(px, RULER_H + 2, tw + 8, 12);
-      ctx.fillStyle = col('--pl-ruler-bg');
-      ctx.fillText(p.user.name, px + 4, RULER_H + 11.5);
+      ctx.fillRect(px, RULER_H + 2, tw + 8, soft ? 15 : 12);
+      ctx.fillStyle = soft ? readableInk(p.user.color) : col('--pl-ruler-bg');
+      ctx.fillText(p.user.name, px + 4, RULER_H + (soft ? 13.5 : 11.5));
       ctx.globalAlpha = 1;
     }
 
@@ -1635,7 +1692,7 @@ export function Playlist() {
     // redimensionar: la capa tiene que crecer con el lienzo. Si no cambió
     // nada, `drawPlayhead` sale sin tocar el lienzo.
     drawPlayheadRef.current();
-  }, [rows, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, tokenReader, selection, recPhase, analysisEntries]);
+  }, [rows, totalH, clipsByTrack, project, zoom, scrollX, scrollY, loopRegion, barLen, beatToX, peers, laneCount, barsIn, takeMark, paint, soft, tokenReader, selection, recPhase, analysisEntries]);
 
   useEffect(() => {
     draw();
