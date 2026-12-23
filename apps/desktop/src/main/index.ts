@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron';
 import type {
   MenuItemConstructorOptions,
   OpenDialogOptions,
@@ -222,6 +222,9 @@ function acrylicSupported(): boolean {
  * sepa si el vidrio existe o debe asumir fondo opaco).
  */
 function applyWindowTheme(win: BrowserWindow, theme: ThemeId): boolean {
+  // Lo que pintan Chromium y Windows por su cuenta (la barra de una ventana suelta,
+  // el tinte del acrílico, `prefers-color-scheme`) sigue al tema de Orbit, no al de Windows.
+  nativeTheme.themeSource = theme === 'light' ? 'light' : 'dark'; // el acrílico es un tema oscuro con vidrio
   if (theme === 'acrylic' && acrylicSupported()) {
     try {
       win.setBackgroundMaterial('acrylic');
