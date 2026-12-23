@@ -12,7 +12,8 @@ import { beatsInBar, formatUnit } from '@orbit/core';
  * varios seguidos), arrastrar un clip lo mueve (pista y start), sus dos bordes
  * lo redimensionan —el izquierdo solo en audio, moviendo el offset de fuente—,
  * Ctrl+arrastre lo duplica, Shift+clic lo corta donde pulsas y el botón
- * «Dividir»/S lo corta en el playhead. El clic derecho lo borra.
+ * «Dividir»/S lo corta en el playhead. El clic derecho lo borra. Doble clic
+ * abre el clip en su editor (el patrón, según `pattern-editor.ts`).
  * Rejilla a beat por defecto (selector en la toolbar; Alt = sin rejilla). El
  * zoom, la rejilla y el scroll (por proyecto) se recuerdan entre sesiones
  * (`state/editor-view-prefs.ts`: preferencia de la máquina, no del proyecto).
@@ -61,7 +62,7 @@ import { notifyBanner } from '../../state/bounce';
 import { IconPencil, IconPlus, IconTrack } from '../../icons';
 import { useCollabStore } from '../../collab/collab-state';
 import { reportActivity } from '../../collab/presence';
-import { engine, ensureAudioReady, store } from '../../state/app';
+import { engine, ensureAudioReady, setActivePattern, store } from '../../state/app';
 import {
   bounceTrack,
   bounceableClipsOfTrack,
@@ -129,6 +130,7 @@ import { playlistContentBeats } from './scrollbar';
 import { fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { wheelIntent, zoomAnchored } from '../canvas/wheel';
+import { editorForPattern } from './pattern-editor';
 import { PatternPreviewCache } from './pattern-preview';
 import { frameWork, playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import {
@@ -266,6 +268,8 @@ export function Playlist() {
   const drag = useRef<DragState | null>(null);
   /** Clips pendientes del gesto de pintado (un solo addClips al soltar). */
   const paintGhost = useRef<Clip[] | null>(null);
+  /** El clip que había debajo en las dos últimas pulsaciones (ver `onDoubleClick`). */
+  const pressed = useRef<[Id | undefined, Id | undefined]>([undefined, undefined]);
   /** El ratón está encima de la playlist: los atajos sin modificador van aquí. */
   const hovering = useRef(false);
 
@@ -1809,6 +1813,7 @@ export function Playlist() {
       }
 
       const hit = clipAt(x, y);
+      pressed.current = [pressed.current[1], hit?.clip.id];
 
       // Clic central: alternar mute del clip. En una pista con tomas apiladas
       // significa "quiero ESTA toma": suena la elegida y callan las que pisa.
@@ -2235,8 +2240,8 @@ export function Playlist() {
     [clipAt, rowAtY, xToBeat, snapOf, doSeek, freeAt, project, draw, selection, selectedIds, trackIndexOf, tracks, clipsByTrack, zoom, scrollX, fadeHandleAt, setLoopRegion],
   );
 
-  // Doble clic: en la regla crea/renombra marcadores; en un clip de
-  // automatización lo abre en su editor.
+  // Doble clic: en la regla crea/renombra marcadores; en un clip lo abre en su
+  // editor.
   const onDoubleClick = useCallback(
     (e: React.MouseEvent) => {
       const canvas = canvasRef.current;
@@ -2284,6 +2289,15 @@ export function Playlist() {
       } else if (hit?.clip.kind === 'audio') {
         useUiStore.setState({ audioClipId: hit.clip.id });
         useUiStore.getState().openWindow('audioEditor');
+      } else if (hit?.clip.patternId && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        // Las dos pulsaciones tienen que haber caído en ESTE clip: en vacío, la
+        // primera lo pinta, y pintar no abre nada.
+        if (pressed.current.some((id) => id !== hit.clip.id)) return;
+        const ui = useUiStore.getState();
+        const { window: editor, channelId } = editorForPattern(project, hit.clip.patternId, ui.pianoRollChannelId, e.altKey);
+        setActivePattern(hit.clip.patternId);
+        if (channelId) useUiStore.setState({ pianoRollChannelId: channelId });
+        ui.openWindow(editor);
       }
     },
     [clipAt, markerAt, xToBeat, snapOf, project, fadeHandleAt],
