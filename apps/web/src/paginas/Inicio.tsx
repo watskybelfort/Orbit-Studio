@@ -3,6 +3,7 @@ import type { Idioma } from '../datos/rutas';
 import { DESCARGA } from '../datos/sitio';
 import { Anillo } from '../piezas/Anillo';
 import { Ventana } from '../piezas/Ventana';
+import { Voz } from '../piezas/Voz';
 import { TEXTOS } from '../textos';
 import { Documento } from './Documento';
 
@@ -41,6 +42,7 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
         <h2 id="app-titular">{t.app.titular}</h2>
         <p>{t.app.texto} <span className="app-desliza">{t.app.desliza}</span></p>
       </section>
+      <Voz idioma={idioma} />
     </Documento>
   );
 }

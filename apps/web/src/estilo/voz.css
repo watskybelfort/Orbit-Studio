@@ -1,0 +1,115 @@
+/*
+ * «Enciende el micro». La tira entra por el borde izquierdo de la pantalla con los
+ * últimos cinco segundos y acaba en el anillo, que dice la nota de ahora. Los dos
+ * comparten centro: el anillo no cuenta para el alto de su fila.
+ */
+
+.voz {
+  --semitono: 22px;
+  --lado: min(560px, 44vw);
+  /* A la derecha de «ahora», los nombres de las notas. */
+  --nombres: 52px;
+  /* Lo que se canta, en gris; donde lo deja Orbit, en azul. En la tira, en el anillo y en las cifras. */
+  --tuyo: var(--text-dim);
+  --azul: var(--accent-mark);
+  --sobre-azul: var(--bg);
+  display: grid;
+  grid-template-columns: minmax(var(--margen), 1fr) minmax(0, calc(var(--ancho) - 2 * var(--margen) - var(--lado))) var(--lado) minmax(var(--margen), 1fr);
+  padding-bottom: 176px;
+  overflow-x: clip;
+}
+:root[data-theme='light'] .voz { --azul: var(--accent-fill); --sobre-azul: var(--on-accent); }
+.voz > * { grid-column: 2; }
+
+.voz h2 span { display: block; }
+.voz-texto p { max-width: 27em; margin-top: 16px; color: var(--text-dim); }
+
+/* ── El dibujo ──────────────────────────────────────────────────────────── */
+
+.voz-rotulo { display: flex; gap: 12px; margin-top: 44px; padding-right: var(--nombres); color: var(--text-dim); font-size: 15px; line-height: 24px; }
+.voz-rotulo b { color: var(--text); font-weight: 600; }
+.voz-rotulo span:last-child { margin-left: auto; }
+
+.voz .voz-dibujo { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; margin: 8px 0 0; pointer-events: none; }
+
+.tira { position: relative; grid-column: 1 / 3; height: calc(var(--semitono) * 12); overflow: clip; }
+/* Se borra por la izquierda, que es lo que ya pasó, y por arriba y por abajo, donde las filas quedan a medias. */
+.tira::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--bg), transparent calc(var(--semitono) * 1.2), transparent calc(100% - var(--semitono) * 1.2), var(--bg)),
+    linear-gradient(90deg, var(--bg), transparent 45%);
+}
+/* Toda la tira, de tres octavas de alto. Al llegar enseña la del ejemplo; en directo sube y baja con quien canta (islas/voz.ts). */
+.tira-notas { position: absolute; inset: 0 0 auto; transform: translateY(calc(var(--semitono) * -21)); }
+
+.tira-filas { margin: 0; padding: 0; list-style: none; color: var(--text-faint); font-size: 13px; line-height: var(--semitono); }
+.tira-filas li { position: relative; height: var(--semitono); padding-left: calc(100% - var(--nombres) + 18px); }
+.tira-filas li[data-tono]::before { content: ''; position: absolute; inset: calc(50% - 1px) var(--nombres) auto 0; height: 1px; background: var(--separator); }
+.tira-filas li[data-tono='tonica'] { color: var(--text-dim); }
+.tira-filas li[data-tono='tonica']::before { background: var(--fill-1); }
+
+.tira-lineas { position: absolute; inset: 0 var(--nombres) 0 0; overflow: clip; }
+.tira-lineas svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tira-lineas path { stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.tira-lineas .entre { fill: var(--accent-soft); }
+.tira-lineas .tuya { stroke: var(--tuyo); stroke-width: 1.75; }
+.tira-lineas .de-orbit { stroke: var(--azul); stroke-width: 3.5; }
+
+/* Dónde está cada una ahora mismo. Solo cuando hay quien las mueva. */
+.tira-cabeza { position: absolute; top: 0; left: calc(100% - var(--nombres)); width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--tuyo); opacity: 0; }
+.tira-cabeza.de-orbit { width: 13px; height: 13px; margin: -6.5px; background: var(--azul); }
+.voz[data-modo] .tira-cabeza { opacity: 1; }
+
+/* ── El anillo de notas ─────────────────────────────────────────────────── */
+
+.notas { position: relative; grid-column: 3; height: var(--lado); margin-block: calc((var(--semitono) * 12 - var(--lado)) / 2); }
+.notas svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.notas-orbita { stroke: var(--an-orbita); stroke-width: .25; }
+/* La nota se enciende en el acto y se apaga en una negra. */
+.notas-huecos path { fill: var(--an-hueco); transition: fill var(--t-4); }
+.notas-huecos path[data-suena] { fill: var(--azul); transition-duration: 0s; }
+.notas-arco { stroke: var(--azul); stroke-width: .7; stroke-linecap: round; }
+.notas-punto.tuyo { fill: var(--tuyo); }
+.notas-punto.de-orbit { fill: var(--azul); }
+.notas-nombres { fill: var(--text-dim); font-size: 1.95px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.notas-nombres text[data-suena] { fill: var(--sobre-azul); }
+
+.notas-centro { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; font-size: 16px; line-height: 26px; }
+.notas-centro strong { display: grid; align-items: center; height: 116px; margin-bottom: 6px; font: 680 clamp(64px, 8.4vw, 116px)/1 var(--letra-titular); letter-spacing: -.04em; }
+.notas-centro span { display: grid; grid-template-columns: 18px 3.2em 6em; align-items: center; column-gap: 10px; color: var(--text-dim); }
+.notas-centro i { height: 2px; border-radius: 2px; background: var(--tuyo); }
+.notas-centro .de-orbit i { height: 4px; background: var(--azul); }
+.notas-centro b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* En silencio se apagan los puntos y la nota se queda en segundo plano. */
+.notas-punto, .notas-arco, .tira-cabeza, .notas-centro strong { transition: opacity var(--t-8); }
+[data-callado] :is(.notas-punto, .notas-arco, .tira-cabeza) { opacity: 0; }
+.notas[data-callado] strong { opacity: .4; }
+.notas[data-espera] strong { opacity: 1; font-size: 32px; letter-spacing: -.028em; }
+.notas[data-espera] .notas-centro span { visibility: hidden; }
+/* Sin afinar, Orbit solo escucha: su línea va encima de la tuya. */
+.voz[data-sin-afinar] .notas-arco { opacity: 0; }
+
+/* Al llegar todavía es un compás de 16 pasos. Al juntarse en notas salen sus nombres, y luego la de ahora. */
+.notas-nombres text, .notas-centro { transition: opacity var(--t-8); }
+.notas[data-pasos] :is(.notas-nombres text, .notas-punto, .notas-arco, .notas-centro) { opacity: 0; }
+
+/* ── Los mandos ─────────────────────────────────────────────────────────── */
+
+.voz-encender { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; grid-row: 4; margin-top: 28px; }
+.voz-encender .boton { display: inline-grid; padding-left: 19px; }
+.voz-encender .boton:not([data-abierto]) .de-cerrar, .voz-encender .boton[data-abierto] .de-abrir { visibility: hidden; }
+.voz-encender .boton[data-abierto] { background: var(--fill-1); color: var(--text); }
+.voz-aviso { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 15px; line-height: 24px; }
+.voz-aviso svg { flex: none; }
+.voz-fallo { flex-basis: 100%; max-width: 36em; color: var(--warn-ink); font-size: 15px; line-height: 24px; }
+
+.voz-ajustes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; grid-row: 5; margin-top: 24px; font-size: 15px; }
+.fuerza { display: flex; align-items: center; gap: 12px; color: var(--text-dim); }
+/* Llega a tope, también sin JavaScript. */
+.fuerza input { --lleno: 100%; width: 128px; }
+.voz[data-sin-afinar] .fuerza { opacity: .45; }
+.voz-app { grid-row: 6; margin-top: 20px; color: var(--text-dim); font-size: 15px; line-height: 24px; }

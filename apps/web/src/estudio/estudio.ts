@@ -12,8 +12,8 @@
  * Se carga cuando alguien va a tocar, no antes (`islas/`).
  */
 
-import { newId, ProjectStore } from '@orbit/core';
-import { AudioEngine } from '@orbit/engine';
+import { type Command, newId, ProjectStore } from '@orbit/core';
+import { AudioEngine, type MeterFrame, type ToKernel } from '@orbit/engine';
 import worklet from '../../../../packages/engine/src/worklet/kernel.worklet?worker&url';
 import { COMPAS, comandoDeGolpe } from '../anillo/compas';
 import type { Hueco } from '../anillo/geometria';
@@ -53,6 +53,8 @@ export interface Estudio {
   readonly beat: Beat;
   /** Lo que se añade a cada beat que llega: la pista de voz, mientras el micro está abierto. */
   vestir: ((beat: Beat) => Beat) | null;
+  /** Quien quiera leer los medidores del motor. Llegan cada 46 ms, también con el beat parado. */
+  readonly medidores: Set<(cuadro: MeterFrame, ahora: number) => void>;
   /** Hay que llamarlo dentro de un clic o una tecla: el navegador no deja sonar sin un gesto. `false` si se pidió otra cosa mientras llegaba. */
   tocar(beat?: Beat): Promise<boolean>;
   /** Sonando, entra al cerrar el compás. Rechaza, y sigue el que había, si no llegan sus sonidos. */
@@ -62,6 +64,8 @@ export interface Estudio {
   volumen(ganancia: number): void;
   /** Pone o quita un golpe del compás, con el mismo comando que la app. */
   golpe(hueco: Hueco, poner: boolean): void;
+  /** Una perilla mientras se arrastra: el comando, al proyecto; al motor, solo su valor, sin recompilarlo entero. */
+  perilla(comando: Command, valores: readonly ToKernel[]): void;
   /** Cuánto suena cada banda, de 0 a 1, antes del volumen. Escribe en `en`. */
   bandas(en: Float32Array): void;
 }
@@ -110,7 +114,7 @@ export function crearEstudio(vacio = false, engine = new AudioEngine()): Estudio
   let espera: ReturnType<typeof setTimeout> | undefined;
   /** En qué punto del beat que suena entra el que espera. Infinito, si el motor aún no lo tiene. */
   let cierra = Infinity;
-  /** El proyecto cambia porque ya está sonando otro: no hay que volver a mandárselo al motor. */
+  /** El motor ya sabe este cambio: porque ya suena otro beat, o porque va por su cuenta. */
   let sabido = false;
   /** Por dónde iba el motor en su último aviso, y cuándo llegó. */
   let motor = { beat: 0, ahora: 0 };
@@ -176,10 +180,13 @@ export function crearEstudio(vacio = false, engine = new AudioEngine()): Estudio
     }));
   }
 
+  const medidores: Estudio['medidores'] = new Set();
+
   engine.onMeters = (cuadro) => {
+    const ahora = performance.now();
+    for (const m of medidores) m(cuadro, ahora);
     if (!sonando || !cuadro.playing) return;
     const va = cuadro.positionBeats;
-    const ahora = performance.now();
     const salta = va < motor.beat;
     motor = { beat: va, ahora };
     // Se dibuja lo que se OYE: el motor va por delante lo que tarda la mezcla y el aparato en sonar.
@@ -201,6 +208,7 @@ export function crearEstudio(vacio = false, engine = new AudioEngine()): Estudio
     store,
     engine,
     reloj,
+    medidores,
     vestir: null,
     get beat() {
       return beat;
@@ -261,6 +269,14 @@ export function crearEstudio(vacio = false, engine = new AudioEngine()): Estudio
       if (yaCambio()) entrar();
       const comando = comandoDeGolpe(store.project, beat.partes, hueco, ponerlo, newId);
       if (comando) store.dispatch(comando);
+    },
+
+    perilla(comando, valores) {
+      if (yaCambio()) entrar();
+      sabido = true;
+      store.dispatch(comando);
+      sabido = false;
+      for (const v of valores) engine.send(v);
     },
 
     bandas(en) {

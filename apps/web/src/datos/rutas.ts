@@ -31,7 +31,7 @@ export function enOtroIdioma(pagina: Pagina, idioma: Idioma): { idioma: Idioma; 
  * las que existen: una sección nueva se añade aquí y aparece sola en la barra y
  * en el menú del móvil.
  */
-export const SECCIONES = ['app'] as const;
+export const SECCIONES = ['app', 'voz'] as const;
 
 /** El HTML que se sirve en una ruta: `/en/` → `en/index.html`, `/privacidad` → `privacidad.html`. */
 export function archivoDe(ruta: string): string {

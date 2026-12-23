@@ -70,7 +70,8 @@ describe('la web, empaquetada', () => {
     expect(kB(deEntrada)).toBeLessThan(8);
     expect(kB(de(/\.css$/))).toBeLessThan(14);
     for (const pagina of de(/\.html$/)) expect(kB([pagina]), pagina.fileName).toBeLessThan(18);
-    expect(kB(js().filter((f) => !deEntrada.includes(f)))).toBeLessThan(135);
+    // Los 135 de §14 más los 9 de «Tu voz», que bajan al acercarse a su sección.
+    expect(kB(js().filter((f) => !deEntrada.includes(f)))).toBeLessThan(146);
   });
 
   it('la primera pantalla entera cabe en 160 KB, con las letras y la foto más grande', () => {

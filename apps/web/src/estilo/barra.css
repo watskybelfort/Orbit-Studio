@@ -85,7 +85,8 @@
 @media (prefers-reduced-motion: no-preference) { .transporte[data-gira] .giro { animation: giro var(--vuelta) linear infinite; } }
 @keyframes giro { to { transform: rotate(360deg); } }
 
-.transporte input {
+/* El mismo deslizador aquí y en «Natural–Robot» (voz.css). */
+.transporte input, .fuerza input {
   appearance: none;
   width: 84px;
   height: 24px;
@@ -93,10 +94,32 @@
   background: none;
   cursor: pointer;
 }
-.transporte input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-mark) var(--lleno), var(--fill-1) var(--lleno)); }
-.transporte input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-mark) var(--lleno), var(--fill-1) var(--lleno)); }
-.transporte input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 .5px var(--thumb-line), var(--e-1); }
-.transporte input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 .5px var(--thumb-line), var(--e-1); }
+:is(.transporte, .fuerza) input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-mark) var(--lleno), var(--fill-1) var(--lleno)); }
+:is(.transporte, .fuerza) input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-mark) var(--lleno), var(--fill-1) var(--lleno)); }
+:is(.transporte, .fuerza) input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 .5px var(--thumb-line), var(--e-1); }
+:is(.transporte, .fuerza) input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 .5px var(--thumb-line), var(--e-1); }
+
+/* El micro abierto se ve desde toda la página, y pulsarlo lo apaga. */
+.testigo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin-left: -12px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: var(--r-capsula);
+  background: var(--fill-2);
+  color: var(--text);
+  font: 500 14px/1 var(--letra);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: scale var(--t-press) var(--spring-press);
+  animation: transporte var(--t-press) var(--spring-press);
+}
+.testigo svg { flex: none; color: var(--rec-ink); }
+.testigo:active { scale: .97; transition-duration: 0s; }
+@media (hover: hover) { .testigo:hover { background: var(--fill-1); } }
 
 .barra-enlaces, .barra-menu { margin-left: auto; }
 .barra-enlaces { display: flex; gap: 28px; }
@@ -164,11 +187,13 @@
   /* En el móvil, solo el botón: el volumen está en los del teléfono. */
   .transporte { margin: 0 -12px 0 auto; padding: 0 2px; }
   .transporte:not([hidden]) ~ .barra-menu { margin-left: 0; }
+  .testigo { width: 44px; margin: 0 -12px 0 0; padding: 0; justify-content: center; }
+  .testigo span { display: none; }
   .transporte span, .transporte input { display: none; }
 }
 
 /* Si se pide menos transparencia, el menú es opaco. Es lo único que la tiene. */
 @media (prefers-reduced-transparency: reduce) { .menu { background: var(--window); backdrop-filter: none; } }
 
-/* Con los colores del sistema, el control de volumen también es el del sistema. */
-@media (forced-colors: active) { .transporte input { appearance: auto; } }
+/* Con los colores del sistema, los deslizadores también son los del sistema. */
+@media (forced-colors: active) { .transporte input, .fuerza input { appearance: auto; } }

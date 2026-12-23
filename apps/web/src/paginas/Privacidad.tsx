@@ -23,7 +23,7 @@ function Punto({ titular, texto, children }: { titular: string; texto: string; c
 
 export function Privacidad({ idioma }: { idioma: Idioma }) {
   const t = TEXTOS[idioma].privacidad;
-  const { sonido, tema, servidor, descarga, dudas } = t.puntos;
+  const { sonido, micro, tema, servidor, descarga, dudas } = t.puntos;
   return (
     <Documento idioma={idioma} pagina="privacidad" titulo={t.titulo} descripcion={t.descripcion}>
       <article className="texto">
@@ -33,6 +33,7 @@ export function Privacidad({ idioma }: { idioma: Idioma }) {
         </header>
         <div>
           <Punto {...sonido} />
+          <Punto {...micro} />
           <Punto {...tema} />
           <Punto {...servidor}><a href={POLITICAS.servidor}>{t.politica}</a>.</Punto>
           <Punto {...descarga}><a href={POLITICAS.descarga}>{t.politica}</a>.</Punto>

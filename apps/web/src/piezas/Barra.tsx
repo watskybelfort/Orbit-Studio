@@ -3,7 +3,7 @@
  * porque en ella está el botón de parar en cuanto algo suena.
  */
 
-import { IconStop } from '../../../../packages/ui/src/icons';
+import { IconMic, IconStop } from '../../../../packages/ui/src/icons';
 import { Emblema, Nombre } from '../../../../packages/ui/src/marca';
 import { BEAT } from '../datos/beat';
 import { enOtroIdioma, RUTAS, SECCIONES, type Idioma, type Pagina } from '../datos/rutas';
@@ -25,6 +25,17 @@ function Transporte({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
       <span data-sin-nombre={pagina === 'perdida' ? '' : undefined}>{pagina === 'perdida' ? '' : `${BEAT.nombre} · `}{BEAT.tempo} BPM</span>
       <input type="range" min="0" max="1" step="0.01" defaultValue="0.5" aria-label={t.volumen} />
     </div>
+  );
+}
+
+/** Mientras el micro está abierto se ve desde cualquier punto de la página, y aquí se apaga (islas/voz.ts). */
+function Testigo({ idioma }: { idioma: Idioma }) {
+  const t = TEXTOS[idioma].voz;
+  return (
+    <button className="testigo" id="micro-abierto" type="button" aria-label={t.apagar} hidden>
+      <IconMic size={18} />
+      <span>{t.abierto}</span>
+    </button>
   );
 }
 
@@ -57,6 +68,7 @@ export function Barra({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
           <Nombre size={15} />
         </a>
         <Transporte idioma={idioma} pagina={pagina} />
+        {pagina === 'inicio' && <Testigo idioma={idioma} />}
         <nav className="barra-enlaces">
           <Enlaces idioma={idioma} pagina={pagina} />
         </nav>
