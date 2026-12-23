@@ -112,7 +112,7 @@ export function Knob({
   );
 
   return (
-    <div className="knob" style={{ width: withValue && soft ? 56 : dial + 8 }}>
+    <div className="knob" style={{ width: withValue && soft ? Math.max(56, dial + 8) : dial + 8 }}>
       <svg
         width={dial}
         height={dial}

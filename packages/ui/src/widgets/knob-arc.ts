@@ -57,9 +57,9 @@ export function dialTrack(center: number, radius: number): string {
   return arcPath(center, radius, START, START + SWEEP);
 }
 
-/** Las cuatro medidas de perilla. Desde 36 cabe el valor debajo. */
-export function dialSize(size: number): 22 | 28 | 36 | 44 {
-  return size < 26 ? 22 : size < 30 ? 28 : size < 40 ? 36 : 44;
+/** Las medidas de perilla. Desde 36 cabe el valor debajo; la de 88 es la que manda en su ventana. */
+export function dialSize(size: number): 22 | 28 | 36 | 44 | 88 {
+  return size < 26 ? 22 : size < 30 ? 28 : size < 40 ? 36 : size < 60 ? 44 : 88;
 }
 
 export interface DialGeometry {
@@ -74,7 +74,7 @@ export interface DialGeometry {
 }
 
 export function dialGeometry(size: number): DialGeometry {
-  const stroke = size >= 32 ? 3 : 2.5;
+  const stroke = size >= 60 ? 5 : size >= 32 ? 3 : 2.5;
   const arc = size / 2 - stroke / 2;
   const body = arc - stroke - 1;
   // En las pequeñas, la aguja casi entera: con la corta no se lee a dónde apunta.

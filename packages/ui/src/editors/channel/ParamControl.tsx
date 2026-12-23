@@ -21,9 +21,11 @@ export interface ParamControlProps {
   paramRef?: ParamRef;
   /** Diámetro de la perilla. */
   size?: number;
+  /** El valor, siempre a la vista. Sin decirlo, según el acabado y el tamaño. */
+  showValue?: boolean;
 }
 
-export function ParamControl({ spec, value, onChange, paramRef, size = 34 }: ParamControlProps) {
+export function ParamControl({ spec, value, onChange, paramRef, size = 34, showValue }: ParamControlProps) {
   if (spec.options) {
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
@@ -43,5 +45,5 @@ export function ParamControl({ spec, value, onChange, paramRef, size = 34 }: Par
       </label>
     );
   }
-  return <Knob {...paramKnob(spec)} value={value} size={size} onChange={onChange} paramRef={paramRef} />;
+  return <Knob {...paramKnob(spec)} value={value} size={size} showValue={showValue} onChange={onChange} paramRef={paramRef} />;
 }

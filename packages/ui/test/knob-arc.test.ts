@@ -44,16 +44,17 @@ describe('el arco', () => {
   });
 });
 
-describe('las cuatro medidas', () => {
-  it('cada tamaño pedido cae en 22, 28, 36 o 44', () => {
+describe('las medidas', () => {
+  it('cada tamaño pedido cae en 22, 28, 36, 44 u 88', () => {
     expect([18, 20, 22, 24].map(dialSize)).toEqual([22, 22, 22, 22]);
     expect([26, 28].map(dialSize)).toEqual([28, 28]);
     expect([30, 34, 36].map(dialSize)).toEqual([36, 36, 36]);
     expect([40, 44].map(dialSize)).toEqual([44, 44]);
+    expect([60, 88].map(dialSize)).toEqual([88, 88]);
   });
 
   it('la pista cabe entera y no toca el cuerpo', () => {
-    for (const size of [22, 28, 36, 44]) {
+    for (const size of [22, 28, 36, 44, 88]) {
       const g = dialGeometry(size);
       expect(g.arc + g.stroke / 2).toBeLessThanOrEqual(size / 2);
       expect(g.arc - g.stroke / 2 - g.body).toBeGreaterThanOrEqual(1);
