@@ -3,10 +3,9 @@
  * (el menú de añadir pone delante lo de la voz) y en qué pista suena.
  */
 
-import { trackOfChannel, type Project } from '@orbit/core';
+import { trackOfChannel, type ChainRef, type Project } from '@orbit/core';
 import { isVoiceName } from '../mixer/effect-groups';
 import { insertIdentity } from '../mixer/insert-identity';
-import { type ChainAddress } from './chain-address';
 
 export interface ChainOwner {
   name: string;
@@ -20,7 +19,7 @@ export interface ChainOwner {
   track: number;
 }
 
-export function chainOwner(project: Project, at: ChainAddress): ChainOwner {
+export function chainOwner(project: Project, at: ChainRef): ChainOwner {
   if (at.chain === 'channel') {
     const track = trackOfChannel(project, at.channelId);
     const name = project.channels[at.channelId]?.name ?? '';

@@ -23,6 +23,7 @@ import {
   tr,
   type Command,
   type EffectSlot,
+  type ParamRef,
   type ParamSpec,
   type Project,
 } from '@orbit/core';
@@ -214,7 +215,9 @@ export function AutotunePanel(props: AutotunePanelProps) {
                     key={key}
                     spec={spec}
                     value={paramValue(slot, key)}
-                    addr={addr}
+                    // Inserts y efectos de canal son automatizables; la entrada
+                    // y los params `static` (rango, máscara) no, por contrato.
+                    paramRef={automationRef(addr, slot, spec)}
                     onChange={(v, merge) =>
                       dispatch(paramCommand(addr, key, v), `Autotune: ${paramLabel(spec.label)}`, merge ? paramMergeKey(addr, key) : undefined)
                     }
@@ -324,12 +327,12 @@ function isSwitch(spec: ParamSpec): boolean {
 function ParamWidget({
   spec,
   value,
-  addr,
+  paramRef,
   onChange,
 }: {
   spec: ParamSpec;
   value: number;
-  addr: SlotAddress;
+  paramRef: ParamRef | undefined;
   /** `merge` = arrastre de perilla (un solo paso de undo). */
   onChange: (v: number, merge: boolean) => void;
 }) {
@@ -366,9 +369,7 @@ function ParamWidget({
         size={34}
         showValue
         onChange={(v) => onChange(v, true)}
-        // Inserts y efectos de canal son automatizables; la entrada y los
-        // params `static` (rango, máscara) no, por contrato.
-        paramRef={automationRef(addr, spec)}
+        paramRef={paramRef}
       />
     </div>
   );

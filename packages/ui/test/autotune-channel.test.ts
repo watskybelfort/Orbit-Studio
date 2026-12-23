@@ -78,18 +78,20 @@ describe('autotune de canal: parámetros', () => {
     expect(paramMergeKey({ chain: 'channel', channelId: 'c1', slotIndex: 1 }, 'speed')).toBe('chfx:c1:1:speed');
   });
 
-  it('automatizable como `channelFx`; los params `static` no', () => {
-    const addr: SlotAddress = { chain: 'channel', channelId: 'c1', slotIndex: 1 };
-    expect(automationRef(addr, specFor('speed')!)).toEqual({ kind: 'channelFx', channelId: 'c1', slotIndex: 1, param: 'speed' });
-    expect(automationRef(addr, { key: 'range', static: true })).toBeUndefined();
+  it('automatizable como `channelFx`, por el id del efecto; los params `static` no', () => {
+    const s = setup();
+    const slot = readAutotuneSlot(s.store.project, s.addr)!;
+    expect(automationRef(s.addr, slot, specFor('speed')!)).toEqual({ kind: 'channelFx', channelId: s.voz, slotIndex: 1, slotId: s.slotId, param: 'speed' });
+    expect(automationRef(s.addr, slot, { key: 'range', static: true })).toBeUndefined();
     // Los otros dos orígenes no cambian: inserto automatizable, entrada no.
-    expect(automationRef({ chain: 'insert', trackIndex: 2, slotIndex: 0 }, specFor('speed')!)).toEqual({
+    expect(automationRef({ chain: 'insert', trackIndex: 2, slotIndex: 0 }, slot, specFor('speed')!)).toEqual({
       kind: 'effect',
       trackIndex: 2,
       slotIndex: 0,
+      slotId: s.slotId,
       param: 'speed',
     });
-    expect(automationRef({ chain: 'input', trackIndex: 2, slotIndex: 0 }, specFor('speed')!)).toBeUndefined();
+    expect(automationRef({ chain: 'input', trackIndex: 2, slotIndex: 0 }, slot, specFor('speed')!)).toBeUndefined();
   });
 
   it('«Volver a la escala» pone noteMask a 0 en el canal', () => {

@@ -14,6 +14,7 @@ import {
   UNSET,
   applyAutotunePreset,
   autotuneWarnings,
+  slotParamRef,
   tr,
   formatSeconds,
   type AutotuneWarning,
@@ -24,7 +25,7 @@ import {
   type ParamSpec,
   type Project,
 } from '@orbit/core';
-import { paramCommand, readChain, slotParamRef, type SlotAddress } from '../fx-chain/chain-address';
+import { paramCommand, readChain, type SlotAddress } from '../fx-chain/chain-address';
 
 // La dirección del slot y sus comandos son los de cualquier efecto, en las tres
 // cadenas: viven con la lista (`fx-chain/chain-address.ts`). El panel los usa
@@ -63,8 +64,8 @@ export function fullParams(slot: Pick<EffectSlot, 'params'>): Record<string, num
  * reproduce, §3.1) y los params `static` tampoco; inserts y efectos de canal sí,
  * con el mismo ParamRef que usan el Mixer y la pestaña Efectos.
  */
-export function automationRef(a: SlotAddress, spec: Pick<ParamSpec, 'key' | 'static'>): ParamRef | undefined {
-  return spec.static ? undefined : slotParamRef(a, spec.key);
+export function automationRef(a: SlotAddress, slot: EffectSlot, spec: Pick<ParamSpec, 'key' | 'static'>): ParamRef | undefined {
+  return spec.static ? undefined : (slotParamRef({ ...a, slot }, spec.key) ?? undefined);
 }
 
 /**

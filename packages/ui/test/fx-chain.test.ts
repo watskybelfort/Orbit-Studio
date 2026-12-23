@@ -14,6 +14,7 @@ import {
   createEmptyProject,
   defaultEffectParams,
   setLocale,
+  slotParamRef,
   type EffectKind,
   type EffectSlot,
   type Project,
@@ -27,7 +28,6 @@ import {
   readChain,
   setSlotCommand,
   slotMergeKey,
-  slotParamRef,
   type SlotAddress,
 } from '../src/editors/fx-chain/chain-address';
 import { chainOwner } from '../src/editors/fx-chain/chain-owner';
@@ -82,9 +82,11 @@ describe('dónde está una cadena', () => {
   });
 
   it('la entrada no se automatiza: se graba, no se reproduce', () => {
-    expect(slotParamRef(INSERT, 'size')).toEqual({ kind: 'effect', trackIndex: 2, slotIndex: 1, param: 'size' });
-    expect(slotParamRef(CHANNEL, 'size')).toEqual({ kind: 'channelFx', channelId: 'c1', slotIndex: 1, param: 'size' });
-    expect(slotParamRef(INPUT, 'size')).toBeUndefined();
+    // Y se automatiza por su id: la perilla sigue apuntando a ese efecto si se mueve.
+    const slot = fx('reverb');
+    expect(slotParamRef({ ...INSERT, slot }, 'size')).toEqual({ kind: 'effect', trackIndex: 2, slotIndex: 1, slotId: slot.id, param: 'size' });
+    expect(slotParamRef({ ...CHANNEL, slot }, 'size')).toEqual({ kind: 'channelFx', channelId: 'c1', slotIndex: 1, slotId: slot.id, param: 'size' });
+    expect(slotParamRef({ ...INPUT, slot }, 'size')).toBeNull();
   });
 
   it('se lee con todos sus huecos aunque el proyecto no los guarde', () => {

@@ -15,7 +15,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { EFFECT_LABELS, effectMixAt, formatPercent, isKnownEffect, tr, type EffectSlot, type Id } from '@orbit/core';
+import { EFFECT_LABELS, effectMixAt, formatPercent, isKnownEffect, tr, type ChainRef, type EffectSlot, type Id } from '@orbit/core';
 import { store } from '../../state/app';
 import { usePluginsStore } from '../../state/plugins';
 import { useProject } from '../../state/useProject';
@@ -36,7 +36,6 @@ import {
   readChain,
   setSlotCommand,
   slotMergeKey,
-  type ChainAddress,
   type SlotAddress,
 } from './chain-address';
 import { chainOwner } from './chain-owner';
@@ -66,12 +65,12 @@ interface Spot {
   stop: number | null;
 }
 
-export function FxChain({ at }: { at: ChainAddress }) {
+export function FxChain({ at }: { at: ChainRef }) {
   // Otra pista u otro canal es otra lista: no hereda lo que estaba abierto.
   return <Chain key={chainKey(at)} at={at} />;
 }
 
-function Chain({ at }: { at: ChainAddress }) {
+function Chain({ at }: { at: ChainRef }) {
   const project = useProject();
   const plugins = usePluginsStore((s) => s.plugins);
   /** Efecto con las perillas desplegadas. */

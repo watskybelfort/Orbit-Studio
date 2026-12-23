@@ -1,11 +1,12 @@
 /**
- * Dónde está una cadena de efectos y qué comando sale de cada gesto.
+ * Qué comando sale de cada gesto sobre una cadena de efectos.
  *
- * Una cadena vive en tres sitios: los INSERTS de una pista del Mixer, su
- * ENTRADA (lo que se graba impreso, docs/AUTOTUNE.md §3) y los efectos PROPIOS
- * de un canal (`Channel.fx`, antes de su pista). La lista, las perillas y el
- * panel del Autotune son los mismos en los tres; lo que cambia es la familia de
- * comandos —regla 1: todo por el bus—, y se elige aquí y en ningún otro sitio.
+ * Una cadena vive en tres sitios (`ChainRef`, de core): los INSERTS de una pista
+ * del Mixer, su ENTRADA (lo que se graba impreso, docs/AUTOTUNE.md §3) y los
+ * efectos PROPIOS de un canal (`Channel.fx`, antes de su pista). La lista, las
+ * perillas y el panel del Autotune son los mismos en los tres; lo que cambia es la
+ * familia de comandos —regla 1: todo por el bus—, y se elige aquí y en ningún
+ * otro sitio.
  *
  * Sin React ni store: un test dice qué comando sale de cada gesto.
  */
@@ -14,41 +15,31 @@ import {
   CHANNEL_SLOTS,
   INPUT_SLOTS,
   MIXER_SLOTS,
+  chainOf,
+  type ChainRef,
   type Command,
   type EffectSlot,
-  type Id,
-  type ParamRef,
   type Project,
 } from '@orbit/core';
 
 /** Una cadena de una pista del Mixer: sus inserts o su entrada. */
-export interface TrackChain {
-  chain: 'insert' | 'input';
-  trackIndex: number;
-}
+export type TrackChain = Extract<ChainRef, { trackIndex: number }>;
 
-/** Los efectos propios de un canal. */
-export interface ChannelChain {
-  chain: 'channel';
-  channelId: Id;
-}
-
-export type ChainAddress = TrackChain | ChannelChain;
-
+/** Un hueco de una cadena, lo ocupe alguien o no. */
+export type SlotAddress = ChainRef & { slotIndex: number };
 export type TrackSlotAddress = TrackChain & { slotIndex: number };
-export type ChannelSlotAddress = ChannelChain & { slotIndex: number };
-export type SlotAddress = TrackSlotAddress | ChannelSlotAddress;
+export type ChannelSlotAddress = Exclude<ChainRef, TrackChain> & { slotIndex: number };
 
 /** Lo que se puede cambiar de un efecto sin tocar sus perillas, en las tres cadenas. */
 export type SlotPatch = Partial<Pick<EffectSlot, 'enabled' | 'mix'>>;
 
 /** Clave de una cadena: la misma cadena, la misma clave. */
-export function chainKey(at: ChainAddress): string {
+export function chainKey(at: ChainRef): string {
   return at.chain === 'channel' ? `channel:${at.channelId}` : `${at.chain}:${at.trackIndex}`;
 }
 
 /** Cuántos huecos tiene. En el modelo siguen siendo 10, 4 y 4: solo dejan de pintarse vacíos. */
-export function chainSize(chain: ChainAddress['chain']): number {
+export function chainSize(chain: ChainRef['chain']): number {
   switch (chain) {
     case 'insert':
       return MIXER_SLOTS;
@@ -60,10 +51,9 @@ export function chainSize(chain: ChainAddress['chain']): number {
 }
 
 /** Los huecos de una cadena, a longitud fija (vacío = null). */
-export function readChain(project: Pick<Project, 'mixer' | 'channels'>, at: ChainAddress): (EffectSlot | null)[] {
-  const track = at.chain === 'channel' ? undefined : project.mixer[at.trackIndex];
-  const list = at.chain === 'channel' ? project.channels[at.channelId]?.fx : at.chain === 'input' ? track?.inputSlots : track?.slots;
-  return Array.from({ length: chainSize(at.chain) }, (_, i) => list?.[i] ?? null);
+export function readChain(project: Project, at: ChainRef): (EffectSlot | null)[] {
+  const slots = chainOf(project, at);
+  return Array.from({ length: chainSize(at.chain) }, (_, i) => slots[i] ?? null);
 }
 
 // ── Sitio para uno más ───────────────────────────────────────────────────────
@@ -143,20 +133,5 @@ export function slotMergeKey(a: SlotAddress, key: string): string {
       return `fxin:${a.trackIndex}:${a.slotIndex}:${key}`;
     case 'insert':
       return `fx:${a.trackIndex}:${a.slotIndex}:${key}`;
-  }
-}
-
-/**
- * La perilla como destino (automatización, LFO, mando MIDI). La entrada no
- * tiene: no se reproduce, se graba, así que no hay tiempo en el que moverla.
- */
-export function slotParamRef(a: SlotAddress, param: string): ParamRef | undefined {
-  switch (a.chain) {
-    case 'channel':
-      return { kind: 'channelFx', channelId: a.channelId, slotIndex: a.slotIndex, param };
-    case 'insert':
-      return { kind: 'effect', trackIndex: a.trackIndex, slotIndex: a.slotIndex, param };
-    case 'input':
-      return undefined;
   }
 }

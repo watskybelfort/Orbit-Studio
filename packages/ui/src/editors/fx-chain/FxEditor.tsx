@@ -3,7 +3,7 @@
  * cadenas: salen del tipo de efecto, o del propio archivo si es un plugin.
  */
 
-import { UNSET, effectSpecs, isKnownEffect, paramLabel, tr, type EffectSlot } from '@orbit/core';
+import { UNSET, effectSpecs, isKnownEffect, paramLabel, slotParamRef, tr, type EffectSlot } from '@orbit/core';
 import { store } from '../../state/app';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { usePluginsStore, type PluginInfo } from '../../state/plugins';
@@ -12,7 +12,7 @@ import { ChannelPluginView, EffectPluginView } from '../../plugins/PluginView';
 import { ParamControl } from '../channel/ParamControl';
 import { EqAnalyzer } from '../mixer/Analyzers';
 import { chainOwner } from './chain-owner';
-import { paramCommand, slotMergeKey, slotParamRef, type SlotAddress } from './chain-address';
+import { paramCommand, slotMergeKey, type SlotAddress } from './chain-address';
 
 export function FxEditor({ at, slot }: { at: SlotAddress; slot: EffectSlot }) {
   const plugins = usePluginsStore((s) => s.plugins);
@@ -59,7 +59,7 @@ export function FxEditor({ at, slot }: { at: SlotAddress; slot: EffectSlot }) {
               }
               // Un plugin declara sus rangos fuera del registro: sin spec, la
               // automatización y el LFO no sabrían entre qué valores moverse.
-              paramRef={slot.kind === 'plugin' ? undefined : slotParamRef(at, spec.key)}
+              paramRef={slot.kind === 'plugin' ? undefined : (slotParamRef({ ...at, slot }, spec.key) ?? undefined)}
             />
           ))}
         </div>

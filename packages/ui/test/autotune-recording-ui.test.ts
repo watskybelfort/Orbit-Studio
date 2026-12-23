@@ -19,6 +19,7 @@ import {
   ProjectStore,
   createEmptyProject,
   defaultEffectParams,
+  slotParamRef,
   type Clip,
   type EffectSlot,
   type Project,
@@ -42,7 +43,6 @@ import {
   readChain,
   setSlotCommand,
   slotMergeKey,
-  slotParamRef,
   type TrackChain,
   type TrackSlotAddress,
 } from '../src/editors/fx-chain/chain-address';
@@ -264,7 +264,7 @@ describe('Mixer: entrada e inserts', () => {
     const list = readSource('editors/fx-chain/FxChain.tsx');
     expect(list).toMatch(/<FloatingPanel[\s\S]{0,500}<AutotunePanel \{\.\.\.tuned\.at\} \/>/);
     // La entrada no se automatiza: sin ParamRef para sus perillas.
-    expect(slotParamRef(at('input', 1, 0), 'speed')).toBeUndefined();
+    expect(slotParamRef({ ...at('input', 1, 0), slot: tune() }, 'speed')).toBeNull();
   });
 });
 
