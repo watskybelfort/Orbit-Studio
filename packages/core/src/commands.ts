@@ -226,6 +226,8 @@ export type Command =
        * solo {target, level} y se perdía toda su forma.
        */
       send?: Send;
+      /** Solo con `send`: su sitio en la lista. Sin él, al final. */
+      at?: number;
     }
   /**
    * Cambia CÓMO es un envío (de dónde toma, qué parte lleva, polaridad, pan,
@@ -1468,30 +1470,28 @@ function applyValidated(project: Project, cmd: Command): Command {
       if (cmd.send || cmd.level !== null) {
         assertMixerConnection(project, cmd.trackIndex, cmd.target);
       }
-      const existing = track.sends.find((s) => s.target === cmd.target);
-      // Clon del estado ANTERIOR completo (Send solo tiene primitivos): el
-      // inverso restaura el objeto entero, no solo el nivel.
-      const oldSend = existing ? { ...existing } : null;
+      const { trackIndex, target } = cmd;
+      const index = track.sends.findIndex((s) => s.target === target);
+      const existing = track.sends[index];
+      if (existing && !cmd.send && cmd.level !== null) {
+        // Solo el nivel: deshacerlo no toca nada más, ni el sitio en la lista.
+        const inverse: Command = { type: 'setSend', trackIndex, target, level: existing.level };
+        existing.level = cmd.level;
+        return inverse;
+      }
       if (cmd.send) {
         // Inverso restaurando un envío entero: se reemplaza/re-crea completo.
-        track.sends = track.sends.filter((s) => s.target !== cmd.target);
-        track.sends.push({ ...cmd.send });
+        track.sends = track.sends.filter((s) => s.target !== target);
+        track.sends.splice(Math.max(0, cmd.at ?? track.sends.length), 0, { ...cmd.send });
       } else if (cmd.level === null) {
-        track.sends = track.sends.filter((s) => s.target !== cmd.target);
-      } else if (existing) {
-        existing.level = cmd.level;
+        track.sends = track.sends.filter((s) => s.target !== target);
       } else {
-        track.sends.push({ target: cmd.target, level: cmd.level });
+        track.sends.push({ target, level: cmd.level });
       }
-      return oldSend
-        ? {
-            type: 'setSend',
-            trackIndex: cmd.trackIndex,
-            target: cmd.target,
-            level: oldSend.level,
-            send: oldSend,
-          }
-        : { type: 'setSend', trackIndex: cmd.trackIndex, target: cmd.target, level: null };
+      // El estado ANTERIOR completo (Send solo tiene primitivos), con su sitio.
+      return existing
+        ? { type: 'setSend', trackIndex, target, level: existing.level, send: { ...existing }, at: index }
+        : { type: 'setSend', trackIndex, target, level: null };
     }
     case 'patchSend': {
       const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);

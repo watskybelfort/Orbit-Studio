@@ -102,6 +102,17 @@ function collect(project: Project, cmd: Command, out: FieldWrite[]): boolean {
     case 'setInputEffectParam':
       return param(at('mixer', cmd.trackIndex, 'inputSlots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.inputSlots?.[cmd.slotIndex]?.params, cmd);
 
+    case 'patchSend':
+    case 'setSend': {
+      const path = at('mixer', cmd.trackIndex, 'sends', cmd.target);
+      const send = project.mixer[cmd.trackIndex]?.sends.find((s) => s.target === cmd.target);
+      if (cmd.type === 'patchSend') return patch(path, send, cmd.patch);
+      if (cmd.level !== null && !cmd.send) return field(path, send, 'level', cmd.level);
+      // Quitarlo o reponerlo entero cambia por dónde va la señal: decide qué rutas valen después.
+      out.push({ path, kind: cmd.send ? 'set' : 'drop', movable: false });
+      return true;
+    }
+
     // Un lote escribe lo que escriban todos sus hijos… si se sabe de todos.
     case 'batch':
       return cmd.commands.every((sub) => collect(project, sub, out));

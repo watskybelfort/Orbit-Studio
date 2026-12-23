@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   SEND_PARTS,
+  ProjectStore,
+  createEmptyProject,
   describeSend,
   resolveSend,
   sendIsShaped,
+  serializeProject,
   type Send,
 } from '../src';
 
@@ -77,5 +80,38 @@ describe('describeSend', () => {
   it('el pan se cuenta por su lado', () => {
     expect(describeSend({ ...plain, pan: -0.4 })).toContain('izq');
     expect(describeSend({ ...plain, pan: 0.4 })).toContain('der');
+  });
+});
+
+describe('deshacer un envío deja la lista como estaba, también el orden', () => {
+  /** Una pista con tres envíos y el del medio con forma propia. */
+  function mesa(): ProjectStore {
+    const store = new ProjectStore(createEmptyProject());
+    for (const target of [4, 5, 6]) store.dispatch({ type: 'setSend', trackIndex: 1, target, level: 0.5 });
+    store.dispatch({ type: 'patchSend', trackIndex: 1, target: 5, patch: { tap: 'pre', pan: -0.3 } });
+    return store;
+  }
+
+  it('cambiar el nivel y deshacer', () => {
+    const store = mesa();
+    const antes = serializeProject(store.project);
+    store.dispatch({ type: 'setSend', trackIndex: 1, target: 4, level: 1 });
+    const despues = serializeProject(store.project);
+    store.undo();
+    expect(serializeProject(store.project)).toBe(antes);
+    store.redo();
+    expect(serializeProject(store.project)).toBe(despues);
+  });
+
+  it('quitarlo y deshacer lo devuelve entero y a su sitio', () => {
+    const store = mesa();
+    const antes = serializeProject(store.project);
+    store.dispatch({ type: 'setSend', trackIndex: 1, target: 5, level: null });
+    const despues = serializeProject(store.project);
+    expect(store.project.mixer[1]!.sends.map((s) => s.target)).toEqual([4, 6]);
+    store.undo();
+    expect(serializeProject(store.project)).toBe(antes);
+    store.redo();
+    expect(serializeProject(store.project)).toBe(despues);
   });
 });

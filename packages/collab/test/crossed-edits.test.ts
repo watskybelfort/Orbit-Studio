@@ -35,6 +35,8 @@ function base(): string {
   });
   store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: efecto('eq', 'eq') });
   store.dispatch({ type: 'setInputEffect', trackIndex: 3, slotIndex: 0, slot: efecto('voz', 'autotune') });
+  for (const target of [4, 5]) store.dispatch({ type: 'setSend', trackIndex: 2, target, level: 0.5 });
+  store.dispatch({ type: 'patchSend', trackIndex: 2, target: 4, patch: { pan: 0 } });
   return serializeProject(store.project);
 }
 
@@ -239,6 +241,8 @@ describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () 
     }),
     'una perilla de un efecto de entrada': (v) => voz('speed', v * 200),
     'la mezcla de un efecto de entrada': (v) => ({ type: 'patchInputEffect', trackIndex: 3, slotIndex: 0, patch: { mix: v } }),
+    'el nivel de un envío': (v) => ({ type: 'setSend', trackIndex: 2, target: 4, level: v }),
+    'el pan de un envío': (v) => ({ type: 'patchSend', trackIndex: 2, target: 4, patch: { pan: v - 0.5 } }),
   };
 
   for (const [control, mandar] of Object.entries(CONTROLES)) {

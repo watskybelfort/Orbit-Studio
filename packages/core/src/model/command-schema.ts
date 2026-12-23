@@ -99,7 +99,7 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   setEffect: { trackIndex: 'num', slotIndex: 'num', slot: 'ent:slot|null' },
   patchEffect: { trackIndex: 'num', slotIndex: 'num', patch: 'patch:slot' },
   setEffectParam: { trackIndex: 'num', slotIndex: 'num', key: 'str', value: 'num', dropKey: '?bool' },
-  setSend: { trackIndex: 'num', target: 'num', level: 'num|null', send: '?ent:send' },
+  setSend: { trackIndex: 'num', target: 'num', level: 'num|null', send: '?ent:send', at: '?num' },
   patchSend: { trackIndex: 'num', target: 'num', patch: 'patch:send' },
   setRoute: { trackIndex: 'num', routeTo: 'num|null' },
   // Efectos de entrada (v3.20)
