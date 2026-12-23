@@ -654,7 +654,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
 
     const col = tokenReader(canvas);
     const font = col('font-family');
-    const curveColor = clip.color ?? col('--accent');
+    const curveColor = clip.color ?? col('--accent-mark');
 
     ctx.clearRect(0, 0, g.w, g.h);
     ctx.fillStyle = col('--au-bg');
@@ -676,7 +676,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
       // de las referencias fijas del 25/50/75 % y se lee como "esto está puesto".
       ctx.save();
       ctx.globalAlpha = 0.22;
-      ctx.fillStyle = col('--accent');
+      ctx.fillStyle = col('--accent-mark');
       for (let i = 1; i < valueSteps; i++) {
         ctx.fillRect(g.x0, g.valueToY(i / valueSteps), g.x1 - g.x0, 1);
       }

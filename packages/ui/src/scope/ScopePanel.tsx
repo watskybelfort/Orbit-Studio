@@ -132,7 +132,7 @@ export function ScopePanel() {
       let style: CSSStyleDeclaration | null = null;
       const read = (name: string) => (style ??= getComputedStyle(canvas)).getPropertyValue(name);
       const col = (name: string) => tokens.get(name, read);
-      const accent = col('--accent');
+      const accent = col('--accent-mark');
       const dim = col('--text-dim');
       const line = col('--border');
       const font = col('font-family');

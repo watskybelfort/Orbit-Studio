@@ -623,7 +623,7 @@ export function PianoRoll() {
     }
 
     // Notas del canal (las que borra el pincel-borrador se ocultan ya)
-    const accent = channel?.color ?? col('--accent');
+    const accent = channel?.color ?? col('--accent-mark');
     // Opacidad mínima y borde de las notas, por tema (C-15: en Claro se perdían).
     const alphaMin = Number.parseFloat(col('--pr-note-alpha-min')) || 0.35;
     const noteEdge = col('--pr-note-edge');
@@ -731,7 +731,7 @@ export function PianoRoll() {
 
     // Marquee
     if (d?.mode === 'marquee' && d.marqueeEnd) {
-      ctx.strokeStyle = col('--accent');
+      ctx.strokeStyle = col('--accent-mark');
       ctx.setLineDash([4, 3]);
       ctx.strokeRect(
         Math.min(d.startX, d.marqueeEnd.x),
@@ -1949,7 +1949,7 @@ export function PianoRoll() {
       maxKey = 72;
     }
     const span = Math.max(12, maxKey - minKey + 1);
-    ctx.fillStyle = col('--accent');
+    ctx.fillStyle = col('--accent-mark');
     for (const n of notes) {
       const x = (n.start / patLen) * w;
       const nw = Math.max(1.5, (n.duration / patLen) * w);

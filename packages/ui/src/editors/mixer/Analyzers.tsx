@@ -57,7 +57,7 @@ export function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slot
       const paint = painter.begin(canvas, w, h, frame, `${owns ? 1 : 0}|${sr}|${eqKey}`);
       if (!paint) return;
       const { ctx, col, cols } = paint;
-      const accent = col('--accent');
+      const accent = col('--accent-mark');
       const dim = col('--text-dim');
       const line = col('--border');
       const font = col('font-family');
@@ -261,7 +261,7 @@ export function TrackSpectrum({ trackIndex }: { trackIndex: number }) {
       const paint = painter.begin(canvas, w, h, frame, `${owns ? 1 : 0}|${sr}`);
       if (!paint) return;
       const { ctx, col } = paint;
-      const accent = col('--accent');
+      const accent = col('--accent-mark');
       const dim = col('--text-dim');
       const line = col('--border');
       const font = col('font-family');

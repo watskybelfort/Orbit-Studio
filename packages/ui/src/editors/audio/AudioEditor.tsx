@@ -312,7 +312,7 @@ export function AudioEditor() {
     ctx.moveTo(0, h / 2);
     ctx.lineTo(w, h / 2);
     ctx.stroke();
-    ctx.fillStyle = col('--accent');
+    ctx.fillStyle = col('--accent-mark');
     for (let x = 0; x < w; x++) {
       const i0 = Math.floor((x / w) * n);
       const i1 = Math.max(i0 + 1, Math.floor(((x + 1) / w) * n));

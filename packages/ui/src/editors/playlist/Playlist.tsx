@@ -1037,7 +1037,7 @@ export function Playlist() {
 
     const col = tokenReader(canvas);
     const font = col('font-family');
-    const accent = col('--accent');
+    const accent = col('--accent-mark');
 
     ctx.clearRect(0, 0, w, h);
 

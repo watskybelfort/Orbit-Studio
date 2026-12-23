@@ -232,7 +232,7 @@ export function SectionLane({
       const x0 = beatToX(Math.min(d.from, d.to));
       const x1 = beatToX(Math.max(d.from, d.to));
       ctx.globalAlpha = 0.35;
-      ctx.fillStyle = col('--accent');
+      ctx.fillStyle = col('--accent-mark');
       ctx.fillRect(x0, 1, Math.max(1, x1 - x0), h - 2);
       ctx.globalAlpha = 1;
     }

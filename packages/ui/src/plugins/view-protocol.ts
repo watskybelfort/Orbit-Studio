@@ -143,7 +143,7 @@ export const PALETTE_VARS: readonly string[] = [
   '--border', // 1 marco y rejilla
   '--text-dim', // 2 líneas y textos secundarios
   '--text', // 3 texto principal
-  '--accent', // 4 la curva/el dato principal
+  '--accent-mark', // 4 la curva/el dato principal
   '--meter', // 5 verde de medidor
   '--meter-hot', // 6 ámbar de medidor
   '--meter-clip', // 7 rojo de aviso
