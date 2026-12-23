@@ -139,6 +139,12 @@ html[data-style='soft'] .pl-led:not(.on) {
   color: var(--on-bright);
 }
 
+/* En claro, al revés: el rojo claro no destacaría de la cabecera. */
+html[data-style='soft'][data-theme='light'] .pl-led:not(.on) {
+  background: var(--rec-fill);
+  color: var(--on-accent);
+}
+
 html[data-style='soft'] .pl-solo[aria-pressed='true'] {
   background: var(--meter-hot);
   color: var(--on-bright);

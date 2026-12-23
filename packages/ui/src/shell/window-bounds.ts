@@ -51,8 +51,9 @@ type LayoutBox = WindowBox & { open: boolean };
  * El arreglo sin esa ventana, con su hueco repartido entre las que lo tocan:
  * quitar el Piano Roll de «Componer» deja al Channel Rack a todo el ancho, y no
  * media ventana vacía. Crecen las de un lado solo si entre todas lo cubren
- * exacto, que es cuando no se pisan con nadie; si ninguno encaja, el hueco se
- * queda. La primera que se prueba es la de la izquierda: suele ser la principal.
+ * exacto, que es cuando no se pisan con nadie, o si es una sola, empieza arriba del
+ * todo y debajo no tiene a nadie (el rack mide lo que lleva); si ninguno encaja, el
+ * hueco se queda. La primera que se prueba es la de la izquierda: suele ser la principal.
  */
 export function closeLayoutGap<T extends LayoutBox>(windows: Readonly<Record<string, T>>, id: string): Record<string, T> {
   const { [id]: gone, ...rest } = windows as Record<string, T>;
@@ -70,7 +71,10 @@ export function closeLayoutGap<T extends LayoutBox>(windows: Readonly<Record<str
     const near = others.filter(([, b]) => touches(b)
       && (vertical ? b.y >= gone.y && b.y + b.h <= bottom : b.x >= gone.x && b.x + b.w <= right));
     const covered = near.reduce((sum, [, b]) => sum + (vertical ? b.h : b.w), 0);
-    if (covered !== (vertical ? gone.h : gone.w)) continue;
+    const only = vertical && near.length === 1 ? near[0]![1] : undefined;
+    const alone = only !== undefined && only.y === gone.y
+      && !others.some(([, b]) => b.y >= only.y + only.h && b.x < only.x + only.w && b.x + b.w > only.x);
+    if (covered !== (vertical ? gone.h : gone.w) && !alone) continue;
     return { ...rest, ...Object.fromEntries(near.map(([key, b]) => [key, grow(b)])) };
   }
   return rest;

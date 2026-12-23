@@ -8,6 +8,10 @@ import { closeLayoutGap } from '../src/shell/window-bounds';
 import { applyPreset, reflowWorkspace } from '../src/state/layouts';
 import { useDetachedStore } from '../src/state/detached';
 import { useUiStore, type WindowId } from '../src/state/ui';
+import { rackHeightFor } from '../src/editors/rack/rack-fit';
+
+/** El rack de un proyecto vacío. */
+const RACK_H = rackHeightFor({ rows: 0, groups: 0 });
 
 const box = (x: number, y: number, w: number, h: number): LayoutWindow => ({ open: true, x, y, w, h });
 const flag: LayoutWindow = { open: true, x: 0, y: 0, w: 0, h: 0 };
@@ -58,14 +62,14 @@ describe('aplicar un escritorio', () => {
     applyPreset('componer');
     expect(win('pianoRoll')).toEqual(before);
     expect(win('stems').open).toBe(true);
-    // Sin DOM el escritorio mide 1400×780, con 12 de margen.
-    expect(win('channelRack')).toEqual({ ...box(12, 12, 1376, 756), open: true });
+    // Sin DOM el escritorio mide 1400×780, con 12 de margen. De alto, lo que lleva (DIS-19).
+    expect(win('channelRack')).toEqual({ ...box(12, 12, 1376, RACK_H), open: true });
   });
 
   it('y al cambiar de tamaño, tampoco', () => {
     applyPreset('componer');
     reflowWorkspace({ w: 1800, h: 900 });
-    expect(win('channelRack')).toEqual({ ...box(12, 12, 1776, 876), open: true });
+    expect(win('channelRack')).toEqual({ ...box(12, 12, 1776, RACK_H), open: true });
     expect([win('pianoRoll').open, win('stems').open]).toEqual([true, true]);
   });
 });

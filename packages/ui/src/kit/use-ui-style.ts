@@ -36,7 +36,7 @@ export function uiStyle(): UiStyleName {
 }
 
 function current(): UiStyleName {
-  return document.documentElement.dataset['style'] === 'classic' ? 'classic' : 'soft';
+  return document.documentElement?.dataset['style'] === 'classic' ? 'classic' : 'soft';
 }
 
 export function useUiStyle(): UiStyleName {
