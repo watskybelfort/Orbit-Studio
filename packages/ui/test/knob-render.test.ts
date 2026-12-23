@@ -7,7 +7,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EFFECT_PARAMS, findParamSpec, formatGain, formatPan, setLocale } from '@orbit/core';
+import { EFFECT_PARAMS, findParamSpec, formatGain, formatPan, INSTRUMENT_PARAMS, setLocale } from '@orbit/core';
+import { ParamControl } from '../src/editors/channel/ParamControl';
 import { Fader, gainToPos, posToGain } from '../src/widgets/Fader';
 import { Knob, type KnobProps } from '../src/widgets/Knob';
 import { paramKnob } from '../src/widgets/param-knob';
@@ -85,6 +86,28 @@ describe('teclado y lector de pantalla (03-H13)', () => {
     expect(fader(1)).toContain(`aria-valuetext="${formatGain(1)}"`);
     expect(fader(0)).toContain('aria-valuetext="Silencio"');
     expect(fader(1)).toContain('aria-orientation="vertical"');
+  });
+});
+
+describe('un parámetro, pintado desde su spec', () => {
+  const control = (kind: 'prisma' | 'synth', key: string, value: number) =>
+    renderToStaticMarkup(
+      createElement(ParamControl, { spec: findParamSpec(INSTRUMENT_PARAMS[kind], key)!, value, onChange: () => undefined }),
+    );
+
+  it('debajo va el nombre que cabe; el entero lo oye el lector de pantalla', () => {
+    const html = control('synth', 'envAmount', 0.4);
+    expect(html).toContain('class="knob-label">Env. filtro</span>');
+    expect(html).toContain('aria-label="Envolvente al filtro"');
+  });
+
+  it('una lista de opciones es un selector, con su nombre traducido', () => {
+    const html = control('prisma', 'filterType', 1);
+    expect(html).toContain('<select');
+    expect(html).toContain('selected="">Paso alto</option>');
+    expect(html).toContain('class="knob-label">Filtro</span>');
+    setLocale('en');
+    expect(control('prisma', 'filterType', 1)).toContain('class="knob-label">Filter</span>');
   });
 });
 

@@ -60,11 +60,9 @@ describe('Ajustes → Grabación', () => {
 });
 
 describe('Editor de canal: parámetros con el glosario', () => {
-  // Qué nombre le toca a cada uno se prueba en core (param-text.test.ts).
-  it('ParamControl pinta la etiqueta traducida y el Editor de canal usa el catálogo', () => {
-    const src = readSource('editors/channel/ParamControl.tsx');
-    expect(src).toContain('{paramLabel(spec.label)}');
-    expect(src).toContain('label={paramLabel(spec.label)}');
+  // Qué nombre le toca a cada uno se prueba en core (param-text.test.ts) y qué
+  // pinta cada perilla, en knob-render.test.ts.
+  it('el Editor de canal usa el catálogo', () => {
     const editor = readSource('editors/channel/ChannelEditor.tsx');
     expect(editor).toContain("reportActivity(windowName('channelEditor'))");
     expect(editor).not.toContain("'Editor de sonido'");
