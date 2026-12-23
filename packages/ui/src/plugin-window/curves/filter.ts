@@ -1,5 +1,7 @@
 /** La respuesta de Orbit Filter, la del SVF del motor (`dsp/filters.ts`), y hasta dónde la mueven. */
 
+import { fromUnit, toUnit, type Axis } from '../plot/axes';
+
 /** El tipo, en el orden de su opción. */
 const HIGH = 1;
 const BAND = 2;
@@ -16,6 +18,11 @@ export function filterDb(type: number, cutoff: number, resonance: number, freq: 
   const top = Math.round(type) === HIGH ? w * w : Math.round(type) === BAND ? w : 1;
   return 20 * Math.log10(top / Math.hypot(1 - w * w, w / q(resonance)));
 }
+
+/** La gráfica, de arriba abajo, y la resonancia puesta en ella. */
+export const FILTER_DB: Axis = { min: -36, max: 24 };
+export const FILTER_DB_MARKS = [-24, -12, 0, 12].map((db) => ({ at: toUnit(FILTER_DB, db), label: db > 0 ? `+${db}` : `${db}`.replace('-', '−'), strong: db === 0 }));
+export const RESONANCE_AXIS: Axis = { min: 0, max: 1, to: (v) => toUnit(FILTER_DB, resonanceDb(v)), from: (t) => resonanceAt(fromUnit(FILTER_DB, t)), step: 0.01 };
 
 /** Octavas que mueve el LFO a cada lado, y la envolvente hacia arriba. */
 export const LFO_OCTAVES = 2;

@@ -42,7 +42,6 @@ describe.each(THEMES)('tema %s', (theme) => {
   });
 
   it.each([
-    ['el canal', [...WINDOW, '.chan-tabs', 'button.chan-tabbtn.active']],
     ['Autotune', [...WINDOW, '.at-views', 'button.at-view.is-on']],
     ['Ajustes', [...WINDOW, '.settings-nav', 'button[aria-pressed=true]']],
   ] as [string, Path][])('el elegido de un segmentado va en el pulgar, y se lee: %s', (_, path) => {

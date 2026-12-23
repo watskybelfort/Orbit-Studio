@@ -138,6 +138,13 @@ const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
   'editors/autotune/AutotunePanel.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
   'editors/autotune/SimpleTune.tsx': () => CADENAS.map((a) => strengthCommand(a, 40)),
   'editors/channel/MixTab.tsx': () => [channelSwingCommand('voz', 0.4)],
+  // El nodo de una gráfica mueve dos perillas a la vez.
+  'editors/channel/SoundGroups.tsx': () => [{
+    type: 'batch', commands: [
+      { type: 'setChannelParam', channelId: 'voz', key: 'cutoff', value: 900 },
+      { type: 'setChannelParam', channelId: 'voz', key: 'resonance', value: 0.3 },
+    ],
+  }],
   'editors/fx-chain/chain-compare.ts': () => CADENAS.map((a) => ({ type: 'batch', commands: [patchSlotCommand(a, { enabled: false })] })),
   'editors/fx-chain/FxChain.tsx': () => CADENAS.map((a) => patchSlotCommand(a, { mix: 0.5 })),
   'editors/playlist/SectionLane.tsx': () => [{

@@ -20,7 +20,8 @@ import { useEffect, useRef, useState } from 'react';
 import { channelInUse, instrumentLabel, tr, type Channel } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { IconChannel, IconPlay } from '../../icons';
-import { EmptyState } from '../../kit';
+import { Button, EmptyState, Segmented } from '../../kit';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { MenuButton } from '../../shell/menu-list';
 import { addInstrumentChannel } from '../../state/add-channel';
 import { instrumentMenuItems } from '../rack/instrument-menu';
@@ -56,6 +57,7 @@ function previewKey(channel: Channel): number {
 }
 
 export function ChannelEditor() {
+  const soft = useUiStyle() === 'soft';
   const project = useProject();
   const edited = useUiStore((s) => s.channelEditorId);
   const selected = useUiStore((s) => s.pianoRollChannelId);
@@ -167,16 +169,36 @@ export function ChannelEditor() {
             className="chan-name"
             title={tr('Doble clic para renombrar', 'Double-click to rename')}
             onDoubleClick={() => setRenaming(true)}
+            onKeyDown={(e) => {
+              if (e.key !== 'F2' && e.key !== 'Enter') return;
+              e.preventDefault();
+              setRenaming(true);
+            }}
           >
             {channel.name}
           </button>
         )}
 
-        <span className="chan-kind">{instrumentLabel(channel.kind)}</span>
+        {(!soft || channel.name !== instrumentLabel(channel.kind)) && <span className="chan-kind">{instrumentLabel(channel.kind)}</span>}
+
+        {soft && (
+          <Segmented
+            kind="tabs"
+            label={tr('Partes del canal', 'Channel sections')}
+            value={tab}
+            options={TABS.map((t) => ({
+              value: t.id,
+              label: t.id === 'mix' ? tr('Mezcla', 'Mix') : t.id === 'fx' && fxCount > 0 ? `${t.label} · ${fxCount}` : t.label,
+              title: t.title,
+            }))}
+            onChange={setTab}
+          />
+        )}
 
         <div className="chan-head-tools">
-          <button
-            className="chan-btn"
+          <Button
+            classic="chan-btn"
+            icon={<IconPlay className="glyph" size={12} fill="currentColor" />}
             title={tr('Escuchar el canal (mantén pulsado)', 'Preview the channel (hold down)')}
             onPointerDown={(e) => {
               if (e.button === 0) preview(true);
@@ -184,12 +206,19 @@ export function ChannelEditor() {
             onPointerUp={() => preview(false)}
             onPointerLeave={() => preview(false)}
             onPointerCancel={() => preview(false)}
+            onKeyDown={(e) => {
+              if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+              e.preventDefault();
+              preview(true);
+            }}
+            onKeyUp={() => preview(false)}
+            onBlur={() => preview(false)}
           >
-            <IconPlay className="glyph" size={12} fill="currentColor" /> {tr('Escuchar', 'Preview')}
-          </button>
+            {!soft && <IconPlay className="glyph" size={12} fill="currentColor" />} {tr('Escuchar', 'Preview')}
+          </Button>
           {presetWindow && (
-            <button
-              className="chan-btn"
+            <Button
+              classic="chan-btn"
               title={tr(
                 `Elegir un preajuste (preset) en ${windowName(presetWindow)}`,
                 `Pick a preset in ${windowName(presetWindow)}`,
@@ -204,15 +233,15 @@ export function ChannelEditor() {
               }}
             >
               {tr('Preajustes', 'Presets')}
-            </button>
+            </Button>
           )}
-          <button className="chan-btn" title={tr('Editar las notas de este canal', 'Edit this channel’s notes')} onClick={openPianoRoll}>
+          <Button classic="chan-btn" title={tr('Editar las notas de este canal', 'Edit this channel’s notes')} onClick={openPianoRoll}>
             {windowName('pianoRoll')}
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="chan-tabs">
+      {!soft && <div className="chan-tabs">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -224,7 +253,7 @@ export function ChannelEditor() {
             {t.id === 'fx' && fxCount > 0 && <span className="chan-tab-count">{fxCount}</span>}
           </button>
         ))}
-      </div>
+      </div>}
 
       <div className="chan-body">
         {tab === 'sound' && <SoundTab channel={channel} sample={sample} />}

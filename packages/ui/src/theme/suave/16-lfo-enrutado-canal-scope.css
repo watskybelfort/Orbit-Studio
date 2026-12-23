@@ -127,10 +127,36 @@ html[data-style='soft'] .graph-send-level {
 
 /* ── Editor de sonido (canal) ── */
 
+html[data-style='soft'] .chan {
+  container-type: inline-size;
+}
+
 html[data-style='soft'] .chan-head {
   gap: 9px;
   padding: 10px 12px;
   border-bottom-color: var(--hairline);
+}
+
+html[data-style='soft'] .chan-head > .chan-name {
+  flex: 0 1 auto;
+  min-width: 96px;
+}
+
+html[data-style='soft'] .chan-head > .chan-kind {
+  white-space: nowrap;
+}
+
+/* En estrecho los botones bajan a otra fila: el nombre se acorta, no desaparece. */
+@container (max-width: 700px) {
+  html[data-style='soft'] .chan-head {
+    flex-wrap: wrap;
+  }
+
+  html[data-style='soft'] .chan-head > .chan-name {
+    flex: 1 1 0;
+    max-width: none;
+    text-align: left;
+  }
 }
 
 html[data-style='soft'] .chan-dot {
@@ -162,57 +188,6 @@ html[data-style='soft'] .chan-name-input:focus {
   box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
-html[data-style='soft'] .chan-btn {
-  height: 26px;
-  padding: 0 11px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-hover);
-  color: var(--text);
-  font-size: var(--text-xs);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .chan-btn:hover {
-  border-color: transparent;
-  background: var(--fill-pressed);
-  color: var(--text);
-}
-
-/* Pestañas como control segmentado, no como carpetas de pestaña. */
-html[data-style='soft'] .chan-tabs {
-  align-self: flex-start;
-  gap: 2px;
-  margin: 10px 12px 0;
-  padding: 3px;
-  border: none;
-  border-radius: var(--r-md);
-  background: var(--fill-hover);
-}
-
-html[data-style='soft'] .chan-tabbtn {
-  height: 26px;
-  padding: 0 12px;
-  border: none;
-  border-radius: var(--r-sm);
-  background: transparent;
-  font-size: var(--text-sm);
-  transition:
-    background-color 110ms var(--ease-out),
-    color 110ms var(--ease-out);
-}
-
-html[data-style='soft'] .chan-tabbtn:hover {
-  background: var(--fill-pressed);
-  color: var(--text);
-}
-
-html[data-style='soft'] .chan-tab-count {
-  border-radius: var(--radius-pill);
-}
-
 html[data-style='soft'] .chan-tab {
   gap: 12px;
   padding: 14px;
@@ -223,11 +198,44 @@ html[data-style='soft'] .chan-group {
   gap: 12px;
   padding: 12px 14px 14px;
   border-color: transparent;
-  background: var(--fill-hover);
+  background: var(--cell);
+}
+
+/* Las perillas, por grupos de dos en dos; en estrecho, uno debajo de otro. */
+html[data-style='soft'] .chan-body {
+  container-type: inline-size;
+}
+
+html[data-style='soft'] .snd-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+html[data-style='soft'] .snd-groups > [data-wide] {
+  grid-column: 1 / -1;
+}
+
+@container (max-width: 700px) {
+  html[data-style='soft'] .snd-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+html[data-style='soft'] .snd-graph {
+  display: flex;
+  height: 140px;
+  overflow: hidden;
+  border-radius: calc(var(--r-md) * var(--ck));
+  corner-shape: var(--corner);
 }
 
 html[data-style='soft'] .chan-group-title {
-  font-size: var(--text-2xs);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: -0.008em;
 }
 
 html[data-style='soft'] .chan-field {
@@ -236,6 +244,7 @@ html[data-style='soft'] .chan-field {
 }
 
 html[data-style='soft'] .chan-wave {
+  height: 120px;
   border-color: var(--hairline);
   border-radius: var(--r-md);
 }

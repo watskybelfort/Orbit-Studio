@@ -29,13 +29,15 @@ import {
   type SampleRef,
 } from '@orbit/core';
 import { detectRootNote, detectTransients } from '@orbit/engine';
-import { PopupButton } from '../../kit';
+import { More, PopupButton } from '../../kit';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { readSampleBytes } from '../../browser/sound-actions';
 import { store } from '../../state/app';
 import { usePluginsStore } from '../../state/plugins';
 import { KeymapEditor } from './KeymapEditor';
 import { ParamControl } from './ParamControl';
 import { SampleWave } from './SampleWave';
+import { SoundGroups } from './SoundGroups';
 
 
 /**
@@ -92,6 +94,7 @@ export interface SoundTabProps {
 }
 
 export function SoundTab({ channel, sample }: SoundTabProps) {
+  const soft = useUiStyle() === 'soft';
   const plugins = usePluginsStore((s) => s.plugins);
   const plugin = channel.instrumentPluginId
     ? plugins.find((p) => p.id === channel.instrumentPluginId)
@@ -198,6 +201,25 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
       { label: `${channel.name}: ${paramLabel(label)}`, mergeKey: `chan:${channel.id}:${key}` },
     );
 
+  const zoneCount = channel.keymap?.length ?? 0;
+  const [zonesOpen, setZonesOpen] = useState<boolean>();
+  const rootTool = isSampler && sample && zoneCount === 0 && (
+    <div className="chan-slice-tools">
+      <button
+        className="chan-slice-btn"
+        onClick={() => void findRoot()}
+        disabled={detecting}
+        title={tr(
+          'Escucha el sample y pone su nota original: cada tecla dará la nota que dice',
+          'Listens to the sample and sets its root note: every key will play the note it says',
+        )}
+      >
+        {detecting ? tr('Escuchando…', 'Listening…') : tr('Buscar su nota', 'Find its note')}
+      </button>
+      {rootNote && <span className="chan-group-sub" role="status">{rootNote}</span>}
+    </div>
+  );
+
   return (
     <div className="chan-tab">
       {channel.instrumentPluginId !== undefined && (
@@ -231,7 +253,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
         </section>
       )}
 
-      {isSampler && <KeymapEditor channel={channel} />}
+      {isSampler && !soft && <KeymapEditor channel={channel} />}
 
       {isSampler && (
         <section className="chan-group">
@@ -368,6 +390,9 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
         </section>
       )}
 
+      {soft && rest.length > 0 ? (
+        <SoundGroups channel={channel} specs={rest} setParam={setParam} tone={rootTool} />
+      ) : (
       <section className="chan-group">
         <h4 className="chan-group-title">{isSampler ? tr('Reproducción', 'Playback') : tr('Instrumento', 'Instrument')}</h4>
         {rest.length === 0 ? (
@@ -387,23 +412,18 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
             ))}
           </div>
         )}
-        {isSampler && sample && !channel.keymap?.length && (
-          <div className="chan-slice-tools">
-            <button
-              className="chan-slice-btn"
-              onClick={() => void findRoot()}
-              disabled={detecting}
-              title={tr(
-                'Escucha el sample y pone su nota original: cada tecla dará la nota que dice',
-                'Listens to the sample and sets its root note: every key will play the note it says',
-              )}
-            >
-              {detecting ? tr('Escuchando…', 'Listening…') : tr('Buscar su nota', 'Find its note')}
-            </button>
-            {rootNote && <span className="chan-group-sub" role="status">{rootNote}</span>}
-          </div>
-        )}
+        {rootTool}
       </section>
+      )}
+      {isSampler && soft && (
+        <More
+          label={zoneCount > 0 ? `${tr('Zonas de teclado', 'Keyboard zones')} · ${zoneCount}` : tr('Zonas de teclado', 'Keyboard zones')}
+          open={zonesOpen ?? zoneCount > 0}
+          onToggle={setZonesOpen}
+        >
+          <KeymapEditor channel={channel} />
+        </More>
+      )}
     </div>
   );
 }

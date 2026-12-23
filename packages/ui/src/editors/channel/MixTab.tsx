@@ -20,7 +20,7 @@ import {
   type Channel,
   type MixerTrack,
 } from '@orbit/core';
-import { PopupButton, Segmented, Slider } from '../../kit';
+import { Button, PopupButton, Segmented, Slider } from '../../kit';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -176,8 +176,8 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
             : tr(' · esa pista está limpia', ' · that track is clean')}
           .
         </p>
-        <button
-          className="chan-btn"
+        <Button
+          classic="chan-btn"
           title={tr('Abrir el mixer para ver la pista entera', 'Open the Mixer to see the whole track')}
           onClick={() => {
             useUiStore.setState({ selectedMixerTrack: effectiveTrack });
@@ -185,7 +185,7 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
           }}
         >
           {tr('Abrir en el Mixer', 'Open in Mixer')}
-        </button>
+        </Button>
       </section>
     </div>
   );
