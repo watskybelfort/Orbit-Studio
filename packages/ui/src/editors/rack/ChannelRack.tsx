@@ -1030,6 +1030,7 @@ export function ChannelRack() {
                   min={0}
                   max={2}
                   defaultValue={1}
+                  magnet={1}
                   size={20}
                   name={tr('Volumen del bus', 'Bus volume')}
                   format={formatGain}
@@ -1704,6 +1705,7 @@ function ChannelRow({
         min={0}
         max={2}
         defaultValue={0.78}
+        magnet={1}
         size={22}
         name={tr('Volumen', 'Volume')}
         format={formatGain}

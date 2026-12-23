@@ -225,6 +225,7 @@ export function ArpDialog({
           min={0.25}
           max={4}
           defaultValue={1}
+          neutral={1}
           curve="exp"
           label="Time mul"
           size={34}
@@ -236,6 +237,7 @@ export function ArpDialog({
           min={0.05}
           max={2}
           defaultValue={1}
+          neutral={1}
           label="Gate"
           size={34}
           format={formatPercent}
@@ -273,11 +275,12 @@ export function ArpDialog({
             value={settings.levels.pitch}
             min={-24}
             max={24}
+            step={1}
             defaultValue={0}
             label={tr('Tono', 'Pitch')}
             size={30}
             format={(v) => formatUnit(v, 'st', 0, { signed: true })}
-            onChange={(v) => level({ pitch: Math.round(v) })}
+            onChange={(v) => level({ pitch: v })}
           />
         </div>
       </div>

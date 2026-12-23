@@ -228,6 +228,7 @@ export function ChainPanel({
           min={0}
           max={2}
           defaultValue={1}
+          neutral={1}
           size={26}
           label={tr('Anchura', 'Width')}
           format={(v) => (v === 0 ? 'Mono' : formatPercent(v))}
@@ -270,6 +271,7 @@ export function ChainPanel({
                 min={0}
                 max={2}
                 defaultValue={0.7}
+                magnet={1}
                 size={18}
                 name={tr('Nivel del envío', 'Send level')}
                 format={formatPercent}

@@ -1331,6 +1331,7 @@ export function Browser() {
             min={0}
             max={1.5}
             defaultValue={1}
+            magnet={1}
             size={26}
             onChange={setPreviewGain}
             name={tr('Volumen de la escucha', 'Preview volume')}

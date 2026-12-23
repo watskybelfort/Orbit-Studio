@@ -51,6 +51,7 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
             min={0}
             max={2}
             defaultValue={0.78}
+            magnet={1}
             size={44}
             label={tr('Volumen', 'Volume')}
             format={formatGain}

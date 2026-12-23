@@ -347,11 +347,12 @@ export function TunePanel({
           value={settings.retuneMs}
           min={0}
           max={200}
+          step={1}
           defaultValue={defaultTuneSettings(settings.style).retuneMs}
           size={24}
           label={tr('Velocidad', 'Speed')}
           format={(v) => (Math.round(v) === 0 ? tr('Al instante', 'Instant') : formatUnit(v, 'ms'))}
-          onChange={(v) => setSettings((s) => ({ ...s, retuneMs: Math.round(v) }))}
+          onChange={(v) => setSettings((s) => ({ ...s, retuneMs: v }))}
         />
         <Knob
           value={settings.humanize}

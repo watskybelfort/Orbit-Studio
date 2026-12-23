@@ -656,6 +656,7 @@ export function AudioEditor() {
           min={0}
           max={2}
           defaultValue={1}
+          neutral={1}
           size={22}
           label={tr('Ganancia', 'Gain')}
           format={formatGain}
@@ -707,6 +708,7 @@ export function AudioEditor() {
             value={pitch.cents}
             min={-50}
             max={50}
+            step={1}
             defaultValue={0}
             size={20}
             label="Cents"
