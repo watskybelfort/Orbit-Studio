@@ -43,13 +43,13 @@ export interface ChromaOptions {
   maxFftSize?: number;
   /** Ventana mínima. Por defecto 4096. */
   minFftSize?: number;
-  /** Fundamental más grave que se considera. Por defecto 30 Hz (B0). */
+  /** Fundamental más grave que se considera. Por defecto 20 Hz (Mi0: los 808 bajan de 30). */
   minHz?: number;
   /** Armónico más agudo que se considera. Por defecto 3500 Hz. */
   maxHz?: number;
 }
 
-const DEFAULT_MIN_HZ = 30;
+const DEFAULT_MIN_HZ = 20;
 const DEFAULT_MAX_HZ = 3500;
 const DEFAULT_MAX_FFT = 16384;
 const DEFAULT_MIN_FFT = 4096;
@@ -216,9 +216,13 @@ function analyzePeaks(pcm: Float32Array, sampleRate: number, opts: ChromaOptions
  * seguimiento de f0 en el tiempo (`bassTrack`).
  */
 const BASS_TRACK_MAX_HZ = 100;
-/** Decimación del seguimiento del bajo (a la frecuencia de análisis, 22 050 / 8 ≈ 2756 Hz). */
-const BASS_TRACK_DECIMATE = 8;
-/** Salto del seguimiento, en muestras decimadas (~11,6 ms a 2756 Hz). */
+/**
+ * Decimación del seguimiento del bajo (a la frecuencia de análisis, 22 050 / 4 ≈ 5512 Hz).
+ * Con 8 el salto era de 11,6 ms y en una semicorchea a 140 cabían muy pocos frames
+ * quietos; con 2 volvía a acertar menos (V24-08: la tabla está en `analysis-808-v1.test.ts`).
+ */
+const BASS_TRACK_DECIMATE = 4;
+/** Salto del seguimiento, en muestras decimadas (~5,8 ms a 5512 Hz). */
 const BASS_TRACK_HOP = 32;
 /** Dos frames vecinos a más de esto (cents) no son una nota quieta: glide o ataque. */
 const BASS_STEADY_CENTS = 25;
@@ -246,7 +250,7 @@ interface BassTrack {
  * croma daba Do# por encima de Do aunque el 808 está clavado en Do. Ninguna
  * ventana de FFT lo arregla —el problema es la duración de la nota, no la
  * resolución del análisis—; contar ciclos sí: YIN sobre los graves filtrados
- * mide el periodo de cada 11 ms, y solo se quedan los frames en los que la f0
+ * mide el periodo de cada 6 ms, y solo se quedan los frames en los que la f0
  * no se mueve (fuera ataques, glides y el barrido del bombo).
  *
  * `null` si no hay señal periódica en los graves: entonces se queda la FFT.
