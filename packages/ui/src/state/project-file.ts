@@ -24,6 +24,7 @@ import { rehydrateSamples } from '../browser/sound-actions';
 import { engine, setActivePattern, store } from './app';
 import { collectWorkletSamples } from './sample-gc';
 import { projectLoadRequests } from './project-load-request';
+import { retryUnsavedTakes, useTrackCapture } from './track-capture';
 import { confirmDiscard, isDirty, markClean, markCleanAt, withDiscardGuard } from './autosave';
 import { lastLocalUndo, toast, toastWithUndo, type ToastKind } from './toasts';
 import {
@@ -394,6 +395,8 @@ export async function saveProject(saveAs = false): Promise<void> {
     notify(tr('Guardar proyectos requiere la app de escritorio.', 'Saving projects requires the desktop app.'), 'warning');
     return;
   }
+  // Una pasada que el disco no dejó escribir entra ahora, antes de la foto. Sin ninguna, ni un tick de espera.
+  if (useTrackCapture.getState().unsaved > 0) await retryUnsavedTakes();
   const epoch = store.historyEpoch;
   try {
     // Con ruta, Guardar escribe ENCIMA (sin diálogo). Sin ruta (nuevo o

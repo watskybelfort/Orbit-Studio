@@ -342,6 +342,50 @@ describe('INS-I4: cerrar con una captura en marcha pregunta', () => {
     expect(autosave.isDirty()).toBe(false);
   });
 
+  it('si el WAV no se puede escribir, «Guardar y salir» no sale y la toma no se pierde', async () => {
+    const r = withApp(await rig('hash'), vi.fn(async () => undefined));
+    const written: string[] = [];
+    (window as unknown as { orbit: { project: unknown } }).orbit.project = { save: async (_p: string | null, json: string) => { written.push(json); return 'x.orbit'; } };
+    const autosave = await import('../src/state/autosave');
+    const { createSaveAndCloseRunner } = await import('../src/state/save-and-close');
+    autosave.initAutosave();
+    const close = vi.fn(async () => undefined);
+    const cancel = vi.fn(async () => undefined);
+    const saveAndClose = createSaveAndCloseRunner({ dirty: autosave.isDirty, save: autosave.saveWithCapture, flushClean: async () => undefined, close, cancel });
+    r.saved.mockRejectedValue(new Error('disco lleno'));
+    r.release();
+    await start(r);
+    await saveAndClose();
+    expect(close).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(autosave.isDirty()).toBe(true);
+    expect(r.capture.useTrackCapture.getState()).toMatchObject({ trackIndex: null, saving: 0, unsaved: 1 });
+    expect(r.capture.useTrackCapture.getState().recoveryNotice).toMatch(/disco lleno.*Sigue en memoria/);
+    // Ya hay sitio: la misma orden la escribe, la mete en el .orbit y ahora sí cierra.
+    r.saved.mockResolvedValue('take.wav');
+    await saveAndClose();
+    expect(close).toHaveBeenCalledOnce();
+    expect(r.capture.useTrackCapture.getState()).toMatchObject({ unsaved: 0, recoveryNotice: null });
+    expect(written.at(-1)).toContain('recording:take.wav');
+    const clip = Object.values(r.store.project.clips).find((item) => item.kind === 'audio')!;
+    expect(clip.start).toBe(4);
+  });
+
+  it('una toma sin escribir no pasa a otro proyecto', async () => {
+    const r = withApp(await rig('hash'), vi.fn(async () => undefined));
+    const autosave = await import('../src/state/autosave');
+    autosave.initAutosave();
+    r.saved.mockRejectedValue(new Error('disco lleno'));
+    r.release();
+    await start(r);
+    await r.capture.stopTrackCapture();
+    expect(autosave.isDirty()).toBe(true);
+    r.store.replaceProject(r.core.createEmptyProject('B'));
+    autosave.markClean();
+    expect(r.capture.useTrackCapture.getState().unsaved).toBe(0);
+    expect(autosave.isDirty()).toBe(false);
+  });
+
   it('«Guardar y salir» para la captura y la guarda dentro', () => {
     const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
     expect(read('state/autosave.ts')).toMatch(/saveWithCapture\(\): Promise<void> \{\n\s*await stopTrackCapture\(\);\n\s*await saveProject\(\);/);

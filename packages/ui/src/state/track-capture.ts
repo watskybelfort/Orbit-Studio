@@ -31,6 +31,8 @@ interface TrackCaptureState {
   seconds: number;
   /** Tomas ya paradas que aún se están guardando: todavía no están en el proyecto. */
   saving: number;
+  /** Tomas que el disco no dejó escribir: siguen en memoria y se reintentan al guardar. */
+  unsaved: number;
   error: string | null;
   /** Resultado de una toma no insertada; independiente de una captura nueva. */
   recoveryNotice: string | null;
@@ -40,6 +42,7 @@ export const useTrackCapture = create<TrackCaptureState>(() => ({
   trackIndex: null,
   seconds: 0,
   saving: 0,
+  unsaved: 0,
   error: null,
   recoveryNotice: null,
 }));
@@ -157,8 +160,47 @@ const finishing = new Set<Promise<void>>();
 
 /** ¿Hay una pasada que se perdería al cerrar? La está grabando, o se está guardando. */
 export function isCaptureAtRisk(): boolean {
-  const { trackIndex, saving } = useTrackCapture.getState();
-  return trackIndex !== null || saving > 0;
+  const { trackIndex, saving, unsaved } = useTrackCapture.getState();
+  return trackIndex !== null || saving > 0 || unsaved > 0;
+}
+
+/** Una pasada ya parada: su audio y de dónde salió. */
+interface Take {
+  context: CaptureContext;
+  left: Float32Array;
+  right: Float32Array;
+  captured: number;
+}
+
+/** Las que no se pudieron escribir. Una pasada en vivo no se repite: no se tira porque el disco esté lleno. */
+let unsavedTakes: Take[] = [];
+let unsavedNotice: string | null = null;
+let unsubscribeUnsaved: (() => void) | null = null;
+
+function setUnsavedTakes(takes: Take[]): void {
+  unsavedTakes = takes;
+  if (takes.length > 0) {
+    // Solo se cambia de proyecto después de guardar o de decir que no se guarda.
+    unsubscribeUnsaved ??= store.subscribeBeforeReplace(() => setUnsavedTakes([]));
+  } else {
+    unsubscribeUnsaved?.();
+    unsubscribeUnsaved = null;
+  }
+  useTrackCapture.setState({ unsaved: takes.length });
+}
+
+/** Vuelve a escribir las tomas que fallaron. Lo llama `saveProject`: si vuelve a fallar, el proyecto sigue pendiente. */
+export async function retryUnsavedTakes(): Promise<void> {
+  const takes = unsavedTakes;
+  if (takes.length === 0) return;
+  useTrackCapture.setState((s) => ({ saving: s.saving + 1 }));
+  setUnsavedTakes([]);
+  try {
+    for (const take of takes) await storeTake(take);
+  } finally {
+    useTrackCapture.setState((s) => ({ saving: s.saving - 1 }));
+  }
+  if (unsavedTakes.length === 0 && useTrackCapture.getState().recoveryNotice === unsavedNotice) dismissCaptureRecovery();
 }
 
 /** Para la captura y espera a que esté en el proyecto. Si ya estaba parada, espera a la que se guarda. */
@@ -182,9 +224,6 @@ async function finishTrackCapture(): Promise<void> {
   activeCapture = null;
   unsubscribeCapture?.();
   unsubscribeCapture = null;
-  const isCurrent = () => context.epoch === store.historyEpoch && context.projectId === store.project.id;
-  const ownsStatus = () => context.request === captureRequest;
-  const { sampleRate: capturedRate, startBeat: capturedStart, trackName } = context;
   engine.setTrackCapture(trackIndex, false);
   useTrackCapture.setState((s) => ({ trackIndex: null, seconds: 0, saving: s.saving + 1 }));
 
@@ -194,11 +233,19 @@ async function finishTrackCapture(): Promise<void> {
   chunksR = [];
   const captured = total;
   total = 0;
-  if (captured < capturedRate * 0.1) {
-    if (ownsStatus()) useTrackCapture.setState({ error: tr('La toma salió demasiado corta', 'The take was too short') });
+  if (captured < context.sampleRate * 0.1) {
+    if (context.request === captureRequest) useTrackCapture.setState({ error: tr('La toma salió demasiado corta', 'The take was too short') });
     return;
   }
+  await storeTake({ context, left, right, captured });
+}
 
+/** Escribe la toma y la pone en el proyecto. No lanza: lo que no se pudo queda dicho, y si no llegó al disco, en `unsaved`. */
+async function storeTake(take: Take): Promise<void> {
+  const { context, left, right, captured } = take;
+  const isCurrent = () => context.epoch === store.historyEpoch && context.projectId === store.project.id;
+  const ownsStatus = () => context.request === captureRequest;
+  const { sampleRate: capturedRate, startBeat: capturedStart, trackName } = context;
   let savedFile: string | null = null;
   let uploadStarted = false;
   let inserted = false;
@@ -320,7 +367,15 @@ async function finishTrackCapture(): Promise<void> {
   } catch (err) {
     const error = err instanceof Error ? err.message : tr('No se pudo guardar la toma', 'Couldn’t save the take');
     if (savedFile) preserveTake(tr('No se pudo insertar en el proyecto.', 'Couldn’t insert it into the project.'));
-    else useTrackCapture.setState({
+    else if (isCurrent()) {
+      // Sigue en memoria y cuenta como trabajo sin guardar: cerrar pregunta, y «Guardar y salir» no sale sin ella.
+      setUnsavedTakes([...unsavedTakes, take]);
+      unsavedNotice = tr(
+        `No se pudo guardar la toma de «${context.projectTitle}»: ${error}. Sigue en memoria: guarda el proyecto y se intenta otra vez. Si cierras sin guardar, se pierde.`,
+        `Couldn’t save the take from “${context.projectTitle}”: ${error}. It’s still in memory: save the project to try again. If you close without saving, it’s lost.`,
+      );
+      useTrackCapture.setState({ recoveryNotice: unsavedNotice });
+    } else useTrackCapture.setState({
       // El cambio de sesión retira el permiso para insertar en B, no el deber
       // de avisar de una pasada perdida de A. No se promete un archivo cuya
       // escritura nunca llegó a confirmarse, ni se pisa el error de B.
