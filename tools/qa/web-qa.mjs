@@ -87,7 +87,7 @@ async function ask(cdp, path) {
 /** Una pregunta por CDP, una respuesta. */
 const command = (ws, method, params = {}) => new Promise((done, fail) => {
   const socket = new globalThis.WebSocket(ws);
-  const timer = setTimeout(() => { socket.close(); fail(new Error(`${method} no contesta`)); }, 5000);
+  const timer = setTimeout(() => { socket.close(); fail(new Error(`${method} no contesta`)); }, 20_000); // con el PC lleno, Chrome tarda
   socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }));
   socket.onerror = () => { clearTimeout(timer); fail(new Error(`${method}: sin conexión`)); };
   socket.onmessage = (e) => { clearTimeout(timer); socket.close(); done(JSON.parse(e.data).result); };
@@ -109,10 +109,11 @@ async function start(n, address, size) {
     const page = (await ask(cdp, '/json'))?.find((t) => t.type === 'page' && t.url.startsWith('http'));
     if (page) {
       const version = await ask(cdp, '/json/version');
-      const { commandLine } = await command(version.webSocketDebuggerUrl, 'SystemInfo.getInfo');
+      // Si no llega a confirmarlo, también se cierra: podría sonar.
+      const { commandLine } = await command(version.webSocketDebuggerUrl, 'SystemInfo.getInfo').catch(() => ({ commandLine: '' }));
       if (!commandLine.includes('--mute-audio')) {
         await stop(n);
-        throw new Error('ese Chrome no arrancó mudo: cerrado');
+        throw new Error('ese Chrome no confirmó que va mudo: cerrado');
       }
       return console.log(`lista la ${n}: CDP ${cdp}, muda, ${page.url}`);
     }
