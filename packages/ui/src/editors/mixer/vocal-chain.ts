@@ -237,62 +237,134 @@ export interface VocalChainOptions {
   /**
    * «Imprimir el autotune al grabar»: el Autotune va a la cadena de ENTRADA
    * (en modo Directo) en vez de a inserts. Si la entrada está llena, se
-   * queda en inserts como siempre.
+   * queda en inserts como siempre. Si la pista ya tiene uno, no decide nada:
+   * se queda donde está.
    */
   print?: boolean;
 }
 
-/** ¿Va el Autotune a la entrada? Pide la opción y un hueco libre en la entrada. */
-export function vocalChainPrints(
-  plan: VocalChainPlan,
-  track: Pick<MixerTrack, 'inputSlots'>,
-  opts: VocalChainOptions = {},
-): boolean {
+/** Marca de los efectos que pone la cadena, en su id: así la siguiente sabe cuáles son suyos. */
+const CHAIN_ID = 'vocal-';
+
+type ChainTrack = Pick<MixerTrack, 'slots' | 'inputSlots'>;
+
+/** Perillas que no dicen de quién es un Autotune: la tonalidad y el modo van con el tema y el sitio. */
+const NOT_OURS: ReadonlySet<string> = new Set(['root', 'scale', 'mode']);
+
+/**
+ * ¿Lo puso una cadena vocal? Lo dice su id o, en los proyectos de antes de la
+ * marca, que siga con los ajustes de fábrica de algún estilo. Un EQ puesto a
+ * mano no cumple ninguna de las dos y no se toca.
+ */
+function isFromChain(slot: EffectSlot): boolean {
+  if (slot.id.startsWith(CHAIN_ID)) return true;
+  return VOCAL_STYLES.some((style) =>
+    vocalChainPlan(style.id, {}).items.some(
+      (it) => it.kind === slot.kind && it.mix === slot.mix &&
+        Object.entries(it.params).every(([key, value]) => NOT_OURS.has(key) || slot.params[key] === value),
+    ),
+  );
+}
+
+/** El Orbit Tune que ya tiene la pista. Manda el de la entrada: es el que se graba. */
+export function existingTune(track: ChainTrack): { chain: 'input' | 'insert'; slotIndex: number; slot: EffectSlot } | null {
+  for (const [chain, slots] of [['input', track.inputSlots ?? []], ['insert', track.slots]] as const) {
+    const slotIndex = slots.findIndex((slot) => slot?.kind === 'autotune');
+    if (slotIndex >= 0) return { chain, slotIndex, slot: slots[slotIndex]! };
+  }
+  return null;
+}
+
+/** Inserts de la cadena vocal que ya hay, y que la nueva sustituye. El Orbit Tune que se reutiliza no cuenta. */
+export function previousChain(track: ChainTrack): number[] {
+  const tune = existingTune(track);
+  return track.slots.flatMap((slot, i) =>
+    slot && !(tune?.chain === 'insert' && tune.slotIndex === i) && isFromChain(slot) ? [i] : [],
+  );
+}
+
+/** ¿Queda el Autotune en la entrada? El que ya hay, donde esté; uno nuevo, si se pide y hay hueco. */
+export function vocalChainPrints(plan: VocalChainPlan, track: ChainTrack, opts: VocalChainOptions = {}): boolean {
+  const tune = existingTune(track);
+  if (tune) return tune.chain === 'input';
   return !!opts.print && plan.items.some((it) => it.kind === 'autotune') &&
     firstFreeSlot(track.inputSlots, INPUT_SLOTS) >= 0;
 }
 
-/** Inserts libres que necesita la cadena (uno menos si el Autotune va a la entrada). */
-export function vocalChainInsertsNeeded(
-  plan: VocalChainPlan,
-  track: Pick<MixerTrack, 'inputSlots'>,
-  opts: VocalChainOptions = {},
-): number {
-  return plan.items.length - (vocalChainPrints(plan, track, opts) ? 1 : 0);
+/** Inserts que necesita la cadena (uno menos si el Autotune ya está o va a la entrada). */
+export function vocalChainInsertsNeeded(plan: VocalChainPlan, track: ChainTrack, opts: VocalChainOptions = {}): number {
+  return plan.items.length - (existingTune(track) || vocalChainPrints(plan, track, opts) ? 1 : 0);
+}
+
+/** Inserts con los que cuenta: los libres y los de la cadena que sustituye. */
+export function vocalChainRoom(track: ChainTrack): number {
+  return freeSlots(track).length + previousChain(track).length;
 }
 
 /**
- * La cadena como UN comando (un paso de undo), en los primeros slots libres y
- * en el orden del plan. `null` si no caben. Con `print`, el Autotune va al
- * primer hueco de la entrada y el resto a inserts.
+ * La cadena como UN comando (un paso de undo) y en el orden del plan. `null`
+ * si no cabe. Ocupa el sitio de la cadena vocal anterior y, si le falta, los
+ * huecos libres. El efecto que repite (el EQ, el compresor…) conserva su id:
+ * lo que estuviera automatizado sigue apuntando a él.
+ *
+ * El Orbit Tune que ya hubiera no se dobla ni se muda —una toma cruda dejaría
+ * de afinarse y una impresa se afinaría dos veces—: coge el ajuste del estilo
+ * donde está.
  */
 export function vocalChainCommand(
   plan: VocalChainPlan,
-  track: Pick<MixerTrack, 'slots' | 'name' | 'inputSlots'>,
+  track: ChainTrack & Pick<MixerTrack, 'name'>,
   trackIndex: number,
   newId: () => string,
   opts: VocalChainOptions = {},
 ): Command | null {
-  const free = freeSlots(track);
+  const needed = vocalChainInsertsNeeded(plan, track, opts);
+  if (vocalChainRoom(track) < needed) return null;
   const prints = vocalChainPrints(plan, track, opts);
-  if (free.length < vocalChainInsertsNeeded(plan, track, opts)) return null;
+  const tune = existingTune(track);
+  const old = previousChain(track);
   const style = VOCAL_STYLES.find((s) => s.id === plan.style)?.label ?? plan.style;
   const label = tr(
     `Cadena vocal ${style} en «${track.name}»${prints ? ' (Orbit Tune impreso)' : ''}`,
     `${style} vocal chain on “${track.name}”${prints ? ' (printed Orbit Tune)' : ''}`,
   );
-  const commands: Command[] = [];
+
+  // Primero los sitios de la cadena anterior; luego los huecos que siguen al
+  // Orbit Tune, que afina antes que los demás; y si no llega, los de delante.
+  const after = tune?.chain === 'insert' ? tune.slotIndex : -1;
+  const free = freeSlots(track);
+  const places = [...old, ...free.filter((i) => i > after), ...free.filter((i) => i < after)]
+    .slice(0, needed)
+    .sort((a, b) => a - b);
+
+  const reusable = old.map((i) => track.slots[i]!);
+  const idFor = (kind: EffectKind): string => {
+    const at = reusable.findIndex((slot) => slot.kind === kind);
+    return at >= 0 ? reusable.splice(at, 1)[0]!.id : `${CHAIN_ID}${newId()}`;
+  };
+
+  // Se vacía antes de poner: un mismo id no puede estar en dos sitios.
+  const commands: Command[] = old.map((slotIndex) => ({ type: 'setEffect', trackIndex, slotIndex, slot: null }));
   let next = 0;
   for (const it of plan.items) {
-    const params = { ...it.params };
+    if (it.kind === 'autotune' && tune) {
+      const params = applyAutotunePreset(tune.slot.params, VOCAL_STYLE_PRESET[plan.style]);
+      if (plan.keyFromProject) Object.assign(params, { root: it.params['root'], scale: it.params['scale'] });
+      commands.push({
+        type: tune.chain === 'input' ? 'setInputEffect' : 'setEffect',
+        trackIndex,
+        slotIndex: tune.slotIndex,
+        slot: { ...tune.slot, enabled: true, mix: it.mix, params },
+      });
+      continue;
+    }
+    const slot: EffectSlot = { id: idFor(it.kind), kind: it.kind, enabled: true, mix: it.mix, params: { ...it.params } };
     if (prints && it.kind === 'autotune') {
-      if (autotuneHasMode()) params['mode'] = AUTOTUNE_MODE_LIVE;
-      const slot: EffectSlot = { id: newId(), kind: it.kind, enabled: true, mix: it.mix, params };
+      if (autotuneHasMode()) slot.params['mode'] = AUTOTUNE_MODE_LIVE;
       commands.push({ type: 'setInputEffect', trackIndex, slotIndex: firstFreeSlot(track.inputSlots, INPUT_SLOTS), slot });
       continue;
     }
-    const slot: EffectSlot = { id: newId(), kind: it.kind, enabled: true, mix: it.mix, params };
-    commands.push({ type: 'setEffect', trackIndex, slotIndex: free[next++]!, slot });
+    commands.push({ type: 'setEffect', trackIndex, slotIndex: places[next++]!, slot });
   }
   return { type: 'batch', label, commands };
 }

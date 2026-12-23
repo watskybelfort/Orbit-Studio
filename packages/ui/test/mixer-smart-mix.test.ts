@@ -128,6 +128,61 @@ describe('cadena vocal por estilo', () => {
     expect(JSON.stringify(store.project.mixer[1])).toBe(before);
   });
 
+  it('sobre otra cadena la sustituye: ni se dobla ni toca lo puesto a mano, en un solo Deshacer', () => {
+    const p = voiceAndBeat();
+    p.mixer[1]!.slots[0] = { id: 'mio', kind: 'eq', enabled: true, mix: 1, params: defaultEffectParams('eq') };
+    const store = new ProjectStore(p);
+    const put = (style: 'trap' | 'reggaeton' | 'boombap') =>
+      store.dispatch(vocalChainCommand(vocalChainPlan(style, store.project), store.project.mixer[1]!, 1, id, { print: true })!);
+    const kinds = () => store.project.mixer[1]!.slots.map((s) => s?.kind ?? null).slice(0, 7);
+    put('trap');
+    const eqId = store.project.mixer[1]!.slots[1]!.id;
+    // Tocarla después no la deja de hacer suya.
+    store.dispatch({ type: 'setEffectParam', trackIndex: 1, slotIndex: 1, key: 'midGain', value: 7 });
+    const before = JSON.stringify(store.project.mixer[1]);
+    const steps = store.history.length;
+    put('boombap');
+    expect(kinds()).toEqual(['eq', 'eq', 'compressor', 'distortion', 'reverb', null, null]);
+    expect(store.project.mixer[1]!.slots[0]!.id).toBe('mio');
+    expect(store.project.mixer[1]!.slots[1]).toMatchObject({ id: eqId, params: { midFreq: 1800 } });
+    expect(store.project.mixer[1]!.inputSlots!.filter((s) => s?.kind === 'autotune')).toHaveLength(1);
+    expect(store.history.length).toBe(steps + 1);
+    store.undo();
+    expect(JSON.stringify(store.project.mixer[1])).toBe(before);
+    put('reggaeton');
+    put('trap');
+    expect(kinds()).toEqual(['eq', 'eq', 'compressor', 'deesser', 'delay', 'reverb', null]);
+  });
+
+  it('reconoce la cadena de un proyecto de antes por sus ajustes', () => {
+    const p = voiceAndBeat();
+    vocalChainPlan('trap', p).items.forEach((it, i) => {
+      p.mixer[1]!.slots[i] = { id: `viejo${i}`, kind: it.kind, enabled: true, mix: it.mix, params: { ...it.params } };
+    });
+    const store = new ProjectStore(p);
+    store.dispatch(vocalChainCommand(vocalChainPlan('boombap', p), store.project.mixer[1]!, 1, id, { print: true })!);
+    const track = store.project.mixer[1]!;
+    expect(track.slots.map((s) => s?.kind ?? null).slice(0, 7)).toEqual(['autotune', 'eq', 'compressor', 'distortion', 'reverb', null, null]);
+    expect(track.inputSlots?.some(Boolean) ?? false).toBe(false);
+  });
+
+  it('el Orbit Tune que ya hay se reutiliza donde esté, con el ajuste del estilo', () => {
+    for (const chain of ['inputSlots', 'slots'] as const) {
+      const p = voiceAndBeat();
+      p.key = { root: 2, scale: 'Menor natural', source: 'manual' };
+      const tune = { id: 'tune', kind: 'autotune' as const, enabled: false, mix: 1, params: { ...defaultEffectParams('autotune'), speed: 90 } };
+      p.mixer[1]![chain] = Array.from({ length: chain === 'slots' ? p.mixer[1]!.slots.length : 4 }, (_, i) => (i === 1 ? tune : null));
+      const store = new ProjectStore(p);
+      store.dispatch(vocalChainCommand(vocalChainPlan('trap', p), store.project.mixer[1]!, 1, id, { print: chain === 'slots' })!);
+      const track = store.project.mixer[1]!;
+      const tunes = [...(track.inputSlots ?? []), ...track.slots].filter((s) => s?.kind === 'autotune');
+      expect(tunes, chain).toHaveLength(1);
+      expect(track[chain]![1], chain).toMatchObject({ id: 'tune', enabled: true, params: { speed: 0, root: 2 } });
+      const from = chain === 'slots' ? 2 : 0;
+      expect(track.slots.slice(from, from + 5).map((s) => s?.kind)).toEqual(['eq', 'compressor', 'deesser', 'delay', 'reverb']);
+    }
+  });
+
   it('sin sitio no inserta nada', () => {
     const p = voiceAndBeat();
     const full = p.mixer[1]!;

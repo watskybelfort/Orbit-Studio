@@ -25,14 +25,18 @@ import { store } from '../../state/app';
 import { toggleTrackCapture, useTrackCapture } from '../../state/track-capture';
 import { applyVoiceOverBeat } from '../../state/flow-match';
 import { readBeatKey } from '../../state/flow-tune';
+import { currentMixGenre } from '../../state/song-genre';
 import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { type InsertIdentity } from './insert-identity';
 import {
   VOCAL_STYLES,
+  existingTune,
+  previousChain,
   vocalChainCommand,
   vocalChainInsertsNeeded,
   vocalChainPlan,
   vocalChainPrints,
+  vocalChainRoom,
   type VocalStyle,
 } from './vocal-chain';
 import { FxChain } from '../fx-chain/FxChain';
@@ -95,8 +99,10 @@ export function ChainPanel({
   // La cadena vocal, por estilo y con vista previa (`vocal-chain.ts`): primero
   // se enseña qué va a entrar y por qué; insertar es UN paso de undo.
   const vocalPlan = useMemo(() => vocalChainPlan(vocalStyle, { key: projectKey }), [vocalStyle, projectKey]);
-  const freeSlots = track.slots.filter((s) => !s).length;
-  /** Inserts que pide la cadena: uno menos si el Autotune va a la entrada. */
+  const vocalRoom = vocalChainRoom(track);
+  const vocalReplaces = previousChain(track).length > 0;
+  const vocalTune = existingTune(track);
+  /** Inserts que pide la cadena: uno menos si el Autotune ya está o va a la entrada. */
   const vocalNeeds = vocalChainInsertsNeeded(vocalPlan, track, { print: vocalPrint });
   const vocalPrints = vocalChainPrints(vocalPlan, track, { print: vocalPrint });
   /** «Leer del beat» en la vista previa: leyendo, o lo que salió si no salió nada. */
@@ -154,16 +160,18 @@ export function ChainPanel({
         <button
           className="vocal-chain-btn"
           title={
-            freeSlots < vocalNeeds
+            vocalRoom < vocalNeeds
               ? tr(`La cadena vocal necesita ${vocalNeeds} inserts libres`, `The vocal chain needs ${vocalNeeds} free inserts`)
               : tr(
                   'Cadena vocal por estilo (Trap, Reggaetón, Boom bap) con afinación: ves qué entra antes de insertarla',
                   'Vocal chain by style (Trap, Reggaeton, Boom bap) with tuning: see what goes in before inserting it',
                 )
           }
-          disabled={freeSlots < vocalNeeds || trackIndex === 0}
+          disabled={vocalRoom < vocalNeeds || trackIndex === 0}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
+            const genre = currentMixGenre();
+            if (genre !== 'generico') setVocalStyle(genre);
             setVocalMenu({ x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
           }}
         >
@@ -400,12 +408,12 @@ export function ChainPanel({
             )}
             <label
               className="vocal-preview-print"
-              title={tr(
+              title={vocalTune ? tr('Esta pista ya tiene un Orbit Tune: coge el ajuste del estilo y se queda donde está.', 'This track already has an Orbit Tune: it takes the style setting and stays where it is.') : tr(
                 'El Orbit Tune va a la entrada de la pista (modo Directo): te oyes afinado al cantar y la toma se graba afinada, con la voz cruda guardada aparte. Sin marcar, va al primer efecto y solo se aplica al reproducir.',
                 'Orbit Tune goes on the track input (Direct mode): you hear yourself tuned while singing and the take is recorded tuned, with the raw vocal kept separately. Unchecked, it goes in the first effect slot and only applies on playback.',
               )}
             >
-              <input type="checkbox" checked={vocalPrint} onChange={(e) => setVocalPrint(e.target.checked)} />
+              <input type="checkbox" checked={vocalTune ? vocalPrints : vocalPrint} disabled={!!vocalTune} onChange={(e) => setVocalPrint(e.target.checked)} />
               <span>{tr('Imprimir Orbit Tune al grabar', 'Print Orbit Tune when recording')}</span>
             </label>
             <div className="vocal-preview-actions">
@@ -413,7 +421,9 @@ export function ChainPanel({
                 {tr('Cancelar', 'Cancel')}
               </button>
               <button type="button" className="vocal-chain-btn" onClick={applyVocalChain}>
-                {tr(`Insertar en «${identity.name}»`, `Insert on “${identity.name}”`)}
+                {vocalReplaces
+                  ? tr(`Sustituir en «${identity.name}»`, `Replace on “${identity.name}”`)
+                  : tr(`Insertar en «${identity.name}»`, `Insert on “${identity.name}”`)}
               </button>
             </div>
           </div>
