@@ -203,7 +203,7 @@ describe('BUG031: carga de librería conserva sesión y destinos', () => {
   });
 
   it('los cuatro handlers usan el adaptador probado y validan los avisos posteriores', () => {
-    for (const file of ['browser/Browser.tsx', 'editors/channel/KeymapEditor.tsx', 'editors/rack/ChannelRack.tsx', 'editors/playlist/Playlist.tsx']) {
+    for (const file of ['browser/Browser.tsx', 'editors/channel/KeymapEditor.tsx', 'editors/rack/useSoundDrop.ts', 'editors/playlist/Playlist.tsx']) {
       const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
       expect(source, file).toContain('runSoundLoadAction(');
       expect(source, file).toContain('check();');

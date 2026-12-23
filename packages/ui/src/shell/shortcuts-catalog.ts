@@ -86,6 +86,14 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
+    title: 'Channel Rack',
+    rows: [
+      { keys: 'Shift+↑ · Shift+↓', what: tr('Probar en el canal elegido el sonido anterior o el siguiente, sin tocar sus notas', 'Try the previous or next sound on the selected channel, leaving its notes alone') },
+      { keys: tr('Arrastrar un sonido', 'Drag a sound'), what: tr('Sobre un canal, cambia su sonido; entre dos, crea un canal ahí', 'Onto a channel, changes its sound; between two, creates a channel there') },
+      { keys: 'Alt+C', what: tr('Duplicar el canal elegido, con sus notas', 'Duplicate the selected channel, with its notes') },
+    ],
+  },
+  {
     title: 'Piano Roll',
     rows: [
       { keys: 'P · B · C', what: tr('Herramienta: dibujar, pincel, cortar', 'Tool: draw, paint, slice') },

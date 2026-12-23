@@ -86,9 +86,9 @@ describe('el triaje del arrastre del Explorador es síncrono, en el código real
     triageIsSyncBeforeAwait(body);
   });
 
-  it('ChannelRack.tsx: el onDrop del rack entero', () => {
-    const file = readSource('editors/rack/ChannelRack.tsx');
-    const body = functionBodyAfter(file, 'onDrop={(e) => {');
+  it('useSoundDrop.ts: el onDrop del rack entero', () => {
+    const file = readSource('editors/rack/useSoundDrop.ts');
+    const body = functionBodyAfter(file, 'const onDrop = (e: DragEvent<HTMLElement>) => {');
     expect(body).toContain('hasSystemFiles(e.dataTransfer)');
     triageIsSyncBeforeAwait(body);
   });

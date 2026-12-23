@@ -51,8 +51,10 @@ import {
 import {
   anyChannelSoloOn,
   channelAudible,
+  channelInUse,
   busOfChannel,
   createChannel,
+  duplicateChannelCommands,
   freeBusTrack,
   defaultMixerTrackName,
   groupBusTrack,
@@ -72,17 +74,13 @@ import {
   type InstrumentKind,
   type Note,
 } from '@orbit/core';
-import { hasSystemFiles, importTriaged, triageDrop } from '../../browser/dropped-audio';
 import { USER_PLUGINS_TITLE } from '../mixer/effect-groups';
-import {
-  addSamplerChannels,
-  collectSessionSamples,
-  getDragEntries,
-  runSoundLoadAction,
-  SOUND_MIME,
-} from '../../browser/sound-actions';
+import { ensureIndexed, useLibraryIndex } from '../../browser/library-index';
+import { collectSessionSamples } from '../../browser/sound-actions';
+import { stepSound, TRIAL_SHOW_MS, useSoundTrial } from '../../browser/sound-trial';
+import { bubble, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
-import { IconSearch } from '../../icons';
+import { IconChevron, IconSearch } from '../../icons';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { InstrumentPluginView } from '../../plugins/PluginView';
 import { reportActivity } from '../../collab/presence';
@@ -120,6 +118,8 @@ import {
   RACK_FILTERS,
 } from './filters';
 import { getChannelDrag, isChannelDrag, setChannelDrag } from './channel-drag';
+import { useRackKeys } from './rack-keys';
+import { useSoundDrop } from './useSoundDrop';
 import { asSingleCommand, createGroupBusCommands, setGroupBusCommands } from './group-bus';
 import { humanizeStepsCommand, randomizeStepsCommand } from './step-tools';
 import { DEFAULT_VELOCITY, defaultKey, isMelodic, playStepOf, STEP, stepIndexOf } from './steps';
@@ -221,6 +221,35 @@ export function ChannelRack() {
   const [gesture, setGesture] = useState<PaintGesture | null>(null);
   const detachGestureEnd = useRef<(() => void) | null>(null);
   useEffect(() => () => detachGestureEnd.current?.(), []);
+
+  // ── Probar sonidos en un canal (PRO-07) ────────────────────────────────────
+  const rootRef = useRef<HTMLDivElement>(null);
+  const soundDrop = useSoundDrop();
+  // Los de la librería se leen al abrir el rack con sonidos dentro; uno que no
+  // esté en la lista (una carpeta que se añadió después) la hace releer.
+  useEffect(() => {
+    for (const { sampleId } of Object.values(project.channels)) if (sampleId) ensureIndexed(sampleId);
+  }, [project.channels]);
+
+  /** Una copia debajo del canal, que queda elegida. Un solo deshacer. */
+  const duplicateChannel = (channelId: Id, withNotes: boolean) => {
+    const ch = project.channels[channelId];
+    const copy = duplicateChannelCommands(project, channelId, withNotes);
+    if (!ch || !copy) return;
+    const label = tr(`Duplicar canal "${ch.name}"`, `Duplicate channel “${ch.name}”`);
+    store.dispatch({ type: 'batch', label, commands: copy.commands }, { label });
+    useUiStore.setState(selectionFor(ch.kind, copy.channelId));
+  };
+
+  const keys = useRackKeys(rootRef, (key) => {
+    const channelId = channelInUse(project, selectedChannelId);
+    if (channelId === undefined) return false;
+    if (key === 'duplicate') {
+      duplicateChannel(channelId, true);
+      return true;
+    }
+    return stepSound(channelId, key === 'sound-prev' ? -1 : 1);
+  });
 
   if (!pattern || patternId === undefined) {
     return <div className="rack rack-empty">{tr('No hay patrones en el proyecto.', 'There are no patterns in the project.')}</div>;
@@ -552,13 +581,30 @@ export function ChannelRack() {
     );
   };
 
-  /** Lado por el que caería el canal en esta fila (null = no es el destino). */
-  const dropSideOf = (id: Id): 'before' | 'after' | null =>
-    dropAt?.kind === 'row' && dropAt.channelId === id
-      ? dropAt.before
-        ? 'before'
-        : 'after'
-      : null;
+  /**
+   * Lado por el que caería en esta fila un canal (o un sonido, que nace como canal
+   * ahí); null = no es el destino.
+   */
+  const dropSideOf = (id: Id): 'before' | 'after' | null => {
+    const at = dropAt ?? soundDrop.over;
+    return at?.kind === 'row' && at.channelId === id ? (at.before ? 'before' : 'after') : null;
+  };
+
+  const isGroupTarget = (groupId: Id): boolean => {
+    const at = dropAt ?? soundDrop.over;
+    return at?.kind === 'group' && at.groupId === groupId;
+  };
+
+  const newHere = soundDrop.many ? tr('Canales nuevos aquí', 'New channels here') : tr('Canal nuevo aquí', 'New channel here');
+
+  /** Qué pasaría al soltar el sonido en esta fila: se dice antes de soltar. */
+  const soundHintOf = (id: Id): string | null => {
+    const at = soundDrop.over;
+    if (at?.kind === 'row' && at.channelId === id) return newHere;
+    if (at?.kind !== 'swap' || at.channelId !== id) return null;
+    const name = localizedDefaultName(project.channels[id]?.name ?? '');
+    return tr(`Cambiar el sonido de «${name}»`, `Change the sound of “${name}”`);
+  };
 
   const patchGroup = (groupId: Id, patch: Partial<Omit<ChannelGroup, 'id'>>, label: string) =>
     store.dispatch({ type: 'patchChannelGroup', groupId, patch }, { label, mergeKey: `group:${groupId}:${label}` });
@@ -677,6 +723,7 @@ export function ChannelRack() {
       onRenameDone={() => setRenamingId(null)}
       dragging={dragId === id}
       dropSide={dropSideOf(id)}
+      dropHint={soundHintOf(id)}
       onDragStart={(e) => {
         setChannelDrag(e.dataTransfer, id);
         setDragId(id);
@@ -756,42 +803,11 @@ export function ChannelRack() {
 
   return (
     <div
+      ref={rootRef}
       className="rack"
       onPointerDown={() => reportActivity('Channel Rack')}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes(SOUND_MIME) || hasSystemFiles(e.dataTransfer)) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-        }
-      }}
-      onDrop={(e) => {
-        // Del Explorador del sistema: el reparto es SÍNCRONO y va antes de
-        // cualquier await (ver dropped-audio.ts), así que se hace aquí mismo.
-        if (hasSystemFiles(e.dataTransfer)) {
-          e.preventDefault();
-          const triage = triageDrop(e.dataTransfer);
-          if (triage.accepted.length > 0) {
-            notifyBanner(tr(`Importando ${triage.accepted.length} archivo(s)…`, `Importing ${triage.accepted.length} file(s)…`));
-          }
-          void runSoundLoadAction(async (check) => {
-            const { entries, avisos } = await importTriaged(triage);
-            check();
-            if (entries.length > 0) await addSamplerChannels(entries);
-            check();
-            const hecho =
-              entries.length > 0 ? tr(`${entries.length} canal(es) nuevos`, `${entries.length} new channel(s)`) : '';
-            const dicho = [hecho, ...avisos].filter(Boolean).join(' · ');
-            if (dicho) notifyBanner(dicho);
-          }, notifyBanner);
-          return;
-        }
-        // Un arrastre puede traer varias muestras: un canal para cada una, y
-        // un solo deshacer para todas.
-        const entries = getDragEntries(e.dataTransfer);
-        if (entries.length === 0) return;
-        e.preventDefault();
-        void runSoundLoadAction(() => addSamplerChannels(entries), notifyBanner);
-      }}
+      {...keys}
+      {...soundDrop.handlers}
     >
       <div className="rack-head">
         <div className="rack-pattern">
@@ -952,9 +968,8 @@ export function ChannelRack() {
           return (
           <div className="rack-group" key={group.id}>
             <div
-              className={`rack-group-head${
-                dropAt?.kind === 'group' && dropAt.groupId === group.id ? ' drop' : ''
-              }`}
+              data-rack-group={group.id}
+              className={`rack-group-head${isGroupTarget(group.id) ? ' drop' : ''}`}
               style={{ borderLeftColor: group.color }}
               onDragOver={(e) => dragOverTarget(e, { kind: 'group', groupId: group.id })}
               onDrop={(e) => dropChannel(e, { kind: 'group', groupId: group.id })}
@@ -968,6 +983,7 @@ export function ChannelRack() {
               >
                 {group.collapsed ? '▸' : '▾'}
               </button>
+              {soundDrop.over && isGroupTarget(group.id) && <span className="rack-drop-hint">{newHere}</span>}
               {renamingGroupId === group.id ? (
                 <input
                   className="rack-group-name-input"
@@ -1071,9 +1087,8 @@ export function ChannelRack() {
             {!group.collapsed && rows.map(renderRow)}
             {!group.collapsed && rows.length === 0 && (
               <div
-                className={`rack-group-empty${
-                  dropAt?.kind === 'group' && dropAt.groupId === group.id ? ' drop' : ''
-                }`}
+                data-rack-group={group.id}
+                className={`rack-group-empty${isGroupTarget(group.id) ? ' drop' : ''}`}
                 onDragOver={(e) => dragOverTarget(e, { kind: 'group', groupId: group.id })}
                 onDrop={(e) => dropChannel(e, { kind: 'group', groupId: group.id })}
               >
@@ -1097,6 +1112,11 @@ export function ChannelRack() {
           onDrop={(e) => dropChannel(e, { kind: 'loose' })}
         >
           {looseRows.map(renderRow)}
+          {soundDrop.over?.kind === 'loose' && (
+            <div className="rack-drop-end">
+              {soundDrop.many ? tr('Canales nuevos al final', 'New channels at the end') : tr('Canal nuevo al final', 'New channel at the end')}
+            </div>
+          )}
           {dragId !== null && (
             <div className="rack-loose-hint">
               {tr('Suelta aquí para dejarlo fuera de las carpetas', 'Drop here to keep it out of any folder')}
@@ -1287,6 +1307,26 @@ export function ChannelRack() {
             }}
           >
             {tr('Renombrar…', 'Rename…')}
+          </button>
+          <button
+            className="menu-item"
+            title={tr('Una copia debajo, con sus notas en todos los patrones', 'A copy below, with its notes in every pattern')}
+            onClick={() => {
+              duplicateChannel(chanMenu.id, true);
+              setChanMenu(null);
+            }}
+          >
+            {tr('Duplicar canal', 'Duplicate channel')}
+          </button>
+          <button
+            className="menu-item"
+            title={tr('El mismo sonido, con su mezcla y sus efectos, sin ninguna nota', 'The same sound, with its mix and effects, without any notes')}
+            onClick={() => {
+              duplicateChannel(chanMenu.id, false);
+              setChanMenu(null);
+            }}
+          >
+            {tr('Duplicar sin notas', 'Duplicate without notes')}
           </button>
           <label className="menu-item rack-chan-color">
             {tr('Cambiar color', 'Change color')}
@@ -1534,6 +1574,8 @@ interface ChannelRowProps {
   dragging: boolean;
   /** Guía de inserción: por dónde caería el canal arrastrado. */
   dropSide: 'before' | 'after' | null;
+  /** Qué pasaría al soltar aquí el sonido que se arrastra. */
+  dropHint: string | null;
   /** Arrastre desde el nombre (el asa). */
   onDragStart: (e: ReactDragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
@@ -1562,6 +1604,7 @@ function ChannelRow({
   onRenameDone,
   dragging,
   dropSide,
+  dropHint,
   onDragStart,
   onDragEnd,
   onDragOverRow,
@@ -1569,6 +1612,26 @@ function ChannelRow({
   onContextMenu,
 }: ChannelRowProps) {
   const [editingMix, setEditingMix] = useState(false);
+  /** Las flechas de probar sonidos: solo si el suyo tiene con quién compararse. */
+  const canStep = useLibraryIndex((s) => channel.sampleId !== undefined && s.rings.has(channel.sampleId));
+  const nameRef = useRef<HTMLSpanElement>(null);
+  // El sonido que se acaba de poner se lee en la burbuja: el canal se puede llamar
+  // «Bombo», y con las flechas delante su nombre no cabe entero.
+  const trial = useSoundTrial((s) => (s.channelId === channel.id ? s : null));
+  useEffect(() => {
+    if (!trial) return undefined;
+    const owner: BubbleOwner = {
+      box: () => nameRef.current!.getBoundingClientRect(),
+      anchor: () => nameRef.current,
+      content: () => ({ name: trial.place, text: trial.name }),
+      full: () => ({ name: '', text: trial.name }),
+      readOnly: true,
+      commit: () => false,
+      focus: () => {},
+    };
+    bubble.nudge(owner, TRIAL_SHOW_MS);
+    return () => bubble.drop(owner);
+  }, [trial]);
   const cancelMix = useRef(false);
   const cancelRename = useRef(false);
   /** Va al bus por no tener pista propia: la chapa enseña el bus, no la M. */
@@ -1693,8 +1756,9 @@ function ChannelRow({
   return (
     <>
     <div
+      data-rack-row={channel.id}
       className={`rack-row${selected ? ' sel' : ''}${dragging ? ' dragging' : ''}${
-        dropSide ? ` drop-${dropSide}` : ''
+        dropSide ? ` drop-${dropSide}` : dropHint ? ' drop-swap' : ''
       }`}
       onDragOver={onDragOverRow}
       onDrop={onDropRow}
@@ -1743,6 +1807,7 @@ function ChannelRow({
           }}
         />
       ) : (
+        <span ref={nameRef} className={`rack-name-cell${canStep ? ' can-step' : ''}`}>
         <button
           className={`rack-name${selected ? ' sel' : ''}`}
           style={{ borderLeftColor: channel.color }}
@@ -1768,9 +1833,33 @@ function ChannelRow({
           onPointerLeave={() => preview(false)}
           onPointerCancel={() => preview(false)}
         >
-          {localizedDefaultName(channel.name)}
+          <span className="rack-name-text">{localizedDefaultName(channel.name)}</span>
         </button>
+        {canStep && (
+          <span className="rack-sound-steps">
+            {([-1, 1] as const).map((delta) => (
+              <button
+                key={delta}
+                className={`rack-sound-step${delta < 0 ? ' back' : ''}`}
+                tabIndex={-1}
+                title={
+                  delta < 0
+                    ? tr('Sonido anterior, con las mismas notas (Mayús+↑)', 'Previous sound, same notes (Shift+↑)')
+                    : tr('Sonido siguiente, con las mismas notas (Mayús+↓)', 'Next sound, same notes (Shift+↓)')
+                }
+                onClick={() => {
+                  select();
+                  stepSound(channel.id, delta);
+                }}
+              >
+                <IconChevron size={12} />
+              </button>
+            ))}
+          </span>
+        )}
+        </span>
       )}
+      {dropHint && <span className="rack-drop-hint">{dropHint}</span>}
       {editingMix ? (
         <input
           className="rack-mix-input"
