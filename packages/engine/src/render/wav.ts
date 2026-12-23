@@ -19,6 +19,8 @@ export interface QuantizeOptions {
    * mismo archivo, export tras export (y los tests son reproducibles).
    */
   seed?: number;
+  /** Solo en flotante: lo que pasa de 0 dBFS se escribe entero en vez de recortarse. Para los stems, que se suman. */
+  overs?: boolean;
 }
 
 /** Semilla por defecto del dither: cualquiera distinta de 0, pero siempre la misma. */
@@ -101,7 +103,7 @@ export function encodeWav(
     for (const ch of [left, right]) {
       const x = Math.max(-1, Math.min(1, ch[i]!));
       if (isFloat) {
-        v.setFloat32(off, x, true);
+        v.setFloat32(off, opts.overs ? ch[i]! : x, true);
       } else if (depth === 24) {
         const s = Math.round(x * 8388607);
         v.setUint8(off, s & 0xff);

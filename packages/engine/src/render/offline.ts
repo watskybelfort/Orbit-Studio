@@ -4,7 +4,7 @@
  * Corre en Node (export CLI/tests) y en el navegador (Web Worker o directo).
  */
 
-import { hearsNotes } from '@orbit/core';
+import { hearsNotes, isDynamics } from '@orbit/core';
 import { KernelCore, MAX_BLOCK } from '../kernel-core';
 import type {
   CompiledChannel,
@@ -236,7 +236,7 @@ export function renderProject(
 
 /**
  * Stems: un render por pista del mixer, aislando su audio pero pasando por la
- * cadena completa (efectos de master incluidos).
+ * cadena completa, menos la dinámica del Master (`withoutMasterDynamics`).
  *
  * No basta con dejar audibles la pista y el master: si la pista va ruteada a un
  * bus intermedio (routeTo) o manda a un retorno de reverb (send), esas pistas
@@ -284,7 +284,7 @@ export function renderStems(
   trackIndices: number[],
   opts: RenderOptions = {},
 ): StemBatchResult {
-  return renderBatch(trackIndices, (idx) => trackStemProject(project, idx), opts);
+  return renderBatch(trackIndices, (idx) => trackStemProject(withoutMasterDynamics(project), idx), opts);
 }
 
 /**
@@ -312,7 +312,19 @@ export function renderChannelStems(
   channelIndices: number[],
   opts: RenderOptions = {},
 ): StemBatchResult {
-  return renderBatch(channelIndices, (idx) => channelStemProject(project, idx), opts);
+  return renderBatch(channelIndices, (idx) => channelStemProject(withoutMasterDynamics(project), idx), opts);
+}
+
+/**
+ * El limitador o el compresor del Master responden a la mezcla entera. Con una pista sola harían otra cosa —nada, o
+ * subirla—, y los stems sumados ya no daban el balance: hasta 14 dB fuera en un reggaetón. Sin ellos, la suma es la
+ * mezcla antes de esa dinámica, y quien mezcle los stems pone la suya.
+ */
+export function withoutMasterDynamics(project: CompiledProject): CompiledProject {
+  const master = project.mixer[0];
+  if (!master?.slots.some((s) => s?.enabled && isDynamics(s.kind))) return project;
+  const slots = master.slots.map((s) => (s && isDynamics(s.kind) ? { ...s, enabled: false } : s));
+  return { ...project, mixer: project.mixer.map((t, i) => (i === 0 ? { ...t, slots } : t)) };
 }
 
 function renderBatch(

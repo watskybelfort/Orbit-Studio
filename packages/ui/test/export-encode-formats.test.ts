@@ -86,6 +86,6 @@ describe('dither TPDF solo en el entregable de 16 bits', () => {
   it('el WAV del master y de los stems usan la misma regla', () => {
     const run = readSource('export/run-export.ts');
     expect(run).toContain('encodeWav(mix.left, mix.right, mix.sampleRate, opts.depth, deliveryQuantize(opts.depth))');
-    expect(run).toContain('encodeWav(res.left, res.right, res.sampleRate, opts.depth, deliveryQuantize(opts.depth))');
+    expect(run).toContain('encodeWav(res.left, res.right, res.sampleRate, depth, { ...deliveryQuantize(depth), overs: true })');
   });
 });

@@ -9,7 +9,7 @@
  * La regla:
  *   · los canales que suenan y van al Master → un stem POR CANAL (el kick, el
  *     808 y los hats, cada uno en su archivo; `renderChannelStems`, con sus
- *     inserts y la cadena del Master);
+ *     inserts y la cadena del Master, sin su dinámica);
  *   · cada pista de mixer usada que no es el Master → su stem de pista, como
  *     siempre (lo que el usuario ya agrupó, se respeta);
  *   · el Master como stem, solo si no hay nada de lo anterior (sería la

@@ -36,6 +36,8 @@ import type { ExportOptions, RunExportConfig } from '../src/export/run-export';
  */
 const renderStemsSpy = vi.fn();
 let failStemIndex: number | null = null;
+/** El stem de esta pista sale a +6 dBFS. */
+let hotStemIndex: number | null = null;
 /**
  * Si no es null, `renderProject` devuelve una mezcla senoidal con ese pico
  * lineal (1,5 = +3,5 dBFS, lo que recortaba «Para seguir en FL», C-03) en vez
@@ -61,6 +63,7 @@ vi.mock('@orbit/engine', async () => {
     ) => {
       renderStemsSpy(trackIndices);
       const outcome = actual.renderStems(project, trackIndices, opts);
+      if (hotStemIndex !== null) outcome.results.get(hotStemIndex)?.left.fill(2, 0, 100);
       if (failStemIndex !== null && outcome.results.has(failStemIndex)) {
         outcome.results.delete(failStemIndex);
         outcome.errors.set(failStemIndex, 'fallo simulado en el render del stem (test)');
@@ -165,6 +168,7 @@ describe('runExport: orquestación de render, corte y formatos', () => {
   afterEach(() => {
     renderStemsSpy.mockClear();
     failStemIndex = null;
+    hotStemIndex = null;
     loudPeak = null;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -428,6 +432,27 @@ describe('runExport: orquestación de render, corte y formatos', () => {
     const paths = writes.map((w) => w.path);
     expect(paths).toContain('/salida/beat-01-Kick Trap 01.wav');
     expect(paths).toContain('/salida/beat-02-Clap Snare duro.wav');
+  });
+
+  it('un stem que pasa de 0 dBFS va en flotante, entero, y se dice; los demás, a lo pedido', async () => {
+    const { runExport, writes, addChannelOnTrack } = await rig();
+    addChannelOnTrack(1);
+    addChannelOnTrack(2);
+    hotStemIndex = 2;
+    const core = await import('@orbit/core');
+    const { store } = await import('../src/state/app');
+    const limiter = { id: 'lim', kind: 'limiter' as const, enabled: true, mix: 1, params: core.freshEffectParams('limiter') };
+    store.dispatch({ type: 'setEffect', trackIndex: 0, slotIndex: 0, slot: limiter }, { label: 'limitador' });
+    const summary = await runExport('/salida/beat.wav', { ...BASE_OPTS, stems: true });
+    const wav = (n: string) => new DataView(writes.find((w) => w.path.includes(`beat-${n}`))!.bytes.slice().buffer);
+    expect([wav('01').getUint16(20, true), wav('01').getUint16(34, true)]).toEqual([1, 16]);
+    expect([wav('02').getUint16(20, true), wav('02').getUint16(34, true)]).toEqual([3, 32]);
+    expect(wav('02').getFloat32(44, true)).toBe(2);
+    // Y todos al largo de la mezcla.
+    const frames = (v: DataView): number => v.getUint32(40, true) / v.getUint16(32, true);
+    const mix = new DataView(writes[0]!.bytes.slice().buffer);
+    expect([frames(wav('01')), frames(wav('02'))]).toEqual([frames(mix), frames(mix)]);
+    expect(summary.warnings.filter((w) => w.includes('Canal 2'))).toHaveLength(1);
   });
 
   it('stems: 12 pistas piden EXACTAMENTE 3 lotes de 4 al motor de render, no 12 ni 1', async () => {

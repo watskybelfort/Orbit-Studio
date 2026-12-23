@@ -227,6 +227,17 @@ function sliceRender(res: RenderResult, s0: number, s1: number): RenderResult {
   };
 }
 
+/** Un stem, al largo de la mezcla: sin el limitador del Master, su cola acaba unas muestras antes o después. */
+function fitLength(res: RenderResult, length: number): RenderResult {
+  if (res.left.length === length) return res;
+  const fit = (x: Float32Array): Float32Array<ArrayBuffer> => {
+    const out = new Float32Array(length);
+    out.set(x.subarray(0, length));
+    return out;
+  };
+  return { left: fit(res.left), right: fit(res.right), sampleRate: res.sampleRate };
+}
+
 /** Ganancia lineal in situ sobre un render (para normalizar). */
 function applyGain(res: RenderResult, db: number): void {
   const g = Math.pow(10, db / 20);
@@ -770,6 +781,8 @@ async function renderAndWrite(
       const group = stemTracks.filter((t) => t.by === by);
       for (let i = 0; i < group.length; i += STEM_BATCH_SIZE) batches.push(group.slice(i, i + STEM_BATCH_SIZE));
     }
+    /** Los que no caben en 0 dBFS. */
+    const hot: string[] = [];
     let start = 0;
     for (const batch of batches) {
       // Checkpoint ENTRE lotes: el fácil, el que ya alcanzaba para el caso
@@ -848,15 +861,17 @@ async function renderAndWrite(
           }
           continue;
         }
-        res = cut(res);
+        res = fitLength(cut(res), mix.left.length);
         if (appliedDb !== null) applyGain(res, appliedDb); // misma ganancia que el master
         const stemPath = siblingPath(target, suffixOf.get(t) ?? `${t.by}-${t.idx}`);
+        // Sin el limitador del Master, un 808 solo puede pasar de 0 dBFS. Recortarlo o bajarlo a él solo rompería la
+        // suma: en flotante cabe entero.
+        const over = opts.depth !== 32 && countClipped(res.left, res.right) > 0;
+        const depth = over ? 32 : opts.depth;
         try {
-          await orbit.file.write(
-            stemPath,
-            encodeWav(res.left, res.right, res.sampleRate, opts.depth, deliveryQuantize(opts.depth)),
-          );
+          await orbit.file.write(stemPath, encodeWav(res.left, res.right, res.sampleRate, depth, { ...deliveryQuantize(depth), overs: true }));
           stemsWritten++;
+          if (over) hot.push(t.name);
         } catch (e) {
           warnings.push(tr(`No se pudo escribir ${stemPath}: ${errorText(e)}`, `Could not write ${stemPath}: ${errorText(e)}`));
         }
@@ -865,6 +880,15 @@ async function renderAndWrite(
       start += batch.length;
       // Atiende también cancelar durante la escritura del último stem.
       throwIfCancelled();
+    }
+    if (hot.length > 0) {
+      const names = hot.map((name) => `«${name}»`).join(', ');
+      warnings.push(
+        tr(
+          `Stems que pasan de 0 dBFS sin el limitador del Master: ${names}. Van en 32 bits flotantes para no recortarse.`,
+          `Stems over 0 dBFS without the Master limiter: ${names}. Written as 32-bit float so they don’t clip.`,
+        ),
+      );
     }
   }
 
