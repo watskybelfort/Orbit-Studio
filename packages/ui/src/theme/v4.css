@@ -324,7 +324,7 @@
 /* Las regiones que dejan ver el escritorio. Detrás puede haber una ventana blanca, y ahí
    la letra gris se quedaba en 4,0:1: la tinta sube un paso. Las ventanas de Orbit son
    opacas y no lo necesitan. */
-[data-theme='acrylic']:not([data-style='classic']) :is(.titlebar, .toolbar, .studio-nav, .sidebar, .claude-panel) {
+[data-theme='acrylic']:not([data-style='classic']) :is(.titlebar, .toolbar, .studio-nav, .topbar, .sidebar, .claude-panel) {
   --text-dim: #d8dbe2;
   --accent-ink: oklch(from var(--accent) max(l, 0.87) c h);
   --on-ink: #93e8b0;

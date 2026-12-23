@@ -64,14 +64,16 @@ export function projectWindowTitle(opts: {
   recovered: boolean;
   dirty: boolean;
 }): string {
-  const dot = opts.dirty ? '● ' : '';
+  return `${opts.dirty ? '● ' : ''}${projectName(opts)}${opts.recovered && !opts.path ? tr(' (sin guardar)', ' (unsaved)') : ''} — Orbit Studio`;
+}
+
+/** Cómo se llama el proyecto: su archivo o, si aún no tiene, su título. */
+export function projectName(opts: { title: string; path: string | null }): string {
   if (opts.path) {
     const cut = Math.max(opts.path.lastIndexOf('/'), opts.path.lastIndexOf('\\'));
-    const name = opts.path.slice(cut + 1).replace(/\.orbit$/i, '');
-    return `${dot}${name} — Orbit Studio`;
+    return opts.path.slice(cut + 1).replace(/\.orbit$/i, '');
   }
-  const title = localizedDefaultName(opts.title.trim()) || tr('Sin título', 'Untitled');
-  return `${dot}${title}${opts.recovered ? tr(' (sin guardar)', ' (unsaved)') : ''} — Orbit Studio`;
+  return localizedDefaultName(opts.title.trim()) || tr('Sin título', 'Untitled');
 }
 
 /**

@@ -91,7 +91,8 @@ export function toggleRecordFromUi(): void {
   void toggleRecording();
 }
 
-export function RecordButton() {
+/** Dónde caerá la próxima toma y cómo se dice. */
+export function useNextTake() {
   // Lo que cambia la marca: el proyecto, el COMPÁS del caret (no cada frame
   // de posición: 04-H2), las rutas de entrada y las preferencias del
   // grabador. `nextTakePlan` lee los stores al llamarla; estas suscripciones
@@ -105,17 +106,10 @@ export function RecordButton() {
   const trackIndex = useInputMonitorStore((s) => s.trackIndex);
   const listening = useInputMonitorStore((s) => s.listening);
   const phase = useRecorderStore((s) => s.phase);
-  const error = useRecorderStore((s) => s.error);
-  const countdown = useRecorderStore((s) => s.countdown);
   const mode = useRecorderStore((s) => s.mode);
   const grid = useRecorderStore((s) => s.grid);
   const countInBars = useRecorderStore((s) => s.countInBars);
-  const clickInCountIn = useRecorderStore((s) => s.clickInCountIn);
-  const trimSilence = useRecorderStore((s) => s.trimSilence);
   const selection = useRecorderStore((s) => s.selection);
-  const midiArmed = useLiveInputStore((s) => s.armed);
-  const paramArmed = useParamRecord((s) => s.armed);
-  const paramRecording = useParamRecord((s) => s.recording);
 
   // C-30: «Próxima toma · compás 1 · Voz» solo con intención de grabar (algo
   // armado a mano, una pista de voz, el micro abierto o una toma en marcha).
@@ -135,38 +129,53 @@ export function RecordButton() {
         : phase === 'saving'
           ? tr('Guardando la toma…', 'Saving the take…')
           : nextTakeCaption(plan);
+  const title =
+    plan?.warning ?? (plan?.target ? tr(`La toma cae en «${plan.target.trackName}»`, `The take lands on “${plan.target.trackName}”`) : caption);
+  return { phase, inView, plan, caption, title };
+}
+
+/** Las entradas del menú de grabar, frescas en cada apertura. */
+function recordItems() {
+  const { mode, grid, countInBars, clickInCountIn, trimSilence, phase, selection } = useRecorderStore.getState();
+  // «Grabar con autotune» se lee del PROYECTO al abrir el menú (no hay
+  // estado propio que pueda quedarse desincronizado con un deshacer).
+  const tune = recordAutotuneView();
+  return recordMenuItems(
+    {
+      mode, grid, countInBars, clickInCountIn, trimSilence,
+      idle: phase === 'idle',
+      hasSelection: selection !== null,
+      midiArmed: useLiveInputStore.getState().armed,
+      paramArmed: useParamRecord.getState().armed,
+      autotune: { on: tune.on, blocked: tune.blocked, trackName: tune.trackName, monitorOff: tune.monitorOff, shared: tune.shared },
+    },
+    {
+      setMode: setRecordMode,
+      setGrid: setRecordGrid,
+      setCountIn: setCountInBars,
+      setClick: setClickInCountIn,
+      setTrim: setTrimSilence,
+      // C-06: la entrada de voz del menú PREPARA (panel con entrada, nivel,
+      // pista y latencia); se graba con su botón «Grabar».
+      recordVoice: () => openVoicePrep(document.querySelector('.rec-split')),
+      toggleMidi: toggleMidiArmed,
+      toggleParam: toggleParamRecordArmed,
+      toggleAutotune: toggleRecordAutotune,
+      turnOnMonitor: turnOnRecordMonitor,
+    },
+  );
+}
+
+/** El botón ● y su flecha: qué hacen y cómo se llaman, en la barra de siempre y en la nueva. */
+export function useRecordControl() {
+  const phase = useRecorderStore((s) => s.phase);
+  const error = useRecorderStore((s) => s.error);
+  const countdown = useRecorderStore((s) => s.countdown);
+  const mode = useRecorderStore((s) => s.mode);
+  const countInBars = useRecorderStore((s) => s.countInBars);
+  const selection = useRecorderStore((s) => s.selection);
+  const playing = useUiStore((s) => s.playing);
   const modeText = RECORD_MODE_LABELS[mode];
-
-  const items = () => {
-    // «Grabar con autotune» se lee del PROYECTO al abrir el menú (no hay
-    // estado propio que pueda quedarse desincronizado con un deshacer).
-    const tune = recordAutotuneView();
-    return recordMenuItems(
-      {
-        mode, grid, countInBars, clickInCountIn, trimSilence,
-        idle: useRecorderStore.getState().phase === 'idle',
-        hasSelection: useRecorderStore.getState().selection !== null,
-        midiArmed: useLiveInputStore.getState().armed,
-        paramArmed: useParamRecord.getState().armed,
-        autotune: { on: tune.on, blocked: tune.blocked, trackName: tune.trackName, monitorOff: tune.monitorOff, shared: tune.shared },
-      },
-      {
-        setMode: setRecordMode,
-        setGrid: setRecordGrid,
-        setCountIn: setCountInBars,
-        setClick: setClickInCountIn,
-        setTrim: setTrimSilence,
-        // C-06: la entrada de voz del menú PREPARA (panel con entrada, nivel,
-        // pista y latencia); se graba con su botón «Grabar».
-        recordVoice: () => openVoicePrep(document.querySelector('.rec-split')),
-        toggleMidi: toggleMidiArmed,
-        toggleParam: toggleParamRecordArmed,
-        toggleAutotune: toggleRecordAutotune,
-        turnOnMonitor: turnOnRecordMonitor,
-      },
-    );
-  };
-
   const recLabel =
     phase === 'recording'
       ? tr('Detener la grabación', 'Stop recording')
@@ -178,6 +187,58 @@ export function RecordButton() {
     : phase === 'idle'
       ? `${tr('Grabar', 'Record')} (Alt+R) · ${modeText.label}${mode === 'toma' && selection ? tr(', sobre la selección', ', over the selection') : ''} · ${countInLabel(countInBars)}${playing ? tr(' · rodando: entra en vivo', ' · playing: punches in live') : ''}`
       : recLabel;
+  return { phase, countdown, mode, label: recLabel, title: recTitle, items: recordItems };
+}
+
+export const RECORD_OPTIONS = {
+  title: tr('Modo de grabación, cuenta atrás, clic y otros grabadores', 'Record mode, count-in, click and other recorders'),
+  label: tr('Opciones de grabación', 'Recording options'),
+};
+
+/** Los grabadores de MIDI y de perillas viven en el menú; armados se ven, para no grabar sin saberlo (clic: desarmar). */
+export function ArmedChips({ className = 'tbtn active rec-split__chip' }: { className?: string }) {
+  const midiArmed = useLiveInputStore((s) => s.armed);
+  const paramArmed = useParamRecord((s) => s.armed);
+  const paramRecording = useParamRecord((s) => s.recording);
+  return (
+    <>
+      {midiArmed && (
+        <button className={className} title={tr('Grabación MIDI armada · clic para desarmar', 'MIDI recording armed · click to disarm')} onClick={toggleMidiArmed}>
+          MIDI
+        </button>
+      )}
+      {paramArmed && (
+        <button
+          className={`${className}${paramRecording ? ' rec-live' : ''}`}
+          title={tr('Grabación de perillas armada · clic para desarmar', 'Knob recording armed · click to disarm')}
+          onClick={toggleParamRecordArmed}
+        >
+          {tr('Perillas', 'Knobs')}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** La toma caería después del final del beat: la salida, a un clic. */
+export function PlanFix({ warning, className = 'tbtn rec-split__chip' }: { warning: string; className?: string }) {
+  return (
+    <button
+      className={className}
+      title={tr(
+        `${warning} (cambia el modo de grabar a «${RECORD_MODE_LABELS.cursor.label}»)`,
+        `${warning} (switches the record mode to “${RECORD_MODE_LABELS.cursor.label}”)`,
+      )}
+      onClick={() => setRecordMode('cursor')}
+    >
+      {RECORD_MODE_LABELS.cursor.label}
+    </button>
+  );
+}
+
+export function RecordButton() {
+  const { phase, countdown, mode, label: recLabel, title: recTitle, items } = useRecordControl();
+  const { inView, plan, caption, title } = useNextTake();
 
   return (
     <div className="rec-split" role="group" aria-label={tr('Grabar', 'Record')}>
@@ -196,8 +257,8 @@ export function RecordButton() {
         <MenuButton
           className="tbtn rec-split__arrow"
           items={items}
-          title={tr('Modo de grabación, cuenta atrás, clic y otros grabadores', 'Record mode, count-in, click and other recorders')}
-          aria-label={tr('Opciones de grabación', 'Recording options')}
+          title={RECORD_OPTIONS.title}
+          aria-label={RECORD_OPTIONS.label}
         >
           ▾
         </MenuButton>
@@ -205,41 +266,13 @@ export function RecordButton() {
       {(phase !== 'idle' || inView) && (
         <span
           className="rec-split__caption"
-          title={plan?.warning ?? (plan?.target ? tr(`La toma cae en «${plan.target.trackName}»`, `The take lands on “${plan.target.trackName}”`) : caption)}
+          title={title}
         >
           {caption}
         </span>
       )}
-      {/* La toma caería después del final del beat: el aviso va en el plan y
-          aquí, con la salida a un clic. */}
-      {plan?.warning && (
-        <button
-          className="tbtn rec-split__chip"
-          title={tr(
-            `${plan.warning} (cambia el modo de grabar a «${RECORD_MODE_LABELS.cursor.label}»)`,
-            `${plan.warning} (switches the record mode to “${RECORD_MODE_LABELS.cursor.label}”)`,
-          )}
-          onClick={() => setRecordMode('cursor')}
-        >
-          {RECORD_MODE_LABELS.cursor.label}
-        </button>
-      )}
-      {/* Los grabadores de MIDI y de perillas viven en el menú; armados se
-          ven aquí, para no grabar sin saberlo (clic: desarmar). */}
-      {midiArmed && (
-        <button className="tbtn active rec-split__chip" title={tr('Grabación MIDI armada · clic para desarmar', 'MIDI recording armed · click to disarm')} onClick={toggleMidiArmed}>
-          MIDI
-        </button>
-      )}
-      {paramArmed && (
-        <button
-          className={`tbtn active rec-split__chip${paramRecording ? ' rec-live' : ''}`}
-          title={tr('Grabación de perillas armada · clic para desarmar', 'Knob recording armed · click to disarm')}
-          onClick={toggleParamRecordArmed}
-        >
-          {tr('Perillas', 'Knobs')}
-        </button>
-      )}
+      {plan?.warning && <PlanFix warning={plan.warning} />}
+      <ArmedChips />
       <VoicePrepHost />
     </div>
   );
@@ -248,7 +281,7 @@ export function RecordButton() {
 // ── Preparar la voz (C-06) ──────────────────────────────────────────────────
 
 /** El panel flotante; va con el botón de grabar, que siempre está montado. */
-function VoicePrepHost() {
+export function VoicePrepHost() {
   const open = useVoicePrep((s) => s.open);
   const x = useVoicePrep((s) => s.x);
   const y = useVoicePrep((s) => s.y);
@@ -461,12 +494,12 @@ export async function readProjectKeyFromBeat(): Promise<void> {
   }
 }
 
-export function KeySelector() {
+export function KeySelector({ className = 'tbtn key-select' }: { className?: string }) {
   const project = useProject();
   const key = project.key;
   return (
     <MenuButton
-      className="tbtn key-select"
+      className={className}
       items={() => keyMenuItems(store.project.key, { set: setKey, detect: () => void detectProjectKey(), readBeat: () => void readProjectKeyFromBeat() })}
       title={tr('Tonalidad del tema: la usan el afinador («Afinar al tema») y «Cuadrar al proyecto»', 'Song key: used by the tuner (“Tune to the song”) and “Fit to project”')}
       aria-label={tr(`Tonalidad del tema: ${keyButtonLabel(key)}`, `Song key: ${keyButtonLabel(key)}`)}

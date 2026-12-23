@@ -6,7 +6,7 @@
 
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { repeatLastExport } from '../export';
-import { engine, store } from '../state/app';
+import { store } from '../state/app';
 import { clipboardKind } from '../state/clipboard';
 import { activeEditActions } from '../state/edit-focus';
 import { useInputMonitorStore } from '../state/input-monitor';
@@ -66,6 +66,7 @@ import { openMonitorPanel } from '../monitor/monitor-panel';
 import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
 import { openStartScreen } from './start-flow';
+import { toggleMetronome } from './Transport';
 import { preloadWindow } from './window-panels';
 import './shell.css';
 
@@ -204,11 +205,7 @@ const ACTIONS: MenuActions = {
   toggleMidiArmed: () => toggleMidiArmed(),
   toggleParamArmed: () => toggleParamRecordArmed(),
   togglePcPiano: () => togglePcPiano(),
-  toggleMetronome: () => {
-    const next = !useUiStore.getState().metronome;
-    useUiStore.setState({ metronome: next });
-    engine.setMetronome(next);
-  },
+  toggleMetronome,
   openInputSettings: () => openSettingsSection('devices'),
   toggleBrowser: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
   toggleClaude: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
@@ -238,7 +235,11 @@ const COMPACT_FALLBACK_W = 76;
  * App) y el transporte su hermano; se observan los dos, y cada grupo del
  * transporte, porque su contenido cambia de ancho (la próxima toma, la CPU).
  */
-function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButton: React.RefObject<HTMLButtonElement | null>): ToolbarLayout {
+function useToolbarFit(
+  bar: React.RefObject<HTMLDivElement | null>,
+  compactButton: React.RefObject<HTMLButtonElement | null>,
+  collapseBelow: number | undefined,
+): ToolbarLayout {
   const [layout, setLayout] = useState<ToolbarLayout>({ fit: 'full', squeeze: false });
   /** Última medida de los menús desplegados (ocultos miden 0). */
   const fullMenus = useRef(0);
@@ -247,6 +248,14 @@ function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButto
     const toolbar = menubar?.parentElement;
     const view = toolbar?.ownerDocument.defaultView;
     if (!menubar || !toolbar || !view || typeof ResizeObserver === 'undefined') return;
+    if (collapseBelow !== undefined) {
+      const whole = menubar.closest('header') ?? toolbar;
+      const byWidth = () => setLayout({ fit: whole.offsetWidth < collapseBelow ? 'compact' : 'full', squeeze: false });
+      byWidth();
+      const widths = new ResizeObserver(byWidth);
+      widths.observe(whole);
+      return () => widths.disconnect();
+    }
     const transport = toolbar.querySelector<HTMLElement>(':scope > .transport');
     const px = (value: string) => Number.parseFloat(value) || 0;
     const measure = () => {
@@ -294,7 +303,7 @@ function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButto
       observer.disconnect();
       mutations?.disconnect();
     };
-  }, [bar, compactButton]);
+  }, [bar, compactButton, collapseBelow]);
   return layout;
 }
 
@@ -303,14 +312,15 @@ interface OpenBar extends Opened {
   name: OpenMenu;
 }
 
-export function MenuBar() {
+/** `collapseBelow`: con la barra más estrecha que eso, los menús van en «≡». Sin él, lo decide lo que ocupe el transporte. */
+export function MenuBar({ collapseBelow }: { collapseBelow?: number }) {
   const [open, setOpen] = useState<OpenBar | null>(null);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   /** La parada de Tab: la barra es una sola, y dentro se va con ← y →. */
   const [stop, setStop] = useState<MenuName>(MENU_ORDER[0]!);
   const ref = useRef<HTMLDivElement>(null);
   const compactRef = useRef<HTMLButtonElement>(null);
-  const { fit, squeeze } = useToolbarFit(ref, compactRef);
+  const { fit, squeeze } = useToolbarFit(ref, compactRef, collapseBelow);
   /** Para el Alt, cuyo efecto no se vuelve a montar con cada cambio de ancho. */
   const fitRef = useRef(fit);
   fitRef.current = fit;

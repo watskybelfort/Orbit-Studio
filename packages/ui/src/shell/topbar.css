@@ -1,0 +1,585 @@
+/* La barra de arriba (`TopBar.tsx`): 36 de título y 52 de mandos. Los umbrales, en px de
+   layout del contenedor, son los de `BAR_BREAKPOINTS` (`compact-layout.ts`). */
+@layer modulo {
+  .topbar {
+    container: barra / inline-size;
+    flex: none;
+    min-width: 0;
+    background: var(--chrome);
+    color: var(--text);
+    font: 450 var(--text-md) / 18px var(--font-ui);
+  }
+
+  /* ── Arriba ── */
+  .tb-top {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+    align-items: center;
+    height: 36px;
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  .tb-top__side {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding-left: 8px;
+  }
+
+  .tb-top__side:last-child {
+    justify-content: flex-end;
+  }
+
+  .tb-top :is(button, .menubar, .tb-level, .cpu-display, .tb-project__name, .tb-project__take) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .tb-top .menu-btn {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--r-sm);
+    font: inherit;
+  }
+
+  .tb-top .menu-btn:is(:hover, .open) {
+    background: var(--fill-2);
+  }
+
+  .tb-project {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 16px;
+    white-space: nowrap;
+  }
+
+  .tb-project__name {
+    flex: 0 1 auto;
+    min-width: 40px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+  }
+
+  .tb-project__dirty {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-dim);
+  }
+
+  .tb-project__take {
+    flex: 0 4 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-dim);
+  }
+
+  .tb-chip {
+    flex: none;
+    height: 20px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font: 500 var(--text-xs) / 20px var(--font-ui);
+  }
+
+  .tb-chip.rec-live {
+    background: var(--rec-fill);
+    color: var(--on-accent);
+    animation: none;
+  }
+
+  .tb-level {
+    --long: 84px;
+    position: relative;
+    width: var(--long);
+    height: 10px;
+  }
+
+  /* De pie por dentro y girado un cuarto de vuelta: lo de abajo queda a la izquierda. */
+  .tb-level > div {
+    position: absolute;
+    inset: calc((10px - var(--long)) / 2) auto auto calc((var(--long) - 10px) / 2);
+    display: flex;
+    justify-content: space-between;
+    width: 10px;
+    height: var(--long);
+    rotate: 90deg;
+  }
+
+  .tb-level .meter {
+    width: 4px;
+    height: 100%;
+    border: 0;
+    border-radius: 2px;
+    background: var(--fill-1);
+  }
+
+  /* El punto mide 8; se pulsa en 24. */
+  .tb-clip {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .tb-clip::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--fill-1);
+  }
+
+  .tb-clip[data-on]::before {
+    background: var(--rec);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--rec) 30%, transparent);
+  }
+
+  html[data-style='soft'] .tb-top .cpu-display {
+    min-width: 62px;
+    margin-right: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-size: var(--text-xs);
+    line-height: 14px;
+    text-align: left;
+  }
+
+  html[data-style='soft'] .tb-top .cpu-cuts {
+    justify-content: start;
+  }
+
+  .tb-top .titlebar__btn {
+    width: 46px;
+    height: 36px;
+  }
+
+  /* ── Abajo ── */
+  .tb-tools-row {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    padding: 0 12px 4px;
+    white-space: nowrap;
+  }
+
+  .tb-editors,
+  .tb-utilities {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tb-utilities {
+    justify-content: flex-end;
+  }
+
+  .tb-editors > .o-seg > button {
+    height: 28px;
+  }
+
+  .tb-editors > .o-seg > button[aria-current] {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Abierto, pero no delante. */
+  .tb-dot {
+    position: absolute;
+    bottom: 1px;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent-ink);
+    translate: -50% 0;
+  }
+
+  .tb-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: calc(var(--r-md) * var(--ck));
+    corner-shape: var(--corner);
+    background: var(--fill-3);
+    color: var(--text-dim);
+    font: inherit;
+  }
+
+  .tb-search:hover {
+    background: var(--fill-2);
+    color: var(--text);
+  }
+
+  .tb-search > kbd {
+    margin-left: 6px;
+    font: 500 var(--text-xs) / 14px var(--font-ui);
+  }
+
+  /* ── La cápsula ── */
+  .tb-capsule {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--fill-3);
+    box-shadow: inset 0 0 0 0.5px var(--separator);
+    transition: background-color var(--t-fade);
+  }
+
+  .tb-capsule > .o-seg {
+    background: none;
+  }
+
+  .tb-capsule > hr {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    border: 0;
+    background: var(--separator);
+  }
+
+  .tb-play {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-fill);
+    color: var(--on-accent);
+    transition: background-color var(--t-press) var(--spring-press);
+  }
+
+  .tb-play:is(:hover, :active) {
+    background: color-mix(in srgb, var(--accent-fill) 86%, var(--accent-veil));
+  }
+
+  .tb-rec {
+    gap: 0;
+  }
+
+  .tb-rec__dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--rec);
+  }
+
+  .tb-more {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--text-dim);
+  }
+
+  .tb-more:is(:hover, [aria-expanded='true']),
+  .tb-text:is(:hover, [aria-expanded='true']) {
+    background: var(--fill-2);
+    color: var(--text);
+  }
+
+  /* Las dos cifras que se leen de lejos. */
+  html[data-style='soft'] .tb-capsule .pos-display,
+  html[data-style='soft'] .tb-tempo-field .scrubber,
+  .tb-clock,
+  .tb-count {
+    font: 600 17px / 22px var(--font-ui);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+
+  html[data-style='soft'] .tb-capsule .pos-display {
+    min-width: 56px;
+    padding: 0 6px;
+    background: none;
+    text-align: center;
+  }
+
+  .tb-tempo-field {
+    display: flex;
+    align-items: center;
+  }
+
+  html[data-style='soft'] .tb-tempo-field .scrubber {
+    height: 28px;
+    min-width: 92px;
+    padding: 3px 4px 3px 8px;
+    justify-content: flex-end;
+  }
+
+  html[data-style='soft'] .tb-tempo-field .scrubber-suffix,
+  .tb-clock > small {
+    font: 500 var(--text-xs) / 14px var(--font-ui);
+    letter-spacing: 0;
+    color: var(--text-dim);
+  }
+
+  .tb-swing {
+    padding: 0 4px;
+    font: 500 var(--text-xs) / 14px var(--font-ui);
+    color: var(--text-dim);
+  }
+
+  .tb-signature {
+    display: flex;
+  }
+
+  .tb-text {
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: none;
+    color: var(--text);
+    font: 500 var(--text-md) / 18px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tb-text .key-select__label {
+    font: inherit;
+  }
+
+  .tb-mon {
+    overflow: hidden;
+  }
+
+  .tb-mon.active {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .tb-mon > .mon-level {
+    position: absolute;
+    right: 5px;
+    bottom: 3px;
+    left: 5px;
+    height: 2px;
+    border-radius: 1px;
+    transform-origin: left;
+  }
+
+  .tb-mon.hot > .mon-level {
+    background: var(--rec);
+  }
+
+  /* ── Grabando ── Se ve desde el micro: toda la cápsula en rojo y, en blanco, el tiempo. */
+  .tb-take {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 160px;
+    padding: 0 6px;
+  }
+
+  .tb-clock,
+  .tb-count {
+    min-width: 88px;
+  }
+
+  .tb-saving {
+    min-width: 160px;
+    padding: 0 6px;
+    color: var(--text-dim);
+  }
+
+  .tb-input {
+    width: 56px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--fill-1);
+  }
+
+  .tb-input > i {
+    display: block;
+    height: 100%;
+    background: var(--text);
+    transform-origin: left;
+  }
+
+  .tb-clock,
+  .tb-count {
+    font-size: 22px;
+    line-height: 26px;
+  }
+
+  .tb-count {
+    text-align: center;
+    animation: tb-beat 260ms var(--ease-exit);
+  }
+
+  @keyframes tb-beat {
+    from {
+      scale: 1.35;
+    }
+  }
+
+  .tb-capsule:is([data-phase='recording'], [data-phase='countin']) {
+    --text: var(--on-accent);
+    --text-dim: var(--on-accent);
+    --accent-ink: var(--on-accent);
+    --rec: var(--on-accent);
+    --on: var(--on-accent);
+    --fill-1: color-mix(in srgb, var(--on-accent) 32%, transparent);
+    --fill-2: color-mix(in srgb, var(--on-accent) 18%, transparent);
+    --accent-soft: var(--fill-2);
+    --raised: var(--on-accent);
+    --separator: var(--fill-1);
+    background: var(--rec-fill);
+    color: var(--on-accent);
+  }
+
+  /* La elegida, en blanco con la letra roja: sobre un velo no se leía a 4,5:1. */
+  .tb-capsule:is([data-phase='recording'], [data-phase='countin']) > .o-seg > [aria-checked='true'] {
+    color: var(--rec-fill);
+  }
+
+  .tb-capsule:is([data-phase='recording'], [data-phase='countin']) .tb-play {
+    background: var(--fill-1);
+  }
+
+  /* Lo que cuelga de la barra, a su alto. */
+  html[data-style='soft'] .collab-overlay {
+    top: calc(88px + 8px);
+  }
+
+  /* ── Al estrechar ── */
+  @container barra (max-width: 1600px) {
+    .tb-search > :is(span, kbd) {
+      display: none;
+    }
+
+    .tb-search {
+      width: 28px;
+      padding: 0;
+      justify-content: center;
+      background: none;
+    }
+  }
+
+  @container barra (max-width: 1400px) {
+    .tb-editors > .o-seg .o-seg__text,
+    .tb-key {
+      display: none;
+    }
+
+    .tb-editors > .o-seg > button {
+      padding: 0 11px;
+    }
+  }
+
+  @container barra (max-width: 1280px) {
+    .tb-export > span {
+      display: none;
+    }
+
+    .tb-export {
+      width: 32px;
+      padding: 0;
+    }
+
+    .tb-utilities,
+    .tb-editors {
+      gap: 2px;
+    }
+  }
+
+  @container barra (max-width: 1160px) {
+    .tb-signature,
+    .tb-input {
+      display: none;
+    }
+
+    .tb-take {
+      min-width: 0;
+    }
+
+    .tb-tools-row {
+      gap: 8px;
+      padding-inline: 8px;
+    }
+  }
+
+  @container barra (max-width: 1040px) {
+    .tb-level {
+      --long: 56px;
+    }
+
+    .tb-capsule > hr {
+      display: none;
+    }
+  }
+
+  /* 1280 al 150 %. La Guía y el modo enfoque siguen en Ayuda y en Ver. */
+  @container barra (max-width: 960px) {
+    .tb-utilities > :is(.tb-guide, .tb-focus),
+    html[data-style='soft'] .tb-tempo-field .scrubber-suffix,
+    .tb-clock > small {
+      display: none;
+    }
+
+    .tb-editors > .o-seg > button,
+    .tb-capsule > .o-seg > button {
+      padding: 0 8px;
+    }
+
+    .tb-capsule {
+      gap: 2px;
+      padding: 0 6px;
+    }
+
+    html[data-style='soft'] .tb-capsule .pos-display {
+      min-width: 44px;
+      padding: 0 2px;
+    }
+
+    html[data-style='soft'] .tb-tempo-field .scrubber {
+      min-width: 56px;
+    }
+
+    .tb-clock,
+    .tb-count {
+      min-width: 44px;
+    }
+
+    .tb-take {
+      padding: 0 2px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .tb-capsule {
+      border: 1px solid;
+    }
+  }
+}

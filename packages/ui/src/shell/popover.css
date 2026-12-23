@@ -1,0 +1,123 @@
+/* Los cuadros de la barra: tempo, herramientas y escritorios. */
+@layer modulo {
+  html[data-style='soft'] .ov[data-kind='menu'] > .tb-pop {
+    padding: 12px;
+  }
+
+  /* ── Tempo y compás ── */
+  html[data-style='soft'] .ov > .tb-tempo {
+    display: grid;
+    gap: 10px;
+    width: 280px;
+  }
+
+  .tb-tempo__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: var(--h-md);
+    color: var(--text);
+  }
+
+  .tb-tempo__row > .o-slider {
+    flex: 1;
+    max-width: 176px;
+  }
+
+  .tb-tempo__sig {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: var(--r-md);
+    background: var(--fill-2);
+  }
+
+  /* ── Más herramientas ── */
+  html[data-style='soft'] .ov > .tb-tools {
+    display: block;
+    columns: 3 176px;
+    column-gap: 8px;
+    padding: 8px;
+  }
+
+  .tb-tools__group {
+    display: grid;
+    padding-bottom: 8px;
+    break-inside: avoid;
+  }
+
+  .tb-tools__group > h3 {
+    margin: 0;
+    padding: 6px 10px 4px;
+    font: 600 var(--text-xs) / 14px var(--font-ui);
+    color: var(--text-dim);
+  }
+
+  .tb-tools__open {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent-ink);
+  }
+
+  .tb-tools .menu-item > svg {
+    flex: none;
+    color: var(--text-dim);
+  }
+
+  .tb-tools .menu-item > span:first-of-type {
+    flex: 1;
+  }
+
+  /* ── Organizar ── */
+  html[data-style='soft'] .ov > .tb-desks {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .tb-desks__grid {
+    display: grid;
+    grid-template-columns: repeat(4, 88px);
+  }
+
+  .tb-desk {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 8px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: none;
+    color: var(--text);
+    font: 500 var(--text-sm) / 16px var(--font-ui);
+  }
+
+  .tb-desk:is(:hover, :focus) {
+    background: var(--fill-1);
+  }
+
+  html[data-style='soft'] .ov-surface:not([data-hover='off']) .tb-desk:focus-visible {
+    outline: none;
+  }
+
+  .tb-desk > svg {
+    width: 72px;
+    height: 48px;
+    border-radius: var(--r-sm);
+    background: var(--bg);
+    box-shadow: 0 0 0 1px var(--separator);
+  }
+
+  .tb-desk rect {
+    fill: var(--fill-1);
+    stroke: var(--text-faint);
+    stroke-width: 1px;
+  }
+
+  .tb-desk rect:first-of-type {
+    fill: var(--accent-soft);
+    stroke: var(--accent-ink);
+  }
+}

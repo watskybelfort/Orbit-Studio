@@ -151,7 +151,7 @@ describe('Transport.tsx: un solo grabador', () => {
   });
 
   it('04-H2: el botón no repinta con cada frame de posición; el plan se memoiza por compás', () => {
-    const button = menu.slice(menu.indexOf('export function RecordButton'), menu.indexOf('// ── Preparar la voz'));
+    const button = menu.slice(menu.indexOf('export function useNextTake'), menu.indexOf('// ── Preparar la voz'));
     expect(button).not.toMatch(/useUiStore\(\(s\) => s\.positionBeats\)/);
     expect(button).toMatch(/const bar = useUiStore\(\(s\) => Math\.floor\(s\.positionBeats \/ beatsInBar/);
     expect(button).toMatch(/const plan = useMemo\(/);
@@ -180,7 +180,7 @@ describe('Transport.tsx: un solo grabador', () => {
     expect(transport).toContain('{PANEL_NAMES.focus.name}');
     expect(transport).toContain('Marcar tempo');
     expect(transport).not.toMatch(/>\s*TAP\s*</);
-    expect(transport).toContain('<IconHeadphones size={15} />');
+    expect(transport).toContain('<IconHeadphones size={size} />');
     expect(transport).toContain('<KeySelector />');
   });
 

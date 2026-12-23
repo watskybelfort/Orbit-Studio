@@ -16,6 +16,7 @@ const CLEAN_FILES = [
   'shell/menu-model.ts',
   'shell/menu-list.tsx',
   'shell/StudioNavigation.tsx',
+  'shell/TopBar.tsx',
   'shell/window-catalog.ts',
   'shell/shortcuts-catalog.ts',
   'shell/editor-guides.ts',

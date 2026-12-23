@@ -62,6 +62,25 @@ export function autoUiScale(suggested: number, win: WindowSize | null): number {
   return clampUiScale(Math.max(UI_SCALE_DEFAULT, Math.min(suggested, windowScaleCap(win))));
 }
 
+/**
+ * Lo que se encoge en la barra de dos filas (`TopBar`), por su ancho en px de layout.
+ * Los mismos números están en `topbar.css`, y la prueba los compara.
+ */
+export const BAR_BREAKPOINTS = {
+  /** La búsqueda, solo lupa. */
+  search: 1600,
+  /** Los editores, solo icono; la tonalidad, en el cuadro del tempo. */
+  editors: 1400,
+  /** Exportar, solo icono. */
+  export: 1280,
+  /** El compás, también en el cuadro. */
+  signature: 1160,
+  /** Los menús, en «≡». */
+  menus: 1040,
+  /** La Guía y el modo enfoque, solo en sus menús. */
+  tight: 960,
+} as const;
+
 /** Umbrales de la barra de editores (px de layout del contenedor). */
 export const NAV_BREAKPOINTS = {
   /** Sin teclas ni iconos en los editores. */

@@ -47,7 +47,7 @@ export function playDirect(mode: 'pattern' | 'song'): void {
 // parada, la posición no repinta nada y la CPU solo cuando cambia el número.
 
 /** «compás:beat» del caret; repinta solo cuando cambia el texto. */
-function PositionDisplay() {
+export function PositionDisplay() {
   const text = useUiStore((s) => {
     // El proyecto se muta en sitio: leído aquí, el compás está al día (el
     // transporte, que sí se suscribe al proyecto, repinta esta hoja con él).
@@ -62,7 +62,7 @@ function PositionDisplay() {
 }
 
 /** Carga del motor, en % entero, y debajo los cortes de sonido que acaba de haber. */
-function CpuDisplay() {
+export function CpuDisplay() {
   const pct = useUiStore((s) => Math.round(s.cpu * 100));
   const cuts = useAudioHealth();
   return (
@@ -96,7 +96,7 @@ function MasterMeter() {
  * del mixer, aunque el Autotune estuviera en otra: te oías sin afinar y nada
  * decía por qué. Lleva el pico de entrada, así que es hoja propia.
  */
-function MonitorButton() {
+export function MonitorButton({ className = 'tbtn mon', size = 15 }: { className?: string; size?: number }) {
   const monitorOn = useInputMonitorStore((s) => s.monitor);
   const inputPeak = useInputMonitorStore((s) => s.peak);
   // Repinta el título cuando cambia la pista del interruptor.
@@ -104,7 +104,7 @@ function MonitorButton() {
   const monitorPanelOpen = useMonitorPanel((s) => s.open);
   return (
     <button
-      className={`tbtn mon${monitorOn ? ' active' : ''}${inputPeak >= 0.99 ? ' hot' : ''}${monitorPanelOpen ? ' open' : ''}`}
+      className={`${className}${monitorOn ? ' active' : ''}${inputPeak >= 0.99 ? ' hot' : ''}${monitorPanelOpen ? ' open' : ''}`}
       aria-label={tr('Escucharme en vivo', 'Live monitoring')}
       aria-pressed={monitorOn}
       aria-expanded={monitorPanelOpen}
@@ -121,18 +121,15 @@ function MonitorButton() {
       }
       onClick={(e) => toggleMonitorPanel(e.currentTarget)}
     >
-      <IconHeadphones size={15} />
+      <IconHeadphones size={size} />
       <span className="mon-level" style={{ transform: `scaleX(${Math.min(1, inputPeak)})` }} />
     </button>
   );
 }
 
-export function Transport() {
+/** Tempo, swing y compás: lo que hacen sus mandos, en la barra de siempre y en la nueva. */
+export function useTempoActions() {
   const project = useProject();
-  const playing = useUiStore((s) => s.playing);
-  const playMode = useUiStore((s) => s.playMode);
-  const metronome = useUiStore((s) => s.metronome);
-  const compact = useUiStore((s) => s.compact);
 
   const setTempo = useCallback((tempo: number) => {
     store.dispatch({ type: 'setTempo', tempo }, { mergeKey: 'transport:tempo' });
@@ -177,6 +174,22 @@ export function Transport() {
     const bpm = Math.min(999, Math.max(20, Math.round((60000 / avgMs) * 10) / 10));
     store.dispatch({ type: 'setTempo', tempo: bpm }, { mergeKey: 'transport:tempo' });
   }, []);
+
+  return { project, setTempo, setSwing, setTimeSigNum, setTimeSigDen, tapTempo };
+}
+
+export function toggleMetronome(): void {
+  const next = !useUiStore.getState().metronome;
+  useUiStore.setState({ metronome: next });
+  engine.setMetronome(next);
+}
+
+export function Transport() {
+  const { project, setTempo, setSwing, setTimeSigNum, setTimeSigDen, tapTempo } = useTempoActions();
+  const playing = useUiStore((s) => s.playing);
+  const playMode = useUiStore((s) => s.playMode);
+  const metronome = useUiStore((s) => s.metronome);
+  const compact = useUiStore((s) => s.compact);
 
   const playPattern = useCallback(() => playDirect('pattern'), []);
   const playSong = useCallback(() => playDirect('song'), []);
@@ -236,11 +249,7 @@ export function Transport() {
           aria-pressed={metronome}
           aria-label={tr('Metrónomo', 'Metronome')}
           title={tr('Metrónomo', 'Metronome')}
-          onClick={() => {
-            const next = !metronome;
-            useUiStore.setState({ metronome: next });
-            engine.setMetronome(next);
-          }}
+          onClick={toggleMetronome}
         >
           <IconMetronome size={15} />
         </button>

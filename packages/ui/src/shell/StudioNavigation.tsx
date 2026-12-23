@@ -1,6 +1,6 @@
 /** Navegación estable por el flujo de producción; el transporte queda aparte. */
 import { tr } from '@orbit/core';
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { create } from 'zustand';
 import { IconBrowser, IconClaude, IconHelp, IconSearch, IconSettings } from '../icons';
 import { usePaletteStore } from '../palette';
@@ -55,18 +55,28 @@ export function saveCurrentDesktop(): void {
   });
 }
 
+/** La Guía, cuando está abierta. Al cerrarla, el foco vuelve a su botón. */
+export function StudioGuideHost({ trigger }: { trigger: RefObject<HTMLButtonElement | null> }) {
+  if (!useStudioGuide((s) => s.open)) return null;
+  return (
+    <ErrorBoundary name={tr('Guía del estudio', 'Studio guide')} place="loose" onClose={closeStudioGuide}>
+      <StudioGuide onClose={closeStudioGuide} returnFocusTo={trigger.current} />
+    </ErrorBoundary>
+  );
+}
+
 /** Las entradas de «Más herramientas», frescas en cada apertura. */
-function moreToolsItems(): MenuItem[] {
+export function moreToolsItems(exclude: readonly WindowId[] = EDITORS): MenuItem[] {
   const area = workspaceArea();
   const windowsOpen = Object.fromEntries(WINDOW_IDS.map((id) => [id, isWindowShown(id, area)])) as Record<
     WindowId,
     boolean
   >;
-  return toolItems(windowsOpen, (id) => useUiStore.getState().openWindow(id), EDITORS, (id) => void preloadWindow(id));
+  return toolItems(windowsOpen, (id) => useUiStore.getState().openWindow(id), exclude, (id) => void preloadWindow(id));
 }
 
 /** Las entradas de «Organizar», frescas en cada apertura. */
-function organizeMenuItems(): MenuItem[] {
+export function organizeMenuItems(): MenuItem[] {
   return organizeItems(
     { presets: LAYOUT_PRESETS.map((p) => ({ id: p.id, name: p.name })), saved: listLayouts() },
     {
@@ -84,7 +94,6 @@ function organizeMenuItems(): MenuItem[] {
 }
 
 export function StudioNavigation() {
-  const guideOpen = useStudioGuide((s) => s.open);
   const guideTrigger = useRef<HTMLButtonElement>(null);
   // Solo lo que se pinta: qué editores están abiertos y cuál va delante, como
   // texto. Suscribirse al mapa `windows` repintaba la barra en cada
@@ -125,7 +134,7 @@ export function StudioNavigation() {
         </div>
         {/* Un menú de verdad, no un desplegable nativo: con el foco encima,
             una flecha ya no abre nada; solo Enter, Espacio o el clic. */}
-        <MenuButton className="studio-nav__tools" aria-label={tr('Abrir otra herramienta', 'Open another tool')} items={moreToolsItems}>
+        <MenuButton className="studio-nav__tools" aria-label={tr('Abrir otra herramienta', 'Open another tool')} items={() => moreToolsItems()}>
           <span className="studio-nav__tools-long">{tr('Más herramientas', 'More tools')}</span>
           <span className="studio-nav__tools-short">{tr('Más', 'More')}</span>{' '}
           <span className="studio-nav__caret" aria-hidden="true">▾</span>
@@ -164,11 +173,7 @@ export function StudioNavigation() {
           <kbd>Ctrl K</kbd>
         </button>
       </div>
-      {guideOpen && (
-        <ErrorBoundary name={tr('Guía del estudio', 'Studio guide')} place="loose" onClose={closeStudioGuide}>
-          <StudioGuide onClose={closeStudioGuide} returnFocusTo={guideTrigger.current} />
-        </ErrorBoundary>
-      )}
+      <StudioGuideHost trigger={guideTrigger} />
     </nav>
     </div>
   );

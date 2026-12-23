@@ -1119,6 +1119,15 @@ export function liveRecordingView(): LiveTakeView[] {
   return out;
 }
 
+/** Segundos de la toma en marcha, sin la cuenta atrás. Salen de lo grabado, no de un reloj aparte. */
+export function recordedSeconds(): number {
+  const current = session;
+  const live = takes[0]?.live;
+  if (!current || !live) return 0;
+  const beats = framesToBeats(live.frames, current.rate, current.tempo) - Math.max(0, current.start - current.captureStart);
+  return Math.max(0, (beats * 60) / current.tempo);
+}
+
 /**
  * Dónde y en qué pista caerá la PRÓXIMA toma si se pulsa Rec ahora, con el
  * modo, la rejilla y el pre-roll actuales. Es la misma decisión que toma

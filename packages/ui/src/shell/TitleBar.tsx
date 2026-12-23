@@ -1,6 +1,6 @@
 import { tr } from '@orbit/core';
 import { useEffect, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { keepWindowButtonsAlive } from './window-buttons';
 import './TitleBar.css';
 
@@ -85,7 +85,17 @@ function TrafficGlyphMaximize() {
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export function TitleBar({ trafficLights = false, title = 'Orbit Studio' }: TitleBarProps) {
+const minimize = () => void orbit()?.window.minimize();
+const toggleMaximize = () => void orbit()?.window.maximize(); // el estado llega por onMaximizedChanged
+const close = () => void orbit()?.window.close();
+
+/** Doble clic en la zona de arrastre = maximizar/restaurar (no sobre botones). */
+export function maximizeOnDoubleClick(event: ReactMouseEvent<HTMLElement>): void {
+  if (!(event.target as HTMLElement).closest('button')) toggleMaximize();
+}
+
+/** Los de Windows o el semáforo de Mac. */
+export function WindowButtons({ trafficLights = false }: { trafficLights?: boolean }) {
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -104,58 +114,44 @@ export function TitleBar({ trafficLights = false, title = 'Orbit Studio' }: Titl
 
   useEffect(() => keepWindowButtonsAlive(window), []);
 
-  const minimize = () => void orbit()?.window.minimize();
-  const toggleMaximize = () => void orbit()?.window.maximize(); // el estado llega por onMaximizedChanged
-  const close = () => void orbit()?.window.close();
-
-  // Doble clic en la zona de arrastre = maximizar/restaurar (no sobre botones).
-  const onDoubleClick = (event: ReactMouseEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest('button')) return;
-    toggleMaximize();
+  const button = (name: string, className: string, onClick: () => void, glyph: ReactNode) => (
+    <button key={className} type="button" data-window-button="" aria-label={name} className={className} onClick={onClick}>
+      {glyph}
+    </button>
+  );
+  const names = {
+    close: tr('Cerrar', 'Close'),
+    min: tr('Minimizar', 'Minimize'),
+    max: isMaximized ? tr('Restaurar', 'Restore') : tr('Maximizar', 'Maximize'),
   };
+  return trafficLights ? (
+    <div className="traffic">
+      {button(names.close, 'traffic__dot traffic__dot--close', close, <TrafficGlyphClose />)}
+      {button(names.min, 'traffic__dot traffic__dot--min', minimize, <TrafficGlyphMinimize />)}
+      {button(names.max, 'traffic__dot traffic__dot--max', toggleMaximize, <TrafficGlyphMaximize />)}
+    </div>
+  ) : (
+    <div className="titlebar__controls">
+      {button(names.min, 'titlebar__btn', minimize, <GlyphMinimize />)}
+      {button(names.max, 'titlebar__btn titlebar__btn--max', toggleMaximize, isMaximized ? <GlyphRestore /> : <GlyphMaximize />)}
+      {button(names.close, 'titlebar__btn titlebar__btn--close', close, <GlyphClose />)}
+    </div>
+  );
+}
 
+export function TitleBar({ trafficLights = false, title = 'Orbit Studio' }: TitleBarProps) {
   return (
-    <header className="titlebar" onDoubleClick={onDoubleClick}>
+    <header className="titlebar" onDoubleClick={maximizeOnDoubleClick}>
       {trafficLights ? (
         <>
-          <div className="traffic">
-            <button type="button" aria-label={tr('Cerrar', 'Close')} data-window-button="" className="traffic__dot traffic__dot--close" onClick={close}>
-              <TrafficGlyphClose />
-            </button>
-            <button type="button" aria-label={tr('Minimizar', 'Minimize')} data-window-button="" className="traffic__dot traffic__dot--min" onClick={minimize}>
-              <TrafficGlyphMinimize />
-            </button>
-            <button
-              type="button"
-              aria-label={isMaximized ? tr('Restaurar', 'Restore') : tr('Maximizar', 'Maximize')}
-              data-window-button="" className="traffic__dot traffic__dot--max"
-              onClick={toggleMaximize}
-            >
-              <TrafficGlyphMaximize />
-            </button>
-          </div>
+          <WindowButtons trafficLights />
           <span className="titlebar__title-center">{title}</span>
         </>
       ) : (
         <>
           <span className="titlebar__logo">{title}</span>
           <div className="titlebar__spacer" />
-          <div className="titlebar__controls">
-            <button type="button" aria-label={tr('Minimizar', 'Minimize')} data-window-button="" className="titlebar__btn" onClick={minimize}>
-              <GlyphMinimize />
-            </button>
-            <button
-              type="button"
-              aria-label={isMaximized ? tr('Restaurar', 'Restore') : tr('Maximizar', 'Maximize')}
-              data-window-button="" className="titlebar__btn"
-              onClick={toggleMaximize}
-            >
-              {isMaximized ? <GlyphRestore /> : <GlyphMaximize />}
-            </button>
-            <button type="button" aria-label={tr('Cerrar', 'Close')} data-window-button="" className="titlebar__btn titlebar__btn--close" onClick={close}>
-              <GlyphClose />
-            </button>
-          </div>
+          <WindowButtons />
         </>
       )}
     </header>

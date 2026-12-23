@@ -8,6 +8,7 @@
  */
 
 import { useRef, type CSSProperties, type ReactNode } from 'react';
+import type { ParamRef } from '@orbit/core';
 import { fromPosition, toPosition } from '../widgets/knob-scale';
 import type { SliderSteps } from '../widgets/slider-keys';
 import { useValueControl } from '../widgets/use-value-control';
@@ -36,6 +37,8 @@ export interface SliderProps {
   id?: string;
   /** Lo de antes, para «Clásico»: la clase del `<input type="range">` y lo que llevaba detrás. */
   classic?: { input?: string; after?: ReactNode };
+  /** Destino automatizable que mueve: su clip, su LFO y su mando MIDI salen en el menú. */
+  paramRef?: ParamRef;
 }
 
 /** Con la rueda y las flechas, un 2 % del recorrido, o un paso si va a saltos más grandes. */
@@ -82,6 +85,7 @@ function Track({
   disabled = false,
   describedBy,
   id,
+  paramRef,
 }: SliderProps) {
   const readout = useRef<HTMLSpanElement>(null);
   /** Lo que recorre el pomo, medido al pulsar: hacerlo en cada movimiento recolocaría la página. */
@@ -109,6 +113,7 @@ function Track({
         return sliderPress(e.clientX - rect.left, position, rect.width);
       },
       steps: STEPS,
+      paramRef,
       onChange,
       onCommit,
     },

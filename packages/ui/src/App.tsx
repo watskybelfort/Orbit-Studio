@@ -35,6 +35,8 @@ import { Transport } from './shell/Transport';
 import { Workspace } from './shell/Workspace';
 import { PluginWindows } from './plugin-window/PluginWindows';
 import { StudioNavigation } from './shell/StudioNavigation';
+import { TopBar } from './shell/TopBar';
+import { useUiStyle } from './kit/use-ui-style';
 import { PANEL_NAMES } from './shell/window-catalog';
 import { preloadPanels, preloadReturning } from './shell/window-panels';
 import { RouteCableOverlay } from './shell/RouteCableOverlay';
@@ -408,6 +410,7 @@ function AppRuntime() {
 /** Lo que se ve. Cada pieza lleva su barrera: aquí solo falla lo de este componente. */
 function AppShell() {
   const trafficLights = useUiStore((s) => s.trafficLights);
+  const classic = useUiStyle() === 'classic';
   const browserOpen = useUiStore((s) => s.browserOpen);
   const claudePanelOpen = useUiStore((s) => s.claudePanelOpen);
   const compact = useUiStore((s) => s.compact);
@@ -446,20 +449,28 @@ function AppShell() {
   return (
     <div className={`app-shell${compact ? ' compact' : ''}`}>
       {/* Cerrar, aquí, es cerrar Orbit: sin su barra, la ventana no tiene otra ×. */}
-      <ErrorBoundary name={tr('Barra de título', 'Title bar')} place="bar" onClose={() => void window.orbit?.window.close()}>
-        <TitleBar trafficLights={trafficLights} title={windowTitle} />
-      </ErrorBoundary>
-      <div className="toolbar">
-        <ErrorBoundary name={tr('Menús', 'Menus')} place="bar">
-          <MenuBar />
+      {classic ? (
+        <>
+          <ErrorBoundary name={tr('Barra de título', 'Title bar')} place="bar" onClose={() => void window.orbit?.window.close()}>
+            <TitleBar trafficLights={trafficLights} title={windowTitle} />
+          </ErrorBoundary>
+          <div className="toolbar">
+            <ErrorBoundary name={tr('Menús', 'Menus')} place="bar">
+              <MenuBar />
+            </ErrorBoundary>
+            <ErrorBoundary name={tr('Transporte', 'Transport')} place="bar">
+              <Transport />
+            </ErrorBoundary>
+          </div>
+          <ErrorBoundary name={tr('Barra de editores', 'Editor bar')} place="bar">
+            <StudioNavigation />
+          </ErrorBoundary>
+        </>
+      ) : (
+        <ErrorBoundary name={tr('Barra de arriba', 'Top bar')} place="bar" onClose={() => void window.orbit?.window.close()}>
+          <TopBar trafficLights={trafficLights} />
         </ErrorBoundary>
-        <ErrorBoundary name={tr('Transporte', 'Transport')} place="bar">
-          <Transport />
-        </ErrorBoundary>
-      </div>
-      <ErrorBoundary name={tr('Barra de editores', 'Editor bar')} place="bar">
-        <StudioNavigation />
-      </ErrorBoundary>
+      )}
       <div className="app-columns">
         {/* En modo compacto los paneles no se montan pero conservan su flag:
             al salir del modo vuelven solos tal y como estaban. */}
