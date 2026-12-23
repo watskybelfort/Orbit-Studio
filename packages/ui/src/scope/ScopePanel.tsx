@@ -1,7 +1,7 @@
 /**
  * Orbit Scope: forma de onda (arriba) y espectro (abajo) del master en vivo,
- * más los tres números de loudness (integrado, short-term, true-peak) para
- * ver que la mezcla va camino a -14 LUFS ANTES de exportar. El kernel manda
+ * más los tres números de volumen (`loudness-view.ts`) para ver que la mezcla
+ * va camino a -14 LUFS ANTES de exportar. El kernel manda
  * los últimos 2048 samples con cada frame de medidores SOLO mientras esta
  * ventana está abierta (engine.setScope). El espectro se calcula aquí con
  * `SpectrumAnalyzer` (FFT radix-2 de 1024 puntos, ventana de Hann, suavizado
@@ -11,57 +11,51 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { formatNumber, formatUnit, tr } from '@orbit/core';
+import { formatUnit, tr } from '@orbit/core';
 import { engine, ensureAudioReady } from '../state/app';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
 import { acquireScopeTracked, isScopeTrackActive, MASTER_TRACK } from '../state/scope-track';
 import { useUiStore } from '../state/ui';
 import { backingSize, fitCanvas, identityOf, TokenCache } from '../editors/canvas/canvas-paint';
+import { LUFS_TARGET } from '../editors/mixer/meter-scale';
 import { SPECTRUM_SETTLE_DB } from '../editors/mixer/spectrum-gate';
 import { onThemeVersionChange } from '../theme/useThemeVersion';
 import { freqToBin, SpectrumAnalyzer, SPECTRUM_DB_FLOOR, SPECTRUM_REF_FRAME_MS } from './spectrum';
+import { barPosition, lufsFigure, peakFigure, type LoudnessFigure } from './loudness-view';
 import './scope.css';
 
 const FREQ_MIN = 20;
-const LUFS_TARGET = -14;
 
-function fmtLufs(v: number | null): string {
-  return v === null ? '—' : formatNumber(v, 1);
+function Figure({ label, title, figure }: { label: string; title: string; figure: LoudnessFigure }) {
+  return (
+    <div className="scope-lufs-item" title={title}>
+      <span className="scope-lufs-label">{label}</span>
+      <span className="scope-lufs-val" data-look={figure.look}>{figure.text}</span>
+    </div>
+  );
 }
 
-/** Fila compacta de loudness del master: integrado / short-term / true-peak. */
+/** El volumen del Master: tres cifras y dónde cae respecto al objetivo. */
 function ScopeLoudness() {
   const integrated = useLiveLoudness((s) => s.integrated);
   const shortTerm = useLiveLoudness((s) => s.shortTerm);
   const truePeak = useLiveLoudness((s) => s.truePeak);
   const stale = useLiveLoudness((s) => s.stale);
-  const overTarget = integrated !== null && integrated > LUFS_TARGET;
-  const hot = truePeak > -1;
-  const clip = truePeak >= 0;
+  const main = lufsFigure(integrated);
+  const target = formatUnit(LUFS_TARGET, 'LUFS');
 
   useEffect(() => acquireLiveLoudness(), []);
 
   return (
-    <div className="scope-lufs" title={tr('LUFS del master en vivo — objetivo de streaming: −14 LUFS integrado', 'Live master LUFS — streaming target: −14 LUFS integrated')}>
-      <div className="scope-lufs-item">
-        <span className="scope-lufs-label">{tr('Integrado', 'Integrated')}</span>
-        <span className={`scope-lufs-val${overTarget ? ' hot' : ''}`}>{fmtLufs(integrated)}</span>
+    <div className="scope-lufs">
+      <Figure label={tr('Integrado', 'Integrated')} title={tr('LUFS de todo lo que ha sonado: es el que cuenta para subirla', 'LUFS of everything played so far: the one that counts for streaming')} figure={main} />
+      <Figure label={tr('Corto plazo', 'Short-term')} title={tr('LUFS de los últimos 3 segundos', 'LUFS over the last 3 seconds')} figure={lufsFigure(shortTerm)} />
+      <Figure label={tr('Pico real', 'True peak')} title={tr('El pico entre muestras, en dB. Por debajo de −1 no satura al pasarla a MP3', 'The peak between samples, in dB. Below −1 it will not clip when encoded to MP3')} figure={peakFigure(truePeak)} />
+      <div className="scope-lufs-target">{tr('objetivo', 'target')} {target}{stale ? tr(' · en pausa', ' · paused') : ''}</div>
+      <div className="scope-lufs-bar" data-look={main.look} title={tr(`De −30 a 0 LUFS. La marca, el objetivo: ${target}`, `From −30 to 0 LUFS. The mark is the target: ${target}`)}>
+        <i style={{ inlineSize: `${barPosition(integrated) * 100}%` }} />
+        <b style={{ insetInlineStart: `${barPosition(LUFS_TARGET) * 100}%` }} />
       </div>
-      <div className="scope-lufs-item">
-        <span className="scope-lufs-label" title={tr('Loudness de los últimos 3 s (short-term)', 'Loudness over the last 3 s')}>
-          {tr('Corto plazo', 'Short-term')}
-        </span>
-        <span className="scope-lufs-val">{fmtLufs(shortTerm)}</span>
-      </div>
-      <div className="scope-lufs-item">
-        <span className="scope-lufs-label" title={tr('Pico real entre muestras (true peak)', 'Inter-sample true peak')}>
-          {tr('Pico real', 'True peak')}
-        </span>
-        <span className={`scope-lufs-val${clip ? ' clip' : hot ? ' hot' : ''}`}>
-          {formatNumber(truePeak, 1)}
-        </span>
-      </div>
-      <div className="scope-lufs-target">{tr('objetivo', 'target')} {formatUnit(LUFS_TARGET, 'LUFS')}{stale ? tr(' · en pausa', ' · paused') : ''}</div>
     </div>
   );
 }
@@ -135,6 +129,7 @@ export function ScopePanel() {
       const accent = col('--accent-mark');
       const dim = col('--text-dim');
       const line = col('--border');
+      const grid = col('--separator') || line;
       const font = col('font-family');
 
       ctx.clearRect(0, 0, w, h);
@@ -144,7 +139,7 @@ export function ScopePanel() {
 
       if (!owns) {
         ctx.fillStyle = dim;
-        ctx.font = `10px ${font}`;
+        ctx.font = `12px ${font}`;
         ctx.fillText(tr('En pausa — hay un espectro de otra pista abierto', 'Paused — a spectrum for another track is open'), 8, waveH / 2 + 3);
       }
 
@@ -179,12 +174,12 @@ export function ScopePanel() {
       const freqToX = (f: number) => ((Math.log10(Math.max(FREQ_MIN, f)) - logMin) / (logMax - logMin)) * w;
 
       ctx.fillStyle = dim;
-      ctx.font = `9px ${font}`;
+      ctx.font = `600 10px ${font}`;
       for (const f of [100, 1000, 10000]) {
         const x = freqToX(f);
-        ctx.globalAlpha = 0.35;
-        ctx.fillRect(x, specTop, 1, specH);
-        ctx.globalAlpha = 1;
+        ctx.fillStyle = grid;
+        ctx.fillRect(Math.round(x), specTop, 1, specH);
+        ctx.fillStyle = dim;
         ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x + 3, h - 3);
       }
 

@@ -53,12 +53,20 @@
   color: var(--meter);
 }
 
-.scope-lufs-val.hot {
+.scope-lufs-val[data-look='over'] {
   color: var(--meter-hot);
 }
 
-.scope-lufs-val.clip {
+.scope-lufs-val[data-look='clip'] {
   color: var(--meter-clip);
+}
+
+.scope-lufs-val[data-look='none'] {
+  color: var(--text-dim);
+}
+
+html[data-style='classic'] .scope-lufs-bar {
+  display: none;
 }
 
 .scope-lufs-target {
@@ -66,4 +74,91 @@
   align-self: center;
   font-size: 10px;
   color: var(--text-dim);
+}
+
+@layer modulo {
+  html[data-style='soft'] {
+    .scope {
+      padding: 12px 16px 16px;
+      gap: 12px;
+    }
+
+    .scope-lufs {
+      display: grid;
+      grid-template-columns: repeat(3, auto) 1fr;
+      align-items: end;
+      gap: 10px 24px;
+      padding: 12px 16px 16px;
+      border: 0;
+      border-radius: var(--r-lg);
+      background: var(--fill-1);
+    }
+
+    .scope-lufs-label {
+      font: 500 var(--text-xs) / 14px var(--font-ui);
+      letter-spacing: 0;
+      text-transform: none;
+    }
+
+    .scope-lufs-val {
+      min-width: 58px;
+      font: 700 22px / 28px var(--font-ui);
+      color: var(--text);
+    }
+
+    .scope-lufs-val[data-look='none'] {
+      color: var(--text-dim);
+    }
+
+    .scope-lufs-val[data-look='good'] {
+      color: var(--on-ink);
+    }
+
+    .scope-lufs-val[data-look='over'] {
+      color: var(--warn-ink);
+    }
+
+    .scope-lufs-val[data-look='clip'] {
+      color: var(--rec-ink);
+    }
+
+    .scope-lufs-target {
+      align-self: end;
+      font: 400 var(--text-xs) / 14px var(--font-ui);
+      text-align: end;
+    }
+
+    .scope-lufs-bar {
+      --fill: var(--text-dim);
+      position: relative;
+      grid-column: 1 / -1;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--fill-2);
+    }
+
+    .scope-lufs-bar[data-look='good'] {
+      --fill: var(--on);
+    }
+
+    .scope-lufs-bar[data-look='over'] {
+      --fill: var(--warn);
+    }
+
+    .scope-lufs-bar > i {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: inherit;
+      background: var(--fill);
+    }
+
+    .scope-lufs-bar > b {
+      position: absolute;
+      inset-block: -4px;
+      width: 2px;
+      margin-inline-start: -1px;
+      border-radius: 1px;
+      background: var(--text);
+    }
+  }
 }
