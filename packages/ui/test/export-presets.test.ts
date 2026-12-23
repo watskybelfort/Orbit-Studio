@@ -145,6 +145,12 @@ describe('ExportPanel usa el módulo, no una copia', () => {
   });
 
 
+  it('el resultado es del proyecto que se exportó: con otro abierto no se enseña', () => {
+    const src = readSource('export/ExportPanel.tsx');
+    expect(src).toContain("last.status.kind === 'busy' || last.epoch === store.historyEpoch ? last.status : { kind: 'idle' }");
+    expect(src).toMatch(/const epoch = store\.historyEpoch;\s*const setStatus = [^\n]*setLast\(\{ status: next, epoch \}\)/);
+  });
+
   it('la lista de stems sale del mismo plan que los archivos', () => {
     expect(readSource('export/ExportPanel.tsx')).toContain('exportStemPlan(project, compiled).targets');
     expect(readSource('export/run-export.ts')).toContain('exportStemPlan(proj, compiled)');

@@ -62,6 +62,7 @@ import {
 import { store } from '../state/app';
 import { useProject } from '../state/useProject';
 import { useProjectFile } from '../state/project-file';
+import { toast } from '../state/toasts';
 import { useUiStore } from '../state/ui';
 import './export.css';
 
@@ -104,7 +105,9 @@ export function ExportPanel() {
   // settings.json termina de leerse. Al primer cambio pasan a ser suyas.
   const [userOpts, setUserOpts] = useState<ExportOptions | null>(null);
   const opts = userOpts ?? initialExportOptions(lastExport);
-  const [status, setStatus] = useState<ExportStatus>({ kind: 'idle' });
+  // Cada resultado es del proyecto que se exportó: con otro abierto, ya no se enseña.
+  const [last, setLast] = useState<{ status: ExportStatus; epoch: number }>({ status: { kind: 'idle' }, epoch: 0 });
+  const status: ExportStatus = last.status.kind === 'busy' || last.epoch === store.historyEpoch ? last.status : { kind: 'idle' };
   // Distinto de `status`: una vez pedida la cancelación se deshabilita el
   // botón (no tiene sentido pedirla dos veces) mientras se espera a que el
   // checkpoint en curso —o el worker, si `cancelExport` lo tiró— la note.
@@ -213,6 +216,8 @@ export function ExportPanel() {
     if (!canExport) return;
     const orbit = window.orbit;
     if (!orbit) return;
+    const epoch = store.historyEpoch;
+    const setStatus = (next: ExportStatus) => setLast({ status: next, epoch });
     try {
       // Snapshot del proyecto en el momento del clic (no del render de React).
       const path = await orbit.file.saveDialog(suggestedExportName(store.project, effective, useProjectFile.getState().path));
@@ -225,6 +230,9 @@ export function ExportPanel() {
       // Base nueva: el siguiente Ctrl+E irá a "<esto>-2.wav".
       await rememberExport(summary.path, effective, 1);
       setStatus({ kind: 'done', summary });
+      if (epoch !== store.historyEpoch) {
+        toast({ text: tr(`Exportado ${fileNameOf(summary.path)}`, `Exported ${fileNameOf(summary.path)}`), kind: 'success', dedupeKey: 'export' });
+      }
     } catch (e) {
       if (e instanceof ExportCancelledError) {
         // Sin rememberExport: un export a medias no debe ser lo que repite
@@ -233,6 +241,7 @@ export function ExportPanel() {
         setStatus({ kind: 'cancelled', partial: e.partial });
       } else {
         setStatus({ kind: 'error', message: errorText(e) });
+        if (epoch !== store.historyEpoch) toast({ text: `${tr('Error al exportar:', 'Export error:')} ${errorText(e)}`, kind: 'error', dedupeKey: 'export' });
       }
     } finally {
       setCancelling(false);
