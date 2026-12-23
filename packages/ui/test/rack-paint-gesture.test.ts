@@ -93,6 +93,6 @@ describe('el rack no se re-renderiza entero por paso (auditoría 03-H4)', () => 
     const row = src.slice(src.indexOf('function ChannelRow('), src.indexOf('function MiniPreview('));
     expect(row).not.toContain("type: 'addNotes'");
     expect(row).not.toContain("type: 'removeNotes'");
-    expect(row).toContain("onTouchStep('add'");
+    expect(row).toContain("touchStep(channel.id, 'add'");
   });
 });
