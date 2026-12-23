@@ -97,6 +97,10 @@ function collect(project: Project, cmd: Command, out: FieldWrite[]): boolean {
       return patch(at('mixer', cmd.trackIndex, 'slots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.slots[cmd.slotIndex], cmd.patch);
     case 'setEffectParam':
       return param(at('mixer', cmd.trackIndex, 'slots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.slots[cmd.slotIndex]?.params, cmd);
+    case 'patchInputEffect':
+      return patch(at('mixer', cmd.trackIndex, 'inputSlots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.inputSlots?.[cmd.slotIndex], cmd.patch);
+    case 'setInputEffectParam':
+      return param(at('mixer', cmd.trackIndex, 'inputSlots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.inputSlots?.[cmd.slotIndex]?.params, cmd);
 
     // Un lote escribe lo que escriban todos sus hijos… si se sabe de todos.
     case 'batch':

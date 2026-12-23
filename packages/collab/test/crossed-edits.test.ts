@@ -34,6 +34,7 @@ function base(): string {
     slot: { id: 'fx', kind: 'delay', enabled: true, mix: 0.5, params: { ...defaultEffectParams('delay') } } as never,
   });
   store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: efecto('eq', 'eq') });
+  store.dispatch({ type: 'setInputEffect', trackIndex: 3, slotIndex: 0, slot: efecto('voz', 'autotune') });
   return serializeProject(store.project);
 }
 
@@ -222,6 +223,8 @@ describe('01-H3(1): un arrastre no es una entrada por fotograma', () => {
 describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () => {
   const eq = (key: string, value: number): Command => ({ type: 'setEffectParam', trackIndex: 2, slotIndex: 1, key, value });
 
+  const voz = (key: string, value: number): Command => ({ type: 'setInputEffectParam', trackIndex: 3, slotIndex: 0, key, value });
+
   /** Lo que manda cada control mientras se arrastra; `v` va de 0 a 1. */
   const CONTROLES: Record<string, (v: number) => Command> = {
     'un nodo del EQ: frecuencia y ganancia': (v) => ({
@@ -230,6 +233,12 @@ describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () 
     'un lote dentro de otro': (v) => ({
       type: 'batch', commands: [{ type: 'batch', commands: [eq('midFreq', 300 + v * 3000)] }, eq('midGain', v * 12)],
     }),
+    'la «Fuerza» del Autotune con el que se graba': (v) => ({
+      type: 'batch',
+      commands: [voz('speed', 200 - v * 200), voz('amount', v), voz('humanize', 1 - v), voz('flex', 1 - v), voz('vibrato', 1 - v)],
+    }),
+    'una perilla de un efecto de entrada': (v) => voz('speed', v * 200),
+    'la mezcla de un efecto de entrada': (v) => ({ type: 'patchInputEffect', trackIndex: 3, slotIndex: 0, patch: { mix: v } }),
   };
 
   for (const [control, mandar] of Object.entries(CONTROLES)) {
