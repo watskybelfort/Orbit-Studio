@@ -21,4 +21,7 @@
   --m-golpe: linear(0, .103, .322, .562, .768, .92, 1.015, 1.062, 1.075, 1.068, 1.052, 1.034, 1.018, 1.007, .999, .996, .994, .995, .996, .997, .999, .999, 1);
 }
 
+/* A quien pide más contraste, el texto de apoyo va como el principal. Dos veces `:root`, para ganar al tema claro. */
+@media (prefers-contrast: more) { :root:root { --text-dim: var(--text); } }
+
 @media (max-width: 767px) { :root { --margen: 16px; --alto-barra: 56px; } }

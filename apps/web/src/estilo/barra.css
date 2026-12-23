@@ -149,5 +149,8 @@
   .transporte span, .transporte input { display: none; }
 }
 
+/* Si se pide menos transparencia, el menú es opaco. Es lo único que la tiene. */
+@media (prefers-reduced-transparency: reduce) { .menu { background: var(--window); backdrop-filter: none; } }
+
 /* Con los colores del sistema, el control de volumen también es el del sistema. */
 @media (forced-colors: active) { .transporte input { appearance: auto; } }

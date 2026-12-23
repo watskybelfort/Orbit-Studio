@@ -30,6 +30,12 @@
   --an-orbita: #a5a7ac;
 }
 
+/* A quien pide más contraste, los huecos vacíos también le salen a 3 a 1. */
+@media (prefers-contrast: more) {
+  :root { --an-hueco: #64666a; --an-tiempo: #808286; }
+  :root[data-theme='light'] { --an-hueco: #7f8185; --an-tiempo: #66686c; }
+}
+
 .anillo {
   position: relative;
   width: 100%;
