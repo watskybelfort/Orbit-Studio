@@ -122,7 +122,7 @@ export function ProjectInfo() {
         <Stat label={tr('Notas', 'Notes')} value={stats.notes} />
         <Stat label={tr('Pistas', 'Tracks')} value={stats.tracks} />
         <Stat label="Clips" value={stats.clips} />
-        <Stat label="Arrangements" value={stats.arrangements} />
+        <Stat label={tr('Arreglos', 'Arrangements')} value={stats.arrangements} />
         <Stat label={tr('Efectos', 'Effects')} value={stats.effects} />
         <Stat label="LFOs" value={stats.lfos} />
         <Stat label="Samples" value={stats.samples} />
