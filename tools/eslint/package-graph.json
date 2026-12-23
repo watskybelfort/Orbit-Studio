@@ -36,7 +36,7 @@
       "packages/ui",
       "apps/server"
     ],
-    "apps/web": ["packages/core", "packages/engine", "packages/ui"]
+    "apps/web": ["packages/core", "packages/engine", "packages/sound-library", "packages/ui"]
   },
 
   "browserOnly": ["packages/ui", "apps/web"],

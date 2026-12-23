@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { cabeceras } from './herramientas/cabeceras';
 import { grabacion } from './herramientas/grabacion';
 import { paginas } from './herramientas/paginas';
+import { sonidos } from './herramientas/sonidos';
 
 const raiz = import.meta.dirname;
 
@@ -15,7 +16,7 @@ export default defineConfig({
   // Solo en este equipo. La app usa el 5900 (ver electron.vite.config.ts por los rangos reservados de Windows).
   server: { host: '127.0.0.1', port: 5190, strictPort: true },
   preview: { host: '127.0.0.1', port: 5191, strictPort: true },
-  plugins: [paginas(raiz), grabacion(raiz), cabeceras(raiz)],
+  plugins: [paginas(raiz), grabacion(raiz), sonidos(raiz), cabeceras(raiz)],
   build: {
     // El mismo minificado que la app, el que `tools/qa/minify-bitexact.test.ts` prueba que no cambia el sonido.
     minify: 'esbuild',

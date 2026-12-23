@@ -2,6 +2,7 @@ import { IconPlay, IconStop } from '../../../../packages/ui/src/icons';
 import { RUTAS, type Idioma } from '../datos/rutas';
 import { Anillo } from '../piezas/Anillo';
 import { BotonDescarga } from '../piezas/BotonDescarga';
+import { Componer } from '../piezas/Componer';
 import { Descarga } from '../piezas/Descarga';
 import { Ventana } from '../piezas/Ventana';
 import { Voz } from '../piezas/Voz';
@@ -42,6 +43,7 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
         <p>{t.app.texto} <span className="app-desliza">{t.app.desliza}</span></p>
       </section>
       <Voz idioma={idioma} />
+      <Componer idioma={idioma} />
       <Descarga idioma={idioma} />
     </Documento>
   );

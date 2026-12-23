@@ -9,7 +9,8 @@
 import { COMPAS } from '../anillo/compas';
 import type { Estudio } from '../estudio/estudio';
 import { Nivel } from '../voz/nivel';
-import { AFINADOR, type Ajuste, comandoDeAjuste, conVoz, pistaDeVoz, ponerVoz, quitarVoz } from '../voz/pista';
+import { pistaDeVoz, quitarVoz } from '../estudio/beat';
+import { AFINADOR, type Ajuste, comandoDeAjuste, conVoz, ponerVoz } from '../voz/pista';
 
 export type Fallo = 'permiso' | 'falta' | 'ocupado' | 'acople' | 'motor' | 'red';
 

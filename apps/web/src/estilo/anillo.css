@@ -18,6 +18,10 @@
   --an-hats: #5ae6c9;
   --an-bajo: #5aa9e6;
   --an-orbita: #565b68;
+  /* Las que solo salen en la Playlist del compositor. */
+  --an-perc: #e6935a;
+  --an-acordes: #a992f0;
+  --an-melodia: #ee8fc0;
 }
 
 :root[data-theme='light'] {
@@ -28,6 +32,9 @@
   --an-hats: #0f7261;
   --an-bajo: #2b7fc0;
   --an-orbita: #a5a7ac;
+  --an-perc: #a84e12;
+  --an-acordes: #6b4fc4;
+  --an-melodia: #b0377a;
 }
 
 /* A quien pide más contraste, los huecos vacíos también le salen a 3 a 1. */

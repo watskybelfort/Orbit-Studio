@@ -36,6 +36,7 @@ montar('transporte', montarTransporte);
 montar('tema', montarTema);
 document.querySelectorAll<HTMLButtonElement>('.enviar').forEach(montarEnviar);
 alAcercarse('voz', () => import('./voz').then((m) => m.montarVoz));
+alAcercarse('componer', () => import('./componer').then((m) => m.montarComponer));
 
 // Con el navegador ocioso, el motor va viniendo. Con ahorro de datos o una red lenta, espera a que alguien se acerque.
 const red = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;

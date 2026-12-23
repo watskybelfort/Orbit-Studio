@@ -8,7 +8,7 @@ import { autotuneKeyParams, type Command, defaultEffectParams, type EffectSlot, 
 import type { ToKernel } from '@orbit/engine';
 import { STRENGTH_KEYS, strengthParams } from '../../../../packages/ui/src/editors/autotune/simple-model';
 import { vocalChainPlan } from '../../../../packages/ui/src/editors/mixer/vocal-chain';
-import type { Beat } from '../estudio/beat';
+import { type Beat, pistaDeVoz } from '../estudio/beat';
 
 /** El id del afinador, siempre el mismo: al cambiar de beat, el motor sigue con el que ya está afinando. */
 export const AFINADOR = 'afinador';
@@ -18,8 +18,6 @@ export interface Ajuste {
   fuerza: number;
   afinado: boolean;
 }
-
-export const pistaDeVoz = (proyecto: Project): number => proyecto.mixer.length - 1;
 
 /** Las perillas del afinador. «Sin afinar» lo deja oyendo sin corregir: así se sigue viendo tu nota. */
 export function perillas(proyecto: Pick<Project, 'key'>, { fuerza, afinado }: Ajuste): Record<string, number> {
@@ -51,13 +49,6 @@ export function ponerVoz(proyecto: Project, ajuste: Ajuste): Command {
       ...cadena.map(({ kind, params, mix }, slotIndex): Command => ({ type: 'setEffect', trackIndex, slotIndex, slot: { id: `voz-${kind}`, kind, enabled: true, mix, params } })),
     ],
   };
-}
-
-/** La deja como estaba: el beat no se queda con efectos de una voz que ya no está. */
-export function quitarVoz(proyecto: Project): Command {
-  const trackIndex = pistaDeVoz(proyecto);
-  const puestos = proyecto.mixer[trackIndex]!.slots.flatMap((s, slotIndex): Command[] => (s ? [{ type: 'setEffect', trackIndex, slotIndex, slot: null }] : []));
-  return { type: 'batch', label: 'Voz', commands: [{ type: 'setInputEffect', trackIndex, slotIndex: 0, slot: null }, ...puestos] };
 }
 
 /** Un beat que llega con el micro abierto trae ya su pista de voz, en su tonalidad. */

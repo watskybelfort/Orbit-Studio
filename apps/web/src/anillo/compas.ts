@@ -26,6 +26,10 @@ export interface Fuente {
 export interface Partes {
   golpes: readonly (Fuente | null)[];
   bajo: Fuente | null;
+  /** Las que el anillo no enseña y la Playlist sí. Las plantillas de la app no las traen. */
+  perc?: Fuente | null;
+  acordes?: Fuente | null;
+  melodia?: Fuente | null;
 }
 
 /** Las de una plantilla de la app: un canal con el kit entero y un 808, en el primer patrón. */
@@ -53,7 +57,7 @@ export interface Compas {
 }
 
 const pasoDe = (start: number) => Math.floor((start % COMPAS) * (PASOS / COMPAS) + 1e-6);
-const notasDe = (proyecto: Project, f: Fuente | null): Note[] =>
+export const notasDe = (proyecto: Project, f: Fuente | null): Note[] =>
   (f && proyecto.patterns[f.patron]?.notes[f.canal])?.filter((n) => !f?.teclas || f.teclas.includes(n.key)) ?? [];
 
 /** El compás `cual` del beat, contando desde 0. */

@@ -7,8 +7,8 @@
  */
 
 import { compileProject, KernelCore } from '@orbit/engine';
-import { beatDePortada, TONO } from '../estudio/beat';
-import { AFINADOR, conVoz, pistaDeVoz } from './pista';
+import { beatDePortada, pistaDeVoz, TONO } from '../estudio/beat';
+import { AFINADOR, conVoz } from './pista';
 import { type Ejemplo, FUERZAS, type Linea, VENTANA } from './tira';
 
 const HZ = 48000;

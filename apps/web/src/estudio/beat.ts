@@ -4,7 +4,7 @@
  * compositor.
  */
 
-import { createProjectFromTemplate, PROJECT_TEMPLATES, ProjectStore, type Project, type ProjectKey } from '@orbit/core';
+import { type Command, createProjectFromTemplate, PROJECT_TEMPLATES, ProjectStore, type Project, type ProjectKey } from '@orbit/core';
 import type { PlayMode } from '@orbit/engine';
 import { COMPAS, type Partes, partesDe } from '../anillo/compas';
 
@@ -60,4 +60,21 @@ export function beatDePortada(vacio = false): Beat {
     partes: partesDe(proyecto),
     muestras: [],
   };
+}
+
+/** Donde canta quien abre el micro: la última pista de la mesa, que ningún beat usa. Lo que lleva lo pone `voz/pista.ts`. */
+export const pistaDeVoz = (proyecto: Project): number => proyecto.mixer.length - 1;
+
+/** La deja como estaba: el beat no se queda con efectos de una voz que ya no está. */
+export function quitarVoz(proyecto: Project): Command {
+  const trackIndex = pistaDeVoz(proyecto);
+  const puestos = proyecto.mixer[trackIndex]!.slots.flatMap((s, slotIndex): Command[] => (s ? [{ type: 'setEffect', trackIndex, slotIndex, slot: null }] : []));
+  return { type: 'batch', label: 'Voz', commands: [{ type: 'setInputEffect', trackIndex, slotIndex: 0, slot: null }, ...puestos] };
+}
+
+/** Una copia del proyecto sin la pista de voz (el `store` escribe en el que se le da, y ese puede estar sonando): para guardarlo, o para volver a él con el micro ya cerrado. */
+export function sinVoz(proyecto: Project): Project {
+  const store = new ProjectStore(structuredClone(proyecto));
+  store.dispatch(quitarVoz(proyecto));
+  return store.project;
 }

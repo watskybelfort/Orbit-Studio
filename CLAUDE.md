@@ -50,8 +50,8 @@ el estado por fases y `docs/ARCHITECTURE.md` antes de tocar el motor o el modelo
    lo edita—; y `ui` es el renderer, así que no importa `apps/server` ni ninguna
    subruta `node/` de otro paquete (arrastraría `ws`/`node:http` al bundle): el
    lado Node lo monta `apps/desktop`. La web (`apps/web`) es otra hoja: usa
-   `core`, `engine` y `ui`, y va al navegador con la misma prohibición. Lo hace
-   cumplir `orbit/package-boundaries`; el grafo se escribe UNA vez, en
+   `core`, `engine`, `sound-library` (el compositor) y `ui`, y va al navegador
+   con la misma prohibición. Lo hace cumplir `orbit/package-boundaries`; el grafo se escribe UNA vez, en
    `tools/eslint/package-graph.json`, y `tools/eslint/package-graph.test.ts`
    falla si esta lista deja de coincidir con él o con `docs/ARCHITECTURE.md`.
 
