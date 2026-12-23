@@ -51,6 +51,7 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --t-exit: 120ms;
   --t-fade: 100ms;
+  --accent-veil: #001346;
   --bg: #0e0f12;
   --text: #f1f2f5;
   --text-dim: #aeb2bd;
