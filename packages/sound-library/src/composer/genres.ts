@@ -1135,16 +1135,21 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
         { kind: 'prisma', preset: 'pads/pad-analogico', volume: 1.4 },
       ],
       melody: [
-        { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.34 },
-        { kind: 'prisma', preset: 'leads/sync-neon', volume: 0.214 },
-        { kind: 'prisma', preset: 'arps/arp-trance', volume: 0.39 },
+        { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.428 },
+        { kind: 'prisma', preset: 'leads/sync-neon', volume: 0.251 },
+        { kind: 'prisma', preset: 'arps/arp-trance', volume: 0.48 },
       ],
       fx: [{ kind: 'prisma', preset: 'atmos/motor-lejano', volume: 0.35 }],
     },
     kit: { kit: 0, tone: 0.5, decay: 0.7, punch: 0.8 },
     drumMix: { kick: 1, snare: 0.9, hats: 0.8, perc: 0.9 },
     fx: {
-      melody: [SOFT_TOP(7), ECHO(MELODY_ECHO, { time: 3, feedback: 0.4, filter: 2500 })],
+      melody: [
+        // El riff repite una nota y sus armónicos 2.º y 3.º se clavaban (2.487 y 3.731 Hz, +10 y +9 dB
+        // tras el limitador): campana ancha en 3 kHz, y el nivel que quita, en el volumen.
+        { kind: 'eq', params: { midGain: -5, midFreq: 3000, midQ: 0.7, highGain: -7, highFreq: 2000 } },
+        ECHO(MELODY_ECHO, { time: 3, feedback: 0.4, filter: 2500 }),
+      ],
       chords: [SOFT_TOP(7), ROOM(CHORD_ROOM, { size: 0.6, damp: 0.5, width: 1, predelay: 0.02 })],
       perc: [{ kind: 'eq', params: { hpFreq: 300 } }],
     },
