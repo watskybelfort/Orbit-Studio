@@ -109,6 +109,8 @@ async function main([command, name, ...rest]) {
   const pending = (lane) => ({ dirty: git(lane, 'status', '--porcelain'), ahead: git(lane, 'rev-list', 'origin/main..HEAD') });
 
   const turns = join(dirname(base), 'orbit-turnos');
+  // Los carriles comparten las referencias de git: dos `fetch` a la vez chocan. De uno en uno.
+  const gitTurn = (work) => withTurn(join(turns, 'git'), work, { free: () => 2, waitMs: 300, tries: 1500 });
 
   if (command === 'turno') {
     const env = { ...process.env, VITEST_MAX_WORKERS: '4' };
@@ -119,8 +121,10 @@ async function main([command, name, ...rest]) {
     const lane = lanePath(base, name);
     if (existsSync(lane)) return console.log(`ya existe: ${lane}`);
     mkdirSync(base, { recursive: true });
-    git(root, 'fetch', '-q', 'origin');
-    git(root, 'worktree', 'add', '-q', '--detach', lane, 'origin/main');
+    await gitTurn(() => {
+      git(root, 'fetch', '-q', 'origin');
+      git(root, 'worktree', 'add', '-q', '--detach', lane, 'origin/main');
+    });
     linkModules(root, lane);
     return console.log(lane);
   }
@@ -128,10 +132,10 @@ async function main([command, name, ...rest]) {
     const lane = lanePath(base, name);
     if (git(lane, 'status', '--porcelain', '--untracked-files=no')) throw new Error('hay cambios sin commit: haz commit o deshazlos tú');
     for (let attempt = 1; attempt <= 5; attempt++) {
-      git(lane, 'pull', '-q', '--rebase', 'origin', 'main'); // si choca, se resuelve a mano y se vuelve a llamar
+      await gitTurn(() => git(lane, 'pull', '-q', '--rebase', 'origin', 'main')); // si choca, se resuelve a mano y se vuelve a llamar
       await withTurn(turns, () => execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { cwd: lane, stdio: 'inherit' }));
       try {
-        git(lane, 'push', '-q', 'origin', 'HEAD:main');
+        await gitTurn(() => git(lane, 'push', '-q', 'origin', 'HEAD:main'));
         return console.log(`subido: ${git(lane, 'log', '-1', '--format=%h %s')}`);
       } catch (e) {
         if (attempt === 5) throw e; // otro carril subió entre medias: otra vuelta
@@ -147,7 +151,7 @@ async function main([command, name, ...rest]) {
     if (dirty || ahead) throw new Error(`queda trabajo sin subir en ${lane}:\n${dirty}\n${ahead}`);
     const left = unlinkModules(lane);
     if (left.length) throw new Error(`quedan enlaces: no se borra nada (${left[0]})`);
-    git(root, 'worktree', 'remove', lane); // sin --force: git también se niega si hay algo sin guardar
+    await gitTurn(() => git(root, 'worktree', 'remove', lane)); // sin --force: git también se niega si hay algo sin guardar
     return console.log(`quitado ${name}`);
   }
   for (const lane of existsSync(base) ? readdirSync(base).map((f) => join(base, f)) : []) {
