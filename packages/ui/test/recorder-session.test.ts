@@ -660,7 +660,7 @@ describe('grabador inteligente: la toma sigue a la anterior, en la misma pista',
     };
     await r.recorder.loadRecorderPrefs();
     expect(r.recorder.useRecorderStore.getState()).toMatchObject({ mode: 'cursor', countInBars: 2, clickInCountIn: false });
-    r.recorder.cycleCountIn();
+    r.recorder.setCountInBars(0);
     expect(set).toHaveBeenLastCalledWith({ recorder: expect.objectContaining({ countInBars: 0, mode: 'cursor' }) });
     r.recorder.setRecordMode('continuar');
     await r.recorder.loadRecorderPrefs();

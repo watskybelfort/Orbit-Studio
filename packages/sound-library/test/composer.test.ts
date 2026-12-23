@@ -13,11 +13,11 @@ import {
   factorySound,
   fitTempo,
   harmonyScale,
-  genreDrumLanes,
   guessGenre,
   parseProfile,
   parseSteps,
   planHarmony,
+  presetDrumLanes,
   resolvePreset,
   scaleUnder,
   sectionHarmony,
@@ -60,7 +60,7 @@ describe('notación de pasos', () => {
     expect(() => parseSteps('z...............')).toThrow(/desconocido/);
   });
   it('todos los patrones de todos los géneros son válidos', () => {
-    for (const g of COMPOSER_GENRES) expect(() => genreDrumLanes(g)).not.toThrow();
+    for (const g of COMPOSER_GENRES) expect(() => presetDrumLanes(GENRE_PRESETS[g])).not.toThrow();
   });
 });
 

@@ -2,8 +2,10 @@
  * La melodía del compositor, por propiedades y sobre muchas semillas: lo que
  * hace que una frase se recuerde y no parezca sorteada.
  */
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SCALES } from '@orbit/core';
+import { composeBeat, type BeatPlan } from '../src/composer/compose';
 import { craftOf, onsets } from '../src/composer/craft';
 import { buildHarmony, chordAtBeat, loopFits } from '../src/composer/harmony';
 import { isChordTone, melodyForSection, scorePhrase, writePhrase, type Phrase, type PhraseSpec } from '../src/composer/melody';
@@ -23,6 +25,13 @@ function make(genre: Parameters<typeof craftOf>[0], variant: string | undefined,
   const spec: PhraseSpec = { harmony, scale, keyRoot: seed % 12, range: preset.melody.range!, craft: craft.melody, complexity: 0.5, register: 0 };
   return { p: writePhrase(spec, createRng(seed)), spec };
 }
+/** Un beat en doce letras: tempo, tonalidad, forma, sonidos y cada nota. */
+const fingerprint = (p: BeatPlan): string => {
+  const sections = p.sections.map((s) => [s.kind, s.startBar, s.bars]);
+  const parts = p.parts.map((x) => [x.role, x.sound.kind, x.sound.preset, x.clips, x.patterns.map((q) => [q.id, q.bars, q.notes])]);
+  const text = JSON.stringify({ bpm: p.bpm, swing: p.swing, key: p.keyRoot, scale: p.scaleName, prog: p.progression, sections, parts });
+  return createHash('sha256').update(text).digest('hex').slice(0, 12);
+};
 const rhythm = (p: Phrase, bar: number) => p.notes.filter((n) => Math.floor(n.at / 16) === bar).map((n) => n.at % 16);
 
 describe('frase melódica', () => {
@@ -105,5 +114,14 @@ describe('vocabulario', () => {
   it('techno y rave no tienen: su huella está acordada', () => {
     expect(craftOf('techno')).toBeNull();
     expect(craftOf('rave')).toBeNull();
+  });
+
+  // Las mismas notas, sonidos y forma que en la v3.24, comprobado contra su código.
+  // Sin la mezcla: esa sí se afina.
+  it.each([
+    ['techno', ['aecba95c5b9c', 'f7bb5721f6cd', '5cfe3791db33']],
+    ['rave', ['9b1f204aad84', '04d37ae53fdd', 'a5475272b663']],
+  ] as const)('%s con carácter Auto compone lo mismo que siempre', (genre, prints) => {
+    expect([1, 7, 23].map((seed) => fingerprint(composeBeat({ genre, seed })))).toEqual(prints);
   });
 });

@@ -216,12 +216,6 @@ export function dismissRecorderError(): void {
   useRecorderStore.setState({ error: null });
 }
 
-/** Cambia la cuenta atrás: 0 (sin cuenta) → 1 → 2 compases. */
-export function cycleCountIn(): void {
-  const bars = useRecorderStore.getState().countInBars;
-  setCountInBars(bars >= 2 ? 0 : bars + 1);
-}
-
 /**
  * Pista donde cayó la última toma DE CADA ENTRADA: la siguiente vuelve a esa
  * pista (paso «memoria» de `resolveRecordTarget`), y ahí `classifyOverlap`

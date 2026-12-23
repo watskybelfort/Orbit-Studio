@@ -1382,13 +1382,6 @@ export function presetLabel(genre: ComposerGenre, variant?: string | null): stri
   return v ? `${base} · ${v.name}` : base;
 }
 
-/** Carriles de batería de un género ya parseados (los usa el compositor y los tests). */
-export function genreDrumLanes(
-  genre: ComposerGenre,
-): Record<'kick' | 'snare' | 'hats' | 'perc', { key: number; variants: StepProb[][] }> {
-  return presetDrumLanes(GENRE_PRESETS[genre]);
-}
-
 /** Carriles de batería de un preset (el de un género o el de una variante). */
 export function presetDrumLanes(
   preset: GenrePreset,

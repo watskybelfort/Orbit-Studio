@@ -179,6 +179,9 @@ describe('el Autotune se pone solo al escucharse', () => {
     expect(src).not.toMatch(/import \{[^}]*\} from '\.\.\/monitor\/auto-tune'/);
     expect(readSource('monitor/auto-tune.ts')).toContain('setVoiceTuner({ apply: applyAutoTune');
     const on = src.slice(src.indexOf('async function turnMonitorOn'));
-    expect(on.indexOf('await startInputMonitor()')).toBeLessThan(on.indexOf('hearWithAutotune('));
+    const [opens, tunes] = [on.indexOf("await startInputMonitor('meter')"), on.indexOf('hearWithAutotune(')];
+    // Los dos tienen que estar: con uno renombrado, −1 siempre es «antes».
+    expect(Math.min(opens, tunes)).toBeGreaterThan(-1);
+    expect(opens).toBeLessThan(tunes);
   });
 });
