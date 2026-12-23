@@ -252,6 +252,10 @@ html[data-style='soft'] .settings-section .ai-model {
   max-width: none;
 }
 
+html[data-style='soft'] .ai-model__status {
+  font-size: var(--text-2xs);
+}
+
 html[data-style='soft'] .accent-other {
   display: flex;
   align-items: center;
@@ -631,23 +635,37 @@ html[data-style='soft'] .gal-tag.danger {
   background: color-mix(in srgb, var(--meter-clip) 12%, transparent);
 }
 
-/* Y si aún no cabe el control al lado, va debajo: el nombre se partía palabra a palabra. */
-@container (max-width: 400px) {
+/* Con la ventana estrecha la fila fluye: el control va al lado del nombre si cabe y, si
+   no, debajo. En la rejilla se quedaba él con el sitio y el nombre se partía palabra a
+   palabra. */
+@container (max-width: 720px) {
   html[data-style='soft'] .settings-section .set-row:has(> .set-label) {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    flex-flow: row wrap;
+    gap: 6px 10px;
+  }
+
+  html[data-style='soft'] .settings-section .set-row > .set-label {
+    flex: 1 1 auto;
+  }
+
+  html[data-style='soft'] .settings-section .set-row > .set-value {
+    flex: 1 0 100%;
+    order: 1;
   }
 
   html[data-style='soft'] .settings-section .set-row > * {
     max-width: 100%;
   }
+
+  html[data-style='soft'] .input-route {
+    flex-wrap: wrap;
+  }
 }
 
 /* El desplegable del kit se mide por su opción más larga: aquí, por la fila. */
 @layer modulo {
-  @container (max-width: 400px) {
+  @container (max-width: 720px) {
     html[data-style='soft'] .settings-section .set-row > .o-sel {
       min-width: 0;
     }
