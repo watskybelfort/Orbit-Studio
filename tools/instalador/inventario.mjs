@@ -1,4 +1,4 @@
-// La lista de archivos de cada versión: `resources\orbit-archivos.txt`, tamaño y ruta por línea.
+// La lista de archivos de cada versión: `resources\orbit-archivos.txt`, tamaño y ruta por línea, y al final cuántos son.
 //
 // Con ella el instalador comprueba que la versión nueva llegó entera, y sabe qué quitar de la
 // anterior sin llevarse nada que no sea suyo (apps/desktop/instalador/ventana/Inventario.cs).
@@ -21,9 +21,12 @@ export function archivosDe(carpeta, dentro = '') {
     .sort();
 }
 
-/** Lo que dice la lista de esa app: ruta → tamaño. */
+/** Lo que dice la lista de esa app: ruta → tamaño. Si está cortada, se para. */
 export function leerInventario(carpeta) {
-  return new Map(readFileSync(join(carpeta, LISTA), 'utf8').split('\n').filter(Boolean).map((l) => {
+  const lineas = readFileSync(join(carpeta, LISTA), 'utf8').replace(/\n$/, '').split('\n');
+  const total = lineas.pop();
+  if (total !== `total\t${lineas.length}`) throw new Error(`${LISTA} está cortada: su última línea no dice que son ${lineas.length}`);
+  return new Map(lineas.map((l) => {
     const [mide, ruta] = l.split('\t');
     return [ruta.replaceAll('\\', '/'), Number(mide)];
   }));
@@ -31,7 +34,7 @@ export function leerInventario(carpeta) {
 
 export function escribirInventario(carpeta) {
   const suyos = archivosDe(carpeta).filter((r) => r !== LISTA);
-  writeFileSync(join(carpeta, LISTA), suyos.map((r) => `${statSync(join(carpeta, r)).size}\t${r.replaceAll('/', '\\')}\n`).join(''));
+  writeFileSync(join(carpeta, LISTA), suyos.map((r) => `${statSync(join(carpeta, r)).size}\t${r.replaceAll('/', '\\')}\n`).join('') + `total\t${suyos.length}\n`);
   return suyos.length;
 }
 

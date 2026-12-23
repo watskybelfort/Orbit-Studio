@@ -33,7 +33,7 @@ namespace OrbitSetup {
     static void Registrados(string c, string v) { Pon(c, Inventario.Quitador, "quitador " + v); Pon(c, Inventario.Icono, "icono"); Pon(c, Inventario.Idioma, "es"); }
     static void Lista(string c) {
       var s = new List<string>(); foreach (var f in Directory.GetFiles(c, "*", SearchOption.AllDirectories)) { var r = f.Substring(c.Length + 1); if (r != Inventario.Lista) s.Add(new FileInfo(f).Length + "\t" + r); }
-      Pon(c, Inventario.Lista, string.Join("\n", s) + "\n");
+      Pon(c, Inventario.Lista, string.Join("\n", s) + "\ntotal\t" + s.Count + "\n");
     }
     /// Un Orbit como los de antes: sin su lista. `ajenos`: cosas de la persona por dentro.
     static string Vieja(string nombre, bool ajenos) {
@@ -74,8 +74,10 @@ namespace OrbitSetup {
       foreach (var mala in new[] { null, "", ".", "..", "\\", "/", @"..\x", @"resources\..\x", @"resources\..", @"resources\", @"resources\\x", "resources/x", @"C:\x", @"C:x", @"resources\a:b", @"\\s\x", @"resources\a*", "cancion.orbit", "resources", "locales", "mis voces", @"mis voces\a.wav", Motor.Antes, Motor.Nueva + @"\x", @"resources\x ", @"resources\x.", Inventario.Quitador })
         Dice(!Inventario.Vale(mala), "no vale «" + mala + "»");
       foreach (var r in Inventario.Raiz.Concat(Nuevos).Concat(new[] { Inventario.Lista })) Dice(Inventario.Vale(r), "vale " + r);
-      Func<string, bool> si = t => Inventario.Entender(t.Split('\n')) != null; const string b = "3\tOrbit Studio.exe\n4\tresources\\app.asar\n";
+      Func<string, bool> si = t => Inventario.Entender((t + "total\t" + t.Count(x => x == '\n')).Split('\n')) != null; const string b = "3\tOrbit Studio.exe\n4\tresources\\app.asar\n";
       Dice(si(b), "una lista buena"); Dice(!si(b + "3\t..\\x\n"), "una ruta mala la invalida entera"); Dice(!si(b + "x\tresources\\a\n") && !si(b + "-1\tresources\\a\n") && !si(b + "resources\\a\n"), "un tamaño malo también"); Dice(!si("3\tOrbit Studio.exe\n") && !si("4\tresources\\app.asar\n") && !si(""), "sin el programa no vale"); Dice(!si(b + "3\torbit studio.EXE\n"), "ni repetida");
+      { var entera = (b + "1\tresources\\a\ntotal\t3\n").TrimEnd('\n'); int cuela = 0; for (int i = 0; i < entera.Length; i++) if (Inventario.Entender(entera.Substring(0, i).Split('\n')) != null) cuela++;
+        Dice(Inventario.Entender(entera.Split('\n')) != null && cuela == 0, "cortada por cualquier sitio, no vale"); Dice(Inventario.Entender((b + "total\t3").Split('\n')) == null && Inventario.Entender((b + "total\t2\n1\tresources\\a").Split('\n')) == null && Inventario.Entender(new string[0]) == null, "ni si no cuadra el total, ni con algo detrás"); }
     }
 
     static void Actualiza() {
@@ -137,7 +139,7 @@ namespace OrbitSetup {
         bool fuera = k > 60; if (k > 100) break; // los primeros pasos, uno a uno; los últimos cuatro mueren cuando sea, también a media escritura
         var c = Vieja("muere el proceso a mitad", true); var antes = Foto(c);
         using (var p = Process.Start(new ProcessStartInfo(yo, "--morir \"" + raiz + "\" " + que + "m" + cuenta + " " + (fuera ? -1 : k) + " " + Motor.Turno) { UseShellExecute = false, RedirectStandardOutput = true })) {
-          if (fuera && !p.WaitForExit(120 + (k - 60) * 9)) p.Kill();
+          if (fuera && !p.WaitForExit(120 + (k - 60) * 9)) try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } // justo se estaba yendo
           if (!p.WaitForExit(30000)) { p.Kill(); p.WaitForExit(); Dice(false, "no acaba"); }
           if (p.ExitCode == 0) { if (!fuera) k = 60; continue; }
         }

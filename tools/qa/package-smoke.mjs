@@ -233,7 +233,12 @@ console.log(`OK — el desinstalador conoce los ${readdirSync(unpackedDir).lengt
 // 4d) Ni falta ni SOBRA nada. Un archivo que se colara en una carpeta que se empaqueta
 // llegaría a todo el mundo: el paquete solo puede llevar lo que se sabe explicar.
 if (!existsSync(join(unpackedDir, LISTA))) fail(`falta ${LISTA}: el instalador no pondría nada (artifactBuildStarted en electron-builder.yml)`);
-const listed = leerInventario(unpackedDir);
+let listed;
+try {
+  listed = leerInventario(unpackedDir);
+} catch (error) {
+  fail(error.message);
+}
 const present = archivosDe(unpackedDir).filter((path) => path !== LISTA);
 const off = [
   ...present.filter((path) => listed.get(path) !== statSync(join(unpackedDir, path)).size),

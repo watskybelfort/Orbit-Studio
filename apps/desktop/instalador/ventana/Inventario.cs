@@ -2,7 +2,8 @@
 // borra está en Motor.cs, y nunca toca nada que no salga de una de estas listas.
 //
 // Cada versión lleva la suya, `resources\orbit-archivos.txt`: una línea por archivo,
-// tamaño, tabulador y ruta. La escribe tools/instalador/inventario.mjs al empaquetar.
+// tamaño, tabulador y ruta; y al final «total» y cuántos son: sin eso, una lista cortada
+// parecería entera. La escribe tools/instalador/inventario.mjs al empaquetar.
 // Hasta la 4.0.0 no la había: se saca de su manifiesto de sonidos y de la cabecera del asar.
 using System;
 using System.Collections.Generic;
@@ -38,11 +39,13 @@ namespace OrbitSetup {
     }
     public static Dictionary<string, long> Entender(string[] lineas) {
       var d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-      foreach (var l in lineas) {
-        if (l == "") continue; int t = l.IndexOf('\t'); long n;
+      if (lineas.Length == 0) return null;
+      foreach (var l in lineas.Take(lineas.Length - 1)) {
+        int t = l.IndexOf('\t'); long n;
         if (t < 1 || !long.TryParse(l.Substring(0, t), NumberStyles.None, CultureInfo.InvariantCulture, out n) || !Vale(l.Substring(t + 1)) || d.ContainsKey(l.Substring(t + 1))) return null;
         d.Add(l.Substring(t + 1), n);
       }
+      if (lineas[lineas.Length - 1] != "total\t" + d.Count.ToString(CultureInfo.InvariantCulture)) return null;
       return d.ContainsKey(Ventana.App) && d.ContainsKey(@"resources\app.asar") ? d : null;
     }
     /// null si están todos y miden lo suyo; si no, el primero que falla.

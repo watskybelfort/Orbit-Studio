@@ -136,6 +136,11 @@ describe('I5: el paquete no lleva nada de más', () => {
     const f = fixture();
     expect(f.only().stderr).toContain('orbit-archivos.txt');
     expect(f.run().status).toBe(0);
+    const lista = join(f.unpacked, 'resources/orbit-archivos.txt');
+    const entera = readFileSync(lista, 'utf8');
+    put(lista, entera.slice(0, entera.lastIndexOf('total')));
+    expect(f.only().stderr).toContain('está cortada');
+    put(lista, entera);
     put(join(f.unpacked, 'locales/es.pak'), 'puesto después');
     expect(f.only().stderr).toContain('no es la de su lista');
   });

@@ -66,8 +66,13 @@ describe('la lista de archivos de cada versión', () => {
     const una = readFileSync(join(app, LISTA), 'utf8');
     expect(una).toContain('4\tresources\\app.asar\n');
     expect([...leerInventario(app)]).toEqual([['Orbit Studio.exe', 3], ['resources/app.asar', 4], ['resources/sound-library/drums/señal ñ.wav', 1]]);
+    expect(una.endsWith('\ntotal\t3\n')).toBe(true);
     artifactBuildStarted({ file });
     expect(readFileSync(join(app, LISTA), 'utf8')).toBe(una);
+    // Cortada justo al acabar una línea: sin el total parecería entera.
+    writeFileSync(join(app, LISTA), una.slice(0, una.lastIndexOf('total')));
+    expect(() => leerInventario(app)).toThrow('cortada');
+    writeFileSync(join(app, LISTA), una);
     expect(archivosDe(app)).toContain(LISTA);
   });
 
