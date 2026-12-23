@@ -34,6 +34,8 @@ import {
   syncSamplesWithRoom,
   type SampleSyncReport,
 } from './sample-sync';
+import { olderPeersNotice } from './older-peers';
+import { toast } from '../state/toasts';
 import { resetViewPublish } from './follow';
 import { resetActivityThrottle } from './presence';
 import { playIncomingChunk, resetMasterStream, setStreamSender } from './master-stream';
@@ -234,6 +236,7 @@ function teardownSession(): void {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  toldOlder.clear();
   // Fuera de la sala no hay rol asignado: el que valga es otra vez el que uno
   // elija para presentarse.
   useCollabStore.setState({ assignedRole: null, peerRoles: {}, roomVersion: COMMANDS_VERSION });
@@ -292,6 +295,19 @@ function runSampleSync(
     }
     useCollabStore.setState({ missingSamples: report.missing });
   });
+}
+
+/** De quién se ha avisado ya en esta sala (ver `older-peers.ts`). */
+const toldOlder = new Set<string>();
+
+/**
+ * Va con el latido, y no con cada cambio de presencia: quien acaba de volver
+ * dice quién es un instante antes que su versión.
+ */
+function warnOlderPeers(s: CollabSession): void {
+  if (useCollabStore.getState().phase !== 'online') return;
+  const text = olderPeersNotice(store.project, s.peers, s.roomVersion, toldOlder);
+  if (text) toast({ text, kind: 'warning', sticky: true, dedupeKey: 'collab-older' });
 }
 
 /** Enseña en pantalla que un cambio se ha rechazado por permisos. */
@@ -490,6 +506,7 @@ async function startSession(
   pollTimer = setInterval(() => {
     refreshPhase(s);
     refreshFrozenPending();
+    warnOlderPeers(s);
     // Red de seguridad: mientras quede algo por sonar se reintenta con el
     // latido. Cuesta un `Map.get` por sonido ausente (lo que no se puede leer
     // de disco no se vuelve a pedir al disco) y cierra los casos raros — que el
