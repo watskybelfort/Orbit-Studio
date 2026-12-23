@@ -149,6 +149,12 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
     expect(guion).not.toMatch(/ReleaseMutex/);
   });
 
+  it('si ya había Orbit se mira después de deshacer lo que quedara a medias', () => {
+    const pieza = /!macro customCheckAppRunning\n([\s\S]*?)!macroend/.exec(guion)?.[1] ?? '';
+    expect(pieza.indexOf('$orbitHabia')).toBeGreaterThan(pieza.indexOf('--preparar'));
+    expect(pieza.indexOf('$orbitHabia "1"')).toBeLessThan(pieza.indexOf('poner.nsh'));
+  });
+
   it('el gancho que escribe la lista es el que electron-builder va a cargar', async () => {
     const ruta = /^artifactBuildStarted: (\S+)$/m.exec(leer('apps/desktop/electron-builder.yml'))?.[1] ?? '';
     const gancho = (await import(new URL(ruta, new URL('apps/desktop/', raiz)).href)) as { artifactBuildStarted?: unknown };

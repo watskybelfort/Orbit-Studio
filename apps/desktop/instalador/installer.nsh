@@ -402,11 +402,6 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
       ${EndIf}
     ${EndIf}
     Call orbitEsperarCierre
-    StrCpy $orbitHabia ""
-    ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-    ${OrIf} ${FileExists} "$INSTDIR\${UNINSTALL_FILENAME}"
-      StrCpy $orbitHabia "1"
-    ${EndIf}
     ; Mira que la carpeta valga, deshace lo que otra vez quedara a medias y abre sitio para la nueva.
     !insertmacro ORBIT_MOTOR '--preparar "$INSTDIR"'
     ${If} $0 = 3
@@ -415,6 +410,12 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
       !insertmacro ORBIT_PARA 2 "Windows no deja preparar la carpeta de Orbit, quizá por el antivirus. No se ha tocado nada." "Windows won’t let the Orbit folder be prepared, maybe because of your antivirus. Nothing was changed."
     ${EndIf}
     StrCpy $orbitSitio "1"
+    ; Ahora, y no antes: si otra vez se quedó a medias, «--preparar» acaba de devolver la de entonces.
+    StrCpy $orbitHabia ""
+    ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    ${OrIf} ${FileExists} "$INSTDIR\${UNINSTALL_FILENAME}"
+      StrCpy $orbitHabia "1"
+    ${EndIf}
     !include "${PROJECT_DIR}\instalador\poner.nsh"
   !endif
 !macroend
