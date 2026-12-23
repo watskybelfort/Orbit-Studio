@@ -3,34 +3,30 @@
  *
  * Es una capa SVG a pantalla completa que no recibe eventos: el gesto lo lleva
  * el conector de la pista (con el puntero capturado), y así
- * `elementsAt` encuentra el canal del Mixer que hay debajo. Esc cancela.
+ * `elementsAt` encuentra el canal del Mixer que hay debajo. Esc lo suelta a él
+ * antes que a nada: va por encima de todo.
  */
 import { tr } from '@orbit/core';
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { onTop } from '../kit/overlay/useLayer';
+import { useLayer } from '../kit/overlay/useLayer';
 import { useProject } from '../state/useProject';
-import { cablePath, cancelCableDrag, mixerTargetLabel, useRouteCable } from '../state/route-cable';
+import { cablePath, cancelCableDrag, mixerTargetLabel, useRouteCable, type CableDrag } from '../state/route-cable';
 
 export function RouteCableOverlay() {
   const drag = useRouteCable((s) => s.drag);
+  return drag && createPortal(<Cable drag={drag} />, document.body);
+}
+
+function Cable({ drag }: { drag: CableDrag }) {
+  const ref = useRef<HTMLDivElement>(null);
   const project = useProject();
-  const active = drag !== null;
+  useLayer(ref, 'panel', cancelCableDrag);
 
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancelCableDrag();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active]);
-
-  if (!drag) return null;
   const target =
     drag.hover !== null ? mixerTargetLabel(drag.hover, project.mixer[drag.hover]?.name) : null;
-  return createPortal(
-    <div ref={onTop} popover="manual" className="route-cable ov-full" aria-live="polite">
+  return (
+    <div ref={ref} popover="manual" className="route-cable ov-full" aria-live="polite">
       <svg className="route-cable__svg" width="100%" height="100%">
         <path className="route-cable__shadow" d={cablePath(drag.x0, drag.y0, drag.x, drag.y)} />
         <path
@@ -50,7 +46,6 @@ export function RouteCableOverlay() {
       <div className="route-cable__label popup" style={{ left: drag.x + 14, top: drag.y + 12 }}>
         {target ? tr(`«${drag.trackName}» → ${target}`, `“${drag.trackName}” → ${target}`) : tr('Suelta sobre un canal del Mixer · Esc cancela', 'Drop on a Mixer channel · Esc cancels')}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
