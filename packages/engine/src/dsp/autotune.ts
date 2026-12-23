@@ -106,6 +106,7 @@
  */
 
 import { AUTOTUNE_SCALES, SCALES } from '@orbit/core';
+import { choice } from './choice';
 import type { EffectUnit } from './effects';
 import { AUTOTUNE_RANGES, PitchDetector } from './autotune-detector';
 import { Biquad } from './filters';
@@ -523,12 +524,11 @@ export class AutotuneUnit implements EffectUnit {
   readonly maxLatency: number;
 
   setParams(p: Record<string, number>): void {
-    const root = Math.round(p['root'] ?? 9);
-    const rootN = ((root % 12) + 12) % 12;
-    const scaleIndex = Math.max(0, Math.min(AUTOTUNE_SCALES.length - 1, Math.round(p['scale'] ?? 2)));
+    const root = choice(p['root'], 12, 9);
+    const scaleIndex = choice(p['scale'], AUTOTUNE_SCALES.length, 2);
     const noteMask = Math.max(0, Math.min(4095, Math.round(p['noteMask'] ?? 0)));
-    if (rootN !== this.root || scaleIndex !== this.scaleIndex || noteMask !== this.noteMask || this.range < 0) {
-      this.root = rootN;
+    if (root !== this.root || scaleIndex !== this.scaleIndex || noteMask !== this.noteMask || this.range < 0) {
+      this.root = root;
       this.scaleIndex = scaleIndex;
       this.noteMask = noteMask;
       const steps = SCALES[AUTOTUNE_SCALES[scaleIndex]!];
@@ -550,7 +550,7 @@ export class AutotuneUnit implements EffectUnit {
     this.preserve = (p['preserve'] ?? 1) >= 0.5;
     this.midiMode = (p['midi'] ?? 0) >= 0.5;
     this.neutral = this.amount === 0 && this.transpose === 0 && this.formantF === 1 && this.vibDepth === 0;
-    const range = Math.max(0, Math.min(AUTOTUNE_RANGES.length - 1, Math.round(p['range'] ?? 1)));
+    const range = choice(p['range'], AUTOTUNE_RANGES.length, 1);
     const tracking = clamp01(p['tracking'] ?? 0.5);
     const mode = (p['mode'] ?? 1) >= 0.5 ? 1 : 0;
     if (range !== this.range || mode !== this.mode) {

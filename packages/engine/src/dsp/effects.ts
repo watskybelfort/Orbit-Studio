@@ -6,6 +6,7 @@
 
 import type { EffectKind } from '@orbit/core';
 import { AutotuneUnit } from './autotune';
+import { choice } from './choice';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
 import { Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
@@ -14,6 +15,7 @@ import { Reverb } from './reverb';
 import { Vinyl } from './vinyl';
 
 export interface EffectUnit {
+  /** Lo llama también una curva en cada bloque: sin alocar, y los selectores con `choice`. */
   setParams(params: Record<string, number>): void;
   setTempo?(bpm: number): void;
   process(
@@ -509,12 +511,12 @@ class DelayUnit implements EffectUnit {
   }
 
   private recalc(): void {
-    const beats = DELAY_BEATS[Math.round(this.timeIndex)] ?? 0.75;
+    const beats = DELAY_BEATS[this.timeIndex]!;
     this.delaySamples = Math.min(this.sr * 6 - 2, beats * (60 / this.bpm) * this.sr);
   }
 
   setParams(p: Record<string, number>): void {
-    this.timeIndex = p['time'] ?? 4;
+    this.timeIndex = choice(p['time'], DELAY_BEATS.length, 4);
     this.feedback = p['feedback'] ?? 0.4;
     this.pingpong = (p['pingpong'] ?? 1) >= 0.5;
     const f = p['filter'] ?? 3500;
@@ -829,7 +831,7 @@ class DistortionUnit implements EffectUnit {
 
   setParams(p: Record<string, number>): void {
     this.drive = p['drive'] ?? 0.4;
-    this.mode = Math.round(p['mode'] ?? 0);
+    this.mode = choice(p['mode'], 3, 0);
     this.output = p['output'] ?? 1;
     if (this.fresh) {
       this.driveNow = this.drive;
@@ -993,7 +995,7 @@ class AutofilterUnit implements EffectUnit {
   }
 
   setParams(p: Record<string, number>): void {
-    this.type = Math.round(p['type'] ?? 0);
+    this.type = choice(p['type'], 3, 0);
     this.cutoff = p['cutoff'] ?? 1200;
     this.resonance = p['resonance'] ?? 0.4;
     this.lfoRate = p['lfoRate'] ?? 2;

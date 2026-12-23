@@ -6,7 +6,14 @@
  * setSnapshot()/mensajes (que corren entre bloques).
  */
 
-import { MAX_INPUT_CHANNELS, MAX_INPUT_ROUTES } from '@orbit/core';
+import {
+  MAX_INPUT_CHANNELS,
+  MAX_INPUT_ROUTES,
+  completeEffectParams,
+  effectSpecs,
+  findParamSpec,
+  soundParam,
+} from '@orbit/core';
 import type {
   CompiledAudioClip,
   CompiledAutomationEvent,
@@ -34,7 +41,7 @@ import {
   packEvents,
 } from './snapshot-pack';
 import { createEffect, type EffectUnit } from './dsp/effects';
-import { FxSlot, chainLatency, fxFade, linkChain } from './dsp/fx-slot';
+import { FxSlot, chainLatency, copyAudio, fxFade, linkChain } from './dsp/fx-slot';
 import { PdcDelay } from './dsp/pdc-delay';
 import {
   convolverIrPending,
@@ -319,7 +326,17 @@ function safeTempo(value: number): number {
   return Number.isFinite(value) && value > 0 ? value : 120;
 }
 
-export class KernelCore {  private project: CompiledProject | null = null;
+/**
+ * Un parámetro que llega suelto (una perilla), como lo dejaría el compilador (`completeEffectParams`): un número, y en un
+ * selector una de sus opciones. Los de un plugin de usuario, tal cual: solo él sabe qué son.
+ */
+function putParam(slot: CompiledEffect, key: string, value: number): void {
+  const spec = findParamSpec(effectSpecs(slot.kind), key);
+  slot.params[key] = spec ? soundParam(spec, value) : value;
+}
+
+export class KernelCore {
+  private project: CompiledProject | null = null;
   private samples = new Map<string, SampleData>();
   /** Ataques de cada sample (`stretchTransients`), por id, para el stretch. */
   private sampleTransients = new Map<string, Float64Array>();
@@ -953,11 +970,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
       case 'effectParam': {
         const slot = this.project?.mixer[msg.trackIndex]?.slots[msg.slotIndex];
         if (slot) {
-          slot.params[msg.key] = msg.value;
+          putParam(slot, msg.key, msg.value);
           this.effects.get(slot.id)?.setParams(slot.params);
         }
         const queued = this.pendingProject?.mixer[msg.trackIndex]?.slots[msg.slotIndex];
-        if (queued) queued.params[msg.key] = msg.value;
+        if (queued) putParam(queued, msg.key, msg.value);
         break;
       }
       case 'effectState': {
@@ -976,23 +993,23 @@ export class KernelCore {  private project: CompiledProject | null = null;
       case 'inputEffectParam': {
         const slot = this.project?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
         if (slot) {
-          slot.params[msg.key] = msg.value;
+          putParam(slot, msg.key, msg.value);
           this.pushInputParams(slot);
         }
         const queued = this.pendingProject?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
-        if (queued) queued.params[msg.key] = msg.value;
+        if (queued) putParam(queued, msg.key, msg.value);
         break;
       }
       case 'inputEffectParams': {
         const slot = this.project?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
         if (slot) {
-          // Copia: en vivo el puerto ya clona, pero quien llame directo (las
-          // pruebas, el render) no puede quedarse compartiendo el objeto.
-          slot.params = { ...msg.params };
+          // Un objeto nuevo: en vivo el puerto ya clona, pero quien llame directo
+          // (las pruebas, el render) no puede quedarse compartiendo el suyo.
+          slot.params = completeEffectParams(slot.kind, msg.params);
           this.pushInputParams(slot);
         }
         const queued = this.pendingProject?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
-        if (queued) queued.params = { ...msg.params };
+        if (queued) queued.params = completeEffectParams(queued.kind, msg.params);
         break;
       }
       case 'inputEffectState': {
@@ -1013,11 +1030,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
       case 'channelEffectParam': {
         const slot = this.project?.channels[msg.channelIndex]?.fx?.[msg.slotIndex];
         if (slot) {
-          slot.params[msg.key] = msg.value;
+          putParam(slot, msg.key, msg.value);
           this.effects.get(slot.id)?.setParams(slot.params);
         }
         const queued = this.pendingProject?.channels[msg.channelIndex]?.fx?.[msg.slotIndex];
-        if (queued) queued.params[msg.key] = msg.value;
+        if (queued) putParam(queued, msg.key, msg.value);
         break;
       }
       case 'channelEffectState': {
@@ -5033,6 +5050,7 @@ class StripEq {
   private midR = new Biquad();
   private highL = new Biquad();
   private highR = new Biquad();
+  private readonly filters = [this.lowL, this.lowR, this.midL, this.midR, this.highL, this.highR];
   /** Últimas ganancias aplicadas [bajo, medio, alto] (NaN = ninguna). */
   private last = new Float64Array([NaN, NaN, NaN]);
 
@@ -5083,6 +5101,16 @@ class StripEq {
     this.lowL.processPair(this.lowR, sl, sr, 0, n);
     this.midL.processPair(this.midR, sl, sr, 0, n);
     this.highL.processPair(this.highR, sl, sr, 0, n);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += sl[i]! + sr[i]!;
+    if (!Number.isFinite(sum)) {
+      // Como un efecto (`FxSlot.recover`): un NaN de una voz o de un sample se
+      // quedaría en estos filtros, y la pista callada hasta reabrir el proyecto.
+      for (let i = 0; i < this.filters.length; i++) this.filters[i]!.restart();
+      copyAudio(l, l, n);
+      copyAudio(r, r, n);
+      return;
+    }
     for (let i = 0; i < n; i++) {
       l[i] = sl[i]!;
       r[i] = sr[i]!;

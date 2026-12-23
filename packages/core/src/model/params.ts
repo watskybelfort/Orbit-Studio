@@ -442,11 +442,25 @@ export function defaultEffectParams(kind: EffectKind): Record<string, number> {
 }
 
 /**
- * Con qué parámetros suena un efecto: los guardados y, donde falte uno, el de fábrica. A un proyecto viejo le faltan
- * los que se añadieron después, y ese hueco tiene que valer lo mismo para el motor, la interfaz y un LFO.
+ * Un valor guardado, como lo oye el motor. Lo que no es un número, de un archivo roto o tocado a mano, vale lo de
+ * fábrica; en un selector, la opción más cercana (un mando MIDI deja valores de en medio).
+ *
+ * El rango de una perilla NO se impone: es hasta dónde llega el dedo, no lo que el efecto aguanta. El compositor pone
+ * ecualizadores con la banda media a 14 kHz, fuera de los 8 de la perilla, y tienen que seguir sonando igual.
+ */
+export function soundParam(spec: ParamSpec, value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return spec.default;
+  return spec.options ? Math.round(Math.min(spec.max, Math.max(spec.min, value))) : value;
+}
+
+/**
+ * Con qué parámetros suena un efecto: los guardados (ver `soundParam`) y, donde falte uno, el de fábrica. A un proyecto
+ * viejo le faltan los que se añadieron después, y ese hueco tiene que valer lo mismo para el motor, la interfaz y un LFO.
  */
 export function completeEffectParams(kind: EffectKind, params: Readonly<Record<string, number>>): Record<string, number> {
-  return { ...defaultEffectParams(kind), ...params };
+  const out = { ...defaultEffectParams(kind), ...params };
+  for (const spec of effectSpecs(kind)) out[spec.key] = soundParam(spec, out[spec.key]);
+  return out;
 }
 
 /** Lo mismo para un instrumento. No vale para un canal con plugin: sus valores de fábrica los pone el plugin. */

@@ -15,6 +15,8 @@
  * pasa su latencia: esas muestras son su espera. `PdcDelay` espera lo mismo y
  * funde con la misma curva, así que las demás pistas siguen alineadas con esta
  * muestra a muestra.
+ *
+ * Y lo que sale del hueco son siempre números: ver `recover`.
  */
 
 import type { CompiledEffect } from '../protocol';
@@ -47,6 +49,24 @@ const PLENTY = 0x3fffffff;
 
 function copy(dst: Float32Array, src: Float32Array, n: number): void {
   for (let i = 0; i < n; i++) dst[i] = src[i]!;
+}
+
+/**
+ * ¿Es audio, o hay algo que no es un número? Basta con la suma: un NaN o un infinito se queda en ella, y un bloque de
+ * float32 finitos no llega a desbordarla.
+ */
+export function isAudio(bl: Float32Array, br: Float32Array, n: number): boolean {
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += bl[i]! + br[i]!;
+  return Number.isFinite(sum);
+}
+
+/** `copy`, con un 0 donde no haya un número. */
+export function copyAudio(dst: Float32Array, src: Float32Array, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const x = src[i]!;
+    dst[i] = Number.isFinite(x) ? x : 0;
+  }
 }
 
 /** Un bloque de una señal que sube desde 0 en `fade` muestras y ya va por la `from`. */
@@ -156,15 +176,15 @@ export class FxSlot {
     PREV[0] = this.prevMix[0]!;
     this.prevMix[0] = mix;
     const moving = this.k < this.fade || !this.slot.enabled;
-    if (moving) {
-      copy(IN_L, bl, n);
-      copy(IN_R, br, n);
-    }
-    // La línea del seco se escribe siempre, también con el `mix` a tope: si no,
-    // bajarlo leería un hueco.
+    copy(IN_L, bl, n);
+    copy(IN_R, br, n);
+    // El seco es lo que entra; el de un efecto que va tarde, con su retraso. Esa
+    // línea se escribe siempre, también con el `mix` a tope: si no, bajarlo
+    // leería un hueco.
     const dry = this.dry;
-    const useDry = mix < 0.999 || rampMix;
-    if (useDry || dry !== null) {
+    const dryL = dry === null ? IN_L : DRY_L;
+    const dryR = dry === null ? IN_R : DRY_R;
+    if (dry !== null) {
       copy(DRY_L, bl, n);
       copy(DRY_R, br, n);
     }
@@ -181,16 +201,31 @@ export class FxSlot {
       const step = (mix - m0) / n;
       for (let i = 0; i < n; i++) {
         const m = m0 + step * (i + 1);
-        bl[i] = DRY_L[i]! * (1 - m) + bl[i]! * m;
-        br[i] = DRY_R[i]! * (1 - m) + br[i]! * m;
+        bl[i] = dryL[i]! * (1 - m) + bl[i]! * m;
+        br[i] = dryR[i]! * (1 - m) + br[i]! * m;
       }
-    } else if (useDry) {
+    } else if (mix < 0.999) {
       for (let i = 0; i < n; i++) {
-        bl[i] = DRY_L[i]! * (1 - mix) + bl[i]! * mix;
-        br[i] = DRY_R[i]! * (1 - mix) + br[i]! * mix;
+        bl[i] = dryL[i]! * (1 - mix) + bl[i]! * mix;
+        br[i] = dryR[i]! * (1 - mix) + br[i]! * mix;
       }
     }
     if (moving) this.crossfade(bl, br, n);
+    if (!isAudio(bl, br, n)) this.recover(bl, br, n);
+  }
+
+  /**
+   * Ha salido algo que no es un número. Uno solo se queda para siempre en los
+   * filtros de lo que venga detrás, hasta el Máster: la mezcla calla y no vuelve
+   * hasta reabrir el proyecto. Se para aquí: suena lo que entró, y la unidad
+   * vuelve a empezar vacía y entra fundiendo, como si se acabara de encender.
+   */
+  private recover(bl: Float32Array, br: Float32Array, n: number): void {
+    copyAudio(bl, IN_L, n);
+    copyAudio(br, IN_R, n);
+    this.k = 0;
+    this.fed = 1; // tiene algo dentro, y malo: que `clean` la vacíe
+    this.clean();
   }
 
   /** De lo que entró (apagado) a lo que sale del hueco (encendido), o al revés. */

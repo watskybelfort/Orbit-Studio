@@ -107,6 +107,13 @@
   encenderlo ni chasquea ni desalinea las demás pistas. Las líneas se reservan al
   cambiar el proyecto (`reservePdc`), con sitio para el peor caso. Lo fija
   `test/fx-switch-v1.test.ts`.
+- **Nada que no sea un número llega a la mezcla** (v4.0): un NaN se queda para
+  siempre en los filtros de lo que venga detrás. Al entrar, `soundParam` (core)
+  limpia lo que trae el proyecto o un mensaje; en `setParams`, todo selector se
+  lee con `dsp/choice.ts`; y si una unidad falla, `FxSlot` deja sonar lo que le
+  entró y la vacía. Un valor fuera de su perilla NO se recorta: el compositor
+  pone ecualizadores ahí. Lo fija `test/fx-finite-v1.test.ts`, que recorre solo
+  cada parámetro de cada efecto.
 - `worklet/kernel.worklet.ts`: el kernel — recibe el **snapshot compilado** del
   proyecto (patrones→eventos absolutos), agenda con lookahead, renderiza bloques
   de 128 samples, aplica cadenas de efectos y routing, y postea medidores.
