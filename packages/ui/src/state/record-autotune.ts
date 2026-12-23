@@ -83,8 +83,8 @@ export function recordAutotuneState(project: Project, trackIndex: number | null)
     );
   } else if (on && firstFreeSlot(track.slots, MIXER_SLOTS) < 0) {
     blocked = tr(
-      `Los inserts de «${track.name}» están llenos: no hay dónde devolver el Autotune.`,
-      `The inserts of “${track.name}” are full: there’s nowhere to put the Autotune back.`,
+      `Los inserts de «${track.name}» están llenos: no hay dónde devolver el Orbit Tune.`,
+      `The inserts of “${track.name}” are full: there’s nowhere to put Orbit Tune back.`,
     );
   }
   return { trackIndex, trackName: track.name, on, inputSlot, insertSlot, blocked };

@@ -42,7 +42,7 @@ describe('qué lleva la pista por la que te escuchas', () => {
   it('nombra un efecto que esta versión no conoce, y no enseña su clave', () => {
     const p = withVoice();
     p.mixer[3]!.slots[1] = { ...autotune(), kind: 'multibanda-2028' as EffectSlot['kind'] };
-    expect(chainSummary(p, 3).effects).toEqual(['Orbit Autotune', 'Efecto de una versión más nueva']);
+    expect(chainSummary(p, 3).effects).toEqual(['Orbit Tune', 'Efecto de una versión más nueva']);
   });
 });
 
@@ -64,7 +64,7 @@ describe('escucharte por una pista', () => {
 
   it('la frase dice si te oyes CON Autotune o sin él', () => {
     const p = withVoice();
-    expect(statusLine({ monitor: true, listening: true, track: '3 · Voz', summary: chainSummary(p, 3) })).toMatch(/con Autotune/);
+    expect(statusLine({ monitor: true, listening: true, track: '3 · Voz', summary: chainSummary(p, 3) })).toMatch(/con Orbit Tune/);
     expect(statusLine({ monitor: true, listening: true, track: '1', summary: chainSummary(p, 1) })).toMatch(/en seco/);
     setLocale('en');
     expect(statusLine({ monitor: false, listening: false, track: '1', summary: chainSummary(p, 1) })).toBe('Off.');

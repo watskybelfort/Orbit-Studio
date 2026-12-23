@@ -459,7 +459,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   gate: 'Orbit Gate',
   stereo: 'Orbit Stereo',
   analyzer: tr('Orbit Analizador', 'Orbit Scope'),
-  autotune: 'Orbit Autotune',
+  autotune: 'Orbit Tune',
   plugin: 'Plugin JS',
 };
 

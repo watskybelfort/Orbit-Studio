@@ -601,7 +601,7 @@ export function tuneForTake(): void {
     useInputMonitorStore.setState({ tuneSkip: voiceTuner.apply({ route, recording: false }).skip });
   } catch (err) {
     // Que no se pueda poner no puede costar la toma.
-    console.warn('[orbit] no se pudo poner el Autotune al grabar:', err);
+    console.warn('[orbit] no se pudo poner el Orbit Tune al grabar:', err);
   }
 }
 
@@ -738,7 +738,7 @@ function hearWithAutotune(opts: { asked?: number; tune?: boolean } = {}): void {
     } catch (err) {
       // Que no se pueda poner (proyecto raro, sala de solo lectura) no puede
       // dejar sin oírse a quien ya tiene el micro abierto.
-      console.warn('[orbit] no se pudo poner el Autotune al escucharse:', err);
+      console.warn('[orbit] no se pudo poner el Orbit Tune al escucharse:', err);
     }
   }
   if (patch) patchInputRoute(patch.routeId, patch.patch, tr('Escucharme por esta pista', 'Monitor through this track'));

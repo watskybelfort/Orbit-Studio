@@ -170,7 +170,7 @@ export function autoTuneDecision(
 }
 
 /** Etiqueta del paso de undo. */
-export const AUTO_TUNE_LABEL = tr('Autotune en la voz', 'Autotune on the voice');
+export const AUTO_TUNE_LABEL = tr('Orbit Tune en la voz', 'Orbit Tune on the voice');
 
 /** El aviso al ponerlo: qué, en qué tonalidad y qué pasa con la toma. */
 export function autoTuneMessage(styleLabel: string, key: ProjectKey | null | undefined, detected: boolean): string {
@@ -180,8 +180,8 @@ export function autoTuneMessage(styleLabel: string, key: ProjectKey | null | und
       : projectKeyLabel(key)
     : tr('sin tonalidad: va a la nota más cercana', 'no song key: goes to the nearest note');
   return tr(
-    `Autotune puesto: ${styleLabel} (${where}). Lo que grabes queda afinado y tu voz sin afinar se guarda aparte.`,
-    `Autotune is on: ${styleLabel} (${where}). What you record is tuned, and your untuned voice is kept separately.`,
+    `Orbit Tune puesto: ${styleLabel} (${where}). Lo que grabes queda afinado y tu voz sin afinar se guarda aparte.`,
+    `Orbit Tune is on: ${styleLabel} (${where}). What you record is tuned, and your untuned voice is kept separately.`,
   );
 }
 
@@ -189,11 +189,11 @@ export function autoTuneMessage(styleLabel: string, key: ProjectKey | null | und
 export function autoTuneSkipText(skip: AutoTuneSkip | null): string | null {
   switch (skip) {
     case 'removed':
-      return tr('Aquí quitaste el Autotune, así que no se pone solo.', 'You removed the Autotune here, so it is not added automatically.');
+      return tr('Aquí quitaste el Orbit Tune, así que no se pone solo.', 'You removed Orbit Tune here, so it is not added automatically.');
     case 'not-voice':
       return tr(
-        'Esta entrada no es la de la voz: el Autotune no se pone solo.',
-        'This input is not the vocal one: the Autotune is not added automatically.',
+        'Esta entrada no es la de la voz: el Orbit Tune no se pone solo.',
+        'This input is not the vocal one: Orbit Tune is not added automatically.',
       );
     case 'busy-insert':
       return tr(
@@ -203,7 +203,7 @@ export function autoTuneSkipText(skip: AutoTuneSkip | null): string | null {
     case 'master':
       return tr('Tu voz va directa al Master. Elige una pista para poder afinarla.', 'Your voice goes straight to the Master. Pick a track to tune it.');
     case 'full':
-      return tr('La entrada de esta pista está llena de efectos: quita uno para poner el Autotune.', 'This track’s input chain is full: remove an effect to add the Autotune.');
+      return tr('La entrada de esta pista está llena de efectos: quita uno para poner el Orbit Tune.', 'This track’s input chain is full: remove an effect to add Orbit Tune.');
     case 'recording':
       return tr('Con una toma en marcha no se cambia nada. Ponlo al parar.', 'Nothing changes while a take is running. Add it when you stop.');
     default:

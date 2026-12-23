@@ -42,7 +42,7 @@ const VOICE_FIRST: readonly EffectKind[] = ['autotune', 'eq', 'compressor', 'dee
 
 /** Palabras con las que se busca un efecto además de su nombre. */
 const KEYWORDS: Partial<Record<EffectKind, string>> = {
-  autotune: 'afinar afinacion tono pitch tune voz tuning vocal voice correccion correction melodyne robot',
+  autotune: 'auto tune afinar afinacion tono pitch tune voz tuning vocal voice correccion correction melodyne robot',
   eq: 'ecualizador ecualizar graves agudos medios equalizer bass treble mids',
   compressor: 'comprimir compresion compresor compress compression dynamics sidechain side chain ducking pegamento glue pegada punch',
   limiter: 'limitador limitar master volumen limit loudness volume techo ceiling maximizar maximizer',
@@ -82,7 +82,7 @@ function findable({ label, group, kind, plugin, preset }: EffectChoice): Findabl
   if (plugin) return { name: label, words: `${plugin.id} plugin`, group };
   // La familia cuenta también cuando el efecto sale en «Para la voz».
   const family = FAMILIES.find((f) => f.kinds.includes(kind!))?.label;
-  return { name: label.replace(/^Orbit /, ''), words: `orbit ${kind} ${KEYWORDS[kind!] ?? ''}`, group: `${group} ${family}` };
+  return { name: label.replace(/^Orbit /, ''), alias: kind === 'autotune' ? 'Autotune' : undefined, words: `orbit ${kind} ${KEYWORDS[kind!] ?? ''}`, group: `${group} ${family}` };
 }
 
 /**

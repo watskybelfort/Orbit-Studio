@@ -55,8 +55,8 @@ export const TUNE_STYLE_INFO: Readonly<Record<VocalTuneStyle, { label: string; h
   duro: {
     label: tr('Duro', 'Hard'),
     hint: tr(
-      'El autotune de trap y reggaetón: llegada instantánea y escalones entre notas.',
-      'The trap and reggaeton autotune: instant arrival and steps between notes.',
+      'El efecto de trap y reggaetón: llegada instantánea y escalones entre notas.',
+      'The trap and reggaeton effect: instant arrival and steps between notes.',
     ),
   },
 };

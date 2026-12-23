@@ -71,10 +71,10 @@ export interface RecordMenuActions {
 }
 
 /** El texto de la entrada del interruptor, para el menú, la paleta y el glosario. */
-export const RECORD_AUTOTUNE_LABEL = tr('Grabar con autotune', 'Record with autotune');
+export const RECORD_AUTOTUNE_LABEL = tr('Grabar con Orbit Tune', 'Record with Orbit Tune');
 
 /** Aviso cuando el interruptor está puesto y el monitor apagado. */
-export const RECORD_AUTOTUNE_MONITOR_WARNING = tr('Monitor apagado: no te vas a oír con el autotune', "Monitor off: you won't hear yourself with the autotune");
+export const RECORD_AUTOTUNE_MONITOR_WARNING = tr('Monitor apagado: no te vas a oír con Orbit Tune', "Monitor off: you won't hear yourself with Orbit Tune");
 
 /** «Sin cuenta», «1 compás», «2 compases». */
 export function countInLabel(bars: number): string {
@@ -149,12 +149,12 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
         : tune.blocked ??
           (tune.on
             ? tr(
-                `El Autotune está en la entrada${where}: te oyes afinado y la toma se graba afinada (la voz cruda se guarda aparte). Clic para devolverlo a los efectos.${shared}`,
-                `The Autotune is on the input${where}: you hear yourself tuned and the take is recorded tuned (the raw vocal is kept separately). Click to move it back to the effects.${shared}`,
+                `El Orbit Tune está en la entrada${where}: te oyes afinado y la toma se graba afinada (la voz cruda se guarda aparte). Clic para devolverlo a los efectos.${shared}`,
+                `Orbit Tune is on the input${where}: you hear yourself tuned and the take is recorded tuned (the raw vocal is kept separately). Click to move it back to the effects.${shared}`,
               )
             : tr(
-                `Pone el Autotune en la entrada${where} (el que haya en sus efectos, o uno nuevo con la tonalidad del tema): te oyes afinado y la toma se graba afinada, con la cruda guardada aparte.${shared}`,
-                `Puts the Autotune on the input${where} (the one in its effects, or a new one in the song key): you hear yourself tuned and the take is recorded tuned, with the raw one kept separately.${shared}`,
+                `Pone el Orbit Tune en la entrada${where} (el que haya en sus efectos, o uno nuevo con la tonalidad del tema): te oyes afinado y la toma se graba afinada, con la cruda guardada aparte.${shared}`,
+                `Puts Orbit Tune on the input${where} (the one in its effects, or a new one in the song key): you hear yourself tuned and the take is recorded tuned, with the raw one kept separately.${shared}`,
               )),
       disabled: locked || tune.blocked !== null,
       action: act.toggleAutotune,

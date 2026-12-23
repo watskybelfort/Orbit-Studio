@@ -131,9 +131,9 @@ export function statusLine(opts: { monitor: boolean; listening: boolean; track: 
       : tr('Apagado.', 'Off.');
   }
   if (opts.summary.autotune) {
-    return tr(`Te escuchas por «${opts.track}», con Autotune.`, `You hear yourself through “${opts.track}”, with Autotune.`);
+    return tr(`Te escuchas por «${opts.track}», con Orbit Tune.`, `You hear yourself through “${opts.track}”, with Orbit Tune.`);
   }
   return opts.summary.effects.length > 0
-    ? tr(`Te escuchas por «${opts.track}», con sus efectos (sin Autotune).`, `You hear yourself through “${opts.track}”, with its effects (no Autotune).`)
+    ? tr(`Te escuchas por «${opts.track}», con sus efectos (sin Orbit Tune).`, `You hear yourself through “${opts.track}”, with its effects (no Orbit Tune).`)
     : tr(`Te escuchas por «${opts.track}», en seco.`, `You hear yourself through “${opts.track}”, dry.`);
 }

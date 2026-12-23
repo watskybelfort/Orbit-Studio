@@ -193,7 +193,7 @@ export function checkRole(
       allowed: false,
       reason:
         cmd.type === 'setProjectKey'
-          ? tr('Como invitado no puedes cambiar la tonalidad del tema: movería el Autotune del master del mixer.', "As a guest you can't change the song key: it would move the Autotune on the mixer master.")
+          ? tr('Como invitado no puedes cambiar la tonalidad del tema: movería el Orbit Tune del master del mixer.', "As a guest you can't change the song key: it would move Orbit Tune on the mixer master.")
           : tr('Como invitado no puedes tocar el master del mixer (pista 0).', "As a guest you can't touch the mixer master (track 0)."),
     };
   }

@@ -251,7 +251,7 @@ describe('Mixer: entrada e inserts', () => {
     expect(printedBadge({ inputSlots: [tune({ enabled: false }), null, null, null] }).show).toBe(false);
     const badge = printedBadge({ inputSlots: [tune(), null, null, null] });
     expect(badge.show).toBe(true);
-    expect(badge.title).toContain('Orbit Autotune');
+    expect(badge.title).toContain('Orbit Tune');
   });
 
   it('cableado: sección Entrada encima de los inserts, insignia en el strip y el panel del Autotune en su ventana', () => {

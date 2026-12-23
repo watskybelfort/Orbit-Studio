@@ -16,6 +16,13 @@ const NATIVE = (Object.keys(EFFECT_LABELS) as EffectKind[]).filter((k) => k !== 
 const ids = (opts: Parameters<typeof effectMenu>[0]) => effectMenu(opts).flatMap((g) => g.rows.map((r) => r.item.id));
 
 describe('menú de efectos por familias', () => {
+  it('el afinador se llama Orbit Tune, y quien busca «autotune» lo encuentra (WEB-24)', () => {
+    expect(EFFECT_LABELS.autotune).toBe('Orbit Tune');
+    for (const query of ['autotune', 'Autotune', 'auto tune', 'orbit tune', 'afinar']) {
+      expect(effectMenu({ query })[0]?.rows[0]?.item.kind, query).toBe('autotune');
+    }
+  });
+
   it('cada efecto nativo sale una sola vez, con o sin voz', () => {
     for (const voice of [false, true]) {
       const kinds = ids({ voice });

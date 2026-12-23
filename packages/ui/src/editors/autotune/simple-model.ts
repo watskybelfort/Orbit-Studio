@@ -123,7 +123,7 @@ export function strengthCommand(a: SlotAddress, strength: number): Command {
   return { type: 'batch', label: STRENGTH_LABEL, commands: STRENGTH_KEYS.map((key) => paramCommand(a, key, params[key])) };
 }
 
-export const STRENGTH_LABEL = tr('Autotune: fuerza', 'Autotune: strength');
+export const STRENGTH_LABEL = tr('Orbit Tune: fuerza', 'Orbit Tune: strength');
 
 export function strengthMergeKey(a: SlotAddress): string {
   return paramMergeKey(a, 'fuerza');
@@ -134,7 +134,7 @@ export function strengthText(value: number): string {
   if (value < 13) return tr('Casi no se nota: solo recoge las notas que se van mucho.', 'Barely there: it only catches notes that drift a lot.');
   if (value < 38) return tr('Suave: corrige despacio y tu voz sigue sonando a ti.', 'Soft: it corrects slowly and your voice still sounds like you.');
   if (value < 63) return tr('Natural: suenas afinado sin que se note el efecto.', 'Natural: you sound in tune without hearing the effect.');
-  if (value < 88) return tr('Pegado: afinado y brillante, ya se oye que hay Autotune.', 'Tight: in tune and bright, you can already hear the Autotune.');
+  if (value < 88) return tr('Pegado: afinado y brillante, ya se oye el efecto.', 'Tight: in tune and bright, you can already hear the effect.');
   return tr('Robot: salta de nota en nota, sin deslizarse ni vibrar.', 'Robot: it jumps from note to note, with no glide or vibrato.');
 }
 
@@ -210,7 +210,7 @@ export function keyCommand(a: SlotAddress, slot: Pick<EffectSlot, 'params'>, roo
   return commands.length === 1 ? commands[0]! : { type: 'batch', label: KEY_LABEL, commands };
 }
 
-export const KEY_LABEL = tr('Autotune: tonalidad', 'Autotune: key');
+export const KEY_LABEL = tr('Orbit Tune: tonalidad', 'Orbit Tune: key');
 
 /** Igualar al tema; null si el tema no tiene tonalidad o ya coinciden. */
 export function matchKeyCommand(a: SlotAddress, project: Pick<Project, 'key'>, slot: Pick<EffectSlot, 'params'>): Command | null {
@@ -291,7 +291,7 @@ export function clearExtrasCommand(a: SlotAddress, slot: Pick<EffectSlot, 'param
   return commands.length === 0 ? null : { type: 'batch', label: CLEAR_EXTRAS_LABEL, commands };
 }
 
-export const CLEAR_EXTRAS_LABEL = tr('Autotune: quitar ajustes de Avanzada', 'Autotune: clear Advanced settings');
+export const CLEAR_EXTRAS_LABEL = tr('Orbit Tune: quitar ajustes de Avanzada', 'Orbit Tune: clear Advanced settings');
 
 // ── Encendido ───────────────────────────────────────────────────────────────
 

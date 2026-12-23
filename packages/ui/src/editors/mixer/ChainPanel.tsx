@@ -372,14 +372,14 @@ export function ChainPanel({
                     ? tr('Leyendo la tonalidad del beat…', 'Reading the key from the beat…')
                     : beatRead?.status === 'nada'
                       ? tr(
-                          'El beat no dejó clara la tonalidad: elígela en el transporte y el Autotune la seguirá.',
-                          'The beat did not make the key clear: pick it in the transport and the Autotune will follow it.',
+                          'El beat no dejó clara la tonalidad: elígela en el transporte y el Orbit Tune la seguirá.',
+                          'The beat did not make the key clear: pick it in the transport and Orbit Tune will follow it.',
                         )
                       : beatRead?.status === 'error'
                         ? beatRead.text
                         : tr(
-                            'El tema aún no tiene tonalidad: léela del beat para que el Autotune afine a la buena.',
-                            'The song has no key yet: read it from the beat so the Autotune tunes to the right one.',
+                            'El tema aún no tiene tonalidad: léela del beat para que el Orbit Tune afine a la buena.',
+                            'The song has no key yet: read it from the beat so Orbit Tune tunes to the right one.',
                           )}
                 </span>
                 <button
@@ -399,12 +399,12 @@ export function ChainPanel({
             <label
               className="vocal-preview-print"
               title={tr(
-                'El Autotune va a la entrada de la pista (modo Directo): te oyes afinado al cantar y la toma se graba afinada, con la voz cruda guardada aparte. Sin marcar, va al primer efecto y solo se aplica al reproducir.',
-                'The Autotune goes on the track input (Direct mode): you hear yourself tuned while singing and the take is recorded tuned, with the raw vocal kept separately. Unchecked, it goes in the first effect slot and only applies on playback.',
+                'El Orbit Tune va a la entrada de la pista (modo Directo): te oyes afinado al cantar y la toma se graba afinada, con la voz cruda guardada aparte. Sin marcar, va al primer efecto y solo se aplica al reproducir.',
+                'Orbit Tune goes on the track input (Direct mode): you hear yourself tuned while singing and the take is recorded tuned, with the raw vocal kept separately. Unchecked, it goes in the first effect slot and only applies on playback.',
               )}
             >
               <input type="checkbox" checked={vocalPrint} onChange={(e) => setVocalPrint(e.target.checked)} />
-              <span>{tr('Imprimir el autotune al grabar', 'Print the autotune when recording')}</span>
+              <span>{tr('Imprimir Orbit Tune al grabar', 'Print Orbit Tune when recording')}</span>
             </label>
             <div className="vocal-preview-actions">
               <button type="button" className="menu-item" onClick={() => setVocalMenu(null)}>

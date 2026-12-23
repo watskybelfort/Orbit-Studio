@@ -2,7 +2,7 @@
  * Buscar en una lista: qué casa con lo escrito y, sobre todo, en qué orden.
  *
  * Intro elige la primera fila, así que el orden es parte de la función: «auto»
- * tiene que dar el Autotune, y no un filtro que por dentro se llama
+ * tiene que dar el afinador, y no un filtro que por dentro se llama
  * «autofilter». Por orden de peso: lo que EMPIEZA por lo escrito; lo que lo
  * lleva al principio de otra palabra; lo que lo lleva dentro; lo que se busca
  * también con esa palabra; y, al final, el grupo en el que sale.
@@ -16,6 +16,8 @@
 export interface Findable {
   /** Cómo se llama: lo que se escribe para encontrarla. */
   name: string;
+  /** Otro nombre con el que se conoce, que pesa igual. */
+  alias?: string;
   /** Con qué otras palabras se busca. */
   words?: string;
   /** El título bajo el que sale. */
@@ -83,6 +85,13 @@ function hasWord(text: string | undefined, start: string): boolean {
  * palabras hay de todas.
  */
 export function matchScore(item: Findable, query: string): number | null {
+  const score = nameScore(item, query);
+  if (item.alias === undefined) return score;
+  const alias = nameScore({ ...item, name: item.alias }, query);
+  return score === null ? alias : Math.max(score, alias ?? 0);
+}
+
+function nameScore(item: Findable, query: string): number | null {
   const name = normalize(item.name);
   const typed = query.split(/\s+/).filter(Boolean);
   if (typed.length === 0) return null;

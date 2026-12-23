@@ -86,7 +86,7 @@ export function presetCommand(a: SlotAddress, slot: Pick<EffectSlot, 'params'>, 
     if (Math.abs(v - before[s.key]!) > 1e-9) commands.push(paramCommand(a, s.key, v));
   }
   if (commands.length === 0) return null;
-  return { type: 'batch', label: `Autotune: ${preset.label}`, commands };
+  return { type: 'batch', label: `Orbit Tune: ${preset.label}`, commands };
 }
 
 /**
@@ -110,7 +110,7 @@ export function midiSourceCommand(a: SlotAddress, channelId: Id | null): Command
 export function midiToggleCommand(a: SlotAddress, slot: EffectSlot, on: boolean, fallbackChannel: Id | null): Command {
   const set = paramCommand(a, 'midi', on ? 1 : 0);
   if (on && slot.midiSource === undefined && fallbackChannel !== null) {
-    return { type: 'batch', label: tr('Autotune: modo MIDI', 'Autotune: MIDI mode'), commands: [set, midiSourceCommand(a, fallbackChannel)] };
+    return { type: 'batch', label: tr('Orbit Tune: modo MIDI', 'Orbit Tune: MIDI mode'), commands: [set, midiSourceCommand(a, fallbackChannel)] };
   }
   return set;
 }

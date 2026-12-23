@@ -278,8 +278,8 @@ export function vocalChainCommand(
   if (free.length < vocalChainInsertsNeeded(plan, track, opts)) return null;
   const style = VOCAL_STYLES.find((s) => s.id === plan.style)?.label ?? plan.style;
   const label = tr(
-    `Cadena vocal ${style} en «${track.name}»${prints ? ' (autotune impreso)' : ''}`,
-    `${style} vocal chain on “${track.name}”${prints ? ' (printed autotune)' : ''}`,
+    `Cadena vocal ${style} en «${track.name}»${prints ? ' (Orbit Tune impreso)' : ''}`,
+    `${style} vocal chain on “${track.name}”${prints ? ' (printed Orbit Tune)' : ''}`,
   );
   const commands: Command[] = [];
   let next = 0;

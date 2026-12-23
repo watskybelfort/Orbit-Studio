@@ -206,10 +206,10 @@ export function Muestra() {
 
         <Hoja titulo="Interruptor" estados>
           <Fila nombre="Apagado" en=".o-sw">
-            {(off) => <Switch label="Autotune al grabar" checked={false} onChange={nada} disabled={off} />}
+            {(off) => <Switch label="Orbit Tune al grabar" checked={false} onChange={nada} disabled={off} />}
           </Fila>
           <Fila nombre="Encendido" en=".o-sw">
-            {(off) => <Switch label="Autotune al grabar" checked onChange={nada} disabled={off} />}
+            {(off) => <Switch label="Orbit Tune al grabar" checked onChange={nada} disabled={off} />}
           </Fila>
           <div className="ve__suelto">
             <Switch label="De verdad" checked={puesto} onChange={setPuesto} />
@@ -268,8 +268,8 @@ export function Muestra() {
               <ListRow label="Entrada">
                 <PopupButton label="Entrada" value="1" options={[{ value: '1', label: 'Micro del sistema' }, { value: '2', label: 'Interfaz USB 1-2' }]} onChange={nada} />
               </ListRow>
-              <ListRow label="Autotune al grabar" detail="Se oye afinado y se graba limpio">
-                <Switch label="Autotune al grabar" checked onChange={nada} />
+              <ListRow label="Orbit Tune al grabar" detail="Se oye afinado y se graba limpio">
+                <Switch label="Orbit Tune al grabar" checked onChange={nada} />
               </ListRow>
               <ListRow label="Ganancia">
                 <Slider label="Ganancia" min={-24} max={12} value={-6} factory={0} format={(v) => formatDb(v)} onChange={nada} />

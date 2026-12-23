@@ -115,8 +115,8 @@ export function MonitorButton({ className = 'tbtn mon', size = 15 }: { className
               `You are monitoring through track ${monitorTrackIndex()} — click to see or change input, output and track`,
             )
           : tr(
-              'Escucharme en vivo: micro, salida y por qué pista (con su Autotune) te oyes',
-              'Live monitoring: mic, output and the track (with its Autotune) you hear yourself through',
+              'Escucharme en vivo: micro, salida y por qué pista (con su Orbit Tune) te oyes',
+              'Live monitoring: mic, output and the track (with its Orbit Tune) you hear yourself through',
             )
       }
       onClick={(e) => toggleMonitorPanel(e.currentTarget)}

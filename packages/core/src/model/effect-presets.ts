@@ -149,7 +149,7 @@ export const EFFECT_PRESETS: readonly EffectPreset[] = [
   preset('deesser-trap', 'deesser', tr('Voz de trap', 'Trap vocal'),
     tr('Tras el EQ y el compresor, devuelve las eses a como estaban en la toma.', 'After the EQ and the compressor, puts the esses back to where they were in the take.'),
     { freq: 5500, threshold: -12, cut: 8 }),
-  preset('deesser-autotune', 'deesser', tr('Autotune brillante', 'Bright Autotune'),
+  preset('deesser-autotune', 'deesser', tr('Voz afinada brillante', 'Bright tuned vocal'),
     tr('Para una voz afinada con mucho aire: busca más arriba y suelta antes.', 'For a tuned vocal with lots of air: looks higher and lets go sooner.'),
     { freq: 7000, threshold: -15, cut: 10, release: 0.03 }),
   preset('deesser-rap-grave', 'deesser', tr('Rap grave', 'Deep rap'),

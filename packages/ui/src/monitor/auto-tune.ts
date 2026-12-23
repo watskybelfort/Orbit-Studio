@@ -119,7 +119,7 @@ export function noteVoiceAutotune(trackIndex: number): void {
   if (voiceAutotune(store.project, trackIndex)) markAutotuneSeen(seenKey(store.project, trackIndex));
 }
 
-export const MATCH_KEY_LABEL = tr('Autotune a la tonalidad del tema', 'Autotune to the song key');
+export const MATCH_KEY_LABEL = tr('Orbit Tune a la tonalidad del tema', 'Orbit Tune to the song key');
 
 /**
  * El tema cambió de tonalidad mientras te escuchas. `setProjectKey` ya se lleva
@@ -132,15 +132,15 @@ export function announceKeyChange(trackIndex: number): void {
   const status = keyStatus(store.project, found.slot);
   if (status.matches) {
     toast({
-      text: tr(`Tu Autotune pasó a ${status.songLabel}, como el tema.`, `Your Autotune moved to ${status.songLabel}, like the song.`),
+      text: tr(`Tu Orbit Tune pasó a ${status.songLabel}, como el tema.`, `Your Orbit Tune moved to ${status.songLabel}, like the song.`),
       dedupeKey: 'autotune-key',
     });
     return;
   }
   toast({
     text: tr(
-      `El tema está en ${status.songLabel} y tu Autotune afina a ${status.tuneLabel}.`,
-      `The song is in ${status.songLabel} and your Autotune tunes to ${status.tuneLabel}.`,
+      `El tema está en ${status.songLabel} y tu Orbit Tune afina a ${status.tuneLabel}.`,
+      `The song is in ${status.songLabel} and your Orbit Tune tunes to ${status.tuneLabel}.`,
     ),
     kind: 'warning',
     dedupeKey: 'autotune-key',

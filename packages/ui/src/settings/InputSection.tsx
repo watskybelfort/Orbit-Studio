@@ -83,27 +83,27 @@ export function InputSection() {
         </button>
         <span className="set-value">
           {tr(
-            'Micro, salida y por qué pista (con su Autotune) te oyes, en un solo panel',
-            'Mic, output and which track (with its Autotune) you hear yourself through, in one panel',
+            'Micro, salida y por qué pista (con su Orbit Tune) te oyes, en un solo panel',
+            'Mic, output and which track (with its Orbit Tune) you hear yourself through, in one panel',
           )}
         </span>
       </div>
 
       <div className="set-row">
-        <span className="set-label">Autotune</span>
+        <span className="set-label">Orbit Tune</span>
         <button
           className={`set-toggle${autoTune ? ' on' : ''}`}
           role="switch"
           aria-checked={autoTune}
-          aria-label={tr('Ponerme Autotune al escucharme o grabar', 'Add Autotune when I monitor or record')}
+          aria-label={tr('Ponerme Orbit Tune al escucharme o grabar', 'Add Orbit Tune when I monitor or record')}
           onClick={() => setAutoTuneEnabled(!autoTune)}
         >
           <span className="set-toggle-knob" />
         </button>
         <span className="set-value">
           {autoTune
-            ? tr('Al escucharte o grabar, tu voz pasa sola por un Autotune en la tonalidad del tema', 'When you monitor or record, your voice goes through an Autotune in the song key')
-            : tr('Te escuchas y te grabas tal cual; el Autotune lo pones tú', 'You hear and record yourself as is; you add the Autotune')}
+            ? tr('Al escucharte o grabar, tu voz pasa sola por un Orbit Tune en la tonalidad del tema', 'When you monitor or record, your voice goes through an Orbit Tune in the song key')
+            : tr('Te escuchas y te grabas tal cual; el Orbit Tune lo pones tú', 'You hear and record yourself as is; you add Orbit Tune')}
         </span>
       </div>
 

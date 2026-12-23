@@ -689,7 +689,7 @@ export const TOOLS: ToolDef[] = [
       'compresor con sidechain desde la pista de la voz (ratio 2, ataque 5 ms, release 150 ms: agacha ' +
       '2-3 dB mientras canta y nada en los huecos), un EQ que abre -2 dB en 2-4 kHz (donde se entiende ' +
       'la voz) y baja su fader 1,5 dB. Es lo mismo que el botón «Voz por encima del beat» del mixer. ' +
-      'Detecta sola la voz (nombre «Voz», «Adlibs», «Coros», «Toma»…, un Autotune o un canal Vox) y las ' +
+      'Detecta sola la voz (nombre «Voz», «Adlibs», «Coros», «Toma»…, un Orbit Tune o un canal Vox) y las ' +
       'pistas del beat (todo lo que suena por su insert y no es voz); se pueden forzar. Idempotente: una ' +
       'pista que ya se agacha con la voz no se toca otra vez. Un paso de undo.',
     inputSchema: {

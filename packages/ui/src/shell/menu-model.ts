@@ -634,8 +634,8 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       label: tr('Escucharme en vivo…', 'Live monitoring…'),
       icon: IconHeadphones,
       title: tr(
-        'Oírte con los efectos de la voz (el Autotune incluido) mientras cantas. Con auriculares: por altavoces, acopla.',
-        'Hear yourself with the vocal effects (Autotune included) while you sing. Use headphones: speakers feed back.',
+        'Oírte con los efectos de la voz (el Orbit Tune incluido) mientras cantas. Con auriculares: por altavoces, acopla.',
+        'Hear yourself with the vocal effects (Orbit Tune included) while you sing. Use headphones: speakers feed back.',
       ),
       checked: rec.monitor,
       action: act.openMonitor,

@@ -91,7 +91,7 @@ export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddr
   const fix: Record<FixId, () => void> = {
     'match-key': () => run(matchKeyCommand(addr, store.project, slot), KEY_LABEL),
     'read-key': () => void readKey(),
-    'direct-mode': () => run(paramCommand(addr, 'mode', 1), tr('Autotune: modo rápido', 'Autotune: fast mode')),
+    'direct-mode': () => run(paramCommand(addr, 'mode', 1), tr('Orbit Tune: modo rápido', 'Orbit Tune: fast mode')),
     softer: () => run(strengthCommand(addr, SOFTER_STRENGTH), STRENGTH_LABEL),
     voice: () => undefined,
   };
@@ -105,10 +105,10 @@ export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddr
               type="checkbox"
               role="switch"
               checked={slot.enabled}
-              onChange={(e) => run(enabledCommand(addr, e.target.checked), e.target.checked ? tr('Encender el Autotune', 'Turn the Autotune on') : tr('Apagar el Autotune', 'Turn the Autotune off'))}
+              onChange={(e) => run(enabledCommand(addr, e.target.checked), e.target.checked ? tr('Encender el Orbit Tune', 'Turn Orbit Tune on') : tr('Apagar el Orbit Tune', 'Turn Orbit Tune off'))}
             />
             <span className="ats-power-track" aria-hidden="true" />
-            <span>{slot.enabled ? tr('Autotune encendido', 'Autotune on') : tr('Autotune apagado', 'Autotune off')}</span>
+            <span>{slot.enabled ? tr('Orbit Tune encendido', 'Orbit Tune on') : tr('Orbit Tune apagado', 'Orbit Tune off')}</span>
           </label>
           {aside}
         </div>
@@ -126,7 +126,7 @@ export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddr
               className={`ats-opt ${style === s.presetId ? 'is-on' : ''}`}
               aria-pressed={style === s.presetId}
               title={s.hint}
-              onClick={() => run(styleCommand(addr, slot, s.presetId), `Autotune: ${s.label}`)}
+              onClick={() => run(styleCommand(addr, slot, s.presetId), `Orbit Tune: ${s.label}`)}
             >
               {s.label}
             </button>
@@ -225,7 +225,7 @@ export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddr
               title={v.hint}
               onClick={() => {
                 rememberVoiceRange(v.range);
-                if (range !== v.range) run(paramCommand(addr, 'range', v.range), tr('Autotune: tipo de voz', 'Autotune: voice type'));
+                if (range !== v.range) run(paramCommand(addr, 'range', v.range), tr('Orbit Tune: tipo de voz', 'Orbit Tune: voice type'));
               }}
             >
               {v.label}

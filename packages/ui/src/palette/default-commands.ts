@@ -669,7 +669,7 @@ export function registerDefaultCommands(): void {
               {
                 id: 'grabar.con-autotune',
                 title: tune.on
-                  ? tr('Grabar sin autotune (devolverlo a los efectos)', 'Record without autotune (back to the effects)')
+                  ? tr('Grabar sin Orbit Tune (devolverlo a los efectos)', 'Record without Orbit Tune (back to the effects)')
                   : RECORD_AUTOTUNE_LABEL,
                 group: RECORD,
                 keywords: 'autotune afinar efectos de entrada imprimir impreso input fx print toma impresa voz cruda modo directo baja latencia tune effects printed take raw vocal direct mode low latency',

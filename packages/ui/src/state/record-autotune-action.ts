@@ -68,14 +68,14 @@ export function toggleRecordAutotune(): void {
   toastWithUndo(
     !on
       ? tr(
-          `El Autotune vuelve a los efectos de «${state.trackName}»: la toma se graba cruda.`,
-          `The Autotune goes back to the effects of “${state.trackName}”: the take is recorded raw.`,
+          `El Orbit Tune vuelve a los efectos de «${state.trackName}»: la toma se graba cruda.`,
+          `Orbit Tune goes back to the effects of “${state.trackName}”: the take is recorded raw.`,
         )
       : shared
         ? `${tr('La toma se graba afinada.', 'The take is recorded tuned.')} ${shared}`
         : tr(
-            `El Autotune va en la entrada de «${state.trackName}»: la toma se graba afinada y la voz cruda se guarda aparte.`,
-            `The Autotune goes on the input of “${state.trackName}”: the take is recorded tuned and the raw vocal is kept separately.`,
+            `El Orbit Tune va en la entrada de «${state.trackName}»: la toma se graba afinada y la voz cruda se guarda aparte.`,
+            `Orbit Tune goes on the input of “${state.trackName}”: the take is recorded tuned and the raw vocal is kept separately.`,
           ),
     lastLocalUndo(store),
     'record-autotune',

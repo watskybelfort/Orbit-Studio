@@ -95,7 +95,7 @@ export function ProjectInfo() {
             classic=""
             value={genre ?? ''}
             disabled={genreLocked && tr('Alguien de la sala tiene una versión anterior de Orbit que no sabe guardarlo', 'Someone in the room has an older version of Orbit that can’t save it')}
-            title={tr('Decide el Autotune que se pone solo y cómo se masteriza', 'Sets the automatic Autotune and how it’s mastered')}
+            title={tr('Decide el Orbit Tune que se pone solo y cómo se masteriza', 'Sets the automatic Orbit Tune and how it’s mastered')}
             options={[{ value: '', label: tr('Sin elegir', 'Not set') }, ...PROJECT_GENRES.map((g) => ({ value: g, label: GENRE_PRESETS[g].name }))]}
             onChange={(g) => setMeta({ genre: (g || undefined) as ProjectGenre | undefined })}
           />

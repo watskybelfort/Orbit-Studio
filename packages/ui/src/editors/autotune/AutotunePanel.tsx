@@ -130,8 +130,8 @@ export function AutotunePanel(props: AutotunePanelProps) {
     return (
       <div className="at-panel at-missing">
         {chain === 'channel'
-          ? tr('Este Autotune ya no está en el canal.', 'This Autotune is no longer on the channel.')
-          : tr('Este Autotune ya no está en la pista.', 'This Autotune is no longer on the track.')}
+          ? tr('Este Orbit Tune ya no está en el canal.', 'This Orbit Tune is no longer on the channel.')
+          : tr('Este Orbit Tune ya no está en la pista.', 'This Orbit Tune is no longer on the track.')}
       </div>
     );
   }
@@ -183,7 +183,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
         matchedId={matched?.id ?? null}
         onPick={(id) => {
           const p = AUTOTUNE_PRESETS.find((x) => x.id === id);
-          dispatch(presetCommand(addr, slot, id), `Autotune: ${p?.label ?? id}`);
+          dispatch(presetCommand(addr, slot, id), `Orbit Tune: ${p?.label ?? id}`);
         }}
       />
 
@@ -197,9 +197,9 @@ export function AutotunePanel(props: AutotunePanelProps) {
         scale={scale}
         noteMask={noteMask}
         onToggle={(pc) =>
-          dispatch(paramCommand(addr, 'noteMask', toggleKey(noteMask, scale, root, pc)), tr('Autotune: notas', 'Autotune: notes'))
+          dispatch(paramCommand(addr, 'noteMask', toggleKey(noteMask, scale, root, pc)), tr('Orbit Tune: notas', 'Orbit Tune: notes'))
         }
-        onReset={() => dispatch(resetMaskCommand(addr), tr('Autotune: volver a la escala', 'Autotune: back to the scale'))}
+        onReset={() => dispatch(resetMaskCommand(addr), tr('Orbit Tune: volver a la escala', 'Orbit Tune: back to the scale'))}
       />
 
       {panelWarnings(slot, chain).map((w) => (
@@ -225,7 +225,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
                     // y los params `static` (rango, máscara) no, por contrato.
                     paramRef={automationRef(addr, slot, spec)}
                     onChange={(v, merge) =>
-                      dispatch(paramCommand(addr, key, v), `Autotune: ${paramLabel(spec.label)}`, merge ? paramMergeKey(addr, key) : undefined)
+                      dispatch(paramCommand(addr, key, v), `Orbit Tune: ${paramLabel(spec.label)}`, merge ? paramMergeKey(addr, key) : undefined)
                     }
                   />
                 );
@@ -235,9 +235,9 @@ export function AutotunePanel(props: AutotunePanelProps) {
                   project={project}
                   slot={slot}
                   onToggle={(on, fallback) =>
-                    dispatch(midiToggleCommand(addr, slot, on, fallback), tr('Autotune: modo MIDI', 'Autotune: MIDI mode'))
+                    dispatch(midiToggleCommand(addr, slot, on, fallback), tr('Orbit Tune: modo MIDI', 'Orbit Tune: MIDI mode'))
                   }
-                  onChannel={(id) => dispatch(midiSourceCommand(addr, id), tr('Autotune: canal MIDI', 'Autotune: MIDI channel'))}
+                  onChannel={(id) => dispatch(midiSourceCommand(addr, id), tr('Orbit Tune: canal MIDI', 'Orbit Tune: MIDI channel'))}
                 />
               )}
             </div>
@@ -298,8 +298,8 @@ function ListenRow({ trackIndex, enabled }: { trackIndex: number | null; enabled
         <>
           <span className="at-listen-on">
             {enabled
-              ? tr('Te estás escuchando con este Autotune', 'You are hearing yourself with this Autotune')
-              : tr('Te escuchas por esta pista, pero este Autotune está apagado', 'You hear yourself through this track, but this Autotune is off')}
+              ? tr('Te estás escuchando con este Orbit Tune', 'You are hearing yourself with this Orbit Tune')
+              : tr('Te escuchas por esta pista, pero este Orbit Tune está apagado', 'You hear yourself through this track, but this Orbit Tune is off')}
           </span>
           <button className="at-listen-btn" onClick={(e) => openMonitorPanel(e.currentTarget)}>
             {tr('Entrada y salida…', 'Input and output…')}
@@ -312,12 +312,12 @@ function ListenRow({ trackIndex, enabled }: { trackIndex: number | null; enabled
         <button
           className="at-listen-btn primary"
           title={tr(
-            'Abre el micro y te saca por esta pista, con este Autotune puesto. Usa auriculares.',
-            'Opens the mic and sends you through this track, with this Autotune on. Use headphones.',
+            'Abre el micro y te saca por esta pista, con este Orbit Tune puesto. Usa auriculares.',
+            'Opens the mic and sends you through this track, with this Orbit Tune on. Use headphones.',
           )}
           onClick={(e) => void listenWithTrack(trackIndex, e.currentTarget)}
         >
-          <IconHeadphones size={13} /> {tr('Escucharme con este Autotune', 'Hear myself with this Autotune')}
+          <IconHeadphones size={13} /> {tr('Escucharme con este Orbit Tune', 'Hear myself with this Orbit Tune')}
         </button>
       )}
     </div>

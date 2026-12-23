@@ -143,7 +143,7 @@ describe('el Autotune y la Cadena vocal miran la tonalidad del tema', () => {
     const chain = readSource('editors/mixer/ChainPanel.tsx');
     expect(chain).toContain('Leer del beat');
     expect(chain).toContain('readBeatKey()');
-    expect(chain).not.toMatch(/el Autotune afina a \{vocalPlan\.keyLabel\}/);
+    expect(chain).not.toMatch(/el Orbit Tune afina a \{vocalPlan\.keyLabel\}/);
     const panel = readSource('editors/audio/TunePanel.tsx');
     expect(panel).toContain('adoptBeatKey(proposeKey(store.project, harmony).key)');
   });

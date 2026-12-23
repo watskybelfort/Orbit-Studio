@@ -305,7 +305,7 @@ describe('«Escucharme» pone el Autotune solo (de punta a punta)', () => {
     expect(voice()).toMatchObject({ chain: 'input' });
     expect(state().monitor).toBe(false);
     expect(store.history.length).toBe(before + 1);
-    expect(texts().some((t) => /Autotune puesto/.test(t))).toBe(true);
+    expect(texts().some((t) => /Orbit Tune puesto/.test(t))).toBe(true);
     // Otra toma no pone un segundo.
     mod.tuneForTake();
     expect(store.history.length).toBe(before + 1);
@@ -390,7 +390,7 @@ describe('«Escucharme» pone el Autotune solo (de punta a punta)', () => {
     await on();
     store.dispatch({ type: 'setProjectKey', key: { root: 5, scale: 'Menor natural', source: 'manual' } });
     expect(voice()!.slot.params['root']).toBe(5);
-    expect(texts().some((t) => /Tu Autotune pasó a Fa menor/.test(t))).toBe(true);
+    expect(texts().some((t) => /Tu Orbit Tune pasó a Fa menor/.test(t))).toBe(true);
     const { trackIndex, slotIndex } = voice()!;
     store.dispatch({ type: 'setInputEffectParam', trackIndex, slotIndex, key: 'root', value: 1 });
     store.dispatch({ type: 'setProjectKey', key: { root: 7, scale: 'Mayor', source: 'manual' } });

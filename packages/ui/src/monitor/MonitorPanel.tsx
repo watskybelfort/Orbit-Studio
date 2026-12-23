@@ -72,7 +72,7 @@ function TuneFloating() {
   const tune = useMonitorPanel((s) => s.tune);
   if (!tune) return null;
   return (
-    <FloatingPanel x={tune.x} y={tune.y} memoryKey="autotune" title="Orbit Autotune" onClose={closeTunePanel}>
+    <FloatingPanel x={tune.x} y={tune.y} memoryKey="autotune" title="Orbit Tune" onClose={closeTunePanel}>
       <AutotunePanel chain={tune.chain} trackIndex={tune.trackIndex} slotIndex={tune.slotIndex} onSimple={backToSimple} />
     </FloatingPanel>
   );
@@ -160,8 +160,8 @@ function MonitorPanel() {
           <p className="mon-status">{statusLine({ monitor, listening, track: name, summary })}</p>
           <p className="mon-warn">
             {tr(
-              'Usa auriculares: por altavoces el micro coge el beat, se acopla y el Autotune lo afina como si fuera tu voz.',
-              'Use headphones: through speakers the mic picks up the beat, feeds back, and the Autotune tunes it as if it were your voice.',
+              'Usa auriculares: por altavoces el micro coge el beat, se acopla y el Orbit Tune lo afina como si fuera tu voz.',
+              'Use headphones: through speakers the mic picks up the beat, feeds back, and Orbit Tune tunes it as if it were your voice.',
             )}
           </p>
         </div>
@@ -191,16 +191,16 @@ function MonitorPanel() {
             />
           ) : (
             <div className="mon-empty">
-              <h4 className="mon-heading">Autotune</h4>
+              <h4 className="mon-heading">Orbit Tune</h4>
               <p className="mon-status">
                 {skipText ??
                   (monitor || !autoTune
                     ? tr('Tu voz suena sin afinar.', 'Your voice plays untuned.')
-                    : tr('Al encender «Escucharme» o grabar, tu voz pasa por un Autotune ya ajustado a la tonalidad del tema.', 'When you turn on “Monitor me” or record, your voice goes through an Autotune already set to the song key.'))}
+                    : tr('Al encender «Escucharme» o grabar, tu voz pasa por un Orbit Tune ya ajustado a la tonalidad del tema.', 'When you turn on “Monitor me” or record, your voice goes through an Orbit Tune already set to the song key.'))}
               </p>
               {(monitor || !autoTune) && (
                 <button className="mon-add" disabled={guard !== null} title={guard ?? undefined} onClick={addVoiceAutotune}>
-                  {tr('Ponerme Autotune', 'Add Autotune to my voice')}
+                  {tr('Ponerme Orbit Tune', 'Add Orbit Tune to my voice')}
                 </button>
               )}
             </div>
@@ -290,7 +290,7 @@ function MonitorPanel() {
           </section>
 
           <section className="mon-section">
-            <h4 className="mon-heading">Autotune</h4>
+            <h4 className="mon-heading">Orbit Tune</h4>
             <label className="mon-check">
               <input
                 type="checkbox"
