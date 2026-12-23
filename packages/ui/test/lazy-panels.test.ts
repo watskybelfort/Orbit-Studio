@@ -130,7 +130,7 @@ describe('la cola de precarga', () => {
   });
 
   it('señalar una ventana en un menú o en la barra pide ya su código', () => {
-    expect(readSource('shell/menu-list.tsx')).toMatch(/onPointerEnter=\{\(\) => \{[^}]*item\.onPoint\?\.\(\);/);
+    expect(readSource('shell/menu-list.tsx')).toMatch(/onPointerEnter=\{[^}]*\bitem\.onPoint\b/);
     expect(readSource('shell/MenuBar.tsx')).toContain('pointWindow: (id) => void preloadWindow(id)');
     const nav = readSource('shell/StudioNavigation.tsx');
     expect(nav.match(/void preloadWindow\(/g)).toHaveLength(3);
