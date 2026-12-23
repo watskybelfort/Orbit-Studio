@@ -197,6 +197,11 @@
   cursor: pointer;
 }
 
+.cmp-check.off {
+  color: var(--text-dim);
+  cursor: default;
+}
+
 .cmp-check input {
   accent-color: var(--accent);
 }

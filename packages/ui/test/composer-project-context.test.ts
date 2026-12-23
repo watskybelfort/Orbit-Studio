@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { createChannel, ProjectStore, type ProjectKey } from '@orbit/core';
-import { composeBeat, type SongContext } from '@orbit/sound-library';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createChannel, ProjectStore, setLocale, type ProjectKey } from '@orbit/core';
+import { COMPOSER_ROLES, composeBeat, type SongContext } from '@orbit/sound-library';
 import {
   bpmHint,
   composeNotices,
   defaultForm,
+  formParts,
   keyHints,
   missingPartsNote,
   parseForm,
   toComposeOptions,
+  toggledRoles,
   type ComposerForm,
 } from '../src/composer/composer-form';
 import { newArrangementName, placePlan, projectChanges } from '../src/composer/compose-placement';
@@ -139,21 +141,54 @@ describe('dice lo que no coincide antes de pulsar, con su salida al lado', () =>
   });
 });
 
-describe('las partes que no salen, con el porqué', () => {
-  it('Trap marcado entero: Percusión y FX se explican', () => {
-    const plan = composeBeat({ genre: 'trap', seed: 1 });
-    const produced = plan.parts.map((p) => p.role);
-    const note = missingPartsNote(['kick', 'snare', 'hats', 'perc', 'bass', 'chords', 'melody', 'fx'], produced, 'trap');
-    if (produced.includes('perc') && produced.includes('fx')) expect(note).toBeNull();
-    else expect(note).toMatch(/Percusión|Perc/);
+describe('las partes que un género no trae, dichas antes de componer (V24-09)', () => {
+  afterEach(() => setLocale('es'));
+  const form = (over: Partial<ComposerForm>): ComposerForm => ({ ...defaultForm(1), ...over });
+
+  it('el trap no escribe percusión con ninguna semilla: no se pide y no se manda a probar otra', () => {
+    const trap = form({ genre: 'trap' });
+    expect(formParts(trap)).toEqual({
+      roles: ['kick', 'snare', 'hats', 'bass', 'chords', 'melody'],
+      never: ['perc', 'fx'],
+      note: 'El trap melódico de Orbit todavía no escribe percusión ni FX en un tema completo.',
+    });
+    for (let seed = 1; seed <= 20; seed++) {
+      const opts = toComposeOptions({ ...trap, seed }, []);
+      expect(missingPartsNote(opts.roles!, composeBeat(opts).parts.map((p) => p.role))).toBeNull();
+    }
+    // En un bucle sí lleva el golpe del 1.
+    expect(formParts({ ...trap, shape: 'loop' }).note).toBe('El trap melódico de Orbit todavía no escribe percusión.');
   });
 
-  it('un género sin sonidos para la parte dice que no la lleva', () => {
-    expect(missingPartsNote(['fx'], [], 'boombap')).toMatch(/no lleva FX|has no FX/);
+  it('lo que un género no lleva por estilo se ve apagado y no se explica', () => {
+    expect(formParts(form({ genre: 'trap', variant: 'crudo' })).never).toEqual(['perc', 'chords', 'melody']);
+    expect(formParts(form({ genre: 'trap', variant: 'crudo' })).note).toBe('El trap sin melodía de Orbit todavía no escribe percusión.');
+    expect(formParts(form({ genre: 'boombap' })).never).toEqual(['perc', 'fx']);
+    expect(formParts(form({ genre: 'boombap' })).note).toBe('El boom bap de Orbit todavía no escribe percusión.');
+    expect(formParts(form({ genre: 'techno' }))).toEqual({ roles: [...COMPOSER_ROLES], never: [], note: null });
   });
 
-  it('todo lo pedido salió: nada que decir', () => {
-    expect(missingPartsNote(['kick'], ['kick', 'snare'], 'trap')).toBeNull();
+  it('en inglés, las partes y el estilo también', () => {
+    setLocale('en');
+    expect(formParts(form({ genre: 'boombap' })).note).toBe('Orbit’s boom bap doesn’t write percussion yet.');
+    expect(missingPartsNote(['kick', 'perc'], ['kick'])).toBe('Percussion didn’t come out with this seed: try another one.');
+  });
+
+  it('solo se manda a probar otra semilla cuando otra la trae', () => {
+    const opts = toComposeOptions(form({ genre: 'reggaeton', shape: 'loop', loopBars: 4 }), []);
+    const notes = Array.from({ length: 40 }, (_, seed) =>
+      missingPartsNote(opts.roles!, composeBeat({ ...opts, seed }).parts.map((p) => p.role)));
+    expect(new Set(notes)).toEqual(new Set([null, 'Percusión no salió con esta semilla: prueba otra.']));
+  });
+
+  it('marcar y quitar no olvida lo que se eligió para otro género', () => {
+    const noKick = toggledRoles(form({ genre: 'trap' }), 'kick');
+    expect(noKick).toEqual(COMPOSER_ROLES.filter((r) => r !== 'kick'));
+    expect(formParts(form({ genre: 'techno', roles: noKick })).roles).toContain('perc');
+    // La última que queda no se puede quitar, y si lo marcado no sale, sale lo del género.
+    const onlyPerc = form({ genre: 'reggaeton', roles: ['perc'] });
+    expect(toggledRoles(onlyPerc, 'perc')).toEqual(['perc']);
+    expect(formParts({ ...onlyPerc, genre: 'trap' }).roles).toHaveLength(6);
   });
 });
 

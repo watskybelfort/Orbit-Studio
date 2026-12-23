@@ -27,9 +27,9 @@ describe('formulario del compositor', () => {
     expect(opts).not.toHaveProperty('bpm');
     expect(opts).not.toHaveProperty('scale');
     expect(opts).not.toHaveProperty('profile');
-    expect(opts.roles).toEqual([...COMPOSER_ROLES]);
-    // Y compone de verdad con eso.
-    expect(composeBeat(opts).parts.length).toBeGreaterThan(0);
+    // Y compone de verdad con eso: lo que se pide es lo que sale.
+    expect(composeBeat(opts).parts.map((p) => p.role)).toEqual(opts.roles);
+    expect(toComposeOptions({ ...defaultForm(5), genre: 'techno' }, []).roles).toEqual([...COMPOSER_ROLES]);
   });
 
   it('lo fijado pasa tal cual; el bucle lleva sus compases', () => {

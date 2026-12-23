@@ -17,10 +17,8 @@ import {
   COMPOSER_ROLES,
   GENRE_PRESETS,
   genreVariants,
-  ROLE_LABELS,
   guessGenre,
   songContext,
-  type ComposerRole,
 } from '@orbit/sound-library';
 import {
   clearReference,
@@ -38,7 +36,18 @@ import {
 import { useLastBeat } from '../state/last-beat';
 import { askName } from '../shell/name-dialog';
 import { useProject } from '../state/useProject';
-import { bpmHint, composeNotices, genreDescription, keyHints, moodText, rollSeed, toComposeOptions } from './composer-form';
+import {
+  bpmHint,
+  composeNotices,
+  formParts,
+  genreDescription,
+  keyHints,
+  moodText,
+  partName,
+  rollSeed,
+  toComposeOptions,
+  toggledRoles,
+} from './composer-form';
 import './composer.css';
 
 export function ComposerPanel() {
@@ -67,18 +76,12 @@ export function ComposerPanel() {
   const profile = profiles.find((p) => p.id === form.profileId) ?? null;
   const working = busy || training !== null;
   const melody = last?.plan.parts.find((p) => p.role === 'melody');
+  const parts = formParts(form);
 
   const compose = (seed = form.seed) => {
     if (seed !== form.seed) updateForm({ seed });
     const options = toComposeOptions({ ...form, seed }, profiles, reference, ctx);
     composeIntoProject(options, form.placement);
-  };
-
-  const toggleRole = (role: ComposerRole) => {
-    const has = form.roles.includes(role);
-    const roles = has ? form.roles.filter((r) => r !== role) : [...form.roles, role];
-    // Siempre queda al menos una parte: un beat sin nada no es un beat.
-    if (roles.length > 0) updateForm({ roles: COMPOSER_ROLES.filter((r) => roles.includes(r)) });
   };
 
   const askProfileName = () =>
@@ -372,13 +375,26 @@ export function ComposerPanel() {
         <section className="cmp-block">
           <h3 className="cmp-heading">{tr('Partes', 'Parts')}</h3>
           <div className="cmp-roles">
-            {COMPOSER_ROLES.map((role) => (
-              <label key={role} className="cmp-check">
-                <input type="checkbox" checked={form.roles.includes(role)} onChange={() => toggleRole(role)} />
-                {ROLE_LABELS[role]}
-              </label>
-            ))}
+            {COMPOSER_ROLES.map((role) => {
+              const off = parts.never.includes(role);
+              return (
+                <label
+                  key={role}
+                  className={`cmp-check${off ? ' off' : ''}`}
+                  title={off ? tr('Con este género y esta forma no sale', 'Not available with this genre and shape') : undefined}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={off}
+                    checked={parts.roles.includes(role)}
+                    onChange={() => updateForm({ roles: toggledRoles(form, role) })}
+                  />
+                  {partName(role)}
+                </label>
+              );
+            })}
           </div>
+          {parts.note && <p className="cmp-note">{parts.note}</p>}
         </section>
 
         {last && (
@@ -387,7 +403,7 @@ export function ComposerPanel() {
             <div className="cmp-roles">
               {last.plan.parts.map((p) => (
                 <button key={p.role} className="cmp-chip" disabled={working} onClick={() => recomposeLast(p.role, newSound)}>
-                  {p.name}
+                  {partName(p.role)}
                 </button>
               ))}
             </div>

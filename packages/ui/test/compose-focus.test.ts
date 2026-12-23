@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject } from '@orbit/core';
 import { ToolExecutor } from '@orbit/claude-bridge';
+import { composeBeat, type ComposeOptions } from '@orbit/sound-library';
 import { reactToBeat, type ComposeSituation } from '../src/composer/compose-focus';
 
 // Primer import del grafo de state/app en frío: ver live-input-midi-releases.
@@ -108,6 +109,14 @@ describe('componer de verdad', () => {
     composer.composeIntoProject({ genre: 'trap', seed: 4, shape: 'loop', loopBars: 4 });
     expect(ui.getState()).toMatchObject({ playMode: 'song', positionBeats: 16 });
     expect(seek.mock.lastCall).toEqual([16]);
+  });
+
+  it('si esta semilla no trae nada de lo pedido, lo dice y no toca el proyecto', () => {
+    const before = JSON.stringify(app.store.project);
+    const tries = Array.from({ length: 40 }, (_, seed): ComposeOptions => ({ genre: 'reggaeton', shape: 'loop', loopBars: 4, roles: ['perc'], seed }));
+    expect(composer.composeIntoProject(tries.find((o) => composeBeat(o).parts.length === 0)!)).toBeNull();
+    expect(composer.useComposerStore.getState().error).toBe('Percusión no salió con esta semilla: prueba otra.');
+    expect(JSON.stringify(app.store.project)).toBe(before);
   });
 
   it('deshacer deja el rack y el Piano Roll con lo que hay, no con ids muertos', async () => {

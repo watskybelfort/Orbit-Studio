@@ -55,6 +55,7 @@ import {
   isAudioFileName,
   missingPartsNote,
   parseForm,
+  partName,
   rollSeed,
   type ComposerForm,
   type NoticeChoice,
@@ -410,11 +411,16 @@ export function resolveNotice({ form, key }: NoticeChoice): void {
  * Compone y monta el beat en el proyecto (un paso de undo): detrás de lo que
  * hay, o en un arreglo nuevo si el proyecto ya tiene algo y se pidió así. La
  * línea de estado dice lo que cambió del proyecto (tempo, tonalidad) y qué
- * partes marcadas no salieron y por qué (crítico externo C-08).
+ * partes marcadas no trajo esta semilla (crítico externo C-08).
  */
 export function composeIntoProject(options: ComposeOptions, placement: PlacementChoice = 'append'): BeatPlan | null {
   try {
     const plan = composeBeat(options);
+    const missing = missingPartsNote(options.roles ?? [], plan.parts.map((p) => p.role));
+    if (plan.parts.length === 0) {
+      useComposerStore.setState({ error: missing });
+      return null;
+    }
     const project = store.project;
     const song = songContext(project, useLastBeat.getState().beat?.composedTempo);
     const before = { tempo: project.tempo, key: project.key };
@@ -434,7 +440,7 @@ export function composeIntoProject(options: ComposeOptions, placement: Placement
     const extra = [
       ...(arrangement ? [tr(`En el arreglo nuevo «${arrangement.name}».`, `In the new arrangement “${arrangement.name}”.`)] : []),
       ...projectChanges(before, { tempo: after.tempo, key: after.key }, plan),
-      missingPartsNote(options.roles ?? [], plan.parts.map((p) => p.role), plan.genre, options.variant ?? null),
+      missing,
     ].filter((x): x is string => x !== null);
     useLastBeat.setState({ beat: rememberBeat(song, after, { plan, applied, options }) });
     useComposerStore.setState({
@@ -474,7 +480,8 @@ export function recomposeLast(role: ComposerRole, newSound: boolean): void {
   }
   const commands = replacePartCommands(store.project, target, part, { sound: newSound });
   if (commands.length === 0) return;
-  const label = tr(`Recomponer ${part.name}`, `Recompose ${part.name}`);
+  const name = partName(role);
+  const label = tr(`Recomponer ${name}`, `Recompose ${name}`);
   store.dispatch({ type: 'batch', label, commands }, { label });
   void loadSamplesIntoEngine(registeredIn(commands));
   presentPart(last.plan, last.applied, role);
@@ -482,8 +489,8 @@ export function recomposeLast(role: ComposerRole, newSound: boolean): void {
   useLastBeat.setState({ beat: { ...last, plan: { ...last.plan, parts } } });
   useComposerStore.setState({
     status: tr(
-      `${part.name} nueva (semilla ${seed})${newSound ? ' con otro sonido' : ''}. Ctrl+Z la devuelve.`,
-      `New ${part.name} (seed ${seed})${newSound ? ' with a different sound' : ''}. Ctrl+Z brings it back.`,
+      `${name}: parte nueva (semilla ${seed})${newSound ? ', con otro sonido' : ''}. Ctrl+Z trae la de antes.`,
+      `New ${name} (seed ${seed})${newSound ? ' with a different sound' : ''}. Ctrl+Z brings it back.`,
     ),
     error: null,
   });

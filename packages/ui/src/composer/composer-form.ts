@@ -19,6 +19,7 @@ import {
   songDefaults,
   tempoFitsGenre,
   tempoWasChosen,
+  writesPart,
   type AskedBeat,
   type ComposeOptions,
   type ComposerGenre,
@@ -27,6 +28,7 @@ import {
   type SongContext,
   type StyleProfile,
 } from '@orbit/sound-library';
+import { localizedDefaultName } from '../i18n/default-names';
 
 /** Audios que se miden como mucho por entrenamiento (como learn_style del MCP). */
 export const MAX_TRAIN_FILES = 32;
@@ -133,7 +135,7 @@ export function toComposeOptions(
   const opts: ComposeOptions = {
     genre: form.genre,
     seed: form.seed,
-    roles: form.roles.length > 0 ? form.roles : [...COMPOSER_ROLES],
+    roles: formParts(form).roles,
     complexity: form.complexity,
     soundVariation: form.soundVariation,
   };
@@ -297,38 +299,67 @@ export function composeNotices(form: TempoAndKey, song: SongContext, hasReferenc
   return [hasReference ? null : tempoNotice(form, song), keyNotice(form, song, hasReference)].filter((n) => n !== null);
 }
 
+// ── Las partes (C-08, V24-09) ────────────────────────────────────────────────
+
+/** El nombre de una parte en el idioma de la interfaz: en el proyecto van en español. */
+export function partName(role: ComposerRole): string {
+  return localizedDefaultName(ROLE_LABELS[role]);
+}
+
 /**
- * Las partes marcadas que no salieron, con el porqué (crítico externo C-08:
- * marcó Percusión y FX y no apareció ninguna pista, sin una palabra). Si el
- * género no trae sonidos para la parte, no la tiene; si los trae, el patrón
- * del género (o la densidad) la dejó vacía. null si salió todo lo pedido.
+ * Las partes que se van a componer (`roles`), las que lo elegido no trae con
+ * ninguna semilla (`never`) y la frase que lo dice junto a las casillas, antes
+ * de componer. De lo que el género no lleva por estilo (FX en boom bap, melodía
+ * en «Sin melodía») no hay nada que explicar.
  */
-export function missingPartsNote(
-  requested: readonly ComposerRole[],
-  produced: readonly ComposerRole[],
-  genre: ComposerGenre,
-  variant: string | null = null,
-): string | null {
-  const missing = requested.filter((r) => !produced.includes(r));
-  if (missing.length === 0) return null;
-  const preset = presetOf(genre, variant);
-  const isDrum = (r: ComposerRole) => r === 'kick' || r === 'snare' || r === 'hats' || r === 'perc';
-  const noSound = missing.filter((r) => (isDrum(r) ? preset.sounds.drums : preset.sounds[r as 'bass' | 'chords' | 'melody' | 'fx']).length === 0);
-  const empty = missing.filter((r) => !noSound.includes(r));
-  const names = (rs: ComposerRole[]) => rs.map((r) => ROLE_LABELS[r]).join(', ');
-  const parts: string[] = [];
-  if (noSound.length > 0) {
-    parts.push(tr(`${preset.name} no lleva ${names(noSound)}`, `${preset.name} has no ${names(noSound)}`));
-  }
-  if (empty.length > 0) {
-    parts.push(
-      tr(
-        `${names(empty)}: el patrón de ${preset.name} no las toca con esta semilla y densidad (prueba otra semilla o más densidad)`,
-        `${names(empty)}: ${preset.name}’s pattern doesn’t play them with this seed and density (try another seed or more density)`,
-      ),
-    );
-  }
-  return tr(`No salieron: ${parts.join('; ')}.`, `Not generated: ${parts.join('; ')}.`);
+export function formParts({ genre, variant, shape, roles: ticked }: Pick<ComposerForm, 'genre' | 'variant' | 'shape' | 'roles'>): {
+  roles: ComposerRole[];
+  never: ComposerRole[];
+  note: string | null;
+} {
+  const known = genreVariants(genre).find((v) => v.id === variant);
+  const writes = (r: ComposerRole, form: ShapeChoice) =>
+    writesPart(r, { genre, variant: known?.id, shape: form === 'loop' ? form : undefined });
+  const written = COMPOSER_ROLES.filter((r) => writes(r, shape));
+  const never = COMPOSER_ROLES.filter((r) => !written.includes(r));
+  // Un beat sin nada no es un beat: si lo marcado no sale con este género, sale todo lo suyo.
+  const wanted = written.filter((r) => ticked.includes(r));
+  const roles = wanted.length > 0 ? wanted : written;
+
+  const { sounds, name, variantName } = presetOf(genre, variant);
+  const pending = never.filter((r) => r === 'perc' || (r === 'fx' && sounds.fx.length > 0));
+  if (pending.length === 0) return { roles, never, note: null };
+
+  const kind = (known?.name ?? variantName ?? '').toLowerCase();
+  const style = tr(`${name.toLowerCase()} ${kind}`, `${kind} ${name.toLowerCase()}`).trim();
+  const parts = pending.map((r) => (r === 'fx' ? partName(r) : partName(r).toLowerCase())).join(tr(' ni ', ' or '));
+  const loop = shape === 'loop';
+  const onlyHere = pending.some((r) => writes(r, loop ? 'song' : 'loop'));
+  const where = onlyHere ? (loop ? tr(' en un bucle', ' in a loop') : tr(' en un tema completo', ' in a full song')) : '';
+  return {
+    roles,
+    never,
+    note: tr(`El ${style} de Orbit todavía no escribe ${parts}${where}.`, `Orbit’s ${style} doesn’t write ${parts}${where} yet.`),
+  };
+}
+
+/** Marca o quita una parte. Las que este género no trae se guardan como estaban, para cuando se cambie de género. */
+export function toggledRoles(form: ComposerForm, role: ComposerRole): ComposerRole[] {
+  const { roles, never } = formParts(form);
+  const next = roles.includes(role) ? roles.filter((r) => r !== role) : [...roles, role];
+  if (next.length === 0) return form.roles;
+  return COMPOSER_ROLES.filter((r) => (never.includes(r) ? form.roles : next).includes(r));
+}
+
+/** Las partes pedidas que esta semilla no trajo; con otra sí salen. null si están todas. */
+export function missingPartsNote(requested: readonly ComposerRole[], produced: readonly ComposerRole[]): string | null {
+  const names = requested.filter((r) => !produced.includes(r)).map(partName);
+  if (names.length === 0) return null;
+  const list = names.join(tr(' y ', ' and '));
+  return tr(
+    `${list} no ${names.length > 1 ? 'salieron' : 'salió'} con esta semilla: prueba otra.`,
+    `${list} didn’t come out with this seed: try another one.`,
+  );
 }
 
 /** Un formulario que llega de settings.json, saneado campo a campo. */
