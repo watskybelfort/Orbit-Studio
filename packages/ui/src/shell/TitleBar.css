@@ -54,12 +54,12 @@
   transition: background-color 80ms ease-out;
 }
 
-.titlebar__btn:hover {
+.titlebar__btn:is(:hover, [data-hover]) {
   background: var(--titlebar-hover);
   color: var(--text);
 }
 
-.titlebar__btn--close:hover {
+.titlebar__btn--close:is(:hover, [data-hover]) {
   background: var(--titlebar-close-hover);
   color: var(--titlebar-close-hover-text);
 }
@@ -104,6 +104,6 @@
   transition: opacity 80ms ease-out;
 }
 
-.traffic:hover .traffic__dot svg {
+.traffic:is(:hover, :has([data-hover])) .traffic__dot svg {
   opacity: 1;
 }
