@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { formatPercent, tr } from '@orbit/core';
+import { formatMpc, formatPercent, tr } from '@orbit/core';
 import { Button, IconButton, Segmented, Slider } from '../kit';
 import { roam } from '../kit/overlay/keys';
 import { NOT_TYPING } from '../kit/overlay/typeahead';
@@ -45,6 +45,7 @@ import { useProject } from '../state/useProject';
 import { formatTakeDuration } from '../state/take-journal';
 import { gainToPos } from '../widgets/fader-law';
 import { MeterCanvas, MeterSlot } from '../widgets/MeterCanvas';
+import { MpcPoints } from '../widgets/MpcPoints';
 import { NumberScrubber } from '../widgets/NumberScrubber';
 import { BAR_BREAKPOINTS } from './compact-layout';
 import { MenuBar } from './MenuBar';
@@ -250,9 +251,10 @@ function TempoControls() {
         {tr('Marcar tempo', 'Tap tempo')}
       </Button>
       <div className="tb-tempo__row">
-        <span>Swing</span>
-        <Slider label="Swing" value={project.swing} min={0} max={1} factory={0} format={formatPercent} onChange={setSwing} paramRef={{ kind: 'transport', param: 'swing' }} />
+        <span>Swing <small className="tb-tempo__alt">{formatPercent(project.swing)}</small></span>
+        <Slider label="Swing" value={project.swing} min={0} max={1} factory={0} format={formatMpc} onChange={setSwing} paramRef={{ kind: 'transport', param: 'swing' }} />
       </div>
+      <MpcPoints value={project.swing} onChange={setSwing} />
       <div className="tb-tempo__row">
         <span>{tr('Cuenta atrás', 'Count-in')}</span>
         <Segmented
@@ -287,7 +289,7 @@ function Tempo() {
   return (
     <div className="tb-tempo-field">
       <NumberScrubber value={project.tempo} min={20} max={999} step={0.1} dragStep={1} decimals={1} suffix="BPM" label="Tempo" onChange={setTempo} />
-      {swing > 0 && <span className="tb-swing" title="Swing">{formatPercent(swing)}</span>}
+      {swing > 0 && <span className="tb-swing" title={`Swing: ${formatMpc(swing)}`}>{formatPercent(swing)}</span>}
       <PopoverButton className="tb-more" label={TEMPO_LABEL} title={tr('Marcar tempo, swing, cuenta atrás, compás y tonalidad', 'Tap tempo, swing, count-in, time signature and key')} bodyClass="tb-tempo" body={() => <TempoControls />}>
         <IconDown size={12} />
       </PopoverButton>

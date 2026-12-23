@@ -23,6 +23,7 @@ import {
 } from '../format-number';
 import { midiNoteName, scaleLabel } from './notes';
 import type { ParamSpec } from './params';
+import { CHANNEL_SWING } from './swing';
 
 type Names = readonly [es: string, en: string];
 
@@ -281,7 +282,7 @@ export function paramKeyLabel(table: Readonly<Record<string, readonly ParamSpec[
     const spec = specs.find((s) => s.key === key);
     if (spec) return paramLabel(spec.label);
   }
-  return key;
+  return key === CHANNEL_SWING ? 'Swing' : key;
 }
 
 /** Para el globo: el nombre de siempre cuando el que se ve es otro. */

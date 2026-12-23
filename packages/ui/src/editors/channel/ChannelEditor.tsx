@@ -46,7 +46,7 @@ const TABS: { id: TabId; label: string; title: string }[] = [
   {
     id: 'mix',
     label: tr('Mezcla y ruteo', 'Mix & routing'),
-    title: tr('Volumen, pan, mute/solo y pista de mixer', 'Volume, pan, mute/solo and mixer track'),
+    title: tr('Volumen, pan, mute/solo, swing y pista de mixer', 'Volume, pan, mute/solo, swing and mixer track'),
   },
 ];
 
@@ -61,6 +61,12 @@ export function ChannelEditor() {
   const selected = useUiStore((s) => s.pianoRollChannelId);
   const channelId = channelInUse(project, edited, selected);
   const [tab, setTab] = useState<TabId>('sound');
+  const asked = useUiStore((s) => s.channelEditorTab);
+  useEffect(() => {
+    if (asked === null) return;
+    setTab(asked);
+    useUiStore.setState({ channelEditorTab: null });
+  }, [asked]);
   const [renaming, setRenaming] = useState(false);
   const cancelRename = useRef(false);
 

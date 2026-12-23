@@ -11,6 +11,7 @@
 import {
   LFO_SHAPES,
   automationCurveValue as evalCurve,
+  channelSwing,
   anyChannelSoloOn,
   channelAudible,
   clampFades,
@@ -407,7 +408,8 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
       if (channelIndex === undefined) continue;
       // El redoble se abre DESPUÉS del swing: arranca donde suena su nota y sus
       // golpes van a distancias iguales desde ahí.
-      const swing = (n: Note) => swungStart(atBeat + n.start, project.swing) - atBeat - n.start;
+      const amount = channelSwing(project, project.channels[channelId]!);
+      const swing = (n: Note) => swungStart(atBeat + n.start, amount) - atBeat - n.start;
       const push = (note: Note, late: number | null) => {
         let start = note.start;
         let duration = note.duration;
@@ -422,7 +424,7 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
           duration = clippedEnd - clippedStart;
         }
         events.push({
-          start: late === null ? swungStart(atBeat + start, project.swing) : atBeat + start + late,
+          start: late === null ? swungStart(atBeat + start, amount) : atBeat + start + late,
           duration,
           key: note.key,
           velocity: note.velocity,

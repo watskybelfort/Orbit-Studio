@@ -7,12 +7,25 @@
  * aquí no hay excusa para no decir a dónde va el sonido.
  */
 
-import { formatGain, formatPan, tr, trackOfChannel, type Channel, type MixerTrack } from '@orbit/core';
-import { PopupButton } from '../../kit';
+import {
+  channelSwingCommand,
+  formatGain,
+  formatMpc,
+  formatPan,
+  formatPercent,
+  mpcToSwing,
+  ownSwing,
+  tr,
+  trackOfChannel,
+  type Channel,
+  type MixerTrack,
+} from '@orbit/core';
+import { PopupButton, Segmented, Slider } from '../../kit';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
+import { MpcPoints } from '../../widgets/MpcPoints';
 import { mixerTrackLabel } from './format';
 
 export interface MixTabProps {
@@ -41,6 +54,14 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
       { type: 'patchChannel', channelId: channel.id, patch: p },
       mergeKey ? { label, mergeKey } : { label },
     );
+
+  const own = ownSwing(channel);
+  const setSwing = (swing: number | null) =>
+    store.dispatch(channelSwingCommand(channel.id, swing), {
+      label: tr(`Swing de ${channel.name}`, `${channel.name} swing`),
+      // Volver al del tema quita la clave: eso no es un paso de un arrastre.
+      ...(swing === null ? null : { mergeKey: `chan:${channel.id}:swing` }),
+    });
 
   return (
     <div className="chan-tab">
@@ -106,6 +127,33 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
             {audible ? tr('Suena', 'Audible') : tr('Callado ahora mismo', 'Silent right now')}
           </span>
         </div>
+      </section>
+
+      <section className="chan-group">
+        <h4 className="chan-group-title">
+          Swing
+          <span className="chan-group-sub">{formatMpc(own ?? project.swing)}</span>
+        </h4>
+        <Segmented
+          label={tr('Swing de este canal', 'This channel’s swing')}
+          value={own === null ? 'song' : own === 0 ? 'straight' : 'own'}
+          options={[
+            { value: 'song', label: tr('Seguir el tema', 'Follow the song'), title: formatMpc(project.swing) },
+            { value: 'straight', label: tr('Recto', 'Straight'), title: tr('Sin swing, aunque el tema lo lleve', 'No swing, even if the song has it') },
+            { value: 'own', label: tr('Propio', 'Its own') },
+          ]}
+          // El propio arranca donde ya sonaba; en recto, en el más usado.
+          onChange={(mode) => setSwing(mode === 'song' ? null : mode === 'straight' ? 0 : own || project.swing || mpcToSwing(58))}
+        />
+        {own !== null && own > 0 && (
+          <>
+            <div className="chan-field chan-swing">
+              <span>{formatPercent(own)}</span>
+              <Slider label={tr('Swing de este canal', 'This channel’s swing')} value={own} min={0} max={1} factory={mpcToSwing(58)} format={formatMpc} onChange={setSwing} />
+            </div>
+            <MpcPoints value={own} onChange={setSwing} />
+          </>
+        )}
       </section>
 
       <section className="chan-group">

@@ -25,6 +25,13 @@
     max-width: 176px;
   }
 
+  .tb-tempo__alt {
+    margin-left: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
   .tb-tempo__sig {
     display: inline-flex;
     align-items: center;

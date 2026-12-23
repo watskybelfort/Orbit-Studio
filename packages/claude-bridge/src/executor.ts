@@ -17,6 +17,8 @@ import {
   EFFECT_PARAMS,
   INPUT_SLOTS,
   INSTRUMENT_PARAMS,
+  channelSwingCommand,
+  formatMpc,
   instrumentSpecs,
   MIXER_SLOTS,
   UNSET,
@@ -1226,10 +1228,21 @@ export class ToolExecutor {
   }
 
   private setSwing(a: Record<string, unknown>): string {
+    const ref = optString(a, 'channelId');
+    if (ref !== undefined && a['amount'] === undefined) {
+      const channel = this.findChannel(ref);
+      this.dispatch(channelSwingCommand(channel.id, null), `Swing de "${channel.name}": el del tema`);
+      return `Canal "${channel.name}": sigue el swing del tema (${formatMpc(this.project.swing)}).`;
+    }
     const amount = reqNumber(a, 'amount');
     if (amount < 0 || amount > 1) throw new ToolError('amount fuera de rango 0..1');
+    if (ref !== undefined) {
+      const channel = this.findChannel(ref);
+      this.dispatch(channelSwingCommand(channel.id, amount), `Swing de "${channel.name}" → ${f(amount)}`);
+      return `Canal "${channel.name}": swing propio ${f(amount)} (${formatMpc(amount)}).`;
+    }
     this.dispatch({ type: 'setSwing', swing: amount }, `Swing → ${f(amount)}`);
-    return `Swing global ajustado a ${f(amount)}.`;
+    return `Swing global ajustado a ${f(amount)} (${formatMpc(amount)}).`;
   }
 
   // ── Mixer / efectos ────────────────────────────────────────────────────────

@@ -51,7 +51,7 @@
  * `test/engine-fast-path.test.ts`.
  */
 
-import { anyChannelSoloOn, channelAudible, isSlotCommand, liveRef, slotOfCommand, type Command, type EffectSlot, type ParamRef, type Project } from '@orbit/core';
+import { anyChannelSoloOn, channelAudible, CHANNEL_SWING, isSlotCommand, liveRef, slotOfCommand, type Command, type EffectSlot, type ParamRef, type Project } from '@orbit/core';
 import type { ToKernel } from '@orbit/engine';
 
 /** Los mensajes que admite el camino ligero. */
@@ -110,7 +110,8 @@ export function fastPathMessages(given: Command, project: Project): FastPathMess
       ];
     }
     case 'setChannelParam': {
-      if (cmd.dropKey) return null;
+      // El swing mueve las notas: eso lo hace el compilador.
+      if (cmd.dropKey || cmd.key === CHANNEL_SWING) return null;
       const channel = project.channels[cmd.channelId];
       const channelIndex = project.channelOrder.indexOf(cmd.channelId);
       const value = channel?.params[cmd.key];

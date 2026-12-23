@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { parseSync } from '@babel/core';
 import { describe, expect, it } from 'vitest';
 import {
-  PRISMA_PRESETS, channelParamCommand, commandWrites, createChannel, createEmptyProject, createLfo, defaultEffectParams, noteEditCommands, paramRefCommand, rotate, setsValues, shiftVelocity,
+  PRISMA_PRESETS, channelParamCommand, channelSwingCommand, commandWrites, createChannel, createEmptyProject, createLfo, defaultEffectParams, noteEditCommands, paramRefCommand, rotate, setsValues, shiftVelocity,
   type Command, type EffectSlot, type Note, type ParamRef, type Project,
 } from '@orbit/core';
 import { stateCommand } from '../src/plugin-window/slot-state';
@@ -137,6 +137,7 @@ const NOTAS: Note[] = [0, 1, 2].map((start) => ({ id: `n${start}`, key: 60, star
 const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
   'editors/autotune/AutotunePanel.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
   'editors/autotune/SimpleTune.tsx': () => CADENAS.map((a) => strengthCommand(a, 40)),
+  'editors/channel/MixTab.tsx': () => [channelSwingCommand('voz', 0.4)],
   'editors/fx-chain/chain-compare.ts': () => CADENAS.map((a) => ({ type: 'batch', commands: [patchSlotCommand(a, { enabled: false })] })),
   'editors/fx-chain/FxChain.tsx': () => CADENAS.map((a) => patchSlotCommand(a, { mix: 0.5 })),
   'editors/playlist/SectionLane.tsx': () => [{

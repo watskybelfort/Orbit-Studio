@@ -438,13 +438,14 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'set_swing',
     description:
-      'Ajusta el swing global 0..1 (desplaza los 1/16 impares, estilo FL). 0 = recto, ~0.5 = swing marcado.',
+      'Ajusta el swing 0..1 del tema, o de un solo canal con channelId (hats con swing y kick recto). Desplaza los ' +
+      '1/16 impares: 0 = recto y amount = (MPC − 50) / 25, así que 58 % de MPC es 0.32 y 66 %, 0.64.',
     inputSchema: {
       type: 'object',
       properties: {
-        amount: { type: 'number', minimum: 0, maximum: 1, description: 'Cantidad de swing 0..1.' },
+        amount: { type: 'number', minimum: 0, maximum: 1, description: 'Cantidad de swing 0..1. Obligatoria sin channelId; con él y sin amount, el canal vuelve a seguir al tema.' },
+        channelId: { type: 'string', description: 'Id o nombre del canal que lleva su propio swing. Sin él, el del tema.' },
       },
-      required: ['amount'],
     },
   },
   {

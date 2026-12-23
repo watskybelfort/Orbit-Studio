@@ -68,6 +68,8 @@ export interface UiState {
   prismaChannelId: string | null;
   /** Canal abierto en el editor de sonido. Al abrirlo toma el canal en uso (`opening`). */
   channelEditorId: string | null;
+  /** Pestaña en la que se pide abrirlo; al abrirse se olvida. */
+  channelEditorTab: 'mix' | null;
   selectedMixerTrack: number;
   browserOpen: boolean;
   claudePanelOpen: boolean;
@@ -200,6 +202,7 @@ export const useUiStore = create<UiState>((set) => ({
   novaChannelId: null,
   prismaChannelId: null,
   channelEditorId: null,
+  channelEditorTab: null,
   selectedMixerTrack: 0,
   browserOpen: true,
   claudePanelOpen: false,

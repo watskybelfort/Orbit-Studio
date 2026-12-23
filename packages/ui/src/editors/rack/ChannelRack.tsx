@@ -52,6 +52,7 @@ import {
   anyChannelSoloOn,
   channelAudible,
   channelInUse,
+  channelSwingCommand,
   busOfChannel,
   createChannel,
   duplicateChannelCommands,
@@ -59,6 +60,7 @@ import {
   defaultMixerTrackName,
   groupBusTrack,
   newId,
+  ownSwing,
   patternInUse,
   planChannelDrop,
   repeatCommands,
@@ -67,6 +69,7 @@ import {
   tr,
   trackOfChannel,
   formatGain,
+  formatMpc,
   formatPan,
   type Channel,
   type ChannelDropTarget,
@@ -1407,6 +1410,43 @@ export function ChannelRack() {
               {tr('Humanizar', 'Humanize')}
             </button>
           )}
+          <div className="menu-sep" />
+          <div className="rack-add-sep">{tr('Swing de este canal', 'This channel’s swing')}</div>
+          {(
+            [
+              [tr(`Seguir el tema (${formatMpc(project.swing)})`, `Follow the song (${formatMpc(project.swing)})`), null],
+              [tr('Recto', 'Straight'), 0],
+            ] as const
+          ).map(([label, swing]) => (
+            <button
+              key={label}
+              className="menu-item"
+              role="menuitemradio"
+              aria-checked={ownSwing(menuChannel) === swing}
+              onClick={() => {
+                store.dispatch(channelSwingCommand(chanMenu.id, swing), {
+                  label: tr(`Swing de ${menuChannel.name}`, `${menuChannel.name} swing`),
+                });
+                setChanMenu(null);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            className="menu-item"
+            role="menuitemradio"
+            aria-checked={(ownSwing(menuChannel) ?? 0) > 0}
+            onClick={() => {
+              useUiStore.setState({ channelEditorTab: 'mix' });
+              openSoundEditor(chanMenu.id);
+              setChanMenu(null);
+            }}
+          >
+            {(ownSwing(menuChannel) ?? 0) > 0
+              ? tr(`Propio: ${formatMpc(ownSwing(menuChannel)!)}…`, `Its own: ${formatMpc(ownSwing(menuChannel)!)}…`)
+              : tr('Propio…', 'Its own…')}
+          </button>
           <div className="menu-sep" />
           <button
             className="menu-item"

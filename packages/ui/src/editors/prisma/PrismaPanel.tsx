@@ -24,6 +24,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CHANNEL_SWING,
   INSTRUMENT_PARAMS,
   PRISMA_CATEGORIES,
   PRISMA_CATEGORY_LABELS,
@@ -35,6 +36,7 @@ import {
   formatPan,
   formatPercent,
   midiNoteName,
+  ownSwing,
   paramKeyLabel,
   paramLabel,
   paramOptionLabel,
@@ -324,7 +326,7 @@ export function PrismaPanel() {
   const load = (next: PrismaPreset, merge = false) => {
     const patch: Partial<Omit<Channel, 'id'>> = {
       prismaPreset: next.id,
-      params: prismaPresetParams(next),
+      params: { ...prismaPresetParams(next), ...(ownSwing(channel) === null ? null : { [CHANNEL_SWING]: ownSwing(channel)! }) },
     };
     if (!preset || channel.name === preset.name || channel.name === 'Orbit Prisma') {
       patch.name = next.name;
