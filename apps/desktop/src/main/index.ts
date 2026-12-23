@@ -921,6 +921,7 @@ function createWindow(): BrowserWindow {
     // Renderer colgado/caído: no se puede guardar ni esperar respuesta.
     if (win.webContents.isCrashed()) return;
     e.preventDefault();
+    appQuitting = false; // parar un cierre anula también el «Salir» que lo pidió
     // Ya se le pidió guardar y está en ello. Antes, a los 8 s, este mismo
     // handler volvía a llamar a close() y el aviso reaparecía ENCIMA del
     // diálogo de «Guardar como»; el usuario veía dos veces la misma pregunta y
@@ -2474,6 +2475,9 @@ if (!gotLock) {
 }
 
 app.on('will-quit', () => {
+  // El socket de descubrimiento, aquí y no en `before-quit`: ahí el cierre todavía se
+  // puede cancelar, y quien siguiera trabajando dejaría de ver a los demás en la red.
+  stopDiscovery();
   bridgeHost?.close();
   bridgeHost = null;
   void collabServer?.close();
@@ -2484,10 +2488,6 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// El socket de descubrimiento se cierra al salir: dejarlo abierto mantendría el
-// puerto cogido y, en macOS (donde la app sigue viva sin ventanas), seguiría
-// anunciando a alguien que ya no está trabajando.
 app.on('before-quit', () => {
   appQuitting = true;
-  stopDiscovery();
 });

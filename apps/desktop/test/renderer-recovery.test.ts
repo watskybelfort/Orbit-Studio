@@ -70,5 +70,8 @@ describe('cableado en el main', () => {
 
   it('salir de la app marca appQuitting', () => {
     expect(src).toMatch(/app\.on\('before-quit', \(\) => \{\s*appQuitting = true;/);
+    // Cancelar el cierre deja la app trabajando: los avisos de caída vuelven y la red no se apaga.
+    expect(src).toMatch(/e\.preventDefault\(\);\s*appQuitting = false;/);
+    expect(src).toMatch(/app\.on\('will-quit', \(\) => \{[^}]*stopDiscovery\(\);/);
   });
 });
