@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { rehydrateSamples } from '../browser/sound-actions';
 import { store } from './app';
 import { useRecorderStore } from './recorder';
+import { isCaptureAtRisk, stopTrackCapture, useTrackCapture } from './track-capture';
 import { askConfirm, runDiscardFlow } from '../shell/confirm-dialog';
 import { dismissToastByKey, toast } from './toasts';
 // A nivel de FUNCIÓN (en `applyRecovery` y `confirmDiscard`), no de módulo:
@@ -168,6 +169,8 @@ export function isDirty(): boolean {
   // está en vuelo.
   const phase = useRecorderStore.getState().phase;
   if (phase === 'recording' || phase === 'countin' || phase === 'saving') return true;
+  // Lo mismo con la salida de una pista del mixer: es una pasada en vivo.
+  if (isCaptureAtRisk()) return true;
   return store.version !== savedVersion;
 }
 
@@ -262,6 +265,7 @@ export function initAutosave(): void {
   // La fase de grabación no cambia el proyecto hasta que se coloca la toma,
   // pero sí es trabajo sin guardar: el aviso de cierre tiene que verla.
   useRecorderStore.subscribe(refreshDirty);
+  useTrackCapture.subscribe(refreshDirty);
   /**
    * Una toma recién inserida se guarda YA, sin esperar al minuto del ciclo.
    *
@@ -340,7 +344,17 @@ function queueAutosave(): void {
  * repetir.
  */
 export function confirmDiscard(what: string): Promise<boolean> {
-  return runDiscardFlow(what, { isDirty, ask: askConfirm, save: () => saveProject() });
+  return runDiscardFlow(what, { isDirty, ask: askConfirm, save: saveWithCapture });
+}
+
+/**
+ * Guardar porque se va a cerrar o a pisar el proyecto. Si se está grabando la salida de una
+ * pista, se para antes y la toma entra en lo que se guarda; si no, el proyecto seguiría con
+ * trabajo pendiente y «Guardar y salir» se quedaría sin salir.
+ */
+export async function saveWithCapture(): Promise<void> {
+  await stopTrackCapture();
+  await saveProject();
 }
 
 /**

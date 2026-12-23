@@ -29,6 +29,8 @@ interface TrackCaptureState {
   trackIndex: number | null;
   /** Segundos capturados (para el rótulo del botón). */
   seconds: number;
+  /** Tomas ya paradas que aún se están guardando: todavía no están en el proyecto. */
+  saving: number;
   error: string | null;
   /** Resultado de una toma no insertada; independiente de una captura nueva. */
   recoveryNotice: string | null;
@@ -37,6 +39,7 @@ interface TrackCaptureState {
 export const useTrackCapture = create<TrackCaptureState>(() => ({
   trackIndex: null,
   seconds: 0,
+  saving: 0,
   error: null,
   recoveryNotice: null,
 }));
@@ -150,9 +153,31 @@ function startTrackCapture(trackIndex: number): void {
   if (!useUiStore.getState().playing) void togglePlay();
 }
 
+const finishing = new Set<Promise<void>>();
+
+/** ¿Hay una pasada que se perdería al cerrar? La está grabando, o se está guardando. */
+export function isCaptureAtRisk(): boolean {
+  const { trackIndex, saving } = useTrackCapture.getState();
+  return trackIndex !== null || saving > 0;
+}
+
+/** Para la captura y espera a que esté en el proyecto. Si ya estaba parada, espera a la que se guarda. */
 export async function stopTrackCapture(): Promise<void> {
+  if (useTrackCapture.getState().trackIndex === null) {
+    await Promise.all(finishing);
+    return;
+  }
+  const work = finishTrackCapture().finally(() => {
+    finishing.delete(work);
+    useTrackCapture.setState((s) => ({ saving: s.saving - 1 }));
+  });
+  finishing.add(work);
+  await work;
+}
+
+async function finishTrackCapture(): Promise<void> {
   const { trackIndex } = useTrackCapture.getState();
-  if (trackIndex === null) return;
+  if (trackIndex === null) throw new Error('no hay captura que parar');
   const context = activeCapture ?? captureContext(trackIndex);
   activeCapture = null;
   unsubscribeCapture?.();
@@ -161,7 +186,7 @@ export async function stopTrackCapture(): Promise<void> {
   const ownsStatus = () => context.request === captureRequest;
   const { sampleRate: capturedRate, startBeat: capturedStart, trackName } = context;
   engine.setTrackCapture(trackIndex, false);
-  useTrackCapture.setState({ trackIndex: null, seconds: 0 });
+  useTrackCapture.setState((s) => ({ trackIndex: null, seconds: 0, saving: s.saving + 1 }));
 
   const left = concat(chunksL, total);
   const right = concat(chunksR, total);

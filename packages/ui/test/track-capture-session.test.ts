@@ -293,3 +293,58 @@ describe('BUG031: una captura solo se inserta en su sesión de origen', () => {
     expect(projectState(r)).toEqual(before);
   });
 });
+
+describe('INS-I4: cerrar con una captura en marcha pregunta', () => {
+  const withApp = (r: Rig, setDirty: (dirty: boolean) => Promise<void>) => {
+    (window as unknown as { orbit: Record<string, unknown> }).orbit = {
+      ...(window as unknown as { orbit: Record<string, unknown> }).orbit,
+      app: { setDirty },
+      autosave: { write: async () => undefined, clear: async () => undefined },
+    };
+    return r;
+  };
+
+  it('hay trabajo sin guardar mientras graba, mientras se escribe el WAV y hasta guardar', async () => {
+    const setDirty = vi.fn(async () => undefined);
+    const r = withApp(await rig('save'), setDirty);
+    const autosave = await import('../src/state/autosave');
+    autosave.initAutosave();
+    expect(autosave.isDirty()).toBe(false);
+    await start(r);
+    expect(autosave.isDirty()).toBe(true);
+    expect(setDirty).toHaveBeenLastCalledWith(true);
+    const stopped = r.capture.stopTrackCapture();
+    await r.entered;
+    expect(r.capture.useTrackCapture.getState()).toMatchObject({ trackIndex: null, saving: 1 });
+    expect(autosave.isDirty()).toBe(true);
+    // Quien vaya a guardar espera a esta, aunque ya esté parada.
+    const waited = vi.fn();
+    const second = r.capture.stopTrackCapture().then(waited);
+    await Promise.resolve();
+    expect(waited).not.toHaveBeenCalled();
+    r.release();
+    await Promise.all([stopped, second]);
+    expect(r.capture.useTrackCapture.getState().saving).toBe(0);
+    expect(Object.values(r.store.project.clips)).toHaveLength(1);
+    expect(autosave.isDirty()).toBe(true); // el clip nuevo aún no está en el .orbit
+    autosave.markClean();
+    expect(autosave.isDirty()).toBe(false);
+    expect(setDirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it('una toma demasiado corta no deja el proyecto pendiente para siempre', async () => {
+    const r = withApp(await rig('save'), vi.fn(async () => undefined));
+    const autosave = await import('../src/state/autosave');
+    autosave.initAutosave();
+    await r.capture.toggleTrackCapture(1);
+    expect(autosave.isDirty()).toBe(true);
+    await r.capture.stopTrackCapture();
+    expect(autosave.isDirty()).toBe(false);
+  });
+
+  it('«Guardar y salir» para la captura y la guarda dentro', () => {
+    const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    expect(read('state/autosave.ts')).toMatch(/saveWithCapture\(\): Promise<void> \{\n\s*await stopTrackCapture\(\);\n\s*await saveProject\(\);/);
+    expect(read('App.tsx')).toMatch(/dirty: isDirty,\n\s*save: saveWithCapture,/);
+  });
+});

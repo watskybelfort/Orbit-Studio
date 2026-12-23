@@ -34,7 +34,7 @@ describe('nada llama a window.confirm', () => {
   });
 
   it('las tres superficies que lo usaban pasan por el diálogo propio', () => {
-    expect(readSource('state/autosave.ts')).toContain('runDiscardFlow(what, { isDirty, ask: askConfirm, save: () => saveProject() })');
+    expect(readSource('state/autosave.ts')).toContain('runDiscardFlow(what, { isDirty, ask: askConfirm, save: saveWithCapture })');
     expect(readSource('editors/playlist/SectionLane.tsx')).toContain('askYesNo(');
     expect(readSource('settings/AiSection.tsx')).toMatch(
       /const ok = await askYesNo\(\{[\s\S]*?body: removeModelQuestion\(label\),[\s\S]*?\}\);\s*if \(!ok\) return;\s*void removeAiModel\(id\);/,

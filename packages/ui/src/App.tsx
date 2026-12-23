@@ -54,6 +54,7 @@ import {
   discardRecovery,
   initAutosave,
   isDirty,
+  saveWithCapture,
   settleRecoveryOffer,
   useAutosave,
   type RecoveryOffer,
@@ -360,7 +361,7 @@ function AppRuntime() {
     const offSaveAndClose = window.orbit?.app.onSaveAndClose(
       createSaveAndCloseRunner({
         dirty: isDirty,
-        save: () => saveProject(),
+        save: saveWithCapture,
         flushClean: () => window.orbit?.app.setDirty(false) ?? Promise.resolve(false),
         close: () => window.orbit?.window.close() ?? Promise.resolve(),
         cancel: () => window.orbit?.app.cancelSaveAndClose() ?? Promise.resolve(),
