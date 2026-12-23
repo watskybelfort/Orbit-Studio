@@ -2,8 +2,9 @@
 //
 //   node tools/qa/orbit-drive.mjs <pasos.json | -> [carpetaCapturas] [instancia|puertoCDP]
 //
-// La instancia es el número de tools/qa/orbit-qa.mjs (0..9); con un número de
-// cuatro cifras se conecta a ese puerto CDP. «-» lee los pasos de stdin.
+// La instancia es el número de tools/qa/orbit-qa.mjs (0..19); con un número de
+// cuatro cifras se conecta a ese puerto CDP, que es como se conduce la web
+// (tools/qa/web-qa.mjs). «-» lee los pasos de stdin.
 //
 // Pasos (un array; imprime una línea por paso y sale con 1 si alguno falla):
 //   {"tool":"add_effect","args":{...}}        una tool del puente de Claude
@@ -12,7 +13,9 @@
 //   {"click":"sel","text":"regex","nth":0,"button":"right","double":true}   ratón de verdad
 //   {"hover":"sel"} {"drag":"sel","dx":0,"dy":-40} {"key":"Escape","ctrl":true} {"type":"texto"}
 //   {"until":"expresión","ms":4000}            espera a que sea cierta (mejor que un wait fijo)
-//   {"wait":300} {"shot":"x.png"} {"shot":"x.png","sel":".iw.is-active","scale":1.5}
+//   {"wait":300} {"shot":"x.png"} {"shot":"x.png","sel":".iw.is-active","scale":1.5} {"shot":"x.png","full":true}
+//   {"cdp":"Emulation.setDeviceMetricsOverride","params":{...}}   tamaño, tema, sin movimiento, sin
+//                                              JavaScript… Lo emulado dura lo que esta conexión.
 // En window: __orbitStore (proyecto), __orbitUi (ventanas: getState().openWindow('mixer')), __orbitEngine.
 import { createRequire } from 'module';
 import { existsSync, readFileSync, utimesSync, writeFileSync, mkdirSync } from 'fs';
@@ -26,7 +29,7 @@ const steps = JSON.parse(src);
 const outDir = process.argv[3] ?? '.';
 const target = process.argv[4] ?? '0';
 const stateFile = join(tmpdir(), 'orbit-qa', `${target}.json`);
-const instance = /^\d$/.test(target) && existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : null;
+const instance = /^\d{1,2}$/.test(target) && existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : null;
 const port = instance?.cdp ?? Number(target);
 if (instance) utimesSync(stateFile, new Date(), new Date()); // «en uso»: orbit-qa cierra las olvidadas si falta memoria
 mkdirSync(outDir, { recursive: true });
@@ -111,11 +114,13 @@ for (const [i, s] of steps.entries()) {
       const end = performance.now() + (s.ms ?? 4000); let ok = false;
       while (!(ok = Boolean(await ev(s.until))) && performance.now() < end) await new Promise((r) => setTimeout(r, 40));
       if (!ok) throw new Error(`no se cumplió: ${s.until}`); out = 'cumplido';
-    } else if (s.wait) await new Promise((r) => setTimeout(r, s.wait));
+    } else if (s.cdp) out = JSON.stringify(await send(s.cdp, s.params));
+    else if (s.wait) await new Promise((r) => setTimeout(r, s.wait));
     else if (s.shot) {
       await send('Page.bringToFront').catch(() => {}); await settle();
       let clip; if (s.sel) { const r = await rectOf(s.sel, s.text, s.nth); const p = s.pad ?? 8; clip = { x: Math.max(0, r.x - p) * ZF, y: Math.max(0, r.y - p) * ZF, width: (r.w + 2 * p) * ZF, height: (r.h + 2 * p) * ZF, scale: s.scale ?? 1 }; }
-      const r = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) }); const f = join(outDir, s.shot); writeFileSync(f, Buffer.from(r.data, 'base64')); out = f;
+      if (s.full) { const { cssContentSize: c } = await send('Page.getLayoutMetrics'); clip = { x: 0, y: 0, width: c.width, height: c.height, scale: s.scale ?? 1 }; }
+      const r = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}), ...(s.full ? { captureBeyondViewport: true } : {}) }); const f = join(outDir, s.shot); writeFileSync(f, Buffer.from(r.data, 'base64')); out = f;
     }
   } catch (e) { failed++; out = 'FALLO ' + e.message.slice(0, 400); }
   console.log(`${i} ${Object.keys(s)[0]} ${Math.round(performance.now() - t0)}ms ${out}`.slice(0, s.max ?? 700));
