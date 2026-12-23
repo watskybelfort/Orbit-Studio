@@ -221,8 +221,6 @@ html[data-style='soft'] .send-label {
 }
 
 html[data-style='soft'] .send-del {
-  width: 18px;
-  height: 18px;
   border-radius: 4px;
   line-height: 1;
 }

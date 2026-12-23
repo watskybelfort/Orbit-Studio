@@ -5,6 +5,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import {
+  DEFAULT_SEND_LEVEL,
   EQ_MAX,
   EQ_MIN,
   SEND_PART_SHORT,
@@ -273,9 +274,9 @@ export function ChainPanel({
                 value={s.level}
                 min={0}
                 max={2}
-                defaultValue={0.7}
+                defaultValue={DEFAULT_SEND_LEVEL}
                 magnet={1}
-                size={18}
+                size={24}
                 name={tr('Nivel del envío', 'Send level')}
                 format={formatPercent}
                 onChange={(v) =>
