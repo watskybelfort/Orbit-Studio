@@ -33,7 +33,7 @@ export const useDetachedStore = create<DetachedState>((set) => ({
 }));
 
 /** Editores fuera ahora mismo, en el orden estable de WindowId. */
-function detachedIds(): WindowId[] {
+export function detachedIds(): WindowId[] {
   const { detached } = useDetachedStore.getState();
   return (Object.keys(detached) as WindowId[]).filter((id) => detached[id] === true);
 }
@@ -79,17 +79,6 @@ export function restoreDetached(settings: Record<string, unknown>): void {
     detached: { ...s.detached, ...Object.fromEntries(ids.map((id) => [id, true])) },
   }));
   void syncAlwaysOnTop(ids);
-}
-
-/**
- * Cambia el escritorio sin tocar lo que vive fuera. Un escritorio cierra todo lo
- * que no trae, y una ventana en el otro monitor no estorba a la de dentro.
- */
-export function sparingDetached(change: () => void): void {
-  const { windows } = useUiStore.getState();
-  const outside = detachedIds().filter((id) => windows[id].open);
-  change();
-  for (const id of outside) useUiStore.getState().openWindow(id);
 }
 
 /**

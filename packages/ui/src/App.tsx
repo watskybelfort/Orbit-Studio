@@ -55,7 +55,6 @@ import {
   type RecoveryOffer,
 } from './state/autosave';
 import { initPresence } from './collab/presence';
-import { sparingDetached } from './state/detached';
 import { flushWorkspaceMemory, initWorkspaceMemory, whenWindowSettled } from './state/workspace-memory';
 import { flushPendingPanelWidths, loadPanelWidths } from './state/panel-widths';
 import { flushPendingViewPrefs } from './state/editor-view-prefs';
@@ -105,12 +104,9 @@ import './theme/suave';
 /**
  * Pantalla de inicio con una sola ventana principal detrás (la Playlist): el
  * primer arranque enseñaba Playlist, Mixer y Separar stems uno encima de otro.
- * Las que viven fuera no están detrás de ella: siguen donde estaban.
  */
 function showStartScreen(): void {
-  sparingDetached(() => {
-    applyPresetUnfocused(START_WAITING_DESKTOP);
-  });
+  applyPresetUnfocused(START_WAITING_DESKTOP);
   openStartScreen();
 }
 

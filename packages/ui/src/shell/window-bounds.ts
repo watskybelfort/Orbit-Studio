@@ -44,6 +44,38 @@ export function fitWindowToWorkspace(
   };
 }
 
+/** Un layout por dentro: solo importa la caja y si está abierta. */
+type LayoutBox = WindowBox & { open: boolean };
+
+/**
+ * El arreglo sin esa ventana, con su hueco repartido entre las que lo tocan:
+ * quitar el Piano Roll de «Componer» deja al Channel Rack a todo el ancho, y no
+ * media ventana vacía. Crecen las de un lado solo si entre todas lo cubren
+ * exacto, que es cuando no se pisan con nadie; si ninguno encaja, el hueco se
+ * queda. La primera que se prueba es la de la izquierda: suele ser la principal.
+ */
+export function closeLayoutGap<T extends LayoutBox>(windows: Readonly<Record<string, T>>, id: string): Record<string, T> {
+  const { [id]: gone, ...rest } = windows as Record<string, T>;
+  if (!gone?.open) return rest;
+  const others = Object.entries(rest).filter(([, b]) => b.open && b.w > 0 && b.h > 0);
+  const right = gone.x + gone.w;
+  const bottom = gone.y + gone.h;
+  const sides: { touches: (b: T) => boolean; vertical: boolean; grow: (b: T) => T }[] = [
+    { touches: (b) => b.x + b.w === gone.x, vertical: true, grow: (b) => ({ ...b, w: b.w + gone.w }) },
+    { touches: (b) => b.x === right, vertical: true, grow: (b) => ({ ...b, x: gone.x, w: b.w + gone.w }) },
+    { touches: (b) => b.y + b.h === gone.y, vertical: false, grow: (b) => ({ ...b, h: b.h + gone.h }) },
+    { touches: (b) => b.y === bottom, vertical: false, grow: (b) => ({ ...b, y: gone.y, h: b.h + gone.h }) },
+  ];
+  for (const { touches, vertical, grow } of sides) {
+    const near = others.filter(([, b]) => touches(b)
+      && (vertical ? b.y >= gone.y && b.y + b.h <= bottom : b.x >= gone.x && b.x + b.w <= right));
+    const covered = near.reduce((sum, [, b]) => sum + (vertical ? b.h : b.w), 0);
+    if (covered !== (vertical ? gone.h : gone.w)) continue;
+    return { ...rest, ...Object.fromEntries(near.map(([key, b]) => [key, grow(b)])) };
+  }
+  return rest;
+}
+
 /**
  * Lo que ocupa el arreglo de ventanas: el borde derecho e inferior más lejano
  * de las cajas guardadas de las ventanas internas abiertas.

@@ -14,6 +14,8 @@
  * 1. Un layout describe el escritorio ENTERO: lo que no menciona se cierra
  *    (conservando su geometría para la próxima vez que se abra). Así aplicar
  *    "Mezclar" da siempre el mismo escritorio, vengas de donde vengas.
+ *    La excepción es lo que vive en su propia ventana: el escritorio de dentro
+ *    no lo cierra ni lo mueve, y un predefinido no le guarda sitio.
  * 2. Además de las ventanas, el layout guarda dos claves "pseudo-ventana" para
  *    los paneles fijos del shell (navegador y panel de Claude), que no son
  *    ventanas pero sí forman parte de la disposición. El modelo solo transporta
@@ -22,7 +24,8 @@
 
 import { patternInUse, tr, type LayoutWindow, type Project } from '@orbit/core';
 import { store } from './app';
-import { PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
+import { closeLayoutGap, PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
+import { detachedIds } from './detached';
 import { windowName } from '../shell/window-catalog';
 import { dismissToastByKey, toast } from './toasts';
 import { useUiStore, type WindowId, type WindowState } from './ui';
@@ -131,9 +134,12 @@ export function applyLayoutWindows(windows: Record<string, LayoutWindow>, source
   const ui = useUiStore.getState();
   const next: Record<WindowId, WindowState> = { ...ui.windows };
   const area = workspaceArea(panelsOf(windows));
+  const outside = new Set(detachedIds());
   let z = 0;
 
   for (const id of Object.keys(next) as WindowId[]) {
+    // La del otro monitor no estorba a las de dentro: se queda como esté.
+    if (outside.has(id)) continue;
     const box = windows[id];
     if (!box) {
       next[id] = { ...next[id], open: false };
@@ -155,6 +161,9 @@ export function applyLayoutWindows(windows: Record<string, LayoutWindow>, source
       z: fitted.open ? ++z : next[id].z,
     };
   }
+
+  // Encima de las de dentro, para cuando vuelva a entrar.
+  for (const id of outside) if (next[id].open) next[id] = { ...next[id], z: ++z };
 
   const browser = windows[BROWSER_KEY];
   const claude = windows[CLAUDE_KEY];
@@ -291,7 +300,9 @@ function writeReflow(target: Record<string, LayoutWindow>, area: LayoutArea, bui
   const next: Record<WindowId, WindowState> = { ...ui.windows };
   let topZ = ui.topZ;
   let changed = false;
+  const outside = new Set(detachedIds());
   for (const id of Object.keys(next) as WindowId[]) {
+    if (outside.has(id)) continue;
     const current = next[id];
     const box = target[id];
     if (!box) {
@@ -653,7 +664,7 @@ export function applyStartupLayout(): void {
   const { windows, notice } = buildStartupLayout(workspaceArea());
   // Se reconstruye con la misma regla si luego el escritorio crece (maximizar):
   // en estrecho apila, en ancho pone Rack y Playlist lado a lado.
-  applyLayoutWindows(windows, { kind: 'build', build: (area) => buildStartupLayout(area).windows });
+  applyLayoutWindows(withoutOutside(windows), { kind: 'build', build: (area) => withoutOutside(buildStartupLayout(area).windows) });
   if (notice) showLayoutNotice(notice);
 }
 
@@ -716,10 +727,15 @@ export function applyPreset(id: string): boolean {
   if (!preset) return false;
   const windows = buildPresetForWorkspace(preset);
   // Al cambiar el escritorio de tamaño se reconstruye el MISMO predefinido.
-  applyLayoutWindows(windows, { kind: 'build', build: (area) => preset.build(area) });
+  applyLayoutWindows(withoutOutside(windows), { kind: 'build', build: (area) => withoutOutside(preset.build(area)) });
   const notice = presetNotice(id, windows);
   if (notice) showLayoutNotice(notice);
   return true;
+}
+
+/** El escritorio sin las ventanas que viven fuera: su sitio se lo quedan las de al lado. */
+function withoutOutside(windows: Record<string, LayoutWindow>): Record<string, LayoutWindow> {
+  return detachedIds().reduce(closeLayoutGap, windows);
 }
 
 /**
