@@ -1,7 +1,7 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v3.24.0-5aa9e6)
-![tests](https://img.shields.io/badge/tests-6645%20passing-7ce65a)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v4.0.0-5aa9e6)
+![tests](https://img.shields.io/badge/tests-8700%2B-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
 ![plataforma](https://img.shields.io/badge/Windows-x64-b45ae6)
@@ -107,6 +107,18 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v4.0.0 — "cara nueva".** Orbit estrena letra (Inter), icono, menús de cristal y
+ventanas opacas, y se abre con el logo delante. Todos los menús funcionan igual:
+nacen de donde pulsas, van con el teclado, dejan pulsar, arrastrar y soltar, y Esc
+cierra solo lo de arriba. Perillas y faders no saltan al agarrarlos, enseñan su
+valor y se les puede escribir el número. En el sonido, poner, quitar o apagar un
+efecto no hace clic, una reverb o un delay nuevos no tapan el original y Stop
+calla todo en 5 ms. El Piano Roll abre donde están las notas y gana legato, flam,
+strum y trocear; a un canal se le cambia el sonido sin perder una nota. Quitar un
+efecto no manda su automatización al de al lado. Y si una ventana falla, el beat
+sigue sonando y puedes volver a abrirla. Lo que se quedó para la siguiente ronda,
+en [`docs/V4.md`](docs/V4.md) §8.
 
 **v3.24.0 — "voz fácil".** Enciende «Escucharme» o dale a grabar y tu voz pasa
 sola por un **Autotune en el tono del tema**; la toma queda afinada y la voz cruda
