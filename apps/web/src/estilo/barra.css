@@ -192,6 +192,9 @@
   .transporte span, .transporte input { display: none; }
 }
 
+/* En el teléfono más estrecho no caben el nombre y los dos botones: se queda el emblema. */
+@media (max-width: 359px) { :root[data-otro-idioma] .marca svg:last-child { display: none; } }
+
 /* Si se pide menos transparencia, el menú es opaco. Es lo único que la tiene. */
 @media (prefers-reduced-transparency: reduce) { .menu { background: var(--window); backdrop-filter: none; } }
 

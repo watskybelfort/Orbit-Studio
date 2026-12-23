@@ -55,6 +55,6 @@
   .pista { top: calc(100% + 2px); }
   .beat h1 { font-size: clamp(40px, 12vw, 52px); }
   .beat-texto > p { margin-top: 12px; font-size: 17px; line-height: 25px; }
-  .botones { margin-top: 20px; }
+  .botones { flex-wrap: wrap; margin-top: 20px; }
   .boton { flex: 1 1 auto; padding: 0 16px; }
 }
