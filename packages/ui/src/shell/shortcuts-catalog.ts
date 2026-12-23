@@ -117,6 +117,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Alt+A', what: tr('Arpegiador (Esc lo cancela)', 'Arpeggiator (Esc cancels it)') },
       { keys: 'Alt+G', what: tr('Generador de riffs', 'Riff machine') },
       { keys: 'Alt+V', what: tr('Enseñar u ocultar las notas de los otros canales', 'Show or hide the other channels’ notes') },
+      { keys: tr('Alt+rueda', 'Alt+wheel'), what: tr('Sobre una nota, su fuerza; si es una de las elegidas, la de todas', 'Over a note, its velocity; if it’s one of the selected ones, all of theirs') },
       { keys: tr('Ctrl+rueda', 'Ctrl+wheel'), what: tr('Zoom horizontal', 'Horizontal zoom') },
     ],
   },

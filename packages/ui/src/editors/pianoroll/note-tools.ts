@@ -30,6 +30,14 @@ export function affectedNoteIds(
   return notes.map((n) => n.id);
 }
 
+/**
+ * A qué notas afecta un gesto sobre una: a las elegidas si es de ellas y, si no,
+ * solo a esa.
+ */
+export function grabbedNotes(notes: readonly Note[], selection: ReadonlySet<string>, hit: Note): Note[] {
+  return selection.has(hit.id) ? notes.filter((n) => selection.has(n.id)) : [hit];
+}
+
 /** Los parches de "Cuantizar": cada inicio afectado, redondeado a la rejilla. */
 export function quantizePatches(
   notes: readonly Note[],

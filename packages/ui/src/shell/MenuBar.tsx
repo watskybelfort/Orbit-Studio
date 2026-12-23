@@ -337,9 +337,10 @@ export function MenuBar() {
    * cualquier app de Windows.
    *
    * "A secas" es la parte importante: se mira en el keyUP y solo si entremedias
-   * no se ha pulsado nada más. Sin eso, Alt+A (arpegiador), Alt+C (acorde) o
-   * Alt+arrastre (sin snap en la playlist) abrirían el menú de propina. En
-   * captura, porque un menú abierto se queda sus teclas.
+   * no se ha pulsado nada más ni se ha movido la rueda. Sin eso, Alt+A
+   * (arpegiador), Alt+arrastre (sin snap en la playlist) o Alt+rueda (la fuerza
+   * de una nota) abrirían el menú de propina. En captura, porque un menú abierto
+   * se queda sus teclas.
    */
   useEffect(() => {
     let bare = false;
@@ -360,6 +361,7 @@ export function MenuBar() {
     window.addEventListener('keydown', onDown, true);
     window.addEventListener('keyup', onUp, true);
     window.addEventListener('pointerdown', cancel, true);
+    window.addEventListener('wheel', cancel, { capture: true, passive: true });
     // Alt+Tab: el keydown de Alt llega aquí y el Tab se lo queda el sistema.
     // Sin esto, al volver con Alt+Tab el keyup de Alt encontraba `bare` aún en
     // true y abría el menú Archivo (H9 de la auditoría).
@@ -368,6 +370,7 @@ export function MenuBar() {
       window.removeEventListener('keydown', onDown, true);
       window.removeEventListener('keyup', onUp, true);
       window.removeEventListener('pointerdown', cancel, true);
+      window.removeEventListener('wheel', cancel, true);
       window.removeEventListener('blur', cancel);
     };
   }, []);

@@ -62,6 +62,14 @@ export function wheelIntent(e: WheelLike): WheelIntent {
   return { kind: 'pan', dxPx: dx, dyPx: dy };
 }
 
+/** Un clic de rueda de 100 px sube la fuerza de una nota 5 puntos de 100. */
+const VELOCITY_PER_PX = 0.05 / 100;
+
+/** Alt+rueda sobre una nota: cuánto sube (hacia arriba) o baja su fuerza. */
+export function wheelVelocity(e: Pick<WheelLike, 'deltaY' | 'deltaMode'>): number {
+  return -toPx(e.deltaY, e.deltaMode) * VELOCITY_PER_PX;
+}
+
 /**
  * Zoom anclado al puntero: el beat que está bajo `px` sigue ahí después.
  * `zoom` en píxeles por beat, `scrollX` en beats.

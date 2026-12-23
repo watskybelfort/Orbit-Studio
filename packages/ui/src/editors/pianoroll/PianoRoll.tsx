@@ -15,6 +15,7 @@ import {
   chop,
   chordify,
   flam,
+  formatPercent,
   glue,
   humanize,
   inScale,
@@ -24,6 +25,7 @@ import {
   newId,
   patternInUse,
   rotate,
+  shiftVelocity,
   strum,
   type Command,
   type Note,
@@ -47,6 +49,7 @@ import { previewNote, useActiveKeys } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { useEditorKeys } from '../../hooks/editor-keys';
+import { bubble, type BubbleOwner } from '../../kit/bubble';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
 import { ArpDialog } from './ArpDialog';
@@ -58,6 +61,7 @@ import { cancelToolSession, openToolSession, previewToolSession, type ToolSessio
 import {
   affectedNoteIds,
   channelNotesSnapshot,
+  grabbedNotes,
   nudgeStartPatches,
   quantizePatches,
   resizeDurations,
@@ -77,7 +81,7 @@ import { channelFamily } from '../rack/filters';
 import { localizedDefaultName } from '../../i18n/default-names';
 import { backingSize, fitCanvas, identityOf, isBackingStale, TokenCache } from '../canvas/canvas-paint';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
-import { wheelIntent, zoomAnchored } from '../canvas/wheel';
+import { wheelIntent, wheelVelocity, zoomAnchored } from '../canvas/wheel';
 import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { pianoRollFrameWork, pianoRollPlayheadBeat, pianoRollPlayheadVisible } from './playhead';
 import './pianoroll.css';
@@ -1027,7 +1031,7 @@ export function PianoRoll() {
         }
         const hit = noteAt(x, y);
         if (hit) {
-          const ids = selection.has(hit.note.id) && selection.size > 1 ? [...selection] : [hit.note.id];
+          const ids = grabbedNotes(notes, selection, hit.note).map((n) => n.id);
           store.dispatch(
             { type: 'removeNotes', patternId: activePatternId, channelId, noteIds: ids },
             { label: tr(`Borrar ${ids.length} nota(s)`, `Delete ${ids.length} note(s)`) },
@@ -1369,9 +1373,57 @@ export function PianoRoll() {
     commitGesture();
   }, [activePatternId, channelId, channelIndex, notes, xToBeat, yToKey, keyToY, rowH, draw, commitGesture]);
 
+  /** Dice la fuerza junto a la nota mientras la cambia la rueda. */
+  const velocityBubble = useRef<BubbleOwner | null>(null);
+  useEffect(
+    () => () => {
+      if (velocityBubble.current) bubble.drop(velocityBubble.current);
+    },
+    [],
+  );
+
+  /** Alt+rueda sobre una nota: su fuerza; si es de las elegidas, la de todas. */
+  const nudgeVelocity = useCallback(
+    (hit: Note, by: number) => {
+      if (!activePatternId || !channelId) return;
+      const before = grabbedNotes(notes, selection, hit);
+      const after = shiftVelocity(before, by);
+      editNotes(
+        { patternId: activePatternId, channelId },
+        before,
+        after,
+        tr('Fuerza de las notas', 'Note velocity'),
+        `velocity:${activePatternId}:${channelId}:${before.map((n) => n.id).join()}`,
+      );
+      const velocity = formatPercent(after.find((n) => n.id === hit.id)!.velocity);
+      const owner: BubbleOwner = {
+        box: () => {
+          const { left, top } = canvasRef.current!.getBoundingClientRect();
+          const x = left + Math.max(0, beatToX(hit.start));
+          const y = top + keyToY(hit.key);
+          return { left: x, right: x + Math.max(3, hit.duration * zoomX), top: y, bottom: y + rowH };
+        },
+        anchor: () => canvasRef.current,
+        content: () => ({ name: before.length > 1 ? tr(`${before.length} notas`, `${before.length} notes`) : undefined, text: velocity }),
+        full: () => ({ name: '', text: velocity }),
+        readOnly: true,
+        commit: () => false,
+        focus: () => {},
+      };
+      velocityBubble.current = owner;
+      bubble.nudge(owner);
+    },
+    [activePatternId, channelId, notes, selection, beatToX, keyToY, zoomX, rowH],
+  );
+
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const hit = e.altKey && !e.ctrlKey ? noteAt(e.clientX - rect.left, e.clientY - rect.top) : null;
+      if (hit) {
+        nudgeVelocity(hit.note, wheelVelocity(e));
+        return;
+      }
       // Zoom anclado al puntero y desplazamientos por la magnitud del evento,
       // `deltaX` del trackpad incluido (`canvas/wheel.ts`, 03-H8).
       const intent = wheelIntent(e);
@@ -1390,7 +1442,7 @@ export function PianoRoll() {
         scrollY: Math.min(max, Math.max(0, v.scrollY + intent.dyPx)),
       });
     },
-    [moveView],
+    [moveView, noteAt, nudgeVelocity],
   );
 
   // ── Selección: borrar, duplicar, seleccionar todo y portapapeles ──────────

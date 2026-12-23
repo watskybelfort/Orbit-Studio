@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { wheelIntent, zoomAnchored, type WheelLike } from '../src/editors/canvas/wheel';
+import { wheelIntent, wheelVelocity, zoomAnchored, type WheelLike } from '../src/editors/canvas/wheel';
 import { readSource } from './read-source';
 
 const ev = (over: Partial<WheelLike>): WheelLike => ({
@@ -70,6 +70,20 @@ describe('zoomAnchored', () => {
     const a = zoomAnchored(24, 0, 100, 1.15, 6, 120);
     const b = zoomAnchored(a.zoom, a.scrollX, 100, 1.15, 6, 120);
     expect(b.zoom).toBeCloseTo(24 * 1.15 * 1.15, 9);
+  });
+});
+
+describe('Alt+rueda: la fuerza de una nota', () => {
+  it('un clic hacia arriba sube 5 puntos y hacia abajo los baja, en píxeles o en líneas', () => {
+    expect(wheelVelocity({ deltaY: -100, deltaMode: 0 })).toBeCloseTo(0.05, 12);
+    expect(wheelVelocity({ deltaY: 100, deltaMode: 0 })).toBeCloseTo(-0.05, 12);
+    expect(wheelVelocity({ deltaY: -3, deltaMode: 1 })).toBeCloseTo(0.024, 12);
+  });
+
+  it('un trackpad, que manda muchos pequeños, suma lo mismo', () => {
+    let sum = 0;
+    for (let i = 0; i < 25; i++) sum += wheelVelocity({ deltaY: -4, deltaMode: 0 });
+    expect(sum).toBeCloseTo(0.05, 12);
   });
 });
 

@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import type { Note } from '@orbit/core';
 import {
   affectedNoteIds,
+  grabbedNotes,
   nudgeStartPatches,
   quantizePatches,
   resizeDurations,
@@ -144,6 +145,21 @@ describe('flechas sobre la selección (03-H11)', () => {
   it('sin selección no hay parches', () => {
     expect(nudgeStartPatches(notes, new Set(), 1)).toEqual([]);
     expect(shiftKeyPatches(notes, new Set(), 1, 119)).toEqual([]);
+  });
+});
+
+describe('a qué notas afecta un gesto sobre una', () => {
+  const notes = [nota('a'), nota('b'), nota('c')];
+  const ids = (selection: string[], hit: string) => grabbedNotes(notes, new Set(selection), notes.find((n) => n.id === hit)!).map((n) => n.id);
+
+  it('si es de las elegidas, a todas; si no, solo a ella', () => {
+    expect(ids(['a', 'c'], 'c')).toEqual(['a', 'c']);
+    expect(ids(['a', 'c'], 'b')).toEqual(['b']);
+    expect(ids([], 'b')).toEqual(['b']);
+  });
+
+  it('una elegida que ya no existe no cuenta', () => {
+    expect(ids(['a', 'borrada'], 'a')).toEqual(['a']);
   });
 });
 
