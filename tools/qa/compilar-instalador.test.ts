@@ -42,6 +42,7 @@ describe('el guion de NSIS no puede borrar de más', () => {
   });
 
   it('valida la carpeta al empezar y otra vez justo antes de quitar', () => {
+    // eslint-disable-next-line no-template-curly-in-string -- es sintaxis de NSIS
     expect(quitar.trim().split('\n').slice(0, 4).map((l) => l.trim())).toEqual(['Call un.orbitValidar', '${If} $0 != "si"', 'Abort', '${EndIf}']);
     expect(/!macro customUnInit\n([\s\S]*?)!macroend/.exec(nsh)?.[1]).toContain('Call un.orbitValidar');
   });
