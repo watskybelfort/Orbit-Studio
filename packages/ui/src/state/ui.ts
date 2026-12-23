@@ -68,7 +68,7 @@ export interface UiState {
   novaChannelId: string | null;
   /** Canal de Orbit Prisma que edita su panel. */
   prismaChannelId: string | null;
-  /** Canal abierto en el editor de sonido (doble clic en el rack). */
+  /** Canal abierto en el editor de sonido. Al abrirlo toma el canal en uso (`opening`). */
   channelEditorId: string | null;
   selectedMixerTrack: number;
   browserOpen: boolean;
@@ -165,6 +165,22 @@ function raiseWindows(
   return { windows: next, topZ: top };
 }
 
+/**
+ * Lo que cambia al abrir una ventana: pasa al frente y, si es el Editor de canal,
+ * toma el canal en uso (MEN-26). Una vez abierto se queda en el suyo: elegir otro
+ * para ver sus notas no le cambia el sonido que se está editando.
+ */
+function opening(s: UiState, id: WindowId): Partial<UiState> {
+  const raised = raiseWindows(s.windows, id) ?? { windows: s.windows, topZ: s.topZ };
+  return {
+    windows: { ...raised.windows, [id]: { ...raised.windows[id], open: true } },
+    topZ: raised.topZ,
+    ...(id === 'channelEditor' && !s.windows[id].open
+      ? { channelEditorId: s.pianoRollChannelId ?? s.channelEditorId }
+      : null),
+  };
+}
+
 export const useUiStore = create<UiState>((set) => ({
   windows: defaultWindows,
   topZ: Z_BASE,
@@ -197,27 +213,13 @@ export const useUiStore = create<UiState>((set) => ({
   aboutOpen: false,
   shortcutsOpen: false,
 
-  openWindow: (id) =>
-    set((s) => {
-      const raised = raiseWindows(s.windows, id) ?? { windows: s.windows, topZ: s.topZ };
-      return {
-        windows: { ...raised.windows, [id]: { ...raised.windows[id], open: true } },
-        topZ: raised.topZ,
-      };
-    }),
+  openWindow: (id) => set((s) => opening(s, id)),
   closeWindow: (id) =>
     set((s) => ({ windows: { ...s.windows, [id]: { ...s.windows[id], open: false } } })),
   toggleWindow: (id) =>
-    set((s) => {
-      if (s.windows[id].open) {
-        return { windows: { ...s.windows, [id]: { ...s.windows[id], open: false } } };
-      }
-      const raised = raiseWindows(s.windows, id) ?? { windows: s.windows, topZ: s.topZ };
-      return {
-        windows: { ...raised.windows, [id]: { ...raised.windows[id], open: true } },
-        topZ: raised.topZ,
-      };
-    }),
+    set((s) =>
+      s.windows[id].open ? { windows: { ...s.windows, [id]: { ...s.windows[id], open: false } } } : opening(s, id),
+    ),
   focusWindow: (id) => set((s) => raiseWindows(s.windows, id) ?? s),
   // Mover y redimensionar solo los hace el gesto del usuario: desde ahí su
   // caja manda y la ventana ya no se recoloca sola al abrirse (C-02).

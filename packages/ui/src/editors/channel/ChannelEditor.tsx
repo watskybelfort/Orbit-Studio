@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { INSTRUMENT_LABELS, tr, type Channel } from '@orbit/core';
+import { channelInUse, INSTRUMENT_LABELS, tr, type Channel } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
@@ -52,7 +52,9 @@ function previewKey(channel: Channel): number {
 
 export function ChannelEditor() {
   const project = useProject();
-  const channelId = useUiStore((s) => s.channelEditorId);
+  const edited = useUiStore((s) => s.channelEditorId);
+  const selected = useUiStore((s) => s.pianoRollChannelId);
+  const channelId = channelInUse(project, edited, selected);
   const [tab, setTab] = useState<TabId>('sound');
   const [renaming, setRenaming] = useState(false);
   const cancelRename = useRef(false);
@@ -69,8 +71,8 @@ export function ChannelEditor() {
     return (
       <div className="panel-placeholder">
         {tr(
-          'Doble clic en un canal del Channel Rack para abrir aquí todo lo que se le puede hacer a ese sonido.',
-          'Double-click a channel in the Channel Rack to open everything you can do to that sound here.',
+          'Añade un canal en el Channel Rack y aquí tendrás todo lo que se le puede hacer a su sonido.',
+          'Add a channel in the Channel Rack and everything you can do to its sound will be here.',
         )}
       </div>
     );
