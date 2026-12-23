@@ -80,6 +80,28 @@ describe.each([[1, 2], [2, 1]] as const)('a la vez (%i/%i)', (ca, cb) => {
     }
   });
 
+  it('uno se lo lleva y lo trae de vuelta mientras el otro lo gira: el giro le llega', () => {
+    const r = room(ca, cb);
+    r.a.store.dispatch(move(1, 0, 'eq', TRACK, OTHER));
+    r.a.store.dispatch(move(0, 1, 'eq', OTHER, TRACK));
+    r.b.store.dispatch(turn(1, 7));
+    r.settle();
+    r.equal();
+    expect([ids(r.a.store.project).slice(0, 2), gain(r.a.store.project)]).toEqual([['fx', 'eq'], 7]);
+  });
+
+  it('los dos recuperan el que se quitó y uno lo gira: hay uno solo, y con el giro', () => {
+    const r = room(ca, cb);
+    r.a.store.dispatch(put(1, null));
+    r.settle();
+    r.a.store.dispatch(put(1, 'eq'));
+    r.b.store.dispatch(put(1, 'eq'));
+    r.b.store.dispatch(turn(1, 7));
+    r.settle();
+    r.equal();
+    expect([ids(r.a.store.project).filter(Boolean), gain(r.a.store.project)]).toEqual([['fx', 'eq'], 7]);
+  });
+
   it('los dos mueven, o ponen un efecto en el mismo hueco: están todos y ninguno dos veces', () => {
     const r = room(ca, cb);
     r.a.store.dispatch(move(0, 1, 'fx'));

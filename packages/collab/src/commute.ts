@@ -14,18 +14,21 @@ export class LateCommands {
   /** Lo escrito por lo que va DETRÁS en el log y aquí ya está aplicado. */
   private readonly later = new WriteIndex();
   /** Con lo que contaban para valer lo que valieron: si uno que llega tarde lo cambia, ya no se sabe. */
-  private readonly needed = new Set<string>();
+  private readonly needed = new WriteIndex();
   /** Lo que han quitado los que han ido llegando tarde: volver a ponerlo lo crearía. */
   private readonly dropped = new WriteIndex();
 
   constructor(private readonly project: Project) {}
 
-  /** Apunta uno de los de detrás. false = no se sabe qué escribe: hay que re-derivar. */
-  addLater(cmd: Command): boolean {
+  /**
+   * Apunta uno de los de detrás, con lo que echó en falta al aplicarse
+   * (`missedPlaces`). false = no se sabe qué escribe: hay que re-derivar.
+   */
+  addLater(cmd: Command, missed: readonly string[] = []): boolean {
     const writes = commandWrites(this.project, cmd);
     if (writes === null) return false;
     this.later.add(writes);
-    for (const { needs } of writes) if (needs !== undefined) this.needed.add(needs);
+    this.needed.addPlaces([...missed, ...writes.flatMap(({ needs }) => needs ?? [])]);
     return true;
   }
 
@@ -47,7 +50,7 @@ export class LateCommands {
         if (after === null || after === 'drop' || after === 'set') continue;
         return null;
       }
-      if (!movable || this.needed.has(path) || this.dropped.look(path) !== null) return null;
+      if (!movable || this.needed.look(path) !== null || this.dropped.look(path) !== null) return null;
       if (needs !== undefined && this.later.look(needs) !== null) orderMatters = true;
       if (after === null) continue;
       // Lo que se quita se va con lo que le hayan cambiado por dentro.

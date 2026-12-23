@@ -302,6 +302,46 @@ describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () 
     }
   });
 
+  it('y si lo de detrás dejó de valer por lo que llega tarde, tampoco se da por tapado', () => {
+    for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
+      const r = room(ca, cb);
+      const nota = (patch: { start?: number; end?: number }): Command => ({ type: 'patchTunedNote', clipId: 'clip', noteId: 'nota', patch });
+      r.a.store.dispatch(nota({ end: 1.9 }));
+      r.a.store.dispatch(nota({ start: 1.5 }));
+      r.settle();
+      // A la lleva al principio y B la mueve un poco: el inicio de B no cabe donde la dejó A.
+      for (const patch of [{ start: 0 }, { end: 1 }]) r.a.store.dispatch(nota(patch));
+      for (const patch of [{ start: 1.6 }, { end: 1.7 }]) r.b.store.dispatch(nota(patch));
+      r.settle();
+      r.equal();
+    }
+  });
+
+  it('lo que dos crean a la vez queda igual en los dos, y en el mismo orden', () => {
+    const param = (key: string, value: number): Command => ({ type: 'setChannelParam', channelId: 'c1', key, value });
+    const send = (target: number, level: number | null): Command => ({ type: 'setSend', trackIndex: 2, target, level });
+    const pan = (value: number): Command => ({ type: 'patchSend', trackIndex: 2, target: 4, patch: { pan: value } });
+    const CASES: Record<string, { before?: Command[]; a: Command[]; b: Command[] }> = {
+      'dos ajustes nuevos': { a: [param('uno', 0.3)], b: [param('dos', 0.5), param('uno', 0.7)] },
+      'dos envíos nuevos': { a: [send(7, 0.3)], b: [send(6, 0.5), send(7, 0.7)] },
+      'uno mueve un envío que el otro quita y vuelve a poner': { a: [pan(0.3), send(4, 0.9)], b: [send(4, null), send(4, 0.5)] },
+      'un lote que iba a un envío que no estaba': {
+        before: [send(4, null)],
+        a: [send(4, 0.3)],
+        b: [{ type: 'batch', commands: [pan(0.1), param('cutoff', 300)] }, send(4, 0.2)],
+      },
+    };
+    for (const [name, { before = [], a, b }] of Object.entries(CASES)) for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
+      const r = room(ca, cb);
+      for (const cmd of before) r.a.store.dispatch(cmd);
+      r.settle();
+      for (const cmd of a) r.a.store.dispatch(cmd);
+      for (const cmd of b) r.b.store.dispatch(cmd);
+      r.settle();
+      expect(serializeProject(r.b.store.project), `${name}, ${ca} y ${cb}`).toBe(serializeProject(r.a.store.project));
+    }
+  });
+
   it('quitar un ajuste y volver a ponerlo lo deja en el mismo sitio en los dos', () => {
     for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
       const r = room(ca, cb);

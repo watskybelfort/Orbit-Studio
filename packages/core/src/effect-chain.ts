@@ -4,7 +4,7 @@
 
 import type { Command } from './commands';
 import { firstFreeSlot } from './model/printed-take';
-import { chainOf, staleSlotRefs, type ChainRef, type SlotPlace } from './model/slot-ref';
+import { chainOf, findSlot, staleSlotRefs, type ChainRef, type SlotPlace } from './model/slot-ref';
 import {
   CHANNEL_SLOTS, INPUT_SLOTS, MIXER_SLOTS, type EffectSlot, type Id, type ParamRef, type Project,
 } from './model/types';
@@ -123,7 +123,8 @@ export function withSlotIds(cmd: Command, project: Project): Command {
 
 // ── Lo que hace el bus con una cadena ────────────────────────────────────────
 
-const SIZES = { insert: MIXER_SLOTS, input: INPUT_SLOTS, channel: CHANNEL_SLOTS } as const;
+/** Cuántos huecos tiene cada cadena. */
+export const CHAIN_SIZES = { insert: MIXER_SLOTS, input: INPUT_SLOTS, channel: CHANNEL_SLOTS } as const;
 
 /** La misma cadena, la misma clave. */
 const chainKey = (at: ChainRef): string => `${at.chain} ${at.chain === 'channel' ? at.channelId : at.trackIndex}`;
@@ -152,8 +153,8 @@ function chainField(project: Project, at: ChainRef): {
 /** Los huecos de una cadena, a longitud fija: se crean cuando alguien va a poner algo, no antes. */
 function openChain(project: Project, at: ChainRef): (EffectSlot | null)[] {
   const { slots, write } = chainField(project, at);
-  if (slots && (at.chain === 'insert' || slots.length === SIZES[at.chain])) return slots;
-  const full = Array.from({ length: SIZES[at.chain] }, (_, i) => slots?.[i] ?? null);
+  if (slots && (at.chain === 'insert' || slots.length === CHAIN_SIZES[at.chain])) return slots;
+  const full = Array.from({ length: CHAIN_SIZES[at.chain] }, (_, i) => slots?.[i] ?? null);
   write(full);
   return full;
 }
@@ -165,9 +166,9 @@ function dropEmptyChain(project: Project, at: ChainRef): void {
 }
 
 function checkSlotIndex(at: ChainRef, index: number): void {
-  if (Number.isInteger(index) && index >= 0 && index < SIZES[at.chain]) return;
+  if (Number.isInteger(index) && index >= 0 && index < CHAIN_SIZES[at.chain]) return;
   const what = { insert: 'mixer', input: 'entrada', channel: 'canal' }[at.chain];
-  throw new Error(`Slot de ${what} fuera de rango: ${index} (0..${SIZES[at.chain] - 1})`);
+  throw new Error(`Slot de ${what} fuera de rango: ${index} (0..${CHAIN_SIZES[at.chain] - 1})`);
 }
 
 /**
@@ -180,19 +181,30 @@ export function setSlot(project: Project, cmd: SetSlotCommand): Command {
   const at = chainOfCommand(cmd);
   const { slots } = chainField(project, at);
   checkSlotIndex(at, cmd.slotIndex);
-  const slotIndex = setSlotIndex(slots ?? [], cmd, SIZES[at.chain]);
+  const slot = aliveElsewhere(project, cmd) ? null : cmd.slot;
+  const slotIndex = setSlotIndex(slots ?? [], { ...cmd, slot }, CHAIN_SIZES[at.chain]);
   if (slotIndex < 0) return nothing();
   const old = slots?.[slotIndex] ?? null;
   const drop = ('dropFx' in cmd && cmd.dropFx) || ('dropInputs' in cmd && cmd.dropInputs);
-  if (!drop) openChain(project, at)[slotIndex] = cmd.slot;
+  if (!drop) openChain(project, at)[slotIndex] = slot;
   else if (slots) {
     slots[slotIndex] = null;
     dropEmptyChain(project, at);
   }
-  const inverse = { type: cmd.type, slotIndex, slot: old, slotId: (!drop && cmd.slot?.id) || null };
+  const inverse = { type: cmd.type, slotIndex, slot: old, slotId: (!drop && slot?.id) || null };
   if ('channelId' in cmd) return { ...inverse, channelId: cmd.channelId, ...(slots ? null : { dropFx: true }) } as Command;
   const { trackIndex } = cmd;
   return { ...inverse, trackIndex, ...(slots ? null : { dropInputs: true }) } as Command;
+}
+
+/**
+ * ¿Vuelve un efecto que ya está en otro sitio? Quitarlo y deshacerlo mientras otro
+ * se lo llevaba a otra pista daría dos con el mismo id, y el motor tiene UNA unidad
+ * por id: los dos sonarían mal.
+ */
+function aliveElsewhere(project: Project, { slot, slotId }: SetSlotCommand): boolean {
+  if (!slot || slotId === undefined || slotId === slot.id) return false;
+  return findSlot(project, slot.id) !== null;
 }
 
 /** Mueve un efecto en su cadena, corriendo los de en medio, o a otra (ver el comando, en `commands.ts`). */
@@ -209,7 +221,7 @@ export function moveEffect(project: Project, cmd: MoveEffectCommand): Command {
     source.splice(to, 0, ...source.splice(from, 1));
     return { type, at, from: to, to: from, slotId };
   }
-  const to = freeSlot(target ?? [], cmd.to, SIZES[into.chain]);
+  const to = freeSlot(target ?? [], cmd.to, CHAIN_SIZES[into.chain]);
   if (to < 0) return nothing();
   openChain(project, into)[to] = source[from]!;
   source[from] = null;
@@ -217,11 +229,12 @@ export function moveEffect(project: Project, cmd: MoveEffectCommand): Command {
   return { type, at: into, from: to, into: at, to: from, slotId, ...(target ? null : { dropChain: true }) };
 }
 
+/** El hueco en el que acaba: el de quien lo ocupaba, o uno libre. −1 = no hay nada que hacer, o no cabe. */
 function setSlotIndex(slots: readonly (EffectSlot | null)[], cmd: SetSlotCommand, size: number): number {
   const { slotIndex, slotId, slot } = cmd;
-  if (slotId === undefined || (slots[slotIndex]?.id ?? null) === slotId) return slotIndex;
-  const moved = slotId === null ? -1 : indexOfSlot(slots, slotIndex, slotId);
-  if (moved >= 0) return moved;
+  if (slotId === undefined) return slotIndex;
+  const named = slotId === null ? -1 : indexOfSlot(slots, slotIndex, slotId);
+  if (named >= 0) return named;
   return slot === null ? -1 : freeSlot(slots, slotIndex, size);
 }
 

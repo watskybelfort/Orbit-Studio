@@ -65,6 +65,9 @@ const orderPath = (chain: ChainRef): string => `${chainPath(chain)}${SEP}${SEP}o
 
 const slotPath = (chain: ChainRef, id: string | number): string => `${chainPath(chain)}${SEP}${at(id)}`;
 
+/** En qué cadena está un efecto. En ninguna, o en una: ponerlo donde sea depende de que no esté en otra. */
+const wherePath = (id: string): string => at('effects', id);
+
 /** Lo que apunta una fila de la tabla. */
 class Writes {
   readonly out: FieldWrite[] = [];
@@ -103,7 +106,8 @@ class Writes {
     const chain = chainOfCommand(c);
     const slot = slotOfCommand(this.project, c)?.slot;
     if (!slot && c.slotId !== undefined) {
-      this.out.push({ path: slotPath(chain, c.slotId), kind: 'none', movable: true });
+      const path = slotPath(chain, c.slotId);
+      this.out.push({ path, kind: 'none', movable: true, needs: path });
       return;
     }
     const path = slotPath(chain, slot?.id ?? c.slotIndex);
@@ -112,7 +116,11 @@ class Writes {
     else this.param(path, slot, c, needs);
   }
 
-  /** Quién ocupa un hueco. El que se quita se va con lo que le giren; el que se pone tapa los giros anteriores. */
+  /**
+   * Quién ocupa un hueco. El que se quita se va con lo que le giren. El que se pone
+   * no tapa un giro anterior, aunque llegue entero: si ya estaba vivo en otro sitio
+   * no se pone.
+   */
   occupant(c: SetSlotCommand): void {
     const chain = chainOfCommand(c);
     // La primera vez crea la lista. Y sin id no se sabe a quién quita: puede ser a cualquiera.
@@ -120,7 +128,8 @@ class Writes {
     this.out.push({ path: orderPath(chain), kind: 'edit', movable });
     if (c.slotId === undefined) this.out.push({ path: chainPath(chain), kind: 'edit', movable });
     if (c.slotId && c.slotId !== c.slot?.id) this.out.push({ path: slotPath(chain, c.slotId), kind: 'drop', movable });
-    if (c.slot) this.out.push({ path: slotPath(chain, c.slot.id), kind: 'set', movable });
+    if (c.slot) this.out.push({ path: slotPath(chain, c.slot.id), kind: 'edit', movable });
+    for (const id of [c.slotId, c.slot?.id]) if (id) this.out.push({ path: wherePath(id), kind: 'edit', movable });
   }
 
   /**
@@ -134,6 +143,7 @@ class Writes {
       return;
     }
     const movable = chainOf(this.project, into).length > 0;
+    this.out.push({ path: wherePath(slotId), kind: 'edit', movable });
     for (const chain of [from, into]) {
       this.out.push({ path: orderPath(chain), kind: 'edit', movable });
       this.out.push({ path: slotPath(chain, slotId), kind: 'edit', movable });
@@ -298,6 +308,22 @@ export function sameWrites(a: readonly FieldWrite[], b: readonly FieldWrite[]): 
 }
 
 /**
+ * Lo que `cmd` echó en falta al aplicarse: los campos que creó, y el sitio de los
+ * que no llegó a escribir porque no estaba. Lo dice su inverso (null = no se pudo
+ * aplicar). Si en el orden de la sala alguien toca eso ANTES, ya no vale lo que hizo.
+ */
+export function missedPlaces(project: Project, cmd: Command, inverse: Command | null): string[] {
+  const before = new WriteIndex();
+  before.add((inverse && commandWrites(project, inverse)) ?? []);
+  return (commandWrites(project, cmd) ?? []).flatMap(({ path, kind }) => {
+    if (kind === 'edit') return inverse ? [] : [path];
+    const was = before.look(path);
+    if (kind === 'none' || was === 'set' || was === 'edit') return [];
+    return [before.look(path, true) === 'drop' ? path : path.slice(0, path.lastIndexOf(SEP))];
+  });
+}
+
+/**
  * `cmd` sin los campos de `gone`, o null si no queda nada. Es lo que hay que
  * aplicar de un comando que llega tarde cuando parte de lo suyo ya la tapó algo
  * posterior.
@@ -328,7 +354,8 @@ export class WriteIndex {
   add(writes: readonly FieldWrite[]): void {
     for (const { path, kind } of writes) {
       if (kind === 'none') continue;
-      this.last.set(path, kind);
+      // Ni lo que venga después tapa un `edit`.
+      if (this.last.get(path) !== 'edit') this.last.set(path, kind);
       for (let cut = path.lastIndexOf(SEP); cut > 0; cut = path.lastIndexOf(SEP, cut - 1)) {
         const up = path.slice(0, cut);
         if (!this.last.has(up)) this.last.set(up, 'inside');
@@ -336,13 +363,18 @@ export class WriteIndex {
     }
   }
 
+  /** Apunta sitios enteros: quien toque algo de ahí, lo toca. */
+  addPlaces(paths: readonly string[]): void {
+    this.add(paths.map((path) => ({ path, kind: 'edit', movable: false })));
+  }
+
   /**
-   * Qué le hizo el último que lo tocó, a ese campo o a algo que lo contiene.
-   * `inside` = solo se tocó algo de dentro. null = nadie.
+   * Qué le hizo el último que lo tocó, a ese campo o a algo que lo contiene (salvo
+   * que se pregunte solo por él). `inside` = solo se tocó algo de dentro. null = nadie.
    */
-  look(path: string): Exclude<FieldWrite['kind'], 'none'> | 'inside' | null {
+  look(path: string, only = false): Exclude<FieldWrite['kind'], 'none'> | 'inside' | null {
     const own = this.last.get(path) ?? null;
-    if (own !== null && own !== 'inside') return own;
+    if (only || (own !== null && own !== 'inside')) return own;
     for (let cut = path.lastIndexOf(SEP); cut > 0; cut = path.lastIndexOf(SEP, cut - 1)) {
       const up = this.last.get(path.slice(0, cut));
       if (up !== undefined && up !== 'inside') return up;

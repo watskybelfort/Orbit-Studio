@@ -26,6 +26,7 @@ import {
   applyCommand,
   commandProblem,
   commandWrites,
+  missedPlaces,
   sameWrites,
   tr,
   parseProject,
@@ -171,23 +172,19 @@ function entryKey(client: number, seq: number): string {
  * proyectos distintos según cuándo se entra, y guardar o exportar dependía del
  * cliente (medido en la tarjeta 015). Con la regla repetida aquí, todas las
  * pasadas del log —unirse, re-derivar y procesar— coinciden.
- *
- * `failed` recoge las claves de lo que no se pudo aplicar (`safeApply` devolvió
- * false): quien compare entradas después tiene que saber que no escribieron nada.
  */
 export function applyLogAlProyecto(
   project: Project,
   entries: LogEntry[],
   isAllowed: (entry: LogEntry) => boolean,
-  safeApply: (project: Project, cmd: Command) => boolean | void,
-  failed?: Set<string>,
+  safeApply: (project: Project, cmd: Command, key: string) => void,
 ): Set<string> {
   const claves = new Set<string>();
   for (const entry of entries) {
     const clave = entryKey(entry.client, entry.seq);
     if (claves.has(clave)) continue;
     claves.add(clave);
-    if (isAllowed(entry) && safeApply(project, structuredClone(entry.cmd)) === false) failed?.add(clave);
+    if (isAllowed(entry)) safeApply(project, structuredClone(entry.cmd), clave);
   }
   return claves;
 }
@@ -244,10 +241,10 @@ export class CommandLogBinding {
   /** Entradas ya aplicadas a (u originadas por) nuestro store. */
   private applied = new Set<string>();
   /**
-   * De las aplicadas, las que no se pudieron aplicar (tocaban algo que otro ya
-   * había quitado). No escribieron nada: ni tapan ni estorban a lo que llegue tarde.
+   * De las aplicadas, las que echaron algo en falta: lo crearon, o no pudieron
+   * escribirlo porque otro lo había quitado. Con lo que llegue tarde harían otra cosa.
    */
-  private failed = new Set<string>();
+  private missed = new Map<string, string[]>();
   /** Último `snapshotSeq` visto: distingue compactar de retirar una entrada. */
   private lastSnapshotSeq = 0;
   /** Ids de pistas/patrones creados por NOSOTROS en esta sesión (ver roles.ts). */
@@ -316,12 +313,12 @@ export class CommandLogBinding {
 
     // Comandos locales (o de Claude) → anexar al log. Los que aplicamos
     // nosotros desde el log llegan con origin 'remote:*' y no se re-anexan.
-    this.unsubscribeCommands = this.store.subscribeCommands((cmd, origin, _label, mergeKey) => {
+    this.unsubscribeCommands = this.store.subscribeCommands((cmd, origin, _label, mergeKey, inverse) => {
       if (origin.startsWith('remote:')) return;
       // El inverso de un comando denegado que estamos revirtiendo: ni al log.
       if (this.reverting) return;
       const sent = forOlderClients(cmd);
-      if (sent) this.append(sent, origin, mergeKey);
+      if (sent) this.append(sent, inverse, origin, mergeKey);
     });
 
     // Por si el doc traía entradas pendientes fuera del caso estándar.
@@ -367,14 +364,7 @@ export class CommandLogBinding {
     // Con la regla de idempotencia de `applyLogAlProyecto`: la primera entrada de
     // cada clave gana (BUG 015). Antes se aplicaban todas, y quien entraba tarde
     // acababa con un proyecto distinto del que tenían los que ya estaban dentro.
-    this.failed.clear();
-    this.applied = applyLogAlProyecto(
-      project,
-      this.log.toArray(),
-      (entry) => this.entryAllowed(entry, project),
-      (p, cmd) => this.safeApply(p, cmd),
-      this.failed,
-    );
+    this.applied = this.applyLog(project, this.log.toArray());
     this.store.replaceProject(project);
     this.notifyProjectReplaced();
   }
@@ -389,7 +379,7 @@ export class CommandLogBinding {
 
   // ── Local → log ────────────────────────────────────────────────────────────
 
-  private append(cmd: Command, origin: string, mergeKey?: string): void {
+  private append(cmd: Command, inverse: Command, origin: string, mergeKey?: string): void {
     const role = this.getRole();
     const own = this.deletesOnlyOwnTracks(cmd);
     const verdict = checkRole(role, cmd, { ownCreation: own, masterHasAutotune: masterHasAutotune(this.store.project) });
@@ -400,7 +390,7 @@ export class CommandLogBinding {
     this.rememberOwnCreations(cmd);
 
     if (this.hold(cmd, origin, role, mergeKey)) return;
-    this.push(cmd, origin, role, own, mergeKey);
+    this.noteMissed(this.push(cmd, origin, role, own, mergeKey), cmd, inverse);
   }
 
   /**
@@ -451,8 +441,14 @@ export class CommandLogBinding {
     this.push(held.cmd, held.origin, held.role, false, held.mergeKey);
   }
 
-  /** Escribe la entrada en el log (el comando ya está aplicado en local). */
-  private push(cmd: Command, origin: string, role: CollabRole, own: boolean, mergeKey?: string): void {
+  /** Apunta lo que echó en falta la entrada `key`, recién aplicada. `inverse` null = no se pudo. */
+  private noteMissed(key: string, cmd: Command, inverse: Command | null, project = this.store.project): void {
+    const missed = missedPlaces(project, cmd, inverse);
+    if (missed.length > 0) this.missed.set(key, missed);
+  }
+
+  /** Escribe la entrada en el log (el comando ya está aplicado en local) y devuelve su clave. */
+  private push(cmd: Command, origin: string, role: CollabRole, own: boolean, mergeKey?: string): string {
     const entry: LogEntry = {
       // Clon profundo: congela los valores en el momento del append (los
       // objetos del comando siguen vivos dentro del proyecto y mutarían el
@@ -467,11 +463,13 @@ export class CommandLogBinding {
       ...(mergeKey && mergeKey.length <= MAX_MERGE_KEY ? { mergeKey } : null),
     };
     // Ya está aplicado localmente (dispatch ocurrió antes de emitir).
-    this.applied.add(entryKey(entry.client, entry.seq));
+    const key = entryKey(entry.client, entry.seq);
+    this.applied.add(key);
     this.doc.transact(() => {
       this.log.push([entry]);
     }, this);
     this.maybeCompact();
+    return key;
   }
 
   // ── Permisos ───────────────────────────────────────────────────────────────
@@ -640,9 +638,8 @@ export class CommandLogBinding {
       const key = entryKey(entry.client, entry.seq);
       if (!this.applied.has(key) || keys.has(key)) return null;
       keys.add(key);
-      // Una denegada, o una que no se pudo aplicar, no llegó a escribir nada.
-      if (this.failed.has(key) || !this.entryAllowed(entry)) continue;
-      if (!late.addLater(entry.cmd)) return null;
+      if (!this.entryAllowed(entry)) continue; // denegada: no llegó a escribir nada
+      if (!late.addLater(entry.cmd, this.missed.get(key))) return null;
     }
     if (this.held && !late.addLater(this.held.cmd)) return null;
     const ready: LogEntry[] = [];
@@ -717,7 +714,7 @@ export class CommandLogBinding {
       // Compactación al día: lo absorbido sale de `applied` para que la
       // comprobación de arriba no mienta la próxima vez.
       this.applied = new Set([...this.applied].filter((key) => present.has(key)));
-      this.failed = new Set([...this.failed].filter((key) => present.has(key)));
+      this.missed = new Map([...this.missed].filter(([key]) => present.has(key)));
     }
 
     if (outOfOrder) {
@@ -731,7 +728,8 @@ export class CommandLogBinding {
   /** Aplica en orden entradas nuevas del log (ya sabidas pendientes). */
   private applyPending(pending: LogEntry[]): void {
     for (const entry of pending) {
-      this.applied.add(entryKey(entry.client, entry.seq));
+      const key = entryKey(entry.client, entry.seq);
+      this.applied.add(key);
       if (!this.entryAllowed(entry)) {
         // Un cliente con permisos caducados (o manipulado) mandó algo que su
         // rol no permite: se descarta en TODOS los clientes por igual.
@@ -745,17 +743,23 @@ export class CommandLogBinding {
         });
         continue;
       }
-      try {
-        this.store.dispatch(structuredClone(entry.cmd), {
-          origin: `remote:${entry.user}`,
-          mergeKey: remoteMergeKey(entry),
-        });
-      } catch (err) {
-        // Determinista: si aquí no aplica, no aplica en ningún cliente.
-        this.failed.add(entryKey(entry.client, entry.seq));
-        console.warn('[collab] comando remoto no aplicable (se ignora):', err);
-      }
+      this.dispatchEntry(entry, key);
     }
+  }
+
+  /** Aplica al store una entrada de otro. */
+  private dispatchEntry(entry: LogEntry, key: string): void {
+    let inverse: Command | null = null;
+    try {
+      inverse = this.store.dispatch(structuredClone(entry.cmd), {
+        origin: `remote:${entry.user}`,
+        mergeKey: remoteMergeKey(entry),
+      });
+    } catch (err) {
+      // Determinista: si aquí no aplica, no aplica en ningún cliente.
+      console.warn('[collab] comando remoto no aplicable (se ignora):', err);
+    }
+    this.noteMissed(key, entry.cmd, inverse);
   }
 
   /**
@@ -775,27 +779,11 @@ export class CommandLogBinding {
         const key = entryKey(entry.client, entry.seq);
         if (this.applied.has(key)) continue;
         this.applied.add(key);
-        if (!this.entryAllowed(entry)) continue;
-        try {
-          this.store.dispatch(structuredClone(entry.cmd), {
-            origin: `remote:${entry.user}`,
-            mergeKey: remoteMergeKey(entry),
-          });
-        } catch (err) {
-          this.failed.add(key);
-          console.warn('[collab] comando remoto no aplicable (se ignora):', err);
-        }
+        if (this.entryAllowed(entry)) this.dispatchEntry(entry, key);
       }
       return;
     }
-    this.failed.clear();
-    this.applied = applyLogAlProyecto(
-      project,
-      entries,
-      (entry) => this.entryAllowed(entry, project),
-      (p, cmd) => this.safeApply(p, cmd),
-      this.failed,
-    );
+    this.applied = this.applyLog(project, entries);
     this.store.replaceProject(project);
     this.notifyProjectReplaced();
   }
@@ -806,14 +794,18 @@ export class CommandLogBinding {
     return Number.isFinite(seq) ? seq : 0;
   }
 
-  private safeApply(project: Project, cmd: Command): boolean {
-    try {
-      applyCommand(project, cmd);
-      return true;
-    } catch (err) {
-      console.warn('[collab] comando del log no aplicable (se ignora):', err);
-      return false;
-    }
+  /** El log entero sobre `project`, que aún no es el del store. Devuelve las claves aplicadas. */
+  private applyLog(project: Project, entries: LogEntry[]): Set<string> {
+    this.missed.clear();
+    return applyLogAlProyecto(project, entries, (entry) => this.entryAllowed(entry, project), (p, cmd, key) => {
+      let inverse: Command | null = null;
+      try {
+        inverse = applyCommand(p, cmd);
+      } catch (err) {
+        console.warn('[collab] comando del log no aplicable (se ignora):', err);
+      }
+      this.noteMissed(key, cmd, inverse, p);
+    });
   }
 
   /**
@@ -858,7 +850,7 @@ export class CommandLogBinding {
     for (const entry of entries) {
       const key = entryKey(entry.client, entry.seq);
       this.applied.delete(key);
-      this.failed.delete(key);
+      this.missed.delete(key);
     }
   }
 }

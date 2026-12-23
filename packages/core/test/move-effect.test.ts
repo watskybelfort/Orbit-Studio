@@ -124,6 +124,23 @@ describe('con otra persona en medio', () => {
     }
   });
 
+  it('un efecto está en un solo sitio: recuperar el que otro se llevó a otra pista no crea dos', () => {
+    const quit: Command = { type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: null };
+    const swap: Command = { type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: slot('nuevo') };
+    for (const [mine, left] of [[quit, [null, 'b']], [swap, [null, 'b']]] as const) {
+      const store = new ProjectStore(project(INSERT, ['a', 'b']));
+      store.dispatch({ type: 'setTempo', tempo: 91 });
+      store.dispatch(mine);
+      // En el orden de la sala, el otro se lo había llevado antes.
+      store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 0, slotId: null, slot: slot('a') }, other);
+      expect(store.undo()).toBe(true);
+      expect(ids(store.project, INSERT).slice(0, 2)).toEqual(left);
+      expect(ids(store.project, OTHER)[0]).toBe('a');
+      // Quitarlo ya no tenía nada que devolver: Ctrl+Z pasó a lo anterior.
+      if (mine === quit) expect(store.project.tempo).toBe(140);
+    }
+  });
+
   it('si el otro lo quitó, Deshacer pasa a lo anterior', () => {
     const store = new ProjectStore(project(INSERT, ['a', 'b']));
     store.dispatch({ type: 'setTempo', tempo: 91 });
