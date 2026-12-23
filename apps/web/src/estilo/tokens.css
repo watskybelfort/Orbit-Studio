@@ -136,8 +136,8 @@
     --rec-ink: #a83427;
     --knob: #ffffff;
     --knob-hi: #ffffff;
-    --step-a: #c5c6ca;
-    --step-b: #afb0b4;
+    --step-a: rgb(21 23 28 / .2);
+    --step-b: rgb(21 23 28 / .31);
     --mat-popup: rgb(252 252 254 / .86);
     --mat-blur: blur(30px) saturate(1.8);
     --scrim: rgb(20 24 34 / .22);
@@ -186,8 +186,8 @@
   --rec-ink: #a83427;
   --knob: #ffffff;
   --knob-hi: #ffffff;
-  --step-a: #c5c6ca;
-  --step-b: #afb0b4;
+  --step-a: rgb(21 23 28 / .2);
+  --step-b: rgb(21 23 28 / .31);
   --mat-popup: rgb(252 252 254 / .86);
   --mat-blur: blur(30px) saturate(1.8);
   --scrim: rgb(20 24 34 / .22);
