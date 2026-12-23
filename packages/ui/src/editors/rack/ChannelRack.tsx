@@ -53,7 +53,6 @@ import {
   busOfChannel,
   createChannel,
   freeBusTrack,
-  gainToDb,
   defaultMixerTrackName,
   groupBusTrack,
   INSTRUMENT_LABELS,
@@ -62,6 +61,8 @@ import {
   planChannelDrop,
   tr,
   trackOfChannel,
+  formatGain,
+  formatPan,
   type Channel,
   type ChannelDropTarget,
   type ChannelGroup,
@@ -142,11 +143,6 @@ const LENGTH_CHOICES = [
   { steps: 32, beats: 8 },
   { steps: 64, beats: 16 },
 ] as const;
-
-function formatPan(v: number): string {
-  if (Math.abs(v) < 0.005) return 'C';
-  return v < 0 ? `${Math.round(-v * 100)}L` : `${Math.round(v * 100)}R`;
-}
 
 /** Estado de un menú flotante: dónde va y en qué ventana vive (MenuPortal). */
 interface MenuAt {
@@ -1034,7 +1030,8 @@ export function ChannelRack() {
                   max={2}
                   defaultValue={1}
                   size={20}
-                  format={(v) => `${gainToDb(v) <= -96 ? '-∞' : gainToDb(v).toFixed(1)} dB`}
+                  name={tr('Volumen del bus', 'Bus volume')}
+                  format={formatGain}
                   onChange={(v) => setGroupBusVolume(bus, v)}
                   paramRef={{ kind: 'mixer', trackIndex: bus, param: 'volume' }}
                 />
@@ -1707,7 +1704,8 @@ function ChannelRow({
         max={2}
         defaultValue={0.78}
         size={22}
-        format={(v) => `${gainToDb(v).toFixed(1)} dB`}
+        name={tr('Volumen', 'Volume')}
+        format={formatGain}
         onChange={setVolume}
         paramRef={{ kind: 'channelMix', channelId: channel.id, param: 'volume' }}
       />
@@ -1717,6 +1715,7 @@ function ChannelRow({
         max={1}
         defaultValue={0}
         size={22}
+        name="Pan"
         format={formatPan}
         onChange={setPan}
         paramRef={{ kind: 'channelMix', channelId: channel.id, param: 'pan' }}

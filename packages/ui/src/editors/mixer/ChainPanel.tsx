@@ -14,6 +14,9 @@ import {
   sendIsShaped,
   newId,
   tr,
+  formatDb,
+  formatPercent,
+  formatUnit,
   type EffectKind,
   type EffectSlot,
   type MixerTrack,
@@ -282,7 +285,8 @@ export function ChainPanel({
             max={1}
             defaultValue={1}
             size={18}
-            format={(v) => `Mix ${Math.round(v * 100)}%`}
+            name={tr(`Mezcla de ${fxName}`, `${fxName} mix`)}
+            format={formatPercent}
             onChange={(v) =>
               store.dispatch(patchSlotCommand(chain, trackIndex, i, { mix: v }), {
                 mergeKey: slotMergeKey(chain, trackIndex, i, 'mix'),
@@ -378,7 +382,7 @@ export function ChainPanel({
           onClick={() => void toggleTrackCapture(trackIndex)}
         >
           <span className="rec-dot" />
-          {capturing ? `${captureSeconds.toFixed(1)} s` : tr('Grabar salida', 'Record output')}
+          {capturing ? formatUnit(captureSeconds, 's', 1) : tr('Grabar salida', 'Record output')}
         </button>
       </div>
       <TrackSpectrum trackIndex={trackIndex} />
@@ -394,7 +398,7 @@ export function ChainPanel({
           defaultValue={0}
           size={26}
           label={tr('Graves', 'Low')}
-          format={(v) => `${v.toFixed(1)} dB`}
+          format={(v) => formatDb(v, { signed: true })}
           onChange={(v) => patchTrack({ eqLow: v }, tr('EQ de pista: graves', 'Track EQ: low'), 'eqLow')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqLow' }}
         />
@@ -405,7 +409,7 @@ export function ChainPanel({
           defaultValue={0}
           size={26}
           label={tr('Medios', 'Mid')}
-          format={(v) => `${v.toFixed(1)} dB`}
+          format={(v) => formatDb(v, { signed: true })}
           onChange={(v) => patchTrack({ eqMid: v }, tr('EQ de pista: medios', 'Track EQ: mid'), 'eqMid')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqMid' }}
         />
@@ -416,7 +420,7 @@ export function ChainPanel({
           defaultValue={0}
           size={26}
           label={tr('Agudos', 'High')}
-          format={(v) => `${v.toFixed(1)} dB`}
+          format={(v) => formatDb(v, { signed: true })}
           onChange={(v) => patchTrack({ eqHigh: v }, tr('EQ de pista: agudos', 'Track EQ: high'), 'eqHigh')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'eqHigh' }}
         />
@@ -427,7 +431,7 @@ export function ChainPanel({
           defaultValue={1}
           size={26}
           label={tr('Anchura', 'Width')}
-          format={(v) => (v === 0 ? 'Mono' : `${Math.round(v * 100)}%`)}
+          format={(v) => (v === 0 ? 'Mono' : formatPercent(v))}
           onChange={(v) => patchTrack({ stereoWidth: v }, tr('Separación estéreo', 'Stereo width'), 'width')}
           paramRef={{ kind: 'mixer', trackIndex, param: 'stereoWidth' }}
         />
@@ -468,7 +472,8 @@ export function ChainPanel({
                 max={2}
                 defaultValue={0.7}
                 size={18}
-                format={(v) => `Send ${Math.round(v * 100)}%`}
+                name={tr('Nivel del envío', 'Send level')}
+                format={formatPercent}
                 onChange={(v) =>
                   store.dispatch(
                     { type: 'setSend', trackIndex, target: s.target, level: v },

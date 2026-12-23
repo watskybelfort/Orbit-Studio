@@ -12,6 +12,7 @@
 import { localizedDefaultName } from '../../i18n/default-names';
 import {
   channelsByTrack,
+  formatGain,
   routingEdges,
   trackColumns,
   usedTracks,
@@ -71,13 +72,6 @@ export const MARGIN = 24;
 
 const COLUMN_W = TRACK_W + COL_GAP;
 
-/** dB legibles de una ganancia lineal (para el detalle de la caja). */
-function db(gain: number): string {
-  if (gain <= 0.0001) return '-inf';
-  const v = 20 * Math.log10(gain);
-  return `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`;
-}
-
 /** Resumen de la cadena de efectos de una pista. */
 function chainOf(slots: readonly ({ kind: string; enabled: boolean } | null)[]): string {
   const used = slots.filter((s): s is { kind: string; enabled: boolean } => s !== null);
@@ -111,7 +105,7 @@ export function layoutGraph(project: Project, opts: LayoutOptions): GraphLayout 
       label: localizedDefaultName(track.name),
       color: track.color,
       ref: index,
-      detail: chainOf(track.slots) || db(track.volume),
+      detail: chainOf(track.slots) || formatGain(track.volume),
       x: MARGIN + column * COLUMN_W,
       y,
       w: TRACK_W,

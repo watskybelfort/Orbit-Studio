@@ -62,13 +62,13 @@ describe('LUFS del master', () => {
 
   it('sonando: integrado y corto plazo, verde dentro de -14 y caliente por encima', () => {
     const r = loudnessReadout({ integrated: -15.2, shortTerm: -12.1, stale: false, playing: true });
-    expect(r.integrated).toEqual({ text: '-15.2', tone: 'ok' });
-    expect(r.shortTerm).toEqual({ text: '-12.1', tone: 'hot' });
+    expect(r.integrated).toEqual({ text: '−15,2', tone: 'ok' });
+    expect(r.shortTerm).toEqual({ text: '−12,1', tone: 'hot' });
   });
 
   it('parado: el integrado es la última reproducción, en gris; el corto plazo no existe', () => {
     const r = loudnessReadout({ integrated: -14.1, shortTerm: -14.3, stale: false, playing: false });
-    expect(r.integrated).toEqual({ text: '-14.1', tone: 'idle' });
+    expect(r.integrated).toEqual({ text: '−14,1', tone: 'idle' });
     expect(r.shortTerm.text).toBe('—');
     expect(r.title).toMatch(/última reproducción|last playback/);
   });

@@ -25,6 +25,8 @@ import {
   defaultMixerTrackName,
   tr,
   wouldLoop,
+  formatPercent,
+  formatGain,
   type Id,
   type ResolvedSend,
 } from '@orbit/core';
@@ -77,11 +79,6 @@ const outPort = (n: GraphNode): { x: number; y: number } => ({ x: n.x + n.w, y: 
 const inPort = (n: GraphNode): { x: number; y: number } => ({ x: n.x, y: n.y + n.h / 2 });
 /** El envío sale por debajo de la salida para que los cables no se pisen. */
 const sendPort = (n: GraphNode): { x: number; y: number } => ({ x: n.x + n.w, y: n.y + n.h - 12 });
-
-function gainDb(level: number): string {
-  if (level <= 0.0001) return '-inf';
-  return `${(20 * Math.log10(level)).toFixed(1)}`;
-}
 
 export function GraphEditor() {
   const project = useProject();
@@ -353,7 +350,7 @@ export function GraphEditor() {
         >
           {tr('Ajustar', 'Fit')}
         </button>
-        <span className="graph-zoom">{Math.round(view.scale * 100)}%</span>
+        <span className="graph-zoom">{formatPercent(view.scale)}</span>
         <span className="graph-hint">
           {tr(
             'Arrastra del puerto de un nodo a otra pista para recablear · ▸ salida · ⇢ envío · doble clic en un cable lo devuelve al master',
@@ -440,7 +437,7 @@ export function GraphEditor() {
                   onPointerDown={(e) => startSendDrag(e, link)}
                   onDoubleClick={() => cutLink(link)}
                 >
-                  {gainDb(link.level ?? 0)}
+                  {formatGain(link.level ?? 0, { unit: '' })}
                   {link.send && (
                     <span className="graph-send-tag">
                       {link.send.tap === 'pre' ? 'pre' : ''}

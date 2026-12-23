@@ -16,7 +16,7 @@
  * Puro y sin DOM: se prueba en Node.
  */
 
-import { tr } from '@orbit/core';
+import { formatNumber, tr } from '@orbit/core';
 import { isMeasuredLoudness } from '../../state/loudness-gate';
 
 // ── Medidor del master, en dB ───────────────────────────────────────────────
@@ -99,7 +99,7 @@ export interface LoudnessInput {
 export const LUFS_TARGET = -14;
 
 function fmt(v: number): string {
-  return v.toFixed(1);
+  return formatNumber(v, 1);
 }
 
 /**
@@ -132,13 +132,13 @@ export function loudnessReadout(input: LoudnessInput): LoudnessReadout {
     : !input.playing
       ? integratedMeasured
         ? tr(
-            'LUFS integrado de la última reproducción (parado). Dale a play para medir en vivo — objetivo de streaming: -14 LUFS',
-            'Integrated LUFS of the last playback (stopped). Press play to measure live — streaming target: -14 LUFS',
+            'LUFS integrado de la última reproducción (parado). Dale a play para medir en vivo — objetivo de streaming: −14 LUFS',
+            'Integrated LUFS of the last playback (stopped). Press play to measure live — streaming target: −14 LUFS',
           )
-        : tr('LUFS del master: sin medida (no ha sonado nada). Objetivo de streaming: -14 LUFS', 'Master LUFS: no reading (nothing has played). Streaming target: -14 LUFS')
+        : tr('LUFS del master: sin medida (no ha sonado nada). Objetivo de streaming: −14 LUFS', 'Master LUFS: no reading (nothing has played). Streaming target: −14 LUFS')
       : tr(
-          'LUFS del master en vivo — I: integrado (toda la reproducción, el que cuenta para -14) · C: corto plazo (últimos 3 s)',
-          'Live master LUFS — I: integrated (whole playback, the one that counts for -14) · S: short-term (last 3 s)',
+          'LUFS del master en vivo — I: integrado (toda la reproducción, el que cuenta para −14) · C: corto plazo (últimos 3 s)',
+          'Live master LUFS — I: integrated (whole playback, the one that counts for −14) · S: short-term (last 3 s)',
         );
   return { integrated, shortTerm, title };
 }

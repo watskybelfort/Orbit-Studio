@@ -1,4 +1,4 @@
-import { beatsInBar } from '@orbit/core';
+import { beatsInBar, formatUnit } from '@orbit/core';
 /**
  * Playlist — arreglo de canción estilo FL Studio (canvas).
  *
@@ -3580,7 +3580,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
                   <b>{tr(`Toma ${row.number} de ${lanes}`, `Take ${row.number} of ${lanes}`)}</b>
                   {sampleName && <span className="pl-take-name" title={clock ? tr(`${sampleName} · grabada a las ${clock}`, `${sampleName} · recorded at ${clock}`) : sampleName}>{sampleName}</span>}
                   <span>{tr(`Compás ${Math.floor(row.clip.start / barLen) + 1}`, `Bar ${Math.floor(row.clip.start / barLen) + 1}`)}</span>
-                  <span>{row.clip.length.toFixed(1)} beats</span>
+                  <span>{formatUnit(row.clip.length, 'beats', 1)}</span>
                   <em>{row.active ? tr('Sonando', 'Playing') : tr('Usar esta toma', 'Use this take')}</em>
                 </button>
               )}

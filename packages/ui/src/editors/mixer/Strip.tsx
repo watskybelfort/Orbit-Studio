@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { gainToDb, tr, type MixerTrack } from '@orbit/core';
+import { formatGain, tr, type MixerTrack } from '@orbit/core';
 import { store } from '../../state/app';
 import { MIXER_INSERT_ATTR, useRouteCable } from '../../state/route-cable';
 import { Fader } from '../../widgets/Fader';
@@ -143,7 +143,6 @@ export function Strip({
     [index],
   );
 
-  const db = gainToDb(track.volume);
   // Destino del cable de enrutado que viene de la Playlist: todos los canales
   // se marcan mientras se arrastra, y el que está bajo la punta se ilumina.
   const cableArmed = useRouteCable((s) => s.drag !== null);
@@ -220,6 +219,7 @@ export function Strip({
         max={1}
         defaultValue={0}
         size={22}
+        name="Pan"
         format={formatPan}
         onChange={setPan}
         paramRef={{ kind: 'mixer', trackIndex: index, param: 'pan' }}
@@ -234,7 +234,7 @@ export function Strip({
         />
         <FaderScale />
       </div>
-      <div className="strip-db">{db <= -96 ? '-∞' : db.toFixed(1)}</div>
+      <div className="strip-db">{formatGain(track.volume, { unit: '' })}</div>
       {index === 0 && <MasterLoudness />}
       <div className="strip-ms">
         <button

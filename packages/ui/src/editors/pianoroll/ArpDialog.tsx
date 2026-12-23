@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { tr } from '@orbit/core';
+import { formatPan, formatPercent, formatTimes, formatUnit, tr } from '@orbit/core';
 import type { ArpLevels, ArpMode, ArpeggiateOptions } from '@orbit/core';
 import { Knob } from '../../widgets/Knob';
 
@@ -228,7 +228,7 @@ export function ArpDialog({
           curve="exp"
           label="Time mul"
           size={34}
-          format={(v) => `${v.toFixed(2)}×`}
+          format={formatTimes}
           onChange={(v) => patch({ timeMul: v })}
         />
         <Knob
@@ -238,7 +238,7 @@ export function ArpDialog({
           defaultValue={1}
           label="Gate"
           size={34}
-          format={(v) => `${Math.round(v * 100)}%`}
+          format={formatPercent}
           onChange={(v) => patch({ gate: v })}
         />
       </div>
@@ -256,7 +256,7 @@ export function ArpDialog({
             defaultValue={0}
             label="Pan"
             size={30}
-            format={(v) => (v === 0 ? tr('centro', 'center') : `${v > 0 ? tr('D', 'R') : tr('I', 'L')} ${Math.round(Math.abs(v) * 100)}`)}
+            format={formatPan}
             onChange={(v) => level({ pan: v })}
           />
           <Knob
@@ -266,7 +266,7 @@ export function ArpDialog({
             defaultValue={0}
             label="Vel"
             size={30}
-            format={(v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`}
+            format={(v) => formatPercent(v, { signed: true })}
             onChange={(v) => level({ velocity: v })}
           />
           <Knob
@@ -276,7 +276,7 @@ export function ArpDialog({
             defaultValue={0}
             label={tr('Tono', 'Pitch')}
             size={30}
-            format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} st`}
+            format={(v) => formatUnit(v, 'st', 0, { signed: true })}
             onChange={(v) => level({ pitch: Math.round(v) })}
           />
         </div>
