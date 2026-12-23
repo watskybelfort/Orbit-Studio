@@ -24,6 +24,7 @@ function snapshot(): MenuSnapshot {
     browserOpen: true,
     claudePanelOpen: false,
     compact: false,
+    away: null,
     pattern: null,
     canRemovePattern: false,
     recents: [],

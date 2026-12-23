@@ -30,6 +30,7 @@ function snapshot(patch: Partial<MenuSnapshot> = {}): MenuSnapshot {
     browserOpen: true,
     claudePanelOpen: false,
     compact: false,
+    away: null,
     pattern: { name: 'Patrón 1', clipsHint: '' },
     canRemovePattern: false,
     recents: [],
