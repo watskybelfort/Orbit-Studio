@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+// @ts-expect-error -- guion .mjs sin tipos
 import { glassMistakes } from './css-cristal.mjs';
 
-const why = (css: string) => glassMistakes(css).map((m) => m.why.slice(0, 20));
+const why = (css: string) => glassMistakes(css).map((m: { why: string }) => m.why.slice(0, 20));
 
 describe('los descuidos con el cristal', () => {
   it('avisa si una regla desenfoca y lleva curva continua', () => {
