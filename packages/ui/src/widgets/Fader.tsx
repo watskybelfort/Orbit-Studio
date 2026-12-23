@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { gainToDb, tr, type ParamRef } from '@orbit/core';
+import { formatGain, tr, type ParamRef } from '@orbit/core';
 import { touchParam } from '../state/param-touch';
 import { faderPress, isFine } from './drag-value';
 import { ParamMenu } from './ParamMenu';
@@ -67,8 +67,7 @@ export function Fader({ value, height = 160, onChange, onCommit, paramRef }: Fad
   );
 
   const pos = gainToPos(value);
-  const db = gainToDb(value);
-  const dbText = `${db <= -96 ? '-∞' : db.toFixed(1)} dB`;
+  const shown = formatGain(value);
 
   const toUnity = () => {
     emit(1);
@@ -99,7 +98,7 @@ export function Fader({ value, height = 160, onChange, onCommit, paramRef }: Fad
       className="fader"
       style={{ height }}
       ref={track}
-      title={dbText}
+      title={shown}
       role="slider"
       tabIndex={0}
       aria-orientation="vertical"
@@ -107,7 +106,7 @@ export function Fader({ value, height = 160, onChange, onCommit, paramRef }: Fad
       aria-valuemin={0}
       aria-valuemax={2}
       aria-valuenow={value}
-      aria-valuetext={dbText}
+      aria-valuetext={value > 0 ? shown : tr('Silencio', 'Silence')}
       onKeyDown={(e) => {
         const action = sliderKeyAction(e.key, isFine(e), FADER_STEPS);
         if (!action) return;

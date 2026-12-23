@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { tr, type ParamRef } from '@orbit/core';
+import { formatUnit, tr, type ParamRef } from '@orbit/core';
 import { touchParam } from '../state/param-touch';
 import { isFine, KNOB_TRAVEL } from './drag-value';
 import { arcPath, knobAngle, knobArcVisible } from './knob-arc';
@@ -31,6 +31,8 @@ export interface KnobProps {
   defaultValue?: number;
   curve?: 'lin' | 'exp';
   label?: string;
+  /** Cómo se llama cuando no lleva etiqueta a la vista (perillas pequeñas). */
+  name?: string;
   unit?: string;
   size?: number;
   format?: (v: number) => string;
@@ -62,6 +64,7 @@ export function Knob({
   defaultValue,
   curve = 'lin',
   label,
+  name = label,
   unit,
   size = 36,
   format,
@@ -146,7 +149,7 @@ export function Knob({
     [paramRef],
   );
 
-  const shown = format ? format(value) : `${round3(value)}${unit ? ` ${unit}` : ''}`;
+  const shown = format ? format(value) : formatUnit(value, unit ?? '', 3, { trim: true });
   const r = size / 2 - 3;
 
   const hint = paramRef ? tr(' · clic derecho: automatización / LFO', ' · right-click: automation / LFO') : '';
@@ -155,14 +158,14 @@ export function Knob({
     <div
       className="knob"
       style={{ width: size + 8 }}
-      title={`${`${label ?? ''} ${shown}`.trim()}${hint}`}
+      title={`${`${name ?? ''} ${shown}`.trim()}${hint}`}
     >
       <svg
         width={size}
         height={size}
         role="slider"
         tabIndex={0}
-        aria-label={label}
+        aria-label={name}
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}
@@ -200,8 +203,4 @@ export function Knob({
       )}
     </div>
   );
-}
-
-function round3(v: number): number {
-  return Math.round(v * 1000) / 1000;
 }

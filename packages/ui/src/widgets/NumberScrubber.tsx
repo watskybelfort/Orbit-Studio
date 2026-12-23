@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { tr } from '@orbit/core';
+import { formatNumber, tr } from '@orbit/core';
 import { isFine } from './drag-value';
 import { applySliderAction, scrubberSteps, sliderKeyAction, wheelSteps } from './slider-keys';
 import { dragProps, useDragGesture } from './use-drag-gesture';
@@ -120,7 +120,7 @@ export function NumberScrubber({
     setEditing(true);
   };
 
-  const shown = value.toFixed(decimals);
+  const shown = formatNumber(value, decimals);
   const steps = scrubberSteps(step, dragStep);
 
   return (
