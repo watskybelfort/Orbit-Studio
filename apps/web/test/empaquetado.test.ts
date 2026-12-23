@@ -13,9 +13,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 const raiz = resolve(import.meta.dirname, '..');
 let salida: Rollup.RollupOutput['output'];
 
-const texto = (f: (typeof salida)[number]) => (f.type === 'chunk' ? f.code : String(f.source));
-const kB = (fs: (typeof salida)[number][]) => fs.reduce((n, f) => n + brotliCompressSync(texto(f)).length, 0) / 1000;
-const js = () => salida.filter((f) => f.fileName.endsWith('.js'));
+type Archivo = (typeof salida)[number];
+const texto = (f: Archivo) => (f.type === 'chunk' ? f.code : String(f.source));
+/** Lo que viaja: el texto va en Brotli; las letras y las fotos ya vienen comprimidas. */
+const bytes = (f: Archivo) => (/\.(html|css|js)$/.test(f.fileName) ? brotliCompressSync(texto(f)).length : (f as Rollup.OutputAsset).source.length);
+const kB = (fs: Archivo[]) => fs.reduce((n, f) => n + bytes(f), 0) / 1000;
+const de = (que: RegExp) => salida.filter((f) => que.test(f.fileName));
+const js = () => de(/\.js$/);
 
 /** Lo que baja al abrir la página: la entrada y lo que arrastra por importación directa. */
 function inicial(): typeof salida {
@@ -44,10 +48,22 @@ describe('la web, empaquetada', () => {
     expect(nombres.filter((n) => /kernel\.worklet.*\.js$/.test(n))).toHaveLength(1);
   });
 
+  // Los topes son los de docs/AUDIT/2026-12-23/09-web.md, §14.
   it('al abrir baja poco; el motor, solo al ir a tocar', () => {
     const deEntrada = inicial();
     expect(kB(deEntrada)).toBeLessThan(8);
+    expect(kB(de(/\.css$/))).toBeLessThan(14);
+    for (const pagina of de(/\.html$/)) expect(kB([pagina]), pagina.fileName).toBeLessThan(18);
     expect(kB(js().filter((f) => !deEntrada.includes(f)))).toBeLessThan(135);
+  });
+
+  it('la primera pantalla entera cabe en 160 KB, con las letras y la foto más grande', () => {
+    const fotos = de(/app-.*\.avif$/);
+    expect(fotos).toHaveLength(4);
+    const foto = fotos.reduce((a, b) => (bytes(a) > bytes(b) ? a : b));
+    const letras = de(/\.woff2$/);
+    expect(letras).toHaveLength(2);
+    expect(kB([...de(/^index\.html$/), ...de(/\.css$/), ...inicial(), ...letras, foto])).toBeLessThan(160);
   });
 
   it('lleva el beat grabado: cuatro vueltas y la cola, sin pasar de lo que pesa una foto', () => {

@@ -70,8 +70,16 @@ const pasos = [
 const r = spawnSync(process.execPath, [join(raiz, 'tools/qa/orbit-drive.mjs'), '-', taller, instancia], { input: JSON.stringify(pasos), encoding: 'utf8' });
 process.stdout.write(r.stdout + r.stderr);
 if (r.status) process.exit(r.status);
+/** Los tamaños que pide `piezas/Ventana.tsx`: a una densidad, a dos, y uno para quien no entiende AVIF. */
+const versiones = [
+  [2880, 'avif', { quality: 60, effort: 6, chromaSubsampling: '4:4:4' }],
+  [1440, 'avif', { quality: 70, effort: 6, chromaSubsampling: '4:4:4' }],
+  [1440, 'webp', { quality: 86, effort: 6 }],
+];
 for (const [tema, nombre] of [['dark', 'oscuro'], ['light', 'claro']]) {
-  const destino = join(raiz, `apps/web/src/capturas/app-${nombre}.webp`);
-  const { size, width, height } = await sharp(join(taller, `${tema}.png`)).webp({ quality: 86, effort: 6 }).toFile(destino);
-  console.log(destino.slice(raiz.length + 1), `${width} × ${height}`, `${Math.round(size / 1024)} KB`);
+  for (const [ancho, formato, opciones] of versiones) {
+    const destino = join(raiz, `apps/web/src/capturas/app-${nombre}-${ancho}.${formato}`);
+    const { size } = await sharp(join(taller, `${tema}.png`)).resize(ancho).toFormat(formato, opciones).toFile(destino);
+    console.log(destino.slice(raiz.length + 1), `${Math.round(size / 1000)} KB`);
+  }
 }
