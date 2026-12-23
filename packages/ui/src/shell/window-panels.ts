@@ -8,8 +8,7 @@
  * 1. cuando el equipo queda libre tras arrancar (`preloadPanels`), en el orden de
  *    abajo: lo que antes se abre al hacer un beat y grabar encima, primero;
  * 2. al señalar su botón o su entrada de menú (`preloadWindow`);
- * 3. antes de restaurar una ventana suelta (`state/detached.ts`), que nace sin
- *    estilos y los de un panel viajan con su código.
+ * 3. al arrancar, lo primero, el de las que van a volver a salir (`preloadReturning`).
  *
  * Se importa el archivo del componente, no el `index.ts` de su carpeta: un
  * barril que otro módulo importe de forma estática arrastraría el panel de
@@ -17,8 +16,10 @@
  * panel sigue funcionando igual, solo que sin partir.
  */
 
+import { savedDetached } from '../state/detached';
 import { useRecorderStore } from '../state/recorder';
 import { useUiStore, type WindowId } from '../state/ui';
+import { reopenedWindows } from '../state/workspace-memory';
 import { preloadInIdle } from './preload-queue';
 import { preloadable, type PreloadablePanel } from './preloadable';
 
@@ -64,6 +65,21 @@ const PANELS: Partial<Record<WindowId, PreloadablePanel>> = {
 /** Pide ya el código de una ventana. No falla: si no llega, lo dirá ella al abrirse. */
 export async function preloadWindow(id: WindowId): Promise<void> {
   await PANELS[id]?.preload().catch(() => undefined);
+}
+
+/** El escritorio no se queda esperando a un archivo que no llega: ya lo dirá su ventana. */
+const MAX_WAIT_MS = 1000;
+
+/**
+ * Pide el de las ventanas que van a volver a salir, dentro o fuera, y avisa cuando
+ * está. Va a la vez que la ventana nativa toma su tamaño, así que apenas retrasa.
+ */
+export async function preloadReturning(preload: (id: WindowId) => Promise<void> = preloadWindow): Promise<void> {
+  const settings = await window.orbit?.settings.get().catch(() => undefined);
+  if (!settings) return;
+  const ids = new Set([...reopenedWindows(settings), ...savedDetached(settings)]);
+  const limit = new Promise((done) => setTimeout(done, MAX_WAIT_MS));
+  await Promise.race([Promise.all([...ids].map(preload)), limit]);
 }
 
 /** Pide el de todas, sin estorbar. Se llama una vez, con el escritorio ya puesto. */

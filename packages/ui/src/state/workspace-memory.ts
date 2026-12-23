@@ -23,6 +23,7 @@
 
 import type { LayoutWindow } from '@orbit/core';
 import { isMaximizedBox } from '../shell/window-bounds';
+import { restoreDetached } from './detached';
 import {
   applyLayoutWindows,
   applyStartupLayout,
@@ -339,11 +340,19 @@ function viewportReaches(expected: { width: number; height: number }, settleMs: 
   });
 }
 
+/** Las ventanas que `initWorkspaceMemory` va a reabrir con estos ajustes. */
+export function reopenedWindows(settings: Record<string, unknown>): WindowId[] {
+  if (settings[REMEMBER_KEY] === false) return [];
+  const { boxes } = parseWorkspaceMeta(settings[SETTINGS_KEY]);
+  return Object.keys(boxes).filter((id): id is WindowId => isWindowId(id) && boxes[id]!.open);
+}
+
 /**
- * Restaura la disposición de la sesión anterior y empieza a recordarla.
+ * Restaura la disposición de la sesión anterior y empieza a recordarla. Devuelve
+ * si llegó a restaurar algo.
  *
- * Devuelve si llegó a restaurar algo. Llamar antes que `restoreDetached()`:
- * los editores que viven fuera se abren después y mandan ellos.
+ * Los editores que vivían fuera salen al final, con la disposición ya puesta:
+ * mandan ellos. Y en el mismo paso, sin esperas (ver `restoreDetached`).
  */
 export async function initWorkspaceMemory(): Promise<boolean> {
   const settings = await window.orbit?.settings.get().catch(() => undefined);
@@ -377,6 +386,7 @@ export async function initWorkspaceMemory(): Promise<boolean> {
   // Sin memoria (o sin nada guardado) no se dejan las cajas de fábrica
   // solapadas: el arranque se coloca según el espacio que hay de verdad.
   if (!restored) applyStartupLayout();
+  if (settings) restoreDetached(settings);
   return restored;
 }
 

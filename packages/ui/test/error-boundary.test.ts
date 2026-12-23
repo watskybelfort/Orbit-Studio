@@ -73,7 +73,7 @@ describe('la raíz', () => {
   it('el arranque va por ENCIMA de la barrera de lo que se ve: volver a abrir no arranca otra vez', () => {
     const runtime = functionBody(app, 'AppRuntime');
     expect(outside(runtime, /<AppShell\b/)).toEqual([]);
-    for (const once of ['checkRecovery()', 'restoreDetached(', 'decideStartup({', 'useShortcuts()', 'onSaveAndClose(']) {
+    for (const once of ['checkRecovery()', 'initWorkspaceMemory()', 'decideStartup({', 'useShortcuts()', 'onSaveAndClose(']) {
       expect(runtime, once).toContain(once);
       expect(functionBody(app, 'AppShell'), once).not.toContain(once);
     }

@@ -133,11 +133,13 @@ describe('cableado (lectura del código)', () => {
     expect(src).toMatch(/if \(size\) reflowWorkspace\(size\)/);
   });
 
-  it('mientras se restaura el escritorio las ventanas internas no animan su entrada', () => {
+  it('mientras se restaura el escritorio las ventanas internas ni se enseñan ni animan su entrada', () => {
     const css = readFileSync(join(__dirname, '../src/shell/window-motion.css'), 'utf8');
+    expect(css).toMatch(/html\[data-restoring\] \.iw \{\s*visibility: hidden;/);
     expect(css).toMatch(/html\[data-restoring\]\[data-style\] \.iw \{\s*transition: none;/);
     const app = readFileSync(join(__dirname, '../src/App.tsx'), 'utf8');
-    expect(app).toContain("document.documentElement.dataset['restoring'] = ''");
+    // Antes de pintar: con `useEffect` la primera imagen podía llevar las de fábrica.
+    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*document\.documentElement\.dataset\['restoring'\] = '';/);
     expect(app).toContain("delete document.documentElement.dataset['restoring']");
   });
 

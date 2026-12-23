@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import './theme/v4.css'; // el orden de las capas: antes que ningún otro CSS
 import './theme/compat.css'; // los nombres de hoy con los valores de la v4
@@ -31,7 +31,7 @@ import { Transport } from './shell/Transport';
 import { Workspace } from './shell/Workspace';
 import { StudioNavigation } from './shell/StudioNavigation';
 import { PANEL_NAMES } from './shell/window-catalog';
-import { preloadPanels, preloadWindow } from './shell/window-panels';
+import { preloadPanels, preloadReturning } from './shell/window-panels';
 import { RouteCableOverlay } from './shell/RouteCableOverlay';
 import { Browser } from './browser';
 import { ClaudePanel } from './claude/ClaudePanel';
@@ -51,7 +51,6 @@ import {
   type RecoveryOffer,
 } from './state/autosave';
 import { initPresence } from './collab/presence';
-import { restoreDetached } from './state/detached';
 import { flushWorkspaceMemory, initWorkspaceMemory, whenWindowSettled } from './state/workspace-memory';
 import { flushPendingPanelWidths, loadPanelWidths } from './state/panel-widths';
 import { flushPendingViewPrefs } from './state/editor-view-prefs';
@@ -201,6 +200,12 @@ function AppRuntime() {
     return () => offs.forEach((off) => off());
   }, []);
 
+  // Antes del primer pintado: hasta tener el escritorio restaurado no se enseña
+  // ninguna ventana interna (`shell/window-motion.css`).
+  useLayoutEffect(() => {
+    document.documentElement.dataset['restoring'] = '';
+  }, []);
+
   useEffect(() => {
     let alive = true;
     initClaudeBridge();
@@ -209,10 +214,9 @@ function AppRuntime() {
     // La salida de audio elegida en «Escucharme en vivo» es del equipo: vuelve sola.
     restoreOutputDevice();
     void initPlugins();
-    // El escritorio vuelve a montarse como lo dejaste y, encima, los editores
-    // que vivían en su propia ventana salen otra vez fuera (y en el monitor
-    // donde estaban: el sitio lo recuerda el main). En ese orden: los
-    // desacoplados mandan sobre la disposición interna.
+    // El escritorio vuelve a montarse como lo dejaste, y los editores que vivían
+    // en su propia ventana salen otra vez fuera (y en el monitor donde estaban: el
+    // sitio lo recuerda el main). Llenos: su código se pide lo primero y se espera.
     // Los anchos de los paneles se aplican ANTES de restaurar el escritorio:
     // `workspaceArea()` mide el panel vivo (o cae al token `--sidebar-width` /
     // `--assistant-width`), así que con los valores de fábrica mediría un área
@@ -220,17 +224,14 @@ function AppRuntime() {
     // Y nada se mide hasta que el main haya dejado la ventana con su geometría
     // de arranque (maximizada, o a su tamaño): medir la de 1440×900 recién
     // creada restauraba el escritorio encogido y lo volvía a guardar así.
-    // Mientras tanto las ventanas internas no animan su entrada: en una
-    // ventana aún oculta la animación podía quedarse a medias (cajas
-    // translúcidas «a medio pintar» al reabrir).
-    document.documentElement.dataset['restoring'] = '';
+    const returning = preloadReturning();
     // La pantalla de inicio espera a que el escritorio esté restaurado: deja
     // DETRÁS una sola ventana principal, y no puede pisarla la memoria.
     const workspaceReady = loadPanelWidths()
       .then(() => whenWindowSettled())
+      .then(() => returning)
       .then(() => initWorkspaceMemory())
       .finally(() => {
-        void restoreDetached(preloadWindow);
         // El código del resto de ventanas, cuando nadie lo note.
         preloadPanels();
         requestAnimationFrame(() => {

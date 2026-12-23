@@ -2,6 +2,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mirrorStyles } from '../src/shell/mirror-styles';
+import { useDetachedStore } from '../src/state/detached';
+import { useUiStore } from '../src/state/ui';
+import { isMarkedMaximized } from '../src/state/window-restore';
+import { initWorkspaceMemory, setWorkspaceMemory } from '../src/state/workspace-memory';
 import { readSource } from './read-source';
 
 describe('el alto de una ventana suelta', () => {
@@ -152,31 +156,44 @@ describe('los estilos de una ventana suelta (MEN-09)', () => {
 });
 
 describe('las sueltas que vuelven al arrancar', () => {
+  const box = { open: true, x: 40, y: 40, w: 700, h: 500 };
+  const set = vi.fn((_patch: Record<string, unknown>) => undefined);
+
+  beforeEach(() => {
+    set.mockClear();
+    const saved = {
+      workspaceLayout: { stems: { ...box, max: true }, nova: box },
+      detachedWindows: ['stems', 'history', 'no-existe'],
+    };
+    vi.stubGlobal('window', { orbit: { settings: { get: async () => saved, set } } });
+  });
   afterEach(() => {
+    setWorkspaceMemory(false);
+    useDetachedStore.setState({ detached: {} });
     vi.unstubAllGlobals();
-    vi.resetModules();
   });
 
-  it('esperan a tener el código de su panel: con él llegan sus estilos', async () => {
-    vi.resetModules();
-    vi.stubGlobal('window', {
-      orbit: { settings: { get: async () => ({ detachedWindows: ['stems', 'history', 'no-existe'] }), set: vi.fn() } },
-    });
-    const { restoreDetached, useDetachedStore } = await import('../src/state/detached');
-    const { useUiStore } = await import('../src/state/ui');
-    const arrived: (() => void)[] = [];
-    const preload = vi.fn((_id: string) => new Promise<void>((done) => arrived.push(done)));
+  it('salen en el mismo paso que el resto del escritorio: ninguna asoma antes dentro de Orbit', async () => {
+    const inside: string[] = [];
+    // React pinta en la microtarea que sigue a un cambio del store.
+    const look = () => {
+      const { windows } = useUiStore.getState();
+      const { detached } = useDetachedStore.getState();
+      for (const id of ['stems', 'history'] as const) if (windows[id].open && !detached[id]) inside.push(id);
+    };
+    const off = useUiStore.subscribe(() => queueMicrotask(look));
+    await initWorkspaceMemory();
+    off();
+    expect(inside).toEqual([]);
+    expect(useDetachedStore.getState().detached).toEqual({ stems: true, history: true });
+    // También la que el escritorio guardado tenía cerrada: fuera pero cerrada no se vería.
+    const { windows } = useUiStore.getState();
+    expect([windows.stems.open, windows.history.open, windows.nova.open]).toEqual([true, true, true]);
+    expect(set.mock.calls.filter(([patch]) => 'detachedWindows' in patch), 'restaurar no se guarda a sí mismo').toEqual([]);
+  });
 
-    const restored = restoreDetached(preload);
-    await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(2));
-    expect(preload.mock.calls.map(([id]) => id)).toEqual(['stems', 'history']);
-    arrived[0]!();
-    await Promise.resolve();
-    expect(useUiStore.getState().windows.stems.open, 'ni una a medias').toBe(false);
-
-    arrived[1]!();
-    await restored;
-    expect(useDetachedStore.getState().detached).toMatchObject({ stems: true, history: true });
-    expect(useUiStore.getState().windows.stems.open).toBe(true);
+  it('la que estaba maximizada dentro lo sigue estando cuando vuelve', async () => {
+    await initWorkspaceMemory();
+    expect(isMarkedMaximized('stems')).toBe(true);
   });
 });

@@ -11,9 +11,10 @@
 
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { preloadInIdle } from '../src/shell/preload-queue';
 import { preloadable } from '../src/shell/preloadable';
+import { preloadReturning } from '../src/shell/window-panels';
 import { readSource } from './read-source';
 
 const panels = readSource('shell/window-panels.ts');
@@ -135,3 +136,49 @@ describe('la cola de precarga', () => {
     expect(nav.match(/void preloadWindow\(/g)).toHaveLength(3);
   });
 });
+
+describe('las que vuelven a salir al arrancar', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const box = { open: true, x: 0, y: 0, w: 700, h: 400 };
+    const saved = {
+      // Ajustes es de pasada: no se reabre, así que su código no corre prisa.
+      workspaceLayout: { nova: box, settings: box, lfo: { ...box, open: false } },
+      detachedWindows: ['stems'],
+    };
+    vi.stubGlobal('window', { orbit: { settings: { get: async () => saved } } });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('se pide el código de todas, dentro y fuera, y se espera al último', async () => {
+    const arrived: (() => void)[] = [];
+    const preload = vi.fn((_id: string) => new Promise<void>((done) => arrived.push(done)));
+    const ready = vi.fn();
+    void preloadReturning(preload).then(ready);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(preload.mock.calls.map(([id]) => id)).toEqual(['nova', 'stems']);
+    arrived[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).not.toHaveBeenCalled();
+    arrived[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).toHaveBeenCalledOnce();
+  });
+
+  it('un archivo que no llega no deja el escritorio sin poner', async () => {
+    const ready = vi.fn();
+    void preloadReturning(() => new Promise(() => undefined)).then(ready);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ready).toHaveBeenCalledOnce();
+  });
+
+  it('App lo pide al empezar y lo espera antes de poner el escritorio', () => {
+    expect(readSource('App.tsx')).toMatch(
+      /const returning = preloadReturning\(\);[^;]*?const workspaceReady = loadPanelWidths\(\)[^;]*?\.then\(\(\) => returning\)\s*\.then\(\(\) => initWorkspaceMemory\(\)\)/,
+    );
+  });
+});
+

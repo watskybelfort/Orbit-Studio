@@ -35,9 +35,14 @@
       opacity var(--t-exit) var(--ease-exit);
   }
 
-  /* Arranque: mientras se restaura el escritorio (App pone `data-restoring` en
-     <html>) no se anima nada. La ventana nativa aún está oculta o maximizándose, y
-     una opacidad empezada ahí se veía a medias. */
+  /* Arranque: hasta que el escritorio está restaurado (App pone `data-restoring` en
+     <html>) las ventanas ni se enseñan ni se animan. Se veían un momento las de
+     fábrica antes de cambiar a las tuyas, y una opacidad empezada con la ventana
+     nativa aún oculta o maximizándose se veía a medias. */
+  html[data-restoring] .iw {
+    visibility: hidden;
+  }
+
   html[data-restoring][data-style] .iw {
     transition: none;
   }

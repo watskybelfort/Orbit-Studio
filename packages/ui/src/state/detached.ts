@@ -52,33 +52,33 @@ useDetachedStore.subscribe(() => {
   void window.orbit?.settings.set({ [SETTINGS_KEY]: ids });
 });
 
+/** Los editores que estaban fuera la última vez, según settings.json. */
+export function savedDetached(settings: Record<string, unknown>): WindowId[] {
+  const raw = settings[SETTINGS_KEY];
+  return (Array.isArray(raw) ? raw : []).filter(isWindowId);
+}
+
 /**
  * Vuelve a sacar los editores que estaban fuera la última vez (y abre su
  * ventana si estaba cerrada: un editor fuera pero "cerrado" no se vería).
  * Si el navegador bloquea la ventana emergente, DetachedWindow re-acopla solo.
  *
- * `preload` pide antes el código de cada una (y con él, sus estilos): sin
- * esperarlo, la ventana aparecía vacía y se llenaba después.
+ * Síncrona: la llama `initWorkspaceMemory` en el mismo paso en que pone el resto
+ * del escritorio. Con una espera entre medias, cada una aparecía dentro de Orbit
+ * antes de saltar fuera.
  */
-export async function restoreDetached(preload: (id: WindowId) => Promise<unknown> = () => Promise.resolve()): Promise<void> {
-  const settings = await window.orbit?.settings.get().catch(() => undefined);
-  if (!settings) return;
-  const raw = settings[SETTINGS_KEY];
-  const ids = (Array.isArray(raw) ? raw : []).filter(isWindowId);
-  if (ids.length === 0) {
-    lastSaved = '';
-    return;
-  }
+export function restoreDetached(settings: Record<string, unknown>): void {
+  const ids = savedDetached(settings);
   // Marca lo guardado como ya escrito: restaurar no puede disparar un guardado
   // que, a medio camino, dejara la lista a medias.
   lastSaved = ids.join(',');
-  await Promise.all(ids.map(preload));
+  if (ids.length === 0) return;
   const ui = useUiStore.getState();
   for (const id of ids) ui.openWindow(id);
   useDetachedStore.setState((s) => ({
     detached: { ...s.detached, ...Object.fromEntries(ids.map((id) => [id, true])) },
   }));
-  await syncAlwaysOnTop(ids);
+  void syncAlwaysOnTop(ids);
 }
 
 /**
