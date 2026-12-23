@@ -4,7 +4,8 @@
  */
 
 import { formatParamValue, paramLabel, tr } from '@orbit/core';
-import { DELAY_BEATS, delayRepeats, nearestDivision } from '../curves/delay';
+import { useProject } from '../../state/useProject';
+import { DELAY_BEATS, delayRepeats, delayStep, nearestDivision } from '../curves/delay';
 import { toUnit, type Axis } from '../plot/axes';
 import { Plot, PlotGrid, PlotNode } from '../plot/Plot';
 import type { GraphProps } from '../controls';
@@ -20,16 +21,26 @@ const TALL = 0.42;
 
 export function DelayBody({ controls, params }: GraphProps) {
   const text = (key: string): string => formatParamValue(controls.spec(key)!, controls.get(key));
-  const repeats = delayRepeats(params, 4);
-  const step = DELAY_BEATS[Math.round(params['time'] ?? 4)] ?? 0.75;
+  const bpm = useProject().tempo;
+  const repeats = delayRepeats(params, 4, bpm);
+  const step = delayStep(params, bpm);
+  const free = (params['unit'] ?? 0) >= 0.5;
+  const feel = (params['triplet'] ?? 0) >= 0.5 ? 2 / 3 : 1;
   // La segunda va por la derecha si rebota.
   const sign = (params['pingpong'] ?? 1) >= 0.5 ? -1 : 1;
   const height: Axis = { min: 0, max: 1, to: (v) => 0.5 + sign * v * TALL, from: (t) => (sign * (t - 0.5)) / TALL, step: 0.01 };
   const division: Axis = {
     min: 0,
     max: 7,
-    to: (v) => toUnit(BEATS, DELAY_BEATS[Math.round(v)] ?? 0.75),
-    from: (t) => nearestDivision(BEATS.min + t * (BEATS.max - BEATS.min)),
+    to: (v) => toUnit(BEATS, (DELAY_BEATS[Math.round(v)] ?? 0.75) * feel),
+    from: (t) => nearestDivision((BEATS.min + t * (BEATS.max - BEATS.min)) / feel),
+    step: 1,
+  };
+  const milliseconds: Axis = {
+    min: 1,
+    max: 1000,
+    to: (v) => toUnit(BEATS, (v / 60000) * bpm),
+    from: (t) => ((BEATS.min + t * (BEATS.max - BEATS.min)) * 60000) / bpm,
     step: 1,
   };
   // Cada vuelta pasa otra vez por el filtro: cuanto más cerrado, antes se oscurecen.
@@ -71,9 +82,9 @@ export function DelayBody({ controls, params }: GraphProps) {
             />
             <PlotNode
               controls={controls}
-              name={paramLabel('Time')}
-              text={text('time')}
-              x={{ key: 'time', axis: division, spec: controls.spec('time')! }}
+              name={paramLabel(free ? 'Milliseconds' : 'Time')}
+              text={text(free ? 'ms' : 'time')}
+              x={free ? { key: 'ms', axis: milliseconds, spec: controls.spec('ms')! } : { key: 'time', axis: division, spec: controls.spec('time')! }}
               at={{ y: 0.5 + TALL }}
               third="filter"
             />

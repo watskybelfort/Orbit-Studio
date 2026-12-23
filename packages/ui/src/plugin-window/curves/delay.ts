@@ -3,6 +3,12 @@
 /** Cuántos pulsos dura cada opción de «Tiempo». */
 export const DELAY_BEATS = [0.125, 0.25, 0.375, 0.5, 0.75, 1, 1.5, 2] as const;
 
+/** Lo que tarda en repetir, en pulsos: con milisegundos depende del tempo. */
+export function delayStep(p: Readonly<Record<string, number>>, bpm: number): number {
+  if ((p['unit'] ?? 0) >= 0.5) return ((p['ms'] ?? 250) / 60000) * bpm;
+  return (DELAY_BEATS[Math.round(p['time'] ?? 4)] ?? 0.75) * ((p['triplet'] ?? 0) >= 0.5 ? 2 / 3 : 1);
+}
+
 export interface Repeat {
   /** En pulsos desde el golpe. */
   beat: number;
@@ -14,8 +20,8 @@ export interface Repeat {
 const QUIET = 0.01;
 
 /** Las de un golpe igual por los dos lados, hasta `beats` pulsos después. */
-export function delayRepeats(p: Readonly<Record<string, number>>, beats: number): Repeat[] {
-  const step = DELAY_BEATS[Math.round(p['time'] ?? 4)] ?? 0.75;
+export function delayRepeats(p: Readonly<Record<string, number>>, beats: number, bpm = 120): Repeat[] {
+  const step = delayStep(p, bpm);
   const feedback = p['feedback'] ?? 0.4;
   const bounce = (p['pingpong'] ?? 1) >= 0.5;
   const out: Repeat[] = [];

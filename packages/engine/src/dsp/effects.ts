@@ -13,6 +13,7 @@ import { DeEsserUnit } from './deesser';
 import { PumpUnit } from './pump';
 import { TimeFxUnit } from './time-fx';
 import { DriveUnit } from './drive';
+import { Ducker } from './ducker';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
 import { Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
@@ -118,6 +119,8 @@ const FX_A = new Float64Array(FX_CHUNK);
 const FX_B = new Float64Array(FX_CHUNK);
 const FX_C = new Float64Array(FX_CHUNK);
 const FX_D = new Float64Array(FX_CHUNK);
+const FX_E = new Float64Array(FX_CHUNK);
+const FX_F = new Float64Array(FX_CHUNK);
 
 /*
  * Las ganancias no saltan. `setParams` llega una vez por bloque (la perilla, una
@@ -686,12 +689,26 @@ class VinylUnit implements EffectUnit {
 
 const DELAY_BEATS = [0.125, 0.25, 0.375, 0.5, 0.75, 1, 1.5, 2];
 
+/** De un tiempo a otro sonando: dos lecturas y un fundido. De golpe, un clic (07 §6.1). */
+const DELAY_MOVE_SECONDS = 0.03;
+
 class DelayUnit implements EffectUnit {
   private dl: DelayLine;
   private dr: DelayLine;
   private fbFilterL = new Biquad();
   private fbFilterR = new Biquad();
+  /** Quitar graves, dentro del lazo: cada vuelta se lleva más. */
+  private fbLowL = new Biquad();
+  private fbLowR = new Biquad();
+  private lowCut = false;
+  private readonly ducker: Ducker;
+  /** A qué distancia lee, a cuál va, y por dónde va el fundido entre las dos (1 = ha llegado). */
+  private readonly tap = new Float64Array([12000, 12000, 1]);
   private delaySamples = 12000;
+  private triplet = false;
+  /** El tiempo en milisegundos, o 0 si va con el compás. */
+  private ms = 0;
+  private fresh = true;
   private feedback = 0.4;
   private pingpong = true;
   private bpm = 140;
@@ -706,6 +723,7 @@ class DelayUnit implements EffectUnit {
      */
     this.dl = new DelayLine(sr * 6);
     this.dr = new DelayLine(sr * 6);
+    this.ducker = new Ducker(sr);
   }
 
   setTempo(bpm: number): void {
@@ -714,8 +732,15 @@ class DelayUnit implements EffectUnit {
   }
 
   private recalc(): void {
-    const beats = DELAY_BEATS[this.timeIndex]!;
-    this.delaySamples = Math.min(this.sr * 6 - 2, beats * (60 / this.bpm) * this.sr);
+    const beats = this.triplet ? (DELAY_BEATS[this.timeIndex]! * 2) / 3 : DELAY_BEATS[this.timeIndex]!;
+    this.delaySamples = Math.min(this.sr * 6 - 2, this.ms > 0 ? (this.ms / 1000) * this.sr : beats * (60 / this.bpm) * this.sr);
+    if (this.fresh) this.land();
+  }
+
+  private land(): void {
+    this.tap[0] = this.delaySamples;
+    this.tap[1] = this.delaySamples;
+    this.tap[2] = 1;
   }
 
   setParams(p: Record<string, number>): void {
@@ -725,6 +750,19 @@ class DelayUnit implements EffectUnit {
     const f = p['filter'] ?? 3500;
     this.fbFilterL.lowpass(f, 0.707, this.sr);
     this.fbFilterR.copyFrom(this.fbFilterL);
+    this.triplet = choice(p['triplet'], 2, 0) === 1;
+    this.ms = choice(p['unit'], 2, 0) === 1 ? Math.max(1, p['ms'] ?? 250) : 0;
+    const low = p['lowCut'] ?? 20;
+    if (low > 20) {
+      if (!this.lowCut) {
+        this.fbLowL.restart();
+        this.fbLowR.restart();
+      }
+      this.fbLowL.highpass(low, 0.707, this.sr);
+      this.fbLowR.copyFrom(this.fbLowL);
+    }
+    this.lowCut = low > 20;
+    this.ducker.set(p['duck'] ?? 0, p['duckRelease'] ?? 0.25);
     this.recalc();
   }
 
@@ -733,6 +771,11 @@ class DelayUnit implements EffectUnit {
     this.dr.clear();
     this.fbFilterL.restart();
     this.fbFilterR.restart();
+    this.fbLowL.restart();
+    this.fbLowR.restart();
+    this.ducker.reset();
+    this.fresh = true;
+    this.land();
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
@@ -740,14 +783,25 @@ class DelayUnit implements EffectUnit {
     // ninguna lectura alcanza lo que se escribe dentro del mismo tramo, así
     // que leer el tramo entero, filtrarlo y luego escribirlo da lo mismo que
     // leer-filtrar-escribir muestra a muestra (ver `DelayLine.readBlock`).
-    const d = this.delaySamples;
-    const span = Math.max(1, Math.floor(Math.max(1, d)));
+    const tap = this.tap;
     const fb = this.feedback;
+    this.ducker.measure(l, r, n);
+    this.fresh = false;
     for (let start = 0; start < n; ) {
+      // Un cambio a mitad de fundido espera a que acabe.
+      if (tap[2]! >= 1 && tap[0] !== this.delaySamples) {
+        tap[1] = this.delaySamples;
+        tap[2] = 0;
+      }
+      const moving = tap[2]! < 1;
+      const d = tap[0]!;
+      const span = Math.max(1, Math.floor(moving ? Math.min(d, tap[1]!) : d));
       const m = Math.min(FX_CHUNK, span, n - start);
       this.dl.readBlock(FX_A, 0, m, d);
       this.dr.readBlock(FX_B, 0, m, d);
+      if (moving) this.moveTap(m);
       this.fbFilterL.processPair(this.fbFilterR, FX_A, FX_B, 0, m);
+      if (this.lowCut) this.fbLowL.processPair(this.fbLowR, FX_A, FX_B, 0, m);
       for (let j = 0; j < m; j++) {
         const tapL = FX_A[j]!;
         const tapR = FX_B[j]!;
@@ -766,6 +820,24 @@ class DelayUnit implements EffectUnit {
       this.dr.writeBlock(FX_D, 0, m);
       start += m;
     }
+    this.ducker.apply(l, r, n);
+  }
+
+  /** De lo que se lee donde estaba a lo que se lee adonde va. */
+  private moveTap(m: number): void {
+    const tap = this.tap;
+    const to = tap[1]!;
+    this.dl.readBlock(FX_E, 0, m, to);
+    this.dr.readBlock(FX_F, 0, m, to);
+    const step = 1 / (DELAY_MOVE_SECONDS * this.sr);
+    let at = tap[2]!;
+    for (let j = 0; j < m; j++) {
+      at = Math.min(1, at + step);
+      FX_A[j]! += (FX_E[j]! - FX_A[j]!) * at;
+      FX_B[j]! += (FX_F[j]! - FX_B[j]!) * at;
+    }
+    tap[2] = at;
+    if (at >= 1) tap[0] = to;
   }
 }
 

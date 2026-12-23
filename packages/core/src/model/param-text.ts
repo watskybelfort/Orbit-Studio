@@ -170,6 +170,12 @@ export const PARAM_NAMES: Readonly<Record<string, Names>> = {
   Time: ['Tiempo', 'Time'],
   Feedback: ['Feedback', 'Feedback'],
   PingPong: ['Ping-pong', 'Ping-pong'],
+  Duck: ['Apartarse', 'Duck'],
+  'Duck release': ['Volver', 'Duck release'],
+  Feel: ['Figura', 'Feel'],
+  'Time in': ['Tiempo en', 'Time in'],
+  Milliseconds: ['Milisegundos', 'Milliseconds'],
+  'Drop lows': ['Quitar graves', 'Low cut'],
   Rate: ['Velocidad', 'Rate'],
   Depth: ['Profundidad', 'Depth'],
   Voices: ['Voces', 'Voices'],
@@ -231,6 +237,7 @@ const SHORT_NAMES: Readonly<Record<string, Names>> = {
   Match: ['Igualar', 'Match'],
   'Keep lows': ['Grave fijo', 'Keep lows'],
   'Max cut': ['Reducción', 'Reduction'],
+  'Drop lows': ['Sin graves', 'Low cut'],
 };
 
 /** Opciones de un selector → cómo se leen. Lo que no está se lee igual en los dos. */
@@ -279,6 +286,9 @@ const OPTION_NAMES: Readonly<Record<string, Names>> = {
   'End of 8 bars': ['Final de 8 compases', 'End of 8 bars'],
   'End of 16 bars': ['Final de 16 compases', 'End of 16 bars'],
   'By hand': ['A mano', 'By hand'],
+  Straight: ['Recta', 'Straight'],
+  Triplet: ['Tresillo', 'Triplet'],
+  Bar: ['Compás', 'Bar'],
   Classic: ['Clásico', 'Classic'],
   Smooth: ['Suave', 'Smooth'],
   Esses: ['Solo las eses', 'Only the esses'],

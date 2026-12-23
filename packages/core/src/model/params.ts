@@ -376,6 +376,14 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('feedback', 'Feedback', 0, 0.95, 0.4),
     p('pingpong', 'PingPong', 0, 1, 1, { options: ['Off', 'On'] }),
     p('filter', 'Filter', 200, 12000, 3500, { unit: 'Hz', curve: 'exp' }),
+    // Baja mientras suena lo que entra y sale en los huecos: el eco no tapa la letra (DSP-18).
+    p('duck', 'Duck', 0, 24, 0, { unit: 'dB', more: true }),
+    p('duckRelease', 'Duck release', 0.05, 0.8, 0.25, { unit: 's', curve: 'exp', more: true }),
+    // No son más opciones de `time`: con otra lista, una curva ya dibujada caería en otra división.
+    p('triplet', 'Feel', 0, 1, 0, { options: ['Straight', 'Triplet'], more: true }),
+    p('unit', 'Time in', 0, 1, 0, { options: ['Bar', 'ms'], more: true }),
+    p('ms', 'Milliseconds', 1, 1000, 250, { unit: 'ms', curve: 'exp', more: true }),
+    p('lowCut', 'Drop lows', 20, 1000, 20, { unit: 'Hz', curve: 'exp', off: 'min', more: true }),
   ],
   chorus: [
     p('rate', 'Rate', 0.05, 8, 0.8, { unit: 'Hz', curve: 'exp' }),

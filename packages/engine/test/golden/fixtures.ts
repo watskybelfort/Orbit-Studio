@@ -712,6 +712,12 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
   ),
 
   effectRig(
+    'fx-delay-aparte',
+    'Orbit Delay con todo lo nuevo: aparte mientras suena, tresillo y sin graves en el lazo',
+    [fx('delay', { time: 3, feedback: 0.55, pingpong: 1, filter: 6000, duck: 14, duckRelease: 0.12, triplet: 1, lowCut: 300 }, 0.5)],
+  ),
+
+  effectRig(
     'fx-chorus-gate',
     'Chorus (balance de voces) y gate (envolvente con umbral)',
     [

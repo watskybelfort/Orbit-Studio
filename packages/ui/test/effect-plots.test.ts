@@ -86,6 +86,18 @@ describe('el delay', () => {
     });
   }
 
+  it('en tresillo y en milisegundos también cae donde se dibuja', () => {
+    const cases: Record<string, number>[] = [{ time: 3, triplet: 1 }, { unit: 1, ms: 310 }];
+    for (const params of cases) {
+      const all = { feedback: 0.6, pingpong: 1, filter: 12000, ...params };
+      const [l] = impulse('delay', all, 2.2);
+      const first = delayRepeats(all, 4)[0]!;
+      const at = Math.round(first.beat * 0.5 * SR);
+      expect(l.slice(at - 4, at + 200).reduce((a, b) => a + b, 0)).toBeCloseTo(first.left, 2);
+      expect(l.slice(0, at - 8).every((v) => Math.abs(v) < 1e-6)).toBe(true);
+    }
+  });
+
   it('con las flechas se pasa a la división de al lado, aunque estén lejos', () => {
     const spec = effectSpecs('delay').find((s) => s.key === 'time')!;
     const time: NodeSide = { key: 'time', spec, axis: { min: 0, max: 7, to: (v) => (DELAY_BEATS[v] ?? 9) / 4, from: (t) => nearestDivision(t * 4), step: 1 } };

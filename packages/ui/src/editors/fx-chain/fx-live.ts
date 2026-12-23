@@ -43,9 +43,11 @@ function width(slot: LiveSlot): string {
 }
 
 function division(slot: LiveSlot): string {
+  if (param(slot, 'unit') >= 0.5) return formatUnit(param(slot, 'ms'), 'ms');
   const options = EFFECT_PARAMS.delay.find((s) => s.key === 'time')?.options ?? [];
   const i = Math.min(options.length - 1, Math.max(0, Math.round(param(slot, 'time'))));
-  return paramOptionLabel(options[i] ?? '');
+  const name = paramOptionLabel(options[i] ?? '');
+  return param(slot, 'triplet') >= 0.5 ? `${name}T` : name;
 }
 
 function tuning(slot: LiveSlot): string {
