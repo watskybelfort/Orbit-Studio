@@ -1,4 +1,4 @@
-import { beatsInBar, getLocale, tr } from '@orbit/core';
+import { beatsInBar, COMMANDS_VERSION, getLocale, tr } from '@orbit/core';
 /**
  * Panel de colaboración en tiempo real: crear/unirse a salas, código grande
  * para compartir, rol con el que entras, presencia (quién está, qué edita y
@@ -96,6 +96,7 @@ export function CollabPanel() {
   const missingSamples = useCollabStore((s) => s.missingSamples);
   const assetWarning = useCollabStore((s) => s.assetWarning);
   const chat = useCollabStore((s) => s.chat);
+  const roomVersion = useCollabStore((s) => s.roomVersion);
   const denied = useCollabStore((s) => s.denied);
   const roomProtected = useCollabStore((s) => s.roomProtected);
   const passwordPrompt = useCollabStore((s) => s.passwordPrompt);
@@ -330,6 +331,14 @@ export function CollabPanel() {
 
         {denied && <p className="collab-error">{denied}</p>}
 
+        {phase === 'online' && roomVersion < COMMANDS_VERSION && (
+          <p className="collab-note">
+            {peers.some((p) => p.outdated)
+              ? tr('Hay alguien con una versión anterior de Orbit: lo que esa versión no conoce no se puede usar aquí.', 'Someone has an older version of Orbit: what that version doesn’t know can’t be used here.')
+              : tr('El servidor de la sala es de una versión anterior de Orbit: lo que no conoce no se puede usar aquí.', 'The room’s server is an older version of Orbit: what it doesn’t know can’t be used here.')}
+          </p>
+        )}
+
         {phase === 'online' && peers.length > 0 && (
           <ul className="collab-peers">
             {peers.map((p) => (
@@ -360,6 +369,7 @@ export function CollabPanel() {
                       {ROLE_LABELS[peerRoles[String(p.clientId)] ?? p.role]}
                     </span>
                   )}
+                  {p.outdated && <span className="collab-peer-activity">· {tr('versión anterior', 'older version')}</span>}
                   {p.activity && (
                     <span className="collab-peer-activity">
                       · {p.activity.editor}

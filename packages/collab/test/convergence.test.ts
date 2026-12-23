@@ -225,7 +225,7 @@ describe('CommandLogBinding: convergencia', () => {
     const docA = new Y.Doc();
     const docB = new Y.Doc();
     linkDocs(docA, docB);
-    new CommandLogBinding(storeA, docA, { name: 'Ana', color: '#e6675a' }).start();
+    new CommandLogBinding(storeA, docA, { name: 'Ana', color: '#e6675a' }, { getRoomVersion: () => 1 }).start();
     new CommandLogBinding(storeB, docB, { name: 'Beto', color: '#5aa9e6' }).start();
     expect(storeB.project.channels[channel.id]).toBeDefined();
 

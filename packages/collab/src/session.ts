@@ -21,7 +21,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
-import { tr, type ProjectStore } from '@orbit/core';
+import { COMMANDS_VERSION, tr, type ProjectStore } from '@orbit/core';
 import { CommandLogBinding, type CollabUser, type DeniedInfo } from './command-log';
 import { ChatBinding, type ChatMessage } from './chat';
 import {
@@ -91,6 +91,8 @@ export interface PeerInfo {
   role: CollabRole;
   /** Este usuario tiene a Claude conectado trabajando en la sesión. */
   claudeActive?: boolean;
+  /** Tiene una versión de Orbit que no entiende todo lo de esta. */
+  outdated?: boolean;
   isSelf: boolean;
 }
 
@@ -150,6 +152,11 @@ export interface CollabSessionOptions {
   onRole?: (role: CollabRole) => void;
   /** Tabla de roles de la sala por clientID (para pintar quién es qué). */
   onRoles?: (roles: Record<string, CollabRole>) => void;
+  /**
+   * Con qué versión de comandos se habla en la sala, al entrar y cada vez que
+   * cambia. Por debajo de `COMMANDS_VERSION`, alguien —o el servidor— va atrás.
+   */
+  onRoomVersion?: (version: number) => void;
   /** Trozo del master de otro (streaming de escucha; ver audio-stream.ts). */
   onAudio?: (chunk: AudioChunk) => void;
   /** Llegó a la sala el contenido de un sample que aún no teníamos. */
@@ -175,6 +182,7 @@ export class CollabSession {
   private readonly onProjectReplaced: (() => void) | undefined;
   private readonly onRole: ((role: CollabRole) => void) | undefined;
   private readonly onRoles: ((roles: Record<string, CollabRole>) => void) | undefined;
+  private readonly onRoomVersion: ((version: number) => void) | undefined;
   private readonly onAudio: ((chunk: AudioChunk) => void) | undefined;
   private readonly onPasswordRequired: ((wrong: boolean) => void) | undefined;
   private readonly onRoomProtected: ((isProtected: boolean) => void) | undefined;
@@ -204,6 +212,8 @@ export class CollabSession {
    * "sala llena", que llegan por el mismo camino.
    */
   private awaitingAuth = false;
+  /** Lo dice el servidor al entrar; uno anterior no dice nada, y es la 1. */
+  private commandsVersion = 1;
   /** Estamos intentando entrar con la credencial de sesión. */
   private resuming = false;
 
@@ -232,6 +242,7 @@ export class CollabSession {
     this.onProjectReplaced = opts.onProjectReplaced;
     this.onRole = opts.onRole;
     this.onRoles = opts.onRoles;
+    this.onRoomVersion = opts.onRoomVersion;
     this.onAudio = opts.onAudio;
     this.onPasswordRequired = opts.onPasswordRequired;
     this.onRoomProtected = opts.onRoomProtected;
@@ -243,6 +254,7 @@ export class CollabSession {
     this.awareness = new awarenessProtocol.Awareness(this.doc);
     this.awareness.setLocalStateField('user', opts.user);
     this.awareness.setLocalStateField('role', this.currentRole);
+    this.awareness.setLocalStateField('commands', COMMANDS_VERSION);
     this.awareness.on('update', this.handleAwarenessUpdate);
     this.awareness.on('change', this.handleAwarenessChange);
     this.doc.on('update', this.handleDocUpdate);
@@ -285,6 +297,7 @@ export class CollabSession {
     if (this.awareness.getLocalState() === null) {
       this.awareness.setLocalStateField('user', this.user);
       this.awareness.setLocalStateField('role', this.currentRole);
+      this.awareness.setLocalStateField('commands', COMMANDS_VERSION);
     }
     return new Promise<void>((resolve, reject) => {
       this.firstSync = { resolve, reject };
@@ -343,6 +356,8 @@ export class CollabSession {
       const view = state['view'] as PeerView | undefined;
       if (view) info.view = view;
       if (state['claude'] === true) info.claudeActive = true;
+      const commands = state['commands'];
+      if (typeof commands !== 'number' || commands < COMMANDS_VERSION) info.outdated = true;
       peers.push(info);
     }
     return peers.sort((a, b) => a.clientId - b.clientId);
@@ -391,6 +406,9 @@ export class CollabSession {
         // quién es productor, y eso solo lo sabe la sala.
         this.peerRoles = message.roles;
         this.onRoles?.(message.roles);
+        break;
+      case 'roomVersion':
+        this.setRoomVersion(message.commands);
         break;
       case 'denied':
         // Esto es UNA acción rechazada, no la puerta cerrada. Iba a
@@ -584,6 +602,17 @@ export class CollabSession {
     return this.currentRole;
   }
 
+  /** Con qué versión de comandos se habla ahora en la sala (ver `onRoomVersion`). */
+  get roomVersion(): number {
+    return this.commandsVersion;
+  }
+
+  private setRoomVersion(version: number): void {
+    if (version === this.commandsVersion) return;
+    this.commandsVersion = version;
+    this.onRoomVersion?.(version);
+  }
+
   /** Cambia el rol propio en caliente (se publica y filtra desde ya). */
   setRole(role: CollabRole): void {
     this.currentRole = role;
@@ -686,6 +715,8 @@ export class CollabSession {
       if (this.ws !== ws) return;
       this.wsOpen = true;
       this.backoffMs = BACKOFF_START_MS;
+      // Mientras el servidor no diga otra cosa, se habla como con el más antiguo.
+      this.setRoomVersion(1);
       // En una sala abierta no hay `challenge`: la sesión se presenta aquí.
       // En una con contraseña, el servidor la ignora y llega el desafío, que se
       // responde con `resume` en `answerChallenge`.
@@ -713,6 +744,9 @@ export class CollabSession {
    * buena es la de después del authOk.
    */
   private sendHandshake(): void {
+    // Antes que el sync: el servidor responde a él con la sala, y tiene que saber
+    // si quien llega entiende lo que hay en el log.
+    this.send(encodeControl({ type: 'hello', commands: COMMANDS_VERSION }));
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_SYNC);
     syncProtocol.writeSyncStep1(encoder, this.doc);
@@ -781,6 +815,7 @@ export class CollabSession {
         // Por eso el que compacta no es "el clientID más bajo" a secas.
         isHost: () => this.isCompactor(),
         getRole: () => this.currentRole,
+        getRoomVersion: () => this.commandsVersion,
         ...(this.onDenied ? { onDenied: this.onDenied } : null),
         ...(this.onProjectReplaced ? { onProjectReplaced: this.onProjectReplaced } : null),
       });

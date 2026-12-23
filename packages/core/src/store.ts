@@ -518,6 +518,11 @@ export class ProjectStore {
     return false;
   }
 
+  /** ¿Es `cmd` lo que hizo el último Deshacer de `origin`? Entonces se quita con `redo`. */
+  isLastUndone(cmd: Command, origin = 'local'): boolean {
+    return this.redoStack.filter((entry) => entry.origin === origin).at(-1)?.command === cmd;
+  }
+
   get history(): readonly HistoryEntry[] {
     return this.undoStack;
   }

@@ -301,6 +301,21 @@
 - Node + `ws` + y-websocket protocol: rooms por código, persistencia snapshot
   del doc en disco, credenciales de sesión firmadas, lista de presencia.
 
+## Convivir con versiones anteriores
+
+Quien no ha actualizado comparte sala y archivos con quien sí. Tres reglas:
+
+1. **Lo que quepa en `params`, en `params`.** Todas las versiones aceptan y conservan una clave que no conocen.
+2. **Un archivo nuevo lo abre la v3.24.** Un destino de automatización de un `kind` nuevo, o un `param` de `mixer`
+   fuera de su lista, hace que la v3.24 no abra el archivo: no se crean. Se cuelgan de un efecto con un nombre propio
+   (`{ kind: 'effect', …, param: '$send:2' }`). Lo comprueba `core/test/reader-v324.test.ts` con el lector de la v3.24
+   de verdad (`tools/compat/v324.mjs`), recorriendo las tablas de hoy.
+3. **En una sala se habla con la versión del que va más atrás.** Cada cliente dice su `COMMANDS_VERSION`
+   (`core/src/command-version.ts`) al conectar y el servidor reparte la más baja. Un comando o un campo que esa versión
+   no conoce se apunta en su tabla y se dice con los de antes (`forVersion`); un efecto que no tiene, se rechaza
+   diciendo por qué. Si alguien de antes entra con el log ya escrito, el servidor lo mete en la base, que sí sabe leer
+   (`compactForOlder`). La interfaz que no quiera ofrecer algo así pregunta a `collab/room-accepts.ts`.
+
 ## Fronteras entre paquetes
 
 Es la regla dura 6 de `CLAUDE.md`, y aquí está el porqué. El grafo, medido

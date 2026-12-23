@@ -20,8 +20,8 @@ import './project-info.css';
 export function ProjectInfo() {
   const project = useProject();
   const lastBeat = useLastBeat((s) => s.beat);
-  // Entrar o salir de una sala cambia `canSaveGenre`.
-  useCollabStore((s) => s.phase);
+  // Quién hay en la sala cambia `canSaveGenre`.
+  useCollabStore((s) => s.roomVersion);
   const genreLocked = !canSaveGenre();
   // Lo guardado, si se puede guardar: un beat hecho en la sala no lo está.
   const genre = genreLocked ? songGenre(project, lastBeat) : project.meta.genre;
@@ -92,7 +92,7 @@ export function ProjectInfo() {
           disabled={genreLocked}
           title={
             genreLocked
-              ? tr('En una sala lo pone el beat que compongas: hay versiones que no saben guardarlo', 'In a room it comes from the beat you compose: some versions can’t save it')
+              ? tr('Alguien de la sala tiene una versión anterior de Orbit que no sabe guardarlo', 'Someone in the room has an older version of Orbit that can’t save it')
               : tr('Decide el Autotune que se pone solo y cómo se masteriza', 'Sets the automatic Autotune and how it’s mastered')
           }
           onChange={(e) => setMeta({ genre: (e.target.value || undefined) as ProjectGenre | undefined })}

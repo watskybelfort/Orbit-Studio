@@ -96,7 +96,17 @@ export type ControlMessage =
    */
   | { type: 'resume'; token: string; clientIds: number[] }
   /** Servidor → cliente: la credencial de sesión ya no vale; vuelve a la puerta. */
-  | { type: 'sessionExpired' };
+  | { type: 'sessionExpired' }
+  /**
+   * Cliente → servidor, lo primero de cada conexión: qué versión de comandos
+   * entiende (`COMMANDS_VERSION`). Quien sincroniza sin haberlo dicho es de la 1.
+   */
+  | { type: 'hello'; commands: number }
+  /**
+   * Servidor → todos: con qué versión se habla en la sala, que es la más baja de
+   * los que están y la del propio servidor. Uno anterior no lo manda: es la 1.
+   */
+  | { type: 'roomVersion'; commands: number };
 
 export function encodeControl(message: ControlMessage): Uint8Array {
   const encoder = encoding.createEncoder();
@@ -259,6 +269,12 @@ export function parseControl(json: string): ControlMessage | null {
     }
     case 'sessionExpired':
       return { type: 'sessionExpired' };
+    case 'hello':
+    case 'roomVersion': {
+      const commands = o['commands'];
+      if (typeof commands !== 'number' || !Number.isInteger(commands) || commands < 1) return null;
+      return { type: o['type'], commands };
+    }
     case 'roomAuth': {
       const isProtected = o['protected'];
       return typeof isProtected === 'boolean'

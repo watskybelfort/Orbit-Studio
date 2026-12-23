@@ -8,7 +8,7 @@
  * rehidratación de samples (sample-sync.ts) y el congelado del motor.
  */
 
-import { tr } from '@orbit/core';
+import { COMMANDS_VERSION, tr } from '@orbit/core';
 import { create } from 'zustand';
 import {
   CollabSession,
@@ -136,6 +136,8 @@ export interface CollabState {
   assetWarning: string | null;
   /** Chat de la sala (vive en el doc Yjs de la sesión). */
   chat: ChatMessage[];
+  /** Con qué versión de comandos se habla en la sala: la más baja de los que están. */
+  roomVersion: number;
   /** Último comando rechazado por permisos, para avisar en pantalla. */
   denied: string | null;
   /** La sala pide contraseña (lo dice el servidor). */
@@ -170,6 +172,7 @@ export const useCollabStore = create<CollabState>(() => ({
   missingSamples: [],
   assetWarning: null,
   chat: [],
+  roomVersion: COMMANDS_VERSION,
   denied: null,
   roomProtected: false,
   passwordPrompt: null,
@@ -233,7 +236,7 @@ function teardownSession(): void {
   }
   // Fuera de la sala no hay rol asignado: el que valga es otra vez el que uno
   // elija para presentarse.
-  useCollabStore.setState({ assignedRole: null, peerRoles: {} });
+  useCollabStore.setState({ assignedRole: null, peerRoles: {}, roomVersion: COMMANDS_VERSION });
   setStreamSender(null);
   resetMasterStream();
   // destroy() = disconnect (avisa a los demás, cierra socket, suelta el
@@ -404,6 +407,10 @@ async function startSession(
       if (session !== s) return;
       useCollabStore.setState({ peerRoles: table });
     },
+    onRoomVersion: (version) => {
+      if (session !== s) return;
+      useCollabStore.setState({ roomVersion: version });
+    },
     // Master de otro: no toca el proyecto, se saca por el AudioContext.
     onAudio: (chunk) => {
       if (session !== s) return;
@@ -442,6 +449,7 @@ async function startSession(
   session = s;
   useCollabStore.setState({
     phase: 'connecting',
+    roomVersion: s.roomVersion,
     roomCode: code,
     peers: [],
     error: null,

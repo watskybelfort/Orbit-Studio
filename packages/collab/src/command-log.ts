@@ -24,12 +24,15 @@
 import * as Y from 'yjs';
 import {
   applyCommand,
+  COMMANDS_VERSION,
   commandProblem,
   commandWrites,
+  forVersion,
   missedPlaces,
   sameWrites,
   tr,
   parseProject,
+  roomRefusal,
   serializeProjectCompact,
   type Command,
   type FieldWrite,
@@ -121,6 +124,11 @@ export interface CommandLogOptions {
    * caliente (el productor te asciende) no obligue a rehacer el binding.
    */
   getRole?: () => CollabRole;
+  /**
+   * Con qué versión de comandos se habla en la sala: la más baja de quienes están
+   * (ver `command-version.ts` de core). Por defecto, la nuestra.
+   */
+  getRoomVersion?: () => number;
   /** Se llama cuando un comando se rechaza por permisos (no rompe la sesión). */
   onDenied?: (info: DeniedInfo) => void;
   /**
@@ -207,18 +215,73 @@ function collectTrackDeletions(cmd: Command): Id[] {
 }
 
 /**
- * El comando sin lo que una v3.24 no conoce, y por lo que rechazaría el lote
- * entero: hoy, solo el género del tema. Componer en una sala ya no lo lleva;
- * esto es para deshacer o rehacer en ella un beat compuesto antes de crearla.
+ * ¿Se aplica esta entrada? Se decide igual en todas partes (rol y `own` viajan
+ * sellados en ella), así que lo que se rechaza se rechaza en toda la sala.
+ *
+ * El filtro de FORMA va antes que el de rol a propósito: `checkRole` recorre el
+ * lote (`for (const sub of cmd.commands)`) y el registro de dueños lee
+ * `cmd.channel.id`, así que una entrada con `commands: [null]` o `channel: null`
+ * —que escribe la red— reventaba ahí dentro. Y con la misma barrera que el
+ * servidor: un validador que revienta no es permiso para aplicarla.
  */
-function forOlderClients(cmd: Command): Command | null {
-  if (cmd.type === 'batch') {
-    const commands = cmd.commands.map(forOlderClients).filter((c) => c !== null);
-    return commands.length > 0 ? { ...cmd, commands } : null;
+function logEntryAllowed(entry: LogEntry, project: Project): boolean {
+  try {
+    if (commandProblem(entry.cmd) !== null) return false;
+  } catch (err) {
+    console.warn('[collab] comando que no se puede juzgar, se descarta:', err);
+    return false;
   }
-  if (cmd.type !== 'setMeta' || !('genre' in cmd.patch)) return cmd;
-  const { genre: _, ...patch } = cmd.patch;
-  return Object.keys(patch).length > 0 ? { ...cmd, patch } : null;
+  const role = isCollabRole(entry.role) ? entry.role : DEFAULT_ROLE;
+  return checkRole(role, entry.cmd, roleContext(entry, project)).allowed;
+}
+
+/** `snapshotSeq` de un `meta`, sin lo que se sumó para obligar a releer la base (`compactForOlder`). */
+function readSnapshotSeq(meta: Y.Map<string | number>): number {
+  const read = (key: string) => {
+    const value = Number(meta.get(key) ?? 0);
+    return Number.isFinite(value) ? value : 0;
+  };
+  return read('snapshotSeq') - read('snapshotForced');
+}
+
+/**
+ * Mete el log entero en la base de la sala, para quien no entiende lo que hay en él.
+ * La v3.24 se salta los comandos que no conoce y se quedaría con otro proyecto; la
+ * base sí la abre. Lo hace el servidor, dentro de su propia transacción.
+ *
+ * `snapshotSeq` sube uno de más a propósito: una v3.24 que ya se había saltado algo
+ * ve que las cuentas no le salen y relee la base, que es lo que hace falta. Los
+ * demás saben que ese uno no cuenta (`snapshotForced`) y conservan su Deshacer.
+ * false = la base no se puede leer, y no se ha tocado nada.
+ */
+export function compactForOlder(doc: Y.Doc, origin: unknown): boolean {
+  const log = doc.getArray<LogEntry>('commands');
+  const meta = doc.getMap<string | number>('meta');
+  const snapshot = meta.get('snapshot');
+  if (typeof snapshot !== 'string') return false;
+  let project: Project;
+  try {
+    project = parseProject(snapshot);
+  } catch {
+    return false;
+  }
+  const entries = log.toArray();
+  applyLogAlProyecto(project, entries, (entry) => logEntryAllowed(entry, project), (p, cmd) => {
+    try {
+      applyCommand(p, cmd);
+    } catch {
+      // Determinista: si aquí no aplica, no aplica en ningún cliente.
+    }
+  });
+  const raw = Number(meta.get('snapshotSeq') ?? 0);
+  const forced = Number(meta.get('snapshotForced') ?? 0);
+  doc.transact(() => {
+    meta.set('snapshot', serializeProjectCompact(project));
+    meta.set('snapshotSeq', raw + entries.length + 1);
+    meta.set('snapshotForced', forced + 1);
+    log.delete(0, entries.length);
+  }, origin);
+  return true;
 }
 
 /**
@@ -235,6 +298,7 @@ export class CommandLogBinding {
   private readonly compactThreshold: number;
   private readonly isHost: () => boolean;
   private readonly getRole: () => CollabRole;
+  private readonly getRoomVersion: () => number;
   private readonly onDenied: ((info: DeniedInfo) => void) | undefined;
   private readonly onProjectReplaced: (() => void) | undefined;
 
@@ -279,6 +343,7 @@ export class CommandLogBinding {
     this.compactThreshold = opts.compactThreshold ?? DEFAULT_COMPACT_THRESHOLD;
     this.isHost = opts.isHost ?? (() => true);
     this.getRole = opts.getRole ?? (() => DEFAULT_ROLE);
+    this.getRoomVersion = opts.getRoomVersion ?? (() => COMMANDS_VERSION);
     this.onDenied = opts.onDenied;
     this.onProjectReplaced = opts.onProjectReplaced;
     this.coalesceMs = opts.coalesceMs ?? COALESCE_MS;
@@ -317,8 +382,14 @@ export class CommandLogBinding {
       if (origin.startsWith('remote:')) return;
       // El inverso de un comando denegado que estamos revirtiendo: ni al log.
       if (this.reverting) return;
-      const sent = forOlderClients(cmd);
-      if (sent) this.append(sent, inverse, origin, mergeKey);
+      const version = this.getRoomVersion();
+      const refusal = roomRefusal(cmd, version);
+      if (refusal !== null) {
+        this.revertLocal(cmd, origin, this.getRole(), refusal);
+        return;
+      }
+      const sent = forVersion(cmd, inverse, this.store.project, version);
+      if (sent) this.append(sent.cmd, sent.inverse, origin, mergeKey, cmd);
     });
 
     // Por si el doc traía entradas pendientes fuera del caso estándar.
@@ -379,12 +450,13 @@ export class CommandLogBinding {
 
   // ── Local → log ────────────────────────────────────────────────────────────
 
-  private append(cmd: Command, inverse: Command, origin: string, mergeKey?: string): void {
+  /** `done` es lo que se hizo aquí, si a la sala se le dice de otra forma (`forVersion`). */
+  private append(cmd: Command, inverse: Command, origin: string, mergeKey?: string, done = cmd): void {
     const role = this.getRole();
     const own = this.deletesOnlyOwnTracks(cmd);
     const verdict = checkRole(role, cmd, { ownCreation: own, masterHasAutotune: masterHasAutotune(this.store.project) });
     if (!verdict.allowed) {
-      this.revertLocal(cmd, origin, role, verdict.reason ?? tr('Tu rol no permite este cambio.', "Your role doesn't allow this change."));
+      this.revertLocal(done, origin, role, verdict.reason ?? tr('Tu rol no permite este cambio.', "Your role doesn't allow this change."));
       return;
     }
     this.rememberOwnCreations(cmd);
@@ -484,7 +556,9 @@ export class CommandLogBinding {
     this.reverting = true;
     let reverted = false;
     try {
-      reverted = this.store.undo(origin);
+      // Si lo denegado salió de un Deshacer, lo contrario es rehacer: otro Deshacer
+      // se llevaría por delante el paso anterior.
+      reverted = this.store.isLastUndone(cmd, origin) ? this.store.redo(origin) : this.store.undo(origin);
     } finally {
       this.reverting = false;
     }
@@ -496,33 +570,8 @@ export class CommandLogBinding {
     this.onDenied?.({ cmd, role, reason, user: this.user.name, local: true });
   }
 
-  /**
-   * ¿Permite el rol del EMISOR esta entrada? Se evalúa igual en todos los
-   * clientes (rol y `own` viajan sellados en la entrada), así que un comando
-   * rechazado se rechaza en todas partes y la convergencia se mantiene.
-   */
-  /**
-   * ¿Se puede siquiera intentar esta entrada?
-   *
-   * El filtro de FORMA va antes que el de rol a propósito: `checkRole` recorre el
-   * lote (`for (const sub of cmd.commands)`) y el registro de dueños lee
-   * `cmd.channel.id`, así que una entrada con `commands: [null]` o `channel: null`
-   * —que escribe la red— reventaba ahí dentro. Con la forma delante, la entrada
-   * malformada se descarta aquí y la delega quien puede darla: el servidor, que
-   * la retira del log y avisa con el motivo.
-   */
   private entryAllowed(entry: LogEntry, project: Project = this.store.project): boolean {
-    // Y con la misma barrera que el servidor: un validador que revienta no es permiso
-    // para aplicar la entrada. Sin esto, una excepción aquí se tragaba el registro de
-    // esa entrada y el resto del log seguía, con el comando inválido dentro.
-    try {
-      if (commandProblem(entry.cmd) !== null) return false;
-    } catch (err) {
-      console.warn('[collab] comando que no se puede juzgar, se descarta:', err);
-      return false;
-    }
-    const role = isCollabRole(entry.role) ? entry.role : DEFAULT_ROLE;
-    return checkRole(role, entry.cmd, roleContext(entry, project)).allowed;
+    return logEntryAllowed(entry, project);
   }
 
   /** Apunta lo que creamos nosotros (para poder deshacer su creación). */
@@ -788,10 +837,9 @@ export class CommandLogBinding {
     this.notifyProjectReplaced();
   }
 
-  /** `snapshotSeq` del doc ahora mismo (0 si falta o no es un número). */
+  /** `snapshotSeq` del doc ahora mismo (0 si falta o no es un número). Ver `readSnapshotSeq`. */
   private currentSnapshotSeq(): number {
-    const seq = Number(this.meta.get('snapshotSeq') ?? 0);
-    return Number.isFinite(seq) ? seq : 0;
+    return readSnapshotSeq(this.meta);
   }
 
   /** El log entero sobre `project`, que aún no es el del store. Devuelve las claves aplicadas. */
@@ -846,7 +894,7 @@ export class CommandLogBinding {
     }, this);
     // Nuestra propia compactación no pasa por `process` (el observer salta las
     // transacciones propias): se anota aquí que lo absorbido ya está contado.
-    this.lastSnapshotSeq = snapshotSeq;
+    this.lastSnapshotSeq = this.currentSnapshotSeq();
     for (const entry of entries) {
       const key = entryKey(entry.client, entry.seq);
       this.applied.delete(key);

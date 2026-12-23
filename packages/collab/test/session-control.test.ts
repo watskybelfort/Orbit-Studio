@@ -56,3 +56,12 @@ describe('credencial de sesión en el canal de control', () => {
   });
 });
 
+
+describe('con qué versión se habla en la sala', () => {
+  it('hello y roomVersion llevan un entero desde 1, y nada más', () => {
+    for (const type of ['hello', 'roomVersion']) {
+      expect(parseControl(JSON.stringify({ type, commands: 2 }))).toEqual({ type, commands: 2 });
+      for (const commands of [0, -1, 1.5, '2', null, undefined]) expect(parseControl(JSON.stringify({ type, commands }))).toBeNull();
+    }
+  });
+});

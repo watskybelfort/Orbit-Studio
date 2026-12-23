@@ -28,7 +28,7 @@ import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { WebSocketServer, WebSocket as WsSocket, type RawData } from 'ws';
 import * as Y from 'yjs';
-import { getLocale, parseProject, setLocale, tr } from '@orbit/core';
+import { COMMANDS_VERSION, getLocale, parseProject, setLocale, tr, understood, type Command } from '@orbit/core';
 import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
@@ -41,6 +41,7 @@ import {
   MESSAGE_AUDIO,
   MESSAGE_CONTROL,
   authMessage,
+  compactForOlder,
   consumeInvite,
   encodeAudioChunk,
   encodeControl,
@@ -439,6 +440,12 @@ class Room {
   readonly code: string;
   readonly doc = new Y.Doc();
   readonly awareness = new awarenessProtocol.Awareness(this.doc);
+  /** Qué versión de comandos entiende cada socket. Falta mientras no ha dicho nada (`versionOf`). */
+  private readonly versions = new Map<WsSocket, number>();
+  /** Con la que se habla: la más baja de los que están y la de este servidor. */
+  private version = COMMANDS_VERSION;
+  /** Ha entrado en el log algo que alguien de la sala no entiende. */
+  private notForAll = false;
   /** Socket → clientIDs de awareness que controla (para limpiar al cerrar). */
   readonly conns = new Map<WsSocket, Set<number>>();
   /** Roles de la sala: los decide el servidor, no el cliente (room-roles.ts). */
@@ -959,9 +966,13 @@ class Room {
       const messageType = decoding.readVarUint(decoder);
       switch (messageType) {
         case MESSAGE_SYNC: {
+          // Sincroniza sin haber dicho qué entiende: es de antes de que se dijera.
+          if (!this.versions.has(conn)) this.setVersion(conn, 1);
           const encoder = encoding.createEncoder();
           encoding.writeVarUint(encoder, MESSAGE_SYNC);
           syncProtocol.readSyncMessage(decoder, encoder, this.doc, conn);
+          // Lo mandó quien aún no sabía que había entrado alguien de antes.
+          if (this.notForAll) this.absorbLog();
           // step1 del cliente → respondemos step2 solo a él.
           if (encoding.length(encoder) > 1) {
             conn.send(encoding.toUint8Array(encoder));
@@ -1139,6 +1150,7 @@ class Room {
     // y recuperar sus clientID (S7/S10).
     this.connInvites.delete(conn);
     this.connSessions.delete(conn);
+    if (this.versions.delete(conn)) this.updateVersion();
     if (key === undefined) return;
     const { promoted } = this.roles.leave(key);
     if (promoted !== null) {
@@ -1281,10 +1293,43 @@ class Room {
     this.broadcast(encodeControl({ type: 'roles', roles: table }));
   }
 
+  /** Apunta qué entiende un socket y, si con él cambia la sala, se lo dice a todos. */
+  private setVersion(conn: WsSocket, version: number): void {
+    this.versions.set(conn, version);
+    if (!this.updateVersion()) this.sendControl(conn, { type: 'roomVersion', commands: this.version });
+  }
+
+  /** Recalcula con qué versión se habla. true = ha cambiado, y ya lo sabe toda la sala. */
+  private updateVersion(): boolean {
+    const version = Math.min(COMMANDS_VERSION, ...this.versions.values());
+    if (version === this.version) return false;
+    const lower = version < this.version;
+    this.version = version;
+    this.broadcast(encodeControl({ type: 'roomVersion', commands: version }));
+    // Quien acaba de llegar se saltaría lo del log que no conoce: recibe la base.
+    if (lower && this.logShadow.some((entry) => !this.forAll(entryCommand(entry)))) this.absorbLog();
+    return true;
+  }
+
+  /** ¿Entienden este comando todos los que están? Lo que ni siquiera es un comando no lo aplica nadie. */
+  private forAll(cmd: Command | null): boolean {
+    return cmd === null || understood(cmd, this.version);
+  }
+
+  /** El log, dentro de la base que carga quien entra (ver `compactForOlder`). */
+  private absorbLog(): void {
+    this.notForAll = false;
+    if (compactForOlder(this.doc, ROLE_ENFORCER)) this.rebuildLogShadow();
+  }
+
   /** Petición de control de un cliente: reparto de roles y puerta de la sala. */
   private handleControl(conn: WsSocket, json: string): void {
     const message = parseControl(json);
     if (!message) return;
+    if (message.type === 'hello') {
+      this.setVersion(conn, message.commands);
+      return;
+    }
     if (message.type === 'resume') {
       const claim = verifySession(message.token, this.code);
       if (!claim) {
@@ -1540,6 +1585,7 @@ class Room {
             type: typeof raw?.type === 'string' ? raw.type : '?',
           });
         } else if (cmd) {
+          if (!this.forAll(cmd)) this.notForAll = true;
           // Entrada ACEPTADA. Primero lo que borra, después lo que crea.
           //
           // Lo que borra es lo que suelta la autoría (S10, la parte que quedaba

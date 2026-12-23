@@ -124,6 +124,8 @@ export default [
       '**/.vite/**',
       '**/coverage/**',
       'apps/desktop/dist/**',
+      // Orbit v3.24 ya compilado, para las pruebas de compatibilidad: no se toca.
+      'tools/compat/**',
       // Ficheros de declaración: son solo tipos y el parser de Babel los ve
       // como un módulo lleno de `declare`, sin nada que un linter sintáctico
       // pueda decir. Los vigila `tsc`.

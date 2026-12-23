@@ -6,7 +6,7 @@
 export { CollabSession } from './session';
 export type { CollabSessionOptions, PeerActivity, PeerInfo, PeerView } from './session';
 
-export { CommandLogBinding, DEFAULT_COMPACT_THRESHOLD } from './command-log';
+export { CommandLogBinding, compactForOlder, DEFAULT_COMPACT_THRESHOLD } from './command-log';
 export type { CollabUser, CommandLogOptions, DeniedInfo, LogEntry } from './command-log';
 
 export {

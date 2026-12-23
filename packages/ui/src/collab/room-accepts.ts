@@ -1,16 +1,19 @@
 /**
- * Qué puede ir ahora en un comando sin romperle la sala a nadie.
+ * Qué se puede usar ahora sin romperle la sala a nadie (90 §8.2).
  *
- * El validador de la v3.24 rechaza un campo que no conoce, y si va dentro de un
- * lote cae el lote entero: un beat compuesto en la sala no llegaría a quien no
- * haya actualizado (90 §3.1). Cuando la sala diga la versión de cada uno, es aquí
- * donde se pregunta.
+ * Casi nada tiene que preguntarlo: lo que una versión anterior no entiende se le
+ * dice de otra forma, y lo que no puede usar se rechaza con su motivo, todo en
+ * `@orbit/collab`. Esto es para no OFRECER lo que luego no va a entrar.
  */
 
+import { effectVersion } from '@orbit/core';
 import { useCollabStore } from './collab-state';
 
+/** Con qué versión de comandos se habla: la de la sala, o la de este Orbit si no hay sala. */
+const roomVersion = (): number => useCollabStore.getState().roomVersion;
+
 /** ¿Puede el proyecto guardar su género (`meta.genre`)? */
-export function canSaveGenre(): boolean {
-  const { phase } = useCollabStore.getState();
-  return phase !== 'online' && phase !== 'connecting';
-}
+export const canSaveGenre = (): boolean => roomVersion() >= 2;
+
+/** ¿Pueden usar este efecto todos los de la sala? */
+export const roomHasEffect = (kind: string): boolean => effectVersion(kind) <= roomVersion();
