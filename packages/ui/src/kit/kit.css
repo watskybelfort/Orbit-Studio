@@ -1,0 +1,191 @@
+/* Las piezas comunes de la v4 (03 §4 y apéndice B, con lo que corrige 92 §3.4, §3.5 y
+   §3.11). Una pieza, una clase con prefijo `o-`; el componente está al lado, y todas
+   juntas, con sus estados, en la página de muestra (`muestra/`).
+
+   Solo tokens. Lo que se queda es opaco y va con la curva continua y su radio por
+   `--ck`; lo que flota es cristal y va redondo. La letra, siempre la de la interfaz. */
+
+@layer kit {
+  /* ── Botón ── Cápsula solo el lleno: es el principal, y hay uno por ventana. Los demás,
+     rectángulo. Al pulsar, la tinta sale en el mismo fotograma y vuelve con el muelle.
+     La tinta acerca el relleno a la letra. Para que se siga leyendo a 4,5:1 (medido en
+     `kit-contrast.test.ts`), en el lleno es oscura, y en los de color la letra se aclara. */
+  .o-btn {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--h-md);
+    padding: 0 12px;
+    border: 0;
+    border-radius: calc(var(--r-md) * var(--ck));
+    corner-shape: var(--corner);
+    background: var(--fill-2);
+    color: var(--text);
+    font: 500 var(--text-md) / 18px var(--font-ui);
+    letter-spacing: -0.006em;
+    white-space: nowrap;
+    transition:
+      scale var(--t-press) var(--spring-press),
+      color var(--t-fade),
+      opacity var(--t-fade);
+  }
+
+  .o-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: var(--veil, currentColor);
+    opacity: 0;
+    transition: opacity var(--t-press) var(--spring-press);
+  }
+
+  .o-btn:hover::before {
+    opacity: 0.07;
+  }
+
+  .o-btn:active {
+    scale: 0.97;
+  }
+
+  .o-btn:active::before {
+    opacity: 0.13;
+    transition-duration: 0s;
+  }
+
+  .o-btn[data-size='sm'] {
+    height: var(--h-sm);
+    padding: 0 10px;
+    border-radius: calc(var(--r-sm) * var(--ck));
+    font-size: var(--text-sm);
+    line-height: 16px;
+  }
+
+  .o-btn[data-size='lg'] {
+    height: var(--h-lg);
+    padding: 0 16px;
+    font-weight: 600;
+  }
+
+  .o-btn[data-size='xl'] {
+    height: var(--h-xl);
+    padding: 0 20px;
+    font-size: var(--text-lg);
+    line-height: 20px;
+    font-weight: 600;
+  }
+
+  .o-btn[data-look='fill'] {
+    --veil: oklch(from var(--accent-fill) min(l, 0.2) c h);
+    border-radius: 999px;
+    corner-shape: round;
+    background: var(--accent-fill);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .o-btn[data-look='tint'] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .o-btn[data-look='plain'] {
+    padding: 0 8px;
+    background: none;
+    color: var(--accent-ink);
+  }
+
+  .o-btn[data-look='danger'] {
+    background: color-mix(in srgb, var(--rec) 18%, transparent);
+    color: var(--danger-ink);
+  }
+
+  .o-btn:is([data-look='tint'], [data-look='plain']):is(:hover, :active) {
+    color: color-mix(in srgb, var(--accent-ink) 65%, var(--text));
+  }
+
+  .o-btn[data-look='danger']:is(:hover, :active) {
+    color: color-mix(in srgb, var(--danger-ink) 65%, var(--text));
+  }
+
+  .o-btn:disabled {
+    opacity: 0.38;
+    scale: none;
+  }
+
+  .o-btn:disabled::before {
+    opacity: 0;
+  }
+
+  /* ── Botón de icono ── Se pulsa 3 px más allá de lo que se ve. */
+  .o-ib {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--h-md);
+    height: var(--h-md);
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--r-md) * var(--ck));
+    corner-shape: var(--corner);
+    background: none;
+    color: var(--text-dim);
+    transition:
+      background-color var(--t-press) var(--spring-press),
+      color var(--t-fade),
+      opacity var(--t-fade);
+  }
+
+  .o-ib::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+
+  .o-ib:hover {
+    background: var(--fill-2);
+    color: var(--text);
+  }
+
+  .o-ib:active {
+    background: var(--fill-1);
+    transition-duration: 0s;
+  }
+
+  .o-ib[aria-pressed='true'] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .o-ib[aria-pressed='true']:hover {
+    color: color-mix(in srgb, var(--accent-ink) 65%, var(--text));
+  }
+
+  .o-ib[aria-pressed='true']:active {
+    background: var(--fill-1);
+  }
+
+  .o-ib[data-size='sm'] {
+    width: var(--h-sm);
+    height: var(--h-sm);
+    border-radius: calc(var(--r-sm) * var(--ck));
+  }
+
+  .o-ib[data-size='lg'] {
+    width: var(--h-lg);
+    height: var(--h-lg);
+  }
+
+  .o-ib:disabled {
+    background: none;
+    color: var(--text-dim);
+    opacity: 0.38;
+  }
+}
