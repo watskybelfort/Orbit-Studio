@@ -5,13 +5,16 @@
 //
 // Los originales son tres archivos de packages/ui/src: `marca/emblema.svg`,
 // `marca/nombre.svg` y `theme/marca.css`, más los tokens del tema. De ahí sale
-// todo lo que no puede leerlos: el XAML del instalador, los colores de la web y
-// los trazos que dibuja React. Nada de eso se edita a mano:
+// todo lo que no puede leerlos: el .ico, los PNG, el XAML del instalador, los
+// colores de la web y los trazos que dibuja React. Nada de eso se edita a mano:
 // `generar.test.ts` falla si uno se aparta.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import sharp from 'sharp';
 import { aCss, aXaml } from './color.mjs';
+import { abrirIco, empaquetarIco } from './ico.mjs';
+import { TAMANOS, iconoApp, iconoDocumento, iconoSangre } from './icono.mjs';
 import { leerTema, supports } from './tema.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -53,6 +56,26 @@ const leerNombre = () => {
 
 const hojas = () => [lee(V4), lee(`${UI}/theme/marca.css`)];
 const tema = (cual) => leerTema([lee(`${UI}/theme/tokens.css`), ...hojas()], { tema: cual });
+
+/** Los colores con los que se dibujan los iconos, en claro y en oscuro. */
+function colores() {
+  const [oscuro, claro] = ['dark', 'light'].map((t) => (nombre) => aCss(tema(t).color(`--brand-${nombre}`)));
+  return {
+    placaA: oscuro('plate-a'),
+    placaB: oscuro('plate-b'),
+    canto: oscuro('plate-edge'),
+    aroA: oscuro('ring-a'),
+    aroB: oscuro('ring-b'),
+    tinta: oscuro('ink'),
+    claroA: claro('ring-a'),
+    claroB: claro('ring-b'),
+    claroTinta: claro('ink'),
+    papelA: claro('paper-a'),
+    papelB: claro('paper-b'),
+    papelDoblez: claro('paper-fold'),
+    papelCanto: claro('paper-edge'),
+  };
+}
 
 /* ── Lo que sale en texto ────────────────────────────────────────────────── */
 
@@ -149,23 +172,46 @@ ${Object.entries(pinceles).map(([k, c]) => `  <SolidColorBrush x:Key="${k}" Colo
 
 /* ── Todo junto ──────────────────────────────────────────────────────────── */
 
-/** Lo que tiene que haber en el repo: ruta → texto. */
+const png = (svg) => sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
+
+/** Lo que tiene que haber en el repo: ruta → texto o bytes. */
 export async function piezas() {
   const emblema = leerEmblema();
   const nombre = leerNombre();
+  const color = colores();
+  const ico = async (dibujo, tamanos) => empaquetarIco(await Promise.all(tamanos.map(async (lado) => ({ lado, png: await png(dibujo(lado, emblema, color)) }))));
   return new Map([
     [`${UI}/marca/trazos.ts`, trazos(emblema, nombre)],
     ['apps/desktop/instalador/Marca.xaml', xaml(emblema, nombre)],
+    ['apps/desktop/resources/icon.ico', await ico(iconoApp, TAMANOS)],
+    ['apps/desktop/resources/icon-256.png', await png(iconoApp(256, emblema, color))],
+    ['apps/desktop/resources/documento.ico', await ico(iconoDocumento, TAMANOS)],
     ['apps/web/src/estilo/tokens.css', tokensDeLaWeb()],
+    ['apps/web/public/favicon.ico', await ico(iconoApp, [16, 20, 24, 32, 48])],
+    ['apps/web/public/apple-touch-icon.png', await png(iconoSangre(180, emblema, color))],
+    ['apps/web/public/icono-512.png', await png(iconoSangre(512, emblema, color))],
   ]);
 }
 
-const alDia = (ruta, nuevo) => existsSync(resolve(RAIZ, ruta)) && lee(ruta) === nuevo;
+/** ¿Se ven igual? Otra versión de la librería puede redondear un píxel de otra forma. */
+async function mismaImagen(a, b) {
+  const [x, y] = await Promise.all([a, b].map((i) => sharp(i).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
+  return x.info.width === y.info.width && x.info.height === y.info.height && x.data.every((v, i) => Math.abs(v - y.data[i]) <= 3);
+}
+
+async function alDia(ruta, nuevo) {
+  if (!existsSync(resolve(RAIZ, ruta))) return false;
+  if (typeof nuevo === 'string') return lee(ruta) === nuevo;
+  const viejo = readFileSync(resolve(RAIZ, ruta));
+  if (!ruta.endsWith('.ico')) return mismaImagen(viejo, nuevo);
+  const [a, b] = [abrirIco(viejo), abrirIco(nuevo)];
+  return a.length === b.length && (await Promise.all(a.map((x, i) => mismaImagen(x.png, b[i].png)))).every(Boolean);
+}
 
 /** Los archivos que no coinciden con lo que dicen los originales. */
 export async function atrasados() {
   const lista = [];
-  for (const [ruta, nuevo] of await piezas()) if (!alDia(ruta, nuevo)) lista.push({ ruta, nuevo });
+  for (const [ruta, nuevo] of await piezas()) if (!(await alDia(ruta, nuevo))) lista.push({ ruta, nuevo });
   return lista;
 }
 

@@ -1,5 +1,5 @@
 /**
  * Punto de entrada del set de iconos de Orbit Studio.
- * El icono de la app (disco/órbita) vive al lado como `app-icon.svg`.
+ * El emblema y el icono de la app viven en `../marca`.
  */
 export * from './icons';
