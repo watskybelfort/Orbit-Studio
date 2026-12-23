@@ -21,18 +21,24 @@ const kB = (fs: Archivo[]) => fs.reduce((n, f) => n + bytes(f), 0) / 1000;
 const de = (que: RegExp) => salida.filter((f) => que.test(f.fileName));
 const js = () => de(/\.js$/);
 
-/** Lo que baja al abrir la página: la entrada y lo que arrastra por importación directa. */
-function inicial(): typeof salida {
+/** Un trozo y lo que arrastra por importación directa. */
+function conLoSuyo(...nombres: string[]): typeof salida {
   const todos = new Map(salida.map((f) => [f.fileName, f]));
   const vistos = new Set<string>();
-  const cola = salida.filter((f) => f.type === 'chunk' && f.isEntry).map((f) => f.fileName);
-  for (let nombre = cola.pop(); nombre; nombre = cola.pop()) {
+  for (let nombre = nombres.pop(); nombre; nombre = nombres.pop()) {
     const f = todos.get(nombre);
     if (!f || vistos.has(nombre)) continue;
     vistos.add(nombre);
-    if (f.type === 'chunk') cola.push(...f.imports);
+    if (f.type === 'chunk') nombres.push(...f.imports);
   }
   return salida.filter((f) => vistos.has(f.fileName)) as typeof salida;
+}
+
+/** Lo que baja al abrir la página: los módulos que pide su HTML. Las páginas comparten guion y Rollup no lo marca como entrada. */
+function inicial(): typeof salida {
+  const guiones = [...texto(salida.find((f) => f.fileName === 'index.html')!).matchAll(/<script type="module"[^>]* src="\/([^"]+)"/g)].map((m) => m[1]!);
+  expect(guiones).toHaveLength(1);
+  return conLoSuyo(...guiones);
 }
 
 describe('la web, empaquetada', () => {
