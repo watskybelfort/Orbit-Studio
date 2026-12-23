@@ -318,7 +318,7 @@ html[data-style='soft'] .browser-menu-title {
 html[data-style='soft'] .browser-menu-item {
   min-height: 26px;
   padding: 4px 7px;
-  border-radius: var(--radius-row);
+  border-radius: var(--r-md);
   font-size: var(--text-sm);
 }
 

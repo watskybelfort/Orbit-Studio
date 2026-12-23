@@ -201,8 +201,8 @@ Menús, listas y paneles salen todos de `kit/overlay/`: `MenuPortal`, `MenuList`
   tampoco, se quedan en el lado con más sitio y se desplazan por dentro. El navegador
   prueba cinco sitios y no mira un sexto. Un menú no se pone `max-height` contra la
   ventana: ya lo tiene, y con un `vh` a secas se saldría al ampliar la interfaz.
-- **Radios del acabado suave**: 14 el menú (`--radius-menu`), 16 el panel
-  (`--radius-popover`) y 9 la fila (`--radius-row`). `Clásico` conserva los suyos.
+- **Radios del acabado suave**: 9 la fila (`--r-md`); 14 el menú, que son esos 9 más
+  sus 5 de margen; y 16 el panel (`--r-xl`). `Clásico` conserva los suyos.
 - **Esc cierra una sola capa**, la de más arriba. Lo que flota y se pinta por su cuenta
   entra en la pila con `useLayer`, sin escuchar el teclado él. Un campo que usa su
   propio Esc para deshacer lo escrito lleva `data-escape="own"`.

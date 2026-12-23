@@ -32,7 +32,7 @@ html[data-style='soft'] .menu-dropdown {
 html[data-style='soft'] .menu-item {
   min-height: 28px;
   padding: 6px 10px;
-  border-radius: var(--radius-row);
+  border-radius: var(--r-md);
   font-size: var(--text-md);
   column-gap: 28px;
   transition:
@@ -118,7 +118,7 @@ html[data-style='soft'] .param-menu-item {
   align-items: center;
   min-height: 28px;
   padding: 0 10px;
-  border-radius: var(--radius-row);
+  border-radius: var(--r-md);
   transition:
     background-color 90ms var(--ease-out),
     color 90ms var(--ease-out);

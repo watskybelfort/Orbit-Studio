@@ -332,10 +332,6 @@ html[data-style='soft'] {
   --radius-lg: calc(var(--radius) * 1.75);
   --radius-sm: calc(var(--radius) * 0.75);
   --radius-panel: calc(var(--radius) * 1.5);
-  /* Lo que flota (92 §3.4), con la fila concéntrica: el menú menos sus 5 de margen. */
-  --radius-menu: calc(var(--radius) * 1.75);
-  --radius-row: calc(var(--radius) * 1.125);
-  --radius-popover: calc(var(--radius) * 2);
   --blur-popup: 28px;
   /* Más ancha y con menos tinta que la clásica: se lee como aire, no como un
      borde oscuro. La tinta sale de --shadow-ink (nada de rgba() suelto). */
