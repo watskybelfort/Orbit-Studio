@@ -306,3 +306,46 @@
   color: var(--danger);
   line-height: 1.45;
 }
+
+/* ── En el acabado suave ── */
+@layer modulo {
+  .o-form .cmp-pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .o-form .cmp-pair > .o-field {
+    flex: 1;
+  }
+
+  .o-form .cmp-end {
+    color: var(--text-dim);
+    font-size: var(--text-xs);
+  }
+
+  .cmp-style {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 10px;
+  }
+
+  .cmp-style > .cmp-drops {
+    flex: 1 0 100%;
+  }
+
+  .cmp-seedfield {
+    width: 116px;
+  }
+}
+
+:is(html[data-style='soft']) .cmp-drop {
+  gap: 10px;
+  border-color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+:is(html[data-style='soft']) .cmp-drop > svg {
+  flex: none;
+}

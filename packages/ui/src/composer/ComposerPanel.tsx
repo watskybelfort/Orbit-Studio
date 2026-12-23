@@ -9,7 +9,7 @@
  * `state/composer.ts`, que es el mismo camino que usa el MCP.
  */
 
-import { useEffect, useState, type DragEvent } from 'react';
+import { Fragment, useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { KEY_ROOT_NAMES, SCALES, tr, trCount, scaleLabel, spanishKeyName, formatPercent } from '@orbit/core';
 import {
   COMPOSER_GENRES,
@@ -20,7 +20,9 @@ import {
   guessGenre,
   songContext,
 } from '@orbit/sound-library';
-import { PopupButton, Slider } from '../kit';
+import { Button, Chips, Choices, Field, Form, ListGroup, ListRow, PopupButton, Progress, Segmented, Slider, SwitchRow } from '../kit';
+import { useUiStyle } from '../kit/use-ui-style';
+import { IconOpen, IconRefresh, IconWave } from '../icons';
 import {
   clearReference,
   composeIntoProject,
@@ -52,6 +54,7 @@ import {
 import './composer.css';
 
 export function ComposerPanel() {
+  const soft = useUiStyle() === 'soft';
   const form = useComposerStore((s) => s.form);
   const profiles = useComposerStore((s) => s.profiles);
   const reference = useComposerStore((s) => s.reference);
@@ -125,382 +128,457 @@ export function ComposerPanel() {
 
   const ref = reference?.tracks[0];
 
+  const cell = { row: 'cmp-row', label: 'cmp-label' };
+  const heading = { title: 'cmp-heading', note: 'cmp-note', box: 'cmp-block' };
+  const chip = { track: 'cmp-genres', option: 'cmp-chip', on: 'selected' };
+  const seg = { track: 'cmp-seg', option: 'cmp-seg-btn', on: 'selected' };
+  const suggested = ref && guessGenre(ref) !== form.genre ? guessGenre(ref) : null;
+
+  const seedField = (
+    <Field
+      id="cmp-seed"
+      label={tr('Semilla', 'Seed')}
+      classic="cmp-input cmp-seed"
+      className="cmp-seedfield"
+      type="number"
+      min={0}
+      value={form.seed}
+      onChange={(e) => {
+        const v = Number(e.target.value);
+        if (Number.isFinite(v) && v >= 0) updateForm({ seed: Math.floor(v) >>> 0 });
+      }}
+    />
+  );
+  const dice = (
+    <Button classic="cmp-btn subtle" icon={<IconRefresh size={14} />} title={tr('Otra semilla', 'Another seed')} onClick={() => updateForm({ seed: rollSeed() })}>
+      {tr('Dado', 'Dice')}
+    </Button>
+  );
+  const where = ctx.hasContent && (
+    <Segmented
+      label={tr('Dónde montar el beat', 'Where to place the beat')}
+      wide
+      value={form.placement}
+      options={[
+        {
+          value: 'append',
+          label: tr('Añadir al proyecto', 'Add to the project'),
+          title: tr('Detrás de lo que ya hay en el arreglo activo', 'After what is already in the active arrangement'),
+        },
+        {
+          value: 'new-arrangement',
+          label: tr('En un arreglo nuevo', 'In a new arrangement'),
+          title: tr('En un arreglo nuevo: tu trabajo queda intacto en el suyo', 'In a new arrangement: your work stays untouched in its own'),
+        },
+      ]}
+      onChange={(placement) => updateForm({ placement })}
+      classic={seg}
+    />
+  );
+  const warnings = notices.map((n) => (
+    <p key={n.text} className={soft ? 'o-say' : 'cmp-notice'} data-kind="warn" role="note">
+      {n.text}
+      {n.choices.map((c) => (
+        <Button key={c.label} look="plain" size="sm" classic="cmp-link" onClick={() => resolveNotice(c)}>
+          {c.label}
+        </Button>
+      ))}
+    </p>
+  ));
+  const actions = (
+    <>
+      {melody && (
+        <Button
+          size="lg"
+          classic="cmp-btn"
+          disabled={working}
+          title={tr('Otra melodía sobre el mismo beat: batería, bajo y acordes se quedan', 'Another melody over the same beat: drums, bass and chords stay')}
+          onClick={() => recomposeLast('melody', newSound)}
+        >
+          {tr('Otra melodía', 'Another melody')}
+        </Button>
+      )}
+      <Button size="lg" classic="cmp-btn" disabled={working} onClick={() => compose(rollSeed())}>
+        {tr('Otro beat', 'Another beat')}
+      </Button>
+      <Button look="fill" size="lg" classic="cmp-btn primary" disabled={working} onClick={() => compose()}>
+        {tr('Componer', 'Compose')}
+      </Button>
+    </>
+  );
+  const said = (
+    <>
+      {training && (
+        <p className={soft ? 'o-say' : 'cmp-status'} role="status">
+          {tr(
+            `Aprendiendo ${training.done + 1} de ${training.total}: ${training.current}`,
+            `Learning ${training.done + 1} of ${training.total}: ${training.current}`,
+          )}
+        </p>
+      )}
+      {training && soft && <Progress label={tr('Aprendiendo tu estilo', 'Learning your style')} value={training.done / Math.max(1, training.total)} />}
+      {!training && status && <p className={soft ? 'o-say' : 'cmp-status'} role="status">{status}</p>}
+      {error && <p className={soft ? 'o-say' : 'cmp-error'} data-kind="error" role="alert">{error}</p>}
+    </>
+  );
+
+  const profileActions = (
+    <>
+      <Button classic="cmp-btn" disabled={working} onClick={() => void onTrainFolder()}>
+        {tr('Entrenar con una carpeta…', 'Train from a folder…')}
+      </Button>
+      {profile && (
+        <Button classic="cmp-btn" disabled={working} title={profile.name} onClick={() => void trainFromFolderInto(profile.id)}>
+          {soft ? tr('Añadirle pistas…', 'Add tracks to it…') : tr(`Añadir pistas a «${profile.name}»…`, `Add tracks to “${profile.name}”…`)}
+        </Button>
+      )}
+    </>
+  );
+  const drops = (
+    <div className="cmp-drops">
+      <div className={`cmp-drop${dropTarget === 'train' ? ' over' : ''}`} {...dragProps('train')}>
+        {soft && <IconOpen size={18} />}
+        <span>{tr('Suelta aquí tus beats para entrenar un perfil', 'Drop your beats here to train a profile')}</span>
+      </div>
+      <div className={`cmp-drop${dropTarget === 'reference' ? ' over' : ''}`} {...dragProps('reference')}>
+        {soft && <IconWave size={18} />}
+        {ref ? (
+          <span>
+            {tr('Referencia:', 'Reference:')} <strong>{ref.name}</strong>
+            {ref.bpm !== null ? ` · ${Math.round(ref.bpm)} BPM` : ''}
+            {ref.keyRoot !== null ? ` · ${spanishKeyName(ref.keyRoot, ref.keyMode === 'major' ? 'major' : 'minor')}` : ''}
+            {tr(
+              ` · suena a ${GENRE_PRESETS[guessGenre(ref)].name}`,
+              ` · sounds like ${GENRE_PRESETS[guessGenre(ref)].name}`,
+            )}
+            <Button look="plain" size="sm" classic="cmp-link" onClick={() => clearReference()}>
+              {tr('Quitar', 'Remove')}
+            </Button>
+          </span>
+        ) : (
+          <span>{tr('Suelta una pista para sacar beats con su temática', 'Drop a track to get beats with its vibe')}</span>
+        )}
+      </div>
+    </div>
+  );
+  const useSuggested = suggested && (
+    <Button look="plain" classic="cmp-link" onClick={() => updateForm({ genre: suggested, variant: null })}>
+      {tr(`Usar el género que sugiere la referencia (${GENRE_PRESETS[suggested].name})`, `Use the genre the reference suggests (${GENRE_PRESETS[suggested].name})`)}
+    </Button>
+  );
+
+  const bpmField = (
+    <Field
+      id="cmp-bpm"
+      label="Tempo"
+      classic="cmp-input"
+      type="number"
+      min={40}
+      max={250}
+      placeholder={`Auto · ${bpmHint(form.genre, form.variant, reference ? null : ctx)}`}
+      value={form.bpm ?? ''}
+      onChange={(e) => {
+        const v = e.target.value === '' ? null : Number(e.target.value);
+        updateForm({ bpm: v !== null && Number.isFinite(v) && v >= 40 && v <= 250 ? v : null });
+      }}
+    />
+  );
+  const loopBars = form.shape === 'loop' && (
+    <PopupButton
+      label={tr('Compases del bucle', 'Loop bars')}
+      classic="cmp-select"
+      value={form.loopBars}
+      options={[2, 4, 8, 16].map((n) => ({ value: n, label: trCount(n, 'compás', 'compases', 'bar', 'bars') }))}
+      onChange={(bars) => updateForm({ loopBars: bars })}
+    />
+  );
+  // En «Clásico» son una rejilla de dos columnas; aquí, filas de una lista.
+  const settings: { id?: string; name: string; control: ReactNode; pair?: boolean }[] = [
+    {
+      id: 'cmp-key',
+      name: tr('Tonalidad', 'Key'),
+      pair: true,
+      control: (
+        <>
+          <PopupButton
+            id="cmp-key"
+            label={tr('Tonalidad', 'Key')}
+            wide
+            classic="cmp-select"
+            value={form.keyRoot ?? -1}
+            options={[{ value: -1, label: auto.root }, ...KEY_ROOT_NAMES.map((n, i) => ({ value: i, label: n }))]}
+            onChange={(root) => updateForm({ keyRoot: root < 0 ? null : root })}
+          />
+          <PopupButton
+            label={tr('Escala', 'Scale')}
+            search={tr('Buscar escala', 'Search scales')}
+            wide
+            classic="cmp-select"
+            value={form.scale ?? ''}
+            options={[{ value: '', label: auto.scale }, ...Object.keys(SCALES).map((s) => ({ value: s, label: scaleLabel(s) }))]}
+            onChange={(scale) => updateForm({ scale: scale || null })}
+          />
+        </>
+      ),
+    },
+    { id: 'cmp-bpm', name: 'Tempo', control: bpmField },
+    {
+      name: tr('Forma', 'Form'),
+      pair: true,
+      control: (
+        <>
+          <Segmented
+            label={tr('Forma', 'Form')}
+            wide
+            value={form.shape}
+            options={[
+              { value: 'song', label: tr('Tema completo', 'Full song') },
+              { value: 'loop', label: tr('Bucle', 'Loop') },
+            ]}
+            onChange={(shape) => updateForm({ shape })}
+            classic={seg}
+          />
+          {loopBars}
+        </>
+      ),
+    },
+    {
+      id: 'cmp-complexity',
+      name: tr('Densidad', 'Density'),
+      pair: true,
+      control: (
+        <>
+          {soft && <span className="cmp-end">{tr('Poco', 'Sparse')}</span>}
+          <Slider
+            id="cmp-complexity"
+            label={tr('Densidad', 'Density')}
+            min={0}
+            max={1}
+            step={0.05}
+            factory={0.5}
+            value={form.complexity}
+            format={(v) => formatPercent(v)}
+            onChange={(complexity) => updateForm({ complexity })}
+            classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.complexity)}</span> }}
+          />
+          {soft && <span className="cmp-end">{tr('Lleno', 'Full')}</span>}
+        </>
+      ),
+    },
+    {
+      id: 'cmp-variation',
+      name: tr('Sonidos nuevos', 'New sounds'),
+      pair: true,
+      control: (
+        <Slider
+          id="cmp-variation"
+          label={tr('Sonidos nuevos', 'New sounds')}
+          min={0}
+          max={1}
+          step={0.05}
+          factory={0.35}
+          value={form.soundVariation}
+          format={(v) => formatPercent(v)}
+          onChange={(soundVariation) => updateForm({ soundVariation })}
+          classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.soundVariation)}</span> }}
+        />
+      ),
+    },
+  ];
+
   return (
-    <div className="composer-panel">
-      <div className="cmp-scroll">
-        <section className="cmp-block">
-          <h3 className="cmp-heading">{tr('Género', 'Genre')}</h3>
-          <div className="cmp-genres" role="radiogroup" aria-label={tr('Género', 'Genre')}>
-            {COMPOSER_GENRES.map((g) => (
-              <button
-                key={g}
-                role="radio"
-                aria-checked={form.genre === g}
-                className={`cmp-chip${form.genre === g ? ' selected' : ''}`}
-                onClick={() => updateForm({ genre: g, variant: null })}
-              >
-                {GENRE_PRESETS[g].name}
-              </button>
-            ))}
-          </div>
-          {variants.length > 0 && (
-            <div className="cmp-genres" role="radiogroup" aria-label={tr('Variante', 'Variant')}>
-              <button
-                role="radio"
-                aria-checked={form.variant === null}
-                className={`cmp-chip${form.variant === null ? ' selected' : ''}`}
-                onClick={() => updateForm({ variant: null })}
-              >
-                {GENRE_PRESETS[form.genre].variantName ?? tr('Clásico', 'Classic')}
-              </button>
-              {variants.map((v) => (
-                <button
-                  key={v.id}
-                  role="radio"
-                  aria-checked={form.variant === v.id}
-                  className={`cmp-chip${form.variant === v.id ? ' selected' : ''}`}
-                  onClick={() => updateForm({ variant: v.id })}
-                >
-                  {v.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <p className="cmp-note">{genreDescription(form, ctx, reference !== null)}</p>
-        </section>
-
-        <section className="cmp-block">
-          <h3 className="cmp-heading">{tr('Carácter', 'Mood')}</h3>
-          <div className="cmp-genres" role="radiogroup" aria-label={tr('Carácter', 'Mood')}>
-            {COMPOSER_MOODS.map((m) => (
-              <button
-                key={m}
-                role="radio"
-                aria-checked={form.mood === m}
-                className={`cmp-chip${form.mood === m ? ' selected' : ''}`}
-                onClick={() => updateForm({ mood: m })}
-              >
-                {moodText(m).name}
-              </button>
-            ))}
-          </div>
-          <p className="cmp-note">{moodText(form.mood).note}</p>
-        </section>
-
-        <section className="cmp-block">
-          <h3 className="cmp-heading">{tr('Tu estilo', 'Your style')}</h3>
-          <div className="cmp-row">
-            <label className="cmp-label" htmlFor="cmp-profile">{tr('Perfil', 'Profile')}</label>
-            <PopupButton
-              id="cmp-profile"
-              label={tr('Perfil', 'Profile')}
-              search={tr('Buscar perfil', 'Search profiles')}
-              wide
-              classic="cmp-select"
-              value={form.profileId ?? ''}
-              options={[
-                { value: '', label: tr('Solo el género', 'Genre only') },
-                ...profiles.map((p) => ({ value: p.id, label: `${p.name} · ${trCount(p.tracks.length, 'pista', 'pistas', 'track', 'tracks')}` })),
-              ]}
-              onChange={(id) => updateForm({ profileId: id || null })}
-            />
-            {profile && (
-              <button className="cmp-btn subtle" title={tr('Borrar este perfil', 'Delete this profile')} onClick={() => void deleteProfile(profile.id)}>
-                {tr('Borrar', 'Delete')}
-              </button>
-            )}
-          </div>
-          {(profile || reference) && (
+    <Form
+      above={
+        warnings.length > 0 || training || status || error || where ? (
+          <>
+            {where}
+            {warnings}
+            {said}
+          </>
+        ) : undefined
+      }
+      start={
+        <>
+          {seedField}
+          {dice}
+        </>
+      }
+      end={actions}
+      classic={{
+        panel: 'composer-panel',
+        body: 'cmp-scroll',
+        // El pie no se va con el scroll: «Componer» siempre a la vista (C-02).
+        foot: (
+          <footer className="cmp-footer">
             <div className="cmp-row">
-              <label className="cmp-label" htmlFor="cmp-influence">{tr('Influencia', 'Influence')}</label>
-              <Slider
-                id="cmp-influence"
-                label={tr('Influencia', 'Influence')}
-                min={0}
-                max={1}
-                step={0.05}
-                factory={0.5}
-                value={form.influence}
-                format={(v) => formatPercent(v)}
-                onChange={(influence) => updateForm({ influence })}
-                classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.influence)}</span> }}
-              />
+              <label className="cmp-label" htmlFor="cmp-seed">{tr('Semilla', 'Seed')}</label>
+              {seedField}
+              {dice}
             </div>
-          )}
-          <div className="cmp-row cmp-actions-left">
-            <button className="cmp-btn" disabled={working} onClick={() => void onTrainFolder()}>
-              {tr('Entrenar con una carpeta…', 'Train from a folder…')}
-            </button>
-            {profile && (
-              <button
-                className="cmp-btn"
-                disabled={working}
-                onClick={() => void trainFromFolderInto(profile.id)}
-              >
-                {tr(`Añadir pistas a «${profile.name}»…`, `Add tracks to “${profile.name}”…`)}
-              </button>
+            {where && (
+              <div className="cmp-row">
+                <span className="cmp-label">{tr('Dónde', 'Where')}</span>
+                {where}
+              </div>
             )}
-          </div>
-          <div className="cmp-drops">
-            <div className={`cmp-drop${dropTarget === 'train' ? ' over' : ''}`} {...dragProps('train')}>
-              {tr('Suelta aquí tus beats para entrenar un perfil', 'Drop your beats here to train a profile')}
-            </div>
-            <div className={`cmp-drop${dropTarget === 'reference' ? ' over' : ''}`} {...dragProps('reference')}>
-              {ref ? (
-                <span>
-                  {tr('Referencia:', 'Reference:')} <strong>{ref.name}</strong>
-                  {ref.bpm !== null ? ` · ${Math.round(ref.bpm)} BPM` : ''}
-                  {ref.keyRoot !== null ? ` · ${spanishKeyName(ref.keyRoot, ref.keyMode === 'major' ? 'major' : 'minor')}` : ''}
-                  {tr(
-                    ` · suena a ${GENRE_PRESETS[guessGenre(ref)].name}`,
-                    ` · sounds like ${GENRE_PRESETS[guessGenre(ref)].name}`,
-                  )}
-                  <button className="cmp-link" onClick={() => clearReference()}>
-                    {tr('Quitar', 'Remove')}
-                  </button>
-                </span>
-              ) : (
-                tr('Suelta una pista para sacar beats con su temática', 'Drop a track to get beats with its vibe')
-              )}
-            </div>
-          </div>
-          {ref && guessGenre(ref) !== form.genre && (
-            <button className="cmp-link" onClick={() => updateForm({ genre: guessGenre(ref), variant: null })}>
-              {tr(
-                `Usar el género que sugiere la referencia (${GENRE_PRESETS[guessGenre(ref)].name})`,
-                `Use the genre the reference suggests (${GENRE_PRESETS[guessGenre(ref)].name})`,
-              )}
-            </button>
-          )}
-        </section>
+            {warnings}
+            <div className="cmp-row cmp-actions">{actions}</div>
+            {said}
+          </footer>
+        ),
+      }}
+    >
+      <ListGroup bare title={tr('Género', 'Genre')} classic={heading} note={genreDescription(form, ctx, reference !== null)}>
+        <Choices
+          label={tr('Género', 'Genre')}
+          value={form.genre}
+          options={COMPOSER_GENRES.map((g) => ({
+            value: g,
+            label: GENRE_PRESETS[g].name,
+            detail: `${GENRE_PRESETS[g].bpm.default} BPM`,
+            icon: <BeatIcon kick={GENRE_PRESETS[g].drums.kick[0]} snare={GENRE_PRESETS[g].drums.snare[0]} />,
+          }))}
+          onChange={(genre) => updateForm({ genre, variant: null })}
+          classic={chip}
+        />
+        {variants.length > 0 && (
+          <Segmented
+            label={tr('Variante', 'Variant')}
+            wide
+            value={form.variant ?? ''}
+            options={[
+              { value: '', label: GENRE_PRESETS[form.genre].variantName ?? tr('Clásico', 'Classic') },
+              ...variants.map((v) => ({ value: v.id as string, label: v.name })),
+            ]}
+            onChange={(id) => updateForm({ variant: variants.find((v) => v.id === id)?.id ?? null })}
+            classic={chip}
+          />
+        )}
+      </ListGroup>
 
+      <ListGroup bare title={tr('Carácter', 'Mood')} classic={heading} note={moodText(form.mood).note}>
+        <Segmented
+          label={tr('Carácter', 'Mood')}
+          wide
+          value={form.mood}
+          options={COMPOSER_MOODS.map((m) => ({ value: m, label: moodText(m).name }))}
+          onChange={(mood) => updateForm({ mood })}
+          classic={chip}
+        />
+      </ListGroup>
+
+      <ListGroup title={tr('Tu estilo', 'Your style')} classic={heading}>
+        <ListRow label={tr('Perfil', 'Profile')} classic={cell}>
+          <PopupButton
+            id="cmp-profile"
+            label={tr('Perfil', 'Profile')}
+            search={tr('Buscar perfil', 'Search profiles')}
+            classic="cmp-select"
+            value={form.profileId ?? ''}
+            options={[
+              { value: '', label: tr('Solo el género', 'Genre only') },
+              ...profiles.map((p) => ({ value: p.id, label: `${p.name} · ${trCount(p.tracks.length, 'pista', 'pistas', 'track', 'tracks')}` })),
+            ]}
+            onChange={(id) => updateForm({ profileId: id || null })}
+          />
+          {profile && (
+            <Button look="danger" classic="cmp-btn subtle" title={tr('Borrar este perfil', 'Delete this profile')} onClick={() => void deleteProfile(profile.id)}>
+              {tr('Borrar', 'Delete')}
+            </Button>
+          )}
+        </ListRow>
+        {(profile || reference) && (
+          <ListRow label={tr('Influencia', 'Influence')} wide classic={cell}>
+            <Slider
+              id="cmp-influence"
+              label={tr('Influencia', 'Influence')}
+              min={0}
+              max={1}
+              step={0.05}
+              factory={0.5}
+              value={form.influence}
+              format={(v) => formatPercent(v)}
+              onChange={(influence) => updateForm({ influence })}
+              classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.influence)}</span> }}
+            />
+          </ListRow>
+        )}
+        <div className={soft ? 'o-cell cmp-style' : 'cmp-row cmp-actions-left'}>
+          {profileActions}
+          {soft && drops}
+          {soft && useSuggested}
+        </div>
+        {!soft && drops}
+        {!soft && useSuggested}
+      </ListGroup>
+
+      {soft ? (
+        <ListGroup title={tr('Ajustes', 'Settings')}>
+          {settings.map((s) => (
+            <ListRow key={s.name} label={s.name} wide>
+              <div className="cmp-pair">{s.control}</div>
+            </ListRow>
+          ))}
+        </ListGroup>
+      ) : (
         <section className="cmp-block">
           <h3 className="cmp-heading">{tr('Ajustes', 'Settings')}</h3>
           <div className="cmp-grid">
-            <label className="cmp-label" htmlFor="cmp-key">{tr('Tonalidad', 'Key')}</label>
-            <div className="cmp-pair">
-              <PopupButton
-                id="cmp-key"
-                label={tr('Tonalidad', 'Key')}
-                wide
-                classic="cmp-select"
-                value={form.keyRoot ?? -1}
-                options={[{ value: -1, label: auto.root }, ...KEY_ROOT_NAMES.map((n, i) => ({ value: i, label: n }))]}
-                onChange={(root) => updateForm({ keyRoot: root < 0 ? null : root })}
-              />
-              <PopupButton
-                label={tr('Escala', 'Scale')}
-                search={tr('Buscar escala', 'Search scales')}
-                wide
-                classic="cmp-select"
-                value={form.scale ?? ''}
-                options={[{ value: '', label: auto.scale }, ...Object.keys(SCALES).map((s) => ({ value: s, label: scaleLabel(s) }))]}
-                onChange={(scale) => updateForm({ scale: scale || null })}
-              />
-            </div>
-
-            <label className="cmp-label" htmlFor="cmp-bpm">Tempo</label>
-            <input
-              id="cmp-bpm"
-              className="cmp-input"
-              type="number"
-              min={40}
-              max={250}
-              placeholder={`Auto · ${bpmHint(form.genre, form.variant, reference ? null : ctx)}`}
-              value={form.bpm ?? ''}
-              onChange={(e) => {
-                const v = e.target.value === '' ? null : Number(e.target.value);
-                updateForm({ bpm: v !== null && Number.isFinite(v) && v >= 40 && v <= 250 ? v : null });
-              }}
-            />
-
-            <span className="cmp-label">{tr('Forma', 'Form')}</span>
-            <div className="cmp-pair">
-              <div className="cmp-seg">
-                <button className={`cmp-seg-btn${form.shape === 'song' ? ' selected' : ''}`} onClick={() => updateForm({ shape: 'song' })}>
-                  {tr('Tema completo', 'Full song')}
-                </button>
-                <button className={`cmp-seg-btn${form.shape === 'loop' ? ' selected' : ''}`} onClick={() => updateForm({ shape: 'loop' })}>
-                  {tr('Bucle', 'Loop')}
-                </button>
-              </div>
-              {form.shape === 'loop' && (
-                <PopupButton
-                  label={tr('Compases del bucle', 'Loop bars')}
-                  classic="cmp-select"
-                  value={form.loopBars}
-                  options={[2, 4, 8, 16].map((n) => ({ value: n, label: trCount(n, 'compás', 'compases', 'bar', 'bars') }))}
-                  onChange={(loopBars) => updateForm({ loopBars })}
-                />
-              )}
-            </div>
-
-            <label className="cmp-label" htmlFor="cmp-complexity">{tr('Densidad', 'Density')}</label>
-            <div className="cmp-pair">
-              <Slider
-                id="cmp-complexity"
-                label={tr('Densidad', 'Density')}
-                min={0}
-                max={1}
-                step={0.05}
-                factory={0.5}
-                value={form.complexity}
-                format={(v) => formatPercent(v)}
-                onChange={(complexity) => updateForm({ complexity })}
-                classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.complexity)}</span> }}
-              />
-            </div>
-
-            <label className="cmp-label" htmlFor="cmp-variation">{tr('Sonidos nuevos', 'New sounds')}</label>
-            <div className="cmp-pair">
-              <Slider
-                id="cmp-variation"
-                label={tr('Sonidos nuevos', 'New sounds')}
-                min={0}
-                max={1}
-                step={0.05}
-                factory={0.35}
-                value={form.soundVariation}
-                format={(v) => formatPercent(v)}
-                onChange={(soundVariation) => updateForm({ soundVariation })}
-                classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.soundVariation)}</span> }}
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="cmp-block">
-          <h3 className="cmp-heading">{tr('Partes', 'Parts')}</h3>
-          <div className="cmp-roles">
-            {COMPOSER_ROLES.map((role) => {
-              const off = parts.never.includes(role);
-              return (
-                <label
-                  key={role}
-                  className={`cmp-check${off ? ' off' : ''}`}
-                  title={off ? tr('Con este género y esta forma no sale', 'Not available with this genre and shape') : undefined}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={off}
-                    checked={parts.roles.includes(role)}
-                    onChange={() => updateForm({ roles: toggledRoles(form, role) })}
-                  />
-                  {partName(role)}
-                </label>
-              );
-            })}
-          </div>
-          {parts.note && <p className="cmp-note">{parts.note}</p>}
-        </section>
-
-        {last && (
-          <section className="cmp-block">
-            <h3 className="cmp-heading">{tr('Cambiar una parte del último beat', 'Change one part of the last beat')}</h3>
-            <div className="cmp-roles">
-              {last.plan.parts.map((p) => (
-                <button key={p.role} className="cmp-chip" disabled={working} onClick={() => recomposeLast(p.role, newSound)}>
-                  {partName(p.role)}
-                </button>
-              ))}
-            </div>
-            <label className="cmp-check">
-              <input type="checkbox" checked={newSound} onChange={(e) => setNewSound(e.target.checked)} />
-              {tr('Con sonido nuevo', 'With a new sound')}
-            </label>
-            {melody?.idea && (
-              <p className="cmp-note">
-                {tr('Melodía:', 'Melody:')} {melody.idea}
-              </p>
-            )}
-          </section>
-        )}
-      </div>
-
-      {/* El pie no se va con el scroll: «Componer» siempre a la vista (C-02). */}
-      <footer className="cmp-footer">
-        <div className="cmp-row">
-          <label className="cmp-label" htmlFor="cmp-seed">{tr('Semilla', 'Seed')}</label>
-          <input
-            id="cmp-seed"
-            className="cmp-input cmp-seed"
-            type="number"
-            min={0}
-            value={form.seed}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              if (Number.isFinite(v) && v >= 0) updateForm({ seed: Math.floor(v) >>> 0 });
-            }}
-          />
-          <button className="cmp-btn subtle" title={tr('Otra semilla', 'Another seed')} onClick={() => updateForm({ seed: rollSeed() })}>
-            {tr('Dado', 'Dice')}
-          </button>
-        </div>
-        {ctx.hasContent && (
-          <div className="cmp-row">
-            <span className="cmp-label">{tr('Dónde', 'Where')}</span>
-            <div className="cmp-seg" role="radiogroup" aria-label={tr('Dónde montar el beat', 'Where to place the beat')}>
-              <button
-                role="radio"
-                aria-checked={form.placement === 'append'}
-                className={`cmp-seg-btn${form.placement === 'append' ? ' selected' : ''}`}
-                title={tr('Detrás de lo que ya hay en el arreglo activo', 'After what is already in the active arrangement')}
-                onClick={() => updateForm({ placement: 'append' })}
-              >
-                {tr('Añadir al proyecto', 'Add to the project')}
-              </button>
-              <button
-                role="radio"
-                aria-checked={form.placement === 'new-arrangement'}
-                className={`cmp-seg-btn${form.placement === 'new-arrangement' ? ' selected' : ''}`}
-                title={tr('En un arreglo nuevo: tu trabajo queda intacto en el suyo', 'In a new arrangement: your work stays untouched in its own')}
-                onClick={() => updateForm({ placement: 'new-arrangement' })}
-              >
-                {tr('En un arreglo nuevo', 'In a new arrangement')}
-              </button>
-            </div>
-          </div>
-        )}
-        {notices.map((n) => (
-          <p key={n.text} className="cmp-notice" role="note">
-            {n.text}
-            {n.choices.map((c) => (
-              <button key={c.label} className="cmp-link" onClick={() => resolveNotice(c)}>
-                {c.label}
-              </button>
+            {settings.map((s) => (
+              <Fragment key={s.name}>
+                {s.id ? <label className="cmp-label" htmlFor={s.id}>{s.name}</label> : <span className="cmp-label">{s.name}</span>}
+                {s.pair ? <div className="cmp-pair">{s.control}</div> : s.control}
+              </Fragment>
             ))}
-          </p>
-        ))}
-        <div className="cmp-row cmp-actions">
-          {melody && (
-            <button
-              className="cmp-btn"
-              disabled={working}
-              title={tr('Otra melodía sobre el mismo beat: batería, bajo y acordes se quedan', 'Another melody over the same beat: drums, bass and chords stay')}
-              onClick={() => recomposeLast('melody', newSound)}
-            >
-              {tr('Otra melodía', 'Another melody')}
-            </button>
-          )}
-          <button className="cmp-btn" disabled={working} onClick={() => compose(rollSeed())}>
-            {tr('Otro beat', 'Another beat')}
-          </button>
-          <button className="cmp-btn primary" disabled={working} onClick={() => compose()}>
-            {tr('Componer', 'Compose')}
-          </button>
-        </div>
-        {training && (
-          <p className="cmp-status" role="status">
-            {tr(
-              `Aprendiendo ${training.done + 1} de ${training.total}: ${training.current}`,
-              `Learning ${training.done + 1} of ${training.total}: ${training.current}`,
-            )}
-          </p>
-        )}
-        {!training && status && <p className="cmp-status" role="status">{status}</p>}
-        {error && <p className="cmp-error" role="alert">{error}</p>}
-      </footer>
-    </div>
+          </div>
+        </section>
+      )}
+
+      <ListGroup bare title={tr('Partes', 'Parts')} classic={heading} note={parts.note}>
+        <Chips
+          label={tr('Partes', 'Parts')}
+          value={parts.roles}
+          options={COMPOSER_ROLES.map((role) => {
+            const off = parts.never.includes(role);
+            return { value: role, label: partName(role), disabled: off, title: off ? tr('Con este género y esta forma no sale', 'Not available with this genre and shape') : undefined };
+          })}
+          onToggle={(role) => updateForm({ roles: toggledRoles(form, role) })}
+          classic={{ box: 'cmp-roles', option: 'cmp-check', off: 'off' }}
+        />
+      </ListGroup>
+
+      {last && (
+        <ListGroup
+          title={tr('Cambiar una parte del último beat', 'Change one part of the last beat')}
+          classic={heading}
+          note={melody?.idea ? `${tr('Melodía:', 'Melody:')} ${melody.idea}` : undefined}
+        >
+          <div className={soft ? 'o-cell cmp-style' : 'cmp-roles'}>
+            {last.plan.parts.map((p) => (
+              <Button key={p.role} size="sm" classic="cmp-chip" disabled={working} onClick={() => recomposeLast(p.role, newSound)}>
+                {partName(p.role)}
+              </Button>
+            ))}
+          </div>
+          <SwitchRow label={tr('Con sonido nuevo', 'With a new sound')} checked={newSound} onChange={setNewSound} classic={{ row: 'cmp-check' }} />
+        </ListGroup>
+      )}
+    </Form>
+  );
+}
+
+/** El dibujo de un género: su primer compás de caja y bombo, golpe a golpe. */
+function BeatIcon({ kick = '', snare = '' }: { kick?: string; snare?: string }) {
+  const hits = (steps: string, y: number) =>
+    [...steps.slice(0, 16)].map((c, i) => {
+      const hit = c === 'X' || c === 'x';
+      return <rect key={`${y}-${i}`} x={i * 4} y={y} width={3} height={6} rx={1} opacity={hit ? 1 : 0.22} />;
+    });
+  return (
+    <svg className="cmp-beat" width={63} height={14} viewBox="0 0 63 14" fill="currentColor" aria-hidden="true">
+      {hits(snare, 0)}
+      {hits(kick, 8)}
+    </svg>
   );
 }
 

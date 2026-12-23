@@ -246,10 +246,12 @@ describe('¿añadir al proyecto o en un arreglo nuevo?', () => {
 describe('panel (código fuente real)', () => {
   it('«Componer» vive en un pie fijo, fuera de lo que se desplaza (C-02)', () => {
     const src = readSource('composer/ComposerPanel.tsx');
-    const scrollEnd = src.indexOf('<footer className="cmp-footer">');
-    expect(scrollEnd).toBeGreaterThan(src.indexOf('<div className="cmp-scroll">'));
-    const footer = src.slice(scrollEnd, src.indexOf('</footer>'));
-    expect(footer).toContain("tr('Componer', 'Compose')");
+    // Los dos acabados llevan los botones en el pie de `Form`, que va fuera del cuerpo.
+    const actions = src.slice(src.indexOf('const actions = ('), src.indexOf('const said = ('));
+    expect(actions).toContain("tr('Componer', 'Compose')");
+    expect(src).toContain('end={actions}');
+    const footer = src.slice(src.indexOf('<footer className="cmp-footer">'), src.indexOf('</footer>'));
+    expect(footer).toContain('{actions}');
     const css = readSource('composer/composer.css');
     expect(css).toMatch(/\.cmp-scroll \{[^}]*overflow: auto/);
     expect(css).toMatch(/\.cmp-footer \{[^}]*flex: none/);
