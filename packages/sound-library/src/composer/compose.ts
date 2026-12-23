@@ -776,6 +776,10 @@ function fxPart(kind: SectionKind, bars: number, keyRoot: number): PlanNote[] {
   return [];
 }
 
+function fxNotes({ fxKit }: GenrePreset, { kind, bars }: Section, bpm: number, keyRoot: number): PlanNote[] {
+  return fxKit ? fxSamplePart(kind, bars, bpm, fxKit.riser, fxKit.hookImpact ?? false) : fxPart(kind, bars, keyRoot);
+}
+
 // ── Qué patrón toca cada sección ─────────────────────────────────────────────
 
 /**
@@ -1169,6 +1173,23 @@ function sectionsFor(shape: number | 'loop', loopBars: number): Section[] {
   return planSections(shape);
 }
 
+/**
+ * ¿Trae el género esta parte con alguna semilla, en esta forma? No basta con que
+ * tenga sonidos: el trap tiene batería y ningún ritmo de percusión, y los FX van
+ * en las subidas y los drops, que ni una canción de rap ni un bucle de techno
+ * tienen. El panel mandaba a probar otra semilla que no existe (V24-09).
+ */
+export function writesPart(role: ComposerRole, { genre, variant, shape }: Pick<ComposeOptions, 'genre' | 'variant' | 'shape'>): boolean {
+  const preset = resolvePreset(genre, variant);
+  const { drums, sounds } = preset;
+  if (role === 'fx') {
+    const sections = (shape === undefined ? preset.shapes : [shape]).flatMap((form) => sectionsFor(form, 1));
+    return sounds.fx.length > 0 && sections.some((s) => fxNotes(preset, s, preset.bpm.default, 0).length > 0);
+  }
+  if (role === 'bass' || role === 'chords' || role === 'melody') return sounds[role].length > 0;
+  return drums[role].length > 0 || (role === 'perc' && (drums.timbales ?? drums.percLayers) !== undefined);
+}
+
 /** Lo que ya está escrito cuando solo se rehace una parte: el resto del beat manda. */
 type Given = Pick<BeatPlan, 'harmony' | 'parts'> & { redo: ComposerRole };
 
@@ -1281,11 +1302,7 @@ function compose(input: ComposeOptions, given: Given | null): BeatPlan {
       const { pid, at } = patternOf(s, role, sections);
       let pattern = byKey.get(pid);
       if (!pattern) {
-        const notes = role === 'fx'
-          ? preset.fxKit
-            ? fxSamplePart(s.kind, s.bars, bpm, preset.fxKit.riser, preset.fxKit.hookImpact ?? false)
-            : fxPart(s.kind, s.bars, keyRoot)
-          : score.write(role, s, at, pid);
+        const notes = role === 'fx' ? fxNotes(preset, s, bpm, keyRoot) : score.write(role, s, at, pid);
         pattern = { id: pid, name: `${ROLE_LABELS[role]} · ${SECTION_LABELS[s.kind]}`, bars: s.bars, notes };
         byKey.set(pid, pattern);
         if (notes.length > 0) patterns.push(pattern);

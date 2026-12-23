@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCALES } from '@orbit/core';
-import { COMPOSER_GENRES, GENRE_PRESETS, MAX_PART_FX, chordAtBeat, composeBeat, describePlan, factoryInstrument, factorySound, genreVariants, planHarmony, recomposePart, resolvePreset, sectionHarmony } from '../src';
+import { COMPOSER_GENRES, COMPOSER_ROLES, GENRE_PRESETS, MAX_PART_FX, chordAtBeat, composeBeat, describePlan, factoryInstrument, factorySound, genreVariants, planHarmony, presetLabel, recomposePart, resolvePreset, sectionHarmony, writesPart } from '../src';
 
 describe('variantes de género', () => {
   it('sin variante se usa el preset de siempre', () => {
@@ -37,6 +37,22 @@ describe('variantes de género', () => {
       });
     }
   }
+
+  // El panel decía «prueba otra semilla» para percusión que ninguna daba (V24-09).
+  it('writesPart dice que sí justo cuando alguna semilla trae la parte', () => {
+    for (const genre of COMPOSER_GENRES) {
+      for (const variant of [undefined, ...genreVariants(genre).map((v) => v.id)]) {
+        for (const shape of [undefined, 'loop'] as const) {
+          const heard = new Set(
+            Array.from({ length: 12 }, (_, i) => composeBeat({ genre, variant, shape, loopBars: 4, seed: (i + 1) * 7919, complexity: i / 11 }))
+              .flatMap((plan) => plan.parts.map((p) => p.role)),
+          );
+          expect(COMPOSER_ROLES.filter((r) => writesPart(r, { genre, variant, shape })), `${presetLabel(genre, variant)} ${shape ?? 'tema'}`)
+            .toEqual(COMPOSER_ROLES.filter((r) => heard.has(r)));
+        }
+      }
+    }
+  });
 
   // Las mismas reglas de calidad que los géneros de siempre, para cada variante.
   const banned = /celesta|juguete|talkbox|melodica|saxo|campana|laser|sirena|requinto|8bit|metal(?!es)/;
