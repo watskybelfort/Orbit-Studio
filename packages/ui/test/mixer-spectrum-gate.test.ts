@@ -119,10 +119,21 @@ describe('Analyzers.tsx: los espectros pasan por la puerta', () => {
       expect(body).not.toContain('getComputedStyle');
       expect(body).not.toContain('canvas.width = ');
       expect(body).toContain('painter.begin(canvas, w, h, frame,');
-      expect(body).toContain('if (!paint) return;');
+      // Sin nada que pintar lo dice, y así el bucle puede dormirse (REN-08).
+      expect(body).toContain('if (!paint) return false;');
+      expect(body).toContain('runSpectrum(canvas, wrap, trackIndex, draw)');
       expect(body).toContain('painter.dispose();');
+      expect(body).not.toContain('requestAnimationFrame');
     });
   }
+
+  it('dormidos los despierta una señal de su pista, el proyecto, el tema, el tap o el tamaño', () => {
+    const body = bodyOf('function runSpectrum(');
+    expect(body).toMatch(/onMeterFrame\(\(frame\) => \{\s*if \(audible\(frame\.peaks\[trackIndex\]\) > 0\) wake\(\);/);
+    for (const cause of ['store.subscribe(wake)', 'useScopeTrack.subscribe(wake)', 'onThemeVersionChange(wake)', 'ResizeObserver(wake)', 'watchCanvasEnvironment(view, wake)']) {
+      expect(body, cause).toContain(cause);
+    }
+  });
 
   it('el pintor común lee estilos solo por tema y mide el movimiento del espectro', () => {
     const body = bodyOf('function createSpectrumPainter(');

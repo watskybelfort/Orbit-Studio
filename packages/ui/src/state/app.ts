@@ -17,6 +17,7 @@ import { ingestTuneFrame } from '../editors/autotune/tune-feed';
 import { decideSync } from './engine-fast-path';
 import { masterSides, pushMasterSides } from '../editors/mixer/master-meter';
 import { audible } from '../widgets/meter-ballistics';
+import { publishMeterFrame } from './meter-feed';
 
 
 import { pushMasterStreamChunk } from '../collab/master-stream';
@@ -226,6 +227,8 @@ engine.onMeters = (frame) => {
     // Y, si se está emitiendo el master a la sala, ese mismo trozo viaja.
     pushMasterStreamChunk(frame.captureL, frame.captureR);
   }
+  // Lo último, con el estado ya puesto: los espectros y el LUFS en vivo.
+  publishMeterFrame(frame);
 };
 
 /**

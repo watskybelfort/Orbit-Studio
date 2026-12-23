@@ -22,7 +22,7 @@
 
 const BLOCK_SEC = 0.4;
 const HOP_SEC = 0.1;
-const SHORT_TERM_SEC = 3;
+export const SHORT_TERM_SEC = 3;
 const ABS_GATE = -70;
 const K_OFFSET = -0.691;
 

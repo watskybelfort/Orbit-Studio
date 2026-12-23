@@ -6,12 +6,16 @@
 import { useEffect, useRef } from 'react';
 import { tr } from '@orbit/core';
 import { engine, ensureAudioReady, store } from '../../state/app';
-import { acquireScopeTracked, isScopeTrackActive } from '../../state/scope-track';
+import { onMeterFrame } from '../../state/meter-feed';
+import { acquireScopeTracked, isScopeTrackActive, useScopeTrack } from '../../state/scope-track';
 import { useUiStore } from '../../state/ui';
 import { freqToBin, SpectrumAnalyzer, SPECTRUM_DB_FLOOR } from '../../scope/spectrum';
 import { onThemeVersionChange } from '../../theme/useThemeVersion';
+import { audible } from '../../widgets/meter-ballistics';
+import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { backingSize, fitCanvas, TokenCache } from '../canvas/canvas-paint';
 import { snapToDevice } from '../canvas/playhead-layer';
+import { sleepyLoop } from '../canvas/sleepy-loop';
 import { biquadDb, CURVE_DB, eqStages, FREQ_MIN } from './eq-response';
 import { eqCurveKey, maxAbsDelta, SpectrumGate } from './spectrum-gate';
 
@@ -25,26 +29,19 @@ export function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slot
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    ensureAudioReady();
-    // Préstamo con recuento: el tap del kernel es uno solo y lo comparte con la
-    // ventana del Orbit Scope. Al plegar este EQ, el tap vuelve a quien lo
-    // tuviera antes en vez de apagarse y dejar al otro en blanco.
-    const releaseScope = acquireScopeTracked(trackIndex);
-    let raf = 0;
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
 
     const spectrum = new SpectrumAnalyzer();
     const painter = createSpectrumPainter(spectrum);
     /** Curva del EQ por columna de dispositivo, rehecha solo si cambian sus parámetros o el tamaño. */
     let curve: { key: string; ys: Float32Array } | null = null;
 
-    const drawLoop = () => {
-      raf = requestAnimationFrame(drawLoop);
-      const canvas = canvasRef.current;
-      const wrap = wrapRef.current;
-      if (!canvas || !wrap) return;
+    const draw = () => {
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
-      if (w === 0 || h === 0) return;
+      if (w === 0 || h === 0) return false;
 
       // Igual que el Orbit Scope: si otra vista se llevó el tap por delante,
       // no se dibuja el audio de una pista ajena como si fuera la de aquí.
@@ -55,7 +52,7 @@ export function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slot
       const slot = store.project.mixer[trackIndex]?.slots[slotIndex];
       const eqKey = slot?.kind === 'eq' ? eqCurveKey(slot.params) : '';
       const paint = painter.begin(canvas, w, h, frame, `${owns ? 1 : 0}|${sr}|${eqKey}`);
-      if (!paint) return;
+      if (!paint) return false;
       const { ctx, col, cols } = paint;
       const accent = col('--accent-mark');
       const dim = col('--text-dim');
@@ -135,13 +132,13 @@ export function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slot
         ctx.stroke();
         ctx.lineWidth = 1;
       }
+      return true;
     };
-    raf = requestAnimationFrame(drawLoop);
 
+    const stop = runSpectrum(canvas, wrap, trackIndex, draw);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       painter.dispose();
-      releaseScope();
     };
   }, [trackIndex, slotIndex]);
 
@@ -150,6 +147,41 @@ export function EqAnalyzer({ trackIndex, slotIndex }: { trackIndex: number; slot
       <canvas ref={canvasRef} />
     </div>
   );
+}
+
+/**
+ * Pone un espectro en marcha: pide el tap de su pista y lo pinta mientras haya algo
+ * nuevo. Con la canción parada se duerme (REN-08), y lo despiertan una señal, el
+ * proyecto (la perilla del EQ mueve la curva), el tema, otra vista que suelta el tap o
+ * un cambio de tamaño. Devuelve cómo pararlo.
+ */
+function runSpectrum(canvas: HTMLCanvasElement, wrap: HTMLElement, trackIndex: number, draw: () => boolean): () => void {
+  const view = (wrap.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+  const { wake, stop } = sleepyLoop(() => canvas.ownerDocument.defaultView ?? window, draw);
+  // Préstamo con recuento: el tap del kernel es uno solo y lo comparte con la
+  // ventana del Orbit Scope. Al plegar un EQ, el tap vuelve a quien lo tuviera
+  // antes en vez de apagarse y dejar al otro en blanco.
+  const releaseScope = acquireScopeTracked(trackIndex);
+  const size = new view.ResizeObserver(wake);
+  size.observe(wrap);
+  const off = [
+    onMeterFrame((frame) => {
+      if (audible(frame.peaks[trackIndex]) > 0) wake();
+    }),
+    store.subscribe(wake),
+    useScopeTrack.subscribe(wake),
+    onThemeVersionChange(wake),
+    watchCanvasEnvironment(view, wake),
+  ];
+  wake();
+  // Con el audio ya en marcha se sabe la frecuencia de muestreo: cambia la rejilla.
+  void ensureAudioReady().then(wake);
+  return () => {
+    stop();
+    size.disconnect();
+    for (const undo of off) undo();
+    releaseScope();
+  };
 }
 
 /**
@@ -240,26 +272,22 @@ export function TrackSpectrum({ trackIndex }: { trackIndex: number }) {
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    ensureAudioReady();
-    const releaseScope = acquireScopeTracked(trackIndex);
-    let raf = 0;
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
     const spectrum = new SpectrumAnalyzer();
     const painter = createSpectrumPainter(spectrum);
 
-    const drawLoop = () => {
-      raf = requestAnimationFrame(drawLoop);
-      const canvas = canvasRef.current;
-      const wrap = wrapRef.current;
-      if (!canvas || !wrap) return;
+    const draw = () => {
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
-      if (w === 0 || h === 0) return;
+      if (w === 0 || h === 0) return false;
 
       const owns = isScopeTrackActive(trackIndex);
       const frame = owns ? useUiStore.getState().scopeFrame : null;
       const sr = engine.sampleRate;
       const paint = painter.begin(canvas, w, h, frame, `${owns ? 1 : 0}|${sr}`);
-      if (!paint) return;
+      if (!paint) return false;
       const { ctx, col } = paint;
       const accent = col('--accent-mark');
       const dim = col('--text-dim');
@@ -297,13 +325,13 @@ export function TrackSpectrum({ trackIndex }: { trackIndex: number }) {
         ctx.font = `9px ${font}`;
         ctx.fillText(tr('En pausa — el Orbit Scope tiene el tap abierto', 'Paused — the Orbit Scope has the tap open'), 6, h / 2);
       }
+      return true;
     };
-    raf = requestAnimationFrame(drawLoop);
 
+    const stop = runSpectrum(canvas, wrap, trackIndex, draw);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       painter.dispose();
-      releaseScope();
     };
   }, [trackIndex]);
 
