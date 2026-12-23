@@ -82,6 +82,19 @@ function fadeIn(bl: Float32Array, br: Float32Array, n: number, from: number, fad
   }
 }
 
+/**
+ * El revés: lo que entra a una cadena que se acaba de mutear, camino de 0. Cortado en seco se quedaba grabado en el delay
+ * o la reverb, y al desmutear enseguida sonaba el corte en la cola (hasta 7,5 veces el salto normal).
+ */
+export function fadeOut(bl: Float32Array, br: Float32Array, n: number, from: number, fade: number): void {
+  for (let i = 0; i < n; i++) {
+    const m = Math.max(0, 1 - (from + i + 1) / fade);
+    const h = m * m * (3 - 2 * m);
+    bl[i]! *= h;
+    br[i]! *= h;
+  }
+}
+
 export class FxSlot {
   /** Su sitio en la cadena. */
   at = 0;

@@ -567,7 +567,9 @@ export function completeEffectParams(kind: EffectKind, params: Readonly<Record<s
 
 /** Lo mismo para un instrumento. No vale para un canal con plugin: sus valores de fábrica los pone el plugin. */
 export function completeInstrumentParams(kind: InstrumentKind, params: Readonly<Record<string, number>>): Record<string, number> {
-  return { ...defaultInstrumentParams(kind), ...params };
+  const out = { ...defaultInstrumentParams(kind), ...params };
+  for (const spec of instrumentSpecs(kind)) out[spec.key] = soundParam(spec, out[spec.key]);
+  return out;
 }
 
 /**

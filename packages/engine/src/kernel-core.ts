@@ -55,7 +55,7 @@ import {
   packEvents,
 } from './snapshot-pack';
 import { FX_TRANSPORT, createEffect, type EffectUnit } from './dsp/effects';
-import { FxSlot, chainLatency, copyAudio, fxFade, linkChain } from './dsp/fx-slot';
+import { FxSlot, chainLatency, copyAudio, fadeOut, fxFade, isAudio, linkChain } from './dsp/fx-slot';
 import { PdcDelay } from './dsp/pdc-delay';
 import { SlotMeter } from './dsp/slot-meter';
 import {
@@ -4543,12 +4543,18 @@ export class KernelCore {
         tl = this.bufL[track]!;
         tr = this.bufR[track]!;
       }
-      const alive =
+      let alive =
         av.cutAt >= 0
           ? this.renderCut(av, tl, tr, from, n, ramp)
           : av.offAt < 0
             ? this.renderSpan(av.voice, tl, tr, from, n, n, ramp)
             : this.renderWithNoteOff(av, tl, tr, from, n, n, ramp);
+      if (!isAudio(tl, tr, n)) {
+        // Un sample roto o una cuenta que se fue: esta voz se acaba aquí, y el resto de la mezcla sigue.
+        copyAudio(tl, tl, n);
+        copyAudio(tr, tr, n);
+        alive = false;
+      }
       if (!alive) {
         av.voice.dispose();
         this.removeVoiceAt(i);
@@ -4574,8 +4580,7 @@ export class KernelCore {
         this.chGL[chIndex] = 0;
         this.chGR[chIndex] = 0;
         if (this.chDrain[chIndex]! > 0) {
-          bl.fill(0, 0, n);
-          br.fill(0, 0, n);
+          fadeOut(bl, br, n, n + DRAIN_MAX_SECONDS * this.sr - this.chDrain[chIndex]!, this.fxFade);
           const quiet = this.drainChain(chain, bl, br, n);
           this.chQuiet[chIndex] = quiet ? this.chQuiet[chIndex]! + n : 0;
           this.chDrain[chIndex] =
@@ -4590,6 +4595,7 @@ export class KernelCore {
         this.chHeard[chIndex] = 0;
         this.chDrain[chIndex] = DRAIN_MAX_SECONDS * this.sr;
         this.chQuiet[chIndex] = 0;
+        fadeOut(bl, br, n, 0, this.fxFade);
       } else if (this.chHeard[chIndex] === 0) {
         this.chHeard[chIndex] = 1;
         this.landChain(chain, true);
@@ -4873,8 +4879,7 @@ export class KernelCore {
         // descarta lo que saque; luego la pista calla como siempre.
         this.trackVol[t] = 0;
         if (this.trackDrain[t]! > 0) {
-          bl.fill(0, 0, n);
-          br.fill(0, 0, n);
+          fadeOut(bl, br, n, n + DRAIN_MAX_SECONDS * this.sr - this.trackDrain[t]!, this.fxFade);
           const quiet = this.drainChain(this.trackFx[t]!, bl, br, n);
           this.trackQuiet[t] = quiet ? this.trackQuiet[t]! + n : 0;
           this.trackDrain[t] =
@@ -4891,6 +4896,7 @@ export class KernelCore {
           this.trackHeard[t] = 0;
           this.trackDrain[t] = DRAIN_MAX_SECONDS * this.sr;
           this.trackQuiet[t] = 0;
+          fadeOut(bl, br, n, 0, this.fxFade);
         } else if (track.audible && this.trackHeard[t] === 0) {
           this.trackHeard[t] = 1;
           this.landChain(this.trackFx[t]!, true);
