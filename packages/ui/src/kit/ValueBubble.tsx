@@ -60,8 +60,8 @@ function Capsule({ owner, content, settled }: { owner: BubbleOwner; content: Bub
   // haya otro: el clic era para él.
   useLayoutEffect(() => {
     const el = ref.current;
-    setClickable(settled && el !== null && !coversAControl(el));
-  }, [settled]);
+    setClickable(settled && el !== null && !owner.readOnly && !coversAControl(el));
+  }, [settled, owner]);
 
   return (
     <div

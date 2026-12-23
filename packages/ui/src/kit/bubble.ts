@@ -42,6 +42,8 @@ export interface BubbleOwner {
   content(phase: 'rest' | 'live'): BubbleContent | null;
   /** Su cifra ya se ve debajo: al arrastrar no hace falta. */
   quiet?(): boolean;
+  /** Solo se lee: pulsarla no abre un campo donde escribir. */
+  readOnly?: boolean;
   /** Nombre y cifra completos, estén o no a la vista: los del campo. */
   full(): { name: string; text: string };
   /** Aplica lo escrito; `false` si no se entiende. */
@@ -109,11 +111,11 @@ export class BubbleController {
     this.linger(owner);
   }
 
-  /** Un paso de rueda o de teclado. */
-  nudge(owner: BubbleOwner): void {
+  /** Un paso de rueda o de teclado. `lingerMs`: lo que se queda, si hay más que leer que una cifra. */
+  nudge(owner: BubbleOwner, lingerMs = BUBBLE_LINGER_MS): void {
     if (this.busy || owner.quiet?.()) return;
     this.set({ phase: 'live', owner, settled: true });
-    this.linger(owner);
+    this.linger(owner, lingerMs);
   }
 
   /** El puntero está sobre la propia burbuja: no se va. */
@@ -160,12 +162,12 @@ export class BubbleController {
     return this.pressed !== null || this.state.phase === 'editing';
   }
 
-  private linger(owner: BubbleOwner): void {
+  private linger(owner: BubbleOwner, ms = BUBBLE_LINGER_MS): void {
     this.stop();
     this.timer = setTimeout(() => {
       this.timer = null;
       this.set(CLOSED);
-    }, BUBBLE_LINGER_MS);
+    }, ms);
   }
 
   private stop(): void {

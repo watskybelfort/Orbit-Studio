@@ -9,12 +9,16 @@ import {
   autoMapKeymap,
   createChannel,
   createKeymapZone,
+  newChannelPlace,
   newId,
   normalizeKeymap,
   spreadKeymapRanges,
+  swapSoundCommands,
   tr,
   MAX_KEYMAP_ZONES,
   type AutoMapOptions,
+  type ChannelDropTarget,
+  type ChannelSound,
   type Clip,
   type Command,
   type Id,
@@ -31,6 +35,7 @@ import {
 } from '@orbit/sound-library';
 import { countSampleRefs, sampleIsUsed, SampleLoadCancelledError } from '@orbit/engine';
 import { handlePlacedAudio, type PlacedAudioClip } from '../state/flow-match';
+import { localizedDefaultName } from '../i18n/default-names';
 import { engine, ensureAudioReady, store } from '../state/app';
 import { routeNewChannel } from '../editors/mixer/auto-route';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
@@ -510,6 +515,46 @@ export function keymapOf(sound: LoadedSound): KeymapZone[] | undefined {
   return normalizeKeymap(spreadKeymapRanges(sound.parts.map(zonaDeToma)));
 }
 
+/**
+ * Lo que un canal recibe de un sonido: lo mismo si nace con él o si se lo
+ * cambian. El kernel resuelve la voz por `Channel.sampleId`, así que tiene que ser
+ * el id con el que `engine.loadSample` lo subió (el del manifest). Un instrumento
+ * con varias grabaciones entra YA montado como multisample: es la diferencia
+ * entre un piano y una muestra de piano estirada por todo el teclado.
+ */
+function soundFor(sound: LoadedSound): ChannelSound {
+  const keymap = keymapOf(sound);
+  return { sampleId: mainPart(sound).id, name: sound.entry.name, ...(keymap ? { keymap } : null) };
+}
+
+/** Lo que dura una prueba de sonidos en un canal: se escuchan, y es un solo deshacer. */
+const SWAP_WINDOW_MS = 60_000;
+
+/**
+ * Pone otro sonido en un canal sin tocar sus notas ni su mezcla (PRO-07). Los
+ * cambios seguidos en el mismo canal son UN deshacer. `stillWanted` se mira con el
+ * sonido ya cargado: si entre medias se pidió otro, este no llega a entrar.
+ */
+export async function swapChannelSound(
+  channelId: Id,
+  entry: SoundEntry,
+  stillWanted: () => boolean = () => true,
+): Promise<void> {
+  await withLoadedSounds([entry], async (loaded, session) => {
+    const registered = await registerCommands(loaded, session);
+    session.check();
+    if (!stillWanted()) return;
+    const name = localizedDefaultName(store.project.channels[channelId]?.name ?? '');
+    const swap = swapSoundCommands(store.project, channelId, soundFor(loaded[0]!));
+    if (swap.length === 0) throw new Error(tr('El canal de destino ya no existe.', 'The target channel no longer exists.'));
+    const label = tr(`Cambiar el sonido de «${name}»`, `Change the sound of “${name}”`);
+    store.dispatch(
+      { type: 'batch', label, commands: [...registered.filter(keepNewRegistration), ...swap] },
+      { label, mergeKey: `swap:${channelId}`, mergeWindowMs: SWAP_WINDOW_MS },
+    );
+  });
+}
+
 /** Doble clic o drop en el rack: canal sampler nuevo por el bus de comandos. */
 export async function addSamplerChannel(
   entry: SoundEntry,
@@ -528,6 +573,8 @@ export async function addSamplerChannel(
  * siempre (origin 'local').
  */
 export interface AddSamplerChannelsOptions {
+  /** Dónde se soltaron en el rack (por defecto, al final). */
+  at?: ChannelDropTarget;
   /** Pista de mixer a la que van TODOS los canales creados. */
   mixerTrack?: number;
   /** Origen del historial (por defecto 'local', el del usuario). */
@@ -552,21 +599,18 @@ export async function addSamplerChannels(
     const commands: Command[] = await registerCommands(loaded, session);
     session.check();
 
-    let index = store.project.channelOrder.length;
+    let count = store.project.channelOrder.length;
+    const place = newChannelPlace(store.project, options.at ?? { kind: 'loose' });
     let lastId: Id | null = null;
     /** Inserts ya dados en este lote (aún no despachados). */
     const taken = new Set<number>();
-    for (const sound of loaded) {
+    for (const [n, sound] of loaded.entries()) {
       const { entry } = sound;
-      const channel = createChannel('sampler', index++, entry.name);
-      // El kernel resuelve el sample de la voz por Channel.sampleId → debe ser
-      // el mismo id con el que engine.loadSample lo subió (el del manifest).
-      channel.sampleId = mainPart(sound).id;
-      // Un instrumento con varias grabaciones entra YA montado como multisample:
-      // es la diferencia entre un piano y una muestra de piano estirada por todo
-      // el teclado. Con una sola, el canal es el sampler de siempre.
-      const keymap = keymapOf(sound);
+      const { sampleId, name, keymap } = soundFor(sound);
+      const channel = createChannel('sampler', count++, name);
+      channel.sampleId = sampleId;
       if (keymap) channel.keymap = keymap;
+      if (place.groupId) channel.groupId = place.groupId;
       if (entry.gainSuggestion !== undefined) {
         channel.volume = Math.min(2, entry.gainSuggestion);
       }
@@ -577,7 +621,7 @@ export async function addSamplerChannels(
       // Browser nace en su pista libre (antes, siempre en el Master), en el
       // mismo comando: un solo deshacer.
       else routeNewChannel(store.project, channel, taken);
-      commands.push({ type: 'addChannel', channel });
+      commands.push({ type: 'addChannel', channel, index: place.index + n });
       lastId = channel.id;
     }
 

@@ -78,6 +78,16 @@ function queueSync(): void {
 }
 
 /**
+ * Lleva al motor lo que haya cambiado sin esperar a la ventana: lo pide quien va
+ * a hacer sonar justo eso. Congelado a propósito (ver setEngineSyncFrozen) no
+ * hace nada: no puede ser la puerta trasera por la que se cuele lo que pediste
+ * no oír.
+ */
+export function syncNow(): void {
+  if (!syncFrozen || !syncedOnce) pushSnapshot();
+}
+
+/**
  * Camino LIGERO para las perillas de efecto (inserts y entrada): mover una
  * perilla no recompila el proyecto entero, manda el mensaje directo al kernel.
  * La decisión —con su lista de «en cualquier duda, snapshot»— vive en
@@ -296,9 +306,7 @@ export async function play(isCurrent: () => boolean = () => true): Promise<void>
   const request = ++transportRevision;
   await engine.init();
   if (!isCurrent() || request !== transportRevision) return;
-  // Congelado a propósito (ver setEngineSyncFrozen): dar al play NO puede ser
-  // la puerta trasera por la que se cuela lo que pediste no oír.
-  if (!syncFrozen || !syncedOnce) pushSnapshot();
+  syncNow();
   engine.play(useUiStore.getState().positionBeats);
 }
 
