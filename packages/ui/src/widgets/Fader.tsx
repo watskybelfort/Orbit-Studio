@@ -9,39 +9,40 @@
  *   volumen saltaba al agarrarlo (IOS-02).
  * - Los 0 dB atraen al pasar por ellos, y son su valor de fábrica.
  * - La burbuja va con el pulgar.
+ * - El alto lo pone su CSS: en el Mixer se queda con lo que sobra en la tira.
  */
 
-import { useRef } from 'react';
+import { useImperativeHandle, useRef, type Ref, type RefObject } from 'react';
 import { formatGain, tr, type ParamRef } from '@orbit/core';
 import { faderPress } from './drag-value';
+import { gainToPos, posToGain } from './fader-law';
 import { FADER_STEPS } from './slider-keys';
 import { useValueControl } from './use-value-control';
 import './widgets.css';
 
+export { gainToPos, posToGain };
+
 export interface FaderProps {
   /** Ganancia lineal 0..2. */
   value: number;
-  height?: number;
   onChange: (gain: number) => void;
   onCommit?: () => void;
   /** Destino automatizable que mueve este fader. */
   paramRef?: ParamRef;
+  /** La cifra que se ve al lado: el campo para escribir el número sale encima. */
+  valueRef?: RefObject<Element | null>;
+  /** Para abrir ese campo desde la cifra. */
+  ref?: Ref<FaderHandle>;
 }
 
-/** Mapeo fader: posición 0..1 → ganancia con más recorrido útil arriba. */
-export function posToGain(pos: number): number {
-  return Math.pow(pos, 1.8) * 2;
+export interface FaderHandle {
+  edit: () => void;
 }
 
-/** Y al revés: dónde queda el pulgar con esa ganancia. */
-export function gainToPos(gain: number): number {
-  return Math.pow(Math.min(2, Math.max(0, gain)) / 2, 1 / 1.8);
-}
-
-export function Fader({ value, height = 160, onChange, onCommit, paramRef }: FaderProps) {
+export function Fader({ value, onChange, onCommit, paramRef, valueRef, ref }: FaderProps) {
   const thumb = useRef<HTMLDivElement>(null);
   /** Alto del carril al pulsar: medirlo en cada movimiento obligaría a recolocar la página. */
-  const travel = useRef(height);
+  const travel = useRef(1);
 
   const control = useValueControl(
     {
@@ -71,13 +72,14 @@ export function Fader({ value, height = 160, onChange, onCommit, paramRef }: Fad
       onCommit,
       paramRef,
     },
-    { box: () => thumb.current?.getBoundingClientRect() ?? null },
+    { box: () => thumb.current?.getBoundingClientRect() ?? null, value: valueRef },
   );
+  const { edit } = control;
+  useImperativeHandle(ref, () => ({ edit }));
 
   return (
     <div
       className="fader"
-      style={{ height }}
       role="slider"
       tabIndex={0}
       aria-orientation="vertical"
@@ -89,7 +91,7 @@ export function Fader({ value, height = 160, onChange, onCommit, paramRef }: Fad
       {...control.props}
     >
       <div className="fader-track" />
-      <div className="fader-thumb" ref={thumb} style={{ bottom: `calc(${control.position * 100}% - 7px)` }} />
+      <div className="fader-thumb" ref={thumb} style={{ bottom: `${control.position * 100}%` }} />
       {control.menu}
     </div>
   );

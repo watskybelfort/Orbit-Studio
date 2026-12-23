@@ -39,11 +39,10 @@ describe('escala tipográfica en los editores (C-19)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('las marcas del fader y del medidor del master caben con la letra de la escala', () => {
+  it('las marcas del fader caben con la letra de la escala', () => {
     const mixer = readFileSync(join(SRC, 'editors/mixer/mixer.css'), 'utf8');
     const width = (sel: string) => Number(new RegExp(`\\${sel} \\{[^}]*width: (\\d+)px`).exec(mixer)?.[1]);
-    // «-24» y «-48» a 10 px miden ~16 px con la rayita de la marca.
+    // «−24» a 10 px mide ~16 px.
     expect(width('.fader-scale')).toBeGreaterThanOrEqual(18);
-    expect(width('.master-meter-scale')).toBeGreaterThanOrEqual(18);
   });
 });

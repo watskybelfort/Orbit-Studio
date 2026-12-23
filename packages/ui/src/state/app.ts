@@ -15,7 +15,6 @@ import { peaksCacheStats, peaksListenerCount } from './sample-peaks';
 import { pushCaptureChunk } from './track-capture';
 import { ingestTuneFrame } from '../editors/autotune/tune-feed';
 import { decideSync } from './engine-fast-path';
-import { masterSides, pushMasterSides } from '../editors/mixer/master-meter';
 import { audible } from '../widgets/meter-ballistics';
 import { publishMeterFrame } from './meter-feed';
 
@@ -198,18 +197,12 @@ engine.onMeters = (frame) => {
   useUiStore.setState({
     playing: frame.playing,
     positionBeats: frame.positionBeats,
-    masterPeakL: peak,
-    masterRms: audible((frame.masterRms[0] + frame.masterRms[1]) / 2),
     // El clip queda enclavado: solo lo limpia el usuario clicando el LED.
     ...(peak >= 1 ? { clipped: true } : null),
     cpu: frame.cpu,
-    trackPeaks: frame.peaks,
-    trackRms: frame.rms,
     scopeFrame: frame.scope ?? null,
   });
   watchAudioCuts(engine.audioContext, peak, useRecorderStore.getState().phase === 'recording');
-  // Medidor estéreo del master (L/R): su propio store, solo lo lee el Mixer.
-  pushMasterSides(masterSides(frame));
   // Teclas que suenan de verdad (secuenciador incluido) para los teclados.
   setKernelNotes(frame.notes);
   setInputPeak(frame.inputPeak);
@@ -227,7 +220,7 @@ engine.onMeters = (frame) => {
     // Y, si se está emitiendo el master a la sala, ese mismo trozo viaja.
     pushMasterStreamChunk(frame.captureL, frame.captureR);
   }
-  // Lo último, con el estado ya puesto: los espectros y el LUFS en vivo.
+  // Lo último, con el estado ya puesto: los medidores, los espectros y el LUFS en vivo.
   publishMeterFrame(frame);
 };
 

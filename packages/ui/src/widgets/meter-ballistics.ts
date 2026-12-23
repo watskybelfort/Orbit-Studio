@@ -26,3 +26,40 @@ const SILENCE = 10 ** (SILENCE_DB / 20);
 export function audible(level: number | undefined): number {
   return level !== undefined && level > SILENCE && level < Infinity ? level : 0;
 }
+
+/** Por cuánto se multiplica un nivel que lleva `ms` bajando. */
+export function fallFactor(ms: number): number {
+  return 10 ** ((-METER_FALL_DB * ms) / 20_000);
+}
+
+/** Lo que enseñan unos medidores ahora mismo: barra, línea de RMS y marca del pico, en lineal. */
+export class MeterBank {
+  readonly level: Float64Array;
+  readonly rms: Float64Array;
+  readonly hold: Float64Array;
+  private readonly holdLeft: Float64Array;
+
+  constructor(readonly size: number) {
+    this.level = new Float64Array(size);
+    this.rms = new Float64Array(size);
+    this.hold = new Float64Array(size);
+    this.holdLeft = new Float64Array(size);
+  }
+
+  /**
+   * Avanza el medidor `i` los `ms` que han pasado hacia lo que suena. `fall` es
+   * `fallFactor(ms)`: se calcula una vez por cuadro. Devuelve si le queda algo por bajar.
+   */
+  step(i: number, peak: number, rms: number, ms: number, fall: number): boolean {
+    const level = Math.max(audible(peak), audible(this.level[i]! * fall));
+    const line = Math.max(audible(rms), audible(this.rms[i]! * fall));
+    this.level[i] = level;
+    this.rms[i] = line;
+    if (level >= this.hold[i]!) {
+      this.hold[i] = level;
+      this.holdLeft[i] = PEAK_HOLD_MS;
+    } else if (this.holdLeft[i]! > 0) this.holdLeft[i]! -= ms;
+    else this.hold[i] = Math.max(level, audible(this.hold[i]! * fall));
+    return level > audible(peak) || line > audible(rms) || this.hold[i]! > level;
+  }
+}

@@ -43,15 +43,9 @@ export interface UiState {
   playing: boolean;
   positionBeats: number;
   metronome: boolean;
-  masterPeakL: number;
-  /** RMS master (media L/R), lineal. */
-  masterRms: number;
   /** Hubo un pico >= 0 dBFS; enclavado hasta que el usuario lo resetea. */
   clipped: boolean;
   cpu: number;
-  trackPeaks: Float32Array | null;
-  /** RMS por pista de mixer (post-fader, del kernel), lineal. */
-  trackRms: Float32Array | null;
   /** Últimos samples de la pista tapeada para el Orbit Scope / analizador del EQ. */
   scopeFrame: Float32Array | null;
   /** Región de loop de la playlist en beats (también fuente del export). */
@@ -189,12 +183,8 @@ export const useUiStore = create<UiState>((set) => ({
   playing: false,
   positionBeats: 0,
   metronome: false,
-  masterPeakL: 0,
-  masterRms: 0,
   clipped: false,
   cpu: 0,
-  trackPeaks: null,
-  trackRms: null,
   scopeFrame: null,
   loopRegion: null,
 

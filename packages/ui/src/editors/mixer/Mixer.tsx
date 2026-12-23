@@ -20,13 +20,14 @@
  * perilla/fader se funden en un solo undo vía mergeKey.
  *
  * Aquí solo queda el montaje y las rutas entre pistas. Cada pieza en su
- * archivo: la tira en `Strip.tsx`, sus medidores en `StripMeters.tsx`, el panel
+ * archivo: la tira en `Strip.tsx`, sus marcas en `StripMeters.tsx`, los medidores de
+ * todas en un solo lienzo (`widgets/MeterCanvas.tsx`), el panel
  * de la derecha en `ChainPanel.tsx`, los espectros en `Analyzers.tsx` (la curva
  * del EQ, pura, en `eq-response.ts`) y el menú de un envío en `SendMenu.tsx`.
  */
 
 import { useCallback, useState } from 'react';
-import { addSendCommand, busTracks, tr } from '@orbit/core';
+import { addSendCommand, busTracks, tr, usedTracks } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { store } from '../../state/app';
 import { notifyBanner } from '../../state/bounce';
@@ -34,12 +35,13 @@ import { playlistSourcesByInsert } from '../../state/route-cable';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { setAutoRoute, spreadToInsertsCommand, useAutoRoute } from './auto-route';
+import { MeterCanvas } from '../../widgets/MeterCanvas';
 import { ChainPanel } from './ChainPanel';
 import { FloatingMenu } from './FloatingMenu';
-import { printedBadge } from './input-chain';
 import { insertIdentity } from './insert-identity';
 import { trackLabel } from './mixer-format';
 import { Strip } from './Strip';
+import { stripTags } from './strip-tags';
 import './mixer.css';
 
 export function Mixer() {
@@ -113,9 +115,15 @@ export function Mixer() {
   const sendActive = canRoute && selTrack.sends.some((s) => s.target === menuTarget);
   const spread = stripMenu ? spreadToInsertsCommand(project) : null;
 
+  const strips = mixer.map((t, i) => {
+    const identity = insertIdentity(project, i);
+    return { identity, tags: stripTags(t, identity, { bus: buses.get(i), sources: sources.get(i), mixer }) };
+  });
+  const used = new Set(usedTracks(project));
+
   return (
     <div className="mixer">
-      <div className={`mixer-strips${buses.size > 0 || sources.size > 0 || mixer.some((t) => printedBadge(t).show) ? ' has-tags' : ''}`}>
+      <div className={`mixer-strips${strips.some((s) => s.tags.length > 0) ? ' has-tags' : ''}`}>
         {mixer.map((t, i) => (
           <Strip
             key={t.id}
@@ -125,14 +133,14 @@ export function Mixer() {
             showDot={i !== selIndex && selIndex !== 0}
             sendActive={i !== selIndex && selTrack.sends.some((s) => s.target === i)}
             isRouteTarget={i !== selIndex && selTrack.routeTo === i}
-            busOf={buses.get(i)}
-            sources={sources.get(i)}
-            identity={insertIdentity(project, i)}
+            {...strips[i]!}
+            idle={!used.has(i)}
             onSelect={onSelect}
             onToggleSend={onToggleSend}
             onContextMenu={onStripContext}
           />
         ))}
+        <MeterCanvas />
       </div>
       {chainFolded ? (
         <button
@@ -150,7 +158,8 @@ export function Mixer() {
           trackIndex={selIndex}
           track={selTrack}
           mixer={mixer}
-          identity={insertIdentity(project, selIndex)}
+          identity={strips[selIndex]!.identity}
+          sources={sources.get(selIndex)}
           projectKey={project.key}
           onFold={() => setChainFolded(true)}
         />

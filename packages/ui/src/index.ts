@@ -17,6 +17,6 @@ export * from './icons';
 // Widgets
 export { Knob } from './widgets/Knob';
 export { Fader } from './widgets/Fader';
-export { LevelMeter } from './widgets/LevelMeter';
+export { MeterCanvas, MeterSlot } from './widgets/MeterCanvas';
 export { NumberScrubber } from './widgets/NumberScrubber';
 export { InternalWindow } from './shell/InternalWindow';

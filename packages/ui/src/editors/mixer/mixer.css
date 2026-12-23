@@ -11,6 +11,7 @@
 /* ── Strips ── */
 
 .mixer-strips {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -159,17 +160,15 @@
   gap: 4px;
 }
 
-/* Marcas del fader (C-10): rótulos en dB al lado del carril, a la altura a la
-   que el pulgar marca ese valor. Texto de la app, no mono. Sin raya delante:
-   la raya más el signo menos se leían «--12» (N-04); el número solo, con el
-   menos tipográfico, ya marca la altura. */
+/* Marcas en dB, a la altura a la que el pulgar y el medidor marcan ese valor. Texto de
+   la app, no mono. Sin raya delante del número: la raya más el signo menos se leían
+   «--12» (N-04). */
 .fader-scale {
   position: relative;
   width: 18px;
 }
 
-.fader-tick,
-.master-meter-tick {
+.fader-tick {
   position: absolute;
   left: 0;
   font-size: var(--text-2xs);
@@ -184,20 +183,14 @@
   color: var(--text);
 }
 
-/* Medidor del master en dB con su escala (C-10). */
+/* En 140 px, la de −48 se pega a la de −24. */
+.fader-tick[data-db='-48'] {
+  display: none;
+}
+
 .master-meter {
   display: flex;
   gap: 2px;
-}
-
-.master-meter-scale {
-  position: relative;
-  width: 20px;
-}
-
-.master-meter-tick {
-  left: auto;
-  right: 0;
 }
 
 .master-meter-bar {
@@ -205,6 +198,9 @@
 }
 
 .strip-db {
+  padding: 0;
+  border: none;
+  background: none;
   font-size: var(--text-2xs);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
@@ -622,6 +618,21 @@ html[data-style='soft'] .mixer-chain-fx {
   padding: 4px 8px 6px;
   border-bottom: 1px solid var(--border);
   flex: none;
+  container-type: inline-size;
+}
+
+/* Las cuatro se reparten el ancho: pegadas a la izquierda, «Agudos» y «Anchura» se
+   leían como una palabra. */
+.strip-eq > .knob {
+  --knob-label-w: 100%;
+  flex: 1 1 max-content;
+  min-width: 0;
+}
+
+@container (max-width: 230px) {
+  .strip-eq > .strip-eq-label {
+    display: none;
+  }
 }
 
 .strip-eq-label {

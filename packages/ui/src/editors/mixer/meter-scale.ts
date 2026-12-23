@@ -1,14 +1,9 @@
 /**
- * Escalas del Mixer: el medidor del master en dB, las marcas de los faders y
- * cómo se lee el LUFS del master. Lo que pedía el crítico externo (C-10):
+ * Escalas del Mixer: las marcas en dB y cómo se lee el LUFS del master. Lo que pedía el
+ * crítico externo (C-10):
  *
- * - La tira del master no tenía escala: un medidor LINEAL (0..1 de amplitud)
- *   sin una sola marca, donde −6 dB caía a media altura y −20 dB casi en el
- *   suelo. El del master va ahora en dB, de `METER_FLOOR_DB` a 0 dBFS, con
- *   sus marcas.
- * - Los faders no tenían marcas: las de abajo usan el MISMO mapeo que el
- *   `Fader` (`posToGain`/`gainToPos` de `widgets/Fader.tsx`, potencia 1,8), así
- *   que cada marca cae donde el pulgar marca ese valor.
+ * - Las marcas usan la misma ley que el fader y que los medidores (`widgets/fader-law.ts`):
+ *   cada una cae donde el pulgar y la barra marcan ese valor.
  * - En silencio el master marcaba «-120.7 LUFS» en verde, el color de «bien»,
  *   y parado seguía enseñando el último valor como si sonara. `loudnessReadout`
  *   decide qué se enseña y con qué tono.
@@ -18,49 +13,16 @@
 
 import { formatNumber, tr } from '@orbit/core';
 import { isMeasuredLoudness } from '../../state/loudness-gate';
+import { gainToPos } from '../../widgets/fader-law';
 
-// ── Medidor del master, en dB ───────────────────────────────────────────────
-
-/** Suelo del medidor del master. */
-export const METER_FLOOR_DB = -60;
-
-/** Marcas del medidor del master (dBFS). */
-export const METER_TICKS: readonly number[] = [0, -6, -12, -24, -36, -48];
-
-/** dBFS de una amplitud lineal (−∞ para 0). */
-export function linearToDb(x: number): number {
-  return x > 0 ? 20 * Math.log10(x) : Number.NEGATIVE_INFINITY;
-}
-
-/** Altura (0..1) de un nivel en dBFS en el medidor del master. */
-export function meterPosDb(db: number): number {
-  if (!(db > METER_FLOOR_DB)) return 0;
-  return Math.min(1, (db - METER_FLOOR_DB) / -METER_FLOOR_DB);
-}
-
-/** Altura (0..1) de una amplitud lineal en el medidor del master. */
-export function meterPos(linear: number): number {
-  return meterPosDb(linearToDb(linear));
-}
-
-// ── Marcas del fader ────────────────────────────────────────────────────────
-
-/** Exponente del mapeo del `Fader` (`widgets/Fader.tsx`). */
-export const FADER_CURVE = 1.8;
-/** Ganancia lineal máxima del `Fader` (+6 dB). */
-export const FADER_MAX_GAIN = 2;
-
-/** Posición 0..1 del pulgar para una ganancia lineal (= `gainToPos` del Fader). */
-export function faderPos(gain: number): number {
-  return Math.pow(Math.min(FADER_MAX_GAIN, Math.max(0, gain)) / FADER_MAX_GAIN, 1 / FADER_CURVE);
-}
+// ── Marcas del fader y de los medidores ─────────────────────────────────────
 
 /** Marcas del fader (dB): +6 arriba del todo, 0 donde se para el doble clic. */
-export const FADER_TICKS: readonly number[] = [6, 0, -6, -12, -24];
+export const FADER_TICKS: readonly number[] = [6, 0, -6, -12, -24, -48];
 
 /** Posición 0..1 de una marca de fader en dB. */
 export function faderTickPos(db: number): number {
-  return faderPos(Math.pow(10, db / 20));
+  return gainToPos(Math.pow(10, db / 20));
 }
 
 /**

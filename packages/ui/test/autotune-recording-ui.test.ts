@@ -260,7 +260,7 @@ describe('Mixer: entrada e inserts', () => {
     const insert = chain.indexOf("<FxChain at={{ chain: 'insert', trackIndex }} />");
     expect(input).toBeGreaterThan(0);
     expect(input).toBeLessThan(insert);
-    expect(readSource('editors/mixer/Strip.tsx')).toContain('{PRINTED_BADGE}');
+    expect(readSource('editors/mixer/Mixer.tsx')).toContain('stripTags(t, identity,');
     const list = readSource('editors/fx-chain/FxChain.tsx');
     expect(list).toMatch(/<FloatingPanel[\s\S]{0,500}<AutotunePanel \{\.\.\.tuned\.at\} \/>/);
     // La entrada no se automatiza: sin ParamRef para sus perillas.

@@ -45,6 +45,7 @@
 .fader {
   position: relative;
   width: 26px;
+  height: 140px;
   cursor: ns-resize;
   touch-action: none;
 }
@@ -64,7 +65,7 @@
 .fader-thumb {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 50%);
   width: 22px;
   height: 14px;
   background: var(--surface);
@@ -96,32 +97,11 @@
   border: 1px solid var(--border);
 }
 
-.meter-fill {
+/* Las barras, las de todo un panel en un lienzo (MeterCanvas.tsx). Encima de los
+   huecos y sin robar el ratón: debajo está la tira, que se elige con un clic. */
+.meter-canvas {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--meter);
-  transition: height 40ms linear;
-}
-
-.meter-fill.hot {
-  background: var(--meter-hot);
-}
-
-.meter-fill.clip {
-  background: var(--meter-clip);
-}
-
-/* Línea de RMS dentro del medidor (el peak es el relleno) */
-.meter-rms {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 1.5px;
-  background: var(--text);
-  opacity: 0.75;
-  transition: bottom 40ms linear;
+  pointer-events: none;
 }
 
 /* ── Scrubber ── */

@@ -41,12 +41,14 @@ import { TrackSpectrum } from './Analyzers';
 import { FloatingMenu } from './FloatingMenu';
 import { trackLabel } from './mixer-format';
 import { SendMenu } from './SendMenu';
+import { type NamedSource } from './strip-tags';
 
 export function ChainPanel({
   trackIndex,
   track,
   mixer,
   identity,
+  sources,
   projectKey,
   onFold,
 }: {
@@ -54,6 +56,8 @@ export function ChainPanel({
   track: MixerTrack;
   mixer: MixerTrack[];
   identity: InsertIdentity;
+  /** Pistas de la Playlist que suenan por aquí. */
+  sources: readonly NamedSource[] | undefined;
   projectKey: Project['key'];
   /** Pliega el panel para dejar sitio a los canales (ventana estrecha). */
   onFold: () => void;
@@ -141,6 +145,7 @@ export function ChainPanel({
           </button>
         </div>
         <div className="mixer-chain-route">
+          {sources && `← ${sources.map((s) => s.name).join(', ')} · `}
           {track.routeTo === null ? tr('Salida final', 'Final output') : `→ ${trackLabel(track.routeTo, mixer)}`}
           {track.sends.length > 0 &&
             ` · ${track.sends.length} send${track.sends.length > 1 ? 's' : ''}`}

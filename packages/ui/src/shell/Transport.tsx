@@ -17,7 +17,7 @@ import { useProject } from '../state/useProject';
 import { useUiStore } from '../state/ui';
 import { Knob } from '../widgets/Knob';
 import { NumberScrubber } from '../widgets/NumberScrubber';
-import { LevelMeter } from '../widgets/LevelMeter';
+import { MeterCanvas, MeterSlot } from '../widgets/MeterCanvas';
 import { KeySelector, RecordButton } from './RecordMenu';
 import { PANEL_NAMES } from './window-catalog';
 import './shell.css';
@@ -75,12 +75,11 @@ function CpuDisplay() {
 
 /** Medidor del master y LED de saturación. */
 function MasterMeter() {
-  const masterPeak = useUiStore((s) => s.masterPeakL);
-  const masterRms = useUiStore((s) => s.masterRms);
   const clipped = useUiStore((s) => s.clipped);
   return (
     <div className="transport-group meter-group" title={tr('Nivel master (peak + línea RMS)', 'Master level (peak + RMS line)')}>
-      <LevelMeter peak={masterPeak} rms={masterRms} height={22} />
+      <MeterSlot source="M" />
+      <MeterCanvas />
       <button
         className={`clip-led${clipped ? ' on' : ''}`}
         aria-label={clipped ? tr('Restablecer aviso de saturación', 'Reset clipping warning') : tr('Sin saturación', 'No clipping')}

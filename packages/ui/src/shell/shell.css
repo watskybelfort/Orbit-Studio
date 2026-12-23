@@ -287,7 +287,12 @@
   padding: 3px 8px;
 }
 
+.meter-group {
+  position: relative;
+}
+
 .meter-group .meter {
+  height: 22px;
   width: 8px;
 }
 

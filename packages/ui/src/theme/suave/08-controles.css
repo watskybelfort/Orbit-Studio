@@ -1,8 +1,8 @@
 /* ─────────────────────────────────────────────────────────────────────────
    8. Perillas, faders y medidores
    ─────────────────────────────────────────────────────────────────────────
-   Los controles de todos los editores: un pomo claro en los faders — el gesto se
-   ve antes de tocarlo. El dibujo de la perilla está en `kit/dial.css`. */
+   Los controles de todos los editores: el pomo del fader, gris en reposo y
+   claro el que se toca. El dibujo de la perilla está en `kit/dial.css`. */
 
 html[data-style='soft'] .knob-label {
   font-size: var(--text-2xs);
@@ -20,18 +20,21 @@ html[data-style='soft'] .fader-track {
 html[data-style='soft'] .fader-thumb {
   width: 24px;
   height: 16px;
-  background: var(--slider-thumb);
+  background: var(--thumb-rest);
   border: none;
   border-radius: 5px;
   box-shadow:
     0 1px 3px color-mix(in srgb, var(--shadow-ink) 38%, transparent),
-    0 0 0 0.5px var(--slider-thumb-border);
-  transition: transform 90ms var(--ease-out);
+    0 0 0 0.5px var(--thumb-rest-line);
 }
 
-html[data-style='soft'] .fader:hover .fader-thumb,
-html[data-style='soft'] .fader:active .fader-thumb {
-  transform: translateX(-50%) scaleY(1.06);
+/* Claro solo el que se toca o el de la pista elegida: treinta pomos blancos en fila no
+   dicen cuál es el tuyo. */
+html[data-style='soft'] :is(.fader:is(:hover, :active, :focus-visible), .strip.selected .fader) .fader-thumb {
+  background: var(--thumb-live);
+  box-shadow:
+    0 1px 3px color-mix(in srgb, var(--shadow-ink) 38%, transparent),
+    0 0 0 0.5px var(--thumb-live-line);
 }
 
 html[data-style='soft'] .fader-thumb::after {
@@ -45,9 +48,4 @@ html[data-style='soft'] .meter {
   width: 5px;
   border: none;
   background: var(--fill-pressed);
-}
-
-html[data-style='soft'] .meter-rms {
-  height: 1px;
-  opacity: 0.6;
 }

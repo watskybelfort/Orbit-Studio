@@ -144,7 +144,7 @@ describe('cableado de la UI', () => {
     const strip = readSource('editors/mixer/Strip.tsx');
     expect(strip).toContain('{...{ [MIXER_INSERT_ATTR]: index }}');
     expect(strip).toContain("' cable-over' : ''");
-    expect(readSource('editors/mixer/Mixer.tsx')).toContain('sources={sources.get(i)}');
+    expect(readSource('editors/mixer/Mixer.tsx')).toContain('sources: sources.get(i)');
   });
 
   it('la capa del cable está montada en la app y no recibe eventos', () => {

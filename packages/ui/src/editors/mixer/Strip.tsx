@@ -5,13 +5,14 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { formatGain, tr, type MixerTrack } from '@orbit/core';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { store } from '../../state/app';
 import { MIXER_INSERT_ATTR, useRouteCable } from '../../state/route-cable';
-import { Fader } from '../../widgets/Fader';
+import { Fader, type FaderHandle } from '../../widgets/Fader';
 import { Knob } from '../../widgets/Knob';
-import { PRINTED_BADGE, printedBadge } from './input-chain';
 import { type InsertIdentity } from './insert-identity';
-import { derivedFromLabel, FADER_H, formatPan } from './mixer-format';
+import { derivedFromLabel, formatPan } from './mixer-format';
+import { type StripTag } from './strip-tags';
 import { FaderScale, MasterLoudness, StripMeter } from './StripMeters';
 
 function StripName({
@@ -94,14 +95,10 @@ interface StripProps {
   sendActive: boolean;
   /** Esta pista es el routeTo de la seleccionada. */
   isRouteTarget: boolean;
-  /**
-   * Carpeta del rack que suma aquí, si esta pista es su bus. Se enseña porque
-   * si no, el compresor de la batería vive en un "Insert 7" que no dice de
-   * dónde le llega la señal: los canales no la declaran, la declara la carpeta.
-   */
-  busOf?: { name: string; color: string };
-  /** Pistas de la Playlist cuyo audio entra por aquí (el cable de enrutado). */
-  sources?: { name: string; color: string }[];
+  /** Qué le entra o por dónde sale, si no lo dice ya su nombre (`strip-tags.ts`). */
+  tags: readonly StripTag[];
+  /** No la usa nadie: su nombre va apagado. */
+  idle: boolean;
   /** Nombre y color con que se enseña (los de lo enrutado si no tiene nombre propio). */
   identity: InsertIdentity;
   onSelect: (index: number) => void;
@@ -116,8 +113,8 @@ export function Strip({
   showDot,
   sendActive,
   isRouteTarget,
-  busOf,
-  sources,
+  tags,
+  idle,
   identity,
   onSelect,
   onToggleSend,
@@ -143,6 +140,10 @@ export function Strip({
     [index],
   );
 
+  const soft = useUiStyle() === 'soft';
+  const fader = useRef<FaderHandle>(null);
+  const level = useRef<HTMLButtonElement>(null);
+
   // Destino del cable de enrutado que viene de la Playlist: todos los canales
   // se marcan mientras se arrastra, y el que está bajo la punta se ilumina.
   const cableArmed = useRouteCable((s) => s.drag !== null);
@@ -150,7 +151,7 @@ export function Strip({
 
   return (
     <div
-      className={`strip${selected ? ' selected' : ''}${index === 0 ? ' master' : ''}${cableArmed ? ' cable-armed' : ''}${cableOver ? ' cable-over' : ''}`}
+      className={`strip${selected ? ' selected' : ''}${index === 0 ? ' master' : ''}${idle ? ' idle' : ''}${cableArmed ? ' cable-armed' : ''}${cableOver ? ' cable-over' : ''}`}
       {...{ [MIXER_INSERT_ATTR]: index }}
       onClick={(e) => {
         if ((e.ctrlKey || e.metaKey) && showDot) onToggleSend(index);
@@ -186,39 +187,23 @@ export function Strip({
       />
       {/* Fila de chapas: se reserva en todas las tiras si alguna lleva (N-04). */}
       <div className="strip-tags">
-      {(() => {
-        const badge = printedBadge(track);
-        return badge.show ? (
-          <div className="strip-printed" title={badge.title}>
-            {PRINTED_BADGE}
+        {tags.map((tag) => (
+          <div
+            key={tag.kind}
+            className={tag.kind === 'printed' ? 'strip-printed' : 'strip-bus'}
+            style={tag.color ? { borderColor: tag.color } : undefined}
+            title={tag.title}
+          >
+            {tag.text}
           </div>
-        ) : null;
-      })()}
-      {busOf && !(identity.derived && identity.from === 'carpeta') && (
-        <div
-          className="strip-bus"
-          style={{ borderColor: busOf.color }}
-          title={tr(`Bus de la carpeta "${busOf.name}" del Channel Rack`, `Bus of the "${busOf.name}" folder in the Channel Rack`)}
-        >
-          {busOf.name}
-        </div>
-      )}
-      {sources && sources.length > 0 && !(identity.derived && identity.from === 'carril') && (
-        <div
-          className="strip-bus strip-source"
-          style={{ borderColor: sources[0]!.color }}
-          title={tr(`Entra el audio de: ${sources.map((s) => s.name).join(', ')} (Playlist)`, `Audio coming in from: ${sources.map((s) => s.name).join(', ')} (Playlist)`)}
-        >
-          ← {sources[0]!.name}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
-        </div>
-      )}
+        ))}
       </div>
       <Knob
         value={track.pan}
         min={-1}
         max={1}
         defaultValue={0}
-        size={22}
+        size={soft ? 28 : 22}
         name="Pan"
         format={formatPan}
         onChange={setPan}
@@ -228,13 +213,25 @@ export function Strip({
         <StripMeter index={index} />
         <Fader
           value={track.volume}
-          height={FADER_H}
+          ref={fader}
+          valueRef={level}
           onChange={setVolume}
           paramRef={{ kind: 'mixer', trackIndex: index, param: 'volume' }}
         />
         <FaderScale />
       </div>
-      <div className="strip-db">{formatGain(track.volume, { unit: '' })}</div>
+      <button
+        type="button"
+        className="strip-db"
+        ref={level}
+        title={tr('Volumen en dB (clic: escribirlo)', 'Volume in dB (click: type it)')}
+        onClick={(e) => {
+          e.stopPropagation();
+          fader.current?.edit();
+        }}
+      >
+        {formatGain(track.volume, { unit: '' })}
+      </button>
       {index === 0 && <MasterLoudness />}
       <div className="strip-ms">
         <button
