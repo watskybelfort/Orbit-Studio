@@ -57,6 +57,47 @@ describe('editor-view-prefs: lo puro', () => {
     expect(m.projectScroll(prefs, 'p2', 'playlist')).toBeNull();
   });
 
+  it('el Piano Roll recuerda un sitio por patrón y canal, y ninguno pisa al otro ni a la Playlist (DIS-05)', async () => {
+    const m = await load();
+    const bass = m.pianoRollPlace('verso', 'bajo');
+    const lead = m.pianoRollPlace('verso', 'melodía');
+    let prefs = m.rememberScroll(m.parseViewPrefs(null), 'p', 'playlist', { x: 32, y: 10 });
+    prefs = m.rememberScroll(prefs, 'p', bass, { x: 0, y: 1100 });
+    prefs = m.rememberScroll(prefs, 'p', lead, { x: 4, y: 600 });
+    const read = m.parseViewPrefs(JSON.parse(JSON.stringify(prefs)));
+    expect(m.projectScroll(read, 'p', bass)).toEqual({ x: 0, y: 1100 });
+    expect(m.projectScroll(read, 'p', lead)).toEqual({ x: 4, y: 600 });
+    expect(m.projectScroll(read, 'p', m.pianoRollPlace('hook', 'bajo'))).toBeNull();
+    expect(m.projectScroll(read, 'p', 'playlist')).toEqual({ x: 32, y: 10 });
+  });
+
+  it('por proyecto se guardan 40 sitios del Piano Roll: se olvida el que hace más que no se usa', async () => {
+    const m = await load();
+    const place = (i: number) => m.pianoRollPlace('patrón', `canal${i}`);
+    let prefs = m.rememberScroll(m.parseViewPrefs(null), 'p', 'playlist', { x: 1, y: 1 });
+    for (let i = 0; i < 40; i++) prefs = m.rememberScroll(prefs, 'p', place(i), { x: i, y: 0 });
+    prefs = m.rememberScroll(prefs, 'p', place(0), { x: 99, y: 0 });
+    prefs = m.rememberScroll(prefs, 'p', place(40), { x: 40, y: 0 });
+    for (const kept of [prefs, m.parseViewPrefs(prefs)]) {
+      expect(m.projectScroll(kept, 'p', place(1))).toBeNull();
+      expect(m.projectScroll(kept, 'p', place(0))).toEqual({ x: 99, y: 0 });
+      expect(m.projectScroll(kept, 'p', place(40))).toEqual({ x: 40, y: 0 });
+      expect(m.projectScroll(kept, 'p', 'playlist')).toEqual({ x: 1, y: 1 });
+    }
+    // Un archivo hinchado a mano también vuelve a su tamaño.
+    const fat = Object.fromEntries(Array.from({ length: 90 }, (_, i) => [place(i), { x: i, y: 0 }]));
+    const read = m.parseViewPrefs({ byProject: { p: { ...fat, playlist: { x: 1, y: 1 } } } });
+    expect(Object.keys(read.byProject['p']!)).toHaveLength(41);
+    expect(m.projectScroll(read, 'p', place(89))).toEqual({ x: 89, y: 0 });
+    expect(m.projectScroll(read, 'p', 'playlist')).toEqual({ x: 1, y: 1 });
+  });
+
+  it('el sitio único por proyecto de la v3 no vale para ningún canal: se deja ir', async () => {
+    const m = await load();
+    const read = m.parseViewPrefs({ byProject: { p: { pianoRoll: { x: 0, y: 728 }, playlist: { x: 8, y: 2 } } } });
+    expect(read.byProject['p']).toEqual({ playlist: { x: 8, y: 2 } });
+  });
+
   it('una clave de proyecto peligrosa no entra', async () => {
     const m = await load();
     const prefs = m.rememberScroll(m.parseViewPrefs(null), '__proto__', 'playlist', { x: 1, y: 1 });

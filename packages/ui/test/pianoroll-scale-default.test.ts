@@ -46,9 +46,9 @@ describe('PianoRoll.tsx', () => {
   it('recuerda zoom, rejilla y scroll con editor-view-prefs (sin bus de comandos)', () => {
     expect(src).toContain('useState(() => getViewPrefs().pianoRoll.zoom)');
     expect(src).toContain("setEditorView('pianoRoll', { zoom: zoomX, snapIdx })");
-    expect(src).toContain("setProjectScroll(project.id, 'pianoRoll', { x: scrollX, y: scrollY })");
+    expect(src).toContain('setProjectScroll(next.projectId, next.place, { x: next.scrollX, y: next.scrollY })');
     expect(src).toContain('subscribeViewPrefs(');
-    const view = src.slice(src.indexOf("setEditorView('pianoRoll'"), src.indexOf("setProjectScroll(project.id, 'pianoRoll'"));
+    const view = src.slice(src.indexOf("setEditorView('pianoRoll'"), src.indexOf('setProjectScroll(next.projectId'));
     expect(view).not.toContain('store.dispatch(');
   });
 });

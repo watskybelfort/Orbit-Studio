@@ -97,7 +97,8 @@ describe('PianoRoll.tsx cablea los carriles', () => {
 
   it('decide por drumLanes con la familia del rack y deja volver al teclado', () => {
     expect(src).toContain('drumLanes(channel.kind, channel.name, isDrumFamily');
-    expect(src).toContain("channelFamily(channel, channel.sampleId ? project.samples[channel.sampleId] : undefined) === 'drums'");
+    expect(src).toContain('family = channel && channelFamily(channel, channel.sampleId ? project.samples[channel.sampleId] : undefined)');
+    expect(src).toContain("isDrumFamily = family === 'drums'");
     expect(src).toContain("tr('Carriles', 'Lanes')");
   });
 
@@ -106,8 +107,11 @@ describe('PianoRoll.tsx cablea los carriles', () => {
     expect(src).toContain('const chordDef = drumView ? undefined : CHORDS[chordIdx];');
   });
 
-  it('ajusta el zoom al patrón al cambiar de patrón o de canal', () => {
-    expect(src).toMatch(/fitPatternZoom\(len, width, zoom, ZOOM_MIN, ZOOM_MAX\)[\s\S]*?\}, \[activePatternId, channelId\]\);/);
+  it('ajusta el zoom y coloca la vista al cambiar de proyecto, de patrón, de canal o de carriles a teclado', () => {
+    const place = src.slice(src.indexOf('const placeView = useCallback('), src.indexOf('}, [placeView, project.id, place, drumView]);'));
+    expect(place).toContain('fitPatternZoom(v.beats,');
+    expect(place).toContain('openingScroll(v.notes, roll, {');
+    expect(place).toMatch(/useLayoutEffect\(\(\) => \{\s*placeView\(\);\s*$/);
   });
 });
 

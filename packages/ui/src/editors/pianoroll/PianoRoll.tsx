@@ -7,7 +7,7 @@ import { beatsInBar, tr, scaleLabel } from '@orbit/core';
  * machine (Alt+G). Cada gesto completo = UN dispatch (undo limpio).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   SCALES,
   channelInUse,
@@ -32,6 +32,7 @@ import { packNotes, readClipboard, setClipboard, unpackNotes } from '../../state
 import { activeEditTarget, claimEditFocus, registerEditActions } from '../../state/edit-focus';
 import {
   getViewPrefs,
+  pianoRollPlace,
   projectScroll,
   setEditorView,
   setProjectScroll,
@@ -62,6 +63,7 @@ import {
   transposePatches,
 } from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
+import { homeKey, noteInView, openingScroll, type RollView } from './scroll-to-notes';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
 import { pianoRollPaletteCommands } from './palette-actions';
 import { registerEditorPaletteProvider } from '../../palette/registry';
@@ -92,9 +94,6 @@ const PIANO_ROWS = pianoRows(KEYS);
 
 /** 'magnet' = posición libre que se pega a la rejilla solo si está cerca. */
 type SnapValue = number | null | 'magnet';
-
-/** Scroll vertical de fábrica: Do6 visible arriba. */
-const DEFAULT_SCROLL_Y = 52 * KEY_H;
 
 const SNAPS: { label: string; value: SnapValue }[] = [
   { label: tr('Línea', 'Line'), value: 0.25 },
@@ -176,15 +175,12 @@ export function PianoRoll() {
   /** El ratón está encima del piano roll: los atajos de una tecla solo van aquí. */
   const hovering = useRef(false);
 
-  // Vista: zoom y rejilla recordados por máquina, scroll por proyecto
-  // (`state/editor-view-prefs.ts`). Lo de fábrica: 48 px/beat, Do6 visible.
+  // Vista: zoom y rejilla recordados por máquina, y el sitio por patrón y canal
+  // (`state/editor-view-prefs.ts`). El sitio lo pone `placeView` en cuanto hay
+  // medidas.
   const [zoomX, setZoomX] = useState(() => getViewPrefs().pianoRoll.zoom); // px por beat
-  const [scrollX, setScrollX] = useState(
-    () => projectScroll(getViewPrefs(), store.project.id, 'pianoRoll')?.x ?? 0,
-  ); // beats
-  const [scrollY, setScrollY] = useState(
-    () => projectScroll(getViewPrefs(), store.project.id, 'pianoRoll')?.y ?? DEFAULT_SCROLL_Y,
-  ); // px desde arriba
+  const [scrollX, setScrollX] = useState(0); // beats
+  const [scrollY, setScrollY] = useState(0); // px desde arriba
   const [snapIdx, setSnapIdx] = useState(() => Math.min(SNAPS.length - 1, getViewPrefs().pianoRoll.snapIdx));
   /** Herramienta activa (paridad FL): dibujar, pincel o cortar. */
   const [tool, setTool] = useState<PianoRollTool>('draw');
@@ -225,49 +221,18 @@ export function PianoRoll() {
     setScaleName(next.scaleName);
   }, [keySignature]);
 
+  /** El zoom que puso el ajuste al patrón (`placeView`), si lo puso. */
+  const fittedZoom = useRef<number | null>(null);
   /*
    * Preferencia de la MÁQUINA, no del proyecto: no pasa por el bus ni tiene
-   * undo (ver `editor-view-prefs.ts`), igual que en la Playlist.
+   * undo (ver `editor-view-prefs.ts`), igual que en la Playlist. El zoom del
+   * ajuste automático no es una preferencia: guardado, un patrón de un compás
+   * dejaba abiertos los de ocho por su primer compás.
    */
   useEffect(() => {
-    setEditorView('pianoRoll', { zoom: zoomX, snapIdx });
+    if (zoomX === fittedZoom.current) setEditorView('pianoRoll', { snapIdx });
+    else setEditorView('pianoRoll', { zoom: zoomX, snapIdx });
   }, [zoomX, snapIdx]);
-
-  /** Proyecto cuyo scroll representa el estado (al cambiar, se restaura el suyo). */
-  const scrollOwner = useRef(project.id);
-  /** El cambio de scroll que viene de restaurar no se vuelve a guardar. */
-  const skipScrollSave = useRef(false);
-  useEffect(() => {
-    if (scrollOwner.current === project.id) return;
-    scrollOwner.current = project.id;
-    const saved = projectScroll(getViewPrefs(), project.id, 'pianoRoll');
-    skipScrollSave.current = true;
-    setScrollX(saved?.x ?? 0);
-    setScrollY(saved?.y ?? DEFAULT_SCROLL_Y);
-  }, [project.id]);
-  useEffect(() => {
-    if (skipScrollSave.current) {
-      skipScrollSave.current = false;
-      return;
-    }
-    setProjectScroll(project.id, 'pianoRoll', { x: scrollX, y: scrollY });
-  }, [project.id, scrollX, scrollY]);
-
-  // Lo guardado llega tarde (lectura asíncrona de ajustes): se aplica entonces.
-  useEffect(
-    () =>
-      subscribeViewPrefs(() => {
-        const prefs = getViewPrefs();
-        setZoomX(prefs.pianoRoll.zoom);
-        setSnapIdx(Math.min(SNAPS.length - 1, prefs.pianoRoll.snapIdx));
-        const saved = projectScroll(prefs, store.project.id, 'pianoRoll');
-        if (saved) {
-          setScrollX(saved.x);
-          setScrollY(saved.y);
-        }
-      }),
-    [],
-  );
 
   const pattern = activePatternId ? project.patterns[activePatternId] : undefined;
   const channel = channelId ? project.channels[channelId] : undefined;
@@ -290,9 +255,8 @@ export function PianoRoll() {
   // nombre de cada pieza en vez de por un teclado de 120 teclas. El botón
   // «Carriles» de Ver deja volver al teclado; vale para ese canal mientras
   // el editor siga abierto (`drum-lanes.ts`).
-  const isDrumFamily = channel
-    ? channelFamily(channel, channel.sampleId ? project.samples[channel.sampleId] : undefined) === 'drums'
-    : false;
+  const family = channel && channelFamily(channel, channel.sampleId ? project.samples[channel.sampleId] : undefined);
+  const isDrumFamily = family === 'drums';
   const lanes = useMemo(
     () => (channel ? drumLanes(channel.kind, channel.name, isDrumFamily, notes.map((n) => n.key)) : null),
     [channel, isDrumFamily, notes],
@@ -317,9 +281,100 @@ export function PianoRoll() {
   const rowOf = useMemo(() => rowIndex(rows), [rows]);
   /** Alto de una fila: tecla o carril. */
   const rowH = drumView ? LANE_H : KEY_H;
-  /** Scroll vertical de los carriles: aparte del del teclado, que se recuerda por proyecto. */
-  const [laneScrollY, setLaneScrollY] = useState(0);
-  const viewScrollY = drumView ? laneScrollY : scrollY;
+
+  // ── Dónde abre (DIS-05) ─────────────────────────────────────────────────
+
+  const place = activePatternId && channelId ? pianoRollPlace(activePatternId, channelId) : null;
+  const viewNow = {
+    zoom: zoomX,
+    scrollX,
+    scrollY,
+    rowH,
+    rowOf,
+    notes,
+    place,
+    projectId: project.id,
+    beats: Math.max(1, pattern?.length ?? 4),
+    bar: beatsInBar(project.timeSig),
+    emptyKey: homeKey(family === 'bass'),
+  };
+  /** Lo de AHORA, para la rueda y para colocar la vista (ver el de la Playlist): sin cierres viejos. */
+  const wheelView = useRef(viewNow);
+  wheelView.current = viewNow;
+  /** Sin colocar todavía (no había medidas), colocada con estas notas, o ya movida a mano. */
+  const placed = useRef<'pending' | 'moved' | readonly Note[]>('pending');
+
+  /** Lo que se ve de las filas con ese zoom, o `null` si el editor no tiene medidas (oculto). */
+  const rollView = useCallback((zoom: number): RollView | null => {
+    const wrap = wrapRef.current;
+    const height = (wrap?.clientHeight ?? 0) - VEL_LANE_H;
+    if (!wrap || wrap.clientWidth <= 0 || height <= 0) return null;
+    const { rowOf, rowH } = wheelView.current;
+    return { rowOf, rowH, height, beats: wrap.clientWidth / zoom };
+  }, []);
+
+  /**
+   * Coloca la vista al abrir y al cambiar de patrón o de canal: donde se dejó
+   * o, si desde ahí no se ve ninguna nota, en las notas (`scroll-to-notes.ts`).
+   * Antes ajusta el zoom al patrón (C-12): si entero cabe en menos de media
+   * vista —un compás dibujado en 140 de 2600 px—, se acerca hasta llenarla.
+   */
+  const placeView = useCallback(() => {
+    const v = wheelView.current;
+    const mine = getViewPrefs().pianoRoll.zoom;
+    const fit = fitPatternZoom(v.beats, wrapRef.current?.clientWidth ?? 0, mine, ZOOM_MIN, ZOOM_MAX);
+    const roll = rollView(fit ?? mine);
+    placed.current = roll && v.place ? v.notes : 'pending';
+    if (!roll || !v.place) return;
+    const saved = projectScroll(getViewPrefs(), v.projectId, v.place);
+    const at = openingScroll(v.notes, roll, {
+      remembered: saved && { x: fit === null ? saved.x : 0, y: saved.y },
+      emptyKey: v.emptyKey,
+      bar: v.bar,
+    });
+    fittedZoom.current = fit;
+    setZoomX(fit ?? mine);
+    setScrollX(at.x);
+    setScrollY(at.y);
+  }, [rollView]);
+
+  useLayoutEffect(() => {
+    placeView();
+  }, [placeView, project.id, place, drumView]);
+
+  // Un canal vacío que se llena desde fuera (Claude, la Riff machine): si nada
+  // de lo nuevo cae a la vista, se va a verlo. Lo dibujado a mano ya se ve.
+  const isEmpty = notes.length === 0;
+  useLayoutEffect(() => {
+    const v = wheelView.current;
+    const roll = rollView(v.zoom);
+    const at = { x: v.scrollX, y: v.scrollY };
+    if (roll && v.notes.length > 0 && !v.notes.some((n) => noteInView(n, at, roll))) placeView();
+  }, [isEmpty, placeView, rollView]);
+
+  // Lo guardado llega tarde (lectura asíncrona de ajustes): se aplica entonces.
+  useEffect(
+    () =>
+      subscribeViewPrefs(() => {
+        const prefs = getViewPrefs();
+        setZoomX(prefs.pianoRoll.zoom);
+        setSnapIdx(Math.min(SNAPS.length - 1, prefs.pianoRoll.snapIdx));
+        placeView();
+      }),
+    [placeView],
+  );
+
+  /** La vista la mueve la persona: ese pasa a ser el sitio de este canal de este patrón. */
+  const moveView = useCallback((to: { zoom?: number; scrollX?: number; scrollY?: number }) => {
+    const next = { ...wheelView.current, ...to };
+    wheelView.current = next;
+    placed.current = 'moved';
+    setZoomX(next.zoom);
+    setScrollX(next.scrollX);
+    setScrollY(next.scrollY);
+    if (next.place) setProjectScroll(next.projectId, next.place, { x: next.scrollX, y: next.scrollY });
+  }, []);
+
   /** Teclas de este canal que están sonando (se iluminan en el teclado lateral). */
   const activeKeys = useActiveKeys(channelIndex);
   const snap = SNAPS[snapIdx]?.value ?? 0.25;
@@ -365,12 +420,12 @@ export function PianoRoll() {
   const beatToX = useCallback((b: number) => (b - scrollX) * zoomX, [scrollX, zoomX]);
   const xToBeat = useCallback((x: number) => x / zoomX + scrollX, [scrollX, zoomX]);
   /** Fila bajo una y del lienzo (puede caer fuera: -1 o ≥ filas). */
-  const yToRow = useCallback((y: number) => Math.floor((y + viewScrollY) / rowH), [viewScrollY, rowH]);
+  const yToRow = useCallback((y: number) => Math.floor((y + scrollY) / rowH), [scrollY, rowH]);
   // Una tecla sin fila (otra pieza fuera de los carriles) cae muy fuera de la
   // vista y los dibujos la saltan; una y fuera de las filas da -1.
   const keyToY = useCallback(
-    (k: number) => (rowOf.get(k) ?? -1e6) * rowH - viewScrollY,
-    [rowOf, rowH, viewScrollY],
+    (k: number) => (rowOf.get(k) ?? -1e6) * rowH - scrollY,
+    [rowOf, rowH, scrollY],
   );
   const yToKey = useCallback((y: number) => rows[yToRow(y)] ?? -1, [rows, yToRow]);
 
@@ -499,7 +554,7 @@ export function PianoRoll() {
     // una costura de antialias.
     for (let r = 0; r < rows.length; r++) {
       const k = rows[r]!;
-      const y = r * rowH - viewScrollY;
+      const y = r * rowH - scrollY;
       if (y + rowH < 0 || y > gridH) continue;
       const y0 = snapToDevice(y, size.scaleY);
       if (drumView) {
@@ -521,7 +576,7 @@ export function PianoRoll() {
       }
     }
     // Debajo del último carril no hay filas: se pinta como el fondo del carril de abajo.
-    const rowsEnd = rows.length * rowH - viewScrollY;
+    const rowsEnd = rows.length * rowH - scrollY;
     if (rowsEnd < gridH) {
       ctx.fillStyle = col('--pr-lane-bg');
       ctx.fillRect(0, Math.max(0, rowsEnd), w, gridH - Math.max(0, rowsEnd));
@@ -740,7 +795,7 @@ export function PianoRoll() {
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
     drawPlayheadRef.current();
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, viewScrollY, drumView]);
+  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, scrollY, drumView]);
 
   useEffect(() => {
     draw();
@@ -785,7 +840,12 @@ export function PianoRoll() {
   );
 
   useEffect(() => {
-    const onResize = () => draw();
+    const onResize = () => {
+      // Recién abierto y sin tocar, el tamaño de verdad puede llegar ahora (una
+      // ventana que se coloca, una pestaña de atrás): el sitio se recalcula.
+      if (placed.current === 'pending' || placed.current === wheelView.current.notes) placeView();
+      draw();
+    };
     window.addEventListener('resize', onResize);
     // Las ventanas internas se redimensionan sin un `resize` de window: sin
     // observar el wrap, el bitmap se quedaba con el tamaño viejo y la franja
@@ -799,7 +859,7 @@ export function PianoRoll() {
       window.removeEventListener('resize', onResize);
       observer?.disconnect();
     };
-  }, [draw]);
+  }, [draw, placeView]);
 
   // ── Interacción ───────────────────────────────────────────────────────────
 
@@ -1301,43 +1361,28 @@ export function PianoRoll() {
     commitGesture();
   }, [activePatternId, channelId, channelIndex, notes, xToBeat, yToKey, keyToY, rowH, draw, commitGesture]);
 
-  /** Zoom y scroll de AHORA para la rueda (ver el de la Playlist): sin cierres viejos. */
-  const wheelView = useRef({ zoom: zoomX, scrollX, rowsH: rows.length * rowH, drum: drumView });
-  wheelView.current = { zoom: zoomX, scrollX, rowsH: rows.length * rowH, drum: drumView };
-
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
       // Zoom anclado al puntero y desplazamientos por la magnitud del evento,
       // `deltaX` del trackpad incluido (`canvas/wheel.ts`, 03-H8).
       const intent = wheelIntent(e);
+      const v = wheelView.current;
       if (intent.kind === 'zoom') {
         const px = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-        const v = wheelView.current;
-        const next = zoomAnchored(v.zoom, v.scrollX, px, intent.factor, ZOOM_MIN, ZOOM_MAX);
-        wheelView.current = { ...v, ...next };
-        setZoomX(next.zoom);
-        setScrollX(next.scrollX);
+        moveView(zoomAnchored(v.zoom, v.scrollX, px, intent.factor, ZOOM_MIN, ZOOM_MAX));
         return;
       }
-      if (intent.dxPx !== 0) {
-        const v = wheelView.current;
-        const nextX = Math.max(0, v.scrollX + intent.dxPx / v.zoom);
-        wheelView.current = { ...v, scrollX: nextX };
-        setScrollX(nextX);
-      }
-      if (intent.dyPx !== 0) {
-        // El tope sale del alto MEDIDO del teclado, no de 200 px fijos: con una
-        // ventana alta no se llegaba a las teclas graves, y con una baja se
-        // pasaba del final.
-        const gridH = Math.max(1, rect.height - VEL_LANE_H);
-        const v = wheelView.current;
-        const max = Math.max(0, v.rowsH - gridH);
-        const setY = v.drum ? setLaneScrollY : setScrollY;
-        setY((y) => Math.min(max, Math.max(0, y + intent.dyPx)));
-      }
+      // El tope sale del alto MEDIDO del teclado, no de 200 px fijos: con una
+      // ventana alta no se llegaba a las teclas graves, y con una baja se
+      // pasaba del final.
+      const max = Math.max(0, v.rowOf.size * v.rowH - Math.max(1, rect.height - VEL_LANE_H));
+      moveView({
+        scrollX: Math.max(0, v.scrollX + intent.dxPx / v.zoom),
+        scrollY: Math.min(max, Math.max(0, v.scrollY + intent.dyPx)),
+      });
     },
-    [],
+    [moveView],
   );
 
   // ── Selección: borrar, duplicar, seleccionar todo y portapapeles ──────────
@@ -1547,27 +1592,6 @@ export function PianoRoll() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selection, activePatternId, channelId, deleteSelection, duplicateSelection, selectAllNotes, nudgeSelection]);
-
-  /*
-   * Zoom inicial ajustado al patrón (C-12): al abrir el editor o cambiar de
-   * patrón o de canal, si el patrón entero cabe en la vista con más de la
-   * mitad del ancho vacía —un compás dibujado en 140 de 2600 px—, se acerca
-   * hasta llenarla (con un margen) y se vuelve al principio. Solo acerca:
-   * un zoom que ya enseña el patrón, o uno que no lo deja entero, se respeta.
-   */
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    const pat = activePatternId ? store.project.patterns[activePatternId] : undefined;
-    if (!wrap || !pat) return;
-    const width = wrap.clientWidth;
-    const len = Math.max(1, pat.length);
-    const zoom = wheelView.current.zoom;
-    const fit = fitPatternZoom(len, width, zoom, ZOOM_MIN, ZOOM_MAX);
-    if (fit === null) return;
-    wheelView.current = { ...wheelView.current, zoom: fit, scrollX: 0 };
-    setZoomX(fit);
-    setScrollX(0);
-  }, [activePatternId, channelId]);
 
   // Cambiar de patrón o de canal invalida la selección: eran ids de OTRO sitio.
   // Sin esto, `affectedNoteIds` no encontraba ninguna viva y devolvía todas las
@@ -1975,9 +1999,9 @@ export function PianoRoll() {
       const patLen = pattern?.length ?? 4;
       const beat = ((e.clientX - rect.left) / rect.width) * patLen;
       const viewBeats = (wrapRef.current?.clientWidth ?? 0) / zoomX;
-      setScrollX(Math.max(0, beat - viewBeats / 2));
+      moveView({ scrollX: Math.max(0, beat - viewBeats / 2) });
     },
-    [pattern, zoomX],
+    [pattern, zoomX, moveView],
   );
 
   // ── Teclado lateral ───────────────────────────────────────────────────────
@@ -2321,7 +2345,7 @@ export function PianoRoll() {
       <div className="pr-main">
         <div
           className="pr-keyboard"
-          style={{ width: drumView ? LANE_LABEL_W : KEYBOARD_W, transform: `translateY(${-viewScrollY}px)` }}
+          style={{ width: drumView ? LANE_LABEL_W : KEYBOARD_W, transform: `translateY(${-scrollY}px)` }}
         >
           {keyboard}
         </div>

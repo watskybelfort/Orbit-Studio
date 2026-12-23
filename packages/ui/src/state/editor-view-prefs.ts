@@ -20,7 +20,9 @@
  * - Por proyecto: la última posición de scroll (`byProject[<id del proyecto>]`),
  *   con tope LRU de 20 proyectos, para volver al compás donde se estaba
  *   grabando. La clave es el id del proyecto, no su ruta: no se apunta en un
- *   ajuste por dónde guarda el usuario sus archivos.
+ *   ajuste por dónde guarda el usuario sus archivos. La Playlist tiene un sitio;
+ *   el Piano Roll, uno por patrón y canal (DIS-05): el del bajo no le sirve a la
+ *   melodía, y con uno para todo el proyecto abría lejos de las notas.
  *
  * Lo puro (`parseViewPrefs`, `clampZoom`, `mergeViewPrefs`, `rememberScroll`)
  * va arriba y se prueba sin DOM. Abajo, el estado del módulo y el guardado con
@@ -43,13 +45,21 @@ export interface ScrollPos {
   y: number;
 }
 
+/** Lo que tiene scroll propio dentro de un proyecto. */
+export type ScrollPlace = 'playlist' | `pianoRoll:${string}`;
+
+/** El sitio del Piano Roll para un canal de un patrón. */
+export function pianoRollPlace(patternId: string, channelId: string): ScrollPlace {
+  return `pianoRoll:${patternId}/${channelId}`;
+}
+
 export interface EditorViewPrefs {
   playlist: EditorView;
   pianoRoll: EditorView;
   /** Ancho en px de la columna de cabeceras de pista de la Playlist. */
   playlistHeaderW: number;
   /** Último scroll por proyecto; el orden es de uso (el último, el más reciente). */
-  byProject: Record<string, Partial<Record<ViewEditor, ScrollPos>>>;
+  byProject: Record<string, Partial<Record<ScrollPlace, ScrollPos>>>;
 }
 
 /** Clave en `window.orbit.settings`. */
@@ -57,6 +67,9 @@ export const EDITOR_VIEW_KEY = 'editorView';
 
 /** Proyectos cuyo scroll se recuerda; al pasar, se olvida el más viejo. */
 export const MAX_PROJECT_SCROLLS = 20;
+
+/** Sitios del Piano Roll que se recuerdan en cada proyecto; misma regla. */
+export const MAX_ROLL_SCROLLS = 40;
 
 /** Límites reales de cada editor (los mismos que aplica su rueda). */
 export const VIEW_LIMITS: Record<ViewEditor, { min: number; max: number; zoom: number; snaps: number }> = {
@@ -106,6 +119,13 @@ function parseScroll(raw: unknown): ScrollPos | undefined {
   return { x: Math.max(0, x), y: Math.max(0, y) };
 }
 
+/** Los sitios de un proyecto sin los del Piano Roll que ya no caben (el orden es de uso). */
+function trimPlaces(entries: [ScrollPlace, ScrollPos][]): Partial<Record<ScrollPlace, ScrollPos>> {
+  const playlist = entries.filter(([place]) => place === 'playlist');
+  const rolls = entries.filter(([place]) => place !== 'playlist').slice(-MAX_ROLL_SCROLLS);
+  return Object.fromEntries([...playlist, ...rolls]);
+}
+
 /** Lo que se puede fiar de lo guardado. Cualquier cosa rara vuelve a fábrica. */
 export function parseViewPrefs(raw: unknown): EditorViewPrefs {
   const out: EditorViewPrefs = {
@@ -130,12 +150,11 @@ export function parseViewPrefs(raw: unknown): EditorViewPrefs {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
       const entry = (projects as Record<string, unknown>)[key];
       if (!entry || typeof entry !== 'object') continue;
-      const kept: Partial<Record<ViewEditor, ScrollPos>> = {};
-      for (const editor of EDITORS) {
-        const pos = parseScroll((entry as Record<string, unknown>)[editor]);
-        if (pos) kept[editor] = pos;
-      }
-      if (Object.keys(kept).length > 0) out.byProject[key] = kept;
+      const kept = Object.entries(entry).flatMap(([place, raw]): [ScrollPlace, ScrollPos][] => {
+        const pos = place === 'playlist' || place.startsWith('pianoRoll:') ? parseScroll(raw) : undefined;
+        return pos ? [[place as ScrollPlace, pos]] : [];
+      });
+      if (kept.length > 0) out.byProject[key] = trimPlaces(kept);
     }
   }
   return out;
@@ -158,17 +177,19 @@ export function mergeViewPrefs(
 }
 
 /**
- * Apunta el scroll de un editor en un proyecto. El proyecto pasa a ser el más
- * reciente; si ya hay `MAX_PROJECT_SCROLLS`, se olvida el más viejo.
+ * Apunta el scroll de un sitio en un proyecto. El proyecto y el sitio pasan a
+ * ser los más recientes; si ya hay `MAX_PROJECT_SCROLLS` o `MAX_ROLL_SCROLLS`,
+ * se olvida el más viejo.
  */
 export function rememberScroll(
   prev: EditorViewPrefs,
   projectId: string,
-  editor: ViewEditor,
+  place: ScrollPlace,
   pos: ScrollPos,
 ): EditorViewPrefs {
   if (!projectId || projectId === '__proto__' || projectId === 'constructor' || projectId === 'prototype') return prev;
-  const entry = { ...(prev.byProject[projectId] ?? {}), [editor]: { x: Math.max(0, pos.x), y: Math.max(0, pos.y) } };
+  const others = (Object.entries(prev.byProject[projectId] ?? {}) as [ScrollPlace, ScrollPos][]).filter(([p]) => p !== place);
+  const entry = trimPlaces([...others, [place, { x: Math.max(0, pos.x), y: Math.max(0, pos.y) }]]);
   const keys = Object.keys(prev.byProject).filter((key) => key !== projectId);
   const byProject: EditorViewPrefs['byProject'] = {};
   for (const key of keys.slice(Math.max(0, keys.length - (MAX_PROJECT_SCROLLS - 1)))) {
@@ -178,10 +199,10 @@ export function rememberScroll(
   return { ...prev, byProject };
 }
 
-/** El scroll guardado de un editor en un proyecto, si lo hay. */
-export function projectScroll(prefs: EditorViewPrefs, projectId: string, editor: ViewEditor): ScrollPos | null {
+/** El scroll guardado de un sitio en un proyecto, si lo hay. */
+export function projectScroll(prefs: EditorViewPrefs, projectId: string, place: ScrollPlace): ScrollPos | null {
   if (!Object.prototype.hasOwnProperty.call(prefs.byProject, projectId)) return null;
-  return prefs.byProject[projectId]?.[editor] ?? null;
+  return prefs.byProject[projectId]?.[place] ?? null;
 }
 
 // ── Estado del módulo y guardado ─────────────────────────────────────────
@@ -238,9 +259,9 @@ export function setPlaylistHeaderWidth(width: number): void {
   scheduleSave();
 }
 
-/** El scroll de un editor en un proyecto cambió (guardado con retardo). */
-export function setProjectScroll(projectId: string, editor: ViewEditor, pos: ScrollPos): void {
-  const before = projectScroll(prefs, projectId, editor);
+/** El scroll de un sitio en un proyecto cambió (guardado con retardo). */
+export function setProjectScroll(projectId: string, place: ScrollPlace, pos: ScrollPos): void {
+  const before = projectScroll(prefs, projectId, place);
   if (before && Math.abs(before.x - pos.x) < 1e-6 && Math.abs(before.y - pos.y) < 1e-6) return;
   /*
    * Sin nada guardado, el origen no es un cambio: es lo que publica el editor
@@ -251,7 +272,7 @@ export function setProjectScroll(projectId: string, editor: ViewEditor, pos: Scr
    */
   if (!before && Math.abs(pos.x) < 1e-6 && Math.abs(pos.y) < 1e-6) return;
   touched = true;
-  prefs = rememberScroll(prefs, projectId, editor, pos);
+  prefs = rememberScroll(prefs, projectId, place, pos);
   scheduleSave();
 }
 
