@@ -28,6 +28,7 @@ import { missingNames, usedByProject } from './missing-samples';
 import { projectLoadRequests } from './project-load-request';
 import { retryUnsavedTakes, useTrackCapture } from './track-capture';
 import { confirmDiscard, isDirty, markClean, markCleanAt, withDiscardGuard } from './autosave';
+import { saveProblem } from './save-problem';
 import { lastLocalUndo, toast, toastWithUndo, type ToastKind } from './toasts';
 import {
   describeTemplateLoad,
@@ -383,8 +384,22 @@ function orbitFile(title: string): string {
 export async function saveProjectCopy(): Promise<string | null> {
   const api = window.orbit;
   if (!api) throw new Error(tr('Guardar proyectos requiere la app de escritorio.', 'Saving projects requires the desktop app.'));
-  const path = await api.project.save(null, serializeProject(store.project), orbitFile(`${saveTitle()} (${tr('copia', 'copy')})`));
-  return path ? fileName(path) : null;
+  try {
+    const path = await api.project.save(null, serializeProject(store.project), orbitFile(`${saveTitle()} (${tr('copia', 'copy')})`));
+    return path ? fileName(path) : null;
+  } catch (err) {
+    throw new Error(saveProblem(err, null), { cause: err });
+  }
+}
+
+/** No se pudo guardar: por qué, y la salida a mano. */
+function saveFailed(err: unknown, path: string | null): void {
+  toast({
+    text: saveProblem(err, path && fileName(path)),
+    kind: 'error',
+    dedupeKey: 'project-file',
+    action: { label: tr('Guardar como…', 'Save as…'), run: () => void saveProject(true) },
+  });
 }
 
 /**
@@ -471,7 +486,7 @@ export async function saveProject(saveAs = false): Promise<void> {
         // store al terminar el diálogo. Una foto de A no publica UI sobre B.
         void saveVersionSnapshot('guardado', { projectId, json, epoch });
       } catch (err) {
-        if (epoch === store.historyEpoch) notify(err instanceof Error ? err.message : tr('No se pudo guardar el proyecto.', 'Couldn’t save the project.'), 'error');
+        if (epoch === store.historyEpoch) saveFailed(err, saveAs ? null : session.path);
       }
     };
     // El primer IPC empieza en este mismo turno; los siguientes conservan su
@@ -484,6 +499,6 @@ export async function saveProject(saveAs = false): Promise<void> {
       if (saveQueue === task) saveQueue = null;
     }
   } catch (err) {
-    if (epoch === store.historyEpoch) notify(err instanceof Error ? err.message : tr('No se pudo guardar el proyecto.', 'Couldn’t save the project.'), 'error');
+    if (epoch === store.historyEpoch) saveFailed(err, null);
   }
 }
