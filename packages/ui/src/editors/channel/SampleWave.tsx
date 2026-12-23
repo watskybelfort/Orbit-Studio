@@ -121,10 +121,18 @@ export function SampleWave({
 
     const x0 = start * w;
     const x1 = end * w;
+    let lastTop = mid;
+    let lastBottom = mid;
     for (let x = 0; x < w; x++) {
       const c = Math.min(COLS - 1, Math.floor((x / w) * COLS));
-      const y0 = mid - peaks.max[c]! * amp;
-      const y1 = mid - peaks.min[c]! * amp;
+      const top = mid - peaks.max[c]! * amp;
+      const bottom = mid - peaks.min[c]! * amp;
+      // Cada columna llega hasta la de al lado: en un ataque los picos seguidos no
+      // se tocan, y la onda salía rota en puntos.
+      const y0 = Math.min(top, lastBottom);
+      const y1 = Math.max(bottom, lastTop);
+      lastTop = top;
+      lastBottom = bottom;
       // Fuera del recorte la onda sigue viéndose, pero apagada: es lo que se
       // está tirando y conviene saber qué hay ahí antes de mover la marca.
       // En modo trozos no se tira nada, así que todo va encendido.
