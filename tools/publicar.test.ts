@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseManifest, verifyManifest } from '../apps/desktop/src/main/self-update';
-import { ENTRADAS, fallosDeFicha, leerClave, leerOpciones, losQueSobran, publicar } from './publicar.mjs';
+import { ENTRADAS, entornoDeOtros, fallosDeFicha, leerClave, leerOpciones, losQueSobran, publicar } from './publicar.mjs';
 
 const pareja = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const publica = pareja.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
@@ -89,7 +89,7 @@ describe('por defecto, un ensayo', () => {
 describe('de verdad', () => {
   it('borrador, comprobar, hacer visible y, al final, la web', async () => {
     await lanza(verdad(), {}, web);
-    expect(hechas.map((h) => h.split(' ').slice(0, 3).join(' '))).toEqual(['npm run dist', expect.stringContaining('package-smoke'), 'gh release create', 'gh release edit', 'npm run web:release', 'npm run web:build', 'npx --yes wrangler@4']);
+    expect(hechas.map((h) => h.split(' ').slice(0, 3).join(' '))).toEqual(['npm run dist', expect.stringContaining('package-smoke'), 'gh release create', 'gh release edit', 'npm run web:release', 'npm run web:build', expect.stringMatching(/^npx --yes wrangler@\d+\.\d+\.\d+$/)]);
     expect(hechas[2]).toContain('--draft');
     expect(hechas[2]).toContain('latest.yml.sig');
     expect(hechas[3]).toContain('--draft=false');
@@ -173,6 +173,13 @@ describe('la clave', () => {
     const dentro = join(repo, 'a', 'b', 'clave.json');
     writeFileSync(dentro, readFileSync(clave));
     expect(() => leerClave(dentro, publica)).toThrow('dentro de un repositorio');
+  });
+
+  it('lo que se lanza no se entera de dónde está', () => {
+    expect(entornoDeOtros({ PATH: 'x', ORBIT_CLAVE_ACTUALIZACIONES: clave, Orbit_Clave_Actualizaciones: clave }, { ORBIT_WEB_ORIGEN: 'y' })).toEqual({ PATH: 'x', ORBIT_WEB_ORIGEN: 'y' });
+    const guion = readFileSync(new URL('./publicar.mjs', import.meta.url), 'utf8');
+    expect(guion.match(/execFileSync\(/g)).toHaveLength(2);
+    expect(guion.match(/env: entornoDeOtros\(process\.env/g)).toHaveLength(2);
   });
 
   it('ningún error enseña lo que había en el archivo', () => {

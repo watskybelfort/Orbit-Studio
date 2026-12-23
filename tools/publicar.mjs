@@ -111,10 +111,20 @@ export function fallosDeSubida(subidos, locales) {
   return [...fallos, ...subidos.filter((s) => !locales.some((l) => l.nombre === s.name)).map((s) => `${s.name}, que sobra`)];
 }
 
+/** La de `npx`, exacta: con `wrangler@4` la web saldría con lo último que hubiera ese día. */
+const WRANGLER = 'wrangler@4.177.0';
+
+/** El entorno de lo que se lanza: dónde está la clave que firma no le hace falta a nadie más. */
+export function entornoDeOtros(entorno, mas = {}) {
+  const e = { ...entorno, ...mas };
+  for (const k of Object.keys(e)) if (k.toUpperCase() === 'ORBIT_CLAVE_ACTUALIZACIONES') delete e[k]; // Windows no distingue mayúsculas
+  return e;
+}
+
 /** Órdenes de verdad. `npm` y `npx` son `.cmd`: pasan por la consola, siempre con texto fijo. */
 const ordenes = {
-  leer: (que, args) => execFileSync(que, args, { cwd: RAIZ, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim(),
-  hacer: (que, args, { cwd = RAIZ, env = {} } = {}) => void execFileSync(que, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, shell: /^np[mx]$/.test(que) && process.platform === 'win32' }),
+  leer: (que, args) => execFileSync(que, args, { cwd: RAIZ, env: entornoDeOtros(process.env), encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim(),
+  hacer: (que, args, { cwd = RAIZ, env = {} } = {}) => void execFileSync(que, args, { cwd, env: entornoDeOtros(process.env, env), stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, shell: /^np[mx]$/.test(que) && process.platform === 'win32' }),
 };
 
 /** De aquí sale todo lo que va dentro del instalador. */
@@ -209,7 +219,7 @@ export async function publicar(o, { leer, hacer } = ordenes, { version, dist = D
   try {
     hacer('npm', ['run', 'web:release']);
     hacer('npm', ['run', 'web:build'], { env: { ORBIT_WEB_ORIGEN: o.origen } });
-    hacer('npx', ['--yes', 'wrangler@4', 'deploy'], { cwd: join(RAIZ, 'apps', 'web') });
+    hacer('npx', ['--yes', WRANGLER, 'deploy'], { cwd: join(RAIZ, 'apps', 'web') });
   } catch (e) {
     throw new Error('la versión está publicada, pero la web no se desplegó. Para repetir solo eso: npm run publicar -- --de-verdad --solo-web', { cause: e });
   }
