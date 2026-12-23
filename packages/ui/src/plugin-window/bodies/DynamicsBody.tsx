@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { formatParamValue, paramLabel, tr, type Id } from '@orbit/core';
 import { SLOT_POINT_STRIDE } from '@orbit/engine';
 import type { Size } from '../../widgets/floating-place';
-import type { SlotControls } from '../controls';
+import type { GraphProps, SlotControls } from '../controls';
 import { compMakeup, compOut, compReduction, ratioFor } from '../curves/dynamics';
 import { toDb } from '../levels';
 import { curvePath, fromUnit, toUnit, type Axis } from '../plot/axes';
@@ -31,18 +31,11 @@ const marks = (axis: Axis, step: number): Mark[] => {
 const LEVEL_MARKS = marks(LEVELS, 12);
 const PEAK_MARKS = marks(PEAKS, 6);
 
-interface DynamicsProps {
-  id: Id;
-  controls: SlotControls;
-  params: Record<string, number>;
-}
 
 const textOf = (controls: SlotControls, key: string): string => formatParamValue(controls.spec(key)!, controls.get(key));
 const side = (controls: SlotControls, key: string, axis: Axis): NodeSide => ({ key, axis, spec: controls.spec(key)! });
 
-export function DynamicsBody({ kind, ...props }: DynamicsProps & { kind: 'compressor' | 'limiter' | 'gate' }) {
-  const { id, controls, params } = props;
-  if (kind === 'limiter') return <LimiterPlot {...props} />;
+export function DynamicsBody({ kind, id, controls, params }: GraphProps & { kind: 'compressor' | 'gate' }) {
   const history = (
     <Plot label={tr('Los últimos cuatro segundos', 'The last four seconds')} live={<PlotHistory id={id} axis={LEVELS} />}>
       {(size) => (
@@ -71,7 +64,7 @@ export function DynamicsBody({ kind, ...props }: DynamicsProps & { kind: 'compre
 }
 
 /** Lo que entra abajo, lo que sale a la izquierda. */
-function CompCurve({ id, controls, params }: DynamicsProps) {
+function CompCurve({ id, controls, params }: Omit<GraphProps, 'live'>) {
   const makeup = compMakeup(params);
   // El ratio se lleva desde donde acaba la curva: ahí, lo que sale con 0 dB a la entrada.
   const ratio: Axis = {
@@ -138,7 +131,7 @@ function LevelDot({ id, size, params }: { id: Id; size: Size; params: Record<str
 }
 
 /** El techo, y hasta dónde llega lo que entra antes de tocarlo: bajar esa línea es empujar más. */
-function LimiterPlot({ id, controls, params }: DynamicsProps) {
+export function LimiterBody({ id, controls, params }: GraphProps) {
   const ceiling = params['ceiling'] ?? -0.3;
   const push: Axis = {
     min: 0,

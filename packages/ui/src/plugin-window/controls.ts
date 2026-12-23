@@ -1,6 +1,6 @@
 /** Lo que una gráfica o una perilla necesitan de su efecto: leer, mover, y qué se automatiza. */
 
-import type { ParamRef, ParamSpec } from '@orbit/core';
+import type { Id, ParamRef, ParamSpec } from '@orbit/core';
 
 export interface SlotControls {
   specs: readonly ParamSpec[];
@@ -10,4 +10,13 @@ export interface SlotControls {
   set(values: Readonly<Record<string, number>>, what: string): void;
   /** Su destino de automatización, si lo tiene. */
   ref(key: string): ParamRef | undefined;
+}
+
+/** Lo que recibe la gráfica de un efecto. */
+export interface GraphProps {
+  id: Id;
+  controls: SlotControls;
+  params: Record<string, number>;
+  /** Suena: en la entrada, que solo se graba, no hay nada que escuchar. */
+  live: boolean;
 }

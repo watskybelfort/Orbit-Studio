@@ -12,7 +12,7 @@ import { engine } from '../../state/app';
 import type { Size } from '../../widgets/floating-place';
 import type { SlotControls } from '../controls';
 import { bandOn, bandText, type EqBand } from '../curves/eq-bands';
-import { curvePath, FREQ_AXIS, fromUnit, toUnit, type Axis } from '../plot/axes';
+import { curvePath, FREQ_AXIS, FREQ_MARKS, fromUnit, toUnit, type Axis } from '../plot/axes';
 import type { NodeSide } from '../plot/node-drag';
 import { Plot, PlotGrid, PlotNode, type Mark } from '../plot/Plot';
 import { PlotSpectrum } from '../plot/PlotSpectrum';
@@ -20,11 +20,6 @@ import { Option } from './Option';
 
 const SCALES = [6, 12, 18] as const;
 type Scale = (typeof SCALES)[number];
-
-const FREQS: readonly Mark[] = [[50], [100, '100'], [200], [500], [1000, '1k'], [2000], [5000], [10000, '10k']].map(([f, label]) => ({
-  at: toUnit(FREQ_AXIS, f as number),
-  ...(label ? { label: label as string } : null),
-}));
 
 export interface EqBodyProps {
   controls: SlotControls;
@@ -56,7 +51,7 @@ export function EqBody({ controls, params, bands, band, onBand, live }: EqBodyPr
       <Plot label={tr('Curva del ecualizador', 'Equalizer curve')} live={live !== null && <PlotSpectrum id={live} />}>
         {(size) => (
           <>
-            <PlotGrid size={size} x={FREQS} y={marks} />
+            <PlotGrid size={size} x={FREQ_MARKS} y={marks} />
             <Curve size={size} params={params} scale={scale} />
             {bands.map((b) => (
               <PlotNode

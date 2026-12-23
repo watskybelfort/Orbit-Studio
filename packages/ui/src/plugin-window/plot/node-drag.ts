@@ -84,5 +84,9 @@ export function moveNode(
 /** Una flecha: un 2 % del recorrido, y con Mayús seis veces menos. */
 export function nudge(side: NodeSide, value: number, by: number, fine: boolean): number {
   const t = toUnit(side.axis, value) + by * 0.02 * (fine ? 1 / FINE : 1);
-  return clamp(tidy(side.axis, fromUnit(side.axis, t), fine), limitsOf(side, value));
+  const { step } = side.axis;
+  let next = tidy(side.axis, fromUnit(side.axis, t), fine);
+  // De división en división, un 2 % no llega a la siguiente: se pasa a la de ese lado.
+  if (step && next === value) next = tidy(side.axis, value + (toUnit(side.axis, value + step) < toUnit(side.axis, value) ? -by : by) * step, fine);
+  return clamp(next, limitsOf(side, value));
 }

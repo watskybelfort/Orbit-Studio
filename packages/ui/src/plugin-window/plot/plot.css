@@ -190,3 +190,39 @@
 .plot-level.is-working {
   fill: var(--plot-gr);
 }
+
+/* ── Filtro, delay y reverb ── */
+
+.plot-sweep {
+  fill: var(--plot-gr);
+  fill-opacity: 0.16;
+  pointer-events: none;
+}
+
+.plot-now {
+  stroke: var(--plot-gr);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.plot-curve.is-second {
+  stroke: var(--plot-gr);
+  stroke-width: 1.5;
+}
+
+/* El golpe de partida, y lo que devuelve el delay. */
+.plot-hit-dry {
+  fill: var(--text-dim);
+  pointer-events: none;
+}
+
+.plot-repeat {
+  fill: var(--plot-node);
+  pointer-events: none;
+}
+
+.plot-sides text {
+  fill: var(--text-dim);
+  font-size: var(--text-2xs);
+  text-anchor: end;
+}
