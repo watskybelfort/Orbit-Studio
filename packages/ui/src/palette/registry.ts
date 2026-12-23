@@ -12,6 +12,8 @@ export interface PaletteCommand {
   id: string;
   /** Título visible, ej. "Abrir el Mixer". */
   title: string;
+  /** Lo que se busca, si el título lleva algo delante: «Mixer». Sin él, el título. */
+  name?: string;
   /** Grupo visible ("Ver", "Archivo", "Transporte", "Herramientas"...). */
   group: string;
   /** Texto extra buscable (sinónimos), opcional. */

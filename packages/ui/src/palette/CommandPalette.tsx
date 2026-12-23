@@ -24,32 +24,11 @@ import { searchCommands } from './search';
 import { tr } from '@orbit/core';
 import { IconSearch } from '../icons';
 import { useLayer } from '../kit/overlay/useLayer';
+import { inGroups } from '../kit/rank';
 import './palette.css';
 
 /** Máximo de resultados pintados (se recorta antes de agrupar). */
 const MAX_RESULTS = 40;
-
-/** Grupo visible; cada item conserva su índice plano para la selección con teclado. */
-interface ResultGroup {
-  group: string;
-  items: { cmd: PaletteCommand; index: number }[];
-}
-
-/** Agrupa los resultados por `group` en orden de primera aparición. */
-function groupResults(results: PaletteCommand[]): ResultGroup[] {
-  const out: ResultGroup[] = [];
-  const byName = new Map<string, ResultGroup>();
-  results.forEach((cmd, index) => {
-    let g = byName.get(cmd.group);
-    if (g === undefined) {
-      g = { group: cmd.group, items: [] };
-      byName.set(cmd.group, g);
-      out.push(g);
-    }
-    g.items.push({ cmd, index });
-  });
-  return out;
-}
 
 export function CommandPalette() {
   const open = usePaletteStore((s) => s.open);
@@ -79,11 +58,14 @@ function PaletteBox() {
   // Los recientes se congelan al abrir: releerlos en cada tecla reordenaría la
   // lista bajo el dedo justo después de ejecutar algo.
   const [recent] = useState(() => [...recentCommands()]);
-  const results = useMemo(
-    () => searchCommands(commands, query, { recent, limit: MAX_RESULTS }),
-    [commands, query, recent],
-  );
-  const groups = useMemo(() => groupResults(results), [results]);
+  // Al escribir, una sola lista en el orden de la búsqueda: por grupos, lo flojo
+  // del primero iba delante de lo bueno del segundo.
+  const groups = useMemo(() => {
+    const found = searchCommands(commands, query, { recent, limit: MAX_RESULTS });
+    return inGroups(found, (cmd) => (query.trim() === '' ? cmd.group : ''));
+  }, [commands, query, recent]);
+  // Tal y como se ven, que es por donde van las flechas.
+  const results = useMemo(() => groups.flatMap((g) => g.rows.map((r) => r.item)), [groups]);
 
   const runCommand = (cmd: PaletteCommand) => {
     closePalette();
@@ -166,9 +148,9 @@ function PaletteBox() {
         </div>
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label={tr('Resultados', 'Results')}>
           {groups.map((g) => (
-            <div key={g.group} className="palette-group" role="group" aria-label={g.group}>
-              <div className="palette-group-label" aria-hidden="true">{g.group}</div>
-              {g.items.map(({ cmd, index }) => (
+            <div key={g.group} className="palette-group" role="group" aria-label={g.group || undefined}>
+              {g.group && <div className="palette-group-label" aria-hidden="true">{g.group}</div>}
+              {g.rows.map(({ item: cmd, at: index }) => (
                 <button
                   key={cmd.id}
                   id={optionId(index)}
@@ -176,7 +158,9 @@ function PaletteBox() {
                   aria-selected={index === selected}
                   tabIndex={-1}
                   className={`palette-item${index === selected ? ' selected' : ''}`}
-                  onPointerEnter={() => setSelected(index)}
+                  // Al moverse, y no al entrar: con el ratón quieto encima, la lista que
+                  // desplazan las flechas no se queda con la fila que le pasa por debajo.
+                  onPointerMove={() => setSelected(index)}
                   onClick={() => runCommand(cmd)}
                 >
                   <span className="palette-item-title">{cmd.title}</span>

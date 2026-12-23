@@ -204,7 +204,8 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
   mixer: {
     id: 'mixer',
     name: 'Mixer',
-    aliases: ['mezcla', 'mezclador', 'niveles', 'efectos', 'faders', 'mix', 'levels', 'effects'],
+    // Y los efectos por su nombre, que se ponen en él: «eq» no encontraba nada.
+    aliases: ['mezcla', 'mezclador', 'niveles', 'efectos', 'faders', 'eq', 'ecualizador', 'compresor', 'reverb', 'delay', 'filtro', 'mix', 'levels', 'effects', 'equalizer', 'compressor', 'filter'],
     purpose: tr('Ajusta niveles, efectos y envíos', 'Set levels, effects and sends'),
     key: 'F9',
     group: 'mezcla',

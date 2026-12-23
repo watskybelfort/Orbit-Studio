@@ -3,8 +3,8 @@
  * escribir «808» en Ctrl+K no encontraba ninguno de los doce 808 de fábrica).
  *
  * Cada sonido es un comando `searchOnly` —con la paleta vacía no sale: son
- * cientos— cuyo título lleva su nombre (para que «808» case por frase) y
- * cuyas palabras clave son su categoría, subcategoría, tags, nota y BPM. Un
+ * cientos— que se busca por su nombre, y cuyas palabras clave son su
+ * categoría, subcategoría, tags, nota y BPM. Un
  * one-shot se carga en el Channel Rack; un loop va a la Playlist, igual que
  * con doble clic en el Browser.
  *
@@ -46,6 +46,7 @@ export function soundPaletteCommands(entries: readonly SoundEntry[], deps: Sound
       title: loop
         ? tr(`«${entry.name}» a la ${deps.playlistName}`, `“${entry.name}” to the ${deps.playlistName}`)
         : tr(`Cargar «${entry.name}» en el ${deps.rackName}`, `Load “${entry.name}” into the ${deps.rackName}`),
+      name: entry.name,
       group,
       keywords,
       searchOnly: true,

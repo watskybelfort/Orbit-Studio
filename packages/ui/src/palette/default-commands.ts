@@ -507,6 +507,8 @@ export function registerDefaultCommands(): void {
         return {
           id: `ver.${id}`,
           title: tr(`Abrir ${w.name}`, `Open ${w.name}`),
+          // «Orbit» lo llevan tres y no distingue ninguna.
+          name: w.name.replace(/^Orbit /, ''),
           group: VIEW,
           keywords: windowKeywords(id),
           ...(w.key ? { shortcut: w.key } : null),
@@ -519,6 +521,7 @@ export function registerDefaultCommands(): void {
         title: ui.browserOpen
           ? tr(`Ocultar el ${PANEL_NAMES.browser.name}`, `Hide the ${PANEL_NAMES.browser.name}`)
           : tr(`Mostrar el ${PANEL_NAMES.browser.name}`, `Show the ${PANEL_NAMES.browser.name}`),
+        name: PANEL_NAMES.browser.name,
         group: VIEW,
         keywords: PANEL_NAMES.browser.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
@@ -528,6 +531,7 @@ export function registerDefaultCommands(): void {
         title: ui.claudePanelOpen
           ? tr(`Ocultar el ${PANEL_NAMES.claude.name.toLowerCase()}`, `Hide the ${PANEL_NAMES.claude.name}`)
           : tr(`Mostrar el ${PANEL_NAMES.claude.name.toLowerCase()}`, `Show the ${PANEL_NAMES.claude.name}`),
+        name: PANEL_NAMES.claude.name,
         group: VIEW,
         keywords: PANEL_NAMES.claude.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
