@@ -220,7 +220,7 @@ export function LiveView() {
             <>
               <div className="menu-sep" />
               <button
-                className="menu-item"
+                className="menu-item danger"
                 title={tr(
                   'Se lleva sus notas y sus clips de la playlist; Ctrl+Z lo devuelve entero',
                   'Takes its notes and its Playlist clips with it; Ctrl+Z brings it all back',

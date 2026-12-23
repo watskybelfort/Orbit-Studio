@@ -1198,7 +1198,7 @@ export function ChannelRack() {
             <>
               <div className="menu-sep" />
               <button
-                className="menu-item"
+                className="menu-item danger"
                 title={
                   clipsOfPattern > 0
                     ? tr(
@@ -1364,7 +1364,9 @@ export function ChannelRack() {
             .map((g) => (
               <button
                 key={g.id}
-                className={`menu-item${menuChannel.groupId === g.id ? ' on' : ''}`}
+                className="menu-item"
+                role="menuitemradio"
+                aria-checked={menuChannel.groupId === g.id}
                 onClick={() => {
                   moveToGroup(chanMenu.id, g.id);
                   setChanMenu(null);
@@ -1395,7 +1397,7 @@ export function ChannelRack() {
           </button>
           <div className="menu-sep" />
           <button
-            className="menu-item"
+            className="menu-item danger"
             onClick={() => {
               deleteChannel(chanMenu.id);
               setChanMenu(null);
@@ -1462,7 +1464,9 @@ export function ChannelRack() {
                     i === 0 ? null : (
                       <button
                         key={track.id}
-                        className={`menu-item${current === i ? ' on' : ''}`}
+                        className="menu-item"
+                        role="menuitemradio"
+                        aria-checked={current === i}
                         onClick={() => {
                           setGroupBus(groupId, i);
                           setBusMenu(null);

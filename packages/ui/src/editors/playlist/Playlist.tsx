@@ -3579,6 +3579,8 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               ) : (
                 <button
                   className="pl-take-pick"
+                  role="menuitemradio"
+                  aria-checked={row.active}
                   title={row.active
                     ? tr('Esta toma es la que suena', 'This take is the one playing')
                     : tr('Usar esta toma: suena ella y se callan las que pisa', 'Use this take: it plays and the ones it overlaps go silent')}

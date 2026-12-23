@@ -135,7 +135,7 @@ reglas CSS. Los tres se aplican en caliente y se guardan como claves planas en
 |---|---|---|
 | `data-style` | `soft` (defecto) · `classic` | `soft` agranda `--radius-lg`, compone sombras más aireadas y añade transiciones de 150–200 ms en popups, menús y controles. `classic` no enciende **ninguna** regla: es el look de la v3.14 |
 | `data-motion` | `on` (defecto) · `off` | `off` **elimina** transiciones y animaciones (`none`, no `0.01ms`), igual que `prefers-reduced-motion` en `base.css` |
-| `data-glass-menus` | `on` · `off` (defecto) | En oscuro/claro da a los popups fondo al 82 % + `backdrop-filter: blur(var(--blur-popup))`. En acrílico no se aplica: ahí el vidrio ya lo pone el tema |
+| `data-glass-menus` | `on` (defecto en `soft`) · `off` | Menús y paneles, al 86 % (`--mat-popup`) y con lo de detrás desenfocado (`--mat-blur`), en los tres temas. `off` los deja opacos |
 
 `soft` no toca la grilla de los editores ni el modelo: es presentación. Pero
 desde la v3.16 **sí redefine la densidad y el idioma visual de los controles**,
@@ -192,7 +192,13 @@ leerlos y `buildThemeFile` los escribe normalizados al exportar.
 ### Lo que flota
 
 Menús, listas y paneles salen todos de `kit/overlay/`: `MenuPortal`, `MenuList` y
-`FloatingPanel` son envoltorios suyos. El aspecto es de cada menú y del tema; esto no:
+`FloatingPanel` son envoltorios suyos.
+
+- **Todas las listas se ven igual**, las escriba quien las escriba: lo dice `kit/menu.css`.
+  Filas de 28, letra de 13, una sola columna de 16 px a la izquierda (marcas o iconos,
+  nunca las dos) y gris bajo el puntero, sin transición. A una fila le bastan dos cosas:
+  `aria-checked` si se marca y `danger` si borra. Con iconos, el grupo entero o ninguno.
+- **El anillo de foco sale cuando mandan las teclas**, y no en la fila que señala el ratón.
 
 - **Van en la capa superior del navegador**, no por un `z-index`: el último que se
   abre queda encima. `--z-notice`, `--z-banner` y `--z-toast` son de lo que se queda

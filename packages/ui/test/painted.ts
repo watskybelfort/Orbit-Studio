@@ -294,7 +294,7 @@ function withLightness([r, g, b, a]: Rgba, change: (l: number) => number): Rgba 
   return [back[0]!, back[1]!, back[2]!, a];
 }
 
-function parseColor(text: string): Rgba {
+export function parseColor(text: string): Rgba {
   const t = text.trim();
   if (t === 'transparent' || t === 'none') return [0, 0, 0, 0];
   const hex = /^#([0-9a-f]{3,8})$/i.exec(t)?.[1];

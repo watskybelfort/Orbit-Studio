@@ -656,6 +656,8 @@ export function PrismaPanel() {
         >
           <button
             className={`prisma-menu-item${pack === ALL_PACKS ? ' on' : ''}`}
+            role="menuitemradio"
+            aria-checked={pack === ALL_PACKS}
             onClick={() => {
               setPack(ALL_PACKS);
               setPackMenu(null);
@@ -667,6 +669,8 @@ export function PrismaPanel() {
             <button
               key={name}
               className={`prisma-menu-item${pack === name ? ' on' : ''}`}
+              role="menuitemradio"
+              aria-checked={pack === name}
               onClick={() => {
                 setPack(name);
                 setPackMenu(null);

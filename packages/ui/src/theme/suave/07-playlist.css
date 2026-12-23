@@ -232,12 +232,3 @@ html[data-style='soft'] .pl-marker-field select {
   border-radius: var(--r-sm);
   background: var(--fill-hover);
 }
-
-html[data-style='soft'] .pl-take-pick {
-  border-radius: var(--r-sm);
-}
-
-html[data-style='soft'] .pl-take-row.on .pl-take-pick {
-  border-color: transparent;
-  background: var(--fill-selected);
-}

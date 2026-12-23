@@ -245,8 +245,11 @@ export function Mixer() {
               setStripMenu(null);
             }}
           >
-            {autoRoute ? '✓ ' : ''}
-            {tr('Canales nuevos a su propio insert', 'New channels to their own insert')}
+            <span>
+              {/* La marca de Clásico; en Suave la pone `aria-checked`, en su columna. */}
+              {autoRoute && <span className="menu-tick">✓ </span>}
+              {tr('Canales nuevos a su propio insert', 'New channels to their own insert')}
+            </span>
           </button>
         </FloatingMenu>
       )}

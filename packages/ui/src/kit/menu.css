@@ -1,0 +1,378 @@
+/*
+ * Cómo se ve un menú en el acabado suave (92 §3.4), lleve las clases que lleve: filas
+ * de 28, letra de 13, una sola columna de 16 a la izquierda y gris bajo el puntero. De
+ * qué está hecho lo dice `theme/material.css`; dónde se pone y cómo se mueve,
+ * `overlay/overlay.css`. «Clásico» no entra.
+ *
+ * A una fila le bastan dos cosas para verse como toca: `aria-checked` si se marca y
+ * `danger` si borra.
+ */
+
+@layer kit {
+  /* ── La caja ── Las filas van pegadas: el aire ya lo llevan dentro. */
+  html[data-style='soft'] .ov[data-kind='menu'] > .ov-surface {
+    min-width: 200px;
+    padding: 5px;
+    gap: 0;
+    font-size: var(--text-md);
+    font-weight: 450;
+    line-height: 18px;
+  }
+
+  /* ── La fila ── */
+  html[data-style='soft'] :is(.menu-item, .param-menu-item, .browser-menu-item, .prisma-menu-item) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    min-width: 0;
+    height: auto;
+    min-height: var(--h-md);
+    margin: 0;
+    padding: 5px 10px;
+    border-radius: var(--r-md);
+    box-shadow: none;
+    color: var(--text);
+    font-size: inherit;
+    font-weight: inherit;
+    white-space: nowrap;
+    /* Recorrer la lista es instantáneo: con un fundido, cada fila deja estela. */
+    transition: none;
+  }
+
+  /* Señalada, con el ratón o con las flechas; y la de un submenú abierto. */
+  html[data-style='soft']
+    :is(.menu-item, .param-menu-item, .browser-menu-item, .prisma-menu-item):is(:hover, :focus, [aria-expanded='true']):not(:disabled, [aria-disabled='true']) {
+    background: var(--fill-1);
+  }
+
+  /* El anillo, solo cuando mandan las teclas (`data-hover='off'`): tras pulsar una, el
+     navegador lo daría también a la fila que señala el ratón. */
+  html[data-style='soft'] :is(.menu-item, .param-menu-item, .browser-menu-item, .prisma-menu-item):focus-visible {
+    outline: none;
+  }
+
+  html[data-style='soft']
+    .ov-surface[data-hover='off']
+    :is(.menu-item, .param-menu-item, .browser-menu-item, .prisma-menu-item):focus-visible {
+    outline: 1.5px solid var(--accent-ink);
+    outline-offset: -1.5px;
+  }
+
+  /* Al pulsar, en el mismo fotograma. */
+  html[data-style='soft']
+    :is(.menu-item, .param-menu-item, .browser-menu-item, .prisma-menu-item):active:not(:disabled, [aria-disabled='true']) {
+    background: color-mix(in srgb, var(--text) 13%, var(--fill-1));
+  }
+
+  /* Apagada. Las flechas también paran en ella, para que se lea el motivo. */
+  html[data-style='soft'] :is(.menu-item, .param-menu-item):is(:disabled, [aria-disabled='true']) {
+    color: var(--text-dim);
+    opacity: 0.6;
+  }
+
+  html[data-style='soft'] .menu-item[aria-disabled='true']:focus-visible {
+    background: var(--fill-3);
+  }
+
+  /* Lo que borra: en rojo. Con el puntero encima, el rojo pasa al fondo, porque esa letra
+     sobre el gris se quedaba en 3,7:1. */
+  html[data-style='soft'] :is(.menu-item, .param-menu-item).danger:not(:hover, :focus) {
+    color: var(--danger-ink);
+  }
+
+  html[data-style='soft'] :is(.menu-item, .param-menu-item).danger:is(:hover, :focus) {
+    background: color-mix(in srgb, var(--rec) 28%, transparent);
+  }
+
+  html[data-style='soft'] :is(.menu-item, .param-menu-item).danger:active {
+    background: color-mix(in srgb, var(--rec) 40%, transparent);
+  }
+
+  html[data-style='soft'] .param-menu-item.learning {
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  /* ── La columna de la izquierda ── La marca, si alguna fila se marca; si no, el
+     icono, por grupos enteros (`overlay/entries.ts`); si no, no hay columna. Con ella
+     el texto empieza a 41 px del borde del menú, y sin ella a 16. */
+  html[data-style='soft'] .menu-item-label {
+    flex: 1;
+    gap: 10px;
+  }
+
+  html[data-style='soft'] .menu-dropdown:not(.lead-mark) .menu-check,
+  html[data-style='soft'] .menu-dropdown:not(.lead-icon) .menu-icon,
+  html[data-style='soft'] .menu-item.no-icon .menu-icon > * {
+    display: none;
+  }
+
+  html[data-style='soft'] .menu-icon {
+    color: var(--text-dim);
+  }
+
+  /* En un menú contextual la marca la pone el estado de la fila, no un texto. */
+  html[data-style='soft'] .menu-check,
+  html[data-style='soft'] .menu-portal [aria-checked]::before {
+    flex: none;
+    width: 16px;
+    color: var(--accent-ink);
+    font-size: var(--text-md);
+    font-weight: 600;
+    text-align: center;
+  }
+
+  html[data-style='soft'] .menu-tick {
+    display: none;
+  }
+
+  html[data-style='soft'] .menu-portal [aria-checked]::before {
+    content: '';
+  }
+
+  html[data-style='soft'] .menu-portal [aria-checked='true']::before {
+    content: '✓' / '';
+  }
+
+  html[data-style='soft'] .menu-portal:has([aria-checked]) :is(.menu-item, .param-menu-item, .prisma-menu-item) {
+    padding-left: 35px;
+  }
+
+  html[data-style='soft'] .menu-dropdown:is(.lead-mark, .lead-icon) .menu-item,
+  html[data-style='soft'] .menu-portal:has([aria-checked]) [aria-checked] {
+    padding-left: 9px;
+  }
+
+  /* ── Lo que va a la derecha ── */
+  html[data-style='soft'] :is(.menu-shortcut, .menu-arrow, .menu-item-subtitle, .prisma-menu-item > .prisma-count) {
+    color: var(--text-dim);
+    font-size: var(--text-sm);
+    font-weight: 450;
+    letter-spacing: 0;
+    line-height: 16px;
+    opacity: 1;
+  }
+
+  html[data-style='soft'] :is(.menu-shortcut, .menu-arrow, .prisma-menu-item > .prisma-count) {
+    margin-left: auto;
+    padding-left: 14px;
+  }
+
+  /* El color de lo que se toca: la misma muestra redonda que la paleta. */
+  html[data-style='soft'] :is(.menu-item, .param-menu-item) > input[type='color'] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+    border-radius: 50%;
+    overflow: hidden;
+  }
+
+  html[data-style='soft'] :is(.menu-item, .param-menu-item) > input[type='color']::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+
+  html[data-style='soft'] :is(.menu-item, .param-menu-item) > input[type='color']::-webkit-color-swatch {
+    border: 0;
+  }
+
+  html[data-style='soft'] .menu-arrow {
+    font-size: var(--text-lg);
+  }
+
+  html[data-style='soft']
+    :is(.menu-item, .prisma-menu-item):is(:hover, :focus, [aria-expanded='true']):not(:disabled, [aria-disabled='true'])
+    :is(.menu-icon, .menu-shortcut, .menu-arrow, .prisma-count) {
+    color: var(--text);
+  }
+
+  /* ── Rayas ── Es un borde y no un fondo: por fino que se pida, el navegador pinta
+     siempre un punto entero de la pantalla. */
+  html[data-style='soft'] :is(.menu-sep, .param-menu-sep) {
+    height: 0;
+    margin: 5px 10px;
+    border-top: 0.5px solid var(--separator);
+    background: none;
+  }
+
+  /* ── Títulos y notas ── */
+  html[data-style='soft']
+    :is(.menu-heading, .rack-add-sep, .fx-pick-title, .browser-menu-title, .pl-menu-label, .pl-take-title, .pl-clip-menu-title, .rack-chan-menu-title, .live-ctx-title) {
+    margin: 0;
+    padding: 6px 10px 4px;
+    border-width: 0;
+    color: var(--text-dim);
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 14px;
+    opacity: 1;
+    text-transform: none;
+  }
+
+  /* El nombre de lo que se toca, con su color al lado. */
+  html[data-style='soft'] :is(.rack-chan-menu-title, .live-ctx-title) {
+    margin: 6px 10px 4px;
+    padding: 0 0 0 7px;
+    border-left-width: 3px;
+  }
+
+  html[data-style='soft'] :is(.param-menu-note, .browser-menu-empty, .fx-pick-hint) {
+    max-width: 260px;
+    padding: 4px 10px 6px;
+    color: var(--text-dim);
+    font-size: var(--text-2xs);
+    line-height: 15px;
+  }
+
+  /* ── Lo que solo llevan algunos ── */
+
+  /* El nombre y, debajo, para qué sirve. */
+  html[data-style='soft'] .rack-add-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    white-space: normal;
+  }
+
+  html[data-style='soft'] .rack-add-item-blurb {
+    font-size: var(--text-2xs);
+    line-height: 15px;
+  }
+
+  /* Un campo: el nombre de una colección, el buscador de efectos. */
+  html[data-style='soft'] :is(.fx-pick-search, .browser-menu-new > .browser-search) {
+    height: var(--h-md);
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    background: var(--fill-2);
+    font-size: var(--text-md);
+  }
+
+  html[data-style='soft'] :is(.fx-pick-search, .browser-menu-new > .browser-search):focus {
+    outline: none;
+    border-color: var(--accent-mark);
+    box-shadow: none;
+  }
+
+  html[data-style='soft'] .browser-menu-new {
+    gap: 6px;
+    margin-top: 5px;
+  }
+
+  html[data-style='soft'] .browser-menu-new > .browser-fbtn {
+    height: var(--h-md);
+    padding: 0 12px;
+    border-radius: var(--r-md);
+  }
+
+  html[data-style='soft'] .fx-pick {
+    gap: 0;
+  }
+
+  /* Lo que se queda fijo debajo de una lista que se desplaza. */
+  html[data-style='soft'] .fx-pick-footer {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 0.5px solid var(--separator);
+  }
+
+  /* Colores e iconos de una pista. */
+  html[data-style='soft'] .pl-color-grid {
+    padding: 2px 9px 6px;
+  }
+
+  html[data-style='soft'] .pl-color-custom {
+    padding: 4px 10px;
+  }
+
+  html[data-style='soft'] .pl-menu-icons {
+    margin: 0 10px 5px;
+    padding: 0 0 5px;
+    border-bottom: 0.5px solid var(--separator);
+  }
+
+  html[data-style='soft'] .pl-icon-btn {
+    height: var(--h-md);
+    border: 0;
+    border-radius: var(--r-sm);
+  }
+
+  html[data-style='soft'] .pl-icon-btn:hover {
+    background: var(--fill-1);
+  }
+
+  html[data-style='soft'] .pl-icon-btn.on {
+    background: var(--accent-soft);
+  }
+
+  /* Una toma: elegirla y, al lado, cambiarle el nombre o borrarla. */
+  html[data-style='soft'] .pl-take-row {
+    gap: 0;
+    padding: 0;
+  }
+
+  html[data-style='soft'] :is(.pl-take-pick, .pl-take-rename, .pl-take-del) {
+    height: auto;
+    min-height: var(--h-md);
+    border: 0;
+    border-radius: var(--r-md);
+  }
+
+  html[data-style='soft'] .pl-take-pick {
+    align-items: center;
+    gap: 10px;
+    padding: 5px 10px;
+    font-size: var(--text-sm);
+  }
+
+  html[data-style='soft'] .pl-take-row.on .pl-take-pick {
+    background: none;
+  }
+
+  html[data-style='soft'] .pl-take-row :is(.pl-take-pick, .pl-take-rename, .pl-take-del):is(:hover, :focus) {
+    background: var(--fill-1);
+  }
+
+  html[data-style='soft'] .pl-take-pick b {
+    font-size: var(--text-md);
+    font-weight: 450;
+  }
+
+  html[data-style='soft'] .pl-take-pick em {
+    padding-left: 14px;
+    font-size: inherit;
+  }
+
+  html[data-style='soft'] .pl-take-row.on .pl-take-pick em {
+    color: var(--on-ink);
+  }
+
+  html[data-style='soft'] :is(.pl-take-rename, .pl-take-del) {
+    width: var(--h-md);
+  }
+
+  html[data-style='soft'] .pl-take-del:is(:hover, :focus) {
+    color: var(--danger-ink);
+  }
+
+  html[data-style='soft'] .pl-take-name-input {
+    height: var(--h-md);
+    border-radius: var(--r-md);
+    background: var(--fill-2);
+    font-size: var(--text-md);
+  }
+
+  /* ── Con algo que rellenar ── Ya no es una lista: aire de panel, y su esquina. */
+  html[data-style='soft'] .ov[data-kind='menu'] > :is(.send-menu, .vocal-menu, .rack-plugin-view-menu) {
+    padding: 14px;
+    border-radius: var(--r-xl);
+  }
+
+  html[data-style='soft'] .vocal-menu > .vocal-preview {
+    padding: 0;
+  }
+}

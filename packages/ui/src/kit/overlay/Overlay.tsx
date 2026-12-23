@@ -29,9 +29,10 @@ import {
 import { createPortal } from 'react-dom';
 import { leaveFading, relay, takeOver } from './exit';
 import { focusSurface, giveBack, hasFocus, installOverlays, nextLayerId, opener, pushLayer, type Live } from './host';
-import { clickBelow, hoverOn } from './keys';
+import { clickBelow, hoverOff, hoverOn } from './keys';
 import type { CloseReason, Layer } from './stack';
 import './overlay.css';
+import '../menu.css';
 
 export interface OverlayProps {
   /** Un menú se va con cualquier clic fuera. Un panel se queda: se trabaja con él abierto. */
@@ -164,6 +165,8 @@ export function Overlay({
     el.showPopover(source ? { source } : undefined);
     if (placement !== 'pointer') takeOver(el, anchor);
 
+    // La fila que sale debajo del ratón no la ha señalado nadie: hasta que se mueva.
+    if (kind === 'menu') hoverOff(surface);
     // Después de enseñarlo: lo que no se ve no acepta el foco. Y si un campo de
     // dentro ya lo pidió (`autoFocus`), es suyo.
     if (focus !== 'none' && !el.contains(doc.activeElement)) {

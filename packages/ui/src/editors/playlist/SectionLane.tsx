@@ -637,6 +637,7 @@ export function SectionLane({
             }}
           />
           <SectionMenuItem
+            danger
             label={tr('Borrar con sus clips', 'Delete with its clips')}
             onRun={() => {
               run(
@@ -647,6 +648,7 @@ export function SectionLane({
             }}
           />
           <SectionMenuItem
+            danger
             label={tr('Borrar y cerrar el hueco', 'Delete and close the gap')}
             hint={tr('Se lleva los clips y tira de todo lo que venía detrás', 'Takes the clips with it and pulls everything after it forward')}
             onRun={() => {
@@ -666,14 +668,17 @@ export function SectionLane({
 function SectionMenuItem({
   label,
   hint,
+  danger = false,
   onRun,
 }: {
   label: string;
   hint?: string;
+  /** Se lleva clips: sale en rojo. */
+  danger?: boolean;
   onRun: () => void;
 }): ReactNode {
   return (
-    <button className="param-menu-item" title={hint} onClick={onRun}>
+    <button className={`param-menu-item${danger ? ' danger' : ''}`} title={hint} onClick={onRun}>
       {label}
     </button>
   );

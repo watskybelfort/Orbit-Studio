@@ -450,7 +450,7 @@ function RowMenu({
         </button>
       ))}
       <div className="menu-sep" />
-      <button className="menu-item" onClick={run(onRemove)}>
+      <button className="menu-item danger" onClick={run(onRemove)}>
         {tr('Quitar efecto', 'Remove effect')}
       </button>
     </>

@@ -313,26 +313,3 @@ html[data-style='soft'] .browser-empty {
 html[data-style='soft'] .browser-empty-title {
   font-size: var(--text-md);
 }
-
-/* Menú de colecciones. */
-html[data-style='soft'] .browser-menu {
-  gap: 1px;
-  padding: 5px;
-  border-color: var(--hairline);
-}
-
-html[data-style='soft'] .browser-menu-title {
-  padding: 4px 7px 6px;
-  font-size: var(--text-2xs);
-}
-
-html[data-style='soft'] .browser-menu-item {
-  min-height: 26px;
-  padding: 4px 7px;
-  border-radius: var(--r-md);
-  font-size: var(--text-sm);
-}
-
-html[data-style='soft'] .browser-menu-item:hover {
-  background: var(--fill-selected);
-}

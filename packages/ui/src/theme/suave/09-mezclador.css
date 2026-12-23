@@ -225,15 +225,6 @@ html[data-style='soft'] .send-del:hover {
   color: var(--titlebar-close-hover-text);
 }
 
-html[data-style='soft'] .mixer-menu {
-  gap: 1px;
-}
-
-html[data-style='soft'] .fx-pick-title {
-  padding: 6px 10px 3px;
-  font-size: var(--text-2xs);
-}
-
 html[data-style='soft'] .strip.cable-armed {
   outline: 1px dashed var(--hairline);
   outline-offset: -2px;
