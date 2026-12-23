@@ -75,7 +75,7 @@
   }
 
   /* Un botón dentro de una fila se tiñe él, y no la fila. */
-  :where(html[data-style='soft'] *):active:where(
+  :where(html[data-style='soft']) :active:where(
       :not(:disabled, [aria-disabled='true'], :has(button:active, select:active, [role='slider']:active))
     ) {
     --press: var(--press-ink);

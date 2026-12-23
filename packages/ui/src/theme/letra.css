@@ -133,14 +133,4 @@
   html[data-style='soft'] .ats.is-off .ats-block :is(svg, .o-sl) {
     opacity: 0.45;
   }
-
-  /* El apuntador: lo que viene, entero; lo que ya cantaste, un paso atrás. Es letra
-     grande, así que le basta 3:1. */
-  html[data-style='soft'] .prompter-line.is-future {
-    opacity: 1;
-  }
-
-  html[data-style='soft'] .prompter-line.is-past {
-    opacity: 0.8;
-  }
 }

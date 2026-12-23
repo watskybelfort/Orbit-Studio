@@ -52,6 +52,8 @@
   --t-exit: 120ms;
   --t-fade: 100ms;
   --accent-veil: #001346;
+  --press-ink: rgb(241 242 245 / .13);
+  --press-lit: rgb(0 0 0 / .24);
   --bg: #0e0f12;
   --text: #f1f2f5;
   --text-dim: #aeb2bd;
@@ -109,6 +111,7 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) {
     color-scheme: light;
+    --press-ink: rgb(21 23 28 / .13);
     --bg: #e3e5ea;
     --text: #15171c;
     --text-dim: #565b68;
@@ -157,6 +160,7 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
+  --press-ink: rgb(21 23 28 / .13);
   --bg: #e3e5ea;
   --text: #15171c;
   --text-dim: #565b68;

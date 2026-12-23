@@ -27,7 +27,7 @@ describe('las cifras del Analizador', () => {
 
   it.each(THEMES)('se lee en cualquier estado, tema %s', (theme) => {
     for (const look of ['none', 'plain', 'good', 'over', 'clip']) {
-      expect(inkContrast(theme, ['.iw', '.scope', '.scope-lufs', `.scope-lufs-val[data-look=${look}]`]), look).toBeGreaterThanOrEqual(4.5);
+      expect(inkContrast(theme, ['.workspace', 'section.iw.popup', '.iw-body', '.scope', '.scope-lufs', `.scope-lufs-val[data-look=${look}]`]), look).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

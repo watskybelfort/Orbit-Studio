@@ -111,7 +111,7 @@ html[data-style='classic'] .scope-lufs-bar {
     }
 
     .scope-lufs-val[data-look='good'] {
-      color: var(--on-ink);
+      color: color-mix(in srgb, var(--on-ink) 90%, var(--text));
     }
 
     .scope-lufs-val[data-look='over'] {
