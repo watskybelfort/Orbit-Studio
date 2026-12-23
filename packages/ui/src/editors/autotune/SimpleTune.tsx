@@ -52,8 +52,8 @@ function run(command: Command | null, label: string, mergeKey?: string): void {
   if (command) store.dispatch(command, mergeKey ? { label, mergeKey } : { label });
 }
 
-/** `aside`: lo que quien la usa quiera poner junto al interruptor. */
-export function SimpleTune({ addr, slot, aside }: { addr: SlotAddress; slot: EffectSlot; aside?: ReactNode }) {
+/** `aside`: lo que quien la usa quiera poner junto al interruptor. Sin `power`, no hay: ya lo lleva quien la enmarca. */
+export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddress; slot: EffectSlot; aside?: ReactNode; power?: boolean }) {
   const project = useProject();
   const strengthId = useId();
   const keyId = useId();
@@ -95,19 +95,21 @@ export function SimpleTune({ addr, slot, aside }: { addr: SlotAddress; slot: Eff
 
   return (
     <div className={`ats ${slot.enabled ? '' : 'is-off'}`}>
-      <div className="ats-top">
-        <label className="ats-power">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={slot.enabled}
-            onChange={(e) => run(enabledCommand(addr, e.target.checked), e.target.checked ? tr('Encender el Autotune', 'Turn the Autotune on') : tr('Apagar el Autotune', 'Turn the Autotune off'))}
-          />
-          <span className="ats-power-track" aria-hidden="true" />
-          <span>{slot.enabled ? tr('Autotune encendido', 'Autotune on') : tr('Autotune apagado', 'Autotune off')}</span>
-        </label>
-        {aside}
-      </div>
+      {power && (
+        <div className="ats-top">
+          <label className="ats-power">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={slot.enabled}
+              onChange={(e) => run(enabledCommand(addr, e.target.checked), e.target.checked ? tr('Encender el Autotune', 'Turn the Autotune on') : tr('Apagar el Autotune', 'Turn the Autotune off'))}
+            />
+            <span className="ats-power-track" aria-hidden="true" />
+            <span>{slot.enabled ? tr('Autotune encendido', 'Autotune on') : tr('Autotune apagado', 'Autotune off')}</span>
+          </label>
+          {aside}
+        </div>
+      )}
 
       <SungNoteView slot={slot} />
 

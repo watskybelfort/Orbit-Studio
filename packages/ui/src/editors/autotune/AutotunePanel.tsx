@@ -86,6 +86,8 @@ export type AutotunePanelProps = {
    * pulsar «Simple» vuelve a la suya en vez de pintarla dos veces.
    */
   onSimple?: () => void;
+  /** En la ventana de efecto, que ya lleva el encendido y dice dónde vive (PLG-31). */
+  framed?: boolean;
 } & (
   | { chain: 'insert' | 'input'; trackIndex: number; slotIndex: number }
   | { chain: 'channel'; channelId: string; slotIndex: number }
@@ -98,7 +100,7 @@ export type AutotunePanelProps = {
 export function AutotunePanel(props: AutotunePanelProps) {
   const project = useProject();
   const saved = useAutotuneView((s) => s.view);
-  const { chain, slotIndex, onSimple } = props;
+  const { chain, slotIndex, onSimple, framed = false } = props;
   const view = onSimple ? 'advanced' : saved;
   const owner = props.chain === 'channel' ? props.channelId : props.trackIndex;
   const addr = useMemo<SlotAddress>(
@@ -145,7 +147,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
           <ViewSwitch view={view} />
         </header>
         {listenRow}
-        <SimpleTune addr={addr} slot={slot} />
+        <SimpleTune addr={addr} slot={slot} power={!framed} />
       </div>
     );
   }
@@ -161,13 +163,15 @@ export function AutotunePanel(props: AutotunePanelProps) {
     <div className="at-panel">
       <header className="at-head">
         <ViewSwitch view={view} {...(onSimple ? { onSimple } : null)} />
-        <span className={`at-chain ${chain === 'input' ? 'is-input' : ''}`}>
-          {chain === 'input'
-            ? tr('Entrada · se graba impreso', 'Input · recorded printed')
-            : chain === 'channel'
-              ? tr('Efecto del canal', 'Channel effect')
-              : tr('Inserto', 'Insert')}
-        </span>
+        {(!framed || chain === 'input') && (
+          <span className={`at-chain ${chain === 'input' ? 'is-input' : ''}`}>
+            {chain === 'input'
+              ? tr('Entrada · se graba impreso', 'Input · recorded printed')
+              : chain === 'channel'
+                ? tr('Efecto del canal', 'Channel effect')
+                : tr('Inserto', 'Insert')}
+          </span>
+        )}
         <LatencyChip hasMode={hasMode} />
       </header>
 
