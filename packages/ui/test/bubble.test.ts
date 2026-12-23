@@ -1,6 +1,6 @@
 /** La burbuja de valor: una sola en toda la app, y con sus tiempos (92 §3.5 y §11.8). */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BubbleController, placeBubble, type BubbleOwner } from '../src/kit/bubble';
+import { BubbleController, placeBubble, pulledInto, type BubbleOwner } from '../src/kit/bubble';
 
 const owner = (name: string): BubbleOwner => ({ name }) as unknown as BubbleOwner;
 
@@ -185,6 +185,14 @@ describe('dónde sale', () => {
   it('sin salirse por los lados', () => {
     expect(placeBubble({ left: 0, top: 200, right: 22, bottom: 222 }, size, view).x).toBe(6);
     expect(placeBubble({ left: 780, top: 200, right: 802, bottom: 222 }, size, view).x).toBe(734);
+  });
+
+  it('si su control se fue al desplazar, en el lado por el que salió', () => {
+    const list = { left: 450, top: 150, right: 1190, bottom: 600 };
+    const at = (left: number, top: number) => ({ left, top, right: left + 100, bottom: top + 20 });
+    expect(pulledInto(list, at(500, 300))).toEqual(at(500, 300));
+    expect(pulledInto(list, at(-340, 300))).toEqual(at(450, 300));
+    expect(pulledInto(list, at(1300, 700))).toEqual(at(1090, 580));
   });
 
   it('escribiendo sobre una cifra, encima de ella', () => {

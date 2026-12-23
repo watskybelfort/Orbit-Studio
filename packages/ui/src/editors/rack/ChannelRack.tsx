@@ -78,7 +78,7 @@ import { USER_PLUGINS_TITLE } from '../mixer/effect-groups';
 import { ensureIndexed, useLibraryIndex } from '../../browser/library-index';
 import { collectSessionSamples } from '../../browser/sound-actions';
 import { stepSound, TRIAL_SHOW_MS, useSoundTrial } from '../../browser/sound-trial';
-import { bubble, type BubbleOwner } from '../../kit/bubble';
+import { bubble, pulledInto, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
 import { IconChevron, IconSearch } from '../../icons';
 import { defaultPluginParams } from '../../state/plugin-parse';
@@ -1606,6 +1606,13 @@ function ChannelRow({
   dropSide,
   dropHint,
   onDragStart,
+/** Dónde está el nombre de un canal; con el rack desplazado, el borde por el que se fue. */
+function inSight(el: HTMLElement) {
+  const box = el.getBoundingClientRect();
+  const view = el.closest('.iw-body, .detached-fill')?.getBoundingClientRect();
+  return view ? pulledInto(view, box) : box;
+}
+
   onDragEnd,
   onDragOverRow,
   onDropRow,
@@ -1621,7 +1628,7 @@ function ChannelRow({
   useEffect(() => {
     if (!trial) return undefined;
     const owner: BubbleOwner = {
-      box: () => nameRef.current!.getBoundingClientRect(),
+      box: () => inSight(nameRef.current!),
       anchor: () => nameRef.current,
       content: () => ({ name: trial.place, text: trial.name }),
       full: () => ({ name: '', text: trial.name }),

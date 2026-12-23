@@ -192,6 +192,17 @@ const GAP = 6;
 const EDGE = 6;
 
 /**
+ * La caja de un control que puede haberse ido al desplazar la lista: si ya no está
+ * a la vista, arrimada al lado por el que salió.
+ */
+export function pulledInto(view: Box, box: Box): Box {
+  const shift = (from: number, to: number, min: number, max: number) => (from < min ? min - from : to > max ? max - to : 0);
+  const dx = shift(box.left, box.right, view.left, view.right);
+  const dy = shift(box.top, box.bottom, view.top, view.bottom);
+  return { left: box.left + dx, right: box.right + dx, top: box.top + dy, bottom: box.bottom + dy };
+}
+
+/**
  * Dónde cae: centrada y por encima, o por debajo si arriba no cabe. Con `over`,
  * encima mismo: es el campo que tapa la cifra que se está escribiendo.
  */
