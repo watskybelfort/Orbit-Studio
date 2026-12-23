@@ -1528,11 +1528,13 @@ export class AutotuneUnit implements EffectUnit {
         if (reborn === 1) d1 = d0;
         else d2 = d0;
       }
-      d1 = d1 < DIRECT_MIN_DELAY ? DIRECT_MIN_DELAY : d1 > maxD ? maxD : d1;
-      d2 = d2 < DIRECT_MIN_DELAY ? DIRECT_MIN_DELAY : d2 > maxD ? maxD : d2;
+      // Los topes, en el buffer y no con `d1 = … ? DIRECT_MIN_DELAY : d1`: esos topes son enteros, y mezclarlos con un double
+      // dejaba `d1` y `d2` empaquetados en cada muestra (1,2 MB/s para siempre, según lo que hubiera sonado antes).
       head[0] = phase;
-      head[1] = d1;
-      head[2] = d2;
+      head[1] = Math.min(maxD, Math.max(DIRECT_MIN_DELAY, d1));
+      head[2] = Math.min(maxD, Math.max(DIRECT_MIN_DELAY, d2));
+      d1 = head[1]!;
+      d2 = head[2]!;
       // Peso de la cabeza 1: 0,5 − 0,5·cos(2π·fase), de la tabla de Hann.
       const u = phase * HANN_N;
       const iu = Math.floor(u);
