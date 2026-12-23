@@ -5,16 +5,21 @@ export interface Axis {
   max: number;
   /** Cada octava mide lo mismo: frecuencias y tiempos. */
   log?: boolean;
+  /** Otra cuenta, si el valor no va recto con su sitio: el ratio, donde acaba la curva. */
+  to?: (value: number) => number;
+  from?: (t: number) => number;
 }
 
 /** Lo que se oye. */
 export const FREQ_AXIS: Axis = { min: 20, max: 20000, log: true };
 
-export function toUnit({ min, max, log }: Axis, value: number): number {
+export function toUnit({ min, max, log, to }: Axis, value: number): number {
+  if (to) return to(value);
   return log ? Math.log(Math.max(1e-9, value) / min) / Math.log(max / min) : (value - min) / (max - min);
 }
 
-export function fromUnit({ min, max, log }: Axis, t: number): number {
+export function fromUnit({ min, max, log, from }: Axis, t: number): number {
+  if (from) return from(t);
   return log ? min * (max / min) ** t : min + t * (max - min);
 }
 

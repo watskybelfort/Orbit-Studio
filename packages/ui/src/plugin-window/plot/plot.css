@@ -161,3 +161,32 @@
   color: var(--text-dim);
   font-size: var(--text-xs);
 }
+
+/* La curva, cuadrada, y la historia, a lo que quede. */
+.plot-pair {
+  display: flex;
+  flex: 1 1 0;
+  gap: 1px;
+  min-height: 140px;
+  background: var(--border);
+}
+
+.plot-pair > .plot:first-child {
+  flex: 0 1 42%;
+}
+
+.plot-diagonal {
+  stroke: var(--plot-grid);
+  stroke-dasharray: 3 4;
+}
+
+.plot-level {
+  fill: var(--text);
+  stroke: var(--plot-bg);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.plot-level.is-working {
+  fill: var(--plot-gr);
+}

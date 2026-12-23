@@ -10,6 +10,7 @@ export interface FxLook {
 }
 
 const S: Size = { w: 420, h: 360 };
+const M: Size = { w: 580, h: 400 };
 const L: Size = { w: 780, h: 500 };
 
 /** Los que no están van a la pequeña, con su primer parámetro en grande. */
@@ -17,9 +18,9 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   eq: { size: L },
   analyzer: { size: L },
   autotune: { size: { w: 680, h: 640 } },
-  compressor: { size: S, hero: 'threshold' },
-  limiter: { size: S, hero: 'gain' },
-  gate: { size: S, hero: 'threshold' },
+  compressor: { size: M },
+  limiter: { size: M },
+  gate: { size: M },
   reverb: { size: S, hero: 'size' },
   convolver: { size: S, hero: 'decay' },
   vinyl: { size: S, hero: 'crackle' },
@@ -31,8 +32,12 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   bitcrush: { size: S, hero: 'bits' },
   autofilter: { size: S, hero: 'cutoff' },
   stereo: { size: S, hero: 'width' },
-  plugin: { size: { w: 580, h: 400 } },
+  plugin: { size: M },
 };
+
+/** Los que bajan el nivel, y los que no tienen nada que medir. */
+export const REDUCES: ReadonlySet<string> = new Set(['compressor', 'limiter', 'gate']);
+export const UNMETERED: ReadonlySet<string> = new Set(['autotune', 'analyzer']);
 
 export function fxLook(kind: string, specs: readonly ParamSpec[]): FxLook {
   const known = Object.hasOwn(LOOKS, kind) ? LOOKS[kind as EffectKind] : undefined;

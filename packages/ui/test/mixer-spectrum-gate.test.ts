@@ -103,17 +103,33 @@ describe('Analyzers.tsx: los espectros pasan por la puerta', () => {
     return src.slice(at, next < 0 ? undefined : at + 10 + next);
   };
 
-  const views = { TrackSpectrum: bodyOf('function TrackSpectrum('), PlotSpectrum: readSource('plugin-window/plot/PlotSpectrum.tsx') };
-  for (const [name, body] of Object.entries(views)) {
-    it(`${name}: sin getComputedStyle ni reasignar el búfer en cada fotograma`, () => {
-      expect(body).not.toContain('getComputedStyle');
+  it('TrackSpectrum: sin getComputedStyle ni reasignar el búfer en cada fotograma', () => {
+    const body = bodyOf('function TrackSpectrum(');
+    expect(body).not.toContain('getComputedStyle');
+    expect(body).not.toContain('canvas.width = ');
+    expect(body).toContain('painter.begin(canvas, w, h, frame,');
+    // Sin nada que pintar lo dice, y así el bucle puede dormirse (REN-08).
+    expect(body).toContain('if (!paint) return false;');
+    expect(body).toContain('runSpectrum(canvas, wrap, trackIndex, draw)');
+    expect(body).toContain('painter.dispose();');
+    expect(body).not.toContain('requestAnimationFrame');
+  });
+
+  // Los de la ventana de un efecto miran otra señal, con las mismas reglas.
+  for (const name of ['PlotSpectrum', 'PlotHistory']) {
+    it(`${name}: lee los colores una vez por tema, no reasigna el búfer y se duerme`, () => {
+      const body = readSource(`plugin-window/plot/${name}.tsx`);
+      expect(body.match(/getComputedStyle/g)).toHaveLength(1);
+      expect(body).toContain('tokens.get(name, (token) => getComputedStyle(canvas)');
+      expect(body).toContain('tokens.sync(theme, canvas.ownerDocument);');
+      expect(body).toContain('fitCanvas(canvas, w, h,');
       expect(body).not.toContain('canvas.width = ');
-      expect(body).toContain('painter.begin(canvas, w, h, frame,');
-      // Sin nada que pintar lo dice, y así el bucle puede dormirse (REN-08).
-      expect(body).toContain('if (!paint) return false;');
-      expect(body).toContain('runSpectrum(canvas, wrap, trackIndex, draw)');
-      expect(body).toContain('painter.dispose();');
+      expect(body).toContain('sleepyLoop(');
+      expect(body).toContain('&& !dirty) return false;');
       expect(body).not.toContain('requestAnimationFrame');
+      for (const cause of ['watchSlot(', 'onThemeVersionChange(', 'ResizeObserver(redraw)', 'watchCanvasEnvironment(view, redraw)']) {
+        expect(body, cause).toContain(cause);
+      }
     });
   }
 

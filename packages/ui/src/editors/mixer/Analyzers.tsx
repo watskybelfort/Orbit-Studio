@@ -25,7 +25,7 @@ import { maxAbsDelta, SpectrumGate } from './spectrum-gate';
  * proyecto, el tema, otra vista que suelta el tap o
  * un cambio de tamaño. Devuelve cómo pararlo.
  */
-export function runSpectrum(canvas: HTMLCanvasElement, wrap: HTMLElement, trackIndex: number, draw: () => boolean): () => void {
+function runSpectrum(canvas: HTMLCanvasElement, wrap: HTMLElement, trackIndex: number, draw: () => boolean): () => void {
   const view = (wrap.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
   const { wake, stop } = sleepyLoop(() => canvas.ownerDocument.defaultView ?? window, draw);
   // Préstamo con recuento: el tap del kernel es uno solo y lo comparte con la
@@ -61,7 +61,7 @@ export function runSpectrum(canvas: HTMLCanvasElement, wrap: HTMLElement, trackI
  * pinta (`spectrum-gate.ts`). Vive lo que el efecto del bucle: se crea al
  * montar y `dispose()` da de baja el aviso de tema.
  */
-export function createSpectrumPainter(spectrum: SpectrumAnalyzer) {
+function createSpectrumPainter(spectrum: SpectrumAnalyzer) {
   const tokens = new TokenCache();
   const gate = new SpectrumGate();
   /** Espectro de antes de alimentar la FFT, para medir cuánto se movió. */

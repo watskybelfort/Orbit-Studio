@@ -5,7 +5,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { tr } from '@orbit/core';
+import { tr, type Id } from '@orbit/core';
 import { eqStages, stagesDb } from '../../editors/mixer/eq-response';
 import { Segmented } from '../../kit';
 import { engine } from '../../state/app';
@@ -32,11 +32,11 @@ export interface EqBodyProps {
   bands: readonly EqBand[];
   band: EqBand;
   onBand: (id: string) => void;
-  /** La pista que suena, para el espectro; en la entrada no hay. */
-  track: number | null;
+  /** Con el sonido de antes y de después detrás. */
+  live: Id | null;
 }
 
-export function EqBody({ controls, params, bands, band, onBand, track }: EqBodyProps) {
+export function EqBody({ controls, params, bands, band, onBand, live }: EqBodyProps) {
   // De entrada, la más ajustada en la que caben todas las ganancias.
   const [scale, setScale] = useState<Scale>(() => {
     const most = Math.max(...bands.map((b) => Math.abs(b.gain ? (params[b.gain] ?? 0) : 0)));
@@ -53,7 +53,7 @@ export function EqBody({ controls, params, bands, band, onBand, track }: EqBodyP
 
   return (
     <>
-      <Plot label={tr('Curva del ecualizador', 'Equalizer curve')} live={track !== null && <PlotSpectrum trackIndex={track} />}>
+      <Plot label={tr('Curva del ecualizador', 'Equalizer curve')} live={live !== null && <PlotSpectrum id={live} />}>
         {(size) => (
           <>
             <PlotGrid size={size} x={FREQS} y={marks} />

@@ -32,7 +32,8 @@ import type { SlotControls } from './controls';
 import { bandKeys, bandOn, eqBands } from './curves/eq-bands';
 import { PresetSlot } from './PresetSlot';
 import { slotState, stateCommand } from './slot-state';
-import { fxLook, NARROW } from './specs';
+import { SlotMeter } from './SlotMeters';
+import { fxLook, NARROW, REDUCES, UNMETERED } from './specs';
 import { useSlot, useSlotKind, type SlotKind, type SlotView } from './use-slot';
 import { boxFx, closeFx, compactFx, fitSize, keepFx, raiseFx, shownBox, type FxWindow } from './window-store';
 
@@ -144,6 +145,8 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
   const knobs = footKeys.filter((key) => !controls.spec(key)?.options);
   const mixBelow = narrow && known && slot.kind !== 'analyzer';
   const foot = knobs.length > 0 || mixBelow;
+  // La entrada no se reproduce, se graba: el motor no la mide.
+  const metered = known && at.chain !== 'input' && !UNMETERED.has(slot.kind);
   const title = `${kind.name} · ${owner}`;
 
   return (
@@ -198,10 +201,15 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
         </IconButton>
       </header>
       {!win.compact && (
-        <div className="fxw-body">
-          <ErrorBoundary name={title}>
-            <FxBody view={view} kind={kind} hero={hero} param={param} controls={controls} params={now.params} bands={bands} band={band} onBand={setBand} />
-          </ErrorBoundary>
+        <div className="fxw-mid">
+          {metered && <SlotMeter id={slot.id} which="in" />}
+          <div className="fxw-body">
+            <ErrorBoundary name={title}>
+              <FxBody view={view} kind={kind} hero={hero} param={param} controls={controls} params={now.params} bands={bands} band={band} onBand={setBand} />
+            </ErrorBoundary>
+          </div>
+          {metered && <SlotMeter id={slot.id} which="out" />}
+          {metered && REDUCES.has(slot.kind) && <SlotMeter id={slot.id} which="gr" />}
         </div>
       )}
       {foot && (

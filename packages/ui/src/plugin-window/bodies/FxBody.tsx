@@ -10,10 +10,11 @@ import type { SlotControls } from '../controls';
 import type { EqBand } from '../curves/eq-bands';
 import type { RenderParam } from '../PluginWindow';
 import type { SlotKind, SlotView } from '../use-slot';
+import { DynamicsBody } from './DynamicsBody';
 import { EqBody } from './EqBody';
 import { Option } from './Option';
 import { PluginOwnView } from './PluginOwnView';
-import { Sidechain } from './Sidechain';
+import { LISTENS, Sidechain } from './Sidechain';
 
 export interface BodyProps {
   view: SlotView;
@@ -53,16 +54,19 @@ export function FxBody({ view, kind, hero, param, controls, params, bands, band,
       </p>
     );
   }
-  if (band) return <EqBody controls={controls} params={params} bands={bands} band={band} onBand={onBand} track={plays ? track : null} />;
+  if (band) return <EqBody controls={controls} params={params} bands={bands} band={band} onBand={onBand} live={plays ? slot.id : null} />;
+  const dynamics = slot.kind === 'compressor' || slot.kind === 'limiter' || slot.kind === 'gate' ? slot.kind : null;
+  const listens = plays && LISTENS.has(slot.kind);
   return (
     <>
+      {dynamics && <DynamicsBody kind={dynamics} id={slot.id} controls={controls} params={params} />}
       {slot.kind === 'analyzer' && plays && <TrackSpectrum trackIndex={track} />}
       {kind.plugin && plays && <PluginOwnView at={at} plugin={kind.plugin} />}
       {hero && <div className="fxw-hero">{param(hero, 88)}</div>}
-      {(options.length > 0 || slot.kind === 'compressor') && (
+      {(options.length > 0 || listens) && (
         <div className="fxw-options">
           {options.map((spec) => <Option key={spec.key} spec={spec} controls={controls} />)}
-          {slot.kind === 'compressor' && plays && <Sidechain at={at} source={slot.sidechainSource} />}
+          {listens && <Sidechain at={at} source={slot.sidechainSource} />}
         </div>
       )}
     </>

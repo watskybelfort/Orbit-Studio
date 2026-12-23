@@ -91,11 +91,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.fxw-mid {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
 .fxw-body {
   position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
 }
@@ -201,17 +208,69 @@
   border: none;
 }
 
-.fxc-side {
+/* ── Medidores de los lados ── */
+
+.fxw-meter {
   display: flex;
+  flex: none;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  font-size: var(--text-xs);
+  gap: 2px;
+  width: 40px;
+  padding: 8px 0 6px;
+  border: none;
+  border-radius: 0;
+  background: none;
   color: var(--text-dim);
+  font-size: var(--text-2xs);
 }
 
-.fxc-side > .chan-select {
-  flex: 0 1 200px;
-  min-width: 0;
+.fxw-meter-track {
+  position: relative;
+  flex: 1 1 0;
+  width: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--plot-bg);
+}
+
+.fxw-meter-bar,
+.fxw-meter-hold {
+  position: absolute;
+  inset: 0;
+}
+
+.fxw-meter-bar {
+  background: var(--plot-node);
+  transform: scaleY(0);
+  transform-origin: bottom;
+}
+
+.fxw-meter.is-in .fxw-meter-bar {
+  background: var(--text-dim);
+}
+
+.fxw-meter.is-gr .fxw-meter-bar {
+  background: var(--plot-gr);
+  transform-origin: top;
+}
+
+.fxw-meter-hold {
+  border-top: 1.5px solid var(--text);
+  transform: translateY(100%);
+}
+
+.fxw-meter.is-gr .fxw-meter-hold {
+  transform: translateY(-2px);
+}
+
+.fxw-meter-db {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fxw-meter-db.is-hot {
+  color: var(--meter-hot-ink);
 }
 
 /* El Autotune, a lo que dé la ventana y con las líneas a un ancho que se lee. */

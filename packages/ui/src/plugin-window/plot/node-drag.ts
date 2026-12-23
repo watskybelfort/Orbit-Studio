@@ -70,7 +70,9 @@ export function moveNode(
     if (only !== null && only !== axis) return drag[axis];
     // Pasado el tope no se acumula: volver responde ya.
     const [min, max] = drag.limits[axis];
-    return clamp(drag[axis] + by * k, [toUnit(side.axis, min), toUnit(side.axis, max)]);
+    // Y en una escala que va al revés, el máximo queda debajo.
+    const [a, b] = [toUnit(side.axis, min), toUnit(side.axis, max)];
+    return clamp(drag[axis] + by * k, [Math.min(a, b), Math.max(a, b)]);
   };
   const next: NodeDrag = { ...drag, alt, x: step('x', move.dx / size.w), y: step('y', -move.dy / size.h) };
   const values: Record<string, number> = {};
