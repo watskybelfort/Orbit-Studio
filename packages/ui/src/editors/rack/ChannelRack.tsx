@@ -189,10 +189,14 @@ export function ChannelRack() {
   const [graphOpen, setGraphOpen] = useState(false);
   /** El paso con el panel de su redoble abierto. */
   const [rollAt, setRollAt] = useState<(MenuAt & { channelId: Id; step: number }) | null>(null);
+  /** Menú contextual de canal (clic derecho en el nombre): id + posición. */
+  const [chanMenu, setChanMenu] = useState<(MenuAt & { id: Id }) | null>(null);
   // Las notas y las perillas de cada canal las mira su fila (`ChannelRow`): aquí solo hacen
   // falta las notas con la gráfica o el redoble delante, y el volumen de los buses.
   const project = useProjectParts('Channel Rack', [
     'structure', 'channels:shape', 'patterns:shape', 'mixer:shape', 'samples',
+    // Su menú dice el swing del tema.
+    ...(chanMenu ? ['song'] : []),
     ...(graphOpen || rollAt ? [`pattern:${patternInUse(store.project, activePatternId)}`] : []),
     ...Object.values(store.project.channelGroups).map((group) => `mixer:${groupBusTrack(store.project, group)}`),
   ]);
@@ -204,8 +208,6 @@ export function ChannelRack() {
   const [addMenu, setAddMenu] = useState<MenuAt | null>(null);
   const instrumentPlugins = usePluginsStore((s) => s.plugins).filter((p) => p.instrument);
   const cancelName = useRef(false);
-  /** Menú contextual de canal (clic derecho en el nombre): id + posición. */
-  const [chanMenu, setChanMenu] = useState<(MenuAt & { id: Id }) | null>(null);
   /** Menú contextual del PATRÓN activo (clic derecho en su nombre). */
   const [patMenu, setPatMenu] = useState<MenuAt | null>(null);
   /** Canal cuyo nombre se está renombrando (desde el menú contextual). */
