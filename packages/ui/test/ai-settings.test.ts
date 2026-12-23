@@ -42,7 +42,7 @@ describe('IA local: estado de cada modelo', () => {
 
   it('descargando: enseña el porcentaje y deja cancelar', () => {
     const s = aiModelStatus(model(), { bytesDone: 42_000_000, bytesTotal: 100_000_000 });
-    expect(s).toMatchObject({ kind: 'downloading', label: 'Descargando 42 %', canCancel: true, canRemove: false, downloadLabel: null });
+    expect(s).toMatchObject({ kind: 'downloading', label: 'Descargando 42\u00a0%', canCancel: true, canRemove: false, downloadLabel: null });
   });
 
   it('el progreso manda aunque el catálogo aún no sepa que baja', () => {
@@ -50,13 +50,13 @@ describe('IA local: estado de cada modelo', () => {
   });
 
   it('el catálogo marca descargando sin progreso aún: usa lo que hay en disco', () => {
-    expect(aiModelStatus(model({ downloading: true, bytesPresent: 84_000_000 }), undefined).label).toBe('Descargando 50 %');
+    expect(aiModelStatus(model({ downloading: true, bytesPresent: 84_000_000 }), undefined).label).toBe('Descargando 50\u00a0%');
   });
 
   it('cortado a medias: se dice y el botón continúa', () => {
     const s = aiModelStatus(model({ bytesPresent: 42_000_000 }), undefined);
     expect(s).toMatchObject({ kind: 'partial', downloadLabel: 'Continuar descarga', canRemove: true });
-    expect(s.label).toBe('A medias (25 %)');
+    expect(s.label).toBe('A medias (25\u00a0%)');
   });
 
   it('el porcentaje aguanta totales vacíos y desbordes', () => {

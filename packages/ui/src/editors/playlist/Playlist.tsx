@@ -782,10 +782,10 @@ export function Playlist() {
     nudgeTotal.current.ms += ms;
     nudgeTotal.current.at = landed;
     const total = nudgeTotal.current.ms;
-    const shift = `${total > 0 ? '+' : ''}${total}`;
+    const shift = formatUnit(total, 'ms', 0, { signed: true });
     notifyBanner(tr(
-      `${clips.length > 1 ? 'Clips corridos' : 'Clip corrido'} ${shift} ms en total`,
-      `${clips.length > 1 ? 'Clips nudged' : 'Clip nudged'} ${shift} ms in total`,
+      `${clips.length > 1 ? 'Clips corridos' : 'Clip corrido'} ${shift} en total`,
+      `${clips.length > 1 ? 'Clips nudged' : 'Clip nudged'} ${shift} in total`,
     ));
   }, [selectedIds]);
 

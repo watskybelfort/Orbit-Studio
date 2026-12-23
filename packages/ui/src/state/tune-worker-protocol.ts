@@ -12,7 +12,7 @@
  * worker por parámetro para poder probarse en node con uno de mentira.
  */
 
-import { tr, type Project, type ProjectKey, type VocalTune, type VocalTuneStyle } from '@orbit/core';
+import { formatPercent, tr, type Project, type ProjectKey, type VocalTune, type VocalTuneStyle } from '@orbit/core';
 import type { TunePhase, TuneSynth, TuneToSongResult } from '@orbit/engine';
 
 /** Opciones serializables de `tuneToSong` (sin callbacks ni la afinación previa). */
@@ -87,7 +87,7 @@ export function tuneProgressFraction(phase: TunePhase, fraction: number): number
 
 /** «Analizando la voz… 40 %»: el texto de la barra de progreso. */
 export function tuneProgressLabel(phase: TunePhase, fraction: number): string {
-  return `${PHASE_LABEL[phase]}… ${Math.round(tuneProgressFraction(phase, fraction) * 100)} %`;
+  return `${PHASE_LABEL[phase]}… ${formatPercent(tuneProgressFraction(phase, fraction))}`;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;

@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { beatsInBar, detectionMayReplaceKey, formatDb, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
+import { beatsInBar, detectionMayReplaceKey, formatDb, formatPercent, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
 import { harmonyFromNotes } from '@orbit/engine';
 import { engine, setPlayMode, store } from '../state/app';
 import {
@@ -437,12 +437,12 @@ export async function detectProjectKey(): Promise<void> {
     return;
   }
   if (decision === 'preguntar' && project.key) {
-    const sure = Math.round((detected.confidence ?? 0) * 100);
+    const sure = formatPercent(detected.confidence ?? 0);
     const ok = await askYesNo({
       title: tr('Cambiar la tonalidad del tema', 'Change the song key'),
       body: tr(
-        `Ahora es ${projectKeyLabel(project.key)}${project.key.source === 'manual' ? ', elegida a mano' : ''}. Las notas apuntan a ${label} (seguridad ${sure} %). El afinador y «Cuadrar al proyecto» usarán la nueva.`,
-        `It is now ${projectKeyLabel(project.key)}${project.key.source === 'manual' ? ', picked by hand' : ''}. The notes point to ${label} (confidence ${sure} %). The tuner and “Fit to project” will use the new one.`,
+        `Ahora es ${projectKeyLabel(project.key)}${project.key.source === 'manual' ? ', elegida a mano' : ''}. Las notas apuntan a ${label} (seguridad ${sure}). El afinador y «Cuadrar al proyecto» usarán la nueva.`,
+        `It is now ${projectKeyLabel(project.key)}${project.key.source === 'manual' ? ', picked by hand' : ''}. The notes point to ${label} (confidence ${sure}). The tuner and “Fit to project” will use the new one.`,
       ),
       confirmLabel: tr(`Cambiar a ${label}`, `Change to ${label}`),
     });

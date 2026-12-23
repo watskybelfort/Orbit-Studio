@@ -15,7 +15,7 @@
  */
 
 import { useRef, type CSSProperties } from 'react';
-import { tr } from '@orbit/core';
+import { formatPercent, tr } from '@orbit/core';
 import type { Channel, Id, Note, NotePatch } from '@orbit/core';
 import { store } from '../../state/app';
 import { capturePointer } from '../../widgets/pointer';
@@ -163,8 +163,8 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
                 title={
                   note
                     ? tr(
-                        `Paso ${i + 1} · velocity ${Math.round(note.velocity * 100)}%`,
-                        `Step ${i + 1} · velocity ${Math.round(note.velocity * 100)}%`,
+                        `Paso ${i + 1} · fuerza ${formatPercent(note.velocity)}`,
+                        `Step ${i + 1} · velocity ${formatPercent(note.velocity)}`,
                       )
                     : tr(`Paso ${i + 1} · vacío`, `Step ${i + 1} · empty`)
                 }

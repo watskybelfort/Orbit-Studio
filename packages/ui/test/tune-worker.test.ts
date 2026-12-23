@@ -66,8 +66,8 @@ describe('protocolo', () => {
       expect(v).toBeGreaterThan(prev);
       prev = v;
     }
-    expect(tuneProgressLabel('voz', 0.4)).toBe('Analizando la voz… 14 %');
-    expect(tuneProgressLabel('sintesis', 1)).toBe('Afinando… 100 %');
+    expect(tuneProgressLabel('voz', 0.4)).toBe('Analizando la voz… 14\u00a0%');
+    expect(tuneProgressLabel('sintesis', 1)).toBe('Afinando… 100\u00a0%');
     expect(tuneProgressFraction('voz', Number.NaN)).toBe(0);
   });
 

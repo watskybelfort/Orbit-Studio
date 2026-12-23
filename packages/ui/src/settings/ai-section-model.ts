@@ -6,7 +6,7 @@
  * lo mismo de un mismo modelo. Puro, para probarlo en Vitest sin DOM.
  */
 
-import { tr } from '@orbit/core';
+import { formatPercent, tr } from '@orbit/core';
 import { formatBytes, type AiDownload, type AiModelId, type WhisperModelId } from '../state/ai-local';
 
 /** Orden en que se listan los modelos: los dos de transcripción y el de stems. */
@@ -37,6 +37,8 @@ export interface AiModelStatusView {
   canRemove: boolean;
 }
 
+const percent = (d: Parameters<typeof downloadPercent>[0]): string => formatPercent(downloadPercent(d) / 100);
+
 /**
  * Estado de un modelo. «Descargando» manda sobre todo (el progreso llega
  * antes de que el catálogo se refresque); una descarga cortada a medias se
@@ -44,15 +46,15 @@ export interface AiModelStatusView {
  */
 export function aiModelStatus(model: OrbitAiModel | undefined, download: AiDownload | undefined): AiModelStatusView {
   if (download || model?.downloading) {
-    const pct = downloadPercent(download ?? (model ? { bytesDone: model.bytesPresent, bytesTotal: model.bytesTotal } : undefined));
-    return { kind: 'downloading', label: tr(`Descargando ${pct} %`, `Downloading ${pct}%`), downloadLabel: null, canCancel: true, canRemove: false };
+    const pct = percent(download ?? (model ? { bytesDone: model.bytesPresent, bytesTotal: model.bytesTotal } : undefined));
+    return { kind: 'downloading', label: tr(`Descargando ${pct}`, `Downloading ${pct}`), downloadLabel: null, canCancel: true, canRemove: false };
   }
   if (model?.installed) {
     return { kind: 'installed', label: tr('Instalado', 'Installed'), downloadLabel: null, canCancel: false, canRemove: true };
   }
   if (model && model.bytesPresent > 0 && model.bytesTotal > 0) {
-    const pct = downloadPercent({ bytesDone: model.bytesPresent, bytesTotal: model.bytesTotal });
-    return { kind: 'partial', label: tr(`A medias (${pct} %)`, `Partial (${pct}%)`), downloadLabel: tr('Continuar descarga', 'Resume download'), canCancel: false, canRemove: true };
+    const pct = percent({ bytesDone: model.bytesPresent, bytesTotal: model.bytesTotal });
+    return { kind: 'partial', label: tr(`A medias (${pct})`, `Partial (${pct})`), downloadLabel: tr('Continuar descarga', 'Resume download'), canCancel: false, canRemove: true };
   }
   return { kind: 'missing', label: tr('No instalado', 'Not installed'), downloadLabel: tr('Descargar', 'Download'), canCancel: false, canRemove: false };
 }
