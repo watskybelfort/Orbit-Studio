@@ -105,7 +105,14 @@ async function readOffers(): Promise<RecoveryOffer[]> {
 /** Lo ofrecido pasa a ser la red de esta sesión. Si falla, el próximo ciclo escribe la suya. */
 function adoptOffer(offer: RecoveryOffer): void {
   const api = window.orbit?.autosave;
-  if (api) queueAutosaveIo(() => api.adopt(offer.id).catch(() => undefined));
+  if (!api) return;
+  queueAutosaveIo(async () => {
+    try {
+      await api.adopt(offer.id);
+    } catch {
+      // Lo recuperado ya está abierto y cuenta como sin guardar.
+    }
+  });
 }
 
 /**
