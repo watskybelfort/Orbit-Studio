@@ -100,9 +100,8 @@
  *
  * Cero alocaciones en `process()`, `setParams()`, `setTargetNotes()` y
  * `readPitch()`: anillos, marcas, granos e historial se reservan en el
- * constructor para el peor rango a esta `sr`. El `mix` del slot lo aplica el
- * kernel; con mix < 1 la señal seca va sin el retardo y suena a doblaje —por
- * eso la cadena vocal lo pone a 1—.
+ * constructor para el peor rango a esta `sr`. El `mix` del slot lo aplica
+ * `FxSlot`, con la señal seca retrasada lo mismo que la afinada.
  */
 
 import { AUTOTUNE_SCALES, SCALES } from '@orbit/core';
