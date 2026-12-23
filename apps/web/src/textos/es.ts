@@ -100,6 +100,12 @@ export const es = {
   llevar: {
     titular: 'Termínalo donde quieras.',
     texto: 'Saca stems con nombre y MIDI para seguir en FL, o el máster a −14 LUFS para subirlo.',
+    destinos: [
+      { nombre: 'Para streaming', archivos: ['Trap.wav', 'Trap.mp3'], detalle: 'El máster a −14 LUFS, en WAV de 24 bits y en MP3.' },
+      { nombre: 'Para seguir en FL', archivos: ['Trap.wav', 'Trap.mid', 'Trap-01-Bombo.wav'], detalle: 'La mezcla con margen, las notas y un WAV por pista, con su nombre.' },
+      { nombre: 'Demo MP3', archivos: ['Trap.wav', 'Trap.mp3'], detalle: 'Un MP3 para pasar por chat, ya a −14 LUFS.' },
+    ],
+    recorte: 'La ventana Exportar de Orbit, con sus tres destinos: para streaming, para seguir en FL y demo MP3.',
     tuyo: 'El beat que hiciste arriba también es tuyo.',
     orbit: 'Bajar el proyecto',
     midi: 'Bajar el MIDI',

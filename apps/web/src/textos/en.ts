@@ -94,6 +94,12 @@ export const en: Textos = {
   llevar: {
     titular: 'Finish it where you like.',
     texto: 'Export named stems and MIDI to carry on in FL, or a −14 LUFS master ready to upload.',
+    destinos: [
+      { nombre: 'For streaming', archivos: ['Trap.wav', 'Trap.mp3'], detalle: 'The master at −14 LUFS, as a 24-bit WAV and as an MP3.' },
+      { nombre: 'To continue in FL', archivos: ['Trap.wav', 'Trap.mid', 'Trap-01-Kick.wav'], detalle: 'The mix with headroom, the notes and one named WAV per track.' },
+      { nombre: 'Demo MP3', archivos: ['Trap.wav', 'Trap.mp3'], detalle: 'An MP3 to send in a chat, already at −14 LUFS.' },
+    ],
+    recorte: 'Orbit’s Export window with its three destinations: for streaming, to continue in FL and demo MP3.',
     tuyo: 'The beat you made up there is yours too.',
     orbit: 'Get the project',
     midi: 'Get the MIDI',

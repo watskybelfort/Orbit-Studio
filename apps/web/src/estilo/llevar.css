@@ -13,7 +13,7 @@
 .lufs > * { grid-area: 1 / 1; }
 .lufs svg { width: 100%; }
 .lufs path { stroke-width: 4; }
-.lufs-hueco { stroke: var(--fill-2); }
+.lufs-hueco { stroke: var(--fill-2); stroke-dasharray: 1 2; }
 .lufs .lufs-hasta { stroke: var(--accent-mark); stroke-dasharray: 0 2; transition: stroke-dasharray 240ms linear; }
 .lufs .lufs-pasado { stroke: var(--an-bombo); stroke-dasharray: 0 2; transition: stroke-dasharray 240ms linear; }
 .lufs .lufs-marca { stroke: var(--text); stroke-width: .7; stroke-linecap: round; }
@@ -34,6 +34,19 @@
 @media (hover: hover) { .lufs button:hover { background: var(--fill-2); } }
 .lufs button:active { scale: .96; transition-duration: 0s; }
 .lufs p { align-self: end; padding-bottom: 7%; font: 680 clamp(20px, 2.2vw, 30px)/1.1 var(--letra-titular); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+/* Al bajar algo, el aro se recoge en su final y de ahí cae este punto al botón. Quieto, no está. */
+.llevar { position: relative; }
+.llevar-punto { position: absolute; top: 0; left: 0; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: var(--accent-mark); opacity: 0; pointer-events: none; }
+
+/* Los tres destinos de Exportar, y su ventana. */
+.destinos { grid-column: 1 / 6; display: grid; gap: 28px; margin: 40px 0 0; }
+.destinos dt { font: 600 18px/26px var(--letra); letter-spacing: -.006em; }
+.destinos dd { margin: 2px 0 0; color: var(--text-dim); font-size: 16px; line-height: 24px; }
+.destinos .destinos-archivos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.destinos-archivos span { padding: 2px 10px; border-radius: var(--r-capsula); background: var(--fill-3); color: var(--text); font-size: 14px; line-height: 22px; }
+/* La esquina va con el tamaño, como la de la foto: algo mayor, para que no asome lo que había detrás de la ventana. */
+.llevar .llevar-recorte { grid-column: 7 / -1; width: auto; margin-top: 40px; border-radius: 3.6% / 5.6%; corner-shape: round; box-shadow: var(--e-5); }
 
 .llevar-texto { grid-column: 7 / -1; }
 .llevar-texto p { max-width: 28em; margin-top: 16px; color: var(--text-dim); }
@@ -56,5 +69,6 @@
   .llevar { gap: 32px 24px; padding-bottom: 96px; }
   .llevar > * { grid-column: 1 / -1; }
   .lufs { order: 1; justify-self: center; width: min(78%, 300px); }
+  .llevar .destinos, .llevar .llevar-recorte { order: 2; grid-column: 1 / -1; margin-top: 16px; }
   .llevar-texto p { font-size: 17px; line-height: 25px; }
 }

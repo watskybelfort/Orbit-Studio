@@ -28,6 +28,13 @@ const VERSIONES = [
   [1440, 'webp', { quality: 86, effort: 6 }],
 ];
 
+/** Los de `piezas/Llevar.tsx`. */
+const RECORTES = [
+  [1200, 'avif', { quality: 50, effort: 6, chromaSubsampling: '4:4:4' }],
+  [600, 'avif', { quality: 70, effort: 6, chromaSubsampling: '4:4:4' }],
+  [600, 'webp', { quality: 86, effort: 6 }],
+];
+
 const js = (f, ...args) => ({ js: `(${f})(${args.map((a) => JSON.stringify(a)).join(', ')})` });
 
 /** Al doble de escala, Chromium se deja fuera de la foto los lienzos quietos: se les da su dibujo como fondo. */
@@ -75,24 +82,45 @@ const pasos = (idioma, bateria) => [
   js(() => {
     const ui = window.__orbitUi.getState();
     const poner = (id, x, y, w, h) => { ui.moveWindow(id, x, y); ui.resizeWindow(id, w, h); };
-    poner('channelRack', 12, 384, 640, 378);
-    poner('mixer', 664, 384, 764, 378);
+    poner('channelRack', 12, 384, 640, 416);
+    poner('mixer', 664, 384, 764, 416);
     poner('playlist', 12, 12, 1416, 360);
     ui.focusWindow('playlist');
   }),
   { wait: 700 },
   // Cuatro pasos de rueda con Ctrl: cabe la canción hasta el segundo verso.
   ...[0, 1, 2, 3].flatMap(() => [{ cdp: 'Input.dispatchMouseEvent', params: { type: 'mouseWheel', x: 300, y: 350, deltaX: 0, deltaY: 500, modifiers: 2 } }, { wait: 200 }]),
-  { click: 'button', text: 'Canci[oó]n|Song' },
+  { click: '.tb-play' },
   ...foto(idioma, 'claro'),
   ...foto(idioma, 'oscuro'),
-  { click: 'button', text: 'Canci[oó]n|Song' },
+  // El recorte de Exportar, para «Termínalo donde quieras». Mide mientras suena: cuando se para, el aviso ya dice el volumen.
+  js(() => {
+    const ui = window.__orbitUi.getState();
+    ui.openWindow('export');
+    ui.moveWindow('export', 400, 120);
+    ui.resizeWindow('export', 600, 384);
+  }),
+  { wait: 6000 },
+  ...['claro', 'oscuro'].flatMap((tema) => [
+    { js: `document.documentElement.dataset.theme = '${TEMAS[tema]}'` },
+    { wait: 900 },
+    { shot: `export-${idioma}-${tema}.png` },
+  ]),
+  js(() => {
+    const { x, y, width, height } = document.querySelector('.export-panel').closest('.iw').getBoundingClientRect();
+    return `CAJA ${[x, y, width, height].map(Math.round).join(' ')}`;
+  }),
+  js(() => window.__orbitUi.getState().closeWindow('export')),
+  { click: '.tb-play' },
 ];
 
+/** Dónde queda la ventana de Exportar en su foto. */
+const cajas = {};
 for (const [idioma, bateria] of Object.entries(IDIOMAS)) {
   const r = spawnSync(process.execPath, [join(raiz, 'tools/qa/orbit-drive.mjs'), '-', taller, instancia], { input: JSON.stringify(pasos(idioma, bateria)), encoding: 'utf8' });
   process.stdout.write(r.stdout + r.stderr);
   if (r.status) process.exit(r.status);
+  cajas[idioma] = /CAJA (\d+) (\d+) (\d+) (\d+)/.exec(r.stdout).slice(1).map(Number);
 }
 
 for (const idioma of Object.keys(IDIOMAS)) {
@@ -100,6 +128,13 @@ for (const idioma of Object.keys(IDIOMAS)) {
     for (const [ancho, formato, opciones] of VERSIONES) {
       const destino = join(raiz, `apps/web/src/capturas/app-${idioma}-${tema}-${ancho}.${formato}`);
       const { size } = await sharp(join(taller, `${idioma}-${tema}.png`)).resize(ancho).toFormat(formato, opciones).toFile(destino);
+      console.log(destino.slice(raiz.length + 1), `${Math.round(size / 1000)} KB`);
+    }
+    const [x, y, ancho, alto] = cajas[idioma];
+    for (const [mide, formato, opciones] of RECORTES) {
+      const destino = join(raiz, `apps/web/src/capturas/export-${idioma}-${tema}-${mide}.${formato}`);
+      const recorte = sharp(join(taller, `export-${idioma}-${tema}.png`)).extract({ left: x * 2, top: y * 2, width: ancho * 2, height: alto * 2 });
+      const { size } = await recorte.resize(mide).toFormat(formato, opciones).toFile(destino);
       console.log(destino.slice(raiz.length + 1), `${Math.round(size / 1000)} KB`);
     }
   }

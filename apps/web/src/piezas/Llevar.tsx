@@ -5,6 +5,9 @@ import { ARCO_LUFS } from '../compositor/medidor';
 import type { Idioma } from '../datos/rutas';
 import { TEXTOS } from '../textos';
 
+/** Lo que mide la ventana de Exportar en su recorte (herramientas/captura.mjs). */
+export const RECORTE = { ancho: 600, alto: 384 } as const;
+
 export function Llevar({ idioma }: { idioma: Idioma }) {
   const { beat, llevar: t } = TEXTOS[idioma];
   return (
@@ -33,6 +36,27 @@ export function Llevar({ idioma }: { idioma: Idioma }) {
         </div>
         <p className="llevar-dice" id="llevar-dice" role="status" data-orbit={t.trasOrbit} data-midi={t.trasMidi} data-copiado={t.trasEnlace} data-fallo={t.fallo} data-sin-red={beat.sinRed} />
       </div>
+      <i className="llevar-punto" aria-hidden="true" />
+      <dl className="destinos">
+        {t.destinos.map(({ nombre, archivos, detalle }) => (
+          <div key={nombre}>
+            <dt>{nombre}</dt>
+            <dd>{detalle}</dd>
+            <dd className="destinos-archivos">{archivos.map((a) => <span key={a} translate="no">{a}</span>)}</dd>
+          </div>
+        ))}
+      </dl>
+      <figure className="ventana llevar-recorte">
+        {(['oscuro', 'claro'] as const).map((tema) => {
+          const foto = `/src/capturas/export-${idioma}-${tema}`;
+          return (
+            <picture key={tema} className={`solo-${tema}`}>
+              <source type="image/avif" srcSet={`${foto}-600.avif 600w, ${foto}-1200.avif 1200w`} sizes="(max-width: 899px) calc(100vw - 40px), min(50vw, 700px)" />
+              <img src={`${foto}-600.webp`} width={RECORTE.ancho} height={RECORTE.alto} alt={t.recorte} loading="lazy" decoding="async" />
+            </picture>
+          );
+        })}
+      </figure>
     </section>
   );
 }
