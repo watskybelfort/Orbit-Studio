@@ -1574,27 +1574,30 @@ export function ChannelRack() {
 
       <div className="rack-addrow">
         <div className="rack-add">
-          <button
-            className="rack-add-btn"
-            aria-haspopup="menu"
-            aria-expanded={addMenu !== null}
-            onPointerDown={(e) => {
-              // Abre en pointerdown y CORTA la propagación: MenuPortal escucha
-              // el cierre en la ventana, así que sin esto el mismo clic que
-              // abre el menú lo cerraría acto seguido.
-              if (e.button !== 0) return;
-              e.stopPropagation();
-              toggleAddMenu(e.currentTarget);
-            }}
-            onClick={(e) => {
-              // Enter/Espacio (y un click() programático) solo llegan aquí: sin
-              // esto el menú no se abría con teclado. El clic de ratón ya lo
-              // atendió el pointerdown.
-              if (isKeyboardClick(e)) toggleAddMenu(e.currentTarget);
-            }}
-          >
-            {tr('+ Añadir canal', '+ Add channel')}
-          </button>
+          {/* Con el rack vacío ya lo ofrece el hueco, en grande. */}
+          {project.channelOrder.length > 0 && (
+            <button
+              className="rack-add-btn"
+              aria-haspopup="menu"
+              aria-expanded={addMenu !== null}
+              onPointerDown={(e) => {
+                // Abre en pointerdown y CORTA la propagación: MenuPortal escucha
+                // el cierre en la ventana, así que sin esto el mismo clic que
+                // abre el menú lo cerraría acto seguido.
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                toggleAddMenu(e.currentTarget);
+              }}
+              onClick={(e) => {
+                // Enter/Espacio (y un click() programático) solo llegan aquí: sin
+                // esto el menú no se abría con teclado. El clic de ratón ya lo
+                // atendió el pointerdown.
+                if (isKeyboardClick(e)) toggleAddMenu(e.currentTarget);
+              }}
+            >
+              {tr('+ Añadir canal', '+ Add channel')}
+            </button>
+          )}
           <button
             className="rack-add-btn"
             title={tr(
