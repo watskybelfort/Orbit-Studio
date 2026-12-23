@@ -23,6 +23,20 @@ describe('medidor L/R del master', () => {
     expect(s).toEqual({ peakL: 0, peakR: 0, rmsL: 0, rmsR: 0 });
   });
 
+  it('lo que baja de −100 dB es silencio: el residuo de los filtros, tras parar, no cuenta', () => {
+    const residue = [3.8e-17, 3.1e-17];
+    expect(masterSides({ peaks: residue, masterPeaks: residue, masterRms: [2e-17, 9e-6] })).toEqual({ peakL: 0, peakR: 0, rmsL: 0, rmsR: 0 });
+    // Y lo que se oye, tal cual: −94 dB.
+    expect(masterSides({ peaks: [2e-5], masterRms: [0, 0] }).peakL).toBe(2e-5);
+
+    let calls = 0;
+    pushMasterSides(masterSides({ peaks: [0], masterRms: [0, 0] }));
+    const off = useMasterMeter.subscribe(() => calls++);
+    for (let i = 1; i <= 20; i++) pushMasterSides(masterSides({ peaks: [1e-17 * i], masterPeaks: [1e-17 * i, 2e-17 / i], masterRms: [1e-18 * i, 0] }));
+    off();
+    expect(calls).toBe(0);
+  });
+
   it('un cuadro igual al anterior no notifica (parado y en silencio, cero renders)', () => {
     let calls = 0;
     const off = useMasterMeter.subscribe(() => calls++);

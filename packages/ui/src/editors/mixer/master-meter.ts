@@ -5,14 +5,16 @@
  *
  * Vive en un store propio y diminuto, no en `useUiStore`: lo escribe
  * `state/app.ts` en cada cuadro de medidores (~20 Hz) y solo lo lee el
- * medidor del master. Cuatro números sueltos (no un array nuevo por cuadro),
- * así que con el transporte parado y el pico ya caído a 0 el `setState` no
- * cambia nada y nadie re-renderiza.
+ * medidor del master. Cuatro números sueltos (no un array nuevo por cuadro), y lo
+ * que baja de −100 dB es 0: con el transporte parado el `setState` no cambia nada
+ * y nadie se repinta. Sin ese suelo, el residuo de los filtros seguía cambiando
+ * para siempre (REN-08).
  *
  * `masterSides` es puro: se prueba en Node.
  */
 
 import { create } from 'zustand';
+import { audible } from '../../widgets/meter-ballistics';
 
 export interface MasterSides {
   peakL: number;
@@ -22,8 +24,6 @@ export interface MasterSides {
 }
 
 export const useMasterMeter = create<MasterSides>(() => ({ peakL: 0, peakR: 0, rmsL: 0, rmsR: 0 }));
-
-const finite = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /**
  * Los dos lados de un cuadro de medidores. Sin `masterPeaks` (un kernel de
@@ -35,13 +35,13 @@ export function masterSides(frame: {
   masterPeaks?: ArrayLike<number>;
   masterRms: readonly [number, number] | ArrayLike<number>;
 }): MasterSides {
-  const both = finite(frame.peaks[0]);
+  const both = audible(frame.peaks[0]);
   const sides = frame.masterPeaks && frame.masterPeaks.length >= 2 ? frame.masterPeaks : null;
   return {
-    peakL: sides ? finite(sides[0]) : both,
-    peakR: sides ? finite(sides[1]) : both,
-    rmsL: finite(frame.masterRms[0]),
-    rmsR: finite(frame.masterRms[1]),
+    peakL: sides ? audible(sides[0]) : both,
+    peakR: sides ? audible(sides[1]) : both,
+    rmsL: audible(frame.masterRms[0]),
+    rmsR: audible(frame.masterRms[1]),
   };
 }
 

@@ -15,6 +15,7 @@ import { pushCaptureChunk } from './track-capture';
 import { ingestTuneFrame } from '../editors/autotune/tune-feed';
 import { decideSync } from './engine-fast-path';
 import { masterSides, pushMasterSides } from '../editors/mixer/master-meter';
+import { audible } from '../widgets/meter-ballistics';
 
 
 import { pushMasterStreamChunk } from '../collab/master-stream';
@@ -190,13 +191,13 @@ export function beatAt(atMs: number): number {
 
 // Medidores del kernel → estado UI (~20 fps)
 engine.onMeters = (frame) => {
-  const peak = frame.peaks[0] ?? 0;
+  const peak = audible(frame.peaks[0]);
   meterStamp = { beats: frame.positionBeats, at: performance.now(), playing: frame.playing };
   useUiStore.setState({
     playing: frame.playing,
     positionBeats: frame.positionBeats,
     masterPeakL: peak,
-    masterRms: (frame.masterRms[0] + frame.masterRms[1]) / 2,
+    masterRms: audible((frame.masterRms[0] + frame.masterRms[1]) / 2),
     // El clip queda enclavado: solo lo limpia el usuario clicando el LED.
     ...(peak >= 1 ? { clipped: true } : null),
     cpu: frame.cpu,

@@ -9,6 +9,7 @@ import { tr } from '@orbit/core';
 import { acquireLiveLoudness, useLiveLoudness } from '../../state/live-loudness';
 import { useUiStore } from '../../state/ui';
 import { LevelMeter } from '../../widgets/LevelMeter';
+import { audible } from '../../widgets/meter-ballistics';
 import { useMasterMeter } from './master-meter';
 import {
   FADER_TICKS,
@@ -28,9 +29,9 @@ export function StripMeter({ index }: { index: number }) {
 }
 
 function TrackMeter({ index }: { index: number }) {
-  const peak = useUiStore((s) => (s.trackPeaks ? (s.trackPeaks[index] ?? 0) : 0));
+  const peak = useUiStore((s) => audible(s.trackPeaks?.[index]));
   // Línea de RMS de SU pista (el kernel mide todas por frame).
-  const rms = useUiStore((s) => s.trackRms?.[index]);
+  const rms = useUiStore((s) => audible(s.trackRms?.[index]));
   return <LevelMeter peak={peak} rms={rms} height={FADER_H} />;
 }
 
