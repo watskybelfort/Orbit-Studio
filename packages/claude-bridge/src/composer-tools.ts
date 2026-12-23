@@ -45,6 +45,7 @@ import {
   songGenre,
   tempoFitsGenre,
   tempoWasChosen,
+  writesPart,
   type AppliedBeat,
   type BeatPlan,
   type ComposedBeat,
@@ -139,6 +140,12 @@ function parseMood(raw: unknown): ComposerMood | undefined {
   if (raw === undefined) return undefined;
   if (!isComposerMood(raw)) throw new ToolError(`mood "${String(raw)}" desconocido (${COMPOSER_MOODS.join(', ')})`);
   return raw;
+}
+
+/** « En tema completo no escribe: perc, fx.», para que quien lee la lista no las pida. */
+function neverText(genre: ComposerGenre, variant?: string): string {
+  const roles = COMPOSER_ROLES.filter((r) => !writesPart(r, { genre, variant }));
+  return roles.length > 0 ? ` En tema completo no escribe: ${roles.join(', ')}.` : '';
 }
 
 function parseRoles(raw: unknown): ComposerRole[] | undefined {
@@ -247,10 +254,10 @@ export class ComposerTools {
       const p = GENRE_PRESETS[g];
       lines.push(
         `- ${g} — ${p.name}: ${p.description} BPM ${p.bpm.min}–${p.bpm.max} (por defecto ${p.bpm.default}); ` +
-          `escalas ${p.scales.map((s) => s.name).join(' / ')}; swing ${p.swing}.`,
+          `escalas ${p.scales.map((s) => s.name).join(' / ')}; swing ${p.swing}.${neverText(g)}`,
       );
       for (const v of genreVariants(g)) {
-        lines.push(`  · variant="${v.id}" — ${v.name}: ${v.description} BPM ${v.preset.bpm.min}–${v.preset.bpm.max}.`);
+        lines.push(`  · variant="${v.id}" — ${v.name}: ${v.description} BPM ${v.preset.bpm.min}–${v.preset.bpm.max}.${neverText(g, v.id)}`);
       }
     }
     lines.push(`Partes (parts): ${COMPOSER_ROLES.map((r) => `${r} (${ROLE_LABELS[r]})`).join(', ')}.`);
@@ -316,6 +323,19 @@ export class ComposerTools {
     return `El beat va al tempo del tema, ${now} BPM, y ${name} suele ir de ${bpm.min} a ${bpm.max}. Si se prefiere el del género: deshaz y repite con bpm=${bpm.default}.`;
   }
 
+  /** Las partes que se pidieron por su nombre y no salieron, y si con otra semilla saldrían. */
+  private missingNote(plan: BeatPlan, asked: Pick<ComposeOptions, 'roles' | 'shape'>): string | null {
+    const missing = (asked.roles ?? []).filter((r) => !plan.parts.some((p) => p.role === r));
+    if (missing.length === 0) return null;
+    const { genre, variant } = plan;
+    const never = missing.filter((r) => !writesPart(r, { genre, variant, shape: asked.shape }));
+    const unlucky = missing.filter((r) => !never.includes(r));
+    return [
+      ...(never.length > 0 ? [`Sin ${never.join(', ')}: ${presetLabel(genre, variant)} no lo escribe en esta forma con ninguna semilla.`] : []),
+      ...(unlucky.length > 0 ? [`Sin ${unlucky.join(', ')} con esta semilla: con otra sí sale.`] : []),
+    ].join(' ');
+  }
+
   private async composeAndApply(
     a: Record<string, unknown>,
     opts: ComposeOptions,
@@ -327,7 +347,10 @@ export class ComposerTools {
     } catch (err) {
       throw new ToolError((err as Error).message);
     }
-    if (optBoolean(a, 'dryRun')) return `PLAN (sin aplicar): ${this.describe(plan, null)}`;
+    const missing = this.missingNote(plan, opts);
+    if (plan.parts.length === 0) throw new ToolError(missing ?? 'No salió ninguna parte: prueba otra semilla');
+    const withNotes = (...lines: (string | null)[]) => lines.filter((x) => x !== null).join('\n');
+    if (optBoolean(a, 'dryRun')) return withNotes(`PLAN (sin aplicar): ${this.describe(plan, null)}`, missing);
     const startBar = optBoundedNumber(a, 'startBar', 0, 10_000);
     const song = this.song();
     const { commands, applied, samples } = planToCommands(this.store.project, plan, {
@@ -338,7 +361,7 @@ export class ComposerTools {
     this.dispatchBatch(label, commands);
     this.remember(rememberBeat(song, this.store.project, { plan, applied, options: opts }));
     await this.host?.loadSamples?.(samples);
-    return [this.describe(plan, applied), this.tempoNote(plan, song)].filter((x) => x !== null).join('\n');
+    return withNotes(this.describe(plan, applied), missing, this.tempoNote(plan, song));
   }
 
   private describe(plan: BeatPlan, applied: AppliedBeat | null): string {

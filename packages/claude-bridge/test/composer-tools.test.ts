@@ -91,6 +91,22 @@ describe('compose_beat', () => {
     expect(JSON.stringify(store.project)).toBe(before);
   });
 
+  it('dice qué partes no trae un género y no manda a probar otra semilla por ellas (V24-09)', async () => {
+    const { store, executor } = setup();
+    const list = (await executor.execute('list_genres', {})).text;
+    expect(list).toMatch(/^- trap — .* En tema completo no escribe: perc, fx\.$/m);
+    expect(list).toMatch(/^- techno — .*swing [\d.]+\.$/m);
+
+    const trap = { genre: 'trap', seed: 3, dryRun: true };
+    expect((await executor.execute('compose_beat', { ...trap, parts: ['kick', 'perc'] })).text)
+      .toMatch(/\nSin perc: Trap no lo escribe en esta forma con ninguna semilla\.$/);
+    expect((await executor.execute('compose_beat', trap)).text).not.toMatch(/Sin perc/);
+
+    const before = JSON.stringify(store.project);
+    await expect(executor.execute('compose_beat', { genre: 'trap', seed: 3, parts: ['perc'] })).rejects.toThrow(/^Sin perc/);
+    expect(JSON.stringify(store.project)).toBe(before);
+  });
+
   it('acepta un carácter, dice los acordes y explica la melodía', async () => {
     const { executor } = setup();
     const text = (await executor.execute('compose_beat', { genre: 'trap', seed: 4, key: 'C', scale: 'Menor natural', mood: 'emotivo', dryRun: true })).text;
