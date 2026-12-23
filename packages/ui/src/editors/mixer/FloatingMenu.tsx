@@ -20,7 +20,7 @@ export function FloatingMenu({
 }: {
   x: number;
   y: number;
-  anchor: Element | null;
+  anchor: Element;
   onClose: () => void;
   /** Clase del marco: la de los menús de lista por defecto. */
   className?: string;
