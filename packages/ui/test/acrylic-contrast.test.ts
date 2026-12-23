@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readSuave } from './read-source';
-import { contrast, over, styleOf, token, type Rgba } from './painted';
+import { contrast, inkContrast, over, styleOf, token, type Path, type Rgba } from './painted';
 
 const GREY: Rgba = [128, 128, 128, 1];
 const STYLES = ['soft', 'classic'] as const;
@@ -30,6 +30,30 @@ describe.each(STYLES)('Acrílico, acabado %s: el texto se lee sobre el vidrio', 
     const black: Rgba = [0, 0, 0, 1];
     const dim = (theme: 'dark' | 'acrylic') => contrast(token(theme, '--text-dim', { style }), black);
     expect(dim('acrylic')).toBeGreaterThan(dim('dark'));
+  });
+});
+
+/**
+ * Las regiones que dejan ver el escritorio llevan además rellenos suyos (la pastilla de
+ * las pestañas, las etiquetas del Navegador): cada velo de más aclara el fondo, y con una
+ * ventana blanca detrás el gris y el acento se quedaban entre 3,0 y 4,4:1.
+ */
+describe('Acrílico, acabado suave: lo escrito sobre los velos se lee', () => {
+  it.each([
+    ['el nombre del proyecto', ['.titlebar', 'span.titlebar-title']],
+    ['la CPU', ['.toolbar', 'div.cpu-display', 'span']],
+    ['una pestaña', ['.studio-nav', '.studio-nav__tabs', 'button.studio-nav__editor', 'span']],
+    ['su tecla', ['.studio-nav', '.studio-nav__tabs', 'button.studio-nav__editor', 'kbd']],
+    ['«Buscar acciones»', ['.studio-nav', 'button.studio-nav__search', 'span.studio-nav__search-label']],
+    ['la duración de un sonido', ['.sidebar', '.browser-entry', 'span.browser-entry-dur']],
+    ['la fila que suena', ['.sidebar', '.browser-entry.playing:hover', 'span.browser-entry-name']],
+    ['el tempo de un loop', ['.sidebar', '.browser-entry', 'span.browser-badge']],
+    ['cuántas grabaciones trae', ['.sidebar', '.browser-entry', 'span.browser-badge.multi']],
+    ['«Cuadra»', ['.sidebar', '.browser-entry', 'span.browser-badge.fit.cuadra']],
+    ['cuadra a medias', ['.sidebar', '.browser-entry', 'span.browser-badge.fit.cerca']],
+    ['no cuadra', ['.sidebar', '.browser-entry', 'span.browser-badge.fit.lejos']],
+  ] as [string, Path][])('%s', (_, path) => {
+    expect(inkContrast('acrylic', path)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

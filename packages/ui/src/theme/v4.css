@@ -318,6 +318,21 @@
   --mat-blur: blur(34px) saturate(1.8) drop-shadow(0 0 0 var(--glass-tint)) drop-shadow(0 0 0 var(--glass-tint));
 }
 
+/* Las regiones que dejan ver el escritorio. Detrás puede haber una ventana blanca, y ahí
+   la letra gris se quedaba en 4,0:1: la tinta sube un paso. Las ventanas de Orbit son
+   opacas y no lo necesitan. */
+[data-theme='acrylic']:not([data-style='classic']) :is(.titlebar, .toolbar, .studio-nav, .sidebar, .claude-panel) {
+  --text-dim: #d8dbe2;
+  --accent-ink: oklch(from var(--accent) max(l, 0.87) c h);
+  --on-ink: #93e8b0;
+  --warn-ink: #f8d78e;
+  --rec-ink: #ffb9b2;
+  --danger-ink: #ffb9b5;
+  --meter-ink: var(--on-ink);
+  --meter-hot-ink: var(--warn-ink);
+  --meter-clip-ink: var(--rec-ink);
+}
+
 /* «Clásico» con los nombres nuevos: valen lo que ya había. Así una regla compartida
    puede pedir la tinta del acento o el verde de encendido sin cambiarle nada. */
 [data-style='classic'] {
@@ -328,6 +343,8 @@
   --on-ink: var(--meter-ink);
   --rec: var(--danger);
   --rec-ink: var(--danger-ink);
+  --w-text: 400;
+  --w-strong: 700;
 }
 
 /* ── Interruptores ──────────────────────────────────────────────────────────
@@ -343,8 +360,6 @@
   --t-exit: 1ms;
 }
 
-  --w-text: 400;
-  --w-strong: 700;
 :root[data-glass-menus='off'],
 :root:has(.ov ~ .ov ~ .ov ~ .ov ~ .ov ~ .ov ~ .ov) {
   --mat-popup: var(--cell);
