@@ -1,7 +1,7 @@
 /** Una pantalla que lee algo que no pidió se queda vieja sin fallar: en desarrollo, avisa (REN-02). */
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptyProject } from '@orbit/core';
-import { covers, watched } from '../src/state/project-parts';
+import { ProjectStore, createEmptyProject } from '@orbit/core';
+import { covers, partsVersion, watched } from '../src/state/project-parts';
 import { readSource } from './read-source';
 
 describe('leer sin pedir', () => {
@@ -38,4 +38,15 @@ it('las cuatro pantallas de edición no escuchan el proyecto entero', () => {
   for (const file of ['rack/ChannelRack', 'pianoroll/PianoRoll', 'playlist/Playlist', 'automation/AutomationEditor']) {
     expect(readSource(`editors/${file}.tsx`), file).not.toMatch(/useProject\(\)|useProjectVersion\(\)/);
   }
+});
+
+it('pedir una parte menos justo cuando cambia otra se nota: deshacer una automatización quita su curva', () => {
+  const store = new ProjectStore(createEmptyProject());
+  store.dispatch({ type: 'patchMixerTrack', trackIndex: 1, patch: { volume: 0.5 } });
+  const seen = ['clips', 'mixer:1'];
+  const before = { count: store.versionOf(seen), version: partsVersion(store, seen) };
+  store.dispatch({ type: 'addClips', clips: [] });
+  // La misma cuenta, y sin embargo ya es otra cosa.
+  expect(store.versionOf(['clips'])).toBe(before.count);
+  expect(partsVersion(store, ['clips'])).not.toBe(before.version);
 });

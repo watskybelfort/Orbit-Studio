@@ -10,7 +10,7 @@
  */
 
 import { useMemo, useSyncExternalStore } from 'react';
-import type { Project } from '@orbit/core';
+import type { Project, ProjectStore } from '@orbit/core';
 import { store } from './app';
 
 /** Con cuáles de esas partes se puede leer cada campo. Los que no salen, con cualquiera: crear y borrar avisa a todos. */
@@ -54,11 +54,19 @@ export function watched(project: Project, parts: readonly string[], who: string,
 
 const DEV = (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true;
 
+/**
+ * Qué se está viendo: las partes y cuántas veces se tocaron. Con la cuenta sola, pedir una
+ * parte menos a la vez que cambia otra podía dar el mismo número, y React dejaba lo de antes:
+ * deshacer una automatización dejaba su curva en el editor.
+ */
+export const partsVersion = (from: Pick<ProjectStore, 'versionOf'>, parts: readonly string[]): string =>
+  `${from.versionOf(parts)} ${parts.join(' ')}`;
+
 /** `who`: el nombre de la pantalla, para el aviso. `parts` puede cambiar de un pintado a otro. */
 export function useProjectParts(who: string, parts: readonly string[]): Project {
-  const version = useSyncExternalStore(store.subscribe, () => store.versionOf(parts));
   // En texto: la lista se escribe en el sitio y es otra en cada pintado.
   const list = parts.join(' ');
+  const version = useSyncExternalStore(store.subscribe, () => partsVersion(store, parts));
   return useMemo(() => {
     void version;
     return DEV ? watched(store.project, list.split(' '), who, console.warn) : { ...store.project };
