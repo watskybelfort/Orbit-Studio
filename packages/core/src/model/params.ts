@@ -322,6 +322,19 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('attack', 'Attack', 0.0002, 0.01, 0.001, { unit: 's', curve: 'exp', more: true }),
     p('release', 'Release', 0.01, 0.2, 0.04, { unit: 's', curve: 'exp', more: true }),
   ],
+  // El volumen baja y vuelve a cada golpe (dsp/pump.ts). «Cantidad» se lee en lo que baja: 0,6 son −8 dB.
+  pump: [
+    p('amount', 'Cantidad', 0, 1, 0.6, { cuts: true }),
+    p('length', 'Length', 0, 5, 3, { options: ['1/16', '1/8', '1/8.', '1/4', '1/2', '1 bar'] }),
+    p('trigger', 'Trigger', 0, 2, 0, { options: ['Tempo', 'Notes', 'Audio'] }),
+    p('highs', 'Agudos', 0, 1, 1),
+    p('hold', 'Hold', 0, 0.5, 0.05, { more: true }),
+    p('curve', 'Curve', -1, 1, 0, { more: true }),
+    p('lead', 'Lead', 0, 0.02, 0.003, { unit: 's', more: true }),
+    p('smooth', 'Smoothing', 0.0005, 0.08, 0.002, { unit: 's', curve: 'exp', more: true }),
+    p('threshold', 'Thresh', -60, 0, -24, { unit: 'dB', more: true }),
+    p('split', 'Split', 60, 400, 150, { unit: 'Hz', curve: 'exp', more: true }),
+  ],
   reverb: [
     p('size', 'Size', 0, 1, 0.6),
     p('damp', 'Damp', 0, 1, 0.4),
@@ -446,6 +459,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   limiter: 'Orbit Limiter',
   clipper: 'Orbit Clip',
   deesser: 'Orbit De-esser',
+  pump: 'Orbit Bombeo',
   reverb: 'Orbit Reverb',
   convolver: 'Orbit Convolver',
   vinyl: 'Orbit Vinyl',

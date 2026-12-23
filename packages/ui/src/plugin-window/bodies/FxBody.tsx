@@ -20,7 +20,7 @@ import { FilterBody } from './FilterBody';
 import { Option } from './Option';
 import { PluginOwnView } from './PluginOwnView';
 import { ReverbBody } from './ReverbBody';
-import { Sidechain } from './Sidechain';
+import { NoteSource, Sidechain } from './Sidechain';
 
 /** Los que tienen gráfica. El EQ va aparte: sus perillas del pie son las de la banda elegida. */
 const GRAPHS: Partial<Record<EffectKind, ComponentType<GraphProps>>> = {
@@ -76,16 +76,20 @@ export function FxBody({ view, kind, specs, hero, param, controls, params, bands
   }
   if (band) return <EqBody controls={controls} params={params} bands={bands} band={band} onBand={onBand} live={plays ? slot.id : null} />;
   const Graph = GRAPHS[slot.kind];
-  const listens = plays && hearsSidechain(slot.kind);
+  // Un Bombeo escucha según su «Disparo»: con el tempo, a nadie.
+  const trigger = slot.kind === 'pump' ? Math.round(params['trigger'] ?? 0) : null;
+  const listens = plays && hearsSidechain(slot.kind) && (trigger === null || trigger === 2);
+  const notes = plays && trigger === 1;
   return (
     <>
       {Graph && <Graph id={slot.id} controls={controls} params={params} live={plays} />}
       {slot.kind === 'analyzer' && plays && <TrackSpectrum trackIndex={track} />}
       {kind.plugin && plays && <PluginOwnView at={at} plugin={kind.plugin} />}
       {hero && <div className="fxw-hero">{param(hero, 88)}</div>}
-      {(options.length > 0 || listens) && (
+      {(options.length > 0 || listens || notes) && (
         <div className="fxw-options">
           {options.map((spec) => <Option key={spec.key} spec={spec} controls={controls} />)}
+          {notes && <NoteSource at={at} source={slot.midiSource} />}
           {listens && <Sidechain at={at} source={slot.sidechainSource} />}
         </div>
       )}

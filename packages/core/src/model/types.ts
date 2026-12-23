@@ -404,6 +404,7 @@ export type EffectKind =
   | 'limiter'
   | 'clipper'
   | 'deesser'
+  | 'pump'
   | 'reverb'
   | 'convolver'
   | 'vinyl'

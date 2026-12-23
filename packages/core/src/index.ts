@@ -49,6 +49,7 @@ export * from './command-version';
 export * from './touched';
 export * from './effect-chain';
 export * from './chain-commands';
+export * from './duck';
 export * from './effect-preset-apply';
 export * from './store';
 export * from './history-tree';

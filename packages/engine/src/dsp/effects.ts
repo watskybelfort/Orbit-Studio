@@ -10,6 +10,7 @@ import { choice } from './choice';
 import { LimiterModes } from './smooth-limiter';
 import { ClipUnit } from './clip';
 import { DeEsserUnit } from './deesser';
+import { PumpUnit } from './pump';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
 import { Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
@@ -31,6 +32,8 @@ export interface EffectUnit {
    * con el retraso con el que llega el audio al hueco.
    */
   hit?(at: number): void;
+  /** Mezcla ella, de 0 a 1: el hueco no lo hace. Para quien gira la fase del seco. Antes de cada `process`. */
+  blend?(mix: number): void;
   process(
     l: Float32Array,
     r: Float32Array,
@@ -1427,6 +1430,7 @@ export function createEffect(kind: EffectKind, sr: number): EffectUnit {
     case 'compressor': return new CompressorUnit(sr);
     case 'limiter': return new LimiterModes(sr, new LimiterUnit(sr));
     case 'deesser': return new DeEsserUnit(sr);
+    case 'pump': return new PumpUnit(sr);
     case 'clipper': return new ClipUnit(sr);
     case 'reverb': return new ReverbUnit(sr);
     case 'convolver': return new ConvolverUnit(sr);

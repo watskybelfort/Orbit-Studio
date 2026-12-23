@@ -4,6 +4,7 @@
  * Corre en Node (export CLI/tests) y en el navegador (Web Worker o directo).
  */
 
+import { hearsNotes } from '@orbit/core';
 import { KernelCore, MAX_BLOCK } from '../kernel-core';
 import type {
   CompiledChannel,
@@ -440,6 +441,7 @@ function silencesVolume(target: CompiledParamTarget, silenced: ReadonlySet<numbe
  * Un Autotune en modo MIDI afina hacia las notas VIVAS de su canal fuente, y
  * un canal mudo no lanza notas (`triggerRange`). Si la poda dejó muda la
  * fuente de un Autotune que sí suena en el stem, el stem saldría sin afinar.
+ * A un Bombeo que dispara ese canal le pasa igual: el stem saldría sin agacharse.
  * Se le devuelve el `audible` original:
  *  - si su pista no suena en el stem, la pista muda ya lo calla;
  *  - si su pista SÍ suena (`audibleTracks`, solo en el stem por canal: dos
@@ -457,7 +459,7 @@ function keepMidiSources(
   const sources = new Set<number>();
   const add = (slots: readonly (CompiledEffect | null)[] | undefined) => {
     for (const s of slots ?? []) {
-      if (s?.kind === 'autotune' && s.midiSource !== undefined) sources.add(s.midiSource);
+      if (s && hearsNotes(s.kind) && s.midiSource !== undefined) sources.add(s.midiSource);
     }
   };
   mixer.forEach((t, i) => {

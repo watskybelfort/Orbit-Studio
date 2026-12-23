@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "orbitVersion": "4.0.0",
-  "recordedAt": "2026-12-23T18:52:38.556Z",
+  "recordedAt": "2026-12-23T19:47:51.033Z",
   "recordedOn": {
     "platform": "win32",
     "arch": "x64",
     "node": "24.22.1",
     "v8": "13.6.233.17-node.58"
   },
-  "accepted": "v4: cuatro renders nuevos (808 de sample entero, a una voz y con slide; Orbit Sub en Mono; ecualizador de siete bandas; detector del compresor). Los de antes no se mueven.",
+  "accepted": "dos renders nuevos: Orbit Bombeo y Orbit Tiempo. Los de antes no se mueven.",
   "fixtures": {
     "inst-sub808-glide": {
       "covers": "Sub808Voice: glide, pitch env, SVF de tone, saturación",
@@ -2383,6 +2383,95 @@
           "highMid": -26.466929662188967,
           "high": -38.82414743524578,
           "corr": 0.999999999994303
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        }
+      ]
+    },
+    "fx-pump": {
+      "covers": "Orbit Bombeo: la curva con el tempo, y los agudos aparte",
+      "hash": "04136b22eeec761f34b17aef7e27ceb53cc792c31e0d3bb548b8b6095e034241",
+      "samples": 141696,
+      "sampleRate": 44100,
+      "total": {
+        "lufs": -15.897768854383516,
+        "peakDb": 0.9099803985132575,
+        "low": -2.5928211292413366,
+        "lowMid": -5.03274576413795,
+        "highMid": -16.853451676136054,
+        "high": -9.392907667351125,
+        "corr": 0.9999999999999993
+      },
+      "windows": [
+        {
+          "lufs": -14.088939463501664,
+          "peakDb": 0.9099803985132575,
+          "low": -2.1488286541275285,
+          "lowMid": -4.20917227506866,
+          "highMid": -20.07354819847849,
+          "high": -48.42518082469791,
+          "corr": 0.9999999999999984
+        },
+        {
+          "lufs": -16.93938246028577,
+          "peakDb": -3.455136592809986,
+          "low": -6.072195899107367,
+          "lowMid": -5.166522373803622,
+          "highMid": -10.034057640161741,
+          "high": -4.56698078110221,
+          "corr": 0.9999999999999927
+        },
+        {
+          "lufs": -14.72193242731471,
+          "peakDb": -3.2674597473039846,
+          "low": -2.0415462105444346,
+          "lowMid": -4.823652351346535,
+          "highMid": -20.331566048713693,
+          "high": -14.9578406754729,
+          "corr": 0.9999999999999978
+        },
+        {
+          "lufs": -14.996504206523875,
+          "peakDb": -2.9104545209771207,
+          "low": -3.8920051746994586,
+          "lowMid": -10.160246348614868,
+          "highMid": -16.05579726693348,
+          "high": -3.273539793752651,
+          "corr": 0.9999999999999952
+        },
+        {
+          "lufs": -57.805158602782626,
+          "peakDb": -42.47200644233472,
+          "low": -1.0133069346435775,
+          "lowMid": -6.897097728359097,
+          "highMid": -24.764697077220966,
+          "high": -34.70445261463503,
+          "corr": 0.9999999999639388
         },
         {
           "lufs": -120.691,

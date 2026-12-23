@@ -161,6 +161,21 @@ export const EFFECT_PRESETS: readonly EffectPreset[] = [
   preset('deesser-hats', 'deesser', tr('Hats que raspan', 'Harsh hats'),
     tr('En el bus de batería: baja un poco el hat cuando suena solo.', 'On the drum bus: turns the hat down a little when it plays alone.'),
     { freq: 9000, threshold: -6, cut: 5, attack: 0.0003, release: 0.06 }),
+  preset('bombeo-808-bajo-el-bombo', 'pump', tr('808 bajo el bombo', '808 under the kick'),
+    tr('El 808 baja 6 dB en cada bombo y vuelve enseguida. Elige el canal del bombo.', 'The 808 drops 6 dB on every kick and comes right back. Choose the kick channel.'),
+    { trigger: 1, amount: 0.6, length: 1, hold: 0.12, curve: -0.3 }),
+  preset('bombeo-dembow', 'pump', tr('Dembow respira', 'Breathing dembow'),
+    tr('Los acordes se apartan a cada bombo y vuelven sin prisa.', 'Chords step aside on every kick and take their time to return.'),
+    { trigger: 1, amount: 0.5, length: 3, curve: 0.2 }),
+  preset('bombeo-sample', 'pump', tr('Sample que late', 'Pulsing sample'),
+    tr('Un latido suave con el bombo. Para samples de boom bap.', 'A soft pulse with the kick. For boom bap samples.'),
+    { trigger: 1, amount: 0.35, length: 3, curve: 0.3, smooth: 0.004 }),
+  preset('bombeo-cuatro', 'pump', tr('Cuatro por cuatro', 'Four on the floor'),
+    tr('Baja en cada tiempo con el reloj del tema: no hace falta bombo.', 'Drops on every beat with the song clock: no kick needed.'),
+    { trigger: 0, amount: 0.85, length: 3, curve: -0.15 }),
+  preset('bombeo-graves', 'pump', tr('Solo el grave', 'Lows only'),
+    tr('Hace sitio al bombo por abajo y deja los agudos quietos.', 'Makes room for the kick down low and leaves the highs alone.'),
+    { trigger: 0, amount: 1, length: 3, hold: 0.12, curve: -0.1, highs: 0, split: 140 }),
 ];
 
 /** Los de un efecto, en su orden. */

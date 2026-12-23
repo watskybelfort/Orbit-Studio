@@ -156,7 +156,7 @@ const chainSchema = {
 const midiSourceSchema = {
   type: ['string', 'null'],
   description:
-    'Solo autotune: canal (id o nombre exacto) cuyas notas manda su modo MIDI (con el parámetro midi=1); ' +
+    'Canal (id o nombre exacto) cuyas notas oye: en autotune, su modo MIDI (con midi=1); en pump, lo que lo dispara (con trigger=1); ' +
     'null lo quita.',
 } as const;
 
@@ -497,7 +497,7 @@ export const TOOLS: ToolDef[] = [
         sidechainSource: {
           type: 'integer',
           minimum: 0,
-          description: 'Pista de mixer que alimenta el detector (compresor sidechain).',
+          description: 'Pista de mixer que alimenta el detector (compressor, o pump con trigger=2).',
         },
       },
       required: ['trackIndex', 'slotIndex', 'kind'],
@@ -507,7 +507,7 @@ export const TOOLS: ToolDef[] = [
     name: 'set_effect',
     description:
       'Ajusta un efecto ya insertado (de inserts o, con chain="input", de la entrada): parámetros (merge), ' +
-      'enabled, mix y, en el autotune, midiSource. Un solo paso de undo. ' +
+      'enabled, mix y, en autotune y pump, midiSource. Un solo paso de undo. ' +
       `Parámetros por kind — ${effectParamsHelp}.`,
     inputSchema: {
       type: 'object',

@@ -25,6 +25,7 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   clipper: { size: M },
   reverb: { size: M },
   deesser: { size: M },
+  pump: { size: { w: 600, h: 450 }, hero: 'amount' },
   convolver: { size: S, hero: 'decay' },
   vinyl: { size: S, hero: 'crackle' },
   delay: { size: M },
@@ -39,7 +40,7 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
 };
 
 /** Los que bajan el nivel, y los que no tienen nada que medir. */
-export const REDUCES: ReadonlySet<string> = new Set(['compressor', 'limiter', 'clipper', 'deesser', 'gate']);
+export const REDUCES: ReadonlySet<string> = new Set(['compressor', 'limiter', 'clipper', 'deesser', 'pump', 'gate']);
 export const UNMETERED: ReadonlySet<string> = new Set(['autotune', 'analyzer']);
 
 export function fxLook(kind: string, specs: readonly ParamSpec[]): FxLook {

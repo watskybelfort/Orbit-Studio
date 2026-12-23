@@ -111,13 +111,15 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
     specs: kind.specs,
     spec: (key) => ranged(ranges.current, kind.specs.find((s) => s.key === key), now.params[key]),
     get: (key) => now.params[key] ?? 0,
-    set: (values, what) => {
+    set: (values, what, gesture) => {
       const commands = Object.entries(values)
         .filter(([key, value]) => now.params[key] !== value)
         .map(([key, value]) => paramCommand(at, key, value));
       const label = `${kind.name}: ${what}`;
       if (commands.length === 0) return;
-      send(commands.length === 1 ? commands[0]! : { type: 'batch', label, commands }, label, slotMergeKey(at, Object.keys(values).join('+')));
+      const command: Command = commands.length === 1 ? commands[0]! : { type: 'batch', label, commands };
+      if (gesture) store.dispatch(command, { label, mergeKey: `${slot.id}:${gesture}`, ...ONE_STEP });
+      else send(command, label, slotMergeKey(at, Object.keys(values).join('+')));
     },
     // Un plugin declara sus rangos fuera del registro: sin spec, la automatización y el LFO no sabrían entre qué
     // valores moverse. Y la entrada no se reproduce, se graba.

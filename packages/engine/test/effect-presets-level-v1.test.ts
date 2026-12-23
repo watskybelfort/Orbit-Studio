@@ -103,6 +103,11 @@ const FOR: Record<string, readonly Sound[]> = {
   'deesser-rap-grave': ['voz'],
   'deesser-voz-aguda': ['voz'],
   'deesser-hats': ['trap', 'bateria'],
+  'bombeo-808-bajo-el-bombo': ['808'],
+  'bombeo-dembow': ['teclas', 'melodia'],
+  'bombeo-sample': ['teclas', 'melodia'],
+  'bombeo-cuatro': ['teclas', 'melodia'],
+  'bombeo-graves': ['808'],
   'eq-voz-clara': ['voz'],
   'eq-telefono': ['voz'],
   'eq-808-sin-barro': ['808'],
@@ -133,16 +138,21 @@ const FOR: Record<string, readonly Sound[]> = {
 function through({ kind, params, mix = 1 }: EffectPreset, input: Float32Array): [Float32Array, Float32Array] {
   const unit = createEffect(kind, SR);
   unit.setTempo?.(90);
+  // Los que van con el tema: el reloj a 90 y un golpe por tiempo.
+  const clock = new Float64Array([0, 90 / 60 / SR, 1, 0, 0, 4]);
+  unit.bindTransport?.(clock);
   unit.setParams(completeEffectParams(kind, params));
   const out: [Float32Array, Float32Array] = [input.slice(), input.slice()];
   for (let at = 0; at < input.length; at += BLOCK) {
     const end = Math.min(input.length, at + BLOCK);
+    clock[0] = at * clock[1]!;
+    if (Math.floor(clock[0]) !== Math.floor((at - BLOCK) * clock[1]!)) unit.hit?.(0);
     unit.process(out[0].subarray(at, end), out[1].subarray(at, end), end - at, null, null);
   }
   return out.map((side) => side.map((wet, i) => wet * mix + input[i]! * (1 - mix))) as [Float32Array, Float32Array];
 }
 
-const KINDS: readonly EffectKind[] = ['compressor', 'limiter', 'clipper', 'deesser', 'eq', 'reverb', 'delay', 'distortion', 'autofilter'];
+const KINDS: readonly EffectKind[] = ['compressor', 'limiter', 'clipper', 'deesser', 'pump', 'eq', 'reverb', 'delay', 'distortion', 'autofilter'];
 const CASES = KINDS.flatMap((kind) => effectPresets(kind).map((preset) => [preset.id, preset] as const));
 
 describe('cuánto sube cada preajuste', () => {

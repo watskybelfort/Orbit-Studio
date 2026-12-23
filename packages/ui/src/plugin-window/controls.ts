@@ -6,8 +6,8 @@ export interface SlotControls {
   specs: readonly ParamSpec[];
   spec(key: string): ParamSpec | undefined;
   get(key: string): number;
-  /** Mueve uno o varios a la vez. `what` los nombra en Deshacer; los de un mismo gesto son un paso. */
-  set(values: Readonly<Record<string, number>>, what: string): void;
+  /** Mueve uno o varios a la vez. `what` los nombra en Deshacer; los de un mismo `gesture`, dure lo que dure, son un paso. */
+  set(values: Readonly<Record<string, number>>, what: string, gesture?: string): void;
   /** Su destino de automatización, si lo tiene. */
   ref(key: string): ParamRef | undefined;
 }

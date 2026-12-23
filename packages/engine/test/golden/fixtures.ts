@@ -731,6 +731,12 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     [fx('limiter', { gain: 9, ceiling: -1, release: 0.05, truePeak: 1, mode: 1 })],
   ),
 
+  effectRig(
+    'fx-pump',
+    'Orbit Bombeo: la curva con el tempo, y los agudos aparte',
+    [fx('pump', { amount: 0.8, length: 3, trigger: 0, hold: 0.1, curve: 0.2, highs: 0.4, split: 150 })],
+  ),
+
   // La cadena de master de verdad: compresor + EQ + estéreo + limiter. Es la
   // que decide el sonido de CUALQUIER export, así que si algo se mueve aquí se
   // mueve en todo lo que salga del programa.

@@ -47,6 +47,7 @@ import {
   effectSpecs,
 
   findParamSpec,
+  hearsNotes,
   hearsSidechain,
   gainToDb,
   midiToNote,
@@ -616,10 +617,10 @@ export class ToolExecutor {
     return slot;
   }
 
-  /** Canal del modo MIDI del Autotune (`midiSource`): id o nombre exacto. */
+  /** Canal cuyas notas oye (`midiSource`): el modo MIDI del Autotune, o lo que dispara un Bombeo: id o nombre exacto. */
   private midiSourceArg(a: Record<string, unknown>, kind: EffectKind): string | null | undefined {
     if (!Object.hasOwn(a, 'midiSource') || a['midiSource'] === undefined) return undefined;
-    if (kind !== 'autotune') throw new ToolError('midiSource solo vale para el autotune (su modo MIDI)');
+    if (!hearsNotes(kind)) throw new ToolError('midiSource solo vale para autotune (su modo MIDI) y pump (con trigger=1)');
     if (a['midiSource'] === null) return null;
     return this.findChannel(reqString(a, 'midiSource')).id;
   }

@@ -1,4 +1,5 @@
-import { UNSET, tr } from '@orbit/core';
+import { UNSET, isKickName, tr, type Id } from '@orbit/core';
+import { midiSourceCommand } from '../../editors/autotune/autotune-actions';
 import type { SlotAddress } from '../../editors/fx-chain/chain-address';
 import { PopupButton } from '../../kit';
 import { store } from '../../state/app';
@@ -37,6 +38,31 @@ export function Sidechain({ at, source }: { at: SlotAddress; source: number | un
         value={source ?? NONE}
         options={[{ value: NONE, label: tr('Ninguno', 'None') }, ...options]}
         onChange={choose}
+      />
+    </div>
+  );
+}
+
+/** De qué canal son las notas que disparan un Bombeo, con el bombo arriba. */
+export function NoteSource({ at, source }: { at: SlotAddress; source: Id | undefined }) {
+  const project = useProject();
+  if (at.chain === 'input') return null;
+  const label = tr('Canal', 'Channel');
+  const options = project.channelOrder
+    .flatMap((id) => project.channels[id] ?? [])
+    .filter((c) => at.chain !== 'channel' || c.id !== at.channelId)
+    .map(({ id, name }) => ({ value: id, label: name, kick: isKickName(name) }))
+    .sort((a, b) => Number(b.kick) - Number(a.kick));
+  return (
+    <div className="fxw-option">
+      <span className="fxw-option-name">{label}</span>
+      <PopupButton
+        label={label}
+        search={tr('Buscar canal', 'Search channels')}
+        title={tr('Baja con cada nota de este canal, suene fuerte o flojo', 'Drops on every note of this channel, loud or soft')}
+        value={source !== undefined && project.channels[source] ? source : ''}
+        options={[{ value: '', label: tr('Elige un canal', 'Choose a channel') }, ...options]}
+        onChange={(id) => store.dispatch(midiSourceCommand(at, id === '' ? null : id), { label: tr('Bombeo: canal que dispara', 'Bombeo: trigger channel') })}
       />
     </div>
   );

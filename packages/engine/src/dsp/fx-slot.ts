@@ -241,7 +241,8 @@ export class FxSlot {
     if (meter !== null) meter.before(bl, br, n);
     const unit = this.unit;
     if (this.dueCount > 0) this.tellHits(n);
-    const mix = this.slot.mix;
+    unit.blend?.(this.slot.mix);
+    const mix = unit.blend === undefined ? this.slot.mix : 1;
     const rampMix = !Number.isNaN(this.prevMix[0]!) && this.prevMix[0]! !== mix;
     PREV[0] = this.prevMix[0]!;
     this.prevMix[0] = mix;
