@@ -568,6 +568,8 @@ export class KernelCore {
   /** Muestras rendidas desde que arrancó: la hora de nacimiento de cada voz. */
   private framesDone = 0;
   private voiceOrder = 0;
+  /** Notas que lleva cada canal, por id: cambiar el orden del Rack no las mueve. */
+  private readonly channelNotes = new Map<string, number>();
   /**
    * Semitonos de rueda de tono que tiene puestos cada canal AHORA MISMO.
    *
@@ -2403,6 +2405,9 @@ export class KernelCore {
 
     if (this.voices.length >= MAX_VOICES) this.stealVoice(pendingOffset);
     const order = this.voiceOrder++;
+    const nth = this.channelNotes.get(ch.id) ?? 0;
+    this.channelNotes.set(ch.id, nth + 1);
+    this.voiceCtx.nth = nth;
     const voice =
       this.makeInstrumentVoice(ch, channelIndex, key, order, velocity) ??
       createVoice(

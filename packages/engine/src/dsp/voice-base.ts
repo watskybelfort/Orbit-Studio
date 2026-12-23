@@ -25,6 +25,11 @@ export interface VoiceContext {
    */
   scratchL?: Float32Array;
   scratchR?: Float32Array;
+  /**
+   * Cuántas notas llevaba ya su canal. De aquí salen las fases «al azar» de Prisma: contadas en todo el proyecto, un
+   * canal sonaba distinto según lo que tocaran los demás, y su stem no era lo que había en la mezcla.
+   */
+  nth?: number;
 }
 
 /** Lo que una voz puede volver a leer de su canal con la nota sonando. */

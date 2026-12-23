@@ -1592,7 +1592,7 @@ export class PrismaVoice extends DspVoice {
       const units: LiveUnit[] = [];
       for (let u = 0; u < nUnits; u++) {
         const spread = nUnits === 1 ? 0 : (u / (nUnits - 1)) * 2 - 1;
-        const seed = (order * 9176 + li * 613 + u * 71 + key) | 0;
+        const seed = ((ctx.nth ?? order) * 9176 + li * 613 + u * 71 + key) | 0;
         const phase = d.phase < 0 ? hashUnit(seed) : (d.phase + u * 0.37) % 1;
         // uniDetune 1 = ±50 cents.
         const unit = new LiveUnit(createOsc(d, seed, phase, sr), spread, semiRatio((spread * uniDetune * 50) / 100), 0, 0);
