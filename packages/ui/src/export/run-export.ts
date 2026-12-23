@@ -53,7 +53,7 @@ import {
 } from '@orbit/engine';
 import { deliveryQuantize, encodeFormat, type EncodeRequest, type Mp3Encoder } from './encode-formats';
 import { clipWarning, countClipped, resolveExportGain } from './headroom';
-import { planStemTargets, type StemTarget } from './stem-targets';
+import { planStemTargets, type StemPlan, type StemTarget } from './stem-targets';
 import { stemFileSuffixes } from './stem-names';
 import { insertIdentity } from '../editors/mixer/insert-identity';
 import { collectPluginSources, collectSamples } from './render-inputs';
@@ -268,6 +268,19 @@ export function usedMixerTracks(
     .map((idx) => ({ idx, name: project.mixer[idx]?.name ?? `Pista ${idx}` }));
 }
 
+/**
+ * Los stems que salen, con el nombre que se ve en el Mixer (N-07): un insert de fábrica
+ * que recibe el kick se llama «Kick Trap 01», no «Canal 1». Lo usan el export y la lista
+ * de la ventana, que así dice lo que se va a escribir.
+ */
+export function exportStemPlan(project: Project, compiled: CompiledProject): StemPlan {
+  return planStemTargets(
+    compiled,
+    usedMixerTracks(project, compiled).map((t) => ({ idx: t.idx, name: insertIdentity(project, t.idx).name })),
+    (id) => project.channels[id]?.name ?? id,
+  );
+}
+
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -434,13 +447,7 @@ async function renderAndWrite(
   // C-03: por canal del rack lo que va al Master, por pista lo demás
   // (`stem-targets.ts`); antes, con todo al Master, el único «stem» era la mezcla.
   const stemPlan = opts.stems
-    ? planStemTargets(
-        compiled,
-        // El nombre que se ve en la tira (N-07): un insert de fábrica que
-        // recibe el kick se llama «Kick Trap 01», no «Canal 1».
-        usedMixerTracks(proj, compiled).map((t) => ({ idx: t.idx, name: insertIdentity(proj, t.idx).name })),
-        (id) => proj.channels[id]?.name ?? id,
-      )
+    ? exportStemPlan(proj, compiled)
     : { targets: [] as StemTarget[], warnings: [] as string[] };
   const stemTracks = stemPlan.targets;
   const totalStems = stemTracks.length;

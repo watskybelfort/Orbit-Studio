@@ -139,6 +139,11 @@ describe('ExportPanel usa el módulo, no una copia', () => {
   });
 
 
+  it('la lista de stems sale del mismo plan que los archivos', () => {
+    expect(readSource('export/ExportPanel.tsx')).toContain('exportStemPlan(project, compiled).targets');
+    expect(readSource('export/run-export.ts')).toContain('exportStemPlan(proj, compiled)');
+  });
+
   it('importa los preajustes, el arranque y el aviso, y el botón va en la barra fija', () => {
     const src = readSource('export/ExportPanel.tsx');
     expect(src).toContain("from './export-presets'");

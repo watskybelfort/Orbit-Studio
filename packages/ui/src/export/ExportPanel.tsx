@@ -27,7 +27,6 @@ import { compileProject, type WavDepth } from '@orbit/engine';
 import { Button, Choices, Form, ListGroup, ListRow, More, PopupButton, Progress, Segmented, SwitchRow } from '../kit';
 import { useUiStyle } from '../kit/use-ui-style';
 import { IconHeadphones, IconMixer, IconWave } from '../icons';
-import { planStemTargets } from './stem-targets';
 import { useRecorderStore } from '../state/recorder';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
 import {
@@ -55,7 +54,7 @@ import {
   suggestedExportName,
   TARGET_LUFS,
   useLastExportStore,
-  usedMixerTracks,
+  exportStemPlan,
   type ExportCancelledSummary,
   type ExportOptions,
   type ExportSummary,
@@ -190,7 +189,7 @@ export function ExportPanel() {
         ? ({ mode: 'pattern', patternId: selectedPattern } as const)
         : ({ mode: 'song' } as const);
     const compiled = compileProject(project, play);
-    return planStemTargets(compiled, usedMixerTracks(project, compiled), (id) => project.channels[id]?.name ?? id).targets;
+    return exportStemPlan(project, compiled).targets;
   }, [project, opts.source, selectedPattern]);
   const beatsPerBar = beatsInBar(project.timeSig);
 
@@ -480,7 +479,7 @@ export function ExportPanel() {
           classic={{ note: 'exp-note' }}
           note={
             opts.stems && stemTracks.length > 0
-              ? `Stems, ${trCount(stemTracks.length, 'archivo', 'archivos', 'file', 'files')}: ${stemTracks.map((t) => t.name).join(', ')}`
+              ? `Stems, ${trCount(stemTracks.length, 'archivo', 'archivos', 'file', 'files')}: ${stemTracks.map((t) => t.name).join(', ')}. ${tr('Salen sin la dinámica del Master (compresor, limitador…): sumados, dan la mezcla antes de ella.', 'They come out without the Master’s dynamics (compressor, limiter…): together they add up to the mix before it.')}`
               : undefined
           }
         >

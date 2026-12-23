@@ -521,6 +521,19 @@ describe('utilidades puras de nombre y ruta', () => {
     ).toBe(`${project.patterns[patternId]!.name}.wav`);
   });
 
+
+  it('exportStemPlan: cada stem, con el nombre que enseña el Mixer', async () => {
+    const core = await import('@orbit/core');
+    const { compileProject } = await import('@orbit/engine');
+    const { exportStemPlan } = await import('../src/export/run-export');
+    const project = core.createEmptyProject();
+    const kick = core.createChannel('synth', 0, 'Kick Trap 01');
+    kick.mixerTrack = 1;
+    project.channels[kick.id] = kick;
+    project.channelOrder = [kick.id];
+    const names = exportStemPlan(project, compileProject(project, { mode: 'song' })).targets.map((t) => t.name);
+    expect(names).toEqual(['Kick Trap 01']);
+  });
   it('usedMixerTracks: solo las pistas con al menos un canal enrutado, en orden', async () => {
     const core = await import('@orbit/core');
     const { usedMixerTracks } = await import('../src/export/run-export');
