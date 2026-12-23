@@ -142,7 +142,9 @@ namespace OrbitSetup {
       });
     }
 
-    /// Lo último, cuando ya está el desinstalador nuevo. A partir de aquí no se vuelve.
+    /// Lo último, cuando ya está el desinstalador nuevo. A partir de aquí no se vuelve. Si no puede, no
+    /// deshace nada: lo pide NSIS con «--devolver». Así, que ya no haya `.orbit-antes` solo quiere decir
+    /// que la nueva quedó por buena, también si este proceso murió justo después.
     public static int Confirmar(string carpeta) {
       return Intenta("confirmar", carpeta, delegate(string c) {
         var antes = Path.Combine(c, Antes); if (!EsCarpeta(antes)) return NoPudo;
@@ -151,7 +153,7 @@ namespace OrbitSetup {
           if (no != null) throw new IOException("no quedó entera: " + no);
           if (File.Exists(Path.Combine(antes, Ajenos))) foreach (var x in Apartados(antes)) { var de = Path.Combine(antes, "ajeno", x[0]); if (Hay(de)) Mover(de, Path.Combine(c, x[1])); }
           Tirar(c); return Bien;
-        } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta("se vuelve a la de antes: " + Que(e)); Devolver(c); return NoPudo; }
+        } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta("no se da por buena: " + Que(e)); return NoPudo; }
       });
     }
     static void Tirar(string c) {

@@ -136,6 +136,10 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
   it('si el motor falla o muere a mitad se deshace, y «sigue igual» solo se dice cuando volvió', () => {
     expect(/!macro ORBIT_DEVOLVER\n([\s\S]*?)!macroend/.exec(guion)?.[1]).toContain(`ORBIT_MOTOR '--devolver "$INSTDIR"'`);
     const pieza = poner.slice(poner.indexOf('--confirmar'));
+    // Sin `.orbit-antes` se da por puesta la nueva: por eso «--confirmar» no puede devolver la de antes él solo.
+    const confirmar = /public static int Confirmar\(([\s\S]*?)\n {4}\}/.exec(leer('apps/desktop/instalador/ventana/Motor.cs'))?.[1] ?? '';
+    expect(confirmar).toContain('Tirar(c)');
+    expect(confirmar).not.toMatch(/Devolver\(|Vuelve\(/);
     const orden = ['.orbit-antes', 'StrCpy $orbitPuesta ""', 'ORBIT_DEVOLVER', 'ORBIT_PARA 8', 'Delete "$INSTDIR', 'ORBIT_PARA 2'].map((t) => pieza.indexOf(t));
     expect(orden.every((n, i) => n > (orden[i - 1] ?? -1)), orden.join()).toBe(true);
     expect(pieza.slice(0, pieza.indexOf('ORBIT_PARA 2'))).not.toContain('sigue igual');

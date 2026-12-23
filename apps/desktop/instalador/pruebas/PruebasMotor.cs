@@ -59,7 +59,11 @@ namespace OrbitSetup {
     /// Lo que hace NSIS: preparar, descomprimir, poner, dejar el desinstalador, confirmar.
     static int Actualizar(string c, Action<string> tocar = null) {
       int r = Motor.Preparar(c); if (r != 0) return r; var n = Path.Combine(c, Motor.Nueva); Archivos(n, "v2-más-larga", Nuevos); Lista(n); if (tocar != null) tocar(n);
-      r = Motor.Poner(c); if (r != 0) return r; Pon(c, Inventario.Quitador, "quitador v2"); Pon(c, Inventario.Icono, "icono"); return Motor.Confirmar(c);
+      r = Motor.Poner(c); if (r != 0) return r; Pon(c, Inventario.Quitador, "quitador v2"); Pon(c, Inventario.Icono, "icono"); return Confirma(c);
+    }
+    /// Como poner.nsh: si no da 0 pero ya no hay nada apartado, quedó bien; y si lo hay, se devuelve.
+    static int Confirma(string c) {
+      int r = Motor.Confirmar(c); if (r == 0) return 0; if (!Directory.Exists(Path.Combine(c, Motor.Antes))) return 0; Motor.Vuelve(c); return r;
     }
     static void Falla(int en, Exception con, bool siempre = false) { int n = 0; Motor.Paso = q => { n++; if (n == en || (siempre && n > en)) throw con; }; }
     static void Bien() { Motor.Paso = delegate { }; }
@@ -107,7 +111,7 @@ namespace OrbitSetup {
         using (abrir()) r = Actualizar(c); int q1 = n; int q2; using (abrir()) q2 = Motor.Quitar(c); var nada = Path.Combine(raiz, "m" + ++cuenta, "Orbit Studio"); Directory.CreateDirectory(nada); int q3; using (abrir()) q3 = Motor.QuitarOtra(c, nada); Bien();
         Dice(r == Motor.NoPudo && q1 == 0 && q2 == Motor.NoPudo && q3 == Motor.NoPudo && n == 0 && Igual(antes, Foto(c)), "ni se cambia ni se quita, y no se mueve nada"); Dice(Motor.Vuelve(c) == 0 && SinRestos(c) && Igual(antes, Foto(c)), "y la nueva no se queda al lado"); }
       c = Vieja("mientras se cambia", false); { var hay = ""; Motor.Paso = q => { if (q == "mover") hay += File.Exists(Path.Combine(c, Ventana.App)) ? "1" : "0"; }; r = Actualizar(c); Bien(); Dice(r == 0 && hay.StartsWith("10") && hay.TrimStart('1').TrimEnd('1').All(x => x == '0') && hay.EndsWith("1"), "no hay programa que abrir hasta que está todo: " + hay); }
-      c = Vieja("falta el desinstalador nuevo", true); { var antes = Foto(c); Motor.Preparar(c); var n = Path.Combine(c, Motor.Nueva); Archivos(n, "v2-más-larga", Nuevos); Lista(n); r = Motor.Poner(c); int k = Motor.Confirmar(c); Dice(r == 0 && k == Motor.NoPudo && Igual(antes, Foto(c)) && SinRestos(c), "no se da por buena y vuelve la de antes " + Difiere(antes, Foto(c))); }
+      c = Vieja("falta el desinstalador nuevo", true); { var antes = Foto(c); Motor.Preparar(c); var n = Path.Combine(c, Motor.Nueva); Archivos(n, "v2-más-larga", Nuevos); Lista(n); r = Motor.Poner(c); int k = Motor.Confirmar(c); Dice(k == Motor.NoPudo && Directory.Exists(Path.Combine(c, Motor.Antes)), "«--confirmar» no deshace: si lo hiciera, NSIS creería que quedó la nueva"); k = Confirma(c); Dice(r == 0 && k == Motor.NoPudo && Igual(antes, Foto(c)) && SinRestos(c), "no se da por buena y vuelve la de antes " + Difiere(antes, Foto(c))); }
       c = Path.Combine(raiz, "m" + ++cuenta, "Orbit Studio"); Pruebas.caso = "carpeta con cosas de otro: "; Pon(c, "cancion.wav", "mía"); { var antes = Foto(c); Dice(Motor.Preparar(c) == Motor.NoVale && Motor.Poner(c) == Motor.NoVale && Motor.Quitar(c) == Motor.NoVale && Igual(antes, Foto(c)), "ni se instala ni se quita"); }
     }
 
