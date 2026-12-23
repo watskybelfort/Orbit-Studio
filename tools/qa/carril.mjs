@@ -130,6 +130,17 @@ function queue(dir) {
   });
 }
 
+/** ¿Hay alguien dentro o esperando en esta fila? */
+export function rowBusy(dir) {
+  return queue(dir).length > 0 || readdirSync(dir).some((f) => {
+    try {
+      return f.endsWith('.turno') && alive(Number(readFileSync(join(dir, f), 'utf8')));
+    } catch {
+      return false; // lo acaban de soltar
+    }
+  });
+}
+
 /** El sitio que guardó quien se cansó de esperar hace poco desde esta misma copia, o null. */
 function savedPlace(file) {
   try {
@@ -151,13 +162,14 @@ let arrivals = 0;
  * siempre; los demás, solo si hay memoria y sobran los cuatro hilos que usa un Vitest:
  * con el procesador lleno, dos a la vez tardan lo mismo y además caen por tiempo.
  * Quien agota la espera guarda su sitio a nombre de `who`: al volver no empieza de cero.
+ * `least` dice cuántos huecos valen siempre.
  */
-export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, idle = measureIdle, waitMs = 1000, tries = 540, who = basename(process.cwd()) } = {}) {
+export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, idle = measureIdle, waitMs = 1000, tries = 540, who = basename(process.cwd()), least = () => 1 } = {}) {
   mkdirSync(dir, { recursive: true });
   const place = join(dir, `${who}.sitio`);
   const since = savedPlace(place) ?? Date.now();
   const ticket = `${since}-${process.pid}-${String(++arrivals).padStart(4, '0')}.espera`;
-  const slot = await waitSlot(dir, ticket, { free, idle, waitMs, tries }).catch((e) => {
+  const slot = await waitSlot(dir, ticket, { free, idle, waitMs, tries, least }).catch((e) => {
     writeFileSync(place, String(since));
     throw e;
   }).finally(() => {
@@ -170,12 +182,13 @@ export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, id
   }
 }
 
-async function waitSlot(dir, ticket, { free, idle, waitMs, tries }) {
+async function waitSlot(dir, ticket, { free, idle, waitMs, tries, least }) {
   let threads = 0; // sin medir todavía
   for (let i = 0; i < tries; i++) {
     writeFileSync(join(dir, ticket), ''); // sigo aquí
     const open = [];
-    for (let n = 0; n < (threads >= 4 ? turnsFor(free()) : 1); n++) {
+    const slots = Math.max(least(), threads >= 4 ? turnsFor(free()) : 1);
+    for (let n = 0; n < slots; n++) {
       const slot = join(dir, `${n}.turno`);
       try {
         if (alive(Number(readFileSync(slot, 'utf8')))) continue;
@@ -236,7 +249,8 @@ async function main([command, name, ...rest]) {
   // Los carriles comparten las referencias de git: dos `fetch` a la vez chocan. De uno en uno.
   const gitTurn = (work) => withTurn(join(turns, 'git'), work, { free: () => 2, waitMs: 300, tries: 1500 });
 
-  const shortTurn = (work) => withTurn(join(turns, 'corto'), work, { free: () => Math.min(4, freemem() / 2 ** 30) });
+  // Con la fila larga vacía, su hueco vale para otra corta: sigue habiendo dos cosas a la vez como mucho.
+  const shortTurn = (work) => withTurn(join(turns, 'corto'), work, { free: () => Math.min(4, freemem() / 2 ** 30), least: () => (rowBusy(turns) ? 1 : 2) });
 
   const light = { ...process.env, VITEST_MAX_WORKERS: '2', GOMAXPROCS: '2' }; // los tipos son un programa de Go
 

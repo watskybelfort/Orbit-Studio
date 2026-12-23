@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- guion .mjs sin tipos
-import { idleThreads, isShort, lanePath, linkModules, turnCommand, turnsFor, unlinkModules, withoutNpx, withTurn } from './carril.mjs';
+import { idleThreads, isShort, lanePath, linkModules, rowBusy, turnCommand, turnsFor, unlinkModules, withoutNpx, withTurn } from './carril.mjs';
 
 const base = resolve(tmpdir(), 'orbit-carriles');
 
@@ -141,6 +141,28 @@ describe('carril: turnos para lo pesado', () => {
       expect(corto(no), no).toBe(false);
     }
     expect(isShort(['bash', '-c', 'npx vitest run a.test.ts && npx vitest run'])).toBe(false);
+  });
+
+  it('lo corto usa el hueco de la fila larga solo si allí no hay nadie, ni dentro ni esperando', async () => {
+    const larga = mkdtempSync(join(tmpdir(), 'orbit-turnos-test-'));
+    const maximo = async () => {
+      let dentro = 0;
+      let tope = 0;
+      const tarea = () => withTurn(join(larga, 'corto'), async () => {
+        tope = Math.max(tope, ++dentro);
+        await new Promise((r) => setTimeout(r, 12));
+        dentro--;
+      }, { free: () => 1, waitMs: 2, tries: 2000, least: () => (rowBusy(larga) ? 1 : 2) });
+      await Promise.all([1, 2, 3, 4].map(tarea));
+      return tope;
+    };
+    expect(await maximo()).toBe(2);
+    writeFileSync(join(larga, '0.turno'), String(process.pid));
+    expect(await maximo()).toBe(1);
+    writeFileSync(join(larga, '0.turno'), '999999999'); // murió dentro: ya no está
+    expect(await maximo()).toBe(2);
+    writeFileSync(join(larga, `${Date.now()}-1-0001.espera`), '');
+    expect(await maximo()).toBe(1);
   });
 
   it('quien agota la espera guarda su sitio: al volver pasa antes que quien llegó después', async () => {
