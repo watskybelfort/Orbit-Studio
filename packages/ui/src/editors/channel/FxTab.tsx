@@ -14,15 +14,14 @@ import { CHANNEL_SLOTS, tr, type Channel } from '@orbit/core';
 import { FxChain } from '../fx-chain/FxChain';
 
 export function FxTab({ channel }: { channel: Channel }) {
-  const used = (channel.fx ?? []).filter(Boolean).length;
   return (
     <div className="chan-tab">
       <p className="chan-note">
-        {tr(`Estos ${CHANNEL_SLOTS} efectos son solo de `, `These ${CHANNEL_SLOTS} effects belong only to `)}
+        {tr('Los efectos de aquí son solo de ', 'The effects here belong only to ')}
         <b>{channel.name}</b>
         {tr(
-          `: van antes de su pista de mixer, así que no tocan a los demás canales que salgan por ahí. ${used}/${CHANNEL_SLOTS} en uso.`,
-          `: they come before its mixer track, so they don't touch the other channels routed there. ${used}/${CHANNEL_SLOTS} in use.`,
+          `: van antes de su pista del Mixer y no tocan a los demás canales que salgan por ahí. Caben ${CHANNEL_SLOTS}.`,
+          `: they come before its Mixer track and don't touch the other channels routed there. Up to ${CHANNEL_SLOTS} fit.`,
         )}
       </p>
       <FxChain at={{ chain: 'channel', channelId: channel.id }} />
