@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { applyCommand, createEmptyProject, type Clip, type Project } from '@orbit/core';
+import { PLAYLIST_KEYS } from '../src/editors/playlist/playlist-keys';
 import { sliceClipCommands, sliceClipsAt } from '../src/editors/playlist/slice-clip';
 import { readSource } from './read-source';
 
@@ -83,7 +84,8 @@ describe('el botón Dividir y la tecla S', () => {
 
   it('tiene botón y atajo, además del Shift+clic que ya existía', () => {
     expect(src).toContain('onClick={splitSelectionAtPlayhead}');
-    expect(src).toContain("e.code === 'KeyS'");
+    expect(src).toContain('split: splitSelectionAtPlayhead');
+    expect(PLAYLIST_KEYS['KeyS']).toBe('split');
     expect(src).toContain('Dividir');
     expect(src).toContain('Shift+clic corta justo donde pulses');
   });

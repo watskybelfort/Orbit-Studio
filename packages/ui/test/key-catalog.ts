@@ -11,8 +11,9 @@ function written(combo: string): string {
     .join('+');
 }
 
-/** Las teclas de un editor que no están en su grupo de la lista de atajos. */
+/** Las teclas de un editor que la lista de atajos no pone en su grupo ni dice que valgan en él. */
 export function missingFromCatalog(bindings: KeyBindings<string>, title: string): string[] {
-  const listed = new Set(SHORTCUTS.find((g) => g.title === title)?.rows.flatMap((r) => r.keys.split(' · ')));
+  const rows = SHORTCUTS.flatMap((g) => g.rows.filter((r) => g.title === title || r.where?.includes(title)));
+  const listed = new Set(rows.flatMap((r) => r.keys.split(' · ')));
   return Object.keys(bindings).map(written).filter((keys) => !listed.has(keys));
 }

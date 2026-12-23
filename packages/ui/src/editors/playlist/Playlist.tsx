@@ -105,6 +105,8 @@ import { defaultTrackColor, TRACK_COLOR_PRESETS } from '../../theme/track-palett
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { useEditorKeys } from '../../hooks/editor-keys';
+import { PLAYLIST_KEYS, type PlaylistKey } from './playlist-keys';
 import { projectTempoMap, trimAudioStartAtBeat } from '../clip-slice';
 import {
   commonClipColor,
@@ -270,8 +272,6 @@ export function Playlist() {
   const paintGhost = useRef<Clip[] | null>(null);
   /** El clip que había debajo en las dos últimas pulsaciones (ver `onDoubleClick`). */
   const pressed = useRef<[Id | undefined, Id | undefined]>([undefined, undefined]);
-  /** El ratón está encima de la playlist: los atajos sin modificador van aquí. */
-  const hovering = useRef(false);
 
   /** Clips seleccionados. Vacío = se trabaja sobre el clip bajo el cursor. */
   const [selection, setSelection] = useState<Set<Id>>(new Set());
@@ -2426,14 +2426,8 @@ export function Playlist() {
   );
 
   /**
-   * Teclado de la selección: Ctrl+A todo, Supr borrar, Ctrl+B duplicar, M
-   * mutear, Esc soltar.
-   *
-   * Ctrl+A y Ctrl+B piden además ser el editor ACTIVO: el Piano Roll tiene los
-   * mismos atajos para SUS notas y los dos editores suelen estar abiertos a la
-   * vez. Antes bastaba el ratón encima aquí y el claim allá, así que un solo
-   * Ctrl+B duplicaba clips Y notas (dos entradas de undo). Supr y Esc solo
-   * hacen algo si aquí hay selección, así que no le quitan nada a nadie.
+   * Lo que hace falta con el ratón fuera: Supr borrar, Alt+flechas correr y Esc
+   * soltar. Las demás teclas, abajo.
    */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2446,30 +2440,13 @@ export function Playlist() {
       ) {
         return;
       }
-      const root = rootRef.current;
-      const here = hovering.current || (root !== null && root.contains(document.activeElement));
-
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyA' && here && activeEditTarget() === 'playlist') {
-        e.preventDefault();
-        selectAll();
-        return;
-      }
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyB' && here && activeEditTarget() === 'playlist') {
-        e.preventDefault();
-        duplicateSelection();
-        return;
-      }
       if (selection.size === 0) return;
       // Supr/Esc son del editor ACTIVO, no de cualquiera con selección: con la
       // Playlist y el Piano Roll abiertos, un Supr borraba los clips Y las
       // notas a la vez (los dos listeners de window). El árbitro ya existe para
       // Ctrl+C/V; esto usa el mismo.
       if (activeEditTarget() !== 'playlist') return;
-      if (e.code === 'KeyS' && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-        // Dividir en el playhead, igual que el botón de la barra de selección.
-        e.preventDefault();
-        splitSelectionAtPlayhead();
-      } else if (e.code === 'Delete' && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      if (e.code === 'Delete' && !e.ctrlKey && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         deleteSelection();
       } else if (e.altKey && !e.ctrlKey && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
@@ -2477,14 +2454,29 @@ export function Playlist() {
         nudgeSelection((e.code === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? NUDGE_FINE_MS : NUDGE_MS));
       } else if (e.code === 'Escape') {
         clearSelection();
-      } else if (e.code === 'KeyM' && !e.ctrlKey && !e.shiftKey && !e.altKey && here) {
-        e.preventDefault();
-        toggleSelectionMuted();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectAll, duplicateSelection, deleteSelection, clearSelection, toggleSelectionMuted, nudgeSelection, selection, splitSelectionAtPlayhead]);
+  }, [deleteSelection, clearSelection, nudgeSelection, selection]);
+
+  const act: Record<PlaylistKey, () => void> = {
+    split: splitSelectionAtPlayhead,
+    mute: toggleSelectionMuted,
+    all: selectAll,
+    duplicate: duplicateSelection,
+  };
+  const keys = useEditorKeys(
+    rootRef,
+    PLAYLIST_KEYS,
+    (key, repeat) => {
+      // Sin nada elegido, la S y la M son notas del piano del PC.
+      if (activeEditTarget() !== 'playlist' || (key !== 'all' && selection.size === 0)) return false;
+      if (!repeat || key === 'duplicate') act[key]();
+      return true;
+    },
+    (key) => key === 'split',
+  );
 
   // Acciones de la Playlist en la paleta cuando está delante (C-26): un
   // proveedor que lee este ref, con la selección y los manejadores de ahora.
@@ -2640,12 +2632,7 @@ export function Playlist() {
       // Tocar la Playlist le da el turno de edición: a partir de aquí,
       // Ctrl+C/X/V y el menú Editar hablan de SUS clips, no de las notas.
       onPointerDown={() => claimEditFocus('playlist')}
-      onPointerEnter={() => {
-        hovering.current = true;
-      }}
-      onPointerLeave={() => {
-        hovering.current = false;
-      }}
+      {...keys}
     >
       <div className="pl-toolbar">
         <label className="pl-field" title={tr('Versión del arreglo: cada una tiene sus propias pistas y clips (para probar otra estructura sin perder esta)', 'Arrangement version: each one has its own tracks and clips (to try another structure without losing this one)')}>
