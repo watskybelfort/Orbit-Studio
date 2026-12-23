@@ -1,7 +1,7 @@
 import type { KeyBindings } from '../src/hooks/editor-keys';
 import { SHORTCUTS } from '../src/shell/shortcuts-catalog';
 
-const ARROWS: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+const ARROWS: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ContextMenu: 'Menú' };
 
 /** Una combinación como la escribe la lista de F1: `'ctrl+shift+ArrowLeft'` → «Ctrl+Shift+←». */
 function written(combo: string): string {

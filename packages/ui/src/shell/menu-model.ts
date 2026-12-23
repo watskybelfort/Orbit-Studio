@@ -77,6 +77,8 @@ export interface MenuItem {
   submenu?: MenuItem[];
   /** Cabecera de grupo: no se pulsa, solo dice de qué va el bloque de abajo. */
   heading?: boolean;
+  /** Borra algo: en rojo. */
+  danger?: boolean;
 }
 
 export const MENU_ORDER = [

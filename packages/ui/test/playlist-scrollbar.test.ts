@@ -62,7 +62,7 @@ describe('montaje', () => {
     const src = readSource('editors/playlist/Playlist.tsx');
     expect(src).toContain('orientation="v"');
     expect(src).toContain('orientation="h"');
-    expect(src).toContain('content={totalH}');
+    expect(src).toContain('content={scrollH}');
     expect(src).toContain('onScroll={setScrollY}');
   });
 });

@@ -528,6 +528,43 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
   cursor: grabbing;
 }
 
+/* El solo es de la cabecera nueva; en Clásico está en el menú de la pista. */
+html[data-style='classic'] .pl-solo {
+  display: none;
+}
+
+/* El punto del menú de un clip: sale en su esquina al pasar por encima. */
+.pl-clip-dot {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-xs);
+  background: var(--popup-bg);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.pl-clip-dot:hover,
+.pl-clip-dot:focus-visible {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.pl-clip-dot > svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Swatch de color de la pista: BOTÓN que abre la paleta (antes era un <label>
    de 12 px con un input invisible encima; a ese tamaño no se veía que fuera
    pulsable). 15 px, ring de foco y hover explícito. */

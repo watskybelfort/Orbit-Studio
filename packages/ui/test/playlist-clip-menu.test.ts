@@ -64,7 +64,7 @@ describe('Playlist.tsx: cómo se llega al menú y a qué llama', () => {
   const src = readSource('editors/playlist/Playlist.tsx');
 
   it('Shift+clic derecho abre el menú; el clic derecho a secas sigue borrando', () => {
-    expect(src).toMatch(/if \(e\.button === 2 && e\.shiftKey && hit\?\.clip\.kind === 'audio'\) \{\s*setClipMenu\(/);
+    expect(src).toMatch(/if \(e\.button === 2 && e\.shiftKey && hit\) \{\s*openClipMenu\(hit\.clip\.id,/);
     expect(src.indexOf("e.button === 2 && e.shiftKey")).toBeLessThan(src.indexOf("drag.current = { mode: 'erase', ids, x, y };"));
   });
 

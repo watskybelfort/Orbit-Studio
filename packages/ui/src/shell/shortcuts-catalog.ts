@@ -131,6 +131,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     title: 'Playlist',
     rows: [
       { keys: tr('Doble clic', 'Double-click'), what: tr('Abrir un clip en su editor; el de patrón, en el Piano Roll o, si solo tiene pasos, en el Channel Rack', 'Open a clip in its editor; a pattern clip, in the Piano Roll or, if it only has steps, in the Channel Rack') },
+      { keys: tr('Menú · Shift+F10', 'Menu · Shift+F10'), what: tr('El menú del clip elegido (con el ratón, el punto de su esquina o Shift+clic derecho)', 'The menu of the selected clip (with the mouse, the dot in its corner or Shift+right-click)') },
       { keys: tr('Alt+doble clic', 'Alt+double-click'), what: tr('Abrir el clip de patrón en el otro de los dos', 'Open the pattern clip in the other one of the two') },
       { keys: tr('Ctrl+clic', 'Ctrl+click'), what: tr('Meter o sacar un clip de la selección', 'Add or remove a clip from the selection') },
       { keys: tr('Ctrl+arrastre', 'Ctrl+drag'), what: tr('En vacío, rectángulo de selección; sobre un clip, duplicarlo', 'On empty space, selection box; on a clip, duplicate it') },

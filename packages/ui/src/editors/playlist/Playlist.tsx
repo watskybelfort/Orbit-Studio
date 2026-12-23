@@ -129,6 +129,7 @@ import { msToBeats, NUDGE_FINE_MS, NUDGE_MS, nudgePatches } from './nudge';
 import { sliceClipCommands, sliceClipsAt } from './slice-clip';
 import { PlaylistScrollbar } from './PlaylistScrollbar';
 import { armState, armTrackCommands, followRecording, nextTakeMarker, selectionSpan, type ArmState } from './take-marker';
+import type { MenuItem } from '../../shell/menu-model';
 import { clipMenuItems, clipMenuTitle, printedTakeContext, printedTakeLabel } from './clip-actions';
 import { useJack } from './route-jack';
 import { mixerTargetLabel } from '../../state/route-cable';
@@ -139,6 +140,9 @@ import { ClipInkCache } from './clip-ink';
 import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { wheelIntent, zoomAnchored } from '../canvas/wheel';
 import { editorForPattern } from './pattern-editor';
+import { clipMenu as clipMenuRows, clipMenuFacts, sameClips } from './clip-menu';
+import { isTrackSolo, toggleTrackSolo } from './track-solo';
+import { dockSide, SelectionBar } from '../canvas/SelectionBar';
 import { PatternPreviewCache } from './pattern-preview';
 import { frameWork, playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import {
@@ -159,6 +163,8 @@ import './playlist.css';
 
 /** Altura de la regla en px; debe coincidir con .pl-corner del CSS. */
 const RULER_H = 26;
+/** La fila de añadir pista, debajo de la última. */
+const ADD_ROW_H = 40;
 /** Ancho de la caja de edición de marcador; debe coincidir con el CSS. */
 const MARKER_EDIT_W = 330;
 /** Zona sensible del borde derecho de un clip (resize), en px. */
@@ -235,6 +241,7 @@ const FADE_BAND_H = 11;
 
 export function Playlist() {
   const project = useProject();
+  const soft = useUiStyle() === 'soft';
   // El dibujo pinta el BPM/clave detectados en la tira del clip de audio; se
   // suscribe para que el badge aparezca en cuanto termina el worker.
   const analysisEntries = useAudioAnalysis((s) => s.entries);
@@ -286,6 +293,8 @@ export function Playlist() {
   const [clipColorMenu, setClipColorMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
   /** Menú de un clip de audio (Shift+clic derecho o el botón «Clip»). */
   const [clipMenu, setClipMenu] = useState<{ clipId: Id; x: number; y: number; anchor: Element } | null>(null);
+  /** El clip bajo el ratón: enseña el punto de su menú. */
+  const [clipHover, setClipHover] = useState<Id | null>(null);
 
   // Vista
   // El zoom, la rejilla y el scroll salen de lo recordado (ver más abajo).
@@ -396,6 +405,8 @@ export function Playlist() {
     const last = rows[rows.length - 1];
     return last ? last.top + last.track.height : 0;
   }, [rows]);
+  /** Lo que se desplaza: en «Suave», con la fila de añadir pista al final. */
+  const scrollH = totalH + (soft ? ADD_ROW_H : 0);
 
   /**
    * El scroll vertical nunca puede quedar más abajo que el contenido.
@@ -407,8 +418,8 @@ export function Playlist() {
    */
   const clampScrollY = useCallback(() => {
     const viewH = (wrapRef.current?.clientHeight ?? 0) - RULER_H;
-    setScrollY((s) => Math.max(0, Math.min(s, Math.max(0, totalH - viewH))));
-  }, [totalH]);
+    setScrollY((s) => Math.max(0, Math.min(s, Math.max(0, scrollH - viewH))));
+  }, [scrollH]);
 
   useEffect(() => {
     clampScrollY();
@@ -948,7 +959,6 @@ export function Playlist() {
   // ── Dibujo ────────────────────────────────────────────────────────────────
 
   const themeVersion = useThemeVersion();
-  const soft = useUiStyle() === 'soft';
 
   /**
    * Lector de tokens del tema para un lienzo: cacheado por versión de tema y
@@ -1824,6 +1834,12 @@ export function Playlist() {
     [project, trackIndexOf, xToBeat],
   );
 
+  /** El menú de un clip habla de lo elegido: si el clip no lo estaba, pasa a ser él. */
+  const openClipMenu = useCallback((clipId: Id, at: { x: number; y: number; anchor: Element }) => {
+    setSelection((sel) => (sel.has(clipId) ? sel : new Set([clipId])));
+    setClipMenu({ clipId, ...at });
+  }, []);
+
   // ── Interacción en el canvas ──────────────────────────────────────────────
 
   const onPointerDown = useCallback(
@@ -1907,10 +1923,10 @@ export function Playlist() {
         return;
       }
 
-      // Shift+clic derecho sobre un clip de audio: su menú (usar esta toma,
-      // afinar, cuadrar). El clic derecho a secas sigue borrando, como en FL.
-      if (e.button === 2 && e.shiftKey && hit?.clip.kind === 'audio') {
-        setClipMenu({ clipId: hit.clip.id, x: e.clientX, y: e.clientY, anchor: canvas });
+      // Shift+clic derecho sobre un clip: su menú. El clic derecho a secas
+      // sigue borrando, como en FL.
+      if (e.button === 2 && e.shiftKey && hit) {
+        openClipMenu(hit.clip.id, { x: e.clientX, y: e.clientY, anchor: canvas });
         return;
       }
 
@@ -2001,7 +2017,7 @@ export function Playlist() {
       drag.current = { mode: 'paint', trackId: row.track.id, length, patternId };
       draw();
     },
-    [clipAt, rowAtY, xToBeat, snapOf, doSeek, clearLoop, markerAt, sliceClip, activePattern, patternId, draw, laneCount, clipsByTrack, selection, selectedIds, startMove, fadeHandleAt, scrollY],
+    [openClipMenu, clipAt, rowAtY, xToBeat, snapOf, doSeek, clearLoop, markerAt, sliceClip, activePattern, patternId, draw, laneCount, clipsByTrack, selection, selectedIds, startMove, fadeHandleAt, scrollY],
   );
 
   const onPointerMove = useCallback(
@@ -2045,6 +2061,7 @@ export function Playlist() {
         // Cursor contextual: regla, fundido, mover, redimensionar o pintar.
         const hit = y >= RULER_H ? clipAt(x, y) : null;
         const fade = y >= RULER_H && fadeHandleAt(x, y) !== null;
+        setClipHover(hit && hit.clip.length * zoom > 40 ? hit.clip.id : null);
         canvas.style.cursor =
           y < RULER_H
             ? 'pointer'
@@ -2057,6 +2074,7 @@ export function Playlist() {
                 : 'crosshair';
         return;
       }
+      setClipHover(null);
 
       switch (d.mode) {
         case 'seek': {
@@ -2480,11 +2498,11 @@ export function Playlist() {
       }
       if (intent.dyPx !== 0) {
         const viewH = (wrapRef.current?.clientHeight ?? 0) - RULER_H;
-        const max = Math.max(0, totalH - viewH);
+        const max = Math.max(0, scrollH - viewH);
         setScrollY((s) => Math.min(max, Math.max(0, s + intent.dyPx)));
       }
     },
-    [totalH],
+    [scrollH],
   );
 
   /**
@@ -2522,11 +2540,31 @@ export function Playlist() {
     return () => window.removeEventListener('keydown', onKey);
   }, [deleteSelection, clearSelection, nudgeSelection, selection]);
 
+  /** La esquina de arriba a la izquierda de un clip, en px del lienzo, y su alto. */
+  const clipSpot = (clip: Clip): { x: number; y: number; h: number } => {
+    const row = rows.find((r) => r.track.id === clip.playlistTrackId);
+    if (!row) return { x: 0, y: -100, h: 0 };
+    const h = row.track.height / laneCount(row.track.id);
+    return { x: beatToX(clip.start), y: RULER_H + row.top - scrollY + (clip.lane ?? 0) * h, h };
+  };
+
   const act: Record<PlaylistKey, () => void> = {
     split: splitSelectionAtPlayhead,
     mute: toggleSelectionMuted,
     all: selectAll,
     duplicate: duplicateSelection,
+    menu: () => {
+      const clip = project.clips[selectedIds[0]!];
+      const canvas = canvasRef.current;
+      if (!clip || !canvas) return;
+      const box = canvas.getBoundingClientRect();
+      const at = clipSpot(clip);
+      openClipMenu(clip.id, {
+        x: box.left + Math.min(box.width - 20, Math.max(0, at.x)),
+        y: box.top + Math.min(box.height - 20, Math.max(RULER_H, at.y + 18)),
+        anchor: canvas,
+      });
+    },
   };
   const keys = useEditorKeys(
     rootRef,
@@ -2615,7 +2653,7 @@ export function Playlist() {
     .find((c): c is Clip => c !== undefined && c.kind === 'audio');
 
   /**
-   * Menú del clip de audio. Las entradas son datos (`clip-actions.ts`); aquí
+   * Menú del clip. Las entradas son datos (`clip-menu.ts`, `clip-actions.ts`); aquí
    * solo se conectan: elegir toma por el bus (un undo) y los flujos de afinar
    * y cuadrar sobre ESTE clip.
    */
@@ -2631,7 +2669,7 @@ export function Playlist() {
       audioEditorName: windowName('audioEditor'),
       ...printedTakeContext(project, menuClip),
     };
-    const items = clipMenuItems(context, {
+    const audio = clipMenuItems(context, {
       useTake: () => {
         const patches = chooseTakePatches(trackClips, menuClip.id) ?? [];
         if (patches.length > 0) {
@@ -2655,6 +2693,38 @@ export function Playlist() {
         ),
       choosePrinted: (use) => store.dispatch({ type: 'usePrintedTake', clipId: menuClip.id, use }, { label: printedTakeLabel(use) }),
     });
+    const ui = useUiStore.getState();
+    const openIn = (other: boolean): MenuItem => {
+      const { window: editor, channelId } = editorForPattern(project, menuClip.patternId!, ui.pianoRollChannelId, other);
+      return {
+        label: tr(`Abrir en el ${windowName(editor)}`, `Open in the ${windowName(editor)}`),
+        action: () => {
+          setActivePattern(menuClip.patternId!);
+          if (channelId) useUiStore.setState({ pianoRollChannelId: channelId });
+          ui.openWindow(editor);
+        },
+      };
+    };
+    const first: MenuItem[] =
+      menuClip.kind === 'audio'
+        ? audio
+        : menuClip.kind === 'pattern' && menuClip.patternId
+          ? [openIn(false), openIn(true)]
+          : [{
+              label: tr(`Abrir en ${windowName('automation')}`, `Open in ${windowName('automation')}`),
+              action: () => {
+                useUiStore.setState({ automationClipId: menuClip.id });
+                ui.openWindow('automation');
+              },
+            }];
+    const items = clipMenuRows(clipMenuFacts(project, menuClip, selectedIds, ui.positionBeats), first, {
+      unique: () => makeClipsUnique(selectedIds),
+      selectTwins: () => setSelection(new Set(sameClips(project, menuClip))),
+      split: splitSelectionAtPlayhead,
+      toggleMute: toggleSelectionMuted,
+      color: () => setClipColorMenu({ x: clipMenu.x, y: clipMenu.y, anchor: clipMenu.anchor }),
+      remove: deleteSelection,
+    });
     clipMenuView = (
       <MenuPortal
         anchor={clipMenu.anchor}
@@ -2672,7 +2742,7 @@ export function Playlist() {
           ) : (
             <button
               key={item.label}
-              className="param-menu-item"
+              className={`param-menu-item${item.danger ? ' danger' : ''}`}
               title={item.title}
               onClick={() => {
                 setClipMenu(null);
@@ -2686,6 +2756,14 @@ export function Playlist() {
       </MenuPortal>
     );
   }
+
+  const hoverClip = clipHover ? project.clips[clipHover] : undefined;
+  const hoverAt = hoverClip ? clipSpot(hoverClip) : { x: 0, y: 0 };
+  const barSide = dockSide(
+    selectedIds.map((id) => clipSpot(project.clips[id]!)).map(({ y, h }) => ({ top: y, bottom: y + h })),
+    RULER_H,
+    viewSize.h,
+  );
 
   return (
     <div
@@ -2787,7 +2865,7 @@ export function Playlist() {
           >
             {tr('Sel. todo', 'Select all')}
           </button>
-          {selectedIds.length > 0 && (
+          {!soft && selectedIds.length > 0 && (
             <>
               <span className="pl-chip pl-sel-chip" title={tr('Clips seleccionados', 'Selected clips')}>
                 {selectedIds.length} sel.
@@ -2830,7 +2908,7 @@ export function Playlist() {
                   className="pl-add"
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
-                    setClipMenu({ clipId: selectedAudio.id, x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
+                    openClipMenu(selectedAudio.id, { x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
                   }}
                   title={tr('Menú del clip de audio: usar esta toma, afinar al tema, cuadrar al proyecto (también con Shift+clic derecho sobre el clip)', 'Audio clip menu: use this take, tune to song, match to project (also with Shift+right-click on the clip)')}
                   aria-haspopup="menu"
@@ -2917,6 +2995,12 @@ export function Playlist() {
                   onArm={armTrack}
                 />
               ))}
+              {soft && (
+                <button type="button" className="pl-add-row" style={{ height: ADD_ROW_H }} onClick={addTrack}>
+                  <span aria-hidden="true">+</span>
+                  {tr('Añadir pista', 'Add track')}
+                </button>
+              )}
             </div>
           </div>
           <div
@@ -3099,11 +3183,77 @@ export function Playlist() {
             onDoubleClick={onDoubleClick}
             onWheel={onWheel}
             onContextMenu={(e) => e.preventDefault()}
+            onPointerLeave={(e) => {
+              if (!(e.relatedTarget as Element | null)?.closest?.('.pl-clip-dot')) setClipHover(null);
+            }}
           />
           {/* Capa del cursor de reproducción: encima de la rejilla, sin
               eventos (los clics, la rueda y el soltar siguen yendo al lienzo
               de abajo). Ver `playhead-layer.ts`. */}
           <canvas ref={overlayRef} className="pl-canvas-overlay" aria-hidden="true" />
+          {hoverClip && (
+            <button
+              type="button"
+              className="pl-clip-dot"
+              style={{ left: Math.max(0, hoverAt.x) + 3, top: hoverAt.y + 4 }}
+              aria-label={tr(`Menú de «${clipLabel(hoverClip, project)}»`, `“${clipLabel(hoverClip, project)}” menu`)}
+              aria-haspopup="menu"
+              title={tr('Menú del clip (también con la tecla de menú)', 'Clip menu (the menu key works too)')}
+              onPointerLeave={() => setClipHover(null)}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={(e) => {
+                claimEditFocus('playlist');
+                const r = e.currentTarget.getBoundingClientRect();
+                openClipMenu(hoverClip.id, { x: r.left, y: r.bottom + 4, anchor: e.currentTarget.parentElement! });
+              }}
+            >
+              <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" /></svg>
+            </button>
+          )}
+          {soft && selectedIds.length > 0 && (
+            <SelectionBar
+              count={tr(`${selectedIds.length} clip${selectedIds.length === 1 ? '' : 's'}`, `${selectedIds.length} clip${selectedIds.length === 1 ? '' : 's'}`)}
+              side={barSide}
+              inset={barSide === 'top' ? RULER_H : 14}
+              onClear={clearSelection}
+            >
+              <button type="button" onClick={splitSelectionAtPlayhead} title={tr('Dividir en el cursor de reproducción (S) · Shift+clic corta justo donde pulses', 'Split at the playhead (S) · Shift+click cuts right where you click')}>
+                {tr('Dividir', 'Split')}
+              </button>
+              <button type="button" onClick={duplicateSelection} title={tr('Duplicar a continuación (Ctrl+B)', 'Duplicate right after (Ctrl+B)')}>
+                {tr('Duplicar', 'Duplicate')}
+              </button>
+              <button type="button" onClick={toggleSelectionMuted} aria-pressed={project.clips[selectedIds[0]!]?.muted ?? false} title={tr('Silenciar o activar (M)', 'Mute or unmute (M)')}>
+                {tr('Silenciar', 'Mute')}
+              </button>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={clipColorMenu !== null}
+                title={tr('Paleta, cualquier color o el de su pista', 'Palette, any color or their track’s')}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setClipColorMenu({ x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
+                }}
+              >
+                Color
+              </button>
+              <button type="button" className="is-danger" onClick={deleteSelection} title={tr('Borrar (Supr)', 'Delete (Del)')}>
+                {tr('Borrar', 'Delete')}
+              </button>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={clipMenu !== null}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  openClipMenu((selectedAudio ?? project.clips[selectedIds[0]!]!).id, { x: r.left, y: r.bottom + 4, anchor: e.currentTarget });
+                }}
+              >
+                {tr('Más', 'More')}
+              </button>
+            </SelectionBar>
+          )}
           {rows.length === 0 && (
             <div className="pl-empty">{tr('Sin pistas — añade una con “+ Pista”.', 'No tracks — add one with “+ Track”.')}</div>
           )}
@@ -3122,7 +3272,7 @@ export function Playlist() {
             orientation="v"
             label={tr('Desplazar las pistas', 'Scroll the tracks')}
             viewport={Math.max(0, viewSize.h - RULER_H)}
-            content={totalH}
+            content={scrollH}
             scroll={scrollY}
             onScroll={setScrollY}
           />
@@ -3282,12 +3432,19 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   const resize = useRef<{ y: number; height: number } | null>(null);
   const busy = useBounceStore((s) => s.busy !== null);
   const project = useProject();
+  const soft = useUiStyle() === 'soft';
 
   const toggleMute = () => {
     store.dispatch(
       { type: 'patchPlaylistTrack', trackId: track.id, patch: { muted: !track.muted } },
       { label: track.muted ? tr(`Activar pista "${track.name}"`, `Unmute track "${track.name}"`) : tr(`Silenciar pista "${track.name}"`, `Mute track "${track.name}"`) },
     );
+  };
+  const solo = isTrackSolo(project, track.id);
+  const toggleSolo = () => {
+    const commands = toggleTrackSolo(project, track.id);
+    const label = solo ? tr(`Quitar el solo de «${track.name}»`, `Unsolo “${track.name}”`) : tr(`Solo en «${track.name}»`, `Solo “${track.name}”`);
+    if (commands.length > 0) store.dispatch({ type: 'batch', label, commands }, { label });
   };
   // Conectores: el LED (clic = silenciar) y la etiqueta de destino (clic =
   // abrir el Mixer). Arrastrar cualquiera de los dos saca el cable.
@@ -3470,6 +3627,16 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       >
         M
       </button>
+      <button
+        type="button"
+        className="pl-solo"
+        aria-label={tr(`Solo en «${track.name}»`, `Solo “${track.name}”`)}
+        aria-pressed={solo}
+        title={tr('Solo: calla las demás pistas; otra vez, vuelven como estaban', 'Solo: mutes the other tracks; again, they go back to how they were')}
+        onClick={toggleSolo}
+      >
+        S
+      </button>
       {/* Swatch de color. Es un BOTÓN, no un <label> con un input invisible de
           12 px: a ese tamaño no se veía que se pudiera pulsar. No corta el
           pointerdown: el arrastre de la ventana solo empieza en su cabecera,
@@ -3537,7 +3704,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
         aria-label={tr(`Salida de audio: ${routeName}`, `Audio output: ${routeName}`)}
         {...routeJack}
       >
-        → {routeIndex === 0 ? 'M' : routeIndex}
+        {soft ? (routeIndex === 0 ? 'Mst' : routeIndex) : `→ ${routeIndex === 0 ? 'M' : routeIndex}`}
       </button>
       {badge !== null && (
         <button
@@ -3689,6 +3856,13 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       )}
       {menu && (
         <TrackMenu x={menu.x} y={menu.y} anchor={menu.anchor} onClose={() => setMenu(null)}>
+          <button className="param-menu-item" onClick={() => { setMenu(null); toggleMute(); }}>
+            {track.muted ? tr('Activar la pista', 'Unmute track') : tr('Silenciar la pista', 'Mute track')}
+          </button>
+          <button className="param-menu-item" onClick={() => { setMenu(null); toggleSolo(); }}>
+            {solo ? tr('Quitar el solo', 'Unsolo') : tr('Solo', 'Solo')}
+          </button>
+          <div className="param-menu-sep" />
           {/* Color → Icono → Salida → Acciones. El color va primero porque es
               lo que más se toca desde la cabecera; "Más colores…" reabre el
               mismo menú del swatch, con el picker nativo y el hex. */}
