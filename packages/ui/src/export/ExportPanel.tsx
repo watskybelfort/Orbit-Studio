@@ -61,6 +61,7 @@ import {
 } from './run-export';
 import { store } from '../state/app';
 import { useProject } from '../state/useProject';
+import { useProjectFile } from '../state/project-file';
 import { useUiStore } from '../state/ui';
 import './export.css';
 
@@ -214,7 +215,7 @@ export function ExportPanel() {
     if (!orbit) return;
     try {
       // Snapshot del proyecto en el momento del clic (no del render de React).
-      const path = await orbit.file.saveDialog(suggestedExportName(store.project, effective));
+      const path = await orbit.file.saveDialog(suggestedExportName(store.project, effective, useProjectFile.getState().path));
       if (!path) return; // cancelado por el usuario (el diálogo, no el export)
 
       setStatus({ kind: 'busy', label: tr('Renderizando…', 'Rendering…') });

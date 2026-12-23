@@ -203,13 +203,16 @@ function siblingPath(mainPath: string, suffix: string): string {
   return `${base}-${suffix}.wav`;
 }
 
-/** Nombre propuesto en el diálogo según lo que se vaya a exportar. */
-export function suggestedExportName(project: Project, opts: ExportOptions): string {
+/**
+ * Nombre propuesto en el diálogo según lo que se vaya a exportar. El tema se llama como
+ * su archivo (`savedAs`); el título de dentro, que al guardar no cambia, solo si no lo hay.
+ */
+export function suggestedExportName(project: Project, opts: ExportOptions, savedAs: string | null = null): string {
   if (opts.source === 'pattern') {
     const pattern = opts.patternId ? project.patterns[opts.patternId] : undefined;
     return `${sanitizeFileName(pattern?.name ?? 'patron')}.wav`;
   }
-  const title = project.meta.title.trim() || 'proyecto';
+  const title = (savedAs ? fileNameOf(savedAs).replace(/\.orbit$/i, '') : project.meta.title).trim() || 'proyecto';
   return `${sanitizeFileName(title)}${opts.source === 'selection' ? '-seleccion' : ''}.wav`;
 }
 

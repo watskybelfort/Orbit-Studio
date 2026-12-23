@@ -521,6 +521,14 @@ describe('utilidades puras de nombre y ruta', () => {
     ).toBe(`${project.patterns[patternId]!.name}.wav`);
   });
 
+  it('suggestedExportName: con el proyecto guardado, el nombre de su archivo', async () => {
+    const core = await import('@orbit/core');
+    const { suggestedExportName } = await import('../src/export/run-export');
+    const project = core.createEmptyProject('Nuevo proyecto');
+    const at = 'D:\\Temas\\Noche v1.2.orbit';
+    expect(suggestedExportName(project, { ...BASE_OPTS, source: 'song' }, at)).toBe('Noche v1.2.wav');
+    expect(suggestedExportName(project, { ...BASE_OPTS, source: 'selection' }, at)).toBe('Noche v1.2-seleccion.wav');
+  });
 
   it('exportStemPlan: cada stem, con el nombre que enseña el Mixer', async () => {
     const core = await import('@orbit/core');
