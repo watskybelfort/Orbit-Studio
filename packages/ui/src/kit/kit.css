@@ -1060,4 +1060,30 @@
     overflow-wrap: anywhere;
     text-wrap: pretty;
   }
+
+  /* Los colores de Windows quitan rellenos y sombras: queda el borde. */
+  @media (forced-colors: active) {
+    .o-btn,
+    .o-ib,
+    .o-seg,
+    .o-sw,
+    .o-fld,
+    .o-sel,
+    .o-list {
+      border: 1px solid;
+    }
+
+    .o-sw::before,
+    .o-sl::after,
+    .o-sl__fill,
+    .o-sel::picker-icon,
+    .o-sel option::checkmark {
+      forced-color-adjust: none;
+      background: currentColor;
+    }
+
+    .o-seg > button:is([aria-checked='true'], [aria-selected='true']) {
+      text-decoration: underline;
+    }
+  }
 }
