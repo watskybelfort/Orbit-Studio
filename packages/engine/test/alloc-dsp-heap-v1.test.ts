@@ -21,8 +21,10 @@
 
 import { Session } from 'node:inspector/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SlicerVoice } from '../src/dsp/voices';
 import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 import { GOLDEN_FIXTURES, type GoldenFixture } from './golden/fixtures';
+import { settled } from './heap-settle';
 
 const SR = 48000;
 const INTERVAL = 64;
@@ -74,14 +76,13 @@ async function dspAllocations(core: KernelCore, blocks: number, budget = Infinit
   const l = new Float32Array(MAX_BLOCK);
   const r = new Float32Array(MAX_BLOCK);
   for (let b = 0; b < warm; b++) core.process(l, r, MAX_BLOCK);
-  // Por encima del presupuesto, otra medida y vale la menor, por lo mismo
-  // que `alloc-heap-v1`: el código optimizado puede llegar después del
-  // calentamiento. Una basura de verdad sale en las dos. Solo cuando hace
-  // falta, para no duplicar el perfilador de heap en toda la suite.
-  const first = await sampleOnce(core, l, r, blocks);
-  if (first.kbPerSec < budget) return first;
-  const second = await sampleOnce(core, l, r, blocks);
-  return second.kbPerSec < first.kbPerSec ? second : first;
+  return settled(
+    () => sampleOnce(core, l, r, blocks),
+    (count) => {
+      for (let b = 0; b < count; b++) core.process(l, r, MAX_BLOCK);
+    },
+    budget,
+  );
 }
 
 async function sampleOnce(core: KernelCore, l: Float32Array, r: Float32Array, blocks: number): Promise<DspAllocations> {
@@ -240,5 +241,27 @@ describe('basura en dsp/ con historia mezclada (todos los fixtures en el mismo p
       const res = await dspAllocations(cores[i]!, 1500, limit, warmBlocks(f));
       expect(res.kbPerSec, res.where.slice(0, 5).join(' · ')).toBeLessThan(limit);
     }, 30_000);
+  });
+
+  // Sin medir: el fallo iba y venía según cuándo pasara el recolector (dos ventanas de cada ocho, a 3-60 MB/s), y una
+  // prueba así también iría y vendría. Lo que lo evita sí se puede mirar.
+  it('al callar un instrumento queda una voz suya: sin ella, el recolector hace tirar el código optimizado', () => {
+    const f = GOLDEN_FIXTURES.find((x) => x.name === 'inst-slicer-loop')!;
+    const core = coreFor(f);
+    const inside = core as unknown as { voices: unknown[]; lastBorn: Map<string, unknown> };
+    const l = new Float32Array(MAX_BLOCK);
+    const r = new Float32Array(MAX_BLOCK);
+    let quiet = 0;
+    for (let b = 0; b < 1500; b++) {
+      core.process(l, r, MAX_BLOCK);
+      if (inside.voices.length > 0 || inside.lastBorn.size === 0) continue;
+      quiet++;
+      expect(inside.lastBorn.get('slicer')).toBeInstanceOf(SlicerVoice);
+    }
+    expect(quiet).toBeGreaterThan(0);
+    // Y no retiene el audio de un sample que se va.
+    core.handleMessage({ type: 'collectSamples', keep: [] });
+    expect(inside.lastBorn.size).toBe(0);
+    core.dispose();
   });
 });

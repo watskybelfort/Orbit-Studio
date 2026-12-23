@@ -33,6 +33,7 @@ import type { CompiledProject } from '../src/protocol';
 import { stretchTransients } from '../src/render/stretch';
 import { serveStretchRequests } from '../src/render/stretch-plan';
 import { GOLDEN_FIXTURES } from './golden/fixtures';
+import { settled } from './heap-settle';
 
 const SR = 48000;
 const SRC_SR = 44100;
@@ -70,16 +71,13 @@ async function kernelAllocations(
     }
   };
   await warmUp(1500);
-  // Si la medida se pasa del presupuesto, otra más y vale la menor: una basura
-  // de verdad sale en todas. Solo se repite cuando hace falta: medir siempre
-  // dos veces duplicaba el perfilador de heap y ahogaba a otros tests.
-  let best = await sampleOnce(core, l, r, blocks, files, ignore);
-  for (let again = 0; again < 2 && best.kbPerSec >= budget; again++) {
-    await warmUp(500);
-    const next = await sampleOnce(core, l, r, blocks, files, ignore);
-    if (next.kbPerSec < best.kbPerSec) best = next;
-  }
-  return best;
+  return settled(
+    () => sampleOnce(core, l, r, blocks, files, ignore),
+    (count) => {
+      for (let b = 0; b < count; b++) core.process(l, r, MAX_BLOCK);
+    },
+    budget,
+  );
 }
 
 async function sampleOnce(
