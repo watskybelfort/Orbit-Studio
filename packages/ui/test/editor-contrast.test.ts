@@ -66,8 +66,9 @@ describe.each(THEMES)('tema %s', (theme) => {
 
   it.each([
     ['de la pista', [...HEADERS, '.pl-track.muted', 'button.pl-led']],
-    ['del canal', [...RACK, '.rack-rows', '.rack-loose', '.rack-row', 'button.rack-led']],
-    ['del canal elegido', [...RACK, '.rack-rows', '.rack-loose', '.rack-row.sel', 'button.rack-led']],
+    // El piloto se dibuja a 9 px dentro de un botón de 24.
+    ['del canal', [...RACK, '.rack-rows', '.rack-loose', '.rack-row', 'button.rack-led', 'button.rack-led::before']],
+    ['del canal elegido', [...RACK, '.rack-rows', '.rack-loose', '.rack-row.sel', 'button.rack-led', 'button.rack-led::before']],
   ])('el LED %s, apagado, sigue siendo un botón que se ve', (_, led) => {
     expect(shapeContrast(theme, led)).toBeGreaterThanOrEqual(3);
   });

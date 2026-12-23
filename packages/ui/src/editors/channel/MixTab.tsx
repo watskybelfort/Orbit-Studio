@@ -74,7 +74,7 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
         </div>
         <div className="chan-toggles">
           <button
-            className={`chan-toggle${channel.mute ? ' on' : ''}`}
+            className={`chan-toggle mute${channel.mute ? ' on' : ''}`}
             title={tr('Silenciar este canal', 'Mute this channel')}
             onClick={() =>
               patch(
@@ -88,7 +88,7 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
             Mute
           </button>
           <button
-            className={`chan-toggle${channel.solo ? ' on' : ''}`}
+            className={`chan-toggle solo${channel.solo ? ' on' : ''}`}
             title={tr('Escuchar solo este canal', 'Solo this channel')}
             onClick={() =>
               patch(

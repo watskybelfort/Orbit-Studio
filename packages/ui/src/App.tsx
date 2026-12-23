@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import './theme/v4.css'; // el orden de las capas: antes que ningún otro CSS
 import './theme/compat.css'; // los nombres de hoy con los valores de la v4
 import './theme/material.css'; // qué es cristal, qué es opaco y el velo
+import './theme/estados.css'; // un color para cada significado
 import './theme/base.css';
 import './theme/tokens.css';
 import './theme/marca.css';

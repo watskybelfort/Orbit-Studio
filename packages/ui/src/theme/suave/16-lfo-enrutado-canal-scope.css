@@ -35,21 +35,6 @@ html[data-style='soft'] .lfo-row {
   background: var(--fill-hover);
 }
 
-html[data-style='soft'] .lfo-led {
-  width: 11px;
-  height: 11px;
-  border-color: transparent;
-  background: var(--fill-pressed);
-  transition:
-    background-color 120ms var(--ease-out),
-    box-shadow 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .lfo-led.on {
-  background: var(--accent-mark);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
 html[data-style='soft'] .lfo-name {
   font-size: var(--text-sm);
 }
@@ -186,9 +171,15 @@ html[data-style='soft'] .graph-port {
   box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-ink) 35%, transparent);
 }
 
-/* En claro el verde se perdía contra el nodo blanco: un aro de su mismo tono. */
+/* En claro un color vivo se pierde contra el nodo blanco: van llenos y con la flecha
+   en blanco. */
+html[data-style='soft'][data-theme='light'] .graph-port {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
 html[data-style='soft'][data-theme='light'] .graph-port.send {
-  border: 1px solid oklch(from var(--meter) min(l, 0.6) c h);
+  background: var(--on-ink);
 }
 
 html[data-style='soft'] .graph-port.out {

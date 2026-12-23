@@ -1,0 +1,107 @@
+/* Un color, un significado:
+
+     verde    encendido o sonando      --on
+     acento   elegido o para pulsar    --accent-*
+     rojo     grabar o borrar          --rec, --danger-ink
+     ámbar    en solo o aviso          --warn
+
+   Y lo silenciado no tiene color: es un botón lleno del gris de la letra.
+
+   Aquí va lo que en «Suave» lo contaba de otra manera. Los medidores siguen la misma
+   tabla: `--meter`, `--meter-hot` y `--meter-clip` son estos colores (compat.css). */
+@layer kit {
+  /* ── Encendido ── */
+  html[data-style='soft'] .set-toggle.on,
+  html[data-style='soft'] .ats-power input:checked + .ats-power-track,
+  html[data-style='soft'] .at-switch input:checked + .at-switch-track {
+    border-color: transparent;
+    background: var(--on);
+  }
+
+  html[data-style='soft'] .mon-switch.on {
+    border-color: color-mix(in srgb, var(--on) 45%, transparent);
+    background: color-mix(in srgb, var(--on) 18%, transparent);
+  }
+
+  /* ── Piloto ── Uno para todos: 9 px, un aro si está apagado y lleno si está
+     encendido, para que se distinga sin el color. El botón mide más que el dibujo. */
+  html[data-style='soft'] :is(.rack-led, .lfo-led) {
+    display: grid;
+    place-items: center;
+    width: var(--rack-led, 14px);
+    height: 24px;
+    border: none;
+    background: none;
+    box-shadow: none;
+  }
+
+  html[data-style='soft'] :is(.rack-led, .lfo-led)::before,
+  html[data-style='soft'] :is(.midi-led, .fxc-dot) {
+    content: '';
+    box-sizing: border-box;
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid color-mix(in srgb, var(--text) 55%, transparent);
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    transition: background-color var(--t-fade) linear;
+  }
+
+  html[data-style='soft'] :is(.rack-led, .lfo-led).on::before,
+  html[data-style='soft'] .midi-led.on,
+  html[data-style='soft'] .fxc-led[aria-checked='true'] > .fxc-dot {
+    border-color: transparent;
+    background: var(--on);
+    box-shadow: 0 0 5px color-mix(in srgb, var(--on) 45%, transparent);
+  }
+
+  html[data-style='soft'] .rack-led.solo::before {
+    border-color: transparent;
+    background: var(--warn);
+    box-shadow: 0 0 5px color-mix(in srgb, var(--warn) 45%, transparent);
+  }
+
+  html[data-style='soft'] :is(.rack-led, .lfo-led):hover:not(.on)::before {
+    border-color: var(--text);
+  }
+
+  /* ── Suena ── */
+  html[data-style='soft'] .browser-entry.playing .browser-entry-dot {
+    background: var(--on);
+  }
+
+  html[data-style='soft'] .browser-entry.playing .browser-entry-name {
+    color: var(--on-ink);
+  }
+
+  html[data-style='soft'] .rack-play.on {
+    background: color-mix(in srgb, var(--on) 16%, transparent);
+    color: var(--on-ink);
+  }
+
+  /* ── Lo que entra por el micro ── */
+  html[data-style='soft'] .mon-level,
+  html[data-style='soft'] .in-meter-fill,
+  html[data-style='soft'] .input-route-meter > span {
+    background: var(--on);
+  }
+
+  html[data-style='soft'] .tbtn.mon.hot .mon-level,
+  html[data-style='soft'] .in-meter-fill.hot {
+    background: var(--rec);
+  }
+
+  /* ── Solo y silencio ── */
+  html[data-style='soft'] :is(.strip-btn.on-solo, .chan-toggle.solo.on, .rack-group-btn.solo.on) {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--warn) 16%, transparent);
+    color: var(--warn-ink);
+  }
+
+  html[data-style='soft'] :is(.strip-btn.on-mute, .chan-toggle.mute.on, .rack-group-btn.mute.on) {
+    border-color: transparent;
+    background: var(--text-dim);
+    color: var(--window);
+  }
+}

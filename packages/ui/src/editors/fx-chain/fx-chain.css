@@ -354,11 +354,6 @@ html[data-style='soft'] .fxc-item.open > .fxc-row {
   background: var(--fill-selected);
 }
 
-html[data-style='soft'] .fxc-led[aria-checked='true'] > .fxc-dot {
-  border-color: var(--meter-ink);
-  background: var(--meter-ink);
-}
-
 html[data-style='soft'] .fxc-name {
   font-size: var(--text-sm);
   font-weight: 500;

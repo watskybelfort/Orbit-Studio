@@ -1055,14 +1055,14 @@ export function ChannelRack() {
                 />
               )}
               <button
-                className={`rack-group-btn${groupFlagOn(group.id, 'mute') ? ' on' : ''}`}
+                className={`rack-group-btn mute${groupFlagOn(group.id, 'mute') ? ' on' : ''}`}
                 title={tr('Mute de toda la carpeta', 'Mute the whole folder')}
                 onClick={() => toggleGroupFlag(group.id, 'mute')}
               >
                 M
               </button>
               <button
-                className={`rack-group-btn${groupFlagOn(group.id, 'solo') ? ' on' : ''}`}
+                className={`rack-group-btn solo${groupFlagOn(group.id, 'solo') ? ' on' : ''}`}
                 title={tr('Solo de toda la carpeta', 'Solo the whole folder')}
                 onClick={() => toggleGroupFlag(group.id, 'solo')}
               >

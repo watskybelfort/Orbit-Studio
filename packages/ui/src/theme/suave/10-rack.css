@@ -40,11 +40,6 @@ html[data-style='soft'] .rack-play {
   color: var(--accent-ink);
 }
 
-html[data-style='soft'] .rack-play.on {
-  border: none;
-  background: var(--fill-selected);
-}
-
 html[data-style='soft'] .rack-pattern-name {
   padding: 3px 7px;
   border-radius: 6px;
@@ -182,25 +177,6 @@ html[data-style='soft'] .rack-row:hover {
 
 html[data-style='soft'] .rack-row.sel {
   background: var(--fill-selected);
-}
-
-html[data-style='soft'] .rack-led {
-  width: 12px;
-  height: 12px;
-  border: 1px solid color-mix(in srgb, var(--text) 55%, transparent);
-  background: transparent;
-}
-
-html[data-style='soft'] .rack-led.on {
-  border-color: transparent;
-  background: var(--meter);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--meter) 55%, transparent);
-}
-
-/* Solo: el anillo del acento va después del halo verde, que lo tapaba. */
-html[data-style='soft'] .rack-led.solo {
-  border-color: var(--accent-mark);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 html[data-style='soft'] .rack-name {

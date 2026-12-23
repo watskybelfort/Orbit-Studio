@@ -29,7 +29,8 @@ import { readText } from './read-source';
 export type Theme = 'dark' | 'light' | 'acrylic';
 export const THEMES: readonly Theme[] = ['dark', 'light', 'acrylic'];
 
-/** Un elemento del camino, escrito como selector: `'.pr-key.pr-lane:hover'`. */
+/** Un elemento del camino, escrito como selector: `'.pr-key.pr-lane:hover'`. El dibujo de
+    un `::before` va detrás de su dueño: `['.rack-led', '.rack-led::before']`. */
 export type Path = string[];
 /** Color con alfa; los canales de 0 a 255 y sin redondear. */
 export type Rgba = [number, number, number, number];
@@ -172,7 +173,7 @@ function indexOf(rules: Rule[]): Index {
 }
 
 /** Las primeras hojas que importa `App.tsx`, en su orden. */
-const FIRST = ['v4', 'compat', 'material', 'base', 'tokens', 'marca'].map((name) => join('theme', `${name}.css`));
+const FIRST = ['v4', 'compat', 'material', 'estados', 'base', 'tokens', 'marca'].map((name) => join('theme', `${name}.css`));
 
 /**
  * Las hojas en tres tandas: los tokens, cada componente, y el tema. Con sus capas,
@@ -202,7 +203,7 @@ const RULES = loadRules();
 // ── Quién gana ──────────────────────────────────────────────────────────────
 
 function matchesCompound(c: Compound, el: Compound): boolean {
-  if (c.element) return false;
+  if (c.element !== el.element) return false;
   if (c.tag && c.tag !== '*' && c.tag !== el.tag) return false;
   if (!c.cls.every((k) => el.cls.includes(k)) || !c.ids.every((k) => el.ids.includes(k))) return false;
   if (!c.attrs.every(([n, v]) => el.attrs.some(([m, w]) => m === n && (v === null || v === w)))) return false;
@@ -211,7 +212,7 @@ function matchesCompound(c: Compound, el: Compound): boolean {
     if (p.name === 'has') return false;
     const any = () => splitTop(p.args ?? '', ',').some((s) => {
       const { parts } = parseSelector(s);
-      return parts.length === 1 && matchesCompound(parts[0]!.compound, el);
+      return parts.length === 1 && matchesCompound(parts[0]!.compound, { ...el, element: null });
     });
     if (p.name === 'not') return !any();
     if (p.name === 'is' || p.name === 'where') return any();

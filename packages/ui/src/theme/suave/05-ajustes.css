@@ -231,10 +231,6 @@ html[data-style='soft'] .set-toggle {
   transition: background-color 180ms var(--ease-out);
 }
 
-html[data-style='soft'] .set-toggle.on {
-  background: var(--accent-mark);
-}
-
 html[data-style='soft'] .set-toggle-knob {
   top: 2px;
   left: 2px;
@@ -627,18 +623,6 @@ html[data-style='soft'] .input-route {
 
 html[data-style='soft'] .midi-device:hover {
   background: var(--fill-pressed);
-}
-
-html[data-style='soft'] .midi-led {
-  width: 8px;
-  height: 8px;
-  border: none;
-  background: color-mix(in srgb, var(--text) 16%, transparent);
-}
-
-html[data-style='soft'] .midi-led.on {
-  background: var(--accent-mark);
-  box-shadow: 0 0 7px var(--accent-mark);
 }
 
 html[data-style='soft'] .in-meter {

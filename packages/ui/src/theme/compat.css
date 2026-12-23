@@ -24,8 +24,13 @@
     --fill-selected: var(--accent-soft);
     --focus-halo: 0 0 0 2px var(--accent-ink);
 
-    /* Los estados, cuando son letra: la misma tinta para el mismo significado. */
+    /* Los estados: el mismo color para el mismo significado (estados.css). */
+    --meter: var(--on);
+    --meter-hot: var(--warn);
+    --meter-clip: var(--rec);
+    --danger: var(--rec);
     --meter-ink: var(--on-ink);
+    --meter-hot-ink: var(--warn-ink);
     --meter-clip-ink: var(--rec-ink);
 
     /* Elevación. */

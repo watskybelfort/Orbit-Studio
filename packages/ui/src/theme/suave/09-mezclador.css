@@ -103,16 +103,6 @@ html[data-style='soft'] .strip-btn:hover {
   background: var(--fill-pressed);
 }
 
-html[data-style='soft'] .strip-btn.on-mute {
-  color: var(--meter-clip-ink);
-  background: color-mix(in srgb, var(--meter-clip) 16%, transparent);
-}
-
-html[data-style='soft'] .strip-btn.on-solo {
-  color: var(--meter-hot-ink);
-  background: color-mix(in srgb, var(--meter-hot) 16%, transparent);
-}
-
 html[data-style='soft'] .strip-route {
   height: 12px;
 }
