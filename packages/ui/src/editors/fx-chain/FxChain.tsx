@@ -4,9 +4,8 @@
  *
  * Solo se pintan los efectos que hay, a 32 px por fila: encendido, nombre, dato
  * vivo (`fx-live.ts`) y flecha. La mezcla y «más» salen en la fila que se toca o
- * tiene el foco, entre el nombre y el dato, y no lo mueven. Los huecos siguen
- * numerados en el modelo —la automatización y los LFO apuntan a ellos—; aquí
- * solo dejan de ocupar pantalla.
+ * tiene el foco, entre el nombre y el dato, y no lo mueven. En el modelo siguen
+ * siendo huecos numerados; aquí los vacíos solo dejan de ocupar pantalla.
  *
  * Con el teclado: ↑ ↓ recorren, Intro abre, Espacio enciende o apaga y Supr
  * quita (`fx-keys.ts`).

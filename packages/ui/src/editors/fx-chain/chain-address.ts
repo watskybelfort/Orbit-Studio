@@ -71,8 +71,7 @@ export function readChain(project: Pick<Project, 'mixer' | 'channels'>, at: Chai
 /**
  * Dónde entra «Añadir efecto»: detrás del último, que es donde se ve el botón.
  * Si el último hueco ya está ocupado, en el hueco libre más cercano al final.
- * null = no cabe ninguno. Nadie se mueve de sitio: la automatización y los LFO
- * apuntan al número de hueco.
+ * null = no cabe ninguno. Añadir uno no mueve a los demás.
  */
 export function appendIndex(slots: readonly (EffectSlot | null)[]): number | null {
   let last = slots.length - 1;
