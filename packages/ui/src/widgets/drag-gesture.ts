@@ -33,6 +33,8 @@ export interface DragDocument {
 export interface DragElement {
   setPointerCapture(pointerId: number): void;
   focus(options?: { preventScroll?: boolean; focusVisible?: boolean }): void;
+  blur?(): void;
+  matches?(selector: string): boolean;
   requestPointerLock?(): Promise<void>;
   readonly ownerDocument?: DragDocument;
 }
@@ -126,6 +128,8 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
     capturePointer(el, e.pointerId);
     // El foco al control: después del arrastre, las flechas lo afinan. Sin el
     // anillo: con la última tecla reciente, salía alrededor de lo que se arrastra.
+    // Y si ya lo tenía, volver a dárselo no lo quita: antes hay que soltarlo.
+    if (el.matches?.(':focus-visible')) el.blur?.();
     el.focus({ preventScroll: true, focusVisible: false });
     this.history.beginGesture();
     const position = h.press(e);

@@ -19,7 +19,7 @@ interface Probe {
 }
 
 /** Una perilla de 0 a 1 que empieza en 0,5. */
-function knob(over: { factory?: boolean } = {}): Probe {
+function knob(over: { factory?: boolean; ringed?: boolean } = {}): Probe {
   const out: number[] = [];
   const log: string[] = [];
   const captured: number[] = [];
@@ -27,6 +27,8 @@ function knob(over: { factory?: boolean } = {}): Probe {
   const el: DragElement = {
     setPointerCapture: (id: number) => void captured.push(id),
     focus: () => void log.push('foco'),
+    blur: () => void log.push('suelta el foco'),
+    matches: (selector) => over.ringed === true && selector === ':focus-visible',
   };
   const gesture = new DragGesture(
     {
@@ -67,6 +69,12 @@ function knob(over: { factory?: boolean } = {}): Probe {
 }
 
 describe('un arrastre', () => {
+  it('quita el anillo que dejó el teclado: con el foco ya puesto, volver a darlo no basta', () => {
+    const k = knob({ ringed: true });
+    k.gesture.onPointerDown(k.event());
+    expect(k.log).toEqual(['suelta el foco', 'foco', 'abre']);
+  });
+
   it('captura el puntero, abre un paso de Deshacer y lo cierra una sola vez', () => {
     const k = knob();
     k.gesture.onPointerDown(k.event());
