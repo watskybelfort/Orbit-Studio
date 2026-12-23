@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import './theme/base.css';
 import './theme/tokens.css';
+import './theme/marca.css';
 import { AppCrash } from './shell/AppCrash';
 import { ErrorBoundary } from './shell/ErrorBoundary';
 import { TitleBar } from './shell/TitleBar';

@@ -1,0 +1,120 @@
+/* Los tokens de la v4, tal como se aprobaron (docs/AUDIT/2026-12-23: apéndice A
+   del 03 y §3.11 del 92). PROVISIONAL: solo se usa mientras no exista
+   packages/ui/src/theme/v4.css. En cuanto exista, manda ese y este se borra. */
+
+:root:not([data-style='classic']) {   /* estos nombres ya existen hoy: acotados, «Clásico» no cambia. Acento, radio, letra y vidrio los elige el usuario */
+  --accent: #5aa9e6; --font-ui: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; --glass-alpha: .55;
+  --glass-tint: #101114; --on-accent: #ffffff; --radius: 8px;
+}
+:root {
+  --thumb: #ffffff; --thumb-lo: #e4e6ea; --thumb-line: #50545f;
+  --tile-1: #5a8fe6; --tile-2: #c9742f; --tile-3: #d9574c; --tile-4: #8a63d2; --tile-5: #258f7a; --tile-6: #7b808d;
+  /* geometría: todo cuelga del radio del usuario (Ajustes) */
+  --corner: superellipse(1.4);
+  --ck: 1.25;                                  /* radio CSS / radio que lee el ojo; ajustado al trazado de iOS */
+  --r-xs: calc(var(--radius) * .5);            /* 4  pasos, clips, marcas */
+  --r-sm: calc(var(--radius) * .875);          /* 7  controles de 24 */
+  --r-md: calc(var(--radius) * 1.125);         /* 9  controles de 28–32, filas de menú */
+  --r-lg: calc(var(--radius) * 1.5);           /* 12 grupos, tarjetas, tiras */
+  --r-xl: calc(var(--radius) * 2);             /* 16 ventanas, popovers */
+  --r-2xl: calc(var(--radius) * 2.75);         /* 22 hojas */
+  /* alturas */
+  --h-xs: 20px; --h-sm: 24px; --h-md: 28px; --h-lg: 32px; --h-xl: 40px;
+  /* espacio */
+  --s-1: 2px; --s-2: 4px; --s-3: 8px; --s-4: 12px; --s-5: 16px; --s-6: 20px; --s-7: 24px; --s-8: 32px;
+  /* muelles (respuesta · amortiguación) */
+  --spring-press: linear(0, .005 1.3%, .02 2.5%, .081 5.4%, .163 8.3%, .458 17.9%, .548 21.3%, .626 24.6%, .694 27.9%, .758 31.7%, .81 35.4%, .851 39.2%, .891 43.8%, .923 48.8%, .947 54.2%, .966 60.4%, .989 75%, 1);
+  --t-press: 220ms;
+  --spring-snap: linear(0, .005 1.3%, .025 2.9%, .058 4.6%, .099 6.3%, .201 9.6%, .521 19.2%, .618 22.5%, .703 25.8%, .767 28.8%, .828 32.1%, .878 35.4%, .921 39.2%, .955 43.3%, .979 47.5%, .996 52.1%, 1.006 57.5%, 1.011 69.2%, 1);
+  --t-snap: 340ms;
+  --spring-move: linear(0, .006 1.7%, .024 3.3%, .05 5%, .091 7.1%, .171 10.4%, .465 21.7%, .552 25.4%, .63 29.2%, .69 32.5%, .749 36.3%, .798 40%, .839 43.8%, .88 48.3%, .913 53.3%, .94 58.8%, .961 64.6%, .987 78.3%, 1);
+  --t-move: 380ms;
+  --spring-pop: linear(0, .006 1.3%, .024 2.5%, .062 4.2%, .113 5.8%, .221 8.8%, .583 17.5%, .688 20.4%, .779 23.3%, .854 26.3%, .915 29.2%, .961 32.1%, .996 35%, 1.019 37.9%, 1.035 40.8%, 1.046 47.5%, 1.004 76.3%, 1);
+  --t-pop: 590ms;
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --t-exit: 120ms;
+  --t-fade: 100ms;
+}
+@supports not (corner-shape: squircle) { :root { --ck: 1; } }
+
+:root:not([data-style='classic']), [data-theme='dark']:not([data-style='classic']) {
+  --bg: #0e0f12; --danger-ink: #ff8580; --text: #f1f2f5; --text-dim: #aeb2bd; --warn: #e6b04a; --warn-ink: #f0c36a;
+}
+:root, [data-theme='dark'] {
+  color-scheme: dark;
+  --chrome: #17181c; --window: #1b1c21; --cell: #25262c; --raised: #4a4d58;
+  --text-faint: #7d818d;
+  --fill-ink: 120 124 140; --fill-1: rgb(var(--fill-ink) / .32); --fill-2: rgb(var(--fill-ink) / .22); --fill-3: rgb(var(--fill-ink) / .14);
+  --separator: rgb(255 255 255 / .09); --hair-in: rgb(255 255 255 / .12); --hair-out: rgb(0 0 0 / .55); --spec: rgb(255 255 255 / .2);
+  --accent-fill: oklch(from var(--accent) min(l, .53) c h);
+  --accent-mark: oklch(from var(--accent) max(l, .68) c h);
+  --accent-ink: oklch(from var(--accent) max(l, .76) c h);
+  --accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
+  --on: #3dbb66; --on-ink: #5fd486; --rec: #e6564b; --rec-ink: #ff8a7f; 
+  --knob: #33353d; --knob-hi: rgb(255 255 255 / .1);
+  --step-a: color-mix(in srgb, var(--text) 14%, var(--window)); --step-b: color-mix(in srgb, var(--text) 22%, var(--window));   /* paso vacío: 1,5 y 1,96 a 1 */
+  --mat-popup: rgb(38 40 47 / .76); --mat-blur: blur(30px) saturate(1.7);
+  --scrim: rgb(0 0 0 / .42);
+  --e-1: 0 .5px 1px rgb(0 0 0 / .3), 0 2px 6px rgb(0 0 0 / .22);
+  --e-2: 0 0 0 .5px var(--hair-out), 0 8px 24px -4px rgb(0 0 0 / .36);
+  --e-3: 0 0 0 .5px var(--hair-out), 0 10px 28px -6px rgb(0 0 0 / .46), 0 28px 64px -16px rgb(0 0 0 / .5);
+  --e-4: 0 0 0 .5px var(--hair-out), 0 12px 32px -6px rgb(0 0 0 / .5), 0 24px 56px -12px rgb(0 0 0 / .42);
+  --e-5: 0 0 0 .5px var(--hair-out), 0 24px 80px -10px rgb(0 0 0 / .62);
+}
+[data-theme='light']:not([data-style='classic']) {
+  --bg: #e3e5ea; --danger-ink: #b3261e; --text: #15171c; --text-dim: #565b68; --warn: #ad7a05; --warn-ink: #7a5300;
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --chrome: #f6f7f9; --window: #f1f2f5; --cell: #ffffff; --raised: #ffffff;
+  --text-faint: #7b808d;
+  --fill-ink: 110 116 130; --fill-1: rgb(var(--fill-ink) / .22); --fill-2: rgb(var(--fill-ink) / .15); --fill-3: rgb(var(--fill-ink) / .1);
+  --separator: rgb(20 24 34 / .1); --hair-in: rgb(255 255 255 / .7); --hair-out: rgb(20 24 34 / .14); --spec: rgb(255 255 255 / .9);
+  --accent-fill: oklch(from var(--accent) min(l, .53) c h);
+  --accent-mark: oklch(from var(--accent) min(l, .6) c h);
+  --accent-ink: oklch(from var(--accent) min(l, .48) c h);
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
+  --on: #2a9d50; --on-ink: #1b6d3a; --rec: #d23f34; --rec-ink: #a83427; 
+  --knob: #ffffff; --knob-hi: rgb(255 255 255 / 1);
+  --step-a: color-mix(in srgb, var(--text) 20%, var(--window)); --step-b: color-mix(in srgb, var(--text) 30%, var(--window));
+  --mat-popup: rgb(252 252 254 / .78); --mat-blur: blur(30px) saturate(1.8);
+  --scrim: rgb(20 24 34 / .22);
+  --e-1: 0 0 0 .5px rgb(20 24 34 / .06), 0 1px 1px rgb(20 24 34 / .06), 0 2px 6px rgb(20 24 34 / .12);
+  --e-2: 0 0 0 .5px var(--hair-out), 0 8px 24px -6px rgb(20 24 34 / .14);
+  --e-3: 0 0 0 .5px var(--hair-out), 0 10px 28px -8px rgb(20 24 34 / .2), 0 28px 60px -18px rgb(20 24 34 / .24);
+  --e-4: 0 0 0 .5px var(--hair-out), 0 12px 32px -8px rgb(20 24 34 / .2), 0 24px 56px -16px rgb(20 24 34 / .2);
+  --e-5: 0 0 0 .5px var(--hair-out), 0 24px 80px -14px rgb(20 24 34 / .34);
+}
+[data-theme='acrylic']:not([data-style='classic']) {
+  --bg: color-mix(in srgb, var(--glass-tint) calc(var(--glass-alpha) * 91%), transparent); --text: #f6f7f9; --text-dim: #c9ccd4;
+}
+[data-theme='acrylic'] {
+  color-scheme: dark;
+  --chrome: color-mix(in srgb, color-mix(in srgb, var(--glass-tint), var(--text) 4%) calc(var(--glass-alpha) * 76%), transparent);
+  --window: #15161a; --cell: #212329; --raised: #4b4e5a;
+  --text-faint: #8e93a0;
+  --fill-ink: 142 147 163; --fill-1: rgb(var(--fill-ink) / .32); --fill-2: rgb(var(--fill-ink) / .22); --fill-3: rgb(var(--fill-ink) / .14);
+  --separator: rgb(255 255 255 / .11); --hair-in: rgb(255 255 255 / .14); --hair-out: rgb(0 0 0 / .5); --spec: rgb(255 255 255 / .26);
+  --accent-ink: oklch(from var(--accent) max(l, .8) c h);
+  --mat-popup: color-mix(in srgb, color-mix(in srgb, var(--glass-tint), var(--text) 5%) 70%, transparent); --mat-blur: blur(34px) saturate(1.8);
+}
+
+/* Los valores que corrige el crítico: van detrás y ganan. */
+:root:not([data-style='classic']), [data-theme='dark']:not([data-style='classic']) { --danger-ink: #ff8f8a; }
+:root, [data-theme='dark'] {
+  --raised: #646876;                                   /* pulgar del segmentado */
+  --thumb-rest: #8b8f9c; --thumb-rest-line: #17181c;   /* pomo de fader en reposo */
+  --thumb-live: #f1f2f5; --thumb-live-line: #50545f;   /* elegida, bajo el puntero, agarrado */
+  --rec-fill: oklch(from var(--rec) min(l, .56) c h);  /* cápsula grabando, letra blanca */
+  --mat-popup: rgb(38 40 47 / .86);
+}
+[data-theme='light']:not([data-style='classic']) { --danger-ink: #b3261e; }
+[data-theme='light'] {
+  --raised: #ffffff;
+  --thumb-rest: #ffffff; --thumb-rest-line: #50545f; --thumb-live: #ffffff;
+  --mat-popup: rgb(252 252 254 / .86);
+}
+[data-theme='acrylic'] {
+  --raised: #646876;
+  --mat-popup: color-mix(in srgb, color-mix(in srgb, var(--glass-tint), var(--text) 5%) 86%, transparent);
+}

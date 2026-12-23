@@ -1,0 +1,14 @@
+<!-- El emblema de Orbit. Este archivo es el ORIGINAL: de aquí salen el icono, la
+     portada, «Acerca de», el instalador y la web. Tras tocarlo:
+     node tools/marca/generar.mjs. Los colores, en theme/marca.css. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linecap="round">
+  <defs>
+    <linearGradient id="orbita" x1="12" y1="54" x2="54" y2="12" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3e93da"/>
+      <stop offset="1" stop-color="#8fd0ff"/>
+    </linearGradient>
+  </defs>
+  <path id="aro" d="M56.107 22.26A26 26 0 1 1 41.74 7.893" stroke="url(#orbita)" stroke-width="4"/>
+  <circle id="satelite" cx="50.385" cy="13.615" r="5" fill="#eef2f8"/>
+  <path id="ondas" d="M20 27v10M26 23v18M32 19v26M38 25v14M44 28v8" stroke="#eef2f8" stroke-width="4"/>
+</svg>

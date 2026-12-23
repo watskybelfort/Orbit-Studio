@@ -1,0 +1,31 @@
+/* Los colores de la marca: el emblema, la placa del icono y la hoja de los
+   `.orbit`. No siguen al acento que elige cada uno: el logo es siempre el mismo.
+
+   De aquí, de `marca/emblema.svg` y de `marca/nombre.svg` salen el icono de
+   Windows, la portada, los colores del instalador y los de la web. Tras tocar
+   algo:
+     node tools/marca/generar.mjs
+   Si se olvida, `tools/marca/generar.test.ts` dice qué se quedó atrás. */
+
+:root {
+  --brand-ring-a: #3e93da;
+  --brand-ring-b: #8fd0ff;
+  --brand-ink: #eef2f8;
+  /* La placa, de arriba abajo, y el canto claro de 1 px que la separa de una
+     barra de tareas oscura. */
+  --brand-plate-a: #2a303c;
+  --brand-plate-b: #12151b;
+  --brand-plate-edge: rgb(255 255 255 / .2);
+  --brand-paper-a: #fbfcfe;
+  --brand-paper-b: #e6eaf1;
+  --brand-paper-fold: #c4ccd9;
+  --brand-paper-edge: rgb(20 24 34 / .3);
+}
+
+/* Sobre claro, las ondas de siempre daban 1,1:1: aquí van en el color del texto
+   y el aro baja de luz (4,2 y 3,1:1 sobre el fondo). */
+[data-theme='light'] {
+  --brand-ring-a: #1c71ab;
+  --brand-ring-b: #3687c2;
+  --brand-ink: var(--text);
+}
