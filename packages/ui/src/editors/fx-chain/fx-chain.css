@@ -257,14 +257,14 @@
 
 /* Cada perilla con sitio para su nombre: «Velocidad» y «Cantidad» se pegaban
    porque la perilla mide menos que su etiqueta. `min-width` gana al ancho en
-   línea que pone el Knob. */
+   línea que pone el Knob. El nombre más largo, «Frec. agudos», mide 67. */
 .fxc-params .knob,
 .fxc-params .chan-opt {
   min-width: 58px;
 }
 
 .fxc-params .knob-label {
-  max-width: 64px;
+  max-width: 68px;
 }
 
 .fxc.channel .fxc-params {
