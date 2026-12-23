@@ -119,6 +119,15 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   ReadRegStr $orbitIdioma HKCU "${INSTALL_REGISTRY_KEY}" "Idioma"
   ReadRegStr $orbitAsociar HKCU "${INSTALL_REGISTRY_KEY}" "Asociar"
   ReadRegStr $orbitAnterior HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+  ; Si la que consta está mal escrita, no es la de Orbit o su disco ya no está, se instala
+  ; en la de siempre y el registro queda bien. Sin esto no habría forma de repararlo.
+  ${If} $orbitAnterior != ""
+  ${AndIf} $INSTDIR == $orbitAnterior ; con /D= manda la persona
+    !insertmacro ORBIT_MOTOR '--sirve "$orbitAnterior"'
+    ${If} $0 > 0 ; si Windows no lo dejó correr (-1), se dirá más adelante
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${APP_FILENAME}"
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 ; ── Lo común al instalador ("" y ".") y al desinstalador ("un." y "un.") ──────
@@ -279,6 +288,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   Var orbitEvFallo
   Var orbitEvAbrir
   !ifdef BUILD_UNINSTALLER
+    Var orbitAqui ; donde está el desinstalador
     !pragma warning disable 6020 ; un.atomicRMDir y un.restoreFiles, de la plantilla: siguen enlaces, y ya no se usan
     !insertmacro ORBIT_COMUNES "un." "un."
     Function un.orbitSaltarPagina
@@ -477,8 +487,13 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
 !macroend
 
 !macro customUnInit
+  StrCpy $orbitAqui $OUTDIR ; la plantilla empieza en la carpeta de este desinstalador, y luego lee el registro
   !insertmacro ORBIT_SIN_BORRAR_DATOS
   Call un.orbitValidar
+  ${If} $0 == "no" ; la que consta no es la de Orbit: se prueba con esta, que pasa por lo mismo
+    StrCpy $INSTDIR $orbitAqui
+    Call un.orbitValidar
+  ${EndIf}
   ${If} $0 == "no se sabe"
     !insertmacro ORBIT_PARA 2 "No se pudo comprobar la carpeta de Orbit, quizá por el antivirus. No se ha borrado nada." "The Orbit folder couldn’t be checked, maybe because of your antivirus. Nothing was deleted."
   ${ElseIf} $0 != "si"

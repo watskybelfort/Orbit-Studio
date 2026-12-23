@@ -109,7 +109,7 @@ namespace OrbitSetup {
       if (!Directory.Exists(c)) return null;
       try { return Array.ConvertAll(Directory.GetFileSystemEntries(c), Path.GetFileName); } catch (IOException) { return new[] { "?" }; } catch (UnauthorizedAccessException) { return new[] { "?" }; }
     }
-    static string PorQueNoEscribe(string c) {
+    public static string PorQueNoEscribe(string c) {
       var d = c; while (d != null && !Directory.Exists(d)) d = Path.GetDirectoryName(d); if (d == null) return "ese disco no está";
       try { using (new FileStream(Path.Combine(d, "orbit-" + Guid.NewGuid().ToString("N") + ".tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) return null; }
       catch (IOException) { return "no se puede escribir ahí"; } catch (UnauthorizedAccessException) { return "no se puede escribir ahí"; }

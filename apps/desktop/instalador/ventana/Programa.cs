@@ -1,5 +1,6 @@
 // Así lo llama NSIS. Todo lo que no sea 0 quiere decir «no se sigue»:
 //   OrbitSetup.exe --comprobar <instalador> <SHA-512> <carpeta> <temporal> <KB>   sin ventana (/S): 0 bien, 10 llegó mal, 11 no cabe, 12 la carpeta no vale
+//   OrbitSetup.exe --sirve <carpeta>        ¿se puede instalar ahí? 0 sí, 3 no. Para la que consta en el registro
 //   OrbitSetup.exe --carpeta <carpeta>      ¿se puede quitar el programa de ahí? 0 sí, 3 no
 //   OrbitSetup.exe --preparar | --poner | --confirmar | --devolver | --quitar <carpeta>   los archivos (Motor.cs)
 //   OrbitSetup.exe --quitar-otra <vieja> <nueva>   si cambió de carpeta, quita Orbit de la de antes
@@ -19,11 +20,13 @@ namespace OrbitSetup {
     }
     /// null si se puede instalar en esa carpeta, venga de donde venga: la ventana, /D= o el registro.
     public static string Instalar(string c) { var r = Rutas.Limpia(c); return Rutas.PorQueNoInstalar(c, r == null ? null : Ventana.Contenido(r), Ventana.App); }
+    public static int Sirve(string c) { return Instalar(c) == null && Ventana.PorQueNoEscribe(Rutas.Limpia(c)) == null ? 0 : 3; }
     public static int Carpeta(string c) { return Rutas.PorQueNoQuitar(c, Rutas.Limpia(c) == null ? null : Ventana.Contenido(c), Ventana.App) == null ? 0 : 3; }
 #if !PRUEBAS
     [STAThread] static int Main(string[] a) {
       try {
         if (a.Length == 6 && a[0] == "--comprobar") return Comprobar(a);
+        if (a.Length == 2 && a[0] == "--sirve") return Sirve(a[1]);
         if (a.Length == 2 && a[0] == "--carpeta") return Carpeta(a[1]);
         if (a.Length == 2) switch (a[0]) {
           case "--preparar": return Motor.Preparar(a[1]); case "--poner": return Motor.Poner(a[1]); case "--confirmar": return Motor.Confirmar(a[1]);

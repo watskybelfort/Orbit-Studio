@@ -18,6 +18,8 @@ const { nsisChecksums } = de('app-builder-lib/out/toolsets/windows.js') as {
   nsisChecksums: Record<string, Record<string, string>>;
 };
 
+const plantilla = (f: string) => readFileSync(de.resolve(`app-builder-lib/templates/nsis/${f}`), 'utf8').replace(/\r\n/g, '\n');
+
 describe('el instalador se compila con NSIS 3.12', () => {
   it('la versión pedida es una que electron-builder sabe bajar y comprobar', () => {
     const pedida = /^toolsets:\n\s+nsis:\s*"([\d.]+)"/m.exec(leer('apps/desktop/electron-builder.yml'))?.[1] ?? '';
@@ -65,6 +67,14 @@ describe('el guion de NSIS no puede borrar de más', () => {
     expect(nsh.match(/ExecWait/g)).toHaveLength(1);
   });
 
+  it('una carpeta mala en el registro se arregla sola, y la de /D= se respeta', () => {
+    const init = /!macro customInit\n([\s\S]*?)!macroend/.exec(nsh)?.[1] ?? '';
+    expect(init).toMatch(/AndIf\} \$INSTDIR == \$orbitAnterior[\s\S]*--sirve "\$orbitAnterior"[\s\S]*\$0 > 0\s+StrCpy \$INSTDIR "\$LOCALAPPDATA\\Programs\\/);
+    // La del desinstalador también pasa por la misma validación antes de tocar nada.
+    expect(/!macro customUnInit\n([\s\S]*?)!macroend/.exec(nsh)?.[1]).toMatch(/StrCpy \$INSTDIR \$orbitAqui\n\s*Call un\.orbitValidar/);
+    expect(plantilla('uninstaller.nsh')).toMatch(/Function un\.onInit\n\s*SetOutPath \$INSTDIR/);
+  });
+
   it('OrbitSetup.exe trabaja en la temporal de NSIS, no donde se bajó el instalador', () => {
     expect(nsh).toMatch(/CreateProcessW\(p 0, w r2, p 0, p 0, i 0, i 0, p 0, w "\$PLUGINSDIR", p r0, p r1\)/);
     expect(nsh).toMatch(/SetOutPath \$PLUGINSDIR\n\s*ClearErrors\n\s*File "\/oname=\$PLUGINSDIR\\OrbitMotor\.exe"/);
@@ -74,7 +84,7 @@ describe('el guion de NSIS no puede borrar de más', () => {
     expect(nsh).not.toMatch(/taskkill|Stop-Process|nsProcess|KILL_PROCESS/i);
     // La única que se cierra a la fuerza es la propia ventana, si no llega a pintar.
     expect([...nsh.matchAll(/TerminateProcess\(p (\S+),/g)].map((m) => m[1])).toEqual(['$orbitUi']);
-    for (const m of ['customInit', 'customUnInit']) expect(new RegExp(`!macro ${m}\\n\\s*!insertmacro ORBIT_SIN_BORRAR_DATOS`).test(nsh)).toBe(true);
+    for (const m of ['customInit', 'customUnInit']) expect(new RegExp(`!macro ${m}\\n(?:\\s*StrCpy \\$orbitAqui \\$OUTDIR *\\n)?\\s*!insertmacro ORBIT_SIN_BORRAR_DATOS`).test(nsh)).toBe(true);
   });
 });
 
@@ -82,7 +92,6 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
   const sin = (t: string) => t.replace(/^\s*;.*$/gm, '').replace(/\s;.*$/gm, '');
   const poner = sin(leer('apps/desktop/instalador/poner.nsh'));
   const guion = sin(leer('apps/desktop/instalador/installer.nsh'));
-  const plantilla = (f: string) => readFileSync(de.resolve(`app-builder-lib/templates/nsis/${f}`), 'utf8').replace(/\r\n/g, '\n');
 
   it('sus dos piezas quedan vacías, y entran antes de que la plantilla las use', () => {
     for (const m of ['uninstallOldVersion', 'handleUninstallResult']) {
