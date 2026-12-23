@@ -10,6 +10,7 @@
 import { useMemo } from 'react';
 import { PROJECT_GENRES, formatUnit, tr, type ProjectGenre, type ProjectMeta } from '@orbit/core';
 import { GENRE_PRESETS, songGenre } from '@orbit/sound-library';
+import { PopupButton } from '../../kit';
 import { useCollabStore } from '../../collab/collab-state';
 import { canSaveGenre } from '../../collab/room-accepts';
 import { store } from '../../state/app';
@@ -87,21 +88,16 @@ export function ProjectInfo() {
       </label>
       <label className="pinfo-field">
         {tr('Género', 'Genre')}
-        <select
+        <PopupButton
+          label={tr('Género', 'Genre')}
+          wide
+          classic=""
           value={genre ?? ''}
-          disabled={genreLocked}
-          title={
-            genreLocked
-              ? tr('Alguien de la sala tiene una versión anterior de Orbit que no sabe guardarlo', 'Someone in the room has an older version of Orbit that can’t save it')
-              : tr('Decide el Autotune que se pone solo y cómo se masteriza', 'Sets the automatic Autotune and how it’s mastered')
-          }
-          onChange={(e) => setMeta({ genre: (e.target.value || undefined) as ProjectGenre | undefined })}
-        >
-          <option value="">{tr('Sin elegir', 'Not set')}</option>
-          {PROJECT_GENRES.map((g) => (
-            <option key={g} value={g}>{GENRE_PRESETS[g].name}</option>
-          ))}
-        </select>
+          disabled={genreLocked && tr('Alguien de la sala tiene una versión anterior de Orbit que no sabe guardarlo', 'Someone in the room has an older version of Orbit that can’t save it')}
+          title={tr('Decide el Autotune que se pone solo y cómo se masteriza', 'Sets the automatic Autotune and how it’s mastered')}
+          options={[{ value: '', label: tr('Sin elegir', 'Not set') }, ...PROJECT_GENRES.map((g) => ({ value: g, label: GENRE_PRESETS[g].name }))]}
+          onChange={(g) => setMeta({ genre: (g || undefined) as ProjectGenre | undefined })}
+        />
       </label>
       <label className="pinfo-field pinfo-notes">
         {tr('Notas', 'Notes')}

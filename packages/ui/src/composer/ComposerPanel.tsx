@@ -20,6 +20,7 @@ import {
   guessGenre,
   songContext,
 } from '@orbit/sound-library';
+import { PopupButton } from '../kit';
 import {
   clearReference,
   composeIntoProject,
@@ -190,19 +191,19 @@ export function ComposerPanel() {
           <h3 className="cmp-heading">{tr('Tu estilo', 'Your style')}</h3>
           <div className="cmp-row">
             <label className="cmp-label" htmlFor="cmp-profile">{tr('Perfil', 'Profile')}</label>
-            <select
+            <PopupButton
               id="cmp-profile"
-              className="cmp-select"
+              label={tr('Perfil', 'Profile')}
+              search={tr('Buscar perfil', 'Search profiles')}
+              wide
+              classic="cmp-select"
               value={form.profileId ?? ''}
-              onChange={(e) => updateForm({ profileId: e.target.value || null })}
-            >
-              <option value="">{tr('Solo el género', 'Genre only')}</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {trCount(p.tracks.length, 'pista', 'pistas', 'track', 'tracks')}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: tr('Solo el género', 'Genre only') },
+                ...profiles.map((p) => ({ value: p.id, label: `${p.name} · ${trCount(p.tracks.length, 'pista', 'pistas', 'track', 'tracks')}` })),
+              ]}
+              onChange={(id) => updateForm({ profileId: id || null })}
+            />
             {profile && (
               <button className="cmp-btn subtle" title={tr('Borrar este perfil', 'Delete this profile')} onClick={() => void deleteProfile(profile.id)}>
                 {tr('Borrar', 'Delete')}
@@ -277,28 +278,24 @@ export function ComposerPanel() {
           <div className="cmp-grid">
             <label className="cmp-label" htmlFor="cmp-key">{tr('Tonalidad', 'Key')}</label>
             <div className="cmp-pair">
-              <select
+              <PopupButton
                 id="cmp-key"
-                className="cmp-select"
-                value={form.keyRoot ?? ''}
-                onChange={(e) => updateForm({ keyRoot: e.target.value === '' ? null : Number(e.target.value) })}
-              >
-                <option value="">{auto.root}</option>
-                {KEY_ROOT_NAMES.map((n, i) => (
-                  <option key={n} value={i}>{n}</option>
-                ))}
-              </select>
-              <select
-                aria-label={tr('Escala', 'Scale')}
-                className="cmp-select"
+                label={tr('Tonalidad', 'Key')}
+                wide
+                classic="cmp-select"
+                value={form.keyRoot ?? -1}
+                options={[{ value: -1, label: auto.root }, ...KEY_ROOT_NAMES.map((n, i) => ({ value: i, label: n }))]}
+                onChange={(root) => updateForm({ keyRoot: root < 0 ? null : root })}
+              />
+              <PopupButton
+                label={tr('Escala', 'Scale')}
+                search={tr('Buscar escala', 'Search scales')}
+                wide
+                classic="cmp-select"
                 value={form.scale ?? ''}
-                onChange={(e) => updateForm({ scale: e.target.value || null })}
-              >
-                <option value="">{auto.scale}</option>
-                {Object.keys(SCALES).map((s) => (
-                  <option key={s} value={s}>{scaleLabel(s)}</option>
-                ))}
-              </select>
+                options={[{ value: '', label: auto.scale }, ...Object.keys(SCALES).map((s) => ({ value: s, label: scaleLabel(s) }))]}
+                onChange={(scale) => updateForm({ scale: scale || null })}
+              />
             </div>
 
             <label className="cmp-label" htmlFor="cmp-bpm">Tempo</label>
@@ -327,16 +324,13 @@ export function ComposerPanel() {
                 </button>
               </div>
               {form.shape === 'loop' && (
-                <select
-                  aria-label={tr('Compases del bucle', 'Loop bars')}
-                  className="cmp-select"
+                <PopupButton
+                  label={tr('Compases del bucle', 'Loop bars')}
+                  classic="cmp-select"
                   value={form.loopBars}
-                  onChange={(e) => updateForm({ loopBars: Number(e.target.value) })}
-                >
-                  {[2, 4, 8, 16].map((n) => (
-                    <option key={n} value={n}>{trCount(n, 'compás', 'compases', 'bar', 'bars')}</option>
-                  ))}
-                </select>
+                  options={[2, 4, 8, 16].map((n) => ({ value: n, label: trCount(n, 'compás', 'compases', 'bar', 'bars') }))}
+                  onChange={(loopBars) => updateForm({ loopBars })}
+                />
               )}
             </div>
 

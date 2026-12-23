@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo } from 'react';
 import { tr } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { cancelAiDownload, downloadAiModel, formatBytes, loadAiLocal, useAiLocal } from '../../state/ai-local';
 import { STEM_LABELS } from '../../state/stem-plan';
 import {
@@ -143,26 +144,20 @@ export function StemsPanel() {
               <label className="stems-label" htmlFor="stems-track">
                 {tr('Pista', 'Track')}
               </label>
-              <select
+              <PopupButton
                 id="stems-track"
-                className="stems-select"
+                label={tr('Pista', 'Track')}
+                search={tr('Buscar pista', 'Search tracks')}
+                wide
+                classic="stems-select"
                 value={trackId ?? ''}
                 disabled={busy}
-                onChange={(e) => {
-                  if (e.target.value) prepareStemSource(e.target.value);
-                }}
-              >
-                {!trackId && (
-                  <option value="" disabled>
-                    {tr('Elige una pista…', 'Pick a track…')}
-                  </option>
-                )}
-                {tracks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  ...(trackId ? [] : [{ value: '', label: tr('Elige una pista…', 'Pick a track…'), disabled: true }]),
+                  ...tracks.map((t) => ({ value: t.id, label: t.name })),
+                ]}
+                onChange={(id) => id && prepareStemSource(id)}
+              />
             </div>
           )}
           {trackId && samples.length > 1 && (
@@ -170,19 +165,17 @@ export function StemsPanel() {
               <label className="stems-label" htmlFor="stems-sample">
                 Audio
               </label>
-              <select
+              <PopupButton
                 id="stems-sample"
-                className="stems-select"
+                label={'Audio'}
+                search={tr('Buscar audio', 'Search audio')}
+                wide
+                classic="stems-select"
                 value={sampleId ?? ''}
                 disabled={busy}
-                onChange={(e) => prepareStemSource(trackId, e.target.value)}
-              >
-                {samples.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} · {formatDuration(s.duration)}
-                  </option>
-                ))}
-              </select>
+                options={samples.map((s) => ({ value: s.id, label: `${s.name} · ${formatDuration(s.duration)}` }))}
+                onChange={(id) => prepareStemSource(trackId, id)}
+              />
             </div>
           )}
           {source && (

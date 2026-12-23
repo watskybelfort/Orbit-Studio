@@ -29,6 +29,7 @@ import {
   type ReactNode,
 } from 'react';
 import { prompterLines, tr, type Id, type PrompterLine, type Transcript } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { currentBeat, engine, store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -314,20 +315,20 @@ export function Prompter() {
       onDrop={onDrop}
     >
       <div className="prompter-bar">
-        <select
-          className="prompter-select"
+        <PopupButton
+          label={tr('Pista de la letra', 'Lyrics track')}
+          search={tr('Buscar pista', 'Search tracks')}
+          size="sm"
+          classic="prompter-select"
           value={trackId ?? ''}
-          onChange={(e) => chooseTrack(e.target.value || null)}
           title={tr('Pista cuya letra se lee aquí', 'Track whose lyrics are read here')}
-        >
-          <option value="">{tr('Elegir pista…', 'Choose track…')}</option>
-          {strayTrack && <option value={strayTrack.id}>{strayTrack.name} {tr('(otro arreglo)', '(other arrangement)')}</option>}
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.hasAudio ? o.name : tr(`${o.name} · sin audio`, `${o.name} · no audio`)}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: tr('Elegir pista…', 'Choose track…') },
+            ...(strayTrack ? [{ value: strayTrack.id, label: `${strayTrack.name} ${tr('(otro arreglo)', '(other arrangement)')}` }] : []),
+            ...options.map((o) => ({ value: o.id, label: o.hasAudio ? o.name : tr(`${o.name} · sin audio`, `${o.name} · no audio`) })),
+          ]}
+          onChange={(id) => chooseTrack(id || null)}
+        />
         <div className="prompter-bar-spacer" />
         {transcribedSamples.length > 0 && !fullView && (
           <button
@@ -716,13 +717,15 @@ function FullLyricsEditor({
     <div className="prompter-full">
       <div className="prompter-full-head">
         {sampleIds.length > 1 ? (
-          <select className="prompter-select" value={value.sampleId} onChange={(e) => onPick(e.target.value)}>
-            {sampleIds.map((id) => (
-              <option key={id} value={id}>
-                {sampleName(id)}
-              </option>
-            ))}
-          </select>
+          <PopupButton
+            label={tr('Audio de la letra', 'Lyrics audio')}
+            search={tr('Buscar audio', 'Search audio')}
+            size="sm"
+            classic="prompter-select"
+            value={value.sampleId}
+            options={sampleIds.map((id) => ({ value: id, label: sampleName(id) }))}
+            onChange={onPick}
+          />
         ) : (
           <span className="prompter-full-title">{sampleName(value.sampleId)}</span>
         )}

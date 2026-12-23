@@ -24,6 +24,7 @@ import { beatsInBar, formatDb, formatNumber, formatUnit, patternInUse, tr, type 
 
 import { useEffect, useMemo, useState } from 'react';
 import { compileProject, type WavDepth } from '@orbit/engine';
+import { PopupButton, Segmented } from '../kit';
 import { planStemTargets } from './stem-targets';
 import { useRecorderStore } from '../state/recorder';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
@@ -324,18 +325,15 @@ export function ExportPanel() {
           <div className="exp-row">
             <span className="exp-label">{tr('Patrón', 'Pattern')}</span>
             {patternOptions.length > 0 ? (
-              <select
-                className="exp-select"
-                disabled={busy}
+              <PopupButton
+                label={tr('Patrón', 'Pattern')}
+                search={tr('Buscar patrón', 'Search patterns')}
+                classic="exp-select"
                 value={selectedPattern ?? ''}
-                onChange={(e) => set('patternId', e.target.value)}
-              >
-                {patternOptions.map((id) => (
-                  <option key={id} value={id}>
-                    {project.patterns[id]?.name ?? id}
-                  </option>
-                ))}
-              </select>
+                disabled={busy}
+                options={patternOptions.map((id) => ({ value: id, label: project.patterns[id]?.name ?? id }))}
+                onChange={(id) => set('patternId', id)}
+              />
             ) : (
               <span className="exp-note">{tr('El proyecto no tiene patrones.', 'The project has no patterns.')}</span>
             )}
@@ -451,65 +449,51 @@ export function ExportPanel() {
             {opts.opus && (
               <div className="exp-row">
                 <span className="exp-label">{tr('Bitrate Opus', 'Opus bitrate')}</span>
-                <select
-                  className="exp-select"
+                <PopupButton
+                  label={tr('Bitrate Opus', 'Opus bitrate')}
+                  classic="exp-select"
+                  value={opts.opusBitrate}
                   disabled={busy}
-                  value={String(opts.opusBitrate)}
-                  onChange={(e) => set('opusBitrate', Number(e.target.value))}
-                >
-                  <option value="64000">64 kbps</option>
-                  <option value="96000">96 kbps</option>
-                  <option value="128000">128 kbps</option>
-                  <option value="192000">192 kbps</option>
-                  <option value="256000">256 kbps</option>
-                </select>
+                  options={[64, 96, 128, 192, 256].map((k) => ({ value: k * 1000, label: `${k} kbps` }))}
+                  onChange={(bitrate) => set('opusBitrate', bitrate)}
+                />
               </div>
             )}
 
             <div className="exp-row">
               <span className="exp-label">{tr('Profundidad', 'Bit depth')}</span>
-              <select
-                className="exp-select"
-                disabled={busy}
+              <Segmented
+                label={tr('Profundidad', 'Bit depth')}
+                classic="exp-select"
                 value={String(opts.depth)}
-                onChange={(e) => set('depth', Number(e.target.value) as WavDepth)}
-              >
-                <option value="16">16 bits</option>
-                <option value="24">24 bits</option>
-                <option value="32">32 bits (float)</option>
-              </select>
+                disabled={busy}
+                options={['16', '24', '32'].map((bits) => ({ value: bits, label: `${bits} bits`, title: bits === '32' ? 'float' : undefined }))}
+                onChange={(bits) => set('depth', Number(bits) as WavDepth)}
+              />
             </div>
 
             <div className="exp-row">
               <span className="exp-label">{tr('Frecuencia', 'Sample rate')}</span>
-              <select
-                className="exp-select"
+              <PopupButton
+                label={tr('Frecuencia', 'Sample rate')}
+                classic="exp-select"
+                value={opts.sampleRate}
                 disabled={busy}
-                value={String(opts.sampleRate)}
-                onChange={(e) => set('sampleRate', Number(e.target.value))}
-              >
-                {SAMPLE_RATES.map((sr) => (
-                  <option key={sr} value={sr}>
-                    {formatUnit(sr / 1000, 'kHz', 1, { trim: true })}
-                  </option>
-                ))}
-              </select>
+                options={SAMPLE_RATES.map((sr) => ({ value: sr, label: formatUnit(sr / 1000, 'kHz', 1, { trim: true }) }))}
+                onChange={(rate) => set('sampleRate', rate)}
+              />
             </div>
 
             <div className="exp-row">
               <span className="exp-label">{tr('Cola (reverb/delay)', 'Tail (reverb/delay)')}</span>
-              <select
-                className="exp-select"
+              <PopupButton
+                label={tr('Cola (reverb/delay)', 'Tail (reverb/delay)')}
+                classic="exp-select"
+                value={opts.tailSeconds}
                 disabled={busy}
-                value={String(opts.tailSeconds)}
-                onChange={(e) => set('tailSeconds', Number(e.target.value))}
-              >
-                {[0, 1, 2, 4, 8].map((s) => (
-                  <option key={s} value={s}>
-                    {formatUnit(s, 's')}
-                  </option>
-                ))}
-              </select>
+                options={[0, 1, 2, 4, 8].map((s) => ({ value: s, label: formatUnit(s, 's') }))}
+                onChange={(s) => set('tailSeconds', s)}
+              />
             </div>
           </div>
         </details>

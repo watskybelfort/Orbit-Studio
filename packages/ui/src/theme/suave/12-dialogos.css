@@ -384,26 +384,6 @@ html[data-style='soft'] .exp-seg-btn:hover:not(:disabled):not(.selected) {
   color: var(--text);
 }
 
-html[data-style='soft'] .exp-select {
-  height: 28px;
-  max-width: 280px;
-  padding: 0 6px;
-  border-color: transparent;
-  border-radius: var(--r-md);
-  background: var(--fill-hover);
-  font-size: var(--text-sm);
-  transition: background-color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .exp-select:hover:not(:disabled) {
-  background: var(--fill-pressed);
-}
-
-html[data-style='soft'] .exp-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
 html[data-style='soft'] .exp-check {
   gap: 9px;
   font-size: var(--text-sm);
