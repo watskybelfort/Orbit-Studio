@@ -232,9 +232,31 @@ interface ActiveVoice {
    * release EN esa muestra y no en la 0 del bloque: el render se parte ahí.
    */
   offAt: number;
+  /**
+   * «Callar ya» (ver `silence`): muestra del bloque desde la que se está yendo,
+   * o -1 si no se va. Aparte de `released` a propósito: un golpe que suena entero
+   * cuenta como soltado en cuanto acaba su paso, y es justo entonces cuando hay
+   * que poder callarlo.
+   */
+  cutAt: number;
+  /** Muestras que ya lleva de ese fundido. */
+  cutPos: number;
 }
 
 const MAX_VOICES = 64;
+/** Lo que tarda en irse una voz a la que se manda callar: corto, y sin chasquido ni en un grave de 33 Hz. */
+const CUT_SECONDS = 0.005;
+
+/** El fundido de «callar ya», de 1 a 0 y sin esquinas en las puntas (`1 − m²(3 − 2m)`), muestra a muestra. */
+function cutFade(sr: number): Float64Array {
+  const len = Math.max(1, Math.round(CUT_SECONDS * sr));
+  const out = new Float64Array(len);
+  for (let i = 0; i < len; i++) {
+    const m = (i + 1) / len;
+    out[i] = 1 - m * m * (3 - 2 * m);
+  }
+  return out;
+}
 
 /**
  * Entrada de las rampas de ganancia (02-H5): g0 L/R del bloque anterior y g1
@@ -388,6 +410,8 @@ export class KernelCore {
   private effects = new Map<string, EffectUnit>();
   /** Lo que tarda un efecto en entrar o en irse, en muestras. */
   private readonly fxFade: number;
+  /** Lo que queda de una voz mientras calla (ver `silence`). */
+  private readonly cutFade: Float64Array;
   /** Por id de slot: su unidad ya puesta en el hueco (ver `FxSlot`). */
   private fxSlots = new Map<string, FxSlot>();
   /** La cadena de cada pista, y la de cada canal de `fxChannels`. */
@@ -775,6 +799,7 @@ export class KernelCore {
     this.clickDecay = decay;
     this.ciDecay = decay;
     this.fxFade = fxFade(sr);
+    this.cutFade = cutFade(sr);
   }
 
   // ── Mensajes ──────────────────────────────────────────────────────────────
@@ -834,7 +859,7 @@ export class KernelCore {
         // loop, tempo) de una tirada que ya no existe.
         this.pendingProject = null;
         this.cancelCountIn();
-        this.releaseAllVoices();
+        this.silenceAllVoices();
         break;
 
       case 'seek':
@@ -2205,44 +2230,7 @@ export class KernelCore {
       }
     }
 
-    if (this.voices.length >= MAX_VOICES) {
-      // Roba la voz más antigua SIN cortarla en seco: `noteOff` la deja caer
-      // con su propia envolvente. `dispose` + `splice` en el borde del bloque
-      // producía un escalón de hasta el pico de la voz (un clic audible en
-      // pasajes densos). La voz robada sigue viva hasta que su release
-      // termina; el tope duro de abajo evita que se acumulen sin fin.
-      let victim = 0;
-      for (let i = 1; i < this.voices.length; i++) {
-        const a = this.voices[i]!;
-        const b = this.voices[victim]!;
-        // Preferir una que ya esté soltando; si no, la más antigua.
-        if (a.released !== b.released) {
-          if (a.released) victim = i;
-        } else if (a.voice.startOrder < b.voice.startOrder) {
-          victim = i;
-        }
-      }
-      const stolen = this.voices[victim]!;
-      if (!stolen.released) {
-        stolen.voice.noteOff();
-        stolen.released = true;
-      }
-      // Tope duro: si el pasaje mantiene más de MAX_VOICES + 16 voces porque
-      // todas tienen releases larguísimos, se tira la liberada más antigua.
-      while (this.voices.length > MAX_VOICES + 16) {
-        let oldestReleased = -1;
-        for (let i = 0; i < this.voices.length; i++) {
-          const v = this.voices[i]!;
-          if (!v.released) continue;
-          if (oldestReleased < 0 || v.voice.startOrder < this.voices[oldestReleased]!.voice.startOrder) {
-            oldestReleased = i;
-          }
-        }
-        if (oldestReleased < 0) break;
-        this.voices[oldestReleased]!.voice.dispose();
-        this.removeVoiceAt(oldestReleased);
-      }
-    }
+    if (this.voices.length >= MAX_VOICES) this.stealVoice(pendingOffset);
     const order = this.voiceOrder++;
     const voice =
       this.makeInstrumentVoice(ch, channelIndex, key, order, velocity) ??
@@ -2268,9 +2256,51 @@ export class KernelCore {
       gL: NaN,
       gR: NaN,
       offAt: -1,
+      cutAt: -1,
+      cutPos: 0,
     });
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
+
+  /**
+   * Hace sitio para una nota nueva, que entra en la muestra `at` del bloque.
+   *
+   * Roba la más antigua SIN cortarla en seco: `noteOff` la deja caer con su
+   * propia envolvente. Si no le hacen caso y se juntan `MAX_VOICES + 16`, calla
+   * la soltada más antigua. Las que ya se están callando no cuentan —se van
+   * solas en 5 ms—, salvo que en un mismo instante entren tantas notas que no
+   * quepan ni ellas: ahí se tira la que más lleva callando.
+   */
+  private stealVoice(at: number): void {
+    const voices = this.voices;
+    let sounding = 0;
+    let held = -1;
+    let released = -1;
+    let leaving = -1;
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i]!;
+      if (v.cutAt >= 0) {
+        if (leaving < 0 || v.cutPos > voices[leaving]!.cutPos) leaving = i;
+        continue;
+      }
+      sounding++;
+      const oldest = v.released ? released : held;
+      if (oldest >= 0 && voices[oldest]!.voice.startOrder <= v.voice.startOrder) continue;
+      if (v.released) released = i;
+      else held = i;
+    }
+    // Si ya hay una soltando, no hace falta soltar otra.
+    if (released < 0 && held >= 0 && sounding >= MAX_VOICES) {
+      voices[held]!.voice.noteOff();
+      voices[held]!.released = true;
+      released = held;
+    }
+    if (released >= 0 && sounding > MAX_VOICES + 16) this.silence(voices[released]!, at);
+    if (leaving >= 0 && voices.length > MAX_VOICES + 64) {
+      voices[leaving]!.voice.dispose();
+      this.removeVoiceAt(leaving);
+    }
+  }
 
   /**
    * Voz de plugin JS de instrumento, o null si el canal no usa ninguno, el id
@@ -2329,6 +2359,24 @@ export class KernelCore {
         v.released = true;
       }
     }
+  }
+
+  /**
+   * «Callar ya»: la voz se va en `CUT_SECONDS` desde la muestra `at` del bloque,
+   * esté como esté. Soltarla no sirve para esto: la batería y un sample que suena
+   * entero no hacen caso al final de la nota, y un pad sigue con su cola. Vale
+   * para cualquier instrumento porque se funde fuera de la voz, ya hecha audio.
+   */
+  private silence(v: ActiveVoice, at: number): void {
+    if (v.cutAt >= 0) return;
+    v.cutAt = at;
+    v.released = true;
+  }
+
+  /** Stop. Calla las voces; las colas de los efectos (reverb, delay) siguen, como en cualquier DAW. */
+  private silenceAllVoices(): void {
+    const voices = this.voices;
+    for (let i = 0; i < voices.length; i++) this.silence(voices[i]!, 0);
   }
 
   /**
@@ -2799,13 +2847,14 @@ export class KernelCore {
 
   /**
    * El note-off de la voz cae dentro de este bloque (02-H7): hasta su
-   * muestra, soltar, y el resto ya en release.
+   * muestra, soltar, y el resto —hasta `to`— ya en release.
    */
   private renderWithNoteOff(
     av: ActiveVoice,
     tl: Float32Array,
     tr: Float32Array,
     from: number,
+    to: number,
     n: number,
     ramp: boolean,
   ): boolean {
@@ -2815,8 +2864,49 @@ export class KernelCore {
     let alive = true;
     if (k > from) alive = this.renderSpan(av.voice, tl, tr, from, k, n, ramp);
     av.voice.noteOff();
-    if (alive && k < n) alive = this.renderSpan(av.voice, tl, tr, k, n, n, ramp);
+    if (alive && k < to) alive = this.renderSpan(av.voice, tl, tr, k, to, n, ramp);
     return alive;
+  }
+
+  /**
+   * La voz tiene que callar ya (ver `silence`): suena normal hasta `cutAt` y
+   * desde ahí se va. Devuelve false cuando ya no queda nada de ella. Mismo camino
+   * que una rampa de ganancia: a ganancia unidad en `rampL/R`, y de ahí al bus.
+   */
+  private renderCut(av: ActiveVoice, dl: Float32Array, dr: Float32Array, from: number, n: number, ramp: boolean): boolean {
+    const at = av.cutAt < from ? from : av.cutAt;
+    av.cutAt = 0;
+    let alive = true;
+    if (at > from) {
+      alive =
+        av.offAt >= 0 && av.offAt < at
+          ? this.renderWithNoteOff(av, dl, dr, from, at, n, ramp)
+          : this.renderSpan(av.voice, dl, dr, from, at, n, ramp);
+    }
+    av.offAt = -1;
+    const fade = this.cutFade;
+    const first = av.cutPos - at;
+    const to = Math.min(n, fade.length - first);
+    if (!alive || to <= at) return alive;
+    const rl = this.rampL;
+    const rr = this.rampR;
+    rl.fill(0, at, to);
+    rr.fill(0, at, to);
+    const gains = Voice.gains;
+    gains[0] = 1;
+    gains[1] = 1;
+    alive = av.voice.renderInto(rl, rr, at, to, gains);
+    const g0L = ramp ? RAMP[0]! : VOICE_G[0]!;
+    const g0R = ramp ? RAMP[1]! : VOICE_G[1]!;
+    const stepL = ramp ? (RAMP[2]! - g0L) / n : 0;
+    const stepR = ramp ? (RAMP[3]! - g0R) / n : 0;
+    for (let i = at; i < to; i++) {
+      const f = fade[first + i]!;
+      dl[i]! += rl[i]! * f * (g0L + stepL * (i + 1));
+      dr[i]! += rr[i]! * f * (g0R + stepR * (i + 1));
+    }
+    av.cutPos += to - at;
+    return alive && av.cutPos < fade.length;
   }
 
   /**
@@ -3992,9 +4082,11 @@ export class KernelCore {
         tr = this.bufR[track]!;
       }
       const alive =
-        av.offAt < 0
-          ? this.renderSpan(av.voice, tl, tr, from, n, n, ramp)
-          : this.renderWithNoteOff(av, tl, tr, from, n, ramp);
+        av.cutAt >= 0
+          ? this.renderCut(av, tl, tr, from, n, ramp)
+          : av.offAt < 0
+            ? this.renderSpan(av.voice, tl, tr, from, n, n, ramp)
+            : this.renderWithNoteOff(av, tl, tr, from, n, n, ramp);
       if (!alive) {
         av.voice.dispose();
         this.removeVoiceAt(i);
