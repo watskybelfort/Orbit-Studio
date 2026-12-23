@@ -108,8 +108,8 @@ export function createAutomationClipFor(
 
 /** LFO que ya modula ese destino, si lo hay. */
 export function findLfoFor(ref: ParamRef, project: Project): Lfo | undefined {
-  const key = paramRefKey(ref);
-  return Object.values(project.lfos).find((l) => paramRefKey(l.target) === key);
+  const key = paramRefKey(ref, project);
+  return Object.values(project.lfos).find((l) => paramRefKey(l.target, project) === key);
 }
 
 /** Pone un LFO en el destino (o abre el que ya tenía) y muestra el panel. */

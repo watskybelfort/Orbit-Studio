@@ -36,6 +36,7 @@ import {
 
 import {
   midiSourceLabel,
+  midiTarget,
   removeMidiMapping,
   useMidiLearnStore,
 } from '../state/midi-learn';
@@ -514,7 +515,7 @@ export function MidiSection() {
           {mappingList.map((m) => (
             <div key={m.source} className="midi-map">
               <span className="midi-map-source">{midiSourceLabel(m.source)}</span>
-              <span className="midi-map-target">{describeParamRef(m.ref, project)}</span>
+              <span className="midi-map-target">{describeParamRef(midiTarget(m, project) ?? m.ref, project)}</span>
               <button
                 className="custom-del"
                 title={tr('Soltar este mando', 'Unbind this control')}

@@ -45,8 +45,8 @@ export function ParamMenu({ target, x, y, anchor, onClose }: ParamMenuProps) {
   const lfo = findLfoFor(target, project);
   const mappings = useMidiLearnStore((s) => s.mappings);
   const learning = useMidiLearnStore((s) => s.learning);
-  const mapping = midiMappingFor(target, mappings);
-  const waiting = isLearning(target, learning);
+  const mapping = midiMappingFor(target, mappings, project);
+  const waiting = isLearning(target, learning, project);
   const automatable = isAutomatableParamRef(target, project);
 
 

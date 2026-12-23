@@ -17,7 +17,7 @@ import {
   SOURCE_BEND,
   type MidiMapping,
 } from '../src/state/midi-learn';
-import type { ParamRef } from '@orbit/core';
+import { createEmptyProject, type ParamRef } from '@orbit/core';
 
 const MIXER_VOL: ParamRef = { kind: 'mixer', trackIndex: 3, param: 'volume' };
 const MIXER_PAN: ParamRef = { kind: 'mixer', trackIndex: 3, param: 'pan' };
@@ -90,6 +90,7 @@ describe('parseMidiMappings', () => {
 });
 
 describe('buscar el mando de un destino', () => {
+  const project = createEmptyProject();
   const mappings: Record<string, MidiMapping> = {
     'cc:74': { source: 'cc:74', ref: MIXER_VOL },
   };
@@ -98,13 +99,13 @@ describe('buscar el mando de un destino', () => {
     // Otro objeto con los mismos campos tiene que encontrarlo igual: los
     // ParamRef se reconstruyen en cada render.
     const same: ParamRef = { kind: 'mixer', trackIndex: 3, param: 'volume' };
-    expect(midiMappingFor(same, mappings)?.source).toBe('cc:74');
-    expect(midiMappingFor(MIXER_PAN, mappings)).toBeNull();
+    expect(midiMappingFor(same, mappings, project)?.source).toBe('cc:74');
+    expect(midiMappingFor(MIXER_PAN, mappings, project)).toBeNull();
   });
 
   it('sabe qué destino está esperando a que muevas un mando', () => {
-    expect(isLearning(MIXER_VOL, { kind: 'mixer', trackIndex: 3, param: 'volume' })).toBe(true);
-    expect(isLearning(MIXER_PAN, MIXER_VOL)).toBe(false);
-    expect(isLearning(MIXER_VOL, null)).toBe(false);
+    expect(isLearning(MIXER_VOL, { kind: 'mixer', trackIndex: 3, param: 'volume' }, project)).toBe(true);
+    expect(isLearning(MIXER_PAN, MIXER_VOL, project)).toBe(false);
+    expect(isLearning(MIXER_VOL, null, project)).toBe(false);
   });
 });

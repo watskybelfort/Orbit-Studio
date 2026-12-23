@@ -11,7 +11,7 @@
  * el aviso de cuántos clips se lleva por delante.
  */
 
-import { createPattern, describeParamRef, newId, patternInUse, tr, type Id, type Note, type Pattern } from '@orbit/core';
+import { createPattern, describeParamRef, isAutomatableParamRef, newId, patternInUse, tr, type Id, type Note, type Pattern } from '@orbit/core';
 import { repeatLastExport } from '../export';
 import { engine, pausePlayback, setActivePattern, setPlayMode, stopPlayback, store, togglePlay } from '../state/app';
 import { askName } from '../shell/name-dialog';
@@ -390,7 +390,9 @@ export function registerDefaultCommands(): void {
     const ui = useUiStore.getState();
     const rec = useRecorderStore.getState();
     const live = useLiveInputStore.getState();
-    const touched = useParamTouch.getState().last;
+    const last = useParamTouch.getState().last;
+    // Ni uno que no se automatiza, ni el de un efecto que ya se quitó.
+    const touched = last && isAutomatableParamRef(last, store.project) ? last : null;
     const paramRec = useParamRecord.getState();
     const pattern = activePattern();
     const FILE = tr('Archivo', 'File');

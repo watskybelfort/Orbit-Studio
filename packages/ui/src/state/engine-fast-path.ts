@@ -46,7 +46,7 @@
  * `test/engine-fast-path.test.ts`.
  */
 
-import { anyChannelSoloOn, channelAudible, type Command, type EffectSlot, type Project } from '@orbit/core';
+import { anyChannelSoloOn, channelAudible, liveRef, type Command, type EffectSlot, type ParamRef, type Project } from '@orbit/core';
 import type { ToKernel } from '@orbit/engine';
 
 /** Los mensajes que admite el camino ligero. */
@@ -208,10 +208,14 @@ export function fastPathMessages(cmd: Command, project: Project): FastPathMessag
   }
 }
 
-/** ¿Algún LFO encendido apunta a un destino que cumpla `match`? */
-function hasLfoOn(project: Project, match: (target: NonNullable<Project['lfos']>[string]['target']) => boolean): boolean {
+/**
+ * ¿Algún LFO encendido apunta a un destino que cumpla `match`? Los de un efecto,
+ * con el hueco en el que está ahora: el que guardan puede ser viejo.
+ */
+function hasLfoOn(project: Project, match: (target: ParamRef) => boolean): boolean {
   for (const lfo of Object.values(project.lfos ?? {})) {
-    if (lfo && lfo.enabled && match(lfo.target)) return true;
+    const target = lfo?.enabled ? liveRef(lfo.target, project) : null;
+    if (target && match(target)) return true;
   }
   return false;
 }

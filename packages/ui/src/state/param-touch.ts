@@ -13,8 +13,9 @@
  * proyecto: aquí no viaja ningún número, se lee del store cuando hace falta.
  */
 
-import { paramRefKey, type ParamRef } from '@orbit/core';
+import { liveRef, paramRefKey, type ParamRef } from '@orbit/core';
 import { create } from 'zustand';
+import { store } from './app';
 
 interface ParamTouchState {
   /** Último destino movido por el usuario (null al arrancar). */
@@ -25,7 +26,10 @@ interface ParamTouchState {
 
 export const useParamTouch = create<ParamTouchState>(() => ({ last: null, key: null }));
 
-export function touchParam(ref: ParamRef): void {
+export function touchParam(target: ParamRef): void {
+  // La perilla solo dice el hueco. Aquí se le pone el id de su efecto: así «lo
+  // último que tocaste» y el carril que se graba lo siguen si se mueve.
+  const ref = liveRef(target, store.project) ?? target;
   const key = paramRefKey(ref);
   // Solo re-renderiza al cambiar de destino: durante un arrastre son cientos
   // de avisos del MISMO parámetro y no deben mover la UI.
