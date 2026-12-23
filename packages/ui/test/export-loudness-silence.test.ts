@@ -37,9 +37,9 @@ describe('el suelo del silencio no es una medida', () => {
     const offline = { integrated: -9, truePeak: -0.5 };
     const live = { integrated: -11, truePeak: -1 };
     const silence = { integrated: -120.7, truePeak: -120 };
-    expect(pickMeasurement(offline, live)).toBe(offline);
-    expect(pickMeasurement(null, live)).toBe(live);
-    expect(pickMeasurement(silence, live)).toBe(live);
+    expect(pickMeasurement(offline, live)).toEqual({ ...offline, partial: false });
+    expect(pickMeasurement(null, live)).toEqual({ ...live, partial: true });
+    expect(pickMeasurement(silence, live)).toEqual({ ...live, partial: true });
     expect(pickMeasurement(null, silence)).toBeNull();
     expect(pickMeasurement(null, null)).toBeNull();
   });

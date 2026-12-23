@@ -7,7 +7,7 @@ import type { MeterFrame } from '@orbit/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SR = 48000;
-const store = { historyEpoch: 1 };
+const store = { historyEpoch: 1, version: 1 };
 vi.mock('../src/state/app', () => ({ engine: { sampleRate: SR, setScope: () => {} }, store }));
 
 const { acquireLiveLoudness, useLiveLoudness } = await import('../src/state/live-loudness');
@@ -78,6 +78,20 @@ describe('LUFS en vivo, cuadro a cuadro', () => {
     other();
     send(0.25, 5);
     expect(useLiveLoudness.getState().shortTerm).toBeCloseTo(before.shortTerm!, 0);
+  });
+
+  it('la medida es de la versión con la que empezó la escucha; al volver a tocar, de la nueva', () => {
+    send(0.25, 5);
+    store.version = 2;
+    send(0.25, 2);
+    // Se ha editado a mitad: lo medido mezcla las dos, y sigue siendo de la primera.
+    expect(useLiveLoudness.getState().lastMeasured?.version).toBe(1);
+    send(0, 4);
+    send(0.025, 5);
+    const { lastMeasured } = useLiveLoudness.getState();
+    expect(lastMeasured?.version).toBe(2);
+    expect(lastMeasured?.integrated).toBeLessThan(-30);
+    store.version = 1;
   });
 
   it('otro proyecto empieza de cero, y se guarda la última medida con su proyecto', () => {

@@ -119,15 +119,23 @@ export const LOUDNESS_TOLERANCE_LU = 1;
 
 /**
  * La última medida del master (`useLiveLoudness().lastMeasured`) SOLO si es
- * del proyecto abierto ahora (`store.historyEpoch`); `null` si sonó otro
- * proyecto o no hay medida. Sin esto, abrir otra canción seguía enseñando
- * «El master mide …» con el número de la anterior.
+ * del proyecto abierto ahora (`store.historyEpoch`) y tal como está ahora
+ * (`store.version`); `null` si sonó otro proyecto, si se ha editado desde
+ * entonces o si no hay medida.
  */
 export function measurementFor(
-  last: { integrated: number; truePeak: number; epoch: number } | null,
+  last: { integrated: number; truePeak: number; epoch: number; version: number } | null,
   epoch: number,
+  version: number,
 ): { integrated: number; truePeak: number } | null {
-  return last && last.epoch === epoch ? last : null;
+  return last && last.epoch === epoch && last.version === version ? last : null;
+}
+
+export interface ShownMeasurement {
+  integrated: number;
+  truePeak: number;
+  /** Sale de lo que se ha escuchado, que puede ser un trozo: no es el volumen del tema. */
+  partial: boolean;
 }
 
 /**
@@ -139,9 +147,9 @@ export function measurementFor(
 export function pickMeasurement(
   offline: { integrated: number; truePeak: number } | null,
   live: { integrated: number; truePeak: number } | null,
-): { integrated: number; truePeak: number } | null {
-  if (offline && isMeasuredLoudness(offline.integrated)) return offline;
-  if (live && isMeasuredLoudness(live.integrated)) return live;
+): ShownMeasurement | null {
+  if (offline && isMeasuredLoudness(offline.integrated)) return { ...offline, partial: false };
+  if (live && isMeasuredLoudness(live.integrated)) return { ...live, partial: true };
   return null;
 }
 
@@ -167,6 +175,7 @@ export function loudnessHint(
   truePeak: number | null,
   normalize: boolean,
   measuring = false,
+  partial = false,
 ): LoudnessHint {
   // Por debajo de −70 LUFS no hay música medida, solo el suelo del silencio
   // (el medidor con la canción parada da ≈ −120,7): eso no se presenta como
@@ -180,6 +189,15 @@ export function loudnessHint(
             'Dale play al tema para medir el volumen: con el Mixer o este panel abiertos, aquí verás sus LUFS antes de exportar.',
             'Play the song to measure its loudness: with the Mixer or this panel open, you will see its LUFS here before exporting.',
           ),
+    };
+  }
+  // Una escucha puede ser solo la intro: ni se compara con −14 ni se promete nada con ella.
+  if (partial) {
+    return {
+      level: 'unknown',
+      text: measuring
+        ? tr('Es solo lo que has escuchado. Midiendo el tema entero…', 'This is only what you listened to. Measuring the whole song…')
+        : tr('Es solo lo que has escuchado, no el tema entero.', 'This is only what you listened to, not the whole song.'),
     };
   }
   const diff = lufs - TARGET_LUFS;

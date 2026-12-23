@@ -47,9 +47,10 @@ interface LiveLoudnessState {
    * proyecto (o una plantilla, o recuperar) lo cambia, y una medida de la
    * canción anterior no puede presentarse como la del master actual. Quien la
    * lea compara con `store.historyEpoch` (ver `measurementFor` en
-   * `export/export-presets.ts`).
+   * `export/export-presets.ts`). `version` es el `store.version` con el que empezó
+   * la escucha: tras un cambio en el proyecto ya no dice cómo suena.
    */
-  lastMeasured: { integrated: number; truePeak: number; epoch: number } | null;
+  lastMeasured: { integrated: number; truePeak: number; epoch: number; version: number } | null;
 }
 
 export const useLiveLoudness = create<LiveLoudnessState>(() => ({
@@ -66,6 +67,8 @@ let refCount = 0;
 let release: (() => void)[] = [];
 /** Proyecto que está integrando el medidor: si cambia, se empieza de cero. */
 let meterEpoch = -1;
+/** Versión del proyecto con la que empezó esta escucha. */
+let meterVersion = -1;
 /** Segundos seguidos de silencio en el master. */
 let silence = 0;
 /** Lo que se enseña no está al día con lo medido. */
@@ -77,11 +80,18 @@ function ingest(frame: MeterFrame): void {
   // Otro proyecto: el integrado de la canción anterior no se mezcla con esta.
   if (store.historyEpoch !== meterEpoch) {
     meterEpoch = store.historyEpoch;
+    meterVersion = store.version;
     meter.reset();
     pending = true;
   }
   if (samples) {
-    silence = audible(frame.peaks[MASTER_TRACK]) > 0 ? 0 : silence + samples.length / engine.sampleRate;
+    const sounds = audible(frame.peaks[MASTER_TRACK]) > 0;
+    // Vuelve a sonar después de parar y el tema ha cambiado: es otra escucha.
+    if (sounds && silence > SILENCE_SEC && store.version !== meterVersion) {
+      meterVersion = store.version;
+      meter.reset();
+    }
+    silence = sounds ? 0 : silence + samples.length / engine.sampleRate;
     if (silence <= SILENCE_SEC) {
       meter.configure(engine.sampleRate);
       meter.pushMono(samples);
@@ -101,10 +111,11 @@ function ingest(frame: MeterFrame): void {
     isMeasuredLoudness(snap.integrated)
       ? prevLast &&
         prevLast.epoch === meterEpoch &&
+        prevLast.version === meterVersion &&
         prevLast.integrated === snap.integrated &&
         prevLast.truePeak === snap.truePeak
         ? prevLast
-        : { integrated: snap.integrated, truePeak: snap.truePeak, epoch: meterEpoch }
+        : { integrated: snap.integrated, truePeak: snap.truePeak, epoch: meterEpoch, version: meterVersion }
       : prevLast;
   useLiveLoudness.setState({
     integrated: snap.integrated,
@@ -126,6 +137,7 @@ export function acquireLiveLoudness(): () => void {
     lastSnapshotAt = 0;
     silence = 0;
     pending = false;
+    meterVersion = store.version;
     release = [acquireScopeTracked(MASTER_TRACK), onMeterFrame(ingest)];
     useLiveLoudness.setState({ active: true });
   }

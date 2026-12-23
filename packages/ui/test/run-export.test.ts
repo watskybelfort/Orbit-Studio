@@ -542,6 +542,7 @@ describe('utilidades puras de nombre y ruta', () => {
     const names = exportStemPlan(project, compileProject(project, { mode: 'song' })).targets.map((t) => t.name);
     expect(names).toEqual(['Kick Trap 01']);
   });
+
   it('usedMixerTracks: solo las pistas con al menos un canal enrutado, en orden', async () => {
     const core = await import('@orbit/core');
     const { usedMixerTracks } = await import('../src/export/run-export');

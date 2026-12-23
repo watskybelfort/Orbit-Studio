@@ -121,21 +121,36 @@ describe('loudnessHint', () => {
 
 describe('measurementFor', () => {
   it('solo enseña la medida si es del proyecto abierto ahora', () => {
-    const last = { integrated: -9, truePeak: -1, epoch: 3 };
-    expect(measurementFor(last, 3)).toEqual(last);
-    expect(measurementFor(last, 4)).toBeNull();
-    expect(measurementFor(null, 3)).toBeNull();
+    const last = { integrated: -9, truePeak: -1, epoch: 3, version: 7 };
+    expect(measurementFor(last, 3, 7)).toEqual(last);
+    expect(measurementFor(last, 4, 7)).toBeNull();
+    expect(measurementFor(null, 3, 7)).toBeNull();
+  });
+
+  it('un cambio en el tema la invalida', () => {
+    expect(measurementFor({ integrated: -9, truePeak: -1, epoch: 3, version: 7 }, 3, 8)).toBeNull();
+  });
+});
+
+describe('una escucha no es el tema', () => {
+  it('no se compara con −14 ni promete nada, y dice qué es', () => {
+    for (const normalize of [true, false]) {
+      const h = loudnessHint(-8, -0.2, normalize, false, true);
+      expect(h.level).toBe('unknown');
+      expect(h.text).toBe('Es solo lo que has escuchado, no el tema entero.');
+    }
+    expect(loudnessHint(-8, -0.2, true, true, true).text).toContain('Midiendo el tema entero');
   });
 });
 
 describe('ExportPanel usa el módulo, no una copia', () => {
   it('la medida pasa por measurementFor con el epoch del proyecto, y el medidor la etiqueta', () => {
     expect(readSource('export/ExportPanel.tsx')).toContain(
-      'measurementFor(useLiveLoudness((s) => s.lastMeasured), store.historyEpoch)',
+      'measurementFor(useLiveLoudness((s) => s.lastMeasured), store.historyEpoch, store.version)',
     );
     const meter = readSource('state/live-loudness.ts');
     expect(meter).toContain('epoch: meterEpoch');
-    expect(meter).toMatch(/if \(store\.historyEpoch !== meterEpoch\) \{\s*meterEpoch = store\.historyEpoch;\s*meter\.reset\(\);/);
+    expect(meter).toMatch(/if \(store\.historyEpoch !== meterEpoch\) \{\s*meterEpoch = store\.historyEpoch;\s*meterVersion = store\.version;\s*meter\.reset\(\);/);
   });
 
   it('Opciones avanzadas no se pliegan solas al volver a coincidir con una tarjeta', () => {

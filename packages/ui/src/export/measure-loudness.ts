@@ -15,7 +15,7 @@
  */
 
 import { parseProject, serializeProject, type Project } from '@orbit/core';
-import { analyzeMix, compileProject, renderProject, type PlayMode } from '@orbit/engine';
+import { analyzeMix, compileProject, renderProject, secondsAtBeat, type PlayMode } from '@orbit/engine';
 import { isMeasuredLoudness } from '../state/loudness-gate';
 import { collectPluginSources, collectSamples } from './render-inputs';
 import { canUseRenderWorker, cancelActiveRenderWorker, renderProjectInWorker } from './render-in-worker';
@@ -34,13 +34,13 @@ const MEASURE_RATE = 44100;
 const MEASURE_TAIL_SECONDS = 1;
 
 /**
- * Renderiza `source` del proyecto (la canción, o un patrón) y lo mide. `null`
+ * Renderiza `source` del proyecto (la canción, su región marcada o un patrón) y lo mide. `null`
  * si no suena nada medible (proyecto vacío, todo en silencio, muestras que no
  * se pudieron leer y dejan la mezcla muda).
  */
 export async function measureProjectLoudness(
   project: Project,
-  source: { mode: 'song' } | { mode: 'pattern'; patternId: string },
+  source: { mode: 'song'; region?: { start: number; end: number } } | { mode: 'pattern'; patternId: string },
 ): Promise<OfflineLoudness | null> {
   // Copia: el render no puede ver ediciones que lleguen mientras mide.
   const proj = parseProject(serializeProject(project));
@@ -59,7 +59,12 @@ export async function measureProjectLoudness(
   const mix = canUseRenderWorker()
     ? await renderProjectInWorker(compiled, opts, LANE)
     : renderProject(compiled, opts);
-  const analysis = analyzeMix(mix.left, mix.right, mix.sampleRate);
+  // La región se recorta como en el export: canción entera y luego el trozo.
+  const region = source.mode === 'song' ? source.region : undefined;
+  const at = (beat: number) => Math.round(secondsAtBeat(compiled.tempoMap, beat, proj.tempo) * mix.sampleRate);
+  const [from, to] = region ? [Math.max(0, at(region.start)), Math.min(mix.left.length, at(region.end))] : [0, mix.left.length];
+  if (to <= from) return null;
+  const analysis = analyzeMix(mix.left.subarray(from, to), mix.right.subarray(from, to), mix.sampleRate);
   if (!isMeasuredLoudness(analysis.lufsIntegrated)) return null;
   return { integrated: analysis.lufsIntegrated, truePeak: analysis.peakDb };
 }

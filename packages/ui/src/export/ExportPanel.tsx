@@ -125,7 +125,7 @@ export function ExportPanel() {
   useEffect(() => acquireLiveLoudness(), []);
   // `project` (arriba) re-pinta al reemplazar el proyecto, así que leer aquí
   // `store.historyEpoch` está al día: una medida de otra canción no se enseña.
-  const liveMeasured = measurementFor(useLiveLoudness((s) => s.lastMeasured), store.historyEpoch);
+  const liveMeasured = measurementFor(useLiveLoudness((s) => s.lastMeasured), store.historyEpoch, store.version);
 
   const set = <K extends keyof ExportOptions>(key: K, value: ExportOptions[K]): void => {
     setUserOpts((o) => ({ ...(o ?? opts), [key]: value }));
@@ -152,26 +152,27 @@ export function ExportPanel() {
   // Medida offline del tema al abrir (y tras cada cambio, con una pausa): el
   // render que va a salir, sin pedir play. Mientras no hay, vale la del medidor
   // en vivo; ninguna de las dos si es el suelo del silencio (`pickMeasurement`).
-  // La selección se mide como la canción: el recorte apenas mueve el integrado.
   const measurePattern = opts.source === 'pattern' ? selectedPattern : null;
+  const measureRegion = opts.source === 'selection' ? loopRegion : null;
   const [offline, setOffline] = useState<{
     value: OfflineLoudness | null;
     project: Project;
     pattern: string | null;
+    region: typeof loopRegion;
   } | null>(null);
   useEffect(() => {
     // Con un export en marcha no se mide: el CPU es suyo.
     if (busy) return undefined;
     let alive = true;
     const handle = window.setTimeout(() => {
-      const source = measurePattern ? { mode: 'pattern' as const, patternId: measurePattern } : { mode: 'song' as const };
+      const source = measurePattern ? { mode: 'pattern' as const, patternId: measurePattern } : { mode: 'song' as const, region: measureRegion ?? undefined };
       measureProjectLoudness(project, source)
         .then((value) => {
-          if (alive) setOffline({ value, project, pattern: measurePattern });
+          if (alive) setOffline({ value, project, pattern: measurePattern, region: measureRegion });
         })
         .catch(() => {
           // Sin medida offline (worker cortado, muestras ilegibles): queda la del medidor en vivo.
-          if (alive) setOffline({ value: null, project, pattern: measurePattern });
+          if (alive) setOffline({ value: null, project, pattern: measurePattern, region: measureRegion });
         });
     }, MEASURE_DEBOUNCE_MS);
     return () => {
@@ -179,11 +180,12 @@ export function ExportPanel() {
       window.clearTimeout(handle);
       cancelLoudnessMeasure();
     };
-  }, [project, measurePattern, busy]);
-  const offlineNow = offline && offline.project === project && offline.pattern === measurePattern ? offline : null;
+  }, [project, measurePattern, measureRegion, busy]);
+  const offlineNow =
+    offline && offline.project === project && offline.pattern === measurePattern && offline.region === measureRegion ? offline : null;
   const measured = pickMeasurement(offlineNow?.value ?? null, liveMeasured);
   const measuring = offlineNow === null && !busy;
-  const hint = loudnessHint(measured?.integrated ?? null, measured?.truePeak ?? null, opts.normalize, measuring);
+  const hint = loudnessHint(measured?.integrated ?? null, measured?.truePeak ?? null, opts.normalize, measuring, measured?.partial);
 
   // Lo que va a salir de verdad: por canal lo que va al Master, por pista lo
   // demás (C-03, `stem-targets.ts`), con la misma compilación que el export.
@@ -381,6 +383,7 @@ export function ExportPanel() {
 
       {!soft && (
         <p className={`exp-loudness exp-loudness--${hint.level}`} role="status">
+          {measured?.partial && `${formatUnit(measured.integrated, 'LUFS', 1)}. `}
           {hint.text}
         </p>
       )}
@@ -442,7 +445,7 @@ export function ExportPanel() {
         )}
         {soft && (
           <div className="o-cell exp-lufs" role="status">
-            <span className="o-cell__text">{tr('Volumen medido', 'Measured loudness')}</span>
+            <span className="o-cell__text">{measured?.partial ? tr('Volumen de lo que ha sonado', 'Loudness of what has played') : tr('Volumen medido', 'Measured loudness')}</span>
             <span className="exp-lufs__value">
               {measured ? formatUnit(measured.integrated, 'LUFS', 1) : measuring ? tr('Midiendo…', 'Measuring…') : '—'}
             </span>
