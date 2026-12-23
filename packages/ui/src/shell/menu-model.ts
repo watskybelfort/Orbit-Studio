@@ -36,7 +36,7 @@ import {
   IconSearch,
   IconWave,
 } from '../icons';
-import type { WindowId } from '../state/ui';
+import type { WindowId, WindowsAway } from '../state/ui';
 import {
   PANEL_NAMES,
   WINDOW_CATALOG,
@@ -200,6 +200,8 @@ export interface MenuSnapshot {
   browserOpen: boolean;
   claudePanelOpen: boolean;
   compact: boolean;
+  /** Ventanas quitadas de en medio con F12 (todas) o Alt+F12 (las de efecto). */
+  away: WindowsAway;
   /** Patrón activo (nombre y la coletilla de clips que arrastraría borrarlo). */
   pattern: { name: string; clipsHint: string } | null;
   canRemovePattern: boolean;
@@ -279,6 +281,7 @@ export interface MenuActions {
   toggleBrowser(): void;
   toggleClaude(): void;
   toggleFocus(): void;
+  toggleAway(what: Exclude<WindowsAway, null>): void;
   toggleFullScreen(): void;
   applyPreset(id: string): void;
   applyLayout(name: string): void;
@@ -704,6 +707,8 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     win('collab'),
     { label: tr('El escritorio', 'Workspace'), heading: true },
     { label: tr('Organizar', 'Layouts'), submenu: organizeItems(s.layouts, act) },
+    { label: tr('Quitar de en medio las ventanas', 'Clear windows out of the way'), checked: s.away === 'all', shortcut: 'F12', action: () => act.toggleAway('all') },
+    { label: tr('Quitar de en medio las de efecto', 'Clear effect windows out of the way'), checked: s.away === 'effects', shortcut: 'Alt+F12', action: () => act.toggleAway('effects') },
     { label: tr('Pantalla completa', 'Full screen'), shortcut: 'F11', action: act.toggleFullScreen },
     win('settings'),
   ];

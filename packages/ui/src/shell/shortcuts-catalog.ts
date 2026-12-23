@@ -40,6 +40,8 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Ctrl+Shift+S', what: tr('Guardar como…', 'Save as…') },
       { keys: 'Ctrl+E', what: tr('Repetir el último export, sin diálogo', 'Repeat the last export, no dialog') },
       { keys: 'Ctrl+K', what: tr('Paleta de comandos (funciona incluso escribiendo)', 'Command palette (works even while typing)') },
+      { keys: 'F12', what: tr('Quitar de en medio las ventanas; otra vez, vuelven a su sitio', 'Clear the windows out of the way; press again to bring them back') },
+      { keys: 'Alt+F12', what: tr('Lo mismo, solo con las ventanas de efecto', 'Same, effect windows only') },
       { keys: 'F1', what: tr('Esta lista de atajos', 'This shortcut list') },
       { keys: 'Alt', what: tr('Abrir la barra de menús (luego, flechas)', 'Open the menu bar (then use the arrows)') },
     ],

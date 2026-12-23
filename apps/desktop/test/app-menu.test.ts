@@ -2,7 +2,7 @@
  * Menú de la app sin recargar ni DevTools (auditoría 05-H1).
  *
  *  1. Windows/Linux: sin menú. macOS: solo app + Edición, sin roles prohibidos.
- *  2. DevTools solo en desarrollo, con F12 o Ctrl/Cmd+Shift+I.
+ *  2. DevTools solo en desarrollo, con Ctrl/Cmd+Shift+I.
  *  3. El main fija el menú ANTES de crear la ventana y quita el de las hijas.
  */
 
@@ -41,21 +41,20 @@ describe('appMenuTemplate', () => {
 });
 
 describe('isDevToolsShortcut', () => {
-  it('en desarrollo, F12 y Ctrl+Shift+I abren DevTools', () => {
-    expect(isDevToolsShortcut(key('F12'), true)).toBe(true);
+  it('en desarrollo los abre Ctrl+Shift+I, y F12 no: quita de en medio las ventanas', () => {
+    expect(isDevToolsShortcut(key('F12'), true)).toBe(false);
     expect(isDevToolsShortcut(key('I', { control: true, shift: true }), true)).toBe(true);
     expect(isDevToolsShortcut(key('i', { meta: true, shift: true }), true)).toBe(true);
   });
 
   it('empaquetada, ninguna tecla abre DevTools', () => {
-    expect(isDevToolsShortcut(key('F12'), false)).toBe(false);
     expect(isDevToolsShortcut(key('I', { control: true, shift: true }), false)).toBe(false);
   });
 
   it('Ctrl+R, Ctrl+I y keyUp no cuentan', () => {
     expect(isDevToolsShortcut(key('r', { control: true }), true)).toBe(false);
     expect(isDevToolsShortcut(key('i', { control: true }), true)).toBe(false);
-    expect(isDevToolsShortcut({ ...key('F12'), type: 'keyUp' }, true)).toBe(false);
+    expect(isDevToolsShortcut({ ...key('I', { control: true, shift: true }), type: 'keyUp' }, true)).toBe(false);
   });
 });
 

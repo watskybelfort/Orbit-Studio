@@ -66,6 +66,7 @@ import { localizedDefaultName } from '../i18n/default-names';
 import { loadManifest } from '@orbit/sound-library';
 import { addSamplerChannels, SoundLoadCancelledError } from '../browser/sound-actions';
 import { toggleWindowShown } from '../state/window-actions';
+import { toggleWindowsAway } from '../state/windows-away';
 import { openVoicePrep } from '../state/record-prep';
 
 
@@ -378,6 +379,7 @@ export function registerDefaultCommands(): void {
   );
   registerPaletteProvider((): PaletteCommand[] => {
     const ui = useUiStore.getState();
+    const { away } = ui;
     const rec = useRecorderStore.getState();
     const live = useLiveInputStore.getState();
     const last = useParamTouch.getState().last;
@@ -534,6 +536,22 @@ export function registerDefaultCommands(): void {
         group: VIEW,
         keywords: PANEL_NAMES.focus.aliases.join(' '),
         run: () => useUiStore.setState((s) => ({ compact: !s.compact })),
+      },
+      {
+        id: 'ver.ventanas.quitar',
+        title: away === 'all' ? tr('Devolver las ventanas a su sitio', 'Bring the windows back') : tr('Quitar de en medio las ventanas', 'Clear windows out of the way'),
+        group: VIEW,
+        shortcut: 'F12',
+        keywords: 'esconder ocultar despejar limpiar escritorio hide windows clear desktop',
+        run: () => toggleWindowsAway('all'),
+      },
+      {
+        id: 'ver.efectos.quitar',
+        title: away === 'effects' ? tr('Devolver las ventanas de efecto', 'Bring the effect windows back') : tr('Quitar de en medio las de efecto', 'Clear effect windows out of the way'),
+        group: VIEW,
+        shortcut: 'Alt+F12',
+        keywords: 'esconder ocultar plugins efectos hide effect windows',
+        run: () => toggleWindowsAway('effects'),
       },
       {
         id: 'ayuda.guia',

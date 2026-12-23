@@ -19,11 +19,12 @@
  * Las capas, el foco y el Esc son de `kit/overlay/`.
  */
 
-import { useCallback, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { tr } from '@orbit/core';
 import { Overlay } from '../kit/overlay/Overlay';
 import { opener } from '../kit/overlay/host';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
+import { bringWindowsBack } from '../state/windows-away';
 import { clampToView, clearOf, dragPosition, type Point } from './floating-place';
 
 /** Dónde dejó el usuario cada panel (por clave), mientras dura la sesión. */
@@ -41,10 +42,14 @@ export interface FloatingPanelProps {
   /** Recordar la posición entre aperturas (p. ej. 'autotune'). */
   memoryKey?: string;
   className?: string;
+  /** No es de un efecto: Alt+F12 lo deja donde está. */
+  notEffect?: boolean;
   children: ReactNode;
 }
 
-export function FloatingPanel({ anchor = null, x, y, title, onClose, memoryKey, className = '', children }: FloatingPanelProps) {
+export function FloatingPanel({ anchor = null, x, y, title, onClose, memoryKey, className = '', notEffect = false, children }: FloatingPanelProps) {
+  // Se acaba de pedir: con los paneles quitados (Alt+F12), abrirlo los devuelve.
+  useEffect(() => bringWindowsBack(), []);
   const view = anchor?.ownerDocument.defaultView ?? window;
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -120,7 +125,7 @@ export function FloatingPanel({ anchor = null, x, y, title, onClose, memoryKey, 
       at={pos}
       boxRef={box}
       onClose={onClose}
-      className={`popup floating-panel ${className}`.trimEnd()}
+      className={`popup floating-panel ${notEffect ? '' : 'is-effect '}${className}`.trimEnd()}
     >
       <div
         className="floating-panel__bar"

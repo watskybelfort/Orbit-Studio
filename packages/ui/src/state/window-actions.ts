@@ -246,7 +246,7 @@ function stackedWindows(): Record<WindowId, StackedWindow> {
 
 /** ¿Se ve la ventana? Abierta y sin otra encima que la tape (ver `window-visibility`). */
 export function isWindowShown(id: WindowId, area: WorkspaceSize = workspaceArea()): boolean {
-  return isWindowShownIn(id, stackedWindows(), area);
+  return useUiStore.getState().away !== 'all' && isWindowShownIn(id, stackedWindows(), area);
 }
 
 /**
@@ -257,6 +257,10 @@ export function isWindowShown(id: WindowId, area: WorkspaceSize = workspaceArea(
  */
 export function toggleWindowShown(id: WindowId, area: WorkspaceSize = workspaceArea()): void {
   const ui = useUiStore.getState();
+  if (ui.away === 'all' && ui.windows[id].open) {
+    ui.focusWindow(id); // está quitada de en medio (F12): se pide verla, no cerrarla
+    return;
+  }
   switch (windowKeyAction(id, stackedWindows(), area)) {
     case 'open':
       ui.openWindow(id);

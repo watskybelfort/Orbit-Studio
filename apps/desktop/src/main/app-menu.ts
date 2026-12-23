@@ -13,7 +13,7 @@
  *    texto no dependen del menú en esas plataformas: los atiende Chromium.
  *  - macOS: ahí copiar/pegar SÍ salen de los roles del menú, así que va uno
  *    mínimo con el menú de la app y Edición; nada de recargar ni DevTools.
- *  - DevTools solo en desarrollo (`!app.isPackaged`), con F12 o Ctrl+Shift+I,
+ *  - DevTools solo en desarrollo (`!app.isPackaged`), con Ctrl+Shift+I (F12 es de la app),
  *    atendidos a mano en `before-input-event`.
  *
  * Módulo puro (sin importar Electron) para probarlo en Vitest.
@@ -79,7 +79,6 @@ export interface KeyInput {
  */
 export function isDevToolsShortcut(input: KeyInput, devMode: boolean): boolean {
   if (!devMode || input.type !== 'keyDown') return false;
-  if (input.key === 'F12' && !input.control && !input.alt && !input.meta) return true;
   const mod = input.control || input.meta;
   return mod && input.shift && !input.alt && input.key.toLowerCase() === 'i';
 }

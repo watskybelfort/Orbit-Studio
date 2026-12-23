@@ -48,7 +48,7 @@ export function RollPanel({ at, title, note, room, onChange, onClose }: RollPane
   const span = SPANS.find((n) => Math.abs(n - steps) < 1e-3);
   const fits = (beats: number) => beats <= room + 1e-6;
   return (
-    <FloatingPanel anchor={at.anchor} x={at.x} y={at.y} title={title} onClose={onClose} className="roll-panel">
+    <FloatingPanel anchor={at.anchor} x={at.x} y={at.y} title={title} onClose={onClose} className="roll-panel" notEffect>
       <div className="roll-rows">
         <span className="roll-label">{tr('Golpes', 'Hits')}</span>
         <Segmented

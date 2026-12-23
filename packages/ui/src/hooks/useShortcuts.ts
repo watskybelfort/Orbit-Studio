@@ -12,6 +12,7 @@ import { activeEditActions } from '../state/edit-focus';
 import { togglePcPiano } from '../state/live-input';
 import { newProject, openProject, saveProject } from '../state/project-file';
 import { useUiStore } from '../state/ui';
+import { toggleWindowsAway } from '../state/windows-away';
 import { restoreActiveWindow, tileActiveWindow, toggleWindowShown } from '../state/window-actions';
 import { isModalOpen, shouldHandleRecordKey, shouldHandleTransportSpace, trackClicks } from './shortcut-space';
 
@@ -221,6 +222,10 @@ export function useShortcuts(): void {
         case 'F10':
           e.preventDefault();
           toggleWindowShown('settings');
+          break;
+        case 'F12':
+          e.preventDefault();
+          if (!e.repeat) toggleWindowsAway(e.altKey ? 'effects' : 'all');
           break;
         case 'KeyL':
           // L a secas: Ctrl+L / Alt+L no cambian el modo de reproducción.

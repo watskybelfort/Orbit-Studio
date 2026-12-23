@@ -35,7 +35,11 @@ export interface WindowState {
   z: number;
 }
 
+/** Ventanas quitadas de en medio: todas (F12) o las de efecto (Alt+F12). Ver `windows-away.ts`. */
+export type WindowsAway = 'all' | 'effects' | null;
+
 export interface UiState {
+  away: WindowsAway;
   windows: Record<WindowId, WindowState>;
   topZ: number;
 
@@ -90,8 +94,7 @@ const defaultWindows: Record<WindowId, WindowState> = {
   playlist: { open: true, x: 560, y: 40, w: 760, h: 420, z: 3 },
   mixer: { open: false, x: 120, y: 300, w: 980, h: 440, z: 1 },
   settings: { open: false, x: 260, y: 120, w: 640, h: 480, z: 1 },
-  // 460×620: con 500 de alto las opciones avanzadas quedaban bajo el scroll
-  // (C-02). Es el suelo del tamaño inicial; en pantallas grandes crece.
+  // El alto es el suelo: la ventana toma el de lo que lleva dentro (DIS-14).
   export: { open: false, x: 320, y: 100, w: 460, h: 360, z: 1 },
   automation: { open: false, x: 240, y: 140, w: 720, h: 380, z: 1 },
   lfo: { open: false, x: 280, y: 200, w: 780, h: 260, z: 1 },
@@ -169,6 +172,7 @@ function opening(s: UiState, id: WindowId): Partial<UiState> {
   return {
     windows: { ...raised.windows, [id]: { ...raised.windows[id], open: true } },
     topZ: raised.topZ,
+    ...(s.away === 'all' ? { away: null } : null),
     ...(id === 'channelEditor' && !s.windows[id].open
       ? { channelEditorId: s.pianoRollChannelId ?? s.channelEditorId }
       : null),
@@ -176,6 +180,7 @@ function opening(s: UiState, id: WindowId): Partial<UiState> {
 }
 
 export const useUiStore = create<UiState>((set) => ({
+  away: null,
   windows: defaultWindows,
   topZ: Z_BASE,
 
@@ -210,7 +215,10 @@ export const useUiStore = create<UiState>((set) => ({
     set((s) =>
       s.windows[id].open ? { windows: { ...s.windows, [id]: { ...s.windows[id], open: false } } } : opening(s, id),
     ),
-  focusWindow: (id) => set((s) => raiseWindows(s.windows, id) ?? s),
+  focusWindow: (id) => set((s) => {
+    const raised = raiseWindows(s.windows, id);
+    return s.away === 'all' ? { ...raised, away: null } : (raised ?? s);
+  }),
   // Mover y redimensionar solo los hace el gesto del usuario: desde ahí su
   // caja manda y la ventana ya no se recoloca sola al abrirse (C-02).
   moveWindow: (id, x, y) => {

@@ -9,6 +9,7 @@ import { repeatLastExport } from '../export';
 import { store } from '../state/app';
 import { clipboardKind } from '../state/clipboard';
 import { activeEditActions } from '../state/edit-focus';
+import { toggleWindowsAway } from '../state/windows-away';
 import { useInputMonitorStore } from '../state/input-monitor';
 import { toggleMidiArmed, togglePcPiano, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
@@ -116,6 +117,7 @@ function readSnapshot(): MenuSnapshot {
     browserOpen: ui.browserOpen,
     claudePanelOpen: ui.claudePanelOpen,
     compact: ui.compact,
+    away: ui.away,
     pattern: pattern ? { name: pattern.name, clipsHint: patternClipsHint(pattern.id) } : null,
     canRemovePattern: canRemovePattern(),
     recents: useRecentProjects.getState().list,
@@ -209,6 +211,7 @@ const ACTIONS: MenuActions = {
   openInputSettings: () => openSettingsSection('devices'),
   toggleBrowser: () => useUiStore.setState((s) => ({ browserOpen: !s.browserOpen })),
   toggleClaude: () => useUiStore.setState((s) => ({ claudePanelOpen: !s.claudePanelOpen })),
+  toggleAway: toggleWindowsAway,
   toggleFocus: () => useUiStore.setState((s) => ({ compact: !s.compact })),
   toggleFullScreen: () => toggleFullScreen(),
   applyPreset: (id) => applyPresetUnfocused(id),
