@@ -188,4 +188,124 @@
     color: var(--text-dim);
     opacity: 0.38;
   }
+
+  /* ── Segmentado ── Todas las celdas miden lo mismo y el pulgar se desliza de una a otra. */
+  .o-seg {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    flex: none;
+    max-width: 100%;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--fill-2);
+  }
+
+  .o-seg[data-wide] {
+    display: grid;
+    flex: 1 1 auto;
+  }
+
+  .o-seg::before {
+    content: '';
+    position: absolute;
+    inset: 2px auto 2px 2px;
+    width: calc((100% - 4px) / var(--n));
+    border-radius: 999px;
+    background: var(--raised);
+    box-shadow: var(--e-1);
+    translate: calc(var(--i) * 100%) 0;
+    transition:
+      translate var(--t-snap) var(--spring-snap),
+      scale var(--t-press) var(--spring-press),
+      opacity var(--t-fade);
+  }
+
+  /* Ninguna elegida: el tamaño de la interfaz puede estar entre dos. */
+  .o-seg[data-none]::before {
+    opacity: 0;
+  }
+
+  .o-seg:has(> button:active)::before {
+    scale: 0.97;
+  }
+
+  .o-seg > button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    height: 24px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--text-dim);
+    font: 500 var(--text-sm) / 16px var(--font-ui);
+    white-space: nowrap;
+    transition: color var(--t-press) var(--spring-press);
+  }
+
+  .o-seg > button:hover {
+    color: var(--text);
+  }
+
+  .o-seg > button:is([aria-checked='true'], [aria-selected='true']) {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .o-seg > button:disabled {
+    color: var(--text-dim);
+    opacity: 0.38;
+  }
+
+  .o-seg > button:focus-visible {
+    outline-offset: 0;
+  }
+
+  /* El hueco de la negrita ya está reservado: elegir no mueve lo de al lado. */
+  .o-seg__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .o-seg__text::after {
+    content: attr(data-text);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    font-weight: 600;
+    visibility: hidden;
+  }
+
+  .o-seg[aria-disabled='true'] {
+    opacity: 0.38;
+  }
+
+  .o-seg[aria-disabled='true'] > button {
+    opacity: 1;
+  }
+
+  /* Dentro de una cápsula, la pista ya es la cápsula: dos fondos medio transparentes,
+     uno encima de otro, borraban el pulgar. */
+  .o-cap {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--fill-3);
+  }
+
+  .o-cap > .o-seg {
+    background: none;
+  }
+
+  /* Sobre una tarjeta, que es más clara, la pista de siempre se comía el pulgar. */
+  .o-list .o-seg {
+    background: var(--fill-3);
+  }
 }
