@@ -229,7 +229,7 @@ export function ChannelRack() {
   // esté en la lista (una carpeta que se añadió después) la hace releer.
   useEffect(() => {
     for (const { sampleId } of Object.values(project.channels)) if (sampleId) ensureIndexed(sampleId);
-  }, [project.channels]);
+  }, [project]);
 
   /** Una copia debajo del canal, que queda elegida. Un solo deshacer. */
   const duplicateChannel = (channelId: Id, withNotes: boolean) => {
@@ -983,7 +983,6 @@ export function ChannelRack() {
               >
                 {group.collapsed ? '▸' : '▾'}
               </button>
-              {soundDrop.over && isGroupTarget(group.id) && <span className="rack-drop-hint">{newHere}</span>}
               {renamingGroupId === group.id ? (
                 <input
                   className="rack-group-name-input"
@@ -1083,6 +1082,7 @@ export function ChannelRack() {
               >
                 ✕
               </button>
+              {soundDrop.over && isGroupTarget(group.id) && <DropHint text={newHere} />}
             </div>
             {!group.collapsed && rows.map(renderRow)}
             {!group.collapsed && rows.length === 0 && (
@@ -1859,7 +1859,6 @@ function ChannelRow({
         )}
         </span>
       )}
-      {dropHint && <span className="rack-drop-hint">{dropHint}</span>}
       {editingMix ? (
         <input
           className="rack-mix-input"
@@ -1969,6 +1968,7 @@ function ChannelRow({
           })}
         </div>
       )}
+      {dropHint && <DropHint text={dropHint} />}
     </div>
     {viewMenu && instrumentPlugin?.view && instrumentPluginSource && (
       <MenuPortal
@@ -1993,6 +1993,15 @@ function ChannelRow({
       </MenuPortal>
     )}
     </>
+  );
+}
+
+/** Qué pasaría al soltar aquí. Va al final de la fila, pegado al borde que se ve. */
+function DropHint({ text }: { text: string }) {
+  return (
+    <span className="rack-drop-hint">
+      <span>{text}</span>
+    </span>
   );
 }
 
