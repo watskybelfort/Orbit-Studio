@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
+import './theme/v4.css'; // el orden de las capas: antes que ningún otro CSS
 import './theme/base.css';
 import './theme/tokens.css';
 import './theme/marca.css';

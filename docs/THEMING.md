@@ -92,6 +92,38 @@ v3.14 sin un píxel de diferencia aunque el usuario haya cambiado su radio.
 | Superficies | grises fríos | blancos suaves | alfa bajo + borde 1px sutil |
 | Popups | sombra | sombra | `backdrop-filter: blur` real |
 
+## Capas
+
+`theme/v4.css` es lo primero que se importa y pone el orden:
+
+```css
+@layer hoy, kit, modulo;
+```
+
+Manda la de la derecha **sin mirar la especificidad**: un `.btn` de `kit` gana a
+cualquier `html[data-style='soft'] .x .btn` de `hoy`.
+
+| Capa | Qué vive ahí | Cómo se entra |
+|---|---|---|
+| `hoy` | todo el CSS que no dice en qué capa vive, `tokens.css` y `theme/suave/` incluidos | sola: la pone al compilar `tools/vite/capa-hoy.ts` |
+| `kit` | las piezas comunes | `@layer kit { … }` |
+| `modulo` | lo propio de cada editor o panel, una vez pasado | `@layer modulo { … }` |
+| ninguna | solo los tokens de `theme/v4.css` | ganan a las tres |
+
+Un archivo puede llevar las dos cosas a la vez, lo de antes suelto y lo nuevo en su
+`@layer`: se reparte solo. Lo que hay que saber antes de pasar una regla:
+
+- **Sus estados van con ella.** Un `background` en `modulo` tapa también el
+  `:hover`, el `.on` y el `:disabled` que se hayan quedado en `hoy`.
+- **En `Clásico` también gana.** Lo que vista algo que ya existía lleva
+  `html[data-style='soft']` delante, o `Clásico` cambia de aspecto.
+- **Un `!important` va al revés**: el de `hoy` gana a los de arriba. Hay siete, y los
+  siete apagan algo: las animaciones (`base.css` y `tokens.css`) y las filas que la
+  búsqueda de Ajustes esconde (`settings.css`). No se añade ninguno más.
+
+Para mover CSS sin que cambie nada está `tools/qa/css-volcado.mjs`: una foto antes,
+otra después, y dice qué elemento cambia y en qué propiedad.
+
 ## Acabado: suave, animaciones y vidrio
 
 El carácter visual va por **atributos en `<html>`** (`theme/appearance.ts`), no

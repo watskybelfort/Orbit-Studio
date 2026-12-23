@@ -1,0 +1,11 @@
+/* El orden de las capas. Va lo PRIMERO que importa App.tsx: una capa que se nombre
+   antes se quedaría debajo.
+
+   Manda la de la derecha, sin mirar la especificidad:
+   - `hoy`     todo el CSS que no dice en qué capa vive. Lo mete ahí, al compilar,
+               tools/vite/capa-hoy.ts.
+   - `kit`     las piezas comunes.
+   - `modulo`  lo propio de cada editor o panel.
+   Lo que va sin capa gana a las tres: eso es solo para los tokens, en este archivo.
+   Cómo se usan y sus trampas, en docs/THEMING.md. */
+@layer hoy, kit, modulo;

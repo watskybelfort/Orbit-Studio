@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
+import { capaHoy } from '../../tools/vite/capa-hoy';
 
 const r = (p: string) => resolve(__dirname, p);
 
@@ -68,6 +69,7 @@ export default defineConfig({
     // 5900 está fuera de todos los rangos reservados de esta máquina.
     server: { port: 5900 },
     plugins: [react()],
+    css: { postcss: { plugins: [capaHoy()] } },
     resolve: { alias },
     build: {
       minify,
