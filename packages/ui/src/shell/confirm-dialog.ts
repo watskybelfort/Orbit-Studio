@@ -117,8 +117,6 @@ export async function askYesNo(options: {
 
 // ── Descartar cambios: Guardar / No guardar / Cancelar ───────────────────────
 
-export type DiscardChoice = 'save' | 'discard' | 'cancel';
-
 export const DISCARD_ACTIONS: readonly ConfirmAction[] = [
   { id: 'cancel', label: tr('Cancelar', 'Cancel') },
   { id: 'discard', label: tr('No guardar', "Don't save"), tone: 'danger' },

@@ -108,8 +108,6 @@ export const OP = {
   LABEL: 14,
 } as const;
 
-export type Opcode = (typeof OP)[keyof typeof OP];
-
 /** Cuántos floats de argumento lleva cada opcode. Índice = opcode. */
 export const OP_ARITY: readonly number[] = (() => {
   const a = new Array<number>(16).fill(-1);

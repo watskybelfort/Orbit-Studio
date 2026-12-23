@@ -875,6 +875,50 @@ describe('el patrón crece en compases del compás del proyecto (hallazgo 12)', 
     await executor.execute('set_steps', { patternId, channelId: drums, steps: 'x'.repeat(28) }); // 7 beats
     expect(store.project.patterns[patternId]!.length).toBe(9);
   });
+
+  it('en 6/8 el compás ocupa 3 negras, no 6: patrones, riff y secciones usan beatsInBar', async () => {
+    const { store, executor, patternId } = setup();
+    store.dispatch({ type: 'setTimeSig', timeSig: { num: 6, den: 8 } });
+    const drums = await addChannel(executor, store, 'drums', 'Kit');
+    await executor.execute('set_steps', { patternId, channelId: drums, steps: 'x'.repeat(28) }); // 7 negras → 9
+    expect(store.project.patterns[patternId]!.length).toBe(9);
+    const lead = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId: lead, notes: [{ start: 12, duration: 1, key: 60 }] }); // termina en 13 → 15
+    expect(store.project.patterns[patternId]!.length).toBe(15);
+
+    await executor.execute('riff', { patternId, channelId: lead, bars: 2, density: 4, seed: 1 });
+    const riffNotes = store.project.patterns[patternId]!.notes[lead]!;
+    expect(Math.max(...riffNotes.map((n) => n.start + n.duration))).toBeLessThanOrEqual(6);
+
+    await executor.execute('sections', { action: 'add', name: 'Drop', startBar: 2, bars: 4, kind: 'drop' });
+    const section = Object.values(store.project.sections)[0]!;
+    expect(section.start).toBe(6);
+    expect(section.length).toBe(12);
+  });
+
+  it('en 3/8 el compás ocupa 1,5 negras: patrones, riff y secciones (y su listado) lo respetan', async () => {
+    const { store, executor, patternId } = setup();
+    store.dispatch({ type: 'setTimeSig', timeSig: { num: 3, den: 8 } });
+    const drums = await addChannel(executor, store, 'drums', 'Kit');
+    await executor.execute('set_steps', { patternId, channelId: drums, steps: 'x'.repeat(28) }); // 7 negras → 7,5
+    expect(store.project.patterns[patternId]!.length).toBe(7.5);
+    const lead = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId: lead, notes: [{ start: 9, duration: 1, key: 60 }] }); // termina en 10 → 10,5
+    expect(store.project.patterns[patternId]!.length).toBe(10.5);
+
+    await executor.execute('riff', { patternId, channelId: lead, bars: 8, density: 4, seed: 1 }); // 8 compases → 12
+    const riffNotes = store.project.patterns[patternId]!.notes[lead]!;
+    expect(Math.max(...riffNotes.map((n) => n.start + n.duration))).toBeLessThanOrEqual(12);
+    expect(store.project.patterns[patternId]!.length).toBe(12);
+
+    await executor.execute('sections', { action: 'add', name: 'Drop', startBar: 2, bars: 4, kind: 'drop' });
+    const section = Object.values(store.project.sections)[0]!;
+    expect(section.start).toBe(3);
+    expect(section.length).toBe(6);
+    const { text } = await executor.execute('sections', { action: 'list' });
+    expect(text).toContain('"Drop" (drop)');
+    expect(text).toContain('compás 2–6');
+  });
 });
 
 describe('set_automation y transform_notes transpose (hallazgos 13 y 14)', () => {
@@ -919,5 +963,55 @@ describe('generate_pack: los géneros del compositor valen como estilo (hallazgo
     expect(encargos.map((r) => r.style)).toEqual(['latin', 'latin', 'techno', 'techno']);
     expect(findTool('generate_pack')!.description).toMatch(/reggaeton y neoperreo = latin, rave = techno/);
     await expect(executor.execute('generate_pack', { family: 'kicks', style: 'cumbia' })).rejects.toThrow(/reggaeton = latin/);
+  });
+});
+
+describe('validación de entrada: los tipos equivocados no se tragan en silencio', () => {
+  it('transform_notes strum rechaza una direction desconocida en vez de tocarla hacia arriba', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 1, key: 60 }] });
+    const before = JSON.stringify(store.project);
+    await expect(
+      executor.execute('transform_notes', { patternId, channelId, op: 'strum', direction: 'sideways' }),
+    ).rejects.toThrow(/direction debe ser "up" o "down".*"sideways"/);
+    expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('transform_notes chordify rechaza intervals que no es lista en vez de suponer un acorde mayor', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'synth', 'Lead');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 1, key: 60 }] });
+    const before = JSON.stringify(store.project);
+    await expect(
+      executor.execute('transform_notes', { patternId, channelId, op: 'chordify', intervals: 'mayor' }),
+    ).rejects.toThrow(/intervals debe ser una lista.*"mayor"/);
+    expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('generate_pack rechaza argumentos de tipo equivocado sin llamar al generador', async () => {
+    let called = false;
+    const executor = new ToolExecutor(new ProjectStore(), undefined, undefined, async () => {
+      called = true;
+      return { slug: 'p', name: 'P', count: 1, dir: 'd', seconds: 0.1, added: 0 };
+    });
+    const casos: Array<[Record<string, unknown>, RegExp]> = [
+      [{ family: 'hats', style: 5 }, /"style" debe ser un string/],
+      [{ family: 'hats', key: 5 }, /"key" debe ser un string/],
+      [{ family: 'hats', name: 5 }, /"name" debe ser un string/],
+      [{ family: 'hats', seed: '3' }, /"seed" debe ser un número finito/],
+      [{ family: 'hats', addChannels: 'sí' }, /"addChannels" debe ser boolean/],
+    ];
+    for (const [args, msg] of casos) {
+      await expect(executor.execute('generate_pack', args)).rejects.toThrow(msg);
+    }
+    expect(called).toBe(false);
+  });
+
+  it('arrange_clip add nombra lengthBeats cuando vale 0', async () => {
+    const { executor, patternId } = setup();
+    await expect(
+      executor.execute('arrange_clip', { action: 'add', patternId, lengthBeats: 0 }),
+    ).rejects.toThrow(/lengthBeats debe ser > 0/);
   });
 });

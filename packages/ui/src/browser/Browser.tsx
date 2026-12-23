@@ -52,7 +52,7 @@ import {
   type ProjectFit,
 } from '../state/auto-match';
 import { loadMatchPrefs, setMatchOnDrop, useMatchPrefs } from '../state/flow-match';
-import { lastLocalUndo, toast, toastGrouped, toastWithUndo } from '../state/toasts';
+import { lastLocalUndo, toast, toastGrouped } from '../state/toasts';
 import { windowName } from '../shell/window-catalog';
 import { IconSearch } from '../icons';
 import { Knob } from '../widgets/Knob';

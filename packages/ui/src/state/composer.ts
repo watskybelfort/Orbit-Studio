@@ -48,7 +48,6 @@ import {
   rollSeed,
   type ComposerForm,
   type PlacementChoice,
-  type ProjectContext,
 } from '../composer/composer-form';
 import { newArrangementName, placePlan, projectChanges } from '../composer/compose-placement';
 import { isProjectEmpty } from '../shell/start-flow';
@@ -343,12 +342,6 @@ function registeredIn(commands: readonly Command[]): SampleRef[] {
 }
 
 // ── Componer ─────────────────────────────────────────────────────────────────
-
-/** Lo que el formulario necesita saber del proyecto abierto (tempo, tonalidad, si ya suena algo). */
-export function projectContext(): ProjectContext {
-  const p = store.project;
-  return { tempo: p.tempo, key: p.key, hasContent: !isProjectEmpty(p) };
-}
 
 /**
  * Compone y monta el beat en el proyecto (un paso de undo): detrás de lo que
