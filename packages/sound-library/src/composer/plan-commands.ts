@@ -26,6 +26,7 @@ import {
   findNovaPreset,
   findPrismaPreset,
   isDefaultMixerTrackName,
+  isDefaultPlaylistTrackName,
   newId,
   prismaPresetParams,
   type ArrangementSection,
@@ -298,7 +299,7 @@ export function planToCommands(project: Project, plan: BeatPlan, opts: ApplyPlan
     .filter((t) => t.arrangementId === arrangementId)
     .sort((a, b) => a.order - b.order);
   const busy = new Set(Object.values(project.clips).map((c) => c.playlistTrackId));
-  const emptyTracks = tracks.filter((t) => !busy.has(t.id) && /^Pista \d+$/.test(t.name));
+  const emptyTracks = tracks.filter((t) => !busy.has(t.id) && isDefaultPlaylistTrackName(t.name));
   let nextOrder = tracks.reduce((m, t) => Math.max(m, t.order), -1) + 1;
 
   const freeMixer = freeMixerTracks(project);

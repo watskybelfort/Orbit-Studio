@@ -30,6 +30,7 @@ import {
   beatsInBar,
   createPlaylistTrack,
   hasInputEffects,
+  isDefaultPlaylistTrackName,
   pickColor,
   type Clip,
   type Command,
@@ -456,7 +457,6 @@ export interface RecordTargetContext {
 
 const norm = (value: string) => value.trim().toLocaleLowerCase();
 const VOICE = /voz|mic|vocal/;
-const FACTORY = /^pista \d+$/;
 
 /** Clave de memoria de una ruta: su id, o '' la implícita. */
 export const routeKey = (route: Pick<ResolvedInputRoute, 'routeId'>): string => route.routeId ?? '';
@@ -563,7 +563,7 @@ export function resolveRecordTarget(
   }
 
   // 6. Una «Pista N» vacía de fábrica.
-  const spare = tracks.find((track) => FACTORY.test(norm(track.name)) && isEmpty(track.id) && usable(track.id));
+  const spare = tracks.find((track) => isDefaultPlaylistTrackName(track.name) && isEmpty(track.id) && usable(track.id));
   if (spare) {
     const rename: Command[] = [{ type: 'patchPlaylistTrack', trackId: spare.id, patch: { name: route.name } }];
     return { ...found(spare.id, 'libre', rename), trackName: route.name };

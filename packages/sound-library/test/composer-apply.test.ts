@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject } from '@orbit/core';
+import { ProjectStore, createEmptyProject, setLocale } from '@orbit/core';
 import { composeBeat, factoryInstrument, planKeyCommand, planToCommands, recomposePart, replacePartCommands, type BeatPlan } from '../src';
 
 const part = (plan: BeatPlan, role: string) => plan.parts.find((p) => p.role === role);
@@ -34,6 +34,19 @@ describe('plan → proyecto', () => {
     expect(p.mixer[0]!.slots.some((s) => s?.kind === 'limiter')).toBe(true);
     store.undo();
     expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('usa las pistas vacías del proyecto, también si nació en inglés («Track 1»)', () => {
+    setLocale('en');
+    const store = new ProjectStore(createEmptyProject());
+    setLocale('es');
+    const first = Object.values(store.project.playlistTracks).sort((a, b) => a.order - b.order)[0]!;
+    expect(first.name).toBe('Track 1');
+    const plan = composeBeat({ genre: 'trap', seed: 1 });
+    const { commands, applied } = planToCommands(store.project, plan);
+    store.dispatch({ type: 'batch', commands });
+    expect(applied.parts[0]!.playlistTrackId).toBe(first.id);
+    expect(Object.keys(store.project.playlistTracks)).toHaveLength(Math.max(8, plan.parts.length));
   });
 
   it('deja la tonalidad del tema (la que compuso), sin pisar una manual', () => {

@@ -3,7 +3,7 @@
  * plan con los comandos de core de verdad y se mira el proyecto resultante.
  */
 import { describe, expect, it } from 'vitest';
-import { applyCommand, createEmptyProject, newId, type Project } from '@orbit/core';
+import { applyCommand, createEmptyProject, newId, setLocale, type Project } from '@orbit/core';
 import { BEAT_TRACK_NAME, planBeatImport } from '../src/editors/playlist/beat-import';
 import { readSource } from './read-source';
 
@@ -42,6 +42,15 @@ describe('planBeatImport', () => {
     for (const c of plan.setup) applyCommand(project, c);
     expect(project.playlistTracks[first.id]!.name).toBe(BEAT_TRACK_NAME);
     expect(tracksOf(project)).toHaveLength(before);
+  });
+
+  it('en un proyecto nacido en inglés también entra en la primera («Track 1»)', () => {
+    setLocale('en');
+    const project = createEmptyProject('Beat');
+    setLocale('es');
+    const plan = planBeatImport(project, 32);
+    expect(plan.trackCreated).toBe(false);
+    expect(plan.trackId).toBe(tracksOf(project)[0]!.id);
   });
 
   it('con clips: cae en el cursor y en una pista libre, sin renombrar nada', () => {

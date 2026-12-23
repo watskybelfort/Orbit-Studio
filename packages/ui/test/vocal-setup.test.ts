@@ -5,6 +5,7 @@ import {
   createEmptyProject,
   createInputRoute,
   createPlaylistTrack,
+  setLocale,
   type Project,
 } from '@orbit/core';
 import { planVocalSetup, VOCAL_TRACK_NAME } from '../src/state/vocal';
@@ -42,6 +43,16 @@ describe('preparar pista de voz', () => {
     expect(route.mixerTrack).toBe(track.mixerTrack);
     expect(track.mixerTrack).toBeGreaterThan(0);
     expect(project.mixer[track.mixerTrack!]).toBeDefined();
+  });
+
+  it('en un proyecto nacido en inglés también usa la primera pista vacía («Track 1»)', () => {
+    setLocale('en');
+    const project = createEmptyProject('Voz');
+    setLocale('es');
+    const first = Object.values(project.playlistTracks).sort((a, b) => a.order - b.order)[0]!;
+    const plan = planVocalSetup(project);
+    expect(plan.trackCreated).toBe(false);
+    expect(plan.trackId).toBe(first.id);
   });
 
   it('es idempotente: la segunda vez no despacha nada', () => {

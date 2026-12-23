@@ -94,6 +94,19 @@ export function createPattern(index: number, name?: string): Pattern {
 }
 
 /**
+ * ¿`name` es un nombre de fábrica de patrón, o de pista de la Playlist? En los
+ * dos idiomas: el proyecto guarda el del día en que se creó, y mirar solo el
+ * español hacía que en inglés nadie reutilizara las ocho pistas vacías.
+ */
+export function isDefaultPatternName(name: string): boolean {
+  return /^(?:patrón|pattern) \d+$/i.test(name.trim());
+}
+
+export function isDefaultPlaylistTrackName(name: string): boolean {
+  return /^(?:pista|track) \d+$/i.test(name.trim());
+}
+
+/**
  * Nombre de fábrica de una pista del Mixer: «Master» la 0 y «Canal N» las
  * demás —«canal del Mixer» es como la llama toda la interfaz—. Antes era
  * «Insert N», en inglés.

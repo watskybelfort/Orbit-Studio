@@ -4,6 +4,7 @@ import {
   createEmptyProject,
   createInputRoute,
   resolveInputRoutes,
+  setLocale,
   type Clip,
   type Project,
   type ResolvedInputRoute,
@@ -251,6 +252,15 @@ describe('resolveRecordTarget: una sola pista por entrada, la misma que el botó
     expect(target.trackId).not.toBe(drums!.id);
     expect(target.source).toBe('libre');
     expect(target.trackName).toBe('Entrada 1');
+  });
+
+  it('en un proyecto nacido en inglés la toma entra en una «Track N» vacía, no en una pista nueva', () => {
+    setLocale('en');
+    const p = project();
+    setLocale('es');
+    applyCommand(p, { type: 'addInputRoute', route: createInputRoute(0) });
+    const target = resolveRecordTarget(p, route(p), ctx({ arrangementId: p.activeArrangementId }));
+    expect(target).toMatchObject({ source: 'libre', trackId: tracks(p)[0]!.id });
   });
 
   it('dos tomas en tramos separados caen en la misma pista (memoria, sin solape)', () => {

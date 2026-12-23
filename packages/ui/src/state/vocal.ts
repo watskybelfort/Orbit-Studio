@@ -30,6 +30,7 @@
 import {
   createInputRoute,
   createPlaylistTrack,
+  isDefaultPlaylistTrackName,
   pickColor,
   projectInputRoutes,
   type Command,
@@ -148,7 +149,7 @@ export function planVocalSetup(project: Project, opts: VocalSetupOptions = {}): 
     // Una pista que el usuario nombró, o que ya tiene algo, no se toca.
     const clips = Object.values(project.clips);
     const spare = tracks.find(
-      (item) => /^pista \d+$/.test(norm(item.name)) && !clips.some((clip) => clip.playlistTrackId === item.id),
+      (item) => isDefaultPlaylistTrackName(item.name) && !clips.some((clip) => clip.playlistTrackId === item.id),
     );
     if (spare) {
       track = spare;

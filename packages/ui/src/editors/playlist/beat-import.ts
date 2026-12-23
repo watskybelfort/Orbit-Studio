@@ -19,7 +19,7 @@
  * `addAudioClips`, que ya va en un solo dispatch propio.
  */
 
-import { createPlaylistTrack, type Command, type Id, type Project } from '@orbit/core';
+import { createPlaylistTrack, isDefaultPlaylistTrackName, type Command, type Id, type Project } from '@orbit/core';
 
 export const BEAT_TRACK_NAME = 'Beat';
 
@@ -31,8 +31,6 @@ export interface BeatImportPlan {
   trackCreated: boolean;
   trackRenamed: boolean;
 }
-
-const isDefaultName = (name: string): boolean => /^pista \d+$/.test(name.trim().toLocaleLowerCase());
 
 export function planBeatImport(project: Project, caretBeat: number): BeatImportPlan {
   const arrangementId = project.activeArrangementId;
@@ -54,7 +52,7 @@ export function planBeatImport(project: Project, caretBeat: number): BeatImportP
 
   // Una pista libre: sin clips y con su nombre de fábrica (con la playlist
   // vacía ninguna tiene clips, así que basta el nombre).
-  const free = tracks.find((t) => !used.has(t.id) && isDefaultName(t.name));
+  const free = tracks.find((t) => !used.has(t.id) && isDefaultPlaylistTrackName(t.name));
 
   if (free) {
     const rename = arrangementEmpty;
