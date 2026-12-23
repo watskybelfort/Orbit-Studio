@@ -21,6 +21,7 @@ let clave: string;
 let notas: string;
 let hechas: string[];
 let dichas: string[];
+let pedidas: string[];
 let estado: { commit: string; main: string; sucio: string; sobra: string; alCompilar: Partial<typeof estado> | null; release: { isDraft: boolean; assets: unknown[] } | null; estropea: boolean; falla: string | null };
 
 beforeEach(() => {
@@ -34,11 +35,13 @@ beforeEach(() => {
   writeFileSync(join(dir, 'Orbit-Studio-Setup-4.1.0.exe.blockmap'), gzipSync(JSON.stringify({ version: '2', files: [{ name: 'file', offset: 0, checksums: [createHash('sha256').update(exe).digest('base64').slice(0, 24)], sizes: [5000] }] })));
   hechas = [];
   dichas = [];
+  pedidas = [];
   estado = { commit: 'abc', main: 'abc', sucio: '', sobra: '', alCompilar: null, release: null, estropea: false, falla: null };
 });
 
 const ordenes = {
   leer(que: string, args: string[]): string {
+    pedidas.push(`${que} ${args.join(' ')}`);
     if (que === 'gh') {
       if (!estado.release) throw Object.assign(new Error('gh'), { stderr: 'release not found' });
       return JSON.stringify(estado.release);
@@ -138,6 +141,16 @@ describe('de verdad', () => {
     hechas = [];
     await lanza(['--de-verdad', '--solo-web'], {}, web);
     expect(hechas.every((h) => /web|wrangler/.test(h))).toBe(true);
+  });
+
+  it('solo la web pasa los mismos controles de git, y perdona el release.json que ella escribe', async () => {
+    for (const [cambio, dice] of [[{ sucio: ' M apps/web/src/x.ts' }, 'sin commit'], [{ main: 'otro' }, 'lo último de main'], [{ sobra: '?? apps/web/public/x.html' }, 'git no sigue']] as const) {
+      estado = { ...estado, sucio: '', sobra: '', main: 'abc', ...(cambio as object) };
+      await expect(lanza(['--de-verdad', '--solo-web'], {}, web)).rejects.toThrow(dice);
+    }
+    expect(hechas).toEqual([]);
+    expect(pedidas.some((p) => p.includes(':(exclude)apps/web/src/datos/release.json') && p.includes('--untracked-files=no'))).toBe(true);
+    expect(losQueSobran('!! apps/web/dist/index.html\n!! apps/web/.env.local')).toEqual(['apps/web/.env.local']);
   });
 
   it('sin clave en la app publica igual, sin firma, y lo dice', async () => {

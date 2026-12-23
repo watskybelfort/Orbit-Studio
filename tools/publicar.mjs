@@ -129,8 +129,12 @@ const ordenes = {
 
 /** De aquí sale todo lo que va dentro del instalador. */
 export const ENTRADAS = ['apps/desktop', 'packages', 'tools/stubs', 'tools/instalador', 'package.json', 'package-lock.json'];
+/** Y de aquí, además de `packages`, lo que va en la web. */
+const DE_LA_WEB = ['apps/web', 'packages', 'package.json', 'package-lock.json'];
+/** El único que la propia publicación deja cambiado: se vuelve a escribir en cada una. */
+const RELEASE_JSON = 'apps/web/src/datos/release.json';
 /** Lo que se vuelve a hacer cada vez, y las dependencias. Lo demás, si git no lo sigue, sobra. */
-const SE_REHACE = /^(apps\/desktop\/(dist|out|build|node_modules)|packages\/[^/]+\/(node_modules|dist))\/|\.tsbuildinfo$/;
+const SE_REHACE = /^(apps\/desktop\/(dist|out|build|node_modules)|apps\/web\/(dist|node_modules|\.wrangler)|packages\/[^/]+\/(node_modules|dist))\/|\.tsbuildinfo$/;
 
 /** Archivos que git no sigue, o ignora, y que acabarían dentro del instalador. `texto`: de `git status`. */
 export function losQueSobran(texto) {
@@ -138,12 +142,12 @@ export function losQueSobran(texto) {
 }
 
 /** ¿Es lo que hay en el disco, exactamente, ese commit? Vacío si sí. */
-function noEsElCommit(leer, commit) {
+function noEsElCommit(leer, commit, entradas = ENTRADAS) {
   const avisos = [];
   if (leer('git', ['rev-parse', 'HEAD']) !== commit) avisos.push('el commit ha cambiado');
-  if (leer('git', ['status', '--porcelain', '--untracked-files=no'])) avisos.push('hay cambios sin commit');
-  const sobran = losQueSobran(leer('git', ['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored', '--untracked-files=all', '--', ...ENTRADAS]));
-  if (sobran.length) avisos.push(`git no sigue ${sobran.slice(0, 5).join(', ')}${sobran.length > 5 ? ` y ${sobran.length - 5} más` : ''}, y se empaquetaría`);
+  if (leer('git', ['status', '--porcelain', '--untracked-files=no', '--', '.', `:(exclude)${RELEASE_JSON}`])) avisos.push('hay cambios sin commit');
+  const sobran = losQueSobran(leer('git', ['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored', '--untracked-files=all', '--', ...entradas]));
+  if (sobran.length) avisos.push(`git no sigue ${sobran.slice(0, 5).join(', ')}${sobran.length > 5 ? ` y ${sobran.length - 5} más` : ''}, y se publicaría`);
   return avisos;
 }
 
@@ -162,19 +166,25 @@ export async function publicar(o, { leer, hacer } = ordenes, { version, dist = D
   if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version ?? '')) throw new Error('la versión de package.json no es una versión');
   decir(o.deVerdad ? `Se publica Orbit ${version}.` : `Ensayo de Orbit ${version}: no se sube nada.`);
 
+  // Lo primero, también si solo falta la web: que lo que sale sea lo último de main, tal cual.
+  const commit = leer('git', ['rev-parse', 'HEAD']);
+  const avisos = noEsElCommit(leer, commit, o.soloWeb ? DE_LA_WEB : [...new Set([...ENTRADAS, ...DE_LA_WEB])]);
+  leer('git', ['fetch', '--quiet', 'origin', 'main']);
+  if (leer('git', ['rev-parse', 'origin/main']) !== commit) avisos.push('esto no es lo último de main');
+  const pararse = () => {
+    if (avisos.length && o.deVerdad) throw new Error(avisos.join('; '));
+    for (const a of avisos) decir(`  Aviso: ${a}. De verdad, se pararía aquí.`);
+  };
+  if (o.soloWeb) pararse();
+
   if (!o.soloWeb) {
     // Antes de compilar diez minutos, lo que se puede saber ya.
     const clave = leerClave(o.clave, publica);
     decir(clave ? 'La actualización va firmada.' : 'Sin clave: la versión sale sin firma de actualización, y Orbit solo avisa y enlaza (docs/FIRMA.md).');
-    const commit = leer('git', ['rev-parse', 'HEAD']);
-    const avisos = noEsElCommit(leer, commit);
-    leer('git', ['fetch', '--quiet', 'origin', 'main']);
-    if (leer('git', ['rev-parse', 'origin/main']) !== commit) avisos.push('esto no es lo último de main');
     if (o.notas && !(existsSync(o.notas) && readFileSync(o.notas, 'utf8').trim())) avisos.push('las novedades están vacías');
     const antes = enGitHub(leer, tag);
     if (antes && !antes.isDraft) avisos.push(`la ${version} ya está publicada`);
-    if (avisos.length && o.deVerdad) throw new Error(avisos.join('; '));
-    for (const a of avisos) decir(`  Aviso: ${a}. De verdad, se pararía aquí.`);
+    pararse();
 
     if (o.empaquetar) hacer('npm', ['run', 'dist', '-w', '@orbit/desktop']);
     const instalador = join(dist, `Orbit-Studio-Setup-${version}.exe`);
