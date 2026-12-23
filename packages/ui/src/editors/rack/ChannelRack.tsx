@@ -41,6 +41,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -87,7 +88,7 @@ import { stepSound, TRIAL_SHOW_MS, useSoundTrial } from '../../browser/sound-tri
 import { SearchList } from '../../kit';
 import { bubble, pulledInto, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
-import { IconChannelRack, IconChevron, IconClose, IconPlay, IconSearch, IconStop } from '../../icons';
+import { IconChannelRack, IconChevron, IconClose, IconPlay, IconPlus, IconSearch, IconStop } from '../../icons';
 import { useEditorKeys } from '../../hooks/editor-keys';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { InstrumentPluginView } from '../../plugins/PluginView';
@@ -117,6 +118,12 @@ import { editNotes } from '../../state/edit-notes';
 import { usePluginsStore, type PluginInfo } from '../../state/plugins';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
+import { syncReflowKey, workspaceArea } from '../../state/layouts';
+import { isMarkedMaximized } from '../../state/window-restore';
+import { useDetachedStore } from '../../state/detached';
+import { windowMinimum } from '../../state/window-minimums';
+import { useUiStyle } from '../../kit/use-ui-style';
+import { dockedBelow, followRows, rackHeightFor, rackLines } from './rack-fit';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
 import {
@@ -199,8 +206,10 @@ export function ChannelRack() {
   const [dragId, setDragId] = useState<Id | null>(null);
   /** Dónde caería si se soltara aquí: solo para pintar la guía. */
   const [dropAt, setDropAt] = useState<ChannelDropTarget | null>(null);
+  const soft = useUiStyle() === 'soft';
   /** Graph editor de velocity abierto (vista local, como en FL). */
   const [graphOpen, setGraphOpen] = useState(false);
+  useRackHeight(soft, rackLines(project), graphOpen);
   /** Filtro de familia de instrumento y buscador por nombre (solo vista). */
   const [filterId, setFilterId] = useState(DEFAULT_FILTER_ID);
   const [query, setQuery] = useState('');
@@ -997,6 +1006,8 @@ export function ChannelRack() {
       <div className="rack-filters">
         {RACK_FILTERS.map((f) => {
           const count = filterCount(f.id);
+          // Los que están a cero no dicen nada, salvo el puesto y el de quitar filtros.
+          if (soft && count === 0 && filterId !== f.id && f.id !== DEFAULT_FILTER_ID) return null;
           return (
             <button
               key={f.id}
@@ -1032,6 +1043,7 @@ export function ChannelRack() {
         </div>
       </div>
 
+      {soft && visibleRows.length > 0 && <RackColumns />}
       <div className="rack-rows">
         {project.channelOrder.length === 0 && (
           <EmptyState
@@ -1635,7 +1647,7 @@ export function ChannelRack() {
                 if (isKeyboardClick(e)) toggleAddMenu(e.currentTarget);
               }}
             >
-              {tr('+ Añadir canal', '+ Add channel')}
+              {soft ? <><IconPlus size={14} />{tr('Añadir canal', 'Add channel')}</> : tr('+ Añadir canal', '+ Add channel')}
             </button>
           )}
           <button
@@ -1646,7 +1658,7 @@ export function ChannelRack() {
             )}
             onClick={() => addGroup()}
           >
-            {tr('+ Carpeta', '+ Folder')}
+            {soft ? tr('Nueva carpeta', 'New folder') : tr('+ Carpeta', '+ Folder')}
           </button>
           {addMenu && (
             <MenuPortal
@@ -1673,6 +1685,37 @@ export function ChannelRack() {
       </div>
     </div>
   );
+}
+
+/** Qué es cada columna: las dos perillas eran iguales y no decían cuál era cuál. */
+function RackColumns() {
+  return (
+    <div className="rack-columns" aria-hidden="true">
+      <span className="rack-columns__vol">{tr('Vol', 'Vol')}</span>
+      <span className="rack-columns__pan">Pan</span>
+      <span className="rack-columns__mix">{tr('Pista', 'Track')}</span>
+    </div>
+  );
+}
+
+/** La ventana del rack sigue a sus filas mientras nadie la haya cambiado de alto. */
+function useRackHeight(soft: boolean, lines: { rows: number; groups: number }, graph: boolean): void {
+  const height = rackHeightFor(lines, graph);
+  const last = useRef(height);
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = height;
+    const { windows } = useUiStore.getState();
+    const { detached } = useDetachedStore.getState();
+    if (!soft || before === height || detached['channelRack'] || isMarkedMaximized('channelRack')) return;
+    const box = windows.channelRack;
+    const others = Object.entries(windows).filter(([id, w]) => id !== 'channelRack' && w.open && !detached[id as keyof typeof windows]).map(([, w]) => w);
+    const h = followRows(box, before, height, others, workspaceArea().h, windowMinimum('channelRack').h);
+    if (h === null) return;
+    useUiStore.setState({ windows: { ...windows, channelRack: { ...box, h } } });
+    // No lo ha movido nadie a mano: al cambiar el escritorio, el reparto sigue siendo el suyo.
+    syncReflowKey();
+  }, [soft, height]);
 }
 
 const EMPTY_NOTES: readonly Note[] = [];
@@ -1764,6 +1807,7 @@ function ChannelRow({
   onDropRow,
   onContextMenu,
 }: ChannelRowProps) {
+  const soft = useUiStyle() === 'soft';
   const [editingMix, setEditingMix] = useState(false);
   /** Las flechas de probar sonidos: solo si el suyo tiene con quién compararse. */
   const canStep = useLibraryIndex((s) => channel.sampleId !== undefined && s.rings.has(channel.sampleId));
@@ -1865,7 +1909,12 @@ function ChannelRow({
       { label: tr(`Pan de ${channel.name}`, `${channel.name} pan`), mergeKey: `rack:${channel.id}:pan` },
     );
 
-  const select = () => useUiStore.setState(selectionFor(channel.kind, channel.id));
+  const select = () =>
+    useUiStore.setState((s) => ({
+      ...selectionFor(channel.kind, channel.id),
+      // Pegado debajo del rack, el Editor de canal enseña el elegido.
+      ...(dockedBelow(s.windows.channelRack, s.windows.channelEditor) ? { channelEditorId: channel.id } : null),
+    }));
 
   const openPianoRoll = () => {
     useUiStore.setState({ pianoRollChannelId: channel.id });
@@ -1907,21 +1956,8 @@ function ChannelRow({
     );
   };
 
-  return (
+  const knobs = (
     <>
-    <div
-      data-rack-row={channel.id}
-      className={`rack-row${selected ? ' sel' : ''}${dragging ? ' dragging' : ''}${
-        dropSide ? ` drop-${dropSide}` : dropHint ? ' drop-swap' : ''
-      }`}
-      onDragOver={onDragOverRow}
-      onDrop={onDropRow}
-    >
-      <button
-        className={`rack-led${audible ? ' on' : ''}${channel.solo ? ' solo' : ''}`}
-        title={tr('Silenciar canal (Ctrl+clic: solo)', 'Mute channel (Ctrl+click: solo)')}
-        onClick={toggleMuteSolo}
-      />
       <Knob
         value={channel.volume}
         min={0}
@@ -1945,6 +1981,25 @@ function ChannelRow({
         onChange={setPan}
         paramRef={{ kind: 'channelMix', channelId: channel.id, param: 'pan' }}
       />
+    </>
+  );
+
+  return (
+    <>
+    <div
+      data-rack-row={channel.id}
+      className={`rack-row${selected ? ' sel' : ''}${dragging ? ' dragging' : ''}${
+        dropSide ? ` drop-${dropSide}` : dropHint ? ' drop-swap' : ''
+      }`}
+      onDragOver={onDragOverRow}
+      onDrop={onDropRow}
+    >
+      <button
+        className={`rack-led${audible ? ' on' : ''}${channel.solo ? ' solo' : ''}`}
+        title={tr('Silenciar canal (Ctrl+clic: solo)', 'Mute channel (Ctrl+click: solo)')}
+        onClick={toggleMuteSolo}
+      />
+      {!soft && knobs}
       {renaming ? (
         <input
           className="rack-rename-input"
@@ -2013,6 +2068,7 @@ function ChannelRow({
         )}
         </span>
       )}
+      {soft && knobs}
       {editingMix ? (
         <input
           className="rack-mix-input"
@@ -2090,8 +2146,10 @@ function ChannelRow({
             const filled = occupied || (pendingAdds?.includes(i) ?? false);
             const first = occupied ? cellNotes[0] : undefined;
             const vel = first ? first.velocity : DEFAULT_VELOCITY;
-            const opacity =
-              Math.abs(vel - DEFAULT_VELOCITY) < 0.001 ? 1 : Math.max(0.15, Math.min(1, vel));
+            // En el acabado suave la fuerza es la altura del relleno, como en la pestaña Fuerza.
+            const opacity = soft
+              ? 1
+              : Math.abs(vel - DEFAULT_VELOCITY) < 0.001 ? 1 : Math.max(0.15, Math.min(1, vel));
             const ids = () => cellNotes.map((n) => n.id);
             const viewOf = (el: Element) => el.ownerDocument.defaultView ?? window;
             return (
@@ -2101,6 +2159,7 @@ function ChannelRow({
                 patternLength={patternLength}
                 fill={filled ? channel.color : null}
                 opacity={opacity}
+                level={soft ? Math.max(0.16, Math.min(1, vel)) : 1}
                 bars={removing ? undefined : rolls.get(i)}
                 color={channel.color}
                 onPointerDown={(e) => {
@@ -2219,6 +2278,8 @@ interface StepCellProps {
   /** Color del relleno, o null si la celda está vacía. */
   fill: string | null;
   opacity: number;
+  /** Alto del relleno, de 0 a 1. */
+  level: number;
   /** Los golpes de un redoble que caen en este paso. */
   bars: readonly RollBar[] | undefined;
   color: string;
@@ -2231,7 +2292,7 @@ interface StepCellProps {
  * de cada fila solo re-renderizan la celda que se apaga y la que se enciende,
  * no la fila entera ni el rack (auditoría 03-H4).
  */
-function StepCell({ index, patternLength, fill, opacity, bars, color, onPointerDown, onPointerEnter }: StepCellProps) {
+function StepCell({ index, patternLength, fill, opacity, level, bars, color, onPointerDown, onPointerEnter }: StepCellProps) {
   const here = useUiStore((s) => playStepOf(s, patternLength) === index);
   const cls = [
     'step',
@@ -2243,7 +2304,7 @@ function StepCell({ index, patternLength, fill, opacity, bars, color, onPointerD
     .join(' ');
   return (
     <div className={cls} data-step={index} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter}>
-      {fill !== null && !bars && <div className="step-fill" style={{ '--ch': fill, opacity } as CSSProperties} />}
+      {fill !== null && !bars && <div className="step-fill" style={{ '--ch': fill, opacity, ...(level < 1 ? { top: 'auto', height: `${level * 100}%` } : null) } as CSSProperties} />}
       {bars?.map((b, k) => (
         <div
           key={k}

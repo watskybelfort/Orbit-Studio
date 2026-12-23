@@ -30,6 +30,11 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Lo mismo, fuera de React. */
+export function uiStyle(): UiStyleName {
+  return typeof document === 'undefined' ? 'soft' : current();
+}
+
 function current(): UiStyleName {
   return document.documentElement.dataset['style'] === 'classic' ? 'classic' : 'soft';
 }

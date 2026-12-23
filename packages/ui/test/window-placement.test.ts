@@ -104,6 +104,12 @@ describe('placeNewWindow', () => {
     expect(box.x).toBeGreaterThanOrEqual(rack.x + rack.w);
   });
 
+  it('y llega hasta abajo aunque el rack sea bajo, que mide lo que lleva', () => {
+    const rack: PlacedNeighbour = { id: 'channelRack', floating: false, x: 12, y: 12, w: 760, h: 292 };
+    const box = placeNewWindow('pianoRoll', { w: 2240, h: 900 }, ULTRAWIDE, [rack], { w: 560, h: 200 });
+    expect(box.y + box.h).toBe(ULTRAWIDE.h - 12);
+  });
+
   it('a 1280×720 (rack arriba, Playlist abajo) el Piano Roll no tapa el rack', () => {
     const rack: PlacedNeighbour = { id: 'channelRack', floating: false, x: 12, y: 12, w: 1016, h: 260 };
     const playlist: PlacedNeighbour = { id: 'playlist', floating: false, x: 12, y: 284, w: 1016, h: 304 };

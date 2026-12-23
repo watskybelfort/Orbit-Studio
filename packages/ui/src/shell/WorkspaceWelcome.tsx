@@ -26,7 +26,7 @@ export function WorkspaceWelcome() {
       <h1>{tr('Tu espacio para crear', 'Your space to create')}</h1>
       <p>{tr('Abre una herramienta desde la barra o elige una distribución para el siguiente paso de tu proyecto.', 'Open a tool from the bar or pick a layout for the next step of your project.')}</p>
       <div className={soft ? 'desk-grid' : 'workspace-welcome__layouts'}>
-        {LAYOUT_PRESETS.map((preset) =>
+        {LAYOUT_PRESETS.filter((preset) => !preset.variant).map((preset) =>
           soft ? (
             <button key={preset.id} type="button" className="o-card" title={preset.hint} onClick={() => applyPreset(preset.id)}>
               <svg viewBox={`0 0 ${DESK.w} ${DESK.h}`} aria-hidden="true">
