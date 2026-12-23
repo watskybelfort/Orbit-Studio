@@ -28,7 +28,7 @@ export function deGitHub({ tagName, publishedAt, isDraft, isPrerelease, assets }
 }
 
 export function ultima() {
-  const texto = execFileSync('gh', ['release', 'view', '--json', 'tagName,publishedAt,isDraft,isPrerelease,assets'], { encoding: 'utf8', cwd: import.meta.dirname, windowsHide: true });
+  const texto = execFileSync('gh', ['release', 'view', '--repo', 'watskybelfort/Orbit-Studio', '--json', 'tagName,publishedAt,isDraft,isPrerelease,assets'], { encoding: 'utf8', cwd: import.meta.dirname, windowsHide: true });
   return deGitHub(JSON.parse(texto));
 }
 
