@@ -33,6 +33,7 @@ export * from './model/entity-schema';
 export * from './model/command-schema';
 export * from './arrangement';
 export * from './commands';
+export * from './command-writes';
 export * from './store';
 export * from './history-tree';
 export * from './format';

@@ -14,7 +14,7 @@
  * entradas ANTES de algo ya aplicado (edición concurrente), se re-deriva el
  * estado completo desde snapshot + log para respetar ese orden total —salvo que
  * lo cruzado conmute (dos perillas distintas), que se aplica sin más: ver
- * `applyCrossed` y commute.ts—.
+ * `crossed` y commute.ts—.
  *
  * Compactación: cuando el log supera el umbral, el host (clientID más bajo
  * presente) escribe snapshot = serializeProjectCompact(proyecto), suma las entradas
@@ -25,10 +25,13 @@ import * as Y from 'yjs';
 import {
   applyCommand,
   commandProblem,
+  commandWrites,
+  sameWrites,
   tr,
   parseProject,
   serializeProjectCompact,
   type Command,
+  type FieldWrite,
   type Id,
   type Project,
   type ProjectStore,
@@ -42,7 +45,7 @@ import {
   type CollabRole,
   type RoleContext,
 } from './roles';
-import { commandEffect, sameWrite, writesExisting, type CommandEffect } from './commute';
+import { LateCommands } from './commute';
 
 /**
  * Contexto con el que se juzga una entrada del log: `own` viaja sellado en la
@@ -147,7 +150,6 @@ interface HeldWrite {
   cmd: Command;
   origin: string;
   mergeKey: string;
-  effect: CommandEffect;
   role: CollabRole;
 }
 
@@ -169,19 +171,23 @@ function entryKey(client: number, seq: number): string {
  * proyectos distintos según cuándo se entra, y guardar o exportar dependía del
  * cliente (medido en la tarjeta 015). Con la regla repetida aquí, todas las
  * pasadas del log —unirse, re-derivar y procesar— coinciden.
+ *
+ * `failed` recoge las claves de lo que no se pudo aplicar (`safeApply` devolvió
+ * false): quien compare entradas después tiene que saber que no escribieron nada.
  */
 export function applyLogAlProyecto(
   project: Project,
   entries: LogEntry[],
   isAllowed: (entry: LogEntry) => boolean,
-  safeApply: (project: Project, cmd: Command) => void,
+  safeApply: (project: Project, cmd: Command) => boolean | void,
+  failed?: Set<string>,
 ): Set<string> {
   const claves = new Set<string>();
   for (const entry of entries) {
     const clave = entryKey(entry.client, entry.seq);
     if (claves.has(clave)) continue;
     claves.add(clave);
-    if (isAllowed(entry)) safeApply(project, structuredClone(entry.cmd));
+    if (isAllowed(entry) && safeApply(project, structuredClone(entry.cmd)) === false) failed?.add(clave);
   }
   return claves;
 }
@@ -222,6 +228,11 @@ export class CommandLogBinding {
 
   /** Entradas ya aplicadas a (u originadas por) nuestro store. */
   private applied = new Set<string>();
+  /**
+   * De las aplicadas, las que no se pudieron aplicar (tocaban algo que otro ya
+   * había quitado). No escribieron nada: ni tapan ni estorban a lo que llegue tarde.
+   */
+  private failed = new Set<string>();
   /** Último `snapshotSeq` visto: distingue compactar de retirar una entrada. */
   private lastSnapshotSeq = 0;
   /** Ids de pistas/patrones creados por NOSOTROS en esta sesión (ver roles.ts). */
@@ -240,7 +251,7 @@ export class CommandLogBinding {
   private held: HeldWrite | null = null;
   private heldTimer: ReturnType<typeof setTimeout> | null = null;
   /** El arrastre en curso: qué escribe y cuándo mandó su última entrada. */
-  private burst: { mergeKey: string; origin: string; effect: CommandEffect; at: number } | null = null;
+  private burst: { mergeKey: string; origin: string; writes: FieldWrite[]; at: number } | null = null;
 
   constructor(
     store: ProjectStore,
@@ -340,11 +351,13 @@ export class CommandLogBinding {
     // Con la regla de idempotencia de `applyLogAlProyecto`: la primera entrada de
     // cada clave gana (BUG 015). Antes se aplicaban todas, y quien entraba tarde
     // acababa con un proyecto distinto del que tenían los que ya estaban dentro.
+    this.failed.clear();
     this.applied = applyLogAlProyecto(
       project,
       this.log.toArray(),
       (entry) => this.entryAllowed(entry, project),
       (p, cmd) => this.safeApply(p, cmd),
+      this.failed,
     );
     this.store.replaceProject(project);
     this.notifyProjectReplaced();
@@ -382,8 +395,8 @@ export class CommandLogBinding {
    * orden en que pasaron las cosas.
    */
   private hold(cmd: Command, origin: string, role: CollabRole, mergeKey: string | undefined): boolean {
-    const effect = mergeKey && this.coalesceMs > 0 ? commandEffect(cmd) : null;
-    if (!mergeKey || effect === null || effect.kind !== 'set') {
+    const writes = mergeKey && this.coalesceMs > 0 ? commandWrites(this.store.project, cmd) : null;
+    if (!mergeKey || writes === null || writes.some((w) => w.kind !== 'set')) {
       this.flushHeld();
       this.burst = null;
       return false;
@@ -391,10 +404,10 @@ export class CommandLogBinding {
     const now = performance.now();
     const burst = this.burst;
     const same =
-      burst !== null && burst.mergeKey === mergeKey && burst.origin === origin && sameWrite(burst.effect, effect);
+      burst !== null && burst.mergeKey === mergeKey && burst.origin === origin && sameWrites(burst.writes, writes);
     if (!same) {
       this.flushHeld();
-      this.burst = { mergeKey, origin, effect, at: now };
+      this.burst = { mergeKey, origin, writes, at: now };
       return false;
     }
     const wait = burst.at + this.coalesceMs - now;
@@ -402,7 +415,7 @@ export class CommandLogBinding {
       burst.at = now;
       return false;
     }
-    this.held = { cmd: structuredClone(cmd), origin, mergeKey, effect, role };
+    this.held = { cmd: structuredClone(cmd), origin, mergeKey, role };
     this.heldTimer ??= setTimeout(() => this.flushHeld(), Math.max(0, wait));
     return true;
   }
@@ -599,25 +612,23 @@ export class CommandLogBinding {
    * `pending` va en el log ANTES de `later`, que aquí ya está aplicado. ¿Se
    * puede aplicar ahora sin re-derivar el proyecto? Sí si cada pendiente
    * conmuta con todo lo posterior: escriben cosas distintas, o lo posterior
-   * tapa entero al pendiente (la misma perilla: gana la última del log), que
+   * tapa lo del pendiente (la misma perilla: gana la última del log), que
    * entonces no se aplica. Lo que está esperando (`held`) cuenta como
-   * posterior: entrará en el log detrás de todo esto. Devuelve lo que hay que aplicar, en orden, o null
-   * si hay que re-derivar. Ver commute.ts.
+   * posterior: entrará en el log detrás de todo esto. Devuelve lo que hay que
+   * aplicar, en orden, o null si hay que re-derivar. Ver commute.ts.
    */
   private crossed(pending: LogEntry[], later: LogEntry[]): LogEntry[] | null {
-    const writes = new Map<string, CommandEffect>();
+    const late = new LateCommands(this.store.project);
     const keys = new Set<string>();
     for (const entry of later) {
       const key = entryKey(entry.client, entry.seq);
       if (!this.applied.has(key) || keys.has(key)) return null;
       keys.add(key);
-      // Una denegada no llegó a escribir nada.
-      if (!this.entryAllowed(entry)) continue;
-      const effect = commandEffect(entry.cmd);
-      if (effect === null) return null;
-      for (const target of effect.targets) writes.set(target, effect);
+      // Una denegada, o una que no se pudo aplicar, no llegó a escribir nada.
+      if (this.failed.has(key) || !this.entryAllowed(entry)) continue;
+      if (!late.addLater(entry.cmd)) return null;
     }
-    if (this.held) for (const target of this.held.effect.targets) writes.set(target, this.held.effect);
+    if (this.held && !late.addLater(this.held.cmd)) return null;
     const ready: LogEntry[] = [];
     const covered: string[] = [];
     for (const entry of pending) {
@@ -625,19 +636,10 @@ export class CommandLogBinding {
         ready.push(entry); // `applyPending` la descarta y avisa
         continue;
       }
-      const effect = commandEffect(entry.cmd);
-      if (effect === null || !writesExisting(this.store.project, entry.cmd)) return null;
-      const over = effect.targets.filter((target) => writes.has(target));
-      if (over.length === 0) {
-        ready.push(entry);
-      } else if (
-        effect.kind === 'set' && over.length === effect.targets.length &&
-        over.every((target) => writes.get(target)!.kind === 'set')
-      ) {
-        covered.push(entryKey(entry.client, entry.seq));
-      } else {
-        return null;
-      }
+      const cmd = late.fit(entry.cmd);
+      if (cmd === null) return null;
+      if (cmd === 'covered') covered.push(entryKey(entry.client, entry.seq));
+      else ready.push(cmd === entry.cmd ? entry : { ...entry, cmd });
     }
     for (const key of covered) this.applied.add(key);
     return ready;
@@ -699,6 +701,7 @@ export class CommandLogBinding {
       // Compactación al día: lo absorbido sale de `applied` para que la
       // comprobación de arriba no mienta la próxima vez.
       this.applied = new Set([...this.applied].filter((key) => present.has(key)));
+      this.failed = new Set([...this.failed].filter((key) => present.has(key)));
     }
 
     if (outOfOrder) {
@@ -733,6 +736,7 @@ export class CommandLogBinding {
         });
       } catch (err) {
         // Determinista: si aquí no aplica, no aplica en ningún cliente.
+        this.failed.add(entryKey(entry.client, entry.seq));
         console.warn('[collab] comando remoto no aplicable (se ignora):', err);
       }
     }
@@ -762,16 +766,19 @@ export class CommandLogBinding {
             mergeKey: remoteMergeKey(entry),
           });
         } catch (err) {
+          this.failed.add(key);
           console.warn('[collab] comando remoto no aplicable (se ignora):', err);
         }
       }
       return;
     }
+    this.failed.clear();
     this.applied = applyLogAlProyecto(
       project,
       entries,
       (entry) => this.entryAllowed(entry, project),
       (p, cmd) => this.safeApply(p, cmd),
+      this.failed,
     );
     this.store.replaceProject(project);
     this.notifyProjectReplaced();
@@ -783,11 +790,13 @@ export class CommandLogBinding {
     return Number.isFinite(seq) ? seq : 0;
   }
 
-  private safeApply(project: Project, cmd: Command): void {
+  private safeApply(project: Project, cmd: Command): boolean {
     try {
       applyCommand(project, cmd);
+      return true;
     } catch (err) {
       console.warn('[collab] comando del log no aplicable (se ignora):', err);
+      return false;
     }
   }
 
@@ -830,6 +839,10 @@ export class CommandLogBinding {
     // Nuestra propia compactación no pasa por `process` (el observer salta las
     // transacciones propias): se anota aquí que lo absorbido ya está contado.
     this.lastSnapshotSeq = snapshotSeq;
-    for (const entry of entries) this.applied.delete(entryKey(entry.client, entry.seq));
+    for (const entry of entries) {
+      const key = entryKey(entry.client, entry.seq);
+      this.applied.delete(key);
+      this.failed.delete(key);
+    }
   }
 }

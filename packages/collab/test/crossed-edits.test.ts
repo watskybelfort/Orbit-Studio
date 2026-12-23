@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
-  createEmptyProject, defaultEffectParams, parseProject, ProjectStore, serializeProject, type Command,
+  createEmptyProject, defaultEffectParams, parseProject, ProjectStore, serializeProject, type Command, type EffectSlot,
 } from '@orbit/core';
 import { COALESCE_MS, CommandLogBinding } from '../src/command-log';
 
@@ -33,8 +33,13 @@ function base(): string {
     type: 'setEffect', trackIndex: 2, slotIndex: 0,
     slot: { id: 'fx', kind: 'delay', enabled: true, mix: 0.5, params: { ...defaultEffectParams('delay') } } as never,
   });
+  store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: efecto('eq', 'eq') });
   return serializeProject(store.project);
 }
+
+const efecto = (id: string, kind: EffectSlot['kind']): EffectSlot => ({
+  id, kind, enabled: true, mix: 1, params: { ...defaultEffectParams(kind) },
+});
 
 /** Dos clientes con la red en la mano: nada llega hasta `deliver`. */
 function room(clientA = 1, clientB = 2) {
@@ -144,6 +149,8 @@ describe('ediciones cruzadas que conmutan', () => {
           { type: 'patchNotes', patternId: r.pattern, channelId: ch, patches: [{ id: `${ch}n`, start: v }] },
           { type: 'addNotes', patternId: r.pattern, channelId: ch, notes: [{ id: `x${round}-${i}`, start: v, duration: 1, key: 60, velocity: 1, pan: 0, slide: false }] as never },
           { type: 'setTempo', tempo: 90 + v * 50 },
+          { type: 'batch', commands: [cutoff(ch, 200 + v * 900), { type: 'patchMixerTrack', trackIndex: 1, patch: { volume: v } }] },
+          { type: 'batch', commands: [{ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: null }, cutoff(ch, 300)] },
         ];
         const cmd = cmds[rnd(cmds.length)]!;
         who.store.dispatch(cmd, rnd(2) === 0 ? { mergeKey: `${cmd.type}` } : {});
@@ -209,5 +216,111 @@ describe('01-H3(1): un arrastre no es una entrada por fotograma', () => {
     expect(r.log() - before).toBeLessThanOrEqual(2 * (1000 / COALESCE_MS + 2));
     expect([r.a.replaced, r.b.replaced]).toEqual([0, 0]);
     r.equal();
+  });
+});
+
+describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () => {
+  const eq = (key: string, value: number): Command => ({ type: 'setEffectParam', trackIndex: 2, slotIndex: 1, key, value });
+
+  /** Lo que manda cada control mientras se arrastra; `v` va de 0 a 1. */
+  const CONTROLES: Record<string, (v: number) => Command> = {
+    'un nodo del EQ: frecuencia y ganancia': (v) => ({
+      type: 'batch', commands: [eq('midFreq', 300 + v * 3000), eq('midGain', v * 12)],
+    }),
+    'un lote dentro de otro': (v) => ({
+      type: 'batch', commands: [{ type: 'batch', commands: [eq('midFreq', 300 + v * 3000)] }, eq('midGain', v * 12)],
+    }),
+  };
+
+  for (const [control, mandar] of Object.entries(CONTROLES)) {
+    for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
+      it(`${control}: el Deshacer de los dos queda entero (${ca}/${cb})`, () => {
+        const r = room(ca, cb);
+        const antes = serializeProject(r.a.store.project);
+        // Trabajo anterior de A, que querrá poder deshacer.
+        for (let i = 1; i <= 5; i++) r.a.store.dispatch({ type: 'patchMixerTrack', trackIndex: 6, patch: { pan: i / 10 } });
+        r.settle();
+        const entradas = r.log();
+        // Dos segundos: A mueve un fader y B el control, con la red cruzada.
+        for (let i = 1; i <= 120; i++) {
+          vi.advanceTimersByTime(1000 / 60);
+          r.a.store.dispatch({ type: 'patchMixerTrack', trackIndex: 5, patch: { volume: i / 200 } }, { mergeKey: 'a' });
+          r.b.store.dispatch(mandar(i / 120), { mergeKey: 'b' });
+          if (i % 3 === 0) r.deliver();
+        }
+        r.settle();
+        expect([r.a.replaced, r.b.replaced]).toEqual([0, 0]);
+        // Agrupado como cualquier perilla: unas 20 entradas por segundo cada uno, no 60.
+        expect(r.log() - entradas).toBeLessThanOrEqual(2 * (2 * (1000 / COALESCE_MS) + 2));
+        r.equal();
+        let pasos = 0;
+        while (r.a.store.undo()) pasos++;
+        expect(pasos).toBe(6);
+        expect(r.b.store.undo()).toBe(true);
+        expect(r.b.store.undo()).toBe(false);
+        r.settle();
+        r.equal();
+        expect(JSON.parse(serializeProject(r.a.store.project))).toEqual(JSON.parse(antes));
+      });
+    }
+  }
+
+  it('si lo posterior tapa solo una parte, el resto se aplica y nadie re-deriva', () => {
+    for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
+      const r = room(ca, cb);
+      r.a.store.dispatch({ type: 'batch', commands: [eq('midFreq', 2500), eq('midGain', 3)] });
+      r.b.store.dispatch({ type: 'batch', commands: [eq('midGain', 6), eq('midQ', 2)] });
+      r.settle();
+      expect([r.a.replaced, r.b.replaced]).toEqual([0, 0]);
+      r.equal();
+      // De la ganancia, que la tocaron los dos, gana la última del log.
+      const { midFreq, midGain, midQ } = r.a.store.project.mixer[2]!.slots[1]!.params;
+      expect([midFreq, midGain, midQ]).toEqual([2500, ca < cb ? 6 : 3, 2]);
+    }
+  });
+
+  it('una mezcla al azar de controles converge sin re-derivar NUNCA', () => {
+    let seed = 11;
+    const rnd = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+    const all: ((v: number) => Command)[] = [
+      ...Object.values(CONTROLES),
+      (v) => eq('midGain', v * 12),
+      (v) => eq('midFreq', 300 + v * 3000),
+      (v) => cutoff('c1', 200 + v * 900),
+      (v) => ({ type: 'patchMixerTrack', trackIndex: 2, patch: { volume: v, pan: v - 0.5 } }),
+      (v) => ({ type: 'patchMixerTrack', trackIndex: 2, patch: { pan: v } }),
+    ];
+    for (let round = 0; round < 20; round++) {
+      const r = room(1 + (round % 2), 2 - (round % 2));
+      for (let i = 0; i < 80; i++) {
+        const who = rnd(2) === 0 ? r.a : r.b;
+        const n = rnd(all.length);
+        who.store.dispatch(all[n]!(rnd(1000) / 1000), rnd(2) === 0 ? { mergeKey: `k${n}` } : {});
+        if (rnd(10) === 0) who.store.undo('local');
+        if (rnd(4) === 0) vi.advanceTimersByTime(rnd(80));
+        if (rnd(3) === 0) r.deliver();
+      }
+      r.settle();
+      r.settle();
+      expect([r.a.replaced, r.b.replaced]).toEqual([0, 0]);
+      r.equal();
+    }
+  });
+
+  it('un lote que no se pudo aplicar no tapa lo de nadie', () => {
+    const r = room(1, 2);
+    // A quita el efecto 0 y mueve el 1. B, a la vez, mueve los dos en un lote:
+    // en el log va detrás y no aplica entero, porque el efecto 0 ya no está.
+    r.a.store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 0, slot: null });
+    r.a.store.dispatch(eq('midGain', 5));
+    r.b.store.dispatch({
+      type: 'batch',
+      commands: [eq('midGain', 9), { type: 'setEffectParam', trackIndex: 2, slotIndex: 0, key: 'feedback', value: 0.1 }],
+    });
+    // A B le llega primero el borrado y, en otro envío, la perilla.
+    Y.applyUpdate(r.b.doc, r.b.inbox.shift()!, 'red');
+    r.settle();
+    r.equal();
+    expect(r.b.store.project.mixer[2]!.slots[1]!.params['midGain']).toBe(5);
   });
 });
