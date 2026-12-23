@@ -14,6 +14,7 @@ import {
   serializeProject,
   type Command,
   type Note,
+  type SampleRef,
   tr,
 } from '@orbit/core';
 import { saveVersionSnapshot } from './versions';
@@ -23,6 +24,7 @@ import { FACES_KEY, parseFaces, projectFace, withFace, type Face } from './recen
 import { rehydrateSamples } from '../browser/sound-actions';
 import { engine, setActivePattern, store } from './app';
 import { collectWorkletSamples } from './sample-gc';
+import { missingNames, usedByProject } from './missing-samples';
 import { projectLoadRequests } from './project-load-request';
 import { retryUnsavedTakes, useTrackCapture } from './track-capture';
 import { confirmDiscard, isDirty, markClean, markCleanAt, withDiscardGuard } from './autosave';
@@ -383,6 +385,42 @@ export async function saveProjectCopy(): Promise<string | null> {
   if (!api) throw new Error(tr('Guardar proyectos requiere la app de escritorio.', 'Saving projects requires the desktop app.'));
   const path = await api.project.save(null, serializeProject(store.project), orbitFile(`${saveTitle()} (${tr('copia', 'copy')})`));
   return path ? fileName(path) : null;
+}
+
+/**
+ * «Guardar con sus audios»: una carpeta nueva con el proyecto y sus audios,
+ * para abrirlo en otro PC. Es una COPIA para llevar, como la de arriba: lo que
+ * está abierto sigue en su archivo y con sus cambios pendientes. Si pasara a
+ * trabajar sobre ella, la siguiente toma se guardaría solo en este equipo y la
+ * carpeta dejaría de estar completa sin decirlo.
+ */
+export async function saveProjectWithAudios(): Promise<void> {
+  const api = window.orbit;
+  if (!api) {
+    notify(tr('Guardar proyectos requiere la app de escritorio.', 'Saving projects requires the desktop app.'), 'warning');
+    return;
+  }
+  try {
+    if (useTrackCapture.getState().unsaved > 0) await retryUnsavedTakes();
+    const samples = store.project.samples;
+    const saved = await api.project.saveWithAudios(serializeProject(store.project), saveTitle());
+    if (!saved) return;
+    const lost = usedByProject(saved.missing.flatMap((id) => samples[id] ?? []));
+    toast({
+      text: withAudiosNotice(saved.path.split(/[\\/]/).at(-2) ?? '', saved.audios, lost),
+      kind: lost.length > 0 ? 'warning' : 'success',
+      action: { label: tr('Abrir carpeta', 'Open folder'), run: () => void api.file.reveal(saved.path) },
+    });
+  } catch (err) {
+    notify(err instanceof Error ? err.message : tr('No se pudo guardar el proyecto con sus audios.', 'Couldn’t save the project with its audio.'), 'error');
+  }
+}
+
+export function withAudiosNotice(folder: string, audios: number, lost: readonly SampleRef[]): string {
+  const files = audios === 1 ? tr('1 audio', '1 audio file') : tr(`${audios} audios`, `${audios} audio files`);
+  const done = tr(`Copia lista en la carpeta «${folder}», con ${files}.`, `Copy ready in the folder “${folder}”, with ${files}.`);
+  if (lost.length === 0) return done;
+  return `${done} ${lost.length === 1 ? tr('No está en este equipo', 'Not on this computer') : tr('No están en este equipo', 'Not on this computer')}: ${missingNames(lost)}.`;
 }
 
 /** Guarda el proyecto; con saveAs=true fuerza el diálogo aunque haya ruta.

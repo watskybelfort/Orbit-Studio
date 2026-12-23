@@ -28,6 +28,7 @@ import {
   newProjectFromStoredTemplate,
   openProject,
   openRecentProject,
+  saveProjectWithAudios,
   saveProject,
   useRecentProjects,
 } from '../state/project-file';
@@ -423,6 +424,13 @@ export function registerDefaultCommands(): void {
         })),
       { id: 'archivo.guardar', title: tr('Guardar proyecto', 'Save project'), group: FILE, shortcut: 'Ctrl+S', run: () => void saveProject() },
       { id: 'archivo.guardar-como', title: tr('Guardar proyecto como…', 'Save project as…'), group: FILE, run: () => void saveProject(true) },
+      {
+        id: 'archivo.guardar-con-audios',
+        title: tr('Guardar con sus audios…', 'Save with its audio…'),
+        group: FILE,
+        keywords: 'llevar otro pc carpeta empaquetar tomas voz compartir portable collect bundle package share',
+        run: () => void saveProjectWithAudios(),
+      },
       {
         id: 'archivo.importar-audio',
         title: tr('Importar audio…', 'Import audio…'),

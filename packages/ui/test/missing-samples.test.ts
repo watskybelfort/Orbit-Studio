@@ -149,6 +149,40 @@ describe('«Buscar carpeta…»', () => {
   });
 });
 
+describe('«Guardar con sus audios»', () => {
+  it('manda el proyecto tal cual, dice qué lleva y no cambia el archivo abierto', async () => {
+    const r = await rig();
+    await r.abrir();
+    const file = await import('../src/state/project-file');
+    const { isDirty } = await import('../src/state/autosave');
+    file.useProjectFile.setState({ path: 'C:/temas/Mi tema.orbit' });
+    const dirty = isDirty();
+    const reveal = vi.fn(async () => undefined);
+    const saveWithAudios = vi.fn(async (_json: string, _title: string) => ({ path: 'E:\\usb\\Mi tema (2)\\Mi tema.orbit', audios: 1, missing: ['kick', 'suelto'] }));
+    Object.assign(window.orbit!.project, { saveWithAudios });
+    Object.assign(window.orbit!, { file: { reveal } });
+    await file.saveProjectWithAudios();
+    expect(saveWithAudios).toHaveBeenCalledWith(r.core.serializeProject(r.app.store.project), 'Mi tema');
+    expect(file.useProjectFile.getState().path).toBe('C:/temas/Mi tema.orbit');
+    expect(isDirty()).toBe(dirty);
+    const aviso = r.avisos().at(-1)!;
+    expect(aviso.text).toBe('Copia lista en la carpeta «Mi tema (2)», con 1 audio. No está en este equipo: Audio kick.');
+    r.toasts.runToastAction(aviso.id);
+    expect(reveal).toHaveBeenCalledWith('E:\\usb\\Mi tema (2)\\Mi tema.orbit');
+  });
+
+  it('cancelar no dice nada y un fallo se cuenta', async () => {
+    const r = await rig();
+    const file = await import('../src/state/project-file');
+    Object.assign(window.orbit!.project, { saveWithAudios: async () => null });
+    await file.saveProjectWithAudios();
+    expect(r.avisos()).toEqual([]);
+    Object.assign(window.orbit!.project, { saveWithAudios: async () => { throw new Error('disco lleno'); } });
+    await file.saveProjectWithAudios();
+    expect(r.avisos().map((t) => t.text)).toEqual(['disco lleno']);
+  });
+});
+
 describe('dónde se ve', () => {
   it('los nombres largos se resumen', async () => {
     const { missing } = await rig();

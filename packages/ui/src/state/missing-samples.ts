@@ -51,9 +51,16 @@ function announce(refs: readonly SampleRef[]): void {
   });
 }
 
+/** De esos, los que el proyecto usa: uno registrado que no nombra nadie no se echa de menos. */
+export function usedByProject(refs: readonly SampleRef[]): SampleRef[] {
+  if (refs.length === 0) return [];
+  const used = new Set(sampleKeepSet(store.project, { keepRegistered: false }));
+  return refs.filter((r) => used.has(r.id));
+}
+
 let watching = false;
 
-/** Publica lo que faltó al cargar. Solo cuenta lo que el proyecto usa. */
+/** Publica lo que faltó al cargar. */
 export function reportMissingSamples(missing: readonly SampleRef[]): void {
   // Sin la app de escritorio no hay disco que mirar: faltaría todo.
   if (!globalThis.window?.orbit) return;
@@ -61,8 +68,7 @@ export function reportMissingSamples(missing: readonly SampleRef[]): void {
     watching = true;
     store.subscribeBeforeReplace(() => setMissing([]));
   }
-  const used = missing.length > 0 ? new Set(sampleKeepSet(store.project, { keepRegistered: false })) : null;
-  const refs = missing.filter((r) => used?.has(r.id));
+  const refs = usedByProject(missing);
   setMissing(refs);
   if (refs.length > 0) announce(refs);
 }

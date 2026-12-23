@@ -247,6 +247,7 @@ export interface MenuActions {
   clearRecents(): void;
   save(): void;
   saveAs(): void;
+  saveWithAudios(): void;
   findMissingAudios(): void;
   importAudio(): void;
   importMidi(): void;
@@ -478,6 +479,11 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     SEPARATOR,
     { label: tr('Guardar', 'Save'), icon: IconSave, shortcut: 'Ctrl+S', action: act.save },
     { label: tr('Guardar como…', 'Save as…'), shortcut: 'Ctrl+Shift+S', action: act.saveAs },
+    {
+      label: tr('Guardar con sus audios…', 'Save with its audio…'),
+      title: tr('Una carpeta con el proyecto y todos sus audios, para abrirlo en otro PC', 'A folder with the project and all its audio, to open on another PC'),
+      action: act.saveWithAudios,
+    },
     { label: tr('Guardar como plantilla…', 'Save as template…'), action: act.saveAsTemplate },
     SEPARATOR,
     {
