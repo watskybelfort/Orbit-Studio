@@ -1,172 +1,102 @@
-# Firma del instalador — estado y camino a seguir
+# Firmas: el instalador y las actualizaciones
 
-## Qué pasa hoy
+Son dos cosas distintas y ninguna sustituye a la otra.
 
-El instalador (`Orbit-Studio-Setup-<versión>.exe`, generado por
-`apps/desktop/electron-builder.yml`) sale **sin firma Authenticode**. Windows
-SmartScreen, la primera vez que alguien lo ejecuta en su propia máquina,
-muestra la pantalla azul "Windows protegió tu PC" (editor no reconocido) y
-exige *Más información → Ejecutar de todas formas*. Para un instalador que se
-distribuye fuera de una tienda de apps, esa pantalla es la mayor fuente de
-abandono: mucha gente no pasa de ahí.
+| | Quién la mira | Qué consigue | Hoy |
+|---|---|---|---|
+| **Firma de editor** (Authenticode) | Windows | Que el aviso azul diga quién lo hace y, con el tiempo, que deje de salir | No hay |
+| **Firma de actualizaciones** | Orbit | Que la app solo se actualice con lo que publicó el dueño de la clave | Hecha, apagada hasta que haya clave |
 
-`.github/workflows/release.yml` ya está preparado para firmar automáticamente
-el día que exista un certificado — **no hace falta tocar ni ese workflow ni
-`electron-builder.yml` de nuevo**. El paso que empaqueta (`npm run dist -w
-@orbit/desktop`) ya recibe `CSC_LINK` y `CSC_KEY_PASSWORD` como variables de
-entorno leídas de secrets del repo:
+Orbit se publica desde el PC con `tools/publicar.mjs`. Las GitHub Actions están
+apagadas: `release.yml` sigue en el repo, pero nadie lo ejecuta.
 
-```yaml
-env:
-  CSC_LINK: ${{ secrets.CSC_LINK }}
-  CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+## Qué ve la gente hoy
+
+El instalador sale sin firma de editor. La primera vez, SmartScreen enseña
+«Windows protegió su PC»: hay que pulsar *Más información* y *Ejecutar de todas
+formas*. Con el Control inteligente de aplicaciones activado, Windows lo bloquea y
+no hay excepción por app. Ningún diseño del instalador cambia eso.
+
+Sin firma, además, cada versión empieza de cero: la reputación es del archivo. Con
+firma, la va juntando la identidad de quien firma, de una versión a la siguiente.
+[Microsoft](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+habla de varias semanas y cientos de instalaciones limpias.
+
+## Un certificado caro ya no quita el aviso
+
+Este documento decía que un certificado EV, o el servicio de firma de Azure, daban
+confianza inmediata. **Ya no es así.** Desde 2024 los EV juntan reputación como
+cualquier otro
+([Microsoft](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options)),
+y pagar de más por uno no compra nada para esto.
+
+## Opciones
+
+Precios y condiciones consultados en diciembre de 2026: confírmalos antes de pagar.
+
+| Opción | Precio | ¿Quita el aviso? | A tener en cuenta |
+|---|---|---|---|
+| Seguir sin firma | 0 | No | Lo de hoy |
+| [Certum, código abierto, en la nube](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | 49 € | Con el tiempo | Se firma desde el PC. Pide identificarse, y Windows enseña **el nombre real** de quien firma |
+| Azure Artifact Signing (antes Trusted Signing) | unos 10 USD al mes | Con el tiempo | A particulares, solo de Estados Unidos y Canadá |
+| [SignPath](https://signpath.org/terms.html) | 0 | Con el tiempo | Exige compilar en un servidor automático, y las Actions están apagadas |
+| OV o EV de una autoridad clásica | desde unos 70 USD al año | Con el tiempo | La clave vive en un USB o en la nube de la autoridad: ya no se vende como archivo |
+| [Microsoft Store](https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-registration-for-individual-developers-on-microsoft-store/) | 0 para particulares | **Sí, desde el primer día** | Es otro paquete (MSIX) y otro canal. Antes habría que sacar las grabaciones de `AppData`, que ahí se borran al quitar la app |
+
+**Lo que se recomienda:** Certum, si a quien firma no le importa que se vea su
+nombre. Si le importa, la Store como segundo canal. Es una decisión suya, no
+técnica, y mientras no la tome se sigue publicando sin firma.
+
+### El día que haya certificado
+
+electron-builder firma solo si encuentra `CSC_LINK` (la ruta del certificado) y
+`CSC_KEY_PASSWORD` en el entorno. Los certificados en la nube no van por ahí: se
+firma con `signtool` y se configura en `win.signtoolOptions` de
+`electron-builder.yml`. En los dos casos:
+
+1. La contraseña no va en el repo, ni en la línea de órdenes, ni en un registro.
+2. Se firma con sello de tiempo: sin él, la firma caduca con el certificado.
+3. Se firma también `OrbitSetup.exe`, la ventana que viaja dentro del instalador.
+4. Se comprueba en PowerShell:
+   `Get-AuthenticodeSignature .\Orbit-Studio-Setup-<versión>.exe` tiene que decir
+   `Valid`.
+5. Se prueba en un Windows limpio, sabiendo que el aviso puede seguir saliendo
+   unas semanas.
+
+## La firma de las actualizaciones
+
+Orbit puede actualizarse desde la propia app, pero solo con una versión firmada con
+la clave de quien publica. Mientras no haya clave, está apagado: Orbit avisa de que
+hay versión nueva y lleva a su página. Es ECDSA P-256, la misma firma que ya usa la
+galería de plugins, y no cuesta nada.
+
+**Encenderla**, una sola vez:
+
+1. En la terminal, desde la raíz del repo, crea la pareja de claves **fuera** de él:
+   `npx tsx tools/gallery-sign.ts keygen > <carpeta fuera del repo>\orbit-actualizaciones.json`
+2. Guarda dos copias en sitios distintos: un gestor de contraseñas y un USB, por
+   ejemplo. Ese archivo no se manda por correo ni por chat, ni se pega en ningún sitio.
+3. Copia solo el valor de `publicKey` en `apps/desktop/src/main/update-key.ts` y haz
+   el commit. La pública puede verla cualquiera.
+4. Al publicar, di dónde está la privada con `--clave <ruta>` o con la variable
+   `ORBIT_CLAVE_ACTUALIZACIONES`. `tools/publicar.mjs` se niega si está dentro de un
+   repositorio o si no es la pareja de la pública, y nunca la enseña.
+
+La primera versión con la clave dentro se instala a mano, como hasta ahora. Desde la
+**siguiente**, se actualiza desde la app.
+
+**Si se pierde**, las versiones instaladas ya no aceptan ninguna más: habrá que bajar
+la siguiente a mano, con una clave nueva dentro. **Si la ve alguien más**, haz otra y
+publica una versión firmada con la vieja que lleve la nueva; quien la instale deja de
+aceptar la vieja.
+
+## Comprobar una descarga
+
+La página de descarga enseña el SHA-256 del instalador, y GitHub, al lado de cada
+archivo de la versión. En PowerShell:
+
+```powershell
+Get-FileHash .\Orbit-Studio-Setup-<versión>.exe
 ```
 
-Hoy esos secrets no existen, así que GitHub Actions los resuelve como cadena
-vacía. electron-builder trata `CSC_LINK === ""` exactamente igual que "no
-seteado" y omite la firma sin fallar el build — es su propio comportamiento
-documentado, verificado leyendo la fuente instalada en este repo:
-
-```
-node_modules/app-builder-lib/out/codeSign/windowsSignToolManager.js:76
-if (cscLink == null || cscLink === "") { return null; }
-```
-
-`electron-builder.yml` no lleva ninguna configuración de firma propia
-(`cscLink`/`cscKeyPassword`), así que hereda este comportamiento estándar por
-variables de entorno sin que haga falta editarlo. En cuanto los dos secrets
-existan en GitHub, el próximo tag que dispare `release.yml` sale firmado
-solo.
-
-## Qué certificado hace falta
-
-Se necesita un certificado Authenticode para firma de código de Windows,
-emitido por una CA (autoridad certificadora) reconocida por Microsoft. Hay
-dos niveles de validación, y la diferencia importa para SmartScreen, no solo
-para el precio:
-
-### OV (Organization Validated)
-
-- Más barato (del orden de 70–250 USD/año según la CA).
-- Verifica que la organización/persona existe, pero **SmartScreen no confía
-  en la clave desde el día uno**: acumula "reputación" según cuántas veces se
-  descarga y ejecuta un instalador firmado con esa misma clave. Mientras esa
-  reputación está en cero, SmartScreen sigue avisando igual que si no
-  estuviera firmado — el período puede ser de semanas o meses, y depende del
-  volumen real de descargas.
-- Alcanza para que `signtool verify` o `Get-AuthenticodeSignature` digan
-  "válido" y para que el editor deje de figurar como "desconocido" en las
-  propiedades del archivo, pero **no resuelve el problema de SmartScreen a
-  corto plazo**, que es el motivo de esta tarea.
-
-### EV (Extended Validation)
-
-- Más caro (del orden de 300–600 USD/año) y la validación es más estricta
-  (verificación legal/telefónica de la organización).
-- **SmartScreen confía en la reputación de la CA desde el primer instalador
-  firmado** — el aviso desaparece de inmediato, sin período de espera.
-- La clave privada suele vivir en un token USB con hardware criptográfico (o
-  un HSM en la nube), no se puede exportar como `.pfx` plano. Eso complica
-  firmar desde un runner de GitHub Actions estándar salvo que la CA ofrezca
-  **firma remota** (DigiCert KeyLocker, SSL.com eSigner, GlobalSign y otras
-  la ofrecen) — sin eso, un EV clásico no encaja con el flujo
-  `CSC_LINK`/`CSC_KEY_PASSWORD` de electron-builder tal como está preparado
-  este workflow.
-
-### Dónde se compran
-
-DigiCert, Sectigo (antes Comodo), GlobalSign y SSL.com son las CAs más
-usadas; todas venden OV y EV, y varias ofrecen firma remota para EV
-compatible con CI.
-
-## Alternativa más barata: Azure Trusted Signing
-
-(antes "Azure Code Signing"). Servicio de Microsoft, factura por uso, no
-exige comprar un certificado tradicional ni un token USB. Da reputación
-inmediata en SmartScreen porque firma con la cadena de confianza de
-Microsoft. Requiere:
-
-- una cuenta de Azure con un *Trusted Signing Account* habilitado,
-- verificación de identidad de la organización (la hace Microsoft, es
-  equivalente a la de un cert OV/EV),
-- un paso de workflow distinto al de hoy: la acción oficial
-  `azure/trusted-signing-action` (o la CLI `trusted-signing-cli`) corriendo
-  **después** de que electron-builder generó el `.exe`, no las variables
-  `CSC_LINK`/`CSC_KEY_PASSWORD` — es un mecanismo de firma diferente. Si se
-  elige esta vía hace falta un cambio nuevo en `release.yml`, no está
-  preparado hoy (no tiene sentido dejarlo armado sin saber qué cuenta de
-  Azure se va a usar).
-
-Costo bastante menor que un EV tradicional (facturación por firma, del orden
-de pocos dólares al mes con volumen bajo de releases).
-
-## Alternativa sin costo: publicar el hash
-
-No quita el aviso de SmartScreen — sigue apareciendo igual que hoy — pero
-permite que cualquiera compruebe que el `.exe` descargado es exactamente el
-que salió de esta CI y no uno modificado en el camino. Se combina bien con
-`tools/qa/package-smoke.mjs`, que ya corre en `release.yml`: agregar un
-`sha256sum` del `.exe` al mismo job y publicarlo en la descripción de la
-release o como archivo adjunto (`checksums.txt`). No requiere secrets ni
-certificado — es honesto y gratis, pero no ataca el síntoma (SmartScreen).
-
-## Secrets exactos si se firma con Authenticode (OV o EV con firma remota tipo `.pfx`)
-
-En GitHub: **Settings → Secrets and variables → Actions → New repository
-secret**. Crear exactamente estos dos, con estos nombres (ya son los que lee
-`release.yml`):
-
-| Nombre del secret | Contenido |
-|---|---|
-| `CSC_LINK` | El archivo `.pfx`/`.p12` del certificado, codificado en base64 (en Windows: `certutil -encode cert.pfx cert_base64.txt`, y pegar el contenido sin las líneas `-----BEGIN/END CERTIFICATE-----`), o una URL `https://` que resuelva directamente a ese archivo |
-| `CSC_KEY_PASSWORD` | La contraseña del `.pfx` |
-
-Nada más: ni `electron-builder.yml` ni `release.yml` necesitan otro cambio
-para que la firma funcione una vez que estos dos secrets existen.
-
-## Qué ve el usuario hoy vs. firmado
-
-- **Hoy (sin firmar):** al abrir el `.exe` descargado, SmartScreen muestra
-  "Windows protegió tu PC" con el botón principal "No ejecutar"; hace falta
-  un clic extra en "Más información" para que aparezca "Ejecutar de todas
-  formas". Es el paso donde más gente abandona.
-- **Firmado con OV recién comprado:** la misma pantalla puede seguir
-  apareciendo durante un tiempo (reputación en cero), aunque las propiedades
-  del archivo ya muestran el editor identificado en vez de "Editor
-  desconocido".
-- **Firmado con EV, con OV tras ganar reputación, o vía Azure Trusted
-  Signing:** SmartScreen no interrumpe; el instalador corre directo tras el
-  UAC estándar.
-
-## Decisión pendiente — es del usuario, no técnica
-
-Tres salidas legítimas, en orden de costo creciente:
-
-1. **Publicar el hash SHA-256** del `.exe` en la release — gratis, no quita
-   el aviso de SmartScreen.
-2. **Azure Trusted Signing** — barato, reputación inmediata, requiere cuenta
-   de Azure y verificación de identidad.
-3. **Certificado EV tradicional** — caro, reputación inmediata, requiere
-   token USB o firma remota de la CA.
-
-Un OV normal no está descartado, pero para el objetivo concreto de esta tarea
-(que SmartScreen deje de asustar) rinde peor que las tres anteriores durante
-el período de "reputación cero", que puede durar semanas o meses. Lo único
-que no es una opción válida es dejarlo sin decidir otra versión más.
-
-## Verificación — pendiente, requiere que exista un certificado
-
-No se comprobó en esta tarea porque no hay certificado disponible; no se
-puede firmar sin él. Cuando exista uno y los secrets estén cargados:
-
-1. `gh release download <tag> -p '*.exe'` para bajar el instalador ya
-   publicado por `release.yml`.
-2. En PowerShell: `Get-AuthenticodeSignature .\Orbit-Studio-Setup-<versión>.exe`
-   — `Status` debe salir `Valid` y `SignerCertificate` debe mostrar el
-   emisor esperado. Equivalente por línea de comandos:
-   `signtool verify /pa /v Orbit-Studio-Setup-<versión>.exe`.
-3. Instalar ese mismo `.exe` en una máquina limpia (una VM donde ese
-   certificado nunca se importó) y confirmar si SmartScreen interrumpe o no.
-   Con un certificado OV recién comprado este paso puede seguir mostrando el
-   aviso — no es un "sí/no" definitivo la primera vez, la reputación se
-   construye con el tiempo.
+Sirve para saber que el archivo llegó entero y es el publicado. No quita el aviso.
