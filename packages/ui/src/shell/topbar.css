@@ -5,7 +5,7 @@
     container: barra / inline-size;
     flex: none;
     min-width: 0;
-    background: var(--chrome);
+    background-color: var(--chrome);
     color: var(--text);
     font: 450 var(--text-md) / 18px var(--font-ui);
   }
@@ -44,7 +44,7 @@
   }
 
   .tb-top .menu-btn:is(:hover, .open) {
-    background: var(--fill-2);
+    background-color: var(--fill-2);
   }
 
   .tb-project {
@@ -70,7 +70,7 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--text-dim);
+    background-color: var(--text-dim);
   }
 
   .tb-project__take {
@@ -87,13 +87,13 @@
     padding: 0 8px;
     border: 0;
     border-radius: var(--r-sm);
-    background: var(--accent-soft);
+    background-color: var(--accent-soft);
     color: var(--accent-ink);
     font: 500 var(--text-xs) / 20px var(--font-ui);
   }
 
   .tb-chip.rec-live {
-    background: var(--rec-fill);
+    background-color: var(--rec-fill);
     color: var(--on-accent);
     animation: none;
   }
@@ -121,7 +121,7 @@
     height: 100%;
     border: 0;
     border-radius: 2px;
-    background: var(--fill-1);
+    background-color: var(--fill-1);
   }
 
   /* El punto mide 8; se pulsa en 24. */
@@ -132,7 +132,7 @@
     height: 24px;
     padding: 0;
     border: 0;
-    background: none;
+    background-color: transparent;
   }
 
   .tb-clip::before {
@@ -140,11 +140,11 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--fill-1);
+    background-color: var(--fill-1);
   }
 
   .tb-clip[data-on]::before {
-    background: var(--rec);
+    background-color: var(--rec);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--rec) 30%, transparent);
   }
 
@@ -153,7 +153,7 @@
     margin-right: 8px;
     padding: 0;
     border-radius: 0;
-    background: none;
+    background-color: transparent;
     font-size: var(--text-xs);
     line-height: 14px;
     text-align: left;
@@ -207,7 +207,7 @@
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background: var(--accent-ink);
+    background-color: var(--accent-ink);
     translate: -50% 0;
   }
 
@@ -220,13 +220,13 @@
     border: 0;
     border-radius: calc(var(--r-md) * var(--ck));
     corner-shape: var(--corner);
-    background: var(--fill-3);
+    background-color: var(--fill-3);
     color: var(--text-dim);
     font: inherit;
   }
 
   .tb-search:hover {
-    background: var(--fill-2);
+    background-color: var(--fill-2);
     color: var(--text);
   }
 
@@ -243,13 +243,13 @@
     height: 40px;
     padding: 0 8px;
     border-radius: 999px;
-    background: var(--fill-3);
+    background-color: var(--fill-3);
     box-shadow: inset 0 0 0 0.5px var(--separator);
     transition: background-color var(--t-fade);
   }
 
   .tb-capsule > .o-seg {
-    background: none;
+    background-color: transparent;
   }
 
   .tb-capsule > hr {
@@ -257,7 +257,7 @@
     height: 20px;
     margin: 0 4px;
     border: 0;
-    background: var(--separator);
+    background-color: var(--separator);
   }
 
   .tb-play {
@@ -269,13 +269,13 @@
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: var(--accent-fill);
+    background-color: var(--accent-fill);
     color: var(--on-accent);
     transition: background-color var(--t-press) var(--spring-press);
   }
 
   .tb-play:is(:hover, :active) {
-    background: color-mix(in srgb, var(--accent-fill) 86%, var(--accent-veil));
+    background-color: color-mix(in srgb, var(--accent-fill) 86%, var(--accent-veil));
   }
 
   .tb-rec {
@@ -286,7 +286,7 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--rec);
+    background-color: var(--rec);
   }
 
   .tb-more {
@@ -297,13 +297,13 @@
     padding: 0;
     border: 0;
     border-radius: var(--r-sm);
-    background: none;
+    background-color: transparent;
     color: var(--text-dim);
   }
 
   .tb-more:is(:hover, [aria-expanded='true']),
   .tb-text:is(:hover, [aria-expanded='true']) {
-    background: var(--fill-2);
+    background-color: var(--fill-2);
     color: var(--text);
   }
 
@@ -321,7 +321,7 @@
   html[data-style='soft'] .tb-capsule .pos-display {
     min-width: 56px;
     padding: 0 6px;
-    background: none;
+    background-color: transparent;
     text-align: center;
   }
 
@@ -359,7 +359,7 @@
     padding: 0 8px;
     border: 0;
     border-radius: var(--r-md);
-    background: none;
+    background-color: transparent;
     color: var(--text);
     font: 500 var(--text-md) / 18px var(--font-ui);
     font-variant-numeric: tabular-nums;
@@ -374,7 +374,7 @@
   }
 
   .tb-mon.active {
-    background: var(--accent-soft);
+    background-color: var(--accent-soft);
     color: var(--accent-ink);
   }
 
@@ -389,7 +389,7 @@
   }
 
   .tb-mon.hot > .mon-level {
-    background: var(--rec);
+    background-color: var(--rec);
   }
 
   /* ── Grabando ── Se ve desde el micro: toda la cápsula en rojo y, en blanco, el tiempo. */
@@ -417,13 +417,13 @@
     height: 6px;
     overflow: hidden;
     border-radius: 3px;
-    background: var(--fill-1);
+    background-color: var(--fill-1);
   }
 
   .tb-input > i {
     display: block;
     height: 100%;
-    background: var(--text);
+    background-color: var(--text);
     transform-origin: left;
   }
 
@@ -455,7 +455,7 @@
     --accent-soft: var(--fill-2);
     --raised: var(--on-accent);
     --separator: var(--fill-1);
-    background: var(--rec-fill);
+    background-color: var(--rec-fill);
     color: var(--on-accent);
   }
 
@@ -465,7 +465,7 @@
   }
 
   .tb-capsule:is([data-phase='recording'], [data-phase='countin']) .tb-play {
-    background: var(--fill-1);
+    background-color: var(--fill-1);
   }
 
   /* Lo que cuelga de la barra, a su alto. */
@@ -483,7 +483,7 @@
       width: 28px;
       padding: 0;
       justify-content: center;
-      background: none;
+      background-color: transparent;
     }
   }
 

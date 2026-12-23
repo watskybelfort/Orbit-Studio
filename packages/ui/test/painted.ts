@@ -173,7 +173,7 @@ function indexOf(rules: Rule[]): Index {
 }
 
 /** Las primeras hojas que importa `App.tsx`, en su orden. */
-const FIRST = ['v4', 'compat', 'material', 'estados', 'letra', 'base', 'tokens', 'marca'].map((name) => join('theme', `${name}.css`));
+const FIRST = ['v4', 'compat', 'material', 'estados', 'letra', 'pulsar', 'base', 'tokens', 'marca'].map((name) => join('theme', `${name}.css`));
 
 /**
  * Las hojas en tres tandas: los tokens, cada componente, y el tema. Con sus capas,

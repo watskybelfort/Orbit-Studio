@@ -1,0 +1,188 @@
+/* Todo lo que se pulsa responde en el mismo fotograma (92 §3.5).
+
+   Al bajar el botón cae una capa de tinta encima del control, sin transición; al
+   soltar se va con `press`. Es un `background-image`, así que vale sobre cualquier
+   fondo, y solo está mientras el puntero anda encima. Una pieza nueva la tiene gratis
+   si pinta el suyo con `background-color`: con `background` la borra, y entonces trae
+   su propio `:active`.
+
+   - Las filas de una lista no animan el puntero: al recorrerla se cruzan decenas.
+   - Lo que ya está encendido o lleno se oscurece, en vez de aclararse.
+   - La escala, solo en botones sueltos: ni filas, ni pestañas, ni pasos, ni celdas.
+   - Pasos, teclas y notas no salen aquí: ya cambian ellos al bajar el botón.
+
+   Que no falte ninguno lo cuenta `node tools/qa/pulsar.mjs 5`, con la app abierta. */
+@layer kit {
+  :where(html[data-style='soft'])
+    :where(
+      button,
+      summary,
+      select,
+      [role='button'],
+      [role^='menuitem'],
+      [role='option'],
+      [role='tab'],
+      [role='switch'],
+      [role='checkbox'],
+      [role='radio'],
+      .browser-cat-head,
+      .rack-pattern-name,
+      .scrubber,
+      .knob-value,
+      .km-zone,
+      .midi-device,
+      .brs-row,
+      .prompter-word
+    ):where(:hover, :active) {
+    background-image: linear-gradient(var(--press), var(--press));
+    transition:
+      --press var(--t-press) var(--spring-press),
+      scale var(--t-press) var(--spring-press),
+      background-color var(--t-fade) linear,
+      border-color var(--t-fade) linear,
+      box-shadow var(--t-fade) linear,
+      color var(--t-fade) linear;
+  }
+
+  /* Filas de lista y de menú. */
+  :where(html[data-style='soft'])
+    :where(
+      [role^='menuitem'],
+      [role='option'],
+      .menu-item,
+      .param-menu-item,
+      .palette-item,
+      .browser-entry,
+      .browser-cat-head,
+      .browser-menu-item,
+      .sc-row,
+      .hist-row,
+      .brs-row,
+      .ver-main,
+      .nova-item,
+      .prisma-item,
+      .prisma-menu-item,
+      .fxc-row,
+      .fxc-item,
+      .rack-row,
+      .rack-name,
+      .pl-track,
+      .strip,
+      .midi-device,
+      .prompter-word
+    ) {
+    transition: --press var(--t-press) var(--spring-press);
+  }
+
+  /* Un botón dentro de una fila se tiñe él, y no la fila. */
+  :where(html[data-style='soft'] *):active:where(
+      :not(:disabled, [aria-disabled='true'], :has(button:active, select:active, [role='slider']:active))
+    ) {
+    --press: var(--press-ink);
+    transition-duration: 0s;
+  }
+
+  :where(html[data-style='soft'])
+    :where(
+      .on,
+      .active,
+      .selected,
+      .picked,
+      .is-on,
+      .is-front,
+      .is-primary,
+      .primary,
+      .armed,
+      .exp-export,
+      .au-create,
+      .stems-primary,
+      [aria-pressed='true'],
+      [aria-checked='true'],
+      [aria-selected='true']
+    ):active:where(:not(:disabled, [aria-disabled='true'])) {
+    --press: var(--press-lit);
+  }
+
+  /* Encogido, el puntero podría quedar fuera del borde y perderse el clic: mientras
+     está pulsado, el botón sigue recibiendo en todo su tamaño. */
+  :where(html[data-style='soft'])
+    :is(
+      .exp-export,
+      .exp-repeat,
+      .exp-cancel,
+      .about-btn,
+      .name-dialog__btn,
+      .recovery-btn,
+      .toast__action,
+      .au-create,
+      .stems-primary,
+      .cmp-btn,
+      .collab-btn,
+      .brs-btn,
+      .ver-btn,
+      .custom-apply,
+      .rack-add-btn,
+      .mon-add,
+      .pack-gen-go,
+      .nova-audition,
+      .vocal-chain-btn,
+      .track-rec-btn,
+      .live-pad
+    ):active:where(:not(:disabled)) {
+    position: relative;
+    scale: 0.97;
+  }
+
+  :where(html[data-style='soft'])
+    :is(
+      .exp-export,
+      .exp-repeat,
+      .exp-cancel,
+      .about-btn,
+      .name-dialog__btn,
+      .recovery-btn,
+      .toast__action,
+      .au-create,
+      .stems-primary,
+      .cmp-btn,
+      .collab-btn,
+      .brs-btn,
+      .ver-btn,
+      .custom-apply,
+      .rack-add-btn,
+      .mon-add,
+      .pack-gen-go,
+      .nova-audition,
+      .vocal-chain-btn,
+      .track-rec-btn,
+      .live-pad
+    ):active:where(:not(:disabled))::after {
+    content: '';
+    position: absolute;
+    inset: -2%;
+  }
+
+  /* Los que llevan su color puesto a mano, o un relleno que tapa la tinta. */
+  html[data-style='soft']
+    :is(
+      .pl-swatch,
+      .swatch,
+      .set-toggle,
+      .exp-seg-btn.selected,
+      .settings-nav button[aria-pressed='true']
+    ):active:not(:disabled) {
+    filter: brightness(0.86);
+    transition-duration: 0s;
+  }
+
+  /* Los mandos que se arrastran: el pomo, un paso más claro mientras lo llevas. */
+  :where(html[data-style='soft']) .knob-svg:active > .dial__body {
+    fill: color-mix(in srgb, var(--knob) 80%, var(--text));
+    transition-duration: 0s;
+  }
+
+  :where(html[data-style='soft']) input[type='range']:active::-webkit-slider-thumb {
+    transform: scale(1.14);
+    transition-duration: 0s;
+  }
+}
