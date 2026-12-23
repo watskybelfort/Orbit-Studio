@@ -79,6 +79,9 @@ export type CoefSource = 'per-block' | 'per-sample';
 // UI) da ~1.6e-12, 27 000 veces por debajo del piso de 24 bits (~6e-8).
 const ANTI_DENORMAL = 1e-20;
 
+/** La resonancia que leen `SVF.processGuarded` y `processSetAtPair`. Un solo hilo: se escribe justo antes de llamarlos. */
+export const GUARDED_RES = new Float64Array(1);
+
 export class SVF {
   private ic1eq = 0;
   private ic2eq = 0;
@@ -296,7 +299,8 @@ export class SVF {
    * La guarda del 0,2 % es la de voices.ts/prisma-voice.ts/AutofilterUnit y
    * ahora vive aquí, con su `-1` inicial. `cut[j]` NaN no pasa nunca la guarda
    * (sirve para «este no toca»). Las cuentas de `tick` van escritas en el
-   * bucle para que no cruce ningún double una llamada por muestra.
+   * bucle para que no cruce ningún double una llamada por muestra; `res` se deja
+   * en `GUARDED_RES[0]` para que tampoco cruce ninguno por bloque.
    */
   processGuarded(
     buf: Float64Array,
@@ -304,9 +308,9 @@ export class SVF {
     from: number,
     to: number,
     type: number,
-    res: number,
     sr: number,
   ): void {
+    const res = GUARDED_RES[0]!;
     const t = type | 0;
     let guard = this.guardCut;
     let gT = this.gTarget;
@@ -450,9 +454,9 @@ export class SVF {
     from: number,
     to: number,
     type: number,
-    res: number,
     sr: number,
   ): void {
+    const res = GUARDED_RES[0]!;
     if (!this.inStep(right)) {
       this.processSetAt(bufL, cut, from, to, type, res, sr);
       right.processSetAt(bufR, cut, from, to, type, res, sr);

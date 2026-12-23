@@ -15,6 +15,9 @@ export function polyblep(t: number, dt: number): number {
   return 0;
 }
 
+/** El avance de fase que lee `Osc.block`. Un solo hilo: se escribe justo antes de llamarlo. */
+export const OSC_DT = new Float64Array(1);
+
 /** Oscilador con fase propia; `wave`: 0 saw, 1 square, 2 triangle, 3 sine. */
 export class Osc {
   phase = 0;
@@ -56,9 +59,12 @@ export class Osc {
    * variable local. Existe por la basura: un `tick` por muestra que el JIT no
    * inlinea (en el synth, uno por voz de unísono dentro de un bucle grande)
    * empaqueta `dt` y la muestra de vuelta en HeapNumbers nuevos (ver
-   * `alloc-dsp-heap-v1.test.ts`). Aquí no cruza ningún double por muestra.
+   * `alloc-dsp-heap-v1.test.ts`). Aquí no cruza ningún double por muestra; ni
+   * por bloque: `dt` se deja en `OSC_DT[0]`, que como argumento era un
+   * HeapNumber por oscilador y bloque.
    */
-  block(buf: Float64Array, from: number, to: number, wave: number, dt: number): void {
+  block(buf: Float64Array, from: number, to: number, wave: number): void {
+    const dt = OSC_DT[0]!;
     const w = wave | 0;
     let phase = this.phase;
     for (let j = from; j < to; j++) {

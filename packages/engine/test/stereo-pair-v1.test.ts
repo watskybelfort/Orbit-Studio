@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ADSR } from '../src/dsp/env';
-import { Biquad, SVF, type CoefSource } from '../src/dsp/filters';
+import { Biquad, GUARDED_RES, SVF, type CoefSource } from '../src/dsp/filters';
 
 const SR = 48000;
 const N = 128;
@@ -68,7 +68,8 @@ describe('SVF en par', () => {
           const bl = al.slice(), br = ar.slice();
           a.l.processSetAt(al, cut, 0, N, type, 0.4, SR);
           a.r.processSetAt(ar, cut, 0, N, type, 0.4, SR);
-          b.l.processSetAtPair(b.r, bl, br, cut, 0, N, type, 0.4, SR);
+          GUARDED_RES[0] = 0.4;
+          b.l.processSetAtPair(b.r, bl, br, cut, 0, N, type, SR);
           same(al, bl);
           same(ar, br);
           a.l.processBlock(al, 0, N, type);

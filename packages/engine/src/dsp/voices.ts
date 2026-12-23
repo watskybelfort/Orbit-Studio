@@ -7,8 +7,8 @@
 import { DRUM_MAP, midiToHz, SLIDE_CURVE, sliceRange, zonesForNote, zoneTranspose, type KeymapZone } from '@orbit/core';
 
 import { ADSR, DecayEnv } from './env';
-import { Noise, Osc, TWO_PI } from './osc';
-import { Biquad, SVF } from './filters';
+import { Noise, OSC_DT, Osc, TWO_PI } from './osc';
+import { Biquad, GUARDED_RES, SVF } from './filters';
 import { PrismaVoice, type PrismaDef } from './prisma-voice';
 import { LiveParam } from './live-param';
 import { SlideRamp } from './slide-ramp';
@@ -253,8 +253,8 @@ export class SynthVoice extends DspVoice {
       // en el mismo orden que antes, desde 0.
       for (let j = 0; j < m; j++) V_B[j] = 0;
       for (let o = 0; o < this.unison; o++) {
-        const dt = (this.baseFreq * this.detunes[o]!) / this.sr;
-        this.oscs[o]!.block(V_C, 0, m, this.wave, dt);
+        OSC_DT[0] = (this.baseFreq * this.detunes[o]!) / this.sr;
+        this.oscs[o]!.block(V_C, 0, m, this.wave);
         for (let j = 0; j < m; j++) V_B[j]! += V_C[j]!;
       }
       for (let j = 0; j < m; j++) V_B[j] = V_B[j]! * norm;
@@ -266,7 +266,8 @@ export class SynthVoice extends DspVoice {
       // en casi todas las muestras, así que no era —ni podía ser— lo que le
       // devolviera el punch al pluck. Eso lo arregla el `'per-sample'` del SVF
       // de arriba. Son dos cosas distintas y las dos hacen falta.
-      this.svfL.processGuarded(V_B, V_A, 0, m, 0, this.resonance.from + this.resonance.step * m, this.sr);
+      GUARDED_RES[0] = this.resonance.from + this.resonance.step * m;
+      this.svfL.processGuarded(V_B, V_A, 0, m, 0, this.sr);
       this.ampEnv.fill(V_C, 0, m);
       for (let j = 0; j < m; j++) {
         const v = V_B[j]! * V_C[j]! * this.velocity * 0.6;
@@ -358,8 +359,8 @@ export class SupersawVoice extends DspVoice {
       this.width.advance(m, this.sr);
       const widthEnd = this.width.from + this.width.step * m;
       for (let o = 0; o < 7; o++) {
-        const dt = (this.baseFreq * this.ratios[o]!) / this.sr;
-        this.oscs[o]!.block(V_C, 0, m, 0, dt);
+        OSC_DT[0] = (this.baseFreq * this.ratios[o]!) / this.sr;
+        this.oscs[o]!.block(V_C, 0, m, 0);
         const amt = o === 3 ? 1 : this.blend.from;
         const amtStep = o === 3 ? 0 : this.blend.step;
         const pan = SS_PAN[o]! * this.width.from;

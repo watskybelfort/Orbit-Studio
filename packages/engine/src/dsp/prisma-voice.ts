@@ -26,7 +26,7 @@
  */
 
 import { ADSR } from './env';
-import { Biquad, SVF } from './filters';
+import { Biquad, GUARDED_RES, SVF } from './filters';
 import { TWO_PI } from './osc';
 import { LiveParam } from './live-param';
 import { DspVoice, type LiveChannel, type VoiceContext } from './voice-base';
@@ -2041,7 +2041,8 @@ export class PrismaVoice extends DspVoice {
     this.lastCutoff = lastCutoff;
     this.lastSetShift = lastSetShift;
     // 0 LP · 1 HP · 2 BP · 3 notch (el SVF hace el notch bien: x - k·BP).
-    this.filtL.processSetAtPair(this.filtR, SUM_L, SUM_R, F_CUT, 0, len, type, this.resonance.from + this.resonance.step * len, sr);
+    GUARDED_RES[0] = this.resonance.from + this.resonance.step * len;
+    this.filtL.processSetAtPair(this.filtR, SUM_L, SUM_R, F_CUT, 0, len, type, sr);
   }
 
   /** Devuelve al pool las líneas de retardo prestadas. Idempotente. */
