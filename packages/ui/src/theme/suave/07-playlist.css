@@ -228,12 +228,6 @@ html[data-style='soft'] .pl-empty {
 }
 
 /* Popup del marcador y campos del menú de pista. */
-html[data-style='soft'] .pl-marker-edit {
-  border-color: var(--hairline);
-  border-radius: 12px;
-  box-shadow: var(--shadow-popup);
-}
-
 html[data-style='soft'] .pl-marker-name,
 html[data-style='soft'] .pl-marker-field input,
 html[data-style='soft'] .pl-marker-field select {

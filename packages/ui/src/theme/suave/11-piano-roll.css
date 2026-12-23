@@ -139,9 +139,6 @@ html[data-style='soft'] .pr-riff,
 html[data-style='soft'] .pr-arp {
   gap: 9px;
   padding: 12px;
-  border-color: var(--hairline);
-  border-radius: 12px;
-  box-shadow: var(--shadow-popup);
   animation: orbit-window-in 120ms var(--ease-out);
 }
 

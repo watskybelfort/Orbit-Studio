@@ -153,7 +153,6 @@ html[data-style='soft'] .browser-filters {
   gap: 8px;
   padding: 8px;
   border-color: var(--hairline);
-  border-radius: 10px;
   background: color-mix(in srgb, var(--surface-2) 64%, transparent);
 }
 

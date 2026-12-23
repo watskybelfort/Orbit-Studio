@@ -325,7 +325,8 @@
 
 /* ── Interruptores ──────────────────────────────────────────────────────────
    Van aquí y no en una capa: un token sin capa gana siempre a uno con capa.
-   Apagar es apagar: sin cristal no hay filtro, ni a cero. */
+   Apagar es apagar: sin cristal no hay filtro, ni a cero. Con más de seis cosas
+   flotando a la vez tampoco: cada desenfoque se paga en cada fotograma. */
 :root[data-motion='off'] {
   --t-press: 1ms;
   --t-snap: 1ms;
@@ -335,7 +336,8 @@
   --t-exit: 1ms;
 }
 
-:root[data-glass-menus='off'] {
+:root[data-glass-menus='off'],
+:root:has(.ov ~ .ov ~ .ov ~ .ov ~ .ov ~ .ov ~ .ov) {
   --mat-popup: var(--cell);
   --mat-blur: none;
 }
@@ -375,5 +377,14 @@
 
   :root {
     --separator: color-mix(in srgb, var(--text) 32%, transparent);
+    --hair-in: color-mix(in srgb, var(--text) 45%, transparent);
+  }
+}
+
+/* Con los colores de Windows no hay sombras ni cristal: queda el borde. */
+@media (forced-colors: active) {
+  :root {
+    --mat-popup: Canvas;
+    --mat-blur: none;
   }
 }

@@ -32,7 +32,6 @@ html[data-style='soft'] .lfo-list {
 html[data-style='soft'] .lfo-row {
   padding: 8px 10px;
   border-color: transparent;
-  border-radius: 10px;
   background: var(--fill-hover);
 }
 
@@ -136,7 +135,6 @@ html[data-style='soft'] .graph-hint {
 html[data-style='soft'] .graph-node {
   padding-right: 16px;
   border-color: var(--hairline);
-  border-radius: 10px;
   background: var(--popup-bg);
   box-shadow: var(--shadow-node);
   /* Los puertos van a caballo del borde: recortando se veían medios, con la
@@ -316,7 +314,6 @@ html[data-style='soft'] .chan-group {
   gap: 12px;
   padding: 12px 14px 14px;
   border-color: transparent;
-  border-radius: 12px;
   background: var(--fill-hover);
 }
 
@@ -436,7 +433,6 @@ html[data-style='soft'] .scope-lufs {
   gap: 18px;
   padding: 9px 12px;
   border-color: transparent;
-  border-radius: 10px;
   background: var(--fill-hover);
 }
 

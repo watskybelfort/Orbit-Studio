@@ -1,0 +1,74 @@
+/* De qué está hecha cada cosa en el acabado suave (92 §3.2).
+
+   Flota y se va (menús, paneles, avisos, paleta, burbuja): cristal, con la esquina
+   redonda. Se queda (ventanas, hojas, tarjetas): opaco, con la curva continua. Nunca
+   las dos: con desenfoque, la curva cuesta de 3 a 9 veces más, y no se ve, solo se
+   paga. Lo vigila `npm run lint:css`.
+
+   El velo y el desenfoque son `--mat-popup` y `--mat-blur`; cuándo se apagan, en
+   v4.css. Los selectores van en `:where()` para que cada pieza pueda decir lo suyo. */
+@layer kit {
+  /* El canto de dentro es un borde de verdad: con el contraste alto de Windows no hay
+     sombras y los bordes son lo único que queda. */
+  :where(html[data-style='soft']) :is(.popup, .pr-riff, .pr-arp) {
+    border-color: var(--hair-in);
+  }
+
+  :where(html[data-style='soft']) :is(.popup:where(:not(.iw, dialog)), .pr-riff, .pr-arp, .collab-following, .collab-denied) {
+    background: var(--mat-popup);
+    backdrop-filter: var(--mat-blur);
+  }
+
+  :where(html[data-style='soft']) :is(.pr-riff, .pr-arp, .au-shape, .pl-marker-edit, .app-recovery) {
+    border-radius: var(--r-xl);
+  }
+
+  /* Opaco. El radio va por `--ck` para que, con la curva, el ojo lea el mismo. */
+  :where(html[data-style='soft']) .popup:where(.iw, dialog) {
+    background: var(--window);
+    backdrop-filter: none;
+    corner-shape: var(--corner);
+  }
+
+  :where(html[data-style='soft']) .iw {
+    border-radius: calc(var(--r-xl) * var(--ck));
+  }
+
+  :where(html[data-style='soft']) .iw-is-max {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  :where(html[data-style='soft']) dialog.popup {
+    border-radius: calc(var(--r-2xl) * var(--ck));
+    box-shadow: var(--e-5);
+  }
+
+  :where(html[data-style='soft'])
+    :is(
+      .settings-section,
+      .theme-card,
+      .style-card,
+      .gal-source,
+      .about-rows,
+      .studio-guide__steps,
+      .exp-summary,
+      .browser-filters,
+      .live-pad,
+      .lfo-row,
+      .graph-node,
+      .chan-group,
+      .scope-lufs,
+      .collab-chat
+    ) {
+    border-radius: calc(var(--r-lg) * var(--ck));
+    corner-shape: var(--corner);
+  }
+
+  /* Un solo velo para todo lo que tapa la app: color plano. Desenfocarla entera
+     costaba un filtro a pantalla completa y no se leía mejor. */
+  :where(html[data-style='soft']) dialog::backdrop,
+  :where(html[data-style='soft']) .palette-overlay {
+    background: var(--scrim);
+  }
+}

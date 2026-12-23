@@ -425,7 +425,6 @@ html[data-style='soft'] .set-reset {
 }
 
 html[data-style='soft'] .theme-card {
-  border-radius: var(--radius-lg);
   transition:
     border-color var(--motion-fast) var(--ease-soft),
     background-color var(--motion-fast) var(--ease-soft),

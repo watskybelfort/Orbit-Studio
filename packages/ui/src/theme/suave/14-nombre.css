@@ -5,15 +5,6 @@
 html[data-style='soft'] .name-dialog {
   width: min(440px, calc(100vw - 32px));
   padding: 20px;
-  border-color: var(--hairline);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-}
-
-html[data-style='soft'] .name-dialog::backdrop {
-  background: color-mix(in srgb, var(--modal-backdrop) 82%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
 html[data-style='soft'] .name-dialog__title {

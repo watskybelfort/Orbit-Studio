@@ -135,7 +135,6 @@ html[data-style='soft'] .settings-section {
   padding-bottom: 4px;
   background: color-mix(in srgb, var(--surface-2) 62%, transparent);
   border: 1px solid var(--hairline);
-  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -454,7 +453,6 @@ html[data-style='soft'] .theme-card {
   max-width: 132px;
   padding: 7px;
   border-color: var(--hairline);
-  border-radius: 10px;
   background: color-mix(in srgb, var(--text) 3%, transparent);
   font-size: var(--text-sm);
   transition:
@@ -511,7 +509,6 @@ html[data-style='soft'] .style-card {
   min-width: 170px;
   padding: 9px 12px;
   border-color: var(--hairline);
-  border-radius: 10px;
   background: color-mix(in srgb, var(--text) 3%, transparent);
   transition:
     background-color 120ms var(--ease-out),
@@ -680,7 +677,6 @@ html[data-style='soft'] .gal-source {
   margin: 6px 16px 10px;
   padding: 8px 10px;
   border-color: var(--hairline);
-  border-radius: 10px;
   background: var(--fill-hover);
 }
 

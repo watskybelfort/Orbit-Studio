@@ -172,7 +172,7 @@ function indexOf(rules: Rule[]): Index {
 }
 
 /** Las primeras hojas que importa `App.tsx`, en su orden. */
-const FIRST = ['v4', 'compat', 'base', 'tokens', 'marca'].map((name) => join('theme', `${name}.css`));
+const FIRST = ['v4', 'compat', 'material', 'base', 'tokens', 'marca'].map((name) => join('theme', `${name}.css`));
 
 /**
  * Las hojas en tres tandas: los tokens, cada componente, y el tema. Con sus capas,
@@ -372,6 +372,8 @@ export interface Painted {
 
 export interface PaintOptions {
   style?: 'soft' | 'classic';
+  /** Otros atributos de `<html>`: `{ 'data-glass-menus': 'off' }`. */
+  root?: Record<string, string>;
   /** El acento que eligió quien usa la app: va en línea en `<html>` y gana a las hojas. */
   accent?: string;
   /** Variables que el componente escribe en línea (el color de un canal). */
@@ -379,8 +381,9 @@ export interface PaintOptions {
   last?: LastSheet;
 }
 
-function reader(theme: Theme, path: Path, { style = 'soft', accent, vars = {}, last: sheet = 'theme' }: PaintOptions) {
-  const els = [`html[data-theme=${theme}][data-style=${style}]`, ...path].map(parseCompound);
+function reader(theme: Theme, path: Path, { style = 'soft', root = {}, accent, vars = {}, last: sheet = 'theme' }: PaintOptions) {
+  const html = Object.entries({ 'data-theme': theme, 'data-style': style, ...root }).map(([name, value]) => `[${name}=${value}]`);
+  const els = [`html${html.join('')}`, ...path].map(parseCompound);
   const rules = RULES[sheet];
   const read = (i: number, ...names: string[]): string | null => {
     const upTo = els.slice(0, i + 1);
