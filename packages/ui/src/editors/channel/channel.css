@@ -229,10 +229,6 @@
   color: var(--text-dim);
 }
 
-.chan-swing > .o-slider {
-  flex: 1;
-}
-
 .chan-note {
   margin: 0;
   color: var(--text-dim);

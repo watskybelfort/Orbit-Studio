@@ -210,11 +210,6 @@ html[data-style='soft'] .settings-section .set-row > :is(.o-slider, .in-meter, .
   width: clamp(120px, 34cqw, 280px);
 }
 
-html[data-style='soft'] .settings-section .set-row > .o-slider > .o-sl {
-  flex: 1;
-  width: auto;
-}
-
 /* Lo que se elige viendo va debajo de su nombre y a lo ancho. */
 html[data-style='soft'] .settings-section .set-row > :is(.theme-cards, .style-cards, .swatches) {
   grid-row: 2;
