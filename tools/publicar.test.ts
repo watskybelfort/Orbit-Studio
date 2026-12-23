@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseManifest, verifyManifest } from '../apps/desktop/src/main/self-update';
-import { fallosDeFicha, leerClave, leerOpciones, publicar } from './publicar.mjs';
+import { ENTRADAS, fallosDeFicha, leerClave, leerOpciones, losQueSobran, publicar } from './publicar.mjs';
 
 const pareja = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const publica = pareja.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
@@ -21,7 +21,7 @@ let clave: string;
 let notas: string;
 let hechas: string[];
 let dichas: string[];
-let estado: { commit: string; main: string; sucio: string; release: { isDraft: boolean; assets: unknown[] } | null; estropea: boolean; falla: string | null };
+let estado: { commit: string; main: string; sucio: string; sobra: string; alCompilar: Partial<typeof estado> | null; release: { isDraft: boolean; assets: unknown[] } | null; estropea: boolean; falla: string | null };
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orbit-publicar-'));
@@ -34,7 +34,7 @@ beforeEach(() => {
   writeFileSync(join(dir, 'Orbit-Studio-Setup-4.1.0.exe.blockmap'), gzipSync(JSON.stringify({ version: '2', files: [{ name: 'file', offset: 0, checksums: [createHash('sha256').update(exe).digest('base64').slice(0, 24)], sizes: [5000] }] })));
   hechas = [];
   dichas = [];
-  estado = { commit: 'abc', main: 'abc', sucio: '', release: null, estropea: false, falla: null };
+  estado = { commit: 'abc', main: 'abc', sucio: '', sobra: '', alCompilar: null, release: null, estropea: false, falla: null };
 });
 
 const ordenes = {
@@ -43,6 +43,7 @@ const ordenes = {
       if (!estado.release) throw Object.assign(new Error('gh'), { stderr: 'release not found' });
       return JSON.stringify(estado.release);
     }
+    if (args.includes('--ignored')) return estado.sobra;
     if (args[0] === 'status') return estado.sucio;
     if (args[0] === 'rev-parse') return args[1] === 'HEAD' ? estado.commit : estado.main;
     return '';
@@ -50,6 +51,7 @@ const ordenes = {
   hacer(que: string, args: string[]): void {
     const orden = `${basename(que).replace(/\.exe$/, '')} ${args.map((a) => basename(a)).join(' ')}`;
     hechas.push(orden);
+    if (orden.startsWith('npm run dist')) Object.assign(estado, estado.alCompilar);
     if (estado.falla && orden.startsWith(estado.falla)) throw new Error('falló');
     if (que === 'gh' && (args[1] === 'create' || args[1] === 'upload')) {
       estado.release = {
@@ -105,11 +107,28 @@ describe('de verdad', () => {
   });
 
   it('si algo no cuadra, se para antes de compilar', async () => {
-    for (const [cambio, dice] of [[{ sucio: ' M x' }, 'sin commit'], [{ main: 'otro' }, 'lo último de main'], [{ release: { isDraft: false, assets: [] } }, 'ya está publicada']] as const) {
-      estado = { ...estado, sucio: '', main: 'abc', release: null, ...(cambio as object) };
+    for (const [cambio, dice] of [[{ sucio: ' M x' }, 'sin commit'], [{ sobra: '?? packages/sound-library/factory/mio.wav' }, 'git no sigue packages/sound-library/factory/mio.wav'], [{ main: 'otro' }, 'lo último de main'], [{ release: { isDraft: false, assets: [] } }, 'ya está publicada']] as const) {
+      estado = { ...estado, sucio: '', sobra: '', main: 'abc', release: null, ...(cambio as object) };
       await expect(lanza(verdad())).rejects.toThrow(dice);
     }
     expect(hechas).toEqual([]);
+  });
+
+  it('si algo cambia mientras compila, no se sube', async () => {
+    for (const [alCompilar, dice] of [[{ commit: 'otro' }, 'el commit ha cambiado'], [{ sucio: ' M packages/ui/src/App.tsx' }, 'sin commit'], [{ sobra: '!! apps/desktop/resources/x.wav' }, 'git no sigue']] as const) {
+      estado = { ...estado, commit: 'abc', sucio: '', sobra: '', alCompilar };
+      await expect(lanza(verdad())).rejects.toThrow(dice);
+    }
+    expect(hechas.some((h) => h.startsWith('gh'))).toBe(false);
+  });
+
+  it('de lo que git no sigue, solo se perdona lo que se rehace, y en su sitio', () => {
+    const texto = ['!! apps/desktop/dist/latest.yml', '!! apps/desktop/out/main/index.js', '!! apps/desktop/node_modules/x/y.js', '!! packages/ui/node_modules/.vite/z', '!! packages/ui/tsconfig.tsbuildinfo', ' M README.md',
+      '?? apps/desktop/resources/nuevo.ico', '!! apps/desktop/.env.local', '!! packages/sound-library/factory/dist/colado.wav', '?? "packages/ui/src/con espacio.ts"', '!! apps/desktop/resources/node_modules/a.js'].join('\r\n');
+    expect(losQueSobran(texto)).toEqual(['apps/desktop/resources/nuevo.ico', 'apps/desktop/.env.local', 'packages/sound-library/factory/dist/colado.wav', 'packages/ui/src/con espacio.ts', 'apps/desktop/resources/node_modules/a.js']);
+    // Cada carpeta de fuera que nombra electron-builder.yml está vigilada.
+    const yml = readFileSync(new URL('../apps/desktop/electron-builder.yml', import.meta.url), 'utf8');
+    for (const [, de = ''] of yml.matchAll(/from: \.\.\/\.\.\/(\S+)/g)) expect(ENTRADAS.some((e) => de.startsWith(`${e}/`)), de).toBe(true);
   });
 
   it('si la web falla, dice que la versión sí salió y cómo repetir solo eso', async () => {

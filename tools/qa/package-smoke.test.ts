@@ -3,10 +3,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
+import { escribirInventario } from '../instalador/inventario.mjs';
 
 const roots: string[] = [];
 const prefix = resolve(tmpdir(), 'orbit-package-smoke-');
 const script = readFileSync(new URL('./package-smoke.mjs', import.meta.url));
+const inventario = readFileSync(new URL('../instalador/inventario.mjs', import.meta.url));
 const reglas = readFileSync(new URL('../../apps/desktop/instalador/ventana/Inventario.cs', import.meta.url));
 const manifest = { version: '1.0.0', entries: [{ id: 'kick', file: 'drums/kick.wav', name: 'Kick' }] };
 
@@ -34,14 +36,20 @@ function fixture() {
   const pack = join(unpacked, 'resources/sound-library');
   const executable = join(root, 'tools/qa/package-smoke.mjs');
   put(executable, script);
+  put(join(root, 'tools/instalador/inventario.mjs'), inventario);
   put(join(root, 'apps/desktop/instalador/ventana/Inventario.cs'), reglas);
   for (const dir of [source, pack]) {
     put(join(dir, 'manifest.json'), JSON.stringify(manifest));
     put(join(dir, 'drums/kick.wav'), Buffer.from([1, 2, 3, 4]));
   }
   put(join(unpacked, 'Orbit Studio.exe'), fakeExe(HARDENED));
-  const run = (...args: string[]) => spawnSync(process.execPath, [executable, ...args], { encoding: 'utf8', windowsHide: true });
-  return { root, source, dist, unpacked, pack, run };
+  const only = (...args: string[]) => spawnSync(process.execPath, [executable, ...args], { encoding: 'utf8', windowsHide: true });
+  // Como electron-builder: la lista se escribe con lo que haya al empaquetar.
+  const run = (...args: string[]) => {
+    escribirInventario(unpacked);
+    return only(...args);
+  };
+  return { root, source, dist, unpacked, pack, run, only };
 }
 
 afterEach(() => {
@@ -98,6 +106,38 @@ describe('029: smoke comprueba el pack real, además de contar entradas', () => 
     const result = f.run();
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('drums/kick.wav');
+  });
+});
+
+describe('I5: el paquete no lleva nada de más', () => {
+  it.each(['resources/sound-library/drums/mio.wav', 'resources/notas.txt', 'locales/fr.pak', 'resources/app.asar.unpacked/node_modules/otro/x.node'])('para si sobra %s', (path) => {
+    const f = fixture();
+    put(join(f.unpacked, path), 'x');
+    const result = f.run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`sobra ${path}`);
+  });
+
+  it('acepta los sonidos de dentro de un instrumento y lo nativo de la IA', () => {
+    const f = fixture();
+    const conNotas = { version: '1.0.0', entries: [{ ...manifest.entries[0], samples: [{ file: 'inst/a-24.wav' }] }] };
+    for (const dir of [f.source, f.pack]) {
+      put(join(dir, 'manifest.json'), JSON.stringify(conNotas));
+      put(join(dir, 'inst/a-24.wav'), 'a');
+    }
+    put(join(f.unpacked, 'resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/x.node'), 'x');
+    const result = f.run();
+    expect(result.status, result.stderr).toBe(0);
+    rmSync(join(f.pack, 'inst/a-24.wav'));
+    expect(f.run().stderr).toContain('faltan sonidos');
+  });
+
+  it('para si la carpeta ya no es la de su lista, o no la lleva', () => {
+    const f = fixture();
+    expect(f.only().stderr).toContain('orbit-archivos.txt');
+    expect(f.run().status).toBe(0);
+    put(join(f.unpacked, 'locales/es.pak'), 'puesto después');
+    expect(f.only().stderr).toContain('no es la de su lista');
   });
 });
 

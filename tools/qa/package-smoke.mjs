@@ -37,6 +37,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { LISTA, archivosDe, leerInventario } from '../instalador/inventario.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..');
@@ -228,6 +229,31 @@ if (orphans.length > 0) {
   fail(`el desinstalador no conoce ${orphans.join(', ')}: añádelo a «Raiz» en apps/desktop/instalador/ventana/Inventario.cs`);
 }
 console.log(`OK — el desinstalador conoce los ${readdirSync(unpackedDir).length} elementos de la carpeta de la app`);
+
+// 4d) Ni falta ni SOBRA nada. Un archivo que se colara en una carpeta que se empaqueta
+// llegaría a todo el mundo: el paquete solo puede llevar lo que se sabe explicar.
+if (!existsSync(join(unpackedDir, LISTA))) fail(`falta ${LISTA}: el instalador no pondría nada (artifactBuildStarted en electron-builder.yml)`);
+const listed = leerInventario(unpackedDir);
+const present = archivosDe(unpackedDir).filter((path) => path !== LISTA);
+const off = [
+  ...present.filter((path) => listed.get(path) !== statSync(join(unpackedDir, path)).size),
+  ...[...listed.keys()].filter((path) => !present.includes(path)),
+];
+if (off.length > 0) fail(`la carpeta no es la de su lista: ${off.slice(0, 5).join(', ')}`);
+/** Cada `file` del manifiesto, también los de dentro: un instrumento trae uno por nota y por fuerza. */
+const filesIn = (node) => (node && typeof node === 'object' ? Object.entries(node).flatMap(([k, v]) => (k === 'file' && typeof v === 'string' ? [v] : filesIn(v))) : []);
+const sounds = new Set(filesIn(sourceManifest).map((file) => `resources/sound-library/${file}`));
+const explained = (path) =>
+  !path.includes('/') || // la raíz ya se miró arriba
+  sounds.has(path) ||
+  /^locales\/(en-US|es|es-419)\.pak$/.test(path) ||
+  /^resources\/(app\.asar|elevate\.exe|licencias\/Inter-OFL\.txt|sound-library\/manifest\.json)$/.test(path) ||
+  /^resources\/app\.asar\.unpacked\/node_modules\/onnxruntime-node\//.test(path);
+const extra = present.filter((path) => !explained(path));
+if (extra.length > 0) fail(`en el paquete sobra ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ` y ${extra.length - 5} más` : ''}`);
+const lost = [...sounds].filter((path) => !listed.has(path));
+if (lost.length > 0) fail(`faltan sonidos del manifest: ${lost.slice(0, 5).join(', ')}`);
+console.log(`OK — ${present.length} archivos, los de su lista, y ninguno de más`);
 
 // 5) Tamaño del instalador (el que se sube a la Release).
 const installerPath = findInstaller();

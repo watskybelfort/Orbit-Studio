@@ -117,6 +117,26 @@ const ordenes = {
   hacer: (que, args, { cwd = RAIZ, env = {} } = {}) => void execFileSync(que, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, shell: /^np[mx]$/.test(que) && process.platform === 'win32' }),
 };
 
+/** De aquí sale todo lo que va dentro del instalador. */
+export const ENTRADAS = ['apps/desktop', 'packages', 'tools/stubs', 'tools/instalador', 'package.json', 'package-lock.json'];
+/** Lo que se vuelve a hacer cada vez, y las dependencias. Lo demás, si git no lo sigue, sobra. */
+const SE_REHACE = /^(apps\/desktop\/(dist|out|build|node_modules)|packages\/[^/]+\/(node_modules|dist))\/|\.tsbuildinfo$/;
+
+/** Archivos que git no sigue, o ignora, y que acabarían dentro del instalador. `texto`: de `git status`. */
+export function losQueSobran(texto) {
+  return texto.split(/\r?\n/).filter((l) => /^(\?\?|!!) /.test(l)).map((l) => l.slice(3).replace(/^"|"$/g, '')).filter((r) => !SE_REHACE.test(r));
+}
+
+/** ¿Es lo que hay en el disco, exactamente, ese commit? Vacío si sí. */
+function noEsElCommit(leer, commit) {
+  const avisos = [];
+  if (leer('git', ['rev-parse', 'HEAD']) !== commit) avisos.push('el commit ha cambiado');
+  if (leer('git', ['status', '--porcelain', '--untracked-files=no'])) avisos.push('hay cambios sin commit');
+  const sobran = losQueSobran(leer('git', ['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored', '--untracked-files=all', '--', ...ENTRADAS]));
+  if (sobran.length) avisos.push(`git no sigue ${sobran.slice(0, 5).join(', ')}${sobran.length > 5 ? ` y ${sobran.length - 5} más` : ''}, y se empaquetaría`);
+  return avisos;
+}
+
 /** Lo que haya de esa versión en GitHub, o null. Que no haya red no es que no exista. */
 function enGitHub(leer, tag) {
   try {
@@ -137,8 +157,7 @@ export async function publicar(o, { leer, hacer } = ordenes, { version, dist = D
     const clave = leerClave(o.clave, publica);
     decir(clave ? 'La actualización va firmada.' : 'Sin clave: la versión sale sin firma de actualización, y Orbit solo avisa y enlaza (docs/FIRMA.md).');
     const commit = leer('git', ['rev-parse', 'HEAD']);
-    const avisos = [];
-    if (leer('git', ['status', '--porcelain', '--untracked-files=no'])) avisos.push('hay cambios sin commit');
+    const avisos = noEsElCommit(leer, commit);
     leer('git', ['fetch', '--quiet', 'origin', 'main']);
     if (leer('git', ['rev-parse', 'origin/main']) !== commit) avisos.push('esto no es lo último de main');
     if (o.notas && !(existsSync(o.notas) && readFileSync(o.notas, 'utf8').trim())) avisos.push('las novedades están vacías');
@@ -152,6 +171,9 @@ export async function publicar(o, { leer, hacer } = ordenes, { version, dist = D
     const mapa = `${instalador}.blockmap`;
     if (!existsSync(instalador) || !existsSync(mapa)) throw new Error(`no está el instalador de la ${version} con su .blockmap en apps/desktop/dist`);
     hacer(process.execPath, [join(RAIZ, 'tools', 'qa', 'package-smoke.mjs'), join(dist, 'win-unpacked'), instalador]);
+    // Compilar tarda minutos: si algo cambió entre medias, lo de dentro no es ese commit.
+    const despues = noEsElCommit(leer, commit).filter((a) => !avisos.includes(a));
+    if (despues.length) throw new Error(`mientras se compilaba, ${despues.join('; ')}: esto no es el commit ${commit.slice(0, 8)}. Vuelve a lanzarlo`);
     const mal = fallosDeFicha(ficha(instalador), version);
     if (mal.length) throw new Error(`el instalador no está bien: ${mal.join('; ')}`);
 

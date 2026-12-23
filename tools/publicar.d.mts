@@ -17,6 +17,8 @@ export function leerOpciones(args: string[], entorno?: Record<string, string | u
 export function leerClave(ruta: string | null, publica: string): KeyObject | null;
 export function manifiesto(o: { version: string; exe: Buffer; blockmap: Buffer; clave: KeyObject | null; publica: string; fecha?: Date }): { texto: string; firma: string | null };
 export function fallosDeFicha(ficha: Ficha, version: string): string[];
+export declare const ENTRADAS: string[];
+export function losQueSobran(texto: string): string[];
 export function fallosDeSubida(
   subidos: { name: string; size: number; digest: string; state: string }[],
   locales: { nombre: string; bytes: number; sha256: string }[],
