@@ -1,4 +1,3 @@
-import { beatsInBar } from '@orbit/core';
 /**
  * Vista Live — performance por escenas: cada PATRÓN es una escena lanzable
  * (en Orbit un patrón ya agrupa todos los canales, como una fila de session).
@@ -19,8 +18,8 @@ import { beatsInBar } from '@orbit/core';
  * borrar). El borrado comparte implementación con la paleta y el menú Patrón.
  */
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { patternInUse, tr, trCount, type Id, type Pattern } from '@orbit/core';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { beatsInBar, formatNumber, patternInUse, tr, trCount, type Id, type Pattern } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { windowName } from '../../shell/window-catalog';
 import {
@@ -34,8 +33,10 @@ import {
 import { engine, play, setActivePattern, setPlayMode, stopPlayback, store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
-import { IconStop } from '../../icons';
+import { IconPlay, IconPlus, IconStop } from '../../icons';
+import { Button } from '../../kit';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { liveColumns, loopProgress } from './live-grid';
 import './live.css';
 
 export function LiveView() {
@@ -133,39 +134,51 @@ export function LiveView() {
   // Con una sola escena el borrado no se ofrece: core lanza en vez de dejar el
   // proyecto sin patrones.
   const canRemove = project.patternOrder.length > 1;
+  const columns = useMemo(() => liveColumns(project), [project]);
+
+  const pad = (pattern: Pattern, label: string) => (
+    <ScenePad
+      key={pattern.id}
+      pattern={pattern}
+      label={label}
+      beatsPerBar={beatsInBar(project.timeSig)}
+      sounding={playingPattern && pattern.id === patternId}
+      queued={pattern.id === queuedId}
+      onLaunch={() => launch(pattern.id)}
+      onMenu={(x, y) => setPadMenu({ id: pattern.id, x, y })}
+    />
+  );
 
   return (
     <div className="live" ref={rootRef} onPointerDown={() => reportActivity(windowName('liveView'))}>
-      <div className="live-grid">
-        {project.patternOrder.map((id) => {
-          const pattern = project.patterns[id];
-          if (!pattern) return null;
-          return (
-            <ScenePad
-              key={id}
-              pattern={pattern}
-              beatsPerBar={beatsInBar(project.timeSig)}
-              sounding={playingPattern && id === patternId}
-              queued={id === queuedId}
-              onLaunch={() => launch(id)}
-              onMenu={(x, y) => setPadMenu({ id, x, y })}
-            />
-          );
-        })}
-        <button
-          className="live-pad add"
-          title={tr('Nuevo patrón (escena vacía)', 'New pattern (empty scene)')}
-          onClick={() => addPattern()}
-        >
-          +
-        </button>
-      </div>
+      {columns ? (
+        <div className="live-columns" style={{ '--live-beat': `${60 / project.bpm}s` } as CSSProperties}>
+          {columns.map(({ channel, cells }) => (
+            <section key={channel?.id ?? ''} className="live-column" aria-label={channel?.name ?? tr('Varios canales', 'Several channels')}>
+              <h3 className="live-channel">
+                <i style={{ backgroundColor: channel?.color ?? 'var(--text-faint)' }} />
+                {channel?.name ?? tr('Varios canales', 'Several channels')}
+              </h3>
+              {cells.map((cell, row) => (cell ? pad(cell.pattern, cell.label) : <div key={row} className="live-gap" />))}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="live-grid" style={{ '--live-beat': `${60 / project.bpm}s` } as CSSProperties}>
+          {project.patternOrder.map((id) => {
+            const pattern = project.patterns[id];
+            return pattern ? pad(pattern, pattern.name) : null;
+          })}
+        </div>
+      )}
 
       <div className="live-bar">
-        <button className="live-stop" title={tr('Detener', 'Stop')} onClick={stop}>
-          <IconStop size={13} />
-          <span>STOP</span>
-        </button>
+        <Button look="danger" icon={<IconStop size={13} />} onClick={stop}>
+          {tr('Parar todo', 'Stop all')}
+        </Button>
+        <Button icon={<IconPlus size={13} />} title={tr('Nuevo patrón (escena vacía)', 'New pattern (empty scene)')} onClick={() => addPattern()}>
+          {tr('Nueva escena', 'New scene')}
+        </Button>
         {queuedPattern && (
           <span className="live-queued-info" title={tr('Entra al cerrar el loop actual', 'Comes in when the current loop ends')}>
             {tr('En cola:', 'Queued:')} {queuedPattern.name}
@@ -245,6 +258,7 @@ export function LiveView() {
 
 interface ScenePadProps {
   pattern: Pattern;
+  label: string;
   /** Negras por compás (num * 4 / den) para mostrar la longitud en compases. */
   beatsPerBar: number;
   /** Es el patrón activo y está sonando en modo patrón. */
@@ -256,7 +270,7 @@ interface ScenePadProps {
   onMenu: (x: number, y: number) => void;
 }
 
-function ScenePad({ pattern, beatsPerBar, sounding, queued, onLaunch, onMenu }: ScenePadProps) {
+function ScenePad({ pattern, label, beatsPerBar, sounding, queued, onLaunch, onMenu }: ScenePadProps) {
   const bars = Math.round((pattern.length / beatsPerBar) * 10) / 10;
   const noteCount = Object.values(pattern.notes).reduce((total, list) => total + list.length, 0);
   const cls = `live-pad${sounding ? ' sounding' : ''}${queued ? ' queued' : ''}`;
@@ -279,12 +293,35 @@ function ScenePad({ pattern, beatsPerBar, sounding, queued, onLaunch, onMenu }: 
         onMenu(e.clientX, e.clientY);
       }}
     >
-      <span className="live-pad-name">{pattern.name}</span>
+      <span className="live-pad-name">{label}</span>
       <span className="live-pad-meta">
-        {bars} {bars === 1 ? tr('compás', 'bar') : tr('compases', 'bars')} ·{' '}
-        {trCount(noteCount, 'nota', 'notas', 'note', 'notes')}
+        {queued
+          ? tr('En cola', 'Queued')
+          : `${formatNumber(bars, 1, { trim: true })} ${bars === 1 ? tr('compás', 'bar') : tr('compases', 'bars')} · ${trCount(noteCount, 'nota', 'notas', 'note', 'notes')}`}
       </span>
-      <span className="live-pad-state">{sounding ? '▶' : queued ? '…' : ''}</span>
+      {sounding && <LoopProgress length={pattern.length} />}
     </button>
+  );
+}
+
+/** Cuánto lleva el bucle: cuándo acaba es cuándo entra lo que está en cola. */
+function LoopProgress({ length }: { length: number }) {
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const show = () => {
+      if (bar.current) bar.current.style.scale = `${loopProgress(useUiStore.getState().positionBeats, length)} 1`;
+    };
+    show();
+    return useUiStore.subscribe(show);
+  }, [length]);
+  return (
+    <>
+      <span className="live-pad-state">
+        <IconPlay size={12} />
+      </span>
+      <span className="live-pad-progress">
+        <i ref={bar} />
+      </span>
+    </>
   );
 }

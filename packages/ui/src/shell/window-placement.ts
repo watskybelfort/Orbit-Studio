@@ -63,6 +63,7 @@ const RULES: Readonly<Record<string, SizeRule>> = {
   projectInfo: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },
   lfo: { fw: 0.4, fh: 0.6, maxW: 1100, maxH: 900, fit: 'content' },
   history: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },
+  liveView: { fw: 0.6, fh: 0.66, maxW: 1600, maxH: 1000 },
 };
 const DEFAULT_RULE: SizeRule = { fw: 0.4, fh: 0.6, maxW: 1100, maxH: 900 };
 
