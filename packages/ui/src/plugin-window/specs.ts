@@ -18,7 +18,8 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   eq: { size: L },
   analyzer: { size: L },
   autotune: { size: { w: 680, h: 640 } },
-  compressor: { size: M },
+  // Siete perillas en el pie: en la mediana no caben.
+  compressor: { size: { w: 660, h: 420 } },
   limiter: { size: M },
   gate: { size: M },
   reverb: { size: M },

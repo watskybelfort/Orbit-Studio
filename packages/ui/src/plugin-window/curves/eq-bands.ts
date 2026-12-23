@@ -1,6 +1,6 @@
 /** Las bandas del Orbit EQ, de grave a agudo: qué parámetros son de cada una. Solo datos. */
 
-import { formatParamValue, midiNoteName, tr, type ParamSpec } from '@orbit/core';
+import { formatParamValue, midiNoteName, paramLabel, tr, type ParamSpec } from '@orbit/core';
 import { hpOn, lpOn } from '../../editors/mixer/eq-response';
 
 export interface EqBand {
@@ -17,9 +17,9 @@ export interface EqBand {
 const ALL: readonly EqBand[] = [
   { id: 'hp', name: tr('Corte grave', 'Low cut'), badge: '1', freq: 'hpFreq', third: 'hpSlope' },
   { id: 'low', name: tr('Graves', 'Bass'), badge: '2', freq: 'lowFreq', gain: 'lowGain' },
-  { id: 'mid2', name: tr('Medios graves', 'Low mids'), badge: '3', freq: 'mid2Freq', gain: 'mid2Gain', third: 'mid2Q' },
+  { id: 'mid2', name: paramLabel('Mid2'), badge: '3', freq: 'mid2Freq', gain: 'mid2Gain', third: 'mid2Q' },
   { id: 'mid', name: tr('Medios', 'Mids'), badge: '4', freq: 'midFreq', gain: 'midGain', third: 'midQ' },
-  { id: 'mid3', name: tr('Medios agudos', 'High mids'), badge: '5', freq: 'mid3Freq', gain: 'mid3Gain', third: 'mid3Q' },
+  { id: 'mid3', name: paramLabel('Mid3'), badge: '5', freq: 'mid3Freq', gain: 'mid3Gain', third: 'mid3Q' },
   { id: 'high', name: tr('Agudos', 'Treble'), badge: '6', freq: 'highFreq', gain: 'highGain' },
   { id: 'lp', name: tr('Corte agudo', 'High cut'), badge: '7', freq: 'lpFreq', third: 'lpSlope' },
 ];
