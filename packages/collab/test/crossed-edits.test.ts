@@ -86,8 +86,10 @@ function room(clientA = 1, clientB = 2) {
   bindings.b.start();
   a.replaced = b.replaced = 0;
   const deliver = () => { for (let i = 0; i < 4; i++) { receive(a); receive(b); } };
+  /** Lo que espera en la red llega de una vez, como al volver de un corte. */
+  const merge = () => { for (const { inbox } of [a, b]) if (inbox.length > 1) inbox.splice(0, Infinity, Y.mergeUpdates(inbox)); };
   return {
-    a, b, bindings, deliver,
+    a, b, bindings, deliver, merge,
     pattern: Object.keys(a.store.project.patterns)[0]!,
     settle: () => { vi.advanceTimersByTime(COALESCE_MS * 2); deliver(); },
     log: () => a.doc.getArray('commands').length,
@@ -229,6 +231,7 @@ describe('ediciones cruzadas que conmutan', () => {
         try { who.store.dispatch(cmd, rnd(2) === 0 ? { mergeKey: `${cmd.type}` } : {}); } catch { continue; }
         if (rnd(12) === 0) who.store.undo('local');
         if (rnd(4) === 0) vi.advanceTimersByTime(rnd(80));
+        if (rnd(3) === 0) r.merge();
         if (rnd(3) === 0) r.deliver();
       }
       r.settle();
@@ -359,11 +362,41 @@ describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () 
         who.store.dispatch(all[n]!(rnd(1000) / 1000), rnd(2) === 0 ? { mergeKey: `k${n}` } : {});
         if (rnd(10) === 0) who.store.undo('local');
         if (rnd(4) === 0) vi.advanceTimersByTime(rnd(80));
+        if (rnd(3) === 0) r.merge();
         if (rnd(3) === 0) r.deliver();
       }
       r.settle();
       r.settle();
       expect([r.a.replaced, r.b.replaced]).toEqual([0, 0]);
+      r.equal();
+    }
+  });
+
+  it('si lo de uno decide si vale lo del otro, manda el orden del log', () => {
+    for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
+      const r = room(ca, cb);
+      const nota = (patch: { start?: number; end?: number }): Command => ({ type: 'patchTunedNote', clipId: 'clip', noteId: 'nota', patch });
+      // Cada uno vale por su lado (0,8–1 y 0–0,5), pero juntos la nota acabaría antes de empezar.
+      r.a.store.dispatch(nota({ start: 0.8 }));
+      r.b.store.dispatch(nota({ end: 0.5 }));
+      r.settle();
+      r.equal();
+      const { start, end } = r.a.store.project.vocalTunes!['clip']!.notes[0]!;
+      expect([start, end]).toEqual(ca < cb ? [0.8, 1] : [0, 0.5]);
+    }
+  });
+
+  it('quitar un ajuste y volver a ponerlo lo deja en el mismo sitio en los dos', () => {
+    for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
+      const r = room(ca, cb);
+      const ajuste = (key: string, value: number): Command => ({ type: 'setChannelParam', channelId: 'c1', key, value });
+      r.a.store.dispatch(ajuste('nueva', 1));
+      r.settle();
+      r.a.store.undo(); // la quita…
+      r.a.store.dispatch(ajuste('nueva', 2)); // …y la vuelve a crear
+      r.b.store.dispatch(ajuste('otra', 3)); // mientras B crea otra
+      r.merge();
+      r.settle();
       r.equal();
     }
   });
