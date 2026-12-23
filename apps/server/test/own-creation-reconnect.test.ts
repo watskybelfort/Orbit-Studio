@@ -34,6 +34,7 @@ import {
 } from '@orbit/collab';
 
 import { startServer, type ServerHandle } from '../src/index';
+import { hasta } from './esperar';
 
 const ROOM = 'J7M2QD';
 const SYNC = 0;
@@ -51,16 +52,13 @@ afterEach(async () => {
   dir = null;
 });
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 class Peer {
   readonly doc = new Y.Doc();
   readonly ws: WebSocket;
   private readonly awareness: awarenessProtocol.Awareness;
   readonly denegados: string[] = [];
   readonly controles: ControlMessage[] = [];
+  private ecos = 0;
   /** El último mensaje de control recibido (para pedir invitaciones). */
   control: ControlMessage | null = null;
   /**
@@ -105,7 +103,26 @@ class Peer {
       awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]),
     );
     this.send(encoding.toUint8Array(aEncoder));
-    await sleep(250);
+  }
+
+  /**
+   * Ida y vuelta al servidor. Al volver, el servidor ya ha juzgado todo lo que este
+   * socket mandó antes, y aquí ha llegado todo lo que el servidor le mandó antes: es lo
+   * que permite afirmar que NO hubo un rechazo sin esperar «un rato por si acaso».
+   */
+  async eco(): Promise<void> {
+    const antes = this.ecos;
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, SYNC);
+    syncProtocol.writeSyncStep1(encoder, this.doc);
+    this.send(encoding.toUint8Array(encoder));
+    await hasta(`el servidor contesta a ${this.name}`, () => this.ecos > antes);
+  }
+
+  /** Pasa la puerta con una invitación. */
+  async entrarCon(token: string): Promise<void> {
+    this.enviarControl({ type: 'joinInvite', token });
+    await hasta(`${this.name} pasa la puerta`, () => sesionDe(this) !== undefined);
   }
 
   enviarControl(msg: ControlMessage): void {
@@ -139,7 +156,8 @@ class Peer {
     if (type === SYNC) {
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, SYNC);
-      syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
+      const tipo = syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
+      if (tipo === syncProtocol.messageYjsSyncStep2) this.ecos++;
       if (encoding.length(encoder) > 1) this.send(encoding.toUint8Array(encoder));
     } else if (type === AWARENESS) {
       awarenessProtocol.applyAwarenessUpdate(
@@ -183,6 +201,27 @@ async function serve(): Promise<ServerHandle> {
   return handle;
 }
 
+/** Una sala con contraseña y una invitación para entrar en ella. */
+async function salaConInvitacion(server: ServerHandle, uses: number): Promise<{ host: Peer; token: string }> {
+  const host = new Peer(server.port, 'host');
+  await host.open();
+  await host.eco();
+  host.enviarControl({ type: 'setPassword', auth: await makeRoomAuth('secreto') });
+  host.enviarControl({ type: 'createInvite', ttlMs: 600000, uses });
+  await hasta('llega la invitación', () => tokenDe(host) !== undefined);
+  return { host, token: tokenDe(host)! };
+}
+
+/** Le corta la red a alguien y espera a que el servidor lo suelte: ahí reparte los roles otra vez. */
+async function cortar(quien: Peer, host: Peer): Promise<void> {
+  await quien.eco();
+  await host.eco();
+  const repartos = () => host.controles.filter((c) => c.type === 'roles').length;
+  const antes = repartos();
+  quien.cerrar();
+  await hasta(`el servidor suelta a ${quien.name}`, () => repartos() > antes);
+}
+
 function pista(id: string, order: number): Record<string, unknown> {
   return {
     id,
@@ -200,37 +239,26 @@ describe('011 · la autoría sobrevive al corte de red del autor', () => {
     const server = await serve();
 
     // 1. El productor pide una invitación de un uso (dos usos: entra y puede volver).
-    const host = new Peer(server.port, 'host');
-    await host.open();
-    await sleep(150);
-    host.enviarControl({ type: 'setPassword', auth: await makeRoomAuth('secreto') });
-    await sleep(250);
-    host.enviarControl({ type: 'createInvite', ttlMs: 600000, uses: 2 });
-    await sleep(350);
-    const token = tokenDe(host);
-    expect(token).toBeDefined();
+    const { host, token } = await salaConInvitacion(server, 2);
 
     // 2. Entra el invitado y publica una pista (suya).
     const invitado = new Peer(server.port, 'invitado');
     await invitado.open();
-    invitado.enviarControl({ type: 'joinInvite', token: token! });
-    await sleep(350);
+    await invitado.entrarCon(token);
     invitado.meterCrudo({ type: 'addPlaylistTrack', track: { id: 't-inv', arrangementId: 'ar1', name: 'Mía', color: '#fff', height: 56, muted: false, order: 0 } });
-    await sleep(350);
+    await invitado.eco();
     expect(invitado.log.some((e) => e.cmd.type === 'addPlaylistTrack')).toBe(true);
 
     // 3. Se corta la red del invitado y vuelve CON LA MISMA INVITACIÓN.
-    invitado.cerrar();
-    await sleep(250);
+    await cortar(invitado, host);
     const vuelve = new Peer(server.port, 'invitado-2');
     await vuelve.open();
-    vuelve.enviarControl({ type: 'joinInvite', token: token! });
-    await sleep(400);
+    await vuelve.entrarCon(token);
 
     // 4. Intenta borrar SU pista. Antes esto se denegaba ('como invitado no puedes
     //    borrar pistas ni patrones') porque la autoría era del socket cerrado.
     vuelve.meterCrudo({ type: 'removePlaylistTrack', trackId: 't-inv', own: true });
-    await sleep(400);
+    await vuelve.eco();
 
     // Sigue en el log y no hay ningún `denied`: es suyo y el servidor lo reconoce.
     expect(vuelve.log.some((e) => e.cmd.type === 'removePlaylistTrack')).toBe(true);
@@ -239,74 +267,53 @@ describe('011 · la autoría sobrevive al corte de red del autor', () => {
 
   it('con la credencial de sesión vuelve sin gastar otra invitación y conserva su autoría', async () => {
     const server = await serve();
-    const host = new Peer(server.port, 'host');
-    await host.open();
-    await sleep(150);
-    host.enviarControl({ type: 'setPassword', auth: await makeRoomAuth('secreto') });
-    await sleep(250);
-    host.enviarControl({ type: 'createInvite', ttlMs: 600000, uses: 1 });
-    await sleep(350);
-    const token = tokenDe(host)!;
-    expect(token).toBeDefined();
+    const { host, token } = await salaConInvitacion(server, 1);
 
     const invitado = new Peer(server.port, 'invitado');
     await invitado.open();
-    invitado.enviarControl({ type: 'joinInvite', token });
-    await sleep(400);
+    await invitado.entrarCon(token);
     const sesion = sesionDe(invitado);
-    expect(sesion).toBeDefined();
     invitado.meterCrudo({ type: 'addPlaylistTrack', track: { id: 't-sesion', arrangementId: 'ar1', name: 'Mía', color: '#fff', height: 56, muted: false, order: 0 } });
-    await sleep(350);
+    await invitado.eco();
 
     // Se corta la red: la invitación de UN uso ya está gastada. Solo queda la
     // credencial de sesión.
-    invitado.cerrar();
-    await sleep(250);
+    await cortar(invitado, host);
     const vuelve = new Peer(server.port, 'invitado-2');
     await vuelve.open();
     vuelve.enviarControl({ type: 'resume', token: sesion!, clientIds: [] });
-    await sleep(450);
+    await hasta('el servidor contesta a la sesión', () =>
+      vuelve.controles.some((c) => c.type === 'session' || c.type === 'sessionExpired'));
     expect(vuelve.controles.some((c) => c.type === 'sessionExpired')).toBe(false);
 
     vuelve.meterCrudo({ type: 'removePlaylistTrack', trackId: 't-sesion', own: true });
-    await sleep(400);
+    await vuelve.eco();
     expect(vuelve.log.some((e) => e.cmd.type === 'removePlaylistTrack')).toBe(true);
     expect(vuelve.denegados).toEqual([]);
   });
 
   it('pero el borrado de lo de OTRO sigue denegado para el que volvió', async () => {
     const server = await serve();
-    const host = new Peer(server.port, 'host');
-    await host.open();
-    await sleep(150);
-    host.enviarControl({ type: 'setPassword', auth: await makeRoomAuth('secreto') });
-    await sleep(250);
-    host.enviarControl({ type: 'createInvite', ttlMs: 600000, uses: 2 });
-    await sleep(350);
-    const token = tokenDe(host);
-    expect(token).toBeDefined();
+    const { host, token } = await salaConInvitacion(server, 2);
 
     // El invitado crea su pista.
     const invitado = new Peer(server.port, 'invitado');
     await invitado.open();
-    invitado.enviarControl({ type: 'joinInvite', token: token! });
-    await sleep(350);
+    await invitado.entrarCon(token);
     invitado.meterCrudo({ type: 'addPlaylistTrack', track: { id: 't-inv', arrangementId: 'ar1', name: 'Mía', color: '#fff', height: 56, muted: false, order: 0 } });
-    await sleep(300);
+    await invitado.eco();
 
     // El PRODUCTOR crea otra pista (suya) y borra la del invitado: puede, es productor.
     host.meterCrudo({ type: 'addPlaylistTrack', track: { id: 't-host', arrangementId: 'ar1', name: 'Del host', color: '#fff', height: 56, muted: false, order: 1 } });
-    await sleep(300);
+    await host.eco();
 
     // El invitado vuelve y tries borrar la DEL HOST: no es suya.
-    invitado.cerrar();
-    await sleep(250);
+    await cortar(invitado, host);
     const vuelve = new Peer(server.port, 'invitado-2');
     await vuelve.open();
-    vuelve.enviarControl({ type: 'joinInvite', token: token! });
-    await sleep(400);
+    await vuelve.entrarCon(token);
     vuelve.meterCrudo({ type: 'removePlaylistTrack', trackId: 't-host', own: true });
-    await sleep(400);
+    await vuelve.eco();
 
     expect(vuelve.log.some((e) => e.cmd.type === 'removePlaylistTrack')).toBe(false);
     expect(vuelve.denegados.join(' ')).toMatch(/invitado|borrar|productor/);
@@ -333,20 +340,11 @@ describe('011 · la autoría sobrevive al corte de red del autor', () => {
     // Lo que la distingue de verdad es el crecimiento, y eso se mide como se puede:
     // contando los `delete`.
     const server = await serve();
-    const host = new Peer(server.port, 'host');
-    await host.open();
-    await sleep(150);
-    host.enviarControl({ type: 'setPassword', auth: await makeRoomAuth('secreto') });
-    await sleep(250);
-    host.enviarControl({ type: 'createInvite', ttlMs: 600000, uses: 2 });
-    await sleep(350);
-    const token = tokenDe(host);
-    expect(token).toBeDefined();
+    const { host, token } = await salaConInvitacion(server, 2);
 
     const invitado = new Peer(server.port, 'invitado');
     await invitado.open();
-    invitado.enviarControl({ type: 'joinInvite', token: token! });
-    await sleep(350);
+    await invitado.entrarCon(token);
 
     // Se espía `Map.prototype.delete` porque es lo único que empuja la puerta desde
     // fuera: `Room.ownCreations` es un `Map` y no hay getter. Se filtra por la clave
@@ -361,11 +359,12 @@ describe('011 · la autoría sobrevive al corte de red del autor', () => {
     try {
       // El invitado crea una pista y la borra enseguida (puede: es suya).
       invitado.meterCrudo({ type: 'addPlaylistTrack', track: pista('t-efimera', 0) });
-      await sleep(350);
+      await invitado.eco();
       invitado.meterCrudo({ type: 'removePlaylistTrack', trackId: 't-efimera', own: true });
-      await sleep(450);
+      await invitado.eco();
 
       // El borrado entró (era suyo de verdad)...
+      await host.eco();
       expect(host.log.some((e) => e.cmd.type === 'removePlaylistTrack')).toBe(true);
       expect(invitado.denegados).toEqual([]);
       // ...y al concederlo el índice soltó la entidad, que ya no existe.
@@ -381,24 +380,15 @@ describe('011 · la autoría sobrevive al corte de red del autor', () => {
     // de una entidad que existe, y su autor no podría deshacerla — que es el bug
     // que `87975f7` vino a cerrar, reintroducido por el otro lado.
     const server = await serve();
-    const host = new Peer(server.port, 'host');
-    await host.open();
-    await sleep(150);
-    host.enviarControl({ type: 'setPassword', auth: await makeRoomAuth('secreto') });
-    await sleep(250);
-    host.enviarControl({ type: 'createInvite', ttlMs: 600000, uses: 2 });
-    await sleep(350);
-    const token = tokenDe(host);
-    expect(token).toBeDefined();
+    const { host, token } = await salaConInvitacion(server, 2);
 
     const invitado = new Peer(server.port, 'invitado');
     await invitado.open();
-    invitado.enviarControl({ type: 'joinInvite', token: token! });
-    await sleep(350);
+    await invitado.entrarCon(token);
 
     // El invitado se quita y se repone su propia pista en un solo lote.
     invitado.meterCrudo({ type: 'addPlaylistTrack', track: pista('t1', 0) });
-    await sleep(350);
+    await invitado.eco();
     invitado.meterCrudo({
       type: 'batch',
       label: 'reponer',
@@ -407,12 +397,13 @@ describe('011 · la autoría sobrevive al corte de red del autor', () => {
         { type: 'addPlaylistTrack', track: pista('t1', 0) },
       ],
     });
-    await sleep(450);
+    await invitado.eco();
     expect(invitado.denegados).toEqual([]);
 
     // Y la pista sigue siendo suya: puede deshacerla.
     invitado.meterCrudo({ type: 'removePlaylistTrack', trackId: 't1', own: true });
-    await sleep(450);
+    await invitado.eco();
+    await host.eco();
     expect(host.log.filter((e) => e.cmd.type === 'removePlaylistTrack').length).toBe(1);
     expect(invitado.denegados).toEqual([]);
   });

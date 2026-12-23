@@ -47,6 +47,7 @@ import {
   type ControlMessage,
 } from '@orbit/collab';
 import { startServer, type ServerHandle } from '../src/index';
+import { hasta } from './esperar';
 
 const ROOM = 'P4X8TN';
 const SYNC = 0;
@@ -64,15 +65,12 @@ afterEach(async () => {
   dir = null;
 });
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 class Peer {
   readonly doc = new Y.Doc();
   private readonly ws: WebSocket;
   private readonly awareness: awarenessProtocol.Awareness;
   readonly controles: ControlMessage[] = [];
+  private ecos = 0;
 
   constructor(
     port: number,
@@ -108,10 +106,24 @@ class Peer {
     this.send(encoding.toUint8Array(encoder));
   }
 
+  /**
+   * Ida y vuelta al servidor. Al volver, el servidor ya ha atendido todo lo que este
+   * socket mandó antes, y aquí ha llegado todo lo que el servidor le mandó antes: es lo
+   * que permite afirmar que algo NO ha pasado sin esperar «un rato por si acaso».
+   */
+  async eco(): Promise<void> {
+    const antes = this.ecos;
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, SYNC);
+    syncProtocol.writeSyncStep1(encoder, this.doc);
+    this.send(encoding.toUint8Array(encoder));
+    await hasta(`el servidor contesta a ${this.name}`, () => this.ecos > antes);
+  }
+
   /** Pasa la puerta con una invitación: es lo que ata su credencial a este socket. */
   async entrarCon(token: string): Promise<void> {
     this.send(encodeControl({ type: 'joinInvite', token }));
-    await sleep(250);
+    await hasta(`${this.name} pasa la puerta`, () => this.controles.some((c) => c.type === 'session'));
   }
 
   control(msg: ControlMessage): void {
@@ -204,7 +216,8 @@ class Peer {
     if (type === SYNC) {
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, SYNC);
-      syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
+      const tipo = syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
+      if (tipo === syncProtocol.messageYjsSyncStep2) this.ecos++;
       if (encoding.length(encoder) > 1) this.send(encoding.toUint8Array(encoder));
     } else if (type === AWARENESS) {
       awarenessProtocol.applyAwarenessUpdate(
@@ -243,14 +256,19 @@ function awarenessConClientId(update: Uint8Array, clientID: number, clock: numbe
   return encoding.toUint8Array(encoder);
 }
 
-/** El token de la última invitación creada por este peer. */
-function tokenDe(peer: Peer): string | undefined {
-  for (let i = peer.controles.length - 1; i >= 0; i--) {
-    const c = peer.controles[i]!;
-    if (c.type === 'inviteCreated') return c.token;
-  }
-  return undefined;
+/** Pide una invitación y devuelve ESA, no la última que hubiera. */
+async function invitacion(peer: Peer, uses: number): Promise<string> {
+  const tokens = () => peer.controles.flatMap((c) => (c.type === 'inviteCreated' ? [c.token] : []));
+  const antes = tokens().length;
+  peer.control({ type: 'createInvite', ttlMs: 600000, uses });
+  await hasta('llega la invitación', () => tokens().length > antes);
+  return tokens().at(-1)!;
 }
+
+/** El host ve (o deja de ver) a alguien: es la señal de que el servidor ya lo sabe. */
+const loVe = (host: Peer, id: number, nombre: string) =>
+  hasta(`el host ve a «${nombre}»`, () => host.presencia.get(id) === nombre);
+const seFue = (host: Peer, id: number) => hasta('el host deja de ver al que se fue', () => !host.presencia.has(id));
 
 async function serve(): Promise<ServerHandle> {
   dir = mkdtempSync(join(tmpdir(), 'orbit-012-'));
@@ -274,19 +292,12 @@ async function salaConInvitaciones(
   const host = new Peer(server.port, 'host');
   await host.open();
   host.control({ type: 'setPassword', auth: await makeRoomAuth('secreto') });
-  await sleep(250);
-  host.control({ type: 'createInvite', ttlMs: 600000, uses: 2 });
-  await sleep(300);
-  const tokenInvitado = tokenDe(host);
-  host.control({ type: 'createInvite', ttlMs: 600000, uses: 1 });
-  await sleep(300);
-  const tokenTercero = tokenDe(host);
-  host.control({ type: 'createInvite', ttlMs: 600000, uses: 1 });
-  await sleep(300);
-  const tokenTardio = tokenDe(host);
-  if (tokenInvitado === undefined || tokenTercero === undefined || tokenTardio === undefined) {
-    throw new Error('la sala no devolvió las invitaciones');
-  }
+  await hasta('la sala tiene contraseña', () => host.controles.some((c) => c.type === 'roomAuth' && c.protected));
+  const tokenInvitado = await invitacion(host, 2);
+  const tokenTercero = await invitacion(host, 1);
+  const tokenTardio = await invitacion(host, 1);
+  // Con dos iguales, dos personas serían la misma para el servidor y esto no probaría nada.
+  expect(new Set([tokenInvitado, tokenTercero, tokenTardio]).size).toBe(3);
   return { host, tokenInvitado, tokenTercero, tokenTardio };
 }
 
@@ -301,11 +312,10 @@ describe('012 · un clientID liberado no se puede reclamar de otro', () => {
     await invitado.entrarCon(tokenInvitado);
     invitado.anunciarse();
     const idCaido = invitado.clientID;
-    await sleep(250);
-    expect(host.presencia.get(idCaido)).toBe('invitado');
+    await loVe(host, idCaido, 'invitado');
 
     invitado.close();
-    await sleep(300);
+    await seFue(host, idCaido);
 
     // Otro, con SU propia invitación, intenta quedarse con ese ID.
     const impostor = new Peer(server.port, 'Impostor');
@@ -313,7 +323,8 @@ describe('012 · un clientID liberado no se puede reclamar de otro', () => {
     await impostor.entrarCon(tokenTercero);
     impostor.anunciarse();
     impostor.anunciarse(idCaido, 100, 'Impostor');
-    await sleep(400);
+    await impostor.eco();
+    await host.eco();
 
     // El host NO ve «Impostor» bajo el ID del caído: ese ID ya no es suyo.
     expect(host.presencia.get(idCaido)).not.toBe('Impostor');
@@ -330,16 +341,16 @@ describe('012 · un clientID liberado no se puede reclamar de otro', () => {
     await invitado.entrarCon(tokenInvitado);
     invitado.anunciarse();
     const idViejo = invitado.clientID;
-    await sleep(250);
+    await loVe(host, idViejo, 'invitado');
     invitado.close();
-    await sleep(300);
+    await seFue(host, idViejo);
 
     // Vuelve con la MISMA invitación y el MISMO doc (el clienteID no persistió).
     const vuelve = new Peer(server.port, 'invitado', idViejo);
     await vuelve.open();
     await vuelve.entrarCon(tokenInvitado);
     vuelve.anunciarse(idViejo, 100, 'invitado');
-    await sleep(400);
+    await loVe(host, idViejo, 'invitado');
 
     expect(vuelve.clientID).toBe(idViejo);
     expect(host.presencia.get(idViejo)).toBe('invitado');
@@ -353,10 +364,9 @@ describe('012 · un clientID liberado no se puede reclamar de otro', () => {
     await tercero.open();
     await tercero.entrarCon(tokenTercero);
     tercero.anunciarse();
-    await sleep(300);
 
     // Nadie lo había soltado: es un ID libre de verdad y se concede sin problema.
-    expect(host.presencia.get(tercero.clientID)).toBe('tercero');
+    await loVe(host, tercero.clientID, 'tercero');
   });
 
   it('el dueño de verdad sí puede seguir moviendo su propia presencia', async () => {
@@ -368,12 +378,11 @@ describe('012 · un clientID liberado no se puede reclamar de otro', () => {
     await invitado.entrarCon(tokenInvitado);
     invitado.anunciarse();
     const id = invitado.clientID;
-    await sleep(250);
+    await loVe(host, id, 'invitado');
 
     // Cambia su nombre sin cambiar de ID: entra (el ID es suyo).
     invitado.anunciarse(id, 5, 'invitado-2');
-    await sleep(300);
-    expect(host.presencia.get(id)).toBe('invitado-2');
+    await loVe(host, id, 'invitado-2');
   });
 
   it('retirar la presencia de otro tampoco cuela', async () => {
@@ -385,14 +394,15 @@ describe('012 · un clientID liberado no se puede reclamar de otro', () => {
     await invitado.entrarCon(tokenInvitado);
     invitado.anunciarse();
     const id = invitado.clientID;
-    await sleep(250);
+    await loVe(host, id, 'invitado');
 
     const impostor = new Peer(server.port, 'Impostor');
     await impostor.open();
     await impostor.entrarCon(tokenTercero);
     impostor.anunciarse();
     impostor.sendRetirar(id);
-    await sleep(350);
+    await impostor.eco();
+    await host.eco();
 
     // Sigue ahí: solo el dueño puede retirar su presencia.
     expect(host.presencia.get(id)).toBe('invitado');
@@ -427,15 +437,16 @@ describe('S7 · el anuncio rechazado no puede guardarse ni repartirse', () => {
     await invitado.entrarCon(tokenInvitado);
     invitado.anunciarse();
     const idCaido = invitado.clientID;
-    await sleep(250);
+    await loVe(host, idCaido, 'invitado');
     invitado.close();
-    await sleep(300);
+    await seFue(host, idCaido);
 
     const impostor = new Peer(server.port, 'Impostor');
     await impostor.open();
     await impostor.entrarCon(tokenTercero);
     impostor.anunciarse(idCaido, 100, 'Impostor');
-    await sleep(400);
+    await impostor.eco();
+    await host.eco();
 
     // Control: el impostor SÍ está en el Awareness del servidor (por eso esto puede
     // fallar), y el que ya estaba no lo ve. Sin esta línea, el test de abajo pasaría
@@ -450,7 +461,7 @@ describe('S7 · el anuncio rechazado no puede guardarse ni repartirse', () => {
     const tardio = new Peer(server.port, 'tardio');
     await tardio.open();
     await tardio.entrarCon(tokenTardio);
-    await sleep(400);
+    await tardio.eco();
 
     expect(tardio.presencia.get(idCaido)).not.toBe('Impostor');
   });
@@ -465,9 +476,9 @@ describe('S7 · el anuncio rechazado no puede guardarse ni repartirse', () => {
     // Por qué no se ve aquí: para que el veneno survive, el volcado tiene que LLEGAR
     // DESPUÉS de que el dueño anuncie su propia presencia, y entonces `setLocalState`
     // —que le pone reloj por encima— se lo come. En este test el orden es el
-    // contrario: `entrarCon` espera 250 ms, o sea que el volcado ya llegó antes de
-    // `anunciarse`. Con el orden inverso (y con la renovación de 15 s) el síntoma
-    // aparece; reproducir esa carrera con `sleep` sería frágil, y el arreglo de esta
+    // contrario: `entrarCon` espera a haber pasado la puerta, así que el volcado llega
+    // con la entrada, antes de `anunciarse`. Con el orden inverso (y con la renovación
+    // de 15 s) el síntoma aparece; reproducir esa carrera sería frágil, y el arreglo de esta
     // ronda la cierra por otra vía: al no GUARDAR el estado rechazado en el
     // Awareness del servidor, el volcado no tiene nada que repartir.
     const server = await serve();
@@ -478,22 +489,24 @@ describe('S7 · el anuncio rechazado no puede guardarse ni repartirse', () => {
     await invitado.entrarCon(tokenInvitado);
     invitado.anunciarse();
     const idViejo = invitado.clientID;
-    await sleep(250);
+    await loVe(host, idViejo, 'invitado');
     invitado.close();
-    await sleep(300);
+    await seFue(host, idViejo);
 
     const impostor = new Peer(server.port, 'Impostor');
     await impostor.open();
     await impostor.entrarCon(tokenTercero);
     impostor.anunciarse(idViejo, 100, 'Impostor');
-    await sleep(400);
+    await impostor.eco();
+    await host.eco();
 
     // Vuelve el dueño de verdad, con su invitación y su clientID.
     const vuelve = new Peer(server.port, 'invitado', idViejo);
     await vuelve.open();
     await vuelve.entrarCon(tokenInvitado);
     vuelve.anunciarse(idViejo, 5, 'invitado');
-    await sleep(400);
+    await vuelve.eco();
+    await host.eco();
 
     // Lo que ve SU PROPIA Presence es lo suyo, no lo que le dejaron-plantado.
     expect(vuelve.presencia.get(idViejo)).toBe('invitado');
@@ -521,16 +534,17 @@ describe('S7 · el anuncio rechazado no puede guardarse ni repartirse', () => {
     await invitado.entrarCon(tokenInvitado);
     invitado.anunciarse();
     const idCaido = invitado.clientID;
-    await sleep(250);
+    await loVe(host, idCaido, 'invitado');
     invitado.close();
-    await sleep(300);
+    await seFue(host, idCaido);
 
     const impostor = new Peer(server.port, 'Impostor');
     await impostor.open();
     await impostor.entrarCon(tokenTercero);
     // Un único mensaje con los dos: el suyo (legítimo) y el del caído (suplantado).
     impostor.anunciarseConPareja(impostor.clientID, 'Impostor', idCaido, 'Impostor');
-    await sleep(400);
+    await impostor.eco();
+    await host.eco();
 
     // El suyo entra…
     expect(host.presencia.get(impostor.clientID)).toBe('Impostor');
