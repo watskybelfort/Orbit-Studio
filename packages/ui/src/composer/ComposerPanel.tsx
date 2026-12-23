@@ -10,14 +10,13 @@
  */
 
 import { useEffect, useState, type DragEvent } from 'react';
-import { SCALES, tr, trCount, scaleLabel, formatPercent } from '@orbit/core';
+import { KEY_ROOT_NAMES, SCALES, tr, trCount, scaleLabel, spanishKeyName, formatPercent } from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_MOODS,
   COMPOSER_ROLES,
   GENRE_PRESETS,
   genreVariants,
-  NOTE_LABELS,
   ROLE_LABELS,
   guessGenre,
   songContext,
@@ -245,7 +244,7 @@ export function ComposerPanel() {
                 <span>
                   {tr('Referencia:', 'Reference:')} <strong>{ref.name}</strong>
                   {ref.bpm !== null ? ` · ${Math.round(ref.bpm)} BPM` : ''}
-                  {ref.keyRoot !== null ? ` · ${NOTE_LABELS[ref.keyRoot]} ${ref.keyMode === 'major' ? tr('mayor', 'major') : tr('menor', 'minor')}` : ''}
+                  {ref.keyRoot !== null ? ` · ${spanishKeyName(ref.keyRoot, ref.keyMode === 'major' ? 'major' : 'minor')}` : ''}
                   {tr(
                     ` · suena a ${GENRE_PRESETS[guessGenre(ref)].name}`,
                     ` · sounds like ${GENRE_PRESETS[guessGenre(ref)].name}`,
@@ -281,7 +280,7 @@ export function ComposerPanel() {
                 onChange={(e) => updateForm({ keyRoot: e.target.value === '' ? null : Number(e.target.value) })}
               >
                 <option value="">{auto.root}</option>
-                {NOTE_LABELS.map((n, i) => (
+                {KEY_ROOT_NAMES.map((n, i) => (
                   <option key={n} value={i}>{n}</option>
                 ))}
               </select>

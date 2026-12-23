@@ -36,12 +36,17 @@ describe('notación de notas de la interfaz', () => {
       'editors/prisma/PrismaPanel.tsx',
       'state/auto-match.ts',
       'state/audio-analysis-summary.ts',
+      'composer/ComposerPanel.tsx',
+      'composer/composer-form.ts',
+      'composer/compose-placement.ts',
     ];
     for (const file of files) {
       const src = readSource(file);
       expect(src, file).not.toMatch(/\['C', 'C#'/);
       expect(src, file).not.toMatch(/\bmidiToNote\(/);
       expect(src, file).not.toMatch(/\bkeyName\(/);
+      // Las letras del compositor son para el modelo, no para la pantalla.
+      expect(src, file).not.toMatch(/\bNOTE_(LABELS|NAMES)\b/);
     }
     expect(readSource('editors/pianoroll/PianoRoll.tsx')).toContain('{KEY_ROOT_NAMES.map((n, i) => (');
   });

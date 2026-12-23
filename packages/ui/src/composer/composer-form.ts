@@ -7,7 +7,7 @@
  * todo saliera en Do sin que nada fallara.
  */
 
-import { SCALES, keyRootName, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
+import { SCALES, formatNumber, keyRootName, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
 import {
   COMPOSE_BPM,
   COMPOSER_GENRES,
@@ -175,9 +175,7 @@ function askedOf(form: TempoAndKey): AskedBeat {
 }
 
 /** Un tempo como se lee: 142, o 97,5 si no es redondo. */
-function tempoText(bpm: number): string {
-  return String(Math.round(bpm * 10) / 10).replace('.', tr(',', '.'));
-}
+const tempoText = (bpm: number): string => formatNumber(bpm, 1, { trim: true });
 
 /**
  * La descripción del género con el tempo que va a salir de verdad. Las
