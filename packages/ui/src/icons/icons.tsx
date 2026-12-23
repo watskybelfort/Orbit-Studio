@@ -484,3 +484,100 @@ export function IconPencil(props: IconProps) {
     </Icon>
   );
 }
+
+/* ── Avisos y acciones ───────────────────────────────────────────────────── */
+
+/** Hecho. */
+export function IconCheck(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5.5 12.6 L10 17 L18.5 7.4" />
+    </Icon>
+  );
+}
+
+/** Información: una «i» en su círculo. */
+export function IconInfo(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="M12 11.2 V16" />
+      <circle cx="12" cy="8.2" r="1" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
+/** Atención: triángulo con su admiración. */
+export function IconWarning(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10.6 5.3 L3.9 17.2 A1.6 1.6 0 0 0 5.3 19.6 H18.7 A1.6 1.6 0 0 0 20.1 17.2 L13.4 5.3 A1.6 1.6 0 0 0 10.6 5.3 Z" />
+      <path d="M12 10 V13.6" />
+      <circle cx="12" cy="16.4" r="1" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
+/** Borrar: papelera. */
+export function IconTrash(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.8 7.4 H19.2" />
+      <path d="M9.4 7.4 V5.9 A1.4 1.4 0 0 1 10.8 4.5 H13.2 A1.4 1.4 0 0 1 14.6 5.9 V7.4" />
+      <path d="M6.7 7.4 L7.6 17.9 A1.7 1.7 0 0 0 9.3 19.5 H14.7 A1.7 1.7 0 0 0 16.4 17.9 L17.3 7.4" />
+    </Icon>
+  );
+}
+
+/* ── Secciones de Ajustes ────────────────────────────────────────────────── */
+
+/** Apariencia: sol. */
+export function IconSun(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="3.8" />
+      <path d="M12 3.6 V5.6 M12 18.4 V20.4 M3.6 12 H5.6 M18.4 12 H20.4 M6.1 6.1 L7.5 7.5 M16.5 16.5 L17.9 17.9 M17.9 6.1 L16.5 7.5 M7.5 16.5 L6.1 17.9" />
+    </Icon>
+  );
+}
+
+/** Espacio de trabajo: una ventana con su barra. */
+export function IconWindow(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="M3.5 9.4 H20.5" />
+      <circle cx="6.4" cy="7.2" r="0.8" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
+/** Plugins: un enchufe. */
+export function IconPlug(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 4 V8.4 M15 4 V8.4" />
+      <path d="M6.5 8.4 H17.5 V11.4 A5.5 5.5 0 0 1 6.5 11.4 Z" />
+      <path d="M12 16.9 V20.4" />
+    </Icon>
+  );
+}
+
+/** Inteligencia artificial: un destello. */
+export function IconSpark(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3.8 C12.6 9.2 14.8 11.4 20.2 12 C14.8 12.6 12.6 14.8 12 20.2 C11.4 14.8 9.2 12.6 3.8 12 C9.2 11.4 11.4 9.2 12 3.8 Z" />
+    </Icon>
+  );
+}
+
+/** Actualizar: una vuelta con su punta. */
+export function IconRefresh(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M19 12 A7 7 0 1 1 16.6 6.7" />
+      <path d="M17.2 3.7 V7.2 H13.7" />
+    </Icon>
+  );
+}
