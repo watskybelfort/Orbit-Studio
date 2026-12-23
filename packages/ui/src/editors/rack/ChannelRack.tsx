@@ -43,6 +43,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -1977,7 +1978,7 @@ function StepCell({ index, patternLength, fill, opacity, onPointerDown, onPointe
     .join(' ');
   return (
     <div className={cls} data-step={index} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter}>
-      {fill !== null && <div className="step-fill" style={{ background: fill, opacity }} />}
+      {fill !== null && <div className="step-fill" style={{ '--ch': fill, opacity } as CSSProperties} />}
     </div>
   );
 }

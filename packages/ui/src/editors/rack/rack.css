@@ -578,11 +578,13 @@ html[data-theme='light'] .rack {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-/* Relleno de celda ocupada (color del canal, opacidad según velocity) */
+/* Relleno de celda ocupada: `--ch` es el color del canal y va en línea, como la
+   opacidad (según la velocity). */
 .step-fill {
   position: absolute;
   inset: 1px;
   border-radius: 2px;
+  background: var(--ch);
 }
 
 /* ── Mini preview de melodía (sustituye a los steps) ── */
@@ -721,8 +723,9 @@ html[data-theme='light'] .rack {
   pointer-events: none;
 }
 
-/* Barra = velocity del paso (color del canal, inline) */
+/* Barra = velocity del paso (`--ch`, el color del canal, en línea) */
 .rack-gbar {
+  background: var(--ch);
   position: absolute;
   left: 1px;
   right: 1px;

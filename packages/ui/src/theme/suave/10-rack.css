@@ -234,12 +234,14 @@ html[data-style='soft'] .step {
   border-radius: 6px;
 }
 
-html[data-style='soft'] .step.ga {
-  background: var(--fill-hover);
+html[data-style='soft'] .step.ga,
+html[data-style='soft'] .rack-gcell.ga {
+  background: var(--step-a);
 }
 
-html[data-style='soft'] .step.gb {
-  background: var(--fill-pressed);
+html[data-style='soft'] .step.gb,
+html[data-style='soft'] .rack-gcell.gb {
+  background: var(--step-b);
 }
 
 html[data-style='soft'] .step:hover::after {
@@ -253,6 +255,18 @@ html[data-style='soft'] .step.ph {
 
 html[data-style='soft'] .step-fill {
   border-radius: 4px;
+}
+
+/* Encendido: el color del canal, con la luz justa para no perderse sobre el
+   paso vacío. En claro, un amarillo crudo sobre gris se quedaba en 1,1:1. */
+html[data-style='soft'] .step-fill,
+html[data-style='soft'] .rack-gbar {
+  background: oklch(from var(--ch) max(l, 0.68) c h);
+}
+
+html[data-style='soft'][data-theme='light'] .step-fill,
+html[data-style='soft'][data-theme='light'] .rack-gbar {
+  background: oklch(from var(--ch) min(l, 0.6) c h);
 }
 
 html[data-style='soft'] .rack-mini {
@@ -269,14 +283,6 @@ html[data-style='soft'] .rack-graph {
 html[data-style='soft'] .rack-gcell {
   border: none;
   border-radius: 3px;
-}
-
-html[data-style='soft'] .rack-gcell.ga {
-  background: var(--fill-hover);
-}
-
-html[data-style='soft'] .rack-gcell.gb {
-  background: var(--fill-pressed);
 }
 
 html[data-style='soft'] .rack-hint {

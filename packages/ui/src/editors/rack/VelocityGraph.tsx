@@ -14,7 +14,7 @@
  * que se pintaron después.
  */
 
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { tr } from '@orbit/core';
 import type { Channel, Id, Note, NotePatch } from '@orbit/core';
 import { store } from '../../state/app';
@@ -172,10 +172,12 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
                 {note && (
                   <div
                     className="rack-gbar"
-                    style={{
-                      height: `${Math.max(4, note.velocity * 100)}%`,
-                      background: channel.color,
-                    }}
+                    style={
+                      {
+                        height: `${Math.max(4, note.velocity * 100)}%`,
+                        '--ch': channel.color,
+                      } as CSSProperties
+                    }
                   />
                 )}
               </div>

@@ -60,6 +60,11 @@
   --fill-hover: color-mix(in srgb, var(--text) 6%, transparent);
   --fill-pressed: color-mix(in srgb, var(--text) 11%, transparent);
   --fill-selected: color-mix(in srgb, var(--accent) 15%, transparent);
+  /* Pasos vacíos de un secuenciador, por grupos de cuatro: 1,5:1 el primero y
+     2:1 el segundo. Son velos y no colores sólidos para que valgan lo mismo con
+     la fila en reposo, con el ratón encima y elegida. */
+  --step-a: color-mix(in srgb, var(--text) 16%, transparent);
+  --step-b: color-mix(in srgb, var(--text) 24%, transparent);
   --hairline: color-mix(in srgb, var(--border) 68%, transparent);
   /* Halo de foco tipo macOS: un anillo suave alrededor del control. */
   --focus-halo: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
@@ -245,6 +250,10 @@ html[data-theme='light'] {
 
   --popup-bg: #ffffff;
   --shadow-popup: 0 8px 24px rgba(0, 0, 0, 0.16);
+
+  /* Sobre blanco hace falta más tinta para el mismo contraste. */
+  --step-a: color-mix(in srgb, var(--text) 20%, transparent);
+  --step-b: color-mix(in srgb, var(--text) 31%, transparent);
 
   --piano-key-white: #ffffff;
 
