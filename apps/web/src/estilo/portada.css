@@ -1,0 +1,53 @@
+/* La portada: el texto en cinco columnas y el anillo en siete. La ventana de Orbit asoma por abajo. */
+
+.beat {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: 24px;
+  max-width: var(--ancho);
+  min-height: calc(100dvh - var(--alto-barra) - 96px);
+  margin: 0 auto;
+  padding: 0 var(--margen);
+}
+
+/* Al primer bombo se ensancha una vez y al parar vuelve. La caja ya tiene el ancho grande: nada se recoloca. */
+.beat h1 {
+  font-size: clamp(44px, 5.2vw, 76px);
+  white-space: nowrap;
+  transition: font-stretch var(--t-8) var(--m-golpe);
+}
+:root[data-golpe] .beat h1 { font-stretch: 112%; }
+
+.beat-texto > p { max-width: 26.5em; margin-top: 20px; color: var(--text-dim); text-wrap: balance; }
+
+.botones { display: flex; gap: 12px; margin-top: 28px; }
+
+/* «Dale al play» y «Para» van uno encima de otro: el botón no cambia de ancho. */
+#play { display: inline-grid; padding-left: 19px; }
+.cara { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.cara svg { flex: none; }
+:root:not([data-beat]) .de-parar, :root[data-beat] .de-play { visibility: hidden; }
+
+.beat-anillo { position: relative; display: grid; justify-self: end; justify-items: center; width: min(100%, 100dvh - 280px, 660px); min-width: 292px; margin-right: clamp(0px, 2.2vw, 48px); }
+
+.pista {
+  position: absolute;
+  top: calc(100% + 6px);
+  color: var(--text-dim);
+  font-size: 15px;
+  animation: aparece var(--t-8) both;
+}
+@keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* Solo se lee si el motor no puede arrancar; si no, es cosa del lector de pantalla. */
+.aviso:not(.solo-voz) { max-width: 26em; margin-top: 12px; color: var(--text-dim); font-size: 15px; text-align: center; }
+
+@media (max-width: 767px) {
+  .beat { grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; min-height: 0; padding-top: 8px; }
+  .beat-anillo { order: -1; justify-self: center; width: min(100%, 44dvh); margin: 0 0 30px; }
+  .beat h1 { font-size: clamp(40px, 12vw, 52px); }
+  .beat-texto > p { margin-top: 12px; font-size: 17px; line-height: 25px; }
+  .botones { margin-top: 20px; }
+  .botones > * { flex: 1 1 auto; padding: 0 16px; }
+}

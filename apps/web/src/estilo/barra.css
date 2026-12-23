@@ -1,0 +1,143 @@
+/* La barra: una línea, siempre arriba. La raya de abajo solo está cuando algo pasa por debajo. */
+
+.barra {
+  position: sticky;
+  z-index: var(--z-barra);
+  top: 0;
+  background: var(--bg);
+}
+
+@supports (animation-timeline: scroll()) {
+  .barra::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    background: var(--separator);
+    animation: raya linear both;
+    animation-timeline: scroll();
+    animation-range: 0 48px;
+  }
+}
+@keyframes raya { from { opacity: 0; } to { opacity: 1; } }
+
+.barra-fila {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  max-width: var(--ancho);
+  height: var(--alto-barra);
+  margin: 0 auto;
+  padding: 0 var(--margen);
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+}
+.marca svg { flex: none; }
+
+/* El transporte: la única pieza de la barra que aparece. Ocupa un hueco que ya estaba, así que no mueve a nadie. */
+.transporte {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 16px 0 2px;
+  border-radius: var(--r-capsula);
+  background: var(--fill-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  animation: transporte var(--t-press) var(--spring-press);
+}
+@keyframes transporte { from { opacity: 0; transform: scale(.94); } }
+
+.transporte button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  transition: scale var(--t-press) var(--spring-press);
+}
+.transporte button:active { scale: .94; transition-duration: 0s; }
+.transporte button > svg:first-child { position: absolute; inset: 0; stroke-width: 2.5; }
+.transporte circle { stroke: var(--fill-1); }
+.transporte .giro { stroke: var(--accent-ink); transform-origin: 18px 18px; }
+@media (hover: hover) { .transporte button:hover circle { stroke: var(--text-faint); } }
+/* Una vuelta por compás: cuatro negras a 140. Es un adorno del botón, no el cabezal: ese está en el anillo. */
+@media (prefers-reduced-motion: no-preference) { .transporte[data-gira] .giro { animation: giro 1714ms linear infinite; } }
+@keyframes giro { to { transform: rotate(360deg); } }
+
+.transporte input {
+  appearance: none;
+  width: 84px;
+  height: 24px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.transporte input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-mark) var(--lleno), var(--fill-1) var(--lleno)); }
+.transporte input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-mark) var(--lleno), var(--fill-1) var(--lleno)); }
+.transporte input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 .5px var(--thumb-line), var(--e-1); }
+.transporte input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 .5px var(--thumb-line), var(--e-1); }
+
+.barra-enlaces, .barra-menu { margin-left: auto; }
+.barra-enlaces { display: flex; gap: 28px; }
+.barra-enlaces a, .menu a, .barra-menu { color: var(--text-dim); font-size: 15px; line-height: 1; text-decoration: none; }
+.barra-enlaces a { padding: 10px 0; }
+@media (hover: hover) { .barra-enlaces a:hover, .barra-menu:hover { color: var(--text); } }
+
+.barra-menu {
+  display: none;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-capsula);
+  background: var(--fill-2);
+  color: var(--text);
+  font: 500 15px/1 var(--letra);
+  cursor: pointer;
+}
+
+/* El menú del móvil: un popover del navegador. Se abre, se cierra y devuelve el foco sin JavaScript. */
+.menu {
+  position: fixed;
+  inset: calc(var(--alto-barra) + 4px) 12px auto auto;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--r-xl);
+  background: var(--mat-popup);
+  backdrop-filter: var(--mat-blur);
+  box-shadow: inset 0 0 0 .5px var(--hair-in), var(--e-3);
+  opacity: 0;
+  scale: .94;
+  transform-origin: calc(100% - 40px) 0;
+  transition: opacity var(--t-exit), scale 0s var(--t-exit), display var(--t-exit) allow-discrete, overlay var(--t-exit) allow-discrete;
+}
+.menu:popover-open { opacity: 1; scale: 1; transition: opacity var(--t-fade), scale var(--t-press) var(--spring-press), display 0s, overlay 0s; }
+@starting-style { .menu:popover-open { opacity: 0; scale: .94; } }
+.menu a { display: block; padding: 14px 12px; border-radius: var(--r-md); color: var(--text); font-size: 17px; }
+.menu a:active { background: var(--fill-1); }
+
+@media (max-width: 767px) {
+  .barra-enlaces { display: none; }
+  .barra-menu { display: block; }
+  /* En el móvil, solo el botón: el volumen está en los del teléfono. */
+  .transporte { margin: 0 -12px 0 auto; padding: 0 2px; }
+  .transporte:not([hidden]) ~ .barra-menu { margin-left: 0; }
+  .transporte span, .transporte input { display: none; }
+}

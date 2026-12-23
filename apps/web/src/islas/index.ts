@@ -1,18 +1,24 @@
 /** Lo que se ejecuta en el navegador al abrir la página. El motor no viene aquí: se pide al ir a tocar. */
 
-import type { Estudio } from '../estudio/estudio';
+import { montarAnillo } from './beat';
+import { montarEnviar } from './enviar';
+import { sesion } from './sesion';
+import { montarTema } from './tema';
+import { montarTransporte } from './transporte';
 
-let estudio: Promise<Estudio> | null = null;
-const abrir = () => (estudio ??= import('../estudio/estudio').then((m) => m.crearEstudio()));
+const montar = <T extends HTMLElement>(id: string, isla: (el: T) => void) => {
+  const el = document.getElementById(id) as T | null;
+  if (el) isla(el);
+};
 
-const boton = document.querySelector<HTMLButtonElement>('#play');
-let suena = false;
+montar('anillo', montarAnillo);
+montar('transporte', montarTransporte);
+montar('tema', montarTema);
+montar('enviar', montarEnviar);
 
-boton?.addEventListener('pointerenter', () => void abrir(), { once: true });
-boton?.addEventListener('click', async () => {
-  suena = !suena;
-  boton.textContent = (suena ? boton.dataset.para : boton.dataset.play) ?? '';
-  const e = await abrir();
-  if (suena) await e.tocar();
-  else e.parar();
-});
+// Con el navegador ocioso, el motor va viniendo. Con ahorro de datos o una red lenta, espera a que alguien se acerque.
+const red = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+if (document.getElementById('anillo') && !red?.saveData && !/2g/.test(red?.effectiveType ?? '')) {
+  const luego = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+  addEventListener('load', () => luego(() => void sesion.preparar().catch(() => undefined)));
+}

@@ -1,22 +1,44 @@
+import { IconPlay, IconStop } from '../../../../packages/ui/src/icons';
 import type { Idioma } from '../datos/rutas';
 import { DESCARGA } from '../datos/sitio';
+import { Anillo } from '../piezas/Anillo';
+import { Ventana } from '../piezas/Ventana';
 import { TEXTOS } from '../textos';
 import { Documento } from './Documento';
 
 export function Inicio({ idioma }: { idioma: Idioma }) {
   const t = TEXTOS[idioma];
   return (
-    <Documento idioma={idioma} titulo={t.inicio.titulo} descripcion={t.inicio.descripcion}>
-      <main>
-        <h1>
-          {t.beat.titular1} {t.beat.titular2}
-        </h1>
-        <p>{t.beat.texto}</p>
-        <a href={DESCARGA}>{t.beat.descargar}</a>
-        <button id="play" type="button" data-play={t.beat.play} data-para={t.beat.para}>
-          {t.beat.play}
-        </button>
-      </main>
+    <Documento idioma={idioma} pagina="inicio" titulo={t.inicio.titulo} descripcion={t.inicio.descripcion}>
+      <section className="beat" id="beat">
+        <div className="beat-texto">
+          <h1>
+            {t.beat.titular1}
+            <br />
+            {t.beat.titular2}
+          </h1>
+          <p>{t.beat.texto}</p>
+          <div className="botones">
+            <a className="boton solo-cerca" href={DESCARGA}>{t.beat.descargar}</a>
+            {/* En un móvil el programa no se instala: se manda el enlace al PC, sin pedir correo (islas/enviar.ts). */}
+            <button className="boton solo-lejos" id="enviar" type="button" data-copiado={t.beat.copiado}>{t.beat.enviar}</button>
+            <button className="boton tintado" id="play" type="button">
+              <span className="cara de-play"><IconPlay size={18} fill="currentColor" />{t.beat.play}</span>
+              <span className="cara de-parar"><IconStop size={18} fill="currentColor" />{t.beat.para}</span>
+            </button>
+          </div>
+        </div>
+        <div className="beat-anillo">
+          <Anillo idioma={idioma} />
+          <p className="pista" id="pista" hidden>{t.beat.pista}</p>
+          <p className="aviso solo-voz" id="aviso" role="status" data-suena={t.beat.suena} data-parado={t.beat.parado} data-falla={t.beat.sinMotor} />
+        </div>
+      </section>
+      <section className="app" id="app" aria-labelledby="app-titular">
+        <Ventana idioma={idioma} />
+        <h2 id="app-titular">{t.app.titular}</h2>
+        <p>{t.app.texto}</p>
+      </section>
     </Documento>
   );
 }

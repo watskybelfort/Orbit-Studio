@@ -1,0 +1,65 @@
+/**
+ * La barra: la marca, el transporte y a dónde se puede ir. Siempre a la vista,
+ * porque en ella está el botón de parar en cuanto algo suena.
+ */
+
+import { IconStop } from '../../../../packages/ui/src/icons';
+import { Emblema, Nombre } from '../../../../packages/ui/src/marca';
+import { BEAT } from '../datos/beat';
+import { RUTAS, SECCIONES, type Idioma, type Pagina } from '../datos/rutas';
+import { REPOSITORIO } from '../datos/sitio';
+import { TEXTOS } from '../textos';
+
+/** Sale en cuanto algo suena y no se va hasta que se para (islas/transporte.ts). El anillo da una vuelta por compás. */
+function Transporte({ idioma }: { idioma: Idioma }) {
+  const t = TEXTOS[idioma].beat;
+  return (
+    <div className="transporte" id="transporte" hidden>
+      <button type="button" aria-label={t.para}>
+        <svg viewBox="0 0 36 36" fill="none" aria-hidden="true" focusable="false">
+          <circle cx="18" cy="18" r="13" />
+          <path className="giro" d="M18 5a13 13 0 0 1 13 13" strokeLinecap="round" />
+        </svg>
+        <IconStop size={16} fill="currentColor" />
+      </button>
+      <span>{BEAT.nombre} · {BEAT.tempo} BPM</span>
+      <input type="range" min="0" max="1" step="0.01" defaultValue="0.5" aria-label={t.volumen} />
+    </div>
+  );
+}
+
+function Enlaces({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
+  const t = TEXTOS[idioma];
+  const otro: Idioma = idioma === 'es' ? 'en' : 'es';
+  // En la portada basta con el ancla; desde otra página, primero hay que volver.
+  const portada = pagina === 'inicio' ? '' : RUTAS.inicio[idioma];
+  return (
+    <>
+      {SECCIONES.map((s) => <a key={s} href={`${portada}#${s}`}>{t[s].enlace}</a>)}
+      <a href={REPOSITORIO}>{t.comun.codigo}</a>
+      <a href={RUTAS[pagina][otro]} lang={otro} hrefLang={otro}>{t.comun.otroIdioma}</a>
+    </>
+  );
+}
+
+export function Barra({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
+  const t = TEXTOS[idioma];
+  return (
+    <header className="barra">
+      <div className="barra-fila">
+        <a className="marca" href={RUTAS.inicio[idioma]} aria-label={t.comun.inicio}>
+          <Emblema size={28} />
+          <Nombre size={15} />
+        </a>
+        <Transporte idioma={idioma} />
+        <nav className="barra-enlaces">
+          <Enlaces idioma={idioma} pagina={pagina} />
+        </nav>
+        <button className="barra-menu" type="button" popoverTarget="menu">{t.comun.menu}</button>
+        <nav className="menu" id="menu" popover="auto">
+          <Enlaces idioma={idioma} pagina={pagina} />
+        </nav>
+      </div>
+    </header>
+  );
+}

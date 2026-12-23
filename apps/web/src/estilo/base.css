@@ -1,0 +1,120 @@
+/* Lo común a todas las páginas: texto, foco, botones y lo que se enseña según el caso. */
+
+*, ::before, ::after { box-sizing: border-box; }
+
+html {
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--fill-1) var(--bg);
+  scroll-padding-top: calc(var(--alto-barra) + 24px);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 18px/1.5 var(--letra);
+  -webkit-font-smoothing: antialiased;
+}
+
+main { outline: none; }
+
+h1, h2 {
+  margin: 0;
+  font-family: var(--letra-titular);
+  font-weight: 680;
+  font-stretch: 104%;
+  letter-spacing: -.03em;
+  line-height: 1.02;
+}
+
+h2 { font-size: clamp(32px, 4vw, 60px); line-height: 1.06; letter-spacing: -.028em; text-wrap: balance; }
+
+p { margin: 0; text-wrap: pretty; }
+
+a { color: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+
+::selection { background: var(--accent-fill); color: var(--on-accent); }
+
+[hidden] { display: none !important; }
+
+/* Lo que se dice y no se ve. */
+.solo-voz {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Un tema u otro. Sin JavaScript no hay `data-theme` y decide el sistema. */
+.solo-claro { display: none; }
+:root[data-theme='light'] .solo-claro { display: revert; }
+:root[data-theme='light'] .solo-oscuro { display: none; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .solo-claro { display: revert; }
+  :root:not([data-theme]) .solo-oscuro { display: none; }
+}
+
+.salto {
+  position: fixed;
+  z-index: var(--z-salto);
+  top: 8px;
+  left: 8px;
+  padding: 12px 18px;
+  border-radius: var(--r-capsula);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: 600;
+  font-size: 16px;
+  text-decoration: none;
+  translate: 0 -200%;
+}
+.salto:focus-visible { translate: none; }
+
+/* Botones: cápsula. Al pulsar, un 13 % de tinta en ese mismo fotograma; vuelve con su muelle. */
+.boton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--r-capsula);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font: 600 16px/1 var(--letra);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: scale var(--t-press) var(--spring-press);
+}
+.boton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity var(--t-press) var(--spring-press);
+}
+@media (hover: hover) { .boton:hover::after { opacity: .07; } }
+.boton:active { scale: .97; transition-duration: 0s; }
+.boton:active::after { opacity: .13; transition-duration: 0s; }
+.boton.tintado { background: var(--accent-soft); color: var(--accent-ink); }
+
+/* Con Windows delante se descarga; con un móvil, se manda al PC. */
+.solo-lejos, :root[data-lejos] .solo-cerca { display: none; }
+:root[data-lejos] .solo-lejos { display: inline-flex; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; }
+}
+
+@media (forced-colors: active) { .boton { border: 1px solid; } }

@@ -14,6 +14,13 @@ export type Pagina = keyof typeof RUTAS;
 
 export const PAGINAS = Object.keys(RUTAS) as Pagina[];
 
+/**
+ * Las secciones de la portada que tienen sitio en la barra, en su orden. Solo
+ * las que existen: una sección nueva se añade aquí y aparece sola en la barra y
+ * en el menú del móvil.
+ */
+export const SECCIONES = ['app'] as const;
+
 /** El HTML que se sirve en una ruta: `/en/` → `en/index.html`, `/privacidad` → `privacidad.html`. */
 export function archivoDe(ruta: string): string {
   const limpia = ruta.replace(/^\//, '');

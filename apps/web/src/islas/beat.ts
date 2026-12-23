@@ -1,0 +1,275 @@
+/**
+ * El anillo de la portada: lo enseña, lo mueve y deja tocarlo. El dibujo está en
+ * `anillo/pintar.ts`; el sonido, en `estudio/`. Aquí solo se juntan.
+ *
+ * Al pulsar se abre en ese fotograma, aunque el motor todavía esté llegando: el
+ * compás ya viene escrito en el HTML. Mientras, el cabezal late.
+ */
+
+import { type Compas, leerCompas } from '../anillo/compas';
+import { angulo, BOMBO, CAJA, enPunto, HATS, mover, PASOS, type Hueco } from '../anillo/geometria';
+import { DURA, type Escena, leerPaleta, Pintor } from '../anillo/pintar';
+import { sesion } from './sesion';
+
+/** Al parar corre hacia atrás, algo más deprisa que a la ida. */
+const VUELVE = DURA / 480;
+/** Una corchea a 140 BPM: el fundido si alguien se va a otra pestaña. */
+const CORCHEA = 0.214;
+/** La fuerza de un golpe puesto a mano mientras llega el motor. La misma que pondrá él. */
+const FUERZA = 0.85;
+
+const mismo = (a: Hueco | null, b: Hueco | null) => a?.carril === b?.carril && a?.paso === b?.paso;
+
+export function montarAnillo(caja: HTMLElement): void {
+  const raiz = document.documentElement;
+  const reducido = matchMedia('(prefers-reduced-motion: reduce)');
+  const aviso = document.querySelector<HTMLElement>('#aviso');
+  const pista = document.querySelector<HTMLElement>('#pista');
+  const boton = document.querySelector<HTMLButtonElement>('#play');
+
+  const lienzo = document.createElement('canvas');
+  lienzo.setAttribute('aria-hidden', 'true');
+  const pintor = new Pintor(lienzo.getContext('2d')!);
+  let paleta = leerPaleta();
+
+  const escena: Escena = {
+    T: 0,
+    compas: JSON.parse(caja.dataset.compas!) as Compas,
+    tempo: Number(caja.dataset.tempo),
+    luz: [0, 1, 2].map(() => new Float32Array(PASOS)),
+    fraccion: 0,
+    paso: null,
+    niveles: new Float32Array(5),
+    latido: 0,
+    alto: 0,
+    encima: null,
+    foco: null,
+  };
+
+  /* ── Un cuadro ─────────────────────────────────────────────────────────── */
+
+  let cuadro = 0;
+  let antes = 0;
+  let paso = -1;
+  let vueltas = 0;
+  let enCentro = false;
+  let tocado = false;
+  let aLaVista = true;
+
+  function sonar(ahora: number): void {
+    const { estudio } = sesion;
+    if (sesion.estado !== 'sonando' || !estudio?.reloj.enMarcha) return;
+    escena.fraccion = estudio.reloj.leer(ahora) / 4;
+    const nuevo = Math.floor(escena.fraccion * PASOS) % PASOS;
+    if (nuevo === paso) return;
+    if (nuevo < paso && ++vueltas === 1 && !tocado) pista!.hidden = false;
+    // Si se perdió algún fotograma, los golpes de en medio también se encienden.
+    for (let s = (paso + 1) % PASOS, n = 0; n < PASOS; s = (s + 1) % PASOS, n++) {
+      escena.luz.forEach((l, i) => { if (escena.compas.golpes[i]![s]) l[s] = 1; });
+      if (s === nuevo) break;
+    }
+    if (escena.compas.golpes[0]![nuevo]) raiz.dataset.golpe = '';
+    paso = nuevo;
+    escena.paso = reducido.matches ? nuevo : null;
+  }
+
+  function pintar(ahora: number): void {
+    const dt = Math.min(34, ahora - antes);
+    antes = ahora;
+    const abierto = sesion.estado !== 'parado';
+    escena.T = reducido.matches ? DURA : Math.max(0, Math.min(DURA, escena.T + (abierto ? dt : -dt * VUELVE)));
+    sonar(ahora);
+    if (abierto) sesion.estudio?.bandas(escena.niveles);
+    const espera = abierto && !sesion.estudio?.reloj.enMarcha;
+    escena.latido = espera ? 0.5 - 0.5 * Math.cos((ahora / 429) * Math.PI) : 0;
+    escena.alto = Math.max(0, Math.min(1, escena.alto + (abierto && enCentro ? dt : -dt) / 100));
+    pintor.pintar(lienzo.width, paleta, escena);
+    for (const l of escena.luz) for (let s = 0; s < PASOS; s++) l[s] = l[s]! * 0.86 ** ((dt * 60) / 1000);
+    if (abierto || (!reducido.matches && escena.T > 0)) cuadro = aLaVista ? requestAnimationFrame(pintar) : 0;
+    else {
+      cuadro = 0;
+      delete caja.dataset.abierto;
+    }
+  }
+
+  function despertar(): void {
+    if (cuadro || !aLaVista || !('abierto' in caja.dataset)) return;
+    antes = performance.now();
+    cuadro = requestAnimationFrame(pintar);
+  }
+
+  /* ── Los golpes ────────────────────────────────────────────────────────── */
+
+  /** Lo que se toca antes de que llegue el motor, para dárselo en cuanto esté. */
+  const cola: [Hueco, boolean][] = [];
+  let teclas: HTMLButtonElement[][] = [];
+
+  const hay = (h: Hueco) => escena.compas.golpes[h.carril]![h.paso]! > 0;
+
+  function marcar(): void {
+    teclas.forEach((fila, carril) => fila.forEach((b, s) => b.setAttribute('aria-pressed', String(hay({ carril, paso: s })))));
+  }
+
+  function poner(h: Hueco, si: boolean): void {
+    tocado = true;
+    pista!.hidden = true;
+    if (sesion.estudio) return sesion.estudio.golpe(h, si);
+    cola.push([h, si]);
+    escena.compas.golpes[h.carril]![h.paso] = si ? FUERZA : 0;
+    marcar();
+  }
+
+  /* ── Encender y parar ──────────────────────────────────────────────────── */
+
+  function tocar(): void {
+    sesion.tocar().catch(() => {
+      // Este navegador no puede con el motor, o la red falló. Lo dice, y ofrece el mismo beat grabado si lo hay.
+      aviso!.textContent = aviso!.dataset.falla ?? '';
+      aviso!.classList.remove('solo-voz');
+    });
+  }
+  const alternar = () => (sesion.estado === 'parado' ? tocar() : sesion.parar());
+
+  let enchufado = false;
+  sesion.alCambiar((estado) => {
+    const abierto = estado !== 'parado';
+    raiz.toggleAttribute('data-beat', abierto);
+    if (abierto) {
+      montar();
+      caja.dataset.abierto = '';
+    } else {
+      delete raiz.dataset.golpe;
+      pista!.hidden = true;
+      escena.paso = null;
+      escena.encima = null;
+      paso = -1;
+      vueltas = 0;
+      if (capa.contains(document.activeElement)) boton?.focus();
+    }
+    capa.inert = !abierto;
+    if (estado === 'sonando' && !enchufado) {
+      enchufado = true;
+      const { store } = sesion.estudio!;
+      const leer = () => {
+        escena.compas = leerCompas(store.project);
+        escena.tempo = store.project.tempo;
+        marcar();
+      };
+      store.subscribe(leer);
+      for (const [h, si] of cola.splice(0)) sesion.estudio!.golpe(h, si);
+      leer();
+    }
+    if (estado !== 'abriendo') aviso!.textContent = (abierto ? aviso!.dataset.suena : aviso!.dataset.parado) ?? '';
+    despertar();
+  });
+
+  boton?.addEventListener('click', alternar);
+  for (const el of [caja, boton]) {
+    for (const cuando of ['pointerenter', 'touchstart', 'focusin']) el?.addEventListener(cuando, () => void sesion.preparar().catch(() => undefined), { once: true, passive: true });
+  }
+  // Una pestaña escondida que sigue sonando es una pestaña que se cierra.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) sesion.parar(CORCHEA); });
+
+  /* ── El puntero ────────────────────────────────────────────────────────── */
+
+  let raton = false;
+  /** Con el botón apretado se pinta: todos los huecos que se crucen quedan como el primero. */
+  let pintando: boolean | null = null;
+
+  function donde(e: MouseEvent): Hueco | 'centro' | null {
+    const r = caja.getBoundingClientRect();
+    return enPunto(((e.clientX - r.left) / r.width) * 64 - 32, ((e.clientY - r.top) / r.height) * 64 - 32);
+  }
+
+  function pulsar(e: MouseEvent): void {
+    if (sesion.estado === 'parado') return tocar();
+    const sitio = donde(e);
+    if (sitio === 'centro') return sesion.parar();
+    if (!sitio) return;
+    pintando = !hay(sitio);
+    poner(sitio, pintando);
+  }
+
+  caja.addEventListener('pointerdown', (e) => {
+    raton = e.pointerType === 'mouse';
+    if (raton && e.button === 0) pulsar(e);
+  });
+  // El dedo, al soltar: empezar aquí un desplazamiento de la página no es tocar el anillo. El teclado llega con `detail` 0.
+  caja.addEventListener('click', (e) => { if (!raton && e.detail > 0) { pulsar(e); pintando = null; } });
+  addEventListener('pointerup', () => (pintando = null));
+  caja.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || sesion.estado === 'parado') return;
+    const sitio = donde(e);
+    enCentro = sitio === 'centro';
+    const hueco = typeof sitio === 'object' ? sitio : null;
+    caja.toggleAttribute('data-fuera', sitio === null);
+    if (hueco && pintando !== null && !mismo(hueco, escena.encima) && hay(hueco) !== pintando) poner(hueco, pintando);
+    escena.encima = hueco;
+  });
+  caja.addEventListener('pointerleave', () => {
+    enCentro = false;
+    escena.encima = null;
+  });
+
+  /* ── El teclado y el lector de pantalla ────────────────────────────────── */
+
+  const capa = document.createElement('div');
+  capa.className = 'huecos';
+  capa.setAttribute('role', 'group');
+  capa.setAttribute('aria-label', caja.dataset.nombre!);
+  capa.inert = true;
+
+  /** 48 botones de verdad y una sola parada de tabulador. No reciben el puntero: lo atiende la banda entera. */
+  function montar(): void {
+    if (teclas.length) return;
+    const nombres = JSON.parse(caja.dataset.carriles!) as string[];
+    teclas = [BOMBO.r, CAJA.r, HATS.r].map((r, carril) => Array.from({ length: PASOS }, (_, s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.tabIndex = carril || s ? -1 : 0;
+      b.setAttribute('aria-label', `${nombres[carril]}, ${caja.dataset.paso} ${s + 1}`);
+      const a = angulo(s + 0.5);
+      b.style.left = `${50 + (Math.cos(a) * r) / 0.64}%`;
+      b.style.top = `${50 + (Math.sin(a) * r) / 0.64}%`;
+      b.addEventListener('click', (e) => { if (e.detail === 0) poner({ carril, paso: s }, !hay({ carril, paso: s })); });
+      b.addEventListener('focus', () => (escena.foco = b.matches(':focus-visible') ? { carril, paso: s } : null));
+      b.addEventListener('blur', () => (escena.foco = null));
+      capa.append(b);
+      return b;
+    }));
+    marcar();
+  }
+
+  capa.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') return sesion.parar();
+    const { foco } = escena;
+    const nuevo = foco && mover(foco, e.key);
+    if (!nuevo) return;
+    e.preventDefault();
+    teclas[foco.carril]![foco.paso]!.tabIndex = -1;
+    const b = teclas[nuevo.carril]![nuevo.paso]!;
+    b.tabIndex = 0;
+    b.focus();
+  });
+
+  /* ── Tamaño, tema y vista ──────────────────────────────────────────────── */
+
+  const repintar = () => {
+    if (!cuadro) pintor.pintar(lienzo.width, paleta, escena);
+  };
+  new ResizeObserver(([e]) => {
+    lienzo.width = lienzo.height = Math.max(1, Math.round(e!.contentRect.width * Math.min(2, devicePixelRatio)));
+    repintar();
+  }).observe(caja);
+  new MutationObserver(() => {
+    paleta = leerPaleta();
+    repintar();
+  }).observe(raiz, { attributes: true, attributeFilter: ['data-theme'] });
+  // Fuera de la vista el beat sigue; lo que no se ve no se pinta.
+  new IntersectionObserver(([e]) => {
+    aLaVista = e!.isIntersecting;
+    despertar();
+  }).observe(caja);
+
+  caja.append(lienzo, capa);
+}
