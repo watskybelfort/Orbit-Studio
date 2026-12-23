@@ -3,6 +3,7 @@ export { Button, IconButton, type ButtonLook, type ButtonProps, type IconButtonP
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { Field, SearchField, type FieldProps, type SearchFieldProps } from './Field';
 export { ListButton, ListGroup, ListRow, Tile, type ListButtonProps, type ListGroupProps, type ListRowProps } from './List';
+export { Notice, type NoticeKind, type NoticeProps } from './Notice';
 export { PopupButton, type PopupButtonProps, type PopupOption } from './PopupButton';
 export { Segmented, type Segment, type SegmentedProps } from './Segmented';
 export { Sheet, type SheetProps } from './Sheet';

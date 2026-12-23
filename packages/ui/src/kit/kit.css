@@ -1003,4 +1003,61 @@
     justify-content: flex-end;
     gap: 8px;
   }
+
+  /* ── Aviso ── Lo que acaba de pasar, en una cápsula de cristal: icono, frase y, si hay
+     algo que hacer, una acción. Con dos líneas la esquina se queda en 22. */
+  .o-notice {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    max-width: min(560px, calc(100vw / var(--ui-scale, 1) - 32px));
+    padding: 6px 8px 6px 14px;
+    border: 1px solid var(--hair-in);
+    border-radius: 22px;
+    background: var(--mat-popup);
+    backdrop-filter: var(--mat-blur);
+    box-shadow: var(--e-4);
+    color: var(--text);
+    font: 450 var(--text-md) / 18px var(--font-ui);
+    opacity: 1;
+    transition:
+      translate var(--t-move) var(--spring-move),
+      opacity var(--t-fade);
+  }
+
+  @starting-style {
+    .o-notice {
+      translate: 0 16px;
+      opacity: 0;
+    }
+  }
+
+  .o-notice > svg {
+    flex: none;
+  }
+
+  .o-notice[data-kind='success'] > svg {
+    color: var(--on-ink);
+  }
+
+  .o-notice[data-kind='warning'] > svg {
+    color: var(--warn-ink);
+  }
+
+  .o-notice[data-kind='error'] > svg {
+    color: var(--danger-ink);
+  }
+
+  /* A través del cristal, el acento solo no llega a 4,5:1 sobre un clip claro. */
+  .o-notice > .o-btn {
+    color: color-mix(in srgb, var(--accent-ink) 65%, var(--text));
+  }
+
+  .o-notice__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
 }
