@@ -58,6 +58,7 @@ import {
   groupBusTrack,
   INSTRUMENT_LABELS,
   newId,
+  patternInUse,
   planChannelDrop,
   tr,
   trackOfChannel,
@@ -206,10 +207,7 @@ export function ChannelRack() {
   const [filterId, setFilterId] = useState(DEFAULT_FILTER_ID);
   const [query, setQuery] = useState('');
 
-  // Patrón activo (fallback al primero si la UI aún no fijó ninguno).
-  const firstPatternId = project.patternOrder[0];
-  const patternId =
-    activePatternId && project.patterns[activePatternId] ? activePatternId : firstPatternId;
+  const patternId = patternInUse(project, activePatternId);
   const pattern = patternId !== undefined ? project.patterns[patternId] : undefined;
   const patternLength = pattern?.length ?? 0;
 

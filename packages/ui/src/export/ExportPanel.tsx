@@ -1,4 +1,4 @@
-import { beatsInBar, tr, type Project } from '@orbit/core';
+import { beatsInBar, patternInUse, tr, type Project } from '@orbit/core';
 /**
  * Panel de Export/Render: elige qué y cómo, abre el diálogo de guardado y deja
  * que `run-export.ts` haga el trabajo (render offline con el mismo kernel que
@@ -138,11 +138,7 @@ export function ExportPanel() {
     () => project.patternOrder.filter((id) => project.patterns[id]),
     [project],
   );
-  const selectedPattern =
-    (opts.patternId && project.patterns[opts.patternId] ? opts.patternId : null) ??
-    (activePatternId && project.patterns[activePatternId] ? activePatternId : null) ??
-    patternOptions[0] ??
-    null;
+  const selectedPattern = patternInUse(project, opts.patternId, activePatternId) ?? null;
 
   // Medida offline del tema al abrir (y tras cada cambio, con una pausa): el
   // render que va a salir, sin pedir play. Mientras no hay, vale la del medidor

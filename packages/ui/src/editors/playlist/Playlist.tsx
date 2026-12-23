@@ -35,6 +35,7 @@ import {
   clipsInSpan,
   createPlaylistTrack,
   newId,
+  patternInUse,
   pickColor,
   tr,
   type Clip,
@@ -357,11 +358,8 @@ export function Playlist() {
     [snapBeats],
   );
 
-  // Patrón activo (fallback al primero): es lo que pinta el clic izquierdo.
-  const patternId =
-    activePatternId && project.patterns[activePatternId]
-      ? activePatternId
-      : project.patternOrder[0];
+  // Patrón en uso: es lo que pinta el clic izquierdo.
+  const patternId = patternInUse(project, activePatternId);
   const activePattern = patternId !== undefined ? project.patterns[patternId] : undefined;
 
   // ── Pistas y clips del arrangement activo ─────────────────────────────────

@@ -18,6 +18,7 @@ import {
   newId,
   paramRefCommand,
   paramValueNorm,
+  patternInUse,
   type Note,
   type ParamRef,
   tr,
@@ -374,15 +375,10 @@ function commitRecording(): void {
   if (held.size === 0) recordChannelId = null;
   if (notes.length === 0 || !channelId) return;
 
-  // El patrón activo es estado de UI y NADIE lo limpia al borrarlo: si apunta a
-  // uno que ya no existe hay que caer al primero, o el addNotes de abajo tiraría
-  // por el `must` de core y la toma se perdería con una excepción.
-  const active = useUiStore.getState().activePatternId;
-  const patternId =
-    active !== null && store.project.patterns[active] ? active : store.project.patternOrder[0];
-  if (!patternId || !store.project.patterns[patternId] || !store.project.channels[channelId]) {
-    return;
-  }
+  // Con el id de un patrón borrado, el addNotes de abajo tiraría por el `must`
+  // de core y la toma se perdería con una excepción.
+  const patternId = patternInUse(store.project, useUiStore.getState().activePatternId);
+  if (patternId === undefined || !store.project.channels[channelId]) return;
   const q = grid();
   const out: Note[] = notes.map((n) => ({
     id: newId(),

@@ -26,6 +26,7 @@ export * from './model/notes';
 export * from './model/fades';
 export * from './model/defaults';
 export * from './model/entity-id';
+export * from './model/in-use';
 export * from './model/project-validate';
 export * from './model/unset';
 export * from './model/entity-schema';

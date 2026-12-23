@@ -11,7 +11,7 @@
  * el aviso de cuántos clips se lleva por delante.
  */
 
-import { createPattern, describeParamRef, newId, tr, type Id, type Note, type Pattern } from '@orbit/core';
+import { createPattern, describeParamRef, newId, patternInUse, tr, type Id, type Note, type Pattern } from '@orbit/core';
 import { repeatLastExport } from '../export';
 import { engine, pausePlayback, setActivePattern, setPlayMode, stopPlayback, store, togglePlay } from '../state/app';
 import { askName } from '../shell/name-dialog';
@@ -79,17 +79,10 @@ function patternNotice(notice: string): void {
   toast({ text: notice, kind: 'info', dedupeKey: 'pattern-actions', ttlMs: 5000 });
 }
 
-/**
- * Patrón activo DE VERDAD: `activePatternId` es estado de UI y nadie lo limpia
- * al borrar, así que puede apuntar a un patrón que ya no existe. Cae al primero
- * de la lista, igual que hacen el rack y la Vista Live.
- */
+/** El patrón en uso, para los menús y la paleta (fuera de React). */
 export function activePattern(): Pattern | undefined {
-  const project = store.project;
-  const id = useUiStore.getState().activePatternId;
-  if (id !== null && project.patterns[id]) return project.patterns[id];
-  const first = project.patternOrder[0];
-  return first ? project.patterns[first] : undefined;
+  const id = patternInUse(store.project, useUiStore.getState().activePatternId);
+  return id === undefined ? undefined : store.project.patterns[id];
 }
 
 /** Clips de la playlist que se lleva por delante borrar ese patrón. */

@@ -10,6 +10,7 @@ import {
   createPattern,
   decodeMidi,
   parseProject,
+  patternInUse,
   serializeProject,
   type Command,
   type Note,
@@ -134,7 +135,7 @@ export async function newProjectFromStoredTemplate(id: string): Promise<void> {
   store.replaceProject(project);
   useProjectFile.setState({ path: null, recovered: false });
   markClean();
-  const first = store.project.patternOrder[0];
+  const first = patternInUse(store.project);
   if (first) setActivePattern(first);
   const missing = await rehydrateSamples();
   notify(describeTemplateLoad(template.name, missing), missing.length > 0 ? 'warning' : 'success');

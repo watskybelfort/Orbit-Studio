@@ -20,7 +20,7 @@ import { beatsInBar } from '@orbit/core';
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { tr, trCount, type Id, type Pattern } from '@orbit/core';
+import { patternInUse, tr, trCount, type Id, type Pattern } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { windowName } from '../../shell/window-catalog';
 import {
@@ -58,10 +58,7 @@ export function LiveView() {
     setQueuedId(id);
   };
 
-  // Patrón activo (fallback al primero, igual que el Channel Rack).
-  const firstPatternId = project.patternOrder[0];
-  const patternId =
-    activePatternId && project.patterns[activePatternId] ? activePatternId : firstPatternId;
+  const patternId = patternInUse(project, activePatternId);
   const playingPattern = playing && playMode === 'pattern';
 
   // Detección del swap: en modo patrón la posición SALTA hacia atrás justo al

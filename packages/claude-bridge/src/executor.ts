@@ -44,6 +44,7 @@ import {
   normalizeKeymap,
   noteToMidi,
   NOVA_PRESETS,
+  patternInUse,
   PRISMA_PRESETS,
   prismaPresetParams,
   spreadKeymapRanges,
@@ -1551,7 +1552,7 @@ export class ToolExecutor {
       const ref = optString(a, 'patternId');
       const pattern = ref !== undefined
         ? this.findPattern(ref)
-        : this.project.patterns[this.project.patternOrder[0] ?? ''];
+        : this.project.patterns[patternInUse(this.project) ?? ''];
       if (!pattern) throw new ToolError('No hay patrones en el proyecto');
       return { play: { mode: 'pattern', patternId: pattern.id }, what: `patrón "${pattern.name}"` };
     }

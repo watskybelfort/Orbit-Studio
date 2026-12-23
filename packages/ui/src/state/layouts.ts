@@ -20,7 +20,7 @@
  *    las claves: es la UI la que decide cuáles usa.
  */
 
-import { tr, type LayoutWindow, type Project } from '@orbit/core';
+import { patternInUse, tr, type LayoutWindow, type Project } from '@orbit/core';
 import { store } from './app';
 import { PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
 import { windowName } from '../shell/window-catalog';
@@ -564,9 +564,7 @@ const MELODIC_KINDS: ReadonlySet<string> = new Set(['sub808', 'synth', 'supersaw
  * cuenta como melodía: un 808 cargado como sample se toca así.
  */
 export function composeContentOf(project: Project, activePatternId: string | null): ComposeContent {
-  const patternId = activePatternId !== null && project.patterns[activePatternId]
-    ? activePatternId
-    : project.patternOrder.find((id) => project.patterns[id] !== undefined);
+  const patternId = patternInUse(project, activePatternId);
   const pattern = patternId !== undefined ? project.patterns[patternId] : undefined;
   const steps = pattern ? Math.max(1, Math.round(pattern.length * 4)) : 16;
   let melodic = Object.values(project.channels).some((c) => MELODIC_KINDS.has(c.kind));

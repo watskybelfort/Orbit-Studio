@@ -4,7 +4,7 @@
  * ráfagas de comandos en una sola compilación.
  */
 
-import { ProjectStore, type Command } from '@orbit/core';
+import { ProjectStore, patternInUse, type Command } from '@orbit/core';
 import { AudioEngine } from '@orbit/engine';
 import { setKernelNotes } from './active-notes';
 import { setInputPeak } from './input-monitor';
@@ -215,17 +215,13 @@ engine.onMeters = (frame) => {
 };
 
 /**
- * Patrón que debe sonar en modo PAT. Comprueba EXISTENCIA, no solo que haya un
- * id: si el patrón activo se borró (o llegó borrado desde la sala), mandarle al
- * kernel un id fantasma deja el modo PAT completamente mudo sin decir por qué.
- * Con cero patrones devuelve cadena vacía: no hay nada que tocar y el kernel lo
+ * Patrón que debe sonar en modo PAT: el que está en uso. Mandarle al kernel el
+ * id de uno borrado deja el modo PAT completamente mudo sin decir por qué. Con
+ * cero patrones devuelve cadena vacía: no hay nada que tocar y el kernel lo
  * resuelve como silencio, que es la verdad, en vez de reventar con un `!`.
  */
 function patternToPlay(): string {
-  const { activePatternId } = useUiStore.getState();
-  const { patterns, patternOrder } = store.project;
-  if (activePatternId !== null && patterns[activePatternId]) return activePatternId;
-  return patternOrder.find((id) => patterns[id] !== undefined) ?? '';
+  return patternInUse(store.project, useUiStore.getState().activePatternId) ?? '';
 }
 
 // La UI arranca en modo PAT (state/ui.ts) — el motor tiene que arrancar igual.

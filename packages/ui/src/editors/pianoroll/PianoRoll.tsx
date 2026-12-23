@@ -10,6 +10,7 @@ import { beatsInBar, tr, scaleLabel } from '@orbit/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SCALES,
+  channelInUse,
   chop,
   chordify,
   humanize,
@@ -17,6 +18,7 @@ import {
   KEY_ROOT_NAMES,
   midiNoteName,
   newId,
+  patternInUse,
   strum,
   type ArpeggiateOptions,
   type Command,
@@ -151,16 +153,11 @@ interface DragState {
 
 export function PianoRoll() {
   const project = useProject();
-  // El patrón activo es estado de UI y puede haber sido BORRADO: hay que
-  // comprobar que sigue existiendo, no solo que no es null, o el editor se
-  // queda en blanco (y los dispatch tirarían por el `must` de core).
-  const uiPatternId = useUiStore((s) => s.activePatternId);
-  const activePatternId =
-    (uiPatternId !== null && project.patterns[uiPatternId] ? uiPatternId : null) ??
-    project.patternOrder[0] ??
-    null;
-  const channelId =
-    useUiStore((s) => s.pianoRollChannelId) ?? project.channelOrder[0] ?? null;
+  // Lo elegido es estado de UI y puede haber sido BORRADO (o ser de otro
+  // proyecto): sin pasar por aquí el editor se quedaría en blanco y los
+  // dispatch tirarían por el `must` de core.
+  const activePatternId = patternInUse(project, useUiStore((s) => s.activePatternId)) ?? null;
+  const channelId = channelInUse(project, useUiStore((s) => s.pianoRollChannelId)) ?? null;
   const playing = useUiStore((s) => s.playing);
   const playMode = useUiStore((s) => s.playMode);
 
