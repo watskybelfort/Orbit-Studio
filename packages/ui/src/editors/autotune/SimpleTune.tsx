@@ -11,7 +11,8 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { matchAutotunePreset, midiNoteName, tr, type Command, type EffectSlot } from '@orbit/core';
-import { PopupButton } from '../../kit';
+import { useUiStyle } from '../../kit/use-ui-style';
+import { PopupButton, Slider } from '../../kit';
 import { rememberVoiceRange } from '../../monitor/auto-tune-prefs';
 import { store } from '../../state/app';
 import { readBeatKey } from '../../state/flow-tune';
@@ -58,6 +59,7 @@ export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddr
   const project = useProject();
   const strengthId = useId();
   const keyId = useId();
+  const classic = useUiStyle() === 'classic';
   const [reading, setReading] = useState(false);
 
   // Se vigila ESTE Autotune mientras la vista está a la vista.
@@ -141,26 +143,29 @@ export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddr
           <label className="ats-label" htmlFor={strengthId}>
             {tr('Fuerza', 'Strength')}
           </label>
-          <output className="ats-value" htmlFor={strengthId}>
-            {strength.exact ? strength.value : `≈ ${strength.value}`}
-          </output>
+          {classic && (
+            <output className="ats-value" htmlFor={strengthId}>
+              {strength.exact ? strength.value : `≈ ${strength.value}`}
+            </output>
+          )}
         </div>
-        <input
+        <Slider
           id={strengthId}
-          className="ats-range"
-          type="range"
+          label={tr('Fuerza', 'Strength')}
           min={0}
           max={100}
           step={1}
           value={strength.value}
-          aria-valuetext={`${strength.value}. ${strengthText(strength.value)}`}
-          onChange={(e) => setStrength(Number(e.target.value))}
+          format={(v) => (strength.exact || v !== strength.value ? String(v) : `≈ ${v}`)}
+          describedBy={`${strengthId}-que`}
+          onChange={setStrength}
+          classic={{ input: 'ats-range' }}
         />
         <div className="ats-ends" aria-hidden="true">
           <span>{tr('Natural', 'Natural')}</span>
           <span>Robot</span>
         </div>
-        <p className="ats-help">
+        <p id={`${strengthId}-que`} className="ats-help">
           {strength.exact
             ? strengthText(strength.value)
             : tr(

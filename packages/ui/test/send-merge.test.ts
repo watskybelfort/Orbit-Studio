@@ -103,14 +103,12 @@ describe('el código fuente del patch de SendMenu.tsx deriva mergeKey del patch'
     expect(body).toContain(CLAVE_ESPERADA);
   });
 
-  it('el Pan del send es un <input type="range"> que llama a ese patch', () => {
+  it('el Pan del send es un <Slider> que llama a ese patch', () => {
     const file = readSource('editors/mixer/SendMenu.tsx');
-    const panAt = file.indexOf('Pan\n        <input');
-    expect(panAt).toBeGreaterThanOrEqual(0);
-    const tagEnd = file.indexOf('/>', panAt);
-    const tag = file.slice(panAt, tagEnd);
-    expect(tag).toContain('type="range"');
-    expect(tag).toContain("patch({ pan: Number(e.target.value) }, 'pan')");
+    const at = file.indexOf('label="Pan"');
+    const tag = file.slice(file.lastIndexOf('<', at), file.indexOf('onChange', at) + 60);
+    expect(tag).toMatch(/^<Slider\b/);
+    expect(tag).toContain("patch({ pan }, 'pan')");
   });
 });
 
@@ -210,7 +208,7 @@ describe('patchSend con mergeKey funde el arrastre del pan (ProjectStore real)',
 // nuevo a pasar por uno existente ni a acordarse de la mergeKey.
 //
 // Lo que SÍ es textual, barato, y no se puede esquivar sin que algo se rompa:
-// hoy hay exactamente TRECE `<input type="range">` en todo `packages/ui/src`.
+// hoy hay exactamente TRECE `<Slider>` en todo `packages/ui/src`.
 // Un inventario cerrado los nombra a los trece con su veredicto — toca el
 // ProjectStore o no, y si lo toca, por qué su mergeKey está garantizada — y
 // si aparece otro, este test se rompe por la CUENTA antes de que nadie
@@ -218,7 +216,7 @@ describe('patchSend con mergeKey funde el arrastre del pan (ProjectStore real)',
 // obliga a que alguien lo decida AQUÍ, a mano, la primera vez que aparece —
 // que es más barato y más de fiar que un analizador que un día deja de
 // seguir un patrón nuevo y falla en silencio.
-describe('inventario cerrado de <input type="range"> en packages/ui/src', () => {
+describe('inventario cerrado de deslizadores en packages/ui/src', () => {
   const HERE = dirname(fileURLToPath(import.meta.url));
   const UI_SRC = resolve(HERE, '../src');
 
@@ -233,17 +231,11 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
   }
 
   /**
-   * `file#range-N` de cada `type="range"` REAL — una línea que es exactamente
-   * ese atributo JSX, como los escribe este repo (uno por línea). Filtra a
-   * propósito un comentario que solo MENCIONE `type="range"` (como el
-   * docblock de `patch` en SendMenu.tsx, unas líneas arriba en este mismo
-   * archivo): esa línea no abre con el atributo pelado, así que no cuenta.
-   * El ordinal es local al archivo, NO un número de línea: mover un bloque
-   * de JSX o documentarlo no añade un slider ni cambia su veredicto. Añadir
-   * o quitar un control sigue cambiando el inventario; los tests siguientes
-   * verifican además el handler y la política de merge de cada control.
+   * `file#N` de cada `<Slider>`, fuera del propio juego de piezas. El ordinal es local
+   * al archivo, NO un número de línea: mover un bloque de JSX no añade un deslizador
+   * ni cambia su veredicto.
    */
-  function findRangeInputs(): string[] {
+  function findSliders(): string[] {
     const sites: string[] = [];
     for (const file of walkTsx(UI_SRC)) {
       const rel = file.slice(UI_SRC.length + 1).replace(/\\/g, '/');
@@ -251,7 +243,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
       readText(file)
         .split('\n')
         .forEach((line) => {
-          if (/^\s*type="range"\s*$/.test(line)) sites.push(`${rel}#range-${++ordinal}`);
+          if (!rel.startsWith('kit/') && /<Slider$/.test(line)) sites.push(`${rel}#${++ordinal}`);
         });
     }
     return sites.sort();
@@ -274,27 +266,32 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
   }
 
   it('son exactamente estos trece, ni uno más ni uno menos — uno nuevo rompe este test', () => {
-    expect(findRangeInputs()).toEqual([
-      'collab/CollabPanel.tsx#range-1',
-      'composer/ComposerPanel.tsx#range-1',
-      'composer/ComposerPanel.tsx#range-2',
-      'composer/ComposerPanel.tsx#range-3',
-      'editors/autotune/SimpleTune.tsx#range-1',
-      'editors/mixer/SendMenu.tsx#range-1',
-      'monitor/MonitorPanel.tsx#range-1',
-      'settings/InputSection.tsx#range-1',
-      'settings/MidiSection.tsx#range-1',
-      'settings/MidiSection.tsx#range-2',
-      'settings/SettingsPanel.tsx#range-1',
-      'settings/SettingsPanel.tsx#range-2',
-      'settings/SettingsPanel.tsx#range-3',
+    expect(findSliders()).toEqual([
+      'collab/CollabPanel.tsx#1',
+      'composer/ComposerPanel.tsx#1',
+      'composer/ComposerPanel.tsx#2',
+      'composer/ComposerPanel.tsx#3',
+      'editors/autotune/SimpleTune.tsx#1',
+      'editors/mixer/SendMenu.tsx#1',
+      'monitor/MonitorPanel.tsx#1',
+      'settings/InputSection.tsx#1',
+      'settings/MidiSection.tsx#1',
+      'settings/MidiSection.tsx#2',
+      'settings/ScaleSlider.tsx#1',
+      'settings/SettingsPanel.tsx#1',
+      'settings/SettingsPanel.tsx#2',
     ]);
+  });
+
+  it('un `<input type="range">` a mano se saltaría este inventario: solo lo pinta la pieza', () => {
+    const byHand = walkTsx(UI_SRC).filter((file) => /^\s*type="range"\s*$/m.test(readText(file)));
+    expect(byHand.map((file) => file.slice(UI_SRC.length + 1).replace(/\\/g, '/'))).toEqual(['kit/Slider.tsx']);
   });
 
   it('ComposerPanel (influencia, densidad, sonidos nuevos) no toca el ProjectStore: es el formulario del compositor', () => {
     const panel = readSource('composer/ComposerPanel.tsx');
     for (const key of ['influence', 'complexity', 'soundVariation']) {
-      expect(panel).toContain(`onChange={(e) => updateForm({ ${key}: Number(e.target.value) })}`);
+      expect(panel).toContain(`onChange={(${key}) => updateForm({ ${key} })}`);
     }
     // updateForm guarda en el store del compositor y en settings.json: el beat
     // solo llega al proyecto al pulsar Componer, en un batch.
@@ -305,7 +302,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
 
   it('CollabPanel (volumen de escucha) no toca el ProjectStore: setStreamVolume es de la sesión, no del proyecto', () => {
     expect(readSource('collab/CollabPanel.tsx')).toContain(
-      'onChange={(e) => setStreamVolume(Number(e.target.value))}',
+      'onChange={setStreamVolume}',
     );
     const masterStream = readSource('collab/master-stream.ts');
     const body = functionBodyAfter(masterStream, 'export function setStreamVolume(volume: number): void {');
@@ -315,13 +312,13 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
   it('SettingsPanel (acrílico, escala, radio) no tocan el ProjectStore: son ajustes de la app', () => {
     const panel = readSource('settings/SettingsPanel.tsx');
     expect(panel).toContain(
-      'onChange={(e) => commit(theme, { ...overrides, glassAlpha: Number(e.target.value) })}',
+      'onChange={(v) => commit(theme, { ...overrides, glassAlpha: Math.round((1 - v) * 100) / 100 })}',
     );
     expect(panel).toContain(
-      'onChange={(e) => commitLook({ ...choice, scale: Number(e.target.value) })}',
+      'onChange={(scale) => commitLook({ ...choice, scale })}',
     );
     expect(panel).toContain(
-      'onChange={(e) => commitLook({ ...choice, radius: Number(e.target.value) })}',
+      'onChange={(radius) => commitLook({ ...choice, radius })}',
     );
     // Ningún control de este panel dispara nada del bus de comandos: el
     // archivo entero, no solo estos tres, se queda sin `store.dispatch`.
@@ -335,13 +332,13 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
   // store en `autotune-simple.test.ts`).
   it('SimpleTune (fuerza): cada pulsación va con strengthMergeKey', () => {
     const src = readSource('editors/autotune/SimpleTune.tsx');
-    expect(src).toContain('onChange={(e) => setStrength(Number(e.target.value))}');
+    expect(src).toContain('onChange={setStrength}');
     expect(src).toContain('run(strengthCommand(addr, value), STRENGTH_LABEL, strengthMergeKey(addr))');
   });
 
   it('MonitorPanel (ganancia de entrada): setInputGain nunca despacha a pelo, sin mergeKey', () => {
     const panel = readSource('monitor/MonitorPanel.tsx');
-    expect(panel).toContain('onChange={(e) => setInputGain(Number(e.target.value))}');
+    expect(panel).toContain('onChange={setInputGain}');
     const monitor = readSource('state/input-monitor.ts');
     const body = functionBodyAfter(monitor, 'export function setInputGain(gain: number): void {');
     expect(body).not.toContain('store.dispatch');
@@ -349,7 +346,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
 
   it('MidiSection (octava) no toca el ProjectStore: setMidiOctave es un ajuste de sesión', () => {
     expect(readSource('settings/MidiSection.tsx')).toContain(
-      'onChange={(e) => setMidiOctave(Number(e.target.value))}',
+      'onChange={setMidiOctave}',
     );
     const liveInput = readSource('state/live-input.ts');
     // OJO: live-input.ts SÍ tiene store.dispatch en otras funciones (notas en
@@ -361,7 +358,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
 
   it('InputSection (ganancia de escucha): el mismo setInputGain, sin despachar a pelo', () => {
     expect(readSource('settings/InputSection.tsx')).toContain(
-      'onChange={(e) => setInputGain(Number(e.target.value))}',
+      'onChange={setInputGain}',
     );
     const monitor = readSource('state/input-monitor.ts');
     const body = functionBodyAfter(monitor, 'export function setInputGain(gain: number): void {');
@@ -370,13 +367,13 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
 
   it('MidiSection (ganancia de InputRoute) SÍ toca el ProjectStore, por patchInputRoute — mergeKey ya probada en input-route-merge.test.ts', () => {
     expect(readSource('settings/MidiSection.tsx')).toContain(
-      'declared && patchInputRoute(declared.id, { gain: Number(e.target.value) })',
+      'declared && patchInputRoute(declared.id, { gain })',
     );
   });
 
   it('Mixer (pan del send) SÍ toca el ProjectStore, por el patch local con mergeKey — probado arriba en este archivo', () => {
     expect(readSource('editors/mixer/SendMenu.tsx')).toContain(
-      "onChange={(e) => patch({ pan: Number(e.target.value) }, 'pan')}",
+      "onChange={(pan) => patch({ pan }, 'pan')}",
     );
   });
 });

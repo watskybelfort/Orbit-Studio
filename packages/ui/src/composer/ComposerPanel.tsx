@@ -20,7 +20,7 @@ import {
   guessGenre,
   songContext,
 } from '@orbit/sound-library';
-import { PopupButton } from '../kit';
+import { PopupButton, Slider } from '../kit';
 import {
   clearReference,
   composeIntoProject,
@@ -213,17 +213,18 @@ export function ComposerPanel() {
           {(profile || reference) && (
             <div className="cmp-row">
               <label className="cmp-label" htmlFor="cmp-influence">{tr('Influencia', 'Influence')}</label>
-              <input
+              <Slider
                 id="cmp-influence"
-                className="cmp-range"
-                type="range"
+                label={tr('Influencia', 'Influence')}
                 min={0}
                 max={1}
                 step={0.05}
+                factory={0.5}
                 value={form.influence}
-                onChange={(e) => updateForm({ influence: Number(e.target.value) })}
+                format={(v) => formatPercent(v)}
+                onChange={(influence) => updateForm({ influence })}
+                classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.influence)}</span> }}
               />
-              <span className="cmp-value">{formatPercent(form.influence)}</span>
             </div>
           )}
           <div className="cmp-row cmp-actions-left">
@@ -336,32 +337,34 @@ export function ComposerPanel() {
 
             <label className="cmp-label" htmlFor="cmp-complexity">{tr('Densidad', 'Density')}</label>
             <div className="cmp-pair">
-              <input
+              <Slider
                 id="cmp-complexity"
-                className="cmp-range"
-                type="range"
+                label={tr('Densidad', 'Density')}
                 min={0}
                 max={1}
                 step={0.05}
+                factory={0.5}
                 value={form.complexity}
-                onChange={(e) => updateForm({ complexity: Number(e.target.value) })}
+                format={(v) => formatPercent(v)}
+                onChange={(complexity) => updateForm({ complexity })}
+                classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.complexity)}</span> }}
               />
-              <span className="cmp-value">{formatPercent(form.complexity)}</span>
             </div>
 
             <label className="cmp-label" htmlFor="cmp-variation">{tr('Sonidos nuevos', 'New sounds')}</label>
             <div className="cmp-pair">
-              <input
+              <Slider
                 id="cmp-variation"
-                className="cmp-range"
-                type="range"
+                label={tr('Sonidos nuevos', 'New sounds')}
                 min={0}
                 max={1}
                 step={0.05}
+                factory={0.35}
                 value={form.soundVariation}
-                onChange={(e) => updateForm({ soundVariation: Number(e.target.value) })}
+                format={(v) => formatPercent(v)}
+                onChange={(soundVariation) => updateForm({ soundVariation })}
+                classic={{ input: 'cmp-range', after: <span className="cmp-value">{formatPercent(form.soundVariation)}</span> }}
               />
-              <span className="cmp-value">{formatPercent(form.soundVariation)}</span>
             </div>
           </div>
         </section>

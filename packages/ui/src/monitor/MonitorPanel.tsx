@@ -18,7 +18,7 @@
 
 import { useEffect, useState } from 'react';
 import { formatDb, formatGain, tr } from '@orbit/core';
-import { PopupButton } from '../kit';
+import { PopupButton, Slider } from '../kit';
 import { AutotunePanel } from '../editors/autotune';
 import { SimpleTune } from '../editors/autotune/SimpleTune';
 import { engine } from '../state/app';
@@ -252,17 +252,17 @@ function MonitorPanel() {
             </div>
             <div className="mon-row">
               <span className="mon-label">{tr('Ganancia', 'Gain')}</span>
-              <input
-                className="mon-grow"
-                type="range"
+              <Slider
+                label={tr('Ganancia de entrada', 'Input gain')}
                 min={0}
                 max={4}
                 step={0.05}
+                factory={1}
                 value={gain}
-                aria-label={tr('Ganancia de entrada', 'Input gain')}
-                onChange={(e) => setInputGain(Number(e.target.value))}
+                format={(v) => (v === 0 ? tr('Cerrada', 'Closed') : formatGain(v))}
+                onChange={setInputGain}
+                classic={{ input: 'mon-grow', after: <span className="mon-value">{gain === 0 ? tr('Cerrada', 'Closed') : formatGain(gain)}</span> }}
               />
-              <span className="mon-value">{gain === 0 ? tr('Cerrada', 'Closed') : formatGain(gain)}</span>
             </div>
           </section>
 

@@ -33,7 +33,6 @@ const CLEAN_FILES = [
   'settings/RecordingSection.tsx',
   'settings/SettingsPanel.tsx',
   'editors/channel/ChannelEditor.tsx',
-  'editors/channel/ParamControl.tsx',
   'editors/channel/SoundTab.tsx',
   'editors/channel/FxTab.tsx',
   'editors/fx-chain/FxChain.tsx',

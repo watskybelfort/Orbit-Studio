@@ -7,10 +7,11 @@
  * Intro. El clic derecho, para copiar, pegar y volver.
  */
 
-import { useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { fromPosition, toPosition } from '../widgets/knob-scale';
 import type { SliderSteps } from '../widgets/slider-keys';
 import { useValueControl } from '../widgets/use-value-control';
+import { useClassicLook } from './classic';
 import { sliderFill, sliderPress, sliderTravel } from './slider-track';
 import './kit.css';
 
@@ -31,12 +32,43 @@ export interface SliderProps {
   onCommit?: () => void;
   disabled?: boolean;
   describedBy?: string;
+  /** El de su `<label htmlFor>`. */
+  id?: string;
+  /** Lo de antes, para «Clásico»: la clase del `<input type="range">` y lo que llevaba detrás. */
+  classic?: { input?: string; after?: ReactNode };
 }
 
 /** Con la rueda y las flechas, un 2 % del recorrido, o un paso si va a saltos más grandes. */
 const STEPS: SliderSteps = { step: 0.02, alt: 0.005, page: 0.1 };
 
-export function Slider({
+export function Slider(props: SliderProps) {
+  const old = useClassicLook(props.classic);
+  if (!old) return <Track {...props} />;
+  return (
+    <>
+      <input
+        id={props.id}
+        className={old.input}
+        type="range"
+        aria-label={props.label}
+        aria-describedby={props.describedBy}
+        aria-valuetext={props.format(props.value)}
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        disabled={props.disabled}
+        value={props.value}
+        onChange={(e) => {
+          props.onChange(Number(e.target.value));
+          props.onCommit?.();
+        }}
+      />
+      {old.after}
+    </>
+  );
+}
+
+function Track({
   label,
   value,
   min,
@@ -49,6 +81,7 @@ export function Slider({
   onCommit,
   disabled = false,
   describedBy,
+  id,
 }: SliderProps) {
   const readout = useRef<HTMLSpanElement>(null);
   /** Lo que recorre el pomo, medido al pulsar: hacerlo en cada movimiento recolocaría la página. */
@@ -86,6 +119,7 @@ export function Slider({
   return (
     <span className="o-slider">
       <span
+        id={id}
         className="o-sl"
         role="slider"
         aria-label={label}

@@ -9,7 +9,7 @@
 
 import { useEffect } from 'react';
 import { formatDb, formatGain, tr, trCount } from '@orbit/core';
-import { PopupButton } from '../kit';
+import { PopupButton, Slider } from '../kit';
 import { setAutoTuneEnabled, useAutoTunePrefs } from '../monitor/auto-tune-prefs';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import {
@@ -170,17 +170,19 @@ export function InputSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Ganancia', 'Gain')}</span>
-        <input
-          type="range"
+        <Slider
+          label={tr('Ganancia de entrada', 'Input gain')}
           min={0}
           max={4}
           step={0.05}
+          factory={1}
           value={gain}
-          onChange={(e) => setInputGain(Number(e.target.value))}
+          format={(v) => (v === 0 ? tr('Cerrada', 'Closed') : formatGain(v))}
+          onChange={setInputGain}
+          classic={{
+            after: <span className="set-value">{gain === 0 ? tr('Cerrada', 'Closed') : formatGain(gain)}</span>,
+          }}
         />
-        <span className="set-value">
-          {gain === 0 ? tr('Cerrada', 'Closed') : formatGain(gain)}
-        </span>
         <button className="set-reset" disabled={gain === 1} title={tr('Ganancia unidad', 'Unity gain')} onClick={() => setInputGain(1)}>
           0 dB
         </button>

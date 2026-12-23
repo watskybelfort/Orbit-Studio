@@ -1,55 +1,27 @@
 /**
  * El deslizador de Ajustes se pintaba con la canaleta casi negra en tema claro.
  *
- * En Windows con el sistema en modo oscuro, Chromium dibuja el `range` con su
- * paleta oscura aunque `color-scheme: light` esté puesto, y `accent-color` solo
- * alcanza al pomo: la canaleta quedaba negra sobre una fila blanca. La capa
- * suave lo dibuja con los mismos tokens que el fader del mixer.
- *
- * Se lee el CSS porque la decisión es de pintura, no de lógica: montar el
- * deslizador para medir píxeles pediría jsdom, que este repo no usa. Lo que hay
- * que evitar es volver, sin darse cuenta, al control nativo que ignora el tema.
+ * En Windows con el sistema en modo oscuro, Chromium dibuja el `range` con su paleta
+ * oscura aunque `color-scheme: light` esté puesto. Ahora el suave usa la pieza `Slider`,
+ * que se pinta entera con tokens, y el control nativo solo queda en «Clásico».
  */
 import { describe, expect, it } from 'vitest';
+import { THEMES, styleOf, type Path } from './painted';
 import { readSuave } from './read-source';
 
-const native = readSuave();
+const track: Path = ['.set-row', 'span.o-slider', 'span.o-sl'];
 
-describe('Sliders del acabado suave: los pinta el tema, no el control nativo', () => {
-  it('apaga la apariencia nativa del range', () => {
-    expect(native).toMatch(
-      /html\[data-style='soft'\] input\[type='range'\] \{[^}]*appearance:\s*none/,
-    );
+describe('Los deslizadores los pinta el tema, no el control nativo', () => {
+  it.each(THEMES)('%s: la canaleta, lo lleno y el pomo salen del tema', (theme) => {
+    const part = (path: Path) => styleOf(theme, path, 'background') ?? '';
+    const channel = part([...track, 'span.o-sl::before']);
+    const fill = part([...track, 'span.o-sl__fill']);
+    const thumb = part([...track, 'span.o-sl::after']);
+    for (const color of [channel, fill, thumb]) expect(color).not.toBe('');
+    expect(new Set([channel, fill, thumb]).size).toBe(3);
   });
 
-  it('la canaleta y el pomo salen de tokens del tema', () => {
-    expect(native).toMatch(
-      /::-webkit-slider-runnable-track \{[^}]*background:\s*var\(--fill-pressed\)/,
-    );
-    expect(native).toMatch(
-      /::-webkit-slider-thumb \{[^}]*background:\s*var\(--slider-thumb\)/,
-    );
-    expect(native).toMatch(/var\(--slider-thumb-border\)/);
-  });
-
-  it('el foco se ve en el pomo, no como un rectángulo alrededor del input', () => {
-    expect(native).toMatch(
-      /html\[data-style='soft'\] input\[type='range'\]:focus-visible \{[^}]*outline:\s*none/,
-    );
-    expect(native).toMatch(
-      /:focus-visible::-webkit-slider-thumb \{[^}]*var\(--accent\)/,
-    );
-  });
-
-  it('ninguna regla de range queda fuera de la capa suave', () => {
-    // Clásico conserva el control nativo de la v3.14: si aparece una regla de
-    // range sin el prefijo, el acabado clásico cambia sin querer.
-    const selectors = native
-      .split('\n')
-      .filter((line) => line.includes("input[type='range']") && line.includes('{'));
-    expect(selectors.length).toBeGreaterThan(0);
-    for (const line of selectors) {
-      expect(line.trimStart().startsWith("html[data-style='soft']")).toBe(true);
-    }
+  it('el acabado suave no vuelve a vestir el nativo', () => {
+    expect(readSuave()).not.toContain("type='range'");
   });
 });

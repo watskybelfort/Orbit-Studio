@@ -295,6 +295,11 @@ legend.ats-label {
   border-radius: var(--radius-pill);
 }
 
+/* La caja va en columna: aquí su ancho base sería su alto. */
+.ats-block > .o-slider {
+  flex: none;
+}
+
 .ats-ends {
   display: flex;
   justify-content: space-between;

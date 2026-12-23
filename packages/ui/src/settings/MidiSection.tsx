@@ -23,7 +23,7 @@ import {
   formatPercent,
   formatUnit,
 } from '@orbit/core';
-import { PopupButton } from '../kit';
+import { PopupButton, Slider } from '../kit';
 import {
   MIDI_QUANTIZE,
   setMidiBendRange,
@@ -206,19 +206,20 @@ export function MidiSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Octava', 'Octave')}</span>
-        <input
-          type="range"
+        <Slider
+          label={tr('Octava', 'Octave')}
           min={-4}
           max={4}
           step={1}
+          factory={0}
+          origin={0}
           value={octave}
-          onChange={(e) => setMidiOctave(Number(e.target.value))}
+          format={(v) => (v === 0 ? tr('Sin transponer', 'Not transposed') : `${v > 0 ? '+' : '−'}${trCount(Math.abs(v), 'octava', 'octavas', 'octave', 'octaves')}`)}
+          onChange={setMidiOctave}
+          classic={{
+            after: <span className="set-value">{octave === 0 ? tr('Sin transponer', 'Not transposed') : tr(`${octave > 0 ? '+' : ''}${octave} octava(s)`, `${octave > 0 ? '+' : ''}${octave} octave(s)`)}</span>,
+          }}
         />
-        <span className="set-value">
-          {octave === 0
-            ? tr('Sin transponer', 'Not transposed')
-            : tr(`${octave > 0 ? '+' : ''}${octave} octava(s)`, `${octave > 0 ? '+' : ''}${octave} octave(s)`)}
-        </span>
         <button
           className="set-reset"
           disabled={octave === 0}
@@ -374,20 +375,18 @@ export function MidiSection() {
                 />
               </label>
               <label className="input-route-gain" title={tr('Ganancia de esta entrada, antes de llegar a la pista', 'Gain of this input, before it reaches the track')}>
-                <input
-                  type="range"
+                <Slider
+                  label={tr('Ganancia de esta entrada', 'Gain of this input')}
                   min={0}
                   max={4}
                   step={0.05}
+                  factory={1}
                   value={route.gain}
                   disabled={!declared}
-                  onChange={(e) =>
-                    declared && patchInputRoute(declared.id, { gain: Number(e.target.value) })
-                  }
+                  format={(v) => (v === 0 ? tr('Cerrada', 'Closed') : formatGain(v))}
+                  onChange={(gain) => declared && patchInputRoute(declared.id, { gain })}
+                  classic={{ after: <span className="input-route-gain-value">{formatGain(route.gain)}</span> }}
                 />
-                <span className="input-route-gain-value">
-                  {formatGain(route.gain)}
-                </span>
               </label>
               <label className="input-route-flag" title={tr('Graba cuando se pulse Rec', 'Records when Rec is pressed')}>
                 <input

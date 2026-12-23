@@ -7,8 +7,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { formatPercent, tr } from '@orbit/core';
-import { PopupButton } from '../kit';
+import { formatPercent, tr, formatUnit } from '@orbit/core';
+import { ScaleSlider } from './ScaleSlider';
+import { PopupButton, Slider } from '../kit';
 import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
 import { InputSection } from './InputSection';
@@ -133,6 +134,9 @@ function applyRowFilter(body: HTMLElement, query: string): void {
     nodesOf[s]!.forEach((node, i) => node.classList.toggle(SEARCH_MISS, !result[s]!.items[i]));
   });
 }
+
+/** Cuánto tapa el acrílico; se enseña al revés, como transparencia. */
+const GLASS_ALPHA = { min: 0.2, max: 0.92, factory: 0.55 };
 
 export function SettingsPanel() {
   const [section, setSection] = useState<SettingsSectionId>('appearance');
@@ -426,19 +430,20 @@ export function SettingsPanel() {
 
       <div className={`set-row${theme !== 'acrylic' ? ' disabled' : ''}`}>
         <span className="set-label">{tr('Transparencia', 'Transparency')}</span>
-        <input
-          type="range"
-          aria-label={tr('Transparencia del acrílico', 'Acrylic transparency')}
-          min={0.2}
-          max={0.92}
+        <Slider
+          label={tr('Transparencia del acrílico', 'Acrylic transparency')}
+          min={1 - GLASS_ALPHA.max}
+          max={1 - GLASS_ALPHA.min}
           step={0.01}
+          factory={1 - GLASS_ALPHA.factory}
           disabled={theme !== 'acrylic'}
-          value={overrides.glassAlpha ?? 0.55}
-          onChange={(e) => commit(theme, { ...overrides, glassAlpha: Number(e.target.value) })}
+          value={1 - (overrides.glassAlpha ?? GLASS_ALPHA.factory)}
+          format={(v) => formatPercent(v)}
+          onChange={(v) => commit(theme, { ...overrides, glassAlpha: Math.round((1 - v) * 100) / 100 })}
+          classic={{
+            after: <span className="set-value">{formatPercent(1 - (overrides.glassAlpha ?? 0.55))} {tr('vidrio', 'glass')}</span>,
+          }}
         />
-        <span className="set-value">
-          {formatPercent(1 - (overrides.glassAlpha ?? 0.55))} {tr('vidrio', 'glass')}
-        </span>
       </div>
 
       <div className={`set-row${theme !== 'acrylic' ? ' disabled' : ''}`}>
@@ -661,16 +666,7 @@ export function SettingsPanel() {
 
       <div className="set-row">
         <span className="set-label">{tr('Tamaño de interfaz', 'Interface size')}</span>
-        <input
-          type="range"
-          aria-label={tr('Tamaño de interfaz', 'Interface size')}
-          min={UI_SCALE_MIN}
-          max={UI_SCALE_MAX}
-          step={0.05}
-          value={appearance.scale}
-          onChange={(e) => commitLook({ ...choice, scale: Number(e.target.value) })}
-        />
-        <span className="set-value">{formatPercent(appearance.scale)}</span>
+        <ScaleSlider scale={appearance.scale} onChange={(scale) => commitLook({ ...choice, scale })} />
         <button
           className="set-reset"
           disabled={appearance.scale === UI_SCALE_DEFAULT}
@@ -698,16 +694,16 @@ export function SettingsPanel() {
 
       <div className="set-row">
         <span className="set-label">{tr('Radio de esquinas', 'Corner radius')}</span>
-        <input
-          type="range"
-          aria-label={tr('Radio de esquinas', 'Corner radius')}
+        <Slider
+          label={tr('Radio de esquinas', 'Corner radius')}
           min={UI_RADIUS_MIN}
           max={UI_RADIUS_MAX}
           step={1}
           value={appearance.radius}
-          onChange={(e) => commitLook({ ...choice, radius: Number(e.target.value) })}
+          format={(v) => formatUnit(v, 'px')}
+          onChange={(radius) => commitLook({ ...choice, radius })}
+          classic={{ after: <span className="set-value">{appearance.radius} px</span> }}
         />
-        <span className="set-value">{appearance.radius} px</span>
         <span className="radius-preview" style={{ borderRadius: `${appearance.radius}px` }} />
       </div>
 

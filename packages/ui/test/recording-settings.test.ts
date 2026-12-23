@@ -39,7 +39,7 @@ describe('Ajustes → Grabación', () => {
     const src = readSource('settings/RecordingSection.tsx');
     expect(src).toContain('onClick={() => setTrimSilence(!trimSilence)}');
     expect(src).toContain('onClick={() => setClickInCountIn(!clickInCountIn)}');
-    expect(src).toContain('setRecordMode(');
+    expect(src).toContain('onChange={setRecordMode}');
     expect(src).not.toContain('useRecorderStore.setState');
     const panel = readSource('settings/SettingsPanel.tsx');
     expect(panel).toContain("visibleSection === 'recording'");

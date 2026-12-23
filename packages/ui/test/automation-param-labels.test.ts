@@ -28,16 +28,12 @@ describe('Automatización: etiquetas legibles sin tocar la clave que viaja al mo
     expect(file).toMatch(/TRANSPORT_PARAM_LABELS[\s\S]*tempo:\s*'Tempo'/);
   });
 
-  it('el <option> pinta la etiqueta y conserva la clave cruda como value', () => {
-    expect(file).toMatch(
-      /\{MIXER_PARAMS\.map\(\(p\) => \(\s*<option key=\{p\} value=\{p\}>\{MIXER_PARAM_LABELS\[p\]\}<\/option>/,
-    );
-    expect(file).toMatch(
-      /\{TRANSPORT_PARAMS\.map\(\(p\) => \(\s*<option key=\{p\} value=\{p\}>\{TRANSPORT_PARAM_LABELS\[p\]\}<\/option>/,
-    );
+  it('cada opción pinta la etiqueta y conserva la clave cruda como value', () => {
+    expect(file).toContain('MIXER_PARAMS.map((p) => ({ value: p, label: MIXER_PARAM_LABELS[p] }))');
+    expect(file).toContain('TRANSPORT_PARAMS.map((p) => ({ value: p, label: TRANSPORT_PARAM_LABELS[p] }))');
   });
 
   it('no vuelve a enseñar la clave en crudo', () => {
-    expect(file).not.toContain('>{p}</option>');
+    expect(file).not.toMatch(/\blabel: p\b/);
   });
 });

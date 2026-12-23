@@ -77,7 +77,7 @@ describe('InputSection: no truncar una toma en curso al cambiar de dispositivo o
 
   it('el select de "Dispositivo" (reabre el stream con otro aparato) se deshabilita en pleno REC', () => {
     const row = rowContaining("<span className=\"set-label\">{tr('Dispositivo', 'Device')}</span>");
-    expect(row).toContain('disabled={recording}');
+    expect(row).toContain('disabled={recording && (guardReason ?? true)}');
     expect(row).toContain('guardReason');
   });
 

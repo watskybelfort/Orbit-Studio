@@ -17,12 +17,14 @@ const DRAWN = /fader|scroll__thumb|meter|slider|swatch|color|preview|progress|gc
 const OTHER = /\.toast$|\.app-notice$|^\.o-notice$|^\.(?:about|sc|name-dialog)$/;
 /** El Mixer y los efectos, los menús: los rehace su propia pieza. */
 const PENDING = /\.strip|\.vocal-chain-btn|\.track-rec-btn|\.send-|\.fx|\.param-menu/;
+/** Los selectores de antes: solo se pintan en «Clásico», que no sigue al ajuste. */
+const CLASSIC = /-select$|select:not\(\.o-sel\)$/;
 
 describe('esquinas', () => {
   it('siguen al radio de cada uno', () => {
     const byHand = (v: string | null) => /(?:^|\s)(?:[4-9]|[12]\d)px/.test(v ?? '');
     const fixed = whoSets('border-radius', byHand).filter(({ path }) => byHand(radius(path)) && radius(path) === radius(path, '14px'));
-    expect(fixed.map((r) => r.selector).filter((s) => ![DRAWN, OTHER, PENDING].some((r) => r.test(s)))).toEqual([]);
+    expect(fixed.map((r) => r.selector).filter((s) => ![DRAWN, OTHER, PENDING, CLASSIC].some((r) => r.test(s)))).toEqual([]);
   });
 
   it('la curva continua no va nunca con desenfoque', () => {

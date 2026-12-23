@@ -9,8 +9,9 @@ import {
   type Send,
   type SendPart,
   type SendTap,
+  formatPan,
 } from '@orbit/core';
-import { PopupButton, Segmented } from '../../kit';
+import { PopupButton, Segmented, Slider } from '../../kit';
 import { store } from '../../state/app';
 import { MenuPortal } from '../../widgets/MenuPortal';
 
@@ -58,8 +59,7 @@ export function SendMenu({
   /**
    * Por aquí pasan los cinco controles del menú: dos selectores (toma,
    * parte), dos checkboxes (polaridad, mute) y el deslizador de Pan
-   * (`<input type="range" min={-1} max={1} step={0.05}>`, 40 pasos por un
-   * arrastre de punta a punta) — sin `mergeKey` cada paso del arrastre era su
+   * (40 pasos por un arrastre de punta a punta) — sin `mergeKey` cada paso del arrastre era su
    * propio paso de undo (hasta 40 filas «Send: pan» en el historial por un
    * solo gesto).
    *
@@ -133,13 +133,17 @@ export function SendMenu({
 
       <label className="send-menu-row">
         Pan
-        <input
-          type="range"
+        <Slider
+          label="Pan"
           min={-1}
           max={1}
           step={0.05}
+          factory={0}
+          origin={0}
           value={r.pan}
-          onChange={(e) => patch({ pan: Number(e.target.value) }, 'pan')}
+          format={formatPan}
+          onChange={(pan) => patch({ pan }, 'pan')}
+          classic={{}}
         />
       </label>
 

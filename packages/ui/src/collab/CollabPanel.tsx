@@ -1,4 +1,4 @@
-import { beatsInBar, COMMANDS_VERSION, getLocale, tr } from '@orbit/core';
+import { beatsInBar, COMMANDS_VERSION, getLocale, tr, formatPercent } from '@orbit/core';
 /**
  * Panel de colaboración en tiempo real: crear/unirse a salas, código grande
  * para compartir, rol con el que entras, presencia (quién está, qué edita y
@@ -16,7 +16,7 @@ import {
   formatRoomCode,
   type CollabRole,
 } from '@orbit/collab';
-import { PopupButton } from '../kit';
+import { PopupButton, Slider } from '../kit';
 import { ensureAudioReady, engine, store } from '../state/app';
 import {
   listenTo,
@@ -461,14 +461,16 @@ export function CollabPanel() {
         {listeningTo !== null && (
           <div className="collab-row">
             <span className="collab-label">{tr('Volumen de escucha', 'Listening volume')}</span>
-            <input
-              className="collab-input"
-              type="range"
+            <Slider
+              label={tr('Volumen de escucha', 'Listening volume')}
               min={0}
               max={1.5}
               step={0.05}
+              factory={1}
               value={streamVolume}
-              onChange={(e) => setStreamVolume(Number(e.target.value))}
+              format={(v) => formatPercent(v)}
+              onChange={setStreamVolume}
+              classic={{ input: 'collab-input' }}
             />
           </div>
         )}

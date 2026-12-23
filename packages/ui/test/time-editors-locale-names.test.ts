@@ -18,7 +18,7 @@ describe('nombres de fábrica en el idioma de la interfaz', () => {
     // La etiqueta del clip vive en su módulo puro (`clip-label.ts`, ronda 2 N-03).
     expect(pl).toContain("import { clipLabel } from './clip-label';");
     expect(readSource('editors/playlist/clip-label.ts')).toContain('return name ? localizedDefaultName(name) : tr(');
-    expect(pl).toContain('{localizedDefaultName(project.arrangements[id]?.name ?? id)}');
+    expect(pl).toContain('label: localizedDefaultName(project.arrangements[id]?.name ?? id)');
     expect(pl).toContain('{localizedDefaultName(activePattern.name)}');
   });
 
@@ -27,7 +27,7 @@ describe('nombres de fábrica en el idioma de la interfaz', () => {
   });
 
   it('Piano Roll: el selector de patrón', () => {
-    expect(pr).toContain('{localizedDefaultName(project.patterns[pid]?.name ?? pid)}');
+    expect(pr).toContain('label: localizedDefaultName(project.patterns[pid]?.name ?? pid)');
   });
 
   it('Piano Roll: «Fantasma» y «Máquina de riffs» pasan por tr', () => {

@@ -129,8 +129,8 @@
     opacity: 1;
   }
 
-  html[data-style='soft'] :is(.lfo-row.off, .prisma-macro.free) :is(svg, input[type='range']),
-  html[data-style='soft'] .ats.is-off .ats-block :is(svg, input[type='range']) {
+  html[data-style='soft'] :is(.lfo-row.off, .prisma-macro.free) svg,
+  html[data-style='soft'] .ats.is-off .ats-block :is(svg, .o-sl) {
     opacity: 0.45;
   }
 

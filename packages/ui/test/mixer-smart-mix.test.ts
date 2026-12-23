@@ -252,6 +252,6 @@ describe('cableado: todo alcanzable desde la interfaz', () => {
     // Quitar una carpeta: lo que se haga después de olvidarla, el fallo se recoge.
     expect(browser).toMatch(/folder\.forget\(dir\)(\.then\(\w+\))?\.catch\(/);
     expect(browser).toContain('fitsProject: !filters.fitsProject');
-    expect(browser).toContain('setMatchOnDrop(');
+    expect(browser).toContain('onChange={setMatchOnDrop}');
   });
 });
