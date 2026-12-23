@@ -60,7 +60,7 @@ import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { ShapeDialog } from './ShapeDialog';
 import { barBeatLength, barBeatPosition, beatUnit } from './beat-units';
-import { useProject } from '../../state/useProject';
+import { useProjectParts } from '../../state/project-parts';
 import { useUiStore } from '../../state/ui';
 import { IconAutomation } from '../../icons';
 import { Button, EmptyState, PopupButton, Segmented } from '../../kit';
@@ -115,8 +115,14 @@ function formatValue(ref: ParamRef | undefined, project: Project, norm: number):
 // ── Componente raíz ──────────────────────────────────────────────────────────
 
 export function AutomationEditor() {
-  const project = useProject();
   const automationClipId = useUiStore((s) => s.automationClipId);
+  const target = automationClipId ? store.project.clips[automationClipId]?.target : undefined;
+  const project = useProjectParts('Automatización', [
+    'structure', 'song', 'clips', 'tracks', 'lfos', 'channels:shape', 'mixer:shape',
+    // Cómo se lee su valor puede depender de otra perilla del mismo sitio.
+    ...(target && 'channelId' in target ? [`channel:${target.channelId}`] : []),
+    ...(target && 'trackIndex' in target ? [`mixer:${target.trackIndex}`] : []),
+  ]);
 
   const clip = automationClipId ? project.clips[automationClipId] : undefined;
   if (!clip || clip.kind !== 'automation') {

@@ -40,10 +40,12 @@
  */
 
 import {
+  memo,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
   type CSSProperties,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
@@ -116,7 +118,7 @@ import { CHANNEL_COLOR_DEFAULT } from '../../theme/palette';
 import { previewNote } from '../../state/active-notes';
 import { editNotes } from '../../state/edit-notes';
 import { usePluginsStore, type PluginInfo } from '../../state/plugins';
-import { useProject } from '../../state/useProject';
+import { useProjectParts } from '../../state/project-parts';
 import { useUiStore } from '../../state/ui';
 import { syncReflowKey, workspaceArea } from '../../state/layouts';
 import { isMarkedMaximized } from '../../state/window-restore';
@@ -182,8 +184,18 @@ function menuAtEvent(e: ReactMouseEvent<HTMLElement>): MenuAt {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function ChannelRack() {
-  const project = useProject();
   const activePatternId = useUiStore((s) => s.activePatternId);
+  /** Graph editor de velocity abierto (vista local, como en FL). */
+  const [graphOpen, setGraphOpen] = useState(false);
+  /** El paso con el panel de su redoble abierto. */
+  const [rollAt, setRollAt] = useState<(MenuAt & { channelId: Id; step: number }) | null>(null);
+  // Las notas y las perillas de cada canal las mira su fila (`ChannelRow`): aquí solo hacen
+  // falta las notas con la gráfica o el redoble delante, y el volumen de los buses.
+  const project = useProjectParts('Channel Rack', [
+    'structure', 'channels:shape', 'patterns:shape', 'mixer:shape', 'samples',
+    ...(graphOpen || rollAt ? [`pattern:${patternInUse(store.project, activePatternId)}`] : []),
+    ...Object.values(store.project.channelGroups).map((group) => `mixer:${groupBusTrack(store.project, group)}`),
+  ]);
   const selectedChannelId = useUiStore((s) => s.pianoRollChannelId);
   const playingPattern = useUiStore((s) => s.playing && s.playMode === 'pattern');
 
@@ -207,8 +219,6 @@ export function ChannelRack() {
   /** Dónde caería si se soltara aquí: solo para pintar la guía. */
   const [dropAt, setDropAt] = useState<ChannelDropTarget | null>(null);
   const soft = useUiStyle() === 'soft';
-  /** Graph editor de velocity abierto (vista local, como en FL). */
-  const [graphOpen, setGraphOpen] = useState(false);
   useRackHeight(soft, rackLines(project), graphOpen);
   /** Filtro de familia de instrumento y buscador por nombre (solo vista). */
   const [filterId, setFilterId] = useState(DEFAULT_FILTER_ID);
@@ -265,9 +275,9 @@ export function ChannelRack() {
   };
 
   // ── Redobles (PRO-05) ──────────────────────────────────────────────────────
-  /** El paso con el panel abierto. */
-  const [rollAt, setRollAt] = useState<(MenuAt & { channelId: Id; step: number }) | null>(null);
   const rollBubble = useRef<BubbleOwner | null>(null);
+  /** Lo que hace cada fila, en un sitio que no cambia: así repintar el rack no las repinta. */
+  const rowActions = useRef<RowActions>(null!);
   const notches = useRef(new WheelNotches());
 
   /** Las notas de un paso; si no tiene, la del redoble que le pasa por encima. */
@@ -802,12 +812,10 @@ export function ChannelRack() {
   const renderRow = ({ id, index, channel }: { id: Id; index: number; channel: Channel }) => (
     <ChannelRow
       key={id}
-      channel={channel}
+      channelId={id}
       channelIndex={index}
       patternId={patternId}
-      notes={pattern.notes[id] ?? EMPTY_NOTES}
       steps={steps}
-      patternLength={pattern.length}
       selected={selectedChannelId === id}
       busTrack={busOfChannel(project, id)}
       // Pista de mixer donde de verdad compila el canal: `channel.mixerTrack`
@@ -819,32 +827,35 @@ export function ChannelRack() {
       audible={channelAudible(project, channel, anySolo)}
       pendingAdds={gesture?.patternId === patternId ? gesture.adds[id] : undefined}
       pendingRemoves={gesture?.patternId === patternId ? gesture.removes[id] : undefined}
-      onTouchStep={(op, step, noteIds, view) => touchStep(id, op, step, noteIds, view)}
-      onOpenRoll={(step, cell) => {
-        const box = cell.getBoundingClientRect();
-        setRollAt({ channelId: id, step, x: box.left, y: box.bottom + 6, anchor: cell });
-      }}
       renaming={renamingId === id}
-      onRenameDone={() => setRenamingId(null)}
       dragging={dragId === id}
       dropSide={dropSideOf(id)}
       dropHint={soundHintOf(id)}
-      onDragStart={(e) => {
-        setChannelDrag(e.dataTransfer, id);
-        setDragId(id);
-      }}
-      onDragEnd={endDrag}
-      onDragOverRow={(e) => dragOverTarget(e, { kind: 'row', channelId: id, before: dropsBefore(e) })}
-      onDropRow={(e) => dropChannel(e, { kind: 'row', channelId: id, before: dropsBefore(e) })}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        // Sin clamp a mano: MenuPortal mide el menú y lo mete en la ventana
-        // que de verdad lo contiene (también si el rack está desacoplado,
-        // donde window.innerWidth era el de la principal).
-        setChanMenu({ id, ...menuAtEvent(e) });
-      }}
+      actions={rowActions}
     />
   );
+  rowActions.current = {
+    touchStep,
+    openRoll: (id, step, cell) => {
+      const box = cell.getBoundingClientRect();
+      setRollAt({ channelId: id, step, x: box.left, y: box.bottom + 6, anchor: cell });
+    },
+    renameDone: () => setRenamingId(null),
+    dragStart: (id, e) => {
+      setChannelDrag(e.dataTransfer, id);
+      setDragId(id);
+    },
+    dragEnd: endDrag,
+    dragOver: (id, e) => dragOverTarget(e, { kind: 'row', channelId: id, before: dropsBefore(e) }),
+    drop: (id, e) => dropChannel(e, { kind: 'row', channelId: id, before: dropsBefore(e) }),
+    menu: (id, e) => {
+      e.preventDefault();
+      // Sin clamp a mano: MenuPortal mide el menú y lo mete en la ventana
+      // que de verdad lo contiene (también si el rack está desacoplado,
+      // donde window.innerWidth era el de la principal).
+      setChanMenu({ id, ...menuAtEvent(e) });
+    },
+  };
 
   const commitName = (raw: string) => {
     setEditingName(false);
@@ -1723,14 +1734,29 @@ const NO_ROLLS: ReadonlyMap<number, RollBar[]> = new Map();
 
 // ── Fila de canal ────────────────────────────────────────────────────────────
 
+/** Lo que una fila le pide al rack. */
+interface RowActions {
+  /** Toque de una celda dentro del gesto de pintar del rack. */
+  touchStep: (channelId: Id, op: StepOp, step: number, noteIds: readonly string[], view: Window) => void;
+  /** Alt+clic en un paso encendido: el panel de su redoble. */
+  openRoll: (channelId: Id, step: number, cell: Element) => void;
+  renameDone: () => void;
+  /** Arrastre desde el nombre (el asa). */
+  dragStart: (channelId: Id, e: ReactDragEvent<HTMLElement>) => void;
+  dragEnd: () => void;
+  /** La fila entera acepta el drop de otro canal. */
+  dragOver: (channelId: Id, e: ReactDragEvent<HTMLElement>) => void;
+  drop: (channelId: Id, e: ReactDragEvent<HTMLElement>) => void;
+  /** Clic derecho en el nombre: abre el menú contextual del canal. */
+  menu: (channelId: Id, e: ReactMouseEvent<HTMLElement>) => void;
+}
+
 interface ChannelRowProps {
-  channel: Channel;
+  channelId: Id;
   /** Índice en channelOrder (lo usa previewNote). */
   channelIndex: number;
   patternId: Id;
-  notes: readonly Note[];
   steps: number;
-  patternLength: number;
   selected: boolean;
   /**
    * Bus de la carpeta del canal, o null si no está en una con bus. Sirve para
@@ -1751,27 +1777,15 @@ interface ChannelRowProps {
   /** Pasos que el gesto en curso va a pintar / borrar en este canal (se ven ya). */
   pendingAdds: readonly number[] | undefined;
   pendingRemoves: readonly number[] | undefined;
-  /** Toque de una celda dentro del gesto de pintar del rack. */
-  onTouchStep: (op: StepOp, step: number, noteIds: readonly string[], view: Window) => void;
-  /** Alt+clic en un paso encendido: el panel de su redoble. */
-  onOpenRoll: (step: number, cell: Element) => void;
   /** El nombre está en modo edición (lo pide el menú contextual). */
   renaming: boolean;
-  onRenameDone: () => void;
   /** Esta fila es la que se está arrastrando (se pinta apagada). */
   dragging: boolean;
   /** Guía de inserción: por dónde caería el canal arrastrado. */
   dropSide: 'before' | 'after' | null;
   /** Qué pasaría al soltar aquí el sonido que se arrastra. */
   dropHint: string | null;
-  /** Arrastre desde el nombre (el asa). */
-  onDragStart: (e: ReactDragEvent<HTMLElement>) => void;
-  onDragEnd: () => void;
-  /** La fila entera acepta el drop de otro canal. */
-  onDragOverRow: (e: ReactDragEvent<HTMLElement>) => void;
-  onDropRow: (e: ReactDragEvent<HTMLElement>) => void;
-  /** Clic derecho en el nombre: abre el menú contextual del canal. */
-  onContextMenu: (e: ReactMouseEvent<HTMLElement>) => void;
+  actions: RefObject<RowActions>;
 }
 
 /** Dónde está el nombre de un canal; con el rack desplazado, el borde por el que se fue. */
@@ -1781,10 +1795,22 @@ function inSight(el: HTMLElement) {
   return view ? pulledInto(view, box) : box;
 }
 
-function ChannelRow({
+/**
+ * Una fila, que se repinta sola: con lo de su canal y sus notas en este patrón. Mover una
+ * perilla de otro canal o un fader no la toca.
+ */
+const ChannelRow = memo(function ChannelRow(props: ChannelRowProps) {
+  const { channelId, patternId } = props;
+  const project = useProjectParts('Fila del rack', [`channel:${channelId}`, `notes:${patternId}:${channelId}`, 'patterns:shape']);
+  const channel = project.channels[channelId];
+  const pattern = project.patterns[patternId];
+  if (!channel || !pattern) return null;
+  return <RowBody {...props} channel={channel} notes={pattern.notes[channelId] ?? EMPTY_NOTES} patternLength={pattern.length} />;
+});
+
+function RowBody({
   channel,
   channelIndex,
-  patternId,
   notes,
   steps,
   patternLength,
@@ -1794,19 +1820,13 @@ function ChannelRow({
   audible,
   pendingAdds,
   pendingRemoves,
-  onTouchStep,
-  onOpenRoll,
   renaming,
-  onRenameDone,
   dragging,
   dropSide,
   dropHint,
-  onDragStart,
-  onDragEnd,
-  onDragOverRow,
-  onDropRow,
-  onContextMenu,
-}: ChannelRowProps) {
+  actions,
+}: ChannelRowProps & { channel: Channel; notes: readonly Note[]; patternLength: number }) {
+  const act = () => actions.current;
   const soft = useUiStyle() === 'soft';
   const [editingMix, setEditingMix] = useState(false);
   /** Las flechas de probar sonidos: solo si el suyo tiene con quién compararse. */
@@ -1849,7 +1869,7 @@ function ChannelRow({
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
 
   const commitRename = (raw: string) => {
-    onRenameDone();
+    act().renameDone();
     if (cancelRename.current) {
       cancelRename.current = false;
       return;
@@ -1991,8 +2011,8 @@ function ChannelRow({
       className={`rack-row${selected ? ' sel' : ''}${dragging ? ' dragging' : ''}${
         dropSide ? ` drop-${dropSide}` : dropHint ? ' drop-swap' : ''
       }`}
-      onDragOver={onDragOverRow}
-      onDrop={onDropRow}
+      onDragOver={(e) => act().dragOver(channel.id, e)}
+      onDrop={(e) => act().drop(channel.id, e)}
     >
       <button
         className={`rack-led${audible ? ' on' : ''}${channel.solo ? ' solo' : ''}`}
@@ -2029,12 +2049,12 @@ function ChannelRow({
             // El arrastre se lleva el puntero: sin esto la nota de la audición
             // se queda sonando (no llega ningún pointerup).
             preview(false);
-            onDragStart(e);
+            act().dragStart(channel.id, e);
           }}
-          onDragEnd={onDragEnd}
+          onDragEnd={() => act().dragEnd()}
           onClick={select}
           onDoubleClick={openSoundEditor}
-          onContextMenu={onContextMenu}
+          onContextMenu={(e) => act().menu(channel.id, e)}
           onPointerDown={(e) => {
             if (e.button === 0) preview(true);
           }}
@@ -2166,19 +2186,19 @@ function ChannelRow({
                   e.preventDefault();
                   const view = viewOf(e.currentTarget);
                   if (e.button === 0 && e.altKey && (occupied || (!filled && rolls.has(i)))) {
-                    onOpenRoll(i, e.currentTarget);
+                    act().openRoll(channel.id, i, e.currentTarget);
                   } else if (e.button === 0) {
-                    if (occupied) onTouchStep('remove', i, ids(), view);
-                    else if (!filled) onTouchStep('add', i, [], view);
+                    if (occupied) act().touchStep(channel.id, 'remove', i, ids(), view);
+                    else if (!filled) act().touchStep(channel.id, 'add', i, [], view);
                   } else if (e.button === 2 && occupied) {
-                    onTouchStep('remove', i, ids(), view);
+                    act().touchStep(channel.id, 'remove', i, ids(), view);
                   }
                 }}
                 onPointerEnter={(e) => {
                   // Pintar arrastrando (izq: solo celdas vacías; der: borra).
                   const view = viewOf(e.currentTarget);
-                  if ((e.buttons & 1) !== 0 && !filled) onTouchStep('add', i, [], view);
-                  else if ((e.buttons & 2) !== 0 && occupied) onTouchStep('remove', i, ids(), view);
+                  if ((e.buttons & 1) !== 0 && !filled) act().touchStep(channel.id, 'add', i, [], view);
+                  else if ((e.buttons & 2) !== 0 && occupied) act().touchStep(channel.id, 'remove', i, ids(), view);
                 }}
               />
             );

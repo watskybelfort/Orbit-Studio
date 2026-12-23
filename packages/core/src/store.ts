@@ -31,6 +31,7 @@ import { createEmptyProject } from './model/defaults';
 import { paramKeyLabel } from './model/param-text';
 import { EFFECT_PARAMS, INSTRUMENT_PARAMS } from './model/params';
 import type { Project } from './model/types';
+import { touchedBy } from './touched';
 
 export interface DispatchOptions {
   /** Etiqueta legible para el historial ("Mover 3 notas"). */
@@ -133,6 +134,9 @@ export class ProjectStore {
 
   private listeners = new Set<StoreListener>();
   private commandListeners = new Set<CommandListener>();
+  /** Cuántas veces se tocó cada parte (`touched.ts`), y cuántas pudo ser cualquiera. */
+  private touches = new Map<string, number>();
+  private touchedAll = 0;
   private beforeReplaceListeners = new Set<() => void>();
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
@@ -168,6 +172,14 @@ export class ProjectStore {
 
   getVersion = (): number => this.version;
 
+  /**
+   * Un número que solo cambia si se tocó alguna de esas partes (`touched.ts`): con él,
+   * quien lee dos cosas del proyecto no se repinta por las demás.
+   */
+  versionOf(parts: readonly string[]): number {
+    return parts.reduce((sum, part) => sum + (this.touches.get(part) ?? 0), this.touchedAll);
+  }
+
   /** Escucha cada comando aplicado (collab, feed de Claude, autosave...). */
   subscribeCommands(listener: CommandListener): () => void {
     this.commandListeners.add(listener);
@@ -202,6 +214,9 @@ export class ProjectStore {
       return;
     }
     this.version++;
+    const touched = touchedBy(this.project, cmd);
+    if (touched === 'all') this.touchedAll++;
+    else for (const part of touched) this.touches.set(part, (this.touches.get(part) ?? 0) + 1);
     // Un listener roto no puede dejar el comando a medias: `dispatch` ya mutó
     // el proyecto y apiló la entrada antes de llegar aquí. Si lanzara, el
     // llamante vería una excepción de un cambio que SÍ se aplicó y SÍ tiene
@@ -936,6 +951,7 @@ export class ProjectStore {
     this.gestures.clear();
     this.historyEpoch++;
     this.version++;
+    this.touchedAll++;
     this.notifyListeners();
   }
 }

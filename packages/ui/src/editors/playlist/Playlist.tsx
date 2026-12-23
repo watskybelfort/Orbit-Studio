@@ -27,7 +27,7 @@ import { beatsInBar, formatUnit } from '@orbit/core';
  * ('pl:move:<clipId>' / 'pl:resize:<clipId>'), como las perillas.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   TRACK_ICONS,
   automationCurveValue,
@@ -98,7 +98,7 @@ import { openTuneToSong } from '../../state/flow-tune';
 import { adoptTempoFromClip, matchClipToProject } from '../../state/flow-match';
 import { importAudioToPlaylist } from '../../palette/import-audio';
 import { windowName } from '../../shell/window-catalog';
-import { useProject } from '../../state/useProject';
+import { useProjectParts } from '../../state/project-parts';
 import { useUiStore } from '../../state/ui';
 import { audioSamplesOfTrack, transcribeTrack } from '../../state/transcription';
 import { prepareStemSource } from '../../state/stem-separation';
@@ -241,7 +241,10 @@ const FADE_GRAB_PX = 9;
 const FADE_BAND_H = 11;
 
 export function Playlist() {
-  const project = useProject();
+  // Los patrones enteros: los clips dibujan sus notas.
+  const project = useProjectParts('Playlist', [
+    'structure', 'song', 'clips', 'tracks', 'marks', 'samples', 'voice', 'patterns', 'channels:shape', 'mixer:shape',
+  ]);
   const soft = useUiStyle() === 'soft';
   // El dibujo pinta el BPM/clave detectados en la tira del clip de audio; se
   // suscribe para que el badge aparezca en cuanto termina el worker.
@@ -3423,7 +3426,8 @@ const ARM_TITLES: Record<ArmState, string> = {
   libre: tr('Clic: que la próxima toma caiga en esta pista', 'Click: make the next take land on this track'),
 };
 
-function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
+/** Con memo: mover una nota repinta los clips, y no las cabeceras. Lo suyo lo escucha ella. */
+const TrackHeader = memo(function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   const [editing, setEditing] = useState(false);
   // El ancla dice en qué documento se pinta el menú (ventana desacoplada).
   const [menu, setMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
@@ -3433,7 +3437,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
   /** Arrastre de la altura: alto y cursor al empezar. */
   const resize = useRef<{ y: number; height: number } | null>(null);
   const busy = useBounceStore((s) => s.busy !== null);
-  const project = useProject();
+  const project = useProjectParts('Cabecera de pista', ['structure', 'tracks', 'clips', 'samples', 'mixer:shape']);
   const soft = useUiStyle() === 'soft';
 
   const toggleMute = () => {
@@ -4035,7 +4039,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
       )}
     </div>
   );
-}
+});
 
 /**
  * Menú flotante de la cabecera de pista.

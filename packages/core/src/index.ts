@@ -46,6 +46,7 @@ export * from './arrangement';
 export * from './commands';
 export * from './command-writes';
 export * from './command-version';
+export * from './touched';
 export * from './effect-chain';
 export * from './chain-commands';
 export * from './effect-preset-apply';

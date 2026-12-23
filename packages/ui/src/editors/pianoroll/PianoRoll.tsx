@@ -55,7 +55,7 @@ import {
   subscribeViewPrefs,
 } from '../../state/editor-view-prefs';
 import { previewNote, useActiveKeys } from '../../state/active-notes';
-import { useProject } from '../../state/useProject';
+import { useProjectParts } from '../../state/project-parts';
 import { useUiStore } from '../../state/ui';
 import { useEditorKeys } from '../../hooks/editor-keys';
 import { bubble, type BubbleOwner } from '../../kit/bubble';
@@ -188,12 +188,15 @@ interface DragState {
 
 export function PianoRoll() {
   const soft = useUiStyle() === 'soft';
-  const project = useProject();
   // Lo elegido es estado de UI y puede haber sido BORRADO (o ser de otro
   // proyecto): sin pasar por aquí el editor se quedaría en blanco y los
   // dispatch tirarían por el `must` de core.
-  const activePatternId = patternInUse(project, useUiStore((s) => s.activePatternId)) ?? null;
-  const channelId = channelInUse(project, useUiStore((s) => s.pianoRollChannelId)) ?? null;
+  const activePatternId = patternInUse(store.project, useUiStore((s) => s.activePatternId)) ?? null;
+  const channelId = channelInUse(store.project, useUiStore((s) => s.pianoRollChannelId)) ?? null;
+  // Todo el patrón: las notas de los otros canales se ven tenues detrás.
+  const project = useProjectParts('Piano Roll', [
+    'structure', 'song', 'channels:shape', `channel:${channelId}`, 'patterns:shape', `pattern:${activePatternId}`, 'samples',
+  ]);
   const playing = useUiStore((s) => s.playing);
   const playMode = useUiStore((s) => s.playMode);
 

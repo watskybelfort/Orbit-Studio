@@ -51,6 +51,9 @@ function at(...keys: (string | number)[]): string {
   return keys.map((key) => (String(key).includes(SEP) ? JSON.stringify(key) : String(key))).join(SEP);
 }
 
+/** Los tramos de un camino, como se pusieron. */
+export const pathParts = (path: string): string[] => path.split(SEP);
+
 /** Los cables de la mesa, todos juntos: uno vale o no según los demás, porque no puede cerrar un bucle. */
 const CABLES = at('mixer', 'cables');
 
