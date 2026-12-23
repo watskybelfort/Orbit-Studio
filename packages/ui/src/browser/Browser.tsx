@@ -68,6 +68,7 @@ import {
   EMPTY_SELECTION,
 } from './selection';
 import { pendingAnalysis, queueAnalysis } from './analysis-queue';
+import { refreshLibraryIndex, userSoundEntry } from './library-index';
 import { reasonOf } from './status';
 import { generatePack, notifyPacksChanged, onPacksChanged, packEntries } from './pack-generator';
 import {
@@ -444,7 +445,7 @@ export function Browser() {
 
   const removeFolder = (dir: string) => {
     setFolders(folders.filter((f) => f !== dir));
-    void window.orbit?.folder.forget(dir).catch((err: unknown) =>
+    void window.orbit?.folder.forget(dir).then(refreshLibraryIndex).catch((err: unknown) =>
       toast({
         text: tr(
           `No se pudo quitar ${dir} de la lista guardada${reasonOf(err)}`,
@@ -464,14 +465,7 @@ export function Browser() {
   const userEntry = useMemo(
     () =>
       (f: { file: string; name: string }): SoundEntry => {
-        const entry: SoundEntry = {
-          id: `user:${f.file}`,
-          name: f.name,
-          category: 'fx',
-          file: f.file,
-          tags: [],
-          durationSec: 0,
-        };
+        const entry = userSoundEntry(f.file, f.name);
         const a = analysis[f.file];
         if (a?.bpm !== undefined) entry.bpm = a.bpm;
         // Con su modo («Fm», no «F»): del nombre del archivo si nombra la misma

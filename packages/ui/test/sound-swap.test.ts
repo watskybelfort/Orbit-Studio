@@ -51,7 +51,8 @@ async function rig() {
   return { core, app, store, sounds, trial, preview, kick, channelId, patternId, read };
 }
 
-const settled = () => vi.waitFor(() => {}, { timeout: 50 });
+/** Lo que aún estuviera leyéndose tiene tiempo de llegar, y de estropearlo. */
+const settled = () => new Promise((done) => setTimeout(done, 60));
 
 describe('probar sonidos en un canal', () => {
   it('veinte seguidos: las notas, intactas; un solo deshacer vuelve al primero', async () => {
