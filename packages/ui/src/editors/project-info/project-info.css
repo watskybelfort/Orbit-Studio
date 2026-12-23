@@ -3,69 +3,89 @@
 .pinfo {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
   height: 100%;
   overflow-y: auto;
-  padding: 12px;
+  padding: 16px;
   font-size: var(--text-sm);
   color: var(--text);
 }
 
+/* Una lista: el nombre a la izquierda y lo escrito a la derecha, sin caja. */
+.pinfo-list {
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--fill-hover);
+}
+
 .pinfo-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--text-xs);
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
   color: var(--text-dim);
+}
+
+.pinfo-field + .pinfo-field {
+  border-top: 1px solid var(--hairline);
 }
 
 .pinfo-field input,
 .pinfo-field select:not(.o-sel),
 .pinfo-field textarea {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  min-width: 0;
+  padding: 9px 0;
+  border: 0;
+  background: none;
   color: var(--text);
   font: inherit;
-  font-size: var(--text-sm);
-  padding: 6px 8px;
   outline: none;
-  resize: vertical;
+  resize: none;
 }
 
-.pinfo-field input:focus,
-.pinfo-field select:not(.o-sel):focus,
-.pinfo-field textarea:focus {
-  border-color: var(--accent-mark);
+/* Un desplegable trae su propio margen por dentro. */
+.pinfo-field select:not(.o-sel) {
+  margin-left: -4px;
 }
 
-.pinfo-notes textarea {
-  min-height: 72px;
+/* La lista del desplegable sí lleva fondo. */
+.pinfo-field option {
+  background-color: var(--surface-2);
+}
+
+.pinfo-field:focus-within {
+  box-shadow: inset 2px 0 0 var(--accent-mark);
+}
+
+.pinfo-notes {
+  align-items: start;
+}
+
+.pinfo-notes > span {
+  padding-top: 9px;
 }
 
 .pinfo-stats {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 6px;
-  margin-top: 2px;
+  gap: 16px 12px;
+  padding: 0 12px;
 }
 
 .pinfo-stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 7px 9px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .pinfo-stat-value {
-  font-size: var(--text-lg);
+  font: 600 var(--text-lg) / 20px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
 .pinfo-stat-label {
-  font-size: var(--text-2xs);
   color: var(--text-dim);
+  font-size: var(--text-xs);
 }

@@ -70,44 +70,46 @@ export function ProjectInfo() {
 
   return (
     <div className="pinfo">
-      <label className="pinfo-field">
-        {tr('Título', 'Title')}
-        <input
-          value={project.meta.title}
-          placeholder={tr('Sin título', 'Untitled')}
-          onChange={(e) => setMeta({ title: e.target.value })}
-        />
-      </label>
-      <label className="pinfo-field">
-        {tr('Autor', 'Author')}
-        <input
-          value={project.meta.author}
-          placeholder={tr('Tú', 'You')}
-          onChange={(e) => setMeta({ author: e.target.value })}
-        />
-      </label>
-      <label className="pinfo-field">
-        {tr('Género', 'Genre')}
-        <PopupButton
-          label={tr('Género', 'Genre')}
-          wide
-          classic=""
-          value={genre ?? ''}
-          disabled={genreLocked && tr('Alguien de la sala tiene una versión anterior de Orbit que no sabe guardarlo', 'Someone in the room has an older version of Orbit that can’t save it')}
-          title={tr('Decide el Autotune que se pone solo y cómo se masteriza', 'Sets the automatic Autotune and how it’s mastered')}
-          options={[{ value: '', label: tr('Sin elegir', 'Not set') }, ...PROJECT_GENRES.map((g) => ({ value: g, label: GENRE_PRESETS[g].name }))]}
-          onChange={(g) => setMeta({ genre: (g || undefined) as ProjectGenre | undefined })}
-        />
-      </label>
-      <label className="pinfo-field pinfo-notes">
-        {tr('Notas', 'Notes')}
-        <textarea
-          value={project.meta.comments}
-          placeholder={tr('Ideas, qué falta, referencias…', 'Ideas, what’s missing, references…')}
-          rows={5}
-          onChange={(e) => setMeta({ comments: e.target.value })}
-        />
-      </label>
+      <div className="pinfo-list">
+        <label className="pinfo-field">
+          <span>{tr('Título', 'Title')}</span>
+          <input
+            value={project.meta.title}
+            placeholder={tr('Sin título', 'Untitled')}
+            onChange={(e) => setMeta({ title: e.target.value })}
+          />
+        </label>
+        <label className="pinfo-field">
+          <span>{tr('Autor', 'Author')}</span>
+          <input
+            value={project.meta.author}
+            placeholder={tr('Tú', 'You')}
+            onChange={(e) => setMeta({ author: e.target.value })}
+          />
+        </label>
+        <label className="pinfo-field">
+          <span>{tr('Género', 'Genre')}</span>
+          <PopupButton
+            label={tr('Género', 'Genre')}
+            wide
+            classic=""
+            value={genre ?? ''}
+            disabled={genreLocked && tr('Alguien de la sala tiene una versión anterior de Orbit que no sabe guardarlo', 'Someone in the room has an older version of Orbit that can’t save it')}
+            title={tr('Decide el Autotune que se pone solo y cómo se masteriza', 'Sets the automatic Autotune and how it’s mastered')}
+            options={[{ value: '', label: tr('Sin elegir', 'Not set') }, ...PROJECT_GENRES.map((g) => ({ value: g, label: GENRE_PRESETS[g].name }))]}
+            onChange={(g) => setMeta({ genre: (g || undefined) as ProjectGenre | undefined })}
+          />
+        </label>
+        <label className="pinfo-field pinfo-notes">
+          <span>{tr('Notas', 'Notes')}</span>
+          <textarea
+            value={project.meta.comments}
+            placeholder={tr('Ideas, qué falta, referencias…', 'Ideas, what’s missing, references…')}
+            rows={5}
+            onChange={(e) => setMeta({ comments: e.target.value })}
+          />
+        </label>
+      </div>
 
       <div className="pinfo-stats">
         <Stat label={tr('Duración', 'Length')} value={formatDuration(stats.duration)} />
@@ -121,7 +123,7 @@ export function ProjectInfo() {
         <Stat label={tr('Arreglos', 'Arrangements')} value={stats.arrangements} />
         <Stat label={tr('Efectos', 'Effects')} value={stats.effects} />
         <Stat label="LFOs" value={stats.lfos} />
-        <Stat label="Samples" value={stats.samples} />
+        <Stat label={tr('Sonidos', 'Samples')} value={stats.samples} />
       </div>
     </div>
   );
