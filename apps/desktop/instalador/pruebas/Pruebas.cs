@@ -38,7 +38,7 @@ namespace OrbitSetup {
       try {
         if (a[0] == "--escondido") return Escondido(a.Skip(1).ToArray());
         var c = Mia(a[1]); Registro.Archivo = Path.Combine(c, "registro.log");
-        if (a[0] == "--validar") Validar(c); else if (a[0] == "--pintar") Pintar(c); else if (a[0] == "--mover") PruebasMotor.Todo(c); else if (a[0] == "--recorrer") Recorrer(c); else if (a[0] == "--orbit") { OrbitDeMentira(a.Contains("terco")); return 0; } else return 2;
+        if (a[0] == "--validar") Validar(c); else if (a[0] == "--pintar") Pintar(c); else if (a[0] == "--mover") PruebasMotor.Todo(c); else if (a[0] == "--recorrer") Recorrer(c); else if (a[0] == "--morir") { PruebasMotor.Morir(c, a[2], int.Parse(a[3])); return 0; } else if (a[0] == "--orbit") { OrbitDeMentira(a.Contains("terco")); return 0; } else return 2;
       } catch (Exception e) { Console.WriteLine("MAL   " + caso + e); return 1; }
       Console.WriteLine(mal == 0 ? "todo bien" : mal + " mal"); return mal == 0 ? 0 : 1;
     }
@@ -105,7 +105,7 @@ namespace OrbitSetup {
       yield return x("01-bienvenida", Catalogo.Bienvenida(v, 497.8e6)); yield return x("02-encima", Catalogo.Encima(v, "3.24.0")); yield return x("03-reparar", Catalogo.Reparar()); yield return x("04-masnueva", Catalogo.MasNueva(v, "4.11.0"));
       yield return x("05-opciones", Catalogo.Opciones(@"D:\Programas\Orbit Studio", true, false)); yield return x("06-abierto", Catalogo.OrbitAbierto()); yield return x("07-esperando", Catalogo.EsperandoCierre()); yield return x("08-sigueabierto", Catalogo.SigueAbierto());
       yield return x("09-instalando", Catalogo.Trabajando(false)); yield return x("10-actualizando", Catalogo.Trabajando(false)); yield return x("11-listo", Catalogo.Listo(v)); yield return x("12-sinsitio", Catalogo.SinSitio(1.4e9, 640e6)); yield return x("13-danado", Catalogo.Danado());
-      yield return x("14-carpeta", Catalogo.CarpetaNoVale()); yield return x("15-fallo", Catalogo.Fallo(false)); yield return x("16-quitar", Catalogo.Quitar(9.6e9, 41e6, 1.1e9, true, true, false)); yield return x("17-nopudoquitar", Catalogo.Fallo(true)); yield return x("18-adios", Catalogo.Adios(false, false)); yield return x("19-adios-papelera", Catalogo.Adios(true, true));
+      yield return x("14-carpeta", Catalogo.CarpetaNoVale()); yield return x("15-fallo", Catalogo.Fallo(false)); yield return x("15b-amedias", Catalogo.Fallo(false, "a medias")); yield return x("17b-quitaramedias", Catalogo.Fallo(true, "a medias")); yield return x("16-quitar", Catalogo.Quitar(9.6e9, 41e6, 1.1e9, true, true, false)); yield return x("17-nopudoquitar", Catalogo.Fallo(true)); yield return x("18-adios", Catalogo.Adios(false, false)); yield return x("19-adios-papelera", Catalogo.Adios(true, true));
     }
     static IEnumerable<DependencyObject> Todo(DependencyObject o) { yield return o; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) foreach (var h in Todo(VisualTreeHelper.GetChild(o, i))) yield return h; }
     static void Pintar(string c) {

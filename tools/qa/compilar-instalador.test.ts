@@ -36,7 +36,7 @@ describe('el guion de NSIS no puede borrar de más', () => {
   it('NSIS no borra nada de la carpeta de Orbit: lo hace el motor, y solo su 0 sigue', () => {
     expect([...nsh.matchAll(/^\s*(RMDir|Delete|Rename)\b.*$/gm)].map((m) => m[0].trim())).toEqual(['Delete "$newDesktopLink"']);
     expect(nsh).not.toMatch(/atomicRMDir|restoreFiles/);
-    expect(quitar).toMatch(/ORBIT_MOTOR '--quitar "\$INSTDIR"'\n\s*\$\{If\} \$0 <> 0\n\s*SetErrorLevel 2\n\s*Abort/);
+    expect(quitar).toMatch(/ORBIT_MOTOR '--quitar "\$INSTDIR"'\n\s*\$\{If\} \$0 <> 0\n\s*SetErrorLevel 2\n\s*!insertmacro ORBIT_DEVOLVER\n[\s\S]*Abort/);
   });
 
   it('el motor solo borra archivos y enlaces sueltos, y carpetas vacías', () => {
@@ -117,9 +117,17 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
     const seccion = plantilla('installSection.nsh');
     expect(seccion.indexOf('installApplicationFiles')).toBeLessThan(seccion.indexOf('registryAddInstallInfo'));
     // Si se para a mitad: vuelve la de antes, código 2, y «Fin» solo lo da el final bueno.
-    expect(/Function \.onInstFailed\n([\s\S]*?)FunctionEnd/.exec(guion)?.[1]).toMatch(/SetErrorLevel 2[\s\S]*--devolver/);
+    expect(/Function \.onInstFailed\n([\s\S]*?)FunctionEnd/.exec(guion)?.[1]).toMatch(/SetErrorLevel 2[\s\S]*ORBIT_DEVOLVER/);
     expect(guion.match(/ORBIT_AVISA \$orbitEvFin\b/g)).toHaveLength(2);
     expect(/!macro ORBIT_PARA CODIGO ES EN\n([\s\S]*?)!macroend/.exec(guion)?.[1]).toMatch(/SetErrorLevel \$\{CODIGO\}\n\s*Quit/);
+  });
+
+  it('si el motor falla o muere a mitad se deshace, y «sigue igual» solo se dice cuando volvió', () => {
+    expect(/!macro ORBIT_DEVOLVER\n([\s\S]*?)!macroend/.exec(guion)?.[1]).toContain(`ORBIT_MOTOR '--devolver "$INSTDIR"'`);
+    const pieza = poner.slice(poner.indexOf('--confirmar'));
+    const orden = ['.orbit-antes', 'StrCpy $orbitPuesta ""', 'ORBIT_DEVOLVER', 'ORBIT_PARA 8', 'Delete "$INSTDIR', 'ORBIT_PARA 2'].map((t) => pieza.indexOf(t));
+    expect(orden.every((n, i) => n > (orden[i - 1] ?? -1)), orden.join()).toBe(true);
+    expect(pieza.slice(0, pieza.indexOf('ORBIT_PARA 2'))).not.toContain('sigue igual');
   });
 
   it('el gancho que escribe la lista es el que electron-builder va a cargar', async () => {

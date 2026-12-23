@@ -39,9 +39,18 @@
     SetOutPath $INSTDIR
     File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
     !insertmacro ORBIT_MOTOR '--confirmar "$INSTDIR"'
+    ${If} $0 <> 0
+    ${AndIfNot} ${FileExists} "$INSTDIR\.orbit-antes\*.*"
+      StrCpy $0 0 ; murió limpiando: ya había dado por buena la nueva, y está entera
+    ${EndIf}
     StrCpy $orbitPuesta ""
   ${EndIf}
   ${If} $0 <> 0
+    ; El motor vuelve solo si puede. Si murió a mitad no pudo: se le pide aquí.
+    !insertmacro ORBIT_DEVOLVER
+    ${If} $0 <> 0
+      !insertmacro ORBIT_PARA 8 "No se pudo instalar y Orbit quedó a medias. Reinicia el PC y vuelve a abrir el instalador: lo deja bien. Tus proyectos siguen en su sitio." "Couldn’t install, and Orbit was left half done. Restart your PC and open the installer again to fix it. Your projects are where they were."
+    ${EndIf}
     ${If} $orbitHabia != "1" ; no había Orbit: tampoco se queda a medias
       Delete "$INSTDIR\${UNINSTALL_FILENAME}"
       Delete "$INSTDIR\uninstallerIcon.ico"

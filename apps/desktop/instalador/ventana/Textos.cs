@@ -103,7 +103,10 @@ namespace OrbitSetup {
       return Error("carpeta", T.R("Esa carpeta no sirve", "That folder won’t work"), T.R("Ya tiene otros archivos, es del sistema o su ruta es muy larga. Elige otra.", "It has other files, belongs to the system or its path is too long. Pick another one."),
         elegir ? T.R("Volver", "Back") : T.R("Cerrar", "Close"), null);
     }
-    public static Pantalla Fallo(bool quitando) {
+    public static Pantalla Fallo(bool quitando, string porque = "") {
+      if (porque == "a medias") return Error("fallo", T.R("Orbit quedó a medias", "Orbit is half done"), quitando
+        ? T.R("Se paró mientras se quitaba y no se pudo volver atrás. Reinicia el PC y vuelve a quitarlo.", "It stopped while being removed and couldn’t be undone. Restart your PC and remove it again.")
+        : T.R("Se paró a mitad y no se pudo volver atrás. Reinicia el PC y vuelve a abrir el instalador: lo deja bien.", "It stopped halfway and couldn’t be undone. Restart your PC and open the installer again to fix it."), T.R("Cerrar", "Close"), T.R("Ver el registro", "View log"));
       return quitando
         ? Error("fallo", T.R("No se pudo quitar", "Couldn’t remove it"), T.R("Otro programa tiene ocupados los archivos de Orbit. Cierra lo que tengas abierto y vuelve a probar.", "Another program is holding Orbit’s files. Close what you have open and try again."), T.R("Cerrar", "Close"), T.R("Ver el registro", "View log"))
         : Error("fallo", T.R("No se pudo instalar", "Couldn’t install"), T.R("Otro programa, quizá el antivirus, tiene ocupados los archivos de Orbit. Vuelve a abrir el instalador.", "Another program, maybe your antivirus, is holding Orbit’s files. Open the installer again."), T.R("Cerrar", "Close"), T.R("Ver el registro", "View log"));

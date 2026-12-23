@@ -26,7 +26,18 @@ namespace OrbitSetup {
     public static int Intentos = 15; // de 200 ms: un antivirus mirando un archivo lo suelta enseguida
 #if PRUEBAS
     public static Action<string> Paso = delegate { };
+    public sealed class Corte : Exception { }
 #endif
+    /// Se vuelve atrás ante cualquier fallo, también uno que nadie esperaba. Lo único que pasa de
+    /// largo es el corte de las pruebas, que hace de proceso muerto: ahí no queda quien vuelva.
+    static bool SeFueLaLuz(Exception e) {
+#if PRUEBAS
+      return e is Corte;
+#else
+      return false;
+#endif
+    }
+    static string Que(Exception e) { return Previsto(e) ? e.GetType().Name + " " + e.Message : e.ToString(); }
     static void AlPaso(string que) {
 #if PRUEBAS
       Paso(que);
@@ -80,7 +91,7 @@ namespace OrbitSetup {
 
     static int Intenta(string que, string carpeta, Func<string, int> hacer) {
       var c = Rutas.Limpia(carpeta); if (c == null) return NoVale;
-      try { int r = hacer(c); Registro.Apunta(que + ": " + r); return r; } catch (Exception e) { if (!Previsto(e)) throw; Registro.Apunta(que + ": " + e.GetType().Name + " " + e.Message); return NoPudo; }
+      try { int r = hacer(c); Registro.Apunta(que + ": " + r); return r; } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta(que + ": " + Que(e)); return NoPudo; }
     }
 
     /// Antes de descomprimir: deshace lo que otro dejó a medias y abre `.orbit-nueva`, vacía.
@@ -111,7 +122,7 @@ namespace OrbitSetup {
           foreach (var r in nuevos) Mover(Path.Combine(nueva, r), Path.Combine(c, r));
           no = Inventario.PorQueNoEsta(c, lista); if (no != null) throw new IOException(no);
         } catch (Exception e) {
-          if (!Previsto(e)) throw; Registro.Apunta("se vuelve a la de antes: " + e.Message);
+          if (SeFueLaLuz(e)) throw; Registro.Apunta("se vuelve a la de antes: " + Que(e));
           if (Devolver(c)) { BorrarNuestra(c, Nueva); SiVacia(c); } return NoPudo; // si no volvió todo, la nueva dice qué faltaba por poner
         }
         BorrarNuestra(c, Nueva); return Bien;
@@ -127,15 +138,20 @@ namespace OrbitSetup {
           if (no != null) throw new IOException("no quedó entera: " + no);
           if (File.Exists(Path.Combine(antes, Ajenos))) foreach (var x in Apartados(antes)) { var de = Path.Combine(antes, "ajeno", x[0]); if (Hay(de)) Mover(de, Path.Combine(c, x[1])); }
           Tirar(c); return Bien;
-        } catch (Exception e) { if (!Previsto(e)) throw; Registro.Apunta("se vuelve a la de antes: " + e.Message); Devolver(c); return NoPudo; }
+        } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta("se vuelve a la de antes: " + Que(e)); Devolver(c); return NoPudo; }
       });
     }
     static void Tirar(string c) {
       var antes = Path.Combine(c, Antes); var viejos = Archivos(Path.Combine(antes, "orbit")); var basura = Basura + Guid.NewGuid().ToString("N").Substring(0, 8);
       Mover(antes, Path.Combine(c, basura)); // hecho: lo que siga aquí ya es basura, y si algo no se deja borrar, la quita la próxima vez
-      try { BorrarNuestra(c, basura); Vacias(c, viejos); } catch (Exception e) { if (!Previsto(e)) throw; Registro.Apunta("queda basura: " + e.Message); }
+      try { BorrarNuestra(c, basura); Vacias(c, viejos); } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta("queda basura: " + Que(e)); }
     }
 
+    /// Lo que pide NSIS cuando «--poner», «--confirmar» o «--quitar» no dan 0, también porque el
+    /// proceso muriera a mitad. Bien solo si queda lo que había.
+    public static int Vuelve(string carpeta) {
+      return Intenta("devolver", carpeta, delegate(string c) { if (!Devolver(c)) return NoPudo; BorrarNuestra(c, Nueva); SiVacia(c); return Bien; });
+    }
     /// Vuelve la versión de antes. Se puede repetir desde donde se quedara.
     public static bool Devolver(string c) {
       var antes = Path.Combine(c, Antes); var nueva = Path.Combine(c, Nueva); if (!Hay(antes)) return true; if (!EsCarpeta(antes)) return false;
@@ -162,7 +178,7 @@ namespace OrbitSetup {
         foreach (var de in new[] { "orbit", "ajeno" }) Vaciar(Path.Combine(antes, de), de == "ajeno" ? c : null);
         foreach (var n in new[] { Ajenos, Devolviendo }) if (File.Exists(Path.Combine(antes, n))) Datos.Borrar(Path.Combine(antes, n), Registro.Apunta);
         SiVacia(antes); return !Hay(antes);
-      } catch (Exception e) { if (!Previsto(e)) throw; Registro.Apunta("no se pudo devolver todo: " + e.Message); return false; }
+      } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta("no se pudo devolver todo: " + Que(e)); return false; }
     }
     /// Quita las carpetas vacías de `de`. Con `rehacer`, antes las deja también ahí: estaban.
     static void Vaciar(string de, string rehacer) {
@@ -185,7 +201,7 @@ namespace OrbitSetup {
           Escribir(Path.Combine(antes, Nuevos), new string[0]);
           foreach (var r in Inventario.Presentes(c, suyos)) Mover(Path.Combine(c, r), Path.Combine(antes, "orbit", r));
           Tirar(c);
-        } catch (Exception e) { if (!Previsto(e)) throw; Registro.Apunta("no se quita: " + e.Message); Devolver(c); return NoPudo; }
+        } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta("no se quita: " + Que(e)); Devolver(c); return NoPudo; }
         // El desinstalador se va el último: hasta aquí, si algo falla, se puede volver a intentar.
         var q = Path.Combine(c, Inventario.Quitador); if (File.Exists(q)) Datos.Borrar(q, Registro.Apunta);
         SiVacia(c); return Bien;

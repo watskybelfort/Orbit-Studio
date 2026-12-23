@@ -9,7 +9,8 @@
 ; instala ni se quita nada: solo su 0 quiere decir «sigue».
 ;
 ; Con qué código acaba: 0 bien · 1 cancelado · 2 no se pudo · 3 la carpeta o la
-; orden no valen · 5 Orbit seguía abierto · 6 la descarga llegó mal · 7 no cabe.
+; orden no valen · 5 Orbit seguía abierto · 6 la descarga llegó mal · 7 no cabe ·
+; 8 quedó a medias y no se pudo volver atrás: lo arregla abrirlo otra vez.
 ;
 ; electron-builder pone este archivo al principio de sus DOS compilaciones.
 
@@ -83,6 +84,17 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   !else
     Call orbitMotor
   !endif
+!macroend
+; El motor falló, o murió a mitad: se deshace. $0 solo es 0 si quedó lo que había; si no,
+; se deja dicho para que la ventana no asegure lo contrario.
+!macro ORBIT_DEVOLVER
+  !insertmacro ORBIT_MOTOR '--devolver "$INSTDIR"'
+  ${IfNot} ${FileExists} "$INSTDIR\.orbit-antes\*.*"
+    StrCpy $0 0 ; sin ella no hay nada movido, aunque Windows no deje correr el motor
+  ${EndIf}
+  ${If} $0 <> 0
+    WriteINIStr "$PLUGINSDIR\orbit.ini" "fin" "porque" "a medias"
+  ${EndIf}
 !macroend
 ; Borrar los datos de la persona se pide en la ventana, grupo a grupo. La orden
 ; de electron-builder se llevaría la carpeta entera, grabaciones incluidas.
@@ -337,7 +349,10 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     Function .onInstFailed
       SetErrorLevel 2 ; se paró a mitad: que en silencio también se sepa
       ${If} $orbitPuesta == "1"
-        !insertmacro ORBIT_MOTOR '--devolver "$INSTDIR"'
+        !insertmacro ORBIT_DEVOLVER
+        ${If} $0 <> 0
+          SetErrorLevel 8
+        ${EndIf}
       ${EndIf}
       !insertmacro ORBIT_AVISA $orbitEvFallo
     FunctionEnd
@@ -514,6 +529,10 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   !insertmacro ORBIT_MOTOR '--quitar "$INSTDIR"'
   ${If} $0 <> 0
     SetErrorLevel 2
+    !insertmacro ORBIT_DEVOLVER
+    ${If} $0 <> 0
+      SetErrorLevel 8
+    ${EndIf}
     Abort
   ${EndIf}
 !macroend
