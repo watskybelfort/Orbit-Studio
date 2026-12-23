@@ -21,6 +21,7 @@ import { Option } from './Option';
 import { PluginOwnView } from './PluginOwnView';
 import { ReverbBody } from './ReverbBody';
 import { NoteSource, Sidechain } from './Sidechain';
+import { TimeBody } from './TimeBody';
 
 /** Los que tienen gráfica. El EQ va aparte: sus perillas del pie son las de la banda elegida. */
 const GRAPHS: Partial<Record<EffectKind, ComponentType<GraphProps>>> = {
@@ -32,6 +33,7 @@ const GRAPHS: Partial<Record<EffectKind, ComponentType<GraphProps>>> = {
   autofilter: FilterBody,
   delay: DelayBody,
   reverb: ReverbBody,
+  timefx: TimeBody,
 };
 
 export interface BodyProps {

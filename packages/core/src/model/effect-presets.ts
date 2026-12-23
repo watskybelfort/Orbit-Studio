@@ -26,6 +26,8 @@ export const EFFECT_CONTEXT_KEYS: Partial<Record<EffectKind, readonly string[]>>
   // La calidad es latencia: en la entrada va a 1x para oírse al cantar.
   clipper: ['quality', 'listen'],
   deesser: ['listen'],
+  // Un pad pulsado no es de ningún preajuste.
+  timefx: ['fire'],
   // Un proyecto viejo sigue en Clásico aunque se le ponga un preajuste; el recién puesto, en Suave.
   limiter: ['mode'],
 };
@@ -176,6 +178,21 @@ export const EFFECT_PRESETS: readonly EffectPreset[] = [
   preset('bombeo-graves', 'pump', tr('Solo el grave', 'Lows only'),
     tr('Hace sitio al bombo por abajo y deja los agudos quietos.', 'Makes room for the kick down low and leaves the highs alone.'),
     { trigger: 0, amount: 1, length: 3, hold: 0.12, curve: -0.1, highs: 0, split: 140 }),
+  preset('tiempo-melodia', 'timefx', tr('Melodía a media', 'Half-time melody'),
+    tr('La melodía a la mitad y una octava abajo, compás a compás.', 'The melody at half speed and an octave down, bar by bar.'),
+    { mode: 0, span: 3, smooth: 0.014 }),
+  preset('tiempo-caida', 'timefx', tr('Caída al revés', 'Reverse drop'),
+    tr('Da la vuelta al último medio compás de cada ocho.', 'Flips the last half bar of every eight.'),
+    { mode: 6, span: 2, when: 4, smooth: 0.006 }),
+  preset('tiempo-redoble', 'timefx', tr('Redoble de dembow', 'Dembow roll'),
+    tr('Repite en semicorcheas el final de cada cuatro compases, con el grave intacto.', 'Stutters in sixteenths at the end of every four bars, lows untouched.'),
+    { mode: 3, span: 1, chunk: 4, when: 3, lowKeep: 120, smooth: 0.003 }),
+  preset('tiempo-frenazo', 'timefx', tr('Frenazo de cinta', 'Tape brake'),
+    tr('La cinta se para al final de cada ocho compases.', 'The tape stops at the end of every eight bars.'),
+    { mode: 4, span: 2, when: 4, brake: 1.2, smooth: 0.005 }),
+  preset('tiempo-puerta', 'timefx', tr('Puerta de almacén', 'Warehouse gate'),
+    tr('Corta en semicorcheas y deja pasar el grave. Para techno.', 'Chops in sixteenths and lets the lows through. For techno.'),
+    { mode: 7, chunk: 4, open: 0.55, lowKeep: 140, smooth: 0.003 }),
 ];
 
 /** Los de un efecto, en su orden. */

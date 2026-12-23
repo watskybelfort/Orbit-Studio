@@ -11,6 +11,7 @@ import { LimiterModes } from './smooth-limiter';
 import { ClipUnit } from './clip';
 import { DeEsserUnit } from './deesser';
 import { PumpUnit } from './pump';
+import { TimeFxUnit } from './time-fx';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
 import { Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
@@ -1431,6 +1432,7 @@ export function createEffect(kind: EffectKind, sr: number): EffectUnit {
     case 'limiter': return new LimiterModes(sr, new LimiterUnit(sr));
     case 'deesser': return new DeEsserUnit(sr);
     case 'pump': return new PumpUnit(sr);
+    case 'timefx': return new TimeFxUnit(sr);
     case 'clipper': return new ClipUnit(sr);
     case 'reverb': return new ReverbUnit(sr);
     case 'convolver': return new ConvolverUnit(sr);

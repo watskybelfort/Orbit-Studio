@@ -64,6 +64,7 @@ const LIVE: Readonly<Record<EffectKind, (slot: LiveSlot) => string>> = {
   clipper: (s) => formatDb(param(s, 'push'), { trim: true, signed: true }),
   deesser: (s) => formatHz(param(s, 'freq')),
   pump: (s) => formatParamValue(EFFECT_PARAMS.pump[0]!, param(s, 'amount')),
+  timefx: (s) => paramOptionLabel(EFFECT_PARAMS.timefx[0]!.options![Math.round(param(s, 'mode'))] ?? ''),
   gate: decibels('threshold'),
   reverb: mix,
   convolver: mix,

@@ -141,6 +141,52 @@
   color: var(--text);
 }
 
+/* Los pads de Orbit Tiempo. */
+.time-pads {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 16px 4px;
+}
+
+.time-pad-grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 6px;
+}
+
+.time-pad,
+.time-try {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  touch-action: none;
+}
+
+.time-pad:hover,
+.time-try:hover {
+  border-color: var(--text-dim);
+}
+
+.time-pad.is-on {
+  border-color: var(--accent);
+}
+
+.time-pad.is-held,
+.time-try.is-held {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 /* Seis perillas en los 420 de la pequeña. */
 .fxw.is-narrow .fxw-foot {
   column-gap: 4px;

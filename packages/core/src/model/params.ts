@@ -335,6 +335,18 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('threshold', 'Thresh', -60, 0, -24, { unit: 'dB', more: true }),
     p('split', 'Split', 60, 400, 150, { unit: 'Hz', curve: 'exp', more: true }),
   ],
+  // A la mitad, repetir, frenazo… (dsp/time-fx.ts). Las listas no se pueden ampliar: la automatización guarda de 0 a 1.
+  timefx: [
+    p('mode', 'Mode', 0, 7, 0, { options: ['Half', 'Two thirds', 'Quarter', 'Stutter', 'Tape stop', 'Spin up', 'Reverse', 'Gate'] }),
+    p('chunk', 'Slice', 0, 7, 4, { options: ['1/64', '1/32T', '1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4'] }),
+    p('span', 'Span', 0, 5, 3, { options: ['1/8', '1/4', '1/2', '1 bar', '2 bars', '4 bars'] }),
+    p('when', 'When', 0, 6, 0, { options: ['Always', 'End of 1 bar', 'End of 2 bars', 'End of 4 bars', 'End of 8 bars', 'End of 16 bars', 'By hand'] }),
+    p('fire', 'Fire', 0, 1, 0, { options: ['Off', 'On'], more: true }),
+    p('open', 'Open', 0.1, 0.9, 0.5, { more: true }),
+    p('brake', 'Brake', 0.5, 3, 1, { more: true }),
+    p('lowKeep', 'Keep lows', 20, 300, 20, { unit: 'Hz', curve: 'exp', more: true }),
+    p('smooth', 'Smoothing', 0.001, 0.08, 0.012, { unit: 's', curve: 'exp', more: true }),
+  ],
   reverb: [
     p('size', 'Size', 0, 1, 0.6),
     p('damp', 'Damp', 0, 1, 0.4),
@@ -460,6 +472,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   clipper: 'Orbit Clip',
   deesser: 'Orbit De-esser',
   pump: 'Orbit Bombeo',
+  timefx: 'Orbit Tiempo',
   reverb: 'Orbit Reverb',
   convolver: 'Orbit Convolver',
   vinyl: 'Orbit Vinyl',

@@ -33,7 +33,7 @@ const FAMILIES: readonly { label: string; kinds: readonly EffectKind[] }[] = [
   { label: tr('Espacio', 'Space'), kinds: ['reverb', 'convolver', 'delay', 'stereo'] },
   { label: tr('Modulación', 'Modulation'), kinds: ['chorus', 'flanger', 'phaser'] },
   { label: tr('Color', 'Color'), kinds: ['distortion', 'bitcrush', 'vinyl'] },
-  { label: tr('Tiempo y ritmo', 'Time and rhythm'), kinds: ['pump'] },
+  { label: tr('Tiempo y ritmo', 'Time and rhythm'), kinds: ['pump', 'timefx'] },
   { label: tr('Voz', 'Vocal'), kinds: ['autotune', 'deesser'] },
   { label: tr('Medir', 'Metering'), kinds: ['analyzer'] },
 ];
@@ -50,6 +50,7 @@ const KEYWORDS: Partial<Record<EffectKind, string>> = {
   clipper: 'recortar recorte recortador soft hard clipper clipping pico picos techo kclip standardclip',
   deesser: 'eses ese sibilancia siseo seseo esses sibilance de esser desser silbido',
   pump: 'bombeo bombear agacharse sidechain side chain ducking duck pumping lfotool kickstart shaperbox volumen volume',
+  timefx: 'gross beat halftime half time media velocidad stutter repetir glitch tape stop frenazo cinta reversa reverse al reves gate',
   gate: 'puerta ruido silencio noise gate silence respiraciones breath',
   reverb: 'sala reverberacion espacio room reverberation space hall hall cola tail placa plate ambiente',
   convolver: 'convolucion impulso sala convolution impulse room hall',

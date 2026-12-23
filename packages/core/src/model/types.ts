@@ -405,6 +405,7 @@ export type EffectKind =
   | 'clipper'
   | 'deesser'
   | 'pump'
+  | 'timefx'
   | 'reverb'
   | 'convolver'
   | 'vinyl'

@@ -26,6 +26,7 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   reverb: { size: M },
   deesser: { size: M },
   pump: { size: { w: 600, h: 450 }, hero: 'amount' },
+  timefx: { size: M },
   convolver: { size: S, hero: 'decay' },
   vinyl: { size: S, hero: 'crackle' },
   delay: { size: M },
