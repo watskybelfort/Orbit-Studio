@@ -387,6 +387,31 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   plugin: 'Plugin JS',
 };
 
+/*
+ * Efectos de una versión más nueva.
+ *
+ * El `kind` de un efecto viene de fuera —un archivo, una sala— y puede ser de
+ * una Orbit más nueva que esta. El modelo lo guarda tal cual y el motor deja
+ * pasar el audio. Quien lo tiene que pintar o nombrar pregunta aquí y no a las
+ * tablas: `EFFECT_PARAMS[kind]` de uno desconocido es `undefined`, y leerle
+ * `.length` dejaba la app en blanco.
+ */
+
+/** ¿Esta versión sabe qué es ese efecto? */
+export function isKnownEffect(kind: string): kind is EffectKind {
+  return Object.hasOwn(EFFECT_PARAMS, kind);
+}
+
+/** Los parámetros de un efecto que ya está en el proyecto; ninguno si no se conoce. */
+export function effectSpecs(kind: string): readonly ParamSpec[] {
+  return isKnownEffect(kind) ? EFFECT_PARAMS[kind] : [];
+}
+
+/** El nombre en pantalla de un efecto que ya está en el proyecto. */
+export function effectLabel(kind: string): string {
+  return isKnownEffect(kind) ? EFFECT_LABELS[kind] : tr('Efecto de una versión más nueva', 'Effect from a newer version');
+}
+
 export const INSTRUMENT_LABELS: Record<InstrumentKind, string> = {
   sub808: 'Orbit Sub',
   synth: 'Orbit Synth',

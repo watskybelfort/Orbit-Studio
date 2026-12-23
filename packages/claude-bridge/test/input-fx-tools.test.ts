@@ -181,3 +181,18 @@ describe('el asesor de mezcla y «voz por encima» ven la entrada', () => {
     expect(findVoiceTrack(p)).toBe(4);
   });
 });
+
+describe('un efecto de una versión más nueva', () => {
+  const future = { id: 'raro', kind: 'multibanda-2028', enabled: true, mix: 1, params: { cruce: 180 } } as unknown as EffectSlot;
+
+  it('se lee, se apaga y se quita; pedirle una perilla lo dice en vez de romper', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: future });
+    expect((await executor.execute('get_project', { detail: 'full' })).text).toContain('multibanda-2028');
+    await expect(executor.execute('set_effect', { trackIndex: 2, slotIndex: 1, params: { cruce: 90 } })).rejects.toThrow(/\(ninguno\)/);
+    await executor.execute('set_effect', { trackIndex: 2, slotIndex: 1, enabled: false });
+    expect(store.project.mixer[2]!.slots[1]).toEqual({ ...future, enabled: false });
+    await executor.execute('remove_effect', { trackIndex: 2, slotIndex: 1 });
+    expect(store.project.mixer[2]!.slots[1]).toBeNull();
+  });
+});

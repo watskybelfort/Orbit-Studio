@@ -36,6 +36,7 @@ import {
   createKeymapZone,
   createPattern,
   dbToGain,
+  effectSpecs,
 
   findParamSpec,
   gainToDb,
@@ -315,7 +316,7 @@ function chainOf(chain: EffectChain): string {
 
 function validateParams(
   raw: unknown,
-  specs: ParamSpec[],
+  specs: readonly ParamSpec[],
   what: string,
 ): Record<string, number> {
   const o = asObject(raw);
@@ -1305,7 +1306,7 @@ export class ToolExecutor {
     const changed: string[] = [];
 
     if (a['params'] !== undefined) {
-      const params = validateParams(a['params'], EFFECT_PARAMS[slot.kind], slot.kind);
+      const params = validateParams(a['params'], effectSpecs(slot.kind), slot.kind);
       for (const [key, value] of Object.entries(params)) {
         commands.push({
           type: chain === 'input' ? 'setInputEffectParam' : 'setEffectParam',
@@ -1517,9 +1518,10 @@ export class ToolExecutor {
         const slotIndex = reqNumber(o, 'slotIndex');
         const slot = this.slotAt(trackIndex, slotIndex);
         const param = reqString(o, 'param');
-        if (!findParamSpec(EFFECT_PARAMS[slot.kind], param)) {
+        const specs = effectSpecs(slot.kind);
+        if (!findParamSpec(specs, param)) {
           throw new ToolError(
-            `El ${slot.kind} del slot ${slotIndex} no tiene el parámetro "${param}". Válidos: ${EFFECT_PARAMS[slot.kind].map((s) => s.key).join(', ')}`,
+            `El ${slot.kind} del slot ${slotIndex} no tiene el parámetro "${param}". Válidos: ${specs.map((s) => s.key).join(', ') || '(ninguno)'}`,
           );
         }
         return { kind: 'effect', trackIndex, slotIndex, param };

@@ -12,7 +12,7 @@
 
 import type { Command } from '../commands';
 import { tr } from '../i18n';
-import { EFFECT_LABELS, EFFECT_PARAMS, INSTRUMENT_PARAMS, denormalizeParam, findParamSpec, normalizeParam, type ParamSpec } from './params';
+import { INSTRUMENT_PARAMS, denormalizeParam, effectLabel, effectSpecs, findParamSpec, normalizeParam, type ParamSpec } from './params';
 import { formatParamValue, paramLabel } from './param-text';
 import type { ParamRef, Project } from './types';
 import { formatDb, formatGain, formatNumber, formatPan, formatPercent, formatUnit } from '../format-number';
@@ -102,11 +102,11 @@ export function paramSpecOf(ref: ParamRef, project: Project): ParamSpec | undefi
   }
   if (ref.kind === 'effect') {
     const slot = project.mixer[ref.trackIndex]?.slots[ref.slotIndex];
-    return slot ? findParamSpec(EFFECT_PARAMS[slot.kind], ref.param) : undefined;
+    return slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
   }
   if (ref.kind === 'channelFx') {
     const slot = channelSlot(ref, project);
-    return slot ? findParamSpec(EFFECT_PARAMS[slot.kind], ref.param) : undefined;
+    return slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
   }
   return undefined;
 }
@@ -150,15 +150,15 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
     case 'effect': {
       const t = project.mixer[ref.trackIndex];
       const slot = t?.slots[ref.slotIndex];
-      const fx = slot ? EFFECT_LABELS[slot.kind] : `slot ${ref.slotIndex + 1}`;
-      const spec = slot ? findParamSpec(EFFECT_PARAMS[slot.kind], ref.param) : undefined;
+      const fx = slot ? effectLabel(slot.kind) : `slot ${ref.slotIndex + 1}`;
+      const spec = slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
       return `${t?.name ?? `Mixer ${ref.trackIndex}`} · ${fx} · ${spec ? paramLabel(spec.label) : ref.param}`;
     }
     case 'channelFx': {
       const ch = project.channels[ref.channelId];
       const slot = channelSlot(ref, project);
-      const fx = slot ? EFFECT_LABELS[slot.kind] : `slot ${ref.slotIndex + 1}`;
-      const spec = slot ? findParamSpec(EFFECT_PARAMS[slot.kind], ref.param) : undefined;
+      const fx = slot ? effectLabel(slot.kind) : `slot ${ref.slotIndex + 1}`;
+      const spec = slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
       return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${fx} · ${spec ? paramLabel(spec.label) : ref.param}`;
     }
     case 'transport':
