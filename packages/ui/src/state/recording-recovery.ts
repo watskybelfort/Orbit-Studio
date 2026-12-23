@@ -46,15 +46,28 @@ import { heightForTakeLanes, recordedTakeSegments } from './take-stack';
 interface RecoveryState {
   /** El diario huérfano más reciente, si hay. */
   offer: JournalInfo | null;
+  /** Hay un diario tan reciente que aún no se sabe si se perdió: se mira otra vez enseguida. */
+  waiting: boolean;
   busy: boolean;
   error: string | null;
 }
 
 export const useTakeRecovery = create<RecoveryState>(() => ({
   offer: null,
+  waiting: false,
   busy: false,
   error: null,
 }));
+
+/**
+ * ¿Hay una toma interrumpida que ofrecer, o puede haberla? Al reabrir enseguida
+ * el cartel tarda unos segundos en salir: sin contar esa espera, la pantalla de
+ * inicio se ponía delante y lo tapaba.
+ */
+export function isTakeRecoveryPending(): boolean {
+  const { offer, waiting } = useTakeRecovery.getState();
+  return offer !== null || waiting;
+}
 
 /** ¿Ya se miró en este renderer? Ofrecer es cosa del arranque, una vez. */
 let checked = false;
@@ -104,9 +117,10 @@ async function lookForOrphans(first: boolean, seen?: ReadonlyMap<string, number>
     if (first && pick.fresh.length > 0) {
       const again = new Map(pick.fresh.map((journal) => [journal.id, journal.modifiedAt]));
       if (recheck !== null) clearTimeout(recheck);
+      useTakeRecovery.setState({ waiting: true });
       recheck = setTimeout(() => {
         recheck = null;
-        void lookForOrphans(false, again);
+        void lookForOrphans(false, again).finally(() => useTakeRecovery.setState({ waiting: false }));
       }, JOURNAL_LIVE_MS + 500);
     }
   } catch {
@@ -170,7 +184,7 @@ export function resetRecordingRecoveryForTest(): void {
   checked = false;
   if (recheck !== null) clearTimeout(recheck);
   recheck = null;
-  useTakeRecovery.setState({ offer: null, busy: false, error: null });
+  useTakeRecovery.setState({ offer: null, waiting: false, busy: false, error: null });
 }
 
 /**

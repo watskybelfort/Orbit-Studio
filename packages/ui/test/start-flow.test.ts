@@ -253,7 +253,7 @@ describe('cableado', () => {
     // …que no se pone encima del otro cartel ni de un proyecto con algo.
     const helper = src.slice(src.indexOf('function showStartAfterDiscard'));
     expect(helper).toContain('if (otherRecoveryPending) return;');
-    expect(helper).toContain('useTakeRecovery.getState().offer !== null || !isProjectEmpty(store.project)');
+    expect(helper).toContain('isTakeRecoveryPending() || !isProjectEmpty(store.project)');
   });
 
   it('menú: Grabar → Grabar voz sobre un beat…, Ver → Pantalla completa (F11), Ayuda → Pantalla de inicio…', () => {

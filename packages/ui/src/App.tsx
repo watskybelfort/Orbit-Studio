@@ -91,6 +91,7 @@ import { dismissCaptureRecovery, useTrackCapture } from './state/track-capture';
 import { dismissRecorderError, dismissRecorderRecovery, useRecorderStore } from './state/recorder';
 import {
   checkRecordingRecovery,
+  isTakeRecoveryPending,
   discardInterruptedTake,
   recoverInterruptedTake,
   useTakeRecovery,
@@ -131,7 +132,7 @@ function showStartAfterDiscard(otherRecoveryPending: boolean): void {
     .get()
     .then((settings) => {
       if (!parseStartScreenSetting(settings[START_SCREEN_KEY])) return;
-      if (useTakeRecovery.getState().offer !== null || !isProjectEmpty(store.project)) return;
+      if (isTakeRecoveryPending() || !isProjectEmpty(store.project)) return;
       showStartScreen();
     })
     .catch(() => undefined);
@@ -299,7 +300,7 @@ function AppRuntime() {
       // el ajuste de arranque (no sobre un cartel de Recuperar).
       const launchPath = await window.orbit?.project.takeLaunchPath().catch(() => null) ?? null;
       if (!alive) return;
-      const recoveryPending = found.length > 0 || useTakeRecovery.getState().offer !== null;
+      const recoveryPending = found.length > 0 || isTakeRecoveryPending();
       // Tras cambiar de idioma se vuelve al proyecto que estaba abierto, sea
       // cual sea el ajuste de arranque (ver `i18n/locale.ts`).
       const reopen = localeReopen;
@@ -313,6 +314,14 @@ function AppRuntime() {
             launchPath,
           });
       if (!alive) return;
+      // Se esperaba a saber si una toma se perdió y no: se arranca sin cartel.
+      if (decision.kind === 'recovery' && useTakeRecovery.getState().waiting) {
+        const off = useTakeRecovery.subscribe(({ waiting }) => {
+          if (waiting) return;
+          off();
+          if (alive) showStartAfterDiscard(useRecoveryOffers.getState().offers.length > 0);
+        });
+      }
       if (decision.kind === 'open') await openRecentProject(decision.path);
       else if (decision.kind === 'missing') {
         toast({ text: missingProjectNotice(decision.name), kind: 'warning', dedupeKey: 'startup-missing' });

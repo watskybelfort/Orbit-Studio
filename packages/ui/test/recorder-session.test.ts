@@ -812,8 +812,25 @@ describe('diario de la toma: parar normal no deja nada que «recuperar»', () =>
     });
     await r.recovery.checkRecordingRecovery();
     expect(r.recovery.useTakeRecovery.getState().offer).toBeNull();
+    // Mientras tanto cuenta como pendiente: la pantalla de inicio no se pone delante.
+    expect(r.recovery.isTakeRecoveryPending()).toBe(true);
     await vi.advanceTimersByTimeAsync(r.takeJournal.JOURNAL_LIVE_MS + 600);
-    expect(r.recovery.useTakeRecovery.getState().offer?.id).toBe('reciente-1');
+    expect(r.recovery.useTakeRecovery.getState()).toMatchObject({ offer: { id: 'reciente-1' }, waiting: false });
+  });
+
+  it('si resulta que otra ventana lo sigue escribiendo, deja de contar como pendiente', async () => {
+    const r = await journalRig();
+    const live = {
+      meta: { id: 'viva-1', title: 'Otra canción', startedAt: Date.now() - 3000, sampleRate: 48_000 },
+      frames: 48_000,
+      modifiedAt: Date.now() - 500,
+    };
+    r.journal.disk.set('viva-1', live);
+    await r.recovery.checkRecordingRecovery();
+    live.modifiedAt += 4000;
+    await vi.advanceTimersByTimeAsync(r.takeJournal.JOURNAL_LIVE_MS + 600);
+    expect(r.recovery.useTakeRecovery.getState().offer).toBeNull();
+    expect(r.recovery.isTakeRecoveryPending()).toBe(false);
   });
 });
 
