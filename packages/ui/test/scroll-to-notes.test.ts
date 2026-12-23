@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { Note } from '@orbit/core';
 import { COMPOSER_GENRES, composeBeat } from '@orbit/sound-library';
 import { pianoRows, rowIndex } from '../src/editors/pianoroll/drum-lanes';
-import { homeKey, noteInView, openingScroll, type RollView } from '../src/editors/pianoroll/scroll-to-notes';
+import { allOutOfSight, homeKey, noteInView, openingScroll, type RollView } from '../src/editors/pianoroll/scroll-to-notes';
 
 const KEYS = 120;
 const rowOf = rowIndex(pianoRows(KEYS));
@@ -99,6 +99,23 @@ describe('el sitio se recuerda, pero no para enseñar un hueco', () => {
   it('un sitio guardado con otra altura de ventana no deja filas en blanco debajo', () => {
     const remembered = { x: 0, y: 120 * 14 - 100 };
     expect(openingScroll([], view, { ...first, remembered }).y).toBe(120 * 14 - 280);
+  });
+});
+
+describe('un canal vacío que se llena', () => {
+  // De la fila 20 (cortada: se ven 4 px) a la 40 (cortada: se ven 10).
+  const view = roll(280);
+  const at = { x: 0, y: 20 * 14 + 10 };
+  const key = (row: number) => 119 - row;
+
+  it('dibujar no mueve la vista, tampoco en una fila cortada por el borde', () => {
+    for (const row of [20, 21, 30, 39, 40]) expect(allOutOfSight([note(key(row))], at, view), `fila ${row}`).toBe(false);
+  });
+
+  it('lo que llega de fuera y cae lejos, sí', () => {
+    expect(allOutOfSight([note(key(15)), note(key(60))], at, view)).toBe(true);
+    expect(allOutOfSight([note(key(30), 64)], at, view)).toBe(true);
+    expect(allOutOfSight([note(key(15)), note(key(30))], at, view)).toBe(false);
   });
 });
 

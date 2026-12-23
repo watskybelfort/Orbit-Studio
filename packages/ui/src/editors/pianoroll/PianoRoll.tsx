@@ -63,7 +63,7 @@ import {
   transposePatches,
 } from './note-tools';
 import { projectKeySignature, scaleFromProjectKey } from './scale-default';
-import { homeKey, noteInView, openingScroll, type RollView } from './scroll-to-notes';
+import { allOutOfSight, homeKey, openingScroll, type RollView } from './scroll-to-notes';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
 import { pianoRollPaletteCommands } from './palette-actions';
 import { registerEditorPaletteProvider } from '../../palette/registry';
@@ -348,8 +348,7 @@ export function PianoRoll() {
   useLayoutEffect(() => {
     const v = wheelView.current;
     const roll = rollView(v.zoom);
-    const at = { x: v.scrollX, y: v.scrollY };
-    if (roll && v.notes.length > 0 && !v.notes.some((n) => noteInView(n, at, roll))) placeView();
+    if (roll && !isEmpty && allOutOfSight(v.notes, { x: v.scrollX, y: v.scrollY }, roll)) placeView();
   }, [isEmpty, placeView, rollView]);
 
   // Lo guardado llega tarde (lectura asíncrona de ajustes): se aplica entonces.

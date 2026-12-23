@@ -54,6 +54,15 @@ export function noteInView(n: Placed, at: ScrollPos, view: RollView): boolean {
   return row * view.rowH >= at.y && (row + 1) * view.rowH <= at.y + view.height;
 }
 
+/**
+ * ¿Han caído todas fuera de la vista? Una fila cortada por el borde cuenta como
+ * vista: puede ser donde se está dibujando, y no hay que moverla bajo el ratón.
+ */
+export function allOutOfSight(notes: readonly Placed[], at: ScrollPos, view: RollView): boolean {
+  const wide = { ...view, height: view.height + view.rowH * 2 };
+  return !notes.some((n) => noteInView(n, { x: at.x, y: at.y - view.rowH }, wide));
+}
+
 /** Scroll que deja las filas `top`–`bottom` en el medio, sin salirse del teclado. */
 function centerRows(top: number, bottom: number, view: RollView): number {
   const max = Math.max(0, view.rowOf.size * view.rowH - view.height);
