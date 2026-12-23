@@ -107,7 +107,7 @@ const EFFECTS: Record<Locale, Record<string, string>> = {
     filt: 'autofilter', filtro: 'autofilter', eq: 'eq', ecualizador: 'eq', graves: 'eq',
     an: 'analyzer', medir: 'analyzer', espectro: 'analyzer',
     c: 'compressor', comp: 'compressor', compresor: 'compressor', dinamica: 'compressor',
-    lim: 'limiter', master: 'limiter', gate: 'gate', puerta: 'gate', ruido: 'gate',
+    lim: 'limiter', master: 'limiter', clip: 'clipper', recortar: 'clipper', gate: 'gate', puerta: 'gate', ruido: 'gate',
     rev: 'reverb', sala: 'reverb', hall: 'reverb', conv: 'convolver', impulso: 'convolver',
     del: 'delay', eco: 'delay', st: 'stereo', ancho: 'stereo',
     ch: 'chorus', coro: 'chorus', fl: 'flanger', ph: 'phaser',
@@ -119,7 +119,7 @@ const EFFECTS: Record<Locale, Record<string, string>> = {
     auto: 'autotune', tune: 'autotune', pitch: 'autotune', vocal: 'autotune',
     filt: 'autofilter', sweep: 'autofilter', eq: 'eq', bass: 'eq',
     sc: 'analyzer', meter: 'analyzer', spectrum: 'analyzer',
-    c: 'compressor', comp: 'compressor', dyn: 'compressor', lim: 'limiter', loud: 'limiter', noise: 'gate',
+    c: 'compressor', comp: 'compressor', dyn: 'compressor', lim: 'limiter', clip: 'clipper', loud: 'limiter', noise: 'gate',
     rev: 'reverb', room: 'reverb', conv: 'convolver', echo: 'delay', wide: 'stereo',
     dist: 'distortion', sat: 'distortion', dust: 'vinyl',
     hall: 'reverb', sidechain: 'compressor', lofi: 'bitcrush', tape: 'distortion', lowpass: 'autofilter', ceiling: 'limiter',
@@ -174,7 +174,7 @@ describe.each(['es', 'en'] as const)('lo que mete Intro (%s)', (locale) => {
   });
 
   it('se lee en el orden de la búsqueda, sin familias por medio', () => {
-    expect(app.effects('c')).toEqual(['compressor', 'bitcrush', 'chorus', 'convolver']);
+    expect(app.effects('c')).toEqual(['compressor', 'clipper', 'bitcrush', 'chorus', 'convolver']);
   });
 
   it('sin nada escrito, el menú de siempre; con algo que no existe, nada', () => {

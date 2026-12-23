@@ -23,6 +23,8 @@ export interface EffectPreset {
 
 /** Lo que un preajuste respeta al aplicarse, por efecto. */
 export const EFFECT_CONTEXT_KEYS: Partial<Record<EffectKind, readonly string[]>> = {
+  // La calidad es latencia: en la entrada va a 1x para oírse al cantar.
+  clipper: ['quality', 'listen'],
 };
 
 const preset = (id: string, kind: EffectKind, name: string, why: string, params: Record<string, number>, mix?: number): EffectPreset => ({
@@ -126,6 +128,21 @@ export const EFFECT_PRESETS: readonly EffectPreset[] = [
   preset('filter-solo-aire', 'autofilter', tr('Solo aire', 'Air only'),
     tr('Quita todo lo de abajo. Para subidas y transiciones.', 'Removes everything below. For build-ups and transitions.'),
     { type: 1, cutoff: 3000, resonance: 0.2 }),
+  preset('clip-master-trap', 'clipper', tr('Máster de trap', 'Trap master'),
+    tr('3 dB más de volumen recortando solo los picos. Con el limitador detrás.', '3 dB louder by clipping only the peaks. With the limiter after it.'),
+    { push: 3, knee: 0.35 }),
+  preset('clip-808-bombo', 'clipper', tr('808 y bombo juntos', '808 and kick together'),
+    tr('Los funde en un solo golpe redondo, sin que ninguno se salga.', 'Blends them into one round hit, with neither sticking out.'),
+    { push: 6, ceiling: -1, knee: 0.6, output: -4 }),
+  preset('clip-caja', 'clipper', tr('Caja a raya', 'Snare in check'),
+    tr('Corta la punta de la caja y deja el cuerpo: cabe más alta en la mezcla.', 'Trims the tip of the snare and keeps its body: it fits louder in the mix.'),
+    { push: 4, ceiling: -3, knee: 0.15, output: -2.5 }),
+  preset('clip-bateria-redonda', 'clipper', tr('Batería redonda', 'Rounded drums'),
+    tr('Empieza a doblar pronto: satura más que recorta. Para boom bap.', 'Starts bending early: more saturation than clipping. For boom bap.'),
+    { push: 5, ceiling: -2, knee: 0.8, output: -2 }),
+  preset('clip-bombo-almacen', 'clipper', tr('Bombo de almacén', 'Warehouse kick'),
+    tr('Bombo de techno aplastado contra el techo, duro y seguido.', 'A techno kick crushed against the ceiling, hard and steady.'),
+    { push: 9, ceiling: -0.5, knee: 0.1, output: -5.5 }),
 ];
 
 /** Los de un efecto, en su orden. */

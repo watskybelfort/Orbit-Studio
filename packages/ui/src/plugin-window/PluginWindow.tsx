@@ -54,6 +54,7 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
   const [menu, setMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
   const [bandId, setBand] = useState<string | null>(null);
   const [morph, setMorph] = useState(0);
+  const [all, setAll] = useState(false);
   const ranges = useRef<Ranges>(new Map());
   const box = shownBox(win, room);
   const narrow = box.w < NARROW;
@@ -141,10 +142,13 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
   const bands = slot.kind === 'eq' ? eqBands(kind.specs) : [];
   const band = bands.find((b) => b.id === bandId) ?? bands.find((b) => bandOn(b, now.params)) ?? bands.find((b) => b.id === 'mid');
   const { hero } = fxLook(slot.kind, kind.specs);
-  const footKeys = band ? bandKeys(band) : slot.kind === 'autotune' ? [] : kind.specs.map((s) => s.key).filter((key) => key !== hero);
+  // Lo que casi nunca se toca espera detrás de «Más»: a la vista, cuatro mandos como mucho.
+  const extra = kind.specs.some((s) => s.more);
+  const specs = all ? kind.specs : kind.specs.filter((s) => !s.more);
+  const footKeys = band ? bandKeys(band) : slot.kind === 'autotune' ? [] : specs.map((s) => s.key).filter((key) => key !== hero);
   const knobs = footKeys.filter((key) => !controls.spec(key)?.options);
   const mixBelow = narrow && known && slot.kind !== 'analyzer';
-  const foot = knobs.length > 0 || mixBelow;
+  const foot = knobs.length > 0 || mixBelow || extra;
   // La entrada no se reproduce, se graba: el motor no la mide.
   const metered = known && at.chain !== 'input' && !UNMETERED.has(slot.kind);
   const title = `${kind.name} · ${owner}`;
@@ -205,7 +209,7 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
           {metered && <SlotMeter id={slot.id} which="in" />}
           <div className="fxw-body">
             <ErrorBoundary name={title}>
-              <FxBody view={view} kind={kind} hero={hero} param={param} controls={controls} params={now.params} bands={bands} band={band} onBand={setBand} />
+              <FxBody view={view} kind={kind} specs={specs} hero={hero} param={param} controls={controls} params={now.params} bands={bands} band={band} onBand={setBand} />
             </ErrorBoundary>
           </div>
           {metered && <SlotMeter id={slot.id} which="out" />}
@@ -216,6 +220,11 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
         <footer className="fxw-foot">
           {knobs.map((key) => param(key, 44))}
           {mixBelow && mix(44, tr('Mezcla', 'Mix'))}
+          {extra && (
+            <button type="button" className="fxw-all" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? tr('Menos', 'Less') : tr('Más', 'More')}
+            </button>
+          )}
         </footer>
       )}
       {!win.compact && <div className="iw-resize" {...resize} />}

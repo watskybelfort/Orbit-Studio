@@ -41,6 +41,7 @@ import {
   createPattern,
   dbToGain,
   effectMixAt,
+  freshEffectParams,
   effectSpecs,
 
   findParamSpec,
@@ -1296,8 +1297,7 @@ export class ToolExecutor {
       );
     }
 
-    const params: Record<string, number> = {};
-    for (const spec of EFFECT_PARAMS[kind]) params[spec.key] = spec.default;
+    const params = freshEffectParams(kind, chain);
     if (a['params'] !== undefined) {
       Object.assign(params, validateParams(a['params'], EFFECT_PARAMS[kind], kind));
     }

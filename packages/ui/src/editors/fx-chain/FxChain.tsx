@@ -17,7 +17,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { EFFECT_LABELS, effectMixAt, formatPercent, isKnownEffect, tr, type ChainRef, type EffectSlot, type Id } from '@orbit/core';
+import { EFFECT_LABELS, addEffectCommand, effectMixAt, formatPercent, isKnownEffect, tr, type ChainRef, type EffectSlot, type Id } from '@orbit/core';
 import { store } from '../../state/app';
 import { usePluginsStore } from '../../state/plugins';
 import { useProject } from '../../state/useProject';
@@ -140,7 +140,7 @@ function Chain({ at }: { at: ChainRef }) {
 
   const append = (slot: EffectSlot, name: string): Id | null => {
     if (free === null) return null;
-    store.dispatch(setSlotCommand({ ...at, slotIndex: free }, slot), {
+    store.dispatch(addEffectCommand(store.project, at, free, slot), {
       label:
         at.chain === 'input'
           ? tr(`Efecto de entrada ${name} en «${owner.name}»`, `Input effect ${name} on “${owner.name}”`)

@@ -158,6 +158,18 @@ export function parseValue(text: string, scale: ValueScale): number | null {
   const current = read(fold(scale.format(scale.value))) ?? first;
   const low = first.n * first.scale;
   const high = last.n * last.scale;
+  // Lo que se lee BAJA al girar («Codo»: de 0 a −∞ dB): lo mismo, recorrido del revés.
+  if (low > high) {
+    const top = scale.min + scale.max;
+    const mirrored = parseValue(text, {
+      ...scale,
+      value: top - scale.value,
+      format: (v) => scale.format(top - v),
+      toPosition: (v) => 1 - scale.toPosition(top - v),
+      fromPosition: (t) => top - scale.fromPosition(1 - t),
+    });
+    return mirrored === null ? null : finish(tidy(top - mirrored, 1e-9));
+  }
 
   const fraction = readFraction(typed);
   const reading: Reading | null = fraction === null ? read(typed) : { n: fraction, family: '', scale: 1 };

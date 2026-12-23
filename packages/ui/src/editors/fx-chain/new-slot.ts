@@ -11,7 +11,7 @@ import { insertEffectParams } from '../mixer/vocal-chain';
  * se le pone. Con un preajuste, ya con él puesto.
  */
 export function newEffectSlot(kind: EffectKind, project: Project, at: ChainRef, preset?: EffectPreset | UserEffectPreset): EffectSlot {
-  const slot: EffectSlot = { id: newId(), kind, enabled: true, mix: effectMixAt(project, at, kind), params: insertEffectParams(kind, project) };
+  const slot: EffectSlot = { id: newId(), kind, enabled: true, mix: effectMixAt(project, at, kind), params: insertEffectParams(kind, project, at.chain) };
   if (!preset) return slot;
   const { params, mix = slot.mix } = presetValues(slot, preset);
   return { ...slot, params, mix };

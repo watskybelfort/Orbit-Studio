@@ -36,7 +36,9 @@ import {
   defaultEffectParams,
   findAutotunePreset,
   firstFreeSlot,
+  freshEffectParams,
   scaleLabel,
+  type ChainRef,
   type Command,
   type EffectKind,
   type EffectSlot,
@@ -132,8 +134,12 @@ export function autotuneKeyOf(project: Pick<Project, 'key'>): { root: number; sc
  * Editor de canal): las de fábrica, salvo el Autotune, que entra ya en la
  * tonalidad del tema —la misma que le daría la Cadena vocal—, no en La menor.
  */
-export function insertEffectParams(kind: EffectKind, project: Pick<Project, 'key'>): Record<string, number> {
-  const params = defaultEffectParams(kind);
+export function insertEffectParams(
+  kind: EffectKind,
+  project: Pick<Project, 'key'>,
+  chain: ChainRef['chain'] = 'insert',
+): Record<string, number> {
+  const params = freshEffectParams(kind, chain);
   if (kind !== 'autotune') return params;
   const { root, scale } = autotuneKeyParams(project.key);
   return { ...params, root, scale };

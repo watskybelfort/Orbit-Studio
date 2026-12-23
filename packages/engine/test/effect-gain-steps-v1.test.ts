@@ -50,6 +50,11 @@ const make = (kind: EffectKind, params: Record<string, number>): EffectUnit => {
 const DB1 = Math.pow(10, 1 / 20);
 const CASES: [EffectKind, string, base: Record<string, number>, moved: Record<string, number>][] = [
   ['limiter', 'gain', {}, { gain: 1 }],
+  ['clipper', 'push', {}, { push: 1 }],
+  ['clipper', 'push (recortando)', { push: 18 }, { push: 19 }],
+  ['clipper', 'ceiling', { push: 6 }, { push: 6, ceiling: -1.3 }],
+  ['clipper', 'knee', { push: 12 }, { push: 12, knee: 0.4 }],
+  ['clipper', 'output', {}, { output: 1 }],
   ['compressor', 'makeup', {}, { makeup: 1 }],
   ['distortion', 'output', {}, { output: DB1 }],
   ['distortion', 'drive (Soft)', {}, { drive: 0.5 }],

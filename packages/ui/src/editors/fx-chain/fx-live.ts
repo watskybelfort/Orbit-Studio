@@ -60,6 +60,7 @@ const LIVE: Readonly<Record<EffectKind, (slot: LiveSlot) => string>> = {
   eq: bands,
   compressor: decibels('threshold'),
   limiter: decibels('ceiling'),
+  clipper: (s) => formatDb(param(s, 'push'), { trim: true, signed: true }),
   gate: decibels('threshold'),
   reverb: mix,
   convolver: mix,

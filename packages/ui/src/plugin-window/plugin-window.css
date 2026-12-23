@@ -124,6 +124,23 @@
   border-top: 1px solid var(--border);
 }
 
+/* «Más»: lo que casi nunca se toca de ese efecto. */
+.fxw-all {
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+.fxw-all:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 /* Seis perillas en los 420 de la pequeña. */
 .fxw.is-narrow .fxw-foot {
   column-gap: 4px;

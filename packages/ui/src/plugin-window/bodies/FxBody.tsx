@@ -4,7 +4,7 @@
  */
 
 import type { ComponentType } from 'react';
-import { isKnownEffect, tr, type EffectKind } from '@orbit/core';
+import { isKnownEffect, tr, type EffectKind, type ParamSpec } from '@orbit/core';
 import { AutotunePanel } from '../../editors/autotune';
 import { TrackSpectrum } from '../../editors/mixer/Analyzers';
 import type { GraphProps, SlotControls } from '../controls';
@@ -33,6 +33,8 @@ const GRAPHS: Partial<Record<EffectKind, ComponentType<GraphProps>>> = {
 export interface BodyProps {
   view: SlotView;
   kind: SlotKind;
+  /** Los parámetros a la vista: todos, o sin los que esperan detrás de «Más». */
+  specs: readonly ParamSpec[];
   hero?: string;
   param: RenderParam;
   controls: SlotControls;
@@ -43,12 +45,12 @@ export interface BodyProps {
   onBand: (id: string) => void;
 }
 
-export function FxBody({ view, kind, hero, param, controls, params, bands, band, onBand }: BodyProps) {
+export function FxBody({ view, kind, specs, hero, param, controls, params, bands, band, onBand }: BodyProps) {
   const { slot, at, track } = view;
   // La entrada no se reproduce, se graba: ni espectro de lo que suena, ni vista de
   // plugin, ni otra pista que la mande.
   const plays = at.chain !== 'input';
-  const options = kind.specs.filter((s) => s.options);
+  const options = specs.filter((s) => s.options);
 
   if (slot.kind === 'autotune') return <AutotunePanel {...at} framed />;
   if (!isKnownEffect(slot.kind)) {

@@ -140,6 +140,10 @@ export const PARAM_NAMES: Readonly<Record<string, Names>> = {
   AutoGain: ['Compensar solo', 'Auto makeup'],
   Ceiling: ['Techo', 'Ceiling'],
   'True peak': ['Pico real', 'True peak'],
+  Push: ['Empuje', 'Push'],
+  Match: ['Igualar volumen', 'Match level'],
+  'Hear cut': ['Oír lo quitado', 'Hear the cut'],
+  Quality: ['Calidad', 'Quality'],
 
   // Espacio, movimiento y carácter
   Size: ['Tamaño', 'Size'],
@@ -206,6 +210,7 @@ const SHORT_NAMES: Readonly<Record<string, Names>> = {
   CutGroup: ['Grupo corte', 'Choke group'],
   HatGroup: ['Corte hats', 'Hat choke'],
   RootKey: ['Nota orig.', 'Root note'],
+  Match: ['Igualar', 'Match'],
 };
 
 /** Opciones de un selector → cómo se leen. Lo que no está se lee igual en los dos. */
@@ -315,6 +320,7 @@ export function formatParamValue(spec: ParamSpec, value: number): string {
   }
   if (spec.off && value === spec[spec.off]) return tr('No', 'Off');
   if (spec.unit === 'key') return midiNoteName(value);
+  if (spec.cuts) return value > 0.999 ? formatDb(-Infinity) : formatGain(1 - Math.max(0, value));
   const signed = spec.min < 0 && spec.max > 0;
   const whole = COUNTED.has(spec.key);
   switch (spec.unit) {

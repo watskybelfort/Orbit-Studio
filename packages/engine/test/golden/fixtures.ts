@@ -714,6 +714,12 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     ],
   ),
 
+  effectRig(
+    'fx-clip',
+    'Orbit Clip a 2x: la curva con ADAA, el sobremuestreo y el limitador del final',
+    [fx('clipper', { push: 9, ceiling: -1, knee: 0.35, listen: 0, match: 0, output: -2, quality: 1 })],
+  ),
+
   // La cadena de master de verdad: compresor + EQ + estéreo + limiter. Es la
   // que decide el sonido de CUALQUIER export, así que si algo se mueve aquí se
   // mueve en todo lo que salga del programa.

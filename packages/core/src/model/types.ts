@@ -402,6 +402,7 @@ export type EffectKind =
   | 'eq'
   | 'compressor'
   | 'limiter'
+  | 'clipper'
   | 'reverb'
   | 'convolver'
   | 'vinyl'

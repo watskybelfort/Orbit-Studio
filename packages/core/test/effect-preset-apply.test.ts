@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  EFFECT_CONTEXT_KEYS,
   EFFECT_PRESETS,
   applyCommand,
   applyEffectPresetCommand,
@@ -37,7 +38,11 @@ describe('poner uno de fábrica', () => {
       expect(findSlot(project, 'fx')!.slot).toEqual(before);
       return after.params;
     });
-    expect(results[0]).toEqual(results[1]);
+    // Lo de contexto se queda como estaba en cada uno (un selector en 0,33 se lee 0); todo lo demás, igual.
+    const context = EFFECT_CONTEXT_KEYS[preset.kind] ?? [];
+    for (const key of context) expect([results[0]![key], results[1]![key]], key).toEqual([defaultEffectParams(preset.kind)[key], 0]);
+    const heard = (params: Record<string, number>) => Object.fromEntries(Object.entries(params).filter(([key]) => !context.includes(key)));
+    expect(heard(results[0]!)).toEqual(heard(results[1]!));
   });
 
   it('no toca el encendido ni a quién escucha, y sin mezcla la deja como estaba', () => {

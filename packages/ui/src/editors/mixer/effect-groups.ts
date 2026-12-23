@@ -28,7 +28,7 @@ export const USER_PLUGINS_TITLE = tr('Mis plugins', 'My plugins');
 
 /** Las familias, en su orden de menú. Cada efecto nativo está en UNA. */
 const FAMILIES: readonly { label: string; kinds: readonly EffectKind[] }[] = [
-  { label: tr('Dinámica', 'Dynamics'), kinds: ['compressor', 'limiter', 'gate'] },
+  { label: tr('Dinámica', 'Dynamics'), kinds: ['compressor', 'limiter', 'clipper', 'gate'] },
   { label: tr('Ecualización y filtro', 'EQ and filter'), kinds: ['eq', 'autofilter'] },
   { label: tr('Espacio', 'Space'), kinds: ['reverb', 'convolver', 'delay', 'stereo'] },
   { label: tr('Modulación', 'Modulation'), kinds: ['chorus', 'flanger', 'phaser'] },
@@ -46,6 +46,7 @@ const KEYWORDS: Partial<Record<EffectKind, string>> = {
   eq: 'ecualizador ecualizar graves agudos medios equalizer bass treble mids',
   compressor: 'comprimir compresion compresor compress compression dynamics sidechain side chain ducking pegamento glue pegada punch',
   limiter: 'limitador limitar master volumen limit loudness volume techo ceiling maximizar maximizer',
+  clipper: 'recortar recorte recortador soft hard clipper clipping pico picos techo kclip standardclip',
   gate: 'puerta ruido silencio noise gate silence respiraciones breath',
   reverb: 'sala reverberacion espacio room reverberation space hall hall cola tail placa plate ambiente',
   convolver: 'convolucion impulso sala convolution impulse room hall',

@@ -1,7 +1,7 @@
 /**
  * Los preajustes de fábrica, con el sonido para el que están hechos: ninguno puede subir
  * el volumen más de 1,5 dB, porque lo que suena más fuerte parece mejor sin serlo
- * (02 §9.3). El Limiter sí: es lo que se le pide, y aquí se mira que llegue y no se pase
+ * (02 §9.3). El Limiter y el Clip del máster sí: es lo que se les pide, y aquí se mira que llegue y no se pase
  * del techo.
  */
 
@@ -93,6 +93,11 @@ const FOR: Record<string, readonly Sound[]> = {
   'limit-empujon': ['trap'],
   'limit-fuerte': ['trap'],
   'limit-bateria': ['bateria', 'trap'],
+  'clip-master-trap': ['trap'],
+  'clip-808-bombo': ['808', 'bombo'],
+  'clip-caja': ['caja'],
+  'clip-bateria-redonda': ['bateria'],
+  'clip-bombo-almacen': ['bombo'],
   'eq-voz-clara': ['voz'],
   'eq-telefono': ['voz'],
   'eq-808-sin-barro': ['808'],
@@ -132,7 +137,7 @@ function through({ kind, params, mix = 1 }: EffectPreset, input: Float32Array): 
   return out.map((side) => side.map((wet, i) => wet * mix + input[i]! * (1 - mix))) as [Float32Array, Float32Array];
 }
 
-const KINDS: readonly EffectKind[] = ['compressor', 'limiter', 'eq', 'reverb', 'delay', 'distortion', 'autofilter'];
+const KINDS: readonly EffectKind[] = ['compressor', 'limiter', 'clipper', 'eq', 'reverb', 'delay', 'distortion', 'autofilter'];
 const CASES = KINDS.flatMap((kind) => effectPresets(kind).map((preset) => [preset.id, preset] as const));
 
 describe('cuánto sube cada preajuste', () => {
@@ -147,6 +152,10 @@ describe('cuánto sube cada preajuste', () => {
       if (preset.kind === 'limiter') {
         expect(now.peakDb, name).toBeLessThanOrEqual(preset.params['ceiling']! + 0.05);
         expect(up, name).toBeGreaterThan((preset.params['gain'] ?? 0) * 0.4 - 0.5);
+      } else if (id === 'clip-master-trap') {
+        // Es volumen lo que se le pide: 3 dB, y sin pasar del techo.
+        expect(now.peakDb, name).toBeLessThanOrEqual(-0.25);
+        expect(up, name).toBeGreaterThan(2);
       } else {
         expect(up, name).toBeLessThanOrEqual(1.5);
       }

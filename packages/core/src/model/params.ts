@@ -32,6 +32,15 @@ export interface ParamSpec {
   static?: boolean;
   /** El extremo en el que el parámetro no hace nada, y así se lee: «No» en vez de «8 s». */
   off?: 'min' | 'max';
+  /**
+   * El valor va de 0 a 1 y se LEE en decibelios: cuánto quita, `20·log10(1 − v)`. Un «0,6» no dice nada; «−8 dB», sí.
+   */
+  cuts?: true;
+  /**
+   * De los que se tocan una vez: va detrás de «Más». A la vista, cuatro como mucho (91 §5). Sin ninguno marcado, se ven
+   * todos.
+   */
+  more?: true;
 }
 
 const p = (
@@ -285,6 +294,17 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     // por defecto para que los proyectos y el golden suenen exactamente igual.
     p('truePeak', 'True peak', 0, 1, 0, { options: ['Off', 'On'] }),
   ],
+  // Recorte con techo exacto (dsp/clip.ts). `knee` dice cuánto antes del techo empieza a doblar: 0,25 son 2,5 dB.
+  clipper: [
+    p('push', 'Push', -12, 24, 0, { unit: 'dB' }),
+    p('ceiling', 'Ceiling', -12, 0, -0.3, { unit: 'dB' }),
+    p('knee', 'Knee', 0, 1, 0.25, { cuts: true }),
+    p('listen', 'Hear cut', 0, 1, 0, { options: ['Off', 'On'] }),
+    p('match', 'Match', 0, 1, 0, { options: ['Off', 'On'], more: true }),
+    p('output', 'Output', -12, 12, 0, { unit: 'dB', more: true }),
+    // Cambia la latencia: no se automatiza.
+    p('quality', 'Quality', 0, 3, 1, { options: ['1x', '2x', '4x', '8x'], static: true, more: true }),
+  ],
   reverb: [
     p('size', 'Size', 0, 1, 0.6),
     p('damp', 'Damp', 0, 1, 0.4),
@@ -407,6 +427,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   eq: 'Orbit EQ',
   compressor: 'Orbit Comp',
   limiter: 'Orbit Limiter',
+  clipper: 'Orbit Clip',
   reverb: 'Orbit Reverb',
   convolver: 'Orbit Convolver',
   vinyl: 'Orbit Vinyl',
@@ -490,6 +511,16 @@ export function defaultInstrumentParams(kind: InstrumentKind): Record<string, nu
 export function defaultEffectParams(kind: EffectKind): Record<string, number> {
   const out: Record<string, number> = {};
   for (const spec of EFFECT_PARAMS[kind] ?? []) out[spec.key] = spec.default;
+  return out;
+}
+
+/**
+ * Con qué NACE un efecto puesto a mano o por Claude en esa cadena. En la de entrada quien canta se oye por ella: lo que
+ * se puede hacer sin retraso, se hace sin retraso.
+ */
+export function freshEffectParams(kind: EffectKind, chain: 'insert' | 'input' | 'channel' = 'insert'): Record<string, number> {
+  const out = defaultEffectParams(kind);
+  if (kind === 'clipper' && chain === 'input') out['quality'] = 0;
   return out;
 }
 

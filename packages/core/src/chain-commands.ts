@@ -103,6 +103,23 @@ class ChainEdit {
   }
 }
 
+// ── Añadir ───────────────────────────────────────────────────────────────────
+
+/**
+ * Poner un efecto nuevo en el hueco `slotIndex`, que está libre. Un Clip en el Máster entra delante del limitador:
+ * detrás no le llega ningún pico y no hace nada.
+ */
+export function addEffectCommand(project: Project, at: ChainRef, slotIndex: number, slot: EffectSlot): Command {
+  if (slot.kind === 'clipper' && at.chain === 'insert' && at.trackIndex === 0) {
+    const limiter = chainOf(project, at).slice(0, slotIndex).find((other) => other?.kind === 'limiter');
+    const edit = new ChainEdit(project, at);
+    if (limiter && edit.insert(slot.id, limiter.id, (to) => put(at, to, slot, null))) {
+      return edit.commands.length === 1 ? edit.commands[0]! : batch(tr('Añadir efecto', 'Add effect'), edit.commands)!;
+    }
+  }
+  return put(at, slotIndex, slot, null);
+}
+
 // ── Mover y duplicar ─────────────────────────────────────────────────────────
 
 /**

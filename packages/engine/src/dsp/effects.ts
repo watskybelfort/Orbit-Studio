@@ -7,6 +7,7 @@
 import type { EffectKind } from '@orbit/core';
 import { AutotuneUnit } from './autotune';
 import { choice } from './choice';
+import { ClipUnit } from './clip';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
 import { Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
@@ -1404,6 +1405,7 @@ export function createEffect(kind: EffectKind, sr: number): EffectUnit {
     case 'eq': return new EqUnit(sr);
     case 'compressor': return new CompressorUnit(sr);
     case 'limiter': return new LimiterUnit(sr);
+    case 'clipper': return new ClipUnit(sr);
     case 'reverb': return new ReverbUnit(sr);
     case 'convolver': return new ConvolverUnit(sr);
     case 'vinyl': return new VinylUnit(sr);
