@@ -434,7 +434,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
       cancelAnimationFrame(frameId);
       frameId = requestAnimationFrame(fit);
     });
-    watch.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+    watch.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden'] });
     return () => {
       cancelAnimationFrame(frameId);
       watch.disconnect();
