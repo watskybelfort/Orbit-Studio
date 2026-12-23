@@ -77,12 +77,19 @@ function addChannels(project: Project, specs: ChannelSpec[]): Channel[] {
  * ninguna plantilla graba con efectos de ENTRADA (v3.20) —eso lo decide quien
  * graba, con «Grabar con autotune»—, así que `inputSlots` se queda ausente y el
  * proyecto nuevo sale igual que antes.
+ *
+ * `mix` va ESCRITO en cada reverb y cada delay puestos sobre un sonido: a 1 lo
+ * que se oye es solo el efecto. Medido (23-12-2026): el órgano del reggaetón
+ * caía medio tiempo tarde y la voz un tiempo entero, con silencio digital en
+ * su sitio. A 1 solo se queda lo que transforma (EQ, compresor, limitador) y la
+ * reverb de una pista de retorno, que ya recibe la señal por envío.
  */
 function insertEffect(
   project: Project,
   trackIndex: number,
   kind: EffectKind,
   params: Record<string, number> = {},
+  mix = 1,
 ): void {
   const track = project.mixer[trackIndex];
   if (!track) return;
@@ -92,7 +99,7 @@ function insertEffect(
     id: newId(),
     kind,
     enabled: true,
-    mix: 1,
+    mix,
     params: { ...defaultEffectParams(kind), ...params },
   };
 }
@@ -192,7 +199,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
       ]);
       nameMixerTracks(project, { 1: '808', 2: 'Drums', 3: 'Melodía' });
       namePlaylistTracks(project, ['808', 'Drums', 'Melodía', 'Voz']);
-      insertEffect(project, 3, 'reverb', { size: 0.5, damp: 0.5 });
+      insertEffect(project, 3, 'reverb', { size: 0.5, damp: 0.5 }, 0.2);
       insertEffect(project, 0, 'limiter', { gain: 2, ceiling: -0.5 });
     },
   },
@@ -275,7 +282,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
       ]);
       nameMixerTracks(project, { 1: 'Dembow', 2: 'Sub', 3: 'Órgano' });
       namePlaylistTracks(project, ['Dembow', 'Sub', 'Órgano', 'Voz']);
-      insertEffect(project, 3, 'delay', { time: 3, feedback: 0.3 });
+      insertEffect(project, 3, 'delay', { time: 3, feedback: 0.3 }, 0.25);
       insertEffect(project, 0, 'limiter', { gain: 2, ceiling: -0.5 });
     },
   },
@@ -307,8 +314,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
       insertEffect(project, 2, 'eq', { hpFreq: 90, lowGain: -2.5, midGain: 1.5, highGain: 2.5 });
       insertEffect(project, 2, 'compressor', { threshold: -18, ratio: 4, attack: 0.004, release: 0.12, makeup: 3 });
       insertEffect(project, 2, 'distortion', { drive: 0.15, tone: 6000, output: 1 });
-      insertEffect(project, 2, 'delay', { time: 5, feedback: 0.25, filter: 3000 });
-      // Reverb en pista aparte para mandarla por send y no ahogar la voz.
+      insertEffect(project, 2, 'delay', { time: 5, feedback: 0.25, filter: 3000 }, 0.14);
+      // Reverb en pista aparte para mandarla por send y no ahogar la voz. Va a 1
+      // (solo efecto): la voz limpia ya suena en su propia pista.
       insertEffect(project, VOICE_REVERB_TRACK, 'reverb', { size: 0.55, damp: 0.5, predelay: 0.03 });
       for (const index of [2, 3, 5]) project.mixer[index]?.sends.push({ target: VOICE_REVERB_TRACK, level: index === 2 ? 0.35 : 0.25 });
       insertEffect(project, 0, 'limiter', { gain: 1, ceiling: -1 });
