@@ -1,0 +1,85 @@
+/*
+ * El anillo. En reposo es un SVG de la página; al sonar, un lienzo encima que
+ * empieza en el mismo dibujo.
+ *
+ * Colores LITERALES, sin `var()`: los lee el lienzo con getComputedStyle(), y
+ * una variable que apunta a otra vuelve como texto. Los del aro y los del texto
+ * son los de la marca (tokens.css), que ya vienen calculados. Los cuatro de los
+ * sonidos son los de las pistas de la app; sobre claro bajan de luz hasta los
+ * 3 a 1 que pide un dibujo, también en reposo (test/anillo.test.ts).
+ */
+
+:root {
+  --an-hueco: #323336;
+  --an-tiempo: #444548;
+  --an-bombo: #e6675a;
+  --an-caja: #e6c95a;
+  --an-hats: #5ae6c9;
+  --an-bajo: #5aa9e6;
+  --an-orbita: #565b68;
+}
+
+:root[data-theme='light'] {
+  --an-hueco: #babcc1;
+  --an-tiempo: #a5a7ac;
+  --an-bombo: #c03a2e;
+  --an-caja: #8a6c00;
+  --an-hats: #0f7261;
+  --an-bajo: #2b7fc0;
+  --an-orbita: #a5a7ac;
+}
+
+.anillo {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.anillo[data-abierto][data-fuera] { cursor: default; }
+.anillo > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* El relevo: el primer cuadro del lienzo es el SVG, así que cambiar uno por otro no se nota. */
+.anillo canvas, .anillo[data-abierto] > svg { opacity: 0; }
+.anillo[data-abierto] canvas { opacity: 1; }
+
+/* Al cargar, una vez: las cinco ondas crecen y el punto entra en su hueco. */
+@media (prefers-reduced-motion: no-preference) {
+  .anillo .onda, .anillo .satelite { transform-box: fill-box; transform-origin: center; }
+  .anillo .onda { animation: crecer 540ms var(--m-golpe) 200ms both; }
+  .anillo .onda:nth-of-type(2) { animation-delay: 240ms; }
+  .anillo .onda:nth-of-type(3) { animation-delay: 280ms; }
+  .anillo .onda:nth-of-type(4) { animation-delay: 320ms; }
+  .anillo .onda:nth-of-type(5) { animation-delay: 360ms; }
+  .anillo .satelite { animation: entrar 540ms var(--m-golpe) 414ms both; }
+}
+@keyframes crecer { from { transform: scaleY(.2); } }
+@keyframes entrar { from { transform: scale(0); } }
+
+/* «Puedo moverme»: con el puntero encima, o en el botón, el punto da un paso por la órbita y vuelve. */
+.anillo .orbita { transform-origin: 32px 32px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .anillo:hover .orbita, .beat:has(#play:hover) .orbita { animation: asomar 640ms var(--m-golpe); }
+}
+@keyframes asomar { 40% { transform: rotate(6deg); } }
+
+/* Los 48 huecos, para el teclado y el lector. El foco lo dibuja el lienzo, con la forma del hueco. */
+.huecos { pointer-events: none; }
+.huecos button { position: absolute; width: 24px; height: 24px; margin: -12px; padding: 0; border: 0; border-radius: 50%; background: none; outline: none; opacity: 0; }
+
+/* «Reducir movimiento»: ni giro ni apertura. Un fundido. */
+@media (prefers-reduced-motion: reduce) {
+  .anillo canvas, .anillo > svg { transition: opacity var(--t-16) !important; }
+}
+
+/* Con los colores del sistema el lienzo no sabe cuáles son: se enseñan los botones de verdad. */
+@media (forced-colors: active) {
+  .huecos button { width: 5%; height: 5%; margin: -2.5%; border: 1px solid; opacity: 1; }
+  .huecos button[aria-pressed='true'] { background: Highlight; }
+  .huecos button:focus-visible { outline: 2px solid; }
+  .anillo[data-abierto] canvas { opacity: 0; }
+}
