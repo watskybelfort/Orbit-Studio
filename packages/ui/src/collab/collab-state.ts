@@ -34,6 +34,7 @@ import {
   syncSamplesWithRoom,
   type SampleSyncReport,
 } from './sample-sync';
+import { lostNotice } from './lost-changes';
 import { olderPeersNotice } from './older-peers';
 import { toast } from '../state/toasts';
 import { resetViewPublish } from './follow';
@@ -451,6 +452,11 @@ async function startSession(
     onProjectReplaced: () => {
       if (session !== s) return;
       runSampleSync(s, syncSamplesAfterProjectReplaced);
+    },
+    // Lo que hicimos y la sala descartó: ya no está, y hay que saberlo.
+    onLost: (commands) => {
+      if (session !== s) return;
+      toast({ text: lostNotice(commands), kind: 'warning', sticky: true, dedupeKey: 'collab-lost' });
     },
     // Llegó el contenido de un sonido que aún no teníamos: cárgalo ya.
     onAsset: () => {

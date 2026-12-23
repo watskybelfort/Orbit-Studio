@@ -66,7 +66,7 @@ export function room(clientA = 1, clientB = 2) {
   const make = (clientID: number, name: string) => {
     const doc = new Y.Doc();
     doc.clientID = clientID;
-    return { store: new ProjectStore(parseProject(json)), doc, inbox: [] as Uint8Array[], replaced: 0, name };
+    return { store: new ProjectStore(parseProject(json)), doc, inbox: [] as Uint8Array[], replaced: 0, lost: [] as Command[][], name };
   };
   const a = make(clientA, 'A');
   const b = make(clientB, 'B');
@@ -77,6 +77,7 @@ export function room(clientA = 1, clientB = 2) {
   const bind = (x: typeof a) => new CommandLogBinding(x.store, x.doc, { name: x.name, color: 'red' }, {
     isHost: () => x === a,
     onProjectReplaced: () => { x.replaced++; },
+    onLost: (commands) => { x.lost.push(commands); },
   });
   const bindings = { a: bind(a), b: null as CommandLogBinding | null };
   bindings.a.start();

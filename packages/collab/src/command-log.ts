@@ -139,6 +139,13 @@ export interface CommandLogOptions {
    */
   onProjectReplaced?: () => void;
   /**
+   * Cambios NUESTROS que la sala no ha podido aplicar: en su orden, otra persona
+   * había borrado antes algo de lo que nombraban, y un lote entra entero o no
+   * entra. Aquí se habían visto hechos y han desaparecido, así que hay que
+   * decírselo a quien los hizo. Una vez por cambio, y juntos los que caen a la vez.
+   */
+  onLost?: (commands: Command[]) => void;
+  /**
    * Un arrastre manda al log como mucho una entrada cada tantos ms, más la
    * última (por defecto `COALESCE_MS`; 0 = todas).
    */
@@ -212,6 +219,11 @@ function collectTrackDeletions(cmd: Command): Id[] {
     return subs.flatMap((sub) => collectTrackDeletions(sub));
   }
   return trackDeletionTargets(cmd);
+}
+
+/** ¿Solo quita cosas? Si otro las quitó antes, ha quedado como se quería. */
+function onlyRemoves(cmd: Command): boolean {
+  return cmd.type === 'batch' ? cmd.commands.every(onlyRemoves) : cmd.type.startsWith('remove');
 }
 
 /**
@@ -301,6 +313,7 @@ export class CommandLogBinding {
   private readonly getRoomVersion: () => number;
   private readonly onDenied: ((info: DeniedInfo) => void) | undefined;
   private readonly onProjectReplaced: (() => void) | undefined;
+  private readonly onLost: ((commands: Command[]) => void) | undefined;
 
   /** Entradas ya aplicadas a (u originadas por) nuestro store. */
   private applied = new Set<string>();
@@ -309,6 +322,9 @@ export class CommandLogBinding {
    * escribirlo porque otro lo había quitado. Con lo que llegue tarde harían otra cosa.
    */
   private missed = new Map<string, string[]>();
+  /** Lo nuestro que no se pudo aplicar: lo ya avisado, y lo que falta por avisar. */
+  private lostKeys = new Set<string>();
+  private lost: Command[] = [];
   /** Último `snapshotSeq` visto: distingue compactar de retirar una entrada. */
   private lastSnapshotSeq = 0;
   /** Ids de pistas/patrones creados por NOSOTROS en esta sesión (ver roles.ts). */
@@ -346,6 +362,7 @@ export class CommandLogBinding {
     this.getRoomVersion = opts.getRoomVersion ?? (() => COMMANDS_VERSION);
     this.onDenied = opts.onDenied;
     this.onProjectReplaced = opts.onProjectReplaced;
+    this.onLost = opts.onLost;
     this.coalesceMs = opts.coalesceMs ?? COALESCE_MS;
   }
 
@@ -517,6 +534,19 @@ export class CommandLogBinding {
   private noteMissed(key: string, cmd: Command, inverse: Command | null, project = this.store.project): void {
     const missed = missedPlaces(project, cmd, inverse);
     if (missed.length > 0) this.missed.set(key, missed);
+  }
+
+  /** La entrada `key` no se pudo aplicar. Si es nuestra, su autor tiene que saberlo. */
+  private noteLost(key: string, cmd: Command): void {
+    if (!key.startsWith(`${this.doc.clientID}:`) || this.lostKeys.has(key) || onlyRemoves(cmd)) return;
+    this.lostKeys.add(key);
+    this.lost.push(cmd);
+  }
+
+  /** Avisa de lo perdido en la última pasada, cuando el proyecto ya está como la sala. */
+  private tellLost(): void {
+    if (this.lost.length === 0) return;
+    this.onLost?.(this.lost.splice(0));
   }
 
   /** Escribe la entrada en el log (el comando ya está aplicado en local) y devuelve su clave. */
@@ -835,6 +865,7 @@ export class CommandLogBinding {
     this.applied = this.applyLog(project, entries);
     this.store.replaceProject(project);
     this.notifyProjectReplaced();
+    this.tellLost();
   }
 
   /** `snapshotSeq` del doc ahora mismo (0 si falta o no es un número). Ver `readSnapshotSeq`. */
@@ -851,6 +882,7 @@ export class CommandLogBinding {
         inverse = applyCommand(p, cmd);
       } catch (err) {
         console.warn('[collab] comando del log no aplicable (se ignora):', err);
+        this.noteLost(key, cmd);
       }
       this.noteMissed(key, cmd, inverse, p);
     });

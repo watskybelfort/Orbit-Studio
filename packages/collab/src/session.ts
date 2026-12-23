@@ -21,7 +21,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
-import { COMMANDS_VERSION, tr, type ProjectStore } from '@orbit/core';
+import { COMMANDS_VERSION, tr, type Command, type ProjectStore } from '@orbit/core';
 import { CommandLogBinding, type CollabUser, type DeniedInfo } from './command-log';
 import { ChatBinding, type ChatMessage } from './chat';
 import {
@@ -144,6 +144,8 @@ export interface CollabSessionOptions {
    * lleno de referencias y el kernel local, vacío.
    */
   onProjectReplaced?: () => void;
+  /** Cambios nuestros que la sala no pudo aplicar porque otro borró algo de lo que nombraban. */
+  onLost?: (commands: Command[]) => void;
   /**
    * El servidor ha dicho qué rol tenemos. Desde v1.8 el rol NO es lo que uno
    * declare: lo reparte la sala (el primero que entra es el productor) y esto
@@ -180,6 +182,7 @@ export class CollabSession {
   private readonly onRejected: ((reason: string) => void) | undefined;
   private readonly onServerDenied: ((reason: string) => void) | undefined;
   private readonly onProjectReplaced: (() => void) | undefined;
+  private readonly onLost: ((commands: Command[]) => void) | undefined;
   private readonly onRole: ((role: CollabRole) => void) | undefined;
   private readonly onRoles: ((roles: Record<string, CollabRole>) => void) | undefined;
   private readonly onRoomVersion: ((version: number) => void) | undefined;
@@ -240,6 +243,7 @@ export class CollabSession {
     this.onRejected = opts.onRejected;
     this.onServerDenied = opts.onServerDenied;
     this.onProjectReplaced = opts.onProjectReplaced;
+    this.onLost = opts.onLost;
     this.onRole = opts.onRole;
     this.onRoles = opts.onRoles;
     this.onRoomVersion = opts.onRoomVersion;
@@ -818,6 +822,7 @@ export class CollabSession {
         getRoomVersion: () => this.commandsVersion,
         ...(this.onDenied ? { onDenied: this.onDenied } : null),
         ...(this.onProjectReplaced ? { onProjectReplaced: this.onProjectReplaced } : null),
+        ...(this.onLost ? { onLost: this.onLost } : null),
       });
       this.binding.start();
     }
