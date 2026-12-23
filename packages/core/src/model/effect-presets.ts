@@ -26,6 +26,8 @@ export const EFFECT_CONTEXT_KEYS: Partial<Record<EffectKind, readonly string[]>>
   // La calidad es latencia: en la entrada va a 1x para oírse al cantar.
   clipper: ['quality', 'listen'],
   deesser: ['listen'],
+  // Un proyecto viejo sigue en Clásico aunque se le ponga un preajuste; el recién puesto, en Suave.
+  limiter: ['mode'],
 };
 
 const preset = (id: string, kind: EffectKind, name: string, why: string, params: Record<string, number>, mix?: number): EffectPreset => ({

@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { effectMixAt, formatPercent, isKnownEffect, paramLabel, slotParamRef, tr, type Command, type ParamSpec } from '@orbit/core';
+import { effectMixAt, formatPercent, freshEffectParams, isKnownEffect, paramLabel, slotParamRef, tr, type Command, type ParamSpec } from '@orbit/core';
 import { RowMenu } from '../editors/fx-chain/FxChain';
 import { appendIndex, paramCommand, patchSlotCommand, readChain, setSlotCommand, slotMergeKey } from '../editors/fx-chain/chain-address';
 import { duplicateEffect, paste } from '../editors/fx-chain/fx-actions';
@@ -279,7 +279,11 @@ function WindowMenu({ view, kind, compare, onDone, onToggle }: { view: SlotView;
     action();
   };
   const reset = (): void => {
-    const params = Object.fromEntries(kind.specs.map((s) => [s.key, s.default]));
+    // Como recién puesto: un limitador vuelve a nacer en «Suave».
+    const params = {
+      ...Object.fromEntries(kind.specs.map((s) => [s.key, s.default])),
+      ...(isKnownEffect(slot.kind) ? freshEffectParams(slot.kind, at.chain) : null),
+    };
     const label = tr(`Restablecer ${kind.name}`, `Reset ${kind.name}`);
     const command = stateCommand(at, slot, kind.specs, { params, mix: effectMixAt(project, at, slot.kind) }, label);
     if (command) store.dispatch(command, { label });

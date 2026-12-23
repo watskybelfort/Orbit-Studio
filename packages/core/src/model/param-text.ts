@@ -243,6 +243,8 @@ const OPTION_NAMES: Readonly<Record<string, Names>> = {
   Soft: ['Suave', 'Soft'],
   Hard: ['Dura', 'Hard'],
   Fold: ['Plegada', 'Fold'],
+  Classic: ['Clásico', 'Classic'],
+  Smooth: ['Suave', 'Smooth'],
   Esses: ['Solo las eses', 'Only the esses'],
   'Whole voice': ['Toda la voz', 'Whole voice'],
   Aguda: ['Aguda', 'High'],

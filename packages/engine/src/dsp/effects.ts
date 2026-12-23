@@ -7,6 +7,7 @@
 import type { EffectKind } from '@orbit/core';
 import { AutotuneUnit } from './autotune';
 import { choice } from './choice';
+import { LimiterModes } from './smooth-limiter';
 import { ClipUnit } from './clip';
 import { DeEsserUnit } from './deesser';
 import { OrbitConvolver } from './convolver';
@@ -1405,7 +1406,7 @@ export function createEffect(kind: EffectKind, sr: number): EffectUnit {
   switch (kind) {
     case 'eq': return new EqUnit(sr);
     case 'compressor': return new CompressorUnit(sr);
-    case 'limiter': return new LimiterUnit(sr);
+    case 'limiter': return new LimiterModes(sr, new LimiterUnit(sr));
     case 'deesser': return new DeEsserUnit(sr);
     case 'clipper': return new ClipUnit(sr);
     case 'reverb': return new ReverbUnit(sr);

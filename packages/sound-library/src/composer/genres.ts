@@ -269,19 +269,17 @@ const TUMBAO: PercLayer = { main: '....S.......O.o.', turn: '....S..t..t.O.o.', 
 /** Low-end en mono por debajo de 110 Hz (regla 3 del repo), antes del limitador. */
 const MONO_LOW: FxChoice = { kind: 'stereo', params: { width: 1, gain: 1, monoBelow: 110 } };
 /**
- * Limitador del master. El techo es de pico de MUESTRA: entre muestras el
- * audio sube más (true peak medido de +0,5 a +1,8 dBTP con techo -1), y eso
- * distorsiona al pasarlo a MP3. Los géneros urbanos llevan -2 de techo, que
- * deja el true peak por debajo de -1 dBTP. `gain` va en dB (entrada al
- * limitador): con él se igualan los géneros urbanos en ~-10 LUFS (boom bap,
- * más dinámico, ~-11,5).
- */
-const LIMITER = (gain: number, ceiling = -1): FxChoice => ({ kind: 'limiter', params: { gain, ceiling } });
-/**
  * Limitador de los géneros urbanos: detector de true peak y techo -1,2 dBTP
  * (-1 es el estándar de streaming; 0,2 de margen para el codificador MP3/AAC).
+ * `gain` va en dB (entrada al limitador): con él se igualan los géneros urbanos
+ * en ~-10 LUFS (boom bap, más dinámico, ~-11,5).
  */
 const LIMITER_TP = (gain: number): FxChoice => ({ kind: 'limiter', params: { gain, ceiling: -1.2, truePeak: 1 } });
+/**
+ * El de techno y rave (V24-18): «Suave» con pico real. Con el de muestra, sus temas salían a +0,2 y +1,0 dBTP con el medidor
+ * de la norma; así quedan en -1,2 y -1,1. A cambio suenan 1 dB más flojos: era volumen que se iba en recorte.
+ */
+const LIMITER_SMOOTH = (gain: number): FxChoice => ({ kind: 'limiter', params: { gain, ceiling: -1.2, truePeak: 1, mode: 1 } });
 
 /**
  * Techo de agudos de hats, shakers y cajas: dos pasos bajos seguidos (24 dB/oct).
@@ -1134,7 +1132,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       chords: [{ kind: 'reverb', params: { size: 0.6, damp: 0.5, width: 1, predelay: 0.02 } }],
       perc: [{ kind: 'eq', params: { hpFreq: 300 } }],
     },
-    master: [MONO_LOW, LIMITER(1.6)],
+    master: [MONO_LOW, LIMITER_SMOOTH(1.6)],
     shapes: [0, 1],
   },
 
@@ -1189,7 +1187,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       melody: [{ kind: 'reverb', params: { size: 0.75, damp: 0.4, width: 1, predelay: 0.02 } }],
       chords: [{ kind: 'eq', params: { hpFreq: 250 } }],
     },
-    master: [MONO_LOW, LIMITER(1.6)],
+    master: [MONO_LOW, LIMITER_SMOOTH(1.6)],
     shapes: [0, 1],
   },
 };

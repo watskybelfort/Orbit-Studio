@@ -41,6 +41,11 @@ export interface ParamSpec {
    * todos.
    */
   more?: true;
+  /**
+   * Con qué nace el efecto que alguien PONE, si no es `default`. Así se mejora uno sin cambiar cómo suena un proyecto que ya
+   * lo tenía: a ese le falta la clave y se lee con `default`, que no se toca nunca.
+   */
+  fresh?: number;
 }
 
 const p = (
@@ -293,6 +298,8 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     // True peak (BS.1770-4): mira también el pico ENTRE muestras (×4). Apagado
     // por defecto para que los proyectos y el golden suenen exactamente igual.
     p('truePeak', 'True peak', 0, 1, 0, { options: ['Off', 'On'] }),
+    // Suave baja en rampa y no deforma un 808 (dsp/smooth-limiter.ts). Cambia la latencia: no se automatiza.
+    p('mode', 'Mode', 0, 1, 0, { options: ['Classic', 'Smooth'], static: true, fresh: 1 }),
   ],
   // Recorte con techo exacto (dsp/clip.ts). `knee` dice cuánto antes del techo empieza a doblar: 0,25 son 2,5 dB.
   clipper: [
@@ -531,6 +538,7 @@ export function defaultEffectParams(kind: EffectKind): Record<string, number> {
  */
 export function freshEffectParams(kind: EffectKind, chain: 'insert' | 'input' | 'channel' = 'insert'): Record<string, number> {
   const out = defaultEffectParams(kind);
+  for (const spec of EFFECT_PARAMS[kind]) if (spec.fresh !== undefined) out[spec.key] = spec.fresh;
   if (kind === 'clipper' && chain === 'input') out['quality'] = 0;
   return out;
 }

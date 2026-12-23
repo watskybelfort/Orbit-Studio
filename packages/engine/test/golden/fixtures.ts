@@ -725,6 +725,11 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     'Orbit De-esser: el detector relativo y la estantería de polos fijos',
     [fx('deesser', { freq: 5500, threshold: -20, cut: 8, attack: 0.001, release: 0.04, band: 0, listen: 0 })],
   ),
+  effectRig(
+    'fx-limiter-smooth',
+    'Orbit Limiter en «Suave» con pico real: anticipación, medias móviles y soltada doble',
+    [fx('limiter', { gain: 9, ceiling: -1, release: 0.05, truePeak: 1, mode: 1 })],
+  ),
 
   // La cadena de master de verdad: compresor + EQ + estéreo + limiter. Es la
   // que decide el sonido de CUALQUIER export, así que si algo se mueve aquí se

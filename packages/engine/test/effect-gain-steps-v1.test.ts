@@ -55,6 +55,8 @@ const CASES: [EffectKind, string, base: Record<string, number>, moved: Record<st
   ['clipper', 'ceiling', { push: 6 }, { push: 6, ceiling: -1.3 }],
   ['clipper', 'knee', { push: 12 }, { push: 12, knee: 0.4 }],
   ['clipper', 'output', {}, { output: 1 }],
+  ['limiter', 'gain (Suave)', { mode: 1 }, { mode: 1, gain: 1 }],
+  ['limiter', 'ceiling (Suave)', { mode: 1, gain: 6 }, { mode: 1, gain: 6, ceiling: -1.3 }],
   ['compressor', 'makeup', {}, { makeup: 1 }],
   ['distortion', 'output', {}, { output: DB1 }],
   ['distortion', 'drive (Soft)', {}, { drive: 0.5 }],

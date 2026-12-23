@@ -418,15 +418,14 @@ describe('reglas de la investigación de género', () => {
     expect(part(plan, 'perc')!.sound.samples![hi]).toBe('percusion-latina/timbal-alto-01');
   });
 
-  it('los géneros urbanos limitan por true peak a -1,2 dBTP; techno y rave, como estaban', () => {
+  it('los géneros urbanos limitan por true peak a -1,2 dBTP; techno y rave, además, en «Suave»', () => {
     for (const g of ['trap', 'reggaeton', 'neoperreo', 'boombap'] as const) {
       const lim = GENRE_PRESETS[g].master.find((f) => f.kind === 'limiter')!;
       expect(lim.params).toMatchObject({ ceiling: -1.2, truePeak: 1 });
     }
     for (const g of ['techno', 'rave'] as const) {
       const lim = GENRE_PRESETS[g].master.find((f) => f.kind === 'limiter')!;
-      expect(lim.params['ceiling']).toBe(-1);
-      expect(lim.params['truePeak']).toBeUndefined();
+      expect(lim.params).toMatchObject({ ceiling: -1.2, truePeak: 1, mode: 1 });
     }
   });
 
