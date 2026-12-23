@@ -4,7 +4,7 @@ import type { IpcRendererEvent } from 'electron';
 // API del puente main⇄renderer. Si cambias esta forma, actualiza también la
 // copia autocontenida de `packages/ui/src/orbit-api.d.ts` (deben ir a la par).
 
-export type OrbitThemeId = 'dark' | 'light' | 'acrylic';
+export type OrbitThemeId = 'dark' | 'light' | 'acrylic' | 'auto';
 
 /** Estado del servidor de colaboración que la app arranca en su propio proceso. */
 export interface OrbitServerStatus {

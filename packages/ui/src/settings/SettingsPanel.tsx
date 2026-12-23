@@ -71,6 +71,7 @@ const THEME_LABEL: Record<ThemeId, string> = {
   dark: tr('Oscuro', 'Dark'),
   light: tr('Claro', 'Light'),
   acrylic: tr('Acrílico', 'Acrylic'),
+  auto: /^mac/i.test(globalThis.navigator?.platform ?? '') ? tr('Según macOS', 'Match macOS') : tr('Según Windows', 'Match Windows'),
 };
 
 interface CustomTheme {
@@ -380,6 +381,7 @@ export function SettingsPanel() {
               ['dark', THEME_LABEL.dark],
               ['light', THEME_LABEL.light],
               ['acrylic', THEME_LABEL.acrylic],
+              ['auto', THEME_LABEL.auto],
             ] as const
           ).map(([id, label]) => (
             <button

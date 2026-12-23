@@ -285,12 +285,16 @@
 
 /* Colores FIJOS a propósito (theme/tokens.css: --theme-preview-*): cada
    tarjeta enseña el color real del tema que representa, no el que está
-   activo ahora — si siguieran el tema actual, las tres tarjetas se verían
+   activo ahora — si siguieran el tema actual, las tarjetas se verían
    iguales. */
 .theme-card.dark .theme-card-preview { background: var(--theme-preview-dark-bg); }
 .theme-card.light .theme-card-preview { background: var(--theme-preview-light-bg); }
 .theme-card.acrylic .theme-card-preview {
   background: var(--theme-preview-acrylic-bg);
+}
+/* Los dos entre los que cambia, partidos en diagonal. */
+.theme-card.auto .theme-card-preview {
+  background: linear-gradient(135deg, var(--theme-preview-light-bg) 50%, var(--theme-preview-dark-bg) 50%) border-box;
 }
 
 .tp-bar {

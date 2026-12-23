@@ -3,7 +3,7 @@
 // — la UI no puede importar del preload (rompería la separación de paquetes),
 // así que el tipo se duplica aquí; mantener ambos en sincronía.
 
-type OrbitThemeId = 'dark' | 'light' | 'acrylic';
+type OrbitThemeId = 'dark' | 'light' | 'acrylic' | 'auto';
 
 /** Estado del servidor de colaboración que arranca la app en su propio proceso. */
 interface OrbitServerStatus {

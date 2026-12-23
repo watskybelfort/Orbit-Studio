@@ -93,7 +93,7 @@ import {
 } from '../../../server/src/host';
 import type { ServerHandle } from '@orbit/server';
 
-type ThemeId = 'dark' | 'light' | 'acrylic';
+type ThemeId = 'dark' | 'light' | 'acrylic' | 'auto';
 type Settings = Record<string, unknown>;
 
 // QA/depuración: ORBIT_DEBUG_PORT=9223 abre el protocolo CDP en localhost (solo
@@ -153,7 +153,7 @@ app.on('ready', () => mainLog.write('info', `[main] arranca Orbit ${app.getVersi
 const TRANSPARENT_BG = '#00000000';
 
 function isThemeId(v: unknown): v is ThemeId {
-  return v === 'dark' || v === 'light' || v === 'acrylic';
+  return v === 'dark' || v === 'light' || v === 'acrylic' || v === 'auto';
 }
 
 // ─── Ajustes persistidos en userData/settings.json ───────────────────────────
@@ -228,11 +228,18 @@ function savedTheme(): ThemeId {
 }
 
 /** El acrílico es un tema oscuro con vidrio. */
-const schemeOf = (theme: ThemeId): 'dark' | 'light' => (theme === 'light' ? 'light' : 'dark');
+const schemeOf = (theme: ThemeId): 'dark' | 'light' | 'system' =>
+  theme === 'auto' ? 'system' : theme === 'light' ? 'light' : 'dark';
+
+/** El que se ve. Con «Según Windows», `nativeTheme` tiene que estar ya en `system`. */
+const paintedScheme = (theme: ThemeId): 'dark' | 'light' => {
+  const scheme = schemeOf(theme);
+  return scheme === 'system' ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') : scheme;
+};
 
 /** El fondo de la app en ese tema y en el estilo guardado: lo que se ve de la ventana sin página. */
 function opaqueBg(theme: ThemeId): string {
-  return WINDOW_BG[readSettings()['uiStyle'] === 'classic' ? 'classic' : 'soft'][schemeOf(theme)];
+  return WINDOW_BG[readSettings()['uiStyle'] === 'classic' ? 'classic' : 'soft'][paintedScheme(theme)];
 }
 
 /** Quita el logo de arranque; null si ya no está. Lo hace el primer `theme:apply`: la página ya pinta. */
@@ -247,7 +254,7 @@ const gpuReady = new Promise<void>((resolve) => app.once('gpu-info-update', () =
  */
 function applyWindowTheme(win: BrowserWindow, theme: ThemeId): boolean {
   // Lo que pintan Chromium y Windows por su cuenta (la barra de una ventana suelta,
-  // el tinte del acrílico, `prefers-color-scheme`) sigue al tema de Orbit, no al de Windows.
+  // el tinte del acrílico, `prefers-color-scheme`) sigue al tema de Orbit, y al de Windows solo si se elige «Según Windows».
   nativeTheme.themeSource = schemeOf(theme);
   if (theme === 'acrylic' && acrylicSupported()) {
     try {
@@ -722,9 +729,9 @@ function createWindow(): BrowserWindow {
   const locale = startLocale();
   if (locale) setLocale(locale);
   const settings = readSettings();
-  const scheme = schemeOf(savedTheme());
   // Antes de crearla: hasta que hay algo pintado, Windows la enseña con su color para ese esquema.
-  nativeTheme.themeSource = scheme;
+  nativeTheme.themeSource = schemeOf(savedTheme());
+  const scheme = paintedScheme(savedTheme());
 
   // Tamaño, sitio y monitor de la última sesión, comprobados contra las
   // pantallas de AHORA. Van en las opciones de construcción (como las hijas):

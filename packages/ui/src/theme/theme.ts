@@ -11,7 +11,10 @@
 import { bootLogoPainted } from '../shell/boot-logo';
 import { appearanceFromSettings, applyAppearance, DEFAULT_APPEARANCE, followWindowScale, type Appearance } from './appearance';
 
-export type ThemeId = 'dark' | 'light' | 'acrylic';
+/** Los que se pintan. */
+export type PaintedTheme = 'dark' | 'light' | 'acrylic';
+/** Los que se eligen: `auto` es claro u oscuro, el que tenga Windows en cada momento. */
+export type ThemeId = PaintedTheme | 'auto';
 
 export interface ThemeOverrides {
   /** Color de marca (--accent). */
@@ -32,7 +35,28 @@ export interface ThemeState {
 }
 
 export function isThemeId(value: unknown): value is ThemeId {
-  return value === 'dark' || value === 'light' || value === 'acrylic';
+  return value === 'dark' || value === 'light' || value === 'acrylic' || value === 'auto';
+}
+
+/** El que toca pintar. */
+export function paintedTheme(theme: ThemeId, systemIsLight: boolean): PaintedTheme {
+  return theme === 'auto' ? (systemIsLight ? 'light' : 'dark') : theme;
+}
+
+const systemLight = (): MediaQueryList => window.matchMedia('(prefers-color-scheme: light)');
+
+/** Deja de seguir a Windows. */
+let unfollow: (() => void) | null = null;
+
+/** Repinta cada vez que Windows cambia, y le pide a la ventana su fondo nuevo. */
+function followSystem(): void {
+  const query = systemLight();
+  const paint = () => {
+    document.documentElement.setAttribute('data-theme', paintedTheme('auto', query.matches));
+    void orbit()?.theme.apply('auto');
+  };
+  query.addEventListener('change', paint);
+  unfollow = () => query.removeEventListener('change', paint);
 }
 
 /** El puente del preload, si corremos dentro de Electron. */
@@ -55,7 +79,12 @@ function setVar(el: HTMLElement, name: string, value: string | undefined): void 
  */
 export async function applyTheme(themeId: ThemeId, overrides?: ThemeOverrides): Promise<boolean> {
   const root = document.documentElement;
-  root.setAttribute('data-theme', themeId);
+  unfollow?.();
+  unfollow = null;
+  // Si se venía de un tema fijo, Chromium aún responde con aquel: al soltarlo la
+  // ventana, el aviso de cambio pone el de Windows.
+  root.setAttribute('data-theme', themeId === 'auto' ? paintedTheme('auto', systemLight().matches) : themeId);
+  if (themeId === 'auto') followSystem();
 
   setVar(root, '--accent', overrides?.accent);
   setVar(root, '--glass-alpha', overrides?.glassAlpha !== undefined ? String(overrides.glassAlpha) : undefined);
