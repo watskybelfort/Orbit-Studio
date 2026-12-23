@@ -29,22 +29,29 @@
  */
 
 import { tr } from '@orbit/core';
-import { createElement, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import {
   IconAutomation,
+  IconCard,
+  IconChannel,
   IconChannelRack,
   IconCollab,
+  IconCompose,
   IconExport,
   IconGraph,
+  IconHistory,
   IconLfo,
   IconLive,
+  IconLyrics,
   IconMixer,
-  IconPattern,
   IconPianoRoll,
   IconPlaylist,
+  IconPrism,
   IconSettings,
-  IconTrack,
-  IconWave,
+  IconSpectrum,
+  IconSplit,
+  IconSynth,
+  IconTrim,
   type IconProps,
 } from '../icons';
 import { WINDOW_IDS, type WindowId } from '../state/ui';
@@ -71,6 +78,8 @@ export interface WindowInfo {
   id: WindowId;
   /** El nombre que se ve, igual en todas partes. */
   name: string;
+  /** El nombre donde no cabe entero: el segmentado de la barra. */
+  short?: string;
   /** Otras formas de llamarlo (español, FL, inglés): solo para buscar. */
   aliases: readonly string[];
   /** Qué se hace ahí, en una línea (tooltip y «Más herramientas»). */
@@ -81,16 +90,12 @@ export interface WindowInfo {
   Icon: WindowIcon;
 }
 
-const trackIcon =
-  (kind: string): WindowIcon =>
-  (props) =>
-    createElement(IconTrack, { ...props, kind });
-
 export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
   // ── Crear ──
   channelRack: {
     id: 'channelRack',
     name: 'Channel Rack',
+    short: 'Rack',
     aliases: ['ritmos', 'pasos', 'step sequencer', 'secuenciador', 'canales', 'bateria', 'rhythm', 'steps', 'channels', 'drums'],
     purpose: tr('Programa los pasos del patrón y elige sus sonidos', 'Program the pattern’s steps and pick its sounds'),
     key: 'F6',
@@ -130,7 +135,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['componer', 'generar beat', 'beat entero', 'ia', 'compose', 'composer', 'generate beat', 'ai'],
     purpose: tr('Un beat entero por partes: batería, bajo, acordes, melodía y FX', 'A whole beat in parts: drums, bass, chords, melody and FX'),
     group: 'crear',
-    Icon: IconPattern,
+    Icon: IconCompose,
   },
   automation: {
     id: 'automation',
@@ -155,7 +160,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['sintetizador', 'synth', 'teclas', 'keys', 'instrumento', 'synthesizer', 'instrument'],
     purpose: tr('Diseña el timbre de un canal Nova', 'Design the tone of a Nova channel'),
     group: 'sonido',
-    Icon: trackIcon('keys'),
+    Icon: IconSynth,
   },
   prisma: {
     id: 'prisma',
@@ -163,7 +168,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['sintetizador', 'synth', 'wavetable', 'instrumento', 'synthesizer', 'instrument'],
     purpose: tr('Diseña el sonido de un canal Prisma', 'Design the sound of a Prisma channel'),
     group: 'sonido',
-    Icon: trackIcon('synth'),
+    Icon: IconPrism,
   },
   channelEditor: {
     // Antes «Editor de sonido», que se confundía con el Editor de audio (el de
@@ -173,7 +178,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['editor de sonido', 'channel settings', 'sampler', 'keymap', 'canal', 'channel editor', 'channel'],
     purpose: tr('Ajusta el sonido y la salida del canal elegido en el Channel Rack', 'Adjust the sound and output of the channel selected in the Channel Rack'),
     group: 'sonido',
-    Icon: trackIcon('fx'),
+    Icon: IconChannel,
   },
   // ── Grabar y audio ──
   audioEditor: {
@@ -182,7 +187,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['clip de audio', 'recortar', 'afinar', 'sample editor', 'onda', 'audio editor', 'audio clip', 'trim', 'tune', 'waveform'],
     purpose: tr('Recorta, estira y afina un clip de audio de la Playlist', 'Trim, stretch and tune an audio clip from the Playlist'),
     group: 'audio',
-    Icon: IconWave,
+    Icon: IconTrim,
   },
   prompter: {
     id: 'prompter',
@@ -190,7 +195,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['teleprompter', 'prompter', 'letra', 'lyrics', 'transcribir', 'karaoke', 'transcribe'],
     purpose: tr('La letra al ritmo del audio mientras grabas', 'Lyrics in time with the audio while you record'),
     group: 'audio',
-    Icon: trackIcon('vocal'),
+    Icon: IconLyrics,
   },
   stems: {
     id: 'stems',
@@ -198,7 +203,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['stems', 'separar', 'acapella', 'kick', '808', 'hats', 'voz', 'split', 'vocals'],
     purpose: tr('Saca kick, 808, hats, melodía y voz de un beat o canción', 'Pull kick, 808, hats, melody and vocals out of a beat or song'),
     group: 'audio',
-    Icon: IconWave,
+    Icon: IconSplit,
   },
   // ── Mezcla ──
   mixer: {
@@ -228,7 +233,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['osciloscopio', 'analizador', 'espectro', 'senal', 'scope', 'orbit scope', 'oscilloscope', 'analyzer', 'spectrum', 'signal'],
     purpose: tr('Mira la señal de una pista', 'Watch a track’s signal'),
     group: 'mezcla',
-    Icon: IconWave,
+    Icon: IconSpectrum,
   },
   export: {
     id: 'export',
@@ -245,7 +250,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['deshacer', 'versiones', 'cambios', 'undo', 'history', 'versions', 'changes'],
     purpose: tr('Revisa los cambios y vuelve a una versión anterior', 'Review changes and go back to an earlier version'),
     group: 'proyecto',
-    Icon: trackIcon('fx'),
+    Icon: IconHistory,
   },
   projectInfo: {
     id: 'projectInfo',
@@ -253,7 +258,7 @@ export const WINDOW_CATALOG: Readonly<Record<WindowId, WindowInfo>> = {
     aliases: ['informacion', 'titulo', 'autor', 'notas del proyecto', 'project info', 'title', 'author', 'notes'],
     purpose: tr('Título, autor y notas de la sesión', 'Title, author and notes for the session'),
     group: 'proyecto',
-    Icon: IconPattern,
+    Icon: IconCard,
   },
   collab: {
     id: 'collab',
