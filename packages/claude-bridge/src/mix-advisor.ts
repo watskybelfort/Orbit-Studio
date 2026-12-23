@@ -887,7 +887,7 @@ export function adviceCommands(
         slotIndex: step.slotIndex,
         patch: {
           enabled: true,
-          mix,
+          ...(step.mix !== undefined ? { mix } : {}),
           ...(step.sidechainSource !== undefined ? { sidechainSource: step.sidechainSource } : {}),
         },
       });

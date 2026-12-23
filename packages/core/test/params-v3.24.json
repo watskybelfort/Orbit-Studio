@@ -1,0 +1,256 @@
+{
+  "instruments": {
+    "sub808": {
+      "tune": [-12, 12, 0, "lin", 0],
+      "decay": [0.1, 4, 1.2, "exp", 0],
+      "drive": [0, 1, 0.45, "lin", 0],
+      "glide": [0, 0.5, 0.06, "lin", 0],
+      "punch": [0, 1, 0.5, "lin", 0],
+      "tone": [200, 4000, 900, "exp", 0]
+    },
+    "synth": {
+      "wave": [0, 3, 0, "lin", 4],
+      "cutoff": [40, 18000, 4000, "exp", 0],
+      "resonance": [0, 1, 0.2, "lin", 0],
+      "envAmount": [0, 1, 0.4, "lin", 0],
+      "attack": [0.001, 2, 0.005, "exp", 0],
+      "decay": [0.01, 3, 0.3, "exp", 0],
+      "sustain": [0, 1, 0.7, "lin", 0],
+      "release": [0.01, 4, 0.25, "exp", 0],
+      "unison": [1, 5, 1, "lin", 0],
+      "detune": [0, 0.5, 0.1, "lin", 0],
+      "octave": [-2, 2, 0, "lin", 0]
+    },
+    "supersaw": {
+      "detune": [0, 1, 0.4, "lin", 0],
+      "blend": [0, 1, 0.7, "lin", 0],
+      "cutoff": [200, 18000, 8000, "exp", 0],
+      "attack": [0.001, 2, 0.01, "exp", 0],
+      "release": [0.01, 4, 0.4, "exp", 0],
+      "width": [0, 1, 0.8, "lin", 0],
+      "octave": [-2, 2, 0, "lin", 0]
+    },
+    "fm": {
+      "ratio": [0.5, 12, 2, "lin", 0],
+      "index": [0, 10, 3, "lin", 0],
+      "indexDecay": [0.01, 3, 0.4, "exp", 0],
+      "attack": [0.001, 2, 0.002, "exp", 0],
+      "decay": [0.01, 4, 1.2, "exp", 0],
+      "sustain": [0, 1, 0, "lin", 0],
+      "release": [0.01, 4, 0.4, "exp", 0],
+      "octave": [-2, 2, 0, "lin", 0]
+    },
+    "drums": {
+      "kit": [0, 2, 0, "lin", 3],
+      "tone": [0, 1, 0.5, "lin", 0],
+      "decay": [0.2, 2, 1, "lin", 0],
+      "punch": [0, 1, 0.5, "lin", 0]
+    },
+    "nova": {
+      "octave": [-2, 2, 0, "lin", 0],
+      "filter": [0, 1, 0.5, "lin", 0],
+      "attack": [0, 1, 0.5, "lin", 0],
+      "release": [0, 1, 0.5, "lin", 0],
+      "drive": [0, 1, 0, "lin", 0],
+      "width": [0, 1, 0.5, "lin", 0],
+      "macro1": [0, 1, 0.5, "lin", 0],
+      "macro2": [0, 1, 0.5, "lin", 0]
+    },
+    "vox": {
+      "vowel": [0, 4, 0, "lin", 5],
+      "breath": [0, 1, 0.25, "lin", 0],
+      "vibrato": [0, 1, 0.3, "lin", 0],
+      "attack": [0.001, 2, 0.08, "exp", 0],
+      "release": [0.01, 4, 0.4, "exp", 0],
+      "octave": [-2, 2, 0, "lin", 0]
+    },
+    "slicer": {
+      "slices": [2, 32, 8, "lin", 0],
+      "attack": [0.0005, 0.5, 0.002, "exp", 0],
+      "release": [0.005, 2, 0.06, "exp", 0],
+      "pitch": [-24, 24, 0, "lin", 0],
+      "reverse": [0, 1, 0, "lin", 2]
+    },
+    "sampler": {
+      "pitch": [-24, 24, 0, "lin", 0],
+      "attack": [0.001, 2, 0.001, "exp", 0],
+      "release": [0.005, 4, 0.05, "exp", 0],
+      "start": [0, 1, 0, "lin", 0],
+      "end": [0, 1, 1, "lin", 0],
+      "fadeIn": [0, 2, 0, "lin", 0],
+      "fadeOut": [0, 2, 0, "lin", 0],
+      "gain": [0, 2, 1, "lin", 0],
+      "reverse": [0, 1, 0, "lin", 2],
+      "polarity": [0, 1, 0, "lin", 2],
+      "loop": [0, 1, 0, "lin", 2],
+      "keytrack": [0, 1, 1, "lin", 2]
+    },
+    "prisma": {
+      "level": [0, 2, 1, "lin", 0],
+      "octave": [-3, 3, 0, "lin", 0],
+      "semi": [-12, 12, 0, "lin", 0],
+      "fine": [-100, 100, 0, "lin", 0],
+      "glide": [0, 1, 0, "lin", 0],
+      "voiceMode": [0, 2, 0, "lin", 3],
+      "unison": [1, 8, 1, "lin", 0],
+      "uniDetune": [0, 1, 0.25, "lin", 0],
+      "uniWidth": [0, 1, 0.6, "lin", 0],
+      "filterType": [0, 3, 0, "lin", 4],
+      "cutoff": [30, 20000, 20000, "exp", 0],
+      "resonance": [0, 1, 0.15, "lin", 0],
+      "filterEnv": [-1, 1, 0, "lin", 0],
+      "keytrack": [0, 1, 0, "lin", 0],
+      "attack": [0.001, 4, 0.005, "exp", 0],
+      "decay": [0.005, 8, 0.6, "exp", 0],
+      "sustain": [0, 1, 0.8, "lin", 0],
+      "release": [0.005, 8, 0.3, "exp", 0],
+      "modAttack": [0.001, 4, 0.005, "exp", 0],
+      "modDecay": [0.005, 8, 0.4, "exp", 0],
+      "modSustain": [0, 1, 0, "lin", 0],
+      "modRelease": [0.005, 8, 0.3, "exp", 0],
+      "modAmount": [-1, 1, 0, "lin", 0],
+      "modTarget": [0, 4, 1, "lin", 5],
+      "lfoShape": [0, 4, 0, "lin", 5],
+      "lfoRate": [0.05, 20, 5, "exp", 0],
+      "lfoAmount": [0, 1, 0, "lin", 0],
+      "lfoTarget": [0, 4, 0, "lin", 5],
+      "lfoDelay": [0, 3, 0, "lin", 0],
+      "wave": [0, 1, 0.5, "lin", 0],
+      "drive": [0, 1, 0, "lin", 0],
+      "bass": [-12, 12, 0, "lin", 0],
+      "treble": [-12, 12, 0, "lin", 0],
+      "width": [0, 2, 1, "lin", 0],
+      "velSens": [0, 1, 0.6, "lin", 0],
+      "macro1": [0, 1, 0.5, "lin", 0],
+      "macro2": [0, 1, 0.5, "lin", 0],
+      "macro3": [0, 1, 0.5, "lin", 0],
+      "macro4": [0, 1, 0.5, "lin", 0],
+      "macro5": [0, 1, 0.5, "lin", 0],
+      "macro6": [0, 1, 0.5, "lin", 0],
+      "macro7": [0, 1, 0.5, "lin", 0],
+      "macro8": [0, 1, 0.5, "lin", 0]
+    }
+  },
+  "effects": {
+    "eq": {
+      "hpFreq": [20, 1000, 20, "exp", 0],
+      "lowGain": [-18, 18, 0, "lin", 0],
+      "lowFreq": [40, 600, 120, "exp", 0],
+      "midGain": [-18, 18, 0, "lin", 0],
+      "midFreq": [200, 8000, 1000, "exp", 0],
+      "midQ": [0.3, 8, 1, "lin", 0],
+      "highGain": [-18, 18, 0, "lin", 0],
+      "highFreq": [1500, 16000, 6000, "exp", 0],
+      "lpFreq": [1000, 20000, 20000, "exp", 0]
+    },
+    "compressor": {
+      "threshold": [-60, 0, -18, "lin", 0],
+      "ratio": [1, 20, 4, "lin", 0],
+      "attack": [0.0005, 0.2, 0.01, "exp", 0],
+      "release": [0.02, 1, 0.15, "exp", 0],
+      "knee": [0, 24, 6, "lin", 0],
+      "makeup": [0, 24, 0, "lin", 0]
+    },
+    "limiter": {
+      "gain": [0, 24, 0, "lin", 0],
+      "ceiling": [-6, 0, -0.3, "lin", 0],
+      "release": [0.01, 0.5, 0.05, "exp", 0],
+      "truePeak": [0, 1, 0, "lin", 2]
+    },
+    "reverb": {
+      "size": [0, 1, 0.6, "lin", 0],
+      "damp": [0, 1, 0.4, "lin", 0],
+      "width": [0, 1, 1, "lin", 0],
+      "predelay": [0, 0.2, 0.02, "lin", 0]
+    },
+    "convolver": {
+      "size": [0.05, 1, 0.6, "lin", 0],
+      "decay": [0.2, 8, 1.8, "exp", 0],
+      "damp": [0, 1, 0.45, "lin", 0],
+      "predelay": [0, 0.25, 0.02, "lin", 0],
+      "width": [0, 1, 1, "lin", 0]
+    },
+    "vinyl": {
+      "crackle": [0, 1, 0.35, "lin", 0],
+      "noise": [0, 1, 0.3, "lin", 0],
+      "wow": [0, 1, 0.3, "lin", 0],
+      "flutter": [0, 1, 0.25, "lin", 0],
+      "tone": [1000, 18000, 8000, "exp", 0]
+    },
+    "delay": {
+      "time": [0, 7, 4, "lin", 8],
+      "feedback": [0, 0.95, 0.4, "lin", 0],
+      "pingpong": [0, 1, 1, "lin", 2],
+      "filter": [200, 12000, 3500, "exp", 0]
+    },
+    "chorus": {
+      "rate": [0.05, 8, 0.8, "exp", 0],
+      "depth": [0, 1, 0.5, "lin", 0],
+      "voices": [2, 6, 3, "lin", 0]
+    },
+    "flanger": {
+      "rate": [0.05, 8, 0.3, "exp", 0],
+      "depth": [0, 1, 0.6, "lin", 0],
+      "feedback": [0, 0.9, 0.5, "lin", 0]
+    },
+    "phaser": {
+      "rate": [0.05, 8, 0.4, "exp", 0],
+      "depth": [0, 1, 0.7, "lin", 0],
+      "stages": [2, 8, 4, "lin", 0],
+      "feedback": [0, 0.9, 0.3, "lin", 0]
+    },
+    "distortion": {
+      "drive": [0, 1, 0.4, "lin", 0],
+      "tone": [500, 12000, 4000, "exp", 0],
+      "mode": [0, 2, 0, "lin", 3],
+      "output": [0, 2, 1, "lin", 0]
+    },
+    "bitcrush": {
+      "bits": [2, 16, 8, "lin", 0],
+      "downsample": [1, 40, 4, "lin", 0]
+    },
+    "autofilter": {
+      "type": [0, 2, 0, "lin", 3],
+      "cutoff": [40, 18000, 1200, "exp", 0],
+      "resonance": [0, 1, 0.4, "lin", 0],
+      "lfoRate": [0.05, 16, 2, "exp", 0],
+      "lfoAmount": [0, 1, 0, "lin", 0],
+      "envAmount": [0, 1, 0, "lin", 0]
+    },
+    "gate": {
+      "threshold": [-70, 0, -40, "lin", 0],
+      "attack": [0.0005, 0.05, 0.002, "exp", 0],
+      "release": [0.01, 1, 0.1, "exp", 0]
+    },
+    "stereo": {
+      "width": [0, 2, 1, "lin", 0],
+      "gain": [0, 2, 1, "lin", 0],
+      "monoBelow": [0, 500, 110, "lin", 0]
+    },
+    "analyzer": {
+
+    },
+    "autotune": {
+      "root": [0, 11, 9, "lin", 12],
+      "scale": [0, 10, 2, "lin", 11],
+      "speed": [0, 400, 0, "lin", 0],
+      "amount": [0, 1, 1, "lin", 0],
+      "humanize": [0, 1, 0, "lin", 0],
+      "flex": [0, 1, 0, "lin", 0],
+      "vibrato": [0, 1, 1, "lin", 0],
+      "vibDepth": [0, 100, 0, "lin", 0],
+      "vibRate": [3, 8, 5.5, "lin", 0],
+      "transpose": [-24, 24, 0, "lin", 0],
+      "formant": [-12, 12, 0, "lin", 0],
+      "preserve": [0, 1, 1, "lin", 2],
+      "noteMask": [0, 4095, 0, "lin", 0],
+      "range": [0, 3, 1, "lin", 4],
+      "tracking": [0, 1, 0.5, "lin", 0],
+      "midi": [0, 1, 0, "lin", 2],
+      "mode": [0, 1, 1, "lin", 2]
+    },
+    "plugin": {
+
+    }
+  }
+}
