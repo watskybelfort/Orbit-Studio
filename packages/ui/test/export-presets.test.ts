@@ -24,6 +24,12 @@ describe('presetOptions / matchPreset', () => {
     expect(matchPreset(opts)).toBe(id);
   });
 
+  it('«Demo MP3» dice que deja también el WAV', () => {
+    const demo = EXPORT_PRESETS.find((p) => p.id === 'demo')!;
+    expect(demo.result).toContain('WAV');
+    expect(demo.description).toContain('WAV');
+  });
+
   it('streaming normaliza a -14; FL no normaliza y lleva .mid + stems; demo lleva MP3', () => {
     expect(presetOptions('streaming').normalize).toBe(true);
     const fl = presetOptions('fl');

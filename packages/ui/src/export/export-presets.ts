@@ -61,8 +61,8 @@ export const EXPORT_PRESETS: readonly ExportPreset[] = [
   {
     id: 'demo',
     title: 'Demo MP3',
-    result: tr('MP3 a 192 kbps, a −14 LUFS', 'MP3 at 192 kbps, at −14 LUFS'),
-    description: tr('MP3 a 192 kbps para pasar, ya a −14 LUFS.', '192 kbps MP3 for sharing, already at −14 LUFS.'),
+    result: tr('MP3 a 192 kbps y su WAV, a −14 LUFS', '192 kbps MP3 and its WAV, at −14 LUFS'),
+    description: tr('Un MP3 a 192 kbps para pasar, ya a −14 LUFS. Al lado queda el WAV de 16 bits del que sale.', 'A 192 kbps MP3 for sharing, already at −14 LUFS. The 16-bit WAV it is made from stays next to it.'),
     fields: { normalize: true, headroom: false, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 16 },
   },
 ];
