@@ -69,13 +69,14 @@
   }
 
   /* Submenú: a la derecha, y subido para que su primera fila quede a la altura de
-     la que lo abrió. */
+     la que lo abrió. Si no cabe a ningún lado (ventana estrecha), debajo o encima de
+     su fila, metido un poco: la fila que lo abrió se sigue viendo. */
   .ov[data-placement='beside'] {
     --ov-x: 0px;
     --ov-y: 16px;
     margin: -6px 0 0;
     position-area: right span-bottom;
-    position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block, --ov-right, --ov-left;
+    position-try-fallbacks: flip-inline, --ov-right, --ov-left, --ov-sub-below, --ov-sub-above;
   }
 
   /* Clic derecho: la esquina, en el puntero. Si es más alto que lo que queda por
@@ -111,6 +112,24 @@
     left: clamp(4px, anchor(left), 100% - var(--ov-w, 0px) - 4px);
     min-height: min(var(--ov-h, 0px), 160px);
     max-height: calc(100% - 8px);
+  }
+
+  @position-try --ov-sub-below {
+    position-area: bottom span-all;
+    justify-self: start;
+    left: clamp(4px, anchor(left) + 24px, 100% - var(--ov-w, 0px) - 4px);
+    margin: 0;
+    min-height: min(var(--ov-h, 0px), max(120px, 50vh / var(--ui-scale, 1) - 28px));
+    max-height: calc(100% - 4px);
+  }
+
+  @position-try --ov-sub-above {
+    position-area: top span-all;
+    justify-self: start;
+    left: clamp(4px, anchor(left) + 24px, 100% - var(--ov-w, 0px) - 4px);
+    margin: 0;
+    min-height: min(var(--ov-h, 0px), 120px);
+    max-height: calc(100% - 4px);
   }
 
   @position-try --ov-left {
@@ -157,6 +176,10 @@
   }
 
   @container anchored(fallback: --ov-above) {
+    .ov-surface { transform-origin: var(--ov-x) 100%; }
+  }
+
+  @container anchored(fallback: --ov-sub-above) {
     .ov-surface { transform-origin: var(--ov-x) 100%; }
   }
 

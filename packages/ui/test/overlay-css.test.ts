@@ -26,6 +26,13 @@ describe('overlay.css', () => {
     expect([...used].sort()).toEqual([...defined].sort());
   });
 
+  it('un submenú que no cabe a los lados va debajo o encima de su fila, no sobre ella', () => {
+    const list = bodiesOf(".ov[data-placement='beside']").join('').match(/position-try-fallbacks:\s*([^;]+);/)![1]!.split(',').map((s) => s.trim());
+    expect(list.slice(-2)).toEqual(['--ov-sub-below', '--ov-sub-above']);
+    // Los dos necesitan lo que mide sin topes.
+    expect(readSource('kit/overlay/Overlay.tsx')).toMatch(/if \(placement === 'below' \|\| nested\) \{[^}]*--ov-w/);
+  });
+
   it('la caja que se coloca no lleva transformaciones: medirla da su sitio de verdad', () => {
     const boxes = rules.filter(([selector]) => /\.ov(\[[^\]]*\]|:[\w-]+(\([^)]*\))?)*$/.test(selector));
     expect(boxes.length).toBeGreaterThan(5);
