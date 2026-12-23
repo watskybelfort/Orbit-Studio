@@ -1346,6 +1346,8 @@
     box-shadow: var(--e-5);
     color: var(--text);
     font: 450 var(--text-md) / 18px var(--font-ui);
+    /* Hereda de donde nace: desde la barra, que no parte sus palabras, tampoco partía las suyas. */
+    white-space: normal;
     opacity: 0;
     transition:
       opacity var(--t-exit) var(--ease-exit),
@@ -1355,6 +1357,7 @@
 
   .o-sheet[open] {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     opacity: 1;
     transition:
