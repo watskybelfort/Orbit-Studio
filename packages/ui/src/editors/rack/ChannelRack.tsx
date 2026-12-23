@@ -159,6 +159,7 @@ import { hearRoll } from '../rolls/hear-roll';
 import { RollPanel } from '../rolls/RollPanel';
 import { rollBars, rollingOver, rollText, rampText, stepWithRoll, wheelChange, WheelNotches, type RollBar } from '../rolls/rolls';
 import { VelocityGraph } from './VelocityGraph';
+import { RepeatBar } from './RepeatBar';
 import { usePinnedLead } from './usePinnedLead';
 import './rack.css';
 
@@ -993,6 +994,7 @@ export function ChannelRack() {
           </button>
         </div>
         <div className="rack-head-tools">
+          <RepeatBar patternId={patternId} />
           <button
             className={`rack-len wide${graphOpen ? ' active' : ''}`}
             onClick={() => setGraphOpen((v) => !v)}
@@ -1311,6 +1313,7 @@ export function ChannelRack() {
           >
             {tr('Clonar patrón', 'Clone pattern')}
           </button>
+          <RepeatBar patternId={patternId} onDone={() => setPatMenu(null)} />
           {/* Siempre queda uno: el core LANZA al borrar el último. */}
           {canRemovePattern() && (
             <>
