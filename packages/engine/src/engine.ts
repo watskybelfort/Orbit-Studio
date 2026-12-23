@@ -107,6 +107,12 @@ export class AudioEngine {
   private initPromise: Promise<void> | null = null;
 
   playMode: PlayMode = { mode: 'song' };
+  /**
+   * Por dónde pasa la salida antes de llegar al aparato. Se pone antes de
+   * `init()`. La app lo deja en null: directo. La web pone aquí su volumen y
+   * sus fundidos, que son de la página y no deben viajar en el `.orbit`.
+   */
+  output: ((ctx: AudioContext) => AudioNode) | null = null;
   onMeters: ((frame: MeterFrame) => void) | null = null;
   /**
    * Audio grabado de las rutas de entrada, cuando hay más de una. Va por su
@@ -186,7 +192,7 @@ export class AudioEngine {
         this.convolverIr.request(msg.items);
       }
     };
-    node.connect(ctx.destination);
+    node.connect(this.output?.(ctx) ?? ctx.destination);
     this.ctx = ctx;
     this.node = node;
     for (const m of this.pending) this.send(m);
