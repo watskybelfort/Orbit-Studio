@@ -20,7 +20,7 @@
 // Nunca se cierra por nombre de proceso: `taskkill /IM electron.exe` mataría
 // también el Orbit abierto y a los demás agentes.
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { freemem, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,7 +79,10 @@ async function start(n) {
   const bridge = 7860 + n;
   if (await page(cdp)) return console.log(`la ${n} ya está viva: CDP ${cdp}, puente ${bridge}`);
   // Cada una ocupa unos 700 MB: con el PC justo se espera, en vez de tumbar lo que esté haciendo su dueño.
+  // Si falta sitio se cierran primero las olvidadas: diez minutos sin que nadie las conduzca.
   const enough = () => freemem() > 1.5 * 2 ** 30;
+  const idle = known().filter((k) => read(k).pid && Date.now() - statSync(stateFile(k)).mtimeMs > 600_000);
+  while (!enough() && idle.length) await stop(idle.pop());
   for (let i = 0; i < 30 && !enough(); i++) await sleep(2000);
   if (!enough()) throw new Error('quedan menos de 1,5 GB de memoria: cierra las que no uses (list, stop) y prueba en un rato');
   mkdirSync(base, { recursive: true });

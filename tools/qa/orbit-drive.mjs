@@ -15,7 +15,7 @@
 //   {"wait":300} {"shot":"x.png"} {"shot":"x.png","sel":".iw.is-active","scale":1.5}
 // En window: __orbitStore (proyecto), __orbitUi (ventanas: getState().openWindow('mixer')), __orbitEngine.
 import { createRequire } from 'module';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { existsSync, readFileSync, utimesSync, writeFileSync, mkdirSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
 const require = createRequire(import.meta.url);
@@ -28,6 +28,7 @@ const target = process.argv[4] ?? '0';
 const stateFile = join(tmpdir(), 'orbit-qa', `${target}.json`);
 const instance = /^\d$/.test(target) && existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : null;
 const port = instance?.cdp ?? Number(target);
+if (instance) utimesSync(stateFile, new Date(), new Date()); // «en uso»: orbit-qa cierra las olvidadas si falta memoria
 mkdirSync(outDir, { recursive: true });
 
 const hardStop = setTimeout(() => { console.error('TIEMPO AGOTADO (100 s)'); process.exit(1); }, 100000);

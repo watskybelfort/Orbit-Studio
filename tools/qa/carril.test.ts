@@ -1,9 +1,9 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- guion .mjs sin tipos
-import { lanePath, linkModules, unlinkModules } from './carril.mjs';
+import { lanePath, linkModules, turnsFor, unlinkModules, withTurn } from './carril.mjs';
 
 const base = resolve(tmpdir(), 'orbit-carriles');
 
@@ -39,9 +39,8 @@ describe('carril: las dependencias se enlazan y se sueltan sin tocar el original
     return { root, lane };
   }
 
-  it('@orbit apunta a la copia y lo demás al repo', async () => {
+  it('@orbit apunta a la copia y lo demás al repo', () => {
     const { root, lane } = maqueta();
-    const { symlinkSync } = await import('node:fs');
     symlinkSync(join(root, 'packages/core'), join(root, 'node_modules/@orbit/core'), 'junction');
     linkModules(root, lane);
     expect(readFileSync(join(lane, 'node_modules/@orbit/core/yo.txt'), 'utf8')).toBe('copia');
@@ -54,5 +53,37 @@ describe('carril: las dependencias se enlazan y se sueltan sin tocar el original
     expect(readFileSync(join(root, 'node_modules/react/index.js'), 'utf8')).toBe('react');
     expect(readFileSync(join(lane, 'packages/core/yo.txt'), 'utf8')).toBe('copia');
     expect(readFileSync(join(root, 'packages/core/yo.txt'), 'utf8')).toBe('repo');
+  });
+});
+
+describe('carril: turnos para lo pesado', () => {
+  it('entre uno y cuatro, según la memoria libre', () => {
+    expect([0, 1.6, 2.9, 4, 6.5, 8, 20].map(turnsFor)).toEqual([1, 1, 1, 2, 3, 4, 4]);
+  });
+
+  it('nunca hay más a la vez de los que caben, y un fallo suelta su turno', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orbit-turnos-test-'));
+    const opciones = { free: () => 4, waitMs: 2, tries: 500 };
+    let dentro = 0;
+    let maximo = 0;
+    const tarea = (i: number) => withTurn(dir, async () => {
+      maximo = Math.max(maximo, ++dentro);
+      await new Promise((r) => setTimeout(r, 8));
+      dentro--;
+      if (i === 2) throw new Error('falló');
+      return i;
+    }, opciones);
+    const fin = await Promise.allSettled([0, 1, 2, 3, 4, 5].map(tarea));
+    expect(maximo).toBe(2);
+    expect(fin.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('un turno de un proceso muerto se recupera; el de uno vivo se respeta', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orbit-turnos-test-'));
+    writeFileSync(join(dir, '0.turno'), '999999999');
+    expect(await withTurn(dir, () => 'pasa', { free: () => 1, waitMs: 1, tries: 3 })).toBe('pasa');
+    writeFileSync(join(dir, '0.turno'), String(process.pid));
+    await expect(withTurn(dir, () => 'no', { free: () => 1, waitMs: 1, tries: 3 })).rejects.toThrow('sin turno');
   });
 });

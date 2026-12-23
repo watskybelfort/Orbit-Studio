@@ -2,6 +2,7 @@
 //
 //   node tools/qa/carril.mjs nuevo mixer    crea la copia en la carpeta temporal y dice dónde
 //   node tools/qa/carril.mjs subir mixer    trae lo último, comprueba tipos y sube a main
+//   node tools/qa/carril.mjs turno npx vitest run packages/core    lo pesado, por turnos
 //   node tools/qa/carril.mjs lista
 //   node tools/qa/carril.mjs quitar mixer   la quita; se niega si queda algo sin subir
 //
@@ -16,9 +17,14 @@
 //
 // En un carril NO se ejecuta `npm install`: npm escribiría, a través de los
 // enlaces, en las dependencias de verdad.
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+//
+// Los turnos son por el dueño del PC, que está trabajando a la vez: pruebas,
+// tipos y compilaciones de todos los carriles se reparten entre uno y cuatro
+// huecos según la memoria libre, y cada Vitest usa cuatro procesos, no uno por
+// hilo.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { freemem, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -61,12 +67,54 @@ export function unlinkModules(lane) {
   return dirs.flatMap(links);
 }
 
-function main([command, name]) {
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0); // señal 0: no mata, solo pregunta si existe
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
+/** Cuántas tareas pesadas a la vez, según los GB libres. */
+export const turnsFor = (freeGb) => Math.max(1, Math.min(4, Math.floor(freeGb / 2)));
+
+/** Espera un hueco, ejecuta `work` y lo suelta pase lo que pase. */
+export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, waitMs = 1000, tries = 540 } = {}) {
+  mkdirSync(dir, { recursive: true });
+  for (let i = 0; i < tries; i++) {
+    for (let n = 0; n < turnsFor(free()); n++) {
+      const slot = join(dir, `${n}.turno`);
+      try {
+        if (existsSync(slot) && !alive(Number(readFileSync(slot, 'utf8')))) unlinkSync(slot); // murió sin soltarlo
+        writeFileSync(slot, String(process.pid), { flag: 'wx' });
+      } catch {
+        continue; // ocupado, o lo cogió otro en este instante
+      }
+      try {
+        return await work();
+      } finally {
+        unlinkSync(slot);
+      }
+    }
+    await new Promise((done) => setTimeout(done, waitMs));
+  }
+  throw new Error('nueve minutos sin turno: hay demasiado en marcha. Sigue con otra cosa y vuelve a intentarlo');
+}
+
+async function main([command, name, ...rest]) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const base = join(realpathSync.native(tmpdir()), 'orbit-carriles');
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const pending = (lane) => ({ dirty: git(lane, 'status', '--porcelain'), ahead: git(lane, 'rev-list', 'origin/main..HEAD') });
 
+  const turns = join(dirname(base), 'orbit-turnos');
+
+  if (command === 'turno') {
+    const env = { ...process.env, VITEST_MAX_WORKERS: '4' };
+    process.exitCode = await withTurn(turns, () => spawnSync([name, ...rest].map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' '), { shell: true, stdio: 'inherit', env }).status ?? 1);
+    return undefined;
+  }
   if (command === 'nuevo') {
     const lane = lanePath(base, name);
     if (existsSync(lane)) return console.log(`ya existe: ${lane}`);
@@ -81,7 +129,7 @@ function main([command, name]) {
     if (git(lane, 'status', '--porcelain', '--untracked-files=no')) throw new Error('hay cambios sin commit: haz commit o deshazlos tú');
     for (let attempt = 1; attempt <= 5; attempt++) {
       git(lane, 'pull', '-q', '--rebase', 'origin', 'main'); // si choca, se resuelve a mano y se vuelve a llamar
-      execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { cwd: lane, stdio: 'inherit' });
+      await withTurn(turns, () => execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { cwd: lane, stdio: 'inherit' }));
       try {
         git(lane, 'push', '-q', 'origin', 'HEAD:main');
         return console.log(`subido: ${git(lane, 'log', '-1', '--format=%h %s')}`);
@@ -106,11 +154,12 @@ function main([command, name]) {
     const { dirty, ahead } = pending(lane);
     console.log(`${lane.split(sep).pop()}: ${dirty ? dirty.split('\n').length : 0} archivos sin commit, ${ahead ? ahead.split('\n').length : 0} commits sin subir`);
   }
+  return undefined;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (e) {
     console.error(`FALLO: ${e.stderr || e.message}`);
     process.exit(1);
