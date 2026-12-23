@@ -12,7 +12,9 @@ import { describe, expect, it } from 'vitest';
 import type { Note } from '@orbit/core';
 import {
   affectedNoteIds,
+  duplicateShift,
   grabbedNotes,
+  lengthToFit,
   nudgeStartPatches,
   quantizePatches,
   resizeDurations,
@@ -206,5 +208,31 @@ describe('rampa del slide del 808 (C-13)', () => {
     // 0,06 s · 3 a 120 BPM = 0,18 s = 0,36 beats.
     expect(slideRampBeats(0.06, 120, 4)).toBeCloseTo(0.36, 9);
     expect(slideRampBeats(2, 140, 0.5)).toBe(0.5);
+  });
+});
+
+describe('Ctrl+B repite en compases enteros', () => {
+  const at = (...spans: [number, number][]) => spans.map(([start, duration]) => ({ start, duration }));
+
+  it('un ritmo que no llega al final del compás cae igual en el siguiente', () => {
+    expect(duplicateShift(at([0, 0.25], [1.5, 0.25], [2.5, 0.25]), 4)).toBe(4);
+    expect(duplicateShift(at([5, 0.5], [6, 0.5]), 4)).toBe(4);
+    expect(duplicateShift(at([0, 0.5]), 3)).toBe(3);
+  });
+
+  it('dos compases se repiten de dos en dos', () => {
+    expect(duplicateShift(at([0, 1], [6, 1]), 4)).toBe(8);
+    expect(duplicateShift(at([0, 8]), 4)).toBe(8);
+  });
+
+  it('una cola corta o una nota tocada antes de tiempo no piden otro compás', () => {
+    expect(duplicateShift(at([0, 1], [3.5, 1]), 4)).toBe(4);
+    expect(duplicateShift(at([3.98, 0.5], [7, 1]), 4)).toBe(4);
+  });
+
+  it('si la copia no cabe, el patrón crece en compases enteros', () => {
+    expect(lengthToFit(at([4, 1], [6.5, 1]), 4, 4)).toBe(8);
+    expect(lengthToFit(at([4, 1], [7.5, 2]), 8, 4)).toBeNull();
+    expect(lengthToFit(at([3, 1]), 3, 3)).toBe(6);
   });
 });

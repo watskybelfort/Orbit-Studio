@@ -78,7 +78,9 @@ import { cancelToolSession, openToolSession, previewToolSession, type ToolSessio
 import {
   affectedNoteIds,
   channelNotesSnapshot,
+  duplicateShift,
   grabbedNotes,
+  lengthToFit,
   nudgeStartPatches,
   quantizePatches,
   resizeDurations,
@@ -1518,18 +1520,20 @@ export function PianoRoll() {
   }, [activePatternId, channelId, selection]);
 
   const duplicateSelection = useCallback(() => {
-    if (!activePatternId || !channelId || selection.size === 0) return;
+    if (!activePatternId || !channelId || !pattern || selection.size === 0) return;
     const sel = selectedNotes();
     if (sel.length === 0) return;
-    const span =
-      Math.max(...sel.map((n) => n.start + n.duration)) - Math.min(...sel.map((n) => n.start));
-    const clones = sel.map((n) => ({ ...n, id: newId(), start: n.start + span }));
-    store.dispatch(
-      { type: 'addNotes', patternId: activePatternId, channelId, notes: clones },
-      { label: tr('Duplicar selección', 'Duplicate selection') },
-    );
+    const bar = beatsInBar(project.timeSig);
+    const shift = duplicateShift(sel, bar);
+    const clones = sel.map((n) => ({ ...n, id: newId(), start: n.start + shift }));
+    const label = tr('Duplicar selección', 'Duplicate selection');
+    const commands: Command[] = [{ type: 'addNotes', patternId: activePatternId, channelId, notes: clones }];
+    // Como la máquina de riffs: si la copia cae fuera, el patrón crece hasta ella.
+    const length = lengthToFit(clones, pattern.length, bar);
+    if (length !== null) commands.push({ type: 'patchPattern', patternId: activePatternId, patch: { length } });
+    store.dispatch({ type: 'batch', label, commands }, { label });
     setSelection(new Set(clones.map((c) => c.id)));
-  }, [activePatternId, channelId, selection, selectedNotes]);
+  }, [activePatternId, channelId, pattern, project.timeSig, selection, selectedNotes]);
 
   /**
    * Flechas con notas seleccionadas (03-H11): ← → un paso de rejilla en el

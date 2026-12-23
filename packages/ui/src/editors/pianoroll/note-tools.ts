@@ -176,3 +176,24 @@ export function slideRampBeats(glideSec: number, tempo: number, noteDuration: nu
   const beats = (3 * Math.max(0.001, glideSec) * Math.max(1, tempo)) / 60;
   return Math.min(noteDuration, beats);
 }
+
+/** Una nota tocada un pelo antes del compás es de ese compás. */
+const EARLY = 0.05;
+
+/**
+ * Cuánto se corre la copia de Ctrl+B, en beats: compases enteros, para que el
+ * dibujo caiga igual en el siguiente compás libre. Con el ancho justo de las
+ * notas, un ritmo que acaba antes del compás se repetía descuadrado. Una cola de
+ * hasta un octavo de compás no pide otro compás.
+ */
+export function duplicateShift(notes: readonly Pick<Note, 'start' | 'duration'>[], bar: number): number {
+  const first = Math.floor((Math.min(...notes.map((n) => n.start)) + EARLY) / bar) * bar;
+  const end = Math.max(...notes.map((n) => n.start + n.duration));
+  return Math.max(1, Math.ceil((end - first) / bar - 1 / 8)) * bar;
+}
+
+/** El largo del patrón, en compases enteros, para que quepan esas notas; `null` si ya caben. */
+export function lengthToFit(notes: readonly Pick<Note, 'start'>[], length: number, bar: number): number | null {
+  const last = Math.max(...notes.map((n) => n.start));
+  return last < length - 1e-6 ? null : (Math.floor(last / bar) + 1) * bar;
+}
