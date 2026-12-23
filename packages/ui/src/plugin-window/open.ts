@@ -2,6 +2,7 @@
 
 import type { EffectSlot, Id } from '@orbit/core';
 import { usePluginsStore } from '../state/plugins';
+import { useUiStore } from '../state/ui';
 import type { Size } from '../widgets/floating-place';
 import { fxLook } from './specs';
 import { slotKind } from './use-slot';
@@ -40,12 +41,13 @@ export function pressFxRow(id: Id): void {
   pressed = own && isFrontFx(own) ? id : null;
 }
 
-/** Un clic la abre; si ya está al frente, la cierra; si otra la tapa, la trae. */
+/** Un clic la abre; si ya está al frente, la cierra; si otra la tapa o está quitada de en medio, la trae. */
 export function toggleFxWindow(slot: EffectSlot, from: Element | null, byKeyboard = false): void {
   const own = useFxWindows.getState().open.find((w) => w.id === slot.id);
   const wasFront = !byKeyboard && pressed === slot.id;
   pressed = null;
   if (!own || own.home !== (from?.ownerDocument ?? document)) openFxWindow(slot, from, byKeyboard);
+  else if (useUiStore.getState().away) raiseFx(slot.id);
   else if (wasFront || isFrontFx(own)) closeFx(slot.id);
   else raiseFx(slot.id);
 }

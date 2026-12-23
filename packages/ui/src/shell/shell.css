@@ -636,7 +636,7 @@ html[data-style='soft'] .panel-splitter::after {
 
 /* F12 y Alt+F12 (state/windows-away.ts): siguen abiertas y en su sitio, sin verse. */
 html[data-away='all'] :is(.iw, .floating-panel),
-html[data-away='effects'] .floating-panel.is-effect {
+html[data-away='effects'] :is(.fxw, .floating-panel.is-effect) {
   visibility: hidden !important;
 }
 

@@ -88,6 +88,15 @@ describe('su fila en el Mixer', () => {
     toggleFxWindow(slot, row);
     expect(isFrontFx(win('a'))).toBe(true);
   });
+
+  it('quitada de en medio con Alt+F12, su fila la devuelve en vez de cerrarla a ciegas', () => {
+    open('a');
+    useUiStore.setState({ away: 'effects' });
+    pressFxRow('a');
+    toggleFxWindow(slot, row);
+    expect(win('a')).toBeDefined();
+    expect(ui().away).toBeNull();
+  });
 });
 
 it('la tecla de un editor tapado por un efecto lo trae en vez de cerrarlo', () => {
@@ -98,6 +107,13 @@ it('la tecla de un editor tapado por un efecto lo trae en vez de cerrarlo', () =
   toggleWindowShown('mixer', AREA);
   expect(ui().windows.mixer.open).toBe(true);
   expect(isWindowShown('mixer', AREA)).toBe(true);
+});
+
+it('Alt+F12 alcanza a las ventanas de efecto, y abrir otra las devuelve', () => {
+  expect(readSource('shell/shell.css')).toMatch(/html\[data-away='effects'\] :is\(\.fxw,[^{]*\{\s*visibility: hidden/);
+  useUiStore.setState({ away: 'effects' });
+  open('b');
+  expect(ui().away).toBeNull();
 });
 
 it('el escritorio de los efectos no se apila aparte', () => {

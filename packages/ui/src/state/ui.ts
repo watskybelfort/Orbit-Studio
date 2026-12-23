@@ -238,7 +238,10 @@ export const useUiStore = create<UiState>((set) => ({
     const raised = raiseWindows(s, id);
     return s.away === 'all' ? { ...raised, away: null } : (raised ?? s);
   }),
-  raiseFxZ: (id) => set((s) => raiseWindows(s, id, 'fx') ?? s),
+  raiseFxZ: (id) => set((s) => {
+    const raised = raiseWindows(s, id, 'fx');
+    return s.away ? { ...raised, away: null } : (raised ?? s);
+  }),
   keepFxZ: (ids) => set((s) => {
     const kept = Object.entries(s.fxZ).filter(([id]) => ids.includes(id));
     return kept.length === Object.keys(s.fxZ).length ? s : { fxZ: Object.fromEntries(kept) };
