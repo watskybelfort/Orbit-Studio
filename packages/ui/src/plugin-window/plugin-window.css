@@ -349,7 +349,7 @@
 
 @layer modulo {
   /* Sin perillas, el pie no guarda el alto de una: ese sitio es de los pads. */
-  .fxw-foot:not(:has(.knob)) {
+  html[data-style='soft'] .fxw-foot:not(:has(.knob)) {
     height: 40px;
   }
 
