@@ -482,9 +482,8 @@ html[data-style='soft'] .mixer-chain-titlebar {
 .send-label {
   flex: 1;
   min-width: 0;
-  height: 24px;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   padding: 0;
   background: none;
@@ -520,14 +519,12 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 .send-del {
-  width: 24px;
-  height: 24px;
   border: none;
   background: none;
   color: var(--text-dim);
   font-size: var(--text-2xs);
   cursor: pointer;
-  padding: 0;
+  padding: 2px 4px;
 }
 
 .send-del:hover {

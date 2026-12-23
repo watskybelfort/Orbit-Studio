@@ -35,6 +35,7 @@ import {
   type VocalStyle,
 } from './vocal-chain';
 import { FxChain } from '../fx-chain/FxChain';
+import { useUiStyle } from '../../kit/use-ui-style';
 import { Knob } from '../../widgets/Knob';
 import { TrackSpectrum } from './Analyzers';
 import { FloatingMenu } from './FloatingMenu';
@@ -70,6 +71,7 @@ export function ChainPanel({
     trackIndex: number;
     target: number;
   } | null>(null);
+  const soft = useUiStyle() === 'soft';
   const capturing = useTrackCapture((s) => s.trackIndex === trackIndex);
   const captureSeconds = useTrackCapture((s) => s.seconds);
   const captureError = useTrackCapture((s) => s.error);
@@ -276,7 +278,7 @@ export function ChainPanel({
                 max={2}
                 defaultValue={DEFAULT_SEND_LEVEL}
                 magnet={1}
-                size={28}
+                size={soft ? 28 : 18}
                 name={tr('Nivel del envío', 'Send level')}
                 format={formatPercent}
                 onChange={(v) =>

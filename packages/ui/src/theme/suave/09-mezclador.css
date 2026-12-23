@@ -216,11 +216,17 @@ html[data-style='soft'] .mixer-sends {
   border-bottom-color: var(--hairline);
 }
 
+/* Los botones de un envío, a 24 px como los de la lista de efectos de debajo. */
 html[data-style='soft'] .send-label {
+  height: 24px;
+  align-items: center;
   font-size: var(--text-xs);
 }
 
 html[data-style='soft'] .send-del {
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border-radius: 4px;
   line-height: 1;
 }
