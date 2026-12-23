@@ -1,7 +1,8 @@
 // Pruebas de la ventana, sin instalar nada. Es OTRO programa: el que viaja en el instalador no lleva esto.
 //   OrbitPruebas.exe --validar <carpeta>    las rutas malas, contra las funciones que validan (no hay nada que borrar)
 //   OrbitPruebas.exe --pintar <carpeta>     cada pantalla a PNG, en dos idiomas y tres escalas, y mira que nada se corte
-//   OrbitPruebas.exe --mover <carpeta>      poner, actualizar, fallar en cada paso y quitar, con un Orbit de mentira
+//   OrbitPruebas.exe --mover <carpeta>      poner, actualizar y quitar, con un Orbit de mentira
+//   OrbitPruebas.exe --cortar <carpeta>     lo mismo, fallando y muriendo en cada paso
 //   OrbitPruebas.exe --recorrer <carpeta>   el recorrido entero, con un NSIS de mentira y carpetas de mentira
 //   OrbitPruebas.exe --escondido <args…>    lo mismo, en un escritorio de Windows aparte: no se ve nada
 // <carpeta> ha de ser nueva, estar en la temporal y llamarse «orbit-ventana-…».
@@ -38,7 +39,7 @@ namespace OrbitSetup {
       try {
         if (a[0] == "--escondido") return Escondido(a.Skip(1).ToArray());
         var c = Mia(a[1]); Registro.Archivo = Path.Combine(c, "registro.log");
-        if (a[0] == "--validar") Validar(c); else if (a[0] == "--pintar") Pintar(c); else if (a[0] == "--mover") PruebasMotor.Todo(c); else if (a[0] == "--recorrer") Recorrer(c); else if (a[0] == "--morir") { PruebasMotor.Morir(c, a[2], int.Parse(a[3]), a[4]); return 0; } else if (a[0] == "--orbit") { OrbitDeMentira(a.Contains("terco")); return 0; } else return 2;
+        if (a[0] == "--validar") Validar(c); else if (a[0] == "--pintar") Pintar(c); else if (a[0] == "--mover") PruebasMotor.Todo(c, false); else if (a[0] == "--cortar") PruebasMotor.Todo(c, true); else if (a[0] == "--recorrer") Recorrer(c); else if (a[0] == "--morir") { PruebasMotor.Morir(c, a[2], int.Parse(a[3]), a[4]); return 0; } else if (a[0] == "--orbit") { OrbitDeMentira(a.Contains("terco")); return 0; } else return 2;
       } catch (Exception e) { Console.WriteLine("MAL   " + caso + e); return 1; }
       Console.WriteLine(mal == 0 ? "todo bien" : mal + " mal"); return mal == 0 ? 0 : 1;
     }

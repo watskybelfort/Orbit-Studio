@@ -37,7 +37,7 @@ export function compilarVentana({ pruebas = false, salida = pruebas ? carpetaNue
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 `);
   const fuentes = [...readdirSync(join(FUENTES, 'ventana')).filter((f) => f.endsWith('.cs')).map((f) => join(FUENTES, 'ventana', f)), ...(pruebas ? [join(FUENTES, 'pruebas', 'Pruebas.cs'), join(FUENTES, 'pruebas', 'PruebasMotor.cs')] : []), ficha];
-  const recursos = ['Marca.xaml', 'Estilos.xaml', 'letra/Texto.ttf', 'letra/Fuerte.ttf', 'letra/Titulo.ttf'];
+  const recursos = ['Marca.xaml', 'Estilos.xaml', 'ventana/sonidos-de-antes.txt', 'letra/Texto.ttf', 'letra/Fuerte.ttf', 'letra/Titulo.ttf'];
   const wpf = ['PresentationFramework', 'PresentationCore', 'WindowsBase', 'UIAutomationTypes', 'UIAutomationProvider'].map((d) => join(NET, 'WPF', `${d}.dll`));
   const r = spawnSync(join(NET, 'csc.exe'), [
     '-nologo', '-utf8output', '-codepage:65001', '-optimize+', '-warnaserror+', '-platform:anycpu', `-target:${pruebas ? 'exe' : 'winexe'}`, ...(pruebas ? ['-define:PRUEBAS'] : []),
@@ -73,7 +73,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exitCode = bien ? 0 : 1;
   } else if (que === '--pruebas') {
     const exe = compilarVentana({ pruebas: true });
-    for (const cual of ['--validar', '--mover', '--pintar', '--recorrer']) {
+    for (const cual of ['--validar', '--mover', '--cortar', '--pintar', '--recorrer']) {
       const { bien, texto } = probarVentana(cual, exe);
       console.log(`${cual}\n${bien ? texto.trim().split(/\r?\n/).slice(cual === '--recorrer' ? 0 : -1).join('\n') : texto}`);
       if (!bien) process.exitCode = 1;

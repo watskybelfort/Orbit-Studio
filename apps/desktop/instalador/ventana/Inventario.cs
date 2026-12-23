@@ -4,7 +4,8 @@
 // Cada versión lleva la suya, `resources\orbit-archivos.txt`: una línea por archivo,
 // tamaño, tabulador y ruta; y al final «total» y cuántos son: sin eso, una lista cortada
 // parecería entera. La escribe tools/instalador/inventario.mjs al empaquetar.
-// Hasta la 4.0.0 no la había: se saca de su manifiesto de sonidos y de la cabecera del asar.
+// Hasta la 4.0.0 no la había: se saca de su manifiesto de sonidos y de la cabecera del asar,
+// y lo que medía cada sonido, de sonidos-de-antes.txt.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -58,8 +59,28 @@ namespace OrbitSetup {
     public static List<string> Suyos(string carpeta) {
       var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Lista, Idioma };
       var lista = Leer(carpeta); foreach (var r in lista != null ? lista.Keys : DeAntes(carpeta)) s.Add(r);
-      return s.Where(Vale).ToList();
+      return s.Where(r => Vale(r) && !LoCambio(carpeta, r, lista)).ToList();
     }
+    /// Un sonido con nombre de Orbit que no mide lo suyo lo cambió la persona: no es de Orbit. Se
+    /// compara con la lista de la versión que hay puesta, nunca con la nueva; y si mide lo que en
+    /// alguna versión publicada, es de Orbit y se va. Sin lista (hasta la 4.0.0) queda solo esto
+    /// último, y un sonido que no esté en la tabla cuenta por el nombre.
+    /// Solo los sonidos: un .dll o el asar con otro tamaño es una instalación estropeada, y
+    /// guardarlo dejaría esos restos ahí para siempre cada vez que alguien la repara.
+    static bool LoCambio(string carpeta, string rel, Dictionary<string, long> lista) {
+      const string sonidos = @"resources\sound-library\"; if (!rel.StartsWith(sonidos, StringComparison.OrdinalIgnoreCase)) return false;
+      long suyo = 0; HashSet<long> otras; bool consta = lista != null && lista.TryGetValue(rel, out suyo), antes = DeSiempre.TryGetValue(rel.Substring(sonidos.Length), out otras); if (!consta && !antes) return false;
+      long mide; try { var f = new FileInfo(Path.Combine(carpeta, rel)); if (!f.Exists) return false; mide = f.Length; } catch (IOException) { return true; } catch (UnauthorizedAccessException) { return true; }
+      return !(consta && mide == suyo) && !(antes && otras.Contains(mide));
+    }
+    static Dictionary<string, HashSet<long>> deSiempre;
+    static Dictionary<string, HashSet<long>> DeSiempre { get {
+      if (deSiempre != null) return deSiempre; var d = new Dictionary<string, HashSet<long>>(StringComparer.OrdinalIgnoreCase);
+      using (var t = new StreamReader(typeof(Inventario).Assembly.GetManifestResourceStream("sonidos-de-antes.txt"), Encoding.UTF8)) for (string l; (l = t.ReadLine()) != null; ) {
+        int i = l.IndexOf('\t'); if (i < 1) continue; var r = l.Substring(i + 1).Replace('/', '\\'); if (!d.ContainsKey(r)) d.Add(r, new HashSet<long>()); d[r].Add(long.Parse(l.Substring(0, i), CultureInfo.InvariantCulture));
+      }
+      return deSiempre = d;
+    } }
 
     static IEnumerable<string> DeAntes(string carpeta) {
       var s = new List<string>(Raiz) { @"resources\app.asar", @"resources\elevate.exe", @"resources\licencias\Inter-OFL.txt", @"resources\sound-library\manifest.json" };

@@ -65,8 +65,8 @@ namespace OrbitSetup {
     static void Bien() { Motor.Paso = delegate { }; }
     static bool SinRestos(string c) { return !Directory.Exists(c) || !Directory.GetFileSystemEntries(c, ".orbit-*").Any(); }
 
-    public static void Todo(string c) {
-      raiz = c; Motor.Intentos = 1; Motor.Turno = @"Local\OrbitPruebas" + Process.GetCurrentProcess().Id; Listas(); Actualiza(); CadaPaso(); Muere(); Turnos(); Quita(); OtraCarpeta(); Pruebas.caso = "";
+    public static void Todo(string c, bool cortes) {
+      raiz = c; Motor.Intentos = 1; Motor.Turno = @"Local\OrbitPruebas" + Process.GetCurrentProcess().Id; if (cortes) { CadaPaso(); Muere(); } else { Listas(); Actualiza(); Turnos(); Quita(); OtraCarpeta(); } Pruebas.caso = "";
     }
 
     static void Listas() {
@@ -97,6 +97,12 @@ namespace OrbitSetup {
         c = Vieja("la nueva llega mal, " + x.Key, true); var antes = Foto(c); r = Actualizar(c, x.Value); Dice(r == Motor.NoPudo && Igual(antes, Foto(c)) && SinRestos(c), "no se toca la de antes " + Difiere(antes, Foto(c)));
       }
       c = Vieja("un archivo en uso", true); { var antes = Foto(c); using (new FileStream(Path.Combine(c, Viejos[1]), FileMode.Open, FileAccess.Read, FileShare.Read)) r = Actualizar(c); Dice(r == Motor.NoPudo && Igual(antes, Foto(c)) && SinRestos(c), "vuelve todo " + Difiere(antes, Foto(c))); }
+      c = Vieja("un sonido de Orbit cambiado por otro", false); { // 106372: lo que mide 808-As-short.wav en todas las publicadas
+        const string bombo = @"resources\sound-library\drums\kick.wav", corto = @"resources\sound-library\808s\808-As-short.wav", viejo = @"resources\sound-library\808s\808-C-cuerpo.wav"; Action<string> manifiesto = d => Pon(d, @"resources\sound-library\manifest.json", Manifiesto(Viejos.Concat(new[] { corto, viejo }).ToArray()));
+        manifiesto(c); Pon(c, corto, new string('x', 106372)); Pon(c, viejo, "mío"); Dice(Actualizar(c) == 0 && !File.Exists(Path.Combine(c, corto)) && File.ReadAllText(Path.Combine(c, viejo)) == "mío", "sin lista: el de Orbit se va y el de la persona se queda");
+        Pon(c, bombo, "mi bombo"); Pon(c, Nuevos[2], new string('y', 9)); r = Actualizar(c); Dice(r == 0 && File.ReadAllText(Path.Combine(c, bombo)).StartsWith("v2") && File.ReadAllText(Path.Combine(c, @"resources\sound-library\drums\kick (tuyo).wav")) == "mi bombo" && File.Exists(Path.Combine(c, @"resources\sound-library\nuevos\uno (tuyo).wav")), "con lista: queda al lado del nuevo");
+        var una = Foto(c); Dice(Actualizar(c) == 0 && Igual(una, Foto(c)), "y no se repite en cada actualización"); File.WriteAllText(Path.Combine(c, "resources.pak"), "estropeado"); Dice(Actualizar(c) == 0 && Igual(una, Foto(c)), "un archivo del programa estropeado se repara, sin restos " + Difiere(una, Foto(c)));
+        Pon(c, bombo, "otro mío"); Dice(Motor.Quitar(c) == 0 && File.ReadAllText(Path.Combine(c, bombo)) == "otro mío" && !File.Exists(Path.Combine(c, Nuevos[1])), "al quitar también se queda"); }
       c = Vieja("Orbit abierto otra vez", true); { var antes = Foto(c); int n = 0; Motor.Paso = q => n++; Func<FileStream> abrir = () => new FileStream(Path.Combine(c, Ventana.App), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using (abrir()) r = Actualizar(c); int q1 = n; int q2; using (abrir()) q2 = Motor.Quitar(c); var nada = Path.Combine(raiz, "m" + ++cuenta, "Orbit Studio"); Directory.CreateDirectory(nada); int q3; using (abrir()) q3 = Motor.QuitarOtra(c, nada); Bien();
         Dice(r == Motor.NoPudo && q1 == 0 && q2 == Motor.NoPudo && q3 == Motor.NoPudo && n == 0 && Igual(antes, Foto(c)), "ni se cambia ni se quita, y no se mueve nada"); Dice(Motor.Vuelve(c) == 0 && SinRestos(c) && Igual(antes, Foto(c)), "y la nueva no se queda al lado"); }

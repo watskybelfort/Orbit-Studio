@@ -25,10 +25,17 @@ describe.skipIf(!hayCompilador())('la ventana del instalador', () => {
     expect(bien, texto).toBe(true);
   }, 60_000);
 
-  // Un Orbit de mentira con un WAV ajeno y una unión de carpetas dentro de los sonidos. Se falla
-  // y se corta en cada paso, también al volver: medido, 45 s.
-  it('cambia una versión por otra o la deja como estaba, y nunca toca lo que no es suyo', () => {
+  // Un Orbit de mentira con un WAV ajeno y una unión de carpetas dentro de los sonidos.
+  it('cambia una versión por otra y nunca toca lo que no es suyo', () => {
     const { bien, texto } = probarVentana('--mover', exe);
+    expect(fallos(texto)).toEqual([]);
+    expect(bien, texto).toBe(true);
+  }, 120_000);
+
+  // Se falla, se corta y se mata el proceso en cada paso, también al volver: medido, 45 s con el
+  // PC libre y más del doble con otros compilando.
+  it('si algo falla o muere a mitad, la versión de antes vuelve entera', () => {
+    const { bien, texto } = probarVentana('--cortar', exe);
     expect(fallos(texto)).toEqual([]);
     expect(bien, texto).toBe(true);
   }, 180_000);
