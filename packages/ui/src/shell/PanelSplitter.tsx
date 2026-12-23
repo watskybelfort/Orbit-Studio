@@ -26,7 +26,7 @@ import {
   subscribePanelWidths,
   type PanelSide,
 } from '../state/panel-widths';
-import { PANEL_NAMES } from './window-catalog';
+import { midSentence, PANEL_NAMES } from './window-catalog';
 
 interface PanelSplitterProps {
   side: PanelSide;
@@ -38,7 +38,7 @@ const KEY_FINE_STEP = 4;
 
 const LABELS: Record<PanelSide, string> = {
   browser: tr(`Ajustar el ancho del ${PANEL_NAMES.browser.name}`, `Adjust the ${PANEL_NAMES.browser.name} width`),
-  claude: tr(`Ajustar el ancho del ${PANEL_NAMES.claude.name.toLowerCase()}`, `Adjust the ${PANEL_NAMES.claude.name} width`),
+  claude: tr(`Ajustar el ancho del ${midSentence(PANEL_NAMES.claude.name)}`, `Adjust the ${PANEL_NAMES.claude.name} width`),
 };
 
 export function PanelSplitter({ side }: PanelSplitterProps) {

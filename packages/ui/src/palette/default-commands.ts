@@ -50,7 +50,7 @@ import {
   openStartScreen,
   voiceStartNotice,
 } from '../shell/start-flow';
-import { PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
+import { midSentence, PANEL_NAMES, WINDOW_CATALOG, windowKeywords } from '../shell/window-catalog';
 import { tuneTargetClip } from '../editors/audio/tune-panel-model';
 import { importAudioToPlaylist } from './import-audio';
 import {
@@ -519,8 +519,8 @@ export function registerDefaultCommands(): void {
       {
         id: 'ver.claude',
         title: ui.claudePanelOpen
-          ? tr(`Ocultar el ${PANEL_NAMES.claude.name.toLowerCase()}`, `Hide the ${PANEL_NAMES.claude.name}`)
-          : tr(`Mostrar el ${PANEL_NAMES.claude.name.toLowerCase()}`, `Show the ${PANEL_NAMES.claude.name}`),
+          ? tr(`Ocultar el ${midSentence(PANEL_NAMES.claude.name)}`, `Hide the ${PANEL_NAMES.claude.name}`)
+          : tr(`Mostrar el ${midSentence(PANEL_NAMES.claude.name)}`, `Show the ${PANEL_NAMES.claude.name}`),
         name: PANEL_NAMES.claude.name,
         group: VIEW,
         keywords: PANEL_NAMES.claude.aliases.join(' '),
@@ -529,7 +529,7 @@ export function registerDefaultCommands(): void {
       {
         id: 'ver.compacto',
         title: ui.compact
-          ? tr(`Salir del ${PANEL_NAMES.focus.name.toLowerCase()}`, `Exit ${PANEL_NAMES.focus.name}`)
+          ? tr(`Salir del ${midSentence(PANEL_NAMES.focus.name)}`, `Exit ${PANEL_NAMES.focus.name}`)
           : PANEL_NAMES.focus.name,
         group: VIEW,
         keywords: PANEL_NAMES.focus.aliases.join(' '),

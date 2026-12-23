@@ -300,6 +300,9 @@ export const PANEL_NAMES = {
   },
 } as const;
 
+/** El nombre en mitad de una frase: «Ocultar el panel de Claude». Solo baja la primera letra. */
+export const midSentence = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
+
 /** Nombre visible de una ventana. */
 export function windowName(id: WindowId): string {
   return WINDOW_CATALOG[id].name;

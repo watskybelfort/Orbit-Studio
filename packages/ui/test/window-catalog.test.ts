@@ -9,6 +9,8 @@ import { WINDOW_IDS } from '../src/state/ui';
 import {
   WINDOW_CATALOG,
   WINDOW_GROUPS,
+  midSentence,
+  PANEL_NAMES,
   windowKeywords,
   windowTooltip,
   windowsInGroup,
@@ -59,6 +61,11 @@ describe('catálogo de ventanas', () => {
       expect(ventanas.rows).toContainEqual({ keys: w.key, what: w.name });
     }
     expect(windowsWithKey().map((w) => w.key)).toEqual(['F5', 'F6', 'F7', 'F8', 'F9', 'F10']);
+  });
+
+  it('en mitad de una frase baja la primera letra, y Claude sigue siendo Claude', () => {
+    expect(midSentence(PANEL_NAMES.claude.name)).toBe('panel de Claude');
+    expect(midSentence(PANEL_NAMES.focus.name)).toBe('modo enfoque');
   });
 
   it('el tooltip lleva el nombre, para qué sirve y el atajo', () => {
