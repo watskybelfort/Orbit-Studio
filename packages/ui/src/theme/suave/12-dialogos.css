@@ -322,7 +322,7 @@ html[data-style='soft'] .palette-overlay {
 }
 
 html[data-style='soft'] .palette {
-  width: min(600px, calc(100vw - 32px));
+  width: min(600px, calc(100vw / var(--ui-scale, 1) - 32px));
   padding: 10px;
   border-radius: var(--r-xl);
 }

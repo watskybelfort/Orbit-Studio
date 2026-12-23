@@ -20,7 +20,7 @@
 .at-panel.is-simple {
   width: 400px;
   min-width: 0;
-  max-width: calc(100vw - 16px);
+  max-width: calc(100vw / var(--ui-scale, 1) - 16px);
   box-sizing: border-box;
 }
 

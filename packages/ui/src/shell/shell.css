@@ -530,7 +530,7 @@ html[data-style='soft'] .panel-splitter::after {
    Los colores salen todos de tokens del tema, como el resto del shell. */
 .name-dialog {
   position: fixed;
-  width: min(420px, calc(100vw - 32px));
+  width: min(420px, calc(100vw / var(--ui-scale, 1) - 32px));
   padding: 18px;
   border-radius: 12px;
   border: 1px solid var(--border);

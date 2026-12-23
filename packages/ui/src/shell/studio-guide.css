@@ -36,7 +36,7 @@
 .iw-guide p { margin: 0 0 8px; color: var(--text); }
 .iw-guide ol { padding-left: 18px; margin: 0; color: var(--text-dim); }
 .iw-guide li + li { margin-top: 4px; }
-.workspace-welcome { width: min(620px, 100%); max-height: 100%; overflow: auto; padding: clamp(20px, 5vw, 56px); }
+.workspace-welcome { width: min(620px, 100%); max-height: 100%; overflow: auto; padding: clamp(20px, calc(5vw / var(--ui-scale, 1)), 56px); }
 .workspace-welcome h1 { margin: 6px 0 12px; font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: -0.7px; }
 .workspace-welcome > p { color: var(--text-dim); font-size: var(--text-md); line-height: 1.7; max-width: 48ch; }
 .workspace-welcome__layouts { display: flex; flex-direction: column; margin: 24px 0; border-top: 1px solid var(--border); }

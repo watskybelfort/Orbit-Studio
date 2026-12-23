@@ -117,7 +117,7 @@
 
 .mon-panel {
   width: 720px;
-  max-width: calc(100vw - 16px);
+  max-width: calc(100vw / var(--ui-scale, 1) - 16px);
   padding: 12px 14px 14px;
   display: flex;
   flex-direction: column;

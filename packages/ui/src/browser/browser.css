@@ -179,7 +179,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  max-height: 40vh;
+  max-height: calc(40vh / var(--ui-scale, 1));
   overflow-y: auto;
 }
 

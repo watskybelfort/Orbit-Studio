@@ -4,7 +4,7 @@
 
 .about {
   position: fixed;
-  width: min(420px, calc(100vw - 32px));
+  width: min(420px, calc(100vw / var(--ui-scale, 1) - 32px));
   max-height: calc(100vh / var(--ui-scale, 1) - 32px);
   overflow: auto;
   padding: 20px;
