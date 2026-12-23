@@ -11,6 +11,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { bubble, placeBubble, type BubbleContent, type BubbleOwner } from './bubble';
+import { elementsAt } from './elements-at';
 import './value-bubble.css';
 
 export function ValueBubble() {
@@ -84,7 +85,7 @@ function coversAControl(el: HTMLElement): boolean {
   const r = el.getBoundingClientRect();
   const y = (r.top + r.bottom) / 2;
   return [r.left + 4, (r.left + r.right) / 2, r.right - 4].some((x) => {
-    const under = el.ownerDocument.elementsFromPoint(x, y).find((e) => !el.contains(e));
+    const under = elementsAt(el.ownerDocument, x, y).find((e) => !el.contains(e));
     return under?.closest(CONTROL) != null;
   });
 }

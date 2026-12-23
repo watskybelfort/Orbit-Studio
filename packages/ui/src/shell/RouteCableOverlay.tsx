@@ -3,7 +3,7 @@
  *
  * Es una capa SVG a pantalla completa que no recibe eventos: el gesto lo lleva
  * el conector de la pista (con el puntero capturado), y así
- * `elementFromPoint` encuentra el canal del Mixer que hay debajo. Esc cancela.
+ * `elementsAt` encuentra el canal del Mixer que hay debajo. Esc cancela.
  */
 import { tr } from '@orbit/core';
 import { useEffect } from 'react';

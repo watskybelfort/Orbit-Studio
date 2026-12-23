@@ -855,7 +855,7 @@ html[data-style='soft'] .panel-splitter::after {
 
 /* ── Cable de enrutado (Playlist → Mixer) ──
    Capa a pantalla completa que no recibe eventos: el gesto lo lleva el
-   conector de la pista y `elementFromPoint` encuentra el canal de debajo. El
+   conector de la pista y `elementsAt` encuentra el canal de debajo. El
    color del cable es el de la pista (dato del proyecto, va en línea). */
 .route-cable {
   padding: 0;

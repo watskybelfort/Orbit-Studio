@@ -74,9 +74,9 @@ export function beginCableDrag(start: Omit<CableDrag, 'x' | 'y' | 'hover'>): voi
 }
 
 /**
- * Mueve la punta. `pick` dice qué canal hay en un punto (en la app,
- * `document.elementFromPoint`; la superficie del cable no recibe eventos, así
- * que lo que se encuentra es lo que hay DEBAJO).
+ * Mueve la punta. `pick` dice qué canal hay en un punto (en la app, `elementsAt`;
+ * la superficie del cable no recibe eventos, así que lo que se encuentra es lo
+ * que hay DEBAJO).
  */
 export function moveCable(x: number, y: number, pick: (x: number, y: number) => number | null): void {
   const drag = useRouteCable.getState().drag;

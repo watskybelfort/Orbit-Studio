@@ -8,6 +8,7 @@
  */
 import { tr, type Id } from '@orbit/core';
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { elementsAt } from '../../kit/elements-at';
 import { notifyBanner } from '../../state/bounce';
 import { store } from '../../state/app';
 import {
@@ -40,7 +41,7 @@ export function connectTrackToMixer(trackId: Id, index: number): void {
   notifyBanner(tr(`«${track.name}» suena por ${label}`, `“${track.name}” now plays through ${label}`));
 }
 
-const pickAt = (x: number, y: number) => mixerInsertOf(document.elementFromPoint(x, y));
+const pickAt = (x: number, y: number) => mixerInsertOf(elementsAt(document, x, y)[0] ?? null);
 
 export interface JackTrack {
   id: Id;
