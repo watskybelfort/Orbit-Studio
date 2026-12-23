@@ -96,6 +96,7 @@ const ESCALAS = [
   { value: 'frigia', label: 'Frigia' },
   { value: 'mayor', label: 'Mayor' },
 ] as const;
+const PISTAS = Array.from({ length: 24 }, (_, i) => ({ value: i, label: i === 0 ? 'Master' : `Pista ${i}` }));
 const FILAS = ESCALAS.map((e, i) => ({ id: e.value, label: e.label, group: i < 3 ? 'Las de siempre' : 'Más escalas' }));
 
 export function Muestra() {
@@ -108,6 +109,7 @@ export function Muestra() {
   const [busca, setBusca] = useState('bombo');
   const [nombre, setNombre] = useState('Antes del drop');
   const [escala, setEscala] = useState<(typeof ESCALAS)[number]['value']>('menor');
+  const [pista, setPista] = useState(3);
   const [hoja, setHoja] = useState(false);
   const [aviso, setAviso] = useState(false);
 
@@ -248,6 +250,7 @@ export function Muestra() {
           </Fila>
           <div className="ve__suelto">
             <PopupButton label="Escala" value={escala} options={ESCALAS} onChange={setEscala} />
+            <PopupButton label="Pista" search="Buscar pista" value={pista} options={PISTAS} onChange={setPista} />
           </div>
         </Hoja>
 

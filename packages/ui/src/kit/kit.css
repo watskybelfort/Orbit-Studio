@@ -610,7 +610,13 @@
     transition: background-color var(--t-press) var(--spring-press);
   }
 
-  .o-sel:is(:hover, :open) {
+  .o-sel[data-wide] {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .o-sel:is(:hover, :open, [aria-expanded='true']) {
     background: var(--fill-1);
   }
 
@@ -629,7 +635,8 @@
   }
 
   /* Dos puntas de flecha: se despliega, y puede ser hacia arriba. */
-  .o-sel::picker-icon {
+  .o-sel::picker-icon,
+  .o-sel--find::after {
     content: '';
     flex: none;
     width: 8px;
@@ -722,6 +729,18 @@
     min-width: 260px;
     min-height: 0;
     font-family: var(--font-ui);
+  }
+
+  .o-find-menu {
+    display: flex;
+    flex-direction: column;
+    max-height: 420px;
+    padding: 5px;
+  }
+
+  .o-sel__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .o-find > .o-field {

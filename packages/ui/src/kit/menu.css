@@ -114,7 +114,7 @@
 
   /* En un menú contextual la marca la pone el estado de la fila, no un texto. */
   html[data-style='soft'] .menu-check,
-  html[data-style='soft'] .menu-portal [aria-checked]::before {
+  html[data-style='soft'] .menu-portal [aria-checked]:not([role='radio'])::before {
     flex: none;
     width: 16px;
     color: var(--accent-ink);
@@ -127,20 +127,20 @@
     display: none;
   }
 
-  html[data-style='soft'] .menu-portal [aria-checked]::before {
+  html[data-style='soft'] .menu-portal [aria-checked]:not([role='radio'])::before {
     content: '';
   }
 
-  html[data-style='soft'] .menu-portal [aria-checked='true']::before {
+  html[data-style='soft'] .menu-portal [aria-checked='true']:not([role='radio'])::before {
     content: '✓' / '';
   }
 
-  html[data-style='soft'] .menu-portal:has([aria-checked]) :is(.menu-item, .param-menu-item, .prisma-menu-item) {
+  html[data-style='soft'] .menu-portal:has([aria-checked]:not([role='radio'])) :is(.menu-item, .param-menu-item, .prisma-menu-item) {
     padding-left: 35px;
   }
 
   html[data-style='soft'] .menu-dropdown:is(.lead-mark, .lead-icon) .menu-item,
-  html[data-style='soft'] .menu-portal:has([aria-checked]) [aria-checked] {
+  html[data-style='soft'] .menu-portal:has([aria-checked]:not([role='radio'])) [aria-checked]:not([role='radio']) {
     padding-left: 9px;
   }
 

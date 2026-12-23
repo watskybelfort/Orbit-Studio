@@ -7,6 +7,7 @@
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { useClassicLook } from './classic';
+import { PopupButton } from './PopupButton';
 import { nextSegment, tabStop } from './segments';
 import './kit.css';
 
@@ -33,11 +34,20 @@ export interface SegmentedProps<T extends string> {
   /** Ocupa todo el ancho que haya. */
   wide?: boolean;
   disabled?: boolean;
-  /** Las clases de antes, para «Clásico»: la caja, la opción y la elegida. */
-  classic?: { track: string; option: string; on: string };
+  /**
+   * Lo de antes, para «Clásico»: las clases de la caja, la opción y la elegida; o, si era
+   * un `<select>`, la suya (vacía si no llevaba).
+   */
+  classic?: { track: string; option: string; on: string } | string;
 }
 
-export function Segmented<T extends string>({
+export function Segmented<T extends string>(props: SegmentedProps<T>) {
+  const select = useClassicLook(typeof props.classic === 'string' ? props.classic : undefined);
+  if (select !== null && props.value !== null) return <PopupButton {...props} value={props.value} classic={select} />;
+  return <Segments {...props} />;
+}
+
+function Segments<T extends string>({
   label,
   value,
   options,
@@ -47,7 +57,7 @@ export function Segmented<T extends string>({
   disabled = false,
   classic,
 }: SegmentedProps<T>) {
-  const old = useClassicLook(classic);
+  const old = useClassicLook(typeof classic === 'object' ? classic : undefined);
   const selected = options.findIndex((o) => o.value === value);
   const enabled = options.map((o) => !disabled && !o.disabled);
   const stop = tabStop(selected, enabled);
