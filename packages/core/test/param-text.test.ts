@@ -8,8 +8,10 @@ import {
   INSTRUMENT_PARAMS,
   paramKeyLabel,
   paramLabel,
+  paramNeutral,
   paramOptionLabel,
   paramStep,
+  paramShortLabel,
   paramTooltip,
   setLocale,
   type EffectKind,
@@ -60,7 +62,41 @@ describe('nombre de un parámetro', () => {
     expect(paramTooltip('Thresh')).toBeUndefined();
   });
 
+  it('debajo de una perilla ningún nombre pasa de doce letras: cortado con «…» no dice nada', () => {
+    // Autotune va aparte: su panel los escribe en dos líneas. Un selector tiene
+    // más ancho que una perilla.
+    const long: string[] = [];
+    for (const locale of ['es', 'en'] as const) {
+      setLocale(locale);
+      for (const table of [INSTRUMENT_PARAMS, EFFECT_PARAMS]) {
+        for (const [kind, specs] of Object.entries(table)) {
+          if (kind === 'autotune') continue;
+          for (const s of specs) {
+            const shown = paramShortLabel(s.label);
+            if (!s.options && shown.length > 12) long.push(shown);
+          }
+        }
+      }
+    }
+    expect(long).toEqual([]);
+  });
+
+  it('el corto no confunde dos perillas del mismo instrumento', () => {
+    const twice: string[] = [];
+    for (const locale of ['es', 'en'] as const) {
+      setLocale(locale);
+      for (const table of [INSTRUMENT_PARAMS, EFFECT_PARAMS]) {
+        for (const [kind, specs] of Object.entries(table)) {
+          const names = specs.map((s) => paramShortLabel(s.label));
+          twice.push(...names.filter((n, i) => names.indexOf(n) !== i).map((n) => `${kind}: ${n}`));
+        }
+      }
+    }
+    expect(twice).toEqual([]);
+  });
+
   it('un nombre que no conoce (un plugin de JS) sale tal cual', () => {
+    expect(paramShortLabel('Sparkle')).toBe('Sparkle');
     expect(paramLabel('Sparkle')).toBe('Sparkle');
     expect(paramKeyLabel(EFFECT_PARAMS, 'sparkle')).toBe('sparkle');
   });
@@ -140,5 +176,17 @@ describe('valor de un parámetro, en sus unidades', () => {
     expect(paramStep(inst('synth', 'octave'))).toBe(1);
     expect(paramStep(fx('phaser', 'stages'))).toBe(1);
     expect(paramStep(fx('compressor', 'threshold'))).toBeUndefined();
+  });
+
+  it('paramNeutral: donde el parámetro no hace nada, si existe', () => {
+    expect(paramNeutral(fx('eq', 'midGain'))).toBe(0);
+    expect(paramNeutral(inst('synth', 'octave'))).toBe(0);
+    // Ganancias y anchura: 1 es 0 dB y 100 %.
+    expect(paramNeutral(fx('distortion', 'output'))).toBe(1);
+    expect(paramNeutral(fx('stereo', 'width'))).toBe(1);
+    // Van de 0 a 2, pero son segundos; o tiene opciones; o empieza en su mínimo.
+    expect(paramNeutral(inst('sampler', 'fadeIn'))).toBeUndefined();
+    expect(paramNeutral(fx('distortion', 'mode'))).toBeUndefined();
+    expect(paramNeutral(fx('compressor', 'threshold'))).toBeUndefined();
   });
 });

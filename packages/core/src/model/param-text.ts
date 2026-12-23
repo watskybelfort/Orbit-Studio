@@ -163,6 +163,27 @@ export const PARAM_NAMES: Readonly<Record<string, Names>> = {
   'Modo MIDI': ['Modo MIDI', 'MIDI mode'],
 };
 
+/**
+ * Los que no caben debajo de una perilla (56 px de columna, unas doce letras).
+ * Un nombre cortado con «…» no dice nada; el corto sí, y el entero está en el globo.
+ */
+const SHORT_NAMES: Readonly<Record<string, Names>> = {
+  'Uni Det': ['Desafinar', 'Detune'],
+  'Uni Width': ['Ancho voces', 'Uni width'],
+  'Idx Decay': ['Caída índice', 'Index decay'],
+  Keytrack: ['Seguir nota', 'Keytrack'],
+  'Env→Filt': ['Env. filtro', 'Env filter'],
+  'Mod Sus': ['Sost. mod.', 'Mod sustain'],
+  'Mod Rel': ['Relaj. mod.', 'Mod release'],
+  'Mod Amt': ['Cant. mod.', 'Mod amount'],
+  'LFO Rate': ['Vel. LFO', 'LFO rate'],
+  'LFO Amt': ['Cant. LFO', 'LFO amount'],
+  'Fade In': ['Fade in', 'Fade in'],
+  'Fade Out': ['Fade out', 'Fade out'],
+  MonoBelow: ['Mono hasta', 'Mono below'],
+  Damp: ['Amortiguar', 'Damping'],
+};
+
 /** Opciones de un selector → cómo se leen. Lo que no está se lee igual en los dos. */
 const OPTION_NAMES: Readonly<Record<string, Names>> = {
   Off: ['No', 'Off'],
@@ -205,6 +226,12 @@ export function paramLabel(label: string): string {
   return names ? pick(names) : label;
 }
 
+/** El nombre que cabe debajo de una perilla. Donde haya sitio, `paramLabel`. */
+export function paramShortLabel(label: string): string {
+  const names = SHORT_NAMES[label];
+  return names ? pick(names) : paramLabel(label);
+}
+
 /**
  * El nombre a partir de la clave, que es lo que guarda un comando: «cutoff» →
  * «Corte». `table` es la de instrumentos o la de efectos; dentro de cada una, una
@@ -241,6 +268,17 @@ const COUNTED: ReadonlySet<string> = new Set([
 /** Paso de un parámetro que se cuenta (octavas, voces, bits); lo demás es continuo. */
 export function paramStep(spec: ParamSpec): number | undefined {
   return COUNTED.has(spec.key) ? 1 : undefined;
+}
+
+/**
+ * El valor en el que un parámetro no hace nada: ahí nace el arco de su perilla y
+ * ahí tira el imán. El 0 de lo que va a los dos lados; el 1 (0 dB, 100 %) de lo
+ * que multiplica de 0 a 2. Los demás no tienen.
+ */
+export function paramNeutral(spec: ParamSpec): number | undefined {
+  if (spec.options) return undefined;
+  if (spec.min < 0 && spec.max > 0) return 0;
+  return spec.min === 0 && spec.max === 2 && !spec.unit ? 1 : undefined;
 }
 
 /** El valor de un parámetro como se lee en su perilla. */
