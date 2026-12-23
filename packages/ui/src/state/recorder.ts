@@ -461,6 +461,11 @@ export function setRecorderStreamFactory(f: () => Promise<MediaStream>): void {
 
 export async function toggleRecording(): Promise<void> {
   const { phase } = useRecorderStore.getState();
+  if (repeating && phase !== 'recording' && phase !== 'countin') {
+    // Entre la toma que se cierra y la que iba a empezar: parar es no empezarla.
+    repeating.cancelled = true;
+    return;
+  }
   if (phase === 'recording') return stopRecording();
   if (phase === 'countin') {
     // Cancelar durante la cuenta: ni toma ni clip.
@@ -468,6 +473,66 @@ export async function toggleRecording(): Promise<void> {
     return;
   }
   if (phase === 'idle') return startRecording();
+}
+
+/** Dónde empezó la última línea grabada. */
+let lastLine: { projectId: string; arrangementId: string; start: number } | null = null;
+/** «Otra vez» en vuelo: cerrando la toma anterior, aún sin empezar la nueva. */
+let repeating: { cancelled: boolean } | null = null;
+
+/** El beat que repetiría «Otra vez», o null si no hay línea que repetir. */
+function lineToRepeat(): number | null {
+  if (session && useRecorderStore.getState().phase !== 'idle') return session.start;
+  const project = store.project;
+  return lastLine && lastLine.projectId === project.id && lastLine.arrangementId === project.activeArrangementId
+    ? lastLine.start
+    : null;
+}
+
+/** Repetir una línea: dónde empezó, y el micro que la anterior dejó abierto (su generación). */
+interface Repeat { start: number; mic: number | null }
+
+export function canRecordAgain(): boolean {
+  return lineToRepeat() !== null;
+}
+
+/**
+ * «Otra vez» (PRO-08): corta la toma, vuelve a donde empezó con su pre-roll y graba
+ * encima. La de antes se guarda debajo, callada. En la cuenta atrás, la reinicia; en
+ * reposo, repite la última línea; y sin ninguna, graba como siempre.
+ */
+export async function recordAgain(): Promise<void> {
+  if (repeating) return;
+  const { phase } = useRecorderStore.getState();
+  // El micro se está abriendo para la primera toma: ya va a empezar donde toca.
+  if (phase === 'idle' && starting) return;
+  const start = lineToRepeat();
+  if (start === null) return startRecording();
+  const take = phase === 'idle' ? null : session;
+  // El micro no se cierra entre toma y toma: abrirlo cuesta más que guardar la línea.
+  let mic: number | null = null;
+  if (take?.ownsInput) {
+    mic = take.inputGeneration;
+    take.ownsInput = false;
+  }
+  if (phase === 'countin') cancelCountIn = true;
+  if (phase === 'recording') {
+    if (useUiStore.getState().playing) stopPlayback();
+    else void stopRecording(take);
+  }
+  const mine = { cancelled: false };
+  repeating = mine;
+  try {
+    await (phase === 'countin' ? startRun : take?.stopping);
+  } finally {
+    repeating = null;
+  }
+  if (mine.cancelled || starting || (take && !sessionCurrent(take))) {
+    if (mic !== null && mic === inputMonitorGeneration()) stopInputMonitor();
+    return;
+  }
+  if (useUiStore.getState().playing) stopPlayback();
+  return startRecording({ start, mic });
 }
 
 /**
@@ -483,6 +548,8 @@ export async function toggleRecording(): Promise<void> {
  */
 export function stopRecordingForTransport(): void {
   const { phase } = useRecorderStore.getState();
+  // (En `countin` la llamada es de la propia cuenta, que se deshace para reiniciarse.)
+  if (repeating && phase !== 'countin') repeating.cancelled = true;
   if (phase === 'countin') {
     cancelCountIn = true;
     return;
@@ -494,6 +561,8 @@ export function stopRecordingForTransport(): void {
 let cancelCountIn = false;
 /** Hay un arranque de grabación en vuelo (ver la guarda de `startRecording`). */
 let starting = false;
+/** El arranque en curso, para quien tenga que esperar a que se deshaga. */
+let startRun: Promise<void> | null = null;
 
 /**
  * Cuenta atrás SIN sitio por delante (grabar desde el compás 1): el transporte
@@ -678,7 +747,13 @@ async function runCountIn(bars: number, from: number, target: number, take: Reco
   return currentBeat();
 }
 
-async function startRecording(): Promise<void> {
+function startRecording(repeat?: Repeat): Promise<void> {
+  const run = beginRecording(repeat);
+  startRun = run;
+  return run;
+}
+
+async function beginRecording(repeat?: Repeat): Promise<void> {
   if (!window.orbit) {
     useRecorderStore.setState({ error: tr('Grabar requiere la app de escritorio', 'Recording requires the desktop app') });
     return;
@@ -750,6 +825,10 @@ async function startRecording(): Promise<void> {
     // capturas del mismo micro, y en Windows eso va de resamplear por su
     // cuenta a directamente fallar.
     take.ownsInput = currentInputStream() === null && !isInputMonitorOpening();
+    if (repeat && repeat.mic !== null && repeat.mic === inputMonitorGeneration()) {
+      take.ownsInput = true;
+      take.inputGeneration = repeat.mic;
+    }
     if (currentInputStream() === null) {
       const opening = startInputMonitor();
       take.inputGeneration = inputMonitorGeneration();
@@ -815,6 +894,7 @@ async function startRecording(): Promise<void> {
       // La misma selección que pinta la marca: si no, en modo toma la marca
       // diría una región y la toma grabaría otra.
       selection: prefs.selection,
+      ...(repeat ? { again: repeat.start } : null),
     })!;
     const startBeat = plan.start;
     take.policy = plan.policy;
@@ -950,13 +1030,14 @@ onAudioCut((cut) => {
 });
 
 /**
- * La toma ya cuenta: fase `recording` y, en modo toma sin loop, el vigilante
+ * La toma ya cuenta: fase `recording` y, con un final marcado y sin loop, el vigilante
  * del punch-out, que para la captura sola al final de la región.
  */
 function enterRecording(take: RecordingSession): void {
   // Un aviso de la toma anterior no describe a esta (se limpia en
   // `startRecording`, antes de la posible nota del loop).
   useRecorderStore.setState({ phase: 'recording', error: null });
+  lastLine = { projectId: take.projectId, arrangementId: take.arrangementId, start: take.start };
   if (take.punch && !take.loop) watchPunchOut(take, take.punch.end);
 }
 
@@ -1332,6 +1413,9 @@ function announceTake(
   context.announce = () => {
     const cuts = takeCutsNotice(context.cuts, pieces, context.tempo, timeSig);
     const undo = saved.undo ? [undoAction(saved.undo)] : [];
+    // Repitiendo la línea, la nueva ya está en marcha y la guardada se ve debajo: el
+    // aviso solo taparía los botones de la toma. Lo que salió mal sí se dice.
+    if (!cuts && repeating && saved.kind === 'success') return;
     if (!cuts) {
       toast({ text: saved.text, kind: saved.kind, actions: undo, dedupeKey: RECORDER_TOAST });
       return;

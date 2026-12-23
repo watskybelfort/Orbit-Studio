@@ -47,6 +47,7 @@ import {
   onMidiControl,
   SOURCE_BEND,
 } from './midi-learn';
+import { loadMidiActions, noteSource, onMidiButton, SOURCE_SUSTAIN } from './midi-actions';
 import { loadLatencySettings, persistSettings } from './latency-calibration';
 import { SustainPedal } from './sustain';
 import { isModalOpen } from '../hooks/shortcut-space';
@@ -639,6 +640,7 @@ export function initLiveInput(): void {
 
   void loadSettings();
   void loadMidiMappings();
+  void loadMidiActions();
   // El retardo calibrado vive con el resto de ajustes de entrada, pero en su
   // propio módulo (`latency-calibration.ts`) para que la correlación siga
   // siendo puro y testeable sin arrastrar MIDI.
@@ -704,6 +706,7 @@ function handleMidi(deviceId: string, e: MIDIMessageEvent): void {
   const channelSource = midiChannelPrefix(deviceId, msg.channel);
   switch (msg.kind) {
     case 'noteOn': {
+      if (onMidiButton(noteSource(msg.key), true)) break;
       const key = transposeKey(msg.key, st.octave);
       if (key === null) return;
       const source = channelSource + msg.key;
@@ -716,6 +719,7 @@ function handleMidi(deviceId: string, e: MIDIMessageEvent): void {
     }
     case 'noteOff': {
       const source = channelSource + msg.key;
+      onMidiButton(noteSource(msg.key), false);
       if (held.has(source) && pedal.holdNoteOff(channelSource, source)) {
         useLiveInputStore.setState({ sustainedKeys: pedal.holding });
       } else {
@@ -725,6 +729,7 @@ function handleMidi(deviceId: string, e: MIDIMessageEvent): void {
     }
 
     case 'sustain':
+      if (onMidiButton(SOURCE_SUSTAIN, msg.down)) break;
       if (msg.down) {
         pedal.press(channelSource);
       } else {
@@ -738,7 +743,7 @@ function handleMidi(deviceId: string, e: MIDIMessageEvent): void {
       releaseAll(channelSource);
       break;
     case 'cc':
-      onMidiControl(ccSource(msg.controller), msg.value);
+      if (!onMidiButton(ccSource(msg.controller), msg.value >= 0.5)) onMidiControl(ccSource(msg.controller), msg.value);
       break;
     case 'pitchBend':
       // La rueda dobla el TONO del canal que se está tocando. Salvo que

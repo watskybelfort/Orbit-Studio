@@ -591,7 +591,7 @@ describe('grabador inteligente: la toma sigue a la anterior, en la misma pista',
     expect(r.recorder.nextTakePlan()!.start).toBe(8);
   });
 
-  it('modo «Nueva toma encima»: re-graba el último tramo en un carril nuevo y para sola en el punch-out', async () => {
+  it('«Nueva toma encima» con un final marcado: carril nuevo y para sola ahí; sin marcar, no', async () => {
     const r = await rig('hash', 99);
     r.ui.useUiStore.setState({ playing: false, positionBeats: 0 });
     // Una línea de 4 beats (2 s a 120 BPM).
@@ -605,6 +605,8 @@ describe('grabador inteligente: la toma sigue a la anterior, en la misma pista',
 
     r.recorder.setRecordMode('toma');
     expect(r.recorder.useRecorderStore.getState().mode).toBe('toma');
+    expect(r.recorder.nextTakePlan()).toMatchObject({ start: 0, stack: true, punch: null });
+    r.recorder.setRecordSelection({ start: 0, end: 4 });
     await r.recorder.toggleRecording();
     expect(r.recorder.useRecorderStore.getState().phase).toBe('recording');
     r.recorder.pushInputChunk(new Float32Array(120_000).fill(0.3), new Float32Array(120_000).fill(0.3));

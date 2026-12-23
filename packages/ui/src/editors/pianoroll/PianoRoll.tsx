@@ -67,6 +67,7 @@ import { ArpDialog } from './ArpDialog';
 import { ChopDialog } from './ChopDialog';
 import { RiffDialog } from './RiffDialog';
 import { StrumDialog } from './StrumDialog';
+import { useRecorderStore } from '../../state/recorder';
 import { ROLL_KEYS, ROLL_REPEATS, type RollKey } from './roll-keys';
 import { cancelToolSession, openToolSession, previewToolSession, type ToolSession } from './tool-session';
 import {
@@ -1984,6 +1985,8 @@ export function PianoRoll() {
   };
   const keys = useEditorKeys(rootRef, ROLL_KEYS, (key, repeat) => {
     if (!activePatternId || !channelId) return false;
+    // Con una toma en marcha, Alt+R la para, esté donde esté el ratón (PRO-08).
+    if (key === 'humanize' && useRecorderStore.getState().phase !== 'idle') return false;
     if (!repeat || ROLL_REPEATS.has(key)) act[key]();
     return true;
   });

@@ -128,6 +128,7 @@ import {
 import { msToBeats, NUDGE_FINE_MS, NUDGE_MS, nudgePatches } from './nudge';
 import { sliceClipCommands, sliceClipsAt } from './slice-clip';
 import { PlaylistScrollbar } from './PlaylistScrollbar';
+import { TakeButtons } from './TakeButtons';
 import { armState, armTrackCommands, followRecording, nextTakeMarker, selectionSpan, type ArmState } from './take-marker';
 import type { MenuItem } from '../../shell/menu-model';
 import { clipMenuItems, clipMenuTitle, printedTakeContext, printedTakeLabel } from './clip-actions';
@@ -3210,7 +3211,7 @@ export function Playlist() {
               <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" /></svg>
             </button>
           )}
-          {soft && selectedIds.length > 0 && (
+          {soft && selectedIds.length > 0 && recPhase === 'idle' && (
             <SelectionBar
               count={tr(`${selectedIds.length} clip${selectedIds.length === 1 ? '' : 's'}`, `${selectedIds.length} clip${selectedIds.length === 1 ? '' : 's'}`)}
               side={barSide}
@@ -3254,6 +3255,7 @@ export function Playlist() {
               </button>
             </SelectionBar>
           )}
+          <TakeButtons phase={recPhase} />
           {rows.length === 0 && (
             <div className="pl-empty">{tr('Sin pistas — añade una con “+ Pista”.', 'No tracks — add one with “+ Track”.')}</div>
           )}

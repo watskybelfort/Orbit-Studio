@@ -14,7 +14,8 @@ import { useInputMonitorStore } from '../state/input-monitor';
 import { toggleMidiArmed, togglePcPiano, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
 import { openVoicePrep } from '../state/record-prep';
-import { setCountInBars, toggleRecording, useRecorderStore } from '../state/recorder';
+import { recordAgainFromUi } from '../state/record-gesture';
+import { canRecordAgain, setCountInBars, toggleRecording, useRecorderStore } from '../state/recorder';
 import {
   activePattern,
   addPattern,
@@ -140,6 +141,7 @@ function readSnapshot(): MenuSnapshot {
     },
     recording: {
       phase: rec.phase,
+      canRepeat: canRecordAgain(),
       countInBars: rec.countInBars,
       monitor: useInputMonitorStore.getState().monitor,
       midiArmed: useLiveInputStore.getState().armed,
@@ -198,6 +200,7 @@ const ACTIONS: MenuActions = {
   renamePattern: () => renamePattern(),
   removePattern: () => removeActivePattern(),
   toggleRecording: () => void toggleRecording(),
+  recordAgain: () => recordAgainFromUi(),
   // La misma función que el comando de la paleta (ver su comentario).
   // Sin botón de origen: el panel cae en su sitio por defecto, bajo la barra.
   prepareVoice: () => openVoicePrep(document.querySelector('.rec-split')),

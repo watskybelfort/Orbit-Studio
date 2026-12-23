@@ -48,6 +48,7 @@ import { FloatingPanel } from '../widgets/FloatingPanel';
 import { recordAutotuneView, toggleRecordAutotune, turnOnRecordMonitor } from '../state/record-autotune-action';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
+import { toggleRecordFromUi } from '../state/record-gesture';
 import { nextTakeCaption, recordingInView } from '../state/record-plan';
 import {
   nextTakePlan,
@@ -56,7 +57,6 @@ import {
   setRecordGrid,
   setRecordMode,
   setTrimSilence,
-  toggleRecording,
   useRecorderStore,
 } from '../state/recorder';
 import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
@@ -76,20 +76,6 @@ import {
 } from './transport-menus';
 import { RECORD_MODE_LABELS } from '../state/record-plan';
 import './record-menu.css';
-
-/**
- * Grabar o parar desde la interfaz (el botón ● y Alt+R). La toma de audio
- * va a la canción: en modo patrón se capturaría sobre el loop del patrón y no
- * se oiría al dar Play, así que se pasa a canción antes de empezar.
- */
-export function toggleRecordFromUi(): void {
-  const phase = useRecorderStore.getState().phase;
-  if (phase === 'idle' && useUiStore.getState().playMode !== 'song') setPlayMode('song');
-  // Con el micro ya abierto (midiendo) el grabador no lo abre, y es al abrirlo
-  // cuando la voz queda con su Autotune.
-  if (phase === 'idle') tuneForTake();
-  void toggleRecording();
-}
 
 /** Dónde caerá la próxima toma y cómo se dice. */
 export function useNextTake() {

@@ -6,7 +6,7 @@ import { repeatLastExport } from '../export';
 import { usePaletteStore } from '../palette';
 import { removeActivePattern } from '../palette/default-commands';
 import { importAudioToPlaylist } from '../palette/import-audio';
-import { toggleRecordFromUi } from '../shell/RecordMenu';
+import { recordAgainFromUi, toggleRecordFromUi } from '../state/record-gesture';
 import { setPlayMode, store, togglePlay } from '../state/app';
 import { activeEditActions } from '../state/edit-focus';
 import { togglePcPiano } from '../state/live-input';
@@ -14,7 +14,7 @@ import { newProject, openProject, saveProject } from '../state/project-file';
 import { useUiStore } from '../state/ui';
 import { toggleWindowsAway } from '../state/windows-away';
 import { restoreActiveWindow, tileActiveWindow, toggleWindowShown } from '../state/window-actions';
-import { isModalOpen, shouldHandleRecordKey, shouldHandleTransportSpace, trackClicks } from './shortcut-space';
+import { isModalOpen, shouldHandleRecordAgainKey, shouldHandleRecordKey, shouldHandleTransportSpace, trackClicks } from './shortcut-space';
 
 export function useShortcuts(): void {
   useEffect(() => {
@@ -47,11 +47,18 @@ export function useShortcuts(): void {
       }
       if (typing) return;
 
+      // La misma línea otra vez (PRO-08).
+      if (shouldHandleRecordAgainKey(e)) {
+        e.preventDefault();
+        recordAgainFromUi();
+        return;
+      }
+
       /*
        * Alt+R graba (o para la toma). No R a secas: el teclado del PC es un
        * piano y la R es una nota (ver `shouldHandleRecordKey`). Un editor
        * puede usar Alt+R para lo suyo con el ratón encima (humanizar, en el
-       * Piano Roll) y su listener puede ir DESPUÉS de este: se decide cuando
+       * Piano Roll, salvo con una toma en marcha) y su listener puede ir DESPUÉS de este: se decide cuando
        * ya corrieron todos, mirando si alguno se la quedó con `preventDefault`.
        */
       if (shouldHandleRecordKey(e)) {

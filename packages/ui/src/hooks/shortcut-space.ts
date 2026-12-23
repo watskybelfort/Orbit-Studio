@@ -127,6 +127,13 @@ export function shouldHandleRecordKey(event: {
   return true;
 }
 
+/** Shift+Alt+R: «Otra vez», con las mismas guardas que Alt+R. */
+export function shouldHandleRecordAgainKey(event: Parameters<typeof shouldHandleRecordKey>[0]): boolean {
+  if (!event.shiftKey) return false;
+  const { code, defaultPrevented, repeat, ctrlKey, altKey, metaKey, target } = event;
+  return shouldHandleRecordKey({ code, defaultPrevented, repeat, ctrlKey, altKey, metaKey, target, shiftKey: false });
+}
+
 /**
  * ¿Se reenvía a la ventana principal esta tecla de una ventana desacoplada?
  * (H8 de la auditoría 2026-12-17)

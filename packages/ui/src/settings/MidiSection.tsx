@@ -42,6 +42,15 @@ import {
   removeMidiMapping,
   useMidiLearnStore,
 } from '../state/midi-learn';
+import {
+  MIDI_ACTIONS,
+  actionSourceLabel,
+  clearMidiAction,
+  learnMidiAction,
+  midiActionLabel,
+  stopLearningMidiAction,
+  useMidiActions,
+} from '../state/midi-actions';
 import { BEND_RANGES, VELOCITY_CURVES } from '../state/midi-message';
 import { midiLedOffIn } from './midi-activity';
 import { useProject } from '../state/useProject';
@@ -80,6 +89,39 @@ function MidiActivityLed() {
     return () => clearTimeout(id);
   }, [lastMessageAt, offIn]);
   return <span className={`midi-led${offIn !== null ? ' on' : ''}`} />;
+}
+
+/** Pedal o pad para grabar y repetir la toma sin soltar el micro. */
+function MidiActionRows() {
+  const bindings = useMidiActions((s) => s.bindings);
+  const learning = useMidiActions((s) => s.learning);
+  // Cerrar Ajustes a medias no deja un pedal esperando a atarse solo.
+  useEffect(() => stopLearningMidiAction, []);
+  return (
+    <>
+      <h3 className="set-heading">{tr('Grabar con un pedal o un pad', 'Record with a pedal or a pad')}</h3>
+      {MIDI_ACTIONS.map((id) => {
+        const source = bindings[id];
+        return (
+          <div key={id} className="set-row">
+            <span className="set-label">{midiActionLabel(id)}</span>
+            <button className="tbtn" aria-pressed={learning === id} onClick={() => learnMidiAction(id)}>
+              {learning === id
+                ? tr('Písalo ahora…', 'Press it now…')
+                : source
+                  ? actionSourceLabel(source)
+                  : tr('Asignar', 'Assign')}
+            </button>
+            {source && learning !== id && (
+              <button className="tbtn" onClick={() => clearMidiAction(id)}>
+                {tr('Quitar', 'Remove')}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export function MidiSection() {
@@ -496,6 +538,8 @@ export function MidiSection() {
           ))}
         </div>
       )}
+
+      <MidiActionRows />
 
       <h3 className="set-heading">{tr('Latencia de grabación', 'Recording latency')}</h3>
       <p className="set-note">

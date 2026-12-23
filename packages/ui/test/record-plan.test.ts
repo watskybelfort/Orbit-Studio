@@ -162,14 +162,17 @@ describe('planRecordStart: modo continuar (el de por defecto)', () => {
 });
 
 describe('planRecordStart: modos toma y cursor', () => {
-  it('toma: el inicio del último clip, apilando, con punch-out al final de la región', () => {
+  it('toma: el inicio del último clip, apilando y sin final: la línea vieja no corta la nueva', () => {
     const p = project();
     const t = tracks(p)[0]!.id;
     audio(p, 'a', t, 0, 8);
     audio(p, 'b', t, 16, 8);
     const plan = planRecordStart(p, opts(p, t, { mode: 'toma' }));
     expect(plan).toMatchObject({ start: 16, prerollFrom: 12, stack: true, reason: 'toma', policy: 'toma' });
-    expect(plan.punch).toEqual({ start: 16, end: 24 });
+    expect(plan.punch).toBeNull();
+    // Un final marcado a mano sí se respeta.
+    const sel = { start: 2, end: 6 };
+    expect(planRecordStart(p, opts(p, t, { mode: 'toma', selection: sel }))).toMatchObject({ start: 2, punch: sel });
   });
 
   it('toma con el caret dentro de un clip: re-graba ESE clip', () => {
@@ -177,13 +180,25 @@ describe('planRecordStart: modos toma y cursor', () => {
     const t = tracks(p)[0]!.id;
     audio(p, 'a', t, 0, 8);
     audio(p, 'b', t, 16, 8);
-    expect(planRecordStart(p, opts(p, t, { mode: 'toma', caret: 3 })).punch).toEqual({ start: 0, end: 8 });
+    expect(planRecordStart(p, opts(p, t, { mode: 'toma', caret: 3 }))).toMatchObject({ start: 0, punch: null });
   });
 
   it('toma en una pista vacía: no hay nada que re-grabar, cae en el caret sin apilar', () => {
     const p = project();
     const plan = planRecordStart(p, opts(p, tracks(p)[0]!.id, { mode: 'toma', caret: 4 }));
     expect(plan).toMatchObject({ start: 4, stack: false, punch: null });
+  });
+
+  it('«Otra vez»: el mismo inicio en cualquier modo, encima, con pre-roll y sin final', () => {
+    const p = project();
+    const t = tracks(p)[0]!.id;
+    audio(p, 'a', t, 16, 1);
+    for (const mode of ['continuar', 'toma', 'cursor'] as const) {
+      expect(planRecordStart(p, opts(p, t, { mode, caret: 3, again: 16, selection: { start: 2, end: 6 } })))
+        .toMatchObject({ start: 16, prerollFrom: 12, stack: true, policy: 'toma', punch: null, reason: 'otra-vez' });
+    }
+    // Un loop que no contiene ese beat nunca llegaría a él: manda la región.
+    expect(planRecordStart(p, opts(p, t, { again: 16, loop: { start: 0, end: 8 } }))).toMatchObject({ start: 0, reason: 'loop' });
   });
 
   it('cursor: donde está el caret, con la regla de solapes del 50 %', () => {

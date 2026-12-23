@@ -216,6 +216,8 @@ export interface MenuSnapshot {
   layouts: { presets: readonly { id: string; name: string }[]; saved: readonly string[] };
   recording: {
     phase: 'idle' | 'countin' | 'recording' | 'saving';
+    /** Hay una línea que repetir. */
+    canRepeat?: boolean;
     countInBars: number;
     monitor: boolean;
     midiArmed: boolean;
@@ -263,6 +265,8 @@ export interface MenuActions {
   removePattern(): void;
   // Grabar
   toggleRecording(): void;
+  /** «Otra vez»: la última línea, desde el mismo sitio. */
+  recordAgain(): void;
   /**
    * «Preparar y grabar voz…»: abre el panel de preparación (entrada, nivel,
    * pista y latencia) y se graba con su botón (C-06 del crítico: antes grababa
@@ -621,6 +625,15 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
       disabled: busy,
       action: act.toggleRecording,
     },
+    ...(rec.canRepeat
+      ? [{
+          label: tr('Otra vez', 'Again'),
+          title: tr('Vuelve a donde empezó la última línea y graba encima. La anterior queda debajo, callada', 'Goes back to where the last line started and records on top. The previous one stays underneath, muted'),
+          shortcut: 'Shift+Alt+R',
+          disabled: busy,
+          action: act.recordAgain,
+        }]
+      : []),
     SEPARATOR,
     {
       label: tr('Cuenta atrás', 'Count-in'),

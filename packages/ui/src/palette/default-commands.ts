@@ -16,7 +16,7 @@ import { repeatLastExport } from '../export';
 import { engine, pausePlayback, setActivePattern, setPlayMode, stopPlayback, store, togglePlay } from '../state/app';
 import { askName } from '../shell/name-dialog';
 import { playDirect } from '../shell/Transport';
-import { toggleRecordFromUi } from '../shell/RecordMenu';
+import { recordAgainFromUi, toggleRecordFromUi } from '../state/record-gesture';
 import { toggleMidiArmed, togglePcPiano, useLiveInputStore } from '../state/live-input';
 import { LAYOUT_PRESETS, applyLayout, applyPreset, listLayouts } from '../state/layouts';
 import { addLfoFor, createAutomationClipFor, findLfoFor } from '../state/param-actions';
@@ -31,7 +31,7 @@ import {
   saveProject,
   useRecentProjects,
 } from '../state/project-file';
-import { toggleRecording, useRecorderStore } from '../state/recorder';
+import { canRecordAgain, toggleRecording, useRecorderStore } from '../state/recorder';
 import { RECORD_MODE_LABELS } from '../state/record-plan';
 import { recordAutotuneView, toggleRecordAutotune } from '../state/record-autotune-action';
 import { RECORD_AUTOTUNE_LABEL } from '../shell/transport-menus';
@@ -690,6 +690,18 @@ export function registerDefaultCommands(): void {
         // El mismo camino que el botón de grabar (modo, cuenta y aviso).
         run: () => toggleRecordFromUi(),
       },
+      ...(canRecordAgain()
+        ? [
+            {
+              id: 'transporte.otra-vez',
+              title: tr('Otra vez: repetir la última línea', 'Again: redo the last line'),
+              group: RECORD,
+              keywords: 'repetir toma voz encima punch retake redo take again',
+              shortcut: 'Shift+Alt+R',
+              run: () => recordAgainFromUi(),
+            },
+          ]
+        : []),
       {
         id: 'transporte.midi',
         title: live.armed

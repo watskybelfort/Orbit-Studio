@@ -225,9 +225,13 @@ export interface RecordStartOptions {
   timeSig: TimeSig;
   /** Selección de tiempo de la Playlist (para la región del modo toma). */
   selection?: Span | null;
+  /** «Otra vez»: el beat donde empezó la línea que se repite. */
+  again?: number;
 }
 
 export type RecordStartReason =
+  /** «Otra vez»: donde empezó la última línea, apilando y sin final. */
+  | 'otra-vez'
   /** El transporte ya rodaba: se pincha en vivo en el beat actual. */
   | 'vivo'
   /** Con loop activo, la toma vive dentro de la región. */
@@ -260,7 +264,7 @@ export interface RecordStartPlan {
   /** Regla de solapes para `classifyOverlap` al guardar. */
   policy: OverlapPolicy;
   reason: RecordStartReason;
-  /** Modo toma sin loop: la captura se para sola al llegar a `punch.end`. */
+  /** Solo con una selección de tiempo: la captura se para sola al llegar a `punch.end`. */
   punch: Span | null;
   /** El clip tras el que entra (para el aviso «tras “Toma 14.03”»). */
   afterClipId: Id | null;
@@ -275,6 +279,10 @@ export function planRecordStart(project: Project, opts: RecordStartOptions): Rec
   const bar = beatsInBar(opts.timeSig);
   const preroll = (start: number) => Math.max(0, start - Math.max(0, opts.prerollBars) * bar);
   const base = { punch: null, afterClipId: null } as const;
+
+  if (opts.again !== undefined && (!loopOk(opts.loop) || (opts.again >= opts.loop.start && opts.again < opts.loop.end))) {
+    return { ...base, start: opts.again, prerollFrom: preroll(opts.again), stack: true, policy: 'toma', reason: 'otra-vez' };
+  }
 
   if (opts.playing) {
     const start = Math.max(0, opts.currentBeat ?? opts.caret);
@@ -306,7 +314,10 @@ export function planRecordStart(project: Project, opts: RecordStartOptions): Rec
     }
     return {
       ...base, start: region.start, prerollFrom: preroll(region.start), stack: true, policy: 'toma',
-      reason: 'toma', punch: region,
+      reason: 'toma',
+      // Un final marcado a mano se respeta. El de la toma anterior no es un final:
+      // tras un arranque en falso de un segundo, la nueva duraba un segundo.
+      punch: opts.selection && opts.selection.end > opts.selection.start ? region : null,
     };
   }
 
@@ -595,6 +606,8 @@ export interface NextTakeInput {
   currentBeat?: number;
   loop?: Loop;
   selection?: Span | null;
+  /** «Otra vez» (ver `RecordStartOptions.again`). */
+  again?: number;
 }
 
 export interface NextTake extends RecordStartPlan {
@@ -639,7 +652,7 @@ export function takeStartWarning(
   arrangementId: Id,
   targetTrackId: Id | null,
 ): string | null {
-  if (plan.reason === 'vivo' || plan.reason === 'loop' || mode === 'cursor') return null;
+  if (plan.reason === 'vivo' || plan.reason === 'loop' || plan.reason === 'otra-vez' || mode === 'cursor') return null;
   const end = beatEnd(project, arrangementId, targetTrackId);
   if (end === null || end <= EPS || plan.start < end - EPS) return null;
   const lastBar = Math.floor(Math.max(0, end - EPS) / beatsInBar(project.timeSig)) + 1;
@@ -677,6 +690,7 @@ export function planNextTake(input: NextTakeInput): NextTake | null {
     prerollBars: input.prefs.countInBars,
     timeSig: project.timeSig,
     selection: input.selection ?? null,
+    ...(input.again !== undefined ? { again: input.again } : null),
   });
   return {
     ...plan,
@@ -706,6 +720,7 @@ export function describeTakeStart(project: Project, plan: RecordStartPlan, caret
   if (plan.reason === 'tras-el-cursor') {
     return tr(`Toma en ${where}, el siguiente borde de rejilla tras el cursor.`, `Take at ${where}, the next grid line after the cursor.`);
   }
+  if (plan.reason === 'otra-vez') return tr(`Otra vez desde el ${where}.`, `Again from ${where}.`);
   if (plan.reason === 'toma') return tr(`Nueva toma encima desde el ${where}.`, `New take on top from ${where}.`);
   return null;
 }

@@ -89,6 +89,7 @@ describe('H10: con un diálogo modal delante', () => {
       document: { querySelector: (s: string) => (s === 'dialog:modal' ? {} : null) },
       shouldHandleTransportSpace: () => false,
       shouldHandleRecordKey: () => false,
+      shouldHandleRecordAgainKey: () => false,
       store: { undo },
       useUiStore: { getState: () => ({}) },
       onKey: undefined as ((event: object) => void) | undefined,

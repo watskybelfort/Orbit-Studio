@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { isModalOpen, shouldForwardDetachedKey, shouldHandleRecordKey, shouldHandleTransportSpace, trackClicks } from '../src/hooks/shortcut-space';
+import { isModalOpen, shouldForwardDetachedKey, shouldHandleRecordAgainKey, shouldHandleRecordKey, shouldHandleTransportSpace, trackClicks } from '../src/hooks/shortcut-space';
 import { readSource } from './read-source';
 
 function node(tagName?: string, attributes: Record<string, string> = {}, parentElement?: ReturnTypeNode): ReturnTypeNode {
@@ -133,10 +133,13 @@ function callbackRig(decide = shouldHandleTransportSpace) {
   const collectSessionSamples = vi.fn();
   const decision = vi.fn(decide);
   const toggleRecordFromUi = vi.fn();
+  const recordAgainFromUi = vi.fn();
   const importAudioToPlaylist = vi.fn();
   const context = {
     shouldHandleTransportSpace: decision,
     shouldHandleRecordKey,
+    shouldHandleRecordAgainKey,
+    recordAgainFromUi,
     // H10: el callback real sale si hay un modal; aquí no hay `document`.
     isModalOpen,
     toggleRecordFromUi,
@@ -155,7 +158,7 @@ function callbackRig(decide = shouldHandleTransportSpace) {
     context.onKey!(event);
     return event;
   };
-  return { send, togglePlay, togglePalette, undo, decision, toggleRecordFromUi, importAudioToPlaylist };
+  return { send, togglePlay, togglePalette, undo, decision, toggleRecordFromUi, recordAgainFromUi, importAudioToPlaylist };
 }
 
 describe('callback real: prioridad de widgets sobre el transporte', () => {
@@ -248,6 +251,16 @@ describe('Alt+R graba (tanda 2)', () => {
 });
 
 describe('callback real: Alt+R graba salvo que un editor se la quede', () => {
+  it('Shift+Alt+R repite la línea y no llega a parar la toma; escribiendo, nada', async () => {
+    const rig = callbackRig();
+    const event = rig.send(node('CANVAS'), { code: 'KeyR', altKey: true, shiftKey: true });
+    rig.send(node('INPUT'), { code: 'KeyR', altKey: true, shiftKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(rig.recordAgainFromUi).toHaveBeenCalledOnce();
+    expect(rig.toggleRecordFromUi).not.toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalled();
+  });
+
   it('Alt+R sobre el lienzo graba (al terminar de repartirse la tecla)', async () => {
     const rig = callbackRig();
     rig.send(node('CANVAS'), { code: 'KeyR', altKey: true });

@@ -52,6 +52,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: tr('Espacio', 'Space'), what: tr('Reproducir / parar', 'Play / stop') },
       { keys: 'L', what: tr('Cambiar entre patrón (PAT) y canción (SONG)', 'Switch between pattern (PAT) and song (SONG)') },
       { keys: 'Alt+R', what: tr('Grabar o parar la toma, con el modo del botón de grabar (la R sola es una nota del teclado del PC)', 'Record or stop the take, using the record button’s mode (R alone is a PC keyboard note)') },
+      { keys: 'Shift+Alt+R', what: tr('Otra vez: corta la toma, vuelve a donde empezó y graba encima (la anterior queda debajo, callada)', 'Again: cut the take, go back to where it started and record on top (the previous one stays underneath, muted)') },
       { keys: 'Ctrl+T', what: tr('Tocar notas con el teclado del PC (filas Z y Q), o dejar las letras solo para los atajos', 'Play notes with the computer keyboard (Z and Q rows), or leave the letters for shortcuts only') },
     ],
   },

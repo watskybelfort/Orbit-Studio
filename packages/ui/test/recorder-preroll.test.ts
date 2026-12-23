@@ -24,7 +24,7 @@ async function rig() {
   const epoch = app.store.historyEpoch;
   const text = readSource('state/recorder.ts');
   const from = text.indexOf('async function runCountIn(');
-  const to = text.indexOf('\nasync function startRecording()', from);
+  const to = text.indexOf('\nfunction startRecording(', from);
   expect(from).toBeGreaterThan(0); expect(to).toBeGreaterThan(from);
   const context = {
     ...app, useUiStore, useRecorderStore, beatsInBar: core.beatsInBar,

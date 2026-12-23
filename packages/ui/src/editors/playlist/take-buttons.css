@@ -1,0 +1,66 @@
+/* «Otra vez» y «Parar», sobre la Playlist mientras hay una toma. */
+
+@layer modulo {
+  .take-buttons {
+    position: absolute;
+    /* A la derecha: abajo en el centro salen los avisos. */
+    right: 24px;
+    bottom: 24px;
+    z-index: 7;
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    border-radius: var(--r-xl);
+    font-family: var(--font-ui);
+    white-space: nowrap;
+  }
+
+  .take-buttons > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 132px;
+    height: 48px;
+    padding: 0 20px;
+    border: none;
+    border-radius: var(--r-md);
+    background: var(--fill-hover);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: 500;
+  }
+
+  .take-buttons > button:hover:not(:disabled) {
+    background: var(--fill-pressed);
+  }
+
+  .take-buttons > button:active:not(:disabled) {
+    scale: 0.98;
+  }
+
+  .take-buttons > button:disabled {
+    opacity: 0.5;
+  }
+
+  .take-buttons > button:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+
+  .take-buttons svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .take-buttons .is-stop > svg {
+    fill: var(--danger);
+    stroke: none;
+  }
+}
