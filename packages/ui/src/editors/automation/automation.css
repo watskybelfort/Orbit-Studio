@@ -136,6 +136,11 @@ html[data-theme='acrylic'] .automation {
   html[data-style='soft'] .au-cell {
     background: var(--cell);
   }
+
+  /* `wide` reparte el ancho de una fila; en esta columna repartía el alto. */
+  .au-cell > .o-sel {
+    flex: none;
+  }
 }
 
 .au-cells {

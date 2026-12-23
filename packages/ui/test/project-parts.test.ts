@@ -50,3 +50,7 @@ it('pedir una parte menos justo cuando cambia otra se nota: deshacer una automat
   expect(store.versionOf(['clips'])).toBe(before.count);
   expect(partsVersion(store, ['clips'])).not.toBe(before.version);
 });
+
+it('un desplegable a lo ancho no se estira en la columna de una automatización nueva', () => {
+  expect(readSource('editors/automation/automation.css')).toMatch(/@layer modulo \{[^@]*\.au-cell > \.o-sel \{\s*flex: none;/);
+});
