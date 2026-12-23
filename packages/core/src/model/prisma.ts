@@ -25,8 +25,10 @@
  */
 
 import { tr } from '../i18n';
-import { PRISMA_MACROS, defaultInstrumentParams } from './params';
+import type { Command } from '../commands';
+import { INSTRUMENT_PARAMS, PRISMA_MACROS, defaultInstrumentParams } from './params';
 import { macroDisplayLabel, presetDisplayName } from './preset-names-en';
+import type { Channel, Project } from './types';
 
 // ── Motores de capa ──────────────────────────────────────────────────────────
 
@@ -303,7 +305,63 @@ export function prismaPresetParams(preset: PrismaPreset): Record<string, number>
   for (let i = 0; i < PRISMA_MACROS; i++) {
     params[`macro${i + 1}`] = preset.macros[i]?.value ?? 0.5;
   }
+  settlePrismaMacros(preset, params);
   return params;
+}
+
+// ── Las macros y sus perillas ────────────────────────────────────────────────
+// La macro MUEVE la perilla; la perilla manda. Hasta la v3.24 cada nota escribía el valor de la macro encima, y 540
+// perillas de los 133 presets giraban sin que se oyera nada (V24-02).
+
+/** Lo que vale un destino con su macro en `value`. */
+function targetAt(target: PrismaMacroTarget, value: number): number {
+  return target.min + (target.max - target.min) * Math.min(1, Math.max(0, value));
+}
+
+/** Pone cada perilla que lleva una macro donde esa macro dice. Cambia `params` en el sitio. */
+export function settlePrismaMacros(preset: PrismaPreset, params: Record<string, number>): void {
+  preset.macros.forEach((m, i) => {
+    for (const t of m.targets) if (t.layer < 0) params[t.param] = targetAt(t, params[`macro${i + 1}`] ?? 0.5);
+  });
+}
+
+/**
+ * Migración «prisma-macros»: vuelca a las perillas lo que SONABA. El valor exacto y no el que enseñaban, que en 76 iba
+ * redondeado: así el proyecto suena bit a bit como ayer.
+ */
+export function settleProjectMacros(project: Project): void {
+  for (const channel of Object.values(project.channels)) {
+    const preset = channel.kind === 'prisma' ? findPrismaPreset(channel.prismaPreset) : undefined;
+    if (preset) settlePrismaMacros(preset, channel.params);
+  }
+}
+
+/** La macro que mueve la perilla `key` de este preset, o `undefined`. */
+export function prismaMacroOf(preset: PrismaPreset | undefined, key: string): PrismaMacro | undefined {
+  return preset?.macros.find((m) => m.targets.some((t) => t.layer < 0 && t.param === key));
+}
+
+/**
+ * El comando que pone un parámetro de un canal. Una macro de Prisma se lleva sus perillas en el mismo paso: desde donde
+ * estén, para no borrar lo que se haya girado a mano, y sin salirse de su recorrido.
+ */
+export function channelParamCommand(channel: Channel, key: string, value: number): Command {
+  const set = (k: string, v: number): Command => ({ type: 'setChannelParam', channelId: channel.id, key: k, value: v });
+  const own = set(key, value);
+  const preset = channel.kind === 'prisma' ? findPrismaPreset(channel.prismaPreset) : undefined;
+  const targets = /^macro[1-9]$/.test(key) ? preset?.macros[Number(key.slice(5)) - 1]?.targets.filter((t) => t.layer < 0) : undefined;
+  if (!targets?.length) return own;
+  const before = channel.params[key] ?? 0.5;
+  const moves = targets.map((t) => {
+    const from = targetAt(t, before);
+    const to = targetAt(t, value);
+    const now = channel.params[t.param] ?? from;
+    const spec = INSTRUMENT_PARAMS.prisma.find((s) => s.key === t.param)!;
+    // Donde la dejó la macro, va justo donde dice: sumando, los redondeos la irían corriendo.
+    const next = Math.abs(now - from) < 1e-9 * Math.abs(t.max - t.min) ? to : now + to - from;
+    return set(t.param, Math.min(spec.max, Math.max(spec.min, next)));
+  });
+  return { type: 'batch', commands: [own, ...moves] };
 }
 
 /** Etiqueta de la macro n (1..PRISMA_MACROS) del preset, o vacía si no la usa. */

@@ -25,6 +25,7 @@ import {
   findPrismaPreset,
   prismaMacroLabel,
   prismaPacks,
+  prismaMacroOf,
   prismaPresetParams,
   prismaPresetsOf,
   type PrismaPreset,
@@ -235,12 +236,15 @@ describe('catálogo de Prisma · perillas del preset', () => {
     expect(malas).toEqual([]);
   });
 
-  it('el preset escribe en el canal exactamente lo que dice `base`', () => {
+  it('el preset escribe en el canal exactamente lo que dice `base`, y donde lleva una macro, lo que dice la macro', () => {
     for (const p of PRISMA_PRESETS) {
       const params = prismaPresetParams(p);
       for (const [key, value] of Object.entries(p.base)) {
         if (/^macro[1-8]$/.test(key)) continue;
-        expect(params[key], `${tag(p)}: base.${key} no llegó al canal`).toBe(value);
+        // La que lleva una macro nace en el valor exacto de la macro, que es el que suena; `base` lo trae redondeado.
+        const spec = INSTRUMENT_PARAMS.prisma.find((s) => s.key === key)!;
+        const slack = prismaMacroOf(p, key) ? 0.0051 * (spec.max - spec.min) : 0;
+        expect(Math.abs(params[key]! - value), `${tag(p)}: base.${key} no llegó al canal`).toBeLessThanOrEqual(slack);
       }
     }
   });

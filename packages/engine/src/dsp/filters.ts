@@ -140,6 +140,11 @@ export class SVF {
     this.ic2eq = 0;
   }
 
+  /** El próximo `processGuarded` recalcula aunque el corte siga donde estaba: lo que cambió es la resonancia. */
+  forgetGuard(): void {
+    this.guardCut = -1;
+  }
+
   /** Vacío y ya en sus coeficientes de ahora: sin historia no hay desde dónde deslizarse. */
   restart(): void {
     this.reset();

@@ -61,7 +61,7 @@ export interface CompiledChannel {
    * de sonidos — recibe las capas y el mapa de macros y con eso construye la
    * voz, así que un preset nuevo no obliga a tocar el motor.
    */
-  nova?: { layers: NovaLayerDef[]; macros: NovaMacroDef[] };
+  nova?: { id?: string; layers: NovaLayerDef[]; macros: NovaMacroDef[] };
   /**
    * kind === 'prisma': el preset ya resuelto (capas + macros), igual que Nova.
    * El kernel sigue sin conocer la librería de sonidos.

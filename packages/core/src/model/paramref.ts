@@ -14,6 +14,7 @@ import type { Command } from '../commands';
 import { tr } from '../i18n';
 import { denormalizeParam, effectLabel, effectSpecs, findParamSpec, instrumentSpecs, normalizeParam, type ParamSpec } from './params';
 import { formatParamValue, paramLabel } from './param-text';
+import { channelParamCommand } from './prisma';
 import { liveRef, resolveSlot } from './slot-ref';
 import type { ParamRef, Project } from './types';
 import { formatDb, formatGain, formatNumber, formatPan, formatPercent, formatUnit } from '../format-number';
@@ -299,7 +300,7 @@ export function paramRefCommand(target: ParamRef, norm: number, project: Project
   switch (ref.kind) {
     case 'channel':
       if (storedParam(ref, project) === undefined) return null;
-      return { type: 'setChannelParam', channelId: ref.channelId, key: ref.param, value };
+      return channelParamCommand(project.channels[ref.channelId]!, ref.param, value);
     case 'channelMix': {
       if (!project.channels[ref.channelId]) return null;
       const patch =

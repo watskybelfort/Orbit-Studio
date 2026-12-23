@@ -11,6 +11,7 @@ import { normalizeProjectTranscripts } from './model/lyrics';
 import { normalizeProjectVocalTune } from './model/vocal-tune';
 import { normalizeProjectPrintedTakes } from './model/printed-take';
 import { adoptProjectPools, nullPool } from './model/entity-id';
+import { settleProjectMacros } from './model/prisma';
 import { refreshSlotRefs, withFreshSlotRefs } from './model/slot-ref';
 import { findProjectProblems, keepExistingIds } from './model/project-validate';
 
@@ -45,6 +46,8 @@ export interface Migration {
 export const MIGRATIONS: readonly Migration[] = [
   // Las curvas y los LFO apuntan al efecto por su id, no por su hueco (PLG-06).
   { id: 'slot-ids', run: refreshSlotRefs },
+  // Las perillas de Prisma que llevaba una macro mandan de verdad (V24-02).
+  { id: 'prisma-macros', run: settleProjectMacros },
 ];
 
 /** Corre en orden las que le falten a `project` y las apunta. */

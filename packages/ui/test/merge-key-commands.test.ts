@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { parseSync } from '@babel/core';
 import { describe, expect, it } from 'vitest';
 import {
-  commandWrites, createEmptyProject, createLfo, defaultEffectParams, noteEditCommands, paramRefCommand, rotate, setsValues, shiftVelocity,
+  PRISMA_PRESETS, channelParamCommand, commandWrites, createChannel, createEmptyProject, createLfo, defaultEffectParams, noteEditCommands, paramRefCommand, rotate, setsValues, shiftVelocity,
   type Command, type EffectSlot, type Note, type ParamRef, type Project,
 } from '@orbit/core';
 import { stateCommand } from '../src/plugin-window/slot-state';
@@ -145,6 +145,13 @@ const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
       { type: 'patchClips', patches: [{ id: 'clip', start: 4 }] },
     ],
   }],
+  // Una perilla suelta, y una macro con las que lleva.
+  'editors/prisma/PrismaPanel.tsx': (p) => {
+    const prisma = createChannel('prisma', 1, 'Prisma');
+    prisma.prismaPreset = PRISMA_PRESETS.find((preset) => preset.macros[0]?.targets.some((t) => t.layer < 0))!.id;
+    p.channels[prisma.id] = prisma;
+    return [channelParamCommand(prisma, 'cutoff', 900), channelParamCommand(prisma, 'macro1', 0.9)];
+  },
   // Sus perillas, su mezcla y el A/B, que manda en un lote solo lo que cambia de un lado al otro.
   'plugin-window/PluginWindow.tsx': () => CADENAS.flatMap((a) => [
     paramCommand(a, 'speed', 30),

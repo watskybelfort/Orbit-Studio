@@ -30,6 +30,7 @@ import {
   PRISMA_ENGINE_LABELS,
   PRISMA_MACROS,
   PRISMA_PRESETS,
+  channelParamCommand,
   findPrismaPreset,
   formatPan,
   formatPercent,
@@ -41,6 +42,7 @@ import {
   paramTooltip,
   prismaMacroLabel,
   prismaPacks,
+  prismaMacroOf,
   prismaPresetParams,
   tr,
   trCount,
@@ -348,7 +350,7 @@ export function PrismaPanel() {
     const v = INTEGER_KEYS.has(key) ? Math.round(value) : value;
     if (channel.params[key] === v) return;
     store.dispatch(
-      { type: 'setChannelParam', channelId: channel.id, key, value: v },
+      channelParamCommand(channel, key, v),
       { label: `Prisma: ${labelOf(key)}`, mergeKey: `prisma:${channel.id}:${key}` },
     );
   };
@@ -616,6 +618,7 @@ export function PrismaPanel() {
                     key={spec.key}
                     spec={spec}
                     value={channel.params[spec.key] ?? spec.default}
+                    macro={prismaMacroOf(preset, spec.key)?.label}
                     channelId={channel.id}
                     onChange={(v) => setParam(spec.key, v)}
                   />
@@ -685,11 +688,14 @@ export function PrismaPanel() {
 function ParamCell({
   spec,
   value,
+  macro,
   channelId,
   onChange,
 }: {
   spec: ParamSpec;
   value: number;
+  /** El nombre de la macro que también mueve esta perilla, si hay alguna. */
+  macro?: string;
   channelId: string;
   onChange: (v: number) => void;
 }) {
@@ -710,10 +716,12 @@ function ParamCell({
       </label>
     );
   }
+  const knob = paramKnob(spec, label);
   return (
     <div className="prisma-param">
       <Knob
-        {...paramKnob(spec, label)}
+        {...knob}
+        tip={macro ? tr(`${knob.tip ?? paramLabel(spec.label)} · también la mueve la macro «${macro}»`, `${knob.tip ?? paramLabel(spec.label)} · the “${macro}” macro moves it too`) : knob.tip}
         value={value}
         size={34}
         showValue

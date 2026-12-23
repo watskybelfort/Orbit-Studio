@@ -289,6 +289,7 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     const preset = ch.kind === 'nova' ? findNovaPreset(ch.novaPreset) : undefined;
     if (preset) {
       compiled.nova = {
+        id: preset.id,
         layers: preset.layers.map((l) => ({
           engine: l.engine,
           params: { ...l.params },
@@ -302,8 +303,10 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     const prisma = ch.kind === 'prisma' ? findPrismaPreset(ch.prismaPreset) : undefined;
     if (prisma) {
       compiled.prisma = {
+        id: prisma.id,
         layers: prisma.layers.map((l) => ({ ...l, params: { ...l.params } })),
-        macros: prisma.macros.map((m) => ({ targets: m.targets.map((t) => ({ ...t })) })),
+        // La guardada va aparte: una curva mueve la de `params`, y de lo que se separan sale cuánto se corre la perilla.
+        macros: prisma.macros.map((m, i) => ({ targets: m.targets.map((t) => ({ ...t })), saved: ch.params[`macro${i + 1}`] ?? 0.5 })),
       };
     }
     // Inserts del canal: solo viajan si hay alguno, para que un proyecto sin

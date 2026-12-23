@@ -31,6 +31,7 @@ import {
   isProjectEmpty,
   newId,
   prismaPresetParams,
+  settlePrismaMacros,
   type ArrangementSection,
   type Channel,
   type Clip,
@@ -209,6 +210,8 @@ function channelFor(part: PlanPart, index: number, mixerOf: MixerOf = () => unde
   for (const [k, v] of Object.entries(part.sound.params)) {
     if (Number.isFinite(v)) channel.params[k] = v;
   }
+  const prisma = part.sound.kind === 'prisma' ? findPrismaPreset(channel.prismaPreset) : undefined;
+  if (prisma) settlePrismaMacros(prisma, channel.params);
   channel.volume = part.sound.volume;
   // Los insertos de la parte van en el propio canal: siempre hay sitio (cuatro
   // ranuras) y viajan con él si se copia a otro proyecto.

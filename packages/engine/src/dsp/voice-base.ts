@@ -27,6 +27,13 @@ export interface VoiceContext {
   scratchR?: Float32Array;
 }
 
+/** Lo que una voz puede volver a leer de su canal con la nota sonando. */
+export interface LiveChannel {
+  params: Record<string, number>;
+  nova?: { macros: { targets: { layer: number; param: string; min: number; max: number }[] }[] };
+  prisma?: { macros: { targets: { layer: number; param: string; min: number; max: number }[]; saved?: number }[] };
+}
+
 export abstract class Voice {
   releasing = false;
 
@@ -94,6 +101,13 @@ export abstract class Voice {
     this.key = key;
     this.retune();
   }
+
+  /**
+   * Una perilla del canal se movió con la nota sonando: `key`, o cualquiera si no se dice. Solo lo continuo (corte,
+   * drive, nivel, anchura…) y en rampa; octava, ataques y selectores entran en la nota siguiente. Se llama por curva y por
+   * bloque: no reserva nada, y de `params` se lee solo lo que cambió, que cada lectura empaqueta un número.
+   */
+  setLive(_ch: LiveChannel, _key?: string): void {}
 
   /**
    * Suelta recursos prestados a un pool. El kernel la llama cuando descarta

@@ -34,6 +34,7 @@ import {
   type ArrangementSection,
   type RiffCharacter,
   autoMapKeymap,
+  channelParamCommand,
   createChannel,
   freshInstrumentParams,
   createKeymapZone,
@@ -1126,8 +1127,9 @@ export class ToolExecutor {
 
     if (patch['params'] !== undefined) {
       const params = validateParams(patch['params'], instrumentSpecs(channel.kind), channel.kind);
-      for (const [key, value] of Object.entries(params)) {
-        commands.push({ type: 'setChannelParam', channelId: channel.id, key, value });
+      // Las macros delante: mueven sus perillas, y la perilla que también se pida manda.
+      for (const [key, value] of Object.entries(params).sort(([a], [b]) => Number(b.startsWith('macro')) - Number(a.startsWith('macro')))) {
+        commands.push(channelParamCommand(channel, key, value));
         changed.push(`${key}=${f(value)}`);
       }
     }

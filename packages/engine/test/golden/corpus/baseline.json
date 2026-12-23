@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
-  "orbitVersion": "3.24.0",
-  "recordedAt": "2026-12-23T11:14:09.066Z",
+  "orbitVersion": "4.0.0",
+  "recordedAt": "2026-12-23T19:32:23.878Z",
   "recordedOn": {
     "platform": "win32",
     "arch": "x64",
     "node": "24.22.1",
     "v8": "13.6.233.17-node.58"
   },
-  "accepted": "DSP-14: las ganancias de los efectos van en rampa de un bloque en vez de a escalones (peor diferencia, 0,014 dB)",
+  "accepted": "V24-05: las curvas y los LFO de cutoff, macro, drive, indice, anchura y demas perillas se oyen dentro de la nota que suena, y no solo en la siguiente. Solo cambian los canales con una curva o un LFO encima; bateria, multisample y Slicer salen identicos",
   "files": {
     "curvas-efectos.orbit": "dab8c03cd1b614084986a8a17f10db60dfc286418fb5461cf225a110b1b3d0a4",
     "curvas-ganancias.orbit": "4c0836576a9aadb3a636b1747fc07322098e0a6499551215a3f7a52a6e211fcf",
@@ -921,90 +921,96 @@
     },
     "curvas-instrumentos": {
       "covers": "curvas y LFO sobre instrumentos: Prisma con macros, Nova, sinte, sierras, FM, voz, sub, batería, sampler, multisample y Slicer; volumen, pan y rueda del canal; el tempo",
-      "hash": "4364198ddb194df6b22ea1f0c2714826bb93a707fae8ba225e47a5936c9a5245",
+      "hash": "f2f327282f8a0477194f03bd8b8f8a1381f77b42fc10394c8f4e22807c19f4ec",
       "samples": 413568,
       "sampleRate": 44100,
       "total": {
-        "lufs": -10.406609434731173,
-        "peakDb": 3.6014919124804585,
-        "low": -6.217592366423541,
-        "lowMid": -1.9808037738470947,
-        "highMid": -9.986691656492102,
-        "high": -15.672193747387524,
-        "corr": 0.8560416721585156
+        "lufs": -10.431363736479478,
+        "peakDb": 3.2742723263897986,
+        "low": -6.314831893328959,
+        "lowMid": -1.9853409113344866,
+        "highMid": -9.917339995980296,
+        "high": -15.0268026453769,
+        "corr": 0.8737317531434818
       },
       "windows": [
         {
-          "lufs": -11.575383476105557,
-          "peakDb": -6.414608799982801,
-          "low": -12.720890127572712,
-          "lowMid": -1.3221506052244179,
-          "highMid": -7.209575721999416,
-          "high": -17.432411249879177,
-          "corr": 0.5239454000511832
+          "lufs": -13.043348187552542,
+          "peakDb": -7.075591407654507,
+          "low": -12.985607255431471,
+          "lowMid": -1.3603523709704772,
+          "highMid": -7.0094948685066925,
+          "high": -17.30256246723657,
+          "corr": 0.5290882513208623
         },
         {
-          "lufs": -11.401392383889114,
-          "peakDb": -4.270272346639608,
-          "low": -16.464905631162324,
-          "lowMid": -1.157485668900584,
-          "highMid": -7.053888131765471,
-          "high": -18.584179045401918,
-          "corr": 0.6713632341582113
+          "lufs": -11.442556526232908,
+          "peakDb": -3.2882195977063566,
+          "low": -16.31051921026062,
+          "lowMid": -0.9264894277013858,
+          "highMid": -8.146959831477744,
+          "high": -18.63425998797129,
+          "corr": 0.7298154047301828
         },
         {
-          "lufs": -10.482809566855893,
-          "peakDb": -1.4493271534799197,
-          "low": -14.508170840709463,
-          "lowMid": -0.6456937051718137,
-          "highMid": -9.991079046214406,
-          "high": -27.398885579490347,
-          "corr": 0.9968667327875894
+          "lufs": -8.762968904847023,
+          "peakDb": 0.5851683076062146,
+          "low": -14.918364236814982,
+          "lowMid": -0.49996455368559944,
+          "highMid": -11.299340366758955,
+          "high": -27.012247170741457,
+          "corr": 0.9977752286162075
         },
         {
-          "lufs": -10.262334003397427,
-          "peakDb": 0.9676859502920889,
-          "low": -14.807058396557471,
-          "lowMid": -0.4897601489400866,
-          "highMid": -12.787584521963707,
-          "high": -16.761510939111975,
-          "corr": 0.9329169180415033
+          "lufs": -11.324593883260972,
+          "peakDb": 0.2894056484705953,
+          "low": -15.089779255170333,
+          "lowMid": -0.7458454882521915,
+          "highMid": -10.679434323666081,
+          "high": -13.827790099946052,
+          "corr": 0.9111356972660458
         },
         {
-          "lufs": -8.80983426421582,
-          "peakDb": 0.619755908011635,
-          "low": -16.278042999478796,
-          "lowMid": -0.43500956490511566,
-          "highMid": -12.343017318435693,
-          "high": -18.79436559501044,
-          "corr": 0.8001194501725645
+          "lufs": -8.644220691306066,
+          "peakDb": 1.1293903286613782,
+          "low": -16.401927922345326,
+          "lowMid": -0.5224543007392114,
+          "highMid": -11.456813039508113,
+          "high": -17.28032109614758,
+          "corr": 0.8048696724079885
         },
         {
-          "lufs": -8.925361205360886,
-          "peakDb": 3.6014919124804585,
-          "low": -2.7870437067093694,
-          "lowMid": -4.229255227778391,
-          "highMid": -11.06942614609922,
-          "high": -17.522781758712092,
-          "corr": 0.9237453635464359
+          "lufs": -9.320156768153382,
+          "peakDb": 2.9316912929652954,
+          "low": -2.569070131650651,
+          "lowMid": -4.7531581566306205,
+          "highMid": -10.565919034130014,
+          "high": -16.221149574618114,
+          "corr": 0.9388642068489235
         },
         {
-          "lufs": -9.06022359676223,
-          "peakDb": 3.325517338507547,
-          "low": -3.408553582938655,
-          "lowMid": -4.651838557411904,
-          "highMid": -9.24001890214509,
-          "high": -10.90400389319002,
-          "corr": 0.9449576662001127
+          "lufs": -8.957849353018585,
+          "peakDb": 3.2742723263897986,
+          "low": -3.3753120556266825,
+          "lowMid": -4.881907008824788,
+          "highMid": -8.996118177308652,
+          "high": -10.529134773094711,
+          "corr": 0.9533972999828201
         },
         {
-          "lufs": -23.93357533268698,
-          "peakDb": -5.979343660547811,
-          "low": -2.651067518745727,
-          "lowMid": -4.516904275614761,
-          "highMid": -10.946774727863557,
-          "high": -16.377552345408684,
-          "corr": 0.9999999999999967
+          "lufs": -23.941011904309036,
+          "peakDb": -5.7759052626012375,
+          "low": -2.6153334527164684,
+          "lowMid": -4.490876048560823,
+          "highMid": -11.036334384883,
+          "high": -17.433681123240547,
+          "corr": 0.9999999999999964
+        }
+      ],
+      "changes": [
+        {
+          "version": "4.0.0",
+          "reason": "V24-05: las curvas y los LFO de cutoff, macro, drive, indice, anchura y demas perillas se oyen dentro de la nota que suena, y no solo en la siguiente. Solo cambian los canales con una curva o un LFO encima; bateria, multisample y Slicer salen identicos"
         }
       ]
     },

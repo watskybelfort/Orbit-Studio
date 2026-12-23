@@ -28,7 +28,8 @@
 import { ADSR } from './env';
 import { Biquad, SVF } from './filters';
 import { TWO_PI } from './osc';
-import { DspVoice, type VoiceContext } from './voice-base';
+import { LiveParam } from './live-param';
+import { DspVoice, type LiveChannel, type VoiceContext } from './voice-base';
 
 // ── Contrato con el compilador ───────────────────────────────────────────────
 
@@ -55,9 +56,29 @@ export interface PrismaLayerDef {
 /** Macro del preset: qué mueve, en qué capa (-1 = el canal) y entre qué valores. */
 export interface PrismaMacroDef {
   targets: { layer: number; param: string; min: number; max: number }[];
+  /**
+   * Lo que vale la macro en el proyecto. La perilla ya lo lleva dentro: la voz solo le suma lo que una curva o un LFO la
+   * separen de ahí. Sin él, la macro pone la perilla donde dice.
+   */
+  saved?: number;
+}
+
+/**
+ * Lo que vale una perilla de canal con su macro en `now`. Una perilla que sigue donde la dejó la macro sale EXACTA, como
+ * cuando la macro la escribía: un proyecto viejo con una curva encima no cambia ni un bit.
+ */
+function macroMoves(knob: number, min: number, max: number, saved: number | undefined, now: number): number {
+  const to = min + (max - min) * now;
+  if (saved === undefined) return to;
+  const at = clamp01(saved);
+  if (at === now) return knob;
+  const from = min + (max - min) * at;
+  return knob === from ? to : knob + (to - from);
 }
 
 export interface PrismaDef {
+  /** De qué preset sale. Una nota que ya suena no obedece a las perillas de otro. */
+  id?: string;
   layers: PrismaLayerDef[];
   macros: PrismaMacroDef[];
 }
@@ -1186,21 +1207,28 @@ class TanhOS2 {
   private readonly d1 = new Float64Array(2 * N1);
   private readonly delayed = new Float64Array(1);
   /**
-   * [k, comp]: fijos al crear la voz. Van aquí y no como argumentos de
+   * [k, comp] y lo que crecen por muestra mientras la perilla se mueve. Van aquí y no como argumentos de
    * `process` porque dos doubles cruzando una llamada no inlineada se
    * empaquetan (HeapNumber) en cada trozo: medido 46 KB/s con el
    * `inst-prisma-default` en `alloc-dsp-heap-v1`.
    */
-  private readonly kc = new Float64Array(2);
+  private readonly kc = new Float64Array(4);
 
-  constructor(k: number, comp: number) {
-    this.kc[0] = k;
-    this.kc[1] = comp;
+  /** El drive de este trozo, de `d.from` en adelante. */
+  drive(d: LiveParam, n: number): void {
+    const kc = this.kc;
+    const k = 1 + d.from * 9;
+    kc[0] = k;
+    kc[1] = 1 / Math.tanh(k);
+    kc[2] = d.step * 9;
+    kc[3] = d.step === 0 ? 0 : (1 / Math.tanh(k + d.step * 9 * n) - kc[1]!) / n;
   }
 
   process(buf: Float64Array, n: number): void {
-    const k = this.kc[0]!;
-    const comp = this.kc[1]!;
+    const k0 = this.kc[0]!;
+    const comp0 = this.kc[1]!;
+    const kStep = this.kc[2]!;
+    const compStep = this.kc[3]!;
     const u0 = this.u0;
     const u1 = this.u1;
     const d0 = this.d0;
@@ -1208,6 +1236,8 @@ class TanhOS2 {
     let delayed = this.delayed[0]!;
     for (let j = 0; j < n; j++) {
       const x = buf[j]!;
+      const k = k0 + kStep * j;
+      const comp = comp0 + compStep * j;
       // Subida: la rama 0 da la muestra par a 2×, la rama 1 la impar.
       let e = x;
       for (let i = 0; i < N0; i++) {
@@ -1261,11 +1291,21 @@ class TanhOS2 {
 class LiveUnit {
   constructor(
     readonly osc: PrismaOsc,
+    /** Dónde cae este unísono en el abanico, de -1 a 1. */
+    readonly spread: number,
     /** Multiplicador de frecuencia de este unísono (detune). */
-    readonly ratio: number,
-    readonly gainL: number,
-    readonly gainR: number,
+    public ratio: number,
+    public gainL: number,
+    public gainR: number,
   ) {}
+
+  /** `pan`: el de su capa, con la anchura del canal ya puesta. El unísono se abanica alrededor sin salirse. */
+  place(layerPan: number, uniWidth: number): void {
+    const pan = clamp(layerPan + this.spread * uniWidth * (1 - Math.abs(layerPan)), -1, 1);
+    const angle = ((pan + 1) / 4) * Math.PI;
+    this.gainL = Math.cos(angle) * 1.414;
+    this.gainR = Math.sin(angle) * 1.414;
+  }
 }
 
 class LiveLayer {
@@ -1280,8 +1320,34 @@ class LiveLayer {
     /** Ratio de frecuencia de la capa (semis + fine). */
     readonly ratio: number,
     /** Coeficiente del pasa-bajos de un polo de la capa; 0 = sin filtro. */
-    readonly lpCoef: number,
+    public lpCoef: number,
+    /** El pan del preset y cuánto corre el corte del canal en esta capa: para rehacerlos con la nota sonando. */
+    readonly pan: number,
+    readonly cutoffMul: number,
   ) {}
+}
+
+/** El pasa-bajos de un polo de una capa: el corte del canal, corrido lo que diga el preset. */
+function layerLp(cutoff: number, mul: number, sr: number): number {
+  return Math.exp((-2 * Math.PI * Math.min(cutoff * mul, sr * 0.45)) / sr);
+}
+
+const MACRO_KEYS = ['macro1', 'macro2', 'macro3', 'macro4', 'macro5', 'macro6', 'macro7', 'macro8'];
+
+/** La perilla `key` del canal ahora, con lo que su macro la mueva. La misma cuenta que al nacer la voz. */
+function liveKnob(ch: LiveChannel, key: string, fallback: number): number {
+  const v = ch.params[key] ?? fallback;
+  const macros = ch.prisma?.macros;
+  if (!macros) return v;
+  for (let m = 0; m < macros.length; m++) {
+    const targets = macros[m]!.targets;
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i]!;
+      if (t.layer >= 0 || t.param !== key) continue;
+      return macroMoves(v, t.min, t.max, macros[m]!.saved, clamp01(ch.params[MACRO_KEYS[m]!] ?? 0.5));
+    }
+  }
+  return v;
 }
 
 // ── Destinos de modulación ───────────────────────────────────────────────────
@@ -1357,36 +1423,37 @@ export class PrismaVoice extends DspVoice {
   private targetFreq: number = 0;
   private readonly glideCoef: number = 0;
 
-  private readonly cutoff: number = 0;
-  private readonly resonance: number = 0;
+  private readonly cutoff: LiveParam;
+  private readonly resonance: LiveParam;
   private readonly filterType: number = 0;
-  private readonly filterEnv: number = 0;
+  private readonly filterEnv: LiveParam;
   private readonly keytrackMul: number = 0;
-  private readonly filterOn: boolean;
+  private filterOn: boolean;
   private lastCutoff = -1;
   /** `shift` con el que se calculó `lastCutoff` (NaN = todavía ninguno). */
   private lastSetShift = Number.NaN;
 
-  private readonly modAmount: number = 0;
+  private readonly modAmount: LiveParam;
   private readonly modTarget: number = 0;
   private readonly lfoShape: number = 0;
-  private readonly lfoInc: number = 0;
-  private readonly lfoAmount: number = 0;
+  private lfoInc: number = 0;
+  private readonly lfoAmount: LiveParam;
   private readonly lfoTarget: number = 0;
   private readonly lfoDelaySamples: number = 0;
   private lfoPhase = 0;
   private lfoAge = 0;
 
   private readonly velGain: number = 0;
-  private readonly level: number = 0;
-  private readonly width: number = 0;
-  private readonly wave: number = 0;
-  private readonly driveK: number = 0;
-  private readonly driveComp: number = 0;
-  private readonly hasDrive: boolean;
-  private readonly driveL: TanhOS2 | null;
-  private readonly driveR: TanhOS2 | null;
-  private readonly hasTone: boolean;
+  private readonly level: LiveParam;
+  private readonly width: LiveParam;
+  private readonly uniWidth: number = 0;
+  private readonly wave: LiveParam;
+  private readonly drive: LiveParam;
+  /** Cuánto de la saturación se oye: sin drive no se satura, y entrar o salir de ahí va fundido. */
+  private readonly sat: LiveParam;
+  private readonly driveL: TanhOS2;
+  private readonly driveR: TanhOS2;
+  private hasTone: boolean;
 
   private alive = true;
   private disposed = false;
@@ -1413,7 +1480,10 @@ export class PrismaVoice extends DspVoice {
       for (const t of def.macros[m]!.targets) {
         const v = t.min + (t.max - t.min) * value;
         if (t.layer < 0) {
-          p[t.param] = v;
+          const saved = def.macros[m]!.saved;
+          const knob = p[t.param];
+          // Una perilla que falta vale lo de fábrica, como en cualquier otro sitio: lo pone quien la lee, más abajo.
+          if (knob !== undefined || saved === undefined) p[t.param] = macroMoves(knob ?? v, t.min, t.max, saved, value);
           continue;
         }
         const layer = defs[t.layer];
@@ -1429,9 +1499,9 @@ export class PrismaVoice extends DspVoice {
 
     // 2) Perillas del canal.
     const octave = Math.round(p['octave'] ?? 0);
-    this.wave = clamp01(p['wave'] ?? 0.5);
-    this.level = p['level'] ?? 1;
-    this.width = clamp(p['width'] ?? 1, 0, 2);
+    this.wave = new LiveParam(clamp01(p['wave'] ?? 0.5));
+    this.level = new LiveParam(Math.max(0, p['level'] ?? 1));
+    this.width = new LiveParam(clamp(p['width'] ?? 1, 0, 2));
     const velSens = clamp01(p['velSens'] ?? 0.6);
     this.velGain = 1 - velSens + velSens * clamp01(velocity);
 
@@ -1442,19 +1512,18 @@ export class PrismaVoice extends DspVoice {
     const glide = Math.max(0, p['glide'] ?? 0);
     this.glideCoef = glide < 0.0005 ? 0 : Math.exp(-1 / (glide * sr));
 
-    this.cutoff = clamp(p['cutoff'] ?? 20000, 20, 20000);
-    this.resonance = clamp01(p['resonance'] ?? 0.15);
+    this.cutoff = new LiveParam(clamp(p['cutoff'] ?? 20000, 20, 20000));
+    this.resonance = new LiveParam(clamp01(p['resonance'] ?? 0.15));
     this.filterType = clamp(Math.round(p['filterType'] ?? 0), 0, 3);
-    this.filterEnv = clamp(p['filterEnv'] ?? 0, -1, 1);
+    this.filterEnv = new LiveParam(clamp(p['filterEnv'] ?? 0, -1, 1));
     const keytrack = clamp01(p['keytrack'] ?? 0);
     // Keytrack: el filtro sube con la tecla tomando C5 (60) como referencia.
     this.keytrackMul = keytrack === 0 ? 1 : semiRatio((key - 60) * keytrack);
     // Un LP totalmente abierto y sin resonancia no hace nada audible: mejor no
     // gastar el filtro en cada sample.
-    this.filterOn =
-      this.filterType !== 0 || this.cutoff < 19000 || this.resonance > 0.02 || this.filterEnv !== 0;
+    this.filterOn = this.wantsFilter();
 
-    this.modAmount = clamp(p['modAmount'] ?? 0, -1, 1);
+    this.modAmount = new LiveParam(clamp(p['modAmount'] ?? 0, -1, 1));
     this.modTarget = clamp(Math.round(p['modTarget'] ?? 1), 0, 4);
     this.modEnv.set(
       Math.max(0.0005, p['modAttack'] ?? 0.005),
@@ -1467,32 +1536,28 @@ export class PrismaVoice extends DspVoice {
 
     this.lfoShape = clamp(Math.round(p['lfoShape'] ?? 0), 0, 4);
     this.lfoInc = Math.max(0.01, p['lfoRate'] ?? 5) / sr;
-    this.lfoAmount = clamp01(p['lfoAmount'] ?? 0);
+    this.lfoAmount = new LiveParam(clamp01(p['lfoAmount'] ?? 0));
     this.lfoTarget = clamp(Math.round(p['lfoTarget'] ?? 0), 0, 4);
     this.lfoDelaySamples = Math.max(0, p['lfoDelay'] ?? 0) * sr;
 
     const drive = clamp01(p['drive'] ?? 0);
-    this.hasDrive = drive > 0.001;
-    this.driveK = 1 + drive * 9;
-    this.driveComp = this.hasDrive ? 1 / Math.tanh(this.driveK) : 1;
-    this.driveL = this.hasDrive ? new TanhOS2(this.driveK, this.driveComp) : null;
-    this.driveR = this.hasDrive ? new TanhOS2(this.driveK, this.driveComp) : null;
+    this.drive = new LiveParam(drive);
+    this.sat = new LiveParam(drive > 0.001 ? 1 : 0);
+    // Siempre, aunque nazca sin drive: la perilla puede subir con la nota sonando, y ahí no se reserva nada.
+    this.driveL = new TanhOS2();
+    this.driveR = new TanhOS2();
 
     const bass = p['bass'] ?? 0;
     const treble = p['treble'] ?? 0;
     this.hasTone = bass !== 0 || treble !== 0;
-    if (this.hasTone) {
-      this.toneLowL.lowShelf(180, bass, sr);
-      this.toneLowR.copyFrom(this.toneLowL);
-      this.toneHighL.highShelf(3500, treble, sr);
-      this.toneHighR.copyFrom(this.toneHighL);
-    }
+    if (this.hasTone) this.setTone(bass, treble);
 
     // 3) Capas audibles en esta tecla, con el unísono repartido para no pasar
     //    del techo de osciladores.
     const unison = clamp(Math.round(p['unison'] ?? 1), 1, 8);
     const uniDetune = clamp01(p['uniDetune'] ?? 0.25);
     const uniWidth = clamp01(p['uniWidth'] ?? 0.6);
+    this.uniWidth = uniWidth;
     const audible = defs.filter((l) => key >= l.keyLo && key <= l.keyHi);
     const perLayer = Math.max(
       1,
@@ -1516,7 +1581,7 @@ export class PrismaVoice extends DspVoice {
       );
       env.on();
 
-      const layerPan = clamp(d.pan * this.width, -1, 1);
+      const layerPan = clamp(d.pan * this.width.target, -1, 1);
       // Ruido con unísono: dos unidades abiertas, no N desafinadas. Desafinar
       // ruido no se oye (medido: el centroide se mueve ≤ 2 % con detune 1) y
       // lo único que aporta el unísono a una capa de ruido es decorrelar L/R;
@@ -1529,18 +1594,10 @@ export class PrismaVoice extends DspVoice {
         const spread = nUnits === 1 ? 0 : (u / (nUnits - 1)) * 2 - 1;
         const seed = (order * 9176 + li * 613 + u * 71 + key) | 0;
         const phase = d.phase < 0 ? hashUnit(seed) : (d.phase + u * 0.37) % 1;
-        // El unísono se abanica alrededor del pan de la capa sin salirse.
-        const pan = clamp(layerPan + spread * uniWidth * (1 - Math.abs(layerPan)), -1, 1);
-        const angle = ((pan + 1) / 4) * Math.PI;
-        units.push(
-          new LiveUnit(
-            createOsc(d, seed, phase, sr),
-            // uniDetune 1 = ±50 cents.
-            semiRatio((spread * uniDetune * 50) / 100),
-            Math.cos(angle) * 1.414,
-            Math.sin(angle) * 1.414,
-          ),
-        );
+        // uniDetune 1 = ±50 cents.
+        const unit = new LiveUnit(createOsc(d, seed, phase, sr), spread, semiRatio((spread * uniDetune * 50) / 100), 0, 0);
+        unit.place(layerPan, uniWidth);
+        units.push(unit);
       }
 
       const cutoffMul = d.cutoffOct === 0 ? 1 : Math.pow(2, d.cutoffOct);
@@ -1552,11 +1609,85 @@ export class PrismaVoice extends DspVoice {
           d.wave - 0.5,
           (d.level * layerVel) / Math.sqrt(nUnits),
           semiRatio(d.semi + d.fine / 100),
-          cutoffMul === 1
-            ? 0
-            : Math.exp((-2 * Math.PI * Math.min(this.cutoff * cutoffMul, sr * 0.45)) / sr),
+          cutoffMul === 1 ? 0 : layerLp(this.cutoff.target, cutoffMul, sr),
+          d.pan,
+          cutoffMul,
         ),
       );
+    }
+  }
+
+  /** Un LP totalmente abierto y sin resonancia no hace nada audible. */
+  private wantsFilter(): boolean {
+    return this.filterType !== 0 || this.cutoff.target < 19000 || this.resonance.target > 0.02 || this.filterEnv.target !== 0;
+  }
+
+  override setLive(ch: LiveChannel, key?: string): void {
+    const p = ch.params;
+    // Una macro puede llevar cualquiera: se leen todas.
+    const all = key === undefined || key.startsWith('macro');
+    if (all || key === 'cutoff') this.cutoff.to(clamp(liveKnob(ch, 'cutoff', 20000), 20, 20000));
+    if (all || key === 'resonance') this.resonance.to(clamp01(liveKnob(ch, 'resonance', 0.15)));
+    if (all || key === 'filterEnv') this.filterEnv.to(clamp(liveKnob(ch, 'filterEnv', 0), -1, 1));
+    // Encendido se queda: apagarlo a media nota sería un salto de fase.
+    if (!this.filterOn && this.wantsFilter()) this.filterOn = true;
+    if (all || key === 'level') this.level.to(Math.max(0, liveKnob(ch, 'level', 1)));
+    if (all || key === 'width') this.width.to(clamp(liveKnob(ch, 'width', 1), 0, 2));
+    if (all || key === 'wave') this.wave.to(clamp01(liveKnob(ch, 'wave', 0.5)));
+    if (all || key === 'modAmount') this.modAmount.to(clamp(liveKnob(ch, 'modAmount', 0), -1, 1));
+    if (all || key === 'lfoAmount') this.lfoAmount.to(clamp01(liveKnob(ch, 'lfoAmount', 0)));
+    if (all || key === 'lfoRate') this.lfoInc = Math.max(0.01, liveKnob(ch, 'lfoRate', 5)) / this.sr;
+    if (all || key === 'drive') {
+      const drive = clamp01(liveKnob(ch, 'drive', 0));
+      // Al apagarse se queda en el drive que tenía y lo que baja es la mezcla.
+      if (drive > 0.001) this.drive.to(drive);
+      this.sat.to(drive > 0.001 ? 1 : 0);
+    }
+    if (all || key === 'uniDetune') {
+      const detune = clamp01(liveKnob(ch, 'uniDetune', 0.25));
+      for (let i = 0; i < this.layers.length; i++) {
+        const units = this.layers[i]!.units;
+        for (let u = 0; u < units.length; u++) units[u]!.ratio = semiRatio((units[u]!.spread * detune * 50) / 100);
+      }
+    }
+    if (all || key === 'bass' || key === 'treble') {
+      const bass = liveKnob(ch, 'bass', 0);
+      const treble = liveKnob(ch, 'treble', 0);
+      if (!this.hasTone && (bass !== 0 || treble !== 0)) {
+        // De plano, y de ahí a su sitio: el primer ajuste de un filtro entra de golpe.
+        this.setTone(0, 0);
+        this.hasTone = true;
+      }
+      if (this.hasTone) this.setTone(bass, treble);
+    }
+  }
+
+  private setTone(bass: number, treble: number): void {
+    this.toneLowL.lowShelf(180, bass, this.sr);
+    this.toneLowR.copyFrom(this.toneLowL);
+    this.toneHighL.highShelf(3500, treble, this.sr);
+    this.toneHighR.copyFrom(this.toneHighL);
+  }
+
+  /** Lo que se rehace por trozo mientras se mueven el corte o la anchura. */
+  private followKnobs(n: number): void {
+    const sr = this.sr;
+    const layers = this.layers;
+    if (this.width.moving) {
+      this.width.advance(n, sr);
+      const width = this.width.from + this.width.step * n;
+      for (let i = 0; i < layers.length; i++) {
+        const l = layers[i]!;
+        const pan = clamp(l.pan * width, -1, 1);
+        for (let u = 0; u < l.units.length; u++) l.units[u]!.place(pan, this.uniWidth);
+      }
+    }
+    this.cutoff.advance(n, sr);
+    if (this.cutoff.step === 0) return;
+    const cutoff = this.cutoff.from + this.cutoff.step * n;
+    for (let i = 0; i < layers.length; i++) {
+      const l = layers[i]!;
+      if (l.cutoffMul !== 1) l.lpCoef = layerLp(cutoff, l.cutoffMul, sr);
     }
   }
 
@@ -1641,6 +1772,7 @@ export class PrismaVoice extends DspVoice {
     // Tres métodos y no uno: con todo junto el cuerpo era tan grande que V8
     // agotaba su presupuesto de inlineado y dejaba como llamadas de verdad los
     // `tick` de las envolventes, del filtro y de los biquads de tono.
+    this.followKnobs(n);
     this.controlPass(n);
     const voiceLen = this.layersPass(n);
     this.outputPass(outL, outR, start, voiceLen, gains);
@@ -1649,8 +1781,17 @@ export class PrismaVoice extends DspVoice {
 
   /** 1) Control de la voz por muestra: glide, envolvente de modulación, LFO y a dónde va cada uno. */
   private controlPass(n: number): void {
-    const modOn = this.modAmount !== 0;
-    const lfoOn = this.lfoAmount > 0.0005;
+    this.modAmount.advance(n, this.sr);
+    this.lfoAmount.advance(n, this.sr);
+    this.wave.advance(n, this.sr);
+    const modAmount = this.modAmount.from;
+    const modStep = this.modAmount.step;
+    const modOn = modAmount !== 0 || modStep !== 0;
+    const lfoAmount = this.lfoAmount.from;
+    const lfoStep = this.lfoAmount.step;
+    const lfoOn = lfoAmount > 0.0005 || lfoStep !== 0;
+    const wave = this.wave.from;
+    const waveStep = this.wave.step;
     for (let j = 0; j < n; j++) {
       // Glide hacia la nota destino (mono/legato).
       if (this.glideCoef !== 0 && this.freq !== this.targetFreq) {
@@ -1659,14 +1800,14 @@ export class PrismaVoice extends DspVoice {
 
       // La envolvente de modulación avanza SIEMPRE: la usa también el filtro.
       const modEnvValue = this.modEnv.tick();
-      const mod = modOn ? modEnvValue * this.modAmount : 0;
+      const mod = modOn ? modEnvValue * (modAmount + modStep * j) : 0;
 
       let lfo = 0;
       if (lfoOn) {
         this.lfoAge++;
         if (this.lfoAge >= this.lfoDelaySamples) {
           this.lfoPhase += this.lfoInc;
-          lfo = lfoWave(this.lfoShape, this.lfoPhase) * this.lfoAmount;
+          lfo = lfoWave(this.lfoShape, this.lfoPhase) * (lfoAmount + lfoStep * j);
         }
       }
 
@@ -1691,7 +1832,7 @@ export class PrismaVoice extends DspVoice {
       }
 
       C_FREQ[j] = pitchMod === 0 ? this.freq : this.freq * semiRatio(pitchMod);
-      C_WAVE[j] = this.wave - 0.5 + waveMod;
+      C_WAVE[j] = wave + waveStep * j - 0.5 + waveMod;
       C_MODENV[j] = modEnvValue;
       C_CUTOFF[j] = cutoffMod;
       C_LEVEL[j] = levelMod;
@@ -1795,20 +1936,21 @@ export class PrismaVoice extends DspVoice {
     const gainL = gains[0]!;
     const gainR = gains[1]!;
     if (this.filterOn) this.filterPass(len);
-    if (this.hasDrive) {
-      this.driveL!.process(SUM_L, len);
-      this.driveR!.process(SUM_R, len);
-    }
+    this.sat.advance(len, this.sr);
+    if (this.sat.from !== 0 || this.sat.step !== 0) this.saturate(len);
     if (this.hasTone) {
       this.toneLowL.processPair(this.toneLowR, SUM_L, SUM_R, 0, len);
       this.toneHighL.processPair(this.toneHighR, SUM_L, SUM_R, 0, len);
     }
 
-    const outGain = this.level * this.velGain * 0.5;
+    this.level.advance(len, this.sr);
+    const level = this.level.from;
+    const levelStep = this.level.step;
+    const velGain = this.velGain;
     for (let j = 0; j < len; j++) {
       let sumL = SUM_L[j]!;
       let sumR = SUM_R[j]!;
-      let amp = outGain;
+      let amp = (level + levelStep * j) * velGain * 0.5;
       const levelMod = C_LEVEL[j]!;
       if (levelMod !== 0) amp *= clamp(1 + levelMod, 0, 2);
       const panMod = C_PAN[j]!;
@@ -1822,11 +1964,42 @@ export class PrismaVoice extends DspVoice {
     }
   }
 
+  /** El drive sobre `SUM_L`/`SUM_R`. Lo de antes de saturar espera en `U_L`/`U_R`, que aquí ya están libres. */
+  private saturate(len: number): void {
+    this.drive.advance(len, this.sr);
+    this.driveL.drive(this.drive, len);
+    this.driveR.drive(this.drive, len);
+    const sat = this.sat.from;
+    const satStep = this.sat.step;
+    const whole = sat === 1 && satStep === 0;
+    if (!whole) {
+      for (let j = 0; j < len; j++) {
+        U_L[j] = SUM_L[j]!;
+        U_R[j] = SUM_R[j]!;
+      }
+    }
+    this.driveL.process(SUM_L, len);
+    this.driveR.process(SUM_R, len);
+    if (whole) return;
+    for (let j = 0; j < len; j++) {
+      const wet = sat + satStep * j;
+      SUM_L[j] = U_L[j]! + (SUM_L[j]! - U_L[j]!) * wet;
+      SUM_R[j] = U_R[j]! + (SUM_R[j]! - U_R[j]!) * wet;
+    }
+  }
+
   /** Filtro común de la voz sobre `SUM_L`/`SUM_R`. */
   private filterPass(len: number): void {
     const sr = this.sr;
     const type = this.filterType;
-    const base = this.cutoff * this.keytrackMul;
+    const knob = this.cutoff.from;
+    const knobStep = this.cutoff.step;
+    const keytrackMul = this.keytrackMul;
+    this.resonance.advance(len, sr);
+    this.filterEnv.advance(len, sr);
+    const envAmount = this.filterEnv.from;
+    const envStep = this.filterEnv.step;
+    const still = knobStep === 0 && this.resonance.step === 0;
     // Primero se decide, muestra a muestra, dónde se mueve el corte (F_CUT,
     // NaN = no) y luego los dos filtros recorren el trozo con
     // `processSetAt`, que hace `set` + `tick` en el mismo orden. Con
@@ -1835,21 +2008,24 @@ export class PrismaVoice extends DspVoice {
     // estado: pasar L entero y luego R da lo mismo que intercalarlos.
     let lastCutoff = this.lastCutoff;
     let lastSetShift = this.lastSetShift;
+    // Los atajos de abajo miran el desplazamiento y el corte: una resonancia nueva no los movería.
+    if (this.resonance.step !== 0) lastCutoff = -1;
     for (let j = 0; j < len; j++) {
       F_CUT[j] = Number.NaN;
-      const shift = C_CUTOFF[j]! + this.filterEnv * C_MODENV[j]!;
+      const shift = C_CUTOFF[j]! + (envAmount + envStep * j) * C_MODENV[j]!;
       // Atajo exacto: si el desplazamiento apenas se movió desde el último
       // `set()`, el corte no puede haber salido de la guarda del 0,2 % de
       // abajo, y la cuenta (con su `Math.exp`) no cambiaría nada. Ver
       // `SHIFT_SAFE`. Los dos distintos de 0 porque `shift === 0` toma la
       // rama SIN `clamp`, y entre las dos ramas el corte puede saltar.
       const d = shift - lastSetShift;
-      if (shift !== 0 && lastSetShift !== 0 && d < SHIFT_SAFE && d > -SHIFT_SAFE) {
+      if (still && shift !== 0 && lastSetShift !== 0 && d < SHIFT_SAFE && d > -SHIFT_SAFE) {
         // Sin `set()`: igual que cuando la guarda de abajo no salta.
       } else {
+        const base = (knob + knobStep * j) * keytrackMul;
         const target =
           shift === 0
-            ? this.cutoff * this.keytrackMul
+            ? base
             : clamp(base * semiRatio(shift * 72), 20, 20000);
         // Coeficientes solo cuando el corte se mueve de verdad (> 0.2 %). Es
         // la MISMA guarda que voices.ts y AutofilterUnit, y ahorra el
@@ -1865,7 +2041,7 @@ export class PrismaVoice extends DspVoice {
     this.lastCutoff = lastCutoff;
     this.lastSetShift = lastSetShift;
     // 0 LP · 1 HP · 2 BP · 3 notch (el SVF hace el notch bien: x - k·BP).
-    this.filtL.processSetAtPair(this.filtR, SUM_L, SUM_R, F_CUT, 0, len, type, this.resonance, sr);
+    this.filtL.processSetAtPair(this.filtR, SUM_L, SUM_R, F_CUT, 0, len, type, this.resonance.from + this.resonance.step * len, sr);
   }
 
   /** Devuelve al pool las líneas de retardo prestadas. Idempotente. */

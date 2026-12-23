@@ -13,6 +13,7 @@ import {
   completeEffectParams,
   effectSpecs,
   findParamSpec,
+  instrumentSpecs,
   soundParam,
   type ParamSpec,
 } from '@orbit/core';
@@ -66,6 +67,7 @@ import {
 import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
 import { MultiSamplerVoice, Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
+import type { LiveChannel } from './dsp/voice-base';
 import {
   GRAIN_FALLBACK_SPAN,
   GrainChain,
@@ -1025,11 +1027,13 @@ export class KernelCore {
         this.syncEffectTempos();
         break;
       case 'channelParam': {
-        const ch = this.project?.channels[msg.channelIndex];
-        if (ch) {
-          ch.params[msg.key] = msg.value;
-          this.pushInstrumentParams(msg.channelIndex);
+        for (const p of this.liveAndQueued()) {
+          const ch = p.channels[msg.channelIndex];
+          if (!ch) continue;
+          const spec = ch.instrumentPluginId === undefined ? findParamSpec(instrumentSpecs(ch.kind), msg.key) : undefined;
+          ch.params[msg.key] = spec ? soundParam(spec, msg.value) : msg.value;
         }
+        this.pushInstrumentParams(msg.channelIndex, msg.key);
         break;
       }
       // El fader, el pan y el mute llegan por el camino rápido (sin
@@ -1218,7 +1222,17 @@ export class KernelCore {
       this.voices.length > 0 ||
       this.inputPeak > DRAIN_FLOOR ||
       this.masterPeak[0]! + this.masterPeak[1]! > DRAIN_FLOOR;
+    const last = this.project;
     this.project = p;
+    // Las perillas que llegan con el proyecto entero también las obedece lo que suena, si su canal es el mismo sonido.
+    if (last && this.voices.length > 0) {
+      for (let i = 0; i < p.channels.length; i++) {
+        const was = last.channels[i];
+        const now = p.channels[i]!;
+        if (was?.id !== now.id || was.kind !== now.kind || was.prisma?.id !== now.prisma?.id || was.nova?.id !== now.nova?.id) continue;
+        this.pushInstrumentParams(i);
+      }
+    }
     // Lo normal en vivo es que venga empaquetado (`packForKernel`); un render o
     // un test que mande `events` se empaqueta aquí, una vez.
     this.events = p.packedEvents ?? packEvents(p.events);
@@ -2483,17 +2497,15 @@ export class KernelCore {
    * automatización o LFO sobre un canal con instrumento JS). Sale enseguida
    * para los canales normales, que son la inmensa mayoría.
    */
-  private pushInstrumentParams(channelIndex: number): void {
+  private pushInstrumentParams(channelIndex: number, key?: string): void {
     const ch = this.project?.channels[channelIndex];
-    if (!ch || ch.instrumentPluginId === undefined) return;
+    if (!ch) return;
     // Por índice: la automatización llama aquí por curva y por bloque, y un
     // `for…of` es un iterador nuevo cada vez.
     const voices = this.voices;
     for (let i = 0; i < voices.length; i++) {
       const v = voices[i]!;
-      if (v.voice.channelIndex === channelIndex && v.voice instanceof PluginVoice) {
-        v.voice.setParams(ch.params);
-      }
+      if (v.voice.channelIndex === channelIndex) v.voice.setLive(ch, key);
     }
   }
 
@@ -3555,7 +3567,7 @@ export class KernelCore {
             // Con la guarda de arriba solo se paga mientras la curva se MUEVE;
             // el techo está escrito en `test/alloc-heap-v1.test.ts`.
             ch.params[t.key] = value;
-            this.pushInstrumentParams(t.channelIndex);
+            this.pushInstrumentParams(t.channelIndex, t.key);
           }
           break;
         }
@@ -3714,7 +3726,7 @@ export class KernelCore {
         const ch = p.channels[t.channelIndex];
         if (ch && +ch.params[t.key]! !== value) {
           ch.params[t.key] = value;
-          this.pushInstrumentParams(t.channelIndex);
+          this.pushInstrumentParams(t.channelIndex, t.key);
         }
         break;
       }
@@ -5498,7 +5510,7 @@ class PluginVoice extends Voice {
     super(channelIndex, key, order);
   }
 
-  setParams(params: Record<string, number>): void {
+  override setLive({ params }: LiveChannel): void {
     if (this.broken) return;
     try {
       this.inst.setParams?.(params);
