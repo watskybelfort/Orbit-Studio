@@ -90,7 +90,7 @@ import {
   transposePatches,
 } from './note-tools';
 import { NO_KEY, pickKey, scaleFromProjectKey } from './scale-default';
-import { allOutOfSight, homeKey, openingScroll, type RollView } from './scroll-to-notes';
+import { allOutOfSight, homeKey, nearEdge, openingScroll, type RollView } from './scroll-to-notes';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
 import { pianoRollPaletteCommands } from './palette-actions';
 import { registerEditorPaletteProvider } from '../../palette/registry';
@@ -315,6 +315,7 @@ export function PianoRoll() {
 
   // ── Dónde abre (DIS-05) ─────────────────────────────────────────────────
 
+  const soundRoot = channel?.kind === 'sampler' && !channel.instrumentPluginId ? (channel.params['root'] ?? 60) : undefined;
   const place = activePatternId && channelId ? pianoRollPlace(activePatternId, channelId) : null;
   const viewNow = {
     zoom: zoomX,
@@ -327,7 +328,7 @@ export function PianoRoll() {
     projectId: project.id,
     beats: Math.max(1, pattern?.length ?? 4),
     bar: beatsInBar(project.timeSig),
-    emptyKey: homeKey(family === 'bass'),
+    emptyKey: homeKey(family === 'bass', soundRoot),
   };
   /** Lo de AHORA, para la rueda y para colocar la vista (ver el de la Playlist): sin cierres viejos. */
   const wheelView = useRef(viewNow);
@@ -373,13 +374,16 @@ export function PianoRoll() {
     placeView();
   }, [placeView, project.id, place, drumView]);
 
-  // Un canal vacío que se llena desde fuera (Claude, la Riff machine): si nada
-  // de lo nuevo cae a la vista, se va a verlo. Lo dibujado a mano ya se ve.
+  // Un canal vacío que se llena desde fuera (el rack, Claude, la máquina de
+  // riffs): si lo nuevo no cae bien a la vista, se va a verlo. Bajo el ratón,
+  // mientras se dibuja aquí, no se mueve nada que ya se vea.
   const isEmpty = notes.length === 0;
   useLayoutEffect(() => {
     const v = wheelView.current;
     const roll = rollView(v.zoom);
-    if (roll && !isEmpty && allOutOfSight(v.notes, { x: v.scrollX, y: v.scrollY }, roll)) placeView();
+    if (!roll || isEmpty) return;
+    const hidden = drag.current ? allOutOfSight : nearEdge;
+    if (hidden(v.notes, { x: v.scrollX, y: v.scrollY }, roll)) placeView();
   }, [isEmpty, placeView, rollView]);
 
   // Lo guardado llega tarde (lectura asíncrona de ajustes): se aplica entonces.

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { Note } from '@orbit/core';
 import { COMPOSER_GENRES, composeBeat } from '@orbit/sound-library';
 import { pianoRows, rowIndex } from '../src/editors/pianoroll/drum-lanes';
-import { allOutOfSight, homeKey, noteInView, openingScroll, type RollView } from '../src/editors/pianoroll/scroll-to-notes';
+import { allOutOfSight, homeKey, nearEdge, noteInView, openingScroll, type RollView } from '../src/editors/pianoroll/scroll-to-notes';
 
 const KEYS = 120;
 const rowOf = rowIndex(pianoRows(KEYS));
@@ -70,6 +70,22 @@ describe('el Piano Roll abre donde están las notas', () => {
     const middle = (y: number) => 119 - (y + 140) / 14 + 0.5;
     expect(middle(openingScroll([], view, { ...first, emptyKey: homeKey(true) }).y)).toBe(36);
     expect(middle(openingScroll([], view, { ...first, emptyKey: homeKey(false) }).y)).toBe(60);
+  });
+
+  it('un 808 de sampler abre en su raíz, y lo que pinta el rack no queda en el borde', () => {
+    const view = roll(280);
+    const at = openingScroll([], view, { ...first, emptyKey: homeKey(true, 65) });
+    expect(nearEdge([note(65)], at, view)).toBe(false);
+    expect(nearEdge([note(60)], at, view)).toBe(false);
+  });
+
+  it('una nota pegada al borde cuenta como mal vista; con otra en medio, no', () => {
+    const view = roll(280);
+    const at = { x: 0, y: (119 - 60) * 14 };
+    expect(nearEdge([note(60)], at, view)).toBe(true);
+    expect(nearEdge([note(59)], at, view)).toBe(true);
+    expect(nearEdge([note(58)], at, view)).toBe(false);
+    expect(nearEdge([note(60), note(50)], at, view)).toBe(false);
   });
 
   it('no se sale del teclado por ninguno de los dos lados', () => {

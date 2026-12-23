@@ -35,13 +35,14 @@ export interface Opening {
 }
 
 /**
- * Tecla de partida de un canal sin notas: los bajos y el 808 se escriben dos
- * octavas por debajo del resto. Medido en 120 beats del compositor, el bajo va
- * de la 27 a la 50, y los acordes y la melodía, de la 46 a la 96. La 60 es
- * también la tecla en la que pinta el Channel Rack.
+ * Tecla de partida de un canal sin notas. Un sampler, un 808 sobre todo, abre en
+ * la raíz de su sonido: ahí suena como se grabó y ahí se escribe; a dos octavas,
+ * lo que pintaba el rack salía pegado al borde. Los bajos sintetizados se escriben
+ * dos octavas por debajo del resto: en 120 beats del compositor, el bajo va de la
+ * 27 a la 50, y los acordes y la melodía, de la 46 a la 96.
  */
-export function homeKey(isBass: boolean): number {
-  return isBass ? 36 : 60;
+export function homeKey(isBass: boolean, soundRoot?: number): number {
+  return soundRoot ?? (isBass ? 36 : 60);
 }
 
 function inTime(n: Placed, x: number, view: RollView): boolean {
@@ -53,6 +54,15 @@ export function noteInView(n: Placed, at: ScrollPos, view: RollView): boolean {
   const row = view.rowOf.get(n.key);
   if (row === undefined || !inTime(n, at.x, view)) return false;
   return row * view.rowH >= at.y && (row + 1) * view.rowH <= at.y + view.height;
+}
+
+/**
+ * ¿Queda alguna a menos de `rows` filas del borde? Lo que llega de fuera a un
+ * canal vacío no puede quedarse asomado por arriba o por abajo.
+ */
+export function nearEdge(notes: readonly Placed[], at: ScrollPos, view: RollView, rows = 2): boolean {
+  const tight = { ...view, height: view.height - view.rowH * rows * 2 };
+  return !notes.some((n) => noteInView(n, { x: at.x, y: at.y + view.rowH * rows }, tight));
 }
 
 /**
