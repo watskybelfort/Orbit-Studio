@@ -263,3 +263,39 @@
   font-size: var(--text-xs);
   color: var(--text-dim);
 }
+
+/* ── En el acabado suave ── */
+@layer modulo {
+  .stems-working {
+    display: grid;
+    gap: 6px;
+  }
+
+  .stems-from {
+    margin: 0;
+  }
+
+  .o-cell > .stems-progress-line {
+    flex: 1;
+  }
+
+  .stems-out {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .stems-out > li {
+    max-width: 100%;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--fill-2);
+    font: 500 var(--text-sm) / 16px var(--font-ui);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

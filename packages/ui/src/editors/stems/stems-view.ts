@@ -23,14 +23,15 @@ export const STEM_PHASE_TEXT: Readonly<Record<StemPhase, string>> = {
 };
 
 /** Las tres maneras de tratar la batería, en el orden del selector. */
-export const DRUM_MODE_OPTIONS: readonly { value: StemSelection['drums']; label: string; hint: string }[] = [
+export const DRUM_MODE_OPTIONS: readonly { value: StemSelection['drums']; label: string; short: string; hint: string }[] = [
   {
     value: 'split',
     label: tr('Partir en Kick, Snare/Clap y Hi-hats', 'Split into Kick, Snare/Clap and Hi-hats'),
+    short: tr('Por piezas', 'By piece'),
     hint: tr('Tres pistas: cada pieza por su lado', 'Three tracks: each piece on its own'),
   },
-  { value: 'whole', label: tr('Batería entera', 'Whole drum kit'), hint: tr('Una sola pista con toda la batería', 'A single track with all the drums') },
-  { value: 'none', label: tr('Sin batería', 'No drums'), hint: tr('La batería no sale como stem', 'The drums are not output as a stem') },
+  { value: 'whole', label: tr('Batería entera', 'Whole drum kit'), short: tr('Entera', 'Whole'), hint: tr('Una sola pista con toda la batería', 'A single track with all the drums') },
+  { value: 'none', label: tr('Sin batería', 'No drums'), short: tr('Sin ella', 'None'), hint: tr('La batería no sale como stem', 'The drums are not output as a stem') },
 ];
 
 /** 0..1 → «42 %». La barra nunca enseña más de 100 ni menos de 0. */
