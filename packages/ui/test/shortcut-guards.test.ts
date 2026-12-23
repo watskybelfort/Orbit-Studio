@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
-import { isModalOpen, shouldForwardDetachedKey } from '../src/hooks/shortcut-space';
+import { isModalOpen, shouldForwardDetachedKey, trackAltClick } from '../src/hooks/shortcut-space';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -39,6 +39,22 @@ describe('H8: teclas de una ventana desacoplada', () => {
     expect(shouldForwardDetachedKey(key('KeyS', el('SELECT')))).toBe(false);
     expect(shouldForwardDetachedKey(key('KeyZ', el('DIV')))).toBe(true);
     expect(shouldForwardDetachedKey({ code: 'KeyZ', defaultPrevented: true, target: el('DIV') })).toBe(false);
+  });
+
+  it('Alt+clic en la hija no abre la barra de menús de la principal; Alt a secas sí', () => {
+    const alt = trackAltClick();
+    const down = (repeat = false) => alt.keep({ type: 'keydown', key: 'Alt', repeat });
+    const up = () => alt.keep({ type: 'keyup', key: 'Alt' });
+    expect([down(), up()]).toEqual([false, false]);
+    // Con la tecla mantenida, Windows la repite: el clic no se olvida.
+    expect(down()).toBe(false);
+    alt.press({ altKey: true });
+    expect(down(true)).toBe(false);
+    expect(up()).toBe(true);
+    // El siguiente Alt a secas vuelve a abrirla, y un clic sin Alt no cuenta.
+    alt.press({ altKey: false });
+    expect([down(), up()]).toEqual([false, false]);
+    expect(alt.keep({ type: 'keyup', key: 'a' })).toBe(false);
   });
 
   it('DetachedWindow usa la regla', () => {

@@ -15,7 +15,7 @@
  *    segundo monitor era un editor mudo.
  */
 
-import { shouldForwardDetachedKey } from '../hooks/shortcut-space';
+import { shouldForwardDetachedKey, trackAltClick } from '../hooks/shortcut-space';
 import { tr } from '@orbit/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -46,7 +46,9 @@ export interface DetachedWindowProps {
  * haría su parte (barra espaciadora haciendo scroll, por ejemplo).
  */
 function bridgeKeys(child: Window): () => void {
+  const alt = trackAltClick();
   const forward = (e: KeyboardEvent) => {
+    if (alt.keep(e)) return;
     // Escribiendo, o Espacio sobre un control de la hija: la tecla es suya
     // (ver `shouldForwardDetachedKey`, H8).
     if (!shouldForwardDetachedKey(e)) return;
@@ -66,9 +68,11 @@ function bridgeKeys(child: Window): () => void {
   };
   child.addEventListener('keydown', forward);
   child.addEventListener('keyup', forward);
+  child.addEventListener('pointerdown', alt.press, true);
   return () => {
     child.removeEventListener('keydown', forward);
     child.removeEventListener('keyup', forward);
+    child.removeEventListener('pointerdown', alt.press, true);
   };
 }
 

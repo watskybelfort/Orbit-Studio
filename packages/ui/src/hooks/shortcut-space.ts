@@ -118,6 +118,35 @@ export function shouldForwardDetachedKey(event: {
 }
 
 /**
+ * Alt con el ratón, en una ventana desacoplada.
+ *
+ * La barra de menús de la principal se abre con Alt a secas, y lo decide al
+ * soltarlo: si entremedias hubo un clic, no era a secas. Pero un clic en la hija
+ * no lo ve, y Alt+clic en un fader (valor de fábrica) o Alt+arrastre en la
+ * Playlist (sin imán) acababan abriendo «Archivo». Aquí se recuerda ese clic, y
+ * el soltar de Alt se queda en la hija.
+ */
+export function trackAltClick(): {
+  /** Se pulsa el ratón en la hija. */
+  press(event: { altKey: boolean }): void;
+  /** ¿Esta tecla es el soltar de un Alt que se usó con el ratón? */
+  keep(event: { type: string; key: string; repeat?: boolean }): boolean;
+} {
+  let used = false;
+  return {
+    press: (event) => {
+      if (event.altKey) used = true;
+    },
+    keep: (event) => {
+      if (event.key !== 'Alt' || event.repeat) return false;
+      const keep = used && event.type === 'keyup';
+      used = false;
+      return keep;
+    },
+  };
+}
+
+/**
  * ¿Hay un diálogo modal delante? (H10 de la auditoría 2026-12-17)
  *
  * Con «¿Guardar los cambios?», «Acerca de», la guía o la pantalla de inicio
