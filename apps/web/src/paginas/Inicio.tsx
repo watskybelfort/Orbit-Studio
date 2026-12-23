@@ -39,7 +39,7 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
       <section className="app" id="app" aria-labelledby="app-titular">
         <Ventana idioma={idioma} />
         <h2 id="app-titular">{t.app.titular}</h2>
-        <p>{t.app.texto}</p>
+        <p>{t.app.texto} <span className="app-desliza">{t.app.desliza}</span></p>
       </section>
     </Documento>
   );

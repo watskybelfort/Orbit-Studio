@@ -5,7 +5,8 @@
 .ventana {
   position: relative;
   margin: 0;
-  overflow: hidden;
+  /* `clip` y no `hidden`: lo oculto también se desplaza, y las paradas del móvil serían suyas y no del marco. */
+  overflow: clip;
   border-radius: var(--r-xl);
   corner-shape: var(--corner);
   background: var(--window);
@@ -15,14 +16,29 @@
 .ventana::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px var(--hair-in); pointer-events: none; }
 .ventana img { display: block; width: 100%; height: auto; }
 
+/* La mueve el desplazamiento, sin JavaScript: sube y crece hasta su sitio. Se mueve el marco y no la ventana, que en un
+   móvil va dentro de él: `view()` mira al que se desplaza más cerca, y tiene que ser la página. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .ventana-marco { transform-origin: 50% 0; animation: subir linear both; animation-timeline: view(); animation-range: cover 0% cover 35%; }
+  }
+}
+@keyframes subir { from { transform: translateY(40px) scale(.94); } }
+
 .app h2 { margin-top: 72px; }
 .app > p { max-width: 36em; margin-top: 16px; color: var(--text-dim); }
+.app-desliza, .parada { display: none; }
 
 /* En un móvil la ventana no se encoge hasta no leerse: se arrastra de lado, con el margen de la página a los dos extremos. */
 @media (max-width: 767px) {
-  .app { padding: 40px 0 96px; }
+  /* Al venir de la barra, la ventana queda arriba del todo, sin los botones de la portada asomando. */
+  .app { padding: 40px 0 96px; scroll-margin-top: -24px; }
   .app h2, .app > p { margin-inline: var(--margen); }
   .app h2 { margin-top: 24px; }
-  .ventana-marco { overflow: auto hidden; padding: 0 var(--margen) 40px; border-radius: 0; box-shadow: none; overscroll-behavior-x: contain; }
+  .ventana-marco { overflow: auto hidden; padding: 0 var(--margen) 40px; border-radius: 0; box-shadow: none; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--margen); }
   .ventana { width: 860px; }
+  .app-desliza { display: inline; }
+  .parada { position: absolute; inset: 0 auto 0 0; display: block; width: 1px; scroll-snap-align: start; }
+  .parada:nth-of-type(2) { left: 50%; scroll-snap-align: center; }
+  .parada:nth-of-type(3) { left: auto; right: 0; scroll-snap-align: end; }
 }

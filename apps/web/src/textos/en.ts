@@ -39,6 +39,7 @@ export const en: Textos = {
     enlace: 'The app',
     titular: 'This is what it looks like inside.',
     texto: 'Rack, piano roll, playlist and mixer, laid out the way FL users expect.',
+    desliza: 'Swipe to see all of it.',
     imagen: 'The Orbit Studio window with a beat open: the Channel Rack, the Playlist and the Mixer.',
   },
   privacidad: {

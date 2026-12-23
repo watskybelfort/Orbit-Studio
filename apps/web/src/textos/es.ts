@@ -45,6 +45,7 @@ export const es = {
     enlace: 'La app',
     titular: 'Así es por dentro.',
     texto: 'Rack, piano roll, playlist y mixer, colocados como los conoces de FL.',
+    desliza: 'Desliza para verla entera.',
     imagen: 'La ventana de Orbit Studio con un beat abierto: el Channel Rack, la Playlist y el Mixer.',
   },
   privacidad: {
