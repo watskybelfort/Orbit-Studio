@@ -9,12 +9,14 @@ import { pianoRollPaletteCommands, SLIDE_NEEDS_SELECTION, type PianoRollPaletteA
 import { backgroundEditorCommands, type PaletteCommand } from '../src/palette/registry';
 import { closedEditorFallbacks } from '../src/palette/editor-fallbacks';
 import { playlistPaletteCommands, type PlaylistPaletteActions } from '../src/editors/playlist/palette-actions';
+import { SHORTCUTS } from '../src/shell/shortcuts-catalog';
 import { readSource } from './read-source';
 
 function prActs(): PianoRollPaletteActions {
   return {
     toggleSlide: vi.fn(), quantize: vi.fn(), transpose: vi.fn(), toggleLanes: vi.fn(), chop: vi.fn(),
     strum: vi.fn(), humanize: vi.fn(), arpeggiate: vi.fn(), riff: vi.fn(), duplicate: vi.fn(), selectAll: vi.fn(),
+    legato: vi.fn(), glue: vi.fn(), flam: vi.fn(), rotate: vi.fn(),
   };
 }
 
@@ -57,6 +59,17 @@ describe('Piano Roll', () => {
     cmds.find((c) => c.id === 'pianoroll.octave-down')!.run();
     expect(a.transpose).toHaveBeenNthCalledWith(1, 12);
     expect(a.transpose).toHaveBeenNthCalledWith(2, -12);
+  });
+
+  it('girar va a un lado y al otro, y el atajo que dice cada orden es el que tiene', () => {
+    const a = prActs();
+    const cmds = pianoRollPaletteCommands({ hasSelection: true, lanesAvailable: false, lanesShown: false }, a);
+    cmds.find((c) => c.id === 'pianoroll.rotate-left')!.run();
+    cmds.find((c) => c.id === 'pianoroll.rotate-right')!.run();
+    expect(a.rotate).toHaveBeenNthCalledWith(1, -1);
+    expect(a.rotate).toHaveBeenNthCalledWith(2, 1);
+    const keys = new Set(SHORTCUTS.flatMap((g) => g.rows.flatMap((r) => r.keys.split(' · '))));
+    expect(cmds.flatMap((c) => c.shortcut ?? []).filter((k) => !keys.has(k))).toEqual([]);
   });
 });
 

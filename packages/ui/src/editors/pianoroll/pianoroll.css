@@ -410,8 +410,19 @@ html[data-theme='acrylic'] .pr-key.black.active {
   box-shadow: var(--shadow-popup);
 }
 
+.pr-arp:focus {
+  outline: none;
+}
+
 .pr-arp-rows {
   display: grid;
+  gap: 6px;
+}
+
+/* Dos opciones a partes iguales: la dirección del strum. */
+.pr-arp-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
 

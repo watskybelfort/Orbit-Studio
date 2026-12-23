@@ -10,17 +10,21 @@ import { beatsInBar, tr, scaleLabel } from '@orbit/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   SCALES,
+  arpeggiate,
   channelInUse,
   chop,
   chordify,
+  flam,
+  glue,
   humanize,
   inScale,
   KEY_ROOT_NAMES,
+  legato,
   midiNoteName,
   newId,
   patternInUse,
+  rotate,
   strum,
-  type ArpeggiateOptions,
   type Command,
   type Note,
 } from '@orbit/core';
@@ -30,6 +34,7 @@ import { canRemovePattern, patternClipsHint, removePattern } from '../../palette
 import { setActivePattern, store } from '../../state/app';
 import { packNotes, readClipboard, setClipboard, unpackNotes } from '../../state/clipboard';
 import { activeEditTarget, claimEditFocus, registerEditActions } from '../../state/edit-focus';
+import { editNotes } from '../../state/edit-notes';
 import {
   getViewPrefs,
   pianoRollPlace,
@@ -41,16 +46,15 @@ import {
 import { previewNote, useActiveKeys } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
+import { useEditorKeys } from '../../hooks/editor-keys';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
 import { ArpDialog } from './ArpDialog';
+import { ChopDialog } from './ChopDialog';
 import { RiffDialog } from './RiffDialog';
-import {
-  cancelArpSession,
-  openArpSession,
-  previewArpSession,
-  type ArpSession,
-} from './arp-session';
+import { StrumDialog } from './StrumDialog';
+import { ROLL_KEYS, ROLL_REPEATS, type RollKey } from './roll-keys';
+import { cancelToolSession, openToolSession, previewToolSession, type ToolSession } from './tool-session';
 import {
   affectedNoteIds,
   channelNotesSnapshot,
@@ -125,6 +129,12 @@ const CHORDS: { label: string; intervals: number[] | null }[] = [
   { label: 'oct', intervals: [0, 12] },
 ];
 
+/** El golpe suave de un flam: 20 ms antes se oye como un adorno, no como dos golpes. */
+const FLAM_SECONDS = 0.02;
+
+/** Lo que se abre a la derecha. Son del mismo sitio: abrir uno cierra el otro. */
+type RollPanel = 'arp' | 'strum' | 'chop' | 'riff';
+
 interface DragState {
   mode: 'move' | 'resize' | 'marquee' | 'velocity' | 'create' | 'paint' | 'erase' | 'slice';
   startX: number;
@@ -172,8 +182,6 @@ export function PianoRoll() {
   const [tokens] = useState(() => new TokenCache());
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  /** El ratón está encima del piano roll: los atajos de una tecla solo van aquí. */
-  const hovering = useRef(false);
 
   // Vista: zoom y rejilla recordados por máquina, y el sitio por patrón y canal
   // (`state/editor-view-prefs.ts`). El sitio lo pone `placeView` en cuanto hay
@@ -184,10 +192,11 @@ export function PianoRoll() {
   const [snapIdx, setSnapIdx] = useState(() => Math.min(SNAPS.length - 1, getViewPrefs().pianoRoll.snapIdx));
   /** Herramienta activa (paridad FL): dibujar, pincel o cortar. */
   const [tool, setTool] = useState<PianoRollTool>('draw');
-  /** Panel de la Riff machine (Alt+G). */
-  const [riffOpen, setRiffOpen] = useState(false);
-  /** Panel del arpegiador (Alt+A). */
-  const [arpOpen, setArpOpen] = useState(false);
+  const [panel, setPanel] = useState<RollPanel | null>(null);
+  /** Lo que la herramienta abierta cambió y de qué partía (`tool-session.ts`). */
+  const session = useRef<ToolSession | null>(null);
+  /** Las notas que se dibujen nacen con slide (tecla S sin nada elegido). */
+  const [slideMode, setSlideMode] = useState(false);
   // Arranca en la tonalidad del tema (Fa menor solo si el tema no tiene).
   const [scaleRoot, setScaleRoot] = useState(() => scaleFromProjectKey(store.project.key).root);
   const [scaleName, setScaleName] = useState<string>(() => scaleFromProjectKey(store.project.key).scaleName);
@@ -933,7 +942,7 @@ export function PianoRoll() {
         key,
         velocity: 0.8,
         pan: 0,
-        slide: false,
+        slide: slideMode,
       });
       if (channelIndex >= 0 && key !== d.lastPreviewKey) {
         if (d.lastPreviewKey !== undefined) previewNote(channelIndex, d.lastPreviewKey, false);
@@ -942,7 +951,7 @@ export function PianoRoll() {
       }
       draw();
     },
-    [notes, yToKey, xToBeat, brushStep, lastDuration, scaleLock, snapToScale, channelIndex, draw, drumView],
+    [notes, yToKey, xToBeat, brushStep, lastDuration, slideMode, scaleLock, snapToScale, channelIndex, draw, drumView],
   );
 
   /** Pincel-borrador: marca la nota bajo el puntero (se borran todas al soltar). */
@@ -1120,14 +1129,14 @@ export function PianoRoll() {
         // Stamp de acorde: todas las notas en UN dispatch (undo limpio).
         const keys = [...new Set(chordDef.intervals.map((iv) => Math.min(KEYS - 1, Math.max(0, key + iv))))];
         for (const k of keys) {
-          created.push({ id: newId(), start, duration: lastDuration, key: k, velocity: 0.8, pan: 0, slide: false });
+          created.push({ id: newId(), start, duration: lastDuration, key: k, velocity: 0.8, pan: 0, slide: slideMode });
         }
         store.dispatch(
           { type: 'addNotes', patternId: activePatternId, channelId, notes: created },
           { label: tr(`Acorde ${chordDef.label} en ${midiNoteName(key)}`, `${chordDef.label} chord on ${midiNoteName(key)}`) },
         );
       } else {
-        created.push({ id: newId(), start, duration: lastDuration, key, velocity: 0.8, pan: 0, slide: false });
+        created.push({ id: newId(), start, duration: lastDuration, key, velocity: 0.8, pan: 0, slide: slideMode });
         store.dispatch(
           { type: 'addNotes', patternId: activePatternId, channelId, notes: created },
           { label: tr(`Nota ${midiNoteName(key)}`, `Note ${midiNoteName(key)}`) },
@@ -1159,7 +1168,7 @@ export function PianoRoll() {
     // `paintAt` ya estaba listado, así que la cerradura nunca llegaba a ser vieja.
     // Se lista igual porque esa cobertura es ACCIDENTAL: el día que `paintAt`
     // deje de arrastrar `draw`, el bug aparece de verdad y nadie se entera.
-    [activePatternId, channelId, channelIndex, notes, selection, noteAt, doSnap, xToBeat, yToKey, lastDuration, scaleLock, snapToScale, chordIdx, tool, paintAt, eraseAt, applyVelocityAt, drumView],
+    [activePatternId, channelId, channelIndex, notes, selection, noteAt, doSnap, xToBeat, yToKey, lastDuration, slideMode, scaleLock, snapToScale, chordIdx, tool, paintAt, eraseAt, applyVelocityAt, drumView],
   );
 
   const onPointerMove = useCallback(
@@ -1596,8 +1605,12 @@ export function PianoRoll() {
   // Sin esto, `affectedNoteIds` no encontraba ninguna viva y devolvía todas las
   // del patrón nuevo, así que «Cuantizar»/«8va» actuaban sobre el patrón entero
   // mientras el menú decía «lo seleccionado».
+  // Y la herramienta que estuviera abierta se queda como se oía: su panel ya no
+  // hablaría de lo que se ve.
   useEffect(() => {
     setSelection(new Set());
+    session.current = null;
+    setPanel((open) => (open === 'riff' ? open : null));
   }, [activePatternId, channelId]);
 
   // ── Herramientas de la toolbar ────────────────────────────────────────────
@@ -1609,6 +1622,10 @@ export function PianoRoll() {
     () => affectedNoteIds(notes, selection),
     [selection, notes],
   );
+  const affected = useCallback(() => {
+    const ids = new Set(affectedIds());
+    return notes.filter((n) => ids.has(n.id));
+  }, [affectedIds, notes]);
 
   const quantize = useCallback(() => {
     // Con snap magnético la Q cuantiza a la rejilla fija (snapStep = 0.25).
@@ -1632,8 +1649,13 @@ export function PianoRoll() {
     [activePatternId, channelId, notes, affectedIds],
   );
 
+  /** Slide en lo elegido; sin nada elegido, en lo que se dibuje a partir de ahora. */
   const toggleSlide = useCallback(() => {
-    if (!activePatternId || !channelId || selection.size === 0) return;
+    if (!activePatternId || !channelId) return;
+    if (selection.size === 0) {
+      setSlideMode((on) => !on);
+      return;
+    }
     const sel = notes.filter((n) => selection.has(n.id));
     const allSlide = sel.every((n) => n.slide);
     store.dispatch(
@@ -1648,80 +1670,57 @@ export function PianoRoll() {
   }, [activePatternId, channelId, selection, notes]);
 
   // ── Herramientas de composición (note-tools de core) ──────────────────────
-  // Cada una reemplaza las notas afectadas (selección o todo) en un solo undo.
+  // Todas van sobre lo elegido, o sobre todo si no hay nada, en un solo deshacer.
 
-  const applyTools = useCallback(
-    (label: string, transform: (sel: Note[]) => Note[]) => {
-      if (!activePatternId || !channelId) return;
-      const ids = new Set(affectedIds());
-      const sel = notes.filter((n) => ids.has(n.id));
-      if (sel.length === 0) return;
-      const result = transform(sel);
-      store.dispatch(
-        {
-          type: 'batch',
-          label,
-          commands: [
-            { type: 'removeNotes', patternId: activePatternId, channelId, noteIds: [...ids] },
-            { type: 'addNotes', patternId: activePatternId, channelId, notes: result },
-          ],
-        },
-        { label },
-      );
-      setSelection(new Set(result.map((n) => n.id)));
-    },
-    [activePatternId, channelId, notes, affectedIds],
-  );
-
-  // ── Arpegiador (panel con previsualización en vivo) ───────────────────────
-
-  /**
-   * Sesión del arpegiador. La decisión de qué hacer con cada pasada —deshacer
-   * la anterior, quitarla a mano, o no tocar nada porque un Ctrl+Z ya la dejó
-   * en el futuro— vive en `arp-session.ts`, con test contra el store real: el
-   * booleano "¿está arriba?" no distinguía "aplicada pero debajo" de "deshecha"
-   * y cancelar después de un Ctrl+Z duplicaba las notas originales.
-   */
-  const arpSession = useRef<ArpSession | null>(null);
-
-  const previewArp = useCallback(
-    (opts: ArpeggiateOptions) => {
-      const session = arpSession.current;
-      if (!session || !activePatternId || !channelId) return;
-      const ids = previewArpSession(store, session, activePatternId, channelId, opts);
-      if (ids) setSelection(new Set(ids));
-    },
-    [activePatternId, channelId],
-  );
-
-  /** Abre el panel con las notas afectadas (selección o todas) congeladas. */
-  const openArp = useCallback(() => {
-    if (!activePatternId || !channelId) return;
-    const ids = new Set(affectedIds());
-    arpSession.current = openArpSession(notes.filter((n) => ids.has(n.id)));
-    // Los dos paneles salen en la misma esquina: abrir uno cierra el otro.
-    setRiffOpen(false);
-    setArpOpen(true);
-  }, [activePatternId, channelId, affectedIds, notes]);
-
-  /** Cancelar: devuelve exactamente las notas de partida (ids incluidos). */
-  const cancelArp = useCallback(() => {
-    const session = arpSession.current;
-    arpSession.current = null;
-    setArpOpen(false);
-    if (!session || !activePatternId || !channelId) return;
-    cancelArpSession(store, session, activePatternId, channelId);
-    setSelection(new Set(session.base.map((n) => n.id)));
-  }, [activePatternId, channelId]);
-
-  const acceptArp = useCallback(() => {
-    arpSession.current = null;
-    setArpOpen(false);
+  /** Las notas elegidas pasan a ser las que dejó una herramienta; sin nada elegido, sigue así. */
+  const reselect = useCallback((ids: readonly string[]) => {
+    setSelection((now) => (now.size > 0 ? new Set(ids) : now));
   }, []);
 
-  const doStrum = useCallback(() => {
-    applyTools('Strum', (sel) => strum(sel, { spread: (snapStep ?? 0.25) / 2, direction: 'up' }));
-  }, [applyTools, snapStep]);
+  const applyTools = useCallback(
+    (label: string, transform: (sel: Note[]) => Note[], mergeKey?: string) => {
+      if (!activePatternId || !channelId) return;
+      const before = affected();
+      const after = transform(before);
+      if (editNotes({ patternId: activePatternId, channelId }, before, after, label, mergeKey)) reselect(after.map((n) => n.id));
+    },
+    [activePatternId, channelId, affected, reselect],
+  );
+
+  // ── Herramientas con panel: arpegiar, strum y trocear ─────────────────────
+  // Se oyen mientras se mueven, y cancelar devuelve las notas (`tool-session.ts`).
+
+  const previewTool = useCallback(
+    (label: string, transform: (base: Note[]) => Note[]) => {
+      const ids = session.current && previewToolSession(store, session.current, label, transform);
+      if (ids) reselect(ids);
+    },
+    [reselect],
+  );
+
+  const closePanel = useCallback(
+    (keep: boolean) => {
+      const open = session.current;
+      session.current = null;
+      setPanel(null);
+      if (!open || keep) return;
+      cancelToolSession(store, open);
+      reselect(open.base.map((n) => n.id));
+    },
+    [reselect],
+  );
+
+  const openPanel = useCallback(
+    (next: RollPanel) => {
+      if (!activePatternId || !channelId || panel === next) return;
+      // Pasar de una a otra parte de las notas de antes: no se suman.
+      const base = session.current?.base ?? affected();
+      closePanel(false);
+      session.current = next === 'riff' ? null : openToolSession(activePatternId, channelId, base);
+      setPanel(next);
+    },
+    [activePatternId, channelId, panel, affected, closePanel],
+  );
 
   const doHumanize = useCallback(() => {
     applyTools(tr('Humanizar', 'Humanize'), (sel) =>
@@ -1729,9 +1728,28 @@ export function PianoRoll() {
     );
   }, [applyTools]);
 
-  const doChop = useCallback(() => {
-    applyTools('Chop', (sel) => chop(sel, { grid: snapStep ?? 0.25 }));
-  }, [applyTools, snapStep]);
+  // En una batería cada pieza va por su lado: un hat no acaba el bombo.
+  const doLegato = useCallback(() => applyTools('Legato', (sel) => legato(sel, { perKey: drumView })), [applyTools, drumView]);
+
+  const doGlue = useCallback(() => applyTools(tr('Pegar las notas seguidas', 'Glue adjacent notes'), (sel) => glue(sel)), [applyTools]);
+
+  const doFlam = useCallback(() => {
+    const ahead = (FLAM_SECONDS * project.tempo) / 60;
+    applyTools('Flam', (sel) => [...sel, ...flam(sel, { ahead, existing: notes })]);
+  }, [applyTools, notes, project.tempo]);
+
+  const doRotate = useCallback(
+    (dir: -1 | 1) => {
+      const length = pattern?.length ?? 0;
+      if (length <= 0) return;
+      applyTools(
+        tr('Girar las notas', 'Rotate the notes'),
+        (sel) => rotate(sel, { by: dir * (snapStep ?? 0.25), length }),
+        `rotate:${activePatternId}:${channelId}`,
+      );
+    },
+    [applyTools, activePatternId, channelId, pattern, snapStep],
+  );
 
   /**
    * Convierte en acordes las notas seleccionadas (o todas si no hay
@@ -1750,8 +1768,7 @@ export function PianoRoll() {
     if (!activePatternId || !channelId) return;
     const chordDef = CHORDS[chordIdx];
     if (!chordDef?.intervals) return;
-    const ids = new Set(affectedIds());
-    const targets = notes.filter((n) => ids.has(n.id));
+    const targets = affected();
     if (targets.length === 0) return;
     const added = chordify(targets, {
       intervals: chordDef.intervals,
@@ -1770,8 +1787,8 @@ export function PianoRoll() {
     );
     // La selección pasa a ser el acorde entero (originales + añadidas): lo
     // siguiente que hagas —mover, arpegiar, strum— cae sobre todo el acorde.
-    setSelection(new Set([...targets.map((n) => n.id), ...added.map((n) => n.id)]));
-  }, [activePatternId, channelId, chordIdx, affectedIds, notes, scaleLock, scale, scaleRoot]);
+    reselect([...targets, ...added].map((n) => n.id));
+  }, [activePatternId, channelId, chordIdx, affected, notes, reselect, scaleLock, scale, scaleRoot]);
 
   // ── Riff machine ──────────────────────────────────────────────────────────
 
@@ -1817,70 +1834,34 @@ export function PianoRoll() {
     [activePatternId, channelId, pattern, notes, project.timeSig],
   );
 
-  // Atajos de herramientas estilo FL: Alt+A arpegiar, Alt+S strum, Alt+U chop,
-  // Alt+R humanizar, Alt+C acorde sobre la selección, Alt+G Riff machine,
-  // Ctrl+Q cuantizar, Ctrl+Shift+flechas
-  // transponer octava. Solo activos con la ventana del Piano Roll montada
-  // (como Supr/Ctrl+B).
-  // Los modos de herramienta van con UNA tecla (P dibujar, B pincel, C cortar,
-  // como en FL) y por eso solo responden con el ratón encima del piano roll o
-  // el foco dentro: así no se los robamos a la playlist ni al rack.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') {
-        return;
-      }
-      const root = rootRef.current;
-      const here = hovering.current || (root !== null && root.contains(document.activeElement));
-      if (!e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
-        const picked = TOOLS.find((t) => t.key === e.code);
-        if (here && picked) {
-          e.preventDefault();
-          setTool(picked.id);
-          return;
-        }
-      }
-      // Alt+letra y Ctrl+Q/Ctrl+Shift+flechas son destructivos (humanizar,
-      // cuantizar, transportar): solo con el Piano Roll en uso. Antes actuaban
-      // sobre el patrón activo estuviera donde estuviera el foco, así que un
-      // Alt+R en el Rack humanizaba todas las notas sin avisar.
-      if (!here) return;
-      if (e.altKey && !e.ctrlKey && !e.shiftKey) {
-        if (e.code === 'KeyA') {
-          e.preventDefault();
-          openArp();
-        } else if (e.code === 'KeyS') {
-          e.preventDefault();
-          doStrum();
-        } else if (e.code === 'KeyU') {
-          e.preventDefault();
-          doChop();
-        } else if (e.code === 'KeyR') {
-          e.preventDefault();
-          doHumanize();
-        } else if (e.code === 'KeyG') {
-          e.preventDefault();
-          if (arpOpen) cancelArp();
-          setRiffOpen((open) => !open);
-        } else if (e.code === 'KeyC') {
-          e.preventDefault();
-          applyChordToSelection();
-        }
-      } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyQ') {
-        e.preventDefault();
-        quantize();
-      } else if (e.ctrlKey && e.shiftKey && e.code === 'ArrowUp') {
-        e.preventDefault();
-        transpose(12);
-      } else if (e.ctrlKey && e.shiftKey && e.code === 'ArrowDown') {
-        e.preventDefault();
-        transpose(-12);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [openArp, doStrum, doChop, doHumanize, quantize, transpose, applyChordToSelection, arpOpen, cancelArp]);
+  const openRiff = () => (panel === 'riff' ? closePanel(false) : openPanel('riff'));
+  /** Lo que hace cada tecla de `roll-keys.ts`. */
+  const act: Record<RollKey, () => void> = {
+    draw: () => setTool('draw'),
+    brush: () => setTool('brush'),
+    slice: () => setTool('slice'),
+    slide: toggleSlide,
+    ghosts: () => setShowGhosts((on) => !on),
+    quantize,
+    legato: doLegato,
+    glue: doGlue,
+    flam: doFlam,
+    humanize: doHumanize,
+    chord: applyChordToSelection,
+    'octave-up': () => transpose(12),
+    'octave-down': () => transpose(-12),
+    'rotate-left': () => doRotate(-1),
+    'rotate-right': () => doRotate(1),
+    arp: () => openPanel('arp'),
+    strum: () => openPanel('strum'),
+    chop: () => openPanel('chop'),
+    riff: openRiff,
+  };
+  const keys = useEditorKeys(rootRef, ROLL_KEYS, (key, repeat) => {
+    if (!activePatternId || !channelId) return false;
+    if (!repeat || ROLL_REPEATS.has(key)) act[key]();
+    return true;
+  });
 
   // ── Paleta (Ctrl+K) ───────────────────────────────────────────────────────
   // Las acciones del Piano Roll salen en la paleta cuando está delante (C-26).
@@ -1895,16 +1876,17 @@ export function PianoRoll() {
         quantize,
         transpose,
         toggleLanes: () => setKeyboardFor(drumView ? channelId : null),
-        chop: doChop,
-        strum: doStrum,
+        chop: act.chop,
+        strum: act.strum,
         humanize: doHumanize,
-        arpeggiate: openArp,
-        riff: () => {
-          if (arpOpen) cancelArp();
-          setRiffOpen(true);
-        },
+        arpeggiate: act.arp,
+        riff: () => openPanel('riff'),
         duplicate: duplicateSelection,
         selectAll: selectAllNotes,
+        legato: doLegato,
+        glue: doGlue,
+        flam: doFlam,
+        rotate: doRotate,
       },
     );
   useEffect(() => registerEditorPaletteProvider('pianoRoll', () => paletteRef.current()), []);
@@ -2065,6 +2047,9 @@ export function PianoRoll() {
     );
   }
 
+  /** Las notas de la herramienta abierta, como estaban al abrirla. */
+  const toolNotes = session.current?.base ?? [];
+
   return (
     <div
       className="pianoroll"
@@ -2072,12 +2057,7 @@ export function PianoRoll() {
       // Tocar el Piano Roll le da el turno de edición: a partir de aquí,
       // Ctrl+C/X/V y el menú Editar hablan de SUS notas, no de los clips.
       onPointerDown={() => claimEditFocus('pianoRoll')}
-      onPointerEnter={() => {
-        hovering.current = true;
-      }}
-      onPointerLeave={() => {
-        hovering.current = false;
-      }}
+      {...keys}
     >
       {/*
         Toolbar por GRUPOS con su etiqueta.
@@ -2247,13 +2227,29 @@ export function PianoRoll() {
             <button className="tbtn" onClick={() => transpose(-12)} title={tr('Bajar una octava lo seleccionado (Ctrl+Shift+↓)', 'Move the selection down an octave (Ctrl+Shift+↓)')}>
               8va ▼
             </button>
-            <button className="tbtn" onClick={toggleSlide} title={tr('Slide (el glide del 808) en la selección', 'Slide (the 808 glide) on the selection')}>
+            <button
+              className={`tbtn${slideMode ? ' active' : ''}`}
+              aria-pressed={slideMode}
+              onClick={toggleSlide}
+              title={tr(
+                'Slide, el glide del 808: con notas elegidas, se lo pone o se lo quita; sin ninguna, las que dibujes nacen con él (S)',
+                'Slide, the 808 glide: with notes selected, turns it on or off for them; with none, the ones you draw are born with it (S)',
+              )}
+            >
               Slide
             </button>
-            <button className="tbtn" onClick={doChop} title={tr('Trocear a la rejilla del snap (Alt+U)', 'Chop to the snap grid (Alt+U)')}>
+            <button
+              className={`tbtn${panel === 'chop' ? ' active' : ''}`}
+              onClick={() => (panel === 'chop' ? closePanel(false) : openPanel('chop'))}
+              title={tr('Trocear: partir las notas a un paso, con la fuerza subiendo o bajando (Alt+U)', 'Chop: split the notes at a step, with velocity building up or falling (Alt+U)')}
+            >
               {tr('Trocear', 'Chop')}
             </button>
-            <button className="tbtn" onClick={doStrum} title={tr('Strum: abanicar los inicios del acorde (Alt+S)', 'Strum: fan out the chord’s note starts (Alt+S)')}>
+            <button
+              className={`tbtn${panel === 'strum' ? ' active' : ''}`}
+              onClick={() => (panel === 'strum' ? closePanel(false) : openPanel('strum'))}
+              title={tr('Strum: abrir los acordes como la mano sobre las cuerdas (Alt+S)', 'Strum: open the chords like a hand across the strings (Alt+S)')}
+            >
               Strum
             </button>
             <button className="tbtn" onClick={doHumanize} title={tr('Humanizar: mover un pelo el timing y la velocity (Alt+R)', 'Humanize: nudge timing and velocity a hair (Alt+R)')}
@@ -2267,8 +2263,8 @@ export function PianoRoll() {
           <span className="pr-group-label">{tr('Generar', 'Generate')}</span>
           <div className="pr-group-row">
             <button
-              className={`tbtn${arpOpen ? ' active' : ''}`}
-              onClick={() => (arpOpen ? cancelArp() : openArp())}
+              className={`tbtn${panel === 'arp' ? ' active' : ''}`}
+              onClick={() => (panel === 'arp' ? closePanel(false) : openPanel('arp'))}
               title={tr(
                 'Arpegiador: separa las notas del acorde con recorrido, paso, gate y rampas (Alt+A)',
                 'Arpeggiator: splits the chord notes with pattern, step, gate and ramps (Alt+A)',
@@ -2277,11 +2273,8 @@ export function PianoRoll() {
               {tr('Arpegiar', 'Arpeggiate')}
             </button>
             <button
-              className={`tbtn${riffOpen ? ' active' : ''}`}
-              onClick={() => {
-                if (arpOpen) cancelArp();
-                setRiffOpen(!riffOpen);
-              }}
+              className={`tbtn${panel === 'riff' ? ' active' : ''}`}
+              onClick={openRiff}
               title={tr('Máquina de riffs: generar un motivo sobre la escala activa (Alt+G)', 'Riff machine: generate a motif on the active scale (Alt+G)')}
             >
               Riff
@@ -2315,8 +2308,8 @@ export function PianoRoll() {
               className={`tbtn${showGhosts ? ' active' : ''}`}
               onClick={() => setShowGhosts(!showGhosts)}
               title={tr(
-                'Notas fantasma: notas tenues de los OTROS canales de este patrón (no son del patrón anterior; apágalas si molestan)',
-                'Ghost notes: faint notes from the OTHER channels in this pattern (not the previous pattern; turn them off if they get in the way)',
+                'Notas fantasma: notas tenues de los OTROS canales de este patrón (no son del patrón anterior; apágalas si molestan) · Alt+V',
+                'Ghost notes: faint notes from the OTHER channels in this pattern (not the previous pattern; turn them off if they get in the way) · Alt+V',
               )}
             >
               {tr('Fantasma', 'Ghost')}
@@ -2362,23 +2355,43 @@ export function PianoRoll() {
               `editors/canvas/playhead-layer.ts`. */}
           <canvas ref={overlayRef} className="pr-canvas-overlay" aria-hidden="true" />
         </div>
-        {arpOpen && (
+        {panel === 'arp' && (
           <ArpDialog
             gridStep={snapStep ?? 0.25}
-            targetCount={arpSession.current?.base.length ?? 0}
-            onPreview={previewArp}
-            onAccept={acceptArp}
-            onCancel={cancelArp}
+            targetCount={toolNotes.length}
+            onPreview={(opts) => previewTool(tr('Arpegiar', 'Arpeggiate'), (base) => arpeggiate(base, opts))}
+            onAccept={() => closePanel(true)}
+            onCancel={() => closePanel(false)}
           />
         )}
-        {riffOpen && (
+        {panel === 'strum' && (
+          <StrumDialog
+            tempo={project.tempo}
+            count={toolNotes.length}
+            hasChords={new Set(toolNotes.map((n) => n.start.toFixed(6))).size < toolNotes.length}
+            onPreview={(opts) => previewTool('Strum', (base) => strum(base, opts))}
+            onAccept={() => closePanel(true)}
+            onCancel={() => closePanel(false)}
+          />
+        )}
+        {panel === 'chop' && (
+          <ChopDialog
+            gridStep={snapStep ?? 0.25}
+            count={toolNotes.length}
+            longest={Math.max(0, ...toolNotes.map((n) => n.duration))}
+            onPreview={(opts) => previewTool(tr('Trocear', 'Chop'), (base) => chop(base, opts))}
+            onAccept={() => closePanel(true)}
+            onCancel={() => closePanel(false)}
+          />
+        )}
+        {panel === 'riff' && (
           <RiffDialog
             root={scaleRoot}
             scaleName={scaleName}
             beatsPerBar={beatsInBar(project.timeSig)}
             patternBars={Math.max(1, Math.round(pattern.length / beatsInBar(project.timeSig)))}
             onGenerate={applyRiff}
-            onClose={() => setRiffOpen(false)}
+            onClose={() => closePanel(false)}
           />
         )}
       </div>

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { ROLL_KEYS } from '../src/editors/pianoroll/roll-keys';
 import { isModalOpen, shouldForwardDetachedKey, trackAltClick } from '../src/hooks/shortcut-space';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -113,7 +114,8 @@ describe('H11: modificadores exactos y catálogo', () => {
     const catalog = src('shell/shortcuts-catalog.ts');
     expect(catalog).toContain("keys: 'Ctrl+Q'");
     expect(catalog).not.toContain("keys: 'Q'");
-    expect(src('editors/pianoroll/PianoRoll.tsx')).toMatch(/e\.ctrlKey[^\n]*e\.code === 'KeyQ'/);
+    expect(ROLL_KEYS['ctrl+KeyQ']).toBe('quantize');
+    expect(ROLL_KEYS['KeyQ']).toBeUndefined();
   });
 
   it('el catálogo enseña las flechas del Piano Roll tal como las implementa el editor', () => {

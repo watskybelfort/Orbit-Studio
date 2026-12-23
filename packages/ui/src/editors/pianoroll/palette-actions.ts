@@ -29,6 +29,10 @@ export interface PianoRollPaletteActions {
   riff(): void;
   duplicate(): void;
   selectAll(): void;
+  legato(): void;
+  glue(): void;
+  flam(): void;
+  rotate(dir: -1 | 1): void;
 }
 
 /**
@@ -99,7 +103,12 @@ export function pianoRollPaletteCommands(
       keywords: tr('transponer 8va', 'transpose 8va'),
       run: () => act.transpose(-12),
     },
-    { id: 'pianoroll.chop', title: tr('Trocear a la rejilla', 'Chop to the grid'), group, shortcut: 'Alt+U', run: act.chop },
+    { id: 'pianoroll.legato', title: tr('Legato: cada nota hasta la siguiente', 'Legato: each note up to the next one'), group, shortcut: 'Ctrl+L', keywords: tr('808 alargar ligar', '808 extend'), run: act.legato },
+    { id: 'pianoroll.glue', title: tr('Pegar notas seguidas de la misma tecla', 'Glue adjacent notes on the same key'), group, shortcut: 'Ctrl+G', keywords: tr('unir juntar', 'join merge'), run: act.glue },
+    { id: 'pianoroll.flam', title: tr('Flam: un golpe suave antes de cada nota', 'Flam: a soft hit before each note'), group, shortcut: 'Alt+F', keywords: tr('caja adorno', 'snare grace note'), run: act.flam },
+    { id: 'pianoroll.rotate-left', title: tr('Girar las notas un paso a la izquierda', 'Rotate the notes one step left'), group, shortcut: 'Ctrl+Shift+←', keywords: tr('rotar ritmo', 'rhythm shift'), run: () => act.rotate(-1) },
+    { id: 'pianoroll.rotate-right', title: tr('Girar las notas un paso a la derecha', 'Rotate the notes one step right'), group, shortcut: 'Ctrl+Shift+→', keywords: tr('rotar ritmo', 'rhythm shift'), run: () => act.rotate(1) },
+    { id: 'pianoroll.chop', title: tr('Trocear las notas', 'Chop the notes'), group, shortcut: 'Alt+U', keywords: tr('partir rejilla', 'split grid'), run: act.chop },
     { id: 'pianoroll.strum', title: 'Strum', group, shortcut: 'Alt+S', keywords: tr('rasgueo acorde', 'chord'), run: act.strum },
     { id: 'pianoroll.humanize', title: tr('Humanizar', 'Humanize'), group, shortcut: 'Alt+R', run: act.humanize },
     { id: 'pianoroll.arp', title: tr('Arpegiar', 'Arpeggiate'), group, shortcut: 'Alt+A', keywords: 'arp', run: act.arpeggiate },

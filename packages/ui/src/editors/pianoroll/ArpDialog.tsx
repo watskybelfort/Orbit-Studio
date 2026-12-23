@@ -10,11 +10,10 @@
  * El motor es `arpeggiate` (core, puro); aquí solo viven los controles.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatPan, formatPercent, formatTimes, formatUnit, tr } from '@orbit/core';
 import type { ArpLevels, ArpMode, ArpeggiateOptions } from '@orbit/core';
-import { useLayer } from '../../kit/overlay/useLayer';
 import { Knob } from '../../widgets/Knob';
+import { stepBeats, StepField, ToolPanel, useLiveSettings } from './ToolPanel';
 
 const MODES: { id: ArpMode; label: string; hint: string }[] = [
   { id: 'up', label: tr('Arriba', 'Up'), hint: tr('De la nota grave a la aguda', 'From the lowest note to the highest') },
@@ -49,18 +48,6 @@ const MODES: { id: ArpMode; label: string; hint: string }[] = [
   },
 ];
 
-/** Paso base. `null` = el que marque el snap de la toolbar. */
-const STEPS: { label: string; beats: number | null }[] = [
-  { label: tr('Rejilla', 'Grid'), beats: null },
-  { label: '1 beat', beats: 1 },
-  { label: '1/2', beats: 0.5 },
-  { label: '1/3', beats: 1 / 3 },
-  { label: '1/4', beats: 0.25 },
-  { label: '1/6', beats: 1 / 6 },
-  { label: '1/8', beats: 0.125 },
-  { label: '1/16', beats: 0.0625 },
-];
-
 export interface ArpSettings {
   mode: ArpMode;
   stepIdx: number;
@@ -88,7 +75,7 @@ export const ARP_DEFAULTS: ArpSettings = {
 /** Traduce los ajustes del panel a las opciones del motor. */
 export function arpOptionsOf(s: ArpSettings, gridStep: number): ArpeggiateOptions {
   return {
-    rate: STEPS[s.stepIdx]?.beats ?? gridStep,
+    rate: stepBeats(s.stepIdx, gridStep),
     mode: s.mode,
     octaves: s.octaves,
     octaveMode: s.octaveMode,
@@ -120,56 +107,20 @@ export function ArpDialog({
   onAccept,
   onCancel,
 }: ArpDialogProps) {
-  const [settings, setSettings] = useState<ArpSettings>(ARP_DEFAULTS);
-  /** El primer render ya previsualiza: el panel nunca se ve "sin efecto". */
-  const first = useRef(true);
-  const box = useRef<HTMLDivElement>(null);
-  useLayer(box, 'panel', onCancel);
-
-  const preview = useCallback(
-    (next: ArpSettings) => {
-      setSettings(next);
-      onPreview(arpOptionsOf(next, gridStep));
-    },
-    [onPreview, gridStep],
-  );
-
-  useEffect(() => {
-    if (!first.current) return;
-    first.current = false;
-    onPreview(arpOptionsOf(ARP_DEFAULTS, gridStep));
-    // Solo al montar: las previsualizaciones siguientes las dispara el usuario.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const patch = (part: Partial<ArpSettings>) => preview({ ...settings, ...part });
-  const level = (part: Partial<Required<ArpLevels>>) =>
-    preview({ ...settings, levels: { ...settings.levels, ...part } });
+  const [settings, set] = useLiveSettings(ARP_DEFAULTS, (s: ArpSettings) => onPreview(arpOptionsOf(s, gridStep)));
+  const patch = (part: Partial<ArpSettings>) => set({ ...settings, ...part });
+  const level = (part: Partial<Required<ArpLevels>>) => patch({ levels: { ...settings.levels, ...part } });
 
   const modeHint = MODES.find((m) => m.id === settings.mode)?.hint;
 
   return (
-    <div ref={box} className="pr-arp" onPointerDown={(e) => e.stopPropagation()}>
-      <div className="pr-riff-head">
-        <span className="pr-riff-title">{tr('Arpegiador', 'Arpeggiator')}</span>
-        <button
-          className="tbtn"
-          onClick={onCancel}
-          title={tr('Cancelar y dejarlo como estaba (Esc)', 'Cancel and leave it as it was (Esc)')}
-        >
-          ✕
-        </button>
-      </div>
-
-      <p className="pr-riff-scale">
-        {targetCount === 0
-          ? tr('No hay notas que arpegiar.', 'No notes to arpeggiate.')
-          : tr(
-              `Sobre ${targetCount} nota(s) · se oye al momento, sin aceptar`,
-              `On ${targetCount} note(s) · you hear it right away, before accepting`,
-            )}
-      </p>
-
+    <ToolPanel
+      title={tr('Arpegiador', 'Arpeggiator')}
+      count={targetCount}
+      onReset={() => set(ARP_DEFAULTS)}
+      onAccept={onAccept}
+      onCancel={onCancel}
+    >
       <div className="pr-arp-rows">
         <label className="pr-field pr-arp-wide" title={modeHint}>
           {tr('Patrón', 'Pattern')}
@@ -185,16 +136,7 @@ export function ArpDialog({
           </select>
         </label>
 
-        <label className="pr-field" title={tr('Cada cuánto cae una nota del arpegio', 'How often an arpeggio note lands')}>
-          {tr('Paso', 'Step')}
-          <select value={settings.stepIdx} onChange={(e) => patch({ stepIdx: Number(e.target.value) })}>
-            {STEPS.map((s, i) => (
-              <option key={s.label} value={i}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <StepField value={settings.stepIdx} title={tr('Cada cuánto cae una nota del arpegio', 'How often an arpeggio note lands')} onChange={(stepIdx) => patch({ stepIdx })} />
 
         <label
           className="pr-field"
@@ -313,22 +255,6 @@ export function ArpDialog({
           {tr('Otra tirada', 'Reroll')}
         </button>
       )}
-
-      <div className="pr-riff-actions">
-        <button
-          className="tbtn"
-          onClick={() => preview(ARP_DEFAULTS)}
-          title={tr('Volver a los valores de fábrica', 'Back to factory defaults')}
-        >
-          {tr('Restablecer', 'Reset')}
-        </button>
-        <button className="tbtn" onClick={onCancel} title={tr('Dejar las notas como estaban', 'Leave the notes as they were')}>
-          {tr('Cancelar', 'Cancel')}
-        </button>
-        <button className="tbtn active" onClick={onAccept} title={tr('Quedarse con el arpegio', 'Keep the arpeggio')}>
-          {tr('Aceptar', 'Accept')}
-        </button>
-      </div>
-    </div>
+    </ToolPanel>
   );
 }

@@ -53,7 +53,7 @@ describe('Esc lo reparte la pila, no cada cuadro', () => {
   // Lo que flota sin pasar por `Overlay`: si uno se pone su propia escucha en la
   // ventana, vuelve a cerrar a la vez que lo de encima.
   it.each([
-    'editors/pianoroll/ArpDialog.tsx',
+    'editors/pianoroll/ToolPanel.tsx',
     'editors/pianoroll/RiffDialog.tsx',
     'editors/automation/ShapeDialog.tsx',
     'palette/CommandPalette.tsx',
