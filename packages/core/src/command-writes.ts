@@ -8,14 +8,14 @@
  * cruzado. Pero dos perillas DISTINTAS dan lo mismo en los dos órdenes, y de la
  * misma gana la última del log.
  *
- * **Dar de alta un comando nuevo.** Si solo pone valores en campos que ya
- * existen, una línea en `collect` y ya conmuta y se agrupa. Si crea, borra o
- * reordena, no va aquí: su sitio en el orden importa.
+ * **Dar de alta un comando nuevo.** El compilador pide su fila en `FIELDS`. Si
+ * solo pone valores en campos que ya existen, dila y ya conmuta y se agrupa. Si
+ * crea, borra o reordena, `null`: su sitio en el orden importa.
  */
 
 import type { Command } from './commands';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
-import type { Project } from './model/types';
+import type { EffectSlot, Project } from './model/types';
 import { esUnset } from './model/unset';
 
 /** Un campo del proyecto que un comando escribe. */
@@ -34,7 +34,11 @@ export interface FieldWrite {
    * clientes— ni si puede fallar según lo que haya en el proyecto.
    */
   movable: boolean;
+  /** Un trozo del proyecto del que depende que valga: si otro lo toca, el orden importa. */
+  needs?: string;
 }
+
+type Owner = object | null | undefined;
 
 /** Entre los tramos de un camino. Un id que lo lleve dentro se escapa: no puede hacerse pasar por otro. */
 const SEP = '\u0000';
@@ -43,89 +47,199 @@ function at(...keys: (string | number)[]): string {
   return keys.map((key) => (String(key).includes(SEP) ? JSON.stringify(key) : String(key))).join(SEP);
 }
 
-/** Anota en `out` lo que escribe `cmd`. Devuelve false si no es un comando de poner valores. */
-function collect(project: Project, cmd: Command, out: FieldWrite[]): boolean {
-  const field = (path: string, owner: object | null | undefined, key: string, value: unknown, fixed = false): true => {
-    out.push({
+/** Los cables de la mesa, todos juntos: uno vale o no según los demás, porque no puede cerrar un bucle. */
+const CABLES = at('mixer', 'cables');
+
+/** Lo que apunta una fila de la tabla. */
+class Writes {
+  readonly out: FieldWrite[] = [];
+
+  constructor(readonly project: Project) {}
+
+  field(path: string, owner: Owner, key: string, value: unknown, how: { fails?: boolean; needs?: string } = {}): void {
+    this.out.push({
       path: `${path}${SEP}${at(key)}`,
       kind: value === undefined || esUnset(value) ? 'drop' : 'set',
-      movable: !fixed && owner != null && Object.hasOwn(owner, key),
+      movable: !how.fails && owner != null && Object.hasOwn(owner, key),
+      ...(how.needs === undefined ? null : { needs: how.needs }),
     });
-    return true;
-  };
-  /** Un parche: cada clave es un campo. `fixed`, las que pueden fallar según el proyecto. */
-  const patch = (path: string, owner: object | null | undefined, values: object, fixed: readonly string[] = []): true => {
-    for (const [key, value] of Object.entries(values)) field(path, owner, key, value, fixed.includes(key));
-    return true;
-  };
-  const param = (path: string, params: object | undefined, c: { key: string; value: number; dropKey?: boolean }): true =>
-    field(`${path}${SEP}params`, params, c.key, c.dropKey ? undefined : c.value);
+  }
 
-  switch (cmd.type) {
-    case 'setTempo':
-      return field('', project, 'tempo', cmd.tempo, !(cmd.tempo >= TEMPO_MIN && cmd.tempo <= TEMPO_MAX));
-    case 'setSwing':
-      return field('', project, 'swing', cmd.swing, !(cmd.swing >= 0 && cmd.swing <= 1));
+  /** Un parche: cada clave es un campo. */
+  patch(path: string, owner: Owner, values: object, needs?: string): void {
+    for (const [key, value] of Object.entries(values)) this.field(path, owner, key, value, { needs });
+  }
 
-    case 'patchChannel':
-      return patch(at('channels', cmd.channelId), project.channels[cmd.channelId], cmd.patch, ['fx']);
-    case 'setChannelParam':
-      return param(at('channels', cmd.channelId), project.channels[cmd.channelId]?.params, cmd);
-    case 'patchChannelEffect':
-      return patch(at('channels', cmd.channelId, 'fx', cmd.slotIndex), project.channels[cmd.channelId]?.fx?.[cmd.slotIndex], cmd.patch);
-    case 'setChannelEffectParam':
-      return param(at('channels', cmd.channelId, 'fx', cmd.slotIndex), project.channels[cmd.channelId]?.fx?.[cmd.slotIndex]?.params, cmd);
+  /** Un parche por entidad, cada uno con su `id`. */
+  patches(path: string, patches: readonly { id: string }[], find: (id: string) => Owner): void {
+    for (const { id, ...values } of patches) this.patch(`${path}${SEP}${at(id)}`, find(id), values);
+  }
 
-    case 'addNotes':
-    case 'removeNotes':
-    case 'patchNotes': {
-      const notes = project.patterns[cmd.patternId]?.notes;
-      out.push({
-        path: at('patterns', cmd.patternId, 'notes', cmd.channelId),
-        kind: 'edit',
-        movable: notes !== undefined && Object.hasOwn(notes, cmd.channelId),
-      });
-      return true;
-    }
-    case 'patchClips':
-      for (const { id, ...values } of cmd.patches) patch(at('clips', id), project.clips[id], values);
-      return true;
+  param(path: string, slot: { params: object } | null | undefined, c: { key: string; value: number; dropKey?: boolean }): void {
+    this.field(`${path}${SEP}params`, slot?.params, c.key, c.dropKey ? undefined : c.value);
+  }
 
-    case 'patchMixerTrack':
-      return patch(at('mixer', cmd.trackIndex), project.mixer[cmd.trackIndex], cmd.patch, ['routeTo']);
-    case 'patchEffect':
-      return patch(at('mixer', cmd.trackIndex, 'slots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.slots[cmd.slotIndex], cmd.patch);
-    case 'setEffectParam':
-      return param(at('mixer', cmd.trackIndex, 'slots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.slots[cmd.slotIndex]?.params, cmd);
-    case 'patchInputEffect':
-      return patch(at('mixer', cmd.trackIndex, 'inputSlots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.inputSlots?.[cmd.slotIndex], cmd.patch);
-    case 'setInputEffectParam':
-      return param(at('mixer', cmd.trackIndex, 'inputSlots', cmd.slotIndex), project.mixer[cmd.trackIndex]?.inputSlots?.[cmd.slotIndex]?.params, cmd);
+  /** La lista de notas de un canal: quién va delante de quién también cuenta. */
+  notes(c: { patternId: string; channelId: string }): void {
+    const notes = this.project.patterns[c.patternId]?.notes;
+    this.out.push({
+      path: at('patterns', c.patternId, 'notes', c.channelId),
+      kind: 'edit',
+      movable: notes !== undefined && Object.hasOwn(notes, c.channelId),
+    });
+  }
 
-    case 'patchSend':
-    case 'setSend': {
-      const path = at('mixer', cmd.trackIndex, 'sends', cmd.target);
-      const send = project.mixer[cmd.trackIndex]?.sends.find((s) => s.target === cmd.target);
-      if (cmd.type === 'patchSend') return patch(path, send, cmd.patch);
-      if (cmd.level !== null && !cmd.send) return field(path, send, 'level', cmd.level);
-      // Quitarlo o reponerlo entero cambia por dónde va la señal: decide qué rutas valen después.
-      out.push({ path, kind: cmd.send ? 'set' : 'drop', movable: false });
-      return true;
-    }
+  cables(): void {
+    this.out.push({ path: CABLES, kind: 'edit', movable: false });
+  }
 
+  insert(c: { trackIndex: number; slotIndex: number }): [string, EffectSlot | null | undefined] {
+    return [at('mixer', c.trackIndex, 'slots', c.slotIndex), this.project.mixer[c.trackIndex]?.slots[c.slotIndex]];
+  }
+
+  input(c: { trackIndex: number; slotIndex: number }): [string, EffectSlot | null | undefined] {
+    return [at('mixer', c.trackIndex, 'inputSlots', c.slotIndex), this.project.mixer[c.trackIndex]?.inputSlots?.[c.slotIndex]];
+  }
+
+  channelFx(c: { channelId: string; slotIndex: number }): [string, EffectSlot | null | undefined] {
+    return [at('channels', c.channelId, 'fx', c.slotIndex), this.project.channels[c.channelId]?.fx?.[c.slotIndex]];
+  }
+
+  /** Anota `cmd`. false = no es un comando de poner valores. */
+  run(cmd: Command): boolean {
     // Un lote escribe lo que escriban todos sus hijos… si se sabe de todos.
-    case 'batch':
-      return cmd.commands.every((sub) => collect(project, sub, out));
-
-    default:
-      return false;
+    if (cmd.type === 'batch') return cmd.commands.every((sub) => this.run(sub));
+    if (!setsValues(cmd.type)) return false;
+    (FIELDS[cmd.type] as (w: Writes, cmd: Command) => void)(this, cmd);
+    return true;
   }
 }
 
+/** Los rangos que mira el bus al aplicar: fuera de ellos el comando no entra. */
+const timeSigFails = (...parts: number[]): boolean => !parts.every((n) => Number.isInteger(n) && n >= 1 && n <= 32);
+
+const FIELDS: {
+  [T in Exclude<Command['type'], 'batch'>]: ((w: Writes, c: Extract<Command, { type: T }>) => void) | null;
+} = {
+  setTempo: (w, c) => w.field('', w.project, 'tempo', c.tempo, { fails: !(c.tempo >= TEMPO_MIN && c.tempo <= TEMPO_MAX) }),
+  setSwing: (w, c) => w.field('', w.project, 'swing', c.swing, { fails: !(c.swing >= 0 && c.swing <= 1) }),
+  setTimeSig: (w, c) => w.field('', w.project, 'timeSig', c.timeSig, { fails: timeSigFails(c.timeSig.num, c.timeSig.den) }),
+  setMeta: (w, c) => w.patch(at('meta'), w.project.meta, c.patch),
+
+  addChannel: null,
+  removeChannel: null,
+  restoreChannel: null,
+  moveChannel: null,
+  patchChannel: (w, c) => {
+    for (const [key, value] of Object.entries(c.patch)) {
+      w.field(at('channels', c.channelId), w.project.channels[c.channelId], key, value, { fails: key === 'fx' });
+    }
+  },
+  setChannelParam: (w, c) => w.param(at('channels', c.channelId), w.project.channels[c.channelId], c),
+  addChannelGroup: null,
+  removeChannelGroup: null,
+  patchChannelGroup: (w, c) => w.patch(at('channelGroups', c.groupId), w.project.channelGroups[c.groupId], c.patch),
+  setChannelEffect: null,
+  patchChannelEffect: (w, c) => w.patch(...w.channelFx(c), c.patch),
+  setChannelEffectParam: (w, c) => w.param(...w.channelFx(c), c),
+
+  addPattern: null,
+  removePattern: null,
+  restorePattern: null,
+  patchPattern: (w, c) => w.patch(at('patterns', c.patternId), w.project.patterns[c.patternId], c.patch),
+  addNotes: (w, c) => w.notes(c),
+  removeNotes: (w, c) => w.notes(c),
+  restoreNotes: (w, c) => w.notes(c),
+  patchNotes: (w, c) => {
+    const notes = new Map(w.project.patterns[c.patternId]?.notes[c.channelId]?.map((n) => [n.id, n]));
+    w.patches(at('patterns', c.patternId, 'notes', c.channelId), c.patches, (id) => notes.get(id));
+  },
+
+  addPlaylistTrack: null,
+  removePlaylistTrack: null,
+  restorePlaylistTrack: null,
+  patchPlaylistTrack: (w, c) => w.patch(at('playlistTracks', c.trackId), w.project.playlistTracks[c.trackId], c.patch),
+  addClips: null,
+  removeClips: null,
+  restoreClips: null,
+  patchClips: (w, c) => w.patches(at('clips'), c.patches, (id) => w.project.clips[id]),
+  addArrangement: null,
+  removeArrangement: null,
+  restoreArrangement: null,
+  patchArrangement: (w, c) => w.patch(at('arrangements', c.arrangementId), w.project.arrangements[c.arrangementId], c.patch),
+  setActiveArrangement: (w, c) => w.field('', w.project, 'activeArrangementId', c.arrangementId),
+  setLayout: null,
+  addLfos: null,
+  removeLfos: null,
+  restoreLfos: null,
+  patchLfo: (w, c) => w.patch(at('lfos', c.lfoId), w.project.lfos[c.lfoId], c.patch),
+  addSections: null,
+  removeSections: null,
+  restoreSections: null,
+  patchSections: (w, c) => w.patches(at('sections'), c.patches, (id) => w.project.sections[id]),
+  addMarker: null,
+  removeMarker: null,
+  patchMarker: (w, c) => w.patch(at('markers', c.markerId), w.project.markers[c.markerId], c.patch),
+
+  patchMixerTrack: (w, c) => {
+    if (Object.hasOwn(c.patch, 'routeTo')) w.cables();
+    w.patch(at('mixer', c.trackIndex), w.project.mixer[c.trackIndex], c.patch);
+  },
+  setRoute: null,
+  setSend: (w, c) => {
+    const path = at('mixer', c.trackIndex, 'sends', c.target);
+    const send = w.project.mixer[c.trackIndex]?.sends.find((s) => s.target === c.target);
+    if (c.level !== null && !c.send) return w.field(path, send, 'level', c.level, { needs: CABLES });
+    // Quitarlo o reponerlo entero.
+    w.out.push({ path, kind: c.send ? 'set' : 'drop', movable: false });
+    w.cables();
+  },
+  patchSend: (w, c) => {
+    const send = w.project.mixer[c.trackIndex]?.sends.find((s) => s.target === c.target);
+    w.patch(at('mixer', c.trackIndex, 'sends', c.target), send, c.patch);
+  },
+  setEffect: null,
+  patchEffect: (w, c) => w.patch(...w.insert(c), c.patch),
+  setEffectParam: (w, c) => w.param(...w.insert(c), c),
+  setInputEffect: null,
+  patchInputEffect: (w, c) => w.patch(...w.input(c), c.patch),
+  setInputEffectParam: (w, c) => w.param(...w.input(c), c),
+  moveEffectToInput: null,
+  moveInputToEffect: null,
+
+  addInputRoute: null,
+  removeInputRoute: null,
+  patchInputRoute: (w, c) => w.patch(at('inputRoutes', c.routeId), w.project.inputRoutes[c.routeId], c.patch),
+  registerSample: null,
+  unregisterSample: null,
+  patchSample: (w, c) => w.patch(at('samples', c.sampleId), w.project.samples[c.sampleId], c.patch),
+  setTranscript: (w, { sampleId, transcript }) =>
+    w.field(at('transcripts'), w.project.transcripts, sampleId, transcript ?? undefined, {
+      fails: transcript !== null && transcript.sampleId !== sampleId,
+    }),
+  setPrompterTrack: null,
+
+  // Cambia también los Autotune que siguen la tonalidad.
+  setProjectKey: null,
+  setVocalTune: null,
+  patchTunedNote: (w, c) => {
+    // Lo que tiene que valer es la nota RESULTANTE: no puede acabar antes de empezar.
+    const path = at('vocalTunes', c.clipId, 'notes', c.noteId);
+    w.patch(path, w.project.vocalTunes?.[c.clipId]?.notes.find((n) => n.id === c.noteId), c.patch, path);
+  },
+  setPrintedTake: null,
+  usePrintedTake: null,
+};
+
 /** Lo que escribe `cmd`, o null si no se sabe (y entonces no conmuta con nada). */
 export function commandWrites(project: Project, cmd: Command): FieldWrite[] | null {
-  const out: FieldWrite[] = [];
-  return collect(project, cmd, out) ? out : null;
+  const writes = new Writes(project);
+  return writes.run(cmd) ? writes.out : null;
+}
+
+/** ¿Está en la tabla? De un lote no se sabe sin mirar sus hijos. Un tipo desconocido, no. */
+export function setsValues(type: string): boolean {
+  return Object.hasOwn(FIELDS, type) && FIELDS[type as keyof typeof FIELDS] !== null;
 }
 
 /** ¿`b` pone exactamente los mismos campos que `a`, y por tanto lo tapa entero? */

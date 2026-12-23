@@ -35,15 +35,18 @@ export class LateCommands {
     const writes = commandWrites(this.project, cmd);
     if (writes === null) return null;
     const covered = new Set<string>();
-    for (const { path, kind, movable } of writes) {
+    let orderMatters = false;
+    for (const { path, kind, movable, needs } of writes) {
       if (!movable || this.dropped.look(path) !== null) return null;
+      if (needs !== undefined && this.later.look(needs) !== null) orderMatters = true;
       const after = this.later.look(path);
       if (after === null) continue;
       if (after !== 'set' || kind !== 'set') return null;
       covered.add(path);
     }
     this.dropped.add(writes.filter((w) => w.kind === 'drop'));
-    if (covered.size === 0) return cmd;
-    return withoutWrites(this.project, cmd, covered) ?? 'covered';
+    if (writes.length > 0 && writes.every((w) => covered.has(w.path))) return 'covered';
+    if (orderMatters) return null;
+    return covered.size === 0 ? cmd : withoutWrites(this.project, cmd, covered);
   }
 }

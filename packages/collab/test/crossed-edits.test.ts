@@ -37,6 +37,23 @@ function base(): string {
   store.dispatch({ type: 'setInputEffect', trackIndex: 3, slotIndex: 0, slot: efecto('voz', 'autotune') });
   for (const target of [4, 5]) store.dispatch({ type: 'setSend', trackIndex: 2, target, level: 0.5 });
   store.dispatch({ type: 'patchSend', trackIndex: 2, target: 4, patch: { pan: 0 } });
+  const arrangementId = store.project.activeArrangementId;
+  const nota = (id: string) => ({ id, start: 0, duration: 1, key: 60, velocity: 0.8, pan: 0, slide: false });
+  for (const command of [
+    { type: 'addPattern', pattern: { id: 'patron', name: 'Voz', color: 'red', length: 4, notes: { c1: [nota('c1n'), nota('c1m')] } } },
+    { type: 'addLfos', lfos: [{ id: 'lfo', target: { kind: 'mixer', trackIndex: 1, param: 'volume' }, shape: 'sine', rateBeats: 4, amount: 0.5, phase: 0, enabled: true }] },
+    { type: 'addInputRoute', route: { id: 'micro', name: 'Micro', channel: 0, mixerTrack: 3, armed: true, monitor: false, gain: 1 } },
+    { type: 'addChannelGroup', group: { id: 'carpeta', name: 'Batería', color: 'red', collapsed: false }, members: ['c1'] },
+    { type: 'addMarker', marker: { id: 'marca', time: 4, name: 'Drop', color: 'red' } },
+    { type: 'addSections', sections: [{ id: 'seccion', arrangementId, name: 'Coro', start: 0, length: 8, color: 'red' }] },
+    { type: 'addPlaylistTrack', track: { id: 'pista', arrangementId, name: 'Voz', color: 'red', height: 1, muted: false, order: 90 } },
+    { type: 'registerSample', sample: { id: 'toma', name: 'Toma', path: 'toma.wav', hash: 'h', duration: 4 }, transcript: { sampleId: 'toma', words: [{ text: 'hola', start: 0, end: 1 }] } },
+    { type: 'addClips', clips: [{ id: 'clip', kind: 'audio', playlistTrackId: 'pista', start: 0, length: 8, muted: false, sampleId: 'toma' }] },
+    { type: 'setVocalTune', clipId: 'clip', tune: {
+      clipId: 'clip', sourceSampleId: 'toma', style: 'natural', retuneMs: 50, humanize: 0.3, keepVariation: 0.5, strength: 1,
+      notes: [{ id: 'nota', start: 0, end: 1, detectedCents: 6010, targetKey: 60 }, { id: 'otra', start: 1, end: 2, detectedCents: 6210, targetKey: 62 }],
+    } },
+  ] as Command[]) store.dispatch(command);
   return serializeProject(store.project);
 }
 
@@ -79,6 +96,44 @@ function room(clientA = 1, clientB = 2) {
 }
 
 const cutoff = (channelId: string, value: number): Command => ({ type: 'setChannelParam', channelId, key: 'cutoff', value });
+const eq = (key: string, value: number): Command => ({ type: 'setEffectParam', trackIndex: 2, slotIndex: 1, key, value });
+
+const voz = (key: string, value: number): Command => ({ type: 'setInputEffectParam', trackIndex: 3, slotIndex: 0, key, value });
+
+/** Lo que manda cada control mientras se arrastra; `v` va de 0 a 1. */
+const CONTROLES: Record<string, (v: number) => Command> = {
+  'un nodo del EQ: frecuencia y ganancia': (v) => ({
+    type: 'batch', commands: [eq('midFreq', 300 + v * 3000), eq('midGain', v * 12)],
+  }),
+  'un lote dentro de otro': (v) => ({
+    type: 'batch', commands: [{ type: 'batch', commands: [eq('midFreq', 300 + v * 3000)] }, eq('midGain', v * 12)],
+  }),
+  'la «Fuerza» del Autotune con el que se graba': (v) => ({
+    type: 'batch',
+    commands: [voz('speed', 200 - v * 200), voz('amount', v), voz('humanize', 1 - v), voz('flex', 1 - v), voz('vibrato', 1 - v)],
+  }),
+  'una perilla de un efecto de entrada': (v) => voz('speed', v * 200),
+  'la mezcla de un efecto de entrada': (v) => ({ type: 'patchInputEffect', trackIndex: 3, slotIndex: 0, patch: { mix: v } }),
+  'el nivel de un envío': (v) => ({ type: 'setSend', trackIndex: 2, target: 4, level: v }),
+  'el pan de un envío': (v) => ({ type: 'patchSend', trackIndex: 2, target: 4, patch: { pan: v - 0.5 } }),
+  'la velocidad de un LFO': (v) => ({ type: 'patchLfo', lfoId: 'lfo', patch: { rateBeats: 1 + v * 7 } }),
+  'la ganancia de una entrada': (v) => ({ type: 'patchInputRoute', routeId: 'micro', patch: { gain: v } }),
+  'el color de una carpeta': (v) => ({ type: 'patchChannelGroup', groupId: 'carpeta', patch: { color: `#${Math.round(v * 99)}` } }),
+  'un marcador': (v) => ({ type: 'patchMarker', markerId: 'marca', patch: { time: v * 32 } }),
+  'el borde de una sección': (v) => ({ type: 'patchSections', patches: [{ id: 'seccion', start: v * 4, length: 8 - v * 4 }] }),
+  'el nombre de una pista': (v) => ({ type: 'patchPlaylistTrack', trackId: 'pista', patch: { name: `Voz ${Math.round(v * 99)}` } }),
+  'el compás': (v) => ({ type: 'setTimeSig', timeSig: { num: 1 + Math.round(v * 30), den: 4 } }),
+  'el título': (v) => ({ type: 'setMeta', patch: { title: `Tema ${Math.round(v * 999)}` } }),
+  'el nombre de una muestra': (v) => ({ type: 'patchSample', sampleId: 'toma', patch: { name: `Toma ${Math.round(v * 99)}` } }),
+  'la letra de una toma': (v) => ({
+    type: 'setTranscript', sampleId: 'toma', transcript: { sampleId: 'toma', words: [{ text: `hola ${v}`, start: 0, end: 1 }] },
+  }),
+  'la velocidad de unas notas': (v) => ({
+    type: 'patchNotes', patternId: 'patron', channelId: 'c1', patches: ['c1n', 'c1m'].map((id) => ({ id, velocity: v })),
+  }),
+  'el color de un patrón': (v) => ({ type: 'patchPattern', patternId: 'patron', patch: { color: `#${Math.round(v * 99)}` } }),
+  'una nota de la voz': (v) => ({ type: 'patchTunedNote', clipId: 'clip', noteId: 'nota', patch: { targetKey: 48 + Math.round(v * 24) } }),
+};
 
 describe('ediciones cruzadas que conmutan', () => {
   // Quién queda delante en el log lo decide el clientID: se prueban los dos.
@@ -106,18 +161,27 @@ describe('ediciones cruzadas que conmutan', () => {
       r.equal();
     });
 
-    it(`notas en canales distintos conmutan; en el mismo, re-deriva (${ca}/${cb})`, () => {
+    it(`notas distintas conmutan, también en el mismo canal; añadir y mover en el mismo, re-deriva (${ca}/${cb})`, () => {
       const r = room(ca, cb);
-      const patch = (channelId: string, start: number): Command => ({
-        type: 'patchNotes', patternId: r.pattern, channelId, patches: [{ id: `${channelId}n`, start }],
+      const patch = (channelId: string, id: string, start: number): Command => ({
+        type: 'patchNotes', patternId: r.pattern, channelId, patches: [{ id, start }],
       });
-      r.a.store.dispatch(patch('c1', 1));
-      r.b.store.dispatch(patch('c2', 2));
+      const add = (channelId: string, id: string): Command => ({
+        type: 'addNotes', patternId: r.pattern, channelId,
+        notes: [{ id, start: 0, duration: 1, key: 60, velocity: 0.8, pan: 0, slide: false }],
+      });
+      r.a.store.dispatch(add('c1', 'c1m'));
+      r.settle();
+      r.a.store.dispatch(patch('c1', 'c1n', 1));
+      r.b.store.dispatch(patch('c2', 'c2n', 2));
+      r.a.store.dispatch(patch('c1', 'c1n', 3));
+      r.b.store.dispatch(patch('c1', 'c1m', 4));
       r.settle();
       expect(r.a.replaced + r.b.replaced).toBe(0);
       r.equal();
-      r.a.store.dispatch(patch('c1', 3));
-      r.b.store.dispatch(patch('c1', 4));
+      expect(r.a.store.project.patterns[r.pattern]!.notes['c1']!.map((n) => n.start)).toEqual([3, 4]);
+      r.a.store.dispatch(add('c1', 'c1o'));
+      r.b.store.dispatch(patch('c1', 'c1n', 5));
       r.settle();
       expect(r.a.replaced + r.b.replaced).toBe(1);
       r.equal();
@@ -154,9 +218,15 @@ describe('ediciones cruzadas que conmutan', () => {
           { type: 'setTempo', tempo: 90 + v * 50 },
           { type: 'batch', commands: [cutoff(ch, 200 + v * 900), { type: 'patchMixerTrack', trackIndex: 1, patch: { volume: v } }] },
           { type: 'batch', commands: [{ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: null }, cutoff(ch, 300)] },
+          { type: 'removeNotes', patternId: 'patron', channelId: 'c1', noteIds: ['c1n'] },
+          { type: 'setSend', trackIndex: 2, target: 4, level: rnd(2) === 0 ? null : v },
+          { type: 'patchMixerTrack', trackIndex: 4 + rnd(2), patch: { routeTo: rnd(2) * 2 } },
+          { type: 'patchTunedNote', clipId: 'clip', noteId: 'nota', patch: rnd(2) === 0 ? { start: v * 2 } : { end: v * 2 } },
+          ...Object.values(CONTROLES).map((mandar) => mandar(v)),
         ];
         const cmd = cmds[rnd(cmds.length)]!;
-        who.store.dispatch(cmd, rnd(2) === 0 ? { mergeKey: `${cmd.type}` } : {});
+        // Lo que ya no está (un efecto quitado) no se puede mover: su control tampoco está.
+        try { who.store.dispatch(cmd, rnd(2) === 0 ? { mergeKey: `${cmd.type}` } : {}); } catch { continue; }
         if (rnd(12) === 0) who.store.undo('local');
         if (rnd(4) === 0) vi.advanceTimersByTime(rnd(80));
         if (rnd(3) === 0) r.deliver();
@@ -223,28 +293,6 @@ describe('01-H3(1): un arrastre no es una entrada por fotograma', () => {
 });
 
 describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () => {
-  const eq = (key: string, value: number): Command => ({ type: 'setEffectParam', trackIndex: 2, slotIndex: 1, key, value });
-
-  const voz = (key: string, value: number): Command => ({ type: 'setInputEffectParam', trackIndex: 3, slotIndex: 0, key, value });
-
-  /** Lo que manda cada control mientras se arrastra; `v` va de 0 a 1. */
-  const CONTROLES: Record<string, (v: number) => Command> = {
-    'un nodo del EQ: frecuencia y ganancia': (v) => ({
-      type: 'batch', commands: [eq('midFreq', 300 + v * 3000), eq('midGain', v * 12)],
-    }),
-    'un lote dentro de otro': (v) => ({
-      type: 'batch', commands: [{ type: 'batch', commands: [eq('midFreq', 300 + v * 3000)] }, eq('midGain', v * 12)],
-    }),
-    'la «Fuerza» del Autotune con el que se graba': (v) => ({
-      type: 'batch',
-      commands: [voz('speed', 200 - v * 200), voz('amount', v), voz('humanize', 1 - v), voz('flex', 1 - v), voz('vibrato', 1 - v)],
-    }),
-    'una perilla de un efecto de entrada': (v) => voz('speed', v * 200),
-    'la mezcla de un efecto de entrada': (v) => ({ type: 'patchInputEffect', trackIndex: 3, slotIndex: 0, patch: { mix: v } }),
-    'el nivel de un envío': (v) => ({ type: 'setSend', trackIndex: 2, target: 4, level: v }),
-    'el pan de un envío': (v) => ({ type: 'patchSend', trackIndex: 2, target: 4, patch: { pan: v - 0.5 } }),
-  };
-
   for (const [control, mandar] of Object.entries(CONTROLES)) {
     for (const [ca, cb] of [[1, 2], [2, 1]] as const) {
       it(`${control}: el Deshacer de los dos queda entero (${ca}/${cb})`, () => {
