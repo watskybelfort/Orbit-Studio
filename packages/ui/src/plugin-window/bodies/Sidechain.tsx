@@ -35,6 +35,7 @@ export function Sidechain({ at, source }: { at: SlotAddress; source: number | un
       <span className="fxw-option-name">Sidechain</span>
       <PopupButton
         label="Sidechain"
+        search={tr('Buscar pista', 'Search tracks')}
         title={tr('Qué pista manda: cuando suena, este efecto actúa', 'Which track drives it: when it plays, this effect acts')}
         value={source ?? NONE}
         options={[{ value: NONE, label: tr('Ninguno', 'None') }, ...options]}

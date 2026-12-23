@@ -10,6 +10,7 @@ import {
   type SendPart,
   type SendTap,
 } from '@orbit/core';
+import { PopupButton, Segmented } from '../../kit';
 import { store } from '../../state/app';
 import { MenuPortal } from '../../widgets/MenuPortal';
 
@@ -55,7 +56,7 @@ export function SendMenu({
   if (!send) return null;
   const r = resolveSend(send);
   /**
-   * Por aquí pasan los cinco controles del menú: dos `<select>` (toma,
+   * Por aquí pasan los cinco controles del menú: dos selectores (toma,
    * parte), dos checkboxes (polaridad, mute) y el deslizador de Pan
    * (`<input type="range" min={-1} max={1} step={0.05}>`, 40 pasos por un
    * arrastre de punta a punta) — sin `mergeKey` cada paso del arrastre era su
@@ -85,19 +86,17 @@ export function SendMenu({
     <MenuPortal anchor={anchor} x={x} y={y} onClose={onClose} className="param-menu send-menu">
       <div className="send-menu-title">Send → {label}</div>
 
-      <label className="send-menu-row">
+      <div className="send-menu-row">
         {tr('Toma', 'Tap')}
-        <select
+        <Segmented
+          label={tr('Toma', 'Tap')}
+          wide
+          classic=""
           value={r.tap}
-          onChange={(e) => patch({ tap: e.target.value as SendTap }, 'toma')}
-        >
-          {SEND_TAPS.map((tap) => (
-            <option key={tap} value={tap}>
-              {SEND_TAP_LABELS[tap]}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={SEND_TAPS.map((tap) => ({ value: tap, label: SEND_TAP_LABELS[tap] }))}
+          onChange={(tap) => patch({ tap }, 'toma')}
+        />
+      </div>
       <p className="send-menu-note">
         {r.tap === 'pre'
           ? tr(
@@ -109,16 +108,15 @@ export function SendMenu({
 
       <label className="send-menu-row">
         {tr('Manda', 'Sends')}
-        <select
+        <PopupButton
+          label={tr('Manda', 'Sends')}
+          size="sm"
+          wide
+          classic=""
           value={r.part}
-          onChange={(e) => patch({ part: e.target.value as SendPart }, 'parte')}
-        >
-          {SEND_PARTS.map((part) => (
-            <option key={part} value={part}>
-              {SEND_PART_LABELS[part]}
-            </option>
-          ))}
-        </select>
+          options={SEND_PARTS.map((part) => ({ value: part, label: SEND_PART_LABELS[part] }))}
+          onChange={(part) => patch({ part }, 'parte')}
+        />
       </label>
       <p className="send-menu-note">
         {r.part === 'side'

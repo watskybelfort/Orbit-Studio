@@ -667,7 +667,7 @@ html[data-style='soft'] .mixer-chain-fx {
   margin-bottom: 2px;
 }
 
-.send-menu-row select,
+.send-menu-row select:not(.o-sel),
 .send-menu-row input[type='range'] {
   flex: 1;
   min-width: 0;
@@ -675,7 +675,7 @@ html[data-style='soft'] .mixer-chain-fx {
   font-size: var(--text-xs);
 }
 
-.send-menu-row select {
+.send-menu-row select:not(.o-sel) {
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
