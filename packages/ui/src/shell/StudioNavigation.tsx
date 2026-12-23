@@ -10,6 +10,7 @@ import { isWindowShown } from '../state/window-actions';
 import { toast } from '../state/toasts';
 import { StudioGuide } from './StudioGuide';
 import { askName } from './name-dialog';
+import { ErrorBoundary } from './ErrorBoundary';
 import { MenuButton } from './menu-list';
 import { organizeItems, toolItems, type MenuItem } from './menu-model';
 import { PANEL_NAMES, WINDOW_CATALOG, windowTooltip } from './window-catalog';
@@ -26,6 +27,10 @@ const useStudioGuide = create<{ open: boolean }>(() => ({ open: false }));
 
 export function openStudioGuide(): void {
   useStudioGuide.setState({ open: true });
+}
+
+function closeStudioGuide(): void {
+  useStudioGuide.setState({ open: false });
 }
 
 /**
@@ -157,7 +162,11 @@ export function StudioNavigation() {
           <kbd>Ctrl K</kbd>
         </button>
       </div>
-      {guideOpen && <StudioGuide onClose={() => useStudioGuide.setState({ open: false })} returnFocusTo={guideTrigger.current} />}
+      {guideOpen && (
+        <ErrorBoundary name={tr('Guía del estudio', 'Studio guide')} place="loose" onClose={closeStudioGuide}>
+          <StudioGuide onClose={closeStudioGuide} returnFocusTo={guideTrigger.current} />
+        </ErrorBoundary>
+      )}
     </nav>
     </div>
   );

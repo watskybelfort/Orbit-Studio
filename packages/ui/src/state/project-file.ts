@@ -339,6 +339,35 @@ interface SaveSession { epoch: number; path: string | null }
 let saveSession: SaveSession | null = null;
 let saveQueue: Promise<void> | null = null;
 
+/**
+ * El nombre que se propone al guardar: el del archivo abierto, y si no lo hay,
+ * el del proyecto. Nunca el de la plantilla de la que salió («Nuevo proyecto»).
+ */
+function saveTitle(): string {
+  const openPath = useProjectFile.getState().path;
+  return (openPath ? fileName(openPath).replace(/\.orbit$/i, '') : '') || store.project.meta.title || tr('proyecto', 'project');
+}
+
+/** «Mi tema» → «Mi tema.orbit», sin lo que Windows no admite en un nombre. */
+function orbitFile(title: string): string {
+  return `${title.replace(/[<>:"/\\|?*]/g, '-')}.orbit`;
+}
+
+/**
+ * Copia del proyecto para cuando la interfaz ha fallado (`shell/AppCrash.tsx`).
+ *
+ * No es «Guardar como»: el archivo abierto sigue siendo el mismo y los cambios
+ * siguen pendientes, porque salir de un apuro no es decidir dónde vive el
+ * proyecto. Tampoco avisa por la cola de avisos —ahí no hay quien la pinte—:
+ * devuelve el nombre del archivo, o null si se canceló, y lanza si no se pudo.
+ */
+export async function saveProjectCopy(): Promise<string | null> {
+  const api = window.orbit;
+  if (!api) throw new Error(tr('Guardar proyectos requiere la app de escritorio.', 'Saving projects requires the desktop app.'));
+  const path = await api.project.save(null, serializeProject(store.project), orbitFile(`${saveTitle()} (${tr('copia', 'copy')})`));
+  return path ? fileName(path) : null;
+}
+
 /** Guarda el proyecto; con saveAs=true fuerza el diálogo aunque haya ruta.
  * Las fotos se capturan al pedirlas y el IPC se envía en ese orden: dos writes
  * simultáneos sobre la misma ruta podrían dejar la foto más vieja en disco.
@@ -351,11 +380,9 @@ export async function saveProject(saveAs = false): Promise<void> {
   }
   const epoch = store.historyEpoch;
   try {
-    // Con ruta, Guardar escribe ENCIMA (sin diálogo) y Guardar como propone el
-    // nombre del archivo abierto, no el título de la plantilla («Nuevo
-    // proyecto»). Sin ruta (nuevo o recuperado del autoguardado) pregunta.
-    const openPath = useProjectFile.getState().path;
-    const title = (openPath ? fileName(openPath).replace(/\.orbit$/i, '') : '') || store.project.meta.title || tr('proyecto', 'project');
+    // Con ruta, Guardar escribe ENCIMA (sin diálogo). Sin ruta (nuevo o
+    // recuperado del autoguardado) pregunta, y Guardar como, siempre.
+    const title = saveTitle();
     // Se captura la versión JUNTO al JSON, antes del diálogo: lo que se marca
     // limpio es esta foto, no el estado de después (que un peer/Claude pudo
     // mover mientras el diálogo estaba abierto).
@@ -371,7 +398,7 @@ export async function saveProject(saveAs = false): Promise<void> {
         const path = await api.project.save(
           saveAs ? null : session.path,
           json,
-          `${title.replace(/[<>:"/\\|?*]/g, '-')}.orbit`,
+          orbitFile(title),
         );
         if (!path) return; // Cancelar conserva el destino previo de esta sesión.
         session.path = path;

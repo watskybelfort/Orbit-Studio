@@ -1,14 +1,19 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { create } from 'zustand';
 import './theme/base.css';
 import './theme/tokens.css';
+import { AppCrash } from './shell/AppCrash';
+import { ErrorBoundary } from './shell/ErrorBoundary';
 import { TitleBar } from './shell/TitleBar';
 import { MenuBar } from './shell/MenuBar';
 import { AboutDialog } from './shell/AboutDialog';
 import { NameDialogHost } from './shell/NameDialog';
+import { useNameDialogStore } from './shell/name-dialog';
 import { StartDialogHost } from './shell/StartDialog';
 import {
   START_SCREEN_KEY,
   START_WAITING_DESKTOP,
+  closeStartScreen,
   isProjectEmpty,
   openStartScreen,
   parseStartScreenSetting,
@@ -57,7 +62,7 @@ import { consumeLocaleHandoff, consumeLocaleReopen, getLocale, tr } from './i18n
 import { restoreLocaleHandoff } from './i18n/locale-session';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
-import { CommandPalette, loadRecentCommands } from './palette';
+import { CommandPalette, loadRecentCommands, usePaletteStore } from './palette';
 import { applyPresetUnfocused, registerDefaultCommands } from './palette/default-commands';
 import { registerTuneFlow } from './state/flow-tune';
 import { registerMatchFlow } from './state/flow-match';
@@ -139,33 +144,36 @@ function readProjectTitle(): string {
   return store.project.meta.title;
 }
 
-export function App() {
-  const trafficLights = useUiStore((s) => s.trafficLights);
-  const browserOpen = useUiStore((s) => s.browserOpen);
-  const claudePanelOpen = useUiStore((s) => s.claudePanelOpen);
-  const compact = useUiStore((s) => s.compact);
-  const aboutOpen = useUiStore((s) => s.aboutOpen);
-  const shortcutsOpen = useUiStore((s) => s.shortcutsOpen);
-  const projectPath = useProjectFile((s) => s.path);
-  const projectRecovered = useProjectFile((s) => s.recovered);
-  const dirty = useAutosave((s) => s.dirty);
-  // Solo el título: suscribirse al proyecto entero repintaba todo el shell
-  // (Browser y ventanas incluidos) con cada comando (auditoría 04-H1).
-  const projectTitle = useSyncExternalStore(store.subscribe, readProjectTitle);
-  const bounceBusy = useBounceStore((s) => s.busy);
-  const [recovery, setRecovery] = useState<RecoveryOffer | null>(null);
-  const recoveryError = useAutosave((s) => s.error);
-  const takeOffer = useTakeRecovery((s) => s.offer);
-  const takeBusy = useTakeRecovery((s) => s.busy);
-  const takeError = useTakeRecovery((s) => s.error);
-  // Los avisos de archivo, autosave, consolidar, las recuperaciones de
-  // grabación y del Editor de audio y el error del grabador van por la cola de
-  // avisos (OverlayHosts; ver el efecto de `bridgeStoreNotice` más abajo):
-  // aquí solo queda el «consolidando…», que bloquea el hilo.
-  const fileNotice = bounceBusy;
-  const updateAvailable = useUpdateCheck((s) => s.available);
-  const updateRelease = useUpdateCheck((s) => s.release);
+/**
+ * El cartel de «Recuperar» que dejó el arranque. En un store y no en el estado
+ * de `AppShell`: mientras no se resuelve, el autoguardado no escribe
+ * (`recoveryPending`), así que si la interfaz falla y vuelve a abrirse el
+ * cartel tiene que seguir ahí, o el proyecto se quedaría sin red.
+ */
+const useRecoveryOffer = create<{ offer: RecoveryOffer | null }>(() => ({ offer: null }));
 
+function setRecovery(offer: RecoveryOffer | null): void {
+  useRecoveryOffer.setState({ offer });
+}
+
+/**
+ * La raíz, con dos barreras de errores (`shell/ErrorBoundary.tsx`):
+ *
+ * - la de dentro coge lo que falle al pintar la app, y deja vivo lo que hay por
+ *   encima (`AppRuntime`): el arranque no se repite al volver a abrir, Ctrl+S
+ *   guarda y «Guardar y salir» contesta;
+ * - la de fuera, que falle el propio arranque: sin ella, una ventana en blanco.
+ */
+export function App() {
+  return (
+    <ErrorBoundary name="Orbit Studio" fallback={(view) => <AppCrash {...view} />}>
+      <AppRuntime />
+    </ErrorBoundary>
+  );
+}
+
+/** Lo que arranca una vez y no se ve: atajos, escuchas y el arranque de la app. */
+function AppRuntime() {
   useShortcuts();
 
   // Las cuatro fuentes que aún escriben su aviso en un campo de su store salen
@@ -356,6 +364,50 @@ export function App() {
     };
   }, []);
 
+  // Doble clic en un `.orbit` con Orbit ya abierto: se abre aquí, pasando por
+  // la guardia de cambios sin guardar de `openRecentProject`.
+  useEffect(() => window.orbit?.project.onOpenRequest((path) => void openRecentProject(path)), []);
+
+  // La toma ofrecida ya está en el proyecto (p. ej. tras Recuperar el
+  // autoguardado): el cartel sobra. Lo vigila su propio módulo, solo mientras
+  // hay oferta.
+  useEffect(() => watchOfferInProject(), []);
+
+  return (
+    <ErrorBoundary name="Orbit Studio" fallback={(view) => <AppCrash {...view} />}>
+      <AppShell />
+    </ErrorBoundary>
+  );
+}
+
+/** Lo que se ve. Cada pieza lleva su barrera: aquí solo falla lo de este componente. */
+function AppShell() {
+  const trafficLights = useUiStore((s) => s.trafficLights);
+  const browserOpen = useUiStore((s) => s.browserOpen);
+  const claudePanelOpen = useUiStore((s) => s.claudePanelOpen);
+  const compact = useUiStore((s) => s.compact);
+  const aboutOpen = useUiStore((s) => s.aboutOpen);
+  const shortcutsOpen = useUiStore((s) => s.shortcutsOpen);
+  const projectPath = useProjectFile((s) => s.path);
+  const projectRecovered = useProjectFile((s) => s.recovered);
+  const dirty = useAutosave((s) => s.dirty);
+  // Solo el título: suscribirse al proyecto entero repintaba todo el shell
+  // (Browser y ventanas incluidos) con cada comando (auditoría 04-H1).
+  const projectTitle = useSyncExternalStore(store.subscribe, readProjectTitle);
+  const bounceBusy = useBounceStore((s) => s.busy);
+  const recovery = useRecoveryOffer((s) => s.offer);
+  const recoveryError = useAutosave((s) => s.error);
+  const takeOffer = useTakeRecovery((s) => s.offer);
+  const takeBusy = useTakeRecovery((s) => s.busy);
+  const takeError = useTakeRecovery((s) => s.error);
+  // Los avisos de archivo, autosave, consolidar, las recuperaciones de
+  // grabación y del Editor de audio y el error del grabador van por la cola de
+  // avisos (OverlayHosts; ver el efecto de `bridgeStoreNotice` más arriba):
+  // aquí solo queda el «consolidando…», que bloquea el hilo.
+  const fileNotice = bounceBusy;
+  const updateAvailable = useUpdateCheck((s) => s.available);
+  const updateRelease = useUpdateCheck((s) => s.release);
+
   /*
    * Título de la ventana: el nombre del proyecto manda, y el punto delante dice
    * que hay cambios sin guardar. Antes ponía "Orbit Studio" y nada más, así que
@@ -368,34 +420,38 @@ export function App() {
     dirty,
   });
 
-  // Doble clic en un `.orbit` con Orbit ya abierto: se abre aquí, pasando por
-  // la guardia de cambios sin guardar de `openRecentProject`.
-  useEffect(() => window.orbit?.project.onOpenRequest((path) => void openRecentProject(path)), []);
-
-  // La toma ofrecida ya está en el proyecto (p. ej. tras Recuperar el
-  // autoguardado): el cartel sobra. Lo vigila su propio módulo, solo mientras
-  // hay oferta.
-  useEffect(() => watchOfferInProject(), []);
-
   return (
     <div className={`app-shell${compact ? ' compact' : ''}`}>
-      <TitleBar trafficLights={trafficLights} title={windowTitle} />
+      {/* Cerrar, aquí, es cerrar Orbit: sin su barra, la ventana no tiene otra ×. */}
+      <ErrorBoundary name={tr('Barra de título', 'Title bar')} place="bar" onClose={() => void window.orbit?.window.close()}>
+        <TitleBar trafficLights={trafficLights} title={windowTitle} />
+      </ErrorBoundary>
       <div className="toolbar">
-        <MenuBar />
-        <Transport />
+        <ErrorBoundary name={tr('Menús', 'Menus')} place="bar">
+          <MenuBar />
+        </ErrorBoundary>
+        <ErrorBoundary name={tr('Transporte', 'Transport')} place="bar">
+          <Transport />
+        </ErrorBoundary>
       </div>
-      <StudioNavigation />
+      <ErrorBoundary name={tr('Barra de editores', 'Editor bar')} place="bar">
+        <StudioNavigation />
+      </ErrorBoundary>
       <div className="app-columns">
         {/* En modo compacto los paneles no se montan pero conservan su flag:
             al salir del modo vuelven solos tal y como estaban. */}
         {browserOpen && !compact && (
           <aside className="sidebar">
             <div className="sidebar-header" title={PANEL_NAMES.browser.purpose}>{PANEL_NAMES.browser.name}</div>
-            <Browser />
+            <ErrorBoundary name={PANEL_NAMES.browser.name} place="panel">
+              <Browser />
+            </ErrorBoundary>
             <PanelSplitter side="browser" />
           </aside>
         )}
-        <Workspace />
+        <ErrorBoundary name={tr('Escritorio', 'Workspace')} place="panel">
+          <Workspace />
+        </ErrorBoundary>
         {claudePanelOpen && !compact && (
           <aside className="claude-panel">
             <div className="sidebar-header sidebar-header--with-action">
@@ -412,21 +468,41 @@ export function App() {
                 <IconClose size={12} />
               </button>
             </div>
-            <ClaudePanel />
+            <ErrorBoundary name="Claude" place="panel">
+              <ClaudePanel />
+            </ErrorBoundary>
             <PanelSplitter side="claude" />
           </aside>
         )}
       </div>
-      <CommandPalette />
-      <RouteCableOverlay />
+      <ErrorBoundary name={tr('Buscar acciones', 'Search actions')} place="loose" onClose={() => usePaletteStore.getState().closePalette()}>
+        <CommandPalette />
+      </ErrorBoundary>
+      <ErrorBoundary name={tr('Cable de ruteo', 'Routing cable')} place="loose">
+        <RouteCableOverlay />
+      </ErrorBoundary>
       {/* Único host de `askName()`: los módulos que no son React piden un
           nombre por promesa y este diálogo lo pinta (top layer del <dialog>). */}
-      <NameDialogHost />
+      <ErrorBoundary name={tr('Pedir un nombre', 'Ask for a name')} place="loose" onClose={() => useNameDialogStore.getState().cancel()}>
+        <NameDialogHost />
+      </ErrorBoundary>
       <OverlayHosts />
-      <MonitorPanelHost />
-      <StartDialogHost />
-      {aboutOpen && <AboutDialog />}
-      {shortcutsOpen && <ShortcutsDialog />}
+      <ErrorBoundary name={tr('Escucharme en vivo', 'Hear myself live')} place="loose">
+        <MonitorPanelHost />
+      </ErrorBoundary>
+      <ErrorBoundary name={tr('Pantalla de inicio', 'Start screen')} place="loose" onClose={closeStartScreen}>
+        <StartDialogHost />
+      </ErrorBoundary>
+      {aboutOpen && (
+        <ErrorBoundary name={tr('Acerca de', 'About')} place="loose" onClose={() => useUiStore.setState({ aboutOpen: false })}>
+          <AboutDialog />
+        </ErrorBoundary>
+      )}
+      {shortcutsOpen && (
+        <ErrorBoundary name={tr('Atajos', 'Shortcuts')} place="loose" onClose={() => useUiStore.setState({ shortcutsOpen: false })}>
+          <ShortcutsDialog />
+        </ErrorBoundary>
+      )}
       {/*
         Cartel discreto de versión nueva. Esquina inferior derecha: arriba
         tapaba Ajustes, Guía y Buscar de la barra de navegación (la cuenta de

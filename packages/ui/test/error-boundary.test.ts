@@ -28,6 +28,13 @@ function outside(code: string, tag: RegExp): string[] {
   return out;
 }
 
+/** El cuerpo de una función de nivel superior: hasta la llave en la primera columna. */
+function functionBody(code: string, name: string): string {
+  const start = code.indexOf(`function ${name}(`);
+  expect(start, name).toBeGreaterThan(-1);
+  return code.slice(start, code.indexOf('\n}\n', start));
+}
+
 describe('ninguna ventana sin barrera', () => {
   const workspace = readSource('shell/Workspace.tsx');
 
@@ -50,6 +57,34 @@ describe('ninguna ventana sin barrera', () => {
 
   it('los paneles flotantes también', () => {
     expect(outside(readSource('widgets/FloatingPanel.tsx'), /\{children\}/)).toEqual([]);
+  });
+});
+
+describe('la raíz', () => {
+  const app = readSource('App.tsx');
+
+  it('cada pieza de la app lleva la suya: un diálogo no puede tumbarla entera', () => {
+    // OverlayHosts pone una por anfitrión; el separador y el icono son de una línea.
+    const allowed = new Set(['<OverlayHosts', '<PanelSplitter', '<IconClose']);
+    expect(outside(functionBody(app, 'AppShell'), /<[A-Z]\w*/).filter((tag) => !allowed.has(tag))).toEqual([]);
+    expect(outside(readSource('shell/OverlayHosts.tsx'), /<[A-Z]\w*/)).toEqual([]);
+  });
+
+  it('el arranque va por ENCIMA de la barrera de lo que se ve: volver a abrir no arranca otra vez', () => {
+    const runtime = functionBody(app, 'AppRuntime');
+    expect(outside(runtime, /<AppShell\b/)).toEqual([]);
+    for (const once of ['checkRecovery()', 'restoreDetached()', 'decideStartup({', 'useShortcuts()', 'onSaveAndClose(']) {
+      expect(runtime, once).toContain(once);
+      expect(functionBody(app, 'AppShell'), once).not.toContain(once);
+    }
+    expect(outside(functionBody(app, 'App'), /<AppRuntime\b/)).toEqual([]);
+    expect(app.match(/fallback=\{\(view\) => <AppCrash \{\.\.\.view\} \/>\}/g)).toHaveLength(2);
+  });
+
+  it('la pantalla de la raíz deja guardar una copia, y su barra de título no la tumba a ella', () => {
+    const crash = readSource('shell/AppCrash.tsx');
+    expect(crash).toContain("tr('Guardar una copia', 'Save a copy')");
+    expect(outside(crash, /<TitleBar\b/)).toEqual([]);
   });
 });
 
