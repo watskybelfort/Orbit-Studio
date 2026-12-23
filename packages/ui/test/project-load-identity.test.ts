@@ -159,6 +159,8 @@ describe('BUG 019: recuperar un autosave no hereda la ruta del proyecto anterior
     r.autosave.markClean();
 
     const ok = r.autosave.applyRecovery({
+      id: 'x',
+      fresh: true,
       json: serializeProject(conTitulo(r, 'Recovered B')),
       mtimeMs: 1,
     });
@@ -188,6 +190,8 @@ describe('BUG 019: recuperar un autosave no hereda la ruta del proyecto anterior
     r.autosave.markCleanAt(r.app.store.version - 1);
 
     const ok = await r.autosave.applyRecovery({
+      id: 'x',
+      fresh: true,
       json: serializeProject(conTitulo(r, 'Recovered B')),
       mtimeMs: 1,
     });
@@ -284,7 +288,7 @@ describe('BUG 020: solo la apertura vigente puede sustituir el proyecto', () => 
   it('recuperar un autosave invalida una apertura sin tocar autosave ni perder el dirty', async () => {
     const r = await rig();
     const a = await beginOpen(r, 'dialog');
-    expect(await r.autosave.applyRecovery({ json: orbitDe(r, 'Recuperado').json, mtimeMs: 1 })).toBe(true);
+    expect(await r.autosave.applyRecovery({ id: 'x', json: orbitDe(r, 'Recuperado').json, mtimeMs: 1, fresh: true })).toBe(true);
     const before = currentState(r);
     a.resolve(orbitDe(r, 'A'));
     await a.done;

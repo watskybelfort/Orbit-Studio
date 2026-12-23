@@ -8,7 +8,7 @@ import { LOCALES, getLocale, tr, type Locale } from '@orbit/core';
 import { Segmented } from '../kit';
 import { LOCALE_NAMES, changeLocale } from '../i18n/locale';
 import { captureLocaleHandoff, confirmLocaleHistoryLoss } from '../i18n/locale-session';
-import { confirmDiscard, discardRecoveryAndWait, isDirty } from '../state/autosave';
+import { confirmDiscard, clearPendingAndWait, isDirty } from '../state/autosave';
 import { useProjectFile } from '../state/project-file';
 
 export function LanguageRow() {
@@ -31,7 +31,7 @@ export function LanguageRow() {
               handoff: captureLocaleHandoff,
               confirmHistoryLoss: confirmLocaleHistoryLoss,
               isDirty,
-              discardPending: discardRecoveryAndWait,
+              discardPending: clearPendingAndWait,
             })
           }
         />

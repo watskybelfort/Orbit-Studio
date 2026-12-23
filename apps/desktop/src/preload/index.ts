@@ -389,10 +389,18 @@ export interface OrbitApi {
   readonly autosave: {
     /** Guarda el estado como pendiente y rota el anillo de backups. */
     write(json: string): Promise<void>;
-    /** Borra el pendiente (tras guardado manual o al descartar la recuperación). */
+    /** Borra el pendiente de esta sesión (tras un guardado manual). No toca lo ofrecido. */
     clear(): Promise<void>;
-    /** Pendiente de una sesión anterior, o null si no hay nada que recuperar. */
-    check(): Promise<{ json: string; mtimeMs: number } | null>;
+    /**
+     * Aparta lo que dejó la sesión anterior y devuelve todo lo que está sin
+     * contestar, lo más nuevo primero. `fresh`: es de la sesión que acaba de
+     * terminar; lo demás ya se había ofrecido.
+     */
+    check(): Promise<{ id: string; json: string; mtimeMs: number; fresh: boolean }[]>;
+    /** Lo ofrecido pasa a ser el pendiente de esta sesión (Recuperar). */
+    adopt(id: string): Promise<void>;
+    /** Borra eso que se ofrecía (Descartar). */
+    discard(id: string): Promise<void>;
   };
   /**
    * IA local (Whisper + HT-Demucs). Todo corre en esta máquina: el main baja
@@ -619,6 +627,8 @@ const api: OrbitApi = {
     write: (json) => ipcRenderer.invoke('autosave:write', json),
     clear: () => ipcRenderer.invoke('autosave:clear'),
     check: () => ipcRenderer.invoke('autosave:check'),
+    adopt: (id) => ipcRenderer.invoke('autosave:adopt', id),
+    discard: (id) => ipcRenderer.invoke('autosave:discard', id),
   },
   ai: {
     models: () => ipcRenderer.invoke('ai:models'),

@@ -35,7 +35,7 @@ async function rig(): Promise<Rig> {
     confirm: vi.fn(() => true),
     orbit: {
       project: { open: archivo.open, save: vi.fn(), saveAs: vi.fn() },
-      autosave: { check: vi.fn(async () => null), write: vi.fn(), clear: vi.fn() },
+      autosave: { check: vi.fn(async () => []), write: vi.fn(), clear: vi.fn() },
       app: { setDirty: vi.fn(), play: vi.fn() },
       settings: { get: async () => ({}), set: async (p: Record<string, unknown>) => p },
       recents: { list: vi.fn(async () => []), touch: vi.fn(), remove: vi.fn() },

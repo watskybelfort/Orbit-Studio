@@ -248,7 +248,7 @@ describe('cableado', () => {
   it('tras Descartar CUALQUIER cartel de recuperar (autosave o toma interrumpida) sale la pantalla, si no queda otro', () => {
     const src = readSource('App.tsx');
     // Los dos Descartar pasan por el mismo helper…
-    expect(src).toContain('showStartAfterDiscard(false);');
+    expect(src).toContain('showStartAfterDiscard(settled(recovery));');
     expect(src).toMatch(/discardInterruptedTake\(\)\.then\(\(\) => showStartAfterDiscard\(autosavePending\)\)/);
     // …que no se pone encima del otro cartel ni de un proyecto con algo.
     const helper = src.slice(src.indexOf('function showStartAfterDiscard'));

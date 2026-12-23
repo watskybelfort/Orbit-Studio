@@ -3,7 +3,8 @@
  * limpio, serializa y lo manda al main (pending.orbit + anillo de 5 backups).
  * El guardado manual marca el punto limpio y borra el pendiente; si al abrir
  * la app existe un pendiente, es que la sesión anterior murió (o se cerró) con
- * cambios sin guardar y se ofrece recuperarlo.
+ * cambios sin guardar y se ofrece recuperarlo. El main lo aparta en otro archivo
+ * hasta que se conteste, así que ofrecerlo no detiene el autoguardado.
  */
 
 import { parseProject, serializeProject, type Command, type Project, tr } from '@orbit/core';
@@ -68,34 +69,43 @@ function clearPending(): void {
   });
 }
 
-/**
- * Hay una recuperación OFRECIDA y todavía sin resolver (el usuario no ha
- * pulsado Recuperar ni Descartar). Mientras lo esté, el bucle del autosave no
- * escribe: `pending.orbit` es la red que el usuario tiene delante, y pisarla
- * con lo que se edita a continuación convertiría la oferta en otra cosa — al
- * pulsar Recuperar ya no volvería la sesión anterior, sino lo de hace un
- * minuto. Se limpia cuando el cartel se resuelve (o cuando un guardado
- * explícito descarta el pendiente).
- */
-let recoveryPending = false;
-
+/** Trabajo sin guardar de otra sesión, apartado en disco hasta que se conteste. */
 export interface RecoveryOffer {
+  id: string;
   json: string;
   mtimeMs: number;
+  /** De la sesión que acaba de terminar; las demás ya se habían ofrecido. */
+  fresh: boolean;
 }
 
-/** Pendiente de la sesión anterior, o null. Llamar ANTES de initAutosave. */
-export async function checkRecovery(): Promise<RecoveryOffer | null> {
-  const api = window.orbit;
-  if (!api?.autosave) return null;
+/**
+ * Lo que quedó sin guardar, lo más nuevo primero. Llamar ANTES de
+ * `initAutosave`: es lo que aparta el pendiente de antes para que el bucle
+ * escriba en uno suyo.
+ */
+export function checkRecovery(): Promise<RecoveryOffer[]> {
+  // Dos preguntas a la vez (StrictMode monta el arranque dos veces) son una: la
+  // segunda ya no encontraría nada recién apartado.
+  checking ??= readOffers().finally(() => {
+    checking = null;
+  });
+  return checking;
+}
+
+let checking: Promise<RecoveryOffer[]> | null = null;
+
+async function readOffers(): Promise<RecoveryOffer[]> {
   try {
-    const offer = await api.autosave.check();
-    // Con oferta, el bucle del autosave queda bloqueado hasta que se resuelva.
-    recoveryPending = offer !== null;
-    return offer;
+    return (await window.orbit?.autosave?.check()) ?? [];
   } catch {
-    return null;
+    return [];
   }
+}
+
+/** Lo ofrecido pasa a ser la red de esta sesión. Si falla, el próximo ciclo escribe la suya. */
+function adoptOffer(offer: RecoveryOffer): void {
+  const api = window.orbit?.autosave;
+  if (api) queueAutosaveIo(() => api.adopt(offer.id).catch(() => undefined));
 }
 
 /**
@@ -118,9 +128,9 @@ export function applyRecovery(offer: RecoveryOffer): boolean | Promise<boolean> 
     project = parseProject(offer.json);
   } catch (err) {
     // Sin toast: el motivo lo enseña el propio cartel de recuperación, que
-    // sigue en pantalla (App pinta `error` dentro de él).
+    // sigue en pantalla (App pinta `recoveryError` dentro de él).
     useAutosave.setState({
-      error:
+      recoveryError:
         err instanceof Error
           ? tr(`El autosave no se pudo recuperar: ${err.message}`, `Couldn’t recover the autosave: ${err.message}`)
           : tr('El autosave está corrupto y no se pudo recuperar.', 'The autosave is corrupt and couldn’t be recovered.'),
@@ -132,20 +142,20 @@ export function applyRecovery(offer: RecoveryOffer): boolean | Promise<boolean> 
   // esos caminos. Si el usuario cancela, no se toca nada y el cartel se queda
   // — con su pendiente — para que pueda decidir después.
   const apply = (): true => {
-    recoveryPending = false;
     store.replaceProject(project);
-    useAutosave.setState({ error: null });
+    // Hasta que el usuario guarde, lo recuperado sigue siendo la red.
+    adoptOffer(offer);
+    useAutosave.setState({ error: null, recoveryError: null });
     dismissToastByKey(AUTOSAVE_TOAST_KEY);
     // El proyecto recuperado NO es el archivo que estaba abierto: es trabajo SIN
-    // guardar, y el propio autosave es su única red hasta que el usuario guarde
-    // (por eso no se limpia el pendiente). Conservar la ruta anterior —lo que
+    // guardar, y el propio autosave es su única red hasta que el usuario guarde.
+    // Conservar la ruta anterior —lo que
     // hacía esto hasta ahora— deja un `Ctrl+S` que escribe POR ENCIMA de la otra
     // canción: pérdida de proyecto confirmada (BUG 019). Con `path: null`,
     // Guardar pide destino y el archivo de antes queda intacto.
     useProjectFile.setState({ path: null, recovered: true });
     // Los samples referenciados se resuben al kernel (arranca vacío).
     void rehydrateSamples();
-    // NO se limpia el pendiente: hasta que el usuario guarde, sigue siendo la red.
     return true;
   };
   if (!isDirty()) return apply();
@@ -153,11 +163,13 @@ export function applyRecovery(offer: RecoveryOffer): boolean | Promise<boolean> 
 }
 
 /**
- * Lo último que falló al recuperar o escribir el autosave y si hay cambios sin
- * guardar (para el punto de la barra de título y la guardia de salir).
+ * Lo último que falló al escribir el autosave, lo último que falló al recuperar
+ * (lo dice el propio cartel) y si hay cambios sin guardar (para el punto de la
+ * barra de título y la guardia de salir).
  */
-export const useAutosave = create<{ error: string | null; dirty: boolean }>(() => ({
+export const useAutosave = create<{ error: string | null; recoveryError: string | null; dirty: boolean }>(() => ({
   error: null,
+  recoveryError: null,
   dirty: false,
 }));
 
@@ -189,37 +201,39 @@ function refreshDirty(): void {
   }
 }
 
-/** Descarta el pendiente de la sesión anterior. */
-export function discardRecovery(): void {
-  recoveryPending = false;
+/** Descarta lo que se ofrecía. El autoguardado de esta sesión no se toca. */
+export function discardRecovery(offer: RecoveryOffer): void {
+  useAutosave.setState({ recoveryError: null });
+  const api = window.orbit?.autosave;
+  if (!api) return;
+  queueAutosaveIo(async () => {
+    try {
+      await api.discard(offer.id);
+    } catch {
+      reportError(tr('No se pudo limpiar la recuperación automática guardada.', 'Couldn’t clear the saved autosave recovery.'));
+    }
+  });
+}
+
+/**
+ * Lo que acaba de apartar el arranque es el autoguardado del MISMO proyecto que
+ * ha cruzado el recargo del cambio de idioma: no es «trabajo de la sesión
+ * anterior» y no se ofrece. Con cambios sin guardar vuelve a ser su red; sin
+ * ellos, sobra (04-H12). Llamar con el proyecto ya reconstruido.
+ */
+export function settleRecoveryOffer(offer: RecoveryOffer): void {
+  if (isDirty()) adoptOffer(offer);
+  else discardRecovery(offer);
+}
+
+/**
+ * Quita el autoguardado de esta sesión y ESPERA a que el disco termine. Para
+ * quien va a recargar justo después (cambio de idioma con «No guardar»): sin
+ * esperar, el recargo podía encontrarlo aún vivo y ofrecerlo como «Recuperar».
+ */
+export async function clearPendingAndWait(): Promise<void> {
   autosaveGeneration++;
-  useAutosave.setState({ error: null });
-  dismissToastByKey(AUTOSAVE_TOAST_KEY);
   clearPending();
-}
-
-/** ¿Hay un cartel de «Recuperar» sin resolver? (el traspaso de idioma lo lleva). */
-export function isRecoveryPending(): boolean {
-  return recoveryPending;
-}
-
-/**
- * El `pending.orbit` que encontró el arranque es el autoguardado del MISMO
- * proyecto que acaba de cruzar el recargo del cambio de idioma: no es «trabajo
- * de la sesión anterior» y no se ofrece. No se borra: sigue siendo la red de
- * esos cambios sin guardar, y el bucle vuelve a escribir encima (04-H12).
- */
-export function settleRecoveryOffer(): void {
-  recoveryPending = false;
-}
-
-/**
- * Descarta el autoguardado y ESPERA a que el disco termine. Para quien va a
- * recargar justo después (cambio de idioma con «No guardar»): sin esperar, el
- * recargo podía encontrar el pendiente aún vivo y ofrecerlo como «Recuperar».
- */
-export async function discardRecoveryAndWait(): Promise<void> {
-  discardRecovery();
   while (pendingIo) await pendingIo.catch(() => undefined);
 }
 
@@ -241,11 +255,10 @@ export function markCleanAt(version: number): void {
   savedVersion = version;
   autosavedVersion = version;
   refreshDirty();
-  // La recuperación pendiente solo se descarta si lo guardado ES el estado
+  // El pendiente solo se borra si lo guardado ES el estado
   // actual; si el proyecto avanzó durante el diálogo, esos cambios aún no están
   // en disco y su pending debe seguir vivo.
   if (store.version === version) {
-    recoveryPending = false;
     useAutosave.setState({ error: null });
     dismissToastByKey(AUTOSAVE_TOAST_KEY);
     clearPending();
@@ -297,9 +310,7 @@ export function initAutosave(): void {
 function queueAutosave(): void {
   const api = window.orbit;
   if (!api?.autosave) return;
-  // Con un cartel de recuperación sin resolver, `pending.orbit` no se toca:
-  // es la oferta que el usuario todavía puede aceptar (ver `recoveryPending`).
-  if (recoveryPending || pendingIo) return;
+  if (pendingIo) return;
   if (store.version === autosavedVersion) return;
   const version = store.version;
   const epoch = store.historyEpoch;
@@ -371,8 +382,7 @@ export function withDiscardGuard(what: string, run: () => void | Promise<void>):
 const AUTOSAVE_TOAST_KEY = 'autosave';
 
 /**
- * El fallo queda en el store (el cartel de recuperación lo enseña en su
- * lugar) y sale como aviso de error, que no caduca: un autosave que no
+ * El fallo queda en el store y sale como aviso de error, que no caduca: un autosave que no
  * escribe es una red rota y no puede desaparecer a los cuatro segundos.
  */
 function reportError(message: string): void {

@@ -8,7 +8,7 @@
  *  3. Mientras la compuerta está cerrada, una escritura que ya estaba en
  *     marcha se vuelve a apartar al terminar; `reopen` deja guardar otra vez.
  *  4. El main lo usa donde toca: en la rama «Salir sin guardar» antes de
- *     cerrar, y el `autosave:write` mira la compuerta antes y después.
+ *     cerrar. Que escribir mire la compuerta, en `autosave-store.test.ts`.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -78,13 +78,6 @@ describe('cableado en el main', () => {
     const branch = src.slice(src.indexOf('if (choice === 1) {'), src.indexOf('} else if (choice === 0) {'));
     expect(branch).toContain('autosaveExitGate.discard();');
     expect(branch.indexOf('autosaveExitGate.discard();')).toBeLessThan(branch.indexOf('win.close();'));
-  });
-
-  it('autosave:write no escribe con la compuerta cerrada y aparta lo que termine después', () => {
-    const start = src.indexOf("ipcMain.handle('autosave:write'");
-    const handler = src.slice(start, src.indexOf("ipcMain.handle('autosave:clear'", start));
-    expect(handler).toMatch(/if \(autosaveExitGate\.discarded\) return;/);
-    expect(handler.indexOf('autosaveExitGate.afterWrite();')).toBeGreaterThan(handler.indexOf('await writeFileAtomic(pendingPath()'));
   });
 
   it('una ventana nueva vuelve a abrir la compuerta', () => {

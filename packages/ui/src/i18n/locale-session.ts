@@ -11,7 +11,7 @@ import { rehydrateSamples } from '../browser/sound-actions';
 import { useCollabStore } from '../collab/collab-state';
 import { askYesNo } from '../shell/confirm-dialog';
 import { setPlayMode, store } from '../state/app';
-import { isDirty, isRecoveryPending, markClean } from '../state/autosave';
+import { isDirty, markClean } from '../state/autosave';
 import { soundingMode } from '../state/play-mode';
 import { useProjectFile } from '../state/project-file';
 import { useRecorderStore } from '../state/recorder';
@@ -34,7 +34,6 @@ export function captureLocaleHandoff(): HandoffBuild | null {
     path: file.path,
     recovered: file.recovered,
     dirty: isDirty(),
-    recoveryPending: isRecoveryPending(),
   });
 }
 

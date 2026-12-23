@@ -26,7 +26,6 @@ function input(store: ProjectStore, extra: Partial<Parameters<typeof buildLocale
     path: 'C:/beats/tema.orbit',
     recovered: false,
     dirty: true,
-    recoveryPending: false,
     ...extra,
   };
 }
@@ -90,13 +89,12 @@ describe('traspaso del cambio de idioma (C-14)', () => {
     expect(buildLocaleHandoff(input(storeWithHistory(), { maxChars: 50 }))).toBeNull();
   });
 
-  it('lleva la ruta, si había cambios y si había un cartel de Recuperar pendiente', () => {
-    const built = buildLocaleHandoff(input(storeWithHistory(), { recoveryPending: true, recovered: true }));
+  it('lleva la ruta, si había cambios y si venía de Recuperar', () => {
+    const built = buildLocaleHandoff(input(storeWithHistory(), { recovered: true }));
     expect(parseLocaleHandoff(built!.payload)).toMatchObject({
       path: 'C:/beats/tema.orbit',
       dirty: true,
       recovered: true,
-      recoveryPending: true,
     });
   });
 

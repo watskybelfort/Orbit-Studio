@@ -48,6 +48,7 @@ import {
   withRememberedProjectDir,
 } from './project-dirs';
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write';
+import { createAutosaveStore } from './autosave-store';
 import { createAutosaveExitGate } from './discard-on-exit';
 import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } from './claude-dispatch';
 import { registerAiIpc } from './ai/ai-host';
@@ -1994,53 +1995,20 @@ function registerIpc(): void {
     },
   );
 
-  // ── Autosave: pending.orbit + anillo de backups en userData/autosave ───────
-  // pending.orbit existe = hubo cambios sin guardar (la sesión murió o se cerró
-  // sin guardar); el renderer lo ofrece como recuperación al arrancar y lo
-  // limpia en cada guardado manual. El anillo conserva los últimos 5 estados.
-  const AUTOSAVE_KEEP = 5;
-  const autosaveDir = () => join(app.getPath('userData'), 'autosave');
-  const pendingPath = () => join(autosaveDir(), 'pending.orbit');
+  // ── Autosave: la red de esta sesión y lo que quedó sin contestar ──────────
+  // Las reglas de los archivos, en autosave-store.ts.
+  const autosave = createAutosaveStore(() => join(app.getPath('userData'), 'autosave'), autosaveExitGate);
 
   ipcMain.handle('autosave:write', async (_event, json: unknown) => {
-    if (typeof json !== 'string' || json.length === 0) return;
-    // Tras «Salir sin guardar» ya no se escribe: el usuario descartó esto.
-    if (autosaveExitGate.discarded) return;
-    const dir = autosaveDir();
-    await mkdir(dir, { recursive: true });
-    for (let i = AUTOSAVE_KEEP - 1; i >= 1; i--) {
-      try {
-        await rename(join(dir, `backup-${i}.orbit`), join(dir, `backup-${i + 1}.orbit`));
-      } catch {
-        // ese hueco del anillo aún no existe
-      }
-    }
-    try {
-      await copyFile(pendingPath(), join(dir, 'backup-1.orbit'));
-    } catch {
-      // primer autosave de la sesión
-    }
-    await writeFileAtomic(pendingPath(), json, 'utf8');
-    // Si «Salir sin guardar» llegó mientras se escribía, lo escrito se aparta.
-    autosaveExitGate.afterWrite();
+    if (typeof json === 'string' && json.length > 0) await autosave.write(json);
   });
-
-  ipcMain.handle('autosave:clear', async () => {
-    try {
-      await rm(pendingPath());
-    } catch {
-      // no había pendiente
-    }
+  ipcMain.handle('autosave:clear', () => autosave.clear());
+  ipcMain.handle('autosave:check', () => autosave.check());
+  ipcMain.handle('autosave:adopt', async (_event, id: unknown) => {
+    if (typeof id === 'string') await autosave.adopt(id);
   });
-
-  ipcMain.handle('autosave:check', async () => {
-    try {
-      const json = await readFile(pendingPath(), 'utf8');
-      const info = await stat(pendingPath());
-      return { json, mtimeMs: info.mtimeMs };
-    } catch {
-      return null;
-    }
+  ipcMain.handle('autosave:discard', async (_event, id: unknown) => {
+    if (typeof id === 'string') await autosave.discard(id);
   });
 
   // ── Carpetas del usuario (packs propios en el browser) ─────────────────────

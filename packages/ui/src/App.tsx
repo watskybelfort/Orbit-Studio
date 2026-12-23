@@ -164,15 +164,21 @@ function readProjectTitle(): string {
 }
 
 /**
- * El cartel de «Recuperar» que dejó el arranque. En un store y no en el estado
- * de `AppShell`: mientras no se resuelve, el autoguardado no escribe
- * (`recoveryPending`), así que si la interfaz falla y vuelve a abrirse el
- * cartel tiene que seguir ahí, o el proyecto se quedaría sin red.
+ * Lo que el arranque encontró sin guardar, lo más nuevo primero: el cartel
+ * ofrece uno, y al contestar sale el siguiente. En un store y no en el estado de
+ * `AppShell`: si la interfaz falla y vuelve a abrirse, el cartel sigue ahí.
  */
-const useRecoveryOffer = create<{ offer: RecoveryOffer | null }>(() => ({ offer: null }));
+const useRecoveryOffers = create<{ offers: RecoveryOffer[] }>(() => ({ offers: [] }));
 
-function setRecovery(offer: RecoveryOffer | null): void {
-  useRecoveryOffer.setState({ offer });
+function setRecovery(offers: RecoveryOffer[]): void {
+  useRecoveryOffers.setState({ offers });
+}
+
+/** Contestado: fuera de la lista. Devuelve si queda otro. */
+function settled(offer: RecoveryOffer): boolean {
+  const offers = useRecoveryOffers.getState().offers.filter((other) => other !== offer);
+  setRecovery(offers);
+  return offers.length > 0;
 }
 
 /**
@@ -264,26 +270,24 @@ function AppRuntime() {
     // Los recientes se piden una vez al arrancar; a partir de ahí los refresca
     // cada abrir/guardar (la lista la mantiene el main).
     void refreshRecents();
-    // Recuperación: primero mirar si quedó un autosave pendiente, y solo
-    // después arrancar el bucle (que no escribe hasta que algo cambie).
+    // Recuperación: primero mirar si quedó un autosave pendiente (el main lo
+    // aparta) y solo después arrancar el bucle, que ya escribe en otro archivo.
     // Diario de una toma que la app no cerró: si queda uno, se ofrece.
     const recordingChecked = checkRecordingRecovery();
     const started = checkRecovery().then(async (found) => {
-      // Tras cambiar de idioma: si no había un cartel de Recuperar sin
-      // resolver, el pendiente que haya es el autoguardado de este mismo
-      // proyecto, que vuelve ahora entero — no se ofrece (04-H12).
       const handoff = alive ? localeHandoff : null;
       if (handoff) localeHandoff = null;
-      let offer = found;
-      if (handoff && offer && !handoff.recoveryPending) {
-        settleRecoveryOffer();
-        offer = null;
-      }
-      if (alive && offer) setRecovery(offer);
       initAutosave();
-      // El proyecto vuelve tal cual estaba, sin pasar por la decisión de
-      // arranque ni por la pantalla de inicio.
-      if (handoff && restoreLocaleHandoff(handoff)) return;
+      // Tras cambiar de idioma el proyecto vuelve tal cual estaba, sin pasar por
+      // la decisión de arranque ni por la pantalla de inicio. Lo que se acaba de
+      // apartar es su propio autoguardado: no se ofrece (04-H12).
+      if (handoff && restoreLocaleHandoff(handoff)) {
+        const own = found.find((offer) => offer.fresh);
+        if (own) settleRecoveryOffer(own);
+        setRecovery(found.filter((offer) => offer !== own));
+        return;
+      }
+      if (alive) setRecovery(found);
       // Reabrir el último proyecto va DESPUÉS de mirar las recuperaciones, y
       // solo si no hay ninguna: nunca compite con el cartel de Recuperar.
       await recordingChecked;
@@ -295,7 +299,7 @@ function AppRuntime() {
       // el ajuste de arranque (no sobre un cartel de Recuperar).
       const launchPath = await window.orbit?.project.takeLaunchPath().catch(() => null) ?? null;
       if (!alive) return;
-      const recoveryPending = offer !== null || useTakeRecovery.getState().offer !== null;
+      const recoveryPending = found.length > 0 || useTakeRecovery.getState().offer !== null;
       // Tras cambiar de idioma se vuelve al proyecto que estaba abierto, sea
       // cual sea el ajuste de arranque (ver `i18n/locale.ts`).
       const reopen = localeReopen;
@@ -426,8 +430,9 @@ function AppShell() {
   // (Browser y ventanas incluidos) con cada comando (auditoría 04-H1).
   const projectTitle = useSyncExternalStore(store.subscribe, readProjectTitle);
   const bounceBusy = useBounceStore((s) => s.busy);
-  const recovery = useRecoveryOffer((s) => s.offer);
-  const recoveryError = useAutosave((s) => s.error);
+  const recovery = useRecoveryOffers((s) => s.offers[0]);
+  const olderRecoveries = useRecoveryOffers((s) => s.offers.length - 1);
+  const recoveryError = useAutosave((s) => s.recoveryError);
   const takeOffer = useTakeRecovery((s) => s.offer);
   const takeBusy = useTakeRecovery((s) => s.busy);
   const takeError = useTakeRecovery((s) => s.error);
@@ -573,6 +578,11 @@ function AppShell() {
                     `Hay trabajo sin guardar de la sesión anterior (${formatWhen(recovery.mtimeMs)}).`,
                     `There is unsaved work from the previous session (${formatWhen(recovery.mtimeMs)}).`,
                   )}
+                {olderRecoveries > 0 &&
+                  ' ' +
+                    (olderRecoveries === 1
+                      ? tr('Después te ofrezco otro, más antiguo.', 'There’s an older one after this.')
+                      : tr(`Después te ofrezco otros ${olderRecoveries}, más antiguos.`, `There are ${olderRecoveries} older ones after this.`))}
               </span>
               <button
                 className="recovery-btn primary"
@@ -584,7 +594,7 @@ function AppShell() {
                   // devuelve una promesa: el cartel solo se va si de verdad se
                   // recuperó, no si el usuario canceló.
                   void Promise.resolve(applyRecovery(recovery)).then((ok) => {
-                    if (ok) setRecovery(null);
+                    if (ok) settled(recovery);
                   });
                 }}
               >
@@ -593,12 +603,11 @@ function AppShell() {
               <button
                 className="recovery-btn"
                 onClick={() => {
-                  discardRecovery();
-                  setRecovery(null);
+                  discardRecovery(recovery);
                   // Descartado lo de la sesión anterior, se arranca como si no
                   // hubiera habido nada: la pantalla de inicio, si está encendida
-                  // (y si no queda el cartel de la toma interrumpida).
-                  showStartAfterDiscard(false);
+                  // (y si no queda otro cartel).
+                  showStartAfterDiscard(settled(recovery));
                 }}
               >
                 {tr('Descartar', 'Discard')}
@@ -633,7 +642,7 @@ function AppShell() {
                   onClick={() => {
                     // Igual que Descartar del autosave: sin nada más que recuperar,
                     // la pantalla de inicio.
-                    const autosavePending = recovery !== null;
+                    const autosavePending = recovery !== undefined;
                     void discardInterruptedTake().then(() => showStartAfterDiscard(autosavePending));
                   }}
                 >

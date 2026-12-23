@@ -20,7 +20,7 @@ async function rig() {
   const clears: ReturnType<typeof deferred<void>>[] = [];
   const events: string[] = [];
   const api = {
-    check: vi.fn(async () => null),
+    check: vi.fn(async () => []),
     write: vi.fn((json: string) => {
       events.push('write');
       const gate = deferred<void>();

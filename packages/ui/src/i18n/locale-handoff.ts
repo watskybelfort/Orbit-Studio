@@ -80,12 +80,6 @@ export interface LocaleHandoff {
   recovered: boolean;
   /** Había cambios sin guardar. */
   dirty: boolean;
-  /**
-   * Había un cartel de «Recuperar» sin resolver. Si no lo había, el
-   * `pending.orbit` que encuentre el recargo es el autoguardado de ESTE mismo
-   * proyecto y no se ofrece como «trabajo de la sesión anterior» (04-H12).
-   */
-  recoveryPending: boolean;
 }
 
 export interface HandoffInput {
@@ -95,7 +89,6 @@ export interface HandoffInput {
   path: string | null;
   recovered: boolean;
   dirty: boolean;
-  recoveryPending: boolean;
   maxChars?: number;
 }
 
@@ -173,7 +166,6 @@ export function buildLocaleHandoff(input: HandoffInput): HandoffBuild | null {
     path: input.path,
     recovered: input.recovered,
     dirty: input.dirty,
-    recoveryPending: input.recoveryPending,
   };
   const hadHistory = input.history.length > 0;
   if (hadHistory) {
@@ -207,7 +199,6 @@ export function parseLocaleHandoff(raw: string | null): LocaleHandoff | null {
       path: typeof data.path === 'string' && data.path ? data.path : null,
       recovered: data.recovered === true,
       dirty: data.dirty === true,
-      recoveryPending: data.recoveryPending === true,
     };
   } catch {
     return null;

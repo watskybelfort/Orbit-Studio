@@ -86,7 +86,7 @@ describe('cableado en App.tsx (lectura del código)', () => {
     expect(open).toBeGreaterThan(then);
     // Y la decisión sabe si hay algo que recuperar (autosave o toma).
     const block = app.slice(then, open);
-    expect(block).toContain('const recoveryPending = offer !== null || useTakeRecovery.getState().offer !== null;');
+    expect(block).toContain('const recoveryPending = found.length > 0 || useTakeRecovery.getState().offer !== null;');
     // La vuelta tras cambiar de idioma tampoco pisa una recuperación pendiente.
     expect(block).toContain('reopen && !recoveryPending');
     expect(block).toContain('await recordingChecked');
