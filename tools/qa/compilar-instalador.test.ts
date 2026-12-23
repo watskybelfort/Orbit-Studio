@@ -81,6 +81,18 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
     expect(poner).not.toMatch(/CopyFiles|RMDir \/r/);
   });
 
+  it('la nueva se comprueba entera antes de registrarla, y a medias no acaba en 0', () => {
+    const pieza = /!macro extractEmbeddedAppPackage\n([\s\S]*?)\n!macroend/.exec(poner)?.[1] ?? '';
+    const orden = ['Nsis7z::Extract', '--poner', 'UNINSTALLER_OUT_FILE', '--confirmar', 'ORBIT_PARA 2'].map((t) => pieza.indexOf(t));
+    expect(orden.every((n, i) => n > (orden[i - 1] ?? -1)), orden.join()).toBe(true);
+    const seccion = plantilla('installSection.nsh');
+    expect(seccion.indexOf('installApplicationFiles')).toBeLessThan(seccion.indexOf('registryAddInstallInfo'));
+    // Si se para a mitad: vuelve la de antes, código 2, y «Fin» solo lo da el final bueno.
+    expect(/Function \.onInstFailed\n([\s\S]*?)FunctionEnd/.exec(guion)?.[1]).toMatch(/SetErrorLevel 2[\s\S]*--devolver/);
+    expect(guion.match(/ORBIT_AVISA \$orbitEvFin\b/g)).toHaveLength(2);
+    expect(/!macro ORBIT_PARA CODIGO ES EN\n([\s\S]*?)!macroend/.exec(guion)?.[1]).toMatch(/SetErrorLevel \$\{CODIGO\}\n\s*Quit/);
+  });
+
   it('el gancho que escribe la lista es el que electron-builder va a cargar', async () => {
     const ruta = /^artifactBuildStarted: (\S+)$/m.exec(leer('apps/desktop/electron-builder.yml'))?.[1] ?? '';
     const gancho = (await import(new URL(ruta, new URL('apps/desktop/', raiz)).href)) as { artifactBuildStarted?: unknown };

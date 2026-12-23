@@ -324,6 +324,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
       ${EndIf}
     FunctionEnd
     Function .onInstFailed
+      SetErrorLevel 2 ; se paró a mitad: que en silencio también se sepa
       ${If} $orbitPuesta == "1"
         !insertmacro ORBIT_MOTOR '--devolver "$INSTDIR"'
       ${EndIf}
