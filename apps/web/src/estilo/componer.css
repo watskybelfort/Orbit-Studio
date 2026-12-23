@@ -77,5 +77,7 @@
 
 @media (forced-colors: active) {
   .fila svg { fill: CanvasText; }
-  .generos button[aria-pressed='true'] { text-decoration: underline; }
+  /* El sistema pone un fondo detrás de cada línea: apretadas, una taparía a la de arriba. */
+  .generos button { line-height: 1.25; }
+  .generos button[aria-pressed='true'] { text-decoration: underline; text-decoration-thickness: .06em; }
 }
