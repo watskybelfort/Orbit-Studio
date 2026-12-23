@@ -7,6 +7,13 @@
  * nada que no se pueda señalar en el código. Las comprueba `test/textos.test.ts`.
  */
 export const es = {
+  comun: {
+    saltar: 'Saltar al contenido',
+    inicio: 'Orbit Studio, página de inicio',
+    otroIdioma: 'English',
+    menu: 'Menú',
+    codigo: 'Código',
+  },
   inicio: {
     titulo: 'Orbit Studio, DAW gratis para Windows con afinador de voz',
     descripcion:
@@ -18,8 +25,31 @@ export const es = {
     texto:
       'Un DAW para Windows, gratis, de código abierto y sin cuenta. Con sonidos, afinador de voz y compositor.',
     descargar: 'Descargar gratis',
+    enviar: 'Enviármelo al PC',
+    copiado: 'Enlace copiado',
     play: 'Dale al play',
     para: 'Para',
+    pista: 'Toca un hueco para poner un golpe.',
+    sinMotor: 'Este navegador no puede con el motor. Aquí tienes el mismo beat grabado.',
+    grabado: 'El beat de esta página, grabado con Orbit',
+    compas: 'Compás de 16 pasos. Flechas para moverte, espacio para poner o quitar un golpe.',
+    carriles: { bombo: 'Bombo', caja: 'Caja', hats: 'Hi-hat' },
+    paso: 'paso',
+    suena: 'Suena',
+    parado: 'Parado',
+    volumen: 'Volumen',
+  },
+  app: {
+    enlace: 'La app',
+    titular: 'Así es por dentro.',
+    texto: 'Rack, piano roll, playlist y mixer, colocados como los conoces de FL.',
+    imagen: 'La ventana de Orbit Studio con un beat abierto: el Channel Rack, la Playlist y el Mixer.',
+  },
+  pie: {
+    licencia: 'Código abierto, licencia Apache 2.0.',
+    marcas: 'FL Studio es marca de Image-Line. Orbit Studio no tiene relación con ella.',
+    tema: 'Tema',
+    temas: { sistema: 'Sistema', claro: 'Claro', oscuro: 'Oscuro' },
   },
 } as const;
 
