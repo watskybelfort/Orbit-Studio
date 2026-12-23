@@ -318,10 +318,10 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
       'onChange={(e) => commit(theme, { ...overrides, glassAlpha: Number(e.target.value) })}',
     );
     expect(panel).toContain(
-      'onChange={(e) => commitLook({ ...appearance, scale: Number(e.target.value) })}',
+      'onChange={(e) => commitLook({ ...choice, scale: Number(e.target.value) })}',
     );
     expect(panel).toContain(
-      'onChange={(e) => commitLook({ ...appearance, radius: Number(e.target.value) })}',
+      'onChange={(e) => commitLook({ ...choice, radius: Number(e.target.value) })}',
     );
     // Ningún control de este panel dispara nada del bus de comandos: el
     // archivo entero, no solo estos tres, se queda sin `store.dispatch`.
