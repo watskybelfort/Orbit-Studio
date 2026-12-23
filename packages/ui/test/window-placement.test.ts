@@ -145,6 +145,33 @@ describe('primera apertura sobre el store', () => {
     }
   });
 
+  it('Exportar toma el alto de lo que lleva dentro hasta que alguien se lo cambia (DIS-14)', async () => {
+    const { useUiStore, actions, restore } = await rig();
+    restore.setPlacedWindows([]);
+    const area = { w: 1660, h: 980 };
+    const stop = actions.watchFirstOpen();
+    const box = () => useUiStore.getState().windows.export;
+    try {
+      useUiStore.getState().openWindow('export');
+      expect(actions.followsContent('export')).toBe(true);
+      actions.fitWindowToContent('export', 510.2, area);
+      expect(box().h).toBe(511);
+      // Se despliega algo: crece, y nunca más que su parte del escritorio ni fuera de él.
+      actions.fitWindowToContent('export', 4000, area);
+      expect(box().h).toBe(Math.round(area.h * 0.86));
+      expect(box().y + box().h).toBeLessThanOrEqual(area.h);
+      actions.fitWindowToContent('export', 20, area);
+      expect(box().h).toBe(360);
+      // Moverla no cuenta; cambiarle el alto, sí.
+      useUiStore.getState().moveWindow('export', 40, 30);
+      expect(actions.followsContent('export')).toBe(true);
+      useUiStore.getState().resizeWindow('export', 500, 700);
+      expect(actions.followsContent('export')).toBe(false);
+    } finally {
+      stop();
+    }
+  });
+
   it('una ventana abierta por un layout ya está colocada', async () => {
     const { useUiStore, actions, restore } = await rig();
     restore.setPlacedWindows([]);

@@ -15,6 +15,9 @@
  *   flotante (que no se apilen) y, para el Piano Roll, el rack (que no lo
  *   tape entero, C-18).
  *
+ * - Las que llevan un formulario o una lista corta (`fit: 'content'`) se ajustan después
+ *   al alto de lo que llevan dentro (DIS-14).
+ *
  * Solo se usa con una ventana que nadie ha colocado: en cuanto el usuario la
  * mueve o la redimensiona, su caja manda (ver `window-restore`, `isPlaced`).
  *
@@ -35,6 +38,8 @@ interface SizeRule {
   /** Techo en píxeles de layout. */
   maxW: number;
   maxH: number;
+  /** El alto, el de lo que lleva dentro: `fh` y `maxH` quedan como tope. */
+  fit?: 'content';
 }
 
 /** Ventanas que ocupan el escritorio entero por diseño (las colocan los layouts). */
@@ -42,8 +47,8 @@ const LAYOUT_ONLY: ReadonlySet<string> = new Set(['channelRack', 'playlist']);
 
 const RULES: Readonly<Record<string, SizeRule>> = {
   settings: { fw: 0.5, fh: 0.82, maxW: 1100, maxH: 960 },
-  export: { fw: 0.36, fh: 0.86, maxW: 760, maxH: 1000 },
-  composer: { fw: 0.4, fh: 0.88, maxW: 900, maxH: 1000 },
+  export: { fw: 0.36, fh: 0.86, maxW: 760, maxH: 1000, fit: 'content' },
+  composer: { fw: 0.4, fh: 0.88, maxW: 900, maxH: 1000, fit: 'content' },
   audioEditor: { fw: 0.72, fh: 0.56, maxW: 1900, maxH: 820 },
   automation: { fw: 0.64, fh: 0.48, maxW: 1700, maxH: 760 },
   pianoRoll: { fw: 0.7, fh: 0.72, maxW: 2400, maxH: 1200 },
@@ -53,7 +58,11 @@ const RULES: Readonly<Record<string, SizeRule>> = {
   prisma: { fw: 0.55, fh: 0.7, maxW: 1400, maxH: 1000 },
   nova: { fw: 0.5, fh: 0.62, maxW: 1200, maxH: 900 },
   prompter: { fw: 0.36, fh: 0.8, maxW: 900, maxH: 1100 },
-  stems: { fw: 0.34, fh: 0.76, maxW: 760, maxH: 1000 },
+  stems: { fw: 0.34, fh: 0.76, maxW: 760, maxH: 1000, fit: 'content' },
+  collab: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },
+  projectInfo: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },
+  lfo: { fw: 0.4, fh: 0.6, maxW: 1100, maxH: 900, fit: 'content' },
+  history: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },
 };
 const DEFAULT_RULE: SizeRule = { fw: 0.4, fh: 0.6, maxW: 1100, maxH: 900 };
 
@@ -81,6 +90,29 @@ export function initialWindowSize(
     w: Math.round(Math.min(roomW, Math.max(floorW, Math.min(rule.maxW, area.w * rule.fw)))),
     h: Math.round(Math.min(roomH, Math.max(floorH, Math.min(rule.maxH, area.h * rule.fh)))),
   };
+}
+
+/** ¿Se ajusta al alto de lo que lleva dentro? */
+export function fitsContent(id: string): boolean {
+  return RULES[id]?.fit === 'content';
+}
+
+/**
+ * La misma ventana con el alto que pide su contenido (`needed`, con la cabecera): nunca
+ * menos que su caja de fábrica ni más que su parte del escritorio. Crece y mengua por
+ * abajo; si así se sale, sube lo justo.
+ */
+export function fittedBox(
+  id: string,
+  box: WindowBox,
+  needed: number,
+  area: WorkspaceSize,
+  factory: WorkspaceSize,
+  minimum: WorkspaceSize,
+): WindowBox {
+  const top = initialWindowSize(id, area, factory, minimum).h;
+  const h = Math.min(top, Math.max(Math.ceil(needed), Math.min(factory.h, top), minimum.h));
+  return { ...box, h, y: Math.max(0, Math.min(box.y, area.h - h - GAP)) };
 }
 
 /** Otra ventana abierta en el escritorio. */

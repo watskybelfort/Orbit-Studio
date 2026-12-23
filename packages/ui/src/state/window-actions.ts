@@ -46,7 +46,7 @@ import {
   type WorkspaceSize,
 } from '../shell/window-bounds';
 import { isWindowShownIn, windowKeyAction, type StackedWindow } from '../shell/window-visibility';
-import { initialWindowSize, placeNewWindow, placesOnFirstOpen, type PlacedNeighbour } from '../shell/window-placement';
+import { fitsContent, fittedBox, initialWindowSize, placeNewWindow, placesOnFirstOpen, type PlacedNeighbour } from '../shell/window-placement';
 
 export { clearWindowRestore } from './window-restore';
 
@@ -294,7 +294,26 @@ export function placeOnFirstOpen(id: WindowId, area: WorkspaceSize = workspaceAr
     others.push({ id: key, floating: placesOnFirstOpen(key) && key !== 'pianoRoll' && key !== 'mixer', ...shown });
   }
   setBox(id, placeNewWindow(id, size, area, others, minimum));
+  if (fitsContent(id)) fitted.set(id, useUiStore.getState().windows[id].h);
   return true;
+}
+
+/** El alto que se le puso sola a cada una. */
+const fitted = new Map<WindowId, number>();
+
+/** ¿Sigue ajustándose a lo que lleva dentro? Hasta que alguien le cambia el alto. */
+export function followsContent(id: WindowId): boolean {
+  return fitted.get(id) === useUiStore.getState().windows[id]?.h && !isMarkedMaximized(id);
+}
+
+/** La deja con el alto que pide su contenido (DIS-14). `needed`, con la cabecera y sin escala. */
+export function fitWindowToContent(id: WindowId, needed: number, area: WorkspaceSize = workspaceArea()): void {
+  const win = useUiStore.getState().windows[id];
+  if (!win?.open || isDetached(id) || !(needed > 0) || area.w <= 0 || area.h <= 0) return;
+  unmarkMaximized(id);
+  const box = fittedBox(id, win, needed, area, factoryWindowSize(id), windowMinimum(id));
+  fitted.set(id, box.h);
+  setBox(id, box);
 }
 
 /**

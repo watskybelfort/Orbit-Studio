@@ -92,13 +92,13 @@ const defaultWindows: Record<WindowId, WindowState> = {
   settings: { open: false, x: 260, y: 120, w: 640, h: 480, z: 1 },
   // 460×620: con 500 de alto las opciones avanzadas quedaban bajo el scroll
   // (C-02). Es el suelo del tamaño inicial; en pantallas grandes crece.
-  export: { open: false, x: 320, y: 100, w: 460, h: 620, z: 1 },
+  export: { open: false, x: 320, y: 100, w: 460, h: 360, z: 1 },
   automation: { open: false, x: 240, y: 140, w: 720, h: 380, z: 1 },
-  lfo: { open: false, x: 280, y: 200, w: 780, h: 300, z: 1 },
+  lfo: { open: false, x: 280, y: 200, w: 780, h: 260, z: 1 },
   nova: { open: false, x: 200, y: 90, w: 760, h: 470, z: 1 },
   prisma: { open: false, x: 150, y: 70, w: 940, h: 580, z: 1 },
   channelEditor: { open: false, x: 220, y: 100, w: 820, h: 540, z: 1 },
-  history: { open: false, x: 320, y: 120, w: 420, h: 460, z: 1 },
+  history: { open: false, x: 320, y: 120, w: 420, h: 340, z: 1 },
   projectInfo: { open: false, x: 340, y: 140, w: 460, h: 480, z: 1 },
   collab: { open: false, x: 380, y: 140, w: 420, h: 380, z: 1 },
   scope: { open: false, x: 300, y: 180, w: 560, h: 360, z: 1 },

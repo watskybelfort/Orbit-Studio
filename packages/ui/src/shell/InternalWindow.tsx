@@ -9,7 +9,7 @@
  */
 
 import { tr } from '@orbit/core';
-import { cloneElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDetachedStore } from '../state/detached';
 import { useUiStore, type WindowId, WINDOW_IDS } from '../state/ui';
@@ -18,7 +18,9 @@ import { isMarkedMaximized } from '../state/window-restore';
 import {
   maximizeWindow,
   refreshMaximizedWindow,
+  fitWindowToContent,
   settleArrangement,
+  followsContent,
   tileWindow,
   toggleMaximizeWindow,
 } from '../state/window-actions';
@@ -37,6 +39,7 @@ import {
   tileBox,
   type SnapZone,
 } from './window-bounds';
+import { fitsContent } from './window-placement';
 import { EDITOR_GUIDES } from './editor-guides';
 import { useExit } from './useExit';
 import './studio-guide.css';
@@ -97,6 +100,16 @@ function viewportRectOf(element: Element): ViewportRect | null {
   if (!(workspace instanceof HTMLElement)) return null;
   const rect = workspace.getBoundingClientRect();
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+}
+
+/** El alto que pediría la ventana si nada la estirara ni la recortara, sin la escala. */
+function neededHeight(section: HTMLElement): number {
+  const { height } = section.style;
+  const scale = section.offsetHeight / parseFloat(height) || 1;
+  section.style.height = 'max-content';
+  const needed = section.offsetHeight / scale;
+  section.style.height = height;
+  return needed;
 }
 
 export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: InternalWindowProps) {
@@ -372,6 +385,10 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         return;
       }
       if (!area) return;
+      if (fitsContent(id) && section.current) {
+        fitWindowToContent(id, neededHeight(section.current), area);
+        return;
+      }
       toggleMaximizeWindow(id, area, { w: minW, h: minH });
     },
     [id, area, minW, minH],
@@ -402,6 +419,27 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
 
   const section = useRef<HTMLElement>(null);
   const phase = useExit(win.open, section);
+  // El alto de lo que lleva dentro (DIS-14), antes de que se pinte y mientras nadie le
+  // cambie el alto: al desplegar «Más opciones», la ventana crece.
+  useLayoutEffect(() => {
+    const el = section.current;
+    const body = el?.querySelector('.iw-body');
+    if (!held || !el || !body || !fitsContent(id)) return;
+    const fit = (): void => {
+      if (followsContent(id) && !body.querySelector('.iw-skeleton')) fitWindowToContent(id, neededHeight(el));
+    };
+    fit();
+    let frameId = 0;
+    const watch = new MutationObserver(() => {
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(fit);
+    });
+    watch.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+    return () => {
+      cancelAnimationFrame(frameId);
+      watch.disconnect();
+    };
+  }, [held, id]);
   /** Lo último que se pintó. */
   const frame = useRef<ReactElement<HTMLAttributes<HTMLElement>> | null>(null);
 
