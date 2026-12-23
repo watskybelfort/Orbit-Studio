@@ -40,7 +40,6 @@ function ScopeLoudness() {
   const integrated = useLiveLoudness((s) => s.integrated);
   const shortTerm = useLiveLoudness((s) => s.shortTerm);
   const truePeak = useLiveLoudness((s) => s.truePeak);
-  const stale = useLiveLoudness((s) => s.stale);
   const main = lufsFigure(integrated);
   const target = formatUnit(LUFS_TARGET, 'LUFS');
 
@@ -51,7 +50,7 @@ function ScopeLoudness() {
       <Figure label={tr('Integrado', 'Integrated')} title={tr('LUFS de todo lo que ha sonado: es el que cuenta para subirla', 'LUFS of everything played so far: the one that counts for streaming')} figure={main} />
       <Figure label={tr('Corto plazo', 'Short-term')} title={tr('LUFS de los últimos 3 segundos', 'LUFS over the last 3 seconds')} figure={lufsFigure(shortTerm)} />
       <Figure label={tr('Pico real', 'True peak')} title={tr('El pico entre muestras, en dB. Por debajo de −1 no satura al pasarla a MP3', 'The peak between samples, in dB. Below −1 it will not clip when encoded to MP3')} figure={peakFigure(truePeak)} />
-      <div className="scope-lufs-target">{tr('objetivo', 'target')} {target}{stale ? tr(' · en pausa', ' · paused') : ''}</div>
+      <div className="scope-lufs-target">{tr('objetivo', 'target')} {target}</div>
       <div className="scope-lufs-bar" data-look={main.look} title={tr(`De −30 a 0 LUFS. La marca, el objetivo: ${target}`, `From −30 to 0 LUFS. The mark is the target: ${target}`)}>
         <i style={{ inlineSize: `${barPosition(integrated) * 100}%` }} />
         <b style={{ insetInlineStart: `${barPosition(LUFS_TARGET) * 100}%` }} />

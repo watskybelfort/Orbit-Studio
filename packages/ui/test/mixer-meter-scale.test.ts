@@ -24,28 +24,22 @@ describe('marcas en dB', () => {
 
 describe('LUFS del master', () => {
   it('en silencio: «—», nunca -120.7 ni en verde', () => {
-    const r = loudnessReadout({ integrated: -120.7, shortTerm: -120.7, stale: false, playing: true });
+    const r = loudnessReadout({ integrated: -120.7, shortTerm: -120.7, playing: true });
     expect(r.integrated.text).toBe('—');
     expect(r.integrated.tone).toBe('none');
     expect(r.shortTerm.text).toBe('—');
   });
 
   it('sonando: integrado y corto plazo, verde dentro de -14 y caliente por encima', () => {
-    const r = loudnessReadout({ integrated: -15.2, shortTerm: -12.1, stale: false, playing: true });
+    const r = loudnessReadout({ integrated: -15.2, shortTerm: -12.1, playing: true });
     expect(r.integrated).toEqual({ text: '−15,2', tone: 'ok' });
     expect(r.shortTerm).toEqual({ text: '−12,1', tone: 'hot' });
   });
 
   it('parado: el integrado es la última reproducción, en gris; el corto plazo no existe', () => {
-    const r = loudnessReadout({ integrated: -14.1, shortTerm: -14.3, stale: false, playing: false });
+    const r = loudnessReadout({ integrated: -14.1, shortTerm: -14.3, playing: false });
     expect(r.integrated).toEqual({ text: '−14,1', tone: 'idle' });
     expect(r.shortTerm.text).toBe('—');
     expect(r.title).toMatch(/última reproducción|last playback/);
-  });
-
-  it('con el tap en otra pista, lo congelado va en gris', () => {
-    const r = loudnessReadout({ integrated: -10, shortTerm: -9, stale: true, playing: true });
-    expect(r.integrated.tone).toBe('idle');
-    expect(r.shortTerm.text).toBe('—');
   });
 });

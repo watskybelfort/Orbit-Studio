@@ -280,6 +280,8 @@ describe('kernel: medidores y scope', () => {
     const fb = b.meterFrame();
     expect(fb.scope).toBeDefined();
     expect(energia(fb.scope!)).toBe(0);
+    // Y con él, el master, que sí suena: el LUFS no se para al elegir una pista.
+    expect(energia(fb.master!)).toBeGreaterThan(0);
 
     // Compatibilidad: sin trackIndex el tap es el master (que sí lleva señal).
     const c = new KernelCore(44100);
@@ -287,7 +289,13 @@ describe('kernel: medidores y scope', () => {
     c.handleMessage({ type: 'setScope', enabled: true });
     c.handleMessage({ type: 'play', fromBeat: 0 });
     runBlocks(c, 60);
-    expect(energia(c.meterFrame().scope!)).toBeGreaterThan(0);
+    const fc = c.meterFrame();
+    expect(energia(fc.scope!)).toBeGreaterThan(0);
+    expect(fc.master).toBeUndefined();
+    // El mismo audio lo dé el tap que lo dé, y cambiar de pista no lo corta.
+    expect(fb.master).toEqual(fc.scope);
+    c.handleMessage({ type: 'setScope', enabled: true, trackIndex: 2 });
+    expect(c.meterFrame().master).toEqual(fc.scope);
   });
 });
 

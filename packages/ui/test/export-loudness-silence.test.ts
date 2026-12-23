@@ -46,7 +46,7 @@ describe('el suelo del silencio no es una medida', () => {
 
   it('el medidor en vivo no guarda como «última medida» una lectura bajo la puerta', () => {
     const src = readSource('state/live-loudness.ts');
-    expect(src).toContain('owns && isMeasuredLoudness(snap.integrated)');
+    expect(src).toMatch(/const lastMeasured =\s*(\/\/.*\s*)*isMeasuredLoudness\(snap\.integrated\)\s*\?/);
   });
 
   it('Exportar mide el tema offline al abrir y elige con pickMeasurement', () => {

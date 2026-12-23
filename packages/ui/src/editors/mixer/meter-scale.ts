@@ -51,8 +51,6 @@ export interface LoudnessReadout {
 export interface LoudnessInput {
   integrated: number | null;
   shortTerm: number | null;
-  /** El tap mira otra pista: lo de arriba es una lectura congelada. */
-  stale: boolean;
   /** Suena el transporte. */
   playing: boolean;
 }
@@ -71,10 +69,9 @@ function fmt(v: number): string {
  * - El integrado se distingue del corto plazo: dos números con su rótulo.
  * - Parado, el integrado es «el de la última reproducción», en gris; el corto
  *   plazo no existe (no suena nada): «—».
- * - Con el tap en otra pista, todo lo que hay está congelado: gris.
  */
 export function loudnessReadout(input: LoudnessInput): LoudnessReadout {
-  const live = input.playing && !input.stale;
+  const live = input.playing;
   const integratedMeasured = isMeasuredLoudness(input.integrated);
   const shortMeasured = live && isMeasuredLoudness(input.shortTerm);
   const integrated = integratedMeasured
@@ -86,12 +83,7 @@ export function loudnessReadout(input: LoudnessInput): LoudnessReadout {
   const shortTerm = shortMeasured
     ? { text: fmt(input.shortTerm as number), tone: ((input.shortTerm as number) > LUFS_TARGET ? 'hot' : 'ok') as LoudnessTone }
     : { text: '—', tone: 'none' as LoudnessTone };
-  const title = input.stale
-    ? tr(
-        'LUFS del master — en pausa: hay un espectro de otra pista abierto (el tap del kernel solo puede mirar una pista a la vez)',
-        'Master LUFS — paused: another track has a spectrum open (the kernel tap can only watch one track at a time)',
-      )
-    : !input.playing
+  const title = !input.playing
       ? integratedMeasured
         ? tr(
             'LUFS integrado de la última reproducción (parado). Dale a play para medir en vivo — objetivo de streaming: −14 LUFS',

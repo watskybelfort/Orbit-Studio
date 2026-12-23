@@ -3,8 +3,9 @@
  * el usuario vea que va camino a -14 LUFS (el objetivo de streaming del
  * proyecto) ANTES de exportar, no después. `run-export.ts`/`ExportPanel.tsx`
  * ya miden esto con `analyzeMix` sobre el archivo terminado; esto es lo
- * mismo, corriendo mientras suena, sobre el mismo tap que ya usa el Orbit
- * Scope (`scopeFrame`, mono L+R/2 — ver `state/scope-track.ts`).
+ * mismo, corriendo mientras suena, sobre el tap del Orbit Scope (mono L+R/2).
+ * El motor manda siempre el master, también con el espectro de otra pista
+ * abierto: elegir una pista en el Mixer no para la medida.
  *
  * Va al paso de los cuadros del motor, no de la pantalla (REN-08): antes tenía su propio
  * bucle, que con la canción parada daba 60 vueltas por segundo para nada y, minimizada la
@@ -23,7 +24,7 @@ import { engine, store } from './app';
 import { isMeasuredLoudness } from './loudness-gate';
 import { LiveLoudnessMeter, SHORT_TERM_SEC } from './loudness-meter';
 import { onMeterFrame } from './meter-feed';
-import { acquireScopeTracked, isScopeTrackActive, MASTER_TRACK, useScopeTrack } from './scope-track';
+import { acquireScopeTracked, MASTER_TRACK } from './scope-track';
 import { create } from 'zustand';
 
 const SNAPSHOT_INTERVAL_MS = 150;
@@ -34,12 +35,6 @@ interface LiveLoudnessState {
   integrated: number | null;
   shortTerm: number | null;
   truePeak: number;
-  /**
-   * El tap está sirviendo AHORA MISMO otra pista (alguien abrió su espectro):
-   * los números de arriba son la última lectura válida del master, congelada,
-   * no lo que suena en este instante.
-   */
-  stale: boolean;
   /** Al menos un consumidor pidió el medidor (útil para no pintar "-∞" antes de tiempo). */
   active: boolean;
   /**
@@ -61,7 +56,6 @@ export const useLiveLoudness = create<LiveLoudnessState>(() => ({
   integrated: null,
   shortTerm: null,
   truePeak: -Infinity,
-  stale: false,
   active: false,
   lastMeasured: null,
 }));
@@ -78,18 +72,19 @@ let silence = 0;
 let pending = false;
 
 function ingest(frame: MeterFrame): void {
-  const owns = isScopeTrackActive(MASTER_TRACK);
+  // Sin `master`, el tap mira el master y va en `scope`.
+  const samples = frame.master ?? frame.scope;
   // Otro proyecto: el integrado de la canción anterior no se mezcla con esta.
   if (store.historyEpoch !== meterEpoch) {
     meterEpoch = store.historyEpoch;
     meter.reset();
     pending = true;
   }
-  if (owns && frame.scope) {
-    silence = audible(frame.peaks[MASTER_TRACK]) > 0 ? 0 : silence + frame.scope.length / engine.sampleRate;
+  if (samples) {
+    silence = audible(frame.peaks[MASTER_TRACK]) > 0 ? 0 : silence + samples.length / engine.sampleRate;
     if (silence <= SILENCE_SEC) {
       meter.configure(engine.sampleRate);
-      meter.pushMono(frame.scope);
+      meter.pushMono(samples);
       pending = true;
     }
   }
@@ -103,7 +98,7 @@ function ingest(frame: MeterFrame): void {
     // Solo una lectura con audio por encima de la puerta absoluta (−70 LUFS)
     // es «la última medida»: con la canción parada el integrado es el suelo
     // del silencio (≈ −120,7), y guardarlo pisaba la medida buena de antes.
-    owns && isMeasuredLoudness(snap.integrated)
+    isMeasuredLoudness(snap.integrated)
       ? prevLast &&
         prevLast.epoch === meterEpoch &&
         prevLast.integrated === snap.integrated &&
@@ -131,9 +126,8 @@ export function acquireLiveLoudness(): () => void {
     lastSnapshotAt = 0;
     silence = 0;
     pending = false;
-    const watchTap = () => useLiveLoudness.setState({ stale: !isScopeTrackActive(MASTER_TRACK) });
-    release = [acquireScopeTracked(MASTER_TRACK), onMeterFrame(ingest), useScopeTrack.subscribe(watchTap)];
-    useLiveLoudness.setState({ active: true, stale: !isScopeTrackActive(MASTER_TRACK) });
+    release = [acquireScopeTracked(MASTER_TRACK), onMeterFrame(ingest)];
+    useLiveLoudness.setState({ active: true });
   }
   let released = false;
   return () => {
@@ -148,7 +142,6 @@ export function acquireLiveLoudness(): () => void {
         integrated: null,
         shortTerm: null,
         truePeak: -Infinity,
-        stale: false,
         active: false,
       });
     }

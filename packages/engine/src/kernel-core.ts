@@ -224,6 +224,7 @@ const FRAME_INPUT_PEAKS = 5;
 const FRAME_CAPTURE = 6; // y el siguiente: L y R
 const FRAME_INPUT = 8; // de cuatro en cuatro por ruta: cruda L y R, impresa L y R
 const FRAME_SLOTS = FRAME_INPUT + 4 * MAX_INPUT_ROUTES; // y los cuatro siguientes: puntos, vivos, detalle y los dos audios
+const FRAME_MASTER = FRAME_SLOTS + 5;
 /** Más de lo que mide ninguno (el mayor, una captura entera). */
 const FRAME_SIZES = CAPTURE_BUFFER * 2;
 
@@ -857,6 +858,9 @@ export class KernelCore {
   private scopeTrack = 0;
   private scopeRing = new Float32Array(2048);
   private scopePos = 0;
+  /** El master, siempre que el tap esté encendido: el LUFS lo mide aunque se mire otra pista. */
+  private masterRing = new Float32Array(2048);
+  private masterPos = 0;
   /** Grabación de la salida de una pista (-1 = ninguna). */
   private captureTrack = -1;
   private captureL = new Float32Array(CAPTURE_BUFFER);
@@ -1027,6 +1031,7 @@ export class KernelCore {
         if (msg.enabled && (!this.scopeEnabled || nextTrack !== this.scopeTrack)) {
           this.scopeRing.fill(0);
         }
+        if (msg.enabled && !this.scopeEnabled) this.masterRing.fill(0);
         this.scopeEnabled = msg.enabled;
         this.scopeTrack = nextTrack;
         break;
@@ -5028,7 +5033,12 @@ export class KernelCore {
       this.trackSumSq[t] = sumSq;
 
       // Tap del Orbit Scope: copia post-fader de la pista elegida (0 = master)
-      if (this.scopeEnabled && t === this.scopeTrack) {
+      if (this.scopeEnabled && t === 0) {
+        for (let i = 0; i < n; i++) {
+          this.masterRing[this.masterPos] = (bl[i]! + br[i]!) * 0.5;
+          this.masterPos = (this.masterPos + 1) & 2047;
+        }
+      } else if (this.scopeEnabled && t === this.scopeTrack) {
         for (let i = 0; i < n; i++) {
           this.scopeRing[this.scopePos] = (bl[i]! + br[i]!) * 0.5;
           this.scopePos = (this.scopePos + 1) & 2047;
@@ -5454,9 +5464,15 @@ export class KernelCore {
     }
     if (this.scopeEnabled) {
       // Copia ordenada del anillo (lo más antiguo primero).
-      const scope = this.frameArray(reuse, FRAME_SCOPE, 2048);
-      for (let i = 0; i < 2048; i++) scope[i] = this.scopeRing[(this.scopePos + i) & 2047]!;
-      frame.scope = scope;
+      const master = this.frameArray(reuse, FRAME_MASTER, 2048);
+      for (let i = 0; i < 2048; i++) master[i] = this.masterRing[(this.masterPos + i) & 2047]!;
+      if (this.scopeTrack === 0) frame.scope = master;
+      else {
+        const scope = this.frameArray(reuse, FRAME_SCOPE, 2048);
+        for (let i = 0; i < 2048; i++) scope[i] = this.scopeRing[(this.scopePos + i) & 2047]!;
+        frame.scope = scope;
+        frame.master = master;
+      }
     }
     // Pico por ruta: solo con enrutado declarado. Sin él, el número de
     // siempre (`inputPeak`) ya lo dice todo y mandar un array de uno sería

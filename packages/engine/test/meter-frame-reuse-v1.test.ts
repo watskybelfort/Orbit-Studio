@@ -61,7 +61,7 @@ describe('el cuadro de medidores del worklet (`reuse`)', () => {
       last = core.meterFrame(0, true);
     }
     // Está todo: si un día dejara de salir, esta prueba no mediría nada.
-    expect(last).toMatchObject({ inputPeaks: { length: 2 }, notes: { length: 3 }, scope: { length: 2048 }, captureL: { length: 2048 } });
+    expect(last).toMatchObject({ inputPeaks: { length: 2 }, notes: { length: 3 }, scope: { length: 2048 }, master: { length: 2048 }, captureL: { length: 2048 } });
     expect(last!.inputCaptures).toHaveLength(2);
     expect(last!.inputCaptures![1]!.printedR).toHaveLength(2048);
     expect(last!.tune!.length).toBeGreaterThan(40);

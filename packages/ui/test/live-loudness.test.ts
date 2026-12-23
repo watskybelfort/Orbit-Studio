@@ -17,12 +17,12 @@ const { acquireScopeTracked } = await import('../src/state/scope-track');
 let now = 0;
 let release: (() => void) | null = null;
 
-/** Un cuadro como los del motor: 2048 muestras de un tono de 1 kHz con esa amplitud. */
-function send(amp: number, seconds: number): void {
+/** Un cuadro como los del motor: 2048 muestras de un tono de 1 kHz con esa amplitud. Con `track`, el tap mira otra pista. */
+function send(amp: number, seconds: number, track: Float32Array | null = null): void {
   for (let t = 0; t < seconds; t += 2048 / SR) {
     now += (2048 / SR) * 1000;
-    const scope = Float32Array.from({ length: 2048 }, (_, i) => amp * Math.sin((2 * Math.PI * 1000 * i) / SR));
-    publishMeterFrame({ peaks: new Float32Array([amp]), scope } as unknown as MeterFrame);
+    const master = Float32Array.from({ length: 2048 }, (_, i) => amp * Math.sin((2 * Math.PI * 1000 * i) / SR));
+    publishMeterFrame({ peaks: new Float32Array([amp]), ...(track ? { scope: track, master } : { scope: master }) } as unknown as MeterFrame);
   }
 }
 
@@ -40,12 +40,11 @@ afterEach(() => {
 describe('LUFS en vivo, cuadro a cuadro', () => {
   it('mide lo que suena', () => {
     send(0.25, 5);
-    const { integrated, shortTerm, stale } = useLiveLoudness.getState();
+    const { integrated, shortTerm } = useLiveLoudness.getState();
     // Un tono mono de 1 kHz a −12 dBFS, en los dos lados: unos −12 LUFS.
     expect(integrated).toBeGreaterThan(-13);
     expect(integrated).toBeLessThan(-11);
     expect(shortTerm).toBeCloseTo(integrated!, 0);
-    expect(stale).toBe(false);
   });
 
   it('tras parar, el corto plazo llega al silencio y ya nadie se entera de nada', () => {
@@ -68,15 +67,17 @@ describe('LUFS en vivo, cuadro a cuadro', () => {
     expect(useLiveLoudness.getState().integrated).toBeCloseTo(kept.integrated!, 0);
   });
 
-  it('si otra vista se lleva el tap, lo dice en el acto y congela lo medido', () => {
+  it('con el espectro de otra pista abierto sigue midiendo el master, y solo el master', () => {
     send(0.25, 5);
-    const before = useLiveLoudness.getState().integrated;
+    const before = useLiveLoudness.getState();
     const other = acquireScopeTracked(3);
-    expect(useLiveLoudness.getState().stale).toBe(true);
-    send(0.01, 5); // es el audio de la pista 3: no cuenta
-    expect(useLiveLoudness.getState().integrated).toBeCloseTo(before!, 3);
+    send(0.0625, 5, new Float32Array(2048).fill(0.9)); // el master baja 12 dB; la pista 3 no cuenta
+    const during = useLiveLoudness.getState();
+    expect(during.shortTerm! - before.shortTerm!).toBeCloseTo(-12, 0);
+    expect(during.truePeak).toBeCloseTo(before.truePeak, 3);
     other();
-    expect(useLiveLoudness.getState().stale).toBe(false);
+    send(0.25, 5);
+    expect(useLiveLoudness.getState().shortTerm).toBeCloseTo(before.shortTerm!, 0);
   });
 
   it('otro proyecto empieza de cero, y se guarda la última medida con su proyecto', () => {

@@ -48,13 +48,12 @@ export function FaderScale() {
 export function MasterLoudness() {
   const integrated = useLiveLoudness((s) => s.integrated);
   const shortTerm = useLiveLoudness((s) => s.shortTerm);
-  const stale = useLiveLoudness((s) => s.stale);
   const playing = useUiStore((s) => s.playing);
   useEffect(() => acquireLiveLoudness(), []);
   // «—» en silencio (nunca -120.7, y nunca en verde), el integrado separado
   // del corto plazo, y parado en gris: es la última reproducción, no lo que
   // suena (crítico externo C-10). Reglas en `meter-scale.ts`.
-  const r = loudnessReadout({ integrated, shortTerm, stale, playing });
+  const r = loudnessReadout({ integrated, shortTerm, playing });
   return (
     <div className="strip-lufs" title={r.title}>
       <span className="strip-lufs-row">

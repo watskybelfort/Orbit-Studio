@@ -581,6 +581,8 @@ export interface MeterFrame {
   mixLatency?: number;
   /** Últimos samples de la pista tapeada (mono L+R/2) para el Orbit Scope; solo si está activado. */
   scope?: Float32Array;
+  /** Lo mismo del master, cuando el tap mira otra pista (si mira el master, es `scope`). */
+  master?: Float32Array;
   /** Audio grabado de la pista en captura desde el frame anterior (estéreo). */
   captureL?: Float32Array;
   captureR?: Float32Array;
