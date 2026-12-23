@@ -51,7 +51,8 @@
 
 @media (max-width: 767px) {
   .beat { grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; min-height: 0; padding-top: 8px; }
-  .beat-anillo { order: -1; justify-self: center; width: min(100%, 44dvh); margin: 0 0 30px; }
+  .beat-anillo { order: -1; justify-self: center; width: min(100%, 44dvh); margin: 0 0 40px; }
+  .pista { top: calc(100% + 2px); }
   .beat h1 { font-size: clamp(40px, 12vw, 52px); }
   .beat-texto > p { margin-top: 12px; font-size: 17px; line-height: 25px; }
   .botones { margin-top: 20px; }

@@ -71,6 +71,14 @@ export const en: Textos = {
       },
     },
   },
+  perdida: {
+    titulo: 'Page not found, Orbit Studio',
+    descripcion: 'This address does not exist on the Orbit Studio website.',
+    titular1: 'This bar',
+    titular2: 'is empty.',
+    texto: 'The page you are looking for is not here. Fill the bar, or go back to the start.',
+    volver: 'Back to the start',
+  },
   pie: {
     licencia: 'Open source, Apache 2.0 license',
     marcas: 'FL Studio is a trademark of Image-Line. Orbit Studio is not affiliated with it.',

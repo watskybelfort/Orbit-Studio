@@ -6,12 +6,12 @@
 import { IconStop } from '../../../../packages/ui/src/icons';
 import { Emblema, Nombre } from '../../../../packages/ui/src/marca';
 import { BEAT } from '../datos/beat';
-import { RUTAS, SECCIONES, type Idioma, type Pagina } from '../datos/rutas';
+import { enOtroIdioma, RUTAS, SECCIONES, type Idioma, type Pagina } from '../datos/rutas';
 import { REPOSITORIO } from '../datos/sitio';
 import { TEXTOS } from '../textos';
 
 /** Sale en cuanto algo suena y no se va hasta que se para (islas/transporte.ts). El anillo da una vuelta por compás. */
-function Transporte({ idioma }: { idioma: Idioma }) {
+function Transporte({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
   const t = TEXTOS[idioma].beat;
   return (
     <div className="transporte" id="transporte" hidden>
@@ -22,7 +22,7 @@ function Transporte({ idioma }: { idioma: Idioma }) {
         </svg>
         <IconStop size={16} fill="currentColor" />
       </button>
-      <span>{BEAT.nombre} · {BEAT.tempo} BPM</span>
+      <span>{pagina === 'perdida' ? '' : `${BEAT.nombre} · `}{BEAT.tempo} BPM</span>
       <input type="range" min="0" max="1" step="0.01" defaultValue="0.5" aria-label={t.volumen} />
     </div>
   );
@@ -30,14 +30,14 @@ function Transporte({ idioma }: { idioma: Idioma }) {
 
 function Enlaces({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
   const t = TEXTOS[idioma];
-  const otro: Idioma = idioma === 'es' ? 'en' : 'es';
+  const otro = enOtroIdioma(pagina, idioma);
   // En la portada basta con el ancla; desde otra página, primero hay que volver.
   const portada = pagina === 'inicio' ? '' : RUTAS.inicio[idioma];
   return (
     <>
       {SECCIONES.map((s) => <a key={s} href={`${portada}#${s}`}>{t[s].enlace}</a>)}
       <a href={REPOSITORIO}>{t.comun.codigo}</a>
-      <a href={RUTAS[pagina][otro]} lang={otro} hrefLang={otro}>{t.comun.otroIdioma}</a>
+      <a href={otro.ruta} lang={otro.idioma} hrefLang={otro.idioma}>{t.comun.otroIdioma}</a>
     </>
   );
 }
@@ -51,7 +51,7 @@ export function Barra({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
           <Emblema size={28} />
           <Nombre size={15} />
         </a>
-        <Transporte idioma={idioma} />
+        <Transporte idioma={idioma} pagina={pagina} />
         <nav className="barra-enlaces">
           <Enlaces idioma={idioma} pagina={pagina} />
         </nav>

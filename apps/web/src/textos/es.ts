@@ -77,6 +77,14 @@ export const es = {
       },
     },
   },
+  perdida: {
+    titulo: 'Página no encontrada, Orbit Studio',
+    descripcion: 'Esta dirección no existe en la web de Orbit Studio.',
+    titular1: 'Este compás',
+    titular2: 'está vacío.',
+    texto: 'La página que buscas no está aquí. Llénalo tú, o vuelve al principio.',
+    volver: 'Volver al inicio',
+  },
   pie: {
     licencia: 'Código abierto, licencia Apache 2.0',
     marcas: 'FL Studio es marca de Image-Line. Orbit Studio no tiene relación con ella.',

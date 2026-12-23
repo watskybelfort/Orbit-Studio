@@ -9,11 +9,19 @@ export type Idioma = (typeof IDIOMAS)[number];
 export const RUTAS = {
   inicio: { es: '/', en: '/en/' },
   privacidad: { es: '/privacidad', en: '/en/privacy' },
+  /** La que se sirve cuando la dirección no existe: Cloudflare busca el `404.html` más cercano. */
+  perdida: { es: '/404', en: '/en/404' },
 } as const satisfies Record<string, Record<Idioma, string>>;
 
 export type Pagina = keyof typeof RUTAS;
 
 export const PAGINAS = Object.keys(RUTAS) as Pagina[];
+
+/** La misma página en el otro idioma. Desde una perdida, la portada. */
+export function enOtroIdioma(pagina: Pagina, idioma: Idioma): { idioma: Idioma; ruta: string } {
+  const otro = idioma === 'es' ? 'en' : 'es';
+  return { idioma: otro, ruta: RUTAS[pagina === 'perdida' ? 'inicio' : pagina][otro] };
+}
 
 /**
  * Las secciones de la portada que tienen sitio en la barra, en su orden. Solo

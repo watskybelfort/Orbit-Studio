@@ -31,6 +31,11 @@ export function montarAnillo(caja: HTMLElement): void {
   const aviso = document.querySelector<HTMLElement>('#aviso');
   const pista = document.querySelector<HTMLElement>('#pista');
   const boton = document.querySelector<HTMLButtonElement>('#play');
+  /** El de la página perdida ya está abierto, sin golpes y callado: el primero que se pone lo enciende. */
+  const vacio = 'vacio' in caja.dataset;
+  // Ya, y no al abrirlo: con el navegador ocioso el motor puede llegar antes que el tamaño del anillo.
+  if (vacio) sesion.empezarVacia();
+  const estaAbierto = () => vacio || sesion.estado !== 'parado';
 
   const lienzo = document.createElement('canvas');
   lienzo.setAttribute('aria-hidden', 'true');
@@ -60,6 +65,8 @@ export function montarAnillo(caja: HTMLElement): void {
   let enCentro = false;
   let tocado = false;
   let aLaVista = true;
+  /** Hasta cuándo hay algo que mover aparte del beat y la apertura: luces que se apagan, el puntero que pasa. */
+  let hasta = 0;
 
   function sonar(ahora: number): void {
     const { estudio } = sesion;
@@ -94,23 +101,27 @@ export function montarAnillo(caja: HTMLElement): void {
   function pintar(ahora: number): void {
     const dt = Math.min(34, ahora - antes);
     antes = ahora;
-    const abierto = sesion.estado !== 'parado';
+    const abierto = estaAbierto();
+    const encendido = sesion.estado !== 'parado';
     escena.T = reducido.matches ? DURA : Math.max(0, Math.min(DURA, escena.T + (abierto ? dt : -dt * VUELVE)));
     sonar(ahora);
     ondear(dt);
-    const espera = abierto && !sesion.estudio?.reloj.enMarcha && !reducido.matches;
+    const espera = encendido && !sesion.estudio?.reloj.enMarcha && !reducido.matches;
     escena.latido = espera ? 0.5 - 0.5 * Math.cos((ahora / 429) * Math.PI) : 0;
-    escena.alto = Math.max(0, Math.min(1, escena.alto + (abierto && enCentro ? dt : -dt) / 100));
+    escena.alto = Math.max(0, Math.min(1, escena.alto + (encendido && enCentro ? dt : -dt) / 100));
     pintor.pintar(lienzo.width, paleta, escena);
     for (const l of escena.luz) for (let s = 0; s < PASOS; s++) l[s] = l[s]! * 0.86 ** ((dt * 60) / 1000);
-    if (abierto || (!reducido.matches && escena.T > 0)) cuadro = aLaVista ? requestAnimationFrame(pintar) : 0;
+    const abriendose = !reducido.matches && escena.T !== (abierto ? DURA : 0);
+    if (encendido || abriendose || ahora < hasta) cuadro = aLaVista ? requestAnimationFrame(pintar) : 0;
     else {
       cuadro = 0;
-      delete caja.dataset.abierto;
+      if (!abierto) delete caja.dataset.abierto;
     }
   }
 
-  function despertar(): void {
+  /** Pone en marcha el dibujo, y lo mantiene al menos `ms`. */
+  function despertar(ms = 0): void {
+    hasta = Math.max(hasta, performance.now() + ms);
     if (cuadro || !aLaVista || !('abierto' in caja.dataset)) return;
     antes = performance.now();
     cuadro = requestAnimationFrame(pintar);
@@ -131,10 +142,32 @@ export function montarAnillo(caja: HTMLElement): void {
   function poner(h: Hueco, si: boolean): void {
     tocado = true;
     pista!.hidden = true;
-    if (sesion.estudio) return sesion.estudio.golpe(h, si);
-    cola.push([h, si]);
-    escena.compas.golpes[h.carril]![h.paso] = si ? FUERZA : 0;
-    marcar();
+    if (sesion.estudio) {
+      enchufar();
+      sesion.estudio.golpe(h, si);
+    } else {
+      cola.push([h, si]);
+      escena.compas.golpes[h.carril]![h.paso] = si ? FUERZA : 0;
+      marcar();
+    }
+    // En el vacío, el primer golpe es también el play.
+    if (sesion.estado === 'parado') tocar();
+  }
+
+  /** Desde que llega el estudio, el anillo pinta lo que hay en su proyecto. */
+  let enchufado = false;
+  function enchufar(): void {
+    if (enchufado) return;
+    enchufado = true;
+    const { store } = sesion.estudio!;
+    const leer = () => {
+      escena.compas = leerCompas(store.project);
+      escena.tempo = store.project.tempo;
+      marcar();
+    };
+    store.subscribe(leer);
+    for (const [h, si] of cola.splice(0)) sesion.estudio!.golpe(h, si);
+    leer();
   }
 
   /* ── Encender y parar ──────────────────────────────────────────────────── */
@@ -153,13 +186,17 @@ export function montarAnillo(caja: HTMLElement): void {
   }
   const alternar = () => (sesion.estado === 'parado' ? tocar() : sesion.parar());
 
-  let enchufado = false;
+  function abrir(): void {
+    montar();
+    caja.dataset.abierto = '';
+    capa.inert = false;
+  }
+
   sesion.alCambiar((estado) => {
-    const abierto = estado !== 'parado';
-    raiz.toggleAttribute('data-beat', abierto);
-    if (abierto) {
-      montar();
-      caja.dataset.abierto = '';
+    const encendido = estado !== 'parado';
+    raiz.toggleAttribute('data-beat', encendido);
+    if (encendido) {
+      abrir();
       escena.fraccion = reducido.matches ? QUIETO : 0;
     } else {
       delete raiz.dataset.golpe;
@@ -168,23 +205,14 @@ export function montarAnillo(caja: HTMLElement): void {
       escena.encima = null;
       paso = -1;
       vueltas = 0;
-      if (capa.contains(document.activeElement)) boton?.focus();
+      if (!vacio) {
+        if (capa.contains(document.activeElement)) boton?.focus();
+        capa.inert = true;
+      }
     }
-    capa.inert = !abierto;
-    if (estado === 'sonando' && !enchufado) {
-      enchufado = true;
-      const { store } = sesion.estudio!;
-      const leer = () => {
-        escena.compas = leerCompas(store.project);
-        escena.tempo = store.project.tempo;
-        marcar();
-      };
-      store.subscribe(leer);
-      for (const [h, si] of cola.splice(0)) sesion.estudio!.golpe(h, si);
-      leer();
-    }
-    if (estado !== 'abriendo') aviso!.textContent = (abierto ? aviso!.dataset.suena : aviso!.dataset.parado) ?? '';
-    despertar();
+    if (estado === 'sonando') enchufar();
+    if (estado !== 'abriendo') aviso!.textContent = (encendido ? aviso!.dataset.suena : aviso!.dataset.parado) ?? '';
+    despertar(700);
   });
 
   boton?.addEventListener('click', alternar);
@@ -206,9 +234,9 @@ export function montarAnillo(caja: HTMLElement): void {
   }
 
   function pulsar(e: MouseEvent): void {
-    if (sesion.estado === 'parado') return tocar();
+    if (!estaAbierto()) return tocar();
     const sitio = donde(e);
-    if (sitio === 'centro') return sesion.parar();
+    if (sitio === 'centro') return alternar();
     if (!sitio) return;
     pintando = !hay(sitio);
     poner(sitio, pintando);
@@ -222,17 +250,19 @@ export function montarAnillo(caja: HTMLElement): void {
   caja.addEventListener('click', (e) => { if (!raton && e.detail > 0) { pulsar(e); pintando = null; } });
   addEventListener('pointerup', () => (pintando = null));
   caja.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse' || sesion.estado === 'parado') return;
+    if (e.pointerType !== 'mouse' || !estaAbierto()) return;
     const sitio = donde(e);
     enCentro = sitio === 'centro';
     const hueco = typeof sitio === 'object' ? sitio : null;
     caja.toggleAttribute('data-fuera', sitio === null);
     if (hueco && pintando !== null && !mismo(hueco, escena.encima) && hay(hueco) !== pintando) poner(hueco, pintando);
     escena.encima = hueco;
+    despertar(150);
   });
   caja.addEventListener('pointerleave', () => {
     enCentro = false;
     escena.encima = null;
+    despertar(150);
   });
 
   /* ── El teclado y el lector de pantalla ────────────────────────────────── */
@@ -256,8 +286,9 @@ export function montarAnillo(caja: HTMLElement): void {
       b.style.left = `${50 + (Math.cos(a) * r) / 0.64}%`;
       b.style.top = `${50 + (Math.sin(a) * r) / 0.64}%`;
       b.addEventListener('click', (e) => { if (e.detail === 0) poner({ carril, paso: s }, !hay({ carril, paso: s })); });
-      b.addEventListener('focus', () => (escena.foco = b.matches(':focus-visible') ? { carril, paso: s } : null));
-      b.addEventListener('blur', () => (escena.foco = null));
+      const enfocar = (foco: Hueco | null) => { escena.foco = foco; despertar(50); };
+      b.addEventListener('focus', () => enfocar(b.matches(':focus-visible') ? { carril, paso: s } : null));
+      b.addEventListener('blur', () => enfocar(null));
       capa.append(b);
       return b;
     }));
@@ -283,6 +314,12 @@ export function montarAnillo(caja: HTMLElement): void {
   };
   new ResizeObserver(([e]) => {
     lienzo.width = lienzo.height = Math.max(1, Math.round(e!.contentRect.width * Math.min(2, devicePixelRatio)));
+    // El vacío se abre solo, en cuanto tiene tamaño.
+    if (vacio && !('abierto' in caja.dataset)) {
+      abrir();
+      pista!.hidden = false;
+      despertar();
+    }
     repintar();
   }).observe(caja);
   new MutationObserver(() => {

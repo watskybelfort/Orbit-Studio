@@ -53,8 +53,15 @@ export interface Estudio {
   bandas(en: Float32Array): void;
 }
 
-export function crearEstudio(): Estudio {
+/** Con `vacio`, el mismo kit y el mismo tempo pero sin una nota: se llena a mano. */
+export function crearEstudio(vacio = false): Estudio {
   const store = new ProjectStore(createProjectFromTemplate('trap'));
+  if (vacio) {
+    const patternId = store.project.patternOrder[0]!;
+    for (const [channelId, notas] of Object.entries(store.project.patterns[patternId]!.notes)) {
+      if (notas.length) store.dispatch({ type: 'removeNotes', patternId, channelId, noteIds: notas.map((n) => n.id) });
+    }
+  }
   const engine = new AudioEngine();
   const reloj = new Reloj();
   let salida: GainNode | null = null;

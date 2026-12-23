@@ -1,42 +1,36 @@
 /** Un solo beat para toda la página: quién lo pide, qué pasa si se arrepiente y qué pasa si el motor no llega. */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { Estudio } from '../src/estudio/estudio';
+import { crearSesion } from '../src/islas/sesion';
 
-const falso = vi.hoisted(() => ({ creados: 0, arranca: () => Promise.resolve(true), parado: 0 }));
-vi.mock('../src/estudio/estudio', () => ({
-  crearEstudio: () => {
-    falso.creados++;
-    return { tocar: () => falso.arranca(), parar: () => falso.parado++ };
-  },
-}));
-
-async function nueva() {
-  vi.resetModules();
-  const { sesion } = await import('../src/islas/sesion');
+/** Una sesión con un estudio de mentira: `tocar` contesta lo que se le diga. */
+function nueva(tocar: () => Promise<boolean> = () => Promise.resolve(true)) {
+  const cuenta = { traidos: 0, paradas: 0, vacia: false };
+  const sesion = crearSesion((vacia) => {
+    cuenta.traidos++;
+    cuenta.vacia = vacia;
+    return Promise.resolve({ tocar, parar: () => void cuenta.paradas++ } as unknown as Estudio);
+  });
   const pasos: string[] = [];
   sesion.alCambiar((e) => pasos.push(e));
-  return { sesion, pasos };
+  return { sesion, pasos, cuenta };
 }
-
-beforeEach(() => {
-  Object.assign(falso, { creados: 0, parado: 0, arranca: () => Promise.resolve(true) });
-});
 
 describe('la sesión', () => {
   it('se abre en el momento y suena cuando llega el motor; hay un solo estudio', async () => {
-    const { sesion, pasos } = await nueva();
+    const { sesion, pasos, cuenta } = nueva();
     void sesion.preparar();
     const p = sesion.tocar();
     expect(pasos).toEqual(['abriendo']);
     await Promise.all([p, sesion.tocar(), sesion.preparar()]);
     expect(pasos).toEqual(['abriendo', 'sonando']);
-    expect(falso.creados).toBe(1);
+    expect(cuenta.traidos).toBe(1);
   });
 
   it('si se para mientras llega el motor, se queda parada', async () => {
-    const { sesion, pasos } = await nueva();
     // El estudio de verdad contesta `false` a un play que se quedó viejo.
-    falso.arranca = () => Promise.resolve(false);
+    const { sesion, pasos } = nueva(() => Promise.resolve(false));
     const p = sesion.tocar();
     sesion.parar();
     await p;
@@ -45,9 +39,27 @@ describe('la sesión', () => {
   });
 
   it('si este navegador no puede con el motor, vuelve a parado y lo dice', async () => {
-    const { sesion, pasos } = await nueva();
-    falso.arranca = () => Promise.reject(new Error('sin AudioWorklet'));
+    const { sesion, pasos } = nueva(() => Promise.reject(new Error('sin AudioWorklet')));
     await expect(sesion.tocar()).rejects.toThrow('sin AudioWorklet');
     expect(pasos).toEqual(['abriendo', 'parado']);
+  });
+
+  it('si la red falla, el siguiente intento lo vuelve a pedir', async () => {
+    let intentos = 0;
+    const sesion = crearSesion(() => (++intentos === 1 ? Promise.reject(new Error('sin red')) : Promise.resolve({ tocar: () => Promise.resolve(true) } as unknown as Estudio)));
+    await expect(sesion.tocar()).rejects.toThrow('sin red');
+    await sesion.tocar();
+    expect(sesion.estado).toBe('sonando');
+    expect(intentos).toBe(2);
+  });
+
+  it('la página perdida pide el compás vacío, y pedirlo tarde no pasa callado', async () => {
+    const { sesion, cuenta } = nueva();
+    sesion.empezarVacia();
+    await sesion.tocar();
+    expect(cuenta.vacia).toBe(true);
+    const tarde = nueva().sesion;
+    void tarde.preparar();
+    expect(() => tarde.empezarVacia()).toThrow(/de camino/);
   });
 });

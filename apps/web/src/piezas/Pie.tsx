@@ -1,13 +1,13 @@
 /** El pie: de quién es el código, el tema y las marcas de otros. */
 
 import { Emblema } from '../../../../packages/ui/src/marca';
-import { RUTAS, type Idioma, type Pagina } from '../datos/rutas';
+import { enOtroIdioma, RUTAS, type Idioma, type Pagina } from '../datos/rutas';
 import { REPOSITORIO } from '../datos/sitio';
 import { TEXTOS } from '../textos';
 
 export function Pie({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
   const { comun, pie: t, privacidad } = TEXTOS[idioma];
-  const otro: Idioma = idioma === 'es' ? 'en' : 'es';
+  const otro = enOtroIdioma(pagina, idioma);
   return (
     <footer className="pie">
       <Emblema size={36} />
@@ -15,7 +15,7 @@ export function Pie({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
         <p className="pie-enlaces">
           <a href={`${REPOSITORIO}/blob/main/LICENSE`}>{t.licencia}</a>
           <a href={RUTAS.privacidad[idioma]}>{privacidad.enlace}</a>
-          <a href={RUTAS[pagina][otro]} lang={otro} hrefLang={otro}>{comun.otroIdioma}</a>
+          <a href={otro.ruta} lang={otro.idioma} hrefLang={otro.idioma}>{comun.otroIdioma}</a>
         </p>
         <p>{t.marcas}</p>
       </div>
