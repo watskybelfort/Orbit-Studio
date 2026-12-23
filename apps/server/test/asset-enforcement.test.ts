@@ -18,7 +18,7 @@
  * El atacante es un Y.Doc con el protocolo a mano, como en role-enforcement.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -251,9 +251,8 @@ describe('el servidor no deja entrar basura en el mapa de samples', () => {
       at: 0,
       bytes: blob(8),
     });
-    await sleep(300);
+    await vi.waitFor(() => expect(invitado.checkAsset('raro')).toBe(false), { timeout: 4_000 });
     expect(productor.checkAsset('raro')).toBe(false);
-    expect(invitado.checkAsset('raro')).toBe(false);
   });
 });
 

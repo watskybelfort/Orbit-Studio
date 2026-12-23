@@ -4,7 +4,7 @@
  * reales contra el servidor en un puerto efímero y una carpeta temporal.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -143,9 +143,8 @@ describe('01-H4: topes del chat y del log en el servidor', () => {
     await invitado.open();
     invitado.pushCrudo(mensaje(invitado.doc.clientID, 'x'.repeat(8 * 1024 * 1024)));
     invitado.pushCrudo(mensaje(invitado.doc.clientID, 'hola'));
-    await sleep(400);
-    const textos = (host.crudos as { text: string }[]).map((m) => m.text.length);
-    expect(textos).toEqual([4]);
+    // Van por orden: con «hola» delante, el de 8 MB ya se procesó. Mover 8 MB tarda lo que tarda.
+    await vi.waitFor(() => expect((host.crudos as { text: string }[]).map((m) => m.text.length)).toEqual([4]), { timeout: 15_000 });
   }, 20_000);
 
   it('el chat firmado con el clientID de otro socket se retira; el propio se queda', async () => {
@@ -187,7 +186,7 @@ describe('01-H4: topes del chat y del log en el servidor', () => {
         { cmd: { type: 'setMeta', patch: { title: 'Bien' } }, origin: 'local', user: 'host', client: host.doc.clientID, seq: 1 },
       ]);
     });
-    await sleep(500);
+    await vi.waitFor(() => expect(log.length).toBe(1), { timeout: 15_000 });
     const otro = new Peer(server.port, 'tarde');
     await otro.open();
     const entradas = otro.doc.getArray<{ seq: number }>('commands').toArray();
