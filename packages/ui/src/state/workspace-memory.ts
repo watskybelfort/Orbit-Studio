@@ -304,18 +304,20 @@ export function flushWorkspaceMemory(write: SettingsWrite = defaultWrite): boole
  * tenga el tamaño que el main anunció (el resize llega a la página un poco
  * después). Fuera de Electron, o si algo no contesta en `timeoutMs`, sigue:
  * mejor restaurar en el tamaño que haya que no restaurar nunca.
+ *
+ * Devuelve el tamaño que dijo el main, o null si no lo dijo.
  */
-export async function whenWindowSettled(timeoutMs = 2500, settleMs = 600): Promise<void> {
+export async function whenWindowSettled(timeoutMs = 2500, settleMs = 600): Promise<{ width: number; height: number } | null> {
   const api = typeof window === 'undefined' ? undefined : window.orbit?.window;
-  if (!api?.whenSettled) return;
+  if (!api?.whenSettled) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), timeoutMs);
   });
   const size = await Promise.race([api.whenSettled().catch(() => null), timeout]);
   if (timer !== undefined) clearTimeout(timer);
-  if (!size) return;
-  await viewportReaches(size, settleMs);
+  if (size) await viewportReaches(size, settleMs);
+  return size;
 }
 
 /** ¿El viewport ya mide lo que dijo el main? (±2 px de redondeo de DPI) Los dos sin la escala de la interfaz. */

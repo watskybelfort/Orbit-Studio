@@ -5,16 +5,17 @@
 //
 // Los originales son tres archivos de packages/ui/src: `marca/emblema.svg`,
 // `marca/nombre.svg` y `theme/marca.css`, más los tokens del tema. De ahí sale
-// todo lo que no puede leerlos: el .ico, los PNG, el XAML del instalador, los
-// colores de la web y los trazos que dibuja React. Nada de eso se edita a mano:
-// `generar.test.ts` falla si uno se aparta.
+// todo lo que no puede leerlos: el .ico, los PNG, el logo que se ve al abrir y
+// su fondo, el XAML del instalador, los colores de la web y los trazos que
+// dibuja React. Nada de eso se edita a mano: `generar.test.ts` falla si uno se
+// aparta.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { aCss, aXaml } from './color.mjs';
 import { abrirIco, empaquetarIco } from './ico.mjs';
-import { TAMANOS, iconoApp, iconoDocumento, iconoSangre } from './icono.mjs';
+import { TAMANOS, emblemaSolo, iconoApp, iconoDocumento, iconoSangre } from './icono.mjs';
 import { leerTema, supports } from './tema.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -56,6 +57,8 @@ const leerNombre = () => {
 
 const hojas = () => [lee(V4), lee(`${UI}/theme/marca.css`)];
 const tema = (cual) => leerTema([lee(`${UI}/theme/tokens.css`), ...hojas()], { tema: cual });
+/** Lo que la app pinta hoy, que hasta que la v4 traiga sus colores no es lo aprobado. */
+const temaDeHoy = (cual, estilo) => leerTema(['tokens', 'v4', 'marca'].map((h) => lee(`${UI}/theme/${h}.css`)), { tema: cual, estilo });
 
 /** Los colores con los que se dibujan los iconos, en claro y en oscuro. */
 function colores() {
@@ -80,6 +83,46 @@ function colores() {
 /* ── Lo que sale en texto ────────────────────────────────────────────────── */
 
 const AVISO = 'Generado por tools/marca/generar.mjs. No se edita a mano.';
+
+/** El color de la ventana mientras no hay página: si no es el de la app, al abrir se ve un cambio. */
+function fondos() {
+  const fila = (estilo) => `{ dark: '${aCss(temaDeHoy('dark', estilo).color('--bg'))}', light: '${aCss(temaDeHoy('light', estilo).color('--bg'))}' }`;
+  return `/** ${AVISO} */
+
+/** El fondo de la app (\`--bg\`) en cada estilo y cada tema, para la ventana que aún no tiene página. */
+export const WINDOW_BG = {
+  soft: ${fila('soft')},
+  classic: ${fila('classic')},
+} as const;
+`;
+}
+
+const LOGO = 'apps/desktop/src/renderer/index.html';
+
+/** La portada en la página de la app, dentro del HTML: se ve con el primer fotograma, sin esperar a nada. */
+function logoDeLaPagina({ caja, trazos: t }, oscuro, claro) {
+  const { x1, y1, x2, y2 } = t.degradado;
+  const color = (c, tema) => `#boot-logo { background: ${aCss(temaDeHoy(tema, 'soft').color('--bg'))}; --a: ${c.a}; --b: ${c.b}; --ink: ${c.tinta}; }`;
+  const logo = `<div id="boot-logo" hidden aria-hidden="true">
+      <style>
+        ${color(oscuro, 'dark')}
+        @media (prefers-color-scheme: light) { ${color(claro, 'light')} }
+      </style>
+      <svg viewBox="${caja}" fill="none" stroke-width="${t.grosor}" stroke-linecap="round">
+        <linearGradient id="boot-ring" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">
+          <stop stop-color="var(--a)" />
+          <stop offset="1" stop-color="var(--b)" />
+        </linearGradient>
+        <path d="${t.aro}" stroke="url(#boot-ring)" />
+        <circle cx="${t.satelite.cx}" cy="${t.satelite.cy}" r="${t.satelite.r}" fill="var(--ink)" />
+        <path d="${t.ondas}" stroke="var(--ink)" />
+      </svg>
+    </div>`;
+  const pagina = lee(LOGO);
+  const hueco = /(<!-- logo:[^>]*-->\n\s*)[\s\S]*?(\n\s*<!-- \/logo -->)/;
+  if (!hueco.test(pagina)) throw new Error(`${LOGO} no tiene el hueco del logo`);
+  return pagina.replace(hueco, (_, antes, despues) => antes + logo + despues);
+}
 
 function trazos(emblema, nombre) {
   const { aro, satelite, ondas, grosor, degradado } = emblema.trazos;
@@ -180,8 +223,16 @@ export async function piezas() {
   const nombre = leerNombre();
   const color = colores();
   const ico = async (dibujo, tamanos) => empaquetarIco(await Promise.all(tamanos.map(async (lado) => ({ lado, png: await png(dibujo(lado, emblema, color)) }))));
+  const oscuro = { a: color.aroA, b: color.aroB, tinta: color.tinta };
+  const claro = { a: color.claroA, b: color.claroB, tinta: color.claroTinta };
+  // Electron elige por el nombre la que toca a cada escala de Windows. 128 px de lado, como en la página.
+  const portada = async (sufijo, de) => Promise.all(['', '@1.25x', '@1.5x', '@2x'].map(async (x) => [`apps/desktop/resources/portada${sufijo}${x}.png`, await png(emblemaSolo(128 * (parseFloat(x.slice(1)) || 1), emblema, de))]));
   return new Map([
     [`${UI}/marca/trazos.ts`, trazos(emblema, nombre)],
+    [LOGO, logoDeLaPagina(emblema, oscuro, claro)],
+    ['apps/desktop/src/main/window-bg.ts', fondos()],
+    ...(await portada('', oscuro)),
+    ...(await portada('-claro', claro)),
     ['apps/desktop/instalador/Marca.xaml', xaml(emblema, nombre)],
     ['apps/desktop/resources/icon.ico', await ico(iconoApp, TAMANOS)],
     ['apps/desktop/resources/icon-256.png', await png(iconoApp(256, emblema, color))],

@@ -283,7 +283,7 @@ describe('esperar a que la ventana se asiente', () => {
   it('fuera de Electron no espera nada', async () => {
     const { whenWindowSettled } = await import('../src/state/workspace-memory');
     vi.stubGlobal('window', {});
-    await expect(whenWindowSettled()).resolves.toBeUndefined();
+    await expect(whenWindowSettled()).resolves.toBeNull();
   });
 
   it('si el main no contesta, sigue al cabo del tope', async () => {
@@ -292,7 +292,7 @@ describe('esperar a que la ventana se asiente', () => {
     vi.stubGlobal('window', { orbit: { window: { whenSettled: () => new Promise(() => undefined) } } });
     const done = whenWindowSettled(2500);
     vi.advanceTimersByTime(2600);
-    await expect(done).resolves.toBeUndefined();
+    await expect(done).resolves.toBeNull();
   });
 
   it('con la interfaz al 115 % reconoce el tamaño a la primera: no agota el tope', async () => {

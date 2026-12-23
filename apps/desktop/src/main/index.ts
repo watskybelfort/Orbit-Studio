@@ -50,6 +50,8 @@ import { createAutosaveExitGate } from './discard-on-exit';
 import { CLAUDE_READY_WAIT_MS, CLAUDE_TOOL_TIMEOUT_MS, createClaudeDispatcher } from './claude-dispatch';
 import { registerAiIpc } from './ai/ai-host';
 import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
+import { showBootLogo } from './boot-logo';
+import { WINDOW_BG } from './window-bg';
 import { createDialogLock } from './dialog-lock';
 import { orbitPathFromArgv } from './launch-args';
 import { createMainLog } from './main-log';
@@ -143,7 +145,6 @@ app.on('child-process-gone', (_event, details) => {
 });
 app.on('ready', () => mainLog.write('info', `[main] arranca Orbit ${app.getVersion()} (Electron ${process.versions.electron})`));
 
-const OPAQUE_BG = { dark: '#141518', light: '#f4f5f7' } as const;
 const TRANSPARENT_BG = '#00000000';
 
 function isThemeId(v: unknown): v is ThemeId {
@@ -216,6 +217,24 @@ function acrylicSupported(): boolean {
   return build >= 22000;
 }
 
+function savedTheme(): ThemeId {
+  const theme = readSettings()['theme'];
+  return isThemeId(theme) ? theme : 'dark';
+}
+
+/** El acrílico es un tema oscuro con vidrio. */
+const schemeOf = (theme: ThemeId): 'dark' | 'light' => (theme === 'light' ? 'light' : 'dark');
+
+/** El fondo de la app en ese tema y en el estilo guardado: lo que se ve de la ventana sin página. */
+function opaqueBg(theme: ThemeId): string {
+  return WINDOW_BG[readSettings()['uiStyle'] === 'classic' ? 'classic' : 'soft'][schemeOf(theme)];
+}
+
+/** Quita el logo de arranque; null si ya no está. Lo hace el primer `theme:apply`: la página ya pinta. */
+let hideBootLogo: (() => void) | null = null;
+/** La gráfica ya está en marcha, y lo que se pinte sale en pantalla. */
+const gpuReady = new Promise<void>((resolve) => app.once('gpu-info-update', () => resolve()));
+
 /**
  * Conmuta el tema de la ventana EN CALIENTE.
  * Devuelve `true` si el acrílico quedó realmente activo (para que el renderer
@@ -224,7 +243,7 @@ function acrylicSupported(): boolean {
 function applyWindowTheme(win: BrowserWindow, theme: ThemeId): boolean {
   // Lo que pintan Chromium y Windows por su cuenta (la barra de una ventana suelta,
   // el tinte del acrílico, `prefers-color-scheme`) sigue al tema de Orbit, no al de Windows.
-  nativeTheme.themeSource = theme === 'light' ? 'light' : 'dark'; // el acrílico es un tema oscuro con vidrio
+  nativeTheme.themeSource = schemeOf(theme);
   if (theme === 'acrylic' && acrylicSupported()) {
     try {
       win.setBackgroundMaterial('acrylic');
@@ -241,7 +260,7 @@ function applyWindowTheme(win: BrowserWindow, theme: ThemeId): boolean {
   } catch {
     // fuera de Windows el material no existe; el fondo opaco basta
   }
-  win.setBackgroundColor(theme === 'light' ? OPAQUE_BG.light : OPAQUE_BG.dark);
+  win.setBackgroundColor(opaqueBg(theme));
   return false;
 }
 
@@ -643,8 +662,9 @@ function createWindow(): BrowserWindow {
   // Una ventana nueva (macOS: la app sigue viva sin ventanas) vuelve a guardar.
   autosaveExitGate.reopen();
   const settings = readSettings();
-  const savedTheme = settings['theme'];
-  const theme: ThemeId = isThemeId(savedTheme) ? savedTheme : 'dark';
+  const scheme = schemeOf(savedTheme());
+  // Antes de crearla: hasta que hay algo pintado, Windows la enseña con su color para ese esquema.
+  nativeTheme.themeSource = scheme;
 
   // Tamaño, sitio y monitor de la última sesión, comprobados contra las
   // pantallas de AHORA. Van en las opciones de construcción (como las hijas):
@@ -666,7 +686,7 @@ function createWindow(): BrowserWindow {
     // backgroundMaterial (bug de Electron) y el acrílico sale sin blur.
     // titleBarStyle 'hidden' ya da la ventana sin barra nativa.
     titleBarStyle: 'hidden',
-    backgroundColor: OPAQUE_BG.dark,
+    backgroundColor: WINDOW_BG.soft[scheme],
     webPreferences: {
       // Preload en CJS y renderer en sandbox (05-H11): el preload solo habla
       // por contextBridge/ipcRenderer, así que no necesita Node. Las hijas
@@ -679,10 +699,6 @@ function createWindow(): BrowserWindow {
     },
     ...(qa.offscreen ? { x: 0, y: 0, ...qa.offscreen } : {}),
   });
-
-  // El tema persistido se aplica antes de mostrar para evitar el flash del
-  // color por defecto (y para que el acrílico ya esté compuesto al aparecer).
-  applyWindowTheme(win, theme);
 
   // Ventanas desacopladas: el renderer hace window.open('') y porta el editor
   // ahí (mismo contexto JS). Frame nativo normal — mover/cerrar es del OS.
@@ -713,7 +729,7 @@ function createWindow(): BrowserWindow {
         minWidth: 320,
         minHeight: 220,
         autoHideMenuBar: true,
-        backgroundColor: theme === 'light' ? OPAQUE_BG.light : OPAQUE_BG.dark,
+        backgroundColor: opaqueBg(savedTheme()),
         ...(saved ?? {}),
         ...(qa.offscreen ? { show: false } : {}),
       },
@@ -989,26 +1005,32 @@ function createWindow(): BrowserWindow {
     boundsTimer = null;
   });
 
-  // Se muestra YA con su estado: `maximize()` sobre la ventana oculta la
-  // enseña directamente maximizada (sin pasar por 1440×900 ni parpadear), y el
-  // fondo ya está teñido por applyWindowTheme. Después se abre la compuerta
-  // con el tamaño de contenido definitivo, que es lo que el renderer tiene que
-  // medir antes de restaurar su escritorio.
-  win.once('ready-to-show', () => {
+  // Se enseña con el logo, sin esperar a la página (INS-09), en su sitio y con
+  // su estado: `maximize()` sobre la ventana oculta la enseña directamente
+  // maximizada, sin pasar por 1440×900 ni parpadear. Una copia de prueba sin
+  // ventana no enseña nada.
+  if (!qa.offscreen) hideBootLogo = showBootLogo(win, scheme);
+  let shown = false;
+  const show = (): void => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
     if (!qa.offscreen) {
       if (initial.fullScreen) win.setFullScreen(true);
       else if (initial.maximize) win.maximize();
       if (!win.isVisible()) win.show();
     }
+    mainLog.write('info', '[main] ventana lista');
+    // Este tamaño ya es el definitivo. El renderer lo espera para medir su
+    // escritorio y para poner su logo justo encima de este.
     const [width = 0, height = 0] = win.getContentSize();
     gate.settle({ width, height });
-  });
+  };
+  // El logo lo pinta la gráfica, y antes de que arranque la ventana sale vacía y
+  // negra, también en claro. Con el PC ocupado tarda: a los 700 ms sale igual.
+  void gpuReady.then(show);
+  setTimeout(show, 700);
+  win.once('ready-to-show', show);
 
-  if (process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(process.env['ELECTRON_RENDERER_URL']);
-  } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'));
-  }
   mainWindow = win;
   // Puente de Claude: un documento nuevo (recarga, también la de Vite en
   // desarrollo) o un renderer caído pierden las llamadas que tenían en vuelo;
@@ -1026,6 +1048,17 @@ function createWindow(): BrowserWindow {
     }
   });
   return win;
+}
+
+/**
+ * La página, cuando ya hay quien conteste a lo que pida. Si cerraron la ventana
+ * mientras se veía el logo, no hay nada que cargar.
+ */
+function loadPage(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  const dev = process.env['ELECTRON_RENDERER_URL'];
+  if (dev) void win.loadURL(dev);
+  else void win.loadFile(join(__dirname, '../renderer/index.html'));
 }
 
 // ─── Puente Claude (MCP) ─────────────────────────────────────────────────────
@@ -1201,6 +1234,8 @@ function rememberRecent(path: string): void {
 
 /** Ruta pendiente de abrir hasta que el renderer la recoja al arrancar. */
 let pendingLaunchPath: string | null = null;
+/** El renderer ya la recogió: a partir de ahí escucha, y lo que llegue se le manda. */
+let launchPathTaken = false;
 
 async function acceptLaunchPath(candidate: string | null): Promise<string | null> {
   if (!candidate) return null;
@@ -1526,6 +1561,10 @@ function registerIpc(): void {
   ipcMain.handle('theme:apply', (event, theme: unknown) => {
     const win = windowOf(event.sender);
     const id: ThemeId = isThemeId(theme) ? theme : 'dark';
+    // Tapados por la página, que ya enseña el mismo logo y el mismo fondo, ni esto
+    // ni el vidrio se ven cambiar.
+    hideBootLogo?.();
+    hideBootLogo = null;
     const acrylicAvailable = win !== null && applyWindowTheme(win, id);
     return { acrylicAvailable };
   });
@@ -1743,6 +1782,7 @@ function registerIpc(): void {
    * al arrancar y lo abre por `project:open-recent` (ya está en recientes).
    */
   ipcMain.handle('project:take-launch-path', () => {
+    launchPathTaken = true;
     const path = pendingLaunchPath;
     pendingLaunchPath = null;
     return path;
@@ -2452,28 +2492,34 @@ if (!gotLock) {
     void acceptLaunchPath(orbitPathFromArgv(argv, workingDirectory)).then((path) => {
       if (!path) return;
       const target = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-      if (target && !target.webContents.isLoading()) target.webContents.send('project:open-request', path);
+      if (target && launchPathTaken && !target.webContents.isLoading()) target.webContents.send('project:open-request', path);
       else pendingLaunchPath = path; // aún arrancando: lo recogerá con take-launch-path
     });
   });
 
   app.whenReady().then(async () => {
-    // Antes de crear la ventana: el renderer pide la ruta al arrancar.
-    pendingLaunchPath = await acceptLaunchPath(orbitPathFromArgv(process.argv, process.cwd()));
     // Antes de crear ninguna ventana: sin esto Electron pone su menú por
     // defecto, con Ctrl+R (recargar y perder lo no guardado) y Ctrl+Shift+I
     // (DevTools) vivos también en la app instalada. Ver `app-menu.ts`.
     const menu = appMenuTemplate(process.platform);
     Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu as MenuItemConstructorOptions[]) : null);
+    // Lo primero que se ve. Todo lo demás puede esperar a que esté en pantalla;
+    // la página, además, a que haya quien conteste a sus avisos.
+    const win = createWindow();
+    const launched = acceptLaunchPath(orbitPathFromArgv(process.argv, process.cwd()));
     installCsp();
     installPermissionHandlers();
     registerIpc();
     registerAiIpc({ userData: app.getPath('userData'), workerPath: join(__dirname, 'ai-worker.js') });
     startClaudeBridge();
-    createWindow();
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (BrowserWindow.getAllWindows().length === 0) loadPage(createWindow());
     });
+    // El renderer pide esta ruta al arrancar: tiene que saberse antes de cargarlo.
+    // Si mientras tanto se abrió otro `.orbit`, manda el último.
+    const path = await launched;
+    pendingLaunchPath ??= path;
+    loadPage(win);
   });
 }
 

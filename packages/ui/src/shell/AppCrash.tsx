@@ -10,10 +10,11 @@
  */
 
 import { tr } from '@orbit/core';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { stopPlayback } from '../state/app';
 import { saveProjectCopy } from '../state/project-file';
 import { useUiStore } from '../state/ui';
+import { dismissBootLogo } from './boot-logo';
 import { CopyErrorButton, ErrorBoundary, type CrashView } from './ErrorBoundary';
 import { TitleBar } from './TitleBar';
 
@@ -23,6 +24,9 @@ export function AppCrash({ crash, again, reopen }: CrashView) {
   const trafficLights = useUiStore((s) => s.trafficLights);
   const playing = useUiStore((s) => s.playing);
   const [note, setNote] = useState<string | null>(null);
+
+  // Si lo que falla es el arranque, el logo sigue puesto y taparía este aviso.
+  useEffect(dismissBootLogo, []);
 
   const saveCopy = async () => {
     try {

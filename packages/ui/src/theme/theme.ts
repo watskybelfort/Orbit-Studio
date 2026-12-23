@@ -8,6 +8,7 @@
 // theme/appearance.ts; se cargan aquí, en el mismo arranque, para que la
 // primera pintada ya salga con el tamaño y la fuente del usuario.
 
+import { bootLogoPainted } from '../shell/boot-logo';
 import { appearanceFromSettings, applyAppearance, DEFAULT_APPEARANCE, followWindowScale, type Appearance } from './appearance';
 
 export type ThemeId = 'dark' | 'light' | 'acrylic';
@@ -62,6 +63,7 @@ export async function applyTheme(themeId: ThemeId, overrides?: ThemeOverrides): 
 
   const api = orbit();
   if (api) {
+    await bootLogoPainted(); // al arrancar, la ventana quita su logo con esto
     const { acrylicAvailable } = await api.theme.apply(themeId);
     return acrylicAvailable;
   }

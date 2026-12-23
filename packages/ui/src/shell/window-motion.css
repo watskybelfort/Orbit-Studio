@@ -38,11 +38,13 @@
   /* Arranque: hasta que el escritorio está restaurado (App pone `data-restoring` en
      <html>) las ventanas ni se enseñan ni se animan. Se veían un momento las de
      fábrica antes de cambiar a las tuyas, y una opacidad empezada con la ventana
-     nativa aún oculta o maximizándose se veía a medias. */
+     nativa aún oculta o maximizándose se veía a medias. Y mientras está el logo de
+     arranque no se animan: cuando se va, entra la app entera (boot-logo.ts). */
   html[data-restoring] .iw {
     visibility: hidden;
   }
 
+  #boot-logo ~ * .iw,
   html[data-restoring][data-style] .iw {
     transition: none;
   }

@@ -271,11 +271,28 @@ describe('cableado en el main (lectura del código)', () => {
     expect(create).not.toMatch(/width: 1440/);
   });
 
-  it('ready-to-show no hace un show() incondicional y abre la compuerta', () => {
-    expect(create).not.toContain("win.once('ready-to-show', () => win.show());");
-    const ready = create.slice(create.indexOf("win.once('ready-to-show'"));
-    expect(ready).toMatch(/initial\.maximize\) win\.maximize\(\)/);
-    expect(ready).toContain('gate.settle(');
+  // El cuerpo de `show()`: el único sitio donde la ventana aparece.
+  const show = create.slice(create.indexOf('const show = ('), create.indexOf('void gpuReady.then(show)'));
+
+  it('se enseña ya con su estado, en un solo sitio, y nunca en una copia sin ventana', () => {
+    expect(show).toMatch(/if \(!qa\.offscreen\) \{[^}]*initial\.maximize\) win\.maximize\(\);[^}]*win\.show\(\);\s*\}/);
+    expect(create.match(/win\.(show|showInactive|maximize)\(\)/g)).toHaveLength(2);
+    expect(create).toContain('if (!qa.offscreen) hideBootLogo = showBootLogo(');
+  });
+
+  it('la compuerta se abre después de enseñarla: el tamaño ya es el definitivo', () => {
+    expect(show.indexOf('win.maximize()')).toBeGreaterThan(0);
+    expect(show.indexOf('gate.settle(')).toBeGreaterThan(show.indexOf('win.show()'));
+    expect(create.match(/gate\.settle\(/g)).toHaveLength(1);
+  });
+
+  it('la página se carga cuando ya hay quien le conteste', () => {
+    const ready = source.slice(source.indexOf('app.whenReady().then('));
+    expect(ready.indexOf('const win = createWindow()')).toBeGreaterThan(0);
+    for (const antes of ['installCsp()', 'registerIpc()', 'registerAiIpc(', 'startClaudeBridge()', 'pendingLaunchPath ??= path']) {
+      expect(ready.indexOf(antes), antes).toBeGreaterThan(ready.indexOf('const win = createWindow()'));
+      expect(ready.indexOf(antes), antes).toBeLessThan(ready.indexOf('loadPage(win)'));
+    }
   });
 
   it('el cierre guarda principal e hijas en una sola escritura', () => {

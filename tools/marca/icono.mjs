@@ -100,6 +100,12 @@ export function iconoApp(lado, emblema, color) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${lado}" height="${lado}" viewBox="0 0 ${lado} ${lado}"><defs>${degradado('placa', c, 0, c, lado, color.placaA, color.placaB)}${degradado('aro', lado * 0.19, lado * 0.81, lado * 0.81, lado * 0.19, color.aroA, color.aroB)}</defs><path d="${placa(lado, m.margen)}" fill="url(#placa)"/><path d="${placa(lado, m.margen + 0.5)}" fill="none" stroke="${color.canto}"/>${dibujo(m, c, c, color)}</svg>`;
 }
 
+/** El emblema tal cual, sin fondo y con sus colores: lo que enseña la ventana al abrirse. */
+export function emblemaSolo(lado, { caja, trazos: t }, { a, b, tinta }) {
+  const { x1, y1, x2, y2 } = t.degradado;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${lado}" height="${lado}" viewBox="${caja}" fill="none" stroke-width="${t.grosor}" stroke-linecap="round"><defs>${degradado('aro', x1, y1, x2, y2, a, b)}</defs><path d="${t.aro}" stroke="url(#aro)"/><circle cx="${t.satelite.cx}" cy="${t.satelite.cy}" r="${t.satelite.r}" fill="${tinta}"/><path d="${t.ondas}" stroke="${tinta}"/></svg>`;
+}
+
 /** Sin placa, a sangre: el teléfono recorta la esquina a su manera. */
 export function iconoSangre(lado, emblema, color) {
   const c = lado / 2;

@@ -4,8 +4,64 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Orbit Studio</title>
+    <style>
+      /* La portada: lo mismo que la ventana ya enseña debajo (main/boot-logo.ts), en el mismo
+         sitio y sin seguir el tamaño de la interfaz. Así, al quitar aquello no se nota. Se va
+         cuando ya está lo que se va a ver (ui/src/shell/boot-logo.ts).
+         El fondo es suyo y no de <html>: el de la raíz lo pinta la ventana antes que el primer
+         fotograma, y taparía el logo un instante. */
+      #boot-logo {
+        position: fixed;
+        inset: 0;
+        zoom: calc(1 / var(--ui-scale, 1));
+        pointer-events: none;
+      }
+      #boot-logo svg {
+        position: absolute;
+        /* --w y --h: lo que mide la ventana según el main. Las mismas cuentas que allí. */
+        left: calc(round(down, var(--w, 100%) + 3.5px, 8px) / 2 - 64px);
+        top: calc(round(down, var(--h, 100%) + 3.5px, 8px) / 2 - 64px);
+        width: 128px;
+        height: 128px;
+      }
+      /* Mientras está, de la app no se ve nada. Un diálogo no hereda la opacidad: se nombra. */
+      #boot-logo ~ *,
+      #boot-logo ~ * dialog,
+      #boot-logo ~ * dialog::backdrop {
+        opacity: 0;
+      }
+      /* La primera vez se dibuja antes de verse (boot-logo.ts): con cero no se dibujaría. */
+      #boot-logo[data-leaving='first'] ~ *,
+      #boot-logo[data-leaving='first'] ~ * dialog,
+      #boot-logo[data-leaving='first'] ~ * dialog::backdrop {
+        opacity: 0.001;
+      }
+      ::view-transition-group(root),
+      ::view-transition-old(root),
+      ::view-transition-new(root) {
+        animation-duration: 220ms;
+        animation-timing-function: ease-out;
+      }
+    </style>
   </head>
   <body>
+    <!-- logo: lo escribe tools/marca/generar.mjs -->
+    <div id="boot-logo" hidden aria-hidden="true">
+      <style>
+        #boot-logo { background: #0e0f12; --a: #3e93da; --b: #8fd0ff; --ink: #eef2f8; }
+        @media (prefers-color-scheme: light) { #boot-logo { background: #e3e5ea; --a: #1c71ab; --b: #3687c2; --ink: #15171c; } }
+      </style>
+      <svg viewBox="0 0 64 64" fill="none" stroke-width="4" stroke-linecap="round">
+        <linearGradient id="boot-ring" gradientUnits="userSpaceOnUse" x1="12" y1="54" x2="54" y2="12">
+          <stop stop-color="var(--a)" />
+          <stop offset="1" stop-color="var(--b)" />
+        </linearGradient>
+        <path d="M56.107 22.26A26 26 0 1 1 41.74 7.893" stroke="url(#boot-ring)" />
+        <circle cx="50.385" cy="13.615" r="5" fill="var(--ink)" />
+        <path d="M20 27v10M26 23v18M32 19v26M38 25v14M44 28v8" stroke="var(--ink)" />
+      </svg>
+    </div>
+    <!-- /logo -->
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>

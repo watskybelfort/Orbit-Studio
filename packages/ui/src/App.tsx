@@ -9,6 +9,7 @@ import './theme/base.css';
 import './theme/tokens.css';
 import './theme/marca.css';
 import { AppCrash } from './shell/AppCrash';
+import { dismissBootLogo, showBootLogo } from './shell/boot-logo';
 import { ErrorBoundary } from './shell/ErrorBoundary';
 import { TitleBar } from './shell/TitleBar';
 import { MenuBar } from './shell/MenuBar';
@@ -232,10 +233,13 @@ function AppRuntime() {
     // de arranque (maximizada, o a su tamaño): medir la de 1440×900 recién
     // creada restauraba el escritorio encogido y lo volvía a guardar así.
     const returning = preloadReturning();
+    const settled = whenWindowSettled();
+    void settled.then(showBootLogo);
+    const themeReady = loadThemeFromSettings().catch(() => applyTheme('dark'));
     // La pantalla de inicio espera a que el escritorio esté restaurado: deja
     // DETRÁS una sola ventana principal, y no puede pisarla la memoria.
     const workspaceReady = loadPanelWidths()
-      .then(() => whenWindowSettled())
+      .then(() => settled)
       .then(() => returning)
       .then(() => initWorkspaceMemory())
       .finally(() => {
@@ -258,7 +262,7 @@ function AppRuntime() {
     // después arrancar el bucle (que no escribe hasta que algo cambie).
     // Diario de una toma que la app no cerró: si queda uno, se ofrece.
     const recordingChecked = checkRecordingRecovery();
-    void checkRecovery().then(async (found) => {
+    const started = checkRecovery().then(async (found) => {
       // Tras cambiar de idioma: si no había un cartel de Recuperar sin
       // resolver, el pendiente que haya es el autoguardado de este mismo
       // proyecto, que vuelve ahora entero — no se ofrece (04-H12).
@@ -316,14 +320,17 @@ function AppRuntime() {
       if (!alive || !isProjectEmpty(store.project)) return;
       showStartScreen();
     });
+    // El logo se va cuando ya está lo que se va a ver: el escritorio, el tema y
+    // el proyecto (o la pantalla de inicio). A un proyecto que tarda se le
+    // espera un segundo; después entra la app y él llega cuando pueda.
+    void Promise.allSettled([workspaceReady, themeReady])
+      .then(() => Promise.race([started, new Promise((resolve) => setTimeout(resolve, 1000))]))
+      .finally(() => requestAnimationFrame(dismissBootLogo));
     // Aviso de versión nueva: sin red desde aquí (CSP), la consulta la hace
     // el main y esto solo decide si toca preguntarle y si toca enseñar el
     // cartel. Silencioso si no hay nada nuevo, si está apagado en Ajustes, o
     // si no hay red — no hay nada que reintentar en caliente en este efecto.
     void initUpdateCheck();
-    loadThemeFromSettings().catch(() => {
-      void applyTheme('dark');
-    });
     // Botones de la barra de título: en Windows, los de Windows a la derecha
     // salvo que el usuario haya elegido otra cosa en Ajustes (ver
     // `resolveWindowButtons`).
