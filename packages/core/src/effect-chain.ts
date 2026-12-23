@@ -3,8 +3,11 @@
  */
 
 import type { Command } from './commands';
+import { firstFreeSlot } from './model/printed-take';
 import { chainOf, staleSlotRefs, type ChainRef, type SlotPlace } from './model/slot-ref';
-import type { Id, ParamRef, Project } from './model/types';
+import {
+  CHANNEL_SLOTS, INPUT_SLOTS, MIXER_SLOTS, type EffectSlot, type Id, type ParamRef, type Project,
+} from './model/types';
 
 /** Un comando que cambia algo DE un efecto: una perilla, o su encendido y su mezcla. */
 export type SlotCommand = Extract<
@@ -20,7 +23,10 @@ export type SlotCommand = Extract<
   }
 >;
 
-const CHAIN_OF: Record<SlotCommand['type'], ChainRef['chain']> = {
+/** Un comando que decide QUIÉN ocupa un hueco: pone un efecto, lo cambia o lo quita. */
+export type SetSlotCommand = Extract<Command, { type: 'setEffect' | 'setInputEffect' | 'setChannelEffect' }>;
+
+const EDITS: Record<SlotCommand['type'], ChainRef['chain']> = {
   patchEffect: 'insert',
   setEffectParam: 'insert',
   patchInputEffect: 'input',
@@ -29,14 +35,25 @@ const CHAIN_OF: Record<SlotCommand['type'], ChainRef['chain']> = {
   setChannelEffectParam: 'channel',
 };
 
+const SETS: Record<SetSlotCommand['type'], ChainRef['chain']> = {
+  setEffect: 'insert',
+  setInputEffect: 'input',
+  setChannelEffect: 'channel',
+};
+
 export function isSlotCommand(cmd: Command): cmd is SlotCommand {
-  return Object.hasOwn(CHAIN_OF, cmd.type);
+  return Object.hasOwn(EDITS, cmd.type);
+}
+
+function isSetSlot(cmd: Command): cmd is SetSlotCommand {
+  return Object.hasOwn(SETS, cmd.type);
 }
 
 /** La cadena a la que va: la de los inserts o la entrada de una pista, o la de un canal. */
-export function chainOfCommand(cmd: SlotCommand): ChainRef {
+export function chainOfCommand(cmd: SlotCommand | SetSlotCommand): ChainRef {
   if ('channelId' in cmd) return { chain: 'channel', channelId: cmd.channelId };
-  return { chain: CHAIN_OF[cmd.type] === 'input' ? 'input' : 'insert', trackIndex: cmd.trackIndex };
+  const input = isSetSlot(cmd) ? SETS[cmd.type] : EDITS[cmd.type];
+  return { chain: input === 'input' ? 'input' : 'insert', trackIndex: cmd.trackIndex };
 }
 
 /**
@@ -48,27 +65,135 @@ export function chainOfCommand(cmd: SlotCommand): ChainRef {
 export function slotOfCommand(project: Project, cmd: SlotCommand): SlotPlace | null {
   const at = chainOfCommand(cmd);
   const slots = chainOf(project, at);
-  const named = cmd.slotId === undefined || slots[cmd.slotIndex]?.id === cmd.slotId;
-  const slotIndex = named ? cmd.slotIndex : slots.findIndex((slot) => slot?.id === cmd.slotId);
+  const slotIndex = cmd.slotId === undefined ? cmd.slotIndex : indexOfSlot(slots, cmd.slotIndex, cmd.slotId);
   const slot = slots[slotIndex];
   return slot ? { ...at, slotIndex, slot } : null;
 }
 
+/** El hueco de un efecto en su cadena: el que se dice, si sigue ahí, o el que ocupe ahora. −1 = no está. */
+function indexOfSlot(slots: readonly (EffectSlot | null)[], hint: number, id: Id): number {
+  return slots[hint]?.id === id ? hint : slots.findIndex((slot) => slot?.id === id);
+}
+
+/** El hueco que se pide, o el primero libre si ya lo ocupó otro. −1 = no cabe. */
+function freeSlot(slots: readonly (EffectSlot | null)[], wanted: number, size: number): number {
+  return (slots[wanted] ?? null) === null ? wanted : firstFreeSlot(slots, size);
+}
+
 /**
- * `cmd` diciendo a qué efectos va, por su id. Se hace al despachar AQUÍ, donde lo
- * que hay en cada hueco es lo que se está viendo. Lo que ya lo dice, y lo que no
- * es de un efecto, vuelve igual.
+ * `cmd` diciendo a qué efectos va, por su id; y en qué hueco pone uno, diciendo
+ * quién lo ocupaba (`null` = nadie). Se hace al despachar AQUÍ, donde lo que hay
+ * en cada hueco es lo que se está viendo. En un lote, según avanza: un paso puede
+ * ir al efecto que puso el anterior. Lo que ya lo dice, y lo que no es de un
+ * efecto, vuelve igual.
  */
 export function withSlotIds(cmd: Command, project: Project): Command {
-  if (cmd.type === 'batch') {
-    // Si el propio lote cambia efectos de sitio, sus huecos no son los de ahora.
-    if (touchesSlots(cmd) === 'moves') return cmd;
-    const commands = cmd.commands.map((sub) => withSlotIds(sub, project));
-    return commands.every((sub, i) => sub === cmd.commands[i]) ? cmd : { ...cmd, commands };
+  const chains = new Map<string, (Id | null)[]>();
+  const occupants = (at: ChainRef): (Id | null)[] => {
+    const key = `${at.chain} ${at.chain === 'channel' ? at.channelId : at.trackIndex}`;
+    const ids = chains.get(key) ?? chainOf(project, at).map((slot) => slot?.id ?? null);
+    chains.set(key, ids);
+    return ids;
+  };
+  /** Algo ha movido efectos de una forma que aquí no se sigue: desde ahí, por número. */
+  let lost = false;
+  const named = (cmd: Command): Command => {
+    if (cmd.type === 'batch') {
+      const commands = cmd.commands.map(named);
+      return commands.every((sub, i) => sub === cmd.commands[i]) ? cmd : { ...cmd, commands };
+    }
+    if (isSlotCommand(cmd)) {
+      if (lost || cmd.slotId !== undefined) return cmd;
+      const slotId = occupants(chainOfCommand(cmd))[cmd.slotIndex];
+      return slotId ? { ...cmd, slotId } : cmd;
+    }
+    if (isSetSlot(cmd)) {
+      const ids = occupants(chainOfCommand(cmd));
+      const slotId = ids[cmd.slotIndex] ?? null;
+      ids[cmd.slotIndex] = cmd.slot?.id ?? null;
+      return lost || cmd.slotId !== undefined ? cmd : { ...cmd, slotId };
+    }
+    lost ||= touchesSlots(cmd) === 'moves';
+    return cmd;
+  };
+  return named(cmd);
+}
+
+// ── Lo que hace el bus con una cadena ────────────────────────────────────────
+
+const SIZES = { insert: MIXER_SLOTS, input: INPUT_SLOTS, channel: CHANNEL_SLOTS } as const;
+
+/** Un comando que no hace nada. Es también su propio inverso. */
+const nothing = (): Command => ({ type: 'batch', commands: [] });
+
+/** La lista de una cadena, para escribir en ella. `undefined` = el proyecto no la trae (la entrada y los canales). */
+function chainField(project: Project, at: ChainRef): {
+  slots: (EffectSlot | null)[] | undefined;
+  write: (slots: (EffectSlot | null)[] | undefined) => void;
+} {
+  if (at.chain === 'channel') {
+    const channel = project.channels[at.channelId];
+    if (!channel) throw new Error(`No existe: canal ${at.channelId}`);
+    return { slots: channel.fx, write: (slots) => (slots ? (channel.fx = slots) : delete channel.fx) };
   }
-  if (!isSlotCommand(cmd) || cmd.slotId !== undefined) return cmd;
-  const slotId: Id | undefined = slotOfCommand(project, cmd)?.slot.id;
-  return slotId === undefined ? cmd : { ...cmd, slotId };
+  const track = project.mixer[at.trackIndex];
+  if (!track) throw new Error(`No existe: mixer ${at.trackIndex}`);
+  if (at.chain === 'insert') return { slots: track.slots, write: () => undefined };
+  return { slots: track.inputSlots, write: (slots) => (slots ? (track.inputSlots = slots) : delete track.inputSlots) };
+}
+
+/** Los huecos de una cadena, a longitud fija: se crean cuando alguien va a poner algo, no antes. */
+function openChain(project: Project, at: ChainRef): (EffectSlot | null)[] {
+  const { slots, write } = chainField(project, at);
+  if (slots && (at.chain === 'insert' || slots.length === SIZES[at.chain])) return slots;
+  const full = Array.from({ length: SIZES[at.chain] }, (_, i) => slots?.[i] ?? null);
+  write(full);
+  return full;
+}
+
+/** Quita la lista si no queda ningún efecto: el proyecto vuelve a ser el que era antes de poner el primero. */
+function dropEmptyChain(project: Project, at: ChainRef): void {
+  const { slots, write } = chainField(project, at);
+  if (slots?.every((slot) => slot === null)) write(undefined);
+}
+
+function checkSlotIndex(at: ChainRef, index: number): void {
+  if (Number.isInteger(index) && index >= 0 && index < SIZES[at.chain]) return;
+  const what = { insert: 'mixer', input: 'entrada', channel: 'canal' }[at.chain];
+  throw new Error(`Slot de ${what} fuera de rango: ${index} (0..${SIZES[at.chain] - 1})`);
+}
+
+/**
+ * Pone, cambia o quita un efecto. Con id va a por el que ocupaba el hueco cuando
+ * se mandó: quitarlo quita ESE, y poner otro en un hueco que ya no está libre usa
+ * el siguiente, sin llevarse por delante lo que otro acaba de poner. Lo que ya no
+ * tiene sentido —quitar el que ya no está, poner uno que no cabe— no hace nada.
+ */
+export function setSlot(project: Project, cmd: SetSlotCommand): Command {
+  const at = chainOfCommand(cmd);
+  const { slots } = chainField(project, at);
+  checkSlotIndex(at, cmd.slotIndex);
+  const slotIndex = setSlotIndex(slots ?? [], cmd, SIZES[at.chain]);
+  if (slotIndex < 0) return nothing();
+  const old = slots?.[slotIndex] ?? null;
+  const drop = ('dropFx' in cmd && cmd.dropFx) || ('dropInputs' in cmd && cmd.dropInputs);
+  if (!drop) openChain(project, at)[slotIndex] = cmd.slot;
+  else if (slots) {
+    slots[slotIndex] = null;
+    dropEmptyChain(project, at);
+  }
+  const inverse = { type: cmd.type, slotIndex, slot: old, slotId: (!drop && cmd.slot?.id) || null };
+  if ('channelId' in cmd) return { ...inverse, channelId: cmd.channelId, ...(slots ? null : { dropFx: true }) } as Command;
+  const { trackIndex } = cmd;
+  return { ...inverse, trackIndex, ...(slots ? null : { dropInputs: true }) } as Command;
+}
+
+function setSlotIndex(slots: readonly (EffectSlot | null)[], cmd: SetSlotCommand, size: number): number {
+  const { slotIndex, slotId, slot } = cmd;
+  if (slotId === undefined || (slots[slotIndex]?.id ?? null) === slotId) return slotIndex;
+  const moved = slotId === null ? -1 : indexOfSlot(slots, slotIndex, slotId);
+  if (moved >= 0) return moved;
+  return slot === null ? -1 : freeSlot(slots, slotIndex, size);
 }
 
 /** ¿No cambia nada? Así es el inverso de un comando cuyo efecto ya no estaba. */

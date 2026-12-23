@@ -148,6 +148,85 @@ describe.each(NAMES)('una perilla que se gira aquí (%s)', (chain) => {
   });
 });
 
+describe.each(NAMES)('poner y quitar un efecto cuando otro toca la misma cadena (%s)', (chain) => {
+  const other = { origin: 'remote:otro' };
+  const put = (slotIndex: number, id: string) => ({ ...CHAINS[chain].set, slotIndex, slot: slot(id) }) as Command;
+  const chainIds = (p: Project) => CHAINS[chain].slots(p).slice(0, 4).map((x) => x?.id.replace(`${chain}-`, '') ?? null);
+  /** Lo que manda `store` al despachar, para darlo a otro que vio la cadena de otra forma. */
+  const sent = (cmd: Command): Command => {
+    const store = new ProjectStore(base());
+    let out: Command | null = null;
+    store.subscribeCommands((c) => { out = c; });
+    store.dispatch(cmd);
+    return out!;
+  };
+
+  it('quitar uno que otro movió quita ese, y no el que ocupa su hueco', () => {
+    const store = new ProjectStore(base());
+    store.dispatch(swap(chain, store.project), other);
+    store.dispatch(sent(remove(chain, 0)), other);
+    expect(chainIds(store.project)).toEqual(['b', null, null, null]);
+  });
+
+  it('quitar uno que otro ya quitó no hace nada, aunque su hueco lo ocupe otro', () => {
+    const store = new ProjectStore(base());
+    store.dispatch(remove(chain, 0), other);
+    store.dispatch(put(0, 'nuevo'), other);
+    store.dispatch(sent(remove(chain, 0)), other);
+    expect(chainIds(store.project)).toEqual(['nuevo', 'b', null, null]);
+  });
+
+  it('dos que ponen un efecto en el mismo hueco a la vez conservan los dos', () => {
+    const store = new ProjectStore(base());
+    store.dispatch(put(2, 'suyo'));
+    store.dispatch(sent(put(2, 'mio')), other);
+    expect(chainIds(store.project)).toEqual(['a', 'b', 'suyo', 'mio']);
+    // Y si ya no cabe, no se lleva por delante a nadie.
+    store.dispatch(sent(put(2, 'otro')), other);
+    if (chain !== 'insert') expect(chainIds(store.project)).toEqual(['a', 'b', 'suyo', 'mio']);
+  });
+
+  it('cambiar uno por otro cambia ese, esté donde esté', () => {
+    const store = new ProjectStore(base());
+    store.dispatch(swap(chain, store.project), other);
+    store.dispatch(sent(put(0, 'nuevo')), other);
+    expect(chainIds(store.project)).toEqual(['b', 'nuevo', null, null]);
+  });
+
+  it('Deshacer lo que puse quita lo mío aunque otro lo haya movido', () => {
+    const store = new ProjectStore(base());
+    store.dispatch(put(0, 'nuevo'));
+    store.dispatch(swap(chain, store.project), other);
+    expect(chainIds(store.project)).toEqual(['b', 'nuevo', null, null]);
+    expect(store.undo()).toBe(true);
+    expect(chainIds(store.project)).toEqual(['b', 'a', null, null]);
+    store.redo();
+    expect(chainIds(store.project)).toEqual(['b', 'nuevo', null, null]);
+  });
+
+  it('Deshacer un borrado no pisa lo que otro puso en ese hueco', () => {
+    const store = new ProjectStore(base());
+    store.dispatch(remove(chain, 0));
+    store.dispatch(put(0, 'suyo'), other);
+    expect(store.undo()).toBe(true);
+    expect(chainIds(store.project)).toEqual(['suyo', 'b', 'a', null]);
+  });
+
+  it('sin id vale el número, como en las versiones anteriores', () => {
+    const p = base();
+    applyCommand(p, swap(chain, p));
+    applyCommand(p, remove(chain, 0));
+    applyCommand(p, put(1, 'nuevo'));
+    expect(chainIds(p)).toEqual([null, 'nuevo', null, null]);
+  });
+
+  it('la sala lo admite, también con el hueco libre', () => {
+    expect(commandProblem({ ...put(0, 'x'), slotId: 'a' } as Command)).toBeNull();
+    expect(commandProblem({ ...put(0, 'x'), slotId: null } as Command)).toBeNull();
+    expect(commandProblem({ ...put(0, 'x'), slotId: 7 } as unknown as Command)).not.toBeNull();
+  });
+});
+
 it('saltar en el historial no se pasa de largo por un giro que ya no tiene efecto', () => {
   const store = new ProjectStore(base());
   store.dispatch({ type: 'setTempo', tempo: 91 });
@@ -159,11 +238,18 @@ it('saltar en el historial no se pasa de largo por un giro que ya no tiene efect
   expect([store.project.swing, store.project.tempo]).toEqual([0, 91]);
 });
 
-it('en un lote que además cambia efectos de sitio, cada perilla va al que esté en su hueco en ese momento', () => {
+it('en un lote que además cambia efectos de sitio, cada paso va al que esté en su hueco en ese momento', () => {
   const store = new ProjectStore(base());
+  const sent: Command[] = [];
+  store.subscribeCommands((cmd) => sent.push(cmd));
   store.dispatch({ type: 'batch', commands: [
     { type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: slot('nuevo') },
     { type: 'setEffectParam', trackIndex: 1, slotIndex: 0, key: 'time', value: 0.77 },
+    { type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: null },
+    { type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: slot('otro') },
   ] });
-  expect(read(store.project, 'nuevo')!.time).toBe(0.77);
+  expect(sent).toMatchObject([{ commands: [{ slotId: 'insert-a' }, { slotId: 'nuevo' }, { slotId: 'nuevo' }, { slotId: null }] }]);
+  expect(read(store.project, 'otro')).toBeDefined();
+  store.undo();
+  expect(read(store.project, 'insert-a')).toEqual({ time: slot('x').params['time'], mix: 1 });
 });

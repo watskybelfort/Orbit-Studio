@@ -10,7 +10,8 @@ import {
 } from '@orbit/core';
 import { COALESCE_MS, CommandLogBinding } from '../src/command-log';
 
-beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
+// La fecha también: qué se funde en un paso de Deshacer no puede depender de lo cargado que esté el PC.
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] }));
 afterEach(() => vi.useRealTimers());
 
 function base(): string {

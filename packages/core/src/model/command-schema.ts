@@ -45,7 +45,7 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   patchChannelGroup: { groupId: 'id', patch: 'patch:channelGroup' },
   // Inserts del canal
   setChannelEffect: {
-    channelId: 'id', slotIndex: 'num', slot: 'ent:slot|null', dropFx: '?bool',
+    channelId: 'id', slotIndex: 'num', slotId: '?id|null', slot: 'ent:slot|null', dropFx: '?bool',
   },
   patchChannelEffect: {
     channelId: 'id', slotIndex: 'num', slotId: '?id', patch: 'patch:slot',
@@ -96,14 +96,14 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   patchMarker: { markerId: 'id', patch: 'patch:marker' },
   // Mixer
   patchMixerTrack: { trackIndex: 'num', patch: 'patch:mixerTrack' },
-  setEffect: { trackIndex: 'num', slotIndex: 'num', slot: 'ent:slot|null' },
+  setEffect: { trackIndex: 'num', slotIndex: 'num', slotId: '?id|null', slot: 'ent:slot|null' },
   patchEffect: { trackIndex: 'num', slotIndex: 'num', slotId: '?id', patch: 'patch:slot' },
   setEffectParam: { trackIndex: 'num', slotIndex: 'num', slotId: '?id', key: 'str', value: 'num', dropKey: '?bool' },
   setSend: { trackIndex: 'num', target: 'num', level: 'num|null', send: '?ent:send', at: '?num' },
   patchSend: { trackIndex: 'num', target: 'num', patch: 'patch:send' },
   setRoute: { trackIndex: 'num', routeTo: 'num|null' },
   // Efectos de entrada (v3.20)
-  setInputEffect: { trackIndex: 'num', slotIndex: 'num', slot: 'ent:slot|null', dropInputs: '?bool' },
+  setInputEffect: { trackIndex: 'num', slotIndex: 'num', slotId: '?id|null', slot: 'ent:slot|null', dropInputs: '?bool' },
   patchInputEffect: { trackIndex: 'num', slotIndex: 'num', slotId: '?id', patch: 'patch:slot' },
   setInputEffectParam: {
     trackIndex: 'num', slotIndex: 'num', slotId: '?id', key: 'str', value: 'num', dropKey: '?bool',

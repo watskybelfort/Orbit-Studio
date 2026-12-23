@@ -42,8 +42,8 @@ import { entityProblem } from './model/entity-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
 import { autotuneFollowsKey, autotuneKeyParams } from './model/vocal-tune';
-import { slotOfCommand, type SlotCommand } from './effect-chain';
-import { firstFreeSlot, normalizeInputSlots, printedTakeOf, trackEffects } from './model/printed-take';
+import { setSlot, slotOfCommand, type SlotCommand } from './effect-chain';
+import { firstFreeSlot, printedTakeOf, trackEffects } from './model/printed-take';
 
 // ── Tipos de comando ─────────────────────────────────────────────────────────
 
@@ -90,6 +90,8 @@ export type Command =
       type: 'setChannelEffect';
       channelId: Id;
       slotIndex: number;
+      /** Quién ocupaba el hueco (null = nadie). Con él, el comando va a por ESE efecto aunque ya esté en otro. */
+      slotId?: Id | null;
       slot: EffectSlot | null;
       /**
        * Solo lo usa el INVERSO: el canal no traía `fx` y, si al deshacer la
@@ -204,7 +206,14 @@ export type Command =
       trackIndex: number;
       patch: Partial<Omit<MixerTrack, 'id' | 'slots' | 'sends' | 'inputSlots'>>;
     }
-  | { type: 'setEffect'; trackIndex: number; slotIndex: number; slot: EffectSlot | null }
+  | {
+      type: 'setEffect';
+      trackIndex: number;
+      slotIndex: number;
+      /** Quién ocupaba el hueco (null = nadie). Con él, el comando va a por ESE efecto aunque ya esté en otro. */
+      slotId?: Id | null;
+      slot: EffectSlot | null;
+    }
   | {
       type: 'patchEffect';
       trackIndex: number;
@@ -262,6 +271,8 @@ export type Command =
       type: 'setInputEffect';
       trackIndex: number;
       slotIndex: number;
+      /** Quién ocupaba el hueco (null = nadie). Con él, el comando va a por ESE efecto aunque ya esté en otro. */
+      slotId?: Id | null;
       slot: EffectSlot | null;
       /**
        * Solo lo usa el INVERSO: la pista no traía `inputSlots` y, si al deshacer
@@ -523,24 +534,6 @@ function pickOld<T extends object>(target: T, patch: Partial<T>): Partial<T> {
     old[k] = valor === undefined ? UNSET : valor;
   }
   return old as Partial<T>;
-}
-
-/**
- * Array de inserts del canal, creándolo si el proyecto viene de antes de la
- * v1.1. Se materializa solo cuando alguien va a escribir en él: un canal sin
- * efectos sigue guardándose sin el campo.
- */
-function channelFx(channel: Channel): (EffectSlot | null)[] {
-  if (!channel.fx || channel.fx.length !== CHANNEL_SLOTS) {
-    const slots: (EffectSlot | null)[] = Array.from({ length: CHANNEL_SLOTS }, () => null);
-    if (channel.fx) {
-      for (let i = 0; i < Math.min(channel.fx.length, CHANNEL_SLOTS); i++) {
-        slots[i] = channel.fx[i] ?? null;
-      }
-    }
-    channel.fx = slots;
-  }
-  return channel.fx;
 }
 
 /** Cambia algo de un efecto: una perilla, o su encendido, su mezcla y lo que lo alimenta. */
@@ -916,31 +909,6 @@ function applyValidated(project: Project, cmd: Command): Command {
     }
 
     // Inserts propios del canal
-    case 'setChannelEffect': {
-      const channel = must(project.channels[cmd.channelId], `canal ${cmd.channelId}`);
-      const slotIndex = slotIn(cmd.slotIndex, CHANNEL_SLOTS, 'canal');
-      const hadFx = channel.fx !== undefined;
-      const old = channel.fx?.[slotIndex] ?? null;
-      if (cmd.dropFx) {
-        // Inverso de un primer efecto sobre un canal legado: si al deshacer la
-        // cadena entera queda a nulls se quita el campo, para que el canal
-        // vuelva a estar SIN `fx` (materializarlo rompía la identidad: el
-        // .orbit ganaba un array de nulls que antes no tenía).
-        if (channel.fx) {
-          channel.fx[slotIndex] = null;
-          if (channel.fx.every((s) => s === null)) delete channel.fx;
-        }
-      } else {
-        channelFx(channel)[slotIndex] = cmd.slot;
-      }
-      return {
-        type: 'setChannelEffect',
-        channelId: cmd.channelId,
-        slotIndex,
-        slot: old,
-        ...(hadFx ? null : { dropFx: true }),
-      };
-    }
 
     // Patrones
     case 'addPattern': {
@@ -1422,18 +1390,6 @@ function applyValidated(project: Project, cmd: Command): Command {
       applyPatch(track, cmd.patch);
       return inverse;
     }
-    case 'setEffect': {
-      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
-      const slotIndex = slotIn(cmd.slotIndex, MIXER_SLOTS, 'mixer');
-      const old = track.slots[slotIndex] ?? null;
-      track.slots[slotIndex] = cmd.slot;
-      return {
-        type: 'setEffect',
-        trackIndex: cmd.trackIndex,
-        slotIndex,
-        slot: old,
-      };
-    }
     case 'setSend': {
       const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
       if (cmd.send && cmd.send.target !== cmd.target) {
@@ -1497,7 +1453,11 @@ function applyValidated(project: Project, cmd: Command): Command {
       return inverse;
     }
 
-    // Lo que se cambia DE un efecto, en las tres cadenas
+    // Efectos: quién ocupa cada hueco y lo que se cambia de él, en las tres cadenas
+    case 'setEffect':
+    case 'setInputEffect':
+    case 'setChannelEffect':
+      return setSlot(project, cmd);
     case 'patchEffect':
     case 'setEffectParam':
     case 'patchInputEffect':
@@ -1506,35 +1466,6 @@ function applyValidated(project: Project, cmd: Command): Command {
     case 'setChannelEffectParam':
       return editSlot(project, cmd);
 
-    // Efectos de entrada (v3.20)
-    case 'setInputEffect': {
-      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
-      const slotIndex = slotIn(cmd.slotIndex, INPUT_SLOTS, 'entrada');
-      const hadInputs = track.inputSlots !== undefined;
-      const old = track.inputSlots?.[slotIndex] ?? null;
-      if (cmd.dropInputs) {
-        // Inverso del primer efecto de entrada de una pista que no tenía: si la
-        // cadena queda entera a nulls se quita el campo, y la pista vuelve a estar
-        // como en un .orbit anterior (mismo trato que `dropFx` en los canales).
-        if (track.inputSlots) {
-          track.inputSlots[slotIndex] = null;
-          if (track.inputSlots.every((s) => s === null)) delete track.inputSlots;
-        }
-      } else {
-        // Se materializa (a longitud fija) solo cuando alguien escribe en ella.
-        if (!track.inputSlots || track.inputSlots.length !== INPUT_SLOTS) {
-          track.inputSlots = normalizeInputSlots(track.inputSlots ?? []);
-        }
-        track.inputSlots[slotIndex] = cmd.slot;
-      }
-      return {
-        type: 'setInputEffect',
-        trackIndex: cmd.trackIndex,
-        slotIndex,
-        slot: old,
-        ...(hadInputs ? null : { dropInputs: true }),
-      };
-    }
     case 'moveEffectToInput': {
       const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
       const from = slotIn(cmd.slotIndex, MIXER_SLOTS, 'mixer');
