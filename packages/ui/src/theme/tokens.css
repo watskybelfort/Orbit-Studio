@@ -99,7 +99,6 @@
   --z-notice: 1000;
   --z-banner: 1001;
   --z-toast: 1002;
-  --z-context-menu: 3000;
 
   /* Pomo de los sliders: blanco en los tres temas, como el control nativo. */
   --slider-thumb: #ffffff;

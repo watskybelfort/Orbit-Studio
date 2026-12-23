@@ -303,13 +303,9 @@ html[data-style='soft'] .browser-empty-title {
 
 /* Menú de colecciones. */
 html[data-style='soft'] .browser-menu {
-  left: 6px;
-  right: 6px;
-  bottom: 6px;
   gap: 1px;
-  padding: 6px;
+  padding: 5px;
   border-color: var(--hairline);
-  border-radius: 10px;
 }
 
 html[data-style='soft'] .browser-menu-title {
@@ -322,7 +318,7 @@ html[data-style='soft'] .browser-menu-title {
 html[data-style='soft'] .browser-menu-item {
   min-height: 26px;
   padding: 4px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-row);
   font-size: var(--text-sm);
 }
 

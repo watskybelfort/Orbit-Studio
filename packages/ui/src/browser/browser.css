@@ -463,38 +463,12 @@
 
 /* ── Menú de colecciones ── */
 
-/* z-index en el rango de overlays (--z-context-menu, por debajo de los menús
-   por portal, --z-portal; escala en theme/tokens.css): con 40/41 el velo y el
-   menú quedaban sepultados bajo cualquier ventana interna y el menú "no se
-   abría". */
-.browser-menu-veil {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-context-menu);
-}
-
 .browser-menu {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  z-index: calc(var(--z-context-menu) + 1);
   display: flex;
   flex-direction: column;
   gap: 2px;
+  width: 227px;
   padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--popup-bg);
-  box-shadow: var(--shadow-popup);
-}
-
-/* El blur SOLO en acrílico (regla del tema): fuera de la guarda se comía
-   rendimiento en oscuro/claro para nada, y convertía este menú en containing
-   block de cualquier `position: fixed` que colgara de él. */
-html[data-theme='acrylic'] .browser-menu {
-  -webkit-backdrop-filter: blur(var(--blur-popup));
-  backdrop-filter: blur(var(--blur-popup));
 }
 
 .browser-menu-title {

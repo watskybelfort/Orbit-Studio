@@ -56,6 +56,7 @@ import { lastLocalUndo, toast, toastGrouped, toastWithUndo } from '../state/toas
 import { windowName } from '../shell/window-catalog';
 import { IconSearch } from '../icons';
 import { Knob } from '../widgets/Knob';
+import { MenuPortal } from '../widgets/MenuPortal';
 import { addSamplerChannel, placeInPlaylist, previewSound, runSoundLoadAction, setDragEntries } from './sound-actions';
 import { createPreviewSequence, type PreviewSequence } from './preview-sequence';
 import {
@@ -234,7 +235,7 @@ export function Browser() {
   /** Texto de estado discreto en el pie ("Cargando…" / error). */
   const [status, setStatus] = useState<string | null>(null);
   /** Entrada cuyo menú de colecciones está abierto. */
-  const [collectionMenu, setCollectionMenu] = useState<SoundEntry | null>(null);
+  const [collectionMenu, setCollectionMenu] = useState<{ entry: SoundEntry; button: Element } | null>(null);
   /** Archivos de usuario aún en la cola de análisis (redibuja el aviso). */
   const [analizando, setAnalizando] = useState(0);
   /** Packs generados en la app (userData/packs), con su manifest. */
@@ -879,7 +880,7 @@ export function Browser() {
           title={tr('Añadir a una colección', 'Add to a collection')}
           onClick={(e) => {
             e.stopPropagation();
-            setCollectionMenu(entry);
+            setCollectionMenu({ entry, button: e.currentTarget });
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
@@ -1546,7 +1547,7 @@ export function Browser() {
       {status !== null && <div className="browser-status">{status}</div>}
 
       {collectionMenu && (
-        <CollectionMenu entry={collectionMenu} onClose={() => setCollectionMenu(null)} />
+        <CollectionMenu {...collectionMenu} onClose={() => setCollectionMenu(null)} />
       )}
     </div>
   );
@@ -1592,7 +1593,7 @@ function FilterChips<T extends string>({
 }
 
 /** Menú de colecciones de un sonido: marcar/desmarcar y crear una nueva. */
-function CollectionMenu({ entry, onClose }: { entry: SoundEntry; onClose: () => void }) {
+function CollectionMenu({ entry, button, onClose }: { entry: SoundEntry; button: Element; onClose: () => void }) {
   const collections = usePrefs((s) => s.collections);
   const [nombre, setNombre] = useState('');
   const names = Object.keys(collections).sort((a, b) => a.localeCompare(b));
@@ -1605,43 +1606,41 @@ function CollectionMenu({ entry, onClose }: { entry: SoundEntry; onClose: () => 
     onClose();
   };
 
+  const { left, bottom } = button.getBoundingClientRect();
   return (
-    <>
-      <div className="browser-menu-veil" onClick={onClose} />
-      <div className="browser-menu" role="menu">
-        <div className="browser-menu-title">{tr(`Colecciones de «${entry.name}»`, `Collections for “${entry.name}”`)}</div>
-        {names.length === 0 && <div className="browser-menu-empty">{tr('Aún no tienes colecciones.', "You don't have any collections yet.")}</div>}
-        {names.map((name) => {
-          const dentro = (collections[name] ?? []).includes(entry.id);
-          return (
-            <button
-              key={name}
-              type="button"
-              className={dentro ? 'browser-menu-item on' : 'browser-menu-item'}
-              onClick={() => toggleInCollection(name, entry.id)}
-            >
-              <span className="browser-menu-check">{dentro ? '✓' : ''}</span>
-              {name}
-            </button>
-          );
-        })}
-        <div className="browser-menu-new">
-          <input
-            className="browser-search"
-            autoFocus
-            placeholder={tr('Nueva colección…', 'New collection…')}
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') crear();
-              if (e.key === 'Escape') onClose();
-            }}
-          />
-          <button type="button" className="browser-fbtn" onClick={crear}>
-            {tr('Crear', 'Create')}
+    <MenuPortal anchor={button} x={left} y={bottom} onClose={onClose} className="browser-menu">
+      <div className="browser-menu-title">{tr(`Colecciones de «${entry.name}»`, `Collections for “${entry.name}”`)}</div>
+      {names.length === 0 && <div className="browser-menu-empty">{tr('Aún no tienes colecciones.', "You don't have any collections yet.")}</div>}
+      {names.map((name) => {
+        const dentro = (collections[name] ?? []).includes(entry.id);
+        return (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={dentro}
+            className={dentro ? 'browser-menu-item on' : 'browser-menu-item'}
+            onClick={() => toggleInCollection(name, entry.id)}
+          >
+            <span className="browser-menu-check">{dentro ? '✓' : ''}</span>
+            {name}
           </button>
-        </div>
+        );
+      })}
+      <div className="browser-menu-new">
+        <input
+          className="browser-search"
+          autoFocus
+          placeholder={tr('Nueva colección…', 'New collection…')}
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') crear();
+          }}
+        />
+        <button type="button" className="browser-fbtn" onClick={crear}>
+          {tr('Crear', 'Create')}
+        </button>
       </div>
-    </>
+    </MenuPortal>
   );
 }
