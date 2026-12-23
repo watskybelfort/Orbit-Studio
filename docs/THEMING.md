@@ -173,9 +173,11 @@ siguen siendo la base estructural. Las reglas que lo definen:
 - **Las demás entradas son solo opacidad** (`orbit-snap-in`).
 - **Los estados vacíos se centran** (`.panel-placeholder` y equivalentes) en vez
   de quedar como una línea perdida en la esquina del lienzo.
-- **Los `<select>` siguen siendo nativos**: el teclado y el lector de pantalla no
-  cambian. El de las piezas, `PopupButton`, además dibuja su lista como un menú, con
-  `appearance: base-select`.
+- **Un `<select>` solo se escribe en `kit/PopupButton.tsx`**, y el lint lo exige. Sigue
+  siendo nativo, con su teclado y su lector de pantalla; su lista se dibuja como un menú
+  con `appearance: base-select`. Con `search` y más de doce opciones (pistas, canales,
+  patrones) abre la lista con buscador, y de dos a cuatro opciones cortas son un
+  `Segmented`. En «Clásico» los dos son el `<select>` de antes, con la clase de `classic`.
 - **Nada de colores literales en componentes**: la única excepción sigue siendo
   la paleta `--au-*`, `--pr-*`, `--pl-*` y `--vt-*` (la vista de notas de voz
   del Editor de audio, v3.19) de los editores que pintan en canvas, y

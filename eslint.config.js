@@ -355,6 +355,24 @@ export default [
     rules: { 'orbit/no-hardcoded-colors': 'error' },
   },
 
+  // ── Un `<select>` se escribe en el juego de piezas y en ningún otro sitio ──
+  //
+  // Eran 93, cada uno con su caja y su lista del sistema. `PopupButton` es el mismo
+  // `<select>` con el dibujo de los menús, y con muchas opciones trae buscador.
+  {
+    files: ['packages/ui/src/**/*.tsx'],
+    ignores: ['packages/ui/src/kit/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXOpeningElement[name.name='select']",
+          message: 'Un selector es `PopupButton` (packages/ui/src/kit), o `Segmented` si son de dos a cuatro opciones cortas.',
+        },
+      ],
+    },
+  },
+
   // Los `.js`/`.mjs` del repo (herramientas, este propio plugin) son
   // JavaScript de verdad: ahí `no-unused-vars` no tiene por qué fallar.
   {
