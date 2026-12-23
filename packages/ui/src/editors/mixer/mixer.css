@@ -338,6 +338,9 @@
      llegaban a verse. El sitio de la barra queda reservado: al cambiar de pista
      o al abrir un efecto, nada cambia de ancho. */
   overflow-y: auto;
+  /* Con la escala al 115 % sobraba una fracción de píxel, y salía la barra de abajo
+     tapando el último efecto. */
+  overflow-x: hidden;
   scrollbar-gutter: stable;
   border-left: 1px solid var(--border);
   background: var(--surface);
