@@ -35,10 +35,11 @@
       "packages/claude-bridge",
       "packages/ui",
       "apps/server"
-    ]
+    ],
+    "apps/web": ["packages/core", "packages/engine", "packages/ui"]
   },
 
-  "browserOnly": ["packages/ui"],
+  "browserOnly": ["packages/ui", "apps/web"],
 
   "modelOnly": {
     "packages/engine": {

@@ -308,7 +308,9 @@ sobre el árbol (`grep "from '@orbit/"` por paquete, v3.8):
 `ui→core,engine,collab,sound-library,claude-bridge`.
 Y las hojas: `apps/server→core,collab`, `apps/desktop→` todo + `apps/server`
 (el escritorio levanta el servidor de colaboración en su propio proceso, para
-abrir sala sin lanzar nada aparte).
+abrir sala sin lanzar nada aparte), y `apps/web→core,engine,ui` (la página web:
+el proyecto y el motor de verdad, y de `ui` solo los iconos, que se pintan al
+construir y no llegan al navegador).
 
 ### Qué protege, capa por capa
 

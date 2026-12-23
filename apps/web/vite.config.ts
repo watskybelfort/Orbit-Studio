@@ -1,0 +1,24 @@
+import { resolve } from 'node:path';
+import { defineConfig } from 'vite';
+import { paginas } from './herramientas/paginas';
+
+const raiz = import.meta.dirname;
+
+export default defineConfig({
+  root: raiz,
+  // Una dirección que no existe es un 404, no la portada.
+  appType: 'mpa',
+  // La web compila los paquetes del repo, no una copia: si el motor cambia, la demo cambia.
+  resolve: { alias: [{ find: /^@orbit\/([a-z-]+)$/, replacement: `${resolve(raiz, '../../packages')}/$1/src/index.ts` }] },
+  // Solo en este equipo. La app usa el 5900 (ver electron.vite.config.ts por los rangos reservados de Windows).
+  server: { host: '127.0.0.1', port: 5190, strictPort: true },
+  preview: { host: '127.0.0.1', port: 5191, strictPort: true },
+  plugins: [paginas(raiz)],
+  build: {
+    // El mismo minificado que la app, el que `tools/qa/minify-bitexact.test.ts` prueba que no cambia el sonido.
+    minify: 'esbuild',
+    modulePreload: { polyfill: false },
+    // Nada incrustado en el HTML ni en el CSS: la política de seguridad no deja pasar más que archivos propios.
+    assetsInlineLimit: 0,
+  },
+});

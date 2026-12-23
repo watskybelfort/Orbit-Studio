@@ -32,6 +32,8 @@
   "include": [
     "apps/desktop/src",
     "apps/server/src",
+    "apps/web/src",
+    "apps/web/herramientas",
     "apps/*/test",
     "packages/*/src",
     "packages/*/test",

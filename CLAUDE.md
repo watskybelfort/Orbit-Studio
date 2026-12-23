@@ -49,8 +49,9 @@ el estado por fases y `docs/ARCHITECTURE.md` antes de tocar el motor o el modelo
    store, el bus de comandos ni el historial —el motor compila el proyecto, no
    lo edita—; y `ui` es el renderer, así que no importa `apps/server` ni ninguna
    subruta `node/` de otro paquete (arrastraría `ws`/`node:http` al bundle): el
-   lado Node lo monta `apps/desktop`. Lo hace cumplir
-   `orbit/package-boundaries`; el grafo se escribe UNA vez, en
+   lado Node lo monta `apps/desktop`. La web (`apps/web`) es otra hoja: usa
+   `core`, `engine` y `ui`, y va al navegador con la misma prohibición. Lo hace
+   cumplir `orbit/package-boundaries`; el grafo se escribe UNA vez, en
    `tools/eslint/package-graph.json`, y `tools/eslint/package-graph.test.ts`
    falla si esta lista deja de coincidir con él o con `docs/ARCHITECTURE.md`.
 
@@ -99,7 +100,7 @@ npm run test         # unit + golden DSP
 npm run lint         # reglas duras + hooks; exhaustive-deps es error, rompe la CI
                      # (encadena lint:css: la regla 4 sobre los .css)
 npm run lint:css     # solo los colores: ningún literal fuera de theme/
-npm run build        # build de producción
+npm run build        # build de producción (la app; la web va aparte)
 
 npm run pack:warehouse  # regenera el pack Warehouse (techno/rave) en la app
 npm run golden:update   # diff de sonido; sin --accept NO escribe (docs/GOLDEN.md)
@@ -108,6 +109,11 @@ npm run listen:kit      # renderiza a out/escucha lo que hay que juzgar con el o
 npm run ci:status       # cómo quedó el último push (o cualquier SHA); con las Actions
                         # apagadas lo dice y manda a la verificación local
 npm run test:timeouts   # qué tests se están acercando a su timeout. AVISA, no falla
+
+npm run web             # la página web (apps/web) en http://localhost:5190, con recarga.
+                        # Suena: con alguien trabajando, se mira con tools/qa/web-qa.mjs
+npm run web:build       # la deja lista en apps/web/dist: HTML pintado, sin React dentro
+npm run web:preview     # sirve ese dist en http://localhost:5191, como se verá publicada
 ```
 
 ### El timeout de los tests (reporter de la v3.10)

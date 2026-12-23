@@ -18,6 +18,10 @@
  * valores literales a propósito, porque `getComputedStyle()` no resuelve una
  * custom property que referencia otra. Esas declaraciones se saltan; cualquier
  * otra cosa que parezca un color fuera de `theme/` es un error.
+ *
+ * **La web** (`apps/web`) va con la misma regla: sus valores viven en
+ * `estilo/tokens.css` y la paleta de su anillo, que también es un canvas, es
+ * `--an-*`.
  */
 
 import { execSync } from 'node:child_process';
@@ -27,7 +31,10 @@ import { readFileSync } from 'node:fs';
 import { looksLikeColor } from './eslint/color-literal.js';
 
 /** Las paletas de canvas de la regla 4: literales a propósito. */
-const CANVAS_PALETTE_PROP = /^--(?:au|pr|pl|vt)-/i;
+const CANVAS_PALETTE_PROP = /^--(?:au|pr|pl|vt|an)-/i;
+
+/** Donde los colores SÍ viven: es la excepción que hace verdadera a la regla. */
+const TOKENS = ['packages/ui/src/theme/', 'apps/web/src/estilo/tokens.css'];
 
 /** Borra comentarios conservando los saltos, para no mover los números de línea. */
 function stripComments(css) {
@@ -40,7 +47,7 @@ function lineOf(text, index) {
   return line;
 }
 
-const files = execSync('git ls-files "packages/ui/src/**/*.css"')
+const files = execSync('git ls-files "packages/ui/src/**/*.css" "apps/web/src/**/*.css"')
   .toString()
   .trim()
   .split('\n')
@@ -48,8 +55,7 @@ const files = execSync('git ls-files "packages/ui/src/**/*.css"')
 
 let violations = 0;
 for (const rel of files) {
-  // Donde los colores SÍ viven: es la excepción que hace verdadera a la regla.
-  if (rel.startsWith('packages/ui/src/theme/')) continue;
+  if (TOKENS.some((t) => rel.startsWith(t))) continue;
   const text = stripComments(readFileSync(rel, 'utf8'));
   const declRe = /(--[\w-]+|[a-zA-Z-]+)\s*:\s*([^;{}]+);/g;
   let m;
@@ -65,9 +71,9 @@ for (const rel of files) {
 
 if (violations) {
   console.error(
-    `\n${violations} color(es) hardcodeado(s) fuera de packages/ui/src/theme/ (regla dura 4 de CLAUDE.md).\n` +
+    `\n${violations} color(es) hardcodeado(s) fuera de ${TOKENS.join(' y ')} (regla dura 4 de CLAUDE.md).\n` +
       'Si el color no tiene token, el arreglo es crear el token — no un `var(--x, #hex)` con fallback.',
   );
   process.exit(1);
 }
-console.log(`lint:css — ${files.length} archivos, ningún color fuera de theme/`);
+console.log(`lint:css — ${files.length} archivos, ningún color fuera de los tokens`);

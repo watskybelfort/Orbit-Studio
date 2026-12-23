@@ -345,8 +345,10 @@ export default [
   // Los `.css` NO los ve ESLint (traería `@eslint/css` y su parser, contra el
   // «sin dependencias» de `tools/eslint/index.js`): los cubre
   // `npm run lint:css`, que corre dentro de `npm run lint`.
+  //
+  // La web va con la misma regla: es lo que mantiene su azul igual al de la app.
   {
-    files: ['packages/ui/src/**/*.tsx', 'packages/ui/src/**/*.ts'],
+    files: ['packages/ui/src/**/*.tsx', 'packages/ui/src/**/*.ts', 'apps/web/src/**/*.tsx', 'apps/web/src/**/*.ts'],
     ignores: ['packages/ui/src/theme/**'],
     rules: { 'orbit/no-hardcoded-colors': 'error' },
   },
