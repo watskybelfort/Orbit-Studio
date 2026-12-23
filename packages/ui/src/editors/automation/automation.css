@@ -158,6 +158,10 @@ html[data-theme='acrylic'] .automation {
   font: inherit;
 }
 
+.au-cell > * {
+  flex: none;
+}
+
 .au-note {
   margin: 0;
   color: var(--text-dim);
