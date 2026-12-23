@@ -89,7 +89,7 @@ describe.each(THEMES)('tema %s', (theme) => {
     ['Colaboración', [...WINDOW, '.collab', 'h3.collab-heading']],
     ['Editor de canal', [...WINDOW, '.chan', '.chan-body', '.chan-tab', 'section.chan-group', 'h4.chan-group-title']],
     ['los atajos', ['.popup', '.sc-body', '.sc-group-title']],
-    ['la paleta', ['.popup', '.palette-list', '.palette-group-label']],
+    ['la paleta', ['.popup', '.o-find', '.o-find__list', '.o-find__group', '.o-find__title']],
     ['la barra del Piano Roll', [...WINDOW, '.pianoroll', '.pr-toolbar-host', '.pr-toolbar', '.pr-group', 'span.pr-group-label']],
   ])('la cabecera de %s se lee', (_, path) => {
     expect(inkContrast(theme, path)).toBeGreaterThanOrEqual(4.5);

@@ -58,7 +58,6 @@ import {
   freeBusTrack,
   defaultMixerTrackName,
   groupBusTrack,
-  INSTRUMENT_LABELS,
   newId,
   patternInUse,
   planChannelDrop,
@@ -75,10 +74,11 @@ import {
   type InstrumentKind,
   type Note,
 } from '@orbit/core';
-import { USER_PLUGINS_TITLE } from '../mixer/effect-groups';
+import { CLASSIC_FIND } from '../mixer/EffectMenu';
 import { ensureIndexed, useLibraryIndex } from '../../browser/library-index';
 import { collectSessionSamples } from '../../browser/sound-actions';
 import { stepSound, TRIAL_SHOW_MS, useSoundTrial } from '../../browser/sound-trial';
+import { SearchList } from '../../kit';
 import { bubble, pulledInto, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
 import { IconChevron, IconSearch } from '../../icons';
@@ -133,13 +133,14 @@ import {
   touchPaint,
   type PaintGesture,
 } from './paint-gesture';
-import { instrumentMenuItems, isKeyboardClick } from './instrument-menu';
+import { channelMenu, isKeyboardClick } from './instrument-menu';
 import { localizedDefaultName } from '../../i18n/default-names';
 import { routeNewChannel } from '../mixer/auto-route';
 import { VelocityGraph } from './VelocityGraph';
 import './rack.css';
 
-const INSTRUMENT_KINDS = Object.keys(INSTRUMENT_LABELS) as InstrumentKind[];
+/** «+ Añadir canal» en «Clásico»: el nombre y, debajo, para qué sirve. */
+const CLASSIC_ADD = { ...CLASSIC_FIND, row: 'menu-item rack-add-item', name: 'rack-add-item-name', detail: 'rack-add-item-blurb' };
 
 /** Pasos visibles ↔ length del patrón en beats. */
 const LENGTH_CHOICES = [
@@ -1521,34 +1522,20 @@ export function ChannelRack() {
               anchor={addMenu.anchor}
               x={addMenu.x}
               y={addMenu.y}
-              className="rack-add-menu"
+              className="fx-pick-menu"
               onClose={() => setAddMenu(null)}
             >
-              {instrumentMenuItems(INSTRUMENT_KINDS).map((item) => (
-                <button
-                  key={item.kind}
-                  className="menu-item rack-add-item"
-                  title={item.blurb}
-                  onClick={() => addChannel(item.kind)}
-                >
-                  <span className="rack-add-item-name">{item.label}</span>
-                  {item.blurb && <span className="rack-add-item-blurb">{item.blurb}</span>}
-                </button>
-              ))}
-              {instrumentPlugins.length > 0 && (
-                <>
-                  <div className="rack-add-sep">{USER_PLUGINS_TITLE}</div>
-                  {instrumentPlugins.map((plugin) => (
-                    <button
-                      key={plugin.id}
-                      className="menu-item"
-                      onClick={() => addPluginChannel(plugin)}
-                    >
-                      {plugin.name}
-                    </button>
-                  ))}
-                </>
-              )}
+              <SearchList
+                label={tr('Buscar instrumento', 'Search instruments')}
+                memory="instruments"
+                classic={CLASSIC_ADD}
+                find={(query, recent) => channelMenu({ query, plugins: instrumentPlugins, recent })}
+                onPick={({ kind, plugin }) => {
+                  if (kind) addChannel(kind);
+                  else if (plugin) addPluginChannel(plugin);
+                }}
+                empty={tr('Ningún instrumento se llama así', 'No instrument matches that name')}
+              />
             </MenuPortal>
           )}
         </div>

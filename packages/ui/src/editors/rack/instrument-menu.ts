@@ -11,6 +11,10 @@
  */
 
 import { INSTRUMENT_LABELS, tr, type InstrumentKind } from '@orbit/core';
+import type { Group } from '../../kit/rank';
+import { searchRows, type SearchRow } from '../../kit/search';
+import type { PluginInfo } from '../../state/plugins';
+import { USER_PLUGINS_TITLE } from '../mixer/effect-groups';
 
 export interface InstrumentMenuItem {
   kind: InstrumentKind;
@@ -70,6 +74,46 @@ export function instrumentMenuItems(kinds: readonly InstrumentKind[] = Object.ke
     ...kinds.filter((k) => !INSTRUMENT_MENU_ORDER.includes(k)),
   ];
   return ordered.map((kind) => ({ kind, label: INSTRUMENT_LABELS[kind], blurb: blurbOf(kind) }));
+}
+
+/** Con qué se busca cada uno, además de por su nombre y su línea. */
+const KEYWORDS: Partial<Record<InstrumentKind, string>> = {
+  sub808: 'bajo bass sub subgrave slide',
+  drums: 'bateria kick bombo snare caja clap hat hihat percusion percussion drum kit',
+  sampler: 'audio wav muestra one shot',
+  prisma: 'piano rhodes guitarra guitar cuerdas strings bell flauta flute organo organ choir coro presets',
+  nova: 'piano teclas keys pluck bajo bass bell organo organ presets',
+  synth: 'sintetizador synthesizer analogico analog bajo bass',
+  supersaw: 'saw sierra trance rave hoover stab',
+  fm: 'dx7 rhodes metalico metallic bell campana',
+  slicer: 'chop chops cortar break breakbeat loop',
+  vox: 'voz voice coro choir robot',
+};
+
+/** Una fila de «+ Añadir canal»: un instrumento de Orbit o un plugin de la carpeta. */
+export interface ChannelChoice extends SearchRow {
+  kind?: InstrumentKind;
+  plugin?: PluginInfo;
+}
+
+/** Las filas del menú, con lo último añadido arriba y, al escribir, lo que casa. */
+export function channelMenu({
+  query = '',
+  plugins = [],
+  recent = [],
+}: { query?: string; plugins?: readonly PluginInfo[]; recent?: readonly string[] } = {}): Group<string, ChannelChoice>[] {
+  const rows: ChannelChoice[] = [
+    ...instrumentMenuItems().map(({ kind, label, blurb }) => ({ id: kind, kind, label, detail: blurb, group: tr('Instrumentos', 'Instruments') })),
+    ...plugins.map((plugin) => ({ id: `plugin:${plugin.id}`, plugin, label: plugin.name, group: USER_PLUGINS_TITLE })),
+  ];
+  return searchRows(rows, query, {
+    recent,
+    // El «Orbit» de delante lo llevan todos: no distingue ninguno.
+    find: ({ label, detail, kind, plugin }) => ({
+      name: label.replace(/^Orbit /, ''),
+      words: plugin ? `${plugin.id} plugin` : `orbit ${kind} ${detail} ${KEYWORDS[kind!] ?? ''}`,
+    }),
+  });
 }
 
 /**

@@ -52,6 +52,7 @@ import {
   type PrismaPreset,
   type Project,
 } from '@orbit/core';
+import { searchPresets } from '../../kit/search';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote, useActiveKeys } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
@@ -136,14 +137,6 @@ const IN_SECTION: Readonly<Record<string, string>> = {
 /** Perillas que se mandan al canal como número entero. */
 const INTEGER_KEYS = new Set(['octave', 'semi', 'unison']);
 
-/** Normaliza para buscar sin acentos ni mayúsculas ("órgano" ≡ "organo"). */
-function fold(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
-}
-
 /** Transposición de una capa (semitonos + cents) en una sola etiqueta. */
 function formatLayerTune(l: PrismaLayer): string {
   const semi = l.semi === 0 ? '' : formatUnit(l.semi, 'st', 0, { signed: true });
@@ -226,25 +219,21 @@ export function PrismaPanel() {
   }, [pack]);
 
   const list = useMemo(() => {
-    const q = fold(query.trim());
-    return PRISMA_PRESETS.filter((p) => {
-      if (category !== 'all' && p.category !== category) return false;
-      if (pack !== ALL_PACKS && p.pack !== pack) return false;
-      if (!q) return true;
-      return fold(`${p.name} ${p.tags.join(' ')} ${p.pack}`).includes(q);
-    });
+    const shown = PRISMA_PRESETS.filter((p) => (category === 'all' || p.category === category) && (pack === ALL_PACKS || p.pack === pack));
+    return searchPresets(shown, query);
   }, [category, pack, query]);
 
-  /** La lista se agrupa por categoría mientras no haya una elegida. */
+  /** La lista se agrupa por categoría mientras no haya una elegida; al buscar, la del mejor va arriba. */
   const groups = useMemo(() => {
     if (category !== 'all') return [{ cat: category, items: list }];
     const out: { cat: PrismaCategory; items: PrismaPreset[] }[] = [];
-    for (const cat of PRISMA_CATEGORIES) {
+    const order = query.trim() === '' ? PRISMA_CATEGORIES : new Set(list.map((p) => p.category));
+    for (const cat of order) {
       const items = list.filter((p) => p.category === cat);
       if (items.length > 0) out.push({ cat, items });
     }
     return out;
-  }, [category, list]);
+  }, [category, list, query]);
 
   const stopAudition = useCallback(() => {
     for (const t of timers.current) clearTimeout(t);

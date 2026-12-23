@@ -10,7 +10,8 @@
  * estropear sin que nadie lo note hasta que un comando "desaparece".
  */
 
-import { fuzzyScore, matchScore, normalize, phraseScore, ranked } from '../kit/rank';
+import { fuzzyScore, matchScore, normalize, phraseScore, type Group } from '../kit/rank';
+import { searchRows, type SearchRow } from '../kit/search';
 import { synonymsOf } from '../shell/glossary';
 import type { PaletteCommand } from './registry';
 
@@ -52,30 +53,25 @@ export interface SearchOptions {
   limit?: number;
 }
 
-/**
- * Filtra y ordena.
- *
- * Sin nada escrito salen los últimos usados y detrás el resto en su orden: la
- * paleta se abre y lo de siempre ya está arriba, sin escribir nada. Con texto
- * manda la puntuación, y la recencia solo desempata — que un comando se haya
- * usado hace poco no puede colocarlo por delante de otro que casa mejor.
- */
-export function searchCommands(
-  commands: readonly PaletteCommand[],
-  query: string,
-  { recent = [], limit = 40 }: SearchOptions = {},
-): PaletteCommand[] {
-  const place = new Map(recent.map((id, i) => [id, i]));
-  const recentFirst = [...commands].sort((a, b) => (place.get(a.id) ?? recent.length) - (place.get(b.id) ?? recent.length));
-
-  const q = normalize(query.trim());
-  // Los `searchOnly` (sonidos de la librería) solo salen buscando.
-  if (q === '') return recentFirst.filter((c) => !c.searchOnly).slice(0, limit);
-
-  const found = ranked(recentFirst, (c) => scoreCommand(c, q));
-  if (found.length > 0) return found.slice(0, limit);
-  // Nada casa de verdad: por letras sueltas, que un despiste al teclear siga
-  // encontrando algo. Solo comandos: así salía un piano al buscar un filtro.
-  const own = recentFirst.filter((c) => c.strictName === undefined && !c.searchOnly);
-  return ranked(own, (c) => fuzzyScore(normalize(c.name ?? c.title), q)).slice(0, limit);
+export interface CommandRow extends SearchRow {
+  command: PaletteCommand;
 }
+
+/** Las filas de la paleta. El orden, el de todas las listas con buscador (`kit/search.ts`). */
+export function commandRows(commands: readonly PaletteCommand[], query: string, { recent, limit = 40 }: SearchOptions = {}): Group<string, CommandRow>[] {
+  const rows = commands.map((command) => ({
+    id: command.id, label: command.title, aside: command.shortcut, group: command.group, onlyFound: command.searchOnly, command,
+  }));
+  return searchRows<CommandRow>(rows, query, {
+    recent,
+    limit,
+    find: ({ command }) => ({ name: command.name ?? command.title }),
+    score: ({ command }, typed) => scoreCommand(command, typed),
+    // Un proyecto o un sonido no salen por letras sueltas: así salía un piano al buscar un filtro.
+    loose: ({ command }) => command.strictName === undefined && !command.searchOnly,
+  });
+}
+
+/** Lo mismo, de corrido. */
+export const searchCommands = (commands: readonly PaletteCommand[], query: string, options?: SearchOptions): PaletteCommand[] =>
+  commandRows(commands, query, options).flatMap((g) => g.rows.map((r) => r.item.command));

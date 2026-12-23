@@ -27,6 +27,7 @@ import {
   type NovaPreset,
   type Project,
 } from '@orbit/core';
+import { searchPresets } from '../../kit/search';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
@@ -34,14 +35,6 @@ import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
 import { paramKnob } from '../../widgets/param-knob';
 import './nova.css';
-
-/** Normaliza para buscar sin acentos ni mayúsculas. */
-function fold(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
-}
 
 /** Canal Nova que edita el panel: el elegido, o el primero que haya. */
 function pickChannel(project: Project, wanted: string | null): Channel | undefined {
@@ -70,12 +63,7 @@ export function NovaPanel() {
   }, []);
 
   const list = useMemo(() => {
-    const q = fold(query.trim());
-    return NOVA_PRESETS.filter((p) => {
-      if (category !== 'all' && p.category !== category) return false;
-      if (!q) return true;
-      return fold(`${p.name} ${p.tags.join(' ')} ${p.pack}`).includes(q);
-    });
+    return searchPresets(NOVA_PRESETS.filter((p) => category === 'all' || p.category === category), query);
   }, [category, query]);
 
   if (!channel) {

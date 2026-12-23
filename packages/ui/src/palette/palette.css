@@ -1,10 +1,9 @@
 /* Paleta de comandos (Ctrl+K). Solo tokens del tema; la caja usa .popup
    (fondo/borde/sombra, y el ÚNICO backdrop-filter permitido en acrílico). */
 
-/* El buscador con lupa es del acabado suave: en clásico el envoltorio se
-   disuelve y el icono no existe (la v3.14 se queda igual). */
-.palette-search { display: contents; }
-.palette-search > svg { display: none; }
+/* El campo y la lista son de `kit/SearchList.tsx`. Las clases `palette-*` de dentro
+   solo las lleva «Clásico», que se queda como en la v3.14. */
+.palette-box { display: contents; }
 
 /* Va en la capa superior del navegador: por encima de todo, sin número. */
 .palette-overlay {

@@ -1,34 +1,34 @@
 /**
- * Paleta de comandos (Ctrl+K): overlay centrado arriba con búsqueda
- * instantánea sobre los comandos registrados en registry.ts.
+ * Paleta de comandos (Ctrl+K): la lista con buscador de Orbit
+ * (`kit/SearchList.tsx`), centrada arriba, sobre los comandos de registry.ts.
  * Se monta SIEMPRE; con la paleta cerrada no renderiza nada. La caja
  * interior se remonta en cada apertura: comandos frescos y estado limpio.
  */
 
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
-import {
-  getPaletteCommands,
-  recentCommands,
-  rememberCommand,
-  usePaletteStore,
-  type PaletteCommand,
-} from './registry';
-import { searchCommands } from './search';
+import { useRef, useState } from 'react';
+import { getPaletteCommands, usePaletteStore, type PaletteCommand } from './registry';
+import { commandRows } from './search';
 import { tr } from '@orbit/core';
-import { IconSearch } from '../icons';
+import { SearchList } from '../kit';
+import type { SearchListClasses } from '../kit/SearchList';
 import { useLayer } from '../kit/overlay/useLayer';
-import { inGroups } from '../kit/rank';
 import './palette.css';
 
 /** Máximo de resultados pintados (se recorta antes de agrupar). */
 const MAX_RESULTS = 40;
+
+const CLASSIC: SearchListClasses = {
+  box: 'palette-box',
+  input: 'palette-input',
+  list: 'palette-list',
+  group: 'palette-group',
+  title: 'palette-group-label',
+  row: 'palette-item',
+  on: 'selected',
+  name: 'palette-item-title',
+  aside: 'palette-shortcut',
+  empty: 'palette-empty',
+};
 
 export function CommandPalette() {
   const open = usePaletteStore((s) => s.open);
@@ -39,8 +39,6 @@ export function CommandPalette() {
 /** Caja interior: vive solo mientras la paleta está abierta. */
 function PaletteBox() {
   const closePalette = usePaletteStore((s) => s.closePalette);
-  const listRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
   // Encima de todo, también de un panel flotante; Esc la cierra a ella y el foco
   // vuelve a donde estaba.
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -48,131 +46,36 @@ function PaletteBox() {
 
   // Proveedores evaluados UNA vez por apertura (el componente se remonta al abrir).
   const [commands] = useState<PaletteCommand[]>(getPaletteCommands);
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState(0);
-  // Ids del patrón combobox → listbox: el lector de pantalla anuncia la fila
-  // elegida con las flechas sin que el foco salga del buscador (04-H16).
-  const listId = useId();
-  const optionId = (index: number) => `${listId}-o${index}`;
-
-  // Los recientes se congelan al abrir: releerlos en cada tecla reordenaría la
-  // lista bajo el dedo justo después de ejecutar algo.
-  const [recent] = useState(() => [...recentCommands()]);
-  // Al escribir, una sola lista en el orden de la búsqueda: por grupos, lo flojo
-  // del primero iba delante de lo bueno del segundo.
-  const groups = useMemo(() => {
-    const found = searchCommands(commands, query, { recent, limit: MAX_RESULTS });
-    return inGroups(found, (cmd) => (query.trim() === '' ? cmd.group : ''));
-  }, [commands, query, recent]);
-  // Tal y como se ven, que es por donde van las flechas.
-  const results = useMemo(() => groups.flatMap((g) => g.rows.map((r) => r.item)), [groups]);
-
-  const runCommand = (cmd: PaletteCommand) => {
-    closePalette();
-    rememberCommand(cmd.id);
-    cmd.run();
-  };
-
-  // Mantiene el item seleccionado a la vista al navegar con el teclado.
-  useEffect(() => {
-    listRef.current
-      ?.querySelector('.palette-item.selected')
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [selected, results]);
-
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Tab') {
-      // El foco no puede escapar al estudio de atrás: es un diálogo modal.
-      const nodes = dialogRef.current?.querySelectorAll<HTMLElement>('input, button');
-      if (!nodes || nodes.length === 0) return;
-      const list = Array.from(nodes).filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0);
-      const at = list.indexOf(document.activeElement as HTMLElement);
-      const next = e.shiftKey
-        ? (at <= 0 ? list.length - 1 : at - 1)
-        : (at + 1) % list.length;
-      e.preventDefault();
-      list[next]?.focus();
-      return;
-    }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (results.length === 0) return;
-      const delta = e.key === 'ArrowDown' ? 1 : -1;
-      // Navegación circular: del último salta al primero y viceversa.
-      setSelected((i) => (i + delta + results.length) % results.length);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const cmd = results[selected];
-      if (cmd !== undefined) runCommand(cmd);
-    }
-  };
 
   return (
     <div
       ref={overlayRef}
       popover="manual"
       className="palette-overlay ov-full"
-      onKeyDown={onKeyDown}
+      onKeyDown={(e) => {
+        // Es un diálogo modal y se maneja entero desde el campo: el foco no se va
+        // al estudio de atrás.
+        if (e.key === 'Tab') e.preventDefault();
+      }}
       onPointerDown={(e) => {
         // Clic en el velo (fuera de la caja): cerrar sin ejecutar nada.
         if (e.target === e.currentTarget) closePalette();
       }}
     >
-      <div
-        className="palette popup"
-        role="dialog"
-        aria-modal="true"
-        aria-label={tr('Paleta de comandos', 'Command palette')}
-        ref={dialogRef}
-      >
-        <div className="palette-search">
-          <IconSearch size={14} />
-          <input
-            className="palette-input"
-            type="text"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={results.length > 0 ? optionId(selected) : undefined}
-            autoFocus
-            spellCheck={false}
-            aria-label={tr('Buscar un comando', 'Search for a command')}
-            placeholder={tr('Escribe un comando…', 'Type a command…')}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelected(0); // La selección vuelve arriba con cada búsqueda.
-            }}
-          />
-        </div>
-        <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label={tr('Resultados', 'Results')}>
-          {groups.map((g) => (
-            <div key={g.group} className="palette-group" role="group" aria-label={g.group || undefined}>
-              {g.group && <div className="palette-group-label" aria-hidden="true">{g.group}</div>}
-              {g.rows.map(({ item: cmd, at: index }) => (
-                <button
-                  key={cmd.id}
-                  id={optionId(index)}
-                  role="option"
-                  aria-selected={index === selected}
-                  tabIndex={-1}
-                  className={`palette-item${index === selected ? ' selected' : ''}`}
-                  // Al moverse, y no al entrar: con el ratón quieto encima, la lista que
-                  // desplazan las flechas no se queda con la fila que le pasa por debajo.
-                  onPointerMove={() => setSelected(index)}
-                  onClick={() => runCommand(cmd)}
-                >
-                  <span className="palette-item-title">{cmd.title}</span>
-                  {cmd.shortcut !== undefined && (
-                    <span className="palette-shortcut">{cmd.shortcut}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
-          {results.length === 0 && <div className="palette-empty">{tr('Sin resultados', 'No results')}</div>}
-        </div>
+      <div className="palette popup" role="dialog" aria-modal="true" aria-label={tr('Paleta de comandos', 'Command palette')}>
+        <SearchList
+          size="lg"
+          label={tr('Buscar un comando', 'Search for a command')}
+          placeholder={tr('Escribe un comando…', 'Type a command…')}
+          memory="commands"
+          classic={CLASSIC}
+          find={(query, recent) => commandRows(commands, query, { recent, limit: MAX_RESULTS })}
+          onPick={({ command }) => {
+            closePalette();
+            command.run();
+          }}
+          empty={tr('Sin resultados', 'No results')}
+        />
       </div>
     </div>
   );

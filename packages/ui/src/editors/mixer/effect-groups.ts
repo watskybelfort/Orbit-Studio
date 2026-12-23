@@ -6,9 +6,10 @@
  * - En un canal de VOZ (por su nombre: «Voz», «Vocal», «Adlibs»…) sube arriba
  *   el grupo «Para la voz» con lo que lleva una cadena vocal (Autotune, EQ,
  *   compresor, puerta, delay y reverb), y el resto sigue debajo sin repetirse.
- * - Al escribir manda lo escrito (`kit/rank.ts`), en una sola lista: primero el
+ * - Lo último que se puso sale arriba, y al escribir manda lo escrito: primero el
  *   que se llama así, luego el que se busca también con esa palabra («afinar»,
- *   «sala», «eco») y al final su familia. El primero es el que mete Intro.
+ *   «sala», «sidechain») y al final su familia (`kit/search.ts`). El primero es el
+ *   que mete Intro.
  *
  * Lo usan el Mixer y el Editor de canal (`EffectMenu.tsx`), así que el orden y
  * los nombres son los mismos en los dos sitios. Se prueba en
@@ -16,7 +17,8 @@
  */
 
 import { EFFECT_LABELS, tr, type EffectKind } from '@orbit/core';
-import { fuzzyScore, inGroups, matchScore, normalize, ranked, type Findable, type Group } from '../../kit/rank';
+import { normalize, type Findable, type Group } from '../../kit/rank';
+import { searchRows, type SearchRow } from '../../kit/search';
 import type { PluginInfo } from '../../state/plugins';
 
 /** Título de la sección de plugins del usuario (un solo nombre en toda la app). */
@@ -38,20 +40,20 @@ const VOICE_FIRST: readonly EffectKind[] = ['autotune', 'eq', 'compressor', 'gat
 
 /** Palabras con las que se busca un efecto además de su nombre. */
 const KEYWORDS: Partial<Record<EffectKind, string>> = {
-  autotune: 'afinar afinacion tono pitch tune voz tuning vocal voice',
+  autotune: 'afinar afinacion tono pitch tune voz tuning vocal voice correccion correction melodyne robot',
   eq: 'ecualizador ecualizar graves agudos medios equalizer bass treble mids',
-  compressor: 'comprimir compresion compresor compress compression dynamics',
-  limiter: 'limitador limitar master volumen limit loudness volume',
-  gate: 'puerta ruido silencio noise gate silence',
-  reverb: 'sala reverberacion espacio room reverberation space hall',
+  compressor: 'comprimir compresion compresor compress compression dynamics sidechain side chain ducking pegamento glue pegada punch',
+  limiter: 'limitador limitar master volumen limit loudness volume techo ceiling maximizar maximizer',
+  gate: 'puerta ruido silencio noise gate silence respiraciones breath',
+  reverb: 'sala reverberacion espacio room reverberation space hall hall cola tail placa plate ambiente',
   convolver: 'convolucion impulso sala convolution impulse room hall',
-  delay: 'eco retardo echo',
-  stereo: 'estereo ancho anchura stereo wide width',
-  chorus: 'coro chorus',
-  distortion: 'distorsion saturacion saturar drive distortion saturation',
-  bitcrush: 'lofi bits',
-  vinyl: 'vinilo lofi polvo vinyl dust crackle',
-  autofilter: 'filtro barrido filter sweep',
+  delay: 'eco retardo echo pingpong ping pong slapback repeticion',
+  stereo: 'estereo ancho anchura stereo wide width mono ensanchar widen lados sides',
+  chorus: 'coro chorus doblar double engordar',
+  distortion: 'distorsion saturacion saturar drive distortion saturation calor warm cinta tape overdrive fuzz clip romper',
+  bitcrush: 'lofi bits 8bit retro crush',
+  vinyl: 'vinilo lofi polvo vinyl dust crackle ruido noise viejo old',
+  autofilter: 'filtro barrido filter sweep pasabajos lowpass pasaaltos highpass wah telefono',
   analyzer: 'osciloscopio espectro medir oscilloscope spectrum meter',
 };
 
@@ -62,11 +64,7 @@ export function isVoiceName(name: string | undefined | null): boolean {
 }
 
 /** Una fila: un efecto de Orbit o un plugin de la carpeta. */
-export interface EffectChoice {
-  id: string;
-  /** Lo que pone la fila. */
-  label: string;
-  /** El título bajo el que sale. */
+export interface EffectChoice extends SearchRow {
   group: string;
   kind?: EffectKind;
   plugin?: PluginInfo;
@@ -81,15 +79,15 @@ function findable({ label, group, kind, plugin }: EffectChoice): Findable {
 }
 
 /**
- * Las filas del menú, por grupos y en su orden. `voice` sube «Para la voz». Con
- * `query`, lo que casa y ordenado por lo escrito: un grupo solo y sin título, que
- * por familias los flojos de una iban delante de los buenos de la siguiente.
+ * Las filas del menú. `voice` sube «Para la voz»; `recent`, lo último que se puso. Con
+ * `query`, lo que casa y ordenado por lo escrito (`kit/search.ts`).
  */
 export function effectMenu({
   voice = false,
   query = '',
   plugins = [],
-}: { voice?: boolean; query?: string; plugins?: readonly PluginInfo[] } = {}): Group<string, EffectChoice>[] {
+  recent = [],
+}: { voice?: boolean; query?: string; plugins?: readonly PluginInfo[]; recent?: readonly string[] } = {}): Group<string, EffectChoice>[] {
   const native = (group: string, kinds: readonly EffectKind[]): EffectChoice[] =>
     kinds.map((kind) => ({ id: kind, label: EFFECT_LABELS[kind], group, kind }));
   const rows: EffectChoice[] = [
@@ -97,9 +95,5 @@ export function effectMenu({
     ...FAMILIES.flatMap((f) => native(f.label, voice ? f.kinds.filter((k) => !VOICE_FIRST.includes(k)) : f.kinds)),
     ...plugins.map((plugin) => ({ id: `plugin:${plugin.id}`, label: plugin.name, group: USER_PLUGINS_TITLE, plugin })),
   ];
-  const typed = normalize(query.trim());
-  if (typed === '') return inGroups(rows, (row) => row.group);
-  const found = ranked(rows, (row) => matchScore(findable(row), typed));
-  // Nada se llama así: por letras sueltas, que es como se abrevia («rvb», «cmp»).
-  return inGroups(found.length > 0 ? found : ranked(rows, (row) => fuzzyScore(normalize(findable(row).name), typed)), () => '');
+  return searchRows(rows, query, { find: findable, recent });
 }

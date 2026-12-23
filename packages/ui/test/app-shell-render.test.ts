@@ -56,12 +56,13 @@ describe('nombres accesibles y textos traducidos (auditoría 04-H16)', () => {
   const read = (rel: string) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 
   it('la paleta es un combobox que anuncia la fila elegida con las flechas', () => {
-    const src = read('palette/CommandPalette.tsx');
+    expect(read('palette/CommandPalette.tsx')).toContain('<SearchList');
+    const src = read('kit/SearchList.tsx');
     expect(src).toMatch(/role="combobox"/);
     expect(src).toMatch(/aria-activedescendant=\{/);
     expect(src).toMatch(/role="listbox"/);
     expect(src).toMatch(/role="option"/);
-    expect(src).toMatch(/aria-selected=\{index === selected\}/);
+    expect(src).toMatch(/aria-selected=\{i === at\}/);
   });
 
   it('el ✕ de la petición pendiente tiene nombre, y Enter no envía a mitad de una composición', () => {

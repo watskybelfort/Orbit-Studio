@@ -2,11 +2,8 @@
 
 export {
   getPaletteCommands,
-  loadRecentCommands,
-  recentCommands,
   registerEditorPaletteProvider,
   registerPaletteProvider,
-  rememberCommand,
   usePaletteStore,
   type PaletteCommand,
   type PaletteProvider,

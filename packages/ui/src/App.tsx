@@ -70,7 +70,8 @@ import { consumeLocaleHandoff, consumeLocaleReopen, getLocale, tr } from './i18n
 import { restoreLocaleHandoff } from './i18n/locale-session';
 import { initLiveInput } from './state/live-input';
 import { initPlugins } from './state/plugins';
-import { CommandPalette, loadRecentCommands, usePaletteStore } from './palette';
+import { loadRecentPicks } from './kit/recent-picks';
+import { CommandPalette, usePaletteStore } from './palette';
 import { applyPresetUnfocused, registerDefaultCommands } from './palette/default-commands';
 import { registerTuneFlow } from './state/flow-tune';
 import { registerMatchFlow } from './state/flow-match';
@@ -250,7 +251,7 @@ function AppRuntime() {
     // cuadrar al proyecto, voz por encima del beat y master a -14 LUFS.
     registerTuneFlow();
     registerMatchFlow();
-    void loadRecentCommands();
+    void loadRecentPicks();
     // Los recientes se piden una vez al arrancar; a partir de ahí los refresca
     // cada abrir/guardar (la lista la mantiene el main).
     void refreshRecents();

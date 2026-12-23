@@ -8,11 +8,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { formatDb, formatPercent, formatUnit } from '@orbit/core';
 import { IconHeadphones, IconMic, IconPlus, IconSearch, IconSun, IconTrash, IconWave, IconWindow } from '../../icons';
 import {
-  Button, EmptyState, Field, IconButton, ListButton, ListGroup, ListRow, Notice, PopupButton, SearchField, Segmented, Sheet, Slider,
+  Button, EmptyState, Field, IconButton, ListButton, ListGroup, ListRow, Notice, PopupButton, SearchField, SearchList, Segmented, Sheet, Slider,
   Switch, Tile,
   type ButtonLook,
 } from '../index';
 import { installOverlays } from '../overlay/host';
+import { searchRows } from '../search';
 import { ValueBubble } from '../ValueBubble';
 import { mirrorStates } from './estados';
 import './muestra.css';
@@ -95,6 +96,7 @@ const ESCALAS = [
   { value: 'frigia', label: 'Frigia' },
   { value: 'mayor', label: 'Mayor' },
 ] as const;
+const FILAS = ESCALAS.map((e, i) => ({ id: e.value, label: e.label, group: i < 3 ? 'Las de siempre' : 'Más escalas' }));
 
 export function Muestra() {
   const query = new URLSearchParams(location.search);
@@ -246,6 +248,14 @@ export function Muestra() {
           </Fila>
           <div className="ve__suelto">
             <PopupButton label="Escala" value={escala} options={ESCALAS} onChange={setEscala} />
+          </div>
+        </Hoja>
+
+        <Hoja titulo="Lista con buscador">
+          <div className="ve__suelto">
+            <div className="ov-surface popup" style={{ opacity: 1, padding: 5, height: 280, display: 'flex' }}>
+              <SearchList label="Buscar escala" current={escala} find={(q) => searchRows(FILAS, q)} onPick={(f) => setEscala(f.id)} empty="Ninguna escala se llama así" />
+            </div>
           </div>
         </Hoja>
 

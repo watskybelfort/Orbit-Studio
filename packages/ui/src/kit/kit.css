@@ -713,6 +713,129 @@
     clip-path: polygon(0 4.6px, 1.2px 3.4px, 4.2px 6.4px, 10.6px 0, 11.8px 1.2px, 4.2px 8.8px);
   }
 
+  /* ── Lista con buscador ── El campo, quieto arriba; debajo, la lista. Una sola fila
+     señalada, la que elige Intro: el puntero encima no pinta otra. */
+  .o-find {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-width: 260px;
+    min-height: 0;
+    font-family: var(--font-ui);
+  }
+
+  .o-find > .o-field {
+    flex: none;
+  }
+
+  .o-find__list {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 5px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding: 5px;
+  }
+
+  .o-find__title {
+    padding: 8px 10px 4px;
+    color: var(--text-dim);
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    line-height: 14px;
+  }
+
+  .o-find__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 14px;
+    width: 100%;
+    min-height: var(--h-md);
+    padding: 5px 10px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: none;
+    color: var(--text);
+    font: var(--w-text) var(--text-md) / 18px var(--font-ui);
+    text-align: left;
+  }
+
+  .o-find__row[aria-selected='true'] {
+    background: var(--fill-1);
+  }
+
+  .o-find__row:active {
+    background: color-mix(in srgb, var(--text) 13%, var(--fill-1));
+  }
+
+  .o-find__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .o-find__detail {
+    grid-row: 2;
+    max-width: 340px;
+    color: var(--text-dim);
+    font-size: var(--text-2xs);
+    line-height: 15px;
+  }
+
+  .o-find__detail + .o-find__aside {
+    grid-row: 1 / span 2;
+  }
+
+  .o-find__aside {
+    grid-column: 2;
+    color: var(--text-dim);
+    font-size: var(--text-sm);
+    line-height: 16px;
+  }
+
+  .o-find__row[aria-selected='true'] > :is(.o-find__detail, .o-find__aside) {
+    color: var(--text);
+  }
+
+  /* La que está puesta. */
+  .o-find__row[data-current] > .o-find__name {
+    font-weight: 600;
+  }
+
+  .o-find__row[data-current]:not(:has(> .o-find__aside))::after {
+    content: '';
+    width: 12px;
+    height: 9px;
+    background: var(--accent-ink);
+    clip-path: polygon(0 4.6px, 1.2px 3.4px, 4.2px 6.4px, 10.6px 0, 11.8px 1.2px, 4.2px 8.8px);
+  }
+
+  .o-find__empty,
+  .o-find__note {
+    padding: 6px 10px 8px;
+    color: var(--text-dim);
+    font-size: var(--text-sm);
+    line-height: 16px;
+  }
+
+  /* En la paleta, que es una ventana entera. */
+  .o-find[data-size='lg'] {
+    font-size: var(--text-lg);
+  }
+
+  .o-find[data-size='lg'] > .o-field > .o-fld {
+    height: 40px;
+  }
+
+  .o-find[data-size='lg'] > .o-field > .o-fld > input {
+    font-size: var(--text-lg);
+  }
+
+  .o-find[data-size='lg'] .o-find__row {
+    min-height: var(--h-lg);
+  }
+
   /* ── Lista agrupada ── Una tarjeta por grupo: su título encima y la explicación debajo.
      Nombre a la izquierda, control a la derecha; la raya empieza donde el texto. */
   .o-grp {

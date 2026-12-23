@@ -230,6 +230,7 @@ Los controles que se repiten están en `packages/ui/src/kit/` y se importan de s
 | `IconButton` | lo mismo con un icono. `label` es su nombre y su globo; `on`, si se queda puesto |
 | `Segmented` | elegir uno entre cinco o menos, a la vista. `kind="tabs"` si cambia lo de debajo |
 | `PopupButton` | elegir uno entre más de cinco textos. Con colores o iconos, es un menú |
+| `SearchList` | elegir entre más de una docena, escribiendo: efectos, canales, preajustes, la paleta. Las filas, con `searchRows` (`kit/search.ts`); con `memory`, lo último usado sale arriba |
 | `Switch` | algo está puesto o no, y cambia en el acto |
 | `Slider` | un valor en un recorrido, con su cifra, que también se escribe. Se agarra como una perilla |
 | `Field`, `SearchField` | una línea de texto, con su error debajo |

@@ -769,16 +769,6 @@ html[data-theme='light'] .rack {
   border-color: var(--accent-mark);
 }
 
-/* Desplegable de "+ Añadir canal": también por MenuPortal. Ya no hay backdrop
-   a pantalla completa — el de antes se tragaba el primer clic en cualquier
-   parte de la app mientras hubiera un menú abierto. */
-.rack-add-menu {
-  display: flex;
-  flex-direction: column;
-  min-width: 260px;
-  padding: 5px;
-}
-
 /* Cada instrumento con su línea de «para qué sirve» debajo del nombre (C-29).
    Texto de lectura: la fuente de texto de la app, nunca la mono. */
 .rack-add-item {

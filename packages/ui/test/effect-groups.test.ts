@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, EFFECT_LABELS, type EffectKind } from '@orbit/core';
 import { effectMenu, isVoiceName, USER_PLUGINS_TITLE } from '../src/editors/mixer/effect-groups';
+import { channelMenu } from '../src/editors/rack/instrument-menu';
 import { isVocalTake } from '../src/editors/audio/tune-panel-model';
 import { nearestScaleKey, previewTuneNotes, type PitchCurve } from '../src/editors/audio/vocal-notes-model';
 import { readSource } from './read-source';
@@ -63,7 +64,7 @@ describe('menú de efectos por familias', () => {
     // El «+ Añadir canal» del Channel Rack nombra igual la sección de instrumentos.
     const rack = readSource('editors/rack/ChannelRack.tsx');
     expect(rack).not.toContain('>Plugins JS<');
-    expect(rack).toContain('<div className="rack-add-sep">{USER_PLUGINS_TITLE}</div>');
+    expect(channelMenu({ plugins }).at(-1)!.group).toBe(USER_PLUGINS_TITLE);
   });
 });
 

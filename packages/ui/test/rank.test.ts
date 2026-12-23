@@ -113,6 +113,7 @@ const EFFECTS: Record<Locale, Record<string, string>> = {
     ch: 'chorus', coro: 'chorus', fl: 'flanger', ph: 'phaser',
     dr: 'distortion', dist: 'distortion', saturar: 'distortion', crush: 'bitcrush', lofi: 'bitcrush', vinilo: 'vinyl', polvo: 'vinyl',
     rvb: 'reverb', cmp: 'compressor', dly: 'delay',
+    autotune: 'autotune', melodyne: 'autotune', sidechain: 'compressor', 'side-chain': 'compressor', 'lo-fi': 'bitcrush', cinta: 'distortion', techo: 'limiter',
   },
   en: {
     auto: 'autotune', tune: 'autotune', pitch: 'autotune', vocal: 'autotune',
@@ -121,6 +122,7 @@ const EFFECTS: Record<Locale, Record<string, string>> = {
     c: 'compressor', comp: 'compressor', dyn: 'compressor', lim: 'limiter', loud: 'limiter', noise: 'gate',
     rev: 'reverb', room: 'reverb', conv: 'convolver', echo: 'delay', wide: 'stereo',
     dist: 'distortion', sat: 'distortion', dust: 'vinyl',
+    hall: 'reverb', sidechain: 'compressor', lofi: 'bitcrush', tape: 'distortion', lowpass: 'autofilter', ceiling: 'limiter',
   },
 };
 
@@ -163,12 +165,12 @@ describe.each(['es', 'en'] as const)('lo que mete Intro (%s)', (locale) => {
 
   it('los plugins propios compiten: el que se llama así va por delante del que solo se busca así', () => {
     const plugin = (id: string, name: string): PluginInfo => ({ id, name, params: [], effect: true, instrument: false, view: null });
-    const plugins = [plugin('cinta', 'Vinilo Dust'), plugin('auto-pan', 'Auto Pan')];
-    expect(app.effects('dust', { plugins })[0]).toBe('plugin:cinta');
+    const plugins = [plugin('bobina', 'Vinilo Dust'), plugin('auto-pan', 'Auto Pan')];
+    expect(app.effects('dust', { plugins })[0]).toBe('plugin:bobina');
     // A igualdad, el de Orbit.
     expect(app.effects('auto', { plugins }).slice(0, 2)).toEqual(['autotune', 'plugin:auto-pan']);
     // Y por el nombre de su archivo.
-    expect(app.effects('cinta', { plugins })).toEqual(['plugin:cinta']);
+    expect(app.effects('bobina', { plugins })).toEqual(['plugin:bobina']);
   });
 
   it('se lee en el orden de la búsqueda, sin familias por medio', () => {
