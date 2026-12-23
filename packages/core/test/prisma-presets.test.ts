@@ -217,7 +217,8 @@ describe('catálogo de Prisma · perillas del preset', () => {
       const params = prismaPresetParams(p);
       const faltan = SPECS.map((s) => s.key).filter((k) => !(k in params));
       expect(faltan, `${tag(p)}: faltan perillas al cargar el preset`).toEqual([]);
-      const sobran = Object.keys(params).filter((k) => !PARAM_KEYS.has(k));
+      // `macro3At` no es una perilla: apunta con qué valor de la macro se pusieron las suyas.
+      const sobran = Object.keys(params).filter((k) => !PARAM_KEYS.has(k) && !/^macro[1-8]At$/.test(k));
       expect(sobran, `${tag(p)}: el preset deja perillas de más en el canal`).toEqual([]);
     }
   });

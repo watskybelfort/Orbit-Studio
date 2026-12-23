@@ -8,7 +8,7 @@
  * correcto, pero le cuesta su Deshacer a esa persona.
  */
 
-import { commandWrites, withoutWrites, WriteIndex, type Command, type Project } from '@orbit/core';
+import { commandWrites, withMacroKnobs, withoutWrites, WriteIndex, type Command, type Project } from '@orbit/core';
 
 export class LateCommands {
   /** Lo escrito por lo que va DETRÁS en el log y aquí ya está aplicado. */
@@ -25,7 +25,7 @@ export class LateCommands {
    * (`missedPlaces`). false = no se sabe qué escribe: hay que re-derivar.
    */
   addLater(cmd: Command, missed: readonly string[] = []): boolean {
-    const writes = commandWrites(this.project, cmd);
+    const writes = commandWrites(this.project, withMacroKnobs(this.project, cmd));
     if (writes === null) return false;
     this.later.add(writes);
     this.needed.addPlaces([...missed, ...writes.flatMap(({ needs }) => needs ?? [])]);
@@ -37,7 +37,9 @@ export class LateCommands {
    * escrito después (la última del log gana en los demás), o `'covered'` si no
    * queda ninguno. null = hay que re-derivar.
    */
-  fit(cmd: Command): Command | 'covered' | null {
+  fit(given: Command): Command | 'covered' | null {
+    // Una macro de una v3.24 mueve también sus perillas: cuentan.
+    const cmd = withMacroKnobs(this.project, given);
     const writes = commandWrites(this.project, cmd);
     if (writes === null) return null;
     const covered = new Set<string>();

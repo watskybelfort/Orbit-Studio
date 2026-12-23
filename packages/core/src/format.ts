@@ -11,7 +11,7 @@ import { normalizeProjectTranscripts } from './model/lyrics';
 import { normalizeProjectVocalTune } from './model/vocal-tune';
 import { normalizeProjectPrintedTakes } from './model/printed-take';
 import { adoptProjectPools, nullPool } from './model/entity-id';
-import { settleProjectMacros } from './model/prisma';
+import { settleMovedMacros, settleProjectMacros } from './model/prisma';
 import { refreshSlotRefs, withFreshSlotRefs } from './model/slot-ref';
 import { findProjectProblems, keepExistingIds } from './model/project-validate';
 
@@ -331,5 +331,7 @@ export function parseProject(json: string): Project {
   p.inputRouteOrder = keepExistingIds(p.inputRouteOrder ?? [], p.inputRoutes ?? {}) as typeof p.inputRouteOrder;
   // Al final, con el proyecto ya entero y sano.
   migrateProject(p as Project);
+  // Y no solo una vez: un proyecto puede volver a la v3.24 y de allí otra vez aquí.
+  settleMovedMacros(p as Project);
   return p as Project;
 }

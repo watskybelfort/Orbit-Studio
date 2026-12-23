@@ -29,6 +29,7 @@ import { tr } from './i18n';
 import { newId } from './ids';
 import { createEmptyProject } from './model/defaults';
 import { paramKeyLabel } from './model/param-text';
+import { withMacroKnobs } from './model/prisma';
 import { EFFECT_PARAMS, INSTRUMENT_PARAMS } from './model/params';
 import type { Project } from './model/types';
 import { touchedBy } from './touched';
@@ -320,7 +321,7 @@ export class ProjectStore {
    */
   private applyFollowingSlots(given: Command, origin: string): { snapshot: Command; inverse: Command } {
     const remote = origin.startsWith('remote:');
-    const cmd = remote ? given : withSlotIds(given, this.project);
+    const cmd = remote ? given : withSlotIds(withMacroKnobs(this.project, given), this.project);
     const touches = remote ? null : touchesSlots(cmd);
     const batch = (commands: Command[]) => ({
       type: 'batch' as const,

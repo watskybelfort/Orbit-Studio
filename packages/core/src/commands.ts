@@ -42,6 +42,7 @@ import { entityProblem } from './model/entity-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
 import { autotuneFollowsKey, autotuneKeyParams } from './model/vocal-tune';
+import { withMacroKnobs } from './model/prisma';
 import { moveEffect, setSlot, slotOfCommand, type SlotCommand } from './effect-chain';
 import type { ChainRef } from './model/slot-ref';
 import { firstFreeSlot, printedTakeOf, trackEffects } from './model/printed-take';
@@ -743,7 +744,7 @@ export function applyCommand(project: Project, cmd: Command): Command {
   // quedan intactos y el prototipo global no se toca (ver `model/entity-id.ts`:
   // el pool sin prototipo es la segunda barrera, esta es la que lo dice).
   assertNoReservedIds(cmd, cmd.type);
-  return applyValidated(project, cmd);
+  return applyValidated(project, withMacroKnobs(project, cmd));
 }
 
 /**
@@ -1836,7 +1837,8 @@ function applyValidated(project: Project, cmd: Command): Command {
         // deshacer).
         for (let i = inverses.length - 1; i >= 0; i--) {
           try {
-            applyCommand(project, inverses[i]!);
+            // Sin pasar por la puerta: es un trozo de un lote, y ella mira comandos enteros.
+            applyValidated(project, inverses[i]!);
           } catch {
             // mejor esfuerzo: seguir deshaciendo el resto
           }

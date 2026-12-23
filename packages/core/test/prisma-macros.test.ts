@@ -103,3 +103,64 @@ describe('abrir un proyecto de la v3.24', () => {
     expect(parseProject(serializeProject(opened)).channels[id]!.params['cutoff']).toBe(150);
   });
 });
+
+// La v3.24 abre y guarda lo de aquí, y allí la macro manda siempre: suena lo que dice ella, esté la perilla donde esté.
+describe('una macro girada en la v3.24', () => {
+  const { preset, key } = targets.find((x) => x.t.param === 'cutoff')!;
+  const knobs = targets.filter((x) => x.preset === preset && x.key === key).map((x) => x.t);
+  const raw = (channel: Channel, value: number) => ({ type: 'setChannelParam', channelId: channel.id, key, value }) as const;
+  /** Lo que hace la v3.24 con el archivo: cambia ese número y deja lo demás. */
+  const turnedInV324 = (json: string, channelId: string, value: number): string => {
+    const file = JSON.parse(json) as ReturnType<typeof parseProject>;
+    file.channels[channelId]!.params[key] = value;
+    return JSON.stringify(file);
+  };
+
+  it('al volver, sus perillas están donde dice; abrir dos veces da lo mismo que una', () => {
+    const { project, channel } = withPreset(preset);
+    const back = parseProject(turnedInV324(serializeProject(project), channel.id, 1));
+    for (const t of knobs) expect(back.channels[channel.id]!.params[t.param], t.param).toBe(t.max);
+    const once = serializeProject(back);
+    expect(serializeProject(parseProject(once))).toBe(once);
+  });
+
+  it('sin tocar la macro, la perilla movida a mano aquí se queda', () => {
+    const { project, channel } = withPreset(preset);
+    channel.params['cutoff'] = 777;
+    const other = Object.keys(channel.params).find((k) => /^macro\d$/.test(k) && k !== key)!;
+    const file = JSON.parse(serializeProject(project)) as typeof project;
+    file.channels[channel.id]!.params[other] = 0.123;
+    expect(parseProject(JSON.stringify(file)).channels[channel.id]!.params['cutoff']).toBe(777);
+  });
+
+  it('en una sala llega la macro sola: se lleva sus perillas, y Deshacer las devuelve', () => {
+    const { project, channel } = withPreset(preset);
+    channel.params['cutoff'] = 777;
+    const before = serializeProject(project);
+    const inverse = applyCommand(project, raw(channel, 1));
+    for (const t of knobs) expect(channel.params[t.param], t.param).toBe(t.max);
+    const after = serializeProject(project);
+    const redo = applyCommand(project, inverse);
+    expect(serializeProject(project)).toBe(before);
+    applyCommand(project, redo);
+    expect(serializeProject(project)).toBe(after);
+  });
+
+  it('un lote que falla a medias deja la perilla movida a mano donde estaba', () => {
+    const { project, channel } = withPreset(preset);
+    channel.params['cutoff'] = 777;
+    const before = serializeProject(project);
+    expect(() => applyCommand(project, {
+      type: 'batch', commands: [channelParamCommand(channel, key, 1), { type: 'setSwing', swing: 9 }],
+    })).toThrow();
+    expect(serializeProject(project)).toBe(before);
+  });
+
+  it('un preset cargado allí, que no trae apuntado nada, suena aquí como allí', () => {
+    const { project, channel } = withPreset(preset);
+    const params = Object.fromEntries(Object.entries(prismaPresetParams(preset)).filter(([k]) => !k.endsWith('At')));
+    params['cutoff'] = Math.round(params['cutoff']!) + 3;
+    applyCommand(project, { type: 'patchChannel', channelId: channel.id, patch: { prismaPreset: preset.id, params } });
+    expect(project.channels[channel.id]!.params).toEqual(prismaPresetParams(preset));
+  });
+});

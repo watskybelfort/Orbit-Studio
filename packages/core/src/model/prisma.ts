@@ -318,11 +318,107 @@ function targetAt(target: PrismaMacroTarget, value: number): number {
   return target.min + (target.max - target.min) * Math.min(1, Math.max(0, value));
 }
 
+/** Las perillas del canal que lleva la macro `key`. */
+const knobsOf = (preset: PrismaPreset | undefined, key: string): PrismaMacroTarget[] =>
+  /^macro[1-8]$/.test(key) ? (preset?.macros[Number(key.slice(5)) - 1]?.targets.filter((t) => t.layer < 0) ?? []) : [];
+
+/**
+ * Dónde se apunta con qué valor de la macro se pusieron sus perillas por última vez. Va en `params`: la v3.24 lo conserva
+ * y no lo toca, así que si allí giran la macro los dos números dejan de coincidir, y aquí se sabe que hay que moverlas.
+ */
+const settledKey = (macro: string): string => `${macro}At`;
+
 /** Pone cada perilla que lleva una macro donde esa macro dice. Cambia `params` en el sitio. */
-export function settlePrismaMacros(preset: PrismaPreset, params: Record<string, number>): void {
-  preset.macros.forEach((m, i) => {
-    for (const t of m.targets) if (t.layer < 0) params[t.param] = targetAt(t, params[`macro${i + 1}`] ?? 0.5);
+export function settlePrismaMacros(preset: PrismaPreset, params: Record<string, number>, onlyMoved = false): void {
+  preset.macros.forEach((_, i) => {
+    const key = `macro${i + 1}`;
+    const knobs = knobsOf(preset, key);
+    const value = params[key] ?? 0.5;
+    if (knobs.length === 0 || (onlyMoved && params[settledKey(key)] === value)) return;
+    for (const t of knobs) params[t.param] = targetAt(t, value);
+    params[settledKey(key)] = value;
   });
+}
+
+/**
+ * Las macros que se giraron en una v3.24 después de guardar aquí: allí suena lo que dice la macro, así que sus perillas
+ * van donde dice. Se hace en cada apertura; con todo en su sitio no cambia nada.
+ */
+export function settleMovedMacros(project: Project): void {
+  for (const channel of Object.values(project.channels)) {
+    const preset = channel.kind === 'prisma' ? findPrismaPreset(channel.prismaPreset) : undefined;
+    if (preset) settlePrismaMacros(preset, channel.params, true);
+  }
+}
+
+/**
+ * Lo mismo para lo que llega de una sala: una v3.24 manda la macro sola, o un canal sin apuntar dónde quedaron sus
+ * perillas. Devuelve el comando entero, con ellas dentro, sin mirar cómo estaban: da lo mismo en todos los clientes. Lo
+ * que ya lo trae —todo lo que manda esta versión, y sus inversos— vuelve igual.
+ */
+export function withMacroKnobs(project: Project, cmd: Command): Command {
+  if (!mayMoveMacros(cmd)) return cmd;
+  const settled = new Set<string>();
+  const look = (sub: Command): void => {
+    if (sub.type === 'batch') sub.commands.forEach(look);
+    else if (sub.type === 'setChannelParam' && sub.key.endsWith('At')) settled.add(`${sub.channelId} ${sub.key}`);
+  };
+  look(cmd);
+  /** Los canales que cambia el propio lote, como van quedando. */
+  const now = new Map<string, Pick<Channel, 'kind' | 'prismaPreset'>>();
+  const presetOf = (channel: Pick<Channel, 'kind' | 'prismaPreset'> | undefined): PrismaPreset | undefined =>
+    channel?.kind === 'prisma' ? findPrismaPreset(channel.prismaPreset) : undefined;
+  const whole = (preset: PrismaPreset | undefined, params: Record<string, number>): Record<string, number> => {
+    if (!preset) return params;
+    // La macro que no viene no se toca: es un hueco, y vale lo de fábrica como cualquier otro.
+    const next = { ...params };
+    settlePrismaMacros({ ...preset, macros: preset.macros.map((m, i) => (`macro${i + 1}` in params ? m : { ...m, targets: [] })) }, next, true);
+    return Object.keys(next).length === Object.keys(params).length && Object.entries(next).every(([k, v]) => params[k] === v) ? params : next;
+  };
+  const run = (sub: Command): Command => {
+    switch (sub.type) {
+      case 'batch': {
+        const commands = sub.commands.map(run);
+        return commands.every((c, i) => c === sub.commands[i]) ? sub : { ...sub, commands };
+      }
+      case 'addChannel':
+      case 'restoreChannel': {
+        now.set(sub.channel.id, sub.channel);
+        const params = whole(presetOf(sub.channel), sub.channel.params);
+        return params === sub.channel.params ? sub : { ...sub, channel: { ...sub.channel, params } };
+      }
+      case 'patchChannel': {
+        const channel = { ...(now.get(sub.channelId) ?? project.channels[sub.channelId]), ...sub.patch } as Channel;
+        now.set(sub.channelId, channel);
+        if (sub.patch.params === undefined) return sub;
+        const params = whole(presetOf(channel), sub.patch.params);
+        return params === sub.patch.params ? sub : { ...sub, patch: { ...sub.patch, params } };
+      }
+      case 'setChannelParam': {
+        const { channelId, key } = sub;
+        const knobs = knobsOf(presetOf(now.get(channelId) ?? project.channels[channelId]), key);
+        if (knobs.length === 0 || settled.has(`${channelId} ${settledKey(key)}`)) return sub;
+        const value = sub.dropKey ? 0.5 : sub.value;
+        const set = (k: string, v: number): Command => ({ type: 'setChannelParam', channelId, key: k, value: v });
+        return { type: 'batch', commands: [sub, ...knobs.map((t) => set(t.param, targetAt(t, value))), set(settledKey(key), value)] };
+      }
+      default:
+        return sub;
+    }
+  };
+  return run(cmd);
+}
+
+/** ¿Puede llevar macros? Lo que no, que es casi todo, ni se recorre. */
+function mayMoveMacros(cmd: Command): boolean {
+  switch (cmd.type) {
+    case 'batch': return cmd.commands.some(mayMoveMacros);
+    case 'setChannelParam': return cmd.key.startsWith('macro');
+    case 'addChannel':
+    case 'restoreChannel': return cmd.channel.kind === 'prisma';
+    case 'patchChannel': return cmd.patch.params !== undefined;
+    default: return false;
+  }
 }
 
 /**
@@ -349,8 +445,8 @@ export function channelParamCommand(channel: Channel, key: string, value: number
   const set = (k: string, v: number): Command => ({ type: 'setChannelParam', channelId: channel.id, key: k, value: v });
   const own = set(key, value);
   const preset = channel.kind === 'prisma' ? findPrismaPreset(channel.prismaPreset) : undefined;
-  const targets = /^macro[1-9]$/.test(key) ? preset?.macros[Number(key.slice(5)) - 1]?.targets.filter((t) => t.layer < 0) : undefined;
-  if (!targets?.length) return own;
+  const targets = knobsOf(preset, key);
+  if (targets.length === 0) return own;
   const before = channel.params[key] ?? 0.5;
   const moves = targets.map((t) => {
     const from = targetAt(t, before);
@@ -361,7 +457,7 @@ export function channelParamCommand(channel: Channel, key: string, value: number
     const next = Math.abs(now - from) < 1e-9 * Math.abs(t.max - t.min) ? to : now + to - from;
     return set(t.param, Math.min(spec.max, Math.max(spec.min, next)));
   });
-  return { type: 'batch', commands: [own, ...moves] };
+  return { type: 'batch', commands: [own, ...moves, set(settledKey(key), value)] };
 }
 
 /** Etiqueta de la macro n (1..PRISMA_MACROS) del preset, o vacía si no la usa. */
