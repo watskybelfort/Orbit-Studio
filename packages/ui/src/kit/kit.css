@@ -468,4 +468,121 @@
     opacity: 0.38;
     pointer-events: none;
   }
+
+  /* ── Campo ── Sin borde: lo dibuja su relleno y, al escribir, el anillo. */
+  .o-field {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .o-fld {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: var(--h-md);
+    padding: 0 10px;
+    border-radius: calc(var(--r-md) * var(--ck));
+    corner-shape: var(--corner);
+    background: var(--fill-3);
+    color: var(--text-dim);
+    cursor: text;
+    transition: background-color var(--t-fade);
+  }
+
+  .o-fld:hover {
+    background: var(--fill-2);
+  }
+
+  .o-fld[data-size='sm'] {
+    height: var(--h-sm);
+    padding: 0 8px;
+    border-radius: calc(var(--r-sm) * var(--ck));
+  }
+
+  .o-fld[data-size='lg'] {
+    height: var(--h-lg);
+  }
+
+  .o-fld > svg {
+    flex: none;
+  }
+
+  .o-fld > input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--text);
+    font: 450 var(--text-md) / 18px var(--font-ui);
+    letter-spacing: -0.006em;
+    user-select: text;
+  }
+
+  .o-fld[data-size='sm'] > input {
+    font-size: var(--text-sm);
+  }
+
+  .o-fld > input::placeholder {
+    color: var(--text-dim);
+    opacity: 1;
+  }
+
+  .o-fld > input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .o-fld:has(> input:focus) {
+    outline: 2px solid var(--accent-ink);
+    background: var(--fill-3);
+    color: var(--text);
+  }
+
+  .o-fld:has(> input[aria-invalid='true']) {
+    outline: 2px solid var(--danger-ink);
+  }
+
+  .o-fld:has(> input:disabled) {
+    opacity: 0.38;
+    background: var(--fill-3);
+    cursor: default;
+  }
+
+  .o-field__error {
+    margin: 0 10px;
+    font: 450 var(--text-xs) / 15px var(--font-ui);
+    color: var(--danger-ink);
+    text-wrap: pretty;
+  }
+
+  .o-fld__clear {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin-right: -3px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--fill-1);
+    color: var(--text);
+  }
+
+  .o-fld__clear::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+
+  .o-fld__clear:hover {
+    background: var(--text-dim);
+    color: var(--window);
+  }
 }
