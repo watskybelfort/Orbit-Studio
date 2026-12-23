@@ -155,8 +155,14 @@ html[data-theme='acrylic'] .playlist {
   font-variant-numeric: tabular-nums;
 }
 
-/* .pl-add lleva `margin-left: auto` de serie (empuja el "+ Pista" a la
-   derecha); dentro del grupo eso separaría los botones a lo ancho. */
+/* En la barra, el aire que sobra va delante del botón (empuja el "+ Pista" a la
+   derecha). Solo en la barra: puesto en `.pl-add` a secas, se llevaba también al
+   borde el «Importar audio…» de la Playlist vacía. */
+.pl-toolbar .pl-add {
+  margin-left: auto;
+}
+
+/* Dentro del grupo eso separaría los botones a lo ancho. */
 .pl-sel-group .pl-add {
   margin-left: 0;
 }
@@ -172,7 +178,6 @@ html[data-style='classic'] .pl-add--new::after { content: '+'; }
 html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-add {
-  margin-left: auto;
   height: 24px;
   padding: 0 10px;
   background: var(--surface-2);
