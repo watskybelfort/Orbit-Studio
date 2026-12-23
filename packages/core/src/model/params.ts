@@ -352,6 +352,8 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('damp', 'Damp', 0, 1, 0.4),
     p('width', 'Anchura', 0, 1, 1),
     p('predelay', 'PreDelay', 0, 0.2, 0.02, { unit: 's' }),
+    // En «Suma», lo que está solo en los lados desaparece (DSP-19).
+    p('stereoIn', 'Stereo in', 0, 1, 0, { options: ['Sum', 'Stereo'], more: true, fresh: 1 }),
   ],
   // Reverb por convolución: la IR es sintética y se regenera al cambiar
   // size/decay/damp (predelay y width no la tocan).
@@ -384,11 +386,13 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('unit', 'Time in', 0, 1, 0, { options: ['Bar', 'ms'], more: true }),
     p('ms', 'Milliseconds', 1, 1000, 250, { unit: 'ms', curve: 'exp', more: true }),
     p('lowCut', 'Drop lows', 20, 1000, 20, { unit: 'Hz', curve: 'exp', off: 'min', more: true }),
+    p('stereoIn', 'Stereo in', 0, 1, 0, { options: ['Sum', 'Stereo'], more: true, fresh: 1 }),
   ],
   chorus: [
     p('rate', 'Rate', 0.05, 8, 0.8, { unit: 'Hz', curve: 'exp' }),
     p('depth', 'Depth', 0, 1, 0.5),
     p('voices', 'Voices', 2, 6, 3),
+    p('stereoIn', 'Stereo in', 0, 1, 0, { options: ['Sum', 'Stereo'], more: true, fresh: 1 }),
   ],
   flanger: [
     p('rate', 'Rate', 0.05, 8, 0.3, { unit: 'Hz', curve: 'exp' }),

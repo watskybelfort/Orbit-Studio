@@ -22,6 +22,8 @@ const ANTI_DENORMAL = 1e-20;
 // hilo y cada `processBlock` los usa enteros antes de volver.
 const RV_CHUNK = 128;
 const RV_IN = new Float64Array(RV_CHUNK);
+/** La del banco derecho, con la entrada en estéreo. */
+const RV_IN_R = new Float64Array(RV_CHUNK);
 const RV_L = new Float64Array(RV_CHUNK);
 const RV_R = new Float64Array(RV_CHUNK);
 
@@ -115,6 +117,8 @@ export class Reverb {
   private preIdx = 0;
   private preSamples = 0;
   width = 1;
+  /** Cuánto de los lados entra (DSP-19): 0, la suma de siempre; 1, estéreo. Por dónde va y adónde. */
+  private readonly side = new Float64Array(2);
 
   constructor(sr: number) {
     const scale = sr / REF_SR;
@@ -125,6 +129,12 @@ export class Reverb {
     const maxPre = Math.ceil(0.25 * sr);
     this.preDelayL = new Float32Array(maxPre);
     this.preDelayR = new Float32Array(maxPre);
+  }
+
+  /** `now`: sin recorrido, antes de la primera muestra. */
+  setStereoIn(on: boolean, now: boolean): void {
+    this.side[1] = on ? 1 : 0;
+    if (now) this.side[0] = this.side[1]!;
   }
 
   /** size/damp/width 0..1, predelay en segundos. */
@@ -182,6 +192,11 @@ export class Reverb {
     const preR = this.preDelayR;
     const wet1 = this.width / 2 + 0.5;
     const wet2 = (1 - this.width) / 2;
+    const stereo = this.side[0] !== 0 || this.side[1] !== 0;
+    const right = stereo ? RV_IN_R : RV_IN;
+    let side = this.side[0]!;
+    const sideStep = (this.side[1]! - side) / n;
+    this.side[0] = this.side[1]!;
     for (let start = 0; start < n; start += RV_CHUNK) {
       const m = Math.min(RV_CHUNK, n - start);
       let preIdx = this.preIdx;
@@ -191,7 +206,16 @@ export class Reverb {
         preL[preIdx] = l[start + j]!;
         preR[preIdx] = r[start + j]!;
         const readIdx = (preIdx - preSamples + len) % len;
-        RV_IN[j] = (preL[readIdx]! + preR[readIdx]!) * 0.015;
+        const mid = (preL[readIdx]! + preR[readIdx]!) * 0.015;
+        if (stereo) {
+          // 0,7 de la suma: los dos bancos ya no van a la par y suman por energía.
+          side += sideStep;
+          const s = (preL[readIdx]! - preR[readIdx]!) * 0.0105 * side;
+          RV_IN[j] = mid + s;
+          RV_IN_R[j] = mid - s;
+        } else {
+          RV_IN[j] = mid;
+        }
         preIdx = (preIdx + 1) % len;
         RV_L[j] = 0;
         RV_R[j] = 0;
@@ -199,7 +223,7 @@ export class Reverb {
       this.preIdx = preIdx;
       for (let i = 0; i < 8; i++) {
         this.combsL[i]!.addBlock(RV_IN, RV_L, m);
-        this.combsR[i]!.addBlock(RV_IN, RV_R, m);
+        this.combsR[i]!.addBlock(right, RV_R, m);
       }
       for (let i = 0; i < 4; i++) {
         this.apL[i]!.processBlock(RV_L, m);

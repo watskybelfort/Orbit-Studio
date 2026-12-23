@@ -718,6 +718,16 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
   ),
 
   effectRig(
+    'fx-entrada-estereo',
+    'Coro, delay y reverb con la entrada en estéreo: lo de los lados pasa',
+    [
+      fx('chorus', { rate: 0.9, depth: 0.6, voices: 3, stereoIn: 1 }, 0.5),
+      fx('delay', { time: 3, feedback: 0.4, pingpong: 1, filter: 5000, stereoIn: 1 }, 0.3),
+      fx('reverb', { size: 0.6, damp: 0.4, width: 1, predelay: 0.02, stereoIn: 1 }, 0.3),
+    ],
+  ),
+
+  effectRig(
     'fx-chorus-gate',
     'Chorus (balance de voces) y gate (envolvente con umbral)',
     [

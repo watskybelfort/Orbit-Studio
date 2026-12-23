@@ -34,7 +34,7 @@ describe('nombre de un parámetro', () => {
       'Corte grave', 'Graves', 'Frec. graves', 'Medios', 'Frec. medios', 'Q', 'Agudos', 'Frec. agudos', 'Corte agudo',
       'Medios 2', 'Frec. medios 2', 'Q 2', 'Medios 3', 'Frec. medios 3', 'Q 3', 'Pendiente del corte grave', 'Pendiente del corte agudo',
     ]);
-    expect(names('reverb')).toEqual(['Tamaño', 'Amortiguación', 'Anchura', 'Pre-delay']);
+    expect(names('reverb')).toEqual(['Tamaño', 'Amortiguación', 'Anchura', 'Pre-delay', 'Entrada']);
   });
 
   it('en inglés, los mismos: «Medios» ya no se queda en español', () => {

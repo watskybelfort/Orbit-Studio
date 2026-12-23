@@ -26,6 +26,10 @@ export const EFFECT_CONTEXT_KEYS: Partial<Record<EffectKind, readonly string[]>>
   // La calidad es latencia: en la entrada va a 1x para oírse al cantar.
   clipper: ['quality', 'listen'],
   distortion: ['quality'],
+  // En «Suma» suena un proyecto viejo; el recién puesto nace en estéreo.
+  reverb: ['stereoIn'],
+  delay: ['stereoIn'],
+  chorus: ['stereoIn'],
   deesser: ['listen'],
   // Un pad pulsado no es de ningún preajuste.
   timefx: ['fire'],

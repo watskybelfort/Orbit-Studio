@@ -609,6 +609,7 @@ class LimiterUnit implements EffectUnit {
 
 class ReverbUnit implements EffectUnit {
   private rv: Reverb;
+  private fresh = true;
 
   constructor(private sr: number) {
     this.rv = new Reverb(sr);
@@ -616,13 +617,16 @@ class ReverbUnit implements EffectUnit {
 
   setParams(p: Record<string, number>): void {
     this.rv.set(p['size'] ?? 0.6, p['damp'] ?? 0.4, p['width'] ?? 1, p['predelay'] ?? 0.02, this.sr);
+    this.rv.setStereoIn(choice(p['stereoIn'], 2, 0) === 1, this.fresh);
   }
 
   reset(): void {
     this.rv.clear();
+    this.fresh = true;
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
+    this.fresh = false;
     this.rv.processBlock(l, r, n);
   }
 }
@@ -702,6 +706,8 @@ class DelayUnit implements EffectUnit {
   private fbLowR = new Biquad();
   private lowCut = false;
   private readonly ducker: Ducker;
+  /** Cuánto de los lados rebota (DSP-19): por dónde va y adónde. */
+  private readonly side = new Float64Array(2);
   /** A qué distancia lee, a cuál va, y por dónde va el fundido entre las dos (1 = ha llegado). */
   private readonly tap = new Float64Array([12000, 12000, 1]);
   private delaySamples = 12000;
@@ -741,6 +747,7 @@ class DelayUnit implements EffectUnit {
     this.tap[0] = this.delaySamples;
     this.tap[1] = this.delaySamples;
     this.tap[2] = 1;
+    this.side[0] = this.side[1]!;
   }
 
   setParams(p: Record<string, number>): void {
@@ -762,6 +769,7 @@ class DelayUnit implements EffectUnit {
       this.fbLowR.copyFrom(this.fbLowL);
     }
     this.lowCut = low > 20;
+    this.side[1] = choice(p['stereoIn'], 2, 0);
     this.ducker.set(p['duck'] ?? 0, p['duckRelease'] ?? 0.25);
     this.recalc();
   }
@@ -787,6 +795,9 @@ class DelayUnit implements EffectUnit {
     const fb = this.feedback;
     this.ducker.measure(l, r, n);
     this.fresh = false;
+    let side = this.side[0]!;
+    const sideStep = (this.side[1]! - side) / n;
+    this.side[0] = this.side[1]!;
     for (let start = 0; start < n; ) {
       // Un cambio a mitad de fundido espera a que acabe.
       if (tap[2]! >= 1 && tap[0] !== this.delaySamples) {
@@ -807,8 +818,11 @@ class DelayUnit implements EffectUnit {
         const tapR = FX_B[j]!;
         const i = start + j;
         if (this.pingpong) {
-          FX_C[j] = l[i]! * 0.5 + r[i]! * 0.5 + tapR * fb + ANTI_DENORMAL;
-          FX_D[j] = tapL * fb + ANTI_DENORMAL;
+          // Lo del centro rebota como siempre; lo de los lados pasa, repartido. Con una señal mono, cero.
+          side += sideStep;
+          const s = (l[i]! - r[i]!) * 0.3536 * side;
+          FX_C[j] = l[i]! * 0.5 + r[i]! * 0.5 + tapR * fb + ANTI_DENORMAL + s;
+          FX_D[j] = tapL * fb + ANTI_DENORMAL - s;
         } else {
           FX_C[j] = l[i]! + tapL * fb + ANTI_DENORMAL;
           FX_D[j] = r[i]! + tapR * fb + ANTI_DENORMAL;
@@ -857,6 +871,10 @@ class ChorusUnit implements EffectUnit {
    */
   private readonly panL = new Float64Array(6);
   private readonly panR = new Float64Array(6);
+  /** Lo que cada voz lee de los lados (DSP-19), según su paneo: por dónde va el conjunto, adónde, y el de cada una. */
+  private readonly side = new Float64Array(2);
+  private readonly sides = new Float64Array(6);
+  private fresh = true;
   private rate = 0.8;
   private depth = 0.5;
   private voices = 3;
@@ -872,12 +890,16 @@ class ChorusUnit implements EffectUnit {
       this.lines[i]!.clear();
       this.phases[i] = i / 6;
     }
+    this.side[0] = this.side[1]!;
+    this.fresh = true;
   }
 
   setParams(p: Record<string, number>): void {
     this.rate = p['rate'] ?? 0.8;
     this.depth = p['depth'] ?? 0.5;
     this.voices = Math.min(6, Math.max(2, Math.round(p['voices'] ?? 3)));
+    this.side[1] = choice(p['stereoIn'], 2, 0);
+    if (this.fresh) this.side[0] = this.side[1]!;
     this.setPans();
   }
 
@@ -887,6 +909,7 @@ class ChorusUnit implements EffectUnit {
       const pan = this.voices === 1 ? 0 : (v / (this.voices - 1)) * 2 - 1;
       this.panL[v] = Math.sqrt((1 - pan) / 2);
       this.panR[v] = Math.sqrt((1 + pan) / 2);
+      this.sides[v] = pan / 2;
     }
   }
 
@@ -897,8 +920,15 @@ class ChorusUnit implements EffectUnit {
     const phases = this.phases;
     const panL = this.panL;
     const panR = this.panR;
+    const sides = this.sides;
+    let side = this.side[0]!;
+    const sideStep = (this.side[1]! - side) / n;
+    this.side[0] = this.side[1]!;
+    this.fresh = false;
     for (let i = 0; i < n; i++) {
       const mono = (l[i]! + r[i]!) * 0.5;
+      side += sideStep;
+      const wide = (r[i]! - l[i]!) * side;
       let outL = 0;
       let outR = 0;
       for (let v = 0; v < this.voices; v++) {
@@ -906,7 +936,7 @@ class ChorusUnit implements EffectUnit {
         const ph = phases[v]!;
         const d = base + mod * Math.sin(TWO_PI * ph);
         const s = line.read(d);
-        line.write(mono);
+        line.write(mono + wide * sides[v]!);
         outL += s * panL[v]!;
         outR += s * panR[v]!;
         phases[v] = (ph + inc * (1 + v * 0.07)) % 1;
