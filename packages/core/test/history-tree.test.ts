@@ -311,8 +311,8 @@ describe('history-tree (puro)', () => {
 
   const view: HistoryView = {
     entries: [
-      { id: 'A', label: 'A', origin: 'local', at: 0, done: true },
-      { id: 'B', label: 'B', origin: 'local', at: 0, done: true },
+      { id: 'A', type: 'addNotes', label: 'A', origin: 'local', at: 0, done: true },
+      { id: 'B', type: 'addNotes', label: 'B', origin: 'local', at: 0, done: true },
     ],
     present: 2,
   };

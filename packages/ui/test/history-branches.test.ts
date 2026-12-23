@@ -88,7 +88,7 @@ describe('branchRows', () => {
 
   it('una rama fuera de alcance se enseña pero no se ofrece', () => {
     const tree: HistoryTreeView = {
-      entries: [{ id: 'A', label: 'A', origin: 'local', at: 0, done: true }],
+      entries: [{ id: 'A', type: 'addNotes', label: 'A', origin: 'local', at: 0, done: true }],
       present: 1,
       branches: [
         {

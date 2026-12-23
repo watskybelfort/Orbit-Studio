@@ -42,7 +42,7 @@ const ICONS: Record<ChangeIcon, ReactNode> = {
   automation: <IconAutomation size={16} />,
   channel: <IconChannel size={16} />,
   pattern: <IconPattern size={16} />,
-  track: <IconTrack size={16} />,
+  track: <IconTrack kind="audio" size={16} />,
   mixer: <IconMixer size={16} />,
   effect: <IconPlug size={16} />,
   lfo: <IconLfo size={16} />,
