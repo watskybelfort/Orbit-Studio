@@ -660,12 +660,6 @@ html[data-theme='light'] .rack {
   white-space: nowrap;
 }
 
-.rack-graph-hint {
-  padding-left: 10px;
-  font-size: var(--text-2xs);
-  color: var(--text-dim);
-}
-
 .rack-graph-bars {
   position: relative;
   flex: 1;
@@ -1103,6 +1097,26 @@ html[data-theme='light'] .rack {
     box-shadow: inset 0 0 0 1.5px var(--accent-mark);
     color: var(--text);
     font-size: var(--text-xs);
+    pointer-events: none;
+  }
+
+  /* Un golpe de redoble: el alto es su fuerza. */
+  .step-hit {
+    inset: auto auto 1px;
+    min-width: 1.5px;
+  }
+
+  .rack-graph-bars[data-mode='roll']::after {
+    display: none;
+  }
+
+  .rack-ghits {
+    position: absolute;
+    inset: 2px 0 auto;
+    color: var(--text);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    text-align: center;
     pointer-events: none;
   }
 }

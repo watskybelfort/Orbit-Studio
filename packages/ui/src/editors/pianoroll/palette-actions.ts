@@ -23,6 +23,7 @@ export interface PianoRollPaletteActions {
   transpose(semis: number): void;
   toggleLanes(): void;
   chop(): void;
+  repeat(): void;
   strum(): void;
   humanize(): void;
   arpeggiate(): void;
@@ -109,6 +110,7 @@ export function pianoRollPaletteCommands(
     { id: 'pianoroll.rotate-left', title: tr('Girar las notas un paso a la izquierda', 'Rotate the notes one step left'), group, shortcut: 'Ctrl+Shift+←', keywords: tr('rotar ritmo', 'rhythm shift'), run: () => act.rotate(-1) },
     { id: 'pianoroll.rotate-right', title: tr('Girar las notas un paso a la derecha', 'Rotate the notes one step right'), group, shortcut: 'Ctrl+Shift+→', keywords: tr('rotar ritmo', 'rhythm shift'), run: () => act.rotate(1) },
     { id: 'pianoroll.chop', title: tr('Trocear las notas', 'Chop the notes'), group, shortcut: 'Alt+U', keywords: tr('partir rejilla', 'split grid'), run: act.chop },
+    { id: 'pianoroll.repeat', title: tr('Redoble: cada nota da varios golpes', 'Roll: each note plays several hits'), group, shortcut: 'Shift+Alt+U', keywords: tr('hats tresillo repetir trap', 'hats triplet repeat trap'), run: act.repeat },
     { id: 'pianoroll.strum', title: 'Strum', group, shortcut: 'Alt+S', keywords: tr('rasgueo acorde', 'chord'), run: act.strum },
     { id: 'pianoroll.humanize', title: tr('Humanizar', 'Humanize'), group, shortcut: 'Alt+R', run: act.humanize },
     { id: 'pianoroll.arp', title: tr('Arpegiar', 'Arpeggiate'), group, shortcut: 'Alt+A', keywords: 'arp', run: act.arpeggiate },

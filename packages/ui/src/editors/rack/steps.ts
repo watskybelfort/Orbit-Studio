@@ -7,7 +7,7 @@
  * Roll y el rack lo enseña como mini-preview.
  */
 
-import type { InstrumentKind, Note } from '@orbit/core';
+import { repeatOf, type InstrumentKind, type Note } from '@orbit/core';
 
 /** Un paso = 1/16 = 0.25 beats. */
 export const STEP = 0.25;
@@ -40,10 +40,14 @@ export function stepIndexOf(n: Note): number {
   return Math.round(n.start / STEP);
 }
 
+/** Los pasos que puede ocupar un redoble sin dejar de ser un paso del rack. */
+const MAX_ROLL_STEPS = 4;
+
 /** Nota que no cabe en el step sequencer (melodía de Piano Roll). */
 export function isMelodic(n: Note): boolean {
   const rel = n.start / STEP;
-  return Math.abs(rel - Math.round(rel)) > STEP_TOL || n.duration > STEP + 1e-3;
+  const longest = repeatOf(n) ? MAX_ROLL_STEPS * STEP : STEP;
+  return Math.abs(rel - Math.round(rel)) > STEP_TOL || n.duration > longest + 1e-3;
 }
 
 /** Lo que hace falta del estado de UI para saber qué paso suena. */

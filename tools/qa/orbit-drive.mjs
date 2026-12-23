@@ -12,6 +12,7 @@
 //   {"js":"expresión"}                         en el renderer, con gesto de usuario
 //   {"click":"sel","text":"regex","nth":0,"button":"right","double":true}   ratón de verdad
 //   {"hover":"sel"} {"drag":"sel","dx":0,"dy":-40} {"key":"Escape","ctrl":true} {"type":"texto"}
+//   {"wheel":"sel","dy":-100,"alt":true}      un clic de rueda encima; click, drag y wheel admiten alt, ctrl y shift
 //   {"until":"expresión","ms":4000}            espera a que sea cierta (mejor que un wait fijo)
 //   {"wait":300} {"shot":"x.png"} {"shot":"x.png","sel":".iw.is-active","scale":1.5} {"shot":"x.png","full":true}
 //   {"window":"^Mixer"}                        sigue en la ventana suelta con ese título; "" vuelve a la principal
@@ -106,17 +107,19 @@ for (const [i, s] of steps.entries()) {
       if (!found) throw new Error(`no hay ninguna ventana suelta con /${s.window}/`);
       await attach(found); cdp.suelta = found !== page; out = found.title;
     }
-    else if (s.click || s.hover || s.drag) {
-      const r = await rectOf(s.click ?? s.hover ?? s.drag, s.text, s.nth); const x = r.x + (s.ox ?? r.w / 2); const y = r.y + (s.oy ?? r.h / 2);
-      await mouse('mouseMoved', x, y, { button: 'none' });
+    else if (s.click || s.hover || s.drag || s.wheel) {
+      const modifiers = (s.alt ? 1 : 0) | (s.ctrl ? 2 : 0) | (s.shift ? 8 : 0);
+      const r = await rectOf(s.click ?? s.hover ?? s.drag ?? s.wheel, s.text, s.nth); const x = r.x + (s.ox ?? r.w / 2); const y = r.y + (s.oy ?? r.h / 2);
+      await mouse('mouseMoved', x, y, { button: 'none', modifiers });
+      if (s.wheel) await mouse('mouseWheel', x, y, { button: 'none', deltaX: s.dx ?? 0, deltaY: s.dy ?? 0, modifiers });
       if (s.click) {
         const button = s.button ?? 'left';
-        await mouse('mousePressed', x, y, { button }); await mouse('mouseReleased', x, y, { button });
-        if (s.double) { await mouse('mousePressed', x, y, { button, clickCount: 2 }); await mouse('mouseReleased', x, y, { button, clickCount: 2 }); }
+        await mouse('mousePressed', x, y, { button, modifiers }); await mouse('mouseReleased', x, y, { button, modifiers });
+        if (s.double) { await mouse('mousePressed', x, y, { button, clickCount: 2, modifiers }); await mouse('mouseReleased', x, y, { button, clickCount: 2, modifiers }); }
       } else if (s.drag) {
-        await mouse('mousePressed', x, y); const k = s.steps ?? 8;
-        for (let j = 1; j <= k; j++) await mouse('mouseMoved', x + ((s.dx ?? 0) * j) / k, y + ((s.dy ?? 0) * j) / k, { buttons: 1 });
-        await mouse('mouseReleased', x + (s.dx ?? 0), y + (s.dy ?? 0));
+        await mouse('mousePressed', x, y, { modifiers }); const k = s.steps ?? 8;
+        for (let j = 1; j <= k; j++) await mouse('mouseMoved', x + ((s.dx ?? 0) * j) / k, y + ((s.dy ?? 0) * j) / k, { buttons: 1, modifiers });
+        await mouse('mouseReleased', x + (s.dx ?? 0), y + (s.dy ?? 0), { modifiers });
       }
       out = `«${r.t}» (${r.n} coinciden)`; await settle();
     } else if (s.key) {

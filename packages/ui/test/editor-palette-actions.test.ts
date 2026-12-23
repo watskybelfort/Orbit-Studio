@@ -14,7 +14,7 @@ import { readSource } from './read-source';
 
 function prActs(): PianoRollPaletteActions {
   return {
-    toggleSlide: vi.fn(), quantize: vi.fn(), transpose: vi.fn(), toggleLanes: vi.fn(), chop: vi.fn(),
+    toggleSlide: vi.fn(), quantize: vi.fn(), transpose: vi.fn(), toggleLanes: vi.fn(), chop: vi.fn(), repeat: vi.fn(),
     strum: vi.fn(), humanize: vi.fn(), arpeggiate: vi.fn(), riff: vi.fn(), duplicate: vi.fn(), selectAll: vi.fn(),
     legato: vi.fn(), glue: vi.fn(), flam: vi.fn(), rotate: vi.fn(),
   };

@@ -8,7 +8,7 @@ export type RollKey =
   | 'slide' | 'ghosts'
   | 'quantize' | 'legato' | 'glue' | 'flam' | 'humanize' | 'chord'
   | 'octave-up' | 'octave-down' | 'rotate-left' | 'rotate-right'
-  | 'arp' | 'strum' | 'chop' | 'riff';
+  | 'arp' | 'strum' | 'chop' | 'riff' | 'repeat';
 
 const TOOL_KEYS = Object.fromEntries(TOOLS.map((t) => [t.key, t.id])) as Record<string, PianoRollTool>;
 
@@ -25,6 +25,7 @@ export const ROLL_KEYS: KeyBindings<RollKey> = {
   'alt+KeyA': 'arp',
   'alt+KeyS': 'strum',
   'alt+KeyU': 'chop',
+  'shift+alt+KeyU': 'repeat',
   'alt+KeyG': 'riff',
   'alt+KeyF': 'flam',
   'alt+KeyR': 'humanize',

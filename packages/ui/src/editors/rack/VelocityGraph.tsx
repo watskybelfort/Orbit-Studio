@@ -14,8 +14,11 @@
  * que se pintaron después.
  */
 
-import { useRef, type CSSProperties } from 'react';
-import { formatPercent, tr } from '@orbit/core';
+import { useRef, useState, type CSSProperties } from 'react';
+import { formatPercent, REPEAT_HITS, repeatCommands, repeatHits, repeatOf, tr } from '@orbit/core';
+import { Segmented } from '../../kit/Segmented';
+import { hearRoll } from '../rolls/hear-roll';
+import { rollText, stepWithRoll } from '../rolls/rolls';
 import type { Channel, Id, Note, NotePatch } from '@orbit/core';
 import { store } from '../../state/app';
 import { capturePointer } from '../../widgets/pointer';
@@ -26,6 +29,15 @@ import { DEFAULT_VELOCITY, isMelodic, playStepOf, stepIndexOf } from './steps';
 const MIN_VELOCITY = 0.05;
 /** Cambio por debajo del cual no merece la pena despachar. */
 const VELOCITY_EPS = 0.004;
+
+/** Qué se pinta con el arrastre: la fuerza o cuántos golpes da el paso. */
+type GraphMode = 'velocity' | 'roll';
+
+/** El nivel de una barra de redoble: 1, 2, 3, 4, 6 y 8 golpes, a alturas iguales. */
+function hitsLevel(note: Note): number {
+  const hits = repeatOf(note)?.hits ?? 1;
+  return (REPEAT_HITS.filter((n) => n <= hits).length - 1) / (REPEAT_HITS.length - 1);
+}
 
 export interface VelocityGraphProps {
   channel: Channel;
@@ -57,6 +69,7 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
   // Se suscribe él al paso que suena (no se lo pasa el rack, que así no
   // re-renderiza entero en cada semicorchea — auditoría 03-H4).
   const playStep = useUiStore((s) => playStepOf(s, patternLength));
+  const [mode, setMode] = useState<GraphMode>('velocity');
   const barsRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
   /** mergeKey del arrastre en curso (uno nuevo por gesto). */
@@ -85,6 +98,20 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
 
     const rect = el.getBoundingClientRect();
     const raw = (rect.bottom - clientY) / Math.max(1, rect.height);
+    if (mode === 'roll') {
+      const level = reset ? 0 : Math.round(Math.min(1, Math.max(0, raw)) * (REPEAT_HITS.length - 1));
+      const hits = REPEAT_HITS[level]!;
+      if (cell.every((n) => (touched.current.get(n.id) ?? repeatOf(n)?.hits ?? 1) === hits)) return;
+      for (const n of cell) touched.current.set(n.id, hits);
+      // Todos los pasos en cada orden, por lo mismo que la fuerza (ver arriba).
+      const ids = new Set(stepNotes.map((n) => n.id));
+      const commands = repeatCommands(patternId, channel.id, notes, ids, (n) => stepWithRoll(n, { hits: touched.current.get(n.id) ?? repeatOf(n)?.hits ?? 1 }));
+      if (commands.length === 0) return;
+      const label = tr(`Redobles de ${channel.name}`, `${channel.name} rolls`);
+      store.dispatch({ type: 'batch', label, commands }, { label, mergeKey: gesture.current });
+      hearRoll(store.project.channelOrder.indexOf(channel.id), repeatHits(stepWithRoll(cell[0]!, { hits }), notes));
+      return;
+    }
     const velocity = reset ? DEFAULT_VELOCITY : Math.min(1, Math.max(MIN_VELOCITY, raw));
 
     const changed = cell.some(
@@ -114,7 +141,16 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
         <span className="rack-graph-name" style={{ borderLeftColor: channel.color }}>
           {channel.name}
         </span>
-        <span className="rack-graph-hint">velocity</span>
+        <Segmented
+          kind="tabs"
+          label={tr('Qué se pinta', 'What you paint')}
+          value={mode}
+          options={[
+            { value: 'velocity', label: tr('Fuerza', 'Velocity') },
+            { value: 'roll', label: tr('Redoble', 'Roll'), title: tr('Cuántos golpes da cada paso. También, Alt+rueda sobre el paso', 'How many hits each step plays. Also, Alt+wheel over the step') },
+          ]}
+          onChange={setMode}
+        />
       </div>
       {melodic ? (
         <div className="rack-graph-melodic">
@@ -127,7 +163,12 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
         <div
           className="rack-graph-bars"
           ref={barsRef}
-          title={tr('Arrastrar: pintar velocity · clic derecho: volver a 0.8', 'Drag: paint velocity · right-click: back to 0.8')}
+          data-mode={mode}
+          title={
+            mode === 'velocity'
+              ? tr('Arrastrar: pintar la fuerza · clic derecho: volver a la normal', 'Drag: paint velocity · right-click: back to normal')
+              : tr('Arrastrar: más o menos golpes · clic derecho: uno solo', 'Drag: more or fewer hits · right-click: just one')
+          }
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
             if (e.button !== 0 && e.button !== 2) return;
@@ -148,6 +189,7 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
         >
           {cells.map((cell, i) => {
             const note = cell[0];
+            const level = note ? (mode === 'velocity' ? note.velocity : hitsLevel(note)) : 0;
             const cls = [
               'rack-gcell',
               Math.floor(i / 4) % 2 === 0 ? 'ga' : 'gb',
@@ -161,7 +203,9 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
                 key={i}
                 className={cls}
                 title={
-                  note
+                  note && mode === 'roll'
+                    ? tr(`Paso ${i + 1} · ${rollText(note)}`, `Step ${i + 1} · ${rollText(note)}`)
+                    : note
                     ? tr(
                         `Paso ${i + 1} · fuerza ${formatPercent(note.velocity)}`,
                         `Step ${i + 1} · velocity ${formatPercent(note.velocity)}`,
@@ -174,12 +218,13 @@ export function VelocityGraph({ channel, patternId, notes, steps, patternLength 
                     className="rack-gbar"
                     style={
                       {
-                        height: `${Math.max(4, note.velocity * 100)}%`,
+                        height: `${Math.max(4, level * 100)}%`,
                         '--ch': channel.color,
                       } as CSSProperties
                     }
                   />
                 )}
+                {note && mode === 'roll' && <span className="rack-ghits">{repeatOf(note)?.hits ?? 1}</span>}
               </div>
             );
           })}

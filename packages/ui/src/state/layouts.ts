@@ -24,6 +24,7 @@
 
 import { patternInUse, tr, type LayoutWindow, type Project } from '@orbit/core';
 import { store } from './app';
+import { isMelodic } from '../editors/rack/steps';
 import { closeLayoutGap, PRESET_EDITOR_MINIMUMS } from '../shell/window-bounds';
 import { detachedIds } from './detached';
 import { windowName } from '../shell/window-catalog';
@@ -582,7 +583,7 @@ export function composeContentOf(project: Project, activePatternId: string | nul
   if (!melodic) {
     for (const p of Object.values(project.patterns)) {
       for (const notes of Object.values(p.notes)) {
-        if (notes.some((n) => n.duration > 0.25 + 1e-3 || Math.abs(n.start * 4 - Math.round(n.start * 4)) > 0.2)) {
+        if (notes.some(isMelodic)) {
           melodic = true;
           break;
         }

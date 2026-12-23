@@ -1,0 +1,56 @@
+/* El panel del redoble (PRO-05): rack y Piano Roll. */
+
+@layer modulo {
+  .roll-panel {
+    width: 328px;
+  }
+
+  .roll-rows {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px 12px 4px;
+  }
+
+  .roll-label {
+    color: var(--text-dim);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+  }
+
+  .roll-ready {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 10px 12px 12px;
+  }
+
+  .roll-ready__one {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 4px 6px;
+    border-radius: var(--r-sm);
+    background: var(--fill-hover);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    line-height: 14px;
+  }
+
+  .roll-ready__one:hover {
+    background: var(--fill-pressed);
+  }
+
+  .roll-ready__one[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1.5px var(--accent-mark);
+  }
+
+  .roll-ready__one svg {
+    width: 48px;
+    height: 16px;
+    fill: var(--accent-mark);
+  }
+}

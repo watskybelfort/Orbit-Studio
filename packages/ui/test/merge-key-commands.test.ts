@@ -154,9 +154,11 @@ const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
 /**
  * Cambios sueltos que comparten deshacer. Mandan una entrada cada uno, no una por
  * fotograma: en la sala pesan lo que cualquier otro cambio. Probar sonidos en un
- * canal carga una grabación por pulsación.
+ * canal carga una grabación por pulsación. Un redoble cambia a cada clic de rueda,
+ * al soltar la barra o al pasar a otro número de golpes: la v3.24 no admite el campo
+ * en un parche (`note-repeat.ts`), así que quita y pone la nota.
  */
-const SUELTOS = ['browser/sound-actions.ts'];
+const SUELTOS = ['browser/sound-actions.ts', 'editors/pianoroll/PianoRoll.tsx', 'editors/rack/ChannelRack.tsx', 'editors/rack/VelocityGraph.tsx'];
 
 /** Editar una lista (añadir notas) está en la tabla, pero no se agrupa: nada la tapa. */
 const LISTAS = ['addNotes', 'removeNotes', 'restoreNotes'];
@@ -176,8 +178,9 @@ describe('lo que se arrastra se agrupa y conmuta en la sala', () => {
     for (const { file, code } of FILES) {
       for (const types of gestures(code, file.endsWith('x'))) {
         seen++;
-        if (SUELTOS.includes(file)) continue;
-        if (types === null) built.add(file);
+        if (types === null) {
+          if (!SUELTOS.includes(file)) built.add(file);
+        } else if (SUELTOS[0] === file) continue;
         else for (const type of types) if (!setsValues(type) || LISTAS.includes(type)) uncovered.push(`${file}: ${type}`);
       }
     }

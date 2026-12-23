@@ -89,6 +89,8 @@ export const SHORTCUTS: ShortcutGroup[] = [
   {
     title: 'Channel Rack',
     rows: [
+      { keys: tr('Alt+rueda', 'Alt+wheel'), what: tr('Sobre un paso, su redoble: 2, 3, 4, 6 u 8 golpes; con Mayús, que la fuerza suba o baje', 'Over a step, its roll: 2, 3, 4, 6 or 8 hits; with Shift, velocity rising or falling') },
+      { keys: tr('Alt+clic', 'Alt+click'), what: tr('Sobre un paso, el panel del redoble: cuánto ocupa, fuerza, tono y los que ya vienen hechos', 'On a step, the roll panel: length, velocity, pitch and ready-made ones') },
       { keys: 'Shift+↑ · Shift+↓', what: tr('Probar en el canal elegido el sonido anterior o el siguiente, sin tocar sus notas', 'Try the previous or next sound on the selected channel, leaving its notes alone') },
       { keys: tr('Arrastrar un sonido', 'Drag a sound'), what: tr('Sobre un canal, cambia su sonido; entre dos, crea un canal ahí', 'Onto a channel, changes its sound; between two, creates a channel there') },
       { keys: 'Alt+C', what: tr('Duplicar el canal elegido, con sus notas', 'Duplicate the selected channel, with its notes') },
@@ -112,6 +114,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Ctrl+G', what: tr('Pegar en una sola las notas seguidas de la misma tecla', 'Glue adjacent notes on the same key into one') },
       { keys: 'Alt+F', what: tr('Flam: un golpe suave justo antes de cada nota', 'Flam: a soft hit right before each note') },
       { keys: 'Alt+S', what: tr('Strum: abrir los acordes como la mano sobre las cuerdas', 'Strum: open the chords like a hand across the strings') },
+      { keys: 'Shift+Alt+U', what: tr('Redoble: cada nota da varios golpes en lo que dura', 'Roll: each note plays several hits over its length') },
       { keys: 'Alt+U', what: tr('Trocear las notas a un paso, con la fuerza subiendo o bajando', 'Chop the notes at a step, with velocity building up or falling') },
       { keys: 'Alt+R', what: tr('Humanizar: mover un pelo el tiempo y la fuerza (fuera del Piano Roll, Alt+R graba)', 'Humanize: nudge timing and velocity a hair (outside the Piano Roll, Alt+R records)') },
       { keys: 'Alt+C', what: tr('Acorde sobre la selección', 'Chord on the selection') },

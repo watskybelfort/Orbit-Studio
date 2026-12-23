@@ -61,6 +61,8 @@ import {
   newId,
   patternInUse,
   planChannelDrop,
+  repeatCommands,
+  repeatHits,
   rotate,
   tr,
   trackOfChannel,
@@ -73,6 +75,7 @@ import {
   type Id,
   type InstrumentKind,
   type Note,
+  type RepeatChange,
 } from '@orbit/core';
 import { CLASSIC_FIND } from '../mixer/EffectMenu';
 import { ensureIndexed, useLibraryIndex } from '../../browser/library-index';
@@ -136,6 +139,9 @@ import {
 import { channelMenu, isKeyboardClick } from './instrument-menu';
 import { localizedDefaultName } from '../../i18n/default-names';
 import { routeNewChannel } from '../mixer/auto-route';
+import { hearRoll } from '../rolls/hear-roll';
+import { RollPanel } from '../rolls/RollPanel';
+import { rollBars, rollingOver, rollText, rampText, stepWithRoll, wheelChange, WheelNotches, type RollBar } from '../rolls/rolls';
 import { VelocityGraph } from './VelocityGraph';
 import './rack.css';
 
@@ -258,6 +264,77 @@ export function ChannelRack() {
     );
   };
 
+  // ── Redobles (PRO-05) ──────────────────────────────────────────────────────
+  /** El paso con el panel abierto. */
+  const [rollAt, setRollAt] = useState<(MenuAt & { channelId: Id; step: number }) | null>(null);
+  const rollBubble = useRef<BubbleOwner | null>(null);
+  const notches = useRef(new WheelNotches());
+
+  /** Las notas de un paso; si no tiene, la del redoble que le pasa por encima. */
+  const stepNotes = (channelId: Id, step: number): Note[] => {
+    const notes = pattern?.notes[channelId] ?? [];
+    if (notes.some(isMelodic)) return [];
+    const own = notes.filter((n) => stepIndexOf(n) === step);
+    const over = own.length > 0 ? undefined : rollingOver(notes, step);
+    return over ? [over] : own;
+  };
+
+  /** Cambia el redoble de un paso: se ve, se oye y la ráfaga se deshace de una vez. */
+  const changeRoll = (channelId: Id, targets: readonly Note[], change: RepeatChange): Note | null => {
+    const ids = new Set(targets.map((n) => n.id));
+    const all = pattern?.notes[channelId] ?? [];
+    const label = tr(`Redoble en ${project.channels[channelId]?.name}`, `Roll on ${project.channels[channelId]?.name}`);
+    const commands = pattern ? repeatCommands(pattern.id, channelId, all, ids, (n) => stepWithRoll(n, change)) : [];
+    if (commands.length === 0) return null;
+    store.dispatch({ type: 'batch', label, commands }, { label, mergeKey: `roll:${pattern!.id}:${channelId}:${[...ids].join()}` });
+    const now = store.project.patterns[pattern!.id]?.notes[channelId] ?? [];
+    const note = now.find((n) => ids.has(n.id)) ?? null;
+    if (note) hearRoll(project.channelOrder.indexOf(channelId), repeatHits(note, now));
+    return note;
+  };
+
+  /** Alt+rueda sobre un paso: sus golpes; con Mayús, cómo cambia la fuerza. False si ahí no hay nada. */
+  const rollByWheel = (e: WheelEvent): boolean => {
+    const cell = e.altKey && !e.ctrlKey ? (e.target as Element).closest<HTMLElement>('.rack-steps [data-step]') : null;
+    const channelId = cell?.closest<HTMLElement>('[data-rack-row]')?.dataset.rackRow;
+    if (!cell || channelId === undefined) return false;
+    const targets = stepNotes(channelId, Number(cell.dataset.step));
+    if (targets.length === 0) return false;
+    const dir = notches.current.push(e);
+    if (dir === 0) return true;
+    const change = wheelChange(targets[0]!, dir, e.shiftKey);
+    const note = (change && changeRoll(channelId, targets, change)) ?? targets[0]!;
+    const text = e.shiftKey && note.repeat ? rampText(note.repeat.ramp ?? 0) : rollText(note);
+    const owner: BubbleOwner = {
+      box: () => cell.getBoundingClientRect(),
+      anchor: () => cell,
+      content: () => ({ text }),
+      full: () => ({ name: '', text }),
+      readOnly: true,
+      commit: () => false,
+      focus: () => {},
+    };
+    rollBubble.current = owner;
+    bubble.nudge(owner);
+    return true;
+  };
+  const onRollWheel = useRef(rollByWheel);
+  onRollWheel.current = rollByWheel;
+  const ready = pattern !== undefined;
+  // A mano y no con `onWheel`: el de React es pasivo y la fila se iría desplazando debajo.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!ready || !root) return undefined;
+    const onWheel = (e: WheelEvent) => {
+      if (onRollWheel.current(e)) e.preventDefault();
+    };
+    root.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      root.removeEventListener('wheel', onWheel);
+      if (rollBubble.current) bubble.drop(rollBubble.current);
+    };
+  }, [ready]);
+
   const keys = useEditorKeys(rootRef, RACK_KEYS, (key, repeat) => {
     const channelId = channelInUse(project, selectedChannelId);
     if (channelId === undefined) return false;
@@ -368,6 +445,7 @@ export function ChannelRack() {
     const prev = gestureRef.current ?? startPaintGesture(patternId);
     const next = op === 'add' ? touchPaint(prev, channelId, step) : touchErase(prev, channelId, step, noteIds);
     if (next === gestureRef.current) return;
+    if (op === 'remove') setRollAt(null);
     gestureRef.current = next;
     setGesture(next);
     if (detachGestureEnd.current) return;
@@ -627,6 +705,8 @@ export function ChannelRack() {
     return tr(`Cambiar el sonido de «${name}»`, `Change the sound of “${name}”`);
   };
 
+  const rollNotes = rollAt ? stepNotes(rollAt.channelId, rollAt.step) : [];
+
   const patchGroup = (groupId: Id, patch: Partial<Omit<ChannelGroup, 'id'>>, label: string) =>
     store.dispatch({ type: 'patchChannelGroup', groupId, patch }, { label, mergeKey: `group:${groupId}:${label}` });
 
@@ -740,6 +820,10 @@ export function ChannelRack() {
       pendingAdds={gesture?.patternId === patternId ? gesture.adds[id] : undefined}
       pendingRemoves={gesture?.patternId === patternId ? gesture.removes[id] : undefined}
       onTouchStep={(op, step, noteIds, view) => touchStep(id, op, step, noteIds, view)}
+      onOpenRoll={(step, cell) => {
+        const box = cell.getBoundingClientRect();
+        setRollAt({ channelId: id, step, x: box.left, y: box.bottom + 6, anchor: cell });
+      }}
       renaming={renamingId === id}
       onRenameDone={() => setRenamingId(null)}
       dragging={dragId === id}
@@ -1156,6 +1240,21 @@ export function ChannelRack() {
         />
       )}
 
+      {rollAt && rollNotes[0] && (
+        <RollPanel
+          key={`${rollAt.channelId}:${rollAt.step}`}
+          at={rollAt}
+          title={tr(
+            `Redoble · ${localizedDefaultName(project.channels[rollAt.channelId]?.name ?? '')}, paso ${stepIndexOf(rollNotes[0]) + 1}`,
+            `Roll · ${localizedDefaultName(project.channels[rollAt.channelId]?.name ?? '')}, step ${stepIndexOf(rollNotes[0]) + 1}`,
+          )}
+          note={rollNotes[0]}
+          room={pattern.length - stepIndexOf(rollNotes[0]) * STEP}
+          onChange={(change) => changeRoll(rollAt.channelId, rollNotes, change)}
+          onClose={() => setRollAt(null)}
+        />
+      )}
+
       {patMenu && (
         <MenuPortal
           anchor={patMenu.anchor}
@@ -1545,6 +1644,7 @@ export function ChannelRack() {
 }
 
 const EMPTY_NOTES: readonly Note[] = [];
+const NO_ROLLS: ReadonlyMap<number, RollBar[]> = new Map();
 
 // ── Fila de canal ────────────────────────────────────────────────────────────
 
@@ -1578,6 +1678,8 @@ interface ChannelRowProps {
   pendingRemoves: readonly number[] | undefined;
   /** Toque de una celda dentro del gesto de pintar del rack. */
   onTouchStep: (op: StepOp, step: number, noteIds: readonly string[], view: Window) => void;
+  /** Alt+clic en un paso encendido: el panel de su redoble. */
+  onOpenRoll: (step: number, cell: Element) => void;
   /** El nombre está en modo edición (lo pide el menú contextual). */
   renaming: boolean;
   onRenameDone: () => void;
@@ -1618,6 +1720,7 @@ function ChannelRow({
   pendingAdds,
   pendingRemoves,
   onTouchStep,
+  onOpenRoll,
   renaming,
   onRenameDone,
   dragging,
@@ -1694,6 +1797,7 @@ function ChannelRow({
       if (idx >= 0 && idx < steps) cells[idx]?.push(n);
     }
   }
+  const rolls = melodic ? NO_ROLLS : rollBars(notes, steps);
 
   const toggleMuteSolo = (e: ReactMouseEvent<HTMLButtonElement>) => {
     if (e.ctrlKey || e.metaKey) {
@@ -1965,10 +2069,14 @@ function ChannelRow({
                 patternLength={patternLength}
                 fill={filled ? channel.color : null}
                 opacity={opacity}
+                bars={removing ? undefined : rolls.get(i)}
+                color={channel.color}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   const view = viewOf(e.currentTarget);
-                  if (e.button === 0) {
+                  if (e.button === 0 && e.altKey && (occupied || (!filled && rolls.has(i)))) {
+                    onOpenRoll(i, e.currentTarget);
+                  } else if (e.button === 0) {
                     if (occupied) onTouchStep('remove', i, ids(), view);
                     else if (!filled) onTouchStep('add', i, [], view);
                   } else if (e.button === 2 && occupied) {
@@ -2079,6 +2187,9 @@ interface StepCellProps {
   /** Color del relleno, o null si la celda está vacía. */
   fill: string | null;
   opacity: number;
+  /** Los golpes de un redoble que caen en este paso. */
+  bars: readonly RollBar[] | undefined;
+  color: string;
   onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerEnter: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }
@@ -2088,7 +2199,7 @@ interface StepCellProps {
  * de cada fila solo re-renderizan la celda que se apaga y la que se enciende,
  * no la fila entera ni el rack (auditoría 03-H4).
  */
-function StepCell({ index, patternLength, fill, opacity, onPointerDown, onPointerEnter }: StepCellProps) {
+function StepCell({ index, patternLength, fill, opacity, bars, color, onPointerDown, onPointerEnter }: StepCellProps) {
   const here = useUiStore((s) => playStepOf(s, patternLength) === index);
   const cls = [
     'step',
@@ -2100,7 +2211,14 @@ function StepCell({ index, patternLength, fill, opacity, onPointerDown, onPointe
     .join(' ');
   return (
     <div className={cls} data-step={index} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter}>
-      {fill !== null && <div className="step-fill" style={{ '--ch': fill, opacity } as CSSProperties} />}
+      {fill !== null && !bars && <div className="step-fill" style={{ '--ch': fill, opacity } as CSSProperties} />}
+      {bars?.map((b, k) => (
+        <div
+          key={k}
+          className="step-fill step-hit"
+          style={{ '--ch': color, left: `${b.left * 100}%`, width: `${b.width * 100}%`, height: `${Math.max(16, b.level * 100)}%` } as CSSProperties}
+        />
+      ))}
     </div>
   );
 }

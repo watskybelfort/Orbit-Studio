@@ -29,6 +29,11 @@ import {
   strum,
   type Command,
   type Note,
+  repeatCommands,
+  repeatHits,
+  repeatOf,
+  withRepeat,
+  type RepeatChange,
 } from '@orbit/core';
 import { useCollabStore } from '../../collab/collab-state';
 import { reportActivity } from '../../collab/presence';
@@ -52,6 +57,8 @@ import { useEditorKeys } from '../../hooks/editor-keys';
 import { bubble, type BubbleOwner } from '../../kit/bubble';
 import { useThemeVersion } from '../../theme/useThemeVersion';
 import { capturePointer } from '../../widgets/pointer';
+import { hearRoll } from '../rolls/hear-roll';
+import { RollPanel as RepeatPanel } from '../rolls/RollPanel';
 import { ArpDialog } from './ArpDialog';
 import { ChopDialog } from './ChopDialog';
 import { RiffDialog } from './RiffDialog';
@@ -113,7 +120,12 @@ const SNAPS: { label: string; value: SnapValue }[] = [
   { label: '1/6', value: 1 / 6 },
   { label: '1/8', value: 0.125 },
   { label: tr('Nada', 'None'), value: null },
+  { label: '1/12', value: 1 / 12 },
+  { label: '1/16', value: 1 / 16 },
+  { label: '1/24', value: 1 / 24 },
 ];
+/** En qué orden salen. La elegida se guarda por su puesto en `SNAPS`: las nuevas van al final de esa lista. */
+const SNAP_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 8] as const;
 
 /** Rejilla base del snap magnético (líneas de 1/4 de beat). */
 const MAGNET_GRID = 0.25;
@@ -598,16 +610,18 @@ export function PianoRoll() {
     const patLen = pattern?.length ?? 4;
     const firstBeat = Math.floor(scrollX);
     const lastBeat = Math.ceil(scrollX + w / zoomX);
+    const fine = snapStep !== null && snapStep < 0.12 ? Math.round(1 / snapStep) : 4;
+    const subs = zoomX / fine >= 5 ? fine : 4;
     for (let b = firstBeat; b <= lastBeat; b++) {
       const x = beatToX(b);
       const isBar = b % beatsInBar(project.timeSig) === 0;
       ctx.fillStyle = isBar ? col('--pr-grid-bar') : col('--pr-grid-beat');
       ctx.fillRect(snapX(x), 0, hair, gridH);
-      // Subdivisiones 1/4 de beat
+      // Subdivisiones: 1/4 de beat, o las de una rejilla más fina que 1/8 si caben.
       if (zoomX >= 32) {
-        for (let s = 1; s < 4; s++) {
+        for (let s = 1; s < subs; s++) {
           ctx.fillStyle = col('--pr-grid-sub');
-          ctx.fillRect(snapX(x + (s * zoomX) / 4), 0, hair, gridH);
+          ctx.fillRect(snapX(x + (s * zoomX) / subs), 0, hair, gridH);
         }
       }
     }
@@ -641,6 +655,7 @@ export function PianoRoll() {
     const alphaMin = Number.parseFloat(col('--pr-note-alpha-min')) || 0.35;
     const noteEdge = col('--pr-note-edge');
     const current = ghost.current;
+    const live = current ? notes.map((raw) => current.get(raw.id) ?? raw) : notes;
     const d = drag.current;
     for (const raw of notes) {
       if (d?.erased?.has(raw.id)) continue;
@@ -650,8 +665,21 @@ export function PianoRoll() {
       const nw = Math.max(3, n.duration * zoomX - 1);
       if (y + rowH < 0 || y > gridH || x + nw < 0 || x > w) continue;
       const selected = selection.has(n.id);
+      const roll = repeatOf(n);
       ctx.fillStyle = accent;
-      ctx.globalAlpha = Math.min(1, alphaMin + n.velocity * (0.95 - 0.35));
+      ctx.globalAlpha = Math.min(1, alphaMin + n.velocity * (0.95 - 0.35)) * (roll ? 0.35 : 1);
+      if (roll) {
+        // Un redoble: cada golpe con su fuerza sobre la nota, y donde cae su tono.
+        for (const hit of repeatHits(n, live)) {
+          const hx = beatToX(hit.start) + 1;
+          const hw = Math.max(1, hit.duration * zoomX - 1.5);
+          const bar = Math.max(3, (rowH - 5) * hit.velocity);
+          ctx.globalAlpha = Math.min(1, alphaMin + 0.6);
+          ctx.fillRect(hx, y + rowH - 2.5 - bar, hw, bar);
+          if (hit.key !== n.key) ctx.fillRect(hx, keyToY(hit.key) + rowH / 2 - 1.5, hw, 3);
+        }
+        ctx.globalAlpha = 0.35 * alphaMin;
+      }
       ctx.beginPath();
       ctx.roundRect(x + 1, y + 1.5, nw, rowH - 3, 3);
       ctx.fill();
@@ -682,7 +710,6 @@ export function PianoRoll() {
     // con slide, con la forma exponencial del portamento del 808 y el largo
     // de su glide (`slideRampBeats`). Sin nota sonando, el motor no desliza y
     // no hay rampa: queda solo la marca.
-    const live = current ? notes.map((raw) => current.get(raw.id) ?? raw) : notes;
     const glideSec = channel?.params['glide'] ?? 0.06;
     ctx.strokeStyle = col('--text');
     ctx.lineWidth = 2;
@@ -807,7 +834,7 @@ export function PianoRoll() {
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
     drawPlayheadRef.current();
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, scrollY, drumView]);
+  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, scrollY, drumView, snapStep]);
 
   useEffect(() => {
     draw();
@@ -1662,6 +1689,7 @@ export function PianoRoll() {
   useEffect(() => {
     setSelection(new Set());
     session.current = null;
+    setRollAt(null);
     setPanel((open) => (open === 'riff' ? open : null));
   }, [activePatternId, channelId]);
 
@@ -1886,6 +1914,38 @@ export function PianoRoll() {
     [activePatternId, channelId, pattern, notes, project.timeSig],
   );
 
+  // ── Redoble ───────────────────────────────────────────────────────────────
+
+  /** Dónde se abrió su panel, si está abierto. */
+  const [rollAt, setRollAt] = useState<{ x: number; y: number; anchor: Element } | null>(null);
+  const rolled = rollAt ? affected() : [];
+  /** Lo más que puede ocupar sin salirse del patrón. */
+  const rollRoom = Math.max(0, (pattern?.length ?? 0) - Math.max(0, ...rolled.map((n) => n.start)));
+
+  const openRoll = (button?: Element) => {
+    const first = affected().filter((n) => !n.slide)[0];
+    const canvas = canvasRef.current;
+    if (!first || !canvas) return;
+    const box = (button ?? canvas).getBoundingClientRect();
+    setRollAt(
+      button
+        ? { x: box.left, y: box.bottom + 6, anchor: button }
+        : { x: box.left + Math.min(box.width - 40, Math.max(0, beatToX(first.start))), y: box.top + Math.min(box.height - 40, Math.max(0, keyToY(first.key) + rowH + 6)), anchor: canvas },
+    );
+  };
+
+  const changeRoll = (change: RepeatChange) => {
+    if (!activePatternId || !channelId) return;
+    const ids = new Set(rolled.filter((n) => !n.slide).map((n) => n.id));
+    const commands = repeatCommands(activePatternId, channelId, notes, ids, (n) => withRepeat(n, change));
+    if (commands.length === 0) return;
+    const label = tr('Redoble', 'Roll');
+    store.dispatch({ type: 'batch', label, commands }, { label, mergeKey: `roll:${activePatternId}:${channelId}:${[...ids].join()}` });
+    const now = store.project.patterns[activePatternId]?.notes[channelId] ?? [];
+    const first = now.find((n) => ids.has(n.id));
+    if (first) hearRoll(channelIndex, repeatHits(first, now));
+  };
+
   const openRiff = () => (panel === 'riff' ? closePanel(false) : openPanel('riff'));
   /** Lo que hace cada tecla de `roll-keys.ts`. */
   const act: Record<RollKey, () => void> = {
@@ -1908,6 +1968,7 @@ export function PianoRoll() {
     strum: () => openPanel('strum'),
     chop: () => openPanel('chop'),
     riff: openRiff,
+    repeat: () => openRoll(),
   };
   const keys = useEditorKeys(rootRef, ROLL_KEYS, (key, repeat) => {
     if (!activePatternId || !channelId) return false;
@@ -1929,6 +1990,7 @@ export function PianoRoll() {
         transpose,
         toggleLanes: () => setKeyboardFor(drumView ? channelId : null),
         chop: act.chop,
+        repeat: act.repeat,
         strum: act.strum,
         humanize: doHumanize,
         arpeggiate: act.arp,
@@ -2186,8 +2248,8 @@ export function PianoRoll() {
           <div className="pr-group-row">
             <label className="pr-field" title={tr('A qué se pegan las notas al crearlas y moverlas', 'What notes snap to when you create and move them')}>
               <select value={snapIdx} onChange={(e) => setSnapIdx(Number(e.target.value))}>
-                {SNAPS.map((s, i) => (
-                  <option key={s.label} value={i}>{s.label}</option>
+                {SNAP_ORDER.map((i) => (
+                  <option key={i} value={i}>{SNAPS[i]!.label}</option>
                 ))}
               </select>
             </label>
@@ -2296,6 +2358,13 @@ export function PianoRoll() {
               title={tr('Trocear: partir las notas a un paso, con la fuerza subiendo o bajando (Alt+U)', 'Chop: split the notes at a step, with velocity building up or falling (Alt+U)')}
             >
               {tr('Trocear', 'Chop')}
+            </button>
+            <button
+              className={`tbtn${rollAt ? ' active' : ''}`}
+              onClick={(e) => (rollAt ? setRollAt(null) : openRoll(e.currentTarget))}
+              title={tr('Redoble: cada nota da varios golpes en lo que dura (Shift+Alt+U)', 'Roll: each note plays several hits over its length (Shift+Alt+U)')}
+            >
+              {tr('Redoble', 'Roll')}
             </button>
             <button
               className={`tbtn${panel === 'strum' ? ' active' : ''}`}
@@ -2407,6 +2476,20 @@ export function PianoRoll() {
               `editors/canvas/playhead-layer.ts`. */}
           <canvas ref={overlayRef} className="pr-canvas-overlay" aria-hidden="true" />
         </div>
+        {rollAt && rolled[0] && (
+          <RepeatPanel
+            at={rollAt}
+            title={
+              rolled.length === 1
+                ? tr(`Redoble · ${midiNoteName(rolled[0].key)}`, `Roll · ${midiNoteName(rolled[0].key)}`)
+                : tr(`Redoble · ${rolled.length} notas`, `Roll · ${rolled.length} notes`)
+            }
+            note={rolled.find((n) => !n.slide) ?? rolled[0]}
+            room={rollRoom}
+            onChange={changeRoll}
+            onClose={() => setRollAt(null)}
+          />
+        )}
         {panel === 'arp' && (
           <ArpDialog
             gridStep={snapStep ?? 0.25}
