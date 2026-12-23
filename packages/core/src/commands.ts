@@ -797,8 +797,8 @@ function applyValidated(project: Project, cmd: Command): Command {
       if (project.channels[cmd.channel.id]) {
         throw new Error(`Ya existe: canal ${cmd.channel.id}`);
       }
-      project.channels[cmd.channel.id] = cmd.channel;
       const index = insertIndex(cmd.index, project.channelOrder.length, 'addChannel');
+      project.channels[cmd.channel.id] = cmd.channel;
       project.channelOrder.splice(index, 0, cmd.channel.id);
       return { type: 'removeChannel', channelId: cmd.channel.id };
     }
@@ -840,22 +840,23 @@ function applyValidated(project: Project, cmd: Command): Command {
       if (project.channelGroups[cmd.group.id]) {
         throw new Error(`Ya existe: carpeta ${cmd.group.id}`);
       }
-      const at = cmd.index !== undefined && cmd.index >= 0 ? Math.min(cmd.index, project.channelGroupOrder.length) : project.channelGroupOrder.length;
-      project.channelGroups[cmd.group.id] = { ...cmd.group };
-      project.channelGroupOrder.splice(at, 0, cmd.group.id);
       // Al deshacer un borrado, los canales vuelven a su carpeta. Un canal que
       // YA estaba en otra carpeta se rechaza: el inverso solo borra el
       // `groupId`, así que deshacer dejaba al canal suelto y no en su carpeta
       // original. El único llamante del repo es el inverso de
-      // `removeChannelGroup`, que llega con los canales ya desagrupados.
-      for (const id of cmd.members ?? []) {
-        const ch = project.channels[id];
-        if (!ch) continue;
+      // `removeChannelGroup`, que llega con los canales ya desagrupados… salvo
+      // que otro los metiera en una carpeta entretanto. Se mira ANTES de crear
+      // nada: si no, un Deshacer que falla dejaba aquí la carpeta y en la sala no.
+      const members = (cmd.members ?? []).flatMap((id) => project.channels[id] ?? []);
+      for (const ch of members) {
         if (ch.groupId !== undefined && ch.groupId !== cmd.group.id) {
-          throw new Error(`El canal ${id} ya está en la carpeta ${ch.groupId}`);
+          throw new Error(`El canal ${ch.id} ya está en la carpeta ${ch.groupId}`);
         }
-        ch.groupId = cmd.group.id;
       }
+      const at = cmd.index !== undefined && cmd.index >= 0 ? Math.min(cmd.index, project.channelGroupOrder.length) : project.channelGroupOrder.length;
+      project.channelGroups[cmd.group.id] = { ...cmd.group };
+      project.channelGroupOrder.splice(at, 0, cmd.group.id);
+      for (const ch of members) ch.groupId = cmd.group.id;
       return { type: 'removeChannelGroup', groupId: cmd.group.id };
     }
     case 'removeChannelGroup': {
@@ -935,8 +936,8 @@ function applyValidated(project: Project, cmd: Command): Command {
       if (project.patterns[cmd.pattern.id]) {
         throw new Error(`Ya existe: patrón ${cmd.pattern.id}`);
       }
-      project.patterns[cmd.pattern.id] = cmd.pattern;
       const index = insertIndex(cmd.index, project.patternOrder.length, 'addPattern');
+      project.patterns[cmd.pattern.id] = cmd.pattern;
       project.patternOrder.splice(index, 0, cmd.pattern.id);
       return { type: 'removePattern', patternId: cmd.pattern.id };
     }
@@ -1060,13 +1061,16 @@ function applyValidated(project: Project, cmd: Command): Command {
       const inversePatches: NotePatch[] = [];
       const vistos = new Map<string, Set<string>>();
       const NOTE_FIELDS = new Set(['id', 'start', 'duration', 'key', 'velocity', 'pan', 'slide']);
+      // Un campo que la nota no tiene (`bend` era el fantasma que se colaba)
+      // se escribiría en el modelo y viajaría en el .orbit sin que nadie lo
+      // leyera. Se rechaza con su nombre en vez de aceptar basura, y antes de
+      // tocar ninguna: con la segunda mala, la primera ya estaba cambiada.
       for (const patch of cmd.patches) {
-        // Un campo que la nota no tiene (`bend` era el fantasma que se colaba)
-        // se escribiría en el modelo y viajaría en el .orbit sin que nadie lo
-        // leyera. Se rechaza con su nombre en vez de aceptar basura.
         for (const key of Object.keys(patch)) {
           if (!NOTE_FIELDS.has(key)) throw new Error(`Nota sin campo "${key}"`);
         }
+      }
+      for (const patch of cmd.patches) {
         const note = byId.get(patch.id);
         if (!note) continue;
         anotarInverso<NotePatch>(inversePatches, vistos, patch.id, patch, note);
