@@ -5,6 +5,7 @@
  */
 
 import { LOCALES, getLocale, tr, type Locale } from '@orbit/core';
+import { Segmented } from '../kit';
 import { LOCALE_NAMES, changeLocale } from '../i18n/locale';
 import { captureLocaleHandoff, confirmLocaleHistoryLoss } from '../i18n/locale-session';
 import { confirmDiscard, discardRecoveryAndWait, isDirty } from '../state/autosave';
@@ -17,12 +18,13 @@ export function LanguageRow() {
       <h3 className="set-heading">{tr('Idioma', 'Language')}</h3>
       <div className="set-row" data-keywords="idioma language lengua ingles english espanol spanish traducir translate">
         <span className="set-label">{tr('Idioma', 'Language')}</span>
-        <select
-          className="set-select"
-          aria-label={tr('Idioma de la interfaz', 'Interface language')}
+        <Segmented
+          label={tr('Idioma de la interfaz', 'Interface language')}
+          classic="set-select"
           value={locale}
-          onChange={(e) =>
-            void changeLocale(e.target.value as Locale, {
+          options={LOCALES.map((id) => ({ value: id, label: LOCALE_NAMES[id] }))}
+          onChange={(next) =>
+            void changeLocale(next, {
               confirmDiscard,
               projectPath: () => useProjectFile.getState().path,
               reload: () => window.location.reload(),
@@ -32,13 +34,7 @@ export function LanguageRow() {
               discardPending: discardRecoveryAndWait,
             })
           }
-        >
-          {LOCALES.map((id) => (
-            <option key={id} value={id}>
-              {LOCALE_NAMES[id]}
-            </option>
-          ))}
-        </select>
+        />
         <span className="set-value">
           {tr(
             'Al cambiarlo, Orbit recarga la interfaz y tu proyecto vuelve tal cual, con su historial de deshacer (lo que quede por rehacer no viaja). Si estás grabando o en una sala compartida, antes te pide guardar',

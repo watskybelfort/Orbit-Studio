@@ -18,6 +18,7 @@
 
 import { useEffect, useState } from 'react';
 import { formatDb, formatGain, tr } from '@orbit/core';
+import { PopupButton } from '../kit';
 import { AutotunePanel } from '../editors/autotune';
 import { SimpleTune } from '../editors/autotune/SimpleTune';
 import { engine } from '../state/app';
@@ -210,20 +211,15 @@ function MonitorPanel() {
           <section className="mon-section">
             <h4 className="mon-heading">{tr('Pasa por la pista', 'Through the track')}</h4>
             <div className="mon-row">
-              <select
-                className="set-select mon-grow"
-                aria-label={tr('Pista por la que te escuchas', 'Track you monitor through')}
+              <PopupButton
+                label={tr('Pista por la que te escuchas', 'Track you monitor through')}
+                search={tr('Buscar pista', 'Search tracks')}
+                wide
+                classic="set-select mon-grow"
                 value={track}
-                onChange={(e) => void listenThroughTrack(Number(e.target.value))}
-              >
-                {project.mixer.map((_, i) =>
-                  i === 0 ? null : (
-                    <option key={i} value={i}>
-                      {trackLabel(project, i)}
-                    </option>
-                  ),
-                )}
-              </select>
+                options={project.mixer.flatMap((_, i) => (i === 0 ? [] : { value: i, label: trackLabel(project, i) }))}
+                onChange={(i) => void listenThroughTrack(i)}
+              />
             </div>
             {summary.effects.length > 0 && (
               <p className="mon-note">
@@ -235,21 +231,15 @@ function MonitorPanel() {
           <section className="mon-section">
             <h4 className="mon-heading">{tr('Entrada', 'Input')}</h4>
             <div className="mon-row">
-              <select
-                className="set-select mon-grow"
-                aria-label={tr('Micro', 'Microphone')}
+              <PopupButton
+                label={tr('Micro', 'Microphone')}
+                wide
+                classic="set-select mon-grow"
                 value={deviceId}
-                disabled={guard !== null}
-                title={guard ?? undefined}
-                onChange={(e) => void setInputDevice(e.target.value)}
-              >
-                <option value="">{tr('El micro del sistema', 'System microphone')}</option>
-                {devices.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
+                disabled={guard ?? false}
+                options={[{ value: '', label: tr('El micro del sistema', 'System microphone') }, ...devices.map((d) => ({ value: d.id, label: d.label }))]}
+                onChange={(id) => void setInputDevice(id)}
+              />
             </div>
             <div className="mon-row">
               <span className="mon-label">{tr('Nivel', 'Level')}</span>
@@ -279,20 +269,15 @@ function MonitorPanel() {
           <section className="mon-section">
             <h4 className="mon-heading">{tr('Salida', 'Output')}</h4>
             <div className="mon-row">
-              <select
-                className="set-select mon-grow"
-                aria-label={tr('Salida de audio', 'Audio output')}
+              <PopupButton
+                label={tr('Salida de audio', 'Audio output')}
+                wide
+                classic="set-select mon-grow"
                 value={outputId}
                 disabled={!outputSupported}
-                onChange={(e) => void setOutputDevice(e.target.value)}
-              >
-                <option value="">{tr('La salida del sistema', 'System output')}</option>
-                {outputs.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
+                options={[{ value: '', label: tr('La salida del sistema', 'System output') }, ...outputs.map((d) => ({ value: d.id, label: d.label }))]}
+                onChange={(id) => void setOutputDevice(id)}
+              />
             </div>
             <p className="mon-note">
               {!outputSupported

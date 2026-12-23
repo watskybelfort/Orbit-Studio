@@ -10,6 +10,7 @@
 
 import { useEffect } from 'react';
 import { tr } from '@orbit/core';
+import { PopupButton } from '../kit';
 import {
   AI_LANGUAGE_OPTIONS,
   cancelAiDownload,
@@ -122,36 +123,29 @@ export function AiSection() {
       <h3 className="set-heading">{tr('Transcripción', 'Transcription')}</h3>
       <div className="set-row">
         <span className="set-label">{tr('Modelo', 'Model')}</span>
-        <select
-          className="set-select ai-select"
-          aria-label={tr('Modelo de transcripción', 'Transcription model')}
+        <PopupButton
+          label={tr('Modelo de transcripción', 'Transcription model')}
+          classic="set-select ai-select"
           value={whisperModel}
-          onChange={(e) => setWhisperModel(e.target.value === 'whisper-base' ? 'whisper-base' : 'whisper-small')}
-        >
-          {WHISPER_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {whisperOptionLabel(o.label, models[o.value]?.installed === true || !loaded)}
-            </option>
-          ))}
-        </select>
+          options={WHISPER_OPTIONS.map((o) => ({
+            value: o.value,
+            label: whisperOptionLabel(o.label, models[o.value]?.installed === true || !loaded),
+          }))}
+          onChange={setWhisperModel}
+        />
         <span className="set-value">
           {tr('Small acierta más palabras; base tarda menos en equipos modestos.', 'Small gets more words right; Base is quicker on modest computers.')}
         </span>
       </div>
       <div className="set-row">
         <span className="set-label">{tr('Idioma de la letra', 'Lyrics language')}</span>
-        <select
-          className="set-select"
-          aria-label={tr('Idioma de la letra', 'Lyrics language')}
+        <PopupButton
+          label={tr('Idioma de la letra', 'Lyrics language')}
+          classic="set-select"
           value={languageToKey(language)}
-          onChange={(e) => setAiLanguage(languageFromKey(e.target.value))}
-        >
-          {AI_LANGUAGE_OPTIONS.map((o) => (
-            <option key={languageToKey(o.value)} value={languageToKey(o.value)}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+          options={AI_LANGUAGE_OPTIONS.map((o) => ({ value: languageToKey(o.value), label: o.label }))}
+          onChange={(key) => setAiLanguage(languageFromKey(key))}
+        />
         <span className="set-value">
           {tr('Fijarlo evita que una intro sin voz confunda la detección.', 'Setting it keeps an intro without vocals from confusing detection.')}
         </span>

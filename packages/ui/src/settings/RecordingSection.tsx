@@ -7,6 +7,7 @@
  */
 
 import { tr } from '@orbit/core';
+import { PopupButton } from '../kit';
 import {
   setClickInCountIn,
   setCountInBars,
@@ -30,46 +31,37 @@ export function RecordingSection() {
       <h3 className="set-heading">{tr('Dónde cae la toma', 'Where the take lands')}</h3>
       <div className="set-row">
         <span className="set-label">{tr('Modo de grabación', 'Recording mode')}</span>
-        <select
-          className="set-select"
-          aria-label={tr('Modo de grabación', 'Recording mode')}
+        <PopupButton
+          label={tr('Modo de grabación', 'Recording mode')}
+          classic="set-select"
           value={mode}
-          onChange={(e) => setRecordMode(e.target.value as RecordMode)}
-        >
-          {RECORD_MODES.map((id) => (
-            <option key={id} value={id}>{RECORD_MODE_LABELS[id].label}</option>
-          ))}
-        </select>
+          options={RECORD_MODES.map((id) => ({ value: id, label: RECORD_MODE_LABELS[id].label }))}
+          onChange={setRecordMode}
+        />
         <span className="set-value">{RECORD_MODE_LABELS[mode].hint}</span>
       </div>
       <div className="set-row">
         <span className="set-label">{tr('Ajustar el inicio a', 'Snap the start to')}</span>
-        <select
-          className="set-select"
-          aria-label={tr('Rejilla del inicio de la toma', 'Take start grid')}
+        <PopupButton
+          label={tr('Rejilla del inicio de la toma', 'Take start grid')}
+          classic="set-select"
           value={grid}
-          onChange={(e) => setRecordGrid(e.target.value as RecordGrid)}
-        >
-          {RECORD_GRIDS.map((id) => (
-            <option key={id} value={id}>{RECORD_GRID_LABELS[id]}</option>
-          ))}
-        </select>
+          options={RECORD_GRIDS.map((id) => ({ value: id, label: RECORD_GRID_LABELS[id] }))}
+          onChange={setRecordGrid}
+        />
         <span className="set-value">{gridHint(grid)}</span>
       </div>
 
       <h3 className="set-heading">{tr('Antes y después de la toma', 'Before and after the take')}</h3>
       <div className="set-row">
         <span className="set-label">{tr('Cuenta atrás', 'Count-in')}</span>
-        <select
-          className="set-select"
-          aria-label={tr('Compases de cuenta atrás', 'Count-in bars')}
+        <PopupButton
+          label={tr('Compases de cuenta atrás', 'Count-in bars')}
+          classic="set-select"
           value={countInBars}
-          onChange={(e) => setCountInBars(Number(e.target.value))}
-        >
-          {COUNT_IN_OPTIONS.map((option) => (
-            <option key={option.bars} value={option.bars}>{option.label}</option>
-          ))}
-        </select>
+          options={COUNT_IN_OPTIONS.map(({ bars, label }) => ({ value: bars, label }))}
+          onChange={setCountInBars}
+        />
         <span className="set-value">
           {tr(
             'Lo que cantes durante la cuenta atrás también se graba (para entrar antes del 1).',

@@ -235,29 +235,6 @@ html[data-style='soft'] .set-toggle:focus-visible {
   box-shadow: var(--focus-halo);
 }
 
-/* Controles de formulario: caja solo cuando importa (hover/foco). */
-html[data-style='soft'] .set-select {
-  height: 26px;
-  padding: 0 4px 0 8px;
-  max-width: 230px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-hover);
-  font-size: var(--text-sm);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .set-select:hover {
-  background: var(--fill-pressed);
-}
-
-html[data-style='soft'] .set-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
 html[data-style='soft'] .set-reset {
   height: 24px;
   padding: 0 9px;

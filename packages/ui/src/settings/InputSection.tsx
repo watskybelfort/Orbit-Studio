@@ -9,6 +9,7 @@
 
 import { useEffect } from 'react';
 import { formatDb, formatGain, tr, trCount } from '@orbit/core';
+import { PopupButton } from '../kit';
 import { setAutoTuneEnabled, useAutoTunePrefs } from '../monitor/auto-tune-prefs';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import {
@@ -138,20 +139,15 @@ export function InputSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Dispositivo', 'Device')}</span>
-        <select
-          className="set-select"
+        <PopupButton
+          label={tr('Dispositivo de entrada', 'Input device')}
+          classic="set-select"
           value={deviceId}
-          disabled={recording}
+          disabled={recording && (guardReason ?? true)}
           title={guardReason ?? undefined}
-          onChange={(e) => void setInputDevice(e.target.value)}
-        >
-          <option value="">{tr('El del sistema', 'System default')}</option>
-          {devices.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.label}
-            </option>
-          ))}
-        </select>
+          options={[{ value: '', label: tr('El del sistema', 'System default') }, ...devices.map((d) => ({ value: d.id, label: d.label }))]}
+          onChange={(id) => void setInputDevice(id)}
+        />
         <span className="set-value">
           {devices.length === 0
             ? tr('Abre el micro para ver la lista con nombres', 'Open the mic to see the list with names')
@@ -161,17 +157,14 @@ export function InputSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Pista', 'Track')}</span>
-        <select
-          className="set-select"
+        <PopupButton
+          label={tr('Pista por la que te escuchas', 'Track you monitor through')}
+          search={tr('Buscar pista', 'Search tracks')}
+          classic="set-select"
           value={trackIndex}
-          onChange={(e) => setMonitorTrack(Number(e.target.value))}
-        >
-          {project.mixer.map((t, i) => (
-            <option key={i} value={i}>
-              {i === 0 ? 'Master' : `${i} · ${t.name}`}
-            </option>
-          ))}
-        </select>
+          options={project.mixer.map((t, i) => ({ value: i, label: i === 0 ? 'Master' : `${i} · ${t.name}` }))}
+          onChange={setMonitorTrack}
+        />
         <span className="set-value">{tr('Se oye con los efectos y el EQ de esa pista', 'Heard with that track’s effects and EQ')}</span>
       </div>
 

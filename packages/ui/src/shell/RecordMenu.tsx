@@ -22,6 +22,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { beatsInBar, detectionMayReplaceKey, formatDb, formatPercent, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
 import { harmonyFromNotes } from '@orbit/engine';
+import { PopupButton } from '../kit';
 import { engine, setPlayMode, store } from '../state/app';
 import {
   refreshInputDevices,
@@ -343,21 +344,15 @@ function VoicePrepPanel() {
       <section className="mon-section">
         <h4 className="mon-heading">{tr('Entrada', 'Input')}</h4>
         <div className="mon-row">
-          <select
-            className="set-select mon-grow"
-            aria-label={tr('Micro', 'Microphone')}
+          <PopupButton
+            label={tr('Micro', 'Microphone')}
+            wide
+            classic="set-select mon-grow"
             value={deviceId}
-            disabled={guard !== null}
-            title={guard ?? undefined}
-            onChange={(e) => void setInputDevice(e.target.value)}
-          >
-            <option value="">{tr('El micro del sistema', 'System microphone')}</option>
-            {devices.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.label}
-              </option>
-            ))}
-          </select>
+            disabled={guard ?? false}
+            options={[{ value: '', label: tr('El micro del sistema', 'System microphone') }, ...devices.map((d) => ({ value: d.id, label: d.label }))]}
+            onChange={(id) => void setInputDevice(id)}
+          />
         </div>
         <div className="mon-row">
           <span className="mon-label">{tr('Nivel', 'Level')}</span>

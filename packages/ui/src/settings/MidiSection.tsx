@@ -23,6 +23,7 @@ import {
   formatPercent,
   formatUnit,
 } from '@orbit/core';
+import { PopupButton } from '../kit';
 import {
   MIDI_QUANTIZE,
   setMidiBendRange,
@@ -189,18 +190,13 @@ export function MidiSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Canal', 'Channel')}</span>
-        <select
-          className="set-select"
+        <PopupButton
+          label={tr('Canal MIDI', 'MIDI channel')}
+          classic="set-select"
           value={channel}
-          onChange={(e) => setMidiChannel(Number(e.target.value))}
-        >
-          <option value={0}>{tr('Todos', 'All')}</option>
-          {Array.from({ length: 16 }, (_, i) => (
-            <option key={i + 1} value={i + 1}>
-              {i + 1}
-            </option>
-          ))}
-        </select>
+          options={Array.from({ length: 17 }, (_, i) => ({ value: i, label: i === 0 ? tr('Todos', 'All') : String(i) }))}
+          onChange={setMidiChannel}
+        />
         <span className="set-value">
           {channel === 0
             ? tr('Escucha los 16 canales', 'Listens to all 16 channels')
@@ -235,18 +231,14 @@ export function MidiSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Rueda de tono', 'Pitch wheel')}</span>
-        <select
-          className="set-select"
+        <PopupButton
+          label={tr('Rueda de tono', 'Pitch wheel')}
+          classic="set-select"
           value={bendRange}
-          onChange={(e) => setMidiBendRange(Number(e.target.value))}
+          options={BEND_RANGES.map((r) => ({ value: r, label: `±${r} ${r === 1 ? tr('semitono', 'semitone') : tr('semitonos', 'semitones')}` }))}
+          onChange={setMidiBendRange}
           title={tr('Cuánto dobla la rueda arriba del todo', 'How far the wheel bends at full travel')}
-        >
-          {BEND_RANGES.map((r) => (
-            <option key={r} value={r}>
-              &plusmn;{r} {r === 1 ? tr('semitono', 'semitone') : tr('semitonos', 'semitones')}
-            </option>
-          ))}
-        </select>
+        />
         <span className="set-value">
           {/* El valor vivo es la mitad de lo que sirve esto: con la rueda del
               teclado en la mano, es lo único que dice si sus mensajes llegan
@@ -261,21 +253,13 @@ export function MidiSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Pulsación', 'Velocity')}</span>
-        <select
-          className="set-select"
+        <PopupButton
+          label={tr('Pulsación', 'Velocity')}
+          classic="set-select"
           value={curve}
-          onChange={(e) => {
-            const id = e.target.value;
-            const found = VELOCITY_CURVES.find((c) => c.id === id);
-            if (found) setMidiVelocityCurve(found.id);
-          }}
-        >
-          {VELOCITY_CURVES.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+          options={VELOCITY_CURVES.map((c) => ({ value: c.id, label: c.label }))}
+          onChange={setMidiVelocityCurve}
+        />
         <span className="set-value">
           {curve === 'soft'
             ? tr('Sube las notas flojas (teclados de acción ligera)', 'Lifts soft notes (light-action keyboards)')
@@ -289,17 +273,13 @@ export function MidiSection() {
 
       <div className="set-row">
         <span className="set-label">{tr('Grabar a', 'Record quantize')}</span>
-        <select
-          className="set-select"
+        <PopupButton
+          label={tr('Grabar a', 'Record quantize')}
+          classic="set-select"
           value={quantize}
-          onChange={(e) => setMidiQuantize(e.target.value)}
-        >
-          {MIDI_QUANTIZE.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.label}
-            </option>
-          ))}
-        </select>
+          options={MIDI_QUANTIZE.map((q) => ({ value: q.id, label: q.label }))}
+          onChange={setMidiQuantize}
+        />
         <span className="set-value">
           {quantize === 'off'
             ? tr('Los inicios se quedan donde caigan', 'Note starts stay where they land')
@@ -361,43 +341,24 @@ export function MidiSection() {
                   declared && patchInputRoute(declared.id, { name: e.target.value })
                 }
               />
-              <select
-                className="set-select"
+              <PopupButton
+                label={tr('Canal físico de la interfaz', 'Physical interface channel')}
+                classic="set-select"
                 value={route.srcL}
                 disabled={!declared}
                 title={tr('Canal físico de la interfaz', 'Physical interface channel')}
-                onChange={(e) =>
-                  declared &&
-                  setInputRouteChannels(
-                    declared.id,
-                    Number(e.target.value),
-                    mono ? null : route.srcR,
-                  )
-                }
-              >
-                {Array.from({ length: channelOptions }, (_, i) => (
-                  <option key={i} value={i}>
-                    {i + 1}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="set-select"
-                value={mono ? -1 : route.srcR}
+                options={Array.from({ length: channelOptions }, (_, i) => ({ value: i, label: String(i + 1) }))}
+                onChange={(srcL) => declared && setInputRouteChannels(declared.id, srcL, mono ? null : route.srcR)}
+              />
+              <PopupButton
+                label={tr('Canal derecho', 'Right channel')}
+                classic="set-select"
+                value={mono ? -1 : route.srcR ?? -1}
                 disabled={!declared}
                 title={tr('Canal derecho; en mono el izquierdo llega a los dos lados', 'Right channel; in mono the left one feeds both sides')}
-                onChange={(e) => {
-                  const value = Number(e.target.value);
-                  if (declared) setInputRouteChannels(declared.id, route.srcL, value < 0 ? null : value);
-                }}
-              >
-                <option value={-1}>Mono</option>
-                {Array.from({ length: channelOptions }, (_, i) => (
-                  <option key={i} value={i}>
-                    {i + 1}
-                  </option>
-                ))}
-              </select>
+                options={[{ value: -1, label: 'Mono' }, ...Array.from({ length: channelOptions }, (_, i) => ({ value: i, label: String(i + 1) }))]}
+                onChange={(value) => declared && setInputRouteChannels(declared.id, route.srcL, value < 0 ? null : value)}
+              />
               <label className="input-route-track" title={tr('Pista de mixer por la que entra', 'Mixer track it comes in through')}>
                 {tr('Pista', 'Track')}
                 <input

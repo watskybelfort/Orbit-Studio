@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { formatPercent, tr } from '@orbit/core';
+import { PopupButton } from '../kit';
 import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
 import { InputSection } from './InputSection';
@@ -495,19 +496,14 @@ export function SettingsPanel() {
 
       <div className="set-row">
         <span className="set-label">{tr('Al abrir Orbit', 'When Orbit opens')}</span>
-        <select
-          className="set-select"
-          aria-label={tr('Proyecto al abrir Orbit', 'Project when Orbit opens')}
+        <PopupButton
+          label={tr('Proyecto al abrir Orbit', 'Project when Orbit opens')}
+          classic="set-select"
           value={startupProject}
           disabled={!settingsReady}
-          onChange={(e) => chooseStartupProject(parseStartupSetting(e.target.value))}
-        >
-          {STARTUP_PROJECT_OPTIONS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          options={STARTUP_PROJECT_OPTIONS.map(({ id, label }) => ({ value: id, label }))}
+          onChange={chooseStartupProject}
+        />
         <span className="set-value">
           {startupProject === 'last'
             ? tr('Si quedó trabajo sin guardar, primero se ofrece recuperarlo', 'If there is unsaved work, you are offered to recover it first')
@@ -690,21 +686,13 @@ export function SettingsPanel() {
 
       <div className="set-row">
         <span className="set-label">{tr('Tipografía', 'Typography')}</span>
-        <select
-          className="set-select"
-          aria-label={tr('Tipografía de la interfaz', 'Interface typography')}
+        <PopupButton
+          label={tr('Tipografía de la interfaz', 'Interface typography')}
+          classic="set-select"
           value={appearance.font}
-          onChange={(e) => {
-            const id = e.target.value;
-            if (isUiFontId(id)) commitLook({ ...choice, font: id });
-          }}
-        >
-          {UI_FONTS.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.label}
-            </option>
-          ))}
-        </select>
+          options={UI_FONTS.map((f) => ({ value: f.id, label: f.label }))}
+          onChange={(font) => commitLook({ ...choice, font })}
+        />
         <span className="set-value">{tr('Inter viene con Orbit; las demás, con Windows', 'Inter comes with Orbit; the others, with Windows')}</span>
       </div>
 
