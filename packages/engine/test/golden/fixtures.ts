@@ -502,7 +502,8 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     'inst-prisma-default',
     'PrismaVoice con el preset por defecto: capas, ruido por hash y pluck',
     'prisma',
-    {},
+    // Como lo guardó un proyecto de la v3.24: desde la v4 el preajuste se carga más bajo.
+    { level: 1 },
     [note(0, 1.5, 48), note(2, 1.5, 55)],
   ),
 

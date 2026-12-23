@@ -1,7 +1,7 @@
 /** Las perillas de Prisma que llevaba una macro se oyen, en los 133 presets (V24-02). */
 
 import { describe, expect, it } from 'vitest';
-import { findParamSpec, INSTRUMENT_PARAMS, PRISMA_PRESETS, prismaPresetParams, type PrismaPreset } from '@orbit/core';
+import { findParamSpec, INSTRUMENT_PARAMS, PRISMA_PRESETS, prismaPresetParams, prismaPresetRawParams, type PrismaPreset } from '@orbit/core';
 import { PrismaVoice, type PrismaDef } from '../src/dsp/prisma-voice';
 
 const SR = 48000;
@@ -31,16 +31,17 @@ function sound(preset: PrismaPreset, params: Record<string, number>, now: Record
 const same = (a: Float32Array, b: Float32Array): boolean => a.every((v, i) => v === b[i]);
 
 describe('Prisma: la perilla manda', () => {
+  // Con el nivel del catálogo, que es el que escribía la macro: al cargarlo hoy, «Nivel» entra más bajo.
   it('con el preset recién cargado suena bit a bit como cuando la macro escribía encima', () => {
     for (const preset of PRISMA_PRESETS) {
-      const params = prismaPresetParams(preset);
+      const params = prismaPresetRawParams(preset);
       expect(same(sound(preset, params), sound(preset, params, {}, false)), preset.id).toBe(true);
     }
   });
 
   it('con una curva sobre la macro, también', () => {
     for (const preset of PRISMA_PRESETS.filter((_, i) => i % 6 === 0)) {
-      const params = prismaPresetParams(preset);
+      const params = prismaPresetRawParams(preset);
       for (const now of [{ macro1: 0.13, macro2: 0.9 }, { macro3: 0, macro4: 1 }] as Record<string, number>[]) {
         expect(same(sound(preset, params, now), sound(preset, params, now, false)), preset.id).toBe(true);
       }

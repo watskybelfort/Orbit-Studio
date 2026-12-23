@@ -270,6 +270,7 @@ export function preset(
 // ── Catálogo ─────────────────────────────────────────────────────────────────
 // Partido en dos archivos porque son muchos y así se editan sin pelearse.
 
+import { PRISMA_TRIM_DB } from './prisma-levels';
 import { PRISMA_MELODIC } from './prisma-presets-melodic';
 import { PRISMA_RHYTHM } from './prisma-presets-rhythm';
 
@@ -300,6 +301,13 @@ export const DEFAULT_PRISMA_PRESET = 'keys/rhodes-nocturno';
  * Cargar un preset es exactamente esto — por eso las perillas nunca mienten.
  */
 export function prismaPresetParams(preset: PrismaPreset): Record<string, number> {
+  const params = prismaPresetRawParams(preset);
+  params['level'] = params['level']! * 10 ** ((PRISMA_TRIM_DB[preset.id] ?? 0) / 20);
+  return params;
+}
+
+/** Lo mismo sin nivelar: para el Compositor, que ya trae el volumen de cada sonido medido así. */
+export function prismaPresetRawParams(preset: PrismaPreset): Record<string, number> {
   const params = defaultInstrumentParams('prisma');
   for (const [key, value] of Object.entries(preset.base)) params[key] = value;
   for (let i = 0; i < PRISMA_MACROS; i++) {

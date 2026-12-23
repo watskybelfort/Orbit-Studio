@@ -27,6 +27,7 @@ import {
   prismaPacks,
   prismaMacroOf,
   prismaPresetParams,
+  prismaPresetRawParams,
   prismaPresetsOf,
   type PrismaPreset,
 } from '../src/index';
@@ -239,7 +240,7 @@ describe('catálogo de Prisma · perillas del preset', () => {
 
   it('el preset escribe en el canal exactamente lo que dice `base`, y donde lleva una macro, lo que dice la macro', () => {
     for (const p of PRISMA_PRESETS) {
-      const params = prismaPresetParams(p);
+      const params = prismaPresetRawParams(p);
       for (const [key, value] of Object.entries(p.base)) {
         if (/^macro[1-8]$/.test(key)) continue;
         // La que lleva una macro nace en el valor exacto de la macro, que es el que suena; `base` lo trae redondeado.

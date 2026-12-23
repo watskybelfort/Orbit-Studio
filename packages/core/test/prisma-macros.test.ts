@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand, channelParamCommand, createChannel, createEmptyProject, findPrismaPreset, INSTRUMENT_PARAMS, paramRefCommand,
-  parseProject, PRISMA_PRESETS, prismaMacroOf, prismaPresetParams, serializeProject,
+  parseProject, PRISMA_PRESETS, prismaMacroOf, prismaPresetParams, prismaPresetRawParams, serializeProject,
   type Channel, type PrismaPreset,
 } from '../src/index';
 
@@ -24,7 +24,7 @@ describe('cargar un preset', () => {
   it('cada perilla que lleva una macro nace donde esa macro dice, exacta', () => {
     expect(targets.length).toBeGreaterThan(500);
     for (const { preset, m, t } of targets) {
-      expect(prismaPresetParams(preset)[t.param], `${preset.id} ${t.param}`).toBe(t.min + (t.max - t.min) * m.value);
+      expect(prismaPresetRawParams(preset)[t.param], `${preset.id} ${t.param}`).toBe(t.min + (t.max - t.min) * m.value);
       expect(prismaMacroOf(preset, t.param)).toBe(m);
     }
   });

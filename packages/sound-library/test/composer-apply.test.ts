@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createChannel, createEmptyProject, setLocale, type Project } from '@orbit/core';
+import { ProjectStore, createChannel, createEmptyProject, findPrismaPreset, prismaPresetRawParams, setLocale, settlePrismaMacros, type Project } from '@orbit/core';
 import { composeBeat, factoryInstrument, planKeyCommand, planToCommands, recomposePart, replacePartCommands, type BeatPlan } from '../src';
 
 const part = (plan: BeatPlan, role: string) => plan.parts.find((p) => p.role === role);
@@ -34,6 +34,26 @@ describe('plan → proyecto', () => {
     expect(p.mixer[0]!.slots.some((s) => s?.kind === 'limiter')).toBe(true);
     store.undo();
     expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('un preajuste de Prisma entra al nivel con el que se midió su volumen, no al nivelado', () => {
+    let seen = 0;
+    for (const genre of ['trap', 'reggaeton', 'neoperreo', 'boombap'] as const) {
+      for (let seed = 0; seed < 12; seed++) {
+        const plan = composeBeat({ genre, seed, shape: 'loop', loopBars: 2 });
+        for (const cmd of planToCommands(createEmptyProject(), plan).commands) {
+          if (cmd.type !== 'addChannel' || cmd.channel.kind !== 'prisma') continue;
+          // Lo que cargaba antes de nivelar: el preajuste, lo que pide la parte y sus macros.
+          const preset = findPrismaPreset(cmd.channel.prismaPreset)!;
+          const own = plan.parts.find((x) => x.name === cmd.channel.name)!.sound.params;
+          const before = { ...prismaPresetRawParams(preset), ...own };
+          settlePrismaMacros(preset, before);
+          expect(cmd.channel.params).toEqual(before);
+          seen++;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
   });
 
   it('en un proyecto en blanco se lleva el «Patrón 1» vacío, y deshacer lo devuelve', () => {

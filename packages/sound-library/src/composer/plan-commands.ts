@@ -33,7 +33,7 @@ import {
   isProjectEmpty,
   newId,
   ownSwing,
-  prismaPresetParams,
+  prismaPresetRawParams,
   settlePrismaMacros,
   type ArrangementSection,
   type Channel,
@@ -202,10 +202,11 @@ function channelFor(part: PlanPart, index: number, placed: Placed = () => undefi
     channel.sampleId = part.sound.zones[0]!.sampleId;
   }
   if (part.sound.kind === 'prisma' && preset) {
-    const p = findPrismaPreset(preset);
+    // Uno que no esté en el catálogo suena con el que trae el canal.
+    const p = findPrismaPreset(preset) ?? findPrismaPreset(channel.prismaPreset);
     if (p) {
-      channel.prismaPreset = preset;
-      channel.params = prismaPresetParams(p);
+      channel.prismaPreset = p.id;
+      channel.params = prismaPresetRawParams(p);
     }
   } else if (part.sound.kind === 'nova' && preset) {
     const p = findNovaPreset(preset);
