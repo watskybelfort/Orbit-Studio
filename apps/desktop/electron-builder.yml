@@ -10,6 +10,11 @@ productName: Orbit Studio
 electronVersion: 45.8.2
 directories:
   output: dist
+# NSIS 3.12. Sin esto electron-builder compila con el 3.0.4, de diciembre de
+# 2018; la 3.11 y la 3.12 cierran dos fallos de seguridad de su carpeta temporal.
+# Se comprueba con tools/qa/compilar-instalador.mjs, que no instala nada.
+toolsets:
+  nsis: "1.2.1"
 # Fusibles de Electron (auditoría 05-H12), los que recomienda su guía de
 # seguridad: el .exe no sirve de Node genérico (ELECTRON_RUN_AS_NODE), ni
 # acepta NODE_OPTIONS ni --inspect, y solo carga la app del asar. La app no
