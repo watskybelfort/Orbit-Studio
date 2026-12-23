@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { followRecording, nextTakeMarker, PAST_BEAT_SUFFIX } from '../src/editors/playlist/take-marker';
 import { DEFAULT_RECORD_PREFS, nextTakeCaption, planNextTake, takeStartWarning } from '../src/state/record-plan';
 import { planVocalSetup } from '../src/state/vocal';
+import { styleOf, THEMES } from './painted';
 import { readSource } from './read-source';
 
 describe('followRecording: la Playlist sigue a la toma', () => {
@@ -102,9 +103,14 @@ describe('Playlist.tsx: lo que dibuja al grabar', () => {
     expect(label).toBeGreaterThan(clips);
     expect(label).toBeGreaterThan(ghosts);
     expect(src).toContain("col('--pl-rec-label-bg')");
-    const css = readSource('editors/playlist/playlist.css');
-    expect(css.match(/--pl-rec-label-bg: rgba\(/g)).toHaveLength(3);
-    expect(css.match(/--pl-take-stack: rgba\(/g)).toHaveLength(3);
+    // Cada tema y cada estilo le da su color, y literal: el lienzo no resuelve `var()`.
+    for (const theme of THEMES) {
+      for (const style of ['soft', 'classic'] as const) {
+        for (const name of ['--pl-rec-label-bg', '--pl-take-stack']) {
+          expect(styleOf(theme, ['.playlist'], name, { style }), `${theme} ${style} ${name}`).toMatch(/^rgba\(/);
+        }
+      }
+    }
   });
 
   it('sigue a la toma mientras se graba y rotula por pila', () => {

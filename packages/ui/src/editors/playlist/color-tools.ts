@@ -68,6 +68,11 @@ function contrast(a: number, b: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+/** Contraste WCAG entre dos `#rrggbb` ya normalizados. */
+export function contrastRatio(a: string, b: string): number {
+  return contrast(relativeLuminance(a), relativeLuminance(b));
+}
+
 const INK_DARK_LUMINANCE = relativeLuminance(SWATCH_INK_DARK);
 const INK_LIGHT_LUMINANCE = relativeLuminance(SWATCH_INK_LIGHT);
 

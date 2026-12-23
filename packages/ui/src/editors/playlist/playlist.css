@@ -85,6 +85,58 @@ html[data-theme='acrylic'] .playlist {
   --pl-clip-fill-alpha: 0.24;
 }
 
+/* «Suave»: las filas son el fondo de la ventana y la rejilla casi no pesa, para que
+   manden los clips. De `--pl-ground`, `--pl-ink` y `--pl-ink-dim` salen las tintas de
+   cada clip (`clip-ink.ts`): son `--window`, `--text` y `--text-dim`, en literal. En
+   acrílico el tinte lo elige cada uno, así que la fila es transparente y el papel, el
+   de fábrica. */
+@layer modulo {
+  html[data-style='soft'] .playlist {
+    --pl-ground: #1b1c21;
+    --pl-ink: #f1f2f5;
+    --pl-ink-dim: #aeb2bd;
+    --pl-ruler-bg: #1b1c21;
+    --pl-ruler-text: #aeb2bd;
+    --pl-row: #1b1c21;
+    --pl-bar-alt: rgba(255, 255, 255, 0.018);
+    --pl-row-line: rgba(255, 255, 255, 0.09);
+    --pl-grid-bar: rgba(255, 255, 255, 0.12);
+    --pl-grid-beat: rgba(255, 255, 255, 0.045);
+    --pl-fade: #f1f2f5;
+    --pl-rec-label-bg: rgba(27, 28, 33, 0.92);
+  }
+
+  html[data-style='soft'][data-theme='light'] .playlist {
+    --pl-ground: #f1f2f5;
+    --pl-ink: #15171c;
+    --pl-ink-dim: #565b68;
+    --pl-ruler-bg: #f1f2f5;
+    --pl-ruler-text: #565b68;
+    --pl-row: #f1f2f5;
+    --pl-bar-alt: rgba(20, 24, 34, 0.022);
+    --pl-row-line: rgba(20, 24, 34, 0.1);
+    --pl-grid-bar: rgba(20, 24, 34, 0.14);
+    --pl-grid-beat: rgba(20, 24, 34, 0.06);
+    --pl-fade: #15171c;
+    --pl-rec-label-bg: rgba(241, 242, 245, 0.94);
+  }
+
+  html[data-style='soft'][data-theme='acrylic'] .playlist {
+    --pl-ground: #15161a;
+    --pl-ink: #f6f7f9;
+    --pl-ink-dim: #c9ccd4;
+    --pl-ruler-bg: rgba(0, 0, 0, 0);
+    --pl-ruler-text: #c9ccd4;
+    --pl-row: rgba(0, 0, 0, 0);
+    --pl-bar-alt: rgba(255, 255, 255, 0.02);
+    --pl-row-line: rgba(255, 255, 255, 0.11);
+    --pl-grid-bar: rgba(255, 255, 255, 0.14);
+    --pl-grid-beat: rgba(255, 255, 255, 0.05);
+    --pl-fade: #f6f7f9;
+    --pl-rec-label-bg: rgba(21, 22, 26, 0.9);
+  }
+}
+
 /* ── Toolbar ── */
 
 .pl-toolbar {
