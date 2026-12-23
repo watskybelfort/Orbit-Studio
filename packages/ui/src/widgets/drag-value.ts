@@ -27,6 +27,8 @@ export const THUMB_SLOP = 4;
 export interface DragRule {
   /** Píxeles para recorrer una unidad de posición. */
   travel: number;
+  /** `x`: se arrastra de lado, y a la derecha sube. Sin decirlo, en vertical. */
+  axis?: 'x';
   /** Cuántas veces más despacio en fino (por defecto, `FINE_FACTOR`). */
   fine?: number;
   /** Límites de la posición: 0..1 si no se dicen. */
@@ -77,7 +79,7 @@ export function beginDrag(position: number, rule: DragRule): DragState {
   return { raw: position, armed: canArm(position, rule) };
 }
 
-/** Suma un movimiento de `up` píxeles hacia arriba. */
+/** Suma un movimiento de `up` píxeles hacia donde crece el valor. */
 export function dragBy(state: DragState, up: number, fine: boolean, rule: DragRule): DragState {
   const next = state.raw + up / (rule.travel * (fine ? (rule.fine ?? FINE_FACTOR) : 1));
   const raw = rule.follow ? next : clampTo(next, rule);

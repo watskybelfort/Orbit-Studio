@@ -1,8 +1,8 @@
 /**
- * El gesto de un control que se arrastra en vertical —perilla, fader, número—,
- * de pulsar a soltar. La cuenta está en `drag-value.ts`; aquí van el puntero,
- * los botones y el paso de Deshacer. Sin React y sin DOM de verdad: se prueba
- * con eventos de mentira (`test/drag-gesture.test.ts`).
+ * El gesto de un control que se arrastra —perilla, fader y número, en vertical;
+ * deslizador, de lado—, de pulsar a soltar. La cuenta está en `drag-value.ts`;
+ * aquí van el puntero, los botones y el paso de Deshacer. Sin React y sin DOM de
+ * verdad: se prueba con eventos de mentira (`test/drag-gesture.test.ts`).
  *
  * - Solo arrastra el botón izquierdo: el derecho es del menú de automatización.
  *   Alt y clic, o el central, vuelven al valor de fábrica.
@@ -14,7 +14,8 @@
  * - Con ratón, el puntero se queda quieto (92 §11.5): se esconde al empezar a
  *   mover y vuelve a donde se pulsó. Así se gira una perilla pegada al borde de
  *   la pantalla y no se pierde de vista lo que se ajusta. Con dedo o lápiz no:
- *   ahí el puntero ES la mano. Si no se concede, se arrastra como siempre.
+ *   ahí el puntero ES la mano. En un deslizador tampoco: el pomo va debajo de él.
+ *   Si no se concede, se arrastra como siempre.
  */
 
 import { beginDrag, dragBy, dragPosition, isFactoryClick, isFine, type DragRule, type DragState } from './drag-value';
@@ -44,6 +45,7 @@ export interface DragPointerEvent {
   readonly button: number;
   readonly pointerId: number;
   readonly pointerType: string;
+  readonly clientX: number;
   readonly clientY: number;
   readonly movementX: number;
   readonly movementY: number;
@@ -84,9 +86,12 @@ const LOCK_AFTER_PX = 3;
  */
 const IMPOSSIBLE_JUMP = 0.3;
 
+/** Dónde está el puntero en el recorrido, en px que bajan cuando el valor sube. */
+const along = (e: DragPointerEvent, rule: DragRule): number => (rule.axis === 'x' ? -e.clientX : e.clientY);
+
 interface Drag {
   pointerId: number;
-  /** Alto del último evento, y a partir de cuál se cuenta el siguiente. */
+  /** Alto del último evento (`along`), y a partir de cuál se cuenta el siguiente. */
   y: number;
   /** Dónde se pulsó. */
   startY: number;
@@ -133,11 +138,12 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
     el.focus({ preventScroll: true, focusVisible: false });
     this.history.beginGesture();
     const position = h.press(e);
+    const rule = h.rule();
     this.drag = {
       pointerId: e.pointerId,
-      y: e.clientY,
-      startY: e.clientY,
-      state: beginDrag(position, h.rule()),
+      y: along(e, rule),
+      startY: along(e, rule),
+      state: beginDrag(position, rule),
       el,
       lock: 'free',
       resync: false,
@@ -150,8 +156,9 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
     const h = this.handlers();
     const fine = isFine(e);
     let rule = h.rule();
-    let up = drag.resync ? 0 : drag.y - e.clientY;
-    drag.y = e.clientY;
+    const at = along(e, rule);
+    let up = drag.resync ? 0 : drag.y - at;
+    drag.y = at;
     drag.resync = false;
     if (drag.lock === 'on') {
       up = -e.movementY * this.pixelsPerMovement();
@@ -167,7 +174,7 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
     }
     drag.state = dragBy(drag.state, up, fine, rule);
     h.move(dragPosition(drag.state, fine, rule));
-    if (drag.lock === 'free' && e.pointerType === 'mouse' && Math.abs(e.clientY - drag.startY) >= LOCK_AFTER_PX) this.askLock(drag);
+    if (drag.lock === 'free' && e.pointerType === 'mouse' && rule.axis !== 'x' && Math.abs(at - drag.startY) >= LOCK_AFTER_PX) this.askLock(drag);
   };
 
   readonly onPointerUp = (e: E): void => {

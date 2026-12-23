@@ -19,7 +19,7 @@ interface Probe {
 }
 
 /** Una perilla de 0 a 1 que empieza en 0,5. */
-function knob(over: { factory?: boolean; ringed?: boolean } = {}): Probe {
+function knob(over: { factory?: boolean; ringed?: boolean; axis?: 'x' } = {}): Probe {
   const out: number[] = [];
   const log: string[] = [];
   const captured: number[] = [];
@@ -36,7 +36,7 @@ function knob(over: { factory?: boolean; ringed?: boolean } = {}): Probe {
       endGesture: () => void log.push('cierra'),
     },
     () => ({
-      rule: () => ({ travel: KNOB_TRAVEL }),
+      rule: () => ({ travel: KNOB_TRAVEL, axis: over.axis }),
       press: () => position,
       move: (next) => {
         position = next;
@@ -55,6 +55,7 @@ function knob(over: { factory?: boolean; ringed?: boolean } = {}): Probe {
       button: 0,
       pointerId: 1,
       pointerType: 'mouse',
+      clientX: 100,
       clientY: 100,
       movementX: 0,
       movementY: 0,
@@ -314,6 +315,32 @@ describe('el puntero se queda quieto al arrastrar (92 §11.5)', () => {
     k.gesture.onPointerDown(k.event());
     k.gesture.onPointerMove(k.event({ clientY: 60 }));
     expect(lock.asked()).toBe(1);
+  });
+});
+
+describe('de lado: el deslizador', () => {
+  it('a la derecha sube y a la izquierda baja; el alto no cuenta', () => {
+    const k = knob({ axis: 'x' });
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientX: 120, clientY: 300 }));
+    k.gesture.onPointerMove(k.event({ clientX: 80, clientY: 10 }));
+    expect(rounded(k.out)).toEqual([0.6, 0.4]);
+  });
+
+  it('con Mayús va fino, sin salto al pulsarla', () => {
+    const k = knob({ axis: 'x' });
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientX: 120 }));
+    k.gesture.onPointerMove(k.event({ clientX: 132, shiftKey: true }));
+    expect(rounded(k.out)).toEqual([0.6, 0.61]);
+  });
+
+  it('el puntero se queda a la vista: el pomo va debajo de él', () => {
+    const k = knob({ axis: 'x' });
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientX: 160 }));
+    expect(lock.asked()).toBe(0);
   });
 });
 
