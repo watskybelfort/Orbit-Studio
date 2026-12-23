@@ -175,8 +175,29 @@ html[data-style='soft'] .prisma-btn.accent:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
 }
 
-html[data-style='soft'] .prisma-main {
-  grid-template-columns: 164px minmax(0, 1fr) minmax(300px, 360px);
+html[data-style='soft'] .prisma {
+  container-type: size;
+}
+
+/* Las tres columnas, solo con sitio: estrecha, el sonido cargado baja (`prisma.css`). */
+@container (width > 760px) {
+  html[data-style='soft'] .prisma-main {
+    grid-template-columns: 164px minmax(0, 1fr) minmax(300px, 360px);
+  }
+}
+
+@container (width <= 760px) {
+  html[data-style='soft'] .prisma-main {
+    grid-template-columns: 164px minmax(0, 1fr);
+  }
+}
+
+/* Estrecha y baja (1280 al 150 %): la lista y el sonido conservan su alto, y se pasa de una a otro. */
+@container (width <= 760px) and (height < 400px) {
+  html[data-style='soft'] .prisma-main {
+    grid-template-rows: 210px 210px;
+    overflow-y: auto;
+  }
 }
 
 html[data-style='soft'] .prisma-rail {
