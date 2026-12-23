@@ -8,6 +8,7 @@ export type Idioma = (typeof IDIOMAS)[number];
 
 export const RUTAS = {
   inicio: { es: '/', en: '/en/' },
+  privacidad: { es: '/privacidad', en: '/en/privacy' },
 } as const satisfies Record<string, Record<Idioma, string>>;
 
 export type Pagina = keyof typeof RUTAS;

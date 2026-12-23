@@ -46,8 +46,39 @@ export const es = {
     texto: 'Rack, piano roll, playlist y mixer, colocados como los conoces de FL.',
     imagen: 'La ventana de Orbit Studio con un beat abierto: el Channel Rack, la Playlist y el Mixer.',
   },
+  privacidad: {
+    enlace: 'Privacidad',
+    titulo: 'Privacidad en la web de Orbit Studio',
+    descripcion: 'La web de Orbit Studio no tiene cookies, analítica, cuentas ni formularios. Esto es lo poco que ve quien la sirve.',
+    titular: 'No guardamos nada de ti.',
+    texto: 'Esta web no tiene cookies, analítica, cuentas ni formularios. Tampoco carga nada de otras webs.',
+    politica: 'Su política de privacidad',
+    puntos: {
+      sonido: {
+        titular: 'El beat lo hace tu navegador.',
+        texto: 'El motor de Orbit funciona en tu equipo. Lo que tocas en el anillo no se envía a ningún sitio.',
+      },
+      tema: {
+        titular: 'Solo se recuerda el tema.',
+        texto: 'Si eliges claro u oscuro, lo guarda tu navegador. Al volver a «Sistema» se borra.',
+      },
+      servidor: {
+        titular: 'Cloudflare entrega la página.',
+        texto: 'Para hacerlo ve tu dirección IP y qué navegador usas, como cualquier servidor.',
+      },
+      descarga: {
+        titular: 'La descarga está en GitHub.',
+        texto: 'Al pulsar «Descargar gratis» pasas a su web, que ve lo mismo y tiene sus propias normas.',
+      },
+      dudas: {
+        titular: '¿Tienes una duda?',
+        texto: 'Pregunta en el repositorio. Es público, así que no escribas ahí datos tuyos.',
+        enlace: 'Abrir una pregunta en GitHub',
+      },
+    },
+  },
   pie: {
-    licencia: 'Código abierto, licencia Apache 2.0.',
+    licencia: 'Código abierto, licencia Apache 2.0',
     marcas: 'FL Studio es marca de Image-Line. Orbit Studio no tiene relación con ella.',
     tema: 'Tema',
     temas: { sistema: 'Sistema', claro: 'Claro', oscuro: 'Oscuro' },

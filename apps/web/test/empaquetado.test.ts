@@ -44,7 +44,7 @@ describe('la web, empaquetada', () => {
 
   it('salen las páginas y el worklet del motor', () => {
     const nombres = salida.map((f) => f.fileName);
-    expect(nombres).toEqual(expect.arrayContaining(['index.html', 'en/index.html']));
+    expect(nombres).toEqual(expect.arrayContaining(['index.html', 'en/index.html', 'privacidad.html', 'en/privacy.html']));
     expect(nombres.filter((n) => /kernel\.worklet.*\.js$/.test(n))).toHaveLength(1);
   });
 

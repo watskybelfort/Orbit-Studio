@@ -8,9 +8,11 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { archivoDe, IDIOMAS, PAGINAS, RUTAS, type Idioma, type Pagina } from '../datos/rutas';
 import { Inicio } from './Inicio';
+import { Privacidad } from './Privacidad';
 
 const COMPONENTES: Record<Pagina, (props: { idioma: Idioma }) => ReactElement> = {
   inicio: Inicio,
+  privacidad: Privacidad,
 };
 
 export interface PaginaPintada {

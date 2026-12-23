@@ -1,0 +1,27 @@
+/* Las páginas que se leen: el titular a un lado, quieto, y lo que hay que saber al otro. */
+
+.texto {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  column-gap: 64px;
+  align-items: start;
+  max-width: var(--ancho);
+  min-height: calc(100dvh - var(--alto-barra) - 128px);
+  margin: 0 auto;
+  padding: 88px var(--margen) 72px;
+}
+.texto header { position: sticky; top: calc(var(--alto-barra) + 88px); }
+.texto h1 { font-size: clamp(40px, 5.2vw, 76px); text-wrap: balance; }
+.texto header p { max-width: 24em; margin-top: 20px; color: var(--text-dim); }
+
+.texto h2 { margin: 0; font: 600 18px/26px var(--letra); letter-spacing: -.006em; }
+.texto section p { max-width: 32em; margin-top: 4px; color: var(--text-dim); }
+.texto section + section { margin-top: 32px; }
+.texto a { color: var(--accent-ink); text-underline-offset: 3px; }
+
+@media (max-width: 767px) {
+  .texto { grid-template-columns: minmax(0, 1fr); row-gap: 40px; padding-top: 32px; }
+  .texto header { position: static; }
+  .texto h1 { font-size: clamp(40px, 12vw, 52px); }
+  .texto section p { font-size: 17px; line-height: 25px; }
+}

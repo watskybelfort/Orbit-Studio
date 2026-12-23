@@ -1,20 +1,24 @@
 /** El pie: de quién es el código, el tema y las marcas de otros. */
 
 import { Emblema } from '../../../../packages/ui/src/marca';
-import type { Idioma, Pagina } from '../datos/rutas';
+import { RUTAS, type Idioma, type Pagina } from '../datos/rutas';
 import { REPOSITORIO } from '../datos/sitio';
 import { TEXTOS } from '../textos';
 
-export function Pie({ idioma }: { idioma: Idioma; pagina: Pagina }) {
-  const t = TEXTOS[idioma].pie;
+export function Pie({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
+  const { comun, pie: t, privacidad } = TEXTOS[idioma];
+  const otro: Idioma = idioma === 'es' ? 'en' : 'es';
   return (
     <footer className="pie">
       <Emblema size={36} />
-      <p>
-        <a href={`${REPOSITORIO}/blob/main/LICENSE`}>{t.licencia}</a>
-        <br />
-        {t.marcas}
-      </p>
+      <div className="pie-texto">
+        <p className="pie-enlaces">
+          <a href={`${REPOSITORIO}/blob/main/LICENSE`}>{t.licencia}</a>
+          <a href={RUTAS.privacidad[idioma]}>{privacidad.enlace}</a>
+          <a href={RUTAS[pagina][otro]} lang={otro} hrefLang={otro}>{comun.otroIdioma}</a>
+        </p>
+        <p>{t.marcas}</p>
+      </div>
       {/* Sin JavaScript manda el tema del sistema y no hay nada que elegir: lo enseña islas/tema.ts. */}
       <fieldset className="segmentado" id="tema" hidden>
         <legend className="solo-voz">{t.tema}</legend>
