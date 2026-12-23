@@ -149,6 +149,27 @@ describe('fastPathMessages: qué comandos van por el camino ligero', () => {
     ]);
   });
 
+  it('una perilla de un instrumento → channelParam; una macro de Prisma o con un LFO encima → snapshot', () => {
+    const synth = createChannel('synth', 0, 'Synth');
+    const prisma = createChannel('prisma', 1, 'Prisma');
+    const project = createEmptyProject('Perillas');
+    for (const c of [synth, prisma]) {
+      project.channels[c.id] = c;
+      project.channelOrder.push(c.id);
+    }
+    synth.params['cutoff'] = 900;
+    const set = (channelId: string, key: string): Command => ({ type: 'setChannelParam', channelId, key, value: 1 });
+    // El valor, del proyecto ya aplicado.
+    expect(fastPathMessages(set(synth.id, 'cutoff'), project)).toEqual([{ type: 'channelParam', channelIndex: 0, key: 'cutoff', value: 900 }]);
+    expect(fastPathMessages(set(prisma.id, 'cutoff'), project)).toHaveLength(1);
+    expect(fastPathMessages(set(prisma.id, 'macro1'), project)).toBeNull();
+    expect(fastPathMessages({ ...set(synth.id, 'cutoff'), dropKey: true } as Command, project)).toBeNull();
+    expect(fastPathMessages(set('no-existe', 'cutoff'), project)).toBeNull();
+    project.lfos = { l: { id: 'l', target: { kind: 'channel', channelId: synth.id, param: 'cutoff' }, shape: 'sine', rateBeats: 1, amount: 0.5, phase: 0, enabled: true } };
+    expect(fastPathMessages(set(synth.id, 'cutoff'), project)).toBeNull();
+    expect(fastPathMessages(set(synth.id, 'resonance'), project)).toHaveLength(1);
+  });
+
   it('un efecto de un canal: su perilla y su estado, por el índice del canal', () => {
     const { p: base, channelId } = withChannel();
     const at = { channelId, slotIndex: 0 };

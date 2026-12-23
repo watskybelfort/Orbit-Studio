@@ -38,6 +38,11 @@
  *    sobre ese parámetro, snapshot. Nombre, color, mute, solo, rutas o el
  *    canal de mixer de un canal cambian la disposición: snapshot.
  *
+ * 6. Las perillas de un instrumento (v4): `setChannelParam` → `channelParam`, y
+ *    la nota que ya suena la obedece (`Voice.setLive`). Una macro de Prisma
+ *    mueve varias a la vez desde su valor guardado: snapshot. Con un LFO encima,
+ *    snapshot, como las demás.
+ *
  * Los valores se leen del proyecto YA aplicado, no del comando: es la verdad
  * que el siguiente snapshot va a mandar. Por eso undo y redo valen igual —el
  * store emite el inverso, que es otro `setEffectParam` con el valor resultante—.
@@ -62,7 +67,8 @@ export type FastPathMessage = Extract<
       | 'inputEffectState'
       | 'inputEffectParams'
       | 'mixerParam'
-      | 'channelMix';
+      | 'channelMix'
+      | 'channelParam';
   }
 >;
 
@@ -102,6 +108,17 @@ export function fastPathMessages(given: Command, project: Project): FastPathMess
       return [
         { type: 'effectState', trackIndex: cmd.trackIndex, slotIndex: cmd.slotIndex, enabled: slot.enabled, mix: slot.mix },
       ];
+    }
+    case 'setChannelParam': {
+      if (cmd.dropKey) return null;
+      const channel = project.channels[cmd.channelId];
+      const channelIndex = project.channelOrder.indexOf(cmd.channelId);
+      const value = channel?.params[cmd.key];
+      if (!channel || channelIndex < 0 || typeof value !== 'number' || !Number.isFinite(value)) return null;
+      // Una macro de Prisma: el motor guarda aparte su valor en reposo, y ese lo pone el compilador.
+      if (channel.kind === 'prisma' && cmd.key.startsWith('macro')) return null;
+      if (hasLfoOn(project, (t) => t.kind === 'channel' && t.channelId === cmd.channelId && t.param === cmd.key)) return null;
+      return [{ type: 'channelParam', channelIndex, key: cmd.key, value }];
     }
     case 'setChannelEffectParam': {
       if (cmd.dropKey) return null;
