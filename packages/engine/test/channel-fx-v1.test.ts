@@ -343,6 +343,9 @@ describe('inserts de canal · perillas en vivo', () => {
       key: 'gain',
       value: 0,
     });
+    // La ganancia baja en rampa durante un bloque, y el medidor suma desde la última lectura.
+    runBlocks(core, 1);
+    core.meterFrame();
     runBlocks(core, 40);
     expect(core.meterFrame().rms[1]!, 'la perilla del insert no llegó al efecto').toBe(0);
   });
@@ -359,6 +362,35 @@ describe('inserts de canal · perillas en vivo', () => {
     });
     runBlocks(core, 40);
     expect(core.meterFrame().rms[1]!, 'el bypass en vivo no devolvió el audio').toBeGreaterThan(0);
+  });
+
+  it('lo tocado se queda al entrar un cambio de patrón que esperaba en cola', () => {
+    // El proyecto en cola se compiló ANTES del gesto y la interfaz no manda otro
+    // por una perilla: si no se le aplica también, al cerrar el loop vuelve lo viejo.
+    const afterQueue = (slot: EffectSlot, touch: (core: KernelCore) => void): number => {
+      const built = build([{ slots: [slot] }]);
+      const core = new KernelCore(SR);
+      core.handleMessage({ type: 'snapshot', project: compiled(built) });
+      core.handleMessage({ type: 'play', fromBeat: 0 });
+      runBlocks(core, 40);
+      const queued = compiled(built);
+      core.handleMessage({ type: 'queueSnapshot', project: queued });
+      touch(core);
+      const loop = Math.ceil(((queued.lengthBeats * 60) / queued.tempo) * (SR / MAX_BLOCK));
+      runBlocks(core, loop);
+      expect((core as unknown as { project: CompiledProject }).project, 'la cola no entró').toBe(queued);
+      core.meterFrame(); // el medidor suma desde la última lectura: fuera lo de antes
+      runBlocks(core, 20);
+      return core.meterFrame().rms[1]!;
+    };
+    const mute = (core: KernelCore) =>
+      core.handleMessage({ type: 'channelEffectParam', channelIndex: 0, slotIndex: 0, key: 'gain', value: 0 });
+    const bypass = (core: KernelCore) =>
+      core.handleMessage({ type: 'channelEffectState', channelIndex: 0, slotIndex: 0, enabled: false, mix: 1 });
+    expect(afterQueue(gainSlot(1), () => undefined)).toBeGreaterThan(0);
+    expect(afterQueue(gainSlot(1), mute)).toBe(0);
+    expect(afterQueue(gainSlot(0), () => undefined)).toBe(0);
+    expect(afterQueue(gainSlot(0), bypass)).toBeGreaterThan(0);
   });
 
   it('un mensaje a un slot que no existe no rompe nada', () => {

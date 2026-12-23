@@ -7,7 +7,7 @@
  * eso es recompilar TODO el proyecto 8-25 veces por segundo mientras se
  * arrastra, y el barrido se oye a saltos de hasta 120 ms. El kernel ya sabe
  * aplicar una perilla suelta (`effectParam`, `effectState` y sus gemelos de
- * entrada): aquí se decide cuándo es seguro usarlos.
+ * entrada y de canal): aquí se decide cuándo es seguro usarlos.
  *
  * La regla es «en cualquier duda, snapshot». El camino ligero solo vale si se
  * cumple TODO esto:
@@ -19,15 +19,16 @@
  * 2. No hay un snapshot pendiente ni el motor está congelado: el mensaje
  *    ligero indexa por pista y hueco contra lo que el kernel TIENE puesto, y si
  *    hay una recompilación en cola la disposición puede no ser la misma.
- * 3. El comando es una perilla pura: `setEffectParam`, `patchEffect` solo con
- *    `enabled`/`mix`, `setInputEffectParam` o `patchInputEffect` solo con
- *    `enabled`/`mix`/`params`. Ni `dropKey` (el inverso que borra una clave),
- *    ni `sidechainSource`/`midiSource` (hay que resolverlos al compilar). Un
- *    `batch` solo vale si TODO lo que lleva son `setEffectParam` /
- *    `setInputEffectParam` que valdrían sueltos: es la «Fuerza» del Autotune,
- *    que mueve varias perillas en un gesto.
- * 4. Un insert con un LFO encima va por snapshot: el LFO oscila alrededor del
- *    valor del proyecto (`baseNorm`), que se calcula AL COMPILAR.
+ * 3. El comando es una perilla pura: `setEffectParam` y `patchEffect` solo con
+ *    `enabled`/`mix`, sus iguales de los efectos de un canal, y
+ *    `setInputEffectParam` o `patchInputEffect` solo con `enabled`/`mix`/`params`.
+ *    Ni `dropKey` (el inverso que borra una clave), ni `sidechainSource` o
+ *    `midiSource` (hay que resolverlos al compilar). Un `batch` vale si TODO lo
+ *    que lleva valdría suelto: es la «Fuerza» del Autotune, que mueve varias
+ *    perillas en un gesto, o un preajuste, que pone todas y la mezcla.
+ * 4. Un insert o un efecto de canal con un LFO encima va por snapshot: el LFO
+ *    oscila alrededor del valor del proyecto (`baseNorm`), que se calcula AL
+ *    COMPILAR.
  * 5. Faders y panoramas (v3.23): `patchMixerTrack` solo con
  *    `volume`/`pan`/`stereoWidth`/`eqLow`/`eqMid`/`eqHigh` → `mixerParam`, y
  *    `patchChannel` solo con `volume`/`pan` → `channelMix` (con el `audible`
@@ -45,7 +46,7 @@
  * `test/engine-fast-path.test.ts`.
  */
 
-import { anyChannelSoloOn, channelAudible, type Command, type Project } from '@orbit/core';
+import { anyChannelSoloOn, channelAudible, type Command, type EffectSlot, type Project } from '@orbit/core';
 import type { ToKernel } from '@orbit/engine';
 
 /** Los mensajes que admite el camino ligero. */
@@ -55,6 +56,8 @@ export type FastPathMessage = Extract<
     type:
       | 'effectParam'
       | 'effectState'
+      | 'channelEffectParam'
+      | 'channelEffectState'
       | 'inputEffectParam'
       | 'inputEffectState'
       | 'inputEffectParams'
@@ -90,6 +93,29 @@ export function fastPathMessages(cmd: Command, project: Project): FastPathMessag
       if (!validState(slot.enabled, slot.mix)) return null;
       return [
         { type: 'effectState', trackIndex: cmd.trackIndex, slotIndex: cmd.slotIndex, enabled: slot.enabled, mix: slot.mix },
+      ];
+    }
+    case 'setChannelEffectParam': {
+      if (cmd.dropKey) return null;
+      const at = channelEffect(project, cmd.channelId, cmd.slotIndex);
+      const value = at?.slot.params[cmd.key];
+      if (!at || typeof value !== 'number' || !Number.isFinite(value)) return null;
+      return [
+        { type: 'channelEffectParam', channelIndex: at.channelIndex, slotIndex: cmd.slotIndex, key: cmd.key, value },
+      ];
+    }
+    case 'patchChannelEffect': {
+      if (!onlyKeys(cmd.patch, STATE_KEYS)) return null;
+      const at = channelEffect(project, cmd.channelId, cmd.slotIndex);
+      if (!at || !validState(at.slot.enabled, at.slot.mix)) return null;
+      return [
+        {
+          type: 'channelEffectState',
+          channelIndex: at.channelIndex,
+          slotIndex: cmd.slotIndex,
+          enabled: at.slot.enabled,
+          mix: at.slot.mix,
+        },
       ];
     }
     case 'setInputEffectParam': {
@@ -171,7 +197,6 @@ export function fastPathMessages(cmd: Command, project: Project): FastPathMessag
     case 'batch': {
       const out: FastPathMessage[] = [];
       for (const inner of cmd.commands) {
-        if (inner.type !== 'setEffectParam' && inner.type !== 'setInputEffectParam') return null;
         const messages = fastPathMessages(inner, project);
         if (!messages) return null;
         out.push(...messages);
@@ -205,12 +230,24 @@ function validState(enabled: unknown, mix: unknown): boolean {
 
 /** ¿Algún LFO encendido apunta a este insert (a cualquiera de sus params o a su mix)? */
 function hasLfoOnInsert(project: Project, trackIndex: number, slotIndex: number): boolean {
-  for (const lfo of Object.values(project.lfos ?? {})) {
-    if (!lfo || !lfo.enabled) continue;
-    const t = lfo.target;
-    if (t.kind === 'effect' && t.trackIndex === trackIndex && t.slotIndex === slotIndex) return true;
-  }
-  return false;
+  return hasLfoOn(project, (t) => t.kind === 'effect' && t.trackIndex === trackIndex && t.slotIndex === slotIndex);
+}
+
+/**
+ * Un efecto propio de un canal, con el índice por el que el kernel conoce al
+ * canal (su posición en `channelOrder`, la del compilador). Null si no existe o
+ * si un LFO encendido lo mueve.
+ */
+function channelEffect(
+  project: Project,
+  channelId: string,
+  slotIndex: number,
+): { slot: EffectSlot; channelIndex: number } | null {
+  const channelIndex = project.channelOrder.indexOf(channelId);
+  const slot = project.channels[channelId]?.fx?.[slotIndex];
+  if (channelIndex < 0 || !slot) return null;
+  if (hasLfoOn(project, (t) => t.kind === 'channelFx' && t.channelId === channelId && t.slotIndex === slotIndex)) return null;
+  return { slot, channelIndex };
 }
 
 /** Lo que `app.ts` sabe en el momento de decidir. */

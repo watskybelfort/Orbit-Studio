@@ -1054,6 +1054,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
           slot.params[msg.key] = msg.value;
           this.effects.get(slot.id)?.setParams(slot.params);
         }
+        const queued = this.pendingProject?.channels[msg.channelIndex]?.fx?.[msg.slotIndex];
+        if (queued) queued.params[msg.key] = msg.value;
         break;
       }
       case 'channelEffectState': {
@@ -1061,6 +1063,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (slot) {
           slot.enabled = msg.enabled;
           slot.mix = msg.mix;
+        }
+        const queued = this.pendingProject?.channels[msg.channelIndex]?.fx?.[msg.slotIndex];
+        if (queued) {
+          queued.enabled = msg.enabled;
+          queued.mix = msg.mix;
         }
         break;
       }

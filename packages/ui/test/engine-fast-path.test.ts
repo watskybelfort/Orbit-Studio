@@ -11,7 +11,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   ProjectStore,
+  applyCommand,
+  createChannel,
   createEmptyProject,
+  createLfo,
   defaultEffectParams,
   newId,
   type Command,
@@ -30,6 +33,19 @@ function project(): Project {
   p.mixer[1]!.slots[0] = slot('distortion');
   p.mixer[1]!.inputSlots = [slot('autotune'), null, null, null];
   return p;
+}
+
+/** Dos canales sonando; el segundo, con un efecto propio. */
+function withChannel(): { p: Project; channelId: string } {
+  const p = project();
+  for (const i of [0, 1]) {
+    const channel = createChannel('synth', i, `Canal ${i + 1}`);
+    channel.mixerTrack = i + 1;
+    applyCommand(p, { type: 'addChannel', channel });
+  }
+  const channelId = p.channelOrder[1]!;
+  applyCommand(p, { type: 'setChannelEffect', channelId, slotIndex: 0, slot: slot('distortion') });
+  return { p, channelId };
 }
 
 /** Aplica `cmd` en un store y devuelve el proyecto resultante y el comando emitido. */
@@ -133,6 +149,52 @@ describe('fastPathMessages: qué comandos van por el camino ligero', () => {
     ]);
   });
 
+  it('un efecto de un canal: su perilla y su estado, por el índice del canal', () => {
+    const { p: base, channelId } = withChannel();
+    const at = { channelId, slotIndex: 0 };
+    const knob = applied({ type: 'setChannelEffectParam', ...at, key: 'drive', value: 0.7 }, base);
+    expect(fastPathMessages(knob.cmd, knob.p)).toEqual([
+      { type: 'channelEffectParam', channelIndex: 1, slotIndex: 0, key: 'drive', value: 0.7 },
+    ]);
+    const off = applied({ type: 'patchChannelEffect', ...at, patch: { enabled: false } }, knob.p);
+    expect(fastPathMessages(off.cmd, off.p)).toEqual([
+      { type: 'channelEffectState', channelIndex: 1, slotIndex: 0, enabled: false, mix: 1 },
+    ]);
+  });
+
+  it('un efecto de un canal que hay que resolver al compilar, o que no existe → snapshot', () => {
+    const { p: base, channelId } = withChannel();
+    const side = applied({ type: 'patchChannelEffect', channelId, slotIndex: 0, patch: { mix: 0.5, sidechainSource: 2 } }, base);
+    expect(fastPathMessages(side.cmd, side.p)).toBeNull();
+    const knob = { type: 'setChannelEffectParam', channelId, slotIndex: 0, key: 'drive', value: 0.2 } as const;
+    expect(fastPathMessages({ ...knob, dropKey: true }, base)).toBeNull();
+    expect(fastPathMessages({ ...knob, slotIndex: 2 }, base)).toBeNull();
+    expect(fastPathMessages({ ...knob, channelId: 'borrado' }, base)).toBeNull();
+  });
+
+  it('batch de un preajuste: todas las perillas y la mezcla, en un insert y en un canal', () => {
+    const { p: base, channelId } = withChannel();
+    const { p, cmd } = applied(
+      {
+        type: 'batch',
+        label: 'Preajuste',
+        commands: [
+          { type: 'setEffectParam', trackIndex: 1, slotIndex: 0, key: 'drive', value: 0.6 },
+          { type: 'patchEffect', trackIndex: 1, slotIndex: 0, patch: { mix: 0.8 } },
+          { type: 'setChannelEffectParam', channelId, slotIndex: 0, key: 'drive', value: 0.3 },
+          { type: 'patchChannelEffect', channelId, slotIndex: 0, patch: { mix: 0.4 } },
+        ],
+      },
+      base,
+    );
+    expect(fastPathMessages(cmd, p)?.map((m) => m.type)).toEqual([
+      'effectParam',
+      'effectState',
+      'channelEffectParam',
+      'channelEffectState',
+    ]);
+  });
+
   it('batch con algo más que perillas, comandos estructurales y slots que no existen → snapshot', () => {
     const p = project();
     const knob: Command = { type: 'setEffectParam', trackIndex: 1, slotIndex: 0, key: 'drive', value: 0.2 };
@@ -166,6 +228,16 @@ describe('fastPathMessages: qué comandos van por el camino ligero', () => {
     } as Project['lfos'][string];
     const { p, cmd } = applied({ type: 'setEffectParam', trackIndex: 1, slotIndex: 0, key: 'tone', value: 0.3 }, base);
     expect(fastPathMessages(cmd, p)).toBeNull();
+  });
+
+  it('un efecto de canal con un LFO encima → snapshot; con el LFO en otro hueco, no', () => {
+    const { p: base, channelId } = withChannel();
+    const lfo = { ...createLfo({ kind: 'channelFx', channelId, slotIndex: 0, param: 'drive' }), enabled: true };
+    base.lfos[lfo.id] = lfo;
+    const cmd: Command = { type: 'setChannelEffectParam', channelId, slotIndex: 0, key: 'tone', value: 0.3 };
+    expect(fastPathMessages(cmd, applied(cmd, base).p)).toBeNull();
+    base.lfos[lfo.id] = { ...lfo, target: { kind: 'channelFx', channelId, slotIndex: 1, param: 'drive' } };
+    expect(fastPathMessages(cmd, applied(cmd, base).p)).toHaveLength(1);
   });
 });
 
@@ -310,5 +382,36 @@ describe('el camino ligero deja el kernel igual que el snapshot', () => {
     const untouched = render(fresh().core);
     expect(outA.some((v) => Math.abs(v) > 0.01)).toBe(true);
     expect(Array.from(outA)).not.toEqual(Array.from(untouched));
+  });
+
+  it.each<[string, (channelId: string) => Command]>([
+    ['efecto de canal', (channelId) => ({ type: 'setChannelEffectParam', channelId, slotIndex: 0, key: 'drive', value: 0.8 })],
+    ['efecto de canal (estado)', (channelId) => ({ type: 'patchChannelEffect', channelId, slotIndex: 0, patch: { mix: 0.3 } })],
+  ])('%s', (_name, make) => {
+    const { p: base, channelId } = withChannel();
+    const patternId = base.patternOrder[0]!;
+    applyCommand(base, {
+      type: 'addNotes', patternId, channelId,
+      notes: [{ id: newId(), start: 0, duration: 4, key: 60, velocity: 0.9, pan: 0, slide: false }],
+    });
+    const compile = (p: Project) => compileProject(p, { mode: 'pattern', patternId });
+    const fresh = (): { store: ProjectStore; core: KernelCore } => {
+      const store = new ProjectStore(structuredClone(base));
+      const core = new KernelCore(48000);
+      core.handleMessage({ type: 'snapshot', project: compile(store.project) });
+      core.handleMessage({ type: 'play', fromBeat: 0 });
+      return { store, core };
+    };
+    const a = fresh();
+    const cmd = make(channelId);
+    a.store.dispatch(cmd);
+    for (const m of fastPathMessages(cmd, a.store.project)!) a.core.handleMessage(m);
+    const b = fresh();
+    b.store.dispatch(cmd);
+    b.core.handleMessage({ type: 'snapshot', project: compile(b.store.project) });
+    const outA = render(a.core);
+    expect(Array.from(outA)).toEqual(Array.from(render(b.core)));
+    expect(outA.some((v) => Math.abs(v) > 0.01)).toBe(true);
+    expect(Array.from(outA)).not.toEqual(Array.from(render(fresh().core)));
   });
 });
