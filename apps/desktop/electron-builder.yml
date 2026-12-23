@@ -7,7 +7,7 @@ appId: studio.orbit.desktop
 productName: Orbit Studio
 # Electron está hoisted en la raíz del workspace. El empaquetador necesita la
 # versión exacta aquí; tools/qa/packaged-electron.test.ts la contrasta con el lock.
-electronVersion: 43.7.7
+electronVersion: 45.8.2
 directories:
   output: dist
 # Fusibles de Electron (auditoría 05-H12), los que recomienda su guía de
