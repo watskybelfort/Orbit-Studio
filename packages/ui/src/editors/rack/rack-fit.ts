@@ -5,6 +5,7 @@
  * llenando su hueco.
  */
 
+import { create } from 'zustand';
 import type { Project } from '@orbit/core';
 
 /** Lo que se pinta de arriba abajo, en px. */
@@ -45,17 +46,27 @@ interface Box { x: number; y: number; w: number; h: number }
 
 /**
  * El alto que toca al cambiar las filas, o null si no hay que tocarlo: la ventana solo
- * sigue a su contenido si ya medía lo justo. La que alguien agrandó o encogió se queda.
+ * sigue a su contenido si ya medía lo justo, o todo lo que le cabía. La que alguien
+ * agrandó o encogió se queda.
  * Nunca crece por encima de la ventana de debajo ni del borde del escritorio.
  */
 export function followRows(box: Box, before: number, after: number, below: readonly Box[], areaH: number, minH: number): number | null {
-  if (before === after || Math.abs(box.h - before) > 2) return null;
   const limits = below
     .filter((o) => o.x < box.x + box.w && o.x + o.w > box.x && o.y >= box.y + box.h - 1)
     .map((o) => o.y - box.y);
-  const h = Math.max(minH, Math.min(after, areaH - box.y - 12, ...limits));
+  const fit = (rows: number) => Math.max(minH, Math.min(rows, areaH - box.y - 12, ...limits));
+  if (before === after || Math.abs(box.h - fit(before)) > 2) return null;
+  const h = fit(after);
   return h === box.h ? null : h;
 }
+
+/**
+ * El alto de contenido con el que se quedó el rack. Fuera del componente para que valga
+ * también si el proyecto cambia con el rack cerrado, y de una sesión a la siguiente.
+ */
+export const useRackContent = create<{ height: number | null }>(() => ({ height: null }));
+export const rackContent = (): number | null => useRackContent.getState().height;
+export const setRackContent = (height: number): void => useRackContent.setState({ height });
 
 /** El Editor de canal pegado debajo del rack: enseña el canal que se elija. */
 export function dockedBelow(rack: Box & { open: boolean }, editor: Box & { open: boolean }): boolean {

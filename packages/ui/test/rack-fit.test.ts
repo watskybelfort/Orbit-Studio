@@ -54,6 +54,11 @@ describe('al añadir o quitar canales', () => {
     expect(followRows({ ...box, h: 900 }, 400, 440, [], 1000, 200)).toBeNull();
   });
 
+  it('de más canales de los que caben a dos: también encoge', () => {
+    expect(followRows({ ...box, h: 976 }, 1200, 300, [], 1000, 200)).toBe(300);
+    expect(followRows({ ...box, h: 700 }, 1200, 300, [], 1000, 200)).toBeNull();
+  });
+
   it('no tapa lo de debajo ni se sale del escritorio; lo de al lado no la frena', () => {
     const below = { x: 12, y: 430, w: 700, h: 300 };
     const beside = { x: 712, y: 430, w: 700, h: 300 };

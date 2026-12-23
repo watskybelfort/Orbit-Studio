@@ -125,7 +125,7 @@ import { isMarkedMaximized } from '../../state/window-restore';
 import { useDetachedStore } from '../../state/detached';
 import { windowMinimum } from '../../state/window-minimums';
 import { useUiStyle } from '../../kit/use-ui-style';
-import { dockedBelow, followRows, rackHeightFor, rackLines } from './rack-fit';
+import { dockedBelow, followRows, rackHeightFor, rackLines, setRackContent, useRackContent } from './rack-fit';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
 import {
@@ -1712,10 +1712,11 @@ function RackColumns() {
 /** La ventana del rack sigue a sus filas mientras nadie la haya cambiado de alto. */
 function useRackHeight(soft: boolean, lines: { rows: number; groups: number }, graph: boolean): void {
   const height = rackHeightFor(lines, graph);
-  const last = useRef(height);
+  // Cambia sin que cambien las filas al restaurar el escritorio, que llega después.
+  const known = useRackContent((s) => s.height);
   useLayoutEffect(() => {
-    const before = last.current;
-    last.current = height;
+    const before = known ?? height;
+    setRackContent(height);
     const { windows } = useUiStore.getState();
     const { detached } = useDetachedStore.getState();
     if (!soft || before === height || detached['channelRack'] || isMarkedMaximized('channelRack')) return;
@@ -1726,7 +1727,7 @@ function useRackHeight(soft: boolean, lines: { rows: number; groups: number }, g
     useUiStore.setState({ windows: { ...windows, channelRack: { ...box, h } } });
     // No lo ha movido nadie a mano: al cambiar el escritorio, el reparto sigue siendo el suyo.
     syncReflowKey();
-  }, [soft, height]);
+  }, [soft, height, known]);
 }
 
 const EMPTY_NOTES: readonly Note[] = [];

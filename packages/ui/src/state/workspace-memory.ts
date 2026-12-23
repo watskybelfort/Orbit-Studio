@@ -38,6 +38,7 @@ import {
   type LayoutArea,
 } from './layouts';
 import { currentWindowSize } from '../theme/appearance';
+import { rackContent, setRackContent } from '../editors/rack/rack-fit';
 import { useUiStore, isWindowId, type WindowId } from './ui';
 import { followsContent, markFollowsContent, maximizeWindow } from './window-actions';
 import { isMarkedMaximized, markPlaced, placedWindows } from './window-restore';
@@ -57,6 +58,8 @@ const COMPACT_KEY = '__compact';
 const PLACED_KEY = '__placed';
 /** De esas, las que siguen con el alto que pide su contenido: nadie se lo cambió. */
 const FITTED_KEY = '__fitted';
+/** El alto de contenido del rack: con él se sabe si su ventana estaba a su medida (DIS-19). */
+const RACK_KEY = '__rackContent';
 
 /**
  * Ventanas que NO se reabren al arrancar aunque se cerrara la app con ellas
@@ -142,6 +145,7 @@ export interface WorkspaceMeta {
    */
   placed: WindowId[] | null;
   fitted: WindowId[];
+  rackContent: number | null;
 }
 
 function parseArea(raw: unknown): LayoutArea | null {
@@ -159,7 +163,7 @@ function startupBox(key: WindowId, box: LayoutWindow): LayoutWindow {
 
 /** Metadatos y cajas en bruto de lo guardado (ver `WorkspaceMeta`). */
 export function parseWorkspaceMeta(raw: unknown): WorkspaceMeta {
-  const meta: WorkspaceMeta = { area: null, maximized: [], compact: null, boxes: {}, placed: null, fitted: [] };
+  const meta: WorkspaceMeta = { area: null, maximized: [], compact: null, boxes: {}, placed: null, fitted: [], rackContent: null };
   if (typeof raw !== 'object' || raw === null) return meta;
   const record = raw as Record<string, unknown>;
   meta.area = parseArea(record[AREA_KEY]);
@@ -167,6 +171,8 @@ export function parseWorkspaceMeta(raw: unknown): WorkspaceMeta {
   if (Array.isArray(placed)) meta.placed = placed.filter(isWindowId);
   const fitted = record[FITTED_KEY];
   if (Array.isArray(fitted)) meta.fitted = fitted.filter(isWindowId);
+  const rack = record[RACK_KEY];
+  if (typeof rack === 'number' && Number.isFinite(rack)) meta.rackContent = rack;
   if (typeof record[COMPACT_KEY] === 'boolean') meta.compact = record[COMPACT_KEY];
   for (const [key, value] of Object.entries(record)) {
     if (key === BROWSER_KEY || key === CLAUDE_KEY) {
@@ -229,6 +235,7 @@ export function captureWorkspaceMemory(): Record<string, unknown> {
   const placed = placedWindows().sort();
   layout[PLACED_KEY] = placed;
   layout[FITTED_KEY] = placed.filter(followsContent);
+  if (rackContent() !== null) layout[RACK_KEY] = rackContent();
   return layout;
 }
 
@@ -385,6 +392,7 @@ export async function initWorkspaceMemory(): Promise<boolean> {
       applyLayoutWindows(layout, meta.area ? { kind: 'boxes', windows: meta.boxes, area: meta.area } : undefined);
       // La marca de maximizada se vuelve a poner con la acción de siempre, así
       // que «Restaurar» tiene su caja de vuelta.
+      if (meta.rackContent !== null) setRackContent(meta.rackContent);
       for (const id of meta.maximized) maximizeWindow(id, area);
       // Las abiertas ya las marcó el layout; las cerradas con sitio elegido
       // vuelven a salir donde estaban, no recolocadas.
