@@ -86,7 +86,7 @@
 }
 
 .at-chain.is-input {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   background: var(--fill-selected);
 }
@@ -146,7 +146,7 @@
 }
 
 .at-preset.is-on {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: var(--fill-selected);
   color: var(--text);
 }
@@ -245,7 +245,7 @@
 }
 
 .at-trace-output {
-  stroke: var(--accent);
+  stroke: var(--accent-mark);
   stroke-width: 2.5;
 }
 
@@ -281,7 +281,7 @@
 }
 
 .at-legend-item.is-output::before {
-  border-top: 3px solid var(--accent);
+  border-top: 3px solid var(--accent-mark);
 }
 
 .at-tuner {
@@ -400,8 +400,8 @@
 }
 
 .at-key.is-on {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   border-style: solid;
   color: var(--on-accent);
 }
@@ -411,7 +411,7 @@
 }
 
 .at-key.is-root:not(.is-on) {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .at-key:hover:not(.is-on) {
@@ -527,7 +527,7 @@
 }
 
 .at-select:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Interruptor (params de dos opciones No/Sí). */
@@ -570,8 +570,8 @@
 }
 
 .at-switch input:checked + .at-switch-track {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-mark);
+  border-color: var(--accent-mark);
 }
 
 .at-switch input:checked + .at-switch-track::after {
@@ -599,7 +599,7 @@
 .at-listen-on {
   flex: 1 1 auto;
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .at-listen-btn {
@@ -617,7 +617,7 @@
 }
 
 .at-listen-btn:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .at-listen-btn.primary {

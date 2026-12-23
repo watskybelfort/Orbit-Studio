@@ -46,7 +46,7 @@ html[data-style='soft'] .lfo-led {
 }
 
 html[data-style='soft'] .lfo-led.on {
-  background: var(--accent);
+  background: var(--accent-mark);
   box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
@@ -70,7 +70,7 @@ html[data-style='soft'] .lfo-field select:hover {
 
 html[data-style='soft'] .lfo-field select:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .lfo-del {
@@ -119,7 +119,7 @@ html[data-style='soft'] .graph-btn:hover {
 html[data-style='soft'] .graph-btn.on {
   border-color: transparent;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .graph-zoom {
@@ -150,7 +150,7 @@ html[data-style='soft'] .graph-node.track {
 html[data-style='soft'] .graph-node.sel {
   border-color: transparent;
   box-shadow:
-    0 0 0 1.5px var(--accent),
+    0 0 0 1.5px var(--accent-mark),
     var(--shadow-node);
 }
 
@@ -158,7 +158,7 @@ html[data-style='soft'] .graph-node.target {
   border-color: transparent;
   background: color-mix(in srgb, var(--accent) 14%, var(--popup-bg));
   box-shadow:
-    0 0 0 1.5px var(--accent),
+    0 0 0 1.5px var(--accent-mark),
     var(--shadow-node);
 }
 
@@ -186,13 +186,9 @@ html[data-style='soft'] .graph-port {
   box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-ink) 35%, transparent);
 }
 
-/* En claro el puerto se perdía contra el nodo blanco: un aro de su mismo tono. */
-html[data-style='soft'][data-theme='light'] .graph-port {
-  border: 1px solid oklch(from var(--accent) min(l, 0.6) c h);
-}
-
+/* En claro el verde se perdía contra el nodo blanco: un aro de su mismo tono. */
 html[data-style='soft'][data-theme='light'] .graph-port.send {
-  border-color: oklch(from var(--meter) min(l, 0.6) c h);
+  border: 1px solid oklch(from var(--meter) min(l, 0.6) c h);
 }
 
 html[data-style='soft'] .graph-port.out {
@@ -245,7 +241,7 @@ html[data-style='soft'] .chan-name-input {
 
 html[data-style='soft'] .chan-name-input:focus {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .chan-btn {
@@ -297,7 +293,7 @@ html[data-style='soft'] .chan-tabbtn:hover {
 
 html[data-style='soft'] .chan-tabbtn.active {
   background: color-mix(in srgb, var(--text) 10%, transparent);
-  color: var(--accent);
+  color: var(--accent-ink);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 22%, transparent);
 }
 
@@ -338,7 +334,7 @@ html[data-style='soft'] .chan-select:hover {
 html[data-style='soft'] .chan-select:focus-visible {
   outline: none;
   border-color: transparent;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .chan-field {
@@ -371,7 +367,7 @@ html[data-style='soft'] .chan-toggle:hover {
 html[data-style='soft'] .chan-toggle.on {
   border-color: transparent;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .chan-slice-btn {
@@ -389,7 +385,7 @@ html[data-style='soft'] .chan-slice-btn:hover:not(:disabled) {
 }
 
 html[data-style='soft'] .chan-slice-btn.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
   color: var(--on-accent);
 }
@@ -406,7 +402,7 @@ html[data-style='soft'] .km-row {
 }
 
 html[data-style='soft'] .km-row.selected {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent-mark);
 }
 
 html[data-style='soft'] .km-field input {
@@ -419,7 +415,7 @@ html[data-style='soft'] .km-field input {
 
 html[data-style='soft'] .km-field input:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 /* ── Orbit Scope ── */

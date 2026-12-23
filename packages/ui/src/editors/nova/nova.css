@@ -31,7 +31,7 @@
 
 .nova-channel {
   font-weight: 600;
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   padding-left: 8px;
   max-width: 180px;
   overflow: hidden;
@@ -63,7 +63,7 @@
 
 .nova-audition:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* ── Cuerpo: categorías + lista ── */
@@ -98,7 +98,7 @@
 }
 
 .nova-search:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .nova-cat {
@@ -125,7 +125,7 @@
 
 .nova-cat.on {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: var(--surface-2);
 }
 
@@ -170,11 +170,11 @@
 }
 
 .nova-item:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .nova-item.on {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
 }
 

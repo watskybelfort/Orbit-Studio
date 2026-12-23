@@ -127,7 +127,7 @@ html[data-theme='acrylic'] .pianoroll {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   padding-left: 8px;
   white-space: nowrap;
   overflow: hidden;

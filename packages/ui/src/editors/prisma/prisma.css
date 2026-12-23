@@ -46,7 +46,7 @@
 
 .prisma-channel {
   font-weight: 600;
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   padding-left: 8px;
   max-width: 160px;
   overflow: hidden;
@@ -102,7 +102,7 @@
 
 .prisma-btn:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .prisma-btn:disabled {
@@ -112,7 +112,7 @@
 
 .prisma-btn.accent {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
 }
 
@@ -165,7 +165,7 @@
 }
 
 .prisma-search:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .prisma-pack {
@@ -188,7 +188,7 @@
 
 .prisma-pack:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .prisma-pack span:first-child {
@@ -241,7 +241,7 @@
 
 .prisma-cat.on {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: var(--surface-2);
 }
 
@@ -264,7 +264,7 @@
 }
 
 .prisma-toggle input {
-  accent-color: var(--accent);
+  accent-color: var(--accent-fill);
   margin: 0;
 }
 
@@ -331,12 +331,12 @@
 
 .prisma-item:hover,
 .prisma-item:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   outline: none;
 }
 
 .prisma-item.on {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
 }
 
@@ -499,7 +499,7 @@
 .prisma-layer-bar span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-mark);
 }
 
 .prisma-layer-num {
@@ -591,7 +591,7 @@
 
 .prisma-select:focus,
 .prisma-select:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* ── Menú de packs ────────────────────────────────────────────────────────── */
@@ -629,7 +629,7 @@
 
 .prisma-menu-item.on {
   color: var(--text);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent-mark);
 }
 
 /* ── Teclado de audición ──────────────────────────────────────────────────── */

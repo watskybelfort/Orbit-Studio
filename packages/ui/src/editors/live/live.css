@@ -34,7 +34,7 @@
   padding: 9px 11px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--pad-color, var(--accent));
+  border-left: 3px solid var(--pad-color, var(--accent-mark));
   border-radius: var(--radius);
   color: var(--text);
   font: inherit;
@@ -45,7 +45,7 @@
 .live-pad:hover {
   background: var(--surface-2);
   border-color: color-mix(in srgb, var(--pad-color, var(--accent)) 55%, var(--border));
-  border-left-color: var(--pad-color, var(--accent));
+  border-left-color: var(--pad-color, var(--accent-mark));
 }
 
 .live-pad-name {
@@ -68,14 +68,14 @@
   top: 7px;
   right: 9px;
   font-size: var(--text-2xs);
-  color: var(--pad-color, var(--accent));
+  color: var(--pad-color, var(--accent-ink));
   pointer-events: none;
 }
 
 /* Sonando: veladura y pulso de glow con el color del patrón */
 .live-pad.sounding {
   background: color-mix(in srgb, var(--pad-color, var(--accent)) 12%, var(--surface));
-  border-color: var(--pad-color, var(--accent));
+  border-color: var(--pad-color, var(--accent-mark));
   animation: live-pulse 1.2s ease-in-out infinite;
 }
 
@@ -96,7 +96,7 @@
 
 @keyframes live-blink {
   0% {
-    border-color: var(--pad-color, var(--accent));
+    border-color: var(--pad-color, var(--accent-mark));
     box-shadow: 0 0 8px color-mix(in srgb, var(--pad-color, var(--accent)) 40%, transparent);
   }
   100% {
@@ -117,7 +117,7 @@
 
 .live-pad.add:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* ── Barra inferior: stop, cola e hint ── */
@@ -147,11 +147,11 @@
 
 .live-stop:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .live-queued-info {
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;

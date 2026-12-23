@@ -36,7 +36,7 @@
 .pinfo-field input:focus,
 .pinfo-field select:focus,
 .pinfo-field textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .pinfo-notes textarea {

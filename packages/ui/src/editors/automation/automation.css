@@ -70,7 +70,7 @@ html[data-theme='acrylic'] .automation {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   padding-left: 8px;
   max-width: 260px;
   overflow: hidden;
@@ -175,7 +175,7 @@ html[data-theme='acrylic'] .automation {
   height: 28px;
   padding: 0 14px;
   background: var(--surface-2);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-fill);
   border-radius: 6px;
   color: var(--text);
   font: inherit;
@@ -183,7 +183,7 @@ html[data-theme='acrylic'] .automation {
 }
 
 .au-create:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--bg);
 }
 
@@ -220,7 +220,7 @@ html[data-theme='acrylic'] .automation {
 
 .au-tool.active {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ── Generador de formas ──
@@ -270,7 +270,7 @@ html[data-theme='acrylic'] .automation {
 }
 
 .au-shape-rows:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
 }
 

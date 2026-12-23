@@ -62,7 +62,7 @@ html[data-style='soft'] .pr-field select:hover {
 
 html[data-style='soft'] .pr-field select:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .pr-pattern-dot {
@@ -173,7 +173,7 @@ html[data-style='soft'] .pr-riff-check {
 
 html[data-style='soft'] .pr-riff-check input,
 html[data-style='soft'] .pr-arp input[type='checkbox'] {
-  accent-color: var(--accent);
+  accent-color: var(--accent-fill);
 }
 
 html[data-style='soft'] .pr-arp-levels {

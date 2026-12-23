@@ -78,7 +78,7 @@
 /* El presente: aquí está el proyecto ahora mismo. */
 .hist-row.now {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Futuro: deshecho pero recuperable (clic y vuelve). */
@@ -105,7 +105,7 @@
 }
 
 .hist-dot.local {
-  background: var(--accent);
+  background: var(--accent-mark);
 }
 
 .hist-dot.claude {
@@ -136,7 +136,7 @@
 }
 
 .hist-who.local {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .hist-who.claude {
@@ -204,7 +204,7 @@
 
 .ver-btn:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .ver-btn:disabled {
@@ -275,7 +275,7 @@
   margin: 2px 0 6px 18px;
   padding: 6px 8px;
   background: var(--surface-2);
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--accent-mark);
   border-radius: 4px;
 }
 

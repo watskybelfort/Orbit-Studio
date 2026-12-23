@@ -151,7 +151,7 @@ html[data-theme='acrylic'] .playlist {
 }
 
 .pl-sel-chip {
-  color: var(--accent);
+  color: var(--accent-ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -190,7 +190,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-add:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* ── Área principal: cabeceras + rejilla ── */
@@ -284,7 +284,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-take-badge:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Menú de tomas de la cabecera. */
@@ -342,12 +342,12 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 }
 
 .pl-take-row.on .pl-take-pick em {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .pl-take-pick:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .pl-take-del {
@@ -379,8 +379,8 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 }
 
 .pl-take-rename:hover {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 .pl-take-name {
@@ -397,7 +397,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
   min-width: 0;
   height: 24px;
   padding: 0 6px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 5px;
   background: var(--surface-2);
   color: var(--text);
@@ -467,8 +467,8 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-route:hover,
 .pl-route:focus-visible {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-mark);
+  color: var(--accent-ink);
 }
 
 .pl-led:active,
@@ -495,7 +495,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 }
 
 .pl-swatch:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 
@@ -529,7 +529,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
   min-width: 0;
   height: 22px;
   background: var(--surface-2);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 4px;
   color: var(--text);
   padding: 0 6px;
@@ -647,7 +647,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 }
 
 .pl-track-resize:hover {
-  background: var(--accent);
+  background: var(--accent-mark);
   opacity: 0.5;
 }
 
@@ -678,8 +678,8 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 }
 
 .pl-icon-btn.on {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 /* ── Selector de color (cabecera de pista y selección de clips) ──
@@ -716,7 +716,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 
 .pl-color-dot.on,
 .pl-color-dot:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 
@@ -748,7 +748,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
 }
 
 .pl-color-custom input[type='color']:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 

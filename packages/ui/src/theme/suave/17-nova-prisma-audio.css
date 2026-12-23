@@ -68,7 +68,7 @@ html[data-style='soft'] .nova-search {
 
 html[data-style='soft'] .nova-search:focus {
   border-color: transparent;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .nova-cat {
@@ -90,7 +90,7 @@ html[data-style='soft'] .nova-cat:hover {
 html[data-style='soft'] .nova-cat.on {
   border-color: transparent;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .nova-list {
@@ -117,7 +117,7 @@ html[data-style='soft'] .nova-item:hover {
 html[data-style='soft'] .nova-item.on {
   border-color: transparent;
   background: var(--fill-selected);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent-mark);
 }
 
 html[data-style='soft'] .nova-knobs {
@@ -174,12 +174,12 @@ html[data-style='soft'] .prisma-btn:hover:not(:disabled) {
 
 html[data-style='soft'] .prisma-btn.accent {
   border-color: transparent;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
 html[data-style='soft'] .prisma-btn.accent:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
 }
 
 html[data-style='soft'] .prisma-main {
@@ -204,7 +204,7 @@ html[data-style='soft'] .prisma-search {
 
 html[data-style='soft'] .prisma-search:focus {
   border-color: transparent;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .prisma-pack {
@@ -242,7 +242,7 @@ html[data-style='soft'] .prisma-cat:hover:not(:disabled) {
 html[data-style='soft'] .prisma-cat.on {
   border-color: transparent;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* Las cuentas y el rango de una capa ya van en el color secundario: la
@@ -296,7 +296,7 @@ html[data-style='soft'] .prisma-item:focus-visible {
 html[data-style='soft'] .prisma-item.on {
   border-color: transparent;
   background: var(--fill-selected);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent-mark);
 }
 
 html[data-style='soft'] .prisma-edit {
@@ -406,7 +406,7 @@ html[data-style='soft'] .ae-field select:hover {
 
 html[data-style='soft'] .ae-field select:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .ae-hint {

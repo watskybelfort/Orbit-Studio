@@ -100,8 +100,8 @@ legend.ats-label {
 }
 
 .ats-power input:checked + .ats-power-track {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-mark);
+  background: var(--accent-mark);
 }
 
 .ats-power input:checked + .ats-power-track::after {
@@ -155,7 +155,7 @@ legend.ats-label {
 
 /* Mezclado con el texto: el acento solo no llega a AA sobre el fondo claro. */
 .ats-note.is-target strong {
-  color: color-mix(in srgb, var(--accent) 65%, var(--text));
+  color: color-mix(in srgb, var(--accent-ink) 65%, var(--text));
 }
 
 .ats-arrow {
@@ -257,7 +257,7 @@ legend.ats-label {
 }
 
 .ats-opt.is-on {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: var(--fill-selected);
   font-weight: 600;
 }
@@ -291,7 +291,7 @@ legend.ats-label {
 .ats-range {
   width: 100%;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--accent-mark);
   border-radius: var(--radius-pill);
 }
 

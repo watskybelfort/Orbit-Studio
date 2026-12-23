@@ -74,8 +74,8 @@
 }
 
 .lfo-led.on {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-mark);
+  border-color: var(--accent-mark);
 }
 
 .lfo-target {
@@ -110,7 +110,7 @@
 
 .lfo-wave path {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--accent-mark);
   stroke-width: 1.5;
   stroke-linejoin: round;
   stroke-linecap: round;

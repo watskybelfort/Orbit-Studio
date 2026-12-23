@@ -105,7 +105,7 @@
 
 .stems-check input,
 .stems-drum input {
-  accent-color: var(--accent);
+  accent-color: var(--accent-fill);
   margin: 0;
 }
 
@@ -140,7 +140,7 @@
 }
 
 .stems-drum.selected {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
 }
 
@@ -192,9 +192,9 @@
 .stems-primary {
   height: var(--control-h-lg);
   padding: 0 18px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-fill);
   border-radius: var(--radius);
   font: inherit;
   font-weight: 600;
@@ -202,7 +202,7 @@
 }
 
 .stems-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 85%, var(--text));
 }
 
 .stems-primary:disabled {
@@ -232,7 +232,7 @@
 .stems-progress__fill {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-mark);
   transition: width 0.2s ease;
 }
 

@@ -20,7 +20,7 @@
 }
 
 .prompter.is-drop {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--accent-mark);
   outline-offset: -4px;
   background: var(--fill-selected);
 }
@@ -77,7 +77,7 @@
 
 .prompter-btn:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .prompter-btn:disabled {
@@ -88,8 +88,8 @@
 .prompter-btn.is-primary {
   height: var(--control-h);
   color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
 }
 
 .prompter-btn.is-primary:hover:not(:disabled) {
@@ -179,7 +179,7 @@
 
 .prompter-progress-fill {
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-mark);
   border-radius: inherit;
   transition: width var(--motion-base) var(--ease-out);
 }
@@ -271,11 +271,11 @@
 
 /* Karaoke: lo ya cantado en el acento, la palabra de ahora destacada. */
 .prompter-word.is-sung {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .prompter-word.is-now {
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--fill-selected);
 }
 
@@ -314,7 +314,7 @@
 
 .prompter-tool:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .prompter-tool:disabled {
@@ -355,7 +355,7 @@
   font-weight: 600;
   color: var(--text);
   background: var(--surface-2);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: var(--radius-sm);
   outline: none;
   box-shadow: var(--focus-halo);
@@ -413,7 +413,7 @@
 }
 
 .prompter-full-text:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* ── Soltar una pista ── */
@@ -426,7 +426,7 @@
   padding: 6px 12px;
   font-size: var(--text-sm);
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--accent-fill);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-float);
   pointer-events: none;

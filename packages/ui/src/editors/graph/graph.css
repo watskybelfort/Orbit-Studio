@@ -33,8 +33,8 @@
 }
 
 .graph-btn.on {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 .graph-zoom {
@@ -107,7 +107,7 @@
 }
 
 .graph-wire.route .wire-line {
-  stroke: var(--accent);
+  stroke: var(--accent-mark);
   opacity: 0.85;
 }
 
@@ -123,7 +123,7 @@
 
 .graph-wire-temp {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--accent-mark);
   stroke-width: 2.5;
   stroke-dasharray: 4 4;
   pointer-events: none;
@@ -171,12 +171,12 @@
 }
 
 .graph-node.sel {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .graph-node.target {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 16%, var(--surface));
 }
 
@@ -222,7 +222,7 @@
   font-size: var(--text-2xs);
   line-height: 1;
   color: var(--bg);
-  background: var(--accent);
+  background: var(--accent-mark);
   border-radius: 50%;
   cursor: crosshair;
   touch-action: none;

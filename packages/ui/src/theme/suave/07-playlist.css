@@ -34,7 +34,7 @@ html[data-style='soft'] .pl-field select:hover {
 
 html[data-style='soft'] .pl-field select:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .pl-add {
@@ -77,7 +77,7 @@ html[data-style='soft'] .pl-add:hover {
 
 html[data-style='soft'] .pl-add:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .pl-chip {
@@ -95,7 +95,7 @@ html[data-style='soft'] .pl-sel-group {
 }
 
 html[data-style='soft'] .pl-sel-chip {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* Cabeceras: una lista limpia, sin cajas por fila. */
@@ -208,7 +208,7 @@ html[data-style='soft'] .pl-take-badge {
 }
 
 html[data-style='soft'] .pl-track-resize:hover {
-  background: var(--accent);
+  background: var(--accent-mark);
   opacity: 0.4;
 }
 
