@@ -39,6 +39,7 @@ import {
   slotMergeKey,
   type SlotAddress,
 } from './chain-address';
+import { compareChain } from './chain-compare';
 import { chainOwner } from './chain-owner';
 import {
   clearChain,
@@ -282,6 +283,19 @@ function Chain({ at }: { at: ChainRef }) {
           }
           onContextMenu={listMore}
         >
+          {rows.length > 0 && (
+            <button
+              type="button"
+              className="fxc-led"
+              role="switch"
+              aria-checked={rows.some((r) => r.slot.enabled)}
+              aria-label={tr('Oír con los efectos', 'Hear with the effects')}
+              title={tr('Oír con los efectos o sin ellos. Al volver se encienden los que lo estaban.', 'Hear with or without the effects. Coming back turns on the ones that were on.')}
+              onClick={() => compareChain(at)}
+            >
+              <span className="fxc-dot" />
+            </button>
+          )}
           <span className="fxc-title">{tr('Efectos', 'Effects')}</span>
           {listMoreButton}
         </header>

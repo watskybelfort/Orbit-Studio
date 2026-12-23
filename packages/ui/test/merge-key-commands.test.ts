@@ -137,6 +137,7 @@ const NOTAS: Note[] = [0, 1, 2].map((start) => ({ id: `n${start}`, key: 60, star
 const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
   'editors/autotune/AutotunePanel.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
   'editors/autotune/SimpleTune.tsx': () => CADENAS.map((a) => strengthCommand(a, 40)),
+  'editors/fx-chain/chain-compare.ts': () => CADENAS.map((a) => ({ type: 'batch', commands: [patchSlotCommand(a, { enabled: false })] })),
   'editors/fx-chain/FxChain.tsx': () => CADENAS.map((a) => patchSlotCommand(a, { mix: 0.5 })),
   'editors/playlist/SectionLane.tsx': () => [{
     type: 'batch', commands: [
