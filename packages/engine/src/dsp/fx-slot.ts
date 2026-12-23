@@ -121,6 +121,8 @@ export class FxSlot {
   private risen: number;
   /** El `mix` del bloque anterior (NaN = ninguno). */
   private readonly prevMix = new Float64Array(1).fill(NaN);
+  /** La última mezcla que se le dijo a la unidad (`EffectUnit.blend`; NaN = ninguna). */
+  private readonly told = new Float64Array(1).fill(NaN);
 
   /**
    * `slot` es el del proyecto puesto: `enabled` y `mix` se leen de él en cada
@@ -189,6 +191,7 @@ export class FxSlot {
     if (this.fed === 0) return;
     this.fed = 0;
     this.prevMix[0] = NaN;
+    this.told[0] = NaN;
     this.unit.reset();
   }
 
@@ -241,7 +244,11 @@ export class FxSlot {
     if (meter !== null) meter.before(bl, br, n);
     const unit = this.unit;
     if (this.dueCount > 0) this.tellHits(n);
-    unit.blend?.(this.slot.mix);
+    // Solo cuando cambia: un número con decimales por una llamada a clases distintas es un HeapNumber por hueco y bloque.
+    if (unit.blend !== undefined && this.told[0]! !== this.slot.mix) {
+      this.told[0] = this.slot.mix;
+      unit.blend(this.slot.mix);
+    }
     const mix = unit.blend === undefined ? this.slot.mix : 1;
     const rampMix = !Number.isNaN(this.prevMix[0]!) && this.prevMix[0]! !== mix;
     PREV[0] = this.prevMix[0]!;
