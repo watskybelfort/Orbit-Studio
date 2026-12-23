@@ -879,4 +879,42 @@
   .o-tile[data-tile='6'] {
     background: var(--tile-6);
   }
+
+  /* ── Estado vacío ── Qué falta y el botón que lo arregla. */
+  .o-empty {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 4px;
+    padding: 28px 24px;
+    color: var(--text-dim);
+    font: 450 var(--text-sm) / 16px var(--font-ui);
+    text-align: center;
+  }
+
+  .o-empty > svg {
+    margin-bottom: 6px;
+  }
+
+  .o-empty__title {
+    margin: 0;
+    color: var(--text);
+    font: 600 var(--text-md) / 18px var(--font-ui);
+    letter-spacing: -0.008em;
+    text-wrap: balance;
+  }
+
+  .o-empty__text {
+    max-width: 46ch;
+    margin: 0;
+    text-wrap: pretty;
+  }
+
+  .o-empty__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
 }

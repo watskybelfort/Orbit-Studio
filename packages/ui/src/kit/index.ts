@@ -1,5 +1,6 @@
 /** Las piezas de la interfaz. Cómo se usan y cómo se ven todas juntas: `docs/THEMING.md`. */
 export { Button, IconButton, type ButtonLook, type ButtonProps, type IconButtonProps } from './Button';
+export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { Field, SearchField, type FieldProps, type SearchFieldProps } from './Field';
 export { ListButton, ListGroup, ListRow, Tile, type ListButtonProps, type ListGroupProps, type ListRowProps } from './List';
 export { PopupButton, type PopupButtonProps, type PopupOption } from './PopupButton';
