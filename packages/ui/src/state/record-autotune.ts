@@ -33,6 +33,7 @@ import {
   type Project,
   tr,
 } from '@orbit/core';
+import type { MixGenre } from '@orbit/claude-bridge';
 import { autotuneParams, VOCAL_STYLE_PRESET } from '../editors/mixer/vocal-chain';
 import { insertCarriesOtherSound } from './record-plan';
 
@@ -230,11 +231,9 @@ export function recordAutotuneLabel(on: boolean): string {
 }
 
 /**
- * El preset de un Autotune nuevo según el género que se adivina por el tempo
- * (`guessGenre` de claude-bridge): el de la Cadena vocal de ese estilo, y
- * «Natural» cuando el tempo no dice ningún género.
+ * El preset de un Autotune nuevo según el perfil del tema (`song-genre.ts`): el de
+ * la Cadena vocal de ese estilo, y «Natural» si no tiene uno o no se sabe.
  */
-export function presetForGenre(genre: string): string {
-  if (genre === 'trap' || genre === 'reggaeton' || genre === 'boombap') return VOCAL_STYLE_PRESET[genre];
-  return 'natural';
+export function presetForGenre(genre: MixGenre): string {
+  return genre === 'generico' ? 'natural' : VOCAL_STYLE_PRESET[genre];
 }

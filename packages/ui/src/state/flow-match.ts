@@ -27,7 +27,6 @@ import {
   STREAMING_LUFS,
   adviceCommands,
   adviseMix,
-  guessGenre,
   planVoiceOverBeat,
 } from '@orbit/claude-bridge';
 import { create } from 'zustand';
@@ -59,6 +58,7 @@ import {
   type MatchOnDrop,
   type MatchScope,
 } from './auto-match';
+import { currentMixGenre } from './song-genre';
 import { ACTION_TTL_MS, lastLocalUndo, toast, toastWithUndo, undoAction, type ToastAction } from './toasts';
 import { useUiStore } from './ui';
 
@@ -461,7 +461,7 @@ export async function applyMasterLufs(): Promise<void> {
     }
     const master = store.project.mixer[0]!;
     const advice = adviseMix(analysis, {
-      genre: guessGenre(store.project.tempo),
+      genre: currentMixGenre(),
       targetLufs: STREAMING_LUFS,
       master: { index: 0, name: master.name, slots: master.slots.map((s) => s?.kind ?? null) },
     });

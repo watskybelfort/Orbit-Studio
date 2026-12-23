@@ -174,23 +174,25 @@ describe('¿añadir al proyecto o en un arreglo nuevo?', () => {
     const store = storeWithBeat();
     const before = store.project.activeArrangementId;
     const plan = composeBeat({ genre: 'trap', seed: 2, shape: 'loop', loopBars: 4 });
-    const placed = placePlan(store.project, plan, 'new-arrangement', true, newArrangementName(store.project, 'Trap'));
+    const placed = placePlan(store.project, plan, 'new-arrangement', true, newArrangementName(store.project, 'Trap'), true);
     expect(placed.arrangement?.name).toMatch(/Trap/);
     store.dispatch({ type: 'batch', commands: placed.commands }, { label: 'Componer' });
     const active = store.project.activeArrangementId;
     expect(active).toBe(placed.arrangement!.id);
+    expect(store.project.meta.genre).toBe('trap');
     const tracks = Object.values(store.project.playlistTracks).filter((t) => t.arrangementId === active);
     expect(tracks.length).toBeGreaterThan(0);
     expect(placed.applied.startBar).toBe(0);
     store.undo();
     expect(store.project.activeArrangementId).toBe(before);
+    expect(store.project.meta.genre).toBeUndefined();
     expect(store.project.arrangements[placed.arrangement!.id]).toBeUndefined();
   });
 
   it('con el proyecto vacío no se crea arreglo aunque se pida', () => {
     const store = new ProjectStore();
     const plan = composeBeat({ genre: 'trap', seed: 2, shape: 'loop', loopBars: 4 });
-    expect(placePlan(store.project, plan, 'new-arrangement', false, 'x').arrangement).toBeNull();
+    expect(placePlan(store.project, plan, 'new-arrangement', false, 'x', true).arrangement).toBeNull();
   });
 
   it('lo que cambió del proyecto se dice en la línea de estado', () => {

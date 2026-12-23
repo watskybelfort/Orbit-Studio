@@ -702,17 +702,29 @@ export function adviseMix(analysis: MixAnalysis, ctx: MixContext): MixAdvice {
   };
 }
 
-/** Adivina el género por el tempo cuando el usuario no lo dice. */
-export function guessGenre(bpm: number): MixGenre {
-  if (bpm >= 84 && bpm <= 100) return 'reggaeton'; // dembow moderno
+/**
+ * El perfil de un tema del que solo se sabe el tempo. De 84 a 100 caben el dembow
+ * y el boom bap: ninguno de los dos (adivinar reggaetón le ponía su Autotune a
+ * todos los boom bap, V24-06).
+ */
+function profileOfTempo(bpm: number): MixGenre {
   if (bpm >= 70 && bpm < 84) return 'trap'; // trap en mitad de tiempo
   if (bpm >= 60 && bpm < 70) return 'boombap';
   if (bpm >= 130 && bpm <= 160) return 'trap'; // el mismo trap contado a doble
   return 'generico';
 }
 
+/**
+ * Con qué perfil se trata un tema: el de su género y, si no se sabe, el que diga
+ * el tempo. Lo usan la voz al grabar y «Master a −14 LUFS»; `advise_mix` va por
+ * `resolveMixGenre`, que duda más y lo cuenta, porque Claude puede preguntar.
+ */
+export function mixGenreOf(genre: string | null, bpm: number): MixGenre {
+  return genre !== null && Object.hasOwn(COMPOSER_TO_MIX, genre) ? COMPOSER_TO_MIX[genre]! : profileOfTempo(bpm);
+}
+
 /** De dónde salió el criterio de género de `advise_mix`. */
-export type MixGenreSource = 'argumento' | 'beat' | 'tempo';
+export type MixGenreSource = 'argumento' | 'tema' | 'tempo';
 
 export interface ResolvedMixGenre {
   genre: MixGenre;
@@ -738,34 +750,31 @@ const COMPOSER_TO_MIX: Record<string, MixGenre> = {
 /**
  * El criterio de género de `advise_mix` cuando no lo dice quien llama.
  *
- * `guessGenre` por tempo solo es fiable donde un tempo es de UN género: el
- * boom bap del compositor va de 84 a 96 BPM, encima del dembow (84–100), y el
- * techno (134) y el rave (156) caen donde el trap se cuenta a doble tiempo.
- * Aplicar ahí reggaetón o trap a ciegas movía EQ y faders con el perfil de
- * otro género (auditoría 2026-12-17). Así que, por orden:
- * 1. el género del último beat que montó `compose_beat` en esta sesión;
+ * El tempo solo es fiable donde es de UN género: el boom bap del compositor va de
+ * 84 a 96 BPM, encima del dembow (84–100), y el techno (134) y el rave (156) caen
+ * donde el trap se cuenta a doble tiempo. Aplicar ahí reggaetón o trap a ciegas
+ * movía EQ y faders con el perfil de otro género (auditoría 2026-12-17). Así que,
+ * por orden:
+ * 1. el género del tema (`songGenre`);
  * 2. el tempo, solo en las franjas sin ambigüedad (60–83 BPM);
  * 3. si no, el criterio genérico, DICIÉNDOLO, para que el modelo pase `genre`.
- *
- * `guessGenre` se queda como está: lo usan la UI (cadena vocal al grabar,
- * «Master a -14 LUFS») con otras reglas de desempate.
  */
-export function resolveMixGenre(input: { composed?: string | null; bpm: number }): ResolvedMixGenre {
-  const composed = input.composed ?? null;
-  if (composed !== null && composed in COMPOSER_TO_MIX) {
-    const genre = COMPOSER_TO_MIX[composed]!;
+export function resolveMixGenre(input: { song: string | null; bpm: number }): ResolvedMixGenre {
+  const { song } = input;
+  if (song !== null && Object.hasOwn(COMPOSER_TO_MIX, song)) {
+    const genre = COMPOSER_TO_MIX[song]!;
     const own = genre !== 'generico';
     return {
       genre,
-      source: 'beat',
+      source: 'tema',
       note: own
-        ? `criterio ${GENRE_LABELS[genre]}, el del beat que montó compose_beat (${composed})`
-        : `${composed} todavía no tiene perfil de mezcla propio: criterio genérico (no el de trap). Pasa genre si quieres otro`,
+        ? `criterio ${GENRE_LABELS[genre]}, el género del tema (${song})`
+        : `${song} todavía no tiene perfil de mezcla propio: criterio genérico (no el de trap). Pasa genre si quieres otro`,
     };
   }
   const bpm = Math.round(input.bpm);
   if (bpm >= 60 && bpm < 84) {
-    const genre = guessGenre(input.bpm);
+    const genre = profileOfTempo(input.bpm);
     return { genre, source: 'tempo', note: `criterio ${GENRE_LABELS[genre]}, deducido de los ${bpm} BPM` };
   }
   const why =

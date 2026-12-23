@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createPattern } from '@orbit/core';
-import type { StyleProfile, TrackFeatures } from '@orbit/sound-library';
+import type { ComposedBeat, StyleProfile, TrackFeatures } from '@orbit/sound-library';
 import { chordName } from '../src/composer-tools';
-import { TOOLS, ToolExecutor, parseKeyRoot, parseScale, type ComposedBeat, type ComposerHost } from '../src';
+import { TOOLS, ToolExecutor, parseKeyRoot, parseScale, type ComposerHost } from '../src';
 
 function features(name: string, bpm: number): TrackFeatures {
   const lane = (hits: number[]) => Array.from({ length: 16 }, (_, i) => (hits.includes(i) ? 0.9 : 0.02));
@@ -383,6 +383,30 @@ describe('avisar a la app de lo que se compuso', () => {
     expect(roles).toEqual([undefined, 'melody']);
     expect(seen[1]!.applied).toBe(seen[0]!.applied);
     expect(seen[1]!.plan.parts.find((p) => p.role === 'melody')).not.toEqual(melody);
+  });
+});
+
+describe('el género del beat (V24-06)', () => {
+  const executorWith = (canSaveGenre?: () => boolean) => {
+    const store = new ProjectStore();
+    const host: ComposerHost = {
+      listProfiles: async () => [],
+      saveProfile: async () => undefined,
+      analyzeSample: async (ref) => ({ name: ref, features: null }),
+      canSaveGenre,
+    };
+    return { store, executor: new ToolExecutor(store, undefined, undefined, undefined, undefined, undefined, host) };
+  };
+
+  it('queda en el tema, salvo en una sala', async () => {
+    const alone = executorWith();
+    await alone.executor.execute('compose_beat', { genre: 'boombap', seed: 1 });
+    expect(alone.store.project.meta.genre).toBe('boombap');
+
+    const inRoom = executorWith(() => false);
+    await inRoom.executor.execute('compose_beat', { genre: 'boombap', seed: 1 });
+    expect(inRoom.store.project.meta.genre).toBeUndefined();
+    expect(Object.keys(inRoom.store.project.channels).length).toBeGreaterThan(0);
   });
 });
 

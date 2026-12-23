@@ -17,10 +17,11 @@
  * género: el dembow sigue siendo dembow, pero no es el mismo dembow siempre.
  */
 
-import { CHANNEL_SLOTS, tr, type InstrumentKind } from '@orbit/core';
+import { CHANNEL_SLOTS, PROJECT_GENRES, tr, type InstrumentKind, type ProjectGenre } from '@orbit/core';
 
-export const COMPOSER_GENRES = ['trap', 'reggaeton', 'neoperreo', 'boombap', 'techno', 'rave'] as const;
-export type ComposerGenre = (typeof COMPOSER_GENRES)[number];
+/** Los del proyecto: el género que se compone es el que se guarda en el tema. */
+export const COMPOSER_GENRES = PROJECT_GENRES;
+export type ComposerGenre = ProjectGenre;
 
 export function isComposerGenre(value: unknown): value is ComposerGenre {
   return typeof value === 'string' && (COMPOSER_GENRES as readonly string[]).includes(value);

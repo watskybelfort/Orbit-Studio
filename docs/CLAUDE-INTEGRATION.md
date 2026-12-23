@@ -50,12 +50,12 @@ número de arriba) deja de coincidir con ella.
 | `list_style_profiles` / `learn_style` / `analyze_reference` / `compose_from_reference` | Perfiles de estilo medidos de audio: listarlos, entrenarlos (un `profile` que no existe es un error, no uno nuevo), analizar una referencia y componer con su temática |
 | `undo` / `redo` | Deshacer/rehacer el último cambio hecho por Claude, sin tocar los del usuario |
 
-`advise_mix` con `genre: "auto"` no adivina a ciegas: usa el género del último
-beat de `compose_beat` (neo perreo se mezcla como reggaetón; techno y rave, que
-aún no tienen perfil de mezcla propio, con el genérico) y, si no hay, el tempo
-solo donde no es ambiguo (60-83 BPM). En 84-100 BPM (reggaetón o boom bap) o
-130-160 (trap a doble tiempo, techno o rave) usa el genérico y lo dice. La
-respuesta siempre cuenta de dónde salió el criterio.
+`advise_mix` con `genre: "auto"` no adivina a ciegas: usa el género del tema, el
+del último beat o el elegido en «Info del proyecto» (neo perreo se mezcla como
+reggaetón; techno y rave, que aún no tienen perfil de mezcla propio, con el
+genérico) y, si no hay, el tempo solo donde no es ambiguo (60-83 BPM). En
+84-100 BPM (reggaetón o boom bap) o 130-160 (trap a doble tiempo, techno o rave)
+usa el genérico y lo dice. La respuesta siempre cuenta de dónde salió el criterio.
 
 Las tools se ejecutan **de una en una en todo el puente**, vengan de la sesión
 de Claude Code que vengan: el host WS tiene una sola cola, y el renderer otra

@@ -1737,7 +1737,7 @@ export class ToolExecutor {
     }
     const resolved =
       genreArg === 'auto'
-        ? resolveMixGenre({ composed: this.composer.lastGenre(), bpm: this.project.tempo })
+        ? resolveMixGenre({ song: this.composer.songGenre(), bpm: this.project.tempo })
         : { genre: genreArg as MixGenre, note: `criterio ${GENRE_LABELS[genreArg as MixGenre]}, el pedido` };
     const genre = resolved.genre;
 

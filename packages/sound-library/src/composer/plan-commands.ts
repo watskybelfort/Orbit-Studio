@@ -59,6 +59,11 @@ export interface ApplyPlanOptions {
   addSections?: boolean;
   /** Si se monta la cadena del master cuando no tiene limitador (por defecto sí). */
   masterChain?: boolean;
+  /**
+   * Si el tema se queda con el género del beat. Hay que pedirlo: en una sala no se
+   * puede, porque una v3.24 rechaza el lote entero (ver `songGenre`).
+   */
+  setGenre?: boolean;
 }
 
 /** Lo que quedó montado: para contarlo y para recomponer una parte después. */
@@ -312,6 +317,7 @@ export function planToCommands(project: Project, plan: BeatPlan, opts: ApplyPlan
   }
   const key = planKeyCommand(project, plan, opts.setTransport !== false);
   if (key) commands.push(key);
+  if (opts.setGenre && project.meta.genre !== plan.genre) commands.push({ type: 'setMeta', patch: { genre: plan.genre } });
 
   // Pistas de playlist vacías del arrangement activo, en orden: se reutilizan
   // antes de crear nuevas (el proyecto vacío trae ocho «Pista N»).

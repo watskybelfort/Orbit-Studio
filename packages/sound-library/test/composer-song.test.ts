@@ -2,7 +2,17 @@
 
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, inScale, SCALES, type ProjectKey } from '@orbit/core';
-import { composeBeat, planToCommands, songContext, songDefaults, type SongContext } from '../src';
+import {
+  composeBeat,
+  isComposerGenre,
+  planToCommands,
+  rememberBeat,
+  songContext,
+  songDefaults,
+  songGenre,
+  type ComposerGenre,
+  type SongContext,
+} from '../src';
 
 const fa: ProjectKey = { root: 5, scale: 'Menor natural', source: 'manual' };
 const blank: SongContext = { tempo: 140, key: undefined, hasContent: false };
@@ -90,5 +100,54 @@ describe('del tema al proyecto', () => {
     const project = createEmptyProject();
     project.tempo = 144.47;
     expect(compose(project).store.project.tempo).toBe(144.47);
+  });
+});
+
+describe('género del tema (V24-06)', () => {
+  /** Compone y monta un beat. En una sala el género no se guarda. */
+  const mount = (store: ProjectStore, genre: ComposerGenre, inRoom = false) => {
+    const before = songContext(store.project);
+    const options = { genre, seed: 5, shape: 'loop', loopBars: 2 } as const;
+    const plan = composeBeat(options);
+    const { commands, applied } = planToCommands(store.project, plan, { setGenre: !inRoom });
+    store.dispatch({ type: 'batch', commands });
+    return rememberBeat(before, store.project, { plan, applied, options });
+  };
+
+  it('componer lo escribe en el proyecto, y un solo Deshacer lo quita con el beat', () => {
+    const store = new ProjectStore();
+    const last = mount(store, 'boombap');
+    expect(store.project.meta.genre).toBe('boombap');
+    expect(songGenre(store.project, last)).toBe('boombap');
+    expect(songGenre(store.project, null)).toBe('boombap');
+    store.undo();
+    expect(store.project.meta.genre).toBeUndefined();
+    expect(songGenre(store.project, last)).toBeNull();
+  });
+
+  it('en una sala no va en el lote: manda el último beat mientras quede algo de él', () => {
+    const store = new ProjectStore();
+    mount(store, 'trap');
+    const last = mount(store, 'boombap', true);
+    expect(store.project.meta.genre).toBe('trap');
+    expect(songGenre(store.project, last)).toBe('boombap');
+    store.undo();
+    expect(songGenre(store.project, last)).toBe('trap');
+  });
+
+  it('lo que alguien elija después gana al último beat', () => {
+    const store = new ProjectStore();
+    const last = mount(store, 'trap');
+    store.dispatch({ type: 'setMeta', patch: { genre: 'techno' } });
+    expect(songGenre(store.project, last)).toBe('techno');
+    store.dispatch({ type: 'setMeta', patch: { genre: undefined } });
+    expect(songGenre(store.project, last)).toBeNull();
+  });
+
+  it('el de una versión más nueva se guarda, pero aquí cuenta como ninguno', () => {
+    const project = createEmptyProject();
+    Object.assign(project.meta, { genre: 'drill' });
+    expect(isComposerGenre('drill')).toBe(false);
+    expect(songGenre(project, null)).toBeNull();
   });
 });

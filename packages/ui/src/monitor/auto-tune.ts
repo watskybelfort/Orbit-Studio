@@ -14,11 +14,11 @@ import {
   type ProjectKey,
 } from '@orbit/core';
 import { harmonyFromNotes } from '@orbit/engine';
-import { guessGenre } from '@orbit/claude-bridge';
 import { keyStatus, matchKeyCommand } from '../editors/autotune/simple-model';
 import { store } from '../state/app';
 import { setVoiceTuner, type VoiceTuneRequest } from '../state/input-monitor';
 import { presetForGenre } from '../state/record-autotune';
+import { currentMixGenre } from '../state/song-genre';
 import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
 import { planVocalSetup } from '../state/vocal';
 import {
@@ -71,7 +71,7 @@ export function decideAutoTune(request: VoiceTuneRequest): AutoTuneDecision {
     recording: request.recording,
     fixedTrack: request.fixedTrack === true,
     seen: request.explicit ? () => false : hasSeenAutotune,
-    presetId: presetForGenre(guessGenre(store.project.tempo)),
+    presetId: presetForGenre(currentMixGenre()),
     voiceRange: prefs.voiceRange,
     newId,
     vocalSetup: planVocalSetup,
@@ -90,7 +90,7 @@ export function applyAutoTune(request: VoiceTuneRequest): AutoTuneDecision {
     markAutotuneSeen(seenKey(store.project, decision.trackIndex));
   }
   if (!decision.command) return decision;
-  const presetId = presetForGenre(guessGenre(store.project.tempo));
+  const presetId = presetForGenre(currentMixGenre());
   const before = request.before ?? [];
   store.dispatch(
     before.length > 0

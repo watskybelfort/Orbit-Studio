@@ -21,7 +21,7 @@ import {
   adviceCommands,
   adviseMix,
   formatAdvice,
-  guessGenre,
+  mixGenreOf,
   resolveMixGenre,
   type MixAdvice,
   type MixContext,
@@ -306,40 +306,49 @@ describe('tool advise_mix (executor)', () => {
   });
 });
 
-describe('guessGenre', () => {
-  it('deduce el género por el tempo del proyecto', () => {
-    expect(guessGenre(76)).toBe('trap'); // boom bap oscuro a mitad de tiempo / trap
-    expect(guessGenre(64)).toBe('boombap');
-    expect(guessGenre(95)).toBe('reggaeton');
-    expect(guessGenre(140)).toBe('trap');
-    expect(guessGenre(174)).toBe('generico');
+describe('mixGenreOf (V24-06)', () => {
+  it('el género del tema manda, vaya al tempo que vaya', () => {
+    expect(mixGenreOf('boombap', 92)).toBe('boombap');
+    expect(mixGenreOf('neoperreo', 98)).toBe('reggaeton');
+    expect(mixGenreOf('techno', 134)).toBe('generico');
+    expect(mixGenreOf('rave', 156)).toBe('generico');
+  });
+
+  it('sin género, el tempo; donde caben el dembow y el boom bap no elige ninguno', () => {
+    expect(mixGenreOf(null, 76)).toBe('trap'); // trap a mitad de tiempo
+    expect(mixGenreOf(null, 64)).toBe('boombap');
+    expect(mixGenreOf(null, 140)).toBe('trap');
+    for (const bpm of [84, 92, 100, 174]) expect(mixGenreOf(null, bpm), String(bpm)).toBe('generico');
+    // Uno que esta versión no conoce, como si no hubiera.
+    expect(mixGenreOf('drill', 140)).toBe('trap');
+    expect(mixGenreOf('toString', 92)).toBe('generico');
   });
 });
 
 
 describe('resolveMixGenre (auditoría 2026-12-17, hallazgo 4)', () => {
-  it('el género del último beat manda sobre el tempo', () => {
-    expect(resolveMixGenre({ composed: 'boombap', bpm: 90 })).toMatchObject({ genre: 'boombap', source: 'beat' });
-    expect(resolveMixGenre({ composed: 'neoperreo', bpm: 96 }).genre).toBe('reggaeton');
-    expect(resolveMixGenre({ composed: 'trap', bpm: 140 }).genre).toBe('trap');
+  it('el género del tema manda sobre el tempo', () => {
+    expect(resolveMixGenre({ song: 'boombap', bpm: 90 })).toMatchObject({ genre: 'boombap', source: 'tema' });
+    expect(resolveMixGenre({ song: 'neoperreo', bpm: 96 }).genre).toBe('reggaeton');
+    expect(resolveMixGenre({ song: 'trap', bpm: 140 }).genre).toBe('trap');
   });
 
   it('techno y rave no se mezclan con el perfil de trap', () => {
-    for (const composed of ['techno', 'rave']) {
-      const r = resolveMixGenre({ composed, bpm: composed === 'techno' ? 134 : 156 });
+    for (const song of ['techno', 'rave']) {
+      const r = resolveMixGenre({ song, bpm: song === 'techno' ? 134 : 156 });
       expect(r.genre).toBe('generico');
       expect(r.note).toMatch(/no tiene perfil de mezcla propio/);
     }
   });
 
-  it('sin beat, los tempos ambiguos no aplican reggaetón ni trap a ciegas y lo dicen', () => {
+  it('sin género, los tempos ambiguos no aplican reggaetón ni trap a ciegas y lo dicen', () => {
     for (const bpm of [84, 90, 94, 100]) {
-      const r = resolveMixGenre({ bpm });
+      const r = resolveMixGenre({ song: null, bpm });
       expect(r.genre).toBe('generico');
       expect(r.note).toMatch(/reggaetón o boom bap/);
     }
     for (const bpm of [134, 140, 156]) {
-      const r = resolveMixGenre({ bpm });
+      const r = resolveMixGenre({ song: null, bpm });
       expect(r.genre).toBe('generico');
       expect(r.note).toMatch(/trap a doble tiempo, techno o rave/);
       expect(r.note).toMatch(/Pasa genre/);
@@ -347,8 +356,8 @@ describe('resolveMixGenre (auditoría 2026-12-17, hallazgo 4)', () => {
   });
 
   it('las franjas sin ambigüedad siguen deduciéndose del tempo', () => {
-    expect(resolveMixGenre({ bpm: 64 })).toMatchObject({ genre: 'boombap', source: 'tempo' });
-    expect(resolveMixGenre({ bpm: 76 })).toMatchObject({ genre: 'trap', source: 'tempo' });
+    expect(resolveMixGenre({ song: null, bpm: 64 })).toMatchObject({ genre: 'boombap', source: 'tempo' });
+    expect(resolveMixGenre({ song: null, bpm: 76 })).toMatchObject({ genre: 'trap', source: 'tempo' });
   });
 
   it('advise_mix auto usa el género del beat compuesto y lo dice en la respuesta', async () => {
@@ -362,7 +371,7 @@ describe('resolveMixGenre (auditoría 2026-12-17, hallazgo 4)', () => {
     await executor.execute('compose_beat', { genre: 'boombap', seed: 7, bpm: 90, shape: 'loop', loopBars: 2 });
     const { text } = await executor.execute('advise_mix', {});
     expect(text).toContain('criterio boom bap');
-    expect(text).toMatch(/Género: criterio boom bap, el del beat que montó compose_beat \(boombap\)/);
+    expect(text).toMatch(/Género: criterio boom bap, el género del tema \(boombap\)/);
   });
 
   it('advise_mix auto a 134 BPM sin beat compuesto dice que el género es desconocido', async () => {

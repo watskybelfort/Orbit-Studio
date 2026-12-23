@@ -35,6 +35,7 @@ import {
   updateForm,
   useComposerStore,
 } from '../state/composer';
+import { useLastBeat } from '../state/last-beat';
 import { askName } from '../shell/name-dialog';
 import { useProject } from '../state/useProject';
 import { bpmHint, composeNotices, genreDescription, keyHints, moodText, rollSeed, toComposeOptions } from './composer-form';
@@ -48,7 +49,7 @@ export function ComposerPanel() {
   const busy = useComposerStore((s) => s.busy);
   const status = useComposerStore((s) => s.status);
   const error = useComposerStore((s) => s.error);
-  const last = useComposerStore((s) => s.last);
+  const last = useLastBeat((s) => s.beat);
   const [newSound, setNewSound] = useState(false);
   const [dropTarget, setDropTarget] = useState<'train' | 'reference' | null>(null);
   // Tempo, tonalidad y si ya suena algo: «Auto» los respeta y el pie dice lo

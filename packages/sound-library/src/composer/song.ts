@@ -12,14 +12,15 @@
 
 import { DEFAULT_TEMPO, SCALES, isProjectEmpty, type Project, type ProjectKey } from '@orbit/core';
 import { COMPOSE_BPM, type BeatPlan, type ComposeOptions } from './compose';
-import { GENRE_PRESETS, genreVariants, type ComposerGenre, type GenrePreset } from './genres';
+import { GENRE_PRESETS, genreVariants, isComposerGenre, type ComposerGenre, type GenrePreset } from './genres';
+import type { AppliedBeat } from './plan-commands';
 
 export interface SongContext {
   tempo: number;
   key: ProjectKey | undefined;
   /** ¿Hay ya algo, canales o clips? */
   hasContent: boolean;
-  /** El tempo que decidió el compositor en un beat anterior, no la persona (`composedTempoAfter`). */
+  /** El tempo que decidió el compositor en un beat anterior, no la persona (`ComposedBeat`). */
   composedTempo?: number;
 }
 
@@ -27,18 +28,45 @@ export function songContext(project: Project, composedTempo?: number): SongConte
   return { tempo: project.tempo, key: project.key, hasContent: !isProjectEmpty(project), composedTempo };
 }
 
+/** Un beat ya montado en el proyecto: con qué se compuso y qué dejó puesto por su cuenta. */
+export interface ComposedBeat {
+  plan: BeatPlan;
+  applied: AppliedBeat;
+  options: ComposeOptions;
+  /**
+   * El tempo, si no lo eligió nadie: el siguiente beat puede cambiarlo. Se arrastra
+   * de uno a otro: el segundo trap va a los 142 del primero y siguen siendo del
+   * compositor; los 100 que alguien puso a mano, nunca.
+   */
+  composedTempo?: number;
+  /** El género del proyecto justo después. Si ya no es este, alguien eligió otro. */
+  genreLeft?: string;
+}
+
+/** Lo que hay que recordar de un beat. `before` es el tema de antes y `after`, el proyecto ya con el beat. */
+export function rememberBeat(
+  before: SongContext,
+  after: Project,
+  { plan, applied, options }: Pick<ComposedBeat, 'plan' | 'applied' | 'options'>,
+): ComposedBeat {
+  const own = options.bpm === undefined ? plan.bpm : options.bpm === before.composedTempo ? options.bpm : undefined;
+  return { plan, applied, options, composedTempo: own, genreLeft: after.meta.genre };
+}
+
 /**
- * El tempo que un beat deja sin que nadie lo eligiera, para el `songContext` del
- * siguiente. Se arrastra de uno a otro: el segundo trap va a los 142 del primero
- * y siguen siendo del compositor; los 100 que alguien puso a mano, nunca.
+ * El género del tema. Es el que lleva el proyecto, salvo si se compuso en una
+ * sala, donde no se puede guardar (90 §3.1): ahí manda el último beat mientras
+ * quede algo de él y nadie haya elegido otro después.
  */
-export function composedTempoAfter(
-  song: SongContext,
-  options: Pick<ComposeOptions, 'bpm'>,
-  plan: Pick<BeatPlan, 'bpm'>,
-): number | undefined {
-  if (options.bpm === undefined) return plan.bpm;
-  return options.bpm === song.composedTempo ? song.composedTempo : undefined;
+export function songGenre(
+  project: Pick<Project, 'channels' | 'meta'>,
+  last: Pick<ComposedBeat, 'applied' | 'genreLeft'> & { plan: Pick<BeatPlan, 'genre'> } | null,
+): ComposerGenre | null {
+  const { genre } = project.meta;
+  if (last && last.genreLeft === genre && last.applied.parts.some((p) => Object.hasOwn(project.channels, p.channelId))) {
+    return last.plan.genre;
+  }
+  return isComposerGenre(genre) ? genre : null;
 }
 
 /** Lo que se pidió al componer: `undefined` es «Auto». */

@@ -119,9 +119,10 @@ describe('componer de verdad', () => {
     expect(channelInUse(app.store.project, ui.getState().pianoRollChannelId)).toBeUndefined();
   });
 
-  it('rehacer el verso no salta al hook: se queda el patrón que se mira', () => {
+  it('rehacer el verso no salta al hook: se queda el patrón que se mira', async () => {
     composer.composeIntoProject({ genre: 'trap', seed: 3 });
-    const { applied } = composer.useComposerStore.getState().last!;
+    const { useLastBeat } = await import('../src/state/last-beat');
+    const { applied } = useLastBeat.getState().beat!;
     const bass = applied.parts.find((p) => p.role === 'bass')!;
     const patterns = Object.values(bass.patterns);
     for (const id of patterns) {

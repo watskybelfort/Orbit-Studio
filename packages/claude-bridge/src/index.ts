@@ -23,7 +23,6 @@ export {
   MAX_LEARN_SAMPLES,
   parseKeyRoot,
   parseScale,
-  type ComposedBeat,
   type ComposerHost,
 } from './composer-tools';
 export {
@@ -35,7 +34,7 @@ export {
   adviceCommands,
   adviseMix,
   formatAdvice,
-  guessGenre,
+  mixGenreOf,
   resolveMixGenre,
 } from './mix-advisor';
 export {

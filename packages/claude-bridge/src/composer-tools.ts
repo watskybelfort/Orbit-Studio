@@ -26,7 +26,6 @@ import {
   ROLE_LABELS,
   SHAPE_TOTAL,
   composeBeat,
-  composedTempoAfter,
   createProfile,
   describePlan,
   extendProfile,
@@ -39,13 +38,16 @@ import {
   isComposerRole,
   planToCommands,
   recomposePart,
+  rememberBeat,
   replacePartCommands,
   songContext,
   songDefaults,
+  songGenre,
   tempoFitsGenre,
   tempoWasChosen,
   type AppliedBeat,
   type BeatPlan,
+  type ComposedBeat,
   type ComposeOptions,
   type ComposerGenre,
   type ComposerMood,
@@ -64,15 +66,6 @@ import {
   reqArray,
   reqString,
 } from './args';
-
-/** Un beat ya montado en el proyecto, con lo que se pidió para componerlo. */
-export interface ComposedBeat {
-  plan: BeatPlan;
-  applied: AppliedBeat;
-  options: ComposeOptions;
-  /** El tempo, si lo decidió el compositor y no la persona: el siguiente beat puede cambiarlo. */
-  composedTempo?: number;
-}
 
 /** Lo que el renderer pone para que el compositor lea audio y guarde perfiles. */
 export interface ComposerHost {
@@ -101,6 +94,8 @@ export interface ComposerHost {
    * el tempo y las partes por rehacer son los mismos los pida quien los pida.
    */
   lastBeat?(): ComposedBeat | null;
+  /** ¿Se puede guardar el género en el tema? En una sala, no. Sin app no hay sala. */
+  canSaveGenre?(): boolean;
 }
 
 /** Audios que learn_style mide de una vez (el esquema de tools.ts anuncia el mismo tope). */
@@ -216,16 +211,12 @@ export class ComposerTools {
   }
 
   /**
-   * Género del último beat montado, si alguna de sus partes sigue en el
-   * proyecto. Es el mejor criterio que tiene `advise_mix` cuando nadie le dice
-   * el género: el tempo solo no distingue boom bap de reggaetón ni techno de
-   * trap a doble tiempo.
+   * Género del tema. Es el mejor criterio que tiene `advise_mix` cuando nadie se
+   * lo dice: el tempo solo no distingue boom bap de reggaetón ni techno de trap a
+   * doble tiempo.
    */
-  lastGenre(): ComposerGenre | null {
-    const { last } = this;
-    if (!last) return null;
-    const channels = this.store.project.channels;
-    return last.applied.parts.some((p) => Object.hasOwn(channels, p.channelId)) ? last.plan.genre : null;
+  songGenre(): ComposerGenre | null {
+    return songGenre(this.store.project, this.last);
   }
 
   private dispatchBatch(label: string, commands: Parameters<ProjectStore['dispatch']>[0][]): void {
@@ -342,9 +333,10 @@ export class ComposerTools {
     const { commands, applied, samples } = planToCommands(this.store.project, plan, {
       startBar: startBar === undefined ? undefined : Math.floor(startBar),
       setTransport: optBoolean(a, 'setTempo') ?? true,
+      setGenre: this.host?.canSaveGenre?.() ?? true,
     });
     this.dispatchBatch(label, commands);
-    this.remember({ plan, applied, options: opts, composedTempo: composedTempoAfter(song, opts, plan) });
+    this.remember(rememberBeat(song, this.store.project, { plan, applied, options: opts }));
     await this.host?.loadSamples?.(samples);
     return [this.describe(plan, applied), this.tempoNote(plan, song)].filter((x) => x !== null).join('\n');
   }

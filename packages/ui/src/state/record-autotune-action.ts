@@ -5,7 +5,6 @@
  */
 
 import { armedInputRoutes, newId, tr } from '@orbit/core';
-import { guessGenre } from '@orbit/claude-bridge';
 import { store } from './app';
 import { currentInputRoutes, listenThroughTrack, patchInputRoute, toggleInputMonitor, useInputMonitorStore } from './input-monitor';
 import {
@@ -16,6 +15,7 @@ import {
   recordAutotuneToggleCommand,
   type RecordAutotuneState,
 } from './record-autotune';
+import { currentMixGenre } from './song-genre';
 import { planVocalSetup } from './vocal';
 import { lastLocalUndo, toast, toastWithUndo } from './toasts';
 
@@ -54,7 +54,7 @@ export function toggleRecordAutotune(): void {
   // Al encender con la entrada aún en el insert del beat, prepara la voz en
   // uno libre y pone allí el Autotune, todo en un paso de undo (N-01).
   const command = recordAutotuneToggleCommand(project, route, on, {
-    presetId: presetForGenre(guessGenre(project.tempo)),
+    presetId: presetForGenre(currentMixGenre()),
     newId,
     vocalSetup: planVocalSetup,
   });

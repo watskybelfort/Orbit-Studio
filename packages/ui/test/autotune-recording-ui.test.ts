@@ -198,7 +198,6 @@ describe('«Grabar con autotune»', () => {
     expect(button).not.toMatch(/useState\(/);
     const action = readSource('state/record-autotune-action.ts');
     expect(action).toContain('store.dispatch(command, { label })');
-    expect(action).toContain('presetForGenre(guessGenre(project.tempo))');
   });
 });
 
