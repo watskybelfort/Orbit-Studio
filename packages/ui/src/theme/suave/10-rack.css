@@ -282,6 +282,11 @@ html[data-style='soft'] .rack-name {
   font-size: var(--text-sm);
 }
 
+/* El nombre se oscurece con toda la fila: en gris se quedaba en 4,3:1 en claro. */
+html[data-style='soft'] .rack-row:hover .rack-name:not(.sel) {
+  color: var(--text);
+}
+
 html[data-style='soft'] .rack-name:hover {
   background: var(--fill-pressed);
   color: var(--text);
