@@ -4,18 +4,16 @@
  * punto que dice por dónde va el nivel.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
-import { formatParamValue, paramLabel, tr, type Id } from '@orbit/core';
-import { SLOT_POINT_STRIDE } from '@orbit/engine';
+import { useMemo } from 'react';
+import { formatParamValue, paramLabel, tr } from '@orbit/core';
 import type { Size } from '../../widgets/floating-place';
 import type { GraphProps, SlotControls } from '../controls';
 import { compMakeup, compOut, compReduction, ratioFor } from '../curves/dynamics';
-import { toDb } from '../levels';
 import { curvePath, fromUnit, toUnit, type Axis } from '../plot/axes';
 import type { NodeSide } from '../plot/node-drag';
+import { LevelDot } from '../plot/LevelDot';
 import { Plot, PlotGrid, PlotNode, type Mark } from '../plot/Plot';
 import { PlotHistory } from '../plot/PlotHistory';
-import { watchSlot } from '../slot-watch';
 
 const LEVELS: Axis = { min: -60, max: 0 };
 /** Al limitador solo le importa lo de arriba. */
@@ -87,7 +85,7 @@ function CompCurve({ id, controls, params }: Omit<GraphProps, 'live'>) {
           <PlotGrid size={size} x={LEVEL_MARKS.map((m) => ({ ...m, strong: false }))} y={LEVEL_MARKS.map(({ at }) => ({ at }))} />
           <line className="plot-diagonal" x1={0} y1={size.h} x2={size.w} y2={0} />
           <CompPath size={size} params={params} />
-          <LevelDot id={id} size={size} params={params} />
+          <LevelDot id={id} size={size} x={LEVELS} y={LEVELS} out={(db) => compOut(params, db)} working={(db) => compReduction(params, db) < -0.1} />
           <PlotNode controls={controls} name={paramLabel('Makeup')} text={textOf(controls, 'makeup')} y={side(controls, 'makeup', lift)} at={{ x: toUnit(LEVELS, LOW) }} off={manual === 0} />
           <PlotNode
             controls={controls}
@@ -110,24 +108,6 @@ const LOW = -52;
 function CompPath({ size: { w, h }, params }: { size: Size; params: Record<string, number> }) {
   const d = useMemo(() => curvePath(w, (t) => (1 - toUnit(LEVELS, compOut(params, fromUnit(LEVELS, t)))) * h), [w, h, params]);
   return <path className="plot-curve" d={d} />;
-}
-
-/** Por dónde va el nivel ahora mismo. */
-function LevelDot({ id, size, params }: { id: Id; size: Size; params: Record<string, number> }) {
-  const el = useRef<SVGCircleElement>(null);
-  const latest = useRef({ size, params });
-  latest.current = { size, params };
-  useEffect(() => watchSlot(id, 0, ({ points, count }) => {
-    if (count === 0 || !el.current) return;
-    let level = 0;
-    for (let i = 0; i < count; i++) level = Math.max(level, points[i * SLOT_POINT_STRIDE + 3]!);
-    const db = toDb(level);
-    const { size: s, params: p } = latest.current;
-    el.current.style.opacity = db > LEVELS.min ? '1' : '0';
-    el.current.style.transform = `translate(${toUnit(LEVELS, db) * s.w}px, ${(1 - toUnit(LEVELS, compOut(p, db))) * s.h}px)`;
-    el.current.classList.toggle('is-working', compReduction(p, db) < -0.1);
-  }), [id]);
-  return <circle ref={el} className="plot-level" r={4.5} style={{ opacity: 0 }} />;
 }
 
 /** El techo, y hasta dónde llega lo que entra antes de tocarlo: bajar esa línea es empujar más. */

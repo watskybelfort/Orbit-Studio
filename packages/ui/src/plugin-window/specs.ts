@@ -22,9 +22,9 @@ const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   compressor: { size: { w: 660, h: 420 } },
   limiter: { size: M },
   gate: { size: M },
-  clipper: { size: S, hero: 'push' },
+  clipper: { size: M },
   reverb: { size: M },
-  deesser: { size: S, hero: 'freq' },
+  deesser: { size: M },
   convolver: { size: S, hero: 'decay' },
   vinyl: { size: S, hero: 'crackle' },
   delay: { size: M },
@@ -49,3 +49,5 @@ export function fxLook(kind: string, specs: readonly ParamSpec[]): FxLook {
 
 /** Por debajo de este ancho, A/B se va a «más» y la mezcla es la última perilla. */
 export const NARROW = 560;
+/** Y desde este, la mezcla lleva su nombre: antes, el que se cortaba era el del efecto. */
+export const ROOMY = 640;

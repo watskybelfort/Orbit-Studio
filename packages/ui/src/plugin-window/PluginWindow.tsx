@@ -33,7 +33,7 @@ import type { SlotControls } from './controls';
 import { bandKeys, bandOn, eqBands } from './curves/eq-bands';
 import { slotState, stateCommand } from './slot-state';
 import { SlotMeter } from './SlotMeters';
-import { fxLook, NARROW, REDUCES, UNMETERED } from './specs';
+import { fxLook, NARROW, REDUCES, ROOMY, UNMETERED } from './specs';
 import { useSlot, useSlotKind, type SlotKind, type SlotView } from './use-slot';
 import { boxFx, closeFx, compactFx, fitSize, keepFx, raiseFx, shownBox, type FxWindow } from './window-store';
 
@@ -186,7 +186,7 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
         )}
         {known && !narrow && slot.kind !== 'analyzer' && (
           <span className="fxw-mix">
-            <span className="fxw-mix-text">{tr('Mezcla', 'Mix')} <b>{formatPercent(slot.mix)}</b></span>
+            <span className="fxw-mix-text">{box.w >= ROOMY && tr('Mezcla', 'Mix')} <b>{formatPercent(slot.mix)}</b></span>
             {mix(28)}
           </span>
         )}

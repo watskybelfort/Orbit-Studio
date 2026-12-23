@@ -11,6 +11,8 @@ import type { GraphProps, SlotControls } from '../controls';
 import type { EqBand } from '../curves/eq-bands';
 import type { RenderParam } from '../PluginWindow';
 import type { SlotKind, SlotView } from '../use-slot';
+import { ClipBody } from './ClipBody';
+import { DeEsserBody } from './DeEsserBody';
 import { DelayBody } from './DelayBody';
 import { DynamicsBody, LimiterBody } from './DynamicsBody';
 import { EqBody } from './EqBody';
@@ -25,6 +27,8 @@ const GRAPHS: Partial<Record<EffectKind, ComponentType<GraphProps>>> = {
   compressor: (props) => <DynamicsBody {...props} kind="compressor" />,
   gate: (props) => <DynamicsBody {...props} kind="gate" />,
   limiter: LimiterBody,
+  clipper: ClipBody,
+  deesser: DeEsserBody,
   autofilter: FilterBody,
   delay: DelayBody,
   reverb: ReverbBody,

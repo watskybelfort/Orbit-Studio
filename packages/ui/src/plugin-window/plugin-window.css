@@ -34,9 +34,9 @@
   flex: none;
 }
 
+/* No encoge: antes se recortan su pista y el preajuste. */
 .fxw-name {
-  flex: 0 1 auto;
-  min-width: 48px;
+  max-width: 46%;
   overflow: hidden;
   font-size: var(--text-md);
   font-weight: 600;
@@ -80,7 +80,7 @@
 }
 
 .fxw-mix-text {
-  min-width: 82px;
+  min-width: 40px;
   color: var(--text-dim);
   font-size: var(--text-xs);
   text-align: right;

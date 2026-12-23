@@ -1,8 +1,10 @@
-/** Filtro, delay y reverb (PLG-15): lo que se dibuja es lo que hace el motor. */
+/** Filtro, delay, reverb, recorte y de-esser (PLG-15): lo que se dibuja es lo que hace el motor. */
 
 import { describe, expect, it } from 'vitest';
 import { defaultEffectParams, effectSpecs, type EffectKind } from '@orbit/core';
 import { createEffect } from '../../engine/src/dsp/effects';
+import { clipOut } from '../src/plugin-window/curves/clip';
+import { deessDb } from '../src/plugin-window/curves/deesser';
 import { DELAY_BEATS, delayRepeats, nearestDivision } from '../src/plugin-window/curves/delay';
 import { filterDb, filterSweep, resonanceAt, resonanceDb } from '../src/plugin-window/curves/filter';
 import { dampForTail, reverbTail, sizeForTail, trebleTail, TREBLE_HZ } from '../src/plugin-window/curves/reverb';
@@ -126,5 +128,45 @@ describe('la reverb', () => {
     expect(reverbTail(sizeForTail(2.5))).toBeCloseTo(2.5);
     expect(trebleTail(0.6, dampForTail(0.6, 0.4, SR), SR)).toBeCloseTo(0.4, 2);
     expect(dampForTail(0.6, 99, SR)).toBeCloseTo(0);
+  });
+});
+
+describe('el recorte', () => {
+  it('su curva es la del motor, a ±0,1 dB', () => {
+    const cases: Record<string, number>[] = [{}, { push: 9, ceiling: -3, knee: 0.8 }, { push: 12, knee: 0, output: -4 }, { push: -6, knee: 1 }];
+    for (const given of cases) {
+      // A 1x es la curva sola: en las demás calidades hay además filtros.
+      const params = { ...defaultEffectParams('clipper'), ...given, quality: 0 };
+      for (const level of [-40, -20, -12, -6, -3, 0, 6]) {
+        const fx = createEffect('clipper', SR);
+        fx.setParams(params);
+        const l = new Float32Array(1280).fill(10 ** (level / 20));
+        const r = l.slice();
+        for (let at = 0; at < l.length; at += 128) fx.process(l.subarray(at, at + 128), r.subarray(at, at + 128), 128, null, null);
+        expect(Math.abs(clipOut(params, level) - 20 * Math.log10(l[1279]!)), `${level} dB`).toBeLessThan(0.1);
+      }
+    }
+  });
+});
+
+describe('el de-esser', () => {
+  /** Una nota fija por el efecto, que con todo agudos se queda en su tope. */
+  const drop = (params: Record<string, number>, hz: number): number => {
+    const fx = createEffect('deesser', SR);
+    fx.setParams({ ...defaultEffectParams('deesser'), ...params });
+    const n = SR;
+    // La nota va muy por debajo de una «s» fija que mantiene la reducción en el tope.
+    const l = Float32Array.from({ length: n }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 15000 * i) / SR) + 0.01 * Math.sin((2 * Math.PI * hz * i) / SR));
+    const r = l.slice();
+    const before = levelAt(l, hz, n / 2);
+    for (let at = 0; at < n; at += 128) fx.process(l.subarray(at, Math.min(n, at + 128)), r.subarray(at, Math.min(n, at + 128)), Math.min(128, n - at), null, null);
+    return levelAt(l, hz, n / 2) - before;
+  };
+
+  it('lo que se dibuja que quita es lo que quita, a ±0,1 dB', () => {
+    for (const hz of [500, 2000, 4000, 6000, 10000]) {
+      expect(Math.abs(drop({ cut: 12 }, hz) - deessDb(5500, 12, false, hz, SR)), `${hz} Hz`).toBeLessThan(0.1);
+      expect(Math.abs(drop({ cut: 6, band: 1 }, hz) - deessDb(5500, 6, true, hz, SR)), `${hz} Hz`).toBeLessThan(0.1);
+    }
   });
 });
