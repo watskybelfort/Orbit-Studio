@@ -24,6 +24,6 @@ describe('al pulsar', () => {
   it('sin pulsar no hay tinta, y en «Clásico» tampoco pulsando', () => {
     const at = (state: string, style: 'soft' | 'classic') => styleOf('dark', ['.topbar', `button.tb-text${state}`], 'background-image', { style });
     expect(at(':hover', 'soft')).toBe(NO_INK);
-    expect(at(':active', 'classic')).not.toMatch(/gradient/);
+    expect(at(':active', 'classic') ?? '').not.toMatch(/gradient/);
   });
 });

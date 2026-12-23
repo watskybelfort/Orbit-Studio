@@ -39,7 +39,7 @@ function partOf(name: string): string | null {
 function firstBeats(project: Project): Map<Id, number> {
   const first = new Map<Id, number>();
   for (const clip of Object.values(project.clips)) {
-    if (clip.kind !== 'pattern') continue;
+    if (clip.kind !== 'pattern' || !clip.patternId) continue;
     first.set(clip.patternId, Math.min(first.get(clip.patternId) ?? Infinity, clip.start));
   }
   return first;

@@ -29,7 +29,7 @@ import {
   type ReactNode,
 } from 'react';
 import { prompterLines, tr, type Id, type PrompterLine, type Transcript } from '@orbit/core';
-import { PopupButton } from '../../kit';
+import { EmptyState, PopupButton } from '../../kit';
 import { currentBeat, engine, store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -41,7 +41,6 @@ import {
 } from '../../state/transcription';
 import { downloadAiModel, formatBytes, loadAiLocal, useAiLocal } from '../../state/ai-local';
 import { IconClose, IconLyrics, IconPencil } from '../../icons';
-import { EmptyState, PopupButton } from '../../kit';
 import { TRACK_DRAG_MIME } from './track-drag';
 import {
   FONT_SCALE_KEY,

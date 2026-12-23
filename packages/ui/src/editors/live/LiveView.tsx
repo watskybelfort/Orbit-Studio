@@ -152,7 +152,7 @@ export function LiveView() {
   return (
     <div className="live" ref={rootRef} onPointerDown={() => reportActivity(windowName('liveView'))}>
       {columns ? (
-        <div className="live-columns" style={{ '--live-beat': `${60 / project.bpm}s` } as CSSProperties}>
+        <div className="live-columns" style={{ '--live-beat': `${60 / project.tempo}s` } as CSSProperties}>
           {columns.map(({ channel, cells }) => (
             <section key={channel?.id ?? ''} className="live-column" aria-label={channel?.name ?? tr('Varios canales', 'Several channels')}>
               <h3 className="live-channel">
@@ -164,7 +164,7 @@ export function LiveView() {
           ))}
         </div>
       ) : (
-        <div className="live-grid" style={{ '--live-beat': `${60 / project.bpm}s` } as CSSProperties}>
+        <div className="live-grid" style={{ '--live-beat': `${60 / project.tempo}s` } as CSSProperties}>
           {project.patternOrder.map((id) => {
             const pattern = project.patterns[id];
             return pattern ? pad(pattern, pattern.name) : null;
