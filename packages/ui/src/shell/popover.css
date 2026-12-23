@@ -86,11 +86,12 @@
 
   .tb-desks__grid {
     display: grid;
-    grid-template-columns: repeat(4, 88px);
+    grid-template-columns: repeat(3, 116px);
   }
 
   .tb-desk {
     display: grid;
+    align-content: start;
     justify-items: center;
     gap: 6px;
     padding: 8px;

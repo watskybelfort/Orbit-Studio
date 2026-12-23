@@ -89,3 +89,17 @@
   color: var(--text-dim);
   font-size: var(--text-xs);
 }
+
+@layer modulo {
+  html[data-style='soft'] .pinfo-list {
+    background: var(--cell);
+  }
+
+  /* Con aire: a todo el alto de su fila, el relleno tocaba las rayas. */
+  html[data-style='soft'] .pinfo-field > .o-sel {
+    justify-self: start;
+    width: auto;
+    min-width: 160px;
+    margin-block: 4px;
+  }
+}
