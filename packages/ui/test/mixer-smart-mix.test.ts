@@ -249,7 +249,8 @@ describe('cableado: todo alcanzable desde la interfaz', () => {
     expect(browser).toContain('No se pudieron leer los packs generados');
     expect(browser).toContain('tiene el índice roto y no se muestra');
     expect(browser).toContain('No se pudieron leer tus carpetas de sonidos');
-    expect(browser).toContain('folder.forget(dir).catch(');
+    // Quitar una carpeta: lo que se haga después de olvidarla, el fallo se recoge.
+    expect(browser).toMatch(/folder\.forget\(dir\)(\.then\(\w+\))?\.catch\(/);
     expect(browser).toContain('fitsProject: !filters.fitsProject');
     expect(browser).toContain('setMatchOnDrop(');
   });
