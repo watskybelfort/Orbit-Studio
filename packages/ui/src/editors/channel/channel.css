@@ -485,3 +485,10 @@
   color: var(--text-dim);
   min-width: 26px;
 }
+
+@layer modulo {
+  /* Las ocho macros, en una fila también en la ventana de 1280. */
+  html[data-style='soft'] .chan-knobs {
+    column-gap: 5px;
+  }
+}
