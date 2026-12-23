@@ -1,0 +1,112 @@
+/* El aviso de una barrera de errores (ErrorBoundary.tsx). Los botones son los
+   de las recuperaciones (.recovery-btn): el mismo momento, el mismo aspecto. */
+
+.crash {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+  color: var(--text);
+  text-align: center;
+}
+
+.crash p,
+.crash h1 {
+  margin: 0;
+}
+
+.crash-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.crash-text {
+  max-width: 44ch;
+  color: var(--text-dim);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.crash-report {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
+/* En el hueco de una ventana o de un panel, entero. */
+.crash--window,
+.crash--panel,
+.crash--app {
+  flex: 1;
+  height: 100%;
+}
+
+.crash--app .crash-title {
+  font-size: 20px;
+}
+
+/* Una tira conserva su alto: título y botones en la misma línea. */
+.crash--bar {
+  flex: 0 1 auto;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: var(--titlebar-h);
+  padding: 2px 12px;
+  text-align: left;
+}
+
+.crash--bar .crash-title {
+  font-size: var(--text-sm);
+}
+
+.crash--bar .crash-actions {
+  margin-top: 0;
+}
+
+/* En lugar de una región entera (el escritorio, una barra, la app), el aviso
+   pinta el fondo que pintaba ella: en acrílico no hay otro debajo. */
+.app-columns > .crash--panel,
+.crash--app {
+  background: var(--bg);
+}
+
+.app-shell > .crash--bar {
+  background: var(--titlebar-bg);
+}
+
+/* Sin hueco propio: flota abajo, como el resto de avisos. */
+.crash--loose {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: var(--z-toast);
+  max-width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 40px);
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popup-bg);
+  box-shadow: var(--shadow-popup);
+  transform: translateX(-50%);
+}

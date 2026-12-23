@@ -24,6 +24,7 @@ import {
 } from '../state/window-actions';
 import { capturePointer } from '../widgets/pointer';
 import { DetachedWindow } from './DetachedWindow';
+import { ErrorBoundary } from './ErrorBoundary';
 import { WorkspaceAreaContext } from './WorkspaceArea';
 import {
   arrangementScaled,
@@ -414,7 +415,9 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         height={win.h}
         onClose={() => attach(id)}
       >
-        <Suspense fallback={null}>{children}</Suspense>
+        <ErrorBoundary name={title}>
+          <Suspense fallback={null}>{children}</Suspense>
+        </ErrorBoundary>
       </DetachedWindow>
     );
   }
@@ -507,7 +510,11 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
       )}
       {/* Los paneles se cargan perezosos (Workspace.tsx): mientras llega su
           código, la ventana ya está con su marco y el cuerpo vacío. */}
-      <div className="iw-body"><Suspense fallback={null}>{children}</Suspense></div>
+      <div className="iw-body">
+        <ErrorBoundary name={title}>
+          <Suspense fallback={null}>{children}</Suspense>
+        </ErrorBoundary>
+      </div>
       {/* Maximizada: el asa no tiene nada que redimensionar y engaña al ratón. */}
       {!maximized && (
         <div

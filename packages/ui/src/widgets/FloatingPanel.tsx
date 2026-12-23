@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { tr } from '@orbit/core';
+import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { MENU_Z } from './MenuPortal';
 import { clampToView, dragPosition, type Point } from './floating-place';
 
@@ -144,7 +145,11 @@ export function FloatingPanel({ anchor, x, y, title, onClose, memoryKey, classNa
           ×
         </button>
       </div>
-      <div className="floating-panel__body">{children}</div>
+      <div className="floating-panel__body">
+        <ErrorBoundary name={typeof title === 'string' ? title : tr('Panel flotante', 'Floating panel')} place="panel">
+          {children}
+        </ErrorBoundary>
+      </div>
     </div>,
     doc.body,
   );

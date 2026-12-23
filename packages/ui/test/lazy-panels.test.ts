@@ -33,7 +33,7 @@ describe('paneles perezosos', () => {
 
   it('InternalWindow envuelve el cuerpo (y la desacoplada) en Suspense', () => {
     const win = src('shell/InternalWindow.tsx');
-    expect(win).toContain('<div className="iw-body"><Suspense fallback={null}>{children}</Suspense></div>');
-    expect(win).toContain('<Suspense fallback={null}>{children}</Suspense>\n      </DetachedWindow>'.replace('\n', win.includes('\r\n') ? '\r\n' : '\n'));
+    expect(win).toMatch(/<div className="iw-body">\s*<ErrorBoundary name=\{title\}>\s*<Suspense fallback=\{null\}>\{children\}<\/Suspense>/);
+    expect(win).toMatch(/<Suspense fallback=\{null\}>\{children\}<\/Suspense>\s*<\/ErrorBoundary>\s*<\/DetachedWindow>/);
   });
 });
