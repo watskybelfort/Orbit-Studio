@@ -17,6 +17,7 @@
 
 import {
   EFFECT_LABELS,
+  formatUnit,
   tr,
   type EffectSlot,
   type Project,
@@ -119,7 +120,7 @@ export function trackLabel(project: Project, index: number): string {
 /** «12 ms» de retardo, o null si no se sabe. */
 export function latencyText(seconds: number | null): string | null {
   if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return null;
-  return `${Math.round(seconds * 1000)} ms`;
+  return formatUnit(seconds * 1000, 'ms');
 }
 
 /** Frase de estado bajo el interruptor grande. */

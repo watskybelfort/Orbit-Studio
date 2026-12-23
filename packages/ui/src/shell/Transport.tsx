@@ -1,7 +1,7 @@
 /** Transporte: reproducción, grabación, tempo y niveles. La navegación vive aparte. */
 
 import { useCallback, useRef } from 'react';
-import { beatsInBar, meterBeatUnit, tr } from '@orbit/core';
+import { beatsInBar, formatPercent, meterBeatUnit, tr } from '@orbit/core';
 import { engine, pausePlayback, play, setPlayMode, stopPlayback, store } from '../state/app';
 import { monitorTrackIndex, useInputMonitorStore } from '../state/input-monitor';
 import { toggleMonitorPanel, useMonitorPanel } from '../monitor/monitor-panel';
@@ -287,7 +287,8 @@ export function Transport() {
             max={1}
             defaultValue={0}
             size={22}
-            format={(v) => `Swing ${Math.round(v * 100)}%`}
+            name="Swing"
+            format={formatPercent}
             onChange={setSwing}
             paramRef={{ kind: 'transport', param: 'swing' }}
           />

@@ -34,6 +34,7 @@ import {
   trackOfChannel,
   tr,
   trCount,
+  formatUnit,
   type Project,
 } from '@orbit/core';
 import {
@@ -596,8 +597,8 @@ async function renderAndWrite(
   if (opts.mp3 && mix.sampleRate > MP3_MAX_RATE) {
     warnings.push(
       tr(
-        `MP3 solo admite hasta 48 kHz: exporta a 44.1/48 kHz si lo quieres (WAV escrito a ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
-        `MP3 only supports up to 48 kHz: export at 44.1/48 kHz if you want one (WAV written at ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+        `MP3 solo admite hasta 48 kHz: exporta a 44,1/48 kHz si lo quieres (WAV escrito a ${formatUnit(mix.sampleRate / 1000, 'kHz', 1, { trim: true })}).`,
+        `MP3 only supports up to 48 kHz: export at 44.1/48 kHz if you want one (WAV written at ${formatUnit(mix.sampleRate / 1000, 'kHz', 1, { trim: true })}).`,
       ),
     );
   } else if (opts.mp3) {
@@ -665,8 +666,8 @@ async function renderAndWrite(
   if (opts.opus && mix.sampleRate !== OPUS_RATE) {
     warnings.push(
       tr(
-        `Opus trabaja a 48 kHz: exporta a esa frecuencia si lo quieres (WAV escrito a ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
-        `Opus works at 48 kHz: export at that rate if you want one (WAV written at ${(mix.sampleRate / 1000).toFixed(1)} kHz).`,
+        `Opus trabaja a 48 kHz: exporta a esa frecuencia si lo quieres (WAV escrito a ${formatUnit(mix.sampleRate / 1000, 'kHz', 1, { trim: true })}).`,
+        `Opus works at 48 kHz: export at that rate if you want one (WAV written at ${formatUnit(mix.sampleRate / 1000, 'kHz', 1, { trim: true })}).`,
       ),
     );
   } else if (opts.opus) {

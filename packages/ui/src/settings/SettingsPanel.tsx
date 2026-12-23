@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { tr } from '@orbit/core';
+import { formatPercent, tr } from '@orbit/core';
 import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
 import { InputSection } from './InputSection';
@@ -426,7 +426,7 @@ export function SettingsPanel() {
           onChange={(e) => commit(theme, { ...overrides, glassAlpha: Number(e.target.value) })}
         />
         <span className="set-value">
-          {Math.round((1 - (overrides.glassAlpha ?? 0.55)) * 100)}% {tr('vidrio', 'glass')}
+          {formatPercent(1 - (overrides.glassAlpha ?? 0.55))} {tr('vidrio', 'glass')}
         </span>
       </div>
 
@@ -645,7 +645,7 @@ export function SettingsPanel() {
       <h3 className="set-heading">{tr('Lectura y tamaño', 'Readability and size')}</h3>
       <div className="settings-size-presets" role="group" aria-label={tr('Tamaños de interfaz', 'Interface sizes')}>
         {([{ label: tr('Más espacio', 'More room'), scale: 0.9 }, { label: tr('Equilibrado', 'Balanced'), scale: 1 }, { label: tr('Lectura cómoda', 'Comfortable reading'), scale: 1.15 }] as const).map((preset) => (
-          <button key={preset.scale} className="set-reset" aria-pressed={Math.abs(appearance.scale - preset.scale) < 0.001} onClick={() => commitLook({ ...appearance, scale: preset.scale })}>{preset.label} <span>{Math.round(preset.scale * 100)}%</span></button>
+          <button key={preset.scale} className="set-reset" aria-pressed={Math.abs(appearance.scale - preset.scale) < 0.001} onClick={() => commitLook({ ...appearance, scale: preset.scale })}>{preset.label} <span>{formatPercent(preset.scale)}</span></button>
         ))}
       </div>
 
@@ -660,7 +660,7 @@ export function SettingsPanel() {
           value={appearance.scale}
           onChange={(e) => commitLook({ ...appearance, scale: Number(e.target.value) })}
         />
-        <span className="set-value">{Math.round(appearance.scale * 100)}%</span>
+        <span className="set-value">{formatPercent(appearance.scale)}</span>
         <button
           className="set-reset"
           disabled={appearance.scale === DEFAULT_APPEARANCE.scale}

@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { tr } from '@orbit/core';
+import { formatNumber, formatUnit, tr } from '@orbit/core';
 import { engine, ensureAudioReady } from '../state/app';
 import { acquireLiveLoudness, useLiveLoudness } from '../state/live-loudness';
 import { acquireScopeTracked, isScopeTrackActive, MASTER_TRACK } from '../state/scope-track';
@@ -26,8 +26,7 @@ const FREQ_MIN = 20;
 const LUFS_TARGET = -14;
 
 function fmtLufs(v: number | null): string {
-  if (v === null || !Number.isFinite(v)) return '—';
-  return `${v.toFixed(1)}`;
+  return v === null ? '—' : formatNumber(v, 1);
 }
 
 /** Fila compacta de loudness del master: integrado / short-term / true-peak. */
@@ -43,7 +42,7 @@ function ScopeLoudness() {
   useEffect(() => acquireLiveLoudness(), []);
 
   return (
-    <div className="scope-lufs" title={tr('LUFS del master en vivo — objetivo de streaming: -14 LUFS integrado', 'Live master LUFS — streaming target: -14 LUFS integrated')}>
+    <div className="scope-lufs" title={tr('LUFS del master en vivo — objetivo de streaming: −14 LUFS integrado', 'Live master LUFS — streaming target: −14 LUFS integrated')}>
       <div className="scope-lufs-item">
         <span className="scope-lufs-label">{tr('Integrado', 'Integrated')}</span>
         <span className={`scope-lufs-val${overTarget ? ' hot' : ''}`}>{fmtLufs(integrated)}</span>
@@ -59,10 +58,10 @@ function ScopeLoudness() {
           {tr('Pico real', 'True peak')}
         </span>
         <span className={`scope-lufs-val${clip ? ' clip' : hot ? ' hot' : ''}`}>
-          {Number.isFinite(truePeak) ? truePeak.toFixed(1) : '—'}
+          {formatNumber(truePeak, 1)}
         </span>
       </div>
-      <div className="scope-lufs-target">{tr('objetivo', 'target')} {LUFS_TARGET} LUFS{stale ? tr(' · en pausa', ' · paused') : ''}</div>
+      <div className="scope-lufs-target">{tr('objetivo', 'target')} {formatUnit(LUFS_TARGET, 'LUFS')}{stale ? tr(' · en pausa', ' · paused') : ''}</div>
     </div>
   );
 }

@@ -14,12 +14,14 @@ import { useEffect, useState } from 'react';
 import {
   MAX_INPUT_ROUTES,
   describeParamRef,
-  gainToDb,
   projectInputRoutes,
   resolveInputRoutes,
   getLocale,
   tr,
   trCount,
+  formatGain,
+  formatPercent,
+  formatUnit,
 } from '@orbit/core';
 import {
   MIDI_QUANTIZE,
@@ -244,7 +246,7 @@ export function MidiSection() {
             ? bendRange === 12
               ? tr('Una octava entera', 'A full octave')
               : tr('Centrada', 'Centered')
-            : tr(`Doblando ${bend > 0 ? '+' : ''}${bend.toFixed(2)} st`, `Bending ${bend > 0 ? '+' : ''}${bend.toFixed(2)} st`)}
+            : `${tr('Doblando', 'Bending')} ${formatUnit(bend, 'st', 2, { signed: true })}`}
         </span>
       </div>
 
@@ -414,7 +416,7 @@ export function MidiSection() {
                   }
                 />
                 <span className="input-route-gain-value">
-                  {route.gain <= 0 ? '−∞' : `${gainToDb(route.gain).toFixed(1)} dB`}
+                  {formatGain(route.gain)}
                 </span>
               </label>
               <label className="input-route-flag" title={tr('Graba cuando se pulse Rec', 'Records when Rec is pressed')}>
@@ -554,8 +556,8 @@ export function MidiSection() {
               ? tr('Hay una toma en curso', 'A take is in progress')
               : latConfidence !== null
                 ? tr(
-                    `Última medida: confianza ${(latConfidence * 100).toFixed(0)}%`,
-                    `Last measurement: ${(latConfidence * 100).toFixed(0)}% confidence`,
+                    `Última medida: confianza ${formatPercent(latConfidence)}`,
+                    `Last measurement: ${formatPercent(latConfidence)} confidence`,
                   )
                 : latSource === 'manual'
                   ? tr('Puesto a mano, sin medir', 'Set by hand, not measured')

@@ -88,13 +88,13 @@ describe('loudnessHint', () => {
   it('-14 está en el objetivo', () => {
     const h = loudnessHint(-14, -1, true);
     expect(h.level).toBe('ok');
-    expect(h.text).toContain('−14.0 LUFS');
+    expect(h.text).toContain('−14,0\u00a0LUFS');
   });
 
   it('-8 está alto: sin normalizar sugiere activarlo, con normalizar dice que bajará', () => {
     const off = loudnessHint(-8, -0.2, false);
     expect(off.level).toBe('high');
-    expect(off.text).toContain('6.0 dB por encima');
+    expect(off.text).toContain('6,0\u00a0dB por encima');
     expect(off.text).toContain('Activa');
     expect(loudnessHint(-8, -0.2, true).text).toContain('se bajará a −14');
   });
@@ -108,8 +108,8 @@ describe('loudnessHint', () => {
   it('-20 con el pico cerca de 0 no promete -14: dice cuánto subirá de verdad', () => {
     const tight = loudnessHint(-20, -2, true);
     expect(tight.level).toBe('low');
-    expect(tight.text).toContain('subirá solo 2.0 dB');
-    expect(tight.text).toContain('−18.0 LUFS');
+    expect(tight.text).toContain('subirá solo 2,0\u00a0dB');
+    expect(tight.text).toContain('−18,0\u00a0LUFS');
   });
 });
 

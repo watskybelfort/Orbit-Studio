@@ -22,7 +22,7 @@
  * Módulo puro, probado en `test/export-headroom.test.ts`.
  */
 
-import { tr } from '@orbit/core';
+import { formatCount, tr } from '@orbit/core';
 
 /** Dónde queda el pico con «Margen para mezclar». */
 export const HEADROOM_PEAK_DB = -6;
@@ -76,7 +76,7 @@ export function countClipped(left: Float32Array, right: Float32Array): number {
 /** El aviso de muestras recortadas, o null si no hay. */
 export function clipWarning(clipped: number, headroomOn: boolean): string | null {
   if (clipped <= 0) return null;
-  const n = clipped.toLocaleString();
+  const n = formatCount(clipped);
   return headroomOn
     ? tr(
         `${n} muestras pasaban de 0 dBFS y se han recortado en el archivo.`,

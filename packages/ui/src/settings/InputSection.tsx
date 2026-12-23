@@ -8,7 +8,7 @@
  */
 
 import { useEffect } from 'react';
-import { tr, trCount } from '@orbit/core';
+import { formatDb, formatGain, tr, trCount } from '@orbit/core';
 import { setAutoTuneEnabled, useAutoTunePrefs } from '../monitor/auto-tune-prefs';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import {
@@ -132,7 +132,7 @@ export function InputSection() {
           />
         </span>
         <span className="set-value">
-          {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : `${db.toFixed(1)} dB`}
+          {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : formatDb(db)}
         </span>
       </div>
 
@@ -186,7 +186,7 @@ export function InputSection() {
           onChange={(e) => setInputGain(Number(e.target.value))}
         />
         <span className="set-value">
-          {gain === 0 ? tr('Cerrada', 'Closed') : `${(20 * Math.log10(gain)).toFixed(1)} dB`}
+          {gain === 0 ? tr('Cerrada', 'Closed') : formatGain(gain)}
         </span>
         <button className="set-reset" disabled={gain === 1} title={tr('Ganancia unidad', 'Unity gain')} onClick={() => setInputGain(1)}>
           0 dB

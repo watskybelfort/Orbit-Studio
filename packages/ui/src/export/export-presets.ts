@@ -19,7 +19,7 @@
  * Módulo puro (sin React ni store), probado en `test/export-presets.test.ts`.
  */
 
-import { tr } from '@orbit/core';
+import { formatUnit, tr } from '@orbit/core';
 import { isMeasuredLoudness } from '../state/loudness-gate';
 import { DEFAULT_EXPORT_OPTIONS, TARGET_LUFS, type ExportOptions, type LastExport } from './run-export';
 
@@ -140,7 +140,8 @@ export function pickMeasurement(
   return null;
 }
 
-const fmt = (n: number): string => n.toFixed(1).replace('-', '−');
+const lufsText = (n: number): string => formatUnit(n, 'LUFS', 1);
+const dbText = (n: number): string => formatUnit(n, 'dB', 1);
 
 /**
  * Qué decirle al usuario del loudness del master ANTES de renderizar.
@@ -172,7 +173,7 @@ export function loudnessHint(
     };
   }
   const diff = lufs - TARGET_LUFS;
-  const measured = tr(`El master mide ${fmt(lufs)} LUFS`, `The master measures ${fmt(lufs)} LUFS`);
+  const measured = tr(`El master mide ${lufsText(lufs)}`, `The master measures ${lufsText(lufs)}`);
   if (Math.abs(diff) <= LOUDNESS_TOLERANCE_LU) {
     return { level: 'ok', text: tr(`${measured}: ya está en el objetivo de streaming (−14).`, `${measured}: already at the streaming target (−14).`) };
   }
@@ -181,12 +182,12 @@ export function loudnessHint(
       level: 'high',
       text: normalize
         ? tr(
-            `${measured}, ${fmt(diff)} dB por encima de −14: al normalizar se bajará a −14.`,
-            `${measured}, ${fmt(diff)} dB above −14: normalizing will bring it down to −14.`,
+            `${measured}, ${dbText(diff)} por encima de −14: al normalizar se bajará a −14.`,
+            `${measured}, ${dbText(diff)} above −14: normalizing will bring it down to −14.`,
           )
         : tr(
-            `${measured}, ${fmt(diff)} dB por encima de −14: las plataformas lo bajarán. Activa «Normalizar a −14 LUFS» para entregarlo ya a nivel.`,
-            `${measured}, ${fmt(diff)} dB above −14: platforms will turn it down. Turn on “Normalize to −14 LUFS” to deliver it at level.`,
+            `${measured}, ${dbText(diff)} por encima de −14: las plataformas lo bajarán. Activa «Normalizar a −14 LUFS» para entregarlo ya a nivel.`,
+            `${measured}, ${dbText(diff)} above −14: platforms will turn it down. Turn on “Normalize to −14 LUFS” to deliver it at level.`,
           ),
     };
   }
@@ -195,8 +196,8 @@ export function loudnessHint(
     return {
       level: 'low',
       text: tr(
-        `${measured}, ${fmt(missing)} dB por debajo de −14: sonará más bajo que el resto. Activa «Normalizar a −14 LUFS».`,
-        `${measured}, ${fmt(missing)} dB below −14: it will sound quieter than everything else. Turn on “Normalize to −14 LUFS”.`,
+        `${measured}, ${dbText(missing)} por debajo de −14: sonará más bajo que el resto. Activa «Normalizar a −14 LUFS».`,
+        `${measured}, ${dbText(missing)} below −14: it will sound quieter than everything else. Turn on “Normalize to −14 LUFS”.`,
       ),
     };
   }
@@ -205,16 +206,16 @@ export function loudnessHint(
     return {
       level: 'low',
       text: tr(
-        `${measured}: al normalizar subirá solo ${fmt(Math.max(0, headroom))} dB (lo que deja el pico) y quedará en ${fmt(lufs + Math.max(0, headroom))} LUFS. Para llegar a −14 hace falta un limitador en el master.`,
-        `${measured}: normalizing will only raise it ${fmt(Math.max(0, headroom))} dB (what the peak allows) and it will end up at ${fmt(lufs + Math.max(0, headroom))} LUFS. Reaching −14 needs a limiter on the master.`,
+        `${measured}: al normalizar subirá solo ${dbText(Math.max(0, headroom))} (lo que deja el pico) y quedará en ${lufsText(lufs + Math.max(0, headroom))}. Para llegar a −14 hace falta un limitador en el master.`,
+        `${measured}: normalizing will only raise it ${dbText(Math.max(0, headroom))} (what the peak allows) and it will end up at ${lufsText(lufs + Math.max(0, headroom))}. Reaching −14 needs a limiter on the master.`,
       ),
     };
   }
   return {
     level: 'low',
     text: tr(
-      `${measured}, ${fmt(missing)} dB por debajo de −14: al normalizar se subirá a −14.`,
-      `${measured}, ${fmt(missing)} dB below −14: normalizing will bring it up to −14.`,
+      `${measured}, ${dbText(missing)} por debajo de −14: al normalizar se subirá a −14.`,
+      `${measured}, ${dbText(missing)} below −14: normalizing will bring it up to −14.`,
     ),
   };
 }

@@ -1,4 +1,4 @@
-import { beatsInBar, patternInUse, tr, type Project } from '@orbit/core';
+import { beatsInBar, formatDb, formatNumber, formatUnit, patternInUse, tr, type Project } from '@orbit/core';
 /**
  * Panel de Export/Render: elige qué y cómo, abre el diálogo de guardado y deja
  * que `run-export.ts` haga el trabajo (render offline con el mismo kernel que
@@ -74,12 +74,12 @@ function errorText(e: unknown): string {
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds - m * 60;
-  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+  return `${m}:${formatNumber(s, 1).padStart(4, '0')}`;
 }
 
 /** Beat → compás legible (1-based, como la regla de la playlist). */
 function barOf(beat: number, beatsPerBar: number): string {
-  return (beat / beatsPerBar + 1).toFixed(beat % beatsPerBar === 0 ? 0 : 2);
+  return formatNumber(beat / beatsPerBar + 1, beat % beatsPerBar === 0 ? 0 : 2);
 }
 
 // ── Panel ────────────────────────────────────────────────────────────────────
@@ -314,8 +314,8 @@ export function ExportPanel() {
         {opts.source === 'selection' && loopRegion && (
           <p className="exp-note">
             {tr(
-              `Región marcada: compás ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${(loopRegion.end - loopRegion.start).toFixed(2)} beats). Se renderiza la canción entera y se recorta ahí, así que lo que sonaba antes entra con su cola.`,
-              `Marked region: bar ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${(loopRegion.end - loopRegion.start).toFixed(2)} beats). The whole song is rendered and trimmed there, so whatever was playing before comes in with its tail.`,
+              `Región marcada: compás ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${formatUnit(loopRegion.end - loopRegion.start, 'beats', 2, { trim: true })}). Se renderiza la canción entera y se recorta ahí, así que lo que sonaba antes entra con su cola.`,
+              `Marked region: bar ${barOf(loopRegion.start, beatsPerBar)} → ${barOf(loopRegion.end, beatsPerBar)} (${formatUnit(loopRegion.end - loopRegion.start, 'beats', 2, { trim: true })}). The whole song is rendered and trimmed there, so whatever was playing before comes in with its tail.`,
             )}
           </p>
         )}
@@ -490,7 +490,7 @@ export function ExportPanel() {
               >
                 {SAMPLE_RATES.map((sr) => (
                   <option key={sr} value={sr}>
-                    {sr === 44100 ? '44.1 kHz' : `${sr / 1000} kHz`}
+                    {formatUnit(sr / 1000, 'kHz', 1, { trim: true })}
                   </option>
                 ))}
               </select>
@@ -506,7 +506,7 @@ export function ExportPanel() {
               >
                 {[0, 1, 2, 4, 8].map((s) => (
                   <option key={s} value={s}>
-                    {s} s
+                    {formatUnit(s, 's')}
                   </option>
                 ))}
               </select>
@@ -595,18 +595,17 @@ function ExportSummaryView({ summary }: { summary: ExportSummary }) {
       </div>
       <div className="exp-summary-row">
         <span className="exp-summary-key">{tr('Pico', 'Peak')}</span>
-        <span className="exp-summary-val">{summary.peakDb.toFixed(1)} dBFS</span>
+        <span className="exp-summary-val">{formatDb(summary.peakDb, { unit: 'dBFS' })}</span>
       </div>
       <div className="exp-summary-row">
         <span className="exp-summary-key">{tr('LUFS integrado', 'Integrated LUFS')}</span>
-        <span className="exp-summary-val">{summary.lufs.toFixed(1)} LUFS</span>
+        <span className="exp-summary-val">{formatDb(summary.lufs, { unit: 'LUFS' })}</span>
       </div>
       {summary.gainDb !== null && (
         <div className="exp-summary-row">
           <span className="exp-summary-key">{tr('Normalización', 'Normalization')}</span>
           <span className="exp-summary-val">
-            {summary.gainDb >= 0 ? '+' : ''}
-            {summary.gainDb.toFixed(1)} dB
+            {formatDb(summary.gainDb, { signed: true })}
           </span>
         </div>
       )}
@@ -614,7 +613,7 @@ function ExportSummaryView({ summary }: { summary: ExportSummary }) {
         <div className="exp-summary-row">
           <span className="exp-summary-key">{tr('Margen', 'Headroom')}</span>
           <span className="exp-summary-val">
-            {summary.headroomDb.toFixed(1)} dB {tr('(pico a −6 dBFS)', '(peak at −6 dBFS)')}
+            {formatDb(summary.headroomDb)} {tr('(pico a −6 dBFS)', '(peak at −6 dBFS)')}
           </span>
         </div>
       )}

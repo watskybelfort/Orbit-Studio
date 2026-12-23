@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findSettingsSections } from '../src/settings/settings-catalog';
 import { filterSettingsItems, filterSettingsSections, type SettingsFilterItem } from '../src/settings/settings-filter';
+import { readSource } from './read-source';
 
 const h = (text: string): SettingsFilterItem => ({ kind: 'heading', text });
 const r = (text: string): SettingsFilterItem => ({ kind: 'row', text });
@@ -32,7 +32,7 @@ describe('Ajustes: la búsqueda filtra filas (crítico C-27)', () => {
     expect(findSettingsSections('idioma').map((s) => s.id)).toContain('appearance');
     expect(findSettingsSections('idioma').map((s) => s.id)).not.toContain('workspace');
     expect(findSettingsSections('english').map((s) => s.id)).toEqual(['appearance']);
-    const panel = readFileSync(new URL('../src/settings/SettingsPanel.tsx', import.meta.url), 'utf8');
+    const panel = readSource('settings/SettingsPanel.tsx');
     const language = panel.indexOf('<LanguageRow />');
     expect(language).toBeGreaterThan(-1);
     expect(panel.lastIndexOf("hidden={visibleSection !== 'appearance'}", language)).toBeGreaterThan(
@@ -41,7 +41,7 @@ describe('Ajustes: la búsqueda filtra filas (crítico C-27)', () => {
   });
 
   it('el desplegable no encoge por debajo de su opción más larga', () => {
-    const css = readFileSync(new URL('../src/settings/settings.css', import.meta.url), 'utf8');
+    const css = readSource('settings/settings.css');
     expect(css).toMatch(/\.set-select \{\n(?:\s*\/\*[\s\S]*?\*\/\n)?\s*flex: none;/);
   });
 });
@@ -78,7 +78,7 @@ describe('Ajustes: la búsqueda mira la categoría entera (crítico ronda 2, C-2
   });
 
   it('el panel usa el filtro de la categoría, no el de cada sección', () => {
-    const src = readFileSync(new URL('../src/settings/SettingsPanel.tsx', import.meta.url), 'utf8');
+    const src = readSource('settings/SettingsPanel.tsx');
     expect(src).toContain('filterSettingsSections(items, query)');
   });
 });

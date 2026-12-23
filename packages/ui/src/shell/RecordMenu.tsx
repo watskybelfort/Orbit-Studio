@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { beatsInBar, detectionMayReplaceKey, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
+import { beatsInBar, detectionMayReplaceKey, formatDb, projectKeyFromDetection, projectKeyLabel, tr, type ProjectKey } from '@orbit/core';
 import { harmonyFromNotes } from '@orbit/engine';
 import { engine, setPlayMode, store } from '../state/app';
 import {
@@ -365,7 +365,7 @@ function VoicePrepPanel() {
             <span className={`in-meter-fill${peak >= 0.99 ? ' hot' : ''}`} style={{ transform: `scaleX(${Math.min(1, peak)})` }} />
           </span>
           <span className="mon-value">
-            {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : `${db.toFixed(1)} dB`}
+            {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : formatDb(db)}
           </span>
         </div>
         <p className={status.level === 'dead' || status.level === 'blocked' ? 'mon-warn' : 'mon-note'} role="status">

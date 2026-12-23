@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { tr } from '@orbit/core';
+import { formatDb, formatGain, tr } from '@orbit/core';
 import { AutotunePanel } from '../editors/autotune';
 import { SimpleTune } from '../editors/autotune/SimpleTune';
 import { engine } from '../state/app';
@@ -257,7 +257,7 @@ function MonitorPanel() {
                 <span className={`in-meter-fill${peak >= 0.99 ? ' hot' : ''}`} style={{ transform: `scaleX(${Math.min(1, peak)})` }} />
               </span>
               <span className="mon-value">
-                {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : `${db.toFixed(1)} dB`}
+                {!listening ? '—' : db === -Infinity ? tr('Silencio', 'Silence') : formatDb(db)}
               </span>
             </div>
             <div className="mon-row">
@@ -272,7 +272,7 @@ function MonitorPanel() {
                 aria-label={tr('Ganancia de entrada', 'Input gain')}
                 onChange={(e) => setInputGain(Number(e.target.value))}
               />
-              <span className="mon-value">{gain === 0 ? tr('Cerrada', 'Closed') : `${(20 * Math.log10(gain)).toFixed(1)} dB`}</span>
+              <span className="mon-value">{gain === 0 ? tr('Cerrada', 'Closed') : formatGain(gain)}</span>
             </div>
           </section>
 

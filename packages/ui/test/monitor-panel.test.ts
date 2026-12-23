@@ -65,7 +65,7 @@ describe('escucharte por una pista', () => {
   });
 
   it('el retardo se enseña en ms solo si se sabe', () => {
-    expect(latencyText(0.0123)).toBe('12 ms');
+    expect(latencyText(0.0123)).toBe('12\u00a0ms');
     expect(latencyText(null)).toBeNull();
   });
 });

@@ -145,7 +145,7 @@ export const FLOW_ACTIONS: Readonly<Record<FlowActionId, FlowActionInfo>> = {
   },
   'mezcla.master-lufs': {
     id: 'mezcla.master-lufs',
-    label: tr('Master a -14 LUFS…', 'Master to -14 LUFS…'),
+    label: tr('Master a −14 LUFS…', 'Master to −14 LUFS…'),
     menu: 'Mezcla',
     keywords: 'master masterizar lufs loudness streaming spotify mastering',
   },
