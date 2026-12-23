@@ -53,6 +53,7 @@ import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
 import { createDialogLock } from './dialog-lock';
 import { orbitPathFromArgv } from './launch-args';
 import { createMainLog } from './main-log';
+import { isAllowedPermission } from './permissions';
 import { qaInstance, silenceNativeUi } from './qa-instance';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
@@ -277,19 +278,15 @@ function installCsp(): void {
 }
 
 // ─── Permisos del renderer ───────────────────────────────────────────────────
-// La app es código propio servido desde file://, pero un renderer comprometido
-// (plugin, proyecto manipulado) podría pedir cámara, geolocalización, etc. Se
-// deniega TODO por defecto y se permite solo lo que la app usa de verdad: el
-// micrófono para grabar tomas ('media'). Sin este handler, las decisiones caen
-// al comportamiento por defecto de Electron para el origen file://.
-const ALLOWED_PERMISSIONS = new Set(['media']);
+// Qué se permite y por qué, en `permissions.ts`. Sin este handler, las
+// decisiones caen al comportamiento por defecto de Electron para file://.
 
 function installPermissionHandlers(): void {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(ALLOWED_PERMISSIONS.has(permission));
+    callback(isAllowedPermission(permission));
   });
-  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
+  ses.setPermissionCheckHandler((_wc, permission) => isAllowedPermission(permission));
 }
 
 // ─── Descarga de galerías de plugins (con guarda anti-SSRF) ──────────────────
