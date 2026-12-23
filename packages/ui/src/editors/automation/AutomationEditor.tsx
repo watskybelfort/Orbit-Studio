@@ -32,13 +32,14 @@ import { beatsInBar } from '@orbit/core';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  EFFECT_LABELS,
-  EFFECT_PARAMS,
+  effectLabel,
+  effectSpecs,
   INSTRUMENT_PARAMS,
   automationCurveValue as evalCurve,
   describeParamRef,
   formatNumber,
   formatParamRef,
+  isKnownEffect,
   newId,
   paramLabel,
   paramRefNorm,
@@ -202,7 +203,7 @@ function NewClipForm({ project }: NewClipFormProps) {
   const fxSlotSel = fxSlots.some((x) => x.index === fxSlot) ? fxSlot : fxSlots[0]?.index ?? -1;
   const fxSlotObj =
     fxSlotSel >= 0 ? project.mixer[fxTrackSel]?.slots[fxSlotSel] ?? null : null;
-  const fxSpecs = fxSlotObj ? EFFECT_PARAMS[fxSlotObj.kind].filter((s) => !s.static) : [];
+  const fxSpecs = fxSlotObj ? effectSpecs(fxSlotObj.kind).filter((s) => !s.static) : [];
   const fxParamSel = fxSpecs.some((s) => s.key === fxParam) ? fxParam : fxSpecs[0]?.key ?? '';
 
   // Pistas de playlist del arrangement activo.
@@ -357,7 +358,7 @@ function NewClipForm({ project }: NewClipFormProps) {
                   <select value={fxSlotSel} onChange={(e) => setFxSlot(Number(e.target.value))}>
                     {fxSlots.map(({ slot, index }) => (
                       <option key={slot.id} value={index}>
-                        {index + 1} · {EFFECT_LABELS[slot.kind]}
+                        {index + 1} · {effectLabel(slot.kind)}
                       </option>
                     ))}
                   </select>
@@ -372,7 +373,11 @@ function NewClipForm({ project }: NewClipFormProps) {
                     </select>
                   </label>
                 ) : (
-                  <span className="au-note">{tr('Este efecto no tiene parámetros.', 'This effect has no parameters.')}</span>
+                  <span className="au-note">
+                    {fxSlotObj && !isKnownEffect(fxSlotObj.kind)
+                      ? tr('Esta versión de Orbit no conoce este efecto.', 'This version of Orbit doesn’t know this effect.')
+                      : tr('Este efecto no tiene parámetros.', 'This effect has no parameters.')}
+                  </span>
                 )}
               </div>
             ))}

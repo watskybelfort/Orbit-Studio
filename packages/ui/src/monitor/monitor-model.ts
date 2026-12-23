@@ -16,7 +16,7 @@
  */
 
 import {
-  EFFECT_LABELS,
+  effectLabel,
   formatUnit,
   tr,
   type EffectSlot,
@@ -36,7 +36,7 @@ export interface ChainSummary {
 }
 
 function enabledLabels(slots: readonly (EffectSlot | null | undefined)[]): string[] {
-  return slots.filter((s): s is EffectSlot => !!s && s.enabled).map((s) => EFFECT_LABELS[s.kind] ?? s.kind);
+  return slots.filter((s): s is EffectSlot => !!s && s.enabled).map((s) => effectLabel(s.kind));
 }
 
 export function chainSummary(project: Pick<Project, 'mixer'>, trackIndex: number): ChainSummary {

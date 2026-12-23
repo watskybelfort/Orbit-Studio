@@ -38,6 +38,12 @@ describe('qué lleva la pista por la que te escuchas', () => {
     p.mixer[3]!.inputSlots = [autotune()];
     expect(chainSummary(p, 3).autotune).toBe('input');
   });
+
+  it('nombra un efecto que esta versión no conoce, y no enseña su clave', () => {
+    const p = withVoice();
+    p.mixer[3]!.slots[1] = { ...autotune(), kind: 'multibanda-2028' as EffectSlot['kind'] };
+    expect(chainSummary(p, 3).effects).toEqual(['Orbit Autotune', 'Efecto de una versión más nueva']);
+  });
 });
 
 describe('escucharte por una pista', () => {
