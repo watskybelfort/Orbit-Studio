@@ -1,6 +1,6 @@
 # Orbit Studio
 
-![versión](https://img.shields.io/badge/versi%C3%B3n-v4.0.0-5aa9e6)
+![versión](https://img.shields.io/badge/versi%C3%B3n-v4.1.0-5aa9e6)
 ![tests](https://img.shields.io/badge/tests-8700%2B-7ce65a)
 ![licencia](https://img.shields.io/badge/licencia-Apache--2.0-5ae6c8)
 
@@ -67,8 +67,8 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    en 3 kits, sampler **con multisample**, slicer, formantes y los dos de
    presets, Nova y Prisma) y
 
-   **16 efectos** (EQ paramétrico, compresor con sidechain real, limiter
-   lookahead, reverb, convolución, delay sync, auto-filter con LFO, vinyl,
+   **21 efectos** (EQ de siete bandas, compresor con sidechain real, limiter
+   lookahead, Clip, De-esser, Bombeo, Tiempo, Orbit Tune, reverb, convolución, delay sync, auto-filter con LFO, vinyl,
    gate, mono-maker…), con **4 inserts propios por canal** además del mixer de
    26 pistas con routing libre y sends. El ADN sonoro no sale de presets de
    librería: cada instrumento y cada efecto está sintetizado aquí dentro y
@@ -107,6 +107,18 @@ no instalás nada, Orbit sigue funcionando igual con el acrílico nativo.
    todo por el mismo bus de comandos, visible en vivo y deshacible.
 
 ## Lo último
+
+**v4.1.0 — "manos a la obra".** Cada efecto abre su ventana, con una gráfica que se
+arrastra y comparación A/B: EQ de siete bandas, compresor que enseña lo que baja,
+filtro, delay y reverb dibujados. Llegan **Clip**, **De-esser**, **Bombeo**,
+**Tiempo** y el limitador **«Suave»**, preajustes de efecto, redobles en el rack y
+en el Piano Roll, «Otra vez» para repetir la última línea de voz, «Agacharse con el
+kick» y swing por canal. Un 808 suena entero, a una voz y con slide de verdad. Los
+stems salen sin la dinámica del Master y suman la mezcla. Un proyecto avisa si le
+faltan audios, y **«Guardar con sus audios…»** hace una carpeta que se abre en otro
+PC. Barra nueva que se pone roja al grabar, listas con buscador en toda la app, tema
+«Según Windows» e instalador con ventana propia, que ya no borra la carpeta entera
+al actualizar.
 
 **v4.0.0 — "cara nueva".** Orbit estrena letra (Inter), icono, menús de cristal y
 ventanas opacas, y se abre con el logo delante. Todos los menús funcionan igual:

@@ -191,7 +191,7 @@ sin código.
 | **Orbit Slicer** | Trocea un sample en N partes y dispara una por nota desde C3 | v1.0 |
 | **Orbit Slicer: cortar por transientes** | En la pestaña Sonido del canal, la onda con los cortes numerados encima y el botón que los pone EN los golpes (tres grados de detalle). Los cortes se guardan en el canal (`slicePoints`), se editan a mano —arrastrar mueve, doble clic añade, derecho quita— y se puede volver a N partes iguales cuando quieras | v1.5 |
 | **Orbit Vox** | Voz sintética por formantes (A/E/I/O/U) con soplo y vibrato | v1.0 |
-| **Orbit Prisma** | El instrumento grande de presets: **125 sonidos** en 16 categorías, hasta 4 capas por preset con 9 motores propios (tabla con morph, pulso PWM, ruido, FM con realimentación, cuerda pulsada, órgano aditivo, campana inarmónica, formantes y sub), filtro LP/HP/BP/Notch con envolvente y keytrack, envolvente de modulación, LFO por voz, unísono, modo Poly/Mono/Legato y **8 macros por preset**. Sus 38 perillas son ABSOLUTAS: el preset las carga y a partir de ahí mandas tú | v1.1 |
+| **Orbit Prisma** | El instrumento grande de presets: **133 sonidos** en 16 categorías, hasta 4 capas por preset con 9 motores propios (tabla con morph, pulso PWM, ruido, FM con realimentación, cuerda pulsada, órgano aditivo, campana inarmónica, formantes y sub), filtro LP/HP/BP/Notch con envolvente y keytrack, envolvente de modulación, LFO por voz, unísono, modo Poly/Mono/Legato y **8 macros por preset**. Sus 38 perillas son ABSOLUTAS: el preset las carga y a partir de ahí mandas tú | v1.1 |
 
 ### Orbit Prisma — parámetros de las capas
 
@@ -662,3 +662,38 @@ y los ejecuta con onnxruntime en un worker. El audio no sale de la máquina.
 | **Automatización, LFO y mando MIDI siguen a su efecto**, aunque se quite o se recupere el de delante | v4.0 |
 | **Un fallo se queda en su ventana**: el beat sigue sonando y se puede volver a abrir; si falla Orbit entero, se guarda una copia | v4.0 |
 | **La página web**, con el motor de Orbit dentro (`npm run web`). Sin publicar | v4.0 |
+
+## 19. Novedades de la v4.1
+
+| Funcionalidad | Desde |
+|---|---|
+| **Cada efecto, en su ventana**: gráfica, perillas, medidores de entrada, salida y reducción, preajustes y A/B. Varias a la vez, en un solo orden con los editores; Alt+F12 las quita de en medio y las devuelve | v4.1 |
+| **EQ de siete bandas** que se arrastra sobre su curva, con pendientes y el espectro de antes y después | v4.1 |
+| **Dinámica a la vista**: compresor, limitador y puerta enseñan sus últimos cuatro segundos; el compresor puede no oír el grave y compensar solo | v4.1 |
+| **Orbit Clip**: recorte con el techo exacto; en 1x no añade latencia | v4.1 |
+| **Orbit De-esser**: baja las eses, también dentro de la Cadena vocal | v4.1 |
+| **Orbit Bombeo** y **«Agacharse con el kick»** (menú del canal y de la pista): el bajo se aparta en cada golpe, a tempo, con las notas de un canal o con el audio de una pista | v4.1 |
+| **Orbit Tiempo**: a la mitad, repetir, frenazo o al revés, con doce pads; lo que se oye es lo que se exporta | v4.1 |
+| **Limitador «Suave»** en los recién puestos; techno y rave ya no pasan de 0 dBTP | v4.1 |
+| **Preajustes de efecto** medidos, y los tuyos se guardan y se borran | v4.1 |
+| **Mover, duplicar, copiar, pegar y cambiar efectos** con ratón o teclado, también entre pistas | v4.1 |
+| **Drive** a 4x sin notas inventadas y con «Igualar volumen»; **Delay** en tresillo o milisegundos y que se aparta de la voz; reverb, delay y coro conservan lo de los lados | v4.1 |
+| **808**: suena entero, a una voz, en su nota y con slide de verdad | v4.1 |
+| **Redobles** en un paso o en una nota: golpes, tresillos, rampa de fuerza y de tono. Salen en el .mid y en el .wav | v4.1 |
+| **Swing por canal**, en % de MPC | v4.1 |
+| **«Otra vez»** (Alt+Mayús+R): repite la última línea grabada y apila la toma. Al borrar la toma que suena, pasa a sonar otra | v4.1 |
+| **Cadena vocal**: una nueva sustituye a la anterior y reutiliza el Orbit Tune que ya haya | v4.1 |
+| **Orbit Tune** es el nombre en pantalla del Autotune; buscar «autotune» lo sigue encontrando y ningún proyecto cambia | v4.1 |
+| **Audios que viajan con el proyecto**: aviso «Faltan N audios», «Buscar carpeta…» y «Guardar con sus audios…» | v4.1 |
+| **Stems** sin la dinámica del Master, para que sumen la mezcla; el que pasa de 0 dBFS sale en 32 bits flotantes | v4.1 |
+| **Exportar**: «Volumen medido» se rehace al editar y distingue una escucha parcial del tema entero | v4.1 |
+| **Navegador**: los loops se oyen a tempo, en tono y al compás | v4.1 |
+| **Playlist y Rack**: el patrón que se pinta se elige en la Playlist; con 32 pasos los nombres se quedan fijos y «Repetir» copia el compás 1 | v4.1 |
+| **«Otro beat»** sustituye al anterior del Compositor en un solo Deshacer, y pregunta si lo has tocado | v4.1 |
+| **Barra de arriba** de 88 px, roja entera al grabar; F12 quita de en medio las ventanas | v4.1 |
+| **Listas con buscador** en vez de las del sistema, globos propios y ventanas vacías que dicen qué les falta | v4.1 |
+| **Tema «Según Windows»** | v4.1 |
+| **Autoguardado** que sigue aunque no se conteste «Recuperar»; varias recuperaciones a la vez | v4.1 |
+| **Salas con versiones distintas**: se habla con la de quien va más atrás, y se avisa si a alguien no le van a abrir los efectos nuevos | v4.1 |
+| **Instalador y desinstalador** con ventana propia: comprueban antes de tocar, pueden volver atrás y no borran lo que no es de Orbit | v4.1 |
+| **Actualizar desde la app**, solo con lo firmado. Apagado hasta que haya clave (docs/FIRMA.md) | v4.1 |

@@ -6,7 +6,23 @@ se saca al final, cuando el conjunto está pulido.
 
 ---
 
-## Estado — 23-12-2026: v4.0.0 — cara nueva
+## Estado — 23-12-2026: v4.1.0 — manos a la obra
+
+Lo que la v4.0 dejó pendiente, en una sola ola: qué entró y qué no, en
+`docs/V4.md` §9.
+
+- **Efectos**: ventana propia con gráfica, medidas y A/B; Clip, De-esser, Bombeo,
+  Tiempo y limitador «Suave»; preajustes medidos.
+- **Motor**: 808 a una voz, EQ de siete bandas, redobles, swing por canal, stems que
+  suman la mezcla y pruebas de memoria que miden basura de verdad.
+- **Interfaz**: barra de 88 px, el juego de piezas en todas las pantallas y cada
+  editor repintando solo lo suyo.
+- **Confianza**: audios que viajan con el proyecto, autoguardado que no se apaga y
+  salas con la v3.24. Revisado por críticos independientes: instalador, archivos y
+  sala, y tres canciones hechas con clics.
+- **Instalador** con ventana y motor propios, sin probar en un Windows limpio.
+
+## Estado anterior — 23-12-2026: v4.0.0 — cara nueva
 
 Auditoría completa (`docs/AUDIT/2026-12-23/`), plan en `docs/V4.md` y primera ola
 de once carriles. Las olas 2 a 4 pasan a la siguiente ronda: qué entró y qué
