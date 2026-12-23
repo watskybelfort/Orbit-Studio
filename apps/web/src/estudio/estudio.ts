@@ -69,7 +69,7 @@ export function crearEstudio(): Estudio {
     salida = ctx.createGain();
     salida.gain.value = 0;
     salida.connect(ctx.destination);
-    oido = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.72 });
+    oido = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.5 });
     oido.connect(salida);
     espectro = new Float32Array(oido.frequencyBinCount);
     return oido;

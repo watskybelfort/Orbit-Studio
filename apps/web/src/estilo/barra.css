@@ -72,6 +72,8 @@
   transition: scale var(--t-press) var(--spring-press);
 }
 .transporte button:active { scale: .94; transition-duration: 0s; }
+/* El dedo tiene 44 px, aunque el dibujo mida 36. */
+.transporte button::before { content: ''; position: absolute; inset: -4px; }
 .transporte button > svg:first-child { position: absolute; inset: 0; stroke-width: 2.5; }
 .transporte circle { stroke: var(--fill-1); }
 .transporte .giro { stroke: var(--accent-ink); transform-origin: 18px 18px; }
@@ -133,6 +135,9 @@
 .menu a { display: block; padding: 14px 12px; border-radius: var(--r-md); color: var(--text); font-size: 17px; }
 .menu a:active { background: var(--fill-1); }
 
+/* Un navegador sin popover no puede abrir el menú: los enlaces están también en el pie. */
+@supports not selector(:popover-open) { .barra .barra-menu, .menu { display: none; } }
+
 @media (max-width: 767px) {
   .barra-enlaces { display: none; }
   .barra-menu { display: block; }
@@ -141,3 +146,6 @@
   .transporte:not([hidden]) ~ .barra-menu { margin-left: 0; }
   .transporte span, .transporte input { display: none; }
 }
+
+/* Con los colores del sistema, el control de volumen también es el del sistema. */
+@media (forced-colors: active) { .transporte input { appearance: auto; } }

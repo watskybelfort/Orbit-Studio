@@ -8,7 +8,7 @@
 
 import { type Compas, leerCompas } from '../anillo/compas';
 import { angulo, BOMBO, CAJA, enPunto, HATS, mover, PASOS, type Hueco } from '../anillo/geometria';
-import { DURA, type Escena, leerPaleta, Pintor } from '../anillo/pintar';
+import { DURA, type Escena, FORMA_DEL_LOGO, leerPaleta, Pintor } from '../anillo/pintar';
 import { sesion } from './sesion';
 
 /** Al parar corre hacia atrás, algo más deprisa que a la ida. */
@@ -17,6 +17,11 @@ const VUELVE = DURA / 480;
 const CORCHEA = 0.214;
 /** La fuerza de un golpe puesto a mano mientras llega el motor. La misma que pondrá él. */
 const FUERZA = 0.85;
+/** Con «reducir movimiento» el cabezal no gira: se queda donde el logo tiene el punto, y el paso se marca con luz. */
+const QUIETO = 2 / PASOS;
+/** Cuánto se acercan las ondas a lo que suena en un fotograma de 16 ms: suben de golpe y bajan despacio. */
+const SUBE = 0.6;
+const BAJA = 0.24;
 
 const mismo = (a: Hueco | null, b: Hueco | null) => a?.carril === b?.carril && a?.paso === b?.paso;
 
@@ -39,7 +44,7 @@ export function montarAnillo(caja: HTMLElement): void {
     luz: [0, 1, 2].map(() => new Float32Array(PASOS)),
     fraccion: 0,
     paso: null,
-    niveles: new Float32Array(5),
+    niveles: Float32Array.from(FORMA_DEL_LOGO),
     latido: 0,
     alto: 0,
     encima: null,
@@ -59,8 +64,9 @@ export function montarAnillo(caja: HTMLElement): void {
   function sonar(ahora: number): void {
     const { estudio } = sesion;
     if (sesion.estado !== 'sonando' || !estudio?.reloj.enMarcha) return;
-    escena.fraccion = estudio.reloj.leer(ahora) / 4;
-    const nuevo = Math.floor(escena.fraccion * PASOS) % PASOS;
+    const va = estudio.reloj.leer(ahora) / 4;
+    escena.fraccion = reducido.matches ? QUIETO : va;
+    const nuevo = Math.floor(va * PASOS) % PASOS;
     if (nuevo === paso) return;
     if (nuevo < paso && ++vueltas === 1 && !tocado) pista!.hidden = false;
     // Si se perdió algún fotograma, los golpes de en medio también se encienden.
@@ -73,14 +79,26 @@ export function montarAnillo(caja: HTMLElement): void {
     escena.paso = reducido.matches ? nuevo : null;
   }
 
+  const oidas = new Float32Array(escena.niveles.length);
+
+  /** Las cinco ondas: lo que suena, o la forma del logo si aún no suena nada. */
+  function ondear(dt: number): void {
+    const suena = sesion.estudio?.reloj.enMarcha && !reducido.matches;
+    if (suena) sesion.estudio!.bandas(oidas);
+    escena.niveles.forEach((v, i) => {
+      const meta = suena ? oidas[i]! : FORMA_DEL_LOGO[i]!;
+      escena.niveles[i] = v + (meta - v) * (1 - (1 - (meta > v ? SUBE : BAJA)) ** (dt / 16));
+    });
+  }
+
   function pintar(ahora: number): void {
     const dt = Math.min(34, ahora - antes);
     antes = ahora;
     const abierto = sesion.estado !== 'parado';
     escena.T = reducido.matches ? DURA : Math.max(0, Math.min(DURA, escena.T + (abierto ? dt : -dt * VUELVE)));
     sonar(ahora);
-    if (abierto) sesion.estudio?.bandas(escena.niveles);
-    const espera = abierto && !sesion.estudio?.reloj.enMarcha;
+    ondear(dt);
+    const espera = abierto && !sesion.estudio?.reloj.enMarcha && !reducido.matches;
     escena.latido = espera ? 0.5 - 0.5 * Math.cos((ahora / 429) * Math.PI) : 0;
     escena.alto = Math.max(0, Math.min(1, escena.alto + (abierto && enCentro ? dt : -dt) / 100));
     pintor.pintar(lienzo.width, paleta, escena);
@@ -122,11 +140,16 @@ export function montarAnillo(caja: HTMLElement): void {
   /* ── Encender y parar ──────────────────────────────────────────────────── */
 
   function tocar(): void {
-    sesion.tocar().catch(() => {
-      // Este navegador no puede con el motor, o la red falló. Lo dice, y ofrece el mismo beat grabado si lo hay.
-      aviso!.textContent = aviso!.dataset.falla ?? '';
-      aviso!.classList.remove('solo-voz');
-    });
+    sesion.tocar().then(
+      () => aviso!.classList.add('solo-voz'),
+      () => {
+        // O la red ha fallado, y basta con volver a pulsar, o este navegador no puede con el motor: entonces, el mismo beat grabado.
+        const puede = 'AudioWorkletNode' in window;
+        if (!puede) raiz.dataset.sinMotor = '';
+        aviso!.textContent = (puede ? aviso!.dataset.sinRed : aviso!.dataset.sinMotor) ?? '';
+        aviso!.classList.remove('solo-voz');
+      },
+    );
   }
   const alternar = () => (sesion.estado === 'parado' ? tocar() : sesion.parar());
 
@@ -137,6 +160,7 @@ export function montarAnillo(caja: HTMLElement): void {
     if (abierto) {
       montar();
       caja.dataset.abierto = '';
+      escena.fraccion = reducido.matches ? QUIETO : 0;
     } else {
       delete raiz.dataset.golpe;
       pista!.hidden = true;

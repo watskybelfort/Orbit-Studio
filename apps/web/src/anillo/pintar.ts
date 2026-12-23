@@ -151,6 +151,8 @@ const ESQUINA = 0.6;
 /** Las cinco ondas del logo, y hasta dónde llega cada una sonando: la del centro siempre es la que más. */
 const ONDAS = [14, 22, 30, 18, 12];
 const SUBEN = [16, 22, 28, 20, 14];
+/** Los niveles que dejan las cinco con la forma del logo: mientras no suena, o con «reducir movimiento». */
+export const FORMA_DEL_LOGO: readonly number[] = ONDAS.map((alto, i) => (alto - 5) / SUBEN[i]!);
 
 /** Los dos huecos que faltaban, primero: las puntas redondas del logo quedan por encima mientras se recogen. */
 const ORDEN = [1, 2, 0, ...Array.from({ length: PASOS - 3 }, (_, i) => i + 3)];
