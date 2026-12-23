@@ -36,6 +36,7 @@ import { SHAPE_COUNT, planSections } from '@orbit/sound-library';
 import { store } from '../../state/app';
 import { SECTION_COLOR_DEFAULT, SECTION_COLORS } from '../../theme/palette';
 import { useThemeVersion } from '../../theme/useThemeVersion';
+import { localizedDefaultName } from '../../i18n/default-names';
 import { askName } from '../../shell/name-dialog';
 import { askYesNo } from '../../shell/confirm-dialog';
 import { lastLocalUndo, toastWithUndo } from '../../state/toasts';
@@ -221,7 +222,7 @@ export function SectionLane({
         ctx.rect(left, 0, width - 4, h);
         ctx.clip();
         ctx.fillStyle = col('--pl-ruler-text');
-        ctx.fillText(s.name, left + 6, h / 2 + 0.5);
+        ctx.fillText(localizedDefaultName(s.name), left + 6, h / 2 + 0.5);
         ctx.restore();
       }
     }
@@ -263,7 +264,7 @@ export function SectionLane({
   const rename = useCallback(
     (section: ArrangementSection) => {
       void askName({
-        title: tr(`Renombrar «${section.name}»`, `Rename “${section.name}”`),
+        title: tr(`Renombrar «${localizedDefaultName(section.name)}»`, `Rename “${localizedDefaultName(section.name)}”`),
         label: tr('Nombre de la sección', 'Section name'),
         initial: section.name,
         confirmLabel: tr('Renombrar', 'Rename'),
@@ -446,7 +447,7 @@ export function SectionLane({
       };
       store.dispatch(
         { type: 'addSections', sections: [section] },
-        { label: tr(`Sección "${section.name}"`, `Section "${section.name}"`) },
+        { label: tr(`Sección "${localizedDefaultName(section.name)}"`, `Section "${localizedDefaultName(section.name)}"`) },
       );
     }
     draw();
@@ -510,6 +511,7 @@ export function SectionLane({
   );
 
   const menuSection = menu ? project.sections[menu.sectionId] : undefined;
+  const menuSectionName = localizedDefaultName(menuSection?.name ?? '');
 
   return (
     <div className="pl-sections">
@@ -589,7 +591,7 @@ export function SectionLane({
             onRun={() => {
               run(
                 duplicateSectionCommands(project, menuSection.id),
-                tr(`Duplicar "${menuSection.name}"`, `Duplicate "${menuSection.name}"`),
+                tr(`Duplicar "${menuSectionName}"`, `Duplicate "${menuSectionName}"`),
               );
               setMenu(null);
             }}
@@ -631,7 +633,7 @@ export function SectionLane({
             onRun={() => {
               run(
                 removeSectionCommands(project, menuSection.id),
-                tr(`Quitar sección "${menuSection.name}"`, `Remove section "${menuSection.name}"`),
+                tr(`Quitar sección "${menuSectionName}"`, `Remove section "${menuSectionName}"`),
               );
               setMenu(null);
             }}
@@ -642,7 +644,7 @@ export function SectionLane({
             onRun={() => {
               run(
                 removeSectionCommands(project, menuSection.id, { withClips: true }),
-                tr(`Borrar "${menuSection.name}" con sus clips`, `Delete "${menuSection.name}" with its clips`),
+                tr(`Borrar "${menuSectionName}" con sus clips`, `Delete "${menuSectionName}" with its clips`),
               );
               setMenu(null);
             }}
@@ -654,7 +656,7 @@ export function SectionLane({
             onRun={() => {
               run(
                 removeSectionCommands(project, menuSection.id, { withClips: true, ripple: true }),
-                tr(`Borrar "${menuSection.name}" y cerrar`, `Delete "${menuSection.name}" and close gap`),
+                tr(`Borrar "${menuSectionName}" y cerrar`, `Delete "${menuSectionName}" and close gap`),
               );
               setMenu(null);
             }}

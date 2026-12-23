@@ -54,6 +54,11 @@ describe('nombres de fábrica traducidos al vuelo (crítico C-14)', () => {
     expect(localizedDefaultName('Arrangement 2 · Trap', 'es')).toBe('Arreglo 2 · Trap');
     expect(en('Caja · Verso (copia)')).toBe('Snare · Verse (copy)');
     expect(en('Caja · Verso (2)')).toBe('Snare · Verse (2)');
+    // Las secciones de la Playlist, con número cuando se repiten.
+    expect(en('Verso')).toBe('Verse');
+    expect(en('Subida 2')).toBe('Build 2');
+    expect(en('Drop 2')).toBe('Drop 2');
+    expect(localizedDefaultName('Subida 2', 'es')).toBe('Subida 2');
   });
 
   it('en español no se tocan, y un nombre compuesto con algo del usuario sale tal cual', () => {

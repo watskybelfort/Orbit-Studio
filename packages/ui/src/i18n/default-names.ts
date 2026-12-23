@@ -80,6 +80,8 @@ export function localizedDefaultName(name: string, locale: Locale = getLocale())
   if (numbered) {
     const pair = NUMBERED.find((p) => p.includes(numbered[1]!));
     if (pair) return `${pick(pair, locale)} ${numbered[2]}`;
+    const section = ES_ONLY.find(([es]) => numbered[1] === es);
+    if (section) return locale === 'en' ? `${section[1]} ${numbered[2]}` : name;
   }
 
   const take = TAKE.exec(name);
