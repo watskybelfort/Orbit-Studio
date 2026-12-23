@@ -38,7 +38,7 @@ function StripName({
   if (!editing) {
     return (
       <div
-        className="strip-name"
+        className={`strip-name ${name.length > 11 ? 'long' : ''}`}
         title={
           derivedFrom
             ? tr(

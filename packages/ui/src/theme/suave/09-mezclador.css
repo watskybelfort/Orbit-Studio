@@ -104,6 +104,12 @@ html[data-style='soft'] .strip-name {
   font-weight: 600;
 }
 
+/* «Reverb larga» o «Voz principal» caben enteros un punto más pequeños. */
+html[data-style='soft'] .strip-name.long {
+  max-width: 68px;
+  font-size: var(--text-xs);
+}
+
 html[data-style='soft'] .strip.idle:not(.selected) .strip-name {
   font-weight: 500;
   color: var(--text-dim);
