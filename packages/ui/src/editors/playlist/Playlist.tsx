@@ -2871,10 +2871,19 @@ export function Playlist() {
           />
         </label>
         {activePattern && (
-          <span className="pl-chip" title={tr('Patrón que pinta el clic izquierdo', 'Pattern painted by left-click')}>
+          <label className="pl-field pl-paints" title={tr('Patrón que pinta el clic izquierdo', 'Pattern painted by left-click')}>
+            {tr('Pinta', 'Paints')}
             <span className="pl-dot" style={{ background: activePattern.color }} />
-            {localizedDefaultName(activePattern.name)}
-          </span>
+            <PopupButton
+              label={tr('Patrón que pintas', 'Pattern you paint')}
+              search={tr('Buscar patrón', 'Search patterns')}
+              size="sm"
+              classic=""
+              value={activePattern.id}
+              options={project.patternOrder.map((id) => ({ value: id, label: localizedDefaultName(project.patterns[id]?.name ?? id) }))}
+              onChange={setActivePattern}
+            />
+          </label>
         )}
         <button className="pl-add pl-add--track" onClick={addTrack} title={tr('Añadir pista a esta versión del arreglo', 'Add a track to this arrangement version')}>
           {tr('+ Pista', '+ Track')}
