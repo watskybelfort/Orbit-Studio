@@ -14,7 +14,7 @@
  */
 
 import { applyCommand, type Command } from './commands';
-import { slotRefCommands, touchesSlots } from './effect-chain';
+import { doesNothing, slotRefCommands, touchesSlots, withSlotIds } from './effect-chain';
 import {
   branchChain,
   buildTreeView,
@@ -269,15 +269,18 @@ export class ProjectStore {
   }
 
   /**
-   * Aplica `cmd` y devuelve la foto de lo aplicado y su inverso.
+   * Aplica un comando y devuelve la foto de lo aplicado y su inverso (PLG-06).
    *
-   * Si cambia efectos de sitio, las curvas y los LFO los siguen en el MISMO paso
-   * (PLG-06): antes se les pone el id a los que solo llevan número —si no, se
-   * quedarían en el hueco— y después, el número de ahora. Lo que llega de la sala
-   * se aplica tal cual: ya lo trae hecho, y añadirle algo separaría las dos copias.
+   * Lo que cambia algo de un efecto sale diciendo de cuál, por su id. Y si lo que
+   * cambia es su sitio, las curvas y los LFO lo siguen en el MISMO paso: antes se
+   * les pone el id a los que solo llevan número —si no, se quedarían en el hueco—
+   * y después, el número de ahora. Lo que llega de la sala se aplica tal cual: ya
+   * lo trae hecho, y añadirle algo separaría las dos copias.
    */
-  private applyFollowingSlots(cmd: Command, origin: string): { snapshot: Command; inverse: Command } {
-    const touches = origin.startsWith('remote:') ? null : touchesSlots(cmd);
+  private applyFollowingSlots(given: Command, origin: string): { snapshot: Command; inverse: Command } {
+    const remote = origin.startsWith('remote:');
+    const cmd = remote ? given : withSlotIds(given, this.project);
+    const touches = remote ? null : touchesSlots(cmd);
     const batch = (commands: Command[]) => ({
       type: 'batch' as const,
       ...(cmd.type === 'batch' && cmd.label !== undefined ? { label: cmd.label } : null),
@@ -417,6 +420,16 @@ export class ProjectStore {
    * cuando lanza (el batch revierte), el estado previo queda intacto.
    */
   undo(origin = 'local'): boolean {
+    return this.undoStep(origin, true);
+  }
+
+  /**
+   * `skipEmpty`: lo que ya no tiene a quién tocar —un giro de un efecto que otro
+   * quitó— se pasa de largo, y Ctrl+Z deshace lo anterior en vez de no hacer nada.
+   * Se queda en su sitio por si lo reponen. Un salto por el historial va paso a
+   * paso y cuenta: ahí es un paso que no se pudo dar.
+   */
+  private undoStep(origin: string, skipEmpty: boolean): boolean {
     for (let i = this.undoStack.length - 1; i >= 0; i--) {
       if (this.undoStack[i]!.origin !== origin) continue;
       const entry = this.undoStack[i]!;
@@ -426,6 +439,10 @@ export class ProjectStore {
       let redoInverse: Command;
       try {
         redoInverse = applyCommand(this.project, cloneCommand(entry.inverse));
+        if (doesNothing(redoInverse)) {
+          if (skipEmpty) continue;
+          throw new Error('nada que deshacer');
+        }
       } catch {
         this.undoBlocked.add(entry.id);
         return false;
@@ -443,6 +460,10 @@ export class ProjectStore {
 
   /** Rehace el último cambio de `origin`; misma protección que `undo()`. */
   redo(origin = 'local'): boolean {
+    return this.redoStep(origin, true);
+  }
+
+  private redoStep(origin: string, skipEmpty: boolean): boolean {
     for (let i = this.redoStack.length - 1; i >= 0; i--) {
       if (this.redoStack[i]!.origin !== origin) continue;
       const entry = this.redoStack[i]!;
@@ -450,6 +471,10 @@ export class ProjectStore {
       let undoInverse: Command;
       try {
         undoInverse = applyCommand(this.project, cloneCommand(entry.inverse));
+        if (doesNothing(undoInverse)) {
+          if (skipEmpty) continue;
+          throw new Error('nada que rehacer');
+        }
       } catch {
         this.redoBlocked.add(entry.id);
         return false;
@@ -575,7 +600,7 @@ export class ProjectStore {
       // destino. El conteo se hace ANTES porque undo() encoge el stack.
       const esperado = this.cuantosAtras(boundary, origin);
       let pending = esperado;
-      while (pending > 0 && this.undo(origin)) {
+      while (pending > 0 && this.undoStep(origin, false)) {
         pending--;
         steps++;
       }
@@ -587,7 +612,7 @@ export class ProjectStore {
       // tope son justo el tramo que hay que recuperar.
       const esperado = this.cuantosAdelante(boundary, origin);
       let pending = esperado;
-      while (pending > 0 && this.redo(origin)) {
+      while (pending > 0 && this.redoStep(origin, false)) {
         pending--;
         steps++;
       }
@@ -804,7 +829,7 @@ export class ProjectStore {
     if (!ok) {
       // Se deshace lo aplicado y, con ello, se restituye el historial entero.
       for (let i = 0; i < salto.applied; i++) {
-        const devuelto = haciaAtras ? this.redo(origin) : this.undo(origin);
+        const devuelto = haciaAtras ? this.redoStep(origin, false) : this.undoStep(origin, false);
         if (!devuelto) break;
       }
       this.undoStack = undoCopia;
@@ -825,7 +850,7 @@ export class ProjectStore {
     }
     let steps = 0;
     try {
-      while (steps < branch.entries.length && this.redo(origin)) steps++;
+      while (steps < branch.entries.length && this.redoStep(origin, false)) steps++;
     } catch (err) {
       console.warn('[historial] la rama no se pudo rehacer entera:', err);
     }

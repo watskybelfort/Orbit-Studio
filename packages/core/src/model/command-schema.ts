@@ -48,10 +48,10 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
     channelId: 'id', slotIndex: 'num', slot: 'ent:slot|null', dropFx: '?bool',
   },
   patchChannelEffect: {
-    channelId: 'id', slotIndex: 'num', patch: 'patch:slot',
+    channelId: 'id', slotIndex: 'num', slotId: '?id', patch: 'patch:slot',
   },
   setChannelEffectParam: {
-    channelId: 'id', slotIndex: 'num', key: 'str', value: 'num', dropKey: '?bool',
+    channelId: 'id', slotIndex: 'num', slotId: '?id', key: 'str', value: 'num', dropKey: '?bool',
   },
   // Patrones y notas
   addPattern: { pattern: 'ent:pattern', index: '?num' },
@@ -97,16 +97,16 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   // Mixer
   patchMixerTrack: { trackIndex: 'num', patch: 'patch:mixerTrack' },
   setEffect: { trackIndex: 'num', slotIndex: 'num', slot: 'ent:slot|null' },
-  patchEffect: { trackIndex: 'num', slotIndex: 'num', patch: 'patch:slot' },
-  setEffectParam: { trackIndex: 'num', slotIndex: 'num', key: 'str', value: 'num', dropKey: '?bool' },
+  patchEffect: { trackIndex: 'num', slotIndex: 'num', slotId: '?id', patch: 'patch:slot' },
+  setEffectParam: { trackIndex: 'num', slotIndex: 'num', slotId: '?id', key: 'str', value: 'num', dropKey: '?bool' },
   setSend: { trackIndex: 'num', target: 'num', level: 'num|null', send: '?ent:send', at: '?num' },
   patchSend: { trackIndex: 'num', target: 'num', patch: 'patch:send' },
   setRoute: { trackIndex: 'num', routeTo: 'num|null' },
   // Efectos de entrada (v3.20)
   setInputEffect: { trackIndex: 'num', slotIndex: 'num', slot: 'ent:slot|null', dropInputs: '?bool' },
-  patchInputEffect: { trackIndex: 'num', slotIndex: 'num', patch: 'patch:slot' },
+  patchInputEffect: { trackIndex: 'num', slotIndex: 'num', slotId: '?id', patch: 'patch:slot' },
   setInputEffectParam: {
-    trackIndex: 'num', slotIndex: 'num', key: 'str', value: 'num', dropKey: '?bool',
+    trackIndex: 'num', slotIndex: 'num', slotId: '?id', key: 'str', value: 'num', dropKey: '?bool',
   },
   moveEffectToInput: { trackIndex: 'num', slotIndex: 'num' },
   moveInputToEffect: { trackIndex: 'num', slotIndex: 'num' },

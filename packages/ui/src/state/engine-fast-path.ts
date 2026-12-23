@@ -46,7 +46,7 @@
  * `test/engine-fast-path.test.ts`.
  */
 
-import { anyChannelSoloOn, channelAudible, liveRef, type Command, type EffectSlot, type ParamRef, type Project } from '@orbit/core';
+import { anyChannelSoloOn, channelAudible, isSlotCommand, liveRef, slotOfCommand, type Command, type EffectSlot, type ParamRef, type Project } from '@orbit/core';
 import type { ToKernel } from '@orbit/engine';
 
 /** Los mensajes que admite el camino ligero. */
@@ -76,7 +76,15 @@ const CHANNEL_MIX_KEYS: ReadonlySet<string> = new Set(['volume', 'pan']);
  * Los mensajes del camino ligero para `cmd`, leyendo el resultado en `project`
  * (ya aplicado), o `null` si el cambio necesita un snapshot.
  */
-export function fastPathMessages(cmd: Command, project: Project): FastPathMessage[] | null {
+export function fastPathMessages(given: Command, project: Project): FastPathMessage[] | null {
+  let cmd = given;
+  if (isSlotCommand(cmd)) {
+    // En el hueco en el que el efecto está ahora: el que trae el comando puede ser
+    // de antes de que alguien lo moviera.
+    const place = slotOfCommand(project, cmd);
+    if (!place) return null;
+    cmd = { ...cmd, slotIndex: place.slotIndex };
+  }
   switch (cmd.type) {
     case 'setEffectParam': {
       if (cmd.dropKey) return null;

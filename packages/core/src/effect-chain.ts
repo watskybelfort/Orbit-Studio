@@ -3,8 +3,79 @@
  */
 
 import type { Command } from './commands';
-import { staleSlotRefs } from './model/slot-ref';
-import type { ParamRef, Project } from './model/types';
+import { chainOf, staleSlotRefs, type ChainRef, type SlotPlace } from './model/slot-ref';
+import type { Id, ParamRef, Project } from './model/types';
+
+/** Un comando que cambia algo DE un efecto: una perilla, o su encendido y su mezcla. */
+export type SlotCommand = Extract<
+  Command,
+  {
+    type:
+      | 'patchEffect'
+      | 'setEffectParam'
+      | 'patchInputEffect'
+      | 'setInputEffectParam'
+      | 'patchChannelEffect'
+      | 'setChannelEffectParam';
+  }
+>;
+
+const CHAIN_OF: Record<SlotCommand['type'], ChainRef['chain']> = {
+  patchEffect: 'insert',
+  setEffectParam: 'insert',
+  patchInputEffect: 'input',
+  setInputEffectParam: 'input',
+  patchChannelEffect: 'channel',
+  setChannelEffectParam: 'channel',
+};
+
+export function isSlotCommand(cmd: Command): cmd is SlotCommand {
+  return Object.hasOwn(CHAIN_OF, cmd.type);
+}
+
+/** La cadena a la que va: la de los inserts o la entrada de una pista, o la de un canal. */
+export function chainOfCommand(cmd: SlotCommand): ChainRef {
+  if ('channelId' in cmd) return { chain: 'channel', channelId: cmd.channelId };
+  return { chain: CHAIN_OF[cmd.type] === 'input' ? 'input' : 'insert', trackIndex: cmd.trackIndex };
+}
+
+/**
+ * El efecto al que va un comando AHORA: el de su id, en el hueco que esté de su
+ * cadena —otro pudo moverlo mientras el comando viajaba—, o el que haya en su
+ * hueco si no trae id (una versión anterior). No sale de la cadena: el permiso se
+ * dio para esa. null = no está.
+ */
+export function slotOfCommand(project: Project, cmd: SlotCommand): SlotPlace | null {
+  const at = chainOfCommand(cmd);
+  const slots = chainOf(project, at);
+  const named = cmd.slotId === undefined || slots[cmd.slotIndex]?.id === cmd.slotId;
+  const slotIndex = named ? cmd.slotIndex : slots.findIndex((slot) => slot?.id === cmd.slotId);
+  const slot = slots[slotIndex];
+  return slot ? { ...at, slotIndex, slot } : null;
+}
+
+/**
+ * `cmd` diciendo a qué efectos va, por su id. Se hace al despachar AQUÍ, donde lo
+ * que hay en cada hueco es lo que se está viendo. Lo que ya lo dice, y lo que no
+ * es de un efecto, vuelve igual.
+ */
+export function withSlotIds(cmd: Command, project: Project): Command {
+  if (cmd.type === 'batch') {
+    // Si el propio lote cambia efectos de sitio, sus huecos no son los de ahora.
+    if (touchesSlots(cmd) === 'moves') return cmd;
+    const commands = cmd.commands.map((sub) => withSlotIds(sub, project));
+    return commands.every((sub, i) => sub === cmd.commands[i]) ? cmd : { ...cmd, commands };
+  }
+  if (!isSlotCommand(cmd) || cmd.slotId !== undefined) return cmd;
+  const slotId: Id | undefined = slotOfCommand(project, cmd)?.slot.id;
+  return slotId === undefined ? cmd : { ...cmd, slotId };
+}
+
+/** ¿No cambia nada? Así es el inverso de un comando cuyo efecto ya no estaba. */
+export function doesNothing(cmd: Command): boolean {
+  if (cmd.type === 'batch') return cmd.commands.every(doesNothing);
+  return 'patch' in cmd && Object.keys(cmd.patch).length === 0;
+}
 
 /**
  * ¿`cmd` cambia de sitio algún efecto (`moves`), o trae destinos que apuntan a

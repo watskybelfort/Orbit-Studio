@@ -197,6 +197,14 @@ describe('lo que se hace desde una perilla', () => {
 });
 
 describe('el camino rápido al motor', () => {
+  it('la perilla que gira otro llega al efecto aunque ya no esté en ese hueco', () => {
+    rig();
+    const turn = (slotId: string) => fastPathMessages({ type: 'setEffectParam', trackIndex: 1, slotIndex: 0, slotId, key: 'size', value: 1 }, store.project);
+    expect(turn('reverb')).toMatchObject([{ slotIndex: 0 }]);
+    expect(turn('otra')).toMatchObject([{ slotIndex: 1 }]);
+    expect(turn('quitada')).toBeNull();
+  });
+
   it('un efecto con un LFO va entero aunque el LFO recuerde otro hueco, en una pista o en un canal', () => {
     rig();
     const { project } = store;

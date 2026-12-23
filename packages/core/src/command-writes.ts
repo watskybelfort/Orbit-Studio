@@ -14,8 +14,10 @@
  */
 
 import type { Command } from './commands';
+import { chainOfCommand, slotOfCommand, type SlotCommand } from './effect-chain';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
-import type { EffectSlot, Project } from './model/types';
+import type { ChainRef } from './model/slot-ref';
+import type { Project } from './model/types';
 import { esUnset } from './model/unset';
 
 /** Un campo del proyecto que un comando escribe. */
@@ -50,6 +52,15 @@ function at(...keys: (string | number)[]): string {
 /** Los cables de la mesa, todos juntos: uno vale o no según los demás, porque no puede cerrar un bucle. */
 const CABLES = at('mixer', 'cables');
 
+function chainPath(chain: ChainRef): string {
+  return chain.chain === 'channel'
+    ? at('channels', chain.channelId, 'fx')
+    : at('mixer', chain.trackIndex, chain.chain === 'insert' ? 'slots' : 'inputSlots');
+}
+
+/** Quién va en qué hueco de una cadena. */
+const orderPath = (chain: ChainRef): string => `${chainPath(chain)}${SEP}order`;
+
 /** Lo que apunta una fila de la tabla. */
 class Writes {
   readonly out: FieldWrite[] = [];
@@ -75,8 +86,23 @@ class Writes {
     for (const { id, ...values } of patches) this.patch(`${path}${SEP}${at(id)}`, find(id), values);
   }
 
-  param(path: string, slot: { params: object } | null | undefined, c: { key: string; value: number; dropKey?: boolean }): void {
-    this.field(`${path}${SEP}params`, slot?.params, c.key, c.dropKey ? undefined : c.value);
+  param(path: string, owner: { params: object } | undefined, c: { key: string; value: number; dropKey?: boolean }, needs?: string): void {
+    this.field(`${path}${SEP}params`, owner?.params, c.key, c.dropKey ? undefined : c.value, { needs });
+  }
+
+  /**
+   * Algo de un efecto. Va por su id y no por su hueco: moverlo dentro de su
+   * cadena y girarle una perilla no chocan. El comando que viene sin id sí
+   * depende de quién esté en ese hueco. Si el efecto ya no está, no escribe nada.
+   */
+  slot(c: SlotCommand): void {
+    const chain = chainOfCommand(c);
+    const slot = slotOfCommand(this.project, c)?.slot;
+    if (!slot && c.slotId !== undefined) return;
+    const path = `${chainPath(chain)}${SEP}${at(slot?.id ?? c.slotIndex)}`;
+    const needs = c.slotId === undefined ? orderPath(chain) : undefined;
+    if ('patch' in c) this.patch(path, slot, c.patch, needs);
+    else this.param(path, slot, c, needs);
   }
 
   /** La lista de notas de un canal: quién va delante de quién también cuenta. */
@@ -91,18 +117,6 @@ class Writes {
 
   cables(): void {
     this.out.push({ path: CABLES, kind: 'edit', movable: false });
-  }
-
-  insert(c: { trackIndex: number; slotIndex: number }): [string, EffectSlot | null | undefined] {
-    return [at('mixer', c.trackIndex, 'slots', c.slotIndex), this.project.mixer[c.trackIndex]?.slots[c.slotIndex]];
-  }
-
-  input(c: { trackIndex: number; slotIndex: number }): [string, EffectSlot | null | undefined] {
-    return [at('mixer', c.trackIndex, 'inputSlots', c.slotIndex), this.project.mixer[c.trackIndex]?.inputSlots?.[c.slotIndex]];
-  }
-
-  channelFx(c: { channelId: string; slotIndex: number }): [string, EffectSlot | null | undefined] {
-    return [at('channels', c.channelId, 'fx', c.slotIndex), this.project.channels[c.channelId]?.fx?.[c.slotIndex]];
   }
 
   /** Anota `cmd`. false = no es un comando de poner valores. */
@@ -140,8 +154,8 @@ const FIELDS: {
   removeChannelGroup: null,
   patchChannelGroup: (w, c) => w.patch(at('channelGroups', c.groupId), w.project.channelGroups[c.groupId], c.patch),
   setChannelEffect: null,
-  patchChannelEffect: (w, c) => w.patch(...w.channelFx(c), c.patch),
-  setChannelEffectParam: (w, c) => w.param(...w.channelFx(c), c),
+  patchChannelEffect: (w, c) => w.slot(c),
+  setChannelEffectParam: (w, c) => w.slot(c),
 
   addPattern: null,
   removePattern: null,
@@ -199,11 +213,11 @@ const FIELDS: {
     w.patch(at('mixer', c.trackIndex, 'sends', c.target), send, c.patch);
   },
   setEffect: null,
-  patchEffect: (w, c) => w.patch(...w.insert(c), c.patch),
-  setEffectParam: (w, c) => w.param(...w.insert(c), c),
+  patchEffect: (w, c) => w.slot(c),
+  setEffectParam: (w, c) => w.slot(c),
   setInputEffect: null,
-  patchInputEffect: (w, c) => w.patch(...w.input(c), c.patch),
-  setInputEffectParam: (w, c) => w.param(...w.input(c), c),
+  patchInputEffect: (w, c) => w.slot(c),
+  setInputEffectParam: (w, c) => w.slot(c),
   moveEffectToInput: null,
   moveInputToEffect: null,
 

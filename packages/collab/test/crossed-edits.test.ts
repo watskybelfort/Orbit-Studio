@@ -403,18 +403,26 @@ describe('V24-13: lo que mueve UN control conmuta, aunque viaje en un lote', () 
 
   it('un lote que no se pudo aplicar no tapa lo de nadie', () => {
     const r = room(1, 2);
-    // A quita el efecto 0 y mueve el 1. B, a la vez, mueve los dos en un lote:
-    // en el log va detrás y no aplica entero, porque el efecto 0 ya no está.
-    r.a.store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 0, slot: null });
+    // A quita el canal c1 y mueve el EQ. B, a la vez, mueve los dos en un lote:
+    // en el log va detrás y no aplica entero, porque el canal ya no está.
+    r.a.store.dispatch({ type: 'removeChannel', channelId: 'c1' });
     r.a.store.dispatch(eq('midGain', 5));
-    r.b.store.dispatch({
-      type: 'batch',
-      commands: [eq('midGain', 9), { type: 'setEffectParam', trackIndex: 2, slotIndex: 0, key: 'feedback', value: 0.1 }],
-    });
+    r.b.store.dispatch({ type: 'batch', commands: [eq('midGain', 9), cutoff('c1', 300)] });
     // A B le llega primero el borrado y, en otro envío, la perilla.
     Y.applyUpdate(r.b.doc, r.b.inbox.shift()!, 'red');
     r.settle();
     r.equal();
     expect(r.b.store.project.mixer[2]!.slots[1]!.params['midGain']).toBe(5);
+  });
+
+  it('si a un lote le quitan uno de sus efectos, lo demás del lote vale', () => {
+    const r = room(1, 2);
+    const gone: Command = { type: 'setEffectParam', trackIndex: 2, slotIndex: 0, key: 'feedback', value: 0.1 };
+    r.a.store.dispatch({ type: 'setEffect', trackIndex: 2, slotIndex: 0, slot: null });
+    r.b.store.dispatch({ type: 'batch', commands: [eq('midGain', 9), gone] });
+    r.settle();
+    r.equal();
+    expect(r.a.store.project.mixer[2]!.slots[0]).toBeNull();
+    expect(r.a.store.project.mixer[2]!.slots[1]!.params['midGain']).toBe(9);
   });
 });

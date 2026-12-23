@@ -42,6 +42,7 @@ import { entityProblem } from './model/entity-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
 import { autotuneFollowsKey, autotuneKeyParams } from './model/vocal-tune';
+import { slotOfCommand, type SlotCommand } from './effect-chain';
 import { firstFreeSlot, normalizeInputSlots, printedTakeOf, trackEffects } from './model/printed-take';
 
 // ── Tipos de comando ─────────────────────────────────────────────────────────
@@ -101,12 +102,16 @@ export type Command =
       type: 'patchChannelEffect';
       channelId: Id;
       slotIndex: number;
+      /** De qué efecto (PLG-06). Si ya no está en ese hueco, se busca en su cadena. */
+      slotId?: Id;
       patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'sidechainSource' | 'midiSource'>>;
     }
   | {
       type: 'setChannelEffectParam';
       channelId: Id;
       slotIndex: number;
+      /** De qué efecto (PLG-06). Si ya no está en ese hueco, se busca en su cadena. */
+      slotId?: Id;
       key: string;
       value: number;
       /** Igual que en `setChannelParam`: el inverso borra si la clave no estaba. */
@@ -204,12 +209,16 @@ export type Command =
       type: 'patchEffect';
       trackIndex: number;
       slotIndex: number;
+      /** De qué efecto (PLG-06). Si ya no está en ese hueco, se busca en su cadena. */
+      slotId?: Id;
       patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'sidechainSource' | 'midiSource'>>;
     }
   | {
       type: 'setEffectParam';
       trackIndex: number;
       slotIndex: number;
+      /** De qué efecto (PLG-06). Si ya no está en ese hueco, se busca en su cadena. */
+      slotId?: Id;
       key: string;
       value: number;
       /** Igual que en `setChannelParam`: el inverso borra si la clave no estaba. */
@@ -264,12 +273,16 @@ export type Command =
       type: 'patchInputEffect';
       trackIndex: number;
       slotIndex: number;
+      /** De qué efecto (PLG-06). Si ya no está en ese hueco, se busca en su cadena. */
+      slotId?: Id;
       patch: Partial<Pick<EffectSlot, 'enabled' | 'mix' | 'params' | 'midiSource'>>;
     }
   | {
       type: 'setInputEffectParam';
       trackIndex: number;
       slotIndex: number;
+      /** De qué efecto (PLG-06). Si ya no está en ese hueco, se busca en su cadena. */
+      slotId?: Id;
       key: string;
       value: number;
       /** Igual que en `setEffectParam`: el inverso borra si la clave no estaba. */
@@ -528,6 +541,35 @@ function channelFx(channel: Channel): (EffectSlot | null)[] {
     channel.fx = slots;
   }
   return channel.fx;
+}
+
+/** Cambia algo de un efecto: una perilla, o su encendido, su mezcla y lo que lo alimenta. */
+function editSlot(project: Project, cmd: SlotCommand): Command {
+  const place = slotOfCommand(project, cmd);
+  if (!place) {
+    // Con id es que otro lo quitó: ni el comando ni su inverso hacen nada, y el
+    // resto del lote vale. Sin id no hay a quién buscar: es un error de quien llama.
+    if (cmd.slotId !== undefined) return { type: 'batch', commands: [] };
+    const owner = 'channelId' in cmd ? ` del canal ${cmd.channelId}` : ` de la pista ${cmd.trackIndex}`;
+    throw new Error(`No existe: slot ${cmd.slotIndex}${owner}`);
+  }
+  const { slot, slotIndex } = place;
+  if ('patch' in cmd) {
+    const inverse = { ...cmd, slotIndex, slotId: slot.id, patch: pickOld(slot, cmd.patch) } as Command;
+    // `params` se REEMPLAZA entero (copia: el comando viaja por la sala y su
+    // objeto no puede quedar compartido con el proyecto).
+    const { params } = cmd.patch as Partial<EffectSlot>;
+    applyPatch(slot, params ? { ...cmd.patch, params: { ...params } } : cmd.patch);
+    return inverse;
+  }
+  const had = Object.hasOwn(slot.params, cmd.key);
+  const inverse = { ...cmd, slotIndex, slotId: slot.id, value: had ? slot.params[cmd.key]! : 0 };
+  // Igual que en `setChannelParam`: sin clave, el inverso la borra.
+  if (had) delete inverse.dropKey;
+  else inverse.dropKey = true;
+  if (cmd.dropKey) delete slot.params[cmd.key];
+  else slot.params[cmd.key] = cmd.value;
+  return inverse;
 }
 
 /**
@@ -898,44 +940,6 @@ function applyValidated(project: Project, cmd: Command): Command {
         slot: old,
         ...(hadFx ? null : { dropFx: true }),
       };
-    }
-    case 'patchChannelEffect': {
-      const channel = must(project.channels[cmd.channelId], `canal ${cmd.channelId}`);
-      // Acceso directo (sin `channelFx`): si el slot no existe, el must lanza
-      // ANTES de materializar el array, que es lo que dejaba `fx` colado en un
-      // canal legado aunque el comando fallara.
-      const slot = must(
-        channel.fx?.[cmd.slotIndex] ?? undefined,
-        `slot ${cmd.slotIndex} del canal ${cmd.channelId}`,
-      );
-      const inverse: Command = {
-        type: 'patchChannelEffect',
-        channelId: cmd.channelId,
-        slotIndex: cmd.slotIndex,
-        patch: pickOld(slot, cmd.patch),
-      };
-      applyPatch(slot, cmd.patch);
-      return inverse;
-    }
-    case 'setChannelEffectParam': {
-      const channel = must(project.channels[cmd.channelId], `canal ${cmd.channelId}`);
-      const slot = must(
-        channel.fx?.[cmd.slotIndex] ?? undefined,
-        `slot ${cmd.slotIndex} del canal ${cmd.channelId}`,
-      );
-      const params = slot.params;
-      const had = Object.hasOwn(params, cmd.key);
-      const inverse: Command = {
-        type: 'setChannelEffectParam',
-        channelId: cmd.channelId,
-        slotIndex: cmd.slotIndex,
-        key: cmd.key,
-        value: had ? params[cmd.key]! : 0,
-        ...(had ? null : { dropKey: true }),
-      };
-      if (cmd.dropKey) delete params[cmd.key];
-      else params[cmd.key] = cmd.value;
-      return inverse;
     }
 
     // Patrones
@@ -1430,36 +1434,6 @@ function applyValidated(project: Project, cmd: Command): Command {
         slot: old,
       };
     }
-    case 'patchEffect': {
-      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
-      const slot = must(track.slots[cmd.slotIndex] ?? undefined, `slot ${cmd.slotIndex}`);
-      const inverse: Command = {
-        type: 'patchEffect',
-        trackIndex: cmd.trackIndex,
-        slotIndex: cmd.slotIndex,
-        patch: pickOld(slot, cmd.patch),
-      };
-      applyPatch(slot, cmd.patch);
-      return inverse;
-    }
-    case 'setEffectParam': {
-      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
-      const slot = must(track.slots[cmd.slotIndex] ?? undefined, `slot ${cmd.slotIndex}`);
-      const params = slot.params;
-      const had = Object.hasOwn(params, cmd.key);
-      const inverse: Command = {
-        type: 'setEffectParam',
-        trackIndex: cmd.trackIndex,
-        slotIndex: cmd.slotIndex,
-        key: cmd.key,
-        value: had ? params[cmd.key]! : 0,
-        // Igual que en setChannelParam: sin clave, el inverso la borra.
-        ...(had ? null : { dropKey: true }),
-      };
-      if (cmd.dropKey) delete params[cmd.key];
-      else params[cmd.key] = cmd.value;
-      return inverse;
-    }
     case 'setSend': {
       const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
       if (cmd.send && cmd.send.target !== cmd.target) {
@@ -1523,6 +1497,15 @@ function applyValidated(project: Project, cmd: Command): Command {
       return inverse;
     }
 
+    // Lo que se cambia DE un efecto, en las tres cadenas
+    case 'patchEffect':
+    case 'setEffectParam':
+    case 'patchInputEffect':
+    case 'setInputEffectParam':
+    case 'patchChannelEffect':
+    case 'setChannelEffectParam':
+      return editSlot(project, cmd);
+
     // Efectos de entrada (v3.20)
     case 'setInputEffect': {
       const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
@@ -1551,44 +1534,6 @@ function applyValidated(project: Project, cmd: Command): Command {
         slot: old,
         ...(hadInputs ? null : { dropInputs: true }),
       };
-    }
-    case 'patchInputEffect': {
-      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
-      // Acceso directo: si el slot no existe, falla ANTES de materializar nada.
-      const slot = must(
-        track.inputSlots?.[cmd.slotIndex] ?? undefined,
-        `slot de entrada ${cmd.slotIndex} de la pista ${cmd.trackIndex}`,
-      );
-      const inverse: Command = {
-        type: 'patchInputEffect',
-        trackIndex: cmd.trackIndex,
-        slotIndex: cmd.slotIndex,
-        patch: pickOld(slot, cmd.patch),
-      };
-      // `params` se REEMPLAZA entero (copia: el comando viaja por la sala y su
-      // objeto no puede quedar compartido con el proyecto).
-      applyPatch(slot, cmd.patch.params ? { ...cmd.patch, params: { ...cmd.patch.params } } : cmd.patch);
-      return inverse;
-    }
-    case 'setInputEffectParam': {
-      const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
-      const slot = must(
-        track.inputSlots?.[cmd.slotIndex] ?? undefined,
-        `slot de entrada ${cmd.slotIndex} de la pista ${cmd.trackIndex}`,
-      );
-      const params = slot.params;
-      const had = Object.hasOwn(params, cmd.key);
-      const inverse: Command = {
-        type: 'setInputEffectParam',
-        trackIndex: cmd.trackIndex,
-        slotIndex: cmd.slotIndex,
-        key: cmd.key,
-        value: had ? params[cmd.key]! : 0,
-        ...(had ? null : { dropKey: true }),
-      };
-      if (cmd.dropKey) delete params[cmd.key];
-      else params[cmd.key] = cmd.value;
-      return inverse;
     }
     case 'moveEffectToInput': {
       const track = must(project.mixer[cmd.trackIndex], `mixer ${cmd.trackIndex}`);
