@@ -17,6 +17,7 @@ import { prepareVoiceDesktop, tuneLatestTake } from '../palette/default-commands
 import { openSettingsSection } from '../settings/settings-nav';
 import { GUIDE_STEPS, type GuideAction } from './start-flow';
 import { windowName } from './window-catalog';
+import { quietFocus } from '../kit/quiet-focus';
 import './studio-guide.css';
 
 const ACTIONS: Record<GuideAction, () => void> = {
@@ -34,6 +35,7 @@ export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; r
     const dialog = ref.current;
     const previousFocus = returnFocusTo ?? dialog?.ownerDocument.activeElement;
     dialog?.showModal();
+    quietFocus(dialog?.querySelector<HTMLElement>('.studio-guide__steps button'));
     return () => {
       dialog?.close();
       if (!transferringFocus.current && previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });

@@ -13,6 +13,8 @@
 import { tr } from '@orbit/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from 'zustand';
+import { quietFocus } from '../kit/quiet-focus';
+import { store } from '../state/app';
 import { openProject, openRecentProject, useRecentProjects } from '../state/project-file';
 import { allTemplates, useTemplates } from '../state/project-templates';
 import { startFromTemplate, startNewBeat, startVoiceOverBeat } from '../palette/default-commands';
@@ -20,6 +22,7 @@ import {
   START_CHOICES,
   START_SCREEN_KEY,
   closeStartScreen,
+  isProjectEmpty,
   parseStartScreenSetting,
   startRecents,
   startScreenStore,
@@ -45,6 +48,8 @@ function StartDialog({ onClose }: { onClose: () => void }) {
     const dialog = ref.current;
     const previous = dialog?.ownerDocument.activeElement;
     dialog?.showModal();
+    // `showModal()` lo deja en lo primero que encuentra, que era la «×».
+    quietFocus(dialog?.querySelector<HTMLElement>('.start-screen__choices button'));
     void window.orbit?.settings
       .get()
       .then((settings) => setShowAtStart(parseStartScreenSetting(settings[START_SCREEN_KEY])))
@@ -54,6 +59,16 @@ function StartDialog({ onClose }: { onClose: () => void }) {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
+
+  // Preguntar qué vas a hacer sobra en cuanto hay algo hecho: lo compuso Claude
+  // desde fuera o entró por una sala. Abierta con un proyecto a medias (Ayuda),
+  // se queda.
+  useEffect(() => {
+    if (!isProjectEmpty(store.project)) return;
+    return store.subscribe(() => {
+      if (!isProjectEmpty(store.project)) onClose();
+    });
+  }, [onClose]);
 
   /** Cierra ANTES de la acción: los diálogos que abra (archivo, descartar) no pueden quedar debajo. */
   const run = (action: () => unknown) => {
@@ -90,10 +105,9 @@ function StartDialog({ onClose }: { onClose: () => void }) {
         <button className="studio-guide__close" onClick={onClose} aria-label={tr('Cerrar la pantalla de inicio', 'Close the start screen')}>×</button>
       </header>
       <ul className="start-screen__choices">
-        {START_CHOICES.map((choice, index) => (
+        {START_CHOICES.map((choice) => (
           <li key={choice.id}>
             <button
-              autoFocus={index === 0}
               aria-expanded={choice.id === 'plantilla' ? showTemplates : undefined}
               onClick={() => choose(choice.id)}
             >
