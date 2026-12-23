@@ -262,7 +262,10 @@ export class ProjectStore {
     // Y lo que sale del futuro ya no se TIRA: se archiva como rama colgada de
     // `forkAt`. Eso es todo el árbol — divergir deja de ser destructivo.
     this.stashRedo(origin, forkAt);
-    this.emit(cmd, origin, label, opts.mergeKey);
+    // La foto, no `cmd`: aplicado, ya no es lo que se pidió. En un lote que crea un
+    // patrón y le pone notas, el `addPattern` las lleva dentro, y quien lo reciba
+    // por la sala rechazaría el lote entero («Ya existe: nota»).
+    this.emit(snapshot, origin, label, opts.mergeKey);
   }
 
   /**

@@ -10,6 +10,7 @@ import * as Y from 'yjs';
 import {
   createChannel,
   createEmptyProject,
+  createPattern,
   newId,
   parseProject,
   ProjectStore,
@@ -188,6 +189,26 @@ describe('CommandLogBinding: convergencia', () => {
     expect(storeA.project.tempo).toBe(140); // tempo por defecto del proyecto
     expectConverged(storeA, storeB);
     expect(storeB.project.swing).toBe(0.5); // lo de Beto sigue
+  });
+
+  it('un lote que crea algo y lo rellena, como el compositor, llega entero al otro', () => {
+    const { storeA, storeB } = setupTwoClients();
+    const channel = createChannel('sub808', 0);
+    const pattern = createPattern(1);
+    const note = makeNote(0, 40);
+    storeA.dispatch({
+      type: 'batch',
+      commands: [
+        { type: 'addChannel', channel },
+        { type: 'setChannelParam', channelId: channel.id, key: 'drive', value: 0.7 },
+        { type: 'addPattern', pattern },
+        { type: 'addNotes', patternId: pattern.id, channelId: channel.id, notes: [note] },
+      ],
+    });
+    expect(storeB.project.patterns[pattern.id]?.notes[channel.id]).toEqual([note]);
+    expectConverged(storeA, storeB);
+    storeA.undo('local');
+    expectConverged(storeA, storeB);
   });
 
   it('ediciones concurrentes (updates retenidos) convergen al soltar', () => {
