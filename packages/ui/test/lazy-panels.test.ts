@@ -177,7 +177,7 @@ describe('las que vuelven a salir al arrancar', () => {
 
   it('App lo pide al empezar y lo espera antes de poner el escritorio', () => {
     expect(readSource('App.tsx')).toMatch(
-      /const returning = preloadReturning\(\);[^;]*?const workspaceReady = loadPanelWidths\(\)[^;]*?\.then\(\(\) => returning\)\s*\.then\(\(\) => initWorkspaceMemory\(\)\)/,
+      /const returning = preloadReturning\(\);[\s\S]*?const workspaceReady = loadPanelWidths\(\)[^;]*?\.then\(\(\) => returning\)\s*\.then\(\(\) => initWorkspaceMemory\(\)\)/,
     );
   });
 });

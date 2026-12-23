@@ -42,13 +42,9 @@ function rig(saved: unknown[] = []) {
   return {
     slots,
     size: (id: string) => store.project.mixer.flatMap((t) => t.slots).find((s) => s?.id === id)?.params['size'],
-    /** Cambia de sitio las dos reverbs, como lo haría cualquier orden de mover. */
+    /** Cambia de sitio las dos reverbs. */
     swap: () => {
-      const [a, b] = structuredClone([slots()[0]!, slots()[1]!]);
-      store.dispatch({ type: 'batch', commands: [
-        { type: 'setEffect', trackIndex: 1, slotIndex: 0, slot: b! },
-        { type: 'setEffect', trackIndex: 1, slotIndex: 1, slot: a! },
-      ] });
+      store.dispatch({ type: 'moveEffect', at: { chain: 'insert', trackIndex: 1 }, from: 0, to: 1, slotId: slots()[0]!.id });
     },
     learn: (ref: ParamRef) => { midi.startMidiLearn(ref); midi.onMidiControl('cc:74', 0); },
     turn: (value: number) => {
