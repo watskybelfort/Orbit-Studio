@@ -1,0 +1,6 @@
+{
+  "name": "Orbit Studio",
+  "start_url": "/",
+  "display": "browser",
+  "icons": [{ "src": "/icono-512.png", "sizes": "512x512", "type": "image/png" }]
+}

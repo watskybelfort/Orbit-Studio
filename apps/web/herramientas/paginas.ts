@@ -15,6 +15,7 @@ const PINTOR = 'src/paginas/pintar.tsx';
 
 export function paginas(raiz: string): Plugin {
   const html = new Map<string, string>();
+  let mapa: ReturnType<typeof Pintor.pintarMapa> = [];
 
   return {
     name: 'orbit-web:paginas',
@@ -29,11 +30,15 @@ export function paginas(raiz: string): Plugin {
         resolve: config.resolve,
       });
       for (const p of module.pintarPaginas()) html.set(normalizePath(resolve(raiz, p.archivo)), p.html);
+      mapa = module.pintarMapa();
       return { build: { rollupOptions: { input: [...html.keys()] } } };
     },
 
     resolveId: (id) => (html.has(id) ? id : undefined),
     load: (id) => html.get(id),
+    generateBundle() {
+      for (const { archivo, texto } of mapa) this.emitFile({ type: 'asset', fileName: archivo, source: texto });
+    },
 
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

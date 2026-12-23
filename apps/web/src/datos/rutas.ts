@@ -17,6 +17,9 @@ export type Pagina = keyof typeof RUTAS;
 
 export const PAGINAS = Object.keys(RUTAS) as Pagina[];
 
+/** Las que se pueden encontrar buscando. */
+export const INDEXABLES: readonly Pagina[] = PAGINAS.filter((p) => p !== 'perdida');
+
 /** La misma página en el otro idioma. Desde una perdida, la portada. */
 export function enOtroIdioma(pagina: Pagina, idioma: Idioma): { idioma: Idioma; ruta: string } {
   const otro = idioma === 'es' ? 'en' : 'es';

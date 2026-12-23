@@ -12,6 +12,7 @@ export const en: Textos = {
     titulo: 'Orbit Studio, a free and open source DAW for Windows',
     descripcion:
       'Make trap, reggaeton, boom bap and techno beats, record your voice in tune and split songs into stems. Free, open source, no account.',
+    tarjeta: 'The Orbit logo, open as a trap bar. Make the beat. Sing over it.',
   },
   beat: {
     titular1: 'Make the beat.',

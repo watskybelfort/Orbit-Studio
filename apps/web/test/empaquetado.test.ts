@@ -8,7 +8,7 @@ import { brotliCompressSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { parseOggOpus } from '@orbit/engine';
 import { build, type Rollup } from 'vite';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const raiz = resolve(import.meta.dirname, '..');
 let salida: Rollup.RollupOutput['output'];
@@ -38,14 +38,24 @@ function inicial(): typeof salida {
 describe('la web, empaquetada', () => {
   // Compila el motor entero y su worklet: 3 s sola, y hasta 40 medidos con otras cinco compilaciones al lado.
   beforeAll(async () => {
+    vi.stubEnv('ORBIT_WEB_ORIGEN', 'https://ejemplo.test');
     const r = await build({ root: raiz, configFile: resolve(raiz, 'vite.config.ts'), logLevel: 'error', build: { write: false } });
     salida = (Array.isArray(r) ? r[0]! : (r as Rollup.RollupOutput)).output;
   }, 120_000);
+  afterAll(() => void vi.unstubAllEnvs());
 
   it('salen las páginas y el worklet del motor', () => {
     const nombres = salida.map((f) => f.fileName);
-    expect(nombres).toEqual(expect.arrayContaining(['index.html', 'en/index.html', 'privacidad.html', 'en/privacy.html', '404.html', 'en/404.html']));
+    expect(nombres).toEqual(expect.arrayContaining(['index.html', 'en/index.html', 'privacidad.html', '404.html', 'en/404.html', 'sitemap.xml', 'robots.txt']));
     expect(nombres.filter((n) => /kernel\.worklet.*\.js$/.test(n))).toHaveLength(1);
+  });
+
+  it('con el dominio puesto, todas las direcciones son las suyas y se deja encontrar', () => {
+    const html = (nombre: string) => texto(salida.find((f) => f.fileName === nombre)!);
+    expect(html('en/index.html')).toContain('<link rel="canonical" href="https://ejemplo.test/en/"/>');
+    for (const nombre of ['index.html', 'privacidad.html', 'sitemap.xml', 'robots.txt']) expect(html(nombre), nombre).not.toMatch(/noindex|127\.0\.0\.1/);
+    expect(html('404.html')).toContain('noindex');
+    expect(html('robots.txt')).toContain('Sitemap: https://ejemplo.test/sitemap.xml');
   });
 
   // Los topes son los de docs/AUDIT/2026-12-23/09-web.md, §14.

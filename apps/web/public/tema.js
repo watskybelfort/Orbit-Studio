@@ -12,6 +12,8 @@
       // Sin permiso para guardar, manda el sistema.
     }
     raiz.dataset.theme = elegido === 'light' || elegido === 'dark' ? elegido : oscuro.matches ? 'dark' : 'light';
+    // La barra del navegador, en el móvil, del color de la página.
+    for (const color of document.querySelectorAll('meta[name="theme-color"]')) color.media = color.dataset.tema === raiz.dataset.theme ? 'all' : 'not all';
   };
   poner();
   oscuro.addEventListener('change', poner);

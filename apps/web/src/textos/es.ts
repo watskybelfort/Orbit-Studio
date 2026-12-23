@@ -18,6 +18,7 @@ export const es = {
     titulo: 'Orbit Studio, DAW gratis para Windows con afinador de voz',
     descripcion:
       'Haz beats de trap, reggaetón, boom bap y techno, graba tu voz afinada y separa canciones en pistas. Gratis, de código abierto y sin cuenta.',
+    tarjeta: 'El logo de Orbit abierto en un compás de trap. Haz el beat. Canta encima.',
   },
   beat: {
     titular1: 'Haz el beat.',

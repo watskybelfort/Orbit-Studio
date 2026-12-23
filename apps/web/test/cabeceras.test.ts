@@ -60,7 +60,8 @@ describe.each(pintarPaginas())('$ruta cabe en esa política', ({ html }) => {
   });
 
   it('todo lo que carga es de casa', () => {
-    const cargas = [...html.matchAll(/<(?:script|img|source|link|video|audio|iframe|use)\b[^>]*?\s(?:src|srcset|href|poster)="([^"]+)"/gi)].map((m) => m[1]!);
+    // «canonical» y «alternate» dicen dónde está una página: no cargan nada, y llevan la dirección completa.
+    const cargas = [...html.matchAll(/<(?:script|img|source|link(?! rel="(?:canonical|alternate)")|video|audio|iframe|use)\b[^>]*?\s(?:src|srcset|href|poster)="([^"]+)"/gi)].map((m) => m[1]!);
     expect(cargas.length).toBeGreaterThan(0);
     for (const c of cargas) expect(c).toMatch(/^(\/(?!\/)|#)/);
   });
