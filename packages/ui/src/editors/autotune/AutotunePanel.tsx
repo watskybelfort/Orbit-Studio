@@ -15,13 +15,22 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AUTOTUNE_PRESETS, getLocale, matchAutotunePreset, tr, type Command, type EffectSlot, type ParamSpec, type Project } from '@orbit/core';
+import {
+  AUTOTUNE_PRESETS,
+  formatParamValue,
+  matchAutotunePreset,
+  paramLabel,
+  paramOptionLabel,
+  tr,
+  type Command,
+  type EffectSlot,
+  type ParamSpec,
+  type Project,
+} from '@orbit/core';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
 import { IconHeadphones } from '../../icons';
-import { formatParam } from '../channel/format';
-import { channelParamLabel, channelParamOption } from '../channel/param-labels';
 import {
   automationRef,
   fullParams,
@@ -64,11 +73,6 @@ import { setAutotuneView, useAutotuneView, type AutotuneView } from './autotune-
 import { useLiveValue } from './live-value';
 import { SimpleTune } from './SimpleTune';
 import './autotune.css';
-
-/** Etiqueta de una perilla: en español la de core tal cual; en inglés, traducida. */
-function atLabel(label: string): string {
-  return getLocale() === 'en' ? channelParamLabel(label) : label;
-}
 
 /**
  * Dónde vive el slot: un insert o la entrada de una pista del mixer
@@ -212,7 +216,7 @@ export function AutotunePanel(props: AutotunePanelProps) {
                     value={paramValue(slot, key)}
                     addr={addr}
                     onChange={(v, merge) =>
-                      dispatch(paramCommand(addr, key, v), `Autotune: ${atLabel(spec.label)}`, merge ? paramMergeKey(addr, key) : undefined)
+                      dispatch(paramCommand(addr, key, v), `Autotune: ${paramLabel(spec.label)}`, merge ? paramMergeKey(addr, key) : undefined)
                     }
                   />
                 );
@@ -335,7 +339,7 @@ function ParamWidget({
       <label className="at-switch">
         <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? 1 : 0, false)} />
         <span className="at-switch-track" aria-hidden="true" />
-        <span className="at-switch-label">{atLabel(spec.label)}</span>
+        <span className="at-switch-label">{paramLabel(spec.label)}</span>
       </label>
     );
   }
@@ -343,11 +347,11 @@ function ParamWidget({
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
       <label className="at-field">
-        <span className="at-field-label">{atLabel(spec.label)}</span>
+        <span className="at-field-label">{paramLabel(spec.label)}</span>
         <select className="at-select" value={index} onChange={(e) => onChange(Number(e.target.value), false)}>
           {spec.options.map((opt, i) => (
             <option key={opt} value={i}>
-              {channelParamOption(opt)}
+              {paramOptionLabel(opt)}
             </option>
           ))}
         </select>
@@ -362,15 +366,15 @@ function ParamWidget({
         max={spec.max}
         defaultValue={spec.default}
         curve={spec.curve}
-        label={atLabel(spec.label)}
+        label={paramLabel(spec.label)}
         size={34}
-        format={(v) => formatParam(spec, v)}
+        format={(v) => formatParamValue(spec, v)}
         onChange={(v) => onChange(v, true)}
         // Inserts y efectos de canal son automatizables; la entrada y los
         // params `static` (rango, máscara) no, por contrato.
         paramRef={automationRef(addr, spec)}
       />
-      <span className="at-knob-value">{formatParam(spec, value)}</span>
+      <span className="at-knob-value">{formatParamValue(spec, value)}</span>
     </div>
   );
 }
@@ -396,7 +400,7 @@ function MidiControls({
         <label className="at-switch">
           <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked, channels[0] ?? null)} />
           <span className="at-switch-track" aria-hidden="true" />
-          <span className="at-switch-label">{atLabel(midiSpec.label)}</span>
+          <span className="at-switch-label">{paramLabel(midiSpec.label)}</span>
         </label>
       )}
       <label className="at-field at-field-wide">

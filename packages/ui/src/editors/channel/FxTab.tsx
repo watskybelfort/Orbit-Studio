@@ -23,7 +23,9 @@ import {
   CHANNEL_SLOTS,
   EFFECT_LABELS,
   EFFECT_PARAMS,
+  formatPercent,
   newId,
+  paramLabel,
   trackOfChannel,
   type Channel,
   type EffectKind,
@@ -44,7 +46,6 @@ import { EffectMenu } from '../mixer/EffectMenu';
 import { isVoiceName } from '../mixer/effect-groups';
 import { insertEffectParams } from '../mixer/vocal-chain';
 import { ParamControl } from './ParamControl';
-import { channelParamLabel } from './param-labels';
 
 // Los efectos insertables, por familias y con buscador, son los del menú del
 // Mixer (`EffectMenu`, reglas en `mixer/effect-groups.ts`): mismo orden y
@@ -202,7 +203,8 @@ export function FxTab({ channel, mixer }: FxTabProps) {
                   max={1}
                   defaultValue={1}
                   size={22}
-                  format={(v) => `Mix ${Math.round(v * 100)}%`}
+                  name={tr(`Mezcla de ${name}`, `${name} mix`)}
+                  format={formatPercent}
                   onChange={(v) =>
                     store.dispatch(
                       {
@@ -339,7 +341,7 @@ function ChannelEffectEditor({
             onChange={(v) =>
               store.dispatch(
                 { type: 'setChannelEffectParam', channelId, slotIndex, key: spec.key, value: v },
-                { mergeKey: `chfx:${channelId}:${slotIndex}:${spec.key}`, label: channelParamLabel(spec.label) },
+                { mergeKey: `chfx:${channelId}:${slotIndex}:${spec.key}`, label: paramLabel(spec.label) },
               )
             }
             // Igual que en el mixer: un plugin declara sus rangos fuera del

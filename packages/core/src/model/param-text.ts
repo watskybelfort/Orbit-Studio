@@ -1,0 +1,272 @@
+/**
+ * Cómo se lee un parámetro: su nombre en los dos idiomas y su valor en las
+ * unidades en las que se piensa. Una sola tabla para las perillas, el editor de
+ * automatización, el LFO, los mandos MIDI y el historial.
+ *
+ * `spec.label` no se traduce en `params.ts` porque es un dato: lo comparten el
+ * motor, el puente de Claude y los plugins, y ya aparece en documentos y
+ * preajustes. Aquí se traduce al pintarlo, y el nombre de siempre queda en el
+ * globo (`paramTooltip`) para quien lo busque como en FL.
+ */
+
+import { getLocale, trCount } from '../i18n';
+import {
+  formatDb,
+  formatGain,
+  formatHz,
+  formatNumber,
+  formatPercent,
+  formatRatio,
+  formatSeconds,
+  formatTimes,
+  formatUnit,
+} from '../format-number';
+import { scaleLabel } from './notes';
+import type { ParamSpec } from './params';
+
+type Names = readonly [es: string, en: string];
+
+/**
+ * Etiqueta de core → cómo se lee en cada idioma. Un término que se busca en
+ * inglés también en español (Drive, Glide, Feedback…) va aquí igual en los dos:
+ * así se ve que es a propósito y no un olvido.
+ */
+export const PARAM_NAMES: Readonly<Record<string, Names>> = {
+  // Tono y forma
+  Tune: ['Afinación', 'Tune'],
+  Pitch: ['Afinación', 'Pitch'],
+  Semis: ['Semitonos', 'Semitones'],
+  Fino: ['Fino', 'Fine'],
+  Octave: ['Octava', 'Octave'],
+  Octava: ['Octava', 'Octave'],
+  Glide: ['Glide', 'Glide'],
+  Wave: ['Onda', 'Wave'],
+  Unison: ['Unísono', 'Unison'],
+  Detune: ['Desafinar', 'Detune'],
+  'Uni Det': ['Desafinar unísono', 'Unison detune'],
+  'Uni Width': ['Anchura unísono', 'Unison width'],
+  Blend: ['Mezcla', 'Blend'],
+  Ratio: ['Ratio', 'Ratio'],
+  'FM Index': ['Índice FM', 'FM index'],
+  'Idx Decay': ['Caída del índice', 'Index decay'],
+  Vocal: ['Vocal', 'Vowel'],
+  Aire: ['Aire', 'Breath'],
+  Vibrato: ['Vibrato', 'Vibrato'],
+  Kit: ['Kit', 'Kit'],
+  Punch: ['Punch', 'Punch'],
+  Drive: ['Drive', 'Drive'],
+  Tone: ['Tono', 'Tone'],
+  Trozos: ['Trozos', 'Slices'],
+  Keytrack: ['Seguir la nota', 'Keytrack'],
+  Vel: ['Fuerza', 'Velocity'],
+  Modo: ['Modo', 'Mode'],
+  Mode: ['Modo', 'Mode'],
+  Type: ['Tipo', 'Type'],
+  'Macro 1': ['Macro 1', 'Macro 1'],
+  'Macro 2': ['Macro 2', 'Macro 2'],
+  'Macro 3': ['Macro 3', 'Macro 3'],
+  'Macro 4': ['Macro 4', 'Macro 4'],
+  'Macro 5': ['Macro 5', 'Macro 5'],
+  'Macro 6': ['Macro 6', 'Macro 6'],
+  'Macro 7': ['Macro 7', 'Macro 7'],
+  'Macro 8': ['Macro 8', 'Macro 8'],
+
+  // Envolvente, filtro y movimiento
+  Attack: ['Ataque', 'Attack'],
+  Decay: ['Caída', 'Decay'],
+  Sustain: ['Sostenido', 'Sustain'],
+  Release: ['Relajación', 'Release'],
+  Cutoff: ['Corte', 'Cutoff'],
+  Reso: ['Resonancia', 'Resonance'],
+  Filter: ['Filtro', 'Filter'],
+  Filtro: ['Filtro', 'Filter'],
+  'Env→Filt': ['Envolvente al filtro', 'Envelope to filter'],
+  'Env Amt': ['Envolvente', 'Envelope'],
+  'Mod Atk': ['Ataque mod.', 'Mod attack'],
+  'Mod Dec': ['Caída mod.', 'Mod decay'],
+  'Mod Sus': ['Sostenido mod.', 'Mod sustain'],
+  'Mod Rel': ['Relajación mod.', 'Mod release'],
+  'Mod Amt': ['Cantidad mod.', 'Mod amount'],
+  'Mod →': ['Destino mod.', 'Mod target'],
+  LFO: ['LFO', 'LFO'],
+  'LFO Rate': ['Velocidad LFO', 'LFO rate'],
+  'LFO Amt': ['Cantidad LFO', 'LFO amount'],
+  'LFO →': ['Destino LFO', 'LFO target'],
+  'LFO Delay': ['Retardo LFO', 'LFO delay'],
+
+  // Muestra
+  Start: ['Inicio', 'Start'],
+  End: ['Final', 'End'],
+  Reverse: ['Invertir', 'Reverse'],
+  'Fade In': ['Entrada suave', 'Fade in'],
+  'Fade Out': ['Salida suave', 'Fade out'],
+  Loop: ['Loop', 'Loop'],
+  Fase: ['Fase', 'Phase'],
+
+  // Nivel y ecualizador
+  Gain: ['Ganancia', 'Gain'],
+  Nivel: ['Nivel', 'Level'],
+  Output: ['Salida', 'Output'],
+  Anchura: ['Anchura', 'Width'],
+  Graves: ['Graves', 'Bass'],
+  Medios: ['Medios', 'Mids'],
+  Agudos: ['Agudos', 'Treble'],
+  LowF: ['Frec. graves', 'Low freq'],
+  MidF: ['Frec. medios', 'Mid freq'],
+  HighF: ['Frec. agudos', 'High freq'],
+  HP: ['Corte grave', 'Low cut'],
+  LP: ['Corte agudo', 'High cut'],
+  Q: ['Q', 'Q'],
+  MonoBelow: ['Mono por debajo de', 'Mono below'],
+
+  // Dinámica
+  Thresh: ['Umbral', 'Threshold'],
+  Knee: ['Codo', 'Knee'],
+  Makeup: ['Compensar', 'Makeup'],
+  Ceiling: ['Techo', 'Ceiling'],
+  'True peak': ['Pico real', 'True peak'],
+
+  // Espacio, movimiento y carácter
+  Size: ['Tamaño', 'Size'],
+  Damp: ['Amortiguación', 'Damping'],
+  PreDelay: ['Pre-delay', 'Pre-delay'],
+  Time: ['Tiempo', 'Time'],
+  Feedback: ['Feedback', 'Feedback'],
+  PingPong: ['Ping-pong', 'Ping-pong'],
+  Rate: ['Velocidad', 'Rate'],
+  Depth: ['Profundidad', 'Depth'],
+  Voices: ['Voces', 'Voices'],
+  Stages: ['Etapas', 'Stages'],
+  Crackle: ['Chasquidos', 'Crackle'],
+  Noise: ['Ruido', 'Noise'],
+  Wow: ['Vaivén', 'Wow'],
+  Flutter: ['Temblor', 'Flutter'],
+  Bits: ['Bits', 'Bits'],
+  Downsmp: ['Muestreo', 'Downsample'],
+
+  // Orbit Autotune
+  Tónica: ['Tónica', 'Root'],
+  Escala: ['Escala', 'Scale'],
+  Velocidad: ['Velocidad', 'Speed'],
+  Cantidad: ['Cantidad', 'Amount'],
+  Naturalidad: ['Naturalidad', 'Humanize'],
+  Flex: ['Flex', 'Flex'],
+  'Vibrato natural': ['Vibrato natural', 'Natural vibrato'],
+  'Vibrato añadido': ['Vibrato añadido', 'Added vibrato'],
+  'Velocidad vibrato': ['Velocidad vibrato', 'Vibrato rate'],
+  Transponer: ['Transponer', 'Transpose'],
+  Formante: ['Formante', 'Formant'],
+  'Conservar formantes': ['Conservar formantes', 'Preserve formants'],
+  Notas: ['Notas', 'Notes'],
+  Voz: ['Voz', 'Voice'],
+  Detección: ['Detección', 'Tracking'],
+  'Modo MIDI': ['Modo MIDI', 'MIDI mode'],
+};
+
+/** Opciones de un selector → cómo se leen. Lo que no está se lee igual en los dos. */
+const OPTION_NAMES: Readonly<Record<string, Names>> = {
+  Off: ['No', 'Off'],
+  On: ['Sí', 'On'],
+  No: ['No', 'No'],
+  Sí: ['Sí', 'Yes'],
+  Saw: ['Sierra', 'Saw'],
+  Square: ['Cuadrada', 'Square'],
+  Cuad: ['Cuadrada', 'Square'],
+  Triangle: ['Triángulo', 'Triangle'],
+  Tri: ['Triángulo', 'Triangle'],
+  Sine: ['Seno', 'Sine'],
+  Seno: ['Seno', 'Sine'],
+  Latin: ['Latino', 'Latin'],
+  Invertida: ['Invertida', 'Inverted'],
+  Poly: ['Polifónico', 'Poly'],
+  LP: ['Paso bajo', 'Low-pass'],
+  HP: ['Paso alto', 'High-pass'],
+  BP: ['Paso banda', 'Band-pass'],
+  Pitch: ['Afinación', 'Pitch'],
+  Cutoff: ['Corte', 'Cutoff'],
+  Nivel: ['Nivel', 'Level'],
+  Wave: ['Onda', 'Wave'],
+  Soft: ['Suave', 'Soft'],
+  Hard: ['Dura', 'Hard'],
+  Fold: ['Plegada', 'Fold'],
+  Aguda: ['Aguda', 'High'],
+  Media: ['Media', 'Medium'],
+  Grave: ['Grave', 'Low'],
+  Instrumento: ['Instrumento', 'Instrument'],
+  Formantes: ['Formantes', 'Formants'],
+  Directo: ['Directo', 'Direct'],
+};
+
+const pick = (names: Names): string => names[getLocale() === 'en' ? 1 : 0];
+
+/** El nombre de un parámetro en el idioma en uso. Uno que no conoce sale igual. */
+export function paramLabel(label: string): string {
+  const names = PARAM_NAMES[label];
+  return names ? pick(names) : label;
+}
+
+/** Para el globo: el nombre de siempre cuando el que se ve es otro. */
+export function paramTooltip(label: string): string | undefined {
+  if (getLocale() === 'en') return undefined;
+  const shown = paramLabel(label);
+  return shown.toLocaleLowerCase('es') === label.toLocaleLowerCase('es') ? undefined : `${shown} (${label})`;
+}
+
+/** Texto de una opción de selector. Los nombres de escala los traduce `scaleLabel`. */
+export function paramOptionLabel(option: string): string {
+  const names = OPTION_NAMES[option];
+  return names ? pick(names) : scaleLabel(option);
+}
+
+/** Ganancias lineales guardadas sin unidad (0 a 2, 1 = sin tocar). */
+const LINEAR_GAINS: ReadonlySet<string> = new Set(['gain', 'output', 'level']);
+/** Lo que se cuenta de uno en uno. */
+const COUNTED: ReadonlySet<string> = new Set([
+  'octave', 'semi', 'unison', 'voices', 'stages', 'slices', 'bits', 'downsample',
+]);
+
+/** Paso de un parámetro que se cuenta (octavas, voces, bits); lo demás es continuo. */
+export function paramStep(spec: ParamSpec): number | undefined {
+  return COUNTED.has(spec.key) ? 1 : undefined;
+}
+
+/** El valor de un parámetro como se lee en su perilla. */
+export function formatParamValue(spec: ParamSpec, value: number): string {
+  if (spec.options) {
+    const i = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
+    return paramOptionLabel(spec.options[i] ?? '');
+  }
+  const signed = spec.min < 0 && spec.max > 0;
+  const whole = COUNTED.has(spec.key);
+  switch (spec.unit) {
+    case 'Hz':
+      return formatHz(value);
+    case 's':
+      return formatSeconds(value);
+    case 'dB':
+      return formatDb(value, { signed });
+    case 'st':
+      return formatUnit(value, 'st', whole && Number.isInteger(value) ? 0 : 1, { signed });
+    case 'ms':
+    case 'ct':
+    case 'cents':
+      return formatUnit(value, spec.unit === 'cents' ? 'ct' : spec.unit, 0, { signed });
+    case undefined:
+    case '':
+      break;
+    default:
+      return formatUnit(value, spec.unit, digitsFor(value), { signed });
+  }
+  if (spec.key === 'unison') return trCount(Math.round(value), 'voz', 'voces', 'voice', 'voices');
+  if (whole) return formatNumber(value, Number.isInteger(value) ? 0 : 1, { signed });
+  if (LINEAR_GAINS.has(spec.key) && spec.max === 2) return formatGain(value);
+  if (spec.key === 'ratio') return spec.min >= 1 ? formatRatio(value) : formatTimes(value);
+  if (spec.min >= -1 && spec.max <= 2) return formatPercent(value, { signed });
+  return formatNumber(value, digitsFor(value), { signed });
+}
+
+/** Tres cifras que dicen algo, sea grande o pequeño el valor. */
+function digitsFor(value: number): number {
+  const size = Math.abs(value);
+  return size >= 100 ? 0 : size >= 10 ? 1 : 2;
+}

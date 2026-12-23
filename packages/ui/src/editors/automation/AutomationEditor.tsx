@@ -37,8 +37,10 @@ import {
   INSTRUMENT_PARAMS,
   automationCurveValue as evalCurve,
   describeParamRef,
+  formatNumber,
   formatParamRef,
   newId,
+  paramLabel,
   paramRefNorm,
   paramValueNorm,
   tr,
@@ -102,7 +104,7 @@ function isVolumeRef(ref: ParamRef | undefined): boolean {
  * volúmenes salen en dB: `formatParamRef` de core ya los da así (C-16).
  */
 function formatValue(ref: ParamRef | undefined, project: Project, norm: number): string {
-  return ref ? formatParamRef(ref, project, norm) : norm.toFixed(2);
+  return ref ? formatParamRef(ref, project, norm) : formatNumber(norm, 2);
 }
 
 // ── Componente raíz ──────────────────────────────────────────────────────────
@@ -172,7 +174,7 @@ function NewClipForm({ project }: NewClipFormProps) {
   const channel = channelId ? project.channels[channelId] : undefined;
   const chanOptions = channel
     ? [
-        ...INSTRUMENT_PARAMS[channel.kind].filter((s) => !s.static).map((s) => ({ value: `p:${s.key}`, label: s.label })),
+        ...INSTRUMENT_PARAMS[channel.kind].filter((s) => !s.static).map((s) => ({ value: `p:${s.key}`, label: paramLabel(s.label) })),
         { value: 'm:volume', label: tr('Volumen (mezcla)', 'Volume (mix)') },
         { value: 'm:pan', label: tr('Pan (mezcla)', 'Pan (mix)') },
         { value: 'm:bend', label: tr('Rueda de tono', 'Pitch wheel') },
@@ -365,7 +367,7 @@ function NewClipForm({ project }: NewClipFormProps) {
                     {tr('Parámetro', 'Parameter')}
                     <select value={fxParamSel} onChange={(e) => setFxParam(e.target.value)}>
                       {fxSpecs.map((s) => (
-                        <option key={s.key} value={s.key}>{s.label}</option>
+                        <option key={s.key} value={s.key}>{paramLabel(s.label)}</option>
                       ))}
                     </select>
                   </label>
@@ -1006,7 +1008,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
           startTension: a.tension,
           dir: b.value >= a.value ? -1 : 1,
         };
-        tip.current = { x, y, text: tr(`curva ${a.tension.toFixed(2)}`, `curve ${a.tension.toFixed(2)}`) };
+        tip.current = { x, y, text: tr(`curva ${formatNumber(a.tension, 2)}`, `curve ${formatNumber(a.tension, 2)}`) };
         draw();
       }
     },
@@ -1083,7 +1085,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
           -1,
           1,
         );
-        tip.current = { x, y, text: tr(`curva ${tension.toFixed(2)}`, `curve ${tension.toFixed(2)}`) };
+        tip.current = { x, y, text: tr(`curva ${formatNumber(tension, 2)}`, `curve ${formatNumber(tension, 2)}`) };
         if (tension !== a.tension) {
           patchPoints(
             points.map((q) => (q.id === a.id ? { ...q, tension } : q)),

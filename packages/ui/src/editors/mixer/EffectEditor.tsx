@@ -1,12 +1,11 @@
 /** Editor en línea de un efecto del Mixer: sus perillas, desde EFFECT_PARAMS. */
 
-import { EFFECT_PARAMS, tr, type EffectSlot, type MixerTrack } from '@orbit/core';
+import { EFFECT_PARAMS, paramOptionLabel, tr, type EffectSlot, type MixerTrack } from '@orbit/core';
 import { store } from '../../state/app';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { usePluginsStore } from '../../state/plugins';
 import { EffectPluginView } from '../../plugins/PluginView';
 import { Knob } from '../../widgets/Knob';
-import { channelParamOption } from '../channel/param-labels';
 import { EqAnalyzer } from './Analyzers';
 import { slotMergeKey, slotParamCommand, type MixerChain } from './input-chain';
 import { formatParam, paramLabel } from './mixer-format';
@@ -79,7 +78,7 @@ export function EffectEditor({
             >
               {spec.options.map((opt, oi) => (
                 <option key={opt} value={oi}>
-                  {channelParamOption(opt)}
+                  {paramOptionLabel(opt)}
                 </option>
               ))}
             </select>

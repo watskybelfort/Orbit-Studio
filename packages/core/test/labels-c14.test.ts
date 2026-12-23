@@ -10,7 +10,6 @@ import {
   decodeMidi,
   describeParamRef,
   formatParamRef,
-  gainToDbLabel,
   setLocale,
   type ParamRef,
 } from '../src';
@@ -28,23 +27,25 @@ describe('C-14: etiquetas de destino traducidas', () => {
     expect(describeParamRef(master, p)).toMatch(/· Volume$/);
     expect(describeParamRef({ kind: 'mixer', trackIndex: 0, param: 'stereoWidth' }, p)).toMatch(/· Stereo width$/);
   });
+
+  it('un parámetro de efecto o de instrumento, también (V24-16)', () => {
+    const p = createEmptyProject('x');
+    p.mixer[1]!.slots[0] = { id: 's1', kind: 'compressor', enabled: true, mix: 1, params: { threshold: -18 } };
+    const threshold: ParamRef = { kind: 'effect', trackIndex: 1, slotIndex: 0, param: 'threshold' };
+    expect(describeParamRef(threshold, p)).toMatch(/· Umbral$/);
+    setLocale('en');
+    expect(describeParamRef(threshold, p)).toMatch(/· Threshold$/);
+  });
 });
 
 describe('C-16: el volumen en dB', () => {
   it('formatParamRef da dB para el volumen de mixer y de canal', () => {
     const p = createEmptyProject('x');
     const master: ParamRef = { kind: 'mixer', trackIndex: 0, param: 'volume' };
-    expect(formatParamRef(master, p, 0.5)).toBe('0.0 dB'); // ganancia 1
-    expect(formatParamRef(master, p, 1)).toBe('+6.0 dB');
-    expect(formatParamRef(master, p, 0)).toBe('-∞ dB');
-    expect(formatParamRef({ kind: 'mixer', trackIndex: 0, param: 'stereoWidth' }, p, 0.5)).toBe('100 %');
-  });
-
-  it('gainToDbLabel (centralizado en core) mantiene la forma de curve-tools', () => {
-    expect(gainToDbLabel(1)).toBe('0.0 dB');
-    expect(gainToDbLabel(0.5)).toBe('-6.0 dB');
-    expect(gainToDbLabel(2)).toBe('+6.0 dB');
-    expect(gainToDbLabel(0)).toBe('-∞ dB');
+    expect(formatParamRef(master, p, 0.5)).toBe('0,0\u00a0dB'); // ganancia 1
+    expect(formatParamRef(master, p, 1)).toBe('+6,0\u00a0dB');
+    expect(formatParamRef(master, p, 0)).toBe('—');
+    expect(formatParamRef({ kind: 'mixer', trackIndex: 0, param: 'stereoWidth' }, p, 0.5)).toBe('100\u00a0%');
   });
 });
 

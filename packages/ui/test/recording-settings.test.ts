@@ -11,7 +11,6 @@
 import { describe, expect, it } from 'vitest';
 import { findSettingsSections, SETTINGS_SECTIONS } from '../src/settings/settings-catalog';
 import { clickInCountInHint, COUNT_IN_OPTIONS, gridHint, trimSilenceHint } from '../src/settings/recording-settings';
-import { channelParamLabel, channelParamTooltip } from '../src/editors/channel/param-labels';
 import { readSource } from './read-source';
 
 describe('Ajustes → Grabación', () => {
@@ -61,22 +60,11 @@ describe('Ajustes → Grabación', () => {
 });
 
 describe('Editor de canal: parámetros con el glosario', () => {
-  it('Reverse y los fades se traducen; lo demás queda igual', () => {
-    expect(channelParamLabel('Reverse')).toBe('Invertir');
-    expect(channelParamLabel('Fade In')).toBe('Entrada suave');
-    expect(channelParamLabel('Fade Out')).toBe('Salida suave');
-    expect(channelParamLabel('Cutoff')).toBe('Cutoff');
-  });
-
-  it('el tooltip conserva el nombre de FL solo si se tradujo', () => {
-    expect(channelParamTooltip('Reverse')).toBe('Invertir (Reverse)');
-    expect(channelParamTooltip('Fase')).toBeUndefined();
-  });
-
+  // Qué nombre le toca a cada uno se prueba en core (param-text.test.ts).
   it('ParamControl pinta la etiqueta traducida y el Editor de canal usa el catálogo', () => {
     const src = readSource('editors/channel/ParamControl.tsx');
-    expect(src).toContain('{channelParamLabel(spec.label)}');
-    expect(src).toContain('label={channelParamLabel(spec.label)}');
+    expect(src).toContain('{paramLabel(spec.label)}');
+    expect(src).toContain('label={paramLabel(spec.label)}');
     const editor = readSource('editors/channel/ChannelEditor.tsx');
     expect(editor).toContain("reportActivity(windowName('channelEditor'))");
     expect(editor).not.toContain("'Editor de sonido'");

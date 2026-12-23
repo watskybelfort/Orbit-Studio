@@ -7,10 +7,8 @@
  * pestaña de sonido y la de efectos, que es justo por lo que vive aparte.
  */
 
-import type { ParamRef, ParamSpec } from '@orbit/core';
+import { formatParamValue, paramLabel, paramOptionLabel, paramTooltip, type ParamRef, type ParamSpec } from '@orbit/core';
 import { Knob } from '../../widgets/Knob';
-import { formatParam } from './format';
-import { channelParamLabel, channelParamOption, channelParamTooltip } from './param-labels';
 
 export interface ParamControlProps {
   spec: ParamSpec;
@@ -24,7 +22,7 @@ export function ParamControl({ spec, value, onChange, paramRef }: ParamControlPr
   if (spec.options) {
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
-      <label className="chan-opt" title={channelParamTooltip(spec.label)}>
+      <label className="chan-opt" title={paramTooltip(spec.label)}>
         <select
           className="chan-select"
           value={index}
@@ -32,11 +30,11 @@ export function ParamControl({ spec, value, onChange, paramRef }: ParamControlPr
         >
           {spec.options.map((opt, i) => (
             <option key={opt} value={i}>
-              {channelParamOption(opt)}
+              {paramOptionLabel(opt)}
             </option>
           ))}
         </select>
-        <span className="knob-label">{channelParamLabel(spec.label)}</span>
+        <span className="knob-label">{paramLabel(spec.label)}</span>
       </label>
     );
   }
@@ -47,9 +45,9 @@ export function ParamControl({ spec, value, onChange, paramRef }: ParamControlPr
       max={spec.max}
       defaultValue={spec.default}
       curve={spec.curve}
-      label={channelParamLabel(spec.label)}
+      label={paramLabel(spec.label)}
       size={34}
-      format={(v) => formatParam(spec, v)}
+      format={(v) => formatParamValue(spec, v)}
       onChange={onChange}
       paramRef={paramRef}
     />

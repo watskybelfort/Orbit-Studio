@@ -181,9 +181,9 @@ describe('la rueda de tono como parámetro del canal', () => {
   it('se enseña con signo y en semitonos', () => {
     const { project, channelId } = projectWithChannel();
     const ref = refDe(channelId);
-    expect(formatParamRef(ref, project, 0.5)).toBe('+0.00 st');
-    expect(formatParamRef(ref, project, 1)).toBe('+24.00 st');
-    expect(formatParamRef(ref, project, 0)).toBe('-24.00 st');
+    expect(formatParamRef(ref, project, 0.5)).toBe('0,00\u00a0st');
+    expect(formatParamRef(ref, project, 1)).toBe('+24,00\u00a0st');
+    expect(formatParamRef(ref, project, 0)).toBe('\u221224,00\u00a0st');
   });
 
   it('el destino se llama por lo que es, no por su clave', () => {

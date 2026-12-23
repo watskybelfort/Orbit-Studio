@@ -7,12 +7,12 @@
  * aquí no hay excusa para no decir a dónde va el sonido.
  */
 
-import { tr, trackOfChannel, type Channel, type MixerTrack } from '@orbit/core';
+import { formatGain, formatPan, tr, trackOfChannel, type Channel, type MixerTrack } from '@orbit/core';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
-import { formatGain, formatPan, mixerTrackLabel } from './format';
+import { mixerTrackLabel } from './format';
 
 export interface MixTabProps {
   channel: Channel;

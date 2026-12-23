@@ -20,6 +20,8 @@ import {
   INSTRUMENT_PARAMS,
   defaultInstrumentParams,
   findNovaPreset,
+  formatParamValue,
+  paramLabel,
   tr,
   trCount,
   type Channel,
@@ -32,7 +34,6 @@ import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
-import { channelParamLabel } from '../channel/param-labels';
 import './nova.css';
 
 /** Normaliza para buscar sin acentos ni mayúsculas. */
@@ -122,7 +123,7 @@ export function NovaPanel() {
         channelId: channel.id,
         patch: { params: { ...channel.params, [key]: value } },
       },
-      { label: `Nova: ${key}`, mergeKey: `nova:${channel.id}:${key}` },
+      { label: `Nova: ${labelOf(key)}`, mergeKey: `nova:${channel.id}:${key}` },
     );
   };
 
@@ -131,7 +132,7 @@ export function NovaPanel() {
     if (key === 'macro1') return preset?.macros[0].label ?? 'Macro 1';
     if (key === 'macro2') return preset?.macros[1].label ?? 'Macro 2';
     const label = specs.find((s) => s.key === key)?.label;
-    return label ? channelParamLabel(label) : key;
+    return label ? paramLabel(label) : key;
   };
 
   return (
@@ -203,9 +204,7 @@ export function NovaPanel() {
             defaultValue={spec.default}
             size={34}
             label={labelOf(spec.key)}
-            format={(v) =>
-              spec.key === 'octave' ? `${v > 0 ? '+' : ''}${Math.round(v)}` : `${Math.round(v * 100)}%`
-            }
+            format={(v) => formatParamValue(spec, v)}
             onChange={(v) => setParam(spec.key, v)}
             paramRef={{ kind: 'channel', channelId: channel.id, param: spec.key }}
           />

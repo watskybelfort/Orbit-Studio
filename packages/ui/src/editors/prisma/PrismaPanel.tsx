@@ -31,12 +31,18 @@ import {
   PRISMA_MACROS,
   PRISMA_PRESETS,
   findPrismaPreset,
+  formatPan,
+  formatParamValue,
+  formatPercent,
   midiNoteName,
+  paramLabel,
+  paramOptionLabel,
   prismaMacroLabel,
   prismaPacks,
   prismaPresetParams,
   tr,
   trCount,
+  formatUnit,
   type Channel,
   type ParamSpec,
   type PrismaCategory,
@@ -50,8 +56,6 @@ import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
-import { formatParam } from '../channel/format';
-import { channelParamLabel, channelParamOption } from '../channel/param-labels';
 import './prisma.css';
 
 /** Valor del filtro de pack cuando no filtra nada. */
@@ -118,41 +122,10 @@ function fold(text: string): string {
     .replace(/[̀-ͯ]/g, '');
 }
 
-/**
- * Valor de una perilla de Prisma en las unidades en las que se piensa.
- * Delega en el formato común del editor de sonido para todo lo que ya sabe
- * (Hz, segundos, dB, cents y selectores) y solo se ocupa de lo propio: las
- * perillas 0..1 se leen mucho mejor en porcentaje que en "0.62".
- */
-function formatPrisma(spec: ParamSpec, v: number): string {
-  if (spec.options) return formatParam(spec, v);
-  if (spec.key === 'octave') {
-    const n = Math.round(v);
-    return n > 0 ? `+${n}` : `${n}`;
-  }
-  if (spec.key === 'unison') {
-    const n = Math.round(v);
-    return trCount(n, 'voz', 'voces', 'voice', 'voices');
-  }
-  if (spec.unit === 'st') {
-    const n = Math.round(v);
-    return `${n > 0 ? '+' : ''}${n} st`;
-  }
-  if (spec.key === 'level' || spec.key === 'width') return `×${v.toFixed(2)}`;
-  if (!spec.unit && spec.min >= -1 && spec.max <= 1) return `${Math.round(v * 100)}%`;
-  return formatParam(spec, v);
-}
-
-/** Pan de una capa: C / 40L / 65R. */
-function formatLayerPan(v: number): string {
-  if (Math.abs(v) < 0.005) return 'C';
-  return v < 0 ? `${Math.round(-v * 100)}L` : `${Math.round(v * 100)}R`;
-}
-
 /** Transposición de una capa (semitonos + cents) en una sola etiqueta. */
 function formatLayerTune(l: PrismaLayer): string {
-  const semi = l.semi === 0 ? '' : `${l.semi > 0 ? '+' : ''}${l.semi} st`;
-  const fine = Math.round(l.fine) === 0 ? '' : `${l.fine > 0 ? '+' : ''}${Math.round(l.fine)} ct`;
+  const semi = l.semi === 0 ? '' : formatUnit(l.semi, 'st', 0, { signed: true });
+  const fine = Math.round(l.fine) === 0 ? '' : formatUnit(l.fine, 'ct', 0, { signed: true });
   if (!semi && !fine) return tr('al unísono', 'in unison');
   return [semi, fine].filter(Boolean).join(' · ');
 }
@@ -584,12 +557,12 @@ export function PrismaPanel() {
                       defaultValue={spec.default}
                       size={40}
                       label={free ? tr(`Libre ${i + 1}`, `Free ${i + 1}`) : label}
-                      format={(v) => `${Math.round(v * 100)}%`}
+                      format={formatPercent}
                       onChange={(v) => setParam(spec.key, v)}
                       paramRef={{ kind: 'channel', channelId: channel.id, param: spec.key }}
                     />
                     <span className="prisma-value">
-                      {free ? '—' : `${Math.round((channel.params[spec.key] ?? spec.default) * 100)}%`}
+                      {free ? '—' : formatPercent(channel.params[spec.key] ?? spec.default)}
                     </span>
                   </div>
                 );
@@ -708,7 +681,7 @@ function ParamCell({
   if (spec.options) {
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
-      <label className="prisma-param wide" title={channelParamLabel(spec.label)}>
+      <label className="prisma-param wide" title={paramLabel(spec.label)}>
         <select
           className="prisma-select"
           value={index}
@@ -716,11 +689,11 @@ function ParamCell({
         >
           {spec.options.map((opt, i) => (
             <option key={opt} value={i}>
-              {channelParamOption(opt)}
+              {paramOptionLabel(opt)}
             </option>
           ))}
         </select>
-        <span className="knob-label">{channelParamLabel(spec.label)}</span>
+        <span className="knob-label">{paramLabel(spec.label)}</span>
       </label>
     );
   }
@@ -732,13 +705,13 @@ function ParamCell({
         max={spec.max}
         defaultValue={spec.default}
         curve={spec.curve}
-        label={channelParamLabel(spec.label)}
+        label={paramLabel(spec.label)}
         size={34}
-        format={(v) => formatPrisma(spec, v)}
+        format={(v) => formatParamValue(spec, v)}
         onChange={onChange}
         paramRef={{ kind: 'channel', channelId, param: spec.key }}
       />
-      <span className="prisma-value">{formatPrisma(spec, value)}</span>
+      <span className="prisma-value">{formatParamValue(spec, value)}</span>
     </div>
   );
 }
@@ -750,8 +723,8 @@ function LayerRow({ index, layer }: { index: number; layer: PrismaLayer }) {
     <div
       className="prisma-layer"
       title={tr(
-        `Capa ${index + 1} · ${PRISMA_ENGINE_LABELS[layer.engine]}\nCarácter ${Math.round(layer.wave * 100)}% · corte ${layer.cutoffOct > 0 ? '+' : ''}${layer.cutoffOct} oct`,
-        `Layer ${index + 1} · ${PRISMA_ENGINE_LABELS[layer.engine]}\nCharacter ${Math.round(layer.wave * 100)}% · cutoff ${layer.cutoffOct > 0 ? '+' : ''}${layer.cutoffOct} oct`,
+        `Capa ${index + 1} · ${PRISMA_ENGINE_LABELS[layer.engine]}\nCarácter ${formatPercent(layer.wave)} · corte ${formatUnit(layer.cutoffOct, 'oct', 1, { signed: true, trim: true })}`,
+        `Layer ${index + 1} · ${PRISMA_ENGINE_LABELS[layer.engine]}\nCharacter ${formatPercent(layer.wave)} · cutoff ${formatUnit(layer.cutoffOct, 'oct', 1, { signed: true, trim: true })}`,
       )}
     >
       <span className="prisma-layer-n">{index + 1}</span>
@@ -759,8 +732,8 @@ function LayerRow({ index, layer }: { index: number; layer: PrismaLayer }) {
       <span className="prisma-layer-bar" aria-hidden="true">
         <span style={{ width: `${Math.round(Math.min(1, layer.level) * 100)}%` }} />
       </span>
-      <span className="prisma-layer-num">{Math.round(layer.level * 100)}%</span>
-      <span className="prisma-layer-num">{formatLayerPan(layer.pan)}</span>
+      <span className="prisma-layer-num">{formatPercent(layer.level)}</span>
+      <span className="prisma-layer-num">{formatPan(layer.pan)}</span>
       <span className="prisma-layer-tune">{formatLayerTune(layer)}</span>
       {!full && (
         <span className="prisma-layer-range">

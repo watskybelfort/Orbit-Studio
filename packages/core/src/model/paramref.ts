@@ -13,9 +13,9 @@
 import type { Command } from '../commands';
 import { tr } from '../i18n';
 import { EFFECT_LABELS, EFFECT_PARAMS, INSTRUMENT_PARAMS, denormalizeParam, findParamSpec, normalizeParam, type ParamSpec } from './params';
+import { formatParamValue, paramLabel } from './param-text';
 import type { ParamRef, Project } from './types';
-import { gainToDb } from './notes';
-
+import { formatDb, formatGain, formatNumber, formatPan, formatPercent, formatUnit } from '../format-number';
 
 /** Rango del tempo cuando se automatiza (BPM). */
 export const TEMPO_MIN = 20;
@@ -40,19 +40,6 @@ function isEqParam(param: string): boolean {
 }
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
-
-/**
- * Ganancia lineal como texto en dB: «0.0 dB», «-6.0 dB», «+6.0 dB», «-∞ dB».
- * Es la forma que ya usaba el editor de automatización (`curve-tools.ts`), ahora
- * en core para que el volumen se lea igual en todas partes (crítico C-16: el
- * volumen del master salía como ganancia 0.00–2.00).
- */
-export function gainToDbLabel(gain: number): string {
-  if (!(gain > 1e-5)) return '-∞ dB';
-  const db = gainToDb(gain); // la de `notes.ts`; por encima de 1e-5 no toca su suelo
-  const r = Math.abs(db) < 0.05 ? 0 : db;
-  return `${r > 0 ? '+' : ''}${r.toFixed(1)} dB`;
-}
 
 /**
  * Nombre legible de los parámetros fijos de mezcla y transporte (los que no
@@ -143,13 +130,13 @@ export function isAutomatableParamRef(ref: ParamRef, project: Project): boolean 
   return spec ? spec.static !== true : true;
 }
 
-/** Descripción legible ("Insert 3 · volume", "Canal 808 · glide"…). */
+/** Descripción legible («Insert 3 · Volumen», «Canal 808 · Glide»…). */
 export function describeParamRef(ref: ParamRef, project: Project): string {
   switch (ref.kind) {
     case 'channel': {
       const ch = project.channels[ref.channelId];
       const spec = ch ? findParamSpec(INSTRUMENT_PARAMS[ch.kind], ref.param) : undefined;
-      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${spec?.label ?? ref.param}`;
+      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${spec ? paramLabel(spec.label) : ref.param}`;
     }
     case 'channelMix': {
       const ch = project.channels[ref.channelId];
@@ -165,14 +152,14 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
       const slot = t?.slots[ref.slotIndex];
       const fx = slot ? EFFECT_LABELS[slot.kind] : `slot ${ref.slotIndex + 1}`;
       const spec = slot ? findParamSpec(EFFECT_PARAMS[slot.kind], ref.param) : undefined;
-      return `${t?.name ?? `Mixer ${ref.trackIndex}`} · ${fx} · ${spec?.label ?? ref.param}`;
+      return `${t?.name ?? `Mixer ${ref.trackIndex}`} · ${fx} · ${spec ? paramLabel(spec.label) : ref.param}`;
     }
     case 'channelFx': {
       const ch = project.channels[ref.channelId];
       const slot = channelSlot(ref, project);
       const fx = slot ? EFFECT_LABELS[slot.kind] : `slot ${ref.slotIndex + 1}`;
       const spec = slot ? findParamSpec(EFFECT_PARAMS[slot.kind], ref.param) : undefined;
-      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${fx} · ${spec?.label ?? ref.param}`;
+      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${fx} · ${spec ? paramLabel(spec.label) : ref.param}`;
     }
     case 'transport':
       return `${tr('Transporte', 'Transport')} · ${mixParamLabel(ref.param)}`;
@@ -278,38 +265,24 @@ export function paramRefNorm(ref: ParamRef, project: Project): number | null {
   }
 }
 
-/** Texto del valor de un destino: con spec en unidades reales; sin spec, 0..1. */
+/** Texto del valor de un destino, igual que lo enseña su control. */
 export function formatParamRef(ref: ParamRef, project: Project, norm: number): string {
+  const real = paramRefValue(norm, ref, project);
   const spec = paramSpecOf(ref, project);
-  if (!spec) {
-    const real = paramRefValue(norm, ref, project);
-    if (ref.kind === 'transport' && ref.param === 'tempo') return `${real.toFixed(1)} BPM`;
-    if (ref.kind === 'mixer' && isEqParam(ref.param)) return `${real.toFixed(1)} dB`;
-    if (ref.kind === 'channelMix' && ref.param === 'bend') {
-      // Con signo siempre: "0.00 st" y "+0.00 st" dicen lo mismo, pero en una
-      // lista de puntos de curva el signo es lo que se lee de un vistazo.
-      return `${real >= 0 ? '+' : ''}${real.toFixed(2)} st`;
-    }
-    if (ref.kind === 'mixer' || ref.kind === 'channelMix') {
-      if (ref.param === 'pan') return formatPanValue(real);
-      if (ref.param === 'volume') return gainToDbLabel(real);
-      if (ref.param === 'stereoWidth') return `${Math.round(real * 100)} %`;
-      return real.toFixed(2);
-    }
-    return real.toFixed(2);
+  if (spec) return formatParamValue(spec, real);
+  switch (ref.kind) {
+    case 'transport':
+      return ref.param === 'tempo' ? formatUnit(real, 'BPM', 1) : formatPercent(real);
+    case 'mixer':
+    case 'channelMix':
+      if (ref.param === 'bend') return formatUnit(real, 'st', 2, { signed: true });
+      if (ref.param === 'pan') return formatPan(real);
+      if (ref.param === 'volume') return formatGain(real);
+      if (ref.param === 'stereoWidth') return formatPercent(real);
+      return formatDb(real, { signed: true }); // las tres bandas del ecualizador de pista
+    default:
+      return formatNumber(real, 2); // un efecto o un canal que ya no está
   }
-  const real = denormalizeParam(spec, norm);
-  if (spec.options) {
-    const idx = Math.min(spec.options.length - 1, Math.max(0, Math.round(real)));
-    return spec.options[idx] ?? real.toFixed(0);
-  }
-  const digits = Math.abs(real) >= 100 ? 0 : Math.abs(real) >= 10 ? 1 : 2;
-  return `${real.toFixed(digits)}${spec.unit ? ` ${spec.unit}` : ''}`;
-}
-
-function formatPanValue(pan: number): string {
-  if (Math.abs(pan) < 0.005) return 'C';
-  return `${pan < 0 ? 'L' : 'R'}${Math.round(Math.abs(pan) * 100)}`;
 }
 
 /**

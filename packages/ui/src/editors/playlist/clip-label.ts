@@ -11,13 +11,14 @@
  * Puro: `test/clip-label.test.ts`.
  */
 
-import { mixParamLabel, paramSpecOf, tr, type Clip, type ParamRef, type Project } from '@orbit/core';
+import { mixParamLabel, paramLabel, paramSpecOf, tr, type Clip, type ParamRef, type Project } from '@orbit/core';
 import { localizedDefaultName } from '../../i18n/default-names';
 
 /** El parámetro automatizado, corto: «Volumen», «Cutoff», «Panorama». */
 export function automationParamLabel(ref: ParamRef, project: Project): string {
   if (ref.kind === 'channel' || ref.kind === 'effect' || ref.kind === 'channelFx') {
-    return paramSpecOf(ref, project)?.label ?? ref.param;
+    const spec = paramSpecOf(ref, project);
+    return spec ? paramLabel(spec.label) : ref.param;
   }
   return mixParamLabel(ref.param);
 }

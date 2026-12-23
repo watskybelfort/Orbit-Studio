@@ -10,7 +10,6 @@
 import { describe, expect, it } from 'vitest';
 import { sourceSecAtSongBeat, projectTempoMap } from '../src/editors/clip-slice';
 import { timeAxisTicks } from '../src/editors/automation/curve-tools';
-import { gainToDbLabel } from '@orbit/core';
 import { readSource } from './read-source';
 
 const MAP = projectTempoMap([], 120); // 0,5 s por beat
@@ -61,17 +60,10 @@ describe('eje de tiempo de la automatización alineado a la canción', () => {
 });
 
 describe('volumen en dB', () => {
-  it('la unidad es 0 dB, la mitad -6, el doble +6 y el cero -∞', () => {
-    expect(gainToDbLabel(1)).toBe('0.0 dB');
-    expect(gainToDbLabel(0.5)).toBe('-6.0 dB');
-    expect(gainToDbLabel(2)).toBe('+6.0 dB');
-    expect(gainToDbLabel(0)).toBe('-∞ dB');
-  });
-
   it('el editor de automatización deja el formato a formatParamRef de core (que da dB)', () => {
     const src = readSource('editors/automation/AutomationEditor.tsx');
-    expect(src).toContain('return ref ? formatParamRef(ref, project, norm) : norm.toFixed(2);');
-    expect(src).not.toContain('gainToDbLabel');
+    expect(src).toContain('return ref ? formatParamRef(ref, project, norm) : formatNumber(norm, 2);');
+    expect(src).not.toContain('formatGain');
   });
 });
 
