@@ -71,11 +71,25 @@ export function readSource(relToSrc: string): string {
   return readText(resolve(SRC, relToSrc));
 }
 
+/** Los módulos que ya llevan su acabado suave en su `.css`, y el título donde empieza: de ahí al final. */
+const ABSORBED: Record<string, string> = {
+  'browser/browser.css': '   6. Biblioteca de sonidos',
+  'editors/mixer/mixer.css': '   9. Mezclador',
+};
+
+/** La parte suave de un módulo absorbido. Sin su título no hay por dónde partir, y se dice. */
+export function readAbsorbed(file: string): string {
+  const [, soft] = readSource(file).split(`${ABSORBED[file]}\n`);
+  if (soft === undefined) throw new Error(`${file}: no está el título de su acabado suave`);
+  return `/*${soft}`;
+}
+
 /**
- * El acabado suave entero: los trozos de `theme/suave/` juntos, en el orden en que
- * los carga su `index.ts`. Un trozo que no se importe no cuenta, igual que en la app.
+ * El acabado suave entero: lo que ya vive en cada módulo y los trozos de
+ * `theme/suave/` que quedan, en el orden en que los carga su `index.ts`. Un trozo que
+ * no se importe no cuenta, igual que en la app.
  */
 export function readSuave(): string {
   const pieces = [...readSource('theme/suave/index.ts').matchAll(/^import '\.\/([^']+\.css)';/gm)];
-  return pieces.map((m) => readSource(`theme/suave/${m[1]!}`)).join('\n');
+  return [...Object.keys(ABSORBED).map(readAbsorbed), ...pieces.map((m) => readSource(`theme/suave/${m[1]!}`))].join('\n');
 }

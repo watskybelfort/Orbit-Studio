@@ -146,8 +146,8 @@ e importada última desde `App.tsx` (el orden lo dice su `index.ts`). Toda regla
 
 ### Lenguaje visual del acabado suave
 
-`theme/suave/` es el único sitio donde vive este idioma; los `.css` de cada editor
-siguen siendo la base estructural. Las reglas que lo definen:
+Este idioma vive en `theme/suave/` y, según se va absorbiendo, al final del `.css` de
+cada módulo: ya lo tienen el Navegador y el Mixer. El del resto sigue en `theme/suave/`, y su `.css` es solo la base estructural. Las reglas que lo definen:
 
 - **Controles sin caja hasta que hacen falta.** Los botones, selects y campos
   usan fondos `--fill-hover` / `--fill-pressed` y el borde desaparece; solo
