@@ -20,11 +20,19 @@
 //
 // Los turnos son por el dueño del PC, que está trabajando a la vez: pruebas,
 // tipos y compilaciones de todos los carriles se reparten entre uno y cuatro
-// huecos según la memoria libre, y cada Vitest usa cuatro procesos, no uno por
-// hilo.
+// huecos según la memoria y los hilos libres, van con prioridad baja (lo suyo
+// pasa antes), y cada Vitest usa cuatro procesos, no uno por hilo.
+//
+// Vitest guarda además lo ya compilado en el `node_modules` del carril. Medido con
+// el PC lleno: tres archivos de pruebas de `ui`, 57 s y 19 caídas por tiempo sin
+// ella; 16 s y ninguna con ella. La clave lleva el contenido entero de cada archivo,
+// así que un cambio no puede pasar por bueno código viejo. Lo único que no ve es
+// que `x.ts` pase a llamarse `x.tsx`: falla diciendo que no encuentra `x.ts`, y se
+// arregla con `npx vitest run --clearCache`. La puerta de una versión se pasa sin
+// ella: `turno npx vitest run --experimental.fsModuleCache=false`.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { freemem, tmpdir } from 'node:os';
+import { constants, cpus, freemem, setPriority, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -79,11 +87,38 @@ const alive = (pid) => {
 /** Cuántas tareas pesadas a la vez, según los GB libres. */
 export const turnsFor = (freeGb) => Math.max(1, Math.min(4, Math.floor(freeGb / 2)));
 
-/** Espera un hueco, ejecuta `work` y lo suelta pase lo que pase. */
-export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, waitMs = 1000, tries = 540 } = {}) {
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Hilos sin usar entre dos fotos de `os.cpus()`. */
+export function idleThreads(before, after) {
+  let idle = 0;
+  let all = 0;
+  after.forEach((cpu, i) => {
+    for (const [kind, ms] of Object.entries(cpu.times)) {
+      all += ms - before[i].times[kind];
+      if (kind === 'idle') idle += ms - before[i].times[kind];
+    }
+  });
+  return all > 0 ? (idle / all) * after.length : 0;
+}
+
+/** Espera `ms` y dice cuántos hilos han sobrado mientras. */
+const measureIdle = async (ms) => {
+  const before = cpus();
+  await sleep(ms);
+  return idleThreads(before, cpus());
+};
+
+/**
+ * Espera un hueco, ejecuta `work` y lo suelta pase lo que pase. El primer hueco vale
+ * siempre; los demás, solo si hay memoria y sobran los cuatro hilos que usa un Vitest:
+ * con el procesador lleno, dos a la vez tardan lo mismo y además caen por tiempo.
+ */
+export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, idle = measureIdle, waitMs = 1000, tries = 540 } = {}) {
   mkdirSync(dir, { recursive: true });
+  let threads = 0; // sin medir todavía
   for (let i = 0; i < tries; i++) {
-    for (let n = 0; n < turnsFor(free()); n++) {
+    for (let n = 0; n < (threads >= 4 ? turnsFor(free()) : 1); n++) {
       const slot = join(dir, `${n}.turno`);
       try {
         if (existsSync(slot) && !alive(Number(readFileSync(slot, 'utf8')))) unlinkSync(slot); // murió sin soltarlo
@@ -97,10 +132,14 @@ export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, wa
         unlinkSync(slot);
       }
     }
-    await new Promise((done) => setTimeout(done, waitMs));
+    threads = await idle(waitMs);
   }
   throw new Error('nueve minutos sin turno: hay demasiado en marcha. Sigue con otra cosa y vuelve a intentarlo');
 }
+
+/** La orden de un turno: a Vitest se le pide la caché, salvo que ya diga algo de ella. */
+export const turnCommand = (args) =>
+  args.includes('vitest') && !args.some((a) => a.includes('fsModuleCache')) ? [...args, '--experimental.fsModuleCache'] : args;
 
 async function main([command, name, ...rest]) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -112,9 +151,11 @@ async function main([command, name, ...rest]) {
   // Los carriles comparten las referencias de git: dos `fetch` a la vez chocan. De uno en uno.
   const gitTurn = (work) => withTurn(join(turns, 'git'), work, { free: () => 2, waitMs: 300, tries: 1500 });
 
+  // En Windows, los procesos hijos heredan la prioridad baja.
+  if (command === 'turno' || command === 'subir') setPriority(0, constants.priority.PRIORITY_BELOW_NORMAL);
   if (command === 'turno') {
     const env = { ...process.env, VITEST_MAX_WORKERS: '4' };
-    process.exitCode = await withTurn(turns, () => spawnSync([name, ...rest].map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' '), { shell: true, stdio: 'inherit', env }).status ?? 1);
+    process.exitCode = await withTurn(turns, () => spawnSync(turnCommand([name, ...rest]).map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' '), { shell: true, stdio: 'inherit', env }).status ?? 1);
     return undefined;
   }
   if (command === 'nuevo') {

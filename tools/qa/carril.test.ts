@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- guion .mjs sin tipos
-import { lanePath, linkModules, turnsFor, unlinkModules, withTurn } from './carril.mjs';
+import { idleThreads, lanePath, linkModules, turnCommand, turnsFor, unlinkModules, withTurn } from './carril.mjs';
 
 const base = resolve(tmpdir(), 'orbit-carriles');
 
@@ -61,9 +61,16 @@ describe('carril: turnos para lo pesado', () => {
     expect([0, 1.6, 2.9, 4, 6.5, 8, 20].map(turnsFor)).toEqual([1, 1, 1, 2, 3, 4, 4]);
   });
 
-  it('nunca hay más a la vez de los que caben, y un fallo suelta su turno', async () => {
+  it.each([
+    ['con hilos libres, los que diga la memoria', 20, 2],
+    ['con el procesador lleno, de uno en uno', 1, 1],
+  ])('nunca hay más a la vez de los que caben, y un fallo suelta su turno: %s', async (_caso, hilos, caben) => {
     const dir = mkdtempSync(join(tmpdir(), 'orbit-turnos-test-'));
-    const opciones = { free: () => 4, waitMs: 2, tries: 500 };
+    const idle = async (ms: number) => {
+      await new Promise((r) => setTimeout(r, ms));
+      return hilos;
+    };
+    const opciones = { free: () => 4, idle, waitMs: 2, tries: 500 };
     let dentro = 0;
     let maximo = 0;
     const tarea = (i: number) => withTurn(dir, async () => {
@@ -74,9 +81,27 @@ describe('carril: turnos para lo pesado', () => {
       return i;
     }, opciones);
     const fin = await Promise.allSettled([0, 1, 2, 3, 4, 5].map(tarea));
-    expect(maximo).toBe(2);
+    expect(maximo).toBe(caben);
     expect(fin.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('los hilos libres salen de comparar dos fotos del procesador', () => {
+    const foto = (...ocupados: number[]) => ocupados.map((user) => ({ times: { user, sys: 0, idle: 1000 - user } }));
+    const luego = (antes: ReturnType<typeof foto>, ...user: number[]) =>
+      antes.map(({ times }, i) => ({ times: { user: times.user + user[i]!, sys: 0, idle: times.idle + 100 - user[i]! } }));
+    const antes = foto(300, 900);
+    expect(idleThreads(antes, luego(antes, 100, 100))).toBe(0);
+    expect(idleThreads(antes, luego(antes, 0, 100))).toBe(1);
+    expect(idleThreads(antes, luego(antes, 50, 0))).toBe(1.5);
+    expect(idleThreads(antes, antes)).toBe(0); // sin tiempo entre las dos, no se inventa nada
+  });
+
+  it('a Vitest se le pide la caché; a lo demás y a quien ya decide, nada', () => {
+    expect(turnCommand(['npx', 'vitest', 'run', 'packages/core'])).toEqual(['npx', 'vitest', 'run', 'packages/core', '--experimental.fsModuleCache']);
+    expect(turnCommand(['npx', 'tsc', '--noEmit'])).toEqual(['npx', 'tsc', '--noEmit']);
+    const sin = ['npx', 'vitest', 'run', '--experimental.fsModuleCache=false'];
+    expect(turnCommand(sin)).toEqual(sin);
   });
 
   it('un turno de un proceso muerto se recupera; el de uno vivo se respeta', async () => {
