@@ -128,6 +128,14 @@ html[data-style='soft'] .nova-knobs {
 
 /* ── Orbit Prisma ── */
 
+html[data-style='soft'] .prisma-param:not(.wide) {
+  width: 60px;
+}
+
+html[data-style='soft'] .prisma-param:not(.wide) .knob-label {
+  max-width: 60px;
+}
+
 html[data-style='soft'] .prisma-empty {
   max-width: 580px;
   padding: 20px;

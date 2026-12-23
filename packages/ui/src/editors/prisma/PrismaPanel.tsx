@@ -32,12 +32,13 @@ import {
   PRISMA_PRESETS,
   findPrismaPreset,
   formatPan,
-  formatParamValue,
   formatPercent,
   midiNoteName,
   paramKeyLabel,
   paramLabel,
   paramOptionLabel,
+  paramShortLabel,
+  paramTooltip,
   prismaMacroLabel,
   prismaPacks,
   prismaPresetParams,
@@ -56,6 +57,7 @@ import { previewNote, useActiveKeys } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
+import { paramKnob } from '../../widgets/param-knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
 import './prisma.css';
 
@@ -111,6 +113,24 @@ const SECTIONS: { title: string; hint: string; keys: string[] }[] = [
     keys: ['wave', 'drive', 'bass', 'treble', 'width', 'velSens'],
   },
 ];
+
+/**
+ * Lo que el título de la sección ya dice no se repite debajo de cada perilla:
+ * «Sostenido mod.» y «Cantidad LFO» no cabían y salían cortados.
+ */
+const IN_SECTION: Readonly<Record<string, string>> = {
+  modAttack: tr('Ataque', 'Attack'),
+  modDecay: tr('Caída', 'Decay'),
+  modSustain: tr('Sostenido', 'Sustain'),
+  modRelease: tr('Relajación', 'Release'),
+  modAmount: tr('Cantidad', 'Amount'),
+  modTarget: tr('Destino', 'Target'),
+  lfoShape: tr('Forma', 'Shape'),
+  lfoRate: tr('Velocidad', 'Rate'),
+  lfoAmount: tr('Cantidad', 'Amount'),
+  lfoTarget: tr('Destino', 'Target'),
+  lfoDelay: tr('Retardo', 'Delay'),
+};
 
 /** Perillas que se mandan al canal como número entero. */
 const INTEGER_KEYS = new Set(['octave', 'semi', 'unison']);
@@ -562,13 +582,11 @@ export function PrismaPanel() {
                       defaultValue={spec.default}
                       size={40}
                       label={free ? tr(`Libre ${i + 1}`, `Free ${i + 1}`) : label}
-                      format={formatPercent}
+                      format={free ? () => '—' : formatPercent}
+                      showValue
                       onChange={(v) => setParam(spec.key, v)}
                       paramRef={{ kind: 'channel', channelId: channel.id, param: spec.key }}
                     />
-                    <span className="prisma-value">
-                      {free ? '—' : formatPercent(channel.params[spec.key] ?? spec.default)}
-                    </span>
                   </div>
                 );
               })}
@@ -683,10 +701,11 @@ function ParamCell({
   channelId: string;
   onChange: (v: number) => void;
 }) {
+  const label = IN_SECTION[spec.key] ?? paramShortLabel(spec.label);
   if (spec.options) {
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
-      <label className="prisma-param wide" title={paramLabel(spec.label)}>
+      <label className="prisma-param wide" title={paramTooltip(spec.label) ?? paramLabel(spec.label)}>
         <select
           className="prisma-select"
           value={index}
@@ -698,25 +717,20 @@ function ParamCell({
             </option>
           ))}
         </select>
-        <span className="knob-label">{paramLabel(spec.label)}</span>
+        <span className="knob-label">{label}</span>
       </label>
     );
   }
   return (
     <div className="prisma-param">
       <Knob
+        {...paramKnob(spec, label)}
         value={value}
-        min={spec.min}
-        max={spec.max}
-        defaultValue={spec.default}
-        curve={spec.curve}
-        label={paramLabel(spec.label)}
         size={34}
-        format={(v) => formatParamValue(spec, v)}
+        showValue
         onChange={onChange}
         paramRef={{ kind: 'channel', channelId, param: spec.key }}
       />
-      <span className="prisma-value">{formatParamValue(spec, value)}</span>
     </div>
   );
 }

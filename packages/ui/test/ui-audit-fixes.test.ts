@@ -28,12 +28,6 @@ describe('auditoría de noviembre: las puertas que se cerraron en la UI', () => 
     expect(sections).toContain(['sec:resize:', '$', '{d.sectionId}'].join(''));
   });
 
-  it('el fader no se mueve con el clic derecho que abre su menú', () => {
-    // El botón lo decide el gesto común; que el derecho no arrastra se ejecuta
-    // y se mide en drag-gesture.test.ts.
-    expect(readSource('widgets/Fader.tsx')).toContain('{...dragProps(gesture)}');
-  });
-
   it('el zoom del Piano Roll ancla el beat bajo el cursor', () => {
     // Desde 03-H8 el anclaje vive en `canvas/wheel.ts` (`zoomAnchored`, con
     // su test en canvas-wheel.test.ts) y el Piano Roll lo llama con el puntero.

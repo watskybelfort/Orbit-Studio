@@ -20,7 +20,6 @@ import {
   INSTRUMENT_PARAMS,
   defaultInstrumentParams,
   findNovaPreset,
-  formatParamValue,
   paramLabel,
   tr,
   trCount,
@@ -34,6 +33,7 @@ import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
+import { paramKnob } from '../../widgets/param-knob';
 import './nova.css';
 
 /** Normaliza para buscar sin acentos ni mayúsculas. */
@@ -198,13 +198,9 @@ export function NovaPanel() {
         {specs.map((spec) => (
           <Knob
             key={spec.key}
+            {...paramKnob(spec, labelOf(spec.key))}
             value={channel.params[spec.key] ?? spec.default}
-            min={spec.min}
-            max={spec.max}
-            defaultValue={spec.default}
             size={34}
-            label={labelOf(spec.key)}
-            format={(v) => formatParamValue(spec, v)}
             onChange={(v) => setParam(spec.key, v)}
             paramRef={{ kind: 'channel', channelId: channel.id, param: spec.key }}
           />

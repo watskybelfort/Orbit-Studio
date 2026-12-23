@@ -1,0 +1,62 @@
+/* La burbuja de valor (`ValueBubble.tsx`): 22 px de alto, cápsula, cifras
+   tabulares y el material de los menús (`.popup`). La coloca el JS con
+   `translate`, así que aquí no hay animación de entrada ni escala. */
+
+@layer kit {
+  .value-bubble {
+    position: fixed;
+    inset: 0 auto auto 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 22px;
+    margin: 0;
+    padding: 0 9px;
+    overflow: visible;
+    border-color: var(--hairline);
+    border-radius: 999px;
+    font: 600 var(--text-sm) / 1 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+    transition: none;
+  }
+
+  .value-bubble__name {
+    font-weight: 500;
+    color: var(--text-dim);
+  }
+
+  /* Recién soltado el control: pulsarla abre el campo. */
+  .value-bubble--live {
+    pointer-events: auto;
+    cursor: text;
+  }
+
+  .value-bubble--campo {
+    padding: 0;
+    pointer-events: auto;
+    border-color: var(--accent);
+    box-shadow: var(--shadow-popup), var(--focus-halo);
+  }
+
+  .value-bubble--campo:has([aria-invalid='true']) {
+    border-color: var(--danger-ink);
+  }
+
+  .value-bubble__input {
+    width: 84px;
+    height: 100%;
+    padding: 0 9px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-variant-numeric: inherit;
+    text-align: center;
+    user-select: text;
+  }
+}

@@ -15,6 +15,7 @@ import { formatNumber, tr } from '@orbit/core';
 import { isFine } from './drag-value';
 import { applySliderAction, scrubberSteps, sliderKeyAction, wheelSteps } from './slider-keys';
 import { dragProps, useDragGesture } from './use-drag-gesture';
+import { readNumber } from './value-parse';
 import './widgets.css';
 
 export interface NumberScrubberProps {
@@ -95,9 +96,9 @@ export function NumberScrubber({
             setEditing(false);
             return;
           }
-          const parsed = parseFloat(text.replace(',', '.'));
-          if (!Number.isNaN(parsed)) {
-            emit(parsed);
+          const typed = readNumber(text);
+          if (typed !== null) {
+            emit(typed);
             onCommit?.();
           }
           setEditing(false);
@@ -116,7 +117,8 @@ export function NumberScrubber({
 
   const startTyping = () => {
     cancelled.current = false;
-    setText(String(value));
+    // Con sus decimales justos: «92,5», no «92.5» ni «92,50».
+    setText(formatNumber(value, 6, { trim: true }));
     setEditing(true);
   };
 

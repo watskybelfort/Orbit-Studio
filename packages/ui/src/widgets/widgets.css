@@ -34,7 +34,7 @@
 .knob-label {
   font-size: var(--text-2xs);
   color: var(--text-dim);
-  max-width: 52px;
+  max-width: var(--knob-label-w, 52px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

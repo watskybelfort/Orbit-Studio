@@ -1,0 +1,68 @@
+/* La perilla del acabado suave (`widgets/Knob.tsx`). La pista se ve siempre: sin
+   ella, una perilla en su mínimo parecía apagada. El dibujo va en unidades del
+   SVG; aquí, colores y la letra de debajo. */
+
+@layer kit {
+  /* La columna mide 56; el nombre puede asomar un poco por los lados. */
+  html[data-style='soft'] {
+    --knob-label-w: 64px;
+  }
+
+  .dial__track,
+  .dial__arc {
+    fill: none;
+    stroke-linecap: round;
+  }
+
+  .dial__track {
+    stroke: color-mix(in srgb, var(--text) 17%, transparent);
+  }
+
+  .dial__arc {
+    stroke: var(--accent);
+  }
+
+  .dial__rest {
+    fill: var(--accent);
+  }
+
+  /* Sobre blanco, el acento solo se queda en 2,5:1. */
+  html[data-theme='light'] .dial__arc {
+    stroke: color-mix(in srgb, var(--accent) 74%, var(--text));
+  }
+
+  html[data-theme='light'] .dial__rest {
+    fill: color-mix(in srgb, var(--accent) 74%, var(--text));
+  }
+
+  .dial__body {
+    fill: color-mix(in srgb, var(--text) 9%, transparent);
+    stroke: var(--hairline);
+    stroke-width: 1;
+    transition: fill 120ms var(--ease-out);
+  }
+
+  .knob-svg:hover > .dial__body {
+    fill: color-mix(in srgb, var(--text) 14%, transparent);
+  }
+
+  .dial__needle {
+    stroke: var(--text);
+    stroke-linecap: round;
+  }
+
+  html[data-style='soft'] .knob-value {
+    max-width: 100%;
+    padding: 0 3px;
+    border-radius: 4px;
+    font: 500 var(--text-xs) / 14px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    white-space: nowrap;
+    cursor: text;
+  }
+
+  html[data-style='soft'] .knob-value:hover {
+    background: var(--fill-hover);
+  }
+}

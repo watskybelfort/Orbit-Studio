@@ -492,7 +492,9 @@
   text-align: center;
 }
 
-.at-knob-value {
+/* `margin-top`: la columna de la .knob separa 2 px y la de aquí separaba 1. */
+.at-knob .knob-value {
+  margin-top: -1px;
   font-size: var(--text-2xs);
   color: var(--text);
   font-variant-numeric: tabular-nums;

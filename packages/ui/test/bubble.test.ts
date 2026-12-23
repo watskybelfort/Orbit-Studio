@@ -54,6 +54,13 @@ describe('cuándo sale y cuándo se va', () => {
     expect(visible()).toBeNull();
   });
 
+  it('mientras se mueve no se puede pulsar; al soltar, sí', () => {
+    bubble.press(volume);
+    expect(bubble.snapshot().settled).toBeFalsy();
+    bubble.release(volume);
+    expect(bubble.snapshot()).toMatchObject({ phase: 'live', owner: volume, settled: true });
+  });
+
   it('la rueda y las flechas la enseñan, y cada paso la alarga', () => {
     bubble.nudge(volume);
     expect(visible()).toBe(volume);

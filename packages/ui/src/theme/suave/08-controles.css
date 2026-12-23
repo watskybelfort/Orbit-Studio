@@ -1,22 +1,8 @@
 /* ─────────────────────────────────────────────────────────────────────────
    8. Perillas, faders y medidores
    ─────────────────────────────────────────────────────────────────────────
-   Los controles de todos los editores: cuerpo hundido, indicador nítido y un
-   pomo claro en los faders — el gesto se ve antes de tocarlo. */
-
-html[data-style='soft'] .knob-body {
-  fill: var(--fill-hover);
-  stroke: var(--hairline);
-  transition: fill 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .knob-svg:hover .knob-body {
-  fill: var(--fill-pressed);
-}
-
-html[data-style='soft'] .knob-pointer {
-  stroke-width: 1.8;
-}
+   Los controles de todos los editores: un pomo claro en los faders — el gesto se
+   ve antes de tocarlo. El dibujo de la perilla está en `kit/dial.css`. */
 
 html[data-style='soft'] .knob-label {
   font-size: var(--text-2xs);

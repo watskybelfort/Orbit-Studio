@@ -17,7 +17,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AUTOTUNE_PRESETS,
-  formatParamValue,
   matchAutotunePreset,
   paramLabel,
   paramOptionLabel,
@@ -30,6 +29,7 @@ import {
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
+import { paramKnob } from '../../widgets/param-knob';
 import { IconHeadphones } from '../../icons';
 import {
   automationRef,
@@ -361,20 +361,15 @@ function ParamWidget({
   return (
     <div className="at-knob">
       <Knob
+        {...paramKnob(spec, paramLabel(spec.label))}
         value={value}
-        min={spec.min}
-        max={spec.max}
-        defaultValue={spec.default}
-        curve={spec.curve}
-        label={paramLabel(spec.label)}
         size={34}
-        format={(v) => formatParamValue(spec, v)}
+        showValue
         onChange={(v) => onChange(v, true)}
         // Inserts y efectos de canal son automatizables; la entrada y los
         // params `static` (rango, máscara) no, por contrato.
         paramRef={automationRef(addr, spec)}
       />
-      <span className="at-knob-value">{formatParamValue(spec, value)}</span>
     </div>
   );
 }

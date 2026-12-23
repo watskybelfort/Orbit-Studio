@@ -1,9 +1,10 @@
 /**
- * Menú contextual de una perilla/fader con destino automatizable.
+ * Menú del clic derecho de una perilla o un fader.
  *
- * Es el atajo de FL llevado a Orbit: en vez de ir a la ventana de
- * automatización y buscar el parámetro en tres desplegables, clic derecho
- * sobre el mando y ya tienes su clip o su LFO, enlazados al destino correcto.
+ * Arriba, su valor: escribirlo, volver al de fábrica, copiarlo y pegarlo. Lo
+ * tienen todos. Debajo, si lleva un destino automatizable, el atajo de FL: en
+ * vez de ir a la ventana de automatización y buscar el parámetro en tres
+ * desplegables, aquí están su clip y su LFO, enlazados al destino correcto.
  *
  * Va por MenuPortal: una perilla puede estar dentro de una ventana interna con
  * blur (acrílico) o dentro de las cabeceras de la playlist, y ahí un
@@ -18,7 +19,6 @@ import {
   cancelMidiLearn,
   isLearning,
   midiMappingFor,
-
   midiSourceLabel,
   removeMidiMapping,
   startMidiLearn,
@@ -30,9 +30,20 @@ import { useUiStore } from '../state/ui';
 import { MenuPortal } from './MenuPortal';
 import './widgets.css';
 
+/** Lo que se puede hacer con el valor de un control. */
+export interface ParamMenuValue {
+  type: () => void;
+  /** Sin él, el control no tiene valor de fábrica. */
+  reset?: () => void;
+  copy: () => void;
+  /** Sin él, no hay nada copiado o aquí no significa nada. */
+  paste?: () => void;
+}
 
 export interface ParamMenuProps {
-  target: ParamRef;
+  value: ParamMenuValue;
+  /** Destino automatizable; sin él, el menú es solo el del valor. */
+  target?: ParamRef;
   x: number;
   y: number;
   /** El mando que abrió el menú: dice en qué ventana hay que pintarlo. */
@@ -40,7 +51,37 @@ export interface ParamMenuProps {
   onClose: () => void;
 }
 
-export function ParamMenu({ target, x, y, anchor, onClose }: ParamMenuProps) {
+export function ParamMenu({ value, target, x, y, anchor, onClose }: ParamMenuProps) {
+  const run = (fn: (() => void) | undefined) => () => {
+    fn?.();
+    onClose();
+  };
+  return (
+    <MenuPortal anchor={anchor} x={x} y={y} onClose={onClose} className="param-menu">
+      <button className="param-menu-item" onClick={run(value.type)}>
+        {tr('Escribir valor…', 'Type a value…')}
+      </button>
+      <button className="param-menu-item" disabled={!value.reset} onClick={run(value.reset)}>
+        {tr('Valor de fábrica', 'Reset to default')}
+      </button>
+      <button className="param-menu-item" onClick={run(value.copy)}>
+        {tr('Copiar valor', 'Copy value')}
+      </button>
+      <button className="param-menu-item" disabled={!value.paste} onClick={run(value.paste)}>
+        {tr('Pegar valor', 'Paste value')}
+      </button>
+      {target && (
+        <>
+          <div className="param-menu-sep" />
+          <TargetItems target={target} run={run} />
+        </>
+      )}
+    </MenuPortal>
+  );
+}
+
+/** Automatización, LFO y MIDI del destino. */
+function TargetItems({ target, run }: { target: ParamRef; run: (fn: () => void) => () => void }) {
   const project = useProject();
   const lfo = findLfoFor(target, project);
   const mappings = useMidiLearnStore((s) => s.mappings);
@@ -49,15 +90,8 @@ export function ParamMenu({ target, x, y, anchor, onClose }: ParamMenuProps) {
   const waiting = isLearning(target, learning, project);
   const automatable = isAutomatableParamRef(target, project);
 
-
-  const run = (fn: () => void) => () => {
-    fn();
-    onClose();
-  };
-
-
   return (
-    <MenuPortal anchor={anchor} x={x} y={y} onClose={onClose} className="param-menu">
+    <>
       {automatable ? (
         <>
           <button className="param-menu-item" onClick={run(() => createAutomationClipFor(target))}>
@@ -103,7 +137,6 @@ export function ParamMenu({ target, x, y, anchor, onClose }: ParamMenuProps) {
           {tr('Aprender MIDI', 'MIDI learn')}
         </button>
       )}
-    </MenuPortal>
-
+    </>
   );
 }

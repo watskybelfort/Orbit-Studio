@@ -8,8 +8,9 @@
  * propia hoja de estilos.
  */
 
-import { formatParamValue, paramLabel, paramOptionLabel, paramTooltip, type ParamRef, type ParamSpec } from '@orbit/core';
+import { paramOptionLabel, paramShortLabel, paramTooltip, type ParamRef, type ParamSpec } from '@orbit/core';
 import { Knob } from '../../widgets/Knob';
+import { paramKnob } from '../../widgets/param-knob';
 import './param-control.css';
 
 export interface ParamControlProps {
@@ -38,22 +39,9 @@ export function ParamControl({ spec, value, onChange, paramRef, size = 34 }: Par
             </option>
           ))}
         </select>
-        <span className="knob-label">{paramLabel(spec.label)}</span>
+        <span className="knob-label">{paramShortLabel(spec.label)}</span>
       </label>
     );
   }
-  return (
-    <Knob
-      value={value}
-      min={spec.min}
-      max={spec.max}
-      defaultValue={spec.default}
-      curve={spec.curve}
-      label={paramLabel(spec.label)}
-      size={size}
-      format={(v) => formatParamValue(spec, v)}
-      onChange={onChange}
-      paramRef={paramRef}
-    />
-  );
+  return <Knob {...paramKnob(spec)} value={value} size={size} onChange={onChange} paramRef={paramRef} />;
 }

@@ -1,26 +1,21 @@
 /**
- * Fader vertical del mixer: dB reales, doble clic = 0 dB.
- * Con `paramRef` avisa del movimiento y abre el menú de automatización/LFO,
- * igual que la perilla.
+ * Fader vertical, en dB reales. Aquí van el dibujo y su recorrido; cómo responde
+ * —rueda, teclas, valor de fábrica, escribir el número, menú— está en
+ * `value-control.ts` y es lo mismo que en la perilla.
  *
  * - Agarrar el PULGAR lo mueve desde donde está; solo el clic en el carril lo
  *   lleva a ese punto. Se decide por geometría (`faderPress`), no por a quién
  *   le llegó el clic: el CSS del pulgar ya anuló esa pregunta una vez y el
  *   volumen saltaba al agarrarlo (IOS-02).
- * - Mayús o Ctrl, fino. Alt y clic, botón central o doble clic, 0 dB.
- * - Teclado y lector de pantalla (03-H13): `role="slider"` con el valor en dB,
- *   ↑/↓ un paso (Mayús = fino), RePág/AvPág, Inicio = 0 dB, Fin = máximo.
- *   Rueda: un paso por clic.
- * - Un arrastre es UN paso de Deshacer (`drag-gesture.ts`, 03-H3).
+ * - Los 0 dB atraen al pasar por ellos, y son su valor de fábrica.
+ * - La burbuja va con el pulgar.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { formatGain, tr, type ParamRef } from '@orbit/core';
-import { touchParam } from '../state/param-touch';
-import { faderPress, isFine } from './drag-value';
-import { ParamMenu } from './ParamMenu';
-import { applySliderAction, FADER_STEPS, sliderKeyAction, wheelSteps } from './slider-keys';
-import { dragProps, useDragGesture } from './use-drag-gesture';
+import { faderPress } from './drag-value';
+import { FADER_STEPS } from './slider-keys';
+import { useValueControl } from './use-value-control';
 import './widgets.css';
 
 export interface FaderProps {
@@ -44,61 +39,45 @@ export function gainToPos(gain: number): number {
 }
 
 export function Fader({ value, height = 160, onChange, onCommit, paramRef }: FaderProps) {
-  const track = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLDivElement>(null);
   /** Alto del carril al pulsar: medirlo en cada movimiento obligaría a recolocar la página. */
   const travel = useRef(height);
-  // El ancla del menú es el propio fader: dice en qué ventana pintarlo.
-  const [menu, setMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
 
-  /** Último valor conocido: mandar el que ya hay dejaría un Deshacer que no hace nada. */
-  const known = useRef(value);
-  known.current = value;
-
-  const emit = useCallback(
-    (gain: number) => {
-      if (gain !== known.current) {
-        known.current = gain;
-        onChange(gain);
-      }
-      if (paramRef) touchParam(paramRef);
+  const control = useValueControl(
+    {
+      value,
+      min: 0,
+      max: 2,
+      factory: 1,
+      toPosition: gainToPos,
+      fromPosition: posToGain,
+      format: (gain) => formatGain(gain),
+      name: tr('Volumen', 'Volume'),
+      shows: { name: false, value: false },
+      // El pulgar va bajo el puntero: lo que se mueve la mano es lo que se mueve él.
+      rule: () => ({ travel: travel.current, follow: true }),
+      magnet: 1,
+      press: (e, position) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        travel.current = Math.max(1, rect.height);
+        return faderPress(e.clientY - rect.top, {
+          position,
+          height: rect.height,
+          thumb: thumb.current?.offsetHeight ?? 0,
+        }).position;
+      },
+      steps: FADER_STEPS,
+      onChange,
+      onCommit,
+      paramRef,
     },
-    [onChange, paramRef],
+    { box: () => thumb.current?.getBoundingClientRect() ?? null },
   );
-
-  const pos = gainToPos(value);
-  const shown = formatGain(value);
-
-  const toUnity = () => {
-    emit(1);
-    onCommit?.();
-  };
-
-  const gesture = useDragGesture({
-    // El pulgar va bajo el puntero: lo que se mueve la mano es lo que se mueve él.
-    rule: () => ({ travel: travel.current, follow: true }),
-    press: (e) => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      travel.current = Math.max(1, rect.height);
-      const press = faderPress(e.clientY - rect.top, {
-        position: pos,
-        height: rect.height,
-        thumb: thumb.current?.offsetHeight ?? 0,
-      });
-      if (!press.grabbed) emit(posToGain(press.position));
-      return press.position;
-    },
-    move: (position) => emit(posToGain(position)),
-    factory: toUnity,
-    end: onCommit,
-  });
 
   return (
     <div
       className="fader"
       style={{ height }}
-      ref={track}
-      title={shown}
       role="slider"
       tabIndex={0}
       aria-orientation="vertical"
@@ -106,43 +85,12 @@ export function Fader({ value, height = 160, onChange, onCommit, paramRef }: Fad
       aria-valuemin={0}
       aria-valuemax={2}
       aria-valuenow={value}
-      aria-valuetext={value > 0 ? shown : tr('Silencio', 'Silence')}
-      onKeyDown={(e) => {
-        const action = sliderKeyAction(e.key, isFine(e), FADER_STEPS);
-        if (!action) return;
-        e.preventDefault();
-        e.stopPropagation();
-        emit(action.kind === 'home' ? 1 : posToGain(applySliderAction(action, pos, 0, 1)));
-        onCommit?.();
-      }}
-      onWheel={(e) => {
-        const dir = wheelSteps(e);
-        if (dir === 0) return;
-        const step = isFine(e) ? FADER_STEPS.alt : FADER_STEPS.step;
-        emit(posToGain(Math.min(1, Math.max(0, pos + dir * step))));
-        onCommit?.();
-      }}
-      {...dragProps(gesture)}
-      onDoubleClick={toUnity}
-      onContextMenu={(e) => {
-        if (!paramRef) return;
-        e.preventDefault();
-        e.stopPropagation();
-        // MenuPortal se encarga de medirlo y meterlo dentro de SU ventana.
-        setMenu({ x: e.clientX, y: e.clientY, anchor: e.currentTarget });
-      }}
+      aria-valuetext={value > 0 ? control.text : tr('Silencio', 'Silence')}
+      {...control.props}
     >
       <div className="fader-track" />
-      <div className="fader-thumb" ref={thumb} style={{ bottom: `calc(${pos * 100}% - 7px)` }} />
-      {menu && paramRef && (
-        <ParamMenu
-          target={paramRef}
-          x={menu.x}
-          y={menu.y}
-          anchor={menu.anchor}
-          onClose={() => setMenu(null)}
-        />
-      )}
+      <div className="fader-thumb" ref={thumb} style={{ bottom: `calc(${control.position * 100}% - 7px)` }} />
+      {control.menu}
     </div>
   );
 }

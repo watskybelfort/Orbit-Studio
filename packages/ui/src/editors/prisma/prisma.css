@@ -442,7 +442,7 @@
 }
 
 /* Una macro que el preset no usa no mueve nada: dejarla girar sería mentir. */
-.prisma-macro.free .knob-svg {
+.prisma-macro.free .knob {
   pointer-events: none;
 }
 
@@ -557,15 +557,22 @@
   max-width: 76px;
 }
 
-.prisma-value {
+.prisma-macro .knob-value,
+.prisma-param .knob-value {
+  margin-top: -2px;
   font-size: var(--text-2xs);
   color: var(--text);
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
-  max-width: 100%;
+  max-width: 52px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.prisma-macro .knob-value {
+  max-width: 100%;
+  margin-top: -1px;
 }
 
 .prisma-select {

@@ -55,6 +55,8 @@ export interface BubbleState {
   owner: BubbleOwner | null;
   /** Lo primero que se tecleó, si se empezó tecleando sobre el control. */
   draft?: string;
+  /** Ya nadie lo está moviendo: mientras se despide, se puede pulsar para escribir. */
+  settled?: boolean;
 }
 
 const CLOSED: BubbleState = { phase: 'closed', owner: null };
@@ -102,13 +104,15 @@ export class BubbleController {
   release(owner: BubbleOwner): void {
     if (this.pressed !== owner) return;
     this.pressed = null;
+    if (this.state.owner !== owner) return;
+    this.set({ ...this.state, settled: true });
     this.linger(owner);
   }
 
   /** Un paso de rueda o de teclado. */
   nudge(owner: BubbleOwner): void {
     if (this.busy || owner.quiet?.()) return;
-    this.set({ phase: 'live', owner });
+    this.set({ phase: 'live', owner, settled: true });
     this.linger(owner);
   }
 
@@ -158,7 +162,6 @@ export class BubbleController {
 
   private linger(owner: BubbleOwner): void {
     this.stop();
-    if (this.state.owner !== owner) return;
     this.timer = setTimeout(() => {
       this.timer = null;
       this.set(CLOSED);

@@ -2,15 +2,15 @@
  * Perilla, fader y número (BPM) con teclado, rueda y lector de pantalla
  * (03-H13, C-21).
  *
- * La regla de teclas es pura (`slider-keys.ts`); el cableado de cada widget
- * se comprueba sobre su texto (convención de CLAUDE.md, sin jsdom). Lo que hace
- * el arrastre —un paso de Deshacer (03-H3), nada con el botón derecho (03-H14),
- * el fader que no salta (03-H20)— no se lee aquí: se ejecuta y se mide en
+ * La regla de teclas es pura (`slider-keys.ts`). Aquí queda el cableado del
+ * número, comprobado sobre su texto (convención de CLAUDE.md, sin jsdom). Perilla
+ * y fader comparten el suyo, que se ejecuta en `value-control.test.ts` y se pinta
+ * en `knob-render.test.ts`. Lo que hace el arrastre —un paso de Deshacer (03-H3),
+ * nada con el botón derecho (03-H14), el fader que no salta (03-H20)— se mide en
  * `drag-gesture.test.ts` y `drag-value.test.ts`.
  */
 
 import { describe, expect, it } from 'vitest';
-import { knobArcVisible } from '../src/widgets/knob-arc';
 import {
   applySliderAction,
   FADER_STEPS,
@@ -77,30 +77,17 @@ describe('applySliderAction', () => {
   });
 });
 
-describe('cableado de los tres widgets', () => {
-  const knob = readSource('widgets/Knob.tsx');
-  const fader = readSource('widgets/Fader.tsx');
+describe('cableado del número', () => {
   const scrubber = readSource('widgets/NumberScrubber.tsx');
 
-  it('los tres son deslizadores enfocables con su valor anunciado', () => {
-    for (const src of [knob, fader, scrubber]) {
-      expect(src).toContain('role="slider"');
-      expect(src).toContain('tabIndex={0}');
-      expect(src).toContain('aria-valuenow={value}');
-      expect(src).toContain('aria-valuetext=');
-      expect(src).toContain('sliderKeyAction(e.key, isFine(e)');
-    }
-  });
-
-  it('los tres se arrastran con el mismo gesto', () => {
-    for (const src of [knob, fader, scrubber]) {
-      expect(src).toContain('const gesture = useDragGesture({');
-      expect(src).toContain('{...dragProps(gesture)}');
-    }
-  });
-
-  it('el fader y el número tienen rueda', () => {
-    expect(fader).toContain('onWheel=');
+  it('es un deslizador enfocable con su valor anunciado, sus teclas, su rueda y el arrastre común', () => {
+    expect(scrubber).toContain('role="slider"');
+    expect(scrubber).toContain('tabIndex={0}');
+    expect(scrubber).toContain('aria-valuenow={value}');
+    expect(scrubber).toContain('aria-valuetext=');
+    expect(scrubber).toContain('sliderKeyAction(e.key, isFine(e)');
+    expect(scrubber).toContain('const gesture = useDragGesture({');
+    expect(scrubber).toContain('{...dragProps(gesture)}');
     expect(scrubber).toContain('onWheel=');
   });
 
@@ -130,17 +117,4 @@ describe('arrastres de Playlist y Automatización = un gesto del historial (03-H
       expect(up.slice(0, 300)).toContain('store.endGesture();');
     });
   }
-});
-
-describe('la perilla a 0 % no pinta un punto suelto (C-24)', () => {
-  it('sin recorrido no hay arco; con un poco, sí', () => {
-    expect(knobArcVisible(0)).toBe(false);
-    expect(knobArcVisible(0.0005)).toBe(false);
-    expect(knobArcVisible(0.01)).toBe(true);
-    expect(knobArcVisible(1)).toBe(true);
-  });
-
-  it('el JSX solo pinta el arco si knobArcVisible lo dice', () => {
-    expect(readSource('widgets/Knob.tsx')).toMatch(/\{knobArcVisible\(norm\) && \(\s*<path d=\{arcPath/);
-  });
 });
