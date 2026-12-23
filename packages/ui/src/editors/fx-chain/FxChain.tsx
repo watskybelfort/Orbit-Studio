@@ -15,7 +15,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { EFFECT_LABELS, effectMixAt, formatPercent, tr, type EffectSlot, type Id } from '@orbit/core';
+import { EFFECT_LABELS, effectMixAt, formatPercent, isKnownEffect, tr, type EffectSlot, type Id } from '@orbit/core';
 import { store } from '../../state/app';
 import { usePluginsStore } from '../../state/plugins';
 import { useProject } from '../../state/useProject';
@@ -237,6 +237,8 @@ function Chain({ at }: { at: ChainAddress }) {
           {rows.map((row, i) => {
             const { slot, name } = row;
             const opened = slot.id === openId || slot.id === tune?.id;
+            // De una versión más nueva: ni perillas ni mezcla, que aquí no harían nada.
+            const known = isKnownEffect(slot.kind);
             const tab = i === current ? 0 : -1;
             const more = (e: ReactMouseEvent<HTMLElement>): void => {
               e.preventDefault();
@@ -267,28 +269,36 @@ function Chain({ at }: { at: ChainAddress }) {
                     type="button"
                     className="fxc-name"
                     aria-expanded={opened}
-                    title={slot.kind === 'autotune' ? tr('Abrir el panel del Autotune (Intro)', 'Open the Autotune panel (Enter)') : tr('Ver sus perillas (Intro)', 'See its knobs (Enter)')}
+                    title={
+                      slot.kind === 'autotune'
+                        ? tr('Abrir el panel del Autotune (Intro)', 'Open the Autotune panel (Enter)')
+                        : known
+                          ? tr('Ver sus perillas (Intro)', 'See its knobs (Enter)')
+                          : tr('Ver qué pasa con él (Intro)', 'See what happens to it (Enter)')
+                    }
                     tabIndex={tab}
                     onClick={(e) => open(row, e)}
                   >
                     {name}
                   </button>
                   <span className="fxc-tools">
-                    <Knob
-                      value={slot.mix}
-                      min={0}
-                      max={1}
-                      defaultValue={effectMixAt(project, row.at, slot.kind)}
-                      size={28}
-                      name={tr(`Mezcla de ${name}`, `${name} mix`)}
-                      format={formatPercent}
-                      onChange={(mix) =>
-                        store.dispatch(patchSlotCommand(row.at, { mix }), {
-                          mergeKey: slotMergeKey(row.at, 'mix'),
-                          label: tr(`Mezcla de ${name}`, `${name} mix`),
-                        })
-                      }
-                    />
+                    {known && (
+                      <Knob
+                        value={slot.mix}
+                        min={0}
+                        max={1}
+                        defaultValue={effectMixAt(project, row.at, slot.kind)}
+                        size={28}
+                        name={tr(`Mezcla de ${name}`, `${name} mix`)}
+                        format={formatPercent}
+                        onChange={(mix) =>
+                          store.dispatch(patchSlotCommand(row.at, { mix }), {
+                            mergeKey: slotMergeKey(row.at, 'mix'),
+                            label: tr(`Mezcla de ${name}`, `${name} mix`),
+                          })
+                        }
+                      />
+                    )}
                     <button
                       type="button"
                       className="fxc-more"
@@ -308,7 +318,7 @@ function Chain({ at }: { at: ChainAddress }) {
                     className="fxc-live"
                     tabIndex={-1}
                     aria-hidden="true"
-                    title={tr(`Mezcla ${formatPercent(slot.mix)}`, `Mix ${formatPercent(slot.mix)}`)}
+                    title={known ? tr(`Mezcla ${formatPercent(slot.mix)}`, `Mix ${formatPercent(slot.mix)}`) : undefined}
                     onClick={(e) => open(row, e)}
                   >
                     <span className="fxc-value">{slotLive(slot)}</span>
