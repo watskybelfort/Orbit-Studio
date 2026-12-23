@@ -20,6 +20,7 @@
 }
 
 .pinfo-field input,
+.pinfo-field select,
 .pinfo-field textarea {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -33,6 +34,7 @@
 }
 
 .pinfo-field input:focus,
+.pinfo-field select:focus,
 .pinfo-field textarea:focus {
   border-color: var(--accent);
 }

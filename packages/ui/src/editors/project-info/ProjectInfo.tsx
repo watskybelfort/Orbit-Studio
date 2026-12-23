@@ -8,13 +8,23 @@
  */
 
 import { useMemo } from 'react';
-import { formatUnit, tr } from '@orbit/core';
+import { PROJECT_GENRES, formatUnit, tr, type ProjectGenre, type ProjectMeta } from '@orbit/core';
+import { GENRE_PRESETS, songGenre } from '@orbit/sound-library';
+import { useCollabStore } from '../../collab/collab-state';
+import { canSaveGenre } from '../../collab/room-accepts';
 import { store } from '../../state/app';
+import { useLastBeat } from '../../state/last-beat';
 import { useProject } from '../../state/useProject';
 import './project-info.css';
 
 export function ProjectInfo() {
   const project = useProject();
+  const lastBeat = useLastBeat((s) => s.beat);
+  // Entrar o salir de una sala cambia `canSaveGenre`.
+  useCollabStore((s) => s.phase);
+  const genreLocked = !canSaveGenre();
+  // Lo guardado, si se puede guardar: un beat hecho en la sala no lo está.
+  const genre = genreLocked ? songGenre(project, lastBeat) : project.meta.genre;
 
   const stats = useMemo(() => {
     const clips = Object.values(project.clips);
@@ -45,7 +55,7 @@ export function ProjectInfo() {
     };
   }, [project]);
 
-  const setMeta = (patch: { title?: string; author?: string; comments?: string }) => {
+  const setMeta = (patch: Partial<ProjectMeta>) => {
     // Una mergeKey por CAMPO, no `'meta'` a secas: escribir el título y el
     // autor con menos de 800 ms de diferencia (la ventana de fusión del store)
     // fundía las dos ráfagas en una, y su inverso solo devolvía UNO de los dos
@@ -74,6 +84,24 @@ export function ProjectInfo() {
           placeholder={tr('Tú', 'You')}
           onChange={(e) => setMeta({ author: e.target.value })}
         />
+      </label>
+      <label className="pinfo-field">
+        {tr('Género', 'Genre')}
+        <select
+          value={genre ?? ''}
+          disabled={genreLocked}
+          title={
+            genreLocked
+              ? tr('En una sala lo pone el beat que compongas: hay versiones que no saben guardarlo', 'In a room it comes from the beat you compose: some versions can’t save it')
+              : tr('Decide el Autotune que se pone solo y cómo se masteriza', 'Sets the automatic Autotune and how it’s mastered')
+          }
+          onChange={(e) => setMeta({ genre: (e.target.value || undefined) as ProjectGenre | undefined })}
+        >
+          <option value="">{tr('Sin elegir', 'Not set')}</option>
+          {PROJECT_GENRES.map((g) => (
+            <option key={g} value={g}>{GENRE_PRESETS[g].name}</option>
+          ))}
+        </select>
       </label>
       <label className="pinfo-field pinfo-notes">
         {tr('Notas', 'Notes')}
