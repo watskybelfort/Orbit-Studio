@@ -401,17 +401,32 @@ export const INSTRUMENT_LABELS: Record<InstrumentKind, string> = {
 };
 
 /** Params por defecto de un instrumento. */
+// `?? []` en los dos: un proyecto de una versión más nueva puede traer un
+// instrumento o un efecto que esta no conoce.
 export function defaultInstrumentParams(kind: InstrumentKind): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const spec of INSTRUMENT_PARAMS[kind]) out[spec.key] = spec.default;
+  for (const spec of INSTRUMENT_PARAMS[kind] ?? []) out[spec.key] = spec.default;
   return out;
 }
 
 /** Params por defecto de un efecto. */
 export function defaultEffectParams(kind: EffectKind): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const spec of EFFECT_PARAMS[kind]) out[spec.key] = spec.default;
+  for (const spec of EFFECT_PARAMS[kind] ?? []) out[spec.key] = spec.default;
   return out;
+}
+
+/**
+ * Con qué parámetros suena un efecto: los guardados y, donde falte uno, el de fábrica. A un proyecto viejo le faltan
+ * los que se añadieron después, y ese hueco tiene que valer lo mismo para el motor, la interfaz y un LFO.
+ */
+export function completeEffectParams(kind: EffectKind, params: Readonly<Record<string, number>>): Record<string, number> {
+  return { ...defaultEffectParams(kind), ...params };
+}
+
+/** Lo mismo para un instrumento. No vale para un canal con plugin: sus valores de fábrica los pone el plugin. */
+export function completeInstrumentParams(kind: InstrumentKind, params: Readonly<Record<string, number>>): Record<string, number> {
+  return { ...defaultInstrumentParams(kind), ...params };
 }
 
 /**

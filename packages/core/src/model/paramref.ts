@@ -236,12 +236,27 @@ export function paramValueNorm(value: number, ref: ParamRef, project: Project): 
   }
 }
 
+/**
+ * Valor guardado de un parámetro de canal o de efecto. Si el proyecto no lo trae pero el instrumento o el efecto lo
+ * tiene, es el de fábrica: es lo que suena. `undefined` = el destino no existe.
+ */
+function storedParam(ref: Extract<ParamRef, { kind: 'channel' | 'effect' | 'channelFx' }>, project: Project): number | undefined {
+  const params =
+    ref.kind === 'channel'
+      ? project.channels[ref.channelId]?.params
+      : ref.kind === 'effect'
+        ? project.mixer[ref.trackIndex]?.slots[ref.slotIndex]?.params
+        : channelSlot(ref, project)?.params;
+  return params?.[ref.param] ?? paramSpecOf(ref, project)?.default;
+}
+
 /** Valor ACTUAL del destino en el proyecto, normalizado a 0..1 (null si no existe). */
 export function paramRefNorm(ref: ParamRef, project: Project): number | null {
   switch (ref.kind) {
-    case 'channel': {
-      const ch = project.channels[ref.channelId];
-      const value = ch?.params[ref.param];
+    case 'channel':
+    case 'effect':
+    case 'channelFx': {
+      const value = storedParam(ref, project);
       return value === undefined ? null : paramValueNorm(value, ref, project);
     }
     case 'channelMix': {
@@ -257,15 +272,6 @@ export function paramRefNorm(ref: ParamRef, project: Project): number | null {
       const t = project.mixer[ref.trackIndex];
       if (!t) return null;
       return paramValueNorm(t[ref.param], ref, project);
-    }
-    case 'effect': {
-      const slot = project.mixer[ref.trackIndex]?.slots[ref.slotIndex];
-      const value = slot?.params[ref.param];
-      return value === undefined ? null : paramValueNorm(value, ref, project);
-    }
-    case 'channelFx': {
-      const value = channelSlot(ref, project)?.params[ref.param];
-      return value === undefined ? null : paramValueNorm(value, ref, project);
     }
     case 'transport':
       return paramValueNorm(ref.param === 'tempo' ? project.tempo : project.swing, ref, project);
@@ -323,11 +329,9 @@ function formatPanValue(pan: number): string {
 export function paramRefCommand(ref: ParamRef, norm: number, project: Project): Command | null {
   const value = paramRefValue(norm, ref, project);
   switch (ref.kind) {
-    case 'channel': {
-      const ch = project.channels[ref.channelId];
-      if (!ch || ch.params[ref.param] === undefined) return null;
+    case 'channel':
+      if (storedParam(ref, project) === undefined) return null;
       return { type: 'setChannelParam', channelId: ref.channelId, key: ref.param, value };
-    }
     case 'channelMix': {
       if (!project.channels[ref.channelId]) return null;
       const patch =
@@ -342,9 +346,8 @@ export function paramRefCommand(ref: ParamRef, norm: number, project: Project): 
         patch: { [ref.param]: value },
       };
     }
-    case 'effect': {
-      const slot = project.mixer[ref.trackIndex]?.slots[ref.slotIndex];
-      if (!slot || slot.params[ref.param] === undefined) return null;
+    case 'effect':
+      if (storedParam(ref, project) === undefined) return null;
       return {
         type: 'setEffectParam',
         trackIndex: ref.trackIndex,
@@ -352,10 +355,8 @@ export function paramRefCommand(ref: ParamRef, norm: number, project: Project): 
         key: ref.param,
         value,
       };
-    }
-    case 'channelFx': {
-      const slot = channelSlot(ref, project);
-      if (!slot || slot.params[ref.param] === undefined) return null;
+    case 'channelFx':
+      if (storedParam(ref, project) === undefined) return null;
       return {
         type: 'setChannelEffectParam',
         channelId: ref.channelId,
@@ -363,7 +364,6 @@ export function paramRefCommand(ref: ParamRef, norm: number, project: Project): 
         key: ref.param,
         value,
       };
-    }
     case 'transport':
       return ref.param === 'tempo'
         ? { type: 'setTempo', tempo: value }

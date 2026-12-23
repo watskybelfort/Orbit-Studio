@@ -14,6 +14,8 @@ import {
   anyChannelSoloOn,
   channelAudible,
   clampFades,
+  completeEffectParams,
+  completeInstrumentParams,
   findNovaPreset,
   findPrismaPreset,
   isAutomatableParamRef,
@@ -24,7 +26,6 @@ import {
   paramRefValue,
   printedTakeSampleIds,
   type AutomationPoint,
-  type Channel,
   type Clip,
   type EffectSlot,
   type Lfo,
@@ -72,7 +73,7 @@ function compileEffect(slot: EffectSlot, channelIndexOf?: ReadonlyMap<string, nu
     kind: slot.kind,
     enabled: slot.enabled,
     mix: slot.mix,
-    params: { ...slot.params },
+    params: completeEffectParams(slot.kind, slot.params),
     sidechainSource: slot.sidechainSource,
     pluginId: slot.pluginId,
   };
@@ -253,7 +254,8 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     const compiled: CompiledChannel = {
       id: ch.id,
       kind: ch.kind,
-      params: { ...ch.params },
+      // Un plugin tiene sus propios valores de fábrica, y aquí no se conocen.
+      params: ch.instrumentPluginId ? { ...ch.params } : completeInstrumentParams(ch.kind, ch.params),
       volume: ch.volume,
       pan: ch.pan,
       audible: channelAudible(project, ch, anyChannelSolo),
@@ -275,14 +277,8 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
         : null),
 
     };
-    // Plugin JS de instrumento: el canal lo declara por id y el kernel hace el
-    // resto. El campo aún no vive en `Channel`, así que se lee de forma
-    // tolerante — en cuanto core lo añada esto empieza a funcionar solo, sin
-    // volver a tocar el motor.
-    const pluginId = (ch as Channel & { instrumentPluginId?: string }).instrumentPluginId;
-    if (typeof pluginId === 'string' && pluginId.length > 0) {
-      compiled.instrumentPluginId = pluginId;
-    }
+    // Plugin JS de instrumento: el canal lo declara por id y el kernel hace el resto.
+    if (ch.instrumentPluginId) compiled.instrumentPluginId = ch.instrumentPluginId;
     const preset = ch.kind === 'nova' ? findNovaPreset(ch.novaPreset) : undefined;
     if (preset) {
       compiled.nova = {

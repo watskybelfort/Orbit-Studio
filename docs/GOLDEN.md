@@ -320,6 +320,10 @@ falta (el amortiguado, 0,05 más). El banco de arriba siguió verde entero, 32 d
 17. Con +0,05 dB en la salida del compresor salta un fixture del banco y nueve
 del corpus.
 
+El primer caso ya no puede pasar: desde la v4.0 el compilador rellena lo que le
+falta a un proyecto con el valor de fábrica, y `missing-params-v1.test.ts`
+comprueba que el DSP supone ese mismo valor.
+
 ## Añadir un fixture
 
 Uno nuevo en `GOLDEN_FIXTURES` (o `GOLDEN_OPUS_FIXTURES`), con su `covers`
