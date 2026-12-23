@@ -11,7 +11,7 @@
     "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build",
     "preview": "install-electron && electron-vite preview",
-    "dist": "node ../../tools/instalador/ventana.mjs && electron-vite build && electron-builder --win --x64"
+    "dist": "node ../../tools/instalador/ventana.mjs && electron-vite build && electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "@orbit/claude-bridge": "*",

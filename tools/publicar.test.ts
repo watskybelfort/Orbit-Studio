@@ -148,6 +148,11 @@ describe('de verdad', () => {
   });
 });
 
+it('empaquetar nunca publica por su cuenta: con una etiqueta y un token, electron-builder lo haría', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../apps/desktop/package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> };
+  expect(scripts['dist']).toMatch(/electron-builder .*--publish never$/);
+});
+
 describe('la clave', () => {
   it('no vale dentro de un repositorio, ni una que no es la pareja, ni a medias', () => {
     expect(leerClave(clave, publica)).not.toBeNull();
