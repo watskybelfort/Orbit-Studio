@@ -94,6 +94,10 @@ namespace OrbitSetup {
       try { int r = hacer(c); Registro.Apunta(que + ": " + r); return r; } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta(que + ": " + Que(e)); return NoPudo; }
     }
 
+    /// NSIS espera a que se cierre, pero entre eso y mover pasa un rato: se mira otra vez aquí.
+    static bool EnUso(string c) { if (!Abierto.Esta(Path.Combine(c, Ventana.App))) return false; Registro.Apunta("Orbit está abierto: no se toca"); return true; }
+    static IEnumerable<string> ElPrimero(IEnumerable<string> rels) { return rels.OrderBy(r => string.Equals(r, Ventana.App, StringComparison.OrdinalIgnoreCase) ? 0 : 1); }
+
     /// Antes de descomprimir: deshace lo que otro dejó a medias y abre `.orbit-nueva`, vacía.
     public static int Preparar(string carpeta) {
       return Intenta("preparar", carpeta, delegate(string c) {
@@ -106,16 +110,17 @@ namespace OrbitSetup {
     /// Cambia la versión de antes por la de `.orbit-nueva`. O entera, o se queda la que había.
     public static int Poner(string carpeta) {
       return Intenta("poner", carpeta, delegate(string c) {
-        if (Programa.Instalar(c) != null) return NoVale;
+        if (Programa.Instalar(c) != null) return NoVale; if (EnUso(c)) return NoPudo;
         var nueva = Path.Combine(c, Nueva); var antes = Path.Combine(c, Antes); if (Hay(antes)) return NoPudo;
         var lista = EsCarpeta(nueva) ? Inventario.Leer(nueva) : null; var no = lista == null ? "no trae su lista" : Inventario.PorQueNoEsta(nueva, lista);
         if (no != null) { Registro.Apunta("la nueva no está entera: " + no); BorrarNuestra(c, Nueva); SiVacia(c); return NoPudo; }
-        var nuevos = lista.Keys.Concat(new[] { Inventario.Lista }).ToList();
+        // El programa es lo primero que se aparta y lo último que se pone: mientras se cambia no hay qué abrir.
+        var nuevos = lista.Keys.Where(r => r != Ventana.App).Concat(new[] { Inventario.Lista, Ventana.App }).ToList();
         // El icono y el idioma los escribe NSIS encima; el desinstalador sí se aparta: así no puede quedar el viejo sin que se note.
         var viejos = Inventario.Suyos(c).Where(r => r != Inventario.Icono && r != Inventario.Idioma).ToList();
         try {
-          Escribir(Path.Combine(antes, Nuevos), nuevos.Select(r => new FileInfo(Path.Combine(nueva, r)).Length.ToString(CultureInfo.InvariantCulture) + "\t" + r));
-          foreach (var r in Inventario.Presentes(c, viejos)) Mover(Path.Combine(c, r), Path.Combine(antes, "orbit", r));
+          Escribir(Path.Combine(antes, Nuevos), ElPrimero(nuevos).Select(r => new FileInfo(Path.Combine(nueva, r)).Length.ToString(CultureInfo.InvariantCulture) + "\t" + r));
+          foreach (var r in ElPrimero(Inventario.Presentes(c, viejos))) Mover(Path.Combine(c, r), Path.Combine(antes, "orbit", r));
           if (Hay(Path.Combine(c, Inventario.Quitador))) Mover(Path.Combine(c, Inventario.Quitador), Path.Combine(antes, "orbit", Inventario.Quitador));
           var estorban = Inventario.Estorban(c, nuevos); if (estorban.Count > 0) Escribir(Path.Combine(antes, Ajenos), estorban.Select(r => r + "\t" + AlLado(c, r, nuevos)));
           foreach (var r in estorban) Mover(Path.Combine(c, r), Path.Combine(antes, "ajeno", r));
@@ -170,7 +175,7 @@ namespace OrbitSetup {
         }
         // Lo de la persona que ya había quedado al lado recupera su nombre.
         foreach (var x in Apartados(antes)) if (!Hay(Path.Combine(antes, "ajeno", x[0])) && !Hay(Path.Combine(c, x[0])) && Hay(Path.Combine(c, x[1]))) Mover(Path.Combine(c, x[1]), Path.Combine(c, x[0]));
-        foreach (var de in new[] { "orbit", "ajeno" }) foreach (var r in Archivos(Path.Combine(antes, de))) {
+        foreach (var de in new[] { "orbit", "ajeno" }) foreach (var r in ElPrimero(Archivos(Path.Combine(antes, de))).Reverse()) {
           if (r == Inventario.Quitador && File.Exists(Path.Combine(c, r))) Datos.Borrar(Path.Combine(c, r), Registro.Apunta); // el nuevo, que ya no va con esta versión
           Mover(Path.Combine(antes, de, r), Path.Combine(c, r));
         }
@@ -195,11 +200,11 @@ namespace OrbitSetup {
     /// Quita el programa: lo suyo y nada más. O entero, o se queda como estaba.
     public static int Quitar(string carpeta) {
       return Intenta("quitar", carpeta, delegate(string c) {
-        if (Rutas.PorQueNoQuitar(c, Ventana.Contenido(c), Ventana.App) != null) return NoVale;
+        if (Rutas.PorQueNoQuitar(c, Ventana.Contenido(c), Ventana.App) != null) return NoVale; if (EnUso(c)) return NoPudo;
         Recuperar(c); BorrarNuestra(c, Nueva); var suyos = Inventario.Suyos(c); suyos.Add(Inventario.Icono); var antes = Path.Combine(c, Antes);
         try {
           Escribir(Path.Combine(antes, Nuevos), new string[0]);
-          foreach (var r in Inventario.Presentes(c, suyos)) Mover(Path.Combine(c, r), Path.Combine(antes, "orbit", r));
+          foreach (var r in ElPrimero(Inventario.Presentes(c, suyos))) Mover(Path.Combine(c, r), Path.Combine(antes, "orbit", r));
           Tirar(c);
         } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta("no se quita: " + Que(e)); Devolver(c); return NoPudo; }
         // El desinstalador se va el último: hasta aquí, si algo falla, se puede volver a intentar.

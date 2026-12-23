@@ -261,6 +261,11 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
       ${EndIf}
       IntOp $R1 $R1 + 1
       ${If} $R1 > 240 ; 60 s: la versión de antes sigue entera
+        !ifndef BUILD_UNINSTALLER
+          ${If} $orbitSitio == "1"
+            !insertmacro ORBIT_MOTOR '--devolver "$INSTDIR"' ; quita la nueva, que estaba descomprimida al lado
+          ${EndIf}
+        !endif
         !insertmacro ORBIT_DICE "Orbit sigue abierto. Ciérralo y vuelve a probar: no se ha tocado nada." "Orbit is still open. Close it and try again: nothing was changed."
         SetErrorLevel 5
         Quit
@@ -320,6 +325,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     Var orbitAsociar
     Var orbitAnterior ; la carpeta que consta en el registro
     Var orbitHabia ; «1» si en la carpeta ya estaba Orbit
+    Var orbitSitio ; «1» cuando «--preparar» abrió sitio para la nueva
     Var orbitPuesta ; «1» mientras la versión nueva está puesta y la de antes, apartada
     Function orbitAbrir
       StrCpy $2 ""
@@ -394,6 +400,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     ${ElseIf} $0 <> 0
       !insertmacro ORBIT_PARA 2 "Windows no deja preparar la carpeta de Orbit, quizá por el antivirus. No se ha tocado nada." "Windows won’t let the Orbit folder be prepared, maybe because of your antivirus. Nothing was changed."
     ${EndIf}
+    StrCpy $orbitSitio "1"
     !include "${PROJECT_DIR}\instalador\poner.nsh"
   !endif
 !macroend

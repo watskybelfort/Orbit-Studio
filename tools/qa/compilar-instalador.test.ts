@@ -130,6 +130,10 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
     expect(pieza.slice(0, pieza.indexOf('ORBIT_PARA 2'))).not.toContain('sigue igual');
   });
 
+  it('se espera otra vez a que Orbit se cierre justo antes de cambiar los archivos', () => {
+    expect(poner).toMatch(/Nsis7z::Extract[\s\S]*Call orbitEsperarCierre\n\s*!insertmacro ORBIT_MOTOR '--poner/);
+  });
+
   it('el gancho que escribe la lista es el que electron-builder va a cargar', async () => {
     const ruta = /^artifactBuildStarted: (\S+)$/m.exec(leer('apps/desktop/electron-builder.yml'))?.[1] ?? '';
     const gancho = (await import(new URL(ruta, new URL('apps/desktop/', raiz)).href)) as { artifactBuildStarted?: unknown };

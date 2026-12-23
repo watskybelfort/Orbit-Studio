@@ -32,6 +32,7 @@
   SetOutPath $PLUGINSDIR
   Delete "$PLUGINSDIR\app-64.7z"
 
+  Call orbitEsperarCierre ; descomprimir tarda, y mientras tanto se puede haber abierto otra vez
   !insertmacro ORBIT_MOTOR '--poner "$INSTDIR"'
   ${If} $0 = 0
     ; La versión de antes sigue apartada. Falta su desinstalador; con él, se da por buena.
