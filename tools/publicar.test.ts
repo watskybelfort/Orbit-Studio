@@ -138,6 +138,12 @@ describe('de verdad', () => {
     const texto = ['!! apps/desktop/dist/latest.yml', '!! apps/desktop/out/main/index.js', '!! apps/desktop/node_modules/x/y.js', '!! packages/ui/node_modules/.vite/z', '!! packages/ui/tsconfig.tsbuildinfo', ' M README.md',
       '?? apps/desktop/resources/nuevo.ico', '!! apps/desktop/.env.local', '!! packages/sound-library/factory/dist/colado.wav', '?? "packages/ui/src/con espacio.ts"', '!! apps/desktop/resources/node_modules/a.js'].join('\r\n');
     expect(losQueSobran(texto)).toEqual(['apps/desktop/resources/nuevo.ico', 'apps/desktop/.env.local', 'packages/sound-library/factory/dist/colado.wav', 'packages/ui/src/con espacio.ts', 'apps/desktop/resources/node_modules/a.js']);
+    // Lo suelto en `out` y en `build` también iría dentro: compilar no lo quita.
+    const sueltos = ['apps/desktop/out/notas.txt', 'apps/desktop/out/otra/x.js', 'apps/desktop/build/installer.nsh', 'apps/desktop/resources/x.tsbuildinfo'];
+    expect(losQueSobran([...sueltos, 'apps/desktop/out/preload/index.cjs', 'apps/desktop/out/renderer/assets/a.js', 'apps/desktop/build/OrbitSetup.exe', 'apps/desktop/tsconfig.tsbuildinfo'].map((r) => `!! ${r}`).join('\n'))).toEqual(sueltos);
+    // Las tres carpetas perdonadas se vacían al compilar, y no hay una cuarta.
+    const vite = readFileSync(new URL('../apps/desktop/electron.vite.config.ts', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    expect([...vite.matchAll(/outDir: 'out\/(\w+)',\n\s*emptyOutDir: true/g)].map((m) => m[1])).toEqual(['main', 'preload', 'renderer']);
     // Cada carpeta de fuera que nombra electron-builder.yml está vigilada.
     const yml = readFileSync(new URL('../apps/desktop/electron-builder.yml', import.meta.url), 'utf8');
     for (const [, de = ''] of yml.matchAll(/from: \.\.\/\.\.\/(\S+)/g)) expect(ENTRADAS.some((e) => de.startsWith(`${e}/`)), de).toBe(true);

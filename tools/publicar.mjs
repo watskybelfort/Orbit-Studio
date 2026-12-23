@@ -133,8 +133,13 @@ export const ENTRADAS = ['apps/desktop', 'packages', 'tools/stubs', 'tools/insta
 const DE_LA_WEB = ['apps/web', 'packages', 'package.json', 'package-lock.json'];
 /** El único que la propia publicación deja cambiado: se vuelve a escribir en cada una. */
 const RELEASE_JSON = 'apps/web/src/datos/release.json';
-/** Lo que se vuelve a hacer cada vez, y las dependencias. Lo demás, si git no lo sigue, sobra. */
-const SE_REHACE = /^(apps\/desktop\/(dist|out|build|node_modules)|apps\/web\/(dist|node_modules|\.wrangler)|packages\/[^/]+\/(node_modules|dist))\/|\.tsbuildinfo$/;
+/**
+ * Lo que se vuelve a hacer cada vez, y las dependencias. Lo demás, si git no lo sigue, sobra.
+ * De `out` se empaqueta todo, y compilar solo vacía sus tres carpetas (`emptyOutDir` en
+ * electron.vite.config.ts): algo suelto al lado de ellas se colaría en cada versión. De `build`,
+ * donde electron-builder busca iconos y guiones, solo se rehace la ventana del instalador.
+ */
+const SE_REHACE = /^(apps\/desktop\/(dist|out\/(main|preload|renderer)|node_modules)|apps\/web\/(dist|node_modules|\.wrangler)|packages\/[^/]+\/(node_modules|dist))\/|^apps\/desktop\/build\/OrbitSetup\.exe$|^(apps|packages)\/[^/]+\/[^/]+\.tsbuildinfo$/;
 
 /** Archivos que git no sigue, o ignora, y que acabarían dentro del instalador. `texto`: de `git status`. */
 export function losQueSobran(texto) {

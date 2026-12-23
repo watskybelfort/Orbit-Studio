@@ -37,6 +37,7 @@ export default defineConfig({
     build: {
       minify,
       outDir: 'out/main',
+      emptyOutDir: true, // de `out` se empaqueta todo: que no quede nada de otra vez (tools/publicar.mjs)
       rollupOptions: {
         // El worker de IA es una entrada propia: corre en un worker_thread y
         // el main lo arranca por ruta (`out/main/ai-worker.js`).
@@ -56,6 +57,7 @@ export default defineConfig({
   preload: {
     build: {
       outDir: 'out/preload',
+      emptyOutDir: true,
       // CJS y no ESM (05-H11): un preload ESM no puede correr en sandbox, y
       // `sandbox: true` es lo que acota el daño de un renderer comprometido.
       // El preload solo usa `contextBridge` e `ipcRenderer`, que el preload
@@ -77,6 +79,7 @@ export default defineConfig({
     build: {
       minify,
       outDir: 'out/renderer',
+      emptyOutDir: true,
       rollupOptions: { input: r('src/renderer/index.html') },
     },
   },
