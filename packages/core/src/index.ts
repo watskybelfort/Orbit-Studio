@@ -28,6 +28,7 @@ export * from './model/routing';
 export * from './model/sends';
 export * from './model/diff';
 export * from './model/notes';
+export * from './model/note-repeat';
 export * from './model/fades';
 export * from './model/defaults';
 export * from './model/entity-id';

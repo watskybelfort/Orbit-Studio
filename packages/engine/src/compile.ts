@@ -25,11 +25,13 @@ import {
   resolveSend,
   paramRefNorm,
   paramRefValue,
+  repeatHits,
   printedTakeSampleIds,
   type AutomationPoint,
   type Clip,
   type EffectSlot,
   type Lfo,
+  type Note,
   type ParamRef,
   type Project,
 } from '@orbit/core';
@@ -357,13 +359,16 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     for (const [channelId, notes] of Object.entries(pattern.notes)) {
       const channelIndex = channelIndexOf.get(channelId);
       if (channelIndex === undefined) continue;
-      for (const note of notes) {
+      // El redoble se abre DESPUÉS del swing: arranca donde suena su nota y sus
+      // golpes van a distancias iguales desde ahí.
+      const swing = (n: Note) => swungStart(atBeat + n.start, project.swing) - atBeat - n.start;
+      const push = (note: Note, late: number | null) => {
         let start = note.start;
         let duration = note.duration;
         if (window) {
           const winEnd = window.offset + window.length;
           const noteEnd = note.start + note.duration;
-          if (noteEnd <= window.offset || note.start >= winEnd) continue;
+          if (noteEnd <= window.offset || note.start >= winEnd) return;
           // Recorta la nota a la ventana del clip.
           const clippedStart = Math.max(note.start, window.offset);
           const clippedEnd = Math.min(noteEnd, winEnd);
@@ -371,7 +376,7 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
           duration = clippedEnd - clippedStart;
         }
         events.push({
-          start: swungStart(atBeat + start, project.swing),
+          start: late === null ? swungStart(atBeat + start, project.swing) : atBeat + start + late,
           duration,
           key: note.key,
           velocity: note.velocity,
@@ -379,6 +384,10 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
           slide: note.slide,
           channelIndex,
         });
+      };
+      for (const note of notes) {
+        if (!note.repeat) push(note, null);
+        else for (const hit of repeatHits(note, notes, swing)) push(hit, swing(note));
       }
     }
   };

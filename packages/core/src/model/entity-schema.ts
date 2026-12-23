@@ -59,7 +59,7 @@ type Clase =
 /** Las entidades con tabla propia en `model/types.ts`. */
 export type Entidad =
   | 'channel' | 'pattern' | 'arrangement' | 'playlistTrack' | 'clip' | 'marker'
-  | 'section' | 'lfo' | 'inputRoute' | 'sample' | 'channelGroup' | 'note'
+  | 'section' | 'lfo' | 'inputRoute' | 'sample' | 'channelGroup' | 'note' | 'noteRepeat'
   | 'mixerTrack' | 'slot' | 'send' | 'timeSig' | 'meta' | 'paramRef' | 'chainRef' | 'automationPoint'
   | 'transcript' | 'transcriptWord'
   | 'projectKey' | 'vocalTune' | 'tunedNote' | 'printedTake';
@@ -85,10 +85,12 @@ export interface Tabla {
  * - `pattern.notes`: reemplaza el mapa de notas sin `assertIdsNuevos`, con ids
  *   repetidos que el inverso no puede deshacer; para eso están `addNotes`,
  *   `removeNotes` y `patchNotes`.
+ * - `note.repeat`: una sala con la v3.24 rechaza el lote entero (`note-repeat.ts`).
  */
 export const NO_PARCEABLES: Partial<Record<Entidad, readonly string[]>> = {
   mixerTrack: ['slots', 'sends', 'inputSlots'],
   pattern: ['notes'],
+  note: ['repeat'],
 };
 
 /** Todas las entidades del modelo, con sus campos y sus tipos. */
@@ -171,6 +173,11 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
       id: 'id', start: 'num', duration: 'num', key: 'num', velocity: 'num',
       pan: 'num', slide: 'bool',
     },
+    opcional: { repeat: 'ent:noteRepeat' },
+  },
+  noteRepeat: {
+    obligatorio: { hits: 'num' },
+    opcional: { ramp: 'num', pitch: 'num' },
   },
   mixerTrack: {
     obligatorio: {

@@ -17,6 +17,7 @@
 import { formatDb, formatNumber, formatPan, formatPercent, formatUnit } from '../format-number';
 import { tr, trCount } from '../i18n';
 import { gainToDb } from './notes';
+import { sameRepeat } from './note-repeat';
 import type { Id, Note, Project } from './types';
 import { trackEffects } from './printed-take';
 
@@ -34,6 +35,8 @@ export interface NoteDiff {
   retuned: number;
   /** Misma nota, otra velocity. */
   revoiced: number;
+  /** Misma nota, otro redoble. */
+  rolled: number;
 }
 
 export interface MixerDiff {
@@ -100,6 +103,7 @@ function diffNotesOf(
   let moved = 0;
   let retuned = 0;
   let revoiced = 0;
+  let rolled = 0;
 
   for (const [id, note] of b) {
     const old = a.get(id);
@@ -115,10 +119,11 @@ function diffNotesOf(
     }
     if (old.key !== note.key) retuned++;
     if (Math.abs(old.velocity - note.velocity) > 0.001) revoiced++;
+    if (!sameRepeat(old.repeat, note.repeat)) rolled++;
   }
   for (const id of a.keys()) if (!b.has(id)) removed++;
 
-  if (added + removed + moved + retuned + revoiced === 0) return null;
+  if (added + removed + moved + retuned + revoiced + rolled === 0) return null;
   const pattern = after.patterns[patternId] ?? before.patterns[patternId];
   return {
     patternId,
@@ -132,6 +137,7 @@ function diffNotesOf(
     moved,
     retuned,
     revoiced,
+    rolled,
   };
 }
 
@@ -328,6 +334,7 @@ export function describeDiff(diff: ProjectDiff): string[] {
     if (note.moved > 0) parts.push(`${plural(note.moved, 'movida', 'movidas', 'moved', 'moved')}`);
     if (note.retuned > 0) parts.push(`${plural(note.retuned, 'afinada', 'afinadas', 'retuned', 'retuned')}`);
     if (note.revoiced > 0) parts.push(`${plural(note.revoiced, 'con otra fuerza', 'con otra fuerza', 'new velocity', 'new velocity')}`);
+    if (note.rolled > 0) parts.push(`${plural(note.rolled, 'con otro redoble', 'con otro redoble', 'new roll', 'new rolls')}`);
     lines.push(tr(`«${note.patternName}» · ${note.channelName}: ${parts.join(', ')}`, `“${note.patternName}” · ${note.channelName}: ${parts.join(', ')}`));
   }
 
@@ -358,7 +365,7 @@ export function summarizeDiff(diff: ProjectDiff): string {
   const bits: string[] = [];
   const notesAdded = diff.notes.reduce((n, d) => n + d.added, 0);
   const notesRemoved = diff.notes.reduce((n, d) => n + d.removed, 0);
-  const notesTouched = diff.notes.reduce((n, d) => n + d.moved + d.retuned + d.revoiced, 0);
+  const notesTouched = diff.notes.reduce((n, d) => n + d.moved + d.retuned + d.revoiced + d.rolled, 0);
   if (notesAdded > 0) bits.push(`+${notesAdded} ${tr('notas', 'notes')}`);
   if (notesRemoved > 0) bits.push(`-${notesRemoved} ${tr('notas', 'notes')}`);
   if (notesTouched > 0) bits.push(`${notesTouched} ${tr('tocadas', 'edited')}`);

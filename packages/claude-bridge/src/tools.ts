@@ -19,6 +19,8 @@
 import {
   EFFECT_PARAMS,
   INSTRUMENT_PARAMS,
+  MAX_REPEAT_HITS,
+  MAX_REPEAT_PITCH,
   NOVA_PRESETS,
   PRISMA_PRESETS,
   SCALES,
@@ -121,6 +123,18 @@ const noteInputSchema = {
       type: 'boolean',
       description: 'Nota slide: la voz activa hace glide hasta esta altura (típico en 808).',
     },
+    repeat: {
+      type: 'object',
+      description:
+        'Redoble: la nota da `hits` golpes iguales en lo que dura (hats de trap). Tresillo de 1/16: hits 3, duration 0.5. ' +
+        'Una nota con slide no redobla.',
+      properties: {
+        hits: { type: 'integer', minimum: 2, maximum: MAX_REPEAT_HITS, description: 'Golpes.' },
+        ramp: { type: 'number', minimum: -1, maximum: 1, description: 'Fuerza: 1 = sube desde cero hasta velocity; -1 = baja desde ella.' },
+        pitch: { type: 'number', minimum: -MAX_REPEAT_PITCH, maximum: MAX_REPEAT_PITCH, description: 'Semitonos del primer golpe al último.' },
+      },
+      required: ['hits'],
+    },
   },
   required: ['start', 'duration'],
 } as const;
@@ -220,7 +234,7 @@ export const TOOLS: ToolDef[] = [
     name: 'get_notes',
     description:
       'Lee las notas de un canal dentro de un patrón (piano roll). Devuelve cada nota con nombre ' +
-      '("F2"), inicio y duración en beats, velocity, pan y si es slide. patternId y channelId ' +
+      '("F2"), inicio y duración en beats, velocity, pan, si es slide y su redoble. patternId y channelId ' +
       'aceptan id o nombre exacto.',
     inputSchema: {
       type: 'object',

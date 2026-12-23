@@ -43,7 +43,10 @@ import {
   findParamSpec,
   gainToDb,
   midiToNote,
+  MAX_REPEAT_HITS,
+  MAX_REPEAT_PITCH,
   newId,
+  repeatOf,
   normalizeKeymap,
   noteToMidi,
   NOVA_PRESETS,
@@ -132,6 +135,23 @@ import {
 } from './args';
 import { ComposerTools, parseKeyRoot, parseScale, type ComposerHost } from './composer-tools';
 import { VOICE_NAME, findVoiceTrack, planVoiceOverBeat } from './voice-over-beat';
+
+/** El redoble de una nota, dicho en corto. */
+function rollText(n: Note): string {
+  const r = repeatOf(n);
+  if (!r) return '';
+  return ` · redoble de ${r.hits}${r.ramp ? `, fuerza ${f(r.ramp)}` : ''}${r.pitch ? `, tono ${f(r.pitch)}` : ''}`;
+}
+
+/** El redoble que pide una nota de `set_notes`, si lo pide. */
+function noteRoll(n: Record<string, unknown>): Pick<Note, 'repeat'> {
+  if (n['repeat'] === undefined || n['repeat'] === null) return {};
+  const r = asObject(n['repeat']);
+  const hits = Math.round(boundedNumber(r, 'hits', 1, MAX_REPEAT_HITS));
+  const ramp = optBoundedNumber(r, 'ramp', -1, 1);
+  const pitch = optBoundedNumber(r, 'pitch', -MAX_REPEAT_PITCH, MAX_REPEAT_PITCH);
+  return hits < 2 ? {} : { repeat: { hits, ...(ramp ? { ramp } : {}), ...(pitch ? { pitch } : {}) } };
+}
 
 /** Guarda `data` con nombre sugerido y devuelve la ruta final. */
 export type SaveFileFn = (suggestedName: string, data: Uint8Array) => Promise<string>;
@@ -727,7 +747,7 @@ export class ToolExecutor {
       .sort((x, y) => x.start - y.start || x.key - y.key)
       .map(
         (n) =>
-          `  ${midiToNote(n.key)} · start ${f(n.start)} · dur ${f(n.duration)} · vel ${f(n.velocity)}${n.pan !== 0 ? ` · pan ${f(n.pan)}` : ''}${n.slide ? ' · slide' : ''}`,
+          `  ${midiToNote(n.key)} · start ${f(n.start)} · dur ${f(n.duration)} · vel ${f(n.velocity)}${n.pan !== 0 ? ` · pan ${f(n.pan)}` : ''}${n.slide ? ' · slide' : ''}${rollText(n)}`,
       );
     return `Notas de "${channel.name}" en "${pattern.name}" (${notes.length}):\n${lines.join('\n')}`;
   }
@@ -776,6 +796,7 @@ export class ToolExecutor {
         velocity: clamp(optNumber(n, 'velocity') ?? 0.9, 0, 1),
         pan: clamp(optNumber(n, 'pan') ?? 0, -1, 1),
         slide: optBoolean(n, 'slide') ?? false,
+        ...noteRoll(n),
       };
     });
 

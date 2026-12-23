@@ -17,6 +17,7 @@
  *   solo el arrangement activo, se saltan clips y pistas muteadas, cada nota
  *   se desplaza por el inicio del clip y se recorta a la ventana
  *   [patternOffset, patternOffset + length). El swing NO se aplica al export.
+ * - Un redoble sale como sus golpes, uno por nota (`model/note-repeat.ts`).
  * - Slide (glide del 808): igual que el motor, una nota con `slide` no ataca
  *   una voz nueva sino que arrastra la última que sigue sonando en el canal.
  *   En el .mid eso es UNA nota (la que atacó) alargada hasta el final de la
@@ -31,6 +32,7 @@
  */
 
 import type { Note, Project } from '../model/types';
+import { repeatHits } from '../model/note-repeat';
 import { PPQ } from '../model/types';
 
 export interface EncodeMidiOptions {
@@ -138,7 +140,7 @@ function collectPatternNotes(
   if (!pattern) return;
   for (const [channelId, notes] of Object.entries(pattern.notes)) {
     if (!project.channels[channelId]) continue;
-    for (const note of notes as Note[]) {
+    for (const note of (notes as Note[]).flatMap((n) => repeatHits(n, notes))) {
       let start = note.start;
       let duration = note.duration;
       if (window) {

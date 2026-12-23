@@ -36,6 +36,17 @@ export interface Note {
   pan: number;
   /** Nota slide: la voz activa hace glide hasta esta altura (808). */
   slide: boolean;
+  /** Redoble: da varios golpes en lo que dura. Ausente = uno (`model/note-repeat.ts`). */
+  repeat?: NoteRepeat;
+}
+
+export interface NoteRepeat {
+  /** Golpes, a distancias iguales (2 o más). */
+  hits: number;
+  /** -1..1. Positivo: la fuerza sube hasta la de la nota; negativo: baja desde ella. */
+  ramp?: number;
+  /** Semitonos que sube o baja del primer golpe al último. */
+  pitch?: number;
 }
 
 // ── Canales (instrumentos) ───────────────────────────────────────────────────

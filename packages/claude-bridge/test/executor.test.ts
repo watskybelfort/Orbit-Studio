@@ -56,6 +56,17 @@ describe('ToolExecutor', () => {
     expect(notes[3]!.velocity).toBeCloseTo(5 / 9);
   });
 
+  it('set_notes escribe un redoble y get_notes lo cuenta', async () => {
+    const { store, executor, patternId } = setup();
+    const channelId = await addChannel(executor, store, 'drums', 'Hats');
+    await executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 0.5, key: 42, repeat: { hits: 3, pitch: -5 } }] });
+    expect(store.project.patterns[patternId]!.notes[channelId]![0]!.repeat).toEqual({ hits: 3, pitch: -5 });
+    expect((await executor.execute('get_notes', { patternId, channelId })).text).toContain('redoble de 3, tono -5');
+    await expect(
+      executor.execute('set_notes', { patternId, channelId, notes: [{ start: 0, duration: 0.5, key: 42, repeat: { hits: 99 } }] }),
+    ).rejects.toThrow();
+  });
+
   it('set_notes acepta nombres de nota, slide y replace', async () => {
     const { store, executor, patternId } = setup();
     const channelId = await addChannel(executor, store, 'sub808', '808');

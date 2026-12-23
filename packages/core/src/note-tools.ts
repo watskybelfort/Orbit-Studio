@@ -9,6 +9,7 @@
 
 import type { Command, NotePatch } from './commands';
 import { newId } from './ids';
+import { sameRepeat } from './model/note-repeat';
 import type { Id, Note } from './model/types';
 
 /** Tolerancia para comparar tiempos en beats. */
@@ -409,7 +410,8 @@ export function humanize(notes: readonly Note[], opts: HumanizeOptions): Note[] 
  * hasta cubrir su duración. El último trozo puede ser más corto (mínimo
  * 1e-3: un resto menor se absorbe en el trozo anterior). El primer trozo
  * conserva el id, los demás usan newId(); key/pan se copian, la velocity sigue
- * la rampa y slide solo queda en el último trozo si la nota lo tenía.
+ * la rampa y slide solo queda en el último trozo si la nota lo tenía. Un redoble
+ * se va: los golpes pasan a ser los trozos.
  */
 export function chop(notes: readonly Note[], opts: ChopOptions): Note[] {
   if (!Number.isFinite(opts.grid) || opts.grid <= 0) throw new Error(`chop: grid debe ser > 0 (${opts.grid})`);
@@ -418,7 +420,7 @@ export function chop(notes: readonly Note[], opts: ChopOptions): Note[] {
   const depth = Math.min(1, Math.abs(ramp));
   const out: Note[] = [];
 
-  for (const n of notes) {
+  for (const { repeat: _, ...n } of notes) {
     const pieces: number[] = [];
     let remaining = n.duration;
     while (remaining > opts.grid + MIN_DUR) {
@@ -518,7 +520,7 @@ export function flam(notes: readonly Note[], opts: FlamOptions): Note[] {
   const around = opts.existing ?? notes;
   const near = opts.ahead * 1.5 + EPS;
   const out: Note[] = [];
-  for (const n of notes) {
+  for (const { repeat: _, ...n } of notes) {
     if (n.slide || around.some((m) => m.id !== n.id && m.key === n.key && Math.abs(m.start - n.start) <= near)) continue;
     out.push({
       ...n,
@@ -563,9 +565,16 @@ export function noteEditCommands(patternId: Id, channelId: Id, before: readonly 
   const stays = new Set(after.map((n) => n.id));
   const patches: NotePatch[] = [];
   const added: Note[] = [];
+  const gone = before.filter((n) => !stays.has(n.id)).map((n) => n.id);
   for (const n of after) {
     const old = was.get(n.id);
     if (!old) {
+      added.push(n);
+      continue;
+    }
+    // El redoble no viaja en un parche (`note-repeat.ts`): se quita y se pone.
+    if (!sameRepeat(old.repeat, n.repeat)) {
+      gone.push(n.id);
       added.push(n);
       continue;
     }
@@ -578,7 +587,6 @@ export function noteEditCommands(patternId: Id, channelId: Id, before: readonly 
     if (old.slide !== n.slide) patch.slide = n.slide;
     if (Object.keys(patch).length > 1) patches.push(patch);
   }
-  const gone = before.filter((n) => !stays.has(n.id)).map((n) => n.id);
   const commands: Command[] = [];
   if (gone.length > 0) commands.push({ type: 'removeNotes', patternId, channelId, noteIds: gone });
   if (patches.length > 0) commands.push({ type: 'patchNotes', patternId, channelId, patches });
@@ -810,6 +818,7 @@ export function chordify(notes: readonly Note[], opts: ChordifyOptions): Note[] 
         velocity: n.velocity,
         pan: n.pan,
         slide: false,
+        ...(n.repeat ? { repeat: { ...n.repeat } } : {}),
       });
     }
   }
