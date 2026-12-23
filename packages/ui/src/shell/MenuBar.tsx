@@ -64,6 +64,7 @@ import { openMonitorPanel } from '../monitor/monitor-panel';
 import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
 import { openStartScreen } from './start-flow';
+import { preloadWindow } from './window-panels';
 import './shell.css';
 
 // ── Etiquetas de deshacer/rehacer ────────────────────────────────────────────
@@ -147,6 +148,7 @@ function readSnapshot(): MenuSnapshot {
 const ACTIONS: MenuActions = {
   toggleWindow: (id) => toggleWindowShown(id),
   openWindow: (id) => useUiStore.getState().openWindow(id),
+  pointWindow: (id) => void preloadWindow(id),
   newProject: () => newProject(),
   newBeat: () => void startNewBeat(),
   newFromTemplate: (id) => void newProjectFromStoredTemplate(id),

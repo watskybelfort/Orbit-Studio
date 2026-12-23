@@ -150,3 +150,33 @@ describe('los estilos de una ventana suelta (MEN-09)', () => {
     expect(disconnect).toHaveBeenCalled();
   });
 });
+
+describe('las sueltas que vuelven al arrancar', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('esperan a tener el código de su panel: con él llegan sus estilos', async () => {
+    vi.resetModules();
+    vi.stubGlobal('window', {
+      orbit: { settings: { get: async () => ({ detachedWindows: ['stems', 'history', 'no-existe'] }), set: vi.fn() } },
+    });
+    const { restoreDetached, useDetachedStore } = await import('../src/state/detached');
+    const { useUiStore } = await import('../src/state/ui');
+    const arrived: (() => void)[] = [];
+    const preload = vi.fn((_id: string) => new Promise<void>((done) => arrived.push(done)));
+
+    const restored = restoreDetached(preload);
+    await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(2));
+    expect(preload.mock.calls.map(([id]) => id)).toEqual(['stems', 'history']);
+    arrived[0]!();
+    await Promise.resolve();
+    expect(useUiStore.getState().windows.stems.open, 'ni una a medias').toBe(false);
+
+    arrived[1]!();
+    await restored;
+    expect(useDetachedStore.getState().detached).toMatchObject({ stems: true, history: true });
+    expect(useUiStore.getState().windows.stems.open).toBe(true);
+  });
+});

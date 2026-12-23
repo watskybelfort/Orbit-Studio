@@ -30,6 +30,7 @@ import { Transport } from './shell/Transport';
 import { Workspace } from './shell/Workspace';
 import { StudioNavigation } from './shell/StudioNavigation';
 import { PANEL_NAMES } from './shell/window-catalog';
+import { preloadPanels, preloadWindow } from './shell/window-panels';
 import { RouteCableOverlay } from './shell/RouteCableOverlay';
 import { Browser } from './browser';
 import { ClaudePanel } from './claude/ClaudePanel';
@@ -225,7 +226,9 @@ function AppRuntime() {
       .then(() => whenWindowSettled())
       .then(() => initWorkspaceMemory())
       .finally(() => {
-        restoreDetached();
+        void restoreDetached(preloadWindow);
+        // El código del resto de ventanas, cuando nadie lo note.
+        preloadPanels();
         requestAnimationFrame(() => {
           delete document.documentElement.dataset['restoring'];
         });

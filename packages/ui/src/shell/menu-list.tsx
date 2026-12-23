@@ -253,7 +253,10 @@ export function MenuList({ items, onRun, onClose, autoFocus, nested = false }: M
             data-row={i}
             // El submenú se pinta DENTRO de la fila: al moverse hacia él, el
             // puntero no sale de la fila y no hay parpadeo al cruzar el hueco.
-            onPointerEnter={() => setOpenSub(item.submenu ? i : null)}
+            onPointerEnter={() => {
+              setOpenSub(item.submenu ? i : null);
+              item.onPoint?.();
+            }}
           >
             <button
               className={`menu-item${item.checked ? ' checked' : ''}`}

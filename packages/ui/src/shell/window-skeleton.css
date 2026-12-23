@@ -1,0 +1,38 @@
+/* Silueta de una ventana cuyo código no ha llegado (WindowSkeleton.tsx). Quieta:
+   un brillo que se mueve promete que algo avanza, y aquí no se sabe. */
+
+.iw-skeleton {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  height: 100%;
+  padding: 16px;
+  overflow: hidden;
+  transition: opacity 120ms var(--ease-out) 100ms;
+}
+
+@starting-style {
+  .iw-skeleton {
+    opacity: 0;
+  }
+}
+
+.iw-skeleton > span {
+  width: 72%;
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.iw-skeleton > span:first-child {
+  width: 36%;
+  height: var(--control-h);
+}
+
+.iw-skeleton > span:nth-child(3) {
+  width: 88%;
+}
+
+.iw-skeleton > span:last-child {
+  width: 54%;
+}

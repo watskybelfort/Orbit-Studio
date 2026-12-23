@@ -64,6 +64,8 @@ export interface MenuItem {
   title?: string;
   disabled?: boolean;
   action?: () => void;
+  /** Al señalarla con el ratón, antes de elegirla. */
+  onPoint?: () => void;
   separator?: boolean;
   /**
    * Marca de estado a la izquierda. Los menús que ALTERNAN algo (ventanas,
@@ -223,6 +225,8 @@ export interface MenuSnapshot {
 export interface MenuActions {
   toggleWindow(id: WindowId): void;
   openWindow(id: WindowId): void;
+  /** Señalar la entrada de una ventana con el ratón, sin elegirla todavía. */
+  pointWindow?(id: WindowId): void;
   // Archivo
   newProject(): void;
   newBeat(): void;
@@ -305,11 +309,15 @@ export function selectionLabel(verb: string, edit: MenuSnapshot['edit']): string
   return `${verb} ${countLabel(edit.selectionCount, edit.noun)}`;
 }
 
-/** Entrada que abre/cierra una ventana, con su ✓, su icono y su atajo. */
+/**
+ * Entrada que abre/cierra una ventana, con su ✓, su icono y su atajo. `point`
+ * se llama al señalarla: entre señalar y pulsar da tiempo a pedir su código.
+ */
 export function windowItem(
   id: WindowId,
   windowsOpen: MenuSnapshot['windowsOpen'],
   run: (id: WindowId) => void,
+  point?: (id: WindowId) => void,
 ): MenuItem {
   const w = WINDOW_CATALOG[id];
   return {
@@ -318,6 +326,7 @@ export function windowItem(
     title: windowTooltip(id),
     ...(w.key ? { shortcut: w.key } : null),
     checked: windowsOpen[id],
+    ...(point ? { onPoint: () => point(id) } : null),
     action: () => run(id),
   };
 }
@@ -331,13 +340,14 @@ export function toolItems(
   windowsOpen: MenuSnapshot['windowsOpen'],
   run: (id: WindowId) => void,
   exclude: readonly WindowId[] = [],
+  point?: (id: WindowId) => void,
 ): MenuItem[] {
   const items: MenuItem[] = [];
   for (const group of WINDOW_GROUPS) {
     const list = windowsInGroup(group.id).filter((w) => !exclude.includes(w.id));
     if (list.length === 0) continue;
     items.push({ label: group.label, heading: true });
-    for (const w of list) items.push(windowItem(w.id, windowsOpen, run));
+    for (const w of list) items.push(windowItem(w.id, windowsOpen, run, point));
   }
   return items;
 }
@@ -391,7 +401,7 @@ function tidy(items: MenuItem[]): MenuItem[] {
 // ── El árbol ────────────────────────────────────────────────────────────────
 
 export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
-  const win = (id: WindowId) => windowItem(id, s.windowsOpen, act.toggleWindow);
+  const win = (id: WindowId) => windowItem(id, s.windowsOpen, act.toggleWindow, act.pointWindow);
   const open = (id: WindowId): MenuItem => ({ ...win(id), action: () => act.openWindow(id) });
   // Donde se elige una ventana entre todas, las de nombre de marca llevan
   // subtítulo («Orbit Nova» · sintetizador). Ver `window-subtitles.ts`.

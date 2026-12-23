@@ -9,7 +9,7 @@
  */
 
 import { tr } from '@orbit/core';
-import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDetachedStore } from '../state/detached';
 import { useUiStore, type WindowId, WINDOW_IDS } from '../state/ui';
@@ -415,9 +415,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         height={win.h}
         onClose={() => attach(id)}
       >
-        <ErrorBoundary name={title}>
-          <Suspense fallback={null}>{children}</Suspense>
-        </ErrorBoundary>
+        <ErrorBoundary name={title}>{children}</ErrorBoundary>
       </DetachedWindow>
     );
   }
@@ -508,12 +506,9 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
           <ol>{EDITOR_GUIDES[id].steps.map((step) => <li key={step}>{step}</li>)}</ol>
         </aside>
       )}
-      {/* Los paneles se cargan perezosos (Workspace.tsx): mientras llega su
-          código, la ventana ya está con su marco y el cuerpo vacío. */}
+      {/* Sin `Suspense`: retenía el contenido 300 ms (ver `preloadable.tsx`). */}
       <div className="iw-body">
-        <ErrorBoundary name={title}>
-          <Suspense fallback={null}>{children}</Suspense>
-        </ErrorBoundary>
+        <ErrorBoundary name={title}>{children}</ErrorBoundary>
       </div>
       {/* Maximizada: el asa no tiene nada que redimensionar y engaña al ratón. */}
       {!maximized && (

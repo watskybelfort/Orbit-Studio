@@ -56,8 +56,11 @@ useDetachedStore.subscribe(() => {
  * Vuelve a sacar los editores que estaban fuera la última vez (y abre su
  * ventana si estaba cerrada: un editor fuera pero "cerrado" no se vería).
  * Si el navegador bloquea la ventana emergente, DetachedWindow re-acopla solo.
+ *
+ * `preload` pide antes el código de cada una (y con él, sus estilos): sin
+ * esperarlo, la ventana aparecía vacía y se llenaba después.
  */
-export async function restoreDetached(): Promise<void> {
+export async function restoreDetached(preload: (id: WindowId) => Promise<unknown> = () => Promise.resolve()): Promise<void> {
   const settings = await window.orbit?.settings.get().catch(() => undefined);
   if (!settings) return;
   const raw = settings[SETTINGS_KEY];
@@ -69,6 +72,7 @@ export async function restoreDetached(): Promise<void> {
   // Marca lo guardado como ya escrito: restaurar no puede disparar un guardado
   // que, a medio camino, dejara la lista a medias.
   lastSaved = ids.join(',');
+  await Promise.all(ids.map(preload));
   const ui = useUiStore.getState();
   for (const id of ids) ui.openWindow(id);
   useDetachedStore.setState((s) => ({

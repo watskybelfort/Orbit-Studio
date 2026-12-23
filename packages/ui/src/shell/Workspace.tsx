@@ -5,60 +5,35 @@
  * que el menú Ver, la barra de editores, la paleta y la guía.
  */
 
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import { InternalWindow } from './InternalWindow';
 import { WorkspaceArea } from './WorkspaceArea';
 import { WorkspaceWelcome } from './WorkspaceWelcome';
 import { PRESET_EDITOR_MINIMUMS as MINIMUMS } from './window-bounds';
 import { windowName } from './window-catalog';
+import {
+  AudioEditor,
+  AutomationEditor,
+  ChannelEditor,
+  CollabPanel,
+  ComposerPanel,
+  ExportPanel,
+  GraphEditor,
+  HistoryPanel,
+  LfoPanel,
+  LiveView,
+  NovaPanel,
+  PrismaPanel,
+  ProjectInfo,
+  Prompter,
+  ScopePanel,
+  SettingsPanel,
+  StemsPanel,
+} from './window-panels';
 import { ChannelRack } from '../editors/rack';
 import { PianoRoll } from '../editors/pianoroll';
 import { Mixer } from '../editors/mixer';
 import { Playlist } from '../editors/playlist';
 import './shell.css';
-
-/**
- * Carga perezosa de un panel (H4 de la auditoría 2026-12-17): el renderer era
- * UN chunk y se evaluaban al arrancar Ajustes, Exportar, la Sala, el
- * Compositor, Prisma… aunque `InternalWindow` no los pinte mientras están
- * cerrados. Con `lazy`, su código se pide la primera vez que se abre la
- * ventana (`InternalWindow` pone el `Suspense`). Los cuatro editores del
- * flujo (rack, Playlist, Piano Roll, Mixer) siguen en el chunk inicial: abren
- * en el escritorio de fábrica o con un atajo, y no deben parpadear.
- *
- * Se importa el archivo del componente, no el `index.ts` de su carpeta: un
- * barril que otro módulo importa de forma estática arrastraría el panel de
- * vuelta al chunk inicial. Si algo más lo importa estático (Vite avisa), el
- * panel sigue funcionando igual, solo que sin partir.
- */
-function lazyPanel<K extends string>(
-  load: () => Promise<Record<K, ComponentType>>,
-  name: K,
-): LazyExoticComponent<ComponentType> {
-  return lazy(async () => {
-    const module = await load();
-    const panel: ComponentType = module[name];
-    return { default: panel };
-  });
-}
-
-const SettingsPanel = lazyPanel(() => import('../settings/SettingsPanel'), 'SettingsPanel');
-const ExportPanel = lazyPanel(() => import('../export/ExportPanel'), 'ExportPanel');
-const CollabPanel = lazyPanel(() => import('../collab/CollabPanel'), 'CollabPanel');
-const ComposerPanel = lazyPanel(() => import('../composer/ComposerPanel'), 'ComposerPanel');
-const GraphEditor = lazyPanel(() => import('../editors/graph/GraphEditor'), 'GraphEditor');
-const StemsPanel = lazyPanel(() => import('../editors/stems/StemsPanel'), 'StemsPanel');
-const Prompter = lazyPanel(() => import('../editors/prompter/Prompter'), 'Prompter');
-const NovaPanel = lazyPanel(() => import('../editors/nova/NovaPanel'), 'NovaPanel');
-const PrismaPanel = lazyPanel(() => import('../editors/prisma/PrismaPanel'), 'PrismaPanel');
-const LiveView = lazyPanel(() => import('../editors/live/LiveView'), 'LiveView');
-const LfoPanel = lazyPanel(() => import('../editors/lfo/LfoPanel'), 'LfoPanel');
-const ProjectInfo = lazyPanel(() => import('../editors/project-info/ProjectInfo'), 'ProjectInfo');
-const HistoryPanel = lazyPanel(() => import('../editors/history/HistoryPanel'), 'HistoryPanel');
-const ScopePanel = lazyPanel(() => import('../scope/ScopePanel'), 'ScopePanel');
-const AutomationEditor = lazyPanel(() => import('../editors/automation/AutomationEditor'), 'AutomationEditor');
-const AudioEditor = lazyPanel(() => import('../editors/audio/AudioEditor'), 'AudioEditor');
-const ChannelEditor = lazyPanel(() => import('../editors/channel/ChannelEditor'), 'ChannelEditor');
 
 export function Workspace() {
   return (

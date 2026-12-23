@@ -14,6 +14,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { MenuButton } from './menu-list';
 import { organizeItems, toolItems, type MenuItem } from './menu-model';
 import { PANEL_NAMES, WINDOW_CATALOG, windowTooltip } from './window-catalog';
+import { preloadWindow } from './window-panels';
 import { editorNavKey, NAV_EDITORS, parseEditorNavKey } from './studio-nav-key';
 import './studio-navigation.css';
 
@@ -61,7 +62,7 @@ function moreToolsItems(): MenuItem[] {
     WindowId,
     boolean
   >;
-  return toolItems(windowsOpen, (id) => useUiStore.getState().openWindow(id), EDITORS);
+  return toolItems(windowsOpen, (id) => useUiStore.getState().openWindow(id), EDITORS, (id) => void preloadWindow(id));
 }
 
 /** Las entradas de «Organizar», frescas en cada apertura. */
@@ -111,6 +112,7 @@ export function StudioNavigation() {
                 className={`studio-nav__editor${front === id ? ' is-front' : ''}`}
                 aria-current={front === id ? 'true' : undefined}
                 title={tr(`${windowTooltip(id)}. Abrir o traer al frente.`, `${windowTooltip(id)}. Open or bring to front.`)}
+                onPointerEnter={() => void preloadWindow(id)}
                 onClick={() => openWindow(id)}
               >
                 <Icon size={16} />
@@ -152,7 +154,7 @@ export function StudioNavigation() {
           title={tr('Mostrar u ocultar el panel de Claude (a la derecha)', 'Show or hide the Claude panel (on the right)')}
           onClick={() => useUiStore.setState({ claudePanelOpen: !claudePanelOpen || compact, compact: false })}
         ><IconClaude size={15} /><span>Claude</span></button>
-        <button className="studio-nav__utility" title={windowTooltip('settings')} aria-label={WINDOW_CATALOG.settings.name} onClick={() => openWindow('settings')}>
+        <button className="studio-nav__utility" title={windowTooltip('settings')} aria-label={WINDOW_CATALOG.settings.name} onPointerEnter={() => void preloadWindow('settings')} onClick={() => openWindow('settings')}>
           <IconSettings size={15} /><span>{WINDOW_CATALOG.settings.name}</span>
         </button>
         <button ref={guideTrigger} className="studio-nav__utility studio-nav__guide" title={tr('Guía del estudio', 'Studio guide')} aria-label={tr('Guía', 'Guide')} onClick={openStudioGuide} aria-haspopup="dialog"><IconHelp size={15} /><span>{tr('Guía', 'Guide')}</span></button>
