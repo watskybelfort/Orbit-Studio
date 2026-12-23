@@ -217,7 +217,10 @@ function comparator({ dom, before, after, beforeStates, afterStates }, list, spl
   const names = [...getComputedStyle(document.body)].filter((p) => !p.startsWith('--'));
   const moving = names.filter((p) => /^(transition|animation)/.test(p));
   const still = names.filter((p) => !/^(transition|animation)/.test(p));
-  const custom = [...new Set([...before, ...after].join('\n').match(/--[\w-]+(?=\s*:)/g))];
+  /* Solo las que están en los dos: una variable que nace no es una diferencia, y si
+     alguien la usa, sale en la propiedad que pinta con ella. */
+  const declared = (sheets) => new Set(sheets.join('\n').match(/--[\w-]+(?=\s*:)/g));
+  const custom = [...declared(before).intersection(declared(after))];
   /* Repiten a otra: no se cuentan dos veces en el resumen. */
   const echo = /^(perspective|transform)-origin|inline-size|block-size|^(inset|margin|padding|border|scroll-margin|scroll-padding)-(block|inline)/;
 
@@ -248,7 +251,8 @@ function comparator({ dom, before, after, beforeStates, afterStates }, list, spl
     const c = getComputedStyle(el, pseudo);
     if ((pseudo === '::before' || pseudo === '::after') && (c.content === 'none' || c.content === 'normal')) return '';
     let s = '';
-    for (const p of props) s += `${c.getPropertyValue(p)}\u0001`;
+    // De una variable se lee su texto tal cual: que cambie el salto de línea no es un cambio.
+    for (const p of props) s += `${p.startsWith('--') ? c.getPropertyValue(p).replace(/\s+/g, ' ').replace(/\( /g, '(') : c.getPropertyValue(p)}\u0001`;
     return s;
   });
   const diff = (when, pairs, props, a, b) => pairs.forEach(([el, pseudo], i) => {
