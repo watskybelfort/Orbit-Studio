@@ -6,44 +6,39 @@
 
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, EFFECT_LABELS, type EffectKind } from '@orbit/core';
-import {
-  effectMenuGroups,
-  isVoiceName,
-  pluginMatches,
-  USER_PLUGINS_TITLE,
-} from '../src/editors/mixer/effect-groups';
+import { effectMenu, isVoiceName, USER_PLUGINS_TITLE } from '../src/editors/mixer/effect-groups';
 import { isVocalTake } from '../src/editors/audio/tune-panel-model';
 import { nearestScaleKey, previewTuneNotes, type PitchCurve } from '../src/editors/audio/vocal-notes-model';
 import { readSource } from './read-source';
 
 const NATIVE = (Object.keys(EFFECT_LABELS) as EffectKind[]).filter((k) => k !== 'plugin');
-const flat = (voice: boolean) => effectMenuGroups({ voice }).flatMap((g) => g.kinds);
+const ids = (opts: Parameters<typeof effectMenu>[0]) => effectMenu(opts).flatMap((g) => g.rows.map((r) => r.item.id));
 
 describe('menú de efectos por familias', () => {
   it('cada efecto nativo sale una sola vez, con o sin voz', () => {
     for (const voice of [false, true]) {
-      const kinds = flat(voice);
+      const kinds = ids({ voice });
       expect(new Set(kinds).size).toBe(kinds.length);
       expect([...kinds].sort()).toEqual([...NATIVE].sort());
     }
   });
 
   it('en un canal de voz, el Autotune y la cadena vocal van arriba', () => {
-    const groups = effectMenuGroups({ voice: true });
-    expect(groups[0]!.label).toBe('Para la voz');
-    expect(groups[0]!.kinds[0]).toBe('autotune');
+    const groups = effectMenu({ voice: true });
+    expect(groups[0]!.group).toBe('Para la voz');
+    expect(groups[0]!.rows[0]!.item.kind).toBe('autotune');
     // Sin voz, el Autotune sigue estando, en su familia «Voz».
-    const plain = effectMenuGroups();
-    expect(plain.find((g) => g.kinds.includes('autotune'))!.label).toBe('Voz');
+    const plain = effectMenu();
+    expect(plain.find((g) => g.rows.some((r) => r.item.kind === 'autotune'))!.group).toBe('Voz');
   });
 
   it('el buscador encuentra por nombre, por uso y sin tildes', () => {
-    expect(effectMenuGroups({ query: 'afinación' }).flatMap((g) => g.kinds)).toEqual(['autotune']);
-    expect(effectMenuGroups({ query: 'AFINACION' }).flatMap((g) => g.kinds)).toEqual(['autotune']);
-    expect(effectMenuGroups({ query: 'eco' }).flatMap((g) => g.kinds)).toContain('delay');
-    expect(effectMenuGroups({ query: 'orbit reverb' }).flatMap((g) => g.kinds)).toEqual(['reverb']);
-    expect(effectMenuGroups({ query: 'espacio' }).flatMap((g) => g.kinds)).toContain('convolver');
-    expect(effectMenuGroups({ query: 'nada-que-ver' })).toEqual([]);
+    expect(ids({ query: 'afinación' })).toEqual(['autotune']);
+    expect(ids({ query: 'AFINACION' })).toEqual(['autotune']);
+    expect(ids({ query: 'eco' })).toContain('delay');
+    expect(ids({ query: 'orbit reverb' })).toEqual(['reverb']);
+    expect(ids({ query: 'espacio' })).toContain('convolver');
+    expect(ids({ query: 'nada-que-ver' })).toEqual([]);
   });
 
   it('canales de voz por su nombre', () => {
@@ -53,8 +48,9 @@ describe('menú de efectos por familias', () => {
 
   it('«Mis plugins» en los tres menús (Mixer, Editor de canal y Channel Rack); ya no «Plugins JS»', () => {
     expect(USER_PLUGINS_TITLE).toBe('Mis plugins');
-    expect(pluginMatches({ id: 'tremolo', name: 'Tremolo' }, 'trem')).toBe(true);
-    expect(pluginMatches({ id: 'tremolo', name: 'Tremolo' }, 'reverb')).toBe(false);
+    const plugins = [{ id: 'tremolo', name: 'Tremolo', params: [], effect: true, instrument: false, view: null }];
+    expect(ids({ query: 'trem', plugins })).toEqual(['plugin:tremolo']);
+    expect(ids({ query: 'reverb', plugins })).not.toContain('plugin:tremolo');
     // El Mixer y el Editor de canal comparten la lista, y con ella el menú.
     for (const file of ['editors/mixer/ChainPanel.tsx', 'editors/channel/FxTab.tsx']) {
       const src = readSource(file);

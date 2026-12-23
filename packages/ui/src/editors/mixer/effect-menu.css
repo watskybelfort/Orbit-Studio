@@ -2,6 +2,23 @@
    El buscador queda fijo arriba y la lista se desplaza dentro. Solo tokens:
    cero colores literales. */
 
+/* La fila señalada: la que mete Intro. El foco se queda en el buscador y el ratón
+   señala al moverse, así que hay una y solo una, sin un segundo resalte debajo
+   del puntero. */
+@layer modulo {
+  .fx-pick-list .menu-item {
+    background: none;
+  }
+
+  .fx-pick-list .menu-item[aria-selected='true'] {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  }
+
+  html[data-style='soft'] .fx-pick-list .menu-item[aria-selected='true'] {
+    background: var(--fill-selected);
+  }
+}
+
 .fx-pick-menu {
   display: flex;
   flex-direction: column;
