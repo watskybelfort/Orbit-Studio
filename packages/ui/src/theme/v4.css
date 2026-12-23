@@ -42,6 +42,13 @@
   initial-value: #6ab9f7;
 }
 
+/* La tinta que se pone encima de lo que pulsas (pulsar.css). Registrada, se anima. */
+@property --press {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
 /* ── Los tokens de la v4 ────────────────────────────────────────────────────
    Valores de docs/AUDIT/2026-12-23: apéndice A del 03 con lo que corrige el 92
    (§3). La marca, el instalador y la web los sacan de aquí: tras tocar algo,
@@ -136,6 +143,11 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --t-exit: 120ms;
   --t-fade: 100ms;
+
+  /* Al pulsar: la primera, sobre cualquier fondo; la otra, sobre lo que ya está
+     encendido o lleno, que se oscurece en vez de aclararse. */
+  --press-ink: color-mix(in srgb, var(--text) 13%, transparent);
+  --press-lit: color-mix(in srgb, var(--shadow-ink) 24%, transparent);
 }
 
 @supports not (corner-shape: squircle) {
