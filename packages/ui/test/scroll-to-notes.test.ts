@@ -55,6 +55,16 @@ describe('el Piano Roll abre donde están las notas', () => {
     expect(seen(late, at, view)).toBe(2);
   });
 
+  it('con tanto zoom que no se ve ni un compás, abre en la nota y no en un compás vacío', () => {
+    const view = roll(140, 2.6);
+    const offbeat = [note(40, 7.5, 0.5), note(52, 9), note(90, 10)];
+    const at = openingScroll(offbeat, view, first);
+    expect(seen(offbeat, at, view)).toBeGreaterThan(0);
+    // Y una nota sin duración (un MIDI raro) no deja la vista en ninguna parte.
+    const flat = [note(20, 1, 0), note(100, 2, 0)];
+    expect(seen(flat, openingScroll(flat, view, first), view)).toBeGreaterThan(0);
+  });
+
   it('sin notas, los bajos y el 808 abren dos octavas por debajo del resto', () => {
     const view = roll(280);
     const middle = (y: number) => 119 - (y + 140) / 14 + 0.5;
@@ -124,7 +134,7 @@ describe('con beats de verdad', () => {
     for (let seed = 1; seed <= 4; seed++) {
       for (const part of composeBeat({ genre, seed }).parts) {
         for (const pattern of part.patterns.filter((p) => p.notes.length > 0)) {
-          for (const view of [roll(180, 6), roll(300, 16), roll(700, 34)]) {
+          for (const view of [roll(180, 1.5), roll(180, 6), roll(300, 16), roll(700, 34)]) {
             const at = openingScroll(pattern.notes, view, { ...first, emptyKey: homeKey(part.role === 'bass') });
             const keys = pattern.notes.map((n) => n.key);
             const fits = (Math.max(...keys) - Math.min(...keys) + 1) * view.rowH <= view.height;

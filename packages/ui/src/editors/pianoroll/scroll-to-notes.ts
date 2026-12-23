@@ -37,14 +37,15 @@ export interface Opening {
 /**
  * Tecla de partida de un canal sin notas: los bajos y el 808 se escriben dos
  * octavas por debajo del resto. Medido en 120 beats del compositor, el bajo va
- * de la 27 a la 50 y las melodías rondan la 64 (la 60 es la del Channel Rack).
+ * de la 27 a la 50, y los acordes y la melodía, de la 46 a la 96. La 60 es
+ * también la tecla en la que pinta el Channel Rack.
  */
 export function homeKey(isBass: boolean): number {
   return isBass ? 36 : 60;
 }
 
 function inTime(n: Placed, x: number, view: RollView): boolean {
-  return n.start < x + view.beats && n.start + n.duration > x;
+  return n.start < x + view.beats && (n.start >= x || n.start + n.duration > x);
 }
 
 /** ¿Se ve la nota desde `at`? Cuenta si su fila entra entera. */
@@ -95,8 +96,11 @@ export function openingScroll(notes: readonly Placed[], view: RollView, opening:
     const row = view.rowOf.get(opening.emptyKey) ?? 0;
     return { x: 0, y: centerRows(row, row, view) };
   }
+  // El principio del patrón, el compás de la primera nota o, si con ese zoom no
+  // cabe ni un compás, la nota.
   const start = Math.min(...drawn.map((n) => n.start));
-  const x = drawn.some((n) => inTime(n, 0, view)) ? 0 : Math.floor(start / opening.bar) * opening.bar;
+  const bar = Math.floor(start / opening.bar) * opening.bar;
+  const x = [0, bar, start].find((from) => drawn.some((n) => inTime(n, from, view))) ?? start;
   const rows = rowsToShow(drawn, x, view);
   return { x, y: centerRows(rows[0]!, rows[rows.length - 1]!, view) };
 }
