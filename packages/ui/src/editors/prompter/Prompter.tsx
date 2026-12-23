@@ -306,6 +306,12 @@ export function Prompter() {
   const currentTrackListed = trackId !== null && options.some((o) => o.id === trackId);
   const strayTrack = trackId && !currentTrackListed ? project.playlistTracks[trackId] : undefined;
 
+  const trackOptions = [
+    { value: '', label: tr('Elegir pista…', 'Choose track…') },
+    ...(strayTrack ? [{ value: strayTrack.id, label: `${strayTrack.name} ${tr('(otro arreglo)', '(other arrangement)')}` }] : []),
+    ...options.map((o) => ({ value: o.id, label: o.hasAudio ? o.name : tr(`${o.name} · sin audio`, `${o.name} · no audio`) })),
+  ];
+
   return (
     <div
       className={`prompter${dragOver ? ' is-drop' : ''}`}
@@ -323,11 +329,7 @@ export function Prompter() {
           classic="prompter-select"
           value={trackId ?? ''}
           title={tr('Pista cuya letra se lee aquí', 'Track whose lyrics are read here')}
-          options={[
-            { value: '', label: tr('Elegir pista…', 'Choose track…') },
-            ...(strayTrack ? [{ value: strayTrack.id, label: `${strayTrack.name} ${tr('(otro arreglo)', '(other arrangement)')}` }] : []),
-            ...options.map((o) => ({ value: o.id, label: o.hasAudio ? o.name : tr(`${o.name} · sin audio`, `${o.name} · no audio`) })),
-          ]}
+          options={trackOptions}
           onChange={(id) => chooseTrack(id || null)}
         />
         <div className="prompter-bar-spacer" />
@@ -380,10 +382,7 @@ export function Prompter() {
             <PopupButton
               label={tr('Pista cuya letra se lee aquí', 'Track whose lyrics are read here')}
               value=""
-              options={[
-                { value: '', label: tr('Elegir pista…', 'Choose track…') },
-                ...options.map((o) => ({ value: o.id, label: o.hasAudio ? o.name : tr(`${o.name} · sin audio`, `${o.name} · no audio`) })),
-              ]}
+              options={trackOptions}
               onChange={(id) => chooseTrack(id || null)}
             />
           }
