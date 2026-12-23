@@ -5,12 +5,23 @@ a la vez, sin pisarse y sin conflictos.
 
 ## Modelo
 
-- El proyecto vive en un **documento Yjs** (CRDT): `Y.Map` para entidades,
-  `Y.Array` para listas ordenadas (notas, clips, slots). Los IDs estables de
-  core hacen el merge inequívoco.
-- **Toda mutación es un comando** de `packages/core`; el comando escribe en el
-  doc dentro de una transacción con `origin = userId`. Da igual si el comando
-  viene de la UI local, de un colaborador remoto o de Claude: mismo camino.
+- Lo que se comparte es un **registro de comandos**: una `Y.Array` de Yjs, más un
+  snapshot del proyecto del que se parte. Yjs pone el orden, que acaba siendo el
+  mismo para todos, y cada cliente aplica los comandos en ese orden sobre su
+  propio proyecto. Los IDs estables de core hacen que hablen de lo mismo.
+- **Toda mutación es un comando** de `packages/core`. Da igual si viene de la UI
+  local, de un colaborador remoto o de Claude: mismo camino.
+- **Cuando se cruzan**: si llega un comando que en el registro va ANTES de otro
+  que aquí ya está aplicado, lo correcto siempre es rehacer el proyecto desde el
+  snapshot; pero eso vacía el Deshacer de quien lo hace. No hace falta si los dos
+  dan lo mismo en cualquier orden: dos perillas distintas, o la misma, donde gana
+  la última. Qué campos escribe cada comando está en una sola tabla,
+  `core/src/command-writes.ts`; decide con ella `collab/src/commute.ts`.
+  - Cuentan perillas, faders, envíos, LFO, notas, clips… y los lotes que solo
+    pongan valores: un nodo del EQ, un preajuste, la «Fuerza» del Autotune.
+  - Crear, borrar y reordenar no conmutan: ahí se rehace el proyecto.
+  - La misma tabla dice qué se agrupa: un arrastre manda unas 20 entradas por
+    segundo, no una por fotograma.
 - Sin sesión activa, el doc Yjs vive solo en local (cero overhead percibido);
   "Iniciar sesión colaborativa" conecta el provider sin migrar nada.
 
