@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyProject, createProjectFromTemplate } from '@orbit/core';
+import { COMMANDS_VERSION, createEmptyProject, createProjectFromTemplate } from '@orbit/core';
 import { COMPOSER_GENRES, type ComposerGenre } from '@orbit/sound-library';
 
 // Primer import del grafo de state/app en frío: ver live-input-midi-releases.
@@ -33,19 +33,26 @@ describe('el Autotune del género del tema', () => {
     genre = await import('../src/state/song-genre');
     room = (await import('../src/collab/collab-state')).useCollabStore;
     ({ presetForGenre } = await import('../src/state/record-autotune'));
-    room.setState({ phase: 'off' });
+    room.setState({ phase: 'off', roomVersion: COMMANDS_VERSION });
     app.store.replaceProject(createEmptyProject());
   });
 
   const preset = () => presetForGenre(genre.currentMixGenre());
 
-  it.each(COMPOSER_GENRES.flatMap((g) => [[g, 'off'], [g, 'online']] as const))('%s, sala %s', (g, phase) => {
-    room.setState({ phase });
+  // En una sala con alguien en la v3.24 el género no se escribe (no lo entiende),
+  // pero el Autotune tiene que acertar igual.
+  const ROOMS = [
+    ['sin sala', 'off', COMMANDS_VERSION],
+    ['sala al día', 'online', COMMANDS_VERSION],
+    ['sala con una v3.24', 'online', 1],
+  ] as const;
+  it.each(COMPOSER_GENRES.flatMap((g) => ROOMS.map((r) => [g, ...r] as const)))('%s, %s', (g, _room, phase, roomVersion) => {
+    room.setState({ phase, roomVersion });
     for (let seed = 1; seed <= 6; seed++) {
       app.store.replaceProject(createEmptyProject());
       composer.composeIntoProject({ genre: g, seed, shape: 'loop', loopBars: 2 });
       expect(preset(), `semilla ${seed}, ${app.store.project.tempo} BPM`).toBe(OWN_PRESET[g]);
-      expect(app.store.project.meta.genre).toBe(phase === 'off' ? g : undefined);
+      expect(app.store.project.meta.genre).toBe(roomVersion >= 2 ? g : undefined);
     }
   });
 
