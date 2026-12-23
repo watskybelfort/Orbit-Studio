@@ -7,7 +7,7 @@
 //
 // Cada carril (tools/qa/carril.mjs) enseña SU código: usa un número distinto.
 //
-// La instancia N usa CDP en 923N, puente de Claude en 786N y un perfil vacío
+// La instancia N (de 0 a 19) usa CDP en 9230+N, puente de Claude en 7860+N y un perfil vacío
 // propio en la carpeta temporal: nunca abre un proyecto ni toca los ajustes de
 // quien trabaja. Se conduce con tools/qa/orbit-drive.mjs. El modo sin ventana
 // lo pone el main (apps/desktop/src/main/qa-instance.ts), solo en desarrollo.
@@ -62,7 +62,7 @@ const busy = (port) => new Promise((done) => {
   s.on('error', () => done(false));
 });
 
-const known = () => (existsSync(base) ? readdirSync(base).filter((f) => /^\d\.json$/.test(f)).map((f) => Number(f[0])) : []);
+const known = () => (existsSync(base) ? readdirSync(base).filter((f) => /^\d+\.json$/.test(f)).map((f) => parseInt(f, 10)) : []);
 
 /** El Vite que ya tenga levantado ESTE árbol. El de otro carril enseñaría su código, no el nuestro. */
 async function viteOrigin() {
@@ -75,6 +75,7 @@ async function viteOrigin() {
 }
 
 async function start(n) {
+  if (!(Number.isInteger(n) && n >= 0 && n < 20)) throw new Error('el número de instancia va de 0 a 19');
   const cdp = 9230 + n;
   const bridge = 7860 + n;
   if (await page(cdp)) return console.log(`la ${n} ya está viva: CDP ${cdp}, puente ${bridge}`);
