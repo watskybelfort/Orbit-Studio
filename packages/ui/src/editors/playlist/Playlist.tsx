@@ -1218,8 +1218,10 @@ export function Playlist() {
         // carril estrecho solo se lee el principio, y «Toma 2 de 3 · Callada»
         // es justo lo que hay que saber para elegir (y por qué se ve apagada).
         // Antes era «T2», que nadie sabía leer. Sin tomas apiladas no cambia.
-        const own = lost ? missingClipLabel(clipLabel(c, project)) : clipLabel(c, project);
-        const label = take === undefined ? own : `${takeLaneLabel(take.lane, take.total, c.muted)} · ${own}`;
+        const own = take === undefined
+          ? clipLabel(c, project)
+          : `${takeLaneLabel(take.lane, take.total, c.muted)} · ${clipLabel(c, project)}`;
+        const label = lost ? missingClipLabel(own) : own;
         // Solo los clips de audio: el BPM/clave del sample se pega al nombre,
         // separado por el mismo punto medio que el número de toma. En una tira
         // estrecha el canvas recorta lo que no cabe, que es lo esperado.

@@ -192,7 +192,7 @@ describe('dónde se ve', () => {
 
   it('la Playlist raya el clip, lo dice delante del nombre y se repinta al recuperarlo', async () => {
     const src = readSource('editors/playlist/Playlist.tsx');
-    expect(src).toContain('const own = lost ? missingClipLabel(clipLabel(c, project)) : clipLabel(c, project);');
+    expect(src).toContain('const label = lost ? missingClipLabel(own) : own;');
     expect(src).toContain('} else if (lost && ah > 4) {');
     expect(src).toMatch(/analysisEntries, missingSamples\]\);/);
     const { missingClipLabel } = await import('../src/editors/playlist/clip-label');
