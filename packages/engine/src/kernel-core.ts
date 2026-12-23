@@ -558,6 +558,12 @@ export class KernelCore {
   private chQuiet = new Float64Array(0);
 
   private voices: ActiveVoice[] = [];
+  /**
+   * La última voz que nació de cada tipo de canal, suene o no. Si el recolector pasa cuando no queda ninguna viva, V8 se
+   * lleva también la forma de su clase y con ella tira el código optimizado de `process()`: unos segundos sin optimizar,
+   * a 55 MB/s de basura (medido con el Slicer, que calla entre trozos), y vuelta a empezar en la siguiente recogida.
+   */
+  private readonly lastBorn = new Map<string, Voice>();
   /** Muestras rendidas desde que arrancó: la hora de nacimiento de cada voz. */
   private framesDone = 0;
   private voiceOrder = 0;
@@ -2399,6 +2405,7 @@ export class KernelCore {
         ch.sampleId, ch.nova, ch.prisma, ch.slicePoints, ch.keymap,
 
       );
+    this.lastBorn.set(ch.kind, voice);
     // Con la rueda sujeta, la nota nace YA doblada (`snap`): dejarla subir sola
     // desde la nota sin doblar durante los primeros milisegundos es un
     // portamento que nadie pidió.
@@ -2903,6 +2910,8 @@ export class KernelCore {
     // tarde algo que ahora suena.
     this.pendingRelease.length = 0;
     if (this.samples.size === 0) return;
+    // Que una voz ya muda no retenga el audio que se va a soltar.
+    this.lastBorn.clear();
     const set = this.keepSet;
     set.clear();
     for (let i = 0; i < keep.length; i++) set.add(keep[i]!);
@@ -3298,15 +3307,13 @@ export class KernelCore {
     gains[0] = 1;
     gains[1] = 1;
     alive = av.voice.renderInto(rl, rr, at, to, gains);
-    const g0L = ramp ? RAMP[0]! : VOICE_G[0]!;
-    const g0R = ramp ? RAMP[1]! : VOICE_G[1]!;
-    const stepL = ramp ? (RAMP[2]! - g0L) / n : 0;
-    const stepR = ramp ? (RAMP[3]! - g0R) / n : 0;
-    for (let i = at; i < to; i++) {
-      const f = fade[first + i]!;
-      dl[i]! += rl[i]! * f * (g0L + stepL * (i + 1));
-      dr[i]! += rr[i]! * f * (g0R + stepR * (i + 1));
-    }
+    const g = ramp ? RAMP : VOICE_G;
+    CUT_G[0] = g[0]!;
+    CUT_G[1] = g[1]!;
+    CUT_G[2] = ramp ? (RAMP[2]! - RAMP[0]!) / n : 0;
+    CUT_G[3] = ramp ? (RAMP[3]! - RAMP[1]!) / n : 0;
+    addCut(dl, rl, fade, at, to, first, 0);
+    addCut(dr, rr, fade, at, to, first, 1);
     av.cutPos += to - at;
     return alive && av.cutPos < fade.length;
   }
@@ -5565,6 +5572,7 @@ export class KernelCore {
   dispose(): void {
     for (const v of this.voices) v.voice.dispose();
     this.voices.length = 0;
+    this.lastBorn.clear();
     this.effects.clear();
     this.inputUnits.clear();
     this.irInflight.clear();
@@ -5880,6 +5888,19 @@ function hashUnit(n: number): number {
   x = Math.imul(x, 2246822519) >>> 0;
   x = (x ^ (x >>> 13)) >>> 0;
   return x / 4294967295;
+}
+
+/** Ganancia de L y de R al empezar el bloque, y lo que suben por muestra, para `addCut`. Un solo hilo. */
+const CUT_G = new Float64Array(4);
+
+/**
+ * Suma `src` a `dst` apagándose por `fade`, con la ganancia `CUT_G[side]`. Aparte y corta: `renderCut` corre unos bloques
+ * por nota cortada, tarda en optimizarse, y mientras tanto este bucle dejaba ahí dentro 24 KB/s de basura.
+ */
+function addCut(dst: Float32Array, src: Float32Array, fade: Float64Array, from: number, to: number, first: number, side: number): void {
+  const g0 = CUT_G[side]!;
+  const step = CUT_G[side + 2]!;
+  for (let i = from; i < to; i++) dst[i]! += src[i]! * fade[first + i]! * (g0 + step * (i + 1));
 }
 
 /** LUT norm→valor real con interpolación lineal (norm ya viene en 0..1). */
