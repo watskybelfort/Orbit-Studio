@@ -46,10 +46,8 @@
 
   :where(html[data-style='soft'])
     :is(
-      .settings-section,
       .theme-card,
       .style-card,
-      .gal-source,
       .studio-guide__steps,
       .browser-filters,
       .live-pad,

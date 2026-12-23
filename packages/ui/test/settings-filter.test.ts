@@ -77,6 +77,21 @@ describe('Ajustes: la búsqueda mira la categoría entera (crítico ronda 2, C-2
     }
   });
 
+  it('si casa el título del grupo, se queda el grupo entero', () => {
+    const items = [
+      { kind: 'heading' as const, text: 'Color y transparencia' },
+      { kind: 'row' as const, text: 'Tema' },
+      { kind: 'heading' as const, text: 'Estilo' },
+      { kind: 'row' as const, text: 'Animaciones' },
+    ];
+    expect(filterSettingsItems(items, 'color')).toEqual([true, true, false, false]);
+  });
+
+  it('al buscar, una nota se va con la fila que explica', () => {
+    const src = readSource('settings/SettingsPanel.tsx');
+    expect(src).toMatch(/:scope > :is\(\.set-note, \.set-error\)[\s\S]{0,120}previousElementSibling/);
+  });
+
   it('el panel usa el filtro de la categoría, no el de cada sección', () => {
     const src = readSource('settings/SettingsPanel.tsx');
     expect(src).toContain('filterSettingsSections(items, query)');

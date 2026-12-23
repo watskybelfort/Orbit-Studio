@@ -462,13 +462,6 @@ html[data-style='soft'] .theme-card:hover:not(.selected) {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
-html[data-style='soft'] .settings-nav button {
-  border-radius: var(--radius-pill);
-  transition:
-    background-color var(--motion-fast) var(--ease-soft),
-    color var(--motion-fast) var(--ease-soft);
-}
-
 html[data-style='soft'] .studio-nav__editor {
   /* Solo arriba: abajo vive el subrayado de la pestaña activa. */
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;

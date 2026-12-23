@@ -1,58 +1,49 @@
 /* ─────────────────────────────────────────────────────────────────────────
    5. Ajustes
    ─────────────────────────────────────────────────────────────────────────
-   Lista agrupada al estilo de iOS/macOS: una tarjeta por sección, filas de
-   42 px separadas por una línea interior y grupos con su rótulo pequeño. Los
+   Las secciones a la izquierda, con su icono, y a la derecha listas agrupadas. Los
    controles (switch, slider, select, botones) son los nativos de la app, no
    los del navegador. */
 
 html[data-style='soft'] .settings {
+  flex-direction: row;
   background: transparent;
 }
 
+/* A la izquierda, el buscador y las secciones. */
 html[data-style='soft'] .settings-header {
-  padding: 20px 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 200px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--separator);
   border-bottom: none;
-  box-shadow: 0 1px 0 var(--hairline);
+  overflow-y: auto;
 }
 
 html[data-style='soft'] .settings-header__top {
-  align-items: center;
-  gap: 12px;
+  display: block;
 }
 
-html[data-style='soft'] .settings-header h2 {
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 700;
-}
-
-/* Buscador: cápsula con lupa, como el de una hoja de ajustes nativa. */
 html[data-style='soft'] .settings-search-box {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1;
-  min-width: 170px;
-  max-width: 306px;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 9px;
+  border-radius: calc(var(--r-md) * var(--ck));
+  corner-shape: var(--corner);
   background: var(--fill-hover);
-  border-radius: var(--r-md);
   color: var(--text-dim);
-  transition:
-    background-color 120ms var(--ease-out),
-    box-shadow 120ms var(--ease-out);
 }
 
 html[data-style='soft'] .settings-search-box > svg {
   display: block;
   flex: none;
-  opacity: 0.85;
 }
 
 html[data-style='soft'] .settings-search-box:focus-within {
-  background: color-mix(in srgb, var(--text) 9%, transparent);
   box-shadow: var(--focus-halo);
 }
 
@@ -63,130 +54,216 @@ html[data-style='soft'] .settings-search {
   height: 100%;
   padding: 0;
   border: none;
-  border-radius: 0;
   background: transparent;
   color: var(--text);
   font-size: var(--text-md);
   outline: none;
 }
 
-/* Categorías: control segmentado, no una fila de chips con borde. */
 html[data-style='soft'] .settings-nav {
-  width: fit-content;
-  max-width: 100%;
+  flex-flow: column;
   gap: 2px;
-  margin-top: 14px;
-  padding: 3px;
-  background: var(--fill-hover);
-  border-radius: var(--r-md);
+  padding: 0;
 }
 
 html[data-style='soft'] .settings-nav button {
-  height: 28px;
-  padding: 0 11px;
-  border-radius: var(--r-sm);
-  font-size: var(--text-sm);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: calc(var(--r-md) * var(--ck));
+  corner-shape: var(--corner);
+  color: var(--text);
+  font-size: var(--text-md);
   font-weight: 500;
-  color: var(--text-dim);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out),
-    box-shadow 120ms var(--ease-out);
+  text-align: left;
 }
 
 html[data-style='soft'] .settings-nav button:hover {
-  background: var(--fill-pressed);
-  color: var(--text);
+  background: var(--fill-hover);
 }
 
 html[data-style='soft'] .settings-nav button:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
+  box-shadow: var(--focus-halo);
+}
+
+/* En una ventana estrecha se quedan los iconos: el nombre lo dice el globo. */
+@container (max-width: 520px) {
+  html[data-style='soft'] .settings-header {
+    width: 60px;
+  }
+
+  html[data-style='soft'] .settings-header__top,
+  html[data-style='soft'] .settings-nav__name {
+    display: none;
+  }
+}
+
+html[data-style='soft'] .settings-title {
+  padding: 0 12px;
+}
+
+html[data-style='soft'] .settings-title h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 28px;
 }
 
 html[data-style='soft'] .settings-description {
-  margin-top: 10px;
+  margin-top: 2px;
   font-size: var(--text-md);
   line-height: 1.45;
 }
 
 html[data-style='soft'] .settings-body {
-  padding: 18px 20px 28px;
+  padding: 16px 20px 28px;
+  scrollbar-gutter: stable;
 }
 
-/* Tarjetas de sección. */
+html[data-style='soft'] .settings-body > * {
+  max-width: 680px;
+  margin-inline: auto;
+}
+
+/* ── Lista agrupada ── El título y la explicación, fuera; dentro de la tarjeta, las filas
+   seguidas. La tarjeta no es una caja: la primera y la última fila redondean. */
 html[data-style='soft'] .settings-section {
   gap: 0;
-  padding-bottom: 4px;
-  background: color-mix(in srgb, var(--surface-2) 62%, transparent);
-  border: 1px solid var(--hairline);
-  overflow: hidden;
 }
 
 html[data-style='soft'] .settings-section + .settings-section:not([hidden]) {
-  margin-top: 16px;
+  margin-top: 0;
 }
 
 html[data-style='soft'] .set-heading {
   margin: 0;
-  padding: 14px 16px 5px;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-dim);
+  padding: 22px 12px 6px;
 }
 
-html[data-style='soft'] .set-heading:not(:first-child) {
-  margin-top: 6px;
-  padding-top: 16px;
-  border-top: 1px solid var(--hairline);
+html[data-style='soft'] .settings-section :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source) {
+  position: relative;
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--cell);
 }
 
-/* Filas: el aire de una lista agrupada, con la línea interior sangrada. */
+html[data-style='soft'] .settings-section :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source):not(:is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source) + *) {
+  border-start-start-radius: calc(var(--r-lg) * var(--ck));
+  border-start-end-radius: calc(var(--r-lg) * var(--ck));
+}
+
+html[data-style='soft'] .settings-section :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source):not(:has(+ :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source):not(.set-search-miss))) {
+  border-end-start-radius: calc(var(--r-lg) * var(--ck));
+  border-end-end-radius: calc(var(--r-lg) * var(--ck));
+}
+
+html[data-style='soft'] .settings-section :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source) + :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 12px;
+  height: 1px;
+  background: var(--separator);
+}
+
 html[data-style='soft'] .settings-section .set-row {
-  min-height: 42px;
-  padding: 8px 16px;
-  gap: 10px;
-  background-image: linear-gradient(var(--hairline), var(--hairline));
-  background-size: calc(100% - 32px) 1px;
-  background-position: 16px 0;
-  background-repeat: no-repeat;
+  min-height: 44px;
+  gap: 2px 10px;
 }
 
-html[data-style='soft'] .settings-section .set-heading + .set-row,
-html[data-style='soft'] .settings-section .set-row:first-child {
-  background-image: none;
+/* El nombre y, debajo, qué pasa ahora; los controles, a la derecha. */
+html[data-style='soft'] .settings-section .set-row:has(> .set-label) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: auto;
+  align-items: center;
 }
 
-html[data-style='soft'] .set-label {
-  width: 142px;
+html[data-style='soft'] .settings-section .set-row > .set-label {
+  grid-column: 1;
+  width: auto;
   font-size: var(--text-md);
-  color: var(--text);
 }
 
-html[data-style='soft'] .set-value {
-  flex: 1 1 120px;
-  font-size: var(--text-sm);
-  line-height: 1.45;
-  color: var(--text-dim);
+html[data-style='soft'] .settings-section .set-row > .set-label:not(:has(~ :is(.set-value, .theme-cards, .style-cards, .swatches))) {
+  grid-row: 1 / span 2;
+}
+
+html[data-style='soft'] .settings-section .set-row > .set-value {
+  grid-row: 2;
+  grid-column: 1;
+  font-size: var(--text-xs);
+  line-height: 15px;
+}
+
+html[data-style='soft'] .settings-section .set-row > :not(.set-label, .set-value) {
+  grid-row: 1 / span 2;
+}
+
+html[data-style='soft'] .settings-section .set-row > :is(.o-slider, .in-meter, .gal-input) {
+  width: clamp(120px, 34cqw, 280px);
+}
+
+html[data-style='soft'] .settings-section .set-row > .o-slider > .o-sl {
+  flex: 1;
+  width: auto;
+}
+
+/* Lo que se elige viendo va debajo de su nombre y a lo ancho. */
+html[data-style='soft'] .settings-section .set-row > :is(.theme-cards, .style-cards, .swatches) {
+  grid-row: 2;
+  grid-column: 1;
+  padding-block: 6px 4px;
 }
 
 html[data-style='soft'] .set-row.disabled {
-  opacity: 0.42;
+  opacity: 1;
 }
 
-html[data-style='soft'] .settings-section .set-note {
+html[data-style='soft'] .set-row.disabled > .set-label {
+  color: var(--text-dim);
+}
+
+html[data-style='soft'] .settings-section :is(.set-note, .set-error) {
   max-width: none;
-  padding: 2px 16px 10px;
-  font-size: var(--text-sm);
-  line-height: 1.5;
+  padding: 6px 12px 0;
+  font-size: var(--text-xs);
+  line-height: 15px;
+}
+
+html[data-style='soft'] .settings-section .set-heading + .set-note {
+  padding: 0 12px 8px;
+}
+
+html[data-style='soft'] .settings-section .set-note + :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source) {
+  margin-top: 10px;
+}
+
+html[data-style='soft'] .settings-section :is(.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source) :is(.set-note, .set-error) {
+  padding: 0;
 }
 
 html[data-style='soft'] .set-note.learning {
   color: var(--accent-ink);
 }
 
-html[data-style='soft'] .settings-section .set-error {
-  padding: 2px 16px 10px;
+html[data-style='soft'] .settings-section .ai-model {
+  max-width: none;
+}
+
+html[data-style='soft'] .accent-other {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 4px;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
 }
 
 /* Switch de iOS: carril sin borde, pomo blanco y rebote corto. */
@@ -447,7 +524,6 @@ html[data-style='soft'] .radius-preview {
 /* Mis temas. */
 html[data-style='soft'] .custom-themes {
   gap: 6px;
-  padding: 2px 16px 8px;
 }
 
 html[data-style='soft'] .custom-apply {
@@ -481,11 +557,6 @@ html[data-style='soft'] .custom-del:hover {
   background: var(--titlebar-close-hover);
 }
 
-html[data-style='soft'] .settings-size-presets {
-  gap: 6px;
-  padding: 2px 16px 8px;
-}
-
 html[data-style='soft'] .settings-size-presets button {
   height: 26px;
   padding: 0 10px;
@@ -495,8 +566,7 @@ html[data-style='soft'] .settings-size-presets button {
 html[data-style='soft'] .midi-devices,
 html[data-style='soft'] .midi-maps,
 html[data-style='soft'] .input-routes {
-  gap: 2px;
-  margin: 2px 16px 10px;
+  gap: 4px;
 }
 
 html[data-style='soft'] .midi-device,
@@ -542,13 +612,6 @@ html[data-style='soft'] .gal-input {
 html[data-style='soft'] .gal-input:focus-visible {
   outline: none;
   box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
-html[data-style='soft'] .gal-source {
-  margin: 6px 16px 10px;
-  padding: 8px 10px;
-  border-color: var(--hairline);
-  background: var(--fill-hover);
 }
 
 html[data-style='soft'] .gal-plugin {

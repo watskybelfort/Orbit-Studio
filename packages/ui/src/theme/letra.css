@@ -28,7 +28,7 @@
     letter-spacing: -0.007em;
   }
 
-  html[data-style='soft'] .settings-header h2,
+  html[data-style='soft'] .settings-title h2,
   html[data-style='soft'] .about-name {
     letter-spacing: -0.011em;
   }

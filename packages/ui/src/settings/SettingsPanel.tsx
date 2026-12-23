@@ -6,10 +6,11 @@
  * Todo se aplica EN VIVO y se persiste en settings.json.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatPercent, tr, formatUnit } from '@orbit/core';
 import { ScaleSlider } from './ScaleSlider';
-import { PopupButton, Slider } from '../kit';
+import { PopupButton, Slider, Tile } from '../kit';
+import { useUiStyle } from '../kit/use-ui-style';
 import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
 import { InputSection } from './InputSection';
@@ -60,7 +61,7 @@ import {
   parseStartupSetting,
   type StartupProjectSetting,
 } from '../state/startup-project';
-import { IconClose, IconSearch } from '../icons';
+import { IconClose, IconInfo, IconMic, IconMidi, IconPlug, IconSearch, IconSpark, IconSun, IconWindow } from '../icons';
 import { START_SCREEN_KEY, openStartScreen, parseStartScreenSetting } from '../shell/start-flow';
 import './settings.css';
 
@@ -72,6 +73,17 @@ const THEME_LABEL: Record<ThemeId, string> = {
   light: tr('Claro', 'Light'),
   acrylic: tr('Acrílico', 'Acrylic'),
   auto: /^mac/i.test(globalThis.navigator?.platform ?? '') ? tr('Según macOS', 'Match macOS') : tr('Según Windows', 'Match Windows'),
+};
+
+/** La ficha de cada sección en la barra de la izquierda. */
+const SECTION_TILE: Record<SettingsSectionId, [color: 1 | 2 | 3 | 4 | 5 | 6, icon: ReactNode]> = {
+  appearance: [1, <IconSun key="i" size={14} />],
+  workspace: [4, <IconWindow key="i" size={14} />],
+  devices: [5, <IconMidi key="i" size={14} />],
+  recording: [3, <IconMic key="i" size={14} />],
+  plugins: [2, <IconPlug key="i" size={14} />],
+  ai: [4, <IconSpark key="i" size={14} />],
+  updates: [6, <IconInfo key="i" size={14} />],
 };
 
 interface CustomTheme {
@@ -109,16 +121,20 @@ type FileNotice = { kind: 'ok' | 'error'; text: string } | null;
 /** Clase que esconde una fila que no casa con la búsqueda (ver `settings.css`). */
 const SEARCH_MISS = 'set-search-miss';
 
+/** Lo que cuenta como una fila al buscar. */
+const ROWS =
+  '.set-row, .midi-devices, .midi-maps, .input-routes, .custom-themes, .settings-size-presets, .ai-model, .gal-source';
+
 /**
  * Aplica `filterSettingsSections` a las filas y títulos de las secciones visibles.
  * Solo las de primer nivel: una fila anidada en otra (las rutas de entrada)
- * va con su madre.
+ * va con su madre, y una nota, con la fila o el título de encima.
  */
 function applyRowFilter(body: HTMLElement, query: string): void {
   const sections = Array.from(body.querySelectorAll<HTMLElement>('.settings-section')).filter((section) => !section.hidden);
   const nodesOf = sections.map((section) =>
-    Array.from(section.querySelectorAll<HTMLElement>('.set-heading, .set-row')).filter(
-      (node) => !node.parentElement?.closest('.set-row'),
+    Array.from(section.querySelectorAll<HTMLElement>(`.set-heading, ${ROWS}`)).filter(
+      (node) => !node.parentElement?.closest(ROWS),
     ),
   );
   const items: SettingsFilterItem[][] = nodesOf.map((nodes) =>
@@ -133,6 +149,9 @@ function applyRowFilter(body: HTMLElement, query: string): void {
   sections.forEach((section, s) => {
     section.classList.toggle(SEARCH_MISS, !result[s]!.section);
     nodesOf[s]!.forEach((node, i) => node.classList.toggle(SEARCH_MISS, !result[s]!.items[i]));
+    section.querySelectorAll<HTMLElement>(':scope > :is(.set-note, .set-error)').forEach((note) => {
+      note.classList.toggle(SEARCH_MISS, note.previousElementSibling?.classList.contains(SEARCH_MISS) === true);
+    });
   });
 }
 
@@ -140,6 +159,7 @@ function applyRowFilter(body: HTMLElement, query: string): void {
 const GLASS_ALPHA = { min: 0.2, max: 0.92, factory: 0.55 };
 
 export function SettingsPanel() {
+  const soft = useUiStyle() === 'soft';
   const [section, setSection] = useState<SettingsSectionId>('appearance');
   const [query, setQuery] = useState('');
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -331,18 +351,32 @@ export function SettingsPanel() {
     });
   };
 
+  const accentInput = (
+    <input
+      type="color"
+      className="color-input"
+      value={overrides.accent ?? ACCENT_DEFAULT}
+      onChange={(e) => commit(theme, { ...overrides, accent: e.target.value })}
+      title={tr('Color personalizado', 'Custom color')}
+      aria-label={tr('Color de acento personalizado', 'Custom accent color')}
+    />
+  );
+  const description = (
+    <p className="settings-description" aria-live="polite">{currentSection?.description ?? tr('No encontramos una categoría con esas palabras.', 'No category matches those words.')}</p>
+  );
+
   return (
     <div className="settings">
       <header className="settings-header">
         <div className="settings-header__top">
-          <h2>{tr('Preferencias del estudio', 'Studio preferences')}</h2>
+          {!soft && <h2>{tr('Preferencias del estudio', 'Studio preferences')}</h2>}
           <div className="settings-search-box" role="search">
             <IconSearch size={14} />
             <input
               className="settings-search"
               type="search"
               aria-label={tr('Buscar en los ajustes', 'Search the settings')}
-              placeholder={tr('Buscar: tema, micro, latencia…', 'Search: theme, mic, latency…')}
+              placeholder={soft ? tr('Buscar', 'Search') : tr('Buscar: tema, micro, latencia…', 'Search: theme, mic, latency…')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -353,12 +387,21 @@ export function SettingsPanel() {
         </div>
         <nav className="settings-nav" aria-label={tr('Categorías de ajustes', 'Settings categories')}>
           {sections.map((item) => (
-            <button key={item.id} aria-pressed={visibleSection === item.id} onClick={() => setSection(item.id)}>{item.label}</button>
+            <button key={item.id} aria-pressed={visibleSection === item.id} title={soft ? item.label : undefined} onClick={() => setSection(item.id)}>
+              {soft && <Tile color={SECTION_TILE[item.id][0]}>{SECTION_TILE[item.id][1]}</Tile>}
+              {soft ? <span className="settings-nav__name">{item.label}</span> : item.label}
+            </button>
           ))}
         </nav>
-        <p className="settings-description" aria-live="polite">{currentSection?.description ?? tr('No encontramos una categoría con esas palabras.', 'No category matches those words.')}</p>
+        {!soft && description}
       </header>
       <div className="settings-body" ref={bodyRef}>
+      {soft && (
+        <header className="settings-title">
+          {currentSection && <h2>{currentSection.label}</h2>}
+          {description}
+        </header>
+      )}
       {settingsError && <p className="set-error" role="alert">{settingsError}</p>}
       {!currentSection && (
         <div className="settings-empty">
@@ -419,14 +462,7 @@ export function SettingsPanel() {
               onClick={() => commit(theme, { ...overrides, accent: c })}
             />
           ))}
-          <input
-            type="color"
-            className="color-input"
-            value={overrides.accent ?? ACCENT_DEFAULT}
-            onChange={(e) => commit(theme, { ...overrides, accent: e.target.value })}
-            title={tr('Color personalizado', 'Custom color')}
-            aria-label={tr('Color de acento personalizado', 'Custom accent color')}
-          />
+          {soft ? <label className="accent-other">{accentInput}{tr('Otro…', 'Other…')}</label> : accentInput}
         </div>
       </div>
 

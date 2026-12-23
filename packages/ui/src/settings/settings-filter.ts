@@ -30,15 +30,27 @@ export interface SettingsFilterItem {
   text: string;
 }
 
+/** Qué filas casan. Si en un grupo solo casa el título, casan todas las suyas. */
+function rowHits(items: readonly SettingsFilterItem[], terms: readonly string[]): boolean[] {
+  const has = (item: SettingsFilterItem) => {
+    const text = normalizeSettingsText(item.text);
+    return terms.every((term) => text.includes(term));
+  };
+  const hits = items.map((item) => item.kind === 'row' && has(item));
+  items.forEach((item, i) => {
+    if (item.kind !== 'heading' || !has(item)) return;
+    const next = items.findIndex((other, j) => j > i && other.kind === 'heading');
+    const end = next < 0 ? items.length : next;
+    if (!hits.slice(i, end).some(Boolean)) hits.fill(true, i + 1, end);
+  });
+  return hits;
+}
+
 /** Qué elementos quedan a la vista (mismo orden que `items`). */
 export function filterSettingsItems(items: readonly SettingsFilterItem[], query: string): boolean[] {
   const terms = normalizeSettingsText(query).trim().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return items.map(() => true);
-  const rowHit = items.map((item) => {
-    if (item.kind !== 'row') return false;
-    const text = normalizeSettingsText(item.text);
-    return terms.every((term) => text.includes(term));
-  });
+  const rowHit = rowHits(items, terms);
   if (!rowHit.some(Boolean)) return items.map(() => true);
   const visible = [...rowHit];
   // Un título se queda si alguna fila de su grupo (hasta el siguiente título) quedó.
@@ -77,14 +89,10 @@ export function filterSettingsSections(
   const terms = normalizeSettingsText(query).trim().split(/\s+/).filter(Boolean);
   const all = () => sections.map((items) => ({ section: true, items: items.map(() => true) }));
   if (terms.length === 0) return all();
-  const hits = (item: SettingsFilterItem) => {
-    if (item.kind !== 'row') return false;
-    const text = normalizeSettingsText(item.text);
-    return terms.every((term) => text.includes(term));
-  };
-  if (!sections.some((items) => items.some(hits))) return all();
-  return sections.map((items) => {
-    if (!items.some(hits)) return { section: false, items: items.map(() => false) };
+  const hits = sections.map((items) => rowHits(items, terms).some(Boolean));
+  if (!hits.some(Boolean)) return all();
+  return sections.map((items, i) => {
+    if (!hits[i]) return { section: false, items: items.map(() => false) };
     return { section: true, items: filterSettingsItems(items, query) };
   });
 }
