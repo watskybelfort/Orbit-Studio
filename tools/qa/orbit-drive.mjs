@@ -14,6 +14,7 @@
 //   {"hover":"sel"} {"drag":"sel","dx":0,"dy":-40} {"key":"Escape","ctrl":true} {"type":"texto"}
 //   {"until":"expresión","ms":4000}            espera a que sea cierta (mejor que un wait fijo)
 //   {"wait":300} {"shot":"x.png"} {"shot":"x.png","sel":".iw.is-active","scale":1.5} {"shot":"x.png","full":true}
+//   {"window":"^Mixer"}                        sigue en la ventana suelta con ese título; "" vuelve a la principal
 //   {"cdp":"Emulation.setDeviceMetricsOverride","params":{...}}   tamaño, tema, sin movimiento, sin
 //                                              JavaScript… Lo emulado dura lo que esta conexión.
 // En window: __orbitStore (proyecto), __orbitUi (ventanas: getState().openWindow('mixer')), __orbitEngine.
@@ -37,31 +38,39 @@ mkdirSync(outDir, { recursive: true });
 const hardStop = setTimeout(() => { console.error('TIEMPO AGOTADO (100 s)'); process.exit(1); }, 100000);
 
 // ── CDP ──────────────────────────────────────────────────────────────────────
-const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-const page = targets.find((t) => t.type === 'page' && /^http:\/\/(localhost|127\.0\.0\.1):/.test(t.url));
+const pages = async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === 'page');
+const targets = await pages();
+const page = targets.find((t) => /^http:\/\/(localhost|127\.0\.0\.1):/.test(t.url));
 if (!page) { console.error('Sin página del renderer', targets.map((t) => t.url)); process.exit(1); }
-const cdp = new WebSocket(page.webSocketDebuggerUrl);
+let cdp = null;
 let seq = 1; const waiting = new Map(); const logs = [];
-cdp.on('message', (raw) => {
+const onMessage = (raw) => {
   const m = JSON.parse(String(raw));
   if (m.method === 'Runtime.exceptionThrown') logs.push('EXC ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') logs.push('ERR ' + m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300));
   if (m.id && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
-});
-await new Promise((ok, no) => { cdp.on('open', ok); cdp.on('error', no); });
+};
 const send = (method, params = {}) => new Promise((ok, no) => { const id = seq++; waiting.set(id, { ok, no }); cdp.send(JSON.stringify({ id, method, params })); });
-await send('Runtime.enable');
-let ZF = 1; // se calibra abajo moviendo el ratón de verdad y leyendo clientX
+let ZF = 1; // se calibra al conectar moviendo el ratón de verdad y leyendo clientX
 const ev = async (expression) => {
   const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 };
-// Calibración: un movimiento real a (400,400) y lo que la página dice que fue.
-await ev("(()=>{window.__cal=null;window.addEventListener('mousemove',e=>{window.__cal=[e.clientX,e.clientY]},{once:true,capture:true})})()");
-await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 400, button: 'none' });
-const cal = await ev("new Promise(r=>{let k=0;const t=setInterval(()=>{if(window.__cal||k++>40){clearInterval(t);r(window.__cal)}},10)})");
-if (cal) ZF = 400 / cal[0];
+// Una conexión cada vez: la ventana principal, o una suelta si un paso la pide.
+const attach = async (target) => {
+  cdp?.close();
+  cdp = new WebSocket(target.webSocketDebuggerUrl);
+  cdp.on('message', onMessage);
+  await new Promise((ok, no) => { cdp.on('open', ok); cdp.on('error', no); });
+  await send('Runtime.enable');
+  // Calibración: un movimiento real a (400,400) y lo que la página dice que fue.
+  await ev("(()=>{window.__cal=null;window.addEventListener('mousemove',e=>{window.__cal=[e.clientX,e.clientY]},{once:true,capture:true})})()");
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 400, button: 'none' });
+  const cal = await ev("new Promise(r=>{let k=0;const t=setInterval(()=>{if(window.__cal||k++>40){clearInterval(t);r(window.__cal)}},10)})");
+  ZF = cal ? 400 / cal[0] : 1;
+};
+await attach(page);
 const settle = () => Promise.race([ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,80))))'), new Promise((r) => setTimeout(r, 700))]);
 const rectOf = async (sel, text, nth = 0) => {
   const r = await ev(`(()=>{const re=${text ? `new RegExp(${JSON.stringify(text)},'i')` : 'null'};const l=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(!re||re.test((e.getAttribute('aria-label')||'')+' '+(e.title||'')+' '+e.textContent))});const e=l[${nth}];if(!e)return null;e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect();const z=Number(getComputedStyle(document.documentElement).zoom)||1;return {x:r.x,y:r.y,w:r.width,h:r.height,z,n:l.length,t:e.textContent.trim().slice(0,50)}})()`);
@@ -92,6 +101,11 @@ for (const [i, s] of steps.entries()) {
     if (s.tool) out = String(await tool(s.tool, s.args)).split('\n').slice(0, s.lines ?? 2).join(' / ');
     else if (s.tools) out = (await Promise.all(s.tools.map(([a, b]) => tool(a, b)))).map((x) => String(x).split('\n')[0]).join(' / ');
     else if (s.js) out = JSON.stringify(await ev(s.js));
+    else if (s.window !== undefined) {
+      const found = s.window === '' ? page : (await pages()).find((t) => t.id !== page.id && new RegExp(s.window, 'i').test(t.title));
+      if (!found) throw new Error(`no hay ninguna ventana suelta con /${s.window}/`);
+      await attach(found); cdp.suelta = found !== page; out = found.title;
+    }
     else if (s.click || s.hover || s.drag) {
       const r = await rectOf(s.click ?? s.hover ?? s.drag, s.text, s.nth); const x = r.x + (s.ox ?? r.w / 2); const y = r.y + (s.oy ?? r.h / 2);
       await mouse('mouseMoved', x, y, { button: 'none' });
@@ -118,6 +132,8 @@ for (const [i, s] of steps.entries()) {
     } else if (s.cdp) out = JSON.stringify(await send(s.cdp, s.params));
     else if (s.wait) await new Promise((r) => setTimeout(r, s.wait));
     else if (s.shot) {
+      // Una ventana suelta va oculta y no llega a pintarse: se mide con js.
+      if (cdp.suelta) throw new Error('las ventanas sueltas no se fotografían en modo de prueba: mídela con js');
       await send('Page.bringToFront').catch(() => {}); await settle();
       let clip; if (s.sel) { const r = await rectOf(s.sel, s.text, s.nth); const p = s.pad ?? 8; clip = { x: Math.max(0, r.x - p) * ZF, y: Math.max(0, r.y - p) * ZF, width: (r.w + 2 * p) * ZF, height: (r.h + 2 * p) * ZF, scale: s.scale ?? 1 }; }
       if (s.full) { const { cssContentSize: c } = await send('Page.getLayoutMetrics'); clip = { x: 0, y: 0, width: c.width, height: c.height, scale: s.scale ?? 1 }; }
