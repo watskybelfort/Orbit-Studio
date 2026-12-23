@@ -103,6 +103,18 @@
 .barra-enlaces a { padding: 10px 0; }
 @media (hover: hover) { .barra-enlaces a:hover, .barra-menu:hover { color: var(--text); } }
 
+/* El idioma de quien visita, si es el otro: la misma cápsula que «Menú». */
+.barra-fila > .otro-idioma { display: none; }
+:root[data-otro-idioma] .barra .otro-idioma {
+  padding: 0 14px;
+  border-radius: var(--r-capsula);
+  background: var(--fill-2);
+  color: var(--text);
+  font: 500 15px/36px var(--letra);
+  text-decoration: none;
+}
+.barra-enlaces { align-items: center; }
+
 .barra-menu {
   display: none;
   height: 40px;
@@ -143,6 +155,11 @@
 @media (max-width: 767px) {
   .barra-enlaces { display: none; }
   .barra-menu { display: block; }
+  :root[data-otro-idioma] .barra-fila > .otro-idioma { display: block; margin: 0 -14px 0 auto; line-height: 40px; }
+  :root[data-otro-idioma] .barra-fila > .barra-menu { margin-left: 0; }
+  /* Con el beat sonando, ese sitio es del botón de parar. */
+  :root[data-beat] .barra-fila > .otro-idioma { display: none; }
+  :root[data-otro-idioma] .menu .otro-idioma { padding: 14px 12px; background: none; font: 400 17px/1 var(--letra); }
   /* En el móvil, solo el botón: el volumen está en los del teléfono. */
   .transporte { margin: 0 -12px 0 auto; padding: 0 2px; }
   .transporte:not([hidden]) ~ .barra-menu { margin-left: 0; }

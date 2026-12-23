@@ -30,16 +30,21 @@ function Transporte({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
 
 function Enlaces({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
   const t = TEXTOS[idioma];
-  const otro = enOtroIdioma(pagina, idioma);
   // En la portada basta con el ancla; desde otra página, primero hay que volver.
   const portada = pagina === 'inicio' ? '' : RUTAS.inicio[idioma];
   return (
     <>
       {SECCIONES.map((s) => <a key={s} href={`${portada}#${s}`}>{t[s].enlace}</a>)}
       <a href={REPOSITORIO}>{t.comun.codigo}</a>
-      <a href={otro.ruta} lang={otro.idioma} hrefLang={otro.idioma}>{t.comun.otroIdioma}</a>
+      <OtroIdioma idioma={idioma} pagina={pagina} />
     </>
   );
+}
+
+/** Destaca si el navegador está en ese idioma (public/tema.js). En el móvil, solo entonces sale del menú a la barra. */
+function OtroIdioma({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
+  const otro = enOtroIdioma(pagina, idioma);
+  return <a className="otro-idioma" href={otro.ruta} lang={otro.idioma} hrefLang={otro.idioma}>{TEXTOS[idioma].comun.otroIdioma}</a>;
 }
 
 export function Barra({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
@@ -55,6 +60,7 @@ export function Barra({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
         <nav className="barra-enlaces">
           <Enlaces idioma={idioma} pagina={pagina} />
         </nav>
+        <OtroIdioma idioma={idioma} pagina={pagina} />
         <button className="barra-menu" type="button" popoverTarget="menu">{t.comun.menu}</button>
         <nav className="menu" id="menu" popover="auto">
           <Enlaces idioma={idioma} pagina={pagina} />
