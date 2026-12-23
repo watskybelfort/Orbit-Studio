@@ -13,7 +13,7 @@
  */
 
 import { create } from 'zustand';
-import { tr } from '@orbit/core';
+import { formatUnit, tr } from '@orbit/core';
 import { isSilentTake, noSignalText, NO_SIGNAL_AFTER_SEC } from './capture-peak';
 import { samplesToMs } from './input-latency';
 
@@ -83,9 +83,9 @@ export function prepLatencyText(
       'Not calibrated: the take may land a few milliseconds late. Calibrate it in Settings → Audio & MIDI.',
     );
   }
-  const ms = Math.round(samplesToMs(calibration.delaySamples, sampleRate));
+  const ms = formatUnit(samplesToMs(calibration.delaySamples, sampleRate), 'ms', 0);
   const how = calibration.source === 'measured' ? tr('medida', 'measured') : tr('a mano', 'set by hand');
-  const base = tr(`Se compensan ${ms} ms (${how}).`, `${ms} ms compensated (${how}).`);
+  const base = tr(`Se compensan ${ms} (${how}).`, `${ms} compensated (${how}).`);
   return calibration.stale
     ? `${base} ${tr('El aparato cambió desde entonces: conviene volver a medirla.', 'The device changed since then: measure it again.')}`
     : base;

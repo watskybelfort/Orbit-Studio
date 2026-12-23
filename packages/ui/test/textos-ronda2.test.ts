@@ -111,7 +111,7 @@ describe('N-09 · la unidad de la Automatización se entiende', () => {
     expect(beatUnit()).toBe('tiempos');
     expect(barBeatPosition(0, 4)).toBe('compás 1 · tiempo 1');
     expect(barBeatPosition(6, 4)).toBe('compás 2 · tiempo 3');
-    expect(barBeatPosition(4.5, 4)).toBe('compás 2 · tiempo 1.5');
+    expect(barBeatPosition(4.5, 4)).toBe('compás 2 · tiempo 1,5');
     expect(barBeatLength(4, 4)).toBe('1 compás');
     expect(barBeatLength(9, 4)).toBe('2 compases y 1 tiempo');
     expect(barBeatLength(2, 4)).toBe('2 tiempos');
@@ -123,6 +123,7 @@ describe('N-09 · la unidad de la Automatización se entiende', () => {
     expect(beatUnit()).toBe('beats');
     expect(barBeatPosition(6, 4)).toBe('bar 2 · beat 3');
     expect(barBeatLength(10, 4)).toBe('2 bars and 2 beats');
+    expect(barBeatPosition(4.5, 4)).toBe('bar 2 · beat 1.5');
   });
 
   it('el editor ya no enseña la «b» suelta', () => {

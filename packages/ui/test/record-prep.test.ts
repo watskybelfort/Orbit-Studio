@@ -35,7 +35,7 @@ describe('Preparar la voz (C-06)', () => {
 
   it('la latencia dice si está calibrada, cuánto y si el aparato cambió', () => {
     expect(prepLatencyText({ delaySamples: 0, source: null, stale: false }, 48000)).toMatch(/Sin calibrar/);
-    expect(prepLatencyText({ delaySamples: 576, source: 'measured', stale: false }, 48000)).toBe('Se compensan 12 ms (medida).');
+    expect(prepLatencyText({ delaySamples: 576, source: 'measured', stale: false }, 48000)).toBe('Se compensan 12\u00a0ms (medida).');
     expect(prepLatencyText({ delaySamples: 576, source: 'manual', stale: true }, 48000)).toMatch(/a mano.*volver a medirla/);
   });
 

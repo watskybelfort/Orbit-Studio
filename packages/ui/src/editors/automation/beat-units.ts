@@ -9,16 +9,16 @@
  * Puro: `test/automation-beat-units.test.ts`.
  */
 
-import { tr } from '@orbit/core';
+import { formatNumber, tr } from '@orbit/core';
 
 /** Unidad del número del campo (tiempos = beats, negras en 4/4). */
 export function beatUnit(): string {
   return tr('tiempos', 'beats');
 }
 
-/** 1.5 → «1.5», 2 → «2», 0.25 → «0.25». */
+/** 1.5 → «1,5» (en inglés, «1.5»), 2 → «2», 0.25 → «0,25». */
 function num(value: number): string {
-  return String(Math.round(value * 100) / 100);
+  return formatNumber(value, 2, { trim: true });
 }
 
 /** Posición en tiempos (desde 0) → «compás 2 · tiempo 3» (contando desde 1). */
