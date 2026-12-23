@@ -85,9 +85,14 @@ win:
     - target: nsis
       arch: [x64]
   icon: resources/icon.ico
+# La ventana del instalador es nuestra (instalador/): por eso no es oneClick.
 nsis:
-  oneClick: true
+  oneClick: false
   perMachine: false
+  installerLanguages: [es_ES, en_US]
+  removeDefaultUninstallWelcomePage: true
+  # Nunca se instala para todo el equipo: sobra el ayudante que pide administrador.
+  packElevateHelper: false
   artifactName: Orbit-Studio-Setup-${version}.exe
   include: instalador/installer.nsh
   shortcutName: Orbit Studio

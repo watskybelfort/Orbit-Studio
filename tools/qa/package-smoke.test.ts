@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 const roots: string[] = [];
 const prefix = resolve(tmpdir(), 'orbit-package-smoke-');
 const script = readFileSync(new URL('./package-smoke.mjs', import.meta.url));
+const nsh = readFileSync(new URL('../../apps/desktop/instalador/installer.nsh', import.meta.url));
 const manifest = { version: '1.0.0', entries: [{ id: 'kick', file: 'drums/kick.wav', name: 'Kick' }] };
 
 function put(path: string, data: string | Buffer) {
@@ -33,6 +34,7 @@ function fixture() {
   const pack = join(unpacked, 'resources/sound-library');
   const executable = join(root, 'tools/qa/package-smoke.mjs');
   put(executable, script);
+  put(join(root, 'apps/desktop/instalador/installer.nsh'), nsh);
   for (const dir of [source, pack]) {
     put(join(dir, 'manifest.json'), JSON.stringify(manifest));
     put(join(dir, 'drums/kick.wav'), Buffer.from([1, 2, 3, 4]));
@@ -57,6 +59,16 @@ describe('029: smoke comprueba el pack real, además de contar entradas', () => 
     const result = f.run();
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('PASÓ');
+  });
+
+  it('para si la app trae un archivo que el desinstalador no conoce', () => {
+    const f = fixture();
+    put(join(f.unpacked, 'resources.pak'), 'x');
+    expect(f.run().status).toBe(0);
+    put(join(f.unpacked, 'nuevo_de_electron.dll'), 'x');
+    const result = f.run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('nuevo_de_electron.dll');
   });
 
   it.each(['id', 'file', 'name', 'version'] as const)('rechaza pack viejo con igual cantidad y distinto %s', (field) => {

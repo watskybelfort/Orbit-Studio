@@ -287,6 +287,15 @@
   El servidor de colaboración se carga con `import()` al hospedar.
 - La opción semáforo Mac la dibuja `packages/ui/src/shell/TitleBar.tsx`; el
   main solo ejecuta minimize/maximize/close.
+- `instalador/`: el instalador de Windows. NSIS (`installer.nsh`, dentro de las
+  plantillas de electron-builder) hace el trabajo y `ventana/` es lo que se ve:
+  una ventana WPF que se compila con el compilador que trae Windows
+  (`tools/instalador/ventana.mjs`) y viaja dentro. Se hablan con eventos de
+  Windows con nombre. Antes de tocar nada la ventana comprueba el SHA-512 del
+  paquete y el espacio, y pide a Orbit que se cierre; nadie lo mata. Al quitar,
+  `Rutas.cs` valida cada ruta y `Datos.cs` solo borra nombres de sus listas.
+  Se prueba sin instalar nada: `tools/instalador/ventana.test.ts` y
+  `tools/qa/compilar-instalador.mjs`.
 - `src/main/ai/`: IA local (transcripción y stems). `model-catalog.ts` fija
   cada modelo archivo a archivo (revisión, tamaño, sha256); `model-store.ts`
   los baja a `userData/models` solo desde hosts de Hugging Face y con escritura

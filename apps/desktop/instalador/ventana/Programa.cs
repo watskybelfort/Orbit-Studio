@@ -1,0 +1,29 @@
+// Tres maneras de llamarlo, las tres desde NSIS:
+//   OrbitSetup.exe --comprobar <instalador> <SHA-512> <carpeta> <temporal> <KB>   sin ventana (/S): 0 bien, 10 llegó mal, 11 no cabe
+//   OrbitSetup.exe --carpeta <carpeta>      ¿se puede quitar el programa de ahí? 0 sí, 3 no
+//   OrbitSetup.exe <ventana de NSIS> …      la ventana (Ventana.cs)
+using System;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+
+namespace OrbitSetup {
+  static class Programa {
+    public static int Comprobar(string[] a) {
+      long mide; double kb, pide, queda; double.TryParse(a[5], NumberStyles.Float, CultureInfo.InvariantCulture, out kb);
+      if (Paquete.PorQueNo(a[1], a[2], out mide) != null) return 10;
+      return Disco.Falta(Disco.Hace(a[4], a[3], Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), mide, kb * 1024, new FileInfo(a[1]).Length), out pide, out queda) ? 11 : 0;
+    }
+    public static int Carpeta(string c) { return Rutas.PorQueNoQuitar(c, Rutas.Limpia(c) == null ? null : Ventana.Contenido(c), Ventana.App) == null ? 0 : 3; }
+#if !PRUEBAS
+    [STAThread] static int Main(string[] a) {
+      try {
+        if (a.Length == 6 && a[0] == "--comprobar") return Comprobar(a);
+        if (a.Length == 2 && a[0] == "--carpeta") return Carpeta(a[1]);
+        if (a.Length != 8) return 2;
+        Recursos.SacarLetra(a[4]); new Application().Run(new Ventana(Encargo.De(a))); return 0;
+      } catch (Exception e) { Registro.Apunta(e.ToString()); return 4; } // NSIS sigue con su asistente
+    }
+#endif
+  }
+}

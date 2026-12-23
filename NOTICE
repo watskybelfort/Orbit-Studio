@@ -31,6 +31,8 @@ La app lleva Inter entera, tal como la publican sus autores
 (packages/ui/src/theme/fuente/), con su licencia al lado; el instalador la copia
 en resources/licencias/. apps/web lleva las dos, recortadas a lo que la página
 escribe, y publica sus licencias con la web (apps/web/public/letra/).
+La ventana del instalador lleva Inter recortada a sus textos, con la licencia al
+lado (apps/desktop/instalador/letra/), y ahí se llama «Orbit Texto» y «Orbit Titulo».
 
 «Mona Sans» es un nombre reservado por esa licencia, así que el recorte se
 llama «Orbit Titulares». De Mona Sans salen también las letras de «Orbit Studio» en

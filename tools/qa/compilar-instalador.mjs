@@ -8,13 +8,16 @@
 // cosas: aquí van la configuración de verdad (electron-builder.yml y
 // package.json), las plantillas de verdad y los avisos como errores, con una app
 // de mentira de unos KB. Lo que sale no queda como `.exe`, para que nadie lo
-// abra sin querer: instalaría esa app de mentira encima de la buena.
+// abra sin querer, y su carpeta no deja ejecutar nada: instalaría esa app de
+// mentira encima de la buena.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sinEjecutar } from '../instalador/sin-ejecutar.mjs';
+import { compilarVentana, leeSuPaquete } from '../instalador/ventana.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const de = createRequire(import.meta.url);
@@ -41,6 +44,9 @@ export async function compilar(proyecto = join(RAIZ, 'apps', 'desktop')) {
   const { NsisTarget } = de('app-builder-lib/out/targets/nsis/NsisTarget.js');
   const { nsisTemplatesDir } = de('app-builder-lib/out/targets/nsis/nsisUtil.js');
   const carpeta = mkdtempSync(join(tmpdir(), 'orbit-instalador-'));
+  sinEjecutar(carpeta);
+  compilarVentana(); // la que NSIS mete dentro
+  let sha512 = null;
 
   const app = join(carpeta, 'app');
   mkdirSync(join(app, 'resources'), { recursive: true });
@@ -59,6 +65,7 @@ export async function compilar(proyecto = join(RAIZ, 'apps', 'desktop')) {
     const script = await readFile(join(nsisTemplatesDir, 'installer.nsi'), 'utf8');
     const hueco = join(carpeta, 'hueco.txt');
     writeFileSync(hueco, 'aquí iría el desinstalador');
+    sha512 = defines.APP_64_HASH;
     defines.BUILD_UNINSTALLER = null;
     defines.UNINSTALLER_OUT_FILE = hueco;
     await this.executeMakensis(defines, { ...commands, OutFile: `"${desinstalador}"` }, cabecera + (await this.computeFinalScript(script, false, archs)));
@@ -77,19 +84,21 @@ export async function compilar(proyecto = join(RAIZ, 'apps', 'desktop')) {
     if (!exe || !existsSync(exe)) throw new Error('electron-builder no dejó ningún instalador');
     const instalador = `${exe.slice(0, -4)}.bin`;
     renameSync(exe, instalador);
-    return { carpeta, instalador, desinstalador };
+    return { carpeta, instalador, desinstalador, sha512 };
   } finally {
     NsisTarget.prototype.computeScriptAndSignUninstaller = original;
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { carpeta, instalador, desinstalador } = await compilar();
+  const { carpeta, instalador, desinstalador, sha512 } = await compilar();
   for (const [nombre, archivo] of [['instalador', instalador], ['desinstalador', desinstalador]]) {
     const { textos, iconos, nsis } = fichaDe(archivo);
     console.log(`\n${nombre}: compila sin un aviso (${statSync(archivo).size} bytes, NSIS ${nsis ?? '?'})`);
     for (const [clave, valor] of Object.entries(textos)) console.log(`  ${clave}: ${valor}`);
     console.log(`  icono: ${iconos.join(', ')}`);
   }
-  console.log(`\n${carpeta}`);
+  // La ventana busca el paquete dentro del instalador antes de tocar nada: que lo encuentre en uno de verdad.
+  if (!leeSuPaquete(instalador, sha512)) throw new Error('la ventana no encuentra el paquete dentro del instalador');
+  console.log(`\nla ventana encuentra su paquete y el SHA-512 cuadra\n${carpeta}`);
 }
