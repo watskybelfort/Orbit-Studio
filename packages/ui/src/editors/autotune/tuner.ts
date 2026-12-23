@@ -3,7 +3,7 @@
  * de la nota objetivo. Módulo puro; lo prueba `test/autotune-tuner.test.ts`.
  */
 
-import { midiNoteName } from '@orbit/core';
+import { formatUnit, midiNoteName } from '@orbit/core';
 import type { TunePoint } from './tune-history';
 
 /** Tope de la aguja (cents a cada lado). */
@@ -44,7 +44,5 @@ export function tunerReading(point: Pick<TunePoint, 'input' | 'target'> | null):
 
 /** «+12 ct», «−3 ct», «0 ct». */
 export function formatCents(cents: number): string {
-  const r = Math.round(cents);
-  if (r === 0) return '0 ct';
-  return `${r > 0 ? '+' : '−'}${Math.abs(r)} ct`;
+  return formatUnit(cents, 'ct', 0, { signed: true });
 }

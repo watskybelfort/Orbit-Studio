@@ -265,8 +265,8 @@ describe('pitch-shift del clip', () => {
 
   it('se dice en palabras', () => {
     expect(pitchLabel(0)).toBe('Sin transponer');
-    expect(pitchLabel(2.15)).toBe('+2 st +15 ¢');
-    expect(pitchLabel(-3)).toBe('−3 st');
-    expect(pitchLabel(-0.2)).toBe('−20 ¢');
+    expect(pitchLabel(2.15)).toBe('+2\u00a0st +15\u00a0¢');
+    expect(pitchLabel(-3)).toBe('−3\u00a0st');
+    expect(pitchLabel(-0.2)).toBe('−20\u00a0¢');
   });
 });

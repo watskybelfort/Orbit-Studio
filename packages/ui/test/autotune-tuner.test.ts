@@ -30,9 +30,9 @@ describe('afinador', () => {
   });
 
   it('formatCents con signo', () => {
-    expect(formatCents(12.4)).toBe('+12 ct');
-    expect(formatCents(-3.2)).toBe('−3 ct');
-    expect(formatCents(0.2)).toBe('0 ct');
+    expect(formatCents(12.4)).toBe('+12\u00a0ct');
+    expect(formatCents(-3.2)).toBe('−3\u00a0ct');
+    expect(formatCents(0.2)).toBe('0\u00a0ct');
   });
 });
 

@@ -9,7 +9,7 @@
  * Sin imports de `state/app`: recibe el proyecto y los ids ya resueltos.
  */
 
-import { tr, type Id, type Project } from '@orbit/core';
+import { formatPercent, tr, type Id, type Project } from '@orbit/core';
 import { STEM_LABELS, stemsToProduce, type StemKind, type StemSelection } from '../../state/stem-plan';
 import type { StemPhase } from '../../state/stem-separation';
 
@@ -36,7 +36,7 @@ export const DRUM_MODE_OPTIONS: readonly { value: StemSelection['drums']; label:
 /** 0..1 → «42 %». La barra nunca enseña más de 100 ni menos de 0. */
 export function percentText(fraction: number): string {
   const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
-  return `${Math.round(f * 100)} %`;
+  return formatPercent(f);
 }
 
 /** Segundos → «3:07» (o «1:02:05» si pasa de la hora). Sin duración: «—». */

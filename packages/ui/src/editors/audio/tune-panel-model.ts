@@ -20,6 +20,7 @@
 import {
   beatsInBar,
   detectionMayReplaceKey,
+  formatUnit,
   keyRootName,
   projectKeyFromDetection,
   tr,
@@ -419,9 +420,8 @@ export function joinPitch(semitones: number, cents: number): number {
 export function pitchLabel(pitch: number | undefined): string {
   const { semitones, cents } = splitPitch(pitch);
   if (semitones === 0 && cents === 0) return tr('Sin transponer', 'Not transposed');
-  const sign = (v: number) => (v > 0 ? `+${v}` : `−${Math.abs(v)}`);
   const parts: string[] = [];
-  if (semitones !== 0) parts.push(`${sign(semitones)} st`);
-  if (cents !== 0) parts.push(`${sign(cents)} ¢`);
+  if (semitones !== 0) parts.push(formatUnit(semitones, 'st', 0, { signed: true }));
+  if (cents !== 0) parts.push(formatUnit(cents, '¢', 0, { signed: true }));
   return parts.join(' ');
 }

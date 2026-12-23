@@ -13,7 +13,7 @@
  * vive aquí y se prueba en `test/vocal-notes-model.test.ts`.
  */
 
-import { midiNoteName, type TunedNote } from '@orbit/core';
+import { formatUnit, midiNoteName, type TunedNote } from '@orbit/core';
 
 /** Curva de tono en cents MIDI (6900 = La 440). `NaN` = frame sin voz. */
 export interface PitchCurve {
@@ -211,9 +211,7 @@ export function dragTargetKey(view: NotesView, startKey: number, startY: number,
 /** «La3 (+35 ¢)»: nombre de la nota cantada y cuánto se aparta. */
 export function describeSung(detectedCents: number): string {
   const key = Math.round(detectedCents / 100);
-  const off = Math.round(detectedCents - key * 100);
-  const sign = off > 0 ? '+' : off < 0 ? '−' : '±';
-  return `${midiNoteName(key)} (${sign}${Math.abs(off)} ¢)`;
+  return `${midiNoteName(key)} (${formatUnit(detectedCents - key * 100, '¢', 0, { signed: true })})`;
 }
 
 /** Nombre de la nota destino («La3»), en la convención del Piano Roll. */

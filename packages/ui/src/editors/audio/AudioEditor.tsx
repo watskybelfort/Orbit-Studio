@@ -24,7 +24,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newId, tr, vocalTuneOf, type Clip, type Command, type ProjectKey, type SampleRef } from '@orbit/core';
+import { formatGain, formatUnit, newId, tr, vocalTuneOf, type Clip, type Command, type ProjectKey, type SampleRef } from '@orbit/core';
 import { detectTransients } from '@orbit/engine';
 import {
   analyzeSampleRef,
@@ -658,7 +658,7 @@ export function AudioEditor() {
           defaultValue={1}
           size={22}
           label={tr('Ganancia', 'Gain')}
-          format={(v) => `${Math.round(v * 100)}%`}
+          format={formatGain}
           onChange={(v) =>
             store.dispatch(
               { type: 'patchClips', patches: [{ id: clip.id, audioGain: v }] },
@@ -694,7 +694,7 @@ export function AudioEditor() {
           >
             −
           </button>
-          <span className="ae-pitch-value">{pitch.semitones > 0 ? `+${pitch.semitones}` : pitch.semitones} st</span>
+          <span className="ae-pitch-value">{formatUnit(pitch.semitones, 'st', 0, { signed: true })}</span>
           <button
             className="tbtn"
             aria-label={tr('Subir un semitono', 'Up one semitone')}
@@ -710,7 +710,7 @@ export function AudioEditor() {
             defaultValue={0}
             size={20}
             label="Cents"
-            format={(v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)} ¢`}
+            format={(v) => formatUnit(v, '¢', 0, { signed: true })}
             onChange={(v) => setPitch(pitch.semitones, v)}
           />
         </span>

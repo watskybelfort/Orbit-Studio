@@ -17,6 +17,7 @@ import {
   applyAutotunePreset,
   autotuneWarnings,
   tr,
+  formatSeconds,
   type AutotuneWarning,
   type Command,
   type EffectSlot,
@@ -263,7 +264,7 @@ export function latencyInfo(samples: number | null | undefined, sampleRate: numb
   return { ms, high, hint };
 }
 
-/** «12 ms», «3.4 ms». */
+/** «12 ms», «3,4 ms». */
 export function formatLatency(ms: number): string {
-  return ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`;
+  return formatSeconds(ms / 1000);
 }

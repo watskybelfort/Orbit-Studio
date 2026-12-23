@@ -19,6 +19,8 @@ import {
   formatParamRef,
   paramRefNorm,
   tr,
+  formatNumber,
+  formatPercent,
   type Lfo,
   type LfoShape,
   type Project,
@@ -170,7 +172,7 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
         defaultValue={0.25}
         size={28}
         label={tr('Cantidad', 'Amount')}
-        format={(v) => `${Math.round(v * 100)}%`}
+        format={(v) => formatPercent(v, { signed: true })}
         onChange={(v) => patch({ amount: v }, tr('Profundidad del LFO', 'LFO depth'), `lfo:${lfo.id}:amt`)}
       />
       <Knob
@@ -180,7 +182,7 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
         defaultValue={0}
         size={28}
         label={tr('Fase', 'Phase')}
-        format={(v) => `${Math.round(v * 360)}°`}
+        format={(v) => `${formatNumber(v * 360)}°`}
         onChange={(v) => patch({ phase: v }, tr('Fase del LFO', 'LFO phase'), `lfo:${lfo.id}:phase`)}
       />
 

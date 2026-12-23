@@ -8,7 +8,7 @@
  */
 
 import { useMemo } from 'react';
-import { tr } from '@orbit/core';
+import { formatUnit, tr } from '@orbit/core';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import './project-info.css';
@@ -87,7 +87,7 @@ export function ProjectInfo() {
 
       <div className="pinfo-stats">
         <Stat label={tr('Duración', 'Length')} value={formatDuration(stats.duration)} />
-        <Stat label="Tempo" value={`${project.tempo.toFixed(1)} BPM`} />
+        <Stat label="Tempo" value={formatUnit(project.tempo, 'BPM', 1, { trim: true })} />
         <Stat label={tr('Compás', 'Time sig.')} value={`${project.timeSig.num}/${project.timeSig.den}`} />
         <Stat label={tr('Canales', 'Channels')} value={stats.channels} />
         <Stat label={tr('Patrones', 'Patterns')} value={stats.patterns} />

@@ -73,10 +73,10 @@ describe('ventana de stems: fases y números', () => {
   });
 
   it('el porcentaje se recorta a 0..100 y aguanta valores rotos', () => {
-    expect(percentText(0.424)).toBe('42 %');
-    expect(percentText(1.3)).toBe('100 %');
-    expect(percentText(-1)).toBe('0 %');
-    expect(percentText(Number.NaN)).toBe('0 %');
+    expect(percentText(0.424)).toBe('42\u00a0%');
+    expect(percentText(1.3)).toBe('100\u00a0%');
+    expect(percentText(-1)).toBe('0\u00a0%');
+    expect(percentText(Number.NaN)).toBe('0\u00a0%');
   });
 
   it('la duración se lee como reloj', () => {

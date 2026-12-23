@@ -27,6 +27,8 @@ import {
   tr,
   vocalTuneOf,
   VOCAL_TUNE_STYLES,
+  formatPercent,
+  formatUnit,
   type Clip,
   type Project,
   type ProjectKey,
@@ -348,7 +350,7 @@ export function TunePanel({
           defaultValue={defaultTuneSettings(settings.style).retuneMs}
           size={24}
           label={tr('Velocidad', 'Speed')}
-          format={(v) => (Math.round(v) === 0 ? tr('Al instante', 'Instant') : `${Math.round(v)} ms`)}
+          format={(v) => (Math.round(v) === 0 ? tr('Al instante', 'Instant') : formatUnit(v, 'ms'))}
           onChange={(v) => setSettings((s) => ({ ...s, retuneMs: Math.round(v) }))}
         />
         <Knob
@@ -358,7 +360,7 @@ export function TunePanel({
           defaultValue={defaultTuneSettings(settings.style).humanize}
           size={24}
           label={tr('Humanizar', 'Humanize')}
-          format={(v) => `${Math.round(v * 100)}%`}
+          format={formatPercent}
           onChange={(v) => setSettings((s) => ({ ...s, humanize: v }))}
         />
         <Knob
@@ -368,7 +370,7 @@ export function TunePanel({
           defaultValue={1}
           size={24}
           label={tr('Fuerza', 'Strength')}
-          format={(v) => `${Math.round(v * 100)}%`}
+          format={formatPercent}
           onChange={(v) => setSettings((s) => ({ ...s, strength: v }))}
         />
         <label className="ae-field">
@@ -469,7 +471,7 @@ export function TunePanel({
               defaultValue={1}
               size={22}
               label={tr('Fuerza', 'Strength')}
-              format={(v) => `${Math.round(v * 100)}%`}
+              format={formatPercent}
               onChange={(v) => setSimple((s) => ({ ...s, strength: v }))}
             />
             <label className="ae-field">
@@ -494,7 +496,7 @@ export function TunePanel({
               >
                 {[-12, -7, -5, -3, 0, 3, 5, 7, 12].map((st) => (
                   <option key={st} value={st}>
-                    {st > 0 ? `+${st}` : st} st
+                    {formatUnit(st, 'st', 0, { signed: true })}
                   </option>
                 ))}
               </select>
