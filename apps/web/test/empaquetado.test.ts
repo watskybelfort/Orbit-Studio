@@ -72,8 +72,8 @@ describe('la web, empaquetada', () => {
     for (const pagina of de(/\.html$/)) expect(kB([pagina]), pagina.fileName).toBeLessThan(18);
     const luego = js().filter((f) => !deEntrada.includes(f));
     const deSeccion = (f: Archivo) => /componer|voz|notas|llevar|llegada|enlace/.test(f.fileName);
-    // El motor y el modelo eran 135 en la ficha. En la v4 van por 143: medidores por efecto, loops a tempo y redobles.
-    expect(kB(luego.filter((f) => !deSeccion(f)))).toBeLessThan(150);
+    // El motor y el modelo: 126. Lo que nadie usa de `core` se queda fuera (`treeshake`, en vite.config.ts).
+    expect(kB(luego.filter((f) => !deSeccion(f)))).toBeLessThan(135);
     // Bajan al acercarse a su sección: 9 «Tu voz», 36 el compositor (la ficha le daba 62) y 6 «Llévate tu beat».
     expect(kB(luego.filter(deSeccion))).toBeLessThan(55);
   });
