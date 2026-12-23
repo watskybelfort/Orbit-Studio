@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { useLayer } from '../../kit/overlay/useLayer';
 import { NumberScrubber } from '../../widgets/NumberScrubber';
 import { SHAPE_LABELS, shapePoints, type CurveShape } from './curve-tools';
 import { tr, trCount, type AutomationPoint } from '@orbit/core';
@@ -49,17 +50,11 @@ export function ShapeDialog({
   const [phase, setPhase] = useState(0);
   const [resolution, setResolution] = useState(12);
   const [seed, setSeed] = useState(1);
+  const box = useRef<HTMLDivElement>(null);
   const shapeSelect = useRef<HTMLSelectElement>(null);
+  useLayer(box, 'panel', onClose);
 
-  useEffect(() => {
-    const invoker = document.activeElement;
-    shapeSelect.current?.focus({ preventScroll: true });
-    return () => {
-      if (invoker instanceof HTMLElement && invoker.isConnected) {
-        invoker.focus({ preventScroll: true });
-      }
-    };
-  }, []);
+  useEffect(() => shapeSelect.current?.focus({ preventScroll: true }), []);
 
   const points = shapePoints({
     shape,
@@ -81,20 +76,8 @@ export function ShapeDialog({
   });
   useEffect(() => () => onPreview(null), [onPreview]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-
   return (
-    <div className="au-shape popup" role="dialog" aria-label={tr('Generador de formas', 'Shape generator')} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={box} className="au-shape popup" role="dialog" aria-label={tr('Generador de formas', 'Shape generator')} onPointerDown={(e) => e.stopPropagation()}>
       <div className="au-shape-head">
         <span className="au-shape-title">{tr('Forma', 'Shape')}</span>
         <button className="tbtn" onClick={onClose} title={tr('Cerrar sin tocar la curva (Esc)', 'Close without touching the curve (Esc)')}>

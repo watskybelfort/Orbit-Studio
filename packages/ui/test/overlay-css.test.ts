@@ -48,3 +48,22 @@ describe('overlay.css', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*html\[data-style\] \.ov \{\s*--ov-out: 0ms;/);
   });
 });
+
+describe('Esc lo reparte la pila, no cada cuadro', () => {
+  // Lo que flota sin pasar por `Overlay`: si uno se pone su propia escucha en la
+  // ventana, vuelve a cerrar a la vez que lo de encima.
+  it.each([
+    'editors/pianoroll/ArpDialog.tsx',
+    'editors/pianoroll/RiffDialog.tsx',
+    'editors/automation/ShapeDialog.tsx',
+  ])('%s entra en la pila', (file) => {
+    const source = readSource(file);
+    expect(source).toMatch(/useLayer\(\w+, '(panel|dialog)', \w+\);/);
+    expect(source).not.toContain('Escape');
+    expect(source).not.toContain("addEventListener('keydown'");
+  });
+
+  it.each(['widgets/NumberScrubber.tsx', 'editors/playlist/Playlist.tsx'])('%s: el Esc del nombre que se está escribiendo no cierra el menú', (file) => {
+    expect(readSource(file)).toContain('data-escape="own"');
+  });
+});

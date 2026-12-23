@@ -3568,6 +3568,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               {renaming ? (
                 <input
                   className="pl-take-name-input"
+                  data-escape="own"
                   autoFocus
                   value={takeRename.value}
                   aria-label={tr(`Nombre de la toma ${row.number}`, `Name of take ${row.number}`)}

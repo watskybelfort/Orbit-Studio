@@ -1831,13 +1831,6 @@ export function PianoRoll() {
       if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') {
         return;
       }
-      // Esc con el arpegiador abierto = cancelar (las notas vuelven a como
-      // estaban). Va lo primero: con el panel abierto, Esc no es otra cosa.
-      if (e.code === 'Escape' && arpOpen) {
-        e.preventDefault();
-        cancelArp();
-        return;
-      }
       const root = rootRef.current;
       const here = hovering.current || (root !== null && root.contains(document.activeElement));
       if (!e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {

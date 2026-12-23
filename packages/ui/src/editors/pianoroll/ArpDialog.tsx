@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatPan, formatPercent, formatTimes, formatUnit, tr } from '@orbit/core';
 import type { ArpLevels, ArpMode, ArpeggiateOptions } from '@orbit/core';
+import { useLayer } from '../../kit/overlay/useLayer';
 import { Knob } from '../../widgets/Knob';
 
 const MODES: { id: ArpMode; label: string; hint: string }[] = [
@@ -122,6 +123,8 @@ export function ArpDialog({
   const [settings, setSettings] = useState<ArpSettings>(ARP_DEFAULTS);
   /** El primer render ya previsualiza: el panel nunca se ve "sin efecto". */
   const first = useRef(true);
+  const box = useRef<HTMLDivElement>(null);
+  useLayer(box, 'panel', onCancel);
 
   const preview = useCallback(
     (next: ArpSettings) => {
@@ -146,7 +149,7 @@ export function ArpDialog({
   const modeHint = MODES.find((m) => m.id === settings.mode)?.hint;
 
   return (
-    <div className="pr-arp" onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={box} className="pr-arp" onPointerDown={(e) => e.stopPropagation()}>
       <div className="pr-riff-head">
         <span className="pr-riff-title">{tr('Arpegiador', 'Arpeggiator')}</span>
         <button

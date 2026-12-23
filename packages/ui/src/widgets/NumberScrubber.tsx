@@ -87,6 +87,8 @@ export function NumberScrubber({
     return (
       <input
         className="scrubber-input"
+        // Su Esc deshace lo escrito; el siguiente ya cierra el menú de alrededor.
+        data-escape="own"
         autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}

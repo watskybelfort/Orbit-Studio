@@ -4,8 +4,9 @@
  * determinista por semilla); aquí solo viven las opciones y los botones.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SCALES, keyRootName, riff, tr, type Note, type RiffCharacter } from '@orbit/core';
+import { useLayer } from '../../kit/overlay/useLayer';
 
 /** Densidades ofrecidas (notas por compás). */
 const DENSITIES = [1, 2, 3, 4, 6, 8, 12, 16];
@@ -56,6 +57,8 @@ export function RiffDialog({
   const [octaves, setOctaves] = useState(2);
   const [character, setCharacter] = useState<RiffCharacter>('sostenido');
   const [replace, setReplace] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useLayer(box, 'panel', onClose);
 
   const generate = (withSeed: number) => {
     setSeed(withSeed);
@@ -76,10 +79,10 @@ export function RiffDialog({
   };
 
   return (
-    <div className="pr-riff" onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={box} className="pr-riff" onPointerDown={(e) => e.stopPropagation()}>
       <div className="pr-riff-head">
         <span className="pr-riff-title">{tr('Máquina de riffs', 'Riff machine')}</span>
-        <button className="tbtn" onClick={onClose} title={tr('Cerrar (Alt+G)', 'Close (Alt+G)')}>
+        <button className="tbtn" onClick={onClose} title={tr('Cerrar (Esc)', 'Close (Esc)')}>
           ✕
         </button>
       </div>
