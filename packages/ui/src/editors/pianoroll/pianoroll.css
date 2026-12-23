@@ -144,7 +144,7 @@ html[data-theme='acrylic'] .pianoroll {
   color: var(--text-dim);
 }
 
-.pr-field select {
+.pr-field select:not(.o-sel) {
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -298,7 +298,7 @@ html[data-theme='light'] .pr-key.black {
   justify-content: space-between;
 }
 
-.pr-riff-grid .pr-field select,
+.pr-riff-grid .pr-field select:not(.o-sel),
 .pr-riff input[type='number'] {
   min-width: 0;
   flex: 1;
@@ -430,7 +430,7 @@ html[data-theme='acrylic'] .pr-key.black.active {
   justify-content: space-between;
 }
 
-.pr-arp-rows .pr-field select {
+.pr-arp-rows .pr-field select:not(.o-sel) {
   min-width: 0;
   flex: 1;
 }

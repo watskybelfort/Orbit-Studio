@@ -43,27 +43,6 @@ html[data-style='soft'] .pr-field {
   font-size: var(--text-xs);
 }
 
-html[data-style='soft'] .pr-field select {
-  height: 26px;
-  padding: 0 4px 0 8px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-hover);
-  font-size: var(--text-sm);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .pr-field select:hover {
-  background: var(--fill-pressed);
-}
-
-html[data-style='soft'] .pr-field select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
 html[data-style='soft'] .pr-pattern-dot {
   width: 8px;
   height: 8px;
@@ -154,9 +133,7 @@ html[data-style='soft'] .pr-riff-grid {
   gap: 7px 8px;
 }
 
-html[data-style='soft'] .pr-riff-grid .pr-field select,
-html[data-style='soft'] .pr-riff input[type='number'],
-html[data-style='soft'] .pr-arp-rows .pr-field select {
+html[data-style='soft'] .pr-riff input[type='number'] {
   height: 24px;
   padding: 0 4px 0 7px;
   border-color: transparent;

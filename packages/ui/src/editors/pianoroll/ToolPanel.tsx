@@ -6,6 +6,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { tr } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { useLayer } from '../../kit/overlay/useLayer';
 
 export interface ToolPanelProps {
@@ -103,13 +104,14 @@ export function StepField({ value, title, onChange }: { value: number; title: st
   return (
     <label className="pr-field" title={title}>
       {tr('Paso', 'Step')}
-      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {STEPS.map((s, i) => (
-          <option key={s.label} value={i}>
-            {s.label}
-          </option>
-        ))}
-      </select>
+      <PopupButton
+        label={tr('Paso', 'Step')}
+        size="sm"
+        classic=""
+        value={value}
+        options={STEPS.map((s, i) => ({ value: i, label: s.label }))}
+        onChange={onChange}
+      />
     </label>
   );
 }

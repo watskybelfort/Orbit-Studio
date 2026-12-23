@@ -35,6 +35,7 @@ import {
   withRepeat,
   type RepeatChange,
 } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { useCollabStore } from '../../collab/collab-state';
 import { reportActivity } from '../../collab/presence';
 import { canRemovePattern, patternClipsHint, removePattern } from '../../palette/default-commands';
@@ -2199,13 +2200,15 @@ export function PianoRoll() {
               title={tr('Patrón que estás editando (cambia también el patrón activo)', 'Pattern you’re editing (also changes the active pattern)')}
             >
               <span className="pr-pattern-dot" style={{ background: pattern.color }} />
-              <select value={pattern.id} onChange={(e) => setActivePattern(e.target.value)}>
-                {project.patternOrder.map((pid) => (
-                  <option key={pid} value={pid}>
-                    {localizedDefaultName(project.patterns[pid]?.name ?? pid)}
-                  </option>
-                ))}
-              </select>
+              <PopupButton
+                label={tr('Patrón que editas', 'Pattern you edit')}
+                search={tr('Buscar patrón', 'Search patterns')}
+                size="sm"
+                classic=""
+                value={pattern.id}
+                options={project.patternOrder.map((pid) => ({ value: pid, label: localizedDefaultName(project.patterns[pid]?.name ?? pid) }))}
+                onChange={setActivePattern}
+              />
               {/* Borrar el patrón que se está editando. Deshabilitado con uno
                   solo: core lanza en vez de dejar el proyecto sin patrones. */}
               <button
@@ -2247,11 +2250,14 @@ export function PianoRoll() {
           <span className="pr-group-label">{tr('Rejilla', 'Grid')}</span>
           <div className="pr-group-row">
             <label className="pr-field" title={tr('A qué se pegan las notas al crearlas y moverlas', 'What notes snap to when you create and move them')}>
-              <select value={snapIdx} onChange={(e) => setSnapIdx(Number(e.target.value))}>
-                {SNAP_ORDER.map((i) => (
-                  <option key={i} value={i}>{SNAPS[i]!.label}</option>
-                ))}
-              </select>
+              <PopupButton
+                label={tr('Rejilla', 'Grid')}
+                size="sm"
+                classic=""
+                value={snapIdx}
+                options={SNAP_ORDER.map((i) => ({ value: i, label: SNAPS[i]!.label }))}
+                onChange={setSnapIdx}
+              />
             </label>
             <button
               className="tbtn"
@@ -2276,16 +2282,23 @@ export function PianoRoll() {
                 'Scale highlighted on the keyboard and used by the lock. Starts in the song’s key; changing it here only affects this editor',
               )}
             >
-              <select value={scaleRoot} onChange={(e) => setScaleRoot(Number(e.target.value))}>
-                {KEY_ROOT_NAMES.map((n, i) => (
-                  <option key={n} value={i}>{n}</option>
-                ))}
-              </select>
-              <select value={scaleName} onChange={(e) => setScaleName(e.target.value)}>
-                {Object.keys(SCALES).map((s) => (
-                  <option key={s} value={s}>{scaleLabel(s)}</option>
-                ))}
-              </select>
+              <PopupButton
+                label={tr('Tónica', 'Root')}
+                size="sm"
+                classic=""
+                value={scaleRoot}
+                options={KEY_ROOT_NAMES.map((n, i) => ({ value: i, label: n }))}
+                onChange={setScaleRoot}
+              />
+              <PopupButton
+                label={tr('Escala', 'Scale')}
+                search={tr('Buscar escala', 'Search scales')}
+                size="sm"
+                classic=""
+                value={scaleName}
+                options={Object.keys(SCALES).map((s) => ({ value: s, label: scaleLabel(s) }))}
+                onChange={setScaleName}
+              />
             </label>
             <button
               className={`tbtn${scaleLock ? ' active' : ''}`}
@@ -2301,11 +2314,15 @@ export function PianoRoll() {
               className="pr-field"
               title={tr('Acorde que se estampa al crear una nota (y el que aplica el botón)', 'Chord stamped when you create a note (and the one the button applies)')}
             >
-              <select value={chordIdx} onChange={(e) => setChordIdx(Number(e.target.value))}>
-                {CHORDS.map((c, i) => (
-                  <option key={c.label} value={i}>{c.label}</option>
-                ))}
-              </select>
+              <PopupButton
+                label={tr('Acorde', 'Chord')}
+                search={tr('Buscar acorde', 'Search chords')}
+                size="sm"
+                classic=""
+                value={chordIdx}
+                options={CHORDS.map((c, i) => ({ value: i, label: c.label }))}
+                onChange={setChordIdx}
+              />
               {/* El desplegable solo decidía qué se estampa al CREAR una nota.
                   Esto lo aplica a lo que ya está escrito, que es lo que uno
                   quiere cuando ya tiene la melodía puesta. */}

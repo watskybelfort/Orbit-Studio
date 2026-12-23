@@ -6,6 +6,7 @@
 
 import { useRef, useState } from 'react';
 import { SCALES, keyRootName, riff, tr, type Note, type RiffCharacter } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { useLayer } from '../../kit/overlay/useLayer';
 
 /** Densidades ofrecidas (notas por compás). */
@@ -97,62 +98,69 @@ export function RiffDialog({
       <div className="pr-riff-grid">
         <label className="pr-field">
           {tr('Densidad', 'Density')}
-          <select value={density} onChange={(e) => setDensity(Number(e.target.value))}>
-            {DENSITIES.map((d) => (
-              <option key={d} value={d}>
-                {tr(`${d}/compás`, `${d}/bar`)}
-              </option>
-            ))}
-          </select>
+          <PopupButton
+            label={tr('Densidad', 'Density')}
+            size="sm"
+            wide
+            classic=""
+            value={density}
+            options={DENSITIES.map((d) => ({ value: d, label: tr(`${d}/compás`, `${d}/bar`) }))}
+            onChange={setDensity}
+          />
         </label>
         <label className="pr-field">
           {tr('Compases', 'Bars')}
-          <select value={bars} onChange={(e) => setBars(Number(e.target.value))}>
-            {[1, 2, 3, 4, 6, 8, 12, 16].map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
+          <PopupButton
+            label={tr('Compases', 'Bars')}
+            size="sm"
+            wide
+            classic=""
+            value={bars}
+            options={[1, 2, 3, 4, 6, 8, 12, 16].map((b) => ({ value: b, label: String(b) }))}
+            onChange={setBars}
+          />
         </label>
         <label
           className="pr-field"
           title={tr('Octava más grave del riff (convención FL: C5 = 60)', 'Lowest octave of the riff (FL convention: C5 = 60)')}
         >
           {tr('Octava', 'Octave')}
-          <select value={octaveLow} onChange={(e) => setOctaveLow(Number(e.target.value))}>
-            {[1, 2, 3, 4, 5, 6, 7].map((o) => (
-              <option key={o} value={o}>
-                C{o}
-              </option>
-            ))}
-          </select>
+          <PopupButton
+            label={tr('Octava', 'Octave')}
+            size="sm"
+            wide
+            classic=""
+            value={octaveLow}
+            options={[1, 2, 3, 4, 5, 6, 7].map((o) => ({ value: o, label: `C${o}` }))}
+            onChange={setOctaveLow}
+          />
         </label>
         <label className="pr-field" title={tr('Cuántas octavas puede recorrer el motivo', 'How many octaves the motif can span')}>
           {tr('Rango', 'Range')}
-          <select value={octaves} onChange={(e) => setOctaves(Number(e.target.value))}>
-            {[1, 2, 3, 4].map((o) => (
-              <option key={o} value={o}>
-                {o} 8va
-              </option>
-            ))}
-          </select>
+          <PopupButton
+            label={tr('Rango', 'Range')}
+            size="sm"
+            wide
+            classic=""
+            value={octaves}
+            options={[1, 2, 3, 4].map((o) => ({ value: o, label: `${o} 8va` }))}
+            onChange={setOctaves}
+          />
         </label>
         <label
           className="pr-field pr-riff-wide"
           title={CHARACTERS.find((c) => c.id === character)?.hint}
         >
           {tr('Carácter', 'Character')}
-          <select
+          <PopupButton
+            label={tr('Carácter', 'Character')}
+            size="sm"
+            wide
+            classic=""
             value={character}
-            onChange={(e) => setCharacter(e.target.value as RiffCharacter)}
-          >
-            {CHARACTERS.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            options={CHARACTERS.map((c) => ({ value: c.id, label: c.label }))}
+            onChange={setCharacter}
+          />
         </label>
         <label
           className="pr-field pr-riff-wide"

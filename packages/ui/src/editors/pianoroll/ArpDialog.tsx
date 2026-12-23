@@ -12,6 +12,7 @@
 
 import { formatPan, formatPercent, formatTimes, formatUnit, tr } from '@orbit/core';
 import type { ArpLevels, ArpMode, ArpeggiateOptions } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { Knob } from '../../widgets/Knob';
 import { stepBeats, StepField, ToolPanel, useLiveSettings } from './ToolPanel';
 
@@ -124,16 +125,15 @@ export function ArpDialog({
       <div className="pr-arp-rows">
         <label className="pr-field pr-arp-wide" title={modeHint}>
           {tr('Patrón', 'Pattern')}
-          <select
+          <PopupButton
+            label={tr('Patrón del arpegio', 'Arpeggio pattern')}
+            size="sm"
+            wide
+            classic=""
             value={settings.mode}
-            onChange={(e) => patch({ mode: e.target.value as ArpMode })}
-          >
-            {MODES.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
+            options={MODES.map((m) => ({ value: m.id, label: m.label }))}
+            onChange={(mode) => patch({ mode })}
+          />
         </label>
 
         <StepField value={settings.stepIdx} title={tr('Cada cuánto cae una nota del arpegio', 'How often an arpeggio note lands')} onChange={(stepIdx) => patch({ stepIdx })} />
@@ -143,24 +143,28 @@ export function ArpDialog({
           title={tr('Octavas que recorre el ciclo por encima del acorde', 'Octaves the cycle covers above the chord')}
         >
           {tr('Rango', 'Range')}
-          <select value={settings.octaves} onChange={(e) => patch({ octaves: Number(e.target.value) })}>
-            {[1, 2, 3, 4].map((o) => (
-              <option key={o} value={o}>
-                {o} 8va
-              </option>
-            ))}
-          </select>
-          <select
+          <PopupButton
+            label={tr('Rango', 'Range')}
+            size="sm"
+            wide
+            classic=""
+            value={settings.octaves}
+            options={[1, 2, 3, 4].map((o) => ({ value: o, label: `${o} 8va` }))}
+            onChange={(octaves) => patch({ octaves })}
+          />
+          <PopupButton
+            label={tr('Por dónde empieza', 'Where it starts')}
+            size="sm"
+            wide
+            classic=""
             value={settings.octaveMode}
-            title={tr(
-              'Normal empieza abajo; invertido empieza por la octava de arriba',
-              'Normal starts low; reversed starts from the top octave',
-            )}
-            onChange={(e) => patch({ octaveMode: e.target.value as 'normal' | 'reverse' })}
-          >
-            <option value="normal">{tr('Normal', 'Normal')}</option>
-            <option value="reverse">{tr('Invertido', 'Reversed')}</option>
-          </select>
+            title={tr('Normal empieza abajo; invertido empieza por la octava de arriba', 'Normal starts low; reversed starts from the top octave')}
+            options={[
+              { value: 'normal', label: tr('Normal', 'Normal') },
+              { value: 'reverse', label: tr('Invertido', 'Reversed') },
+            ]}
+            onChange={(octaveMode) => patch({ octaveMode })}
+          />
         </label>
       </div>
 
