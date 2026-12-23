@@ -20,7 +20,7 @@ html[data-style='soft'] .pl-field select {
   max-width: 160px;
   padding: 0 4px 0 8px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition:
@@ -44,7 +44,7 @@ html[data-style='soft'] .pl-add {
   height: 26px;
   padding: 0 9px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   color: var(--text-dim);
   font-size: var(--text-xs);
@@ -198,7 +198,7 @@ html[data-style='soft'] .pl-take-badge {
   height: 16px;
   padding: 0 6px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-pressed);
   font-size: var(--text-2xs);
   line-height: 16px;
@@ -229,12 +229,12 @@ html[data-style='soft'] .pl-marker-name,
 html[data-style='soft'] .pl-marker-field input,
 html[data-style='soft'] .pl-marker-field select {
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
 }
 
 html[data-style='soft'] .pl-take-pick {
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 
 html[data-style='soft'] .pl-take-row.on .pl-take-pick {

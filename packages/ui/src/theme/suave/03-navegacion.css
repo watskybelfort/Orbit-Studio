@@ -17,14 +17,14 @@ html[data-style='soft'] .studio-nav__tabs {
   gap: 2px;
   padding: 3px;
   background: var(--fill-hover);
-  border-radius: 9px;
+  border-radius: var(--r-md);
 }
 
 html[data-style='soft'] .studio-nav__editor {
   height: 28px;
   padding: 0 9px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--text-dim);
@@ -59,7 +59,7 @@ html[data-style='soft'] .studio-nav kbd {
   min-width: 18px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--fill-hover);
   color: var(--text-dim);
   font-size: var(--text-2xs);
@@ -84,7 +84,7 @@ html[data-style='soft'] .studio-nav__tools {
   padding: 0 4px 0 8px;
   border-color: transparent;
   background: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   color: var(--text-dim);
   font-size: var(--text-sm);
   transition:
@@ -111,7 +111,7 @@ html[data-style='soft'] .studio-nav__layout {
 html[data-style='soft'] .studio-nav__utility {
   height: 26px;
   padding: 0 9px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   font-size: var(--text-sm);
   gap: 6px;
   transition:
@@ -161,7 +161,7 @@ html[data-style='soft'] .studio-nav__search {
   padding: 0 8px 0 10px;
   gap: 7px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   color: var(--text-dim);
   font-size: var(--text-sm);

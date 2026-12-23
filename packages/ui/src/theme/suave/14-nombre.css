@@ -21,7 +21,7 @@ html[data-style='soft'] .name-dialog__input {
   height: 32px;
   padding: 0 11px;
   border-color: var(--hairline);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   font-size: var(--text-md);
 }
 
@@ -40,7 +40,7 @@ html[data-style='soft'] .name-dialog__btn {
   height: 30px;
   padding: 0 15px;
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   color: var(--text-dim);
   font-size: var(--text-sm);

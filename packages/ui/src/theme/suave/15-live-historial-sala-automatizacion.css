@@ -70,7 +70,7 @@ html[data-style='soft'] .live-stop {
   height: 26px;
   padding: 0 11px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-xs);
   transition:
@@ -116,7 +116,7 @@ html[data-style='soft'] .hist-row {
   gap: 9px;
   padding: 6px 9px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   transition: background-color 110ms var(--ease-out);
 }
 
@@ -164,7 +164,7 @@ html[data-style='soft'] .ver-input {
   height: 28px;
   padding: 0 10px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition: box-shadow 120ms var(--ease-out);
@@ -179,7 +179,7 @@ html[data-style='soft'] .ver-btn {
   height: 26px;
   padding: 0 10px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-xs);
   transition:
@@ -205,7 +205,7 @@ html[data-style='soft'] .ver-row {
 
 html[data-style='soft'] .ver-main {
   padding: 5px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 
 html[data-style='soft'] .ver-main:hover {
@@ -216,13 +216,13 @@ html[data-style='soft'] .ver-diff {
   margin: 2px 0 7px 18px;
   padding: 8px 10px;
   border-left: 2px solid var(--accent-mark);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--r-md) var(--r-md) 0;
   background: var(--fill-hover);
 }
 
 html[data-style='soft'] .ver-compare {
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
 }
 
@@ -230,7 +230,7 @@ html[data-style='soft'] .ver-select {
   height: 26px;
   padding: 0 5px;
   border-color: transparent;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--fill-pressed);
   transition: background-color 120ms var(--ease-out);
 }
@@ -260,7 +260,7 @@ html[data-style='soft'] .collab-input {
   height: 28px;
   padding: 0 10px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition: box-shadow 120ms var(--ease-out);
@@ -288,7 +288,7 @@ html[data-style='soft'] .collab-btn {
   height: 30px;
   padding: 0 14px;
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition:
@@ -335,7 +335,7 @@ html[data-style='soft'] .collab-note {
 html[data-style='soft'] .collab-note code {
   padding: 1px 6px;
   border-color: transparent;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--fill-pressed);
   font-size: var(--text-2xs);
 }
@@ -343,7 +343,7 @@ html[data-style='soft'] .collab-note code {
 html[data-style='soft'] .collab-warn {
   padding: 9px 12px;
   border-left: 3px solid var(--accent-mark);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--r-md) var(--r-md) 0;
   background: var(--fill-selected);
   font-size: var(--text-xs);
   line-height: 1.55;
@@ -436,7 +436,7 @@ html[data-style='soft'] .net-list {
 html[data-style='soft'] .net-row {
   padding: 6px 8px;
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
 }
 
@@ -482,7 +482,7 @@ html[data-style='soft'] .au-field select {
   height: 26px;
   padding: 0 5px 0 9px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-xs);
   transition:
@@ -503,7 +503,7 @@ html[data-style='soft'] .au-delete {
   height: 26px;
   padding: 0 11px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-xs);
   transition:
@@ -537,7 +537,7 @@ html[data-style='soft'] .au-create {
   height: 30px;
   padding: 0 16px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--accent-fill);
   color: var(--on-accent);
   font-size: var(--text-sm);
@@ -559,14 +559,14 @@ html[data-style='soft'] .au-tools {
   gap: 2px;
   padding: 3px;
   border-color: transparent;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
 }
 
 html[data-style='soft'] .au-tool {
   height: 24px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   font-size: var(--text-xs);
   transition:
     background-color 110ms var(--ease-out),

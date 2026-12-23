@@ -253,16 +253,16 @@ function winner(rules: Index, path: Compound[], names: string[]): string | null 
 type Vars = Record<string, string>;
 
 /** Sustituye los `var()` con lo que valen EN ese elemento (o en quien lo hereda). */
-function substitute(rules: Index, value: string, path: Compound[], vars: Vars, accent?: string): string {
+function substitute(rules: Index, value: string, path: Compound[], vars: Vars, chosen: Vars = {}): string {
   let out = value;
   for (let guard = 0; out.includes('var(') && guard < 50; guard++) {
     const at = out.lastIndexOf('var(');
     const end = out.indexOf(')', at);
     const [name, ...fallback] = splitTop(out.slice(at + 4, end), ',');
-    let found: string | null = name === '--accent' ? accent ?? null : null;
+    let found: string | null = chosen[name!] ?? null;
     for (let i = path.length; i > 0 && found === null; i--) {
       const declared = winner(rules, path.slice(0, i), [name!]);
-      if (declared !== null) found = substitute(rules, declared, path.slice(0, i), vars, accent);
+      if (declared !== null) found = substitute(rules, declared, path.slice(0, i), vars, chosen);
     }
     found ??= vars[name!] ?? null;
     if (found === null && fallback.length === 0) throw new Error(`sin valor: ${name}`);
@@ -378,19 +378,22 @@ export interface PaintOptions {
   root?: Record<string, string>;
   /** El acento que eligió quien usa la app: va en línea en `<html>` y gana a las hojas. */
   accent?: string;
+  /** Lo demás que Ajustes escribe ahí: `{ '--radius': '14px' }`. */
+  user?: Vars;
   /** Variables que el componente escribe en línea (el color de un canal). */
   vars?: Vars;
   last?: LastSheet;
 }
 
-function reader(theme: Theme, path: Path, { style = 'soft', root = {}, accent, vars = {}, last: sheet = 'theme' }: PaintOptions) {
+function reader(theme: Theme, path: Path, { style = 'soft', root = {}, accent, user = {}, vars = {}, last: sheet = 'theme' }: PaintOptions) {
+  const chosen: Vars = accent === undefined ? user : { ...user, '--accent': accent };
   const html = Object.entries({ 'data-theme': theme, 'data-style': style, ...root }).map(([name, value]) => `[${name}=${value}]`);
   const els = [`html${html.join('')}`, ...path].map(parseCompound);
   const rules = RULES[sheet];
   const read = (i: number, ...names: string[]): string | null => {
     const upTo = els.slice(0, i + 1);
     const value = winner(rules, upTo, names);
-    return value === null ? null : substitute(rules, value, upTo, vars, accent);
+    return value === null ? null : substitute(rules, value, upTo, vars, chosen);
   };
   return { last: els.length - 1, read };
 }

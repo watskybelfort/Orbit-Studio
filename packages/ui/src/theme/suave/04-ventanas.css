@@ -38,7 +38,7 @@ html[data-style='soft'] .iw-title > button {
   height: 22px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: none;
   color: var(--text-dim);
   display: inline-flex;
@@ -137,7 +137,7 @@ html[data-style='soft'] .detached-bar-btn {
   height: 22px;
   padding: 0 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   font-size: var(--text-sm);
   color: var(--text-dim);
   transition:

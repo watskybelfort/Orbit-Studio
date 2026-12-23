@@ -32,7 +32,7 @@ html[data-style='soft'] .recovery-btn {
   height: 26px;
   padding: 0 12px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition:

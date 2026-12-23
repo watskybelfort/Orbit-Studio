@@ -30,7 +30,7 @@ html[data-style='soft'] .nova-audition {
   height: 26px;
   padding: 0 11px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   color: var(--text);
   font-size: var(--text-xs);
@@ -60,7 +60,7 @@ html[data-style='soft'] .nova-search {
   margin-bottom: 8px;
   padding: 0 10px;
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition: box-shadow 120ms var(--ease-out);
@@ -75,7 +75,7 @@ html[data-style='soft'] .nova-cat {
   height: 28px;
   padding: 0 9px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   font-size: var(--text-xs);
   transition:
     background-color 110ms var(--ease-out),
@@ -102,7 +102,7 @@ html[data-style='soft'] .nova-list {
 html[data-style='soft'] .nova-item {
   padding: 8px 10px;
   border-color: transparent;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   transition:
     background-color 110ms var(--ease-out),
@@ -157,7 +157,7 @@ html[data-style='soft'] .prisma-btn {
   height: 26px;
   padding: 0 11px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   color: var(--text);
   font-size: var(--text-xs);
@@ -196,7 +196,7 @@ html[data-style='soft'] .prisma-search {
   height: 30px;
   padding: 0 10px;
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition: box-shadow 120ms var(--ease-out);
@@ -211,7 +211,7 @@ html[data-style='soft'] .prisma-pack {
   height: 26px;
   padding: 0 9px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   transition:
     background-color 110ms var(--ease-out),
@@ -228,7 +228,7 @@ html[data-style='soft'] .prisma-cat {
   height: 27px;
   padding: 0 9px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   transition:
     background-color 110ms var(--ease-out),
     color 110ms var(--ease-out);
@@ -280,7 +280,7 @@ html[data-style='soft'] .prisma-grid {
 html[data-style='soft'] .prisma-item {
   padding: 7px 9px;
   border-color: transparent;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   transition:
     background-color 110ms var(--ease-out),
@@ -313,7 +313,7 @@ html[data-style='soft'] .prisma-select {
   height: 26px;
   padding: 0 6px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-pressed);
   font-size: var(--text-xs);
   transition: background-color 120ms var(--ease-out);
@@ -333,7 +333,7 @@ html[data-style='soft'] .prisma-keys {
 
 html[data-style='soft'] .prisma-piano {
   border-color: var(--hairline);
-  border-radius: 7px;
+  border-radius: var(--r-sm);
 }
 
 /* La blanca usa el token compartido: en oscuro/acrílico --surface-2 es casi
@@ -394,7 +394,7 @@ html[data-style='soft'] .ae-field select {
   height: 26px;
   padding: 0 5px 0 9px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-xs);
   transition: background-color 120ms var(--ease-out);

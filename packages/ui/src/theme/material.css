@@ -65,6 +65,61 @@
     corner-shape: var(--corner);
   }
 
+  /* Lo que cada módulo escribió con su propio radio sigue ahora al que elige cada uno. */
+  :where(html[data-style='soft']) :is(.pinfo-stat, .fxc-list, .gal-warn) {
+    border-radius: var(--r-md);
+  }
+
+  :where(html[data-style='soft'])
+    :is(
+      .menu-btn,
+      .iw-close,
+      .iw-max,
+      .route-cable__label,
+      .cmp-select,
+      .cmp-btn,
+      .cmp-input,
+      .cmp-seg,
+      .prisma-layer,
+      .claude-pending,
+      .claude-ask-input,
+      .claude-ask-send,
+      .rack-rename-input,
+      .rack-loose,
+      .pl-icon-btn,
+      .pl-take-name-input
+    ),
+  :where(html[data-style='soft']) :is(.pinfo-field, .input-route-track, .start-screen__choices, .start-screen__recents) :is(input, select, textarea, button) {
+    border-radius: var(--r-sm);
+  }
+
+  :where(html[data-style='soft'])
+    :is(
+      .iw-detach,
+      .sidebar-header__close,
+      .scrubber-input,
+      .user-folder-add,
+      .pack-gen-sel,
+      .pack-gen-count,
+      .pack-gen-go,
+      .rack-name-input,
+      .rack-mix-input,
+      .rack-group-fold,
+      .rack-group-btn,
+      .rack-group-name-input,
+      .rack-group-bus,
+      .pl-name-input,
+      .pl-take-del,
+      .pl-take-rename,
+      .ae-badge,
+      .at-warning,
+      .chan-wave-hint,
+      .km-zone,
+      .brs-btn
+    ) {
+    border-radius: var(--r-xs);
+  }
+
   /* Un solo velo para todo lo que tapa la app: color plano. Desenfocarla entera
      costaba un filtro a pantalla completa y no se leía mejor. */
   :where(html[data-style='soft']) dialog::backdrop,

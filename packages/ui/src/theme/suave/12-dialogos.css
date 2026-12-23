@@ -59,7 +59,7 @@ html[data-style='soft'] .about-btn {
   height: 30px;
   padding: 0 16px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   color: var(--text);
   font-size: var(--text-sm);
@@ -166,7 +166,7 @@ html[data-style='soft'] .sc-group-title {
 html[data-style='soft'] .sc-row {
   margin: 0 -6px;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   transition: background-color 100ms var(--ease-out);
 }
 
@@ -182,7 +182,7 @@ html[data-style='soft'] .sc-keys {
 html[data-style='soft'] .sc-keys kbd {
   padding: 1px 6px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--fill-pressed);
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--shadow-ink) 22%, transparent);
   font-size: var(--text-xs);
@@ -295,7 +295,7 @@ html[data-style='soft'] .studio-guide__footer {
 html[data-style='soft'] .studio-guide kbd {
   padding: 1px 5px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--fill-pressed);
   font-size: var(--text-xs);
 }
@@ -305,7 +305,7 @@ html[data-style='soft'] .studio-guide__footer .tbtn {
   margin-top: 10px;
   padding: 0 13px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   color: var(--text);
   font-size: var(--text-sm);
@@ -334,7 +334,7 @@ html[data-style='soft'] .palette-search {
   gap: 8px;
   height: 40px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   color: var(--text-dim);
 }
@@ -376,7 +376,7 @@ html[data-style='soft'] .palette-group-label {
 
 html[data-style='soft'] .palette-item {
   padding: 7px 10px;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   font-size: var(--text-md);
 }
 
@@ -429,7 +429,7 @@ html[data-style='soft'] .exp-seg {
   gap: 2px;
   padding: 3px;
   border: none;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   overflow: visible;
 }
@@ -438,7 +438,7 @@ html[data-style='soft'] .exp-seg-btn {
   height: 26px;
   padding: 0 12px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-dim);
   font-size: var(--text-sm);
@@ -461,7 +461,7 @@ html[data-style='soft'] .exp-select {
   max-width: 280px;
   padding: 0 6px;
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition: background-color 120ms var(--ease-out);
@@ -496,7 +496,7 @@ html[data-style='soft'] .exp-export {
   height: 30px;
   padding: 0 18px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--accent-fill);
   color: var(--on-accent);
   font-size: var(--text-sm);
@@ -517,7 +517,7 @@ html[data-style='soft'] .exp-repeat {
   height: 30px;
   padding: 0 15px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--fill-hover);
   font-size: var(--text-sm);
   transition:
@@ -535,7 +535,7 @@ html[data-style='soft'] .exp-cancel {
   height: 30px;
   padding: 0 15px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: color-mix(in srgb, var(--meter-clip) 14%, transparent);
   color: var(--meter-clip-ink);
   font-size: var(--text-sm);

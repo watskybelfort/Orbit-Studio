@@ -19,7 +19,7 @@ html[data-style='soft'] .rack-play {
   width: 26px;
   height: 26px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-2xs);
   transition: background-color 100ms var(--ease-out);
@@ -42,7 +42,7 @@ html[data-style='soft'] .rack-play {
 
 html[data-style='soft'] .rack-pattern-name {
   padding: 3px 7px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   font-size: var(--text-md);
 }
 
@@ -58,14 +58,14 @@ html[data-style='soft'] .rack-lengths {
   gap: 2px;
   padding: 3px;
   background: var(--fill-hover);
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 
 html[data-style='soft'] .rack-len {
   height: 22px;
   min-width: 26px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: transparent;
 }
 
@@ -127,7 +127,7 @@ html[data-style='soft'] .rack-search {
   margin-left: 4px;
   padding-left: 8px;
   background: var(--fill-hover);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   color: var(--text-dim);
   transition: box-shadow 120ms var(--ease-out);
 }
@@ -168,7 +168,7 @@ html[data-style='soft'] .rack-rows {
 html[data-style='soft'] .rack-row {
   gap: var(--rack-gap);
   padding: 4px 7px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 
 html[data-style='soft'] .rack-row:hover {
@@ -183,7 +183,7 @@ html[data-style='soft'] .rack-name {
   height: 28px;
   border: none;
   border-left: 3px solid;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-sm);
 }
@@ -200,7 +200,7 @@ html[data-style='soft'] .rack-name.sel {
 html[data-style='soft'] .rack-mix {
   height: 22px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
 }
 
@@ -212,7 +212,7 @@ html[data-style='soft'] .rack-mix.via-bus {
 html[data-style='soft'] .rack-view-btn {
   height: 22px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
 }
 
@@ -224,7 +224,7 @@ html[data-style='soft'] .rack-view-btn.on {
 html[data-style='soft'] .step {
   height: 28px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
 }
 
 html[data-style='soft'] .step.ga,
@@ -238,7 +238,7 @@ html[data-style='soft'] .rack-gcell.gb {
 }
 
 html[data-style='soft'] .step:hover::after {
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 
@@ -247,7 +247,7 @@ html[data-style='soft'] .step.ph {
 }
 
 html[data-style='soft'] .step-fill {
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 
 /* Encendido: el color del canal, con la luz justa para no perderse sobre el
@@ -265,7 +265,7 @@ html[data-style='soft'][data-theme='light'] .rack-gbar {
 html[data-style='soft'] .rack-mini {
   height: 28px;
   border-color: var(--hairline);
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--fill-hover);
 }
 
@@ -282,7 +282,7 @@ html[data-style='soft'] .rack-hint {
   margin: 6px;
   padding: 22px 16px;
   border: 1px dashed var(--hairline);
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   text-align: center;
   font-size: var(--text-md);
   line-height: 1.5;
@@ -300,7 +300,7 @@ html[data-style='soft'] .rack-addrow {
 html[data-style='soft'] .rack-add-btn {
   height: 26px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
   font-size: var(--text-xs);
   transition:
