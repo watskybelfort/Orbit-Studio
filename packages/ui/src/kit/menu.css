@@ -15,7 +15,7 @@
     padding: 5px;
     gap: 0;
     font-size: var(--text-md);
-    font-weight: 450;
+    font-weight: var(--w-text);
     line-height: 18px;
   }
 
@@ -148,7 +148,7 @@
   html[data-style='soft'] :is(.menu-shortcut, .menu-arrow, .menu-item-subtitle, .prisma-menu-item > .prisma-count) {
     color: var(--text-dim);
     font-size: var(--text-sm);
-    font-weight: 450;
+    font-weight: var(--w-text);
     letter-spacing: 0;
     line-height: 16px;
     opacity: 1;
@@ -339,7 +339,7 @@
 
   html[data-style='soft'] .pl-take-pick b {
     font-size: var(--text-md);
-    font-weight: 450;
+    font-weight: var(--w-text);
   }
 
   html[data-style='soft'] .pl-take-pick em {
