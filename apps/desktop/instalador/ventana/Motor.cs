@@ -23,6 +23,8 @@ namespace OrbitSetup {
     public const int Bien = 0, NoPudo = 2, NoVale = 3;
     public const string Nueva = ".orbit-nueva", Antes = ".orbit-antes", Basura = ".orbit-basura-";
     const string Nuevos = "nuevos.txt", Devolviendo = "devolviendo.txt", Ajenos = "ajenos.txt";
+    /// Uno cada vez en la sesión de Windows: si matan a NSIS, su motor puede seguir un rato. El nombre no es el que coge NSIS, que lo espera.
+    public static string Turno = @"Local\OrbitSetupMotor"; public static int Espera = 30000;
     public static int Intentos = 15; // de 200 ms: un antivirus mirando un archivo lo suelta enseguida
 #if PRUEBAS
     public static Action<string> Paso = delegate { };
@@ -91,6 +93,12 @@ namespace OrbitSetup {
 
     static int Intenta(string que, string carpeta, Func<string, int> hacer) {
       var c = Rutas.Limpia(carpeta); if (c == null) return NoVale;
+      using (var turno = new Mutex(false, Turno)) {
+        try { if (!turno.WaitOne(Espera)) { Registro.Apunta(que + ": hay otro motor trabajando"); return NoPudo; } } catch (AbandonedMutexException) { } // el otro murió: el turno es de este
+        try { return ConTurno(que, c, hacer); } finally { turno.ReleaseMutex(); }
+      }
+    }
+    static int ConTurno(string que, string c, Func<string, int> hacer) {
       try { int r = hacer(c); Registro.Apunta(que + ": " + r); return r; } catch (Exception e) { if (SeFueLaLuz(e)) throw; Registro.Apunta(que + ": " + Que(e)); return NoPudo; }
     }
 

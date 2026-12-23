@@ -206,9 +206,9 @@ namespace OrbitSetup {
       else Poner(Catalogo.Listo(E.Version), delegate { Avisar("Abrir"); Close(); }, Close);
     }
     void Fallar() { Soltar(); Poner(Catalogo.Fallo(E.Quitando, Porque()), Close, VerRegistro); }
-    /// Lo que NSIS dejó dicho al fallar: «a medias», o nada si todo quedó como estaba.
-    string Porque() {
-      try { var m = Regex.Match(File.ReadAllText(Path.Combine(E.Temporal, "orbit.ini"), Encoding.Unicode), @"^\[fin\]\r?\nporque=(.*?)\r?$", RegexOptions.Multiline); return m.Success ? m.Groups[1].Value : ""; }
+    /// Lo que NSIS dejó dicho al fallar: «a medias», «otro», o nada si todo quedó como estaba.
+    string Porque() { // al quitar, orbit.ini lo crea Windows y sale sin marca, en ANSI
+      try { var m = Regex.Match(File.ReadAllText(Path.Combine(E.Temporal, "orbit.ini"), Encoding.Default), @"^\[fin\]\r?\nporque=(.*?)\r?$", RegexOptions.Multiline); return m.Success ? m.Groups[1].Value : ""; }
       catch (IOException) { return ""; } catch (UnauthorizedAccessException) { return ""; }
     }
 

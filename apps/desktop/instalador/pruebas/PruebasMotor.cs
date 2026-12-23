@@ -66,7 +66,7 @@ namespace OrbitSetup {
     static bool SinRestos(string c) { return !Directory.Exists(c) || !Directory.GetFileSystemEntries(c, ".orbit-*").Any(); }
 
     public static void Todo(string c) {
-      raiz = c; Motor.Intentos = 1; Listas(); Actualiza(); CadaPaso(); Muere(); Quita(); OtraCarpeta(); Pruebas.caso = "";
+      raiz = c; Motor.Intentos = 1; Motor.Turno = @"Local\OrbitPruebas" + Process.GetCurrentProcess().Id; Listas(); Actualiza(); CadaPaso(); Muere(); Turnos(); Quita(); OtraCarpeta(); Pruebas.caso = "";
     }
 
     static void Listas() {
@@ -126,8 +126,8 @@ namespace OrbitSetup {
     }
 
     /// El otro proceso: actualiza o quita, y se mata a sí mismo en el paso `k`. Con `k` negativo va despacio, y lo mata el de fuera.
-    public static void Morir(string c, string que, int k) {
-      raiz = c; Motor.Intentos = 1; int n = 0; Motor.Paso = q => { if (k < 0) Thread.Sleep(4); else if (++n == k) { Process.GetCurrentProcess().Kill(); Thread.Sleep(Timeout.Infinite); } };
+    public static void Morir(string c, string que, int k, string turno) {
+      raiz = c; Motor.Turno = turno; Motor.Intentos = 1; int n = 0; Motor.Paso = q => { if (k < 0) Thread.Sleep(4); else if (++n == k) { Process.GetCurrentProcess().Kill(); Thread.Sleep(Timeout.Infinite); } };
       var o = Path.Combine(raiz, que.Substring(1), "Programas ñ", "Orbit Studio"); if (que[0] == 'q') Motor.Quitar(o); else Actualizar(o);
     }
     /// Muere el proceso de verdad, a mitad, y NSIS pide «--devolver»: con 0 está la de antes; si ya se había confirmado, la nueva entera.
@@ -136,7 +136,7 @@ namespace OrbitSetup {
       foreach (var que in new[] { "a", "q" }) for (int k = 1; ; k += k < 6 ? 1 : 5) {
         bool fuera = k > 60; if (k > 100) break; // los primeros pasos, uno a uno; los últimos cuatro mueren cuando sea, también a media escritura
         var c = Vieja("muere el proceso a mitad", true); var antes = Foto(c);
-        using (var p = Process.Start(new ProcessStartInfo(yo, "--morir \"" + raiz + "\" " + que + "m" + cuenta + " " + (fuera ? -1 : k)) { UseShellExecute = false, RedirectStandardOutput = true })) {
+        using (var p = Process.Start(new ProcessStartInfo(yo, "--morir \"" + raiz + "\" " + que + "m" + cuenta + " " + (fuera ? -1 : k) + " " + Motor.Turno) { UseShellExecute = false, RedirectStandardOutput = true })) {
           if (fuera && !p.WaitForExit(120 + (k - 60) * 9)) p.Kill();
           if (!p.WaitForExit(30000)) { p.Kill(); p.WaitForExit(); Dice(false, "no acaba"); }
           if (p.ExitCode == 0) { if (!fuera) k = 60; continue; }
@@ -148,6 +148,17 @@ namespace OrbitSetup {
       Dice(malos == 0 && muertes > 20 && vueltas > 12, muertes + " muertes, " + vueltas + " a medias, y «--devolver» deja lo que había" + mal);
       { var c = Vieja("un fallo que nadie esperaba", true); var antes = Foto(c); int no = 0, n = 0; for (int k = 2; k < 60; k += 7) { Falla(k, new InvalidOperationException("de mentira")); int r = Actualizar(c); Bien(); if (r == 0) break; n++; if (Motor.Vuelve(c) != 0 || !Igual(antes, Foto(c))) no++; } Dice(no == 0 && n > 3, n + " veces, también se vuelve"); }
       { var c = Vieja("no se puede volver", true); var antes = Foto(c); Falla(12, new IOException("de mentira"), true); int r = Actualizar(c), v = Motor.Vuelve(c); Bien(); Dice(r != 0 && v == Motor.NoPudo && Motor.Vuelve(c) == 0 && Igual(antes, Foto(c)), "se dice, y no se da por bueno hasta que vuelve"); }
+    }
+
+    static void Turnos() {
+      var c = Vieja("dos motores a la vez", true); var antes = Foto(c); int n = 0, r, q, d, p; Motor.Espera = 50; Motor.Paso = x => n++;
+      using (var listo = new ManualResetEvent(false)) using (var suelta = new ManualResetEvent(false)) {
+        var otro = new Thread(delegate() { using (var m = new Mutex(true, Motor.Turno)) { listo.Set(); suelta.WaitOne(); m.ReleaseMutex(); } }); otro.Start(); listo.WaitOne();
+        p = Motor.Preparar(c); r = Motor.Poner(c); q = Motor.Quitar(c); d = Motor.Vuelve(c); suelta.Set(); otro.Join();
+      }
+      Bien(); Dice(p == Motor.NoPudo && r == Motor.NoPudo && q == Motor.NoPudo && d == Motor.NoPudo && n == 0 && Igual(antes, Foto(c)), "el segundo no toca nada");
+      var muerto = new Thread(delegate() { new Mutex(true, Motor.Turno).WaitOne(); }); muerto.Start(); muerto.Join(); Motor.Espera = 30000;
+      Dice(Actualizar(c) == 0, "si el otro murió con el turno cogido, se sigue");
     }
 
     static void Quita() {

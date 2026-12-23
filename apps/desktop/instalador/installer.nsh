@@ -10,7 +10,8 @@
 ;
 ; Con qué código acaba: 0 bien · 1 cancelado · 2 no se pudo · 3 la carpeta o la
 ; orden no valen · 5 Orbit seguía abierto · 6 la descarga llegó mal · 7 no cabe ·
-; 8 quedó a medias y no se pudo volver atrás: lo arregla abrirlo otra vez.
+; 8 quedó a medias y no se pudo volver atrás: lo arregla abrirlo otra vez ·
+; 9 ya había otro instalando o quitando.
 ;
 ; electron-builder pone este archivo al principio de sus DOS compilaciones.
 
@@ -94,6 +95,18 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   ${EndIf}
   ${If} $0 <> 0
     WriteINIStr "$PLUGINSDIR\orbit.ini" "fin" "porque" "a medias"
+  ${EndIf}
+!macroend
+; Instalar y quitar, de uno en uno. Se coge al empezar a trabajar y lo suelta Windows cuando
+; este proceso acaba, muera como muera. Va antes de mirar nada: lo que se mire ya no cambia.
+!macro ORBIT_TURNO
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\OrbitSetupEnMarcha") p .r0 ?e'
+  Pop $1
+  ${If} $0 = 0
+  ${OrIf} $1 = 183 ; ya existía
+    InitPluginsDir
+    WriteINIStr "$PLUGINSDIR\orbit.ini" "fin" "porque" "otro"
+    !insertmacro ORBIT_PARA 9 "Orbit se está instalando o quitando en otra ventana. Espera a que acabe y vuelve a probar: no se ha tocado nada." "Orbit is being installed or removed in another window. Wait for it to finish and try again: nothing was changed."
   ${EndIf}
 !macroend
 ; Borrar los datos de la persona se pide en la ventana, grupo a grupo. La orden
@@ -368,6 +381,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
 ; Se llama antes de quitar la versión de antes. La ventana ya miró todo esto; sin
 ; ella (/S o el asistente de siempre) se mira aquí.
 !macro customCheckAppRunning
+  !insertmacro ORBIT_TURNO
   !ifdef BUILD_UNINSTALLER
     Call un.orbitEsperarCierre
   !else

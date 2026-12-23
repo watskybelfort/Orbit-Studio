@@ -134,6 +134,21 @@ describe('actualizar no ejecuta el desinstalador de la versión de antes', () =>
     expect(poner).toMatch(/Nsis7z::Extract[\s\S]*Call orbitEsperarCierre\n\s*!insertmacro ORBIT_MOTOR '--poner/);
   });
 
+  it('instalar y quitar van de uno en uno, y NSIS no se queda esperando a su propio motor', () => {
+    // Se inserta en las dos compilaciones, antes de mirar o tocar nada.
+    expect(guion).toMatch(/!macro customCheckAppRunning\n\s*!insertmacro ORBIT_TURNO\n\s*!ifdef BUILD_UNINSTALLER/);
+    for (const [f, antes] of [['installSection.nsh', 'uninstallOldVersion SHELL_CONTEXT'], ['uninstaller.nsh', '!insertmacro customRemoveFiles']] as const) {
+      const t = plantilla(f);
+      const i = f === 'uninstaller.nsh' ? t.lastIndexOf('call un.checkAppRunning') : t.indexOf('!insertmacro CHECK_APP_RUNNING');
+      expect(i, f).toBeGreaterThan(0);
+      expect(i, f).toBeLessThan(t.indexOf(antes));
+    }
+    const nombre = /CreateMutexW\([^"]*"([^"]+)"\)/.exec(guion)?.[1];
+    expect(nombre).toBe('Local\\OrbitSetupEnMarcha');
+    expect(leer('apps/desktop/instalador/ventana/Motor.cs')).not.toContain(nombre);
+    expect(guion).not.toMatch(/ReleaseMutex/);
+  });
+
   it('el gancho que escribe la lista es el que electron-builder va a cargar', async () => {
     const ruta = /^artifactBuildStarted: (\S+)$/m.exec(leer('apps/desktop/electron-builder.yml'))?.[1] ?? '';
     const gancho = (await import(new URL(ruta, new URL('apps/desktop/', raiz)).href)) as { artifactBuildStarted?: unknown };
