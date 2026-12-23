@@ -35,6 +35,7 @@
     "web:build": "npm run build -w @orbit/web",
     "web:preview": "npm run preview -w @orbit/web",
     "web:release": "node apps/web/herramientas/release.mjs",
+    "publicar": "tsx tools/publicar.mjs",
     "build": "npm run build -w @orbit/desktop"
   },
   "devDependencies": {

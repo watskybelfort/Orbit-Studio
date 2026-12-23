@@ -29,12 +29,13 @@ export function fichaDe(archivo) {
   const version = Resource.VersionInfo.fromEntries(entries)[0];
   const idioma = version?.getAllLanguagesForStringValues()[0];
   const iconos = Resource.IconGroupEntry.fromEntries(entries)[0]?.icons ?? [];
-  const manifiesto = entries.find((e) => e.type === 24);
+  const manifiesto = Buffer.from(entries.find((e) => e.type === 24)?.bin ?? []).toString('utf8');
   return {
     textos: idioma ? version.getStringValues(idioma) : {},
     // En el directorio de iconos, 0 quiere decir 256.
     iconos: iconos.map((i) => i.width || 256).sort((a, b) => a - b),
-    nsis: /Nullsoft Install System v([\d.]+)/.exec(Buffer.from(manifiesto?.bin ?? []).toString('utf8'))?.[1] ?? null,
+    nsis: /Nullsoft Install System v([\d.]+)/.exec(manifiesto)?.[1] ?? null,
+    dpi: /<dpiAware[^>]*>\s*true/i.test(manifiesto),
   };
 }
 

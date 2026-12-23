@@ -115,6 +115,9 @@ npm run web             # la página web (apps/web) en http://localhost:5190, co
 npm run web:build       # la deja lista en apps/web/dist: HTML pintado, sin React dentro
 npm run web:preview     # sirve ese dist en http://localhost:5191, como se verá publicada
 npm run web:release     # apunta en la web la última versión publicada (peso, fecha, SHA-256)
+
+npm run publicar        # ENSAYO de publicar: empaqueta, comprueba y firma, y no sube nada.
+                        # Con --de-verdad sube la versión y despliega la web (tools/publicar.mjs)
 ```
 
 ### El timeout de los tests (reporter de la v3.10)
