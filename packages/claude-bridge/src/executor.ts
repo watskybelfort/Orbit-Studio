@@ -13,6 +13,7 @@
  */
 
 import {
+  effectLabel,
   EFFECT_PARAMS,
   INPUT_SLOTS,
   INSTRUMENT_PARAMS,
@@ -461,7 +462,7 @@ export class ToolExecutor {
   }
 
   /** Toda mutación sale por aquí: UN comando, origin 'claude', label legible. */
-  private dispatch(cmd: Command, label: string): void {
+  private dispatch(cmd: Command, label?: string): void {
     this.store.dispatch(cmd, { origin: 'claude', label });
   }
 
@@ -1315,7 +1316,6 @@ export class ToolExecutor {
       chain === 'input'
         ? { type: 'setInputEffect', trackIndex, slotIndex, slot }
         : { type: 'setEffect', trackIndex, slotIndex, slot },
-      chain === 'input' ? `Entrada: ${kind} en mixer ${trackIndex}` : `Insertar ${kind} en mixer ${trackIndex}`,
     );
     const sc = sidechainSource !== undefined ? `, sidechain desde la pista ${sidechainSource}` : '';
     const where = chain === 'input' ? ' de ENTRADA (se graba impreso en las tomas, no suena al reproducir)' : '';
@@ -1363,7 +1363,7 @@ export class ToolExecutor {
     }
 
     if (commands.length === 0) throw new ToolError('Nada que cambiar: pasa params, enabled, mix o midiSource');
-    const label = `Ajustar ${slot.kind} (mixer ${trackIndex}, ${chainLabel(chain)} ${slotIndex})`;
+    const label = `Ajustar ${effectLabel(slot.kind)} en ${this.mixerTrack(trackIndex).name}`;
     this.dispatch(
       commands.length === 1 ? commands[0]! : { type: 'batch', label, commands },
       label,
@@ -1380,7 +1380,6 @@ export class ToolExecutor {
       chain === 'input'
         ? { type: 'setInputEffect', trackIndex, slotIndex, slot: null }
         : { type: 'setEffect', trackIndex, slotIndex, slot: null },
-      `Quitar ${slot.kind} (mixer ${trackIndex})`,
     );
     return `Efecto ${slot.kind} quitado del slot ${slotIndex} ${chainOf(chain)} de la pista ${trackIndex}.`;
   }
@@ -1502,7 +1501,7 @@ export class ToolExecutor {
       points,
     };
     const what = `${target.kind}:${target.param}`;
-    this.dispatch({ type: 'addClips', clips: [clip] }, `Automatizar ${what}`);
+    this.dispatch({ type: 'addClips', clips: [clip] });
     return `Clip de automatización de ${what} creado en pista "${track.name}" (beats ${f(startBeat)}–${f(startBeat + lengthBeats)}, ${points.length} puntos), id=${clip.id}.`;
   }
 

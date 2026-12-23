@@ -24,6 +24,7 @@ import {
   type HistoryBranch,
   type HistoryTreeView,
 } from './history-tree';
+import { phraseOf } from './history-phrase';
 import { tr } from './i18n';
 import { newId } from './ids';
 import { createEmptyProject } from './model/defaults';
@@ -70,6 +71,8 @@ export interface HistoryItem {
   at: number;
   /** true = su cambio está aplicado ahora; false = está en el futuro (rehacible). */
   done: boolean;
+  /** Qué clase de cambio es, para su icono. Un lote de lo mismo es eso; uno de todo un poco, `batch`. */
+  type: Command['type'];
 }
 
 /** El historial completo con el presente marcado. */
@@ -230,7 +233,7 @@ export class ProjectStore {
    */
   dispatch(cmd: Command, opts: DispatchOptions = {}): Command | null {
     const origin = opts.origin ?? 'local';
-    const label = opts.label ?? describeCommand(cmd);
+    const label = opts.label ?? describeCommand(cmd, this.project);
     // El historial guarda una FOTO del comando, tomada antes de aplicarlo.
     // `applyCommand` mete en el proyecto los objetos del comando tal cual (el
     // `pattern` de un `addPattern`, el canal de un `addChannel`), así que sin la
@@ -940,11 +943,22 @@ export class ProjectStore {
 const effectParam = (key: string): string => paramKeyLabel(EFFECT_PARAMS, key);
 
 function toItem(e: HistoryEntry, done: boolean): HistoryItem {
-  return { id: e.id, label: e.label, origin: e.origin, at: e.at, done };
+  return { id: e.id, label: e.label, origin: e.origin, at: e.at, done, type: typeOf(e.command) };
 }
 
-/** Etiqueta humana por defecto para el historial. */
-export function describeCommand(cmd: Command): string {
+function typeOf(cmd: Command): Command['type'] {
+  if (cmd.type !== 'batch') return cmd.type;
+  const types = new Set(cmd.commands.map(typeOf));
+  return types.size === 1 ? [...types][0]! : 'batch';
+}
+
+/**
+ * Etiqueta humana por defecto para el historial. Con el proyecto —como está ANTES de
+ * aplicarlo—, dice a qué canal, pista o efecto le tocó.
+ */
+export function describeCommand(cmd: Command, project?: Project): string {
+  const phrase = project && phraseOf(cmd, project);
+  if (phrase) return phrase;
   switch (cmd.type) {
     case 'setTempo': return `Tempo → ${cmd.tempo} BPM`;
     case 'setSwing': return 'Swing';

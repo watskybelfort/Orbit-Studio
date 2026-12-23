@@ -150,10 +150,10 @@ export function rebuildPlan(
     const steps: HandoffStep[] = [];
     for (const entry of history) {
       const command = jsonCopy(entry.command);
-      applyCommand(replay, jsonCopy(command));
       // La etiqueta automática se vuelve a escribir en el idioma nuevo; una a
       // mano («Componer…») se conserva tal cual.
-      const auto = entry.label === describeCommand(entry.command);
+      const auto = entry.label === describeCommand(entry.command, replay);
+      applyCommand(replay, jsonCopy(command));
       steps.push({ c: command, l: auto ? null : entry.label, o: entry.origin });
     }
     if (!sameData(jsonCopy(replay), jsonCopy(project))) return null;

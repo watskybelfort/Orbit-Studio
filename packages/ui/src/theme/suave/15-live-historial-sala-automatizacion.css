@@ -94,19 +94,6 @@ html[data-style='soft'] .live-hint {
 
 /* ── Historial ── */
 
-html[data-style='soft'] .hist-head {
-  padding: 10px 12px;
-  border-bottom-color: var(--hairline);
-}
-
-html[data-style='soft'] .hist-count {
-  font-size: var(--text-sm);
-}
-
-html[data-style='soft'] .hist-hint {
-  font-size: var(--text-xs);
-}
-
 html[data-style='soft'] .hist-list {
   gap: 2px;
   padding: 8px;
@@ -134,11 +121,6 @@ html[data-style='soft'] .hist-row.now:hover {
   box-shadow: inset 2px 0 0 var(--accent-mark);
 }
 
-html[data-style='soft'] .hist-dot {
-  width: 7px;
-  height: 7px;
-}
-
 html[data-style='soft'] .hist-who,
 html[data-style='soft'] .hist-time {
   font-size: var(--text-2xs);
@@ -147,17 +129,12 @@ html[data-style='soft'] .hist-time {
 /* Versiones del proyecto: la misma lista, con el formulario en una sola
    línea de pastillas. */
 html[data-style='soft'] .ver {
-  padding: 10px 12px 12px;
-  border-top-color: var(--hairline);
+  padding: 4px 12px 12px;
 }
 
 html[data-style='soft'] .ver-head {
   gap: 7px;
   margin-bottom: 8px;
-}
-
-html[data-style='soft'] .ver-title {
-  font-size: var(--text-sm);
 }
 
 html[data-style='soft'] .ver-input {

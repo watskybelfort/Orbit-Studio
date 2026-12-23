@@ -714,3 +714,13 @@ export function IconRefresh(props: IconProps) {
     </Icon>
   );
 }
+
+/** Dar la vuelta: dos flechas, una a cada lado. */
+export function IconSwap(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 8.5 H19.5 M16 5 L19.5 8.5 L16 12" />
+      <path d="M20 15.5 H4.5 M8 12 L4.5 15.5 L8 19" />
+    </Icon>
+  );
+}

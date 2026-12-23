@@ -1,7 +1,7 @@
 /**
- * Versiones del proyecto, debajo del historial de cambios.
+ * Versiones del proyecto: la otra pestaña del Historial.
  *
- * El historial de arriba es lo de esta sesión (y se pierde al cerrar); esto es
+ * El historial de cambios es lo de esta sesión (y se pierde al cerrar); esto es
  * el proyecto guardado entero, con su hora. Cada fila se despliega con el
  * **diff musical**: qué notas entraron en qué patrón y canal, qué se movió,
  * qué canal es nuevo, cuánto subió un fader. Y desde ahí se restaura — pero
@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { IconHistory } from '../../icons';
+import { IconChevron, IconClose, IconHistory, IconSwap, IconTrash } from '../../icons';
 import { Button, EmptyState } from '../../kit';
 import { describeDiff, getLocale, tr } from '@orbit/core';
 import { PopupButton } from '../../kit';
@@ -51,7 +51,6 @@ export function VersionList() {
   return (
     <section className="ver">
       <div className="ver-head">
-        <span className="ver-title">{tr('Versiones guardadas', 'Saved versions')}</span>
         <input
           className="ver-input"
           value={label}
@@ -90,7 +89,7 @@ export function VersionList() {
               title={tr('Dar la vuelta a la comparación', 'Swap the comparison')}
               onClick={swapCompare}
             >
-              ⇄
+              <IconSwap size={14} />
             </button>
             <PopupButton
               label={tr('Con esta', 'With this one')}
@@ -112,7 +111,7 @@ export function VersionList() {
               <div className="ver-diff-sum">
                 {compareTitle(compare.from, compare.to)} · {summarize(compare.diff)}
                 <button className="ver-btn small" onClick={closeCompare} title={tr('Cerrar', 'Close')}>
-                  ✕
+                  <IconClose size={12} />
                 </button>
               </div>
               {compareHint(compare.direction) && (
@@ -155,7 +154,7 @@ export function VersionList() {
               title={tr('Ver qué ha cambiado desde esta versión', 'See what changed since this version')}
               onClick={() => void openVersionDiff(entry.file)}
             >
-              <span className="ver-caret">{open ? '▾' : '▸'}</span>
+              <span className={`ver-caret${open ? ' open' : ''}`}><IconChevron size={12} /></span>
               <span className="ver-label">{entry.label}</span>
               <span className="ver-when">{when(entry.at)}</span>
             </button>
@@ -175,7 +174,7 @@ export function VersionList() {
               title={tr('Borrar esta versión', 'Delete this version')}
               onClick={() => void removeVersion(entry.file)}
             >
-              ✕
+              <IconTrash size={14} />
             </button>
 
             {open && diff && (

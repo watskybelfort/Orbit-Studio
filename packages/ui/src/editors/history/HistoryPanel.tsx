@@ -1,23 +1,80 @@
 /**
- * Panel de historial: la lista de todo lo que ha pasado en el proyecto y un
- * clic para volver a cualquier punto.
+ * Panel de historial: todo lo que ha pasado en el proyecto y un clic para volver a
+ * cualquier punto; en la otra pestaña, las versiones guardadas.
  *
- * Lo de arriba es lo más viejo. Las entradas por encima del presente (en gris,
- * tachadas) son el futuro: siguen ahí y se recuperan volviendo a bajar. El
- * salto respeta el origen — mueve TUS cambios, nunca los de Claude ni los de
- * quien esté en la sala — así que una fila de otro color puede quedarse
- * aplicada por encima de tu presente; es lo correcto, no un despiste.
+ * Lo de arriba es lo más viejo. Debajo de la línea del presente está lo deshecho:
+ * sigue ahí y se recupera con un clic. El salto respeta el origen — mueve TUS
+ * cambios, nunca los de Claude ni los de quien esté en la sala — así que una fila de
+ * otro puede quedarse aplicada por debajo de tu presente; es lo correcto, no un
+ * despiste.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { getLocale, tr, type HistoryItem } from '@orbit/core';
 import { HistoryBranches, clockTime, originKind, originName } from '../../history';
+import {
+  IconAutomation,
+  IconChannel,
+  IconCompose,
+  IconHistory,
+  IconInfo,
+  IconLfo,
+  IconLyrics,
+  IconMetronome,
+  IconMixer,
+  IconPattern,
+  IconPianoRoll,
+  IconPlaylist,
+  IconPlug,
+  IconTrack,
+  IconWave,
+} from '../../icons';
+import { EmptyState, Segmented } from '../../kit';
 import { store } from '../../state/app';
 import { useProjectVersion } from '../../state/useProject';
 import { VersionList } from './VersionList';
+import { changeIcon, groupByTime, tidyCount, type ChangeIcon } from './history-rows';
 import './history.css';
 
+const ICONS: Record<ChangeIcon, ReactNode> = {
+  notes: <IconPianoRoll size={16} />,
+  clip: <IconPlaylist size={16} />,
+  automation: <IconAutomation size={16} />,
+  channel: <IconChannel size={16} />,
+  pattern: <IconPattern size={16} />,
+  track: <IconTrack size={16} />,
+  mixer: <IconMixer size={16} />,
+  effect: <IconPlug size={16} />,
+  lfo: <IconLfo size={16} />,
+  sample: <IconWave size={16} />,
+  lyrics: <IconLyrics size={16} />,
+  tempo: <IconMetronome size={16} />,
+  project: <IconInfo size={16} />,
+  several: <IconCompose size={16} />,
+};
+
 export function HistoryPanel() {
+  const [tab, setTab] = useState<'changes' | 'versions'>('changes');
+  return (
+    <div className="hist">
+      <div className="hist-tabs">
+        <Segmented
+          label={tr('Qué se ve', 'What to show')}
+          value={tab}
+          kind="tabs"
+          options={[
+            { value: 'changes', label: tr('Cambios', 'Changes') },
+            { value: 'versions', label: tr('Versiones', 'Versions') },
+          ]}
+          onChange={setTab}
+        />
+      </div>
+      {tab === 'changes' ? <Changes /> : <VersionList />}
+    </div>
+  );
+}
+
+function Changes() {
   const version = useProjectVersion();
   // `version` no se lee dentro de historyView(): es la señal de invalidación.
   // El store muta el proyecto/historial EN SITIO (ver useProject.ts) y solo
@@ -39,75 +96,83 @@ export function HistoryPanel() {
     }
   }, [view.present, view.entries.length]);
 
-  const pending = view.entries.length - view.present;
+  // Los ratos envejecen aunque no se toque nada.
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const timer = setInterval(tick, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  if (view.entries.length === 0) {
+    return (
+      <>
+        <EmptyState icon={<IconHistory size={32} />} title={tr('Sin cambios todavía', 'No changes yet')}>
+          {tr(
+            'Cada cosa que hagas se apunta aquí, y con un clic vuelves a ese punto sin perder lo de después.',
+            'Everything you do is logged here, and one click takes you back to that point without losing what came after.',
+          )}
+        </EmptyState>
+        <HistoryBranches />
+      </>
+    );
+  }
+
+  const now = Date.now();
+  const present = view.entries[view.present - 1]?.id;
+  const undone = view.entries.slice(view.present);
 
   return (
-    <div className="hist">
-      <div className="hist-head">
-        <span className="hist-count">
-          {view.entries.length === 0
-            ? tr('Sin cambios todavía', 'No changes yet')
-            : tr(
-                `${view.present} cambio${view.present === 1 ? '' : 's'} aplicado${view.present === 1 ? '' : 's'}`,
-                `${view.present} change${view.present === 1 ? '' : 's'} applied`,
-              )}
-        </span>
-        {pending > 0 && <span className="hist-pending">{tr(`${pending} por rehacer`, `${pending} to redo`)}</span>}
-        <span className="hist-hint">{tr('Clic en un cambio = volver ahí', 'Click a change = go back there')}</span>
-      </div>
-
+    <>
       <div className="hist-list" ref={listRef}>
         <button
           className={`hist-row hist-start${view.present === 0 ? ' now' : ''}`}
-          title={tr(
-            'Volver al proyecto tal como estaba antes de tus cambios',
-            'Go back to the project as it was before your changes',
-          )}
+          title={tr('Volver al proyecto tal como estaba antes de tus cambios', 'Go back to the project as it was before your changes')}
           onClick={() => store.jumpTo(null)}
         >
-          <span className="hist-dot start" />
+          <span className="hist-icon"><IconHistory size={16} /></span>
           <span className="hist-label">{tr('Estado inicial', 'Initial state')}</span>
-          <span className="hist-who">—</span>
-          <span className="hist-time" />
         </button>
 
-        {view.entries.map((item, i) => (
-          <Row key={item.id} item={item} isNow={i === view.present - 1} />
+        {groupByTime(view.entries.slice(0, view.present), now).map((group) => (
+          <Group key={group.items[0]!.id} title={group.title}>
+            {group.items.map((item) => <Row key={item.id} item={item} isNow={item.id === present} />)}
+          </Group>
         ))}
+
+        {undone.length > 0 && (
+          <Group title={tr('Deshecho', 'Undone')} undone>
+            {undone.map((item) => <Row key={item.id} item={item} isNow={false} />)}
+          </Group>
+        )}
       </div>
 
-      {/*
-        Las ramas van DEBAJO del tronco y ENCIMA de las versiones guardadas, que
-        es su orden por duración: el tronco es lo que estás haciendo, las ramas
-        son lo que dejaste a medias en esta sesión, y las versiones son lo que
-        decidiste guardar para mañana.
-      */}
+      {/* Lo que dejaste a medias en esta sesión, debajo de lo que estás haciendo. */}
       <HistoryBranches />
+    </>
+  );
+}
 
-      <VersionList />
-
-      {view.entries.length === 0 && (
-        <p className="hist-empty">
-          {tr(
-            'Cada cosa que hagas (mover notas, tocar una perilla, añadir un canal) se apunta aquí con su hora y quién la hizo. Podrás volver a cualquier punto sin perder lo de después: sigue en la lista hasta que edites desde ahí.',
-            'Everything you do (moving notes, turning a knob, adding a channel) is logged here with its time and who did it. You can go back to any point without losing what came after: it stays in the list until you edit from there.',
-          )}
-        </p>
-      )}
-    </div>
+function Group({ title, undone, children }: { title: string; undone?: boolean; children: ReactNode }) {
+  return (
+    <section className={`hist-group${undone ? ' undone' : ''}`}>
+      <h3 className="hist-when">{title}</h3>
+      {children}
+    </section>
   );
 }
 
 function Row({ item, isNow }: { item: HistoryItem; isNow: boolean }) {
   const kind = originKind(item.origin);
+  const label = tidyCount(item.label);
   return (
     <button
       className={`hist-row${item.done ? '' : ' undone'}${isNow ? ' now' : ''}`}
-      title={`${item.label} · ${originName(item.origin)} · ${fullTime(item.at)}`}
+      aria-current={isNow || undefined}
+      title={`${label} · ${originName(item.origin)} · ${fullTime(item.at)}`}
       onClick={() => store.jumpTo(item.id)}
     >
-      <span className={`hist-dot ${kind}`} />
-      <span className="hist-label">{item.label}</span>
+      <span className="hist-icon">{ICONS[changeIcon(item.type, item.label)]}</span>
+      <span className="hist-label">{label}</span>
       <span className={`hist-who ${kind}`}>{originName(item.origin)}</span>
       <span className="hist-time">{clockTime(item.at)}</span>
     </button>
