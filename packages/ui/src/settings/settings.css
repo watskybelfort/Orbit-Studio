@@ -74,7 +74,7 @@
 
 .settings-nav button:hover { background: var(--titlebar-hover); color: var(--text); }
 .settings-nav button[aria-pressed='true'] {
-  color: var(--accent);
+  color: var(--accent-ink);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   font-weight: 600;
 }
@@ -106,7 +106,7 @@
 .settings-size-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .settings-size-presets button { padding: 8px 10px; color: var(--text); }
 .settings-size-presets span { margin-left: 6px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.settings-size-presets [aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.settings-size-presets [aria-pressed='true'] { border-color: var(--accent-mark); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
 .set-heading {
   margin: 4px 0 2px;
@@ -184,8 +184,8 @@
 }
 
 .set-reset:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-mark);
+  color: var(--accent-ink);
 }
 
 .set-reset:disabled {
@@ -224,7 +224,7 @@
 }
 
 .style-card.selected {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
 }
 
@@ -268,8 +268,8 @@
 }
 
 .theme-card.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--accent-mark);
+  box-shadow: 0 0 0 1px var(--accent-mark);
 }
 
 .theme-card-preview {
@@ -350,7 +350,7 @@
 }
 
 .set-toggle.on {
-  background: var(--accent);
+  background: var(--accent-mark);
 }
 
 .set-toggle-knob {
@@ -395,7 +395,7 @@
 }
 
 .custom-apply:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .custom-del {
@@ -410,7 +410,7 @@
 }
 
 .settings input[type='range'] {
-  accent-color: var(--accent);
+  accent-color: var(--accent-mark);
   width: 160px;
 }
 
@@ -535,9 +535,9 @@
 }
 
 .midi-led.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 6px var(--accent);
+  background: var(--accent-mark);
+  border-color: var(--accent-mark);
+  box-shadow: 0 0 6px var(--accent-mark);
 }
 
 .midi-devices {
@@ -586,7 +586,7 @@
 .midi-map-source {
   flex: 0 0 auto;
   min-width: 120px;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -600,7 +600,7 @@
 
 /* Esperando a que muevas el mando del controlador. */
 .set-note.learning {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ── Entrada de audio ── */
@@ -617,7 +617,7 @@
 .in-meter-fill {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-mark);
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform 60ms linear;
@@ -725,7 +725,7 @@
 .input-route-meter > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-mark);
   transition: width 60ms linear;
 }
 
@@ -774,8 +774,8 @@
 }
 
 .ai-model__status.downloading {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 .ai-model__status.partial {
@@ -816,7 +816,7 @@
 .ai-progress__fill {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-mark);
   transition: width 0.2s ease;
 }
 

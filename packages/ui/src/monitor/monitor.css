@@ -65,7 +65,7 @@
 }
 
 .mon-link:hover {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .mon-empty {
@@ -77,7 +77,7 @@
 
 .mon-add {
   padding: 7px 14px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: var(--radius-sm);
   background: var(--fill-selected);
   color: var(--text);
@@ -104,7 +104,7 @@
 
 .mon-check input {
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--accent-fill);
 }
 
 .mon-switch:focus-visible,
@@ -149,14 +149,14 @@
 }
 
 .mon-switch:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Tinte del acento y no fondo pleno: blanco sobre el acento no llega a AA
    (ver .menu-item:hover en shell.css). */
 .mon-switch.on {
   background: color-mix(in srgb, var(--accent) 24%, var(--surface-2));
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   color: var(--text);
 }
 

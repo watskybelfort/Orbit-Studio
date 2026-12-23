@@ -52,6 +52,13 @@ describe.each(THEMES)('tema %s: toda letra pasa 4,5:1', (theme) => {
     expect(contrast(token(theme, '--on-accent'), token(theme, '--accent-fill', { accent }))).toBeGreaterThanOrEqual(4.5);
   });
 
+  // El arco de una perilla, el relleno de un deslizador, el borde de lo elegido: 3:1.
+  it.each(ACCENT_PRESETS)('con el acento %s: lo que marca sin ser letra pasa 3:1', (accent) => {
+    for (const name of ['--window', '--cell']) {
+      expect(contrast(token(theme, '--accent-mark', { accent }), token(theme, name)), name).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('letra blanca sobre el rojo de grabar', () => {
     expect(contrast([255, 255, 255, 1], token(theme, '--rec-fill'))).toBeGreaterThanOrEqual(4.5);
   });

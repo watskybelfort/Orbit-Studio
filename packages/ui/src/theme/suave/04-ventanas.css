@@ -76,7 +76,7 @@ html[data-style='soft'] .iw-help {
 html[data-style='soft'] .iw-help[aria-expanded='true'] {
   background: var(--fill-selected);
   border-color: transparent;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .iw-max:disabled:hover {
@@ -154,7 +154,7 @@ html[data-style='soft'] .detached-bar-btn:hover {
 
 html[data-style='soft'] .detached-bar-btn.on {
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .detached-bar-btn:focus-visible {

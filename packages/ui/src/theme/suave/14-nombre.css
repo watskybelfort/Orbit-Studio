@@ -28,7 +28,7 @@ html[data-style='soft'] .name-dialog__input {
 
 html[data-style='soft'] .name-dialog__input:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   box-shadow: var(--focus-halo);
 }
 
@@ -58,12 +58,12 @@ html[data-style='soft'] .name-dialog__btn:hover:not(:disabled) {
 }
 
 html[data-style='soft'] .name-dialog__btn.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
   color: var(--on-accent);
 }
 
 html[data-style='soft'] .name-dialog__btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
   color: var(--on-accent);
 }

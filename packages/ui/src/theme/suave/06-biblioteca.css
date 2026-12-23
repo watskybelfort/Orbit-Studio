@@ -97,7 +97,7 @@ html[data-style='soft'] .browser-fbtn:hover {
 html[data-style='soft'] .browser-fbtn.open {
   border-color: transparent;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .browser-fbadge {
@@ -106,7 +106,7 @@ html[data-style='soft'] .browser-fbadge {
   padding: 0 4px;
   border: none;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-size: var(--text-2xs);
   line-height: 15px;
@@ -124,7 +124,7 @@ html[data-style='soft'] .browser-view {
 
 html[data-style='soft'] .browser-view:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .browser-count {
@@ -138,7 +138,7 @@ html[data-style='soft'] .browser-clear {
   padding: 0 8px;
   border: none;
   border-radius: 6px;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: var(--text-xs);
   transition: background-color 120ms var(--ease-out);
 }
@@ -172,7 +172,7 @@ html[data-style='soft'] .browser-chip:hover {
 html[data-style='soft'] .browser-chip.on {
   border: none;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .browser-bpm {
@@ -235,12 +235,12 @@ html[data-style='soft'] .browser-entry:hover {
 
 html[data-style='soft'] .browser-entry:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .browser-entry.picked {
   background: var(--fill-selected);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent-mark);
 }
 
 html[data-style='soft'] .browser-entry.picked:hover {
@@ -262,7 +262,7 @@ html[data-style='soft'] .browser-badge {
 
 html[data-style='soft'] .browser-badge.multi {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .browser-entry-dur {
@@ -288,7 +288,7 @@ html[data-style='soft'] .browser-collect {
 html[data-style='soft'] .browser-star:hover,
 html[data-style='soft'] .browser-collect:hover {
   background: var(--fill-pressed);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .browser-empty {

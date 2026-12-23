@@ -48,7 +48,7 @@
 
 .collab-input:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .collab-input::placeholder {
@@ -74,7 +74,7 @@
 }
 
 .collab-btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .collab-btn:disabled {
@@ -82,8 +82,8 @@
 }
 
 .collab-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--bg);
   font-weight: 600;
 }
@@ -175,7 +175,7 @@
 
 /* "claude-dot" y no "claude" a secas: esa clase es la raíz del panel de Claude. */
 .collab-peer-dot.claude-dot {
-  background: var(--accent);
+  background: var(--accent-mark);
 }
 
 .collab-peer-name {
@@ -209,7 +209,7 @@
   font-size: 11px;
   color: var(--text);
   background: var(--surface-2);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 
@@ -364,7 +364,7 @@
   font-size: 10px;
   font-weight: 600;
   color: var(--bg);
-  background: var(--accent);
+  background: var(--accent-fill);
   border: none;
   border-radius: 999px;
 }
@@ -404,7 +404,7 @@
   font-size: 12px;
   color: var(--text);
   background: var(--popup-bg);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 999px;
   box-shadow: var(--shadow-popup);
   pointer-events: auto;
@@ -454,7 +454,7 @@
 }
 
 .collab-role-select:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* ── Gente en la red y amigos ── */
@@ -504,12 +504,12 @@
 }
 
 .net-notice {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* La invitación entrante manda: va arriba del panel y con el acento. */
 .net-invite {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* El token de una invitación: monoespaciado y seleccionable de una pasada. */

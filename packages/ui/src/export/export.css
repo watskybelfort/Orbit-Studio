@@ -68,7 +68,7 @@
 }
 
 .exp-seg-btn.selected {
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--surface);
 }
 
@@ -97,7 +97,7 @@
 }
 
 .exp-check input {
-  accent-color: var(--accent);
+  accent-color: var(--accent-fill);
 }
 
 .exp-check.disabled {
@@ -118,14 +118,14 @@
   font-size: 12px;
   font-weight: 600;
   border-radius: 6px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   background: var(--surface-2);
-  color: var(--accent);
+  color: var(--accent-ink);
   cursor: pointer;
 }
 
 .exp-export:hover:not(:disabled) {
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-mark);
 }
 
 .exp-export:disabled {
@@ -147,8 +147,8 @@
 }
 
 .exp-repeat:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-mark);
+  color: var(--accent-ink);
 }
 
 .exp-repeat:disabled {
@@ -264,12 +264,12 @@
 }
 
 .exp-preset:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .exp-preset.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--accent-mark);
+  box-shadow: 0 0 0 1px var(--accent-mark);
 }
 
 .exp-preset:disabled {

@@ -46,10 +46,10 @@ html[data-style='soft'] .recovery-btn:hover {
 }
 
 html[data-style='soft'] .recovery-btn.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
 html[data-style='soft'] .recovery-btn.primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
 }

@@ -50,7 +50,7 @@
 
 /* El presente ES su punto de bifurcación: volver es un solo salto. */
 .brs-card.here {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Su ancla ya no está en el historial: se enseña, pero no se puede sacar. */
@@ -113,7 +113,7 @@
 }
 
 .brs-who.local {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .brs-who.claude {
@@ -148,7 +148,7 @@
   height: 6px;
   margin-left: -3px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-mark);
   transform: translateY(-50%);
 }
 
@@ -206,12 +206,12 @@
 
 .brs-btn:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .brs-btn.primary {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .brs-btn:disabled {

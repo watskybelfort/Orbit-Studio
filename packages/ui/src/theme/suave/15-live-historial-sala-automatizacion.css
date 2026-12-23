@@ -26,7 +26,7 @@ html[data-style='soft'] .live-pad {
 
 html[data-style='soft'] .live-pad:hover {
   border-color: transparent;
-  border-left-color: var(--pad-color, var(--accent));
+  border-left-color: var(--pad-color, var(--accent-mark));
   background: var(--fill-pressed);
 }
 
@@ -40,13 +40,13 @@ html[data-style='soft'] .live-pad-meta {
 
 html[data-style='soft'] .live-pad.sounding {
   border-color: transparent;
-  border-left-color: var(--pad-color, var(--accent));
+  border-left-color: var(--pad-color, var(--accent-mark));
   background: color-mix(in srgb, var(--pad-color, var(--accent)) 14%, var(--fill-hover));
 }
 
 html[data-style='soft'] .live-pad.queued {
   border-color: transparent;
-  border-left-color: var(--pad-color, var(--accent));
+  border-left-color: var(--pad-color, var(--accent-mark));
 }
 
 /* El «+» no es un pad más: es una invitación, y por eso va punteado. */
@@ -131,7 +131,7 @@ html[data-style='soft'] .hist-row.now,
 html[data-style='soft'] .hist-row.now:hover {
   border-color: transparent;
   background: var(--fill-selected);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent-mark);
 }
 
 html[data-style='soft'] .hist-dot {
@@ -172,7 +172,7 @@ html[data-style='soft'] .ver-input {
 
 html[data-style='soft'] .ver-input:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .ver-btn {
@@ -215,7 +215,7 @@ html[data-style='soft'] .ver-main:hover {
 html[data-style='soft'] .ver-diff {
   margin: 2px 0 7px 18px;
   padding: 8px 10px;
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--accent-mark);
   border-radius: 0 8px 8px 0;
   background: var(--fill-hover);
 }
@@ -241,7 +241,7 @@ html[data-style='soft'] .ver-select:hover {
 
 html[data-style='soft'] .ver-select:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 /* ── Colaboración ── */
@@ -269,7 +269,7 @@ html[data-style='soft'] .collab-input {
 
 html[data-style='soft'] .collab-input:focus {
   border-color: transparent;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .collab-code-input {
@@ -303,13 +303,13 @@ html[data-style='soft'] .collab-btn:hover:not(:disabled) {
 }
 
 html[data-style='soft'] .collab-btn.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-weight: 500;
 }
 
 html[data-style='soft'] .collab-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
 }
 
 html[data-style='soft'] .collab-btn.danger:hover:not(:disabled) {
@@ -343,7 +343,7 @@ html[data-style='soft'] .collab-note code {
 
 html[data-style='soft'] .collab-warn {
   padding: 9px 12px;
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   border-radius: 0 8px 8px 0;
   background: var(--fill-selected);
   font-size: var(--text-xs);
@@ -377,7 +377,7 @@ html[data-style='soft'] .collab-check {
 }
 
 html[data-style='soft'] .collab-check input {
-  accent-color: var(--accent);
+  accent-color: var(--accent-fill);
 }
 
 html[data-style='soft'] .collab-chat {
@@ -497,7 +497,7 @@ html[data-style='soft'] .au-field select:hover {
 
 html[data-style='soft'] .au-field select:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .au-delete {
@@ -539,14 +539,14 @@ html[data-style='soft'] .au-create {
   padding: 0 16px;
   border: none;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-size: var(--text-sm);
   transition: background-color 120ms var(--ease-out);
 }
 
 html[data-style='soft'] .au-create:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
   color: var(--on-accent);
 }
 
@@ -580,7 +580,7 @@ html[data-style='soft'] .au-tool:hover {
 
 html[data-style='soft'] .au-tool.active {
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .au-shape {

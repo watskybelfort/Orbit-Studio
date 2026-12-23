@@ -58,12 +58,12 @@ html[data-style='soft'] ::selection {
 /* El cursor de escritura también es del acento (como el caret nativo). */
 html[data-style='soft'] input,
 html[data-style='soft'] textarea {
-  caret-color: var(--accent);
+  caret-color: var(--accent-mark);
 }
 
 /* Foco común para controles nativos y propios, también en ventanas separadas. */
 :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 

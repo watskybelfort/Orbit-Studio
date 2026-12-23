@@ -31,13 +31,13 @@ html[data-style='soft'] .tbtn:active:not(:disabled) {
 html[data-style='soft'] .tbtn.active {
   border-color: transparent;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .tbtn.active:hover:not(:disabled) {
   border-color: transparent;
   background: color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* Los estados con color propio (play, rec, voz) mandan sobre el acento. */
@@ -74,7 +74,7 @@ html[data-style='soft'] .tbtn:disabled {
 html[data-style='soft'] .tbtn:focus-visible,
 html[data-style='soft'] .menu-btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 /* Campos numéricos del transporte: sin caja hasta que hacen falta. */
@@ -95,7 +95,7 @@ html[data-style='soft'] .scrubber:hover {
 
 html[data-style='soft'] .scrubber:focus-visible {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   box-shadow: var(--focus-halo);
 }
 

@@ -60,7 +60,7 @@
 }
 
 .browser-search:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Buscador + perilla de volumen del preview. */
@@ -108,14 +108,14 @@
 
 .browser-fbtn:hover,
 .browser-fbtn.open {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .browser-fbadge {
   min-width: 14px;
   padding: 0 3px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--bg);
   font-size: 10px;
   line-height: 14px;
@@ -139,7 +139,7 @@
 
 .browser-view:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Contador de resultados: siempre visible, es el que dice si el filtro cuela. */
@@ -166,7 +166,7 @@
 
 .browser-clear:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* ── Panel de filtros desplegable ── */
@@ -231,8 +231,8 @@
 }
 
 .browser-chip.on {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-mark);
+  color: var(--accent-ink);
 }
 
 .browser-bpm {
@@ -348,7 +348,7 @@
 }
 
 .browser-entry:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
 }
 
@@ -357,7 +357,7 @@
    cuáles van en el arrastre aunque el ratón esté encima de otra. */
 .browser-entry.picked {
   background: var(--surface-2);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent-mark);
 }
 
 .browser-entry.picked .browser-entry-name {
@@ -386,11 +386,11 @@
 }
 
 .browser-entry.playing .browser-entry-dot {
-  background: var(--accent);
+  background: var(--accent-mark);
 }
 
 .browser-entry.playing .browser-entry-name {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .browser-entry-name {
@@ -417,7 +417,7 @@
    distinta de las de tonalidad y BPM porque no describe cómo suena, describe
    de qué está hecho. */
 .browser-badge.multi {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
@@ -453,12 +453,12 @@
 }
 
 .browser-star.on {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .browser-star:hover,
 .browser-collect:hover {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ── Menú de colecciones ── */
@@ -505,7 +505,7 @@
 }
 
 .browser-menu-item.on {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .browser-menu-check {
@@ -556,7 +556,7 @@
 }
 
 .user-folder-add:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .user-folder {
@@ -635,8 +635,8 @@
 }
 
 .pack-gen-go:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-mark);
+  color: var(--accent-ink);
 }
 
 .pack-gen-go:disabled {
@@ -647,7 +647,7 @@
 /* «Cuadra con el proyecto»: verde de acento si tempo y tono cuadran, ámbar si
    solo uno de los dos (el cuadre al soltar arregla el resto), gris si lejos. */
 .browser-badge.fit.cuadra {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 

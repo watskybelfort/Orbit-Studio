@@ -103,7 +103,7 @@ describe('cableado del número', () => {
 
   it('el foco se ve con teclado en los tres temas (solo con :focus-visible)', () => {
     const css = readSource('widgets/widgets.css');
-    expect(css).toMatch(/\.knob-svg:focus-visible,\s*\.fader:focus-visible,\s*\.scrubber:focus-visible \{[^}]*outline: 2px solid var\(--accent\);/);
+    expect(css).toMatch(/\.knob-svg:focus-visible,\s*\.fader:focus-visible,\s*\.scrubber:focus-visible \{[^}]*outline: 2px solid var\(--accent-ink\);/);
   });
 });
 

@@ -81,7 +81,7 @@
   width: 14px;
   text-align: center;
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .claude-entry.error .claude-entry-icon {
@@ -124,7 +124,7 @@
   width: 9px;
   height: 9px;
   border: 1.5px solid var(--text-dim);
-  border-top-color: var(--accent);
+  border-top-color: var(--accent-mark);
   border-radius: 50%;
   animation: claude-spin 700ms linear infinite;
 }
@@ -149,7 +149,7 @@
   font-size: 11px;
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 6px;
   padding: 4px 8px;
 }
@@ -181,7 +181,7 @@
 }
 
 .claude-ask-input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .claude-ask-send {
@@ -195,7 +195,7 @@
 }
 
 .claude-ask-send:not(:disabled):hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .claude-ask-note {

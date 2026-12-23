@@ -42,7 +42,7 @@
 }
 
 .palette-input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .palette-list {

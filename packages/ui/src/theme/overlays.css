@@ -25,7 +25,7 @@
   align-items: center;
   gap: 10px;
   padding: 7px 8px 7px 12px;
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   border-radius: var(--radius-lg);
   font-size: var(--text-sm);
   color: var(--text);
@@ -54,7 +54,7 @@
   flex: none;
   height: 24px;
   padding: 0 10px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);

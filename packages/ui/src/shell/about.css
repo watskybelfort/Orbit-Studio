@@ -111,7 +111,7 @@
 
 .about-btn:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .about-btn:disabled {
@@ -120,5 +120,5 @@
 
 .about-btn.primary {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }

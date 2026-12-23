@@ -79,8 +79,8 @@ html[data-theme='acrylic'] .detached-body {
 }
 
 .detached-bar-btn.on {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 /* Botón de desacoplar en la barra de título de las ventanas internas.

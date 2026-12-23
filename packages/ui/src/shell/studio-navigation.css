@@ -70,8 +70,8 @@
 }
 
 .studio-nav__editor.is-front {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--accent-ink);
+  border-bottom-color: var(--accent-mark);
 }
 
 .studio-nav kbd {
@@ -117,7 +117,7 @@
 .studio-nav__caret { font-size: var(--text-2xs); color: var(--text-dim); }
 .studio-nav__layout { margin-right: 4px; }
 .studio-nav__utility { padding: 6px 8px; border-radius: 6px; font-size: var(--text-xs); }
-.studio-nav__utility[aria-pressed='true'] { color: var(--accent); }
+.studio-nav__utility[aria-pressed='true'] { color: var(--accent-ink); }
 .studio-nav__search { margin-left: 6px; gap: 16px; }
 
 /* Umbrales: NAV_BREAKPOINTS de shell/compact-layout.ts (C-18), que el test

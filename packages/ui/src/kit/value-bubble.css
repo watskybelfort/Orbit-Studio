@@ -38,7 +38,7 @@
   .value-bubble--campo {
     padding: 0;
     pointer-events: auto;
-    border-color: var(--accent);
+    border-color: var(--accent-mark);
     box-shadow: var(--shadow-popup), var(--focus-halo);
   }
 

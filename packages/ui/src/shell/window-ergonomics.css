@@ -72,7 +72,7 @@
   position: fixed;
   z-index: var(--z-snap-preview);
   pointer-events: none;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--accent-mark);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: var(--shadow-node);

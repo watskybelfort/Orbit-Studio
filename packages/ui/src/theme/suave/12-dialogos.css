@@ -76,12 +76,12 @@ html[data-style='soft'] .about-btn:hover:not(:disabled) {
 
 html[data-style='soft'] .about-btn.primary {
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
 html[data-style='soft'] .about-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
 }
 
 /* ── Atajos de teclado ── */
@@ -118,7 +118,7 @@ html[data-style='soft'] .sc-search-wrap > svg {
 }
 
 html[data-style='soft'] .sc-search-wrap:focus-within {
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .sc-search {
@@ -352,7 +352,7 @@ html[data-style='soft'] .palette-search > svg {
 }
 
 html[data-style='soft'] .palette-search:focus-within {
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .palette-input {
@@ -388,7 +388,7 @@ html[data-style='soft'] .palette-item {
 }
 
 html[data-style='soft'] .palette-item.selected {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -466,7 +466,7 @@ html[data-style='soft'] .exp-seg-btn:hover:not(:disabled):not(.selected) {
 
 html[data-style='soft'] .exp-seg-btn.selected {
   background: color-mix(in srgb, var(--text) 10%, transparent);
-  color: var(--accent);
+  color: var(--accent-ink);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 22%, transparent);
 }
 
@@ -487,7 +487,7 @@ html[data-style='soft'] .exp-select:hover:not(:disabled) {
 
 html[data-style='soft'] .exp-select:focus-visible {
   outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .exp-check {
@@ -511,7 +511,7 @@ html[data-style='soft'] .exp-export {
   padding: 0 18px;
   border: none;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-size: var(--text-sm);
   transition: background-color 120ms var(--ease-out);
@@ -519,7 +519,7 @@ html[data-style='soft'] .exp-export {
 
 html[data-style='soft'] .exp-export:hover:not(:disabled) {
   box-shadow: none;
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: color-mix(in srgb, var(--accent-fill) 93%, var(--on-accent));
 }
 
 html[data-style='soft'] .exp-export:disabled {

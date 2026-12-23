@@ -73,7 +73,7 @@ html[data-style='soft'] .menu-check {
   width: 16px;
   font-size: var(--text-xs);
   text-align: center;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .menu-icon {

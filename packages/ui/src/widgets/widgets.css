@@ -20,7 +20,7 @@
 
 .knob-arc {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--accent-mark);
   stroke-width: 2;
   stroke-linecap: round;
 }
@@ -81,7 +81,7 @@
   top: 50%;
   height: 2px;
   transform: translateY(-50%);
-  background: var(--accent);
+  background: var(--accent-mark);
   border-radius: 1px;
 }
 
@@ -147,7 +147,7 @@
 .scrubber-input {
   width: 64px;
   background: var(--surface-2);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 4px;
   color: var(--text);
   padding: 2px 6px;
@@ -167,7 +167,7 @@
 .knob-svg:focus-visible,
 .fader:focus-visible,
 .scrubber:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -230,7 +230,7 @@
 
 /* Esperando a que muevas el mando del controlador. */
 .param-menu-item.learning {
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 

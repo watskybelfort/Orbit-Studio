@@ -105,11 +105,11 @@
   width: 11px;
   flex: none;
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .menu-item:hover:not(:disabled, [aria-disabled='true']) .menu-check {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .menu-arrow {
@@ -213,7 +213,7 @@
 
 /* Pressed: hundido con un toque de acento, feedback inmediato al clic. */
 .tbtn:active:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
 }
 
@@ -223,14 +223,14 @@
 }
 
 .tbtn.active {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
 }
 
 .tbtn.active:hover:not(:disabled) {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 20%, var(--surface-2));
 }
 
@@ -499,11 +499,11 @@ html[data-style='soft'] .panel-splitter::after {
 .panel-splitter:hover::after,
 .panel-splitter:focus-visible::after,
 .panel-splitter.is-dragging::after {
-  background: var(--accent);
+  background: var(--accent-mark);
 }
 
 .panel-splitter:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
 }
 
@@ -554,9 +554,9 @@ html[data-style='soft'] .panel-splitter::after {
 }
 
 .name-dialog__input:focus {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .name-dialog__error {
@@ -585,7 +585,7 @@ html[data-style='soft'] .panel-splitter::after {
 .name-dialog__btn:hover:not(:disabled),
 .name-dialog__btn.primary {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .name-dialog__btn:disabled {
@@ -722,12 +722,12 @@ html[data-style='soft'] .panel-splitter::after {
 }
 
 .recovery-btn:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .recovery-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -817,13 +817,13 @@ html[data-style='soft'] .panel-splitter::after {
 }
 
 .menu-item:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent-ink) 60%, transparent);
   outline-offset: -1px;
 }
 
 .menu-btn:focus-visible {
   background: var(--titlebar-hover);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
 }
 
@@ -840,7 +840,7 @@ html[data-style='soft'] .panel-splitter::after {
   right: 0;
   bottom: 0;
   height: 2px;
-  background: var(--accent);
+  background: var(--accent-mark);
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform 60ms linear;
@@ -892,7 +892,7 @@ html[data-style='soft'] .panel-splitter::after {
 
 .route-cable__plug.is-over {
   r: 9;
-  fill: var(--accent);
+  fill: var(--accent-mark);
 }
 
 .route-cable__label {
