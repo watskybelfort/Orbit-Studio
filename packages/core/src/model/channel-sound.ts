@@ -25,6 +25,8 @@ export interface ChannelSound {
   name: string;
   /** Las zonas de un instrumento con varias grabaciones. */
   keymap?: KeymapZone[];
+  /** Con qué perillas suena si estrena canal: entero, a una voz, y a qué nota está grabado. */
+  params?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -42,6 +44,8 @@ export function namedAfterSound(project: Project, channel: Channel): boolean {
 
 /** El recorte: posiciones DENTRO del sample de antes, que en el nuevo no significan nada. */
 const CROP: readonly (readonly [key: string, whole: number])[] = [['start', 0], ['end', 1]];
+/** La nota de un sample que no la dice: en el do central suena tal cual. */
+const NO_ROOT = 60;
 
 /**
  * Los comandos que ponen `sound` en el canal. Vacío si el canal ya no existe.
@@ -68,7 +72,7 @@ export function swapSoundCommands(project: Project, channelId: Id, sound: Channe
   if (channel.slicePoints) patch.slicePoints = UNSET;
   if (!sampler && !slicer) {
     patch.kind = 'sampler';
-    patch.params = { ...defaultInstrumentParams('sampler'), ...(channel.kind === 'drums' ? { keytrack: 0 } : null) };
+    patch.params = { ...defaultInstrumentParams('sampler'), ...sound.params, ...(channel.kind === 'drums' ? { keytrack: 0 } : null) };
     for (const key of ['novaPreset', 'prismaPreset', 'instrumentPluginId'] as const) {
       if (channel[key] !== undefined) patch[key] = UNSET;
     }
@@ -79,6 +83,8 @@ export function swapSoundCommands(project: Project, channelId: Id, sound: Channe
     for (const [key, value] of CROP) {
       if ((channel.params[key] ?? value) !== value) commands.push({ type: 'setChannelParam', channelId, key, value });
     }
+    // La nota original es del sonido y no del canal: va siempre, como su nombre.
+    commands.push({ type: 'setChannelParam', channelId, key: 'root', value: sound.params?.root ?? NO_ROOT });
   }
   return commands;
 }

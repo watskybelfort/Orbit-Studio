@@ -93,6 +93,7 @@ export {
   type TransientOptions,
   type TransientResult,
 } from './render/transients';
+export { detectRootNote } from './analysis/root';
 export type { SampleData } from './dsp/voices';
 // «Afinar al tema»: armonía por tramo, detector YIN/pYIN, voz en notas y
 // síntesis con formantes. Lo usan el worker de afinación (ui) y el MCP.

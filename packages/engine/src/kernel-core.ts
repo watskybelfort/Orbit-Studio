@@ -7,6 +7,7 @@
  */
 
 import {
+  DRUM_MAP,
   MAX_INPUT_CHANNELS,
   MAX_INPUT_ROUTES,
   completeEffectParams,
@@ -64,7 +65,7 @@ import {
 } from './dsp/convolver';
 import { Biquad } from './dsp/filters';
 import type { TempoSegment } from './tempo';
-import { Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
+import { MultiSamplerVoice, Voice, createVoice, type SampleData, type VoiceContext } from './dsp/voices';
 import {
   GRAIN_FALLBACK_SPAN,
   GrainChain,
@@ -273,9 +274,27 @@ interface ActiveVoice {
   cutAt: number;
   /** Muestras que ya lleva de ese fundido. */
   cutPos: number;
+  /** En qué muestra del transporte nació: dos de la misma son un golpe, y no se cortan entre ellas. */
+  born: number;
+  /** Su grupo de corte (ver `cutGroupOf`), o 0. */
+  group: number;
 }
 
 const MAX_VOICES = 64;
+/** Los instrumentos cuyo Mono calla lo de antes en vez de soltarlo. Prisma suelta, con su relajación. */
+const ONE_VOICE: ReadonlySet<string> = new Set(['sub808', 'sampler', 'slicer']);
+
+/**
+ * El grupo de corte con el que nace una voz: el del canal vale para todo el proyecto (1 a 8), el de una zona del keymap
+ * solo dentro de su canal, y el de Orbit Drums solo para sus dos hats. 0, ninguno.
+ */
+function cutGroupOf(ch: CompiledChannel, channelIndex: number, key: number, voice: Voice): number {
+  if (voice instanceof MultiSamplerVoice && voice.cutGroup !== undefined) return (channelIndex + 1) * 100 + voice.cutGroup;
+  if (ch.instrumentPluginId !== undefined) return 0;
+  const piece = ch.kind === 'drums' ? DRUM_MAP[key] : undefined;
+  if (piece === 'hat' || piece === 'openhat') return Math.round(ch.params['hatGroup'] ?? 0);
+  return ch.kind === 'sampler' || ch.kind === 'slicer' ? Math.round(ch.params['cutGroup'] ?? 0) : 0;
+}
 /** Lo que tarda en irse una voz a la que se manda callar: corto, y sin chasquido ni en un grave de 33 Hz. */
 const CUT_SECONDS = 0.005;
 
@@ -532,6 +551,8 @@ export class KernelCore {
   private chQuiet = new Float64Array(0);
 
   private voices: ActiveVoice[] = [];
+  /** Muestras rendidas desde que arrancó: la hora de nacimiento de cada voz. */
+  private framesDone = 0;
   private voiceOrder = 0;
   /**
    * Semitonos de rueda de tono que tiene puestos cada canal AHORA MISMO.
@@ -2250,13 +2271,14 @@ export class KernelCore {
         let existing: ActiveVoice | undefined;
         for (let i = this.voices.length - 1; i >= 0; i--) {
           const v = this.voices[i]!;
-          if (v.voice.channelIndex === channelIndex && !v.released && v.previewKey === null) {
+          // Un 808 que suena entero se puede agarrar mientras suene, aunque su nota fuera de un paso.
+          if (v.voice.channelIndex === channelIndex && (!v.released || (v.voice.whole && v.cutAt < 0)) && v.previewKey === null) {
             existing = v;
             break;
           }
         }
         if (existing) {
-          existing.voice.glideTo(key, velocity);
+          existing.voice.glideTo(key, velocity, Math.round(events[o + EV_DURATION]! / spb));
           existing.offBeat = Math.max(existing.offBeat, offBeat);
           continue;
         }
@@ -2300,8 +2322,25 @@ export class KernelCore {
     // no declaran el parámetro son polifónicos, que es como se ha comportado
     // el motor siempre. Solo se aplica entre notas programadas: una audición
     // no debe cortar lo que está sonando.
+    const born = this.framesDone + pendingOffset;
     const voiceMode = Math.round(ch.params['voiceMode'] ?? 0);
-    if (voiceMode > 0 && previewKey === null) {
+    if (voiceMode > 0 && ch.instrumentPluginId === undefined && ONE_VOICE.has(ch.kind)) {
+      // Un 808 o un sample de una sola voz: lo que sonaba CALLA (soltarlo no basta: uno que suena entero no hace caso,
+      // y dos graves a la vez se restan). En Legato, si la nota de antes sigue pulsada, se desliza en vez de atacar.
+      if (voiceMode === 2) {
+        for (let i = this.voices.length - 1; i >= 0; i--) {
+          const v = this.voices[i]!;
+          if (v.voice.channelIndex !== channelIndex || v.released || (v.previewKey === null) !== (previewKey === null)) continue;
+          if (v.born === born) break;
+          v.voice.glideTo(key, velocity);
+          v.offBeat = Math.max(v.offBeat, offBeat);
+          // Una tecla tocada se suelta por su nombre: la voz pasa a ser de la nueva.
+          v.previewKey = previewKey;
+          return;
+        }
+      }
+      this.silenceOlder(channelIndex, 0, previewKey === null, born, pendingOffset);
+    } else if (voiceMode > 0 && previewKey === null) {
       const existing = this.voices.find(
         (v) => v.voice.channelIndex === channelIndex && !v.released && v.previewKey === null,
       );
@@ -2333,6 +2372,8 @@ export class KernelCore {
     // portamento que nadie pidió.
     const bend = this.bendByChannel[channelIndex] ?? 0;
     if (bend !== 0) voice.setBend(bend, true);
+    const group = cutGroupOf(ch, channelIndex, key, voice);
+    if (group > 0) this.silenceOlder(-1, group, previewKey === null, born, pendingOffset);
     this.voices.push({
       voice,
       offBeat,
@@ -2347,7 +2388,22 @@ export class KernelCore {
       offAt: -1,
       cutAt: -1,
       cutPos: 0,
+      born,
+      group,
     });
+  }
+
+  /**
+   * Calla lo que venía sonando de un canal (Mono) o de un grupo de corte, en la muestra `at` del bloque. Lo que nació en
+   * ese mismo instante se queda —un bombo y su capa, dos notas a la vez—, y lo tocado a mano no corta lo programado.
+   */
+  private silenceOlder(channelIndex: number, group: number, sequenced: boolean, born: number, at: number): void {
+    const voices = this.voices;
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i]!;
+      if ((group > 0 ? v.group !== group : v.voice.channelIndex !== channelIndex) || v.born === born) continue;
+      if ((v.previewKey === null) === sequenced) this.silence(v, at);
+    }
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
 
@@ -4193,6 +4249,7 @@ export class KernelCore {
     // muestras sin avisar.
     n = Math.min(n, MAX_BLOCK, outL.length, outR.length);
     if (n <= 0) return;
+    this.framesDone += n;
     const p = this.project;
     // Samples que esperaban a que muriese la voz que los leía. Las voces solo
     // mueren aquí dentro, así que el reintento tiene que vivir aquí; en el caso

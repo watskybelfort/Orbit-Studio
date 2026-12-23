@@ -12,6 +12,7 @@ export * from './model/prisma';
 export * from './model/templates';
 export * from './model/slices';
 export * from './model/keymap';
+export * from './model/slide';
 export * from './model/keymap-automap';
 
 

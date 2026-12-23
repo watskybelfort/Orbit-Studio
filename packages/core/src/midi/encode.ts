@@ -22,7 +22,8 @@
  *   una voz nueva sino que arrastra la última que sigue sonando en el canal.
  *   En el .mid eso es UNA nota (la que atacó) alargada hasta el final de la
  *   cadena y una rampa de pitch bend hacia cada altura nueva, con la curva del
- *   motor (aproximación exponencial en Hz con la constante `glide` del canal).
+ *   motor: la de `model/slide.ts` si el slide dura lo que su nota, y si no la
+ *   aproximación exponencial en Hz con la constante `glide` del canal.
  *   El rango se declara por RPN 0 al principio de la pista, el justo para el
  *   salto más grande (mínimo 2, máximo 24 semitonos; un salto mayor se
  *   exporta como nota nueva). El bend es de todo el canal MIDI: si una nota
@@ -33,6 +34,7 @@
 
 import type { Note, Project } from '../model/types';
 import { repeatHits } from '../model/note-repeat';
+import { ringBeats, slideFollowsNote, slideShape } from '../model/slide';
 import { PPQ } from '../model/types';
 
 export interface EncodeMidiOptions {
@@ -246,14 +248,24 @@ const INSTANT_GLIDE_SECONDS = 0.0005;
 /** Margen de «sigue sonando»: el motor suelta la voz por bloques, no antes. */
 const EPS_BEATS = 1e-9;
 
+/** Un salto de altura; `beats` es lo que dura la nota slide que lo pide. */
+interface Glide {
+  from: number;
+  to: number;
+  startBeat: number;
+  beats: number;
+}
+
 /** Una voz del canal tal como la lleva el motor (kernel-core `triggerRange`). */
 interface SimVoice {
   onKey: number;
   onTick: number;
   velocity: number;
   offBeat: number;
+  /** Hasta cuándo suena: más allá de su nota si el sample suena entero. */
+  ringBeat: number;
   /** Último glide de esta voz (semitonos relativos a `onKey`). */
-  glide: { startBeat: number; from: number; to: number } | null;
+  glide: Glide | null;
 }
 
 /** Tramo del bend del canal: desde `beat`, de `from` a `to` semitonos. */
@@ -261,6 +273,7 @@ interface BendSegment {
   beat: number;
   from: number;
   to: number;
+  beats: number;
 }
 
 interface GlideCurve {
@@ -268,6 +281,10 @@ interface GlideCurve {
   secondsPerBeat: number;
   /** Constante de tiempo del glide en segundos (0 = salto). */
   tau: number;
+  /** El slide dura lo que su nota (`slideFollowsNote`) y no lo que diga `tau`. */
+  byNote: boolean;
+  /** Beats que suena una nota aunque sea corta (sample que suena entero). */
+  ringBeats: number;
 }
 
 /**
@@ -284,10 +301,14 @@ function glideSemitones(from: number, to: number, seconds: number, tau: number):
   return 12 * Math.log2(f);
 }
 
+/** Altura (semitonos relativos) de un salto, `beats` después de empezar. */
+function glideAt(glide: Pick<Glide, 'from' | 'to' | 'beats'>, beats: number, curve: GlideCurve): number {
+  if (!curve.byNote) return glideSemitones(glide.from, glide.to, beats * curve.secondsPerBeat, curve.tau);
+  return glide.from + (glide.to - glide.from) * slideShape(glide.beats > 0 ? beats / glide.beats : 1);
+}
+
 function voicePitchAt(v: SimVoice, beat: number, curve: GlideCurve): number {
-  if (!v.glide) return 0;
-  const seconds = (beat - v.glide.startBeat) * curve.secondsPerBeat;
-  return glideSemitones(v.glide.from, v.glide.to, seconds, curve.tau);
+  return v.glide ? glideAt(v.glide, beat - v.glide.startBeat, curve) : 0;
 }
 
 /** Valor de 14 bits del bend para `semitones` con el rango `range`. */
@@ -322,7 +343,7 @@ function encodeChannelTrack(
   for (const span of ordered) {
     // Las voces cuyo final ya pasó se sueltan (el motor no las arrastra).
     const still: SimVoice[] = [];
-    for (const v of active) (v.offBeat + EPS_BEATS >= span.start ? still : finished).push(v);
+    for (const v of active) (v.ringBeat + EPS_BEATS >= span.start ? still : finished).push(v);
     active = still;
 
     const key = clamp(Math.round(span.key), 0, 127);
@@ -331,9 +352,10 @@ function encodeChannelTrack(
       const to = key - v.onKey;
       if (Math.abs(to) <= MAX_BEND_RANGE) {
         const from = voicePitchAt(v, span.start, curve);
-        v.glide = { startBeat: span.start, from, to };
+        v.glide = { startBeat: span.start, from, to, beats: span.duration };
         v.offBeat = Math.max(v.offBeat, span.start + span.duration);
-        bends.push({ beat: span.start, from, to });
+        v.ringBeat = Math.max(v.ringBeat, v.offBeat);
+        bends.push({ beat: span.start, from, to, beats: span.duration });
         channelBent = true;
         continue;
       }
@@ -344,7 +366,7 @@ function encodeChannelTrack(
     if (!(span.velocity > 0)) continue;
     if (channelBent) {
       // El bend es de todo el canal: la nota nueva tiene que salir afinada.
-      bends.push({ beat: span.start, from: 0, to: 0 });
+      bends.push({ beat: span.start, from: 0, to: 0, beats: 0 });
       channelBent = false;
     }
     active.push({
@@ -352,6 +374,7 @@ function encodeChannelTrack(
       onTick: beatToTick(span.start),
       velocity: span.velocity,
       offBeat: span.start + span.duration,
+      ringBeat: span.start + Math.max(span.duration, curve.ringBeats),
       glide: null,
     });
   }
@@ -390,12 +413,11 @@ function encodeChannelTrack(
       const nextTick = i + 1 < bends.length ? beatToTick(bends[i + 1]!.beat) : Infinity;
       const target = bendValue(seg.to, range);
       // Sin glide (Prisma con `glide` 0) el motor salta: el bend también.
-      let value = curve.tau < INSTANT_GLIDE_SECONDS ? target : bendValue(seg.from, range);
+      let value = !curve.byNote && curve.tau < INSTANT_GLIDE_SECONDS ? target : bendValue(seg.from, range);
       if (value !== current) emitBend(startTick, value);
       current = value;
       for (let tick = startTick + 1; tick < nextTick && current !== target; tick++) {
-        const seconds = ((tick - startTick) / PPQ) * curve.secondsPerBeat;
-        const semis = glideSemitones(seg.from, seg.to, seconds, curve.tau);
+        const semis = glideAt(seg, (tick - startTick) / PPQ, curve);
         value = Math.abs(semis - seg.to) < 1e-3 ? target : bendValue(semis, range);
         if (value !== current) {
           emitBend(tick, value);
@@ -533,6 +555,8 @@ export function encodeMidi(project: Project, opts: EncodeMidiOptions): Uint8Arra
     tracks.push(encodeChannelTrack(channel.name, midiChannel, spans, {
       secondsPerBeat: 60 / project.tempo,
       tau: typeof glide === 'number' && Number.isFinite(glide) ? Math.max(0, glide) : DEFAULT_GLIDE_SECONDS,
+      byNote: slideFollowsNote(channel.kind, channel.params ?? {}),
+      ringBeats: ringBeats(project, { ...channel, params: channel.params ?? {} }),
     }));
   }
 

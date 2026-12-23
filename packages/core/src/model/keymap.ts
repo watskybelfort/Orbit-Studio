@@ -43,6 +43,10 @@ export interface KeymapZone {
   tune: number;
   /** Ganancia lineal de la zona (para igualar tomas de volumen distinto). */
   gain: number;
+  /** Suena entera aunque la nota sea corta. Sin decir nada, manda el canal. */
+  oneShot?: boolean;
+  /** Grupo de corte DENTRO de este canal (1 a 8): el hat cerrado de un kit calla a su abierto. */
+  cutGroup?: number;
 }
 
 const clampKey = (v: number): number => Math.min(127, Math.max(0, Math.round(v)));
@@ -88,6 +92,8 @@ export function normalizeKeymapZone(zone: KeymapZone): KeymapZone {
     // (y para eso está `keyRoot`).
     tune: Math.min(6, Math.max(-6, zone.tune)),
     gain: Math.min(4, Math.max(0, zone.gain)),
+    ...(typeof zone.oneShot === 'boolean' ? { oneShot: zone.oneShot } : null),
+    ...(zone.cutGroup! >= 1 ? { cutGroup: Math.min(8, Math.round(zone.cutGroup!)) } : null),
   };
 }
 

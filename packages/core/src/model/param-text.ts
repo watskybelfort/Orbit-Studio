@@ -9,7 +9,7 @@
  * globo (`paramTooltip`) para quien lo busque como en FL.
  */
 
-import { getLocale, trCount } from '../i18n';
+import { getLocale, tr, trCount } from '../i18n';
 import {
   formatDb,
   formatGain,
@@ -21,7 +21,7 @@ import {
   formatTimes,
   formatUnit,
 } from '../format-number';
-import { scaleLabel } from './notes';
+import { midiNoteName, scaleLabel } from './notes';
 import type { ParamSpec } from './params';
 
 type Names = readonly [es: string, en: string];
@@ -98,6 +98,11 @@ export const PARAM_NAMES: Readonly<Record<string, Names>> = {
   Start: ['Inicio', 'Start'],
   End: ['Final', 'End'],
   Reverse: ['Invertir', 'Reverse'],
+  OneShot: ['Suena entero', 'One-shot'],
+  CutGroup: ['Grupo de corte', 'Choke group'],
+  HatGroup: ['Corte de los hats', 'Hat choke group'],
+  RootKey: ['Nota original', 'Root note'],
+  Slide: ['Slide', 'Slide'],
   'Fade In': ['Entrada suave', 'Fade in'],
   'Fade Out': ['Salida suave', 'Fade out'],
   Loop: ['Loop', 'Loop'],
@@ -182,6 +187,9 @@ const SHORT_NAMES: Readonly<Record<string, Names>> = {
   'Fade Out': ['Fade out', 'Fade out'],
   MonoBelow: ['Mono hasta', 'Mono below'],
   Damp: ['Amortiguar', 'Damping'],
+  CutGroup: ['Grupo corte', 'Choke group'],
+  HatGroup: ['Corte hats', 'Hat choke'],
+  RootKey: ['Nota orig.', 'Root note'],
 };
 
 /** Opciones de un selector → cómo se leen. Lo que no está se lee igual en los dos. */
@@ -216,6 +224,8 @@ const OPTION_NAMES: Readonly<Record<string, Names>> = {
   Instrumento: ['Instrumento', 'Instrument'],
   Formantes: ['Formantes', 'Formants'],
   Directo: ['Directo', 'Direct'],
+  Nota: ['Según la nota', 'By note'],
+  Glide: ['Según el glide', 'By glide'],
 };
 
 const pick = (names: Names): string => names[getLocale() === 'en' ? 1 : 0];
@@ -262,7 +272,7 @@ export function paramOptionLabel(option: string): string {
 const LINEAR_GAINS: ReadonlySet<string> = new Set(['gain', 'output', 'level']);
 /** Lo que se cuenta de uno en uno. */
 const COUNTED: ReadonlySet<string> = new Set([
-  'octave', 'semi', 'unison', 'voices', 'stages', 'slices', 'bits', 'downsample',
+  'octave', 'semi', 'unison', 'voices', 'stages', 'slices', 'bits', 'downsample', 'root',
 ]);
 
 /** Paso de un parámetro que se cuenta (octavas, voces, bits); lo demás es continuo. */
@@ -287,6 +297,8 @@ export function formatParamValue(spec: ParamSpec, value: number): string {
     const i = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return paramOptionLabel(spec.options[i] ?? '');
   }
+  if (spec.off && value === spec[spec.off]) return tr('No', 'Off');
+  if (spec.unit === 'key') return midiNoteName(value);
   const signed = spec.min < 0 && spec.max > 0;
   const whole = COUNTED.has(spec.key);
   switch (spec.unit) {

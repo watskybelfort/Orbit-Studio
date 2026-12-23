@@ -30,6 +30,8 @@ export interface ParamSpec {
    * permitirse ese cambio con el transporte rodando.
    */
   static?: boolean;
+  /** El extremo en el que el parámetro no hace nada, y así se lee: «No» en vez de «8 s». */
+  off?: 'min' | 'max';
 }
 
 const p = (
@@ -41,6 +43,11 @@ const p = (
   extra: Partial<ParamSpec> = {},
 ): ParamSpec => ({ key, label, min, max, default: def, ...extra });
 
+/** Los grupos de corte (PRO-02): dos canales con el mismo número se callan el uno al otro. */
+const CUT_GROUPS: Partial<ParamSpec> = { options: ['Off', '1', '2', '3', '4', '5', '6', '7', '8'], static: true };
+const VOICE_MODES: Partial<ParamSpec> = { options: ['Poly', 'Mono', 'Legato'], static: true };
+const WHOLE: Partial<ParamSpec> = { options: ['Off', 'On'], static: true };
+
 // ── Instrumentos ─────────────────────────────────────────────────────────────
 
 export const INSTRUMENT_PARAMS: Record<InstrumentKind, ParamSpec[]> = {
@@ -51,6 +58,8 @@ export const INSTRUMENT_PARAMS: Record<InstrumentKind, ParamSpec[]> = {
     p('glide', 'Glide', 0, 0.5, 0.06, { unit: 's' }),
     p('punch', 'Punch', 0, 1, 0.5),
     p('tone', 'Tone', 200, 4000, 900, { unit: 'Hz', curve: 'exp' }),
+    p('voiceMode', 'Modo', 0, 2, 0, VOICE_MODES),
+    p('slideLen', 'Slide', 0, 1, 0, { options: ['Glide', 'Nota'], static: true }),
   ],
   synth: [
     p('wave', 'Wave', 0, 3, 0, { options: ['Saw', 'Square', 'Triangle', 'Sine'] }),
@@ -89,6 +98,8 @@ export const INSTRUMENT_PARAMS: Record<InstrumentKind, ParamSpec[]> = {
     p('tone', 'Tone', 0, 1, 0.5),
     p('decay', 'Decay', 0.2, 2, 1),
     p('punch', 'Punch', 0, 1, 0.5),
+    // Solo sus hats: un kit entero en un grupo se cortaría a sí mismo.
+    p('hatGroup', 'HatGroup', 0, 8, 0, CUT_GROUPS),
   ],
   // Orbit Nova: perillas FIJAS que valen para cualquier preset. Las dos
   // macros toman su etiqueta del preset cargado (la UI la lee de ahí).
@@ -118,11 +129,22 @@ export const INSTRUMENT_PARAMS: Record<InstrumentKind, ParamSpec[]> = {
     p('release', 'Release', 0.005, 2, 0.06, { unit: 's', curve: 'exp' }),
     p('pitch', 'Pitch', -24, 24, 0, { unit: 'st' }),
     p('reverse', 'Reverse', 0, 1, 0, { options: ['Off', 'On'] }),
+    p('oneShot', 'OneShot', 0, 1, 0, WHOLE),
+    p('voiceMode', 'Modo', 0, 2, 0, VOICE_MODES),
+    p('cutGroup', 'CutGroup', 0, 8, 0, CUT_GROUPS),
   ],
   sampler: [
+    // Que suene entero aunque la nota sea de un paso: lo normal en un 808, un bombo o un clap.
+    p('oneShot', 'OneShot', 0, 1, 0, WHOLE),
+    p('voiceMode', 'Modo', 0, 2, 0, VOICE_MODES),
+    p('cutGroup', 'CutGroup', 0, 8, 0, CUT_GROUPS),
+    // La nota a la que está grabado: en esa tecla suena tal cual.
+    p('root', 'RootKey', 0, 127, 60, { unit: 'key', static: true }),
     p('pitch', 'Pitch', -24, 24, 0, { unit: 'st' }),
     p('attack', 'Attack', 0.001, 2, 0.001, { unit: 's', curve: 'exp' }),
+    p('decay', 'Decay', 0.02, 8, 8, { unit: 's', curve: 'exp', off: 'max' }),
     p('release', 'Release', 0.005, 4, 0.05, { unit: 's', curve: 'exp' }),
+    p('glide', 'Glide', 0, 0.5, 0.06, { unit: 's' }),
     p('start', 'Start', 0, 1, 0),
     // `end` cierra la lectura antes del final del archivo: es el "acortar" del
     // sonido, y con `start` deja recortado cualquier sample sin destruirlo.

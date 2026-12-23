@@ -4,12 +4,13 @@
  * bloque, así los cambios en vivo entran sin recrear la voz.
  */
 
-import { DRUM_MAP, midiToHz, sliceRange, zonesForNote, zoneTranspose, type KeymapZone } from '@orbit/core';
+import { DRUM_MAP, midiToHz, SLIDE_CURVE, sliceRange, zonesForNote, zoneTranspose, type KeymapZone } from '@orbit/core';
 
 import { ADSR, DecayEnv } from './env';
 import { Noise, Osc, TWO_PI } from './osc';
 import { Biquad, SVF } from './filters';
 import { PrismaVoice, type PrismaDef } from './prisma-voice';
+import { SlideRamp } from './slide-ramp';
 import { DspVoice, Voice, type SampleData, type VoiceContext } from './voice-base';
 
 // La base vive en `voice-base.ts` (ver el porqué allí), pero se re-exporta
@@ -52,6 +53,9 @@ export class Sub808Voice extends DspVoice {
   private releaseGain = 1;
   /** Semitonos de afinación del canal: el slide también los tiene que aplicar. */
   private tune: number = 0;
+  /** Slide del largo de su nota; sin él, el portamento de la perilla Glide. */
+  private byNote = false;
+  private slide = new SlideRamp();
 
   constructor(
     channelIndex: number,
@@ -66,6 +70,7 @@ export class Sub808Voice extends DspVoice {
     this.freq = midiToHz(key + this.tune);
     this.targetFreq = this.freq;
     this.glideCoef = Math.exp(-1 / (Math.max(0.001, p['glide'] ?? 0.06) * sr));
+    this.byNote = (p['slideLen'] ?? 0) >= 0.5;
     this.punch = p['punch'] ?? 0.5;
     this.pitchCoef = Math.exp(-1 / (0.02 * sr));
     this.drive = 1 + (p['drive'] ?? 0.45) * 7;
@@ -83,8 +88,9 @@ export class Sub808Voice extends DspVoice {
     if (snap) this.freq = this.targetFreq;
   }
 
-  override glideTo(key: number, velocity: number): void {
+  override glideTo(key: number, velocity: number, samples = 0): void {
     super.glideTo(key, velocity);
+    if (this.byNote && samples > 0) this.slide.start(12 * Math.log2(this.freq / this.targetFreq), samples);
     // Re-dispara la envolvente suavemente para sostener la cola del slide.
     this.releasing = false;
     this.releaseGain = 1;
@@ -107,8 +113,15 @@ export class Sub808Voice extends DspVoice {
     // oscilador ni con la envolvente, y `processBlock` es el cuerpo de `tick`.
     for (let base = from; base < to; base += V_CHUNK) {
       const n = Math.min(V_CHUNK, to - base);
+      const sliding = this.slide.active;
+      let df = 0;
+      if (sliding) {
+        this.slide.advance(n);
+        df = (this.targetFreq * Math.pow(2, this.slide.off / 12) - this.freq) / n;
+      }
       for (let j = 0; j < n; j++) {
-        this.freq = this.targetFreq + (this.freq - this.targetFreq) * this.glideCoef;
+        if (sliding) this.freq += df;
+        else this.freq = this.targetFreq + (this.freq - this.targetFreq) * this.glideCoef;
         this.pitchEnv *= this.pitchCoef;
         // Suelo: sin él `pitchEnv` acaba en el subnormal más pequeño y SE QUEDA
         // ahí (4,9e-324 por un coeficiente < 1 vuelve a redondear a 4,9e-324):
@@ -616,6 +629,9 @@ export class DrumVoice extends DspVoice {
   }
 }
 
+/** `decay` del sampler a tope: sin caída. */
+const SAMPLER_NO_DECAY = 8;
+
 // ── Orbit Sampler ────────────────────────────────────────────────────────────
 
 export class SamplerVoice extends DspVoice {
@@ -630,6 +646,11 @@ export class SamplerVoice extends DspVoice {
    */
   private rateBase: number = 0;
   private semisBase: number = 0;
+  /** ¿La tecla cambia la altura? Si no, un slide tampoco. */
+  private keytrack: boolean;
+  private slide = new SlideRamp();
+  /** Lo que tarda en llegar a otra altura cuando no se lo dice una nota slide. */
+  private glideSamples: number = 0;
   private env = new ADSR();
   private data: SampleData | null;
   private reverse: boolean;
@@ -655,13 +676,16 @@ export class SamplerVoice extends DspVoice {
   ) {
     super(channelIndex, key, order);
     this.data = sampleId ? ctx.samples.get(sampleId) ?? null : null;
-    const keytrack = (p['keytrack'] ?? 1) >= 0.5;
-    this.semisBase = (p['pitch'] ?? 0) + (keytrack ? key - 60 : 0);
+    this.keytrack = (p['keytrack'] ?? 1) >= 0.5;
+    this.semisBase = (p['pitch'] ?? 0) + (this.keytrack ? key - (p['root'] ?? 60) : 0);
+    this.glideSamples = SLIDE_CURVE * Math.max(0, p['glide'] ?? 0.06) * ctx.sr;
     const srcRate = this.data?.rate ?? ctx.sr;
     this.rateBase = srcRate / ctx.sr;
     this.rate = this.rateBase * Math.pow(2, this.semisBase / 12);
     this.reverse = (p['reverse'] ?? 0) >= 0.5;
     this.loop = (p['loop'] ?? 0) >= 0.5;
+    // Un sample en loop que no hiciera caso al final de la nota no acabaría nunca.
+    this.whole = (p['oneShot'] ?? 0) >= 0.5 && !this.loop;
     this.polarity = (p['polarity'] ?? 0) >= 0.5 ? -1 : 1;
     this.gain = p['gain'] ?? 1;
 
@@ -686,17 +710,34 @@ export class SamplerVoice extends DspVoice {
     this.fadeInSrc = Math.max(0, p['fadeIn'] ?? 0) * srcRate;
     this.fadeOutSrc = Math.max(0, p['fadeOut'] ?? 0) * srcRate;
 
-    this.env.set(p['attack'] ?? 0.001, 1, 1, p['release'] ?? 0.05, ctx.sr);
+    // Con la caída a tope no hay caída: lo que dura el sample.
+    const decay = p['decay'] ?? SAMPLER_NO_DECAY;
+    if (decay < SAMPLER_NO_DECAY) this.env.set(p['attack'] ?? 0.001, decay, 0, p['release'] ?? 0.05, ctx.sr);
+    else this.env.set(p['attack'] ?? 0.001, 1, 1, p['release'] ?? 0.05, ctx.sr);
     this.env.on();
   }
 
   protected override retune(): void {
     // En un sampler doblar el tono es leer más rápido o más lento: se recalcula
     // desde la base, nunca escalando el `rate` que ya había.
-    this.rate = this.rateBase * Math.pow(2, (this.semisBase + this.bend) / 12);
+    this.rate = this.rateBase * Math.pow(2, (this.semisBase + this.slide.off + this.bend) / 12);
+  }
+
+  override glideTo(key: number, _velocity: number, samples = 0): void {
+    const semis = this.keytrack ? key - this.key : 0;
+    this.key = key;
+    this.slideBy(semis, samples);
+  }
+
+  /** Se desliza `semis` semitonos desde donde esté, sin volver a atacar. */
+  slideBy(semis: number, samples: number): void {
+    if (semis === 0) return;
+    this.semisBase += semis;
+    this.slide.start(this.slide.off - semis, samples > 0 ? samples : this.glideSamples);
   }
 
   noteOff(): void {
+    if (this.whole) return;
     this.releasing = true;
     this.env.off();
   }
@@ -706,7 +747,7 @@ export class SamplerVoice extends DspVoice {
     const gainR = gains[1]!;
     const d = this.data;
     if (!d) return false;
-    const step = this.reverse ? -this.rate : this.rate;
+    let step = this.reverse ? -this.rate : this.rate;
     // Por trozos, con la envolvente en `ADSR.fill` y la posición en una local
     // que se guarda al final de cada trozo: `this.env.tick()` y
     // `this.pos += step` por muestra sacaban un double empaquetado por muestra
@@ -723,6 +764,13 @@ export class SamplerVoice extends DspVoice {
     for (let base = from; base < to; base += V_CHUNK) {
       const n = Math.min(V_CHUNK, to - base);
       this.env.fill(V_A, 0, n);
+      // Deslizándose, el paso va en rampa por el trozo: la altura no da escalones.
+      let bendStep = 0;
+      if (this.slide.active) {
+        this.slide.advance(n);
+        this.retune();
+        bendStep = ((reverse ? -this.rate : this.rate) - step) / n;
+      }
       let pos = this.pos;
       for (let j = 0; j < n; j++) {
         if (pos < lo || pos > hi) {
@@ -752,6 +800,7 @@ export class SamplerVoice extends DspVoice {
         outL[i]! += sl * e * gainL;
         outR[i]! += srr * e * gainR;
         pos += step;
+        step += bendStep;
       }
       this.pos = pos;
     }
@@ -861,9 +910,11 @@ export class NovaVoice extends DspVoice {
     for (const l of this.layers) l.voice.noteOff();
   }
 
-  override glideTo(key: number, velocity: number): void {
+  override glideTo(key: number, velocity: number, samples = 0): void {
+    // El SALTO y no la tecla: cada capa está en la suya, con su transposición y la octava del canal.
+    const semis = key - this.key;
     super.glideTo(key, velocity);
-    for (const l of this.layers) l.voice.glideTo(key, velocity);
+    for (const l of this.layers) l.voice.glideTo(l.voice.key + semis, velocity, samples);
   }
 
   /**
@@ -1098,6 +1149,7 @@ export class SlicerVoice extends DspVoice {
     this.rate = this.rateBase * Math.pow(2, this.semisBase / 12);
     this.env.set(p['attack'] ?? 0.002, 1, 1, p['release'] ?? 0.06, ctx.sr);
     this.env.on();
+    this.whole = (p['oneShot'] ?? 0) >= 0.5;
   }
 
   /**
@@ -1110,6 +1162,7 @@ export class SlicerVoice extends DspVoice {
   }
 
   noteOff(): void {
+    if (this.whole) return;
     this.releasing = true;
     this.env.off();
   }
@@ -1191,6 +1244,8 @@ export class SlicerVoice extends DspVoice {
  */
 export class MultiSamplerVoice extends DspVoice {
   private layers: SamplerVoice[] = [];
+  /** El grupo de corte de su zona, dentro del canal (ver `KeymapZone.cutGroup`). */
+  cutGroup: number | undefined;
 
   constructor(
     channelIndex: number,
@@ -1211,15 +1266,23 @@ export class MultiSamplerVoice extends DspVoice {
         keytrack: 0,
         pitch: (p['pitch'] ?? 0) + zoneTranspose(zone, key),
         gain: (p['gain'] ?? 1) * zone.gain,
+        oneShot: zone.oneShot === undefined ? p['oneShot'] ?? 0 : zone.oneShot ? 1 : 0,
         start: 0,
         end: 1,
         fadeIn: 0,
         fadeOut: 0,
       };
-      this.layers.push(
-        new SamplerVoice(channelIndex, key, order, velocity, layerParams, ctx, zone.sampleId),
-      );
+      const layer = new SamplerVoice(channelIndex, key, order, velocity, layerParams, ctx, zone.sampleId);
+      this.layers.push(layer);
+      if (layer.whole) this.whole = true;
+      this.cutGroup ??= zone.cutGroup;
     }
+  }
+
+  override glideTo(key: number, _velocity: number, samples = 0): void {
+    const semis = key - this.key;
+    this.key = key;
+    for (const l of this.layers) l.slideBy(semis, samples);
   }
 
   noteOff(): void {

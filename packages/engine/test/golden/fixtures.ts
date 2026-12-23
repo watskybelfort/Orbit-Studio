@@ -851,6 +851,32 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
       return compileProject(project, { mode: 'song' });
     },
   },
+
+  // v4 (PRO-01 a PRO-04): el 808 de sample entero, a una voz, en su nota y con slide. Al final para no mover los ids.
+  {
+    name: 'inst-sampler-808',
+    covers: 'v4: SamplerVoice entera, Mono, nota original, caída, slide de su nota y grupo de corte entre canales',
+    tailSeconds: 0.5,
+    samples: goldenSample,
+    build() {
+      const { project, patternId } = base('inst-sampler-808');
+      const low = addChannel(project, 'sampler', { oneShot: 1, voiceMode: 1, root: 65, decay: 1.5, cutGroup: 2 }, { sampleId: 'golden-sample' });
+      const cut = addChannel(project, 'sampler', { oneShot: 1, cutGroup: 2 }, { sampleId: 'golden-sample' });
+      applyCommand(project, {
+        type: 'addNotes', patternId, channelId: low.id,
+        notes: [note(0, 0.25, 65), note(0.5, 0.75, 72, { slide: true }), note(1.5, 0.25, 60), note(2, 0.25, 67)],
+      });
+      applyCommand(project, { type: 'addNotes', patternId, channelId: cut.id, notes: [note(2.75, 0.25, 72)] });
+      return compileProject(project, { mode: 'pattern', patternId });
+    },
+  },
+  instrument(
+    'inst-sub808-mono',
+    'v4: Sub808Voice a una voz y con el slide del largo de su nota',
+    'sub808',
+    { voiceMode: 1, slideLen: 1, decay: 2, glide: 0.06 },
+    [note(0, 1, 36), note(1, 1, 43, { slide: true }), note(2.5, 0.5, 38)],
+  ),
 ];
 
 // ── El encoder Opus ──────────────────────────────────────────────────────────

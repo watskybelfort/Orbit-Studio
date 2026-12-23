@@ -52,6 +52,14 @@ export function keyRootName(root: number): string {
   return KEY_ROOT_NAMES[((Math.round(root) % 12) + 12) % 12]!;
 }
 
+/**
+ * La tecla de esa nota más cercana al do central (54 a 65): ahí un sample sonaba tal cual antes de saber su nota, así
+ * que ponérsela lo mueve lo menos posible.
+ */
+export function keyNearMiddle(note: number): number {
+  return 60 + ((((note + 6) % 12) + 12) % 12) - 6;
+}
+
 /** «Re menor», «Sib mayor»: una tonalidad detectada (tónica + modo) como se lee en la interfaz. */
 export function spanishKeyName(root: number, mode: 'major' | 'minor'): string {
   return `${keyRootName(root)} ${mode === 'minor' ? tr('menor', 'minor') : tr('mayor', 'major')}`;

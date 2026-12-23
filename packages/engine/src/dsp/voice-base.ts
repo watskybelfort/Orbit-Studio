@@ -31,6 +31,12 @@ export abstract class Voice {
   releasing = false;
 
   /**
+   * Suena entera: el final de la nota no la corta. Para el kernel, soltarla no es que se haya ido, y los cortes, el Mono
+   * y el slide la tienen que seguir viendo.
+   */
+  whole = false;
+
+  /**
    * Semitonos que la rueda de tono le suma a esta voz, ahora mismo.
    *
    * Vive en la voz y no en el canal porque doblar el tono es doblar lo que YA
@@ -80,8 +86,11 @@ export abstract class Voice {
    */
   protected retune(_snap = false): void {}
 
-  /** Nota slide: la voz cambia de altura sin retrigger (808). */
-  glideTo(key: number, _velocity: number): void {
+  /**
+   * La voz cambia de altura sin volver a atacar. `samples` es lo que dura la nota slide que se lo pide; 0, que no lo
+   * pide una nota slide (Legato) y manda el glide del canal.
+   */
+  glideTo(key: number, _velocity: number, _samples = 0): void {
     this.key = key;
     this.retune();
   }
