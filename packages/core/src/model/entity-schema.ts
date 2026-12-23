@@ -60,7 +60,7 @@ type Clase =
 export type Entidad =
   | 'channel' | 'pattern' | 'arrangement' | 'playlistTrack' | 'clip' | 'marker'
   | 'section' | 'lfo' | 'inputRoute' | 'sample' | 'channelGroup' | 'note'
-  | 'mixerTrack' | 'slot' | 'send' | 'timeSig' | 'meta' | 'paramRef' | 'automationPoint'
+  | 'mixerTrack' | 'slot' | 'send' | 'timeSig' | 'meta' | 'paramRef' | 'chainRef' | 'automationPoint'
   | 'transcript' | 'transcriptWord'
   | 'projectKey' | 'vocalTune' | 'tunedNote' | 'printedTake';
 
@@ -261,6 +261,11 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
   paramRef: {
     obligatorio: { kind: 'str', param: 'str' },
     opcional: { channelId: 'id', trackIndex: 'num', slotIndex: 'num', slotId: 'id' },
+  },
+  // Una cadena de efectos: los inserts o la entrada de una pista, o la de un canal.
+  chainRef: {
+    obligatorio: { chain: 'str' },
+    opcional: { trackIndex: 'num', channelId: 'id' },
   },
 };
 
@@ -488,6 +493,7 @@ function checkLista(
  */
 const EXTRAS: Record<string, (valor: Record<string, unknown>, ruta: string) => Problema | null> = {
   paramRef: paramRefProblem,
+  chainRef: chainRefProblem,
   transcript: transcriptProblem,
   transcriptWord: transcriptWordProblem,
   projectKey: projectKeyProblem,
@@ -676,6 +682,18 @@ function paramRefProblem(valor: Record<string, unknown>, ruta: string): Problema
       return { field: `${ruta}.${campo}`, expected: `no lleva este campo la rama «${kind}»` };
     }
   }
+  return null;
+}
+
+/** Cada cadena dice de quién es: la de un canal, por su id; las de una pista, por su número. */
+function chainRefProblem(valor: Record<string, unknown>, ruta: string): Problema | null {
+  const { chain } = valor;
+  if (chain !== 'insert' && chain !== 'input' && chain !== 'channel') {
+    return { field: `${ruta}.chain`, expected: '«insert», «input» o «channel»' };
+  }
+  const [suyo, ajeno] = chain === 'channel' ? ['channelId', 'trackIndex'] : ['trackIndex', 'channelId'];
+  if (valor[suyo!] === undefined) return { field: `${ruta}.${suyo}`, expected: `está (lo exige la cadena «${chain}»)` };
+  if (valor[ajeno!] !== undefined) return { field: `${ruta}.${ajeno}`, expected: `no lo lleva la cadena «${chain}»` };
   return null;
 }
 

@@ -26,6 +26,8 @@ export type SlotCommand = Extract<
 /** Un comando que decide QUIÉN ocupa un hueco: pone un efecto, lo cambia o lo quita. */
 export type SetSlotCommand = Extract<Command, { type: 'setEffect' | 'setInputEffect' | 'setChannelEffect' }>;
 
+type MoveEffectCommand = Extract<Command, { type: 'moveEffect' }>;
+
 const EDITS: Record<SlotCommand['type'], ChainRef['chain']> = {
   patchEffect: 'insert',
   setEffectParam: 'insert',
@@ -90,7 +92,7 @@ function freeSlot(slots: readonly (EffectSlot | null)[], wanted: number, size: n
 export function withSlotIds(cmd: Command, project: Project): Command {
   const chains = new Map<string, (Id | null)[]>();
   const occupants = (at: ChainRef): (Id | null)[] => {
-    const key = `${at.chain} ${at.chain === 'channel' ? at.channelId : at.trackIndex}`;
+    const key = chainKey(at);
     const ids = chains.get(key) ?? chainOf(project, at).map((slot) => slot?.id ?? null);
     chains.set(key, ids);
     return ids;
@@ -122,6 +124,11 @@ export function withSlotIds(cmd: Command, project: Project): Command {
 // ── Lo que hace el bus con una cadena ────────────────────────────────────────
 
 const SIZES = { insert: MIXER_SLOTS, input: INPUT_SLOTS, channel: CHANNEL_SLOTS } as const;
+
+/** La misma cadena, la misma clave. */
+const chainKey = (at: ChainRef): string => `${at.chain} ${at.chain === 'channel' ? at.channelId : at.trackIndex}`;
+
+export const sameChain = (a: ChainRef, b: ChainRef): boolean => chainKey(a) === chainKey(b);
 
 /** Un comando que no hace nada. Es también su propio inverso. */
 const nothing = (): Command => ({ type: 'batch', commands: [] });
@@ -188,6 +195,28 @@ export function setSlot(project: Project, cmd: SetSlotCommand): Command {
   return { ...inverse, trackIndex, ...(slots ? null : { dropInputs: true }) } as Command;
 }
 
+/** Mueve un efecto en su cadena, corriendo los de en medio, o a otra (ver el comando, en `commands.ts`). */
+export function moveEffect(project: Project, cmd: MoveEffectCommand): Command {
+  const { type, at, into = at, slotId } = cmd;
+  const source = chainField(project, at).slots ?? [];
+  const target = chainField(project, into).slots;
+  checkSlotIndex(at, cmd.from);
+  checkSlotIndex(into, cmd.to);
+  const from = indexOfSlot(source, cmd.from, slotId);
+  if (from < 0) return nothing();
+  if (sameChain(at, into)) {
+    const to = Math.min(cmd.to, source.length - 1);
+    source.splice(to, 0, ...source.splice(from, 1));
+    return { type, at, from: to, to: from, slotId };
+  }
+  const to = freeSlot(target ?? [], cmd.to, SIZES[into.chain]);
+  if (to < 0) return nothing();
+  openChain(project, into)[to] = source[from]!;
+  source[from] = null;
+  if (cmd.dropChain) dropEmptyChain(project, at);
+  return { type, at: into, from: to, into: at, to: from, slotId, ...(target ? null : { dropChain: true }) };
+}
+
 function setSlotIndex(slots: readonly (EffectSlot | null)[], cmd: SetSlotCommand, size: number): number {
   const { slotIndex, slotId, slot } = cmd;
   if (slotId === undefined || (slots[slotIndex]?.id ?? null) === slotId) return slotIndex;
@@ -212,6 +241,7 @@ export function touchesSlots(cmd: Command): 'moves' | 'refs' | null {
     case 'setEffect':
     case 'setChannelEffect':
     case 'setInputEffect':
+    case 'moveEffect':
     case 'moveEffectToInput':
     case 'moveInputToEffect':
     case 'usePrintedTake':

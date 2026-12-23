@@ -42,7 +42,8 @@ import { entityProblem } from './model/entity-schema';
 import { UNSET, esUnset } from './model/unset';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
 import { autotuneFollowsKey, autotuneKeyParams } from './model/vocal-tune';
-import { setSlot, slotOfCommand, type SlotCommand } from './effect-chain';
+import { moveEffect, setSlot, slotOfCommand, type SlotCommand } from './effect-chain';
+import type { ChainRef } from './model/slot-ref';
 import { firstFreeSlot, printedTakeOf, trackEffects } from './model/printed-take';
 
 // ── Tipos de comando ─────────────────────────────────────────────────────────
@@ -298,6 +299,23 @@ export type Command =
       value: number;
       /** Igual que en `setEffectParam`: el inverso borra si la clave no estaba. */
       dropKey?: boolean;
+    }
+  /*
+   * Mueve un efecto (PLG-18): dentro de su cadena, de `from` a `to`, y los de en
+   * medio se corren uno; o a otra (`into`), al hueco `to` o al primero libre. Es el
+   * MISMO efecto: conserva su id y, con él, sus curvas y la cola que esté sonando.
+   * Va por ese id: si otro lo movió antes sale de donde esté, y si lo quitó, o no
+   * cabe, no hace nada.
+   */
+  | {
+      type: 'moveEffect';
+      at: ChainRef;
+      from: number;
+      to: number;
+      slotId: Id;
+      into?: ChainRef;
+      /** Solo lo usa el INVERSO: `at` no existía; si queda vacía, se le quita al proyecto (como `dropFx`). */
+      dropChain?: boolean;
     }
   | { type: 'moveEffectToInput'; trackIndex: number; slotIndex: number }
   | { type: 'moveInputToEffect'; trackIndex: number; slotIndex: number }
@@ -1458,6 +1476,8 @@ function applyValidated(project: Project, cmd: Command): Command {
     case 'setInputEffect':
     case 'setChannelEffect':
       return setSlot(project, cmd);
+    case 'moveEffect':
+      return moveEffect(project, cmd);
     case 'patchEffect':
     case 'setEffectParam':
     case 'patchInputEffect':

@@ -134,6 +134,9 @@ export function touchesMaster(cmd: Command, ctx: RoleContext = {}): boolean {
     case 'setSend':
     case 'setRoute':
       return cmd.trackIndex === MASTER_TRACK;
+    // Ni sacar un efecto del master, ni metérselo, ni cambiarlos de orden.
+    case 'moveEffect':
+      return [cmd.at, cmd.into].some((at) => at !== undefined && at.chain !== 'channel' && at.trackIndex === MASTER_TRACK);
     // Una entrada en vivo puede caer directamente en el master: addInputRoute
     // lo trae en la ruta y patchInputRoute en el parche.
     case 'addInputRoute':

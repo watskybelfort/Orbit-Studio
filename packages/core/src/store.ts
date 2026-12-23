@@ -981,6 +981,7 @@ export function describeCommand(cmd: Command): string {
     case 'setInputEffect': return cmd.slot ? tr('Efecto de entrada', 'Input effect') : tr('Quitar efecto de entrada', 'Remove input effect');
     case 'patchInputEffect': return tr('Efecto de entrada', 'Input effect');
     case 'setInputEffectParam': return tr(`Efecto de entrada: ${effectParam(cmd.key)}`, `Input effect: ${effectParam(cmd.key)}`);
+    case 'moveEffect': return tr('Mover efecto', 'Move effect');
     case 'moveEffectToInput': return tr('Grabar con el efecto', 'Record with the effect');
     case 'moveInputToEffect': return tr('Mover a inserts', 'Move to inserts');
     case 'addInputRoute': return tr(`Entrada "${cmd.route.name}"`, `Input "${cmd.route.name}"`);

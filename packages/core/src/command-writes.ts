@@ -10,13 +10,14 @@
  *
  * **Dar de alta un comando nuevo.** El compilador pide su fila en `FIELDS`. Si
  * solo pone valores en campos que ya existen, dila y ya conmuta y se agrupa. Si
- * crea, borra o reordena, `null`: su sitio en el orden importa.
+ * crea, borra o reordena, `null`: su sitio en el orden importa. (Poner, quitar y
+ * mover efectos sí tienen fila: dicen qué cadena tocan, y lo demás conmuta con ellos.)
  */
 
 import type { Command } from './commands';
-import { chainOfCommand, slotOfCommand, type SlotCommand } from './effect-chain';
+import { chainOfCommand, sameChain, slotOfCommand, type SetSlotCommand, type SlotCommand } from './effect-chain';
 import { TEMPO_MAX, TEMPO_MIN } from './model/paramref';
-import type { ChainRef } from './model/slot-ref';
+import { chainOf, type ChainRef } from './model/slot-ref';
 import type { Project } from './model/types';
 import { esUnset } from './model/unset';
 
@@ -27,9 +28,10 @@ export interface FieldWrite {
   /**
    * `set` deja un valor que no depende del anterior, así que otra escritura
    * posterior lo tapa entero. `drop` quita el campo. `edit` cambia lo que haya
-   * (las notas de un patrón): nada la tapa.
+   * (las notas de un patrón): nada la tapa. `none`: aquí ya no hay a quién
+   * escribir, porque ese efecto no está en su cadena.
    */
-  kind: 'set' | 'drop' | 'edit';
+  kind: 'set' | 'drop' | 'edit' | 'none';
   /**
    * ¿Da igual CUÁNDO se aplique, mientras nadie más toque ese campo? No si lo
    * crea —el objeto quedaría con las claves en otro orden que en los demás
@@ -59,7 +61,9 @@ function chainPath(chain: ChainRef): string {
 }
 
 /** Quién va en qué hueco de una cadena. */
-const orderPath = (chain: ChainRef): string => `${chainPath(chain)}${SEP}order`;
+const orderPath = (chain: ChainRef): string => `${chainPath(chain)}${SEP}${SEP}order`;
+
+const slotPath = (chain: ChainRef, id: string | number): string => `${chainPath(chain)}${SEP}${at(id)}`;
 
 /** Lo que apunta una fila de la tabla. */
 class Writes {
@@ -93,16 +97,47 @@ class Writes {
   /**
    * Algo de un efecto. Va por su id y no por su hueco: moverlo dentro de su
    * cadena y girarle una perilla no chocan. El comando que viene sin id sí
-   * depende de quién esté en ese hueco. Si el efecto ya no está, no escribe nada.
+   * depende de quién esté en ese hueco.
    */
   slot(c: SlotCommand): void {
     const chain = chainOfCommand(c);
     const slot = slotOfCommand(this.project, c)?.slot;
-    if (!slot && c.slotId !== undefined) return;
-    const path = `${chainPath(chain)}${SEP}${at(slot?.id ?? c.slotIndex)}`;
+    if (!slot && c.slotId !== undefined) {
+      this.out.push({ path: slotPath(chain, c.slotId), kind: 'none', movable: true });
+      return;
+    }
+    const path = slotPath(chain, slot?.id ?? c.slotIndex);
     const needs = c.slotId === undefined ? orderPath(chain) : undefined;
     if ('patch' in c) this.patch(path, slot, c.patch, needs);
     else this.param(path, slot, c, needs);
+  }
+
+  /** Quién ocupa un hueco. El que se quita se va con lo que le giren; el que se pone tapa los giros anteriores. */
+  occupant(c: SetSlotCommand): void {
+    const chain = chainOfCommand(c);
+    // La primera vez crea la lista. Y sin id no se sabe a quién quita: puede ser a cualquiera.
+    const movable = c.slotId !== undefined && chainOf(this.project, chain).length > 0;
+    this.out.push({ path: orderPath(chain), kind: 'edit', movable });
+    if (c.slotId === undefined) this.out.push({ path: chainPath(chain), kind: 'edit', movable });
+    if (c.slotId && c.slotId !== c.slot?.id) this.out.push({ path: slotPath(chain, c.slotId), kind: 'drop', movable });
+    if (c.slot) this.out.push({ path: slotPath(chain, c.slot.id), kind: 'set', movable });
+  }
+
+  /**
+   * Mover en la cadena solo cambia el orden: no choca con los giros, que van por
+   * id. A otra se lleva dentro lo que le hayan girado, así que con eso sí.
+   */
+  move(c: Extract<Command, { type: 'moveEffect' }>): void {
+    const { at: from, into = from, slotId } = c;
+    if (sameChain(from, into)) {
+      this.out.push({ path: orderPath(from), kind: 'edit', movable: true });
+      return;
+    }
+    const movable = chainOf(this.project, into).length > 0;
+    for (const chain of [from, into]) {
+      this.out.push({ path: orderPath(chain), kind: 'edit', movable });
+      this.out.push({ path: slotPath(chain, slotId), kind: 'edit', movable });
+    }
   }
 
   /** La lista de notas de un canal: quién va delante de quién también cuenta. */
@@ -153,7 +188,7 @@ const FIELDS: {
   addChannelGroup: null,
   removeChannelGroup: null,
   patchChannelGroup: (w, c) => w.patch(at('channelGroups', c.groupId), w.project.channelGroups[c.groupId], c.patch),
-  setChannelEffect: null,
+  setChannelEffect: (w, c) => w.occupant(c),
   patchChannelEffect: (w, c) => w.slot(c),
   setChannelEffectParam: (w, c) => w.slot(c),
 
@@ -212,12 +247,13 @@ const FIELDS: {
     const send = w.project.mixer[c.trackIndex]?.sends.find((s) => s.target === c.target);
     w.patch(at('mixer', c.trackIndex, 'sends', c.target), send, c.patch);
   },
-  setEffect: null,
+  setEffect: (w, c) => w.occupant(c),
   patchEffect: (w, c) => w.slot(c),
   setEffectParam: (w, c) => w.slot(c),
-  setInputEffect: null,
+  setInputEffect: (w, c) => w.occupant(c),
   patchInputEffect: (w, c) => w.slot(c),
   setInputEffectParam: (w, c) => w.slot(c),
+  moveEffect: (w, c) => w.move(c),
   moveEffectToInput: null,
   moveInputToEffect: null,
 
@@ -287,10 +323,11 @@ export function withoutWrites(project: Project, cmd: Command, gone: ReadonlySet<
 
 /** Lo que ya se escribió, para preguntar por un campo: ¿alguien tocó ese, o lo que lo contiene? */
 export class WriteIndex {
-  private readonly last = new Map<string, FieldWrite['kind'] | 'inside'>();
+  private readonly last = new Map<string, Exclude<FieldWrite['kind'], 'none'> | 'inside'>();
 
   add(writes: readonly FieldWrite[]): void {
     for (const { path, kind } of writes) {
+      if (kind === 'none') continue;
       this.last.set(path, kind);
       for (let cut = path.lastIndexOf(SEP); cut > 0; cut = path.lastIndexOf(SEP, cut - 1)) {
         const up = path.slice(0, cut);
@@ -303,7 +340,7 @@ export class WriteIndex {
    * Qué le hizo el último que lo tocó, a ese campo o a algo que lo contiene.
    * `inside` = solo se tocó algo de dentro. null = nadie.
    */
-  look(path: string): FieldWrite['kind'] | 'inside' | null {
+  look(path: string): Exclude<FieldWrite['kind'], 'none'> | 'inside' | null {
     const own = this.last.get(path) ?? null;
     if (own !== null && own !== 'inside') return own;
     for (let cut = path.lastIndexOf(SEP); cut > 0; cut = path.lastIndexOf(SEP, cut - 1)) {

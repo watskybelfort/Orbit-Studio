@@ -13,6 +13,8 @@ import { commandWrites, withoutWrites, WriteIndex, type Command, type Project } 
 export class LateCommands {
   /** Lo escrito por lo que va DETRÁS en el log y aquí ya está aplicado. */
   private readonly later = new WriteIndex();
+  /** Con lo que contaban para valer lo que valieron: si uno que llega tarde lo cambia, ya no se sabe. */
+  private readonly needed = new Set<string>();
   /** Lo que han quitado los que han ido llegando tarde: volver a ponerlo lo crearía. */
   private readonly dropped = new WriteIndex();
 
@@ -23,6 +25,7 @@ export class LateCommands {
     const writes = commandWrites(this.project, cmd);
     if (writes === null) return false;
     this.later.add(writes);
+    for (const { needs } of writes) if (needs !== undefined) this.needed.add(needs);
     return true;
   }
 
@@ -37,10 +40,18 @@ export class LateCommands {
     const covered = new Set<string>();
     let orderMatters = false;
     for (const { path, kind, movable, needs } of writes) {
-      if (!movable || this.dropped.look(path) !== null) return null;
-      if (needs !== undefined && this.later.look(needs) !== null) orderMatters = true;
       const after = this.later.look(path);
+      if (kind === 'none') {
+        // Ese efecto ya no está en su cadena: da igual… salvo que uno de los de detrás
+        // se lo llevara a otra, porque entonces este giro iba dentro.
+        if (after === null || after === 'drop' || after === 'set') continue;
+        return null;
+      }
+      if (!movable || this.needed.has(path) || this.dropped.look(path) !== null) return null;
+      if (needs !== undefined && this.later.look(needs) !== null) orderMatters = true;
       if (after === null) continue;
+      // Lo que se quita se va con lo que le hayan cambiado por dentro.
+      if (kind === 'drop' && after === 'inside') continue;
       if (after !== 'set' || kind !== 'set') return null;
       covered.add(path);
     }

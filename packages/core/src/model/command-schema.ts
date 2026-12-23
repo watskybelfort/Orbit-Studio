@@ -108,6 +108,9 @@ const FORMAS: Record<Command['type'], Record<string, Forma>> = {
   setInputEffectParam: {
     trackIndex: 'num', slotIndex: 'num', slotId: '?id', key: 'str', value: 'num', dropKey: '?bool',
   },
+  moveEffect: {
+    at: 'ent:chainRef', from: 'num', to: 'num', slotId: 'id', into: '?ent:chainRef', dropChain: '?bool',
+  },
   moveEffectToInput: { trackIndex: 'num', slotIndex: 'num' },
   moveInputToEffect: { trackIndex: 'num', slotIndex: 'num' },
   // Enrutado de entrada

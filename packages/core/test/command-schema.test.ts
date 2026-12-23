@@ -41,11 +41,11 @@ describe('018 · un tipo de comando que no existe no es un comando', () => {
     expect(isCommand({ type: 'doesNotExist' })).toBe(false);
   });
 
-  it('el enum de runtime tiene los 65 comandos y ninguno más', () => {
+  it('el enum de runtime tiene los 76 comandos y ninguno más', () => {
     // El número viene de la unión `Command`: si mañana se añade un tipo sin fila
     // en la tabla, el COMPILADOR falla, y esta cuenta avisa de que la tabla y la
     // unión siguen de acuerdo.
-    expect(COMMAND_TYPES.size).toBe(75);
+    expect(COMMAND_TYPES.size).toBe(76);
     expect(COMMAND_TYPES.has('batch')).toBe(true);
     expect(COMMAND_TYPES.has('doesNotExist')).toBe(false);
   });
@@ -373,6 +373,7 @@ function minimos(): [string, Record<string, unknown>][] {
     ['setInputEffect', { trackIndex: 1, slotIndex: 0, slot: null }],
     ['patchInputEffect', { trackIndex: 1, slotIndex: 0, patch: {} }],
     ['setInputEffectParam', { trackIndex: 1, slotIndex: 0, key: 'k', value: 0 }],
+    ['moveEffect', { at: { chain: 'insert', trackIndex: 1 }, from: 0, to: 1, slotId: id() }],
     ['moveEffectToInput', { trackIndex: 1, slotIndex: 0 }],
     ['moveInputToEffect', { trackIndex: 1, slotIndex: 0 }],
     ['addInputRoute', { route: rutaCompleta(), index: 0 }],
