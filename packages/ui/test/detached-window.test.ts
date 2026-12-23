@@ -2,7 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mirrorStyles } from '../src/shell/mirror-styles';
-import { useDetachedStore } from '../src/state/detached';
+import { sparingDetached, useDetachedStore } from '../src/state/detached';
+import { applyLayoutWindows } from '../src/state/layouts';
 import { useUiStore } from '../src/state/ui';
 import { isMarkedMaximized } from '../src/state/window-restore';
 import { initWorkspaceMemory, setWorkspaceMemory } from '../src/state/workspace-memory';
@@ -190,6 +191,20 @@ describe('las sueltas que vuelven al arrancar', () => {
     const { windows } = useUiStore.getState();
     expect([windows.stems.open, windows.history.open, windows.nova.open]).toEqual([true, true, true]);
     expect(set.mock.calls.filter(([patch]) => 'detachedWindows' in patch), 'restaurar no se guarda a sí mismo').toEqual([]);
+  });
+
+  it('la pantalla de inicio recoge lo de dentro, no lo de fuera', async () => {
+    await initWorkspaceMemory();
+    useUiStore.getState().closeWindow('history'); // fuera, pero la cerró la persona
+    const seen: boolean[] = [];
+    const off = useUiStore.subscribe(() => queueMicrotask(() => seen.push(useUiStore.getState().windows.stems.open)));
+    sparingDetached(() => applyLayoutWindows({ playlist: box }));
+    await Promise.resolve();
+    off();
+    const { windows } = useUiStore.getState();
+    expect([windows.stems.open, windows.history.open, windows.nova.open]).toEqual([true, false, false]);
+    expect(seen, 'ni se cierra un momento: su ventana se perdería').not.toContain(false);
+    expect(readSource('App.tsx')).toMatch(/function showStartScreen\(\): void \{\s*sparingDetached\(/);
   });
 
   it('la que estaba maximizada dentro lo sigue estando cuando vuelve', async () => {
