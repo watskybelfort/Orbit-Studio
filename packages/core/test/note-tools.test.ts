@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { newId, type Note } from '../src/index';
-import { arpeggiate, chordify, chop, humanize, strum } from '../src/note-tools';
+import { createEmptyProject, newId, ProjectStore, type Note } from '../src/index';
+import {
+  arpeggiate,
+  chop,
+  chordify,
+  flam,
+  glue,
+  humanize,
+  legato,
+  noteEditCommands,
+  rotate,
+  shiftVelocity,
+  strum,
+} from '../src/note-tools';
 
 // ── Helpers de construcción ──────────────────────────────────────────────────
 
@@ -116,6 +128,24 @@ describe('strum', () => {
     expect(byKey.get(60)!.start).toBe(1);
     expect(byKey.get(60)!.duration).toBe(3);
   });
+
+  it('la tensión reparte el tiempo sin mover la primera ni la última', () => {
+    const chord = () => [60, 64, 67, 72].map((k) => makeNote(0, 4, k));
+    const at = (tension: number) => starts(strum(chord(), { spread: 0.6, direction: 'up', tension }));
+    const flat = at(0);
+    const rushing = at(1);
+    const settling = at(-1);
+    for (const s of [flat, rushing, settling]) {
+      expect(s[0]).toBe(0);
+      expect(s[3]).toBeCloseTo(0.6, 12);
+    }
+    // Hacia 1 las últimas salen juntas; hacia -1, las primeras.
+    const last = (s: number[]) => s[3]! - s[2]!;
+    expect(last(rushing)).toBeLessThan(last(flat));
+    expect(last(settling)).toBeGreaterThan(last(flat));
+    // Fuera de rango se acota: no hay una mano más rápida que la más rápida.
+    expect(at(5)).toEqual(rushing);
+  });
 });
 
 // ── humanize ─────────────────────────────────────────────────────────────────
@@ -188,6 +218,193 @@ describe('chop', () => {
     // Más corta que grid: un solo trozo, id y slide intactos.
     const short = makeNote(0, 0.4, 60, 0.8, { id: 'corta', slide: true });
     expect(chop([short], { grid: 1 })).toEqual([short]);
+    // Ni con rampa: un solo golpe no sube ni baja.
+    expect(chop([short], { grid: 1, ramp: 1 })).toEqual([short]);
+  });
+
+  it('la rampa sube hasta la fuerza de la nota, o baja desde ella', () => {
+    const vels = (ramp: number) => chop([makeNote(0, 1, 60, 0.8)], { grid: 0.25, ramp }).map((n) => n.velocity);
+    const up = vels(0.5);
+    expect(up[0]).toBeCloseTo(0.4, 12);
+    expect(up[3]).toBe(0.8);
+    expect([...up].sort((a, b) => a - b)).toEqual(up);
+    vels(-0.5).forEach((v, i) => expect(v).toBeCloseTo(up[3 - i]!, 12));
+    // A tope, el más flojo se sigue oyendo.
+    expect(vels(1)[0]).toBe(0.05);
+    expect(vels(0)).toEqual([0.8, 0.8, 0.8, 0.8]);
+  });
+});
+
+// ── legato ───────────────────────────────────────────────────────────────────
+
+describe('legato', () => {
+  it('alarga o acorta cada nota hasta la siguiente; la última no cambia', () => {
+    const out = legato([makeNote(0, 0.25, 36), makeNote(1, 3, 38), makeNote(2.5, 0.5, 33)]);
+    expect(durations(out)).toEqual([1, 1.5, 0.5]);
+    expect(starts(out)).toEqual([0, 1, 2.5]);
+  });
+
+  it('un acorde cuenta como una nota', () => {
+    const out = legato([makeNote(0, 0.5, 60), makeNote(0, 0.25, 64), makeNote(2, 1, 62)]);
+    expect(durations(out)).toEqual([2, 2, 1]);
+  });
+
+  it('con un slide detrás, la nota de la que sale sigue sonando por debajo: si no, no desliza', () => {
+    const out = legato([
+      makeNote(0, 0.5, 36),
+      makeNote(1, 0.25, 43, 0.8, { slide: true }),
+      makeNote(1.5, 0.25, 41, 0.8, { slide: true }),
+      makeNote(3, 1, 36),
+    ]);
+    // La primera llega hasta la siguiente que ataca; cada slide, hasta lo que venga.
+    expect(durations(out)).toEqual([3, 0.5, 1.5, 1]);
+  });
+
+  it('un slide al final del patrón arrastra a la nota de la que sale hasta su final', () => {
+    const out = legato([makeNote(0, 0.5, 36), makeNote(2, 1.5, 43, 0.8, { slide: true })]);
+    expect(durations(out)).toEqual([3.5, 1.5]);
+  });
+
+  it('por tecla: en una batería cada pieza va por su lado', () => {
+    const out = legato([makeNote(0, 0.1, 36), makeNote(0.5, 0.1, 42), makeNote(1, 0.1, 42), makeNote(2, 0.1, 36)], { perKey: true });
+    expect(out.map((n) => [n.key, n.start, n.duration])).toEqual([
+      [36, 0, 2],
+      [42, 0.5, 0.5],
+      [42, 1, 0.1],
+      [36, 2, 0.1],
+    ]);
+  });
+});
+
+// ── glue ─────────────────────────────────────────────────────────────────────
+
+describe('glue', () => {
+  it('une las de la misma tecla que se tocan o se pisan, y queda la primera', () => {
+    const first = makeNote(0, 0.5, 36, 0.9, { id: 'primera', pan: 0.2 });
+    const out = glue([first, makeNote(0.5, 0.5, 36, 0.3), makeNote(0.75, 1, 36, 0.4), makeNote(0, 1, 40)]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toEqual({ ...first, duration: 1.75 });
+    expect(out[1]!.key).toBe(40);
+  });
+
+  it('una nota larga que tapa a otra no se acorta', () => {
+    expect(durations(glue([makeNote(0, 4, 36), makeNote(1, 0.5, 36)]))).toEqual([4]);
+  });
+
+  it('la rendija que deja humanizar no cuenta; un silencio de verdad, sí', () => {
+    expect(glue([makeNote(0, 0.48, 36), makeNote(0.5, 0.5, 36)])).toHaveLength(1);
+    expect(glue([makeNote(0, 0.25, 36), makeNote(0.5, 0.5, 36)])).toHaveLength(2);
+  });
+
+  it('deshace lo que trocea trocear', () => {
+    const note = makeNote(1, 2, 36, 0.8, { id: 'entera' });
+    expect(glue(chop([note], { grid: 0.25 }))).toEqual([note]);
+  });
+});
+
+// ── flam ─────────────────────────────────────────────────────────────────────
+
+describe('flam', () => {
+  it('pone un golpe más suave justo antes y no toca la nota', () => {
+    const caja = makeNote(1, 0.25, 38, 0.9);
+    const out = flam([caja], { ahead: 0.05 });
+    expect(out).toHaveLength(1);
+    expect(out[0]!.start).toBeCloseTo(0.95, 12);
+    expect(out[0]!.velocity).toBeCloseTo(0.54, 12);
+    expect(out[0]!.key).toBe(38);
+    expect(out[0]!.id).not.toBe(caja.id);
+  });
+
+  it('en el primer golpe del patrón, donde antes no cabe nada, va detrás', () => {
+    expect(starts(flam([makeNote(0, 0.25, 38)], { ahead: 0.05 }))).toEqual([0.05]);
+  });
+
+  it('repetirlo no amontona golpes, ni sobre la nota ni sobre el suave', () => {
+    const caja = makeNote(1, 0.25, 38, 0.9);
+    const once = [caja, ...flam([caja], { ahead: 0.05 })];
+    expect(flam(once, { ahead: 0.05 })).toEqual([]);
+    expect(flam([caja], { ahead: 0.05, existing: once })).toEqual([]);
+  });
+
+  it('un slide no lo lleva: no ataca', () => {
+    expect(flam([makeNote(1, 0.5, 43, 0.8, { slide: true })], { ahead: 0.05 })).toEqual([]);
+  });
+});
+
+// ── rotate ───────────────────────────────────────────────────────────────────
+
+describe('rotate', () => {
+  const beat = () => [makeNote(0, 0.25, 36, 0.9, { id: 'a' }), makeNote(0.75, 0.25, 36, 0.5, { id: 'b' }), makeNote(3.75, 0.25, 36, 0.7, { id: 'c' })];
+  const places = (notes: Note[]) => Object.fromEntries(notes.map((n) => [n.id, n.start]));
+
+  it('lo que sale por un lado entra por el otro', () => {
+    expect(places(rotate(beat(), { by: 0.25, length: 4 }))).toEqual({ a: 0.25, b: 1, c: 0 });
+    expect(places(rotate(beat(), { by: -0.25, length: 4 }))).toEqual({ a: 3.75, b: 0.5, c: 3.5 });
+  });
+
+  it('dar la vuelta entera, o ir y volver, deja el ritmo como estaba', () => {
+    let round = beat();
+    for (let i = 0; i < 16; i++) round = rotate(round, { by: 0.25, length: 4 });
+    expect(round).toEqual(beat());
+    expect(rotate(rotate(beat(), { by: -0.25, length: 4 }), { by: 0.25, length: 4 })).toEqual(beat());
+  });
+
+  it('con pasos de tresillo no se queda ninguna nota pegada al final', () => {
+    let round = beat();
+    for (let i = 0; i < 12; i++) round = rotate(round, { by: 1 / 3, length: 4 });
+    for (const [id, start] of Object.entries(places(beat()))) expect(places(round)[id]).toBeCloseTo(start, 9);
+    expect(Math.max(...starts(round))).toBeLessThan(4);
+  });
+
+  it('lo que está más allá del final no suena: no se toca', () => {
+    expect(places(rotate([...beat(), makeNote(6, 1, 40, 0.8, { id: 'fuera' })], { by: 0.25, length: 4 }))['fuera']).toBe(6);
+  });
+});
+
+// ── shiftVelocity ────────────────────────────────────────────────────────────
+
+describe('shiftVelocity', () => {
+  it('sube o baja cada una lo mismo, hasta su tope', () => {
+    const out = shiftVelocity([makeNote(0, 1, 60, 0.5), makeNote(1, 1, 60, 0.98), makeNote(2, 1, 60, 0.06)], 0.05);
+    expect(out.map((n) => +n.velocity.toFixed(6))).toEqual([0.55, 1, 0.11]);
+    expect(shiftVelocity(out, -2).map((n) => n.velocity)).toEqual([0.05, 0.05, 0.05]);
+  });
+});
+
+// ── noteEditCommands ─────────────────────────────────────────────────────────
+
+describe('noteEditCommands', () => {
+  const place = { patternId: 'p', channelId: 'c' };
+  const cmds = (before: Note[], after: Note[]) => noteEditCommands(place.patternId, place.channelId, before, after);
+
+  it('de una nota que cambia, solo el campo que cambió', () => {
+    const a = makeNote(0, 1, 60, 0.8, { id: 'a' });
+    expect(cmds([a], [{ ...a, velocity: 0.5 }])).toEqual([{ type: 'patchNotes', ...place, patches: [{ id: 'a', velocity: 0.5 }] }]);
+  });
+
+  it('da de baja las que faltan y de alta las nuevas; sin cambios, ninguna orden', () => {
+    const a = makeNote(0, 1, 60, 0.8, { id: 'a' });
+    const b = makeNote(1, 1, 60, 0.8, { id: 'b' });
+    const c = makeNote(2, 1, 60, 0.8, { id: 'c' });
+    expect(cmds([a, b], [b, c])).toEqual([
+      { type: 'removeNotes', ...place, noteIds: ['a'] },
+      { type: 'addNotes', ...place, notes: [c] },
+    ]);
+    expect(cmds([a, b], [{ ...b }, { ...a }])).toEqual([]);
+  });
+
+  it('en el proyecto: deja justo lo pedido, y deshacer vuelve a lo de antes', () => {
+    const store = new ProjectStore(createEmptyProject());
+    const patternId = store.project.patternOrder[0]!;
+    const channelId = 'canal';
+    const before = [makeNote(0, 0.5, 36, 0.8, { id: 'a' }), makeNote(1, 2, 38, 0.6, { id: 'b' })];
+    store.dispatch({ type: 'addNotes', patternId, channelId, notes: before.map((n) => ({ ...n })) });
+    const now = () => [...(store.project.patterns[patternId]!.notes[channelId] ?? [])].sort((x, y) => x.start - y.start);
+    const after = chop(before, { grid: 0.5, ramp: -0.5 });
+    store.dispatch({ type: 'batch', label: 'Trocear', commands: noteEditCommands(patternId, channelId, before, after) });
+    expect(now()).toEqual(after);
+    store.undo();
+    expect(now()).toEqual(before);
   });
 });
 
@@ -205,7 +422,13 @@ describe('pureza', () => {
     arpeggiate(input, { rate: 0.5, mode: 'updown', octaves: 2 });
     strum(input, { spread: 0.5, direction: 'up' });
     humanize(input, { timing: 0.1, velocity: 0.2, seed: 99 });
-    chop(input, { grid: 0.5 });
+    chop(input, { grid: 0.5, ramp: 0.5 });
+    legato(input);
+    glue(input);
+    flam(input, { ahead: 0.05 });
+    rotate(input, { by: 0.25, length: 4 });
+    shiftVelocity(input, 0.1);
+    noteEditCommands('p', 'c', input, chop(input, { grid: 0.5 }));
 
     expect(JSON.parse(JSON.stringify(input))).toEqual(snapshot);
   });
@@ -225,6 +448,14 @@ describe('validación de entradas', () => {
     expect(() => humanize(una, { timing: 0, velocity: Number.NaN, seed: 1 })).toThrow(/humanize: velocity/);
     expect(() => chordify(una, { intervals: [0, Number.NaN] })).toThrow(/chordify: intervals/);
     expect(() => chordify(una, { intervals: [0], maxKey: 200 })).toThrow(/chordify: maxKey/);
+    expect(() => strum(una, { spread: 1, direction: 'up', tension: Number.NaN })).toThrow(/strum: tension/);
+    expect(() => chop(una, { grid: 1, ramp: Number.NaN })).toThrow(/chop: ramp/);
+    expect(() => glue(una, { gap: -1 })).toThrow(/glue: gap/);
+    expect(() => flam(una, { ahead: 0 })).toThrow(/flam: ahead/);
+    expect(() => flam(una, { ahead: 0.05, level: Number.NaN })).toThrow(/flam: level/);
+    expect(() => rotate(una, { by: Number.NaN, length: 4 })).toThrow(/rotate: by/);
+    expect(() => rotate(una, { by: 0.25, length: 0 })).toThrow(/rotate: length/);
+    expect(() => shiftVelocity(una, Number.NaN)).toThrow(/shiftVelocity: by/);
   });
 
   it('deja pasar los valores de siempre (0 en opciones opcionales sigue siendo válido)', () => {

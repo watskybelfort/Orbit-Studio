@@ -7,8 +7,9 @@
  * ordenado por `start` y después `key` (determinismo).
  */
 
+import type { Command, NotePatch } from './commands';
 import { newId } from './ids';
-import type { Note } from './model/types';
+import type { Id, Note } from './model/types';
 
 /** Tolerancia para comparar tiempos en beats. */
 const EPS = 1e-6;
@@ -71,6 +72,11 @@ export interface StrumOptions {
   spread: number;
   /** 'up' = la grave primero; 'down' = la aguda primero. */
   direction: 'up' | 'down';
+  /**
+   * Cómo se reparte el tiempo, de -1 a 1. 0: todas a la misma distancia. Hacia 1
+   * la mano acelera y las últimas salen juntas; hacia -1, las primeras.
+   */
+  tension?: number;
 }
 
 export interface HumanizeOptions {
@@ -85,6 +91,37 @@ export interface HumanizeOptions {
 export interface ChopOptions {
   /** Tamaño de cada trozo, en beats. */
   grid: number;
+  /**
+   * Fuerza a lo largo de los trozos, de -1 a 1. Hacia 1 suben hasta la de la
+   * nota; hacia -1 bajan desde ella. 0: todos con la de la nota.
+   */
+  ramp?: number;
+}
+
+export interface LegatoOptions {
+  /** Cada tecla por su lado: en una batería, un hat no acaba el bombo. */
+  perKey?: boolean;
+}
+
+export interface GlueOptions {
+  /** Hueco, en beats, que todavía cuenta como tocarse (1/32 si no se dice). */
+  gap?: number;
+}
+
+export interface FlamOptions {
+  /** Cuánto antes va el golpe suave, en beats. En tiempo, de 10 a 30 ms. */
+  ahead: number;
+  /** Su fuerza respecto a la de la nota (0,6 si no se dice: un 40 % menos). */
+  level?: number;
+  /** Las notas que ya hay: la que tiene otra pegada en su tecla no gana una más. */
+  existing?: readonly Note[];
+}
+
+export interface RotateOptions {
+  /** Cuánto se gira, en beats; negativo, hacia la izquierda. */
+  by: number;
+  /** Largo del patrón, en beats. */
+  length: number;
 }
 
 /** Carácter rítmico del riff (cómo caen las notas dentro del compás). */
@@ -302,13 +339,17 @@ function clamp(v: number, lo: number, hi: number): number {
  * Rasguea acordes: para cada grupo de notas que empiezan en el mismo beat
  * (tolerancia 1e-6), escalona sus inicios en orden de altura ('up' = la grave
  * primero) repartiendo `spread` beats entre las n notas (la primera queda en
- * su sitio, la última a +spread). El final de cada nota no cambia: la
- * duración se acorta (mínimo 1e-3). Conserva ids.
+ * su sitio, la última a +spread) según la `tension`. El final de cada nota no
+ * cambia: la duración se acorta (mínimo 1e-3). Conserva ids.
  */
 export function strum(notes: readonly Note[], opts: StrumOptions): Note[] {
   if (!Number.isFinite(opts.spread) || opts.spread < 0) {
     throw new Error(`strum: spread debe ser un número >= 0 (${opts.spread})`);
   }
+  const tension = opts.tension ?? 0;
+  if (!Number.isFinite(tension)) throw new Error(`strum: tension debe ser un número finito (${tension})`);
+  // Por debajo de 1 las primeras se separan más; por encima, las últimas.
+  const curve = 4 ** -clamp(tension, -1, 1);
   const src = [...notes].sort(byStartThenKey);
   const out: Note[] = [];
 
@@ -327,9 +368,8 @@ export function strum(notes: readonly Note[], opts: StrumOptions): Note[] {
     const ordered = [...group].sort((a, b) =>
       opts.direction === 'up' ? a.key - b.key : b.key - a.key,
     );
-    const step = opts.spread / (ordered.length - 1);
     ordered.forEach((n, idx) => {
-      const start = n.start + step * idx;
+      const start = n.start + opts.spread * (idx / (ordered.length - 1)) ** curve;
       const end = n.start + n.duration;
       out.push({ ...n, start, duration: Math.max(MIN_DUR, end - start) });
     });
@@ -368,11 +408,14 @@ export function humanize(notes: readonly Note[], opts: HumanizeOptions): Note[] 
  * Trocea cada nota en trozos consecutivos de `grid` beats desde su start
  * hasta cubrir su duración. El último trozo puede ser más corto (mínimo
  * 1e-3: un resto menor se absorbe en el trozo anterior). El primer trozo
- * conserva el id, los demás usan newId(); key/velocity/pan se copian y slide
- * solo queda en el último trozo si la nota lo tenía.
+ * conserva el id, los demás usan newId(); key/pan se copian, la velocity sigue
+ * la rampa y slide solo queda en el último trozo si la nota lo tenía.
  */
 export function chop(notes: readonly Note[], opts: ChopOptions): Note[] {
   if (!Number.isFinite(opts.grid) || opts.grid <= 0) throw new Error(`chop: grid debe ser > 0 (${opts.grid})`);
+  const ramp = opts.ramp ?? 0;
+  if (!Number.isFinite(ramp)) throw new Error(`chop: ramp debe ser un número finito (${ramp})`);
+  const depth = Math.min(1, Math.abs(ramp));
   const out: Note[] = [];
 
   for (const n of notes) {
@@ -386,17 +429,161 @@ export function chop(notes: readonly Note[], opts: ChopOptions): Note[] {
 
     let t = n.start;
     pieces.forEach((duration, idx) => {
+      const along = pieces.length === 1 ? 0 : idx / (pieces.length - 1);
+      const fall = pieces.length === 1 ? 0 : depth * (ramp > 0 ? 1 - along : along);
       out.push({
         ...n,
         id: idx === 0 ? n.id : newId(),
         start: t,
         duration,
+        velocity: fall === 0 ? n.velocity : clamp(n.velocity * (1 - fall), 0.05, 1),
         slide: idx === pieces.length - 1 ? n.slide : false,
       });
       t += duration;
     });
   }
   return out.sort(byStartThenKey);
+}
+
+/**
+ * Legato: cada nota dura hasta que empieza la siguiente, se alargue o se acorte.
+ * Las que empiezan a la vez (un acorde) cuentan como una, y la última se queda
+ * como está. Conserva ids.
+ *
+ * Un slide no acaba la nota de la que sale: el motor solo desliza una voz que
+ * sigue sonando, así que esa llega hasta la siguiente nota que ataca.
+ */
+export function legato(notes: readonly Note[], opts: LegatoOptions = {}): Note[] {
+  const lanes = new Map<number, Note[]>();
+  for (const n of [...notes].sort(byStartThenKey)) {
+    const lane = opts.perKey ? n.key : 0;
+    const list = lanes.get(lane);
+    if (list) list.push(n);
+    else lanes.set(lane, [n]);
+  }
+  const out: Note[] = [];
+  for (const lane of lanes.values()) {
+    lane.forEach((n, i) => {
+      let { duration } = n;
+      for (let j = i + 1; j < lane.length; j++) {
+        const m = lane[j]!;
+        if (m.start <= n.start + EPS) continue;
+        if (n.slide || !m.slide) {
+          duration = m.start - n.start;
+          break;
+        }
+        duration = Math.max(duration, m.start + m.duration - n.start);
+      }
+      out.push({ ...n, duration: Math.max(MIN_DUR, duration) });
+    });
+  }
+  return out.sort(byStartThenKey);
+}
+
+/**
+ * Pega en una sola las notas de la misma tecla que se tocan o se pisan. Queda la
+ * primera, con su id, su fuerza, su pan y su slide, hasta donde acababa la última.
+ * Un hueco de hasta `gap` cuenta como tocarse: humanizar deja rendijas que no se ven.
+ */
+export function glue(notes: readonly Note[], opts: GlueOptions = {}): Note[] {
+  const gap = opts.gap ?? 1 / 32;
+  if (!Number.isFinite(gap) || gap < 0) throw new Error(`glue: gap debe ser un número >= 0 (${gap})`);
+  const open = new Map<number, Note>();
+  const out: Note[] = [];
+  for (const n of [...notes].sort(byStartThenKey)) {
+    const last = open.get(n.key);
+    if (last && n.start <= last.start + last.duration + gap + EPS) {
+      last.duration = Math.max(last.duration, n.start + n.duration - last.start);
+      continue;
+    }
+    const copy = { ...n };
+    open.set(n.key, copy);
+    out.push(copy);
+  }
+  return out.sort(byStartThenKey);
+}
+
+/**
+ * Flam: un golpe suave pegado justo antes de cada nota.
+ *
+ * Devuelve SOLO los golpes nuevos, como `chordify`: deshacer los quita y las
+ * notas no se tocan. La nota se queda en su sitio; si antes no cabe (el primer
+ * golpe del patrón), el suave va detrás. Ni un slide ni una nota que ya tiene
+ * otra pegada en su tecla ganan uno: repetirlo no amontona golpes.
+ */
+export function flam(notes: readonly Note[], opts: FlamOptions): Note[] {
+  if (!Number.isFinite(opts.ahead) || opts.ahead <= 0) throw new Error(`flam: ahead debe ser > 0 (${opts.ahead})`);
+  const level = opts.level ?? 0.6;
+  if (!Number.isFinite(level)) throw new Error(`flam: level debe ser un número finito (${level})`);
+  const around = opts.existing ?? notes;
+  const near = opts.ahead * 1.5 + EPS;
+  const out: Note[] = [];
+  for (const n of notes) {
+    if (n.slide || around.some((m) => m.id !== n.id && m.key === n.key && Math.abs(m.start - n.start) <= near)) continue;
+    out.push({
+      ...n,
+      id: newId(),
+      start: n.start >= opts.ahead - EPS ? Math.max(0, n.start - opts.ahead) : n.start + opts.ahead,
+      velocity: clamp(n.velocity * level, 0.05, 1),
+    });
+  }
+  return out.sort(byStartThenKey);
+}
+
+/**
+ * Gira las notas dentro del patrón: lo que sale por un lado entra por el otro. Es
+ * la forma más rápida de probar otro ritmo con las mismas notas. Conserva ids. Lo
+ * que está más allá del final no suena, y no se toca.
+ */
+export function rotate(notes: readonly Note[], opts: RotateOptions): Note[] {
+  const { by, length } = opts;
+  if (!Number.isFinite(by)) throw new Error(`rotate: by debe ser un número finito (${by})`);
+  if (!Number.isFinite(length) || length <= 0) throw new Error(`rotate: length debe ser > 0 (${length})`);
+  const out = notes.map((n) => {
+    if (n.start >= length - EPS) return { ...n };
+    const start = (((n.start + by) % length) + length) % length;
+    return { ...n, start: length - start < EPS ? 0 : start };
+  });
+  return out.sort(byStartThenKey);
+}
+
+/** Sube o baja la fuerza de las notas, cada una hasta su tope (0,05 y 1). */
+export function shiftVelocity(notes: readonly Note[], by: number): Note[] {
+  if (!Number.isFinite(by)) throw new Error(`shiftVelocity: by debe ser un número finito (${by})`);
+  return notes.map((n) => ({ ...n, velocity: clamp(n.velocity + by, 0.05, 1) })).sort(byStartThenKey);
+}
+
+/**
+ * Las órdenes que llevan `before` a `after`: un parche con lo que cambió de cada
+ * nota, y altas y bajas solo de las que aparecen o desaparecen. Así, en una sala,
+ * lo que otro le hizo a la misma nota mientras tanto no se pierde.
+ */
+export function noteEditCommands(patternId: Id, channelId: Id, before: readonly Note[], after: readonly Note[]): Command[] {
+  const was = new Map(before.map((n) => [n.id, n]));
+  const stays = new Set(after.map((n) => n.id));
+  const patches: NotePatch[] = [];
+  const added: Note[] = [];
+  for (const n of after) {
+    const old = was.get(n.id);
+    if (!old) {
+      added.push(n);
+      continue;
+    }
+    const patch: NotePatch = { id: n.id };
+    if (old.start !== n.start) patch.start = n.start;
+    if (old.duration !== n.duration) patch.duration = n.duration;
+    if (old.key !== n.key) patch.key = n.key;
+    if (old.velocity !== n.velocity) patch.velocity = n.velocity;
+    if (old.pan !== n.pan) patch.pan = n.pan;
+    if (old.slide !== n.slide) patch.slide = n.slide;
+    if (Object.keys(patch).length > 1) patches.push(patch);
+  }
+  const gone = before.filter((n) => !stays.has(n.id)).map((n) => n.id);
+  const commands: Command[] = [];
+  if (gone.length > 0) commands.push({ type: 'removeNotes', patternId, channelId, noteIds: gone });
+  if (patches.length > 0) commands.push({ type: 'patchNotes', patternId, channelId, patches });
+  if (added.length > 0) commands.push({ type: 'addNotes', patternId, channelId, notes: added });
+  return commands;
 }
 
 /**
