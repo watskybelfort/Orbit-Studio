@@ -125,16 +125,36 @@ html[data-style='soft'] .pl-track:hover {
   background: var(--fill-hover);
 }
 
+/* Apagado es un aro con su «M», no un hueco: sigue siendo un botón. */
 html[data-style='soft'] .pl-led {
-  width: 12px;
-  height: 12px;
-  border: none;
-  background: color-mix(in srgb, var(--text) 14%, transparent);
+  width: 14px;
+  height: 14px;
+  border: 1px solid color-mix(in srgb, var(--text) 55%, transparent);
+  background: transparent;
 }
 
 html[data-style='soft'] .pl-led.on {
+  border-color: transparent;
   background: var(--meter);
+  color: var(--on-bright);
   box-shadow: 0 0 6px color-mix(in srgb, var(--meter) 55%, transparent);
+}
+
+/* Pista silenciada: se apagan el nombre y el color, no la fila entera. Con la
+   opacidad encima, la «M» que hay que pulsar para que vuelva a sonar era lo
+   que peor se leía. */
+html[data-style='soft'] .pl-track.muted {
+  opacity: 1;
+}
+
+html[data-style='soft'] .pl-track.muted .pl-track-name,
+html[data-style='soft'] .pl-track.muted .pl-track-icon,
+html[data-style='soft'] .pl-track.muted .pl-route {
+  color: var(--text-dim);
+}
+
+html[data-style='soft'] .pl-track.muted .pl-swatch {
+  opacity: 0.45;
 }
 
 html[data-style='soft'] .pl-swatch {

@@ -169,6 +169,9 @@
      temas, igual que el propio --accent no cambia entre temas. */
   --on-accent: #ffffff;
   --on-accent-dim: rgba(255, 255, 255, 0.8);
+  /* Letra sobre un color vivo que no se oscurece: un LED encendido, un puerto,
+     la tecla que suena. En blanco se queda entre 1,5 y 3,8:1 según el acento. */
+  --on-bright: #17181c;
 
   /* Estados semánticos: fijos en los tres temas, como los medidores y el
      semáforo de arriba — un error o un aviso se leen igual sin importar el

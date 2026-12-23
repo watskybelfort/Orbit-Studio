@@ -22,7 +22,7 @@ html[data-style='soft'] .pr-group-label {
   font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.07em;
-  opacity: 0.65;
+  opacity: 1;
 }
 
 html[data-style='soft'] .pr-group-row {
@@ -96,27 +96,42 @@ html[data-style='soft'] .pr-key.black {
   border-bottom-color: color-mix(in srgb, var(--shadow-ink) 52%, transparent);
 }
 
+/* Un carril de batería no es una tecla: lleva el fondo de la ventana, que es
+   con el que se lee su nombre. */
+html[data-style='soft'] .pr-key.pr-lane {
+  background: transparent;
+  border-right-color: var(--hairline);
+  border-bottom-color: var(--hairline);
+}
+
+/* Pulsada o sonando: el acento, aclarado si hace falta para que la nota se lea
+   en tinta oscura con cualquiera de los ocho. */
 html[data-style='soft'] .pr-key:hover,
-html[data-style='soft'] .pr-key.black:hover {
-  background: var(--accent);
+html[data-style='soft'] .pr-key.active,
+html[data-style='soft'] .pr-key.black.active {
+  background: oklch(from var(--accent) max(l, 0.72) c h);
+}
+
+html[data-style='soft'] .pr-key.active {
+  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 65%, transparent);
 }
 
 html[data-style='soft'] .pr-key-label {
   right: 6px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  color: color-mix(in srgb, var(--shadow-ink) 62%, transparent);
+  color: color-mix(in srgb, var(--shadow-ink) 75%, transparent);
+}
+
+html[data-style='soft'] .pr-key:hover .pr-key-label.on-hover {
+  display: inline;
 }
 
 html[data-style='soft'] .pr-key:hover .pr-key-label,
-html[data-style='soft'] .pr-key.active .pr-key-label {
-  color: var(--on-accent);
-}
-
-html[data-style='soft'] .pr-key.active,
-html[data-style='soft'] .pr-key.black.active {
-  background: var(--accent);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 65%, transparent);
+html[data-style='soft'] .pr-key.active .pr-key-label,
+html[data-style='soft'] .pr-lane:hover .pr-lane-label,
+html[data-style='soft'] .pr-lane.active .pr-lane-label {
+  color: var(--on-bright);
 }
 
 /* Riff machine y arpegiador: paneles flotantes, no formularios. */

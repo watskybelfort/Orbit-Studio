@@ -2034,7 +2034,7 @@ export function PianoRoll() {
             if (channelIndex >= 0) previewNote(channelIndex, k, false);
           }}
         >
-          {semitone === 0 && <span className="pr-key-label">{midiNoteName(k)}</span>}
+          <span className={`pr-key-label${semitone === 0 ? '' : ' on-hover'}`}>{midiNoteName(k)}</span>
         </div>,
       );
     }

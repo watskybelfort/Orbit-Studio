@@ -112,8 +112,18 @@ html[data-style='soft'] .rack-filter.active {
   color: var(--accent);
 }
 
+/* Sin canales de esa familia: pierde la pastilla, no la letra. */
+html[data-style='soft'] .rack-filter.empty:not(.active) {
+  opacity: 1;
+}
+
+html[data-style='soft'] .rack-filter.empty:not(.active, :hover) {
+  background: transparent;
+}
+
 html[data-style='soft'] .rack-filter-count {
   font-size: var(--text-2xs);
+  opacity: 1;
 }
 
 /* Buscador de canales: cápsula con lupa dentro. */
@@ -177,13 +187,20 @@ html[data-style='soft'] .rack-row.sel {
 html[data-style='soft'] .rack-led {
   width: 12px;
   height: 12px;
-  border: none;
-  background: color-mix(in srgb, var(--text) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 55%, transparent);
+  background: transparent;
 }
 
 html[data-style='soft'] .rack-led.on {
+  border-color: transparent;
   background: var(--meter);
   box-shadow: 0 0 6px color-mix(in srgb, var(--meter) 55%, transparent);
+}
+
+/* Solo: el anillo del acento va después del halo verde, que lo tapaba. */
+html[data-style='soft'] .rack-led.solo {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 html[data-style='soft'] .rack-name {

@@ -256,7 +256,6 @@ html[data-style='soft'] .collab-heading {
   margin-top: 5px;
   font-size: var(--text-2xs);
   letter-spacing: 0.07em;
-  opacity: 0.7;
 }
 
 html[data-style='soft'] .collab-input {

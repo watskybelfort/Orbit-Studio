@@ -139,6 +139,10 @@ html[data-style='soft'] .graph-node {
   border-radius: 10px;
   background: var(--popup-bg);
   box-shadow: var(--shadow-node);
+  /* Los puertos van a caballo del borde: recortando se veían medios, con la
+     flecha partida, y su mitad de fuera no se podía agarrar. Lo que sí hay que
+     recortar (nombre y detalle) lo recorta cada uno. */
+  overflow: visible;
 }
 
 html[data-style='soft'] .graph-node.track {
@@ -180,8 +184,17 @@ html[data-style='soft'] .graph-port {
   width: 16px;
   height: 16px;
   right: -8px;
-  color: var(--on-accent);
+  color: var(--on-bright);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-ink) 35%, transparent);
+}
+
+/* En claro el puerto se perdía contra el nodo blanco: un aro de su mismo tono. */
+html[data-style='soft'][data-theme='light'] .graph-port {
+  border: 1px solid oklch(from var(--accent) min(l, 0.6) c h);
+}
+
+html[data-style='soft'][data-theme='light'] .graph-port.send {
+  border-color: oklch(from var(--meter) min(l, 0.6) c h);
 }
 
 html[data-style='soft'] .graph-port.out {
@@ -310,7 +323,6 @@ html[data-style='soft'] .chan-group {
 html[data-style='soft'] .chan-group-title {
   font-size: var(--text-2xs);
   letter-spacing: 0.07em;
-  opacity: 0.7;
 }
 
 html[data-style='soft'] .chan-select {

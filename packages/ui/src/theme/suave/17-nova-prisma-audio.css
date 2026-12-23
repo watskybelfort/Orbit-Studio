@@ -237,6 +237,14 @@ html[data-style='soft'] .prisma-cat.on {
   color: var(--accent);
 }
 
+/* Las cuentas y el rango de una capa ya van en el color secundario: la
+   opacidad encima los dejaba en 3:1. */
+html[data-style='soft'] .prisma-count,
+html[data-style='soft'] .prisma-layer-range,
+html[data-style='soft'] .nova-count {
+  opacity: 1;
+}
+
 html[data-style='soft'] .prisma-toggle {
   padding-top: 6px;
   border-top-color: var(--hairline);
@@ -332,9 +340,23 @@ html[data-style='soft'] .prisma-key.black {
   border-color: color-mix(in srgb, var(--shadow-ink) 48%, transparent);
 }
 
+/* `.active` es la que suena: sin repetirla aquí, las dos reglas de arriba
+   pesaban más que la suya y en oscuro la tecla no se encendía. */
 html[data-style='soft'] .prisma-key:hover,
-html[data-style='soft'] .prisma-key:active {
-  background: var(--accent);
+html[data-style='soft'] .prisma-key:active,
+html[data-style='soft'] .prisma-key.active,
+html[data-style='soft'] .prisma-key.black.active {
+  background: oklch(from var(--accent) max(l, 0.72) c h);
+}
+
+html[data-style='soft'] .prisma-key-label {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--shadow-ink) 75%, transparent);
+}
+
+html[data-style='soft'] .prisma-key:hover .prisma-key-label,
+html[data-style='soft'] .prisma-key.active .prisma-key-label {
+  color: var(--on-bright);
 }
 
 /* ── Editor de audio ── */

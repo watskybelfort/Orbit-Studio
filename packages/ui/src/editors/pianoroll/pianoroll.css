@@ -210,6 +210,12 @@ html[data-theme='light'] .pr-key.black {
   line-height: 14px;
 }
 
+/* El nombre está siempre en los Do. El de las demás teclas solo sale al pasar
+   por encima, y solo en el acabado suave (theme/suave/11-piano-roll.css). */
+.pr-key-label.on-hover {
+  display: none;
+}
+
 .pr-canvas-wrap {
   flex: 1;
   min-width: 0;
