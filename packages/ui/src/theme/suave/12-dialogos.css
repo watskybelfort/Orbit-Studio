@@ -350,7 +350,7 @@ html[data-style='soft'] .studio-guide__footer .tbtn:hover {
 /* ── Paleta de comandos ── */
 
 html[data-style='soft'] .palette-overlay {
-  padding-top: 12vh;
+  padding-top: calc(12vh / var(--ui-scale, 1));
   background: color-mix(in srgb, var(--shadow-ink) 30%, transparent);
 }
 

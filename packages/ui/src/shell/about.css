@@ -1,12 +1,11 @@
-/* Diálogo "Acerca de". Va por encima de menús (1000) y banners (1001) y por
-   debajo de la paleta de comandos (1200), como cualquier modal del shell.
+/* Diálogo "Acerca de".
    Es un <dialog> nativo: el velo es su `::backdrop` y el top layer lo pone el
    navegador, así que no hay una caja `.about-backdrop` que pintar. */
 
 .about {
   position: fixed;
   width: min(420px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh / var(--ui-scale, 1) - 32px);
   overflow: auto;
   padding: 20px;
   border-radius: 12px;

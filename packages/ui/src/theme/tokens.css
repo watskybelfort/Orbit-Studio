@@ -92,16 +92,14 @@
   /*
    * Escala de apilado de lo que se queda sobre el escritorio (las ventanas
    * internas viven en 10–40, ver state/ui.ts). Lo que se abre y se cierra
-   * —menús, paneles— no lleva número: va en la capa superior del
+   * —menús, paneles, la paleta— no lleva número: va en la capa superior del
    * navegador, en el orden en que se abre (kit/overlay/).
    */
   --z-snap-preview: 400;
   --z-notice: 1000;
   --z-banner: 1001;
   --z-toast: 1002;
-  --z-palette: 1200;
   --z-context-menu: 3000;
-  --z-route-cable: 9000;
 
   /* Pomo de los sliders: blanco en los tres temas, como el control nativo. */
   --slider-thumb: #ffffff;

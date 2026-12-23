@@ -8,6 +8,7 @@
 import { tr } from '@orbit/core';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { onTop } from '../kit/overlay/useLayer';
 import { useProject } from '../state/useProject';
 import { cablePath, cancelCableDrag, mixerTargetLabel, useRouteCable } from '../state/route-cable';
 
@@ -29,7 +30,7 @@ export function RouteCableOverlay() {
   const target =
     drag.hover !== null ? mixerTargetLabel(drag.hover, project.mixer[drag.hover]?.name) : null;
   return createPortal(
-    <div className="route-cable" aria-live="polite">
+    <div ref={onTop} popover="manual" className="route-cable ov-full" aria-live="polite">
       <svg className="route-cable__svg" width="100%" height="100%">
         <path className="route-cable__shadow" d={cablePath(drag.x0, drag.y0, drag.x, drag.y)} />
         <path

@@ -36,7 +36,7 @@ describe('escala tipográfica', () => {
 
   it('H17: --font-mono y la escala de z-index son tokens', () => {
     expect(tokens).toMatch(/--font-mono: [^;]*monospace;/);
-    for (const z of ['--z-banner', '--z-toast', '--z-palette']) {
+    for (const z of ['--z-banner', '--z-toast']) {
       expect(tokens).toContain(`${z}:`);
     }
   });

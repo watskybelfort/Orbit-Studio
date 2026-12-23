@@ -56,6 +56,7 @@ describe('Esc lo reparte la pila, no cada cuadro', () => {
     'editors/pianoroll/ArpDialog.tsx',
     'editors/pianoroll/RiffDialog.tsx',
     'editors/automation/ShapeDialog.tsx',
+    'palette/CommandPalette.tsx',
   ])('%s entra en la pila', (file) => {
     const source = readSource(file);
     expect(source).toMatch(/useLayer\(\w+, '(panel|dialog)', \w+\);/);

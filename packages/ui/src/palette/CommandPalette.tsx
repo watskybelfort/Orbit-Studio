@@ -23,6 +23,7 @@ import {
 import { searchCommands } from './search';
 import { tr } from '@orbit/core';
 import { IconSearch } from '../icons';
+import { useLayer } from '../kit/overlay/useLayer';
 import './palette.css';
 
 /** Máximo de resultados pintados (se recorta antes de agrupar). */
@@ -61,16 +62,10 @@ function PaletteBox() {
   const closePalette = usePaletteStore((s) => s.closePalette);
   const listRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
-
-  // El foco vuelve a donde estaba al cerrar: abrir Ctrl+K y cerrar con Escape
-  // no puede dejar el teclado perdido en el body.
-  useEffect(() => {
-    previousFocus.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    return () => previousFocus.current?.focus();
-  }, []);
+  // Encima de todo, también de un panel flotante; Esc la cierra a ella y el foco
+  // vuelve a donde estaba.
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useLayer(overlayRef, 'dialog', closePalette);
 
   // Proveedores evaluados UNA vez por apertura (el componente se remonta al abrir).
   const [commands] = useState<PaletteCommand[]>(getPaletteCommands);
@@ -127,15 +122,14 @@ function PaletteBox() {
       e.preventDefault();
       const cmd = results[selected];
       if (cmd !== undefined) runCommand(cmd);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      closePalette();
     }
   };
 
   return (
     <div
-      className="palette-overlay"
+      ref={overlayRef}
+      popover="manual"
+      className="palette-overlay ov-full"
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         // Clic en el velo (fuera de la caja): cerrar sin ejecutar nada.

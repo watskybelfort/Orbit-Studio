@@ -858,9 +858,9 @@ html[data-style='soft'] .panel-splitter::after {
    conector de la pista y `elementFromPoint` encuentra el canal de debajo. El
    color del cable es el de la pista (dato del proyecto, va en línea). */
 .route-cable {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-route-cable);
+  padding: 0;
+  overflow: visible;
+  background: none;
   pointer-events: none;
 }
 

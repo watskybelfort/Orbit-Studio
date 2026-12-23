@@ -98,8 +98,9 @@ describe('segunda tanda v3.23: cableados de otras lanes', () => {
     expect(read('shell/start-flow.ts')).not.toMatch(/Un proyecto vacío con el Channel Rack/);
   });
 
-  it('los z-index de la paleta y del aviso de versión salen de la escala de tokens', () => {
-    expect(read('palette/palette.css')).toMatch(/z-index: var\(--z-palette\)/);
+  it('la paleta va en la capa superior, y el z-index del aviso de versión sale de la escala de tokens', () => {
+    expect(read('palette/CommandPalette.tsx')).toContain('popover="manual"');
+    expect(read('palette/palette.css')).not.toMatch(/z-index/);
     expect(APP).toMatch(/zIndex: 'var\(--z-banner\)'/);
     expect(APP).not.toMatch(/zIndex: \d/);
   });

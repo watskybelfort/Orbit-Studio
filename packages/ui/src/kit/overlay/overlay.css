@@ -11,6 +11,17 @@
  */
 
 @layer kit {
+  /* A ventana completa y por encima de todo: la paleta, el cable del enrutado. */
+  .ov-full {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border: 0;
+    color: inherit;
+  }
+
   .ov-spot {
     position: fixed;
     width: 0;
