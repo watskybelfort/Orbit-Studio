@@ -2,6 +2,9 @@
   "name": "@orbit/desktop",
   "version": "3.24.0",
   "private": true,
+  "description": "Orbit Studio: haz el beat y canta encima",
+  "author": "Orbit Studio",
+  "homepage": "https://github.com/watskybelfort/Orbit-Studio",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
