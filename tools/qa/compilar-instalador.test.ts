@@ -27,6 +27,33 @@ describe('el instalador se compila con NSIS 3.12', () => {
   });
 });
 
+describe('el guion de NSIS no puede borrar de más', () => {
+  const nsh = leer('apps/desktop/instalador/installer.nsh').replace(/^\s*;.*$/gm, '').replace(/\s;.*$/gm, '');
+  const quitar = /!macro customRemoveFiles\n([\s\S]*?)!macroend/.exec(nsh)?.[1] ?? '';
+
+  it('solo quita del todo dos carpetas con nombre fijo, y la de Orbit, solo si quedó vacía', () => {
+    const borra = [...nsh.matchAll(/^\s*(RMDir|Delete)\b.*$/gm)].map((m) => m[0].trim());
+    expect(borra).toEqual([
+      'Delete "$newDesktopLink"',
+      'RMDir /r "$INSTDIR\\resources"',
+      'RMDir /r "$INSTDIR\\locales"',
+      'RMDir "$INSTDIR"',
+    ]);
+  });
+
+  it('valida la carpeta al empezar y otra vez justo antes de quitar', () => {
+    expect(quitar.trim().split('\n').slice(0, 4).map((l) => l.trim())).toEqual(['Call un.orbitValidar', '${If} $0 != "si"', 'Abort', '${EndIf}']);
+    expect(/!macro customUnInit\n([\s\S]*?)!macroend/.exec(nsh)?.[1]).toContain('Call un.orbitValidar');
+  });
+
+  it('no mata procesos y rechaza la orden que se llevaría las grabaciones', () => {
+    expect(nsh).not.toMatch(/taskkill|Stop-Process|nsProcess|KILL_PROCESS/i);
+    // La única que se cierra a la fuerza es la propia ventana, si no llega a pintar.
+    expect([...nsh.matchAll(/TerminateProcess\(p (\S+),/g)].map((m) => m[1])).toEqual(['$orbitUi']);
+    for (const m of ['customInit', 'customUnInit']) expect(new RegExp(`!macro ${m}\\n\\s*!insertmacro ORBIT_SIN_BORRAR_DATOS`).test(nsh)).toBe(true);
+  });
+});
+
 describe('compilar-instalador.mjs no ejecuta lo que compila', () => {
   const guion = leer('tools/qa/compilar-instalador.mjs');
   let NsisTarget: { prototype: Record<string, unknown> };
