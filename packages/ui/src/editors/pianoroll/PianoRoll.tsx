@@ -57,6 +57,7 @@ import {
 } from '../../state/editor-view-prefs';
 import { previewNote, useActiveKeys } from '../../state/active-notes';
 import { useProjectParts } from '../../state/project-parts';
+import { goToChannelNotes } from '../../state/open-piano-roll';
 import { useUiStore } from '../../state/ui';
 import { useEditorKeys } from '../../hooks/editor-keys';
 import { bubble, type BubbleOwner } from '../../kit/bubble';
@@ -373,6 +374,9 @@ export function PianoRoll() {
   useLayoutEffect(() => {
     placeView();
   }, [placeView, project.id, place, drumView]);
+
+  // Al abrirse (la pestaña, F7, el menú), al patrón donde el canal tiene notas.
+  useEffect(() => goToChannelNotes(useUiStore.getState().pianoRollChannelId), []);
 
   // Un canal vacío que se llena desde fuera (el rack, Claude, la máquina de
   // riffs): si lo nuevo no cae bien a la vista, se va a verlo. Bajo el ratón,

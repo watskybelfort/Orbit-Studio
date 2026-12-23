@@ -120,6 +120,7 @@ import { previewNote } from '../../state/active-notes';
 import { editNotes } from '../../state/edit-notes';
 import { usePluginsStore, type PluginInfo } from '../../state/plugins';
 import { useProjectParts } from '../../state/project-parts';
+import { openPianoRoll } from '../../state/open-piano-roll';
 import { useUiStore } from '../../state/ui';
 import { syncReflowKey, workspaceArea } from '../../state/layouts';
 import { isMarkedMaximized } from '../../state/window-restore';
@@ -581,12 +582,6 @@ export function ChannelRack() {
     if (!ch) return;
     useUiStore.setState({ ...selectionFor(ch.kind, channelId), channelEditorId: channelId });
     useUiStore.getState().openWindow('channelEditor');
-  };
-
-  /** Piano Roll del canal: sigue a un clic del menú, no lo perdemos. */
-  const openPianoRollFor = (channelId: Id) => {
-    useUiStore.setState({ pianoRollChannelId: channelId });
-    useUiStore.getState().openWindow('pianoRoll');
   };
 
   const setChannelColor = (channelId: Id, color: string) => {
@@ -1369,9 +1364,9 @@ export function ChannelRack() {
           </button>
           <button
             className="menu-item"
-            title={tr('Editar las notas de este canal en el patrón activo', 'Edit this channel’s notes in the active pattern')}
+            title={tr('Editar las notas de este canal', 'Edit this channel’s notes')}
             onClick={() => {
-              openPianoRollFor(chanMenu.id);
+              openPianoRoll(chanMenu.id);
               setChanMenu(null);
             }}
           >
@@ -1951,11 +1946,6 @@ function RowBody({
       ...(dockedBelow(s.windows.channelRack, s.windows.channelEditor) ? { channelEditorId: channel.id } : null),
     }));
 
-  const openPianoRoll = () => {
-    useUiStore.setState({ pianoRollChannelId: channel.id });
-    useUiStore.getState().openWindow('pianoRoll');
-  };
-
   /**
    * Editor de sonido del canal. Es lo que abre el doble clic desde ahora: al
    * hacerlo sobre un sonido lo que se quiere es TOCARLO (bajarle el reverb,
@@ -2170,7 +2160,7 @@ function RowBody({
           patternLength={patternLength}
           steps={steps}
           color={channel.color}
-          onOpen={openPianoRoll}
+          onOpen={() => openPianoRoll(channel.id)}
         />
       ) : (
         <div className="rack-steps" onContextMenu={(e) => e.preventDefault()}>

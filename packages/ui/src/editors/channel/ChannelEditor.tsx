@@ -28,6 +28,7 @@ import { instrumentMenuItems } from '../rack/instrument-menu';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
+import { openPianoRoll } from '../../state/open-piano-roll';
 import { useUiStore } from '../../state/ui';
 import { windowName } from '../../shell/window-catalog';
 import { FxTab } from './FxTab';
@@ -122,11 +123,6 @@ export function ChannelEditor() {
   const preview = (on: boolean) => {
     if (on) ensureAudioReady();
     previewNote(channelIndex, previewKey(channel), on);
-  };
-
-  const openPianoRoll = () => {
-    useUiStore.setState({ pianoRollChannelId: channel.id });
-    useUiStore.getState().openWindow('pianoRoll');
   };
 
   /** Nova y Prisma tienen su propio browser de presets; desde aquí se llega. */
@@ -235,7 +231,7 @@ export function ChannelEditor() {
               {tr('Preajustes', 'Presets')}
             </Button>
           )}
-          <Button classic="chan-btn" title={tr('Editar las notas de este canal', 'Edit this channel’s notes')} onClick={openPianoRoll}>
+          <Button classic="chan-btn" title={tr('Editar las notas de este canal', 'Edit this channel’s notes')} onClick={() => openPianoRoll(channel.id)}>
             {windowName('pianoRoll')}
           </Button>
         </div>
