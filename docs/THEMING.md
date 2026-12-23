@@ -203,6 +203,8 @@ Menús, listas y paneles salen todos de `kit/overlay/`: `MenuPortal`, `MenuList`
   ventana: ya lo tiene, y con un `vh` a secas se saldría al ampliar la interfaz.
 - **Radios del acabado suave**: 9 la fila (`--r-md`); 14 el menú, que son esos 9 más
   sus 5 de margen; y 16 el panel (`--r-xl`). `Clásico` conserva los suyos.
+- **Un menú contextual enseña solo lo que se puede hacer.** Lo demás no sale, y si su
+  grupo se queda vacío, tampoco su raya. En la barra de menús sí queda, apagado.
 - **Esc cierra una sola capa**, la de más arriba. Lo que flota y se pinta por su cuenta
   entra en la pila con `useLayer`, sin escuchar el teclado él. Un campo que usa su
   propio Esc para deshacer lo escrito lleva `data-escape="own"`.

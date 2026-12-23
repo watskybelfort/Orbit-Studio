@@ -52,8 +52,8 @@ export interface ParamMenuProps {
 }
 
 export function ParamMenu({ value, target, x, y, anchor, onClose }: ParamMenuProps) {
-  const run = (fn: (() => void) | undefined) => () => {
-    fn?.();
+  const run = (fn: () => void) => () => {
+    fn();
     onClose();
   };
   return (
@@ -61,15 +61,19 @@ export function ParamMenu({ value, target, x, y, anchor, onClose }: ParamMenuPro
       <button className="param-menu-item" onClick={run(value.type)}>
         {tr('Escribir valor…', 'Type a value…')}
       </button>
-      <button className="param-menu-item" disabled={!value.reset} onClick={run(value.reset)}>
-        {tr('Valor de fábrica', 'Reset to default')}
-      </button>
+      {value.reset && (
+        <button className="param-menu-item" onClick={run(value.reset)}>
+          {tr('Valor de fábrica', 'Reset to default')}
+        </button>
+      )}
       <button className="param-menu-item" onClick={run(value.copy)}>
         {tr('Copiar valor', 'Copy value')}
       </button>
-      <button className="param-menu-item" disabled={!value.paste} onClick={run(value.paste)}>
-        {tr('Pegar valor', 'Paste value')}
-      </button>
+      {value.paste && (
+        <button className="param-menu-item" onClick={run(value.paste)}>
+          {tr('Pegar valor', 'Paste value')}
+        </button>
+      )}
       {target && (
         <>
           <div className="param-menu-sep" />

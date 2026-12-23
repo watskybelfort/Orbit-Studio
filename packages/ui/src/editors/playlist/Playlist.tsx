@@ -2612,11 +2612,12 @@ export function Playlist() {
         {items.map((item, i) =>
           item.separator ? (
             <div key={`sep-${i}`} className="param-menu-sep" />
+          ) : item.heading ? (
+            <div key={item.label} className="param-menu-note" title={item.title}>{item.label}</div>
           ) : (
             <button
               key={item.label}
               className="param-menu-item"
-              disabled={item.disabled}
               title={item.title}
               onClick={() => {
                 setClipMenu(null);
@@ -3730,55 +3731,52 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
               ))}
             </select>
           </label>
+          {!busy && (frozen || clipCount > 0) && (
+            <>
+              <div className="param-menu-sep" />
+              {clipCount > 0 && (
+                <button
+                  className="param-menu-item"
+                  title={tr('Renderiza los clips de la pista (con sus efectos) y los sustituye por un solo clip de audio', 'Renders the track\'s clips (with their effects) and replaces them with a single audio clip')}
+                  onClick={() => {
+                    setMenu(null);
+                    void bounceTrack(track.id);
+                  }}
+                >
+                  {tr('Consolidar a audio', 'Consolidate to audio')} ({clipCount} clip{clipCount > 1 ? 's' : ''})
+                </button>
+              )}
+              <button
+                className="param-menu-item"
+                title={
+                  frozen
+                    ? tr('Quita el audio congelado y devuelve los clips originales', 'Removes the frozen audio and brings back the original clips')
+                    : tr('Renderiza la pista a audio SIN borrar nada: los clips originales se quedan muteados debajo', 'Renders the track to audio WITHOUT deleting anything: the original clips stay muted underneath')
+                }
+                onClick={() => {
+                  setMenu(null);
+                  if (frozen) unfreezeTrack(track.id);
+                  else void freezeTrack(track.id);
+                }}
+              >
+                {frozen ? tr('Descongelar pista', 'Unfreeze track') : tr('Congelar pista', 'Freeze track')}
+              </button>
+            </>
+          )}
           <div className="param-menu-sep" />
-          <button
-            className="param-menu-item"
-            disabled={busy || clipCount === 0}
-            title={
-              clipCount === 0
-                ? tr('Esta pista no tiene clips que consolidar', 'This track has no clips to consolidate')
-                : tr('Renderiza los clips de la pista (con sus efectos) y los sustituye por un solo clip de audio', 'Renders the track\'s clips (with their effects) and replaces them with a single audio clip')
-            }
-            onClick={() => {
-              setMenu(null);
-              void bounceTrack(track.id);
-            }}
-          >
-            {tr('Consolidar a audio', 'Consolidate to audio')}{clipCount > 0 ? ` (${clipCount} clip${clipCount > 1 ? 's' : ''})` : ''}
-          </button>
-          <button
-            className="param-menu-item"
-            disabled={busy || (!frozen && clipCount === 0)}
-            title={
-              frozen
-                ? tr('Quita el audio congelado y devuelve los clips originales', 'Removes the frozen audio and brings back the original clips')
-                : tr('Renderiza la pista a audio SIN borrar nada: los clips originales se quedan muteados debajo', 'Renders the track to audio WITHOUT deleting anything: the original clips stay muted underneath')
-            }
-            onClick={() => {
-              setMenu(null);
-              if (frozen) unfreezeTrack(track.id);
-              else void freezeTrack(track.id);
-            }}
-          >
-            {frozen ? tr('Descongelar pista', 'Unfreeze track') : tr('Congelar pista', 'Freeze track')}
-          </button>
-          <div className="param-menu-sep" />
-          <button
-            className="param-menu-item"
-            disabled={audioSamples.length === 0}
-            title={
-              audioSamples.length === 0
-                ? tr('Esta pista no tiene audio que transcribir', 'This track has no audio to transcribe')
-                : tr('Saca la letra de sus audios con el tiempo de cada palabra (IA local) y la abre en el Apuntador de letras', 'Extracts the lyrics from its audio with the timing of each word (local AI) and opens them in the Lyrics prompter')
-            }
-            onClick={() => {
-              setMenu(null);
-              readInPrompter();
-              void transcribeTrack(track.id, { force: untranscribed === 0 });
-            }}
-          >
-            {untranscribed > 0 || audioSamples.length === 0 ? tr('Transcribir letra', 'Transcribe lyrics') : tr('Volver a transcribir letra', 'Transcribe lyrics again')}
-          </button>
+          {audioSamples.length > 0 && (
+            <button
+              className="param-menu-item"
+              title={tr('Saca la letra de sus audios con el tiempo de cada palabra (IA local) y la abre en el Apuntador de letras', 'Extracts the lyrics from its audio with the timing of each word (local AI) and opens them in the Lyrics prompter')}
+              onClick={() => {
+                setMenu(null);
+                readInPrompter();
+                void transcribeTrack(track.id, { force: untranscribed === 0 });
+              }}
+            >
+              {untranscribed > 0 ? tr('Transcribir letra', 'Transcribe lyrics') : tr('Volver a transcribir letra', 'Transcribe lyrics again')}
+            </button>
+          )}
           <button
             className="param-menu-item"
             title={tr('El Apuntador de letras lee la letra de esta pista, al ritmo de donde están sus clips', 'The Lyrics prompter reads this track\'s lyrics, in time with where its clips are')}
@@ -3789,22 +3787,19 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
           >
             {isPrompterSource ? tr('Abrir el Apuntador de letras', 'Open the Lyrics prompter') : tr('Leer en el Apuntador de letras', 'Read in the Lyrics prompter')}
           </button>
-          <button
-            className="param-menu-item"
-            disabled={audioSamples.length === 0}
-            title={
-              audioSamples.length === 0
-                ? tr('Esta pista no tiene audio que separar', 'This track has no audio to separate')
-                : tr('Separa su audio en voz, melodía, 808/bajo, kick, snare/clap y hi-hats (IA local)', 'Splits its audio into vocals, melody, 808/bass, kick, snare/clap and hi-hats (local AI)')
-            }
-            onClick={() => {
-              setMenu(null);
-              prepareStemSource(track.id);
-              useUiStore.getState().openWindow('stems');
-            }}
-          >
-            {tr('Separar stems…', 'Separate stems…')}
-          </button>
+          {audioSamples.length > 0 && (
+            <button
+              className="param-menu-item"
+              title={tr('Separa su audio en voz, melodía, 808/bajo, kick, snare/clap y hi-hats (IA local)', 'Splits its audio into vocals, melody, 808/bass, kick, snare/clap and hi-hats (local AI)')}
+              onClick={() => {
+                setMenu(null);
+                prepareStemSource(track.id);
+                useUiStore.getState().openWindow('stems');
+              }}
+            >
+              {tr('Separar stems…', 'Separate stems…')}
+            </button>
+          )}
           <div className="param-menu-sep" />
           <button
             className="param-menu-item danger"

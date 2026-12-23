@@ -33,12 +33,14 @@ describe('menú del clip de audio', () => {
     expect(clipMenuTitle(ctx())).toBe('Toma 14.03');
   });
 
-  it('en un carril callado: «Usar esta toma» primero y activo; en el que suena, en gris', () => {
+  it('en un carril callado, «Usar esta toma» es la primera; en el que suena, no sale', () => {
     const muted = clipMenuItems(ctx({ lanes: 3, clip: clip({ lane: 1, muted: true }) }), acts());
-    expect(muted[0]).toMatchObject({ label: 'Usar esta toma', disabled: false });
+    expect(muted[0]!.label).toBe('Usar esta toma');
     expect(clipMenuTitle(ctx({ lanes: 3, clip: clip({ lane: 1, muted: true }) }))).toBe('Toma 2 de 3 · Callada — Toma 14.03');
     const sounding = clipMenuItems(ctx({ lanes: 3, clip: clip({ lane: 2 }) }), acts());
-    expect(sounding[0]).toMatchObject({ label: 'Usar esta toma', disabled: true });
+    expect(labels(sounding)).not.toContain('Usar esta toma');
+    expect(sounding[0]!.separator).toBeUndefined();
+    expect(clipMenuTitle(ctx({ lanes: 3, clip: clip({ lane: 2 }) }))).toBe('Toma 3 de 3 · Sonando — Toma 14.03');
   });
 
   it('cada entrada llama a su flujo', () => {

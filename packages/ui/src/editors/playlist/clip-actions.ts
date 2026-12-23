@@ -72,13 +72,11 @@ export function clipMenuTitle(ctx: ClipMenuContext): string {
 export function clipMenuItems(ctx: ClipMenuContext, act: ClipMenuActions): MenuItem[] {
   if (ctx.clip.kind !== 'audio') return [];
   const items: MenuItem[] = [];
-  if (ctx.lanes > 1) {
+  // Es un contextual: lo que no se puede hacer no sale. Si ya es la que suena, lo dice el título.
+  if (ctx.lanes > 1 && ctx.clip.muted) {
     items.push({
       label: tr('Usar esta toma', 'Use this take'),
-      disabled: !ctx.clip.muted,
-      title: ctx.clip.muted
-        ? tr('Suena esta toma y se callan las que pisa en las otras capas', 'This take plays and the ones it overlaps on the other lanes go silent')
-        : tr('Esta toma ya es la que suena', 'This take is already the one playing'),
+      title: tr('Suena esta toma y se callan las que pisa en las otras capas', 'This take plays and the ones it overlaps on the other lanes go silent'),
       action: act.useTake,
     });
     items.push({ label: '', separator: true });
@@ -86,24 +84,16 @@ export function clipMenuItems(ctx: ClipMenuContext, act: ClipMenuActions): MenuI
   const printed = ctx.printed;
   const choosePrinted = act.choosePrinted;
   if (printed && choosePrinted) {
-    // La línea de estado no se pulsa: dice cuál suena.
-    items.push({ label: printedTakeStatus(printed), disabled: true, title: tr('Esta toma se grabó con efectos de entrada: se guardaron la cruda y la impresa', 'This take was recorded with input effects: both the raw and the printed versions were kept') });
-    items.push({
+    // Dice cuál suena, y ofrece la otra.
+    items.push({ label: printedTakeStatus(printed), heading: true, title: tr('Esta toma se grabó con efectos de entrada: se guardaron la cruda y la impresa', 'This take was recorded with input effects: both the raw and the printed versions were kept') });
+    if (printed !== 'raw') items.push({
       label: USE_RAW_TAKE_LABEL,
-      checked: printed === 'raw',
-      disabled: printed === 'raw',
-      title: printed === 'raw'
-        ? tr('Ya suena la voz cruda', 'The raw vocal is already playing')
-        : tr('Suena la voz tal como entró por el micro, y los efectos de entrada vuelven a la pista como efectos normales (se pueden ajustar al mezclar)', 'Plays the vocal exactly as it came in through the mic, and the input effects go back on the track as regular effects (adjustable while mixing)'),
+      title: tr('Suena la voz tal como entró por el micro, y los efectos de entrada vuelven a la pista como efectos normales (se pueden ajustar al mezclar)', 'Plays the vocal exactly as it came in through the mic, and the input effects go back on the track as regular effects (adjustable while mixing)'),
       action: () => choosePrinted('raw'),
     });
-    items.push({
+    if (printed !== 'printed') items.push({
       label: USE_PRINTED_TAKE_LABEL,
-      checked: printed === 'printed',
-      disabled: printed === 'printed',
-      title: printed === 'printed'
-        ? tr('Ya suena la impresa', 'The printed take is already playing')
-        : tr('Suena la toma como se oyó al cantar, con los efectos de entrada grabados', 'Plays the take as it sounded while singing, with the input effects recorded in'),
+      title: tr('Suena la toma como se oyó al cantar, con los efectos de entrada grabados', 'Plays the take as it sounded while singing, with the input effects recorded in'),
       action: () => choosePrinted('printed'),
     });
     items.push({ label: '', separator: true });

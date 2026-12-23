@@ -134,11 +134,6 @@ html[data-style='soft'] .param-menu-item:active:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-html[data-style='soft'] .param-menu-item:disabled {
-  color: var(--text-dim);
-  opacity: 0.55;
-}
-
 /* Lo que borra se dice en rojo, como en una hoja nativa. Clásico no tiene
    `.danger`, así que ahí el texto sigue siendo el de siempre. */
 html[data-style='soft'] .param-menu-item.danger {

@@ -213,13 +213,6 @@
   background: var(--surface-2);
 }
 
-/* Una opción que no aplica se ve que no aplica (el porqué va en su title). */
-.param-menu-item:disabled {
-  color: var(--text-dim);
-  opacity: 0.6;
-  cursor: default;
-}
-
 .param-menu-sep {
   height: 1px;
   background: var(--border);

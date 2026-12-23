@@ -419,7 +419,7 @@ function RowMenu({
   const { slot, at } = row;
   const gap = gapBefore(slots, at.slotIndex);
   const track = at.chain === 'channel' ? undefined : project.mixer[at.trackIndex];
-  const moves = at.chain === 'channel' || !track ? [] : slotMenuEntries(track, at);
+  const moves = at.chain === 'channel' || !track ? [] : slotMenuEntries(track, at).filter((entry) => !entry.disabled);
   const run = (action: () => void) => () => {
     onDone();
     action();
@@ -443,7 +443,6 @@ function RowMenu({
           key={entry.label}
           className="menu-item"
           title={entry.title}
-          disabled={entry.disabled}
           onClick={run(() => {
             if (entry.command) store.dispatch(entry.command, { label: moveSlotLabel(at.chain === 'input' ? 'input' : 'insert') });
           })}

@@ -96,8 +96,8 @@ export function Mixer() {
    * la seleccionada o cuando la seleccionada era el Master — que es el valor
    * por defecto. Resultado: recién abierto el mixer, el clic derecho sobre
    * cualquier strip mataba el menú del sistema y no abría el propio: no pasaba
-   * absolutamente nada. Ahora el menú se abre igual y son sus opciones las que
-   * se desactivan (con el porqué en el title) cuando no aplican.
+   * absolutamente nada. Ahora el menú se abre siempre, y lo que no se puede
+   * hacer con esa pista no sale.
    */
   const onStripContext = useCallback((e: React.MouseEvent<HTMLDivElement>, i: number) => {
     e.preventDefault();
@@ -111,15 +111,7 @@ export function Mixer() {
   const menuTarget = stripMenu?.target ?? -1;
   const canRoute = stripMenu !== null && menuTarget !== selIndex && selIndex !== 0;
   const sendActive = canRoute && selTrack.sends.some((s) => s.target === menuTarget);
-  const routeHint =
-    selIndex === 0
-      ? tr('El Master es la salida final: no se enruta a ninguna pista', 'The Master is the final output: it cannot be routed to any track')
-      : menuTarget === selIndex
-        ? tr(
-            'Una pista no puede enrutarse a sí misma — selecciona antes la pista de origen',
-            'A track cannot be routed to itself — select the source track first',
-          )
-        : tr(`Manda la salida de ${trackLabel(selIndex, mixer)} a esta pista`, `Sends the output of ${trackLabel(selIndex, mixer)} to this track`);
+  const spread = stripMenu ? spreadToInsertsCommand(project) : null;
 
   return (
     <div className="mixer">
@@ -181,76 +173,65 @@ export function Mixer() {
               {tr('Seleccionar', 'Select')} {trackLabel(menuTarget, mixer)}
             </button>
           )}
-          <button
-            className="menu-item"
-            disabled={!canRoute}
-            title={routeHint}
-            onClick={() => {
-              // `setRoute` RECHAZA con una excepción la ruta que cerraría un
-              // ciclo (ver la guarda de `wouldLoop` en @orbit/core): sin este
-              // catch el menú se cerraría en silencio y la ruta simplemente no
-              // pasaría, que es la misma clase de mudez que la guarda vino a
-              // evitar. El editor de nodos no lo necesita porque ya bloquea el
-              // arrastre antes de soltarlo; acá el clic siempre está permitido
-              // hasta que el comando decide.
-              try {
-                store.dispatch(
-                  { type: 'setRoute', trackIndex: selIndex, routeTo: menuTarget },
-                  {
-                    label: tr(
-                      `Enrutar ${trackLabel(selIndex, mixer)} → ${trackLabel(menuTarget, mixer)}`,
-                      `Route ${trackLabel(selIndex, mixer)} → ${trackLabel(menuTarget, mixer)}`,
-                    ),
-                  },
-                );
-              } catch (e) {
-                notifyBanner(e instanceof Error ? e.message : String(e));
-              }
-              setStripMenu(null);
-            }}
-          >
-            {tr('Enrutar aquí', 'Route here')} ({trackLabel(menuTarget, mixer)})
-          </button>
-          <button
-            className="menu-item"
-            disabled={!canRoute}
-            title={
-              canRoute
-                ? tr('Manda una copia con nivel propio (lo mismo que Ctrl+clic)', 'Sends a copy with its own level (same as Ctrl+click)')
-                : routeHint
-            }
-            onClick={() => {
-              onToggleSend(menuTarget);
-              setStripMenu(null);
-            }}
-          >
-            {sendActive ? tr('Quitar send hacia aquí', 'Remove send to here') : tr('Send hacia aquí', 'Send to here')}
-          </button>
-          <div className="menu-sep" />
-          {(() => {
-            const spread = spreadToInsertsCommand(project);
-            return (
+          {canRoute && (
+            <>
               <button
                 className="menu-item"
-                disabled={spread === null}
-                title={
-                  spread
-                    ? tr(
-                        'Cada canal del rack que va al Master pasa a un canal del Mixer libre, que toma su nombre (un solo deshacer)',
-                        'Every rack channel going to the Master moves to a free Mixer channel, which takes its name (one undo)',
-                      )
-                    : tr('No hay canales del rack en el Master, o no quedan canales del Mixer libres', 'No rack channels on the Master, or no free Mixer channels left')
-                }
+                title={tr(`Manda la salida de ${trackLabel(selIndex, mixer)} a esta pista`, `Sends the output of ${trackLabel(selIndex, mixer)} to this track`)}
                 onClick={() => {
-                  if (spread) store.dispatch(spread.command, { label: spread.label });
+                  // `setRoute` RECHAZA con una excepción la ruta que cerraría un
+                  // ciclo (ver la guarda de `wouldLoop` en @orbit/core): sin este
+                  // catch el menú se cerraría en silencio y la ruta simplemente no
+                  // pasaría, que es la misma clase de mudez que la guarda vino a
+                  // evitar. El editor de nodos no lo necesita porque ya bloquea el
+                  // arrastre antes de soltarlo; acá el clic siempre está permitido
+                  // hasta que el comando decide.
+                  try {
+                    store.dispatch(
+                      { type: 'setRoute', trackIndex: selIndex, routeTo: menuTarget },
+                      {
+                        label: tr(
+                          `Enrutar ${trackLabel(selIndex, mixer)} → ${trackLabel(menuTarget, mixer)}`,
+                          `Route ${trackLabel(selIndex, mixer)} → ${trackLabel(menuTarget, mixer)}`,
+                        ),
+                      },
+                    );
+                  } catch (e) {
+                    notifyBanner(e instanceof Error ? e.message : String(e));
+                  }
                   setStripMenu(null);
                 }}
               >
-                {tr('Repartir canales del rack a su propio insert', 'Spread rack channels to their own insert')}
-                {spread ? ` (${spread.moved})` : ''}
+                {tr('Enrutar aquí', 'Route here')} ({trackLabel(menuTarget, mixer)})
               </button>
-            );
-          })()}
+              <button
+                className="menu-item"
+                title={tr('Manda una copia con nivel propio (lo mismo que Ctrl+clic)', 'Sends a copy with its own level (same as Ctrl+click)')}
+                onClick={() => {
+                  onToggleSend(menuTarget);
+                  setStripMenu(null);
+                }}
+              >
+                {sendActive ? tr('Quitar send hacia aquí', 'Remove send to here') : tr('Send hacia aquí', 'Send to here')}
+              </button>
+            </>
+          )}
+          {menuTarget !== selIndex && <div className="menu-sep" />}
+          {spread && (
+            <button
+              className="menu-item"
+              title={tr(
+                'Cada canal del rack que va al Master pasa a un canal del Mixer libre, que toma su nombre (un solo deshacer)',
+                'Every rack channel going to the Master moves to a free Mixer channel, which takes its name (one undo)',
+              )}
+              onClick={() => {
+                store.dispatch(spread.command, { label: spread.label });
+                setStripMenu(null);
+              }}
+            >
+              {tr('Repartir canales del rack a su propio insert', 'Spread rack channels to their own insert')} ({spread.moved})
+            </button>
+          )}
           <button
             className="menu-item"
             role="menuitemcheckbox"

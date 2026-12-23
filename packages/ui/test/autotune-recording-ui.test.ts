@@ -333,15 +333,17 @@ describe('menú del clip: voz cruda o impresa', () => {
   it('dice cuál suena y deja elegir la otra', () => {
     const a = acts();
     const items = clipMenuItems(ctx(clip('imp'), { printedTakes: { c: take } }), a);
-    expect(items[0]).toMatchObject({ label: 'Suena la impresa (con los efectos de entrada)', disabled: true });
-    expect(items.find((i) => i.label === USE_PRINTED_TAKE_LABEL)).toMatchObject({ disabled: true, checked: true });
-    const raw = items.find((i) => i.label === USE_RAW_TAKE_LABEL)!;
-    expect(raw.disabled).toBe(false);
-    raw.action!();
+    const choices = (list: { label: string }[]) => list.map((i) => i.label).filter((l) => l === USE_RAW_TAKE_LABEL || l === USE_PRINTED_TAKE_LABEL);
+    expect(items[0]).toMatchObject({ label: 'Suena la impresa (con los efectos de entrada)', heading: true });
+    expect(choices(items)).toEqual([USE_RAW_TAKE_LABEL]);
+    items.find((i) => i.label === USE_RAW_TAKE_LABEL)!.action!();
     expect(a.choosePrinted).toHaveBeenCalledWith('raw');
     const now = clipMenuItems(ctx(clip('raw'), { printedTakes: { c: take } }), a);
     expect(now[0]!.label).toBe('Suena la voz cruda');
-    expect(now.find((i) => i.label === USE_PRINTED_TAKE_LABEL)!.disabled).toBe(false);
+    expect(choices(now)).toEqual([USE_PRINTED_TAKE_LABEL]);
+    const edited = clipMenuItems(ctx(clip('otro'), { printedTakes: { c: take } }), a);
+    expect(edited[0]!.label).toBe('Suena una versión editada');
+    expect(choices(edited)).toEqual([USE_RAW_TAKE_LABEL, USE_PRINTED_TAKE_LABEL]);
   });
 
   it('un clip sin toma impresa no lleva las entradas', () => {

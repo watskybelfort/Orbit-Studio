@@ -216,26 +216,25 @@ export function LiveView() {
           >
             {tr('Clonar escena', 'Clone scene')}
           </button>
-          <div className="menu-sep" />
-          <button
-            className="menu-item"
-            disabled={!canRemove}
-            title={
-              canRemove
-                ? tr(
-                    'Se lleva sus notas y sus clips de la playlist; Ctrl+Z lo devuelve entero',
-                    'Takes its notes and its Playlist clips with it; Ctrl+Z brings it all back',
-                  )
-                : tr('El proyecto siempre tiene un patrón', 'The project always has one pattern')
-            }
-            onClick={() => {
-              setPadMenu(null);
-              removeScene(padMenu.id);
-            }}
-          >
-            {tr('Borrar escena', 'Delete scene')}
-            {patternClipsHint(padMenu.id)}
-          </button>
+          {canRemove && (
+            <>
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                title={tr(
+                  'Se lleva sus notas y sus clips de la playlist; Ctrl+Z lo devuelve entero',
+                  'Takes its notes and its Playlist clips with it; Ctrl+Z brings it all back',
+                )}
+                onClick={() => {
+                  setPadMenu(null);
+                  removeScene(padMenu.id);
+                }}
+              >
+                {tr('Borrar escena', 'Delete scene')}
+                {patternClipsHint(padMenu.id)}
+              </button>
+            </>
+          )}
         </MenuPortal>
       )}
     </div>

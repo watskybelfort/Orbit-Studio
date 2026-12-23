@@ -293,6 +293,7 @@ export function ChannelRack() {
   // ── Acciones del menú contextual de canal ──────────────────────────────────
 
   const menuChannel = chanMenu ? project.channels[chanMenu.id] : undefined;
+  const menuNotes = chanMenu ? (pattern?.notes[chanMenu.id]?.length ?? 0) : 0;
 
   /** Cierra el gesto de pintar: un solo comando con todo lo tocado. */
   const commitGesture = () => {
@@ -1152,32 +1153,32 @@ export function ChannelRack() {
           >
             {tr('Clonar patrón', 'Clone pattern')}
           </button>
-          <div className="menu-sep" />
-          <button
-            className="menu-item"
-            // El core LANZA al borrar el último patrón: la opción se apaga
-            // antes de que el usuario se coma la excepción.
-            disabled={!canRemovePattern()}
-            title={
-              !canRemovePattern()
-                ? tr('Siempre tiene que quedar un patrón', 'There must always be one pattern left')
-                : clipsOfPattern > 0
-                  ? tr(
-                      `Se lleva ${clipsOfPattern} clip(s) de la playlist — Ctrl+Z lo devuelve todo`,
-                      `Takes ${clipsOfPattern} clip(s) from the playlist with it — Ctrl+Z brings it all back`,
-                    )
-                  : tr('Ctrl+Z lo devuelve', 'Ctrl+Z brings it back')
-            }
-            onClick={() => {
-              removePattern(patternId);
-              setPatMenu(null);
-            }}
-          >
-            {tr('Borrar patrón', 'Delete pattern')}
-            {clipsOfPattern > 0 && (
-              <span className="menu-shortcut">{clipsOfPattern} clip(s)</span>
-            )}
-          </button>
+          {/* Siempre queda uno: el core LANZA al borrar el último. */}
+          {canRemovePattern() && (
+            <>
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                title={
+                  clipsOfPattern > 0
+                    ? tr(
+                        `Se lleva ${clipsOfPattern} clip(s) de la playlist — Ctrl+Z lo devuelve todo`,
+                        `Takes ${clipsOfPattern} clip(s) from the playlist with it — Ctrl+Z brings it all back`,
+                      )
+                    : tr('Ctrl+Z lo devuelve', 'Ctrl+Z brings it back')
+                }
+                onClick={() => {
+                  removePattern(patternId);
+                  setPatMenu(null);
+                }}
+              >
+                {tr('Borrar patrón', 'Delete pattern')}
+                {clipsOfPattern > 0 && (
+                  <span className="menu-shortcut">{clipsOfPattern} clip(s)</span>
+                )}
+              </button>
+            </>
+          )}
         </MenuPortal>
       )}
 
@@ -1243,15 +1244,17 @@ export function ChannelRack() {
           >
             {tr('Llenar todos los pasos', 'Fill every step')}
           </button>
-          <button
-            className="menu-item"
-            onClick={() => {
-              clearChannel(chanMenu.id);
-              setChanMenu(null);
-            }}
-          >
-            {tr('Vaciar canal en este patrón', 'Clear channel in this pattern')}
-          </button>
+          {menuNotes > 0 && (
+            <button
+              className="menu-item"
+              onClick={() => {
+                clearChannel(chanMenu.id);
+                setChanMenu(null);
+              }}
+            >
+              {tr('Vaciar canal en este patrón', 'Clear channel in this pattern')}
+            </button>
+          )}
           <div className="menu-sep" />
           <button
             className="menu-item"
@@ -1263,17 +1266,18 @@ export function ChannelRack() {
           >
             {tr('Randomizar pasos', 'Randomize steps')}
           </button>
-          <button
-            className="menu-item"
-            disabled={(pattern.notes[chanMenu.id] ?? EMPTY_NOTES).length === 0}
-            title={tr('Corre un pelín el timing y varía la velocity de lo que ya hay', 'Nudges the timing slightly and varies the velocity of what’s there')}
-            onClick={() => {
-              humanizeSteps(chanMenu.id);
-              setChanMenu(null);
-            }}
-          >
-            {tr('Humanizar', 'Humanize')}
-          </button>
+          {menuNotes > 0 && (
+            <button
+              className="menu-item"
+              title={tr('Corre un pelín el timing y varía la velocity de lo que ya hay', 'Nudges the timing slightly and varies the velocity of what’s there')}
+              onClick={() => {
+                humanizeSteps(chanMenu.id);
+                setChanMenu(null);
+              }}
+            >
+              {tr('Humanizar', 'Humanize')}
+            </button>
+          )}
           <div className="menu-sep" />
           <button
             className="menu-item"
