@@ -8,15 +8,16 @@
  * Autotune: nadie se acordó de la sala al añadir el control.
  *
  * ¿Falla aquí tu despacho nuevo? Dale su fila en `FIELDS`. Si el comando lo arma
- * otra función, añade un ejemplo suyo en `ARMADOS`.
+ * otra función, añade un ejemplo suyo en `ARMADOS`. Si no es una ráfaga sino
+ * cambios sueltos que comparten deshacer, va en `SUELTOS`.
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseSync } from '@babel/core';
 import { describe, expect, it } from 'vitest';
 import {
-  commandWrites, createEmptyProject, createLfo, defaultEffectParams, paramRefCommand, setsValues,
-  type Command, type EffectSlot, type ParamRef, type Project,
+  commandWrites, createEmptyProject, createLfo, defaultEffectParams, noteEditCommands, paramRefCommand, rotate, setsValues, shiftVelocity,
+  type Command, type EffectSlot, type Note, type ParamRef, type Project,
 } from '@orbit/core';
 import { paramCommand, type SlotAddress } from '../src/editors/autotune/autotune-actions';
 import { strengthCommand } from '../src/editors/autotune/simple-model';
@@ -114,6 +115,8 @@ const DESTINOS: ParamRef[] = [
   { kind: 'effect', trackIndex: 1, slotIndex: 0, param: 'speed' },
 ];
 
+const NOTAS: Note[] = [0, 1, 2].map((start) => ({ id: `n${start}`, key: 60, start, duration: 1, velocity: 0.8, pan: 0, slide: false }));
+
 /** Los archivos que despachan un comando que arma otra función, con un ejemplo de cada uno. */
 const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
   'editors/autotune/AutotunePanel.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
@@ -126,9 +129,19 @@ const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
       { type: 'patchClips', patches: [{ id: 'clip', start: 4 }] },
     ],
   }],
+  // Lo que se repite al dejar la tecla pulsada o girar la rueda: mover notas y su fuerza, sin altas ni bajas.
+  'state/edit-notes.ts': () => [rotate(NOTAS, { by: 1, length: 4 }), shiftVelocity(NOTAS, -0.1)].flatMap((after) =>
+    noteEditCommands('patron', 'voz', NOTAS, after)),
   'state/live-input.ts': (p) => [paramRefCommand({ kind: 'channelMix', channelId: 'voz', param: 'bend' }, 0.7, p)],
   'state/midi-learn.ts': (p) => DESTINOS.map((ref) => paramRefCommand(ref, 0.7, p)),
 };
+
+/**
+ * Cambios sueltos que comparten deshacer. Mandan una entrada cada uno, no una por
+ * fotograma: en la sala pesan lo que cualquier otro cambio. Probar sonidos en un
+ * canal carga una grabación por pulsación.
+ */
+const SUELTOS = ['browser/sound-actions.ts'];
 
 /** Editar una lista (añadir notas) está en la tabla, pero no se agrupa: nada la tapa. */
 const LISTAS = ['addNotes', 'removeNotes', 'restoreNotes'];
@@ -148,6 +161,7 @@ describe('lo que se arrastra se agrupa y conmuta en la sala', () => {
     for (const { file, code } of FILES) {
       for (const types of gestures(code, file.endsWith('x'))) {
         seen++;
+        if (SUELTOS.includes(file)) continue;
         if (types === null) built.add(file);
         else for (const type of types) if (!setsValues(type) || LISTAS.includes(type)) uncovered.push(`${file}: ${type}`);
       }
