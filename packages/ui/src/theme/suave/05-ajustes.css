@@ -630,3 +630,26 @@ html[data-style='soft'] .gal-tag.danger {
   color: var(--meter-clip-ink);
   background: color-mix(in srgb, var(--meter-clip) 12%, transparent);
 }
+
+/* Y si aún no cabe el control al lado, va debajo: el nombre se partía palabra a palabra. */
+@container (max-width: 400px) {
+  html[data-style='soft'] .settings-section .set-row:has(> .set-label) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  html[data-style='soft'] .settings-section .set-row > * {
+    max-width: 100%;
+  }
+}
+
+/* El desplegable del kit se mide por su opción más larga: aquí, por la fila. */
+@layer modulo {
+  @container (max-width: 400px) {
+    html[data-style='soft'] .settings-section .set-row > .o-sel {
+      min-width: 0;
+    }
+  }
+}
