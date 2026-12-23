@@ -259,6 +259,12 @@ html[data-style='soft'] .track-rec-btn {
     color 120ms var(--ease-out);
 }
 
+/* Con la columna en su mínimo (1280 al 150 %) caben en una línea. */
+html[data-style='soft'] .mixer-chain-header > button {
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
 html[data-style='soft'] .vocal-chain-btn {
   background: var(--fill-selected);
   color: var(--accent-ink);
