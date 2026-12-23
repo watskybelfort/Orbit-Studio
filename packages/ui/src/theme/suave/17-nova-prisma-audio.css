@@ -346,16 +346,6 @@ html[data-style='soft'] .prisma-key.active .prisma-key-label {
 
 /* ── Editor de audio ── */
 
-html[data-style='soft'] .ae-toolbar {
-  gap: 9px;
-  padding: 9px 12px;
-  border-bottom-color: var(--hairline);
-}
-
-html[data-style='soft'] .ae-name {
-  font-size: var(--text-sm);
-}
-
 html[data-style='soft'] .ae-tune {
   gap: 12px;
   padding: 9px 12px;

@@ -724,3 +724,12 @@ export function IconSwap(props: IconProps) {
     </Icon>
   );
 }
+
+/** Menos: quitar o alejar. */
+export function IconMinus(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12 H19" />
+    </Icon>
+  );
+}

@@ -7,50 +7,14 @@
   min-height: 0;
 }
 
-.graph-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-}
-
-.graph-btn {
-  padding: 2px 10px;
-  font: inherit;
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.graph-btn:hover {
-  color: var(--text);
-}
-
-.graph-btn.on {
-  color: var(--accent-ink);
-  border-color: var(--accent-mark);
-}
-
-.graph-zoom {
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
 .graph-hint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-xs);
+  flex: none;
+  margin: 0;
+  padding: 7px 12px;
+  border-top: 1px solid var(--hairline);
   color: var(--text-dim);
+  font-size: var(--text-xs);
+  line-height: 16px;
 }
 
 .graph-view {
@@ -163,7 +127,6 @@
   border-radius: 8px;
   box-shadow: var(--shadow-node);
   cursor: pointer;
-  overflow: hidden;
 }
 
 .graph-node.track {
@@ -188,7 +151,8 @@
 .graph-node-color {
   grid-row: 1 / span 2;
   align-self: stretch;
-  border-radius: 2px;
+  margin: -4px 0;
+  border-radius: 8px 0 0 8px;
 }
 
 .graph-node-label {
@@ -213,12 +177,12 @@
 
 .graph-port {
   position: absolute;
-  right: -9px;
+  right: -7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   font-size: var(--text-2xs);
   line-height: 1;
   color: var(--bg);
@@ -229,12 +193,20 @@
   user-select: none;
 }
 
+/* Se agarra en 24. */
+.graph-port::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+}
+
 .graph-port.out {
-  top: calc(50% - 9px);
+  top: calc(50% - 7px);
 }
 
 .graph-port.send {
-  top: calc(100% - 21px);
+  top: calc(100% - 16px);
   background: var(--meter);
 }
 

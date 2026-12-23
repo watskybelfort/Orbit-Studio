@@ -10,19 +10,6 @@
   color: var(--text);
 }
 
-.lfo-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  flex: none;
-}
-
-.lfo-count {
-  font-weight: 600;
-}
-
 .lfo-hint {
   margin-left: auto;
   font-size: var(--text-xs);
@@ -41,12 +28,31 @@
 
 .lfo-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+/* Cuando no caben en una fila, los mandos bajan juntos. */
+.lfo-what,
+.lfo-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lfo-what {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.lfo-controls {
+  flex: none;
+  margin-left: auto;
 }
 
 .lfo-row.off {
@@ -73,8 +79,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  min-width: 150px;
-  max-width: 240px;
+  min-width: 0;
   flex: 1;
   overflow: hidden;
 }
@@ -102,9 +107,18 @@
 .lfo-wave path {
   fill: none;
   stroke: var(--accent-mark);
-  stroke-width: 1.5;
+  stroke-width: 1.75;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+
+.lfo-wave .lfo-wave-axis {
+  stroke: var(--hairline);
+  stroke-width: 1;
+}
+
+.lfo-wave circle {
+  fill: var(--text);
 }
 
 .lfo-field {
@@ -128,6 +142,8 @@
 }
 
 .lfo-del {
+  display: grid;
+  place-items: center;
   margin-left: auto;
   width: 22px;
   height: 22px;

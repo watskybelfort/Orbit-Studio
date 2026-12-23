@@ -4,15 +4,6 @@
 
 /* ── LFOs ── */
 
-html[data-style='soft'] .lfo-head {
-  padding: 10px 12px;
-  border-bottom-color: var(--hairline);
-}
-
-html[data-style='soft'] .lfo-count {
-  font-size: var(--text-sm);
-}
-
 html[data-style='soft'] .lfo-hint {
   font-size: var(--text-xs);
 }
@@ -50,44 +41,6 @@ html[data-style='soft'] .lfo-del:hover {
 }
 
 /* ── Enrutado ── */
-
-html[data-style='soft'] .graph-bar {
-  gap: 6px 8px;
-  padding: 8px 12px;
-  border-bottom-color: var(--hairline);
-  background: transparent;
-}
-
-html[data-style='soft'] .graph-btn {
-  height: 26px;
-  padding: 0 11px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-hover);
-  font-size: var(--text-xs);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .graph-btn:hover {
-  background: var(--fill-pressed);
-  color: var(--text);
-}
-
-html[data-style='soft'] .graph-btn.on {
-  border-color: transparent;
-  background: var(--fill-selected);
-  color: var(--accent-ink);
-}
-
-html[data-style='soft'] .graph-zoom {
-  font-size: var(--text-xs);
-}
-
-html[data-style='soft'] .graph-hint {
-  font-size: var(--text-xs);
-}
 
 /* Los nodos flotan sobre la retícula: fondo opaco del popup (en acrílico ya
    trae su alfa) y una sola línea de acento cuando están elegidos. */

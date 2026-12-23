@@ -49,6 +49,9 @@ function describeSendShape(send: ResolvedSend): string {
   if (send.mute) bits.push(tr('silenciado', 'muted'));
   return bits.join(' · ');
 }
+import { IconPlay, IconPlus } from '../../icons';
+import { Segmented } from '../../kit';
+import { EditorBar } from '../bar/EditorBar';
 import { layoutGraph, type GraphLink, type GraphNode } from './layout';
 import './graph.css';
 
@@ -78,7 +81,7 @@ function path(x1: number, y1: number, x2: number, y2: number): string {
 const outPort = (n: GraphNode): { x: number; y: number } => ({ x: n.x + n.w, y: n.y + n.h / 2 });
 const inPort = (n: GraphNode): { x: number; y: number } => ({ x: n.x, y: n.y + n.h / 2 });
 /** El envío sale por debajo de la salida para que los cables no se pisen. */
-const sendPort = (n: GraphNode): { x: number; y: number } => ({ x: n.x + n.w, y: n.y + n.h - 12 });
+const sendPort = (n: GraphNode): { x: number; y: number } => ({ x: n.x + n.w, y: n.y + n.h - 9 });
 
 export function GraphEditor() {
   const project = useProject();
@@ -268,6 +271,17 @@ export function GraphEditor() {
     pan.current = null;
   };
 
+  /** Con los botones de la barra, el centro de la ventana se queda donde está. */
+  const zoomTo = (scale: number) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setView((v) => {
+      const k = scale / v.scale;
+      const [px, py] = [rect.width / 2, rect.height / 2];
+      return { x: px - (px - v.x) * k, y: py - (py - v.y) * k, scale };
+    });
+  };
+
   const onWheel = (e: React.WheelEvent) => {
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -334,29 +348,21 @@ export function GraphEditor() {
 
   return (
     <div className="graph">
-      <div className="graph-bar">
-        <button
-          className={`graph-btn${showAllTracks ? ' on' : ''}`}
-          title={tr('Enseñar también los inserts que no usa nadie', 'Also show the inserts nobody uses')}
-          onClick={() => setShowAllTracks((v) => !v)}
-        >
-          {tr('Ver todas', 'Show all')}
-        </button>
-        <button
-          className="graph-btn"
-          title={tr('Encajar el grafo en la ventana', 'Fit the graph to the window')}
-          onClick={fit}
-        >
-          {tr('Ajustar', 'Fit')}
-        </button>
-        <span className="graph-zoom">{formatPercent(view.scale)}</span>
-        <span className="graph-hint">
-          {tr(
-            'Arrastra del puerto de un nodo a otra pista para recablear · ▸ salida · ⇢ envío · doble clic en un cable lo devuelve al master',
-            'Drag from a node’s port to another track to rewire · ▸ output · ⇢ send · double-click a cable to send it back to the master',
-          )}
-        </span>
-      </div>
+      <EditorBar
+        title={project.mixer[selectedTrack]?.name ?? tr('Todo el sonido', 'All the sound')}
+        color={project.mixer[selectedTrack]?.color}
+        zoom={{ value: view.scale, min: MIN_SCALE, max: MAX_SCALE, onChange: zoomTo, onFit: fit }}
+      >
+        <Segmented
+          label={tr('Qué pistas se ven', 'Which tracks to show')}
+          value={showAllTracks ? 'all' : 'used'}
+          options={[
+            { value: 'used', label: tr('En uso', 'In use') },
+            { value: 'all', label: tr('Todas', 'All'), title: tr('También los inserts que no usa nadie', 'Also the inserts nobody uses') },
+          ]}
+          onChange={(v) => setShowAllTracks(v === 'all')}
+        />
+      </EditorBar>
 
       <div
         className="graph-view"
@@ -483,7 +489,7 @@ export function GraphEditor() {
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
                   >
-                    ▸
+                    <IconPlay size={8} />
                   </span>
                 )}
                 {isTrack && node.ref !== 0 && (
@@ -494,7 +500,7 @@ export function GraphEditor() {
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
                   >
-                    ⇢
+                    <IconPlus size={10} />
                   </span>
                 )}
               </div>
@@ -502,6 +508,12 @@ export function GraphEditor() {
           })}
         </div>
       </div>
+      <p className="graph-hint">
+        {tr(
+          'Arrastra un puerto hasta otra pista para llevarle el sonido: el azul es la salida y el verde, un envío. Doble clic en un cable lo devuelve al Master.',
+          'Drag a port to another track to send it the sound: blue is the output and green, a send. Double-click a cable to send it back to the Master.',
+        )}
+      </p>
     </div>
   );
 }

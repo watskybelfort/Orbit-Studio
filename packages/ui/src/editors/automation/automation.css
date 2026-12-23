@@ -53,31 +53,6 @@ html[data-theme='acrylic'] .automation {
   --au-playhead: #e6c95a;
 }
 
-/* ── Toolbar (cabecera del clip) ── */
-
-.au-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  flex: none;
-  flex-wrap: wrap;
-}
-
-/* Destino legible ("Insert 3 · volume", "Canal 808 · glide"…) */
-.au-title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text);
-  border-left: 3px solid var(--accent-mark);
-  padding-left: 8px;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .au-field {
   display: flex;
   align-items: center;
@@ -98,29 +73,25 @@ html[data-theme='acrylic'] .automation {
   max-width: 170px;
 }
 
-.au-delete {
-  margin-left: auto;
-  height: 24px;
-  padding: 0 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text-dim);
-  font: inherit;
-  font-size: var(--text-xs);
-}
-
-.au-delete:hover {
-  color: var(--text);
-  border-color: var(--meter-clip);
-}
-
 /* ── Canvas de la curva ── */
 
-.au-canvas-wrap {
+/* Con zoom, el lienzo es más ancho que su caja y se desplaza. */
+.au-view {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.au-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.au-canvas-wrap {
   position: relative;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -142,85 +113,62 @@ html[data-theme='acrylic'] .automation {
 /* ── Estado vacío + formulario "Nuevo clip de automatización" ── */
 
 .au-empty {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   overflow: auto;
   padding: 16px;
 }
 
-.au-note {
-  margin: 0 0 12px;
-  max-width: 480px;
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  color: var(--text-dim);
+.au-empty > .o-empty {
+  flex: 1;
+  padding-block: 12px;
 }
 
-.au-form {
+.au-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.au-cell {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 480px;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--fill-hover);
 }
 
-.au-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+.au-cell h3 {
+  margin: 0;
+  color: var(--text);
+  font: 600 var(--text-sm) / 16px var(--font-ui);
 }
 
-.au-create {
-  align-self: flex-start;
+.au-cell > select {
+  width: 100%;
   height: 28px;
-  padding: 0 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--accent-fill);
-  border-radius: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background-color: var(--fill-pressed);
   color: var(--text);
   font: inherit;
-  font-size: var(--text-sm);
 }
 
-.au-create:hover:not(:disabled) {
-  background: var(--accent-fill);
-  color: var(--bg);
-}
-
-.au-create:disabled {
-  opacity: 0.45;
-  border-color: var(--border);
-}
-
-/* ── Herramientas del lienzo ── */
-
-.au-tools {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-}
-
-.au-tool {
-  padding: 3px 9px;
-  background: none;
-  border: none;
-  border-radius: 5px;
+.au-note {
+  margin: 0;
   color: var(--text-dim);
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
+  line-height: 1.5;
 }
 
-.au-tool:hover {
-  color: var(--text);
-}
-
-.au-tool.active {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent-ink);
+.au-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding-top: 12px;
 }
 
 /* ── Generador de formas ──

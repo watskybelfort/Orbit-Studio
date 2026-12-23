@@ -37,8 +37,10 @@ import {
   useAudioAnalysisFor,
   useAudioAnalysisPending,
 } from '../../state/audio-analysis';
-import { IconTrim } from '../../icons';
-import { Button, EmptyState } from '../../kit';
+import { IconMinus, IconPlay, IconPlus, IconTrim } from '../../icons';
+import { Button, EmptyState, IconButton } from '../../kit';
+import { EditorBar } from '../bar/EditorBar';
+import { zoomedWidth } from '../bar/zoom';
 import { importAudioToPlaylist } from '../../palette/import-audio';
 import { openVoicePrep } from '../../state/record-prep';
 import { engine, ensureAudioReady, store } from '../../state/app';
@@ -132,6 +134,9 @@ export function AudioEditor() {
   const drag = useRef<'start' | 'end' | null>(null);
   const [channels, setChannels] = useState<Channels | null>(null);
   const [busy, setBusy] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  /** El de la pista donde está el clip: es el mismo que tiene en la Playlist. */
+  const waveColor = clip ? clip.color ?? project.playlistTracks[clip.playlistTrackId]?.color ?? null : null;
   const [loadedSample, setLoadedSample] = useState<SampleRef | null>(null);
   const [editActions] = useState(() => createAudioEditActions(setBusy));
 
@@ -303,7 +308,7 @@ export function AudioEditor() {
 
     if (!channels) {
       ctx.fillStyle = col('--text-dim');
-      ctx.font = `11px ${col('font-family')}`;
+      ctx.font = `600 11px ${col('font-family')}`;
       ctx.fillText(tr('Cargando forma de onda…', 'Loading waveform…'), 12, h / 2);
       return;
     }
@@ -316,21 +321,32 @@ export function AudioEditor() {
     ctx.moveTo(0, h / 2);
     ctx.lineTo(w, h / 2);
     ctx.stroke();
-    ctx.fillStyle = col('--accent-mark');
+    // Dos tonos: el pico, y encima el nivel medio (RMS), que es lo que se oye fuerte.
+    ctx.fillStyle = waveColor ?? col('--accent-mark');
     for (let x = 0; x < w; x++) {
       const i0 = Math.floor((x / w) * n);
       const i1 = Math.max(i0 + 1, Math.floor(((x + 1) / w) * n));
       let min = 1;
       let max = -1;
+      let power = 0;
+      let count = 0;
       for (let i = i0; i < i1; i += Math.max(1, Math.floor((i1 - i0) / 64))) {
         const s = (left[i]! + right[i]!) * 0.5;
         if (s < min) min = s;
         if (s > max) max = s;
+        power += s * s;
+        count++;
       }
       const y0 = h / 2 - max * (h / 2 - 4);
       const y1 = h / 2 - min * (h / 2 - 4);
+      ctx.globalAlpha = 0.38;
       ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+      const rms = Math.sqrt(power / count) * (h / 2 - 4);
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(x, h / 2 - rms, 1, Math.max(1, rms * 2));
     }
+
+    ctx.globalAlpha = 1;
 
     // Región del clip + asas.
     const dur = channels.duration;
@@ -363,7 +379,7 @@ export function AudioEditor() {
     }
     // Si el tamaño cambió, la capa del cursor crece con el lienzo.
     playheadRef.current();
-  }, [channels, offsetSec, clipSec, tokenReader, slices]);
+  }, [channels, offsetSec, clipSec, tokenReader, slices, waveColor]);
 
   const tempoMap = useMemo(
     () => projectTempoMap(Object.values(project.markers), project.tempo),
@@ -653,17 +669,51 @@ export function AudioEditor() {
 
   return (
     <div className="audio-editor">
-      {/* Dos filas (C-16): lo del clip arriba y las herramientas abajo. Cada
-          fila se parte si no cabe, pero ningún botón se encoge ni se monta sobre
-          el de al lado. */}
-      <div className="ae-toolbar">
-        <div className="ae-toolbar-row">
-        <span className="ae-name" title={sample.path}>
-          {sample.name}
-        </span>
-        <button className="tbtn" onClick={listen} title={tr('Escuchar el sample', 'Listen to the sample')}>
-          ▶
-        </button>
+      <EditorBar
+        title={sample.name}
+        color={waveColor ?? undefined}
+        zoom={{ value: zoom, onChange: setZoom, onFit: () => setZoom(1) }}
+        more={() => [
+          ...(Object.keys(OP_LABELS) as AudioOp[]).map((op) => ({
+            label: OP_LABELS[op],
+            title: tr('Crea un sonido nuevo; Ctrl+Z vuelve al de antes', 'Creates a new sound; Ctrl+Z goes back to the previous one'),
+            disabled: busy || !channels,
+            action: () => void runOp(op),
+          })),
+        ]}
+      >
+        <IconButton size="sm" label={tr('Escuchar el sonido', 'Listen to the sound')} onClick={listen}>
+          <IconPlay size={14} />
+        </IconButton>
+        <Button
+          size="sm"
+          aria-pressed={slices !== null}
+          disabled={!channels}
+          title={tr('Detecta dónde empieza cada golpe y lo marca sobre la onda', 'Detects where each hit starts and marks it on the waveform')}
+          onClick={findTransients}
+        >
+          {tr('Transientes', 'Transients')}
+        </Button>
+        {slices && slices.length > 0 && (
+          <Button
+            size="sm"
+            look="tint"
+            title={tr('Parte el clip por las marcas: un clip por trozo, en un solo undo', 'Splits the clip at the marks: one clip per slice, in a single undo')}
+            onClick={sliceClip}
+          >
+            {tr('Trocear', 'Slice')} ({slices.length})
+          </Button>
+        )}
+        <Button
+          size="sm"
+          aria-pressed={tuneOpen}
+          title={tr('Afinar al tema: lee la tonalidad y los acordes del proyecto y lleva cada nota de la voz a la que encaja', 'Tune to song: reads the project key and chords and takes each vocal note to the one that fits')}
+          onClick={() => openTune(!tuneOpen)}
+        >
+          {tr('Afinar al tema', 'Tune to song')}
+        </Button>
+      </EditorBar>
+      <div className="ebar-row ae-values">
         <Knob
           value={clip.audioGain ?? 1}
           min={0}
@@ -680,8 +730,9 @@ export function AudioEditor() {
             )
           }
         />
-        <button
-          className={`tbtn${clip.audioStretch ? ' active' : ''}`}
+        <Button
+          size="sm"
+          aria-pressed={clip.audioStretch === true}
           title={tr(
             'Estirar (time-stretch): el audio se estira, con el tono intacto, para llenar el largo del clip — redimensiona el clip en la Playlist y el audio lo sigue',
             'Stretch (time-stretch): the audio is stretched, pitch intact, to fill the clip length — resize the clip in the Playlist and the audio follows',
@@ -694,29 +745,29 @@ export function AudioEditor() {
           }
         >
           {tr('Estirar', 'Stretch')}
-        </button>
+        </Button>
         <span className="ae-pitch" title={tr(
             `Tono del clip (pitch-shift, el tiempo no cambia): ${pitchLabel(clip.audioPitch)}`,
             `Clip pitch (pitch-shift, timing unchanged): ${pitchLabel(clip.audioPitch)}`,
           )}>
           <span className="ae-pitch-label">{tr('Tono', 'Pitch')}</span>
-          <button
-            className="tbtn"
-            aria-label={tr('Bajar un semitono', 'Down one semitone')}
+          <IconButton
+            size="sm"
+            label={tr('Bajar un semitono', 'Down one semitone')}
             disabled={pitch.semitones <= -PITCH_SEMITONES_MAX}
             onClick={() => setPitch(pitch.semitones - 1, pitch.cents)}
           >
-            −
-          </button>
+            <IconMinus size={14} />
+          </IconButton>
           <span className="ae-pitch-value">{formatUnit(pitch.semitones, 'st', 0, { signed: true })}</span>
-          <button
-            className="tbtn"
-            aria-label={tr('Subir un semitono', 'Up one semitone')}
+          <IconButton
+            size="sm"
+            label={tr('Subir un semitono', 'Up one semitone')}
             disabled={pitch.semitones >= PITCH_SEMITONES_MAX}
             onClick={() => setPitch(pitch.semitones + 1, pitch.cents)}
           >
-            +
-          </button>
+            <IconPlus size={14} />
+          </IconButton>
           <Knob
             value={pitch.cents}
             min={-50}
@@ -729,39 +780,6 @@ export function AudioEditor() {
             onChange={(v) => setPitch(pitch.semitones, v)}
           />
         </span>
-        </div>
-        <div className="ae-toolbar-row">
-        <button
-          className={`tbtn${slices ? ' active' : ''}`}
-          disabled={!channels}
-          title={tr('Detecta dónde empieza cada golpe y lo marca sobre la onda', 'Detects where each hit starts and marks it on the waveform')}
-          onClick={findTransients}
-        >
-          {tr('Transientes', 'Transients')}
-        </button>
-        <button
-          className="tbtn"
-          disabled={!slices || slices.length === 0}
-          title={tr('Parte el clip por las marcas: un clip por trozo, en un solo undo', 'Splits the clip at the marks: one clip per slice, in a single undo')}
-          onClick={sliceClip}
-        >
-          {tr('Trocear', 'Slice')}{slices && slices.length > 0 ? ` (${slices.length})` : ''}
-        </button>
-        <button
-          className={`tbtn${tuneOpen ? ' active' : ''}`}
-          title={tr('Afinar al tema: lee la tonalidad y los acordes del proyecto y lleva cada nota de la voz a la que encaja', 'Tune to song: reads the project key and chords and takes each vocal note to the one that fits')}
-          onClick={() => openTune(!tuneOpen)}
-        >
-          {tr('Afinar al tema', 'Tune to song')}
-        </button>
-        <div className="ae-ops">
-          {(Object.keys(OP_LABELS) as AudioOp[]).map((op) => (
-            <button key={op} className="tbtn" disabled={busy || !channels} onClick={() => void runOp(op)}>
-              {OP_LABELS[op]}
-            </button>
-          ))}
-        </div>
-        </div>
       </div>
       <div className="ae-analysis">
         {analysisPending && (
@@ -852,7 +870,8 @@ export function AudioEditor() {
         <VocalNotesView preview={{ clipId: clip.id, channels, key: previewKey }} />
       )}
       {/* Oculta y no desmontada: su ResizeObserver repinta al volver a verse. */}
-      <div className="ae-wave-wrap" ref={wrapRef} hidden={notesMode !== null}>
+      <div className="ae-wave-scroll" hidden={notesMode !== null}>
+      <div className="ae-wave-wrap" ref={wrapRef} style={{ width: zoomedWidth(zoom) }}>
         <canvas
           ref={canvasRef}
           className="ae-wave"
@@ -864,6 +883,7 @@ export function AudioEditor() {
           onLostPointerCapture={onPointerUp}
         />
         <canvas ref={overlayRef} className="ae-wave-overlay" aria-hidden="true" />
+      </div>
       </div>
       <div className="ae-hint">
         {tr(

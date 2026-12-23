@@ -51,7 +51,6 @@ import {
   type ParamRef,
   type Project,
 } from '@orbit/core';
-import { PopupButton } from '../../kit';
 import { store } from '../../state/app';
 import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { simplifyCurve, type CurveSample } from '../../state/simplify';
@@ -63,6 +62,10 @@ import { ShapeDialog } from './ShapeDialog';
 import { barBeatLength, barBeatPosition, beatUnit } from './beat-units';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
+import { IconAutomation } from '../../icons';
+import { Button, EmptyState, PopupButton, Segmented } from '../../kit';
+import { EditorBar } from '../bar/EditorBar';
+import { zoomedWidth } from '../bar/zoom';
 import { NumberScrubber } from '../../widgets/NumberScrubber';
 import { capturePointer } from '../../widgets/pointer';
 import { useThemeVersion } from '../../theme/useThemeVersion';
@@ -73,8 +76,8 @@ const PAD_X = 14;
 const PAD_TOP = 14;
 const PAD_BOTTOM = 18;
 /** Radio visual de un punto y tolerancias de hit-test (px). */
-const POINT_R = 4.5;
-const HIT_POINT = 8;
+const POINT_R = 5;
+const HIT_POINT = 10;
 const HIT_SEGMENT = 10;
 /** Snap al añadir puntos: 1/16 de compás 4/4 = 0.25 beats (Alt = libre). */
 const SNAP_ADD = 0.25;
@@ -269,159 +272,144 @@ function NewClipForm({ project }: NewClipFormProps) {
   return (
     <div className="automation">
       <div className="au-empty">
-        <p className="au-note">
+        <EmptyState icon={<IconAutomation size={32} />} title={tr('Haz que un mando se mueva solo', 'Make a control move on its own')}>
           {tr(
-            'No hay ningún clip de automatización abierto. Crea uno aquí (o haz clic en un clip de automatización de la Playlist) para dibujar la curva de un parámetro a lo largo de la canción.',
-            'No automation clip is open. Create one here (or click an automation clip in the Playlist) to draw a parameter\'s curve across the song.',
+            'Elige qué se mueve y dónde. También se abre aquí la automatización que pulses en la Playlist.',
+            'Pick what moves and where. The automation you click in the Playlist also opens here.',
           )}
-        </p>
+        </EmptyState>
 
-        <div className="au-form">
-          <label className="au-field">
-            {tr('Destino', 'Target')}
+        <div className="au-cells">
+          <section className="au-cell">
+            <h3>{tr('Destino', 'Target')}</h3>
             <PopupButton
-              label={tr('Destino', 'Target')}
+              label={tr('Destino', 'Target')}
               classic=""
+              wide
               value={kind}
               options={[
-                { value: 'mixer', label: tr('Pista de mixer', 'Mixer track') },
-                { value: 'channel', label: tr('Canal (instrumento)', 'Channel (instrument)') },
+                { value: 'mixer', label: tr('Pista del Mixer', 'Mixer track') },
+                { value: 'channel', label: tr('Canal', 'Channel') },
                 { value: 'effect', label: tr('Efecto', 'Effect') },
                 { value: 'transport', label: tr('Transporte', 'Transport') },
               ]}
               onChange={setKind}
             />
-          </label>
-
-          {kind === 'mixer' && (
-            <div className="au-row">
-              <label className="au-field">
-                {tr('Pista', 'Track')}
+            {kind === 'mixer' && (
+              <PopupButton
+                label={tr('Pista', 'Track')}
+                search={tr('Buscar pista', 'Search tracks')}
+                classic=""
+                wide
+                value={mixerSel}
+                options={project.mixer.map((t, i) => ({ value: i, label: `${i === 0 ? 'M' : i} · ${t.name}` }))}
+                onChange={setMixerIdx}
+              />
+            )}
+            {kind === 'channel' &&
+              (channel ? (
                 <PopupButton
-                  label={tr('Pista', 'Track')}
-                  search={tr('Buscar pista', 'Search tracks')}
+                  label={tr('Canal', 'Channel')}
+                  search={tr('Buscar canal', 'Search channels')}
                   classic=""
-                  value={mixerSel}
-                  options={project.mixer.map((t, i) => ({ value: i, label: `${i === 0 ? 'M' : i} · ${t.name}` }))}
-                  onChange={setMixerIdx}
+                  wide
+                  value={channelId}
+                  options={project.channelOrder.map((id) => ({ value: id, label: project.channels[id]?.name ?? id }))}
+                  onChange={setChanId}
                 />
-              </label>
-              <label className="au-field">
-                {tr('Parámetro', 'Parameter')}
-                <PopupButton
-                  label={tr('Parámetro', 'Parameter')}
-                  classic=""
-                  value={mixerParam}
-                  options={MIXER_PARAMS.map((p) => ({ value: p, label: MIXER_PARAM_LABELS[p] }))}
-                  onChange={setMixerParam}
-                />
-              </label>
-            </div>
-          )}
-
-          {kind === 'channel' &&
-            (channel ? (
-              <div className="au-row">
-                <label className="au-field">
-                  {tr('Canal', 'Channel')}
-                  <PopupButton
-                    label={tr('Canal', 'Channel')}
-                    search={tr('Buscar canal', 'Search channels')}
-                    classic=""
-                    value={channelId}
-                    options={project.channelOrder.map((id) => ({ value: id, label: project.channels[id]?.name ?? id }))}
-                    onChange={setChanId}
-                  />
-                </label>
-                <label className="au-field">
-                  {tr('Parámetro', 'Parameter')}
-                  <PopupButton
-                    label={tr('Parámetro', 'Parameter')}
-                    search={tr('Buscar parámetro', 'Search parameters')}
-                    classic=""
-                    value={chanSel}
-                    options={chanOptions}
-                    onChange={setChanParam}
-                  />
-                </label>
-              </div>
-            ) : (
-              <p className="au-note">{tr('No hay canales en el rack todavía.', 'There are no channels in the rack yet.')}</p>
-            ))}
-
-          {kind === 'effect' &&
-            (fxTracks.length === 0 ? (
-              <p className="au-note">{tr('No hay efectos insertados en el mixer.', 'There are no effects inserted in the mixer.')}</p>
-            ) : (
-              <div className="au-row">
-                <label className="au-field">
-                  {tr('Pista', 'Track')}
+              ) : (
+                <p className="au-note">{tr('No hay canales en el rack todavía.', 'There are no channels in the rack yet.')}</p>
+              ))}
+            {kind === 'effect' &&
+              (fxTracks.length === 0 ? (
+                <p className="au-note">{tr('No hay efectos insertados en el mixer.', 'There are no effects inserted in the mixer.')}</p>
+              ) : (
+                <>
                   <PopupButton
                     label={tr('Pista', 'Track')}
-                    search={tr('Buscar pista', 'Search tracks')}
+                    search={tr('Buscar pista', 'Search tracks')}
                     classic=""
+                    wide
                     value={fxTrackSel}
                     options={fxTracks.map(({ track, index }) => ({ value: index, label: `${index === 0 ? 'M' : index} · ${track.name}` }))}
                     onChange={setFxTrack}
                   />
-                </label>
-                <label className="au-field">
-                  {tr('Efecto', 'Effect')}
                   <PopupButton
-                    label={tr('Efecto', 'Effect')}
+                    label={tr('Efecto', 'Effect')}
                     classic=""
+                    wide
                     value={fxSlotSel}
                     options={fxSlots.map(({ slot, index }) => ({ value: index, label: `${index + 1} · ${effectLabel(slot.kind)}` }))}
                     onChange={setFxSlot}
                   />
-                </label>
-                {fxSpecs.length > 0 ? (
-                  <label className="au-field">
-                    {tr('Parámetro', 'Parameter')}
-                    <PopupButton
-                      label={tr('Parámetro', 'Parameter')}
-                      search={tr('Buscar parámetro', 'Search parameters')}
-                      classic=""
-                      value={fxParamSel}
-                      options={fxSpecs.map((s) => ({ value: s.key, label: paramLabel(s.label) }))}
-                      onChange={setFxParam}
-                    />
-                  </label>
-                ) : (
-                  <span className="au-note">
-                    {fxSlotObj && !isKnownEffect(fxSlotObj.kind)
-                      ? tr('Esta versión de Orbit no conoce este efecto.', 'This version of Orbit doesn’t know this effect.')
-                      : tr('Este efecto no tiene parámetros.', 'This effect has no parameters.')}
-                  </span>
-                )}
-              </div>
-            ))}
+                </>
+              ))}
+          </section>
 
-          {kind === 'transport' && (
-            <label className="au-field">
-              {tr('Parámetro', 'Parameter')}
+          <section className="au-cell">
+            <h3>{tr('Parámetro', 'Parameter')}</h3>
+            {kind === 'mixer' && (
               <PopupButton
-                label={tr('Parámetro', 'Parameter')}
+                label={tr('Parámetro', 'Parameter')}
                 classic=""
+                wide
+                value={mixerParam}
+                options={MIXER_PARAMS.map((p) => ({ value: p, label: MIXER_PARAM_LABELS[p] }))}
+                onChange={setMixerParam}
+              />
+            )}
+            {kind === 'channel' && channel && (
+              <PopupButton
+                label={tr('Parámetro', 'Parameter')}
+                search={tr('Buscar parámetro', 'Search parameters')}
+                classic=""
+                wide
+                value={chanSel}
+                options={chanOptions}
+                onChange={setChanParam}
+              />
+            )}
+            {kind === 'effect' && fxTracks.length > 0 &&
+              (fxSpecs.length > 0 ? (
+                <PopupButton
+                  label={tr('Parámetro', 'Parameter')}
+                  search={tr('Buscar parámetro', 'Search parameters')}
+                  classic=""
+                  wide
+                  value={fxParamSel}
+                  options={fxSpecs.map((s) => ({ value: s.key, label: paramLabel(s.label) }))}
+                  onChange={setFxParam}
+                />
+              ) : (
+                <p className="au-note">
+                  {fxSlotObj && !isKnownEffect(fxSlotObj.kind)
+                    ? tr('Esta versión de Orbit no conoce este efecto.', 'This version of Orbit doesn’t know this effect.')
+                    : tr('Este efecto no tiene parámetros.', 'This effect has no parameters.')}
+                </p>
+              ))}
+            {kind === 'transport' && (
+              <PopupButton
+                label={tr('Parámetro', 'Parameter')}
+                classic=""
+                wide
                 value={transParam}
                 options={TRANSPORT_PARAMS.map((p) => ({ value: p, label: TRANSPORT_PARAM_LABELS[p] }))}
                 onChange={setTransParam}
               />
-            </label>
-          )}
+            )}
+          </section>
 
-          <div className="au-row">
-            <label className="au-field">
-              {tr('Pista de playlist', 'Playlist track')}
-              <PopupButton
-                label={tr('Pista de playlist', 'Playlist track')}
-                search={tr('Buscar pista', 'Search tracks')}
-                classic=""
-                value={trackSel}
-                options={tracks.map((t) => ({ value: t.id, label: t.name }))}
-                onChange={setTrackId}
-              />
-            </label>
+          <section className="au-cell">
+            <h3>{tr('Dónde', 'Where')}</h3>
+            <PopupButton
+              label={tr('Pista de playlist', 'Playlist track')}
+              search={tr('Buscar pista', 'Search tracks')}
+              classic=""
+              wide
+              value={trackSel}
+              options={tracks.map((t) => ({ value: t.id, label: t.name }))}
+              onChange={setTrackId}
+            />
             <label className="au-field">
               {tr('Inicio', 'Start')}
               <NumberScrubber
@@ -450,11 +438,13 @@ function NewClipForm({ project }: NewClipFormProps) {
               />
               <span className="au-unit-hint">{barBeatLength(length, beatsInBar(project.timeSig))}</span>
             </label>
-          </div>
+          </section>
+        </div>
 
-          <button className="au-create" onClick={create} disabled={!canCreate}>
-            {tr('Crear clip de automatización', 'Create automation clip')}
-          </button>
+        <div className="au-foot">
+          <Button look="fill" onClick={create} disabled={!canCreate}>
+            {tr('Crear', 'Create')}
+          </Button>
         </div>
       </div>
     </div>
@@ -531,6 +521,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
   const stroke = useRef<CurveSample[]>([]);
   const [tool, setTool] = useState<AuTool>('points');
   const [shapeOpen, setShapeOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
   /**
    * Snap del eje vertical, en divisiones del recorrido. Con 12, un destino de
    * tono cae en semitonos; con 2, un interruptor solo puede estar arriba o
@@ -703,7 +694,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
     // Rejilla y eje de tiempo alineados a la CANCIÓN: compases numerados
     // como en la Playlist y, si caben, sus beats (C-16; antes solo «0»).
     const pxPerBeat = (g.x1 - g.x0) / Math.max(1e-6, clip.length);
-    ctx.font = `9px ${font}`;
+    ctx.font = `600 10px ${font}`;
     for (const tick of timeAxisTicks(clip.start, clip.length, barLen, pxPerBeat)) {
       const x = g.timeToX(tick.time);
       ctx.fillStyle = tick.bar ? col('--au-grid-bar') : col('--au-grid-beat');
@@ -827,7 +818,7 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
     // Rótulo de valor junto al cursor durante el arrastre.
     if (tip.current) {
       const t = tip.current;
-      ctx.font = `10px ${font}`;
+      ctx.font = `600 10px ${font}`;
       const tw = ctx.measureText(t.text).width;
       const bx = clamp(t.x + 10, 2, g.w - tw - 12);
       const by = Math.max(2, t.y - 24);
@@ -1226,21 +1217,37 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
         hovering.current = false;
       }}
     >
-      <div className="au-toolbar">
-        <span className="au-title" title={title}>{title}</span>
-        <div className="au-tools" role="group" aria-label={tr('Herramienta', 'Tool')}>
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              className={`au-tool${tool === t.id ? ' active' : ''}`}
-              title={`${t.hint} (${t.key})`}
-              aria-pressed={tool === t.id}
-              onClick={() => setTool(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+      <EditorBar
+        title={title}
+        color={clip.color}
+        zoom={{ value: zoom, onChange: setZoom, onFit: () => setZoom(1) }}
+        more={() => [
+          {
+            label: tr('Simplificar la curva', 'Simplify the curve'),
+            title: tr('Quitar puntos dejando la misma curva (las tensiones se convierten en puntos)', 'Remove points while keeping the same curve (tensions become points)'),
+            disabled: points.length <= 2,
+            action: simplify,
+          },
+          { separator: true, label: '' },
+          { label: tr('Borrar clip', 'Delete clip'), title: tr('Borrar este clip de la playlist', 'Delete this clip from the playlist'), action: removeClip },
+        ]}
+      >
+        <Segmented
+          label={tr('Herramienta', 'Tool')}
+          value={tool}
+          options={TOOLS.map((t) => ({ value: t.id, label: t.label, title: `${t.hint} (${t.key})` }))}
+          onChange={setTool}
+        />
+        <Button
+          size="sm"
+          aria-pressed={shapeOpen}
+          onClick={() => setShapeOpen((v) => !v)}
+          title={tr('Rellenar un tramo con una onda (seno, sierra, cuadrada…)', 'Fill a range with a wave (sine, saw, square…)')}
+        >
+          {tr('Forma…', 'Shape…')}
+        </Button>
+      </EditorBar>
+      <div className="ebar-row">
         <label className="au-field">
           {tr('Inicio', 'Start')}
           <NumberScrubber
@@ -1280,27 +1287,11 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
             onChange={setValueSteps}
           />
         </label>
-        <button
-          className={`tbtn${shapeOpen ? ' active' : ''}`}
-          onClick={() => setShapeOpen((v) => !v)}
-          title={tr('Rellenar un tramo con una onda (seno, sierra, cuadrada…)', 'Fill a range with a wave (sine, saw, square…)')}
-        >
-          {tr('Forma…', 'Shape…')}
-        </button>
-        <button
-          className="tbtn"
-          onClick={simplify}
-          disabled={points.length <= 2}
-          title={tr('Quitar puntos dejando la misma curva (las tensiones se convierten en puntos)', 'Remove points while keeping the same curve (tensions become points)')}
-        >
-          {tr('Simplificar', 'Simplify')}
-        </button>
         <span className="au-count">{points.length} pts</span>
-        <button className="au-delete" onClick={removeClip} title={tr('Borrar este clip de la playlist', 'Delete this clip from the playlist')}>
-          {tr('Borrar clip', 'Delete clip')}
-        </button>
       </div>
-      <div className="au-canvas-wrap" ref={wrapRef}>
+      <div className="au-view">
+      <div className="au-scroll">
+      <div className="au-canvas-wrap" ref={wrapRef} style={{ width: zoomedWidth(zoom) }}>
         <canvas
           ref={canvasRef}
           className="au-canvas"
@@ -1315,6 +1306,8 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
           onContextMenu={(e) => e.preventDefault()}
         />
         <canvas ref={overlayRef} className="au-canvas-overlay" aria-hidden="true" />
+      </div>
+      </div>
         {shapeOpen && (
           <ShapeDialog
             clipLength={clip.length}

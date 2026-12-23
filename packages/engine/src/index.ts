@@ -10,7 +10,7 @@ export {
   type KeepSetOptions,
   type SampleRefCount,
 } from './compile';
-export { KernelCore, MAX_BLOCK } from './kernel-core';
+export { KernelCore, MAX_BLOCK, lfoWave } from './kernel-core';
 export { AudioEngine, SampleLoadCancelledError, outputDeviceSupported } from './engine';
 export {
   renderProject,

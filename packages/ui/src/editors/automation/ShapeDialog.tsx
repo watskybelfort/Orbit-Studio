@@ -15,6 +15,7 @@
  * El motor es `shapePoints` (puro, con tests); aquí solo viven los controles.
  */
 
+import { IconClose } from '../../icons';
 import { useEffect, useRef, useState } from 'react';
 import { PopupButton } from '../../kit';
 import { useLayer } from '../../kit/overlay/useLayer';
@@ -82,7 +83,7 @@ export function ShapeDialog({
       <div className="au-shape-head">
         <span className="au-shape-title">{tr('Forma', 'Shape')}</span>
         <button className="tbtn" onClick={onClose} title={tr('Cerrar sin tocar la curva (Esc)', 'Close without touching the curve (Esc)')}>
-          ✕
+          <IconClose size={12} />
         </button>
       </div>
 

@@ -20,13 +20,14 @@ import {
   formatParamRef,
   paramRefNorm,
   tr,
+  trCount,
   formatNumber,
   formatPercent,
   type Lfo,
   type LfoShape,
   type Project,
 } from '@orbit/core';
-import { IconLfo } from '../../icons';
+import { IconClose, IconLfo } from '../../icons';
 import { EmptyState, PopupButton } from '../../kit';
 import { MenuButton } from '../../shell/menu-list';
 import type { MenuItem } from '../../shell/menu-model';
@@ -34,6 +35,8 @@ import { addLfoFor, removeLfo } from '../../state/param-actions';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
+import { EditorBar } from '../bar/EditorBar';
+import { LfoWave } from './LfoWave';
 import './lfo.css';
 
 /** Velocidades ofrecidas, en beats por ciclo (rejilla musical). */
@@ -56,35 +59,16 @@ const SHAPE_LABELS: Record<LfoShape, string> = {
   random: tr('Aleatoria (S&H)', 'Random (S&H)'),
 };
 
-/** Trazo del ciclo para el mini-dibujo de cada forma (viewBox 0 0 40 16). */
-const SHAPE_PATHS: Record<LfoShape, string> = {
-  sine: 'M0 8 C 5 8, 5 2, 10 2 C 15 2, 15 14, 20 14 C 25 14, 25 2, 30 2 C 35 2, 35 8, 40 8',
-  triangle: 'M0 8 L10 2 L20 8 L30 14 L40 8',
-  saw: 'M0 14 L20 2 L20 14 L40 2',
-  square: 'M0 2 L20 2 L20 14 L40 14',
-  random: 'M0 5 L10 5 L10 12 L20 12 L20 3 L30 3 L30 9 L40 9',
-};
-
 export function LfoPanel() {
   const project = useProject();
   const lfos = Object.values(project.lfos);
 
   return (
     <div className="lfo">
-      <div className="lfo-head">
-        <span className="lfo-count">
-          {lfos.length === 0
-            ? tr('Sin LFOs', 'No LFOs')
-            : tr(
-                `${lfos.length} LFO${lfos.length > 1 ? 's' : ''} en el proyecto`,
-                `${lfos.length} LFO${lfos.length > 1 ? 's' : ''} in the project`,
-              )}
-        </span>
-        <span className="lfo-hint">
-          {tr('Clic derecho en cualquier perilla →', 'Right-click any knob →')}{' '}
-          <b>{tr('Añadir LFO', 'Add LFO')}</b>
-        </span>
-      </div>
+      <EditorBar title={lfos.length === 0 ? 'LFO' : trCount(lfos.length, 'LFO', 'LFOs', 'LFO', 'LFOs')}>
+        {lfos.length > 0 && <AddLfo />}
+        <span className="lfo-hint">{tr('También con clic derecho en cualquier perilla', 'Also by right-clicking any knob')}</span>
+      </EditorBar>
 
       {lfos.length === 0 ? (
         <EmptyState
@@ -151,6 +135,7 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
 
   return (
     <div className={`lfo-row${lfo.enabled ? '' : ' off'}`}>
+      <div className="lfo-what">
       <button
         className={`lfo-led${lfo.enabled ? ' on' : ''}`}
         title={lfo.enabled ? tr('Desactivar este LFO', 'Disable this LFO') : tr('Activar este LFO', 'Enable this LFO')}
@@ -168,10 +153,10 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
         </span>
       </div>
 
-      <svg className="lfo-wave" viewBox="0 0 40 16" width="40" height="16" aria-hidden="true">
-        <path d={SHAPE_PATHS[lfo.shape]} />
-      </svg>
+      <LfoWave lfo={lfo} />
+      </div>
 
+      <div className="lfo-controls">
       <label className="lfo-field">
         {tr('Forma', 'Shape')}
         <PopupButton
@@ -216,8 +201,9 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
       />
 
       <button className="lfo-del" title={tr('Quitar este LFO', 'Remove this LFO')} onClick={() => removeLfo(lfo.id)}>
-        ✕
+        <IconClose size={14} />
       </button>
+      </div>
     </div>
   );
 }

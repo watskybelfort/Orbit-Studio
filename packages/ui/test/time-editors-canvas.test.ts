@@ -103,11 +103,7 @@ describe('lienzos de Automatización, Audio y notas de voz', () => {
     expect(vn).toMatch(/\.vt-canvas \{[^}]*position: absolute;/);
   });
 
-  it('la barra del Editor de audio va en dos filas que no encogen sus botones (C-16)', () => {
-    const ae = readSource('editors/audio/audio-editor.css');
-    expect(ae).toMatch(/\.ae-toolbar-row > \* \{\s*flex: none;/);
-    expect(ae).toMatch(/\.ae-toolbar-row \.tbtn \{\s*white-space: nowrap;/);
-    const tsx = readSource('editors/audio/AudioEditor.tsx');
-    expect(tsx.match(/className="ae-toolbar-row"/g)).toHaveLength(2);
+  it('los valores del Editor de audio no se encogen (C-16)', () => {
+    expect(readSource('editors/audio/audio-editor.css')).toMatch(/\.ae-values > \* \{\s*flex: none;/);
   });
 });

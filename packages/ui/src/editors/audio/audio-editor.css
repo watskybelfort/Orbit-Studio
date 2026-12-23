@@ -7,59 +7,25 @@
   overflow-y: auto;
 }
 
-.ae-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+/* Los valores del clip se parten si no caben, pero ninguno se encoge (C-16). */
+.ae-values > * {
   flex: none;
-}
-
-/* Cada fila se parte si no cabe, pero sus controles NO se encogen: antes,
-   en una sola fila sin wrap, «Transientes» se montaba sobre «Trocear», el
-   nombre del clip quedaba en «V…» y «Afinar al tema» salía en tres líneas
-   (C-16). */
-.ae-toolbar-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  min-width: 0;
-}
-
-.ae-toolbar-row > * {
-  flex: none;
-}
-
-.ae-toolbar-row .tbtn {
-  white-space: nowrap;
-}
-
-/* El nombre es lo único que cede ancho, y nunca por debajo de ~16 letras. */
-.ae-toolbar-row > .ae-name {
-  flex: 1 1 160px;
-  min-width: 120px;
-  max-width: 360px;
-}
-
-.ae-name {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ae-ops {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-left: auto;
 }
 
 /* La onda con altura útil aunque la ventana sea baja (salía de ~25 px). */
+.ae-wave-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 140px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.ae-wave-scroll[hidden] {
+  display: none;
+}
+
 .ae-wave-wrap {
   flex: 1;
   min-height: 140px;
@@ -214,7 +180,7 @@
   min-width: 64px;
 }
 
-.ae-toolbar .knob {
+.ae-values .knob {
   min-width: 52px;
 }
 
