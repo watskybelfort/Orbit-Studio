@@ -65,6 +65,11 @@ describe('el guion de NSIS no puede borrar de más', () => {
     expect(nsh.match(/ExecWait/g)).toHaveLength(1);
   });
 
+  it('OrbitSetup.exe trabaja en la temporal de NSIS, no donde se bajó el instalador', () => {
+    expect(nsh).toMatch(/CreateProcessW\(p 0, w r2, p 0, p 0, i 0, i 0, p 0, w "\$PLUGINSDIR", p r0, p r1\)/);
+    expect(nsh).toMatch(/SetOutPath \$PLUGINSDIR\n\s*ClearErrors\n\s*File "\/oname=\$PLUGINSDIR\\OrbitMotor\.exe"/);
+  });
+
   it('no mata procesos y rechaza la orden que se llevaría las grabaciones', () => {
     expect(nsh).not.toMatch(/taskkill|Stop-Process|nsProcess|KILL_PROCESS/i);
     // La única que se cierra a la fuerza es la propia ventana, si no llega a pintar.

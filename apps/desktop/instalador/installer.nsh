@@ -159,7 +159,8 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     System::Call '*$0(i 68)'
     System::Alloc 16 ; PROCESS_INFORMATION
     Pop $1
-    System::Call 'kernel32::CreateProcessW(p 0, w r2, p 0, p 0, i 0, i 0, p 0, p 0, p r0, p r1) i .r3'
+    ; Su carpeta de trabajo es la temporal de NSIS, y no la de las descargas: ahí podría haber una DLL de otro.
+    System::Call 'kernel32::CreateProcessW(p 0, w r2, p 0, p 0, i 0, i 0, p 0, w "$PLUGINSDIR", p r0, p r1) i .r3'
     ${If} $3 <> 0
       System::Call '*$1(p .s, p .r4)'
       Pop $orbitUi
