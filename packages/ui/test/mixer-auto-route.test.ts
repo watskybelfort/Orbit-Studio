@@ -58,8 +58,10 @@ describe('canales a su propio insert', () => {
   });
 
   it('el rack rutea en el mismo addChannel (un paso de undo)', () => {
-    const src = readFileSync(new URL('../src/editors/rack/ChannelRack.tsx', import.meta.url), 'utf8');
-    const add = src.slice(src.indexOf('const addChannel = (kind: InstrumentKind)'), src.indexOf('return (', src.indexOf('const addChannel = (kind: InstrumentKind)')));
+    const rack = readFileSync(new URL('../src/editors/rack/ChannelRack.tsx', import.meta.url), 'utf8');
+    expect(rack).toContain('addInstrumentChannel(kind)');
+    const src = readFileSync(new URL('../src/state/add-channel.ts', import.meta.url), 'utf8');
+    const add = src.slice(src.indexOf('export function addInstrumentChannel('));
     expect(add.indexOf('routeNewChannel(store.project, channel)')).toBeGreaterThan(0);
     expect(add.indexOf('routeNewChannel')).toBeLessThan(add.indexOf("type: 'addChannel'"));
   });

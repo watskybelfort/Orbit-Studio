@@ -154,6 +154,6 @@ describe('el atajo de grabar es Alt+R: ninguna ayuda dice «R» a secas', () => 
 
   it('la Playlist vacía enseña Alt+R', () => {
     const src = readSource('editors/playlist/Playlist.tsx');
-    expect(src).toContain('Para grabar encima: Alt+R o el botón ● del transporte.');
+    expect(src).toContain('o grabar encima con Alt+R.');
   });
 });

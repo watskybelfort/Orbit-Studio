@@ -35,7 +35,7 @@ export type Path = string[];
 /** Color con alfa; los canales de 0 a 255 y sin redondear. */
 export type Rgba = [number, number, number, number];
 
-interface Compound { tag?: string; ids: string[]; cls: string[]; attrs: [string, string | null][]; pseudo: { name: string; args: string | null }[]; element: string | null }
+interface Compound { tag?: string; ids: string[]; cls: string[]; attrs: [string, string | null][]; starts: [string, string][]; pseudo: { name: string; args: string | null }[]; element: string | null }
 interface Selector { parts: { compound: Compound; child: boolean }[]; weight: number }
 interface Rule { selectors: Selector[]; decls: Map<string, { value: string; important: boolean }>; layer: number }
 /** Quién declara cada propiedad, con su puesto en la carga. */
@@ -63,8 +63,8 @@ function splitTop(text: string, sep: string): string[] {
 }
 
 function parseCompound(text: string): Compound {
-  const c: Compound = { ids: [], cls: [], attrs: [], pseudo: [], element: null };
-  const token = /^(?:([a-z][a-z0-9-]*|\*)|\.([\w-]+)|\[([\w-]+)(?:=['"]?([^'"\]]*)['"]?)?\]|::([\w-]+(?:\([^)]*\))?)|:([\w-]+)|#([\w-]+))/i;
+  const c: Compound = { ids: [], cls: [], attrs: [], starts: [], pseudo: [], element: null };
+  const token = /^(?:([a-z][a-z0-9-]*|\*)|\.([\w-]+)|\[([\w-]+)(?:(\^?)=['"]?([^'"\]]*)['"]?)?\]|::([\w-]+(?:\([^)]*\))?)|:([\w-]+)|#([\w-]+))/i;
   let rest = text;
   while (rest !== '') {
     const m = token.exec(rest);
@@ -72,9 +72,10 @@ function parseCompound(text: string): Compound {
     rest = rest.slice(m[0].length);
     if (m[1]) c.tag = m[1];
     else if (m[2]) c.cls.push(m[2]);
-    else if (m[3]) c.attrs.push([m[3], m[4] ?? null]);
-    else if (m[5]) c.element = m[5];
-    else if (m[7]) c.ids.push(m[7]);
+    else if (m[3] && m[4]) c.starts.push([m[3], m[5]!]);
+    else if (m[3]) c.attrs.push([m[3], m[5] ?? null]);
+    else if (m[6]) c.element = m[6];
+    else if (m[8]) c.ids.push(m[8]);
     else {
       let args: string | null = null;
       if (rest.startsWith('(')) {
@@ -87,14 +88,14 @@ function parseCompound(text: string): Compound {
         args = rest.slice(1, end);
         rest = rest.slice(end + 1);
       }
-      c.pseudo.push({ name: m[6]!, args });
+      c.pseudo.push({ name: m[7]!, args });
     }
   }
   return c;
 }
 
 function weightOf(c: Compound): number {
-  let w = (c.tag && c.tag !== '*' ? 1 : 0) + (c.element ? 1 : 0) + 1000 * (c.cls.length + c.attrs.length) + 1e6 * c.ids.length;
+  let w = (c.tag && c.tag !== '*' ? 1 : 0) + (c.element ? 1 : 0) + 1000 * (c.cls.length + c.attrs.length + c.starts.length) + 1e6 * c.ids.length;
   for (const p of c.pseudo) {
     if (p.name === 'where') continue;
     if (p.args !== null && ['not', 'is', 'has'].includes(p.name)) w += Math.max(...splitTop(p.args, ',').map((s) => parseSelector(s).weight));
@@ -116,6 +117,9 @@ function parseSelector(text: string): Selector {
   }
   return { parts, weight: parts.reduce((s, p) => s + weightOf(p.compound), 0) };
 }
+
+/** Lo que vale una variable registrada (`@property`) si nadie la pone. */
+const INITIAL: Record<string, string> = {};
 
 const layers: string[] = [];
 const NO_LAYER = Number.MAX_SAFE_INTEGER;
@@ -147,15 +151,42 @@ function parseSheet(css: string, layer: number, rules: Rule[]): void {
     const body = css.slice(open + 1, close);
     i = close + 1;
     if (prelude.startsWith('@layer')) parseSheet(body, layerIndex(prelude.slice(6).trim()), rules);
+    const registered = prelude.startsWith('@property') && /initial-value:\s*([^;]+)/.exec(body)?.[1]?.trim();
+    if (registered) INITIAL[prelude.slice(9).trim()] = registered;
     if (prelude.startsWith('@')) continue;
-    const decls: Rule['decls'] = new Map();
-    for (const decl of splitTop(body, ';')) {
-      const colon = decl.indexOf(':');
-      if (colon < 0) continue;
-      const raw = decl.slice(colon + 1).trim().replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
-      decls.set(decl.slice(0, colon).trim(), { value: raw.replace(/\s*!important$/, ''), important: /!important$/.test(raw) });
+    parseRule(splitTop(prelude, ','), body, layer, rules);
+  }
+}
+
+/** Una regla y las que lleva anidadas, que valen lo mismo que escritas enteras. */
+function parseRule(preludes: string[], body: string, layer: number, rules: Rule[]): void {
+  let own = body;
+  const nested: [string, string][] = [];
+  for (let open = own.indexOf('{'); open >= 0; open = own.indexOf('{')) {
+    const from = Math.max(own.lastIndexOf(';', open), own.lastIndexOf('}', open)) + 1;
+    let depth = 0;
+    let close = open;
+    for (; close < own.length; close++) {
+      if (own[close] === '{') depth++;
+      else if (own[close] === '}' && --depth === 0) break;
     }
-    rules.push({ selectors: splitTop(prelude, ',').map(parseSelector), decls, layer });
+    nested.push([own.slice(from, open).trim(), own.slice(open + 1, close)]);
+    own = own.slice(0, from) + own.slice(close + 1);
+  }
+  const decls: Rule['decls'] = new Map();
+  for (const decl of splitTop(own, ';')) {
+    const colon = decl.indexOf(':');
+    if (colon < 0) continue;
+    const raw = decl.slice(colon + 1).trim().replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
+    decls.set(decl.slice(0, colon).trim(), { value: raw.replace(/\s*!important$/, ''), important: /!important$/.test(raw) });
+  }
+  rules.push({ selectors: preludes.map(parseSelector), decls, layer });
+  for (const [prelude, inner] of nested) {
+    if (prelude.startsWith('@')) continue;
+    const full = splitTop(prelude, ',').flatMap((child) =>
+      preludes.map((parent) => (child.includes('&') ? child.replaceAll('&', parent) : `${parent} ${child}`)),
+    );
+    parseRule(full, inner, layer, rules);
   }
 }
 
@@ -207,6 +238,7 @@ function matchesCompound(c: Compound, el: Compound): boolean {
   if (c.tag && c.tag !== '*' && c.tag !== el.tag) return false;
   if (!c.cls.every((k) => el.cls.includes(k)) || !c.ids.every((k) => el.ids.includes(k))) return false;
   if (!c.attrs.every(([n, v]) => el.attrs.some(([m, w]) => m === n && (v === null || v === w)))) return false;
+  if (!c.starts.every(([n, v]) => el.attrs.some(([m, w]) => m === n && w !== null && w.startsWith(v)))) return false;
   return c.pseudo.every((p) => {
     if (p.name === 'root') return el.tag === 'html';
     if (p.name === 'has') return false;
@@ -264,7 +296,7 @@ function substitute(rules: Index, value: string, path: Compound[], vars: Vars, c
       const declared = winner(rules, path.slice(0, i), [name!]);
       if (declared !== null) found = substitute(rules, declared, path.slice(0, i), vars, chosen);
     }
-    found ??= vars[name!] ?? null;
+    found ??= vars[name!] ?? INITIAL[name!] ?? null;
     if (found === null && fallback.length === 0) throw new Error(`sin valor: ${name}`);
     out = out.slice(0, at) + (found ?? fallback.join(', ')) + out.slice(end + 1);
   }
