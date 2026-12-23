@@ -91,7 +91,7 @@ html[data-style='classic'] .scope-lufs-bar {
       padding: 12px 16px 16px;
       border: 0;
       border-radius: var(--r-lg);
-      background: var(--fill-1);
+      background: var(--cell);
     }
 
     .scope-lufs-label {

@@ -52,7 +52,8 @@ html[data-style='soft'] .sc-where {
 html[data-style='soft'] .studio-guide__steps {
   margin: 0;
   padding: 0;
-  background: var(--fill-hover);
+  border-radius: var(--r-lg);
+  background: var(--cell);
   overflow: hidden;
 }
 
@@ -69,6 +70,10 @@ html[data-style='soft'] .studio-guide__steps > li:first-child > button {
 
 html[data-style='soft'] .studio-guide__steps > li > button:hover {
   background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .studio-guide__modes > li:last-child {
+  margin-top: 8px;
 }
 
 html[data-style='soft'] .studio-guide__number {

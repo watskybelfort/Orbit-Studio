@@ -96,7 +96,7 @@ html[data-style='soft'] .nova-item {
   padding: 8px 10px;
   border-color: transparent;
   border-radius: var(--r-md);
-  background: var(--fill-hover);
+  background: var(--cell);
   transition:
     background-color 110ms var(--ease-out),
     box-shadow 110ms var(--ease-out);
@@ -104,7 +104,7 @@ html[data-style='soft'] .nova-item {
 
 html[data-style='soft'] .nova-item:hover {
   border-color: transparent;
-  background: var(--fill-pressed);
+  background: color-mix(in srgb, var(--text) 6%, var(--cell));
 }
 
 html[data-style='soft'] .nova-item.on {
@@ -114,7 +114,7 @@ html[data-style='soft'] .nova-item.on {
 }
 
 html[data-style='soft'] .nova-knobs {
-  gap: 10px 14px;
+  gap: 10px 8px;
   padding: 10px 14px;
   border-top-color: var(--hairline);
 }
@@ -295,7 +295,7 @@ html[data-style='soft'] .prisma-item {
   padding: 7px 9px;
   border-color: transparent;
   border-radius: var(--r-md);
-  background: var(--fill-hover);
+  background: var(--cell);
   transition:
     background-color 110ms var(--ease-out),
     box-shadow 110ms var(--ease-out);
@@ -304,7 +304,7 @@ html[data-style='soft'] .prisma-item {
 html[data-style='soft'] .prisma-item:hover,
 html[data-style='soft'] .prisma-item:focus-visible {
   border-color: transparent;
-  background: var(--fill-pressed);
+  background: color-mix(in srgb, var(--text) 6%, var(--cell));
 }
 
 html[data-style='soft'] .prisma-item.on {

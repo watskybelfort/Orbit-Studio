@@ -123,7 +123,17 @@ html[data-theme='acrylic'] .automation {
 
 .au-empty > .o-empty {
   flex: 1;
-  padding-block: 12px;
+}
+
+/* Por encima de la pieza: en `hoy` su relleno no contaba. */
+@layer modulo {
+  html[data-style='soft'] .au-empty > .o-empty {
+    padding-block: 12px;
+  }
+
+  html[data-style='soft'] .au-cell {
+    background: var(--cell);
+  }
 }
 
 .au-cells {

@@ -16,7 +16,7 @@ html[data-style='soft'] .lfo-list {
 html[data-style='soft'] .lfo-row {
   padding: 8px 10px;
   border-color: transparent;
-  background: var(--fill-hover);
+  background: var(--cell);
 }
 
 html[data-style='soft'] .lfo-name {
