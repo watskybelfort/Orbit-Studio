@@ -347,6 +347,128 @@ export function withoutWrites(project: Project, cmd: Command, gone: ReadonlySet<
   return { ...cmd, patch: thin((cmd as { patch: object }).patch) } as Command;
 }
 
+const flat = (cmd: Command): Command[] => (cmd.type === 'batch' ? cmd.commands.flatMap(flat) : [cmd]);
+
+/** ¿Es el mismo sitio, o uno está dentro del otro? */
+const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(b + SEP) || b.startsWith(a + SEP);
+
+/**
+ * Recorre un gesto del final al principio y sabe qué campos se vuelven a escribir
+ * más adelante sin que nadie los mire antes.
+ */
+class Covered {
+  private readonly paths = new Set<string>();
+  /** El siguiente envío que se toca en cada pista. */
+  private readonly sends = new Map<number, string>();
+  /** Las cadenas que se reordenan más adelante. null = cualquiera: hubo algo que no se sabe qué hace. */
+  private moved: Set<string> | null = new Set();
+
+  constructor(private readonly project: Project) {}
+
+  /** `cmd` va antes que lo ya visto. Devuelve lo que queda de él, o null si está tapado entero. */
+  prepend(cmd: Command): Command | null {
+    const writes = commandWrites(this.project, cmd);
+    // Sin id, el suyo es el efecto que había en ese hueco: si luego se mueven, ya no se sabe cuál era.
+    const anonymous = 'slotIndex' in cmd && (cmd as SlotCommand).slotId === undefined;
+    const lost = anonymous && writes?.some((w) => w.needs !== undefined && (this.moved?.has(w.needs) ?? true));
+    if (!writes || lost) {
+      this.paths.clear();
+      this.sends.clear();
+      this.moved = null;
+      return cmd;
+    }
+    const gone = writes.some((w) => w.kind === 'edit') ? [] : writes.filter((w) => this.has(w.path, cmd)).map((w) => w.path);
+    const rest = gone.length === 0 ? cmd : withoutWrites(this.project, cmd, new Set(gone));
+
+    for (const { path, kind, needs } of writes) {
+      if (kind === 'edit') this.moved?.add(path);
+      for (const place of [kind === 'edit' ? path : undefined, needs]) {
+        if (place !== undefined) for (const seen of this.paths) if (overlaps(seen, place)) this.paths.delete(seen);
+      }
+    }
+    for (const { path, kind } of writes) if (kind === 'set' || kind === 'drop') this.paths.add(path);
+    if (cmd.type === 'setSend') this.sends.set(cmd.trackIndex, writes[0]!.path);
+    if (cmd.type === 'patchSend') this.sends.delete(cmd.trackIndex);
+    return rest;
+  }
+
+  private has(path: string, cmd: Command): boolean {
+    // `setSend` crea el envío si falta: solo lo tapa otro que lo crearía en el mismo turno.
+    if (this.paths.has(path) && (cmd.type !== 'setSend' || this.sends.get(cmd.trackIndex) === path)) return true;
+    for (let cut = path.lastIndexOf(SEP); cut > 0; cut = path.lastIndexOf(SEP, cut - 1)) {
+      if (this.paths.has(path.slice(0, cut))) return true;
+    }
+    return false;
+  }
+}
+
+/** Lo que un comando PONE; el resto de lo que lleva dice dónde. */
+const VALUES: ReadonlySet<string> = new Set(['tempo', 'swing', 'timeSig', 'value', 'level', 'patch', 'patches']);
+
+const sameKeys = (a: object, b: object): boolean => {
+  const keys = Object.keys(b);
+  return Object.keys(a).length === keys.length && Object.keys(a).every((key, i) => key === keys[i]);
+};
+
+type Patch = { id: string };
+
+const samePatches = (a: readonly Patch[], b: readonly Patch[]): boolean =>
+  a.length === b.length && a.every((patch, i) => patch.id === b[i]!.id && sameKeys(patch, b[i]!));
+
+/**
+ * ¿`b` pone exactamente los campos que pone `a`? Lo mismo que `sameWrites`, sin montar
+ * los caminos: se pregunta en cada tic de un arrastre, y a veces son mil notas.
+ */
+function sameFields(a: Command, b: Command): boolean {
+  let puts = false;
+  for (const [key, was] of Object.entries(a) as [keyof Command, unknown][]) {
+    const now: unknown = b[key];
+    if (!VALUES.has(key)) {
+      if (was !== now) return false;
+      continue;
+    }
+    // Quitar un envío no es ponerlo a otro nivel.
+    if (was === null || now === null) return false;
+    if (key as string === 'patch' && !sameKeys(was as object, now as object)) return false;
+    if (key as string === 'patches' && !samePatches(was as Patch[], now as Patch[])) return false;
+    puts = true;
+  }
+  return puts && sameKeys(a, b);
+}
+
+const isSample = (cmd: Command): cmd is Extract<Command, { type: 'registerSample' | 'unregisterSample' }> =>
+  cmd.type === 'registerSample' || cmd.type === 'unregisterSample';
+
+/** Lo de `earlier` que aún cuenta si después va `later`. */
+function uncovered(project: Project, earlier: readonly Command[], later: readonly Command[]): Command[] {
+  const covered = new Covered(project);
+  for (const cmd of [...later].reverse()) if (!isSample(cmd)) covered.prepend(cmd);
+  const kept = [...earlier].reverse().flatMap((cmd) => (isSample(cmd) ? cmd : (covered.prepend(cmd) ?? []))).reverse();
+  const others = [...kept, ...later].filter((cmd) => !isSample(cmd));
+  const named = (id: string): boolean => others.some((cmd) => JSON.stringify(cmd).includes(JSON.stringify(id)));
+  return kept.filter((cmd) => !isSample(cmd) || named(cmd.type === 'registerSample' ? cmd.sample.id : cmd.sampleId));
+}
+
+/**
+ * Un comando que hace `first` y después `second`, sin lo que el segundo tapa: mil
+ * tics de una perilla son el último. Es lo que hace de un gesto UN paso de Deshacer,
+ * toque lo que toque en cada tic. `project`, como queda tras los dos.
+ *
+ * Una muestra que se registró de paso y ya no nombra nadie no se apunta: el
+ * historial la tendría en memoria, y de soltarla se encarga la interfaz.
+ */
+export function foldCommands(project: Project, first: Command, second: Command): Command {
+  const earlier = flat(first);
+  const later = flat(second);
+  // Lo normal: este tic escribe lo mismo que el anterior, y ya se sabe qué queda.
+  const twins = Math.min(earlier.length, later.length);
+  const rest = earlier.slice(0, earlier.length - twins);
+  const before = earlier.slice(rest.length).every((cmd, i) => sameFields(cmd, later[i]!)) ? rest : uncovered(project, earlier, later);
+  if (before.length === 0) return second;
+  const label = [second, first].flatMap((cmd) => (cmd.type === 'batch' && cmd.label !== undefined ? [cmd.label] : []))[0];
+  return { type: 'batch', ...(label === undefined ? null : { label }), commands: [...before, ...later] };
+}
+
 /** Lo que ya se escribió, para preguntar por un campo: ¿alguien tocó ese, o lo que lo contiene? */
 export class WriteIndex {
   private readonly last = new Map<string, Exclude<FieldWrite['kind'], 'none'> | 'inside'>();

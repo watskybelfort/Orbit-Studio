@@ -4,7 +4,8 @@
  * - `dispatch` es la ÚNICA puerta de mutación (UI, collab, Claude).
  * - `version` incrementa en cada cambio → la UI re-renderiza con
  *   useSyncExternalStore y componentes memoizados.
- * - `mergeKey` fusiona ráfagas (arrastre de una perilla) en un solo undo.
+ * - `mergeKey` fusiona ráfagas (arrastre de una perilla) en un solo undo, que
+ *   hace y deshace lo de todos sus tics.
  * - `subscribeCommands` alimenta colaboración y el feed de actividad.
  * - `historyView` + `jumpTo` dan el historial navegable del panel: la lista
  *   completa (pasado + futuro) y el salto a cualquier punto.
@@ -13,6 +14,7 @@
  *   (ver `history-tree.ts` y `docs/HISTORY.md`).
  */
 
+import { foldCommands } from './command-writes';
 import { applyCommand, type Command } from './commands';
 import { doesNothing, slotRefCommands, touchesSlots, withSlotIds } from './effect-chain';
 import {
@@ -253,8 +255,12 @@ export class ProjectStore {
 
     const target = this.mergeTarget(opts.mergeKey, origin, now, opts.mergeWindowMs);
     if (target) {
-      // Ráfaga: conserva el inverso original, sustituye el comando final.
-      target.command = snapshot;
+      // Ráfaga: el paso hace y deshace lo de todos sus tics. Quedarse con lo que
+      // deshace el primero dejaba restos en cuanto otro tocaba algo más.
+      target.inverse = foldCommands(this.project, inverse, target.inverse);
+      target.command = foldCommands(this.project, target.command, snapshot);
+      // «Tempo → 140 BPM»: la que escribe el propio comando dice dónde quedó.
+      if (opts.label === undefined) target.label = label;
       target.at = now;
     } else {
       const entry: HistoryEntry = {
@@ -379,8 +385,10 @@ export class ProjectStore {
    * mucho que el usuario se pare entre medias; y nada del gesto se funde con
    * lo de ANTES de abrirlo (dos arrastres seguidos son dos pasos).
    *
-   * Sin `mergeKey` no se funde nada (no se pueden componer comandos
-   * distintos): un gesto que toca varias cosas usa una clave por cosa.
+   * **Un gesto, una clave**, toque lo que toque en cada tic: crear la copia y
+   * arrastrarla, la frecuencia y la ganancia de un nodo. El paso hace y deshace
+   * lo de todos (`foldCommands`). Con dos claves son dos Deshacer.
+   * Sin `mergeKey` no se funde nada.
    * Abrir un gesto con otro abierto en el mismo origen cierra el anterior.
    */
   beginGesture(origin = 'local'): void {
