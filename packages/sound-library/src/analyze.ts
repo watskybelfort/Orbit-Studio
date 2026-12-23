@@ -7,6 +7,9 @@
  * se mantienen los nombres y la forma de siempre (`detectBpm`, `detectKey`,
  * `chromagram`, `analyzeSample`) para no romper a quien ya los llamaba.
  *
+ * Se pide por su subruta: el índice del motor carga el worklet, que solo existe
+ * dentro de Vite, y con él el relé MCP de Claude no arrancaba en Node.
+ *
  * Todo devuelve `null`/campos vacíos cuando la señal no da para una estimación
  * honesta (silencio, audio demasiado corto, un one-shot sin pulso, nada tonal):
  * mejor no rellenar el campo que rellenarlo mal.
@@ -21,7 +24,7 @@ import {
   onsetEnvelope as engineOnsetEnvelope,
   type KeyMode,
   type NoteName,
-} from '@orbit/engine';
+} from '@orbit/engine/analysis';
 
 export { KEY_MODE_LABELS, NOTE_NAMES };
 export type { KeyMode, NoteName };

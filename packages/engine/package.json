@@ -5,6 +5,11 @@
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./analysis": "./src/analysis/index.ts",
+    "./protocol": "./src/protocol.ts"
+  },
   "dependencies": {
     "@orbit/core": "*"
   }

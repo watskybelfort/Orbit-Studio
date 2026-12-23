@@ -12,6 +12,7 @@ const alias = {
   '@orbit/claude-bridge/node/bridge-auth': r('../../packages/claude-bridge/src/node/bridge-auth.ts'),
   '@orbit/claude-bridge': r('../../packages/claude-bridge/src/index.ts'),
   '@orbit/core': r('../../packages/core/src/index.ts'),
+  '@orbit/engine/analysis': r('../../packages/engine/src/analysis/index.ts'),
   '@orbit/engine': r('../../packages/engine/src/index.ts'),
   '@orbit/ui': r('../../packages/ui/src/index.ts'),
   '@orbit/collab': r('../../packages/collab/src/index.ts'),

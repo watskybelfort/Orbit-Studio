@@ -17,7 +17,7 @@
  * para un script o en un test.
  */
 
-import { analyzeAudio, onsetEnvelope } from '@orbit/engine';
+import { analyzeAudio, onsetEnvelope } from '@orbit/engine/analysis';
 import { getFft } from '../fft';
 import type { TrackFeatures } from './profile';
 
