@@ -143,6 +143,13 @@ describe('live-input: soltar lo que suena cuando cambia el mundo por debajo', ()
     expect(live.useLiveInputStore.getState().heldKeys).toBe(1);
   });
 
+  it('con el canal abierto ya borrado se toca el último del rack, no silencio', async () => {
+    const { send, preview, ui } = await rig();
+    ui.useUiStore.setState({ pianoRollChannelId: 'borrado' });
+    send([0x90, 60, 100]);
+    expect(preview.mock.calls).toEqual([[0, 60, true]]);
+  });
+
   it('dos canales sostienen el mismo do hasta el último note-off, sin perder ninguna nota grabada', async () => {
     const { live, send, preview, app, ui, channelId } = await rig();
     live.useLiveInputStore.setState({ armed: true });

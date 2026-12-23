@@ -14,6 +14,7 @@
  */
 
 import {
+  channelInUse,
   describeParamRef,
   newId,
   paramRefCommand,
@@ -194,7 +195,9 @@ let recordChannelId: string | null = null;
 
 function targetChannel(): { id: string; index: number } | null {
   const order = store.project.channelOrder;
-  const id = useUiStore.getState().pianoRollChannelId ?? order[order.length - 1] ?? null;
+  // El canal abierto puede haberse borrado o deshecho: con el id de más, el
+  // teclado se quedaba mudo hasta elegir otro canal.
+  const id = channelInUse(store.project, useUiStore.getState().pianoRollChannelId, order[order.length - 1]);
   if (!id) return null;
   const index = order.indexOf(id);
   return index >= 0 ? { id, index } : null;
