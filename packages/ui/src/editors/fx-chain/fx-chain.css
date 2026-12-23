@@ -231,10 +231,7 @@
   opacity: 0.5;
 }
 
-/* Al ancho de su texto desde el principio: abierto junto al borde de la ventana,
-   el texto se partía en dos líneas y el menú saltaba al colocarse. */
 .fxc-menu {
-  width: max-content;
   min-width: 190px;
 }
 
