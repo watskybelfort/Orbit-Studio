@@ -231,8 +231,9 @@ describe('el árbol en una sala', () => {
     // aplicadas y `CommandLogBinding` re-deriva el proyecto entero.
     link.hold();
     storeA.dispatch({ type: 'setTempo', tempo: 133 });
-    storeB.dispatch({ type: 'addChannel', channel: createChannel('sampler', 0) });
     storeB.dispatch({ type: 'setTimeSig', timeSig: { num: 7, den: 8 } });
+    // Crear es lo que obliga a re-derivar: va lo último para que nada llegue detrás.
+    storeB.dispatch({ type: 'addChannel', channel: createChannel('sampler', 0) });
     link.release();
 
     expectConverged(storeA, storeB);
