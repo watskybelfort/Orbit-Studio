@@ -20,7 +20,7 @@
  * dice nada, que el canal se llame «Bajo», «808» o «Sub».
  */
 
-import { INSTRUMENT_LABELS, tr, type Channel, type InstrumentKind, type SampleRef } from '@orbit/core';
+import { instrumentLabel, tr, type Channel, type InstrumentKind, type SampleRef } from '@orbit/core';
 
 /** Familia de un canal en los filtros del rack. */
 export type RackFamily = 'drums' | 'bass' | 'melodic' | 'sampler' | 'vox';
@@ -177,7 +177,7 @@ export function matchesQuery(channel: Channel, query: string): boolean {
   if (!q) return true;
   return (
     normalizeText(channel.name).includes(q) ||
-    normalizeText(INSTRUMENT_LABELS[channel.kind]).includes(q)
+    normalizeText(instrumentLabel(channel.kind)).includes(q)
   );
 }
 

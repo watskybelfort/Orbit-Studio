@@ -1,7 +1,7 @@
 /**
  * Pestaña "Sonido": las perillas del instrumento del canal.
  *
- * Se generan desde `INSTRUMENT_PARAMS[channel.kind]`, así que un instrumento
+ * Se generan desde `instrumentSpecs(channel.kind)`, así que un instrumento
  * nuevo aparece aquí solo con declarar sus parámetros — sin casos especiales
  * por kind. La única excepción es el sampler: su bloque de recorte
  * (start/end/fades/reverse/fase/loop/gain) se saca aparte y encima va la forma
@@ -14,7 +14,7 @@
 
 import { useState } from 'react';
 import {
-  INSTRUMENT_PARAMS,
+  instrumentSpecs,
   MAX_SLICE_POINTS,
   evenSlicePoints,
   midiNoteName,
@@ -66,7 +66,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
     ? plugins.find((p) => p.id === channel.instrumentPluginId)
     : undefined;
 
-  const specs = INSTRUMENT_PARAMS[channel.kind];
+  const specs = instrumentSpecs(channel.kind);
   const isSampler = channel.kind === 'sampler';
   const isSlicer = channel.kind === 'slicer';
   /** Cortes actuales: los propios del canal o el reparto en partes iguales. */

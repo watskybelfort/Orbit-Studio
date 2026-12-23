@@ -16,6 +16,7 @@ import {
   EFFECT_PARAMS,
   INPUT_SLOTS,
   INSTRUMENT_PARAMS,
+  instrumentSpecs,
   MIXER_SLOTS,
   UNSET,
   printedTakeOf,
@@ -1100,7 +1101,7 @@ export class ToolExecutor {
     }
 
     if (patch['params'] !== undefined) {
-      const params = validateParams(patch['params'], INSTRUMENT_PARAMS[channel.kind], channel.kind);
+      const params = validateParams(patch['params'], instrumentSpecs(channel.kind), channel.kind);
       for (const [key, value] of Object.entries(params)) {
         commands.push({ type: 'setChannelParam', channelId: channel.id, key, value });
         changed.push(`${key}=${f(value)}`);
@@ -1490,9 +1491,9 @@ export class ToolExecutor {
       case 'channel': {
         const ch = this.findChannel(reqString(o, 'channelId'));
         const param = reqString(o, 'param');
-        if (!findParamSpec(INSTRUMENT_PARAMS[ch.kind], param)) {
+        if (!findParamSpec(instrumentSpecs(ch.kind), param)) {
           throw new ToolError(
-            `El canal "${ch.name}" (${ch.kind}) no tiene el parámetro "${param}". Válidos: ${INSTRUMENT_PARAMS[ch.kind].map((s) => s.key).join(', ')}`,
+            `El canal "${ch.name}" (${ch.kind}) no tiene el parámetro "${param}". Válidos: ${instrumentSpecs(ch.kind).map((s) => s.key).join(', ')}`,
           );
         }
         return { kind: 'channel', channelId: ch.id, param };

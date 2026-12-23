@@ -390,8 +390,8 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
 /*
  * Efectos de una versión más nueva.
  *
- * El `kind` de un efecto viene de fuera —un archivo, una sala— y puede ser de
- * una Orbit más nueva que esta. El modelo lo guarda tal cual y el motor deja
+ * El `kind` de un efecto o de un canal viene de fuera —un archivo, una sala— y
+ * puede ser de una Orbit más nueva que esta. El modelo lo guarda tal cual y el motor deja
  * pasar el audio. Quien lo tiene que pintar o nombrar pregunta aquí y no a las
  * tablas: `EFFECT_PARAMS[kind]` de uno desconocido es `undefined`, y leerle
  * `.length` dejaba la app en blanco.
@@ -424,6 +424,21 @@ export const INSTRUMENT_LABELS: Record<InstrumentKind, string> = {
   vox: 'Orbit Vox',
   slicer: 'Orbit Slicer',
 };
+
+/** ¿Esta versión sabe qué es ese instrumento? */
+export function isKnownInstrument(kind: string): kind is InstrumentKind {
+  return Object.hasOwn(INSTRUMENT_PARAMS, kind);
+}
+
+/** Los parámetros del instrumento de un canal que ya está en el proyecto; ninguno si no se conoce. */
+export function instrumentSpecs(kind: string): readonly ParamSpec[] {
+  return isKnownInstrument(kind) ? INSTRUMENT_PARAMS[kind] : [];
+}
+
+/** El nombre en pantalla del instrumento de un canal que ya está en el proyecto. */
+export function instrumentLabel(kind: string): string {
+  return isKnownInstrument(kind) ? INSTRUMENT_LABELS[kind] : tr('Instrumento de una versión más nueva', 'Instrument from a newer version');
+}
 
 /** Params por defecto de un instrumento. */
 // `?? []` en los dos: un proyecto de una versión más nueva puede traer un

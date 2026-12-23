@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { channelInUse, INSTRUMENT_LABELS, tr, type Channel } from '@orbit/core';
+import { channelInUse, instrumentLabel, tr, type Channel } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
@@ -152,7 +152,7 @@ export function ChannelEditor() {
           </button>
         )}
 
-        <span className="chan-kind">{INSTRUMENT_LABELS[channel.kind]}</span>
+        <span className="chan-kind">{instrumentLabel(channel.kind)}</span>
 
         <div className="chan-head-tools">
           <button

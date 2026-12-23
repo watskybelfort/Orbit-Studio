@@ -34,7 +34,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   effectLabel,
   effectSpecs,
-  INSTRUMENT_PARAMS,
+  instrumentSpecs,
   automationCurveValue as evalCurve,
   describeParamRef,
   formatNumber,
@@ -175,7 +175,7 @@ function NewClipForm({ project }: NewClipFormProps) {
   const channel = channelId ? project.channels[channelId] : undefined;
   const chanOptions = channel
     ? [
-        ...INSTRUMENT_PARAMS[channel.kind].filter((s) => !s.static).map((s) => ({ value: `p:${s.key}`, label: paramLabel(s.label) })),
+        ...instrumentSpecs(channel.kind).filter((s) => !s.static).map((s) => ({ value: `p:${s.key}`, label: paramLabel(s.label) })),
         { value: 'm:volume', label: tr('Volumen (mezcla)', 'Volume (mix)') },
         { value: 'm:pan', label: tr('Pan (mezcla)', 'Pan (mix)') },
         { value: 'm:bend', label: tr('Rueda de tono', 'Pitch wheel') },

@@ -12,7 +12,7 @@
 
 import type { Command } from '../commands';
 import { tr } from '../i18n';
-import { INSTRUMENT_PARAMS, denormalizeParam, effectLabel, effectSpecs, findParamSpec, normalizeParam, type ParamSpec } from './params';
+import { denormalizeParam, effectLabel, effectSpecs, findParamSpec, instrumentSpecs, normalizeParam, type ParamSpec } from './params';
 import { formatParamValue, paramLabel } from './param-text';
 import { liveRef, resolveSlot } from './slot-ref';
 import type { ParamRef, Project } from './types';
@@ -99,7 +99,7 @@ export function paramRefKey(target: ParamRef, project?: Project): string {
 export function paramSpecOf(ref: ParamRef, project: Project): ParamSpec | undefined {
   if (ref.kind === 'channel') {
     const ch = project.channels[ref.channelId];
-    return ch ? findParamSpec(INSTRUMENT_PARAMS[ch.kind], ref.param) : undefined;
+    return ch ? findParamSpec(instrumentSpecs(ch.kind), ref.param) : undefined;
   }
   if (ref.kind === 'effect' || ref.kind === 'channelFx') {
     const slot = resolveSlot(ref, project)?.slot;
@@ -133,7 +133,7 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
   switch (ref.kind) {
     case 'channel': {
       const ch = project.channels[ref.channelId];
-      const spec = ch ? findParamSpec(INSTRUMENT_PARAMS[ch.kind], ref.param) : undefined;
+      const spec = ch ? findParamSpec(instrumentSpecs(ch.kind), ref.param) : undefined;
       return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${spec ? paramLabel(spec.label) : ref.param}`;
     }
     case 'channelMix': {
