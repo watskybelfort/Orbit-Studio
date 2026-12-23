@@ -4,6 +4,7 @@
  * su cuenta, así que nunca suenan dos cosas.
  */
 
+import type { Beat } from '../estudio/beat';
 import type { Estudio } from '../estudio/estudio';
 
 /** `abriendo`: ya se ha pedido, y el motor está llegando. */
@@ -18,6 +19,8 @@ export function crearSesion(traer: (vacia: boolean) => Promise<Estudio>) {
   let cargando: Promise<Estudio> | null = null;
   let estudio: Estudio | null = null;
   let vacia = false;
+  /** Cuenta los play: solo el último puede dar por perdido el encendido. */
+  let intento = 0;
 
   function pasarA(nuevo: Estado): void {
     if (estado === nuevo) return;
@@ -54,13 +57,21 @@ export function crearSesion(traer: (vacia: boolean) => Promise<Estudio>) {
 
     preparar,
 
-    /** Dentro de un clic o una tecla. Rechaza si este navegador no puede con el motor. */
-    async tocar(): Promise<void> {
-      if (estado !== 'parado') return;
+    /**
+     * Dentro de un clic o una tecla. Con `beat`, ese pasa a ser el de la página:
+     * sonando, entra en el compás siguiente. Rechaza si este navegador no puede
+     * con el motor o si no llegan sus sonidos.
+     */
+    async tocar(beat?: Beat): Promise<void> {
+      if (estado === 'sonando') return beat && estudio!.cambiar(beat);
+      if (estado === 'abriendo' && !beat) return;
       pasarA('abriendo');
+      const mio = ++intento;
       try {
-        if (await (await preparar()).tocar()) pasarA('sonando');
+        if (await (await preparar()).tocar(beat)) pasarA('sonando');
       } catch (error) {
+        // Si mientras tanto se pidió otra cosa, manda esa.
+        if (mio !== intento) return;
         pasarA('parado');
         throw error;
       }

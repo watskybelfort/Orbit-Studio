@@ -43,6 +43,7 @@
 
 /* El transporte: la única pieza de la barra que aparece. Ocupa un hueco que ya estaba, así que no mueve a nadie. */
 .transporte {
+  --vuelta: 1714ms;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -80,8 +81,8 @@
 .transporte circle { stroke: var(--fill-1); }
 .transporte .giro { stroke: var(--accent-ink); transform-origin: 18px 18px; }
 @media (hover: hover) { .transporte button:hover circle { stroke: var(--text-faint); } }
-/* Una vuelta por compás: cuatro negras a 140. Es un adorno del botón, no el cabezal: ese está en el anillo. */
-@media (prefers-reduced-motion: no-preference) { .transporte[data-gira] .giro { animation: giro 1714ms linear infinite; } }
+/* Una vuelta por compás del beat que suena (islas/transporte.ts). Es un adorno del botón, no el cabezal: ese está en el anillo. */
+@media (prefers-reduced-motion: no-preference) { .transporte[data-gira] .giro { animation: giro var(--vuelta) linear infinite; } }
 @keyframes giro { to { transform: rotate(360deg); } }
 
 .transporte input {

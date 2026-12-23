@@ -22,7 +22,7 @@ function Transporte({ idioma, pagina }: { idioma: Idioma; pagina: Pagina }) {
         </svg>
         <IconStop size={16} fill="currentColor" />
       </button>
-      <span>{pagina === 'perdida' ? '' : `${BEAT.nombre} · `}{BEAT.tempo} BPM</span>
+      <span data-sin-nombre={pagina === 'perdida' ? '' : undefined}>{pagina === 'perdida' ? '' : `${BEAT.nombre} · `}{BEAT.tempo} BPM</span>
       <input type="range" min="0" max="1" step="0.01" defaultValue="0.5" aria-label={t.volumen} />
     </div>
   );

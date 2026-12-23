@@ -1,6 +1,7 @@
 /** Un solo beat para toda la página: quién lo pide, qué pasa si se arrepiente y qué pasa si el motor no llega. */
 
 import { describe, expect, it } from 'vitest';
+import type { Beat } from '../src/estudio/beat';
 import type { Estudio } from '../src/estudio/estudio';
 import { crearSesion } from '../src/islas/sesion';
 
@@ -51,6 +52,34 @@ describe('la sesión', () => {
     await sesion.tocar();
     expect(sesion.estado).toBe('sonando');
     expect(intentos).toBe(2);
+  });
+
+  it('sonando, otro beat se cambia sin volver a encender; encendiéndose, manda el último que se pidió', async () => {
+    const pedidos: (string | undefined)[] = [];
+    const cambios: string[] = [];
+    const soltar: ((suena: boolean) => void)[] = [];
+    const estudio = {
+      tocar: (b?: Beat) => { pedidos.push(b?.nombre); return new Promise<boolean>((listo) => soltar.push(listo)); },
+      cambiar: (b: Beat) => { cambios.push(b.nombre); return Promise.resolve(); },
+    };
+    const sesion = crearSesion(() => Promise.resolve(estudio as unknown as Estudio));
+    const techno = { nombre: 'Techno' } as Beat;
+    const rave = { nombre: 'Rave' } as Beat;
+    const uno = sesion.tocar(techno);
+    const dos = sesion.tocar(rave);
+    await sesion.tocar();
+    await Promise.resolve();
+    expect(pedidos).toEqual(['Techno', 'Rave']);
+    // El estudio contesta `false` al que se quedó viejo.
+    soltar[0]!(false);
+    await uno;
+    expect(sesion.estado).toBe('abriendo');
+    soltar[1]!(true);
+    await dos;
+    expect(sesion.estado).toBe('sonando');
+    await sesion.tocar(techno);
+    expect(cambios).toEqual(['Techno']);
+    expect(pedidos).toHaveLength(2);
   });
 
   it('la página perdida pide el compás vacío, y pedirlo tarde no pasa callado', async () => {

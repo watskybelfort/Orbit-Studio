@@ -6,14 +6,18 @@
  * se descarga más abajo. Las secciones no tocan el motor: mandan comandos al
  * `store` y leen el reloj, la misma regla que la app.
  *
+ * Otro beat no corta al que suena: espera al compás siguiente. Y no entra en el
+ * `store` hasta que se oye, así que lo que se ve es siempre lo que suena.
+ *
  * Se carga cuando alguien va a tocar, no antes (`islas/`).
  */
 
-import { createProjectFromTemplate, newId, ProjectStore } from '@orbit/core';
+import { newId, ProjectStore } from '@orbit/core';
 import { AudioEngine } from '@orbit/engine';
 import worklet from '../../../../packages/engine/src/worklet/kernel.worklet?worker&url';
-import { comandoDeGolpe } from '../anillo/compas';
+import { COMPAS, comandoDeGolpe } from '../anillo/compas';
 import type { Hueco } from '../anillo/geometria';
+import { type Beat, beatDePortada, type Muestra } from './beat';
 import { Reloj } from './reloj';
 
 /** Con qué volumen entra: -12 dB. Bajo a propósito: nadie sabe cómo tiene puestos los altavoces quien visita. */
@@ -38,12 +42,21 @@ const SEMICORCHEA = 60 / 140 / 4;
 /** Lo que tarda en callar la cola de la reverb tras parar. Hasta entonces el motor sigue, en silencio. */
 const COLA_MS = 2500;
 
+/** Con menos que esto hasta el final del compás, un beat nuevo espera al siguiente: el aviso podría llegar tarde al motor. */
+const JUSTO_MS = 120;
+
 export interface Estudio {
   readonly store: ProjectStore;
   readonly engine: AudioEngine;
   readonly reloj: Reloj;
-  /** Hay que llamarlo dentro de un clic o una tecla: el navegador no deja sonar sin un gesto. */
-  tocar(): Promise<boolean>;
+  /** El beat que se oye, o el que sonará al pulsar. */
+  readonly beat: Beat;
+  /** Lo que se añade a cada beat que llega: la pista de voz, mientras el micro está abierto. */
+  vestir: ((beat: Beat) => Beat) | null;
+  /** Hay que llamarlo dentro de un clic o una tecla: el navegador no deja sonar sin un gesto. `false` si se pidió otra cosa mientras llegaba. */
+  tocar(beat?: Beat): Promise<boolean>;
+  /** Sonando, entra al cerrar el compás. Rechaza, y sigue el que había, si no llegan sus sonidos. */
+  cambiar(beat: Beat): Promise<void>;
   parar(fundido?: number): void;
   /** Ganancia lineal, de 0 a 1. */
   volumen(ganancia: number): void;
@@ -53,16 +66,10 @@ export interface Estudio {
   bandas(en: Float32Array): void;
 }
 
-/** Con `vacio`, el mismo kit y el mismo tempo pero sin una nota: se llena a mano. */
-export function crearEstudio(vacio = false): Estudio {
-  const store = new ProjectStore(createProjectFromTemplate('trap'));
-  if (vacio) {
-    const patternId = store.project.patternOrder[0]!;
-    for (const [channelId, notas] of Object.entries(store.project.patterns[patternId]!.notes)) {
-      if (notas.length) store.dispatch({ type: 'removeNotes', patternId, channelId, noteIds: notas.map((n) => n.id) });
-    }
-  }
-  const engine = new AudioEngine();
+/** Con `vacio`, sin una nota: la página perdida se llena a mano. */
+export function crearEstudio(vacio = false, engine = new AudioEngine()): Estudio {
+  let beat = beatDePortada(vacio);
+  const store = new ProjectStore(beat.proyecto);
   const reloj = new Reloj();
   let salida: GainNode | null = null;
   let oido: AnalyserNode | null = null;
@@ -71,6 +78,8 @@ export function crearEstudio(vacio = false): Estudio {
   let sonando = false;
   /** Cuenta los play y los stop: el último que se pidió es el que vale. */
   let turno = 0;
+  /** Lo mismo con los beats: si llegan antes los sonidos de uno que ya no se quiere, no entra. */
+  let pedido = 0;
 
   engine.output = (ctx) => {
     salida = ctx.createGain();
@@ -93,32 +102,137 @@ export function crearEstudio(vacio = false): Estudio {
     salida.gain.linearRampToValueAtTime(meta, ctx.currentTime + segundos);
   }
 
-  store.subscribe(() => engine.syncProject(store.project));
+  /* ── El beat que espera su compás ──────────────────────────────────────── */
+
+  let proximo: Beat | null = null;
+  /** El motor ya lo toca. Se espera lo que tarda la mezcla en llegar al altavoz, y entonces entra también aquí. */
+  let entrando: ReturnType<typeof setTimeout> | undefined;
+  let espera: ReturnType<typeof setTimeout> | undefined;
+  /** En qué punto del beat que suena entra el que espera. Infinito, si el motor aún no lo tiene. */
+  let cierra = Infinity;
+  /** El proyecto cambia porque ya está sonando otro: no hay que volver a mandárselo al motor. */
+  let sabido = false;
+  /** Por dónde iba el motor en su último aviso, y cuándo llegó. */
+  let motor = { beat: 0, ahora: 0 };
+  const subidas = new Set<string>();
+
+  const posicion = () => motor.beat + (performance.now() - motor.ahora) * (store.project.tempo / 60000);
+  /** El motor ya ha cambiado de beat, y aquí todavía se ve el de antes. */
+  const yaCambio = () => proximo !== null && (entrando !== undefined || posicion() >= cierra);
+
+  store.subscribe(() => {
+    if (sabido) return;
+    // Un cambio en el beat que el motor acaba de dejar: ya no hay a quién mandárselo.
+    if (yaCambio()) return entrar();
+    engine.syncProject(store.project);
+    // Un proyecto que llega de golpe le hace olvidar al motor el que tenía esperando.
+    if (proximo) encolar();
+  });
+
+  /** El beat pasa a ser el de la página: su proyecto, su reloj y todo lo que se pinta de él. */
+  function poner(nuevo: Beat): void {
+    clearTimeout(entrando);
+    clearTimeout(espera);
+    entrando = undefined;
+    cierra = Infinity;
+    proximo = null;
+    beat = nuevo;
+    engine.playMode = nuevo.modo;
+    sabido = true;
+    store.replaceProject(nuevo.proyecto);
+    sabido = false;
+  }
+
+  /** El que esperaba ya se oye, desde el instante `cuando`. */
+  function entrar(cuando = performance.now()): void {
+    const nuevo = proximo!;
+    poner(nuevo);
+    reloj.parar();
+    reloj.aviso(0, cuando, nuevo.proyecto.tempo, nuevo.largo);
+  }
+
+  /** Cierra el bucle en el compás que suena: justo ahí el motor cambia de beat, sin perder una muestra. */
+  function encolar(): void {
+    clearTimeout(espera);
+    if (!proximo) return;
+    const va = posicion();
+    const fin = (Math.floor(va / COMPAS) + 1) * COMPAS;
+    if (((fin - va) * 60000) / store.project.tempo < JUSTO_MS) {
+      espera = setTimeout(encolar, JUSTO_MS * 1.5);
+      return;
+    }
+    cierra = fin;
+    engine.setLoop(fin - COMPAS, fin, true);
+    engine.queueSnapshot(proximo.proyecto, proximo.modo);
+  }
+
+  /** Los sonidos que el motor aún no tiene. */
+  async function subir(muestras: readonly Muestra[]): Promise<void> {
+    await Promise.all(muestras.filter((m) => !subidas.has(m.id)).map(async ({ id, url }) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`No llega ${url}: ${r.status}`);
+      await engine.loadSample(id, await r.arrayBuffer());
+      subidas.add(id);
+    }));
+  }
 
   engine.onMeters = (cuadro) => {
     if (!sonando || !cuadro.playing) return;
+    const va = cuadro.positionBeats;
+    const ahora = performance.now();
+    const salta = va < motor.beat;
+    motor = { beat: va, ahora };
     // Se dibuja lo que se OYE: el motor va por delante lo que tarda la mezcla y el aparato en sonar.
+    const segundos = (engine.outputLatencySeconds() ?? 0) + engine.mixLatencySeconds();
+    // Solo si ya está encolado: el que aún espera su sitio ve pasar la vuelta del que suena.
+    if (proximo && salta && cierra < Infinity && !entrando) {
+      const falta = Math.max(0, segundos * 1000 - (va * 60000) / proximo.proyecto.tempo);
+      entrando = setTimeout(entrar, falta, ahora + falta);
+    }
+    if (entrando) return;
     const bpm = store.project.tempo;
-    const retraso = ((engine.outputLatencySeconds() ?? 0) + engine.mixLatencySeconds()) * (bpm / 60);
-    if (cuadro.positionBeats >= retraso) reloj.aviso(cuadro.positionBeats - retraso, performance.now(), bpm, 4);
+    const retraso = segundos * (bpm / 60);
+    if (va >= retraso) reloj.aviso(va - retraso, ahora, bpm, beat.largo);
   };
 
-  return {
+  const vestido = (b: Beat) => estudio.vestir?.(b) ?? b;
+
+  const estudio: Estudio = {
     store,
     engine,
     reloj,
+    vestir: null,
+    get beat() {
+      return beat;
+    },
 
-    async tocar() {
+    async tocar(otro) {
       const mio = ++turno;
+      if (otro) pedido++;
       await engine.init();
+      if (otro) await subir(otro.muestras);
       if (mio !== turno) return false;
-      engine.playMode = { mode: 'pattern', patternId: store.project.patternOrder[0]! };
+      if (otro) poner(vestido(otro));
+      engine.playMode = beat.modo;
       engine.syncProject(store.project);
+      // Sin la región que dejó el último cambio de beat, si la hubo.
+      engine.setLoop(0, 0, true);
       fundir(volumen, SEMICORCHEA);
       reloj.parar();
+      motor = { beat: 0, ahora: performance.now() };
       sonando = true;
       engine.play(0);
       return true;
+    },
+
+    async cambiar(otro) {
+      const mio = ++pedido;
+      await subir(otro.muestras);
+      if (mio !== pedido) return;
+      if (!sonando) return poner(vestido(otro));
+      if (yaCambio()) entrar();
+      proximo = vestido(otro);
+      encolar();
     },
 
     parar(fundido = SEMICORCHEA) {
@@ -127,6 +241,8 @@ export function crearEstudio(vacio = false): Estudio {
       sonando = false;
       reloj.parar();
       fundir(0, fundido);
+      // El que esperaba su compás es ya el de la página: es el que sonará al volver a pulsar.
+      if (proximo) poner(proximo);
       setTimeout(() => {
         if (mio !== turno) return;
         engine.stop();
@@ -140,8 +256,10 @@ export function crearEstudio(vacio = false): Estudio {
       if (sonando) fundir(volumen, 0.03);
     },
 
-    golpe(hueco, poner) {
-      const comando = comandoDeGolpe(store.project, hueco, poner, newId);
+    golpe(hueco, ponerlo) {
+      // El que ya está sonando en el motor es el que se edita.
+      if (yaCambio()) entrar();
+      const comando = comandoDeGolpe(store.project, beat.partes, hueco, ponerlo, newId);
       if (comando) store.dispatch(comando);
     },
 
@@ -156,4 +274,5 @@ export function crearEstudio(vacio = false): Estudio {
       });
     },
   };
+  return estudio;
 }

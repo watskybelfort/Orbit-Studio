@@ -48,6 +48,14 @@ describe('reloj: el cabezal entre un aviso del motor y el siguiente', () => {
     expect(peor).toBeLessThan(beats(9));
   });
 
+  it('un beat de cuatro compases da la vuelta al cuarto, no al primero', () => {
+    const r = new Reloj();
+    r.aviso(3.9, 0, BPM, 16);
+    expect(r.leer(100)).toBeCloseTo(3.9 + beats(100));
+    r.aviso(15.9, 46, BPM, 16);
+    expect(r.leer(146)).toBeCloseTo(15.9 + beats(100) - 16);
+  });
+
   it('un salto de verdad se toma tal cual', () => {
     const r = new Reloj();
     r.aviso(0.1, 0, BPM, 4);

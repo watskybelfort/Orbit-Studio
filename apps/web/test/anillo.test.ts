@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { createProjectFromTemplate, newId, ProjectStore } from '@orbit/core';
 import { describe, expect, it } from 'vitest';
 import { EMBLEMA } from '../../../packages/ui/src/marca/trazos';
-import { comandoDeGolpe, leerCompas } from '../src/anillo/compas';
+import { comandoDeGolpe, leerCompas, type Partes, partesDe } from '../src/anillo/compas';
 import { angulo, BOMBO, CAJA, CINTA, distancia, enPunto, HATS, mover, PASOS, type Hueco } from '../src/anillo/geometria';
 import { DURA, enReposo, Pintor, trazarCinta, type Escena, type Paleta } from '../src/anillo/pintar';
 // @ts-expect-error -- guion .mjs sin tipos
@@ -72,7 +72,7 @@ describe('el compás', () => {
   it('poner y quitar un golpe son comandos de la app: se ven y se deshacen', () => {
     const store = new ProjectStore(createProjectFromTemplate('trap'));
     const tocar = (h: Hueco, si: boolean) => {
-      const c = comandoDeGolpe(store.project, h, si, newId);
+      const c = comandoDeGolpe(store.project, partesDe(store.project), h, si, newId);
       if (c) store.dispatch(c);
       return c?.type ?? null;
     };
@@ -84,6 +84,28 @@ describe('el compás', () => {
     expect(dibujo(store)[1]).toBe('............x...');
     store.undo();
     expect(dibujo(store)[1]).toBe('....x.......x...');
+  });
+
+  it('un beat largo enseña el compás que suena, y un golpe puesto a mano entra en todos', () => {
+    const store = new ProjectStore(createProjectFromTemplate('trap'));
+    const [patron] = store.project.patternOrder;
+    const [bajo, canal] = store.project.channelOrder;
+    const { id, name, notes } = store.project.patterns[patron!]!;
+    // El mismo patrón, de dos compases: en el segundo, el bombo va una semicorchea después.
+    const segundo = (c: string, mueve: number) => notes[c]!.map((n) => ({ ...n, id: newId(), start: n.start + 4 + (n.key === 36 ? mueve : 0) }));
+    store.dispatch({ type: 'patchPattern', patternId: id, patch: { name, length: 8 } });
+    store.dispatch({ type: 'addNotes', patternId: id, channelId: canal!, notes: segundo(canal!, 0.25) });
+    store.dispatch({ type: 'addNotes', patternId: id, channelId: bajo!, notes: segundo(bajo!, 0) });
+    const partes: Partes = partesDe(store.project);
+    const bombo = (cual: number) => leerCompas(store.project, partes, cual).golpes[0]!.map((v) => (v ? 'x' : '.')).join('');
+    expect([bombo(0), bombo(1)]).toEqual(['x.....x...x.....', '.x.....x...x....']);
+    expect(leerCompas(store.project, partes, 1).bajo).toEqual(leerCompas(store.project, partes, 0).bajo);
+    const tocar = (paso: number, si: boolean) => store.dispatch(comandoDeGolpe(store.project, partes, { carril: 0, paso }, si, newId)!);
+    // Donde ya había uno no se pone otro encima; donde no, sí.
+    tocar(0, true);
+    expect([bombo(0), bombo(1)]).toEqual(['x.....x...x.....', 'xx.....x...x....']);
+    tocar(0, false);
+    expect([bombo(0), bombo(1)]).toEqual(['......x...x.....', '.x.....x...x....']);
   });
 
   it('la cinta del 808 no se sale de su banda y va siempre hacia delante', () => {

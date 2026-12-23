@@ -6,7 +6,7 @@
  * compás ya viene escrito en el HTML. Mientras, el cabezal late.
  */
 
-import { type Compas, leerCompas } from '../anillo/compas';
+import { COMPAS, type Compas, leerCompas } from '../anillo/compas';
 import { angulo, BOMBO, CAJA, enPunto, HATS, mover, PASOS, type Hueco } from '../anillo/geometria';
 import { DURA, type Escena, FORMA_DEL_LOGO, leerPaleta, Pintor } from '../anillo/pintar';
 import { sesion } from './sesion';
@@ -61,6 +61,8 @@ export function montarAnillo(caja: HTMLElement): void {
   let cuadro = 0;
   let antes = 0;
   let paso = -1;
+  /** Qué compás del beat suena. El de la portada tiene uno; los del compositor, cuatro. */
+  let compas = 0;
   let vueltas = 0;
   let enCentro = false;
   let tocado = false;
@@ -71,9 +73,15 @@ export function montarAnillo(caja: HTMLElement): void {
   function sonar(ahora: number): void {
     const { estudio } = sesion;
     if (sesion.estado !== 'sonando' || !estudio?.reloj.enMarcha) return;
-    const va = estudio.reloj.leer(ahora) / 4;
+    const beats = estudio.reloj.leer(ahora);
+    const va = (beats % COMPAS) / COMPAS;
     escena.fraccion = reducido.matches ? QUIETO : va;
     const nuevo = Math.floor(va * PASOS) % PASOS;
+    const cual = Math.floor(beats / COMPAS);
+    if (cual !== compas) {
+      compas = cual;
+      leer();
+    }
     if (nuevo === paso) return;
     if (nuevo < paso && ++vueltas === 1 && !tocado) pista!.hidden = false;
     // Si se perdió algún fotograma, los golpes de en medio también se encienden.
@@ -136,7 +144,7 @@ export function montarAnillo(caja: HTMLElement): void {
   const hay = (h: Hueco) => escena.compas.golpes[h.carril]![h.paso]! > 0;
 
   function marcar(): void {
-    teclas.forEach((fila, carril) => fila.forEach((b, s) => b.setAttribute('aria-pressed', String(hay({ carril, paso: s })))));
+    teclas.forEach((fila, carril) => fila.forEach((b, s) => { b.ariaPressed = String(hay({ carril, paso: s })); }));
   }
 
   function poner(h: Hueco, si: boolean): void {
@@ -154,18 +162,21 @@ export function montarAnillo(caja: HTMLElement): void {
     if (sesion.estado === 'parado') tocar();
   }
 
+  /** Lo que hay en el proyecto que suena, a la escena. */
+  function leer(): void {
+    const { store, beat } = sesion.estudio!;
+    escena.compas = leerCompas(store.project, beat.partes, compas);
+    escena.tempo = store.project.tempo;
+    marcar();
+    despertar();
+  }
+
   /** Desde que llega el estudio, el anillo pinta lo que hay en su proyecto. */
   let enchufado = false;
   function enchufar(): void {
     if (enchufado) return;
     enchufado = true;
-    const { store } = sesion.estudio!;
-    const leer = () => {
-      escena.compas = leerCompas(store.project);
-      escena.tempo = store.project.tempo;
-      marcar();
-    };
-    store.subscribe(leer);
+    sesion.estudio!.store.subscribe(leer);
     for (const [h, si] of cola.splice(0)) sesion.estudio!.golpe(h, si);
     leer();
   }
@@ -204,6 +215,7 @@ export function montarAnillo(caja: HTMLElement): void {
       escena.paso = null;
       escena.encima = null;
       paso = -1;
+      compas = 0;
       vueltas = 0;
       if (!vacio) {
         if (capa.contains(document.activeElement)) boton?.focus();
