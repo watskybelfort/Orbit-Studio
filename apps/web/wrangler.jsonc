@@ -1,0 +1,12 @@
+// Cloudflare, solo archivos: sin `main`, así que no hay código en un servidor,
+// nada se cobra por visita y no hay nada que saturar. No se publica desde aquí
+// ni desde ninguna acción automática: lo hace una persona, a mano.
+{
+  "name": "orbit-studio",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  }
+}

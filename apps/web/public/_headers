@@ -1,0 +1,18 @@
+# Las cabeceras con las que Cloudflare sirve la web. `npm run web:preview` las
+# aplica igual, así que lo que se prueba en local es lo que se publica.
+#
+# Solo archivos propios: ni un script, letra, imagen o petición de otra casa, ni
+# código escrito dentro del HTML. Por eso en las páginas no hay ningún
+# `style="…"` ni `<script>` con código. Lo comprueba test/cabeceras.test.ts.
+
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: microphone=(self), camera=(), geolocation=(), payment=()
+
+# Llevan su huella en el nombre: si cambia el contenido, cambia la dirección.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
