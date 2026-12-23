@@ -12,6 +12,19 @@ html[data-style='soft'] .pr-toolbar {
   border-bottom-color: var(--hairline);
 }
 
+/* En estrecho baja de línea, como las barras de los demás editores: desplazarse de lado
+   escondía botones. Lo de ver baja junto, a la derecha. */
+@container pr-toolbar (max-width: 760px) {
+  html[data-style='soft'] .pr-toolbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  html[data-style='soft'] .pr-group-view {
+    margin-left: auto;
+  }
+}
+
 html[data-style='soft'] .pr-group {
   gap: 4px;
   padding: 0 10px;
