@@ -57,6 +57,7 @@ import { orbitPathFromArgv } from './launch-args';
 import { createMainLog } from './main-log';
 import { isAllowedPermission } from './permissions';
 import { qaInstance, silenceNativeUi } from './qa-instance';
+import { createQuitOrder } from './quit-order';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -623,6 +624,11 @@ let closeRequestInFlight = false;
 let closePromptOpen = false;
 /** La app está saliendo: los renderers que se van no son caídas que avisar. */
 let appQuitting = false;
+const quitOrder = createQuitOrder({
+  mainAlive: () => mainWindow !== null && !mainWindow.isDestroyed(),
+  closeMain: () => mainWindow?.close(),
+  quit: () => app.quit(),
+});
 
 /**
  * Compuerta «geometría asentada» de cada ventana principal, por su
@@ -968,6 +974,7 @@ function createWindow(): BrowserWindow {
     }).then(({ response: choice }) => {
       closePromptOpen = false;
       if (win.isDestroyed()) return;
+      if (choice === 2) quitOrder.stayed();
       if (choice === 1) {
         unsavedChanges = false;
         closeRequestInFlight = false;
@@ -1044,6 +1051,7 @@ function createWindow(): BrowserWindow {
   win.on('closed', () => {
     if (mainWindow === win) {
       mainWindow = null;
+      quitOrder.mainClosed();
       claudeDispatch.markGone('closed');
     }
   });
@@ -1397,6 +1405,7 @@ function registerIpc(): void {
    */
   ipcMain.handle('app:save-and-close-cancelled', () => {
     closeRequestInFlight = false;
+    quitOrder.stayed();
   });
 
   /**
@@ -2537,6 +2546,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
   appQuitting = true;
+  quitOrder.asked(event);
 });
