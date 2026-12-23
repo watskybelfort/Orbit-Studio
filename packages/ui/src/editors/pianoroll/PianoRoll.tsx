@@ -24,8 +24,11 @@ import {
   midiNoteName,
   newId,
   patternInUse,
+  ringBeats,
   rotate,
   shiftVelocity,
+  slideFollowsNote,
+  slideShape,
   strum,
   type Command,
   type Note,
@@ -549,6 +552,7 @@ export function PianoRoll() {
   const drawPlayheadRef = useRef(drawPlayhead);
   drawPlayheadRef.current = drawPlayhead;
 
+  const ring = channel ? ringBeats(project, channel) : 0;
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
@@ -708,19 +712,21 @@ export function PianoRoll() {
 
     // Rampas de slide (C-13), como FL: una curva del centro de la nota que
     // sonaba (la misma que elige el motor, `slideSource`) al centro de la nota
-    // con slide, con la forma exponencial del portamento del 808 y el largo
-    // de su glide (`slideRampBeats`). Sin nota sonando, el motor no desliza y
-    // no hay rampa: queda solo la marca.
+    // con slide. Si dura lo que su nota, la curva del motor punto a punto; si
+    // no, la forma exponencial del portamento del 808 y el largo de su glide
+    // (`slideRampBeats`). Sin nota sonando, el motor no desliza y no hay
+    // rampa: queda solo la marca.
     const glideSec = channel?.params['glide'] ?? 0.06;
+    const byNote = channel !== undefined && slideFollowsNote(channel.kind, channel.params);
     ctx.strokeStyle = col('--text');
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     for (const n of live) {
       if (!n.slide || d?.erased?.has(n.id)) continue;
-      const from = slideSource(live, n);
+      const from = slideSource(live, n, ring);
       if (!from || from.key === n.key) continue;
       const x0 = beatToX(n.start);
-      const x1 = x0 + Math.max(6, slideRampBeats(glideSec, project.tempo, n.duration) * zoomX);
+      const x1 = x0 + Math.max(6, (byNote ? n.duration : slideRampBeats(glideSec, project.tempo, n.duration)) * zoomX);
       if (x1 < 0 || x0 > w) continue;
       const y0 = keyToY(from.key) + rowH / 2;
       const y1 = keyToY(n.key) + rowH / 2;
@@ -728,9 +734,13 @@ export function PianoRoll() {
       ctx.globalAlpha = 0.9;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
-      // Control en la altura de llegada, pegado al inicio: sale casi vertical
-      // y aterriza plano, que es como suena un glide exponencial.
-      ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.15, y1, x1, y1);
+      if (byNote) {
+        for (let i = 1; i <= 24; i++) ctx.lineTo(x0 + ((x1 - x0) * i) / 24, y0 + (y1 - y0) * slideShape(i / 24));
+      } else {
+        // Control en la altura de llegada, pegado al inicio: sale casi vertical
+        // y aterriza plano, que es como suena un glide exponencial.
+        ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.15, y1, x1, y1);
+      }
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(x0, y0, 2.5, 0, Math.PI * 2);
@@ -835,7 +845,7 @@ export function PianoRoll() {
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
     drawPlayheadRef.current();
-  }, [notes, pattern, channel, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, scrollY, drumView, snapStep]);
+  }, [notes, pattern, channel, ring, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, scrollY, drumView, snapStep]);
 
   useEffect(() => {
     draw();

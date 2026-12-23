@@ -435,6 +435,7 @@
 
 .km-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
@@ -474,6 +475,11 @@
 }
 
 /* El nombre de la nota junto al número: nadie piensa en MIDI 63. */
+.km-field input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--accent);
+}
+
 .km-field em {
   font-style: normal;
   color: var(--text-dim);

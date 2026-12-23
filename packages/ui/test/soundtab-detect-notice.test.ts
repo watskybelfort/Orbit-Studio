@@ -19,9 +19,9 @@ import { readSource } from './read-source';
 
 const source = readSource('editors/channel/SoundTab.tsx');
 
-/** Cuerpo del manejador de detección, aislado del resto del componente. */
+/** Cómo se lee el sample y el manejador de detección, aislados del resto del componente. */
 const body = source.slice(
-  source.indexOf('const cutByTransients'),
+  source.indexOf('async function decodeSample'),
   source.indexOf('const trim ='),
 );
 

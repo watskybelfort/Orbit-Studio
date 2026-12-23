@@ -109,6 +109,8 @@ export function readNumber(text: string): number | null {
 }
 
 const SAMPLES = 64;
+/** Uno que va de paso en paso se mira entero hasta aquí: cada nota de un teclado se lee distinta. */
+const MAX_STEPS = 256;
 const HALVINGS = 40;
 
 /** Primer punto donde `test` se cumple, sabiendo que en `from` no y en `to` sí. */
@@ -128,7 +130,9 @@ export function parseValue(text: string, scale: ValueScale): number | null {
   const typed = fold(text);
   if (typed === '') return null;
   const shownAt = (t: number) => fold(scale.format(scale.fromPosition(t)));
-  const samples = Array.from({ length: SAMPLES + 1 }, (_, i) => ({ t: i / SAMPLES, text: shownAt(i / SAMPLES) }));
+  const steps = scale.step ? Math.round((scale.max - scale.min) / scale.step) : 0;
+  const count = steps > SAMPLES && steps <= MAX_STEPS ? steps : SAMPLES;
+  const samples = Array.from({ length: count + 1 }, (_, i) => ({ t: i / count, text: shownAt(i / count) }));
 
   const finish = (value: number): number => {
     const v = scale.step ? Math.round(value / scale.step) * scale.step : value;

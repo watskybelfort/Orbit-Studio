@@ -153,14 +153,15 @@ export function shiftKeyPatches(
  * reusa la ÚLTIMA voz del canal que sigue sonando cuando él empieza. En el
  * lienzo eso es la nota que empezó antes y aún no acabó (la más reciente; en
  * empate, la última del array, que es la última voz que nació). Sin ninguna
- * sonando, el motor dispara una voz nueva y no hay glide: `null`.
+ * sonando, el motor dispara una voz nueva y no hay glide: `null`. `ring` son
+ * los beats que suena una nota aunque sea corta (`ringBeats`).
  */
-export function slideSource(notes: readonly Note[], slide: Note): Note | null {
+export function slideSource(notes: readonly Note[], slide: Note, ring = 0): Note | null {
   let best: Note | null = null;
   for (const n of notes) {
     if (n.id === slide.id) continue;
     if (n.start >= slide.start - 1e-9) continue;
-    if (n.start + n.duration <= slide.start + 1e-9) continue;
+    if (n.start + Math.max(n.duration, ring) <= slide.start + 1e-9) continue;
     if (!best || n.start >= best.start) best = n;
   }
   return best;

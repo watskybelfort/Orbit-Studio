@@ -305,6 +305,30 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
                   onChange={(e) => patchZone(z.id, { gain: Number(e.target.value) }, tr('ganancia', 'gain'))}
                 />
               </label>
+              <label className="km-field" title={tr('Suena entera aunque la nota sea corta', 'Plays whole even if the note is short')}>
+                <span>{tr('Entera', 'Whole')}</span>
+                <input
+                  type="checkbox"
+                  checked={z.oneShot ?? (channel.params['oneShot'] ?? 0) >= 0.5}
+                  onChange={(e) => patchZone(z.id, { oneShot: e.target.checked }, tr('suena entera', 'one-shot'))}
+                />
+              </label>
+              <label
+                className="km-field"
+                title={tr(
+                  'Grupo de corte: las zonas con el mismo número se callan entre ellas (0, ninguno)',
+                  'Choke group: zones with the same number cut each other off (0, none)',
+                )}
+              >
+                <span>{tr('Corte', 'Choke')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={8}
+                  value={z.cutGroup ?? 0}
+                  onChange={(e) => patchZone(z.id, { cutGroup: Number(e.target.value) }, tr('grupo de corte', 'choke group'))}
+                />
+              </label>
               <button
                 className="custom-del"
                 title={tr('Quitar esta zona', 'Remove this zone')}

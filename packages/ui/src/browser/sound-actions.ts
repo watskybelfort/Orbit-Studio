@@ -43,6 +43,7 @@ import { useUiStore } from '../state/ui';
 import { planBeatImport } from '../editors/playlist/beat-import';
 import { heardOf, stopPreview } from './preview-state';
 import { readSampleBytes, sha1Hex } from './sample-io';
+import { playingParams } from './sound-playing';
 
 // Compatibilidad: media UI sigue leyendo estas dos desde aquí.
 export { readSampleBytes, sha1Hex } from './sample-io';
@@ -535,7 +536,12 @@ export function keymapOf(sound: LoadedSound): KeymapZone[] | undefined {
  */
 function soundFor(sound: LoadedSound): ChannelSound {
   const keymap = keymapOf(sound);
-  return { sampleId: mainPart(sound).id, name: sound.entry.name, ...(keymap ? { keymap } : null) };
+  return {
+    sampleId: mainPart(sound).id,
+    name: sound.entry.name,
+    ...(keymap ? { keymap } : null),
+    params: playingParams(sound.entry, keymap !== undefined),
+  };
 }
 
 /** Lo que dura una prueba de sonidos en un canal: se escuchan, y es un solo deshacer. */
@@ -617,9 +623,10 @@ export async function addSamplerChannels(
     const taken = new Set<number>();
     for (const [n, sound] of loaded.entries()) {
       const { entry } = sound;
-      const { sampleId, name, keymap } = soundFor(sound);
+      const { sampleId, name, keymap, params } = soundFor(sound);
       const channel = createChannel('sampler', count++, name);
       channel.sampleId = sampleId;
+      Object.assign(channel.params, params);
       if (keymap) channel.keymap = keymap;
       if (place.groupId) channel.groupId = place.groupId;
       if (entry.gainSuggestion !== undefined) {

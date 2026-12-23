@@ -34,6 +34,7 @@ import {
   type RiffCharacter,
   autoMapKeymap,
   createChannel,
+  freshInstrumentParams,
   createKeymapZone,
   createPattern,
   dbToGain,
@@ -1007,6 +1008,7 @@ export class ToolExecutor {
     }
     const name = optString(a, 'name');
     const channel = createChannel(kind, this.project.channelOrder.length, name);
+    Object.assign(channel.params, freshInstrumentParams(kind));
     const mixerTrack = optNumber(a, 'mixerTrack');
     if (mixerTrack !== undefined) {
       this.mixerTrack(mixerTrack); // valida el rango

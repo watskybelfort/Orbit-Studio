@@ -54,6 +54,7 @@ import {
   channelInUse,
   busOfChannel,
   createChannel,
+  freshInstrumentParams,
   duplicateChannelCommands,
   freeBusTrack,
   defaultMixerTrackName,
@@ -895,6 +896,7 @@ export function ChannelRack() {
 
   const addChannel = (kind: InstrumentKind) => {
     const channel = createChannel(kind, project.channelOrder.length);
+    Object.assign(channel.params, freshInstrumentParams(kind));
     // A su insert libre (si la preferencia está encendida), en el MISMO
     // comando: un paso de undo, y el Mixer enseña el canal con su nombre.
     routeNewChannel(store.project, channel);

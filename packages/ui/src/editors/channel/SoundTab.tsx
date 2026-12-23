@@ -17,6 +17,8 @@ import {
   instrumentSpecs,
   MAX_SLICE_POINTS,
   evenSlicePoints,
+  keyNearMiddle,
+  keyRootName,
   midiNoteName,
   normalizeSlicePoints,
   paramLabel,
@@ -26,7 +28,7 @@ import {
   type Channel,
   type SampleRef,
 } from '@orbit/core';
-import { detectTransients } from '@orbit/engine';
+import { detectRootNote, detectTransients } from '@orbit/engine';
 import { PopupButton } from '../../kit';
 import { readSampleBytes } from '../../browser/sound-actions';
 import { store } from '../../state/app';
@@ -40,7 +42,7 @@ import { SampleWave } from './SampleWave';
  * Parámetros del sampler que forman el bloque de recorte y forma. El orden es
  * el de la cabeza: primero dónde entra y dónde corta, luego cómo entra y sale.
  */
-const TRIM_KEYS = ['start', 'end', 'fadeIn', 'fadeOut', 'gain', 'reverse', 'polarity', 'loop'];
+const TRIM_KEYS = ['oneShot', 'start', 'end', 'fadeIn', 'fadeOut', 'gain', 'reverse', 'polarity', 'loop'];
 
 /**
  * Cuánto se afina el detector de golpes. Un loop de boom bap con el ajuste
@@ -55,6 +57,34 @@ const GRAINS: { id: GrainId; label: string; sensitivity: number; minSpacingSec: 
   { id: 'normal', label: tr('Normal', 'Normal'), sensitivity: 0.45, minSpacingSec: 0.05 },
   { id: 'muchos', label: tr('Todo detalle', 'Every detail'), sensitivity: 0.7, minSpacingSec: 0.02 },
 ];
+
+/** El audio de un sample para analizarlo aquí. Si no se puede, el error dice qué hacer. */
+async function decodeSample(sample: SampleRef): Promise<AudioBuffer> {
+  const bytes = await readSampleBytes(sample.path);
+  if (!bytes) {
+    throw new Error(
+      tr(
+        'no se pudo leer el archivo; revisa que siga en su sitio',
+        'the file could not be read; check that it is still where it was',
+      ),
+    );
+  }
+  const ctx = new OfflineAudioContext(2, 1, 48000);
+  let decoded: AudioBuffer;
+  try {
+    decoded = await ctx.decodeAudioData(bytes);
+  } catch {
+    // El DOMException del navegador viene en inglés y sin qué hacer; el
+    // caso típico es un archivo a medias o con una extensión que no es audio.
+    throw new Error(
+      tr(
+        'el archivo no se pudo decodificar como audio; comprueba que no esté dañado',
+        'the file could not be decoded as audio; check that it is not damaged',
+      ),
+    );
+  }
+  return decoded;
+}
 
 export interface SoundTabProps {
   channel: Channel;
@@ -103,29 +133,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
     setDetecting(true);
     setDetectError(null);
     try {
-      const bytes = await readSampleBytes(sample.path);
-      if (!bytes) {
-        throw new Error(
-          tr(
-            'no se pudo leer el archivo; revisa que siga en su sitio',
-            'the file could not be read; check that it is still where it was',
-          ),
-        );
-      }
-      const ctx = new OfflineAudioContext(2, 1, 48000);
-      let decoded: AudioBuffer;
-      try {
-        decoded = await ctx.decodeAudioData(bytes);
-      } catch {
-        // El DOMException del navegador viene en inglés y sin qué hacer; el
-        // caso típico es un archivo a medias o con una extensión que no es audio.
-        throw new Error(
-          tr(
-            'el archivo no se pudo decodificar como audio; comprueba que no esté dañado',
-            'the file could not be decoded as audio; check that it is not damaged',
-          ),
-        );
-      }
+      const decoded = await decodeSample(sample);
       const left = decoded.getChannelData(0);
       const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
       const preset = GRAINS.find((g) => g.id === grain) ?? GRAINS[1]!;
@@ -150,6 +158,29 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
       );
     } catch (err) {
       setDetectError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const [rootNote, setRootNote] = useState<string | null>(null);
+  /** Escucha el sample y pone su nota original en la octava más cercana al do central, donde sonaba tal cual. */
+  const findRoot = async () => {
+    if (!sample || detecting) return;
+    setDetecting(true);
+    try {
+      const audio = await decodeSample(sample);
+      const left = audio.getChannelData(0);
+      const found = detectRootNote(left, audio.numberOfChannels > 1 ? audio.getChannelData(1) : left, audio.sampleRate);
+      if (found === null) {
+        setRootNote(tr('No se oye una nota clara: ponla a mano.', 'No clear note heard: set it by hand.'));
+        return;
+      }
+      const root = keyNearMiddle(Math.round(found));
+      setParam('root', root, 'RootKey');
+      setRootNote(tr(`Suena en ${keyRootName(root)}.`, `It sounds in ${keyRootName(root)}.`));
+    } catch (err) {
+      setRootNote(err instanceof Error ? err.message : String(err));
     } finally {
       setDetecting(false);
     }
@@ -354,6 +385,22 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
                 paramRef={{ kind: 'channel', channelId: channel.id, param: spec.key }}
               />
             ))}
+          </div>
+        )}
+        {isSampler && sample && !channel.keymap?.length && (
+          <div className="chan-slice-tools">
+            <button
+              className="chan-slice-btn"
+              onClick={() => void findRoot()}
+              disabled={detecting}
+              title={tr(
+                'Escucha el sample y pone su nota original: cada tecla dará la nota que dice',
+                'Listens to the sample and sets its root note: every key will play the note it says',
+              )}
+            >
+              {detecting ? tr('Escuchando…', 'Listening…') : tr('Buscar su nota', 'Find its note')}
+            </button>
+            {rootNote && <span className="chan-group-sub" role="status">{rootNote}</span>}
           </div>
         )}
       </section>
