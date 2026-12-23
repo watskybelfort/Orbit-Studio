@@ -75,7 +75,7 @@ fileAssociations:
   - ext: orbit
     name: Orbit Studio Project
     description: Proyecto de Orbit Studio
-    icon: resources/icon.ico
+    icon: resources/documento.ico
     role: Editor
 win:
   target:
@@ -86,4 +86,5 @@ nsis:
   oneClick: true
   perMachine: false
   artifactName: Orbit-Studio-Setup-${version}.exe
+  include: instalador/installer.nsh
   shortcutName: Orbit Studio

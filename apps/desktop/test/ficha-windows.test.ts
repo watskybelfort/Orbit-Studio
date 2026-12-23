@@ -67,3 +67,27 @@ describe('la ficha de Orbit en Windows', () => {
     expect(metadata.name).toBe('@orbit/desktop');
   });
 });
+
+describe('los .orbit en el Explorador (INS-13)', () => {
+  const nsh = readFileSync(join(desktop, 'instalador', 'installer.nsh'), 'utf8');
+
+  it('llevan su propio icono, que no es el de la app', () => {
+    const [app, documento] = [/^ {2}icon: (.+)$/m, /^ {4}icon: (.+)$/m].map((re) => re.exec(yml)?.[1]?.trim() ?? '');
+    expect(app).toMatch(/\.ico$/);
+    expect(documento).toMatch(/\.ico$/);
+    expect(readFileSync(join(desktop, documento!)).equals(readFileSync(join(desktop, app!)))).toBe(false);
+  });
+
+  it('el programa y el archivo van entre comillas: la ruta tiene espacios', () => {
+    expect(yml).toMatch(/^ {2}include: instalador\/installer\.nsh$/m);
+    const orden = /\\shell\\open\\command" "" '([^']+)'/.exec(nsh)?.[1];
+    expect(orden).toBe('"$appExe" "%1"');
+  });
+
+  it('se escribe después de lo que registra la plantilla, y por eso queda', () => {
+    const plantilla = readFileSync(deBuilder.resolve('app-builder-lib/templates/nsis/installSection.nsh'), 'utf8');
+    const [registra, corrige] = ['registerFileAssociations', 'customInstall'].map((m) => plantilla.indexOf(`!insertmacro ${m}`));
+    expect(registra).toBeGreaterThan(0);
+    expect(corrige).toBeGreaterThan(registra!);
+  });
+});
