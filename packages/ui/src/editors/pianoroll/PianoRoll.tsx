@@ -43,6 +43,7 @@ import { useCollabStore } from '../../collab/collab-state';
 import { reportActivity } from '../../collab/presence';
 import { canRemovePattern, patternClipsHint, removePattern } from '../../palette/default-commands';
 import { setActivePattern, store } from '../../state/app';
+import { setProjectKey } from '../../state/project-key';
 import { packNotes, readClipboard, setClipboard, unpackNotes } from '../../state/clipboard';
 import { activeEditTarget, claimEditFocus, registerEditActions } from '../../state/edit-focus';
 import { editNotes } from '../../state/edit-notes';
@@ -86,7 +87,7 @@ import {
   slideSource,
   transposePatches,
 } from './note-tools';
-import { projectKeySignature, scaleFromProjectKey } from './scale-default';
+import { NO_KEY, pickKey, scaleFromProjectKey } from './scale-default';
 import { allOutOfSight, homeKey, openingScroll, type RollView } from './scroll-to-notes';
 import { TOOLS, applySliceCuts, occupied, sliceCuts, type PianoRollTool } from './tools';
 import { pianoRollPaletteCommands } from './palette-actions';
@@ -227,11 +228,12 @@ export function PianoRoll() {
   const session = useRef<ToolSession | null>(null);
   /** Las notas que se dibujen nacen con slide (tecla S sin nada elegido). */
   const [slideMode, setSlideMode] = useState(false);
-  // Arranca en la tonalidad del tema (Fa menor solo si el tema no tiene).
-  const [scaleRoot, setScaleRoot] = useState(() => scaleFromProjectKey(store.project.key).root);
-  const [scaleName, setScaleName] = useState<string>(() => scaleFromProjectKey(store.project.key).scaleName);
+  // La del tema: aquí no hay otra (`scale-default.ts`).
+  const hasKey = !!project.key;
+  const { root: scaleRoot, scaleName } = scaleFromProjectKey(project.key);
   /** Bloqueo a escala: crear/mover notas se ajusta a la escala activa. */
-  const [scaleLock, setScaleLock] = useState(false);
+  const [lockOn, setScaleLock] = useState(false);
+  const scaleLock = lockOn && hasKey;
   /** Stamp de acordes: índice en CHORDS (0 = Ninguno). */
   const [chordIdx, setChordIdx] = useState(0);
   /** Ghost notes: notas tenues de los demás canales de ESTE patrón. */
@@ -246,19 +248,7 @@ export function PianoRoll() {
   /** Deltas visuales durante el gesto (sin tocar el store hasta soltar). */
   const ghost = useRef<Map<string, Note> | null>(null);
 
-  // ── Tonalidad del tema y vista recordada ────────────────────────────────
-
-  /*
-   * Si cambia la tonalidad DEL TEMA (la deja el compositor, «Afinar al tema» o
-   * el usuario), el teclado la sigue. Elegir otra aquí es una prueba local y
-   * dura hasta el próximo cambio del tema.
-   */
-  const keySignature = projectKeySignature(project.key);
-  useEffect(() => {
-    const next = scaleFromProjectKey(store.project.key);
-    setScaleRoot(next.root);
-    setScaleName(next.scaleName);
-  }, [keySignature]);
+  // ── Vista recordada ─────────────────────────────────────────────────────
 
   /** El zoom que puso el ajuste al patrón (`placeView`), si lo puso. */
   const fittedZoom = useRef<number | null>(null);
@@ -606,7 +596,7 @@ export function PianoRoll() {
       }
       const semitone = ((k % 12) + 12) % 12;
       const isBlack = [1, 3, 6, 8, 10].includes(semitone);
-      const inSc = inScale(k, scaleRoot, scale);
+      const inSc = hasKey && inScale(k, scaleRoot, scale);
       ctx.fillStyle = inSc ? col('--pr-row-scale') : isBlack ? col('--pr-row-black') : col('--pr-row');
       ctx.fillRect(0, y0, w, snapToDevice(y + rowH, size.scaleY) - y0);
       if (semitone === 0) {
@@ -855,7 +845,7 @@ export function PianoRoll() {
     // aquí porque este dibujo es el que corre al redimensionar: la capa tiene
     // que crecer con el lienzo. Si no cambió nada, sale sin tocarla.
     drawPlayheadRef.current();
-  }, [notes, pattern, channel, ring, channelId, selection, laneMode, peers, scrollX, zoomX, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, scrollY, drumView, snapStep]);
+  }, [notes, pattern, channel, ring, channelId, selection, laneMode, peers, scrollX, zoomX, hasKey, scaleRoot, scale, showGhosts, ghostChannels, project.timeSig, project.tempo, beatToX, keyToY, tokenReader, rows, rowH, scrollY, drumView, snapStep]);
 
   useEffect(() => {
     draw();
@@ -2336,32 +2326,33 @@ export function PianoRoll() {
             <label
               className="pr-field"
               title={tr(
-                'Escala que se resalta en el teclado y a la que se ajusta el bloqueo. Arranca en la tonalidad del tema; cambiarla aquí es solo para este editor',
-                'Scale highlighted on the keyboard and used by the lock. Starts in the song’s key; changing it here only affects this editor',
+                'La tonalidad del tema: se resalta en el teclado y a ella se ajusta el bloqueo. Cambiarla aquí la cambia en todo el tema',
+                'The song’s key: highlighted on the keyboard and used by the lock. Changing it here changes it for the whole song',
               )}
             >
               <PopupButton
                 label={tr('Tónica', 'Root')}
                 size="sm"
                 classic=""
-                value={scaleRoot}
-                options={KEY_ROOT_NAMES.map((n, i) => ({ value: i, label: n }))}
-                onChange={setScaleRoot}
+                value={hasKey ? scaleRoot : NO_KEY}
+                options={[{ value: NO_KEY, label: '—' }, ...KEY_ROOT_NAMES.map((n, i) => ({ value: i, label: n }))]}
+                onChange={(root) => setProjectKey(pickKey(project.key, { root }))}
               />
               <PopupButton
                 label={tr('Escala', 'Scale')}
                 search={tr('Buscar escala', 'Search scales')}
                 size="sm"
                 classic=""
-                value={scaleName}
-                options={Object.keys(SCALES).map((s) => ({ value: s, label: scaleLabel(s) }))}
-                onChange={setScaleName}
+                value={hasKey ? scaleName : NO_KEY}
+                options={[{ value: NO_KEY, label: tr('Sin tonalidad', 'No key') }, ...Object.keys(SCALES).map((s) => ({ value: s, label: scaleLabel(s) }))]}
+                onChange={(scale) => setProjectKey(pickKey(project.key, { scale }))}
               />
             </label>
             <button
               className={`tbtn${scaleLock ? ' active' : ''}`}
               onClick={() => setScaleLock(!scaleLock)}
-              title={tr(
+              disabled={!hasKey}
+              title={!hasKey ? tr('Elige antes la tonalidad', 'Pick the key first') : tr(
                 'Bloqueo a escala: crear y mover notas se ajusta a la escala activa',
                 'Scale lock: creating and moving notes snaps to the active scale',
               )}

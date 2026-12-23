@@ -1,12 +1,12 @@
 /**
- * En qué escala arranca el Piano Roll.
+ * La escala del Piano Roll es la tonalidad del tema.
  *
  * Antes arrancaba SIEMPRE en Fa menor (`useState(5)`): con un tema en Re menor
  * el teclado resaltaba otra escala y el bloqueo llevaba las notas a la que no
- * era. Ahora arranca en la tonalidad del tema (`project.key`, la que deja el
- * compositor, «Afinar al tema» o el usuario) y la sigue cuando cambia; Fa menor
- * queda solo para un tema sin tonalidad. Elegir otra escala en el Piano Roll es
- * una prueba local: no cambia la del tema.
+ * era. Después la seguía, pero elegir otra aquí no cambiaba la del tema, y la barra
+ * y el Piano Roll decían dos tonalidades distintas. Ahora hay una sola: elegirla aquí
+ * es elegir la del tema. Sin tonalidad no se resalta ninguna escala; Fa menor queda
+ * para las herramientas que necesitan alguna (la máquina de riffs).
  *
  * Módulo puro (lo prueba `test/pianoroll-scale-default.test.ts`).
  */
@@ -27,7 +27,11 @@ export function scaleFromProjectKey(key: ProjectKey | undefined | null): PianoRo
   return { root: ((Math.round(key.root) % 12) + 12) % 12, scaleName: key.scale };
 }
 
-/** Firma estable de la tonalidad del tema, para saber cuándo cambió de verdad. */
-export function projectKeySignature(key: ProjectKey | undefined | null): string {
-  return key ? `${key.root}:${key.scale}` : '';
+/** Lo que enseña el selector sin tonalidad, y elegirlo la quita. */
+export const NO_KEY = '';
+
+/** La tonalidad del tema tras elegir aquí una tónica o una escala; `null` la quita. */
+export function pickKey(key: ProjectKey | undefined | null, pick: { root: number | typeof NO_KEY } | { scale: string }): ProjectKey | null {
+  if ('root' in pick) return pick.root === NO_KEY ? null : { root: pick.root, scale: key?.scale ?? FALLBACK_SCALE.scaleName, source: 'manual' };
+  return pick.scale === NO_KEY ? null : { root: key?.root ?? 0, scale: pick.scale, source: 'manual' };
 }

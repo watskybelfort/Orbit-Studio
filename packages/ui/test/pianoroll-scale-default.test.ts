@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { FALLBACK_SCALE, projectKeySignature, scaleFromProjectKey } from '../src/editors/pianoroll/scale-default';
+import { FALLBACK_SCALE, NO_KEY, pickKey, scaleFromProjectKey } from '../src/editors/pianoroll/scale-default';
 import { readSource } from './read-source';
 
 describe('escala de arranque', () => {
@@ -25,22 +25,22 @@ describe('escala de arranque', () => {
     expect(scaleFromProjectKey({ root: 2, scale: 'Lidio inventado', source: 'manual' })).toEqual(FALLBACK_SCALE);
   });
 
-  it('la firma cambia solo si cambia la tonalidad (no la fuente ni la confianza)', () => {
-    const a = projectKeySignature({ root: 2, scale: 'Menor natural', source: 'midi', confidence: 0.4 });
-    const b = projectKeySignature({ root: 2, scale: 'Menor natural', source: 'manual' });
-    expect(a).toBe(b);
-    expect(projectKeySignature({ root: 3, scale: 'Menor natural', source: 'manual' })).not.toBe(a);
-    expect(projectKeySignature(undefined)).toBe('');
+  it('elegir tónica o escala aquí es elegir la del tema', () => {
+    const key = { root: 2, scale: 'Dórico', source: 'midi', confidence: 0.4 } as const;
+    expect(pickKey(key, { root: 9 })).toEqual({ root: 9, scale: 'Dórico', source: 'manual' });
+    expect(pickKey(key, { scale: 'Mayor' })).toEqual({ root: 2, scale: 'Mayor', source: 'manual' });
+    expect(pickKey(undefined, { root: 9 })).toEqual({ root: 9, scale: 'Menor natural', source: 'manual' });
+    expect(pickKey(key, { root: NO_KEY })).toBeNull();
+    expect(pickKey(key, { scale: NO_KEY })).toBeNull();
   });
 });
 
 describe('PianoRoll.tsx', () => {
   const src = readSource('editors/pianoroll/PianoRoll.tsx');
 
-  it('ya no arranca en Fa menor fijo: lee la tonalidad del tema y la sigue', () => {
-    expect(src).not.toContain('useState(5)');
-    expect(src).toContain('scaleFromProjectKey(store.project.key).root');
-    expect(src).toMatch(/useEffect\(\(\) => \{\s*const next = scaleFromProjectKey\(store\.project\.key\);[\s\S]*?\}, \[keySignature\]\);/);
+  it('no guarda una tonalidad propia: lee y escribe la del tema', () => {
+    expect(src).toContain('scaleFromProjectKey(project.key)');
+    expect(src).not.toMatch(/setScaleRoot|setScaleName/);
   });
 
   it('recuerda zoom, rejilla y scroll con editor-view-prefs (sin bus de comandos)', () => {

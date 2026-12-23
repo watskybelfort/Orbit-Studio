@@ -60,6 +60,7 @@ import {
   useRecorderStore,
 } from '../state/recorder';
 import { lastLocalUndo, toast, toastWithUndo } from '../state/toasts';
+import { setProjectKey } from '../state/project-key';
 import { useUiStore } from '../state/ui';
 import { useProject, useProjectVersion } from '../state/useProject';
 import { recordVoiceTake } from '../palette/default-commands';
@@ -427,11 +428,6 @@ function VoicePrepPanel() {
 
 // ── Tonalidad del tema ──────────────────────────────────────────────────────
 
-function setKey(key: ProjectKey | null): void {
-  const label = key ? tr(`Tonalidad: ${projectKeyLabel(key)}`, `Key: ${projectKeyLabel(key)}`) : tr('Quitar la tonalidad', 'Clear the key');
-  store.dispatch({ type: 'setProjectKey', key }, { label });
-}
-
 /**
  * «Detectar»: la tonalidad que dicen las notas MIDI que suenan en el arreglo.
  * Una tonalidad elegida a mano no se pisa sin preguntar.
@@ -462,7 +458,7 @@ export async function detectProjectKey(): Promise<void> {
     });
     if (!ok) return;
   }
-  setKey(detected);
+  setProjectKey(detected);
   toastWithUndo(tr(`Tonalidad del tema: ${label}.`, `Song key: ${label}.`), lastLocalUndo(store));
 }
 
@@ -486,7 +482,7 @@ export function KeySelector({ className = 'tbtn key-select' }: { className?: str
   return (
     <MenuButton
       className={className}
-      items={() => keyMenuItems(store.project.key, { set: setKey, detect: () => void detectProjectKey(), readBeat: () => void readProjectKeyFromBeat() })}
+      items={() => keyMenuItems(store.project.key, { set: setProjectKey, detect: () => void detectProjectKey(), readBeat: () => void readProjectKeyFromBeat() })}
       title={tr('Tonalidad del tema: la usan el afinador («Afinar al tema») y «Cuadrar al proyecto»', 'Song key: used by the tuner (“Tune to the song”) and “Fit to project”')}
       aria-label={tr(`Tonalidad del tema: ${keyButtonLabel(key)}`, `Song key: ${keyButtonLabel(key)}`)}
     >
