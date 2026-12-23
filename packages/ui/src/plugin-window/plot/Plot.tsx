@@ -14,11 +14,11 @@ import {
   createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
-import { paramStep, type ParamSpec } from '@orbit/core';
+import { paramLabel, paramStep, type ParamSpec } from '@orbit/core';
 import { store } from '../../state/app';
 import { touchParam } from '../../state/param-touch';
 import type { Size } from '../../widgets/floating-place';
-import { ParamMenu } from '../../widgets/ParamMenu';
+import { ParamMenu, type NamedTarget } from '../../widgets/ParamMenu';
 import { fromPosition, toPosition } from '../../widgets/knob-scale';
 import type { SlotControls } from '../controls';
 import { beginNodeDrag, moveNode, nudge, type NodeDrag, type NodeSide, type NodeSides } from './node-drag';
@@ -288,10 +288,19 @@ export function PlotNode({ controls, name, text, x, y, at, third, shape = 'dot',
       </g>
       {(over || held) && <PlotTip size={size} x={px.x} y={px.y} text={`${name} · ${text}`} />}
       {menu && (
-        <ParamMenu value={{ reset: factory }} target={controls.ref(main.key)} x={menu.x} y={menu.y} anchor={el.current} onClose={() => setMenu(null)} />
+        <ParamMenu value={{ reset: factory }} targets={nodeTargets(controls, [x?.key, y?.key])} x={menu.x} y={menu.y} anchor={el.current} onClose={() => setMenu(null)} />
       )}
     </>
   );
+}
+
+/** Lo que mueve el nodo, cada cosa con su nombre: primero lo de lado a lado. */
+export function nodeTargets(controls: Pick<SlotControls, 'spec' | 'ref'>, keys: readonly (string | undefined)[]): NamedTarget[] {
+  return keys.flatMap((key) => {
+    const spec = key === undefined ? undefined : controls.spec(key);
+    const target = spec && controls.ref(spec.key);
+    return target ? [{ name: paramLabel(spec.label), target }] : [];
+  });
 }
 
 /** Su cifra, encima del nodo, o debajo si arriba no cabe. */

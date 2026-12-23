@@ -13,6 +13,7 @@
  * también en un editor desacoplado.
  */
 
+import { Fragment } from 'react';
 import type { ParamRef } from '@orbit/core';
 import { isAutomatableParamRef, tr } from '@orbit/core';
 import {
@@ -42,10 +43,17 @@ export interface ParamMenuValue {
   paste?: () => void;
 }
 
+export interface NamedTarget {
+  name: string;
+  target: ParamRef;
+}
+
 export interface ParamMenuProps {
   value: ParamMenuValue;
   /** Destino automatizable; sin él, el menú es solo el del valor. */
   target?: ParamRef;
+  /** Un nodo que mueve más de uno a la vez: el nombre de cada uno, encima de lo suyo. */
+  targets?: readonly NamedTarget[];
   x: number;
   y: number;
   /** El mando que abrió el menú: dice en qué ventana hay que pintarlo. */
@@ -53,7 +61,7 @@ export interface ParamMenuProps {
   onClose: () => void;
 }
 
-export function ParamMenu({ value, target, x, y, anchor, onClose }: ParamMenuProps) {
+export function ParamMenu({ value, target, targets = [], x, y, anchor, onClose }: ParamMenuProps) {
   const run = (fn: () => void) => () => {
     fn();
     onClose();
@@ -86,12 +94,19 @@ export function ParamMenu({ value, target, x, y, anchor, onClose }: ParamMenuPro
           <TargetItems target={target} run={run} />
         </>
       )}
+      {targets.map((t) => (
+        <Fragment key={t.name}>
+          <div className="param-menu-sep" />
+          <div className="menu-heading" role="presentation">{t.name}</div>
+          <TargetItems target={t.target} run={run} named />
+        </Fragment>
+      ))}
     </MenuPortal>
   );
 }
 
-/** Automatización, LFO y MIDI del destino. */
-function TargetItems({ target, run }: { target: ParamRef; run: (fn: () => void) => () => void }) {
+/** Automatización, LFO y MIDI del destino. `named`: bajo su nombre, todo junto: la raya va entre un parámetro y otro. */
+function TargetItems({ target, run, named = false }: { target: ParamRef; run: (fn: () => void) => () => void; named?: boolean }) {
   const project = useProject();
   const lfo = findLfoFor(target, project);
   const mappings = useMidiLearnStore((s) => s.mappings);
@@ -133,7 +148,7 @@ function TargetItems({ target, run }: { target: ParamRef; run: (fn: () => void) 
           )}
         </div>
       )}
-      <div className="param-menu-sep" />
+      {!named && <div className="param-menu-sep" />}
       {mapping ? (
         <button className="param-menu-item" onClick={run(() => removeMidiMapping(mapping.source))}>
           {tr('Soltar', 'Unlink')} {midiSourceLabel(mapping.source)}
