@@ -9,7 +9,7 @@ import { AIM_MISSES, aim, type Aim, type Box } from '../src/kit/overlay/aim';
 import { iconRows, leading, tidy, type EntryLook } from '../src/kit/overlay/entries';
 import { clickBelow, hoverOff, hoverOn } from '../src/kit/overlay/keys';
 import { CLOSED, presence } from '../src/kit/overlay/presence';
-import { escapeCloses, hangsFrom, pressCloses, type Layer, type Press } from '../src/kit/overlay/stack';
+import { dropped, escapeCloses, hangsFrom, pressCloses, type Layer, type Press } from '../src/kit/overlay/stack';
 import {
   NOT_TYPING,
   TYPEAHEAD_MS,
@@ -115,6 +115,29 @@ describe('qué cierra un clic, y si hace algo más', () => {
     expect(pressCloses([MENU, SHEET, { ...MENU, id: 7 }], press({})).close).toEqual([7]);
     expect(pressCloses([MENU, SHEET], press({})).close).toEqual([9]);
     expect(pressCloses([MENU, { ...SHEET, outside: false }], press({}))).toEqual({ close: [], consume: false });
+  });
+});
+
+describe('pulsar, arrastrar y soltar', () => {
+  it('sobre una fila la elige, y fuera de todo cierra sin elegir', () => {
+    expect(dropped({ ms: 600, px: 80, on: 'row' })).toBe('pick');
+    expect(dropped({ ms: 600, px: 80, on: 'outside' })).toBe('close');
+  });
+
+  it('un clic deja el menú abierto, aunque se corra un poco o se mantenga pulsado', () => {
+    expect(dropped({ ms: 90, px: 0, on: 'trigger' })).toBe('stay');
+    expect(dropped({ ms: 90, px: 18, on: 'row' })).toBe('stay');
+    expect(dropped({ ms: 90, px: 18, on: 'outside' })).toBe('stay');
+    expect(dropped({ ms: 900, px: 3, on: 'row' })).toBe('stay');
+  });
+
+  it('un tirón rápido hasta una fila lejana también la elige', () => {
+    expect(dropped({ ms: 140, px: 60, on: 'row' })).toBe('pick');
+  });
+
+  it('en el botón de al lado deja abierto el suyo; en una raya o un título, también', () => {
+    expect(dropped({ ms: 600, px: 70, on: 'trigger' })).toBe('stay');
+    expect(dropped({ ms: 600, px: 70, on: 'menu' })).toBe('stay');
   });
 });
 

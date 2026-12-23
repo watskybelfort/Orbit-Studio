@@ -209,6 +209,9 @@ Menús, listas y paneles salen todos de `kit/overlay/`: `MenuPortal`, `MenuList`
   ventana: ya lo tiene, y con un `vh` a secas se saldría al ampliar la interfaz.
 - **Radios del acabado suave**: 9 la fila (`--r-md`); 14 el menú, que son esos 9 más
   sus 5 de margen; y 16 el panel (`--r-xl`). `Clásico` conserva los suyos.
+- **Un botón de la barra abre su menú al bajar el ratón** (`barButton`): se puede arrastrar
+  hasta una fila y soltar. Con uno abierto, pasar por encima de otro lo releva, sin
+  animación. El segundo clic de un doble clic no elige la fila que acaba de salir.
 - **Un menú contextual enseña solo lo que se puede hacer.** Lo demás no sale, y si su
   grupo se queda vacío, tampoco su raya. En la barra de menús sí queda, apagado.
 - **Esc cierra una sola capa**, la de más arriba. Lo que flota y se pinta por su cuenta

@@ -8,7 +8,8 @@
  * Qué se cierra lo decide `stack.ts`; esto traduce el evento y obedece.
  */
 
-import { escapeCloses, hangsFrom, pressCloses, type CloseReason, type Layer, type Press } from './stack';
+import { elementsAt } from '../elements-at';
+import { DRAG_PX, dropped, escapeCloses, hangsFrom, pressCloses, type CloseReason, type Layer, type Press } from './stack';
 
 export interface Live extends Layer {
   el: HTMLElement;
@@ -89,11 +90,15 @@ interface Gesture {
   at: number;
   /** Con él se abrió algo. */
   opened?: boolean;
+  /** Dónde y cuándo se pulsó; `held`, si el botón izquierdo sigue abajo. */
+  press?: { x: number; y: number; at: number; held: boolean };
 }
 
 const gestures = new WeakMap<Window, Gesture>();
 /** Pasado este tiempo desde el último gesto, lo que se abre lo abre el código. */
 const GESTURE_MS = 1500;
+/** El doble clic de Windows. */
+const DOUBLE_MS = 500;
 
 export interface Opener {
   /** `null`: no viene de un gesto reciente. */
@@ -110,7 +115,9 @@ export interface Opener {
 
 export function opener(view: Window): Opener {
   const g = gestures.get(view);
-  if (!g || performance.now() - g.at > GESTURE_MS) return { by: null, control: null, back: view.document.activeElement };
+  if (!g || performance.now() - g.at > GESTURE_MS) {
+    return { by: null, control: null, back: ownerOfFocus(layersOf(view), view.document.activeElement) };
+  }
   g.opened = true;
   return { by: g.by, control: g.control?.isConnected ? g.control : null, back: g.by === 'mouse' && isField(g.focus) ? null : g.focus };
 }
@@ -153,9 +160,28 @@ export function installOverlays(view: Window): void {
     view.addEventListener(type, eat, true);
   }
 
-  view.addEventListener('pointerup', () => {
+  // Un menú que se abrió al BAJAR el botón se recorre sin soltarlo, y donde se
+  // suelta se elige.
+  view.addEventListener('pointerup', (e) => {
     const g = gestures.get(view);
-    if (g) g.at = performance.now();
+    if (!g) return;
+    g.at = performance.now();
+    const { press } = g;
+    if (!press?.held) return;
+    press.held = false;
+    const menus = layersOf(view).filter((l) => l.kind === 'menu');
+    if (!g.opened || menus.length === 0) return;
+    const at = elementsAt(doc, e.clientX, e.clientY)[0] ?? null;
+    const within = menus.some((l) => l.el.contains(at));
+    const row = within ? at!.closest(CONTROL) : null;
+    const on = row ? 'row' : within ? 'menu' : menus.some((l) => l.trigger?.contains(at)) ? 'trigger' : 'outside';
+    const verdict = dropped({ ms: g.at - press.at, px: Math.hypot(e.clientX - press.x, e.clientY - press.y), on });
+    if (verdict === 'pick') row!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    else if (verdict === 'close') dismiss('outside');
+    else return;
+    // Falta el clic del navegador, que sería para lo que haya debajo.
+    eating = true;
+    timer = view.setTimeout(() => { eating = false; }, 30);
   }, true);
 
   // Lo que se abre al BAJAR el botón ya tiene el foco cuando llega este evento,
@@ -174,11 +200,20 @@ export function installOverlays(view: Window): void {
     const primary = e.button === 0;
     const layers = layersOf(view);
     const inside = topmost(layers, (l) => path.includes(l.el));
+    const now = performance.now();
+    const last = gestures.get(view);
+    // El segundo clic de un doble clic cae en la fila que acaba de salir ahí debajo.
+    // Nadie la ha elegido.
+    if (inside?.kind === 'menu' && last?.opened && last.press && now - last.press.at < DOUBLE_MS && Math.hypot(e.clientX - last.press.x, e.clientY - last.press.y) < DRAG_PX) {
+      eating = true;
+      return eat(e);
+    }
     gestures.set(view, {
       by: 'mouse',
       control: primary && inside?.kind !== 'menu' ? control : null,
       focus: ownerOfFocus(layers, doc.activeElement),
-      at: performance.now(),
+      at: now,
+      press: { x: e.clientX, y: e.clientY, at: now, held: primary },
     });
     if (layers.length === 0) return;
 

@@ -248,6 +248,42 @@ export function MenuList({ items: given, anchor, onClose, autoFocus = false, ins
   );
 }
 
+/** Cómo se abre un menú de la barra. */
+export interface Opened {
+  /** El foco entra en la primera fila. */
+  keyboard: boolean;
+  /** Releva a otro de la barra: sin animación. */
+  instant: boolean;
+}
+
+export const BY_KEY: Opened = { keyboard: true, instant: false };
+
+/**
+ * Un botón de la barra que abre un menú. Lo abre al BAJAR el botón del ratón, y así se
+ * puede arrastrar hasta una fila y soltar; con otro de la barra abierto, basta con
+ * pasar por encima.
+ */
+export function barButton(open: boolean, show: (how: Opened) => void) {
+  return {
+    'data-bar': '',
+    'aria-haspopup': 'menu',
+    'aria-expanded': open,
+    // El foco no pasa por el botón: al cerrar vuelve a quien lo tenía.
+    onMouseDown: (e: ReactMouseEvent) => e.preventDefault(),
+    // Solo abre: cerrarlo desde aquí es cosa de `kit/overlay/`, que se queda ese gesto.
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (e.button === 0) show({ keyboard: false, instant: false });
+    },
+    // El clic de un lector de pantalla, que no baja ningún botón.
+    onClick: (e: ReactMouseEvent) => {
+      if (e.detail === 0) show(BY_KEY);
+    },
+    onPointerEnter: (e: ReactPointerEvent) => {
+      if (!open && e.currentTarget.ownerDocument.querySelector('[data-bar][aria-expanded=true]')) show({ keyboard: false, instant: true });
+    },
+  } as const;
+}
+
 export interface MenuButtonProps {
   /** Lo que se ve en el botón. */
   children: ReactNode;
@@ -260,7 +296,7 @@ export interface MenuButtonProps {
 
 /** Botón que despliega un `MenuList`. Intro, Espacio y ↓ lo abren con el foco dentro. */
 export function MenuButton({ children, items, className, title, ...rest }: MenuButtonProps) {
-  const [open, setOpen] = useState<{ keyboard: boolean } | null>(null);
+  const [open, setOpen] = useState<Opened | null>(null);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -271,22 +307,17 @@ export function MenuButton({ children, items, className, title, ...rest }: MenuB
         className={className}
         title={title}
         aria-label={rest['aria-label']}
-        aria-haspopup="menu"
-        aria-expanded={open !== null}
-        // El foco no pasa por el botón: al cerrar vuelve a quien lo tenía.
-        onMouseDown={(e) => e.preventDefault()}
-        // Solo abre: cerrarlo desde aquí es cosa de `kit/overlay/`, que se queda ese clic.
-        onClick={() => setOpen({ keyboard: false })}
+        {...barButton(open !== null, setOpen)}
         onKeyDown={(e) => {
           if (e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault();
-          setOpen({ keyboard: true });
+          setOpen(BY_KEY);
         }}
       >
         {children}
       </button>
       {open && (
-        <MenuList anchor={button.current} items={items()} autoFocus={open.keyboard} onClose={() => setOpen(null)} onMark={refresh} />
+        <MenuList anchor={button.current} items={items()} autoFocus={open.keyboard} instant={open.instant} onClose={() => setOpen(null)} onMark={refresh} />
       )}
     </div>
   );

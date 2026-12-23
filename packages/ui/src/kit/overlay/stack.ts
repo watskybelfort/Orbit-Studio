@@ -89,3 +89,22 @@ export function pressCloses(stack: readonly Layer[], press: Press): Verdict {
   const lands = press.on === 'control' || (press.on === 'ground' && !press.primary);
   return { close, consume: close.length > 0 && !lands };
 }
+
+/** Desde aquí el ratón se ha movido. */
+export const DRAG_PX = 6;
+/** Más corto que esto es un clic, y un clic a la carrera se corre un poco. */
+const CLICK_MS = 250;
+const SLIP_PX = 24;
+
+/** Cómo se soltó el botón con el que se abrió un menú. `trigger`: encima de un botón con su menú abierto. */
+export interface Drop {
+  ms: number;
+  px: number;
+  on: 'row' | 'menu' | 'trigger' | 'outside';
+}
+
+/** Qué pasa al soltar: se elige esa fila, se cierra todo o el menú se queda abierto. */
+export function dropped({ ms, px, on }: Drop): 'pick' | 'close' | 'stay' {
+  if (px < (ms < CLICK_MS ? SLIP_PX : DRAG_PX)) return 'stay';
+  return on === 'row' ? 'pick' : on === 'outside' ? 'close' : 'stay';
+}

@@ -22,6 +22,8 @@ let relays = 0;
 /** Lo que se abre releva en el sitio a lo que se cierra (de un menú de la barra al de al lado). */
 export function relay(): void {
   relays++;
+  // Si el otro es de otro componente, React lo quita justo después, y no antes.
+  queueMicrotask(() => relays++);
 }
 
 /** Se llama con el nodo aún en su sitio, justo antes de que React lo quite. */

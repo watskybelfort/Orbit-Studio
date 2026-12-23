@@ -59,7 +59,7 @@ import {
   type MenuSnapshot,
   MENU_LABELS,
 } from './menu-model';
-import { MenuList } from './menu-list';
+import { BY_KEY, barButton, MenuList, type Opened } from './menu-list';
 import { captionWidths, rowNaturalWidth, toolbarLayout, transportNaturalWidth, type ToolbarLayout } from './toolbar-fit';
 import type { CloseReason } from '../kit/overlay/stack';
 import { openMonitorPanel } from '../monitor/monitor-panel';
@@ -299,11 +299,8 @@ function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButto
 }
 
 /** Qué menú hay abierto y cómo se abrió. */
-interface OpenBar {
+interface OpenBar extends Opened {
   name: OpenMenu;
-  keyboard: boolean;
-  /** Releva a otro de la barra: sin animación. */
-  instant: boolean;
 }
 
 export function MenuBar() {
@@ -329,9 +326,9 @@ export function MenuBar() {
   }, []);
 
   const buttonOf = (name: OpenMenu) => ref.current?.querySelector<HTMLButtonElement>(`.menu-btn[data-menu="${name}"]`) ?? null;
-  const show = (name: OpenMenu, keyboard: boolean) => {
+  const show = (name: OpenMenu, how: Opened) => {
     if (name !== ALL_MENUS) setStop(name);
-    setOpen((now) => ({ name, keyboard, instant: now !== null && now.name !== name }));
+    setOpen({ name, ...how });
   };
 
   /*
@@ -355,7 +352,7 @@ export function MenuBar() {
       bare = false;
       e.preventDefault();
       before.current = document.activeElement as HTMLElement | null;
-      setOpen((now) => (now ? null : { name: fitRef.current === 'compact' ? ALL_MENUS : MENU_ORDER[0]!, keyboard: true, instant: false }));
+      setOpen((now) => (now ? null : { name: fitRef.current === 'compact' ? ALL_MENUS : MENU_ORDER[0]!, ...BY_KEY }));
     };
     const cancel = () => {
       bare = false;
@@ -387,12 +384,12 @@ export function MenuBar() {
   const step = (name: MenuName, delta: 1 | -1) => {
     const next = MENU_ORDER[(MENU_ORDER.indexOf(name) + delta + MENU_ORDER.length) % MENU_ORDER.length]!;
     setStop(next);
-    if (open) show(next, true);
+    if (open) show(next, { keyboard: true, instant: true });
     else buttonOf(next)?.focus();
   };
 
   const onButtonKey = (name: OpenMenu, e: ReactKeyboardEvent) => {
-    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') show(name, true);
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') show(name, BY_KEY);
     else if (e.key === 'ArrowRight' && name !== ALL_MENUS) step(name, 1);
     else if (e.key === 'ArrowLeft' && name !== ALL_MENUS) step(name, -1);
     else if (e.key === 'Escape') {
@@ -430,12 +427,9 @@ export function MenuBar() {
           className={`menu-btn${open?.name === ALL_MENUS ? ' open' : ''}`}
           data-menu={ALL_MENUS}
           role="menuitem"
-          aria-haspopup="menu"
-          aria-expanded={open?.name === ALL_MENUS}
           aria-label={tr('Menús de Orbit (Alt)', 'Orbit menus (Alt)')}
           title={tr('Archivo, Editar, Crear, Grabar, Ver y Ayuda (Alt)', 'File, Edit, Create, Record, View and Help (Alt)')}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => show(ALL_MENUS, false)}
+          {...barButton(open?.name === ALL_MENUS, (how) => show(ALL_MENUS, how))}
           onKeyDown={(e) => onButtonKey(ALL_MENUS, e)}
         >
           <span aria-hidden="true">≡</span> {tr('Menú', 'Menu')}
@@ -449,14 +443,7 @@ export function MenuBar() {
             data-menu={name}
             role="menuitem"
             tabIndex={name === stop ? 0 : -1}
-            aria-haspopup="menu"
-            aria-expanded={open?.name === name}
-            // El foco no pasa por el botón: al cerrar vuelve a quien lo tenía.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => show(name, false)}
-            onPointerEnter={() => {
-              if (open && open.name !== name) show(name, false);
-            }}
+            {...barButton(open?.name === name, (how) => show(name, how))}
             onFocus={() => setStop(name)}
             onKeyDown={(e) => onButtonKey(name, e)}
           >
