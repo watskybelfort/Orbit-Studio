@@ -102,7 +102,7 @@
 
 .collab-code-big {
   font-size: 30px;
-  font-weight: 700;
+  font-weight: var(--w-strong);
   letter-spacing: 5px;
   font-variant-numeric: tabular-nums;
   color: var(--text);

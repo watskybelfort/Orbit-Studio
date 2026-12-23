@@ -236,7 +236,7 @@
 
 .strip-lufs-val {
   font-size: var(--text-xs);
-  font-weight: 700;
+  font-weight: var(--w-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -830,7 +830,7 @@ html[data-style='soft'] .mixer-chain-fx {
   padding: 0 4px;
   font-family: var(--font-ui);
   font-size: var(--text-2xs);
-  font-weight: 700;
+  font-weight: var(--w-strong);
   letter-spacing: 0.05em;
   line-height: 12px;
   /* --warn-ink es el aviso como TEXTO sobre fondo neutro (legible en los
@@ -857,5 +857,5 @@ html[data-style='soft'] .mixer-chain-fx {
 
 .vocal-preview-where {
   color: var(--warn-ink);
-  font-weight: 400;
+  font-weight: var(--w-text);
 }

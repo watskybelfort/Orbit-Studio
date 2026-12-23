@@ -94,7 +94,6 @@ html[data-style='soft'] .sc-head {
 
 html[data-style='soft'] .sc-title {
   font-size: var(--text-lg);
-  letter-spacing: -0.01em;
 }
 
 html[data-style='soft'] .sc-search-wrap {
@@ -162,7 +161,6 @@ html[data-style='soft'] .sc-body {
 html[data-style='soft'] .sc-group-title {
   margin: 12px 0 5px;
   font-size: var(--text-2xs);
-  letter-spacing: 0.07em;
 }
 
 html[data-style='soft'] .sc-row {
@@ -213,14 +211,11 @@ html[data-style='soft'] .studio-guide__header {
 html[data-style='soft'] .studio-guide__eyebrow {
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 html[data-style='soft'] .studio-guide h2 {
   margin-top: 5px;
   font-size: 23px;
-  letter-spacing: -0.5px;
 }
 
 html[data-style='soft'] .studio-guide__close {
@@ -277,7 +272,6 @@ html[data-style='soft'] .studio-guide__number {
 
 html[data-style='soft'] .studio-guide__copy strong {
   font-size: var(--text-md);
-  letter-spacing: -0.01em;
 }
 
 html[data-style='soft'] .studio-guide__copy > span {
@@ -378,7 +372,6 @@ html[data-style='soft'] .palette-list {
 html[data-style='soft'] .palette-group-label {
   padding: 9px 10px 4px;
   font-size: var(--text-2xs);
-  letter-spacing: 0.07em;
 }
 
 html[data-style='soft'] .palette-item {
@@ -416,7 +409,6 @@ html[data-style='soft'] .export-panel {
 html[data-style='soft'] .exp-heading {
   margin: 5px 0 0;
   font-size: var(--text-2xs);
-  letter-spacing: 0.07em;
 }
 
 html[data-style='soft'] .exp-heading:first-child {

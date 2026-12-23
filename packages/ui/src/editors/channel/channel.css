@@ -200,7 +200,7 @@
 .chan-group-sub {
   text-transform: none;
   letter-spacing: 0;
-  font-weight: 400;
+  font-weight: var(--w-text);
   font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;

@@ -407,7 +407,7 @@
 }
 
 .at-key.is-root {
-  font-weight: 700;
+  font-weight: var(--w-strong);
 }
 
 .at-key.is-root:not(.is-on) {

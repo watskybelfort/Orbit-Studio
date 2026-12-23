@@ -23,7 +23,6 @@ html[data-style='soft'] .iw-title {
 
 html[data-style='soft'] .iw-title-text {
   font-size: var(--text-md);
-  letter-spacing: -0.01em;
 }
 
 html[data-style='soft'] .iw:not(.is-active) .iw-title-text {
@@ -132,7 +131,6 @@ html[data-style='soft'] .detached-bar {
 
 html[data-style='soft'] .detached-bar-title {
   font-size: var(--text-md);
-  letter-spacing: -0.01em;
 }
 
 html[data-style='soft'] .detached-bar-btn {

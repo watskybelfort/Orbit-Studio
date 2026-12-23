@@ -32,7 +32,7 @@
 }
 
 .browser-pack {
-  font-weight: 400;
+  font-weight: var(--w-text);
   font-size: 11px;
   color: var(--text-dim);
   overflow: hidden;
@@ -314,7 +314,7 @@
 
 .browser-cat-count {
   color: var(--text-dim);
-  font-weight: 400;
+  font-weight: var(--w-text);
   font-size: 11px;
 }
 

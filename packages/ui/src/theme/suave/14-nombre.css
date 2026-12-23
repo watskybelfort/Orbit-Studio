@@ -10,7 +10,6 @@ html[data-style='soft'] .name-dialog {
 html[data-style='soft'] .name-dialog__title {
   margin-bottom: 16px;
   font-size: var(--text-lg);
-  letter-spacing: -0.2px;
 }
 
 html[data-style='soft'] .name-dialog__field {

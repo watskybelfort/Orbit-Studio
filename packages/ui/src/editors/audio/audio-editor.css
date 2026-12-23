@@ -125,7 +125,7 @@
 
 .ae-fact b {
   font-size: var(--text-md);
-  font-weight: 700;
+  font-weight: var(--w-strong);
 }
 
 .ae-conf,
@@ -204,7 +204,7 @@
 }
 
 .ae-tune-main {
-  font-weight: 700;
+  font-weight: var(--w-strong);
 }
 
 /* Las perillas del panel con sitio para su etiqueta: a 24 px la perilla mide

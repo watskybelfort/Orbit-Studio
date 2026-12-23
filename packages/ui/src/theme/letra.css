@@ -1,0 +1,146 @@
+/* La letra del acabado suave (docs/THEMING.md). La familia y los tamaños son tokens;
+   aquí, cómo se usan:
+
+   - 450 para leer, 500 para lo que se pulsa y 600 para lo que titula. 700, solo desde
+     22 px. Los números que cambian entre acabados son `--w-text` y `--w-strong`.
+   - Ningún título en mayúsculas. Había 24, con siete espaciados distintos, y se leen
+     más despacio.
+   - El gris es un color, `--text-dim`, y nunca una opacidad: con ella el mismo gris
+     daba de 4,8 a 1,8:1 según lo que tuviera debajo.
+   - El espaciado va suelto solo de 15 px para arriba, y la mitad de lo que pide Apple. */
+@layer kit {
+  html[data-style='soft'] body {
+    font-weight: var(--w-text);
+  }
+
+  html[data-style='soft'] :where(b, strong) {
+    font-weight: 600;
+  }
+
+  /* Lo que cada módulo escribió por su cuenta. El código de una sala sí va en
+     mayúsculas y separado: se dicta letra a letra. */
+  html[data-style='soft'] :where(:not(.collab-code-input, .collab-code-big)) {
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  html[data-style='soft'] :where(h2, .chan-name, .scope-lufs-val, .pinfo-stat-value) {
+    letter-spacing: -0.007em;
+  }
+
+  html[data-style='soft'] .settings-header h2,
+  html[data-style='soft'] .about-name {
+    letter-spacing: -0.011em;
+  }
+
+  /* ── Cabeceras de grupo ── */
+  html[data-style='soft']
+    :is(
+      .set-heading,
+      .exp-heading,
+      .collab-heading,
+      .cmp-heading,
+      .chan-group-title,
+      .sc-group-title,
+      .sidebar-header,
+      .pl-corner,
+      .studio-guide__eyebrow
+    ) {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--text-dim);
+  }
+
+  html[data-style='soft']
+    :is(
+      .menu-heading,
+      .palette-group-label,
+      .fx-pick-title,
+      .fxc-title,
+      .pl-menu-label,
+      .browser-menu-title,
+      .prisma-group-title,
+      .prisma-block-title,
+      .pr-group-label,
+      .pr-arp-legend,
+      .rack-add-sep,
+      .scope-lufs-label
+    ) {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-dim);
+  }
+
+  /* ── El gris es un color ── */
+  html[data-style='soft']
+    :is(
+      .menu-heading,
+      .menu-icon,
+      .menu-shortcut,
+      .browser-pack,
+      .browser-caret,
+      .pl-corner,
+      .strip-db,
+      .send-tag,
+      .send-menu-note,
+      .scrubber-suffix,
+      .scope-lufs-label,
+      .nova-count,
+      .prisma-count,
+      .prisma-caret,
+      .prisma-block-hint,
+      .prisma-layer-n,
+      .prisma-layer-range,
+      .pr-group-label,
+      .rack-filter-count
+    ),
+  html[data-style='soft'] .studio-nav kbd,
+  html[data-style='soft'] .plugin-view-dead span,
+  html[data-style='soft'] :is(.prisma-macro, .prisma-param) .knob-value {
+    opacity: 1;
+  }
+
+  html[data-style='soft']
+    :is(.nova-count, .prisma-count, .prisma-caret, .prisma-block-hint, .prisma-layer-n, .prisma-layer-range, .scrubber-suffix, .rack-filter-count) {
+    color: var(--text-dim);
+  }
+
+  /* En acrílico la tecla ya va sobre dos velos: con el suyo encima no se leía. */
+  html[data-theme='acrylic'][data-style='soft'] .studio-nav kbd {
+    background: none;
+  }
+
+  html[data-style='soft'] ::placeholder {
+    color: var(--text-dim);
+    opacity: 1;
+  }
+
+  /* Apagado, deshecho o que ya no está: su letra pasa entera al gris y se sigue
+     leyendo. Los mandos sí se atenúan. */
+  html[data-style='soft'] :is(.hist-row.undone, .brs-card.lost, .lfo-row.off, .input-route.missing, .prisma-macro.free) {
+    --text: var(--text-dim);
+    opacity: 1;
+    color: var(--text-dim);
+  }
+
+  html[data-style='soft'] .ats.is-off .ats-block {
+    --text: var(--text-dim);
+    opacity: 1;
+  }
+
+  html[data-style='soft'] :is(.lfo-row.off, .prisma-macro.free) :is(svg, input[type='range']),
+  html[data-style='soft'] .ats.is-off .ats-block :is(svg, input[type='range']) {
+    opacity: 0.45;
+  }
+
+  /* El apuntador: lo que viene, entero; lo que ya cantaste, un paso atrás. Es letra
+     grande, así que le basta 3:1. */
+  html[data-style='soft'] .prompter-line.is-future {
+    opacity: 1;
+  }
+
+  html[data-style='soft'] .prompter-line.is-past {
+    opacity: 0.8;
+  }
+}

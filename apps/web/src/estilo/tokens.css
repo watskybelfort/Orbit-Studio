@@ -25,6 +25,8 @@
   --r-lg: calc(var(--radius) * 1.5);
   --r-xl: calc(var(--radius) * 2);
   --r-2xl: calc(var(--radius) * 2.75);
+  --w-text: 450;
+  --w-strong: 600;
   --h-xs: 20px;
   --h-sm: 24px;
   --h-md: 28px;

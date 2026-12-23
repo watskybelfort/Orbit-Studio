@@ -14,12 +14,10 @@ html[data-style='soft'] .browser-title {
   align-items: center;
   font-size: var(--text-md);
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
 
 html[data-style='soft'] .browser-pack {
   font-size: var(--text-xs);
-  opacity: 0.9;
 }
 
 html[data-style='soft'] .browser-search-box {
@@ -61,11 +59,6 @@ html[data-style='soft'] .browser-search {
   color: var(--text);
   font-size: var(--text-sm);
   outline: none;
-}
-
-html[data-style='soft'] .browser-search::placeholder {
-  color: var(--text-dim);
-  opacity: 0.8;
 }
 
 html[data-style='soft'] .browser-filter-row {
@@ -205,23 +198,21 @@ html[data-style='soft'] .browser-cat-head:hover {
 html[data-style='soft'] .browser-caret {
   width: 10px;
   font-size: var(--text-2xs);
-  opacity: 0.75;
 }
 
 html[data-style='soft'] .browser-cat-count {
   font-size: var(--text-2xs);
 }
 
-  position: relative;
 html[data-style='soft'] .browser-sub-name {
   padding: 5px 10px 2px 27px;
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.015em;
 }
 
 html[data-style='soft'] .browser-entry {
   width: calc(100% - 8px);
+  position: relative;
   min-height: 26px;
   margin: 0 4px;
   padding: 3px 6px 3px 24px;
@@ -262,11 +253,6 @@ html[data-style='soft'] .browser-badge {
 }
 
 html[data-style='soft'] .browser-badge.multi {
-/* Un instrumento son varias grabaciones: no tiene una duración, y su nombre no cabía. */
-html[data-style='soft'] .browser-badge.multi ~ .browser-entry-dur {
-  display: none;
-}
-
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent-ink);
 }
@@ -276,12 +262,26 @@ html[data-style='soft'] .browser-entry-dur {
   font-size: var(--text-2xs);
 }
 
+/* Un instrumento son varias grabaciones: no tiene una duración, y su nombre no cabía. */
+html[data-style='soft'] .browser-badge.multi ~ .browser-entry-dur {
+  display: none;
+}
+
 html[data-style='soft'] .browser-star,
 html[data-style='soft'] .browser-collect {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: var(--text-sm);
+  transition:
+    background-color 100ms var(--ease-out),
+    color 100ms var(--ease-out),
+    opacity 100ms var(--ease-out);
+}
+
 /* «☆» y «＋» no ocupan hasta que se apunta a la fila: reservaban 42 px vacíos y
    cortaban el nombre. El punto de «suena» va en el margen por lo mismo. */
 html[data-style='soft'] .browser-star:not(.on),
@@ -297,15 +297,6 @@ html[data-style='soft'] .browser-entry:is(:hover, :focus-visible, :has(:focus-vi
 html[data-style='soft'] .browser-entry-dot {
   position: absolute;
   left: 12px;
-}
-
-  height: 16px;
-  border-radius: 4px;
-  font-size: var(--text-sm);
-  transition:
-    background-color 100ms var(--ease-out),
-    color 100ms var(--ease-out),
-    opacity 100ms var(--ease-out);
 }
 
 html[data-style='soft'] .browser-star:hover,
@@ -333,8 +324,6 @@ html[data-style='soft'] .browser-menu {
 html[data-style='soft'] .browser-menu-title {
   padding: 4px 7px 6px;
   font-size: var(--text-2xs);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 html[data-style='soft'] .browser-menu-item {

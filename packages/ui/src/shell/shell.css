@@ -754,7 +754,7 @@ html[data-style='soft'] .panel-splitter::after {
   flex: none;
   color: var(--text-dim);
   font-size: var(--text-xs);
-  font-weight: 400;
+  font-weight: var(--w-text);
   white-space: nowrap;
 }
 

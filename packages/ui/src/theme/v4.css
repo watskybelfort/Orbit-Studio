@@ -86,6 +86,10 @@
   --r-xl: calc(var(--radius) * 2); /* 16: ventanas, popovers */
   --r-2xl: calc(var(--radius) * 2.75); /* 22: hojas */
 
+  /* Pesos: el de leer y el de lo que destaca por debajo de 22 px (letra.css). */
+  --w-text: 450;
+  --w-strong: 600;
+
   /* Alturas. */
   --h-xs: 20px;
   --h-sm: 24px;
@@ -339,6 +343,8 @@
   --t-exit: 1ms;
 }
 
+  --w-text: 400;
+  --w-strong: 700;
 :root[data-glass-menus='off'],
 :root:has(.ov ~ .ov ~ .ov ~ .ov ~ .ov ~ .ov ~ .ov) {
   --mat-popup: var(--cell);

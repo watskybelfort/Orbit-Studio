@@ -181,7 +181,6 @@ html[data-style='soft'] .studio-nav__search kbd {
   padding: 0;
   background: none;
   color: var(--text-dim);
-  opacity: 0.75;
 }
 
 html[data-style='soft'] .studio-nav__search svg,

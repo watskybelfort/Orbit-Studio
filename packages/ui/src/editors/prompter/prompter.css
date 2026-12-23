@@ -303,7 +303,7 @@
   width: var(--control-h-sm);
   height: var(--control-h-sm);
   font-size: var(--text-md);
-  font-weight: 400;
+  font-weight: var(--w-text);
   line-height: 1;
   color: var(--text-dim);
   background: var(--surface-2);
@@ -368,7 +368,7 @@
   flex-wrap: wrap;
   gap: 8px;
   font-size: var(--text-2xs);
-  font-weight: 400;
+  font-weight: var(--w-text);
   color: var(--text-dim);
 }
 

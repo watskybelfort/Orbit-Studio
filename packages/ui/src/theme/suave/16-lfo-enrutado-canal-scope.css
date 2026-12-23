@@ -301,7 +301,6 @@ html[data-style='soft'] .chan-group {
 
 html[data-style='soft'] .chan-group-title {
   font-size: var(--text-2xs);
-  letter-spacing: 0.07em;
 }
 
 html[data-style='soft'] .chan-select {
@@ -420,8 +419,6 @@ html[data-style='soft'] .scope-lufs {
 
 html[data-style='soft'] .scope-lufs-label {
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
-  opacity: 0.75;
 }
 
 html[data-style='soft'] .scope-lufs-val {
