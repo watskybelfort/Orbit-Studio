@@ -51,6 +51,7 @@ import { loadLatencySettings, persistSettings } from './latency-calibration';
 import { SustainPedal } from './sustain';
 import { isModalOpen } from '../hooks/shortcut-space';
 
+import { toast } from './toasts';
 import { useUiStore } from './ui';
 
 const SIXTEENTH = 0.25; // 1/16 en beats
@@ -88,6 +89,8 @@ export const useLiveInputStore = create<{
   devices: MidiDeviceInfo[];
   /** Grabación MIDI armada. */
   armed: boolean;
+  /** Las letras del teclado del PC tocan notas (Ctrl+T). */
+  pcPiano: boolean;
   /** Notas sonando ahora mismo (indicador). */
   heldKeys: number;
   /** Notas que solo siguen sonando porque el pedal está pisado. */
@@ -111,6 +114,7 @@ export const useLiveInputStore = create<{
   midiInputs: 0,
   devices: [],
   armed: false,
+  pcPiano: true,
   heldKeys: 0,
   sustainedKeys: 0,
   lastMessageAt: 0,
@@ -414,6 +418,7 @@ const SETTINGS_CURVE = 'midiInputVelocityCurve';
 const SETTINGS_DISABLED = 'midiInputDisabled';
 const SETTINGS_QUANTIZE = 'midiRecordQuantize';
 const SETTINGS_BEND_RANGE = 'midiBendRange';
+const SETTINGS_PC_PIANO = 'pcPiano';
 
 /** Ids de dispositivo que el usuario apagó (se recuerdan entre sesiones). */
 let disabledIds = new Set<string>();
@@ -443,6 +448,25 @@ export function setMidiOctave(octave: number): void {
 export function setMidiVelocityCurve(curve: VelocityCurve): void {
   useLiveInputStore.setState({ velocityCurve: curve });
   persistSettings({ [SETTINGS_CURVE]: curve });
+}
+
+/** Que las letras del teclado del PC toquen notas, o que se queden para los atajos. */
+export function setPcPiano(on: boolean): void {
+  if (!on) releaseAll('pc:');
+  useLiveInputStore.setState({ pcPiano: on });
+  persistSettings({ [SETTINGS_PC_PIANO]: on });
+}
+
+/** El interruptor con aviso: nada más en pantalla dice que las letras han cambiado de papel. */
+export function togglePcPiano(): void {
+  const on = !useLiveInputStore.getState().pcPiano;
+  setPcPiano(on);
+  toast({
+    text: on
+      ? tr('El teclado del PC vuelve a tocar notas: filas Z y Q (Ctrl+T)', 'The computer keyboard plays notes again: Z and Q rows (Ctrl+T)')
+      : tr('El teclado del PC ya no toca notas (Ctrl+T)', 'The computer keyboard no longer plays notes (Ctrl+T)'),
+    dedupeKey: 'pc-piano',
+  });
 }
 
 /** Rejilla de la grabación MIDI (un id de `MIDI_QUANTIZE`). */
@@ -505,6 +529,7 @@ async function loadSettings(): Promise<void> {
     velocityCurve: VelocityCurve;
     quantize: string;
     bendRange: number;
+    pcPiano: boolean;
   }> = {};
 
   const channel = raw[SETTINGS_CHANNEL];
@@ -520,6 +545,7 @@ async function loadSettings(): Promise<void> {
 
   const bendRange = raw[SETTINGS_BEND_RANGE];
   if (isBendRange(bendRange)) patch.bendRange = bendRange;
+  if (raw[SETTINGS_PC_PIANO] === false) patch.pcPiano = false;
 
   const disabled = raw[SETTINGS_DISABLED];
   if (Array.isArray(disabled)) {
@@ -596,7 +622,7 @@ export function initLiveInput(): void {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable;
   };
   window.addEventListener('keydown', (e) => {
-    if (CODE_TO_NOTE[e.code] === undefined) return;
+    if (CODE_TO_NOTE[e.code] === undefined || !useLiveInputStore.getState().pcPiano) return;
     const base = pcKeyNote(e, { typing: typing(), modal: modalOpen(document) });
     if (base === null) return;
     const note = transposeKey(base, useLiveInputStore.getState().octave);

@@ -31,6 +31,7 @@ import {
   setMidiOctave,
   setMidiQuantize,
   setMidiVelocityCurve,
+  setPcPiano,
   useLiveInputStore,
 } from '../state/live-input';
 
@@ -84,6 +85,7 @@ export function MidiSection() {
   const devices = useLiveInputStore((s) => s.devices);
   const channel = useLiveInputStore((s) => s.channel);
   const octave = useLiveInputStore((s) => s.octave);
+  const pcPiano = useLiveInputStore((s) => s.pcPiano);
   const curve = useLiveInputStore((s) => s.velocityCurve);
   const quantize = useLiveInputStore((s) => s.quantize);
   const bendRange = useLiveInputStore((s) => s.bendRange);
@@ -157,27 +159,33 @@ export function MidiSection() {
         </span>
       </div>
 
-      {devices.length === 0 ? (
+      {devices.length === 0 && (
         <p className="set-note">
           {tr(
-            'Enchufa un teclado o una superficie de mandos y aparecerá aquí sola. Mientras tanto se puede tocar con el teclado del PC: fila Z (octava central) y fila Q (la de arriba).',
-            'Plug in a keyboard or a control surface and it will show up here on its own. Meanwhile you can play with the computer keyboard: Z row (middle octave) and Q row (the one above).',
+            'Enchufa un teclado o una superficie de mandos y aparecerá aquí sola.',
+            'Plug in a keyboard or a control surface and it will show up here on its own.',
           )}
         </p>
-      ) : (
-        <div className="midi-devices">
-          {devices.map((d) => (
-            <label key={d.id} className="midi-device">
-              <input
-                type="checkbox"
-                checked={d.enabled}
-                onChange={(e) => setMidiDeviceEnabled(d.id, e.target.checked)}
-              />
-              <span className="midi-device-name">{d.name}</span>
-            </label>
-          ))}
-        </div>
       )}
+      <div className="midi-devices">
+        {devices.map((d) => (
+          <label key={d.id} className="midi-device">
+            <input
+              type="checkbox"
+              checked={d.enabled}
+              onChange={(e) => setMidiDeviceEnabled(d.id, e.target.checked)}
+            />
+            <span className="midi-device-name">{d.name}</span>
+          </label>
+        ))}
+        <label
+          className="midi-device"
+          title={tr('Fila Z, la octava central; fila Q, la de arriba. Apagado, las letras quedan solo para los atajos', 'Z row, the middle octave; Q row, the one above. Turned off, letters are only shortcuts')}
+        >
+          <input type="checkbox" checked={pcPiano} onChange={(e) => setPcPiano(e.target.checked)} />
+          <span className="midi-device-name">{tr('Teclado del PC, filas Z y Q (Ctrl+T)', 'Computer keyboard, Z and Q rows (Ctrl+T)')}</span>
+        </label>
+      </div>
 
       <div className="set-row">
         <span className="set-label">{tr('Canal', 'Channel')}</span>

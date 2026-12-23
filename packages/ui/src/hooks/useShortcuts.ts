@@ -9,6 +9,7 @@ import { importAudioToPlaylist } from '../palette/import-audio';
 import { toggleRecordFromUi } from '../shell/RecordMenu';
 import { setPlayMode, store, togglePlay } from '../state/app';
 import { activeEditActions } from '../state/edit-focus';
+import { togglePcPiano } from '../state/live-input';
 import { newProject, openProject, saveProject } from '../state/project-file';
 import { useUiStore } from '../state/ui';
 import { restoreActiveWindow, tileActiveWindow, toggleWindowShown } from '../state/window-actions';
@@ -168,6 +169,12 @@ export function useShortcuts(): void {
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyO') {
         e.preventDefault();
         void openProject();
+        return;
+      }
+      // Ctrl+T: que las letras toquen notas o no, como en FL.
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyT') {
+        e.preventDefault();
+        if (!e.repeat) togglePcPiano();
         return;
       }
       // Ctrl+S guarda y Ctrl+Mayús+S «guardar como»; con Alt, nada.

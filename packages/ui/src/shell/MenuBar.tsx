@@ -10,7 +10,7 @@ import { engine, store } from '../state/app';
 import { clipboardKind } from '../state/clipboard';
 import { activeEditActions } from '../state/edit-focus';
 import { useInputMonitorStore } from '../state/input-monitor';
-import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
+import { toggleMidiArmed, togglePcPiano, useLiveInputStore } from '../state/live-input';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
 import { openVoicePrep } from '../state/record-prep';
 import { setCountInBars, toggleRecording, useRecorderStore } from '../state/recorder';
@@ -140,6 +140,7 @@ function readSnapshot(): MenuSnapshot {
       monitor: useInputMonitorStore.getState().monitor,
       midiArmed: useLiveInputStore.getState().armed,
       paramArmed: useParamRecord.getState().armed,
+      pcPiano: useLiveInputStore.getState().pcPiano,
       metronome: ui.metronome,
     },
     flowActions: availableFlowActions(),
@@ -202,6 +203,7 @@ const ACTIONS: MenuActions = {
   openMonitor: () => openMonitorPanel(),
   toggleMidiArmed: () => toggleMidiArmed(),
   toggleParamArmed: () => toggleParamRecordArmed(),
+  togglePcPiano: () => togglePcPiano(),
   toggleMetronome: () => {
     const next = !useUiStore.getState().metronome;
     useUiStore.setState({ metronome: next });

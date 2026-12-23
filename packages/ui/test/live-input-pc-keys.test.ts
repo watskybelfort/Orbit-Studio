@@ -67,10 +67,11 @@ describe('piano del PC: cableado', () => {
     vi.unstubAllGlobals();
   });
 
-  async function rig(modal = false) {
+  async function rig(modal = false, saved: Record<string, unknown> = {}) {
     vi.resetModules();
     const listeners = new Map<string, (e: unknown) => void>();
     vi.stubGlobal('window', {
+      orbit: { settings: { get: async () => saved, set: async (patch: object) => Object.assign(saved, patch) } },
       addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
       removeEventListener: (type: string) => listeners.delete(type),
     });
@@ -109,5 +110,29 @@ describe('piano del PC: cableado', () => {
     const { live, fire } = await rig(true);
     fire('keydown', 'KeyZ');
     expect(live.useLiveInputStore.getState().heldKeys).toBe(0);
+  });
+
+  it('Ctrl+T lo apaga: calla lo que sonaba, las letras dejan de tocar, y otra vez lo enciende', async () => {
+    const { live, fire } = await rig();
+    const held = () => live.useLiveInputStore.getState().heldKeys;
+    fire('keydown', 'KeyZ');
+    live.togglePcPiano();
+    expect(held()).toBe(0);
+    fire('keydown', 'KeyX');
+    expect(held()).toBe(0);
+    live.togglePcPiano();
+    fire('keydown', 'KeyX');
+    expect(held()).toBe(1);
+  });
+
+  it('el interruptor se guarda, y apagado sigue apagado al volver a abrir', async () => {
+    const saved: Record<string, unknown> = {};
+    const { live } = await rig(false, saved);
+    live.setPcPiano(false);
+    expect(saved).toEqual({ pcPiano: false });
+    const again = await rig(false, saved);
+    await vi.waitFor(() => expect(again.live.useLiveInputStore.getState().pcPiano).toBe(false));
+    again.fire('keydown', 'KeyZ');
+    expect(again.live.useLiveInputStore.getState().heldKeys).toBe(0);
   });
 });

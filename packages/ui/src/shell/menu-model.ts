@@ -216,6 +216,7 @@ export interface MenuSnapshot {
     monitor: boolean;
     midiArmed: boolean;
     paramArmed: boolean;
+    pcPiano: boolean;
     metronome: boolean;
   };
   /** Acciones del flujo con manejador (las demás no se enseñan). */
@@ -271,6 +272,7 @@ export interface MenuActions {
   openMonitor(): void;
   toggleMidiArmed(): void;
   toggleParamArmed(): void;
+  togglePcPiano(): void;
   toggleMetronome(): void;
   openInputSettings(): void;
   // Ver
@@ -639,6 +641,13 @@ export function buildMenus(s: MenuSnapshot, act: MenuActions): Menu[] {
     SEPARATOR,
     { label: tr('Armar la grabación MIDI', 'Arm MIDI recording'), checked: rec.midiArmed, action: act.toggleMidiArmed },
     { label: tr('Armar la grabación de perillas', 'Arm knob recording'), checked: rec.paramArmed, action: act.toggleParamArmed },
+    {
+      label: tr('Tocar con el teclado del PC', 'Play with the computer keyboard'),
+      title: tr('Las filas Z y Q son un piano. Apagado, las letras quedan solo para los atajos', 'The Z and Q rows are a piano. Turned off, letters are only shortcuts'),
+      shortcut: 'Ctrl+T',
+      checked: rec.pcPiano,
+      action: act.togglePcPiano,
+    },
     SEPARATOR,
     {
       label: tr('Entrada, micro y latencia…', 'Input, mic and latency…'),

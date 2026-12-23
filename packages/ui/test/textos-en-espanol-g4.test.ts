@@ -34,7 +34,7 @@ function snapshot(): MenuSnapshot {
     redoLabel: null,
     edit: null,
     layouts: { presets: [], saved: [] },
-    recording: { phase: 'idle', countInBars: 1, monitor: false, midiArmed: false, paramArmed: false, metronome: false },
+    recording: { phase: 'idle', countInBars: 1, monitor: false, midiArmed: false, paramArmed: false, pcPiano: true, metronome: false },
     flowActions: [],
   };
 }

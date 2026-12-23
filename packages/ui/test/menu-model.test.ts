@@ -44,6 +44,7 @@ function snapshot(patch: Partial<MenuSnapshot> = {}): MenuSnapshot {
       monitor: false,
       midiArmed: false,
       paramArmed: false,
+      pcPiano: true,
       metronome: true,
     },
     flowActions: [],

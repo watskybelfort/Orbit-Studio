@@ -17,7 +17,7 @@ import { engine, pausePlayback, setActivePattern, setPlayMode, stopPlayback, sto
 import { askName } from '../shell/name-dialog';
 import { playDirect } from '../shell/Transport';
 import { toggleRecordFromUi } from '../shell/RecordMenu';
-import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
+import { toggleMidiArmed, togglePcPiano, useLiveInputStore } from '../state/live-input';
 import { LAYOUT_PRESETS, applyLayout, applyPreset, listLayouts } from '../state/layouts';
 import { addLfoFor, createAutomationClipFor, findLfoFor } from '../state/param-actions';
 import { toggleParamRecordArmed, useParamRecord } from '../state/param-record';
@@ -686,6 +686,16 @@ export function registerDefaultCommands(): void {
         group: TRANSPORT,
         keywords: 'teclado tocar en vivo keyboard play live',
         run: () => toggleMidiArmed(),
+      },
+      {
+        id: 'transporte.piano-pc',
+        title: live.pcPiano
+          ? tr('Dejar de tocar notas con el teclado del PC', 'Stop playing notes with the computer keyboard')
+          : tr('Tocar notas con el teclado del PC', 'Play notes with the computer keyboard'),
+        group: TRANSPORT,
+        shortcut: 'Ctrl+T',
+        keywords: 'piano letras filas typing keyboard letters rows',
+        run: () => togglePcPiano(),
       },
       {
         id: 'transporte.grabar-perillas',
