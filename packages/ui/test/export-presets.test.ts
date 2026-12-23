@@ -135,7 +135,7 @@ describe('ExportPanel usa el módulo, no una copia', () => {
   it('Opciones avanzadas no se pliegan solas al volver a coincidir con una tarjeta', () => {
     const src = readSource('export/ExportPanel.tsx');
     expect(src).toContain('open={advancedOpen || activePreset === null}');
-    expect(src).toContain('onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}');
+    expect(src).toContain('onToggle={setAdvancedOpen}');
   });
 
 
@@ -144,14 +144,16 @@ describe('ExportPanel usa el módulo, no una copia', () => {
     expect(src).toContain("from './export-presets'");
     expect(src).toContain('initialExportOptions(lastExport)');
     expect(src).toContain('loudnessHint(measured?.integrated ?? null');
-    expect(src).toContain('presetOptions(preset.id, opts)');
-    expect(src).toMatch(/className="exp-row exp-actions">\s*<button className="exp-export"/);
+    expect(src).toContain('presetOptions(id, opts)');
+    expect(src).toMatch(/className="exp-row exp-actions">\s*\{exportButton\}/);
+    // En el suave, el lleno va a la derecha, y al exportar su sitio es de «Cancelar».
+    expect(src).toContain('end={busy ? cancelButton : exportButton}');
     // C-02: el pie va FUERA del cuerpo que hace scroll, no pegado con sticky
-    // dentro de él: el cuerpo se cierra antes del pie.
-    const body = src.indexOf('<div className="exp-body">');
-    const actions = src.indexOf('className="exp-row exp-actions"');
-    expect(body).toBeGreaterThan(-1);
-    expect(src.slice(body, actions)).toMatch(/<\/div>\s*\{\/\* Pie fijo/);
+    // dentro de él: `Form` cierra el cuerpo antes del pie, en los dos acabados.
+    const form = readSource('kit/Form.tsx');
+    expect(form).toMatch(/<div className=\{old\.body\}>\{children\}<\/div>\}\s*\{old\.foot\}/);
+    expect(form).toMatch(/<div className="o-form__body">\{children\}<\/div>/);
+    expect(readSource('kit/kit.css')).toMatch(/\.o-form__body \{[^}]*overflow: auto;/);
     const css = readSource('export/export.css');
     expect(css).toMatch(/\.exp-body \{[^}]*overflow: auto;/);
     expect(css).toMatch(/\.exp-actions \{\s*flex: none;/);

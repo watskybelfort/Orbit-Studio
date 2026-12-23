@@ -37,9 +37,7 @@
   html[data-style='soft']
     :is(
       .set-heading,
-      .exp-heading,
       .collab-heading,
-      .cmp-heading,
       .chan-group-title,
       .sc-group-title,
       .sidebar-header,

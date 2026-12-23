@@ -34,6 +34,8 @@ type PresetFields = Pick<
 export interface ExportPreset {
   id: ExportPresetId;
   title: string;
+  /** Lo que sale, en su tarjeta. */
+  result: string;
   description: string;
   fields: PresetFields;
 }
@@ -42,12 +44,14 @@ export const EXPORT_PRESETS: readonly ExportPreset[] = [
   {
     id: 'streaming',
     title: tr('Para streaming', 'For streaming'),
+    result: tr('WAV de 24 bits y MP3, a −14 LUFS', '24-bit WAV and MP3, at −14 LUFS'),
     description: tr('Master a −14 LUFS en WAV de 24 bits, y un MP3 de cortesía.', 'Master at −14 LUFS as a 24-bit WAV, plus a courtesy MP3.'),
     fields: { normalize: true, headroom: false, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 24 },
   },
   {
     id: 'fl',
     title: tr('Para seguir en FL', 'To continue in FL'),
+    result: tr('WAV con margen, MIDI y stems', 'WAV with headroom, MIDI and stems'),
     description: tr(
       'WAV de 24 bits con margen para mezclar (pico a −6 dBFS), .mid multipista y un WAV por pista (stems). El .mid incluye el glide del 808 como pitch bend: el rango va declarado por RPN 0 (el salto mayor, hasta 24 semitonos). Si tu plugin en FL no lee RPN, pon su rango de pitch a ese valor.',
       '24-bit WAV with mixing headroom (peak at −6 dBFS), multitrack .mid and one WAV per track (stems). The .mid includes the 808 glide as pitch bend, with the range declared via RPN 0 (the largest jump, up to 24 semitones). If your FL plugin ignores RPN, set its pitch range to that value.',
@@ -57,6 +61,7 @@ export const EXPORT_PRESETS: readonly ExportPreset[] = [
   {
     id: 'demo',
     title: 'Demo MP3',
+    result: tr('MP3 a 192 kbps, a −14 LUFS', 'MP3 at 192 kbps, at −14 LUFS'),
     description: tr('MP3 a 192 kbps para pasar, ya a −14 LUFS.', '192 kbps MP3 for sharing, already at −14 LUFS.'),
     fields: { normalize: true, headroom: false, stems: false, midi: false, mp3: true, flac: false, ogg: false, opus: false, depth: 16 },
   },
@@ -138,6 +143,11 @@ export function pickMeasurement(
   if (offline && isMeasuredLoudness(offline.integrated)) return offline;
   if (live && isMeasuredLoudness(live.integrated)) return live;
   return null;
+}
+
+/** Dónde cae en la barra (0 a 1), de −36 a 0 LUFS. Sin medida, vacía. */
+export function loudnessPosition(lufs: number | null): number {
+  return lufs === null ? 0 : Math.min(1, Math.max(0, (lufs + 36) / 36));
 }
 
 const lufsText = (n: number): string => formatUnit(n, 'LUFS', 1);

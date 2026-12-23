@@ -47,8 +47,8 @@ const LAYOUT_ONLY: ReadonlySet<string> = new Set(['channelRack', 'playlist']);
 
 const RULES: Readonly<Record<string, SizeRule>> = {
   settings: { fw: 0.5, fh: 0.82, maxW: 1100, maxH: 960 },
-  export: { fw: 0.36, fh: 0.86, maxW: 760, maxH: 1000, fit: 'content' },
-  composer: { fw: 0.4, fh: 0.88, maxW: 900, maxH: 1000, fit: 'content' },
+  export: { fw: 0.3, fh: 0.86, maxW: 480, maxH: 1000, fit: 'content' },
+  composer: { fw: 0.34, fh: 0.88, maxW: 600, maxH: 1000, fit: 'content' },
   audioEditor: { fw: 0.72, fh: 0.56, maxW: 1900, maxH: 820 },
   automation: { fw: 0.64, fh: 0.48, maxW: 1700, maxH: 760 },
   pianoRoll: { fw: 0.7, fh: 0.72, maxW: 2400, maxH: 1200 },
@@ -58,8 +58,8 @@ const RULES: Readonly<Record<string, SizeRule>> = {
   prisma: { fw: 0.55, fh: 0.7, maxW: 1400, maxH: 1000 },
   nova: { fw: 0.5, fh: 0.62, maxW: 1200, maxH: 900 },
   prompter: { fw: 0.36, fh: 0.8, maxW: 900, maxH: 1100 },
-  stems: { fw: 0.34, fh: 0.76, maxW: 760, maxH: 1000, fit: 'content' },
-  collab: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },
+  stems: { fw: 0.3, fh: 0.76, maxW: 480, maxH: 1000, fit: 'content' },
+  collab: { fw: 0.3, fh: 0.8, maxW: 480, maxH: 900, fit: 'content' },
   projectInfo: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },
   lfo: { fw: 0.4, fh: 0.6, maxW: 1100, maxH: 900, fit: 'content' },
   history: { fw: 0.34, fh: 0.8, maxW: 620, maxH: 900, fit: 'content' },

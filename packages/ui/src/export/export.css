@@ -332,3 +332,82 @@
   border-top: 1px solid var(--border);
   background: var(--popup-bg);
 }
+
+/* ── En el acabado suave ── */
+@layer modulo {
+  .exp-progress {
+    display: grid;
+    gap: 6px;
+  }
+
+  .exp-done {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  /* El volumen medido y el objetivo, en una barra de −36 a 0 LUFS. */
+  .exp-lufs {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+    padding-block: 10px;
+  }
+
+  .exp-lufs__value {
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .exp-lufs__bar {
+    position: relative;
+    grid-column: 1 / -1;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--fill-1);
+  }
+
+  .exp-lufs__bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--meter);
+  }
+
+  .exp-lufs__bar:is([data-level='low'], [data-level='high']) > span {
+    background: var(--warn-ink);
+  }
+
+  .exp-lufs__bar > i {
+    position: absolute;
+    inset-block: -3px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--text);
+  }
+
+  .exp-lufs > .o-cell__detail {
+    grid-column: 1 / -1;
+  }
+
+  .exp-facts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px 16px;
+    margin: 0;
+  }
+
+  .exp-facts dt {
+    color: var(--text-dim);
+    font-size: var(--text-xs);
+    line-height: 14px;
+  }
+
+  .exp-facts dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}

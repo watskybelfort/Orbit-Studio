@@ -101,8 +101,6 @@ describe('La capa suave usa tinta, no el color de la barra, cuando el estado es 
   const expected: [string, string][] = [
     ['.strip-lufs-val', '--meter-ink'],
     ['.hist-who.remote', '--meter-ink'],
-    ['.exp-warn', '--meter-hot-ink'],
-    ['.exp-error', '--meter-clip-ink'],
     ['.collab-error', '--meter-clip-ink'],
     ['.pl-color-warn', '--danger-ink'],
     ['.ver-diff-hint', '--warn-ink'],

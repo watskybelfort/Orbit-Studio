@@ -8,8 +8,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { formatDb, formatPercent, formatUnit } from '@orbit/core';
 import { IconHeadphones, IconMic, IconPlus, IconSearch, IconSun, IconTrash, IconWave, IconWindow } from '../../icons';
 import {
-  Button, EmptyState, Field, IconButton, ListButton, ListGroup, ListRow, Notice, PopupButton, SearchField, SearchList, Segmented, Sheet, Slider,
-  Switch, Tile,
+  Button, Chips, Choices, EmptyState, Field, Form, IconButton, ListButton, ListGroup, ListRow, More, Notice, PopupButton, Progress, SearchField,
+  SearchList, Segmented, Sheet, Slider, Switch, SwitchRow, Tile,
   type ButtonLook,
 } from '../index';
 import { installOverlays } from '../overlay/host';
@@ -288,6 +288,44 @@ export function Muestra() {
           <Fila nombre="Fila" en=".o-cell">
             {(off) => <div className="o-list"><ListButton label="Fila" value={formatUnit(12, 'ms')} disabled={off} /></div>}
           </Fila>
+        </Hoja>
+
+        <Hoja titulo="Tarjetas y fichas" estados>
+          <Fila nombre="La otra" en=".o-card:nth-child(2)">
+            {(off) => <Choices label="Destino" columns={2} value="uno" options={DOS} onChange={nada} disabled={off} />}
+          </Fila>
+          <Fila nombre="Ficha" en=".o-chip">
+            {(off) => <Chips label="Partes" value={['uno']} options={DOS} onToggle={nada} disabled={off} />}
+          </Fila>
+        </Hoja>
+
+        <Hoja titulo="Hoja de trabajo">
+          <div className="ve__suelto">
+            <div className="o-list" style={{ width: 460, height: 330, background: 'var(--surface)' }}>
+              <Form
+                classic={{ panel: '', body: '' }}
+                above={<Progress label="Exportando" value={0.4} />}
+                start={<Button>Repetir</Button>}
+                end={<Button look="fill" size="lg">Exportar…</Button>}
+              >
+                <Choices
+                  label="Destino"
+                  value="uno"
+                  onChange={nada}
+                  options={[
+                    { value: 'uno', label: 'Para streaming', detail: 'WAV de 24 bits y MP3', icon: <IconWave size={20} /> },
+                    { value: 'dos', label: 'Demo', detail: 'MP3 a 192 kbps', icon: <IconHeadphones size={20} /> },
+                    { value: 'tres', label: 'Voz', detail: 'Solo la toma', icon: <IconMic size={20} /> },
+                  ]}
+                />
+                <More label="Más opciones" open>
+                  <ListGroup>
+                    <SwitchRow label="Normalizar" detail="A −14 LUFS" checked onChange={nada} />
+                  </ListGroup>
+                </More>
+              </Form>
+            </div>
+          </div>
         </Hoja>
 
         <Hoja titulo="Aviso">

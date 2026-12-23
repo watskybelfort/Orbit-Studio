@@ -95,7 +95,7 @@ const defaultWindows: Record<WindowId, WindowState> = {
   mixer: { open: false, x: 120, y: 300, w: 980, h: 440, z: 1 },
   settings: { open: false, x: 260, y: 120, w: 640, h: 480, z: 1 },
   // El alto es el suelo: la ventana toma el de lo que lleva dentro (DIS-14).
-  export: { open: false, x: 320, y: 100, w: 460, h: 360, z: 1 },
+  export: { open: false, x: 320, y: 100, w: 480, h: 360, z: 1 },
   automation: { open: false, x: 240, y: 140, w: 720, h: 380, z: 1 },
   lfo: { open: false, x: 280, y: 200, w: 780, h: 260, z: 1 },
   nova: { open: false, x: 200, y: 90, w: 760, h: 470, z: 1 },
@@ -103,7 +103,7 @@ const defaultWindows: Record<WindowId, WindowState> = {
   channelEditor: { open: false, x: 220, y: 100, w: 820, h: 540, z: 1 },
   history: { open: false, x: 320, y: 120, w: 420, h: 340, z: 1 },
   projectInfo: { open: false, x: 340, y: 140, w: 460, h: 480, z: 1 },
-  collab: { open: false, x: 380, y: 140, w: 420, h: 380, z: 1 },
+  collab: { open: false, x: 380, y: 140, w: 460, h: 380, z: 1 },
   scope: { open: false, x: 300, y: 180, w: 560, h: 360, z: 1 },
   audioEditor: { open: false, x: 260, y: 160, w: 720, h: 340, z: 1 },
   liveView: { open: false, x: 200, y: 120, w: 560, h: 420, z: 1 },

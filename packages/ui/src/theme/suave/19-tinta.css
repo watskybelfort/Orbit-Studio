@@ -17,13 +17,10 @@ html[data-style='soft'] .strip-lufs-val.hot,
 html[data-style='soft'] .hist-who.claude,
 html[data-style='soft'] .brs-who.claude,
 html[data-style='soft'] .cpu-display.warm,
-html[data-style='soft'] .cpu-cuts,
-html[data-style='soft'] .exp-warn {
+html[data-style='soft'] .cpu-cuts {
   color: var(--meter-hot-ink);
 }
 
-html[data-style='soft'] .exp-cancelled,
-html[data-style='soft'] .exp-error,
 html[data-style='soft'] .collab-error,
 html[data-style='soft'] .collab-denied,
 html[data-style='soft'] .cpu-display.hot,

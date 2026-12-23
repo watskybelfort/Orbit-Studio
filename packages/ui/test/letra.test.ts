@@ -19,7 +19,7 @@ describe('títulos', () => {
 
 /** Dibujos sin letra: ahí la opacidad no apaga nada que se lea. */
 const DRAWN =
-  /(?:svg|::before|::after|\.(?:o-sl|ae-progress-fill|at-trace-target|at-dial-needle|wire-line|route-cable__shadow|strip-route-dot|pl-swatch|pl-track-resize:hover|km-key|km-key\.black))$/;
+  /(?:svg|::before|::after|\.(?:o-sl|ae-progress-fill|o-prog\[data-unknown\] > span|at-trace-target|at-dial-needle|wire-line|route-cable__shadow|strip-route-dot|pl-swatch|pl-track-resize:hover|km-key|km-key\.black))$/;
 /** Con letra, y a propósito: lo que ya cantaste y la línea siguiente, que son letra
     grande, y la fila que llevas en la mano. */
 const MEANT = /\.prompter-line\.is-(?:past|next)$|^\.rack-row\.dragging$/;

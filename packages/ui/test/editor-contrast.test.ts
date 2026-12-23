@@ -85,7 +85,7 @@ describe.each(THEMES)('tema %s', (theme) => {
   });
 
   it.each([
-    ['Exportar', [...WINDOW, '.export-panel', '.exp-body', 'h3.exp-heading']],
+    ['Exportar', [...WINDOW, '.o-form', '.o-form__body', '.o-grp', 'h3.o-grp__title']],
     ['Colaboración', [...WINDOW, '.collab', 'h3.collab-heading']],
     ['Editor de canal', [...WINDOW, '.chan', '.chan-body', '.chan-tab', 'section.chan-group', 'h4.chan-group-title']],
     ['los atajos', ['.popup', '.sc-body', '.sc-group-title']],

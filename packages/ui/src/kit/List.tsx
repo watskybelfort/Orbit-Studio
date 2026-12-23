@@ -6,6 +6,7 @@
 
 import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { IconChevron } from '../icons';
+import { useClassicLook } from './classic';
 import './kit.css';
 
 /** Una ficha de color con el icono de la sección. Solo para Ajustes. */
@@ -24,10 +25,33 @@ export interface ListGroupProps {
   /** Qué ha fallado: en rojo, y lo lee en voz alta el lector de pantalla. */
   error?: ReactNode;
   children: ReactNode;
+  /** Sin tarjeta detrás: lo de dentro ya son tarjetas o fichas. */
+  bare?: boolean;
+  /**
+   * Las clases de antes, para «Clásico»: la del título, la de la nota (sin ella no la
+   * había) y la de la caja, si iba en una.
+   */
+  classic?: { title?: string; note?: string; error?: string; box?: string };
 }
 
-export function ListGroup({ title, note, error, children }: ListGroupProps) {
+export function ListGroup({ title, note, error, children, bare, classic }: ListGroupProps) {
   const id = useId();
+  const old = useClassicLook(classic);
+  if (old) {
+    const inside = (
+      <>
+        {title && old.title !== undefined && <h3 className={old.title}>{title}</h3>}
+        {children}
+        {note && old.note !== undefined && <p className={old.note}>{note}</p>}
+        {error && (
+          <p className={old.error} role="alert">
+            {error}
+          </p>
+        )}
+      </>
+    );
+    return old.box === undefined ? inside : <section className={old.box}>{inside}</section>;
+  }
   return (
     <section className="o-grp" aria-labelledby={title ? id : undefined}>
       {title && (
@@ -35,7 +59,7 @@ export function ListGroup({ title, note, error, children }: ListGroupProps) {
           {title}
         </h3>
       )}
-      <div className="o-list">{children}</div>
+      {bare ? children : <div className="o-list">{children}</div>}
       {note && <p className="o-grp__note">{note}</p>}
       {error && (
         <p className="o-grp__note" data-kind="error" role="alert">
@@ -68,12 +92,25 @@ export interface ListRowProps extends RowText {
   /** El control, a la derecha. */
   children?: ReactNode;
   disabled?: boolean;
+  /** El control ocupa lo que queda: un segmentado de tres, un deslizador. */
+  wide?: boolean;
+  /** Las clases de antes, para «Clásico»: la fila y su nombre. */
+  classic?: { row: string; label: string };
 }
 
 /** Fila con su control. El nombre del control lo lleva él: aquí no hay `label` que asociar. */
-export function ListRow({ label, detail, tile, children, disabled }: ListRowProps) {
+export function ListRow({ label, detail, tile, children, disabled, wide, classic }: ListRowProps) {
+  const old = useClassicLook(classic);
+  if (old) {
+    return (
+      <div className={old.row}>
+        <span className={old.label}>{label}</span>
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className="o-cell" data-tile={tile ? '' : undefined} aria-disabled={disabled || undefined}>
+    <div className="o-cell" data-wide={wide || undefined} data-tile={tile ? '' : undefined} aria-disabled={disabled || undefined}>
       <RowBody label={label} detail={detail} tile={tile} />
       {children}
     </div>

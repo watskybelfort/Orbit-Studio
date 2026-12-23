@@ -1828,6 +1828,13 @@ function registerIpc(): void {
   });
 
   // Escritura de bytes en disco (Uint8Array o ArrayBuffer) en ruta permitida.
+  /** «Abrir carpeta» de un export: solo donde la app puede escribir uno. */
+  ipcMain.handle('file:reveal', async (_event, path: unknown) => {
+    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('file:reveal requiere una ruta absoluta');
+    const target = resolvePath(path);
+    if (await isWriteAllowed(target, 'export')) shell.showItemInFolder(target);
+  });
+
   ipcMain.handle('file:write', async (_event, path: unknown, data: unknown) => {
     if (typeof path !== 'string' || path.length === 0 || !isAbsolute(path)) {
       throw new Error('file:write requiere una ruta absoluta');

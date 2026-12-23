@@ -42,7 +42,6 @@ describe.each(THEMES)('tema %s', (theme) => {
   });
 
   it.each([
-    ['Exportar', [...WINDOW, '.exp-seg', 'button.exp-seg-btn.selected']],
     ['el canal', [...WINDOW, '.chan-tabs', 'button.chan-tabbtn.active']],
     ['Autotune', [...WINDOW, '.at-views', 'button.at-view.is-on']],
     ['Ajustes', [...WINDOW, '.settings-nav', 'button[aria-pressed=true]']],

@@ -210,6 +210,8 @@ export interface OrbitApi {
     saveDialog(defaultName: string): Promise<string | null>;
     /** Escribe bytes en una ruta permitida (elegida en diálogo o carpeta de usuario). */
     write(path: string, data: Uint8Array): Promise<void>;
+    /** Enseña ese archivo en su carpeta, si es de los que la app puede escribir. */
+    reveal(path: string): Promise<void>;
   };
   readonly library: {
     /** JSON del manifest del pack de fábrica; null si aún no está generado. */
@@ -490,6 +492,7 @@ const api: OrbitApi = {
   file: {
     saveDialog: (defaultName) => ipcRenderer.invoke('file:save-dialog', defaultName),
     write: (path, data) => ipcRenderer.invoke('file:write', path, data),
+    reveal: (path) => ipcRenderer.invoke('file:reveal', path),
   },
   library: {
     manifest: () => ipcRenderer.invoke('library:manifest'),

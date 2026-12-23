@@ -95,7 +95,6 @@
 
   /* ── Elegido en un segmentado ── Lo dice el pulgar, y la letra va en su color: con el
      acento sobre gris, en claro se quedaba en 4,4:1. */
-  html[data-style='soft'] .exp-seg-btn.selected,
   html[data-style='soft'] .chan-tabbtn.active,
   html[data-style='soft'] .at-view.is-on,
   html[data-style='soft'] .settings-nav button[aria-pressed='true'] {
