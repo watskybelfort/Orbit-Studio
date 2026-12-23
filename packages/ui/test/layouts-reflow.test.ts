@@ -129,8 +129,12 @@ describe('maximizar Orbit recoloca el layout activo', () => {
 describe('cableado (lectura del código)', () => {
   it('WorkspaceArea recoloca el layout activo con cada medida del escritorio', () => {
     const src = readFileSync(join(__dirname, '../src/shell/WorkspaceArea.tsx'), 'utf8');
-    expect(src).toContain("import { reflowWorkspace } from '../state/layouts'");
-    expect(src).toMatch(/if \(size\) reflowWorkspace\(size\)/);
+    expect(src).toMatch(/import \{ reflowWorkspace, syncReflowKey \} from '\.\.\/state\/layouts'/);
+    // Las que siguen a su contenido se apuntan ANTES: recolocar les cambia el alto. Y la
+    // referencia se pone al día después, o la próxima medida las tomaría por movidas a mano.
+    expect(src).toMatch(
+      /useEffect\(\(\) => \{\s*if \(!size\) return;\s*const following = windowsFollowingContent\(\);\s*if \(!reflowWorkspace\(size\)\) return;\s*resizeFollowing\(following, size\);\s*syncReflowKey\(\);\s*\}, \[size\]\);/,
+    );
   });
 
   it('mientras se restaura el escritorio las ventanas internas ni se enseñan ni animan su entrada', () => {
