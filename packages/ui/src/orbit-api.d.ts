@@ -251,6 +251,12 @@ interface OrbitApi {
     open(): Promise<{ path: string; json: string } | null>;
     /** Guarda el JSON; con path null abre "guardar como". Devuelve la ruta o null. */
     save(path: string | null, json: string, suggestedName?: string): Promise<string | null>;
+    /** «Guardar con sus audios»: carpeta nueva con el `.orbit` y sus audios; null si se cancela. */
+    saveWithAudios(json: string, title: string): Promise<{ path: string; audios: number; missing: string[] } | null>;
+    /** «Buscar carpeta…»: copia al almacén los audios que encuentre; null si se cancela. */
+    findAudios(
+      refs: readonly { id: string; path: string; hash: string }[],
+    ): Promise<{ found: { id: string; path: string }[]; different: string[] } | null>;
     /** Últimos proyectos abiertos o guardados, del más reciente al más viejo. */
     recent(): Promise<{ path: string; name: string; exists: boolean }[]>;
     /** Abre un reciente sin diálogo (la ruta la valida el main contra su lista). */

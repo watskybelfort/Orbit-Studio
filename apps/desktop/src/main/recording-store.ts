@@ -122,6 +122,8 @@ export interface RecordingStore {
   save(name: string, bytes: Uint8Array): Promise<string>;
   /** Lee del almacén o, si no está, de la papelera. */
   read(file: string): Promise<ArrayBuffer>;
+  /** La ruta del archivo en el almacén o en la papelera, o null si no está (o se sale). */
+  locate(file: string): Promise<string | null>;
   /** Baja REVERSIBLE: mueve a `.papelera/`. Devuelve los que de verdad movió. */
   discard(files: readonly string[]): Promise<string[]>;
   /** Purga de la papelera por antigüedad y por bytes. Devuelve lo que tiró. */
@@ -207,6 +209,17 @@ export function createRecordingStore(dir: () => string): RecordingStore {
       throw new Error('recording:read solo sirve archivos de la carpeta de grabaciones');
     }
     throw new Error(`recording:read no encontró el archivo: ${file}`);
+  }
+
+  async function locate(file: string): Promise<string | null> {
+    const candidates: [string, string][] = [[resolve(join(dir(), file)), dir()]];
+    if (await trashOk()) candidates.push([resolve(join(trashDir(), file)), trashDir()]);
+    for (const [target, root] of candidates) {
+      if (!(await isRealPathWithin(target, root))) continue;
+      const found = await stat(target).then((s) => s.isFile(), () => false);
+      if (found) return target;
+    }
+    return null;
   }
 
   async function discardLocked(files: readonly string[]): Promise<string[]> {
@@ -350,5 +363,5 @@ export function createRecordingStore(dir: () => string): RecordingStore {
     return withTrashLock(() => purgeTrashLocked(now, limits));
   }
 
-  return { save, read, discard, purgeTrash };
+  return { save, read, locate, discard, purgeTrash };
 }

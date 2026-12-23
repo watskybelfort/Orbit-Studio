@@ -64,6 +64,7 @@ import { REOPEN_KEY, createUpdateFlow } from './update-flow';
 import { UPDATE_PUBLIC_KEY } from './update-key';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
+import { bringProjectAudios, findMissingAudios, writeProjectFolder, type AudioRef } from './project-audios';
 import { createRecordingJournal } from './recording-journal';
 import { SETTINGS_LOCKED, isAllowedServerHost, requiresNetworkConfirmation } from './settings-guard';
 import { UPDATE_REPO, fetchLatestRelease } from './update-check';
@@ -1916,6 +1917,7 @@ function registerIpc(): void {
       writeSettings({ ...readSettings(), recentProjects: next });
       throw new Error(tr(`Ya no está: ${known}`, `It's no longer there: ${known}`));
     }
+    await bringAudios(known, json);
     const chosen = resolvePath(known);
     grantedWritePaths.add(chosen);
     rememberRecent(chosen);
@@ -1944,6 +1946,7 @@ function registerIpc(): void {
     // pedir ruta otra vez, aunque esté fuera de las carpetas de usuario.
     grantedWritePaths.add(chosen);
     const json = await readFile(path, 'utf8');
+    await bringAudios(chosen, json);
     rememberRecent(chosen);
     rememberProjectDir(chosen);
     return { path: chosen, json };
@@ -2542,6 +2545,76 @@ function registerIpc(): void {
     }
     const bytes = await readFile(target);
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  });
+
+  // ── Los audios que viajan con el proyecto (`project-audios.ts`) ────────────
+
+  /**
+   * Un `.orbit` de «Guardar con sus audios» trae los suyos al lado: lo que
+   * falte aquí se copia al almacén antes de abrirlo. Si no se puede (disco
+   * lleno, sin permiso), el proyecto se abre igual y dirá qué audios faltan.
+   */
+  async function bringAudios(orbitPath: string, json: string): Promise<void> {
+    try {
+      await bringProjectAudios({
+        orbitPath,
+        json,
+        recordingsDir: recordingsDir(),
+        has: async (file) => (await recordings.locate(file)) !== null,
+      });
+    } catch (err) {
+      console.warn('[orbit] no se pudieron traer los audios del proyecto:', err);
+    }
+  }
+
+  /** La ruta real de un audio del proyecto, con la misma guarda que su lectura. */
+  async function audioFileOf(path: string): Promise<string | null> {
+    const rest = path.slice(path.indexOf(':') + 1);
+    if (path.startsWith('recording:')) return recordings.locate(rest);
+    if (path.startsWith('pack:')) {
+      const target = resolvePath(packsDir(), rest);
+      return (await isRealPathWithin(target, packsDir())) ? target : null;
+    }
+    if (!path.startsWith('user:')) return null;
+    const target = resolvePath(rest);
+    for (const folder of userFolders()) if (await isRealPathWithin(target, folder)) return target;
+    return null;
+  }
+
+  ipcMain.handle('project:save-with-audios', async (event, json: unknown, title: unknown) => {
+    if (typeof json !== 'string' || json.length === 0) throw new Error('project:save-with-audios requiere el JSON del proyecto');
+    const result = await showOpenDialogOnce(windowOf(event.sender), {
+      title: tr('Guardar con sus audios: elige dónde crear la carpeta', 'Save with its audio: pick where to create the folder'),
+      buttonLabel: tr('Guardar aquí', 'Save here'),
+      defaultPath: projectOpenDefaultPath(readSettings(), app.getPath('documents')),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    const parent = result.filePaths[0];
+    if (result.canceled || !parent) return null;
+    const saved = await writeProjectFolder({
+      parent: resolvePath(parent),
+      title: typeof title === 'string' ? title : '',
+      json,
+      resolveAudio: audioFileOf,
+    });
+    grantedWritePaths.add(saved.path); // «Abrir carpeta» la enseña
+    return saved;
+  });
+
+  ipcMain.handle('project:find-audios', async (event, refs: unknown) => {
+    const wanted = (Array.isArray(refs) ? refs : []).filter(
+      (r): r is AudioRef => typeof r?.id === 'string' && typeof r.path === 'string' && typeof r.hash === 'string',
+    );
+    if (wanted.length === 0) throw new Error('project:find-audios requiere los audios que faltan');
+    const result = await showOpenDialogOnce(windowOf(event.sender), {
+      title: tr('Elige la carpeta donde están los audios', 'Pick the folder with the audio files'),
+      buttonLabel: tr('Buscar aquí', 'Search here'),
+      defaultPath: projectOpenDefaultPath(readSettings(), app.getPath('documents')),
+      properties: ['openDirectory'],
+    });
+    const dir = result.filePaths[0];
+    if (result.canceled || !dir) return null;
+    return findMissingAudios({ dir: resolvePath(dir), refs: wanted, recordingsDir: recordingsDir() });
   });
 
   ipcMain.handle('pack:remove', async (_event, slug: unknown) => {

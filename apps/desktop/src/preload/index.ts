@@ -249,6 +249,20 @@ export interface OrbitApi {
     open(): Promise<{ path: string; json: string } | null>;
     /** Guarda el JSON; con path null abre "guardar como". Devuelve la ruta o null. */
     save(path: string | null, json: string, suggestedName?: string): Promise<string | null>;
+    /**
+     * «Guardar con sus audios»: pregunta dónde y crea allí una carpeta nueva con
+     * el `.orbit` y sus audios. null si se cancela; `missing`, los ids que no se
+     * encontraron en este equipo.
+     */
+    saveWithAudios(json: string, title: string): Promise<{ path: string; audios: number; missing: string[] } | null>;
+    /**
+     * «Buscar carpeta…»: pregunta dónde y copia al almacén los que encuentre.
+     * `found` trae el `path` que debe llevar cada sample; `different`, los que
+     * tienen allí un archivo con su nombre pero otro audio. null si se cancela.
+     */
+    findAudios(
+      refs: readonly { id: string; path: string; hash: string }[],
+    ): Promise<{ found: { id: string; path: string }[]; different: string[] } | null>;
     /** Últimos proyectos abiertos o guardados, del más reciente al más viejo. */
     recent(): Promise<{ path: string; name: string; exists: boolean }[]>;
     /**
@@ -515,6 +529,8 @@ const api: OrbitApi = {
     open: () => ipcRenderer.invoke('project:open'),
     save: (path, json, suggestedName) =>
       ipcRenderer.invoke('project:save', path, json, suggestedName),
+    saveWithAudios: (json, title) => ipcRenderer.invoke('project:save-with-audios', json, title),
+    findAudios: (refs) => ipcRenderer.invoke('project:find-audios', refs),
     recent: () => ipcRenderer.invoke('project:recent'),
     openRecent: (path) => ipcRenderer.invoke('project:open-recent', path),
     forgetRecent: (path) => ipcRenderer.invoke('project:forget-recent', path),
