@@ -21,8 +21,8 @@
  * Dos límites más, del mismo orden: con el `--ppm` por defecto la perturbación
  * es de 0,00868 dB, justo por debajo de la tolerancia de 0,01 dB, así que el
  * informe por defecto ejercita el hash pero no la capa de métricas (con
- * `--ppm 5000` sí). Y solo recorre `GOLDEN_FIXTURES`: los dos fixtures Opus no
- * se comprueban aquí.
+ * `--ppm 5000` sí). Recorre `GOLDEN_FIXTURES` y el corpus de la v3.24; los dos
+ * fixtures Opus no se comprueban aquí.
  *
  * Lo que esto NO es: la prueba de que el golden detecta un cambio de DSP. Esa
  * se hizo perturbando coeficientes del motor de verdad (ANTI_DENORMAL,
@@ -36,13 +36,14 @@
  *   npm run golden:bite -- --ppm 10     # 10 partes por millón (0,001 %)
  */
 
+import { CORPUS, renderCorpus } from '../../packages/engine/test/golden/corpus';
 import { GOLDEN_FIXTURES, GOLDEN_SR } from '../../packages/engine/test/golden/fixtures';
 import {
   compare,
   fingerprint,
   METRIC_TOLERANCE_DB,
 } from '../../packages/engine/test/golden/fingerprint';
-import { renderProject } from '../../packages/engine/src/render/offline';
+import { renderProject, type RenderResult } from '../../packages/engine/src/render/offline';
 import { describeRuntime } from '../../packages/engine/test/golden/platform';
 import { numeroDeFlag } from './cli-args';
 
@@ -53,14 +54,23 @@ function main(): void {
   console.log(`Runtime: ${describeRuntime()}`);
   console.log('');
 
+  const banco: { name: string; render: () => RenderResult }[] = [
+    ...GOLDEN_FIXTURES.map((f) => ({
+      name: f.name,
+      render: () =>
+        renderProject(f.build(), {
+          sampleRate: GOLDEN_SR,
+          tailSeconds: f.tailSeconds,
+          ...(f.samples ? { samples: f.samples() } : null),
+        }),
+    })),
+    ...CORPUS.map((e) => ({ name: e.name, render: () => renderCorpus(e) })),
+  ];
+
   let sordos = 0;
   let sinHash = 0;
-  for (const f of GOLDEN_FIXTURES) {
-    const res = renderProject(f.build(), {
-      sampleRate: GOLDEN_SR,
-      tailSeconds: f.tailSeconds,
-      ...(f.samples ? { samples: f.samples() } : null),
-    });
+  for (const f of banco) {
+    const res = f.render();
     const limpio = fingerprint(res.left, res.right, res.sampleRate);
 
     // La perturbación se aplica sobre las MUESTRAS ya renderizadas, no sobre un
@@ -91,10 +101,10 @@ function main(): void {
 
   console.log('');
   console.log(
-    `${GOLDEN_FIXTURES.length - sordos}/${GOLDEN_FIXTURES.length} fixtures notan una perturbación de ${ppm} ppm.`,
+    `${banco.length - sordos}/${banco.length} fixtures notan una perturbación de ${ppm} ppm.`,
   );
   console.log(
-    `${GOLDEN_FIXTURES.length - sinHash}/${GOLDEN_FIXTURES.length} la notan en el hash` +
+    `${banco.length - sinHash}/${banco.length} la notan en el hash` +
       ` (la capa sensible; las métricas, con su tolerancia de ${METRIC_TOLERANCE_DB} dB,` +
       ' están para explicar, no para detectar).',
   );

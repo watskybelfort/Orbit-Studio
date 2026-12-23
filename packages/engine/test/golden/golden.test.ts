@@ -16,13 +16,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GOLDEN_FIXTURES, GOLDEN_OPUS_FIXTURES } from './fixtures';
-import { compare, explain, METRIC_TOLERANCE_DB } from './fingerprint';
+import { expectSameSound } from './expect-same';
 import { BASELINE_FORMAT_VERSION, encodeFixture, renderFixture, type Baseline } from './run';
-import {
-  BIT_EXACT_ARCHS,
-  isBitExactVerified,
-  unverifiedArchWarning,
-} from './platform';
+import { BIT_EXACT_ARCHS } from './platform';
 
 const baseline = JSON.parse(
   readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'),
@@ -58,34 +54,7 @@ describe('golden: el sonido', () => {
     const expected = baseline.fixtures[fixture.name];
 
     it(`${fixture.name} — ${fixture.covers}`, () => {
-      expect(expected, `sin línea base para "${fixture.name}"`).toBeDefined();
-      const actual = renderFixture(fixture);
-      const cmp = compare(expected!, actual);
-
-      // Se comprueban las MÉTRICAS primero a propósito. Las dos fallan a la
-      // vez cuando cambia el sonido, y en ese caso lo que hay que leer es
-      // "el grave subió 3 dB en la ventana 4", no "el sha256 cambió". Vitest
-      // corta en la primera aserción que falla, así que el orden decide qué
-      // mensaje llega a la persona.
-      //
-      // Y el informe va en el MENSAJE de la aserción, no dentro del valor
-      // comparado: metido en un objeto, vitest lo esconde tras un "1 matching
-      // property omitted from actual" y el diff que costó calcular no lo ve
-      // nadie. Comprobado — la primera versión de este test lo hacía así.
-      expect(
-        cmp.metricDiffs.length,
-        `medidas fuera de la tolerancia de ${METRIC_TOLERANCE_DB} dB\n` +
-          explain(fixture.name, fixture.covers, cmp),
-      ).toBe(0);
-
-      expect(actual.samples, `${fixture.name}: el render cambió de largo`).toBe(expected!.samples);
-
-      expect(
-        actual.hash,
-        `${fixture.name}: el hash cambió aunque el sonido medido es el mismo.\n` +
-          explain(fixture.name, fixture.covers, cmp) +
-          (isBitExactVerified() ? '' : `\n\n${unverifiedArchWarning()}`),
-      ).toBe(expected!.hash);
+      expectSameSound(fixture.name, fixture.covers, expected, renderFixture(fixture));
     });
   }
 });

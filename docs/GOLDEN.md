@@ -16,6 +16,8 @@ está en el diseño sino en si alguien comprobó que muerde.
 | `packages/engine/test/golden/run.ts` | Renderizar/codificar un fixture; lo comparten test y herramientas |
 | `packages/engine/test/golden/baseline.json` | La línea base. **Un diff aquí es un diff de sonido** |
 | `packages/engine/test/golden/golden.test.ts` | El test, dentro de `npm test` |
+| `packages/engine/test/golden/corpus/` | Proyectos **guardados** por la v3.24, con su propia línea base (ver «El corpus de la v3.24») |
+| `packages/engine/test/golden/corpus.ts`, `corpus-*.test.ts` | Abrir, renderizar y comparar cada uno, repartidos en cinco archivos |
 | `tools/qa/golden-update.ts` | `npm run golden:update` — regenerar la línea base |
 | `tools/qa/golden-bite.ts` | `npm run golden:bite` — comprobar que ningún fixture se quedó sordo |
 
@@ -275,6 +277,48 @@ Vale la pena tenerlo escrito, para que nadie confíe de más:
   tiene fixture. Lo fijan por medidas `pitch-yin-v1`, `pitch-pvoc-v1`,
   `harmony-v1` y `vocal-tune-v1` (`packages/engine/test`): si una de esas
   piezas cambia de sonido, el banco no lo va a ver.
+
+## El corpus de la v3.24
+
+El banco de arriba construye sus proyectos con el código de hoy. Por eso no ve lo
+que le pasa a un proyecto **guardado**: un parámetro nuevo que el archivo no
+trae, una migración de más, un valor de fábrica que cambia. El corpus sí. Son 16
+`.orbit` que escribió el código de la v3.24.0 y 17 huellas:
+
+- las cuatro plantillas de fábrica;
+- un tema del compositor por género (verso → hook, o subida → drop; dos a 48 kHz);
+- `curvas-instrumentos` y `curvas-efectos`: curvas y LFO sobre Prisma con macros,
+  Nova, sampler, Slicer, los sintes, 13 efectos, la mesa y el tempo;
+- `curvas-ganancias`: lo mismo sobre las ganancias, aparte para que un cambio en
+  sus rampas no esconda lo demás;
+- `todos-los-efectos`: los 17, con valores que no son los de fábrica;
+- `slides-y-kits`: slides, multisample con capas, kit por teclas, Slicer y clips
+  de audio estirados;
+- `voz-autotune`: una voz sintética con Autotune como efecto y, en otra huella,
+  la misma voz por el micro con Autotune en la entrada.
+
+Se abren como en la app (`parseProject`, con sus migraciones), se compilan y se
+renderizan. La huella, las medidas y la tolerancia son las de arriba.
+
+**Los archivos no se editan ni se regeneran nunca.** `corpus/baseline.json`
+guarda el sha256 de cada uno: si uno cambia, el test se pone rojo y
+`golden:update` se niega a escribir. Para vigilar algo nuevo se añade otro
+proyecto, no se retoca uno de estos.
+
+**Un cambio de sonido a propósito** se acepta con el comando de siempre. El motivo
+queda en la ficha del proyecto que cambió (`changes`), así que se puede leer qué
+ha cambiado desde la v3.24 y por qué:
+
+```bash
+npm run golden:update -- --only voz-autotune-entrada --accept "la entrada ya no hace de peine"
+```
+
+Que muerde está medido. A la reverb se le añadió un parámetro cuyo valor de
+fábrica no cambia nada en la ficha, pero que el DSP lee con otro valor cuando
+falta (el amortiguado, 0,05 más). El banco de arriba siguió verde entero, 32 de
+32, porque sus proyectos sí traen el parámetro. El corpus se puso rojo en 11 de
+17. Con +0,05 dB en la salida del compresor salta un fixture del banco y nueve
+del corpus.
 
 ## Añadir un fixture
 

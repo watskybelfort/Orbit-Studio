@@ -1,0 +1,9365 @@
+{
+ "formatVersion": 1,
+ "id": "8Jveu9mNQMD9",
+ "meta": {
+  "title": "Nuevo proyecto",
+  "author": "",
+  "comments": ""
+ },
+ "tempo": 154,
+ "timeSig": {
+  "num": 4,
+  "den": 4
+ },
+ "swing": 0,
+ "channels": {
+  "q_znNrcwAtJm": {
+   "id": "q_znNrcwAtJm",
+   "name": "Bombo",
+   "color": "#5aa9e6",
+   "kind": "drums",
+   "params": {
+    "kit": 0,
+    "tone": 0.613,
+    "decay": 0.626,
+    "punch": 0.923
+   },
+   "volume": 0.806,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 1,
+   "fx": [
+    {
+     "id": "0K1WvumnHqQC",
+     "kind": "distortion",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "drive": 0.4,
+      "tone": 6000,
+      "mode": 0,
+      "output": 0.8
+     }
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  "6fs-q-kVgMZH": {
+   "id": "6fs-q-kVgMZH",
+   "name": "Caja",
+   "color": "#e6675a",
+   "kind": "drums",
+   "params": {
+    "kit": 0,
+    "tone": 0.564,
+    "decay": 0.605,
+    "punch": 0.928
+   },
+   "volume": 0.717,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 2,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "9PhDZQVV82xk": {
+   "id": "9PhDZQVV82xk",
+   "name": "Hats",
+   "color": "#7ce65a",
+   "kind": "drums",
+   "params": {
+    "kit": 0,
+    "tone": 0.562,
+    "decay": 0.536,
+    "punch": 0.855
+   },
+   "volume": 0.654,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 3,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "8RpVCq4iJfPJ": {
+   "id": "8RpVCq4iJfPJ",
+   "name": "Percusión",
+   "color": "#e6c95a",
+   "kind": "drums",
+   "params": {
+    "kit": 0,
+    "tone": 0.584,
+    "decay": 0.666,
+    "punch": 0.88
+   },
+   "volume": 0.565,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 4,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "KqdV7u1gQm7J": {
+   "id": "KqdV7u1gQm7J",
+   "name": "Bajo",
+   "color": "#b45ae6",
+   "kind": "prisma",
+   "prismaPreset": "bass/hardtek-motor",
+   "params": {
+    "level": 0.56,
+    "octave": 0,
+    "semi": 0,
+    "fine": 0,
+    "glide": 0.01,
+    "voiceMode": 1,
+    "unison": 2,
+    "uniDetune": 0.2,
+    "uniWidth": 0.5,
+    "filterType": 0,
+    "cutoff": 1400,
+    "resonance": 0.3,
+    "filterEnv": 0.35,
+    "keytrack": 0,
+    "attack": 0.001,
+    "decay": 0.5,
+    "sustain": 0.6,
+    "release": 0.1,
+    "modAttack": 0.005,
+    "modDecay": 0.3,
+    "modSustain": 0,
+    "modRelease": 0.3,
+    "modAmount": 0,
+    "modTarget": 1,
+    "lfoShape": 0,
+    "lfoRate": 5,
+    "lfoAmount": 0,
+    "lfoTarget": 0,
+    "lfoDelay": 0,
+    "wave": 0.5,
+    "drive": 0.72,
+    "bass": 3,
+    "treble": 2,
+    "width": 0.7,
+    "velSens": 0.4,
+    "macro1": 0.567,
+    "macro2": 0.521,
+    "macro3": 0.519,
+    "macro4": 0.456,
+    "macro5": 0.5,
+    "macro6": 0.5,
+    "macro7": 0.5,
+    "macro8": 0.5
+   },
+   "volume": 0.813,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 5,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "rq3R5e9Yxg7u": {
+   "id": "rq3R5e9Yxg7u",
+   "name": "Acordes",
+   "color": "#5ae6c9",
+   "kind": "nova",
+   "novaPreset": "pads/coro-aire",
+   "params": {
+    "octave": 0,
+    "filter": 0.446,
+    "attack": 0.5,
+    "release": 0.5,
+    "drive": 0.039,
+    "width": 0.5,
+    "macro1": 0.548,
+    "macro2": 0.564
+   },
+   "volume": 0.4,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 6,
+   "fx": [
+    {
+     "id": "qxCh7mYZoPA1",
+     "kind": "eq",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "hpFreq": 250,
+      "lowGain": 0,
+      "lowFreq": 120,
+      "midGain": 0,
+      "midFreq": 1000,
+      "midQ": 1,
+      "highGain": 0,
+      "highFreq": 6000,
+      "lpFreq": 20000
+     }
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  "Xvu0RScjqCF_": {
+   "id": "Xvu0RScjqCF_",
+   "name": "Melodía",
+   "color": "#e65aa9",
+   "kind": "nova",
+   "novaPreset": "leads/hard-lead",
+   "params": {
+    "octave": 0,
+    "filter": 0.458,
+    "attack": 0.5,
+    "release": 0.5,
+    "drive": 0,
+    "width": 0.5,
+    "macro1": 0.538,
+    "macro2": 0.445
+   },
+   "volume": 0.446,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 7,
+   "fx": [
+    {
+     "id": "yKKaXs8Qmctj",
+     "kind": "reverb",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "size": 0.75,
+      "damp": 0.4,
+      "width": 1,
+      "predelay": 0.02
+     }
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  "Jla1BouAqypu": {
+   "id": "Jla1BouAqypu",
+   "name": "FX",
+   "color": "#a9e65a",
+   "kind": "prisma",
+   "prismaPreset": "fx/sirena-drill",
+   "params": {
+    "level": 1,
+    "octave": 0,
+    "semi": 0,
+    "fine": 0,
+    "glide": 0.12,
+    "voiceMode": 1,
+    "unison": 2,
+    "uniDetune": 0.2,
+    "uniWidth": 0.8,
+    "filterType": 0,
+    "cutoff": 3500,
+    "resonance": 0.3,
+    "filterEnv": 0,
+    "keytrack": 0,
+    "attack": 0.05,
+    "decay": 1,
+    "sustain": 0.9,
+    "release": 0.4,
+    "modAttack": 0.005,
+    "modDecay": 0.4,
+    "modSustain": 0,
+    "modRelease": 0.3,
+    "modAmount": 0,
+    "modTarget": 1,
+    "lfoShape": 1,
+    "lfoRate": 0.9,
+    "lfoAmount": 0.22,
+    "lfoTarget": 0,
+    "lfoDelay": 0.15,
+    "wave": 0.5,
+    "drive": 0.35,
+    "bass": 0,
+    "treble": 0,
+    "width": 1.2,
+    "velSens": 0.5,
+    "macro1": 0.603,
+    "macro2": 0.496,
+    "macro3": 0.408,
+    "macro4": 0.465,
+    "macro5": 0.5,
+    "macro6": 0.5,
+    "macro7": 0.5,
+    "macro8": 0.5
+   },
+   "volume": 0.35,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 8,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ "channelOrder": [
+  "q_znNrcwAtJm",
+  "6fs-q-kVgMZH",
+  "9PhDZQVV82xk",
+  "8RpVCq4iJfPJ",
+  "KqdV7u1gQm7J",
+  "rq3R5e9Yxg7u",
+  "Xvu0RScjqCF_",
+  "Jla1BouAqypu"
+ ],
+ "channelGroups": {},
+ "channelGroupOrder": [],
+ "patterns": {
+  "QDNgx-ih2BL0": {
+   "id": "QDNgx-ih2BL0",
+   "name": "Patrón 1",
+   "color": "#5aa9e6",
+   "length": 4,
+   "notes": {}
+  },
+  "5m3RatHG5xbP": {
+   "id": "5m3RatHG5xbP",
+   "name": "Bombo · Subida",
+   "color": "#5aa9e6",
+   "length": 16,
+   "notes": {
+    "q_znNrcwAtJm": [
+     {
+      "id": "W0BghSyOZgOU",
+      "start": 0,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.942,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6yhu5c8-gP6b",
+      "start": 1,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.91,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HZD4LSIGdiZ0",
+      "start": 2,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "l89pf4zp2b_f",
+      "start": 3,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.951,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uzmslvu76Ysw",
+      "start": 4,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.96,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ti8iqzzq2GgC",
+      "start": 5,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qdqfDoDgzxlV",
+      "start": 6,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "SEbef3AgWzWH",
+      "start": 7,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.937,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EqbupGVssJtO",
+      "start": 8,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.921,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "23_DHa_Utl0Z": {
+   "id": "23_DHa_Utl0Z",
+   "name": "Bombo · Drop",
+   "color": "#5aa9e6",
+   "length": 32,
+   "notes": {
+    "q_znNrcwAtJm": [
+     {
+      "id": "CkruH4X133tl",
+      "start": 0,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.956,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EOo4O6oMck7t",
+      "start": 1,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.94,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "261HRG5uyEkZ",
+      "start": 2,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.929,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jVRwxFmXT1Q5",
+      "start": 3,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.978,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "O28ykyMpS3ZX",
+      "start": 4,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.946,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wvZWJePmXutV",
+      "start": 5,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.945,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hXsRilKfsQPP",
+      "start": 6,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.903,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tAqtGpwN6lKB",
+      "start": 7,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.932,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RWJ7GNrpOPxt",
+      "start": 8,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KBMb-TwGDkWW",
+      "start": 9,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.912,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lOEsbfme69HP",
+      "start": 10,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.978,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "AwBemYwH9sAj",
+      "start": 11,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.991,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Uggh7oGT841c",
+      "start": 12,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.901,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HBtvt-hSzRB0",
+      "start": 13,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HcG2eOd1hieg",
+      "start": 14,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.906,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Ge8Cnnc1JJob",
+      "start": 15,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.967,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WMUyGmZG4p2Q",
+      "start": 16,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.937,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "W4RkSQliaVXo",
+      "start": 17,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OW74837MGTaT",
+      "start": 18,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8DJWHCjd8PuB",
+      "start": 19,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.938,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GFVpFspUY1rl",
+      "start": 20,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.997,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1v-k0SR-xRZo",
+      "start": 21,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.969,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_A4mNDdNAU0d",
+      "start": 22,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.95,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "66flivF-20ro",
+      "start": 23,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "isZl-6FMdPtK",
+      "start": 24,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yLRDCDQ4AqYh",
+      "start": 25,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.948,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rT0OZjbY6OZa",
+      "start": 26,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.935,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yTP5-fbwhEUH",
+      "start": 27,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.911,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OLucO5qcGZjp",
+      "start": 28,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.975,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "paF7gzHAf1iO",
+      "start": 29,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.927,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "XdBUc8sMuLXO",
+      "start": 30,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.97,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hyLrccRLZzW8",
+      "start": 31,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "5WUcK8CMwuof": {
+   "id": "5WUcK8CMwuof",
+   "name": "Bombo · Puente",
+   "color": "#5aa9e6",
+   "length": 16,
+   "notes": {
+    "q_znNrcwAtJm": [
+     {
+      "id": "DaRDhMQqr-EI",
+      "start": 0,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.935,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "nF6Cf14RuKrP",
+      "start": 4,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.959,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ORp6hYf8CgmX",
+      "start": 6,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.961,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sjeHC6oyQYCw",
+      "start": 8,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.905,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "5FS8ReLU3a7j",
+      "start": 10,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.916,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "okkZcDGMfEBE",
+      "start": 12,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.933,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NHlcTurQ8dd_",
+      "start": 14,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "BKboHw4VJHBz": {
+   "id": "BKboHw4VJHBz",
+   "name": "Bombo · Final",
+   "color": "#5aa9e6",
+   "length": 16,
+   "notes": {
+    "q_znNrcwAtJm": [
+     {
+      "id": "zWWxvKlC9dWV",
+      "start": 0,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "am5bpCwnXpkZ",
+      "start": 2,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ji2JbPO_XrPk",
+      "start": 4,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YiKsv6sCjzfW",
+      "start": 8,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.989,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "N8BQwm9h6XgA",
+      "start": 12,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 0.915,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CkQS9lahjpoc",
+      "start": 14,
+      "duration": 0.4,
+      "key": 36,
+      "velocity": 1,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "Ep2gHzf0urLJ": {
+   "id": "Ep2gHzf0urLJ",
+   "name": "Caja · Subida",
+   "color": "#e6675a",
+   "length": 16,
+   "notes": {
+    "6fs-q-kVgMZH": [
+     {
+      "id": "buM-px0oB4aH",
+      "start": 1,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.854,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EgxRa3clc0T9",
+      "start": 3,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PW11dM92ixjZ",
+      "start": 5,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.841,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZLAk3KEB1p62",
+      "start": 7,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.777,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TxsbAvESrWuS",
+      "start": 9,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.867,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HhlKE7aIpmBK",
+      "start": 11,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.809,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "06x7lGGxXHyH",
+      "start": 12,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wTYMEEESMFNw",
+      "start": 12.25,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.39,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QtROTM0aYbaj",
+      "start": 12.5,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.43,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GHyMJ52IPii3",
+      "start": 12.75,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.47,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ER2rYz04Gkxj",
+      "start": 13,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.51,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gMX7ULroWkak",
+      "start": 13.25,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.55,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WcyJ8xS9H5Vg",
+      "start": 13.5,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.59,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "U9qJwrsFqAQJ",
+      "start": 13.75,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.63,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "VMRMWUqOuIxL",
+      "start": 14,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.67,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9jCOP-liq81s",
+      "start": 14.25,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.71,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cMGm4X1js-ax",
+      "start": 14.5,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.75,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YbYKxR8pc6OT",
+      "start": 14.75,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.79,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Aii2QqT9Wxzo",
+      "start": 15,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pQ__u3Pt4vSJ",
+      "start": 15.25,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.87,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TCTprxnl1vhg",
+      "start": 15.5,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.91,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9uCw6amiX-qM",
+      "start": 15.75,
+      "duration": 0.2,
+      "key": 39,
+      "velocity": 0.95,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "H9sFRH0R44Og": {
+   "id": "H9sFRH0R44Og",
+   "name": "Caja · Drop",
+   "color": "#e6675a",
+   "length": 32,
+   "notes": {
+    "6fs-q-kVgMZH": [
+     {
+      "id": "z_Kk8HWxK5pM",
+      "start": 1,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "DpWPH7nK2D6Z",
+      "start": 3,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.796,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2Ww7C7CpSKpU",
+      "start": 5,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.799,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_ZOWB46aaeGd",
+      "start": 7,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.803,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jFYjVCcHO8zF",
+      "start": 9,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.791,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "04-AgfqsyYry",
+      "start": 11,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.863,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_DvFvYo6aHAy",
+      "start": 13,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.78,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "svbD4VYnB8ey",
+      "start": 15,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.884,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0qLIwSFREOXb",
+      "start": 15.5,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.854,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rCzqUlS6EbKd",
+      "start": 17,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.781,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ApSO97osI-Oh",
+      "start": 19,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.856,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "SGWpXrPP5eei",
+      "start": 21,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.767,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-65a8-2TbobD",
+      "start": 23,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.813,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "if58K28dQQ4S",
+      "start": 25,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.852,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "E-hXEkjf42kQ",
+      "start": 27,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.818,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZvP1HzZNXrQ7",
+      "start": 29,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.835,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "l3UMaOZd2d-u",
+      "start": 31,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.854,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PjPKIXA99HCl",
+      "start": 31.5,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.809,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "d-iVhnEN0yj1": {
+   "id": "d-iVhnEN0yj1",
+   "name": "Caja · Puente",
+   "color": "#e6675a",
+   "length": 16,
+   "notes": {
+    "6fs-q-kVgMZH": [
+     {
+      "id": "n4zzGGBdT-Hc",
+      "start": 1,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.846,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "40L9yp4t-7U-",
+      "start": 3,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.858,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iBrQzUIUATvk",
+      "start": 5,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.835,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "BJQr6q_yLxVX",
+      "start": 7,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.828,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2AgSD0--QGnN",
+      "start": 9,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.875,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1jCWOZb0TqjH",
+      "start": 11,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.796,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "DctgsWthul6-",
+      "start": 13,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.844,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "XC7L7jxuLOSW",
+      "start": 15,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.826,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "z06t18ciGqwQ": {
+   "id": "z06t18ciGqwQ",
+   "name": "Caja · Final",
+   "color": "#e6675a",
+   "length": 16,
+   "notes": {
+    "6fs-q-kVgMZH": [
+     {
+      "id": "lG-hFiQbudRM",
+      "start": 1,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.867,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UdeSR29kYDVU",
+      "start": 3,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.864,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "o8WNLxV-7CZz",
+      "start": 5,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.792,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "AiVPSCsVlqFV",
+      "start": 7,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.883,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PV0Kxo2Rjkis",
+      "start": 9,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.805,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HC-xy7UTZhcS",
+      "start": 11,
+      "duration": 0.225,
+      "key": 39,
+      "velocity": 0.825,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "rdEm1CLjwhwC": {
+   "id": "rdEm1CLjwhwC",
+   "name": "Hats · Intro",
+   "color": "#7ce65a",
+   "length": 16,
+   "notes": {
+    "9PhDZQVV82xk": [
+     {
+      "id": "kLuMxWrwNJwC",
+      "start": 0,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.55,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Ky9jy74dL9Or",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.55,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "fRNB0PzPJ7IZ",
+      "start": 1,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.584,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QIae1lcSv76X",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.602,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "04fMfVWQ7YP4",
+      "start": 2,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.61,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OApDlnWOV3SZ",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.583,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hMW-Hy6X9SWa",
+      "start": 3,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.574,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WwI8K_heyJwX",
+      "start": 3.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.61,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "X1GEWBcmCE7x",
+      "start": 4,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.58,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qkI4vhi8uuDb",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.536,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "P8iCLo69P0uV",
+      "start": 5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.592,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Uvb4_7FSBPlx",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.563,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "h-85W_67ZFW1",
+      "start": 6,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.558,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2Tgha8N5sopw",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.565,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "5IhpeTq3MwRP",
+      "start": 7,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.553,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QS7t3ZU8Aot9",
+      "start": 7.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.56,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "n9FAc1n8K-OG",
+      "start": 8,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xbp491aW5Qln",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.587,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "7bnPffi5RwG4",
+      "start": 9,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.587,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1Go2Cmz6bads",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.617,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Pkp0dBpoJO5m",
+      "start": 10,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.609,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "oOj_vjD-wDDB",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.555,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "bLJ6TJCIfqKA",
+      "start": 11,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.564,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GBFc9uax0TaN",
+      "start": 11.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.569,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TTHcIxRIjILC",
+      "start": 12,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.564,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UH7_y2zKiQi9",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.548,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "R2gK7KVnJ1aQ",
+      "start": 13,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.568,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "N04C0aexyU6i",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.613,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "nNUtVOSi1a7Y",
+      "start": 14,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.618,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dEaqIusrSCuq",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.583,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PK0Kh9C27EHp",
+      "start": 15,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.594,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Vll1B9WfjbjV",
+      "start": 15.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.543,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "LBsKH1Iiq1xg": {
+   "id": "LBsKH1Iiq1xg",
+   "name": "Hats · Subida",
+   "color": "#7ce65a",
+   "length": 16,
+   "notes": {
+    "9PhDZQVV82xk": [
+     {
+      "id": "19sKELwprRr4",
+      "start": 0,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.883,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mI7PCb7Ji2L5",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.432,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K4rf6KZHdvGq",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.591,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CsEXB2KNVNUn",
+      "start": 0.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.409,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Y_qmR62Vyf3e",
+      "start": 1,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.848,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "up1VcP9murHK",
+      "start": 1.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.435,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "B_6sKfmJyIyc",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.635,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Wssg_zgiOUTw",
+      "start": 1.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.459,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "oExLI_t2AA9l",
+      "start": 2,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.875,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FK-orSQCl2oG",
+      "start": 2.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.42,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IHgX3B5NuzLg",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.62,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UO4_mqXLlU4E",
+      "start": 2.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.428,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "bg9tE_XUMrID",
+      "start": 3,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.806,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lXZbnxAT3b_Y",
+      "start": 3.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.44,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cZatH0Wk9pQh",
+      "start": 3.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.577,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pASr7K7g94iq",
+      "start": 3.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.436,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gPYL_sKOPzWu",
+      "start": 4,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.852,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "a7rD5QQV-32L",
+      "start": 4.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.418,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lxEc50-xskQI",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.634,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eUGYnC9bJN0L",
+      "start": 4.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.435,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "G0RR1cofd6iN",
+      "start": 5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.767,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-Z7iauChkAlK",
+      "start": 5.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.426,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ul_aafvraVhB",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.601,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UW7pqB5_fdvA",
+      "start": 5.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.467,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "VL3MRUNZpCzO",
+      "start": 6,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.805,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cDeq0uL4p8nZ",
+      "start": 6.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.461,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tc7KagtxPuRu",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.612,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uzczv1ra7DF5",
+      "start": 6.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.419,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "oxmwDGIboZl3",
+      "start": 7,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.795,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dp1jb47mNTc6",
+      "start": 7.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.445,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NCEbaBhEuxdP",
+      "start": 7.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.577,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uDEa0ivYhHA_",
+      "start": 7.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.413,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qgGnGVo67B5r",
+      "start": 8,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.843,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QbPaI8Q3gUJw",
+      "start": 8.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.429,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "c-aJpLOUjDks",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.575,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YZ04l-3-E6am",
+      "start": 8.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.419,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iFikpqb4IZfm",
+      "start": 9,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.778,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hSCHBOpcaLKp",
+      "start": 9.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.419,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EpOuFiwqgm4x",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.64,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xCECgmq3NB2Q",
+      "start": 9.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.464,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UrPspGaIsOgT",
+      "start": 10,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.865,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qUCng9iCGxTr",
+      "start": 10.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.457,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qE40D04MeUhp",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.577,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uQ1nTKIvp8Ju",
+      "start": 10.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.429,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mvqffVPsdmff",
+      "start": 11,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.823,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yh9Zg0KfURw6",
+      "start": 11.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.42,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "DUNiZrLwBEuw",
+      "start": 11.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.602,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3nQDKvequ_tf",
+      "start": 11.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.462,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "BpHKKFYzHmfL",
+      "start": 12,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.78,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2TEu2GLXJSMx",
+      "start": 12.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.416,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hn6GwfWFaLLU",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.632,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "AW8DYqs765WZ",
+      "start": 12.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.439,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "COucaGNUhScO",
+      "start": 13,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.861,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZBsdIae9ejnq",
+      "start": 13.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.447,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tG9bl2mGsK0C",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.586,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KyGow1GmkI1L",
+      "start": 13.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.408,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sMu20Ur6xRAN",
+      "start": 14,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.851,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pOP0J82BGVpF",
+      "start": 14.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.447,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "l4SbXzdHJ2QW",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.587,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "88arSOoYd8jR",
+      "start": 14.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.406,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2mKEUdCElqI0",
+      "start": 15,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.87,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0hi0Ioz3QYkA",
+      "start": 15.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.463,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aDyr_gpaUboR",
+      "start": 15.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.627,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "x-Vk1cgMa_EP",
+      "start": 15.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.438,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "QpQJ4idhzWky": {
+   "id": "QpQJ4idhzWky",
+   "name": "Hats · Drop",
+   "color": "#7ce65a",
+   "length": 32,
+   "notes": {
+    "9PhDZQVV82xk": [
+     {
+      "id": "W5KXc7tuBayI",
+      "start": 0,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.785,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Y_x_Lpb2xiH1",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.818,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dJYW110qr5q4",
+      "start": 1,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.832,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NwUpNVZv0z-v",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.844,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ceAHFyCiHUCp",
+      "start": 2,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.853,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dgPCWYwpU2eS",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.875,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K3gTrRotFx9m",
+      "start": 3,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.81,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vikvhlqrzi8Q",
+      "start": 3.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hQ-ox3KiNA3I",
+      "start": 4,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.874,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NgP6I2yhCTKu",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.787,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "A_a0bhBXenaL",
+      "start": 5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.875,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "21IxsQOOTJ8H",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.796,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-NyXCk1RxYfP",
+      "start": 6,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.842,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Q1OenXfi_nOt",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.86,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2ITkrg3pUzpT",
+      "start": 7,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9bqFxWMBBF3Q",
+      "start": 7.25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.563,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eQlgIFCw_g4O",
+      "start": 7.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.675,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8DQcK0m4_B9K",
+      "start": 7.75,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.788,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Td5pbWGv1-5Q",
+      "start": 8,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.884,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rNu-khkY2DRW",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.778,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4QjYi4wr3OJ4",
+      "start": 9,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.828,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Al7HMSAcTG2A",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.825,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "kkSqX0Be2y5z",
+      "start": 10,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.774,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "axPCRjarj3rk",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.767,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dXlSb5UqMCTZ",
+      "start": 11,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.816,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HfDlrB3TG6Up",
+      "start": 11.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.804,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UutjtxH-WZYs",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.881,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sI_EXF0DUZfd",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.88,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uiweF5p4upOh",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.857,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "kPes_vfY3EPD",
+      "start": 15.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.817,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vhZklGjT3ok1",
+      "start": 16,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.785,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "5SG6D4D7VMbU",
+      "start": 16.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.821,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ImEOaa2K8mXo",
+      "start": 17,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.784,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "LBIngrt3mJxQ",
+      "start": 17.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.811,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tmOum2-UToK_",
+      "start": 18,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.82,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "LpvFcveDWmTE",
+      "start": 18.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.777,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-4KkImOQMytJ",
+      "start": 19,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.82,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K-TLSXbRWBz-",
+      "start": 19.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.873,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2EFu97pXLCKj",
+      "start": 20,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.799,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uzwfkB75vYHs",
+      "start": 20.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.786,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rreLGectATDu",
+      "start": 21,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.815,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gLxbcBysbFNy",
+      "start": 21.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.87,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "e0_h2f1NftMg",
+      "start": 22,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.806,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TR-Ajx8o68ae",
+      "start": 22.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.798,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "l9BeWnacNAQp",
+      "start": 23,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.821,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "n_ASkpsSQEns",
+      "start": 23.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.802,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WlladEPRlR9N",
+      "start": 24,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.857,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xTXU2G8dZnwu",
+      "start": 24.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.845,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Bl0xrIMfPdtr",
+      "start": 25,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.775,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iYOLbEESrqBC",
+      "start": 25.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.823,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KUBA9dSlkAMR",
+      "start": 26,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.876,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "JANI1aR0nKVy",
+      "start": 26.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.804,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vlH_rkDFt760",
+      "start": 27,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.802,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Qjpj5WBsDVCU",
+      "start": 27.5,
+      "duration": 0.15,
+      "key": 46,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-MVtX0_E2WUc",
+      "start": 27.6667,
+      "duration": 0.15,
+      "key": 46,
+      "velocity": 0.525,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "v0IQxqh2LXh6",
+      "start": 27.8333,
+      "duration": 0.15,
+      "key": 46,
+      "velocity": 0.6,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1eUGfYI_8rzX",
+      "start": 28.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.828,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "AlMWtprZI7sc",
+      "start": 29.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.861,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Tfhmy0Chplge",
+      "start": 30.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.776,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cPILNAmSktt2",
+      "start": 31.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.844,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "2R-0nkEIUSem": {
+   "id": "2R-0nkEIUSem",
+   "name": "Hats · Puente",
+   "color": "#7ce65a",
+   "length": 16,
+   "notes": {
+    "9PhDZQVV82xk": [
+     {
+      "id": "Sbm-YP___Mdw",
+      "start": 0,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.832,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4xTQjJ_dChKQ",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.783,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZqnTyh_71ig4",
+      "start": 1,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.857,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lAiuUh6b0KkE",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.853,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "JOVN-CYBsVaG",
+      "start": 2,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.86,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mku2W5_uaZ5m",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.861,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "t_vl-hrw51_H",
+      "start": 3,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.846,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Kq3U8JR5_VsX",
+      "start": 3.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.769,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tlpWWT_CXfSZ",
+      "start": 4,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.871,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HW1NK-HHDNLd",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.883,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pqO2xFC3VR6k",
+      "start": 5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.816,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0saAWQ1F9e-5",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.848,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4HqIWObDssvy",
+      "start": 6,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.838,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dCpEZRS_aOKe",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.772,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lmbYkTq1BK0g",
+      "start": 7,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.865,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "5NhmljuDdasP",
+      "start": 7.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RpFQj6pw8L3L",
+      "start": 8,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.777,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "P_OqBUCo31Wa",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.779,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QJAy-8SjRoX_",
+      "start": 9,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.878,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PWQk5YGEjVMs",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.836,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-OimvV-vBiLu",
+      "start": 10,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.778,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "j9yBQYKJi9TN",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.826,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xKrjw2ImaFOj",
+      "start": 11,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.808,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rqI7qsyh_Joz",
+      "start": 11.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.787,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "BFYD0ppBapxD",
+      "start": 12,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.861,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0ick8GuY6SyW",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.867,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rXvu6cQNkysN",
+      "start": 13,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.87,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Tu_BrMXClFUc",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.859,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "II_bkGbtshWK",
+      "start": 14,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.842,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-6mo-ZCdNPPU",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.803,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eTdResTwu2SL",
+      "start": 15,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.798,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qrusDJPY4ouW",
+      "start": 15.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.824,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "zLxsmgLIfsHA": {
+   "id": "zLxsmgLIfsHA",
+   "name": "Hats · Final",
+   "color": "#7ce65a",
+   "length": 16,
+   "notes": {
+    "9PhDZQVV82xk": [
+     {
+      "id": "DPkoqTyS38Zg",
+      "start": 0,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.78,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4LC71tuHJUVo",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.798,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-64-ORu03wMi",
+      "start": 1,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.809,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "g_WkRqYHZIUU",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.791,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WjqKuGgDZM8x",
+      "start": 2,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.845,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QEhWBZwZZt0Y",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.852,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "7sPeQgzeU5ER",
+      "start": 3,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.842,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "BK5teHKa3ou8",
+      "start": 3.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.838,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "nVSSloophpvm",
+      "start": 4,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.81,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Tl0xKwfXvEhD",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RdvE0rcVQ8w2",
+      "start": 5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aNhZpjFA2X7G",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.807,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "z_PaR3LC3a5b",
+      "start": 6,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.878,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8BeRmdGHY8e7",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.819,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xDMxDKNzX_US",
+      "start": 7,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.818,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hFWeDNKkaGSg",
+      "start": 7.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.799,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FKCzfFKyV1op",
+      "start": 8,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.859,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PlIWzqAGVdRG",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.773,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IcCeQ6CAZYOa",
+      "start": 9,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.88,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6_wX3hiEKcwu",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eerIIDMuJIlA",
+      "start": 10,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.799,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gqVFbYLcovkr",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.766,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "df8iGoTz2OwM",
+      "start": 11,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jyYSTRMBsLMy",
+      "start": 11.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K6LQaH163amr",
+      "start": 12,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "h50NbHAeAdso",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "7FYMjfjZ0lEp",
+      "start": 13,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.836,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gLjydntr5C-W",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.862,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vBwLD99ztJ3p",
+      "start": 14,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.813,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wPJ28iWL6Nyc",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.811,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gi1rss9S8xOX",
+      "start": 15,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.845,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "is1SERF6QSFb",
+      "start": 15.5,
+      "duration": 0.225,
+      "key": 46,
+      "velocity": 0.807,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "mP8kNlgz1KH1": {
+   "id": "mP8kNlgz1KH1",
+   "name": "Percusión · Drop",
+   "color": "#e6c95a",
+   "length": 32,
+   "notes": {
+    "8RpVCq4iJfPJ": [
+     {
+      "id": "d-ymQAxYrEiI",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.854,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zAriTUqUY9yL",
+      "start": 0.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.797,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Jc2xwC48esnZ",
+      "start": 1.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.877,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "SmJ65K4jsVDJ",
+      "start": 1.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.794,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CKlt32CpE_Rc",
+      "start": 2.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.879,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "V4TYM5WZ1snF",
+      "start": 2.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.802,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "AbkCE_1tZ5Kg",
+      "start": 3.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.827,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WrE5eCKflyer",
+      "start": 3.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.875,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "LhR0F7Qid7tL",
+      "start": 4.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.785,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NdnoKZkYULir",
+      "start": 4.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.842,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9c2QpQj0X8uA",
+      "start": 5.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.781,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "MhVHVcuOozOl",
+      "start": 5.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.789,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "A0oI2xqfj0sU",
+      "start": 6.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.878,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eIClqbim1k-J",
+      "start": 6.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.852,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "98XpT1K0Y2BT",
+      "start": 7.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.884,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dO_D9myBWxpG",
+      "start": 7.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.821,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "R3SRHsP8tHbK",
+      "start": 8.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.846,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vomq8YhOwGJn",
+      "start": 8.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.873,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dCA7UR1-Fhfu",
+      "start": 9.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.836,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rT7_NldNse2j",
+      "start": 9.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.794,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1buvqKXztsWE",
+      "start": 10.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.816,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OF34aYfYXr4o",
+      "start": 10.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.841,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "srHK2Y68EKcg",
+      "start": 11.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.805,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3-JjqbLEhkAg",
+      "start": 11.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.809,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8S38zH9CgGLL",
+      "start": 12,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.811,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0uapzuC-60Hm",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.794,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "kcZZLnAIZ4m6",
+      "start": 12.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.698,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pYru7hOOfxn9",
+      "start": 13,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.825,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lO8f4ECqTYi1",
+      "start": 13.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.649,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YyawY39raqSx",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.815,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2J_MXDBgZe_j",
+      "start": 13.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.633,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Glj4Sxs6qSyf",
+      "start": 14,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.832,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "grc3-38WgZNK",
+      "start": 14.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.648,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ff22sPW_smwQ",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.822,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RXRC_N0gcHVY",
+      "start": 15,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.804,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TS5Egh02FtkF",
+      "start": 15.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.664,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8eHh8vx26zXY",
+      "start": 15.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.882,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2LGFYcxQqUdf",
+      "start": 16.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.779,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zDt5nszUauND",
+      "start": 16.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.768,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "bPV5mmUwXzJm",
+      "start": 17.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.858,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IfZY6ukIqp3f",
+      "start": 17.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.817,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iLOEaXdL7vFI",
+      "start": 18.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.831,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pUHxYtHo0v74",
+      "start": 18.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.868,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ecIGMplwI1hy",
+      "start": 19.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.823,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8O7yyAoAgLdp",
+      "start": 19.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.875,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "DqZ0ClAti7is",
+      "start": 20.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.825,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WLB_jrGdBe-t",
+      "start": 20.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.877,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6htE8HWPBOuJ",
+      "start": 21.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.876,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "BQzetM9uXvdP",
+      "start": 21.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.811,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QK5ArVmOGK8q",
+      "start": 22.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.815,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WYwduTR8A9nV",
+      "start": 22.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.824,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "b6UIcOjbRyKi",
+      "start": 23.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.844,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "x3iu8GYBHjEO",
+      "start": 23.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.818,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "r6Q0r8bPp65S",
+      "start": 24.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.785,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wPN21fYbEm2X",
+      "start": 24.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.799,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "i4ky_q6nRx2J",
+      "start": 25.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.865,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gOyER0eWWK4J",
+      "start": 25.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.822,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "7rbHbMHvzf_I",
+      "start": 26.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.783,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NWrmFUweOBVj",
+      "start": 26.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.83,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2DHT2H-9ipjt",
+      "start": 27.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.776,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GIHKx5lykppE",
+      "start": 27.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.869,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "It1ORRBjvDe_",
+      "start": 28,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.835,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HyFupc8zi8_Z",
+      "start": 28.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.843,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "U-9I4KJrJ4U3",
+      "start": 28.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.636,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-Ak5qmWOLIjb",
+      "start": 29,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.842,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "D1kS2pBFR01-",
+      "start": 29.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.695,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TuyWLfzf7wr1",
+      "start": 29.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.767,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HvKGpoLzXS2b",
+      "start": 29.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.696,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zHAxSgk6aMN2",
+      "start": 30,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.877,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lAOyQvUeYslO",
+      "start": 30.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.697,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FgOF6UN-sCsm",
+      "start": 30.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.773,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "JQ0qXeOCrg_O",
+      "start": 31,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.872,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "n4iLi-qw48x6",
+      "start": 31.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.681,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mgzAHIWxMNgT",
+      "start": 31.5,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.854,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "XsaSvBG-3iLB": {
+   "id": "XsaSvBG-3iLB",
+   "name": "Percusión · Puente",
+   "color": "#e6c95a",
+   "length": 16,
+   "notes": {
+    "8RpVCq4iJfPJ": [
+     {
+      "id": "9fax41OIzczx",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.869,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "o7eDZfs8OjX7",
+      "start": 0.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.81,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1p8W9ufJDCDf",
+      "start": 1.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.816,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EIBelB-Abogy",
+      "start": 1.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.796,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1stYBcAwkYf7",
+      "start": 4.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.88,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UnEQFcqlUqJF",
+      "start": 7.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.801,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "q3KRaoKmHNl2",
+      "start": 8.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.816,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UJZiG-2lIgMR",
+      "start": 8.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.87,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xCqvLcX-jjx8",
+      "start": 9.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.843,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "JtMPgWkeOQgX",
+      "start": 9.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.806,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Bz0mpQlo_bIo",
+      "start": 11.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.808,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UuVzZ8XeMKmo",
+      "start": 11.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.836,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wt_JX4rpp5jK",
+      "start": 12.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.846,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iBH-sf0XFp8n",
+      "start": 12.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.882,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FcfwWDyRfIQ1",
+      "start": 13.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.801,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CI_HsA8Y_PPL",
+      "start": 15.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.792,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "a-PXPhgvDUrG": {
+   "id": "a-PXPhgvDUrG",
+   "name": "Percusión · Final",
+   "color": "#e6c95a",
+   "length": 16,
+   "notes": {
+    "8RpVCq4iJfPJ": [
+     {
+      "id": "MbaN89s7jM3i",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.832,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-ShJcF3DZjvG",
+      "start": 0.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.829,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "oEYdWnK1QD8Q",
+      "start": 2.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.856,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZleZWcdZ_DXh",
+      "start": 3.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.833,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "I9HtsZlGjD0y",
+      "start": 3.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.847,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4L_uW8VvZ2Vk",
+      "start": 4.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.813,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "MHA2SaN6G3zd",
+      "start": 5.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.862,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "P0XfpRdNnIQq",
+      "start": 6.75,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.816,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tn51V-zI86Q3",
+      "start": 7.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.823,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cr8lG51wFXwK",
+      "start": 10.25,
+      "duration": 0.225,
+      "key": 42,
+      "velocity": 0.782,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "hyHTjHqR7plk": {
+   "id": "hyHTjHqR7plk",
+   "name": "Bajo · Subida",
+   "color": "#b45ae6",
+   "length": 16,
+   "notes": {
+    "KqdV7u1gQm7J": [
+     {
+      "id": "Kkvhp4482gOb",
+      "start": 0.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "M0CDk3aZdmJu",
+      "start": 0.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9YoDs90L5vqn",
+      "start": 0.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mTqqhroeE04u",
+      "start": 1.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uRwuOjAJA1tw",
+      "start": 1.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0R7sC1XlypLS",
+      "start": 1.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WotOZ7dxU-6U",
+      "start": 2.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2IRdSiFhzpc6",
+      "start": 2.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QZnOUIl6Q2BH",
+      "start": 2.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1zZROSyIAlVa",
+      "start": 3.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "oRHdr_siaxDw",
+      "start": 3.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Ey8c85fbbs59",
+      "start": 3.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "VAEKJMlthilo",
+      "start": 4.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cfp2ESxkFJVA",
+      "start": 4.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "M75dYpLzDSOA",
+      "start": 4.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tMmwxF-D3nMo",
+      "start": 5.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "75VoD1DdztHd",
+      "start": 5.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-2_CY_wRpyMt",
+      "start": 5.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6lbqNjIYHq8i",
+      "start": 6.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eWgd_DZkSM4I",
+      "start": 6.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "MSVIUKK9RcB9",
+      "start": 6.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "H0sZyx_iSrZV",
+      "start": 7.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Rgt5ZMsBWTHb",
+      "start": 7.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Qx5vuLF7cpta",
+      "start": 7.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "ocNcNXC0UblF": {
+   "id": "ocNcNXC0UblF",
+   "name": "Bajo · Drop",
+   "color": "#b45ae6",
+   "length": 32,
+   "notes": {
+    "KqdV7u1gQm7J": [
+     {
+      "id": "npKCk7SYm-5m",
+      "start": 0.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "w-ZamOqXsVVr",
+      "start": 0.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KXMw-LJDpt2x",
+      "start": 0.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FZqSEex9VwAu",
+      "start": 1.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sQB-KxwmdcD5",
+      "start": 1.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0weDGJH0lGjj",
+      "start": 1.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dWed3h-1EL8u",
+      "start": 2.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6vFLcrpqNf-l",
+      "start": 2.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_M7LzZ9dlYza",
+      "start": 2.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pmBa1MYp-TY0",
+      "start": 3.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KCT4Bv7YkYh3",
+      "start": 3.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "olprXM4mp658",
+      "start": 3.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "F1KfHz4kzeD_",
+      "start": 4.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "09xKlJ2Q4Ukb",
+      "start": 4.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uNLufZntpiT3",
+      "start": 4.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "d0BCO8F7AIDV",
+      "start": 5.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GCttDIZaJxdN",
+      "start": 5.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Q3TagKCg2RMh",
+      "start": 5.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sgQGYA47Uv8E",
+      "start": 6.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zxO3ITdbMBUG",
+      "start": 6.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8Ezv1zEjga8I",
+      "start": 6.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HENHFm3P3HOS",
+      "start": 7.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "s1MEqdY-tFmy",
+      "start": 7.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TWnoDnEaA67f",
+      "start": 7.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pX7itD5U0yik",
+      "start": 8.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Ltf-oP8WEM1f",
+      "start": 8.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4KnYNZAKI4FK",
+      "start": 8.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YmUuE0IyeGIJ",
+      "start": 9.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "XdZDlb3ROmYZ",
+      "start": 9.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "MJ4iq3AkU5aU",
+      "start": 9.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xU42cC3hYb9Q",
+      "start": 10.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "abYgss7SS0xK",
+      "start": 10.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9lBUQ7vX6lDD",
+      "start": 10.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ir5b77DnXccT",
+      "start": 11.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sYXl6HXUBLXh",
+      "start": 11.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OC8qhfwJpwmb",
+      "start": 11.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cOv_GjvwncNS",
+      "start": 12.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "N0CuXzitfjfR",
+      "start": 12.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QZL4mWGfZSvM",
+      "start": 12.75,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ibAFj2AzyCZV",
+      "start": 13.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pRRxvy8JX9Oe",
+      "start": 13.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9VnTCq0PFxiW",
+      "start": 13.75,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zx47rlCG3hnx",
+      "start": 14.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "z3uDglVrzWOr",
+      "start": 14.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jLGk_pnq1WUd",
+      "start": 14.75,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "X9Yq_RI5X6fU",
+      "start": 15.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cPqvularqtuI",
+      "start": 15.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1kEL0eFsn28U",
+      "start": 15.75,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "I6FycvywzWA3",
+      "start": 16.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cSdxEeF55MvO",
+      "start": 16.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yymupE43A9lb",
+      "start": 16.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GozHdKGun5FS",
+      "start": 17.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "itnk9tUrwb9Y",
+      "start": 17.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EG7KMsa8tbAy",
+      "start": 17.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OCc3irrmY2RN",
+      "start": 18.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZRVel7XCdSSM",
+      "start": 18.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "z3Jjv0pqaXHI",
+      "start": 18.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yjIgsbMFh3Ne",
+      "start": 19.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sJ1V03-g57cW",
+      "start": 19.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jx3e06D0hVPh",
+      "start": 19.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "BQrVkvZgtin2",
+      "start": 20.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GkMMWKWEHd8u",
+      "start": 20.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qMHfKb7FCehO",
+      "start": 20.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "m2Ybu7GIxki5",
+      "start": 21.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "j6c10QbcOc7Y",
+      "start": 21.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "St1cK_4fS0dJ",
+      "start": 21.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RdfTgAlVda2C",
+      "start": 22.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HwxIJdPWe-02",
+      "start": 22.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "VTpvtyWShLq8",
+      "start": 22.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "XaNdUbR6BNhl",
+      "start": 23.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wcvxSfDicAhy",
+      "start": 23.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8ruPatNcA4r4",
+      "start": 23.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "w7qTh6tKpWQJ",
+      "start": 24.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HNBwYiA3k2C4",
+      "start": 24.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TlvAm0vOL7ZS",
+      "start": 24.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "t3vXjp3daco7",
+      "start": 25.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0KupWpSSFNKN",
+      "start": 25.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "VrnzloqLmjlf",
+      "start": 25.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ykHAeFs0e7sl",
+      "start": 26.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_0kffMvdEOGS",
+      "start": 26.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TUO-obUuPh-c",
+      "start": 26.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-xP-Nf11kRlX",
+      "start": 27.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pPMNRDyBSDqX",
+      "start": 27.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "83n9quqS6HhF",
+      "start": 27.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WfHZMp_GnG1u",
+      "start": 28.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GskQFbEd_aY0",
+      "start": 28.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yP1FxgJIgMw7",
+      "start": 28.75,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "n9qmNERD3f28",
+      "start": 29.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "SqIVLY6Q-357",
+      "start": 29.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aclcvKe2GW0b",
+      "start": 29.75,
+      "duration": 0.2,
+      "key": 41,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "33_YvHMIf81s",
+      "start": 30.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eOFb3njQ-XJP",
+      "start": 30.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "XQ0e6YuLSvUW",
+      "start": 30.75,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "LLLwPTbmdwrk",
+      "start": 31.25,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "12LYFL41C9ea",
+      "start": 31.5,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hbW_WL1GJE0n",
+      "start": 31.75,
+      "duration": 0.2,
+      "key": 29,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "6ZfgAiZN86rh": {
+   "id": "6ZfgAiZN86rh",
+   "name": "Bajo · Final",
+   "color": "#b45ae6",
+   "length": 16,
+   "notes": {
+    "KqdV7u1gQm7J": [
+     {
+      "id": "_ArfnZZ6FuX0",
+      "start": 0.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "bcPjDAYo6Lqu",
+      "start": 0.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WE5uGjpGtmtI",
+      "start": 0.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "5yGCQ5g9Wnzs",
+      "start": 1.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cUptJ_6rX9Np",
+      "start": 1.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Fv9yPDGweXCA",
+      "start": 1.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4l0e6NjwOMfI",
+      "start": 2.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1ahNhrpZADXa",
+      "start": 2.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Yq8gx7oKeR2J",
+      "start": 2.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "W8OywhNjf1w5",
+      "start": 3.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UtlidGCoIIIv",
+      "start": 3.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UPsI63RPKhX-",
+      "start": 3.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "opRSiHmUgq3q",
+      "start": 4.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "b1adPxpEeccZ",
+      "start": 4.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "VmQppKzOUWfi",
+      "start": 4.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "B3gwbgBeb3Mp",
+      "start": 5.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IQbK6YjXrehz",
+      "start": 5.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FWULZZP-PIW2",
+      "start": 5.75,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "t1xlfHtHycom",
+      "start": 6.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "udtrOlh8XAzq",
+      "start": 6.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xLjEGUJKJRXi",
+      "start": 6.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "fRHKcyG37RW7",
+      "start": 7.25,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UvtvEGNECYPk",
+      "start": 7.5,
+      "duration": 0.2,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3VvIY1BtjzB9",
+      "start": 7.75,
+      "duration": 0.2,
+      "key": 43,
+      "velocity": 0.72,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "a8DAaWKhSeOl": {
+   "id": "a8DAaWKhSeOl",
+   "name": "Acordes · Intro",
+   "color": "#5ae6c9",
+   "length": 16,
+   "notes": {
+    "rq3R5e9Yxg7u": [
+     {
+      "id": "x-FqaddjVPEV",
+      "start": 0,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.568,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "H8YglSfAQMsV",
+      "start": 0,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.544,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_FPsNVjQ6_b6",
+      "start": 0,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.574,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "oDSSpB6D9dxC",
+      "start": 4,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.588,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eXzEowfCdZ-4",
+      "start": 4,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.55,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "feTdunMt2Iy5",
+      "start": 4,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.584,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2r8v5YPvBMkw",
+      "start": 8,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.548,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "25Zz7GM14lNZ",
+      "start": 8,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.575,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eKNs6_djDJkY",
+      "start": 8,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.545,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KdgBvU3MEQ8z",
+      "start": 12,
+      "duration": 3.92,
+      "key": 65,
+      "velocity": 0.56,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "t3VOBd_Twu5V",
+      "start": 12,
+      "duration": 3.92,
+      "key": 68,
+      "velocity": 0.546,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "G71Q5QxOvixb",
+      "start": 12,
+      "duration": 3.92,
+      "key": 72,
+      "velocity": 0.543,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "JNOloxJVG-Sv": {
+   "id": "JNOloxJVG-Sv",
+   "name": "Acordes · Subida",
+   "color": "#5ae6c9",
+   "length": 16,
+   "notes": {
+    "rq3R5e9Yxg7u": [
+     {
+      "id": "Y-NzeAvzmEln",
+      "start": 0,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.68,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tlrVsg70yzcL",
+      "start": 0,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.678,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "czD1rLq_HKl5",
+      "start": 0,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.713,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UmCPlHQXHA5v",
+      "start": 4,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.665,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eqRtsKmHXkH9",
+      "start": 4,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.707,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "l38O383BEvYI",
+      "start": 4,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.662,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pNJBSNCdbGNs",
+      "start": 8,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.691,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aB2D5xJxTwQB",
+      "start": 8,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.703,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wyge6BW4LM1X",
+      "start": 8,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.696,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cls5fFnwoJJu",
+      "start": 12,
+      "duration": 3.92,
+      "key": 65,
+      "velocity": 0.682,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2SWj8AW1sHaC",
+      "start": 12,
+      "duration": 3.92,
+      "key": 68,
+      "velocity": 0.703,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2jvXqvx9peDd",
+      "start": 12,
+      "duration": 3.92,
+      "key": 72,
+      "velocity": 0.68,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "xyGX4OTIpd9B": {
+   "id": "xyGX4OTIpd9B",
+   "name": "Acordes · Drop",
+   "color": "#5ae6c9",
+   "length": 32,
+   "notes": {
+    "rq3R5e9Yxg7u": [
+     {
+      "id": "d6ACVgrPx5XM",
+      "start": 0,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.717,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iaczjTwHHZev",
+      "start": 0,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.669,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cfPu1qw4rlPB",
+      "start": 0,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.667,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hNVYvlUS_DcX",
+      "start": 4,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.687,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RwWw78PFZlpb",
+      "start": 4,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.704,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "r8N6AL1VukyA",
+      "start": 4,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.677,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PBjD1fTz2M3S",
+      "start": 8,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.674,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "bdiMYIw43c18",
+      "start": 8,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.675,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CQGKQMh8i0ry",
+      "start": 8,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.697,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "W0svOggSgkb5",
+      "start": 12,
+      "duration": 3.92,
+      "key": 65,
+      "velocity": 0.712,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UpsbKAI4VG2o",
+      "start": 12,
+      "duration": 3.92,
+      "key": 68,
+      "velocity": 0.665,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "W-g2Ie1zeyoW",
+      "start": 12,
+      "duration": 3.92,
+      "key": 72,
+      "velocity": 0.682,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "a0PJl9QhZy1g",
+      "start": 16,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.67,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4iewoTS1BAIU",
+      "start": 16,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.674,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jhLuUR0tvUV3",
+      "start": 16,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.715,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "LwUe6GQOUXa0",
+      "start": 20,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.708,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Nl0WnyD4CiKH",
+      "start": 20,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.682,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "W86NZZ5wAGkV",
+      "start": 20,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.699,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mcHjHsdRdBnu",
+      "start": 24,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.697,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hgH68otsbqF2",
+      "start": 24,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "nFmp6VeEue-C",
+      "start": 24,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.711,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vX7wWpWNW7p6",
+      "start": 28,
+      "duration": 3.92,
+      "key": 65,
+      "velocity": 0.679,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0K40Nx8oLNPd",
+      "start": 28,
+      "duration": 3.92,
+      "key": 68,
+      "velocity": 0.699,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WeTlsNflBo1X",
+      "start": 28,
+      "duration": 3.92,
+      "key": 72,
+      "velocity": 0.699,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "c3LWNTVdC5vK": {
+   "id": "c3LWNTVdC5vK",
+   "name": "Acordes · Puente",
+   "color": "#5ae6c9",
+   "length": 16,
+   "notes": {
+    "rq3R5e9Yxg7u": [
+     {
+      "id": "-KsZ9kjBOuzR",
+      "start": 0,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.589,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TJI9d0cm6oOt",
+      "start": 0,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.554,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "SqGWd6ydKFdj",
+      "start": 0,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.549,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ivA5rMpkxD6I",
+      "start": 4,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.584,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zuviZTZl0l3d",
+      "start": 4,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.577,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eU6Ux2MGOTGF",
+      "start": 4,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.574,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sEBC3zzj6fa_",
+      "start": 8,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.582,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "fsNwC11twvgC",
+      "start": 8,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.543,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1FJO85IElOB5",
+      "start": 8,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.55,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RxNALfYMWv2L",
+      "start": 12,
+      "duration": 3.92,
+      "key": 65,
+      "velocity": 0.553,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3MmmXhviuJSl",
+      "start": 12,
+      "duration": 3.92,
+      "key": 68,
+      "velocity": 0.557,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4K3mDBSdM6G7",
+      "start": 12,
+      "duration": 3.92,
+      "key": 72,
+      "velocity": 0.544,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "aNTCLjJ0pjGb": {
+   "id": "aNTCLjJ0pjGb",
+   "name": "Acordes · Final",
+   "color": "#5ae6c9",
+   "length": 16,
+   "notes": {
+    "rq3R5e9Yxg7u": [
+     {
+      "id": "yx1moINbq9Ub",
+      "start": 0,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.675,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "B_fRsqTm5I96",
+      "start": 0,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.671,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Ed7mnzS8GnJv",
+      "start": 0,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.685,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vrkbDw1cUfbq",
+      "start": 4,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.68,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eR7wwqCnCk3C",
+      "start": 4,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.68,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3mqH_aFPs6AR",
+      "start": 4,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.712,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lqbsa9U1iP1N",
+      "start": 8,
+      "duration": 3.92,
+      "key": 62,
+      "velocity": 0.666,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UPBsbU0bTJYv",
+      "start": 8,
+      "duration": 3.92,
+      "key": 67,
+      "velocity": 0.707,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jdNqrlOnptEi",
+      "start": 8,
+      "duration": 3.92,
+      "key": 70,
+      "velocity": 0.705,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6_jSloKBKNSr",
+      "start": 12,
+      "duration": 3.92,
+      "key": 65,
+      "velocity": 0.669,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NO5wO-CwQ4FW",
+      "start": 12,
+      "duration": 3.92,
+      "key": 68,
+      "velocity": 0.699,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OD0BH1dWpcUU",
+      "start": 12,
+      "duration": 3.92,
+      "key": 72,
+      "velocity": 0.689,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "tzxevUInMtA1": {
+   "id": "tzxevUInMtA1",
+   "name": "Melodía · Intro",
+   "color": "#e65aa9",
+   "length": 16,
+   "notes": {
+    "Xvu0RScjqCF_": [
+     {
+      "id": "eOIUQqhLmxkG",
+      "start": 0,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "B2Ov5iIRiD-G",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uxyTA05yf4Em",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Iy53P24WjjNF",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "DvWOUrcEH1wi",
+      "start": 2,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PYevE5yzLRyi",
+      "start": 2.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wNR7ZD_1HjnU",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Db9PlaRZH5Tq",
+      "start": 2.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rFxMck5NoCE8",
+      "start": 3,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "QM369-GXCZrf",
+      "start": 4,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ssMuU8Iw4nJ_",
+      "start": 4.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xuvUUeewVlL1",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UwHy8NT7Sn5P",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sbNoxCgQe9jT",
+      "start": 6,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qkujar8VlsB1",
+      "start": 6.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WZm8b5VwmXaF",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lmCi3yg8AyzO",
+      "start": 6.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6ugvCVynIIj8",
+      "start": 7,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ulkhPPoCDGze",
+      "start": 8,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K1IhpFFDKlh4",
+      "start": 8.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RvWcaRiqMyDI",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xtGcHxdUqQh3",
+      "start": 10,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.714,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eiY3PiFOQbDX",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K4YOyqAOXwTf",
+      "start": 12.25,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wTxNDY2HrN2D",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "kTuuw0hKGnPW",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 87,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gOvRB-y5SWa9",
+      "start": 14.75,
+      "duration": 0.45,
+      "key": 92,
+      "velocity": 0.595,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "xsnWRGVgibNE": {
+   "id": "xsnWRGVgibNE",
+   "name": "Melodía · Subida",
+   "color": "#e65aa9",
+   "length": 16,
+   "notes": {
+    "Xvu0RScjqCF_": [
+     {
+      "id": "og9PwngXbEVE",
+      "start": 0,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rzkFO4BJ3BCB",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TncxKiR5QoiT",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "cUd4UONNISaO",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tEfEOj367-aa",
+      "start": 2,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "u4zid_AZA6iN",
+      "start": 2.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vou-zUjzmTYn",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UXSE98l29Czn",
+      "start": 2.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "g9hBWprV-ieP",
+      "start": 3,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6ljY_9cce5b0",
+      "start": 4,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Ie4ByXsF1CR-",
+      "start": 4.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2JGpcKqfr52i",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "18o7apPbFNz4",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-hGtJ3ggRGvs",
+      "start": 6,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "SIvd7VMJ0yad",
+      "start": 6.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Odba6yroMz9_",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FBD3Uj4RZIp2",
+      "start": 6.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "lpYDfbEllQgZ",
+      "start": 7,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "z7o_U4rLV-Zf",
+      "start": 8,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "piY52dLSx7Fr",
+      "start": 8.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tl8e1XarPCxw",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "X60_Db4nmZKr",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uY_aoKgnZpe9",
+      "start": 10,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-EHPDUfkGLNd",
+      "start": 10.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1NRWCWT9Egby",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wXCTAIyar5Be",
+      "start": 10.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "x3eji3OUhwq2",
+      "start": 11,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wyCnN8OPgXkT",
+      "start": 12,
+      "duration": 0.225,
+      "key": 87,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eNVKGh6ovsKU",
+      "start": 12.25,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "F0m5SoQKaHnV",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dIi2eGd2qe2R",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4R96EOHe72zY",
+      "start": 14,
+      "duration": 0.225,
+      "key": 87,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "7OOvaVXU9vJ-",
+      "start": 14.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ti90lNnkF5ag",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 92,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zSfKgAggbR2W",
+      "start": 14.75,
+      "duration": 0.45,
+      "key": 87,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IaLm5uOLavZ8",
+      "start": 15,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "iXRHuJt85E0J": {
+   "id": "iXRHuJt85E0J",
+   "name": "Melodía · Drop",
+   "color": "#e65aa9",
+   "length": 32,
+   "notes": {
+    "Xvu0RScjqCF_": [
+     {
+      "id": "7Lui77WcG-nD",
+      "start": 0,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KTNG-mq4hro8",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "F_iVuul21KG1",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UlPhXOcz5EZc",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "OYEhEnNe0-a5",
+      "start": 2,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-3LBR9KQp1UP",
+      "start": 2.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IhJ0mnjfsQ4y",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "15Nq72jL5CyO",
+      "start": 2.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jfrDCqUedVo1",
+      "start": 3,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sC-Ln68KAW6X",
+      "start": 4,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eTkHI2P8HEWx",
+      "start": 4.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "V5pZb1phidqd",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GthOMy9hewh4",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yUd5QWUYXiNp",
+      "start": 6,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "c1_Zl1QB7E9k",
+      "start": 6.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3a3pqTbGOuE_",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "f1posGaJeba9",
+      "start": 6.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "b4fHpa2UuW8s",
+      "start": 7,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2HRhee3LbRwJ",
+      "start": 8,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "MhMcASYxP25s",
+      "start": 8.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sMpXVzypUcls",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "akmng753N5nV",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GJEgQHrXuAOv",
+      "start": 10,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "S5RxL6bslR2W",
+      "start": 10.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_M0_X4uSqSBz",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "VA3oVg6nihKC",
+      "start": 10.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KI1E1lfqkUb7",
+      "start": 11,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6P9m4deOIf3T",
+      "start": 12,
+      "duration": 0.225,
+      "key": 92,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6XcJ7f92vSHs",
+      "start": 12.25,
+      "duration": 0.225,
+      "key": 86,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K9owoFAYCW8_",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1PSWVEw2fLJI",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "BUshs0mqPzhv",
+      "start": 14,
+      "duration": 0.225,
+      "key": 92,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "JvjzkXX8ShRo",
+      "start": 14.25,
+      "duration": 0.45,
+      "key": 92,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qUzFJKMnk2My",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eKRMLvUZFGDY",
+      "start": 14.75,
+      "duration": 0.45,
+      "key": 87,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CgXCljX8FhmI",
+      "start": 15,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aiKgVC5xQl9M",
+      "start": 16,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K3P7Uz2fFWxS",
+      "start": 16.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Y9XDdFkiIM33",
+      "start": 16.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "wwl1pZVrBaT1",
+      "start": 17.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xAsQ6XdisaCy",
+      "start": 18,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "PHnL5DQTOwyg",
+      "start": 18.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6s-TYNaQb1UL",
+      "start": 18.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1OZABVlzaG3i",
+      "start": 18.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YcYvG4RAqCa0",
+      "start": 19,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dfm_cIQs807g",
+      "start": 20,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "7fKIWlZlmPYY",
+      "start": 20.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GhJDateMXdIc",
+      "start": 20.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Kc3oiDSVHEo4",
+      "start": 21.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZRCmOe9kZCGN",
+      "start": 22,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6EpLo1HZjDyc",
+      "start": 22.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Bz7zxC95PKIy",
+      "start": 22.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Gv5iGzTtRq7O",
+      "start": 22.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "y9EE7NMztFSL",
+      "start": 23,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "JfR08B35_Q6l",
+      "start": 24,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "svQRCv2RTAgq",
+      "start": 24.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YeWY83ave5Cs",
+      "start": 24.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "vkLrhQaMvbhp",
+      "start": 25.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_kXCOtcBZaLU",
+      "start": 26,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6kCJvGdS3spY",
+      "start": 26.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2Mxz2TaPb4cg",
+      "start": 26.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KbdAr7XgnmrY",
+      "start": 26.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "e-3bCjCDzzD_",
+      "start": 27,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zl4VMVOGlvA7",
+      "start": 28,
+      "duration": 0.225,
+      "key": 87,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FyD-D1uuTw5I",
+      "start": 28.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Jq1Nb3s35q8x",
+      "start": 28.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-7pvJlOT-ocN",
+      "start": 29.5,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "hrYCPEF3J9VO",
+      "start": 30,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xdzGP2W2n8TQ",
+      "start": 30.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mbXt8almT--m",
+      "start": 30.5,
+      "duration": 0.225,
+      "key": 92,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eJRlfNTBAsHa",
+      "start": 30.75,
+      "duration": 0.45,
+      "key": 87,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "92UI9L6YDDQV",
+      "start": 31,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "2s60RwulOl2R": {
+   "id": "2s60RwulOl2R",
+   "name": "Melodía · Puente",
+   "color": "#e65aa9",
+   "length": 16,
+   "notes": {
+    "Xvu0RScjqCF_": [
+     {
+      "id": "X3hDFr-fxoCA",
+      "start": 0,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K_Auat_Y6m6D",
+      "start": 0.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "u8aLQ-hb-1ze",
+      "start": 0.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YJW76ojX0onQ",
+      "start": 1.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tPTcjXaJaskn",
+      "start": 2,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "LUt-RGtMX2P0",
+      "start": 2.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "na9QXSuk538e",
+      "start": 2.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "_FYRsxvx4fUU",
+      "start": 2.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "LHONf6aspv7d",
+      "start": 3,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "eA9FompFqtpZ",
+      "start": 4,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZO4hr3_f4-WQ",
+      "start": 4.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gTOqZBIFAS3C",
+      "start": 4.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "enYNJ_ia_ldr",
+      "start": 5.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GJwqV9x9t8qQ",
+      "start": 6,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Hl40YiDJovzP",
+      "start": 6.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "MKNapSEfeDK2",
+      "start": 6.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uAL3WbeXZE4Q",
+      "start": 6.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NEH7IKwHBt0L",
+      "start": 7,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qqjSzSdi5ICh",
+      "start": 8,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "DiQ5yvUCFwHA",
+      "start": 8.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "tFo92TKNFyRd",
+      "start": 8.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3VOBoF0MY-kX",
+      "start": 9.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zlAz17ubLHS0",
+      "start": 10,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gTguvwS7r_7B",
+      "start": 10.25,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HZpMQaZ9oVBf",
+      "start": 10.5,
+      "duration": 0.225,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KF0IuFZ0JPIh",
+      "start": 10.75,
+      "duration": 0.45,
+      "key": 79,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aegvW8Gs4UTf",
+      "start": 11,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "snKyoADFF__b",
+      "start": 12,
+      "duration": 0.225,
+      "key": 92,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UIdJxZIQBey-",
+      "start": 12.25,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IAT6aAI6V7cs",
+      "start": 12.5,
+      "duration": 0.225,
+      "key": 86,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "JkLQojup4_-K",
+      "start": 13.5,
+      "duration": 0.225,
+      "key": 89,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "6ZaI5FPsvg-S",
+      "start": 14,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "h66V-9UTBBD4",
+      "start": 14.25,
+      "duration": 0.45,
+      "key": 92,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "0En8dzMcCk14",
+      "start": 14.5,
+      "duration": 0.225,
+      "key": 87,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CS5pd5BVOO-N",
+      "start": 14.75,
+      "duration": 0.45,
+      "key": 91,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yYkvrwe9SZEz",
+      "start": 15,
+      "duration": 0.225,
+      "key": 91,
+      "velocity": 0.84,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "TXiSINyAisfb": {
+   "id": "TXiSINyAisfb",
+   "name": "FX · Intro",
+   "color": "#a9e65a",
+   "length": 16,
+   "notes": {
+    "Jla1BouAqypu": [
+     {
+      "id": "Gchsglu1Szd9",
+      "start": 0,
+      "duration": 8,
+      "key": 67,
+      "velocity": 0.6,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  },
+  "u-K27tbWIsod": {
+   "id": "u-K27tbWIsod",
+   "name": "FX · Subida",
+   "color": "#a9e65a",
+   "length": 16,
+   "notes": {
+    "Jla1BouAqypu": [
+     {
+      "id": "epqOjHbKa_vx",
+      "start": 8,
+      "duration": 8,
+      "key": 67,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  }
+ },
+ "patternOrder": [
+  "QDNgx-ih2BL0",
+  "5m3RatHG5xbP",
+  "23_DHa_Utl0Z",
+  "5WUcK8CMwuof",
+  "BKboHw4VJHBz",
+  "Ep2gHzf0urLJ",
+  "H9sFRH0R44Og",
+  "d-iVhnEN0yj1",
+  "z06t18ciGqwQ",
+  "rdEm1CLjwhwC",
+  "LBsKH1Iiq1xg",
+  "QpQJ4idhzWky",
+  "2R-0nkEIUSem",
+  "zLxsmgLIfsHA",
+  "mP8kNlgz1KH1",
+  "XsaSvBG-3iLB",
+  "a-PXPhgvDUrG",
+  "hyHTjHqR7plk",
+  "ocNcNXC0UblF",
+  "6ZfgAiZN86rh",
+  "a8DAaWKhSeOl",
+  "JNOloxJVG-Sv",
+  "xyGX4OTIpd9B",
+  "c3LWNTVdC5vK",
+  "aNTCLjJ0pjGb",
+  "tzxevUInMtA1",
+  "xsnWRGVgibNE",
+  "iXRHuJt85E0J",
+  "2s60RwulOl2R",
+  "TXiSINyAisfb",
+  "u-K27tbWIsod"
+ ],
+ "arrangements": {
+  "egcrr1fGe7jI": {
+   "id": "egcrr1fGe7jI",
+   "name": "Arreglo 1"
+  }
+ },
+ "arrangementOrder": [
+  "egcrr1fGe7jI"
+ ],
+ "activeArrangementId": "egcrr1fGe7jI",
+ "playlistTracks": {
+  "ngtRGsH1Rdyo": {
+   "id": "ngtRGsH1Rdyo",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Bombo",
+   "color": "#5aa9e6",
+   "height": 56,
+   "muted": false,
+   "order": 0,
+   "mixerTrack": 1
+  },
+  "eaHX9Ohlpzxh": {
+   "id": "eaHX9Ohlpzxh",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Caja",
+   "color": "#e6675a",
+   "height": 56,
+   "muted": false,
+   "order": 1,
+   "mixerTrack": 2
+  },
+  "nrWzvgDGl5SJ": {
+   "id": "nrWzvgDGl5SJ",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Hats",
+   "color": "#7ce65a",
+   "height": 56,
+   "muted": false,
+   "order": 2,
+   "mixerTrack": 3
+  },
+  "cU2D6RYncDoQ": {
+   "id": "cU2D6RYncDoQ",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Percusión",
+   "color": "#e6c95a",
+   "height": 56,
+   "muted": false,
+   "order": 3,
+   "mixerTrack": 4
+  },
+  "ORFoJ91zkTPV": {
+   "id": "ORFoJ91zkTPV",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Bajo",
+   "color": "#b45ae6",
+   "height": 56,
+   "muted": false,
+   "order": 4,
+   "mixerTrack": 5
+  },
+  "o50AqAy_FITQ": {
+   "id": "o50AqAy_FITQ",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Acordes",
+   "color": "#5ae6c9",
+   "height": 56,
+   "muted": false,
+   "order": 5,
+   "mixerTrack": 6
+  },
+  "MAOiqmQ8TCCO": {
+   "id": "MAOiqmQ8TCCO",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Melodía",
+   "color": "#e65aa9",
+   "height": 56,
+   "muted": false,
+   "order": 6,
+   "mixerTrack": 7
+  },
+  "1-GgbTWdEV0d": {
+   "id": "1-GgbTWdEV0d",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "FX",
+   "color": "#a9e65a",
+   "height": 56,
+   "muted": false,
+   "order": 7,
+   "mixerTrack": 8
+  }
+ },
+ "clips": {
+  "VySqlmhc34O6": {
+   "id": "VySqlmhc34O6",
+   "kind": "pattern",
+   "playlistTrackId": "ngtRGsH1Rdyo",
+   "start": 16,
+   "length": 16,
+   "muted": false,
+   "patternId": "5m3RatHG5xbP",
+   "color": "#5aa9e6"
+  },
+  "gq9udyF5_R6v": {
+   "id": "gq9udyF5_R6v",
+   "kind": "pattern",
+   "playlistTrackId": "ngtRGsH1Rdyo",
+   "start": 32,
+   "length": 32,
+   "muted": false,
+   "patternId": "23_DHa_Utl0Z",
+   "color": "#5aa9e6"
+  },
+  "qZYrjqMYLhJK": {
+   "id": "qZYrjqMYLhJK",
+   "kind": "pattern",
+   "playlistTrackId": "ngtRGsH1Rdyo",
+   "start": 64,
+   "length": 16,
+   "muted": false,
+   "patternId": "5WUcK8CMwuof",
+   "color": "#5aa9e6"
+  },
+  "tD1FkE8Mfjxl": {
+   "id": "tD1FkE8Mfjxl",
+   "kind": "pattern",
+   "playlistTrackId": "ngtRGsH1Rdyo",
+   "start": 80,
+   "length": 16,
+   "muted": false,
+   "patternId": "5m3RatHG5xbP",
+   "color": "#5aa9e6"
+  },
+  "LzufNaH_8lLE": {
+   "id": "LzufNaH_8lLE",
+   "kind": "pattern",
+   "playlistTrackId": "ngtRGsH1Rdyo",
+   "start": 96,
+   "length": 32,
+   "muted": false,
+   "patternId": "23_DHa_Utl0Z",
+   "color": "#5aa9e6"
+  },
+  "erQtcuCnSONM": {
+   "id": "erQtcuCnSONM",
+   "kind": "pattern",
+   "playlistTrackId": "ngtRGsH1Rdyo",
+   "start": 128,
+   "length": 16,
+   "muted": false,
+   "patternId": "BKboHw4VJHBz",
+   "color": "#5aa9e6"
+  },
+  "KG4fR0VdcVVJ": {
+   "id": "KG4fR0VdcVVJ",
+   "kind": "pattern",
+   "playlistTrackId": "eaHX9Ohlpzxh",
+   "start": 16,
+   "length": 16,
+   "muted": false,
+   "patternId": "Ep2gHzf0urLJ",
+   "color": "#e6675a"
+  },
+  "U7Iy2wereArG": {
+   "id": "U7Iy2wereArG",
+   "kind": "pattern",
+   "playlistTrackId": "eaHX9Ohlpzxh",
+   "start": 32,
+   "length": 32,
+   "muted": false,
+   "patternId": "H9sFRH0R44Og",
+   "color": "#e6675a"
+  },
+  "TKwocPlPSE84": {
+   "id": "TKwocPlPSE84",
+   "kind": "pattern",
+   "playlistTrackId": "eaHX9Ohlpzxh",
+   "start": 64,
+   "length": 16,
+   "muted": false,
+   "patternId": "d-iVhnEN0yj1",
+   "color": "#e6675a"
+  },
+  "eEpkDo8RsY0H": {
+   "id": "eEpkDo8RsY0H",
+   "kind": "pattern",
+   "playlistTrackId": "eaHX9Ohlpzxh",
+   "start": 80,
+   "length": 16,
+   "muted": false,
+   "patternId": "Ep2gHzf0urLJ",
+   "color": "#e6675a"
+  },
+  "yOwLEmosRhfM": {
+   "id": "yOwLEmosRhfM",
+   "kind": "pattern",
+   "playlistTrackId": "eaHX9Ohlpzxh",
+   "start": 96,
+   "length": 32,
+   "muted": false,
+   "patternId": "H9sFRH0R44Og",
+   "color": "#e6675a"
+  },
+  "thYInDWQJEvR": {
+   "id": "thYInDWQJEvR",
+   "kind": "pattern",
+   "playlistTrackId": "eaHX9Ohlpzxh",
+   "start": 128,
+   "length": 16,
+   "muted": false,
+   "patternId": "z06t18ciGqwQ",
+   "color": "#e6675a"
+  },
+  "XY_cxPXxAUDE": {
+   "id": "XY_cxPXxAUDE",
+   "kind": "pattern",
+   "playlistTrackId": "nrWzvgDGl5SJ",
+   "start": 0,
+   "length": 16,
+   "muted": false,
+   "patternId": "rdEm1CLjwhwC",
+   "color": "#7ce65a"
+  },
+  "IaGGWFR-mbl4": {
+   "id": "IaGGWFR-mbl4",
+   "kind": "pattern",
+   "playlistTrackId": "nrWzvgDGl5SJ",
+   "start": 16,
+   "length": 16,
+   "muted": false,
+   "patternId": "LBsKH1Iiq1xg",
+   "color": "#7ce65a"
+  },
+  "MD9-ZKh1WOVT": {
+   "id": "MD9-ZKh1WOVT",
+   "kind": "pattern",
+   "playlistTrackId": "nrWzvgDGl5SJ",
+   "start": 32,
+   "length": 32,
+   "muted": false,
+   "patternId": "QpQJ4idhzWky",
+   "color": "#7ce65a"
+  },
+  "sxbpTQD3z8x-": {
+   "id": "sxbpTQD3z8x-",
+   "kind": "pattern",
+   "playlistTrackId": "nrWzvgDGl5SJ",
+   "start": 64,
+   "length": 16,
+   "muted": false,
+   "patternId": "2R-0nkEIUSem",
+   "color": "#7ce65a"
+  },
+  "agjMOv35iBad": {
+   "id": "agjMOv35iBad",
+   "kind": "pattern",
+   "playlistTrackId": "nrWzvgDGl5SJ",
+   "start": 80,
+   "length": 16,
+   "muted": false,
+   "patternId": "LBsKH1Iiq1xg",
+   "color": "#7ce65a"
+  },
+  "AzS8um4D8_V3": {
+   "id": "AzS8um4D8_V3",
+   "kind": "pattern",
+   "playlistTrackId": "nrWzvgDGl5SJ",
+   "start": 96,
+   "length": 32,
+   "muted": false,
+   "patternId": "QpQJ4idhzWky",
+   "color": "#7ce65a"
+  },
+  "tII04d06fszH": {
+   "id": "tII04d06fszH",
+   "kind": "pattern",
+   "playlistTrackId": "nrWzvgDGl5SJ",
+   "start": 128,
+   "length": 16,
+   "muted": false,
+   "patternId": "zLxsmgLIfsHA",
+   "color": "#7ce65a"
+  },
+  "X-0pQqG4KMqd": {
+   "id": "X-0pQqG4KMqd",
+   "kind": "pattern",
+   "playlistTrackId": "cU2D6RYncDoQ",
+   "start": 32,
+   "length": 32,
+   "muted": false,
+   "patternId": "mP8kNlgz1KH1",
+   "color": "#e6c95a"
+  },
+  "6eOdfI00ui3b": {
+   "id": "6eOdfI00ui3b",
+   "kind": "pattern",
+   "playlistTrackId": "cU2D6RYncDoQ",
+   "start": 64,
+   "length": 16,
+   "muted": false,
+   "patternId": "XsaSvBG-3iLB",
+   "color": "#e6c95a"
+  },
+  "QOPscBayzrIT": {
+   "id": "QOPscBayzrIT",
+   "kind": "pattern",
+   "playlistTrackId": "cU2D6RYncDoQ",
+   "start": 96,
+   "length": 32,
+   "muted": false,
+   "patternId": "mP8kNlgz1KH1",
+   "color": "#e6c95a"
+  },
+  "MK6ga7tqAcew": {
+   "id": "MK6ga7tqAcew",
+   "kind": "pattern",
+   "playlistTrackId": "cU2D6RYncDoQ",
+   "start": 128,
+   "length": 16,
+   "muted": false,
+   "patternId": "a-PXPhgvDUrG",
+   "color": "#e6c95a"
+  },
+  "9BLa36Qw5uEI": {
+   "id": "9BLa36Qw5uEI",
+   "kind": "pattern",
+   "playlistTrackId": "ORFoJ91zkTPV",
+   "start": 16,
+   "length": 16,
+   "muted": false,
+   "patternId": "hyHTjHqR7plk",
+   "color": "#b45ae6"
+  },
+  "QkHmEuUpW1Lv": {
+   "id": "QkHmEuUpW1Lv",
+   "kind": "pattern",
+   "playlistTrackId": "ORFoJ91zkTPV",
+   "start": 32,
+   "length": 32,
+   "muted": false,
+   "patternId": "ocNcNXC0UblF",
+   "color": "#b45ae6"
+  },
+  "hLcDrgbtWspg": {
+   "id": "hLcDrgbtWspg",
+   "kind": "pattern",
+   "playlistTrackId": "ORFoJ91zkTPV",
+   "start": 80,
+   "length": 16,
+   "muted": false,
+   "patternId": "hyHTjHqR7plk",
+   "color": "#b45ae6"
+  },
+  "g3cOGJPxvM_s": {
+   "id": "g3cOGJPxvM_s",
+   "kind": "pattern",
+   "playlistTrackId": "ORFoJ91zkTPV",
+   "start": 96,
+   "length": 32,
+   "muted": false,
+   "patternId": "ocNcNXC0UblF",
+   "color": "#b45ae6"
+  },
+  "f2y3fnonLjPB": {
+   "id": "f2y3fnonLjPB",
+   "kind": "pattern",
+   "playlistTrackId": "ORFoJ91zkTPV",
+   "start": 128,
+   "length": 16,
+   "muted": false,
+   "patternId": "6ZfgAiZN86rh",
+   "color": "#b45ae6"
+  },
+  "0LFSjdagvbRL": {
+   "id": "0LFSjdagvbRL",
+   "kind": "pattern",
+   "playlistTrackId": "o50AqAy_FITQ",
+   "start": 0,
+   "length": 16,
+   "muted": false,
+   "patternId": "a8DAaWKhSeOl",
+   "color": "#5ae6c9"
+  },
+  "54DwDdu0rFhx": {
+   "id": "54DwDdu0rFhx",
+   "kind": "pattern",
+   "playlistTrackId": "o50AqAy_FITQ",
+   "start": 16,
+   "length": 16,
+   "muted": false,
+   "patternId": "JNOloxJVG-Sv",
+   "color": "#5ae6c9"
+  },
+  "B69LkAcnzP79": {
+   "id": "B69LkAcnzP79",
+   "kind": "pattern",
+   "playlistTrackId": "o50AqAy_FITQ",
+   "start": 32,
+   "length": 32,
+   "muted": false,
+   "patternId": "xyGX4OTIpd9B",
+   "color": "#5ae6c9"
+  },
+  "oc3lrKJLntHo": {
+   "id": "oc3lrKJLntHo",
+   "kind": "pattern",
+   "playlistTrackId": "o50AqAy_FITQ",
+   "start": 64,
+   "length": 16,
+   "muted": false,
+   "patternId": "c3LWNTVdC5vK",
+   "color": "#5ae6c9"
+  },
+  "74Xo1eR3Aowk": {
+   "id": "74Xo1eR3Aowk",
+   "kind": "pattern",
+   "playlistTrackId": "o50AqAy_FITQ",
+   "start": 80,
+   "length": 16,
+   "muted": false,
+   "patternId": "JNOloxJVG-Sv",
+   "color": "#5ae6c9"
+  },
+  "ccjMEKwa8Y9i": {
+   "id": "ccjMEKwa8Y9i",
+   "kind": "pattern",
+   "playlistTrackId": "o50AqAy_FITQ",
+   "start": 96,
+   "length": 32,
+   "muted": false,
+   "patternId": "xyGX4OTIpd9B",
+   "color": "#5ae6c9"
+  },
+  "F1b4QhxjtD_b": {
+   "id": "F1b4QhxjtD_b",
+   "kind": "pattern",
+   "playlistTrackId": "o50AqAy_FITQ",
+   "start": 128,
+   "length": 16,
+   "muted": false,
+   "patternId": "aNTCLjJ0pjGb",
+   "color": "#5ae6c9"
+  },
+  "DYpSialH3VWk": {
+   "id": "DYpSialH3VWk",
+   "kind": "pattern",
+   "playlistTrackId": "MAOiqmQ8TCCO",
+   "start": 0,
+   "length": 16,
+   "muted": false,
+   "patternId": "tzxevUInMtA1",
+   "color": "#e65aa9"
+  },
+  "HSAgBP2zy6oG": {
+   "id": "HSAgBP2zy6oG",
+   "kind": "pattern",
+   "playlistTrackId": "MAOiqmQ8TCCO",
+   "start": 16,
+   "length": 16,
+   "muted": false,
+   "patternId": "xsnWRGVgibNE",
+   "color": "#e65aa9"
+  },
+  "L0Q7Y_hgr5Xr": {
+   "id": "L0Q7Y_hgr5Xr",
+   "kind": "pattern",
+   "playlistTrackId": "MAOiqmQ8TCCO",
+   "start": 32,
+   "length": 32,
+   "muted": false,
+   "patternId": "iXRHuJt85E0J",
+   "color": "#e65aa9"
+  },
+  "tXcMu5vd_1hi": {
+   "id": "tXcMu5vd_1hi",
+   "kind": "pattern",
+   "playlistTrackId": "MAOiqmQ8TCCO",
+   "start": 64,
+   "length": 16,
+   "muted": false,
+   "patternId": "2s60RwulOl2R",
+   "color": "#e65aa9"
+  },
+  "l_bLA2xelbVE": {
+   "id": "l_bLA2xelbVE",
+   "kind": "pattern",
+   "playlistTrackId": "MAOiqmQ8TCCO",
+   "start": 80,
+   "length": 16,
+   "muted": false,
+   "patternId": "xsnWRGVgibNE",
+   "color": "#e65aa9"
+  },
+  "GRTGeqwmt5FC": {
+   "id": "GRTGeqwmt5FC",
+   "kind": "pattern",
+   "playlistTrackId": "MAOiqmQ8TCCO",
+   "start": 96,
+   "length": 32,
+   "muted": false,
+   "patternId": "iXRHuJt85E0J",
+   "color": "#e65aa9"
+  },
+  "YROqJPXJ5hFc": {
+   "id": "YROqJPXJ5hFc",
+   "kind": "pattern",
+   "playlistTrackId": "1-GgbTWdEV0d",
+   "start": 0,
+   "length": 16,
+   "muted": false,
+   "patternId": "TXiSINyAisfb",
+   "color": "#a9e65a"
+  },
+  "X-GcBcWn8bsm": {
+   "id": "X-GcBcWn8bsm",
+   "kind": "pattern",
+   "playlistTrackId": "1-GgbTWdEV0d",
+   "start": 16,
+   "length": 16,
+   "muted": false,
+   "patternId": "u-K27tbWIsod",
+   "color": "#a9e65a"
+  },
+  "QRxkiwKoQkk1": {
+   "id": "QRxkiwKoQkk1",
+   "kind": "pattern",
+   "playlistTrackId": "1-GgbTWdEV0d",
+   "start": 80,
+   "length": 16,
+   "muted": false,
+   "patternId": "u-K27tbWIsod",
+   "color": "#a9e65a"
+  }
+ },
+ "markers": {},
+ "sections": {
+  "qfwaR5QxoOFf": {
+   "id": "qfwaR5QxoOFf",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Intro",
+   "start": 0,
+   "length": 16,
+   "kind": "intro"
+  },
+  "cUiS2K7Extjo": {
+   "id": "cUiS2K7Extjo",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Subida",
+   "start": 16,
+   "length": 16,
+   "kind": "build"
+  },
+  "NB-5EunEaabc": {
+   "id": "NB-5EunEaabc",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Drop",
+   "start": 32,
+   "length": 32,
+   "kind": "drop"
+  },
+  "_USXMVAz0DOD": {
+   "id": "_USXMVAz0DOD",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Puente",
+   "start": 64,
+   "length": 16,
+   "kind": "break"
+  },
+  "gayvu53k6g-b": {
+   "id": "gayvu53k6g-b",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Subida",
+   "start": 80,
+   "length": 16,
+   "kind": "build"
+  },
+  "-yyhNqO23TBh": {
+   "id": "-yyhNqO23TBh",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Drop",
+   "start": 96,
+   "length": 32,
+   "kind": "drop"
+  },
+  "hKe1NRpvbIig": {
+   "id": "hKe1NRpvbIig",
+   "arrangementId": "egcrr1fGe7jI",
+   "name": "Final",
+   "start": 128,
+   "length": 16,
+   "kind": "outro"
+  }
+ },
+ "lfos": {},
+ "inputRoutes": {},
+ "inputRouteOrder": [],
+ "mixer": [
+  {
+   "id": "A0Vh1qmbmyRW",
+   "name": "Master",
+   "color": "#e6c95a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "0iEFLg3RXKUy",
+     "kind": "stereo",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "width": 1,
+      "gain": 1,
+      "monoBelow": 110
+     }
+    },
+    {
+     "id": "gXtSE2hmZeIj",
+     "kind": "limiter",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "gain": 1.6,
+      "ceiling": -1,
+      "release": 0.05,
+      "truePeak": 0
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": null,
+   "sends": []
+  },
+  {
+   "id": "HD9BNlqj0BFa",
+   "name": "Bombo",
+   "color": "#5aa9e6",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "n9Q5aT-ng3i6",
+   "name": "Caja",
+   "color": "#e6675a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "5dM0mUj0DhCM",
+   "name": "Hats",
+   "color": "#7ce65a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "5w6zj8FyT83L",
+   "name": "Percusión",
+   "color": "#e6c95a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "6LGXHOguVEo0",
+   "name": "Bajo",
+   "color": "#b45ae6",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "zaAmCX66jtlo",
+   "name": "Acordes",
+   "color": "#5ae6c9",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Apum-YEhax3B",
+   "name": "Melodía",
+   "color": "#e65aa9",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "28g4UbnuweHQ",
+   "name": "FX",
+   "color": "#a9e65a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "NwA_wt2OToZe",
+   "name": "Canal 9",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "eN-muhC1YkJ9",
+   "name": "Canal 10",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "-4fhN_4DB5pd",
+   "name": "Canal 11",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "wt2txdpD0hCe",
+   "name": "Canal 12",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "jrGnOa8ywDZJ",
+   "name": "Canal 13",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "mQhIxmW9QB2s",
+   "name": "Canal 14",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "ZoxOIuvStCbw",
+   "name": "Canal 15",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "oFzZA1HO8lf9",
+   "name": "Canal 16",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "d43cAXGohtpl",
+   "name": "Canal 17",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "_5IaPhdA6dFl",
+   "name": "Canal 18",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Wl5OXDOmwU5w",
+   "name": "Canal 19",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "--Oj7OJY_zuC",
+   "name": "Canal 20",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "liIIhSEOHJ6C",
+   "name": "Canal 21",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "NsVuJwSxG-bc",
+   "name": "Canal 22",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "gbERjTGTljxH",
+   "name": "Canal 23",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "nl9A0MFdEi7K",
+   "name": "Canal 24",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "8zlVH0yE2DyX",
+   "name": "Canal 25",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  }
+ ],
+ "samples": {},
+ "transcripts": {},
+ "key": {
+  "root": 7,
+  "scale": "Frigio",
+  "source": "composer",
+  "confidence": 1
+ }
+}

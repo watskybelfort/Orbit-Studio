@@ -1,0 +1,1153 @@
+{
+ "formatVersion": 1,
+ "id": "_idrWsBY4krx",
+ "meta": {
+  "title": "Reggaetón",
+  "author": "",
+  "comments": ""
+ },
+ "tempo": 94,
+ "timeSig": {
+  "num": 4,
+  "den": 4
+ },
+ "swing": 0,
+ "channels": {
+  "C5tQKXBpaj0O": {
+   "id": "C5tQKXBpaj0O",
+   "name": "Dembow",
+   "color": "#5aa9e6",
+   "kind": "drums",
+   "params": {
+    "kit": 2,
+    "tone": 0.5,
+    "decay": 1,
+    "punch": 0.6
+   },
+   "volume": 0.78,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 1,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "RtBl_iBbwers": {
+   "id": "RtBl_iBbwers",
+   "name": "Sub",
+   "color": "#e6675a",
+   "kind": "sub808",
+   "params": {
+    "tune": 0,
+    "decay": 1.1,
+    "drive": 0.3,
+    "glide": 0.06,
+    "punch": 0.5,
+    "tone": 900
+   },
+   "volume": 0.78,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 2,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "wVIDkg4Sxa8n": {
+   "id": "wVIDkg4Sxa8n",
+   "name": "Órgano",
+   "color": "#7ce65a",
+   "kind": "nova",
+   "novaPreset": "organs/organo-perreo",
+   "params": {
+    "octave": 0,
+    "filter": 0.5,
+    "attack": 0.5,
+    "release": 0.5,
+    "drive": 0,
+    "width": 0.5,
+    "macro1": 0.5,
+    "macro2": 0.35
+   },
+   "volume": 0.66,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 3,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ "channelOrder": [
+  "C5tQKXBpaj0O",
+  "RtBl_iBbwers",
+  "wVIDkg4Sxa8n"
+ ],
+ "channelGroups": {},
+ "channelGroupOrder": [],
+ "patterns": {
+  "dAZYyc4DQw_F": {
+   "id": "dAZYyc4DQw_F",
+   "name": "Reggaetón",
+   "color": "#5aa9e6",
+   "length": 4,
+   "notes": {
+    "C5tQKXBpaj0O": [
+     {
+      "id": "ipdg9sV4i6-W",
+      "start": 0,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.95,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "NDy331jzsphw",
+      "start": 1,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Wnr77eAiIhVF",
+      "start": 2,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.95,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Z9PLaMbSIEPB",
+      "start": 3,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FeYRtefsf2rI",
+      "start": 0.75,
+      "duration": 0.25,
+      "key": 38,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "q0zwT1IdeUiu",
+      "start": 1.5,
+      "duration": 0.25,
+      "key": 38,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "r1W96_zGIfta",
+      "start": 2.75,
+      "duration": 0.25,
+      "key": 38,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "GyfdS1QHLMLz",
+      "start": 3.5,
+      "duration": 0.25,
+      "key": 38,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jnHUcUpakQt6",
+      "start": 0,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "AI7J-_HirIX9",
+      "start": 0.5,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ppRH9JBDasho",
+      "start": 1,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "N7r5I6hVdCLK",
+      "start": 1.5,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jlN_EVuKOgwS",
+      "start": 2,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9wIko8MCddLG",
+      "start": 2.5,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dVIgtLZ1iDAG",
+      "start": 3,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "K9epCXKTBj1j",
+      "start": 3.5,
+      "duration": 0.25,
+      "key": 37,
+      "velocity": 0.35,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "RtBl_iBbwers": [
+     {
+      "id": "VerWL5e8sLNS",
+      "start": 0,
+      "duration": 1,
+      "key": 33,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EUmz0rUjNs0f",
+      "start": 1,
+      "duration": 0.5,
+      "key": 33,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rOeWOyZThyQN",
+      "start": 2,
+      "duration": 1,
+      "key": 31,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "AUkGtAcIejg2",
+      "start": 3,
+      "duration": 0.5,
+      "key": 36,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "wVIDkg4Sxa8n": [
+     {
+      "id": "q4iH5voabjyC",
+      "start": 0.5,
+      "duration": 0.5,
+      "key": 64,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uQG4wQ2ZzWL0",
+      "start": 1.5,
+      "duration": 0.5,
+      "key": 67,
+      "velocity": 0.75,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "V9LmT3madh03",
+      "start": 2.5,
+      "duration": 0.5,
+      "key": 62,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dYKeIxDaQFa8",
+      "start": 3.5,
+      "duration": 0.5,
+      "key": 64,
+      "velocity": 0.75,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  }
+ },
+ "patternOrder": [
+  "dAZYyc4DQw_F"
+ ],
+ "arrangements": {
+  "eFQJNh7JiJ0C": {
+   "id": "eFQJNh7JiJ0C",
+   "name": "Arreglo 1"
+  }
+ },
+ "arrangementOrder": [
+  "eFQJNh7JiJ0C"
+ ],
+ "activeArrangementId": "eFQJNh7JiJ0C",
+ "playlistTracks": {
+  "tTZ-E6Cv7U9N": {
+   "id": "tTZ-E6Cv7U9N",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Dembow",
+   "color": "#5aa9e6",
+   "height": 56,
+   "muted": false,
+   "order": 0
+  },
+  "m-9zItLD5RiE": {
+   "id": "m-9zItLD5RiE",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Sub",
+   "color": "#e6675a",
+   "height": 56,
+   "muted": false,
+   "order": 1
+  },
+  "Be5FZjSBohYA": {
+   "id": "Be5FZjSBohYA",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Órgano",
+   "color": "#7ce65a",
+   "height": 56,
+   "muted": false,
+   "order": 2
+  },
+  "v6qoq4-qI6Wq": {
+   "id": "v6qoq4-qI6Wq",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Voz",
+   "color": "#e6c95a",
+   "height": 56,
+   "muted": false,
+   "order": 3
+  },
+  "bVs2L5zredOG": {
+   "id": "bVs2L5zredOG",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Pista 5",
+   "color": "#b45ae6",
+   "height": 56,
+   "muted": false,
+   "order": 4
+  },
+  "3wGK2aXAu0Lu": {
+   "id": "3wGK2aXAu0Lu",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Pista 6",
+   "color": "#5ae6c9",
+   "height": 56,
+   "muted": false,
+   "order": 5
+  },
+  "bwXmfpFR5dai": {
+   "id": "bwXmfpFR5dai",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Pista 7",
+   "color": "#e65aa9",
+   "height": 56,
+   "muted": false,
+   "order": 6
+  },
+  "I0nN-tt5t8wZ": {
+   "id": "I0nN-tt5t8wZ",
+   "arrangementId": "eFQJNh7JiJ0C",
+   "name": "Pista 8",
+   "color": "#a9e65a",
+   "height": 56,
+   "muted": false,
+   "order": 7
+  }
+ },
+ "clips": {},
+ "markers": {},
+ "sections": {},
+ "lfos": {},
+ "inputRoutes": {},
+ "inputRouteOrder": [],
+ "mixer": [
+  {
+   "id": "nI_NNlcWQzbj",
+   "name": "Master",
+   "color": "#e6c95a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "RfU2P1TKrktB",
+     "kind": "limiter",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "gain": 2,
+      "ceiling": -0.5,
+      "release": 0.05,
+      "truePeak": 0
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": null,
+   "sends": []
+  },
+  {
+   "id": "Wsn9Uzxkcbzg",
+   "name": "Dembow",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "q69sx-dLD9Ml",
+   "name": "Sub",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "EqX_3olgf8p7",
+   "name": "Órgano",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "8sqCINy5ILjb",
+     "kind": "delay",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "time": 3,
+      "feedback": 0.3,
+      "pingpong": 1,
+      "filter": 3500
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "deoKV--P-__j",
+   "name": "Canal 4",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "B6ae0DgZXYDZ",
+   "name": "Canal 5",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "YrpBO5nY0DAL",
+   "name": "Canal 6",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "lnD8Or3SjzNN",
+   "name": "Canal 7",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "p92s1rKMgD5W",
+   "name": "Canal 8",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "H9uSEZPgoG8Z",
+   "name": "Canal 9",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "eE_ql1l3nTv3",
+   "name": "Canal 10",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "0CDG-PkA_Iap",
+   "name": "Canal 11",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "xx5dmfnseRLH",
+   "name": "Canal 12",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "vg9cUP_w6ZNK",
+   "name": "Canal 13",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "kX3ILzI4UTCr",
+   "name": "Canal 14",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "nUQIg275v4o1",
+   "name": "Canal 15",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "6-PeG2BoMXSn",
+   "name": "Canal 16",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "RuMa2LP_71Nz",
+   "name": "Canal 17",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "57NnDwWA9UWj",
+   "name": "Canal 18",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "QobsC5y-1Ir4",
+   "name": "Canal 19",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "zrLm8wWbNrin",
+   "name": "Canal 20",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "ObcA2rV1FsLq",
+   "name": "Canal 21",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "8KdVJ--c2QNE",
+   "name": "Canal 22",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "ykuG4FoH76IA",
+   "name": "Canal 23",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "gpLzswylkxKi",
+   "name": "Canal 24",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Z7VPtXLPq_F_",
+   "name": "Canal 25",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  }
+ ],
+ "samples": {},
+ "transcripts": {}
+}

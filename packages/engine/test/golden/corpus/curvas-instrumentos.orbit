@@ -1,0 +1,2507 @@
+{
+ "formatVersion": 1,
+ "id": "A-uCZlq07BVi",
+ "meta": {
+  "title": "Curvas y LFO sobre instrumentos",
+  "author": "",
+  "comments": ""
+ },
+ "tempo": 120,
+ "timeSig": {
+  "num": 4,
+  "den": 4
+ },
+ "swing": 0,
+ "channels": {
+  "rSxdj61vxntI": {
+   "id": "rSxdj61vxntI",
+   "name": "Talkbox",
+   "color": "#5aa9e6",
+   "kind": "prisma",
+   "prismaPreset": "vocals/talkbox-barrio",
+   "params": {
+    "level": 1,
+    "octave": 0,
+    "semi": 0,
+    "fine": 0,
+    "glide": 0.06,
+    "voiceMode": 2,
+    "unison": 2,
+    "uniDetune": 0.1,
+    "uniWidth": 0.6,
+    "filterType": 0,
+    "cutoff": 4200,
+    "resonance": 0.2,
+    "filterEnv": 0.25,
+    "keytrack": 0,
+    "attack": 0.012,
+    "decay": 0.5,
+    "sustain": 0.75,
+    "release": 0.25,
+    "modAttack": 0.005,
+    "modDecay": 0.4,
+    "modSustain": 0,
+    "modRelease": 0.3,
+    "modAmount": 0,
+    "modTarget": 1,
+    "lfoShape": 0,
+    "lfoRate": 5.5,
+    "lfoAmount": 0.04,
+    "lfoTarget": 0,
+    "lfoDelay": 0.35,
+    "wave": 0.5,
+    "drive": 0.3,
+    "bass": 0,
+    "treble": 0,
+    "width": 1,
+    "velSens": 0.6,
+    "macro1": 0.5,
+    "macro2": 0.5,
+    "macro3": 0.3,
+    "macro4": 0.5,
+    "macro5": 0.5,
+    "macro6": 0.5,
+    "macro7": 0.5,
+    "macro8": 0.5
+   },
+   "volume": 0.5,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 1,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "cflzBYfC4TlT": {
+   "id": "cflzBYfC4TlT",
+   "name": "Arpegio",
+   "color": "#e6675a",
+   "kind": "prisma",
+   "prismaPreset": "arps/arp-trance",
+   "params": {
+    "level": 0.85,
+    "octave": 0,
+    "semi": 0,
+    "fine": 0,
+    "glide": 0,
+    "voiceMode": 0,
+    "unison": 6,
+    "uniDetune": 0.32,
+    "uniWidth": 1,
+    "filterType": 0,
+    "cutoff": 2800,
+    "resonance": 0.3,
+    "filterEnv": 0.65,
+    "keytrack": 0,
+    "attack": 0.003,
+    "decay": 0.3,
+    "sustain": 0.2,
+    "release": 0.35,
+    "modAttack": 0.002,
+    "modDecay": 0.25,
+    "modSustain": 0,
+    "modRelease": 0.3,
+    "modAmount": 0.3,
+    "modTarget": 1,
+    "lfoShape": 0,
+    "lfoRate": 0.25,
+    "lfoAmount": 0.1,
+    "lfoTarget": 1,
+    "lfoDelay": 0,
+    "wave": 0.5,
+    "drive": 0.2,
+    "bass": 0,
+    "treble": 0,
+    "width": 1.8,
+    "velSens": 0.7,
+    "macro1": 0.3,
+    "macro2": 0.5,
+    "macro3": 0.5,
+    "macro4": 0.4,
+    "macro5": 0.5,
+    "macro6": 0.5,
+    "macro7": 0.5,
+    "macro8": 0.5
+   },
+   "volume": 0.45,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 2,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "BBzDwwg7YlWY": {
+   "id": "BBzDwwg7YlWY",
+   "name": "Rhodes",
+   "color": "#7ce65a",
+   "kind": "nova",
+   "novaPreset": "keys/rhodes-calido",
+   "params": {
+    "octave": 0,
+    "filter": 0.5,
+    "attack": 0.5,
+    "release": 0.5,
+    "drive": 0,
+    "width": 0.5,
+    "macro1": 0.4,
+    "macro2": 0.5
+   },
+   "volume": 0.2,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 3,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "8Lm0Ss7nVULq": {
+   "id": "8Lm0Ss7nVULq",
+   "name": "Sinte",
+   "color": "#e6c95a",
+   "kind": "synth",
+   "params": {
+    "wave": 1,
+    "cutoff": 4000,
+    "resonance": 0.5,
+    "envAmount": 0.4,
+    "attack": 0.005,
+    "decay": 0.3,
+    "sustain": 0.7,
+    "release": 0.25,
+    "unison": 3,
+    "detune": 0.1,
+    "octave": 0
+   },
+   "volume": 0.2,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 4,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "E35vIwCYHMa3": {
+   "id": "E35vIwCYHMa3",
+   "name": "Sierras",
+   "color": "#b45ae6",
+   "kind": "supersaw",
+   "params": {
+    "detune": 0.4,
+    "blend": 0.7,
+    "cutoff": 8000,
+    "attack": 0.01,
+    "release": 0.4,
+    "width": 0.8,
+    "octave": 1
+   },
+   "volume": 0.16,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 4,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "-AVSLBp_n2QQ": {
+   "id": "-AVSLBp_n2QQ",
+   "name": "Zap",
+   "color": "#5ae6c9",
+   "kind": "sampler",
+   "params": {
+    "pitch": 0,
+    "attack": 0.001,
+    "release": 0.2,
+    "start": 0,
+    "end": 1,
+    "fadeIn": 0,
+    "fadeOut": 0,
+    "gain": 1,
+    "reverse": 0,
+    "polarity": 0,
+    "loop": 0,
+    "keytrack": 1
+   },
+   "volume": 0.4,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 5,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "sampleId": "fx/zap-01"
+  },
+  "l4E6RA9FfaYH": {
+   "id": "l4E6RA9FfaYH",
+   "name": "Piano",
+   "color": "#e65aa9",
+   "kind": "sampler",
+   "params": {
+    "pitch": 0,
+    "attack": 0.001,
+    "release": 0.3,
+    "start": 0,
+    "end": 1,
+    "fadeIn": 0,
+    "fadeOut": 0,
+    "gain": 1,
+    "reverse": 0,
+    "polarity": 0,
+    "loop": 0,
+    "keytrack": 1
+   },
+   "volume": 0.7,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 6,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "keymap": [
+    {
+     "id": "puuihK14D-Hw",
+     "sampleId": "instrumentos/piano-suave-48-pp",
+     "keyLow": 0,
+     "keyHigh": 54,
+     "keyRoot": 48,
+     "velLow": 0,
+     "velHigh": 0.3333333333333333,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "6rbZUQQLPoBJ",
+     "sampleId": "instrumentos/piano-suave-48-p",
+     "keyLow": 0,
+     "keyHigh": 54,
+     "keyRoot": 48,
+     "velLow": 0.3333343333333333,
+     "velHigh": 0.6666666666666666,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "UbBJktGdiN3x",
+     "sampleId": "instrumentos/piano-suave-48",
+     "keyLow": 0,
+     "keyHigh": 54,
+     "keyRoot": 48,
+     "velLow": 0.6666676666666667,
+     "velHigh": 1,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "U5szt2ZZN6Ni",
+     "sampleId": "instrumentos/piano-suave-pp",
+     "keyLow": 55,
+     "keyHigh": 66,
+     "keyRoot": 60,
+     "velLow": 0,
+     "velHigh": 0.3333333333333333,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "KBVZb1LbHclh",
+     "sampleId": "instrumentos/piano-suave-p",
+     "keyLow": 55,
+     "keyHigh": 66,
+     "keyRoot": 60,
+     "velLow": 0.3333343333333333,
+     "velHigh": 0.6666666666666666,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "aSP8FZ9VpYDe",
+     "sampleId": "instrumentos/piano-suave",
+     "keyLow": 55,
+     "keyHigh": 66,
+     "keyRoot": 60,
+     "velLow": 0.6666676666666667,
+     "velHigh": 1,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "cmWMbPc618I9",
+     "sampleId": "instrumentos/piano-suave-72-pp",
+     "keyLow": 67,
+     "keyHigh": 127,
+     "keyRoot": 72,
+     "velLow": 0,
+     "velHigh": 0.3333333333333333,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "KKs1iFR-Xup5",
+     "sampleId": "instrumentos/piano-suave-72-p",
+     "keyLow": 67,
+     "keyHigh": 127,
+     "keyRoot": 72,
+     "velLow": 0.3333343333333333,
+     "velHigh": 0.6666666666666666,
+     "tune": 0,
+     "gain": 1
+    },
+    {
+     "id": "gTJfHcJ0OHh5",
+     "sampleId": "instrumentos/piano-suave-72",
+     "keyLow": 67,
+     "keyHigh": 127,
+     "keyRoot": 72,
+     "velLow": 0.6666676666666667,
+     "velHigh": 1,
+     "tune": 0,
+     "gain": 1
+    }
+   ],
+   "sampleId": "instrumentos/piano-suave-48-pp"
+  },
+  "0ikxmi96Smhg": {
+   "id": "0ikxmi96Smhg",
+   "name": "Loop",
+   "color": "#a9e65a",
+   "kind": "slicer",
+   "params": {
+    "slices": 8,
+    "attack": 0.002,
+    "release": 0.06,
+    "pitch": 0,
+    "reverse": 0
+   },
+   "volume": 0.5,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 5,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "sampleId": "melodic-loops/trap-140-fm"
+  },
+  "wAyHZgp7CWP8": {
+   "id": "wAyHZgp7CWP8",
+   "name": "Sub",
+   "color": "#5a7ce6",
+   "kind": "sub808",
+   "params": {
+    "tune": 0,
+    "decay": 2,
+    "drive": 0.45,
+    "glide": 0.06,
+    "punch": 0.5,
+    "tone": 900
+   },
+   "volume": 0.6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 7,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "oiXUd5cx1bm-": {
+   "id": "oiXUd5cx1bm-",
+   "name": "FM",
+   "color": "#e6935a",
+   "kind": "fm",
+   "params": {
+    "ratio": 3,
+    "index": 3,
+    "indexDecay": 0.4,
+    "attack": 0.002,
+    "decay": 1.2,
+    "sustain": 0,
+    "release": 0.4,
+    "octave": 0
+   },
+   "volume": 0.4,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 8,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "wrfbicnJH0v-": {
+   "id": "wrfbicnJH0v-",
+   "name": "Coro",
+   "color": "#5aa9e6",
+   "kind": "vox",
+   "params": {
+    "vowel": 0,
+    "breath": 0.25,
+    "vibrato": 0.3,
+    "attack": 0.08,
+    "release": 0.4,
+    "octave": 0
+   },
+   "volume": 0.5,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 8,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "J2zmhWhg09Mp": {
+   "id": "J2zmhWhg09Mp",
+   "name": "Batería",
+   "color": "#e6675a",
+   "kind": "drums",
+   "params": {
+    "kit": 1,
+    "tone": 0.5,
+    "decay": 1,
+    "punch": 0.5
+   },
+   "volume": 0.6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 7,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ "channelOrder": [
+  "rSxdj61vxntI",
+  "cflzBYfC4TlT",
+  "BBzDwwg7YlWY",
+  "8Lm0Ss7nVULq",
+  "E35vIwCYHMa3",
+  "-AVSLBp_n2QQ",
+  "l4E6RA9FfaYH",
+  "0ikxmi96Smhg",
+  "wAyHZgp7CWP8",
+  "oiXUd5cx1bm-",
+  "wrfbicnJH0v-",
+  "J2zmhWhg09Mp"
+ ],
+ "channelGroups": {},
+ "channelGroupOrder": [],
+ "patterns": {
+  "4juSvtj1Y5dI": {
+   "id": "4juSvtj1Y5dI",
+   "name": "Patrón 1",
+   "color": "#5aa9e6",
+   "length": 4,
+   "notes": {}
+  },
+  "8q9RHK0nViqq": {
+   "id": "8q9RHK0nViqq",
+   "name": "Todo",
+   "color": "#e6675a",
+   "length": 16,
+   "notes": {
+    "rSxdj61vxntI": [
+     {
+      "id": "qxs4OZ2Yzw0M",
+      "start": 0,
+      "duration": 1.5,
+      "key": 57,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "V3PZtwWiFK8q",
+      "start": 1.5,
+      "duration": 1,
+      "key": 60,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "W6W8bDInCsOw",
+      "start": 2.5,
+      "duration": 1.5,
+      "key": 64,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iqQdMoAry7O8",
+      "start": 12,
+      "duration": 3,
+      "key": 57,
+      "velocity": 0.6,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "cflzBYfC4TlT": [
+     {
+      "id": "8jMGflQqHXkg",
+      "start": 0,
+      "duration": 0.22,
+      "key": 69,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "pfzeaUVHy1e6",
+      "start": 0.25,
+      "duration": 0.22,
+      "key": 72,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "IZhlFtFoYb9L",
+      "start": 0.5,
+      "duration": 0.22,
+      "key": 76,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "jNh7aBzzHXa9",
+      "start": 0.75,
+      "duration": 0.22,
+      "key": 81,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Q7llYKJnLFEo",
+      "start": 1,
+      "duration": 0.22,
+      "key": 69,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "3_aCY_my_q7N",
+      "start": 1.25,
+      "duration": 0.22,
+      "key": 72,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gGtNN8aojlEp",
+      "start": 1.5,
+      "duration": 0.22,
+      "key": 76,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2ad3pxyg_3d8",
+      "start": 1.75,
+      "duration": 0.22,
+      "key": 81,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FQT0U2zanWWV",
+      "start": 2,
+      "duration": 0.22,
+      "key": 69,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EWlCTR4aSKoi",
+      "start": 2.25,
+      "duration": 0.22,
+      "key": 72,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qUnjYlsUh5ks",
+      "start": 2.5,
+      "duration": 0.22,
+      "key": 76,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aNfqFoOGHO7c",
+      "start": 2.75,
+      "duration": 0.22,
+      "key": 81,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "8hzZZ-TLq-0p",
+      "start": 3,
+      "duration": 0.22,
+      "key": 69,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EBHzc8DWNbZx",
+      "start": 3.25,
+      "duration": 0.22,
+      "key": 72,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZfQdHOOnuMgg",
+      "start": 3.5,
+      "duration": 0.22,
+      "key": 76,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EbP1vhOvxh6q",
+      "start": 3.75,
+      "duration": 0.22,
+      "key": 81,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "BBzDwwg7YlWY": [
+     {
+      "id": "kPyT4-N9l0q2",
+      "start": 4,
+      "duration": 2,
+      "key": 60,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "DT1_CU37Ds-S",
+      "start": 4,
+      "duration": 2,
+      "key": 63,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4_spCaEYCXiN",
+      "start": 4,
+      "duration": 2,
+      "key": 67,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qUqLTLjv82PW",
+      "start": 6,
+      "duration": 2,
+      "key": 58,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rmEMeQEf9Vy4",
+      "start": 6,
+      "duration": 2,
+      "key": 62,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iG3rK7eV8Y5P",
+      "start": 6,
+      "duration": 2,
+      "key": 65,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "8Lm0Ss7nVULq": [
+     {
+      "id": "vV0uM85WA8yf",
+      "start": 4,
+      "duration": 1,
+      "key": 48,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TiwKGmvuzlA8",
+      "start": 5,
+      "duration": 1,
+      "key": 51,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RK_jM9Adah-S",
+      "start": 6,
+      "duration": 1,
+      "key": 46,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CM0gQdSX8kpi",
+      "start": 7,
+      "duration": 1,
+      "key": 53,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "E35vIwCYHMa3": [
+     {
+      "id": "HLFtqJIvRF81",
+      "start": 5,
+      "duration": 3,
+      "key": 60,
+      "velocity": 0.6,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "-VQFZOjyKA-g",
+      "start": 5,
+      "duration": 3,
+      "key": 67,
+      "velocity": 0.6,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "-AVSLBp_n2QQ": [
+     {
+      "id": "XWKf1H8G1bBg",
+      "start": 8,
+      "duration": 1,
+      "key": 60,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "TACPl_0kNi4d",
+      "start": 9,
+      "duration": 1,
+      "key": 64,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CMi372aW6OIE",
+      "start": 10,
+      "duration": 1,
+      "key": 55,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "aiXhW_Kd46s-",
+      "start": 11,
+      "duration": 1,
+      "key": 67,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "l4E6RA9FfaYH": [
+     {
+      "id": "HEMw6sMNjfQ-",
+      "start": 8,
+      "duration": 2,
+      "key": 57,
+      "velocity": 0.3,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "YuAl__oSq28T",
+      "start": 8,
+      "duration": 2,
+      "key": 64,
+      "velocity": 0.6,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sHmcP4zuNIJI",
+      "start": 10,
+      "duration": 2,
+      "key": 60,
+      "velocity": 0.95,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "sXLtVZhm1u3_",
+      "start": 10,
+      "duration": 2,
+      "key": 67,
+      "velocity": 0.5,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "0ikxmi96Smhg": [
+     {
+      "id": "dGeebDOjes_H",
+      "start": 8,
+      "duration": 0.5,
+      "key": 60,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mgx3Qx5kFMm0",
+      "start": 8.5,
+      "duration": 0.5,
+      "key": 62,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "mdk8TcQL7v5V",
+      "start": 9.5,
+      "duration": 0.5,
+      "key": 64,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "FRCK6g0t0J_A",
+      "start": 10.5,
+      "duration": 1,
+      "key": 61,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "yk_IkTe7Caj_",
+      "start": 11.5,
+      "duration": 0.5,
+      "key": 66,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "wAyHZgp7CWP8": [
+     {
+      "id": "X_UWGRFycsUN",
+      "start": 12,
+      "duration": 2,
+      "key": 33,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "zQAePLwmpLpI",
+      "start": 14,
+      "duration": 1,
+      "key": 36,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": true
+     },
+     {
+      "id": "GZ8as9YP8VGA",
+      "start": 15,
+      "duration": 1,
+      "key": 31,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "oiXUd5cx1bm-": [
+     {
+      "id": "nOOOgNJ_FSa8",
+      "start": 12,
+      "duration": 1,
+      "key": 72,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "E6YobGPRyitk",
+      "start": 13,
+      "duration": 1,
+      "key": 76,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xr6h-aJWJGda",
+      "start": 14,
+      "duration": 1,
+      "key": 79,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ZRsi31s5u_VB",
+      "start": 15,
+      "duration": 1,
+      "key": 74,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "wrfbicnJH0v-": [
+     {
+      "id": "Bvx8hojehD8u",
+      "start": 12,
+      "duration": 4,
+      "key": 64,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "CuYtX8AtLKe9",
+      "start": 12,
+      "duration": 4,
+      "key": 69,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "J2zmhWhg09Mp": [
+     {
+      "id": "Hi417y1YpK0Z",
+      "start": 12,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "gFt7EFd3aKgt",
+      "start": 13,
+      "duration": 0.25,
+      "key": 38,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "354mn6OsWzx4",
+      "start": 13.5,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uB0st3yO4nwO",
+      "start": 14,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "weqiHMnpjfYv",
+      "start": 14.5,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "RRR_D8_v6BSG",
+      "start": 15,
+      "duration": 0.25,
+      "key": 39,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "dkCA3Fo02yYI",
+      "start": 15.5,
+      "duration": 0.25,
+      "key": 46,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  }
+ },
+ "patternOrder": [
+  "4juSvtj1Y5dI",
+  "8q9RHK0nViqq"
+ ],
+ "arrangements": {
+  "E9aowSPQ8IBp": {
+   "id": "E9aowSPQ8IBp",
+   "name": "Arreglo 1"
+  }
+ },
+ "arrangementOrder": [
+  "E9aowSPQ8IBp"
+ ],
+ "activeArrangementId": "E9aowSPQ8IBp",
+ "playlistTracks": {
+  "u_yJvIMJi5Ve": {
+   "id": "u_yJvIMJi5Ve",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 1",
+   "color": "#5aa9e6",
+   "height": 56,
+   "muted": false,
+   "order": 0
+  },
+  "Rc472C45tJyE": {
+   "id": "Rc472C45tJyE",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 2",
+   "color": "#e6675a",
+   "height": 56,
+   "muted": false,
+   "order": 1
+  },
+  "F0GNgmjs751_": {
+   "id": "F0GNgmjs751_",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 3",
+   "color": "#7ce65a",
+   "height": 56,
+   "muted": false,
+   "order": 2
+  },
+  "jm0og3F4HzO6": {
+   "id": "jm0og3F4HzO6",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 4",
+   "color": "#e6c95a",
+   "height": 56,
+   "muted": false,
+   "order": 3
+  },
+  "SC5XifRMdvTd": {
+   "id": "SC5XifRMdvTd",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 5",
+   "color": "#b45ae6",
+   "height": 56,
+   "muted": false,
+   "order": 4
+  },
+  "3B2Fc2AEdgzT": {
+   "id": "3B2Fc2AEdgzT",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 6",
+   "color": "#5ae6c9",
+   "height": 56,
+   "muted": false,
+   "order": 5
+  },
+  "-gV7IcSHwP69": {
+   "id": "-gV7IcSHwP69",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 7",
+   "color": "#e65aa9",
+   "height": 56,
+   "muted": false,
+   "order": 6
+  },
+  "8oxB6R4qNIWs": {
+   "id": "8oxB6R4qNIWs",
+   "arrangementId": "E9aowSPQ8IBp",
+   "name": "Pista 8",
+   "color": "#a9e65a",
+   "height": 56,
+   "muted": false,
+   "order": 7
+  }
+ },
+ "clips": {
+  "CrKR2VO-KAS8": {
+   "id": "CrKR2VO-KAS8",
+   "kind": "automation",
+   "playlistTrackId": "Rc472C45tJyE",
+   "start": 0,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "rSxdj61vxntI",
+    "param": "macro2"
+   },
+   "points": [
+    {
+     "id": "u1YYq_81eF7v",
+     "time": 0,
+     "value": 0.1,
+     "tension": 0
+    },
+    {
+     "id": "p1tiZA1xc9a1",
+     "time": 2,
+     "value": 0.9,
+     "tension": 0.4
+    },
+    {
+     "id": "c2k4EmtgArRW",
+     "time": 4,
+     "value": 0.2,
+     "tension": 0
+    }
+   ]
+  },
+  "jXlXlKrgPSQ4": {
+   "id": "jXlXlKrgPSQ4",
+   "kind": "automation",
+   "playlistTrackId": "Rc472C45tJyE",
+   "start": 0,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "cflzBYfC4TlT",
+    "param": "macro1"
+   },
+   "points": [
+    {
+     "id": "ZqFS-KH684KK",
+     "time": 0,
+     "value": 0.05,
+     "tension": 0
+    },
+    {
+     "id": "f07VaeH2R9j6",
+     "time": 3,
+     "value": 0.95,
+     "tension": -0.5
+    },
+    {
+     "id": "F-PulO8SKq73",
+     "time": 4,
+     "value": 0.5,
+     "tension": 0
+    }
+   ]
+  },
+  "_rC6vMT_k2gA": {
+   "id": "_rC6vMT_k2gA",
+   "kind": "automation",
+   "playlistTrackId": "F0GNgmjs751_",
+   "start": 0,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "cflzBYfC4TlT",
+    "param": "resonance"
+   },
+   "points": [
+    {
+     "id": "2FvWQW1ySuCQ",
+     "time": 0,
+     "value": 0.1,
+     "tension": 0
+    },
+    {
+     "id": "le6HgYCsjqVx",
+     "time": 4,
+     "value": 0.7,
+     "tension": 0
+    }
+   ]
+  },
+  "eWv7jjx6lvbm": {
+   "id": "eWv7jjx6lvbm",
+   "kind": "automation",
+   "playlistTrackId": "Rc472C45tJyE",
+   "start": 4,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "BBzDwwg7YlWY",
+    "param": "macro1"
+   },
+   "points": [
+    {
+     "id": "taV1hkb9JtxY",
+     "time": 0,
+     "value": 0,
+     "tension": 0
+    },
+    {
+     "id": "FuOcsqLURXsl",
+     "time": 4,
+     "value": 1,
+     "tension": 0
+    }
+   ]
+  },
+  "Jyc3aJnk_KvA": {
+   "id": "Jyc3aJnk_KvA",
+   "kind": "automation",
+   "playlistTrackId": "F0GNgmjs751_",
+   "start": 4,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "BBzDwwg7YlWY",
+    "param": "drive"
+   },
+   "points": [
+    {
+     "id": "ObEfTaaFXE0r",
+     "time": 0,
+     "value": 0,
+     "tension": 0
+    },
+    {
+     "id": "D4vaoQE2HBUG",
+     "time": 2,
+     "value": 0.6,
+     "tension": 0.2
+    },
+    {
+     "id": "2qbryyRqivjh",
+     "time": 4,
+     "value": 0.1,
+     "tension": 0
+    }
+   ]
+  },
+  "9Rr5__ZzpO-s": {
+   "id": "9Rr5__ZzpO-s",
+   "kind": "automation",
+   "playlistTrackId": "jm0og3F4HzO6",
+   "start": 4,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "E35vIwCYHMa3",
+    "param": "detune"
+   },
+   "points": [
+    {
+     "id": "X689aFVi07vK",
+     "time": 0,
+     "value": 0.1,
+     "tension": 0
+    },
+    {
+     "id": "i2pZBH1Z-EJb",
+     "time": 4,
+     "value": 0.9,
+     "tension": 0
+    }
+   ]
+  },
+  "cdkJ4MLEqRaK": {
+   "id": "cdkJ4MLEqRaK",
+   "kind": "automation",
+   "playlistTrackId": "Rc472C45tJyE",
+   "start": 8,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "-AVSLBp_n2QQ",
+    "param": "pitch"
+   },
+   "points": [
+    {
+     "id": "0SZLeQ58OSFO",
+     "time": 0,
+     "value": 0.5,
+     "tension": 0
+    },
+    {
+     "id": "q3N8gpo-zI_9",
+     "time": 2,
+     "value": 0.65,
+     "tension": 0
+    },
+    {
+     "id": "kov03NuNOG0x",
+     "time": 4,
+     "value": 0.4,
+     "tension": 0
+    }
+   ]
+  },
+  "mvWeXOoE5XfE": {
+   "id": "mvWeXOoE5XfE",
+   "kind": "automation",
+   "playlistTrackId": "F0GNgmjs751_",
+   "start": 8,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channelMix",
+    "channelId": "l4E6RA9FfaYH",
+    "param": "bend"
+   },
+   "points": [
+    {
+     "id": "fBf9JhZb84Oa",
+     "time": 0,
+     "value": 0.5,
+     "tension": 0
+    },
+    {
+     "id": "NETw16gvQx-w",
+     "time": 1.5,
+     "value": 0.5,
+     "tension": 0
+    },
+    {
+     "id": "pCL0unfjLP3I",
+     "time": 2.5,
+     "value": 0.54,
+     "tension": 0.3
+    },
+    {
+     "id": "sgH9VnTcRlFA",
+     "time": 4,
+     "value": 0.5,
+     "tension": 0
+    }
+   ]
+  },
+  "HQGbzjpUR8Ox": {
+   "id": "HQGbzjpUR8Ox",
+   "kind": "automation",
+   "playlistTrackId": "Rc472C45tJyE",
+   "start": 12,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "wAyHZgp7CWP8",
+    "param": "drive"
+   },
+   "points": [
+    {
+     "id": "9BWLpTFa3mPA",
+     "time": 0,
+     "value": 0.1,
+     "tension": 0
+    },
+    {
+     "id": "u-jn-eNq1vqf",
+     "time": 4,
+     "value": 0.95,
+     "tension": 0
+    }
+   ]
+  },
+  "fPq1sLOz3b1r": {
+   "id": "fPq1sLOz3b1r",
+   "kind": "automation",
+   "playlistTrackId": "F0GNgmjs751_",
+   "start": 12,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channelMix",
+    "channelId": "wAyHZgp7CWP8",
+    "param": "volume"
+   },
+   "points": [
+    {
+     "id": "j8WCZ7P5FS05",
+     "time": 0,
+     "value": 0.35,
+     "tension": 0
+    },
+    {
+     "id": "nGd1cVfg_N5Q",
+     "time": 2,
+     "value": 0.2,
+     "tension": 0
+    },
+    {
+     "id": "f4pGgx0DUPhm",
+     "time": 4,
+     "value": 0.3,
+     "tension": 0
+    }
+   ]
+  },
+  "7KUWcvqcSeD3": {
+   "id": "7KUWcvqcSeD3",
+   "kind": "automation",
+   "playlistTrackId": "jm0og3F4HzO6",
+   "start": 12,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "channel",
+    "channelId": "J2zmhWhg09Mp",
+    "param": "tone"
+   },
+   "points": [
+    {
+     "id": "VyfwoSsO1cHV",
+     "time": 0,
+     "value": 0.1,
+     "tension": 0
+    },
+    {
+     "id": "UO9dm_qE4Viu",
+     "time": 4,
+     "value": 0.9,
+     "tension": 0
+    }
+   ]
+  },
+  "cA-0xI_W468p": {
+   "id": "cA-0xI_W468p",
+   "kind": "automation",
+   "playlistTrackId": "SC5XifRMdvTd",
+   "start": 12,
+   "length": 4,
+   "muted": false,
+   "target": {
+    "kind": "transport",
+    "param": "tempo"
+   },
+   "points": [
+    {
+     "id": "0ZePNiJlhdJU",
+     "time": 0,
+     "value": 0.10214504596527069,
+     "tension": 0
+    },
+    {
+     "id": "NVEBWJgjcrYn",
+     "time": 4,
+     "value": 0.06537282941777324,
+     "tension": 0.3
+    }
+   ]
+  },
+  "amfJbEHShV53": {
+   "id": "amfJbEHShV53",
+   "kind": "pattern",
+   "playlistTrackId": "u_yJvIMJi5Ve",
+   "start": 0,
+   "length": 16,
+   "muted": false,
+   "patternId": "8q9RHK0nViqq"
+  }
+ },
+ "markers": {},
+ "sections": {},
+ "lfos": {
+  "6ecmV4gmqI80": {
+   "id": "6ecmV4gmqI80",
+   "target": {
+    "kind": "channel",
+    "channelId": "rSxdj61vxntI",
+    "param": "macro1"
+   },
+   "shape": "triangle",
+   "rateBeats": 2,
+   "amount": 0.45,
+   "phase": 0,
+   "enabled": true
+  },
+  "iyuqzhR333OA": {
+   "id": "iyuqzhR333OA",
+   "target": {
+    "kind": "channel",
+    "channelId": "rSxdj61vxntI",
+    "param": "macro4"
+   },
+   "shape": "sine",
+   "rateBeats": 3,
+   "amount": 0.3,
+   "phase": 0.25,
+   "enabled": true
+  },
+  "e48SyJQ8zhB1": {
+   "id": "e48SyJQ8zhB1",
+   "target": {
+    "kind": "channel",
+    "channelId": "cflzBYfC4TlT",
+    "param": "width"
+   },
+   "shape": "square",
+   "rateBeats": 1,
+   "amount": 0.3,
+   "phase": 0,
+   "enabled": true
+  },
+  "WowJUj_sChyA": {
+   "id": "WowJUj_sChyA",
+   "target": {
+    "kind": "channel",
+    "channelId": "BBzDwwg7YlWY",
+    "param": "filter"
+   },
+   "shape": "sine",
+   "rateBeats": 1,
+   "amount": 0.4,
+   "phase": 0,
+   "enabled": true
+  },
+  "PiBf7JUBnv7Y": {
+   "id": "PiBf7JUBnv7Y",
+   "target": {
+    "kind": "channel",
+    "channelId": "8Lm0Ss7nVULq",
+    "param": "cutoff"
+   },
+   "shape": "saw",
+   "rateBeats": 1,
+   "amount": -0.35,
+   "phase": 0,
+   "enabled": true
+  },
+  "WEySRuabSgoY": {
+   "id": "WEySRuabSgoY",
+   "target": {
+    "kind": "channel",
+    "channelId": "-AVSLBp_n2QQ",
+    "param": "gain"
+   },
+   "shape": "sine",
+   "rateBeats": 0.5,
+   "amount": 0.35,
+   "phase": 0,
+   "enabled": true
+  },
+  "lNexd7TNBOKs": {
+   "id": "lNexd7TNBOKs",
+   "target": {
+    "kind": "channelMix",
+    "channelId": "l4E6RA9FfaYH",
+    "param": "pan"
+   },
+   "shape": "triangle",
+   "rateBeats": 2,
+   "amount": 0.35,
+   "phase": 0,
+   "enabled": true
+  },
+  "wIOmVMMAQrud": {
+   "id": "wIOmVMMAQrud",
+   "target": {
+    "kind": "channel",
+    "channelId": "0ikxmi96Smhg",
+    "param": "pitch"
+   },
+   "shape": "random",
+   "rateBeats": 1,
+   "amount": 0.08,
+   "phase": 0,
+   "enabled": true
+  },
+  "YplUuEVZc3mA": {
+   "id": "YplUuEVZc3mA",
+   "target": {
+    "kind": "channel",
+    "channelId": "oiXUd5cx1bm-",
+    "param": "index"
+   },
+   "shape": "sine",
+   "rateBeats": 1,
+   "amount": 0.3,
+   "phase": 0,
+   "enabled": true
+  },
+  "RuVrmGOhV2f5": {
+   "id": "RuVrmGOhV2f5",
+   "target": {
+    "kind": "channel",
+    "channelId": "wrfbicnJH0v-",
+    "param": "breath"
+   },
+   "shape": "triangle",
+   "rateBeats": 2,
+   "amount": 0.4,
+   "phase": 0,
+   "enabled": true
+  }
+ },
+ "inputRoutes": {},
+ "inputRouteOrder": [],
+ "mixer": [
+  {
+   "id": "Fns5Zm3q4P_v",
+   "name": "Master",
+   "color": "#e6c95a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": null,
+   "sends": []
+  },
+  {
+   "id": "fCRAlXcxRjci",
+   "name": "Canal 1",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Jij2cfOXQL5-",
+   "name": "Canal 2",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Vqov2WjvIrxT",
+   "name": "Canal 3",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "SuBtcFMmHJKS",
+   "name": "Canal 4",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "5XLP8gi-zp5Z",
+   "name": "Canal 5",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "TB7yshs-vOv3",
+   "name": "Canal 6",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "a6mKGLlynXvN",
+   "name": "Canal 7",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "A_910c-A5MWG",
+   "name": "Canal 8",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "GhiAKAS3EyLe",
+   "name": "Canal 9",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "apnPOCgOq4cE",
+   "name": "Canal 10",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "cATEyEX1eYZg",
+   "name": "Canal 11",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "dnrgdU0CoTbp",
+   "name": "Canal 12",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "3l5Z13NobkTV",
+   "name": "Canal 13",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "_HbAxd7cP_fR",
+   "name": "Canal 14",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "wEA22V7PGSbA",
+   "name": "Canal 15",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "_B578eVyVm7M",
+   "name": "Canal 16",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "fqFEMHObug8Y",
+   "name": "Canal 17",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Q7rvzVMB--Wx",
+   "name": "Canal 18",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "53mYBOrEi_Bh",
+   "name": "Canal 19",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "CIIpxGIERvoO",
+   "name": "Canal 20",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "F78Nw8n4hqiJ",
+   "name": "Canal 21",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "wv6Q8L4onAp3",
+   "name": "Canal 22",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "y4wug7g3tmWW",
+   "name": "Canal 23",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "xX6c8YK4a-mV",
+   "name": "Canal 24",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Gs6-sW_lT8iC",
+   "name": "Canal 25",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  }
+ ],
+ "samples": {
+  "fx/zap-01": {
+   "id": "fx/zap-01",
+   "name": "Zap FM",
+   "path": "factory:fx/zap-01.wav",
+   "hash": "fx/zap-01",
+   "duration": 0.561
+  },
+  "instrumentos/piano-suave-48-pp": {
+   "id": "instrumentos/piano-suave-48-pp",
+   "name": "Piano Suave Do4 p",
+   "path": "factory:instrumentos/piano-suave-48-pp.wav",
+   "hash": "instrumentos/piano-suave-48-pp",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave-48-p": {
+   "id": "instrumentos/piano-suave-48-p",
+   "name": "Piano Suave Do4 mf",
+   "path": "factory:instrumentos/piano-suave-48-p.wav",
+   "hash": "instrumentos/piano-suave-48-p",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave-48": {
+   "id": "instrumentos/piano-suave-48",
+   "name": "Piano Suave Do4 f",
+   "path": "factory:instrumentos/piano-suave-48.wav",
+   "hash": "instrumentos/piano-suave-48",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave-pp": {
+   "id": "instrumentos/piano-suave-pp",
+   "name": "Piano Suave Do5 p",
+   "path": "factory:instrumentos/piano-suave-pp.wav",
+   "hash": "instrumentos/piano-suave-pp",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave-p": {
+   "id": "instrumentos/piano-suave-p",
+   "name": "Piano Suave Do5 mf",
+   "path": "factory:instrumentos/piano-suave-p.wav",
+   "hash": "instrumentos/piano-suave-p",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave": {
+   "id": "instrumentos/piano-suave",
+   "name": "Piano Suave",
+   "path": "factory:instrumentos/piano-suave.wav",
+   "hash": "instrumentos/piano-suave",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave-72-pp": {
+   "id": "instrumentos/piano-suave-72-pp",
+   "name": "Piano Suave Do6 p",
+   "path": "factory:instrumentos/piano-suave-72-pp.wav",
+   "hash": "instrumentos/piano-suave-72-pp",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave-72-p": {
+   "id": "instrumentos/piano-suave-72-p",
+   "name": "Piano Suave Do6 mf",
+   "path": "factory:instrumentos/piano-suave-72-p.wav",
+   "hash": "instrumentos/piano-suave-72-p",
+   "duration": 3.2
+  },
+  "instrumentos/piano-suave-72": {
+   "id": "instrumentos/piano-suave-72",
+   "name": "Piano Suave Do6 f",
+   "path": "factory:instrumentos/piano-suave-72.wav",
+   "hash": "instrumentos/piano-suave-72",
+   "duration": 3.2
+  },
+  "melodic-loops/trap-140-fm": {
+   "id": "melodic-loops/trap-140-fm",
+   "name": "Trap Loop 140 Fm",
+   "path": "factory:melodic-loops/trap-140-fm.wav",
+   "hash": "melodic-loops/trap-140-fm",
+   "duration": 6.857
+  }
+ },
+ "transcripts": {}
+}

@@ -1,0 +1,1298 @@
+{
+ "formatVersion": 1,
+ "id": "HTygTCSvVOca",
+ "meta": {
+  "title": "Voz con Autotune",
+  "author": "",
+  "comments": ""
+ },
+ "tempo": 100,
+ "timeSig": {
+  "num": 4,
+  "den": 4
+ },
+ "swing": 0,
+ "channels": {
+  "FZZhLcp5vjD4": {
+   "id": "FZZhLcp5vjD4",
+   "name": "Guía",
+   "color": "#5aa9e6",
+   "kind": "nova",
+   "novaPreset": "plucks/kalimba",
+   "params": {
+    "octave": 0,
+    "filter": 0.5,
+    "attack": 0.5,
+    "release": 0.5,
+    "drive": 0,
+    "width": 0.5,
+    "macro1": 0.3,
+    "macro2": 0.45
+   },
+   "volume": 0.4,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 6,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ "channelOrder": [
+  "FZZhLcp5vjD4"
+ ],
+ "channelGroups": {},
+ "channelGroupOrder": [],
+ "patterns": {
+  "k8AmoTAjx5Ho": {
+   "id": "k8AmoTAjx5Ho",
+   "name": "Patrón 1",
+   "color": "#5aa9e6",
+   "length": 4,
+   "notes": {}
+  },
+  "hP3-RTIHf9rR": {
+   "id": "hP3-RTIHf9rR",
+   "name": "Guía",
+   "color": "#e6675a",
+   "length": 12,
+   "notes": {
+    "FZZhLcp5vjD4": [
+     {
+      "id": "E8JjcGwzoUHB",
+      "start": 5.5,
+      "duration": 1,
+      "key": 57,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "iBRswALHrGmV",
+      "start": 6.5,
+      "duration": 1,
+      "key": 60,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "ciSGoNiP2c76",
+      "start": 7.5,
+      "duration": 1.5,
+      "key": 64,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9pzH18u1Yc0V",
+      "start": 9,
+      "duration": 1,
+      "key": 59,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  }
+ },
+ "patternOrder": [
+  "k8AmoTAjx5Ho",
+  "hP3-RTIHf9rR"
+ ],
+ "arrangements": {
+  "ZET-N0FDwiji": {
+   "id": "ZET-N0FDwiji",
+   "name": "Arreglo 1"
+  }
+ },
+ "arrangementOrder": [
+  "ZET-N0FDwiji"
+ ],
+ "activeArrangementId": "ZET-N0FDwiji",
+ "playlistTracks": {
+  "1bDO3V1S4ox_": {
+   "id": "1bDO3V1S4ox_",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Guía",
+   "color": "#5aa9e6",
+   "height": 56,
+   "muted": false,
+   "order": 0,
+   "mixerTrack": 0
+  },
+  "pXyjPumgT--E": {
+   "id": "pXyjPumgT--E",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Voz",
+   "color": "#e6675a",
+   "height": 56,
+   "muted": false,
+   "order": 1,
+   "mixerTrack": 2
+  },
+  "8HIO1U7tWwlx": {
+   "id": "8HIO1U7tWwlx",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Doble",
+   "color": "#7ce65a",
+   "height": 56,
+   "muted": false,
+   "order": 2,
+   "mixerTrack": 3
+  },
+  "iyjptxAQuzy-": {
+   "id": "iyjptxAQuzy-",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Coro",
+   "color": "#e6c95a",
+   "height": 56,
+   "muted": false,
+   "order": 3,
+   "mixerTrack": 4
+  },
+  "ueN6pREkMkwi": {
+   "id": "ueN6pREkMkwi",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Pista 5",
+   "color": "#b45ae6",
+   "height": 56,
+   "muted": false,
+   "order": 4
+  },
+  "cAfM6Zdlop24": {
+   "id": "cAfM6Zdlop24",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Pista 6",
+   "color": "#5ae6c9",
+   "height": 56,
+   "muted": false,
+   "order": 5
+  },
+  "5QCv3_MfWn8I": {
+   "id": "5QCv3_MfWn8I",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Pista 7",
+   "color": "#e65aa9",
+   "height": 56,
+   "muted": false,
+   "order": 6
+  },
+  "pLYPS_v6k0ct": {
+   "id": "pLYPS_v6k0ct",
+   "arrangementId": "ZET-N0FDwiji",
+   "name": "Pista 8",
+   "color": "#a9e65a",
+   "height": 56,
+   "muted": false,
+   "order": 7
+  }
+ },
+ "clips": {
+  "yBQQ_dDeL8QJ": {
+   "id": "yBQQ_dDeL8QJ",
+   "kind": "pattern",
+   "playlistTrackId": "1bDO3V1S4ox_",
+   "start": 0,
+   "length": 12,
+   "muted": false,
+   "patternId": "hP3-RTIHf9rR"
+  },
+  "SkhNHOw7bvhV": {
+   "id": "SkhNHOw7bvhV",
+   "kind": "audio",
+   "playlistTrackId": "pXyjPumgT--E",
+   "start": 0,
+   "length": 5.4,
+   "muted": false,
+   "sampleId": "voz-sintetica",
+   "fadeOut": 0.25
+  },
+  "-yhSE8kjJ8CO": {
+   "id": "-yhSE8kjJ8CO",
+   "kind": "audio",
+   "playlistTrackId": "8HIO1U7tWwlx",
+   "start": 5.4,
+   "length": 5.3,
+   "muted": false,
+   "sampleId": "voz-sintetica",
+   "audioGain": 0.8
+  },
+  "Ch-ShxyAvbsE": {
+   "id": "Ch-ShxyAvbsE",
+   "kind": "audio",
+   "playlistTrackId": "iyjptxAQuzy-",
+   "start": 5.4,
+   "length": 5.3,
+   "muted": false,
+   "sampleId": "voz-sintetica",
+   "audioGain": 0.7
+  },
+  "xDG-Y1iDdLnX": {
+   "id": "xDG-Y1iDdLnX",
+   "kind": "automation",
+   "playlistTrackId": "ueN6pREkMkwi",
+   "start": 5.4,
+   "length": 5.3,
+   "muted": false,
+   "target": {
+    "kind": "effect",
+    "trackIndex": 4,
+    "slotIndex": 0,
+    "param": "speed"
+   },
+   "points": [
+    {
+     "id": "813PKT4E4o1p",
+     "time": 0,
+     "value": 0.05,
+     "tension": 0
+    },
+    {
+     "id": "Filygd6E72o_",
+     "time": 3,
+     "value": 0.6,
+     "tension": 0
+    },
+    {
+     "id": "6eKUoFvl5MBf",
+     "time": 5.3,
+     "value": 0.1,
+     "tension": 0
+    }
+   ]
+  }
+ },
+ "markers": {},
+ "sections": {},
+ "lfos": {},
+ "inputRoutes": {
+  "Vj74hxM6DM1Y": {
+   "id": "Vj74hxM6DM1Y",
+   "name": "Voz",
+   "channel": 0,
+   "mixerTrack": 2,
+   "armed": true,
+   "monitor": true,
+   "gain": 1.2,
+   "playlistTrackId": "pXyjPumgT--E"
+  }
+ },
+ "inputRouteOrder": [
+  "Vj74hxM6DM1Y"
+ ],
+ "mixer": [
+  {
+   "id": "9kFdm8zAu88_",
+   "name": "Master",
+   "color": "#e6c95a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "jggI_RRl5QO-",
+     "kind": "limiter",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "gain": 2,
+      "ceiling": -1,
+      "release": 0.05,
+      "truePeak": 0
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": null,
+   "sends": []
+  },
+  {
+   "id": "WEmJH92p0Y2E",
+   "name": "Canal 1",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "YMOrEn9afupa",
+   "name": "Canal 2",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "AT003RtkrFk0",
+     "kind": "autotune",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "root": 9,
+      "scale": 2,
+      "speed": 0,
+      "amount": 1,
+      "humanize": 0,
+      "flex": 0,
+      "vibrato": 1,
+      "vibDepth": 0,
+      "vibRate": 5.5,
+      "transpose": 0,
+      "formant": 0,
+      "preserve": 1,
+      "noteMask": 0,
+      "range": 1,
+      "tracking": 0.5,
+      "midi": 0,
+      "mode": 1
+     }
+    },
+    {
+     "id": "01-EBwEhy1bS",
+     "kind": "eq",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "hpFreq": 90,
+      "lowGain": 0,
+      "lowFreq": 120,
+      "midGain": 1.5,
+      "midFreq": 1000,
+      "midQ": 1,
+      "highGain": 2.5,
+      "highFreq": 6000,
+      "lpFreq": 20000
+     }
+    },
+    {
+     "id": "0dENeZKmqOJQ",
+     "kind": "compressor",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "threshold": -22,
+      "ratio": 4,
+      "attack": 0.004,
+      "release": 0.12,
+      "knee": 6,
+      "makeup": 4
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": [
+    {
+     "target": 5,
+     "level": 0.3
+    }
+   ],
+   "inputSlots": [
+    {
+     "id": "05NvtYYu7_Qf",
+     "kind": "eq",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "hpFreq": 110,
+      "lowGain": 0,
+      "lowFreq": 120,
+      "midGain": 0,
+      "midFreq": 1000,
+      "midQ": 1,
+      "highGain": 0,
+      "highFreq": 6000,
+      "lpFreq": 20000
+     }
+    },
+    {
+     "id": "fjt0_vE9Ke59",
+     "kind": "autotune",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "root": 9,
+      "scale": 2,
+      "speed": 12,
+      "amount": 0.9,
+      "humanize": 0,
+      "flex": 0,
+      "vibrato": 1,
+      "vibDepth": 0,
+      "vibRate": 5.5,
+      "transpose": 0,
+      "formant": 0,
+      "preserve": 1,
+      "noteMask": 0,
+      "range": 1,
+      "tracking": 0.5,
+      "midi": 0,
+      "mode": 1
+     }
+    },
+    {
+     "id": "ICdj-d3bOpLJ",
+     "kind": "compressor",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "threshold": -24,
+      "ratio": 3,
+      "attack": 0.01,
+      "release": 0.15,
+      "knee": 6,
+      "makeup": 3
+     }
+    },
+    null
+   ]
+  },
+  {
+   "id": "M-XCE-nhGc6G",
+   "name": "Canal 3",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "TIrZcK0AlUOJ",
+     "kind": "autotune",
+     "enabled": true,
+     "mix": 0.6,
+     "params": {
+      "root": 9,
+      "scale": 2,
+      "speed": 25,
+      "amount": 1,
+      "humanize": 0.4,
+      "flex": 0,
+      "vibrato": 1,
+      "vibDepth": 20,
+      "vibRate": 5.5,
+      "transpose": 7,
+      "formant": -2,
+      "preserve": 1,
+      "noteMask": 0,
+      "range": 1,
+      "tracking": 0.5,
+      "midi": 0,
+      "mode": 0
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": [
+    {
+     "target": 5,
+     "level": 0.4
+    }
+   ]
+  },
+  {
+   "id": "rj2P7pAhRr8f",
+   "name": "Canal 4",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0.4,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "Wp5-7yWQMtzg",
+     "kind": "autotune",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "root": 9,
+      "scale": 0,
+      "speed": 40,
+      "amount": 1,
+      "humanize": 0,
+      "flex": 0.3,
+      "vibrato": 1,
+      "vibDepth": 0,
+      "vibRate": 5.5,
+      "transpose": 0,
+      "formant": 0,
+      "preserve": 1,
+      "noteMask": 0,
+      "range": 0,
+      "tracking": 0.5,
+      "midi": 1,
+      "mode": 1
+     },
+     "midiSource": "FZZhLcp5vjD4"
+    },
+    {
+     "id": "2Td7XFMxXz6V",
+     "kind": "stereo",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "width": 1.3,
+      "gain": 1,
+      "monoBelow": 110
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "dY_S84gcGp7b",
+   "name": "Canal 5",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "MnSwhUVFaVeo",
+     "kind": "reverb",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "size": 0.5,
+      "damp": 0.5,
+      "width": 1,
+      "predelay": 0.02
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "XigIi_nZcR-8",
+   "name": "Canal 6",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "xhK3b8A9s6Be",
+   "name": "Canal 7",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "kCmGpooOxv9A",
+   "name": "Canal 8",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "BrUTALHXTa9A",
+   "name": "Canal 9",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "tAot2IHTQ072",
+   "name": "Canal 10",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "u2crLugHlr9n",
+   "name": "Canal 11",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "MWB9JpjPHCbk",
+   "name": "Canal 12",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Uawqao8tvoTq",
+   "name": "Canal 13",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "rlt2Ao6fZIj8",
+   "name": "Canal 14",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "jjfNIx1wd552",
+   "name": "Canal 15",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Mv9jNru5RSok",
+   "name": "Canal 16",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "PawOTmzEsuq7",
+   "name": "Canal 17",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "P9uW6Z8ua0qF",
+   "name": "Canal 18",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "tVz2MUEmRigw",
+   "name": "Canal 19",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "a0xSjwPJ95H_",
+   "name": "Canal 20",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "a7FGQRc7eWJQ",
+   "name": "Canal 21",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "2F78BWFRF3jg",
+   "name": "Canal 22",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "qWZvlRVTUXD_",
+   "name": "Canal 23",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "YjdLdby-QLz4",
+   "name": "Canal 24",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "eOTcEtocWTUx",
+   "name": "Canal 25",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  }
+ ],
+ "samples": {
+  "voz-sintetica": {
+   "id": "voz-sintetica",
+   "name": "Voz sintética",
+   "path": "qa:voz-sintetica.wav",
+   "hash": "voz-sintetica",
+   "duration": 3.2
+  }
+ },
+ "transcripts": {
+  "voz-sintetica": {
+   "sampleId": "voz-sintetica",
+   "language": "es",
+   "words": [
+    {
+     "text": "amor",
+     "start": 0.12,
+     "end": 1.2,
+     "br": true
+    },
+    {
+     "text": "y",
+     "start": 1.3,
+     "end": 1.6
+    },
+    {
+     "text": "la",
+     "start": 2.4,
+     "end": 2.9
+    }
+   ]
+  }
+ },
+ "key": {
+  "root": 9,
+  "scale": "Menor natural",
+  "source": "manual"
+ },
+ "prompterTrackId": "pXyjPumgT--E",
+ "vocalTunes": {
+  "SkhNHOw7bvhV": {
+   "clipId": "SkhNHOw7bvhV",
+   "sourceSampleId": "voz-sintetica",
+   "style": "moderno",
+   "retuneMs": 40,
+   "humanize": 0.2,
+   "keepVariation": 0.5,
+   "strength": 1,
+   "notes": [
+    {
+     "id": "0FSGMofPe5cy",
+     "start": 0.12,
+     "end": 0.7,
+     "detectedCents": 5735,
+     "targetKey": 57
+    },
+    {
+     "id": "fk8K6T6eHWos",
+     "start": 0.75,
+     "end": 1.2,
+     "detectedCents": 6040,
+     "targetKey": 60,
+     "locked": true
+    }
+   ]
+  }
+ },
+ "printedTakes": {
+  "SkhNHOw7bvhV": {
+   "clipId": "SkhNHOw7bvhV",
+   "rawSampleId": "voz-sintetica",
+   "printedSampleId": "voz-sintetica",
+   "chain": [
+    {
+     "id": "fkqYGj32aVjo",
+     "kind": "autotune",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "root": 9,
+      "scale": 2,
+      "speed": 12,
+      "amount": 1,
+      "humanize": 0,
+      "flex": 0,
+      "vibrato": 1,
+      "vibDepth": 0,
+      "vibRate": 5.5,
+      "transpose": 0,
+      "formant": 0,
+      "preserve": 1,
+      "noteMask": 0,
+      "range": 1,
+      "tracking": 0.5,
+      "midi": 0,
+      "mode": 1
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,1189 @@
+{
+ "formatVersion": 1,
+ "id": "bWaOiLXaaVBY",
+ "meta": {
+  "title": "Trap",
+  "author": "",
+  "comments": ""
+ },
+ "tempo": 140,
+ "timeSig": {
+  "num": 4,
+  "den": 4
+ },
+ "swing": 0,
+ "channels": {
+  "RFXY_IeoQcvX": {
+   "id": "RFXY_IeoQcvX",
+   "name": "808",
+   "color": "#5aa9e6",
+   "kind": "sub808",
+   "params": {
+    "tune": 0,
+    "decay": 2.4,
+    "drive": 0.5,
+    "glide": 0.06,
+    "punch": 0.55,
+    "tone": 900
+   },
+   "volume": 0.78,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 1,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "XvPm7LjhF8cq": {
+   "id": "XvPm7LjhF8cq",
+   "name": "Drums",
+   "color": "#e6675a",
+   "kind": "drums",
+   "params": {
+    "kit": 0,
+    "tone": 0.5,
+    "decay": 1,
+    "punch": 0.6
+   },
+   "volume": 0.78,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 2,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "UXcm226HS_4D": {
+   "id": "UXcm226HS_4D",
+   "name": "Campana",
+   "color": "#7ce65a",
+   "kind": "nova",
+   "novaPreset": "bells/campana-fm",
+   "params": {
+    "octave": 0,
+    "filter": 0.5,
+    "attack": 0.5,
+    "release": 0.5,
+    "drive": 0,
+    "width": 0.5,
+    "macro1": 0.5,
+    "macro2": 0.55
+   },
+   "volume": 0.62,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "mixerTrack": 3,
+   "fx": [
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ "channelOrder": [
+  "RFXY_IeoQcvX",
+  "XvPm7LjhF8cq",
+  "UXcm226HS_4D"
+ ],
+ "channelGroups": {},
+ "channelGroupOrder": [],
+ "patterns": {
+  "OfRQNRJGSoO5": {
+   "id": "OfRQNRJGSoO5",
+   "name": "Trap",
+   "color": "#5aa9e6",
+   "length": 4,
+   "notes": {
+    "RFXY_IeoQcvX": [
+     {
+      "id": "CqQYQPebrPTW",
+      "start": 0,
+      "duration": 1.5,
+      "key": 29,
+      "velocity": 0.95,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "saaUFkPPKTkH",
+      "start": 1.5,
+      "duration": 0.5,
+      "key": 32,
+      "velocity": 0.9,
+      "pan": 0,
+      "slide": true
+     },
+     {
+      "id": "_wDtz7T_gCRk",
+      "start": 2,
+      "duration": 2,
+      "key": 27,
+      "velocity": 0.95,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "XvPm7LjhF8cq": [
+     {
+      "id": "aN_86oa1uGdn",
+      "start": 0,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "EIR4pxxswcSy",
+      "start": 1.5,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "KipIDzlaSn7o",
+      "start": 2.5,
+      "duration": 0.25,
+      "key": 36,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9HfImh6HItwo",
+      "start": 1,
+      "duration": 0.25,
+      "key": 39,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "qtv6-bhBTm08",
+      "start": 3,
+      "duration": 0.25,
+      "key": 39,
+      "velocity": 0.85,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "9VaFzuUvpZ3l",
+      "start": 0,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Qtth-JrA9TgC",
+      "start": 0.25,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "UBEOOfZ8i_eL",
+      "start": 0.5,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "2cBiRBblO_rB",
+      "start": 0.75,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "P2o3xDSkXJGD",
+      "start": 1,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "xr1AUfpxUYX8",
+      "start": 1.25,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "uNJu48DqbZ-V",
+      "start": 1.5,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "1T7TnOuFkk4T",
+      "start": 1.75,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "7kQ-9ZrjI-hr",
+      "start": 2,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "rsA4IgzmHSd1",
+      "start": 2.25,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "WnRMkl6UzvHp",
+      "start": 2.5,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "F997Igzz5vKO",
+      "start": 2.75,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "d6DNGmpuMZlT",
+      "start": 3,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.45,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "SPLTHCz0vz35",
+      "start": 3.25,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.53,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "a83s6u2UNvzv",
+      "start": 3.5,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.61,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "4cvYbApqvPcQ",
+      "start": 3.75,
+      "duration": 0.25,
+      "key": 42,
+      "velocity": 0.69,
+      "pan": 0,
+      "slide": false
+     }
+    ],
+    "UXcm226HS_4D": [
+     {
+      "id": "L3f-CqhH2DPY",
+      "start": 0,
+      "duration": 1,
+      "key": 72,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Wck3i3Ge8P6A",
+      "start": 1,
+      "duration": 1,
+      "key": 75,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "HPa-JvL9wU_6",
+      "start": 2,
+      "duration": 1,
+      "key": 79,
+      "velocity": 0.8,
+      "pan": 0,
+      "slide": false
+     },
+     {
+      "id": "Eb9ZvXXrAxhj",
+      "start": 3,
+      "duration": 1,
+      "key": 75,
+      "velocity": 0.7,
+      "pan": 0,
+      "slide": false
+     }
+    ]
+   }
+  }
+ },
+ "patternOrder": [
+  "OfRQNRJGSoO5"
+ ],
+ "arrangements": {
+  "SbD99bLLC5Zm": {
+   "id": "SbD99bLLC5Zm",
+   "name": "Arreglo 1"
+  }
+ },
+ "arrangementOrder": [
+  "SbD99bLLC5Zm"
+ ],
+ "activeArrangementId": "SbD99bLLC5Zm",
+ "playlistTracks": {
+  "v3TGP-WTi8CA": {
+   "id": "v3TGP-WTi8CA",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "808",
+   "color": "#5aa9e6",
+   "height": 56,
+   "muted": false,
+   "order": 0
+  },
+  "a165hHntJKUb": {
+   "id": "a165hHntJKUb",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "Drums",
+   "color": "#e6675a",
+   "height": 56,
+   "muted": false,
+   "order": 1
+  },
+  "EKGqeZndluNn": {
+   "id": "EKGqeZndluNn",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "Melodía",
+   "color": "#7ce65a",
+   "height": 56,
+   "muted": false,
+   "order": 2
+  },
+  "_OsvfNwzexSG": {
+   "id": "_OsvfNwzexSG",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "Voz",
+   "color": "#e6c95a",
+   "height": 56,
+   "muted": false,
+   "order": 3
+  },
+  "YMqn2QmuKUU3": {
+   "id": "YMqn2QmuKUU3",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "Pista 5",
+   "color": "#b45ae6",
+   "height": 56,
+   "muted": false,
+   "order": 4
+  },
+  "5UmiNtf67HUk": {
+   "id": "5UmiNtf67HUk",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "Pista 6",
+   "color": "#5ae6c9",
+   "height": 56,
+   "muted": false,
+   "order": 5
+  },
+  "yHWbtJDpwcED": {
+   "id": "yHWbtJDpwcED",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "Pista 7",
+   "color": "#e65aa9",
+   "height": 56,
+   "muted": false,
+   "order": 6
+  },
+  "9nxBKIhk9LHH": {
+   "id": "9nxBKIhk9LHH",
+   "arrangementId": "SbD99bLLC5Zm",
+   "name": "Pista 8",
+   "color": "#a9e65a",
+   "height": 56,
+   "muted": false,
+   "order": 7
+  }
+ },
+ "clips": {},
+ "markers": {},
+ "sections": {},
+ "lfos": {},
+ "inputRoutes": {},
+ "inputRouteOrder": [],
+ "mixer": [
+  {
+   "id": "rEZhKRDNaa6R",
+   "name": "Master",
+   "color": "#e6c95a",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "-nomT8mzoC7Q",
+     "kind": "limiter",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "gain": 2,
+      "ceiling": -0.5,
+      "release": 0.05,
+      "truePeak": 0
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": null,
+   "sends": []
+  },
+  {
+   "id": "wHsF6Ys6NJCg",
+   "name": "808",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "MMtPP7KC2cjL",
+   "name": "Drums",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "qEuJ4MHOKWaN",
+   "name": "Melodía",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    {
+     "id": "khADcmrZRMPx",
+     "kind": "reverb",
+     "enabled": true,
+     "mix": 1,
+     "params": {
+      "size": 0.5,
+      "damp": 0.5,
+      "width": 1,
+      "predelay": 0.02
+     }
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "oP4yW8Tx41gf",
+   "name": "Canal 4",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "bn_tdJz6p2zq",
+   "name": "Canal 5",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "ONXguxK0fb1t",
+   "name": "Canal 6",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "eEoUzlipjNRZ",
+   "name": "Canal 7",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "jZ4Nuon5dniq",
+   "name": "Canal 8",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Kd7UXDSxQY61",
+   "name": "Canal 9",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "KkrVLdfTuxlj",
+   "name": "Canal 10",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "GJbArSAfIm1T",
+   "name": "Canal 11",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Y1QJRSKW22gf",
+   "name": "Canal 12",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "B30FZQA4tdwd",
+   "name": "Canal 13",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "7SeQUAt0-2ah",
+   "name": "Canal 14",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "eyoKRNEE6cSR",
+   "name": "Canal 15",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "Bio08alX8DZR",
+   "name": "Canal 16",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "4mVXuwdw-FVz",
+   "name": "Canal 17",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "pznNrmu8_xwC",
+   "name": "Canal 18",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "B_TvSCqRIoA4",
+   "name": "Canal 19",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "uAvdzhrkQ7hZ",
+   "name": "Canal 20",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "9HKaLprmlTEM",
+   "name": "Canal 21",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "VgFI0Sw_db6i",
+   "name": "Canal 22",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "TvzJ9zYb_RJy",
+   "name": "Canal 23",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "O9VogdBn39Wk",
+   "name": "Canal 24",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  },
+  {
+   "id": "bId3MQ8b6bIh",
+   "name": "Canal 25",
+   "color": "#3a3d45",
+   "volume": 1,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "stereoWidth": 1,
+   "eqLow": 0,
+   "eqMid": 0,
+   "eqHigh": 0,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "routeTo": 0,
+   "sends": []
+  }
+ ],
+ "samples": {},
+ "transcripts": {}
+}
