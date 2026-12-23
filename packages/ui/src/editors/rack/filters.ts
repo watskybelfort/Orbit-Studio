@@ -13,6 +13,11 @@
  * `pack:808s/…`) y en su ruta (`factory:drums/…`)— y, para lo que no viene de la
  * librería (tus carpetas, lo importado), el nombre del sonido. «Sampler» queda
  * para lo que no cae en ninguna familia (FX, un sample sin pistas).
+ *
+ * Lo mismo vale para los sintes: Prisma y Nova hacen de todo, y contarlos
+ * enteros como «Melódicos» dejaba «808/Bajos» en cero en 101 de 120 beats con un
+ * bajo delante (V24-15). Dice la familia la categoría de su preset y, si esa no
+ * dice nada, que el canal se llame «Bajo», «808» o «Sub».
  */
 
 import { INSTRUMENT_LABELS, tr, type Channel, type InstrumentKind, type SampleRef } from '@orbit/core';
@@ -63,7 +68,11 @@ export const RACK_FILTERS: readonly RackFilter[] = [
 
 export const DEFAULT_FILTER_ID = 'all';
 
-/** Familia de los instrumentos que no tocan samples: el motor sí dice lo que suena. */
+/**
+ * Familia de los instrumentos que no tocan samples. Los que solo hacen una cosa
+ * (Orbit Drums, el 808, la voz) la dicen; «melódico» es lo que se dice de un
+ * sinte cuando no se sabe más.
+ */
 const KIND_FAMILY: Partial<Record<InstrumentKind, RackFamily>> = {
   drums: 'drums',
   sub808: 'bass',
@@ -74,6 +83,9 @@ const KIND_FAMILY: Partial<Record<InstrumentKind, RackFamily>> = {
   prisma: 'melodic',
   vox: 'vox',
 };
+
+/** Categoría de un preset de Prisma o Nova → familia. Las que faltan son melódicas. */
+const PRESET_FAMILY: Readonly<Record<string, RackFamily>> = { bass: 'bass', drums: 'drums', fx: 'sampler' };
 
 /** Categoría raíz de la librería (`SOUND_CATEGORIES`) → familia del rack. */
 const CATEGORY_FAMILY: Readonly<Record<string, RackFamily>> = {
@@ -122,17 +134,23 @@ export function familyFromName(name: string): RackFamily | null {
   return null;
 }
 
+/** La familia que dice el preset cargado. Va delante en su id: `bass/pluck-bajo`. */
+function presetFamily(channel: Channel): RackFamily | undefined {
+  const id = channel.kind === 'nova' ? channel.novaPreset : channel.kind === 'prisma' ? channel.prismaPreset : undefined;
+  return PRESET_FAMILY[id?.split('/')[0] ?? ''];
+}
+
 /**
- * La familia de un canal. Los instrumentos sintéticos van por su motor; los de
- * samples (`sampler`, `slicer`), por la categoría de la librería y, si no la
- * hay, por el nombre del sample o del canal.
+ * La familia de un canal: el motor si solo hace una cosa, la categoría del
+ * preset o de la librería y, si no la hay, el nombre del sample o del canal.
  */
 export function channelFamily(channel: Channel, sample?: Pick<SampleRef, 'name' | 'path'>): RackFamily {
-  const byKind = KIND_FAMILY[channel.kind];
-  if (byKind) return byKind;
   const category = libraryCategory(channel.sampleId, sample?.path);
-  if (category) return CATEGORY_FAMILY[category]!;
-  return (sample && familyFromName(sample.name)) ?? familyFromName(channel.name) ?? 'sampler';
+  const known = presetFamily(channel) ?? KIND_FAMILY[channel.kind] ?? (category ? CATEGORY_FAMILY[category] : undefined);
+  const names = [familyFromName(sample?.name ?? ''), familyFromName(channel.name)];
+  // «Instrumentos» y los sintes sueltos traen de todo: si se llama bajo, es un bajo.
+  if (known === 'melodic' && names.includes('bass')) return 'bass';
+  return known ?? names[0] ?? names[1] ?? 'sampler';
 }
 
 function findFilter(filterId: string): RackFilter | undefined {
