@@ -12,7 +12,8 @@
 //
 // Siempre MUDAS (`--mute-audio` de Chromium): el motor suena igual por dentro
 // —medidores, render y análisis no cambian— pero no sale por los altavoces de
-// quien está trabajando.
+// quien está trabajando. Y con micrófono SIMULADO: nunca abren el de verdad.
+// Da un pitido por segundo; ORBIT_QA_VOZ=ruta-absoluta.wav lo cambia por una voz.
 //
 // Nunca se cierra por nombre de proceso: `taskkill /IM electron.exe` mataría
 // también el Orbit abierto y a los demás agentes.
@@ -28,6 +29,8 @@ const desktop = join(root, 'apps', 'desktop');
 const base = join(tmpdir(), 'orbit-qa');
 const require = createRequire(import.meta.url);
 const [cmd = 'list', which = '0', size = '1920x1080'] = process.argv.slice(2);
+const voice = process.env.ORBIT_QA_VOZ;
+const flags = ['--mute-audio', '--use-fake-device-for-media-stream', ...(voice ? [`--use-file-for-fake-audio-capture=${voice}`] : [])];
 const stateFile = (n) => join(base, `${n}.json`);
 const read = (n) => (existsSync(stateFile(n)) ? JSON.parse(readFileSync(stateFile(n), 'utf8')) : null);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,14 +56,15 @@ async function start(n) {
   const options = { cwd: desktop, env, detached: true, stdio: ['ignore', log, log], windowsHide: true };
   let child;
   if (n === 0) {
+    require('electron'); // baja el ejecutable si falta: npm ya no lo hace y electron-vite tampoco
     const cli = join(dirname(require.resolve('electron-vite/package.json')), 'bin', 'electron-vite.js');
-    child = spawn(process.execPath, [cli, 'dev', '--', '--mute-audio', `--user-data-dir=${dir}`], options);
+    child = spawn(process.execPath, [cli, 'dev', '--', ...flags, `--user-data-dir=${dir}`], options);
   } else {
     const first = await page(9230);
     if (!first) throw new Error('arranca antes la 0: es la que levanta Vite y compila el main');
     options.env.ELECTRON_RENDERER_URL = new URL(first.url).origin;
     options.env.NODE_ENV = 'development';
-    child = spawn(require('electron'), ['.', '--mute-audio', `--user-data-dir=${dir}`], options);
+    child = spawn(require('electron'), ['.', ...flags, `--user-data-dir=${dir}`], options);
   }
   child.unref();
   writeFileSync(stateFile(n), JSON.stringify({ n, pid: child.pid, cdp, bridge, info, dir, size }));
