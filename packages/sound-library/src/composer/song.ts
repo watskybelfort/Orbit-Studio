@@ -10,7 +10,7 @@
  * que no se pidió: lo que alguien escriba al componer manda siempre.
  */
 
-import { DEFAULT_TEMPO, SCALES, isProjectEmpty, type Project, type ProjectKey } from '@orbit/core';
+import { DEFAULT_TEMPO, SCALES, type Project, type ProjectKey } from '@orbit/core';
 import { COMPOSE_BPM, type BeatPlan, type ComposeOptions } from './compose';
 import { GENRE_PRESETS, genreVariants, isComposerGenre, type ComposerGenre, type GenrePreset } from './genres';
 import type { AppliedBeat } from './plan-commands';
@@ -18,14 +18,22 @@ import type { AppliedBeat } from './plan-commands';
 export interface SongContext {
   tempo: number;
   key: ProjectKey | undefined;
-  /** ¿Hay ya algo, canales o clips? */
+  /** ¿Hay ya música, notas o clips? */
   hasContent: boolean;
   /** El tempo que decidió el compositor en un beat anterior, no la persona (`ComposedBeat`). */
   composedTempo?: number;
 }
 
 export function songContext(project: Project, composedTempo?: number): SongContext {
-  return { tempo: project.tempo, key: project.key, hasContent: !isProjectEmpty(project), composedTempo };
+  return { tempo: project.tempo, key: project.key, hasContent: hasMusic(project), composedTempo };
+}
+
+/** El kit de «Nuevo beat» son canales sin una nota: no ata el reggaetón a los 140 de fábrica. */
+function hasMusic({ clips, patterns }: Project): boolean {
+  return (
+    Object.values(clips).length > 0 ||
+    Object.values(patterns).some((p) => Object.values(p.notes).some((notes) => notes.length > 0))
+  );
 }
 
 /** Un beat ya montado en el proyecto: con qué se compuso y qué dejó puesto por su cuenta. */

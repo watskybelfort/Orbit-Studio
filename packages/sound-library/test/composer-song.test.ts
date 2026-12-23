@@ -1,7 +1,7 @@
 /** Qué toma «Auto» del tema en el que se compone (V24-03). */
 
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, inScale, SCALES, type ProjectKey } from '@orbit/core';
+import { ProjectStore, createChannel, createEmptyProject, inScale, newId, SCALES, type ProjectKey } from '@orbit/core';
 import {
   composeBeat,
   isComposerGenre,
@@ -94,6 +94,18 @@ describe('del tema al proyecto', () => {
       melodic.filter((n) => inScale(n.key, 5, SCALES['Menor natural']!) === inside).reduce((s, n) => s + n.duration, 0);
     // Lo de fuera son los préstamos que el género escribe a propósito.
     expect(beats(false) / (beats(true) + beats(false))).toBeLessThan(0.1);
+  });
+
+  it('el kit de «Nuevo beat», sin notas, no ata ni el tempo ni el tono; en cuanto suena algo, sí', () => {
+    const store = new ProjectStore();
+    const kick = createChannel('sampler', 0);
+    store.dispatch({ type: 'addChannel', channel: kick });
+    store.dispatch({ type: 'setProjectKey', key: { ...fa, source: 'midi' } });
+    expect(songDefaults({ genre: 'reggaeton' }, songContext(store.project))).toEqual({});
+
+    const note = { id: newId(), start: 0, duration: 1, key: 60, velocity: 0.8, pan: 0, slide: false };
+    store.dispatch({ type: 'addNotes', patternId: store.project.patternOrder[0]!, channelId: kick.id, notes: [note] });
+    expect(songDefaults({ genre: 'reggaeton' }, songContext(store.project))).toMatchObject({ bpm: 140, keyRoot: 5 });
   });
 
   it('un tempo con decimales no se redondea: el audio que ya hay seguiría en su sitio', () => {
