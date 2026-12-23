@@ -7,6 +7,7 @@
 import { ProjectStore, patternInUse, type Command } from '@orbit/core';
 import { AudioEngine } from '@orbit/engine';
 import { setKernelNotes } from './active-notes';
+import { watchAudioCuts } from './audio-health';
 import { setInputPeak } from './input-monitor';
 import { pushInputChunk, stopRecordingForTransport, useRecorderStore } from './recorder';
 import { installRecordingSweepHook, pinnedSamples, uiAudioCacheStats } from './sample-gc';
@@ -205,6 +206,7 @@ engine.onMeters = (frame) => {
     trackRms: frame.rms,
     scopeFrame: frame.scope ?? null,
   });
+  watchAudioCuts(engine.audioContext, peak, useRecorderStore.getState().phase === 'recording');
   // Medidor estéreo del master (L/R): su propio store, solo lo lee el Mixer.
   pushMasterSides(masterSides(frame));
   // Teclas que suenan de verdad (secuenciador incluido) para los teclados.

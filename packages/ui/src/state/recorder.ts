@@ -32,12 +32,14 @@ import {
   type Project,
   type ResolvedInputRoute,
   type SampleRef,
+  type TimeSig,
   tr,
 } from '@orbit/core';
 import { encodeWav, type InputCaptureChunk } from '@orbit/engine';
 import { create } from 'zustand';
 import { sha1Hex } from '../browser/sound-actions';
-import { currentBeat, engine, ensureAudioReady, play, playbackRequestVersion, stopPlayback, store } from './app';
+import { currentBeat, engine, ensureAudioReady, play, playbackRequestVersion, setPlayMode, stopPlayback, store } from './app';
+import { onAudioCut } from './audio-health';
 import {
   currentInputRoutes,
   currentInputStream,
@@ -65,7 +67,8 @@ import { classifyOverlap, heightForTakeLanes, nextTakeNumber, recordedTakeSegmen
 import { journalSampleId } from './take-journal';
 import { framesToBeats, LivePeaks, liveTakeClips, type LiveTakeClip } from './live-take';
 import { useUiStore } from './ui';
-import { lastLocalUndo, toast, toastWithUndo, type ToastKind } from './toasts';
+import { takeCutsNotice, type TakeCut, type TakePiece } from './record-cuts';
+import { lastLocalUndo, toast, undoAction, type ToastKind, type UndoTarget } from './toasts';
 import {
   barLabel,
   DEFAULT_RECORD_PREFS,
@@ -265,6 +268,13 @@ interface RecordingSession {
   metronome: boolean;
   /** Región de loop activa al empezar: la toma se parte en sus vueltas. */
   loop: { start: number; end: number } | null;
+  /** El segundo 0 del WAV en el reloj del sonido, y cuánto acabó durando. */
+  audioStart: number | null;
+  audioSeconds: number;
+  /** Cortes de sonido mientras se grababa (REN-05). */
+  cuts: TakeCut[];
+  /** Vuelve a decir cómo quedó la toma: un corte del final se confirma con ella ya guardada. */
+  announce?: () => void;
   unsubscribe: () => void;
   finishTail?: () => void;
   stopping?: Promise<void>;
@@ -711,6 +721,7 @@ async function startRecording(): Promise<void> {
     ownsInput: false, inputGeneration: -1, cancelled: false,
     metronome: useUiStore.getState().metronome,
     loop: useUiStore.getState().loopRegion,
+    audioStart: null, audioSeconds: Infinity, cuts: [],
     unsubscribe: () => undefined,
   };
   session = take;
@@ -900,6 +911,8 @@ async function startRecording(): Promise<void> {
  */
 function startCapture(): void {
   capturing = true;
+  cutsTake = session;
+  if (session) session.audioStart = engine.audioContext?.currentTime ?? null;
   // El gancho se engancha AQUÍ y no al cargar el módulo: `engine` viene de
   // `./app`, que a su vez importa esto, y tocarlo mientras se evalúa el módulo
   // es tocarlo a medio construir.
@@ -927,6 +940,20 @@ function startCapture(): void {
     });
   }
 }
+
+/**
+ * La toma a la que se apuntan los cortes de sonido. Sigue siendo la última
+ * después de pararla: un corte tarda hasta un segundo en confirmarse.
+ */
+let cutsTake: RecordingSession | null = null;
+
+onAudioCut((cut) => {
+  if (!cutsTake || cutsTake.audioStart === null) return;
+  const second = cut.at - cutsTake.audioStart;
+  if (second < 0 || second > cutsTake.audioSeconds) return;
+  cutsTake.cuts.push({ second, times: cut.times });
+  cutsTake.announce?.();
+});
 
 /**
  * La toma ya cuenta: fase `recording` y, en modo toma sin loop, el vigilante
@@ -1153,6 +1180,7 @@ function stopRecording(take: RecordingSession | null = session, immediate = fals
         // La impresa, sin el retardo de la cadena y del mismo largo que la cruda.
         printed: assemblePrinted(buffer.left, buffer.right, buffer.printed, buffer.printedLatency ?? 0),
       })).filter((item) => item.left.length > 0);
+      take.audioSeconds = Math.max(0, ...audio.map((item) => item.left.length)) / take.rate;
       savingTakes = takes;
       releaseInput(take);
       resolve(audio);
@@ -1174,14 +1202,6 @@ function stopRecording(take: RecordingSession | null = session, immediate = fals
   if (immediate) take.finishTail!();
   else timer = setTimeout(take.finishTail!, 120);
   return take.stopping;
-}
-
-/** Una pieza de clip de una toma, antes de decidir el carril. */
-interface ClipPiece {
-  start: number;
-  length: number;
-  /** Segundos de la toma que se saltan para llegar a esta pieza. */
-  audioOffset: number;
 }
 
 /** Ninguna pieza por debajo de un semicorchea: se vería como una raya. */
@@ -1208,7 +1228,7 @@ function takeClipPieces(
   durationSec: number,
   left: Float32Array,
   right: Float32Array,
-): ClipPiece[] {
+): TakePiece[] {
   const rate = context.rate;
   const beatSec = 60 / context.tempo;
   const latencia = latencyBeats(context.latency, rate, context.tempo);
@@ -1232,7 +1252,7 @@ function takeClipPieces(
     if (end <= context.start + 1e-6 && (prevEnd === null || end > prevEnd)) prevEnd = end;
   }
 
-  const pieces: ClipPiece[] = [];
+  const pieces: TakePiece[] = [];
   for (const [index, segment] of segments.entries()) {
     const fromSec = prerollSec + segment.offsetBeats * beatSec;
     if (index > 0 && fromSec >= usableSec - 1e-6) break;
@@ -1275,7 +1295,7 @@ function takeClipPieces(
 }
 
 /** Continuación: la pieza empieza donde acaba lo anterior y no pasa de lo siguiente. */
-function fitToGap(piece: ClipPiece, decision: OverlapDecision, beatSec: number): void {
+function fitToGap(piece: TakePiece, decision: OverlapDecision, beatSec: number): void {
   if (decision.headTrim > 0) {
     const trim = Math.min(decision.headTrim, Math.max(0, piece.length - MIN_PIECE_BEATS));
     piece.start += trim;
@@ -1285,6 +1305,44 @@ function fitToGap(piece: ClipPiece, decision: OverlapDecision, beatSec: number):
   if (decision.tailLimit !== null) {
     piece.length = Math.max(MIN_PIECE_BEATS, Math.min(piece.length, decision.tailLimit - piece.start));
   }
+}
+
+/** Pone la canción a sonar desde un beat. */
+function listenFrom(beat: number): void {
+  if (useUiStore.getState().playing) stopPlayback();
+  setPlayMode('song');
+  engine.seek(beat);
+  useUiStore.setState({ positionBeats: beat });
+  void play();
+}
+
+/**
+ * El aviso de cómo quedó la toma. Si el sonido se cortó mientras se grababa, lo
+ * dice y ofrece escucharlo; y ese no se va solo, porque puede costar repetirla.
+ */
+function announceTake(
+  context: RecordingSession,
+  pieces: readonly TakePiece[],
+  timeSig: TimeSig,
+  saved: { text: string; kind: ToastKind; undo: UndoTarget | null },
+): void {
+  context.announce = () => {
+    const cuts = takeCutsNotice(context.cuts, pieces, context.tempo, timeSig);
+    const undo = saved.undo ? [undoAction(saved.undo)] : [];
+    if (!cuts) {
+      toast({ text: saved.text, kind: saved.kind, actions: undo, dedupeKey: RECORDER_TOAST });
+      return;
+    }
+    const from = cuts.listenFrom;
+    toast({
+      text: `${saved.text} ${cuts.text}`,
+      kind: 'warning',
+      sticky: true,
+      dedupeKey: RECORDER_TOAST,
+      actions: [...(from === null ? [] : [{ label: tr('Escuchar', 'Listen'), run: () => listenFrom(from) }]), ...undo],
+    });
+  };
+  context.announce();
 }
 
 async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTake[]): Promise<void> {
@@ -1452,7 +1510,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
         const claimed = new Set<Id>();
         const names: string[] = [];
         /** Dónde quedó la toma principal, para el aviso con Deshacer. */
-        let landed: { trackName: string; start: number; stacked: boolean; muted: number } | null = null;
+        let landed: { trackName: string; start: number; stacked: boolean; muted: number; pieces: TakePiece[] } | null = null;
         for (const { sample, take, left, right, raw } of written) {
           const target = takeTarget(project, take, context, claimed, lastTakeTrackByRoute);
           // «Voz · toma 3»: numerada por las tomas de SU pista. La hora se
@@ -1475,7 +1533,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
           const decision = placeOnTrack(project, target.trackId, span, context.policy, commands);
           take.lane = decision.lane;
           if (!landed) {
-            landed = { trackName: target.trackName, start: span.start, stacked: decision.stack, muted: decision.mute.length };
+            landed = { trackName: target.trackName, start: span.start, stacked: decision.stack, muted: decision.mute.length, pieces };
           }
           if (!decision.stack && pieces.length === 1) fitToGap(pieces[0]!, decision, 60 / context.tempo);
           const lastLane = decision.lane + pieces.length - 1;
@@ -1535,7 +1593,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
           const muted = landed && landed.stacked && landed.muted > 0
             ? tr(` La toma anterior en «${landed.trackName}» quedó callada.`, ` The previous take on “${landed.trackName}” was muted.`)
             : '';
-          recorderToast(warning + muted, 'warning');
+          announceTake(context, landed?.pieces ?? [], project.timeSig, { text: warning + muted, kind: 'warning', undo: null });
         } else if (landed) {
           // Una toma que calla a otra lo dice, con Deshacer a mano: el comping
           // ya no es accidental, pero callar lo grabado nunca puede ser mudo.
@@ -1546,7 +1604,7 @@ async function saveRecordedTakes(context: RecordingSession, recorded: RecordedTa
               `New take on top on “${landed.trackName}”, ${where}: the new one plays and the previous one is muted.`,
             )
             : tr(`Toma guardada en «${landed.trackName}», ${where}.`, `Take saved on “${landed.trackName}”, ${where}.`);
-          toastWithUndo(text, lastLocalUndo(store), RECORDER_TOAST);
+          announceTake(context, landed.pieces, project.timeSig, { text, kind: 'success', undo: lastLocalUndo(store) });
         }
         // El ledger solo reclama tomas que sí pertenecieron a esta sesión. Los
         // WAV conservados para recuperación quedan fuera del GC del proyecto B.

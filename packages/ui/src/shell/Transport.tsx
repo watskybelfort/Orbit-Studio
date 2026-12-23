@@ -3,6 +3,7 @@
 import { useCallback, useRef } from 'react';
 import { beatsInBar, formatPercent, meterBeatUnit, tr } from '@orbit/core';
 import { engine, pausePlayback, play, setPlayMode, stopPlayback, store } from '../state/app';
+import { cpuHelp, cutsLabel, useAudioHealth } from '../state/audio-health';
 import { monitorTrackIndex, useInputMonitorStore } from '../state/input-monitor';
 import { toggleMonitorPanel, useMonitorPanel } from '../monitor/monitor-panel';
 import {
@@ -60,12 +61,14 @@ function PositionDisplay() {
   return <span className="pos-display">{text}</span>;
 }
 
-/** Carga del motor, en % entero. */
+/** Carga del motor, en % entero, y debajo los cortes de sonido que acaba de haber. */
 function CpuDisplay() {
   const pct = useUiStore((s) => Math.round(s.cpu * 100));
+  const cuts = useAudioHealth();
   return (
-    <span className={`cpu-display${pct > 85 ? ' hot' : pct > 60 ? ' warm' : ''}`} title={tr('Carga del motor de audio', 'Audio engine load')}>
+    <span className={`cpu-display${pct > 85 ? ' hot' : pct > 60 ? ' warm' : ''}`} title={cpuHelp(cuts)}>
       CPU {pct}%
+      <span className="cpu-cuts" role="status">{cuts.recent > 0 && cutsLabel(cuts.recent)}</span>
     </span>
   );
 }

@@ -350,6 +350,24 @@
   color: var(--meter-clip);
 }
 
+/* «2 cortes» va debajo del porcentaje y sin ocupar sitio, ni a lo ancho ni a lo
+   alto: al lado, la barra dejaría de caber en su fila y los menús se recogerían
+   durante diez segundos. */
+.cpu-cuts {
+  display: grid;
+  justify-content: end;
+  width: 0;
+  min-width: 100%;
+  white-space: nowrap;
+  letter-spacing: 0;
+  color: var(--meter-hot);
+}
+
+.cpu-display:has(> .cpu-cuts:not(:empty)) {
+  padding-block: 2px;
+  line-height: 1.15;
+}
+
 /* ── Modo compacto (Zen) ──
    Sin Browser ni panel de Claude (los quita App) y toolbar algo más prieta.
    Sutil a propósito: mismo lenguaje, menos aire. */

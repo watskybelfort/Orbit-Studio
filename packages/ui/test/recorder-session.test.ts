@@ -814,3 +814,74 @@ describe('diario de la toma: parar normal no deja nada que «recuperar»', () =>
     expect(r.recovery.useTakeRecovery.getState().offer?.id).toBe('reciente-1');
   });
 });
+
+describe('REN-05: una toma con un corte de sonido lo dice al terminar', () => {
+  afterEach(() => {
+    vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  });
+
+  /** Graba 4 s desde el compás 1 con el reloj del sonido en marcha; los cortes van en segundos de la toma. */
+  async function take(cuts: number[], late: number[] = []) {
+    const r = await rig('hash', 99);
+    const health = await import('../src/state/audio-health');
+    const { useToasts, runToastAction } = await import('../src/state/toasts');
+    const clock = { now: 100 };
+    vi.spyOn(r.engine, 'audioContext', 'get').mockReturnValue({ get currentTime() { return clock.now; } } as AudioContext);
+    r.store.dispatch({ type: 'setTempo', tempo: 120 });
+    r.ui.useUiStore.setState({ playing: false, positionBeats: 0 });
+    // Un corte de antes de grabar no es de esta toma.
+    health.noteAudioCut({ at: 99, lostMs: 50, times: 1 });
+    await r.recorder.toggleRecording();
+    r.recorder.pushInputChunk(new Float32Array(192_000).fill(0.2), new Float32Array(192_000).fill(0.2));
+    for (const second of cuts) health.noteAudioCut({ at: 100 + second, lostMs: 50, times: 1 });
+    clock.now = 104;
+    const stopping = r.recorder.toggleRecording();
+    await vi.advanceTimersByTimeAsync(120);
+    await stopping;
+    for (const second of late) health.noteAudioCut({ at: 100 + second, lostMs: 50, times: 1 });
+    const notices = useToasts.getState().toasts.filter((t) => t.dedupeKey === r.recorder.RECORDER_TOAST);
+    expect(notices).toHaveLength(1);
+    return { r, notice: notices[0]!, press: (label: string) => runToastAction(notices[0]!.id, notices[0]!.actions.findIndex((a) => a.label === label)) };
+  }
+
+  it('sin cortes, el aviso de siempre', async () => {
+    const { notice } = await take([]);
+    expect(notice).toMatchObject({ kind: 'success', sticky: false });
+    expect(notice.text).toMatch(/^Toma guardada en «Voz», compás 1\.$/);
+  });
+
+  it('con uno dice dónde quedó la toma y dónde fue el corte, y se queda hasta que se atiende', async () => {
+    const { notice } = await take([3]);
+    expect(notice).toMatchObject({ kind: 'warning', sticky: true });
+    expect(notice.text).toBe('Toma guardada en «Voz», compás 1. Hubo un corte de sonido en el compás 2, beat 3. Escúchalo antes de seguir.');
+    expect(notice.actions.map((a) => a.label)).toEqual(['Escuchar', 'Deshacer']);
+  });
+
+  it('«Escuchar» pone la canción un compás antes del corte', async () => {
+    const { r, press } = await take([3]);
+    const seek = vi.spyOn(r.engine, 'seek');
+    const play = vi.spyOn(r.engine, 'play');
+    press('Escuchar');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(r.ui.useUiStore.getState().playMode).toBe('song');
+    expect(seek).toHaveBeenLastCalledWith(0);
+    expect(play).toHaveBeenCalledWith(0);
+  });
+
+  it('«Deshacer» sigue quitando la toma', async () => {
+    const { r, press } = await take([3]);
+    expect(Object.keys(r.store.project.clips)).toHaveLength(1);
+    press('Deshacer');
+    expect(Object.keys(r.store.project.clips)).toHaveLength(0);
+  });
+
+  it('un corte del último segundo, que se confirma con la toma ya guardada, también se dice', async () => {
+    const { notice } = await take([], [3.5]);
+    expect(notice.text).toContain('Hubo un corte de sonido en el compás 2, beat 4.');
+  });
+
+  it('uno que llega después de parar no es de la toma', async () => {
+    const { notice } = await take([], [5]);
+    expect(notice.kind).toBe('success');
+  });
+});
