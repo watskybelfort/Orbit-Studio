@@ -706,6 +706,12 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
   ),
 
   effectRig(
+    'fx-drive-4x',
+    'Orbit Drive a 4x: la curva con ADAA, el sobremuestreo y «Igualar volumen»',
+    [fx('distortion', { drive: 0.6, tone: 9000, mode: 2, output: 1, match: 1, quality: 2 })],
+  ),
+
+  effectRig(
     'fx-chorus-gate',
     'Chorus (balance de voces) y gate (envolvente con umbral)',
     [

@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "orbitVersion": "4.0.0",
-  "recordedAt": "2026-12-23T19:47:51.033Z",
+  "recordedAt": "2026-12-23T19:53:48.566Z",
   "recordedOn": {
     "platform": "win32",
     "arch": "x64",
     "node": "24.22.1",
     "v8": "13.6.233.17-node.58"
   },
-  "accepted": "dos renders nuevos: Orbit Bombeo y Orbit Tiempo. Los de antes no se mueven.",
+  "accepted": "Orbit Drive a 4x (DSP-17): fixture nuevo; los demás no se mueven",
   "fixtures": {
     "inst-sub808-glide": {
       "covers": "Sub808Voice: glide, pitch env, SVF de tone, saturación",
@@ -2027,6 +2027,95 @@
           "highMid": -20.663370312160918,
           "high": -28.931717389510222,
           "corr": 0.9999999999990618
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        },
+        {
+          "lufs": -120.691,
+          "peakDb": -240,
+          "low": 0,
+          "lowMid": 0,
+          "highMid": 0,
+          "high": 0,
+          "corr": 1
+        }
+      ]
+    },
+    "fx-drive-4x": {
+      "covers": "Orbit Drive a 4x: la curva con ADAA, el sobremuestreo y «Igualar volumen»",
+      "hash": "22a98b89a3c3eac3e5b01df2fbb06ccb0ac2074a4d227671d10d464a8eb3edec",
+      "samples": 141788,
+      "sampleRate": 44100,
+      "total": {
+        "lufs": -16.089404240655917,
+        "peakDb": -10.66163392574422,
+        "low": -1.38481964109938,
+        "lowMid": -6.655748963892039,
+        "highMid": -13.368048323999709,
+        "high": -19.619583025546902,
+        "corr": 0.9999999999999994
+      },
+      "windows": [
+        {
+          "lufs": -14.9214884172271,
+          "peakDb": -11.117747591495025,
+          "low": -1.8880025286913102,
+          "lowMid": -5.514131415249704,
+          "highMid": -12.627212675845211,
+          "high": -27.606391359563528,
+          "corr": 0.9999999999999981
+        },
+        {
+          "lufs": -15.797107474882136,
+          "peakDb": -10.66163392574422,
+          "low": -1.0941850281259762,
+          "lowMid": -7.8084537565575545,
+          "highMid": -14.677574169750303,
+          "high": -16.3977152408897,
+          "corr": 0.9999999999999978
+        },
+        {
+          "lufs": -16.247932543043934,
+          "peakDb": -11.11531614800726,
+          "low": -1.9949438818289327,
+          "lowMid": -5.963648335691785,
+          "highMid": -10.23007333442916,
+          "high": -20.381038267837628,
+          "corr": 0.9999999999999969
+        },
+        {
+          "lufs": -15.121362798412076,
+          "peakDb": -11.122403861980958,
+          "low": -0.9831716079919944,
+          "lowMid": -7.562952722398688,
+          "highMid": -17.916557306547908,
+          "high": -19.569142798805764,
+          "corr": 0.9999999999999979
+        },
+        {
+          "lufs": -52.314207011720015,
+          "peakDb": -39.06826426285494,
+          "low": -0.7367854321854646,
+          "lowMid": -8.16181457035981,
+          "highMid": -25.312715039678764,
+          "high": -35.28564737705296,
+          "corr": 0.9999999999908371
         },
         {
           "lufs": -120.691,

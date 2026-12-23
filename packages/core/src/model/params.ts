@@ -398,6 +398,10 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('tone', 'Tone', 500, 12000, 4000, { unit: 'Hz', curve: 'exp' }),
     p('mode', 'Mode', 0, 2, 0, { options: ['Soft', 'Hard', 'Fold'] }),
     p('output', 'Output', 0, 2, 1),
+    // Con Drive a 0, Suave subía 6,2 dB y Dura bajaba 12: ganaba el que más fuerte suena (DSP-17).
+    p('match', 'Match', 0, 1, 0, { options: ['Off', 'On'], more: true, fresh: 1 }),
+    // A 1x, la saturación inventa notas (alias). Cambia la latencia: no se automatiza.
+    p('quality', 'Quality', 0, 2, 0, { options: ['1x', '2x', '4x'], static: true, more: true, fresh: 2 }),
   ],
   bitcrush: [
     p('bits', 'Bits', 2, 16, 8),
@@ -566,7 +570,7 @@ export function defaultEffectParams(kind: EffectKind): Record<string, number> {
 export function freshEffectParams(kind: EffectKind, chain: 'insert' | 'input' | 'channel' = 'insert'): Record<string, number> {
   const out = defaultEffectParams(kind);
   for (const spec of EFFECT_PARAMS[kind]) if (spec.fresh !== undefined) out[spec.key] = spec.fresh;
-  if (kind === 'clipper' && chain === 'input') out['quality'] = 0;
+  if ((kind === 'clipper' || kind === 'distortion') && chain === 'input') out['quality'] = 0;
   return out;
 }
 

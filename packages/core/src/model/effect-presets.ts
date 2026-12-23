@@ -25,6 +25,7 @@ export interface EffectPreset {
 export const EFFECT_CONTEXT_KEYS: Partial<Record<EffectKind, readonly string[]>> = {
   // La calidad es latencia: en la entrada va a 1x para oírse al cantar.
   clipper: ['quality', 'listen'],
+  distortion: ['quality'],
   deesser: ['listen'],
   // Un pad pulsado no es de ningún preajuste.
   timefx: ['fire'],

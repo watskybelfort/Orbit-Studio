@@ -12,6 +12,7 @@ import { ClipUnit } from './clip';
 import { DeEsserUnit } from './deesser';
 import { PumpUnit } from './pump';
 import { TimeFxUnit } from './time-fx';
+import { DriveUnit } from './drive';
 import { OrbitConvolver } from './convolver';
 import { DelayLine } from './delayline';
 import { Biquad, COEF_SMOOTH_SECONDS, EnvFollower, SVF, timeCoef } from './filters';
@@ -1014,115 +1015,7 @@ class PhaserUnit implements EffectUnit {
   }
 }
 
-// ── Distorsión / Bitcrush ────────────────────────────────────────────────────
-
-class DistortionUnit implements EffectUnit {
-  private toneL = new Biquad();
-  private toneR = new Biquad();
-  private drive = 0.4;
-  private driveNow = 0.4;
-  private mode = 0;
-  private output = 1;
-  private outputNow = 1;
-  private fresh = true;
-  /** La ganancia de entrada de la curva al empezar el trozo, y cuánto sube por muestra. */
-  private k = 1;
-  private kStep = 0;
-
-  constructor(private sr: number) {}
-
-  setParams(p: Record<string, number>): void {
-    this.drive = p['drive'] ?? 0.4;
-    this.mode = choice(p['mode'], 3, 0);
-    this.output = p['output'] ?? 1;
-    if (this.fresh) {
-      this.driveNow = this.drive;
-      this.outputNow = this.output;
-    }
-    this.toneL.lowpass(p['tone'] ?? 4000, 0.707, this.sr);
-    this.toneR.copyFrom(this.toneL);
-  }
-
-  reset(): void {
-    this.toneL.restart();
-    this.toneR.restart();
-    this.driveNow = this.drive;
-    this.outputNow = this.output;
-    this.fresh = true;
-  }
-
-  /**
-   * La curva sobre `buf[0..m)`, en sitio. Un bucle por modo y no un
-   * `shape(x)` por muestra: esa llamada, sin inlinear, empaquetaba la muestra
-   * de ida y de vuelta (ver `FX_A`).
-   */
-  private shapeBlock(buf: Float64Array, m: number): void {
-    let k = this.k;
-    const kStep = this.kStep;
-    switch (this.mode) {
-      case 1:
-        for (let j = 0; j < m; j++) {
-          k += kStep;
-          const y = buf[j]! * k * 0.5;
-          buf[j] = Math.max(-1, Math.min(1, y));
-        }
-        break;
-      case 2:
-        for (let j = 0; j < m; j++) {
-          k += kStep;
-          const y = buf[j]! * k * 0.4;
-          // Foldback: pliega la señal dentro de [-1, 1]. Triángulo centrado en
-          // (y-1): para |y|<=1 devuelve el propio y (identidad, aún no pliega)
-          // y conserva la polaridad. Con (y+1) salía -y — la señal quedaba en
-          // contrafase y un seno por debajo del umbral se atenuaba en vez de
-          // saturar. El % de JS conserva el signo, así que se normaliza a
-          // módulo positivo para que la curva sea simétrica.
-          const mm = (((y - 1) % 4) + 4) % 4;
-          buf[j] = Math.abs(mm - 2) - 1;
-        }
-        break;
-      default: {
-        if (kStep !== 0) {
-          for (let j = 0; j < m; j++) {
-            k += kStep;
-            buf[j] = Math.tanh(buf[j]! * k) / Math.tanh(k * 0.25);
-          }
-          break;
-        }
-        // El denominador es constante en el bloque: fuera del bucle (el mismo
-        // double; era la mitad de los `tanh` del modo por defecto).
-        const norm = Math.tanh(k * 0.25);
-        for (let j = 0; j < m; j++) buf[j] = Math.tanh(buf[j]! * k) / norm;
-      }
-    }
-  }
-
-  process(l: Float32Array, r: Float32Array, n: number): void {
-    let out = this.outputNow;
-    const outStep = (this.output - out) / n;
-    this.k = 1 + this.driveNow * 24;
-    this.kStep = ((this.drive - this.driveNow) * 24) / n;
-    this.fresh = false;
-    this.driveNow = this.drive;
-    this.outputNow = this.output;
-    for (let start = 0; start < n; start += FX_CHUNK) {
-      const m = Math.min(FX_CHUNK, n - start);
-      for (let j = 0; j < m; j++) {
-        FX_A[j] = l[start + j]!;
-        FX_B[j] = r[start + j]!;
-      }
-      this.shapeBlock(FX_A, m);
-      this.shapeBlock(FX_B, m);
-      this.k += this.kStep * m;
-      this.toneL.processPair(this.toneR, FX_A, FX_B, 0, m);
-      for (let j = 0; j < m; j++) {
-        out += outStep;
-        l[start + j] = FX_A[j]! * out * 0.5;
-        r[start + j] = FX_B[j]! * out * 0.5;
-      }
-    }
-  }
-}
+// ── Bitcrush ────────────────────────────────────────────────────
 
 class BitcrushUnit implements EffectUnit {
   private bits = 8;
@@ -1441,7 +1334,7 @@ export function createEffect(kind: EffectKind, sr: number): EffectUnit {
     case 'chorus': return new ChorusUnit(sr);
     case 'flanger': return new FlangerUnit(sr);
     case 'phaser': return new PhaserUnit(sr);
-    case 'distortion': return new DistortionUnit(sr);
+    case 'distortion': return new DriveUnit(sr);
     case 'bitcrush': return new BitcrushUnit();
     case 'autofilter': return new AutofilterUnit(sr);
     case 'gate': return new GateUnit(sr);
