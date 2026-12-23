@@ -48,6 +48,6 @@ describe('notación de notas de la interfaz', () => {
       // Las letras del compositor son para el modelo, no para la pantalla.
       expect(src, file).not.toMatch(/\bNOTE_(LABELS|NAMES)\b/);
     }
-    expect(readSource('editors/pianoroll/PianoRoll.tsx')).toContain('{KEY_ROOT_NAMES.map((n, i) => (');
+    expect(readSource('editors/pianoroll/PianoRoll.tsx')).toMatch(/KEY_ROOT_NAMES\.map\(\(n, i\) => \(/);
   });
 });

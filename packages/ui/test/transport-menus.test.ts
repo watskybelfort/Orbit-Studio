@@ -185,7 +185,7 @@ describe('Transport.tsx: un solo grabador', () => {
   });
 
   it('Detectar escribe por el bus (setProjectKey) y pregunta antes de pisar una manual', () => {
-    expect(menu).toContain("store.dispatch({ type: 'setProjectKey', key }, { label });");
+    expect(readSource('state/project-key.ts')).toContain("store.dispatch({ type: 'setProjectKey', key }, { label });");
     expect(menu).toMatch(/decision === 'preguntar'[\s\S]{0,120}askYesNo/);
   });
 });
