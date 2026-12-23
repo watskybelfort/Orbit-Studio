@@ -7,6 +7,7 @@
      usando --rack-lead, así que cualquier cambio de anchura va AQUÍ y las dos
      rejillas siguen cuadrando. */
   --rack-gap: 7px;
+  --rack-lead-bg: var(--popup-bg);
   --rack-led: 14px;
   --rack-knob: 30px; /* Knob size=22 + 8 del propio widget */
   --rack-name-w: 140px;
@@ -384,6 +385,51 @@
 
 .rack-row.sel {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+/* LED, nombre, perillas y pista: lo que se queda al desplazar los pasos de lado
+   (`usePinnedLead`). Lleva fondo solo entonces: quieto no se nota. */
+.rack-row-lead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--rack-gap);
+}
+
+.rack[data-pinned] .rack-row-lead,
+.rack[data-pinned] .rack-graph-lead {
+  position: sticky;
+  z-index: 2;
+  left: 16px;
+}
+
+.rack[data-pinned][data-scrolled] .rack-row-lead,
+.rack[data-pinned][data-scrolled] .rack-graph-lead {
+  --lead-tint: transparent;
+  align-self: stretch;
+  overflow: visible;
+  background: linear-gradient(var(--lead-tint), var(--lead-tint)), linear-gradient(var(--rack-lead-bg), var(--rack-lead-bg)), var(--glass-tint);
+  box-shadow: 1px 0 0 var(--border);
+}
+
+/* El margen de la fila, para que los pasos no asomen por la izquierda. */
+.rack[data-pinned][data-scrolled] .rack-row-lead::before,
+.rack[data-pinned][data-scrolled] .rack-graph-lead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 16px;
+  background: inherit;
+}
+
+.rack[data-pinned][data-scrolled] .rack-row:hover .rack-row-lead {
+  --lead-tint: color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+.rack[data-pinned][data-scrolled] .rack-row.sel .rack-row-lead {
+  --lead-tint: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
 /* LED de mute/solo */

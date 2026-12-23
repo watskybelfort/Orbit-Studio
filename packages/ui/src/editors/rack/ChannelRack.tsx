@@ -159,6 +159,7 @@ import { hearRoll } from '../rolls/hear-roll';
 import { RollPanel } from '../rolls/RollPanel';
 import { rollBars, rollingOver, rollText, rampText, stepWithRoll, wheelChange, WheelNotches, type RollBar } from '../rolls/rolls';
 import { VelocityGraph } from './VelocityGraph';
+import { usePinnedLead } from './usePinnedLead';
 import './rack.css';
 
 /** «+ Añadir canal» en «Clásico»: el nombre y, debajo, para qué sirve. */
@@ -335,6 +336,7 @@ export function ChannelRack() {
   const onRollWheel = useRef(rollByWheel);
   onRollWheel.current = rollByWheel;
   const ready = pattern !== undefined;
+  usePinnedLead(rootRef, ready);
   // A mano y no con `onWheel`: el de React es pasivo y la fila se iría desplazando debajo.
   useEffect(() => {
     const root = rootRef.current;
@@ -1711,9 +1713,11 @@ export function ChannelRack() {
 function RackColumns() {
   return (
     <div className="rack-columns" aria-hidden="true">
-      <span className="rack-columns__vol">{tr('Vol', 'Vol')}</span>
-      <span className="rack-columns__pan">Pan</span>
-      <span className="rack-columns__mix">{tr('Pista', 'Track')}</span>
+      <div className="rack-columns__lead">
+        <span className="rack-columns__vol">{tr('Vol', 'Vol')}</span>
+        <span className="rack-columns__pan">Pan</span>
+        <span className="rack-columns__mix">{tr('Pista', 'Track')}</span>
+      </div>
     </div>
   );
 }
@@ -2019,140 +2023,143 @@ function RowBody({
       onDragOver={(e) => act().dragOver(channel.id, e)}
       onDrop={(e) => act().drop(channel.id, e)}
     >
-      <button
-        className={`rack-led${audible ? ' on' : ''}${channel.solo ? ' solo' : ''}`}
-        title={tr('Silenciar canal (Ctrl+clic: solo)', 'Mute channel (Ctrl+click: solo)')}
-        onClick={toggleMuteSolo}
-      />
-      {!soft && knobs}
-      {renaming ? (
-        <input
-          className="rack-rename-input"
-          defaultValue={channel.name}
-          autoFocus
-          onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => commitRename(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-            else if (e.key === 'Escape') {
-              cancelRename.current = true;
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      ) : (
-        <span ref={nameRef} className={`rack-name-cell${canStep ? ' can-step' : ''}`}>
+      {/* Fija al desplazar los pasos de lado (`usePinnedLead`). */}
+      <div className="rack-row-lead">
         <button
-          className={`rack-name${selected ? ' sel' : ''}`}
-          style={{ borderLeftColor: channel.color }}
-          title={tr(
-            `${channel.name} — clic: seleccionar · doble clic: editor de sonido · mantener: escuchar · arrastrar: mover de sitio o de carpeta · clic derecho: menú (Piano Roll incluido)`,
-            `${channel.name} — click: select · double-click: sound editor · hold: preview · drag: reorder or move to a folder · right-click: menu (Piano Roll included)`,
+          className={`rack-led${audible ? ' on' : ''}${channel.solo ? ' solo' : ''}`}
+          title={tr('Silenciar canal (Ctrl+clic: solo)', 'Mute channel (Ctrl+click: solo)')}
+          onClick={toggleMuteSolo}
+        />
+        {!soft && knobs}
+        {renaming ? (
+          <input
+            className="rack-rename-input"
+            defaultValue={channel.name}
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={(e) => commitRename(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else if (e.key === 'Escape') {
+                cancelRename.current = true;
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        ) : (
+          <span ref={nameRef} className={`rack-name-cell${canStep ? ' can-step' : ''}`}>
+          <button
+            className={`rack-name${selected ? ' sel' : ''}`}
+            style={{ borderLeftColor: channel.color }}
+            title={tr(
+              `${channel.name} — clic: seleccionar · doble clic: editor de sonido · mantener: escuchar · arrastrar: mover de sitio o de carpeta · clic derecho: menú (Piano Roll incluido)`,
+              `${channel.name} — click: select · double-click: sound editor · hold: preview · drag: reorder or move to a folder · right-click: menu (Piano Roll included)`,
+            )}
+            draggable
+            onDragStart={(e) => {
+              // El arrastre se lleva el puntero: sin esto la nota de la audición
+              // se queda sonando (no llega ningún pointerup).
+              preview(false);
+              act().dragStart(channel.id, e);
+            }}
+            onDragEnd={() => act().dragEnd()}
+            onClick={select}
+            onDoubleClick={openSoundEditor}
+            onContextMenu={(e) => act().menu(channel.id, e)}
+            onPointerDown={(e) => {
+              if (e.button === 0) preview(true);
+            }}
+            onPointerUp={() => preview(false)}
+            onPointerLeave={() => preview(false)}
+            onPointerCancel={() => preview(false)}
+          >
+            <span className="rack-name-text">{localizedDefaultName(channel.name)}</span>
+          </button>
+          {canStep && (
+            <span className="rack-sound-steps">
+              {([-1, 1] as const).map((delta) => (
+                <button
+                  key={delta}
+                  className={`rack-sound-step${delta < 0 ? ' back' : ''}`}
+                  tabIndex={-1}
+                  title={
+                    delta < 0
+                      ? tr('Sonido anterior, con las mismas notas (Mayús+↑)', 'Previous sound, same notes (Shift+↑)')
+                      : tr('Sonido siguiente, con las mismas notas (Mayús+↓)', 'Next sound, same notes (Shift+↓)')
+                  }
+                  onClick={() => {
+                    select();
+                    stepSound(channel.id, delta);
+                  }}
+                >
+                  <IconChevron size={12} />
+                </button>
+              ))}
+            </span>
           )}
-          draggable
-          onDragStart={(e) => {
-            // El arrastre se lleva el puntero: sin esto la nota de la audición
-            // se queda sonando (no llega ningún pointerup).
-            preview(false);
-            act().dragStart(channel.id, e);
-          }}
-          onDragEnd={() => act().dragEnd()}
-          onClick={select}
-          onDoubleClick={openSoundEditor}
-          onContextMenu={(e) => act().menu(channel.id, e)}
-          onPointerDown={(e) => {
-            if (e.button === 0) preview(true);
-          }}
-          onPointerUp={() => preview(false)}
-          onPointerLeave={() => preview(false)}
-          onPointerCancel={() => preview(false)}
-        >
-          <span className="rack-name-text">{localizedDefaultName(channel.name)}</span>
-        </button>
-        {canStep && (
-          <span className="rack-sound-steps">
-            {([-1, 1] as const).map((delta) => (
-              <button
-                key={delta}
-                className={`rack-sound-step${delta < 0 ? ' back' : ''}`}
-                tabIndex={-1}
-                title={
-                  delta < 0
-                    ? tr('Sonido anterior, con las mismas notas (Mayús+↑)', 'Previous sound, same notes (Shift+↑)')
-                    : tr('Sonido siguiente, con las mismas notas (Mayús+↓)', 'Next sound, same notes (Shift+↓)')
-                }
-                onClick={() => {
-                  select();
-                  stepSound(channel.id, delta);
-                }}
-              >
-                <IconChevron size={12} />
-              </button>
-            ))}
           </span>
         )}
-        </span>
-      )}
-      {soft && knobs}
-      {editingMix ? (
-        <input
-          className="rack-mix-input"
-          type="number"
-          min={0}
-          max={25}
-          defaultValue={channel.mixerTrack}
-          autoFocus
-          onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => commitMix(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-            else if (e.key === 'Escape') {
-              cancelMix.current = true;
-              e.currentTarget.blur();
+        {soft && knobs}
+        {editingMix ? (
+          <input
+            className="rack-mix-input"
+            type="number"
+            min={0}
+            max={25}
+            defaultValue={channel.mixerTrack}
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={(e) => commitMix(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else if (e.key === 'Escape') {
+                cancelMix.current = true;
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        ) : (
+          <button
+            className={`rack-mix${viaBus ? ' via-bus' : ''}`}
+            title={
+              busTrack === null
+                ? tr('Pista de mixer (clic para cambiar)', 'Mixer track (click to change)')
+                : viaBus
+                  ? tr(
+                      `Sin pista propia: sale por el bus ${busTrack} de su carpeta (clic para darle una)`,
+                      `No track of its own: goes out through its folder’s bus ${busTrack} (click to give it one)`,
+                    )
+                  : tr(
+                      `Pista ${channel.mixerTrack}, y de ahí al bus ${busTrack} de su carpeta`,
+                      `Track ${channel.mixerTrack}, then into its folder’s bus ${busTrack}`,
+                    )
             }
-          }}
-        />
-      ) : (
-        <button
-          className={`rack-mix${viaBus ? ' via-bus' : ''}`}
-          title={
-            busTrack === null
-              ? tr('Pista de mixer (clic para cambiar)', 'Mixer track (click to change)')
-              : viaBus
-                ? tr(
-                    `Sin pista propia: sale por el bus ${busTrack} de su carpeta (clic para darle una)`,
-                    `No track of its own: goes out through its folder’s bus ${busTrack} (click to give it one)`,
-                  )
-                : tr(
-                    `Pista ${channel.mixerTrack}, y de ahí al bus ${busTrack} de su carpeta`,
-                    `Track ${channel.mixerTrack}, then into its folder’s bus ${busTrack}`,
-                  )
-          }
-          onClick={() => setEditingMix(true)}
-        >
-          {viaBus ? `B${busTrack}` : channel.mixerTrack === 0 ? 'M' : channel.mixerTrack}
-        </button>
-      )}
+            onClick={() => setEditingMix(true)}
+          >
+            {viaBus ? `B${busTrack}` : channel.mixerTrack === 0 ? 'M' : channel.mixerTrack}
+          </button>
+        )}
 
-      {instrumentPlugin?.view && instrumentPluginSource && (
-        <button
-          className={`rack-view-btn${viewMenu ? ' on' : ''}`}
-          title={tr(`Ver «${instrumentPlugin.name}»`, `View “${instrumentPlugin.name}”`)}
-          onClick={(e) => {
-            e.stopPropagation();
-            setViewMenu((open) =>
-              open ? null : { x: e.clientX, y: e.clientY, anchor: e.currentTarget },
-            );
-          }}
-        >
-          ⧉
-        </button>
-      )}
-      {/* La ranura existe SIEMPRE: sin ella, las filas con plugin medían 27 px
-          más y los pasos quedaban a la derecha de su graph de velocity. */}
-      {(!instrumentPlugin?.view || !instrumentPluginSource) && (
-        <span className="rack-view-spacer" aria-hidden="true" />
-      )}
+        {instrumentPlugin?.view && instrumentPluginSource && (
+          <button
+            className={`rack-view-btn${viewMenu ? ' on' : ''}`}
+            title={tr(`Ver «${instrumentPlugin.name}»`, `View “${instrumentPlugin.name}”`)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewMenu((open) =>
+                open ? null : { x: e.clientX, y: e.clientY, anchor: e.currentTarget },
+              );
+            }}
+          >
+            ⧉
+          </button>
+        )}
+        {/* La ranura existe SIEMPRE: sin ella, las filas con plugin medían 27 px
+            más y los pasos quedaban a la derecha de su graph de velocity. */}
+        {(!instrumentPlugin?.view || !instrumentPluginSource) && (
+          <span className="rack-view-spacer" aria-hidden="true" />
+        )}
+      </div>
 
       {melodic ? (
         <MiniPreview

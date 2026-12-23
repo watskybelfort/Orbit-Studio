@@ -7,6 +7,7 @@
 /* La fila, de izquierda a derecha: piloto, nombre, volumen, pan, pista y pasos. El
    conjunto mide lo mismo que en `rack.css`: el reparto de las ventanas cuenta con ello. */
 html[data-style='soft'] .rack {
+  --rack-lead-bg: var(--window);
   --rack-gap: 6px;
   --rack-led: 24px;
   --rack-knob: 32px;
@@ -214,6 +215,46 @@ html[data-style='soft'] .rack-columns__mix {
   flex: none;
   width: calc(var(--rack-mix-w) + var(--rack-gap));
   margin-left: calc(var(--rack-gap) / -2);
+}
+
+/* Con 32 pasos o más: la barra, los filtros y las carpetas se quedan a lo ancho de lo que se ve. */
+html[data-style='soft'] .rack[data-pinned] .rack-head,
+html[data-style='soft'] .rack[data-pinned] .rack-filters,
+html[data-style='soft'] .rack[data-pinned] .rack-addrow {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--rack-view);
+}
+
+html[data-style='soft'] .rack[data-pinned] .rack-group-head {
+  position: sticky;
+  left: 10px;
+  width: calc(var(--rack-view) - 20px);
+}
+
+html[data-style='soft'] .rack[data-pinned] .rack-columns__lead {
+  position: sticky;
+  left: 16px;
+}
+
+html[data-style='soft'] .rack[data-pinned][data-scrolled] .rack-row-lead,
+html[data-style='soft'] .rack[data-pinned][data-scrolled] .rack-graph-lead {
+  box-shadow: 1px 0 0 var(--hairline);
+}
+
+html[data-style='soft'] .rack[data-pinned][data-scrolled] .rack-row:hover .rack-row-lead {
+  --lead-tint: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack[data-pinned][data-scrolled] .rack-row.sel .rack-row-lead {
+  --lead-tint: var(--fill-selected);
+}
+
+html[data-style='soft'] .rack-columns__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--rack-gap);
 }
 
 html[data-style='soft'] .rack-row {
