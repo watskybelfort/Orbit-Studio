@@ -147,7 +147,7 @@ export function RecordButton() {
         hasSelection: useRecorderStore.getState().selection !== null,
         midiArmed: useLiveInputStore.getState().armed,
         paramArmed: useParamRecord.getState().armed,
-        autotune: { on: tune.on, blocked: tune.blocked, trackName: tune.trackName, monitorOff: tune.monitorOff },
+        autotune: { on: tune.on, blocked: tune.blocked, trackName: tune.trackName, monitorOff: tune.monitorOff, shared: tune.shared },
       },
       {
         setMode: setRecordMode,

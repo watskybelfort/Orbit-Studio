@@ -10,7 +10,7 @@ import {
 } from '@orbit/core';
 import { planVocalSetup, VOCAL_TRACK_NAME } from '../src/state/vocal';
 import { resolveRecordTarget } from '../src/state/record-plan';
-import { recordAutotuneState, recordAutotuneTarget, recordAutotuneToggleCommand } from '../src/state/record-autotune';
+import { recordAutotuneState, recordAutotuneTarget, recordAutotuneToggleCommand, sharedTrackNote } from '../src/state/record-autotune';
 import { resolveInputRoutes } from '@orbit/core';
 
 function apply(project: Project, plan: ReturnType<typeof planVocalSetup>): void {
@@ -284,6 +284,31 @@ describe('la voz no comparte insert con el beat (N-01)', () => {
     const [implicit] = resolveInputRoutes(project, { fallback: { mixerTrack: 8, gain: 1, monitor: false } });
     const command = recordAutotuneToggleCommand(project, implicit!, true, { presetId: 'natural', newId: () => 'a', vocalSetup: planVocalSetup });
     expect(command).toMatchObject({ type: 'setInputEffect', trackIndex: 8 });
+  });
+
+  it('una guitarra declarada por el canal del bombo no se muda, y se dice que lo comparten', () => {
+    const project = newBeat();
+    const route = createInputRoute(0, undefined, 'Guitarra');
+    route.mixerTrack = 1;
+    route.armed = true;
+    applyCommand(project, { type: 'addInputRoute', route });
+    const note = () => {
+      const resolved = resolveInputRoutes(project)[0]!;
+      const target = recordAutotuneTarget(project, resolved, planVocalSetup);
+      expect(target.setup).toEqual([]);
+      return sharedTrackNote(project, resolved, target);
+    };
+    expect(note()).toContain('«Kick Trap 01»');
+    // En un canal para ella sola no hay nada que avisar.
+    applyCommand(project, { type: 'patchInputRoute', routeId: route.id, patch: { mixerTrack: 9 } });
+    expect(note()).toBeNull();
+  });
+
+  it('la voz que se muda sola a un canal libre, y la que no tiene entrada, no avisan de nada', () => {
+    const project = newBeat();
+    const [implicit] = resolveInputRoutes(project, { fallback: { mixerTrack: 1, gain: 1, monitor: false } });
+    expect(sharedTrackNote(project, implicit!, recordAutotuneTarget(project, implicit!, planVocalSetup))).toBeNull();
+    expect(sharedTrackNote(project, null, recordAutotuneTarget(project, null, planVocalSetup))).toBeNull();
   });
 
   it('con autotune en la ENTRADA del canal del micro, la voz se queda con esa cadena', () => {

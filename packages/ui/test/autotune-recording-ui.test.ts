@@ -185,6 +185,12 @@ describe('«Grabar con autotune»', () => {
     const blocked = recordMenuItems({ ...base, autotune: { on: false, blocked: 'llena', trackName: 'Voz', monitorOff: false } }, acts)
       .find((i) => i.label === RECORD_AUTOTUNE_LABEL)!;
     expect(blocked).toMatchObject({ disabled: true, title: 'llena' });
+    // Si por esa pista ya suena otra parte del beat, se dice antes de pulsar.
+    for (const on of [false, true]) {
+      const shared = recordMenuItems({ ...base, autotune: { on, blocked: null, trackName: 'Kick', monitorOff: false, shared: 'Comparten efectos.' } }, acts)
+        .find((i) => i.label === RECORD_AUTOTUNE_LABEL)!;
+      expect(shared.title).toMatch(/ Comparten efectos\.$/);
+    }
   });
 
   it('cableado: el menú lee el estado del proyecto al abrirse, no de un estado propio', () => {

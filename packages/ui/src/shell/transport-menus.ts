@@ -45,6 +45,8 @@ export interface RecordMenuState extends RecordPrefs {
     trackName: string;
     /** El monitor de entrada está apagado: no se va a oír el autotune al cantar. */
     monitorOff: boolean;
+    /** Por esa pista ya suena otra parte del beat: la frase que lo dice (`sharedTrackNote`). */
+    shared?: string | null;
   };
 }
 
@@ -138,6 +140,7 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
   const tune = state.autotune;
   if (tune && act.toggleAutotune) {
     const where = tune.trackName ? tr(` en «${tune.trackName}»`, ` on “${tune.trackName}”`) : '';
+    const shared = tune.shared ? ` ${tune.shared}` : '';
     items.push({
       label: RECORD_AUTOTUNE_LABEL,
       checked: tune.on,
@@ -146,12 +149,12 @@ export function recordMenuItems(state: RecordMenuState, act: RecordMenuActions):
         : tune.blocked ??
           (tune.on
             ? tr(
-                `El Autotune está en la entrada${where}: te oyes afinado y la toma se graba afinada (la voz cruda se guarda aparte). Clic para devolverlo a los efectos.`,
-                `The Autotune is on the input${where}: you hear yourself tuned and the take is recorded tuned (the raw vocal is kept separately). Click to move it back to the effects.`,
+                `El Autotune está en la entrada${where}: te oyes afinado y la toma se graba afinada (la voz cruda se guarda aparte). Clic para devolverlo a los efectos.${shared}`,
+                `The Autotune is on the input${where}: you hear yourself tuned and the take is recorded tuned (the raw vocal is kept separately). Click to move it back to the effects.${shared}`,
               )
             : tr(
-                `Pone el Autotune en la entrada${where} (el que haya en sus efectos, o uno nuevo con la tonalidad del tema): te oyes afinado y la toma se graba afinada, con la cruda guardada aparte.`,
-                `Puts the Autotune on the input${where} (the one in its effects, or a new one in the song key): you hear yourself tuned and the take is recorded tuned, with the raw one kept separately.`,
+                `Pone el Autotune en la entrada${where} (el que haya en sus efectos, o uno nuevo con la tonalidad del tema): te oyes afinado y la toma se graba afinada, con la cruda guardada aparte.${shared}`,
+                `Puts the Autotune on the input${where} (the one in its effects, or a new one in the song key): you hear yourself tuned and the take is recorded tuned, with the raw one kept separately.${shared}`,
               )),
       disabled: locked || tune.blocked !== null,
       action: act.toggleAutotune,

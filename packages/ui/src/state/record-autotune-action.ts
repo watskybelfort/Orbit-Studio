@@ -13,6 +13,7 @@ import {
   recordAutotuneState,
   recordAutotuneTarget,
   recordAutotuneToggleCommand,
+  sharedTrackNote,
   type RecordAutotuneState,
 } from './record-autotune';
 import { currentMixGenre } from './song-genre';
@@ -22,6 +23,8 @@ import { lastLocalUndo, toast, toastWithUndo } from './toasts';
 /** Lo que el menú enseña: el estado del proyecto y si el monitor deja oírse. */
 export interface RecordAutotuneView extends RecordAutotuneState {
   monitorOff: boolean;
+  /** Por esa pista ya suena otra cosa: la frase que lo dice, o null. */
+  shared: string | null;
 }
 
 /** La entrada principal armada (la que cae en la pista de la voz), o null. */
@@ -37,7 +40,7 @@ export function recordAutotuneView(): RecordAutotuneView {
   const state = recordAutotuneState(store.project, target.trackIndex);
   // Se oye por la pista con el interruptor maestro del monitor Y el de la ruta.
   const monitorOff = !(useInputMonitorStore.getState().monitor && (route?.monitor ?? false));
-  return { ...state, monitorOff };
+  return { ...state, monitorOff, shared: sharedTrackNote(store.project, route, target) };
 }
 
 /** Enciende o apaga «Grabar con autotune» en la pista donde cae la grabación. */
@@ -60,17 +63,20 @@ export function toggleRecordAutotune(): void {
   });
   if (!command) return;
   const label = recordAutotuneLabel(on);
+  const shared = sharedTrackNote(project, route, target);
   store.dispatch(command, { label });
   toastWithUndo(
-    on
+    !on
       ? tr(
-          `El Autotune va en la entrada de «${state.trackName}»: la toma se graba afinada y la voz cruda se guarda aparte.`,
-          `The Autotune goes on the input of “${state.trackName}”: the take is recorded tuned and the raw vocal is kept separately.`,
-        )
-      : tr(
           `El Autotune vuelve a los efectos de «${state.trackName}»: la toma se graba cruda.`,
           `The Autotune goes back to the effects of “${state.trackName}”: the take is recorded raw.`,
-        ),
+        )
+      : shared
+        ? `${tr('La toma se graba afinada.', 'The take is recorded tuned.')} ${shared}`
+        : tr(
+            `El Autotune va en la entrada de «${state.trackName}»: la toma se graba afinada y la voz cruda se guarda aparte.`,
+            `The Autotune goes on the input of “${state.trackName}”: the take is recorded tuned and the raw vocal is kept separately.`,
+          ),
     lastLocalUndo(store),
     'record-autotune',
   );

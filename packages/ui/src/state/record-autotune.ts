@@ -205,6 +205,28 @@ export function recordAutotuneTarget(
 }
 
 /**
+ * Lo que hay que decir cuando el Autotune va por una pista en la que ya suena
+ * otra cosa. Pasa con una entrada declarada que no es la de la voz (una
+ * guitarra): no se muda sola. Al otro sonido no lo afina —la cadena de entrada
+ * solo trata lo que entra (docs/AUTOTUNE.md §3.2)—, pero comparten efectos y
+ * volumen. null si la pista es solo para lo que se graba.
+ */
+export function sharedTrackNote(
+  project: Project,
+  route: RecordAutotuneRoute | null,
+  target: RecordAutotuneTarget,
+): string | null {
+  const index = target.trackIndex;
+  if (!route || index === null || !(index > 0) || target.setup.length > 0) return null;
+  const track = project.mixer[index];
+  if (!track || !insertCarriesOtherSound(project, index, route.playlistTrackId ?? null)) return null;
+  return tr(
+    `Por «${track.name}» ya suena otra parte del beat: comparten efectos y volumen. Para separarlas, elige una pista libre en Ajustes → Entradas.`,
+    `“${track.name}” already carries another part of the beat: they share effects and volume. To separate them, pick a free track in Settings → Inputs.`,
+  );
+}
+
+/**
  * El interruptor entero en UN comando (un paso de undo): preparar la voz en
  * un insert libre si hace falta (solo al encender) y poner o quitar el
  * Autotune. null si no hay nada que hacer o está bloqueado.
