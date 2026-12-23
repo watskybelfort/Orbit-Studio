@@ -16,6 +16,7 @@
 // —medidores, render y análisis no cambian— pero no sale por los altavoces de
 // quien está trabajando. Y con micrófono SIMULADO: nunca abren el de verdad.
 // Da un pitido por segundo; ORBIT_QA_VOZ=ruta-absoluta.wav lo cambia por una voz.
+// Salen en español; ORBIT_QA_IDIOMA=en, en inglés.
 //
 // Nunca se cierra por nombre de proceso: `taskkill /IM electron.exe` mataría
 // también el Orbit abierto y a los demás agentes.

@@ -605,4 +605,16 @@ const api: OrbitApi = {
   },
 };
 
+// Primer arranque: el idioma del instalador o el de Windows (main/first-locale.ts).
+// Se guarda como si se hubiera elegido, y solo si no hay ninguno. La clave es
+// `LOCALE_STORAGE_KEY` de core: el preload no importa nada para seguir en sandbox.
+const firstLocale = process.argv.find((a) => a.startsWith('--orbit-locale='))?.slice('--orbit-locale='.length);
+if (firstLocale === 'es' || firstLocale === 'en') {
+  try {
+    if (localStorage.getItem('orbit.locale') === null) localStorage.setItem('orbit.locale', firstLocale);
+  } catch {
+    // Una ventana sin almacenamiento propio (about:blank suelta): lo hereda de la principal.
+  }
+}
+
 contextBridge.exposeInMainWorld('orbit', api);

@@ -7,7 +7,7 @@ import type {
   SaveDialogReturnValue,
   WebContents,
 } from 'electron';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   copyFile,
   mkdir,
@@ -25,7 +25,8 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { homedir, networkInterfaces, release } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { isLocale, parseVersionFile, setLocale, tr, versionFileName } from '@orbit/core';
+import { isLocale, parseVersionFile, setLocale, tr, versionFileName, type Locale } from '@orbit/core';
+import { firstLocale, localeArgs, localeFromInstall } from './first-locale';
 import { startBridgeHost, type BridgeHost } from '@orbit/claude-bridge/node/ws-host';
 import { generateBridgeToken } from '@orbit/claude-bridge/node/bridge-auth';
 import { childWindowId, displayRefOf, restoreChildBounds, type Bounds, type DisplayInfo } from './window-bounds';
@@ -664,9 +665,24 @@ function snapshotOf(win: BrowserWindow): Parameters<typeof captureWindowState>[1
  */
 const autosaveExitGate = createAutosaveExitGate(() => join(app.getPath('userData'), 'autosave'));
 
+/** El idioma del primer arranque, o null si ya había ajustes (first-locale.ts). */
+function startLocale(): Locale | null {
+  // Una copia de prueba sale siempre en español, sea cual sea el Windows, salvo que pida otro.
+  if (qa.offscreen) return localeFromInstall(`idioma=${process.env['ORBIT_QA_IDIOMA'] ?? ''}`);
+  let ini: string | null = null;
+  try {
+    if (app.isPackaged) ini = readFileSync(join(process.resourcesPath, 'instalacion.ini'), 'utf8');
+  } catch {
+    // Instalado con una versión de antes, o sin instalador: manda Windows.
+  }
+  return firstLocale(existsSync(settingsPath()), ini, app.getPreferredSystemLanguages());
+}
+
 function createWindow(): BrowserWindow {
   // Una ventana nueva (macOS: la app sigue viva sin ventanas) vuelve a guardar.
   autosaveExitGate.reopen();
+  const locale = startLocale();
+  if (locale) setLocale(locale);
   const settings = readSettings();
   const scheme = schemeOf(savedTheme());
   // Antes de crearla: hasta que hay algo pintado, Windows la enseña con su color para ese esquema.
@@ -701,6 +717,7 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: localeArgs(locale),
       ...(qa.offscreen ? { offscreen: true } : {}),
     },
     ...(qa.offscreen ? { x: 0, y: 0, ...qa.offscreen } : {}),
