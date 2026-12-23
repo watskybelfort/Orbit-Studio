@@ -230,7 +230,8 @@ export function ArpDialog({
           defaultValue={1}
           neutral={1}
           curve="exp"
-          label="Time mul"
+          label={tr('Tiempo', 'Time mul')}
+          tip={tr('Tiempo (Time mul)', 'Time multiplier')}
           size={34}
           format={formatTimes}
           onChange={(v) => patch({ timeMul: v })}
@@ -252,7 +253,7 @@ export function ArpDialog({
           Orbit. REL y los MOD X/Y no salen: aquí no hay esos parámetros por
           nota y una perilla que no hace nada es peor que no tenerla. */}
       <div className="pr-arp-levels">
-        <span className="pr-arp-legend">Levels</span>
+        <span className="pr-arp-legend">{tr('Niveles', 'Levels')}</span>
         <div className="pr-arp-knobs">
           <Knob
             value={settings.levels.pan}
@@ -269,7 +270,7 @@ export function ArpDialog({
             min={-0.8}
             max={0.8}
             defaultValue={0}
-            label="Vel"
+            label={tr('Fuerza', 'Velocity')}
             size={30}
             format={(v) => formatPercent(v, { signed: true })}
             onChange={(v) => level({ velocity: v })}
