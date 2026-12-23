@@ -56,6 +56,15 @@ describe.each(THEMES)('menús de cristal, tema %s', (theme) => {
     expect(token(theme, '--mat-popup', off)[3]).toBe(1);
   });
 
+  it('no asoma nítido lo que hay debajo, ni donde la ventana es translúcida', () => {
+    // Lo desenfocado se pinta encima de lo nítido, con el alfa que tenga: lo que no tape,
+    // se lee a través del velo. Una sombra sin difuminar vuelve a tapar con ese mismo alfa.
+    const filter = styleOf(theme, MENU, 'backdrop-filter')!;
+    let sharp = 1 - token(theme, '--bg')[3];
+    for (const _ of filter.matchAll(/drop-shadow\(0 0 0 /g)) sharp *= sharp;
+    expect(sharp * (1 - token(theme, '--mat-popup')[3]) * 255).toBeLessThan(3);
+  });
+
   it.each(['.popup.iw', 'dialog.popup.name-dialog', 'dialog.popup.about'])('%s es opaco y sin filtro', (selector) => {
     expect(styleOf(theme, [selector], 'backdrop-filter') ?? 'none').toBe('none');
     expect(token(theme, '--window')[3]).toBe(1);

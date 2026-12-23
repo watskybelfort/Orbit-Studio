@@ -308,7 +308,10 @@
   --accent-ink: oklch(from var(--accent) max(l, 0.8) c h);
 
   --mat-popup: color-mix(in srgb, color-mix(in srgb, var(--glass-tint), var(--text) 5%) 86%, transparent);
-  --mat-blur: blur(34px) saturate(1.8);
+  /* La ventana es translúcida, así que lo desenfocado también, y el navegador lo pinta
+     encima de lo nítido sin borrarlo: sobre la barra y el Navegador se leía el texto de
+     detrás. Cada sombra, sin difuminar, tapa lo que quedaba. */
+  --mat-blur: blur(34px) saturate(1.8) drop-shadow(0 0 0 var(--glass-tint)) drop-shadow(0 0 0 var(--glass-tint));
 }
 
 /* «Clásico» con los nombres nuevos: valen lo que ya había. Así una regla compartida
