@@ -41,22 +41,7 @@ html[data-style='soft'] .about-head {
   margin-bottom: 20px;
 }
 
-html[data-style='soft'] .about-mark {
-  width: 52px;
-  height: 52px;
-  border: none;
-  border-radius: 14px;
-  background: var(--fill-selected);
-  font-size: 26px;
-}
-
-html[data-style='soft'] .about-name {
-  font-size: var(--text-lg);
-  letter-spacing: -0.02em;
-}
-
 html[data-style='soft'] .about-version {
-  margin-top: 3px;
   font-size: var(--text-sm);
 }
 

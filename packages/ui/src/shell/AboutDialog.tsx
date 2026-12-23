@@ -10,6 +10,7 @@
 
 import { tr } from '@orbit/core';
 import { useEffect, useRef, useState } from 'react';
+import { Emblema, Nombre } from '../marca';
 import { useUiStore } from '../state/ui';
 import './about.css';
 
@@ -131,9 +132,9 @@ export function AboutDialog() {
         ✕
       </button>
         <div className="about-head">
-          <div className="about-mark">◍</div>
+          <Emblema size={56} />
           <div>
-            <div className="about-name">Orbit Studio</div>
+            <Nombre className="about-name" size={22} />
             <div className="about-version">
               {info ? `v${info.version}` : failed ? tr('versión no disponible', 'version unavailable') : '…'}
               {info?.dev ? ' · dev' : ''}
