@@ -29,6 +29,7 @@ import {
 import { createPortal } from 'react-dom';
 import { leaveFading, relay, takeOver } from './exit';
 import { focusSurface, giveBack, hasFocus, installOverlays, nextLayerId, opener, pushLayer, type Live } from './host';
+import { clickBelow, hoverOn } from './keys';
 import type { CloseReason, Layer } from './stack';
 import './overlay.css';
 
@@ -125,6 +126,8 @@ export function Overlay({
   const box = boxRef ?? own;
   const spot = useRef<HTMLSpanElement>(null);
   const layer = useRef<Live>(null);
+  /** Se pulsó sin mover el ratón desde las flechas: las filas aún no lo veían. */
+  const blind = useRef(false);
   const [id] = useState(nextLayerId);
   // Una sola vez: si cambiara con la capa abierta, React la montaría de nuevo.
   const [host] = useState(() => {
@@ -223,6 +226,14 @@ export function Overlay({
             onKeyDown={onKeyDown}
             onPointerMove={onPointerMove}
             onPointerLeave={onPointerLeave}
+            onPointerDown={(e) => {
+              blind.current = hoverOn(e.currentTarget);
+            }}
+            onClick={(e) => {
+              if (!blind.current || e.target !== e.currentTarget) return;
+              blind.current = false;
+              clickBelow(e);
+            }}
           >
             {typeof children === 'function' ? children(id) : children}
           </div>

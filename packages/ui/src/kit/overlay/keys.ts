@@ -1,5 +1,6 @@
 /** El teclado y el ratón de una lista abierta, sobre sus filas de verdad. */
 
+import { elementsAt } from '../elements-at';
 import { isLetter, nextMenuIndex, typeLetter, typeahead, type Typed } from './typeahead';
 
 interface Key {
@@ -32,8 +33,21 @@ export function roam(e: Key, rows: readonly HTMLElement[], typed: { current: Typ
   return true;
 }
 
-/** El ratón deja de señalar la fila que tiene debajo, hasta que `point` lo devuelva. */
+/** El ratón deja de señalar la fila que tiene debajo, hasta que se mueva (`point`) o se pulse (`hoverOn`). */
 export const hoverOff = (surface: HTMLElement | null): void => surface?.setAttribute('data-hover', 'off');
+
+/** Las filas vuelven a ver el ratón. Devuelve si habían dejado de verlo. */
+export function hoverOn(surface: HTMLElement): boolean {
+  const off = surface.dataset['hover'] === 'off';
+  surface.removeAttribute('data-hover');
+  return off;
+}
+
+/** Lleva a la fila que hay debajo un clic que cayó en la caja. */
+export function clickBelow(e: { currentTarget: HTMLElement; clientX: number; clientY: number }): void {
+  const row = elementsAt(e.currentTarget.ownerDocument, e.clientX, e.clientY)[0];
+  row?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+}
 
 /** Tab da la vuelta dentro, en lo que se rellena: detrás del último campo no hay nada. */
 export function wrapTab(e: Key, surface: HTMLElement): void {
@@ -53,7 +67,7 @@ export function wrapTab(e: Key, surface: HTMLElement): void {
  * fila señalada, y ↓ sigue desde la que estás apuntando.
  */
 export function point(surface: HTMLElement, row: HTMLElement | null): void {
-  surface.removeAttribute('data-hover');
+  hoverOn(surface);
   const active = surface.ownerDocument.activeElement;
   if (row && row !== active) row.focus({ preventScroll: true });
 }

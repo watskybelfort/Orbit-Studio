@@ -12,7 +12,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Overlay } from '../kit/overlay/Overlay';
 import { focusSurface, isField, opener } from '../kit/overlay/host';
-import { point, roam, wrapTab } from '../kit/overlay/keys';
+import { hoverOn, point, roam, wrapTab } from '../kit/overlay/keys';
 import { NOT_TYPING } from '../kit/overlay/typeahead';
 import { hangsBelow } from './floating-place';
 
@@ -52,7 +52,7 @@ export function MenuPortal({ anchor = null, x, y, onClose, className = '', child
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const surface = e.currentTarget;
     if (surface.role === 'menu') point(surface, (e.target as Element).closest<HTMLElement>(ROWS));
-    else surface.removeAttribute('data-hover');
+    else hoverOn(surface);
   };
 
   return (

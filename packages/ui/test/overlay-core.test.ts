@@ -4,9 +4,10 @@
  * encuentra una letra. Ratón, foco y capa superior se comprueban en la app.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AIM_MISSES, aim, type Aim, type Box } from '../src/kit/overlay/aim';
 import { iconRows, leading, tidy, type EntryLook } from '../src/kit/overlay/entries';
+import { clickBelow, hoverOff, hoverOn } from '../src/kit/overlay/keys';
 import { CLOSED, presence } from '../src/kit/overlay/presence';
 import { escapeCloses, hangsFrom, pressCloses, type Layer, type Press } from '../src/kit/overlay/stack';
 import {
@@ -189,6 +190,27 @@ describe('teclado de una lista', () => {
     expect(nextMenuIndex('End', 0, 3)).toBe(2);
     expect(nextMenuIndex('Enter', 0, 3)).toBeNull();
     expect(nextMenuIndex('ArrowDown', -1, 0)).toBeNull();
+  });
+});
+
+describe('un clic sin mover el ratón desde las flechas', () => {
+  it('las filas vuelven a verlo al pulsar, y ese clic es de la que tiene debajo', () => {
+    vi.stubGlobal('MouseEvent', Event);
+    const clicked: string[] = [];
+    const row = { dispatchEvent: (e: Event) => clicked.push(e.type) };
+    const attrs: Record<string, string> = {};
+    const surface = {
+      get dataset() { return { hover: attrs['data-hover'] }; },
+      setAttribute: (name: string, value: string) => { attrs[name] = value; },
+      removeAttribute: (name: string) => { delete attrs[name]; },
+      ownerDocument: { documentElement: { currentCSSZoom: 1 }, elementsFromPoint: () => (attrs['data-hover'] ? [surface] : [row, surface]) },
+    } as unknown as HTMLElement;
+    hoverOff(surface);
+    expect(hoverOn(surface)).toBe(true);
+    expect(hoverOn(surface)).toBe(false);
+    clickBelow({ currentTarget: surface, clientX: 10, clientY: 10 });
+    expect(clicked).toEqual(['click']);
+    vi.unstubAllGlobals();
   });
 });
 
