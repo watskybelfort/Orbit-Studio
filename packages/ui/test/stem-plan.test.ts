@@ -170,8 +170,8 @@ describe('preferencias de IA', () => {
     expect(parseAiPrefs({ aiWhisperModel: 'gpt', aiLanguage: 'xx' })).toEqual({ whisperModel: 'whisper-small', language: 'es' });
   });
   it('tamaños y errores del IPC legibles', () => {
-    expect(formatBytes(165_612_636)).toBe('166 MB');
-    expect(formatBytes(1_200_000_000)).toBe('1.2 GB');
+    expect(formatBytes(165_612_636)).toBe('166\u00a0MB');
+    expect(formatBytes(1_200_000_000)).toBe('1,2\u00a0GB');
     expect(cleanIpcError(new Error("Error invoking remote method 'ai:separate': Error: Falta descargar"), 'x')).toBe('Falta descargar');
     expect(cleanIpcError('raro', 'fallback')).toBe('fallback');
   });

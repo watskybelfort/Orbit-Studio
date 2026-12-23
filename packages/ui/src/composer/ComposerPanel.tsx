@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState, type DragEvent } from 'react';
-import { SCALES, tr, trCount, scaleLabel } from '@orbit/core';
+import { SCALES, tr, trCount, scaleLabel, formatPercent } from '@orbit/core';
 import {
   COMPOSER_GENRES,
   COMPOSER_MOODS,
@@ -39,8 +39,6 @@ import { isProjectEmpty } from '../shell/start-flow';
 import { useProject } from '../state/useProject';
 import { bpmHint, composeNotices, genreDescription, moodText, rollSeed, toComposeOptions, type ProjectContext } from './composer-form';
 import './composer.css';
-
-const pct = (v: number): string => `${Math.round(v * 100)} %`;
 
 export function ComposerPanel() {
   const form = useComposerStore((s) => s.form);
@@ -219,7 +217,7 @@ export function ComposerPanel() {
                 value={form.influence}
                 onChange={(e) => updateForm({ influence: Number(e.target.value) })}
               />
-              <span className="cmp-value">{pct(form.influence)}</span>
+              <span className="cmp-value">{formatPercent(form.influence)}</span>
             </div>
           )}
           <div className="cmp-row cmp-actions-left">
@@ -349,7 +347,7 @@ export function ComposerPanel() {
                 value={form.complexity}
                 onChange={(e) => updateForm({ complexity: Number(e.target.value) })}
               />
-              <span className="cmp-value">{pct(form.complexity)}</span>
+              <span className="cmp-value">{formatPercent(form.complexity)}</span>
             </div>
 
             <label className="cmp-label" htmlFor="cmp-variation">{tr('Sonidos nuevos', 'New sounds')}</label>
@@ -364,7 +362,7 @@ export function ComposerPanel() {
                 value={form.soundVariation}
                 onChange={(e) => updateForm({ soundVariation: Number(e.target.value) })}
               />
-              <span className="cmp-value">{pct(form.soundVariation)}</span>
+              <span className="cmp-value">{formatPercent(form.soundVariation)}</span>
             </div>
           </div>
         </section>

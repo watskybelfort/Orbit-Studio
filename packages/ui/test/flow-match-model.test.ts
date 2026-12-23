@@ -207,7 +207,7 @@ describe('«Cuadra con el proyecto» en el Navegador', () => {
     const p = withKey(140, 0); // Do menor
     const fit = projectFit(p, { bpm: 133, key: { root: 9, mode: 'minor' }, kind: 'melodic' });
     expect(fit.semitones).toBe(3);
-    expect(fit.label).toBe('+3 st · ×1,05');
+    expect(fit.label).toBe('+3\u00a0st · ×1,05');
     expect(fit.level).toBe('cerca'); // el tempo cuadra, la tonalidad no
   });
 
@@ -269,7 +269,7 @@ describe('C-05: importar audio no lo transforma sin preguntar', () => {
     const changes = matchChangesText(plan, p);
     expect(changes).toContain('tempo 120 → 140 BPM');
     expect(changes).toContain('+5 semitonos (La menor → Re menor)');
-    expect(changes).toMatch(/bajado \d+,\d dB/);
+    expect(changes).toMatch(/bajado \d+,\d\u00a0dB/);
     const ask = askMatchToast('Mi beat', '120 BPM · La menor', plan, p);
     expect(ask.text).toContain('«Mi beat» (120 BPM · La menor)');
     expect(ask.text).toContain('cambiaría');

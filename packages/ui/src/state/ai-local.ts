@@ -9,7 +9,7 @@
  */
 
 import { create } from 'zustand';
-import { tr } from '@orbit/core';
+import { formatUnit, tr } from '@orbit/core';
 
 export type AiModelId = OrbitAiModelId;
 export type WhisperModelId = 'whisper-small' | 'whisper-base';
@@ -144,12 +144,12 @@ export function setAiLanguage(language: string | null): void {
   void globalThis.window?.orbit?.settings.set({ [SETTINGS_LANGUAGE]: language });
 }
 
-/** "166 MB", "1.2 GB": lo que se enseña antes de descargar. Exportada para test. */
+/** «166 MB», «1,2 GB»: lo que se enseña antes de descargar. Exportada para test. */
 export function formatBytes(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
-  if (bytes >= 1e3) return `${Math.round(bytes / 1e3)} KB`;
-  return `${bytes} B`;
+  if (bytes >= 1e9) return formatUnit(bytes / 1e9, 'GB', 1);
+  if (bytes >= 1e6) return formatUnit(bytes / 1e6, 'MB');
+  if (bytes >= 1e3) return formatUnit(bytes / 1e3, 'KB');
+  return formatUnit(bytes, 'B');
 }
 
 /** Mensaje de un error del IPC sin el prefijo técnico de Electron. Exportada para test. */

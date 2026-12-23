@@ -143,7 +143,7 @@ describe('presentación', () => {
   it('quita el cero de más y conserva la décima', () => {
     expect(formatBpm(142)).toBe('142');
     expect(formatBpm(142.04)).toBe('142');
-    expect(formatBpm(86.47)).toBe('86.5');
+    expect(formatBpm(86.47)).toBe('86,5');
     expect(roundBpm(86.44)).toBe(86.4);
   });
 
@@ -160,11 +160,11 @@ describe('presentación', () => {
     expect(compactKeyName('Fa# menor')).toBe('Fa#m');
     expect(compactKeyName('Do mayor')).toBe('Do');
     const summary = summarizeAnalysis(fixture());
-    expect(analysisBadge(summary)).toBe('142.4 · Fa#m');
-    expect(describeAnalysis(summary)).toBe('142.4 BPM · Fa# menor (11A)');
+    expect(analysisBadge(summary)).toBe('142,4 · Fa#m');
+    expect(describeAnalysis(summary)).toBe('142,4 BPM · Fa# menor (11A)');
     // Un análisis del caché de antes guardó el nombre con letra: se lee igual.
     const viejo = { ...summary, keyName: 'F# menor' };
-    expect(describeAnalysis(viejo)).toBe('142.4 BPM · Fa# menor (11A)');
+    expect(describeAnalysis(viejo)).toBe('142,4 BPM · Fa# menor (11A)');
     expect(summaryKeyName({ durationSec: 1, at: 0, keyName: 'F# menor' })).toBe('F# menor');
   });
 });

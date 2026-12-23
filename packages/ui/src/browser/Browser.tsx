@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { parseProject, tr, trCount } from '@orbit/core';
+import { formatPercent, formatUnit, parseProject, tr, trCount } from '@orbit/core';
 import {
   categoryLabel,
   loadManifest,
@@ -109,9 +109,9 @@ type LibState =
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-/** "0.8 s" para cortos, "12 s" para largos. */
+/** «0,8 s» para los cortos, «12 s» para los largos. */
 function formatDuration(sec: number): string {
-  return sec >= 10 ? `${Math.round(sec)} s` : `${sec.toFixed(1)} s`;
+  return formatUnit(sec, 's', sec >= 10 ? 0 : 1);
 }
 
 /** "trap" → "Trap" (etiqueta de subcategoría). */
@@ -1333,7 +1333,8 @@ export function Browser() {
             defaultValue={1}
             size={26}
             onChange={setPreviewGain}
-            format={(v) => `Preview ${Math.round(v * 100)} %`}
+            name={tr('Volumen de la escucha', 'Preview volume')}
+            format={formatPercent}
           />
         </div>
 

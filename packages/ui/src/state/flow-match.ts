@@ -21,7 +21,7 @@
  * la cola de toasts con su «Deshacer».
  */
 
-import { newId, type Clip, type Project, tr } from '@orbit/core';
+import { formatTimes, newId, tr, type Clip, type Project } from '@orbit/core';
 import { analyzeMix, compileProject, renderProject, type PlayMode } from '@orbit/engine';
 import {
   STREAMING_LUFS,
@@ -229,8 +229,8 @@ function dispatchMatch(
   if (plan.suggestAdopt) {
     toast({
       text: tr(
-        `«${target.name}» se estira mucho (×${plan.stretchRatio.toFixed(2).replace('.', ',')}): quizá te sirve más usar su tempo.`,
-        `“${target.name}” stretches a lot (×${plan.stretchRatio.toFixed(2)}): using its tempo may work better.`,
+        `«${target.name}» se estira mucho (${formatTimes(plan.stretchRatio)}): quizá te sirve más usar su tempo.`,
+        `“${target.name}” stretches a lot (${formatTimes(plan.stretchRatio)}): using its tempo may work better.`,
       ),
       kind: 'info',
       ttlMs: ACTION_TTL_MS,

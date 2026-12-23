@@ -67,7 +67,7 @@ describe('IA local: estado de cada modelo', () => {
   });
 
   it('tamaño legible o raya si no se sabe', () => {
-    expect(modelSizeText(model())).toBe('168 MB');
+    expect(modelSizeText(model())).toBe('168\u00a0MB');
     expect(modelSizeText(model({ bytesTotal: 0 }))).toBe('—');
     expect(modelSizeText(undefined)).toBe('—');
   });

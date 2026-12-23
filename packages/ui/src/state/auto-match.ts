@@ -22,13 +22,15 @@
 
 import {
   beatsInBar,
+  formatNumber,
+  formatUnit,
   spanishKeyName,
+  tr,
+  trCount,
   type Clip,
   type ClipPatch,
   type Command,
   type Project,
-  tr,
-  trCount,
 } from '@orbit/core';
 import type { KeyMode } from '@orbit/engine';
 import {
@@ -292,15 +294,9 @@ export function dbToGain(db: number): number {
   return Math.pow(10, db / 20);
 }
 
-/** Número con coma decimal, como se escribe en la UI. */
-function num(value: number, decimals: number): string {
-  return value.toFixed(decimals).replace('.', ',');
-}
-
-function signed(value: number, decimals = 0): string {
-  const text = num(Math.abs(value), decimals);
-  return value > 0 ? `+${text}` : value < 0 ? `-${text}` : text;
-}
+const num = formatNumber;
+/** Un cambio, con su signo a la vista: «+3 st», «−10,0 dB». */
+const change = (value: number, unit: string, decimals = 0): string => formatUnit(value, unit, decimals, { signed: true });
 
 /** «Re menor», «Sib mayor»: los nombres de nota de la interfaz (`spanishKeyName` de core). */
 export function spanishKeyLabel(key: MatchKey): string {
@@ -474,8 +470,8 @@ export function planAutoMatch(
         semitones === 0
           ? tr(`Tonalidad: el loop ya está en ${keyLabel(projectKey)}.`, `Key: the loop is already in ${keyLabel(projectKey)}.`)
           : tr(
-              `Tonalidad: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${signed(semitones)} st (el camino más corto).`,
-              `Key: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${signed(semitones)} st (shortest path).`,
+              `Tonalidad: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${change(semitones, 'st')} (el camino más corto).`,
+              `Key: ${keyLabel(loopKey)} → ${keyLabel(projectKey)}, ${change(semitones, 'st')} (shortest path).`,
             ),
       );
     }
@@ -484,8 +480,8 @@ export function planAutoMatch(
       tuningSemitones = round(-cents / 100, 2);
       reasons.push(
         tr(
-          `Afinación: el loop está ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'alto' : 'bajo'}; se corrige ${signed(tuningSemitones, 2)} st.`,
-          `Tuning: the loop is ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'sharp' : 'flat'}; corrected by ${signed(tuningSemitones, 2)} st.`,
+          `Afinación: el loop está ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'alto' : 'bajo'}; se corrige ${change(tuningSemitones, 'st', 2)}.`,
+          `Tuning: the loop is ${num(Math.abs(cents), 0)} cents ${cents > 0 ? 'sharp' : 'flat'}; corrected by ${change(tuningSemitones, 'st', 2)}.`,
         ),
       );
     }
@@ -497,8 +493,8 @@ export function planAutoMatch(
   if (sourceBpm && downbeatSec > STARTS_ON_ONE_SEC) {
     reasons.push(
       tr(
-        `El 1 del compás está a ${num(downbeatSec, 2)} s: la anacrusa queda por delante y el 1 cae en la barra.`,
-        `The downbeat is at ${num(downbeatSec, 2)} s: the pickup stays ahead and the 1 lands on the bar line.`,
+        `El 1 del compás está a ${formatUnit(downbeatSec, 's', 2)}: la anacrusa queda por delante y el 1 cae en la barra.`,
+        `The downbeat is at ${formatUnit(downbeatSec, 's', 2)}: the pickup stays ahead and the 1 lands on the bar line.`,
       ),
     );
   } else if (sourceBpm) {
@@ -522,10 +518,10 @@ export function planAutoMatch(
     if (Math.abs(gainDb) < 0.5) gainDb = 0;
     reasons.push(
       gainDb === 0
-        ? tr(`Ganancia: el loop ya entra cerca de ${num(target, 0)} LUFS.`, `Gain: the loop already sits near ${num(target, 0)} LUFS.`)
+        ? tr(`Ganancia: el loop ya entra cerca de ${formatUnit(target, 'LUFS')}.`, `Gain: the loop already sits near ${formatUnit(target, 'LUFS')}.`)
         : tr(
-            `Ganancia: el loop mide ${num(analysis.lufs, 1)} LUFS; ${signed(gainDb, 1)} dB para entrar a ${num(target, 0)} LUFS.`,
-            `Gain: the loop measures ${num(analysis.lufs, 1)} LUFS; ${signed(gainDb, 1)} dB to land at ${num(target, 0)} LUFS.`,
+            `Ganancia: el loop mide ${formatUnit(analysis.lufs, 'LUFS', 1)}; ${change(gainDb, 'dB', 1)} para entrar a ${formatUnit(target, 'LUFS')}.`,
+            `Gain: the loop measures ${formatUnit(analysis.lufs, 'LUFS', 1)}; ${change(gainDb, 'dB', 1)} to land at ${formatUnit(target, 'LUFS')}.`,
           ),
     );
   }
@@ -546,12 +542,12 @@ export function planAutoMatch(
   if (sourceBpm) parts.push(stretch ? `${formatBpm(sourceBpm)} → ${formatBpm(projectTempo)} BPM` : `${formatBpm(projectTempo)} BPM`);
   if (fromKey && toKey && semitones !== 0) {
     parts.push(
-      `${signed(semitones)} st (${compactKeyName(keyLabel(fromKey))} → ${compactKeyName(keyLabel(toKey))})`,
+      `${change(semitones, 'st')} (${compactKeyName(keyLabel(fromKey))} → ${compactKeyName(keyLabel(toKey))})`,
     );
   }
-  if (tuningSemitones !== 0) parts.push(`${signed(Math.round(tuningSemitones * 100))} cents`);
+  if (tuningSemitones !== 0) parts.push(change(tuningSemitones * 100, 'cents'));
   if (sourceBpm) parts.push(tr('1 en el compás', 'downbeat aligned'));
-  if (gainDb !== 0) parts.push(`${signed(gainDb, 1)} dB`);
+  if (gainDb !== 0) parts.push(change(gainDb, 'dB', 1));
 
   return {
     kind: resolvedKind,
@@ -896,7 +892,7 @@ export function projectFit(project: Project, probe: MatchProbe): ProjectFit {
     keyOk = camelotSteps <= 1;
   }
   const parts: string[] = [];
-  if (semitones !== 0) parts.push(`${signed(semitones)} st`);
+  if (semitones !== 0) parts.push(change(semitones, 'st'));
   if (ratio !== null && Math.abs(ratio - 1) >= 0.005) parts.push(`×${num(ratio, 2)}`);
   let level: FitLevel;
   if (tempoOk === null && (keyOk === null || !tonal)) level = 'sin-datos';
@@ -1086,8 +1082,8 @@ export function matchChangesText(plan: AutoMatchPlan, project: Project): string 
 export function matchGainText(gainDb: number): string {
   if (gainDb === 0) return '';
   return gainDb < 0
-    ? tr(`bajado ${num(Math.abs(gainDb), 1)} dB para igualar volumen`, `lowered ${num(Math.abs(gainDb), 1)} dB to match volume`)
-    : tr(`subido ${num(Math.abs(gainDb), 1)} dB para igualar volumen`, `raised ${num(Math.abs(gainDb), 1)} dB to match volume`);
+    ? tr(`bajado ${formatUnit(Math.abs(gainDb), 'dB', 1)} para igualar volumen`, `lowered ${formatUnit(Math.abs(gainDb), 'dB', 1)} to match volume`)
+    : tr(`subido ${formatUnit(Math.abs(gainDb), 'dB', 1)} para igualar volumen`, `raised ${formatUnit(Math.abs(gainDb), 'dB', 1)} to match volume`);
 }
 
 /** «Cuadrado a 140 BPM y Re menor (+3 st · bajado 4,5 dB para igualar volumen)». */

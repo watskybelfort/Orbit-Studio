@@ -13,7 +13,7 @@
  * probar las reglas de presentación y de aplicación sin montar un navegador.
  */
 
-import { spanishKeyName, type SampleRef } from '@orbit/core';
+import { formatNumber, spanishKeyName, type SampleRef } from '@orbit/core';
 import type { AudioAnalysis, KeyMode } from '@orbit/engine';
 
 /** Confianza a partir de la cual el dato se puede dar por bueno sin matices. */
@@ -90,10 +90,9 @@ export function tempoToApply(bpm: number): number {
   return Math.min(999, Math.max(20, roundBpm(bpm)));
 }
 
-/** Sin ceros de más: 142, no 142.0; 142.4 se queda en 142.4. */
+/** Sin ceros de más: «142», no «142,0»; 142,4 se queda en «142,4». */
 export function formatBpm(bpm: number): string {
-  const rounded = roundBpm(bpm);
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return formatNumber(bpm, 1, { trim: true });
 }
 
 /** "Fa# menor" → "Fa#m"; "Do mayor" → "Do". Para la tira del clip. */

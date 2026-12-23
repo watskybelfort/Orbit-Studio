@@ -54,7 +54,7 @@ import {
 } from './input-monitor';
 import { setRawInputSink, useRecorderStore } from './recorder';
 import { create } from 'zustand';
-import { tr } from '@orbit/core';
+import { formatPercent, tr } from '@orbit/core';
 
 /** Margen antes del chirp: tiempo de sobra para que la captura esté YA activa. */
 const CAPTURE_LEAD_MS = 200;
@@ -317,8 +317,8 @@ export async function runLatencyCalibration(): Promise<void> {
           : result.reason === 'too-short'
             ? tr('La captura salió demasiado corta para medir.', 'The capture was too short to measure.')
             : tr(
-                `La correlación salió floja (confianza ${(result.confidence * 100).toFixed(0)}%): puede que el volumen esté muy bajo o el micro muy lejos. No se guardó ningún número.`,
-                `The correlation came out weak (confidence ${(result.confidence * 100).toFixed(0)}%): the volume may be too low or the mic too far away. No value was saved.`,
+                `La correlación salió floja (confianza ${formatPercent(result.confidence)}): puede que el volumen esté muy bajo o el micro muy lejos. No se guardó ningún número.`,
+                `The correlation came out weak (confidence ${formatPercent(result.confidence)}): the volume may be too low or the mic too far away. No value was saved.`,
               );
       useLatencyCalibrationStore.setState({ status: 'idle', error: message });
       return;

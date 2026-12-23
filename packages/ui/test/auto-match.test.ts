@@ -130,7 +130,7 @@ describe('aritmética del cuadre', () => {
     expect(plan.stretch).toBe(true);
     expect(plan.stretchRatio).toBeCloseTo(1.4, 9);
     expect(plan.suggestAdopt).toBe(true);
-    expect(plan.summary).toBe('Cuadrado: 100 → 140 BPM · 1 en el compás · -10,0 dB');
+    expect(plan.summary).toBe('Cuadrado: 100 → 140 BPM · 1 en el compás · −10,0\u00a0dB');
   });
 
   it('drums y percusión no se transponen aunque el análisis traiga tonalidad', () => {
@@ -141,7 +141,7 @@ describe('aritmética del cuadre', () => {
     }
     const melodic = planAutoMatch(project(), loop(140), 'melodic', { projectKey: { root: 0, mode: 'minor' } });
     expect(melodic.semitones).toBe(3);
-    expect(melodic.summary).toContain('+3 st (Lam → Dom)');
+    expect(melodic.summary).toContain('+3\u00a0st (Lam → Dom)');
   });
 
   it('tonalidad poco clara o proyecto sin tonalidad: el tono no se toca y se dice por qué', () => {
@@ -389,14 +389,14 @@ describe('modo inverso: adoptar el tempo y la tonalidad del loop', () => {
 
 describe('avisos del cuadre que se entienden', () => {
   it('la ganancia dice qué hizo: «bajado 8,8 dB para igualar volumen» / «subido …»', () => {
-    expect(matchGainText(-8.8)).toBe('bajado 8,8 dB para igualar volumen');
-    expect(matchGainText(3)).toBe('subido 3,0 dB para igualar volumen');
+    expect(matchGainText(-8.8)).toBe('bajado 8,8\u00a0dB para igualar volumen');
+    expect(matchGainText(3)).toBe('subido 3,0\u00a0dB para igualar volumen');
     expect(matchGainText(0)).toBe('');
     // Un loop a -8 LUFS entra en drums a -18: se baja, y el aviso lo dice con palabras.
     const p = project(124);
     const plan = planAutoMatch(p, loop(124), 'drums');
     const text = matchToastText(plan, p);
-    expect(text).toMatch(/^Cuadrado a 124 BPM \(bajado \d+,\d dB para igualar volumen\)$/);
+    expect(text).toMatch(/^Cuadrado a 124 BPM \(bajado \d+,\d\u00a0dB para igualar volumen\)$/);
     expect(text).not.toMatch(/\(-\d/);
   });
 

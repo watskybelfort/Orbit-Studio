@@ -22,7 +22,7 @@
  * que mañana no esté.
  */
 
-import { tr } from '@orbit/core';
+import { formatUnit, tr } from '@orbit/core';
 import type { SoundEntry } from '@orbit/sound-library';
 import { sha1Hex } from './sound-actions';
 
@@ -91,9 +91,9 @@ export function rejectionReason(file: { name: string; size: number }): string | 
   }
   if (file.size === 0) return tr('está vacío', 'is empty');
   if (file.size > MAX_DROPPED_BYTES) {
-    const mb = (file.size / 1024 / 1024).toFixed(0);
+    const size = formatUnit(file.size / 1024 / 1024, 'MB');
     const cap = MAX_DROPPED_BYTES / 1024 / 1024;
-    return tr(`pesa ${mb} MB (el tope son ${cap})`, `weighs ${mb} MB (the limit is ${cap})`);
+    return tr(`pesa ${size} (el tope son ${cap})`, `weighs ${size} (the limit is ${cap})`);
   }
   return null;
 }
