@@ -17,6 +17,23 @@ cambiaste. Lo que no podés es llamarle «Orbit Studio» a tu versión, ni usar 
 icono de la app, ni dar a entender que el proyecto original la respalda.
 
 --------------------------------------------------------------------------
+Las letras de la web
+--------------------------------------------------------------------------
+
+apps/web lleva dos fuentes, recortadas a lo que la página escribe. Las dos son
+SIL Open Font License 1.1, y sus licencias se publican con la web
+(apps/web/public/letra/):
+
+  Inter       Copyright 2016 The Inter Project Authors
+              (https://github.com/rsms/inter)
+  Mona Sans   Copyright 2023 GitHub
+              (https://github.com/github/mona-sans)
+
+«Mona Sans» es un nombre reservado por esa licencia, así que el recorte se
+llama «Orbit Titulares». De Mona Sans salen también las letras de «Orbit Studio» en
+packages/ui/src/marca/nombre.svg, dibujadas como trazos.
+
+--------------------------------------------------------------------------
 Los sonidos
 --------------------------------------------------------------------------
 

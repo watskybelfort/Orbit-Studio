@@ -1,0 +1,24 @@
+/*
+ * Lo que solo es de la web. Los colores, los radios y los muelles son los de la
+ * app y llegan en `tokens.css`, generado desde la marca.
+ */
+
+:root {
+  --letra: 'Inter', 'Inter reserva', system-ui, sans-serif;
+  --letra-titular: 'Orbit Titulares', 'Titulares reserva', 'Inter', system-ui, sans-serif;
+
+  --r-capsula: 999px;
+  --ancho: 1400px;
+  --margen: 40px;
+  --alto-barra: 64px;
+  --z-barra: 10;
+  --z-salto: 20;
+
+  /* Figuras a 140 BPM, el tempo del beat. Solo la portada se mueve a compás; los controles, con los muelles de la app. */
+  --t-16: 107ms;
+  --t-8: 214ms;
+  --t-4: 429ms;
+  --m-golpe: linear(0, .103, .322, .562, .768, .92, 1.015, 1.062, 1.075, 1.068, 1.052, 1.034, 1.018, 1.007, .999, .996, .994, .995, .996, .997, .999, .999, 1);
+}
+
+@media (max-width: 767px) { :root { --margen: 16px; --alto-barra: 56px; } }

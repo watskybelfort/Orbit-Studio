@@ -1,0 +1,43 @@
+/*
+ * Dos letras, autoalojadas y recortadas a lo que la web escribe (herramientas/letra.py):
+ * Inter en el texto, la misma de la app, y Mona Sans solo en titulares desde 32 px.
+ * «Orbit Titulares» ES Mona Sans: su licencia reserva el nombre para la original.
+ *
+ * Las de reserva son la Arial del sistema estirada a las medidas de cada una,
+ * para que al llegar la buena no se mueva una línea.
+ */
+
+@font-face {
+  font-family: 'Inter';
+  src: url('./letra-texto.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: swap;
+  size-adjust: 97%;
+}
+
+@font-face {
+  font-family: 'Orbit Titulares';
+  src: url('./letra-titulares.woff2') format('woff2');
+  font-weight: 680;
+  font-stretch: 100% 116%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter reserva';
+  src: local('Arial');
+  size-adjust: 103.7%;
+  ascent-override: 90.6%;
+  descent-override: 22.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Titulares reserva';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-weight: 680;
+  size-adjust: 105%;
+  ascent-override: 103.8%;
+  descent-override: 30.5%;
+  line-gap-override: 0%;
+}
