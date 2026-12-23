@@ -34,6 +34,8 @@ import {
   packEvents,
 } from './snapshot-pack';
 import { createEffect, type EffectUnit } from './dsp/effects';
+import { FxSlot, chainLatency, fxFade, linkChain } from './dsp/fx-slot';
+import { PdcDelay } from './dsp/pdc-delay';
 import {
   convolverIrPending,
   drainConvolverIrOutbox,
@@ -221,71 +223,17 @@ const MAX_VOICES = 64;
  * llamada que no se inlina se empaqueta en un HeapNumber.
  */
 const RAMP = new Float64Array(4);
-/** El `mix` del bloque anterior del slot que se está procesando (ver `runSlots`). */
-const MIX_PREV = new Float64Array(1);
 /** Ganancias L/R de la voz que se está renderizando por tramos (ver `renderSpan`). */
 const VOICE_G = new Float64Array(2);
 /** Orígenes del bloque para `markNoteOffs` (ver ahí). */
 const NOTE_OFF_BASES = new Float64Array(3);
 
-/**
- * Retardo estéreo de la compensación de latencia (02-H3): un anillo de
- * potencia de dos, en sitio sobre el bloque. Con `delay` 0 devuelve lo mismo
- * que entra. Se crea al aparecer una latencia (un evento), nunca por bloque.
- */
-class PdcDelay {
-  private readonly l: Float32Array;
-  private readonly r: Float32Array;
-  private readonly mask: number;
-  private w = 0;
-  delay = 0;
-
-  constructor(maxDelay: number) {
-    let size = 1;
-    while (size < maxDelay + MAX_BLOCK) size <<= 1;
-    this.l = new Float32Array(size);
-    this.r = new Float32Array(size);
-    this.mask = size - 1;
-  }
-
-  get capacity(): number {
-    return this.mask + 1 - MAX_BLOCK;
-  }
-
-  process(bl: Float32Array, br: Float32Array, n: number): void {
-    const l = this.l;
-    const r = this.r;
-    const mask = this.mask;
-    const d = this.delay;
-    let w = this.w;
-    for (let i = 0; i < n; i++) {
-      l[w] = bl[i]!;
-      r[w] = br[i]!;
-      const rd = (w - d) & mask;
-      bl[i] = l[rd]!;
-      br[i] = r[rd]!;
-      w = (w + 1) & mask;
-    }
-    this.w = w;
-  }
+/** Pide a una línea de compensación su retardo; `settle`, de una (aún no suena nada). */
+function setLag(line: PdcDelay | null | undefined, delay: number, settle: boolean): void {
+  if (!line || line.delay === delay) return;
+  if (settle) line.settle(delay);
+  else line.delay = delay;
 }
-
-/**
- * La línea de una rama con retardo `delay`: la que ya tenía si le cabe, una
- * nueva si no (aparece o crece una latencia: un evento), o ninguna si ni
- * hace falta ni la había. Con `delay` 0 la línea se queda, a 0.
- */
-/* eslint-disable orbit/no-audio-thread-alloc -- crea la línea solo al aparecer o crecer una latencia (un evento, como nacer una voz), nunca por bloque. */
-function pdcLine(line: PdcDelay | null, delay: number): PdcDelay | null {
-  if (delay <= 0) {
-    if (line) line.delay = 0;
-    return line;
-  }
-  const out = line && line.capacity >= delay ? line : new PdcDelay(delay);
-  out.delay = delay;
-  return out;
-}
-/* eslint-enable orbit/no-audio-thread-alloc */
 
 /**
  * Drenaje de colas al mutear (02-H4). Una cadena muteada no deja de procesarse
@@ -399,8 +347,6 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private bufR: Float32Array[] = [];
   private lastL: Float32Array[] = [];
   private lastR: Float32Array[] = [];
-  private dryL = new Float32Array(MAX_BLOCK);
-  private dryR = new Float32Array(MAX_BLOCK);
   /**
    * Copia de la señal ANTES del fader, para los envíos pre.
    *
@@ -411,6 +357,17 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private preL = new Float32Array(MAX_BLOCK);
   private preR = new Float32Array(MAX_BLOCK);
   private effects = new Map<string, EffectUnit>();
+  /** Lo que tarda un efecto en entrar o en irse, en muestras. */
+  private readonly fxFade: number;
+  /** Por id de slot: su unidad ya puesta en el hueco (ver `FxSlot`). */
+  private fxSlots = new Map<string, FxSlot>();
+  /** La cadena de cada pista, y la de cada canal de `fxChannels`. */
+  private trackFx: FxSlot[][] = [];
+  private chFx: FxSlot[][] = [];
+  /** Las mismas cadenas por dueño: ahí busca el snapshot siguiente lo que se ha quitado. */
+  private chains = new Map<string, FxSlot[]>();
+  /** Un plugin JS paró con algo dentro: se cambia por uno nuevo en el próximo mensaje. */
+  private pluginsStale = false;
   /** EQ de strip por pista (se crea con los buffers, uno por pista). */
   private trackEq: StripEq[] = [];
 
@@ -436,7 +393,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private chHeard = new Uint8Array(0);
   /**
    * Ganancias aplicadas en el bloque anterior (02-H5), para que un cambio de
-   * fader, pan, ancho, envío, `mix` o mute vaya en rampa dentro del bloque en
+   * fader, pan, ancho, envío o mute vaya en rampa dentro del bloque en
    * vez de en escalón. NaN = aún ninguna (el primer bloque no tiene de dónde
    * venir). Cuando no cambian se usa el bucle de siempre, tal cual: el golden
    * no se mueve.
@@ -449,8 +406,6 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private trackPgR = new Float64Array(0);
   /** Por pista, `gl, gr` de cada envío. */
   private sendPrev: Float64Array[] = [];
-  /** Por id de slot, el `mix` del bloque anterior. */
-  private slotMix = new Map<string, Float64Array>();
   /**
    * Compensación de latencia de inserts (02-H3). Por bloque se suman las
    * `latency` de los slots encendidos (canal y pista) y se propaga por el
@@ -458,14 +413,18 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * llega TODO a la pista `t` una vez alineado (la de su rama más lenta) y
    * `pdcOut[t]` la que sale de ella (más la de sus inserts). Cada rama más
    * rápida se retrasa lo que le falta. Sin ninguna latencia en el proyecto
-   * (`pdcActive` falso) no se toca nada: el camino de siempre, bit a bit.
+   * (`pdcActive` falso) no se toca nada: el camino de siempre, bit a bit. Al
+   * irse la última, sigue activa hasta que todas las líneas han vuelto a 0.
    */
   private pdcActive = false;
-  /** Hay que recalcular la compensación antes del próximo bloque. */
-  private pdcDirty = true;
+  /** Hay alguna latencia ahora mismo. */
+  private pdcAny = false;
+  /** En este bloque alguna línea sigue retrasando. */
+  private pdcBusy = false;
+  /** Un mensaje pudo cambiar una latencia: se recalcula antes del próximo bloque. */
+  private pdcDirty = false;
   private pdcIn = new Int32Array(0);
   private pdcOut = new Int32Array(0);
-  private pdcSlotLat = new Int32Array(0);
   /** Latencia de la cadena propia de cada canal (0 = sin inserts o sin latencia). */
   private pdcChLat = new Int32Array(0);
   /** Retardo de lo que entra directo a la pista (voces, clips, entrada, canales sin latencia). */
@@ -474,11 +433,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
   private pdcStageL: Float32Array[] = [];
   private pdcStageR: Float32Array[] = [];
   private pdcStaged = new Uint8Array(0);
+  /** 1 = el canal va por ahí: tiene latencia, o la tuvo y su línea aún no ha vuelto a 0. */
+  private chStaged = new Uint8Array(0);
   private pdcCh: (PdcDelay | null)[] = [];
   private pdcRoute: (PdcDelay | null)[] = [];
   private pdcSend: (PdcDelay | null)[][] = [];
-  /** El seco de un slot con latencia y `mix` < 1 va retrasado lo mismo que el mojado. */
-  private pdcDry = new Map<string, PdcDelay>();
   private pdcScratchL = new Float32Array(MAX_BLOCK);
   private pdcScratchR = new Float32Array(MAX_BLOCK);
   /** Una voz en rampa se renderiza aquí a ganancia unidad (02-H5). */
@@ -694,12 +653,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * desaparecer. Dentro de `process()` solo se leen.
    */
   private inputUnits = new Map<string, EffectUnit>();
-  /** Por ruta: la unidad de cada hueco de entrada de su pista (null = vacío). */
-  private routeChainUnits: (EffectUnit | null)[][] = Array.from({ length: MAX_INPUT_ROUTES }, () => []);
-  /** Por ruta: los slots compilados de esa cadena (mismas posiciones). */
-  private routeChainSlots: (CompiledEffect | null)[][] = Array.from({ length: MAX_INPUT_ROUTES }, () => []);
-  /** Por ruta: huecos de la cadena (0 = la pista no tiene entrada). */
-  private routeChainLen = new Int32Array(MAX_INPUT_ROUTES);
+  /** Con la misma clave: la unidad ya puesta en su hueco. */
+  private inputFxSlots = new Map<string, FxSlot>();
+  /** Por ruta: la cadena de entrada de su pista, y de qué pista es. */
+  private inputFx: FxSlot[][] = Array.from({ length: MAX_INPUT_ROUTES }, () => []);
+  private inputFxOwner: string[] = [];
+  /** Por ruta: si su cadena pasa por este bloque (2), pasó por el anterior (1) o está parada (0). */
+  private routeRan = new Uint8Array(MAX_INPUT_ROUTES);
   /** Señal de una ruta mientras atraviesa su cadena (las rutas van de una en una). */
   private inWorkL = new Float32Array(MAX_BLOCK);
   private inWorkR = new Float32Array(MAX_BLOCK);
@@ -786,11 +746,13 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const decay = Math.exp(-1 / (0.02 * sr));
     this.clickDecay = decay;
     this.ciDecay = decay;
+    this.fxFade = fxFade(sr);
   }
 
   // ── Mensajes ──────────────────────────────────────────────────────────────
 
   handleMessage(msg: ToKernel): void {
+    if (this.pluginsStale) this.renewPlugins();
     // Lo que puede cambiar la latencia de una unidad (el modo del Autotune) o
     // encender/apagar un slot obliga a recalcular la compensación (02-H3).
     if (
@@ -1015,7 +977,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         const slot = this.project?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
         if (slot) {
           slot.params[msg.key] = msg.value;
-          this.pushInputParams(slot, msg.slotIndex);
+          this.pushInputParams(slot);
         }
         const queued = this.pendingProject?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
         if (queued) queued.params[msg.key] = msg.value;
@@ -1027,14 +989,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
           // Copia: en vivo el puerto ya clona, pero quien llame directo (las
           // pruebas, el render) no puede quedarse compartiendo el objeto.
           slot.params = { ...msg.params };
-          this.pushInputParams(slot, msg.slotIndex);
+          this.pushInputParams(slot);
         }
         const queued = this.pendingProject?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
         if (queued) queued.params = { ...msg.params };
         break;
       }
       case 'inputEffectState': {
-        // `enabled` y `mix` se leen del slot en cada bloque (`runInputChain`):
+        // `enabled` y `mix` se leen del slot en cada bloque (`FxSlot`):
         // basta con escribirlos, valen para todas las rutas a la vez.
         const slot = this.project?.mixer[msg.trackIndex]?.inputSlots?.[msg.slotIndex];
         if (slot) {
@@ -1124,11 +1086,20 @@ export class KernelCore {  private project: CompiledProject | null = null;
 
   /* eslint-disable orbit/no-audio-thread-alloc -- un CAMBIO DE PROYECTO se aplica aqui (tambien desde process, si estaba en cola): compilar el proyecto aloca por definicion y es un evento raro, no el camino por bloque. */
   private setSnapshot(p: CompiledProject): void {
+    if (this.pluginsStale) this.renewPlugins();
+    // Con algo en marcha, un efecto que se pone o se quita entra y sale fundiendo.
+    // Parado y en silencio, no: un proyecto recién abierto está entero desde la
+    // primera nota. No basta con mirar el master: quitar una puerta que lo tenía
+    // callado también chasquea.
+    const live =
+      this.playing ||
+      this.voices.length > 0 ||
+      this.inputPeak > DRAIN_FLOOR ||
+      this.masterPeak[0]! + this.masterPeak[1]! > DRAIN_FLOOR;
     this.project = p;
     // Lo normal en vivo es que venga empaquetado (`packForKernel`); un render o
     // un test que mande `events` se empaqueta aquí, una vez.
     this.events = p.packedEvents ?? packEvents(p.events);
-    this.pdcDirty = true;
     // Un tempo 0 o NaN congela el transporte sin ningún error visible: no hay
     // eventos, no hay wrap y la app se queda muda. Los comandos ya validan
     // 20..999, así que esto solo puede venir de un archivo manipulado.
@@ -1163,12 +1134,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
       if (!prev || prev.length !== len) this.sendPrev[t] = new Float64Array(len).fill(NaN);
     }
     // Compensación de latencia (02-H3): arrays por pista y por canal. Las
-    // líneas de retardo se conservan por índice (sus colas siguen) y se crean
-    // solo cuando aparece una latencia.
+    // líneas de retardo se conservan por índice (sus colas siguen); las que
+    // falten las crea `reservePdc`, más abajo.
     if (this.pdcIn.length !== n) {
       this.pdcIn = new Int32Array(n);
       this.pdcOut = new Int32Array(n);
-      this.pdcSlotLat = new Int32Array(n);
       this.pdcStaged = new Uint8Array(n);
     }
     this.pdcDirect.length = n;
@@ -1181,9 +1151,8 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.pdcRoute[t] ??= null;
       this.pdcStageL[t] ??= new Float32Array(MAX_BLOCK);
       this.pdcStageR[t] ??= new Float32Array(MAX_BLOCK);
-      const sends = this.pdcSend[t];
-      const ns = p.mixer[t]!.sends.length;
-      if (!sends || sends.length !== ns) this.pdcSend[t] = new Array<PdcDelay | null>(ns).fill(null);
+      const sends = (this.pdcSend[t] ??= []);
+      while (sends.length < p.mixer[t]!.sends.length) sends.push(null);
     }
     // Canales con inserts propios: un buffer para cada uno. Basta con que el
     // slot EXISTA (aunque esté en bypass) para reservarle sitio, si no
@@ -1217,7 +1186,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
     // tenga que copiar la referencia.
     this.channelSampleIds.length = nCh;
     for (let i = 0; i < nCh; i++) this.channelSampleIds[i] = channelSampleRef(p.channels[i]!);
-    if (this.pdcChLat.length !== nCh) this.pdcChLat = new Int32Array(nCh);
+    if (this.pdcChLat.length !== nCh) {
+      this.pdcChLat = new Int32Array(nCh);
+      const prev = this.chStaged;
+      this.chStaged = new Uint8Array(nCh);
+      this.chStaged.set(prev.subarray(0, Math.min(prev.length, nCh)));
+    }
     this.pdcCh.length = nCh;
     for (let c = 0; c < nCh; c++) this.pdcCh[c] ??= null;
     if (this.chHeard.length !== nCh) {
@@ -1237,23 +1211,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.chGR = new Float64Array(nCh).fill(NaN);
       this.chGR.set(prevGR.subarray(0, Math.min(prevGR.length, nCh)));
     }
-    if (this.chBufOf.length !== nCh) this.chBufOf = new Int32Array(nCh);
-    this.chBufOf.fill(-1);
-    this.fxChannels.length = 0;
-    for (let i = 0; i < nCh; i++) {
-      const fx = p.channels[i]!.fx;
-      if (!fx || !fx.some((s) => s !== null)) continue;
-      this.chBufOf[i] = this.fxChannels.length;
-      this.fxChannels.push(i);
-    }
-    while (this.chBufL.length < this.fxChannels.length) {
-      this.chBufL.push(new Float32Array(MAX_BLOCK));
-      this.chBufR.push(new Float32Array(MAX_BLOCK));
-    }
 
     // Instancias de efecto: reusar por id (conserva colas), crear nuevas, purgar.
     const alive = new Set<string>();
-    const ensureUnit = (slot: CompiledEffect): void => {
+    const place = (slot: CompiledEffect): void => {
       alive.add(slot.id);
       let unit = this.effects.get(slot.id);
       if (!unit) {
@@ -1261,24 +1222,60 @@ export class KernelCore {  private project: CompiledProject | null = null;
           (slot.kind === 'plugin'
             ? this.makePluginUnit(slot.pluginId)
             : createEffect(slot.kind, this.sr)) ?? undefined;
-        if (unit) this.effects.set(slot.id, unit);
+        if (!unit) return;
+        this.effects.set(slot.id, unit);
       }
-      unit?.setParams(slot.params);
-      unit?.setTempo?.(this.tempo);
-      if (!this.slotMix.has(slot.id)) this.slotMix.set(slot.id, new Float64Array(1).fill(NaN));
+      unit.setParams(slot.params);
+      unit.setTempo?.(this.tempo);
+      const fx = this.fxSlots.get(slot.id);
+      if (fx?.unit === unit) fx.slot = slot;
+      else this.fxSlots.set(slot.id, new FxSlot(slot, unit, this.fxFade, live));
     };
-    for (const t of p.mixer) {
-      for (const slot of t.slots) if (slot) ensureUnit(slot);
-    }
-    for (const ci of this.fxChannels) {
-      for (const slot of p.channels[ci]!.fx!) if (slot) ensureUnit(slot);
-    }
+    for (const t of p.mixer) for (const slot of t.slots) if (slot) place(slot);
+    for (const ch of p.channels) for (const slot of ch.fx ?? []) if (slot) place(slot);
     for (const id of this.effects.keys()) {
-      if (!alive.has(id)) this.effects.delete(id);
+      if (alive.has(id)) continue;
+      this.effects.delete(id);
+      this.fxSlots.delete(id);
     }
-    for (const id of this.slotMix.keys()) {
-      if (!alive.has(id)) this.slotMix.delete(id);
+    // Las cadenas, con lo que se acaba de quitar todavía en su sitio si sonaba.
+    const before = this.chains;
+    this.chains = new Map();
+    const placed = (slot: CompiledEffect) => this.fxSlots.get(slot.id);
+    const chainOf = (owner: string, slots: readonly (CompiledEffect | null)[]): FxSlot[] => {
+      const chain = linkChain(slots, placed, live ? before.get(owner) : undefined);
+      this.chains.set(owner, chain);
+      return chain;
+    };
+    this.trackFx = p.mixer.map((t) => chainOf(`track:${t.id}`, t.slots));
+    if (this.chBufOf.length !== nCh) this.chBufOf = new Int32Array(nCh);
+    this.chBufOf.fill(-1);
+    this.fxChannels.length = 0;
+    this.chFx.length = 0;
+    for (let i = 0; i < nCh; i++) {
+      const ch = p.channels[i]!;
+      const chain = chainOf(`channel:${ch.id}`, ch.fx ?? []);
+      // Sin efectos ya, pero con audio dentro de su línea de latencia: sigue por ella.
+      const inFlight = live && this.chStaged[i] === 1;
+      if (chain.length === 0 && !ch.fx?.some((s) => s !== null) && !inFlight) {
+        this.chStaged[i] = 0;
+        // Sus voces van directas a la pista: el día que tenga cadena, empieza
+        // desde ahí y no desde donde la dejó.
+        this.chHeard[i] = ch.audible ? 1 : 0;
+        this.chGL[i] = NaN;
+        this.chGR[i] = NaN;
+        continue;
+      }
+      this.chBufOf[i] = this.fxChannels.length;
+      this.fxChannels.push(i);
+      this.chFx.push(chain);
     }
+    while (this.chBufL.length < this.fxChannels.length) {
+      this.chBufL.push(new Float32Array(MAX_BLOCK));
+      this.chBufR.push(new Float32Array(MAX_BLOCK));
+    }
+    this.reservePdc(p);
+    this.updatePdc(p, !live);
     // Cadenas de entrada por ruta, tabla del modo MIDI y slot vigilado: todo
     // depende de las unidades que acaban de quedar vivas.
     this.rebuildInputChains();
@@ -1871,28 +1868,19 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.pairC = c < 0 ? 0 : c > 1 ? 1 : c;
   }
 
-  /* eslint-disable orbit/no-audio-thread-alloc -- lo llama solo `setSnapshot`: los tempos de los insert se recalculan al cambiar el proyecto. */
   private updateEffectTempos(): void {
-    const p = this.project;
-    if (!p) return;
-    for (const t of p.mixer) {
-      for (const slot of t.slots) {
-        if (slot) this.effects.get(slot.id)?.setTempo?.(this.tempo);
-      }
-    }
-    for (const ci of this.fxChannels) {
-      for (const slot of p.channels[ci]?.fx ?? []) {
-        if (slot) this.effects.get(slot.id)?.setTempo?.(this.tempo);
-      }
-    }
+    this.tempoTo(this.trackFx);
+    this.tempoTo(this.chFx);
     // La cadena de entrada también se oye a tempo (un delay en la entrada).
-    for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
-      const len = this.routeChainLen[r]!;
-      const units = this.routeChainUnits[r]!;
-      for (let s = 0; s < len; s++) units[s]?.setTempo?.(this.tempo);
+    this.tempoTo(this.inputFx);
+  }
+
+  private tempoTo(chains: readonly (readonly FxSlot[])[]): void {
+    for (let c = 0; c < chains.length; c++) {
+      const chain = chains[c]!;
+      for (let s = 0; s < chain.length; s++) chain[s]!.unit.setTempo?.(this.tempo);
     }
   }
-  /* eslint-enable orbit/no-audio-thread-alloc */
 
   /**
    * Avisa a los efectos sincronizados del tempo EFECTIVO del bloque. Una sola
@@ -1935,7 +1923,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
       // Si el proyecto ya referencia este plugin, re-instancia sus slots. Hay
       // que BORRAR primero las unidades de ese plugin de `this.effects`: como el
-      // id del slot no cambia, `ensureUnit` reutilizaría la unidad vieja y
+      // id del slot no cambia, `setSnapshot` reutilizaría la unidad vieja y
       // seguiría corriendo el código anterior (o el bypass permanente si aquella
       // versión lanzó). Las voces de instrumento no: la fábrica nueva entra en
       // la siguiente nota.
@@ -1968,26 +1956,47 @@ export class KernelCore {  private project: CompiledProject | null = null;
     }
   }
 
-  /* eslint-disable orbit/no-audio-thread-alloc -- construye la unidad del plugin de instrumento (mismo caso que `spawnVoice`). */
+  /* eslint-disable orbit/no-audio-thread-alloc -- las instancias de plugin se crean al cambiar el proyecto o al llegar un mensaje, entre bloques. */
   private makePluginUnit(pluginId: string | undefined): EffectUnit | null {
     const factory = pluginId ? this.plugins.get(pluginId) : undefined;
     if (!factory) return null;
-    let inst: PluginInstance;
-    try {
-      inst = factory(this.sr);
-      if (!inst || typeof inst.process !== 'function') return null;
-    } catch {
-      return null;
-    }
+    const make = (): PluginInstance | null => {
+      try {
+        const made = factory(this.sr);
+        return made && typeof made.process === 'function' ? made : null;
+      } catch {
+        return null;
+      }
+    };
+    const first = make();
+    if (!first) return null;
+    let inst = first;
+    let params: Record<string, number> = {};
     let broken = false;
+    let stale = false;
+    const setParams = (p: Record<string, number>): void => {
+      params = p;
+      if (broken) return;
+      try {
+        inst.setParams?.(p);
+      } catch {
+        broken = true;
+      }
+    };
     return {
-      setParams: (p) => {
-        if (broken) return;
-        try {
-          inst.setParams?.(p);
-        } catch {
-          broken = true;
-        }
+      setParams,
+      // Un plugin no sabe vaciarse, y hacer otro reserva memoria: aquí solo se
+      // apunta, y `renew` lo cambia en el próximo mensaje.
+      reset: () => {
+        stale = true;
+        this.pluginsStale = true;
+      },
+      renew: () => {
+        if (!stale) return;
+        stale = false;
+        inst = make() ?? inst;
+        broken = false;
+        setParams(params);
       },
       process: (l, r, n) => {
         if (broken) return;
@@ -2010,6 +2019,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
       },
     };
+  }
+
+  /** Una instancia nueva en el sitio de cada plugin que paró con algo dentro. */
+  private renewPlugins(): void {
+    this.pluginsStale = false;
+    for (const units of [this.effects, this.inputUnits]) for (const unit of units.values()) unit.renew?.();
   }
   /* eslint-enable orbit/no-audio-thread-alloc */
 
@@ -2678,63 +2693,30 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.posSeconds = this.secondsAtBeatRuntime(this.posBeats);
   }
 
+  /** Una cadena de inserts (de canal o de pista) sobre `bl`/`br`. */
+  private runChain(chain: readonly FxSlot[], bl: Float32Array, br: Float32Array, n: number): void {
+    for (let s = 0; s < chain.length; s++) {
+      const fx = chain[s]!;
+      if (fx.idle) {
+        fx.clean();
+        continue;
+      }
+      const sc = fx.slot.sidechainSource;
+      const scL = sc !== undefined ? this.lastL[sc] ?? null : null;
+      const scR = sc !== undefined ? this.lastR[sc] ?? null : null;
+      fx.process(bl, br, n, scL, scR);
+    }
+  }
+
   /**
-   * Una cadena de inserts (de canal o de pista) sobre `bl`/`br`, con el
-   * dry/wet de cada slot. Si el `mix` de un slot cambió desde el bloque
-   * anterior, el cruce va en rampa por muestra (02-H5); si no, la mezcla de
-   * siempre, tal cual.
+   * Una cadena que vuelve de estar callada: sus efectos, ya como digan los
+   * slots. `rise`: a la primera que procesa le llega la señal desde 0.
    */
-  private runSlots(
-    slots: readonly (CompiledEffect | null)[],
-    bl: Float32Array,
-    br: Float32Array,
-    n: number,
-  ): void {
-    for (let s = 0; s < slots.length; s++) {
-      const slot = slots[s];
-      if (!slot || !slot.enabled) continue;
-      const unit = this.effects.get(slot.id);
-      if (!unit) continue;
-      const mix = slot.mix;
-      // El `mix` anterior se lee y se compara dentro del array, sin sacarlo a
-      // una variable que mezcle dos orígenes: esa mezcla empaquetaba un
-      // HeapNumber por slot y bloque (~7 KB/s medido en `alloc-heap-v1`).
-      const st = this.slotMix.get(slot.id);
-      let rampMix = false;
-      if (st !== undefined) {
-        rampMix = !Number.isNaN(st[0]!) && st[0]! !== mix;
-        MIX_PREV[0] = st[0]!;
-        st[0] = mix;
-      }
-      const useDry = mix < 0.999 || rampMix;
-      if (useDry) {
-        this.copiar(this.dryL, bl, n);
-        this.copiar(this.dryR, br, n);
-      }
-      const scIdx = slot.sidechainSource;
-      const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
-      const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
-      unit.process(bl, br, n, scL, scR);
-      // Con latencia, el mojado sale tarde: el seco se retrasa lo mismo para
-      // que el dry/wet no sea un filtro peine (02-H3).
-      if (useDry) {
-        const lat = unit.latency;
-        if (lat !== undefined && lat > 0) this.alignDry(slot.id, lat, n);
-      }
-      if (rampMix) {
-        const m0 = MIX_PREV[0]!;
-        const step = (mix - m0) / n;
-        for (let i = 0; i < n; i++) {
-          const m = m0 + step * (i + 1);
-          bl[i] = this.dryL[i]! * (1 - m) + bl[i]! * m;
-          br[i] = this.dryR[i]! * (1 - m) + br[i]! * m;
-        }
-      } else if (useDry) {
-        for (let i = 0; i < n; i++) {
-          bl[i] = this.dryL[i]! * (1 - mix) + bl[i]! * mix;
-          br[i] = this.dryR[i]! * (1 - mix) + br[i]! * mix;
-        }
-      }
+  private landChain(chain: readonly FxSlot[], rise: boolean): void {
+    for (let s = 0; s < chain.length; s++) {
+      const fx = chain[s]!;
+      fx.land(rise);
+      if (!fx.idle) rise = false;
     }
   }
 
@@ -2853,24 +2835,15 @@ export class KernelCore {  private project: CompiledProject | null = null;
   /**
    * Pasa los buffers (ya a cero) por los slots encendidos de una cadena
    * muteada, para que sus colas sigan decayendo sin sonar (02-H4). Devuelve
-   * si la salida quedó por debajo de `DRAIN_FLOOR`. El `mix` no se aplica:
-   * no cambia el estado de la unidad y la salida se tira.
+   * si la salida quedó por debajo de `DRAIN_FLOOR`.
    */
-  private drainSlots(
-    slots: readonly (CompiledEffect | null)[],
-    bl: Float32Array,
-    br: Float32Array,
-    n: number,
-  ): boolean {
-    for (let s = 0; s < slots.length; s++) {
-      const slot = slots[s];
-      if (!slot || !slot.enabled) continue;
-      const unit = this.effects.get(slot.id);
-      if (!unit) continue;
-      const scIdx = slot.sidechainSource;
-      const scL = scIdx !== undefined ? this.lastL[scIdx] ?? null : null;
-      const scR = scIdx !== undefined ? this.lastR[scIdx] ?? null : null;
-      unit.process(bl, br, n, scL, scR);
+  private drainChain(chain: readonly FxSlot[], bl: Float32Array, br: Float32Array, n: number): boolean {
+    for (let s = 0; s < chain.length; s++) {
+      const fx = chain[s]!;
+      const sc = fx.slot.sidechainSource;
+      const scL = sc !== undefined ? this.lastL[sc] ?? null : null;
+      const scR = sc !== undefined ? this.lastR[sc] ?? null : null;
+      fx.drain(bl, br, n, scL, scR);
     }
     for (let i = 0; i < n; i++) {
       if (bl[i]! > DRAIN_FLOOR || bl[i]! < -DRAIN_FLOOR || br[i]! > DRAIN_FLOOR || br[i]! < -DRAIN_FLOOR) {
@@ -2881,64 +2854,39 @@ export class KernelCore {  private project: CompiledProject | null = null;
   }
 
   /**
-   * Recalcula la compensación de latencia (02-H3): latencias por canal y por
-   * pista, propagación por el grafo en orden topológico y el retardo de cada
-   * rama. Por bloque y sin alocar salvo cuando aparece una latencia nueva o
-   * más larga (crea su línea: un evento, como nacer una voz).
+   * Latencia de cada canal y de cada pista, y lo que tarda la rama más lenta de
+   * cada entrada, por el grafo en orden topológico (02-H3). Con `worst`, como si
+   * todo estuviera encendido y en su peor caso. Devuelve si hay alguna.
    */
-  /* eslint-disable orbit/no-audio-thread-alloc -- solo crea una línea de retardo cuando aparece o crece una latencia (`pdcLine`), un evento; el resto es aritmética sobre arrays preasignados en `setSnapshot`. */
-  private updatePdc(p: CompiledProject): void {
+  private propagatePdc(p: CompiledProject, worst: boolean): boolean {
     const nt = p.mixer.length;
     const pin = this.pdcIn;
     const pout = this.pdcOut;
-    const slotLat = this.pdcSlotLat;
+    const chLat = this.pdcChLat;
     let any = false;
-    for (let c = 0; c < p.channels.length; c++) {
-      const fx = p.channels[c]!.fx;
-      let lat = 0;
-      if (fx) {
-        for (let s = 0; s < fx.length; s++) {
-          const slot = fx[s];
-          if (!slot || !slot.enabled) continue;
-          lat += this.effects.get(slot.id)?.latency ?? 0;
-        }
-      }
-      this.pdcChLat[c] = Math.round(lat);
-      if (lat > 0) any = true;
-    }
-    for (let t = 0; t < nt; t++) {
-      const slots = p.mixer[t]!.slots;
-      let lat = 0;
-      for (let s = 0; s < slots.length; s++) {
-        const slot = slots[s];
-        if (!slot || !slot.enabled) continue;
-        lat += this.effects.get(slot.id)?.latency ?? 0;
-      }
-      slotLat[t] = Math.round(lat);
-      if (lat > 0) any = true;
-      pin[t] = 0;
-    }
-    if (!any) {
-      if (this.pdcActive) {
-        this.pdcActive = false;
-        pout.fill(0);
-      }
-      return;
-    }
-    this.pdcActive = true;
+    pin.fill(0);
+    chLat.fill(0);
     // Entradas de cada pista: sus canales con latencia…
-    for (let c = 0; c < p.channels.length; c++) {
-      const lat = this.pdcChLat[c]!;
+    for (let c = 0; c < this.fxChannels.length; c++) {
+      const lat = chainLatency(this.chFx[c]!, worst);
       if (lat === 0) continue;
-      const t = Math.min(nt - 1, Math.max(0, p.channels[c]!.mixerTrack));
+      any = true;
+      const ci = this.fxChannels[c]!;
+      const t = Math.min(nt - 1, Math.max(0, p.channels[ci]!.mixerTrack));
+      chLat[ci] = lat;
       if (lat > pin[t]!) pin[t] = lat;
     }
+    for (let t = 0; t < nt; t++) {
+      pout[t] = chainLatency(this.trackFx[t]!, worst);
+      if (pout[t]! > 0) any = true;
+    }
+    if (!any) return false;
     // …y las pistas que desembocan en ella, que en orden topológico ya están.
     const order = p.mixerOrder;
     for (let i = 0; i < order.length; i++) {
       const t = order[i]!;
       const track = p.mixer[t]!;
-      pout[t] = pin[t]! + slotLat[t]!;
+      pout[t]! += pin[t]!;
       if (t === 0) continue;
       const to = track.routeTo;
       if (to !== null && to >= 0 && to < nt && pout[t]! > pin[to]!) pin[to] = pout[t]!;
@@ -2947,34 +2895,84 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (dst >= 0 && dst < nt && pout[t]! > pin[dst]!) pin[dst] = pout[t]!;
       }
     }
-    // Retardos: lo directo a cada pista, cada canal con latencia, cada ruta y
-    // cada envío, lo que les falta hasta la rama más lenta de su destino. Una
-    // arista hacia atrás (un ciclo que el orden rompió) no se retrasa.
-    for (let t = 0; t < nt; t++) {
-      const d = pin[t]!;
-      this.pdcDirect[t] = pdcLine(this.pdcDirect[t] ?? null, d);
-    }
+    return true;
+  }
+
+  /* eslint-disable orbit/no-audio-thread-alloc -- corre al cambiar el proyecto (`setSnapshot`), entre bloques: las líneas que harán falta en `process` se crean aquí. */
+  /**
+   * Crea las líneas de retardo que este proyecto puede llegar a necesitar, con
+   * sitio para el peor caso: encender un efecto en vivo ya no reserva memoria.
+   */
+  private reservePdc(p: CompiledProject): void {
+    if (!this.propagatePdc(p, true)) return;
+    const nt = p.mixer.length;
+    const pin = this.pdcIn;
+    const fit = (line: PdcDelay | null | undefined, max: number): PdcDelay | null => {
+      if (max === 0 || (line && line.capacity >= max)) return line ?? null;
+      return line ? line.grown(max) : new PdcDelay(max, this.fxFade);
+    };
     for (let c = 0; c < p.channels.length; c++) {
-      const lat = this.pdcChLat[c]!;
-      if (lat === 0) continue;
+      if (this.pdcChLat[c] === 0) continue;
       const t = Math.min(nt - 1, Math.max(0, p.channels[c]!.mixerTrack));
-      this.pdcCh[c] = pdcLine(this.pdcCh[c] ?? null, Math.max(0, pin[t]! - lat));
+      this.pdcCh[c] = fit(this.pdcCh[c], pin[t]!);
     }
-    for (let t = 1; t < nt; t++) {
+    for (let t = 0; t < nt; t++) {
+      this.pdcDirect[t] = fit(this.pdcDirect[t], pin[t]!);
+      if (t === 0) continue;
+      const track = p.mixer[t]!;
+      if (track.routeTo !== null) this.pdcRoute[t] = fit(this.pdcRoute[t], pin[track.routeTo] ?? 0);
+      const lines = this.pdcSend[t]!;
+      for (let si = 0; si < track.sends.length; si++) {
+        lines[si] = fit(lines[si], pin[track.sends[si]!.target] ?? 0);
+      }
+    }
+  }
+  /* eslint-enable orbit/no-audio-thread-alloc */
+
+  /**
+   * Recalcula la compensación y le pide a cada línea su retardo: lo directo a
+   * cada pista, cada canal con latencia, cada ruta y cada envío, lo que les
+   * falta hasta la rama más lenta de su destino. Una arista hacia atrás (un
+   * ciclo que el orden rompió) no se retrasa. `settle`: no suena nada, así que
+   * de una; si no, cada línea funde hasta su sitio (`PdcDelay`).
+   */
+  private updatePdc(p: CompiledProject, settle: boolean): void {
+    this.pdcDirty = false;
+    this.pdcAny = this.propagatePdc(p, false);
+    if (this.pdcAny) this.pdcActive = true;
+    else if (!this.pdcActive) return;
+    const nt = p.mixer.length;
+    const pin = this.pdcIn;
+    const pout = this.pdcOut;
+    for (let c = 0; c < p.channels.length; c++) {
+      const t = Math.min(nt - 1, Math.max(0, p.channels[c]!.mixerTrack));
+      const lat = this.pdcChLat[c]!;
+      setLag(this.pdcCh[c], Math.max(0, pin[t]! - lat), settle);
+      if (settle && lat > 0) this.chStaged[c] = 1;
+    }
+    for (let t = 0; t < nt; t++) {
+      setLag(this.pdcDirect[t], pin[t]!, settle);
+      if (t === 0) continue;
       const track = p.mixer[t]!;
       const to = track.routeTo;
-      if (to !== null && to >= 0 && to < nt) {
-        const d = Math.max(0, pin[to]! - pout[t]!);
-        this.pdcRoute[t] = pdcLine(this.pdcRoute[t] ?? null, d);
-      }
+      const routed = to !== null && to >= 0 && to < nt;
+      // Una pista que no va a ningún sitio no pasa por su línea: que no guarde nada.
+      setLag(this.pdcRoute[t], routed ? Math.max(0, pin[to]! - pout[t]!) : 0, settle || !routed);
       const lines = this.pdcSend[t]!;
-      for (let si = 0; si < track.sends.length && si < lines.length; si++) {
+      for (let si = 0; si < track.sends.length; si++) {
         const dst = track.sends[si]!.target;
         if (dst < 0 || dst >= nt) continue;
-        const d = Math.max(0, pin[dst]! - pout[t]!);
-        lines[si] = pdcLine(lines[si] ?? null, d);
+        setLag(lines[si], Math.max(0, pin[dst]! - pout[t]!), settle);
       }
     }
+  }
+
+  /** Pasa un bloque por su línea de compensación. False: está quieta en 0 y no hace falta. */
+  private lagged(line: PdcDelay | null | undefined, bl: Float32Array, br: Float32Array, n: number): boolean {
+    if (!line || line.idle) return false;
+    this.pdcBusy = true;
+    line.process(bl, br, n);
+    return true;
   }
 
   /**
@@ -2984,8 +2982,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
    */
   private pdcPreMix(nTracks: number, n: number): void {
     for (let t = 0; t < nTracks; t++) {
-      const line = this.pdcDirect[t];
-      if (line && line.delay > 0) line.process(this.bufL[t]!, this.bufR[t]!, n);
+      this.lagged(this.pdcDirect[t], this.bufL[t]!, this.bufR[t]!, n);
       if (this.pdcStaged[t] === 1) {
         this.pdcStaged[t] = 0;
         const bl = this.bufL[t]!;
@@ -3005,9 +3002,24 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * su pista lista para recibirlo por `pdcStage` (true). Sin latencia, false.
    */
   private pdcStageChannel(chIndex: number, track: number, bl: Float32Array, br: Float32Array, n: number): boolean {
-    if (this.pdcChLat[chIndex]! <= 0) return false;
     const line = this.pdcCh[chIndex];
-    if (line && line.delay > 0) line.process(bl, br, n);
+    if (!line) return false;
+    const direct = this.pdcDirect[track];
+    // Se pasa a lo directo de su pista solo cuando ninguna de las dos líneas
+    // guarda nada: con el retardo a medio cambiar, ese audio se perdería.
+    if (this.pdcChLat[chIndex] === 0 && (this.chStaged[chIndex] === 0 || (line.idle && (!direct || direct.idle)))) {
+      this.chStaged[chIndex] = 0;
+      return false;
+    }
+    if (this.chStaged[chIndex] === 0) {
+      // Hasta ahora iba con lo directo de su pista, y su línea aún va a sacar lo
+      // último que le llegó: la propia empieza vacía y en ese mismo retardo.
+      this.chStaged[chIndex] = 1;
+      const delay = line.delay;
+      line.settle(direct?.current ?? 0);
+      line.delay = delay;
+    }
+    this.lagged(line, bl, br, n);
     if (this.pdcStaged[track] === 0) {
       this.pdcStageL[track]!.fill(0, 0, n);
       this.pdcStageR[track]!.fill(0, 0, n);
@@ -3030,30 +3042,18 @@ export class KernelCore {  private project: CompiledProject | null = null;
     n: number,
   ): boolean {
     const line = this.pdcRoute[t];
-    if (!line || line.delay <= 0) return false;
+    if (!line || line.idle) return false;
     const sl = this.pdcScratchL;
     const sr = this.pdcScratchR;
     this.copiar(sl, bl, n);
     this.copiar(sr, br, n);
-    line.process(sl, sr, n);
+    this.lagged(line, sl, sr, n);
     for (let i = 0; i < n; i++) {
       dl[i]! += sl[i]!;
       dr[i]! += sr[i]!;
     }
     return true;
   }
-
-  /** El seco del slot en `dryL/R`, retrasado `lat` muestras (su línea, por id de slot). */
-  private alignDry(slotId: string, lat: number, n: number): void {
-    let line = this.pdcDry.get(slotId);
-    if (!line || line.capacity < lat) {
-      line = new PdcDelay(lat);
-      this.pdcDry.set(slotId, line);
-    }
-    line.delay = Math.round(lat);
-    line.process(this.dryL, this.dryR, n);
-  }
-  /* eslint-enable orbit/no-audio-thread-alloc */
 
   /**
    * Latencia de la mezcla respecto al timeline, en muestras: la que sale del
@@ -3496,21 +3496,11 @@ export class KernelCore {  private project: CompiledProject | null = null;
     const implicit = this.routeCount === 0;
     const routes = this.inputListening && p ? (implicit ? 1 : this.routeCount) : 0;
     for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
-      const track = r < routes ? (implicit ? this.inputTrack : this.routeTrack[r]!) : -1;
-      const slots = track >= 0 ? p?.mixer[track]?.inputSlots : undefined;
-      if (!slots || !slots.some((s) => s !== null)) {
-        this.routeChainLen[r] = 0;
-        this.routeChainUnits[r] = [];
-        this.routeChainSlots[r] = [];
-        this.routeLatency[r] = 0;
-        continue;
-      }
-      const units: (EffectUnit | null)[] = [];
+      const at = r < routes ? (implicit ? this.inputTrack : this.routeTrack[r]!) : -1;
+      const track = at >= 0 ? p?.mixer[at] : undefined;
+      const slots = track?.inputSlots ?? [];
       for (const slot of slots) {
-        if (!slot) {
-          units.push(null);
-          continue;
-        }
+        if (!slot) continue;
         const key = `${slot.id}@${r}`;
         alive.add(key);
         let unit = this.inputUnits.get(key);
@@ -3519,18 +3509,30 @@ export class KernelCore {  private project: CompiledProject | null = null;
             (slot.kind === 'plugin'
               ? this.makePluginUnit(slot.pluginId)
               : createEffect(slot.kind, this.sr)) ?? undefined;
-          if (unit) this.inputUnits.set(key, unit);
+          if (!unit) continue;
+          this.inputUnits.set(key, unit);
         }
-        unit?.setParams(slot.params);
-        unit?.setTempo?.(this.tempo);
-        units.push(unit ?? null);
+        unit.setParams(slot.params);
+        unit.setTempo?.(this.tempo);
+        const fx = this.inputFxSlots.get(key);
+        if (fx?.unit === unit) fx.slot = slot;
+        else this.inputFxSlots.set(key, new FxSlot(slot, unit, this.fxFade, true));
       }
-      this.routeChainUnits[r] = units;
-      this.routeChainSlots[r] = slots;
-      this.routeChainLen[r] = slots.length;
+      // Lo que se acaba de quitar acaba de irse, si la ruta sigue en su pista.
+      const owner = track?.id ?? '';
+      const before = this.routeRan[r]! > 0 && this.inputFxOwner[r] === owner ? this.inputFx[r] : undefined;
+      this.inputFx[r] = linkChain(
+        slots,
+        (slot) => (alive.has(`${slot.id}@${r}`) ? this.inputFxSlots.get(`${slot.id}@${r}`) : undefined),
+        before,
+      );
+      this.inputFxOwner[r] = owner;
+      if (this.inputFx[r]!.length === 0) this.routeLatency[r] = 0;
     }
     for (const key of [...this.inputUnits.keys()]) {
-      if (!alive.has(key)) this.inputUnits.delete(key);
+      if (alive.has(key)) continue;
+      this.inputUnits.delete(key);
+      this.inputFxSlots.delete(key);
     }
     this.rebuildMidiTargets();
     this.resolveWatch();
@@ -3542,26 +3544,14 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * ruta)—. Por bloque, `feedMidiTargets` solo rellena las tablas de notas.
    */
   private rebuildMidiTargets(): void {
-    const p = this.project;
     this.midiSlots.length = 0;
     this.midiUnits.length = 0;
     const channels: number[] = [];
-    const add = (slot: CompiledEffect | null, unit: EffectUnit | null | undefined): void => {
-      if (!slot || slot.kind !== 'autotune' || slot.midiSource === undefined) return;
-      if (!unit || !unit.setTargetNotes) return;
+    for (const { slot, unit } of [...this.trackFx, ...this.chFx, ...this.inputFx].flat()) {
+      if (slot.kind !== 'autotune' || slot.midiSource === undefined || !unit.setTargetNotes) continue;
       this.midiSlots.push(slot);
       this.midiUnits.push(unit);
       channels.push(slot.midiSource);
-    };
-    if (p) {
-      for (const t of p.mixer) for (const slot of t.slots) add(slot, slot ? this.effects.get(slot.id) : null);
-      for (const ci of this.fxChannels) {
-        for (const slot of p.channels[ci]?.fx ?? []) add(slot, slot ? this.effects.get(slot.id) : null);
-      }
-      for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
-        const len = this.routeChainLen[r]!;
-        for (let s = 0; s < len; s++) add(this.routeChainSlots[r]![s] ?? null, this.routeChainUnits[r]![s]);
-      }
     }
     this.midiCount = this.midiSlots.length;
     this.midiChannel = Int32Array.from(channels);
@@ -3580,10 +3570,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     if (id !== null) {
       unit = this.effects.get(id) ?? null;
       if (!unit) {
-        for (let r = 0; r < MAX_INPUT_ROUTES && !unit; r++) {
-          if (this.routeChainLen[r] === 0) continue;
-          unit = this.inputUnits.get(`${id}@${r}`) ?? null;
-        }
+        for (let r = 0; r < MAX_INPUT_ROUTES && !unit; r++) unit = this.inputUnits.get(`${id}@${r}`) ?? null;
       }
     }
     if (unit === this.watchUnit) return;
@@ -3635,65 +3622,19 @@ export class KernelCore {  private project: CompiledProject | null = null;
     this.inChanCount = count;
   }
 
-  // ── Proceso principal ─────────────────────────────────────────────────────
-
   /**
-   * `inL`/`inR` son la entrada en vivo del nodo (micro, instrumento). Llegan
-   * como parámetros y no como estado porque el worklet las recibe por bloque:
-   * el render offline y las pruebas simplemente no las pasan.
-   *
-   * `inL` admite además el ARRAY DE CANALES entero, que es lo que da el nodo
-   * cuando hay una interfaz de varias entradas enchufada: el reparto de cada
-   * canal a su pista lo decide `setInputRoutes` (ver `bindInput`).
+   * Entrada en vivo. Va aquí, con los buffers de pista recién puestos a
+   * cero y ANTES de que la mesa procese nada: eso es exactamente
+   * "pre-inserts" — lo que entra por el micro pasa por los efectos de su
+   * pista, su EQ y su fader igual que si fuera audio del proyecto. Es lo
+   * único que hace útil el monitor: cantar oyendo el reverb y el compresor
+   * que va a llevar la toma, no la voz seca.
    */
-  process(
-    outL: Float32Array,
-    outR: Float32Array,
+  private mixInput(
+    inL: Float32Array | readonly (Float32Array | undefined)[] | undefined,
+    inR: Float32Array | undefined,
     n: number,
-    inL?: Float32Array | readonly (Float32Array | undefined)[],
-    inR?: Float32Array,
   ): void {
-    // Todo el kernel asume el quantum de 128 (`MAX_BLOCK`). Un host con otro
-    // quantum dejaría buffers cortos y las escrituras fuera de rango se
-    // descartarían en silencio: mejor recortar y sonar recortado que perder
-    // muestras sin avisar.
-    n = Math.min(n, MAX_BLOCK, outL.length, outR.length);
-    if (n <= 0) return;
-    const p = this.project;
-    // Samples que esperaban a que muriese la voz que los leía. Las voces solo
-    // mueren aquí dentro, así que el reintento tiene que vivir aquí; en el caso
-    // normal —nada pendiente— es una comparación de enteros por bloque y no se
-    // toca el mapa ni se aloca nada.
-    if (this.pendingRelease.length > 0) this.flushPendingRelease();
-    outL.fill(0, 0, n);
-    outR.fill(0, 0, n);
-    // Antes que nada: la cuenta puede ENCENDER el transporte en este bloque.
-    const countIn = this.renderCountIn(n);
-    if (!p) {
-      if (countIn) this.mixCountIn(outL, outR, n);
-      return;
-    }
-
-
-
-    const nTracks = p.mixer.length;
-    for (let t = 0; t < nTracks; t++) {
-      this.bufL[t]!.fill(0, 0, n);
-      this.bufR[t]!.fill(0, 0, n);
-    }
-    for (let c = 0; c < this.fxChannels.length; c++) {
-      this.chBufL[c]!.fill(0, 0, n);
-      this.chBufR[c]!.fill(0, 0, n);
-    }
-
-    /*
-     * Entrada en vivo. Va aquí, con los buffers de pista recién puestos a
-     * cero y ANTES de que la mesa procese nada: eso es exactamente
-     * "pre-inserts" — lo que entra por el micro pasa por los efectos de su
-     * pista, su EQ y su fader igual que si fuera audio del proyecto. Es lo
-     * único que hace útil el monitor: cantar oyendo el reverb y el compresor
-     * que va a llevar la toma, no la voz seca.
-     */
     // Modo MIDI del Autotune: las notas vivas de cada canal fuente, antes de
     // que nada pase por un afinador en este bloque (entrada e inserts).
     if (this.midiCount > 0) this.feedMidiTargets();
@@ -3775,7 +3716,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
           wl[i] = cl[i]! * g;
           wr[i] = cr[i]! * g;
         }
-        this.routeLatency[r] = this.runInputChain(r, wl, wr, count);
+        this.routeLatency[r] = this.runInputChain(this.inputFx[r]!, wl, wr, count);
         if (capAt >= 0) this.writePrinted(r, capAt, count, g);
         if (!monitorOn || !dl || !dr) continue;
         for (let i = 0; i < count; i++) {
@@ -3788,7 +3729,61 @@ export class KernelCore {  private project: CompiledProject | null = null;
       this.inputPeak = 0;
       this.routePeak.fill(0);
     }
+    this.restInputChains();
+  }
 
+  // ── Proceso principal ─────────────────────────────────────────────────────
+
+  /**
+   * `inL`/`inR` son la entrada en vivo del nodo (micro, instrumento). Llegan
+   * como parámetros y no como estado porque el worklet las recibe por bloque:
+   * el render offline y las pruebas simplemente no las pasan.
+   *
+   * `inL` admite además el ARRAY DE CANALES entero, que es lo que da el nodo
+   * cuando hay una interfaz de varias entradas enchufada: el reparto de cada
+   * canal a su pista lo decide `setInputRoutes` (ver `bindInput`).
+   */
+  process(
+    outL: Float32Array,
+    outR: Float32Array,
+    n: number,
+    inL?: Float32Array | readonly (Float32Array | undefined)[],
+    inR?: Float32Array,
+  ): void {
+    // Todo el kernel asume el quantum de 128 (`MAX_BLOCK`). Un host con otro
+    // quantum dejaría buffers cortos y las escrituras fuera de rango se
+    // descartarían en silencio: mejor recortar y sonar recortado que perder
+    // muestras sin avisar.
+    n = Math.min(n, MAX_BLOCK, outL.length, outR.length);
+    if (n <= 0) return;
+    const p = this.project;
+    // Samples que esperaban a que muriese la voz que los leía. Las voces solo
+    // mueren aquí dentro, así que el reintento tiene que vivir aquí; en el caso
+    // normal —nada pendiente— es una comparación de enteros por bloque y no se
+    // toca el mapa ni se aloca nada.
+    if (this.pendingRelease.length > 0) this.flushPendingRelease();
+    outL.fill(0, 0, n);
+    outR.fill(0, 0, n);
+    // Antes que nada: la cuenta puede ENCENDER el transporte en este bloque.
+    const countIn = this.renderCountIn(n);
+    if (!p) {
+      if (countIn) this.mixCountIn(outL, outR, n);
+      return;
+    }
+
+
+
+    const nTracks = p.mixer.length;
+    for (let t = 0; t < nTracks; t++) {
+      this.bufL[t]!.fill(0, 0, n);
+      this.bufR[t]!.fill(0, 0, n);
+    }
+    for (let c = 0; c < this.fxChannels.length; c++) {
+      this.chBufL[c]!.fill(0, 0, n);
+      this.chBufR[c]!.fill(0, 0, n);
+    }
+
+    this.mixInput(inL, inR, n);
 
     // El playhead puede quedar FUERA de la región de loop sin haberse salido
     // tocando: pasar de SONG (beat 200) a PAT (loop de 16), encoger el
@@ -3814,10 +3809,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
     // latencia de una unidad (el modo del Autotune). Solo cuando algo pudo
     // cambiarla: sumar `latency` de todas las unidades en cada bloque
     // empaquetaba números (la propiedad es de clases distintas).
-    if (this.pdcDirty) {
-      this.pdcDirty = false;
-      this.updatePdc(p);
-    }
+    if (this.pdcDirty) this.updatePdc(p, false);
 
     const spb = this.tempo / 60 / this.sr; // beats por sample
     const blockBeats = n * spb;
@@ -3931,6 +3923,9 @@ export class KernelCore {  private project: CompiledProject | null = null;
         }
         VOICE_G[0] = ngL;
         VOICE_G[1] = ngR;
+        // Si un día vuelve a ir directa, que no arranque en rampa desde una
+        // ganancia de antes de tener cadena.
+        av.gL = NaN;
         tl = this.chBufL[slot]!;
         tr = this.chBufR[slot]!;
       } else {
@@ -3992,27 +3987,34 @@ export class KernelCore {  private project: CompiledProject | null = null;
       // El bloque en que se mutea todavía pasa por la cadena y sale en rampa
       // hasta 0 (02-H5); el drenaje empieza en el siguiente.
       const muted = !ch.audible;
+      const chain = this.chFx[c]!;
       if (muted && this.chHeard[chIndex] === 0) {
         this.chGL[chIndex] = 0;
         this.chGR[chIndex] = 0;
-        if (this.chDrain[chIndex]! > 0 && ch.fx) {
+        if (this.chDrain[chIndex]! > 0) {
           bl.fill(0, 0, n);
           br.fill(0, 0, n);
-          const quiet = this.drainSlots(ch.fx, bl, br, n);
+          const quiet = this.drainChain(chain, bl, br, n);
           this.chQuiet[chIndex] = quiet ? this.chQuiet[chIndex]! + n : 0;
           this.chDrain[chIndex] =
             this.chQuiet[chIndex]! >= DRAIN_QUIET_SECONDS * this.sr ? 0 : this.chDrain[chIndex]! - n;
         }
+        // Callado no tiene nada en su línea de latencia: si ya no la necesita,
+        // vuelve por la de su pista.
+        if (this.pdcChLat[chIndex] === 0) this.chStaged[chIndex] = 0;
         continue;
       }
       if (muted) {
         this.chHeard[chIndex] = 0;
         this.chDrain[chIndex] = DRAIN_MAX_SECONDS * this.sr;
         this.chQuiet[chIndex] = 0;
-      } else {
+      } else if (this.chHeard[chIndex] === 0) {
         this.chHeard[chIndex] = 1;
+        this.landChain(chain, true);
+        const line = this.pdcCh[chIndex];
+        line?.settle(line.delay);
       }
-      if (ch.fx) this.runSlots(ch.fx, bl, br, n);
+      this.runChain(chain, bl, br, n);
       const track = Math.min(nTracks - 1, Math.max(0, ch.mixerTrack));
       // Canal con latencia propia (02-H3): se retrasa lo que le falta hasta
       // la rama más lenta de su pista y entra por el buffer de la pista que
@@ -4260,7 +4262,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
       let needsPre = false;
       for (let s = 0; s < track.sends.length; s++) {
         const send = track.sends[s]!;
-        if (send.tap === 'pre' && !send.mute) {
+        if (send.tap === 'pre' && (!send.mute || this.pdcActive)) {
           needsPre = true;
           break;
         }
@@ -4276,7 +4278,7 @@ export class KernelCore {  private project: CompiledProject | null = null;
         if (this.trackDrain[t]! > 0) {
           bl.fill(0, 0, n);
           br.fill(0, 0, n);
-          const quiet = this.drainSlots(track.slots, bl, br, n);
+          const quiet = this.drainChain(this.trackFx[t]!, bl, br, n);
           this.trackQuiet[t] = quiet ? this.trackQuiet[t]! + n : 0;
           this.trackDrain[t] =
             this.trackQuiet[t]! >= DRAIN_QUIET_SECONDS * this.sr ? 0 : this.trackDrain[t]! - n;
@@ -4292,11 +4294,12 @@ export class KernelCore {  private project: CompiledProject | null = null;
           this.trackHeard[t] = 0;
           this.trackDrain[t] = DRAIN_MAX_SECONDS * this.sr;
           this.trackQuiet[t] = 0;
-        } else if (track.audible) {
+        } else if (track.audible && this.trackHeard[t] === 0) {
           this.trackHeard[t] = 1;
+          this.landChain(this.trackFx[t]!, true);
         }
         // Slots de efectos
-        this.runSlots(track.slots, bl, br, n);
+        this.runChain(this.trackFx[t]!, bl, br, n);
         // EQ del strip (post-efectos, pre-fader). Plano = ni se toca el audio:
         // los coeficientes solo se recalculan cuando cambian las ganancias.
         const eq = this.trackEq[t];
@@ -4491,21 +4494,26 @@ export class KernelCore {  private project: CompiledProject | null = null;
         sendPrev[si * 2] = gl;
         sendPrev[si * 2 + 1] = gr;
         const ramp = !Number.isNaN(g0l) && (g0l !== gl || g0r !== gr);
-        if (off && !ramp) continue;
+        const quiet = off && !ramp;
+        const line = this.pdcActive ? this.pdcSend[t]![si] : null;
+        const late = !!line && !line.idle;
+        if (quiet && !late) continue;
         const dl = this.bufL[send.target];
         const dr = this.bufR[send.target];
         if (!dl || !dr) continue;
         let sl = send.tap === 'pre' ? this.preL : bl;
         let sr = send.tap === 'pre' ? this.preR : br;
-        // El envío llega antes que la rama más lenta de su destino (02-H3).
-        const sendLine = this.pdcActive ? this.pdcSend[t]![si] : null;
-        if (sendLine && sendLine.delay > 0) {
+        // El envío llega antes que la rama más lenta de su destino (02-H3). Su
+        // línea se escribe también con el envío quitado: al volver a ponerlo
+        // sacaría lo que sonaba cuando se quitó.
+        if (late) {
           this.copiar(this.pdcScratchL, sl, n);
           this.copiar(this.pdcScratchR, sr, n);
           sl = this.pdcScratchL;
           sr = this.pdcScratchR;
-          sendLine.process(sl, sr, n);
+          this.lagged(line, sl, sr, n);
         }
+        if (quiet) continue;
         if (ramp) {
           // Nivel, pan o mute del envío cambiaron: rampa por muestra (02-H5).
           RAMP[0] = g0l;
@@ -4553,6 +4561,10 @@ export class KernelCore {  private project: CompiledProject | null = null;
       }
     }
 
+    // Sin latencias, la compensación se apaga cuando la última línea ha vuelto a 0.
+    if (!this.pdcAny && !this.pdcBusy) this.pdcActive = false;
+    this.pdcBusy = false;
+
     // Medidor de afinación: después de la mesa, cuando ya corrió el slot
     // vigilado (insert o entrada).
     if (this.watchUnit !== null) this.readWatchedTune();
@@ -4566,57 +4578,52 @@ export class KernelCore {  private project: CompiledProject | null = null;
    * se reconocen por identidad: sin construir la clave `${id}@${ruta}` ni
    * alocar nada.
    */
-  private pushInputParams(slot: CompiledEffect, slotIndex: number): void {
+  private pushInputParams(slot: CompiledEffect): void {
     for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
-      if (slotIndex >= this.routeChainLen[r]!) continue;
-      if (this.routeChainSlots[r]![slotIndex] !== slot) continue;
-      this.routeChainUnits[r]![slotIndex]?.setParams(slot.params);
+      const chain = this.inputFx[r]!;
+      for (let s = 0; s < chain.length; s++) {
+        if (chain[s]!.slot === slot) chain[s]!.unit.setParams(slot.params);
+      }
     }
-  }
-
-  /** ¿La cadena de entrada de la ruta tiene algún efecto encendido con unidad? */
-  private inputChainActive(r: number): boolean {
-    const len = this.routeChainLen[r]!;
-    if (len === 0) return false;
-    const slots = this.routeChainSlots[r]!;
-    const units = this.routeChainUnits[r]!;
-    for (let s = 0; s < len; s++) {
-      const slot = slots[s];
-      if (slot && slot.enabled && units[s]) return true;
-    }
-    return false;
   }
 
   /**
-   * Pasa `wl`/`wr` por la cadena de entrada de la ruta, en sitio, con el mismo
-   * `enabled`/`mix` que los inserts (sin sidechain: la entrada no tiene
-   * detector externo). Devuelve la latencia sumada de los slots encendidos.
+   * ¿La cadena de entrada de la ruta cambia algo en este bloque? La que vuelve
+   * de estar parada empieza como recién puesta: sin la cola de antes y sin
+   * entrar fundiendo (una toma está entera desde su primera muestra).
    */
-  private runInputChain(r: number, wl: Float32Array, wr: Float32Array, n: number): number {
-    const len = this.routeChainLen[r]!;
-    const slots = this.routeChainSlots[r]!;
-    const units = this.routeChainUnits[r]!;
-    let latency = 0;
-    for (let s = 0; s < len; s++) {
-      const slot = slots[s];
-      const unit = units[s];
-      if (!slot || !slot.enabled || !unit) continue;
-      latency += unit.latency ?? 0;
-      const mix = slot.mix;
-      const useDry = mix < 0.999;
-      if (useDry) {
-        this.copiar(this.dryL, wl, n);
-        this.copiar(this.dryR, wr, n);
-      }
-      unit.process(wl, wr, n, null, null);
-      if (useDry) {
-        for (let i = 0; i < n; i++) {
-          wl[i] = this.dryL[i]! * (1 - mix) + wl[i]! * mix;
-          wr[i] = this.dryR[i]! * (1 - mix) + wr[i]! * mix;
-        }
-      }
+  private inputChainActive(r: number): boolean {
+    const chain = this.inputFx[r]!;
+    if (this.routeRan[r] === 0) this.landChain(chain, false);
+    this.routeRan[r] = 2;
+    let active = false;
+    for (let s = 0; s < chain.length; s++) {
+      if (chain[s]!.idle) chain[s]!.clean();
+      else active = true;
     }
-    return Math.round(latency);
+    return active;
+  }
+
+  /**
+   * Una cadena de entrada, en sitio (sin sidechain: la entrada no tiene
+   * detector externo). Devuelve la latencia de lo que está encendido.
+   */
+  private runInputChain(chain: readonly FxSlot[], wl: Float32Array, wr: Float32Array, n: number): number {
+    for (let s = 0; s < chain.length; s++) {
+      if (!chain[s]!.idle) chain[s]!.process(wl, wr, n, null, null);
+    }
+    return chainLatency(chain);
+  }
+
+  /** Las cadenas de entrada que no han pasado por este bloque se quedan vacías. */
+  private restInputChains(): void {
+    for (let r = 0; r < MAX_INPUT_ROUTES; r++) {
+      if (this.routeRan[r] === 0) continue;
+      this.routeRan[r]!--;
+      if (this.routeRan[r] !== 0) continue;
+      const chain = this.inputFx[r]!;
+      for (let s = 0; s < chain.length; s++) chain[s]!.clean();
+    }
   }
 
   /**

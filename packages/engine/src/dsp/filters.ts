@@ -140,6 +140,13 @@ export class SVF {
     this.ic2eq = 0;
   }
 
+  /** Vacío y ya en sus coeficientes de ahora: sin historia no hay desde dónde deslizarse. */
+  restart(): void {
+    this.reset();
+    this.g = this.gTarget;
+    this.k = this.kTarget;
+  }
+
   /** type: 0 LP, 1 HP, 2 BP, 3 notch. */
   tick(x: number, type: number): number {
     // `smoothCoef` = 0 (llamante por muestra) deja estas dos líneas en la
@@ -588,6 +595,13 @@ export class Biquad {
   reset(): void {
     this.z1 = 0;
     this.z2 = 0;
+  }
+
+  /** Vacío y ya en sus coeficientes de ahora: sin historia no hay desde dónde deslizarse. */
+  restart(): void {
+    this.reset();
+    this.b0 = this.b0T; this.b1 = this.b1T; this.b2 = this.b2T;
+    this.a1 = this.a1T; this.a2 = this.a2T;
   }
 
   tick(x: number): number {

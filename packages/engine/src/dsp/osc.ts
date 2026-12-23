@@ -90,8 +90,13 @@ export class Osc {
 export class Noise {
   private s: number = 0;
 
-  constructor(seed = 0x2f6e2b1) {
-    this.s = seed | 0 || 1;
+  constructor(private readonly seed = 0x2f6e2b1) {
+    this.reset();
+  }
+
+  /** Otra vez desde el principio de su secuencia. */
+  reset(): void {
+    this.s = this.seed | 0 || 1;
   }
 
   tick(): number {

@@ -23,8 +23,21 @@ export interface EffectUnit {
     scL: Float32Array | null,
     scR: Float32Array | null,
   ): void;
+  /**
+   * Como recién creado con los params de ahora: sin colas, envolventes ni
+   * filtros cargados. Lo llama el hilo de audio al acabar de apagarse el efecto
+   * (`FxSlot.clean`): sin alocar.
+   */
+  reset(): void;
+  /**
+   * Solo los plugins de usuario, que no saben vaciarse: cambia por otra la
+   * instancia que paró con algo dentro. Aloca, así que va entre bloques.
+   */
+  renew?(): void;
   /** Retardo que mete el efecto, en muestras. Constante mientras no cambien los params. */
   readonly latency?: number;
+  /** El mayor que puede llegar a tener, si `latency` depende de los params. */
+  readonly maxLatency?: number;
   /** Notas MIDI objetivo (modo MIDI): flags[0..127] = 1 si suena. Sin alocar. */
   setTargetNotes?(flags: Uint8Array): void;
   /**
@@ -107,6 +120,14 @@ class EqUnit implements EffectUnit {
     this.highR.copyFrom(this.highL);
   }
 
+  reset(): void {
+    this.hpL.restart(); this.hpR.restart();
+    this.lowL.restart(); this.lowR.restart();
+    this.midL.restart(); this.midR.restart();
+    this.highL.restart(); this.highR.restart();
+    this.lpL.restart(); this.lpR.restart();
+  }
+
   process(l: Float32Array, r: Float32Array, n: number): void {
     // Etapa por etapa sobre el bloque: cada biquad ve sus muestras en el mismo
     // orden que en el bucle por muestra de antes, y la señal solo se
@@ -167,6 +188,12 @@ class CompressorUnit implements EffectUnit {
     // primera rama ya actúa desde `-|knee|/2`).
     const quietDb = this.threshold - Math.abs(this.knee) / 2;
     this.quietBelow = quietDb > -119 ? dbToLin(quietDb) * (1 - 1e-9) : 0;
+  }
+
+  reset(): void {
+    this.env.value = 0;
+    this.makeupNow = this.makeupLin;
+    this.fresh = true;
   }
 
   process(l: Float32Array, r: Float32Array, n: number, scL: Float32Array | null, scR: Float32Array | null): void {
@@ -284,6 +311,20 @@ class LimiterUnit implements EffectUnit {
     this.truePeak = (p['truePeak'] ?? 0) >= 0.5;
   }
 
+  reset(): void {
+    this.dl.clear();
+    this.dr.clear();
+    this.envGain = 1;
+    this.gainNow = this.gainIn;
+    this.fresh = true;
+    this.dqHead = 0;
+    this.dqCount = 0;
+    this.sampleIdx = 0;
+    this.histL.fill(0);
+    this.histR.fill(0);
+    this.histPos = 0;
+  }
+
   /** Pico entre muestras del tramo que acaba de completar la historia (sobremuestreo ×4). */
   private interPeak(h: Float64Array): number {
     let peak = 0;
@@ -369,6 +410,10 @@ class ReverbUnit implements EffectUnit {
     this.rv.set(p['size'] ?? 0.6, p['damp'] ?? 0.4, p['width'] ?? 1, p['predelay'] ?? 0.02, this.sr);
   }
 
+  reset(): void {
+    this.rv.clear();
+  }
+
   process(l: Float32Array, r: Float32Array, n: number): void {
     this.rv.processBlock(l, r, n);
   }
@@ -395,6 +440,10 @@ class ConvolverUnit implements EffectUnit {
     );
   }
 
+  reset(): void {
+    this.cv.clear();
+  }
+
   process(l: Float32Array, r: Float32Array, n: number): void {
     this.cv.process(l, r, n);
   }
@@ -417,6 +466,10 @@ class VinylUnit implements EffectUnit {
       p['flutter'] ?? 0.25,
       p['tone'] ?? 8000,
     );
+  }
+
+  reset(): void {
+    this.vy.clear();
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
@@ -468,6 +521,13 @@ class DelayUnit implements EffectUnit {
     this.fbFilterL.lowpass(f, 0.707, this.sr);
     this.fbFilterR.copyFrom(this.fbFilterL);
     this.recalc();
+  }
+
+  reset(): void {
+    this.dl.clear();
+    this.dr.clear();
+    this.fbFilterL.restart();
+    this.fbFilterR.restart();
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
@@ -525,11 +585,16 @@ class ChorusUnit implements EffectUnit {
   private voices = 3;
 
   constructor(private sr: number) {
+    for (let i = 0; i < 6; i++) this.lines.push(new DelayLine(Math.ceil(sr * 0.06)));
+    this.reset();
+    this.setPans();
+  }
+
+  reset(): void {
     for (let i = 0; i < 6; i++) {
-      this.lines.push(new DelayLine(Math.ceil(sr * 0.06)));
+      this.lines[i]!.clear();
       this.phases[i] = i / 6;
     }
-    this.setPans();
   }
 
   setParams(p: Record<string, number>): void {
@@ -597,6 +662,14 @@ class FlangerUnit implements EffectUnit {
     this.feedback = p['feedback'] ?? 0.5;
   }
 
+  reset(): void {
+    this.dl.clear();
+    this.dr.clear();
+    this.phase = 0;
+    this.fbL = 0;
+    this.fbR = 0;
+  }
+
   process(l: Float32Array, r: Float32Array, n: number): void {
     const inc = this.rate / this.sr;
     for (let i = 0; i < n; i++) {
@@ -655,6 +728,14 @@ class PhaserUnit implements EffectUnit {
     this.depth = p['depth'] ?? 0.7;
     this.stages = Math.min(8, Math.max(2, Math.round(p['stages'] ?? 4)));
     this.feedback = p['feedback'] ?? 0.3;
+  }
+
+  reset(): void {
+    this.apZ.fill(0);
+    this.apPrimed.fill(0);
+    this.phase = 0;
+    this.fbL = 0;
+    this.fbR = 0;
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
@@ -758,6 +839,14 @@ class DistortionUnit implements EffectUnit {
     this.toneR.copyFrom(this.toneL);
   }
 
+  reset(): void {
+    this.toneL.restart();
+    this.toneR.restart();
+    this.driveNow = this.drive;
+    this.outputNow = this.output;
+    this.fresh = true;
+  }
+
   /**
    * La curva sobre `buf[0..m)`, en sitio. Un bucle por modo y no un
    * `shape(x)` por muestra: esa llamada, sin inlinear, empaquetaba la muestra
@@ -843,6 +932,12 @@ class BitcrushUnit implements EffectUnit {
     this.down = Math.max(1, Math.round(p['downsample'] ?? 4));
   }
 
+  reset(): void {
+    this.counter = 0;
+    this.holdL = 0;
+    this.holdR = 0;
+  }
+
   process(l: Float32Array, r: Float32Array, n: number): void {
     const levels = Math.pow(2, this.bits - 1);
     for (let i = 0; i < n; i++) {
@@ -911,6 +1006,17 @@ class AutofilterUnit implements EffectUnit {
       this.cutoffLive = this.cutoff;
       this.resLive = this.resonance;
     }
+  }
+
+  reset(): void {
+    this.svfL.restart();
+    this.svfR.restart();
+    this.follower.value = 0;
+    this.phase = 0;
+    this.lastCutoff = -1;
+    this.lastRes = -1;
+    this.cutoffLive = this.cutoff;
+    this.resLive = this.resonance;
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
@@ -990,6 +1096,11 @@ class GateUnit implements EffectUnit {
     this.releaseCoef = timeCoef(p['release'] ?? 0.1, this.sr);
   }
 
+  reset(): void {
+    this.follower.value = 0;
+    this.gain = 1;
+  }
+
   process(l: Float32Array, r: Float32Array, n: number): void {
     for (let i = 0; i < n; i++) {
       const det = Math.max(Math.abs(l[i]!), Math.abs(r[i]!));
@@ -1040,6 +1151,13 @@ class StereoUnit implements EffectUnit {
     if (this.monoBelow > 1) this.sideHpL.highpass(this.monoBelow, 0.707, this.sr);
   }
 
+  reset(): void {
+    this.sideHpL.restart();
+    this.widthNow = this.width;
+    this.gainNow = this.gain;
+    this.fresh = true;
+  }
+
   process(l: Float32Array, r: Float32Array, n: number): void {
     // Por trozos: el paso-altos del side recorre el trozo en `processBlock`
     // en vez de un `tick(side)` por muestra (un double de ida y otro de
@@ -1075,6 +1193,7 @@ class StereoUnit implements EffectUnit {
 
 class PassthroughUnit implements EffectUnit {
   setParams(): void {}
+  reset(): void {}
   process(): void {}
 }
 

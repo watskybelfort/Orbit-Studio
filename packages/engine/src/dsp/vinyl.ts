@@ -19,6 +19,8 @@ const WOW_HZ = 0.5556;
 /** Flutter: dos componentes para que no suene a LFO puro. */
 const FLUTTER_HZ = 7.3;
 const FLUTTER2_HZ = 11.7;
+const FLUTTER_START = 0.31;
+const FLUTTER2_START = 0.67;
 /** Profundidades máximas de la modulación (segundos de retardo). */
 const WOW_MAX = 0.004;
 const FLUTTER_MAX = 0.00025;
@@ -65,8 +67,8 @@ export class Vinyl {
   private readonly crackleCoef: number = 0;
 
   private wowPhase = 0;
-  private flutPhase = 0.31;
-  private flut2Phase = 0.67;
+  private flutPhase = FLUTTER_START;
+  private flut2Phase = FLUTTER2_START;
   private clickEnvL = 0;
   private clickEnvR = 0;
 
@@ -213,18 +215,30 @@ export class Vinyl {
     for (let j = from; j < to; j++) out[j]! += VN_T[j]!;
   }
 
+  /** El disco otra vez desde el principio: sin cola, y con los mismos ruidos que recién puesto. */
   clear(): void {
     this.dlL.clear();
     this.dlR.clear();
-    this.toneL.reset();
-    this.toneR.reset();
+    this.toneL.restart();
+    this.toneR.restart();
     this.hissHpL.reset();
     this.hissHpR.reset();
     this.rumbleLpL.reset();
     this.rumbleLpR.reset();
     this.clickHpL.reset();
     this.clickHpR.reset();
+    this.hissL.reset();
+    this.hissR.reset();
+    this.rumbleL.reset();
+    this.rumbleR.reset();
+    this.trigL.reset();
+    this.trigR.reset();
+    this.clickL.reset();
+    this.clickR.reset();
     this.clickEnvL = 0;
     this.clickEnvR = 0;
+    this.wowPhase = 0;
+    this.flutPhase = FLUTTER_START;
+    this.flut2Phase = FLUTTER2_START;
   }
 }

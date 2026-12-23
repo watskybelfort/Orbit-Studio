@@ -96,6 +96,17 @@
   `orbit/no-audio-thread-alloc` vigila las siete entradas por las que corre una
   muestra — `process`, `render`, `tick`, `read`/`write` (la línea de retardo) y
   `forward`/`inverse` (la FFT del convolutor).
+- `dsp/fx-slot.ts` + `dsp/pdc-delay.ts` (v4.0): **un efecto puesto en su hueco**.
+  `EffectUnit` es la unidad pura; `FxSlot` le añade la mezcla seco/mojado, el
+  fundido de 10 ms al encenderla, apagarla, ponerla o quitarla con el audio
+  sonando, el seco alineado si va tarde y el vaciado cuando para. Las tres
+  cadenas (pista, canal y entrada) son listas de `FxSlot`. Todo `EffectUnit`
+  trae `reset()`: queda como recién creado con los params de ahora, sin alocar.
+  `PdcDelay` es la línea de la compensación de latencia: cambia de retardo con
+  la misma curva y en las mismas muestras que el efecto que lo provoca, así que
+  encenderlo ni chasquea ni desalinea las demás pistas. Las líneas se reservan al
+  cambiar el proyecto (`reservePdc`), con sitio para el peor caso. Lo fija
+  `test/fx-switch-v1.test.ts`.
 - `worklet/kernel.worklet.ts`: el kernel — recibe el **snapshot compilado** del
   proyecto (patrones→eventos absolutos), agenda con lookahead, renderiza bloques
   de 128 samples, aplica cadenas de efectos y routing, y postea medidores.

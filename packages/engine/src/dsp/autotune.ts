@@ -481,6 +481,7 @@ export class AutotuneUnit implements EffectUnit {
     this.det = new PitchDetector(sr);
     let pMaxAll = 0;
     for (let r = 0; r < AUTOTUNE_RANGES.length; r++) pMaxAll = Math.max(pMaxAll, PitchDetector.maxPeriod(sr, r));
+    this.maxLatency = pMaxAll + LATENCY_MARGIN;
     const ring = nextPow2(4 * pMaxAll + LATENCY_MARGIN + 256);
     this.bufL = new Float32Array(ring);
     this.bufR = new Float32Array(ring);
@@ -498,20 +499,28 @@ export class AutotuneUnit implements EffectUnit {
     this.dFloorWin = DIRECT_FLOOR_WINDOW_SEC * sr;
     this.dMaxDelay = ring - 8;
     this.holdSamples = Math.round(HOLD_SEC * sr);
-    // Los que no arrancan en 0 (los de las vueltas los pone también `resetControl`).
+    this.clearCtl();
+    this.setParams({});
+  }
+
+  /** `ctl` recién creado: todo a 0 menos estos (los de las vueltas los pone también `resetControl`). */
+  private clearCtl(): void {
+    this.ctl.fill(0);
     this.ctl[C_EXT_HI] = -Infinity;
     this.ctl[C_EXT_LO] = Infinity;
     this.ctl[C_TURN_T0] = -Infinity;
     this.ctl[C_TURN_T1] = -Infinity;
     this.ctl[C_D_WIN] = 1;
     this.ctl[C_D_RATIO] = 1;
-    this.setParams({});
   }
 
   /** Retardo del efecto en muestras: fijo para un `mode`, un `range` y una `sr`. */
   get latency(): number {
     return this.lat;
   }
+
+  /** El de «Formantes» con la voz más grave: el mayor de todos. */
+  readonly maxLatency: number;
 
   setParams(p: Record<string, number>): void {
     const root = Math.round(p['root'] ?? 9);
@@ -596,6 +605,16 @@ export class AutotuneUnit implements EffectUnit {
       k++;
     }
     return k;
+  }
+
+  reset(): void {
+    this.bufL.fill(0);
+    this.bufR.fill(0);
+    this.now = 0;
+    this.strongGap = 0;
+    this.wobbled = false;
+    this.clearCtl();
+    this.resetState();
   }
 
   private resetState(): void {

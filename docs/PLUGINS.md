@@ -25,6 +25,9 @@ Un plugin es un `.js` plano (sin `import`/`export`) que define:
     bloques desde el hilo de audio: nada de asignar arrays nuevos por bloque.
   - `setParams(p)` *(opcional)*: recibe `{ clave: número }` con los valores
     actuales de las perillas cada vez que cambian.
+
+  Encender y apagar el efecto lo funde Orbit, y al volver a encenderlo usa una
+  instancia nueva: las colas que guardara la anterior no suenan.
 - **Opcional** — `const name = 'Mi efecto'`: nombre visible en el mixer
   (si falta, se usa el nombre del archivo).
 - **Opcional** — `const params = [...]`: perillas del efecto, con el mismo

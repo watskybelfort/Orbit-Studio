@@ -33,6 +33,7 @@ import type { EffectUnit } from '../src/dsp/effects';
 import { KernelCore, MAX_BLOCK } from '../src/kernel-core';
 import type { InputCaptureChunk } from '../src/protocol';
 import { renderProject } from '../src/render/offline';
+import { countAllocations } from './count-allocations';
 
 const SR = 48000;
 const A3 = 220;
@@ -242,6 +243,43 @@ describe('efectos de entrada: toma impresa', () => {
     const printedCents = cents(estimateF0(aligned, winFrom, winTo), A3);
     expect(rawCents).toBeGreaterThan(35);
     expect(Math.abs(printedCents)).toBeLessThan(10);
+  });
+
+  it.each([
+    ['limiter', 64],
+    ['autotune', 240],
+  ] as const)('con mezcla parcial, la voz sale una vez: %s a %i muestras (DSP-15)', (kind, latency) => {
+    // El seco iba sin retrasar: a la mitad de mezcla eran dos copias, una en 0 y otra en la latencia. Un peine en la toma.
+    const core = kernelFor(
+      projectWithInputTune({ id: newId(), kind, enabled: true, mix: 0.5, params: { ...defaultEffectParams(kind) } }),
+    );
+    core.handleMessage({ type: 'setLiveInput', listening: true, monitor: true, trackIndex: 1, gain: 1 });
+    core.handleMessage({ type: 'setInputCapture', enabled: true });
+    const signal = new Float32Array(20 * MAX_BLOCK);
+    signal[1000] = 0.5;
+    const take = record(core, signal);
+    expect(take.latency).toBe(latency);
+    const heard = Array.from(take.printed!, (v, i) => [i - 1000, v] as const).filter(([, v]) => Math.abs(v) > 1e-3);
+    expect(heard).toEqual([[latency, 0.5]]);
+  });
+
+  it('una toma no empieza con la cola de la anterior', () => {
+    const slot: EffectSlot = {
+      id: newId(),
+      kind: 'delay',
+      enabled: true,
+      mix: 1,
+      params: { ...defaultEffectParams('delay'), feedback: 0.8 },
+    };
+    const core = kernelFor(projectWithInputTune(slot));
+    core.handleMessage({ type: 'setLiveInput', listening: true, monitor: false, trackIndex: 1, gain: 1 });
+    core.handleMessage({ type: 'setInputCapture', enabled: true });
+    record(core, testSignal(1));
+    core.handleMessage({ type: 'setInputCapture', enabled: false });
+    record(core, new Float32Array(20 * MAX_BLOCK));
+    core.handleMessage({ type: 'setInputCapture', enabled: true });
+    const next = record(core, new Float32Array(SR));
+    expect(Math.max(...next.printed!.map(Math.abs))).toBeLessThan(1e-12);
   });
 
   it('sin entrada activa no viaja printed* (ni sin efectos ni con todos apagados)', () => {
@@ -666,6 +704,9 @@ describe('perillas de entrada sin recompilar', () => {
       core.handleMessage({ type: 'inputEffectState', trackIndex: 1, slotIndex: 0, enabled: false, mix: 1 }),
     );
     expect(allocs).toEqual({ typed: 0, collections: 0, views: 0 });
+    // Se va en 10 ms, para no chasquear; hasta entonces hay impresa.
+    for (let b = 0; b * MAX_BLOCK < 0.01 * SR; b++) core.process(l, r, MAX_BLOCK, [blk, blk]);
+    core.meterFrame();
     core.process(l, r, MAX_BLOCK, [blk, blk]);
     const frame = core.meterFrame();
     expect(frame.inputCaptures!.every((c) => c.printedL === undefined)).toBe(true);
@@ -686,56 +727,3 @@ describe('el contador de alocaciones cuenta', () => {
     expect(rec).toEqual({ typed: 3, collections: 1, views: 1 });
   });
 });
-
-interface Allocs {
-  typed: number;
-  collections: number;
-  views: number;
-}
-
-/**
- * Cuenta lo que se crea dentro de `fn`: arrays tipados (`new Float32Array`…,
- * vía el global, que es como los resuelve el código del motor), `Map`/`Set`, y
- * las vistas/cortes de `subarray`/`slice` (el patrón del test 008).
- */
-function countAllocations(fn: () => void): Allocs {
-  const rec: Allocs = { typed: 0, collections: 0, views: 0 };
-  const g = globalThis as unknown as Record<string, unknown>;
-  const typedNames = ['Float32Array', 'Float64Array', 'Int32Array', 'Uint8Array', 'Uint16Array'] as const;
-  const collectionNames = ['Map', 'Set'] as const;
-  const originals = new Map<string, unknown>();
-  let inside = false;
-  const wrap = (name: string, kind: keyof Allocs): void => {
-    const Orig = g[name] as new (...args: unknown[]) => object;
-    originals.set(name, Orig);
-    g[name] = new Proxy(Orig, {
-      construct(target, args, newTarget) {
-        if (inside) rec[kind]++;
-        return Reflect.construct(target, args, newTarget);
-      },
-    });
-  };
-  for (const n of typedNames) wrap(n, 'typed');
-  for (const n of collectionNames) wrap(n, 'collections');
-  const proto = (originals.get('Float32Array') as typeof Float32Array).prototype;
-  const sub = proto.subarray;
-  const slc = proto.slice;
-  proto.subarray = function (this: Float32Array, ...a: [number?, number?]) {
-    if (inside) rec.views++;
-    return sub.apply(this, a);
-  } as typeof sub;
-  proto.slice = function (this: Float32Array, ...a: [number?, number?]) {
-    if (inside) rec.views++;
-    return slc.apply(this, a);
-  } as typeof slc;
-  try {
-    inside = true;
-    fn();
-  } finally {
-    inside = false;
-    for (const [name, orig] of originals) g[name] = orig;
-    proto.subarray = sub;
-    proto.slice = slc;
-  }
-  return rec;
-}
