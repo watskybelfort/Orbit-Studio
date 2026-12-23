@@ -18,7 +18,7 @@
  *
  * 2. **Qué colapsa la barra de editores a qué ancho** (`NAV_BREAKPOINTS`, en
  *    px de layout del contenedor de la barra, el `@container
- *    studio-navigation` de `studio-navigation.css` y `native.css`; el test
+ *    studio-navigation` de `studio-navigation.css` y `theme/suave`; el test
  *    comprueba que el CSS dice estos mismos números):
  *    - `≤ 1400`: fuera las teclas (F5…) y los iconos de los editores.
  *    - `≤ 1250`: la búsqueda se queda en la lupa (sin «Buscar acciones»).

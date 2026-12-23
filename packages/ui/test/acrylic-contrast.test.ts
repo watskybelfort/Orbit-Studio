@@ -12,7 +12,7 @@
  * Aritmética pura sobre los tokens, como `semantic-ink-contrast.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import { readSource } from './read-source';
+import { readSource, readSuave } from './read-source';
 
 const tokens = readSource('theme/tokens.css');
 
@@ -106,7 +106,7 @@ describe('Acrílico: el estado activo de la barra superior se lee', () => {
   });
 
   it('la barra usa los tokens en el estado activo (no el acento sobre el vidrio)', () => {
-    const native = readSource('theme/native.css');
+    const native = readSuave();
     expect(native).toMatch(/html\[data-theme='acrylic'\] \.studio-nav__editor\.is-front,[\s\S]*?color: var\(--nav-active-ink\);/);
     expect(native).toMatch(/html\[data-theme='acrylic'\] \.studio-nav__utility\[aria-pressed='true'\],[\s\S]*?background: var\(--nav-active-bg\);/);
   });

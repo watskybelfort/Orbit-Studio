@@ -1,0 +1,200 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   4. Ventanas internas
+   ───────────────────────────────────────────────────────────────────────── */
+
+html[data-style='soft'] .iw {
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-window);
+  animation: orbit-window-in 150ms var(--ease-out);
+  transition:
+    box-shadow var(--motion-base) var(--ease-soft),
+    border-color var(--motion-base) var(--ease-soft);
+}
+
+@keyframes orbit-window-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html[data-style='soft'] .iw.is-active {
+  border-color: color-mix(in srgb, var(--text) 12%, var(--border));
+  box-shadow: var(--shadow-window-active);
+}
+
+/* En acrílico las ventanas internas son OPACAS: el vidrio es el escritorio
+   (lo que hay detrás de la app), y una ventana de la app casi siempre tiene
+   otra ventana de la app debajo. Al 78 % se leía la Playlist entera a través
+   del Mixer; al 96 % seguían asomando sus cabeceras («Pista — M») entre las
+   filas del Channel Rack (C-15 del crítico). El vidrio queda donde de verdad
+   hay escritorio detrás: el fondo del área de trabajo, la barra y los paneles
+   laterales (arquitectura A del skill acrylic-theming: alfa de ventana + DWM;
+   el blur solo en popups). Mismo tinte que el vidrio, sin alfa. */
+html[data-style='soft'][data-theme='acrylic'] .iw {
+  background: var(--glass-tint);
+}
+
+html[data-style='soft'] .iw-title {
+  height: 32px;
+  padding: 0 6px 0 12px;
+  border-bottom-color: var(--hairline);
+}
+
+html[data-style='soft'] .iw-title-text {
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
+}
+
+html[data-style='soft'] .iw:not(.is-active) .iw-title-text {
+  color: var(--text-dim);
+}
+
+html[data-style='soft'] .iw:not(.is-active) .iw-title {
+  background: color-mix(in srgb, var(--iw-title-bg) 82%, transparent);
+}
+
+html[data-style='soft'] .iw-title > button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition:
+    background-color 100ms var(--ease-out),
+    color 100ms var(--ease-out);
+}
+
+html[data-style='soft'] .iw-title > button + button {
+  margin-left: 2px;
+}
+
+html[data-style='soft'] .iw-title > button:hover:not(:disabled),
+html[data-style='soft'] .iw-title > button:focus-visible {
+  background: var(--fill-hover);
+  color: var(--text);
+  outline: none;
+}
+
+html[data-style='soft'] .iw-title > .iw-close:hover,
+html[data-style='soft'] .iw-title > .iw-close:focus-visible {
+  background: var(--titlebar-close-hover);
+  color: var(--titlebar-close-hover-text);
+}
+
+html[data-style='soft'] .iw-help {
+  border-color: transparent;
+  font-size: var(--text-md);
+}
+
+html[data-style='soft'] .iw-help[aria-expanded='true'] {
+  background: var(--fill-selected);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+html[data-style='soft'] .iw-max:disabled:hover {
+  background: none;
+}
+
+html[data-style='soft'] .iw-resize {
+  width: 16px;
+  height: 16px;
+}
+
+html[data-style='soft'] .iw-resize::after {
+  right: 3px;
+  bottom: 3px;
+  width: 11px;
+  height: 11px;
+  border: none;
+  border-radius: 0;
+  background-image: radial-gradient(circle, var(--text-dim) 1px, transparent 1.1px);
+  background-size: 5px 5px;
+  background-position: right bottom;
+  opacity: 0.5;
+}
+
+html[data-style='soft'] .iw-resize:hover::after {
+  opacity: 0.9;
+}
+
+html[data-style='soft'] .iw-snap-preview {
+  border-width: 1.5px;
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--shadow-ink) 26%, transparent);
+  transition:
+    left 90ms var(--ease-out),
+    top 90ms var(--ease-out),
+    width 90ms var(--ease-out),
+    height 90ms var(--ease-out);
+  animation: orbit-snap-in 120ms var(--ease-out);
+}
+
+/* Barra de una ventana desacoplada: es la cabecera de ESA ventana, así que
+   toma el mismo alto, tipografía y hairline que la de una ventana interna.
+   Los dos botones dejan de ser cajitas de 4 px y pasan a cápsulas: el activo
+   se tiñe de acento sin borde, como el resto de estados del acabado. */
+html[data-style='soft'] .detached-bar {
+  height: 32px;
+  padding: 0 8px 0 12px;
+  gap: 4px;
+  background: var(--iw-title-bg);
+  border-bottom-color: var(--hairline);
+}
+
+html[data-style='soft'] .detached-bar-title {
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
+}
+
+html[data-style='soft'] .detached-bar-btn {
+  height: 22px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+  transition:
+    background-color 100ms var(--ease-out),
+    color 100ms var(--ease-out);
+}
+
+html[data-style='soft'] .detached-bar-btn:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+html[data-style='soft'] .detached-bar-btn.on {
+  background: var(--fill-selected);
+  color: var(--accent);
+}
+
+html[data-style='soft'] .detached-bar-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* Estados vacíos de los editores: un mensaje centrado, no una línea perdida
+   en la esquina superior izquierda de un lienzo en blanco. */
+html[data-style='soft'] .panel-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+  color: var(--text-dim);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  text-align: center;
+}
+
+@keyframes orbit-snap-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

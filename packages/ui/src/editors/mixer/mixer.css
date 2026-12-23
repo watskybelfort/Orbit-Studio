@@ -214,7 +214,7 @@
 /* LUFS del master, en vivo (solo en el strip índice 0): integrado (I) y corto
    plazo (C). El verde es solo para una medida EN VIVO dentro de -14; en
    silencio es «—» y parado o en pausa va en gris (C-10). Los tonos cuelgan de
-   .strip-lufs para ganarle a la regla de la capa suave (native.css), que
+   .strip-lufs para ganarle a la regla de la capa suave (19-tinta.css), que
    pinta .strip-lufs-val siempre con la tinta del medidor. */
 .strip-lufs {
   display: flex;

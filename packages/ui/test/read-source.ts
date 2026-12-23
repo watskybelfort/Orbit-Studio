@@ -70,3 +70,12 @@ export function readText(absPath: string): string {
 export function readSource(relToSrc: string): string {
   return readText(resolve(SRC, relToSrc));
 }
+
+/**
+ * El acabado suave entero: los trozos de `theme/suave/` juntos, en el orden en que
+ * los carga su `index.ts`. Un trozo que no se importe no cuenta, igual que en la app.
+ */
+export function readSuave(): string {
+  const pieces = [...readSource('theme/suave/index.ts').matchAll(/^import '\.\/([^']+\.css)';/gm)];
+  return pieces.map((m) => readSource(`theme/suave/${m[1]!}`)).join('\n');
+}

@@ -1,0 +1,325 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   10. Channel Rack
+   ─────────────────────────────────────────────────────────────────────────
+   Cabecera de patrón, filtros y filas de canal. Los pasos siguen leyéndose
+   como una rejilla, pero sin cajas de formulario. */
+
+html[data-style='soft'] .rack-head {
+  gap: 10px;
+  padding: 7px 10px;
+  border-bottom-color: var(--hairline);
+}
+
+html[data-style='soft'] .rack-pattern {
+  gap: 4px;
+}
+
+html[data-style='soft'] .rack-nav,
+html[data-style='soft'] .rack-play {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: var(--fill-hover);
+  font-size: var(--text-2xs);
+  transition: background-color 100ms var(--ease-out);
+}
+
+html[data-style='soft'] .rack-play {
+  margin-right: 0;
+}
+
+html[data-style='soft'] .rack-nav:hover:not(:disabled),
+html[data-style='soft'] .rack-play:hover {
+  border-color: transparent;
+  background: var(--fill-pressed);
+  color: var(--text);
+}
+
+html[data-style='soft'] .rack-play {
+  color: var(--accent);
+}
+
+html[data-style='soft'] .rack-play.on {
+  border: none;
+  background: var(--fill-selected);
+}
+
+html[data-style='soft'] .rack-pattern-name {
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: var(--text-md);
+}
+
+html[data-style='soft'] .rack-pattern-name:hover {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack-pattern-count {
+  font-size: var(--text-xs);
+}
+
+html[data-style='soft'] .rack-lengths {
+  gap: 2px;
+  padding: 3px;
+  background: var(--fill-hover);
+  border-radius: 8px;
+}
+
+html[data-style='soft'] .rack-len {
+  height: 22px;
+  min-width: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+}
+
+html[data-style='soft'] .rack-len:hover {
+  background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .rack-len.active {
+  border: none;
+  background: color-mix(in srgb, var(--text) 8%, var(--surface-2));
+  color: var(--accent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 24%, transparent);
+}
+
+html[data-style='soft'] .rack-filters {
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom-color: var(--hairline);
+}
+
+html[data-style='soft'] .rack-filter {
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--fill-hover);
+  font-size: var(--text-xs);
+  transition:
+    background-color 100ms var(--ease-out),
+    color 100ms var(--ease-out);
+}
+
+html[data-style='soft'] .rack-filter:hover {
+  background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .rack-filter.active {
+  border: none;
+  background: var(--fill-selected);
+  color: var(--accent);
+}
+
+html[data-style='soft'] .rack-filter-count {
+  font-size: var(--text-2xs);
+}
+
+/* Buscador de canales: cápsula con lupa dentro. */
+html[data-style='soft'] .rack-search {
+  gap: 5px;
+  margin-left: 4px;
+  padding-left: 8px;
+  background: var(--fill-hover);
+  border-radius: 8px;
+  color: var(--text-dim);
+  transition: box-shadow 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .rack-search > svg {
+  display: block;
+  flex: none;
+  opacity: 0.85;
+}
+
+html[data-style='soft'] .rack-search:focus-within {
+  box-shadow: var(--focus-halo);
+}
+
+html[data-style='soft'] .rack-search-input {
+  width: 150px;
+  height: 24px;
+  padding: 0 20px 0 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+
+html[data-style='soft'] .rack-search-input:focus {
+  border-color: transparent;
+}
+
+html[data-style='soft'] .rack-search-clear {
+  right: 4px;
+}
+
+html[data-style='soft'] .rack-rows {
+  gap: 2px;
+  padding: 8px 10px;
+}
+
+html[data-style='soft'] .rack-row {
+  gap: var(--rack-gap);
+  padding: 4px 7px;
+  border-radius: 8px;
+}
+
+html[data-style='soft'] .rack-row:hover {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack-row.sel {
+  background: var(--fill-selected);
+}
+
+html[data-style='soft'] .rack-led {
+  width: 12px;
+  height: 12px;
+  border: none;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+html[data-style='soft'] .rack-led.on {
+  background: var(--meter);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--meter) 55%, transparent);
+}
+
+html[data-style='soft'] .rack-name {
+  height: 28px;
+  border: none;
+  border-left: 3px solid;
+  border-radius: 7px;
+  background: var(--fill-hover);
+  font-size: var(--text-sm);
+}
+
+html[data-style='soft'] .rack-name:hover {
+  background: var(--fill-pressed);
+  color: var(--text);
+}
+
+html[data-style='soft'] .rack-name.sel {
+  color: var(--accent);
+}
+
+html[data-style='soft'] .rack-mix {
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack-mix.via-bus {
+  border: none;
+  background: var(--fill-selected);
+}
+
+html[data-style='soft'] .rack-view-btn {
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack-view-btn.on {
+  background: var(--fill-selected);
+  color: var(--accent);
+}
+
+html[data-style='soft'] .step {
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+}
+
+html[data-style='soft'] .step.ga {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .step.gb {
+  background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .step:hover::after {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+html[data-style='soft'] .step.ph {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+html[data-style='soft'] .step-fill {
+  border-radius: 4px;
+}
+
+html[data-style='soft'] .rack-mini {
+  height: 28px;
+  border-color: var(--hairline);
+  border-radius: 6px;
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack-graph {
+  border-top-color: var(--hairline);
+}
+
+html[data-style='soft'] .rack-gcell {
+  border: none;
+  border-radius: 3px;
+}
+
+html[data-style='soft'] .rack-gcell.ga {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack-gcell.gb {
+  background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .rack-hint {
+  margin: 6px;
+  padding: 22px 16px;
+  border: 1px dashed var(--hairline);
+  border-radius: 12px;
+  text-align: center;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+html[data-style='soft'] .rack-hint-link {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+html[data-style='soft'] .rack-addrow {
+  padding: 6px 12px 12px;
+}
+
+html[data-style='soft'] .rack-add-btn {
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: var(--fill-hover);
+  font-size: var(--text-xs);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .rack-add-btn:hover {
+  border-color: transparent;
+  background: var(--fill-pressed);
+  color: var(--text);
+}
+
+html[data-style='soft'] .rack-group-head {
+  border-bottom-color: var(--hairline);
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .rack-add-sep {
+  border-top-color: var(--hairline);
+}

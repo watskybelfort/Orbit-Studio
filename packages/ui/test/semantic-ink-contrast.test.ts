@@ -12,10 +12,10 @@
  * "arregle" un token de tinta bajándolo de nuevo a un color de medidor.
  */
 import { describe, expect, it } from 'vitest';
-import { readSource } from './read-source';
+import { readSource, readSuave } from './read-source';
 
 const tokens = readSource('theme/tokens.css');
-const native = readSource('theme/native.css');
+const native = readSuave();
 
 /** Bloque `{ … }` que empieza en el primer `marker` del archivo. */
 function blockAfter(css: string, marker: string): string {

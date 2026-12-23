@@ -1,0 +1,188 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   1. Barra de menús
+   ───────────────────────────────────────────────────────────────────────── */
+
+html[data-style='soft'] .menu-btn {
+  height: var(--control-h);
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: var(--text-md);
+  letter-spacing: 0;
+  transition:
+    background-color var(--motion-fast) var(--ease-soft),
+    color var(--motion-fast) var(--ease-soft);
+}
+
+html[data-style='soft'] .menu-btn:hover {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .menu-btn.open {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+
+html[data-style='soft'] .menu-dropdown {
+  min-width: 224px;
+  padding: 6px;
+  border-color: var(--hairline);
+  border-radius: var(--radius-panel);
+  animation: orbit-menu-in 120ms var(--ease-out);
+}
+
+@keyframes orbit-menu-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html[data-style='soft'] .menu-item {
+  min-height: 28px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: var(--text-md);
+  gap: 28px;
+  transition:
+    background-color 90ms var(--ease-out),
+    color 90ms var(--ease-out);
+}
+
+html[data-style='soft'] .menu-item:hover:not(:disabled),
+html[data-style='soft'] .menu-item:focus:not(:disabled) {
+  background: var(--fill-selected);
+  color: var(--text);
+  outline: none;
+}
+
+html[data-style='soft'] .menu-item:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+html[data-style='soft'] .menu-check {
+  width: 14px;
+  margin-right: 1px;
+  font-size: var(--text-xs);
+  color: var(--accent);
+}
+
+html[data-style='soft'] .menu-icon {
+  width: 17px;
+  opacity: 0.9;
+}
+
+html[data-style='soft'] .menu-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+  font-size: var(--text-lg);
+}
+
+html[data-style='soft'] .menu-shortcut {
+  font-size: var(--text-xs);
+  letter-spacing: 0.01em;
+  color: var(--text-dim);
+  opacity: 0.9;
+}
+
+html[data-style='soft'] .menu-heading {
+  padding: 8px 10px 4px;
+  font-size: var(--text-2xs);
+  letter-spacing: 0.07em;
+  opacity: 0.85;
+}
+
+html[data-style='soft'] .menu-sep {
+  margin: 5px 8px;
+  background: var(--hairline);
+}
+
+html[data-style='soft'] .menu-sub {
+  top: -6px;
+}
+
+/* Menús de parámetro (clic derecho en un fader o una perilla): los pinta
+   MenuPortal con .param-menu, así que heredan el mismo idioma que la barra en
+   vez de quedarse con la caja de 5 px de la v3.14. */
+html[data-style='soft'] .param-menu {
+  min-width: 210px;
+  padding: 6px;
+  border-color: var(--hairline);
+  border-radius: var(--radius-panel);
+  font-size: var(--text-md);
+}
+
+html[data-style='soft'] .param-menu-item {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  transition:
+    background-color 90ms var(--ease-out),
+    color 90ms var(--ease-out);
+}
+
+html[data-style='soft'] .param-menu-item:hover:not(:disabled),
+html[data-style='soft'] .param-menu-item:focus-visible {
+  background: var(--fill-selected);
+  outline: none;
+}
+
+html[data-style='soft'] .param-menu-item:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+html[data-style='soft'] .param-menu-item:disabled {
+  color: var(--text-dim);
+  opacity: 0.55;
+}
+
+/* Lo que borra se dice en rojo, como en una hoja nativa. Clásico no tiene
+   `.danger`, así que ahí el texto sigue siendo el de siempre. */
+html[data-style='soft'] .param-menu-item.danger {
+  color: var(--danger-ink);
+}
+
+html[data-style='soft'] .param-menu-item.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+/* Un select dentro de cualquiera de estos menús (la salida de una pista, la
+   toma de un envío) también es del acabado: sin la caja nativa blanca, que
+   aquí parecía de otro programa. */
+html[data-style='soft'] .param-menu select {
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background-color: var(--fill-hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+html[data-style='soft'] .param-menu select:hover {
+  background-color: var(--fill-pressed);
+}
+
+html[data-style='soft'] .param-menu select:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+html[data-style='soft'] .param-menu-sep {
+  margin: 4px;
+  background: var(--hairline);
+}
+
+html[data-style='soft'] .param-menu-note {
+  max-width: 260px;
+  padding: 6px 10px;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+/* El panel de un envío no es una lista de acciones: lleva formulario dentro y
+   necesita el aire que ya tenía en la v3.14, no los 6 px de un menú. */
+html[data-style='soft'] .param-menu.send-menu {
+  padding: 10px 12px 12px;
+}

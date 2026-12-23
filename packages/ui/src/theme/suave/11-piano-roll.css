@@ -1,0 +1,172 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   11. Piano Roll
+   ─────────────────────────────────────────────────────────────────────────
+   La barra de herramientas deja de ser un formulario: grupos separados por
+   una línea fina, etiquetas de bloque y controles que solo se encienden al
+   pasar por encima. El teclado necesita tonos explícitos porque en oscuro y
+   acrílico --surface y --surface-2 son casi invisibles. */
+
+html[data-style='soft'] .pr-toolbar {
+  gap: 7px 0;
+  padding: 8px 10px;
+  border-bottom-color: var(--hairline);
+}
+
+html[data-style='soft'] .pr-group {
+  gap: 4px;
+  padding: 0 10px;
+  border-left-color: var(--hairline);
+}
+
+html[data-style='soft'] .pr-group-label {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  opacity: 0.65;
+}
+
+html[data-style='soft'] .pr-group-row {
+  gap: 4px;
+  min-height: 28px;
+}
+
+html[data-style='soft'] .pr-channel {
+  padding: 4px 8px 4px 9px;
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: var(--fill-hover);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+html[data-style='soft'] .pr-field {
+  gap: 4px;
+  font-size: var(--text-xs);
+}
+
+html[data-style='soft'] .pr-field select {
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: var(--fill-hover);
+  font-size: var(--text-sm);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .pr-field select:hover {
+  background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .pr-field select:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+}
+
+html[data-style='soft'] .pr-pattern-dot {
+  width: 8px;
+  height: 8px;
+  border: none;
+}
+
+html[data-style='soft'] .pr-pattern-del {
+  min-width: 26px;
+  height: 26px;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+}
+
+html[data-style='soft'] .pr-minimap-wrap {
+  height: 26px;
+  border-bottom-color: var(--hairline);
+}
+
+/* Teclado: blanca clara y negra oscura de verdad, en los tres temas. */
+html[data-style='soft'] .pr-key {
+  background: var(--piano-key-white);
+  border-right-color: color-mix(in srgb, var(--shadow-ink) 20%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--shadow-ink) 26%, transparent);
+}
+
+html[data-style='soft'] .pr-key.black {
+  background: var(--piano-key-black);
+  border-right-color: color-mix(in srgb, var(--shadow-ink) 48%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--shadow-ink) 52%, transparent);
+}
+
+html[data-style='soft'] .pr-key:hover,
+html[data-style='soft'] .pr-key.black:hover {
+  background: var(--accent);
+}
+
+html[data-style='soft'] .pr-key-label {
+  right: 6px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--shadow-ink) 62%, transparent);
+}
+
+html[data-style='soft'] .pr-key:hover .pr-key-label,
+html[data-style='soft'] .pr-key.active .pr-key-label {
+  color: var(--on-accent);
+}
+
+html[data-style='soft'] .pr-key.active,
+html[data-style='soft'] .pr-key.black.active {
+  background: var(--accent);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+/* Riff machine y arpegiador: paneles flotantes, no formularios. */
+html[data-style='soft'] .pr-riff,
+html[data-style='soft'] .pr-arp {
+  gap: 9px;
+  padding: 12px;
+  border-color: var(--hairline);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popup);
+  animation: orbit-window-in 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .pr-riff-title {
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
+}
+
+html[data-style='soft'] .pr-riff-scale {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+html[data-style='soft'] .pr-riff-grid {
+  gap: 7px 8px;
+}
+
+html[data-style='soft'] .pr-riff-grid .pr-field select,
+html[data-style='soft'] .pr-riff input[type='number'],
+html[data-style='soft'] .pr-arp-rows .pr-field select {
+  height: 24px;
+  padding: 0 4px 0 7px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: var(--fill-hover);
+  font-size: var(--text-xs);
+}
+
+html[data-style='soft'] .pr-riff-check {
+  font-size: var(--text-xs);
+}
+
+html[data-style='soft'] .pr-riff-check input,
+html[data-style='soft'] .pr-arp input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+html[data-style='soft'] .pr-arp-levels {
+  padding: 9px 8px 5px;
+  border-color: var(--hairline);
+  border-radius: 10px;
+  background: var(--fill-hover);
+}

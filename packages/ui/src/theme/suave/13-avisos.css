@@ -1,0 +1,61 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   13. Avisos y recuperación
+   ───────────────────────────────────────────────────────────────────────── */
+
+html[data-style='soft'] .app-notice {
+  padding: 8px 14px;
+  border-color: var(--hairline);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  box-shadow: var(--shadow-popup);
+  font-size: var(--text-md);
+  animation: orbit-toast-in var(--motion-base) var(--ease-out);
+}
+
+@keyframes orbit-toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+html[data-style='soft'] .app-recovery {
+  top: auto;
+  bottom: 64px;
+  max-width: calc(100vw / var(--ui-scale, 1) - 32px);
+  padding: 10px 14px;
+  border-color: var(--hairline);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-popup);
+  background: color-mix(in srgb, var(--popup-bg) 94%, transparent);
+  animation: orbit-recovery-in var(--motion-base) var(--ease-out);
+}
+
+@keyframes orbit-recovery-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+html[data-style='soft'] .recovery-btn {
+  height: 26px;
+  padding: 0 12px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: var(--fill-hover);
+  font-size: var(--text-sm);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .recovery-btn:hover {
+  border-color: transparent;
+  background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .recovery-btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+html[data-style='soft'] .recovery-btn.primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}

@@ -14,10 +14,10 @@
  * alturas pediría jsdom, que este repo no usa.
  */
 import { describe, expect, it } from 'vitest';
-import { readSource } from './read-source';
+import { readSource, readSuave } from './read-source';
 
 const nova = readSource('editors/nova/nova.css');
-const native = readSource('theme/native.css');
+const native = readSuave();
 
 describe('Nova: las filas del catálogo las mide el contenido', () => {
   it('.nova-list declara grid-auto-rows: max-content', () => {

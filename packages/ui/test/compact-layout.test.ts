@@ -13,7 +13,7 @@ import {
   windowScaleCap,
 } from '../src/shell/compact-layout';
 import { appearanceFromSettings, suggestedUiScale } from '../src/theme/appearance';
-import { readSource } from './read-source';
+import { readSource, readSuave } from './read-source';
 
 const big = { width: 3440, height: 1440 };
 
@@ -67,7 +67,7 @@ describe('la barra de editores colapsa por umbrales', () => {
 
   it('el CSS usa los mismos umbrales que el módulo', () => {
     const nav = readSource('shell/studio-navigation.css');
-    const native = readSource('theme/native.css');
+    const native = readSuave();
     expect(nav).toContain(`@container studio-navigation (max-width: ${NAV_BREAKPOINTS.editorsBare}px)`);
     expect(nav).toContain(`@container studio-navigation (max-width: ${NAV_BREAKPOINTS.searchNoKey}px)`);
     expect(native).toContain(`@container studio-navigation (max-width: ${NAV_BREAKPOINTS.searchIcon}px)`);

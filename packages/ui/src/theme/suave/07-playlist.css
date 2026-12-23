@@ -1,0 +1,232 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   7. Playlist
+   ─────────────────────────────────────────────────────────────────────────
+   La barra del arreglo y las cabeceras de pista. El lienzo NO se toca desde
+   aquí: sus colores son la paleta --pl-* que lee el canvas (ver playlist.css). */
+
+html[data-style='soft'] .pl-toolbar {
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom-color: var(--hairline);
+}
+
+html[data-style='soft'] .pl-field {
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+
+html[data-style='soft'] .pl-field select {
+  height: 26px;
+  max-width: 160px;
+  padding: 0 4px 0 8px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: var(--fill-hover);
+  font-size: var(--text-sm);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .pl-field select:hover {
+  background: var(--fill-pressed);
+}
+
+html[data-style='soft'] .pl-field select:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+}
+
+html[data-style='soft'] .pl-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 9px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: var(--fill-hover);
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+/* Los dos botones del arrangement viven pegados a su selector: con el
+   `margin-left: auto` de serie cada uno se lleva su parte del aire y el lápiz
+   termina lejos, como si fuera de Snap. Solo suave: clásico no se toca. */
+html[data-style='soft'] .pl-toolbar .pl-add--new,
+html[data-style='soft'] .pl-toolbar .pl-add--rename {
+  margin-left: 0;
+}
+
+/* Y el «+ Pista» es del arrangement, no de la selección: con su auto y el
+   `margin-left: auto` del grupo de selección, los dos se repartían el aire a
+   medias y el botón quedaba flotando a media barra, lejos de todo. Va junto
+   al chip del patrón; las acciones de selección se quedan al borde derecho. */
+html[data-style='soft'] .pl-toolbar .pl-add--track {
+  margin-left: 0;
+}
+
+html[data-style='soft'] .pl-add:hover {
+  border-color: transparent;
+  background: var(--fill-pressed);
+  color: var(--text);
+}
+
+html[data-style='soft'] .pl-add:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+}
+
+html[data-style='soft'] .pl-chip {
+  font-size: var(--text-xs);
+}
+
+html[data-style='soft'] .pl-dot {
+  width: 9px;
+  height: 9px;
+  border: none;
+}
+
+html[data-style='soft'] .pl-sel-group {
+  border-left-color: var(--hairline);
+}
+
+html[data-style='soft'] .pl-sel-chip {
+  color: var(--accent);
+}
+
+/* Cabeceras: una lista limpia, sin cajas por fila. */
+html[data-style='soft'] .pl-headers {
+  border-right-color: var(--hairline);
+}
+
+html[data-style='soft'] .pl-corner {
+  padding: 0 10px;
+  border-bottom-color: var(--hairline);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+html[data-style='soft'] .pl-track {
+  gap: 5px;
+  padding: 0 7px;
+  background: transparent;
+  border-bottom-color: var(--hairline);
+  transition: background-color 100ms var(--ease-out);
+}
+
+html[data-style='soft'] .pl-track:hover {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .pl-led {
+  width: 12px;
+  height: 12px;
+  border: none;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+html[data-style='soft'] .pl-led.on {
+  background: var(--meter);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--meter) 55%, transparent);
+}
+
+html[data-style='soft'] .pl-swatch {
+  width: 13px;
+  height: 13px;
+  border: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 26%, transparent);
+}
+
+html[data-style='soft'] .pl-swatch:hover {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--shadow-ink) 26%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+html[data-style='soft'] .pl-track-name {
+  height: 26px;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+html[data-style='soft'] .pl-route {
+  height: 18px;
+  padding: 0 7px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--fill-hover);
+  font-size: var(--text-2xs);
+  line-height: 18px;
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .pl-route:hover,
+html[data-style='soft'] .pl-route:focus-visible {
+  border-color: transparent;
+  background: var(--fill-selected);
+}
+
+html[data-style='soft'] .pl-take-badge {
+  height: 16px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: var(--fill-pressed);
+  font-size: var(--text-2xs);
+  line-height: 16px;
+}
+
+html[data-style='soft'] .pl-track-resize:hover {
+  background: var(--accent);
+  opacity: 0.4;
+}
+
+/* Scroll del lienzo: la misma pastilla hundida que el resto de la app. */
+html[data-style='soft'] .pl-scroll__thumb {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+html[data-style='soft'] .pl-scroll:hover .pl-scroll__thumb,
+html[data-style='soft'] .pl-scroll:active .pl-scroll__thumb {
+  background: color-mix(in srgb, var(--text) 36%, transparent);
+}
+
+html[data-style='soft'] .pl-empty {
+  font-size: var(--text-sm);
+}
+
+/* Popup del marcador y campos del menú de pista. */
+html[data-style='soft'] .pl-marker-edit {
+  border-color: var(--hairline);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popup);
+}
+
+html[data-style='soft'] .pl-marker-name,
+html[data-style='soft'] .pl-marker-field input,
+html[data-style='soft'] .pl-marker-field select {
+  border-color: transparent;
+  border-radius: 7px;
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .pl-take-pick {
+  border-radius: 6px;
+}
+
+html[data-style='soft'] .pl-take-row.on .pl-take-pick {
+  border-color: transparent;
+  background: var(--fill-selected);
+}

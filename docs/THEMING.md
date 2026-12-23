@@ -107,13 +107,13 @@ reglas CSS. Los tres se aplican en caliente y se guardan como claves planas en
 
 `soft` no toca la grilla de los editores ni el modelo: es presentación. Pero
 desde la v3.16 **sí redefine la densidad y el idioma visual de los controles**,
-en una sola capa: `packages/ui/src/theme/native.css`, importada última desde
-`App.tsx`. Toda regla va prefijada con `html[data-style='soft']`, sin excepción:
+en una sola capa: `packages/ui/src/theme/suave/`, partida por secciones numeradas
+e importada última desde `App.tsx` (el orden lo dice su `index.ts`). Toda regla va prefijada con `html[data-style='soft']`, sin excepción:
 `classic` no enciende ninguna y sigue siendo la v3.14 píxel a píxel.
 
 ### Lenguaje visual del acabado suave
 
-`native.css` es el único sitio donde vive este idioma; los `.css` de cada editor
+`theme/suave/` es el único sitio donde vive este idioma; los `.css` de cada editor
 siguen siendo la base estructural. Las reglas que lo definen:
 
 - **Controles sin caja hasta que hacen falta.** Los botones, selects y campos

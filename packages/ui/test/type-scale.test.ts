@@ -24,7 +24,7 @@ describe('escala tipográfica', () => {
 
   it('el shell y el tema no escriben tamaños de texto a mano (solo números de pantalla ≥ 18 px)', () => {
     const offenders: string[] = [];
-    for (const { f, s } of [...cssIn('shell'), ...cssIn('theme')]) {
+    for (const { f, s } of [...cssIn('shell'), ...cssIn('theme'), ...cssIn('theme/suave')]) {
       for (const m of s.matchAll(/font-size: ([\d.]+)px/g)) {
         if (Number(m[1]) < 18) offenders.push(`${f}: ${m[0]}`);
       }

@@ -81,9 +81,9 @@ import { formatWhen } from './state/format-when';
 import { dismissAudioEditRecovery, useAudioEditStore } from './editors/audio/audio-edit-actions';
 import { useUiStore } from './state/ui';
 import { dismissUpdate, initUpdateCheck, useUpdateCheck } from './state/update-check';
-// Capa de diseño nativo: se importa al final para que sus reglas ganen sobre
-// los CSS de cada componente (todas viven bajo data-style='soft').
-import './theme/native.css';
+// El acabado suave: se importa al final para que sus reglas ganen sobre los CSS
+// de cada componente (todas viven bajo data-style='soft').
+import './theme/suave';
 
 // Shell raíz: tema persistido, barra de título, toolbar (menús + transporte),
 // browser lateral, workspace con ventanas internas y panel de Claude.

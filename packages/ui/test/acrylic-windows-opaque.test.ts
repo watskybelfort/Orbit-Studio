@@ -9,13 +9,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildComposeLayout, LAYOUT_PRESETS } from '../src/state/layouts';
+import { readSuave } from './read-source';
 
 const css = (rel: string) => readFileSync(join(__dirname, '../src', rel), 'utf8');
 
 describe('acrílico: ventanas internas opacas', () => {
   it('clásico y suave pintan la ventana con el tinte del vidrio, sin alfa', () => {
     expect(css('theme/tokens.css')).toMatch(/html\[data-theme='acrylic'\] \.popup\.iw \{\s*background: var\(--glass-tint\);/);
-    const native = css('theme/native.css');
+    const native = readSuave();
     expect(native).toMatch(/html\[data-style='soft'\]\[data-theme='acrylic'\] \.iw \{\s*background: var\(--glass-tint\);/);
     expect(native).not.toContain('var(--glass-tint) 96%');
   });

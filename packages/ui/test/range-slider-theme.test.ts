@@ -11,9 +11,9 @@
  * que evitar es volver, sin darse cuenta, al control nativo que ignora el tema.
  */
 import { describe, expect, it } from 'vitest';
-import { readSource } from './read-source';
+import { readSuave } from './read-source';
 
-const native = readSource('theme/native.css');
+const native = readSuave();
 
 describe('Sliders del acabado suave: los pinta el tema, no el control nativo', () => {
   it('apaga la apariencia nativa del range', () => {

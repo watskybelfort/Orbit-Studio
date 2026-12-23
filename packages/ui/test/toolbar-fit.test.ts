@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CAPTION_MAX, CAPTION_TIGHT, captionWidths, rowNaturalWidth, toolbarFit, toolbarLayout, transportNaturalWidth } from '../src/shell/toolbar-fit';
+import { readSuave } from './read-source';
 
 const src = (rel: string) => readFileSync(join(__dirname, '../src', rel), 'utf8');
 
@@ -44,7 +45,7 @@ describe('MenuBar y CSS', () => {
   it('el CSS enseña uno u otro según data-fit, y el apilado ya no va por ancho fijo', () => {
     const shell = src('shell/shell.css');
     expect(shell).toMatch(/\.menubar\[data-fit='compact'\] > \.menu:not\(\.menubar-compact\)\s*\{\s*display: none;/);
-    const native = src('theme/native.css');
+    const native = readSuave();
     expect(native).not.toMatch(/@media \(max-width: 1180px\) \{\s*html\[data-style='soft'\] \.toolbar \{/);
     expect(native).toContain(".toolbar:has(> .menubar[data-fit='stacked'])");
   });

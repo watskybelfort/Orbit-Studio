@@ -1,0 +1,139 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   2. Transporte
+   ───────────────────────────────────────────────────────────────────────── */
+
+html[data-style='soft'] .tbtn {
+  height: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0 7px;
+  border-color: transparent;
+  background: transparent;
+  border-radius: 7px;
+  color: var(--text-dim);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .tbtn:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+html[data-style='soft'] .tbtn:active:not(:disabled) {
+  border-color: transparent;
+  background: var(--fill-pressed);
+  color: var(--text);
+}
+
+html[data-style='soft'] .tbtn.active {
+  border-color: transparent;
+  background: var(--fill-selected);
+  color: var(--accent);
+}
+
+html[data-style='soft'] .tbtn.active:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+
+/* Los estados con color propio (play, rec, voz) mandan sobre el acento. */
+html[data-style='soft'] .tbtn.play.active,
+html[data-style='soft'] .tbtn.play.active:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--meter) 15%, transparent);
+  color: var(--meter-ink);
+}
+
+html[data-style='soft'] .tbtn.play.armed {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--text);
+}
+
+html[data-style='soft'] .tbtn.rec.active,
+html[data-style='soft'] .tbtn.rec.active:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--meter-clip) 15%, transparent);
+}
+
+html[data-style='soft'] .tbtn.voz.active,
+html[data-style='soft'] .tbtn.voz.active:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--meter-clip) 15%, transparent);
+  color: var(--meter-clip-ink);
+}
+
+html[data-style='soft'] .tbtn:disabled {
+  opacity: 0.38;
+}
+
+html[data-style='soft'] .tbtn:focus-visible,
+html[data-style='soft'] .menu-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent);
+}
+
+/* Campos numéricos del transporte: sin caja hasta que hacen falta. */
+html[data-style='soft'] .scrubber {
+  height: 24px;
+  padding: 2px 7px;
+  border-color: transparent;
+  background: transparent;
+  border-radius: 6px;
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out);
+}
+
+html[data-style='soft'] .scrubber:hover {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .scrubber:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-halo);
+}
+
+/* La unidad va tal cual se escribe: en mayúsculas, «tiempos» se leía
+   «TIEMPOS», «dB» salía «DB» y «ms» «MS». Las que ya son siglas (BPM) lo
+   son en el texto. */
+html[data-style='soft'] .scrubber-suffix {
+  font-size: var(--text-2xs);
+  opacity: 0.85;
+}
+
+html[data-style='soft'] .timesig .scrubber {
+  padding: 2px 4px;
+}
+
+html[data-style='soft'] .pos-display {
+  min-width: 54px;
+  padding: 4px 10px;
+  border-color: transparent;
+  background: var(--surface-2);
+  border-radius: 7px;
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html[data-style='soft'] .cpu-display {
+  min-width: 58px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--fill-hover);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+html[data-style='soft'] .clip-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}

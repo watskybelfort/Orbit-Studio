@@ -422,7 +422,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
   return (
     <section
       // `is-active` describe la ventana al frente del escritorio interno: sube
-      // su sombra y baja la tinta del título de las de atrás (capa native.css).
+      // su sombra y baja la tinta del título de las de atrás (theme/suave/04-ventanas.css).
       className={`iw popup${maximized ? ' iw-is-max' : ''}${isActive ? ' is-active' : ''}`}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: win.z }}
       // En CADA pointerdown, y sale barato: si la ventana ya está arriba el
