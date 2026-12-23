@@ -26,12 +26,14 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
               <span className="cara de-play"><IconPlay size={18} fill="currentColor" />{t.beat.play}</span>
               <span className="cara de-parar"><IconStop size={18} fill="currentColor" />{t.beat.para}</span>
             </button>
+            {/* El mismo beat, grabado por el motor al construir (herramientas/grabacion.ts): sin JavaScript, o si este navegador no puede tocarlo. */}
+            <audio className="grabado" controls preload="none" src="/beat.ogg" aria-label={t.beat.grabado} {...{ 'vite-ignore': '' }} />
           </div>
+          <p className="aviso solo-voz" id="aviso" role="status" data-suena={t.beat.suena} data-parado={t.beat.parado} data-sin-motor={t.beat.sinMotor} data-sin-red={t.beat.sinRed} />
         </div>
         <div className="beat-anillo">
           <Anillo idioma={idioma} />
           <p className="pista" id="pista" hidden>{t.beat.pista}</p>
-          <p className="aviso solo-voz" id="aviso" role="status" data-suena={t.beat.suena} data-parado={t.beat.parado} data-falla={t.beat.sinMotor} />
         </div>
       </section>
       <section className="app" id="app" aria-labelledby="app-titular">

@@ -40,8 +40,14 @@
 }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 
-/* Solo se lee si el motor no puede arrancar; si no, es cosa del lector de pantalla. */
-.aviso:not(.solo-voz) { max-width: 26em; margin-top: 12px; color: var(--text-dim); font-size: 15px; text-align: center; }
+/* Solo se lee si el motor no arranca; si no, es cosa del lector de pantalla. */
+.aviso:not(.solo-voz) { max-width: 26em; margin-top: 16px; color: var(--text-dim); font-size: 15px; }
+
+/* Sin JavaScript (no hay `data-theme`) o sin motor, el sitio del play es para el mismo beat grabado. */
+.grabado { display: none; flex: 1 1 220px; max-width: 300px; height: 48px; color-scheme: inherit; }
+:root:not([data-theme]) .grabado, :root[data-sin-motor] .grabado { display: block; }
+:root:not([data-theme]) #play, :root[data-sin-motor] #play { display: none; }
+:root:not([data-theme]) .anillo { cursor: default; }
 
 @media (max-width: 767px) {
   .beat { grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; min-height: 0; padding-top: 8px; }
@@ -49,5 +55,5 @@
   .beat h1 { font-size: clamp(40px, 12vw, 52px); }
   .beat-texto > p { margin-top: 12px; font-size: 17px; line-height: 25px; }
   .botones { margin-top: 20px; }
-  .botones > * { flex: 1 1 auto; padding: 0 16px; }
+  .boton { flex: 1 1 auto; padding: 0 16px; }
 }

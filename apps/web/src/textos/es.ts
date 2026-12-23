@@ -31,6 +31,7 @@ export const es = {
     para: 'Para',
     pista: 'Toca un hueco para poner un golpe.',
     sinMotor: 'Este navegador no puede con el motor. Aquí tienes el mismo beat grabado.',
+    sinRed: 'El motor no ha llegado. Vuelve a pulsar.',
     grabado: 'El beat de esta página, grabado con Orbit',
     compas: 'Compás de 16 pasos. Flechas para moverte, espacio para poner o quitar un golpe.',
     carriles: { bombo: 'Bombo', caja: 'Caja', hats: 'Hi-hat' },

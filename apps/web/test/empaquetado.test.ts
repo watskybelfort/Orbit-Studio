@@ -6,6 +6,7 @@
 
 import { brotliCompressSync } from 'node:zlib';
 import { resolve } from 'node:path';
+import { parseOggOpus } from '@orbit/engine';
 import { build, type Rollup } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -47,6 +48,14 @@ describe('la web, empaquetada', () => {
     const deEntrada = inicial();
     expect(kB(deEntrada)).toBeLessThan(8);
     expect(kB(js().filter((f) => !deEntrada.includes(f)))).toBeLessThan(135);
+  });
+
+  it('lleva el beat grabado: cuatro vueltas y la cola, sin pasar de lo que pesa una foto', () => {
+    const { source } = salida.find((f) => f.fileName === 'beat.ogg') as Rollup.OutputAsset;
+    expect(source.length).toBeLessThan(130_000);
+    const { samples, tags } = parseOggOpus(source as Uint8Array);
+    expect(samples / 48000).toBeCloseTo((16 * 60) / 140 + 1.5, 1);
+    expect(tags.TITLE).toBe('Trap');
   });
 
   it('React se queda en casa: pinta al construir y no llega al navegador', () => {

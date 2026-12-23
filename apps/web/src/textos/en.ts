@@ -25,6 +25,7 @@ export const en: Textos = {
     para: 'Stop',
     pista: 'Tap a gap to add a hit.',
     sinMotor: "This browser can't run the engine. Here is the same beat, recorded.",
+    sinRed: "The engine didn't arrive. Press play again.",
     grabado: 'The beat on this page, recorded with Orbit',
     compas: '16-step bar. Arrow keys to move, space to add or remove a hit.',
     carriles: { bombo: 'Kick', caja: 'Clap', hats: 'Hi-hat' },
