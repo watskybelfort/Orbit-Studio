@@ -125,6 +125,37 @@ export function chooseTakePatches(
   return patches;
 }
 
+const laneOf = (clip: Clip) => Math.max(0, Math.floor(clip.lane ?? 0));
+
+/**
+ * Las tomas calladas que pasan a sonar al borrar `removed`: sin esto, borrar la
+ * que suena dejaba el tramo en silencio con sus otras versiones debajo. Entra la
+ * anterior (el carril de debajo más cercano) y, si no hay, la siguiente; nunca
+ * encima de otro audio de la pista que ya suene.
+ */
+export function takesAfterRemoval(clips: readonly Clip[], removed: ReadonlySet<Id>): Clip[] {
+  const kept = clips.filter((clip) => clip.kind === 'audio' && !removed.has(clip.id));
+  const now: Clip[] = [];
+  for (const gone of clips) {
+    if (gone.kind !== 'audio' || gone.muted || !removed.has(gone.id)) continue;
+    const heard = [...kept.filter((clip) => !clip.muted), ...now].filter((clip) => clip.playlistTrackId === gone.playlistTrackId);
+    const free = kept.filter(
+      (clip) =>
+        clip.muted &&
+        clip.playlistTrackId === gone.playlistTrackId &&
+        laneOf(clip) !== laneOf(gone) &&
+        clipsOverlap(clip, gone) &&
+        !heard.some((other) => clipsOverlap(other, clip)),
+    );
+    const lanes = free.map(laneOf);
+    const below = lanes.filter((lane) => lane < laneOf(gone));
+    const lane = below.length > 0 ? Math.max(...below) : Math.min(...lanes);
+    // Una vuelta de loop puede ser varios clips del mismo carril: entran todos.
+    for (const clip of free) if (laneOf(clip) === lane && !now.some((other) => clipsOverlap(other, clip))) now.push(clip);
+  }
+  return now;
+}
+
 export interface TakeSegment {
   /** Beat absoluto donde empieza esta pieza. */
   start: number;

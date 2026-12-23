@@ -11,6 +11,7 @@ import {
   recordedTakeSegments,
   takeLaneCount,
   takeRows,
+  takesAfterRemoval,
 } from '../src/state/take-stack';
 
 function clip(id: string, start: number, length: number, lane?: number, muted = false): Clip {
@@ -243,5 +244,32 @@ describe('carriles de comping que se entienden (tanda 2)', () => {
     expect(takeBadgeText(1, 120)).toBeNull();
     expect(takeBadgeText(3, 56)).toBe('3 tomas');
     expect(takeBadgeText(3, 30)).toBe('3');
+  });
+});
+
+describe('al borrar la toma que suena', () => {
+  const take = (id: string, start: number, length: number, lane: number, muted = true): Clip => ({ ...clip(id, start, length, lane), muted });
+  const now = (clips: Clip[], ...ids: string[]) => takesAfterRemoval(clips, new Set(ids)).map((c) => c.id);
+  const three = [take('a', 0, 8, 0), take('b', 0, 8, 1), take('c', 0, 8, 2, false)];
+
+  it('pasa a sonar la anterior; sin anterior, la siguiente', () => {
+    expect(now(three, 'c')).toEqual(['b']);
+    expect(now([take('a', 0, 8, 0, false), take('b', 0, 8, 1), take('c', 0, 8, 2)], 'a')).toEqual(['b']);
+    expect(now(three, 'b', 'c')).toEqual(['a']);
+  });
+
+  it('borrar una callada, o todas, no enciende nada', () => {
+    expect(now(three, 'b')).toEqual([]);
+    expect(now(three, 'a', 'b', 'c')).toEqual([]);
+  });
+
+  it('no enciende otra pista, otro compás, ni nada encima de un audio que ya suena', () => {
+    expect(now([{ ...take('a', 0, 8, 0), playlistTrackId: 'otra' }, take('c', 0, 8, 1, false)], 'c')).toEqual([]);
+    expect(now([take('a', 8, 8, 0), take('c', 0, 8, 1, false)], 'c')).toEqual([]);
+    expect(now([take('a', 0, 8, 0), take('b', 4, 8, 1, false), take('c', 0, 4, 2, false)], 'c')).toEqual([]);
+  });
+
+  it('una toma en varios trozos vuelve entera', () => {
+    expect(now([take('a1', 0, 4, 0), take('a2', 4, 4, 0), take('c', 0, 8, 1, false)], 'c')).toEqual(['a1', 'a2']);
   });
 });

@@ -26,8 +26,8 @@ describe('clic derecho mantenido en la Playlist', () => {
     expect(src).toContain('if (erasing?.has(c.id)) continue;');
   });
 
-  it('al soltar borra todo en UN removeClips', () => {
-    expect(src).toMatch(/if \(d\.mode === 'erase'\) \{[\s\S]{0,600}store\.dispatch\(\{ type: 'removeClips', clipIds: ids \}, \{ label \}\);/);
+  it('al soltar borra todo de una vez', () => {
+    expect(src).toMatch(/if \(d\.mode === 'erase'\) \{[\s\S]{0,600}removeClips\(ids, label\);/);
   });
 
   it('un Ctrl+Z devuelve todos los clips borrados juntos', async () => {

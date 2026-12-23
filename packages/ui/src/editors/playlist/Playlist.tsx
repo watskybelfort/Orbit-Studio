@@ -78,7 +78,7 @@ import { claimEditFocus, registerEditActions, activeEditTarget } from '../../sta
 import { useMissingSamples } from '../../state/missing-samples';
 import { onPeaksReady, requestPeaks, type Peaks } from '../../state/sample-peaks';
 import { liveRecordingView, nextTakePlan, setRecordSelection, useRecorderStore } from '../../state/recorder';
-import { chooseTakePatches, clipsOverlap, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takeStacks, type TakeStackSlot } from '../../state/take-stack';
+import { chooseTakePatches, compactTakeLanePatches, heightForTakeLanes, laneBand, TAKE_LANE_MIN_H, takeBadgeText, takeClockFromPath, takeLaneCount, takeLaneCountCompact, takeLaneLabel, takeRows, takesAfterRemoval, takeStacks, type TakeStackSlot } from '../../state/take-stack';
 import { currentInputRoutes, useInputMonitorStore } from '../../state/input-monitor';
 import { recordingInView } from '../../state/record-plan';
 import { localizedDefaultName } from '../../i18n/default-names';
@@ -240,6 +240,26 @@ const FADE_HANDLE_R = 3.5;
 const FADE_GRAB_PX = 9;
 /** Banda superior del clip reservada a los tiradores de fundido. */
 const FADE_BAND_H = 11;
+
+/** Borrar clips y, si alguno era la toma que sonaba, dejar sonando otra versión. */
+function removalOf(clipIds: Id[]): { commands: Command[]; now: Clip[] } {
+  const now = takesAfterRemoval(Object.values(store.project.clips), new Set(clipIds));
+  const commands: Command[] = [{ type: 'removeClips', clipIds }];
+  if (now.length > 0) commands.push({ type: 'patchClips', patches: now.map(({ id }) => ({ id, muted: false })) });
+  return { commands, now };
+}
+
+function sayTake([clip]: readonly Clip[]): void {
+  if (!clip) return;
+  const name = store.project.samples[clip.sampleId ?? '']?.name ?? '';
+  notifyBanner(tr(`Has borrado la toma que sonaba: ahora suena «${name}».`, `You deleted the take that was playing: “${name}” plays now.`));
+}
+
+function removeClips(clipIds: Id[], label: string): void {
+  const { commands, now } = removalOf(clipIds);
+  store.dispatch(now.length > 0 ? { type: 'batch', label, commands } : commands[0]!, { label });
+  sayTake(now);
+}
 
 export function Playlist() {
   // Los patrones enteros: los clips dibujan sus notas.
@@ -655,10 +675,7 @@ export function Playlist() {
 
   const deleteSelection = useCallback(() => {
     if (selectedIds.length === 0) return;
-    store.dispatch(
-      { type: 'removeClips', clipIds: selectedIds },
-      { label: tr(`Borrar ${selectedIds.length} clip(s)`, `Delete ${selectedIds.length} clip(s)`) },
-    );
+    removeClips(selectedIds, tr(`Borrar ${selectedIds.length} clip(s)`, `Delete ${selectedIds.length} clip(s)`));
     setSelection(new Set());
   }, [selectedIds]);
 
@@ -2425,7 +2442,7 @@ export function Playlist() {
         const label = only
           ? tr(`Borrar clip "${clipLabel(only, store.project)}"`, `Delete clip "${clipLabel(only, store.project)}"`)
           : tr(`Borrar ${ids.length} clips`, `Delete ${ids.length} clips`);
-        store.dispatch({ type: 'removeClips', clipIds: ids }, { label });
+        removeClips(ids, label);
         setSelection((sel) => {
           if (!ids.some((id) => sel.has(id))) return sel;
           const next = new Set(sel);
@@ -3588,13 +3605,6 @@ const TrackHeader = memo(function TrackHeader({ track, arm, onArm }: TrackHeader
     const beforeLanes = takeLaneCount(trackClips);
     // Después de compactar, no antes: {0,2} son 2 carriles, no 3.
     const afterLanes = takeLaneCountCompact(remaining);
-    // Si se borra la toma que SUENA, las demás siguen muteadas y la región se
-    // queda en silencio. Se elige la más cercana que pise el mismo tramo.
-    const replacement = !clip.muted
-      ? remaining
-          .filter((item) => item.kind === 'audio' && clipsOverlap(item, clip))
-          .sort((a, b) => Math.abs(a.start - clip.start) - Math.abs(b.start - clip.start))[0]
-      : undefined;
     // Si la altura la puso el crecimiento automático (o el usuario la dejó
     // justo en lo que hacía falta), vuelve con las tomas que quedan; si la
     // agrandó a mano, se respeta. Sin esto borrar tomas deja una pista vacía
@@ -3604,13 +3614,7 @@ const TrackHeader = memo(function TrackHeader({ track, arm, onArm }: TrackHeader
       track.height <= autoHeight
         ? Math.max(TRACK_H_DEFAULT, afterLanes * TAKE_LANE_MIN_H)
         : track.height;
-    const commands: Command[] = [
-      { type: 'removeClips', clipIds: [clip.id] },
-    ];
-    if (replacement) {
-      const patches = chooseTakePatches(remaining, replacement.id) ?? [];
-      if (patches.length > 0) commands.push({ type: 'patchClips', patches });
-    }
+    const { commands, now } = removalOf([clip.id]);
     const lanePatches = compactTakeLanePatches(remaining);
     if (lanePatches.length > 0) commands.push({ type: 'patchClips', patches: lanePatches });
     if (nextHeight !== track.height) {
@@ -3621,6 +3625,7 @@ const TrackHeader = memo(function TrackHeader({ track, arm, onArm }: TrackHeader
       { type: 'batch', label: removeLabel, commands },
       { label: removeLabel },
     );
+    sayTake(now);
     setTakeMenu(null);
   };
 
