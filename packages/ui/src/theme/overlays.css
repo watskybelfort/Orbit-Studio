@@ -91,14 +91,62 @@
   color: var(--text-dim);
 }
 
-html[data-style='soft'] .toast {
-  border-radius: var(--radius-panel);
-  animation: orbit-toast-stack-in var(--motion-base) var(--ease-out);
-}
+/* Suave: una cápsula de cristal (material.css), con un punto del color de lo que
+   pasó en vez de una barra al lado. Con dos líneas de texto, la esquina se queda. */
+@layer kit {
+  /* La tarjeta de recuperar se pone encima de los avisos que haya: antes le tapaban
+     los botones (suave/13-avisos.css). */
+  html[data-style='soft'] .toast-stack {
+    anchor-name: --avisos;
+    gap: 8px;
+  }
 
-@keyframes orbit-toast-stack-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  html[data-style='soft'] .toast {
+    min-height: 44px;
+    padding: 7px 8px 7px 16px;
+    border-left-width: 1px;
+    border-radius: 22px;
+    transition: translate var(--t-move) var(--spring-move), opacity var(--t-fade);
+  }
+
+  @starting-style {
+    html[data-style='soft'] .toast {
+      translate: 0 16px;
+      opacity: 0;
+    }
+  }
+
+  html[data-style='soft'] .toast::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-mark);
+  }
+
+  html[data-style='soft'] .toast--success::before { background: var(--on); }
+  html[data-style='soft'] .toast--warning::before { background: var(--warn); }
+  html[data-style='soft'] .toast--error::before { background: var(--rec); }
+
+  html[data-style='soft'] .toast__action {
+    height: var(--h-md);
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fill-2);
+    color: var(--accent-ink);
+  }
+
+  html[data-style='soft'] .toast__action:hover {
+    background: var(--fill-1);
+  }
+
+  html[data-style='soft'] .toast__close {
+    width: var(--h-md);
+    height: var(--h-md);
+    border-radius: 50%;
+  }
 }
 
 /* ── Diálogo de confirmación ── */

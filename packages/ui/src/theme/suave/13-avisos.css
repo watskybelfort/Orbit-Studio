@@ -4,34 +4,28 @@
 
 html[data-style='soft'] .app-notice {
   padding: 8px 14px;
-  border-color: var(--hairline);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
-  box-shadow: var(--shadow-popup);
+  border-radius: 20px;
   font-size: var(--text-md);
-  animation: orbit-toast-in var(--motion-base) var(--ease-out);
-}
-
-@keyframes orbit-toast-in {
-  from { opacity: 0; transform: translate(-50%, 8px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
 }
 
 html[data-style='soft'] .app-recovery {
   top: auto;
-  bottom: 64px;
+  bottom: calc(anchor(--avisos top, 56px) + 8px);
   max-width: calc(100vw / var(--ui-scale, 1) - 32px);
   padding: 10px 14px;
-  border-color: var(--hairline);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-popup);
-  background: color-mix(in srgb, var(--popup-bg) 94%, transparent);
-  animation: orbit-recovery-in var(--motion-base) var(--ease-out);
 }
 
-@keyframes orbit-recovery-in {
-  from { opacity: 0; transform: translate(-50%, 8px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+/* Entran subiendo un poco, con el muelle de las ventanas. El centrado va en
+   `transform`, así que la subida va en `translate`. */
+html[data-style='soft'] :is(.app-notice, .app-recovery) {
+  transition: translate var(--t-move) var(--spring-move), opacity var(--t-fade);
+}
+
+@starting-style {
+  html[data-style='soft'] :is(.app-notice, .app-recovery) {
+    translate: 0 16px;
+    opacity: 0;
+  }
 }
 
 html[data-style='soft'] .recovery-btn {
