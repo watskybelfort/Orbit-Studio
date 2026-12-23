@@ -207,6 +207,8 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
    */
   meta: {
     obligatorio: { title: 'str', author: 'str', comments: 'str' },
+    // Sin lista cerrada: un género de una versión futura no puede tumbar el beat que lo trae.
+    opcional: { genre: 'str' },
   },
   automationPoint: {
     obligatorio: { id: 'id', time: 'num', value: 'num', tension: 'num' },

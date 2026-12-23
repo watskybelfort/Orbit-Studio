@@ -144,10 +144,11 @@ export class RoomRoles {
  */
 export const MAX_ENTRY_BYTES = 4 * 1024 * 1024;
 
-/** Topes de los textos de `setMeta` (título, autor y comentarios). */
+/** Topes de los textos de `setMeta` (título, autor, comentarios y género). */
 export const MAX_META_TITLE = 500;
 export const MAX_META_AUTHOR = 500;
 export const MAX_META_COMMENTS = 100_000;
+export const MAX_META_GENRE = 40;
 
 /** Tope de los campos de texto sueltos de una entrada (`user`, `origin`, `mergeKey`). */
 const MAX_ENTRY_FIELD = 200;
@@ -168,6 +169,7 @@ export function entrySizeProblem(entry: RawLogEntry): string | null {
       ['title', MAX_META_TITLE],
       ['author', MAX_META_AUTHOR],
       ['comments', MAX_META_COMMENTS],
+      ['genre', MAX_META_GENRE],
     ];
     for (const [campo, tope] of topes) {
       const v = patch[campo];

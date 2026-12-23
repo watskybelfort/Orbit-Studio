@@ -14,7 +14,7 @@ import { createChannel, createEmptyProject, createPlaylistTrack } from './defaul
 import { createInputRoute } from './input-routing';
 import { findNovaPreset } from './nova';
 import { defaultEffectParams } from './params';
-import type { Channel, EffectKind, InstrumentKind, Note, Project } from './types';
+import type { Channel, EffectKind, InstrumentKind, Note, Project, ProjectGenre } from './types';
 
 export interface ProjectTemplate {
   id: string;
@@ -22,6 +22,7 @@ export interface ProjectTemplate {
   /** Una línea de qué te encuentras al abrirla. */
   description: string;
   tempo: number;
+  genre?: ProjectGenre;
   build: (project: Project) => void;
 }
 
@@ -159,6 +160,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     name: 'Trap',
     description: tr('808 con glide, hats a 1/16 con roll y Nova para la melodía.', '808 with glide, 1/16 hats with rolls and Nova on the melody.'),
     tempo: 140,
+    genre: 'trap',
     build: (project) => {
       addChannels(project, [
         {
@@ -208,6 +210,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     name: 'Boom bap',
     description: tr('Batería seca, Rhodes cálido y bajo redondo para rapear encima.', 'Dry drums, warm Rhodes and a round bass to rap over.'),
     tempo: 88,
+    genre: 'boombap',
     build: (project) => {
       addChannels(project, [
         {
@@ -250,6 +253,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     name: tr('Reggaetón', 'Reggaeton'),
     description: tr('Dembow, órgano de perreo y sub, listo para el flow.', 'Dembow, perreo organ and sub, ready for the flow.'),
     tempo: 94,
+    genre: 'reggaeton',
     build: (project) => {
       addChannels(project, [
         {
@@ -334,6 +338,7 @@ export function createProjectFromTemplate(id: string): Project {
   const project = createEmptyProject(template ? template.name : tr('Nuevo proyecto', 'New project'));
   if (!template) return project;
   project.tempo = template.tempo;
+  if (template.genre) project.meta.genre = template.genre;
   const pattern = project.patterns[project.patternOrder[0]!];
   if (pattern) pattern.name = template.name;
   template.build(project);

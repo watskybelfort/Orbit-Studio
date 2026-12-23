@@ -696,10 +696,20 @@ export interface TimeSig {
   den: number;
 }
 
+/** Los géneros que un tema puede tener: los que sabe escribir el compositor. */
+export const PROJECT_GENRES = ['trap', 'reggaeton', 'neoperreo', 'boombap', 'techno', 'rave'] as const;
+export type ProjectGenre = (typeof PROJECT_GENRES)[number];
+
 export interface ProjectMeta {
   title: string;
   author: string;
   comments: string;
+  /**
+   * Género del tema (v4.0). Lo pone el compositor, una plantilla o quien lo elija
+   * en «Info del proyecto», y decide el Autotune y el perfil de mezcla. En una
+   * sala no se escribe: una v3.24 rechaza el lote entero que lo lleve.
+   */
+  genre?: ProjectGenre;
 }
 
 export const FORMAT_VERSION = 1;

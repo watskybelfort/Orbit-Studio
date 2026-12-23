@@ -37,6 +37,11 @@ describe('comandos: apply + inverso = identidad', () => {
     expectInvertible(p, { type: 'setSwing', swing: 0.3 });
     expectInvertible(p, { type: 'setTimeSig', timeSig: { num: 3, den: 4 } });
     expectInvertible(p, { type: 'setMeta', patch: { title: 'Test', author: 'Orbit' } });
+    // Sin género antes, deshacer lo quita; y quitarlo a mano también se deshace.
+    expectInvertible(p, { type: 'setMeta', patch: { genre: 'boombap' } });
+    applyCommand(p, { type: 'setMeta', patch: { genre: 'boombap' } });
+    expectInvertible(p, { type: 'setMeta', patch: { genre: 'techno' } });
+    expectInvertible(p, { type: 'setMeta', patch: { genre: undefined } });
   });
 
   it('canales', () => {

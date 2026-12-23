@@ -731,7 +731,7 @@ function applyValidated(project: Project, cmd: Command): Command {
     }
     case 'setMeta': {
       const inverse: Command = { type: 'setMeta', patch: pickOld(project.meta, cmd.patch) };
-      Object.assign(project.meta, cmd.patch);
+      applyPatch(project.meta, cmd.patch);
       return inverse;
     }
 

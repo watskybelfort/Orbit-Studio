@@ -183,6 +183,15 @@ describe('follow-up · la ficha del proyecto también se valida', () => {
     expect(commandProblem({ type: 'setMeta', patch: { title: undefined } })).toMatch(/title/);
   });
 
+  it('el género es opcional, se puede vaciar y tiene que ser texto', () => {
+    for (const genre of ['boombap', undefined, UNSET]) {
+      expect(commandProblem({ type: 'setMeta', patch: { genre } })).toBeNull();
+    }
+    expect(commandProblem({ type: 'setMeta', patch: { genre: 3 } })).toMatch(/genre/);
+    // El de una versión futura no tumba el lote que lo trae.
+    expect(commandProblem({ type: 'setMeta', patch: { genre: 'drill' } })).toBeNull();
+  });
+
   it('deshacer un setMeta devuelve el texto anterior', () => {
     const p = proyecto();
     applyCommand(p, { type: 'setMeta', patch: { title: 'Cazador' } });

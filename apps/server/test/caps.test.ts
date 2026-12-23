@@ -204,6 +204,7 @@ describe('entrySizeProblem', () => {
     expect(Buffer.byteLength(JSON.stringify(enorme))).toBeGreaterThan(MAX_ENTRY_BYTES);
     expect(entrySizeProblem(enorme)).toMatch(/demasiado grande/);
     expect(entrySizeProblem({ cmd: { type: 'setMeta', patch: { author: 'a'.repeat(501) } } })).toMatch(/author/);
+    expect(entrySizeProblem({ cmd: { type: 'setMeta', patch: { genre: 'g'.repeat(41) } } })).toMatch(/genre/);
     expect(entrySizeProblem({ cmd: { type: 'setTempo', tempo: 90 }, user: 'u'.repeat(201) })).toMatch(/user/);
   });
 });
