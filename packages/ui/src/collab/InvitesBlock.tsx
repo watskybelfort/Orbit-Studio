@@ -12,7 +12,8 @@
 
 import { tr, trCount } from '@orbit/core';
 import { useEffect, useState } from 'react';
-import { PopupButton } from '../kit';
+import { Button, Field, ListGroup, ListRow, PopupButton } from '../kit';
+import { useUiStyle } from '../kit/use-ui-style';
 import {
   clearFreshInvite,
   createRoomInvite,
@@ -55,6 +56,7 @@ export interface InvitesBlockProps {
 export function InvitesBlock({ canManage, roomProtected }: InvitesBlockProps) {
   const invites = useCollabStore((s) => s.invites);
   const fresh = useCollabStore((s) => s.freshInvite);
+  const soft = useUiStyle() === 'soft';
   const [ttl, setTtl] = useState(TTLS[1]!.ms);
   const [uses, setUses] = useState(1);
   const [copied, setCopied] = useState(false);
@@ -68,88 +70,126 @@ export function InvitesBlock({ canManage, roomProtected }: InvitesBlockProps) {
 
   if (!canManage) return null;
 
+  const lasts = (
+    <PopupButton
+      label={tr('Cuánto vale', 'How long it lasts')}
+      classic="collab-input"
+      value={ttl}
+      options={TTLS.map((t) => ({ value: t.ms, label: tr(`Caduca en ${t.label}`, `Expires in ${t.label}`) }))}
+      onChange={setTtl}
+    />
+  );
+  const people = (
+    <PopupButton
+      label={tr('Cuánta gente puede usarla', 'How many people can use it')}
+      classic="collab-input"
+      value={uses}
+      options={USES.map((u) => ({ value: u.n, label: tr(`Para ${u.label}`, `For ${u.label}`) }))}
+      onChange={setUses}
+    />
+  );
+  const create = (
+    <Button look="tint" classic="collab-btn primary" onClick={() => createRoomInvite(ttl, uses)}>
+      {tr('Crear', 'Create')}
+    </Button>
+  );
+  const about = roomProtected ? (
+    <>
+      {tr('Una invitación deja entrar ', 'An invite lets someone in ')}<b>{tr('sin dar la contraseña', 'without giving out the password')}</b>{tr(': caduca sola y se gasta.', ': it expires on its own and gets used up.')}
+    </>
+  ) : (
+    tr(
+      'Ponle contraseña a la sala para poder invitar: sin puerta, entra quien sepa el código y una invitación no añadiría nada.',
+      'Set a room password to be able to invite: without a door, anyone who knows the code gets in and an invite would add nothing.',
+    )
+  );
+  const once = (
+    <>
+      {tr('Cópiala ahora: ', 'Copy it now: ')}<b>{tr('no se puede volver a ver', 'it cannot be shown again')}</b>{tr(' (el servidor solo guarda su huella).', ' (the server only keeps its fingerprint).')}
+    </>
+  );
+  const token = fresh && (
+    <>
+      <Field label={tr('Invitación', 'Invite')} classic="collab-input invite-token" className="collab-grow" readOnly value={fresh.token} />
+      <Button
+        classic="collab-btn"
+        onClick={() => {
+          void navigator.clipboard
+            .writeText(fresh.token)
+            .then(() => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            })
+            .catch(() => {
+              // Sin portapapeles el token queda a la vista para copiarlo a mano.
+            });
+        }}
+      >
+        {copied ? tr('¡Copiado!', 'Copied!') : tr('Copiar', 'Copy')}
+      </Button>
+      <Button classic="collab-btn" onClick={clearFreshInvite}>
+        {tr('Hecho', 'Done')}
+      </Button>
+    </>
+  );
+  const alive = invites.map((invite) => ({
+    id: invite.id,
+    uses: trCount(invite.uses, 'uso', 'usos', 'use', 'uses'),
+    left: whenLeft(invite.expiresAt, now),
+    revoke: (
+      <Button look="danger" size={soft ? 'sm' : undefined} classic="collab-btn danger" onClick={() => revokeRoomInvite(invite.id)} title={tr('Deja de valer ahora mismo', 'Stops working right now')}>
+        {tr('Revocar', 'Revoke')}
+      </Button>
+    ),
+  }));
+
+  if (soft) {
+    return (
+      <ListGroup title={tr('Invitaciones', 'Invites')} bare={!roomProtected} note={fresh ? once : about}>
+        {roomProtected && (
+          <>
+            <div className="o-cell collab-wrap">
+              {lasts}
+              {people}
+              {create}
+            </div>
+            {token && <div className="o-cell">{token}</div>}
+            {alive.map((i) => (
+              <ListRow key={i.id} label={i.uses} detail={i.left}>
+                {i.revoke}
+              </ListRow>
+            ))}
+          </>
+        )}
+      </ListGroup>
+    );
+  }
   return (
     <>
       <h3 className="collab-heading">{tr('Invitaciones', 'Invites')}</h3>
-      {!roomProtected ? (
-        <p className="collab-note">
-          {tr(
-            'Ponle contraseña a la sala para poder invitar: sin puerta, entra quien sepa el código y una invitación no añadiría nada.',
-            'Set a room password to be able to invite: without a door, anyone who knows the code gets in and an invite would add nothing.',
-          )}
-        </p>
-      ) : (
+      <p className="collab-note">{about}</p>
+      {roomProtected && (
         <>
-          <p className="collab-note">
-            {tr('Una invitación deja entrar ', 'An invite lets someone in ')}<b>{tr('sin dar la contraseña', 'without giving out the password')}</b>{tr(': caduca sola y se gasta.', ': it expires on its own and gets used up.')}
-          </p>
           <div className="collab-row">
-            <PopupButton
-              label={tr('Cuánto vale', 'How long it lasts')}
-              classic="collab-input"
-              value={ttl}
-              options={TTLS.map((t) => ({ value: t.ms, label: tr(`Caduca en ${t.label}`, `Expires in ${t.label}`) }))}
-              onChange={setTtl}
-            />
-            <PopupButton
-              label={tr('Cuánta gente puede usarla', 'How many people can use it')}
-              classic="collab-input"
-              value={uses}
-              options={USES.map((u) => ({ value: u.n, label: tr(`Para ${u.label}`, `For ${u.label}`) }))}
-              onChange={setUses}
-            />
-            <button className="collab-btn primary" onClick={() => createRoomInvite(ttl, uses)}>
-              {tr('Crear', 'Create')}
-            </button>
+            {lasts}
+            {people}
+            {create}
           </div>
-
-          {fresh && (
+          {token && (
             <div className="collab-error-box net-invite">
-              <p className="collab-note">
-                {tr('Cópiala ahora: ', 'Copy it now: ')}<b>{tr('no se puede volver a ver', 'it cannot be shown again')}</b>{tr(' (el servidor solo guarda su huella).', ' (the server only keeps its fingerprint).')}
-              </p>
-              <div className="collab-row">
-                <input className="collab-input invite-token" readOnly value={fresh.token} />
-                <button
-                  className="collab-btn"
-                  onClick={() => {
-                    void navigator.clipboard
-                      .writeText(fresh.token)
-                      .then(() => {
-                        setCopied(true);
-                        window.setTimeout(() => setCopied(false), 1500);
-                      })
-                      .catch(() => {
-                        // Sin portapapeles el token queda a la vista para copiarlo a mano.
-                      });
-                  }}
-                >
-                  {copied ? tr('¡Copiado!', 'Copied!') : tr('Copiar', 'Copy')}
-                </button>
-                <button className="collab-btn" onClick={clearFreshInvite}>
-                  {tr('Hecho', 'Done')}
-                </button>
-              </div>
+              <p className="collab-note">{once}</p>
+              <div className="collab-row">{token}</div>
             </div>
           )}
-
-          {invites.length === 0 ? (
+          {alive.length === 0 ? (
             <p className="collab-note">{tr('No hay invitaciones vivas.', 'No active invites.')}</p>
           ) : (
             <ul className="net-list">
-              {invites.map((invite) => (
-                <li key={invite.id} className="net-row">
-                  <span className="net-name">
-                    {trCount(invite.uses, 'uso', 'usos', 'use', 'uses')}
-                  </span>
-                  <span className="net-addr">{whenLeft(invite.expiresAt, now)}</span>
-                  <button
-                    className="collab-btn danger"
-                    onClick={() => revokeRoomInvite(invite.id)}
-                    title={tr('Deja de valer ahora mismo', 'Stops working right now')}
-                  >
-                    {tr('Revocar', 'Revoke')}
-                  </button>
+              {alive.map((i) => (
+                <li key={i.id} className="net-row">
+                  <span className="net-name">{i.uses}</span>
+                  <span className="net-addr">{i.left}</span>
+                  {i.revoke}
                 </li>
               ))}
             </ul>
