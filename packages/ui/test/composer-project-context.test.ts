@@ -261,6 +261,6 @@ describe('panel (código fuente real)', () => {
   it('el panel pasa el proyecto al formulario y la elección de dónde al componer', () => {
     const src = readSource('composer/ComposerPanel.tsx');
     expect(src).toContain('toComposeOptions({ ...form, seed }, profiles, reference, ctx)');
-    expect(src).toContain('composeIntoProject(options, form.placement)');
+    expect(src).toContain('composeIntoProject(optionsFor(form.seed), form.placement)');
   });
 });

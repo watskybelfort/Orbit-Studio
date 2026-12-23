@@ -48,6 +48,8 @@ import { soundingMode, type PlayModeName } from './play-mode';
 import { useRecorderStore } from './recorder';
 import { useUiStore } from './ui';
 import { canSaveGenre, roomHasEffect } from '../collab/room-accepts';
+import { beatIsHere, beatTouched, mountedBeat, remounted, withoutBeat, type MountedBeat } from '../composer/beat-swap';
+import { askConfirm } from '../shell/confirm-dialog';
 import { readSampleBytes } from '../browser/sample-io';
 import { packEntries } from '../browser/pack-generator';
 import { pathOf } from '../browser/sound-actions';
@@ -432,13 +434,56 @@ export function resolveNotice({ form, key }: NoticeChoice): void {
   store.dispatch({ type: 'setProjectKey', key }, { label });
 }
 
+/** Los beats de esta sesión, del más viejo al último: deshacer «Otro beat» vuelve al de antes, y el siguiente sustituye a ese. */
+let mounted: MountedBeat[] = [];
+const MAX_MOUNTED = 30;
+/** El inverso del último comando: recién montado un beat, lo que lo quita. */
+let lastInverse: Command | null = null;
+store.subscribeCommands((_cmd, _origin, _label, _mergeKey, inverse) => { lastInverse = inverse; });
+store.subscribeBeforeReplace(() => { mounted = []; });
+
+function rememberMounted(applied: AppliedBeat): void {
+  if (lastInverse) mounted = [...mounted, mountedBeat(store.project, applied, lastInverse)].slice(-MAX_MOUNTED);
+}
+
+/** El Compositor acaba de rehacerle una parte. */
+function rememberPart(applied: AppliedBeat): void {
+  const inverse = lastInverse;
+  const channelId = applied.parts[0]?.channelId;
+  if (inverse) mounted = mounted.map((b) => (b.applied.parts[0]?.channelId === channelId ? remounted(b, store.project, inverse) : b));
+}
+
+/**
+ * «Otro beat»: en el sitio del último del Compositor que siga en el proyecto. Si
+ * alguien lo ha tocado, pregunta antes. Un solo Deshacer trae el de antes.
+ */
+export async function composeAnother(options: ComposeOptions, placement: PlacementChoice = 'append'): Promise<BeatPlan | null> {
+  const previous = mounted.filter((b) => beatIsHere(store.project, b)).at(-1);
+  if (!previous || !beatTouched(store.project, previous)) return composeIntoProject(options, placement, previous);
+  const answer = await askConfirm({
+    title: tr('Has cambiado este beat', 'You have changed this beat'),
+    body: tr(
+      'Si lo sustituyes, se va con tus cambios y con lo que hayas puesto en sus pistas. Ctrl+Z lo trae de vuelta.',
+      'If you replace it, it goes with your changes and anything you put on its tracks. Ctrl+Z brings it back.',
+    ),
+    actions: [
+      { id: 'cancel', label: tr('Cancelar', 'Cancel') },
+      { id: 'replace', label: tr('Sustituirlo', 'Replace it'), tone: 'danger' },
+      { id: 'append', label: tr('Añadir el nuevo', 'Add the new one'), tone: 'primary' },
+    ],
+  });
+  if (answer === 'cancel') return null;
+  return composeIntoProject(options, placement, answer === 'replace' && beatIsHere(store.project, previous) ? previous : undefined);
+}
+
 /**
  * Compone y monta el beat en el proyecto (un paso de undo): detrás de lo que
  * hay, o en un arreglo nuevo si el proyecto ya tiene algo y se pidió así. La
  * línea de estado dice lo que cambió del proyecto (tempo, tonalidad) y qué
- * partes marcadas no trajo esta semilla (crítico externo C-08).
+ * partes marcadas no trajo esta semilla (crítico externo C-08). Con `instead`, en el
+ * sitio de ese beat y en el mismo paso.
  */
-export function composeIntoProject(options: ComposeOptions, placement: PlacementChoice = 'append'): BeatPlan | null {
+export function composeIntoProject(options: ComposeOptions, placement: PlacementChoice = 'append', instead?: MountedBeat): BeatPlan | null {
   try {
     const plan = composeBeat(options);
     const missing = missingPartsNote(options.roles ?? [], plan.parts.map((p) => p.role));
@@ -449,21 +494,24 @@ export function composeIntoProject(options: ComposeOptions, placement: Placement
     const project = store.project;
     const song = songContext(project, useLastBeat.getState().beat?.composedTempo);
     const before = { tempo: project.tempo, key: project.key };
+    const swap = instead ? withoutBeat(project, instead) : { commands: [], project };
     const { commands, applied, samples, arrangement } = placePlan(
-      project,
+      swap.project,
       plan,
       placement,
-      song.hasContent,
-      newArrangementName(project, GENRE_PRESETS[plan.genre].name),
+      instead ? songContext(swap.project).hasContent : song.hasContent,
+      newArrangementName(swap.project, GENRE_PRESETS[plan.genre].name),
       canSaveGenre(),
       !roomHasEffect('pump'),
     );
     const label = tr(`Componer beat (${describePlan(plan).split(' · ')[0]})`, `Compose beat (${describePlan(plan).split(' · ')[0]})`);
-    store.dispatch({ type: 'batch', label, commands }, { label });
+    store.dispatch({ type: 'batch', label, commands: [...swap.commands, ...commands] }, { label });
+    rememberMounted(applied);
     void loadSamplesIntoEngine(samples);
     presentBeat(plan, applied);
     const after = store.project;
     const extra = [
+      ...(instead ? [tr('Sustituye al anterior.', 'It replaces the previous one.')] : []),
       ...(arrangement ? [tr(`En el arreglo nuevo «${arrangement.name}».`, `In the new arrangement “${arrangement.name}”.`)] : []),
       ...projectChanges(before, { tempo: after.tempo, key: after.key }, plan),
       missing,
@@ -509,6 +557,7 @@ export function recomposeLast(role: ComposerRole, newSound: boolean): void {
   const name = partName(role);
   const label = tr(`Recomponer ${name}`, `Recompose ${name}`);
   store.dispatch({ type: 'batch', label, commands }, { label });
+  rememberPart(last.applied);
   void loadSamplesIntoEngine(registeredIn(commands));
   presentPart(last.plan, last.applied, role);
   const parts = last.plan.parts.map((p) => (p.role === role ? part : p));
@@ -535,8 +584,13 @@ export function composerHost(): ComposerHost {
     loadSamples: loadSamplesIntoEngine,
     onComposed(beat, role) {
       useLastBeat.setState({ beat });
-      if (role) presentPart(beat.plan, beat.applied, role);
-      else presentBeat(beat.plan, beat.applied);
+      if (role) {
+        rememberPart(beat.applied);
+        presentPart(beat.plan, beat.applied, role);
+      } else {
+        rememberMounted(beat.applied);
+        presentBeat(beat.plan, beat.applied);
+      }
     },
     lastBeat: () => useLastBeat.getState().beat,
     canSaveGenre,

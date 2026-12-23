@@ -25,6 +25,7 @@ import { useUiStyle } from '../kit/use-ui-style';
 import { IconOpen, IconRefresh, IconWave } from '../icons';
 import {
   clearReference,
+  composeAnother,
   composeIntoProject,
   deleteProfile,
   loadComposer,
@@ -82,10 +83,12 @@ export function ComposerPanel() {
   const melody = last?.plan.parts.find((p) => p.role === 'melody');
   const parts = formParts(form);
 
-  const compose = (seed = form.seed) => {
-    if (seed !== form.seed) updateForm({ seed });
-    const options = toComposeOptions({ ...form, seed }, profiles, reference, ctx);
-    composeIntoProject(options, form.placement);
+  const optionsFor = (seed: number) => toComposeOptions({ ...form, seed }, profiles, reference, ctx);
+  const compose = () => composeIntoProject(optionsFor(form.seed), form.placement);
+  const another = () => {
+    const seed = rollSeed();
+    updateForm({ seed });
+    void composeAnother(optionsFor(seed), form.placement);
   };
 
   const askProfileName = () =>
@@ -198,7 +201,7 @@ export function ComposerPanel() {
           {tr('Otra melodía', 'Another melody')}
         </Button>
       )}
-      <Button size="lg" classic="cmp-btn" disabled={working} onClick={() => compose(rollSeed())}>
+      <Button size="lg" classic="cmp-btn" disabled={working} title={tr('Con otra semilla, en el sitio del último beat', 'With another seed, in place of the last beat')} onClick={another}>
         {tr('Otro beat', 'Another beat')}
       </Button>
       <Button look="fill" size="lg" classic="cmp-btn primary" disabled={working} onClick={() => compose()}>
