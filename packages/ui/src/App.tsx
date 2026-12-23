@@ -36,6 +36,7 @@ import { RouteCableOverlay } from './shell/RouteCableOverlay';
 import { Browser } from './browser';
 import { ClaudePanel } from './claude/ClaudePanel';
 import { IconClose } from './icons';
+import { installOverlays } from './kit/overlay/host';
 import { applyTheme, loadThemeFromSettings } from './theme/theme';
 import { useShortcuts } from './hooks/useShortcuts';
 import { ensureAudioReady } from './state/app';
@@ -136,6 +137,8 @@ let localeReopen: string | null = consumeLocaleReopen();
  */
 let localeHandoff = consumeLocaleHandoff();
 if (typeof document !== 'undefined') document.documentElement.lang = getLocale();
+// Lo primero que escucha en la ventana: decide qué cierran un clic y Esc.
+if (typeof window !== 'undefined') installOverlays(window);
 // Los diálogos nativos (abrir, guardar, cerrar sin guardar) los pinta el main,
 // que no tiene localStorage: se le dice el idioma al arrancar.
 void window.orbit?.app.setLocale?.(getLocale());

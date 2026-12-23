@@ -573,8 +573,7 @@ html[data-style='soft'] .mixer-chain-fx {
 }
 
 /* ── Menú flotante (lista de efectos / menú de strip) ──
-   Reusa .popup (tokens + blur en acrílico) y .menu-item del shell. La
-   posición y la capa las pone MenuPortal en línea. */
+   Reusa .popup (tokens + blur en acrílico) y .menu-item del shell. */
 
 .mixer-menu {
   min-width: 160px;
@@ -717,7 +716,7 @@ html[data-style='soft'] .mixer-chain-fx {
 /* Vista previa de la cadena vocal: qué entra y por qué, antes de insertarla.
    Texto de lectura: la fuente de la interfaz, nunca la monoespaciada. */
 /* Marco del menú de la cadena vocal: sin el tope de 320 px de los menús de
-   lista; el alto lo pone .vocal-preview contra la ventana. */
+   lista, y si la ventana es más baja, encoge con ella. */
 .vocal-menu {
   display: flex;
   flex-direction: column;
@@ -726,12 +725,16 @@ html[data-style='soft'] .mixer-chain-fx {
 
 /* Nunca más alto que la ventana: la lista se desplaza dentro y la botonera
    (Cancelar / Insertar) queda siempre a la vista, abajo. */
+.vocal-menu > .vocal-preview {
+  flex-shrink: 1;
+}
+
 .vocal-preview {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(340px, calc(100vw - 16px));
-  max-height: min(560px, calc(100vh - 12px));
+  width: 340px;
+  max-height: 560px;
   min-height: 0;
   padding: 8px;
   font-family: var(--font-ui);

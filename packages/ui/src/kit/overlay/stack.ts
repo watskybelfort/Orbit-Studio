@@ -5,6 +5,9 @@
 
 export type OverlayKind = 'menu' | 'popover' | 'panel' | 'dialog';
 
+/** Por qué se cierra: `toggle` es su propio botón; `program`, el código. */
+export type CloseReason = 'select' | 'escape' | 'outside' | 'toggle' | 'blur' | 'program';
+
 export interface Layer {
   id: number;
   kind: OverlayKind;

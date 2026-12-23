@@ -165,6 +165,10 @@ siguen siendo la base estructural. Las reglas que lo definen:
   sitio en `left`/`top`, así que no se pelean con el arrastre; en reposo no queda
   ninguno, que descolocaría lo que vaya en `position: fixed` dentro. Y con transición y
   `@starting-style`, no con `@keyframes`: cerrarla a medio entrar sigue desde donde iba.
+- **Un menú o un panel crece un poco desde la esquina que toca su botón** (de 0,94 a 1,
+  `--t-press`) y se va solo con opacidad en 120 ms, sin que nada espere: el clic y la
+  tecla siguientes ya son del editor. La caja que se coloca (`.ov`) nunca lleva
+  transformaciones; la que crece es la de dentro. Ver «Lo que flota».
 - **Las demás entradas son solo opacidad** (`orbit-snap-in`).
 - **Los estados vacíos se centran** (`.panel-placeholder` y equivalentes) en vez
   de quedar como una línea perdida en la esquina del lienzo.
@@ -184,6 +188,24 @@ siguen siendo la base estructural. Las reglas que lo definen:
 Los temas custom guardados antes de la v3.15 no traen los campos de acabado;
 `normalizeAppearance` los rellena (`soft`, animaciones `on`, vidrio `off`) al
 leerlos y `buildThemeFile` los escribe normalizados al exportar.
+
+### Lo que flota
+
+Menús, listas y paneles salen todos de `kit/overlay/`: `MenuPortal`, `MenuList` y
+`FloatingPanel` son envoltorios suyos. El aspecto es de cada menú y del tema; esto no:
+
+- **Van en la capa superior del navegador**, no por un `z-index`: el último que se
+  abre queda encima. `--z-notice`, `--z-banner` y `--z-toast` son de lo que se queda
+  sobre el escritorio.
+- **Los coloca `overlay.css`**, junto a su botón. Si no caben, se dan la vuelta; si
+  tampoco, se quedan en el lado con más sitio y se desplazan por dentro. El navegador
+  prueba cinco sitios y no mira un sexto. Un menú no se pone `max-height` contra la
+  ventana: ya lo tiene, y con un `vh` a secas se saldría al ampliar la interfaz.
+- **Radios del acabado suave**: 14 el menú (`--radius-menu`), 16 el panel
+  (`--radius-popover`) y 9 la fila (`--radius-row`). `Clásico` conserva los suyos.
+- **Esc cierra una sola capa**, la de más arriba. Lo que flota y se pinta por su cuenta
+  entra en la pila con `useLayer`, sin escuchar el teclado él. Un campo que usa su
+  propio Esc para deshacer lo escrito lleva `data-escape="own"`.
 
 ## Controles de ventana
 

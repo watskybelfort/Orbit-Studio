@@ -1,13 +1,12 @@
 /**
- * Dónde cae un panel o un menú flotante: la aritmética, sin DOM, para poder
- * probarla en Node.
+ * Dónde cae un panel flotante: la aritmética, sin DOM, para poder probarla en
+ * Node. Los menús los coloca el navegador (`kit/overlay/overlay.css`).
  *
  * La regla es una sola: **lo flotante nunca queda fuera de la pantalla.** Si
  * no cabe debajo de donde se pidió, sube; si no cabe entero, se pega arriba y
- * su contenido se desplaza (el alto máximo lo pone el CSS). Antes un menú se
- * medía UNA vez al montarse: el panel del Autotune crece después —su gráfica y
- * sus listas llegan en el render siguiente— y se quedaba colgando por debajo
- * del borde, con media ventana cortada.
+ * su contenido se desplaza (el alto máximo lo pone el CSS). Medirlo UNA vez al
+ * abrir no basta: el panel del Autotune crece después —su gráfica y sus listas
+ * llegan en el render siguiente— y se quedaba colgando por debajo del borde.
  */
 
 export interface Size {
@@ -56,28 +55,32 @@ export function dragPosition(pos: Point, box: Size, view: Size, grip = 32, keep 
 }
 
 /**
- * Submenú: a la derecha de su fila si cabe; si no, a la izquierda; y de alto,
- * alineado con la fila pero subido lo que haga falta para no salirse por abajo.
+ * Aparta un panel recién abierto del botón del que sale: con el botón a la
+ * vista se cierra desde él. Primero a su izquierda, luego a su derecha; si no
+ * cabe en ninguno de los dos lados, se queda donde estaba.
  */
-export function submenuPosition(row: { left: number; right: number; top: number }, box: Size, view: Size, edge = EDGE): Point {
-  const fitsRight = row.right + box.w + edge <= view.w;
-  const x = fitsRight ? row.right : Math.max(edge, row.left - box.w);
-  const y = Math.max(edge, Math.min(row.top, view.h - box.h - edge));
-  return { x: Math.round(x), y: Math.round(y) };
+export function clearOf(
+  pos: Point,
+  box: Size,
+  view: Size,
+  button: { left: number; right: number; top: number; bottom: number } | null,
+  gap = 8,
+): Point {
+  if (!button) return pos;
+  const covers = pos.x < button.right && pos.x + box.w > button.left && pos.y < button.bottom && pos.y + box.h > button.top;
+  if (!covers) return pos;
+  const left = button.left - gap - box.w;
+  if (left >= EDGE) return { x: Math.round(left), y: pos.y };
+  const right = button.right + gap;
+  if (right + box.w + EDGE <= view.w) return { x: Math.round(right), y: pos.y };
+  return pos;
 }
 
 /**
- * Desplegable anclado a un botón: debajo y alineado a su izquierda; si no cabe
- * a la derecha, se alinea a su borde derecho; si no cabe debajo pero sí
- * encima, se abre hacia arriba. Si no cabe en ninguno, debajo y desplazable.
+ * ¿Ese punto es la esquina de abajo a la izquierda del botón? Quien abre un
+ * desplegable la pide así (`r.left`, `r.bottom` más un par de píxeles), y eso
+ * lo distingue de un clic derecho, que pide el punto del puntero.
  */
-export function dropdownPosition(button: { left: number; right: number; top: number; bottom: number }, box: Size, view: Size, gap = 4, edge = EDGE): Point {
-  let x = button.left;
-  if (x + box.w + edge > view.w) x = button.right - box.w;
-  x = Math.max(edge, Math.min(x, view.w - box.w - edge));
-  const below = button.bottom + gap;
-  const above = button.top - gap - box.h;
-  let y = below;
-  if (below + box.h + edge > view.h && above >= edge) y = above;
-  return { x: Math.round(x), y: Math.round(Math.max(edge, y)) };
+export function hangsBelow(button: { left: number; bottom: number }, at: Point): boolean {
+  return Math.abs(at.x - button.left) <= 4 && at.y >= button.bottom - 2 && at.y <= button.bottom + 12;
 }

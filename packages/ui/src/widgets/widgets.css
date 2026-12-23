@@ -173,14 +173,17 @@
 }
 
 /* ── Menús por portal ──
-   La posición y la capa las pone MenuPortal en línea (mide el menú y lo mete
-   dentro de SU ventana); aquí solo va el aspecto. Nada de `transform`,
-   `filter` ni `backdrop-filter` en los ancestros de un menú: convierten al
-   ancestro en containing block y el menú se coloca —y se recorta— contra él.
-   Por eso estos menús viven en el <body> y no junto al mando que los abre. */
+   Aquí solo va el aspecto: la posición, la capa y la entrada son de
+   `kit/overlay/overlay.css`. */
 
 .menu-portal {
   cursor: default;
+}
+
+/* Una fila no se aplasta para caber: la lista se desplaza. */
+.menu-portal > *,
+.menu-dropdown > * {
+  flex-shrink: 0;
 }
 
 /* ── Menú contextual de una perilla/fader con destino automatizable ── */
@@ -240,15 +243,12 @@
 
 
 /* ── Panel flotante arrastrable (FloatingPanel.tsx) ──
-   Alto máximo = la ventana: si no cabe, desplaza su cuerpo, nunca la barra. */
+   Si no cabe en la ventana, desplaza su cuerpo, nunca la barra. */
 
 .floating-panel {
   display: flex;
   flex-direction: column;
   padding: 0;
-  max-width: calc(100vw - 8px);
-  max-height: calc(100vh - 8px);
-  overflow: hidden;
 }
 
 .floating-panel__bar {

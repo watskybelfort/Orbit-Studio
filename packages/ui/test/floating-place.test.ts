@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampToView, dragPosition, dropdownPosition, submenuPosition } from '../src/widgets/floating-place';
+import { clampToView, clearOf, dragPosition, hangsBelow } from '../src/widgets/floating-place';
 
 const view = { w: 1280, h: 720 };
 
@@ -35,23 +35,36 @@ describe('dragPosition', () => {
   });
 });
 
-describe('submenuPosition', () => {
-  it('a la derecha si cabe; a la izquierda si no', () => {
-    expect(submenuPosition({ left: 100, right: 340, top: 50 }, { w: 200, h: 100 }, view)).toEqual({ x: 340, y: 50 });
-    expect(submenuPosition({ left: 1000, right: 1240, top: 50 }, { w: 200, h: 100 }, view)).toEqual({ x: 800, y: 50 });
+describe('clearOf: el panel no tapa el botón que lo abre', () => {
+  const box = { w: 402, h: 676 };
+  const button = { left: 900, right: 980, top: 300, bottom: 322 };
+
+  it('si lo taparía, se aparta a su izquierda sin moverse de alto', () => {
+    expect(clearOf({ x: 700, y: 40 }, box, view, button)).toEqual({ x: 900 - 8 - 402, y: 40 });
   });
 
-  it('sube si se saldría por abajo', () => {
-    expect(submenuPosition({ left: 100, right: 340, top: 650 }, { w: 200, h: 300 }, view).y).toBe(720 - 300 - 4);
+  it('si a la izquierda no cabe, a su derecha', () => {
+    const near = { left: 200, right: 280, top: 300, bottom: 322 };
+    expect(clearOf({ x: 100, y: 40 }, box, view, near)).toEqual({ x: 288, y: 40 });
+  });
+
+  it('si no lo tapa, si no hay botón o si no cabe a ningún lado, se queda donde estaba', () => {
+    expect(clearOf({ x: 100, y: 40 }, box, view, button)).toEqual({ x: 100, y: 40 });
+    expect(clearOf({ x: 700, y: 40 }, box, view, null)).toEqual({ x: 700, y: 40 });
+    expect(clearOf({ x: 100, y: 40 }, { w: 1200, h: 676 }, view, button)).toEqual({ x: 100, y: 40 });
   });
 });
 
-describe('dropdownPosition', () => {
-  const button = { left: 1200, right: 1270, top: 680, bottom: 700 };
-  it('cerca de la esquina inferior derecha se alinea a la derecha y se abre hacia arriba', () => {
-    expect(dropdownPosition(button, { w: 240, h: 300 }, view)).toEqual({ x: 1270 - 240, y: 680 - 4 - 300 });
+describe('hangsBelow: ¿piden un desplegable, o el punto del puntero?', () => {
+  const button = { left: 400, bottom: 322 };
+
+  it('la esquina de abajo a la izquierda del botón, con los dos a cuatro píxeles que le suma cada sitio', () => {
+    for (const gap of [0, 2, 4]) expect(hangsBelow(button, { x: 400, y: 322 + gap })).toBe(true);
   });
-  it('con sitio, debajo y alineado a la izquierda del botón', () => {
-    expect(dropdownPosition({ left: 10, right: 80, top: 30, bottom: 50 }, { w: 240, h: 300 }, view)).toEqual({ x: 10, y: 54 });
+
+  it('un clic derecho dentro del botón, o un menú que se abre a su lado, no lo es', () => {
+    expect(hangsBelow(button, { x: 430, y: 310 })).toBe(false);
+    expect(hangsBelow(button, { x: 402, y: 310 })).toBe(false);
+    expect(hangsBelow(button, { x: 80, y: 324 })).toBe(false);
   });
 });

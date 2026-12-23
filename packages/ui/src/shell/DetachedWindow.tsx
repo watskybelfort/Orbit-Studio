@@ -19,6 +19,7 @@ import { shouldForwardDetachedKey } from '../hooks/shortcut-space';
 import { tr } from '@orbit/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { installOverlays } from '../kit/overlay/host';
 import { setAlwaysOnTop, syncAlwaysOnTop, useDetachedStore } from '../state/detached';
 import type { WindowId } from '../state/ui';
 import { adoptChildWindow, forgetChildWindow } from '../theme/ui-scale';
@@ -117,6 +118,9 @@ export function DetachedWindow({ name, title, width, height, onClose, children }
     const observer = new MutationObserver(() => syncRootAttributes(child.document));
     observer.observe(document.documentElement, { attributes: true });
 
+    // Antes que el puente de teclas: un Esc que cierra un menú de aquí no puede
+    // llegar además al editor de la principal.
+    installOverlays(child);
     // Los atajos y el teclado del piano viven en la ventana principal.
     const unbridge = bridgeKeys(child);
 

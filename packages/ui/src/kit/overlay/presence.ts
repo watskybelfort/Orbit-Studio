@@ -7,9 +7,6 @@
 
 export type Phase = 'closed' | 'open' | 'closing';
 
-/** Por qué se cierra: `toggle` es su propio botón; `program`, el código. */
-export type CloseReason = 'select' | 'escape' | 'outside' | 'toggle' | 'blur' | 'program';
-
 export interface Presence {
   phase: Phase;
   turn: number;

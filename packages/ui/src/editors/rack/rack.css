@@ -113,15 +113,13 @@
   border-color: var(--accent);
 }
 
-/* Menús contextuales de canal y de patrón. Van por MenuPortal, que ya pone
-   position/left/top/z-index inline: aquí solo la forma de la caja. */
+/* Menús contextuales de canal y de patrón. Van por MenuPortal, que los coloca y
+   los acota: aquí solo la forma de la caja. */
 .rack-chan-menu,
 .rack-pat-menu {
   display: flex;
   flex-direction: column;
   min-width: 190px;
-  max-height: 80vh;
-  overflow-y: auto;
   padding: 5px;
 }
 
@@ -778,8 +776,6 @@ html[data-theme='light'] .rack {
   display: flex;
   flex-direction: column;
   min-width: 260px;
-  max-height: 80vh;
-  overflow-y: auto;
   padding: 5px;
 }
 

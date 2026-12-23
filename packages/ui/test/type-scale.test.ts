@@ -36,26 +36,22 @@ describe('escala tipográfica', () => {
 
   it('H17: --font-mono y la escala de z-index son tokens', () => {
     expect(tokens).toMatch(/--font-mono: [^;]*monospace;/);
-    for (const z of ['--z-menu', '--z-banner', '--z-toast', '--z-palette', '--z-portal']) {
+    for (const z of ['--z-banner', '--z-toast', '--z-palette']) {
       expect(tokens).toContain(`${z}:`);
     }
   });
 });
 
 describe('H17 fuera del shell: los overlays usan la escala', () => {
-  it('Sala, Navegador, Claude y los menús por portal leen los tokens', () => {
+  it('Sala, Navegador y Claude leen los tokens; los menús no llevan número: van en la capa superior', () => {
     const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
     expect(read('collab/collab.css')).toContain('z-index: var(--z-banner);');
     expect(read('collab/collab.css')).toContain('font-family: var(--font-mono);');
     expect(read('browser/browser.css')).not.toMatch(/z-index: \d{3,}/);
     expect(read('claude/claude.css')).not.toContain('var(--font-mono, monospace)');
-    expect(read('widgets/MenuPortal.tsx')).toContain('zIndex: MENU_Z_VAR');
-  });
-
-  it('el número de MenuPortal coincide con --z-portal', async () => {
-    const { MENU_Z } = await import('../src/widgets/MenuPortal');
-    const tokens = readFileSync(join(SRC, 'theme/tokens.css'), 'utf8');
-    expect(tokens).toContain(`--z-portal: ${MENU_Z};`);
+    for (const file of ['widgets/MenuPortal.tsx', 'widgets/FloatingPanel.tsx', 'shell/menu-list.tsx', 'kit/overlay/Overlay.tsx', 'kit/overlay/overlay.css']) {
+      expect(/zIndex|z-index:/.test(read(file)), file).toBe(false);
+    }
   });
 });
 

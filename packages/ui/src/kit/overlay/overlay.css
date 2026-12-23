@@ -1,0 +1,228 @@
+/*
+ * La mecánica de lo que flota: dónde se pone, cómo entra y cómo se va. El
+ * aspecto (fondo, borde, radio, filas) es de cada menú y del tema.
+ *
+ *   .ov          la caja que se coloca. La pone el navegador junto a su botón y
+ *                NUNCA lleva transformaciones: quien la mida, mide la de verdad.
+ *   .ov-surface  lo que se ve. Crece desde la esquina que toca su botón, y es la
+ *                única con `backdrop-filter`: en la de fuera, la opacidad de la
+ *                entrada apagaría el desenfoque.
+ *   .ov-spot     un punto de 0×0 donde se hizo clic, para los menús contextuales.
+ */
+
+@layer kit {
+  .ov-spot {
+    position: fixed;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+
+  .ov {
+    /* Movimiento. En Clásico no hay: lo que flota aparece y desaparece, como
+       siempre. Los valores del acabado suave, abajo. */
+    --ov-in: 0ms;
+    --ov-out: 0ms;
+    --ov-ease-in: linear;
+    --ov-ease-out: linear;
+    /* La esquina de la que nace, contada desde la que toca a su ancla. */
+    --ov-x: 16px;
+    --ov-y: 0px;
+
+    position: fixed;
+    inset: auto;
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    height: auto;
+    margin: 4px 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: none;
+    color: inherit;
+    -webkit-app-region: no-drag;
+
+    position-anchor: auto;
+    position-visibility: always;
+    container-type: anchored;
+
+    /* Debajo del botón y alineado a su izquierda. Si no cabe, se da la vuelta; si
+       tampoco, se queda en el lado con más sitio, acotado, y se desplaza por
+       dentro. El navegador prueba CINCO y no más: una sexta no se miraría nunca.
+       Y si ninguna sirve, lo mete él en la ventana, que es el único tope que va
+       aquí: uno más corto impediría el volteo. */
+    position-area: bottom span-right;
+    max-height: calc(100vh / var(--ui-scale, 1) - 8px);
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --ov-below, --ov-above;
+  }
+
+  /* Submenú: a la derecha, y subido para que su primera fila quede a la altura de
+     la que lo abrió. */
+  .ov[data-placement='beside'] {
+    --ov-x: 0px;
+    --ov-y: 16px;
+    margin: -6px 0 0;
+    position-area: right span-bottom;
+    position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block, --ov-right, --ov-left;
+  }
+
+  /* Clic derecho: la esquina, en el puntero. Si es más alto que lo que queda por
+     arriba y por abajo, a un lado de él, y así no cae debajo. */
+  .ov[data-placement='pointer'] {
+    --ov-x: 0px;
+    margin: 1px 0;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --ov-right, --ov-left;
+  }
+
+  /* Un panel va donde lo dejaste, y no se da la vuelta mientras lo arrastras. */
+  .ov[data-placement='free'] {
+    margin: 0;
+    max-width: calc(100% - 8px);
+    position-area: none;
+    position-try-fallbacks: none;
+  }
+
+  /* `--ov-w` y `--ov-h`: lo que mide sin topes, que lo dice `Overlay` al abrirlo. El
+     ancho, para correrlo de lado lo justo; el alto, para no estirar uno pequeño.
+     Debajo solo si ahí hay más sitio que encima: la mitad de la ventana. */
+  @position-try --ov-below {
+    position-area: bottom span-all;
+    justify-self: start;
+    left: clamp(4px, anchor(left), 100% - var(--ov-w, 0px) - 4px);
+    min-height: min(var(--ov-h, 0px), max(160px, 50vh / var(--ui-scale, 1) - 28px));
+    max-height: calc(100% - 8px);
+  }
+
+  @position-try --ov-above {
+    position-area: top span-all;
+    justify-self: start;
+    left: clamp(4px, anchor(left), 100% - var(--ov-w, 0px) - 4px);
+    min-height: min(var(--ov-h, 0px), 160px);
+    max-height: calc(100% - 8px);
+  }
+
+  @position-try --ov-left {
+    position-area: span-all left;
+    margin: 4px 0;
+  }
+
+  @position-try --ov-right {
+    position-area: span-all right;
+    margin: 4px 0;
+  }
+
+  .ov-surface {
+    flex: 0 1 auto;
+    box-sizing: border-box;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    outline: none;
+    transform-origin: var(--ov-x) var(--ov-y);
+    opacity: 0;
+  }
+
+  .ov:popover-open > .ov-surface {
+    opacity: 1;
+  }
+
+  /* El origen sigue al volteo: en la esquina de abajo a la derecha, nace de abajo
+     a la derecha. */
+  @container anchored(fallback: flip-block) {
+    .ov-surface { transform-origin: var(--ov-x) calc(100% - var(--ov-y)); }
+  }
+
+  @container anchored(fallback: flip-inline) {
+    .ov-surface { transform-origin: calc(100% - var(--ov-x)) var(--ov-y); }
+  }
+
+  @container anchored(fallback: flip-block flip-inline) {
+    .ov-surface { transform-origin: calc(100% - var(--ov-x)) calc(100% - var(--ov-y)); }
+  }
+
+  @container anchored(fallback: flip-inline flip-block) {
+    .ov-surface { transform-origin: calc(100% - var(--ov-x)) calc(100% - var(--ov-y)); }
+  }
+
+  @container anchored(fallback: --ov-above) {
+    .ov-surface { transform-origin: var(--ov-x) 100%; }
+  }
+
+  @container anchored(fallback: --ov-left) {
+    .ov-surface { transform-origin: 100% 50%; }
+  }
+
+  @container anchored(fallback: --ov-right) {
+    .ov-surface { transform-origin: 0 50%; }
+  }
+
+  /* Ya cerrado, apagándose: ni se toca ni vuelve a entrar. */
+  .ov[data-gone] {
+    margin: 0;
+    position-area: none;
+    position-try-fallbacks: none;
+    pointer-events: none;
+  }
+
+  /* Con las flechas manda el teclado: el ratón quieto encima de otra fila no la
+     deja señalada también. Y camino de un submenú, las filas que se cruzan. */
+  .ov-surface[data-hover='off'] > * {
+    pointer-events: none;
+  }
+
+  /* Suave: el menú, 14 de radio; el panel, 16 (92 §3.4). */
+  html[data-style='soft'] .ov[data-kind='menu'] > .popup {
+    border-radius: var(--radius-menu);
+  }
+
+  html[data-style='soft'] .ov[data-kind='panel'] > .popup {
+    border-radius: var(--radius-popover);
+  }
+
+  /*
+   * Movimiento del acabado suave (92 §3.5). Entra creciendo un poco desde su
+   * esquina, con una transición y no con un `@keyframes`: una transición se puede
+   * dar la vuelta a la mitad. Sale solo con opacidad, en 120 ms (`exit.ts`).
+   */
+  html[data-style='soft'] .ov {
+    --ov-in: var(--t-press, 220ms);
+    --ov-out: var(--t-exit, 120ms);
+    --ov-ease-in: var(--spring-press, linear(0, .005 1.3%, .02 2.5%, .081 5.4%, .163 8.3%, .458 17.9%, .548 21.3%, .626 24.6%, .694 27.9%, .758 31.7%, .81 35.4%, .851 39.2%, .891 43.8%, .923 48.8%, .947 54.2%, .966 60.4%, .989 75%, 1));
+    --ov-ease-out: cubic-bezier(.4, 0, 1, 1);
+  }
+
+  html[data-style='soft'] .ov > .ov-surface {
+    scale: .94;
+  }
+
+  html[data-style='soft'] .ov:popover-open > .ov-surface {
+    scale: none;
+    transition: opacity 100ms linear, scale var(--ov-in) var(--ov-ease-in);
+  }
+
+  @starting-style {
+    html[data-style='soft'] .ov:popover-open > .ov-surface {
+      opacity: 0;
+      scale: .94;
+    }
+  }
+
+  /* De un menú de la barra al de al lado, sin animación. Lo que se va, tampoco
+     vuelve a entrar. */
+  html[data-style='soft'] .ov:is([data-instant], [data-gone]) > .ov-surface {
+    transition: none;
+  }
+
+  /* Con las animaciones apagadas, la entrada ya la quitan `base.css` y
+     `tokens.css`. La salida no es una transición: aquí. */
+  html[data-motion='off'] .ov {
+    --ov-out: 0ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html[data-style] .ov {
+      --ov-out: 0ms;
+    }
+  }
+}

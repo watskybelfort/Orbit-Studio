@@ -24,48 +24,59 @@ html[data-style='soft'] .menu-btn.open {
 
 html[data-style='soft'] .menu-dropdown {
   min-width: 224px;
-  padding: 6px;
   border-color: var(--hairline);
-  border-radius: var(--radius-panel);
-  animation: orbit-menu-in 120ms var(--ease-out);
 }
 
-@keyframes orbit-menu-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
+/* El hueco es solo a lo ancho: hay filas en columna, con el nombre encima de su
+   descripción, y con `gap` quedaban a 28 px una de otra. */
 html[data-style='soft'] .menu-item {
   min-height: 28px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-row);
   font-size: var(--text-md);
-  gap: 28px;
+  column-gap: 28px;
   transition:
     background-color 90ms var(--ease-out),
     color 90ms var(--ease-out);
 }
 
-html[data-style='soft'] .menu-item:hover:not(:disabled),
-html[data-style='soft'] .menu-item:focus:not(:disabled) {
+html[data-style='soft'] .menu-item:hover:not(:disabled, [aria-disabled='true']),
+html[data-style='soft'] .menu-item:focus:not([aria-disabled='true']) {
   background: var(--fill-selected);
   color: var(--text);
+}
+
+/* La fila de un submenú abierto, y una apagada a la que llegan las flechas. */
+html[data-style='soft'] .menu-item[aria-expanded='true']:not(:focus),
+html[data-style='soft'] .menu-item[aria-disabled='true']:focus-visible {
+  background: var(--fill-hover);
+}
+
+html[data-style='soft'] .menu-item:focus {
   outline: none;
 }
 
-html[data-style='soft'] .menu-item:active:not(:disabled) {
+html[data-style='soft'] .menu-item:active:not(:disabled, [aria-disabled='true']) {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
+/* Una sola columna a la izquierda, de 16 px y solo si hace falta: la marca si
+   hay casillas; si no, el icono, por grupos enteros (`kit/overlay/entries.ts`).
+   Clásico conserva las dos. */
+html[data-style='soft'] .menu-dropdown:not(.lead-mark) .menu-check,
+html[data-style='soft'] .menu-dropdown:not(.lead-icon) .menu-icon,
+html[data-style='soft'] .menu-item.no-icon .menu-icon > * {
+  display: none;
+}
+
 html[data-style='soft'] .menu-check {
-  width: 14px;
-  margin-right: 1px;
+  width: 16px;
   font-size: var(--text-xs);
+  text-align: center;
   color: var(--accent);
 }
 
 html[data-style='soft'] .menu-icon {
-  width: 17px;
   opacity: 0.9;
 }
 
@@ -95,18 +106,10 @@ html[data-style='soft'] .menu-sep {
   background: var(--hairline);
 }
 
-html[data-style='soft'] .menu-sub {
-  top: -6px;
-}
-
-/* Menús de parámetro (clic derecho en un fader o una perilla): los pinta
-   MenuPortal con .param-menu, así que heredan el mismo idioma que la barra en
-   vez de quedarse con la caja de 5 px de la v3.14. */
+/* Menús de parámetro (clic derecho en un fader o una perilla). */
 html[data-style='soft'] .param-menu {
   min-width: 210px;
-  padding: 6px;
   border-color: var(--hairline);
-  border-radius: var(--radius-panel);
   font-size: var(--text-md);
 }
 
@@ -115,7 +118,7 @@ html[data-style='soft'] .param-menu-item {
   align-items: center;
   min-height: 28px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-row);
   transition:
     background-color 90ms var(--ease-out),
     color 90ms var(--ease-out);

@@ -90,18 +90,17 @@
   --font-mono: 'Cascadia Mono', ui-monospace, Consolas, monospace;
 
   /*
-   * Escala de apilado de lo que flota sobre el escritorio (las ventanas
-   * internas viven en 10–40, ver state/ui.ts). Un overlay nuevo elige su
-   * escalón aquí en vez de inventarse un número.
+   * Escala de apilado de lo que se queda sobre el escritorio (las ventanas
+   * internas viven en 10–40, ver state/ui.ts). Lo que se abre y se cierra
+   * —menús, paneles— no lleva número: va en la capa superior del
+   * navegador, en el orden en que se abre (kit/overlay/).
    */
   --z-snap-preview: 400;
-  --z-menu: 1000;
   --z-notice: 1000;
   --z-banner: 1001;
   --z-toast: 1002;
   --z-palette: 1200;
   --z-context-menu: 3000;
-  --z-portal: 4000;
   --z-route-cable: 9000;
 
   /* Pomo de los sliders: blanco en los tres temas, como el control nativo. */
@@ -336,6 +335,10 @@ html[data-style='soft'] {
   --radius-lg: calc(var(--radius) * 1.75);
   --radius-sm: calc(var(--radius) * 0.75);
   --radius-panel: calc(var(--radius) * 1.5);
+  /* Lo que flota (92 §3.4), con la fila concéntrica: el menú menos sus 5 de margen. */
+  --radius-menu: calc(var(--radius) * 1.75);
+  --radius-row: calc(var(--radius) * 1.125);
+  --radius-popover: calc(var(--radius) * 2);
   --blur-popup: 28px;
   /* Más ancha y con menos tinta que la clásica: se lee como aire, no como un
      borde oscuro. La tinta sale de --shadow-ink (nada de rgba() suelto). */
@@ -373,9 +376,8 @@ html[data-style='soft'][data-theme='acrylic'] {
 }
 
 /* La transición del popup es SOLO del acabado suave: en clásico (v3.14) el
-   popup aparecía sin animación y así se queda. Sin `transform`: ningún popup
-   se posiciona ni se mide con él (van por left/top) y animarlo podía retrasar
-   la colocación del menú. */
+   popup aparecía sin animación y así se queda. Cómo entran y salen los menús y
+   los paneles está en kit/overlay/overlay.css. */
 html[data-style='soft'] .popup {
   transition:
     box-shadow var(--motion-base) var(--ease-soft),
@@ -406,20 +408,6 @@ html[data-theme='acrylic'] .popup.iw {
 /* ── Acabado suave de los controles ─────────────────────────────────────────
    Solo radio, color de hover y transición. Nada de padding, alto ni tamaño de
    fuente: mover la caja rompería la densidad de la app. */
-html[data-style='soft'] .menu-item,
-html[data-style='soft'] .param-menu-item {
-  border-radius: var(--radius-sm);
-  transition:
-    background-color var(--motion-fast) var(--ease-soft),
-    color var(--motion-fast) var(--ease-soft);
-}
-
-html[data-style='soft'] .menu-item:hover:not(:disabled),
-html[data-style='soft'] .param-menu-item:hover:not(:disabled):not(.learning) {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--text);
-}
-
 html[data-style='soft'] .tbtn {
   border-radius: var(--radius);
   transition:

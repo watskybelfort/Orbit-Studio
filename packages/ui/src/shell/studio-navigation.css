@@ -116,10 +116,6 @@
 .studio-nav__tools[aria-expanded='true'] { background: var(--titlebar-hover); }
 .studio-nav__caret { font-size: var(--text-2xs); color: var(--text-dim); }
 .studio-nav__layout { margin-right: 4px; }
-/* El desplegable de Organizar vive a la derecha de la barra: se abre hacia
-   dentro para no salirse de la ventana. */
-.studio-nav__utilities .menu-dropdown { left: auto; right: 0; }
-.studio-nav__editors .menu-dropdown { left: 0; right: auto; }
 .studio-nav__utility { padding: 6px 8px; border-radius: 6px; font-size: var(--text-xs); }
 .studio-nav__utility[aria-pressed='true'] { color: var(--accent); }
 .studio-nav__search { margin-left: 6px; gap: 16px; }

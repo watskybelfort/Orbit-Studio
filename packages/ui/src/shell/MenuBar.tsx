@@ -1,10 +1,10 @@
 /**
  * Barra de menús. El ÁRBOL sale de `menu-model.ts` (puro y con tests) y el
  * desplegable de `menu-list.tsx`; aquí solo se lee el estado, se cablean las
- * acciones y se lleva el teclado de la barra (Alt, ← y →).
+ * acciones y se lleva el teclado de la barra (Alt, ← y →, Esc y Tab).
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { repeatLastExport } from '../export';
 import { engine, store } from '../state/app';
 import { clipboardKind } from '../state/clipboard';
@@ -54,12 +54,14 @@ import {
   buildMenus,
   flowActionHandler,
   type MenuActions,
+  type MenuItem,
   type MenuName,
   type MenuSnapshot,
   MENU_LABELS,
 } from './menu-model';
-import { MenuList, isInsideMenu } from './menu-list';
+import { MenuList } from './menu-list';
 import { captionWidths, rowNaturalWidth, toolbarLayout, transportNaturalWidth, type ToolbarLayout } from './toolbar-fit';
+import type { CloseReason } from '../kit/overlay/stack';
 import { openMonitorPanel } from '../monitor/monitor-panel';
 import { tr } from '@orbit/core';
 import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
@@ -294,16 +296,27 @@ function useToolbarFit(bar: React.RefObject<HTMLDivElement | null>, compactButto
   return layout;
 }
 
+/** Qué menú hay abierto y cómo se abrió. */
+interface OpenBar {
+  name: OpenMenu;
+  keyboard: boolean;
+  /** Releva a otro de la barra: sin animación. */
+  instant: boolean;
+}
+
 export function MenuBar() {
-  const [open, setOpen] = useState<OpenMenu | null>(null);
-  /** El menú abierto con el teclado entra con el foco puesto; con el ratón, no. */
-  const [keyboard, setKeyboard] = useState(false);
+  const [open, setOpen] = useState<OpenBar | null>(null);
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  /** La parada de Tab: la barra es una sola, y dentro se va con ← y →. */
+  const [stop, setStop] = useState<MenuName>(MENU_ORDER[0]!);
   const ref = useRef<HTMLDivElement>(null);
   const compactRef = useRef<HTMLButtonElement>(null);
   const { fit, squeeze } = useToolbarFit(ref, compactRef);
   /** Para el Alt, cuyo efecto no se vuelve a montar con cada cambio de ancho. */
   const fitRef = useRef(fit);
   fitRef.current = fit;
+  /** Quién tenía el foco cuando Alt entró en la barra: Esc se lo devuelve. */
+  const before = useRef<HTMLElement | null>(null);
 
   // El submenú "Nuevo desde plantilla" necesita las guardadas por el usuario
   // ANTES del primer clic en Archivo — no se puede esperar a que el Browser
@@ -313,167 +326,138 @@ export function MenuBar() {
     void loadUserTemplates();
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!isInsideMenu(ref.current, e.target)) setOpen(null);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  const buttonOf = (name: OpenMenu) => ref.current?.querySelector<HTMLButtonElement>(`.menu-btn[data-menu="${name}"]`) ?? null;
+  const show = (name: OpenMenu, keyboard: boolean) => {
+    if (name !== ALL_MENUS) setStop(name);
+    setOpen((now) => ({ name, keyboard, instant: now !== null && now.name !== name }));
+  };
 
   /*
-   * Alt a secas abre la barra, como en cualquier app de Windows.
+   * Alt a secas entra en la barra, y con un menú suyo abierto, sale: como en
+   * cualquier app de Windows.
    *
    * "A secas" es la parte importante: se mira en el keyUP y solo si entremedias
    * no se ha pulsado nada más. Sin eso, Alt+A (arpegiador), Alt+C (acorde) o
-   * Alt+arrastre (sin snap en la playlist) abrirían el menú de propina.
+   * Alt+arrastre (sin snap en la playlist) abrirían el menú de propina. En
+   * captura, porque un menú abierto se queda sus teclas.
    */
   useEffect(() => {
     let bare = false;
     const onDown = (e: KeyboardEvent) => {
-      bare = e.key === 'Alt' && !e.ctrlKey && !e.shiftKey && !e.repeat;
+      // Las de una ventana suelta llegan reenviadas: allí no hay barra.
+      bare = e.isTrusted && e.key === 'Alt' && !e.ctrlKey && !e.shiftKey && !e.repeat;
     };
     const onUp = (e: KeyboardEvent) => {
       if (e.key !== 'Alt' || !bare) return;
       bare = false;
       e.preventDefault();
-      setKeyboard(true);
-      setOpen((current) => (current === null ? (fitRef.current === 'compact' ? ALL_MENUS : MENU_ORDER[0]) : null));
+      before.current = document.activeElement as HTMLElement | null;
+      setOpen((now) => (now ? null : { name: fitRef.current === 'compact' ? ALL_MENUS : MENU_ORDER[0]!, keyboard: true, instant: false }));
     };
     const cancel = () => {
       bare = false;
     };
-    window.addEventListener('keydown', onDown);
-    window.addEventListener('keyup', onUp);
-    window.addEventListener('pointerdown', cancel);
+    window.addEventListener('keydown', onDown, true);
+    window.addEventListener('keyup', onUp, true);
+    window.addEventListener('pointerdown', cancel, true);
     // Alt+Tab: el keydown de Alt llega aquí y el Tab se lo queda el sistema.
     // Sin esto, al volver con Alt+Tab el keyup de Alt encontraba `bare` aún en
     // true y abría el menú Archivo (H9 de la auditoría).
     window.addEventListener('blur', cancel);
     return () => {
-      window.removeEventListener('keydown', onDown);
-      window.removeEventListener('keyup', onUp);
-      window.removeEventListener('pointerdown', cancel);
+      window.removeEventListener('keydown', onDown, true);
+      window.removeEventListener('keyup', onUp, true);
+      window.removeEventListener('pointerdown', cancel, true);
       window.removeEventListener('blur', cancel);
     };
   }, []);
 
-  /** Cierra, y devuelve el foco al botón del menú (si se venía del teclado). */
-  const closeMenu = (name?: OpenMenu) => {
+  /** Con Esc se vuelve al botón, dentro de la barra; con lo demás, a quien tenía el foco. */
+  const close = (reason: CloseReason) => {
+    if (reason === 'escape' && open?.keyboard) buttonOf(open.name)?.focus();
     setOpen(null);
-    setKeyboard(false);
-    if (name === undefined) return;
-    ref.current?.querySelector<HTMLButtonElement>(`.menu-btn[data-menu="${name}"]`)?.focus();
   };
 
-  /** ← y → saltan al menú de al lado; si había uno abierto, el nuevo se abre. */
-  const stepMenu = (name: MenuName, delta: number) => {
-    const at = MENU_ORDER.indexOf(name);
-    const next = MENU_ORDER[(at + delta + MENU_ORDER.length) % MENU_ORDER.length]!;
-    setKeyboard(true);
-    setOpen(next);
-    ref.current?.querySelector<HTMLButtonElement>(`.menu-btn[data-menu="${next}"]`)?.focus();
+  /** El de al lado. Si había uno abierto, se abre el nuevo. */
+  const step = (name: MenuName, delta: 1 | -1) => {
+    const next = MENU_ORDER[(MENU_ORDER.indexOf(name) + delta + MENU_ORDER.length) % MENU_ORDER.length]!;
+    setStop(next);
+    if (open) show(next, true);
+    else buttonOf(next)?.focus();
+  };
+
+  const onButtonKey = (name: OpenMenu, e: ReactKeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') show(name, true);
+    else if (e.key === 'ArrowRight' && name !== ALL_MENUS) step(name, 1);
+    else if (e.key === 'ArrowLeft' && name !== ALL_MENUS) step(name, -1);
+    else if (e.key === 'Escape') {
+      if (before.current?.isConnected && before.current !== document.body) before.current.focus();
+      else (e.currentTarget as HTMLElement).blur();
+      before.current = null;
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
   // Solo se construye con un menú abierto: cerrado no hace falta la foto.
   const menus = open ? buildMenus(readSnapshot(), ACTIONS) : null;
+  const list = (name: OpenMenu, items: MenuItem[]) =>
+    open && (
+      <MenuList
+        anchor={buttonOf(name)}
+        items={items}
+        icons={false}
+        autoFocus={open.keyboard}
+        instant={open.instant}
+        onClose={close}
+        onStep={name === ALL_MENUS ? undefined : (delta) => step(name, delta)}
+        onMark={refresh}
+      />
+    );
 
   return (
-    <div className="menubar" ref={ref} role="menubar" data-fit={fit} data-squeeze={squeeze ? 'on' : undefined}>
+    <div className="menubar" ref={ref} role="menubar" aria-label={tr('Menús de Orbit', 'Orbit menus')} data-fit={fit} data-squeeze={squeeze ? 'on' : undefined}>
       {/* Barra estrecha: los siete menús en uno, como submenús (C-18). El CSS
           enseña este botón o los siete según `data-fit`. */}
-      <div className="menu menubar-compact">
+      <div className="menu menubar-compact" role="none">
         <button
           ref={compactRef}
-          className={`menu-btn${open === ALL_MENUS ? ' open' : ''}`}
+          className={`menu-btn${open?.name === ALL_MENUS ? ' open' : ''}`}
           data-menu={ALL_MENUS}
           role="menuitem"
           aria-haspopup="menu"
-          aria-expanded={open === ALL_MENUS}
+          aria-expanded={open?.name === ALL_MENUS}
           aria-label={tr('Menús de Orbit (Alt)', 'Orbit menus (Alt)')}
           title={tr('Archivo, Editar, Crear, Grabar, Ver y Ayuda (Alt)', 'File, Edit, Create, Record, View and Help (Alt)')}
-          onClick={() => {
-            setKeyboard(false);
-            setOpen(open === ALL_MENUS ? null : ALL_MENUS);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setKeyboard(true);
-              setOpen(ALL_MENUS);
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              closeMenu();
-            }
-          }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => show(ALL_MENUS, false)}
+          onKeyDown={(e) => onButtonKey(ALL_MENUS, e)}
         >
           <span aria-hidden="true">≡</span> {tr('Menú', 'Menu')}
         </button>
-        {open === ALL_MENUS && menus && (
-          <MenuList
-            items={menus.map((m) => ({ label: MENU_LABELS[m.name], submenu: m.items }))}
-            autoFocus={keyboard}
-            onRun={() => closeMenu(ALL_MENUS)}
-          />
-        )}
+        {open?.name === ALL_MENUS && menus && list(ALL_MENUS, menus.map((m) => ({ label: MENU_LABELS[m.name], submenu: m.items })))}
       </div>
       {MENU_ORDER.map((name) => (
-        <div
-          key={name}
-          className="menu"
-          /*
-           * ← y → van AQUÍ y no en el botón: así valen igual con el foco en el
-           * botón que dentro del desplegable, que es donde el usuario está la
-           * mayor parte del tiempo. Un submenú que ya las ha usado (abrir /
-           * cerrar) corta la propagación y no llega nada.
-           */
-          onKeyDown={(e) => {
-            if (e.defaultPrevented) return;
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-              e.preventDefault();
-              stepMenu(name, e.key === 'ArrowRight' ? 1 : -1);
-            }
-          }}
-        >
+        <div key={name} className="menu" role="none">
           <button
-            className={`menu-btn${open === name ? ' open' : ''}`}
+            className={`menu-btn${open?.name === name ? ' open' : ''}`}
             data-menu={name}
             role="menuitem"
+            tabIndex={name === stop ? 0 : -1}
             aria-haspopup="menu"
-            aria-expanded={open === name}
-            onClick={() => {
-              setKeyboard(false);
-              setOpen(open === name ? null : name);
-            }}
+            aria-expanded={open?.name === name}
+            // El foco no pasa por el botón: al cerrar vuelve a quien lo tenía.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => show(name, false)}
             onPointerEnter={() => {
-              if (open && open !== name) {
-                setKeyboard(false);
-                setOpen(name);
-              }
+              if (open && open.name !== name) show(name, false);
             }}
-            onKeyDown={(e) => {
-              // Enter y Espacio ya abren por el onClick del <button>; lo que
-              // añade esto es entrar con el FOCO en la primera entrada.
-              if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setKeyboard(true);
-                setOpen(name);
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                closeMenu();
-              }
-            }}
+            onFocus={() => setStop(name)}
+            onKeyDown={(e) => onButtonKey(name, e)}
           >
             {MENU_LABELS[name]}
           </button>
-          {open === name && menus && (
-            <MenuList
-              items={menus.find((m) => m.name === name)!.items}
-              autoFocus={keyboard}
-              onRun={() => closeMenu(name)}
-            />
-          )}
+          {open?.name === name && menus && list(name, menus.find((m) => m.name === name)!.items)}
         </div>
       ))}
     </div>

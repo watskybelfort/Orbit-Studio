@@ -1,12 +1,16 @@
 /* Menú «+» de efectos (EffectMenu.tsx), del Mixer y del Editor de canal.
-   El buscador queda fijo arriba y la lista se desplaza dentro: el menú nunca
-   pasa del alto de la ventana. Solo tokens: cero colores literales. */
+   El buscador queda fijo arriba y la lista se desplaza dentro. Solo tokens:
+   cero colores literales. */
 
 .fx-pick-menu {
   display: flex;
   flex-direction: column;
   padding: 5px;
-  max-height: min(480px, calc(100vh - 12px));
+  max-height: 480px;
+}
+
+.fx-pick-menu > .fx-pick {
+  flex-shrink: 1;
 }
 
 .fx-pick {
