@@ -22,6 +22,7 @@
 import { tr, type SampleRef } from '@orbit/core';
 import { analyzeAudio, type AudioAnalysis } from '@orbit/engine';
 import { create } from 'zustand';
+import { withDeclared } from '../browser/declared-loop';
 import { readSampleBytes } from '../browser/sample-io';
 import { store } from './app';
 import type { AnalysisWorkerRequest, AnalysisWorkerResponse } from './analysis-worker-protocol';
@@ -235,7 +236,7 @@ async function analyzeNow(sample: SampleRef): Promise<AnalysisSummary> {
   // N-06: el tempo del proyecto solo decide la octava (70 o 140 de la MISMA
   // rejilla); un beat a 90 en un proyecto a 140 sigue saliendo a 90.
   const result = await runAnalysis(mono, sampleRate, projectTempo());
-  return summarizeAnalysis(result);
+  return withDeclared(summarizeAnalysis(result), sample.name);
 }
 
 // ── Cola ─────────────────────────────────────────────────────────────────────
@@ -318,7 +319,12 @@ export async function analyzeSampleRef(
   const cached = useAudioAnalysis.getState().entries[key];
   // Un análisis viejo sin rejilla no vale para cuadrar: se relanza. El caché
   // no reanaliza nada por sí solo, así que si no se pide aquí no pasa nunca.
-  if (cached && (!options.requireGrid || hasGrid(cached))) return cached;
+  if (cached && (!options.requireGrid || hasGrid(cached))) {
+    // Lo medido antes de saber leer el nombre del loop se corrige sin volver a medir.
+    const declared = withDeclared(cached, sample.name);
+    if (declared !== cached) commit(key, declared);
+    return declared;
+  }
   const existing = inFlight.get(key);
   if (existing) return existing;
   const promise = new Promise<AnalysisSummary | null>((resolve) => {

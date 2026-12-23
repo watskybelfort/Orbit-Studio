@@ -19,6 +19,7 @@ const KEY_FAVORITES = 'browserFavorites';
 const KEY_COLLECTIONS = 'browserCollections';
 const KEY_PREVIEW_GAIN = 'browserPreviewGain';
 const KEY_ANALYSIS = 'browserAnalysis';
+const KEY_PREVIEW_MODE = 'browserPreviewMode';
 /** Espejo en localStorage cuando no hay puente de Electron. */
 const LS_KEY = 'orbit.browser.prefs';
 
@@ -29,8 +30,24 @@ export interface AnalysisEntry {
   mode?: 'major' | 'minor';
   /** Duración real, leída al decodificar (el escaneo de carpeta no la trae). */
   durationSec?: number;
+  /** Volumen con el que queda a la altura del pack (`even-gain.ts`). */
+  gain?: number;
   /** Marca de que ya se intentó: evita reanalizar lo que no dio resultado. */
   done: true;
+}
+
+/** Cómo se escucha un loop en el Navegador. Los golpes suenan siempre tal cual. */
+export interface PreviewMode {
+  tempo: boolean;
+  key: boolean;
+  loop: boolean;
+}
+
+const DEFAULT_PREVIEW_MODE: PreviewMode = { tempo: true, key: true, loop: true };
+
+function parsePreviewMode(raw: unknown): PreviewMode {
+  const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  return { tempo: r['tempo'] !== false, key: r['key'] !== false, loop: r['loop'] !== false };
 }
 
 export interface LibraryPrefs {
@@ -40,6 +57,7 @@ export interface LibraryPrefs {
   collections: Readonly<Record<string, string[]>>;
   /** Ganancia lineal del preview, 0..1.5 (1 = el nivel sugerido del sample). */
   previewGain: number;
+  previewMode: PreviewMode;
   /** Caché del análisis automático por ruta de archivo. */
   analysis: Readonly<Record<string, AnalysisEntry>>;
   /** Las preferencias ya se leyeron de disco (evita pisar con los valores por defecto). */
@@ -50,6 +68,7 @@ export const usePrefs = create<LibraryPrefs>(() => ({
   favorites: new Set<string>(),
   collections: {},
   previewGain: 1,
+  previewMode: DEFAULT_PREVIEW_MODE,
   analysis: {},
   loaded: false,
 }));
@@ -120,6 +139,7 @@ function parseAnalysis(raw: unknown): Record<string, AnalysisEntry> {
     if (typeof r['durationSec'] === 'number' && r['durationSec'] > 0) {
       entry.durationSec = r['durationSec'];
     }
+    if (typeof r['gain'] === 'number' && r['gain'] > 0) entry.gain = r['gain'];
     out[file] = entry;
   }
   return out;
@@ -139,6 +159,7 @@ export async function loadPrefs(): Promise<void> {
     favorites: new Set(toStringArray(settings[KEY_FAVORITES])),
     collections: parseCollections(settings[KEY_COLLECTIONS]),
     previewGain: typeof gain === 'number' && gain >= 0 ? Math.min(1.5, gain) : 1,
+    previewMode: parsePreviewMode(settings[KEY_PREVIEW_MODE]),
     analysis: parseAnalysis(settings[KEY_ANALYSIS]),
     loaded: true,
   });
@@ -187,6 +208,18 @@ export function setPreviewGain(gain: number): void {
   const clamped = Math.max(0, Math.min(1.5, gain));
   usePrefs.setState({ previewGain: clamped });
   persist({ [KEY_PREVIEW_GAIN]: clamped });
+}
+
+export function togglePreviewMode(key: keyof PreviewMode): void {
+  const { previewMode } = usePrefs.getState();
+  const next = { ...previewMode, [key]: !previewMode[key] };
+  usePrefs.setState({ previewMode: next });
+  persist({ [KEY_PREVIEW_MODE]: next });
+}
+
+/** Lo analizado por una versión que aún no medía el volumen se vuelve a medir una vez. */
+export function analysisIsComplete(entry: AnalysisEntry | undefined): boolean {
+  return entry !== undefined && (entry.gain !== undefined || entry.durationSec === undefined);
 }
 
 /** Guarda el resultado del análisis de un archivo (o el "ya lo intenté"). */

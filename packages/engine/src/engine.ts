@@ -13,6 +13,7 @@ import {
   type FromKernel,
   type InputCaptureChunk,
   type MeterFrame,
+  type PreviewFit,
   type SlotWatch,
   type ToKernel,
 } from './protocol';
@@ -563,8 +564,15 @@ export class AudioEngine {
     this.sampleLoads.clear();
   }
 
-  previewSample(sampleId: string, gain = 0.9): void {
-    this.send({ type: 'previewSample', sampleId, gain });
+  previewSample(sampleId: string, gain = 0.9, fit?: PreviewFit): void {
+    this.stretchSources.setPreview(fit ? sampleId : null);
+    this.send({ type: 'previewSample', sampleId, gain, ...(fit ? { fit } : null) });
+  }
+
+  /** Calla la escucha: un loop en bucle no se acaba solo. */
+  stopPreviewSample(): void {
+    this.stretchSources.setPreview(null);
+    this.send({ type: 'stopPreviewSample' });
   }
 
   /**

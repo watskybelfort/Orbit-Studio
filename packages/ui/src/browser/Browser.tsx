@@ -34,6 +34,7 @@ import {
   type SoundManifest,
 } from '@orbit/sound-library';
 import { ensureAudioReady, store } from '../state/app';
+import { useUiStore } from '../state/ui';
 import { newProjectFromStoredTemplate, saveProjectAsTemplate } from '../state/project-file';
 import {
   allTemplates,
@@ -54,10 +55,12 @@ import {
 import { loadMatchPrefs, setMatchOnDrop, useMatchPrefs } from '../state/flow-match';
 import { lastLocalUndo, toast, toastGrouped, toastWithUndo } from '../state/toasts';
 import { windowName } from '../shell/window-catalog';
-import { IconSearch } from '../icons';
+import { IconSearch, IconStop } from '../icons';
 import { Knob } from '../widgets/Knob';
 import { MenuPortal } from '../widgets/MenuPortal';
-import { addSamplerChannel, placeInPlaylist, previewSound, runSoundLoadAction, setDragEntries } from './sound-actions';
+import { addSamplerChannel, placeInPlaylist, runSoundLoadAction, setDragEntries } from './sound-actions';
+import { previewEntry } from './preview-loop';
+import { stopPreview, usePreview } from './preview-state';
 import { createPreviewSequence, type PreviewSequence } from './preview-sequence';
 import {
   dragSetFor,
@@ -96,7 +99,9 @@ import {
   setPreviewGain,
   toggleFavorite,
   toggleInCollection,
+  togglePreviewMode,
   usePrefs,
+  type PreviewMode,
 } from './library-prefs';
 import './browser.css';
 
@@ -115,6 +120,31 @@ type LibState =
 function formatDuration(sec: number): string {
   return formatUnit(sec, 's', sec >= 10 ? 0 : 1);
 }
+
+/** Los interruptores del pie. Un golpe suelto suena siempre tal cual. */
+const PREVIEW_MODES: readonly { key: keyof PreviewMode; label: string; title: string }[] = [
+  {
+    key: 'tempo',
+    label: tr('A tempo', 'In time'),
+    title: tr(
+      'Los loops se escuchan al tempo del proyecto y entran en el compás. Al soltarlos caen igual',
+      'Loops preview at the project tempo and enter on the bar. They land the same way when dropped',
+    ),
+  },
+  {
+    key: 'key',
+    label: tr('En tono', 'In key'),
+    title: tr(
+      'Los loops con melodía se escuchan en la tonalidad del proyecto. Al soltarlos caen igual',
+      'Melodic loops preview in the project key. They land the same way when dropped',
+    ),
+  },
+  {
+    key: 'loop',
+    label: tr('En bucle', 'Looped'),
+    title: tr('Los loops se repiten hasta que haces clic otra vez', 'Loops repeat until you click again'),
+  },
+];
 
 /** "trap" → "Trap" (etiqueta de subcategoría). */
 function subLabel(s: string): string {
@@ -230,7 +260,8 @@ export function Browser() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<SoundCategory>>(new Set());
   /** Id de la entrada sonando (indicador visual del preview). */
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const playingId = usePreview((s) => s.playingId);
+  const looping = usePreview((s) => s.looping);
   /** Sonidos marcados: se arrastran juntos (Ctrl/Cmd y Mayús, ver selection.ts). */
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   /** Texto de estado discreto en el pie ("Cargando…" / error). */
@@ -255,7 +286,7 @@ export function Browser() {
   const previewSeq = useRef<PreviewSequence | null>(null);
   if (previewSeq.current === null) previewSeq.current = createPreviewSequence();
 
-  const { favorites, collections, previewGain, analysis } = usePrefs();
+  const { favorites, collections, previewGain, previewMode, analysis } = usePrefs();
   const matchOnDrop = useMatchPrefs((s) => s.onDrop);
   /** Tempo y tonalidad del proyecto, para el distintivo «Cuadra». */
   const basis = useSyncExternalStore(store.subscribe, fitBasis);
@@ -302,12 +333,18 @@ export function Browser() {
     };
     const unsubscribe = store.subscribeBeforeReplace(() => {
       invalidate();
-      setPlayingId(null);
+      stopPreview();
       setStatus(null);
+    });
+    // Parar el tema calla también la escucha: es lo que se espera de la barra espaciadora.
+    const offTransport = useUiStore.subscribe((s, before) => {
+      if (before.playing && !s.playing) stopPreview();
     });
     return () => {
       invalidate();
       unsubscribe();
+      offTransport();
+      stopPreview();
     };
   }, []);
 
@@ -474,6 +511,7 @@ export function Browser() {
         // Con la duración real, soltar el archivo en la playlist crea un clip
         // de la longitud correcta (el escaneo de carpeta no la trae).
         if (a?.durationSec !== undefined) entry.durationSec = a.durationSec;
+        if (a?.gain !== undefined) entry.gainSuggestion = a.gain;
         return entry;
       },
     [analysis],
@@ -686,28 +724,51 @@ export function Browser() {
 
   // ── Acciones sobre un sonido ──────────────────────────────────────────────
 
-  // Clic: preview del sample por el kernel, al volumen de la perilla.
-  const preview = async (entry: SoundEntry) => {
+  // Clic: preview del sample por el kernel, al volumen de la perilla. Sobre un
+  // loop que ya suena, lo calla: en bucle no se acaba solo.
+  const preview = async (entry: SoundEntry, mode: PreviewMode = previewMode) => {
     setStatus(null);
     const seq = previewSeq.current!.begin();
     const isCurrent = () => previewSeq.current!.isCurrent(seq);
     if (previewTimer.current !== null) window.clearTimeout(previewTimer.current);
     previewTimer.current = null;
-    setPlayingId(null);
+    const before = usePreview.getState();
+    const wasLooping = before.looping && before.playingId === entry.id;
+    stopPreview();
+    if (wasLooping) return;
     try {
-      const played = await previewSound(entry, (entry.gainSuggestion ?? 0.9) * previewGain, isCurrent);
+      const played = await previewEntry(entry, mode, previewGain, isCurrent);
       if (!played || !isCurrent()) return;
       if (previewTimer.current !== null) window.clearTimeout(previewTimer.current);
-      setPlayingId(entry.id);
+      usePreview.setState({ playingId: entry.id, looping: played.looping });
+      if (played.looping) return;
       previewTimer.current = window.setTimeout(
-        () => { if (isCurrent()) setPlayingId(null); },
-        Math.max(200, Math.ceil((entry.durationSec || 2) * 1000)),
+        () => { if (isCurrent()) usePreview.setState({ playingId: null }); },
+        Math.max(200, Math.ceil(played.seconds * 1000)),
       );
     } catch (err) {
       // Un error viejo tampoco puede tapar el estado de la carga nueva.
       if (!isCurrent()) return;
       setStatus(err instanceof Error ? err.message : tr(`No se pudo leer "${entry.name}"`, `Couldn't read "${entry.name}"`));
     }
+  };
+
+  /** ↑ y ↓: el foco, la marca y la escucha pasan al vecino que se ve. */
+  const stepPreview = (row: HTMLElement, entry: SoundEntry, delta: number) => {
+    const next = visibleEntries[visibleIds.indexOf(entry.id) + delta];
+    if (!next) return;
+    row.closest('.browser-body')?.querySelector<HTMLElement>(`[data-sound="${CSS.escape(next.id)}"]`)?.focus();
+    setSelection(selectOne(next.id));
+    void preview(next);
+  };
+
+  /** Cambiar cómo se escucha se oye al momento en el loop que suena. */
+  const changePreviewMode = (key: keyof PreviewMode) => {
+    togglePreviewMode(key);
+    const sounding = playingId !== null ? entryById.get(playingId) : undefined;
+    if (!sounding || !isLoopEntry(sounding)) return;
+    stopPreview();
+    void preview(sounding, usePrefs.getState().previewMode);
   };
 
   /**
@@ -772,6 +833,7 @@ export function Browser() {
     return (
       <div
         key={entry.id}
+        data-sound={entry.id}
         className={`browser-entry${playing ? ' playing' : ''}${picked ? ' picked' : ''}`}
         role="button"
         tabIndex={0}
@@ -804,11 +866,18 @@ export function Browser() {
           else if (e.key === ' ') {
             e.preventDefault();
             void preview(entry);
+          } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            stepPreview(e.currentTarget, entry, e.key === 'ArrowDown' ? 1 : -1);
+          } else if (e.key === 'Escape' && playing) {
+            e.stopPropagation();
+            stopPreview();
           }
         }}
         title={tr(
-          `${entry.name} — clic: escuchar · doble clic: añadir · Ctrl/Mayús: marcar varias · arrastra al rack, a la playlist o al keymap`,
-          `${entry.name} — click: listen · double-click: add · Ctrl/Shift: select several · drag to the rack, the playlist or the keymap`,
+          `${entry.name} — clic o ↑/↓: escuchar · doble clic: añadir · Ctrl/Mayús: marcar varias · arrastra al rack, a la playlist o al keymap`,
+          `${entry.name} — click or ↑/↓: listen · double-click: add · Ctrl/Shift: select several · drag to the rack, the playlist or the keymap`,
         )}
       >
         <span className="browser-entry-dot" aria-hidden="true" />
@@ -1539,6 +1608,32 @@ export function Browser() {
         </div>
       )}
       {status !== null && <div className="browser-status">{status}</div>}
+
+      <div className="browser-listen" role="group" aria-label={tr('Cómo se escuchan los loops', 'How loops are previewed')}>
+        <span className="browser-flabel">{tr('Los loops se escuchan', 'Loops preview')}</span>
+        <button
+          type="button"
+          className="browser-hush"
+          disabled={!looping}
+          title={tr('Callar el loop (Esc)', 'Stop the loop (Esc)')}
+          aria-label={tr('Callar el loop', 'Stop the loop')}
+          onClick={stopPreview}
+        >
+          <IconStop size={13} />
+        </button>
+        {PREVIEW_MODES.map((m) => (
+          <button
+            key={m.key}
+            type="button"
+            className="browser-fbtn"
+            aria-pressed={previewMode[m.key]}
+            title={m.title}
+            onClick={() => changePreviewMode(m.key)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
 
       {collectionMenu && (
         <CollectionMenu {...collectionMenu} onClose={() => setCollectionMenu(null)} />

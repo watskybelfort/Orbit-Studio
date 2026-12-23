@@ -231,7 +231,7 @@ describe('cableado: todo alcanzable desde la interfaz', () => {
     expect(flow).toContain('autoMatchCommand(plan, clip, store.project)');
     expect(flow).toContain('adoptCommand(plan)');
     const analysis = src('state/audio-analysis.ts');
-    expect(analysis).toContain('if (cached && (!options.requireGrid || hasGrid(cached))) return cached;');
+    expect(analysis).toMatch(/if \(cached && \(!options\.requireGrid \|\| hasGrid\(cached\)\)\) \{[^}]*return declared;/);
   });
 
   it('el Mixer usa la vista previa, la cadena pura y el botón de voz por encima', () => {

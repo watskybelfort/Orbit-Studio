@@ -33,6 +33,7 @@ import { create } from 'zustand';
 import { insertIdentity } from '../editors/mixer/insert-identity';
 import { collectPluginSources, collectSamples } from '../export/render-inputs';
 import { registerFlowAction } from '../shell/menu-model';
+import { heardPlan, type HeardFit } from '../browser/preview-fit';
 import { store } from './app';
 import { nextPaint } from './next-paint';
 import { analyzeSampleRef, useAudioAnalysis } from './audio-analysis';
@@ -164,6 +165,7 @@ function dispatchMatch(
   category: string | undefined,
   fromDrop: boolean,
   scope: MatchScope = 'all',
+  heard?: HeardFit,
 ): boolean {
   const clip = store.project.clips[target.clip.id];
   if (!clip || clip.kind !== 'audio') return false;
@@ -172,6 +174,12 @@ function dispatchMatch(
   let heldSemitones = 0;
   if (scope === 'tempo') plan = tempoOnlyPlan(full);
   else if (scope === 'auto-drop') ({ apply: plan, heldSemitones } = autoDropPlan(full));
+  if (heard) {
+    // Cae como se oyó en el Navegador (PRO-06). Si ya era así, no hay nada que decir.
+    plan = heardPlan(full, heard);
+    if (!heard.key) heldSemitones = 0;
+    if (matchIsNoop(plan) && heldSemitones === 0) return false;
+  }
   if (matchIsNoop(plan) && heldSemitones === 0) {
     toast({ text: tr(`«${target.name}» ya cuadra con el proyecto.`, `“${target.name}” already matches the project.`), kind: 'info' });
     return false;
@@ -295,6 +303,8 @@ export interface PlacedAudioClip {
   entryName: string;
   clipId: string;
   category?: string;
+  /** Con qué se escuchó en el Navegador, si se escuchó cuadrado. */
+  heard?: HeardFit;
 }
 
 /**
@@ -312,6 +322,10 @@ export async function handlePlacedAudio(
   await loadMatchPrefs();
   const target = await clipAudio(item.clipId);
   if (!options.isCurrent() || typeof target === 'string') return;
+  if (item.heard) {
+    dispatchMatch({ ...target, name: item.entryName }, item.category, false, 'auto-drop', item.heard);
+    return;
+  }
   const project = store.project;
   const plan = planAutoMatch(project, target.summary, 'auto', { name: item.entryName, category: item.category });
   const adopt = planAdoptFromLoop(project, target.summary, {

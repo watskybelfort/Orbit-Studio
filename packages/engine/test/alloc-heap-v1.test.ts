@@ -194,6 +194,22 @@ describe('basura en process(): HeapNumbers e iteradores que el GC del worklet te
     expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(1);
   }, 30_000);
 
+  it('la escucha de un loop estirado, en bucle y con el tema sonando: < 1 KB/s', async () => {
+    const p = createEmptyProject('Escucha');
+    p.tempo = 141;
+    const core = coreWith(compileProject(p, { mode: 'song' }), false);
+    core.handleMessage({
+      type: 'previewSample',
+      sampleId: 's',
+      gain: 0.83,
+      fit: { ratio: 141 / 128, pitch: 2, from: 0.01, period: (2 * 240) / 141, atBar: true },
+    });
+    serveStretchRequests(core, (id) => core.stretchSource(id));
+    const res = await kernelAllocations(core, 3000);
+    core.dispose();
+    expect(res.kbPerSec, res.where.join(' · ')).toBeLessThan(1);
+  }, 30_000);
+
   it('automatización, loop que envuelve y transporte en marcha: < 1 KB/s (antes ~50 KB/s)', async () => {
     const p = stretchedProject();
     // Sin clips: solo el transporte, el disparo de eventos (`triggerRange`,

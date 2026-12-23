@@ -17,7 +17,8 @@
  */
 
 import { analyzeSample, toMono } from '@orbit/sound-library';
-import { rememberAnalysis, usePrefs, type AnalysisEntry } from './library-prefs';
+import { evenGain } from './even-gain';
+import { analysisIsComplete, rememberAnalysis, usePrefs, type AnalysisEntry } from './library-prefs';
 
 /** Máximo de segundos que se decodifican de cada archivo (análisis suficiente). */
 const MAX_SECONDS = 30;
@@ -63,7 +64,7 @@ async function analizar(file: string): Promise<AnalysisEntry> {
   const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1).subarray(0, frames) : undefined;
   const mono = toMono(left, right);
   const a = analyzeSample(mono, buffer.sampleRate);
-  const entry: AnalysisEntry = { done: true, durationSec: buffer.duration };
+  const entry: AnalysisEntry = { done: true, durationSec: buffer.duration, gain: evenGain(mono, buffer.sampleRate) ?? 1 };
   if (a.bpm !== undefined) entry.bpm = a.bpm;
   if (a.keyRoot !== undefined) entry.keyRoot = a.keyRoot;
   if (a.mode !== undefined) entry.mode = a.mode;
@@ -78,7 +79,7 @@ async function bombear(): Promise<void> {
       const file = cola.shift()!;
       encolados.delete(file);
       // Pudo analizarse mientras esperaba en la cola.
-      if (usePrefs.getState().analysis[file] !== undefined) continue;
+      if (analysisIsComplete(usePrefs.getState().analysis[file])) continue;
       try {
         rememberAnalysis(file, await analizar(file));
       } catch {
@@ -102,7 +103,7 @@ export function queueAnalysis(files: readonly string[]): number {
   const { analysis } = usePrefs.getState();
   for (const file of files) {
     if (cola.length >= MAX_QUEUE) break;
-    if (analysis[file] !== undefined || encolados.has(file)) continue;
+    if (analysisIsComplete(analysis[file]) || encolados.has(file)) continue;
     encolados.add(file);
     cola.push(file);
   }

@@ -322,6 +322,24 @@ export const TUNE_POINT_STRIDE = 4;
 
 // ── Mensajes UI → kernel ─────────────────────────────────────────────────────
 
+/**
+ * Cómo se escucha un loop del Navegador antes de soltarlo (PRO-06): con el mismo
+ * motor de grains y los mismos números que tendrá el clip al caer. Los tiempos,
+ * en segundos de SALIDA (ya estirados), contados desde el principio del archivo.
+ */
+export interface PreviewFit {
+  /** Lo rápido que avanza la fuente: tempo del proyecto / tempo del loop. */
+  ratio: number;
+  /** Semitonos. */
+  pitch: number;
+  /** Por dónde entra: el 1 del compás del archivo. */
+  from: number;
+  /** Cada cuánto se repite, en compases enteros. 0 = una sola vez. */
+  period: number;
+  /** Con el tema sonando, espera al siguiente compás. */
+  atBar: boolean;
+}
+
 export type ToKernel =
   | { type: 'snapshot'; project: CompiledProject }
   /** Cambio CUANTIZADO: el snapshot entra al terminar el loop actual (vista Live). */
@@ -487,7 +505,9 @@ export type ToKernel =
    * nota que se toque con la rueda sujeta tiene que nacer ya doblada.
    */
   | { type: 'pitchBend'; channelIndex: number; semitones: number }
-  | { type: 'previewSample'; sampleId: string; gain: number }
+  | { type: 'previewSample'; sampleId: string; gain: number; fit?: PreviewFit }
+  /** Calla la escucha del Navegador (un loop en bucle no se acaba solo). */
+  | { type: 'stopPreviewSample' }
   /**
    * Medidor de afinación (v3.20): el kernel lee `readPitch` del efecto con ese
    * id —insert o de entrada; de entrada, la instancia de la PRIMERA ruta que lo

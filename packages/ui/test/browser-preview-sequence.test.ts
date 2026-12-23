@@ -51,11 +51,11 @@ describe('Browser.preview descarta las cargas viejas', () => {
     const body = src.slice(src.indexOf('const preview = async ('), src.indexOf('const addToProject = async ('));
     expect(body).toContain('const seq = previewSeq.current!.begin()');
     expect(body).toContain('const isCurrent = () => previewSeq.current!.isCurrent(seq)');
-    expect(body).toContain('await previewSound(entry, (entry.gainSuggestion ?? 0.9) * previewGain, isCurrent)');
+    expect(body).toContain('await previewEntry(entry, mode, previewGain, isCurrent)');
     const guardAt = body.indexOf('if (!played || !isCurrent()) return');
     expect(guardAt).toBeGreaterThan(0);
-    expect(guardAt).toBeLessThan(body.indexOf('setPlayingId(entry.id)'));
-    expect(body).toContain('() => { if (isCurrent()) setPlayingId(null); }');
+    expect(guardAt).toBeLessThan(body.indexOf('usePreview.setState({ playingId: entry.id'));
+    expect(body).toContain('() => { if (isCurrent()) usePreview.setState({ playingId: null }); }');
     expect(body.slice(body.indexOf('catch (err)'))).toContain('if (!isCurrent()) return');
     expect(body).not.toContain('engine.previewSample');
     expect(body).not.toContain('ensureAudioReady()');
@@ -68,6 +68,6 @@ describe('Browser.preview descarta las cargas viejas', () => {
     expect(effect).toContain('sequence.invalidate()');
     expect(effect).toContain('window.clearTimeout(previewTimer.current)');
     expect(effect).toMatch(/store\.subscribeBeforeReplace\(\(\) => \{\s*invalidate\(\)/);
-    expect(effect).toMatch(/return \(\) => \{\s*invalidate\(\);\s*unsubscribe\(\)/);
+    expect(effect).toMatch(/return \(\) => \{\s*invalidate\(\);\s*unsubscribe\(\);\s*offTransport\(\);\s*stopPreview\(\)/);
   });
 });

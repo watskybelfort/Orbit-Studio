@@ -33,7 +33,7 @@ import {
   type SoundEntry,
   type SoundSample,
 } from '@orbit/sound-library';
-import { countSampleRefs, sampleIsUsed, SampleLoadCancelledError } from '@orbit/engine';
+import { countSampleRefs, sampleIsUsed, SampleLoadCancelledError, type PreviewFit } from '@orbit/engine';
 import { handlePlacedAudio, type PlacedAudioClip } from '../state/flow-match';
 import { localizedDefaultName } from '../i18n/default-names';
 import { engine, ensureAudioReady, store } from '../state/app';
@@ -41,6 +41,7 @@ import { routeNewChannel } from '../editors/mixer/auto-route';
 import { collectWorkletSamples, withPinnedSamples } from '../state/sample-gc';
 import { useUiStore } from '../state/ui';
 import { planBeatImport } from '../editors/playlist/beat-import';
+import { heardOf, stopPreview } from './preview-state';
 import { readSampleBytes, sha1Hex } from './sample-io';
 
 // Compatibilidad: media UI sigue leyendo estas dos desde aquí.
@@ -235,11 +236,15 @@ export async function loadIntoEngine(entry: SoundEntry): Promise<ArrayBuffer> {
   return bytes;
 }
 
-/** Mantiene el audio vivo hasta mandar el preview; el kernel protege la voz desde ahí. */
+/**
+ * Mantiene el audio vivo hasta mandar el preview; el kernel protege la voz desde
+ * ahí. `fitFor` decide, con el audio ya leído, cómo suena un loop (PRO-06).
+ */
 export async function previewSound(
   entry: SoundEntry,
   gain: number,
   isRequested: () => boolean,
+  fitFor?: (bytes: ArrayBuffer, duration: number) => Promise<{ fit: PreviewFit; gain?: number }>,
 ): Promise<boolean> {
   const session = soundLoadSession();
   const isCurrent = () => session.isCurrent() && isRequested();
@@ -251,9 +256,15 @@ export async function previewSound(
       if (!isCurrent()) return false;
       const bytes = await readEntryFile(entry, entry.file);
       if (!isCurrent()) return false;
-      await engine.loadSample(entry.id, bytes, isCurrent);
+      const { duration } = await engine.loadSample(entry.id, bytes, isCurrent);
       if (!isCurrent()) return false;
-      engine.previewSample(entry.id, gain);
+      if (fitFor) {
+        const how = await fitFor(bytes, duration);
+        if (!isCurrent()) return false;
+        engine.previewSample(entry.id, how.gain ?? gain, how.fit);
+      } else {
+        engine.previewSample(entry.id, gain);
+      }
       played = true;
       return true;
     });
@@ -635,6 +646,7 @@ export async function addSamplerChannels(
       currentCommands.length === 1 ? currentCommands[0]! : { type: 'batch', label, commands: currentCommands },
       { label, ...(options.origin !== undefined ? { origin: options.origin } : {}) },
     );
+    stopPreview();
     // Igual que el rack: el último canal añadido queda seleccionado.
     if (lastId !== null) useUiStore.setState({ pianoRollChannelId: lastId });
   });
@@ -843,12 +855,20 @@ export async function addAudioClips(
       { label },
     );
 
+    // El loop ya está en el tema: que no suene dos veces.
+    stopPreview();
     // Ya registrados por el dispatch: se guardan las referencias para medirlos
     // cuando el clip esté en pantalla.
     const out: PlacedAudioClip[] = [];
     for (const [index, sound] of loaded.entries()) {
       if (store.project.samples[mainPart(sound).id]) {
-        out.push({ entryName: sound.entry.name, clipId: clips[index]!.id, category: sound.entry.category });
+        const heard = heardOf(sound.entry.id);
+        out.push({
+          entryName: sound.entry.name,
+          clipId: clips[index]!.id,
+          category: sound.entry.category,
+          ...(heard ? { heard } : null),
+        });
       }
     }
     return out;

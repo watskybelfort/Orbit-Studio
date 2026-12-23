@@ -74,6 +74,8 @@ export class StretchSourceStore {
   private fetches = new Map<string, Fetch>();
   private needCurrent = new Set<string>();
   private needQueued = new Set<string>();
+  /** El loop que se escucha en el Navegador, que aún no está en el proyecto. */
+  private previewing: string | null = null;
   private nextToken = 1;
 
   /**
@@ -100,9 +102,15 @@ export class StretchSourceStore {
     this.prune();
   }
 
-  /** ¿Algún clip estirado o transpuesto usa este sample? */
+  /** Lo que se escucha a tempo o en tono, o null al callar. */
+  setPreview(sampleId: string | null): void {
+    this.previewing = sampleId;
+    this.prune();
+  }
+
+  /** ¿Algún clip estirado o transpuesto usa este sample, o se escucha así? */
   needs(sampleId: string): boolean {
-    return this.needCurrent.has(sampleId) || this.needQueued.has(sampleId);
+    return this.needCurrent.has(sampleId) || this.needQueued.has(sampleId) || this.previewing === sampleId;
   }
 
   /**
@@ -176,6 +184,7 @@ export class StretchSourceStore {
     this.fetches.clear();
     this.needCurrent.clear();
     this.needQueued.clear();
+    this.previewing = null;
   }
 
   /** Bytes retenidos (tests y diagnóstico). */

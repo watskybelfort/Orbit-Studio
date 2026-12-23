@@ -27,6 +27,7 @@ import type {
   FromKernel,
   InputCaptureChunk,
   MeterFrame,
+  PreviewFit,
   SlotWatch,
   ToKernel,
 } from './protocol';
@@ -183,6 +184,24 @@ function clipGrainGeometry(clip: CompiledAudioClip, data: SampleData, sr: number
   out[GG_READ] = speed * natRate;
   out[GG_GRAIN_OFFSET] = grainOffset;
 }
+
+// Escucha de un loop del Navegador: sitios de `previewClock`.
+const PV_RATIO = 0;
+const PV_SPEED = 1;
+const PV_FROM = 2; // muestras de salida
+const PV_PERIOD = 3; // muestras de salida; 0 = una vez
+const PV_AT = 4; // por dónde va, desde el principio del archivo
+const PV_BEAT = 5; // dónde debería empezar el bloque siguiente si nadie salta
+const PV_SPB = 6; // de `process()`: beats por muestra
+const PV_START = 7; // de `process()`: beat del arranque del bloque
+const PV_WRAP = 8; // de `process()`: beat tras la vuelta del loop
+const PV_LAST_L = 9; // lo último que sonó
+const PV_LAST_R = 10;
+const PV_TAIL_L = 11; // el escalón de un corte, apagándose
+const PV_TAIL_R = 12;
+const PV_SIZE = 13;
+/** Lo que tarda en apagarse el escalón de un corte. */
+const PREVIEW_CUT_SEC = 0.0015;
 
 export const MAX_BLOCK = 128;
 
@@ -1148,7 +1167,10 @@ export class KernelCore {
         else this.previewOff(msg.channelIndex, msg.key);
         break;
       case 'previewSample':
-        this.previewSamplePlay(msg.sampleId, msg.gain);
+        this.previewSamplePlay(msg.sampleId, msg.gain, msg.fit ?? null);
+        break;
+      case 'stopPreviewSample':
+        this.previewSampleStop();
         break;
       case 'pitchBend':
         this.setPitchBend(msg.channelIndex, msg.semitones);
@@ -1498,7 +1520,8 @@ export class KernelCore {
         });
       }
     }
-    // Lo que ningún clip usa se suelta: el hilo de la UI guarda su copia y
+    this.bindPreviewPlan(wanted, used, tail);
+    // Lo que nadie usa se suelta: el hilo de la UI guarda su copia y
     // la reenvía sin recalcular si vuelve a hacer falta.
     for (const key of this.stretchPlans.keys()) if (!used.has(key)) this.stretchPlans.delete(key);
     const items = [...wanted.values()];
@@ -1508,13 +1531,51 @@ export class KernelCore {
     this.stretchOutbox = items.length > 0 ? items : null;
   }
 
+  /** Lo mismo para el loop que se escucha en el Navegador (PRO-06). */
+  private bindPreviewPlan(wanted: Map<string, StretchPlanRequest>, used: Set<string>, tail: number): void {
+    this.previewPlan = null;
+    this.previewPlanKey = null;
+    const sampleId = this.previewSampleId;
+    const data = sampleId && this.previewFit ? this.samples.get(sampleId) : undefined;
+    if (!sampleId || !data) return;
+    const ratio = this.previewClock[PV_RATIO]!;
+    const speed = this.previewClock[PV_SPEED]!;
+    if (ratio === 1 && speed === 1) return;
+    const natRate = data.rate / this.sr;
+    const frames = Math.min(data.left.length, data.right.length);
+    const transientCount = this.sampleTransients.get(sampleId)?.length ?? 0;
+    const hop = Math.max(64, Math.round(STRETCH_HOP_SEC * this.sr));
+    const tolerance = Math.max(8, Math.round(STRETCH_TOLERANCE_SEC * data.rate));
+    const step = ratio * natRate;
+    const read = speed * natRate;
+    const key = stretchPlanKey(sampleId, frames, transientCount, 0, step, read, hop, tolerance, tail);
+    const outFrom = -2 * hop;
+    const outTo = frames / step + 2 * hop;
+    this.previewPlanKey = key;
+    used.add(key);
+    const have = this.stretchPlans.get(key);
+    if (have) this.previewPlan = have;
+    if (have && have.outFrom <= outFrom && have.outTo >= outTo) return;
+    const prev = wanted.get(key);
+    if (prev) {
+      prev.outFrom = Math.min(prev.outFrom, outFrom);
+      prev.outTo = Math.max(prev.outTo, outTo);
+      return;
+    }
+    wanted.set(key, {
+      key, sampleId, frames, transientCount, srcBase: 0, step, read, hop, tolerance, tail,
+      outFrom: have ? Math.min(have.outFrom, outFrom) : outFrom,
+      outTo: have ? Math.max(have.outTo, outTo) : outTo,
+    });
+  }
+
   /** Un plan llega del hilo de la UI: se guarda si casa con el audio cargado. */
   private acceptStretchPlan(plan: StretchPlanData): void {
     const data = this.samples.get(plan.sampleId);
     const transients = this.sampleTransients.get(plan.sampleId);
     if (!data || Math.min(data.left.length, data.right.length) !== plan.frames) return;
     if ((transients ? transients.length : 0) !== plan.transientCount) return;
-    if (!this.clipPlanKeys.includes(plan.key)) return;
+    if (plan.key !== this.previewPlanKey && !this.clipPlanKeys.includes(plan.key)) return;
     const bound: BoundPlan = {
       key: plan.key,
       sampleId: plan.sampleId,
@@ -1527,6 +1588,7 @@ export class KernelCore {
     for (let i = 0; i < this.clipPlanKeys.length; i++) {
       if (this.clipPlanKeys[i] === plan.key) this.clipPlans[i] = bound;
     }
+    if (this.previewPlanKey === plan.key) this.previewPlan = bound;
     // Lo pedido ya llegó: la próxima vez que falte algo hay que volver a pedirlo.
     this.stretchAsked = '';
   }
@@ -1537,6 +1599,7 @@ export class KernelCore {
     for (let i = 0; i < this.clipPlans.length; i++) {
       if (this.clipPlans[i]?.sampleId === sampleId) this.clipPlans[i] = null;
     }
+    if (this.previewPlan?.sampleId === sampleId) this.previewPlan = null;
     this.stretchAsked = '';
   }
 
@@ -2524,13 +2587,200 @@ export class KernelCore {
   private previewSamplePos = 0;
   private previewSampleGain = 1;
 
-  private previewSamplePlay(sampleId: string, gain: number): void {
+  /** Con `fit`, la escucha pasa por el camino de los clips (ver `mixFittedPreview`). */
+  private previewFit = false;
+  /** Esperando al siguiente compás. */
+  private previewWaiting = false;
+  private previewAtBar = false;
+  /** Lo de `PreviewFit` en muestras de salida, y el sitio por el que va (índices `PV_*`). */
+  private previewClock = new Float64Array(PV_SIZE);
+  /** Los empalmes del loop, ya buscados (como los de un clip: `clipPlans`). */
+  private previewPlan: BoundPlan | null = null;
+  private previewPlanKey: string | null = null;
+  /** Memoria de grains propia: la de los clips se tira con cada cambio del proyecto. */
+  private previewGrains = new Float64Array(GRAIN_STRIDE);
+
+  private previewSamplePlay(sampleId: string, gain: number, fit: PreviewFit | null): void {
+    this.previewSampleStop();
     this.previewSampleId = this.samples.has(sampleId) ? sampleId : null;
     this.previewSamplePos = 0;
     this.previewSampleGain = gain;
+    this.previewFit = fit !== null;
+    if (fit) {
+      const c = this.previewClock;
+      c[PV_RATIO] = fit.ratio > 0 ? fit.ratio : 1;
+      c[PV_SPEED] = fit.pitch === 0 ? 1 : Math.pow(2, fit.pitch / 12);
+      c[PV_FROM] = Math.max(0, fit.from) * this.sr;
+      c[PV_PERIOD] = Math.max(0, fit.period) * this.sr;
+      c[PV_BEAT] = NaN;
+      this.previewAtBar = fit.atBar;
+      this.previewRestart();
+      this.bindStretchPlans();
+    }
     // Escuchar algo que estaba en la cola de descarga lo saca de ella: mientras
     // suena es una referencia viva como cualquier otra.
     if (this.previewSampleId) this.unpend(this.previewSampleId);
+  }
+
+  private previewSampleStop(): void {
+    this.previewCut();
+    this.previewSampleId = null;
+    this.previewWaiting = false;
+  }
+
+  /** Lo último que sonó se apaga en unos ms (`PV_TAIL_*`): cortar en seco es un clic. */
+  private previewCut(): void {
+    const c = this.previewClock;
+    c[PV_TAIL_L] = c[PV_TAIL_L]! + c[PV_LAST_L]!;
+    c[PV_TAIL_R] = c[PV_TAIL_R]! + c[PV_LAST_R]!;
+    c[PV_LAST_L] = 0;
+    c[PV_LAST_R] = 0;
+  }
+
+  /** La escucha, a su entrada: al 1 del archivo, y en el compás si toca esperar. */
+  private previewRestart(): void {
+    const c = this.previewClock;
+    c[PV_AT] = c[PV_FROM]!;
+    this.previewWaiting = this.previewAtBar;
+    this.previewGrains[GS_HINT] = -1;
+    this.previewGrains[GS_CUR + GSL_SEG] = -2;
+    this.previewGrains[GS_TAIL + GSL_SEG] = -2;
+  }
+
+  /**
+   * La escucha de un loop a tempo y en tono (PRO-06). Lee con `readGrainPair` y
+   * con la geometría de `clipGrainGeometry`, así que suena lo mismo que el clip
+   * que quedará al soltarlo. Con el tema sonando entra en el siguiente compás, y
+   * vuelve a esperar uno si el cursor salta (Play, clic en la regla).
+   *
+   * Los números viven en `previewClock` y no en campos sueltos ni argumentos: un
+   * double que cruza una llamada se empaqueta en un HeapNumber (ver `gTOut`).
+   * `PV_SPB`, `PV_START` y `PV_WRAP` los pone `process()`.
+   */
+  private mixFittedPreview(n: number, wrapAt: number): void {
+    const data = this.samples.get(this.previewSampleId!);
+    if (!data) return;
+    const c = this.previewClock;
+    const spb = c[PV_SPB]!;
+    if (this.previewAtBar && this.playing) {
+      const jump = Math.abs(c[PV_START]! - c[PV_BEAT]!);
+      // NaN (recién pedida) no es un salto: ya está esperando.
+      if (jump > spb * 2) {
+        this.previewCut();
+        this.previewRestart();
+      }
+      c[PV_BEAT] = wrapAt >= 0 ? c[PV_WRAP]! + (n - wrapAt) * spb : c[PV_START]! + n * spb;
+    } else {
+      // Sin tema no hay compás que esperar. Si luego se le da a Play, cuenta como salto.
+      this.previewWaiting = false;
+      c[PV_BEAT] = -1e9;
+    }
+    const bl = this.bufL[0]!;
+    const br = this.bufR[0]!;
+    const barBeats = Math.max(1, this.timeSigNum) * this.meterBeatUnit;
+    const natRate = data.rate / this.sr;
+    const ratio = c[PV_RATIO]!;
+    const speed = c[PV_SPEED]!;
+    const grains = ratio !== 1 || speed !== 1;
+    const lastIdx = data.left.length - 1;
+    const transients = grains ? this.sampleTransients.get(this.previewSampleId!) ?? null : null;
+    const clipGrains = this.grainState;
+    this.grainState = this.previewGrains;
+    this.gHop = Math.max(64, Math.round(STRETCH_HOP_SEC * this.sr));
+    this.gSrcBase = 0;
+    this.gStep = ratio * natRate;
+    this.gRead = speed * natRate;
+    this.gLastIdx = lastIdx;
+    this.gTolerance = Math.max(8, Math.round(STRETCH_TOLERANCE_SEC * data.rate));
+    this.gPlan = this.previewPlan;
+    const step = this.gStep;
+    const period = c[PV_PERIOD]!;
+    const gain = this.previewSampleGain;
+    const rd = this.reader;
+    const decay = Math.exp(-1 / (PREVIEW_CUT_SEC * this.sr));
+    for (let i = 0; i < n; i++) {
+      bl[i]! += c[PV_TAIL_L]!;
+      br[i]! += c[PV_TAIL_R]!;
+      c[PV_TAIL_L] = c[PV_TAIL_L]! * decay;
+      c[PV_TAIL_R] = c[PV_TAIL_R]! * decay;
+      if (this.previewWaiting) {
+        const wrapped = wrapAt >= 0 && i >= wrapAt;
+        const b = c[wrapped ? PV_WRAP : PV_START]! + (wrapped ? i - wrapAt : i) * spb;
+        const bar = Math.ceil(b / barBeats - 1e-9);
+        if (bar < 0 || bar >= (b + spb) / barBeats - 1e-9) continue;
+        this.previewWaiting = false;
+        // El compás cae entre dos muestras: la siguiente ya va esa fracción por
+        // delante, como en un clip.
+        const late = (b - bar * barBeats) / spb;
+        if (late < -1e-6) {
+          c[PV_AT] = c[PV_AT]! + 1 + late;
+          continue;
+        }
+      }
+      const back = period > 0 && c[PV_AT]! >= period;
+      if (back) c[PV_AT] = c[PV_AT]! - period;
+      const at = c[PV_AT]!;
+      c[PV_AT] = at + 1;
+      const src = at * step;
+      let l = 0;
+      let r = 0;
+      if (src < lastIdx) {
+        if (grains) {
+          this.gTOut = at;
+          this.readGrainPair(0, data, transients);
+          l = this.grainL;
+          r = this.grainR;
+        } else if (data.rate === this.sr) {
+          const idx = Math.floor(src);
+          const frac = src - idx;
+          l = data.left[idx]! * (1 - frac) + data.left[idx + 1]! * frac;
+          r = data.right[idx]! * (1 - frac) + data.right[idx + 1]! * frac;
+        } else {
+          rd.pos = src;
+          rd.rate = natRate;
+          rd.read(data.left, data.right);
+          l = rd.l;
+          r = rd.r;
+        }
+      } else if (period === 0) {
+        this.previewCut();
+        this.previewSampleId = null;
+        break;
+      }
+      l *= gain;
+      r *= gain;
+      if (back) {
+        // La vuelta no se nota: el escalón entre el final y el principio se reparte.
+        c[PV_TAIL_L] = c[PV_TAIL_L]! + c[PV_LAST_L]! - l;
+        c[PV_TAIL_R] = c[PV_TAIL_R]! + c[PV_LAST_R]! - r;
+        bl[i]! += c[PV_LAST_L]! - l;
+        br[i]! += c[PV_LAST_R]! - r;
+      }
+      bl[i]! += l;
+      br[i]! += r;
+      c[PV_LAST_L] = l;
+      c[PV_LAST_R] = r;
+    }
+    this.grainState = clipGrains;
+  }
+
+  /** Apaga lo que quedó de una escucha cortada, sin loop que la siga. */
+  private fadePreviewCut(n: number): void {
+    const c = this.previewClock;
+    if (Math.abs(c[PV_TAIL_L]!) + Math.abs(c[PV_TAIL_R]!) < 1e-6) {
+      c[PV_TAIL_L] = 0;
+      c[PV_TAIL_R] = 0;
+      return;
+    }
+    const decay = Math.exp(-1 / (PREVIEW_CUT_SEC * this.sr));
+    const bl = this.bufL[0]!;
+    const br = this.bufR[0]!;
+    for (let i = 0; i < n; i++) {
+      bl[i]! += c[PV_TAIL_L]!;
+      br[i]! += c[PV_TAIL_R]!;
+      c[PV_TAIL_L] = c[PV_TAIL_L]! * decay;
+      c[PV_TAIL_R] = c[PV_TAIL_R]! * decay;
+    }
   }
 
   // ── Recolección de samples ────────────────────────────────────────────────
@@ -4376,7 +4626,16 @@ export class KernelCore {
     }
 
     // Preview de sample del browser (a master)
-    if (this.previewSampleId) {
+    if (this.previewSampleId && this.previewFit) {
+      const c = this.previewClock;
+      c[PV_SPB] = spb;
+      c[PV_START] = blockStartBeat;
+      c[PV_WRAP] = wrapBeat;
+      this.mixFittedPreview(n, wrapAt);
+    } else {
+      this.fadePreviewCut(n);
+    }
+    if (this.previewSampleId && !this.previewFit) {
       const data = this.samples.get(this.previewSampleId);
       if (data) {
         const bl = this.bufL[0]!;
@@ -4386,11 +4645,17 @@ export class KernelCore {
           const idx = Math.floor(this.previewSamplePos);
           if (idx >= data.left.length - 1) {
             this.previewSampleId = null;
+            this.previewClock[PV_LAST_L] = 0;
+            this.previewClock[PV_LAST_R] = 0;
             break;
           }
           const frac = this.previewSamplePos - idx;
-          bl[i]! += (data.left[idx]! * (1 - frac) + data.left[idx + 1]! * frac) * this.previewSampleGain;
-          br[i]! += (data.right[idx]! * (1 - frac) + data.right[idx + 1]! * frac) * this.previewSampleGain;
+          const l = (data.left[idx]! * (1 - frac) + data.left[idx + 1]! * frac) * this.previewSampleGain;
+          const r = (data.right[idx]! * (1 - frac) + data.right[idx + 1]! * frac) * this.previewSampleGain;
+          bl[i]! += l;
+          br[i]! += r;
+          this.previewClock[PV_LAST_L] = l;
+          this.previewClock[PV_LAST_R] = r;
           this.previewSamplePos += rate;
         }
       }
