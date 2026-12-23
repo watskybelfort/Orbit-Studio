@@ -8,6 +8,12 @@
     --knob-label-w: 64px;
   }
 
+  /* Con la escala al 125 %, el borde del SVG cae a medio píxel y se comía la
+     pista por la derecha. */
+  html[data-style='soft'] .knob-svg {
+    overflow: visible;
+  }
+
   .dial__track,
   .dial__arc {
     fill: none;
