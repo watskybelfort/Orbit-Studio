@@ -346,3 +346,9 @@ html[data-style='soft'] .rack-group-head {
 html[data-style='soft'] .rack-add-sep {
   border-top-color: var(--hairline);
 }
+
+/* Ya hay una raya encima, o es el título del menú: sin una segunda. */
+html[data-style='soft'] :is(.menu-sep + .rack-add-sep, .rack-add-sep:first-child) {
+  margin-top: 0;
+  border-top: 0;
+}
