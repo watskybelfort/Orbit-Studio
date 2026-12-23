@@ -68,6 +68,9 @@ electronLanguages:
 extraResources:
   - from: ../../packages/sound-library/factory
     to: sound-library
+  # La licencia de Inter viaja con la letra (OFL 1.1, cláusula 2).
+  - from: ../../packages/ui/src/theme/fuente/OFL.txt
+    to: licencias/Inter-OFL.txt
 # Doble clic en un .orbit abre Orbit con ese proyecto (auditoría 05-H13). El
 # main lee la ruta del argv al arrancar y del de la segunda instancia
 # (src/main/launch-args.ts). Con perMachine: false se registra en HKCU.

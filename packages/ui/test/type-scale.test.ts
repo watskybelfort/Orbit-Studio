@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { appearanceFromSettings, suggestedUiScale } from '../src/theme/appearance';
+import { styleOf } from './painted';
 
 const SRC = join(__dirname, '../src');
 const cssIn = (dir: string) =>
@@ -17,9 +18,10 @@ const cssIn = (dir: string) =>
 describe('escala tipográfica', () => {
   const tokens = readFileSync(join(SRC, 'theme/tokens.css'), 'utf8');
 
-  it('cinco pasos declarados en tokens', () => {
-    const steps = [...tokens.matchAll(/--text-(2xs|xs|sm|md|lg): (\d+)px;/g)].map((m) => Number(m[2]));
-    expect(steps).toEqual([10, 11, 12, 13, 15]);
+  it('cinco pasos: en suave nada baja de 11 px, y Clásico conserva los suyos', () => {
+    const steps = (style: 'soft' | 'classic') => ['2xs', 'xs', 'sm', 'md', 'lg'].map((s) => styleOf('dark', [], `--text-${s}`, { style }));
+    expect(steps('soft')).toEqual(['11px', '11px', '12px', '13px', '15px']);
+    expect(steps('classic')).toEqual(['10px', '11px', '12px', '13px', '15px']);
   });
 
   it('el shell y el tema no escriben tamaños de texto a mano (solo números de pantalla ≥ 18 px)', () => {

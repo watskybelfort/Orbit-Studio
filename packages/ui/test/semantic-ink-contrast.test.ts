@@ -1,110 +1,75 @@
 /**
- * La tinta de los estados se lee sobre las superficies claras.
+ * La tinta de los estados se lee en los tres temas.
  *
  * El verde, el ámbar y el rojo de los medidores son colores de BARRA: sobre
  * blanco, el verde queda en 2,2:1 y el amarillo en 1,6:1, así que una etiqueta
- * de 10 px con ese color se lee como decoración. La capa suave usa los tokens
- * `*-ink` cuando el estado es texto; en oscuro valen el color del medidor y en
- * claro se oscurecen hasta pasar 4,5:1 sobre el relleno claro más oscuro.
+ * con ese color se lee como decoración. Cuando el estado es texto se usa su token
+ * `*-ink`, y aquí se mide cada uno sobre todo lo que puede tener debajo: el fondo,
+ * la barra, una ventana y una celda, y los rellenos de «bajo el puntero», «en
+ * reposo» y «elegido» sobre las dos últimas.
  *
- * Se lee el CSS y se calcula el contraste en el test: es aritmética pura sobre
- * los tokens, no hace falta montar nada. Lo que se protege es que nadie
- * "arregle" un token de tinta bajándolo de nuevo a un color de medidor.
+ * Los colores salen de la cascada entera (`painted.ts`), no de leer un archivo:
+ * los tokens viven repartidos entre `v4.css`, `compat.css` y `tokens.css`.
  */
 import { describe, expect, it } from 'vitest';
-import { readSource, readSuave } from './read-source';
+import { ACCENT_PRESETS } from '../src/theme/palette';
+import { readSuave } from './read-source';
+import { THEMES, contrast, over, styleOf, token, type Rgba, type Theme } from './painted';
 
-const tokens = readSource('theme/tokens.css');
 const native = readSuave();
 
-/** Bloque `{ … }` que empieza en el primer `marker` del archivo. */
-function blockAfter(css: string, marker: string): string {
-  const at = css.indexOf(marker);
-  if (at < 0) throw new Error(`No está «${marker}»`);
-  const open = css.indexOf('{', at);
-  let depth = 0;
-  for (let i = open; i < css.length; i++) {
-    if (css[i] === '{') depth++;
-    else if (css[i] === '}') {
-      depth--;
-      if (depth === 0) return css.slice(open + 1, i);
-    }
+const INKS = [
+  '--text', '--text-dim', '--accent-ink', '--on-ink', '--rec-ink', '--danger-ink', '--warn-ink',
+  '--meter-ink', '--meter-hot-ink', '--meter-clip-ink',
+];
+
+/** Lo que puede haber debajo de una letra en un tema, ya compuesto. */
+function surfaces(theme: Theme, accent?: string): Record<string, Rgba> {
+  const window = token(theme, '--window');
+  const cell = token(theme, '--cell');
+  const out: Record<string, Rgba> = { ventana: window, celda: cell };
+  // En acrílico el fondo y la barra dejan ver el escritorio: eso lo mide acrylic-contrast.
+  if (theme !== 'acrylic') Object.assign(out, { fondo: token(theme, '--bg'), barra: token(theme, '--chrome') });
+  for (const fill of ['--fill-2', '--fill-3', '--accent-soft']) {
+    out[`ventana + ${fill}`] = over(token(theme, fill, { accent }), window);
+    out[`celda + ${fill}`] = over(token(theme, fill, { accent }), cell);
   }
-  throw new Error(`Bloque sin cerrar: «${marker}»`);
+  return out;
 }
 
-function declaration(block: string, name: string): string {
-  const match = block.match(new RegExp(`${name}:\\s*([^;]+);`));
-  if (!match) throw new Error(`Falta ${name}`);
-  return match[1]!.trim();
-}
-
-function hex(value: string): [number, number, number] {
-  const match = value.match(/^#([0-9a-f]{6})$/i);
-  if (!match) throw new Error(`No es un hex de seis dígitos: ${value}`);
-  const n = match[1]!;
-  return [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16)) as [
-    number,
-    number,
-    number,
-  ];
-}
-
-function channel(value: number): number {
-  const v = value / 255;
-  return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-}
-
-function luminance([r, g, b]: [number, number, number]): number {
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-function contrast(a: string, b: string): number {
-  const la = luminance(hex(a));
-  const lb = luminance(hex(b));
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-/** Comprime un color con alfa sobre otro, como hace el navegador. */
-function over(fg: [number, number, number], bg: [number, number, number], alpha: number) {
-  return fg.map((c, i) => Math.round(c * alpha + bg[i]! * (1 - alpha))) as [
-    number,
-    number,
-    number,
-  ];
-}
-
-const toHex = (rgb: [number, number, number]) =>
-  '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('');
-
-const light = blockAfter(tokens, "html[data-theme='light'] {");
-
-const INKS = ['--meter-ink', '--meter-hot-ink', '--meter-clip-ink', '--danger-ink', '--warn-ink'];
-
-describe('Tinta de estados: legible sobre las superficies claras', () => {
-  const white = hex(declaration(light, '--surface'));
-  const text = hex(declaration(light, '--text'));
-  const fills = {
-    surface: toHex(white),
-    'surface-2': declaration(light, '--surface-2'),
-    'fill-hover': toHex(over(text, white, 0.06)),
-    'fill-pressed': toHex(over(text, white, 0.11)),
-  };
-
-  it.each(INKS)('%s pasa 4,5:1 sobre cada relleno claro', (token) => {
-    const ink = declaration(light, token);
-    for (const [where, bg] of Object.entries(fills)) {
-      expect(contrast(ink, bg), `${token} sobre ${where}`).toBeGreaterThanOrEqual(4.5);
+describe.each(THEMES)('tema %s: toda letra pasa 4,5:1', (theme) => {
+  it.each(INKS)('%s', (ink) => {
+    for (const [where, bg] of Object.entries(surfaces(theme))) {
+      expect(contrast(token(theme, ink), bg), `${ink} sobre ${where}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it('en oscuro la tinta es exactamente el color del medidor', () => {
-    const root = blockAfter(tokens, ':root {');
-    expect(declaration(root, '--meter-ink')).toBe('var(--meter)');
-    expect(declaration(root, '--meter-hot-ink')).toBe('var(--meter-hot)');
-    expect(declaration(root, '--meter-clip-ink')).toBe('var(--meter-clip)');
-    expect(declaration(root, '--danger-ink')).toBe('var(--danger)');
-    expect(declaration(root, '--warn-ink')).toBe('var(--warn)');
+  it.each(ACCENT_PRESETS)('con el acento %s: su tinta como letra, y letra blanca en su relleno', (accent) => {
+    const ink = token(theme, '--accent-ink', { accent });
+    for (const [where, bg] of Object.entries(surfaces(theme, accent))) {
+      expect(contrast(ink, bg), where).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(token(theme, '--on-accent'), token(theme, '--accent-fill', { accent }))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('letra blanca sobre el rojo de grabar', () => {
+    expect(contrast([255, 255, 255, 1], token(theme, '--rec-fill'))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('Clásico no se entera de los nombres nuevos', () => {
+  it.each(THEMES)('tema %s: valen lo que ya había', (theme) => {
+    const classic = (name: string) => styleOf(theme, [], name, { style: 'classic' });
+    for (const name of ['--accent-fill', '--accent-mark', '--accent-ink']) expect(classic(name)).toBe(classic('--accent'));
+    expect(classic('--on')).toBe(classic('--meter'));
+    expect(classic('--on-ink')).toBe(classic('--meter-ink'));
+    expect(classic('--rec')).toBe(classic('--danger'));
+    expect(classic('--rec-ink')).toBe(classic('--danger-ink'));
+  });
+
+  it('en oscuro su tinta sigue siendo el color del medidor', () => {
+    const classic = (name: string) => styleOf('dark', [], name, { style: 'classic' });
+    for (const name of ['--meter', '--meter-hot', '--meter-clip', '--danger', '--warn']) expect(classic(`${name}-ink`)).toBe(classic(name));
   });
 });
 
@@ -138,10 +103,10 @@ describe('La capa suave usa tinta, no el color de la barra, cuando el estado es 
     ['.ver-diff-hint', '--warn-ink'],
   ];
 
-  it.each(expected)('%s se pinta con %s', (selector, token) => {
+  it.each(expected)('%s se pinta con %s', (selector, name) => {
     const full = `html[data-style='soft'] ${selector}`;
     const rule = rules.find((r) => r.selectors.includes(full));
     expect(rule, `no hay regla para ${full}`).toBeTruthy();
-    expect(rule!.body).toMatch(new RegExp(`color:\\s*var\\(${token}\\)`));
+    expect(rule!.body).toMatch(new RegExp(`color:\\s*var\\(${name}\\)`));
   });
 });

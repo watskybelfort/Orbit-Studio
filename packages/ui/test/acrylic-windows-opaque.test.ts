@@ -5,24 +5,24 @@
  * ventanas son opacas y los predefinidos las pegan.
  */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildComposeLayout, LAYOUT_PRESETS } from '../src/state/layouts';
-import { readSuave } from './read-source';
+import { paint, styleOf } from './painted';
 
-const css = (rel: string) => readFileSync(join(__dirname, '../src', rel), 'utf8');
+const WINDOW = ['.workspace', 'section.iw.popup'];
+const MENU = ['body', '.menu-dropdown.popup'];
 
 describe('acrílico: ventanas internas opacas', () => {
-  it('clásico y suave pintan la ventana con el tinte del vidrio, sin alfa', () => {
-    expect(css('theme/tokens.css')).toMatch(/html\[data-theme='acrylic'\] \.popup\.iw \{\s*background: var\(--glass-tint\);/);
-    const native = readSuave();
-    expect(native).toMatch(/html\[data-style='soft'\]\[data-theme='acrylic'\] \.iw \{\s*background: var\(--glass-tint\);/);
-    expect(native).not.toContain('var(--glass-tint) 96%');
+  it.each(['classic', 'soft'] as const)('en %s la ventana tapa lo que tiene debajo, y sin desenfoque', (style) => {
+    // Opaca: cambiar lo que hay detrás no cambia lo que se ve.
+    const over = (bg: string) => paint('acrylic', [`.${bg}`, ...WINDOW], { style }).fill.map(Math.round);
+    expect(over('app-main')).toEqual(over('nada'));
+    expect(styleOf('acrylic', WINDOW, 'background', { style })).not.toContain('transparent');
+    expect(styleOf('acrylic', WINDOW, 'backdrop-filter', { style }) ?? 'none').toBe('none');
   });
 
-  it('el blur sigue solo en popups que no son ventanas', () => {
-    expect(css('theme/tokens.css')).toMatch(/\.popup:not\(\.iw\) \{\s*-webkit-backdrop-filter/);
+  it('el desenfoque sigue en los menús', () => {
+    expect(styleOf('acrylic', MENU, 'backdrop-filter', { style: 'classic' })).toContain('blur(');
   });
 });
 

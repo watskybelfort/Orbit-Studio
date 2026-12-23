@@ -32,7 +32,7 @@ export const THEMES: readonly Theme[] = ['dark', 'light', 'acrylic'];
 /** Un elemento del camino, escrito como selector: `'.pr-key.pr-lane:hover'`. */
 export type Path = string[];
 /** Color con alfa; los canales de 0 a 255 y sin redondear. */
-type Rgba = [number, number, number, number];
+export type Rgba = [number, number, number, number];
 
 interface Compound { tag?: string; ids: string[]; cls: string[]; attrs: [string, string | null][]; pseudo: { name: string; args: string | null }[]; element: string | null }
 interface Selector { parts: { compound: Compound; child: boolean }[]; weight: number }
@@ -151,7 +151,7 @@ function parseSheet(css: string, layer: number, rules: Rule[]): void {
     for (const decl of splitTop(body, ';')) {
       const colon = decl.indexOf(':');
       if (colon < 0) continue;
-      const raw = decl.slice(colon + 1).trim();
+      const raw = decl.slice(colon + 1).trim().replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
       decls.set(decl.slice(0, colon).trim(), { value: raw.replace(/\s*!important$/, ''), important: /!important$/.test(raw) });
     }
     rules.push({ selectors: splitTop(prelude, ',').map(parseSelector), decls, layer });
@@ -171,7 +171,14 @@ function indexOf(rules: Rule[]): Index {
   return index;
 }
 
-/** Las hojas en tres tandas: base y tokens, cada componente, y el tema. */
+/** Las primeras hojas que importa `App.tsx`, en su orden. */
+const FIRST = ['v4', 'compat', 'base', 'tokens', 'marca'].map((name) => join('theme', `${name}.css`));
+
+/**
+ * Las hojas en tres tandas: los tokens, cada componente, y el tema. Con sus capas,
+ * como las deja `tools/vite/capa-hoy.ts`: `v4.css` declara el orden y se queda sin
+ * capa; en las demás, lo que no dice capa va en `hoy`.
+ */
 function loadRules(): Record<LastSheet, Index> {
   const base: Rule[] = [];
   const panels: Rule[] = [];
@@ -179,10 +186,11 @@ function loadRules(): Record<LastSheet, Index> {
   const files = readdirSync(SRC, { withFileTypes: true, recursive: true })
     .filter((f) => f.isFile() && f.name.endsWith('.css'))
     .map((f) => relative(SRC, join(f.parentPath, f.name)))
+    .filter((f) => !FIRST.includes(f))
     .sort();
-  for (const f of files) {
-    const into = /^theme[\\/](base|tokens)\.css$/.test(f) ? base : /^theme[\\/]/.test(f) ? theme : panels;
-    parseSheet(readText(join(SRC, f)).replace(/\/\*[\s\S]*?\*\//g, ''), NO_LAYER, into);
+  for (const f of [...FIRST, ...files]) {
+    const into = FIRST.includes(f) ? base : /^theme[\\/]/.test(f) ? theme : panels;
+    parseSheet(readText(join(SRC, f)).replace(/\/\*[\s\S]*?\*\//g, ''), f === FIRST[0] ? NO_LAYER : layerIndex('hoy'), into);
   }
   return { theme: indexOf([...base, ...panels, ...theme]), panel: indexOf([...base, ...theme, ...panels]) };
 }
@@ -231,7 +239,8 @@ function winner(rules: Index, path: Compound[], names: string[]): string | null 
   for (const d of names.flatMap((name) => rules.get(name) ?? [])) {
     const weight = Math.max(-1, ...d.selectors.filter((s) => matches(s, path)).map((s) => s.weight));
     if (weight < 0) continue;
-    const key = [d.important ? 1 : 0, d.layer, weight, d.order];
+    // Con `!important` las capas van al revés: gana la de más abajo.
+    const key = [d.important ? 1 : 0, d.important ? -d.layer : d.layer, weight, d.order];
     const diff = best ? key.map((k, i) => k - best!.key[i]!).find((x) => x !== 0) ?? 1 : 1;
     if (diff > 0) best = { value: d.value, key };
   }
@@ -272,7 +281,7 @@ function withLightness([r, g, b, a]: Rgba, change: (l: number) => number): Rgba 
   const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
   const L = change(0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s);
   const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const B = 0.0259040371 * l + 0.4072456426 * m - 0.4484534675 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
   const l3 = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
   const m3 = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
   const s3 = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
@@ -328,7 +337,8 @@ function borderColor(value: string): Rgba {
   return parseColor(splitTop(value, ' ').filter((p) => !/^[\d.]+(px)?$|^(solid|dashed|dotted)$/.test(p)).join(' '));
 }
 
-const over = (top: Rgba, bottom: Rgba): Rgba => {
+/** Un color sobre otro, como lo compone el navegador. */
+export const over = (top: Rgba, bottom: Rgba): Rgba => {
   const a = top[3] + bottom[3] * (1 - top[3]);
   const ch = (i: 0 | 1 | 2) => (a === 0 ? 0 : (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a);
   return [ch(0), ch(1), ch(2), a];
@@ -384,6 +394,13 @@ function reader(theme: Theme, path: Path, { style = 'soft', accent, vars = {}, l
 export function styleOf(theme: Theme, path: Path, property: string, options: PaintOptions = {}): string | null {
   const { last, read } = reader(theme, path, options);
   return read(last, property);
+}
+
+/** Un token de color tal como llega a la pantalla en un tema, con su alfa. */
+export function token(theme: Theme, name: string, options: PaintOptions = {}): Rgba {
+  const value = styleOf(theme, [], name, options);
+  if (value === null) throw new Error(`sin valor: ${name}`);
+  return parseColor(value);
 }
 
 /** Pinta un camino de elementos, de la ventana hacia dentro, en un tema. */

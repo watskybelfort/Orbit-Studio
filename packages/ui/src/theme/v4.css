@@ -10,15 +10,370 @@
    Cómo se usan y sus trampas, en docs/THEMING.md. */
 @layer hoy, kit, modulo;
 
-/* Movimiento: el muelle de las ventanas, y cómo se va todo (docs/AUDIT/2026-12-23,
-   informe 03, apéndice A). */
+/* ── Letra ──────────────────────────────────────────────────────────────────
+   Inter 4.1, dentro de la app (`fuente/`, con su licencia). Al 97 % ocupa un 4 %
+   más que la Segoe de antes y su minúscula sigue siendo más alta. */
+@font-face {
+  font-family: 'Inter Variable';
+  src: url('./fuente/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+  size-adjust: 97%;
+}
+
+/* Registrados para que quien los lea con `getComputedStyle()` —los lienzos— reciba
+   un color, y no el texto `oklch(from …)`. */
+@property --accent-fill {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1c71ab;
+}
+
+@property --accent-mark {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #5aa9e6;
+}
+
+@property --accent-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #6ab9f7;
+}
+
+/* ── Los tokens de la v4 ────────────────────────────────────────────────────
+   Valores de docs/AUDIT/2026-12-23: apéndice A del 03 con lo que corrige el 92
+   (§3). La marca, el instalador y la web los sacan de aquí: tras tocar algo,
+   `node tools/marca/generar.mjs`.
+
+   Los nombres que ya existían van con `:not([data-style='classic'])`: «Clásico»
+   no cambia. Acento, letra, radio y vidrio los elige cada uno en Ajustes; aquí
+   está lo de fábrica. */
+:root:not([data-style='classic']) {
+  --accent: #5aa9e6;
+  --on-accent: #ffffff;
+  --glass-alpha: 0.55;
+  --glass-tint: #101114;
+  --radius: 8px;
+  --font-ui: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+}
+
 :root {
+  /* Pomos del interruptor y el deslizador. */
+  --thumb: #ffffff;
+  --thumb-lo: #e4e6ea;
+  --thumb-line: #50545f;
+
+  /* Fichas de color de los ajustes y del Browser. */
+  --tile-1: #5a8fe6;
+  --tile-2: #c9742f;
+  --tile-3: #d9574c;
+  --tile-4: #8a63d2;
+  --tile-5: #258f7a;
+  --tile-6: #7b808d;
+
+  /* Geometría. Todo cuelga del radio que elige cada uno.
+     La curva continua (`corner-shape: var(--corner)`) va solo en lo OPACO, y con
+     su radio por `--ck`: es lo que hay que darle para que el ojo lea el mismo.
+     Donde hay desenfoque, esquina redonda y sin el factor. */
+  --corner: superellipse(1.4);
+  --ck: 1.25;
+  --r-xs: calc(var(--radius) * 0.5); /* 4: pasos, clips, marcas */
+  --r-sm: calc(var(--radius) * 0.875); /* 7: controles de 24 */
+  --r-md: calc(var(--radius) * 1.125); /* 9: controles de 28 a 32, filas de menú */
+  --r-lg: calc(var(--radius) * 1.5); /* 12: grupos, tarjetas, tiras */
+  --r-xl: calc(var(--radius) * 2); /* 16: ventanas, popovers */
+  --r-2xl: calc(var(--radius) * 2.75); /* 22: hojas */
+
+  /* Alturas. */
+  --h-xs: 20px;
+  --h-sm: 24px;
+  --h-md: 28px;
+  --h-lg: 32px;
+  --h-xl: 40px;
+
+  /* Espacio. */
+  --s-1: 2px;
+  --s-2: 4px;
+  --s-3: 8px;
+  --s-4: 12px;
+  --s-5: 16px;
+  --s-6: 20px;
+  --s-7: 24px;
+  --s-8: 32px;
+
+  /* Movimiento: cuatro muelles, y cómo se va todo.
+       press  pulsar y soltar, y abrir un menú
+       snap   lo que se mueve entre dos sitios (interruptor, segmentado)
+       move   ventanas, hojas y avisos
+       pop    la marca de «Exportado», y nada más
+     Se va con `--t-exit`, solo opacidad. */
+  --spring-press: linear(
+    0, 0.005 1.3%, 0.02 2.5%, 0.081 5.4%, 0.163 8.3%, 0.458 17.9%, 0.548 21.3%, 0.626 24.6%, 0.694 27.9%, 0.758 31.7%,
+    0.81 35.4%, 0.851 39.2%, 0.891 43.8%, 0.923 48.8%, 0.947 54.2%, 0.966 60.4%, 0.989 75%, 1
+  );
+  --t-press: 220ms;
+  --spring-snap: linear(
+    0, 0.005 1.3%, 0.025 2.9%, 0.058 4.6%, 0.099 6.3%, 0.201 9.6%, 0.521 19.2%, 0.618 22.5%, 0.703 25.8%, 0.767 28.8%,
+    0.828 32.1%, 0.878 35.4%, 0.921 39.2%, 0.955 43.3%, 0.979 47.5%, 0.996 52.1%, 1.006 57.5%, 1.011 69.2%, 1
+  );
+  --t-snap: 340ms;
   --spring-move: linear(
     0, 0.006 1.7%, 0.024 3.3%, 0.05 5%, 0.091 7.1%, 0.171 10.4%, 0.465 21.7%, 0.552 25.4%, 0.63 29.2%, 0.69 32.5%,
     0.749 36.3%, 0.798 40%, 0.839 43.8%, 0.88 48.3%, 0.913 53.3%, 0.94 58.8%, 0.961 64.6%, 0.987 78.3%, 1
   );
   --t-move: 380ms;
+  --spring-pop: linear(
+    0, 0.006 1.3%, 0.024 2.5%, 0.062 4.2%, 0.113 5.8%, 0.221 8.8%, 0.583 17.5%, 0.688 20.4%, 0.779 23.3%, 0.854 26.3%,
+    0.915 29.2%, 0.961 32.1%, 0.996 35%, 1.019 37.9%, 1.035 40.8%, 1.046 47.5%, 1.004 76.3%, 1
+  );
+  --t-pop: 590ms;
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --t-exit: 120ms;
   --t-fade: 100ms;
+}
+
+@supports not (corner-shape: squircle) {
+  :root {
+    --ck: 1;
+  }
+}
+
+/* ── Oscuro (y de fábrica) ── */
+:root:not([data-style='classic']),
+[data-theme='dark']:not([data-style='classic']) {
+  --bg: #0e0f12;
+  --text: #f1f2f5;
+  --text-dim: #aeb2bd;
+  --warn: #e6b04a;
+  --warn-ink: #f0c36a;
+  --danger-ink: #ff8f8a;
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Superficies, de abajo arriba: la barra, la ventana, la celda y el pulgar del
+     segmentado (`--raised` no es para nada más). */
+  --chrome: #17181c;
+  --window: #1b1c21;
+  --cell: #25262c;
+  --raised: #646876;
+  /* Solo rayas y marcas apagadas: no llega a 4,5:1 y no es letra. */
+  --text-faint: #7d818d;
+
+  /* Rellenos: 1 pulsado, 2 en reposo, 3 bajo el puntero. */
+  --fill-ink: 120 124 140;
+  --fill-1: rgb(var(--fill-ink) / 0.32);
+  --fill-2: rgb(var(--fill-ink) / 0.22);
+  --fill-3: rgb(var(--fill-ink) / 0.14);
+
+  /* Líneas: la que separa, el canto de dentro, el de fuera y el brillo. */
+  --separator: rgb(255 255 255 / 0.09);
+  --hair-in: rgb(255 255 255 / 0.12);
+  --hair-out: rgb(0 0 0 / 0.55);
+  --spec: rgb(255 255 255 / 0.2);
+
+  /* El acento, según para qué: con letra encima, como marca y como letra. Salen
+     del que elija cada uno, con la luz que hace falta en este tema. */
+  --accent-fill: oklch(from var(--accent) min(l, 0.53) c h);
+  --accent-mark: oklch(from var(--accent) max(l, 0.68) c h);
+  --accent-ink: oklch(from var(--accent) max(l, 0.76) c h);
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+
+  /* Un color, un significado: verde encendido o sonando, rojo grabar y borrar,
+     ámbar solo y aviso (`--warn`), acento elegido y acción. */
+  --on: #3dbb66;
+  --on-ink: #5fd486;
+  --rec: #e6564b;
+  --rec-ink: #ff8a7f;
+  /* Fondo de la cápsula grabando, con letra blanca. */
+  --rec-fill: oklch(from var(--rec) min(l, 0.56) c h);
+
+  /* Perilla y pomo de fader: en reposo, y la elegida o agarrada. */
+  --knob: #33353d;
+  --knob-hi: rgb(255 255 255 / 0.1);
+  --thumb-rest: #8b8f9c;
+  --thumb-rest-line: #17181c;
+  --thumb-live: #f1f2f5;
+  --thumb-live-line: #50545f;
+
+  /* Cristal: solo en lo que flota y se va (menús, popovers y avisos). */
+  --mat-popup: rgb(38 40 47 / 0.86);
+  --mat-blur: blur(30px) saturate(1.7);
+  /* Lo que apaga la app detrás de una hoja: color plano, sin desenfoque. */
+  --scrim: rgb(0 0 0 / 0.42);
+
+  /* Elevación: celda, ventana, ventana al frente, menú y hoja. */
+  --e-1: 0 0.5px 1px rgb(0 0 0 / 0.3), 0 2px 6px rgb(0 0 0 / 0.22);
+  --e-2: 0 0 0 0.5px var(--hair-out), 0 8px 24px -4px rgb(0 0 0 / 0.36);
+  --e-3: 0 0 0 0.5px var(--hair-out), 0 10px 28px -6px rgb(0 0 0 / 0.46), 0 28px 64px -16px rgb(0 0 0 / 0.5);
+  --e-4: 0 0 0 0.5px var(--hair-out), 0 12px 32px -6px rgb(0 0 0 / 0.5), 0 24px 56px -12px rgb(0 0 0 / 0.42);
+  --e-5: 0 0 0 0.5px var(--hair-out), 0 24px 80px -10px rgb(0 0 0 / 0.62);
+}
+
+/* ── Claro ── */
+[data-theme='light']:not([data-style='classic']) {
+  --bg: #e3e5ea;
+  --text: #15171c;
+  --text-dim: #565b68;
+  --warn: #ad7a05;
+  --warn-ink: #7a5300;
+  --danger-ink: #b3261e;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --chrome: #f6f7f9;
+  --window: #f1f2f5;
+  --cell: #ffffff;
+  --raised: #ffffff;
+  --text-faint: #7b808d;
+
+  --fill-ink: 110 116 130;
+  --fill-1: rgb(var(--fill-ink) / 0.22);
+  --fill-2: rgb(var(--fill-ink) / 0.15);
+  --fill-3: rgb(var(--fill-ink) / 0.1);
+
+  --separator: rgb(20 24 34 / 0.1);
+  --hair-in: rgb(255 255 255 / 0.7);
+  --hair-out: rgb(20 24 34 / 0.14);
+  --spec: rgb(255 255 255 / 0.9);
+
+  --accent-fill: oklch(from var(--accent) min(l, 0.53) c h);
+  --accent-mark: oklch(from var(--accent) min(l, 0.6) c h);
+  /* 0,47 y no 0,48: con 0,48, el verde y el turquesa que ofrece Ajustes se quedaban en
+     4,3:1 sobre un botón en reposo. */
+  --accent-ink: oklch(from var(--accent) min(l, 0.47) c h);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+
+  --on: #2a9d50;
+  --on-ink: #1b6d3a;
+  --rec: #d23f34;
+  --rec-ink: #a83427;
+
+  --knob: #ffffff;
+  --knob-hi: rgb(255 255 255 / 1);
+  --thumb-rest: #ffffff;
+  --thumb-rest-line: #50545f;
+  --thumb-live: #ffffff;
+
+  --mat-popup: rgb(252 252 254 / 0.86);
+  --mat-blur: blur(30px) saturate(1.8);
+  --scrim: rgb(20 24 34 / 0.22);
+
+  --e-1: 0 0 0 0.5px rgb(20 24 34 / 0.06), 0 1px 1px rgb(20 24 34 / 0.06), 0 2px 6px rgb(20 24 34 / 0.12);
+  --e-2: 0 0 0 0.5px var(--hair-out), 0 8px 24px -6px rgb(20 24 34 / 0.14);
+  --e-3: 0 0 0 0.5px var(--hair-out), 0 10px 28px -8px rgb(20 24 34 / 0.2), 0 28px 60px -18px rgb(20 24 34 / 0.24);
+  --e-4: 0 0 0 0.5px var(--hair-out), 0 12px 32px -8px rgb(20 24 34 / 0.2), 0 24px 56px -16px rgb(20 24 34 / 0.2);
+  --e-5: 0 0 0 0.5px var(--hair-out), 0 24px 80px -14px rgb(20 24 34 / 0.34);
+}
+
+/* ── Acrílico ── Oscuro con el escritorio detrás: la ventana compone con alfa y el
+   desenfoque lo pone Windows. Solo velan las regiones que no se solapan (el fondo
+   y la barra); lo que va encima, opaco. */
+[data-theme='acrylic']:not([data-style='classic']) {
+  --bg: color-mix(in srgb, var(--glass-tint) calc(var(--glass-alpha) * 91%), transparent);
+  --text: #f6f7f9;
+  --text-dim: #c9ccd4;
+}
+
+[data-theme='acrylic'] {
+  color-scheme: dark;
+
+  --chrome: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--glass-tint), var(--text) 4%) calc(var(--glass-alpha) * 76%),
+    transparent
+  );
+  /* Del tinte que elija cada uno, sin alfa. Con el de fábrica, #15161a y #212329. */
+  --window: color-mix(in srgb, var(--glass-tint), #bac5e6 3%);
+  --cell: color-mix(in srgb, var(--glass-tint), #bac5e6 10%);
+  --raised: #646876;
+  --text-faint: #8e93a0;
+
+  --fill-ink: 142 147 163;
+  --fill-1: rgb(var(--fill-ink) / 0.32);
+  --fill-2: rgb(var(--fill-ink) / 0.22);
+  --fill-3: rgb(var(--fill-ink) / 0.14);
+
+  --separator: rgb(255 255 255 / 0.11);
+  --hair-in: rgb(255 255 255 / 0.14);
+  --hair-out: rgb(0 0 0 / 0.5);
+  --spec: rgb(255 255 255 / 0.26);
+
+  --accent-ink: oklch(from var(--accent) max(l, 0.8) c h);
+
+  --mat-popup: color-mix(in srgb, color-mix(in srgb, var(--glass-tint), var(--text) 5%) 86%, transparent);
+  --mat-blur: blur(34px) saturate(1.8);
+}
+
+/* «Clásico» con los nombres nuevos: valen lo que ya había. Así una regla compartida
+   puede pedir la tinta del acento o el verde de encendido sin cambiarle nada. */
+[data-style='classic'] {
+  --accent-fill: var(--accent);
+  --accent-mark: var(--accent);
+  --accent-ink: var(--accent);
+  --on: var(--meter);
+  --on-ink: var(--meter-ink);
+  --rec: var(--danger);
+  --rec-ink: var(--danger-ink);
+}
+
+/* ── Interruptores ──────────────────────────────────────────────────────────
+   Van aquí y no en una capa: un token sin capa gana siempre a uno con capa.
+   Apagar es apagar: sin cristal no hay filtro, ni a cero. */
+:root[data-motion='off'] {
+  --t-press: 1ms;
+  --t-snap: 1ms;
+  --t-move: 1ms;
+  --t-pop: 1ms;
+  --t-fade: 1ms;
+  --t-exit: 1ms;
+}
+
+:root[data-glass-menus='off'] {
+  --mat-popup: var(--cell);
+  --mat-blur: none;
+}
+
+/* Y lo que pide Windows (Configuración → Accesibilidad), sin reiniciar. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-press: 1ms;
+    --t-snap: 1ms;
+    --t-move: 1ms;
+    --t-pop: 1ms;
+    --t-fade: 1ms;
+    --t-exit: 1ms;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --mat-popup: var(--cell);
+    --mat-blur: none;
+  }
+
+  /* En acrílico, tampoco el escritorio: Windows ya no lo desenfoca. */
+  [data-theme='acrylic']:not([data-style='classic']) {
+    --bg: var(--glass-tint);
+  }
+
+  [data-theme='acrylic'] {
+    --chrome: color-mix(in srgb, var(--glass-tint), var(--text) 4%);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-style='classic']) {
+    --text-dim: var(--text);
+  }
+
+  :root {
+    --separator: color-mix(in srgb, var(--text) 32%, transparent);
+  }
 }

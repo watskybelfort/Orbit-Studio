@@ -21,8 +21,8 @@ const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const lee = (ruta) => readFileSync(resolve(RAIZ, ruta), 'utf8').replace(/\r\n/g, '\n');
 
 const UI = 'packages/ui/src';
-/** Los tokens de la v4. Mientras la app no los tenga, los aprobados: v4.css nació antes que ellos, solo con el orden de las capas. */
-const V4 = [`${UI}/theme/v4.css`, 'tools/marca/v4-previsto.css'].find((ruta) => existsSync(resolve(RAIZ, ruta)) && /--window\s*:/.test(lee(ruta)));
+/** Los tokens de la app. */
+const V4 = `${UI}/theme/v4.css`;
 
 /* ── Los originales ──────────────────────────────────────────────────────── */
 

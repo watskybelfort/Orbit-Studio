@@ -1,0 +1,77 @@
+/* Los nombres de hoy con los valores de la v4, mientras quede interfaz escrita con
+   ellos. Es un puente: cada módulo que pase a los tokens de `v4.css` deja de
+   necesitarlo, y cuando no quede ninguno se borra.
+
+   Va en `kit`, así que gana a todo lo de `hoy`. «Clásico» no entra. */
+@layer kit {
+  :root:not([data-style='classic']) {
+    /* Letra: lo de 10 px sube a 11. Los otros cuatro tamaños ya coincidían. */
+    --text-2xs: 11px;
+
+    /* Controles. */
+    --control-h-sm: var(--h-sm);
+    --control-h: var(--h-md);
+    --control-h-lg: var(--h-lg);
+    --radius-sm: var(--r-sm);
+    --radius-lg: var(--r-lg);
+    --radius-panel: var(--r-lg);
+
+    /* Líneas y estados. */
+    --border: var(--separator);
+    --hairline: var(--separator);
+    --fill-hover: var(--fill-3);
+    --fill-pressed: var(--fill-2);
+    --fill-selected: var(--accent-soft);
+    --focus-halo: 0 0 0 2px var(--accent-ink);
+
+    /* Los estados, cuando son letra: la misma tinta para el mismo significado. */
+    --meter-ink: var(--on-ink);
+    --meter-clip-ink: var(--rec-ink);
+
+    /* Elevación. */
+    --shadow-window: var(--e-2);
+    --shadow-window-active: var(--e-3);
+    --shadow-popup: var(--e-4);
+    --shadow-modal: var(--e-5);
+    --modal-backdrop: var(--scrim);
+
+    /* Superficies que en los tres temas van opacas. */
+    --titlebar-bg: var(--chrome);
+    --popup-bg: var(--window);
+    --select-bg: var(--cell);
+    --select-text: var(--text);
+
+    /* Las miniaturas de Ajustes enseñan el fondo de cada tema: copias de `--bg`. */
+    --theme-preview-dark-bg: #0e0f12;
+    --theme-preview-light-bg: #e3e5ea;
+  }
+
+  /* En acrílico no: las de hoy son velos translúcidos puestos sobre una ventana
+     que ya es opaca, y sobre el fondo taparían el vidrio. */
+  :root:not([data-style='classic']):not([data-theme='acrylic']) {
+    --surface: var(--window);
+    --surface-2: var(--cell);
+    --iw-title-bg: var(--window);
+  }
+
+  /* Inter es más ancha que Segoe. A 1280 la segunda fila pedía 1.274 px de 1.260 y
+     se partía en dos. */
+  @container studio-navigation (max-width: 1400px) {
+    :root:not([data-style='classic']) .studio-nav__editor {
+      padding-inline: 5px;
+    }
+
+    :root:not([data-style='classic']) .studio-nav__utility {
+      padding-inline: 6px;
+    }
+  }
+
+  /* Y la fila de filtros del Browser, de 220 px, pedía 227. */
+  :root:not([data-style='classic']) .browser-filter-row {
+    column-gap: 4px;
+  }
+
+  :root:not([data-style='classic']) .browser-view {
+    min-width: 60px;
+  }
+}
