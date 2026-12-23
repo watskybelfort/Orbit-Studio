@@ -185,6 +185,8 @@ namespace OrbitSetup {
         foreach (var x in Apartados(antes)) if (!Hay(Path.Combine(antes, "ajeno", x[0])) && !Hay(Path.Combine(c, x[0])) && Hay(Path.Combine(c, x[1]))) Mover(Path.Combine(c, x[1]), Path.Combine(c, x[0]));
         foreach (var de in new[] { "orbit", "ajeno" }) foreach (var r in ElPrimero(Archivos(Path.Combine(antes, de))).Reverse()) {
           if (r == Inventario.Quitador && File.Exists(Path.Combine(c, r))) Datos.Borrar(Path.Combine(c, r), Registro.Apunta); // el nuevo, que ya no va con esta versión
+          // Alguien puso algo en su sitio mientras tanto: se queda al lado, y no deja a Orbit a medias.
+          foreach (var x in Inventario.Estorban(c, new[] { r })) { var a = AlLado(c, x, new string[0]); Registro.Apunta("ocupado: " + x + " pasa a ser " + a); Mover(Path.Combine(c, x), Path.Combine(c, a)); }
           Mover(Path.Combine(antes, de, r), Path.Combine(c, r));
         }
         // Ya no queda ningún archivo dentro: solo se quitan carpetas vacías y las dos listas.

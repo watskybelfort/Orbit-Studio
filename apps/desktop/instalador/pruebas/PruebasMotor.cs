@@ -149,6 +149,11 @@ namespace OrbitSetup {
       }
       Dice(malos == 0 && muertes > 20 && vueltas > 12, muertes + " muertes, " + vueltas + " a medias, y «--devolver» deja lo que había" + mal);
       { var c = Vieja("un fallo que nadie esperaba", true); var antes = Foto(c); int no = 0, n = 0; for (int k = 2; k < 60; k += 7) { Falla(k, new InvalidOperationException("de mentira")); int r = Actualizar(c); Bien(); if (r == 0) break; n++; if (Motor.Vuelve(c) != 0 || !Igual(antes, Foto(c))) no++; } Dice(no == 0 && n > 3, n + " veces, también se vuelve"); }
+      { var c = Vieja("al volver, el sitio está ocupado", true); var antes = Foto(c); Falla(14, new Motor.Corte()); bool corto = false; try { Actualizar(c); } catch (Motor.Corte) { corto = true; } Bien(); Dice(corto && !File.Exists(Path.Combine(c, @"resources\elevate.exe")) && !File.Exists(Path.Combine(c, Viejos[1])), "cortado con la de antes fuera");
+        // Un archivo donde iba otro, una carpeta donde iba un archivo y un archivo donde iba una carpeta.
+        Pon(c, "resources.pak", "puesto después"); Pon(c, @"resources\elevate.exe\dentro.txt", "puesto después"); Directory.Delete(Path.Combine(c, @"resources\sound-library\viejos"), false); Pon(c, @"resources\sound-library\viejos", "puesto después");
+        int uno = Motor.Vuelve(c); var ahora = Foto(c); Dice(uno == 0 && SinRestos(c) && antes.All(ahora.Contains), "vuelve entera " + Difiere(antes, ahora));
+        Dice(File.ReadAllText(Path.Combine(c, "resources (tuyo).pak")) == "puesto después" && File.Exists(Path.Combine(c, @"resources\elevate (tuyo).exe\dentro.txt")) && File.ReadAllText(Path.Combine(c, @"resources\sound-library\viejos (tuyo)")) == "puesto después", "y lo que estorbaba queda al lado"); }
       { var c = Vieja("no se puede volver", true); var antes = Foto(c); Falla(12, new IOException("de mentira"), true); int r = Actualizar(c), v = Motor.Vuelve(c); Bien(); Dice(r != 0 && v == Motor.NoPudo && Motor.Vuelve(c) == 0 && Igual(antes, Foto(c)), "se dice, y no se da por bueno hasta que vuelve"); }
     }
 
