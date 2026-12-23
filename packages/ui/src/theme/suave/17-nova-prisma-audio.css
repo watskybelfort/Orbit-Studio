@@ -4,13 +4,6 @@
 
 /* ── Orbit Nova ── */
 
-html[data-style='soft'] .nova-empty {
-  max-width: 560px;
-  padding: 20px;
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
 html[data-style='soft'] .nova-head {
   gap: 10px;
   padding: 10px 12px;

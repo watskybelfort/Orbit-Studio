@@ -40,7 +40,8 @@ import {
   useTranscription,
 } from '../../state/transcription';
 import { downloadAiModel, formatBytes, loadAiLocal, useAiLocal } from '../../state/ai-local';
-import { IconClose, IconPencil } from '../../icons';
+import { IconClose, IconLyrics, IconPencil } from '../../icons';
+import { EmptyState, PopupButton } from '../../kit';
 import { TRACK_DRAG_MIME } from './track-drag';
 import {
   FONT_SCALE_KEY,
@@ -372,7 +373,23 @@ export function Prompter() {
           onCancel={() => setFullView(null)}
         />
       ) : trackState.kind === 'none' ? (
-        <p className="prompter-empty">{tr('Arrastra aquí una pista de la Playlist o elígela arriba.', 'Drag a Playlist track here or pick it above.')}</p>
+        <EmptyState
+          icon={<IconLyrics size={32} />}
+          title={tr('Elige la pista de la voz', 'Pick the vocal track')}
+          actions={
+            <PopupButton
+              label={tr('Pista cuya letra se lee aquí', 'Track whose lyrics are read here')}
+              value=""
+              options={[
+                { value: '', label: tr('Elegir pista…', 'Choose track…') },
+                ...options.map((o) => ({ value: o.id, label: o.hasAudio ? o.name : tr(`${o.name} · sin audio`, `${o.name} · no audio`) })),
+              ]}
+              onChange={(id) => chooseTrack(id || null)}
+            />
+          }
+        >
+          {tr('También puedes arrastrarla desde la Playlist.', 'You can also drag it from the Playlist.')}
+        </EmptyState>
       ) : trackState.kind === 'no-audio' ? (
         <p className="prompter-empty">
           {tr(

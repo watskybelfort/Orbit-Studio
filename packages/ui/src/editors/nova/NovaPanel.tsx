@@ -27,7 +27,10 @@ import {
   type NovaPreset,
   type Project,
 } from '@orbit/core';
+import { IconSynth } from '../../icons';
+import { Button, EmptyState } from '../../kit';
 import { searchPresets } from '../../kit/search';
+import { addInstrumentChannel } from '../../state/add-channel';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
@@ -69,17 +72,16 @@ export function NovaPanel() {
   if (!channel) {
     return (
       <div className="nova">
-        <p className="nova-empty">
+        <EmptyState
+          icon={<IconSynth size={32} />}
+          title={tr('Ningún canal usa Nova', 'No channel uses Nova')}
+          actions={<Button look="fill" onClick={() => addInstrumentChannel('nova')}>{tr('Añadir canal de Nova', 'Add a Nova channel')}</Button>}
+        >
           {tr(
-            'No hay ningún canal de Orbit Nova. Añádelo desde el Channel Rack',
-            'There is no Orbit Nova channel. Add one from the Channel Rack',
-          )}{' '}
-          (<b>{tr('+ Canal → Orbit Nova', '+ Channel → Orbit Nova')}</b>){' '}
-          {tr(
-            `y aquí podrás elegir su sonido entre ${NOVA_PRESETS.length} presets: teclas, bajos, leads, pads, plucks, campanas, órganos y atmósferas.`,
-            `and here you can pick its sound from ${NOVA_PRESETS.length} presets: keys, basses, leads, pads, plucks, bells, organs and atmospheres.`,
+            `${NOVA_PRESETS.length} sonidos: teclas, bajos, leads, pads, plucks, campanas, órganos y atmósferas.`,
+            `${NOVA_PRESETS.length} sounds: keys, basses, leads, pads, plucks, bells, organs and atmospheres.`,
           )}
-        </p>
+        </EmptyState>
       </div>
     );
   }

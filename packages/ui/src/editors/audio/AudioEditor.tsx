@@ -37,6 +37,10 @@ import {
   useAudioAnalysisFor,
   useAudioAnalysisPending,
 } from '../../state/audio-analysis';
+import { IconTrim } from '../../icons';
+import { Button, EmptyState } from '../../kit';
+import { importAudioToPlaylist } from '../../palette/import-audio';
+import { openVoicePrep } from '../../state/record-prep';
 import { engine, ensureAudioReady, store } from '../../state/app';
 import { notifyBanner } from '../../state/bounce';
 import { useTuneFlowStore } from '../../state/flow-tune';
@@ -614,9 +618,18 @@ export function AudioEditor() {
 
   if (!clip || clip.kind !== 'audio' || !sample) {
     return (
-      <div className="panel-placeholder">
-        {tr('Doble clic en un clip de audio de la playlist para editarlo aquí.', 'Double-click an audio clip in the Playlist to edit it here.')}
-      </div>
+      <EmptyState
+        icon={<IconTrim size={32} />}
+        title={tr('Ningún clip abierto', 'No clip open')}
+        actions={
+          <>
+            <Button look="fill" onClick={() => void importAudioToPlaylist()}>{tr('Importar audio…', 'Import audio…')}</Button>
+            <Button onClick={() => openVoicePrep()}>{tr('Grabar…', 'Record…')}</Button>
+          </>
+        }
+      >
+        {tr('Doble clic en un clip de audio de la Playlist lo abre aquí.', 'Double-click an audio clip in the Playlist to open it here.')}
+      </EmptyState>
     );
   }
 

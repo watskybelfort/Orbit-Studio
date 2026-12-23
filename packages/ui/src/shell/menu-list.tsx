@@ -27,6 +27,7 @@ import { hoverOff, point, roam } from '../kit/overlay/keys';
 import { Overlay } from '../kit/overlay/Overlay';
 import type { CloseReason } from '../kit/overlay/stack';
 import { NOT_TYPING } from '../kit/overlay/typeahead';
+import type { ButtonLook } from '../kit/Button';
 import type { MenuItem } from './menu-model';
 
 export interface MenuListProps {
@@ -290,12 +291,14 @@ export interface MenuButtonProps {
   /** Las entradas se piden al abrir: así salen frescas sin suscribirse a nada. */
   items: () => MenuItem[];
   className?: string;
+  /** El color del botón, si es uno del kit. */
+  look?: ButtonLook;
   title?: string;
   'aria-label'?: string;
 }
 
 /** Botón que despliega un `MenuList`. Intro, Espacio y ↓ lo abren con el foco dentro. */
-export function MenuButton({ children, items, className, title, ...rest }: MenuButtonProps) {
+export function MenuButton({ children, items, className, look, title, ...rest }: MenuButtonProps) {
   const [open, setOpen] = useState<Opened | null>(null);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const button = useRef<HTMLButtonElement>(null);
@@ -305,6 +308,7 @@ export function MenuButton({ children, items, className, title, ...rest }: MenuB
       <button
         ref={button}
         className={className}
+        data-look={look}
         title={title}
         aria-label={rest['aria-label']}
         {...barButton(open !== null, setOpen)}

@@ -60,7 +60,8 @@ import {
   useAudioAnalysis,
 } from '../../state/audio-analysis';
 import { notifyBanner } from '../../state/bounce';
-import { IconPencil, IconPlus, IconTrack } from '../../icons';
+import { IconPencil, IconPlaylist, IconPlus, IconTrack } from '../../icons';
+import { Button, EmptyState } from '../../kit';
 import { useCollabStore } from '../../collab/collab-state';
 import { reportActivity } from '../../collab/presence';
 import { engine, ensureAudioReady, setActivePattern, store } from '../../state/app';
@@ -3108,17 +3109,13 @@ export function Playlist() {
           )}
           {rows.length > 0 && songEnd === 0 && recPhase === 'idle' && (
             <div className="pl-empty pl-empty--hint">
-              <span>
-                {tr(
-                  'Arrastra aquí tu beat o cualquier audio, o tráelo con Importar audio (Ctrl+I).',
-                  'Drag your beat or any audio here, or bring it in with Import audio (Ctrl+I).',
-                )}
-                <br />
-                {tr('Para grabar encima: Alt+R o el botón ● del transporte.', 'To record over it: Alt+R or the transport’s ● button.')}
-              </span>
-              <button className="pl-add" onClick={() => void importAudioToPlaylist()}>
-                {tr('Importar audio…', 'Import audio…')}
-              </button>
+              <EmptyState
+                icon={<IconPlaylist size={32} />}
+                title={tr('Elige un patrón y píntalo aquí', 'Pick a pattern and paint it here')}
+                actions={<Button onClick={() => void importAudioToPlaylist()}>{tr('Importar audio…', 'Import audio…')}</Button>}
+              >
+                {tr('También puedes soltar aquí tu beat o cualquier audio, o grabar encima con Alt+R.', 'You can also drop your beat or any audio here, or record over it with Alt+R.')}
+              </EmptyState>
             </div>
           )}
           <PlaylistScrollbar

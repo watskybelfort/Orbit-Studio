@@ -1034,6 +1034,12 @@
     text-align: center;
   }
 
+  /* Sola en su panel, en el centro. */
+  .o-empty:only-child {
+    min-height: 100%;
+    box-sizing: border-box;
+  }
+
   .o-empty > svg {
     margin-bottom: 6px;
   }

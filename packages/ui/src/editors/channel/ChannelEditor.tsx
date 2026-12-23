@@ -19,6 +19,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { channelInUse, instrumentLabel, tr, type Channel } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
+import { IconChannel } from '../../icons';
+import { EmptyState } from '../../kit';
+import { MenuButton } from '../../shell/menu-list';
+import { addInstrumentChannel } from '../../state/add-channel';
+import { instrumentMenuItems } from '../rack/instrument-menu';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote } from '../../state/active-notes';
 import { useProject } from '../../state/useProject';
@@ -69,12 +74,21 @@ export function ChannelEditor() {
 
   if (!channel) {
     return (
-      <div className="panel-placeholder">
-        {tr(
-          'Añade un canal en el Channel Rack y aquí tendrás todo lo que se le puede hacer a su sonido.',
-          'Add a channel in the Channel Rack and everything you can do to its sound will be here.',
-        )}
-      </div>
+      <EmptyState
+        icon={<IconChannel size={32} />}
+        title={tr('Sin canales todavía', 'No channels yet')}
+        actions={
+          <MenuButton
+            className="o-btn"
+            look="fill"
+            items={() => instrumentMenuItems().map(({ kind, label, blurb }) => ({ label, title: blurb, action: () => addInstrumentChannel(kind) }))}
+          >
+            {tr('Añadir canal', 'Add channel')}
+          </MenuButton>
+        }
+      >
+        {tr('Aquí se cambia el sonido de un canal, sus efectos y su mezcla.', 'This is where you change a channel’s sound, its effects and its mix.')}
+      </EmptyState>
     );
   }
 

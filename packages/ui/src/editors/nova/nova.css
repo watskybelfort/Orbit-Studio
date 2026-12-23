@@ -9,15 +9,6 @@
   color: var(--text);
 }
 
-.nova-empty {
-  margin: 0;
-  padding: 16px;
-  max-width: 520px;
-  font-size: var(--text-sm);
-  line-height: 1.55;
-  color: var(--text-dim);
-}
-
 /* ── Cabecera ── */
 
 .nova-head {

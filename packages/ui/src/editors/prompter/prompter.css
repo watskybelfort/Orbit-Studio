@@ -431,3 +431,8 @@
   box-shadow: var(--shadow-float);
   pointer-events: none;
 }
+
+/* Sin pista elegida: en el centro de lo que queda debajo de la barra. */
+.prompter > .o-empty {
+  flex: 1;
+}

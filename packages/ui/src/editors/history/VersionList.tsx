@@ -10,6 +10,8 @@
  */
 
 import { useEffect, useState } from 'react';
+import { IconHistory } from '../../icons';
+import { Button, EmptyState } from '../../kit';
 import { describeDiff, getLocale, tr } from '@orbit/core';
 import { PopupButton } from '../../kit';
 import {
@@ -132,12 +134,16 @@ export function VersionList() {
       )}
 
       {entries.length === 0 && (
-        <p className="ver-empty">
+        <EmptyState
+          icon={<IconHistory size={32} />}
+          title={tr('Aún no hay versiones', 'No versions yet')}
+          actions={<Button look="fill" disabled={busy} onClick={save}>{tr('Guardar una', 'Save one')}</Button>}
+        >
           {tr(
-            'Aún no hay ninguna. Se guarda una sola cada vez que guardas el proyecto (Ctrl+S) y las que pidas aquí; luego podrás ver qué cambió desde entonces —en notas, canales y faders— y volver si hace falta.',
-            'None yet. One is saved every time you save the project (Ctrl+S), plus any you ask for here; later you can see what changed since then —notes, channels and faders— and go back if needed.',
+            'Cada vez que guardas el proyecto (Ctrl+S) se apunta otra. Podrás ver qué cambió y volver.',
+            'Every time you save the project (Ctrl+S) another one is added. You can see what changed and go back.',
           )}
-        </p>
+        </EmptyState>
       )}
 
       {entries.map((entry) => {

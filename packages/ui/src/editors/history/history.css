@@ -217,12 +217,6 @@
   font-size: var(--text-2xs);
 }
 
-.ver-empty {
-  margin: 4px 0;
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-}
-
 .ver-row {
   display: flex;
   align-items: center;

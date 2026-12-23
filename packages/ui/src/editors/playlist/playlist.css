@@ -1013,7 +1013,7 @@ html[data-style='classic'] .pl-add--rename::after { content: '✎'; }
   line-height: 1.5;
 }
 
-.pl-empty--hint .pl-add {
+.pl-empty--hint .o-btn {
   pointer-events: auto;
 }
 

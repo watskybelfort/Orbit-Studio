@@ -54,7 +54,6 @@ import {
   channelInUse,
   busOfChannel,
   createChannel,
-  freshInstrumentParams,
   duplicateChannelCommands,
   freeBusTrack,
   defaultMixerTrackName,
@@ -85,7 +84,7 @@ import { stepSound, TRIAL_SHOW_MS, useSoundTrial } from '../../browser/sound-tri
 import { SearchList } from '../../kit';
 import { bubble, pulledInto, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
-import { IconChevron, IconSearch } from '../../icons';
+import { IconChannelRack, IconChevron, IconSearch } from '../../icons';
 import { useEditorKeys } from '../../hooks/editor-keys';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { InstrumentPluginView } from '../../plugins/PluginView';
@@ -139,6 +138,8 @@ import {
 } from './paint-gesture';
 import { channelMenu, isKeyboardClick } from './instrument-menu';
 import { localizedDefaultName } from '../../i18n/default-names';
+import { addInstrumentChannel, selectionFor } from '../../state/add-channel';
+import { Button, EmptyState } from '../../kit';
 import { routeNewChannel } from '../mixer/auto-route';
 import { hearRoll } from '../rolls/hear-roll';
 import { RollPanel } from '../rolls/RollPanel';
@@ -166,20 +167,6 @@ interface MenuAt {
 /** Posición de menú a partir del evento que lo abre. */
 function menuAtEvent(e: ReactMouseEvent<HTMLElement>): MenuAt {
   return { x: e.clientX, y: e.clientY, anchor: e.currentTarget };
-}
-
-/**
- * Estado de UI al seleccionar un canal. Nova y Prisma tienen panel propio de
- * presets: hay que apuntarlo también, o "abrir presets" enseñaría el sonido
- * del último canal de ese tipo que se tocara, no el que acabas de elegir.
- */
-function selectionFor(
-  kind: InstrumentKind,
-  id: Id,
-): { pianoRollChannelId: Id; novaChannelId?: Id; prismaChannelId?: Id } {
-  if (kind === 'nova') return { pianoRollChannelId: id, novaChannelId: id };
-  if (kind === 'prisma') return { pianoRollChannelId: id, prismaChannelId: id };
-  return { pianoRollChannelId: id };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -895,16 +882,7 @@ export function ChannelRack() {
   };
 
   const addChannel = (kind: InstrumentKind) => {
-    const channel = createChannel(kind, project.channelOrder.length);
-    Object.assign(channel.params, freshInstrumentParams(kind));
-    // A su insert libre (si la preferencia está encendida), en el MISMO
-    // comando: un paso de undo, y el Mixer enseña el canal con su nombre.
-    routeNewChannel(store.project, channel);
-    store.dispatch({ type: 'addChannel', channel }, { label: tr(`Añadir canal "${channel.name}"`, `Add channel “${channel.name}”`) });
-    // Nova y Prisma llegan con preset cargado: además de seleccionarlos, se
-    // apunta su panel al canal nuevo para que "Presets" abra el suyo y no el
-    // del último canal que se tocara.
-    useUiStore.setState(selectionFor(channel.kind, channel.id));
+    addInstrumentChannel(kind);
     setAddMenu(null);
   };
 
@@ -1053,7 +1031,16 @@ export function ChannelRack() {
 
       <div className="rack-rows">
         {project.channelOrder.length === 0 && (
-          <div className="rack-hint">{tr('Sin canales — añade un instrumento abajo.', 'No channels — add an instrument below.')}</div>
+          <EmptyState
+            icon={<IconChannelRack size={32} />}
+            title={tr('Sin canales todavía', 'No channels yet')}
+            actions={
+              <>
+                <Button look="fill" onClick={(e) => toggleAddMenu(e.currentTarget)}>{tr('Añadir canal', 'Add channel')}</Button>
+                <Button onClick={() => useUiStore.getState().openWindow('composer')}>{tr('Componer un beat', 'Compose a beat')}</Button>
+              </>
+            }
+          />
         )}
         {project.channelOrder.length > 0 && visibleRows.length === 0 && (
           <div className="rack-hint">

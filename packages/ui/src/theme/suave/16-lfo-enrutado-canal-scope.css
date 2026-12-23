@@ -17,13 +17,6 @@ html[data-style='soft'] .lfo-hint {
   font-size: var(--text-xs);
 }
 
-html[data-style='soft'] .lfo-empty {
-  max-width: 560px;
-  padding: 20px;
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
 html[data-style='soft'] .lfo-list {
   gap: 8px;
   padding: 10px 12px;

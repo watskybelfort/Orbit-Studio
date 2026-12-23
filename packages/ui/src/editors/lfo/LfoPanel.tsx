@@ -16,6 +16,7 @@
 import {
   LFO_SHAPES,
   describeParamRef,
+  instrumentSpecs,
   formatParamRef,
   paramRefNorm,
   tr,
@@ -25,8 +26,11 @@ import {
   type LfoShape,
   type Project,
 } from '@orbit/core';
-import { PopupButton } from '../../kit';
-import { removeLfo } from '../../state/param-actions';
+import { IconLfo } from '../../icons';
+import { EmptyState, PopupButton } from '../../kit';
+import { MenuButton } from '../../shell/menu-list';
+import type { MenuItem } from '../../shell/menu-model';
+import { addLfoFor, removeLfo } from '../../state/param-actions';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
@@ -83,12 +87,16 @@ export function LfoPanel() {
       </div>
 
       {lfos.length === 0 ? (
-        <p className="lfo-empty">
+        <EmptyState
+          icon={<IconLfo size={32} />}
+          title={tr('Nada se mueve solo todavía', 'Nothing moves on its own yet')}
+          actions={<AddLfo look="fill" />}
+        >
           {tr(
-            'Un LFO mueve un parámetro sin parar: filtro que respira, pan que se abre, volumen que late. Ábrelo desde la perilla que quieras modular y aparecerá aquí para afinarlo. La velocidad va en beats, así que sigue al tempo, y suena igual en directo que en el export.',
-            'An LFO keeps a parameter moving: a breathing filter, an opening pan, a pulsing volume. Start one from the knob you want to modulate and it shows up here to fine-tune. The rate is in beats, so it follows the tempo, and it sounds the same live as in the export.',
+            'Un LFO mueve una perilla sin parar, al ritmo de la canción: un filtro que respira, un volumen que late.',
+            'An LFO keeps a knob moving in time with the song: a breathing filter, a pulsing volume.',
           )}
-        </p>
+        </EmptyState>
       ) : (
         <div className="lfo-list">
           {lfos.map((lfo) => (
@@ -97,6 +105,32 @@ export function LfoPanel() {
         </div>
       )}
     </div>
+  );
+}
+
+/** «Añadir LFO a…»: el Master y cada canal, con lo que más se modula. Lo demás, con clic derecho en su perilla. */
+function AddLfo({ look }: { look?: 'fill' }) {
+  const items = (): MenuItem[] => [
+    { label: tr('Volumen del Master', 'Master volume'), action: () => void addLfoFor({ kind: 'mixer', trackIndex: 0, param: 'volume' }) },
+    { separator: true, label: '' },
+    ...store.project.channelOrder.flatMap((id): MenuItem[] => {
+      const channel = store.project.channels[id];
+      if (!channel) return [];
+      const filter = instrumentSpecs(channel.kind).some((s) => s.key === 'cutoff');
+      return [{
+        label: channel.name,
+        submenu: [
+          ...(filter ? [{ label: tr('Filtro', 'Filter'), action: () => void addLfoFor({ kind: 'channel', channelId: id, param: 'cutoff' }) }] : []),
+          { label: tr('Volumen', 'Volume'), action: () => void addLfoFor({ kind: 'channelMix', channelId: id, param: 'volume' }) },
+          { label: tr('Panorama', 'Pan'), action: () => void addLfoFor({ kind: 'channelMix', channelId: id, param: 'pan' }) },
+        ],
+      }];
+    }),
+  ];
+  return (
+    <MenuButton className="o-btn" look={look} items={items}>
+      {tr('Añadir LFO a…', 'Add LFO to…')}
+    </MenuButton>
   );
 }
 
