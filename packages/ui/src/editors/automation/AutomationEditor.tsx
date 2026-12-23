@@ -51,6 +51,7 @@ import {
   type ParamRef,
   type Project,
 } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { store } from '../../state/app';
 import { lastLocalUndo, toast, toastWithUndo } from '../../state/toasts';
 import { simplifyCurve, type CurveSample } from '../../state/simplify';
@@ -278,36 +279,42 @@ function NewClipForm({ project }: NewClipFormProps) {
         <div className="au-form">
           <label className="au-field">
             {tr('Destino', 'Target')}
-            <select value={kind} onChange={(e) => setKind(e.target.value as TargetKind)}>
-              <option value="mixer">{tr('Pista de mixer', 'Mixer track')}</option>
-              <option value="channel">{tr('Canal (instrumento)', 'Channel (instrument)')}</option>
-              <option value="effect">{tr('Efecto', 'Effect')}</option>
-              <option value="transport">{tr('Transporte', 'Transport')}</option>
-            </select>
+            <PopupButton
+              label={tr('Destino', 'Target')}
+              classic=""
+              value={kind}
+              options={[
+                { value: 'mixer', label: tr('Pista de mixer', 'Mixer track') },
+                { value: 'channel', label: tr('Canal (instrumento)', 'Channel (instrument)') },
+                { value: 'effect', label: tr('Efecto', 'Effect') },
+                { value: 'transport', label: tr('Transporte', 'Transport') },
+              ]}
+              onChange={setKind}
+            />
           </label>
 
           {kind === 'mixer' && (
             <div className="au-row">
               <label className="au-field">
                 {tr('Pista', 'Track')}
-                <select value={mixerSel} onChange={(e) => setMixerIdx(Number(e.target.value))}>
-                  {project.mixer.map((t, i) => (
-                    <option key={t.id} value={i}>
-                      {i === 0 ? 'M' : i} · {t.name}
-                    </option>
-                  ))}
-                </select>
+                <PopupButton
+                  label={tr('Pista', 'Track')}
+                  search={tr('Buscar pista', 'Search tracks')}
+                  classic=""
+                  value={mixerSel}
+                  options={project.mixer.map((t, i) => ({ value: i, label: `${i === 0 ? 'M' : i} · ${t.name}` }))}
+                  onChange={setMixerIdx}
+                />
               </label>
               <label className="au-field">
                 {tr('Parámetro', 'Parameter')}
-                <select
+                <PopupButton
+                  label={tr('Parámetro', 'Parameter')}
+                  classic=""
                   value={mixerParam}
-                  onChange={(e) => setMixerParam(e.target.value as (typeof MIXER_PARAMS)[number])}
-                >
-                  {MIXER_PARAMS.map((p) => (
-                    <option key={p} value={p}>{MIXER_PARAM_LABELS[p]}</option>
-                  ))}
-                </select>
+                  options={MIXER_PARAMS.map((p) => ({ value: p, label: MIXER_PARAM_LABELS[p] }))}
+                  onChange={setMixerParam}
+                />
               </label>
             </div>
           )}
@@ -317,21 +324,25 @@ function NewClipForm({ project }: NewClipFormProps) {
               <div className="au-row">
                 <label className="au-field">
                   {tr('Canal', 'Channel')}
-                  <select value={channelId} onChange={(e) => setChanId(e.target.value)}>
-                    {project.channelOrder.map((id) => (
-                      <option key={id} value={id}>
-                        {project.channels[id]?.name ?? id}
-                      </option>
-                    ))}
-                  </select>
+                  <PopupButton
+                    label={tr('Canal', 'Channel')}
+                    search={tr('Buscar canal', 'Search channels')}
+                    classic=""
+                    value={channelId}
+                    options={project.channelOrder.map((id) => ({ value: id, label: project.channels[id]?.name ?? id }))}
+                    onChange={setChanId}
+                  />
                 </label>
                 <label className="au-field">
                   {tr('Parámetro', 'Parameter')}
-                  <select value={chanSel} onChange={(e) => setChanParam(e.target.value)}>
-                    {chanOptions.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
+                  <PopupButton
+                    label={tr('Parámetro', 'Parameter')}
+                    search={tr('Buscar parámetro', 'Search parameters')}
+                    classic=""
+                    value={chanSel}
+                    options={chanOptions}
+                    onChange={setChanParam}
+                  />
                 </label>
               </div>
             ) : (
@@ -345,32 +356,36 @@ function NewClipForm({ project }: NewClipFormProps) {
               <div className="au-row">
                 <label className="au-field">
                   {tr('Pista', 'Track')}
-                  <select value={fxTrackSel} onChange={(e) => setFxTrack(Number(e.target.value))}>
-                    {fxTracks.map(({ track, index }) => (
-                      <option key={track.id} value={index}>
-                        {index === 0 ? 'M' : index} · {track.name}
-                      </option>
-                    ))}
-                  </select>
+                  <PopupButton
+                    label={tr('Pista', 'Track')}
+                    search={tr('Buscar pista', 'Search tracks')}
+                    classic=""
+                    value={fxTrackSel}
+                    options={fxTracks.map(({ track, index }) => ({ value: index, label: `${index === 0 ? 'M' : index} · ${track.name}` }))}
+                    onChange={setFxTrack}
+                  />
                 </label>
                 <label className="au-field">
                   {tr('Efecto', 'Effect')}
-                  <select value={fxSlotSel} onChange={(e) => setFxSlot(Number(e.target.value))}>
-                    {fxSlots.map(({ slot, index }) => (
-                      <option key={slot.id} value={index}>
-                        {index + 1} · {effectLabel(slot.kind)}
-                      </option>
-                    ))}
-                  </select>
+                  <PopupButton
+                    label={tr('Efecto', 'Effect')}
+                    classic=""
+                    value={fxSlotSel}
+                    options={fxSlots.map(({ slot, index }) => ({ value: index, label: `${index + 1} · ${effectLabel(slot.kind)}` }))}
+                    onChange={setFxSlot}
+                  />
                 </label>
                 {fxSpecs.length > 0 ? (
                   <label className="au-field">
                     {tr('Parámetro', 'Parameter')}
-                    <select value={fxParamSel} onChange={(e) => setFxParam(e.target.value)}>
-                      {fxSpecs.map((s) => (
-                        <option key={s.key} value={s.key}>{paramLabel(s.label)}</option>
-                      ))}
-                    </select>
+                    <PopupButton
+                      label={tr('Parámetro', 'Parameter')}
+                      search={tr('Buscar parámetro', 'Search parameters')}
+                      classic=""
+                      value={fxParamSel}
+                      options={fxSpecs.map((s) => ({ value: s.key, label: paramLabel(s.label) }))}
+                      onChange={setFxParam}
+                    />
                   </label>
                 ) : (
                   <span className="au-note">
@@ -385,25 +400,27 @@ function NewClipForm({ project }: NewClipFormProps) {
           {kind === 'transport' && (
             <label className="au-field">
               {tr('Parámetro', 'Parameter')}
-              <select
+              <PopupButton
+                label={tr('Parámetro', 'Parameter')}
+                classic=""
                 value={transParam}
-                onChange={(e) => setTransParam(e.target.value as (typeof TRANSPORT_PARAMS)[number])}
-              >
-                {TRANSPORT_PARAMS.map((p) => (
-                  <option key={p} value={p}>{TRANSPORT_PARAM_LABELS[p]}</option>
-                ))}
-              </select>
+                options={TRANSPORT_PARAMS.map((p) => ({ value: p, label: TRANSPORT_PARAM_LABELS[p] }))}
+                onChange={setTransParam}
+              />
             </label>
           )}
 
           <div className="au-row">
             <label className="au-field">
               {tr('Pista de playlist', 'Playlist track')}
-              <select value={trackSel} onChange={(e) => setTrackId(e.target.value)}>
-                {tracks.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
+              <PopupButton
+                label={tr('Pista de playlist', 'Playlist track')}
+                search={tr('Buscar pista', 'Search tracks')}
+                classic=""
+                value={trackSel}
+                options={tracks.map((t) => ({ value: t.id, label: t.name }))}
+                onChange={setTrackId}
+              />
             </label>
             <label className="au-field">
               {tr('Inicio', 'Start')}
@@ -1254,16 +1271,14 @@ function ClipEditor({ clip, project }: ClipEditorProps) {
         </label>
         <label className="au-field" title={tr('Alturas a las que se pega el valor al dibujar', 'Levels the value snaps to while drawing')}>
           {tr('Valor', 'Value')}
-          <select
+          <PopupButton
+            label={tr('Valor', 'Value')}
+            size="sm"
+            classic=""
             value={valueSteps}
-            onChange={(e) => setValueSteps(Number(e.target.value))}
-          >
-            {VALUE_STEPS.map((v) => (
-              <option key={v.steps} value={v.steps}>
-                {v.label}
-              </option>
-            ))}
-          </select>
+            options={VALUE_STEPS.map((v) => ({ value: v.steps, label: v.label }))}
+            onChange={setValueSteps}
+          />
         </label>
         <button
           className={`tbtn${shapeOpen ? ' active' : ''}`}

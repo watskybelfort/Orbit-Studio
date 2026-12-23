@@ -25,6 +25,7 @@ import {
   type LfoShape,
   type Project,
 } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { removeLfo } from '../../state/param-actions';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
@@ -139,30 +140,24 @@ function LfoRow({ lfo, project }: { lfo: Lfo; project: Project }) {
 
       <label className="lfo-field">
         {tr('Forma', 'Shape')}
-        <select
+        <PopupButton
+          label={tr('Forma', 'Shape')}
+          classic=""
           value={lfo.shape}
-          onChange={(e) => patch({ shape: e.target.value as LfoShape }, tr('Forma del LFO', 'LFO shape'))}
-        >
-          {LFO_SHAPES.map((s) => (
-            <option key={s} value={s}>
-              {SHAPE_LABELS[s]}
-            </option>
-          ))}
-        </select>
+          options={LFO_SHAPES.map((s) => ({ value: s, label: SHAPE_LABELS[s] }))}
+          onChange={(shape) => patch({ shape }, tr('Forma del LFO', 'LFO shape'))}
+        />
       </label>
 
       <label className="lfo-field">
         {tr('Velocidad', 'Rate')}
-        <select
+        <PopupButton
+          label={tr('Velocidad', 'Rate')}
+          classic=""
           value={nearestRate(lfo.rateBeats)}
-          onChange={(e) => patch({ rateBeats: Number(e.target.value) }, tr('Velocidad del LFO', 'LFO rate'))}
-        >
-          {RATES.map((r) => (
-            <option key={r.beats} value={r.beats}>
-              {r.label}
-            </option>
-          ))}
-        </select>
+          options={RATES.map((r) => ({ value: r.beats, label: r.label }))}
+          onChange={(rateBeats) => patch({ rateBeats }, tr('Velocidad del LFO', 'LFO rate'))}
+        />
       </label>
 
       <Knob

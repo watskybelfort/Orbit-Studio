@@ -226,24 +226,6 @@ html[data-style='soft'] .ver-compare {
   background: var(--fill-hover);
 }
 
-html[data-style='soft'] .ver-select {
-  height: 26px;
-  padding: 0 5px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-pressed);
-  transition: background-color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .ver-select:hover {
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-}
-
-html[data-style='soft'] .ver-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
 /* ── Colaboración ── */
 
 html[data-style='soft'] .collab {
@@ -274,14 +256,6 @@ html[data-style='soft'] .collab-input:focus {
 html[data-style='soft'] .collab-code-input {
   width: 116px;
   font-size: var(--text-md);
-}
-
-/* Un <select> que ocupa 1100px de ancho deja de parecer un menú y parece un
-   campo de texto. En una fila de formulario, el desplegable se queda de su
-   tamaño natural. */
-html[data-style='soft'] .collab-row > select.collab-input {
-  flex: 0 1 auto;
-  width: 240px;
 }
 
 html[data-style='soft'] .collab-btn {
@@ -400,19 +374,6 @@ html[data-style='soft'] .collab-chip {
   color: var(--on-accent);
 }
 
-html[data-style='soft'] .collab-role-select {
-  height: 22px;
-  padding: 0 7px;
-  border-color: transparent;
-  background: var(--fill-pressed);
-  font-size: var(--text-2xs);
-}
-
-html[data-style='soft'] .collab-role-select:hover {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-}
-
 html[data-style='soft'] .collab-following,
 html[data-style='soft'] .collab-denied {
   padding: 7px 13px;
@@ -476,27 +437,6 @@ html[data-style='soft'] .au-title {
 html[data-style='soft'] .au-field {
   gap: 6px;
   font-size: var(--text-xs);
-}
-
-html[data-style='soft'] .au-field select {
-  height: 26px;
-  padding: 0 5px 0 9px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-hover);
-  font-size: var(--text-xs);
-  transition:
-    background-color 120ms var(--ease-out),
-    box-shadow 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .au-field select:hover {
-  background: var(--fill-pressed);
-}
-
-html[data-style='soft'] .au-field select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .au-delete {

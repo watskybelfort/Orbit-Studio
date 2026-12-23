@@ -8,7 +8,8 @@
  * propia hoja de estilos.
  */
 
-import { paramOptionLabel, paramShortLabel, paramTooltip, type ParamRef, type ParamSpec } from '@orbit/core';
+import { paramLabel, paramOptionLabel, paramShortLabel, paramTooltip, type ParamRef, type ParamSpec } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { Knob } from '../../widgets/Knob';
 import { paramKnob } from '../../widgets/param-knob';
 import './param-control.css';
@@ -30,17 +31,14 @@ export function ParamControl({ spec, value, onChange, paramRef, size = 34, showV
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
       <label className="chan-opt" title={paramTooltip(spec.label)}>
-        <select
-          className="chan-select"
+        <PopupButton
+          label={paramLabel(spec.label)}
+          size="sm"
+          classic="chan-select"
           value={index}
-          onChange={(e) => onChange(Number(e.target.value))}
-        >
-          {spec.options.map((opt, i) => (
-            <option key={opt} value={i}>
-              {paramOptionLabel(opt)}
-            </option>
-          ))}
-        </select>
+          options={spec.options.map((opt, i) => ({ value: i, label: paramOptionLabel(opt) }))}
+          onChange={onChange}
+        />
         <span className="knob-label">{paramShortLabel(spec.label)}</span>
       </label>
     );

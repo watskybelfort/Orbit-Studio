@@ -25,6 +25,7 @@ import {
   type KeymapZone,
 } from '@orbit/core';
 import type { SoundEntry } from '@orbit/sound-library';
+import { PopupButton } from '../../kit';
 import {
   describeTriage,
   hasSystemFiles,
@@ -210,23 +211,18 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
         >
           {tr('Repartir capas', 'Spread layers')}
         </button>
-        <select
-          className="chan-slice-btn"
+        <PopupButton
+          label={tr('Octava', 'Octave')}
+          size="sm"
+          classic="chan-slice-btn"
           value={octaveOffset}
-          onChange={(e) => setOctaveOffset(Number(e.target.value))}
-          title={tr(
-            'Si la librería usa otra convención de octava, todo el mapa se corre entero',
-            'If the library uses a different octave convention, the whole map shifts',
-          )}
-        >
-          {[-2, -1, 0, 1, 2].map((o) => (
-            <option key={o} value={o}>
-              {o === 0
-                ? tr('Octava tal cual', 'Octave as is')
-                : `${tr('Octava', 'Octave')} ${o > 0 ? '+' : ''}${o}`}
-            </option>
-          ))}
-        </select>
+          title={tr('Si la librería usa otra convención de octava, todo el mapa se corre entero', 'If the library uses a different octave convention, the whole map shifts')}
+          options={[-2, -1, 0, 1, 2].map((o) => ({
+            value: o,
+            label: o === 0 ? tr('Octava tal cual', 'Octave as is') : `${tr('Octava', 'Octave')} ${o > 0 ? '+' : ''}${o}`,
+          }))}
+          onChange={setOctaveOffset}
+        />
         {zones.length > 0 && (
           <button
             className="chan-slice-btn"

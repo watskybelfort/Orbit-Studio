@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { PopupButton } from '../../kit';
 import { useLayer } from '../../kit/overlay/useLayer';
 import { NumberScrubber } from '../../widgets/NumberScrubber';
 import { SHAPE_LABELS, shapePoints, type CurveShape } from './curve-tools';
@@ -88,17 +89,15 @@ export function ShapeDialog({
       <div className="au-shape-rows" role="group" aria-label={tr('Parámetros de la forma', 'Shape parameters')} tabIndex={0}>
         <label className="au-field au-shape-wide">
           {tr('Onda', 'Wave')}
-          <select
+          <PopupButton
             ref={shapeSelect}
+            label={tr('Onda', 'Wave')}
+            wide
+            classic=""
             value={shape}
-            onChange={(e) => setShape(e.target.value as CurveShape)}
-          >
-            {SHAPES.map((s) => (
-              <option key={s} value={s}>
-                {SHAPE_LABELS[s]}
-              </option>
-            ))}
-          </select>
+            options={SHAPES.map((s) => ({ value: s, label: SHAPE_LABELS[s] }))}
+            onChange={setShape}
+          />
         </label>
 
         <label className="au-field" title={tr('Cuántas ondas completas caben en el tramo', 'How many full waves fit in the range')}>

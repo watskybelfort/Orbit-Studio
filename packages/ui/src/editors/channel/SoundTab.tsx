@@ -27,6 +27,7 @@ import {
   type SampleRef,
 } from '@orbit/core';
 import { detectTransients } from '@orbit/engine';
+import { PopupButton } from '../../kit';
 import { readSampleBytes } from '../../browser/sound-actions';
 import { store } from '../../state/app';
 import { usePluginsStore } from '../../state/plugins';
@@ -274,18 +275,15 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
                     ? tr('Buscando golpes…', 'Finding hits…')
                     : tr('Cortar por transientes', 'Slice by transients')}
                 </button>
-                <select
-                  className="chan-slice-btn"
+                <PopupButton
+                  label={tr('Cuánto detalle busca el detector', 'How much detail the detector looks for')}
+                  size="sm"
+                  classic="chan-slice-btn"
                   value={grain}
-                  onChange={(e) => setGrain(e.target.value as GrainId)}
                   title={tr('Cuánto detalle busca el detector', 'How much detail the detector looks for')}
-                >
-                  {GRAINS.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.label}
-                    </option>
-                  ))}
-                </select>
+                  options={GRAINS.map((g) => ({ value: g.id, label: g.label }))}
+                  onChange={setGrain}
+                />
                 <button
                   className="chan-slice-btn"
                   onClick={() =>

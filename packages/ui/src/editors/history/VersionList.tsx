@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import { describeDiff, getLocale, tr } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import {
   closeCompare,
   openVersionDiff,
@@ -72,13 +73,16 @@ export function VersionList() {
         <div className="ver-compare">
           <div className="ver-compare-pick">
             <span className="ver-compare-label">{tr('Comparar', 'Compare')}</span>
-            <select
-              className="ver-select"
+            <PopupButton
+              label={tr('Comparar esta', 'Compare this one')}
+              search={tr('Buscar versión', 'Search versions')}
+              size="sm"
+              wide
+              classic="ver-select"
               value={compareFrom}
-              onChange={(e) => setComparePick('from', e.target.value)}
-            >
-              {sides(entries)}
-            </select>
+              options={sides(entries)}
+              onChange={(id) => setComparePick('from', id)}
+            />
             <button
               className="ver-btn small"
               title={tr('Dar la vuelta a la comparación', 'Swap the comparison')}
@@ -86,13 +90,16 @@ export function VersionList() {
             >
               ⇄
             </button>
-            <select
-              className="ver-select"
+            <PopupButton
+              label={tr('Con esta', 'With this one')}
+              search={tr('Buscar versión', 'Search versions')}
+              size="sm"
+              wide
+              classic="ver-select"
               value={compareTo}
-              onChange={(e) => setComparePick('to', e.target.value)}
-            >
-              {sides(entries)}
-            </select>
+              options={sides(entries)}
+              onChange={(id) => setComparePick('to', id)}
+            />
             <button className="ver-btn" disabled={busy} onClick={() => void runCompare()}>
               {tr('Ver cambios', 'Show changes')}
             </button>
@@ -194,16 +201,8 @@ export function VersionList() {
  */
 function sides(entries: { file: string; label: string; at: number }[]) {
   return [
-    <option key="__now" value={CURRENT_KEY}>
-      {tr('El proyecto de ahora', 'The current project')}
-    </option>,
-    ...[...entries]
-      .sort((a, b) => b.at - a.at)
-      .map((entry) => (
-        <option key={entry.file} value={entry.file}>
-          {entry.label} · {when(entry.at)}
-        </option>
-      )),
+    { value: CURRENT_KEY, label: tr('El proyecto de ahora', 'The current project') },
+    ...[...entries].sort((a, b) => b.at - a.at).map((entry) => ({ value: entry.file, label: `${entry.label} · ${when(entry.at)}` })),
   ];
 }
 

@@ -16,6 +16,7 @@ import {
   formatRoomCode,
   type CollabRole,
 } from '@orbit/collab';
+import { PopupButton } from '../kit';
 import { ensureAudioReady, engine, store } from '../state/app';
 import {
   listenTo,
@@ -350,20 +351,15 @@ export function CollabPanel() {
                     {p.isSelf ? tr(' (tú)', ' (you)') : ''}
                   </span>
                   {assignedRole === 'productor' && !p.isSelf ? (
-                    <select
-                      className="collab-role-select"
+                    <PopupButton
+                      label={tr('Su papel en la sala', 'Their role in the room')}
+                      size="sm"
+                      classic="collab-role-select"
                       value={peerRoles[String(p.clientId)] ?? p.role}
                       title={tr('Cambiar su rol en la sala (lo aplica el servidor)', 'Change their role in the room (applied by the server)')}
-                      onChange={(e) =>
-                        requestPeerRole(p.clientId, e.target.value as CollabRole)
-                      }
-                    >
-                      {COLLAB_ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
+                      options={COLLAB_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+                      onChange={(next) => requestPeerRole(p.clientId, next)}
+                    />
                   ) : (
                     <span className="collab-role-chip">
                       {ROLE_LABELS[peerRoles[String(p.clientId)] ?? p.role]}
@@ -716,23 +712,15 @@ export function CollabPanel() {
 
       <div className="collab-row">
         <span className="collab-label">{tr('Entras como', 'Join as')}</span>
-        <select
-          className="collab-input"
+        <PopupButton
+          label={tr('Entras como', 'Join as')}
+          classic="collab-input"
           value={role}
-          disabled={assignedRole !== null}
-          title={
-            assignedRole !== null
-              ? tr('Dentro de una sala el rol lo reparte el servidor', 'Inside a room, the server hands out roles')
-              : tr('Rol con el que te presentas al entrar', 'Role you present yourself with when joining')
-          }
-          onChange={(e) => setCollabRole(e.target.value as (typeof COLLAB_ROLES)[number])}
-        >
-          {COLLAB_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
-        </select>
+          disabled={assignedRole !== null && tr('Dentro de una sala el rol lo reparte el servidor', 'Inside a room, the server hands out roles')}
+          title={tr('Rol con el que te presentas al entrar', 'Role you present yourself with when joining')}
+          options={COLLAB_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+          onChange={setCollabRole}
+        />
       </div>
       <p className="collab-note">
         {assignedRole !== null
@@ -786,22 +774,20 @@ export function CollabPanel() {
             title={tr('En qué dirección escucha el servidor. Se aplica al arrancarlo.', 'Which address the server listens on. Applied when it starts.')}
           >
             {tr('Escucha en', 'Listens on')}
-            <select
-              className="collab-input"
+            <PopupButton
+              label={tr('Escucha en', 'Listens on')}
+              classic="collab-input"
               value={serverHost}
-              onChange={(e) => {
-                setServerHost(e.target.value);
-                saveCollabSettings({ serverHost: e.target.value });
+              options={[
+                { value: SERVER_HOST_LOCAL, label: tr('Solo esta máquina (localhost)', 'This machine only (localhost)') },
+                ...interfaces.map((net) => ({ value: net.address, label: `${net.label} — ${net.address}` })),
+                { value: SERVER_HOST_ALL, label: tr('Todas las redes', 'All networks') },
+              ]}
+              onChange={(host) => {
+                setServerHost(host);
+                saveCollabSettings({ serverHost: host });
               }}
-            >
-              <option value={SERVER_HOST_LOCAL}>{tr('Solo esta máquina (localhost)', 'This machine only (localhost)')}</option>
-              {interfaces.map((net) => (
-                <option key={net.address} value={net.address}>
-                  {net.label} — {net.address}
-                </option>
-              ))}
-              <option value={SERVER_HOST_ALL}>{tr('Todas las redes', 'All networks')}</option>
-            </select>
+            />
           </label>
           <span className="collab-note">
             {server.running ? (

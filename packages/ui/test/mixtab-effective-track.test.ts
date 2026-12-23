@@ -55,11 +55,11 @@ describe('MixTab: "Sale por…" usa la pista EFECTIVA (trackOfChannel), no chann
     expect(file).toMatch(/Sale por[\s\S]{0,40}mixerTrackLabel\(effectiveTrack, names\)/);
   });
 
-  it('el <select> de "Pista de mixer" sigue editando el campo CRUDO del canal (es la asignación explícita, no un status)', () => {
+  it('el selector de "Pista de mixer" sigue editando el campo CRUDO del canal (es la asignación explícita, no un status)', () => {
     // Distinto problema, a propósito NO tocado por este fix: el desplegable
     // es el control con el que el usuario declara `channel.mixerTrack`, así
     // que su `value` sigue siendo el campo crudo — mostrar ahí el resuelto
     // confundiría "lo que puse" con "por dónde sale de rebote".
-    expect(file).toMatch(/<select[\s\S]{0,80}value=\{channel\.mixerTrack\}/);
+    expect(file).toMatch(/<PopupButton\s+label=\{tr\('Pista de mixer'[^<]*value=\{channel\.mixerTrack\}/);
   });
 });

@@ -86,7 +86,7 @@ html[data-theme='acrylic'] .automation {
   color: var(--text-dim);
 }
 
-.au-field select {
+.au-field select:not(.o-sel) {
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -282,7 +282,7 @@ html[data-theme='acrylic'] .automation {
   gap: 3px;
 }
 
-.au-shape .au-field select {
+.au-shape .au-field select:not(.o-sel) {
   max-width: none;
 }
 

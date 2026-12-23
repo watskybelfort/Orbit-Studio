@@ -12,6 +12,7 @@
 
 import { tr, trCount } from '@orbit/core';
 import { useEffect, useState } from 'react';
+import { PopupButton } from '../kit';
 import {
   clearFreshInvite,
   createRoomInvite,
@@ -83,30 +84,20 @@ export function InvitesBlock({ canManage, roomProtected }: InvitesBlockProps) {
             {tr('Una invitación deja entrar ', 'An invite lets someone in ')}<b>{tr('sin dar la contraseña', 'without giving out the password')}</b>{tr(': caduca sola y se gasta.', ': it expires on its own and gets used up.')}
           </p>
           <div className="collab-row">
-            <select
-              className="collab-input"
+            <PopupButton
+              label={tr('Cuánto vale', 'How long it lasts')}
+              classic="collab-input"
               value={ttl}
-              onChange={(e) => setTtl(Number(e.target.value))}
-              title={tr('Cuánto vale', 'How long it lasts')}
-            >
-              {TTLS.map((t) => (
-                <option key={t.ms} value={t.ms}>
-                  {tr(`Caduca en ${t.label}`, `Expires in ${t.label}`)}
-                </option>
-              ))}
-            </select>
-            <select
-              className="collab-input"
+              options={TTLS.map((t) => ({ value: t.ms, label: tr(`Caduca en ${t.label}`, `Expires in ${t.label}`) }))}
+              onChange={setTtl}
+            />
+            <PopupButton
+              label={tr('Cuánta gente puede usarla', 'How many people can use it')}
+              classic="collab-input"
               value={uses}
-              onChange={(e) => setUses(Number(e.target.value))}
-              title={tr('Cuánta gente puede usarla', 'How many people can use it')}
-            >
-              {USES.map((u) => (
-                <option key={u.n} value={u.n}>
-                  {tr(`Para ${u.label}`, `For ${u.label}`)}
-                </option>
-              ))}
-            </select>
+              options={USES.map((u) => ({ value: u.n, label: tr(`Para ${u.label}`, `For ${u.label}`) }))}
+              onChange={setUses}
+            />
             <button className="collab-btn primary" onClick={() => createRoomInvite(ttl, uses)}>
               {tr('Crear', 'Create')}
             </button>

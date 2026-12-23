@@ -8,6 +8,7 @@
  */
 
 import { formatGain, formatPan, tr, trackOfChannel, type Channel, type MixerTrack } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -111,23 +112,14 @@ export function MixTab({ channel, mixer, anySolo }: MixTabProps) {
         <h4 className="chan-group-title">{tr('Ruteo', 'Routing')}</h4>
         <label className="chan-field">
           <span>{tr('Pista de mixer', 'Mixer track')}</span>
-          <select
-            className="chan-select wide"
+          <PopupButton
+            label={tr('Pista de mixer', 'Mixer track')}
+            search={tr('Buscar pista', 'Search tracks')}
+            classic="chan-select wide"
             value={channel.mixerTrack}
-            onChange={(e) => {
-              const mixerTrack = Number(e.target.value);
-              patch(
-                { mixerTrack },
-                `${channel.name} → ${mixerTrackLabel(mixerTrack, names)}`,
-              );
-            }}
-          >
-            {mixer.map((t, i) => (
-              <option key={t.id} value={i}>
-                {mixerTrackLabel(i, names)}
-              </option>
-            ))}
-          </select>
+            options={mixer.map((t, i) => ({ value: i, label: mixerTrackLabel(i, names) }))}
+            onChange={(mixerTrack) => patch({ mixerTrack }, `${channel.name} → ${mixerTrackLabel(mixerTrack, names)}`)}
+          />
         </label>
         <p className="chan-note">
           {tr('Sale por', 'Outputs to')} <b>{mixerTrackLabel(effectiveTrack, names)}</b>

@@ -39,25 +39,6 @@ html[data-style='soft'] .lfo-name {
   font-size: var(--text-sm);
 }
 
-html[data-style='soft'] .lfo-field select {
-  height: 26px;
-  padding: 0 5px 0 8px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-pressed);
-  font-size: var(--text-xs);
-  transition: background-color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .lfo-field select:hover {
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-}
-
-html[data-style='soft'] .lfo-field select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
 html[data-style='soft'] .lfo-del {
   width: 24px;
   height: 24px;
@@ -301,25 +282,6 @@ html[data-style='soft'] .chan-group {
 
 html[data-style='soft'] .chan-group-title {
   font-size: var(--text-2xs);
-}
-
-html[data-style='soft'] .chan-select {
-  height: 26px;
-  padding: 0 5px 0 8px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-pressed);
-  transition: background-color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .chan-select:hover {
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-}
-
-html[data-style='soft'] .chan-select:focus-visible {
-  outline: none;
-  border-color: transparent;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
 }
 
 html[data-style='soft'] .chan-field {

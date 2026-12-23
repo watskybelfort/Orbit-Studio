@@ -125,7 +125,7 @@
   flex: none;
 }
 
-.lfo-field select {
+.lfo-field select:not(.o-sel) {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
