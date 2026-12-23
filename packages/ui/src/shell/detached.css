@@ -2,7 +2,9 @@
 
 .detached-body {
   margin: 0;
-  height: 100vh;
+  /* Nunca en `vh`: la escala de interfaz es un `zoom` en el <html>, que también
+     multiplica esas unidades, y al 125 % la ventana perdía su último quinto. */
+  height: 100%;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
