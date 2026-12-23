@@ -59,19 +59,27 @@ async function kernelAllocations(
   const l = new Float32Array(MAX_BLOCK);
   const r = new Float32Array(MAX_BLOCK);
   // Calentamiento: que el JIT optimice antes de medir (en el worklet, el
-  // régimen que importa es el estable).
-  for (let b = 0; b < 1500; b++) core.process(l, r, MAX_BLOCK);
-  // Si la primera medida se pasa del presupuesto, otra más y vale la menor.
-  // V8 compila el código optimizado en un hilo de fondo: con la suite entera
-  // cargando la máquina, a veces llega DESPUÉS del calentamiento y la primera
-  // medida se come el tramo sin optimizar, que sí empaqueta (falló así una vez
-  // de tres, y pasaba solo). Una basura de verdad sale en las dos, así que la
-  // menor la sigue viendo. Solo se repite cuando hace falta: medir siempre dos
-  // veces duplicaba el perfilador de heap y ahogaba a otros tests de la suite.
-  const first = await sampleOnce(core, l, r, blocks, files, ignore);
-  if (first.kbPerSec < budget) return first;
-  const second = await sampleOnce(core, l, r, blocks, files, ignore);
-  return second.kbPerSec < first.kbPerSec ? second : first;
+  // régimen que importa es el estable). V8 compila en un hilo de fondo, y el
+  // código sin optimizar sí empaqueta: con la máquina cargada llegaba DESPUÉS
+  // del calentamiento, y esto fallaba tres veces de cada cuatro sin que nadie
+  // hubiera tocado nada. Las pausas le dejan acabar.
+  const warmUp = async (count: number): Promise<void> => {
+    for (let b = 0; b < count; b++) {
+      core.process(l, r, MAX_BLOCK);
+      if (b % 500 === 499) await new Promise((done) => setTimeout(done, 20));
+    }
+  };
+  await warmUp(1500);
+  // Si la medida se pasa del presupuesto, otra más y vale la menor: una basura
+  // de verdad sale en todas. Solo se repite cuando hace falta: medir siempre
+  // dos veces duplicaba el perfilador de heap y ahogaba a otros tests.
+  let best = await sampleOnce(core, l, r, blocks, files, ignore);
+  for (let again = 0; again < 2 && best.kbPerSec >= budget; again++) {
+    await warmUp(500);
+    const next = await sampleOnce(core, l, r, blocks, files, ignore);
+    if (next.kbPerSec < best.kbPerSec) best = next;
+  }
+  return best;
 }
 
 async function sampleOnce(
