@@ -377,4 +377,95 @@
   .o-sw:disabled {
     opacity: 0.38;
   }
+
+  /* ── Deslizador ── El pomo no se sale de la pista: `--p` va de 0 a 1 sobre lo que le
+     queda por recorrer. `slider-track.ts` hace la misma cuenta con el puntero. */
+  .o-slider {
+    display: inline-flex;
+    flex: 1 1 200px;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .o-sl {
+    position: relative;
+    flex: 1;
+    min-width: 80px;
+    height: 20px;
+    outline: none;
+    touch-action: none;
+  }
+
+  .o-sl::before,
+  .o-sl__fill {
+    content: '';
+    position: absolute;
+    top: 8px;
+    height: 4px;
+    border-radius: 999px;
+  }
+
+  .o-sl::before {
+    left: 0;
+    right: 0;
+    background: var(--fill-1);
+  }
+
+  .o-sl__fill {
+    left: 0;
+    width: calc(12px + var(--p) * (100% - 24px));
+    background: var(--accent-mark);
+  }
+
+  .o-sl[data-origin] > .o-sl__fill {
+    left: calc(12px + var(--from) * (100% - 24px));
+    width: calc((var(--to) - var(--from)) * (100% - 24px));
+  }
+
+  .o-sl::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: calc(var(--p) * (100% - 24px));
+    width: 24px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--thumb);
+    box-shadow: var(--e-1), 0 0 0 1px var(--thumb-edge);
+    transition: scale var(--t-press) var(--spring-press);
+  }
+
+  .o-sl:active:not([aria-disabled='true'])::after {
+    scale: 1.12;
+  }
+
+  .o-sl:focus-visible::after {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+
+  .o-sl__value {
+    flex: none;
+    min-width: calc(var(--ch) * 1ch);
+    padding: 0 2px;
+    border-radius: 4px;
+    font: 450 var(--text-sm) / 16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-dim);
+    text-align: right;
+    white-space: nowrap;
+    cursor: text;
+  }
+
+  .o-sl__value:hover {
+    background: var(--fill-3);
+    color: var(--text);
+  }
+
+  .o-sl[aria-disabled='true'],
+  .o-sl[aria-disabled='true'] + .o-sl__value {
+    opacity: 0.38;
+    pointer-events: none;
+  }
 }
