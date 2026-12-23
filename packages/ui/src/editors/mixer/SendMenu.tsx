@@ -37,6 +37,7 @@ function sendFieldLabel(what: string): string {
 export function SendMenu({
   x,
   y,
+  anchor,
   trackIndex,
   send,
   label,
@@ -44,6 +45,8 @@ export function SendMenu({
 }: {
   x: number;
   y: number;
+  /** El botón que lo abre: dice en qué ventana hay que pintarlo. */
+  anchor: Element;
   trackIndex: number;
   send: Send | null;
   label: string;
@@ -79,7 +82,7 @@ export function SendMenu({
   };
 
   return (
-    <MenuPortal anchor={null} x={x} y={y} onClose={onClose} className="param-menu send-menu">
+    <MenuPortal anchor={anchor} x={x} y={y} onClose={onClose} className="param-menu send-menu">
       <div className="send-menu-title">Send → {label}</div>
 
       <label className="send-menu-row">

@@ -65,6 +65,7 @@ export function ChainPanel({
   const [sendMenu, setSendMenu] = useState<{
     x: number;
     y: number;
+    anchor: Element;
     trackIndex: number;
     target: number;
   } | null>(null);
@@ -253,9 +254,11 @@ export function ChainPanel({
                         `Send to ${trackLabel(s.target, mixer)}. Click to choose what it carries.`,
                       )
                 }
-                onClick={(e) =>
-                  setSendMenu({ x: e.clientX, y: e.clientY, trackIndex, target: s.target })
-                }
+                // Debajo del botón, no en el puntero: con Intro no hay puntero.
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setSendMenu({ x: r.left, y: r.bottom + 2, anchor: e.currentTarget, trackIndex, target: s.target });
+                }}
               >
                 → {trackLabel(s.target, mixer)}
                 {sendIsShaped(s) && (
@@ -308,6 +311,7 @@ export function ChainPanel({
         <SendMenu
           x={sendMenu.x}
           y={sendMenu.y}
+          anchor={sendMenu.anchor}
           trackIndex={sendMenu.trackIndex}
           send={
             mixer[sendMenu.trackIndex]?.sends.find((s) => s.target === sendMenu.target) ?? null
