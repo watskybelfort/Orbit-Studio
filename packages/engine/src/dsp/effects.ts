@@ -69,6 +69,16 @@ const FX_B = new Float64Array(FX_CHUNK);
 const FX_C = new Float64Array(FX_CHUNK);
 const FX_D = new Float64Array(FX_CHUNK);
 
+/*
+ * Las ganancias no saltan. `setParams` llega una vez por bloque (la perilla, una
+ * curva, un LFO), así que aplicar el valor nuevo de golpe es un escalón en la
+ * señal: +1 dB son −18 dB del pico, un clic por bloque mientras la curva se
+ * mueve. Cada unidad guarda por dónde va (`…Now`) y recorre en línea recta el
+ * bloque siguiente. Quieta, el paso es 0 y las cuentas son las de siempre, bit a
+ * bit. Mientras no haya procesado nada (`fresh`) no hay desde dónde ir: el valor
+ * entra de una, o todo proyecto empezaría con una rampa.
+ */
+
 // ── EQ paramétrico ───────────────────────────────────────────────────────────
 
 class EqUnit implements EffectUnit {
@@ -130,6 +140,8 @@ class CompressorUnit implements EffectUnit {
   private ratio = 4;
   private knee = 6;
   private makeupLin = 1;
+  private makeupNow = 1;
+  private fresh = true;
   /**
    * Envolvente por debajo de la cual el compresor no toca nada: ahí `gr` es 0
    * y la ganancia es `makeupLin` EXACTA (`10^(0/20)` = 1), así que se salta
@@ -150,6 +162,7 @@ class CompressorUnit implements EffectUnit {
     this.ratio = Math.max(1, p['ratio'] ?? 4);
     this.knee = p['knee'] ?? 6;
     this.makeupLin = dbToLin(p['makeup'] ?? 0);
+    if (this.fresh) this.makeupNow = this.makeupLin;
     // Sin compresión mientras `over <= -|knee|/2` (con codo negativo, la
     // primera rama ya actúa desde `-|knee|/2`).
     const quietDb = this.threshold - Math.abs(this.knee) / 2;
@@ -163,8 +176,12 @@ class CompressorUnit implements EffectUnit {
     const attackCoef = this.attackCoef;
     const releaseCoef = this.releaseCoef;
     const quietBelow = this.quietBelow;
-    const makeup = this.makeupLin;
+    let makeup = this.makeupNow;
+    const makeupStep = (this.makeupLin - makeup) / n;
+    this.fresh = false;
+    this.makeupNow = this.makeupLin;
     for (let i = 0; i < n; i++) {
+      makeup += makeupStep;
       const det = Math.max(Math.abs(detL[i]!), Math.abs(detR[i]!));
       // `EnvFollower.tick` escrito aquí (mismas cuentas, mismo suelo), como en
       // AutofilterUnit: tres doubles de ida y uno de vuelta por muestra.
@@ -188,7 +205,7 @@ class CompressorUnit implements EffectUnit {
         const x = over + this.knee / 2;
         gr = ((1 / this.ratio - 1) * x * x) / (2 * this.knee);
       }
-      const g = dbToLin(gr) * this.makeupLin;
+      const g = dbToLin(gr) * makeup;
       l[i]! *= g;
       r[i]! *= g;
     }
@@ -235,6 +252,8 @@ class LimiterUnit implements EffectUnit {
   private envGain = 1;
   private releaseCoef = 0;
   private gainIn = 1;
+  private gainNow = 1;
+  private fresh = true;
   private ceilingLin = dbToLin(-0.3);
 
   // Cola monótona creciente para el MÍNIMO de `target` sobre la ventana de
@@ -259,6 +278,7 @@ class LimiterUnit implements EffectUnit {
 
   setParams(p: Record<string, number>): void {
     this.gainIn = dbToLin(p['gain'] ?? 0);
+    if (this.fresh) this.gainNow = this.gainIn;
     this.ceilingLin = dbToLin(p['ceiling'] ?? -0.3);
     this.releaseCoef = timeCoef(p['release'] ?? 0.05, this.sr);
     this.truePeak = (p['truePeak'] ?? 0) >= 0.5;
@@ -287,9 +307,14 @@ class LimiterUnit implements EffectUnit {
       }
       this.sampleIdx = 0;
     }
+    let gain = this.gainNow;
+    const gainStep = (this.gainIn - gain) / n;
+    this.fresh = false;
+    this.gainNow = this.gainIn;
     for (let i = 0; i < n; i++) {
-      const inL = l[i]! * this.gainIn;
-      const inR = r[i]! * this.gainIn;
+      gain += gainStep;
+      const inL = l[i]! * gain;
+      const inR = r[i]! * gain;
       let peak = Math.max(Math.abs(inL), Math.abs(inR), 1e-9);
       if (this.truePeak) {
         // La historia avanza con la muestra nueva; el tramo interpolado queda
@@ -710,8 +735,14 @@ class DistortionUnit implements EffectUnit {
   private toneL = new Biquad();
   private toneR = new Biquad();
   private drive = 0.4;
+  private driveNow = 0.4;
   private mode = 0;
   private output = 1;
+  private outputNow = 1;
+  private fresh = true;
+  /** La ganancia de entrada de la curva al empezar el trozo, y cuánto sube por muestra. */
+  private k = 1;
+  private kStep = 0;
 
   constructor(private sr: number) {}
 
@@ -719,6 +750,10 @@ class DistortionUnit implements EffectUnit {
     this.drive = p['drive'] ?? 0.4;
     this.mode = Math.round(p['mode'] ?? 0);
     this.output = p['output'] ?? 1;
+    if (this.fresh) {
+      this.driveNow = this.drive;
+      this.outputNow = this.output;
+    }
     this.toneL.lowpass(p['tone'] ?? 4000, 0.707, this.sr);
     this.toneR.copyFrom(this.toneL);
   }
@@ -729,16 +764,19 @@ class DistortionUnit implements EffectUnit {
    * de ida y de vuelta (ver `FX_A`).
    */
   private shapeBlock(buf: Float64Array, m: number): void {
-    const k = 1 + this.drive * 24;
+    let k = this.k;
+    const kStep = this.kStep;
     switch (this.mode) {
       case 1:
         for (let j = 0; j < m; j++) {
+          k += kStep;
           const y = buf[j]! * k * 0.5;
           buf[j] = Math.max(-1, Math.min(1, y));
         }
         break;
       case 2:
         for (let j = 0; j < m; j++) {
+          k += kStep;
           const y = buf[j]! * k * 0.4;
           // Foldback: pliega la señal dentro de [-1, 1]. Triángulo centrado en
           // (y-1): para |y|<=1 devuelve el propio y (identidad, aún no pliega)
@@ -751,6 +789,13 @@ class DistortionUnit implements EffectUnit {
         }
         break;
       default: {
+        if (kStep !== 0) {
+          for (let j = 0; j < m; j++) {
+            k += kStep;
+            buf[j] = Math.tanh(buf[j]! * k) / Math.tanh(k * 0.25);
+          }
+          break;
+        }
         // El denominador es constante en el bloque: fuera del bucle (el mismo
         // double; era la mitad de los `tanh` del modo por defecto).
         const norm = Math.tanh(k * 0.25);
@@ -760,7 +805,13 @@ class DistortionUnit implements EffectUnit {
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
-    const out = this.output;
+    let out = this.outputNow;
+    const outStep = (this.output - out) / n;
+    this.k = 1 + this.driveNow * 24;
+    this.kStep = ((this.drive - this.driveNow) * 24) / n;
+    this.fresh = false;
+    this.driveNow = this.drive;
+    this.outputNow = this.output;
     for (let start = 0; start < n; start += FX_CHUNK) {
       const m = Math.min(FX_CHUNK, n - start);
       for (let j = 0; j < m; j++) {
@@ -769,8 +820,10 @@ class DistortionUnit implements EffectUnit {
       }
       this.shapeBlock(FX_A, m);
       this.shapeBlock(FX_B, m);
+      this.k += this.kStep * m;
       this.toneL.processPair(this.toneR, FX_A, FX_B, 0, m);
       for (let j = 0; j < m; j++) {
+        out += outStep;
         l[start + j] = FX_A[j]! * out * 0.5;
         r[start + j] = FX_B[j]! * out * 0.5;
       }
@@ -966,7 +1019,10 @@ class GateUnit implements EffectUnit {
 class StereoUnit implements EffectUnit {
   private sideHpL = new Biquad();
   private width = 1;
+  private widthNow = 1;
   private gain = 1;
+  private gainNow = 1;
+  private fresh = true;
   private monoBelow = 110;
 
   constructor(private sr: number) {
@@ -976,6 +1032,10 @@ class StereoUnit implements EffectUnit {
   setParams(p: Record<string, number>): void {
     this.width = p['width'] ?? 1;
     this.gain = p['gain'] ?? 1;
+    if (this.fresh) {
+      this.widthNow = this.width;
+      this.gainNow = this.gain;
+    }
     this.monoBelow = p['monoBelow'] ?? 110;
     if (this.monoBelow > 1) this.sideHpL.highpass(this.monoBelow, 0.707, this.sr);
   }
@@ -984,13 +1044,19 @@ class StereoUnit implements EffectUnit {
     // Por trozos: el paso-altos del side recorre el trozo en `processBlock`
     // en vez de un `tick(side)` por muestra (un double de ida y otro de
     // vuelta por una llamada). El filtro solo ve el side, en el mismo orden.
-    const width = this.width;
-    const gain = this.gain;
+    let width = this.widthNow;
+    let gain = this.gainNow;
+    const widthStep = (this.width - width) / n;
+    const gainStep = (this.gain - gain) / n;
+    this.fresh = false;
+    this.widthNow = this.width;
+    this.gainNow = this.gain;
     const mono = this.monoBelow > 1;
     for (let start = 0; start < n; start += FX_CHUNK) {
       const m = Math.min(FX_CHUNK, n - start);
       for (let j = 0; j < m; j++) {
         const i = start + j;
+        width += widthStep;
         FX_A[j] = (l[i]! + r[i]!) * 0.5;
         FX_B[j] = (l[i]! - r[i]!) * 0.5 * width;
       }
@@ -999,6 +1065,7 @@ class StereoUnit implements EffectUnit {
       for (let j = 0; j < m; j++) {
         const mid = FX_A[j]!;
         const side = FX_B[j]!;
+        gain += gainStep;
         l[start + j] = (mid + side) * gain;
         r[start + j] = (mid - side) * gain;
       }
