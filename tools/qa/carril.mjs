@@ -1,0 +1,118 @@
+// Carriles: una copia de trabajo por agente, sobre el mismo repo.
+//
+//   node tools/qa/carril.mjs nuevo mixer    crea la copia en la carpeta temporal y dice dónde
+//   node tools/qa/carril.mjs subir mixer    trae lo último, comprueba tipos y sube a main
+//   node tools/qa/carril.mjs lista
+//   node tools/qa/carril.mjs quitar mixer   la quita; se niega si queda algo sin subir
+//
+// Con varios agentes en UN árbol, el cambio a medias de uno rompe la app, los
+// tipos y las pruebas de todos, y un commit por ruta se lleva lo ajeno. Aquí
+// cada uno tiene su árbol y lo que sube es solo suyo.
+//
+// Un `git worktree` a secas no vale: es un monorepo con node_modules en la raíz.
+// Se enlaza cada dependencia (sin instalar nada) y los paquetes @orbit apuntan a
+// la PROPIA copia: enlazar node_modules entero haría que `@orbit/core` fuese el
+// del repo principal, y se probaría el código de otro sin saberlo.
+//
+// En un carril NO se ejecuta `npm install`: npm escribiría, a través de los
+// enlaces, en las dependencias de verdad.
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+/** Ruta de un carril, o un error. Es lo único que decide QUÉ se puede quitar. */
+export function lanePath(base, name) {
+  if (typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,23}$/.test(name)) {
+    throw new Error(`nombre de carril no válido: ${JSON.stringify(name)} (minúsculas, números y guiones)`);
+  }
+  if (!isAbsolute(base) || basename(base) !== 'orbit-carriles') throw new Error(`carpeta de carriles no válida: ${base}`);
+  const path = resolve(base, name);
+  if (dirname(path) !== resolve(base)) throw new Error(`${path} no cuelga de ${base}`);
+  return path;
+}
+
+const links = (dir) => (existsSync(dir) ? readdirSync(dir).map((f) => join(dir, f)).filter((f) => lstatSync(f).isSymbolicLink()) : []);
+
+/** Enlaza las dependencias del repo en la copia, y los paquetes propios a sí misma. */
+export function linkModules(root, lane) {
+  const from = join(root, 'node_modules');
+  const to = join(lane, 'node_modules');
+  mkdirSync(join(to, '@orbit'), { recursive: true });
+  for (const name of readdirSync(from)) {
+    if (name === '@orbit' || name.startsWith('.vite') || name === '.cache') continue;
+    const source = join(from, name);
+    if (lstatSync(source).isDirectory()) symlinkSync(source, join(to, name), 'junction');
+    else if (lstatSync(source).isFile()) copyFileSync(source, join(to, name));
+  }
+  const realRoot = realpathSync(root);
+  for (const name of readdirSync(join(from, '@orbit'))) {
+    const inside = relative(realRoot, realpathSync(join(from, '@orbit', name)));
+    if (inside.startsWith('..') || isAbsolute(inside)) throw new Error(`@orbit/${name} no apunta dentro del repo`);
+    if (existsSync(join(lane, inside))) symlinkSync(join(lane, inside), join(to, '@orbit', name), 'junction');
+  }
+}
+
+/** Suelta los enlaces sin seguirlos. Devuelve los que queden: tiene que ser []. */
+export function unlinkModules(lane) {
+  const dirs = [join(lane, 'node_modules', '@orbit'), join(lane, 'node_modules')];
+  for (const dir of dirs) for (const link of links(dir)) unlinkSync(link);
+  return dirs.flatMap(links);
+}
+
+function main([command, name]) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const base = join(realpathSync.native(tmpdir()), 'orbit-carriles');
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const pending = (lane) => ({ dirty: git(lane, 'status', '--porcelain'), ahead: git(lane, 'rev-list', 'origin/main..HEAD') });
+
+  if (command === 'nuevo') {
+    const lane = lanePath(base, name);
+    if (existsSync(lane)) return console.log(`ya existe: ${lane}`);
+    mkdirSync(base, { recursive: true });
+    git(root, 'fetch', '-q', 'origin');
+    git(root, 'worktree', 'add', '-q', '--detach', lane, 'origin/main');
+    linkModules(root, lane);
+    return console.log(lane);
+  }
+  if (command === 'subir') {
+    const lane = lanePath(base, name);
+    if (git(lane, 'status', '--porcelain', '--untracked-files=no')) throw new Error('hay cambios sin commit: haz commit o deshazlos tú');
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      git(lane, 'pull', '-q', '--rebase', 'origin', 'main'); // si choca, se resuelve a mano y se vuelve a llamar
+      execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { cwd: lane, stdio: 'inherit' });
+      try {
+        git(lane, 'push', '-q', 'origin', 'HEAD:main');
+        return console.log(`subido: ${git(lane, 'log', '-1', '--format=%h %s')}`);
+      } catch (e) {
+        if (attempt === 5) throw e; // otro carril subió entre medias: otra vuelta
+      }
+    }
+  }
+  if (command === 'quitar') {
+    const lane = lanePath(base, name);
+    if (!existsSync(lane)) return console.log('no existe');
+    const real = realpathSync.native(lane);
+    if (dirname(real) !== base || !lstatSync(join(real, '.git')).isFile()) throw new Error(`${real} no es un carril: no se toca`);
+    const { dirty, ahead } = pending(lane);
+    if (dirty || ahead) throw new Error(`queda trabajo sin subir en ${lane}:\n${dirty}\n${ahead}`);
+    const left = unlinkModules(lane);
+    if (left.length) throw new Error(`quedan enlaces: no se borra nada (${left[0]})`);
+    git(root, 'worktree', 'remove', lane); // sin --force: git también se niega si hay algo sin guardar
+    return console.log(`quitado ${name}`);
+  }
+  for (const lane of existsSync(base) ? readdirSync(base).map((f) => join(base, f)) : []) {
+    const { dirty, ahead } = pending(lane);
+    console.log(`${lane.split(sep).pop()}: ${dirty ? dirty.split('\n').length : 0} archivos sin commit, ${ahead ? ahead.split('\n').length : 0} commits sin subir`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main(process.argv.slice(2));
+  } catch (e) {
+    console.error(`FALLO: ${e.stderr || e.message}`);
+    process.exit(1);
+  }
+}
