@@ -118,6 +118,8 @@ namespace OrbitSetup {
     // ── Antes de tocar nada: ¿llegó entero?, ¿cabe?, ¿está abierto? ─────────────
     void Preparar() {
       if (E.Quitando) { SiEstaCerrado(); return; }
+      // Siempre, y no solo al pulsar «Cambiar»: la carpeta puede venir de /D= o del registro.
+      var no = Programa.Instalar(carpeta); if (no != null) { Registro.Apunta("la carpeta no vale: " + no); if (E.Modo == "instalar") Poner(Catalogo.CarpetaNoVale(), PantallaOpciones, null); else Poner(Catalogo.CarpetaNoVale(false), Close, null); return; }
       if (paquete.IsAlive) {
         if (V.Actual.Id != "instalando") V.Poner(Catalogo.Trabajando(true)); V.Avance(0, T.R("Comprobando la descarga", "Checking the download"));
         Luego(120, Preparar); return;

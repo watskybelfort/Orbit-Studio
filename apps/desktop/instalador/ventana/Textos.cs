@@ -98,9 +98,10 @@ namespace OrbitSetup {
       return Error("danado", T.R("La descarga llegó mal", "The download is damaged"), T.R("Vuelve a bajar el instalador. Tu PC sigue como estaba.", "Download the installer again. Your PC is unchanged."),
         T.R("Ir a la descarga", "Go to the download"), T.R("Cerrar", "Close"));
     }
-    public static Pantalla CarpetaNoVale() {
+    /// `elegir`: si se puede cambiar desde aquí. Con Orbit ya instalado, no.
+    public static Pantalla CarpetaNoVale(bool elegir = true) {
       return Error("carpeta", T.R("Esa carpeta no sirve", "That folder won’t work"), T.R("Ya tiene otros archivos, es del sistema o su ruta es muy larga. Elige otra.", "It has other files, belongs to the system or its path is too long. Pick another one."),
-        T.R("Volver", "Back"), null);
+        elegir ? T.R("Volver", "Back") : T.R("Cerrar", "Close"), null);
     }
     public static Pantalla Fallo(bool quitando) {
       return quitando

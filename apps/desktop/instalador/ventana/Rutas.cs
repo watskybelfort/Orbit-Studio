@@ -43,14 +43,15 @@ namespace OrbitSetup {
     public static string PorQueNoInstalar(string ruta, string[] contenido, string exe) {
       var r = Limpia(ruta);
       if (r == null) return "no es una ruta de disco";
-      if (r.Length > 110) return "la ruta es demasiado larga";
       if (Path.GetPathRoot(r).TrimEnd('\\').Length >= r.Length) return "es la raíz de un disco";
-      if (!Igual(Path.GetFileName(r), "Orbit Studio")) return "no acaba en «Orbit Studio»";
-      if (Ajenas().Any(a => Igual(a, r))) return "es una carpeta del sistema o de la persona";
+      bool esta = contenido != null && Hay(contenido, exe); // si Orbit ya vive ahí, se puede poner al día aunque hoy no se elegiría
+      if (!esta && r.Length > 110) return "la ruta es demasiado larga";
+      if (!esta && !Igual(Path.GetFileName(r), "Orbit Studio")) return "no acaba en «Orbit Studio»";
+      if (Ajenas().Any(a => Igual(a, r) || Dentro(a, r))) return "es una carpeta del sistema o de la persona";
       var windows = Limpia(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
       if (windows != null && Dentro(r, windows)) return "está dentro de Windows";
       // En la de siempre puede quedar algo de la persona tras desinstalar: el motor no lo toca.
-      if (contenido != null && !Hay(contenido, exe) && !Igual(Path.GetDirectoryName(r), Programas()) && !contenido.All(n => n.StartsWith(".orbit-", StringComparison.Ordinal) || n == Inventario.Icono)) return "ya tiene archivos que no son de Orbit";
+      if (contenido != null && !esta && !Igual(Path.GetDirectoryName(r), Programas()) && !contenido.All(n => n.StartsWith(".orbit-", StringComparison.Ordinal) || n == Inventario.Icono)) return "ya tiene archivos que no son de Orbit";
       return null;
     }
 

@@ -86,7 +86,7 @@ namespace OrbitSetup {
     /// Antes de descomprimir: deshace lo que otro dejó a medias y abre `.orbit-nueva`, vacía.
     public static int Preparar(string carpeta) {
       return Intenta("preparar", carpeta, delegate(string c) {
-        var no = Rutas.PorQueNoInstalar(c, Ventana.Contenido(c), Ventana.App); if (no != null) { Registro.Apunta("la carpeta no vale: " + no); return NoVale; }
+        var no = Programa.Instalar(c); if (no != null) { Registro.Apunta("la carpeta no vale: " + no); return NoVale; }
         Recuperar(c); BorrarNuestra(c, Nueva); if (Hay(Path.Combine(c, Nueva))) return NoPudo;
         Directory.CreateDirectory(Path.Combine(c, Nueva)); return Bien;
       });
@@ -95,7 +95,7 @@ namespace OrbitSetup {
     /// Cambia la versión de antes por la de `.orbit-nueva`. O entera, o se queda la que había.
     public static int Poner(string carpeta) {
       return Intenta("poner", carpeta, delegate(string c) {
-        if (Rutas.PorQueNoInstalar(c, Ventana.Contenido(c), Ventana.App) != null) return NoVale;
+        if (Programa.Instalar(c) != null) return NoVale;
         var nueva = Path.Combine(c, Nueva); var antes = Path.Combine(c, Antes); if (Hay(antes)) return NoPudo;
         var lista = EsCarpeta(nueva) ? Inventario.Leer(nueva) : null; var no = lista == null ? "no trae su lista" : Inventario.PorQueNoEsta(nueva, lista);
         if (no != null) { Registro.Apunta("la nueva no está entera: " + no); BorrarNuestra(c, Nueva); SiVacia(c); return NoPudo; }

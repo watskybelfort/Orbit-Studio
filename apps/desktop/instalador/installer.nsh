@@ -307,8 +307,8 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     FunctionEnd
     !insertmacro ORBIT_COMUNES "" "."
     Function orbitAntesDeInstalar
-      ; La carpeta de «Opciones», solo la primera vez. La ventana ya la validó y
-      ; siempre acaba en «\Orbit Studio»; si no, no se le hace caso.
+      ; La carpeta de «Opciones», solo la primera vez. La ventana ya la validó y siempre
+      ; acaba en «\Orbit Studio»; si no, no se le hace caso. «--preparar» la mira otra vez.
       ReadINIStr $0 "$PLUGINSDIR\orbit.ini" "opciones" "carpeta"
       StrCpy $1 $0 "" -13
       ${If} $1 == "\Orbit Studio"
@@ -353,6 +353,8 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
         !insertmacro ORBIT_DICE "No cabe en el disco. Haz sitio y vuelve a probar: no se ha tocado nada." "Not enough disk space. Free some up and try again: nothing was changed."
         SetErrorLevel 7
         Quit
+      ${ElseIf} $0 = 12
+        !insertmacro ORBIT_PARA 3 "Orbit no se puede instalar en esa carpeta. No se ha tocado nada." "Orbit can’t be installed in that folder. Nothing was changed."
       ${EndIf}
     ${EndIf}
     Call orbitEsperarCierre

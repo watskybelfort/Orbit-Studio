@@ -50,7 +50,7 @@ export function compilarVentana({ pruebas = false, salida = pruebas ? carpetaNue
 
 /** ¿Encuentra la ventana, dentro de ese instalador, el paquete con ese SHA-512? Solo lee. */
 export function leeSuPaquete(instalador, sha512, exe = join(ESCRITORIO, 'build', 'OrbitSetup.exe')) {
-  const r = spawnSync(exe, ['--comprobar', instalador, sha512, tmpdir(), tmpdir(), '1024'], { windowsHide: true, timeout: 60_000 });
+  const r = spawnSync(exe, ['--comprobar', instalador, sha512, join(tmpdir(), 'Orbit Studio'), tmpdir(), '1024'], { windowsHide: true, timeout: 60_000 });
   return r.status === 0;
 }
 
