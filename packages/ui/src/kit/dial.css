@@ -21,35 +21,26 @@
   }
 
   .dial__track {
-    stroke: color-mix(in srgb, var(--text) 17%, transparent);
+    stroke: var(--fill-1);
   }
 
   .dial__arc {
-    stroke: var(--accent);
+    stroke: var(--accent-mark);
   }
 
   .dial__rest {
-    fill: var(--accent);
-  }
-
-  /* Sobre blanco, el acento solo se queda en 2,5:1. */
-  html[data-theme='light'] .dial__arc {
-    stroke: color-mix(in srgb, var(--accent) 74%, var(--text));
-  }
-
-  html[data-theme='light'] .dial__rest {
-    fill: color-mix(in srgb, var(--accent) 74%, var(--text));
+    fill: var(--accent-mark);
   }
 
   .dial__body {
-    fill: color-mix(in srgb, var(--text) 9%, transparent);
-    stroke: var(--hairline);
+    fill: var(--knob);
+    stroke: var(--knob-hi);
     stroke-width: 1;
-    transition: fill 120ms var(--ease-out);
+    transition: fill var(--t-fade);
   }
 
   .knob-svg:hover > .dial__body {
-    fill: color-mix(in srgb, var(--text) 14%, transparent);
+    fill: color-mix(in srgb, var(--knob) 90%, var(--text));
   }
 
   .dial__needle {
