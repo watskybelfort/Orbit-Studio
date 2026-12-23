@@ -244,6 +244,7 @@ export function planVoiceOverBeat(project: Project, options: VoiceOverBeatOption
     done.length === 1
       ? say(`«${done[0]!.name}»`, `“${done[0]!.name}”`)
       : say(`${done.length} pistas del beat`, `${done.length} beat tracks`);
+  const one = done.length === 1;
   return {
     ok: true,
     command: { type: 'batch', label: VOICE_OVER_BEAT_LABEL, commands },
@@ -251,8 +252,8 @@ export function planVoiceOverBeat(project: Project, options: VoiceOverBeatOption
     beats: done,
     skipped,
     summary: say(
-      `Voz por encima: ${who} se agacha con «${voiceRef.name}» (2-3 dB) y deja hueco en 2-4 kHz`,
-      `Vocals on top: ${who} ducks under “${voiceRef.name}” (2-3 dB) and leaves room at 2-4 kHz`,
+      `Voz por encima: ${who} ${one ? 'se agacha' : 'se agachan'} con «${voiceRef.name}» (2-3 dB) y ${one ? 'deja' : 'dejan'} hueco en 2-4 kHz`,
+      `Vocals on top: ${who} ${one ? 'ducks' : 'duck'} under “${voiceRef.name}” (2-3 dB) and ${one ? 'leaves' : 'leave'} room at 2-4 kHz`,
     ),
   };
 }

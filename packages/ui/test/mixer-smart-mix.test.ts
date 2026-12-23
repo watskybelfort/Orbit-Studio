@@ -232,6 +232,17 @@ describe('voz por encima del beat', () => {
     expect(res.summary).not.toMatch(/(Insert|Canal) \d/);
   });
 
+  it('el aviso concuerda: una pista se agacha, varias se agachan', () => {
+    const p = voiceAndBeat();
+    const said = () => {
+      const res = planVoiceOverBeat(p, { newId: id });
+      return res.ok ? res.summary : res.error;
+    };
+    expect(said()).toMatch(/se agacha con .* y deja hueco/);
+    lane(p, 'Bajo', 3);
+    expect(said()).toMatch(/2 pistas del beat se agachan con .* y dejan hueco/);
+  });
+
   it('es idempotente: la segunda vez no duplica ni vuelve a bajar el fader', () => {
     const p = voiceAndBeat();
     const store = new ProjectStore(p);
