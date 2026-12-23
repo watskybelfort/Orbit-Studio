@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProjectStore, createPattern } from '@orbit/core';
 import type { StyleProfile, TrackFeatures } from '@orbit/sound-library';
 import { chordName } from '../src/composer-tools';
-import { TOOLS, ToolExecutor, parseKeyRoot, parseScale, type ComposerHost } from '../src';
+import { TOOLS, ToolExecutor, parseKeyRoot, parseScale, type ComposedBeat, type ComposerHost } from '../src';
 
 function features(name: string, bpm: number): TrackFeatures {
   const lane = (hits: number[]) => Array.from({ length: 16 }, (_, i) => (hits.includes(i) ? 0.9 : 0.02));
@@ -267,6 +267,40 @@ describe('edición', () => {
     expect((await executor.execute('sections', { action: 'list' })).text).toMatch(/"Drop" \(drop\).*compás 8–16/);
     await executor.execute('sections', { action: 'remove', sectionId: 'drop' });
     expect((await executor.execute('sections', { action: 'list' })).text).toMatch(/no tiene secciones/);
+  });
+});
+
+describe('avisar a la app de lo que se compuso', () => {
+  it('compose_beat y recompose_part cuentan el beat montado; un plan sin aplicar, no', async () => {
+    const store = new ProjectStore();
+    const seen: ComposedBeat[] = [];
+    const order: string[] = [];
+    const host: ComposerHost = {
+      listProfiles: async () => [],
+      saveProfile: async () => undefined,
+      analyzeSample: async (ref) => ({ name: ref, features: null }),
+      loadSamples: async () => { order.push('samples'); },
+      onComposed: (beat) => {
+        seen.push(beat);
+        // Ya está en el proyecto cuando avisa: la app puede abrirlo.
+        order.push(store.project.channels[beat.applied.parts[0]!.channelId] ? 'beat' : 'antes de tiempo');
+      },
+    };
+    const executor = new ToolExecutor(store, undefined, undefined, undefined, undefined, undefined, host);
+    await executor.execute('compose_beat', { genre: 'trap', seed: 7, dryRun: true });
+    expect(seen).toEqual([]);
+
+    await executor.execute('compose_beat', { genre: 'trap', seed: 7, key: 'F' });
+    // Se ve antes de esperar a los samples, que pueden tardar.
+    expect(order).toEqual(['beat', 'samples']);
+    expect(seen[0]).toMatchObject({ plan: { genre: 'trap', keyRoot: 5 }, options: { seed: 7 } });
+    expect(seen[0]!.role).toBeUndefined();
+
+    const melody = seen[0]!.plan.parts.find((p) => p.role === 'melody')!;
+    await executor.execute('recompose_part', { part: 'melody', seed: 99 });
+    expect(seen[1]!.role).toBe('melody');
+    expect(seen[1]!.applied).toBe(seen[0]!.applied);
+    expect(seen[1]!.plan.parts.find((p) => p.role === 'melody')).not.toEqual(melody);
   });
 });
 

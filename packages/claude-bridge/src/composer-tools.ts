@@ -57,6 +57,15 @@ import {
   reqString,
 } from './args';
 
+/** Un beat ya montado en el proyecto, con lo que se pidió para componerlo. */
+export interface ComposedBeat {
+  plan: BeatPlan;
+  applied: AppliedBeat;
+  options: ComposeOptions;
+  /** Solo se rehízo esta parte; sin ella, el beat es entero nuevo. */
+  role?: ComposerRole;
+}
+
 /** Lo que el renderer pone para que el compositor lea audio y guarde perfiles. */
 export interface ComposerHost {
   /** Perfiles de estilo guardados (los del panel «Entrenar»). */
@@ -74,6 +83,11 @@ export interface ComposerHost {
    * MCP sin app— no hace falta: no hay motor que los toque.
    */
   loadSamples?(refs: readonly SampleRef[]): Promise<void>;
+  /**
+   * El beat ya está en el proyecto: la app lo enseña y lo recuerda para «otra
+   * melodía». Este paquete no sabe qué ventana mira nadie.
+   */
+  onComposed?(beat: ComposedBeat): void;
 }
 
 /** Audios que learn_style mide de una vez (el esquema de tools.ts anuncia el mismo tope). */
@@ -172,7 +186,7 @@ function profileSummary(p: StyleProfile): string {
 
 export class ComposerTools {
   /** El último beat montado, para recompose_part. Vive lo que vive la sesión. */
-  private last: { plan: BeatPlan; applied: AppliedBeat; profile: StyleProfile | null } | null = null;
+  private last: ComposedBeat | null = null;
 
   constructor(
     private readonly store: ProjectStore,
@@ -260,7 +274,6 @@ export class ComposerTools {
   private async composeAndApply(
     a: Record<string, unknown>,
     opts: ComposeOptions,
-    profile: StyleProfile | null,
     label: string,
   ): Promise<string> {
     let plan: BeatPlan;
@@ -276,8 +289,9 @@ export class ComposerTools {
       setTransport: optBoolean(a, 'setTempo') ?? true,
     });
     this.dispatchBatch(label, commands);
+    this.last = { plan, applied, options: opts };
+    this.host?.onComposed?.(this.last);
     await this.host?.loadSamples?.(samples);
-    this.last = { plan, applied, profile };
     return this.describe(plan, applied);
   }
 
@@ -319,7 +333,7 @@ export class ComposerTools {
     if (!isComposerGenre(genre)) throw new ToolError(`genre "${genre}" desconocido (${COMPOSER_GENRES.join(', ')})`);
     const profile = await this.findProfile(optString(a, 'profile'));
     const opts = this.composeOptions(a, profile, genre);
-    return this.composeAndApply(a, opts, profile, `Componer beat ${presetLabel(genre, opts.variant)}`);
+    return this.composeAndApply(a, opts, `Componer beat ${presetLabel(genre, opts.variant)}`);
   }
 
   // ── recompose_part ─────────────────────────────────────────────────────────
@@ -335,7 +349,7 @@ export class ComposerTools {
     }
     const seed = seedOf(a);
     const fresh = recomposePart(this.last.plan, role, seed, {
-      profile: this.last.profile,
+      profile: this.last.options.profile ?? null,
       complexity: optBoundedNumber(a, 'complexity', 0, 1),
       soundVariation: optBoundedNumber(a, 'soundVariation', 0, 1),
     });
@@ -344,11 +358,12 @@ export class ComposerTools {
     const commands = replacePartCommands(this.store.project, target, fresh, { sound });
     if (commands.length === 0) throw new ToolError('Los patrones de esa parte ya no existen');
     this.dispatchBatch(`Recomponer ${ROLE_LABELS[role]}`, commands);
-    await this.host?.loadSamples?.(registered(commands));
     this.last = {
       ...this.last,
       plan: { ...this.last.plan, parts: this.last.plan.parts.map((p) => (p.role === role ? fresh : p)) },
     };
+    this.host?.onComposed?.({ ...this.last, role });
+    await this.host?.loadSamples?.(registered(commands));
     const notes = fresh.patterns.reduce((s, p) => s + p.notes.length, 0);
     return `${ROLE_LABELS[role]} recompuesta con semilla ${seed}: ${notes} notas en ${fresh.patterns.length} patrones${sound ? ', sonido nuevo' : ''}. Un paso de undo.`;
   }
@@ -433,6 +448,6 @@ export class ComposerTools {
     const profile = createProfile(`ref-${Date.now().toString(36)}`, t.name, [t], Date.now());
     const opts = this.composeOptions(a, profile, genre);
     if (opts.influence === undefined) opts.influence = 0.7;
-    return this.composeAndApply(a, opts, profile, `Beat con la temática de "${t.name}"`);
+    return this.composeAndApply(a, opts, `Beat con la temática de "${t.name}"`);
   }
 }

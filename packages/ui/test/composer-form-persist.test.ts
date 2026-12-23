@@ -14,6 +14,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// Cada caso reimporta el grafo de state/app, y en frío con la máquina cargada
+// pasa de los 5 s de fábrica (mismo motivo que input-monitor-hot-unplug).
+vi.setConfig({ testTimeout: 60_000 });
+
 interface Rig {
   form: () => Record<string, unknown>;
   writes: Record<string, unknown>[];

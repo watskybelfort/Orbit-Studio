@@ -19,6 +19,8 @@ import {
   describePlan,
   extendProfile,
   extractTrackFeatures,
+  focusAfterCompose,
+  focusOnPart,
   GENRE_PRESETS,
   loadManifest,
   parseProfile,
@@ -29,14 +31,18 @@ import {
   type BeatPlan,
   type ComposeOptions,
   type ComposerRole,
+  type PartFocus,
   type SoundEntry,
   type StyleProfile,
   type TrackFeatures,
 } from '@orbit/sound-library';
 import { tr, type Command, type SampleRef } from '@orbit/core';
-import type { ComposerHost } from '@orbit/claude-bridge';
-import { engine, store } from './app';
+import type { ComposedBeat, ComposerHost } from '@orbit/claude-bridge';
+import { engine, setActivePattern, setPlayMode, store } from './app';
 import { decodeToMono } from './audio-analysis';
+import { useLiveInputStore } from './live-input';
+import { useRecorderStore } from './recorder';
+import { useUiStore } from './ui';
 import { readSampleBytes } from '../browser/sample-io';
 import { packEntries } from '../browser/pack-generator';
 import { pathOf } from '../browser/sound-actions';
@@ -50,6 +56,7 @@ import {
   type PlacementChoice,
   type ProjectContext,
 } from '../composer/composer-form';
+import { reactToBeat, type ComposeSituation } from '../composer/compose-focus';
 import { newArrangementName, placePlan, projectChanges } from '../composer/compose-placement';
 import { isProjectEmpty } from '../shell/start-flow';
 import type { ComposerWorkerRequest, ComposerWorkerResponse } from '../composer/composer-worker-protocol';
@@ -74,7 +81,7 @@ interface ComposerState {
   /** Última línea que contar (qué se compuso, qué se aprendió, qué falló). */
   status: string | null;
   error: string | null;
-  /** El último beat montado, para «otra melodía». */
+  /** El último beat montado (desde el panel o por Claude), para «otra melodía». */
   last: { plan: BeatPlan; applied: AppliedBeat; options: ComposeOptions } | null;
 }
 
@@ -342,6 +349,53 @@ function registeredIn(commands: readonly Command[]): SampleRef[] {
   return commands.flatMap((c) => (c.type === 'registerSample' ? [c.sample] : []));
 }
 
+// ── Enseñarlo ────────────────────────────────────────────────────────────────
+
+function situation(): ComposeSituation {
+  const { playing, playMode, loopRegion } = useUiStore.getState();
+  const sounding = engine.playMode.mode === 'pattern' ? engine.playMode.patternId : null;
+  return {
+    playing,
+    playMode,
+    loopRegion,
+    recording: useRecorderStore.getState().phase !== 'idle' || (playing && useLiveInputStore.getState().armed),
+    soundingPatternAlive: sounding !== null && store.project.patterns[sounding] !== undefined,
+  };
+}
+
+function openInEditors({ patternId, channelId }: PartFocus): void {
+  setActivePattern(patternId);
+  useUiStore.setState({ pianoRollChannelId: channelId });
+}
+
+/** Un beat recién montado: a la vista y listo para sonar (V24-01). */
+function presentBeat(plan: BeatPlan, applied: AppliedBeat): void {
+  const focus = focusAfterCompose(store.project, plan, applied);
+  if (!focus) return;
+  const { show, cue, dropLoop } = reactToBeat(situation(), focus.startBeat);
+  if (show) openInEditors(focus);
+  if (dropLoop) {
+    useUiStore.setState({ loopRegion: null });
+    engine.setLoop(0, 0, true);
+  }
+  if (cue) {
+    setPlayMode('song');
+    engine.seek(focus.startBeat);
+    useUiStore.setState({ positionBeats: focus.startBeat });
+  }
+}
+
+/** Una parte rehecha: se abre la suya, sin mover el Play. */
+function presentPart(plan: BeatPlan, applied: AppliedBeat, role: ComposerRole): void {
+  const focus = focusOnPart(plan, applied, role);
+  if (!focus || !reactToBeat(situation(), 0).show) return;
+  // Si ya se mira un patrón de esa parte (el del verso), se queda el que está.
+  const { activePatternId } = useUiStore.getState();
+  const own = Object.values(applied.parts.find((p) => p.role === role)?.patterns ?? {});
+  const patternId = own.find((id) => id === activePatternId) ?? focus.patternId;
+  openInEditors({ ...focus, patternId });
+}
+
 // ── Componer ─────────────────────────────────────────────────────────────────
 
 /** Lo que el formulario necesita saber del proyecto abierto (tempo, tonalidad, si ya suena algo). */
@@ -372,6 +426,7 @@ export function composeIntoProject(options: ComposeOptions, placement: Placement
     const label = tr(`Componer beat (${describePlan(plan).split(' · ')[0]})`, `Compose beat (${describePlan(plan).split(' · ')[0]})`);
     store.dispatch({ type: 'batch', label, commands }, { label });
     void loadSamplesIntoEngine(samples);
+    presentBeat(plan, applied);
     const after = store.project;
     const extra = [
       ...(arrangement ? [tr(`En el arreglo nuevo «${arrangement.name}».`, `In the new arrangement “${arrangement.name}”.`)] : []),
@@ -419,6 +474,7 @@ export function recomposeLast(role: ComposerRole, newSound: boolean): void {
   const label = tr(`Recomponer ${part.name}`, `Recompose ${part.name}`);
   store.dispatch({ type: 'batch', label, commands }, { label });
   void loadSamplesIntoEngine(registeredIn(commands));
+  presentPart(last.plan, last.applied, role);
   useComposerStore.setState({
     last: { ...last, plan: { ...last.plan, parts: last.plan.parts.map((p) => (p.role === role ? part : p)) } },
     status: tr(
@@ -440,6 +496,11 @@ export function composerHost(): ComposerHost {
     },
     saveProfile,
     loadSamples: loadSamplesIntoEngine,
+    onComposed({ plan, applied, options, role }: ComposedBeat) {
+      useComposerStore.setState({ last: { plan, applied, options } });
+      if (role) presentPart(plan, applied, role);
+      else presentBeat(plan, applied);
+    },
     async analyzeSample(ref) {
       const { name, bytes } = await bytesOfRef(ref);
       if (!bytes) return { name, features: null };
