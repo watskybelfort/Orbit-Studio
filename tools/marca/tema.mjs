@@ -2,8 +2,8 @@
 //
 // Una cascada pequeña: solo mira las reglas que apuntan a la raíz (`:root`,
 // `html`, `[data-theme='light']`, `:not([data-style='classic'])`…). Lo demás no
-// define tokens, y se salta. Manda lo mismo que en el navegador: primero la
-// especificidad y, a igualdad, lo que va detrás.
+// define tokens, y se salta. Manda lo mismo que en el navegador: primero lo que
+// va sin capa, luego la especificidad y, a igualdad, lo que va detrás.
 import { leerColor } from './color.mjs';
 
 /** Los bloques de una hoja, sin comentarios: [lo de antes de la llave, lo de dentro]. */
@@ -61,12 +61,16 @@ function acierta(selector, atributos) {
 export function leerTema(hojas, { tema = 'dark', estilo = 'soft' } = {}) {
   const atributos = { 'data-theme': tema, 'data-style': estilo };
   const valores = new Map();
-  for (const [cabeza, dentro] of hojas.flatMap((css) => [...bloques(css)])) {
-    const pesos = cabeza.split(',').map((s) => acierta(s, atributos)).filter((p) => p !== null);
-    if (!pesos.length) continue;
-    const peso = Math.max(...pesos);
-    for (const [, nombre, texto] of dentro.matchAll(/(--[\w-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g)) {
-      if (peso >= (valores.get(nombre)?.peso ?? 0)) valores.set(nombre, { texto: texto.replace(/\s+/g, ' '), peso });
+  for (const css of hojas) {
+    // La hoja que ordena las capas se queda fuera de ellas y les gana (tools/vite/capa-hoy.ts).
+    const sinCapa = /^\s*@layer[^{;]+;/m.test(css) ? 1000 : 0;
+    for (const [cabeza, dentro] of bloques(css)) {
+      const pesos = cabeza.split(',').map((s) => acierta(s, atributos)).filter((p) => p !== null);
+      if (!pesos.length) continue;
+      const peso = sinCapa + Math.max(...pesos);
+      for (const [, nombre, texto] of dentro.matchAll(/(--[\w-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g)) {
+        if (peso >= (valores.get(nombre)?.peso ?? 0)) valores.set(nombre, { texto: texto.replace(/\s+/g, ' '), peso });
+      }
     }
   }
 

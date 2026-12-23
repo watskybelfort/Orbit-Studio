@@ -44,6 +44,12 @@ describe('leer los colores de un tema', () => {
     expect(aCss(leerTema([css], { tema: 'light', estilo: 'classic' }).color('--b'))).toBe('#333333');
   });
 
+  it('la hoja que ordena las capas va sin capa, y gana aunque pese menos y vaya delante', () => {
+    const v4 = '@layer hoy, kit, modulo;\n:root { --a: #111111; }';
+    const hoy = "html[data-theme='light'] { --a: #222222; }";
+    expect(aCss(leerTema([v4, hoy], { tema: 'light' }).color('--a'))).toBe('#111111');
+  });
+
   it('ante algo que no entiende, se para en vez de inventar', () => {
     expect(() => leerColor('hwb(200 10% 20%)')).toThrow(/no sé leer/);
     expect(() => leerTema([':root { --a: var(--no-existe); }']).color('--a')).toThrow(/no-existe/);
