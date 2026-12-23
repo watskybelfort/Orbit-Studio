@@ -1,0 +1,25 @@
+<!-- Molde: lo rellena preparar.mjs, que escribe el de verdad fuera del repo. Sin red, sin micro y sin portapapeles. -->
+<Configuration>
+  <Networking>Disable</Networking>
+  <VGpu>Disable</VGpu>
+  <AudioInput>Disable</AudioInput>
+  <VideoInput>Disable</VideoInput>
+  <ClipboardRedirection>Disable</ClipboardRedirection>
+  <PrinterRedirection>Disable</PrinterRedirection>
+  <MemoryInMB>4096</MemoryInMB>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>{{ENTRADA}}</HostFolder>
+      <SandboxFolder>C:\orbit\entrada</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>{{INFORME}}</HostFolder>
+      <SandboxFolder>C:\orbit\informe</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File C:\orbit\entrada\prueba.ps1</Command>
+  </LogonCommand>
+</Configuration>

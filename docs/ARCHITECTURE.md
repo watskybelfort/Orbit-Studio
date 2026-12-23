@@ -299,9 +299,14 @@
   `resources/orbit-archivos.txt` (la lista que escribe
   `tools/instalador/inventario.mjs` al empaquetar) y `Motor.cs` cambia una por otra
   archivo a archivo, con vuelta atrás desde el disco si algo falla o se va la luz.
-  Lo que no está en la lista de una versión no se mueve ni se borra.
+  Lo que no está en la lista de una versión no se mueve ni se borra, y un sonido de
+  la lista con otro tamaño lo cambió la persona: queda al lado, con «(tuyo)». Hasta
+  la 4.0.0 no hay lista, y lo que medía cada sonido está en `sonidos-de-antes.txt`.
+  Si el motor muere a mitad, NSIS le pide `--devolver`, y solo dice que todo sigue
+  igual si ese da 0. Instalar y quitar comparten un mutex, y el motor tiene el suyo.
   Se prueba sin instalar nada: `tools/instalador/ventana.test.ts` y
-  `tools/qa/compilar-instalador.mjs`.
+  `tools/qa/compilar-instalador.mjs`. La prueba con instaladores de verdad va en
+  Windows Sandbox: `tools/instalador/sandbox/preparar.mjs` la deja lista.
 - `src/main/ai/`: IA local (transcripción y stems). `model-catalog.ts` fija
   cada modelo archivo a archivo (revisión, tamaño, sha256); `model-store.ts`
   los baja a `userData/models` solo desde hosts de Hugging Face y con escritura
