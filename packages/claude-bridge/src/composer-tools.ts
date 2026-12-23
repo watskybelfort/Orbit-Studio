@@ -16,6 +16,7 @@
 
 import { SCALES, projectKeyLabel, type Command, type ProjectStore, type SampleRef } from '@orbit/core';
 import {
+  COMPOSE_BPM,
   COMPOSER_GENRES,
   COMPOSER_MOODS,
   COMPOSER_ROLES,
@@ -25,6 +26,7 @@ import {
   ROLE_LABELS,
   SHAPE_TOTAL,
   composeBeat,
+  composedTempoAfter,
   createProfile,
   describePlan,
   extendProfile,
@@ -33,10 +35,15 @@ import {
   isComposerMood,
   genreVariants,
   presetLabel,
+  presetOf,
   isComposerRole,
   planToCommands,
   recomposePart,
   replacePartCommands,
+  songContext,
+  songDefaults,
+  tempoFitsGenre,
+  tempoWasChosen,
   type AppliedBeat,
   type BeatPlan,
   type ComposeOptions,
@@ -44,6 +51,7 @@ import {
   type ComposerMood,
   type ComposerRole,
   type PlanChord,
+  type SongContext,
   type StyleProfile,
   type TrackFeatures,
 } from '@orbit/sound-library';
@@ -62,8 +70,8 @@ export interface ComposedBeat {
   plan: BeatPlan;
   applied: AppliedBeat;
   options: ComposeOptions;
-  /** Solo se rehízo esta parte; sin ella, el beat es entero nuevo. */
-  role?: ComposerRole;
+  /** El tempo, si lo decidió el compositor y no la persona: el siguiente beat puede cambiarlo. */
+  composedTempo?: number;
 }
 
 /** Lo que el renderer pone para que el compositor lea audio y guarde perfiles. */
@@ -84,10 +92,15 @@ export interface ComposerHost {
    */
   loadSamples?(refs: readonly SampleRef[]): Promise<void>;
   /**
-   * El beat ya está en el proyecto: la app lo enseña y lo recuerda para «otra
-   * melodía». Este paquete no sabe qué ventana mira nadie.
+   * El beat ya está en el proyecto, entero o con una sola parte rehecha: la app
+   * lo recuerda y lo enseña. Este paquete no sabe qué ventana mira nadie.
    */
-  onComposed?(beat: ComposedBeat): void;
+  onComposed?(beat: ComposedBeat, role?: ComposerRole): void;
+  /**
+   * El último beat montado en la app, también el del panel Compositor: el género,
+   * el tempo y las partes por rehacer son los mismos los pida quien los pida.
+   */
+  lastBeat?(): ComposedBeat | null;
 }
 
 /** Audios que learn_style mide de una vez (el esquema de tools.ts anuncia el mismo tope). */
@@ -185,13 +198,22 @@ function profileSummary(p: StyleProfile): string {
 }
 
 export class ComposerTools {
-  /** El último beat montado, para recompose_part. Vive lo que vive la sesión. */
-  private last: ComposedBeat | null = null;
+  /** El último beat que montó Claude. Vive lo que vive la sesión. */
+  private composed: ComposedBeat | null = null;
 
   constructor(
     private readonly store: ProjectStore,
     private readonly host?: ComposerHost,
   ) {}
+
+  private get last(): ComposedBeat | null {
+    return this.host?.lastBeat?.() ?? this.composed;
+  }
+
+  private remember(beat: ComposedBeat, role?: ComposerRole): void {
+    this.composed = beat;
+    this.host?.onComposed?.(beat, role);
+  }
 
   /**
    * Género del último beat montado, si alguna de sus partes sigue en el
@@ -200,9 +222,10 @@ export class ComposerTools {
    * trap a doble tiempo.
    */
   lastGenre(): ComposerGenre | null {
-    if (!this.last) return null;
+    const { last } = this;
+    if (!last) return null;
     const channels = this.store.project.channels;
-    return this.last.applied.parts.some((p) => Object.hasOwn(channels, p.channelId)) ? this.last.plan.genre : null;
+    return last.applied.parts.some((p) => Object.hasOwn(channels, p.channelId)) ? last.plan.genre : null;
   }
 
   private dispatchBatch(label: string, commands: Parameters<ProjectStore['dispatch']>[0][]): void {
@@ -252,8 +275,17 @@ export class ComposerTools {
 
   // ── compose_beat ───────────────────────────────────────────────────────────
 
-  private composeOptions(a: Record<string, unknown>, profile: StyleProfile | null, genre: ComposerGenre): ComposeOptions {
-    return {
+  /**
+   * Lo pedido y, para lo que no se pidió, lo que el tema ya tenga puesto: la
+   * misma regla que «Auto» en el panel (`songDefaults`).
+   */
+  private composeOptions(
+    a: Record<string, unknown>,
+    profile: StyleProfile | null,
+    genre: ComposerGenre,
+    isReference = false,
+  ): ComposeOptions {
+    const asked: ComposeOptions = {
       genre,
       variant: optString(a, 'variant'),
       seed: seedOf(a),
@@ -269,6 +301,28 @@ export class ComposerTools {
       progression: parseProgression(a['progression']),
       mood: parseMood(a['mood']),
     };
+    // Con setTempo=false el tema no se mueve: el beat va a su tempo o no encajaría.
+    const { tempo } = this.store.project;
+    if (asked.bpm === undefined && optBoolean(a, 'setTempo') === false && tempo >= COMPOSE_BPM.min && tempo <= COMPOSE_BPM.max) {
+      asked.bpm = tempo;
+    }
+    return { ...asked, ...songDefaults(asked, this.song(), isReference) };
+  }
+
+  private song(): SongContext {
+    return songContext(this.store.project, this.last?.composedTempo);
+  }
+
+  /** El tempo, si el tema tenía uno elegido y cambió, o si no es de los del género: para poder preguntarlo. */
+  private tempoNote(plan: BeatPlan, before: SongContext): string | null {
+    if (!tempoWasChosen(before)) return null;
+    const { name, bpm } = presetOf(plan.genre, plan.variant);
+    const now = this.store.project.tempo;
+    if (Math.abs(now - before.tempo) > 0.05) {
+      return `El tempo del tema pasó de ${before.tempo} a ${now} BPM. Para dejarlo como estaba: deshaz y repite con bpm=${before.tempo}.`;
+    }
+    if (Math.abs(plan.bpm - now) > 0.05 || tempoFitsGenre(plan.bpm, plan.genre, plan.variant)) return null;
+    return `El beat va al tempo del tema, ${now} BPM, y ${name} suele ir de ${bpm.min} a ${bpm.max}. Si se prefiere el del género: deshaz y repite con bpm=${bpm.default}.`;
   }
 
   private async composeAndApply(
@@ -284,15 +338,15 @@ export class ComposerTools {
     }
     if (optBoolean(a, 'dryRun')) return `PLAN (sin aplicar): ${this.describe(plan, null)}`;
     const startBar = optBoundedNumber(a, 'startBar', 0, 10_000);
+    const song = this.song();
     const { commands, applied, samples } = planToCommands(this.store.project, plan, {
       startBar: startBar === undefined ? undefined : Math.floor(startBar),
       setTransport: optBoolean(a, 'setTempo') ?? true,
     });
     this.dispatchBatch(label, commands);
-    this.last = { plan, applied, options: opts };
-    this.host?.onComposed?.(this.last);
+    this.remember({ plan, applied, options: opts, composedTempo: composedTempoAfter(song, opts, plan) });
     await this.host?.loadSamples?.(samples);
-    return this.describe(plan, applied);
+    return [this.describe(plan, applied), this.tempoNote(plan, song)].filter((x) => x !== null).join('\n');
   }
 
   private describe(plan: BeatPlan, applied: AppliedBeat | null): string {
@@ -341,15 +395,16 @@ export class ComposerTools {
   async recomposePartTool(a: Record<string, unknown>): Promise<string> {
     const role = reqString(a, 'part');
     if (!isComposerRole(role)) throw new ToolError(`part "${role}" desconocida (${COMPOSER_ROLES.join(', ')})`);
-    if (!this.last) throw new ToolError('No hay beat compuesto en esta sesión: usa compose_beat primero');
-    const target = this.last.applied.parts.find((p) => p.role === role);
+    const { last } = this;
+    if (!last) throw new ToolError('No hay beat compuesto en esta sesión: usa compose_beat primero');
+    const target = last.applied.parts.find((p) => p.role === role);
     if (!target) throw new ToolError(`El último beat no tiene la parte "${role}"`);
     if (!this.store.project.channels[target.channelId]) {
       throw new ToolError(`El canal de "${role}" ya no está en el proyecto (lo borraron): compón otro beat`);
     }
     const seed = seedOf(a);
-    const fresh = recomposePart(this.last.plan, role, seed, {
-      profile: this.last.options.profile ?? null,
+    const fresh = recomposePart(last.plan, role, seed, {
+      profile: last.options.profile ?? null,
       complexity: optBoundedNumber(a, 'complexity', 0, 1),
       soundVariation: optBoundedNumber(a, 'soundVariation', 0, 1),
     });
@@ -358,11 +413,7 @@ export class ComposerTools {
     const commands = replacePartCommands(this.store.project, target, fresh, { sound });
     if (commands.length === 0) throw new ToolError('Los patrones de esa parte ya no existen');
     this.dispatchBatch(`Recomponer ${ROLE_LABELS[role]}`, commands);
-    this.last = {
-      ...this.last,
-      plan: { ...this.last.plan, parts: this.last.plan.parts.map((p) => (p.role === role ? fresh : p)) },
-    };
-    this.host?.onComposed?.({ ...this.last, role });
+    this.remember({ ...last, plan: { ...last.plan, parts: last.plan.parts.map((p) => (p.role === role ? fresh : p)) } }, role);
     await this.host?.loadSamples?.(registered(commands));
     const notes = fresh.patterns.reduce((s, p) => s + p.notes.length, 0);
     return `${ROLE_LABELS[role]} recompuesta con semilla ${seed}: ${notes} notas en ${fresh.patterns.length} patrones${sound ? ', sonido nuevo' : ''}. Un paso de undo.`;
@@ -446,7 +497,7 @@ export class ComposerTools {
     if (rawGenre !== undefined && !isComposerGenre(rawGenre)) throw new ToolError(`genre "${rawGenre}" desconocido (${COMPOSER_GENRES.join(', ')})`);
     const genre: ComposerGenre = (rawGenre as ComposerGenre | undefined) ?? guessGenre(t);
     const profile = createProfile(`ref-${Date.now().toString(36)}`, t.name, [t], Date.now());
-    const opts = this.composeOptions(a, profile, genre);
+    const opts = this.composeOptions(a, profile, genre, true);
     if (opts.influence === undefined) opts.influence = 0.7;
     return this.composeAndApply(a, opts, `Beat con la temática de "${t.name}"`);
   }

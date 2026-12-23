@@ -794,7 +794,8 @@ export const TOOLS: ToolDef[] = [
       'en su canal (con su sonido e insertos), su pista de mixer, sus patrones (uno por tipo de ' +
       'sección) y su pista de playlist; más las secciones del arreglo y la cadena del master. Todo ' +
       'en UN paso de undo, detrás de lo que ya haya en la playlist. Es determinista: misma semilla ' +
-      '+ mismos argumentos = mismo beat. Todo lo que no pases lo decide el género (o el perfil). ' +
+      '+ mismos argumentos = mismo beat. Sin bpm, key o scale se usa lo que el tema ya tenga puesto; lo ' +
+      'demás que no pases lo decide el género (o el perfil). ' +
       'Úsala para encargos concretos: "neo perreo en F# frigio a 98 con solo batería y bajo" es ' +
       'genre=neoperreo, key="F#", scale="Frigio", bpm=98, parts=["kick","snare","hats","perc","bass"]. ' +
       'Con dryRun describe el plan sin tocar el proyecto. Después, recompose_part cambia una parte.',
@@ -808,8 +809,8 @@ export const TOOLS: ToolDef[] = [
           description: 'Variante del género (ver list_genres): p. ej. trap "duro" o "crudo", reggaeton "moderno", neoperreo "oscuro". Sin ella, la de siempre.',
         },
         seed: { type: 'number', minimum: 0, description: 'Semilla (por defecto, al azar; se devuelve para repetir).' },
-        bpm: { type: 'number', minimum: 40, maximum: 250, description: 'Tempo fijo.' },
-        key: { type: 'string', description: 'Tónica: "C", "F#", "Bb"…' },
+        bpm: { type: 'number', minimum: 40, maximum: 250, description: 'Tempo fijo (sin él, el del tema si alguien lo eligió; si no, el del género).' },
+        key: { type: 'string', description: 'Tónica: "C", "F#", "Bb"… (sin ella, la del tema si la tiene; la puesta a mano no se cambia).' },
         scale: { type: 'string', description: `Escala: ${Object.keys(SCALES).join(', ')} (o "major"/"minor").` },
         shape: {
           description: '"song" (forma completa del género, por defecto), "loop" (un bucle) o 0..5: 0-2 de club (intro/subida/drop), 3-5 de canción de rap (versos de 16, hooks de 8; la 5 es larga, con breakdown).',

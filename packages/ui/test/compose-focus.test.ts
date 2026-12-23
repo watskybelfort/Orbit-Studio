@@ -51,7 +51,7 @@ describe('qué mueve un beat recién montado', () => {
   });
 });
 
-describe('componer en un proyecto en blanco', () => {
+describe('componer de verdad', () => {
   type App = typeof import('../src/state/app');
   let app: App;
   let ui: (typeof import('../src/state/ui'))['useUiStore'];
@@ -90,6 +90,14 @@ describe('componer en un proyecto en blanco', () => {
     const before = JSON.stringify(openNotes().map((n) => [n.start, n.key]));
     composer.recomposeLast('melody', false);
     expect(composer.useComposerStore.getState().error).toBeNull();
+    expect(JSON.stringify(openNotes().map((n) => [n.start, n.key]))).not.toBe(before);
+  });
+
+  it('Claude rehace la melodía de un beat hecho en el panel', async () => {
+    composer.composeIntoProject({ genre: 'boombap', seed: 3 });
+    const executor = new ToolExecutor(app.store, undefined, undefined, undefined, undefined, undefined, composer.composerHost());
+    const before = JSON.stringify(openNotes().map((n) => [n.start, n.key]));
+    await executor.execute('recompose_part', { part: 'melody', seed: 99 });
     expect(JSON.stringify(openNotes().map((n) => [n.start, n.key]))).not.toBe(before);
   });
 

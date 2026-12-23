@@ -270,18 +270,100 @@ describe('edición', () => {
   });
 });
 
+describe('lo que el tema ya tiene puesto (V24-03)', () => {
+  it('sin bpm ni key, un proyecto en blanco con 150 BPM y Fa menor a mano recibe un beat a 150 y en Fa menor', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'setTempo', tempo: 150 });
+    store.dispatch({ type: 'setProjectKey', key: { root: 5, scale: 'Menor natural', source: 'manual' } });
+    const { text } = await executor.execute('compose_beat', { genre: 'trap', seed: 3 });
+    expect(text).toMatch(/150 BPM/);
+    expect(text).toMatch(/Fa menor natural/i);
+    expect(text).not.toMatch(/sigue en|pasó de|suele ir/);
+    expect(store.project.tempo).toBe(150);
+  });
+
+  it('lo que se pide gana, y se dice que el tema sigue en la suya', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'setTempo', tempo: 150 });
+    store.dispatch({ type: 'setProjectKey', key: { root: 5, scale: 'Menor natural', source: 'manual' } });
+    const { text } = await executor.execute('compose_beat', { genre: 'trap', seed: 3, bpm: 140, key: 'B' });
+    expect(store.project.tempo).toBe(140);
+    expect(text).toMatch(/sigue en Fa menor natural/);
+    expect(text).toMatch(/pasó de 150 a 140 BPM/);
+  });
+
+  it('un tempo elegido que no es del género se respeta, y la respuesta ofrece el otro', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'setTempo', tempo: 100 });
+    const { text } = await executor.execute('compose_beat', { genre: 'trap', seed: 3 });
+    expect(store.project.tempo).toBe(100);
+    expect(text).toMatch(/Trap suele ir de 130 a 160.*bpm=142/);
+  });
+
+  it('cambiar de género tras otro beat sigue dando su tempo, y dice que el del tema cambió', async () => {
+    const { store, executor } = setup();
+    await executor.execute('compose_beat', { genre: 'trap', seed: 3 });
+    const trap = store.project.tempo;
+    const { text } = await executor.execute('compose_beat', { genre: 'reggaeton', seed: 3 });
+    expect(store.project.tempo).toBeLessThan(103);
+    expect(text).toContain(`pasó de ${trap} a ${store.project.tempo} BPM`);
+  });
+
+  it('un tempo elegido lo sigue siendo en el segundo beat, sea del género que sea', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'setTempo', tempo: 100.5 });
+    for (const genre of ['trap', 'trap', 'techno', 'trap']) {
+      await executor.execute('compose_beat', { genre, seed: 3, shape: 'loop', loopBars: 2 });
+      expect(store.project.tempo, genre).toBe(100.5);
+    }
+  });
+
+  it('el que puso el género se arrastra: dos traps y un reggaetón no se quedan a 142', async () => {
+    const { store, executor } = setup();
+    for (const genre of ['trap', 'trap', 'reggaeton']) {
+      await executor.execute('compose_beat', { genre, seed: 3, shape: 'loop', loopBars: 2 });
+    }
+    expect(store.project.tempo).toBeLessThan(103);
+  });
+
+  it('con setTempo=false el tema no se mueve y el beat va a su tempo', async () => {
+    const { store, executor } = setup();
+    const { text } = await executor.execute('compose_beat', { genre: 'boombap', seed: 3, setTempo: false });
+    expect(store.project.tempo).toBe(140);
+    expect(text).toMatch(/^Boom bap · 140 BPM/);
+  });
+
+  it('un proyecto sin tocar no da explicaciones', async () => {
+    const { executor } = setup();
+    const { text } = await executor.execute('compose_beat', { genre: 'trap', seed: 3 });
+    expect(text).not.toMatch(/pasó de|suele ir/);
+  });
+
+  it('una referencia pone su tempo, pero no le gana a la tonalidad a mano', async () => {
+    const { store, executor } = setup();
+    store.dispatch({ type: 'setProjectKey', key: { root: 5, scale: 'Menor natural', source: 'manual' } });
+    await executor.execute('compose_from_reference', { sample: 'mi rave', seed: 1 });
+    expect(store.project.tempo).toBeGreaterThan(150);
+    expect(store.project.key).toMatchObject({ root: 5, source: 'manual' });
+    const { text } = await executor.execute('compose_from_reference', { sample: 'mi rave', seed: 1 });
+    expect(text).not.toMatch(/sigue en/);
+  });
+});
+
 describe('avisar a la app de lo que se compuso', () => {
   it('compose_beat y recompose_part cuentan el beat montado; un plan sin aplicar, no', async () => {
     const store = new ProjectStore();
     const seen: ComposedBeat[] = [];
+    const roles: unknown[] = [];
     const order: string[] = [];
     const host: ComposerHost = {
       listProfiles: async () => [],
       saveProfile: async () => undefined,
       analyzeSample: async (ref) => ({ name: ref, features: null }),
       loadSamples: async () => { order.push('samples'); },
-      onComposed: (beat) => {
+      onComposed: (beat, role) => {
         seen.push(beat);
+        roles.push(role);
         // Ya está en el proyecto cuando avisa: la app puede abrirlo.
         order.push(store.project.channels[beat.applied.parts[0]!.channelId] ? 'beat' : 'antes de tiempo');
       },
@@ -294,11 +376,11 @@ describe('avisar a la app de lo que se compuso', () => {
     // Se ve antes de esperar a los samples, que pueden tardar.
     expect(order).toEqual(['beat', 'samples']);
     expect(seen[0]).toMatchObject({ plan: { genre: 'trap', keyRoot: 5 }, options: { seed: 7 } });
-    expect(seen[0]!.role).toBeUndefined();
 
     const melody = seen[0]!.plan.parts.find((p) => p.role === 'melody')!;
     await executor.execute('recompose_part', { part: 'melody', seed: 99 });
-    expect(seen[1]!.role).toBe('melody');
+    // Entero la primera vez; la segunda, solo su melodía.
+    expect(roles).toEqual([undefined, 'melody']);
     expect(seen[1]!.applied).toBe(seen[0]!.applied);
     expect(seen[1]!.plan.parts.find((p) => p.role === 'melody')).not.toEqual(melody);
   });

@@ -1,35 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { createChannel, ProjectStore, type ProjectKey } from '@orbit/core';
-import { composeBeat } from '@orbit/sound-library';
+import { composeBeat, type SongContext } from '@orbit/sound-library';
 import {
-  autoFromProject,
   bpmHint,
   composeNotices,
   defaultForm,
+  keyHints,
   missingPartsNote,
   parseForm,
-  tempoFitsGenre,
   toComposeOptions,
-  type ProjectContext,
+  type ComposerForm,
 } from '../src/composer/composer-form';
 import { newArrangementName, placePlan, projectChanges } from '../src/composer/compose-placement';
 import { readSource } from './read-source';
 
-/** El Compositor respeta el proyecto en el que compone (crítico externo C-08). */
+/** El Compositor respeta el tema en el que compone (C-08, V24-03). La regla se prueba en sound-library. */
 const minor: ProjectKey = { root: 0, scale: 'Menor natural', source: 'manual' };
-const withBeat = (tempo: number, key?: ProjectKey): ProjectContext => ({ tempo, key, hasContent: true });
+const withBeat = (tempo: number, key?: ProjectKey): SongContext => ({ tempo, key, hasContent: true });
+const blank = (tempo = 140, key?: ProjectKey): SongContext => ({ ...withBeat(tempo, key), hasContent: false });
 
-describe('«Auto» respeta el proyecto', () => {
-  it('tempo del proyecto dentro del rango del género: se compone a ese tempo', () => {
-    expect(tempoFitsGenre(142, 'trap')).toBe(true);
+describe('«Auto» respeta el tema', () => {
+  it('su tempo se compone tal cual', () => {
     const opts = toComposeOptions(defaultForm(1), [], null, withBeat(142));
     expect(opts.bpm).toBe(142);
     expect(composeBeat(opts).bpm).toBe(142);
   });
 
-  it('fuera del rango, o con el proyecto vacío, decide el género', () => {
-    expect(autoFromProject(defaultForm(1), withBeat(100)).bpm).toBeUndefined();
-    expect(autoFromProject(defaultForm(1), { tempo: 142, key: minor, hasContent: false })).toEqual({});
+  it('también en un proyecto en blanco, si se pusieron a mano', () => {
+    const opts = toComposeOptions(defaultForm(1), [], null, blank(150, { ...minor, root: 5 }));
+    expect(opts).toMatchObject({ bpm: 150, keyRoot: 5, scale: 'Menor natural' });
+    // El de fábrica no lo puso nadie: decide el género.
+    const auto = toComposeOptions(defaultForm(1), [], null, blank());
+    expect(auto.bpm).toBeUndefined();
+    expect(auto.keyRoot).toBeUndefined();
   });
 
   it('la tonalidad del tema entra como tonalidad del beat: no se cambia', () => {
@@ -48,22 +51,91 @@ describe('«Auto» respeta el proyecto', () => {
     expect(opts.keyRoot).toBe(5);
   });
 
-  it('la pista del campo Tempo dice el número que va a salir', () => {
-    expect(bpmHint('trap', null, withBeat(142))).toMatch(/^142 /);
-    expect(bpmHint('trap', null, withBeat(100))).toBe('142 (130–160)');
+  it('los campos en Auto dicen lo que va a salir', () => {
+    expect(bpmHint('trap', null, withBeat(97.5))).toBe('97,5 del tema');
+    expect(bpmHint('trap', null, blank())).toBe('142 (130–160)');
+    const form = defaultForm(1);
+    expect(keyHints(form, blank(140, minor))).toEqual({ root: 'Auto · Do del tema', scale: 'Escala del tema' });
+    expect(keyHints(form, blank())).toEqual({ root: 'Auto', scale: 'Escala del género' });
+    // Con otra tónica, la escala del tema ya no pinta nada.
+    expect(keyHints({ ...form, keyRoot: 7 }, blank(140, minor)).scale).toBe('Escala del género');
   });
 });
 
-describe('dice lo que va a cambiar antes de pulsar', () => {
-  it('nada que decir si se respeta todo, o con el proyecto vacío', () => {
+describe('dice lo que no coincide antes de pulsar, con su salida al lado', () => {
+  /** Lo que queda en el formulario tras elegir una salida del aviso. */
+  const choose = (form: ComposerForm, song: SongContext, label: RegExp) => {
+    const choice = composeNotices(form, song).flatMap((n) => n.choices).find((c) => label.test(c.label));
+    expect(choice, String(label)).toBeDefined();
+    return { form: { ...form, ...choice!.form }, song: { ...song, key: choice!.key ?? song.key } };
+  };
+  const composed = (form: ComposerForm, song: SongContext) => toComposeOptions(form, [], null, song);
+
+  it('nada que decir si coincide, o si nadie eligió nada', () => {
     expect(composeNotices(defaultForm(1), withBeat(142, minor))).toEqual([]);
-    expect(composeNotices(defaultForm(1), { tempo: 90, key: undefined, hasContent: false })).toEqual([]);
+    expect(composeNotices(defaultForm(1), blank(150, minor))).toEqual([]);
+    expect(composeNotices(defaultForm(1), blank())).toEqual([]);
   });
 
-  it('tempo fuera de rango y tema sin tonalidad: lo avisa', () => {
-    const notes = composeNotices(defaultForm(1), withBeat(100));
-    expect(notes).toHaveLength(2);
-    expect(notes[0]).toMatch(/100/);
+  it('un tempo raro para el género se respeta y se ofrece el del género', () => {
+    const form = defaultForm(1);
+    const song = blank(100);
+    expect(composeNotices(form, song).map((n) => n.text)).toEqual(['Trap suele ir de 130 a 160 BPM y el tema va a 100: el beat saldrá a 100.']);
+    const changed = choose(form, song, /^Usar 142$/);
+    expect(composed(changed.form, song).bpm).toBe(142);
+    // Elegido el otro, el aviso cuenta lo que cambia y deja volver.
+    const back = choose(changed.form, song, /^Dejarlo en 100$/);
+    expect(composed(back.form, song).bpm).toBe(100);
+  });
+
+  it('el tempo del beat anterior lo cambia otro género, y se puede conservar', () => {
+    const form: ComposerForm = { ...defaultForm(1), genre: 'reggaeton' };
+    const song = { ...withBeat(142, minor), composedTempo: 142 };
+    expect(composeNotices(form, song)[0]!.text).toBe('Componer cambia el tempo del tema, de 142 a unos 96 BPM: Reggaetón va de 90 a 102.');
+    expect(composed(form, song).bpm).toBeUndefined();
+    expect(composed(choose(form, song, /^Dejarlo en 142$/).form, song).bpm).toBe(142);
+  });
+
+  it('otra tónica que la puesta a mano: se usa la del tema o se cambia el tema, y deja de avisar', () => {
+    const song = blank(140, { ...minor, root: 5 });
+    const form: ComposerForm = { ...defaultForm(1), keyRoot: 11 };
+    expect(composeNotices(form, song).map((n) => n.text)).toEqual(['El beat va en Si y el tema en Fa menor natural.']);
+
+    const usar = choose(form, song, /^Usar Fa/);
+    expect(composed(usar.form, usar.song)).toMatchObject({ keyRoot: 5, scale: 'Menor natural' });
+    expect(composeNotices(usar.form, usar.song)).toEqual([]);
+
+    const cambiar = choose(form, song, /^Cambiar el tema$/);
+    expect(cambiar.song.key).toEqual({ root: 11, scale: 'Menor natural', source: 'manual' });
+    expect(composed(cambiar.form, cambiar.song)).toMatchObject({ keyRoot: 11, scale: 'Menor natural' });
+    expect(composeNotices(cambiar.form, cambiar.song)).toEqual([]);
+  });
+
+  it('la misma tónica con otra escala también se dice', () => {
+    const form: ComposerForm = { ...defaultForm(1), scale: 'Dórico' };
+    expect(composeNotices(form, blank(140, minor))[0]!.text).toBe('El beat va en Do dórico y el tema en Do menor natural.');
+  });
+
+  it('una tonalidad deducida la cambia el beat, y se avisa', () => {
+    const form: ComposerForm = { ...defaultForm(1), keyRoot: 2 };
+    const [notice] = composeNotices(form, withBeat(142, { ...minor, source: 'audio' }));
+    expect(notice!.text).toBe('Componer cambia la tonalidad del tema de Do menor natural a Re.');
+    expect(notice!.choices.map((c) => c.label)).toEqual(['Dejar Do menor natural']);
+  });
+
+  it('tema empezado y sin tonalidad: la fija el compositor', () => {
+    expect(composeNotices(defaultForm(1), withBeat(142))[0]!.text).toMatch(/no tiene tonalidad/);
+  });
+
+  it('un tempo al que no sabe componer no se ofrece conservarlo', () => {
+    const [notice] = composeNotices(defaultForm(1), blank(300));
+    expect(notice!.choices).toEqual([]);
+    expect(composeBeat(composed(defaultForm(1), blank(300))).bpm).toBeLessThan(160);
+  });
+
+  it('con una referencia el tempo es el suyo; la tonalidad a mano sigue mandando', () => {
+    const form: ComposerForm = { ...defaultForm(1), keyRoot: 11 };
+    expect(composeNotices(form, blank(100, minor), true).map((n) => n.text)).toEqual(['El beat va en Si y el tema en Do menor natural.']);
   });
 });
 
@@ -127,6 +199,10 @@ describe('¿añadir al proyecto o en un arreglo nuevo?', () => {
     expect(changes).toHaveLength(1);
     expect(changes[0]).toMatch(/compositor|composer/);
     expect(projectChanges({ tempo: 142, key: minor }, { tempo: 142, key: minor })).toEqual([]);
+    // Compuesto a sabiendas en otra tonalidad: el tema se queda en la suya y se dice.
+    const song = { tempo: 142, key: minor };
+    expect(projectChanges(song, song, { keyRoot: 0, scaleName: 'Menor natural' })).toEqual([]);
+    expect(projectChanges(song, song, { keyRoot: 11, scaleName: 'Frigio' })).toEqual(['El beat va en Si frigio y el tema sigue en Do menor natural.']);
   });
 });
 

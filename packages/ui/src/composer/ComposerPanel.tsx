@@ -20,6 +20,7 @@ import {
   NOTE_LABELS,
   ROLE_LABELS,
   guessGenre,
+  songContext,
   type ComposerRole,
 } from '@orbit/sound-library';
 import {
@@ -28,6 +29,7 @@ import {
   deleteProfile,
   loadComposer,
   recomposeLast,
+  resolveNotice,
   setReferenceFile,
   trainFromFiles,
   trainFromFolder,
@@ -35,9 +37,8 @@ import {
   useComposerStore,
 } from '../state/composer';
 import { askName } from '../shell/name-dialog';
-import { isProjectEmpty } from '../shell/start-flow';
 import { useProject } from '../state/useProject';
-import { bpmHint, composeNotices, genreDescription, moodText, rollSeed, toComposeOptions, type ProjectContext } from './composer-form';
+import { bpmHint, composeNotices, genreDescription, keyHints, moodText, rollSeed, toComposeOptions } from './composer-form';
 import './composer.css';
 
 export function ComposerPanel() {
@@ -52,10 +53,11 @@ export function ComposerPanel() {
   const [newSound, setNewSound] = useState(false);
   const [dropTarget, setDropTarget] = useState<'train' | 'reference' | null>(null);
   // Tempo, tonalidad y si ya suena algo: «Auto» los respeta y el pie dice lo
-  // que componer va a cambiar antes de pulsar (crítico externo C-08).
+  // que no coincide antes de pulsar, con su salida (C-08, V24-03).
   const project = useProject();
-  const ctx: ProjectContext = { tempo: project.tempo, key: project.key, hasContent: !isProjectEmpty(project) };
-  const notices = reference ? [] : composeNotices(form, ctx);
+  const ctx = songContext(project, last?.composedTempo);
+  const notices = composeNotices(form, ctx, reference !== null);
+  const auto = keyHints(form, ctx, reference !== null);
 
   useEffect(() => {
     void loadComposer();
@@ -278,7 +280,7 @@ export function ComposerPanel() {
                 value={form.keyRoot ?? ''}
                 onChange={(e) => updateForm({ keyRoot: e.target.value === '' ? null : Number(e.target.value) })}
               >
-                <option value="">Auto</option>
+                <option value="">{auto.root}</option>
                 {NOTE_LABELS.map((n, i) => (
                   <option key={n} value={i}>{n}</option>
                 ))}
@@ -289,7 +291,7 @@ export function ComposerPanel() {
                 value={form.scale ?? ''}
                 onChange={(e) => updateForm({ scale: e.target.value || null })}
               >
-                <option value="">{tr('Escala del género', 'Genre scale')}</option>
+                <option value="">{auto.scale}</option>
                 {Object.keys(SCALES).map((s) => (
                   <option key={s} value={s}>{scaleLabel(s)}</option>
                 ))}
@@ -447,8 +449,13 @@ export function ComposerPanel() {
           </div>
         )}
         {notices.map((n) => (
-          <p key={n} className="cmp-notice" role="note">
-            {n}
+          <p key={n.text} className="cmp-notice" role="note">
+            {n.text}
+            {n.choices.map((c) => (
+              <button key={c.label} className="cmp-link" onClick={() => resolveNotice(c)}>
+                {c.label}
+              </button>
+            ))}
           </p>
         ))}
         <div className="cmp-row cmp-actions">

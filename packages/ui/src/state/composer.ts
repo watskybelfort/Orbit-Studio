@@ -15,6 +15,7 @@
 import { create } from 'zustand';
 import {
   composeBeat,
+  composedTempoAfter,
   createProfile,
   describePlan,
   extendProfile,
@@ -26,6 +27,7 @@ import {
   parseProfile,
   recomposePart,
   replacePartCommands,
+  songContext,
   trackDisplayName,
   type AppliedBeat,
   type BeatPlan,
@@ -36,7 +38,7 @@ import {
   type StyleProfile,
   type TrackFeatures,
 } from '@orbit/sound-library';
-import { tr, type Command, type SampleRef } from '@orbit/core';
+import { projectKeyLabel, tr, type Command, type SampleRef } from '@orbit/core';
 import type { ComposedBeat, ComposerHost } from '@orbit/claude-bridge';
 import { engine, setActivePattern, setPlayMode, store } from './app';
 import { decodeToMono } from './audio-analysis';
@@ -53,12 +55,11 @@ import {
   parseForm,
   rollSeed,
   type ComposerForm,
+  type NoticeChoice,
   type PlacementChoice,
-  type ProjectContext,
 } from '../composer/composer-form';
 import { reactToBeat, type ComposeSituation } from '../composer/compose-focus';
 import { newArrangementName, placePlan, projectChanges } from '../composer/compose-placement';
-import { isProjectEmpty } from '../shell/start-flow';
 import type { ComposerWorkerRequest, ComposerWorkerResponse } from '../composer/composer-worker-protocol';
 
 const PROFILES_KEY = 'composerProfiles';
@@ -82,7 +83,7 @@ interface ComposerState {
   status: string | null;
   error: string | null;
   /** El último beat montado (desde el panel o por Claude), para «otra melodía». */
-  last: { plan: BeatPlan; applied: AppliedBeat; options: ComposeOptions } | null;
+  last: ComposedBeat | null;
 }
 
 export const useComposerStore = create<ComposerState>(() => ({
@@ -398,10 +399,12 @@ function presentPart(plan: BeatPlan, applied: AppliedBeat, role: ComposerRole): 
 
 // ── Componer ─────────────────────────────────────────────────────────────────
 
-/** Lo que el formulario necesita saber del proyecto abierto (tempo, tonalidad, si ya suena algo). */
-export function projectContext(): ProjectContext {
-  const p = store.project;
-  return { tempo: p.tempo, key: p.key, hasContent: !isProjectEmpty(p) };
+/** La salida que se eligió en un aviso del pie: ajusta el formulario o la tonalidad del tema. */
+export function resolveNotice({ form, key }: NoticeChoice): void {
+  if (form) updateForm(form);
+  if (!key) return;
+  const label = tr(`Tonalidad: ${projectKeyLabel(key)}`, `Key: ${projectKeyLabel(key)}`);
+  store.dispatch({ type: 'setProjectKey', key }, { label });
 }
 
 /**
@@ -414,13 +417,13 @@ export function composeIntoProject(options: ComposeOptions, placement: Placement
   try {
     const plan = composeBeat(options);
     const project = store.project;
+    const song = songContext(project, useComposerStore.getState().last?.composedTempo);
     const before = { tempo: project.tempo, key: project.key };
-    const hasContent = !isProjectEmpty(project);
     const { commands, applied, samples, arrangement } = placePlan(
       project,
       plan,
       placement,
-      hasContent,
+      song.hasContent,
       newArrangementName(project, GENRE_PRESETS[plan.genre].name),
     );
     const label = tr(`Componer beat (${describePlan(plan).split(' · ')[0]})`, `Compose beat (${describePlan(plan).split(' · ')[0]})`);
@@ -430,11 +433,11 @@ export function composeIntoProject(options: ComposeOptions, placement: Placement
     const after = store.project;
     const extra = [
       ...(arrangement ? [tr(`En el arreglo nuevo «${arrangement.name}».`, `In the new arrangement “${arrangement.name}”.`)] : []),
-      ...projectChanges(before, { tempo: after.tempo, key: after.key }),
+      ...projectChanges(before, { tempo: after.tempo, key: after.key }, plan),
       missingPartsNote(options.roles ?? [], plan.parts.map((p) => p.role), plan.genre, options.variant ?? null),
     ].filter((x): x is string => x !== null);
     useComposerStore.setState({
-      last: { plan, applied, options },
+      last: { plan, applied, options, composedTempo: composedTempoAfter(song, options, plan) },
       status:
         tr(
           `${describePlan(plan)} · semilla ${plan.seed}. Ctrl+Z lo deshace entero.`,
@@ -496,11 +499,12 @@ export function composerHost(): ComposerHost {
     },
     saveProfile,
     loadSamples: loadSamplesIntoEngine,
-    onComposed({ plan, applied, options, role }: ComposedBeat) {
-      useComposerStore.setState({ last: { plan, applied, options } });
-      if (role) presentPart(plan, applied, role);
-      else presentBeat(plan, applied);
+    onComposed(beat, role) {
+      useComposerStore.setState({ last: beat });
+      if (role) presentPart(beat.plan, beat.applied, role);
+      else presentBeat(beat.plan, beat.applied);
     },
+    lastBeat: () => useComposerStore.getState().last,
     async analyzeSample(ref) {
       const { name, bytes } = await bytesOfRef(ref);
       if (!bytes) return { name, features: null };

@@ -11,7 +11,7 @@
  */
 
 import { DEFAULT_TEMPO, SCALES, isProjectEmpty, type Project, type ProjectKey } from '@orbit/core';
-import { COMPOSE_BPM, type ComposeOptions } from './compose';
+import { COMPOSE_BPM, type BeatPlan, type ComposeOptions } from './compose';
 import { GENRE_PRESETS, genreVariants, type ComposerGenre, type GenrePreset } from './genres';
 
 export interface SongContext {
@@ -19,12 +19,26 @@ export interface SongContext {
   key: ProjectKey | undefined;
   /** ¿Hay ya algo, canales o clips? */
   hasContent: boolean;
-  /** Tempo del último beat compuesto: ese lo puso el compositor, no la persona. */
+  /** El tempo que decidió el compositor en un beat anterior, no la persona (`composedTempoAfter`). */
   composedTempo?: number;
 }
 
 export function songContext(project: Project, composedTempo?: number): SongContext {
   return { tempo: project.tempo, key: project.key, hasContent: !isProjectEmpty(project), composedTempo };
+}
+
+/**
+ * El tempo que un beat deja sin que nadie lo eligiera, para el `songContext` del
+ * siguiente. Se arrastra de uno a otro: el segundo trap va a los 142 del primero
+ * y siguen siendo del compositor; los 100 que alguien puso a mano, nunca.
+ */
+export function composedTempoAfter(
+  song: SongContext,
+  options: Pick<ComposeOptions, 'bpm'>,
+  plan: Pick<BeatPlan, 'bpm'>,
+): number | undefined {
+  if (options.bpm === undefined) return plan.bpm;
+  return options.bpm === song.composedTempo ? song.composedTempo : undefined;
 }
 
 /** Lo que se pidió al componer: `undefined` es «Auto». */

@@ -14,8 +14,8 @@
  *   línea de estado.
  */
 
-import { newId, scaleLabel, tr, type Arrangement, type Project, type ProjectKey } from '@orbit/core';
-import { NOTE_LABELS, planToCommands, type BeatPlan, type PlanCommands } from '@orbit/sound-library';
+import { newId, projectKeyLabel, tr, type Arrangement, type Project, type ProjectKey } from '@orbit/core';
+import { planToCommands, type BeatPlan, type PlanCommands } from '@orbit/sound-library';
 import type { PlacementChoice } from './composer-form';
 
 /** Los comandos de un plan, colocados donde pidió el usuario. */
@@ -55,14 +55,11 @@ export function newArrangementName(project: Pick<Project, 'arrangementOrder'>, g
   return tr(`Arreglo ${n} · ${genreName}`, `Arrangement ${n} · ${genreName}`);
 }
 
-function keyText(key: ProjectKey): string {
-  return `${NOTE_LABELS[key.root] ?? '?'} ${scaleLabel(key.scale)}`;
-}
-
-/** Lo que componer le cambió al proyecto (tempo, tonalidad), en frases. */
+/** Lo que componer le cambió al proyecto (tempo, tonalidad), en frases, y si el beat quedó en otra. */
 export function projectChanges(
   before: { tempo: number; key: ProjectKey | undefined },
   after: { tempo: number; key: ProjectKey | undefined },
+  beat?: Pick<BeatPlan, 'keyRoot' | 'scaleName'>,
 ): string[] {
   const out: string[] = [];
   if (Math.abs(before.tempo - after.tempo) > 1e-6) {
@@ -73,9 +70,13 @@ export function projectChanges(
   if (a && (!b || b.root !== a.root || b.scale !== a.scale)) {
     out.push(
       b
-        ? tr(`Tonalidad del tema: ${keyText(b)} → ${keyText(a)}.`, `Song key: ${keyText(b)} → ${keyText(a)}.`)
-        : tr(`Tonalidad del tema: ${keyText(a)} (la fijó el compositor).`, `Song key: ${keyText(a)} (set by the composer).`),
+        ? tr(`Tonalidad del tema: ${projectKeyLabel(b)} → ${projectKeyLabel(a)}.`, `Song key: ${projectKeyLabel(b)} → ${projectKeyLabel(a)}.`)
+        : tr(`Tonalidad del tema: ${projectKeyLabel(a)} (la fijó el compositor).`, `Song key: ${projectKeyLabel(a)} (set by the composer).`),
     );
+  }
+  if (a && beat && (a.root !== beat.keyRoot || a.scale !== beat.scaleName)) {
+    const beatKey = projectKeyLabel({ root: beat.keyRoot, scale: beat.scaleName, source: 'composer' });
+    out.push(tr(`El beat va en ${beatKey} y el tema sigue en ${projectKeyLabel(a)}.`, `The beat is in ${beatKey} and the song stays in ${projectKeyLabel(a)}.`));
   }
   return out;
 }
