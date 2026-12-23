@@ -295,9 +295,11 @@ legend.ats-label {
   border-radius: var(--radius-pill);
 }
 
-/* La caja va en columna: aquí su ancho base sería su alto. */
-.ats-block > .o-slider {
-  flex: none;
+/* La caja va en columna: aquí su ancho base sería su alto. En `modulo`, que lo de fuera pierde contra el kit. */
+@layer modulo {
+  .ats-block > .o-slider {
+    flex: none;
+  }
 }
 
 .ats-ends {

@@ -17,7 +17,7 @@ const L: Size = { w: 780, h: 500 };
 const LOOKS: Partial<Record<EffectKind, FxLook>> = {
   eq: { size: L },
   analyzer: { size: L },
-  autotune: { size: { w: 680, h: 640 } },
+  autotune: { size: { w: 680, h: 660 } },
   // Siete perillas en el pie: en la mediana no caben.
   compressor: { size: { w: 660, h: 420 } },
   limiter: { size: M },
