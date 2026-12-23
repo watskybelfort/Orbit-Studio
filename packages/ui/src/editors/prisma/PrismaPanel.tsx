@@ -119,6 +119,7 @@ const SECTIONS: { title: string; hint: string; keys: string[] }[] = [
  * «Sostenido mod.» y «Cantidad LFO» no cabían y salían cortados.
  */
 const IN_SECTION: Readonly<Record<string, string>> = {
+  uniWidth: tr('Anchura', 'Width'),
   modAttack: tr('Ataque', 'Attack'),
   modDecay: tr('Caída', 'Decay'),
   modSustain: tr('Sostenido', 'Sustain'),
