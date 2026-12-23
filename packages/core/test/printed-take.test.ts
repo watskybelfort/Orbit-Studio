@@ -180,7 +180,7 @@ describe('setInputEffect / patchInputEffect / setInputEffectParam', () => {
   it('por el store: poner, ajustar y deshacer, cada uno un paso', () => {
     const store = new ProjectStore(createEmptyProject());
     store.dispatch({ type: 'setInputEffect', trackIndex: 1, slotIndex: 0, slot: slot('at') });
-    store.dispatch({ type: 'setInputEffectParam', trackIndex: 1, slotIndex: 0, key: 'speed', value: 0 });
+    store.dispatch({ type: 'setInputEffectParam', trackIndex: 1, slotIndex: 0, key: 'speed', value: 5 });
     expect(store.history).toHaveLength(2);
     store.undo();
     store.undo();

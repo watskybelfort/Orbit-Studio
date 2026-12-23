@@ -16,7 +16,7 @@
 
 import { foldCommands } from './command-writes';
 import { applyCommand, type Command } from './commands';
-import { doesNothing, slotRefCommands, touchesSlots, withSlotIds } from './effect-chain';
+import { changesNothing, doesNothing, slotRefCommands, touchesSlots, withSlotIds } from './effect-chain';
 import {
   branchChain,
   buildTreeView,
@@ -244,7 +244,7 @@ export class ProjectStore {
   /**
    * Aplica un comando, lo apunta en el historial, se lo cuenta a quien escuche y
    * devuelve su inverso. null = no cambió nada: a quien iba ya no está (otro lo quitó
-   * mientras lo arrastrabas). Entonces no es un paso —Ctrl+Z tiene que deshacer
+   * mientras lo arrastrabas), o pone lo que ya había. Entonces no es un paso —Ctrl+Z tiene que deshacer
    * algo— ni hay nada que contar.
    */
   dispatch(cmd: Command, opts: DispatchOptions = {}): Command | null {
@@ -259,7 +259,8 @@ export class ProjectStore {
     // traspaso del cambio de idioma, crítico ronda 2 N-02) chocaba con «Ya
     // existe: nota». Lo mismo, abajo, con el inverso que aplican undo y redo.
     const { snapshot, inverse } = this.applyFollowingSlots(cmd, origin);
-    if (doesNothing(inverse)) return null;
+    // Lo de la sala se apunta aunque ya estuviera así: allí es una entrada más del log.
+    if (origin.startsWith('remote:') ? doesNothing(inverse) : changesNothing(snapshot, inverse)) return null;
     // El mundo cambió: un paso que ayer no podía aplicarse puede aplicar hoy
     // (Claude repuso la entidad) y uno bloqueado no puede quedarse bloqueado
     // por una decisión vieja.

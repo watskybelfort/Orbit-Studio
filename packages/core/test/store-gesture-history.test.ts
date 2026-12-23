@@ -121,7 +121,7 @@ describe('03-H3: gestos explícitos en el historial', () => {
 describe('01-H2: el tope del historial expulsa primero lo remoto', () => {
   it('600 pasos de un colaborador no echan tus 10 pasos', () => {
     const store = new ProjectStore(createEmptyProject('h'));
-    for (let i = 0; i < 10; i++) store.dispatch({ type: 'setSwing', swing: i / 100 });
+    for (let i = 0; i < 10; i++) store.dispatch({ type: 'setSwing', swing: (i + 1) / 100 });
     for (let i = 0; i < 600; i++) store.dispatch({ type: 'setTempo', tempo: 60 + (i % 100) }, { origin: 'remote:A' });
     expect(store.history.length).toBe(500);
     expect(store.history.filter((e) => e.origin === 'local').length).toBe(10);

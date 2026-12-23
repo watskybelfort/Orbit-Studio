@@ -41,7 +41,7 @@ describe('01-H12: el caso normal no recorre el log entero', () => {
     const c = pair();
     for (let i = 0; i < 50; i++) c.sA.dispatch({ type: 'setTempo', tempo: 80 + i });
     const full = vi.spyOn(c.bB as unknown as { process: () => void }, 'process');
-    for (let i = 0; i < 50; i++) c.sA.dispatch({ type: 'setSwing', swing: i / 100 });
+    for (let i = 0; i < 50; i++) c.sA.dispatch({ type: 'setSwing', swing: (i + 1) / 100 });
     expect(full).not.toHaveBeenCalled();
     expect(c.sB.history.length).toBe(100);
     expect(serializeProject(c.sB.project)).toBe(serializeProject(c.sA.project));

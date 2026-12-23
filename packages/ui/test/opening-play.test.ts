@@ -80,7 +80,7 @@ describe('abrir y darle al Play', () => {
   it('si después se elige otro modo, manda el que se eligió', () => {
     composer.composeIntoProject({ genre: 'trap', seed: 3 });
     app.setPlayMode('pattern');
-    app.store.dispatch({ type: 'setTempo', tempo: 141 });
+    app.store.dispatch({ type: 'setTempo', tempo: app.store.project.tempo + 1 });
     app.setPlayMode('song');
     app.store.undo();
     app.store.undo();

@@ -244,6 +244,23 @@ export function doesNothing(cmd: Command): boolean {
   return 'patch' in cmd && Object.keys(cmd.patch).length === 0;
 }
 
+const equal = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every((key) => key in b && equal((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+};
+
+/** ¿Dejó `cmd` todo como estaba? Entonces lo que lo deshace es él mismo: poner el tempo que ya había. */
+export function changesNothing(cmd: Command, inverse: Command): boolean {
+  if (doesNothing(inverse)) return true;
+  if (cmd.type !== inverse.type) return false;
+  if (cmd.type !== 'batch' || inverse.type !== 'batch') return equal(cmd, inverse);
+  const last = inverse.commands.length - 1;
+  return cmd.commands.length === last + 1 && cmd.commands.every((sub, i) => changesNothing(sub, inverse.commands[last - i]!));
+}
+
 /**
  * ¿`cmd` cambia de sitio algún efecto (`moves`), o trae destinos que apuntan a
  * uno (`refs`)? null = ni lo uno ni lo otro, que es casi siempre.

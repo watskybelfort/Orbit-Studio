@@ -132,7 +132,7 @@ describe.each([[1, 2], [2, 1]] as const)('a la vez (%i/%i)', (ca, cb) => {
     for (const [i, edit] of edits.entries()) {
       r.a.store.dispatch(edit);
       r.b.store.dispatch({ type: 'patchMixerTrack', trackIndex: 6, patch: { pan: (i + 1) / 10 } });
-      r.b.store.dispatch({ type: 'setInputEffectParam', trackIndex: 3, slotIndex: 0, key: 'speed', value: i });
+      r.b.store.dispatch({ type: 'setInputEffectParam', trackIndex: 3, slotIndex: 0, key: 'speed', value: i + 1 });
     }
     r.settle();
     r.equal();
