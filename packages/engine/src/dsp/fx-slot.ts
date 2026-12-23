@@ -47,6 +47,8 @@ const PREV = new Float64Array(1);
 
 /** Más muestras de las que pide ninguna espera. */
 const PLENTY = 0x3fffffff;
+/** Notas que puede tener esperando un efecto que va con ellas. */
+const MAX_HITS = 32;
 
 function copy(dst: Float32Array, src: Float32Array, n: number): void {
   for (let i = 0; i < n; i++) dst[i] = src[i]!;
@@ -85,6 +87,15 @@ export class FxSlot {
   at = 0;
   /** Quien mira lo que hace, si alguien mira. */
   meter: SlotMeter | null = null;
+  /** Lo tarde que le llega el audio, en muestras. Lo pone el kernel, y solo si `timed` o `hears`. */
+  lag = 0;
+  /** Mira el reloj del tema (`bindTransport`). */
+  readonly timed: boolean;
+  /** El canal cuyas notas oye (`EffectUnit.hit`); -1 = ninguno. */
+  private hears = -1;
+  /** Muestras que le faltan a cada nota que ya ha empezado para llegar al hueco. */
+  private due: Int32Array | null = null;
+  private dueCount = 0;
   /** Lo más que puede llegar a retrasar la señal, en muestras. */
   readonly maxLatency: number;
   /** El seco, retrasado lo mismo que un efecto que va tarde (02-H3). null = va a tiempo. */
@@ -110,9 +121,35 @@ export class FxSlot {
     entering: boolean,
   ) {
     this.risen = fade;
+    this.timed = unit.bindTransport !== undefined;
     this.maxLatency = unit.maxLatency ?? unit.latency ?? 0;
     this.dry = this.maxLatency > 0 ? new PdcDelay(this.maxLatency, fade) : null;
     if (!entering) this.land();
+  }
+
+  /** Oye las notas del canal `channel`, o de ninguno (-1). Reserva, así que va entre bloques. */
+  listen(channel: number): void {
+    this.hears = channel;
+    if (channel >= 0) this.due ??= new Int32Array(MAX_HITS);
+    else this.dueCount = 0;
+  }
+
+  /** Una nota del canal `channel` empieza en la muestra `at` del bloque. */
+  note(channel: number, at: number): void {
+    if (channel !== this.hears || this.due === null || this.dueCount === MAX_HITS) return;
+    this.due[this.dueCount++] = at + this.lag;
+  }
+
+  /** Le cuenta a la unidad las notas que llegan en este bloque. */
+  private tellHits(n: number): void {
+    const due = this.due!;
+    let kept = 0;
+    for (let i = 0; i < this.dueCount; i++) {
+      const at = due[i]!;
+      if (at < n) this.unit.hit!(at);
+      else due[kept++] = at - n;
+    }
+    this.dueCount = kept;
   }
 
   /** Apagado del todo: lo que entra es lo que sale, y no hay que procesarlo. */
@@ -145,6 +182,7 @@ export class FxSlot {
   /** Un bloque apagado: no toca el audio. Si alguien mira, ve que sale lo que entra. */
   rest(bl: Float32Array, br: Float32Array, n: number): void {
     this.clean();
+    this.dueCount = 0;
     const meter = this.meter;
     if (meter === null) return;
     meter.before(bl, br, n);
@@ -158,7 +196,10 @@ export class FxSlot {
    * el salto normal).
    */
   land(rise = false): void {
-    if (rise) this.risen = 0;
+    if (rise) {
+      this.risen = 0;
+      this.dueCount = 0; // las notas de mientras callaba
+    }
     if (this.k === 0) this.clean();
     this.k = this.slot.enabled ? this.fade : 0;
     if (!this.slot.enabled) return;
@@ -173,6 +214,7 @@ export class FxSlot {
    */
   drain(bl: Float32Array, br: Float32Array, n: number, scL: Float32Array | null, scR: Float32Array | null): void {
     this.land();
+    if (this.dueCount > 0) this.tellHits(n);
     if (this.idle) this.clean();
     else this.unit.process(bl, br, n, scL, scR);
   }
@@ -185,6 +227,7 @@ export class FxSlot {
     const meter = this.meter;
     if (meter !== null) meter.before(bl, br, n);
     const unit = this.unit;
+    if (this.dueCount > 0) this.tellHits(n);
     const mix = this.slot.mix;
     const rampMix = !Number.isNaN(this.prevMix[0]!) && this.prevMix[0]! !== mix;
     PREV[0] = this.prevMix[0]!;

@@ -21,6 +21,16 @@ export interface EffectUnit {
   /** Lo llama también una curva en cada bloque: sin alocar, y los selectores con `choice`. */
   setParams(params: Record<string, number>): void;
   setTempo?(bpm: number): void;
+  /**
+   * El reloj del tema, para quien va con él (DSP-22). Llega una vez, al crear la unidad, y es siempre el mismo buffer: el
+   * kernel lo pone al día justo antes de cada `process`. Ver `FX_TRANSPORT`.
+   */
+  bindTransport?(t: Float64Array): void;
+  /**
+   * Una nota del canal `midiSource` del slot empieza en la muestra `at` del bloque que viene. Antes de su `process`, y ya
+   * con el retraso con el que llega el audio al hueco.
+   */
+  hit?(at: number): void;
   process(
     l: Float32Array,
     r: Float32Array,
@@ -60,6 +70,15 @@ export interface EffectUnit {
   /** Lo que no cabe en dos números, una vez por cuadro: hasta `SLOT_DETAIL` desde `out[at]`. Devuelve cuántos. */
   readDetail?(out: Float32Array, at: number): number;
 }
+
+/**
+ * El reloj que ven los efectos: [beat de la muestra 0 del bloque, beats por muestra, 1 si el tema suena, inicio del loop,
+ * largo del loop (0 = sin loop), beats por compás].
+ *
+ * El beat es el del AUDIO que le llega a ese hueco, que con un limitador o un Autotune por delante va tarde. Si el loop da
+ * la vuelta dentro del bloque, el beat sigue de largo: quien pase de `inicio + largo` resta `largo`.
+ */
+export const FX_TRANSPORT = new Float64Array([0, 120 / 60 / 48000, 0, 0, 0, 4]);
 
 const dbToLin = (db: number) => Math.pow(10, db / 20);
 

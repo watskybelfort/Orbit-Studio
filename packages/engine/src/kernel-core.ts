@@ -54,7 +54,7 @@ import {
   EV_VELOCITY,
   packEvents,
 } from './snapshot-pack';
-import { createEffect, type EffectUnit } from './dsp/effects';
+import { FX_TRANSPORT, createEffect, type EffectUnit } from './dsp/effects';
 import { FxSlot, chainLatency, copyAudio, fxFade, linkChain } from './dsp/fx-slot';
 import { PdcDelay } from './dsp/pdc-delay';
 import { SlotMeter } from './dsp/slot-meter';
@@ -322,6 +322,9 @@ const VOICE_G = new Float64Array(2);
 /** Orígenes del bloque para `markNoteOffs` (ver ahí). */
 const NOTE_OFF_BASES = new Float64Array(3);
 
+/** `FX_TRANSPORT` del bloque, sin el retraso de nadie: de aquí sale el de cada hueco. */
+const CLOCK = new Float64Array(6);
+
 /** Pide a una línea de compensación su retardo; `settle`, de una (aún no suena nada). */
 function setLag(line: PdcDelay | null | undefined, delay: number, settle: boolean): void {
   if (!line || line.delay === delay) return;
@@ -375,6 +378,8 @@ function channelSampleRef(ch: CompiledChannel): string | readonly string[] | nul
 /** Instancia creada por la fábrica `createEffect(sampleRate)` de un plugin JS. */
 interface PluginInstance {
   setParams?(params: Record<string, number>): void;
+  /** Una vez, al crearla: el reloj del tema (`FX_TRANSPORT`), que se pone al día antes de cada `process`. */
+  setTransport?(t: Float64Array): void;
   process(l: Float32Array, r: Float32Array, n: number): void;
 }
 
@@ -791,6 +796,9 @@ export class KernelCore {
    * bloques (`rebuildMidiTargets`); por bloque solo se rellenan las tablas.
    */
   private midiCount = 0;
+  /** Los huecos que van con el tema, y de esos los que oyen las notas de un canal. */
+  private timedFx: FxSlot[] = [];
+  private hitFx: FxSlot[] = [];
   private midiSlots: CompiledEffect[] = [];
   private midiUnits: EffectUnit[] = [];
   private midiChannel = new Int32Array(0);
@@ -1359,6 +1367,7 @@ export class KernelCore {
             ? this.makePluginUnit(slot.pluginId)
             : createEffect(slot.kind, this.sr)) ?? undefined;
         if (!unit) return;
+        unit.bindTransport?.(FX_TRANSPORT);
         this.effects.set(slot.id, unit);
       }
       unit.setParams(slot.params);
@@ -2140,7 +2149,9 @@ export class KernelCore {
     const make = (): PluginInstance | null => {
       try {
         const made = factory(this.sr);
-        return made && typeof made.process === 'function' ? made : null;
+        if (!made || typeof made.process !== 'function') return null;
+        made.setTransport?.(FX_TRANSPORT);
+        return made;
       } catch {
         return null;
       }
@@ -2162,6 +2173,8 @@ export class KernelCore {
     };
     return {
       setParams,
+      // Se lo dio `make`; está aquí para que el hueco sepa que mira el reloj.
+      ...(first.setTransport ? { bindTransport: () => {} } : {}),
       // Un plugin no sabe vaciarse, y hacer otro reserva memoria: aquí solo se
       // apunta, y `renew` lo cambia en el próximo mensaje.
       reset: () => {
@@ -2331,6 +2344,7 @@ export class KernelCore {
     if (!p) return;
     const ch = p.channels[channelIndex];
     if (!ch) return;
+    for (let i = 0; i < this.hitFx.length; i++) this.hitFx[i]!.note(channelIndex, pendingOffset);
 
     // Modo de voces del canal (0 Poly, 1 Mono, 2 Legato). Los instrumentos que
     // no declaran el parámetro son polifónicos, que es como se ha comportado
@@ -3124,7 +3138,47 @@ export class KernelCore {
       const sc = fx.slot.sidechainSource;
       const scL = sc !== undefined ? this.lastL[sc] ?? null : null;
       const scR = sc !== undefined ? this.lastR[sc] ?? null : null;
+      if (fx.timed) this.tellTime(fx.lag);
       fx.process(bl, br, n, scL, scR);
+    }
+  }
+
+  /** El reloj del bloque, en `CLOCK`. Se lee antes de mover el cursor. */
+  private setClock(): void {
+    CLOCK[0] = this.posBeats;
+    CLOCK[1] = this.tempo / 60 / this.sr;
+    CLOCK[2] = this.playing ? 1 : 0;
+    CLOCK[3] = this.loopStart;
+    CLOCK[4] = this.loopEnabled ? this.loopEnd - this.loopStart : 0;
+    CLOCK[5] = Math.max(1, this.timeSigNum) * this.meterBeatUnit;
+  }
+
+  /** El reloj de un hueco al que el audio le llega `lag` muestras tarde, en `FX_TRANSPORT`. */
+  private tellTime(lag: number): void {
+    const t = FX_TRANSPORT;
+    for (let i = 0; i < 6; i++) t[i] = CLOCK[i]!;
+    if (lag === 0 || CLOCK[2] === 0) return;
+    const start = CLOCK[3]!;
+    const length = CLOCK[4]!;
+    let beat = CLOCK[0]! - lag * CLOCK[1]!;
+    // Lo que llega ahora sonó antes de que el loop diera la vuelta: es el final del pase anterior.
+    if (length > 0 && CLOCK[0]! >= start && beat < start) beat += Math.ceil((start - beat) / length) * length;
+    t[0] = beat;
+  }
+
+  /** Lo tarde que le llega el audio a cada hueco que mira el reloj o las notas. */
+  private placeLags(): void {
+    if (this.timedFx.length === 0) return;
+    for (let c = 0; c < this.chFx.length; c++) this.lagChain(this.chFx[c]!, 0);
+    for (let t = 0; t < this.trackFx.length; t++) this.lagChain(this.trackFx[t]!, this.pdcIn[t]!);
+    for (let r = 0; r < this.inputFx.length; r++) this.lagChain(this.inputFx[r]!, 0);
+  }
+
+  private lagChain(chain: readonly FxSlot[], lag: number): void {
+    for (let s = 0; s < chain.length; s++) {
+      const fx = chain[s]!;
+      fx.lag = lag;
+      lag += fx.latency;
     }
   }
 
@@ -3305,6 +3359,7 @@ export class KernelCore {
       const sc = fx.slot.sidechainSource;
       const scL = sc !== undefined ? this.lastL[sc] ?? null : null;
       const scR = sc !== undefined ? this.lastR[sc] ?? null : null;
+      if (fx.timed) this.tellTime(fx.lag);
       fx.drain(bl, br, n, scL, scR);
     }
     for (let i = 0; i < n; i++) {
@@ -3401,6 +3456,7 @@ export class KernelCore {
   private updatePdc(p: CompiledProject, settle: boolean): void {
     this.pdcDirty = false;
     this.pdcAny = this.propagatePdc(p, false);
+    this.placeLags();
     if (this.pdcAny) this.pdcActive = true;
     else if (!this.pdcActive) return;
     const nt = p.mixer.length;
@@ -3972,6 +4028,7 @@ export class KernelCore {
               ? this.makePluginUnit(slot.pluginId)
               : createEffect(slot.kind, this.sr)) ?? undefined;
           if (!unit) continue;
+          unit.bindTransport?.(FX_TRANSPORT);
           this.inputUnits.set(key, unit);
         }
         unit.setParams(slot.params);
@@ -3997,6 +4054,7 @@ export class KernelCore {
       this.inputFxSlots.delete(key);
     }
     this.rebuildMidiTargets();
+    this.rebuildTimed();
     this.resolveWatch();
     this.resolveSlots();
   }
@@ -4060,6 +4118,19 @@ export class KernelCore {
     this.midiCount = this.midiSlots.length;
     this.midiChannel = Int32Array.from(channels);
     while (this.midiFlags.length < this.midiCount) this.midiFlags.push(new Uint8Array(128));
+  }
+
+  /** Los huecos que van con el tema: los que miran su reloj y los que oyen las notas de un canal. */
+  private rebuildTimed(): void {
+    this.timedFx = [];
+    this.hitFx = [];
+    for (const fx of [...this.trackFx, ...this.chFx, ...this.inputFx].flat()) {
+      const channel = fx.unit.hit ? fx.slot.midiSource ?? -1 : -1;
+      fx.listen(channel);
+      if (channel >= 0) this.hitFx.push(fx);
+      if (channel >= 0 || fx.timed) this.timedFx.push(fx);
+    }
+    this.placeLags();
   }
 
   /**
@@ -4289,6 +4360,8 @@ export class KernelCore {
       this.chBufR[c]!.fill(0, 0, n);
     }
 
+    // La cadena de entrada va antes que las curvas: con el tempo de hasta ahora.
+    this.setClock();
     this.mixInput(inL, inR, n);
 
     // El playhead puede quedar FUERA de la región de loop sin haberse salido
@@ -4311,6 +4384,7 @@ export class KernelCore {
     // UNA verdad del tempo para los efectos sincronizados: después de que la
     // automatización y los LFOs hayan movido `this.tempo`, no antes.
     this.syncEffectTempos();
+    this.setClock();
     // Después de automatización y LFOs: un `setParams` puede cambiar la
     // latencia de una unidad (el modo del Autotune). Solo cuando algo pudo
     // cambiarla: sumar `latency` de todas las unidades en cada bloque
@@ -5134,8 +5208,13 @@ export class KernelCore {
    */
   private runInputChain(chain: readonly FxSlot[], wl: Float32Array, wr: Float32Array, n: number): number {
     for (let s = 0; s < chain.length; s++) {
-      if (chain[s]!.idle) chain[s]!.rest(wl, wr, n);
-      else chain[s]!.process(wl, wr, n, null, null);
+      const fx = chain[s]!;
+      if (fx.idle) {
+        fx.rest(wl, wr, n);
+        continue;
+      }
+      if (fx.timed) this.tellTime(fx.lag);
+      fx.process(wl, wr, n, null, null);
     }
     return chainLatency(chain);
   }

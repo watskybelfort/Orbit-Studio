@@ -25,6 +25,22 @@ Un plugin es un `.js` plano (sin `import`/`export`) que define:
     bloques desde el hilo de audio: nada de asignar arrays nuevos por bloque.
   - `setParams(p)` *(opcional)*: recibe `{ clave: número }` con los valores
     actuales de las perillas cada vez que cambian.
+  - `setTransport(t)` *(opcional)*: el reloj del tema, para un efecto que va
+    con él. Se llama una vez, al crear la instancia, con un `Float64Array` que
+    es siempre el mismo: guárdatelo y léelo dentro de `process`, que Orbit lo
+    pone al día justo antes.
+
+    | `t[…]` | Qué es |
+    | --- | --- |
+    | 0 | beat de la primera muestra del bloque (la muestra `i` va en `t[0] + i * t[1]`) |
+    | 1 | beats por muestra |
+    | 2 | 1 si el tema suena, 0 si está parado |
+    | 3, 4 | dónde empieza el loop y cuánto dura, en beats (duración 0 = sin loop) |
+    | 5 | beats por compás |
+
+    El beat es el del audio que te llega, ya descontado lo que retrasen los
+    efectos de delante. Si el loop da la vuelta dentro del bloque, sigue de
+    largo: a partir de `t[3] + t[4]`, resta `t[4]`.
 
   Encender y apagar el efecto lo funde Orbit, y al volver a encenderlo usa una
   instancia nueva: las colas que guardara la anterior no suenan.
