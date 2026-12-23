@@ -19,6 +19,7 @@ import {
   findNovaPreset,
   findPrismaPreset,
   isAutomatableParamRef,
+  isSteppedParamRef,
   liveRef,
   paramRefKey,
   resolveGroupBuses,
@@ -90,6 +91,37 @@ function compileEffect(slot: EffectSlot, channelIndexOf?: ReadonlyMap<string, nu
   return compiled;
 }
 
+/** Cuánto se afina dónde salta un selector, en beats: a 60 BPM, una centésima de muestra. */
+const JUMP_PRECISION = 1e-7;
+
+/**
+ * Los saltos de la curva de un selector entre los beats 0 y `length`: `[beat, opción…]`, con el primero en 0. Entre dos
+ * muestras de la rejilla se busca el sitio exacto partiendo por la mitad. Un punto puesto en el beat 4 cambia en el 4.
+ */
+function curveJumps(optionAt: (t: number) => number, times: readonly number[]): number[] {
+  let option = optionAt(times[0]!);
+  const jumps = [times[0]!, option];
+  for (let i = 1; i < times.length; i++) {
+    const end = times[i]!;
+    const last = optionAt(end);
+    let from = times[i - 1]!;
+    while (option !== last) {
+      let a = from;
+      let b = end;
+      while (b - a > JUMP_PRECISION) {
+        const mid = (a + b) / 2;
+        if (optionAt(mid) === option) a = mid;
+        else b = mid;
+      }
+      option = optionAt(b);
+      // Un punto en su beat redondo: la búsqueda se queda a un pelo, y el kernel lo vería un bloque tarde.
+      jumps.push(end - b <= JUMP_PRECISION ? end : b - from <= JUMP_PRECISION ? from : b, option);
+      from = b;
+    }
+  }
+  return jumps;
+}
+
 /** Curva de un clip de automatización, muestreada a valores REALES. */
 function sampleAutomation(
   clip: Clip,
@@ -116,8 +148,17 @@ function sampleAutomation(
     const t = Math.min(length, i * AUTOMATION_STEP) - offset;
     values[i] = paramRefValue(evalCurve(sorted, t), target, project);
   }
+  const startBeat = clip.start - offset;
+  let jumps: number[] | undefined;
+  if (isSteppedParamRef(target, project)) {
+    const times = Array.from({ length: steps + 1 }, (_, i) => Math.min(length, i * AUTOMATION_STEP));
+    for (const p of sorted) if (p.time + offset > 0 && p.time + offset < length) times.push(p.time + offset);
+    times.sort((a, b) => a - b);
+    jumps = curveJumps((t) => Math.round(paramRefValue(evalCurve(sorted, t - offset), target, project)), times);
+    for (let i = 0; i < jumps.length; i += 2) jumps[i]! += startBeat;
+  }
   return {
-    startBeat: clip.start - offset,
+    startBeat,
     ...(clip.automationLength !== undefined ? {
       activeStartBeat: clip.start,
       // La última pieza conserva también el hold final del clip original.
@@ -125,6 +166,7 @@ function sampleAutomation(
     } : {}),
     step: AUTOMATION_STEP,
     values,
+    ...(jumps ? { jumps } : {}),
     target: compiledTarget,
   };
 }
@@ -201,6 +243,7 @@ function compileLfo(
     amount: Math.min(1, Math.max(-1, lfo.amount)),
     phase: lfo.phase,
     baseNorm,
+    ...(isSteppedParamRef(lfo.target, project) ? { stepped: true as const } : {}),
     lut,
   };
 }

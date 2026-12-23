@@ -63,6 +63,7 @@ import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
 import { paramKnob } from '../../widgets/param-knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { useParamMenu } from '../../widgets/use-param-menu';
 import { IconChevron, IconPlay } from '../../icons';
 import './prisma.css';
 
@@ -700,20 +701,24 @@ function ParamCell({
   onChange: (v: number) => void;
 }) {
   const label = IN_SECTION[spec.key] ?? paramShortLabel(spec.label);
+  const { onContextMenu, menu } = useParamMenu({ kind: 'channel', channelId, param: spec.key }, () => onChange(spec.default));
   if (spec.options) {
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
-      <label className="prisma-param wide" title={paramTooltip(spec.label) ?? paramLabel(spec.label)}>
-        <PopupButton
-          label={paramLabel(spec.label)}
-          size="sm"
-          classic="prisma-select"
-          value={index}
-          options={spec.options.map((opt, i) => ({ value: i, label: paramOptionLabel(opt) }))}
-          onChange={onChange}
-        />
-        <span className="knob-label">{label}</span>
-      </label>
+      <>
+        <label className="prisma-param wide" title={paramTooltip(spec.label) ?? paramLabel(spec.label)} onContextMenu={onContextMenu}>
+          <PopupButton
+            label={paramLabel(spec.label)}
+            size="sm"
+            classic="prisma-select"
+            value={index}
+            options={spec.options.map((opt, i) => ({ value: i, label: paramOptionLabel(opt) }))}
+            onChange={onChange}
+          />
+          <span className="knob-label">{label}</span>
+        </label>
+        {menu}
+      </>
     );
   }
   const knob = paramKnob(spec, label);

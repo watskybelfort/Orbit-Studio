@@ -32,6 +32,7 @@ import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
 import { paramKnob } from '../../widgets/param-knob';
+import { useParamMenu } from '../../widgets/use-param-menu';
 import { IconHeadphones } from '../../icons';
 import {
   automationRef,
@@ -341,30 +342,37 @@ function ParamWidget({
   /** `merge` = arrastre de perilla (un solo paso de undo). */
   onChange: (v: number, merge: boolean) => void;
 }) {
+  const { onContextMenu, menu } = useParamMenu(paramRef, () => onChange(spec.default, false));
   if (spec.options && isSwitch(spec)) {
     const on = Math.round(value) === 1;
     return (
-      <label className="at-switch">
-        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? 1 : 0, false)} />
-        <span className="at-switch-track" aria-hidden="true" />
-        <span className="at-switch-label">{paramLabel(spec.label)}</span>
-      </label>
+      <>
+        <label className="at-switch" onContextMenu={onContextMenu}>
+          <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? 1 : 0, false)} />
+          <span className="at-switch-track" aria-hidden="true" />
+          <span className="at-switch-label">{paramLabel(spec.label)}</span>
+        </label>
+        {menu}
+      </>
     );
   }
   if (spec.options) {
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
-      <label className="at-field">
-        <span className="at-field-label">{paramLabel(spec.label)}</span>
-        <PopupButton
-          label={paramLabel(spec.label)}
-          wide
-          classic="at-select"
-          value={index}
-          options={spec.options.map((opt, i) => ({ value: i, label: paramOptionLabel(opt) }))}
-          onChange={(i) => onChange(i, false)}
-        />
-      </label>
+      <>
+        <label className="at-field" onContextMenu={onContextMenu}>
+          <span className="at-field-label">{paramLabel(spec.label)}</span>
+          <PopupButton
+            label={paramLabel(spec.label)}
+            wide
+            classic="at-select"
+            value={index}
+            options={spec.options.map((opt, i) => ({ value: i, label: paramOptionLabel(opt) }))}
+            onChange={(i) => onChange(i, false)}
+          />
+        </label>
+        {menu}
+      </>
     );
   }
   return (

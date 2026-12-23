@@ -129,6 +129,11 @@ export function isAutomatableParamRef(ref: ParamRef, project: Project): boolean 
   return spec ? spec.static !== true : true;
 }
 
+/** ¿Es un selector? Entre dos opciones no hay nada: su curva va a escalones y un LFO cae siempre en una (DSP-33). */
+export function isSteppedParamRef(ref: ParamRef, project: Project): boolean {
+  return paramSpecOf(ref, project)?.options !== undefined;
+}
+
 /** Descripción legible («Insert 3 · Volumen», «Canal 808 · Glide»…). */
 export function describeParamRef(ref: ParamRef, project: Project): string {
   switch (ref.kind) {

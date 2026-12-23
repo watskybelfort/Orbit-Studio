@@ -152,6 +152,11 @@ export interface CompiledAutomationEvent {
   step: number;
   /** `Float64Array` cuando viaja al hilo de audio (`snapshot-pack.ts`). */
   values: number[] | Float64Array;
+  /**
+   * Un selector: `[beat, opción, beat, opción…]`, cada salto donde la curva cambia de opción. Manda sobre `values`, que
+   * entre dos muestras pasa por las opciones de en medio.
+   */
+  jumps?: number[] | Float64Array;
   target: CompiledParamTarget;
 }
 
@@ -173,6 +178,8 @@ export interface CompiledLfo {
   phase: number;
   /** Valor normalizado del parámetro en el proyecto (base de la oscilación). */
   baseNorm: number;
+  /** Un selector: el valor cae en una opción. */
+  stepped?: true;
   /** Tabla norm→valor real, `LFO_LUT_STEPS + 1` entradas equiespaciadas. */
   lut: Float32Array;
 }

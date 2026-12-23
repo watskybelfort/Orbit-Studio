@@ -3853,7 +3853,7 @@ export class KernelCore {
       }
       const cycles = this.posBeats / lfo.rateBeats + lfo.phase;
       const norm = clamp01(this.lfoBase[i]! + lfo.amount * lfoWave(lfo.shape, cycles));
-      const value = evalLut(lfo.lut, norm);
+      const value = lfo.stepped ? Math.round(evalLut(lfo.lut, norm)) : evalLut(lfo.lut, norm);
       this.writeParam(lfo.target, value);
       this.lfoLast[i] = value;
     }
@@ -5795,6 +5795,14 @@ function automationValueAt(a: CompiledAutomationEvent): boolean {
   const idx = rel / a.step;
   const i0 = Math.floor(idx);
   if (i0 >= a.values.length) return false;
+  const jumps = a.jumps;
+  if (jumps !== undefined) {
+    // Un selector: la opción en la que está, sin pasar por las de en medio (DSP-33).
+    let j = jumps.length - 2;
+    while (j > 0 && jumps[j]! > beat + 1e-9) j -= 2;
+    AUTO_VALUE[0] = jumps[j + 1]!;
+    return true;
+  }
   const i1 = Math.min(a.values.length - 1, i0 + 1);
   const frac = idx - i0;
   const v0 = a.values[i0]!;

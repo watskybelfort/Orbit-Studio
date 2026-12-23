@@ -56,7 +56,10 @@ export function packForKernel(compiled: CompiledProject): {
   const automation = compiled.automation.map((a) => {
     const values = Float64Array.from(a.values);
     transfer.push(values.buffer);
-    return { ...a, values };
+    if (a.jumps === undefined) return { ...a, values };
+    const jumps = Float64Array.from(a.jumps);
+    transfer.push(jumps.buffer);
+    return { ...a, values, jumps };
   });
   return { project: { ...compiled, events: [], packedEvents, automation }, transfer };
 }
