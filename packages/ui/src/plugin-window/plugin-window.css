@@ -48,8 +48,9 @@
   color: var(--text-dim);
 }
 
+/* Si no caben los tres, encoge él: el nombre y el preajuste se leen enteros. */
 .fxw-owner {
-  flex: 0 1 auto;
+  flex: 0 999 auto;
   min-width: 32px;
   height: 22px;
   padding: 0 8px;
