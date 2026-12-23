@@ -157,7 +157,7 @@ html[data-theme='acrylic'] .playlist {
   color: var(--text-dim);
 }
 
-.pl-field select {
+.pl-field select:not(.o-sel) {
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);

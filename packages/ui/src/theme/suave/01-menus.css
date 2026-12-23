@@ -20,26 +20,3 @@ html[data-style='soft'] .menu-btn.open {
   background: var(--fill-selected);
   color: var(--text);
 }
-
-/* Un select dentro de cualquiera de estos menús (la salida de una pista, la
-   toma de un envío) también es del acabado: sin la caja nativa blanca, que
-   aquí parecía de otro programa. */
-html[data-style='soft'] .param-menu select {
-  height: 24px;
-  padding: 0 4px 0 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background-color: var(--fill-hover);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-html[data-style='soft'] .param-menu select:hover {
-  background-color: var(--fill-pressed);
-}
-
-html[data-style='soft'] .param-menu select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo);
-}

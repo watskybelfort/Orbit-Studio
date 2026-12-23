@@ -46,6 +46,7 @@ import {
   type PlaylistTrack,
   type Project,
 } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { hasSystemFiles, importTriaged, triageDrop } from '../../browser/dropped-audio';
 import {
   addAudioClips,
@@ -2724,16 +2725,14 @@ export function Playlist() {
               }}
             />
           ) : (
-            <select
+            <PopupButton
+              label={tr('Versión del arreglo', 'Arrangement version')}
+              size="sm"
+              classic=""
               value={project.activeArrangementId}
-              onChange={(e) => changeArrangement(e.target.value)}
-            >
-              {project.arrangementOrder.map((id) => (
-                <option key={id} value={id}>
-                  {localizedDefaultName(project.arrangements[id]?.name ?? id)}
-                </option>
-              ))}
-            </select>
+              options={project.arrangementOrder.map((id) => ({ value: id, label: localizedDefaultName(project.arrangements[id]?.name ?? id) }))}
+              onChange={changeArrangement}
+            />
           )}
         </label>
         <button className="pl-add pl-add--new" title={tr('Nueva versión del arreglo', 'New arrangement version')} aria-label={tr('Nueva versión del arreglo', 'New arrangement version')} onClick={addArrangement}>
@@ -2755,13 +2754,14 @@ export function Playlist() {
           )}
         >
           {tr('Rejilla', 'Grid')}
-          <select value={snapIdx} onChange={(e) => setSnapIdx(Number(e.target.value))}>
-            {SNAPS.map((s, i) => (
-              <option key={s.label} value={i}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+          <PopupButton
+            label={tr('Rejilla', 'Grid')}
+            size="sm"
+            classic=""
+            value={snapIdx}
+            options={SNAPS.map((s, i) => ({ value: i, label: s.label }))}
+            onChange={setSnapIdx}
+          />
         </label>
         {activePattern && (
           <span className="pl-chip" title={tr('Patrón que pinta el clic izquierdo', 'Pattern painted by left-click')}>
@@ -3760,26 +3760,21 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
             )}
           >
             <span style={{ flex: 1 }}>{tr('Pista de mixer', 'Mixer track')}</span>
-            <select
-              value={track.mixerTrack ?? 0}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) =>
-                store.dispatch(
-                  {
-                    type: 'patchPlaylistTrack',
-                    trackId: track.id,
-                    patch: { mixerTrack: Number(e.target.value) },
-                  },
-                  { label: tr(`Pista de mixer de "${track.name}"`, `Mixer track of "${track.name}"`) },
-                )
-              }
-            >
-              {project.mixer.map((m, i) => (
-                <option key={m.id} value={i}>
-                  {i === 0 ? 'Master' : `${i}. ${m.name}`}
-                </option>
-              ))}
-            </select>
+            <span onClick={(e) => e.stopPropagation()}>
+              <PopupButton
+                label={tr('Pista de mixer', 'Mixer track')}
+                search={tr('Buscar pista', 'Search tracks')}
+                size="sm"
+                classic=""
+                value={track.mixerTrack ?? 0}
+                options={project.mixer.map((m, i) => ({ value: i, label: i === 0 ? 'Master' : `${i}. ${m.name}` }))}
+                onChange={(mixerTrack) =>
+                  store.dispatch(
+                    { type: 'patchPlaylistTrack', trackId: track.id, patch: { mixerTrack } },
+                    { label: tr(`Pista de mixer de "${track.name}"`, `Mixer track of "${track.name}"`) },
+                  )}
+              />
+            </span>
           </label>
           {!busy && (frozen || clipCount > 0) && (
             <>

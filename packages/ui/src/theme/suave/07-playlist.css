@@ -15,28 +15,6 @@ html[data-style='soft'] .pl-field {
   font-size: var(--text-xs);
 }
 
-html[data-style='soft'] .pl-field select {
-  height: 26px;
-  max-width: 160px;
-  padding: 0 4px 0 8px;
-  border-color: transparent;
-  border-radius: var(--r-sm);
-  background: var(--fill-hover);
-  font-size: var(--text-sm);
-  transition:
-    background-color 120ms var(--ease-out),
-    color 120ms var(--ease-out);
-}
-
-html[data-style='soft'] .pl-field select:hover {
-  background: var(--fill-pressed);
-}
-
-html[data-style='soft'] .pl-field select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-halo), inset 0 0 0 1px var(--accent-mark);
-}
-
 html[data-style='soft'] .pl-add {
   display: inline-flex;
   align-items: center;
@@ -226,8 +204,7 @@ html[data-style='soft'] .pl-empty {
 
 /* Popup del marcador y campos del menú de pista. */
 html[data-style='soft'] .pl-marker-name,
-html[data-style='soft'] .pl-marker-field input,
-html[data-style='soft'] .pl-marker-field select {
+html[data-style='soft'] .pl-marker-field input {
   border-color: transparent;
   border-radius: var(--r-sm);
   background: var(--fill-hover);
