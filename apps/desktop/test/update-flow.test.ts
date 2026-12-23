@@ -104,7 +104,7 @@ describe('al volver', () => {
 });
 
 it('el main cancela la actualización en los dos sitios donde se cancela un cierre, y la lanza al final', () => {
-  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   expect(main.match(/quitOrder\.stayed\(\);\s*updateFlow\.stayed\(\);/g)).toHaveLength(2);
   expect(main.match(/quitOrder\.stayed\(\)/g)).toHaveLength(2);
   const quit = main.slice(main.indexOf("app.on('will-quit'"));
