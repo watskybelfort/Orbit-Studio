@@ -296,7 +296,10 @@ describe('el editor de audio recolecta al cerrarse', () => {
     // existe para conservar (Normalizar y el Ctrl+Z de después).
     expect(file.split('clearEditorPcm()').length - 1).toBe(1);
     expect(file).toMatch(/useEffect\(\s*\(\)\s*=>\s*\(\)\s*=>\s*\{\s*clearEditorPcm\(\);\s*\},\s*\[\],?\s*\)/);
-    const carga = file.slice(file.indexOf('let alive = true;'), file.indexOf('}, [sample]);'));
+    const desde = file.indexOf('let alive = true;');
+    const hasta = file.indexOf('}, [sample, missing]);', desde);
+    expect(hasta).toBeGreaterThan(desde);
+    const carga = file.slice(desde, hasta);
     expect(carga).not.toContain('clearEditorPcm');
   });
 });
