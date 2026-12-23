@@ -369,7 +369,8 @@ describe('medidor de afinación', () => {
     expect(feed).not.toMatch(/previous\?\.\(frame\)/);
   });
 
-  it('sin panel vigilando no se acumula nada; vigilando, cada frame entra UNA vez', async () => {
+  // Importa el grafo de state/app en frío: ver live-input-midi-releases.
+  it('sin panel vigilando no se acumula nada; vigilando, cada frame entra UNA vez', { timeout: 60_000 }, async () => {
     vi.resetModules();
     vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
     vi.stubGlobal('navigator', {});
