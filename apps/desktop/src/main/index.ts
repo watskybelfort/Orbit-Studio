@@ -53,6 +53,7 @@ import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
 import { createDialogLock } from './dialog-lock';
 import { orbitPathFromArgv } from './launch-args';
 import { createMainLog } from './main-log';
+import { qaInstance } from './qa-instance';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -94,6 +95,8 @@ const debugPort = !app.isPackaged ? process.env['ORBIT_DEBUG_PORT'] : undefined;
 if (debugPort) {
   app.commandLine.appendSwitch('remote-debugging-port', debugPort);
 }
+// QA en paralelo: instancias sin ventana y con su propio puente (qa-instance.ts).
+const qa = qaInstance(process.env, app.isPackaged);
 
 /*
  * El renderer NO baja de prioridad cuando la ventana se minimiza u oculta.
@@ -669,7 +672,9 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      ...(qa.offscreen ? { offscreen: true } : {}),
     },
+    ...(qa.offscreen ? { x: 0, y: 0, ...qa.offscreen } : {}),
   });
 
   // El tema persistido se aplica antes de mostrar para evitar el flash del
@@ -985,9 +990,11 @@ function createWindow(): BrowserWindow {
   // con el tamaño de contenido definitivo, que es lo que el renderer tiene que
   // medir antes de restaurar su escritorio.
   win.once('ready-to-show', () => {
-    if (initial.fullScreen) win.setFullScreen(true);
-    else if (initial.maximize) win.maximize();
-    if (!win.isVisible()) win.show();
+    if (!qa.offscreen) {
+      if (initial.fullScreen) win.setFullScreen(true);
+      else if (initial.maximize) win.maximize();
+      if (!win.isVisible()) win.show();
+    }
     const [width = 0, height = 0] = win.getContentSize();
     gate.settle({ width, height });
   });
@@ -1104,6 +1111,7 @@ function dispatchClaudeTool(req: {
 
 function startClaudeBridge(): void {
   bridgeHost = startBridgeHost({
+    ...(qa.bridgePort ? { port: qa.bridgePort } : {}),
     // Token por sesión: solo el relay MCP que lee ~/.orbit/bridge.json puede
     // hablar con el host. Corta que cualquier proceso local ejecute las tools.
     token: generateBridgeToken(),
