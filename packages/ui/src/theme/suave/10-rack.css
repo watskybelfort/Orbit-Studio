@@ -37,7 +37,7 @@ html[data-style='soft'] .rack-play:hover {
 }
 
 html[data-style='soft'] .rack-play {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .rack-play.on {
@@ -81,7 +81,7 @@ html[data-style='soft'] .rack-len:hover {
 html[data-style='soft'] .rack-len.active {
   border: none;
   background: color-mix(in srgb, var(--text) 8%, var(--surface-2));
-  color: var(--accent);
+  color: var(--accent-ink);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 24%, transparent);
 }
 
@@ -109,7 +109,7 @@ html[data-style='soft'] .rack-filter:hover {
 html[data-style='soft'] .rack-filter.active {
   border: none;
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* Sin canales de esa familia: pierde la pastilla, no la letra. */
@@ -199,7 +199,7 @@ html[data-style='soft'] .rack-led.on {
 
 /* Solo: el anillo del acento va después del halo verde, que lo tapaba. */
 html[data-style='soft'] .rack-led.solo {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
@@ -218,7 +218,7 @@ html[data-style='soft'] .rack-name:hover {
 }
 
 html[data-style='soft'] .rack-name.sel {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .rack-mix {
@@ -242,7 +242,7 @@ html[data-style='soft'] .rack-view-btn {
 
 html[data-style='soft'] .rack-view-btn.on {
   background: var(--fill-selected);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 html[data-style='soft'] .step {
@@ -267,7 +267,7 @@ html[data-style='soft'] .step:hover::after {
 }
 
 html[data-style='soft'] .step.ph {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent-mark);
 }
 
 html[data-style='soft'] .step-fill {

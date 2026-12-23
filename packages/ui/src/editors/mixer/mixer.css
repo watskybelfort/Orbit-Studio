@@ -40,7 +40,7 @@
 }
 
 .strip.selected {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .strip.master {
@@ -83,7 +83,7 @@
 }
 
 .strip.selected .strip-num {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .strip-name {
@@ -147,7 +147,7 @@
   font-size: var(--text-2xs);
   background: var(--surface-2);
   color: var(--text);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 4px;
   padding: 0 3px;
   outline: none;
@@ -315,13 +315,13 @@
 }
 
 .strip-route-dot.active {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-mark);
+  border-color: var(--accent-mark);
   opacity: 1;
 }
 
 .strip-route-arrow {
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: var(--text-2xs);
   line-height: 1;
 }
@@ -400,7 +400,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 
 .mixer-chain-fold:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* El panel plegado: una franja vertical que lo vuelve a abrir. */
@@ -453,7 +453,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   padding: 3px 8px;
   font-size: var(--text-2xs);
   border-radius: 6px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--text);
   cursor: pointer;
@@ -505,7 +505,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
 /* Un envío que hace algo más que llevar la señal se marca: si no, la única
    forma de saber que ese send manda solo los lados sería abrirlo. */
 .send-label.shaped {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .send-tag {
@@ -696,7 +696,7 @@ html[data-style='soft'] .mixer-chain-fx {
   padding-top: 6px;
   border-top: 1px solid var(--border);
   font-size: var(--text-2xs);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* Destino del cable de enrutado (Playlist → Mixer): mientras se arrastra, los
@@ -707,7 +707,7 @@ html[data-style='soft'] .mixer-chain-fx {
 }
 
 .strip.cable-over {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-mark);
   outline-offset: -2px;
   background: var(--surface-2);
 }
@@ -760,7 +760,7 @@ html[data-style='soft'] .mixer-chain-fx {
 }
 
 .vocal-style.on {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--text);
 }

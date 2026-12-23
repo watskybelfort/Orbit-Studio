@@ -99,18 +99,18 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 5px;
-  color: var(--accent);
+  color: var(--accent-ink);
   font: inherit;
   font-size: var(--text-2xs);
 }
 
 .rack-play:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .rack-play.on {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Menús contextuales de canal y de patrón. Van por MenuPortal, que los coloca y
@@ -159,7 +159,7 @@
   width: var(--rack-name-w);
   height: 26px;
   background: var(--surface-2);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 4px;
   color: var(--text);
   padding: 0 8px;
@@ -201,7 +201,7 @@
 .rack-name-input {
   width: 120px;
   background: var(--surface-2);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 4px;
   color: var(--text);
   padding: 2px 6px;
@@ -241,8 +241,8 @@
 }
 
 .rack-len.active {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 /* Botón de texto (conmutador del graph editor) */
@@ -283,8 +283,8 @@
 }
 
 .rack-filter.active {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
@@ -323,7 +323,7 @@
 }
 
 .rack-search-input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .rack-search-input::-webkit-search-cancel-button {
@@ -354,7 +354,7 @@
   background: none;
   border: none;
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-ink);
   font: inherit;
   font-size: var(--text-sm);
   text-decoration: underline;
@@ -405,7 +405,7 @@
 }
 
 .rack-led.solo {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
@@ -463,7 +463,7 @@
 /* El canal no tiene pista propia y sale por el bus de su carpeta: se marca para
    que "B7" no se lea como una pista más. */
 .rack-mix.via-bus {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
@@ -472,7 +472,7 @@
   width: 36px;
   height: 20px;
   background: var(--surface-2);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 4px;
   color: var(--text);
   padding: 0 4px;
@@ -502,8 +502,8 @@
 }
 
 .rack-view-btn.on {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 /* La ranura del botón de vista en las filas sin plugin: mantiene el mismo
@@ -573,7 +573,7 @@ html[data-theme='light'] .rack {
 
 /* Columna bajo el playhead (modo patrón) */
 .step.ph {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-mark);
 }
 
 /* Relleno de celda ocupada: `--ch` es el color del canal y va en línea, como la
@@ -600,7 +600,7 @@ html[data-theme='light'] .rack {
 }
 
 .rack-mini:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .rack-mini-note {
@@ -710,7 +710,7 @@ html[data-theme='light'] .rack {
 }
 
 .rack-gcell.ph {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-mark);
 }
 
 .rack-gcell:hover::after {
@@ -766,7 +766,7 @@ html[data-theme='light'] .rack {
 
 .rack-add-btn:hover {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 /* Desplegable de "+ Añadir canal": también por MenuPortal. Ya no hay backdrop
@@ -828,7 +828,7 @@ html[data-theme='light'] .rack {
   align-items: center;
   gap: 6px;
   padding: 3px 8px;
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-mark);
   background: color-mix(in srgb, var(--surface-2) 70%, transparent);
   border-bottom: 1px solid var(--border);
 }
@@ -869,7 +869,7 @@ html[data-theme='light'] .rack {
   font-size: var(--text-sm);
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-mark);
   border-radius: 4px;
 }
 
@@ -896,8 +896,8 @@ html[data-theme='light'] .rack {
 }
 
 .rack-group-btn.on {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-mark);
 }
 
 /* Chip del bus: apagado es un hueco discreto ("Bus —"), encendido enseña la
@@ -919,7 +919,7 @@ html[data-theme='light'] .rack {
 }
 
 .rack-group-bus.on {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
@@ -948,7 +948,7 @@ html[data-theme='light'] .rack {
   right: 0;
   height: 2px;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--accent-mark);
   box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
   pointer-events: none;
 }
@@ -983,7 +983,7 @@ html[data-theme='light'] .rack {
 }
 
 .rack-loose.drop {
-  outline-color: var(--accent);
+  outline-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 

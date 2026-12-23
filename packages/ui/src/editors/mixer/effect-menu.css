@@ -35,7 +35,7 @@
 }
 
 .fx-pick-search:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-mark);
 }
 
 .fx-pick-list {
