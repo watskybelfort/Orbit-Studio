@@ -3,6 +3,7 @@ export * from './genres';
 export * from './profile';
 export * from './compose';
 export * from './plan-commands';
+export * from './focus';
 export { createRng, hashString, type Rng } from './rng';
 export * from './features';
 export { factoryInstrument, factorySound, type FactorySound, type FactoryTake } from './factory-index';

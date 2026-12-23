@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, setLocale } from '@orbit/core';
+import { ProjectStore, createChannel, createEmptyProject, setLocale, type Project } from '@orbit/core';
 import { composeBeat, factoryInstrument, planKeyCommand, planToCommands, recomposePart, replacePartCommands, type BeatPlan } from '../src';
 
 const part = (plan: BeatPlan, role: string) => plan.parts.find((p) => p.role === role);
@@ -34,6 +34,43 @@ describe('plan → proyecto', () => {
     expect(p.mixer[0]!.slots.some((s) => s?.kind === 'limiter')).toBe(true);
     store.undo();
     expect(JSON.stringify(store.project)).toBe(before);
+  });
+
+  it('en un proyecto en blanco se lleva el «Patrón 1» vacío, y deshacer lo devuelve', () => {
+    for (const locale of ['es', 'en'] as const) {
+      setLocale(locale);
+      const store = new ProjectStore(createEmptyProject());
+      setLocale('es');
+      const [blank] = store.project.patternOrder as [string];
+      store.dispatch({ type: 'batch', commands: planToCommands(store.project, composeBeat({ genre: 'trap', seed: 1 })).commands });
+      expect(store.project.patternOrder, locale).not.toContain(blank);
+      const empty = store.project.patternOrder.filter((id) => Object.keys(store.project.patterns[id]!.notes).length === 0);
+      expect(empty, locale).toEqual([]);
+      store.undo();
+      expect(store.project.patternOrder, locale).toEqual([blank]);
+    }
+  });
+
+  it('un patrón con nombre propio, con notas o de un proyecto con canales no se borra', () => {
+    const plan = composeBeat({ genre: 'trap', seed: 1, shape: 'loop', loopBars: 2 });
+    const removes = (project: Project) => planToCommands(project, plan).commands.filter((c) => c.type === 'removePattern');
+    expect(removes(createEmptyProject())).toHaveLength(1);
+
+    const named = createEmptyProject();
+    named.patterns[named.patternOrder[0]!]!.name = 'Intro';
+    expect(removes(named)).toEqual([]);
+
+    const written = createEmptyProject();
+    written.patterns[written.patternOrder[0]!]!.notes['canal'] = [
+      { id: 'n', start: 0, duration: 1, key: 60, velocity: 1, pan: 0, slide: false },
+    ];
+    expect(removes(written)).toEqual([]);
+
+    const started = createEmptyProject();
+    const channel = createChannel('drums', 0);
+    started.channels[channel.id] = channel;
+    started.channelOrder.push(channel.id);
+    expect(removes(started)).toEqual([]);
   });
 
   it('usa las pistas vacías del proyecto, también si nació en inglés («Track 1»)', () => {

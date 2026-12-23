@@ -26,6 +26,7 @@ import {
   findNovaPreset,
   findPrismaPreset,
   isDefaultMixerTrackName,
+  isDefaultPatternName,
   isDefaultPlaylistTrackName,
   newId,
   prismaPresetParams,
@@ -34,6 +35,7 @@ import {
   type Clip,
   type Command,
   type EffectSlot,
+  type Id,
   type Note,
   type Project,
   type ProjectKey,
@@ -252,6 +254,22 @@ function freeMixerTracks(project: Project): number[] {
 }
 
 /**
+ * Los patrones vacíos con los que nace un proyecto en blanco (el «Patrón 1»).
+ * En cuanto hay un beat no son de nadie, y se quedaban delante de los suyos en
+ * todas las listas. Con un canal o un clip en el proyecto ya no se toca ninguno.
+ * Del último al primero, para que deshacer los devuelva en su orden.
+ */
+function blankPatternIds(project: Project): Id[] {
+  if (project.channelOrder.length > 0 || Object.keys(project.clips).length > 0) return [];
+  return project.patternOrder
+    .filter((id) => {
+      const pattern = project.patterns[id];
+      return pattern && isDefaultPatternName(pattern.name) && Object.values(pattern.notes).every((n) => n.length === 0);
+    })
+    .reverse();
+}
+
+/**
  * La tonalidad del tema que deja el compositor (v3.19): la que acaba de
  * componer, para que el Piano Roll arranque en ella y «Afinar al tema» la use
  * sin tener que deducirla. Una tonalidad MANUAL no se pisa nunca. Con el
@@ -368,6 +386,8 @@ export function planToCommands(project: Project, plan: BeatPlan, opts: ApplyPlan
   });
 
   if (clips.length > 0) commands.push({ type: 'addClips', clips });
+  // Después de añadir los del beat: el bus no deja borrar el último patrón.
+  if (patternIndex > 0) for (const patternId of blankPatternIds(project)) commands.push({ type: 'removePattern', patternId });
 
   if (opts.addSections !== false && plan.sections.length > 1) {
     const sections: ArrangementSection[] = plan.sections.map((s) => ({
