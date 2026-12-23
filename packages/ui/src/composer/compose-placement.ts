@@ -26,10 +26,11 @@ export function placePlan(
   hasContent: boolean,
   arrangementName: string,
   setGenre: boolean,
+  older: boolean,
   makeId: () => string = newId,
 ): PlanCommands & { arrangement: Arrangement | null } {
   if (placement !== 'new-arrangement' || !hasContent) {
-    return { ...planToCommands(project, plan, { setGenre }), arrangement: null };
+    return { ...planToCommands(project, plan, { setGenre, older }), arrangement: null };
   }
   const arrangement: Arrangement = { id: makeId(), name: arrangementName };
   const view: Project = {
@@ -38,7 +39,7 @@ export function placePlan(
     arrangements: { ...project.arrangements, [arrangement.id]: arrangement },
     arrangementOrder: [...project.arrangementOrder, arrangement.id],
   };
-  const placed = planToCommands(view, plan, { startBar: 0, setGenre });
+  const placed = planToCommands(view, plan, { startBar: 0, setGenre, older });
   return {
     ...placed,
     commands: [

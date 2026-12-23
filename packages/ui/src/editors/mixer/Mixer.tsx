@@ -31,6 +31,7 @@ import { addSendCommand, busTracks, tr, usedTracks } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { store } from '../../state/app';
 import { notifyBanner } from '../../state/bounce';
+import { DuckMenuItem } from '../../widgets/DuckMenuItem';
 import { playlistSourcesByInsert } from '../../state/route-cable';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -225,6 +226,7 @@ export function Mixer() {
               </button>
             </>
           )}
+          {menuTarget > 0 && <DuckMenuItem at={{ chain: 'insert', trackIndex: menuTarget }} onDone={() => setStripMenu(null)} />}
           {menuTarget !== selIndex && <div className="menu-sep" />}
           {spread && (
             <button

@@ -15,6 +15,7 @@
 import {
   SCALES,
   busTracks,
+  CHANNEL_SWING,
   createChannel,
   createKeymapZone,
   detectionMayReplaceKey,
@@ -31,6 +32,7 @@ import {
   isDefaultPlaylistTrackName,
   isProjectEmpty,
   newId,
+  ownSwing,
   prismaPresetParams,
   settlePrismaMacros,
   type ArrangementSection,
@@ -66,6 +68,8 @@ export interface ApplyPlanOptions {
    * puede, porque una v3.24 rechaza el lote entero (ver `songGenre`).
    */
   setGenre?: boolean;
+  /** Hay alguien en la sala con una versión anterior: cada efecto que no tiene va con su `older`. */
+  older?: boolean;
 }
 
 /** Lo que quedó montado: para contarlo y para recomponer una parte después. */
@@ -132,7 +136,7 @@ function toNote(n: PlanNote): Note {
   };
 }
 
-function effectSlot(fx: FxChoice, sidechainSource?: number): EffectSlot {
+function effectSlot(fx: FxChoice, sidechainSource?: number, midiSource?: Id): EffectSlot {
   const slot: EffectSlot = {
     id: newId(),
     kind: fx.kind,
@@ -140,7 +144,10 @@ function effectSlot(fx: FxChoice, sidechainSource?: number): EffectSlot {
     mix: fx.mix ?? defaultEffectMix(fx.kind),
     params: { ...defaultEffectParams(fx.kind), ...fx.params },
   };
-  if (sidechainSource !== undefined) slot.sidechainSource = sidechainSource;
+  // Bombeo oye las notas del canal que manda; el compresor, su pista.
+  if (fx.kind === 'pump') {
+    if (midiSource !== undefined) slot.midiSource = midiSource;
+  } else if (sidechainSource !== undefined) slot.sidechainSource = sidechainSource;
   return slot;
 }
 
@@ -168,10 +175,10 @@ function soundSampleIds(part: PlanPart): string[] {
   ];
 }
 
-/** Pista de mixer de cada parte ya montada (para resolver los sidechain). */
-type MixerOf = (role: PlanPart['role']) => number | undefined;
+/** Canal y pista de mixer de cada parte ya montada (para resolver los sidechain). */
+type Placed = (role: PlanPart['role']) => { channelId: Id; mixerTrack: number } | undefined;
 
-function channelFor(part: PlanPart, index: number, mixerOf: MixerOf = () => undefined): Channel {
+function channelFor(part: PlanPart, index: number, placed: Placed = () => undefined, older = false): Channel {
   const channel = createChannel(part.sound.kind, index, part.name);
   const { preset } = part.sound;
   if (part.sound.kind === 'sampler' && part.sound.samples) {
@@ -216,11 +223,12 @@ function channelFor(part: PlanPart, index: number, mixerOf: MixerOf = () => unde
   channel.volume = part.sound.volume;
   // Los insertos de la parte van en el propio canal: siempre hay sitio (cuatro
   // ranuras) y viajan con él si se copia a otro proyecto.
-  part.fx.slice(0, channel.fx?.length ?? 4).forEach((fx, i) => {
+  part.fx.slice(0, channel.fx?.length ?? 4).forEach((choice, i) => {
+    const fx = (older && choice.older) || choice;
     // Un sidechain solo vale si la parte que lo alimenta tiene su propio
     // inserto: escuchar el master (0) agacharía el bajo con todo el beat.
-    const source = fx.sidechainFrom ? mixerOf(fx.sidechainFrom) : undefined;
-    if (channel.fx) channel.fx[i] = effectSlot(fx, source !== undefined && source > 0 ? source : undefined);
+    const source = fx.sidechainFrom ? placed(fx.sidechainFrom) : undefined;
+    if (channel.fx) channel.fx[i] = effectSlot(fx, source && source.mixerTrack > 0 ? source.mixerTrack : undefined, source?.channelId);
   });
   return channel;
 }
@@ -342,13 +350,13 @@ export function planToCommands(project: Project, plan: BeatPlan, opts: ApplyPlan
   const seenSamples = new Set<string>();
   let patternIndex = 0;
 
-  const mixerByRole = new Map<PlanPart['role'], number>();
+  const placedRoles = new Map<PlanPart['role'], { channelId: Id; mixerTrack: number }>();
   plan.parts.forEach((part, i) => {
     const ids = soundSampleIds(part);
     if (ids.length > 0) commands.push(...registerSamples(project, ids, seenSamples, samples));
-    const channel = channelFor(part, channelBase + i, (role) => mixerByRole.get(role));
+    const channel = channelFor(part, channelBase + i, (role) => placedRoles.get(role), opts.older);
     const mixerTrack = freeMixer.shift() ?? 0;
-    mixerByRole.set(part.role, mixerTrack);
+    placedRoles.set(part.role, { channelId: channel.id, mixerTrack });
     channel.mixerTrack = mixerTrack;
     commands.push({ type: 'addChannel', channel });
     if (mixerTrack > 0) {
@@ -464,7 +472,9 @@ export function replacePartCommands(
     const channel = project.channels[applied.channelId];
     if (channel) {
       const fresh = channelFor(part, 0);
-      const patch: Partial<Channel> = { params: fresh.params, volume: fresh.volume };
+      // El swing propio es del canal, no del sonido.
+      const swing = ownSwing(channel);
+      const patch: Partial<Channel> = { params: { ...fresh.params, ...(swing === null ? null : { [CHANNEL_SWING]: swing }) }, volume: fresh.volume };
       if (fresh.kind === channel.kind) {
         if (fresh.prismaPreset) patch.prismaPreset = fresh.prismaPreset;
         if (fresh.novaPreset) patch.novaPreset = fresh.novaPreset;

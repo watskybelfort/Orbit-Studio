@@ -47,7 +47,7 @@ import { useLiveInputStore } from './live-input';
 import { soundingMode, type PlayModeName } from './play-mode';
 import { useRecorderStore } from './recorder';
 import { useUiStore } from './ui';
-import { canSaveGenre } from '../collab/room-accepts';
+import { canSaveGenre, roomHasEffect } from '../collab/room-accepts';
 import { readSampleBytes } from '../browser/sample-io';
 import { packEntries } from '../browser/pack-generator';
 import { pathOf } from '../browser/sound-actions';
@@ -456,6 +456,7 @@ export function composeIntoProject(options: ComposeOptions, placement: Placement
       song.hasContent,
       newArrangementName(project, GENRE_PRESETS[plan.genre].name),
       canSaveGenre(),
+      !roomHasEffect('pump'),
     );
     const label = tr(`Componer beat (${describePlan(plan).split(' · ')[0]})`, `Compose beat (${describePlan(plan).split(' · ')[0]})`);
     store.dispatch({ type: 'batch', label, commands }, { label });

@@ -357,6 +357,7 @@ export class ComposerTools {
       startBar: startBar === undefined ? undefined : Math.floor(startBar),
       setTransport: optBoolean(a, 'setTempo') ?? true,
       setGenre: this.host?.canSaveGenre?.() ?? true,
+      older: !(this.host?.canSaveGenre?.() ?? true),
     });
     this.dispatchBatch(label, commands);
     this.remember(rememberBeat(song, this.store.project, { plan, applied, options: opts }));

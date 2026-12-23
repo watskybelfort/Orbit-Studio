@@ -91,6 +91,7 @@ import { SearchList } from '../../kit';
 import { bubble, pulledInto, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
 import { IconChannelRack, IconChevron, IconClose, IconPlay, IconPlus, IconSearch, IconStop } from '../../icons';
+import { DuckMenuItem } from '../../widgets/DuckMenuItem';
 import { useEditorKeys } from '../../hooks/editor-keys';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { InstrumentPluginView } from '../../plugins/PluginView';
@@ -1376,6 +1377,7 @@ export function ChannelRack() {
           >
             Piano Roll
           </button>
+          <DuckMenuItem at={{ chain: 'channel', channelId: chanMenu.id }} onDone={() => setChanMenu(null)} />
           <div className="menu-sep" />
           <button
             className="menu-item"
@@ -1458,7 +1460,11 @@ export function ChannelRack() {
                 setChanMenu(null);
               }}
             >
-              {label}
+              <span>
+                {/* La marca de Clásico; en Suave la pone `aria-checked`, en su columna. */}
+                {ownSwing(menuChannel) === swing && <span className="menu-tick">✓ </span>}
+                {label}
+              </span>
             </button>
           ))}
           <button
@@ -1471,9 +1477,12 @@ export function ChannelRack() {
               setChanMenu(null);
             }}
           >
-            {(ownSwing(menuChannel) ?? 0) > 0
-              ? tr(`Propio: ${formatMpc(ownSwing(menuChannel)!)}…`, `Its own: ${formatMpc(ownSwing(menuChannel)!)}…`)
-              : tr('Propio…', 'Its own…')}
+            <span>
+              {(ownSwing(menuChannel) ?? 0) > 0 && <span className="menu-tick">✓ </span>}
+              {(ownSwing(menuChannel) ?? 0) > 0
+                ? tr(`Propio: ${formatMpc(ownSwing(menuChannel)!)}…`, `Its own: ${formatMpc(ownSwing(menuChannel)!)}…`)
+                : tr('Propio…', 'Its own…')}
+            </span>
           </button>
           <div className="menu-sep" />
           <button

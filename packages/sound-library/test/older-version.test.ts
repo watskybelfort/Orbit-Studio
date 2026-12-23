@@ -12,7 +12,7 @@ it.each(PROJECT_GENRES)('%s: el beat guardado se abre en la v3.24, y compuesto e
     expect(roomRefusal(cmd, 1)).toBeNull();
     old.dispatch(structuredClone(forVersion(cmd, inverse, now.project, 1)!.cmd));
   });
-  now.dispatch({ type: 'batch', commands: planToCommands(now.project, composeBeat({ genre, seed: 3 })).commands });
+  now.dispatch({ type: 'batch', commands: planToCommands(now.project, composeBeat({ genre, seed: 3 }), { older: true }).commands });
   expect(v324.parseProject(serializeProject(now.project)).mixer).toEqual(now.project.mixer);
   expect(old.project.mixer).toEqual(now.project.mixer);
   expect(old.project.channels).toEqual(now.project.channels);

@@ -11,9 +11,9 @@ import { composeBeat, planToCommands } from '../src';
  * Batería sintética (no hacen falta samples): se reemplaza el bombo sampleado
  * por el kit de Orbit para que el test no dependa de leer WAV del pack.
  */
-function trapProject(): { compiled: CompiledProject; kickTrack: number; bassTrack: number } {
+function trapProject(older: boolean): { compiled: CompiledProject; kickTrack: number; bassTrack: number } {
   const store = new ProjectStore();
-  const { commands, applied } = planToCommands(store.project, composeBeat({ genre: 'trap', seed: 1, shape: 'loop', loopBars: 2 }));
+  const { commands, applied } = planToCommands(store.project, composeBeat({ genre: 'trap', seed: 1, shape: 'loop', loopBars: 2 }), { older });
   store.dispatch({ type: 'batch', commands });
   const p = structuredClone(store.project);
   const kick = applied.parts.find((a) => a.role === 'kick')!;
@@ -28,14 +28,17 @@ function trapProject(): { compiled: CompiledProject; kickTrack: number; bassTrac
 const energy = (x: Float32Array) => x.reduce((s, v) => s + v * v, 0);
 
 describe('stems con sidechain', () => {
-  it('el stem del bajo lleva el ducking del bombo, sin que el bombo suene en él', () => {
-    const { compiled, kickTrack, bassTrack } = trapProject();
+  it.each([
+    ['Bombeo', 'pump', false],
+    ['el compresor', 'compressor', true],
+  ] as const)('con %s, el stem del bajo lleva el ducking del bombo, sin que el bombo suene en él', (_name, kind, older) => {
+    const { compiled, kickTrack, bassTrack } = trapProject(older);
     const opts = { sampleRate: 22050, tailSeconds: 0 };
     const withKey = renderStems(compiled, [bassTrack], opts).results.get(bassTrack)!;
-    // El mismo stem sin el compresor: así sonaba el bajo exportado antes.
+    // El mismo stem sin él: así sonaba el bajo exportado antes.
     const noComp: CompiledProject = {
       ...compiled,
-      channels: compiled.channels.map((c) => (c.mixerTrack === bassTrack ? { ...c, fx: c.fx?.map((s) => (s && s.kind === 'compressor' ? { ...s, enabled: false } : s)) } : c)),
+      channels: compiled.channels.map((c) => (c.mixerTrack === bassTrack ? { ...c, fx: c.fx?.map((s) => (s && s.kind === kind ? { ...s, enabled: false } : s)) } : c)),
     };
     const dry = renderStems(noComp, [bassTrack], opts).results.get(bassTrack)!;
     const ducked = energy(withKey.left);

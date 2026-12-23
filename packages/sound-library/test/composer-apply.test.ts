@@ -184,13 +184,29 @@ describe('instrumentos grabados de fábrica en el proyecto', () => {
 });
 
 describe('sidechain del bajo al bombo', () => {
-  it('el compresor del 808 escucha la pista de mixer del bombo', () => {
-    for (const genre of ['trap', 'reggaeton'] as const) {
+  it('Bombeo escucha las notas del canal del bombo', () => {
+    for (const genre of ['trap', 'reggaeton', 'neoperreo'] as const) {
       const store = new ProjectStore();
       const { commands, applied } = planToCommands(store.project, composeBeat({ genre, seed: 1 }));
       store.dispatch({ type: 'batch', commands });
       const kick = applied.parts.find((a) => a.role === 'kick')!;
       const bass = applied.parts.find((a) => a.role === 'bass')!;
+      const slots = store.project.channels[bass.channelId]!.fx ?? [];
+      const pump = slots.find((sl) => sl?.kind === 'pump');
+      expect(pump?.midiSource, genre).toBe(kick.channelId);
+      expect(pump!.params['trigger'], genre).toBe(1);
+      expect(slots.some((sl) => sl?.kind === 'compressor'), genre).toBe(false);
+    }
+  });
+
+  it('con alguien de una versión anterior en la sala, el compresor escucha la pista de mixer del bombo', () => {
+    for (const genre of ['trap', 'reggaeton'] as const) {
+      const store = new ProjectStore();
+      const { commands, applied } = planToCommands(store.project, composeBeat({ genre, seed: 1 }), { older: true });
+      store.dispatch({ type: 'batch', commands });
+      const kick = applied.parts.find((a) => a.role === 'kick')!;
+      const bass = applied.parts.find((a) => a.role === 'bass')!;
+      expect(store.project.channels[bass.channelId]!.fx?.some((sl) => sl?.kind === 'pump'), genre).toBe(false);
       expect(kick.mixerTrack).toBeGreaterThan(0);
       const slots = store.project.channels[bass.channelId]!.fx ?? [];
       const comp = slots.find((sl) => sl?.kind === 'compressor');

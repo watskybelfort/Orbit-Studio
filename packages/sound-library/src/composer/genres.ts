@@ -75,16 +75,18 @@ export interface SoundChoice {
 
 /** Inserto de mezcla de una parte (o del master). */
 export interface FxChoice {
-  kind: 'eq' | 'compressor' | 'limiter' | 'reverb' | 'delay' | 'distortion' | 'bitcrush' | 'chorus' | 'vinyl' | 'stereo' | 'autofilter';
+  kind: 'eq' | 'pump' | 'compressor' | 'limiter' | 'reverb' | 'delay' | 'distortion' | 'bitcrush' | 'chorus' | 'vinyl' | 'stereo' | 'autofilter';
   params: Record<string, number>;
   /** Cuánto se oye frente al sonido seco (1 = lo sustituye). Sin él, el de fábrica de cada efecto. */
   mix?: number;
   /**
-   * Solo compresor: la parte cuya pista de mixer alimenta el detector (el
-   * sidechain). Al montar el beat se resuelve a la pista que le tocó a esa
+   * Compresor y Bombeo: la parte que manda. Bombeo oye las notas de su canal; el
+   * compresor, su pista de mixer, que alimenta el detector (el sidechain). Al montar el beat se resuelve a la pista que le tocó a esa
    * parte; si el beat no la tiene, el compresor escucha su propia señal.
    */
   sidechainFrom?: ComposerRole;
+  /** Con qué se hace en una sala donde alguien no tiene este efecto. */
+  older?: FxChoice;
 }
 
 export type BassStyle =
@@ -289,22 +291,34 @@ const LIMITER_SMOOTH = (gain: number): FxChoice => ({ kind: 'limiter', params: {
  * en 21,7 kHz: era el «agudo raro» y, de paso, lo que hacía subir el true peak
  * del master entre 0,8 y 1,6 dB por encima del pico de muestra.
  */
-/**
- * El bajo/808 se agacha cuando pega el bombo: sidechain clásico (4-6 dB, ataque
- * rápido, suelta en ~70 ms). Sin él el 808 tapaba al bombo +6,9 dB en 30-160 Hz.
- */
-const DUCK_FROM_KICK: FxChoice = {
+/** Los compresores con los que se agachaba el bajo: siguen en las salas donde alguien no tiene Bombeo. */
+const COMPRESS_FROM_KICK: FxChoice = {
   kind: 'compressor',
   params: { threshold: -26, ratio: 6, attack: 0.002, release: 0.07, knee: 3, makeup: 0 },
   sidechainFrom: 'kick',
 };
 
-/** Ducking suave para el 808 largo del trap: 4-6 dB, que el cuerpo del 808 no desaparezca. */
-const DUCK_SOFT: FxChoice = {
+const COMPRESS_SOFT: FxChoice = {
   kind: 'compressor',
   params: { threshold: -18, ratio: 3, attack: 0.002, release: 0.07, knee: 3, makeup: 0 },
   sidechainFrom: 'kick',
 };
+
+/**
+ * El bajo/808 se agacha cuando pega el bombo (PRO-09): sin esto lo tapaba +6,9 dB
+ * en 30-160 Hz. Con Bombeo, que oye las notas: baja lo mismo suene el bombo como
+ * suene; el compresor bajaba la mitad si el bombo iba 6 dB más flojo.
+ */
+const DUCK = (amount: number, older: FxChoice): FxChoice => ({
+  kind: 'pump',
+  params: { trigger: 1, amount, length: 1, hold: 0.12, curve: -0.3 },
+  sidechainFrom: 'kick',
+  older,
+});
+/** El sub del reggaetón pega A LA VEZ que el bombo: con 0,6 quedaban empatados en 30-160 Hz. */
+const DUCK_FROM_KICK = DUCK(0.8, COMPRESS_FROM_KICK);
+/** El 808 largo del trap, menos: que su cuerpo no desaparezca. */
+const DUCK_SOFT = DUCK(0.6, COMPRESS_SOFT);
 
 /**
  * Sala y eco de una parte, SUMADOS al sonido (PLG-02). Iban a mezcla 1: de la
