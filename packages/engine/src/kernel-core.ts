@@ -180,6 +180,18 @@ export const MAX_BLOCK = 128;
  */
 const CAPTURE_BUFFER = MAX_BLOCK * 16 * 4;
 
+/** Los sitios de `frameArray`: qué lleva cada array del cuadro de medidores. */
+const FRAME_PEAKS = 0;
+const FRAME_RMS = 1;
+const FRAME_MASTER_PEAKS = 2;
+const FRAME_SCOPE = 3;
+const FRAME_TUNE = 4;
+const FRAME_INPUT_PEAKS = 5;
+const FRAME_CAPTURE = 6; // y el siguiente: L y R
+const FRAME_INPUT = 8; // de cuatro en cuatro por ruta: cruda L y R, impresa L y R
+/** Más de lo que mide ninguno (el mayor, una captura entera). */
+const FRAME_SIZES = CAPTURE_BUFFER * 2;
+
 /**
  * Puntos del medidor de afinación que se guardan entre dos frames. El Autotune
  * da uno cada ~2,5 ms y un frame son ~46 ms (≈ 19 puntos): 1024 cubren casi
@@ -725,9 +737,6 @@ export class KernelCore {
   private peaks = new Float32Array(1);
   /** Sum-of-squares por pista ((l²+r²)/2 acumulado) para el RMS del frame. */
   private trackSumSq = new Float32Array(1);
-  /** Los dos arrays que reutiliza `meterFrame(cpu, true)` (el worklet). */
-  private meterPeaksOut = new Float32Array(0);
-  private meterRmsOut = new Float32Array(0);
   private masterSumSq: [number, number] = [0, 0];
   /**
    * Pico del master POR LADO (L, R), con el mismo decaimiento visual que
@@ -735,8 +744,10 @@ export class KernelCore {
    * estéreo. Lo emite `meterFrame` en `masterPeaks`.
    */
   private masterPeak = new Float64Array(2);
-  /** El array que reutiliza `meterFrame(cpu, true)` para `masterPeaks`. */
-  private masterPeaksOut = new Float32Array(2);
+  /** Los arrays que reutiliza `meterFrame(cpu, true)`: ver `frameArray`. */
+  private readonly frameArrays = new Map<number, Float32Array>();
+  /** Y los de `notes`, por cuántas suenan. */
+  private readonly frameNotes = new Map<number, Uint16Array>();
   private meterSamples = 0;
   /** Orbit Scope: anillo con los últimos samples de la pista tapeada (mono). */
   private scopeEnabled = false;
@@ -4748,36 +4759,46 @@ export class KernelCore {
   }
 
   /**
+   * Un array de `size` para el cuadro. Con `reuse`, el mismo cada vez para ese
+   * sitio (`FRAME_…`) y ese tamaño. Del tamaño justo, y no una vista de otro
+   * mayor: el puerto clona entero el buffer que hay detrás de una vista.
+   */
+  private frameArray(reuse: boolean, place: number, size: number): Float32Array {
+    if (!reuse) return new Float32Array(size);
+    const key = place * FRAME_SIZES + size;
+    let out = this.frameArrays.get(key);
+    if (out === undefined) {
+      out = new Float32Array(size);
+      this.frameArrays.set(key, out);
+    }
+    return out;
+  }
+
+  /** `frameArray` con las primeras `size` muestras de `src`. */
+  private frameCopy(reuse: boolean, place: number, src: Float32Array, size: number): Float32Array {
+    const out = this.frameArray(reuse, place, size);
+    this.copiar(out, src, size);
+    return out;
+  }
+
+  /**
    * El cuadro de medidores desde el anterior (y resetea los acumuladores).
    *
-   * `reuse`: los arrays de picos y RMS son SIEMPRE los mismos dos, que se
-   * sobrescriben. Es lo que hace el worklet, que lo manda por el puerto en el
-   * acto: `postMessage` copia (clon estructurado) al llamarlo, así que el
-   * siguiente cuadro puede pisar los mismos arrays. Ahorra dos typed arrays
-   * por cuadro (~22 KB/s de basura con una mesa normal, medido con el
-   * perfilador de heap). Sin `reuse` —tests, quien guarde cuadros— cada
-   * cuadro trae sus propias copias, como siempre.
+   * `reuse`: sus arrays son SIEMPRE los mismos, que se sobrescriben. Es lo que
+   * hace el worklet, que lo manda por el puerto en el acto: `postMessage` copia
+   * (clon estructurado) al llamarlo, así que el siguiente cuadro puede pisarlos.
+   * Si no, cada cuadro reservaba los suyos en el hilo de audio: 192 KB/s con el
+   * osciloscopio abierto y 770 KB/s grabando con efectos de entrada (PLG-35).
+   * Sin `reuse` —tests, quien guarde cuadros— cada cuadro trae sus copias.
    */
   meterFrame(cpu = 0, reuse = false): MeterFrame {
     const ms = Math.max(1, this.meterSamples);
-    // RMS por pista: emitir aloca (como peaks.slice()) salvo con `reuse`; los
-    // acumuladores se resetean.
     const nt = this.trackSumSq.length;
-    let rms: Float32Array;
-    let peaks: Float32Array;
-    const masterPeaks = reuse ? this.masterPeaksOut : new Float32Array(2);
+    const masterPeaks = this.frameArray(reuse, FRAME_MASTER_PEAKS, 2);
     masterPeaks[0] = this.masterPeak[0]!;
     masterPeaks[1] = this.masterPeak[1]!;
-    if (reuse) {
-      if (this.meterRmsOut.length !== nt) this.meterRmsOut = new Float32Array(nt);
-      if (this.meterPeaksOut.length !== this.peaks.length) this.meterPeaksOut = new Float32Array(this.peaks.length);
-      rms = this.meterRmsOut;
-      peaks = this.meterPeaksOut;
-      peaks.set(this.peaks);
-    } else {
-      rms = new Float32Array(nt);
-      peaks = this.peaks.slice();
-    }
+    const peaks = this.frameCopy(reuse, FRAME_PEAKS, this.peaks, this.peaks.length);
+    const rms = this.frameArray(reuse, FRAME_RMS, nt);
     for (let i = 0; i < nt; i++) rms[i] = Math.sqrt(this.trackSumSq[i]! / ms);
     const frame: MeterFrame = {
       peaks,
@@ -4806,7 +4827,11 @@ export class KernelCore {
     let sounding = 0;
     for (let i = 0; i < voices.length; i++) if (!voices[i]!.released) sounding++;
     if (sounding > 0) {
-      const notes = new Uint16Array(sounding);
+      let notes = reuse ? this.frameNotes.get(sounding) : undefined;
+      if (notes === undefined) {
+        notes = new Uint16Array(sounding);
+        if (reuse) this.frameNotes.set(sounding, notes);
+      }
       let n = 0;
       for (let i = 0; i < voices.length; i++) {
         const v = voices[i]!;
@@ -4822,7 +4847,7 @@ export class KernelCore {
     }
     if (this.scopeEnabled) {
       // Copia ordenada del anillo (lo más antiguo primero).
-      const scope = new Float32Array(2048);
+      const scope = this.frameArray(reuse, FRAME_SCOPE, 2048);
       for (let i = 0; i < 2048; i++) scope[i] = this.scopeRing[(this.scopePos + i) & 2047]!;
       frame.scope = scope;
     }
@@ -4830,7 +4855,7 @@ export class KernelCore {
     // siempre (`inputPeak`) ya lo dice todo y mandar un array de uno sería
     // alocar por frame para nada.
     if (this.inputListening && this.routeCount > 0) {
-      frame.inputPeaks = this.routePeak.slice(0, this.routeCount);
+      frame.inputPeaks = this.frameCopy(reuse, FRAME_INPUT_PEAKS, this.routePeak, this.routeCount);
     }
     if (this.inputCapture) {
       const limit = this.routeCount > 0 ? this.routeCount : 1;
@@ -4838,8 +4863,9 @@ export class KernelCore {
         if (this.routeCapture[r] !== 1) continue;
         const pos = this.inputCapPos[r]!;
         if (pos <= 0) continue;
-        const left = this.inputCapL[r]!.slice(0, pos);
-        const right = this.inputCapR[r]!.slice(0, pos);
+        const place = FRAME_INPUT + r * 4;
+        const left = this.frameCopy(reuse, place, this.inputCapL[r]!, pos);
+        const right = this.frameCopy(reuse, place + 1, this.inputCapR[r]!, pos);
         this.inputCapPos[r] = 0;
         // La primera que grabe viaja ADEMÁS en el sitio de siempre (el mismo
         // Float32Array, sin copiar): quien graba un micro —y la calibración de
@@ -4855,8 +4881,8 @@ export class KernelCore {
         if (this.routePrinted[r] === 1) {
           const g = this.routeCount === 0 ? this.inputGain : this.routeGain[r]!;
           this.backfillPrinted(r, pos, g);
-          chunk.printedL = this.inputPrintL[r]!.slice(0, pos);
-          chunk.printedR = this.inputPrintR[r]!.slice(0, pos);
+          chunk.printedL = this.frameCopy(reuse, place + 2, this.inputPrintL[r]!, pos);
+          chunk.printedR = this.frameCopy(reuse, place + 3, this.inputPrintR[r]!, pos);
           chunk.inputLatency = this.routeLatency[r]!;
         }
         this.routePrinted[r] = 0;
@@ -4865,11 +4891,11 @@ export class KernelCore {
       }
     }
     // Medidor de afinación: los puntos nuevos desde el frame anterior, el más
-    // antiguo primero. Emitir aloca, como el scope.
+    // antiguo primero.
     if (this.watchUnit !== null) {
       frame.tuneLatency = this.watchUnit.latency ?? 0;
       if (this.tuneCount > 0) {
-        const tune = new Float32Array(this.tuneCount * TUNE_POINT_STRIDE);
+        const tune = this.frameArray(reuse, FRAME_TUNE, this.tuneCount * TUNE_POINT_STRIDE);
         for (let k = 0; k < this.tuneCount; k++) {
           const from = ((this.tuneHead + k) % TUNE_RING_POINTS) * TUNE_POINT_STRIDE;
           for (let j = 0; j < TUNE_POINT_STRIDE; j++) tune[k * TUNE_POINT_STRIDE + j] = this.tuneRing[from + j]!;
@@ -4880,10 +4906,9 @@ export class KernelCore {
       }
     }
     if (this.captureTrack >= 0 && this.capturePos > 0) {
-
       // Lo grabado desde el frame anterior, en bruto (la UI lo concatena).
-      frame.captureL = this.captureL.slice(0, this.capturePos);
-      frame.captureR = this.captureR.slice(0, this.capturePos);
+      frame.captureL = this.frameCopy(reuse, FRAME_CAPTURE, this.captureL, this.capturePos);
+      frame.captureR = this.frameCopy(reuse, FRAME_CAPTURE + 1, this.captureR, this.capturePos);
       this.capturePos = 0;
     }
     this.masterSumSq[0] = 0;

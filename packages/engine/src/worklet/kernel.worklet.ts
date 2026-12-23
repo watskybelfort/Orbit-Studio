@@ -92,11 +92,10 @@ class OrbitKernelProcessor extends AudioWorkletProcessor {
       this.blocks = 0;
       // La ÚNICA alocación que se permite en este `process()`, y va firmada:
       // los medidores se emiten por el puerto, y el puerto serializa. El
-      // cuadro es un objeto nuevo, pero sus arrays de picos y RMS son siempre
-      // los mismos (`reuse`): `postMessage` los copia en el acto, así que
-      // pisarlos en el cuadro siguiente es seguro. Lo que queda (el objeto,
-      // el par de RMS del master y lo opcional: teclas, scope, capturas) es
-      // del orden de cien bytes por cuadro. Ocurre una vez cada
+      // cuadro es un objeto nuevo, pero sus arrays son siempre los mismos
+      // (`reuse`): `postMessage` los copia en el acto, así que pisarlos en el
+      // cuadro siguiente es seguro. Lo que queda (el objeto y el par de RMS del
+      // master) es del orden de cien bytes por cuadro. Ocurre una vez cada
       // METER_INTERVAL_BLOCKS (≈46 ms), no por bloque, y es lo que hace
       // visible el nivel en la interfaz.
       // eslint-disable-next-line orbit/no-audio-thread-alloc
