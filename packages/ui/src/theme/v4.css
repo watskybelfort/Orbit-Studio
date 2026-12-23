@@ -136,6 +136,9 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --t-exit: 120ms;
   --t-fade: 100ms;
+
+  /* Lo que oscurece un botón lleno de acento al señalarlo y al pulsarlo. */
+  --accent-veil: oklch(from var(--accent-fill) min(l, 0.2) c h);
 }
 
 @supports not (corner-shape: squircle) {

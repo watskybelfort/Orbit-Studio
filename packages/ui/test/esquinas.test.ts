@@ -14,7 +14,7 @@ const radius = (path: Path, px?: string) => styleOf('dark', path, 'border-radius
 /** Dibujos: pistas, pomos, barras y notas en miniatura. */
 const DRAWN = /fader|scroll__thumb|meter|slider|swatch|color|preview|progress|gcell|\.tp-|pr-key|\.pl-led|::|\.knob-/;
 /** Los avisos son cápsulas siempre (IOS-17), y los diálogos llevan el de las hojas por ser `<dialog>`. */
-const OTHER = /\.toast$|\.app-notice$|^\.(?:about|sc|name-dialog)$/;
+const OTHER = /\.toast$|\.app-notice$|^\.o-notice$|^\.(?:about|sc|name-dialog)$/;
 /** El Mixer y los efectos, los menús: los rehace su propia pieza. */
 const PENDING = /\.strip|\.vocal-chain-btn|\.track-rec-btn|\.send-|\.fx|\.param-menu/;
 
