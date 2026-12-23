@@ -81,3 +81,7 @@
   .generos button { line-height: 1.25; }
   .generos button[aria-pressed='true'] { text-decoration: underline; text-decoration-thickness: .06em; }
 }
+
+/* Sin JavaScript no hay motor: los mandos no harían nada, así que no están. Los géneros se quedan, que son una lista. */
+:root:not([data-theme]) :is(#micro, .voz-ajustes, .componer-botones) { display: none; }
+:root:not([data-theme]) .generos button { pointer-events: none; }
