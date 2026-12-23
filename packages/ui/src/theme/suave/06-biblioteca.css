@@ -195,6 +195,12 @@ html[data-style='soft'] .browser-cat-head:hover {
   background: var(--fill-hover);
 }
 
+/* Bajo el ratón la fila se oscurece y la cifra en gris se quedaba en 4,2:1. */
+html[data-style='soft'] .browser-cat-head:hover .browser-cat-count,
+html[data-style='soft'] .browser-entry:hover .browser-badge:not(.fit) {
+  color: var(--text);
+}
+
 html[data-style='soft'] .browser-caret {
   width: 10px;
   font-size: var(--text-2xs);
