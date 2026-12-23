@@ -14,6 +14,7 @@
  * Módulo puro: dos proyectos entran, un informe sale. Sin fs, sin UI.
  */
 
+import { formatDb, formatNumber, formatPan, formatPercent, formatUnit } from '../format-number';
 import { tr, trCount } from '../i18n';
 import { gainToDb } from './notes';
 import type { Id, Note, Project } from './types';
@@ -284,9 +285,7 @@ export function isEmptyDiff(diff: ProjectDiff): boolean {
   );
 }
 
-function db(value: number): string {
-  return `${value >= 0 ? '+' : ''}${value.toFixed(1)} dB`;
-}
+const db = (value: number): string => formatDb(value, { signed: true });
 
 function plural(n: number, one: string, many: string, enOne: string, enMany: string): string {
   return trCount(n, one, many, enOne, enMany);
@@ -302,10 +301,10 @@ export function describeDiff(diff: ProjectDiff): string[] {
 
   if (diff.title) lines.push(tr(`Título: «${diff.title[0]}» → «${diff.title[1]}»`, `Title: “${diff.title[0]}” → “${diff.title[1]}”`));
   if (diff.tempo) {
-    lines.push(`Tempo: ${diff.tempo[0].toFixed(2)} → ${diff.tempo[1].toFixed(2)} BPM`);
+    lines.push(`Tempo: ${formatNumber(diff.tempo[0], 2, { trim: true })} → ${formatUnit(diff.tempo[1], 'BPM', 2, { trim: true })}`);
   }
   if (diff.swing) {
-    lines.push(`Swing: ${Math.round(diff.swing[0] * 100)} % → ${Math.round(diff.swing[1] * 100)} %`);
+    lines.push(`Swing: ${formatPercent(diff.swing[0])} → ${formatPercent(diff.swing[1])}`);
   }
 
   for (const name of diff.channels.added) lines.push(tr(`Canal nuevo: «${name}»`, `New channel: “${name}”`));
@@ -341,7 +340,7 @@ export function describeDiff(diff: ProjectDiff): string[] {
   for (const track of diff.mixer) {
     const parts: string[] = [];
     if (track.volumeDb) parts.push(`fader ${db(track.volumeDb[0])} → ${db(track.volumeDb[1])}`);
-    if (track.pan) parts.push(`pan ${track.pan[0].toFixed(2)} → ${track.pan[1].toFixed(2)}`);
+    if (track.pan) parts.push(`pan ${formatPan(track.pan[0])} → ${formatPan(track.pan[1])}`);
     for (const kind of track.effectsAdded) parts.push(`${tr('efecto nuevo', 'new effect')}: ${kind}`);
     for (const kind of track.effectsRemoved) parts.push(`${tr('efecto fuera', 'effect removed')}: ${kind}`);
     lines.push(`${track.name}: ${parts.join(', ')}`);

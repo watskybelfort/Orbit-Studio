@@ -148,7 +148,7 @@ describe('estructura', () => {
     applyCommand(project, { type: 'setTempo', tempo: 76.25 });
     const diff = diffProjects(antes, project);
     expect(diff.tempo).toEqual([140, 76.25]);
-    expect(describeDiff(diff)[0]).toContain('140.00 → 76.25');
+    expect(describeDiff(diff)[0]).toContain('140 → 76,25\u00a0BPM');
   });
 
   it('los clips de la playlist se cuentan por lo que les pasa', () => {

@@ -40,6 +40,7 @@ export * from './format';
 export * from './version-files';
 export { newId } from './ids';
 export * from './i18n';
+export * from './format-number';
 export { encodeMidi, type EncodeMidiOptions } from './midi/encode';
 export { decodeMidi, type DecodedBend, type DecodedMidi, type DecodedMidiTrack } from './midi/decode';
 export {
