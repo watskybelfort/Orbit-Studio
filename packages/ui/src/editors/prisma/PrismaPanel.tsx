@@ -35,6 +35,7 @@ import {
   formatParamValue,
   formatPercent,
   midiNoteName,
+  paramKeyLabel,
   paramLabel,
   paramOptionLabel,
   prismaMacroLabel,
@@ -327,6 +328,10 @@ export function PrismaPanel() {
     audition(channelIndex, next.category);
   };
 
+  /** El nombre que se ve en la perilla: las macros los pone el preset. */
+  const labelOf = (key: string): string =>
+    prismaMacroLabel(preset, macroSpecs.findIndex((s) => s.key === key)) || paramKeyLabel(INSTRUMENT_PARAMS, key);
+
   const setParam = (key: string, value: number) => {
     const v = INTEGER_KEYS.has(key) ? Math.round(value) : value;
     if (channel.params[key] === v) return;
@@ -336,7 +341,7 @@ export function PrismaPanel() {
         channelId: channel.id,
         patch: { params: { ...channel.params, [key]: v } },
       },
-      { label: `Prisma: ${key}`, mergeKey: `prisma:${channel.id}:${key}` },
+      { label: `Prisma: ${labelOf(key)}`, mergeKey: `prisma:${channel.id}:${key}` },
     );
   };
 

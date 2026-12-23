@@ -3,7 +3,7 @@
 export * from './model/types';
 export { automationCurveValue } from './model/automation-curve';
 export * from './model/params';
-export { formatParamValue, paramLabel, paramOptionLabel, paramStep, paramTooltip } from './model/param-text';
+export { formatParamValue, paramKeyLabel, paramLabel, paramOptionLabel, paramStep, paramTooltip } from './model/param-text';
 export * from './model/paramref';
 export * from './model/nova';
 export * from './model/prisma';

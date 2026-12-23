@@ -24,6 +24,8 @@ import {
 import { tr } from './i18n';
 import { newId } from './ids';
 import { createEmptyProject } from './model/defaults';
+import { paramKeyLabel } from './model/param-text';
+import { EFFECT_PARAMS, INSTRUMENT_PARAMS } from './model/params';
 import type { Project } from './model/types';
 
 export interface DispatchOptions {
@@ -848,6 +850,8 @@ export class ProjectStore {
   }
 }
 
+const effectParam = (key: string): string => paramKeyLabel(EFFECT_PARAMS, key);
+
 function toItem(e: HistoryEntry, done: boolean): HistoryItem {
   return { id: e.id, label: e.label, origin: e.origin, at: e.at, done };
 }
@@ -863,14 +867,14 @@ export function describeCommand(cmd: Command): string {
     case 'removeChannel': return tr('Borrar canal', 'Delete channel');
     case 'restoreChannel': return tr(`Restaurar canal "${cmd.channel.name}"`, `Restore channel "${cmd.channel.name}"`);
     case 'patchChannel': return tr('Ajustar canal', 'Edit channel');
-    case 'setChannelParam': return tr(`Parámetro ${cmd.key}`, `Parameter ${cmd.key}`);
+    case 'setChannelParam': return tr(`Canal: ${paramKeyLabel(INSTRUMENT_PARAMS, cmd.key)}`, `Channel: ${paramKeyLabel(INSTRUMENT_PARAMS, cmd.key)}`);
     case 'moveChannel': return tr('Reordenar canales', 'Reorder channels');
     case 'addChannelGroup': return tr(`Carpeta "${cmd.group.name}"`, `Folder "${cmd.group.name}"`);
     case 'removeChannelGroup': return tr('Deshacer carpeta', 'Ungroup folder');
     case 'patchChannelGroup': return tr('Ajustar carpeta', 'Edit folder');
     case 'setChannelEffect': return cmd.slot ? tr('Insertar efecto en el canal', 'Insert channel effect') : tr('Quitar efecto del canal', 'Remove channel effect');
     case 'patchChannelEffect': return tr('Efecto del canal', 'Channel effect');
-    case 'setChannelEffectParam': return tr(`Efecto del canal: ${cmd.key}`, `Channel effect: ${cmd.key}`);
+    case 'setChannelEffectParam': return tr(`Efecto del canal: ${effectParam(cmd.key)}`, `Channel effect: ${effectParam(cmd.key)}`);
     case 'addPattern': return tr(`Añadir "${cmd.pattern.name}"`, `Add "${cmd.pattern.name}"`);
     case 'removePattern': return tr('Borrar patrón', 'Delete pattern');
     case 'restorePattern': return tr(`Restaurar "${cmd.pattern.name}"`, `Restore "${cmd.pattern.name}"`);
@@ -907,13 +911,13 @@ export function describeCommand(cmd: Command): string {
     case 'patchMixerTrack': return 'Mixer';
     case 'setEffect': return cmd.slot ? tr('Insertar efecto', 'Insert effect') : tr('Quitar efecto', 'Remove effect');
     case 'patchEffect': return tr('Efecto', 'Effect');
-    case 'setEffectParam': return tr(`Efecto: ${cmd.key}`, `Effect: ${cmd.key}`);
+    case 'setEffectParam': return tr(`Efecto: ${effectParam(cmd.key)}`, `Effect: ${effectParam(cmd.key)}`);
     case 'patchSend': return tr('Ajustar send', 'Edit send');
     case 'setSend': return 'Send';
     case 'setRoute': return 'Routing';
     case 'setInputEffect': return cmd.slot ? tr('Efecto de entrada', 'Input effect') : tr('Quitar efecto de entrada', 'Remove input effect');
     case 'patchInputEffect': return tr('Efecto de entrada', 'Input effect');
-    case 'setInputEffectParam': return tr(`Efecto de entrada: ${cmd.key}`, `Input effect: ${cmd.key}`);
+    case 'setInputEffectParam': return tr(`Efecto de entrada: ${effectParam(cmd.key)}`, `Input effect: ${effectParam(cmd.key)}`);
     case 'moveEffectToInput': return tr('Grabar con el efecto', 'Record with the effect');
     case 'moveInputToEffect': return tr('Mover a inserts', 'Move to inserts');
     case 'addInputRoute': return tr(`Entrada "${cmd.route.name}"`, `Input "${cmd.route.name}"`);

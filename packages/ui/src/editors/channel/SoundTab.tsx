@@ -19,6 +19,7 @@ import {
   evenSlicePoints,
   midiNoteName,
   normalizeSlicePoints,
+  paramLabel,
   sliceCount,
   tr,
   trCount,
@@ -162,7 +163,7 @@ export function SoundTab({ channel, sample }: SoundTabProps) {
   const setParam = (key: string, value: number, label = key) =>
     store.dispatch(
       { type: 'setChannelParam', channelId: channel.id, key, value },
-      { label: `${channel.name}: ${label}`, mergeKey: `chan:${channel.id}:${key}` },
+      { label: `${channel.name}: ${paramLabel(label)}`, mergeKey: `chan:${channel.id}:${key}` },
     );
 
   return (

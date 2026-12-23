@@ -205,6 +205,19 @@ export function paramLabel(label: string): string {
   return names ? pick(names) : label;
 }
 
+/**
+ * El nombre a partir de la clave, que es lo que guarda un comando: «cutoff» →
+ * «Corte». `table` es la de instrumentos o la de efectos; dentro de cada una, una
+ * clave se llama igual en todos (lo fija una prueba).
+ */
+export function paramKeyLabel(table: Readonly<Record<string, readonly ParamSpec[]>>, key: string): string {
+  for (const specs of Object.values(table)) {
+    const spec = specs.find((s) => s.key === key);
+    if (spec) return paramLabel(spec.label);
+  }
+  return key;
+}
+
 /** Para el globo: el nombre de siempre cuando el que se ve es otro. */
 export function paramTooltip(label: string): string | undefined {
   if (getLocale() === 'en') return undefined;

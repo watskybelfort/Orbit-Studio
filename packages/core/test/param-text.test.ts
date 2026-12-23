@@ -1,10 +1,12 @@
 /** Cómo se lee un parámetro: nombre en los dos idiomas y valor en sus unidades. */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  describeCommand,
   EFFECT_PARAMS,
   findParamSpec,
   formatParamValue,
   INSTRUMENT_PARAMS,
+  paramKeyLabel,
   paramLabel,
   paramOptionLabel,
   paramStep,
@@ -60,6 +62,28 @@ describe('nombre de un parámetro', () => {
 
   it('un nombre que no conoce (un plugin de JS) sale tal cual', () => {
     expect(paramLabel('Sparkle')).toBe('Sparkle');
+    expect(paramKeyLabel(EFFECT_PARAMS, 'sparkle')).toBe('sparkle');
+  });
+
+  it('dentro de cada tabla una clave se llama igual en todos: con ella basta para nombrarla', () => {
+    const clash: string[] = [];
+    for (const table of [INSTRUMENT_PARAMS, EFFECT_PARAMS]) {
+      for (const specs of Object.values(table)) {
+        for (const s of specs) if (paramKeyLabel(table, s.key) !== paramLabel(s.label)) clash.push(`${s.key}: ${s.label}`);
+      }
+    }
+    expect(clash).toEqual([]);
+  });
+
+  it('el historial no enseña la clave', () => {
+    const label = (cmd: Parameters<typeof describeCommand>[0]) => describeCommand(cmd);
+    const at = { trackIndex: 1, slotIndex: 0, value: 0.5 };
+    expect(label({ type: 'setChannelParam', channelId: 'c', key: 'cutoff', value: 900 })).toBe('Canal: Corte');
+    expect(label({ type: 'setEffectParam', ...at, key: 'threshold' })).toBe('Efecto: Umbral');
+    expect(label({ type: 'setInputEffectParam', ...at, key: 'makeup' })).toBe('Efecto de entrada: Compensar');
+    expect(label({ type: 'setChannelEffectParam', channelId: 'c', slotIndex: 0, key: 'size', value: 0 })).toBe('Efecto del canal: Tamaño');
+    setLocale('en');
+    expect(label({ type: 'setEffectParam', ...at, key: 'threshold' })).toBe('Effect: Threshold');
   });
 
   it('las opciones de un selector', () => {
