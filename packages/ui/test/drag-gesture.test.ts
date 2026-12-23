@@ -128,6 +128,187 @@ describe('un arrastre', () => {
   });
 });
 
+/** Un documento que concede (o niega) el bloqueo del puntero cuando se le dice. */
+function lockable(k: Probe) {
+  const listeners = new Set<() => void>();
+  const doc = {
+    pointerLockElement: null as unknown,
+    exits: 0,
+    exitPointerLock() {
+      this.exits++;
+      this.pointerLockElement = null;
+      for (const l of [...listeners]) l();
+    },
+    addEventListener: (_: string, l: () => void) => void listeners.add(l),
+    removeEventListener: (_: string, l: () => void) => void listeners.delete(l),
+    defaultView: { innerWidth: 1600, innerHeight: 900 },
+  };
+  let settle: { grant: () => void; deny: () => void } | null = null;
+  let asked = 0;
+  const el = k.event().currentTarget as DragElement;
+  Object.assign(el, {
+    ownerDocument: doc,
+    requestPointerLock: () => {
+      asked++;
+      return new Promise<void>((resolve, reject) => {
+        settle = {
+          grant: () => {
+            doc.pointerLockElement = el;
+            for (const l of [...listeners]) l();
+            resolve();
+          },
+          deny: () => reject(new Error('no')),
+        };
+      });
+    },
+  });
+  return {
+    doc,
+    asked: () => asked,
+    grant: async () => {
+      settle!.grant();
+      await Promise.resolve();
+    },
+    deny: async () => {
+      settle!.deny();
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+    /** El sistema se lo quita: Esc, otra ventana. */
+    lose: () => {
+      doc.pointerLockElement = null;
+      for (const l of [...listeners]) l();
+    },
+    listening: () => listeners.size,
+  };
+}
+
+const rounded = (values: number[]) => values.map((v) => Math.round(v * 1000) / 1000);
+
+describe('el puntero se queda quieto al arrastrar (92 §11.5)', () => {
+  it('se esconde al moverse, no al pulsar, y vuelve al soltar', async () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 99 }));
+    expect(lock.asked()).toBe(0);
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    expect(lock.asked()).toBe(1);
+    await lock.grant();
+    // Escondido, `clientY` ya no cambia: cuenta lo que se mueve la mano.
+    k.gesture.onPointerMove(k.event({ clientY: 90, movementY: -20 }));
+    k.gesture.onPointerMove(k.event({ clientY: 90, movementY: 10 }));
+    expect(rounded(k.out)).toEqual([0.505, 0.55, 0.65, 0.6]);
+    k.gesture.onPointerUp(k.event({ clientY: 90 }));
+    expect(lock.doc.pointerLockElement).toBeNull();
+    expect(k.log).toEqual(['foco', 'abre', 'cierra', 'fin']);
+    expect(lock.listening()).toBe(0);
+  });
+
+  it('un clic sin mover no lo pide', () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerUp(k.event());
+    expect(lock.asked()).toBe(0);
+  });
+
+  it('con el dedo o el lápiz, nunca', () => {
+    for (const pointerType of ['touch', 'pen']) {
+      const k = knob();
+      const lock = lockable(k);
+      k.gesture.onPointerDown(k.event({ pointerType }));
+      k.gesture.onPointerMove(k.event({ pointerType, clientY: 40 }));
+      expect(lock.asked(), pointerType).toBe(0);
+      expect(rounded(k.out)).toEqual([0.8]);
+    }
+  });
+
+  it('mientras se concede se sigue moviendo, y perder la captura entonces no lo corta', async () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    k.gesture.onPointerMove(k.event({ clientY: 80 }));
+    // Chromium suelta la captura al bloquear el puntero.
+    k.gesture.onLostPointerCapture(k.event({ clientY: 80 }));
+    await lock.grant();
+    k.gesture.onPointerMove(k.event({ clientY: 80, movementY: -20 }));
+    expect(rounded(k.out)).toEqual([0.55, 0.6, 0.7]);
+    expect(k.gesture.active).toBe(true);
+  });
+
+  it('si se niega, el arrastre sigue igual con el puntero a la vista', async () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    await lock.deny();
+    k.gesture.onPointerMove(k.event({ clientY: 80, movementY: -10 }));
+    k.gesture.onPointerMove(k.event({ clientY: 70, movementY: -10 }));
+    expect(rounded(k.out)).toEqual([0.55, 0.6, 0.65]);
+    expect(lock.asked()).toBe(1);
+    k.gesture.onLostPointerCapture(k.event());
+    expect(k.gesture.active).toBe(false);
+    // Una negativa es de una vez: el próximo arrastre lo vuelve a pedir.
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    expect(lock.asked()).toBe(2);
+  });
+
+  it('concedido cuando ya se había soltado: se devuelve en el acto', async () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    k.gesture.onPointerUp(k.event({ clientY: 90 }));
+    await lock.grant();
+    expect(lock.doc.pointerLockElement).toBeNull();
+    expect(k.log).toEqual(['foco', 'abre', 'cierra', 'fin']);
+  });
+
+  it('si el sistema lo suelta a mitad (Esc, otra ventana), el gesto se cierra', async () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    await lock.grant();
+    lock.lose();
+    expect(k.gesture.active).toBe(false);
+    expect(k.log).toEqual(['foco', 'abre', 'cierra', 'fin']);
+  });
+
+  it('el control desaparece a mitad: el puntero vuelve', async () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    await lock.grant();
+    k.gesture.dispose();
+    expect(lock.doc.pointerLockElement).toBeNull();
+    expect(lock.listening()).toBe(0);
+  });
+
+  it('una tableta que se hace pasar por ratón da un salto imposible: se ignora y no se vuelve a pedir', async () => {
+    const k = knob();
+    const lock = lockable(k);
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 90 }));
+    await lock.grant();
+    k.gesture.onPointerMove(k.event({ clientY: 90, movementY: 430 }));
+    expect(lock.doc.pointerLockElement).toBeNull();
+    expect(rounded(k.out)).toEqual([0.55, 0.55]);
+    // El arrastre sigue con el puntero a la vista, desde donde haya quedado.
+    k.gesture.onPointerMove(k.event({ clientY: 300 }));
+    k.gesture.onPointerMove(k.event({ clientY: 280 }));
+    expect(rounded(k.out).slice(2)).toEqual([0.55, 0.65]);
+    k.gesture.onPointerUp(k.event({ clientY: 280 }));
+    k.gesture.onPointerDown(k.event());
+    k.gesture.onPointerMove(k.event({ clientY: 60 }));
+    expect(lock.asked()).toBe(1);
+  });
+});
+
 describe('con qué botón', () => {
   it('el derecho es del menú: no arrastra ni abre gesto (03-H14)', () => {
     const k = knob();

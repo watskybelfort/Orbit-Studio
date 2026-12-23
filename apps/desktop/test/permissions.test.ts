@@ -9,6 +9,13 @@ describe('permisos de la página', () => {
     expect(isAllowedPermission('clipboard-sanitized-write')).toBe(true);
   });
 
+  it('un arrastre puede esconder el puntero; una instancia de pruebas sin ventana, no', () => {
+    expect(isAllowedPermission('pointerLock')).toBe(true);
+    // Ahí el puntero que se movería es el de quien está trabajando en el equipo.
+    expect(isAllowedPermission('pointerLock', true)).toBe(false);
+    expect(isAllowedPermission('media', true)).toBe(true);
+  });
+
   it('el micrófono sí; leer el portapapeles y lo demás, no', () => {
     expect(isAllowedPermission('media')).toBe(true);
     for (const other of ['clipboard-read', 'geolocation', 'notifications', 'openExternal', 'fullscreen', 'hid', 'serial', 'usb']) {
@@ -18,7 +25,8 @@ describe('permisos de la página', () => {
 
   it('el main decide con esta lista, al pedir y al comprobar', () => {
     const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-    expect(main).toMatch(/setPermissionRequestHandler\(\(_wc, permission, callback\) => \{\s*callback\(isAllowedPermission\(permission\)\);/);
-    expect(main).toMatch(/setPermissionCheckHandler\(\(_wc, permission\) => isAllowedPermission\(permission\)\);/);
+    const decide = /isAllowedPermission\(permission, qa\.offscreen !== null\)/.source;
+    expect(main).toMatch(new RegExp(`setPermissionRequestHandler\\(\\(_wc, permission, callback\\) => \\{\\s*callback\\(${decide}\\);`));
+    expect(main).toMatch(new RegExp(`setPermissionCheckHandler\\(\\(_wc, permission\\) => ${decide}\\);`));
   });
 });

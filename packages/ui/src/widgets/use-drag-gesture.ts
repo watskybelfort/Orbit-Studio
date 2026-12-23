@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { store } from '../state/app';
+import { currentUiScale } from '../theme/ui-scale';
 import { DragGesture, type DragHandlers } from './drag-gesture';
 
 export type ReactDragGesture = DragGesture<React.PointerEvent>;
@@ -13,7 +14,9 @@ export type ReactDragGesture = DragGesture<React.PointerEvent>;
 export function useDragGesture(handlers: DragHandlers<React.PointerEvent>): ReactDragGesture {
   const latest = useRef(handlers);
   latest.current = handlers;
-  const [gesture] = useState((): ReactDragGesture => new DragGesture(store, () => latest.current));
+  const [gesture] = useState((): ReactDragGesture =>
+    // `movementY` viene en px de pantalla; con la interfaz al 125 %, un px de la página son 1,25.
+    new DragGesture(store, () => latest.current, () => 1 / currentUiScale()));
   useEffect(() => () => gesture.dispose(), [gesture]);
   return gesture;
 }

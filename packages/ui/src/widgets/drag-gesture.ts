@@ -11,15 +11,30 @@
  *   del documento el gesto se muere a medio arrastre.
  * - Un arrastre es UN paso de Deshacer, también si el sistema se lleva el
  *   puntero, se pierde la captura o el control desaparece a mitad.
+ * - Con ratón, el puntero se queda quieto (92 §11.5): se esconde al empezar a
+ *   mover y vuelve a donde se pulsó. Así se gira una perilla pegada al borde de
+ *   la pantalla y no se pierde de vista lo que se ajusta. Con dedo o lápiz no:
+ *   ahí el puntero ES la mano. Si no se concede, se arrastra como siempre.
  */
 
 import { beginDrag, dragBy, dragPosition, isFactoryClick, isFine, type DragRule, type DragState } from './drag-value';
 import { capturePointer } from './pointer';
 
+/** Lo que se usa del documento para esconder el puntero. */
+export interface DragDocument {
+  readonly pointerLockElement: unknown;
+  exitPointerLock(): void;
+  addEventListener(type: 'pointerlockchange', listener: () => void): void;
+  removeEventListener(type: 'pointerlockchange', listener: () => void): void;
+  readonly defaultView: { readonly innerWidth: number; readonly innerHeight: number } | null;
+}
+
 /** Lo que se usa del elemento que se arrastra. */
 export interface DragElement {
   setPointerCapture(pointerId: number): void;
   focus(options?: { preventScroll?: boolean }): void;
+  requestPointerLock?(): Promise<void>;
+  readonly ownerDocument?: DragDocument;
 }
 
 /** Lo que se mira de un evento de puntero: el de React lo cumple tal cual. */
@@ -56,12 +71,41 @@ export interface GestureHistory {
   endGesture(): unknown;
 }
 
+/** Píxeles que hay que mover para esconder el puntero: un clic que tiembla no es un arrastre. */
+const LOCK_AFTER_PX = 3;
+
+/**
+ * Un movimiento de más de esta parte de la ventana en UN evento no lo hace una
+ * mano. Es una tableta en modo ratón (o un escritorio remoto), que manda
+ * posiciones absolutas: cada vez que Chromium recoloca el puntero escondido, la
+ * siguiente posición sale como un salto de media ventana.
+ */
+const IMPOSSIBLE_JUMP = 0.3;
+
+interface Drag {
+  pointerId: number;
+  /** Alto del último evento, y a partir de cuál se cuenta el siguiente. */
+  y: number;
+  /** Dónde se pulsó. */
+  startY: number;
+  state: DragState;
+  el: DragElement;
+  /** El puntero: a la vista y sin pedir, pedido, escondido, o a la vista hasta soltar. */
+  lock: 'free' | 'asked' | 'on' | 'kept';
+  /** El siguiente alto es solo una referencia: el puntero acaba de reaparecer donde sea. */
+  resync: boolean;
+}
+
 export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
-  private drag: { pointerId: number; y: number; state: DragState } | null = null;
+  private drag: Drag | null = null;
+  /** Ventanas donde el puntero escondido salta: ahí no se vuelve a pedir. */
+  private static readonly jumpy = new WeakSet<DragDocument>();
 
   constructor(
     private readonly history: GestureHistory,
     private readonly handlers: () => DragHandlers<E>,
+    /** Cuántos px de la página vale uno de `movementY` (que viene en px de pantalla). */
+    private readonly pixelsPerMovement: () => number = () => 1,
   ) {}
 
   /** ¿Hay un arrastre en curso? */
@@ -84,19 +128,41 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
     el.focus({ preventScroll: true });
     this.history.beginGesture();
     const position = h.press(e);
-    this.drag = { pointerId: e.pointerId, y: e.clientY, state: beginDrag(position, h.rule()) };
+    this.drag = {
+      pointerId: e.pointerId,
+      y: e.clientY,
+      startY: e.clientY,
+      state: beginDrag(position, h.rule()),
+      el,
+      lock: 'free',
+      resync: false,
+    };
   };
 
   readonly onPointerMove = (e: E): void => {
     const drag = this.drag;
     if (!drag || e.pointerId !== drag.pointerId) return;
     const h = this.handlers();
-    const rule = h.rule();
     const fine = isFine(e);
-    const up = drag.y - e.clientY;
+    let rule = h.rule();
+    let up = drag.resync ? 0 : drag.y - e.clientY;
     drag.y = e.clientY;
+    drag.resync = false;
+    if (drag.lock === 'on') {
+      up = -e.movementY * this.pixelsPerMovement();
+      // Sin puntero a la vista no hay a qué ir pegado: volver del tope responde ya.
+      rule = { ...rule, follow: false };
+      const view = drag.el.ownerDocument?.defaultView;
+      if (view && Math.abs(up) > IMPOSSIBLE_JUMP * Math.min(view.innerWidth, view.innerHeight)) {
+        up = 0;
+        drag.resync = true;
+        DragGesture.jumpy.add(drag.el.ownerDocument!);
+        this.keepVisible(drag);
+      }
+    }
     drag.state = dragBy(drag.state, up, fine, rule);
     h.move(dragPosition(drag.state, fine, rule));
+    if (drag.lock === 'free' && e.pointerType === 'mouse' && Math.abs(e.clientY - drag.startY) >= LOCK_AFTER_PX) this.askLock(drag);
   };
 
   readonly onPointerUp = (e: E): void => {
@@ -109,20 +175,59 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
   };
 
   readonly onLostPointerCapture = (e: E): void => {
-    if (this.drag?.pointerId === e.pointerId) this.finish();
+    // Al esconder el puntero, Chromium suelta la captura: ahí no se ha soltado nada.
+    if (this.drag?.pointerId === e.pointerId && (this.drag.lock === 'free' || this.drag.lock === 'kept')) this.finish();
   };
 
-  /** El control desaparece: el paso de Deshacer no se queda abierto. */
+  /** El control desaparece: ni el paso de Deshacer ni el puntero se quedan a medias. */
   dispose(): void {
-    if (!this.drag) return;
-    this.drag = null;
-    this.history.endGesture();
+    if (this.close()) this.history.endGesture();
   }
 
   private finish(): void {
-    if (!this.drag) return;
-    this.drag = null;
+    if (!this.close()) return;
     this.history.endGesture();
     this.handlers().end?.();
   }
+
+  /** Suelta el arrastre y devuelve el puntero. `false` si no había ninguno. */
+  private close(): boolean {
+    const drag = this.drag;
+    if (!drag) return false;
+    this.drag = null;
+    const doc = drag.el.ownerDocument;
+    doc?.removeEventListener('pointerlockchange', this.onLockChange);
+    if (doc && doc.pointerLockElement === drag.el) doc.exitPointerLock();
+    return true;
+  }
+
+  private askLock(drag: Drag): void {
+    const doc = drag.el.ownerDocument;
+    if (!doc || !drag.el.requestPointerLock || DragGesture.jumpy.has(doc)) return;
+    drag.lock = 'asked';
+    doc.addEventListener('pointerlockchange', this.onLockChange);
+    drag.el.requestPointerLock().then(
+      () => {
+        // Concedido tarde: ya se había soltado el botón.
+        if (this.drag !== drag && doc.pointerLockElement === drag.el) doc.exitPointerLock();
+      },
+      () => this.keepVisible(drag),
+    );
+  }
+
+  /** Lo que queda de este arrastre, con el puntero a la vista. */
+  private keepVisible(drag: Drag): void {
+    drag.lock = 'kept';
+    const doc = drag.el.ownerDocument;
+    doc?.removeEventListener('pointerlockchange', this.onLockChange);
+    if (doc && doc.pointerLockElement === drag.el) doc.exitPointerLock();
+  }
+
+  private readonly onLockChange = (): void => {
+    const drag = this.drag;
+    if (!drag) return;
+    if (drag.el.ownerDocument?.pointerLockElement === drag.el) drag.lock = 'on';
+    // Se lo llevó el sistema a mitad (Esc, otra ventana): se suelta donde está.
+    else if (drag.lock === 'on') this.finish();
+  };
 }

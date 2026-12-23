@@ -284,9 +284,9 @@ function installCsp(): void {
 function installPermissionHandlers(): void {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(isAllowedPermission(permission));
+    callback(isAllowedPermission(permission, qa.offscreen !== null));
   });
-  ses.setPermissionCheckHandler((_wc, permission) => isAllowedPermission(permission));
+  ses.setPermissionCheckHandler((_wc, permission) => isAllowedPermission(permission, qa.offscreen !== null));
 }
 
 // ─── Descarga de galerías de plugins (con guarda anti-SSRF) ──────────────────
