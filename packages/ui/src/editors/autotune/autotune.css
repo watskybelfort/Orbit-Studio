@@ -624,3 +624,20 @@
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   background: var(--fill-selected);
 }
+
+/* Rellenos y sin borde, como los botones de las demás ventanas. */
+@layer modulo {
+  html[data-style='soft'] :is(.at-btn, .at-preset, .ats-btn, .ats-opt):not(.is-on, .is-warn) {
+    border-color: transparent;
+    background: var(--fill-2);
+    font-weight: 500;
+  }
+
+  html[data-style='soft'] :is(.at-btn, .at-preset, .ats-btn, .ats-opt):not(.is-on, .is-warn):hover:not(:disabled) {
+    background: var(--fill-1);
+  }
+
+  html[data-style='soft'] :is(.at-btn, .at-preset, .ats-btn, .ats-opt) {
+    border-radius: var(--r-sm);
+  }
+}
