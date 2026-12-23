@@ -168,15 +168,15 @@ namespace OrbitSetup {
       return etapa == 0 ? T.R("Preparando los archivos", "Unpacking") : etapa == 1 ? T.R("Copiando Orbit", "Copying Orbit") : T.R("Últimos detalles", "Finishing up");
     }
     static double Medir(string d) { double s = 0; try { foreach (var f in new DirectoryInfo(d).EnumerateFiles("*", SearchOption.AllDirectories)) s += f.Length; } catch (IOException) { } catch (UnauthorizedAccessException) { } return s; }
-    // Por bytes en disco: hasta el 62 % descomprimir, hasta el 96 % copiar y el resto registrar.
+    // Por bytes en disco: hasta el 94 % descomprimir; cambiar una versión por otra y registrar, el resto.
     void Mirar(double antes) {
       var fin = Evento("Fin"); var mal = Evento("Fallo"); var cuales = fin == null || mal == null ? null : new WaitHandle[] { fin, mal };
       while (true) {
         double hecho;
         if (E.Quitando) hecho = antes <= 0 ? 0.5 : 0.9 * (1 - Math.Min(1, Medir(E.Carpeta) / antes));
-        else { double x = Medir(Path.Combine(E.Temporal, "7z-out")), c = x >= E.Total * 0.98 ? Medir(carpeta) : 0; hecho = c > 0 ? 0.62 + 0.34 * Math.Min(1, c / E.Total) : 0.62 * Math.Min(1, x / Math.Max(1, E.Total)); }
+        else { hecho = 0.94 * Math.Min(1, Medir(Path.Combine(carpeta, Motor.Nueva)) / Math.Max(1, E.Total)); }
         if (hecho > real) real = hecho; // nunca hacia atrás
-        fase = FaseDe(real < 0.62 ? 0 : real < 0.955 ? 1 : 2);
+        fase = FaseDe(real <= 0 ? 0 : real < 0.93 ? 1 : 2);
         int r = cuales == null ? 1 : WaitHandle.WaitAny(cuales, 120);
         if (r == WaitHandle.WaitTimeout && nsis != null && nsis.HasExited) r = fin.WaitOne(0) ? 0 : 1; // se fue sin decir nada
         if (r == WaitHandle.WaitTimeout) continue;

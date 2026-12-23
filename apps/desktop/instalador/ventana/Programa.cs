@@ -1,6 +1,8 @@
-// Tres maneras de llamarlo, las tres desde NSIS:
+// Así lo llama NSIS. Todo lo que no sea 0 quiere decir «no se sigue»:
 //   OrbitSetup.exe --comprobar <instalador> <SHA-512> <carpeta> <temporal> <KB>   sin ventana (/S): 0 bien, 10 llegó mal, 11 no cabe
 //   OrbitSetup.exe --carpeta <carpeta>      ¿se puede quitar el programa de ahí? 0 sí, 3 no
+//   OrbitSetup.exe --preparar | --poner | --confirmar | --devolver | --quitar <carpeta>   los archivos (Motor.cs)
+//   OrbitSetup.exe --quitar-otra <vieja> <nueva>   si cambió de carpeta, quita Orbit de la de antes
 //   OrbitSetup.exe <ventana de NSIS> …      la ventana (Ventana.cs)
 using System;
 using System.Globalization;
@@ -20,9 +22,14 @@ namespace OrbitSetup {
       try {
         if (a.Length == 6 && a[0] == "--comprobar") return Comprobar(a);
         if (a.Length == 2 && a[0] == "--carpeta") return Carpeta(a[1]);
+        if (a.Length == 2) switch (a[0]) {
+          case "--preparar": return Motor.Preparar(a[1]); case "--poner": return Motor.Poner(a[1]); case "--confirmar": return Motor.Confirmar(a[1]);
+          case "--devolver": return Rutas.Limpia(a[1]) != null && Motor.Devolver(Rutas.Limpia(a[1])) ? 0 : 2; case "--quitar": return Motor.Quitar(a[1]);
+        }
+        if (a.Length == 3 && a[0] == "--quitar-otra") return Motor.QuitarOtra(a[1], a[2]);
         if (a.Length != 8) return 2;
         Recursos.SacarLetra(a[4]); new Application().Run(new Ventana(Encargo.De(a))); return 0;
-      } catch (Exception e) { Registro.Apunta(e.ToString()); return 4; } // NSIS sigue con su asistente
+      } catch (Exception e) { Registro.Apunta(e.ToString()); return 4; }
     }
 #endif
   }

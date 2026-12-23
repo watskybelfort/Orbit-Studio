@@ -8,6 +8,8 @@ productName: Orbit Studio
 # Electron está hoisted en la raíz del workspace. El empaquetador necesita la
 # versión exacta aquí; tools/qa/packaged-electron.test.ts la contrasta con el lock.
 electronVersion: 45.8.2
+# Escribe la lista de archivos de la app, con la que el instalador la comprueba y sabe qué quitar.
+artifactBuildStarted: ../../tools/instalador/inventario.mjs
 directories:
   output: dist
 # NSIS 3.12. Sin esto electron-builder compila con el 3.0.4, de diciembre de

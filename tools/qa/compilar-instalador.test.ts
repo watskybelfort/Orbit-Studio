@@ -55,6 +55,36 @@ describe('el guion de NSIS no puede borrar de más', () => {
   });
 });
 
+describe('actualizar no ejecuta el desinstalador de la versión de antes', () => {
+  const sin = (t: string) => t.replace(/^\s*;.*$/gm, '').replace(/\s;.*$/gm, '');
+  const poner = sin(leer('apps/desktop/instalador/poner.nsh'));
+  const guion = sin(leer('apps/desktop/instalador/installer.nsh'));
+  const plantilla = (f: string) => readFileSync(de.resolve(`app-builder-lib/templates/nsis/${f}`), 'utf8').replace(/\r\n/g, '\n');
+
+  it('sus dos piezas quedan vacías, y entran antes de que la plantilla las use', () => {
+    for (const m of ['uninstallOldVersion', 'handleUninstallResult']) {
+      expect(poner).toContain(`!macroundef ${m}\n`);
+      expect(new RegExp(`!macro ${m} RAIZ\\n!macroend`).test(poner)).toBe(true);
+    }
+    const seccion = plantilla('installSection.nsh');
+    expect(seccion.indexOf('CHECK_APP_RUNNING')).toBeLessThan(seccion.indexOf('!insertmacro uninstallOldVersion'));
+    expect(/!macro customCheckAppRunning\n([\s\S]*?)!macroend/.exec(guion)?.[1]).toContain('instalador\\poner.nsh"');
+  });
+
+  it('lo único que se ejecuta es OrbitSetup.exe, y solo su 0 deja seguir', () => {
+    const ordenes = [...`${guion}\n${poner}`.matchAll(/^\s*(?:ExecWait|Exec|ExecShell|nsExec::\w+)\s+(.*)$/gm)].map((m) => m[1]);
+    for (const o of ordenes) expect(o).toMatch(/^'"\$PLUGINSDIR\\Orbit(Setup|Motor|Ruta)\.exe"/);
+    expect(poner.indexOf('--poner')).toBeLessThan(poner.indexOf('--confirmar'));
+    expect(poner).not.toMatch(/CopyFiles|RMDir \/r/);
+  });
+
+  it('el gancho que escribe la lista es el que electron-builder va a cargar', async () => {
+    const ruta = /^artifactBuildStarted: (\S+)$/m.exec(leer('apps/desktop/electron-builder.yml'))?.[1] ?? '';
+    const gancho = (await import(new URL(ruta, new URL('apps/desktop/', raiz)).href)) as { artifactBuildStarted?: unknown };
+    expect(typeof gancho.artifactBuildStarted).toBe('function');
+  });
+});
+
 describe('compilar-instalador.mjs no ejecuta lo que compila', () => {
   const guion = leer('tools/qa/compilar-instalador.mjs');
   let NsisTarget: { prototype: Record<string, unknown> };

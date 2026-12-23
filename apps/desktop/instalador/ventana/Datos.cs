@@ -28,6 +28,10 @@ namespace OrbitSetup {
 
     static bool EsEnlace(string ruta) { return (File.GetAttributes(ruta) & FileAttributes.ReparsePoint) != 0; }
     static bool Hay(string ruta) { return File.Exists(ruta) || Directory.Exists(ruta); }
+    /// Los del propio enlace, aunque lo de detrás ya no exista. `false` si ahí no hay nada.
+    public static bool Atributos(string ruta, out FileAttributes a) {
+      a = 0; try { a = File.GetAttributes(ruta); return true; } catch (FileNotFoundException) { return false; } catch (DirectoryNotFoundException) { return false; }
+    }
 
     /// Lo que ocupa. Un enlace no cuenta: lo que hay detrás no se va a borrar.
     public static double Ocupa(string ruta) {
@@ -65,7 +69,7 @@ namespace OrbitSetup {
     }
 
     /// Un enlace se quita como enlace. Un archivo en uso se queda, y se sigue con el resto.
-    static bool Borrar(string ruta, Action<string> apunta) {
+    public static bool Borrar(string ruta, Action<string> apunta) {
       try {
         var a = File.GetAttributes(ruta); bool carpeta = (a & FileAttributes.Directory) != 0;
         if (carpeta && (a & FileAttributes.ReparsePoint) == 0) {

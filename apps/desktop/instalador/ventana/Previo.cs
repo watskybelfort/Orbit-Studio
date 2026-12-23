@@ -61,12 +61,12 @@ namespace OrbitSetup {
       var d = ruta; while (d != null && !Directory.Exists(d)) d = Path.GetDirectoryName(d);
       ulong mio, t, l; return d != null && GetDiskFreeSpaceExW(d, out mio, out t, out l) ? mio : double.MaxValue; // sin dato no se frena a nadie
     };
-    /// Cuánto pide cada disco: en el temporal, el paquete y lo descomprimido; en el destino, la app;
+    /// Cuánto pide cada disco: en el temporal, el paquete; en el destino, la app, al lado de la de antes;
     /// en el de la persona, la copia del instalador que sirve para actualizar bajando solo lo que cambia.
     public static Dictionary<string, double> Hace(string temporal, string destino, string local, double paquete, double app, double instalador) {
       var d = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
       Action<string, double> suma = delegate(string r, double b) { var raiz = Path.GetPathRoot(r); double x; d.TryGetValue(raiz, out x); d[raiz] = x + b; };
-      suma(temporal, paquete + app); suma(destino, app); suma(local, instalador); return d;
+      suma(temporal, paquete); suma(destino, app); suma(local, instalador); return d;
     }
     /// ¿Falta sitio en algún disco? Devuelve lo que hace falta y lo que queda en el peor.
     public static bool Falta(Dictionary<string, double> hace, out double pide, out double queda) {

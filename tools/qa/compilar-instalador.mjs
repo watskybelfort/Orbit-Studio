@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { escribirInventario } from '../instalador/inventario.mjs';
 import { sinEjecutar } from '../instalador/sin-ejecutar.mjs';
 import { compilarVentana, leeSuPaquete } from '../instalador/ventana.mjs';
 
@@ -79,7 +80,7 @@ export async function compilar(proyecto = join(RAIZ, 'apps', 'desktop')) {
       projectDir: proyecto,
       prepackaged: app,
       targets: Platform.WINDOWS.createTarget('nsis', Arch.x64),
-      config: { directories: { output: join(carpeta, 'salida') } },
+      config: { directories: { output: join(carpeta, 'salida') }, artifactBuildStarted: () => void escribirInventario(app) },
     }).build();
     const exe = artifactPaths.find((p) => p.endsWith('.exe'));
     if (!exe || !existsSync(exe)) throw new Error('electron-builder no dejó ningún instalador');

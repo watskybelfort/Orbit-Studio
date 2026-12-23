@@ -36,13 +36,13 @@ export function compilarVentana({ pruebas = false, salida = pruebas ? carpetaNue
 [assembly: AssemblyVersion("${version.split('-')[0]}.0")] [assembly: AssemblyInformationalVersion("${version}")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 `);
-  const fuentes = [...readdirSync(join(FUENTES, 'ventana')).filter((f) => f.endsWith('.cs')).map((f) => join(FUENTES, 'ventana', f)), ...(pruebas ? [join(FUENTES, 'pruebas', 'Pruebas.cs')] : []), ficha];
+  const fuentes = [...readdirSync(join(FUENTES, 'ventana')).filter((f) => f.endsWith('.cs')).map((f) => join(FUENTES, 'ventana', f)), ...(pruebas ? [join(FUENTES, 'pruebas', 'Pruebas.cs'), join(FUENTES, 'pruebas', 'PruebasMotor.cs')] : []), ficha];
   const recursos = ['Marca.xaml', 'Estilos.xaml', 'letra/Texto.ttf', 'letra/Fuerte.ttf', 'letra/Titulo.ttf'];
   const wpf = ['PresentationFramework', 'PresentationCore', 'WindowsBase', 'UIAutomationTypes', 'UIAutomationProvider'].map((d) => join(NET, 'WPF', `${d}.dll`));
   const r = spawnSync(join(NET, 'csc.exe'), [
     '-nologo', '-utf8output', '-codepage:65001', '-optimize+', '-warnaserror+', '-platform:anycpu', `-target:${pruebas ? 'exe' : 'winexe'}`, ...(pruebas ? ['-define:PRUEBAS'] : []),
     `-out:${exe}`, `-win32manifest:${join(FUENTES, 'ventana', 'OrbitSetup.exe.manifest')}`,
-    ...recursos.map((f) => `-resource:${join(FUENTES, f)},${f.split('/').pop()}`), ...[...wpf, join(NET, 'System.Xaml.dll')].map((d) => `-r:${d}`), ...fuentes,
+    ...recursos.map((f) => `-resource:${join(FUENTES, f)},${f.split('/').pop()}`), ...[...wpf, join(NET, 'System.Xaml.dll'), join(NET, 'System.Web.Extensions.dll')].map((d) => `-r:${d}`), ...fuentes,
   ], { encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) throw new Error(`la ventana no compila:\n${r.stdout}${r.stderr}`);
   return exe;
@@ -73,7 +73,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exitCode = bien ? 0 : 1;
   } else if (que === '--pruebas') {
     const exe = compilarVentana({ pruebas: true });
-    for (const cual of ['--validar', '--pintar', '--recorrer']) {
+    for (const cual of ['--validar', '--mover', '--pintar', '--recorrer']) {
       const { bien, texto } = probarVentana(cual, exe);
       console.log(`${cual}\n${bien ? texto.trim().split(/\r?\n/).slice(cual === '--recorrer' ? 0 : -1).join('\n') : texto}`);
       if (!bien) process.exitCode = 1;

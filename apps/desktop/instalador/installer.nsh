@@ -1,11 +1,12 @@
 ; El instalador y el desinstalador (electron-builder.yml → nsis.include).
 ; Para probarlo sin instalar nada: node tools/qa/compilar-instalador.mjs
 ;
-; NSIS hace el trabajo: descomprimir, registro, accesos, los .orbit y quitar lo
-; viejo. Lo que se ve es OrbitSetup.exe (ventana/). Se hablan con eventos de
-; Windows con nombre: «Lista», «Adelante» y «Salir» los da la ventana; «Fin» y
-; «Fallo», NSIS; «Abrir», la ventana al terminar. Si la ventana no puede abrirse,
-; queda el asistente de siempre: se instala igual.
+; NSIS descomprime, registra y pone los accesos. Lo demás es OrbitSetup.exe
+; (ventana/): lo que se ve, y el motor que mueve y borra archivos. La ventana y NSIS
+; se hablan con eventos de Windows con nombre: «Lista», «Adelante» y «Salir» los da
+; la ventana; «Fin» y «Fallo», NSIS; «Abrir», la ventana al terminar. Si la ventana no
+; puede abrirse, queda el asistente de siempre. Si no puede correr el motor, no se
+; instala ni se quita nada: solo su 0 quiere decir «sigue».
 ;
 ; Con qué código acaba: 0 bien · 1 cancelado · 2 no se pudo · 3 la carpeta o la
 ; orden no valen · 5 Orbit seguía abierto · 6 la descarga llegó mal · 7 no cabe.
@@ -68,6 +69,21 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   ${EndIf}
   Pop $9
 !macroend
+; No se puede seguir: se dice y se acaba, con su código.
+!macro ORBIT_PARA CODIGO ES EN
+  !insertmacro ORBIT_DICE "${ES}" "${EN}"
+  SetErrorLevel ${CODIGO}
+  Quit
+!macroend
+; Una orden al motor. En $0 queda su código; -1 si Windows no lo dejó correr.
+!macro ORBIT_MOTOR ORDEN
+  Push '${ORDEN}'
+  !ifdef BUILD_UNINSTALLER
+    Call un.orbitMotor
+  !else
+    Call orbitMotor
+  !endif
+!macroend
 ; Borrar los datos de la persona se pide en la ventana, grupo a grupo. La orden
 ; de electron-builder se llevaría la carpeta entera, grabaciones incluidas.
 !macro ORBIT_SIN_BORRAR_DATOS
@@ -97,12 +113,12 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   !endif
 !macroend
 
-; Lo elegido la primera vez. Se lee AQUÍ porque el desinstalador de la versión
-; vieja borra la clave entera antes de customInstall.
+; Lo elegido la primera vez, y dónde estaba Orbit.
 !macro customInit
   !insertmacro ORBIT_SIN_BORRAR_DATOS
   ReadRegStr $orbitIdioma HKCU "${INSTALL_REGISTRY_KEY}" "Idioma"
   ReadRegStr $orbitAsociar HKCU "${INSTALL_REGISTRY_KEY}" "Asociar"
+  ReadRegStr $orbitAnterior HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
 !macroend
 
 ; ── Lo común al instalador ("" y ".") y al desinstalador ("un." y "un.") ──────
@@ -192,6 +208,23 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     ${Loop}
   FunctionEnd
 
+  !ifndef BUILD_UNINSTALLER
+  Function ${UN}orbitMotor
+    Exch $1
+    InitPluginsDir
+    SetOutPath $PLUGINSDIR ; Windows no deja mover la carpeta en la que está un proceso
+    ClearErrors
+    File "/oname=$PLUGINSDIR\OrbitMotor.exe" "${ORBIT_UI}"
+    StrCpy $0 -1
+    ExecWait '"$PLUGINSDIR\OrbitMotor.exe" $1' $0
+    ${If} ${Errors}
+      StrCpy $0 -1
+    ${EndIf}
+    ClearErrors
+    Pop $1
+  FunctionEnd
+  !endif
+
   ; Orbit abierto: se ESPERA y nunca se le mata. La ventana, o la propia app, ya
   ; pidió el cierre por las buenas, y Orbit pregunta si hay algo sin guardar.
   Function ${UN}orbitEsperarCierre
@@ -262,6 +295,9 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     !insertmacro ORBIT_VALIDAR
   !else
     Var orbitAsociar
+    Var orbitAnterior ; la carpeta que consta en el registro
+    Var orbitHabia ; «1» si en la carpeta ya estaba Orbit
+    Var orbitPuesta ; «1» mientras la versión nueva está puesta y la de antes, apartada
     Function orbitAbrir
       StrCpy $2 ""
       ${If} ${isUpdated}
@@ -288,6 +324,9 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
       ${EndIf}
     FunctionEnd
     Function .onInstFailed
+      ${If} $orbitPuesta == "1"
+        !insertmacro ORBIT_MOTOR '--devolver "$INSTDIR"'
+      ${EndIf}
       !insertmacro ORBIT_AVISA $orbitEvFallo
     FunctionEnd
   !endif
@@ -317,22 +356,29 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
       ${EndIf}
     ${EndIf}
     Call orbitEsperarCierre
+    StrCpy $orbitHabia ""
+    ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    ${OrIf} ${FileExists} "$INSTDIR\${UNINSTALL_FILENAME}"
+      StrCpy $orbitHabia "1"
+    ${EndIf}
+    ; Mira que la carpeta valga, deshace lo que otra vez quedara a medias y abre sitio para la nueva.
+    !insertmacro ORBIT_MOTOR '--preparar "$INSTDIR"'
+    ${If} $0 = 3
+      !insertmacro ORBIT_PARA 3 "Orbit no se puede instalar en esa carpeta. No se ha tocado nada." "Orbit can’t be installed in that folder. Nothing was changed."
+    ${ElseIf} $0 <> 0
+      !insertmacro ORBIT_PARA 2 "Windows no deja preparar la carpeta de Orbit, quizá por el antivirus. No se ha tocado nada." "Windows won’t let the Orbit folder be prepared, maybe because of your antivirus. Nothing was changed."
+    ${EndIf}
+    !include "${PROJECT_DIR}\instalador\poner.nsh"
   !endif
 !macroend
 
-; El desinstalador de la versión de antes no pudo. Deja las cosas como estaban, y
-; aquí se para: instalar encima de archivos en uso dejaría un Orbit a medias.
-!macro customUnInstallCheck
-  ${IfNot} ${Errors}
-  ${AndIf} $R0 != 0
-    !insertmacro ORBIT_DICE "No se pudo quitar la versión de antes: algo la está usando. Reinicia el PC y vuelve a probar." "The previous version couldn’t be removed: something is using it. Restart your PC and try again."
-    SetErrorLevel 2
-    Quit
-  ${EndIf}
-  ClearErrors
-!macroend
-
 !macro customInstall
+  ; Si se instaló en otra carpeta (/D=), el de la carpeta de antes se quita: solo lo suyo.
+  ${If} $orbitAnterior != ""
+  ${AndIf} $orbitAnterior != $INSTDIR
+    !insertmacro ORBIT_MOTOR '--quitar-otra "$orbitAnterior" "$INSTDIR"'
+  ${EndIf}
+
   ; Idioma: el de la ventana; en silencio, el guardado; y si no hay, el de Windows.
   ReadINIStr $1 "$PLUGINSDIR\orbit.ini" "opciones" "idioma"
   ${If} $1 == ""

@@ -34,6 +34,11 @@ namespace OrbitSetup {
       var temporal = Limpia(Path.GetTempPath()); if (temporal != null) yield return temporal;
     }
 
+    static string Programas() { return Limpia(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)) + "\\Programs"; }
+    /// ¿Está Orbit? El desinstalador también vale: una instalación a la que le falta el .exe se tiene
+    /// que poder reparar y quitar. Y una a medias, que se quedó con la versión de antes apartada.
+    static bool Hay(string[] contenido, string exe) { return contenido.Any(n => Igual(n, exe) || Igual(n, "Uninstall " + exe) || Igual(n, ".orbit-antes")); }
+
     /// null si se puede instalar ahí; si no, por qué. `contenido`: lo que ya hay dentro, o null si no existe.
     public static string PorQueNoInstalar(string ruta, string[] contenido, string exe) {
       var r = Limpia(ruta);
@@ -44,7 +49,8 @@ namespace OrbitSetup {
       if (Ajenas().Any(a => Igual(a, r))) return "es una carpeta del sistema o de la persona";
       var windows = Limpia(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
       if (windows != null && Dentro(r, windows)) return "está dentro de Windows";
-      if (contenido != null && contenido.Length > 0 && !contenido.Any(n => Igual(n, exe))) return "ya tiene archivos que no son de Orbit";
+      // En la de siempre puede quedar algo de la persona tras desinstalar: el motor no lo toca.
+      if (contenido != null && !Hay(contenido, exe) && !Igual(Path.GetDirectoryName(r), Programas()) && !contenido.All(n => n.StartsWith(".orbit-", StringComparison.Ordinal) || n == Inventario.Icono)) return "ya tiene archivos que no son de Orbit";
       return null;
     }
 
@@ -54,8 +60,7 @@ namespace OrbitSetup {
       if (r == null) return "no es una ruta de disco";
       if (r.Length < 8 || Path.GetPathRoot(r).TrimEnd('\\').Length >= r.Length) return "es la raíz de un disco";
       foreach (var a in Ajenas()) if (Igual(a, r) || Dentro(a, r)) return "es una carpeta del sistema o de la persona";
-      // El desinstalador también vale: una instalación a la que le falta el .exe se tiene que poder quitar.
-      if (contenido == null || !contenido.Any(n => Igual(n, exe) || Igual(n, "Uninstall " + exe))) return "dentro no está Orbit";
+      if (contenido == null || !Hay(contenido, exe)) return "dentro no está Orbit";
       return null;
     }
 

@@ -1,6 +1,7 @@
 // Pruebas de la ventana, sin instalar nada. Es OTRO programa: el que viaja en el instalador no lleva esto.
 //   OrbitPruebas.exe --validar <carpeta>    las rutas malas, contra las funciones que validan (no hay nada que borrar)
 //   OrbitPruebas.exe --pintar <carpeta>     cada pantalla a PNG, en dos idiomas y tres escalas, y mira que nada se corte
+//   OrbitPruebas.exe --mover <carpeta>      poner, actualizar, fallar en cada paso y quitar, con un Orbit de mentira
 //   OrbitPruebas.exe --recorrer <carpeta>   el recorrido entero, con un NSIS de mentira y carpetas de mentira
 //   OrbitPruebas.exe --escondido <args…>    lo mismo, en un escritorio de Windows aparte: no se ve nada
 // <carpeta> ha de ser nueva, estar en la temporal y llamarse «orbit-ventana-…».
@@ -24,8 +25,8 @@ using Path = System.IO.Path;
 
 namespace OrbitSetup {
   static class Pruebas {
-    static int mal; static string caso = "";
-    static void Dice(bool bien, string que) { if (!bien) mal++; Console.WriteLine((bien ? "bien  " : "MAL   ") + caso + que); }
+    static int mal; internal static string caso = "";
+    internal static void Dice(bool bien, string que) { if (!bien) mal++; Console.WriteLine((bien ? "bien  " : "MAL   ") + caso + que); }
     static string Mia(string c) {
       var r = Rutas.Limpia(c); var t = Rutas.Limpia(Path.GetTempPath());
       if (r == null || !r.StartsWith(t + "\\", StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(r).StartsWith("orbit-ventana-", StringComparison.Ordinal) || !Directory.Exists(r)) throw new ArgumentException("esa carpeta no es de pruebas");
@@ -37,7 +38,7 @@ namespace OrbitSetup {
       try {
         if (a[0] == "--escondido") return Escondido(a.Skip(1).ToArray());
         var c = Mia(a[1]); Registro.Archivo = Path.Combine(c, "registro.log");
-        if (a[0] == "--validar") Validar(c); else if (a[0] == "--pintar") Pintar(c); else if (a[0] == "--recorrer") Recorrer(c); else if (a[0] == "--orbit") { OrbitDeMentira(a.Contains("terco")); return 0; } else return 2;
+        if (a[0] == "--validar") Validar(c); else if (a[0] == "--pintar") Pintar(c); else if (a[0] == "--mover") PruebasMotor.Todo(c); else if (a[0] == "--recorrer") Recorrer(c); else if (a[0] == "--orbit") { OrbitDeMentira(a.Contains("terco")); return 0; } else return 2;
       } catch (Exception e) { Console.WriteLine("MAL   " + caso + e); return 1; }
       Console.WriteLine(mal == 0 ? "todo bien" : mal + " mal"); return mal == 0 ? 0 : 1;
     }
@@ -75,8 +76,8 @@ namespace OrbitSetup {
       Dice(Paquete.PorQueNo(exe, hash, out mide) == null && mide > 32, "entero"); Dice(Paquete.PorQueNo(exe, hash.Replace('A', 'B'), out mide) != null, "otro SHA-512");
       var b = File.ReadAllBytes(exe); b[b.Length - 200] ^= 1; File.WriteAllBytes(exe + "2", b); Dice(Paquete.PorQueNo(exe + "2", hash, out mide) != null, "un byte cambiado");
       File.WriteAllBytes(exe + "3", b.Take(b.Length - 3000).ToArray()); Dice(Paquete.PorQueNo(exe + "3", hash, out mide) != null, "cortado"); Dice(Paquete.PorQueNo(exe + "no", hash, out mide) != null, "no está");
-      caso = "sitio: "; var hace = Disco.Hace("C:\\t", "C:\\p", "C:\\l", 201, 498, 202); Dice(hace.Count == 1 && hace["C:\\"] == 201 + 498 + 498 + 202, "todo en el mismo disco");
-      hace = Disco.Hace("C:\\t", "D:\\p", "C:\\l", 201, 498, 202); Dice(hace["D:\\"] == 498 && hace["C:\\"] == 901, "en dos");
+      caso = "sitio: "; var hace = Disco.Hace("C:\\t", "C:\\p", "C:\\l", 201, 498, 202); Dice(hace.Count == 1 && hace["C:\\"] == 201 + 498 + 202, "todo en el mismo disco");
+      hace = Disco.Hace("C:\\t", "D:\\p", "C:\\l", 201, 498, 202); Dice(hace["D:\\"] == 498 && hace["C:\\"] == 403, "en dos");
       double pide, queda; var libre = Disco.Libre; Disco.Libre = r => r == "D:\\" ? 100 : 1e12; Dice(Disco.Falta(hace, out pide, out queda) && pide == 498 && queda == 100, "falta en el segundo"); Disco.Libre = libre;
       caso = "Windows: "; Dice(ElegirCarpeta.Sirve(), "el selector de carpetas se puede crear");
       Dice(T.EsEspanol("es-CO") && T.EsEspanol("es") && !T.EsEspanol("en-US") && !T.EsEspanol("est-EE"), "idioma"); caso = "";
@@ -158,10 +159,10 @@ namespace OrbitSetup {
       Ventana.Abrir = q => m.Abiertos.Add(q); Datos.Raiz = null; Datos.Local = null; Datos.Papelera = r => { throw new InvalidOperationException("sin papelera en esta prueba"); };
       return m;
     }
-    static void Copia(Mundo m, int kb) { // lo que haría NSIS: descomprimir, copiar, avisar
-      var z = Path.Combine(m.Temporal, "7z-out"); Directory.CreateDirectory(z);
+    static void Copia(Mundo m, int kb) { // lo que haría NSIS: descomprimir, poner en su sitio, avisar
+      var z = Path.Combine(m.Destino, Motor.Nueva); Directory.CreateDirectory(z);
       for (int i = 0; i < 4; i++) { File.WriteAllBytes(Path.Combine(z, "f" + i), new byte[kb * 256]); Thread.Sleep(150); }
-      for (int i = 0; i < 4; i++) { File.Copy(Path.Combine(z, "f" + i), Path.Combine(m.Destino, "f" + i)); Thread.Sleep(150); }
+      for (int i = 0; i < 4; i++) { File.Move(Path.Combine(z, "f" + i), Path.Combine(m.Destino, "f" + i)); Thread.Sleep(40); }
     }
     static void Pulsar(Button b) { b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b)); }
 
@@ -227,7 +228,7 @@ namespace OrbitSetup {
       caso = "datos: "; m = Nuevo(c, "datos por un enlace"); Datitos(m); { var real = Datos.Raiz; var otra = Path.Combine(m.Raiz, "Otra", "@orbit"); Directory.CreateDirectory(otra); Union(Path.Combine(otra, "desktop"), real); Datos.Raiz = Path.Combine(otra, "desktop"); int n = Datos.Quitar(Datos.Cache, x => { }).Count; Datos.Raiz = real; Dice(n > 0 && Estan(Datos.Cache.Nombres), "si la carpeta de datos es un enlace, no se entra"); m.Suelta(); }
       m = Nuevo(c, "sin datos"); Datos.Raiz = Path.Combine(m.Raiz, "nada", "@orbit", "desktop"); Datos.Local = Path.Combine(m.Raiz, "nada", "Local"); Dice(Datos.Quitar(Datos.Cache, x => { }).Count == 0 && Datos.Ocupa(Datos.Cache) == 0, "no hay nada que hacer"); m.Suelta(); caso = "";
     }
-    static void Union(string enlace, string a) { // una unión de carpetas, como las que hace mklink /J
+    internal static void Union(string enlace, string a) { // una unión de carpetas, como las que hace mklink /J
       using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c mklink /J \"" + enlace + "\" \"" + a + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })) { p.StandardOutput.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new IOException("no se pudo crear la unión"); }
     }
 
