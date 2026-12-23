@@ -19,6 +19,7 @@ import {
   findNovaPreset,
   findPrismaPreset,
   isAutomatableParamRef,
+  liveRef,
   paramRefKey,
   resolveGroupBuses,
   resolveSend,
@@ -99,7 +100,7 @@ function sampleAutomation(
   // un proyecto viejo trae la curva, se ignora aquí en vez de reconstruir la
   // reverb dentro del hilo de audio o de fingir que hace algo.
   if (!isAutomatableParamRef(target, project)) return null;
-  const compiledTarget = compileParamTarget(target, channelIndexOf);
+  const compiledTarget = compileParamTarget(target, project, channelIndexOf);
   if (!compiledTarget) return null;
 
   const sorted = [...points].sort((a, b) => a.time - b.time);
@@ -127,9 +128,13 @@ function sampleAutomation(
 }
 
 function compileParamTarget(
-  ref: ParamRef,
+  target: ParamRef,
+  project: Project,
   channelIndexOf: Map<string, number>,
 ): CompiledParamTarget | null {
+  // Un efecto se busca por su id: al kernel le va el hueco en el que está AHORA.
+  const ref = liveRef(target, project);
+  if (ref === null) return null;
   switch (ref.kind) {
     case 'channel': {
       const idx = channelIndexOf.get(ref.channelId);
@@ -178,7 +183,7 @@ function compileLfo(
   // Mismo motivo que en `sampleAutomation`: un LFO sobre un parámetro estático
   // reconstruiría la IR del convolver por bloque o no haría nada (swing).
   if (!isAutomatableParamRef(lfo.target, project)) return null;
-  const target = compileParamTarget(lfo.target, channelIndexOf);
+  const target = compileParamTarget(lfo.target, project, channelIndexOf);
   if (!target) return null;
   const baseNorm = paramRefNorm(lfo.target, project);
   if (baseNorm === null) return null;
@@ -457,7 +462,7 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
   const lfoTargets = new Set<string>();
   for (const lfo of Object.values(project.lfos)) {
     if (!lfo.enabled) continue;
-    const key = paramRefKey(lfo.target);
+    const key = paramRefKey(lfo.target, project);
     if (lfoTargets.has(key)) continue;
     const compiled = compileLfo(lfo, project, channelIndexOf);
     if (!compiled) continue;
