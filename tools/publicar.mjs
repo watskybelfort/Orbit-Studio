@@ -151,10 +151,13 @@ function noEsElCommit(leer, commit, entradas = ENTRADAS) {
   return avisos;
 }
 
+/** Siempre dicho: sin él, `gh` lo deduce de la carpeta, y en una copia podría ser otro. Es donde Orbit busca. */
+const EN_REPO = ['--repo', 'watskybelfort/Orbit-Studio'];
+
 /** Lo que haya de esa versión en GitHub, o null. Que no haya red no es que no exista. */
 function enGitHub(leer, tag) {
   try {
-    return JSON.parse(leer('gh', ['release', 'view', tag, '--json', 'isDraft,assets']));
+    return JSON.parse(leer('gh', ['release', 'view', tag, ...EN_REPO, '--json', 'isDraft,assets']));
   } catch (e) {
     if (/release not found/i.test(`${e.stderr ?? ''}${e.message}`)) return null;
     throw new Error('GitHub no contesta, o falta entrar con «gh auth login»', { cause: e });
@@ -211,14 +214,14 @@ export async function publicar(o, { leer, hacer } = ordenes, { version, dist = D
     if (!o.deVerdad) decir(`Ensayo: aquí se subirían esos ${locales.length} archivos a la ${tag}.`);
     else {
       if (antes) {
-        hacer('gh', ['release', 'upload', tag, ...rutas, '--clobber']);
-        hacer('gh', ['release', 'edit', tag, '--notes-file', o.notas, '--target', commit]);
+        hacer('gh', ['release', 'upload', tag, ...EN_REPO, ...rutas, '--clobber']);
+        hacer('gh', ['release', 'edit', tag, ...EN_REPO, '--notes-file', o.notas, '--target', commit]);
       } else {
-        hacer('gh', ['release', 'create', tag, ...rutas, '--draft', '--target', commit, '--title', `Orbit Studio ${version}`, '--notes-file', o.notas, ...(version.includes('-') ? ['--prerelease'] : [])]);
+        hacer('gh', ['release', 'create', tag, ...EN_REPO, ...rutas, '--draft', '--target', commit, '--title', `Orbit Studio ${version}`, '--notes-file', o.notas, ...(version.includes('-') ? ['--prerelease'] : [])]);
       }
       const fallos = fallosDeSubida(enGitHub(leer, tag)?.assets ?? [], locales);
       if (fallos.length) throw new Error(`no subió bien: ${fallos.join(', ')}. La ${version} sigue en borrador, sin verse; vuelve a lanzar esto`);
-      hacer('gh', ['release', 'edit', tag, '--draft=false', ...(version.includes('-') ? [] : ['--latest'])]);
+      hacer('gh', ['release', 'edit', tag, ...EN_REPO, '--draft=false', ...(version.includes('-') ? [] : ['--latest'])]);
       decir(`Publicada la ${version}.`);
     }
   }

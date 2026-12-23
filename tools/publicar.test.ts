@@ -98,6 +98,15 @@ describe('de verdad', () => {
     expect(hechas[3]).toContain('--draft=false');
   });
 
+  it('cada orden de gh dice en qué repositorio, el mismo donde la app busca', async () => {
+    await lanza(verdad());
+    const app = /UPDATE_REPO = '([^']+)'/.exec(readFileSync(new URL('../apps/desktop/src/main/update-check.ts', import.meta.url), 'utf8'))?.[1];
+    const gh = readFileSync(new URL('./publicar.mjs', import.meta.url), 'utf8').match(/\('gh', \[[^\n]*/g) ?? [];
+    expect(gh.length).toBeGreaterThan(4);
+    for (const orden of gh) expect(orden).toContain('...EN_REPO');
+    expect(pedidas.filter((p) => p.startsWith('gh')).every((p) => p.includes(`--repo ${app}`))).toBe(true);
+  });
+
   it('si GitHub no tiene lo mismo, se queda en borrador y no toca la web', async () => {
     estado.estropea = true;
     await expect(lanza(verdad(), {}, web)).rejects.toThrow('sigue en borrador');
