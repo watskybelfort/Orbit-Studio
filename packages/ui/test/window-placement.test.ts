@@ -170,6 +170,26 @@ describe('primera apertura sobre el store', () => {
     }
   });
 
+  it('si cambia el escritorio, la que se ajusta a su contenido recupera su ancho', async () => {
+    const { useUiStore, actions, restore } = await rig();
+    const box = () => useUiStore.getState().windows.history;
+    const small = { w: 700, h: 420 };
+    useUiStore.getState().openWindow('history');
+    restore.setPlacedWindows(['history', 'export']);
+    actions.markFollowsContent('history');
+    actions.markFollowsContent('export');
+    const following = actions.windowsFollowingContent();
+    expect(following.sort()).toEqual(['export', 'history']);
+    useUiStore.getState().resizeWindow('history', 210, 170);
+    actions.resizeFollowing(following, small);
+    expect(box().w).toBeGreaterThanOrEqual(400);
+    expect(box().x + box().w).toBeLessThanOrEqual(small.w);
+    expect(actions.followsContent('history')).toBe(true);
+    // La cerrada se coloca de nuevo cuando se abra.
+    expect(restore.isPlaced('export')).toBe(false);
+    expect(restore.isPlaced('history')).toBe(true);
+  });
+
   it('una ventana abierta por un layout ya está colocada', async () => {
     const { useUiStore, actions, restore } = await rig();
     restore.setPlacedWindows([]);

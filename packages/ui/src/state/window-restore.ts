@@ -93,6 +93,11 @@ export function markPlaced(id: WindowId): void {
   placed.add(id);
 }
 
+/** Vuelve a no tener sitio: la próxima vez que se abra, se coloca de nuevo. */
+export function unmarkPlaced(id: WindowId): void {
+  placed.delete(id);
+}
+
 export function isPlaced(id: WindowId): boolean {
   return placed.has(id);
 }

@@ -1,6 +1,6 @@
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { reflowWorkspace } from '../state/layouts';
-import { watchFirstOpen } from '../state/window-actions';
+import { reflowWorkspace, syncReflowKey } from '../state/layouts';
+import { resizeFollowing, watchFirstOpen, windowsFollowingContent } from '../state/window-actions';
 import { watchWindowsAway } from '../state/windows-away';
 import type { WorkspaceSize } from './window-bounds';
 
@@ -34,7 +34,11 @@ export function WorkspaceArea({ children }: { children: ReactNode }) {
   // activo se recoloca para llenarlo. Va en un efecto del PADRE, así que corre
   // después de que cada ventana maximizada haya reafirmado su caja.
   useEffect(() => {
-    if (size) reflowWorkspace(size);
+    if (!size) return;
+    const following = windowsFollowingContent();
+    if (!reflowWorkspace(size)) return;
+    resizeFollowing(following, size);
+    syncReflowKey();
   }, [size]);
 
   return (

@@ -32,6 +32,7 @@ import {
   rememberWindowBox,
   takeWindowBox,
   unmarkMaximized,
+  unmarkPlaced,
 } from './window-restore';
 import {
   arrangementScaled,
@@ -313,6 +314,29 @@ export function followsContent(id: WindowId): boolean {
 /** Vuelve a ajustarse sola, con el alto que tiene (al restaurar la sesión). */
 export function markFollowsContent(id: WindowId): void {
   if (fitsContent(id)) fitted.set(id, useUiStore.getState().windows[id].h);
+}
+
+/** Las que siguen con el alto de su contenido. */
+export const windowsFollowingContent = (): WindowId[] => [...fitted.keys()].filter(followsContent);
+
+/**
+ * El escritorio cambió de tamaño y las cajas ya van en proporción: a estas se les
+ * devuelve la suya. Las abiertas, en su sitio, con el ancho de siempre (el alto lo pone
+ * su contenido); las cerradas se colocan de nuevo al abrirlas.
+ */
+export function resizeFollowing(ids: readonly WindowId[], area: WorkspaceSize): void {
+  for (const id of ids) {
+    const win = useUiStore.getState().windows[id];
+    if (isDetached(id) || isMarkedMaximized(id)) continue;
+    if (!win.open) {
+      unmarkPlaced(id);
+      continue;
+    }
+    const { w } = initialWindowSize(id, area, factoryWindowSize(id), windowMinimum(id));
+    const x = Math.max(0, Math.min(Math.round(win.x + (win.w - w) / 2), area.w - w));
+    setBox(id, { x, y: win.y, w, h: win.h });
+    markFollowsContent(id);
+  }
 }
 
 /** La deja con el alto que pide su contenido (DIS-14). `needed`, con la cabecera y sin escala. */

@@ -440,6 +440,11 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
       watch.disconnect();
     };
   }, [held, id]);
+  // Otro ancho, u otro alto porque cambió el escritorio: se vuelve a medir.
+  useLayoutEffect(() => {
+    const el = section.current;
+    if (held && el && fitsContent(id) && followsContent(id) && !el.querySelector('.iw-skeleton')) fitWindowToContent(id, neededHeight(el));
+  }, [held, id, win.w, win.h]);
   /** Lo último que se pintó. */
   const frame = useRef<ReactElement<HTMLAttributes<HTMLElement>> | null>(null);
 
