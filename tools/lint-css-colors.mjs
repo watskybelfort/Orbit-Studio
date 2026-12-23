@@ -22,10 +22,14 @@
  * **La web** (`apps/web`) va con la misma regla: sus valores viven en
  * `estilo/tokens.css` y la paleta de su anillo, que también es un canvas, es
  * `--an-*`.
+ *
+ * De paso, en todas las hojas y también en las del tema: el cristal que cuesta más
+ * de lo que debe (`css-cristal.mjs`).
  */
 
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { glassMistakes } from './css-cristal.mjs';
 // Mismo predicado que la regla de ESLint para .tsx/.ts: una definición, dos
 // lectores. Ver el docblock de `eslint/color-literal.js`.
 import { looksLikeColor } from './eslint/color-literal.js';
@@ -54,9 +58,14 @@ const files = execSync('git ls-files "packages/ui/src/**/*.css" "apps/web/src/**
   .filter(Boolean);
 
 let violations = 0;
+let glass = 0;
 for (const rel of files) {
-  if (TOKENS.some((t) => rel.startsWith(t))) continue;
   const text = stripComments(readFileSync(rel, 'utf8'));
+  for (const { index, why } of glassMistakes(text)) {
+    glass++;
+    console.error(`${rel}:${lineOf(text, index)}  ${why}`);
+  }
+  if (TOKENS.some((t) => rel.startsWith(t))) continue;
   const declRe = /(--[\w-]+|[a-zA-Z-]+)\s*:\s*([^;{}]+);/g;
   let m;
   while ((m = declRe.exec(text))) {
@@ -74,6 +83,6 @@ if (violations) {
     `\n${violations} color(es) hardcodeado(s) fuera de ${TOKENS.join(' y ')} (regla dura 4 de CLAUDE.md).\n` +
       'Si el color no tiene token, el arreglo es crear el token — no un `var(--x, #hex)` con fallback.',
   );
-  process.exit(1);
 }
+if (violations || glass) process.exit(1);
 console.log(`lint:css — ${files.length} archivos, ningún color fuera de los tokens`);
