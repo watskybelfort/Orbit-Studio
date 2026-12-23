@@ -427,3 +427,17 @@
 .prompter > .o-empty {
   flex: 1;
 }
+
+@layer modulo {
+  html[data-style='soft'] .prompter-btn {
+    border-color: transparent;
+    border-radius: var(--r-sm);
+    background: var(--fill-2);
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  html[data-style='soft'] .prompter-btn:hover:not(:disabled) {
+    background: var(--fill-1);
+  }
+}
