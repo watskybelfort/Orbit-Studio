@@ -355,9 +355,9 @@ describe('el transporte para la toma', () => {
 
     app.stopPlayback();
     expect(recorder.useRecorderStore.getState().phase).toBe('saving');
-    await new Promise((resolve) => setTimeout(resolve, 220));
+    // Hasta que termine de guardar, y no 220 ms fijos: con la máquina cargada no llegaban.
+    await vi.waitFor(() => expect(recorder.useRecorderStore.getState().phase).toBe('idle'));
 
-    expect(recorder.useRecorderStore.getState().phase).toBe('idle');
     expect(Object.values(app.store.project.clips)).toHaveLength(1);
     expect(recorder.useRecorderStore.getState().error).toBeNull();
   });
