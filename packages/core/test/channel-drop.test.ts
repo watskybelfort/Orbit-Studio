@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../src/commands';
 import { createChannel, createEmptyProject } from '../src/model/defaults';
-import { planChannelDrop, groupOfChannel } from '../src/model/channel-drop';
+import { newChannelPlace, planChannelDrop, groupOfChannel } from '../src/model/channel-drop';
 import { newId } from '../src/ids';
 import type { ChannelGroup, Id, Project } from '../src/model/types';
 
@@ -130,5 +130,29 @@ describe('arrastrar un canal', () => {
   it('un canal que no existe no se arrastra', () => {
     const { project, ids } = base();
     expect(planChannelDrop(project, 'fantasma', { kind: 'row', channelId: ids['A']!, before: true })).toBeNull();
+  });
+});
+
+describe('dónde nace un canal nuevo que se suelta en el rack', () => {
+  it('encima o debajo de una fila, y en la carpeta de esa fila', () => {
+    const { project, ids, drums } = base();
+    applyPlan(project, ids['B']!, { kind: 'group', groupId: drums.id });
+    expect(newChannelPlace(project, { kind: 'row', channelId: ids['B']!, before: true })).toEqual({
+      groupId: drums.id,
+      index: project.channelOrder.indexOf(ids['B']!),
+    });
+    expect(newChannelPlace(project, { kind: 'row', channelId: ids['C']!, before: false })).toEqual({
+      groupId: '',
+      index: project.channelOrder.indexOf(ids['C']!) + 1,
+    });
+  });
+
+  it('en una carpeta, detrás del último de ella; vacía o en ningún sitio, al final del rack', () => {
+    const { project, ids, drums } = base();
+    expect(newChannelPlace(project, { kind: 'group', groupId: drums.id })).toEqual({ groupId: drums.id, index: 4 });
+    applyPlan(project, ids['A']!, { kind: 'group', groupId: drums.id });
+    expect(newChannelPlace(project, { kind: 'group', groupId: drums.id }).index).toBe(project.channelOrder.indexOf(ids['A']!) + 1);
+    expect(newChannelPlace(project, { kind: 'loose' })).toEqual({ groupId: '', index: 4 });
+    expect(newChannelPlace(project, { kind: 'row', channelId: 'borrado', before: true })).toEqual({ groupId: '', index: 4 });
   });
 });
