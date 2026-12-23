@@ -64,7 +64,7 @@ function splitTop(text: string, sep: string): string[] {
 
 function parseCompound(text: string): Compound {
   const c: Compound = { ids: [], cls: [], attrs: [], pseudo: [], element: null };
-  const token = /^(?:([a-z][a-z0-9-]*|\*)|\.([\w-]+)|\[([\w-]+)(?:=['"]?([^'"\]]*)['"]?)?\]|::([\w-]+)|:([\w-]+)|#([\w-]+))/i;
+  const token = /^(?:([a-z][a-z0-9-]*|\*)|\.([\w-]+)|\[([\w-]+)(?:=['"]?([^'"\]]*)['"]?)?\]|::([\w-]+(?:\([^)]*\))?)|:([\w-]+)|#([\w-]+))/i;
   let rest = text;
   while (rest !== '') {
     const m = token.exec(rest);
@@ -404,11 +404,16 @@ export function styleOf(theme: Theme, path: Path, property: string, options: Pai
   return read(last, property);
 }
 
+/** El color de una propiedad en el último elemento del camino, suelto y con su alfa. */
+export function colorOf(theme: Theme, path: Path, property: string, options: PaintOptions = {}): Rgba {
+  const value = styleOf(theme, path, property, options);
+  if (value === null) throw new Error(`sin valor: ${property}`);
+  return parseColor(value);
+}
+
 /** Un token de color tal como llega a la pantalla en un tema, con su alfa. */
 export function token(theme: Theme, name: string, options: PaintOptions = {}): Rgba {
-  const value = styleOf(theme, [], name, options);
-  if (value === null) throw new Error(`sin valor: ${name}`);
-  return parseColor(value);
+  return colorOf(theme, [], name, options);
 }
 
 /** Pinta un camino de elementos, de la ventana hacia dentro, en un tema. */
