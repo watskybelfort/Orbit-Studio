@@ -13,6 +13,7 @@ const SRC = join(__dirname, '../src');
 const DIRS = [
   'editors/rack',
   'editors/mixer',
+  'editors/fx-chain',
   'editors/autotune',
   'editors/prompter',
   'editors/graph',

@@ -3,30 +3,26 @@
  *
  * Izquierda: fila horizontal scrolleable de strips (índice 0 = Master).
  * Derecha: panel (220–300 px, cede ancho con la ventana estrecha y se pliega
- * con su botón ›) con la cadena de 10 slots de efectos de la pista
+ * con su botón ›) con el espectro, los envíos y los efectos de la pista
  * seleccionada.
  *
  * Interacciones:
  * - Clic en un strip: seleccionar. Doble clic en el nombre: renombrar.
  * - Ctrl+clic en otro strip: alterna un SEND de la pista seleccionada (0.7).
  * - Clic derecho en otro strip: menú "Enrutar aquí" (cambia routeTo).
- * - Cadena: "+" inserta efecto (por familias y con buscador, `EffectMenu`);
- *   clic en el nombre expande su editor inline
- *   con perillas generadas desde EFFECT_PARAMS. El Orbit Autotune abre su
- *   panel propio (`editors/autotune`) en una ventana flotante con sitio.
- * - Entrada (v3.20): cuatro huecos ENCIMA de los inserts cuyos efectos se
- *   aplican a la voz antes de grabarla (la toma sale impresa). El «⋯» de cada
- *   slot lo pasa de una cadena a otra; la pista que graba así lleva la
- *   insignia IMPRESO en su strip. Comandos en `input-chain.ts`.
+ * - Efectos: dos listas, la de entrada (se aplica a la voz antes de grabarla:
+ *   la toma sale impresa) encima de la de inserts. Son la misma lista que usa
+ *   el Editor de canal, `editors/fx-chain/FxChain.tsx`. El «⋯» de cada fila pasa
+ *   el efecto de una a otra (`input-chain.ts`); la pista que graba así lleva la
+ *   insignia IMPRESO en su strip.
  *
  * Toda mutación pasa por store.dispatch (bus de comandos); las ráfagas de
  * perilla/fader se funden en un solo undo vía mergeKey.
  *
  * Aquí solo queda el montaje y las rutas entre pistas. Cada pieza en su
  * archivo: la tira en `Strip.tsx`, sus medidores en `StripMeters.tsx`, el panel
- * de la derecha en `ChainPanel.tsx`, las perillas de un efecto en
- * `EffectEditor.tsx`, los espectros en `Analyzers.tsx` (la curva del EQ, pura,
- * en `eq-response.ts`) y el menú de un envío en `SendMenu.tsx`.
+ * de la derecha en `ChainPanel.tsx`, los espectros en `Analyzers.tsx` (la curva
+ * del EQ, pura, en `eq-response.ts`) y el menú de un envío en `SendMenu.tsx`.
  */
 
 import { useCallback, useState } from 'react';

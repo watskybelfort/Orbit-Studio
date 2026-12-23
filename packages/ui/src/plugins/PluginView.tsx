@@ -354,8 +354,8 @@ export function InstrumentPluginView({
  * la pista EFECTIVA del canal (`trackOfChannel`, `@orbit/core`), no por
  * `channel.mixerTrack` crudo: un canal sin pista propia dentro de una carpeta
  * con bus compila en el bus del grupo, y pasarle el campo crudo aquí mediría
- * el máster en vez de lo que sale de la cadena (ver `FxTab.tsx`, que resuelve
- * `effectiveTrack` con ese mismo criterio antes de pasarlo).
+ * el máster en vez de lo que sale de la cadena (lo resuelve `chainOwner`, en
+ * `editors/fx-chain/chain-owner.ts`).
  */
 export function ChannelPluginView({
   pluginId,

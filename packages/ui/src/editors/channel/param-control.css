@@ -1,0 +1,27 @@
+/* El selector de un parámetro con opciones (Reverse, Fase, Loop, la división de
+   un delay…). Va aparte porque ParamControl lo usan el Editor de canal y el
+   Mixer, y cada editor carga solo sus propias hojas. */
+
+.chan-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 78px;
+}
+
+.chan-select {
+  height: 24px;
+  padding: 0 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.chan-select:focus {
+  border-color: var(--accent);
+}

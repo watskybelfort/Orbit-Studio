@@ -98,6 +98,24 @@ export function eqStages(p: Record<string, number>, sr: number): BiquadCoefs[] {
   return stages;
 }
 
+/** Por debajo de esto una ganancia no se oye ni se ve en la curva (dB). */
+const FLAT_DB = 0.05;
+
+/**
+ * Cuántas de las cinco bandas están cambiando algo: los dos filtros, con los
+ * umbrales de arriba, y las tres ganancias que no están a cero.
+ */
+export function eqActiveBands(p: Record<string, number>): number {
+  const gain = (key: string): number => (Math.abs(p[key] ?? 0) >= FLAT_DB ? 1 : 0);
+  return (
+    ((p['hpFreq'] ?? 20) > 22 ? 1 : 0) +
+    gain('lowGain') +
+    gain('midGain') +
+    gain('highGain') +
+    ((p['lpFreq'] ?? 20000) < 19500 ? 1 : 0)
+  );
+}
+
 /** Magnitud |H(e^jw)| en dB de un biquad a la frecuencia f. */
 export function biquadDb(c: BiquadCoefs, f: number, sr: number): number {
   const w = (2 * Math.PI * f) / sr;

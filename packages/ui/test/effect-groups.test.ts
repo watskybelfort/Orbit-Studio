@@ -55,11 +55,15 @@ describe('menú de efectos por familias', () => {
     expect(USER_PLUGINS_TITLE).toBe('Mis plugins');
     expect(pluginMatches({ id: 'tremolo', name: 'Tremolo' }, 'trem')).toBe(true);
     expect(pluginMatches({ id: 'tremolo', name: 'Tremolo' }, 'reverb')).toBe(false);
+    // El Mixer y el Editor de canal comparten la lista, y con ella el menú.
     for (const file of ['editors/mixer/ChainPanel.tsx', 'editors/channel/FxTab.tsx']) {
       const src = readSource(file);
       expect(src).not.toContain('>Plugins JS<');
-      expect(src).toContain('<EffectMenu');
+      expect(src).toContain('<FxChain ');
     }
+    const list = readSource('editors/fx-chain/FxChain.tsx');
+    expect(list).not.toContain('>Plugins JS<');
+    expect(list).toContain('<EffectMenu');
     // El «+ Añadir canal» del Channel Rack nombra igual la sección de instrumentos.
     const rack = readSource('editors/rack/ChannelRack.tsx');
     expect(rack).not.toContain('>Plugins JS<');

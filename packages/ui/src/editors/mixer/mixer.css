@@ -337,8 +337,27 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* Se desplaza el panel entero, no solo la lista de efectos: con la ventana
+     baja, a la lista le quedaban 96 px y las perillas de un efecto abierto no
+     llegaban a verse. El sitio de la barra queda reservado: al cambiar de pista
+     o al abrir un efecto, nada cambia de ancho. */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
   border-left: 1px solid var(--border);
   background: var(--surface);
+}
+
+.mixer-chain > * {
+  flex: none;
+}
+
+/* A la derecha el margen ya lo pone el sitio de la barra. */
+.mixer-chain > :is(.mixer-chain-header, .mixer-sends) {
+  padding-right: 2px;
+}
+
+html[data-style='soft'] .mixer-chain > :is(.mixer-chain-header, .mixer-sends) {
+  padding-right: 0;
 }
 
 .mixer-chain-header {
@@ -512,95 +531,16 @@ html[data-style='soft'] .mixer-chain-titlebar {
   color: var(--meter-clip);
 }
 
-/* Rótulo de la cadena de efectos: lo dibuja el acabado suave, no el clásico. */
-.fx-chain-label { display: none; }
-
-.mixer-chain-slots {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 6px;
+/* Las dos cadenas de la pista, entrada e inserts (fx-chain/fx-chain.css). */
+.mixer-chain-fx {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  padding: 6px 2px 8px 8px;
 }
 
-.fx-slot {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-}
-
-.fx-slot.empty {
-  background: none;
-}
-
-.fx-add {
-  width: 100%;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--text-md);
-  color: var(--text-dim);
-  border-radius: var(--radius);
-}
-
-.fx-add:hover {
-  color: var(--accent);
-}
-
-.fx-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 3px 6px;
-}
-
-.fx-led {
-  width: 10px;
-  height: 10px;
-  flex: none;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.fx-led.on {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.fx-name {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  font-size: var(--text-xs);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fx-row.off .fx-name {
-  color: var(--text-dim);
-}
-
-.fx-del {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  color: var(--text-dim);
-}
-
-.fx-del:hover {
-  background: var(--titlebar-close-hover);
-  color: var(--titlebar-close-hover-text);
+html[data-style='soft'] .mixer-chain-fx {
+  padding: 8px 0 12px 12px;
 }
 
 /* Analizador del Orbit EQ: espectro en vivo + curva de respuesta */
@@ -632,72 +572,6 @@ html[data-style='soft'] .mixer-chain-titlebar {
   height: 100%;
 }
 
-/* Editor inline del efecto expandido */
-
-.fx-editor {
-  border-top: 1px solid var(--border);
-  padding: 8px 6px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 4px;
-}
-
-.fx-empty {
-  font-size: var(--text-2xs);
-  color: var(--text-dim);
-  padding: 2px 4px;
-}
-
-/* Cada perilla con sitio para su etiqueta: «Velocidad» y «Cantidad» del
-   Autotune se pegaban («VelocidadCantidad») porque la perilla mide 38 px y la
-   etiqueta más. `min-width` gana al ancho en línea que pone el Knob. */
-.fx-editor .knob,
-.fx-editor .fx-opt {
-  min-width: 58px;
-}
-
-.fx-editor .knob-label {
-  max-width: 64px;
-}
-
-.fx-opt {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-
-.fx-side {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 2px 4px;
-}
-
-.fx-side span {
-  font-size: var(--text-2xs);
-  color: var(--text-dim);
-}
-
-.mixer-select {
-  font: inherit;
-  font-size: var(--text-2xs);
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 2px 4px;
-  outline: none;
-  max-width: 140px;
-}
-
-.mixer-select:focus {
-  border-color: var(--accent);
-}
-
 /* ── Menú flotante (lista de efectos / menú de strip) ──
    Reusa .popup (tokens + blur en acrílico) y .menu-item del shell. La
    posición y la capa las pone MenuPortal en línea. */
@@ -712,13 +586,6 @@ html[data-style='soft'] .mixer-chain-titlebar {
 }
 
 /* Los títulos de sección del menú «+» de efectos viven en effect-menu.css (.fx-pick-title). */
-
-/* Aviso en el editor de un slot 'plugin' cuyo .js ya no está en la carpeta */
-.fx-warn {
-  font-size: var(--text-2xs);
-  color: var(--meter-hot);
-  padding: 2px 4px;
-}
 
 /* Botón de grabar la salida de la pista (cabecera de la cadena) */
 
@@ -970,46 +837,6 @@ html[data-style='soft'] .mixer-chain-titlebar {
   border: 1px solid var(--warn);
   border-radius: 3px;
   white-space: nowrap;
-}
-
-.fx-input-label {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 2px 6px 3px;
-  font-family: var(--font-ui);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--warn-ink);
-}
-
-.fx-input-hint {
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-dim);
-}
-
-.fx-slot.input + .fx-chain-label {
-  margin-top: 6px;
-}
-
-.fx-more {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  color: var(--text-dim);
-}
-
-.fx-more:hover {
-  background: var(--fill-hover);
-  color: var(--text);
 }
 
 /* Ventana flotante del panel del Autotune: el panel pide ~520 px y el panel

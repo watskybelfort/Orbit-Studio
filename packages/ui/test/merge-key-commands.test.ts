@@ -20,7 +20,7 @@ import {
 } from '@orbit/core';
 import { paramCommand, type SlotAddress } from '../src/editors/autotune/autotune-actions';
 import { strengthCommand } from '../src/editors/autotune/simple-model';
-import { patchSlotCommand, slotParamCommand } from '../src/editors/mixer/input-chain';
+import { patchSlotCommand } from '../src/editors/fx-chain/chain-address';
 import { readText } from './read-source';
 
 type Node = { type: string; [key: string]: unknown };
@@ -118,8 +118,8 @@ const DESTINOS: ParamRef[] = [
 const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
   'editors/autotune/AutotunePanel.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
   'editors/autotune/SimpleTune.tsx': () => CADENAS.map((a) => strengthCommand(a, 40)),
-  'editors/mixer/ChainPanel.tsx': () => (['insert', 'input'] as const).map((c) => patchSlotCommand(c, 1, 0, { mix: 0.5 })),
-  'editors/mixer/EffectEditor.tsx': () => (['insert', 'input'] as const).map((c) => slotParamCommand(c, 1, 0, 'speed', 30)),
+  'editors/fx-chain/FxChain.tsx': () => CADENAS.map((a) => patchSlotCommand(a, { mix: 0.5 })),
+  'editors/fx-chain/FxEditor.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
   'editors/playlist/SectionLane.tsx': () => [{
     type: 'batch', commands: [
       { type: 'patchSections', patches: [{ id: 'coro', start: 4 }] },

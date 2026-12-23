@@ -3,11 +3,9 @@
  * Módulo puro (sin React ni store): el `.tsx` solo pinta y llama a esto, y
  * `test/autotune-actions.test.ts` comprueba qué comando sale de cada gesto.
  *
- * El slot vive en tres sitios: en los inserts de la pista (`slots`), en su
- * cadena de entrada (`inputSlots`, docs/AUTOTUNE.md §3) o entre los efectos
- * propios de un canal (`Channel.fx`, pestaña Efectos del Editor de canal). Cada
- * uno tiene su familia de comandos —regla 1: todo pasa por el bus— y aquí se
- * elige cuál.
+ * El slot vive en tres sitios —los inserts de la pista, su cadena de entrada
+ * (docs/AUTOTUNE.md §3) o los efectos propios de un canal—, cada uno con su
+ * familia de comandos: la elige `fx-chain/chain-address.ts`.
  */
 
 import {
@@ -26,34 +24,17 @@ import {
   type ParamSpec,
   type Project,
 } from '@orbit/core';
+import { paramCommand, readChain, slotParamRef, type SlotAddress } from '../fx-chain/chain-address';
 
-/** Un slot de pista del mixer: inserts o cadena de entrada. */
-export interface TrackSlotAddress {
-  chain: 'insert' | 'input';
-  trackIndex: number;
-  slotIndex: number;
-}
-
-/** Un efecto propio de canal (`Channel.fx`). */
-export interface ChannelSlotAddress {
-  chain: 'channel';
-  channelId: Id;
-  slotIndex: number;
-}
-
-export type SlotAddress = TrackSlotAddress | ChannelSlotAddress;
+// La dirección del slot y sus comandos son los de cualquier efecto, en las tres
+// cadenas: viven con la lista (`fx-chain/chain-address.ts`). El panel los usa
+// desde aquí con el nombre que ya tenían.
+export { paramCommand, slotMergeKey as paramMergeKey } from '../fx-chain/chain-address';
+export type { ChannelSlotAddress, SlotAddress, TrackSlotAddress } from '../fx-chain/chain-address';
 
 /** El slot del autotune, o null si ya no está (lo borraron, lo movieron, es otro efecto). */
 export function readAutotuneSlot(project: Project, a: SlotAddress): EffectSlot | null {
-  let slot: EffectSlot | null | undefined;
-  if (a.chain === 'channel') {
-    slot = project.channels[a.channelId]?.fx?.[a.slotIndex];
-  } else {
-    const track = project.mixer[a.trackIndex];
-    if (!track) return null;
-    const list = a.chain === 'input' ? track.inputSlots : track.slots;
-    slot = list?.[a.slotIndex];
-  }
+  const slot = readChain(project, a)[a.slotIndex];
   return slot && slot.kind === 'autotune' ? slot : null;
 }
 
@@ -77,50 +58,13 @@ export function fullParams(slot: Pick<EffectSlot, 'params'>): Record<string, num
 
 // ── Comandos ────────────────────────────────────────────────────────────────
 
-/** Mover un parámetro. */
-export function paramCommand(a: SlotAddress, key: string, value: number): Command {
-  switch (a.chain) {
-    case 'channel':
-      return { type: 'setChannelEffectParam', channelId: a.channelId, slotIndex: a.slotIndex, key, value };
-    case 'input':
-      return { type: 'setInputEffectParam', trackIndex: a.trackIndex, slotIndex: a.slotIndex, key, value };
-    case 'insert':
-      return { type: 'setEffectParam', trackIndex: a.trackIndex, slotIndex: a.slotIndex, key, value };
-  }
-}
-
-/**
- * Clave de fusión del undo para el arrastre de una perilla. Los inserts usan la
- * misma que el Mixer (`fx:…`) y los de canal la de la pestaña Efectos
- * (`chfx:…`), así mover la perilla aquí o allí es el mismo paso; la entrada
- * tiene la suya.
- */
-export function paramMergeKey(a: SlotAddress, key: string): string {
-  switch (a.chain) {
-    case 'channel':
-      return `chfx:${a.channelId}:${a.slotIndex}:${key}`;
-    case 'input':
-      return `infx:${a.trackIndex}:${a.slotIndex}:${key}`;
-    case 'insert':
-      return `fx:${a.trackIndex}:${a.slotIndex}:${key}`;
-  }
-}
-
 /**
  * Destino de automatización de una perilla. La entrada no se automatiza (no se
  * reproduce, §3.1) y los params `static` tampoco; inserts y efectos de canal sí,
  * con el mismo ParamRef que usan el Mixer y la pestaña Efectos.
  */
 export function automationRef(a: SlotAddress, spec: Pick<ParamSpec, 'key' | 'static'>): ParamRef | undefined {
-  if (spec.static) return undefined;
-  switch (a.chain) {
-    case 'channel':
-      return { kind: 'channelFx', channelId: a.channelId, slotIndex: a.slotIndex, param: spec.key };
-    case 'insert':
-      return { kind: 'effect', trackIndex: a.trackIndex, slotIndex: a.slotIndex, param: spec.key };
-    case 'input':
-      return undefined;
-  }
+  return spec.static ? undefined : slotParamRef(a, spec.key);
 }
 
 /**

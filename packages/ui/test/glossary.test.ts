@@ -36,6 +36,8 @@ const CLEAN_FILES = [
   'editors/channel/ParamControl.tsx',
   'editors/channel/SoundTab.tsx',
   'editors/channel/FxTab.tsx',
+  'editors/fx-chain/FxChain.tsx',
+  'editors/fx-chain/FxEditor.tsx',
   'editors/channel/MixTab.tsx',
   // Paquete H (tanda 2): Editor de audio y «Afinar al tema».
   'editors/audio/AudioEditor.tsx',

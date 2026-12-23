@@ -27,6 +27,7 @@ import {
   UNKNOWN_KEY_LABEL,
   vocalChainPlan,
 } from '../src/editors/mixer/vocal-chain';
+import { newEffectSlot } from '../src/editors/fx-chain/new-slot';
 import { keyMenuItems } from '../src/shell/transport-menus';
 import { readSource } from './read-source';
 
@@ -135,13 +136,13 @@ describe('el Autotune y la Cadena vocal miran la tonalidad del tema', () => {
   });
 
   it('cableado: el Mixer y el Editor de canal insertan con la tonalidad; la vista previa lee del beat', () => {
+    // La lista es una sola para los dos y pone cada efecto con `newEffectSlot`.
+    expect(newEffectSlot('autotune', { key: doMenor }).params).toEqual(insertEffectParams('autotune', { key: doMenor }));
+    expect(readSource('editors/fx-chain/FxChain.tsx')).toContain('newEffectSlot(kind, store.project)');
     const chain = readSource('editors/mixer/ChainPanel.tsx');
-    expect(chain).toContain('params: insertEffectParams(kind, store.project)');
     expect(chain).toContain('Leer del beat');
     expect(chain).toContain('readBeatKey()');
     expect(chain).not.toMatch(/el Autotune afina a \{vocalPlan\.keyLabel\}/);
-    const fx = readSource('editors/channel/FxTab.tsx');
-    expect(fx).toContain('params: insertEffectParams(kind, store.project)');
     const panel = readSource('editors/audio/TunePanel.tsx');
     expect(panel).toContain('adoptBeatKey(proposeKey(store.project, harmony).key)');
   });

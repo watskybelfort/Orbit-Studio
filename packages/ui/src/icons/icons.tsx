@@ -455,6 +455,26 @@ export function IconPlus(props: IconProps) {
   );
 }
 
+/** Flecha de fila: hay algo detrás (se gira al desplegarlo). */
+export function IconChevron(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9.5 6.5 L15 12 L9.5 17.5" />
+    </Icon>
+  );
+}
+
+/** Tres puntos: más acciones de esto. */
+export function IconMore(props: IconProps) {
+  return (
+    <Icon {...props} fill="currentColor" stroke="none">
+      <circle cx="6" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="18" cy="12" r="1.6" />
+    </Icon>
+  );
+}
+
 /** Lápiz: renombrar/editar un nombre. */
 export function IconPencil(props: IconProps) {
   return (

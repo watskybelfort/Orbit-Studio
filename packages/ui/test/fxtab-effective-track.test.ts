@@ -17,31 +17,38 @@
  * se reinventa la regla, se reusa `trackOfChannel` — la implementación única
  * y ya probada en `core/test/routing.test.ts` y `core/test/group-bus.test.ts`.
  *
- * Por qué este test lee el CÓDIGO FUENTE en vez de montar el componente: ver
- * `mixtab-effective-track.test.ts` y `effective-track.test.ts` (mismo motivo
- * exacto — el componente cuelga de `useProject()`/store real, y montarlo con
- * jsdom para comprobar una prop es justo lo que CLAUDE.md pide evitar) y
- * `read-source.ts`.
+ * Desde la lista única (`fx-chain/`), la pista la dice `chainOwner`, y se prueba
+ * como lo que es: una función. Del componente solo se mira que la use.
  */
 import { describe, expect, it } from 'vitest';
+import { applyCommand, createChannel, createEmptyProject } from '@orbit/core';
+import { chainOwner } from '../src/editors/fx-chain/chain-owner';
 import { readSource } from './read-source';
 
-const fxTab = readSource('editors/channel/FxTab.tsx');
+const editor = readSource('editors/fx-chain/FxEditor.tsx');
 const pluginView = readSource('plugins/PluginView.tsx');
 
-describe('FxTab: el scope de un insert propio mide la pista EFECTIVA (trackOfChannel), no channel.mixerTrack crudo', () => {
-  it('importa trackOfChannel de @orbit/core y useProject para resolverlo', () => {
-    expect(fxTab).toMatch(/import \{[^}]*trackOfChannel[^}]*\}\s*from\s*'@orbit\/core'/s);
-    expect(fxTab).toContain("import { useProject } from '../../state/useProject';");
+describe('efectos del canal: el scope de un insert propio mide la pista EFECTIVA, no channel.mixerTrack crudo', () => {
+  it('un canal sin pista propia, dentro de una carpeta con bus, se mide en el bus', () => {
+    const project = createEmptyProject();
+    const channel = createChannel('synth', 0, 'Acordes');
+    applyCommand(project, { type: 'addChannel', channel });
+    const at = { chain: 'channel', channelId: channel.id } as const;
+    expect(chainOwner(project, at).track).toBe(0);
+    applyCommand(project, {
+      type: 'addChannelGroup',
+      group: { id: 'g1', name: 'Melodías', color: '#888', collapsed: false, mute: false, solo: false, busTrack: 5 },
+      members: [channel.id],
+    });
+    expect(project.channels[channel.id]!.mixerTrack).toBe(0);
+    expect(chainOwner(project, at).track).toBe(5);
+    applyCommand(project, { type: 'patchChannel', channelId: channel.id, patch: { mixerTrack: 7 } });
+    expect(chainOwner(project, at).track).toBe(7);
   });
 
-  it('calcula la pista efectiva con trackOfChannel(project, channel.id)', () => {
-    expect(fxTab).toMatch(/trackOfChannel\(project,\s*channel\.id\)/);
-  });
-
-  it('ChannelEffectEditor recibe trackIndex={effectiveTrack}, no channel.mixerTrack crudo', () => {
-    expect(fxTab).toMatch(/<ChannelEffectEditor[\s\S]{0,400}trackIndex=\{effectiveTrack\}/);
-    expect(fxTab).not.toMatch(/trackIndex=\{channel\.mixerTrack\}/);
+  it('la vista del plugin recibe esa pista', () => {
+    expect(editor).toMatch(/trackIndex: chainOwner\(project, at\)\.track/);
+    expect(editor).not.toMatch(/\.mixerTrack/);
   });
 
   it('el JSDoc de ChannelPluginView (PluginView.tsx) ya no afirma que el tap va siempre por la pista de mixer del canal', () => {

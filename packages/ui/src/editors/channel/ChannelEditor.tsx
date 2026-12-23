@@ -206,7 +206,7 @@ export function ChannelEditor() {
 
       <div className="chan-body">
         {tab === 'sound' && <SoundTab channel={channel} sample={sample} />}
-        {tab === 'fx' && <FxTab channel={channel} mixer={project.mixer} />}
+        {tab === 'fx' && <FxTab channel={channel} />}
         {tab === 'mix' && <MixTab channel={channel} mixer={project.mixer} anySolo={anySolo} />}
       </div>
     </div>

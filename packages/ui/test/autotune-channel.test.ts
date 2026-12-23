@@ -3,13 +3,11 @@
  * Efectos del Editor de canal): qué comando del bus sale de cada gesto y que
  * deshace en un paso. Se aplica sobre un `ProjectStore` de verdad.
  *
- * Y el cableado de `FxTab.tsx`, leído como texto (sin montar React): el nombre
- * de un autotune abre el panel con `chain="channel"` en vez de desplegar las
- * perillas en línea.
+ * Y el cableado de la lista de efectos, leído como texto (sin montar React): el
+ * nombre de un autotune abre el panel con la dirección de su canal en vez de
+ * desplegar las perillas en línea.
  */
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   AUTOTUNE_PRESETS,
@@ -32,6 +30,7 @@ import {
   specFor,
   type SlotAddress,
 } from '../src/editors/autotune/autotune-actions';
+import { readSource } from './read-source';
 
 function setup() {
   const store = new ProjectStore();
@@ -161,23 +160,23 @@ describe('autotune de canal: modo MIDI', () => {
   });
 });
 
-describe('FxTab abre el panel del Autotune', () => {
-  const src = readFileSync(fileURLToPath(new URL('../src/editors/channel/FxTab.tsx', import.meta.url)), 'utf8');
+describe('la lista de efectos abre el panel del Autotune', () => {
+  const list = readSource('editors/fx-chain/FxChain.tsx');
 
-  it('el nombre de un autotune abre el panel flotante con chain="channel"', () => {
-    expect(src).toMatch(/import \{ AutotunePanel \} from '\.\.\/autotune'/);
-    expect(src).toMatch(/<AutotunePanel chain="channel" channelId=\{channel\.id\} slotIndex=\{tunePanel\.slot\} \/>/);
-    expect(src).toMatch(/if \(slot\.kind === 'autotune'\) \{[\s\S]{0,300}setTunePanel\(/);
-    // En un panel flotante arrastrable (el mismo que en el Mixer).
-    expect(src).toMatch(/<FloatingPanel[\s\S]{0,200}memoryKey="autotune"/);
+  it('también en el canal: la pestaña Efectos usa la misma lista, con su dirección', () => {
+    expect(readSource('editors/channel/FxTab.tsx')).toContain("<FxChain at={{ chain: 'channel', channelId: channel.id }} />");
   });
 
-  it('un autotune no despliega las perillas sueltas en línea', () => {
-    expect(src).toMatch(/expanded === i && slot\.kind !== 'autotune'/);
+  it('su nombre abre el panel flotante, el mismo que en el Mixer, y no despliega perillas', () => {
+    expect(list).toMatch(/<FloatingPanel[\s\S]{0,400}memoryKey="autotune"[\s\S]{0,400}<AutotunePanel \{\.\.\.tuned\.at\} \/>/);
+    expect(list).toMatch(/slot\.id === openId && slot\.kind !== 'autotune' && <FxEditor/);
   });
 
   it('quitar el efecto o cambiar de canal cierra el panel', () => {
-    expect(src).toMatch(/if \(tunePanel\?\.slot === i\) setTunePanel\(null\)/);
-    expect(src).toMatch(/setTunePanel\(null\);\s*\}, \[channel\.id\]\)/);
+    // Se guarda QUÉ efecto está abierto, no en qué hueco: si ya no está, no hay panel.
+    expect(list).toContain('const tuned = rowOf(tune?.id);');
+    expect(list).toContain('{tune && tuned && (');
+    // Y otra cadena es otra lista, que empieza sin nada abierto.
+    expect(list).toContain('<Chain key={chainKey(at)} at={at} />');
   });
 });

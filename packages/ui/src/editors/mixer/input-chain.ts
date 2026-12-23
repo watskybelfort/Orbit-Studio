@@ -1,17 +1,17 @@
 /**
- * Las dos cadenas de efectos de una pista del Mixer (v3.20, docs/AUTOTUNE.md
- * §3.4): los INSERTS, que se aplican al reproducir, y la ENTRADA, que se aplica
- * a la voz antes de grabarla (la toma sale «impresa», como se oyó).
+ * Lo propio de la ENTRADA de una pista del Mixer (v3.20, docs/AUTOTUNE.md §3.4):
+ * lo que hay en ella se aplica a la voz ANTES de grabarla, y la toma sale
+ * «impresa», como se oyó. Aquí van sus textos, el paso de un efecto entre la
+ * entrada y los inserts, y la insignia de la pista que graba así.
  *
- * La UI pinta las dos con la misma fila (LED, nombre, mezcla, quitar); lo que
- * cambia es la familia de comandos —regla 1: todo por el bus— y eso vive aquí,
- * puro, para que un test diga qué comando sale de cada gesto sin montar React.
+ * La lista que pinta las dos cadenas y sus comandos comunes (poner, quitar,
+ * encender, mover una perilla) son los de cualquier efecto: `fx-chain/`.
  */
 
 import {
-  EFFECT_LABELS,
   INPUT_SLOTS,
   MIXER_SLOTS,
+  effectLabel,
   firstFreeSlot,
   printsInput,
   tr,
@@ -19,8 +19,13 @@ import {
   type EffectSlot,
   type MixerTrack,
 } from '@orbit/core';
+import { type TrackChain, type TrackSlotAddress } from '../fx-chain/chain-address';
 
-export type MixerChain = 'insert' | 'input';
+type TrackChains = Pick<MixerTrack, 'slots' | 'inputSlots'>;
+
+function slotAt(track: TrackChains, at: TrackSlotAddress): EffectSlot | null {
+  return (at.chain === 'input' ? track.inputSlots : track.slots)?.[at.slotIndex] ?? null;
+}
 
 /** Textos de los menús de un slot (y del glosario de la paleta). */
 export const MOVE_TO_INPUT_LABEL = tr('Grabar con este efecto (mover a entrada)', 'Record with this effect (move to input)');
@@ -29,64 +34,14 @@ export const MOVE_TO_INSERTS_LABEL = tr('Mover a inserts', 'Move to inserts');
 export const PRINTED_BADGE = tr('IMPRESO', 'PRINTED');
 export const INPUT_SECTION_LABEL = tr('Entrada', 'Input');
 
-/** Cuántos huecos tiene cada cadena. */
-export function chainLength(chain: MixerChain): number {
-  return chain === 'input' ? INPUT_SLOTS : MIXER_SLOTS;
-}
-
-/** Los slots de una cadena, a longitud fija (huecos = null). */
-export function chainSlots(track: Pick<MixerTrack, 'slots' | 'inputSlots'>, chain: MixerChain): (EffectSlot | null)[] {
-  const list = chain === 'input' ? (track.inputSlots ?? []) : track.slots;
-  return Array.from({ length: chainLength(chain) }, (_, i) => list[i] ?? null);
-}
-
-/** Poner (o quitar, con null) el efecto de un hueco. */
-export function setSlotCommand(chain: MixerChain, trackIndex: number, slotIndex: number, slot: EffectSlot | null): Command {
-  return chain === 'input'
-    ? { type: 'setInputEffect', trackIndex, slotIndex, slot }
-    : { type: 'setEffect', trackIndex, slotIndex, slot };
-}
-
-/** Encender/apagar o cambiar la mezcla de un slot. */
-export function patchSlotCommand(
-  chain: MixerChain,
-  trackIndex: number,
-  slotIndex: number,
-  patch: Partial<Pick<EffectSlot, 'enabled' | 'mix'>>,
-): Command {
-  return chain === 'input'
-    ? { type: 'patchInputEffect', trackIndex, slotIndex, patch }
-    : { type: 'patchEffect', trackIndex, slotIndex, patch };
-}
-
-/** Una perilla de un slot. */
-export function slotParamCommand(chain: MixerChain, trackIndex: number, slotIndex: number, key: string, value: number): Command {
-  return chain === 'input'
-    ? { type: 'setInputEffectParam', trackIndex, slotIndex, key, value }
-    : { type: 'setEffectParam', trackIndex, slotIndex, key, value };
-}
-
-/**
- * Clave de fusión de una ráfaga de perilla. Distinta por cadena: el slot 0 de
- * la entrada y el 0 de inserts son efectos distintos y no pueden fundirse en
- * el mismo paso de undo.
- */
-export function slotMergeKey(chain: MixerChain, trackIndex: number, slotIndex: number, key: string): string {
-  return `${chain === 'input' ? 'fxin' : 'fx'}:${trackIndex}:${slotIndex}:${key}`;
-}
-
 /**
  * Pasar un efecto a la otra cadena (un paso de undo), o null si en la otra no
  * queda hueco o el slot está vacío.
  */
-export function moveSlotCommand(
-  track: Pick<MixerTrack, 'slots' | 'inputSlots'>,
-  chain: MixerChain,
-  trackIndex: number,
-  slotIndex: number,
-): Command | null {
-  if (!chainSlots(track, chain)[slotIndex]) return null;
-  if (chain === 'insert') {
+export function moveSlotCommand(track: TrackChains, at: TrackSlotAddress): Command | null {
+  const { trackIndex, slotIndex } = at;
+  if (!slotAt(track, at)) return null;
+  if (at.chain === 'insert') {
     if (firstFreeSlot(track.inputSlots, INPUT_SLOTS) < 0) return null;
     return { type: 'moveEffectToInput', trackIndex, slotIndex };
   }
@@ -106,17 +61,12 @@ export interface SlotMenuEntry {
  * El menú de un slot: moverlo a la otra cadena. El master no tiene entrada (no
  * se graba voz en el master).
  */
-export function slotMenuEntries(
-  track: Pick<MixerTrack, 'slots' | 'inputSlots' | 'name'>,
-  chain: MixerChain,
-  trackIndex: number,
-  slotIndex: number,
-): SlotMenuEntry[] {
-  const slot = chainSlots(track, chain)[slotIndex];
-  if (!slot || trackIndex === 0) return [];
-  const command = moveSlotCommand(track, chain, trackIndex, slotIndex);
-  const name = slot.kind === 'plugin' ? EFFECT_LABELS.plugin : EFFECT_LABELS[slot.kind];
-  if (chain === 'insert') {
+export function slotMenuEntries(track: TrackChains & Pick<MixerTrack, 'name'>, at: TrackSlotAddress): SlotMenuEntry[] {
+  const slot = slotAt(track, at);
+  if (!slot || at.trackIndex === 0) return [];
+  const command = moveSlotCommand(track, at);
+  const name = effectLabel(slot.kind);
+  if (at.chain === 'insert') {
     return [{
       label: MOVE_TO_INPUT_LABEL,
       title: command
@@ -149,7 +99,7 @@ export function slotMenuEntries(
 export function printedBadge(track: Pick<MixerTrack, 'inputSlots'>): { show: boolean; title: string } {
   const on = (track.inputSlots ?? []).filter((slot): slot is EffectSlot => slot !== null && slot.enabled);
   if (on.length === 0 || !printsInput(track)) return { show: false, title: '' };
-  const names = on.map((slot) => (slot.kind === 'plugin' ? EFFECT_LABELS.plugin : EFFECT_LABELS[slot.kind]));
+  const names = on.map((slot) => effectLabel(slot.kind));
   return {
     show: true,
     title: tr(
@@ -160,6 +110,6 @@ export function printedBadge(track: Pick<MixerTrack, 'inputSlots'>): { show: boo
 }
 
 /** Etiqueta del paso de undo al mover. */
-export function moveSlotLabel(chain: MixerChain): string {
+export function moveSlotLabel(chain: TrackChain['chain']): string {
   return chain === 'insert' ? tr('Grabar con el efecto', 'Record with the effect') : tr('Mover a inserts', 'Move to inserts');
 }

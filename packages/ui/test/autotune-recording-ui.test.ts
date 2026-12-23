@@ -4,7 +4,7 @@
  *
  * - el interruptor del menú de grabar (`record-autotune.ts`): qué comando sale
  *   en cada caso y que su estado sale del proyecto;
- * - las dos cadenas del Mixer (`input-chain.ts`) y la insignia IMPRESO;
+ * - las dos cadenas del Mixer (`input-chain.ts`, `fx-chain/`) y la insignia IMPRESO;
  * - la Cadena vocal con los presets de core y «Imprimir el autotune al grabar»;
  * - el menú del clip con toma impresa;
  * - el reparto del medidor de afinación (un solo camino: `app.ts`);
@@ -32,15 +32,20 @@ import {
 import {
   MOVE_TO_INPUT_LABEL,
   MOVE_TO_INSERTS_LABEL,
-  chainSlots,
   moveSlotCommand,
-  patchSlotCommand,
   printedBadge,
-  setSlotCommand,
   slotMenuEntries,
-  slotMergeKey,
-  slotParamCommand,
 } from '../src/editors/mixer/input-chain';
+import {
+  paramCommand,
+  patchSlotCommand,
+  readChain,
+  setSlotCommand,
+  slotMergeKey,
+  slotParamRef,
+  type TrackChain,
+  type TrackSlotAddress,
+} from '../src/editors/fx-chain/chain-address';
 import {
   VOCAL_STYLES,
   VOCAL_STYLE_PRESET,
@@ -200,38 +205,40 @@ describe('«Grabar con autotune»', () => {
 // ── Las dos cadenas del Mixer ──────────────────────────────────────────────
 
 describe('Mixer: entrada e inserts', () => {
+  const at = (chain: TrackChain['chain'], trackIndex: number, slotIndex: number): TrackSlotAddress => ({ chain, trackIndex, slotIndex });
+
   it('cada gesto sale con el comando de SU cadena', () => {
     const slot = eq();
-    expect(setSlotCommand('input', 2, 1, slot)).toEqual({ type: 'setInputEffect', trackIndex: 2, slotIndex: 1, slot });
-    expect(setSlotCommand('insert', 2, 1, null)).toEqual({ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: null });
-    expect(patchSlotCommand('input', 2, 0, { enabled: false }).type).toBe('patchInputEffect');
-    expect(patchSlotCommand('insert', 2, 0, { mix: 0.5 }).type).toBe('patchEffect');
-    expect(slotParamCommand('input', 2, 0, 'speed', 4)).toEqual({ type: 'setInputEffectParam', trackIndex: 2, slotIndex: 0, key: 'speed', value: 4 });
-    expect(slotParamCommand('insert', 2, 0, 'speed', 4).type).toBe('setEffectParam');
+    expect(setSlotCommand(at('input', 2, 1), slot)).toEqual({ type: 'setInputEffect', trackIndex: 2, slotIndex: 1, slot });
+    expect(setSlotCommand(at('insert', 2, 1), null)).toEqual({ type: 'setEffect', trackIndex: 2, slotIndex: 1, slot: null });
+    expect(patchSlotCommand(at('input', 2, 0), { enabled: false }).type).toBe('patchInputEffect');
+    expect(patchSlotCommand(at('insert', 2, 0), { mix: 0.5 }).type).toBe('patchEffect');
+    expect(paramCommand(at('input', 2, 0), 'speed', 4)).toEqual({ type: 'setInputEffectParam', trackIndex: 2, slotIndex: 0, key: 'speed', value: 4 });
+    expect(paramCommand(at('insert', 2, 0), 'speed', 4).type).toBe('setEffectParam');
     // Las ráfagas de la entrada no se funden con las del insert del mismo hueco.
-    expect(slotMergeKey('input', 2, 0, 'mix')).not.toBe(slotMergeKey('insert', 2, 0, 'mix'));
+    expect(slotMergeKey(at('input', 2, 0), 'mix')).not.toBe(slotMergeKey(at('insert', 2, 0), 'mix'));
   });
 
   it('la entrada tiene 4 huecos aunque la pista no la tenga; los inserts, 10', () => {
     const p = project();
-    expect(chainSlots(p.mixer[1]!, 'input')).toEqual([null, null, null, null]);
-    expect(chainSlots(p.mixer[1]!, 'insert')).toHaveLength(MIXER_SLOTS);
+    expect(readChain(p, { chain: 'input', trackIndex: 1 })).toEqual([null, null, null, null]);
+    expect(readChain(p, { chain: 'insert', trackIndex: 1 })).toHaveLength(MIXER_SLOTS);
   });
 
   it('el menú «⋯» pasa el efecto a la otra cadena, y en gris si no cabe', () => {
     const p = project();
     p.mixer[1]!.slots[2] = tune();
-    const [toInput] = slotMenuEntries(p.mixer[1]!, 'insert', 1, 2);
+    const [toInput] = slotMenuEntries(p.mixer[1]!, at('insert', 1, 2));
     expect(toInput).toMatchObject({ label: MOVE_TO_INPUT_LABEL, disabled: false, command: { type: 'moveEffectToInput', trackIndex: 1, slotIndex: 2 } });
     p.mixer[1]!.inputSlots = [eq(), null, null, null];
-    const [toInserts] = slotMenuEntries(p.mixer[1]!, 'input', 1, 0);
+    const [toInserts] = slotMenuEntries(p.mixer[1]!, at('input', 1, 0));
     expect(toInserts).toMatchObject({ label: MOVE_TO_INSERTS_LABEL, command: { type: 'moveInputToEffect', trackIndex: 1, slotIndex: 0 } });
     p.mixer[1]!.inputSlots = Array.from({ length: INPUT_SLOTS }, () => eq());
-    expect(slotMenuEntries(p.mixer[1]!, 'insert', 1, 2)[0]).toMatchObject({ disabled: true, command: null });
-    expect(moveSlotCommand(p.mixer[1]!, 'insert', 1, 5)).toBeNull(); // hueco vacío
+    expect(slotMenuEntries(p.mixer[1]!, at('insert', 1, 2))[0]).toMatchObject({ disabled: true, command: null });
+    expect(moveSlotCommand(p.mixer[1]!, at('insert', 1, 5))).toBeNull(); // hueco vacío
     // El master no tiene entrada.
     p.mixer[0]!.slots[0] = eq();
-    expect(slotMenuEntries(p.mixer[0]!, 'insert', 0, 0)).toEqual([]);
+    expect(slotMenuEntries(p.mixer[0]!, at('insert', 0, 0))).toEqual([]);
   });
 
   it('IMPRESO solo con algún efecto de entrada ENCENDIDO', () => {
@@ -244,15 +251,15 @@ describe('Mixer: entrada e inserts', () => {
 
   it('cableado: sección Entrada encima de los inserts, insignia en el strip y el panel del Autotune en ventana flotante', () => {
     const chain = readSource('editors/mixer/ChainPanel.tsx');
-    const input = chain.indexOf("chainSlots(track, 'input')");
-    const insert = chain.indexOf("chainSlots(track, 'insert')");
+    const input = chain.indexOf("<FxChain at={{ chain: 'input', trackIndex }} />");
+    const insert = chain.indexOf("<FxChain at={{ chain: 'insert', trackIndex }} />");
     expect(input).toBeGreaterThan(0);
     expect(input).toBeLessThan(insert);
     expect(readSource('editors/mixer/Strip.tsx')).toContain('{PRINTED_BADGE}');
-    expect(chain).toContain('<AutotunePanel trackIndex={trackIndex} chain={tunePanel.chain} slotIndex={tunePanel.slot} />');
-    expect(chain).toContain("if (slot.kind === 'autotune') {");
+    const list = readSource('editors/fx-chain/FxChain.tsx');
+    expect(list).toMatch(/<FloatingPanel[\s\S]{0,500}<AutotunePanel \{\.\.\.tuned\.at\} \/>/);
     // La entrada no se automatiza: sin ParamRef para sus perillas.
-    expect(readSource('editors/mixer/EffectEditor.tsx')).toContain("slot.kind === 'plugin' || input");
+    expect(slotParamRef(at('input', 1, 0), 'speed')).toBeUndefined();
   });
 });
 
