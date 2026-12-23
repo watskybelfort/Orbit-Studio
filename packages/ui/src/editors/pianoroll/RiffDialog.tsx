@@ -8,6 +8,7 @@ import { useRef, useState } from 'react';
 import { SCALES, keyRootName, riff, tr, type Note, type RiffCharacter } from '@orbit/core';
 import { PopupButton } from '../../kit';
 import { useLayer } from '../../kit/overlay/useLayer';
+import { IconClose } from '../../icons';
 
 /** Densidades ofrecidas (notas por compás). */
 const DENSITIES = [1, 2, 3, 4, 6, 8, 12, 16];
@@ -84,7 +85,7 @@ export function RiffDialog({
       <div className="pr-riff-head">
         <span className="pr-riff-title">{tr('Máquina de riffs', 'Riff machine')}</span>
         <button className="tbtn" onClick={onClose} title={tr('Cerrar (Esc)', 'Close (Esc)')}>
-          ✕
+          <IconClose className="glyph" size={12} />
         </button>
       </div>
 

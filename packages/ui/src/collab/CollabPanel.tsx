@@ -54,6 +54,7 @@ import {
   useCollabStore,
 } from './collab-state';
 import { EDITOR_LABELS, followPeer, unfollow } from './follow';
+import { IconClose } from '../icons';
 import './collab.css';
 
 /** Compás humano (1-based) de un beat absoluto. */
@@ -556,7 +557,7 @@ export function CollabPanel() {
                       onClick={() => removeChat(m.id)}
                       title={tr('Quitar la nota', 'Remove the note')}
                     >
-                      ✕
+                      <IconClose className="glyph" size={12} />
                     </button>
                   </li>
                 ))}

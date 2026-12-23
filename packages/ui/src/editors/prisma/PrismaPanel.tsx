@@ -61,6 +61,7 @@ import { useUiStore } from '../../state/ui';
 import { Knob } from '../../widgets/Knob';
 import { paramKnob } from '../../widgets/param-knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
+import { IconChevron, IconPlay } from '../../icons';
 import './prisma.css';
 
 /** Valor del filtro de pack cuando no filtra nada. */
@@ -424,7 +425,7 @@ export function PrismaPanel() {
             onClick={() => step(-1)}
             disabled={list.length === 0}
           >
-            ◀
+            <IconChevron className="glyph left" size={12} />
           </button>
           <button
             className="prisma-btn"
@@ -432,7 +433,7 @@ export function PrismaPanel() {
             onClick={() => step(1)}
             disabled={list.length === 0}
           >
-            ▶
+            <IconChevron className="glyph" size={12} />
           </button>
           <button
             className="prisma-btn"
@@ -447,7 +448,7 @@ export function PrismaPanel() {
             title={tr('Escuchar el sonido cargado', 'Preview the loaded sound')}
             onClick={() => audition(channelIndex, preset?.category)}
           >
-            ▶ {tr('Escuchar', 'Preview')}
+            <IconPlay className="glyph" size={12} fill="currentColor" /> {tr('Escuchar', 'Preview')}
           </button>
         </div>
       </header>
@@ -478,7 +479,7 @@ export function PrismaPanel() {
             }}
           >
             <span>{packLabel}</span>
-            <span className="prisma-caret">▾</span>
+            <span className="prisma-caret"><IconChevron className="glyph down" size={12} /></span>
           </button>
           <div className="prisma-cats">
             <button

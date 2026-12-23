@@ -95,6 +95,7 @@ import { watchCanvasEnvironment } from '../canvas/canvas-env';
 import { wheelIntent, wheelVelocity, zoomAnchored } from '../canvas/wheel';
 import { playheadSignature, playheadWidth, snapToDevice } from '../canvas/playhead-layer';
 import { pianoRollFrameWork, pianoRollPlayheadBeat, pianoRollPlayheadVisible } from './playhead';
+import { IconClose } from '../../icons';
 import './pianoroll.css';
 
 const KEY_H = 14;
@@ -2234,7 +2235,7 @@ export function PianoRoll() {
                 }
                 onClick={() => removePattern(pattern.id)}
               >
-                ✕
+                <IconClose className="glyph" size={12} />
               </button>
             </label>
           </div>

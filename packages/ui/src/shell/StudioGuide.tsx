@@ -18,6 +18,7 @@ import { openSettingsSection } from '../settings/settings-nav';
 import { GUIDE_STEPS, type GuideAction } from './start-flow';
 import { windowName } from './window-catalog';
 import { quietFocus } from '../kit/quiet-focus';
+import { IconClose } from '../icons';
 import './studio-guide.css';
 
 const ACTIONS: Record<GuideAction, () => void> = {
@@ -52,7 +53,7 @@ export function StudioGuide({ onClose, returnFocusTo }: { onClose: () => void; r
     >
       <header className="studio-guide__header">
         <div><span className="studio-guide__eyebrow">{tr('Guía del estudio', 'Studio guide')}</span><h2 id={titleId}>{tr('Del beat a la canción con tu voz', 'From beat to song with your voice')}</h2></div>
-        <button className="studio-guide__close" onClick={onClose} aria-label={tr('Cerrar guía', 'Close guide')}>×</button>
+        <button className="studio-guide__close" onClick={onClose} aria-label={tr('Cerrar guía', 'Close guide')}><IconClose className="glyph" size={16} /></button>
       </header>
       <p className="studio-guide__intro">{tr('Empieza donde estés. Cada paso abre su herramienta sin cambiar tu música.', 'Start wherever you are. Each step opens its tool without changing your music.')}</p>
       <ol className="studio-guide__steps">

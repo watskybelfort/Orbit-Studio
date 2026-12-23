@@ -60,7 +60,7 @@ import {
   parseStartupSetting,
   type StartupProjectSetting,
 } from '../state/startup-project';
-import { IconSearch } from '../icons';
+import { IconClose, IconSearch } from '../icons';
 import { START_SCREEN_KEY, openStartScreen, parseStartScreenSetting } from '../shell/start-flow';
 import './settings.css';
 
@@ -719,7 +719,7 @@ export function SettingsPanel() {
               {name}
             </button>
             <button className="custom-del" title={tr('Borrar', 'Delete')} aria-label={tr(`Borrar tema ${name}`, `Delete theme ${name}`)} onClick={() => deleteCustom(name)}>
-              ×
+              <IconClose className="glyph" size={12} />
             </button>
           </div>
         ))}

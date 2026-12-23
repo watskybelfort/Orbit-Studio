@@ -6,6 +6,7 @@
 import { tr } from '@orbit/core';
 import { useMemo } from 'react';
 import { dismissToast, runToastAction, useToasts, visibleToasts } from '../state/toasts';
+import { IconClose } from '../icons';
 
 const KIND_LABEL = {
   info: tr('Aviso', 'Notice'),
@@ -41,7 +42,7 @@ export function ToastHost() {
             title={tr('Cerrar', 'Close')}
             onClick={() => dismissToast(t.id)}
           >
-            ×
+            <IconClose className="glyph" size={12} />
           </button>
         </div>
       ))}

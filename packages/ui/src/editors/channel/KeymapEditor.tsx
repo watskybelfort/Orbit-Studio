@@ -35,6 +35,7 @@ import {
 import { addKeymapZones, describeKeymapDrop, getDragEntries, runSoundLoadAction } from '../../browser/sound-actions';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
+import { IconClose } from '../../icons';
 
 /** Rango pintado en la tira del teclado: cinco octavas desde C1. */
 const VIEW_LOW = 24;
@@ -334,7 +335,7 @@ export function KeymapEditor({ channel }: KeymapEditorProps) {
                 title={tr('Quitar esta zona', 'Remove this zone')}
                 onClick={() => commit(zones.filter((o) => o.id !== z.id), tr('quitar zona', 'remove zone'))}
               >
-                ×
+                <IconClose className="glyph" size={12} />
               </button>
             </div>
           ))}

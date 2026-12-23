@@ -69,6 +69,7 @@ import { openStudioGuide, saveCurrentDesktop } from './StudioNavigation';
 import { openStartScreen } from './start-flow';
 import { toggleMetronome } from './Transport';
 import { preloadWindow } from './window-panels';
+import { IconMenu } from '../icons';
 import './shell.css';
 
 // ── Etiquetas de deshacer/rehacer ────────────────────────────────────────────
@@ -445,7 +446,7 @@ export function MenuBar({ collapseBelow }: { collapseBelow?: number }) {
           {...barButton(open?.name === ALL_MENUS, (how) => show(ALL_MENUS, how))}
           onKeyDown={(e) => onButtonKey(ALL_MENUS, e)}
         >
-          <span aria-hidden="true">≡</span> {tr('Menú', 'Menu')}
+          <IconMenu className="glyph" size={16} /> {tr('Menú', 'Menu')}
         </button>
         {open?.name === ALL_MENUS && menus && list(ALL_MENUS, menus.map((m) => ({ label: MENU_LABELS[m.name], submenu: m.items })))}
       </div>

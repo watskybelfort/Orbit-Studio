@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { tr } from '@orbit/core';
 import { PopupButton } from '../../kit';
 import { useLayer } from '../../kit/overlay/useLayer';
+import { IconClose } from '../../icons';
 
 export interface ToolPanelProps {
   title: string;
@@ -48,7 +49,7 @@ export function ToolPanel({ title, count, notice, onReset, onAccept, onCancel, c
       <div className="pr-riff-head">
         <span className="pr-riff-title">{title}</span>
         <button className="tbtn" onClick={onCancel} title={tr('Cancelar y dejarlo como estaba (Esc)', 'Cancel and leave it as it was (Esc)')}>
-          ✕
+          <IconClose className="glyph" size={12} />
         </button>
       </div>
       <p className="pr-riff-scale">{subtitle}</p>

@@ -27,7 +27,7 @@ import {
   type NovaPreset,
   type Project,
 } from '@orbit/core';
-import { IconSynth } from '../../icons';
+import { IconPlay, IconSynth } from '../../icons';
 import { Button, EmptyState } from '../../kit';
 import { searchPresets } from '../../kit/search';
 import { addInstrumentChannel } from '../../state/add-channel';
@@ -133,7 +133,7 @@ export function NovaPanel() {
           title={tr('Escuchar el sonido cargado', 'Preview the loaded sound')}
           onClick={() => audition(channelIndex)}
         >
-          ▶ {tr('Escuchar', 'Preview')}
+          <IconPlay className="glyph" size={12} fill="currentColor" /> {tr('Escuchar', 'Preview')}
         </button>
       </div>
 

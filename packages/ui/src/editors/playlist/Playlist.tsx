@@ -60,7 +60,7 @@ import {
   useAudioAnalysis,
 } from '../../state/audio-analysis';
 import { notifyBanner } from '../../state/bounce';
-import { IconPencil, IconPlaylist, IconPlus, IconTrack } from '../../icons';
+import { IconChevron, IconClose, IconPencil, IconPlaylist, IconPlus, IconTrack } from '../../icons';
 import { Button, EmptyState } from '../../kit';
 import { useCollabStore } from '../../collab/collab-state';
 import { reportActivity } from '../../collab/presence';
@@ -2609,7 +2609,7 @@ export function Playlist() {
     return Math.min(room, Math.max(2, beatToX(marker.time) + 4));
   })();
 
-  /** El primer clip de audio de la selección: el del botón «Clip ▾». */
+  /** El primer clip de audio de la selección: el del botón «Clip <IconChevron className="glyph down" size={12} />». */
   const selectedAudio = selectedIds
     .map((id) => project.clips[id])
     .find((c): c is Clip => c !== undefined && c.kind === 'audio');
@@ -2847,7 +2847,7 @@ export function Playlist() {
                 {tr('Borrar', 'Delete')}
               </button>
               <button className="pl-add" onClick={clearSelection} title={tr('Soltar la selección (Esc)', 'Clear the selection (Esc)')}>
-                ✕
+                <IconClose className="glyph" size={12} />
               </button>
             </>
           )}
@@ -3036,7 +3036,7 @@ export function Playlist() {
                 title={tr('Cerrar', 'Close')}
                 onClick={() => setMarkerEdit(null)}
               >
-                ✕
+                <IconClose className="glyph" size={12} />
               </button>
             </div>
           )}
@@ -3661,7 +3661,7 @@ function TrackHeader({ track, arm, onArm }: TrackHeaderProps) {
                 aria-label={tr(`Borrar la toma ${row.number}`, `Delete take ${row.number}`)}
                 onClick={() => removeTake(row.clip)}
               >
-                ×
+                <IconClose className="glyph" size={12} />
               </button>
             </div>
             );

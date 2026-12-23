@@ -43,6 +43,7 @@ import { lastLocalUndo, toastWithUndo } from '../../state/toasts';
 import { capturePointer } from '../../widgets/pointer';
 import { MenuPortal } from '../../widgets/MenuPortal';
 import { fitCanvas, TokenCache } from '../canvas/canvas-paint';
+import { IconChevron } from '../../icons';
 
 /** Alto de la franja. Se aplica en línea para que el CSS no pueda desviarse. */
 const SECTION_LANE_H = 22;
@@ -524,7 +525,7 @@ export function SectionLane({
           setShapeMenu({ x: r.left, y: r.bottom });
         }}
       >
-        {tr('Secciones ▾', 'Sections ▾')}
+        {tr('Secciones', 'Sections')} <IconChevron className="glyph down" size={12} />
       </button>
       <div className="pl-sections-wrap" ref={wrapRef} style={{ height: SECTION_LANE_H }}>
         <canvas

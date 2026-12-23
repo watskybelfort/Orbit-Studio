@@ -84,7 +84,7 @@ import { stepSound, TRIAL_SHOW_MS, useSoundTrial } from '../../browser/sound-tri
 import { SearchList } from '../../kit';
 import { bubble, pulledInto, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
-import { IconChannelRack, IconChevron, IconSearch } from '../../icons';
+import { IconChannelRack, IconChevron, IconClose, IconPlay, IconSearch, IconStop } from '../../icons';
 import { useEditorKeys } from '../../hooks/editor-keys';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { InstrumentPluginView } from '../../plugins/PluginView';
@@ -905,7 +905,7 @@ export function ChannelRack() {
                 : tr('Escuchar este patrón (solo el Channel Rack)', 'Play this pattern (Channel Rack only)')
             }
           >
-            {playingPattern ? '■' : '▶'}
+            {playingPattern ? <IconStop className="glyph" size={12} fill="currentColor" /> : <IconPlay className="glyph" size={12} fill="currentColor" />}
           </button>
           <button
             className="rack-nav"
@@ -913,7 +913,7 @@ export function ChannelRack() {
             disabled={patternIndex <= 0}
             title={tr('Patrón anterior', 'Previous pattern')}
           >
-            ◀
+            <IconChevron className="glyph left" size={12} />
           </button>
           <button
             className="rack-nav"
@@ -921,7 +921,7 @@ export function ChannelRack() {
             disabled={patternIndex >= project.patternOrder.length - 1}
             title={tr('Patrón siguiente', 'Next pattern')}
           >
-            ▶
+            <IconChevron className="glyph" size={12} />
           </button>
           <span className="rack-dot" style={{ background: pattern.color }} />
           {editingName ? (
@@ -1023,7 +1023,7 @@ export function ChannelRack() {
           />
           {query !== '' && (
             <button className="rack-search-clear" title={tr('Limpiar búsqueda', 'Clear search')} onClick={() => setQuery('')}>
-              ×
+              <IconClose className="glyph" size={12} />
             </button>
           )}
         </div>
@@ -1075,7 +1075,7 @@ export function ChannelRack() {
                   patchGroup(group.id, { collapsed: !group.collapsed }, tr('Plegar carpeta', 'Collapse folder'))
                 }
               >
-                {group.collapsed ? '▸' : '▾'}
+                <IconChevron className={`glyph${group.collapsed ? '' : ' down'}`} size={12} />
               </button>
               {renamingGroupId === group.id ? (
                 <input
@@ -1174,7 +1174,7 @@ export function ChannelRack() {
                 title={tr('Deshacer la carpeta (los canales se quedan sueltos)', 'Ungroup the folder (channels stay loose)')}
                 onClick={() => dissolveGroup(group.id)}
               >
-                ✕
+                <IconClose className="glyph" size={12} />
               </button>
               {soundDrop.over && isGroupTarget(group.id) && <DropHint text={newHere} />}
             </div>
@@ -2160,7 +2160,7 @@ function MiniPreview({ notes, patternLength, steps, color, onOpen }: MiniPreview
         );
       })}
       <MiniPlayhead patternLength={patternLength} steps={steps} />
-      <span className="rack-mini-hint">Piano Roll ▸</span>
+      <span className="rack-mini-hint">Piano Roll <IconChevron className="glyph" size={12} /></span>
     </button>
   );
 }

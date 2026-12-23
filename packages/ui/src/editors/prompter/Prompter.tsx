@@ -40,7 +40,7 @@ import {
   useTranscription,
 } from '../../state/transcription';
 import { downloadAiModel, formatBytes, loadAiLocal, useAiLocal } from '../../state/ai-local';
-import { IconClose, IconLyrics, IconPencil } from '../../icons';
+import { IconChevron, IconClose, IconLyrics, IconPencil } from '../../icons';
 import { TRACK_DRAG_MIME } from './track-drag';
 import {
   FONT_SCALE_KEY,
@@ -551,10 +551,10 @@ const PrompterLineRow = memo(
         </div>
         <div className="prompter-line-tools">
           <button className="prompter-tool" title={tr('Adelantar la línea 0.1 s', 'Move the line 0.1 s earlier')} onClick={() => onAction(line, 'earlier')}>
-            ‹
+            <IconChevron className="glyph left" size={12} />
           </button>
           <button className="prompter-tool" title={tr('Atrasar la línea 0.1 s', 'Move the line 0.1 s later')} onClick={() => onAction(line, 'later')}>
-            ›
+            <IconChevron className="glyph" size={12} />
           </button>
           <button className="prompter-tool" title={tr('Editar la línea (doble clic)', 'Edit the line (double-click)')} onClick={() => onStartEdit(line)}>
             <IconPencil size={14} />

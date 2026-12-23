@@ -733,3 +733,24 @@ export function IconMinus(props: IconProps) {
     </Icon>
   );
 }
+
+/** Tres líneas: todos los menús en uno. */
+export function IconMenu(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 7 H19.5 M4.5 12 H19.5 M4.5 17 H19.5" />
+    </Icon>
+  );
+}
+
+/** Una línea de la que sale otra: una rama del historial. */
+export function IconBranch(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="7" cy="5.8" r="2" />
+      <circle cx="7" cy="18.2" r="2" />
+      <circle cx="17" cy="8.6" r="2" />
+      <path d="M7 7.8 V16.2 M17 10.6 C17 14 7 12.4 7 16" />
+    </Icon>
+  );
+}

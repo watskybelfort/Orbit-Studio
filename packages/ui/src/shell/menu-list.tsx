@@ -29,6 +29,7 @@ import type { CloseReason } from '../kit/overlay/stack';
 import { NOT_TYPING } from '../kit/overlay/typeahead';
 import type { ButtonLook } from '../kit/Button';
 import type { MenuItem } from './menu-model';
+import { IconChevron } from '../icons';
 
 export interface MenuListProps {
   items: readonly MenuItem[];
@@ -223,7 +224,7 @@ export function MenuList({ items: given, anchor, onClose, autoFocus = false, ins
                   {item.subtitle && <span className="menu-item-subtitle">{item.subtitle}</span>}
                 </span>
                 {item.submenu ? (
-                  <span className="menu-arrow">›</span>
+                  <span className="menu-arrow"><IconChevron className="glyph" size={12} /></span>
                 ) : (
                   item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>
                 )}

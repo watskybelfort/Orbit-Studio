@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { channelInUse, instrumentLabel, tr, type Channel } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
-import { IconChannel } from '../../icons';
+import { IconChannel, IconPlay } from '../../icons';
 import { EmptyState } from '../../kit';
 import { MenuButton } from '../../shell/menu-list';
 import { addInstrumentChannel } from '../../state/add-channel';
@@ -179,7 +179,7 @@ export function ChannelEditor() {
             onPointerLeave={() => preview(false)}
             onPointerCancel={() => preview(false)}
           >
-            ▶ {tr('Escuchar', 'Preview')}
+            <IconPlay className="glyph" size={12} fill="currentColor" /> {tr('Escuchar', 'Preview')}
           </button>
           {presetWindow && (
             <button

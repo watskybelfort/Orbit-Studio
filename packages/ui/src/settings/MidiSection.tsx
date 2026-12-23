@@ -62,6 +62,7 @@ import {
   useLatencyCalibrationStore,
 } from '../state/latency-calibration';
 import { NumberScrubber } from '../widgets/NumberScrubber';
+import { IconClose } from '../icons';
 
 /**
  * El LED de actividad, con su propia suscripción: cada mensaje MIDI y su
@@ -417,7 +418,7 @@ export function MidiSection() {
                   title={tr('Quitar esta entrada', 'Remove this input')}
                   onClick={() => removeInputRoute(declared.id)}
                 >
-                  ×
+                  <IconClose className="glyph" size={12} />
                 </button>
               )}
             </div>
@@ -489,7 +490,7 @@ export function MidiSection() {
                 title={tr('Soltar este mando', 'Unbind this control')}
                 onClick={() => removeMidiMapping(m.source)}
               >
-                ×
+                <IconClose className="glyph" size={12} />
               </button>
             </div>
           ))}

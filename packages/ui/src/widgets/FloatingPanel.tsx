@@ -26,6 +26,7 @@ import { opener } from '../kit/overlay/host';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { bringWindowsBack } from '../state/windows-away';
 import { clampToView, clearOf, dragPosition, type Point } from './floating-place';
+import { IconClose } from '../icons';
 
 /** Dónde dejó el usuario cada panel (por clave), mientras dura la sesión. */
 const remembered = new Map<string, Point>();
@@ -139,7 +140,7 @@ export function FloatingPanel({ anchor = null, x, y, title, onClose, memoryKey, 
           aria-label={tr('Cerrar', 'Close')}
           onClick={onClose}
         >
-          ×
+          <IconClose className="glyph" size={12} />
         </button>
       </div>
       <div className="floating-panel__body">

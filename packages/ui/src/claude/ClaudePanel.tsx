@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getLocale, tr } from '@orbit/core';
 import { setClaudeRequest, useClaudeStore } from '../state/claude';
+import { IconCheck, IconClose } from '../icons';
 import './claude.css';
 
 function formatTime(at: number): string {
@@ -73,7 +74,7 @@ export function ClaudePanel() {
           {entries.map((e) => (
             <div key={e.id} className={`claude-entry${e.ok ? '' : ' error'}`}>
               <span className="claude-entry-icon">
-                {e.running ? <span className="claude-spinner" /> : e.ok ? '✓' : '✕'}
+                {e.running ? <span className="claude-spinner" /> : e.ok ? <IconCheck className="glyph" size={12} /> : <IconClose className="glyph" size={12} />}
               </span>
               <div className="claude-entry-body">
                 <div className="claude-entry-head">
@@ -97,7 +98,7 @@ export function ClaudePanel() {
               aria-label={tr('Quitar la petición pendiente', 'Remove the pending request')}
               onClick={() => setClaudeRequest(null)}
             >
-              ✕
+              <IconClose className="glyph" size={12} />
             </button>
           </div>
         )}

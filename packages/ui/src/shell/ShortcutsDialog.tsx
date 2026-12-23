@@ -10,7 +10,7 @@
 import { tr } from '@orbit/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SHORTCUTS, type ShortcutRow } from './shortcuts-catalog';
-import { IconSearch } from '../icons';
+import { IconClose, IconSearch } from '../icons';
 import { useUiStore } from '../state/ui';
 import './shortcuts.css';
 
@@ -95,7 +95,7 @@ export function ShortcutsDialog() {
             />
           </label>
           <button className="sc-close" onClick={close} aria-label={tr('Cerrar', 'Close')}>
-            ✕
+            <IconClose className="glyph" size={12} />
           </button>
         </div>
 

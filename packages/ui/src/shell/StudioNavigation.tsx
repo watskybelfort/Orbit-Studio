@@ -2,7 +2,7 @@
 import { tr } from '@orbit/core';
 import { useRef, type RefObject } from 'react';
 import { create } from 'zustand';
-import { IconBrowser, IconClaude, IconHelp, IconSearch, IconSettings } from '../icons';
+import { IconBrowser, IconChevron, IconClaude, IconHelp, IconSearch, IconSettings } from '../icons';
 import { usePaletteStore } from '../palette';
 import { WINDOW_IDS, useUiStore, type WindowId } from '../state/ui';
 import { applyLayout, applyPreset, LAYOUT_PRESETS, listLayouts, saveLayout, workspaceArea, LAYOUT_TOAST_KEY } from '../state/layouts';
@@ -137,7 +137,7 @@ export function StudioNavigation() {
         <MenuButton className="studio-nav__tools" aria-label={tr('Abrir otra herramienta', 'Open another tool')} items={() => moreToolsItems()}>
           <span className="studio-nav__tools-long">{tr('Más herramientas', 'More tools')}</span>
           <span className="studio-nav__tools-short">{tr('Más', 'More')}</span>{' '}
-          <span className="studio-nav__caret" aria-hidden="true">▾</span>
+          <span className="studio-nav__caret" aria-hidden="true"><IconChevron className="glyph down" size={12} /></span>
         </MenuButton>
       </div>
       <div className="studio-nav__utilities">
@@ -147,7 +147,7 @@ export function StudioNavigation() {
           title={tr('Distribuir ventanas para componer, arreglar o mezclar', 'Lay out windows to compose, arrange or mix')}
           items={organizeMenuItems}
         >
-          {tr('Organizar', 'Layouts')} <span className="studio-nav__caret" aria-hidden="true">▾</span>
+          {tr('Organizar', 'Layouts')} <span className="studio-nav__caret" aria-hidden="true"><IconChevron className="glyph down" size={12} /></span>
         </MenuButton>
         <button
           className="studio-nav__utility"

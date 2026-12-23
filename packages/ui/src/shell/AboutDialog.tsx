@@ -12,6 +12,7 @@ import { tr } from '@orbit/core';
 import { useEffect, useRef, useState } from 'react';
 import { Emblema, Nombre } from '../marca';
 import { useUiStore } from '../state/ui';
+import { IconClose } from '../icons';
 import './about.css';
 
 interface AppInfo {
@@ -129,7 +130,7 @@ export function AboutDialog() {
       }}
     >
       <button ref={closeRef} className="about-close" title={tr('Cerrar (Esc)', 'Close (Esc)')} onClick={close}>
-        ✕
+        <IconClose className="glyph" size={12} />
       </button>
         <div className="about-head">
           <Emblema size={56} />

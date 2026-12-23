@@ -56,7 +56,7 @@ import {
 import { loadMatchPrefs, setMatchOnDrop, useMatchPrefs } from '../state/flow-match';
 import { lastLocalUndo, toast, toastGrouped, toastWithUndo } from '../state/toasts';
 import { windowName } from '../shell/window-catalog';
-import { IconSearch, IconStop } from '../icons';
+import { IconChevron, IconClose, IconSearch, IconStop } from '../icons';
 import { Knob } from '../widgets/Knob';
 import { MenuPortal } from '../widgets/MenuPortal';
 import { addSamplerChannel, placeInPlaylist, runSoundLoadAction, setDragEntries } from './sound-actions';
@@ -1011,7 +1011,7 @@ export function Browser() {
                 pegado («the Instrumentos», «los Percusión latina»). */
             {...groupDrag(all, tr(`todo «${categoryLabel(category)}»`, `all of “${categoryLabel(category)}”`))}
           >
-            <span className="browser-caret">{isClosed ? '▸' : '▾'}</span>
+            <span className="browser-caret"><IconChevron className={`glyph${isClosed ? '' : ' down'}`} size={12} /></span>
             <span className="browser-cat-name">{categoryLabel(category)}</span>
             <span className="browser-cat-count">{total}</span>
           </button>
@@ -1115,7 +1115,7 @@ export function Browser() {
                 title={tr('Borrar este pack del disco', 'Delete this pack from disk')}
                 onClick={() => void removePack(pack.slug, pack.manifest.pack)}
               >
-                ✕
+                <IconClose className="glyph" size={12} />
               </button>
             </div>
             {files.map((entry) => renderEntry(entry))}
@@ -1168,7 +1168,7 @@ export function Browser() {
                 title={tr('Quitar esta carpeta del browser', 'Remove this folder from the browser')}
                 onClick={() => removeFolder(dir)}
               >
-                ✕
+                <IconClose className="glyph" size={12} />
               </button>
             </div>
             {shown.map((entry) => renderEntry(entry, { showDuration: false }))}
@@ -1280,7 +1280,7 @@ export function Browser() {
                 if (open) setTemplateDetail(null);
               }}
             >
-              ✕
+              <IconClose className="glyph" size={12} />
             </button>
           )}
         </div>
@@ -1569,7 +1569,7 @@ export function Browser() {
               patchFilters({ collection: null });
             }}
           >
-            ✕
+            <IconClose className="glyph" size={12} />
           </button>
         </div>
       )}
@@ -1588,7 +1588,7 @@ export function Browser() {
             title={tr('Quitar la marca', 'Clear selection')}
             onClick={() => setSelection(EMPTY_SELECTION)}
           >
-            ✕
+            <IconClose className="glyph" size={12} />
           </button>
         </div>
       )}

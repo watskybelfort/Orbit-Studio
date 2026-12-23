@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { store } from '../state/app';
 import { useProjectVersion } from '../state/useProject';
 import { branchRows, branchesSummary, historyResetNotice, type BranchRow } from './branch-rows';
+import { IconBranch } from '../icons';
 import './history-branches.css';
 
 export function HistoryBranches() {
@@ -89,7 +90,7 @@ function BranchCard({
         aria-expanded={open}
         title={`${row.title} · ${row.from} · ${row.who}`}
       >
-        <span className="brs-fork">⑂</span>
+        <span className="brs-fork"><IconBranch className="glyph" size={16} /></span>
         <span className="brs-text">
           <span className="brs-label">{row.title}</span>
           <span className="brs-from">{row.from}</span>

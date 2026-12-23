@@ -43,7 +43,7 @@ import {
   useVoicePrep,
 } from '../state/record-prep';
 import { planVocalSetup } from '../state/vocal';
-import { IconMic } from '../icons';
+import { IconChevron, IconMic } from '../icons';
 import { FloatingPanel } from '../widgets/FloatingPanel';
 import { recordAutotuneView, toggleRecordAutotune, turnOnRecordMonitor } from '../state/record-autotune-action';
 import { toggleMidiArmed, useLiveInputStore } from '../state/live-input';
@@ -260,7 +260,7 @@ export function RecordButton() {
           title={RECORD_OPTIONS.title}
           aria-label={RECORD_OPTIONS.label}
         >
-          ▾
+          <IconChevron className="glyph down" size={12} />
         </MenuButton>
       </div>
       {(phase !== 'idle' || inView) && (

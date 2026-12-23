@@ -169,3 +169,18 @@ select:not(.o-sel) optgroup {
 select:not(.o-sel) option:disabled {
   color: var(--text-dim);
 }
+
+/* Un icono donde antes había un carácter: centrado con el texto de su línea. */
+html[data-style] .glyph {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.glyph.down {
+  rotate: 90deg;
+}
+
+.glyph.left {
+  rotate: 180deg;
+}

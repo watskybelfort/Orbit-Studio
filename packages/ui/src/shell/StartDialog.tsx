@@ -18,6 +18,7 @@ import { store } from '../state/app';
 import { openProject, openRecentProject, useRecentProjects } from '../state/project-file';
 import { allTemplates, useTemplates } from '../state/project-templates';
 import { startFromTemplate, startNewBeat, startVoiceOverBeat } from '../palette/default-commands';
+import { IconClose } from '../icons';
 import {
   START_CHOICES,
   START_SCREEN_KEY,
@@ -102,7 +103,7 @@ function StartDialog({ onClose }: { onClose: () => void }) {
     >
       <header className="studio-guide__header">
         <div><span className="studio-guide__eyebrow">Orbit Studio</span><h2 id={titleId}>{tr('¿Qué vas a hacer hoy?', 'What are you making today?')}</h2></div>
-        <button className="studio-guide__close" onClick={onClose} aria-label={tr('Cerrar la pantalla de inicio', 'Close the start screen')}>×</button>
+        <button className="studio-guide__close" onClick={onClose} aria-label={tr('Cerrar la pantalla de inicio', 'Close the start screen')}><IconClose className="glyph" size={16} /></button>
       </header>
       <ul className="start-screen__choices">
         {START_CHOICES.map((choice) => (
