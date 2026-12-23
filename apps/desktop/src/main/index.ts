@@ -53,7 +53,7 @@ import { appMenuTemplate, isDevToolsShortcut } from './app-menu';
 import { createDialogLock } from './dialog-lock';
 import { orbitPathFromArgv } from './launch-args';
 import { createMainLog } from './main-log';
-import { qaInstance } from './qa-instance';
+import { qaInstance, silenceNativeUi } from './qa-instance';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
@@ -97,6 +97,9 @@ if (debugPort) {
 }
 // QA en paralelo: instancias sin ventana y con su propio puente (qa-instance.ts).
 const qa = qaInstance(process.env, app.isPackaged);
+if (qa.offscreen) {
+  silenceNativeUi({ dialog, shell }, join(app.getPath('userData'), 'qa-archivos'), (line) => console.warn(line));
+}
 
 /*
  * El renderer NO baja de prioridad cuando la ventana se minimiza u oculta.
@@ -712,6 +715,7 @@ function createWindow(): BrowserWindow {
         autoHideMenuBar: true,
         backgroundColor: theme === 'light' ? OPAQUE_BG.light : OPAQUE_BG.dark,
         ...(saved ?? {}),
+        ...(qa.offscreen ? { show: false } : {}),
       },
     };
   });
