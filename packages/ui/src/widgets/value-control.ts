@@ -74,7 +74,7 @@ export interface ValueKeyEvent {
 
 export class ValueControl {
   readonly owner: BubbleOwner;
-  readonly drag: DragHandlers<React.PointerEvent & DragPointerEvent>;
+  private readonly grip: DragHandlers<React.PointerEvent & DragPointerEvent>;
   /**
    * Último valor conocido. Mandar el que ya hay dejaría un Deshacer que no hace
    * nada, y dos clics de rueda pueden llegar antes de que React repinte.
@@ -112,7 +112,7 @@ export class ValueControl {
         return true;
       },
     };
-    this.drag = {
+    this.grip = {
       rule: () => {
         const s = this.spec();
         return s.magnet === undefined ? s.rule() : { ...s.rule(), magnet: s.toPosition(s.magnet) };
@@ -138,6 +138,11 @@ export class ValueControl {
         this.spec().onCommit?.();
       },
     };
+  }
+
+  /** Para el gesto de arrastre. Alt+clic y el botón central, solo si hay valor de fábrica. */
+  get drag(): DragHandlers<React.PointerEvent & DragPointerEvent> {
+    return this.spec().factory === undefined ? this.grip : { ...this.grip, factory: () => this.toFactory() };
   }
 
   /** El valor del último render. */

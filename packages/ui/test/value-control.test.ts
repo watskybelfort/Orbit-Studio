@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDb, formatPan, formatUnit, setLocale } from '@orbit/core';
 import { BubbleController } from '../src/kit/bubble';
+import { DragGesture, type DragPointerEvent } from '../src/widgets/drag-gesture';
 import { fromPosition, toPosition } from '../src/widgets/knob-scale';
 import { KNOB_STEPS } from '../src/widgets/slider-keys';
 import { ValueControl, type ValueControlSpec, type ValueKeyEvent } from '../src/widgets/value-control';
@@ -101,6 +102,37 @@ beforeEach(() => {
   setLocale('es');
 });
 afterEach(() => vi.useRealTimers());
+
+describe('valor de fábrica con el ratón', () => {
+  /** Pulsa y suelta sin mover, como llega del navegador. */
+  const click = (r: Rig, over: Partial<DragPointerEvent>) => {
+    const el = { focus: () => undefined, setPointerCapture: () => undefined, ownerDocument: null };
+    const e = {
+      button: 0, altKey: false, shiftKey: false, ctrlKey: false, pointerId: 1, pointerType: 'mouse',
+      clientY: 0, movementX: 0, movementY: 0, currentTarget: el, preventDefault: () => undefined, ...over,
+    } as unknown as React.PointerEvent & DragPointerEvent;
+    const history = { beginGesture: () => void r.log.push('abre'), endGesture: () => void r.log.push('cierra') };
+    const gesture = new DragGesture(history, () => r.control.drag);
+    gesture.onPointerDown(e);
+    gesture.onPointerUp(e);
+  };
+
+  it('Alt+clic y el botón central, en un solo paso de Deshacer', () => {
+    for (const how of [{ altKey: true }, { button: 1 }]) {
+      const r = rig({ value: 0.4, factory: 0.1 });
+      click(r, how);
+      expect(r.value(), JSON.stringify(how)).toBe(0.1);
+      expect(r.log.filter((l) => l === 'abre' || l === 'cierra')).toEqual(['abre', 'cierra']);
+    }
+  });
+
+  it('el que no tiene de fábrica se agarra también con Alt', () => {
+    const r = rig({ value: 0.4, factory: undefined });
+    click(r, { altKey: true });
+    expect(r.value()).toBe(0.4);
+    expect(r.log.filter((l) => l === 'abre' || l === 'cierra')).toEqual(['abre', 'cierra']);
+  });
+});
 
 describe('teclas y rueda', () => {
   it('flechas, RePág, Inicio (de fábrica) y Fin; y la tecla no llega al editor de debajo', () => {
