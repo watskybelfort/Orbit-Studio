@@ -38,6 +38,16 @@ export function chainKey(at: ChainRef): string {
   return at.chain === 'channel' ? `channel:${at.channelId}` : `${at.chain}:${at.trackIndex}`;
 }
 
+/** La cadena de una clave, o null si no es una. */
+export function chainOfKey(key: string): ChainRef | null {
+  const at = key.indexOf(':');
+  const chain = key.slice(0, at);
+  const owner = key.slice(at + 1);
+  if (owner === '') return null;
+  if (chain === 'channel') return { chain, channelId: owner };
+  return chain === 'insert' || chain === 'input' ? { chain, trackIndex: Number(owner) } : null;
+}
+
 /** Cuántos huecos tiene. En el modelo siguen siendo 10, 4 y 4: solo dejan de pintarse vacíos. */
 export function chainSize(chain: ChainRef['chain']): number {
   switch (chain) {
@@ -69,16 +79,6 @@ export function appendIndex(slots: readonly (EffectSlot | null)[]): number | nul
   if (last + 1 < slots.length) return last + 1;
   for (let i = slots.length - 1; i >= 0; i--) if (!slots[i]) return i;
   return null;
-}
-
-/**
- * El hueco libre justo DELANTE de un efecto, o null si no hay. Con la lista
- * compacta los huecos de en medio no se ven, pero siguen siendo un sitio donde
- * meter algo entre dos efectos.
- */
-export function gapBefore(slots: readonly (EffectSlot | null)[], slotIndex: number): number | null {
-  const before = slotIndex - 1;
-  return before >= 0 && !slots[before] ? before : null;
 }
 
 // ── Comandos ─────────────────────────────────────────────────────────────────

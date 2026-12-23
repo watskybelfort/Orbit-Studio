@@ -10,6 +10,7 @@ import { store } from '../../state/app';
 import { MIXER_INSERT_ATTR, useRouteCable } from '../../state/route-cable';
 import { Fader, type FaderHandle } from '../../widgets/Fader';
 import { Knob } from '../../widgets/Knob';
+import { useFxDrag } from '../fx-chain/fx-drag';
 import { type InsertIdentity } from './insert-identity';
 import { derivedFromLabel, formatPan } from './mixer-format';
 import { type StripTag } from './strip-tags';
@@ -146,12 +147,15 @@ export function Strip({
 
   // Destino del cable de enrutado que viene de la Playlist: todos los canales
   // se marcan mientras se arrastra, y el que está bajo la punta se ilumina.
-  const cableArmed = useRouteCable((s) => s.drag !== null);
+  const cable = useRouteCable((s) => s.drag !== null);
   const cableOver = useRouteCable((s) => s.drag?.hover === index);
+  // Y de un efecto que se arrastra desde una lista.
+  const effect = useFxDrag((s) => s.drag !== null);
+  const effectOver = useFxDrag((s) => s.drag?.drop?.strip === index);
 
   return (
     <div
-      className={`strip${selected ? ' selected' : ''}${index === 0 ? ' master' : ''}${idle ? ' idle' : ''}${cableArmed ? ' cable-armed' : ''}${cableOver ? ' cable-over' : ''}`}
+      className={`strip${selected ? ' selected' : ''}${index === 0 ? ' master' : ''}${idle ? ' idle' : ''}${cable || effect ? ' cable-armed' : ''}${cableOver || effectOver ? ' cable-over' : ''}`}
       {...{ [MIXER_INSERT_ATTR]: index }}
       onClick={(e) => {
         if ((e.ctrlKey || e.metaKey) && showDot) onToggleSend(index);

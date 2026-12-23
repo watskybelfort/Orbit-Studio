@@ -28,7 +28,7 @@
 }
 
 /* El clásico no rotula los inserts: la lista va debajo de la entrada y ya. */
-.fxc.insert > .fxc-head {
+.fxc:is(.insert, .channel) > .fxc-head {
   display: none;
 }
 
@@ -55,6 +55,11 @@
   color: var(--text-dim);
 }
 
+.fxc-head > .fxc-title:not(:has(+ .fxc-hint)) {
+  flex: 1;
+}
+
+.fxc-head-more,
 .fxc-head-add {
   flex: none;
   display: inline-flex;
@@ -67,6 +72,7 @@
   color: var(--text-dim);
 }
 
+.fxc-head-more:hover,
 .fxc-head-add:hover:not(:disabled) {
   background: var(--fill-hover);
   color: var(--text);
@@ -235,6 +241,55 @@
   min-width: 190px;
 }
 
+/* ── Mudar un efecto ──
+   Una línea donde caería. El que se lleva en la mano, o está cortado, se queda
+   punteado en su sitio: sigue sonando hasta que llega al otro. */
+
+.fxc-item {
+  position: relative;
+}
+
+.fxc-item.away > .fxc-row {
+  outline: 1px dashed var(--text-dim);
+  outline-offset: -3px;
+}
+
+.fxc-item.away > .fxc-row > .fxc-name {
+  color: var(--text-dim);
+}
+
+.fxc-item:is(.drop-before, .drop-after)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: -1px 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent-mark);
+  pointer-events: none;
+}
+
+.fxc-item.drop-after::after {
+  inset: auto 0 -1px;
+}
+
+.fxc.drop {
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 2px var(--accent-mark);
+}
+
+.fxc-ghost {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-dim);
+}
+
+.fxc-ghost > b {
+  font-weight: 600;
+  color: var(--text);
+}
+
 /* ── Perillas del efecto abierto ── */
 
 .fxc-editor {
@@ -296,7 +351,7 @@
 /* ── Acabado suave ─────────────────────────────────────────────────────────
    Una tarjeta con líneas entre filas, no una pila de cajas. */
 
-html[data-style='soft'] .fxc.insert > .fxc-head {
+html[data-style='soft'] .fxc:is(.insert, .channel) > .fxc-head {
   display: flex;
 }
 

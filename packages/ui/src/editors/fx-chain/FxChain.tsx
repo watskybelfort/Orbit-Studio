@@ -7,8 +7,10 @@
  * tiene el foco, entre el nombre y el dato, y no lo mueven. En el modelo siguen
  * siendo huecos numerados; aquí los vacíos solo dejan de ocupar pantalla.
  *
- * Con el teclado: ↑ ↓ recorren, Intro abre, Espacio enciende o apaga y Supr
- * quita (`fx-keys.ts`).
+ * Con el teclado: ↑ ↓ recorren, Intro abre, Espacio enciende o apaga, Supr quita,
+ * Alt+↑ ↓ lo cambia de sitio y Ctrl+C, X, V y D copian, cortan, pegan y duplican
+ * (`fx-keys.ts`). Con el ratón, la fila se arrastra a otro sitio, a otra lista o a una
+ * tira del Mixer (`fx-drag.ts`).
  *
  * Lo que está abierto se recuerda por el `id` del efecto y no por su hueco: si
  * alguien lo mueve o lo quita desde otro sitio, no se queda abierto el vecino.
@@ -31,7 +33,6 @@ import {
   appendIndex,
   chainKey,
   chainSize,
-  gapBefore,
   patchSlotCommand,
   readChain,
   setSlotCommand,
@@ -40,7 +41,20 @@ import {
 } from './chain-address';
 import { chainOwner } from './chain-owner';
 import { FxEditor } from './FxEditor';
-import { rowAfter, rowKeyAction } from './fx-keys';
+import {
+  clearChain,
+  duplicateEffect,
+  enableChain,
+  insertBefore,
+  moveEffect,
+  paste,
+  pasteValues,
+  replaceEffect,
+} from './fx-actions';
+import { copyToClipboard, cutId, useFxClipboard, valuesFor } from './fx-clipboard';
+import { CHAIN_ATTR, dropOn, pressRow, useFxDrag } from './fx-drag';
+import { FxDragGhost } from './FxDragGhost';
+import { beforeAfterMove, rowAfter, rowKeyAction } from './fx-keys';
 import { slotLive } from './fx-live';
 import { newEffectSlot, newPluginSlot } from './new-slot';
 import { revealDelta } from './reveal';
@@ -79,8 +93,10 @@ function Chain({ at }: { at: ChainRef }) {
   const [tune, setTune] = useState<(Spot & { id: Id }) | null>(null);
   /** Efecto con el menú de «más» abierto. */
   const [menu, setMenu] = useState<(Spot & { id: Id }) | null>(null);
-  /** Menú de añadir, y el hueco en el que entra lo que se elija. */
-  const [picker, setPicker] = useState<(Spot & { slotIndex: number }) | null>(null);
+  /** El menú de la lista entera. */
+  const [listMenu, setListMenu] = useState<Spot | null>(null);
+  /** Menú de añadir, y dónde entra lo que se elija: al final, delante de uno o en su lugar. */
+  const [picker, setPicker] = useState<(Spot & { before?: Id; instead?: Row }) | null>(null);
   /** Fila por la que entra el tabulador: solo una, y dentro mandan las flechas. */
   const [cursor, setCursor] = useState(0);
   const root = useRef<HTMLElement>(null);
@@ -94,6 +110,12 @@ function Chain({ at }: { at: ChainRef }) {
   const rows = slots.flatMap<Row>((slot, slotIndex) =>
     slot ? [{ slot, at: { ...at, slotIndex }, name: slotLabel(slot, plugins) }] : [],
   );
+  const ids = rows.map((r) => r.slot.id);
+  const clip = useFxClipboard((s) => s.clip);
+  const cut = cutId(project, clip);
+  /** Delante de qué fila caería lo que se está arrastrando, si cae en esta lista. */
+  const drop = useFxDrag(dropOn(at));
+  const dragged = useFxDrag((s) => s.drag?.id ?? null);
   const rowOf = (id: string | undefined): Row | undefined => rows.find((r) => r.slot.id === id);
 
   // Al desplegar un efecto, a la vista entero (o al menos desde su fila): la
@@ -125,18 +147,39 @@ function Chain({ at }: { at: ChainRef }) {
     });
   };
 
-  const add = (spot: Spot & { slotIndex: number }, slot: EffectSlot, name: string): void => {
-    store.dispatch(setSlotCommand({ ...at, slotIndex: spot.slotIndex }, slot), {
+  const append = (slot: EffectSlot, name: string): Id | null => {
+    if (free === null) return null;
+    store.dispatch(setSlotCommand({ ...at, slotIndex: free }, slot), {
       label:
         at.chain === 'input'
           ? tr(`Efecto de entrada ${name} en «${owner.name}»`, `Input effect ${name} on “${owner.name}”`)
           : tr(`Insertar ${name} en «${owner.name}»`, `Insert ${name} on “${owner.name}”`),
     });
+    return slot.id;
+  };
+
+  const add = ({ before, instead, stop }: Spot & { before?: Id; instead?: Row }, slot: EffectSlot, name: string): void => {
+    const id = instead
+      ? replaceEffect(instead.slot.id, slot, instead.name, name)
+      : before
+        ? insertBefore(at, slot, before, name)
+        : append(slot, name);
+    setPicker(null);
+    if (!id) return;
     // El Autotune se abre con su nombre, en su panel; el resto enseña sus
     // perillas al entrar.
-    setOpenId(slot.kind === 'autotune' ? null : slot.id);
-    if (spot.stop !== null) focusNext.current = slot.id;
-    setPicker(null);
+    setOpenId(slot.kind === 'autotune' ? null : id);
+    if (stop !== null) focusNext.current = id;
+  };
+
+  /** El foco, al efecto que acaba de llegar o de moverse: con el teclado se sigue desde ahí. */
+  const land = (id: Id | null, stop: number | null): void => {
+    if (id && stop !== null) focusNext.current = id;
+  };
+  const after = (id: Id): Id | null => ids[ids.indexOf(id) + 1] ?? null;
+  const nudge = (row: Row, step: 'moveUp' | 'moveDown', stop: number | null): void => {
+    const before = beforeAfterMove(ids, row.slot.id, step);
+    if (before !== undefined) land(moveEffect(row.slot.id, at, before, row.name), stop);
   };
 
   const open = ({ slot }: Row, e: ReactMouseEvent<HTMLElement>): void => {
@@ -179,33 +222,61 @@ function Chain({ at }: { at: ChainRef }) {
     // Ni Reproducir (Espacio) ni borrar notas (Supr) en el editor de debajo.
     e.preventDefault();
     e.stopPropagation();
-    if (action === 'toggle') {
-      if (row && !e.repeat) toggle(row);
-    } else if (action === 'remove') {
-      if (row && !e.repeat) remove(row, i);
-    } else {
-      focusStop(stops[rowAfter(action, i, stops.length)]);
-    }
+    const go = rowAfter(action, i, stops.length);
+    if (go !== null) focusStop(stops[go]);
+    else if (action === 'moveUp' || action === 'moveDown') {
+      if (row) nudge(row, action, i);
+    } else if (e.repeat) return;
+    // Sobre «Añadir efecto» no hay fila: se pega al final.
+    else if (action === 'paste') land(paste(at, { before: row ? after(row.slot.id) : null }), i);
+    else if (!row) return;
+    else if (action === 'toggle') toggle(row);
+    else if (action === 'remove') remove(row, i);
+    else if (action === 'duplicate') land(duplicateEffect(row.slot.id, at, row.name), i);
+    else copyToClipboard(project, [row.slot.id], row.name, action === 'cut');
   };
 
   const pickLast = (e: ReactMouseEvent<HTMLElement>): void => {
-    if (free !== null) setPicker({ ...below(e), slotIndex: free });
+    if (free !== null) setPicker(below(e));
   };
+  /** Con el botón derecho, donde se pulsa; con «más», debajo de él. */
+  const listMore = (e: ReactMouseEvent<HTMLElement>): void => {
+    e.preventDefault();
+    if (rows.length === 0 && !clip) return;
+    const spot = below(e);
+    setListMenu({ ...spot, ...(e.type === 'contextmenu' && spot.stop === null ? { x: e.clientX, y: e.clientY } : null) });
+  };
+  const listMoreButton = (rows.length > 0 || clip) && (
+    <button
+      type="button"
+      className="fxc-head-more"
+      title={tr('Pegar, copiar o apagar todos', 'Paste, copy or turn all off')}
+      aria-label={tr('Más opciones de la lista', 'More options for the list')}
+      aria-haspopup="menu"
+      onClick={listMore}
+    >
+      <IconMore size={16} />
+    </button>
+  );
   const fullText = tr(`No caben más: ${chainSize(at.chain)} efectos`, `No room left: ${chainSize(at.chain)} effects`);
   const current = Math.min(cursor, Math.max(0, rows.length - 1));
   const tuned = rowOf(tune?.id);
   const menuRow = rowOf(menu?.id);
+  /** De quién es lo que está abierto: su fila no esconde los botones de los que cuelga. */
+  const held = menu?.id ?? picker?.before ?? picker?.instead?.slot.id;
 
   return (
     <section
       ref={root}
-      className={`fxc ${at.chain}`}
+      className={`fxc ${at.chain}${drop === 'end' && rows.length === 0 ? ' drop' : ''}`}
+      {...{ [CHAIN_ATTR]: chainKey(at) }}
       aria-label={at.chain === 'input' ? INPUT_SECTION_LABEL : tr('Efectos', 'Effects')}
       onKeyDown={onKeyDown}
     >
       {at.chain === 'input' && (
         <header
           className="fxc-head input"
+          onContextMenu={listMore}
           title={tr(
             'Efectos de entrada: se aplican a la voz ANTES de grabarla. Te oyes con ellos al cantar y la toma se graba así (la voz cruda se guarda aparte).',
             'Input effects: applied to the vocal BEFORE recording it. You hear yourself through them while singing and the take is recorded that way (the raw vocal is kept separately).',
@@ -213,6 +284,7 @@ function Chain({ at }: { at: ChainRef }) {
         >
           <span className="fxc-title">{INPUT_SECTION_LABEL}</span>
           <span className="fxc-hint">{tr('se graba', 'recorded')}</span>
+          {listMoreButton}
           <button
             type="button"
             className="fxc-head-add"
@@ -226,9 +298,18 @@ function Chain({ at }: { at: ChainRef }) {
           </button>
         </header>
       )}
-      {at.chain === 'insert' && (
-        <header className="fxc-head" title={tr('Cadena de inserción: los efectos van antes del fader', 'Insert chain: the effects come before the fader')}>
+      {at.chain !== 'input' && (
+        <header
+          className="fxc-head"
+          title={
+            at.chain === 'insert'
+              ? tr('Cadena de inserción: los efectos van antes del fader', 'Insert chain: the effects come before the fader')
+              : undefined
+          }
+          onContextMenu={listMore}
+        >
           <span className="fxc-title">{tr('Efectos', 'Effects')}</span>
+          {listMoreButton}
         </header>
       )}
       {(rows.length > 0 || at.chain !== 'input') && (
@@ -247,11 +328,20 @@ function Chain({ at }: { at: ChainRef }) {
             return (
               <div
                 key={slot.id}
-                className={`fxc-item${opened ? ' open' : ''}${slot.enabled ? '' : ' off'}${slot.id === menu?.id ? ' held' : ''}`}
+                data-fx={slot.id}
+                className={`fxc-item${opened ? ' open' : ''}${slot.enabled ? '' : ' off'}${slot.id === held ? ' held' : ''}${slot.id === cut || slot.id === dragged ? ' away' : ''}${drop === slot.id ? ' drop-before' : ''}${drop === 'end' && i === rows.length - 1 ? ' drop-after' : ''}`}
                 ref={slot.id === openId ? openItem : undefined}
                 onFocus={() => setCursor(i)}
               >
-                <div className="fxc-row" data-stop={slot.id} onContextMenu={more}>
+                <div
+                  className="fxc-row"
+                  data-stop={slot.id}
+                  onContextMenu={more}
+                  onPointerDown={(e) => {
+                    // La perilla de mezcla se arrastra ella.
+                    if (!(e.target as Element).closest('.fxc-tools')) pressRow(e.nativeEvent, e.currentTarget, { id: slot.id, name });
+                  }}
+                >
                   <button
                     type="button"
                     className="fxc-led"
@@ -336,6 +426,7 @@ function Chain({ at }: { at: ChainRef }) {
               disabled={free === null}
               title={free === null ? fullText : tr('Buscar un efecto y ponerlo al final', 'Search for an effect and put it at the end')}
               onClick={pickLast}
+              onContextMenu={listMore}
             >
               <IconPlus size={14} />
               {tr('Añadir efecto', 'Add effect')}
@@ -374,14 +465,22 @@ function Chain({ at }: { at: ChainRef }) {
         <MenuPortal x={menu.x} y={menu.y} anchor={menu.anchor} className="mixer-menu fxc-menu" onClose={dismiss(menu, () => setMenu(null))}>
           <RowMenu
             row={menuRow}
-            slots={slots}
+            full={free === null}
             onDone={dismiss(menu, () => setMenu(null))}
             onToggle={() => toggle(menuRow)}
-            onAddBefore={(slotIndex) => setPicker({ x: menu.x, y: menu.y, anchor: menu.anchor, stop: menu.stop, slotIndex })}
+            onPick={(where) => setPicker({ x: menu.x, y: menu.y, anchor: menu.anchor, stop: menu.stop, ...where })}
+            onDuplicate={() => land(duplicateEffect(menuRow.slot.id, at, menuRow.name), menu.stop)}
+            onPaste={() => land(paste(at, { before: after(menuRow.slot.id) }), menu.stop)}
             onRemove={() => remove(menuRow, menu.stop)}
           />
         </MenuPortal>
       )}
+      {listMenu && (
+        <MenuPortal x={listMenu.x} y={listMenu.y} anchor={listMenu.anchor} className="mixer-menu fxc-menu" onClose={dismiss(listMenu, () => setListMenu(null))}>
+          <ListMenu at={at} rows={rows} onDone={dismiss(listMenu, () => setListMenu(null))} />
+        </MenuPortal>
+      )}
+      {root.current && <FxDragGhost ids={ids} doc={root.current.ownerDocument} />}
       {tune && tuned && (
         <FloatingPanel
           x={tune.x}
@@ -401,40 +500,74 @@ function Chain({ at }: { at: ChainRef }) {
 /** El menú de una fila: lo que no se hace todos los días, y quitar, lejos de la mezcla. */
 function RowMenu({
   row,
-  slots,
+  full,
   onDone,
   onToggle,
-  onAddBefore,
+  onPick,
+  onDuplicate,
+  onPaste,
   onRemove,
 }: {
   row: Row;
-  slots: readonly (EffectSlot | null)[];
+  /** No cabe ninguno más. */
+  full: boolean;
   onDone: () => void;
   onToggle: () => void;
-  onAddBefore: (slotIndex: number) => void;
+  /** Elegir otro efecto: para ponerlo delante o en su lugar. */
+  onPick: (where: { before: Id } | { instead: Row }) => void;
+  onDuplicate: () => void;
+  onPaste: () => void;
   onRemove: () => void;
 }) {
   const project = useProject();
-  const { slot, at } = row;
-  const gap = gapBefore(slots, at.slotIndex);
+  const clip = useFxClipboard((s) => s.clip);
+  const { slot, at, name } = row;
   const track = at.chain === 'channel' ? undefined : project.mixer[at.trackIndex];
   const moves = at.chain === 'channel' || !track ? [] : slotMenuEntries(track, at).filter((entry) => !entry.disabled);
   const run = (action: () => void) => () => {
     onDone();
     action();
   };
+  // Los suyos, no: serían los mismos.
+  const values = clip?.cut === slot.id ? null : valuesFor(clip, slot);
+  const canPaste = clip && clip.cut !== slot.id && (!full || cutId(project, clip) !== null);
   return (
     <>
       <button className="menu-item" onClick={run(onToggle)}>
         {slot.enabled ? tr('Apagar', 'Turn off') : tr('Encender', 'Turn on')}
       </button>
-      {gap !== null && (
-        <button
-          className="menu-item"
-          title={tr('Queda un hueco libre justo delante de este efecto', 'There is a free slot right before this effect')}
-          onClick={run(() => onAddBefore(gap))}
-        >
+      <button className="menu-item" onClick={run(() => onPick({ instead: row }))}>
+        {tr('Cambiar por otro…', 'Replace with another…')}
+      </button>
+      {!full && (
+        <button className="menu-item" onClick={run(() => onPick({ before: slot.id }))}>
           {tr('Añadir uno delante…', 'Add one before…')}
+        </button>
+      )}
+      <div className="menu-sep" />
+      {!full && (
+        <button className="menu-item" title="Ctrl+D" onClick={run(onDuplicate)}>
+          {tr('Duplicar', 'Duplicate')}
+        </button>
+      )}
+      <button className="menu-item" title="Ctrl+C" onClick={run(() => copyToClipboard(project, [slot.id], name))}>
+        {tr('Copiar', 'Copy')}
+      </button>
+      <button
+        className="menu-item"
+        title={tr('Ctrl+X. Se queda aquí hasta que lo pegues, y se lleva sus curvas', 'Ctrl+X. It stays here until you paste it, and takes its curves along')}
+        onClick={run(() => copyToClipboard(project, [slot.id], name, true))}
+      >
+        {tr('Cortar', 'Cut')}
+      </button>
+      {canPaste && (
+        <button className="menu-item" title="Ctrl+V" onClick={run(onPaste)}>
+          {tr(`Pegar ${clip.name} detrás`, `Paste ${clip.name} after`)}
+        </button>
+      )}
+      {values && (
+        <button className="menu-item" title={tr('Las perillas y la mezcla del copiado, en este', 'The knobs and mix of the copied one, on this one')} onClick={run(() => pasteValues(slot, name))}>
+          {tr('Pegar solo sus ajustes', 'Paste only its settings')}
         </button>
       )}
       {moves.map((entry) => (
@@ -453,6 +586,49 @@ function RowMenu({
       <button className="menu-item danger" onClick={run(onRemove)}>
         {tr('Quitar efecto', 'Remove effect')}
       </button>
+    </>
+  );
+}
+
+/** El menú de la lista entera. */
+function ListMenu({ at, rows, onDone }: { at: ChainRef; rows: readonly Row[]; onDone: () => void }) {
+  const project = useProject();
+  const clip = useFxClipboard((s) => s.clip);
+  const on = rows.some((row) => row.slot.enabled);
+  const run = (action: () => void) => () => {
+    onDone();
+    action();
+  };
+  const copyAll = (): void => {
+    const [first, more] = rows;
+    if (first) copyToClipboard(project, rows.map((row) => row.slot.id), more ? tr(`${rows.length} efectos`, `${rows.length} effects`) : first.name);
+  };
+  return (
+    <>
+      {clip && (
+        <button className="menu-item" onClick={run(() => void paste(at))}>
+          {tr(`Pegar ${clip.name} al final`, `Paste ${clip.name} at the end`)}
+        </button>
+      )}
+      {clip && rows.length > 0 && !cutId(project, clip) && (
+        <button className="menu-item" onClick={run(() => void paste(at, { replace: true }))}>
+          {tr(`Pegar ${clip.name} en vez de estos`, `Paste ${clip.name} instead of these`)}
+        </button>
+      )}
+      {rows.length > 0 && (
+        <>
+          <button className="menu-item" onClick={run(copyAll)}>
+            {tr('Copiar todos', 'Copy all')}
+          </button>
+          <button className="menu-item" onClick={run(() => enableChain(at, !on))}>
+            {on ? tr('Apagar todos', 'Turn all off') : tr('Encender todos', 'Turn all on')}
+          </button>
+          <div className="menu-sep" />
+          <button className="menu-item danger" onClick={run(() => clearChain(at))}>
+            {tr('Quitar todos', 'Remove all')}
+          </button>
+        </>
+      )}
     </>
   );
 }

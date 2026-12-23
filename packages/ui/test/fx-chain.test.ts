@@ -22,7 +22,7 @@ import {
 import {
   appendIndex,
   chainKey,
-  gapBefore,
+  chainOfKey,
   paramCommand,
   patchSlotCommand,
   readChain,
@@ -31,7 +31,7 @@ import {
   type SlotAddress,
 } from '../src/editors/fx-chain/chain-address';
 import { chainOwner } from '../src/editors/fx-chain/chain-owner';
-import { rowAfter, rowKeyAction, type RowKey } from '../src/editors/fx-chain/fx-keys';
+import { beforeAfterMove, rowAfter, rowKeyAction, type RowKey } from '../src/editors/fx-chain/fx-keys';
 import { slotLive } from '../src/editors/fx-chain/fx-live';
 import { newEffectSlot, newPluginSlot } from '../src/editors/fx-chain/new-slot';
 import { revealDelta } from '../src/editors/fx-chain/reveal';
@@ -79,6 +79,9 @@ describe('dónde está una cadena', () => {
     const at = [INSERT, INPUT, CHANNEL];
     expect(new Set(at.map((a) => slotMergeKey(a, 'mix'))).size).toBe(3);
     expect(new Set(at.map(chainKey)).size).toBe(3);
+    expect(chainOfKey(chainKey(CHANNEL))).toEqual({ chain: 'channel', channelId: 'c1' });
+    expect(chainOfKey(chainKey(INPUT))).toEqual({ chain: 'input', trackIndex: 2 });
+    expect(['', 'otra:1', 'insert:'].map(chainOfKey)).toEqual([null, null, null]);
   });
 
   it('la entrada no se automatiza: se graba, no se reproduce', () => {
@@ -114,12 +117,6 @@ describe('dónde entra uno nuevo', () => {
     expect(appendIndex(row('x..x'))).toBe(2);
     expect(appendIndex(row('.xxx'))).toBe(0);
     expect(appendIndex(row('xxxx'))).toBeNull();
-  });
-
-  it('delante de otro solo si ese hueco está libre', () => {
-    expect(gapBefore(row('x.x.'), 2)).toBe(1);
-    expect(gapBefore(row('xx..'), 1)).toBeNull();
-    expect(gapBefore(row('x...'), 0)).toBeNull();
   });
 
   it('con sus valores de fábrica; el Autotune, en la tonalidad del tema', () => {
@@ -216,11 +213,23 @@ describe('la lista con el teclado', () => {
     ]);
   });
 
-  it('con un modificador la tecla es de otro', () => {
-    for (const mod of ['ctrlKey', 'altKey', 'shiftKey', 'metaKey'] as const) {
-      expect(rowKeyAction(key('Delete', { [mod]: true }))).toBeNull();
-      expect(rowKeyAction(key('ArrowUp', { [mod]: true }))).toBeNull();
-    }
+  it('Alt lo cambia de sitio y Ctrl copia, corta, pega y duplica; lo demás es de otro', () => {
+    expect(rowKeyAction(key('ArrowUp', { altKey: true }))).toBe('moveUp');
+    expect(rowKeyAction(key('ArrowDown', { altKey: true }))).toBe('moveDown');
+    expect(['c', 'x', 'v', 'd', 'C'].map((k) => rowKeyAction(key(k, { ctrlKey: true })))).toEqual(['copy', 'cut', 'paste', 'duplicate', 'copy']);
+    for (const mod of ['ctrlKey', 'altKey', 'shiftKey', 'metaKey'] as const) expect(rowKeyAction(key('Delete', { [mod]: true }))).toBeNull();
+    for (const mod of ['ctrlKey', 'shiftKey', 'metaKey'] as const) expect(rowKeyAction(key('ArrowUp', { [mod]: true }))).toBeNull();
+    expect(rowKeyAction(key('v', { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(rowKeyAction(key('c'))).toBeNull();
+  });
+
+  it('subir y bajar un puesto; en el extremo, nada', () => {
+    const ids = ['a', 'b', 'c'];
+    expect(beforeAfterMove(ids, 'b', 'moveUp')).toBe('a');
+    expect(beforeAfterMove(ids, 'a', 'moveDown')).toBe('c');
+    expect(beforeAfterMove(ids, 'b', 'moveDown')).toBeNull();
+    expect(beforeAfterMove(ids, 'a', 'moveUp')).toBeUndefined();
+    expect(beforeAfterMove(ids, 'c', 'moveDown')).toBeUndefined();
   });
 
   it('no da la vuelta en los extremos', () => {
@@ -229,6 +238,7 @@ describe('la lista con el teclado', () => {
     expect(rowAfter('down', 1, 4)).toBe(2);
     expect(rowAfter('first', 3, 4)).toBe(0);
     expect(rowAfter('last', 0, 4)).toBe(3);
+    expect(rowAfter('copy', 1, 4)).toBeNull();
   });
 });
 
