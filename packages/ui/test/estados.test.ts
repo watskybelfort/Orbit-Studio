@@ -7,7 +7,7 @@
  * pieza, y que «Clásico» siga con los suyos.
  */
 import { describe, expect, it } from 'vitest';
-import { THEMES, contrast, inkContrast, over, paint, styleOf, token, type Path, type Rgba } from './painted';
+import { THEMES, colorOf, contrast, inkContrast, over, paint, styleOf, token, type Path, type Rgba } from './painted';
 
 const WINDOW: Path = ['.workspace', 'section.iw.popup', '.iw-body'];
 const solid = (c: Rgba) => c.map((v) => Math.round(v * 100) / 100);
@@ -34,6 +34,11 @@ describe.each(THEMES)('tema %s', (theme) => {
   // en una sola pieza: se mira el valor que gana.
   it.each(LIT)('%s, encendido, es verde', (_, path) => {
     expect(solid(paint(theme, path).fill)).toEqual(solid(token(theme, '--on')));
+  });
+
+  it.each(LIT.filter(([what]) => what.startsWith('el piloto')))('%s, encendido, se recorta de su fila', (_, path) => {
+    const edge = colorOf(theme, path, 'border-color');
+    for (const under of ['--window', '--cell']) expect(contrast(edge, token(theme, under))).toBeGreaterThanOrEqual(3);
   });
 
   it.each([

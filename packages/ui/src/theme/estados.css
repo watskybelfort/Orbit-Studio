@@ -51,7 +51,8 @@
   html[data-style='soft'] :is(.rack-led, .lfo-led).on::before,
   html[data-style='soft'] .midi-led.on,
   html[data-style='soft'] .fxc-led[aria-checked='true'] > .fxc-dot {
-    border-color: transparent;
+    /* Sobre una fila clara el verde solo da 2,3:1: el borde, en su tinta, lo recorta. */
+    border-color: var(--on-ink);
     background: var(--on);
     box-shadow: 0 0 5px color-mix(in srgb, var(--on) 45%, transparent);
   }
