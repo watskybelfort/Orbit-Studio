@@ -40,6 +40,7 @@ export * from './arrangement';
 export * from './commands';
 export * from './command-writes';
 export * from './effect-chain';
+export * from './chain-commands';
 export * from './store';
 export * from './history-tree';
 export * from './format';
