@@ -297,6 +297,12 @@ html[data-style='soft'] .fxc:is(.insert, .channel) > .fxc-head {
   display: flex;
 }
 
+/* Su encendido y su rótulo, en la misma línea que los de las filas. */
+.fxc-head:has(> .fxc-led) {
+  gap: 2px;
+  padding-left: 0;
+}
+
 html[data-style='soft'] .fxc-title {
   font-size: var(--text-xs);
   letter-spacing: 0;
