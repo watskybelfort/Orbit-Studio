@@ -27,6 +27,7 @@ import {
   type ParamSpec,
   type Project,
 } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { Knob } from '../../widgets/Knob';
@@ -355,13 +356,14 @@ function ParamWidget({
     return (
       <label className="at-field">
         <span className="at-field-label">{paramLabel(spec.label)}</span>
-        <select className="at-select" value={index} onChange={(e) => onChange(Number(e.target.value), false)}>
-          {spec.options.map((opt, i) => (
-            <option key={opt} value={i}>
-              {paramOptionLabel(opt)}
-            </option>
-          ))}
-        </select>
+        <PopupButton
+          label={paramLabel(spec.label)}
+          wide
+          classic="at-select"
+          value={index}
+          options={spec.options.map((opt, i) => ({ value: i, label: paramOptionLabel(opt) }))}
+          onChange={(i) => onChange(i, false)}
+        />
       </label>
     );
   }
@@ -405,18 +407,15 @@ function MidiControls({
       )}
       <label className="at-field at-field-wide">
         <span className="at-field-label">{tr('Canal que manda las notas', 'Channel that sends the notes')}</span>
-        <select
-          className="at-select"
+        <PopupButton
+          label={tr('Canal que manda las notas', 'Channel that sends the notes')}
+          search={tr('Buscar canal', 'Search channels')}
+          wide
+          classic="at-select"
           value={source}
-          onChange={(e) => onChannel(e.target.value === '' ? null : e.target.value)}
-        >
-          <option value="">{tr('Ningún canal', 'No channel')}</option>
-          {channels.map((id) => (
-            <option key={id} value={id}>
-              {project.channels[id]!.name}
-            </option>
-          ))}
-        </select>
+          options={[{ value: '', label: tr('Ningún canal', 'No channel') }, ...channels.map((id) => ({ value: id, label: project.channels[id]!.name }))]}
+          onChange={(id) => onChannel(id === '' ? null : id)}
+        />
       </label>
       {on && source === '' && <p className="at-note">{tr('Sin canal, el modo MIDI no tiene notas a las que afinar.', 'Without a channel, MIDI mode has no notes to tune to.')}</p>}
     </>

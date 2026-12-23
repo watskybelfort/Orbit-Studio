@@ -52,6 +52,7 @@ import {
   type PrismaPreset,
   type Project,
 } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { searchPresets } from '../../kit/search';
 import { ensureAudioReady, store } from '../../state/app';
 import { previewNote, useActiveKeys } from '../../state/active-notes';
@@ -696,17 +697,14 @@ function ParamCell({
     const index = Math.min(spec.options.length - 1, Math.max(0, Math.round(value)));
     return (
       <label className="prisma-param wide" title={paramTooltip(spec.label) ?? paramLabel(spec.label)}>
-        <select
-          className="prisma-select"
+        <PopupButton
+          label={paramLabel(spec.label)}
+          size="sm"
+          classic="prisma-select"
           value={index}
-          onChange={(e) => onChange(Number(e.target.value))}
-        >
-          {spec.options.map((opt, i) => (
-            <option key={opt} value={i}>
-              {paramOptionLabel(opt)}
-            </option>
-          ))}
-        </select>
+          options={spec.options.map((opt, i) => ({ value: i, label: paramOptionLabel(opt) }))}
+          onChange={onChange}
+        />
         <span className="knob-label">{label}</span>
       </label>
     );

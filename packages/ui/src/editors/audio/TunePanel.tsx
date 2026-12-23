@@ -34,6 +34,7 @@ import {
   type ProjectKey,
 } from '@orbit/core';
 import type { HarmonyAnalysis } from '@orbit/engine';
+import { PopupButton } from '../../kit';
 import { store } from '../../state/app';
 import { adoptBeatKey } from '../../state/flow-tune';
 import { lastLocalUndo, undoAction, type UndoTarget } from '../../state/toasts';
@@ -376,55 +377,51 @@ export function TunePanel({
         />
         <label className="ae-field">
           {tr('Tonalidad', 'Key')}
-          <select
+          <PopupButton
+            label={tr('Tonalidad', 'Key')}
+            size="sm"
+            classic=""
             value={forced ? 'mano' : 'auto'}
-            onChange={(e) =>
+            options={[
+              {
+                value: 'auto',
+                label: proposal.key
+                  ? tr(`Del tema (${shortKeyLabel(proposal.key)})`, `From the song (${shortKeyLabel(proposal.key)})`)
+                  : tr('Automática', 'Automatic'),
+              },
+              { value: 'mano', label: tr('Elegir a mano', 'Choose by hand') },
+            ]}
+            onChange={(how) =>
               setSettings((s) => ({
                 ...s,
-                forcedKey:
-                  e.target.value === 'mano'
-                    ? manualKey(keyInUse?.root ?? 0, keyInUse?.scale ?? 'Menor natural')
-                    : null,
-              }))
-            }
-          >
-            <option value="auto">
-              {proposal.key
-                ? tr(`Del tema (${shortKeyLabel(proposal.key)})`, `From the song (${shortKeyLabel(proposal.key)})`)
-                : tr('Automática', 'Automatic')}
-            </option>
-            <option value="mano">{tr('Elegir a mano', 'Choose by hand')}</option>
-          </select>
+                forcedKey: how === 'mano' ? manualKey(keyInUse?.root ?? 0, keyInUse?.scale ?? 'Menor natural') : null,
+              }))}
+          />
         </label>
         {forced && (
           <>
             <label className="ae-field">
               {tr('Tónica', 'Root')}
-              <select
+              <PopupButton
+                label={tr('Tónica', 'Root')}
+                size="sm"
+                classic=""
                 value={forced.root}
-                onChange={(e) =>
-                  setSettings((s) => ({ ...s, forcedKey: manualKey(Number(e.target.value), forced.scale) }))
-                }
-              >
-                {KEY_ROOT_NAMES.map((name, i) => (
-                  <option key={name} value={i}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                options={KEY_ROOT_NAMES.map((name, i) => ({ value: i, label: name }))}
+                onChange={(root) => setSettings((s) => ({ ...s, forcedKey: manualKey(root, forced.scale) }))}
+              />
             </label>
             <label className="ae-field">
               {tr('Escala', 'Scale')}
-              <select
+              <PopupButton
+                label={tr('Escala', 'Scale')}
+                search={tr('Buscar escala', 'Search scales')}
+                size="sm"
+                classic=""
                 value={forced.scale}
-                onChange={(e) => setSettings((s) => ({ ...s, forcedKey: manualKey(forced.root, e.target.value) }))}
-              >
-                {SCALE_NAMES.map((name) => (
-                  <option key={name} value={name}>
-                    {scaleLabel(name)}
-                  </option>
-                ))}
-              </select>
+                options={SCALE_NAMES.map((name) => ({ value: name, label: scaleLabel(name) }))}
+                onChange={(scale) => setSettings((s) => ({ ...s, forcedKey: manualKey(forced.root, scale) }))}
+              />
             </label>
           </>
         )}
@@ -477,30 +474,34 @@ export function TunePanel({
             />
             <label className="ae-field">
               {tr('Escala', 'Scale')}
-              <select
+              <PopupButton
+                label={tr('Escala', 'Scale')}
+                size="sm"
+                classic=""
                 value={simple.mode}
-                onChange={(e) => setSimple((s) => ({ ...s, mode: e.target.value as 'tema' | 'cromatica' }))}
-              >
-                <option value="tema" disabled={!keyInUse}>
-                  {keyInUse
-                    ? tr(`La del tema (${shortKeyLabel(keyInUse)})`, `The song’s (${shortKeyLabel(keyInUse)})`)
-                    : tr('La del tema (sin leer)', 'The song’s (not read)')}
-                </option>
-                <option value="cromatica">{tr('Cromática', 'Chromatic')}</option>
-              </select>
+                options={[
+                  {
+                    value: 'tema',
+                    disabled: !keyInUse,
+                    label: keyInUse
+                      ? tr(`La del tema (${shortKeyLabel(keyInUse)})`, `The song’s (${shortKeyLabel(keyInUse)})`)
+                      : tr('La del tema (sin leer)', 'The song’s (not read)'),
+                  },
+                  { value: 'cromatica', label: tr('Cromática', 'Chromatic') },
+                ]}
+                onChange={(mode) => setSimple((s) => ({ ...s, mode }))}
+              />
             </label>
             <label className="ae-field">
               {tr('Transponer', 'Transpose')}
-              <select
+              <PopupButton
+                label={tr('Transponer', 'Transpose')}
+                size="sm"
+                classic=""
                 value={simple.transpose}
-                onChange={(e) => setSimple((s) => ({ ...s, transpose: Number(e.target.value) }))}
-              >
-                {[-12, -7, -5, -3, 0, 3, 5, 7, 12].map((st) => (
-                  <option key={st} value={st}>
-                    {formatUnit(st, 'st', 0, { signed: true })}
-                  </option>
-                ))}
-              </select>
+                options={[-12, -7, -5, -3, 0, 3, 5, 7, 12].map((st) => ({ value: st, label: formatUnit(st, 'st', 0, { signed: true }) }))}
+                onChange={(transpose) => setSimple((s) => ({ ...s, transpose }))}
+              />
             </label>
             <button className="tbtn" disabled={busy || !ready || !channels} onClick={() => void simpleCorrection()}>
               {tr('Aplicar', 'Apply')}

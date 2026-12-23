@@ -11,6 +11,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { matchAutotunePreset, midiNoteName, tr, type Command, type EffectSlot } from '@orbit/core';
+import { PopupButton } from '../../kit';
 import { rememberVoiceRange } from '../../monitor/auto-tune-prefs';
 import { store } from '../../state/app';
 import { readBeatKey } from '../../state/flow-tune';
@@ -174,18 +175,16 @@ export function SimpleTune({ addr, slot, aside, power = true }: { addr: SlotAddr
           {tr('Tonalidad', 'Key')}
         </label>
         <div className="ats-row">
-          <select
+          <PopupButton
             id={keyId}
-            className="ats-select"
+            label={tr('Tonalidad', 'Key')}
+            search={tr('Buscar tonalidad', 'Search keys')}
+            wide
+            classic="ats-select"
             value={keys.value}
-            onChange={(e) => run(keyOptionCommand(addr, project, slot, e.target.value), KEY_LABEL)}
-          >
-            {keys.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+            options={keys.options}
+            onChange={(key) => run(keyOptionCommand(addr, project, slot, key), KEY_LABEL)}
+          />
           {key.songLabel === null ? (
             <button type="button" className="ats-btn" disabled={reading} aria-busy={reading} onClick={() => void readKey()}>
               {reading ? tr('Leyendo…', 'Reading…') : tr('Leerla del beat', 'Read it from the beat')}
