@@ -15,7 +15,7 @@
  *    segundo monitor era un editor mudo.
  */
 
-import { shouldForwardDetachedKey, trackAltClick } from '../hooks/shortcut-space';
+import { shouldForwardDetachedKey, trackAltClick, trackClicks } from '../hooks/shortcut-space';
 import { tr } from '@orbit/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -69,7 +69,9 @@ function bridgeKeys(child: Window): () => void {
   child.addEventListener('keydown', forward);
   child.addEventListener('keyup', forward);
   child.addEventListener('pointerdown', alt.press, true);
+  const untrack = trackClicks(child);
   return () => {
+    untrack();
     child.removeEventListener('keydown', forward);
     child.removeEventListener('keyup', forward);
     child.removeEventListener('pointerdown', alt.press, true);

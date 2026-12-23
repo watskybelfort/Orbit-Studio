@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { isModalOpen, shouldHandleRecordKey, shouldHandleTransportSpace } from '../src/hooks/shortcut-space';
+import { isModalOpen, shouldForwardDetachedKey, shouldHandleRecordKey, shouldHandleTransportSpace, trackClicks } from '../src/hooks/shortcut-space';
 import { readSource } from './read-source';
 
 function node(tagName?: string, attributes: Record<string, string> = {}, parentElement?: ReturnTypeNode): ReturnTypeNode {
@@ -62,6 +62,60 @@ describe('BUG043: Espacio pertenece primero al control enfocado', () => {
   it('mantener Espacio pulsado no alterna el transporte en cada autorepetición', () => {
     expect(shouldHandleTransportSpace({ ...space(node('CANVAS')), repeat: true })).toBe(false);
     expect(shouldHandleTransportSpace({ ...space(node('CANVAS')), repeat: false })).toBe(true);
+  });
+});
+
+describe('tras un clic con el ratón, Espacio vuelve a ser del transporte', () => {
+  function windowLike() {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const win = {
+      document: { activeElement: null as unknown },
+      addEventListener: (type: string, listener: (event: unknown) => void) => void listeners.set(type, listener),
+      removeEventListener: (type: string) => void listeners.delete(type),
+    };
+    const stop = trackClicks(win as unknown as Window);
+    return {
+      listeners,
+      stop,
+      click: (focused: ReturnTypeNode) => {
+        win.document.activeElement = focused;
+        listeners.get('pointerup')!({});
+      },
+      key: (key: string) => listeners.get('keydown')!({ key }),
+    };
+  }
+
+  it('en el LED de un canal y en una perilla, también en una ventana suelta', () => {
+    const win = windowLike();
+    const led = node('BUTTON');
+    win.click(led);
+    expect(shouldHandleTransportSpace(space(led))).toBe(true);
+    expect(shouldForwardDetachedKey(space(led))).toBe(true);
+    const knob = node('svg', { role: 'slider' });
+    win.click(knob);
+    expect(shouldHandleTransportSpace(space(knob))).toBe(true);
+    // El anterior ya no es lo último que se tocó.
+    expect(shouldHandleTransportSpace(space(led))).toBe(false);
+    win.stop();
+    expect(win.listeners.size).toBe(0);
+  });
+
+  it('si al botón se llegó con el tabulador, Espacio lo pulsa', () => {
+    const win = windowLike();
+    const led = node('BUTTON');
+    win.click(led);
+    win.key('ArrowRight');
+    expect(shouldHandleTransportSpace(space(led))).toBe(true);
+    win.key('Tab');
+    expect(shouldHandleTransportSpace(space(led))).toBe(false);
+  });
+
+  it('en un campo, una lista o un menú sigue siendo suyo aunque se llegue con el ratón', () => {
+    const win = windowLike();
+    for (const target of [node('INPUT'), node('SELECT'), node('TEXTAREA'), node('BUTTON', { role: 'menuitem' }), node('DIV', { role: 'listbox' }), node('BUTTON', { role: 'combobox' })]) {
+      win.click(target);
+      expect(shouldHandleTransportSpace(space(target)), target.tagName).toBe(false);
+    }
   });
 });
 

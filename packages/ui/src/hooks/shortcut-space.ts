@@ -15,6 +15,41 @@ const WIDGET_ROLES = new Set([
   'menuitemradio', 'tab', 'textbox', 'searchbox', 'tree', 'treeitem', 'link',
 ]);
 
+/**
+ * El control que tenía el foco al soltar el último clic.
+ *
+ * Silenciar un canal, girar una perilla o probar un bombo deja el foco en ese
+ * botón, y Espacio lo volvía a pulsar en vez de hacer sonar el tema. Tras un clic
+ * es del transporte; si al botón se llegó con el teclado, sigue siendo del botón.
+ * Los campos, las listas y los menús no entran: ahí Espacio siempre es suyo.
+ */
+let clicked: unknown = null;
+const CLICKED_ROLES = new Set(['button', 'checkbox', 'radio', 'switch', 'slider', 'tab']);
+
+function justClicked(target: unknown): boolean {
+  if (target === null || target !== clicked) return false;
+  const node = target as ShortcutNode;
+  const role = node.getAttribute?.('role')?.toLowerCase();
+  return role ? CLICKED_ROLES.has(role) : node.tagName?.toUpperCase() === 'BUTTON';
+}
+
+/** Sigue lo que se pulsa con el ratón en una ventana, para `shouldHandleTransportSpace`. */
+export function trackClicks(win: Window): () => void {
+  const release = () => {
+    clicked = win.document.activeElement;
+  };
+  // Con el tabulador se llega a los controles para usarlos con el teclado.
+  const key = (event: KeyboardEvent) => {
+    if (event.key === 'Tab') clicked = null;
+  };
+  win.addEventListener('pointerup', release, true);
+  win.addEventListener('keydown', key, true);
+  return () => {
+    win.removeEventListener('pointerup', release, true);
+    win.removeEventListener('keydown', key, true);
+  };
+}
+
 export function shouldHandleTransportSpace(event: {
   code: string;
   defaultPrevented: boolean;
@@ -23,6 +58,7 @@ export function shouldHandleTransportSpace(event: {
   target: unknown;
 }): boolean {
   if (event.code !== 'Space' || event.defaultPrevented || event.repeat) return false;
+  if (justClicked(event.target)) return true;
   let node = event.target && typeof event.target === 'object' ? event.target as ShortcutNode : null;
   let editable: boolean | undefined;
   for (; node; node = node.parentElement ?? null) {

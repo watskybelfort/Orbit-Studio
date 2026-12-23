@@ -12,7 +12,7 @@ import { activeEditActions } from '../state/edit-focus';
 import { newProject, openProject, saveProject } from '../state/project-file';
 import { useUiStore } from '../state/ui';
 import { restoreActiveWindow, tileActiveWindow, toggleWindowShown } from '../state/window-actions';
-import { isModalOpen, shouldHandleRecordKey, shouldHandleTransportSpace } from './shortcut-space';
+import { isModalOpen, shouldHandleRecordKey, shouldHandleTransportSpace, trackClicks } from './shortcut-space';
 
 export function useShortcuts(): void {
   useEffect(() => {
@@ -217,6 +217,10 @@ export function useShortcuts(): void {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const untrack = trackClicks(window);
+    return () => {
+      untrack();
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 }
