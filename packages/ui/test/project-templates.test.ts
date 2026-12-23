@@ -286,14 +286,21 @@ describe('plantillas de fábrica (única fuente: PROJECT_TEMPLATES de core)', ()
     expect(a.id).not.toBe('');
   });
 
-  it('las de un género lo dejan escrito en el proyecto; la de voz no presume ninguno', () => {
-    const genres = PROJECT_TEMPLATES.map((t) => [t.id, createProjectFromTemplate(t.id).meta.genre]);
+  it('las de un género lo dejan escrito en el proyecto que se abre; la de voz no presume ninguno', () => {
+    const genres = PROJECT_TEMPLATES.map((t) => [t.id, instantiateTemplate(findStoredTemplate(`factory:${t.id}`)!).meta.genre]);
     expect(Object.fromEntries(genres)).toEqual({
       trap: 'trap',
       boombap: 'boombap',
       reggaeton: 'reggaeton',
       'voz-sobre-beat': undefined,
     });
+  });
+
+  it('una plantilla propia conserva el género del tema del que salió, y nada más de sus datos', () => {
+    const song = createProjectFromTemplate('trap');
+    song.meta = { title: 'Mi tema', author: 'Yo', comments: 'bajar la voz', genre: 'techno' };
+    const project = instantiateTemplate(buildTemplateFromProject(song, 'Base techno'));
+    expect(project.meta).toEqual({ title: 'Base techno', author: '', comments: '', genre: 'techno' });
   });
 
   it('abren con el tempo y el título del género (no el que traía la plantilla al generarse)', () => {

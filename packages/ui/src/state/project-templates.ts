@@ -248,7 +248,8 @@ export function deleteUserTemplate(id: string): void {
  * `state/versions.ts`) y la historia de la una se mezclaría con la de la
  * otra — el mismo bicho, dos veces, cada vez que alguien use la plantilla dos
  * veces. `meta` también se resetea: una plantilla es un punto de partida, no
- * siempre el título de la canción de la que se guardó.
+ * siempre el título de la canción de la que se guardó. El género sí pasa: es
+ * de ese punto de partida, y con él van el Autotune y el máster.
  *
  * Lo que NO se toca es el resto de ids internos (canales, patrones, pistas):
  * son válidos DENTRO del proyecto nada más, igual que al abrir el mismo
@@ -258,7 +259,8 @@ export function deleteUserTemplate(id: string): void {
 export function instantiateTemplate(template: StoredTemplate): Project {
   const project = parseProject(template.json);
   project.id = newId();
-  project.meta = { title: template.name, author: '', comments: '' };
+  const { genre } = project.meta;
+  project.meta = { title: template.name, author: '', comments: '', ...(genre === undefined ? {} : { genre }) };
   return project;
 }
 
