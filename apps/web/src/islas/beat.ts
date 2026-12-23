@@ -313,7 +313,9 @@ export function montarAnillo(caja: HTMLElement): void {
     if (!cuadro) pintor.pintar(lienzo.width, paleta, escena);
   };
   new ResizeObserver(([e]) => {
-    lienzo.width = lienzo.height = Math.max(1, Math.round(e!.contentRect.width * Math.min(2, devicePixelRatio)));
+    // En un móvil el anillo es pequeño: a la densidad de su pantalla son menos puntos que en un PC a dos.
+    const ancho = e!.contentRect.width;
+    lienzo.width = lienzo.height = Math.max(1, Math.round(ancho * Math.min(ancho < 480 ? 3 : 2, devicePixelRatio)));
     // El vacío se abre solo, en cuanto tiene tamaño.
     if (vacio && !('abierto' in caja.dataset)) {
       abrir();
