@@ -23,7 +23,7 @@ const IDIOMAS = { es: 'Batería', en: 'Drums' };
 const TEMAS = { oscuro: 'dark', claro: 'light' };
 /** Los tamaños que pide `piezas/Ventana.tsx`: a una densidad, a dos, y uno para quien no entiende AVIF. */
 const VERSIONES = [
-  [2880, 'avif', { quality: 50, effort: 6, chromaSubsampling: '4:4:4' }],
+  [2880, 'avif', { quality: 44, effort: 6, chromaSubsampling: '4:4:4' }],
   [1440, 'avif', { quality: 70, effort: 6, chromaSubsampling: '4:4:4' }],
   [1440, 'webp', { quality: 86, effort: 6 }],
 ];
