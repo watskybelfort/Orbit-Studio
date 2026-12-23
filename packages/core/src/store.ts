@@ -36,6 +36,12 @@ export interface DispatchOptions {
   origin?: string;
   /** Fusiona con el último entry si comparte mergeKey (perillas). */
   mergeKey?: string;
+  /**
+   * Hasta cuándo se funde con el anterior de su `mergeKey`, en ms (800 por
+   * defecto). Una perilla se mueve seguido; entre dos sonidos que se prueban en
+   * un canal se escucha, y siguen siendo la misma prueba.
+   */
+  mergeWindowMs?: number;
 }
 
 export interface HistoryEntry {
@@ -235,7 +241,7 @@ export class ProjectStore {
     // de donde colgará la rama que estamos a punto de abandonar.
     const forkAt = top?.id ?? null;
 
-    const target = this.mergeTarget(opts.mergeKey, origin, now);
+    const target = this.mergeTarget(opts.mergeKey, origin, now, opts.mergeWindowMs);
     if (target) {
       // Ráfaga: conserva el inverso original, sustituye el comando final.
       target.command = snapshot;
@@ -315,6 +321,7 @@ export class ProjectStore {
     mergeKey: string | undefined,
     origin: string,
     now: number,
+    windowMs = MERGE_WINDOW_MS,
   ): HistoryEntry | undefined {
     if (!mergeKey) return undefined;
     const gesture = this.gestures.get(origin);
@@ -330,7 +337,7 @@ export class ProjectStore {
         if (entry.mergeKey === mergeKey) return undefined;
         continue;
       }
-      return entry.mergeKey === mergeKey && !this.sealed.has(entry) && now - entry.at < MERGE_WINDOW_MS
+      return entry.mergeKey === mergeKey && !this.sealed.has(entry) && now - entry.at < windowMs
         ? entry
         : undefined;
     }

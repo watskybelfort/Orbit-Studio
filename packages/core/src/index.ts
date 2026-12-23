@@ -21,6 +21,7 @@ export * from './model/vocal-tune';
 export * from './model/autotune-presets';
 export * from './model/printed-take';
 export * from './model/channel-drop';
+export * from './model/channel-sound';
 export * from './model/groups';
 export * from './model/routing';
 export * from './model/sends';
