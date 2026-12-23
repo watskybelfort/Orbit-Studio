@@ -123,6 +123,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Alt+C', what: tr('Acorde sobre la selección', 'Chord on the selection') },
       { keys: 'Alt+A', what: tr('Arpegiador (Esc lo cancela)', 'Arpeggiator (Esc cancels it)') },
       { keys: 'Alt+G', what: tr('Generador de riffs', 'Riff machine') },
+      { keys: tr('Menú · Shift+F10', 'Menu · Shift+F10'), what: tr('El menú de las notas elegidas (con el ratón, Shift+clic derecho sobre una)', 'The menu of the selected notes (with the mouse, Shift+right-click on one)') },
       { keys: 'Alt+V', what: tr('Enseñar u ocultar las notas de los otros canales', 'Show or hide the other channels’ notes') },
       { keys: tr('Alt+rueda', 'Alt+wheel'), what: tr('Sobre una nota, su fuerza; si es una de las elegidas, la de todas', 'Over a note, its velocity; if it’s one of the selected ones, all of theirs') },
       { keys: tr('Ctrl+rueda', 'Ctrl+wheel'), what: tr('Zoom horizontal', 'Horizontal zoom') },

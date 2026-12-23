@@ -35,6 +35,8 @@ export interface MenuListProps {
   items: readonly MenuItem[];
   /** El botón del que cuelga; en un submenú, su fila. */
   anchor: Element | null;
+  /** Con la esquina en ese punto (clic derecho), y no colgando de `anchor`. */
+  at?: { x: number; y: number };
   /** Se cierra el menú entero: se eligió algo, Esc, un clic fuera… */
   onClose: (reason: CloseReason) => void;
   /** Se abrió con el teclado: el foco entra en la primera fila. */
@@ -54,7 +56,7 @@ export interface MenuListProps {
 const ROWS = ':scope > .menu-row > .menu-item';
 const opens = (item: MenuItem | undefined): boolean => item?.submenu !== undefined && !item.disabled;
 
-export function MenuList({ items: given, anchor, onClose, autoFocus = false, instant, onStep, onMark, icons = true, nested }: MenuListProps) {
+export function MenuList({ items: given, anchor, at, onClose, autoFocus = false, instant, onStep, onMark, icons = true, nested }: MenuListProps) {
   const items = tidy(given);
   const looks = icons ? items : items.map((item) => ({ ...item, icon: undefined }));
   const withIcon = iconRows(looks);
@@ -177,7 +179,8 @@ export function MenuList({ items: given, anchor, onClose, autoFocus = false, ins
     <Overlay
       kind="menu"
       anchor={anchor}
-      placement={nested ? 'beside' : 'below'}
+      placement={nested ? 'beside' : at ? 'pointer' : 'below'}
+      at={at}
       parent={nested?.layer}
       label={nested?.label}
       focus={autoFocus ? 'first' : nested ? 'none' : 'surface'}

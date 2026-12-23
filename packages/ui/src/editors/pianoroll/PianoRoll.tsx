@@ -68,6 +68,10 @@ import { ChopDialog } from './ChopDialog';
 import { RiffDialog } from './RiffDialog';
 import { StrumDialog } from './StrumDialog';
 import { useRecorderStore } from '../../state/recorder';
+import { dockSide, SelectionBar } from '../canvas/SelectionBar';
+import { useUiStyle } from '../../kit/use-ui-style';
+import { MenuList } from '../../shell/menu-list';
+import { hasChords, noteCount, noteMenu } from './note-menu';
 import { ROLL_KEYS, ROLL_REPEATS, type RollKey } from './roll-keys';
 import { cancelToolSession, openToolSession, previewToolSession, type ToolSession } from './tool-session';
 import {
@@ -183,6 +187,7 @@ interface DragState {
 }
 
 export function PianoRoll() {
+  const soft = useUiStyle() === 'soft';
   const project = useProject();
   // Lo elegido es estado de UI y puede haber sido BORRADO (o ser de otro
   // proyecto): sin pasar por aquí el editor se quedaría en blanco y los
@@ -1043,6 +1048,14 @@ export function PianoRoll() {
     [selection, laneMode, xToBeat, draw],
   );
 
+  /** El menú de las notas: dónde está abierto y, sin punto, de qué botón cuelga. */
+  const [noteMenuAt, setNoteMenuAt] = useState<{ anchor: Element; at?: { x: number; y: number } } | null>(null);
+  /** Habla de lo elegido: si la nota no lo estaba, pasa a ser ella. */
+  const openNoteMenu = useCallback((at: { x: number; y: number }, anchor: Element, noteId?: string) => {
+    if (noteId) setSelection((sel) => (sel.has(noteId) ? sel : new Set([noteId])));
+    setNoteMenuAt({ anchor, at });
+  }, []);
+
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       const canvas = canvasRef.current;
@@ -1056,6 +1069,12 @@ export function PianoRoll() {
       // Botón derecho: borrar. Va ANTES del carril de velocity porque el clic
       // derecho dentro de ese carril cambiaba la velocity de la nota en vez de
       // borrarla. Con el pincel, arrastrando (todo en un undo).
+      // Mayús+clic derecho: el menú de esa nota. A secas borra, como en FL.
+      if (e.button === 2 && e.shiftKey) {
+        const at = noteAt(x, y);
+        if (at) openNoteMenu({ x: e.clientX, y: e.clientY }, canvas, at.note.id);
+        return;
+      }
       if (e.button === 2) {
         if (tool === 'brush') {
           drag.current = {
@@ -1212,7 +1231,7 @@ export function PianoRoll() {
     // `paintAt` ya estaba listado, así que la cerradura nunca llegaba a ser vieja.
     // Se lista igual porque esa cobertura es ACCIDENTAL: el día que `paintAt`
     // deje de arrastrar `draw`, el bug aparece de verdad y nadie se entera.
-    [activePatternId, channelId, channelIndex, notes, selection, noteAt, doSnap, xToBeat, yToKey, lastDuration, slideMode, scaleLock, snapToScale, chordIdx, tool, paintAt, eraseAt, applyVelocityAt, drumView],
+    [openNoteMenu, activePatternId, channelId, channelIndex, notes, selection, noteAt, doSnap, xToBeat, yToKey, lastDuration, slideMode, scaleLock, snapToScale, chordIdx, tool, paintAt, eraseAt, applyVelocityAt, drumView],
   );
 
   const onPointerMove = useCallback(
@@ -1857,9 +1876,9 @@ export function PianoRoll() {
    * activa: la misma forma sobre grados distintos deja de sonar a copia
    * transportada y empieza a sonar a progresión.
    */
-  const applyChordToSelection = useCallback(() => {
+  const applyChord = useCallback((index: number) => {
     if (!activePatternId || !channelId) return;
-    const chordDef = CHORDS[chordIdx];
+    const chordDef = CHORDS[index];
     if (!chordDef?.intervals) return;
     const targets = affected();
     if (targets.length === 0) return;
@@ -1881,7 +1900,8 @@ export function PianoRoll() {
     // La selección pasa a ser el acorde entero (originales + añadidas): lo
     // siguiente que hagas —mover, arpegiar, strum— cae sobre todo el acorde.
     reselect([...targets, ...added].map((n) => n.id));
-  }, [activePatternId, channelId, chordIdx, affected, notes, reselect, scaleLock, scale, scaleRoot]);
+  }, [activePatternId, channelId, affected, notes, reselect, scaleLock, scale, scaleRoot]);
+  const applyChordToSelection = useCallback(() => applyChord(chordIdx), [applyChord, chordIdx]);
 
   // ── Riff machine ──────────────────────────────────────────────────────────
 
@@ -1982,6 +2002,19 @@ export function PianoRoll() {
     chop: () => openPanel('chop'),
     riff: openRiff,
     repeat: () => openRoll(),
+    menu: () => {
+      const first = affected()[0];
+      const canvas = canvasRef.current;
+      if (!first || !canvas) return;
+      const box = canvas.getBoundingClientRect();
+      openNoteMenu(
+        {
+          x: box.left + Math.min(box.width - 20, Math.max(0, beatToX(first.start))),
+          y: box.top + Math.min(box.height - 20, Math.max(0, keyToY(first.key) + rowH)),
+        },
+        canvas,
+      );
+    },
   };
   const keys = useEditorKeys(rootRef, ROLL_KEYS, (key, repeat) => {
     if (!activePatternId || !channelId) return false;
@@ -2060,7 +2093,8 @@ export function PianoRoll() {
       maxKey = 72;
     }
     const span = Math.max(12, maxKey - minKey + 1);
-    ctx.fillStyle = col('--accent-mark');
+    // Del color del canal, como en la rejilla y en la Playlist.
+    ctx.fillStyle = soft && channel ? channel.color : col('--accent-mark');
     for (const n of notes) {
       const x = (n.start / patLen) * w;
       const nw = Math.max(1.5, (n.duration / patLen) * w);
@@ -2074,11 +2108,11 @@ export function PianoRoll() {
     const viewW = wrapRef.current?.clientWidth ?? 0;
     const v0 = Math.min(w, Math.max(0, (scrollX / patLen) * w));
     const v1 = Math.min(w, Math.max(v0, ((scrollX + viewW / zoomX) / patLen) * w));
-    ctx.strokeStyle = col('--pr-playhead');
+    ctx.strokeStyle = col(soft ? '--text-dim' : '--pr-playhead');
     ctx.globalAlpha = 0.8;
     ctx.strokeRect(v0 + 0.5, 0.5, Math.max(6, v1 - v0) - 1, h - 1);
     ctx.globalAlpha = 1;
-  }, [notes, pattern, scrollX, zoomX, tokenReader]);
+  }, [notes, pattern, channel, soft, scrollX, zoomX, tokenReader]);
 
   useEffect(() => {
     drawMini();
@@ -2175,6 +2209,13 @@ export function PianoRoll() {
       </div>
     );
   }
+
+  const picked = notes.filter((n) => selection.has(n.id));
+  const barSide = dockSide(
+    picked.map((n) => ({ top: keyToY(n.key), bottom: keyToY(n.key) + rowH })),
+    0,
+    (wrapRef.current?.clientHeight ?? 0) - VEL_LANE_H,
+  );
 
   /** Las notas de la herramienta abierta, como estaban al abrirla. */
   const toolNotes = session.current?.base ?? [];
@@ -2366,12 +2407,16 @@ export function PianoRoll() {
         <div className="pr-group">
           <span className="pr-group-label">{tr('Notas', 'Notes')}</span>
           <div className="pr-group-row">
-            <button className="tbtn" onClick={() => transpose(12)} title={tr('Subir una octava lo seleccionado (Ctrl+Shift+↑)', 'Move the selection up an octave (Ctrl+Shift+↑)')}>
-              8va ▲
-            </button>
-            <button className="tbtn" onClick={() => transpose(-12)} title={tr('Bajar una octava lo seleccionado (Ctrl+Shift+↓)', 'Move the selection down an octave (Ctrl+Shift+↓)')}>
-              8va ▼
-            </button>
+            {!soft && (
+              <>
+                <button className="tbtn" onClick={() => transpose(12)} title={tr('Subir una octava lo seleccionado (Ctrl+Shift+↑)', 'Move the selection up an octave (Ctrl+Shift+↑)')}>
+                  8va ▲
+                </button>
+                <button className="tbtn" onClick={() => transpose(-12)} title={tr('Bajar una octava lo seleccionado (Ctrl+Shift+↓)', 'Move the selection down an octave (Ctrl+Shift+↓)')}>
+                  8va ▼
+                </button>
+              </>
+            )}
             <button
               className={`tbtn${slideMode ? ' active' : ''}`}
               aria-pressed={slideMode}
@@ -2383,47 +2428,64 @@ export function PianoRoll() {
             >
               Slide
             </button>
-            <button
-              className={`tbtn${panel === 'chop' ? ' active' : ''}`}
-              onClick={() => (panel === 'chop' ? closePanel(false) : openPanel('chop'))}
-              title={tr('Trocear: partir las notas a un paso, con la fuerza subiendo o bajando (Alt+U)', 'Chop: split the notes at a step, with velocity building up or falling (Alt+U)')}
-            >
-              {tr('Trocear', 'Chop')}
-            </button>
-            <button
-              className={`tbtn${rollAt ? ' active' : ''}`}
-              onClick={(e) => (rollAt ? setRollAt(null) : openRoll(e.currentTarget))}
-              title={tr('Redoble: cada nota da varios golpes en lo que dura (Shift+Alt+U)', 'Roll: each note plays several hits over its length (Shift+Alt+U)')}
-            >
-              {tr('Redoble', 'Roll')}
-            </button>
-            <button
-              className={`tbtn${panel === 'strum' ? ' active' : ''}`}
-              onClick={() => (panel === 'strum' ? closePanel(false) : openPanel('strum'))}
-              title={tr('Strum: abrir los acordes como la mano sobre las cuerdas (Alt+S)', 'Strum: open the chords like a hand across the strings (Alt+S)')}
-            >
-              Strum
-            </button>
-            <button className="tbtn" onClick={doHumanize} title={tr('Humanizar: mover un pelo el timing y la velocity (Alt+R)', 'Humanize: nudge timing and velocity a hair (Alt+R)')}
-            >
-              {tr('Humanizar', 'Humanize')}
-            </button>
+            {soft ? (
+              <button
+                className="tbtn"
+                aria-haspopup="menu"
+                aria-expanded={noteMenuAt !== null && !noteMenuAt.at}
+                disabled={notes.length === 0}
+                onClick={(e) => setNoteMenuAt({ anchor: e.currentTarget })}
+                title={tr('Octava, acordes, arpegiador, trocear, redoble, cuantizar… sobre lo elegido o, sin nada elegido, sobre todas las notas', 'Octave, chords, arpeggiator, chop, roll, quantize… on the selection or, with nothing selected, on every note')}
+              >
+                {picked.length > 0 ? noteCount(picked.length) : tr('Todo el patrón', 'Whole pattern')} ▾
+              </button>
+            ) : (
+              <>
+                <button
+                  className={`tbtn${panel === 'chop' ? ' active' : ''}`}
+                  onClick={() => (panel === 'chop' ? closePanel(false) : openPanel('chop'))}
+                  title={tr('Trocear: partir las notas a un paso, con la fuerza subiendo o bajando (Alt+U)', 'Chop: split the notes at a step, with velocity building up or falling (Alt+U)')}
+                >
+                  {tr('Trocear', 'Chop')}
+                </button>
+                <button
+                  className={`tbtn${rollAt ? ' active' : ''}`}
+                  onClick={(e) => (rollAt ? setRollAt(null) : openRoll(e.currentTarget))}
+                  title={tr('Redoble: cada nota da varios golpes en lo que dura (Shift+Alt+U)', 'Roll: each note plays several hits over its length (Shift+Alt+U)')}
+                >
+                  {tr('Redoble', 'Roll')}
+                </button>
+                <button
+                  className={`tbtn${panel === 'strum' ? ' active' : ''}`}
+                  onClick={() => (panel === 'strum' ? closePanel(false) : openPanel('strum'))}
+                  title={tr('Strum: abrir los acordes como la mano sobre las cuerdas (Alt+S)', 'Strum: open the chords like a hand across the strings (Alt+S)')}
+                >
+                  Strum
+                </button>
+                <button className="tbtn" onClick={doHumanize} title={tr('Humanizar: mover un pelo el timing y la velocity (Alt+R)', 'Humanize: nudge timing and velocity a hair (Alt+R)')}
+                >
+                  {tr('Humanizar', 'Humanize')}
+                </button>
+              </>
+            )}
           </div>
         </div>
 
         <div className="pr-group">
           <span className="pr-group-label">{tr('Generar', 'Generate')}</span>
           <div className="pr-group-row">
-            <button
-              className={`tbtn${panel === 'arp' ? ' active' : ''}`}
-              onClick={() => (panel === 'arp' ? closePanel(false) : openPanel('arp'))}
-              title={tr(
-                'Arpegiador: separa las notas del acorde con recorrido, paso, gate y rampas (Alt+A)',
-                'Arpeggiator: splits the chord notes with pattern, step, gate and ramps (Alt+A)',
-              )}
-            >
-              {tr('Arpegiar', 'Arpeggiate')}
-            </button>
+            {!soft && (
+              <button
+                className={`tbtn${panel === 'arp' ? ' active' : ''}`}
+                onClick={() => (panel === 'arp' ? closePanel(false) : openPanel('arp'))}
+                title={tr(
+                  'Arpegiador: separa las notas del acorde con recorrido, paso, gate y rampas (Alt+A)',
+                  'Arpeggiator: splits the chord notes with pattern, step, gate and ramps (Alt+A)',
+                )}
+              >
+                {tr('Arpegiar', 'Arpeggiate')}
+              </button>
+            )}
             <button
               className={`tbtn${panel === 'riff' ? ' active' : ''}`}
               onClick={openRiff}
@@ -2506,7 +2568,42 @@ export function PianoRoll() {
               eventos (los gestos siguen yendo al lienzo de abajo). Ver
               `editors/canvas/playhead-layer.ts`. */}
           <canvas ref={overlayRef} className="pr-canvas-overlay" aria-hidden="true" />
+          {soft && picked.length > 0 && panel === null && (
+            <SelectionBar count={noteCount(picked.length)} side={barSide} inset={barSide === 'bottom' ? VEL_LANE_H : 0} onClear={() => setSelection(new Set())}>
+              <button type="button" onClick={act['octave-up']} title={tr('Subir una octava (Ctrl+Shift+↑)', 'Octave up (Ctrl+Shift+↑)')}>8va ▲</button>
+              <button type="button" onClick={act['octave-down']} title={tr('Bajar una octava (Ctrl+Shift+↓)', 'Octave down (Ctrl+Shift+↓)')}>8va ▼</button>
+              <button type="button" onClick={toggleSlide} aria-pressed={picked.every((n) => n.slide)} title={tr('Slide, el glide del 808 (S)', 'Slide, the 808 glide (S)')}>Slide</button>
+              <button type="button" onClick={act.chop} title={tr('Partir las notas a un paso (Alt+U)', 'Split the notes at a step (Alt+U)')}>{tr('Trocear', 'Chop')}</button>
+              {picked.some((n) => !n.slide) && (
+                <button type="button" aria-expanded={rollAt !== null} onClick={(e) => (rollAt ? setRollAt(null) : openRoll(e.currentTarget))} title={tr('Cada nota da varios golpes en lo que dura (Shift+Alt+U)', 'Each note plays several hits over its length (Shift+Alt+U)')}>
+                  {tr('Redoble', 'Roll')}
+                </button>
+              )}
+              {hasChords(picked) && (
+                <button type="button" onClick={act.strum} title={tr('Abrir los acordes como la mano sobre las cuerdas (Alt+S)', 'Open the chords like a hand across the strings (Alt+S)')}>Strum</button>
+              )}
+              <button type="button" onClick={doHumanize} title={tr('Mover un pelo el tiempo y la fuerza (Alt+R)', 'Nudge timing and velocity a hair (Alt+R)')}>{tr('Humanizar', 'Humanize')}</button>
+              <button type="button" aria-haspopup="menu" aria-expanded={noteMenuAt !== null} onClick={(e) => setNoteMenuAt({ anchor: e.currentTarget })}>{tr('Más', 'More')}</button>
+            </SelectionBar>
+          )}
         </div>
+        {noteMenuAt && (
+          <MenuList
+            anchor={noteMenuAt.anchor}
+            at={noteMenuAt.at}
+            items={noteMenu(
+              {
+                notes: affected(),
+                picked: picked.length > 0,
+                chords: drumView ? [] : CHORDS.flatMap((c, index) => (c.intervals ? [{ label: c.label, index }] : [])),
+                chord: chordIdx,
+                canQuantize: snapStep !== null,
+              },
+              { run: (key) => act[key](), chord: applyChord, duplicate: duplicateSelection, remove: deleteSelection },
+            )}
+            onClose={() => setNoteMenuAt(null)}
+          />
+        )}
         {rollAt && rolled[0] && (
           <RepeatPanel
             at={rollAt}

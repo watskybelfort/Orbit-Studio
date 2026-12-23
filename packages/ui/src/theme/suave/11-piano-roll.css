@@ -57,7 +57,7 @@ html[data-style='soft'] .pr-pattern-del {
 }
 
 html[data-style='soft'] .pr-minimap-wrap {
-  height: 26px;
+  height: 24px;
   border-bottom-color: var(--hairline);
 }
 
