@@ -69,7 +69,8 @@ describe('la web, empaquetada', () => {
 
   it('la primera pantalla entera cabe en 160 KB, con las letras y la foto más grande', () => {
     const fotos = de(/app-.*\.avif$/);
-    expect(fotos).toHaveLength(4);
+    // Dos idiomas, dos temas y dos densidades.
+    expect(fotos).toHaveLength(8);
     const foto = fotos.reduce((a, b) => (bytes(a) > bytes(b) ? a : b));
     const letras = de(/\.woff2$/);
     expect(letras).toHaveLength(2);
