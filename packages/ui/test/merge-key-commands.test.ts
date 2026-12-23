@@ -1,0 +1,181 @@
+/**
+ * Todo lo que se arrastra viaja por la sala como «poner un valor» (V24-13).
+ *
+ * Un despacho con `mergeKey` es un gesto: una ráfaga que vale por UN paso de
+ * Deshacer. En sala, si su comando no está en la tabla de core
+ * (`command-writes.ts`), manda una entrada por fotograma y, al cruzarse con lo
+ * de otra persona, le borra el Deshacer. Así se quedó atrás la «Fuerza» del
+ * Autotune: nadie se acordó de la sala al añadir el control.
+ *
+ * ¿Falla aquí tu despacho nuevo? Dale su fila en `FIELDS`. Si el comando lo arma
+ * otra función, añade un ejemplo suyo en `ARMADOS`.
+ */
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseSync } from '@babel/core';
+import { describe, expect, it } from 'vitest';
+import {
+  commandWrites, createEmptyProject, createLfo, defaultEffectParams, paramRefCommand, setsValues,
+  type Command, type EffectSlot, type ParamRef, type Project,
+} from '@orbit/core';
+import { paramCommand, type SlotAddress } from '../src/editors/autotune/autotune-actions';
+import { strengthCommand } from '../src/editors/autotune/simple-model';
+import { patchSlotCommand, slotParamCommand } from '../src/editors/mixer/input-chain';
+import { readText } from './read-source';
+
+type Node = { type: string; [key: string]: unknown };
+
+const SRC = join(import.meta.dirname, '../src');
+
+const isNode = (value: unknown): value is Node => typeof (value as Node | null)?.type === 'string';
+const property = (object: unknown, name: string): Node | undefined =>
+  isNode(object) && object.type === 'ObjectExpression'
+    ? (object['properties'] as Node[]).find((p) => (p['key'] as { name?: string } | undefined)?.name === name)
+    : undefined;
+
+function walk(node: Node, visit: (node: Node) => void): void {
+  visit(node);
+  for (const value of Object.values(node)) {
+    for (const child of Array.isArray(value) ? value : [value]) if (isNode(child)) walk(child, visit);
+  }
+}
+
+/** ¿Alguna rama de `node` es un objeto con `mergeKey`? `{ label, mergeKey }`, o `k ? { … } : { … }`. */
+const carriesMergeKey = (node: Node): boolean =>
+  node.type === 'ConditionalExpression'
+    ? carriesMergeKey(node['consequent'] as Node) || carriesMergeKey(node['alternate'] as Node)
+    : isNode(node) && node.type === 'ObjectExpression' && (node['properties'] as Node[]).some((p) => {
+        let found = false;
+        walk(p, (n) => { found ||= (n['key'] as { name?: string } | undefined)?.name === 'mergeKey'; });
+        return found;
+      });
+
+/** Los tipos de comando que se leen a la vista, o null si el comando lo arma otra función. */
+function commandTypes(command: Node | undefined): string[] | null {
+  const type = property(command, 'type')?.['value'] as Node | undefined;
+  if (typeof type?.['value'] !== 'string') return null;
+  if (type['value'] !== 'batch') return [type['value']];
+  const commands = property(command, 'commands')?.['value'] as Node | undefined;
+  if (commands?.type !== 'ArrayExpression') return null;
+  const types = (commands['elements'] as Node[]).map(commandTypes);
+  return types.includes(null) ? null : types.flatMap((t) => t!);
+}
+
+const parse = (code: string, tsx: boolean): Node =>
+  (parseSync(code, {
+    babelrc: false, configFile: false,
+    parserOpts: { sourceType: 'module', plugins: tsx ? ['typescript', 'jsx'] : ['typescript'] },
+  }) as unknown as { program: Node }).program;
+
+/** Los despachos con `mergeKey` de un archivo: sus tipos, o null si no están a la vista. */
+function gestures(code: string, tsx: boolean): (string[] | null)[] {
+  const found: (string[] | null)[] = [];
+  walk(parse(code, tsx), (node) => {
+    const callee = node['callee'] as { property?: { name?: string } } | undefined;
+    if (node.type !== 'CallExpression' || callee?.property?.name !== 'dispatch') return;
+    const args = node['arguments'] as Node[];
+    if (args[1] && carriesMergeKey(args[1])) found.push(commandTypes(args[0]));
+  });
+  return found;
+}
+
+/** Un proyecto con un Autotune en cada cadena, un LFO y una sección con su clip. */
+function project(): Project {
+  const p = createEmptyProject('Tema');
+  const slot = (): EffectSlot => ({ id: 'at', kind: 'autotune', enabled: true, mix: 1, params: { ...defaultEffectParams('autotune') } });
+  p.channels['voz'] = {
+    id: 'voz', name: 'Voz', kind: 'synth', color: 'red', volume: 0.8, pan: 0, mute: false, solo: false, mixerTrack: 1,
+    params: { cutoff: 1000 }, bend: 0, fx: [slot(), null, null, null],
+  };
+  p.channelOrder.push('voz');
+  p.mixer[1]!.slots[0] = slot();
+  p.mixer[1]!.inputSlots = [slot(), null, null, null];
+  p.lfos['lfo'] = { ...createLfo({ kind: 'mixer', trackIndex: 1, param: 'volume' }), id: 'lfo' };
+  p.sections['coro'] = { id: 'coro', arrangementId: p.activeArrangementId, name: 'Coro', start: 0, length: 8 };
+  p.clips['clip'] = { id: 'clip', kind: 'pattern', playlistTrackId: 'x', start: 0, length: 8, muted: false };
+  return p;
+}
+
+const CADENAS: SlotAddress[] = [
+  { chain: 'insert', trackIndex: 1, slotIndex: 0 },
+  { chain: 'input', trackIndex: 1, slotIndex: 0 },
+  { chain: 'channel', channelId: 'voz', slotIndex: 0 },
+];
+
+/** Lo que puede mover un mando MIDI o la rueda: uno de cada clase de destino. */
+const DESTINOS: ParamRef[] = [
+  { kind: 'transport', param: 'tempo' },
+  { kind: 'transport', param: 'swing' },
+  { kind: 'channel', channelId: 'voz', param: 'cutoff' },
+  { kind: 'channelMix', channelId: 'voz', param: 'volume' },
+  { kind: 'channelMix', channelId: 'voz', param: 'bend' },
+  { kind: 'channelFx', channelId: 'voz', slotIndex: 0, param: 'speed' },
+  { kind: 'mixer', trackIndex: 1, param: 'volume' },
+  { kind: 'effect', trackIndex: 1, slotIndex: 0, param: 'speed' },
+];
+
+/** Los archivos que despachan un comando que arma otra función, con un ejemplo de cada uno. */
+const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
+  'editors/autotune/AutotunePanel.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
+  'editors/autotune/SimpleTune.tsx': () => CADENAS.map((a) => strengthCommand(a, 40)),
+  'editors/mixer/ChainPanel.tsx': () => (['insert', 'input'] as const).map((c) => patchSlotCommand(c, 1, 0, { mix: 0.5 })),
+  'editors/mixer/EffectEditor.tsx': () => (['insert', 'input'] as const).map((c) => slotParamCommand(c, 1, 0, 'speed', 30)),
+  'editors/playlist/SectionLane.tsx': () => [{
+    type: 'batch', commands: [
+      { type: 'patchSections', patches: [{ id: 'coro', start: 4 }] },
+      { type: 'patchClips', patches: [{ id: 'clip', start: 4 }] },
+    ],
+  }],
+  'state/live-input.ts': (p) => [paramRefCommand({ kind: 'channelMix', channelId: 'voz', param: 'bend' }, 0.7, p)],
+  'state/midi-learn.ts': (p) => DESTINOS.map((ref) => paramRefCommand(ref, 0.7, p)),
+};
+
+/** Editar una lista (añadir notas) está en la tabla, pero no se agrupa: nada la tapa. */
+const LISTAS = ['addNotes', 'removeNotes', 'restoreNotes'];
+
+const FILES = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+  .map((file) => file.replace(/\\/g, '/'))
+  .filter((file) => /\.tsx?$/.test(file))
+  .map((file) => ({ file, code: readText(join(SRC, file)) }))
+  .filter(({ code }) => code.includes('mergeKey') && code.includes('dispatch('));
+
+describe('lo que se arrastra se agrupa y conmuta en la sala', () => {
+  // Leer con Babel la treintena de archivos que despachan gestos: unos 3 s con el PC cargado.
+  it('cada despacho con mergeKey usa un comando de la tabla', { timeout: 30_000 }, () => {
+    const uncovered: string[] = [];
+    const built = new Set<string>();
+    let seen = 0;
+    for (const { file, code } of FILES) {
+      for (const types of gestures(code, file.endsWith('x'))) {
+        seen++;
+        if (types === null) built.add(file);
+        else for (const type of types) if (!setsValues(type) || LISTAS.includes(type)) uncovered.push(`${file}: ${type}`);
+      }
+    }
+    expect(uncovered).toEqual([]);
+    expect([...built].sort()).toEqual(Object.keys(ARMADOS).sort());
+    // Si esto baja de golpe es que el lector dejó de encontrarlos, no que la app se quedara sin controles.
+    expect(seen).toBeGreaterThan(40);
+  });
+
+  for (const [file, build] of Object.entries(ARMADOS)) {
+    it(`${file}: lo que arma, también`, () => {
+      const p = project();
+      const commands = build(p);
+      expect(commands.length).toBeGreaterThan(0);
+      for (const command of commands) {
+        const writes = command && commandWrites(p, command);
+        expect(writes?.map((w) => w.kind), JSON.stringify(command)).toEqual(writes?.map(() => 'set'));
+        expect(writes?.length, JSON.stringify(command)).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it('el lector ve lo que no está cubierto', () => {
+    const read = (code: string) => gestures(code, false);
+    expect(read("store.dispatch({ type: 'addClips', clips }, { mergeKey: 'k' })")).toEqual([['addClips']]);
+    expect(read("store.dispatch({ type: 'batch', commands: [{ type: 'setTempo', tempo }, { type: 'setRoute' }] }, { mergeKey })")).toEqual([['setTempo', 'setRoute']]);
+    expect(read('store.dispatch(build(), key ? { label, mergeKey: key } : { label })')).toEqual([null]);
+    expect(read("store.dispatch({ type: 'addClips', clips }, { label })")).toEqual([]);
+  });
+});
