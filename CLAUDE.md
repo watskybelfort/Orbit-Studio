@@ -114,6 +114,7 @@ npm run web             # la página web (apps/web) en http://localhost:5190, co
                         # Suena: con alguien trabajando, se mira con tools/qa/web-qa.mjs
 npm run web:build       # la deja lista en apps/web/dist: HTML pintado, sin React dentro
 npm run web:preview     # sirve ese dist en http://localhost:5191, como se verá publicada
+npm run web:release     # apunta en la web la última versión publicada (peso, fecha, SHA-256)
 ```
 
 ### El timeout de los tests (reporter de la v3.10)

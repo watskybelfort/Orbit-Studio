@@ -25,7 +25,6 @@ export const es = {
     titular2: 'Canta encima.',
     texto:
       'Un DAW para Windows, gratis, de código abierto y sin cuenta. Con sonidos, afinador de voz y compositor.',
-    descargar: 'Descargar gratis',
     enviar: 'Enviármelo al PC',
     copiado: 'Enlace copiado',
     play: 'Dale al play',
@@ -82,6 +81,46 @@ export const es = {
       red: 'El motor no ha llegado. Vuelve a pulsar.',
     },
   },
+  descarga: {
+    enlace: 'Descargar',
+    titular: 'Orbit Studio es gratis.',
+    texto: 'Windows 10 u 11 de 64 bits. {peso} MB, con los sonidos dentro. Sin cuenta.',
+    boton: 'Descargar gratis',
+    windows: {
+      titular: 'Windows te va a avisar.',
+      cuerpo: 'El instalador todavía no va firmado. En el aviso azul, pulsa «Más información» y luego «Ejecutar de todas formas».',
+      bloqueo: 'Con el Control inteligente de aplicaciones activado, Windows no deja instalarlo.',
+    },
+    no: {
+      titular: 'Lo que no hace',
+      plugins: 'No carga plugins VST ni CLAP. Trae los suyos y acepta plugins en JavaScript.',
+      sistemas: 'No hay versión para Mac, Linux ni móvil.',
+      flp: 'No abre archivos .flp. Importa MIDI y audio.',
+      salas: 'No hay salas en la nube. La abre en su PC alguien del grupo.',
+    },
+    preguntas: {
+      titular: 'Lo que se pregunta',
+      gratis: { p: '¿De verdad es gratis?', r: 'Sí. El código es abierto, con licencia Apache 2.0. No hay versión de pago.' },
+      vender: { p: '¿Puedo vender lo que haga?', r: 'Sí. Los sonidos de serie no piden regalías ni atribución.' },
+      audio: { p: '¿Envía mi audio a algún sitio?', r: 'No. Separar, afinar y sacar la letra ocurre en tu PC. En una sala, tu audio va a quien esté en ella.' },
+      internet: { p: '¿Necesito internet?', r: 'Para bajarlo, para bajar los modelos una vez y para las salas. Para hacer música, no.' },
+    },
+    pagina: {
+      titulo: 'Descargar Orbit Studio para Windows, gratis',
+      descripcion: 'El instalador de Orbit Studio para Windows 10 y 11 de 64 bits: versión, peso, huella SHA-256 y qué dirá Windows al abrirlo.',
+      archivo: 'El archivo',
+      version: 'Versión {version}, del {fecha}. Son {peso} MB, y una vez instalado ocupa unos 500.',
+      novedades: 'Qué trae y versiones anteriores',
+      pasos: 'Cómo se instala',
+      abrir: 'Abre el archivo que has bajado.',
+      mas: 'Si sale el aviso azul de Windows, pulsa «Más información».',
+      ejecutar: 'Pulsa «Ejecutar de todas formas».',
+      huella: 'Comprueba que es el nuestro',
+      comando: 'Si quieres asegurarte, escribe esto en PowerShell, en la carpeta de descargas. Tiene que salir la misma huella SHA-256.',
+      antes: 'Antes de bajarlo',
+      dudas: 'Qué no hace, y si puedes vender lo que hagas',
+    },
+  },
   privacidad: {
     enlace: 'Privacidad',
     titulo: 'Privacidad en la web de Orbit Studio',
@@ -108,7 +147,7 @@ export const es = {
       },
       descarga: {
         titular: 'La descarga está en GitHub.',
-        texto: 'Al pulsar «Descargar gratis» pasas a su web, que ve lo mismo y tiene sus propias normas.',
+        texto: 'El instalador se baja de su web, que ve lo mismo y tiene sus propias normas.',
       },
       dudas: {
         titular: '¿Tienes una duda?',

@@ -34,7 +34,7 @@ const alAcercarse = (id: string, traer: () => Promise<(el: HTMLElement) => void>
 montar('anillo', montarAnillo);
 montar('transporte', montarTransporte);
 montar('tema', montarTema);
-montar('enviar', montarEnviar);
+document.querySelectorAll<HTMLButtonElement>('.enviar').forEach(montarEnviar);
 alAcercarse('voz', () => import('./voz').then((m) => m.montarVoz));
 
 // Con el navegador ocioso, el motor va viniendo. Con ahorro de datos o una red lenta, espera a que alguien se acerque.

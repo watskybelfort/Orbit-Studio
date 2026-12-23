@@ -1,7 +1,8 @@
 import { IconPlay, IconStop } from '../../../../packages/ui/src/icons';
-import type { Idioma } from '../datos/rutas';
-import { DESCARGA } from '../datos/sitio';
+import { RUTAS, type Idioma } from '../datos/rutas';
 import { Anillo } from '../piezas/Anillo';
+import { BotonDescarga } from '../piezas/BotonDescarga';
+import { Descarga } from '../piezas/Descarga';
 import { Ventana } from '../piezas/Ventana';
 import { Voz } from '../piezas/Voz';
 import { TEXTOS } from '../textos';
@@ -20,9 +21,7 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
           </h1>
           <p>{t.beat.texto}</p>
           <div className="botones">
-            <a className="boton solo-cerca" href={DESCARGA}>{t.beat.descargar}</a>
-            {/* En un móvil el programa no se instala: se manda el enlace al PC, sin pedir correo (islas/enviar.ts). */}
-            <button className="boton solo-lejos" id="enviar" type="button" data-copiado={t.beat.copiado}>{t.beat.enviar}</button>
+            <BotonDescarga idioma={idioma} href={RUTAS.descargar[idioma]} />
             <button className="boton tintado" id="play" type="button">
               <span className="cara de-play"><IconPlay size={18} fill="currentColor" />{t.beat.play}</span>
               <span className="cara de-parar"><IconStop size={18} fill="currentColor" />{t.beat.para}</span>
@@ -43,6 +42,7 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
         <p>{t.app.texto} <span className="app-desliza">{t.app.desliza}</span></p>
       </section>
       <Voz idioma={idioma} />
+      <Descarga idioma={idioma} />
     </Documento>
   );
 }

@@ -17,7 +17,7 @@
 .texto h2 { margin: 0; font: 600 18px/26px var(--letra); letter-spacing: -.006em; }
 .texto section p { max-width: 32em; margin-top: 4px; color: var(--text-dim); }
 .texto section + section { margin-top: 32px; }
-.texto a { color: var(--accent-ink); text-underline-offset: 3px; }
+.texto a:not(.boton) { color: var(--accent-ink); text-underline-offset: 3px; }
 
 @media (max-width: 767px) {
   .texto { grid-template-columns: minmax(0, 1fr); row-gap: 40px; padding-top: 32px; }
@@ -25,3 +25,9 @@
   .texto h1 { font-size: clamp(40px, 12vw, 52px); }
   .texto section p { font-size: 17px; line-height: 25px; }
 }
+
+.texto ol { max-width: 32em; margin: 4px 0 0; padding-left: 1.3em; color: var(--text-dim); }
+.texto ol + p { margin-top: 12px; }
+/* Una huella no tiene dónde partirse: se parte donde quepa, y se copia entera de un clic. */
+.texto .cifra { overflow-wrap: anywhere; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; line-height: 24px; user-select: all; -webkit-user-select: all; }
+.texto .cifra + .cifra { margin-top: 8px; }

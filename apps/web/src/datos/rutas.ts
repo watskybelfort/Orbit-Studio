@@ -8,6 +8,7 @@ export type Idioma = (typeof IDIOMAS)[number];
 
 export const RUTAS = {
   inicio: { es: '/', en: '/en/' },
+  descargar: { es: '/descargar', en: '/en/download' },
   privacidad: { es: '/privacidad', en: '/en/privacy' },
   /** La que se sirve cuando la dirección no existe: Cloudflare busca el `404.html` más cercano. */
   perdida: { es: '/404', en: '/en/404' },
@@ -31,7 +32,7 @@ export function enOtroIdioma(pagina: Pagina, idioma: Idioma): { idioma: Idioma; 
  * las que existen: una sección nueva se añade aquí y aparece sola en la barra y
  * en el menú del móvil.
  */
-export const SECCIONES = ['app', 'voz'] as const;
+export const SECCIONES = ['app', 'voz', 'descarga'] as const;
 
 /** El HTML que se sirve en una ruta: `/en/` → `en/index.html`, `/privacidad` → `privacidad.html`. */
 export function archivoDe(ruta: string): string {

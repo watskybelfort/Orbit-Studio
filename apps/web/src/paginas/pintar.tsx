@@ -8,12 +8,14 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { archivoDe, IDIOMAS, INDEXABLES, PAGINAS, RUTAS, type Idioma, type Pagina } from '../datos/rutas';
 import { ORIGEN, PUBLICA } from '../datos/sitio';
+import { Descargar } from './Descargar';
 import { Inicio } from './Inicio';
 import { Perdida } from './Perdida';
 import { Privacidad } from './Privacidad';
 
 const COMPONENTES: Record<Pagina, (props: { idioma: Idioma }) => ReactElement> = {
   inicio: Inicio,
+  descargar: Descargar,
   privacidad: Privacidad,
   perdida: Perdida,
 };

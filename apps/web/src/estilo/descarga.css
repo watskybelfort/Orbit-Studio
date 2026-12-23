@@ -1,0 +1,48 @@
+/* La descarga: lo que hay que decidir a la izquierda y el aro cerrándose a la derecha. Debajo, lo que no hace y lo que se pregunta. */
+
+.descarga {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 88px 24px;
+  align-items: center;
+  max-width: var(--ancho);
+  margin: 0 auto;
+  padding: 0 var(--margen) 120px;
+}
+.descarga-texto { grid-column: 1 / 8; }
+.descarga p, .descarga li, .descarga dd { color: var(--text-dim); }
+.descarga-texto p { max-width: 32em; margin-top: 16px; }
+.descarga-texto p + p { margin-top: 8px; }
+.descarga h3 { margin: 0; font: 600 18px/26px var(--letra); letter-spacing: -.006em; }
+.descarga-texto h3 { margin-top: 44px; }
+.descarga-texto h3 + p { margin-top: 4px; }
+
+.cierre { grid-column: 8 / -1; justify-self: end; width: min(100%, 420px); margin-right: clamp(0px, 4vw, 72px); }
+.cierre-hueco { stroke: var(--fill-3); }
+
+/* Lo lleva quien baja: el punto da la última vuelta, deja el aro detrás y llega a su hueco. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .cierre { view-timeline: --cierre block; }
+    .cierre-aro { stroke-dasharray: 1 2; animation: cerrar linear both; animation-timeline: --cierre; animation-range: cover 8% cover 50%; }
+    .cierre-punto { transform-origin: 32px 32px; animation: ultima-vuelta linear both; animation-timeline: --cierre; animation-range: cover 8% cover 50%; }
+  }
+}
+@keyframes cerrar { from { stroke-dashoffset: 1; } }
+@keyframes ultima-vuelta { from { transform: rotate(-314deg); } }
+
+.descarga-no { grid-column: 1 / 5; align-self: start; }
+.descarga-no ul { display: grid; gap: 14px; margin: 16px 0 0; padding: 0; list-style: none; }
+.descarga-preguntas { grid-column: 6 / -1; align-self: start; }
+.descarga-preguntas dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; margin: 16px 0 0; }
+.descarga dt { font-weight: 600; }
+.descarga dd { margin: 4px 0 0; }
+.descarga :is(li, dt, dd) { font-size: 17px; line-height: 25px; text-wrap: pretty; }
+
+@media (max-width: 899px) {
+  .descarga { gap: 56px 24px; padding-bottom: 72px; }
+  .descarga > * { grid-column: 1 / -1; }
+  .cierre { order: -1; justify-self: start; width: 120px; margin: 0 0 -24px; }
+  .descarga-texto p { font-size: 17px; line-height: 25px; }
+}
+@media (max-width: 599px) { .descarga-preguntas dl { grid-template-columns: minmax(0, 1fr); gap: 24px; } }

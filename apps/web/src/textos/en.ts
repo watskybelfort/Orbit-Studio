@@ -19,7 +19,6 @@ export const en: Textos = {
     titular2: 'Sing over it.',
     texto:
       'A DAW for Windows. Free, open source, no account. Sounds, vocal tuning and a beat composer included.',
-    descargar: 'Download free',
     enviar: 'Send it to my PC',
     copiado: 'Link copied',
     play: 'Press play',
@@ -76,6 +75,46 @@ export const en: Textos = {
       red: 'The engine didn’t arrive. Press again.',
     },
   },
+  descarga: {
+    enlace: 'Download',
+    titular: 'Orbit Studio is free.',
+    texto: '64-bit Windows 10 or 11. {peso} MB, with the sounds included. No account.',
+    boton: 'Download free',
+    windows: {
+      titular: 'Windows will warn you.',
+      cuerpo: 'The installer isn’t signed yet. In the blue warning, choose “More info”, then “Run anyway”.',
+      bloqueo: 'If Smart App Control is on, Windows won’t let you install it.',
+    },
+    no: {
+      titular: 'What it doesn’t do',
+      plugins: 'It doesn’t load VST or CLAP plugins. It has its own and accepts plugins written in JavaScript.',
+      sistemas: 'There’s no Mac, Linux or phone version.',
+      flp: 'It doesn’t open .flp files. It imports MIDI and audio.',
+      salas: 'There are no cloud rooms. Someone in the group hosts it on their PC.',
+    },
+    preguntas: {
+      titular: 'What people ask',
+      gratis: { p: 'Is it really free?', r: 'Yes. The code is open under the Apache 2.0 license. There’s no paid version.' },
+      vender: { p: 'Can I sell what I make?', r: 'Yes. The included sounds need no royalties or credit.' },
+      audio: { p: 'Does it send my audio anywhere?', r: 'No. Splitting, tuning and lyrics run on your PC. In a room, your audio goes to the people in it.' },
+      internet: { p: 'Do I need internet?', r: 'To download it, to fetch the models once, and for rooms. Not to make music.' },
+    },
+    pagina: {
+      titulo: 'Download Orbit Studio for Windows, free',
+      descripcion: 'The Orbit Studio installer for 64-bit Windows 10 and 11: version, size, SHA-256 checksum and what Windows will say when you open it.',
+      archivo: 'The file',
+      version: 'Version {version}, from {fecha}. It is {peso} MB, and takes about 500 once installed.',
+      novedades: 'What’s in it, and older versions',
+      pasos: 'How to install it',
+      abrir: 'Open the file you downloaded.',
+      mas: 'If the blue Windows warning shows up, choose “More info”.',
+      ejecutar: 'Choose “Run anyway”.',
+      huella: 'Check that it’s ours',
+      comando: 'If you want to be sure, type this in PowerShell, in your downloads folder. The SHA-256 checksum has to match.',
+      antes: 'Before you download',
+      dudas: 'What it doesn’t do, and whether you can sell what you make',
+    },
+  },
   privacidad: {
     enlace: 'Privacy',
     titulo: 'Privacy on the Orbit Studio website',
@@ -102,7 +141,7 @@ export const en: Textos = {
       },
       descarga: {
         titular: 'The download is on GitHub.',
-        texto: '“Download free” takes you to their website, which sees the same and has its own rules.',
+        texto: 'The installer comes from their website, which sees the same and has its own rules.',
       },
       dudas: {
         titular: 'Any questions?',

@@ -4,12 +4,24 @@
  */
 
 import paquete from '../../../../package.json';
+import type { Idioma } from './rutas';
+import release from './release.json';
 
 /** El código, en abierto. */
 export const REPOSITORIO: string = paquete.homepage;
 
-/** Dónde se baja hoy el instalador: la última versión publicada. */
-export const DESCARGA = `${REPOSITORIO}/releases/latest`;
+/** El instalador que se baja hoy: la última versión publicada. Lo escribe `npm run web:release`. */
+export const DESCARGA = release;
+
+/** Todas las versiones, con lo que trae cada una. */
+export const VERSIONES = `${REPOSITORIO}/releases`;
+
+/** Los datos del instalador dentro de una frase: `{version}`, `{fecha}` y `{peso}`, en MB de mil en mil, como los cuenta quien vende el disco. */
+export function conDescarga(texto: string, idioma: Idioma): string {
+  const fecha = new Intl.DateTimeFormat(idioma, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(DESCARGA.fecha));
+  const datos: Record<string, string> = { version: DESCARGA.version, fecha, peso: String(Math.round(DESCARGA.bytes / 1e6)) };
+  return texto.replace(/\{(\w+)\}/g, (_, cual: string) => datos[cual]!).replaceAll(' MB', '\u00a0MB');
+}
 
 export const LICENCIA: string = paquete.license;
 
