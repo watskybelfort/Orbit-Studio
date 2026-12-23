@@ -24,6 +24,7 @@ import {
   tileWindow,
   toggleMaximizeWindow,
 } from '../state/window-actions';
+import { useFrontFx } from '../plugin-window/window-store';
 import { capturePointer } from '../widgets/pointer';
 import { DetachedWindow } from './DetachedWindow';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -139,7 +140,8 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
     }
     return top;
   });
-  const isActive = topOpenId === id;
+  // Con una ventana de efecto delante, ninguna de estas lo está.
+  const isActive = useFrontFx() === null && topOpenId === id;
   // Como texto para no repintar si el arreglo no cambió de tamaño.
   const extentKey = useUiStore((s) => {
     const e = openArrangementExtent(s.windows, detachedMap);

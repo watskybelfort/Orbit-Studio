@@ -1,11 +1,11 @@
 /** Abrir la ventana de un efecto desde cualquier sitio que lo nombre. */
 
-import type { EffectSlot } from '@orbit/core';
+import type { EffectSlot, Id } from '@orbit/core';
 import { usePluginsStore } from '../state/plugins';
 import type { Size } from '../widgets/floating-place';
 import { fxLook } from './specs';
 import { slotKind } from './use-slot';
-import { closeFx, openFx, raiseFx, useFxWindows } from './window-store';
+import { closeFx, isFrontFx, openFx, raiseFx, useFxWindows } from './window-store';
 
 /** Donde se pintan las ventanas de un documento: el escritorio, o la ventana suelta entera. */
 export const deskOf = (doc: Document): HTMLElement => doc.querySelector<HTMLElement>('.workspace') ?? doc.body;
@@ -31,11 +31,21 @@ export function openFxWindow(slot: EffectSlot, from: Element | null, byKeyboard 
   });
 }
 
+/** La que estaba al frente al apretar: ese mismo clic trae delante el Mixer, y al soltar ya no lo está. */
+let pressed: Id | null = null;
+
+/** Al apretar su fila, antes de que el clic llegue a la ventana en la que está. */
+export function pressFxRow(id: Id): void {
+  const own = useFxWindows.getState().open.find((w) => w.id === id);
+  pressed = own && isFrontFx(own) ? id : null;
+}
+
 /** Un clic la abre; si ya está al frente, la cierra; si otra la tapa, la trae. */
 export function toggleFxWindow(slot: EffectSlot, from: Element | null, byKeyboard = false): void {
-  const { open } = useFxWindows.getState();
-  const own = open.find((w) => w.id === slot.id);
+  const own = useFxWindows.getState().open.find((w) => w.id === slot.id);
+  const wasFront = !byKeyboard && pressed === slot.id;
+  pressed = null;
   if (!own || own.home !== (from?.ownerDocument ?? document)) openFxWindow(slot, from, byKeyboard);
-  else if (open.filter((w) => w.home === own.home).at(-1) === own) closeFx(slot.id);
+  else if (wasFront || isFrontFx(own)) closeFx(slot.id);
   else raiseFx(slot.id);
 }

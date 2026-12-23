@@ -24,7 +24,7 @@ import { useProject } from '../../state/useProject';
 import { IconChevron, IconMore, IconPlus } from '../../icons';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
-import { toggleFxWindow, openFxWindow } from '../../plugin-window/open';
+import { pressFxRow, toggleFxWindow, openFxWindow } from '../../plugin-window/open';
 import { closeFx, useFxWindows } from '../../plugin-window/window-store';
 import { EffectMenu } from '../mixer/EffectMenu';
 import { INPUT_SECTION_LABEL, moveSlotLabel, slotMenuEntries } from '../mixer/input-chain';
@@ -327,6 +327,7 @@ function Chain({ at }: { at: ChainRef }) {
                   data-stop={slot.id}
                   onContextMenu={more}
                   onPointerDown={(e) => {
+                    pressFxRow(slot.id);
                     // La perilla de mezcla se arrastra ella.
                     if (!(e.target as Element).closest('.fxc-tools')) pressRow(e.nativeEvent, e.currentTarget, { id: slot.id, name });
                   }}

@@ -42,6 +42,8 @@ export interface UiState {
   away: WindowsAway;
   windows: Record<WindowId, WindowState>;
   topZ: number;
+  /** El `z` de cada ventana de efecto abierta, por el `id` de su efecto: el mismo orden que las demás. */
+  fxZ: Readonly<Record<string, number>>;
 
   playMode: 'pattern' | 'song';
   playing: boolean;
@@ -86,6 +88,10 @@ export interface UiState {
   closeWindow: (id: WindowId) => void;
   toggleWindow: (id: WindowId) => void;
   focusWindow: (id: WindowId) => void;
+  /** La ventana de un efecto pasa al frente de todas. */
+  raiseFxZ: (id: string) => void;
+  /** Las que siguen abiertas: las demás dejan su sitio. */
+  keepFxZ: (ids: readonly string[]) => void;
   moveWindow: (id: WindowId, x: number, y: number) => void;
   resizeWindow: (id: WindowId, w: number, h: number) => void;
 }
@@ -144,24 +150,32 @@ const Z_BASE = 10;
  * Sube una ventana al frente renumerando el resto. Devuelve `null` si ya
  * estaba arriba — así el clic dentro de una ventana enfocada no reescribe el
  * objeto `windows` ni obliga a repintar los quince editores.
+ *
+ * Los editores y las ventanas de efecto van en la misma cuenta: la última que se
+ * abre o se toca queda encima, sea de las que sea.
  */
 function raiseWindows(
-  windows: Record<WindowId, WindowState>,
-  id: WindowId,
-): { windows: Record<WindowId, WindowState>; topZ: number } | null {
-  const current = windows[id];
-  const others = (Object.keys(windows) as WindowId[])
-    .filter((k) => k !== id)
-    .sort((a, b) => windows[a].z - windows[b].z);
+  { windows, fxZ }: Pick<UiState, 'windows' | 'fxZ'>,
+  id: string,
+  kind: 'editor' | 'fx' = 'editor',
+): Pick<UiState, 'windows' | 'fxZ' | 'topZ'> | null {
+  const all = [
+    ...(Object.keys(windows) as WindowId[]).map((k) => ({ kind: 'editor', id: k as string, z: windows[k].z })),
+    ...Object.entries(fxZ).map(([k, z]) => ({ kind: 'fx', id: k, z })),
+  ];
+  const isIt = (w: { kind: string; id: string }): boolean => w.kind === kind && w.id === id;
+  const others = all.filter((w) => !isIt(w)).sort((a, b) => a.z - b.z);
   const top = Z_BASE + others.length;
-  if (current.z === top) return null;
-  const next = { ...windows };
-  others.forEach((k, i) => {
-    const w = windows[k];
-    if (w.z !== Z_BASE + i) next[k] = { ...w, z: Z_BASE + i };
+  if (all.find(isIt)?.z === top) return null;
+  const nextWindows = { ...windows };
+  const nextFx = { ...fxZ };
+  [...others, { kind, id, z: NaN }].forEach((w, i) => {
+    const z = Z_BASE + i;
+    if (w.z === z) return;
+    if (w.kind === 'fx') nextFx[w.id] = z;
+    else nextWindows[w.id as WindowId] = { ...windows[w.id as WindowId], z };
   });
-  next[id] = { ...current, z: top };
-  return { windows: next, topZ: top };
+  return { windows: nextWindows, fxZ: nextFx, topZ: top };
 }
 
 /**
@@ -170,9 +184,10 @@ function raiseWindows(
  * para ver sus notas no le cambia el sonido que se está editando.
  */
 function opening(s: UiState, id: WindowId): Partial<UiState> {
-  const raised = raiseWindows(s.windows, id) ?? { windows: s.windows, topZ: s.topZ };
+  const raised = raiseWindows(s, id) ?? s;
   return {
     windows: { ...raised.windows, [id]: { ...raised.windows[id], open: true } },
+    fxZ: raised.fxZ,
     topZ: raised.topZ,
     ...(s.away === 'all' ? { away: null } : null),
     ...(id === 'channelEditor' && !s.windows[id].open
@@ -185,6 +200,7 @@ export const useUiStore = create<UiState>((set) => ({
   away: null,
   windows: defaultWindows,
   topZ: Z_BASE,
+  fxZ: {},
 
   playMode: 'pattern',
   playing: false,
@@ -219,8 +235,13 @@ export const useUiStore = create<UiState>((set) => ({
       s.windows[id].open ? { windows: { ...s.windows, [id]: { ...s.windows[id], open: false } } } : opening(s, id),
     ),
   focusWindow: (id) => set((s) => {
-    const raised = raiseWindows(s.windows, id);
+    const raised = raiseWindows(s, id);
     return s.away === 'all' ? { ...raised, away: null } : (raised ?? s);
+  }),
+  raiseFxZ: (id) => set((s) => raiseWindows(s, id, 'fx') ?? s),
+  keepFxZ: (ids) => set((s) => {
+    const kept = Object.entries(s.fxZ).filter(([id]) => ids.includes(id));
+    return kept.length === Object.keys(s.fxZ).length ? s : { fxZ: Object.fromEntries(kept) };
   }),
   // Mover y redimensionar solo los hace el gesto del usuario: desde ahí su
   // caja manda y la ventana ya no se recoloca sola al abrirse (C-02).

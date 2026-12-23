@@ -165,7 +165,9 @@ function Frame({ win, view, z, front, room }: { win: FxWindow; view: SlotView; z
       aria-label={title}
       tabIndex={-1}
       onPointerDownCapture={() => raiseFx(win.id)}
-      onFocusCapture={() => raiseFx(win.id)}
+      // Llegar con Tab también la trae. Recibir el foco a secas no: al cerrarse un menú vuelve aquí,
+      // y taparía la ventana que ese menú acaba de abrir.
+      onKeyUpCapture={(e) => e.key === 'Tab' && raiseFx(win.id)}
     >
       <header className="fxw-head" {...move} onDoubleClick={(e) => onEmpty(e, () => compactFx(win.id, !win.compact))}>
         <Switch

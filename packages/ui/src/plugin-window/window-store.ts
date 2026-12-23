@@ -5,12 +5,15 @@
  * es un `WindowId` de `state/ui.ts` porque de esas hay una por editor y de estas, una
  * por efecto. El sitio y el tamaño se recuerdan por efecto mientras dura la sesión y
  * por tipo de una vez para otra, en los ajustes de la app: no son del proyecto.
+ * Cuál tapa a cuál lo lleva `state/ui.ts`, en la misma cuenta que los editores.
  *
  * Arriba, la aritmética, sin DOM; abajo, el almacén.
  */
 
 import { create } from 'zustand';
 import type { Id } from '@orbit/core';
+import { useDetachedStore } from '../state/detached';
+import { useUiStore, WINDOW_IDS, type UiState, type WindowId } from '../state/ui';
 import { clampToView, type Point, type Size } from '../widgets/floating-place';
 
 export type FxBox = Point & Size;
@@ -139,11 +142,13 @@ let byType: FxMemory = {};
 const byEffect = new Map<Id, FxBox & { compact: boolean }>();
 let saving: ReturnType<typeof setTimeout> | null = null;
 
-const update = (change: (list: FxWindows) => FxWindows): void =>
-  useFxWindows.setState((s) => {
-    const open = change(s.open);
-    return open === s.open ? s : { open };
-  });
+const update = (change: (list: FxWindows) => FxWindows): void => {
+  const was = useFxWindows.getState().open;
+  const open = change(was);
+  if (open === was) return;
+  useFxWindows.setState({ open });
+  if (open.length < was.length || open.some((w) => !was.some((o) => o.id === w.id))) useUiStore.getState().keepFxZ(open.map((w) => w.id));
+};
 
 export async function loadFxMemory(): Promise<void> {
   const settings = await window.orbit?.settings.get().catch(() => undefined);
@@ -181,9 +186,13 @@ export function openFx({ id, type, size, home, room, list, byKeyboard }: OpenReq
   const taken = open.filter((w) => w.id !== id && w.home === home).map((w) => shownBox(w, room));
   const spot = cascaded(known ?? firstSpot(list, want, room), want, room, taken);
   update((l) => withOpened(l, { id, type, box: { ...spot, ...want }, compact: known?.compact ?? false, home, byKeyboard }));
+  raiseFx(id);
 }
 
-export const raiseFx = (id: Id): void => update((l) => raised(l, id));
+export function raiseFx(id: Id): void {
+  update((l) => raised(l, id));
+  if (useFxWindows.getState().open.some((w) => w.id === id)) useUiStore.getState().raiseFxZ(id);
+}
 export const closeFx = (id: Id): void => update((l) => without(l, id));
 export const closeAllFx = (): void => {
   byEffect.clear();
@@ -206,3 +215,30 @@ export function keepFx(id: Id): void {
 /** El editor suelto donde vivían se cierra: siguen abiertas, en la principal. */
 export const rehomeFx = (from: Document): void =>
   update((l) => (l.some((w) => w.home === from) ? l.map((w) => (w.home === from ? { ...w, home: document } : w)) : l));
+
+// ── Delante de todas ─────────────────────────────────────────────────────────
+
+/** La de efecto que está delante de todo en la ventana principal, editores incluidos; null si delante hay un editor. */
+export function frontFx(open: FxWindows, fxZ: Readonly<Record<Id, number>>, editors: readonly { open: boolean; z: number }[]): Id | null {
+  const top = open.filter((w) => w.home === document).at(-1);
+  if (!top) return null;
+  return editors.some((w) => w.open && w.z > (fxZ[top.id] ?? 0)) ? null : top.id;
+}
+
+/** Los editores que viven en la ventana principal. */
+const editorsHere = (windows: UiState['windows'], detached: Partial<Record<WindowId, boolean>>) =>
+  WINDOW_IDS.filter((id) => !detached[id]).map((id) => windows[id]);
+
+export function useFrontFx(): Id | null {
+  const open = useFxWindows((s) => s.open);
+  const detached = useDetachedStore((s) => s.detached);
+  return useUiStore((s) => frontFx(open, s.fxZ, editorsHere(s.windows, detached)));
+}
+
+/** ¿Es la que se ve entera? La de un editor suelto solo compite con las de su misma ventana. */
+export function isFrontFx({ id, home }: FxWindow): boolean {
+  const { open } = useFxWindows.getState();
+  if (home !== document) return open.filter((w) => w.home === home).at(-1)?.id === id;
+  const { fxZ, windows } = useUiStore.getState();
+  return frontFx(open, fxZ, editorsHere(windows, useDetachedStore.getState().detached)) === id;
+}

@@ -1,13 +1,17 @@
 /* La ventana de efecto (PluginWindow.tsx): cabecera de 44, cuerpo y pie de 96. */
 
-/* El escritorio de estas ventanas no recoge clics: solo ellas. Por encima de los
-   editores (que van por unidades) y por debajo de avisos y menús. */
+/* El escritorio de estas ventanas no recoge clics: solo ellas. Sin `z-index`: cada una
+   lleva el suyo y se cruza con los de los editores. */
 .fxw-desk {
   position: absolute;
   inset: 0;
-  z-index: 100;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* En la ventana de un editor suelto no hay con quién cruzarse: encima de él. */
+.fxw-desk[data-alone] {
+  z-index: 100;
 }
 
 .fxw {

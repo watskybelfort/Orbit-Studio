@@ -46,7 +46,8 @@ import {
   type WindowBox,
   type WorkspaceSize,
 } from '../shell/window-bounds';
-import { isWindowShownIn, windowKeyAction, type StackedWindow } from '../shell/window-visibility';
+import { shownBox, useFxWindows } from '../plugin-window/window-store';
+import { isWindowShownIn, windowKeyAction, type CoveringBox, type StackedWindow } from '../shell/window-visibility';
 import { fitsContent, fittedBox, initialWindowSize, placeNewWindow, placesOnFirstOpen, type PlacedNeighbour } from '../shell/window-placement';
 
 export { clearWindowRestore } from './window-restore';
@@ -245,9 +246,17 @@ function stackedWindows(): Record<WindowId, StackedWindow> {
   return out;
 }
 
+/** Las de efecto, que también tapan. */
+function fxBoxes(area: WorkspaceSize): CoveringBox[] {
+  const { fxZ } = useUiStore.getState();
+  return useFxWindows.getState().open
+    .filter((w) => w.home === document)
+    .map((w) => ({ ...shownBox(w, area), z: fxZ[w.id] ?? 0 }));
+}
+
 /** ¿Se ve la ventana? Abierta y sin otra encima que la tape (ver `window-visibility`). */
 export function isWindowShown(id: WindowId, area: WorkspaceSize = workspaceArea()): boolean {
-  return useUiStore.getState().away !== 'all' && isWindowShownIn(id, stackedWindows(), area);
+  return useUiStore.getState().away !== 'all' && isWindowShownIn(id, stackedWindows(), area, fxBoxes(area));
 }
 
 /**
@@ -262,7 +271,7 @@ export function toggleWindowShown(id: WindowId, area: WorkspaceSize = workspaceA
     ui.focusWindow(id); // está quitada de en medio (F12): se pide verla, no cerrarla
     return;
   }
-  switch (windowKeyAction(id, stackedWindows(), area)) {
+  switch (windowKeyAction(id, stackedWindows(), area, fxBoxes(area))) {
     case 'open':
       ui.openWindow(id);
       break;

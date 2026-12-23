@@ -33,6 +33,11 @@ function shownBox(win: StackedWindow, area: WorkspaceSize | null, extent: Worksp
   return fitArrangementToWorkspace(win, extent, area, win.minimum ?? { w: 0, h: 0 });
 }
 
+/** Otra ventana que también tapa, aunque no sea un editor: las de efecto. */
+export interface CoveringBox extends WindowBox {
+  z: number;
+}
+
 /**
  * Fracción (0..1) de la ventana `id` que tapan las que tiene encima.
  *
@@ -44,13 +49,14 @@ export function coveredFraction(
   id: string,
   windows: Readonly<Record<string, StackedWindow>>,
   area: WorkspaceSize | null = null,
+  covering: readonly CoveringBox[] = [],
 ): number {
   const target = windows[id];
   if (!target?.open || target.detached) return 0;
   const extent = openArrangementExtent(windows);
   const box = shownBox(target, area, extent);
   if (box.w <= 0 || box.h <= 0) return 0;
-  const above: WindowBox[] = [];
+  const above: WindowBox[] = covering.filter((c) => c.z > target.z);
   for (const [other, win] of Object.entries(windows)) {
     if (other === id || !win.open || win.detached || win.z <= target.z) continue;
     const b = shownBox(win, area, extent);
@@ -74,10 +80,11 @@ export function isWindowShownIn(
   id: string,
   windows: Readonly<Record<string, StackedWindow>>,
   area: WorkspaceSize | null = null,
+  covering: readonly CoveringBox[] = [],
 ): boolean {
   const win = windows[id];
   if (!win?.open) return false;
-  return coveredFraction(id, windows, area) < COVERED_FRACTION;
+  return coveredFraction(id, windows, area, covering) < COVERED_FRACTION;
 }
 
 /**
@@ -90,7 +97,8 @@ export function windowKeyAction(
   id: string,
   windows: Readonly<Record<string, StackedWindow>>,
   area: WorkspaceSize | null = null,
+  covering: readonly CoveringBox[] = [],
 ): 'open' | 'raise' | 'close' {
   if (!windows[id]?.open) return 'open';
-  return isWindowShownIn(id, windows, area) ? 'close' : 'raise';
+  return isWindowShownIn(id, windows, area, covering) ? 'close' : 'raise';
 }

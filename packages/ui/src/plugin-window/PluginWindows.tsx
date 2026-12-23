@@ -1,6 +1,6 @@
 /**
- * Todas las ventanas de efecto abiertas, por encima de los editores y por debajo de
- * los menús y los avisos. Las de un Mixer sacado a su ventana se pintan en la suya.
+ * Todas las ventanas de efecto abiertas, en el mismo orden que los editores (la última
+ * que se toca, encima) y por debajo de los menús y los avisos. Las de un Mixer sacado a su ventana se pintan en la suya.
  */
 
 import { useEffect, useLayoutEffect, useState } from 'react';
@@ -11,10 +11,11 @@ import { usePluginsStore } from '../state/plugins';
 import { lastLocalUndo, toast, undoAction } from '../state/toasts';
 import type { Size } from '../widgets/floating-place';
 import { clearAb } from './ab';
+import { useUiStore } from '../state/ui';
 import { deskOf, openFxWindow, roomOf } from './open';
 import { PluginWindow } from './PluginWindow';
 import { readSlot, slotKind, type SlotView } from './use-slot';
-import { closeAllFx, closeFx, loadFxMemory, rehomeFx, useFxWindows, type FxWindow } from './window-store';
+import { closeAllFx, closeFx, loadFxMemory, rehomeFx, useFrontFx, useFxWindows, type FxWindow } from './window-store';
 import './plugin-window.css';
 
 export function PluginWindows() {
@@ -33,6 +34,10 @@ function homeKey(home: Document): string {
 }
 
 function Desk({ home, windows }: { home: Document; windows: readonly FxWindow[] }) {
+  const fxZ = useUiStore((s) => s.fxZ);
+  const first = useFrontFx();
+  const alone = home !== document;
+  const front = alone ? windows.at(-1)?.id : first;
   const [room, setRoom] = useState<Size>(() => roomOf(deskOf(home)));
 
   useLayoutEffect(() => {
@@ -55,10 +60,10 @@ function Desk({ home, windows }: { home: Document; windows: readonly FxWindow[] 
   }, [home]);
 
   return (
-    <div className="fxw-desk">
+    <div className="fxw-desk" data-alone={alone || undefined}>
       {/* Siempre en el mismo orden: traer una al frente es su `z`, no moverla en el árbol, que le quitaría el foco. */}
       {[...windows].sort((a, b) => (a.id < b.id ? -1 : 1)).map((w) => (
-        <PluginWindow key={w.id} win={w} z={windows.indexOf(w)} front={windows.at(-1) === w} room={room} />
+        <PluginWindow key={w.id} win={w} z={fxZ[w.id] ?? 0} front={front === w.id} room={room} />
       ))}
     </div>
   );
