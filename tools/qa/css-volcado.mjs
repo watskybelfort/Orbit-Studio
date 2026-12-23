@@ -38,7 +38,7 @@ const self = fileURLToPath(import.meta.url);
 const root = resolve(dirname(self), '..', '..');
 const folder = join(root, 'out', 'css-volcado');
 
-/** Los tres temas en los dos acabados, y los dos interruptores que también son CSS. */
+/** Los tres temas en los dos acabados, los dos interruptores que también son CSS y «menos movimiento» de Windows. */
 export const LOOKS = {
   oscuro: { 'data-theme': 'dark', 'data-style': 'soft' },
   claro: { 'data-theme': 'light', 'data-style': 'soft' },
@@ -48,6 +48,7 @@ export const LOOKS = {
   'clasico-acrilico': { 'data-theme': 'acrylic', 'data-style': 'classic' },
   cristal: { 'data-theme': 'dark', 'data-style': 'soft', 'data-glass-menus': 'on' },
   quieto: { 'data-theme': 'dark', 'data-style': 'soft', 'data-motion': 'off' },
+  reducido: { 'data-theme': 'dark', 'data-style': 'soft' },
 };
 
 /**
@@ -357,6 +358,9 @@ async function paint({ app, BrowserWindow, nativeImage }, job) {
   const hit = new Set();
   for (const look of looks) {
     const t0 = Date.now();
+    // Dicho siempre: si no, lo que saliera dependería de cómo tenga Windows quien lo lanza.
+    const features = [{ name: 'prefers-reduced-motion', value: look === 'reducido' ? 'reduce' : 'no-preference' }];
+    await w.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features });
     await run(`__css.look(${JSON.stringify(LOOKS[look])})`);
     await run(`__css.state('puntero', 'hover')`);
     await run(`__css.state('pulsado', 'hover active')`);
