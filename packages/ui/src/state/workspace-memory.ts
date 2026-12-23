@@ -37,6 +37,7 @@ import {
   CLAUDE_KEY,
   type LayoutArea,
 } from './layouts';
+import { currentWindowSize } from '../theme/appearance';
 import { useUiStore, isWindowId, type WindowId } from './ui';
 import { maximizeWindow } from './window-actions';
 import { isMarkedMaximized, markPlaced, placedWindows } from './window-restore';
@@ -317,7 +318,7 @@ export async function whenWindowSettled(timeoutMs = 2500, settleMs = 600): Promi
   await viewportReaches(size, settleMs);
 }
 
-/** ¿El viewport ya mide lo que dijo el main? (±2 px de redondeo de DPI) */
+/** ¿El viewport ya mide lo que dijo el main? (±2 px de redondeo de DPI) Los dos sin la escala de la interfaz. */
 export function viewportMatches(
   viewport: { width: number; height: number },
   expected: { width: number; height: number },
@@ -330,7 +331,8 @@ function viewportReaches(expected: { width: number; height: number }, settleMs: 
   const start = Date.now();
   return new Promise((resolve) => {
     const check = () => {
-      const ok = viewportMatches({ width: window.innerWidth, height: window.innerHeight }, expected);
+      const now = currentWindowSize();
+      const ok = now !== null && viewportMatches(now, expected);
       // Un fotograma más tras el tamaño bueno: el layout del escritorio se
       // recalcula en el siguiente frame, no en el resize.
       if (ok || Date.now() - start > settleMs) requestAnimationFrame(() => resolve());

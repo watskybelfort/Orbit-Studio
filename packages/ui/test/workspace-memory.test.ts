@@ -295,6 +295,20 @@ describe('esperar a que la ventana se asiente', () => {
     await expect(done).resolves.toBeUndefined();
   });
 
+  it('con la interfaz al 115 % reconoce el tamaño a la primera: no agota el tope', async () => {
+    vi.resetModules();
+    vi.doMock('../src/theme/ui-scale', async (original) => ({ ...(await original<object>()), currentUiScale: () => 1.15 }));
+    const { whenWindowSettled } = await import('../src/state/workspace-memory');
+    let frames = 0;
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => { frames++; queueMicrotask(run); });
+    // Con la interfaz agrandada, la página se mide dividida por la escala.
+    const size = { width: 2560, height: 1400 };
+    vi.stubGlobal('window', { innerWidth: size.width / 1.15, innerHeight: size.height / 1.15, orbit: { window: { whenSettled: () => Promise.resolve(size) } } });
+    await whenWindowSettled();
+    vi.doUnmock('../src/theme/ui-scale');
+    expect(frames).toBe(1);
+  });
+
   it('el viewport «llega» con un margen de redondeo', async () => {
     const { viewportMatches } = await import('../src/state/workspace-memory');
     expect(viewportMatches({ width: 3439, height: 1391 }, { width: 3440, height: 1392 })).toBe(true);
