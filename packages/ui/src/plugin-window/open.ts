@@ -1,0 +1,41 @@
+/** Abrir la ventana de un efecto desde cualquier sitio que lo nombre. */
+
+import type { EffectSlot } from '@orbit/core';
+import { usePluginsStore } from '../state/plugins';
+import type { Size } from '../widgets/floating-place';
+import { fxLook } from './specs';
+import { slotKind } from './use-slot';
+import { closeFx, openFx, raiseFx, useFxWindows } from './window-store';
+
+/** Donde se pintan las ventanas de un documento: el escritorio, o la ventana suelta entera. */
+export const deskOf = (doc: Document): HTMLElement => doc.querySelector<HTMLElement>('.workspace') ?? doc.body;
+
+export const roomOf = (desk: HTMLElement): Size => ({ w: desk.clientWidth, h: desk.clientHeight });
+
+export const fxType = (slot: EffectSlot): string => (slot.kind === 'plugin' ? `plugin:${slot.pluginId ?? ''}` : slot.kind);
+
+/** `from`: la lista desde la que se abre. Sale a su lado, y en su misma ventana de Windows. */
+export function openFxWindow(slot: EffectSlot, from: Element | null, byKeyboard = false): void {
+  const home = from?.ownerDocument ?? document;
+  const desk = deskOf(home);
+  const list = (from?.closest('.mixer-chain') ?? from)?.getBoundingClientRect();
+  const { left, top } = desk.getBoundingClientRect();
+  openFx({
+    id: slot.id,
+    type: fxType(slot),
+    size: fxLook(slot.kind, slotKind(slot, usePluginsStore.getState().plugins).specs).size,
+    home,
+    room: roomOf(desk),
+    list: list ? { left: list.left - left, right: list.right - left, top: list.top - top, bottom: list.bottom - top } : null,
+    byKeyboard,
+  });
+}
+
+/** Un clic la abre; si ya está al frente, la cierra; si otra la tapa, la trae. */
+export function toggleFxWindow(slot: EffectSlot, from: Element | null, byKeyboard = false): void {
+  const { open } = useFxWindows.getState();
+  const own = open.find((w) => w.id === slot.id);
+  if (!own || own.home !== (from?.ownerDocument ?? document)) openFxWindow(slot, from, byKeyboard);
+  else if (open.filter((w) => w.home === own.home).at(-1) === own) closeFx(slot.id);
+  else raiseFx(slot.id);
+}

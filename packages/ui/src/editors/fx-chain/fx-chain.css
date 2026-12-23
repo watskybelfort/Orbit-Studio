@@ -290,64 +290,6 @@
   color: var(--text);
 }
 
-/* ── Perillas del efecto abierto ── */
-
-.fxc-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 6px 10px;
-  border-top: 1px solid var(--border);
-}
-
-.fxc-params {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 4px;
-}
-
-/* Cada perilla con sitio para su nombre: «Velocidad» y «Cantidad» se pegaban
-   porque la perilla mide menos que su etiqueta. `min-width` gana al ancho en
-   línea que pone el Knob. El nombre más largo, «Frec. agudos», mide 67. */
-.fxc-params .knob,
-.fxc-params .chan-opt {
-  min-width: 58px;
-}
-
-.fxc-params .knob-label {
-  max-width: 68px;
-}
-
-.fxc.channel .fxc-params {
-  align-items: flex-start;
-  gap: 10px 14px;
-}
-
-.fxc-side {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-}
-
-.fxc-side > .chan-select {
-  flex: 0 1 200px;
-  min-width: 0;
-}
-
-.fxc-note {
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  color: var(--text-dim);
-}
-
-.fxc-note.warn {
-  color: var(--meter-hot-ink);
-}
-
 /* ── Acabado suave ─────────────────────────────────────────────────────────
    Una tarjeta con líneas entre filas, no una pila de cajas. */
 
@@ -434,12 +376,6 @@ html[data-style='soft'] .fxc-add:hover:not(:disabled) {
 
 html[data-style='soft'] .fxc-add:disabled {
   color: var(--text-dim);
-}
-
-html[data-style='soft'] .fxc-editor {
-  padding: 10px 10px 12px;
-  border-top: none;
-  background: color-mix(in srgb, var(--text) 2.5%, transparent);
 }
 
 /* El foco va por dentro: la tarjeta recorta lo que se sale de ella. */

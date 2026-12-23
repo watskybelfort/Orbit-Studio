@@ -19,6 +19,7 @@ import {
   commandWrites, createEmptyProject, createLfo, defaultEffectParams, noteEditCommands, paramRefCommand, rotate, setsValues, shiftVelocity,
   type Command, type EffectSlot, type Note, type ParamRef, type Project,
 } from '@orbit/core';
+import { stateCommand } from '../src/plugin-window/slot-state';
 import { paramCommand, type SlotAddress } from '../src/editors/autotune/autotune-actions';
 import { strengthCommand } from '../src/editors/autotune/simple-model';
 import { patchSlotCommand } from '../src/editors/fx-chain/chain-address';
@@ -137,13 +138,18 @@ const ARMADOS: Record<string, (p: Project) => (Command | null)[]> = {
   'editors/autotune/AutotunePanel.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
   'editors/autotune/SimpleTune.tsx': () => CADENAS.map((a) => strengthCommand(a, 40)),
   'editors/fx-chain/FxChain.tsx': () => CADENAS.map((a) => patchSlotCommand(a, { mix: 0.5 })),
-  'editors/fx-chain/FxEditor.tsx': () => CADENAS.map((a) => paramCommand(a, 'speed', 30)),
   'editors/playlist/SectionLane.tsx': () => [{
     type: 'batch', commands: [
       { type: 'patchSections', patches: [{ id: 'coro', start: 4 }] },
       { type: 'patchClips', patches: [{ id: 'clip', start: 4 }] },
     ],
   }],
+  // Sus perillas, su mezcla y el A/B, que manda en un lote solo lo que cambia de un lado al otro.
+  'plugin-window/PluginWindow.tsx': () => CADENAS.flatMap((a) => [
+    paramCommand(a, 'speed', 30),
+    patchSlotCommand(a, { mix: 0.5 }),
+    stateCommand(a, { params: { speed: 10 }, mix: 1 }, [], { params: { speed: 30 }, mix: 0.5 }, 'B'),
+  ]),
   // Lo que se repite al dejar la tecla pulsada o girar la rueda: mover notas y su fuerza, sin altas ni bajas.
   'state/edit-notes.ts': () => [rotate(NOTAS, { by: 1, length: 4 }), shiftVelocity(NOTAS, -0.1)].flatMap((after) =>
     noteEditCommands('patron', 'voz', NOTAS, after)),

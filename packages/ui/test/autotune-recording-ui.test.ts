@@ -254,15 +254,14 @@ describe('Mixer: entrada e inserts', () => {
     expect(badge.title).toContain('Orbit Autotune');
   });
 
-  it('cableado: sección Entrada encima de los inserts, insignia en el strip y el panel del Autotune en ventana flotante', () => {
+  it('cableado: sección Entrada encima de los inserts, insignia en el strip y el panel del Autotune en su ventana', () => {
     const chain = readSource('editors/mixer/ChainPanel.tsx');
     const input = chain.indexOf("<FxChain at={{ chain: 'input', trackIndex }} />");
     const insert = chain.indexOf("<FxChain at={{ chain: 'insert', trackIndex }} />");
     expect(input).toBeGreaterThan(0);
     expect(input).toBeLessThan(insert);
     expect(readSource('editors/mixer/Mixer.tsx')).toContain('stripTags(t, identity,');
-    const list = readSource('editors/fx-chain/FxChain.tsx');
-    expect(list).toMatch(/<FloatingPanel[\s\S]{0,500}<AutotunePanel \{\.\.\.tuned\.at\} \/>/);
+    expect(readSource('plugin-window/bodies/FxBody.tsx')).toContain('<AutotunePanel {...at} framed />');
     // La entrada no se automatiza: sin ParamRef para sus perillas.
     expect(slotParamRef({ ...at('input', 1, 0), slot: tune() }, 'speed')).toBeNull();
   });

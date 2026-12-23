@@ -33,6 +33,7 @@ import { PanelSplitter } from './shell/PanelSplitter';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { Transport } from './shell/Transport';
 import { Workspace } from './shell/Workspace';
+import { PluginWindows } from './plugin-window/PluginWindows';
 import { StudioNavigation } from './shell/StudioNavigation';
 import { PANEL_NAMES } from './shell/window-catalog';
 import { preloadPanels, preloadReturning } from './shell/window-panels';
@@ -472,6 +473,9 @@ function AppShell() {
         )}
         <ErrorBoundary name={tr('Escritorio', 'Workspace')} place="panel">
           <Workspace />
+        </ErrorBoundary>
+        <ErrorBoundary name={tr('Ventanas de efecto', 'Effect windows')} place="panel">
+          <PluginWindows />
         </ErrorBoundary>
         {claudePanelOpen && !compact && (
           <aside className="claude-panel">

@@ -12,8 +12,8 @@
  * (`fx-keys.ts`). Con el ratón, la fila se arrastra a otro sitio, a otra lista o a una
  * tira del Mixer (`fx-drag.ts`).
  *
- * Lo que está abierto se recuerda por el `id` del efecto y no por su hueco: si
- * alguien lo mueve o lo quita desde otro sitio, no se queda abierto el vecino.
+ * Abrir un efecto es abrir SU ventana (`plugin-window/`), por su `id` y no por su
+ * hueco: si alguien lo mueve o lo quita desde otro sitio, no se abre el vecino.
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
@@ -22,10 +22,10 @@ import { store } from '../../state/app';
 import { usePluginsStore } from '../../state/plugins';
 import { useProject } from '../../state/useProject';
 import { IconChevron, IconMore, IconPlus } from '../../icons';
-import { FloatingPanel } from '../../widgets/FloatingPanel';
 import { Knob } from '../../widgets/Knob';
 import { MenuPortal } from '../../widgets/MenuPortal';
-import { AutotunePanel } from '../autotune';
+import { toggleFxWindow, openFxWindow } from '../../plugin-window/open';
+import { closeFx, useFxWindows } from '../../plugin-window/window-store';
 import { EffectMenu } from '../mixer/EffectMenu';
 import { INPUT_SECTION_LABEL, moveSlotLabel, slotMenuEntries } from '../mixer/input-chain';
 import { slotLabel } from '../mixer/mixer-format';
@@ -40,7 +40,6 @@ import {
   type SlotAddress,
 } from './chain-address';
 import { chainOwner } from './chain-owner';
-import { FxEditor } from './FxEditor';
 import {
   clearChain,
   duplicateEffect,
@@ -60,7 +59,7 @@ import { newEffectSlot, newPluginSlot } from './new-slot';
 import { revealDelta } from './reveal';
 import './fx-chain.css';
 
-interface Row {
+export interface Row {
   slot: EffectSlot;
   at: SlotAddress;
   name: string;
@@ -87,10 +86,7 @@ export function FxChain({ at }: { at: ChainRef }) {
 function Chain({ at }: { at: ChainRef }) {
   const project = useProject();
   const plugins = usePluginsStore((s) => s.plugins);
-  /** Efecto con las perillas desplegadas. */
-  const [openId, setOpenId] = useState<Id | null>(null);
-  /** Efecto con el panel del Autotune abierto: pide ~520 px, así que flota. */
-  const [tune, setTune] = useState<(Spot & { id: Id }) | null>(null);
+  const windows = useFxWindows((s) => s.open);
   /** Efecto con el menú de «más» abierto. */
   const [menu, setMenu] = useState<(Spot & { id: Id }) | null>(null);
   /** El menú de la lista entera. */
@@ -100,7 +96,6 @@ function Chain({ at }: { at: ChainRef }) {
   /** Fila por la que entra el tabulador: solo una, y dentro mandan las flechas. */
   const [cursor, setCursor] = useState(0);
   const root = useRef<HTMLElement>(null);
-  const openItem = useRef<HTMLDivElement>(null);
   /** Adónde va el foco cuando la lista se repinte: una parada, o un efecto recién llegado. */
   const focusNext = useRef<number | Id | null>(null);
 
@@ -117,12 +112,6 @@ function Chain({ at }: { at: ChainRef }) {
   const drop = useFxDrag(dropOn(at));
   const dragged = useFxDrag((s) => s.drag?.id ?? null);
   const rowOf = (id: string | undefined): Row | undefined => rows.find((r) => r.slot.id === id);
-
-  // Al desplegar un efecto, a la vista entero (o al menos desde su fila): la
-  // columna del Mixer es corta y las perillas quedaban por debajo del borde.
-  useLayoutEffect(() => {
-    if (openId && openItem.current) reveal(openItem.current);
-  }, [openId]);
 
   useLayoutEffect(() => {
     const next = focusNext.current;
@@ -159,6 +148,8 @@ function Chain({ at }: { at: ChainRef }) {
   };
 
   const add = ({ before, instead, stop }: Spot & { before?: Id; instead?: Row }, slot: EffectSlot, name: string): void => {
+    // Su ventana se va con él: no es que alguien se lo haya quitado.
+    if (instead) closeFx(instead.slot.id);
     const id = instead
       ? replaceEffect(instead.slot.id, slot, instead.name, name)
       : before
@@ -166,10 +157,7 @@ function Chain({ at }: { at: ChainRef }) {
         : append(slot, name);
     setPicker(null);
     if (!id) return;
-    // El Autotune se abre con su nombre, en su panel; el resto enseña sus
-    // perillas al entrar.
-    setOpenId(slot.kind === 'autotune' ? null : id);
-    if (stop !== null) focusNext.current = id;
+    openFxWindow({ ...slot, id }, root.current, stop !== null);
   };
 
   /** El foco, al efecto que acaba de llegar o de moverse: con el teclado se sigue desde ahí. */
@@ -180,19 +168,6 @@ function Chain({ at }: { at: ChainRef }) {
   const nudge = (row: Row, step: 'moveUp' | 'moveDown', stop: number | null): void => {
     const before = beforeAfterMove(ids, row.slot.id, step);
     if (before !== undefined) land(moveEffect(row.slot.id, at, before, row.name), stop);
-  };
-
-  const open = ({ slot }: Row, e: ReactMouseEvent<HTMLElement>): void => {
-    if (slot.kind !== 'autotune') {
-      setOpenId(openId === slot.id ? null : slot.id);
-      return;
-    }
-    // En el Mixer la fila está pegada al borde derecho: el panel sale a su
-    // izquierda. En el Editor de canal hay sitio debajo.
-    const r = e.currentTarget.getBoundingClientRect();
-    const place = at.chain === 'channel' ? { x: r.left, y: r.bottom + 2 } : { x: r.left - 320, y: r.top };
-    setTune({ ...place, id: slot.id, anchor: e.currentTarget, stop: keyboardStop(root.current) });
-    setOpenId(null);
   };
 
   /** Un menú, justo debajo del botón que lo abre. */
@@ -260,7 +235,6 @@ function Chain({ at }: { at: ChainRef }) {
   );
   const fullText = tr(`No caben más: ${chainSize(at.chain)} efectos`, `No room left: ${chainSize(at.chain)} effects`);
   const current = Math.min(cursor, Math.max(0, rows.length - 1));
-  const tuned = rowOf(tune?.id);
   const menuRow = rowOf(menu?.id);
   /** De quién es lo que está abierto: su fila no esconde los botones de los que cuelga. */
   const held = menu?.id ?? picker?.before ?? picker?.instead?.slot.id;
@@ -316,7 +290,8 @@ function Chain({ at }: { at: ChainRef }) {
         <div className="fxc-list">
           {rows.map((row, i) => {
             const { slot, name } = row;
-            const opened = slot.id === openId || slot.id === tune?.id;
+            const opened = windows.some((w) => w.id === slot.id);
+            const open = (): void => toggleFxWindow(slot, root.current, keyboardStop(root.current) !== null);
             // De una versión más nueva: ni perillas ni mezcla, que aquí no harían nada.
             const known = isKnownEffect(slot.kind);
             const tab = i === current ? 0 : -1;
@@ -330,7 +305,6 @@ function Chain({ at }: { at: ChainRef }) {
                 key={slot.id}
                 data-fx={slot.id}
                 className={`fxc-item${opened ? ' open' : ''}${slot.enabled ? '' : ' off'}${slot.id === held ? ' held' : ''}${slot.id === cut || slot.id === dragged ? ' away' : ''}${drop === slot.id ? ' drop-before' : ''}${drop === 'end' && i === rows.length - 1 ? ' drop-after' : ''}`}
-                ref={slot.id === openId ? openItem : undefined}
                 onFocus={() => setCursor(i)}
               >
                 <div
@@ -357,16 +331,11 @@ function Chain({ at }: { at: ChainRef }) {
                   <button
                     type="button"
                     className="fxc-name"
+                    aria-haspopup="dialog"
                     aria-expanded={opened}
-                    title={
-                      slot.kind === 'autotune'
-                        ? tr('Abrir el panel del Autotune (Intro)', 'Open the Autotune panel (Enter)')
-                        : known
-                          ? tr('Ver sus perillas (Intro)', 'See its knobs (Enter)')
-                          : tr('Ver qué pasa con él (Intro)', 'See what happens to it (Enter)')
-                    }
+                    title={known ? tr('Abrir su ventana (Intro)', 'Open its window (Enter)') : tr('Ver qué pasa con él (Intro)', 'See what happens to it (Enter)')}
                     tabIndex={tab}
-                    onClick={(e) => open(row, e)}
+                    onClick={open}
                   >
                     {name}
                   </button>
@@ -408,13 +377,12 @@ function Chain({ at }: { at: ChainRef }) {
                     tabIndex={-1}
                     aria-hidden="true"
                     title={known ? tr(`Mezcla ${formatPercent(slot.mix)}`, `Mix ${formatPercent(slot.mix)}`) : undefined}
-                    onClick={(e) => open(row, e)}
+                    onClick={open}
                   >
                     <span className="fxc-value">{slotLive(slot)}</span>
                     <IconChevron size={14} />
                   </button>
                 </div>
-                {slot.id === openId && slot.kind !== 'autotune' && <FxEditor at={row.at} slot={slot} />}
               </div>
             );
           })}
@@ -481,24 +449,12 @@ function Chain({ at }: { at: ChainRef }) {
         </MenuPortal>
       )}
       {root.current && <FxDragGhost ids={ids} doc={root.current.ownerDocument} />}
-      {tune && tuned && (
-        <FloatingPanel
-          x={tune.x}
-          y={tune.y}
-          anchor={tune.anchor}
-          memoryKey="autotune"
-          title={tuned.at.chain === 'channel' ? `Orbit Autotune · ${owner.name}` : `Orbit Autotune · ${tuned.at.trackIndex} · ${owner.name}`}
-          onClose={dismiss(tune, () => setTune(null))}
-        >
-          <AutotunePanel {...tuned.at} />
-        </FloatingPanel>
-      )}
     </section>
   );
 }
 
-/** El menú de una fila: lo que no se hace todos los días, y quitar, lejos de la mezcla. */
-function RowMenu({
+/** El menú de una fila, y de su ventana: lo que no se hace todos los días, y quitar, lejos de la mezcla. */
+export function RowMenu({
   row,
   full,
   onDone,
@@ -513,8 +469,8 @@ function RowMenu({
   full: boolean;
   onDone: () => void;
   onToggle: () => void;
-  /** Elegir otro efecto: para ponerlo delante o en su lugar. */
-  onPick: (where: { before: Id } | { instead: Row }) => void;
+  /** Elegir otro efecto: para ponerlo delante o en su lugar. La ventana no tiene dónde enseñar esa lista. */
+  onPick?: (where: { before: Id } | { instead: Row }) => void;
   onDuplicate: () => void;
   onPaste: () => void;
   onRemove: () => void;
@@ -536,10 +492,12 @@ function RowMenu({
       <button className="menu-item" onClick={run(onToggle)}>
         {slot.enabled ? tr('Apagar', 'Turn off') : tr('Encender', 'Turn on')}
       </button>
-      <button className="menu-item" onClick={run(() => onPick({ instead: row }))}>
-        {tr('Cambiar por otro…', 'Replace with another…')}
-      </button>
-      {!full && (
+      {onPick && (
+        <button className="menu-item" onClick={run(() => onPick({ instead: row }))}>
+          {tr('Cambiar por otro…', 'Replace with another…')}
+        </button>
+      )}
+      {onPick && !full && (
         <button className="menu-item" onClick={run(() => onPick({ before: slot.id }))}>
           {tr('Añadir uno delante…', 'Add one before…')}
         </button>

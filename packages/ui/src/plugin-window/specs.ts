@@ -1,0 +1,43 @@
+/** Cómo es la ventana de cada efecto: su tamaño y su perilla grande. Solo datos. */
+
+import { type EffectKind, type ParamSpec } from '@orbit/core';
+import type { Size } from '../widgets/floating-place';
+
+export interface FxLook {
+  size: Size;
+  /** El parámetro que manda, en grande, en los que no llevan gráfica. */
+  hero?: string;
+}
+
+const S: Size = { w: 420, h: 360 };
+const L: Size = { w: 780, h: 500 };
+
+/** Los que no están van a la pequeña, con su primer parámetro en grande. */
+const LOOKS: Partial<Record<EffectKind, FxLook>> = {
+  eq: { size: L },
+  analyzer: { size: L },
+  autotune: { size: { w: 680, h: 640 } },
+  compressor: { size: S, hero: 'threshold' },
+  limiter: { size: S, hero: 'gain' },
+  gate: { size: S, hero: 'threshold' },
+  reverb: { size: S, hero: 'size' },
+  convolver: { size: S, hero: 'decay' },
+  vinyl: { size: S, hero: 'crackle' },
+  delay: { size: S, hero: 'feedback' },
+  chorus: { size: S, hero: 'depth' },
+  flanger: { size: S, hero: 'depth' },
+  phaser: { size: S, hero: 'depth' },
+  distortion: { size: S, hero: 'drive' },
+  bitcrush: { size: S, hero: 'bits' },
+  autofilter: { size: S, hero: 'cutoff' },
+  stereo: { size: S, hero: 'width' },
+  plugin: { size: { w: 580, h: 400 } },
+};
+
+export function fxLook(kind: string, specs: readonly ParamSpec[]): FxLook {
+  const known = Object.hasOwn(LOOKS, kind) ? LOOKS[kind as EffectKind] : undefined;
+  return known ?? { size: S, hero: specs.find((s) => !s.options)?.key };
+}
+
+/** Por debajo de este ancho, A/B se va a «más» y la mezcla es la última perilla. */
+export const NARROW = 560;

@@ -162,23 +162,13 @@ describe('autotune de canal: modo MIDI', () => {
   });
 });
 
-describe('la lista de efectos abre el panel del Autotune', () => {
-  const list = readSource('editors/fx-chain/FxChain.tsx');
-
+describe('la lista de efectos abre la ventana del Autotune', () => {
   it('también en el canal: la pestaña Efectos usa la misma lista, con su dirección', () => {
     expect(readSource('editors/channel/FxTab.tsx')).toContain("<FxChain at={{ chain: 'channel', channelId: channel.id }} />");
   });
 
-  it('su nombre abre el panel flotante, el mismo que en el Mixer, y no despliega perillas', () => {
-    expect(list).toMatch(/<FloatingPanel[\s\S]{0,400}memoryKey="autotune"[\s\S]{0,400}<AutotunePanel \{\.\.\.tuned\.at\} \/>/);
-    expect(list).toMatch(/slot\.id === openId && slot\.kind !== 'autotune' && <FxEditor/);
-  });
-
-  it('quitar el efecto o cambiar de canal cierra el panel', () => {
-    // Se guarda QUÉ efecto está abierto, no en qué hueco: si ya no está, no hay panel.
-    expect(list).toContain('const tuned = rowOf(tune?.id);');
-    expect(list).toContain('{tune && tuned && (');
-    // Y otra cadena es otra lista, que empieza sin nada abierto.
-    expect(list).toContain('<Chain key={chainKey(at)} at={at} />');
+  it('su nombre abre la ventana de efecto, como los demás, con el panel dentro', () => {
+    expect(readSource('editors/fx-chain/FxChain.tsx')).toContain('toggleFxWindow(slot, root.current');
+    expect(readSource('plugin-window/bodies/FxBody.tsx')).toContain('<AutotunePanel {...at} framed />');
   });
 });

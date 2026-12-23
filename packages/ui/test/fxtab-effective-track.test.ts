@@ -25,7 +25,7 @@ import { applyCommand, createChannel, createEmptyProject } from '@orbit/core';
 import { chainOwner } from '../src/editors/fx-chain/chain-owner';
 import { readSource } from './read-source';
 
-const editor = readSource('editors/fx-chain/FxEditor.tsx');
+const editor = readSource('plugin-window/bodies/PluginOwnView.tsx');
 const pluginView = readSource('plugins/PluginView.tsx');
 
 describe('efectos del canal: el scope de un insert propio mide la pista EFECTIVA, no channel.mixerTrack crudo', () => {
