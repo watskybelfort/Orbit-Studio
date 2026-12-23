@@ -40,6 +40,11 @@ export class Reloj {
     this.beat = 0;
   }
 
+  /** Si ya se oye algo: desde el primer aviso del motor hasta que se para. */
+  get enMarcha(): boolean {
+    return this.andando;
+  }
+
   /** Posición dentro del compás, de 0 a `largo`. Parado, 0. */
   leer(ahora: number): number {
     if (!this.andando) return 0;

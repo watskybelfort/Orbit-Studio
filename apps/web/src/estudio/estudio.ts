@@ -9,16 +9,31 @@
  * Se carga cuando alguien va a tocar, no antes (`islas/`).
  */
 
-import { createProjectFromTemplate, ProjectStore } from '@orbit/core';
+import { createProjectFromTemplate, newId, ProjectStore } from '@orbit/core';
 import { AudioEngine } from '@orbit/engine';
+import worklet from '../../../../packages/engine/src/worklet/kernel.worklet?worker&url';
+import { comandoDeGolpe } from '../anillo/compas';
+import type { Hueco } from '../anillo/geometria';
 import { Reloj } from './reloj';
 
-/** Con qué volumen entra. Bajo a propósito: nadie sabe cómo tiene puestos los altavoces quien visita. */
-const VOLUMEN_INICIAL = 10 ** (-12 / 20);
+/** Con qué volumen entra: -12 dB. Bajo a propósito: nadie sabe cómo tiene puestos los altavoces quien visita. */
+const VOLUMEN_INICIAL = 0.25;
 
-/** Figuras del beat de portada, en segundos: a 140 BPM, una semicorchea y una corchea. */
+/**
+ * Las cinco ondas del emblema, cuando suena: una banda cada una, con la más
+ * grave en el centro, que es la más alta. De qué frecuencia a cuál (Hz), y entre
+ * qué niveles se mueve en este beat (dB, medidos): así las cinco bailan.
+ */
+const BANDAS = [
+  [1100, 4200, -60, -35],
+  [90, 280, -40, -25],
+  [30, 90, -36, -16],
+  [280, 1100, -48, -31],
+  [4200, 14000, -52, -34],
+] as const;
+
+/** A 140 BPM, en segundos: lo que tarda en entrar y en irse. */
 const SEMICORCHEA = 60 / 140 / 4;
-const CORCHEA = SEMICORCHEA * 2;
 
 /** Lo que tarda en callar la cola de la reverb tras parar. Hasta entonces el motor sigue, en silencio. */
 const COLA_MS = 2500;
@@ -32,6 +47,10 @@ export interface Estudio {
   parar(fundido?: number): void;
   /** Ganancia lineal, de 0 a 1. */
   volumen(ganancia: number): void;
+  /** Pone o quita un golpe del compás, con el mismo comando que la app. */
+  golpe(hueco: Hueco, poner: boolean): void;
+  /** Cuánto suena cada banda, de 0 a 1, antes del volumen. Escribe en `en`. */
+  bandas(en: Float32Array): void;
 }
 
 export function crearEstudio(): Estudio {
@@ -39,6 +58,8 @@ export function crearEstudio(): Estudio {
   const engine = new AudioEngine();
   const reloj = new Reloj();
   let salida: GainNode | null = null;
+  let oido: AnalyserNode | null = null;
+  let espectro = new Float32Array(0);
   let volumen = VOLUMEN_INICIAL;
   let sonando = false;
   /** Cuenta los play y los stop: el último que se pidió es el que vale. */
@@ -48,8 +69,13 @@ export function crearEstudio(): Estudio {
     salida = ctx.createGain();
     salida.gain.value = 0;
     salida.connect(ctx.destination);
-    return salida;
+    oido = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.72 });
+    oido.connect(salida);
+    espectro = new Float32Array(oido.frequencyBinCount);
+    return oido;
   };
+  // El kernel son dos tercios de la descarga: que venga ya, para que el primer clic no lo espere.
+  void fetch(worklet).catch(() => undefined);
 
   /** Lleva la salida a `meta` en `segundos`, desde donde esté. */
   function fundir(meta: number, segundos: number): void {
@@ -106,7 +132,21 @@ export function crearEstudio(): Estudio {
       volumen = Math.max(0, Math.min(1, ganancia));
       if (sonando) fundir(volumen, 0.03);
     },
+
+    golpe(hueco, poner) {
+      const comando = comandoDeGolpe(store.project, hueco, poner, newId);
+      if (comando) store.dispatch(comando);
+    },
+
+    bandas(en) {
+      if (!oido) return void en.fill(0);
+      oido.getFloatFrequencyData(espectro);
+      const porHz = oido.fftSize / oido.context.sampleRate;
+      BANDAS.forEach(([de, a, suelo, techo], i) => {
+        let pico = -Infinity;
+        for (let j = Math.max(1, Math.round(de * porHz)); j < a * porHz; j++) pico = Math.max(pico, espectro[j]!);
+        en[i] = Math.max(0, Math.min(1, (pico - suelo) / (techo - suelo)));
+      });
+    },
   };
 }
-
-export { CORCHEA };
