@@ -1822,7 +1822,11 @@ export class KernelCore {
         for (let q = 0; q < GS_TAIL - GS_CUR; q++) st[o + GS_TAIL + q] = st[o + GS_CUR + q]!;
       }
     }
-    chain.load(transients, nT, k, srcBase, step, hop, read);
+    chain.srcBase = srcBase;
+    chain.step = step;
+    chain.hop = hop;
+    chain.read = read;
+    chain.seek(transients, nT, k);
     const segSrc = chain.src;
     const boundary = chain.boundary;
     const u = tOut - chain.out;
@@ -1877,7 +1881,7 @@ export class KernelCore {
     if (k >= 0 && u < tail) {
       const fade = 1 - u / tail;
       const prev = k - 1 >= 0 && transients![k - 1]! > srcBase ? k - 1 : -1;
-      chain.load(transients, nT, prev, srcBase, step, hop, read);
+      chain.seek(transients, nT, prev);
       const pu = tOut - chain.out;
       const pg = Math.floor(pu / hop);
       const pin = pu - pg * hop;

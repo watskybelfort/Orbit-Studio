@@ -254,6 +254,15 @@ export class GrainChain {
   boundary = 0;
   /** Último arranque de grain que no lee más allá de `boundary`. */
   maxStart = 0;
+  /**
+   * Geometría con la que `seek` carga un tramo. En campos y no en argumentos: en
+   * `process()`, los decimales de una llamada que el JIT no inlina se empaquetan
+   * uno a uno (la cola de 2 ms de cada golpe dejaba 36 KB/s de basura).
+   */
+  srcBase = 0.5;
+  step = 0.5;
+  hop = 0.5;
+  read = 0.5;
 
   /**
    * Origen, salida y límite del tramo `k` (-1 = antes del primer ataque). El
@@ -270,6 +279,16 @@ export class GrainChain {
     hop: number,
     read: number,
   ): void {
+    this.srcBase = srcBase;
+    this.step = step;
+    this.hop = hop;
+    this.read = read;
+    this.seek(transients, nT, k);
+  }
+
+  /** Lo mismo que `load`, con la geometría que ya está en los campos. */
+  seek(transients: Float64Array | null, nT: number, k: number): void {
+    const srcBase = this.srcBase;
     const segSrc = k < 0 ? srcBase : transients![k]!;
     let next = k + 1;
     if (k < 0 && transients) {
@@ -285,9 +304,9 @@ export class GrainChain {
     }
     const boundary = transients && next < nT ? transients[next]! : Infinity;
     this.src = segSrc;
-    this.out = k < 0 ? 0 : (segSrc - srcBase) / step;
+    this.out = k < 0 ? 0 : (segSrc - srcBase) / this.step;
     this.boundary = boundary;
-    this.maxStart = Math.max(segSrc, boundary - 2 * hop * read);
+    this.maxStart = Math.max(segSrc, boundary - 2 * this.hop * this.read);
   }
 
   /** Arranque de un ancla de la cadena: el ataque (grain 0) o su nominal. */
