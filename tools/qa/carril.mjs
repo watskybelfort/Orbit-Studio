@@ -21,7 +21,15 @@
 // Los turnos son por el dueño del PC, que está trabajando a la vez: pruebas,
 // tipos y compilaciones de todos los carriles se reparten entre uno y cuatro
 // huecos según la memoria y los hilos libres, van con prioridad baja (lo suyo
-// pasa antes), y cada Vitest usa cuatro procesos, no uno por hilo.
+// pasa antes), y cada Vitest usa cuatro procesos, no uno por hilo. Lo corto (los
+// tipos, o de uno a tres archivos de pruebas) tiene su propia fila, con prioridad
+// normal y dos hilos: detrás de las baterías largas, comprobar un archivo de diez
+// segundos esperaba ocho minutos.
+//
+// Dos ajustes más, medidos con el PC lleno. `npx` tarda de 8 a 30 s solo en
+// arrancar: se llama directo al programa (2 s). Y con prioridad baja una prueba
+// sana puede pasar de los 5 s que da Vitest por defecto: por turnos se le dan 20.
+// La puerta de una versión se pasa con lo de siempre: `--testTimeout=5000`.
 //
 // Vitest guarda además lo ya compilado en el `node_modules` del carril. Medido con
 // el PC lleno: tres archivos de pruebas de `ui`, 57 s y 19 caídas por tiempo sin
@@ -122,6 +130,18 @@ function queue(dir) {
   });
 }
 
+/** El sitio que guardó quien se cansó de esperar hace poco desde esta misma copia, o null. */
+function savedPlace(file) {
+  try {
+    const fresh = Date.now() - statSync(file).mtimeMs < 10 * 60_000;
+    const since = Number(readFileSync(file, 'utf8'));
+    unlinkSync(file);
+    return fresh && since > 0 ? since : null;
+  } catch {
+    return null; // no había, o lo acaba de usar otra orden de la misma copia
+  }
+}
+
 let arrivals = 0;
 
 /**
@@ -130,11 +150,17 @@ let arrivals = 0;
  * que llegaron después. El primer hueco vale
  * siempre; los demás, solo si hay memoria y sobran los cuatro hilos que usa un Vitest:
  * con el procesador lleno, dos a la vez tardan lo mismo y además caen por tiempo.
+ * Quien agota la espera guarda su sitio a nombre de `who`: al volver no empieza de cero.
  */
-export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, idle = measureIdle, waitMs = 1000, tries = 540 } = {}) {
+export async function withTurn(dir, work, { free = () => freemem() / 2 ** 30, idle = measureIdle, waitMs = 1000, tries = 540, who = basename(process.cwd()) } = {}) {
   mkdirSync(dir, { recursive: true });
-  const ticket = `${Date.now()}-${process.pid}-${String(++arrivals).padStart(4, '0')}.espera`;
-  const slot = await waitSlot(dir, ticket, { free, idle, waitMs, tries }).finally(() => {
+  const place = join(dir, `${who}.sitio`);
+  const since = savedPlace(place) ?? Date.now();
+  const ticket = `${since}-${process.pid}-${String(++arrivals).padStart(4, '0')}.espera`;
+  const slot = await waitSlot(dir, ticket, { free, idle, waitMs, tries }).catch((e) => {
+    writeFileSync(place, String(since));
+    throw e;
+  }).finally(() => {
     if (existsSync(join(dir, ticket))) unlinkSync(join(dir, ticket));
   });
   try {
@@ -171,12 +197,34 @@ async function waitSlot(dir, ticket, { free, idle, waitMs, tries }) {
     }
     threads = await idle(waitMs);
   }
-  throw new Error('nueve minutos sin turno: hay demasiado en marcha. Sigue con otra cosa y vuelve a intentarlo');
+  throw new Error('nueve minutos sin turno: hay demasiado en marcha. Tu sitio en la cola queda guardado diez minutos: vuelve a lanzarlo');
 }
 
-/** La orden de un turno: a Vitest se le pide la caché, salvo que ya diga algo de ella. */
-export const turnCommand = (args) =>
-  args.includes('vitest') && !args.some((a) => a.includes('fsModuleCache')) ? [...args, '--experimental.fsModuleCache'] : args;
+/** Lo que se le pide a Vitest en un turno, si la orden no dice ya otra cosa. */
+const VITEST_EXTRAS = { fsModuleCache: '--experimental.fsModuleCache', testTimeout: '--testTimeout=20000', hookTimeout: '--hookTimeout=30000' };
+
+/** La orden de un turno, con lo que se le pide a Vitest. Vale también dentro de un `bash -c`. */
+export function turnCommand(args) {
+  const line = args.join(' ');
+  const extras = Object.entries(VITEST_EXTRAS).filter(([name]) => !line.includes(name)).map(([, flag]) => flag);
+  if (args.includes('vitest')) return [...args, ...extras];
+  return args.map((a, i) => (args[i - 1] === '-c' ? a.replace(/\bvitest run\b/g, ['$&', ...extras].join(' ')) : a));
+}
+
+const PROGRAMS = { vitest: 'vitest/vitest.mjs', tsc: 'typescript/bin/tsc', eslint: 'eslint/bin/eslint.js' };
+/** Una orden lanzada desde la raíz de la copia, sin pasar por npx. */
+export const withoutNpx = (line) => line.replace(/\bnpx (vitest|tsc|eslint)\b/g, (_, name) => `node node_modules/${PROGRAMS[name]}`);
+
+/** ¿Es corta? Los tipos, o Vitest con uno a tres archivos por su nombre. Lo que encadena órdenes no lo es. */
+export function isShort(args) {
+  const line = args.join(' ');
+  if (/&&|;|\|\|/.test(line)) return false;
+  const words = line.split(/\s+\d?[|>]/)[0].split(/\s+/);
+  if (words.includes('tsc')) return true;
+  if (!words.includes('vitest')) return false;
+  const what = words.slice(words.indexOf('vitest') + 1).filter((w) => w !== 'run' && !w.startsWith('-'));
+  return what.length > 0 && what.length <= 3 && what.every((w) => /\.test\.tsx?$/.test(w));
+}
 
 async function main([command, name, ...rest]) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -188,11 +236,20 @@ async function main([command, name, ...rest]) {
   // Los carriles comparten las referencias de git: dos `fetch` a la vez chocan. De uno en uno.
   const gitTurn = (work) => withTurn(join(turns, 'git'), work, { free: () => 2, waitMs: 300, tries: 1500 });
 
-  // En Windows, los procesos hijos heredan la prioridad baja.
-  if (command === 'turno' || command === 'subir') setPriority(0, constants.priority.PRIORITY_BELOW_NORMAL);
+  const shortTurn = (work) => withTurn(join(turns, 'corto'), work, { free: () => Math.min(4, freemem() / 2 ** 30) });
+
+  const light = { ...process.env, VITEST_MAX_WORKERS: '2', GOMAXPROCS: '2' }; // los tipos son un programa de Go
+
   if (command === 'turno') {
-    const env = { ...process.env, VITEST_MAX_WORKERS: '4' };
-    process.exitCode = await withTurn(turns, () => spawnSync(turnCommand([name, ...rest]).map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' '), { shell: true, stdio: 'inherit', env }).status ?? 1);
+    const args = [name, ...rest];
+    const short = isShort(args);
+    // En Windows, los procesos hijos heredan la prioridad baja.
+    if (!short) setPriority(0, constants.priority.PRIORITY_BELOW_NORMAL);
+    const env = short ? light : { ...process.env, VITEST_MAX_WORKERS: '4' };
+    const line = turnCommand(args).map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' ');
+    const here = realpathSync.native(process.cwd()) === realpathSync.native(root);
+    const run = () => spawnSync(here ? withoutNpx(line) : line, { shell: true, stdio: 'inherit', env }).status ?? 1;
+    process.exitCode = await (short ? shortTurn(run) : withTurn(turns, run));
     return undefined;
   }
   if (command === 'nuevo') {
@@ -211,7 +268,7 @@ async function main([command, name, ...rest]) {
     if (git(lane, 'status', '--porcelain', '--untracked-files=no')) throw new Error('hay cambios sin commit: haz commit o deshazlos tú');
     for (let attempt = 1; attempt <= 5; attempt++) {
       await gitTurn(() => git(lane, 'pull', '-q', '--rebase', 'origin', 'main')); // si choca, se resuelve a mano y se vuelve a llamar
-      await withTurn(turns, () => execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { cwd: lane, stdio: 'inherit' }));
+      await shortTurn(() => execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { cwd: lane, stdio: 'inherit', env: light }));
       try {
         await gitTurn(() => git(lane, 'push', '-q', 'origin', 'HEAD:main'));
         return console.log(`subido: ${git(lane, 'log', '-1', '--format=%h %s')}`);

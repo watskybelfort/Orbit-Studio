@@ -1,9 +1,9 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- guion .mjs sin tipos
-import { idleThreads, lanePath, linkModules, turnCommand, turnsFor, unlinkModules, withTurn } from './carril.mjs';
+import { idleThreads, isShort, lanePath, linkModules, turnCommand, turnsFor, unlinkModules, withoutNpx, withTurn } from './carril.mjs';
 
 const base = resolve(tmpdir(), 'orbit-carriles');
 
@@ -112,11 +112,51 @@ describe('carril: turnos para lo pesado', () => {
     expect(idleThreads(antes, antes)).toBe(0); // sin tiempo entre las dos, no se inventa nada
   });
 
-  it('a Vitest se le pide la caché; a lo demás y a quien ya decide, nada', () => {
-    expect(turnCommand(['npx', 'vitest', 'run', 'packages/core'])).toEqual(['npx', 'vitest', 'run', 'packages/core', '--experimental.fsModuleCache']);
+  it('a Vitest se le piden caché y tiempo de sobra; a lo demás y a quien ya decide, nada', () => {
+    const extras = ['--experimental.fsModuleCache', '--testTimeout=20000', '--hookTimeout=30000'];
+    expect(turnCommand(['npx', 'vitest', 'run', 'packages/core'])).toEqual(['npx', 'vitest', 'run', 'packages/core', ...extras]);
     expect(turnCommand(['npx', 'tsc', '--noEmit'])).toEqual(['npx', 'tsc', '--noEmit']);
-    const sin = ['npx', 'vitest', 'run', '--experimental.fsModuleCache=false'];
-    expect(turnCommand(sin)).toEqual(sin);
+    const puerta = ['npx', 'vitest', 'run', '--experimental.fsModuleCache=false', '--testTimeout=5000', '--hookTimeout=10000'];
+    expect(turnCommand(puerta)).toEqual(puerta);
+    // Envuelta en `bash -c` va dentro de la orden: detrás se la quedaría bash.
+    expect(turnCommand(['bash', '-c', 'npx vitest run a.test.ts 2>&1 | tail'])).toEqual(['bash', '-c', `npx vitest run ${extras.join(' ')} a.test.ts 2>&1 | tail`]);
+  });
+
+  it('sin npx se llama al mismo programa: los tres existen donde se dice', () => {
+    expect(withoutNpx('npx vitest run a.test.ts')).toBe('node node_modules/vitest/vitest.mjs run a.test.ts');
+    expect(withoutNpx('npx electron-vite build')).toBe('npx electron-vite build');
+    for (const name of ['vitest', 'tsc', 'eslint']) {
+      const file = withoutNpx(`npx ${name}`).slice('node '.length);
+      expect(existsSync(resolve(import.meta.dirname, '..', '..', file)), file).toBe(true);
+    }
+  });
+
+  it('lo corto va por su fila: los tipos y de uno a tres archivos por su nombre', () => {
+    const corto = (linea: string) => isShort(linea.split(' '));
+    for (const si of ['npx tsc --noEmit', 'npx vitest run a.test.ts', 'npx vitest run a.test.ts b.test.tsx c.test.ts --reporter=dot']) {
+      expect(corto(si), si).toBe(true);
+    }
+    expect(isShort(['bash', '-c', 'npx vitest run a.test.ts 2>&1 | tail -20'])).toBe(true);
+    for (const no of ['npx vitest run', 'npx vitest run packages/ui', 'npx vitest run a.test.ts packages/core', 'npx vitest run a.test.ts b.test.ts c.test.ts d.test.ts', 'npm run build', 'npx eslint .']) {
+      expect(corto(no), no).toBe(false);
+    }
+    expect(isShort(['bash', '-c', 'npx vitest run a.test.ts && npx vitest run'])).toBe(false);
+  });
+
+  it('quien agota la espera guarda su sitio: al volver pasa antes que quien llegó después', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orbit-turnos-test-'));
+    const orden: string[] = [];
+    const pedir = (who: string, tries: number) => withTurn(dir, () => { orden.push(who); }, { free: () => 1, waitMs: 3, tries, who });
+    writeFileSync(join(dir, '0.turno'), String(process.pid)); // ocupado por uno vivo
+    await expect(pedir('primero', 2)).rejects.toThrow('queda guardado');
+    const segundo = pedir('segundo', 2000);
+    await new Promise((r) => setTimeout(r, 10));
+    const vuelve = pedir('primero', 2000);
+    await new Promise((r) => setTimeout(r, 10));
+    unlinkSync(join(dir, '0.turno'));
+    await Promise.all([segundo, vuelve]);
+    expect(orden).toEqual(['primero', 'segundo']);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   it('un turno de un proceso muerto se recupera; el de uno vivo se respeta', async () => {
