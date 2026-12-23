@@ -10,6 +10,10 @@
 // quien trabaja. Se conduce con tools/qa/orbit-drive.mjs. El modo sin ventana
 // lo pone el main (apps/desktop/src/main/qa-instance.ts), solo en desarrollo.
 //
+// Siempre MUDAS (`--mute-audio` de Chromium): el motor suena igual por dentro
+// —medidores, render y análisis no cambian— pero no sale por los altavoces de
+// quien está trabajando.
+//
 // Nunca se cierra por nombre de proceso: `taskkill /IM electron.exe` mataría
 // también el Orbit abierto y a los demás agentes.
 import { spawn, execFileSync } from 'node:child_process';
@@ -50,13 +54,13 @@ async function start(n) {
   let child;
   if (n === 0) {
     const cli = join(dirname(require.resolve('electron-vite/package.json')), 'bin', 'electron-vite.js');
-    child = spawn(process.execPath, [cli, 'dev', '--', `--user-data-dir=${dir}`], options);
+    child = spawn(process.execPath, [cli, 'dev', '--', '--mute-audio', `--user-data-dir=${dir}`], options);
   } else {
     const first = await page(9230);
     if (!first) throw new Error('arranca antes la 0: es la que levanta Vite y compila el main');
     options.env.ELECTRON_RENDERER_URL = new URL(first.url).origin;
     options.env.NODE_ENV = 'development';
-    child = spawn(require('electron'), ['.', `--user-data-dir=${dir}`], options);
+    child = spawn(require('electron'), ['.', '--mute-audio', `--user-data-dir=${dir}`], options);
   }
   child.unref();
   writeFileSync(stateFile(n), JSON.stringify({ n, pid: child.pid, cdp, bridge, info, dir, size }));
