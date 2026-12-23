@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatPercent, tr, formatUnit } from '@orbit/core';
 import { ScaleSlider } from './ScaleSlider';
 import { PopupButton, Slider, Tile } from '../kit';
+import { titleOf } from '../kit/tip-host';
 import { useUiStyle } from '../kit/use-ui-style';
 import { AiSection } from './AiSection';
 import { GallerySection } from './GallerySection';
@@ -140,7 +141,7 @@ function applyRowFilter(body: HTMLElement, query: string): void {
   const items: SettingsFilterItem[][] = nodesOf.map((nodes) =>
     nodes.map((node) => ({
       kind: node.classList.contains('set-heading') ? 'heading' : 'row',
-      text: `${node.textContent ?? ''} ${node.dataset['keywords'] ?? ''} ${node.getAttribute('title') ?? ''}`,
+      text: `${node.textContent ?? ''} ${node.dataset['keywords'] ?? ''} ${titleOf(node) ?? ''}`,
     })),
   );
   // La categoría entera a la vez: una sección sin nada que case se esconde

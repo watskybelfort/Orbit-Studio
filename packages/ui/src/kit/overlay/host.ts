@@ -9,6 +9,7 @@
  */
 
 import { elementsAt } from '../elements-at';
+import { installTips } from '../tip-host';
 import { DRAG_PX, dropped, escapeCloses, hangsFrom, pressCloses, type CloseReason, type Layer, type Press } from './stack';
 
 export interface Live extends Layer {
@@ -145,6 +146,11 @@ export function installOverlays(view: Window): void {
   if (installed.has(view)) return;
   installed.add(view);
   const doc = view.document;
+  // Antes que nadie: el clic que se queda un menú también quita el globo.
+  installTips(view, (target) => {
+    const menus = layersOf(view).filter((l) => l.kind === 'menu');
+    return menus.length > 0 && !menus.some((l) => l.el.contains(target));
+  });
 
   // El clic que cierra se queda aquí ENTERO: soltar, clic y clic derecho también.
   let eating = false;

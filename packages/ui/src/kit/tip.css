@@ -1,0 +1,30 @@
+/* El globo de un control (`tip-host.ts`): el material de los menús (`.popup`), la letra
+   de la app y, si tiene tecla, detrás y en gris. Lo coloca el JS con `translate`. */
+
+@layer kit {
+  .tip {
+    position: fixed;
+    inset: 0 auto auto 0;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: 300px;
+    margin: 0;
+    padding: 5px 9px;
+    overflow: visible;
+    border-color: var(--hairline);
+    border-radius: var(--radius);
+    color: var(--text);
+    font: 500 var(--text-sm) / 1.35 var(--font-ui);
+    white-space: pre-line;
+    text-wrap: pretty;
+    pointer-events: none;
+    user-select: none;
+    transition: none;
+  }
+
+  .tip__key {
+    margin-left: 8px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+}

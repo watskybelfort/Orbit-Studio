@@ -31,6 +31,7 @@ import { leaveFading, relay, takeOver } from './exit';
 import { focusSurface, giveBack, hasFocus, installOverlays, nextLayerId, opener, pushLayer, type Live } from './host';
 import { clickBelow, hoverOff, hoverOn } from './keys';
 import type { CloseReason, Layer } from './stack';
+import { titleOf } from '../tip-host';
 import './overlay.css';
 import '../menu.css';
 
@@ -101,7 +102,7 @@ const CONTAINED = {
 const FIRST = 'button:not([disabled],[aria-disabled=true]),[role^=menuitem]:not([aria-disabled=true]),input,select,textarea';
 
 const nameOf = (el: Element | null): string =>
-  (el?.getAttribute('aria-label') ?? el?.getAttribute('title') ?? (el?.matches('button') ? el.textContent : null) ?? '').trim().slice(0, 80);
+  (el?.getAttribute('aria-label') ?? titleOf(el) ?? (el?.matches('button') ? el.textContent : null) ?? '').trim().slice(0, 80);
 
 export function Overlay({
   kind,
@@ -156,9 +157,9 @@ export function Overlay({
 
     if (instant) relay();
     const source = placement === 'pointer' ? spot.current : placement === 'free' ? null : (anchor as HTMLElement | null);
-    if (placement === 'below') {
+    if (placement === 'below' || nested) {
       // Lo que mide sin topes, por si no cabe en ningún lado (`--ov-below`,
-      // `--ov-above`). Antes de enseñarlo: después ya estaría acotado.
+      // `--ov-above` y los del submenú). Antes de enseñarlo: después ya estaría acotado.
       el.style.setProperty('--ov-w', `${el.offsetWidth}px`);
       el.style.setProperty('--ov-h', `${el.offsetHeight}px`);
     }
