@@ -87,9 +87,12 @@ export type StoreListener = () => void;
 /**
  * `mergeKey` es el del `dispatch` que lo originó (undefined en undo/redo): la
  * colaboración lo lleva en la entrada del log para que el receptor funda la
- * ráfaga igual que el emisor (auditoría 2026-12-17, 01-H2).
+ * ráfaga igual que el emisor (auditoría 2026-12-17, 01-H2). `inverse` es lo que
+ * deshace ESTE comando, no la ráfaga: dice qué había antes.
  */
-export type CommandListener = (cmd: Command, origin: string, label: string, mergeKey?: string) => void;
+export type CommandListener = (
+  cmd: Command, origin: string, label: string, mergeKey: string | undefined, inverse: Command,
+) => void;
 
 const MAX_HISTORY = 500;
 const MERGE_WINDOW_MS = 800;
@@ -184,13 +187,13 @@ export class ProjectStore {
     return () => this.beforeReplaceListeners.delete(listener);
   }
 
-  private emit(cmd: Command, origin: string, label: string, mergeKey?: string) {
+  private emit(cmd: Command, inverse: Command, origin: string, label: string, mergeKey?: string) {
     // Un intento que puede terminar en «no ha pasado nada» (el salto de
     // `restoreBranch`) no emite nada AÚN: guarda los eventos en un buffer. Si el
     // intento prospera se sueltan todos (si no, la sala no converge: el otro cliente
     // se queda sin el salto); si se rechaza, se tiran, porque no pasó nada que contar.
     if (this.silencioso !== null) {
-      this.silencioso.push({ cmd, origin, label, mergeKey });
+      this.silencioso.push({ cmd, inverse, origin, label, mergeKey });
       return;
     }
     this.version++;
@@ -208,7 +211,7 @@ export class ProjectStore {
     }
     for (const l of this.commandListeners) {
       try {
-        l(cmd, origin, label, mergeKey);
+        l(cmd, origin, label, mergeKey, inverse);
       } catch (err) {
         console.warn('[orbit] listener de comandos roto:', err);
       }
@@ -217,7 +220,13 @@ export class ProjectStore {
 
   // ── Dispatch / undo / redo ────────────────────────────────────────────────
 
-  dispatch(cmd: Command, opts: DispatchOptions = {}): void {
+  /**
+   * Aplica un comando, lo apunta en el historial, se lo cuenta a quien escuche y
+   * devuelve su inverso. null = no cambió nada: a quien iba ya no está (otro lo quitó
+   * mientras lo arrastrabas). Entonces no es un paso —Ctrl+Z tiene que deshacer
+   * algo— ni hay nada que contar.
+   */
+  dispatch(cmd: Command, opts: DispatchOptions = {}): Command | null {
     const origin = opts.origin ?? 'local';
     const label = opts.label ?? describeCommand(cmd);
     // El historial guarda una FOTO del comando, tomada antes de aplicarlo.
@@ -229,6 +238,7 @@ export class ProjectStore {
     // traspaso del cambio de idioma, crítico ronda 2 N-02) chocaba con «Ya
     // existe: nota». Lo mismo, abajo, con el inverso que aplican undo y redo.
     const { snapshot, inverse } = this.applyFollowingSlots(cmd, origin);
+    if (doesNothing(inverse)) return null;
     // El mundo cambió: un paso que ayer no podía aplicarse puede aplicar hoy
     // (Claude repuso la entidad) y uno bloqueado no puede quedarse bloqueado
     // por una decisión vieja.
@@ -271,7 +281,8 @@ export class ProjectStore {
     // La foto, no `cmd`: aplicado, ya no es lo que se pidió. En un lote que crea un
     // patrón y le pone notas, el `addPattern` las lleva dentro, y quien lo reciba
     // por la sala rechazaría el lote entero («Ya existe: nota»).
-    this.emit(snapshot, origin, label, opts.mergeKey);
+    this.emit(snapshot, inverse, origin, label, opts.mergeKey);
+    return inverse;
   }
 
   /**
@@ -459,7 +470,7 @@ export class ProjectStore {
       // El mundo cambió: los bloqueos de la otra dirección ya no valen.
       this.redoBlocked.clear();
       this.undoBlocked.clear();
-      this.emit(entry.inverse, origin, `${tr('Deshacer', 'Undo')}: ${entry.label}`);
+      this.emit(entry.inverse, redoInverse, origin, `${tr('Deshacer', 'Undo')}: ${entry.label}`);
       return true;
     }
     return false;
@@ -493,7 +504,7 @@ export class ProjectStore {
       this.undoStack.push(redone);
       this.redoBlocked.clear();
       this.undoBlocked.clear();
-      this.emit(entry.inverse, origin, `${tr('Rehacer', 'Redo')}: ${entry.label}`);
+      this.emit(entry.inverse, undoInverse, origin, `${tr('Rehacer', 'Redo')}: ${entry.label}`);
       return true;
     }
     return false;
@@ -644,7 +655,7 @@ export class ProjectStore {
    * Eventos encolados mientras hay un intento que puede rechazarse (ver `emit`).
    * `null` = fuera de un intento.
    */
-  private silencioso: { cmd: Command; origin: string; label: string; mergeKey?: string }[] | null = null;
+  private silencioso: { cmd: Command; inverse: Command; origin: string; label: string; mergeKey?: string }[] | null = null;
 
   /**
    * Cuántas entradas de este origen habría que REHACER para llegar a `boundary`
@@ -847,7 +858,7 @@ export class ProjectStore {
     const eventos = this.silencioso;
     this.silencioso = null;
     if (!ok) return 0;
-    for (const e of eventos ?? []) this.emit(e.cmd, e.origin, e.label, e.mergeKey);
+    for (const e of eventos ?? []) this.emit(e.cmd, e.inverse, e.origin, e.label, e.mergeKey);
 
     this.stashRedo(origin, branch.anchorId);
     this.branches = this.branches.filter((b) => b.id !== branch.id);

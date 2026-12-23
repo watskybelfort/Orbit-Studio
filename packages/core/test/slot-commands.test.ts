@@ -253,3 +253,20 @@ it('en un lote que además cambia efectos de sitio, cada paso va al que esté en
   store.undo();
   expect(read(store.project, 'insert-a')).toEqual({ time: slot('x').params['time'], mix: 1 });
 });
+
+describe('lo que ya no tiene a quién tocar', () => {
+  it('no es un paso de Deshacer ni se le cuenta a nadie', () => {
+    const store = new ProjectStore(createEmptyProject('Mezcla'));
+    store.dispatch({ type: 'setTempo', tempo: 91 });
+    const told: string[] = [];
+    store.subscribeCommands((cmd) => told.push(cmd.type));
+    // El envío y el efecto que se estaban arrastrando los acaba de quitar otro.
+    expect(store.dispatch({ type: 'patchSend', trackIndex: 1, target: 2, patch: { pan: 0.4 } })).toBeNull();
+    expect(store.dispatch({ type: 'setEffectParam', trackIndex: 1, slotIndex: 0, slotId: 'ido', key: 'mix', value: 1 })).toBeNull();
+    expect(told).toEqual([]);
+    store.undo();
+    expect(store.project.tempo).toBe(140);
+    expect(store.dispatch({ type: 'setTempo', tempo: 92 })).toEqual({ type: 'setTempo', tempo: 140 });
+    expect(told).toEqual(['setTempo', 'setTempo']);
+  });
+});

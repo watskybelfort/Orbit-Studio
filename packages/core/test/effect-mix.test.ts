@@ -34,8 +34,9 @@ function withEffects(...slots: EffectSlot[]): ProjectStore {
   return store;
 }
 const mixes = (p: Project): (number | undefined)[] => p.mixer[RETURN]!.slots.filter(Boolean).map((s) => s?.mix);
-const send = (store: ProjectStore, from = VOICE, to = RETURN): void =>
+const send = (store: ProjectStore, from = VOICE, to = RETURN): void => {
   store.dispatch(addSendCommand(store.project, from, to));
+};
 
 /** Lo que hace que una pista tenga sonido propio. */
 const OWN_SOUND: [string, (store: ProjectStore) => void][] = [
