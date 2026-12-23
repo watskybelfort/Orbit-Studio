@@ -91,6 +91,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Shift+↑ · Shift+↓', what: tr('Probar en el canal elegido el sonido anterior o el siguiente, sin tocar sus notas', 'Try the previous or next sound on the selected channel, leaving its notes alone') },
       { keys: tr('Arrastrar un sonido', 'Drag a sound'), what: tr('Sobre un canal, cambia su sonido; entre dos, crea un canal ahí', 'Onto a channel, changes its sound; between two, creates a channel there') },
       { keys: 'Alt+C', what: tr('Duplicar el canal elegido, con sus notas', 'Duplicate the selected channel, with its notes') },
+      { keys: 'Ctrl+Shift+← · Ctrl+Shift+→', what: tr('Girar un paso el ritmo del canal elegido: lo que sale por un lado entra por el otro', 'Rotate the selected channel’s rhythm one step: what leaves one side comes in on the other') },
     ],
   },
   {

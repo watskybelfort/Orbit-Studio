@@ -62,6 +62,7 @@ import {
   newId,
   patternInUse,
   planChannelDrop,
+  rotate,
   tr,
   trackOfChannel,
   formatGain,
@@ -81,6 +82,7 @@ import { stepSound, TRIAL_SHOW_MS, useSoundTrial } from '../../browser/sound-tri
 import { bubble, pulledInto, type BubbleOwner } from '../../kit/bubble';
 import { notifyBanner } from '../../state/bounce';
 import { IconChevron, IconSearch } from '../../icons';
+import { useEditorKeys } from '../../hooks/editor-keys';
 import { defaultPluginParams } from '../../state/plugin-parse';
 import { InstrumentPluginView } from '../../plugins/PluginView';
 import { reportActivity } from '../../collab/presence';
@@ -105,6 +107,7 @@ import {
 } from '../../state/app';
 import { CHANNEL_COLOR_DEFAULT } from '../../theme/palette';
 import { previewNote } from '../../state/active-notes';
+import { editNotes } from '../../state/edit-notes';
 import { usePluginsStore, type PluginInfo } from '../../state/plugins';
 import { useProject } from '../../state/useProject';
 import { useUiStore } from '../../state/ui';
@@ -118,7 +121,7 @@ import {
   RACK_FILTERS,
 } from './filters';
 import { getChannelDrag, isChannelDrag, setChannelDrag } from './channel-drag';
-import { useRackKeys } from './rack-keys';
+import { RACK_KEYS } from './rack-keys';
 import { useSoundDrop } from './useSoundDrop';
 import { asSingleCommand, createGroupBusCommands, setGroupBusCommands } from './group-bus';
 import { humanizeStepsCommand, randomizeStepsCommand } from './step-tools';
@@ -241,11 +244,28 @@ export function ChannelRack() {
     useUiStore.setState(selectionFor(ch.kind, copy.channelId));
   };
 
-  const keys = useRackKeys(rootRef, (key) => {
+  /** Gira el ritmo del canal un paso: lo que sale por un lado entra por el otro. */
+  const rotateSteps = (channelId: Id, dir: -1 | 1) => {
+    if (!pattern) return;
+    const notes = pattern.notes[channelId] ?? [];
+    editNotes(
+      { patternId: pattern.id, channelId },
+      notes,
+      rotate(notes, { by: dir * STEP, length: pattern.length }),
+      tr('Girar los pasos', 'Rotate the steps'),
+      `rotate:${pattern.id}:${channelId}`,
+    );
+  };
+
+  const keys = useEditorKeys(rootRef, RACK_KEYS, (key, repeat) => {
     const channelId = channelInUse(project, selectedChannelId);
     if (channelId === undefined) return false;
+    if (key === 'rotate-left' || key === 'rotate-right') {
+      rotateSteps(channelId, key === 'rotate-left' ? -1 : 1);
+      return true;
+    }
     if (key === 'duplicate') {
-      duplicateChannel(channelId, true);
+      if (!repeat) duplicateChannel(channelId, true);
       return true;
     }
     return stepSound(channelId, key === 'sound-prev' ? -1 : 1);
@@ -1586,6 +1606,13 @@ interface ChannelRowProps {
   onContextMenu: (e: ReactMouseEvent<HTMLElement>) => void;
 }
 
+/** Dónde está el nombre de un canal; con el rack desplazado, el borde por el que se fue. */
+function inSight(el: HTMLElement) {
+  const box = el.getBoundingClientRect();
+  const view = el.closest('.iw-body, .detached-fill')?.getBoundingClientRect();
+  return view ? pulledInto(view, box) : box;
+}
+
 function ChannelRow({
   channel,
   channelIndex,
@@ -1606,13 +1633,6 @@ function ChannelRow({
   dropSide,
   dropHint,
   onDragStart,
-/** Dónde está el nombre de un canal; con el rack desplazado, el borde por el que se fue. */
-function inSight(el: HTMLElement) {
-  const box = el.getBoundingClientRect();
-  const view = el.closest('.iw-body, .detached-fill')?.getBoundingClientRect();
-  return view ? pulledInto(view, box) : box;
-}
-
   onDragEnd,
   onDragOverRow,
   onDropRow,
