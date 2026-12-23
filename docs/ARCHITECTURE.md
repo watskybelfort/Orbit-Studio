@@ -142,6 +142,9 @@
   las notas vivas del canal `midiSource` (secuenciador + teclado) a
   `setTargetNotes`. `watchTune(slotId)` publica el tono del slot vigilado en
   `MeterFrame.tune` / `tuneLatency`.
+  `watchSlots(slots)` hace lo mismo con cualquier efecto, hasta cuatro a la vez:
+  niveles, reducción, valores vivos y, de uno, el audio (`MeterFrame.slot…`,
+  `dsp/slot-meter.ts`). Un efecto cuenta lo suyo con `readMeter`/`readDetail`.
 - **Mensajes ligeros de perilla (v3.20)**: `effectParam`, `effectState`,
   `inputEffectParam(s)` e `inputEffectState` cambian un efecto sin snapshot
   ni recompilar. Los manda `ui/state/app.ts` cuando el último cambio del store

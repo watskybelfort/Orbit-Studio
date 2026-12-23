@@ -22,6 +22,7 @@
 import type { CompiledEffect } from '../protocol';
 import type { EffectUnit } from './effects';
 import { PdcDelay } from './pdc-delay';
+import type { SlotMeter } from './slot-meter';
 
 /** Lo que tarda un efecto en entrar o en irse. */
 const FADE_SECONDS = 0.01;
@@ -82,6 +83,8 @@ function fadeIn(bl: Float32Array, br: Float32Array, n: number, from: number, fad
 export class FxSlot {
   /** Su sitio en la cadena. */
   at = 0;
+  /** Quien mira lo que hace, si alguien mira. */
+  meter: SlotMeter | null = null;
   /** Lo más que puede llegar a retrasar la señal, en muestras. */
   readonly maxLatency: number;
   /** El seco, retrasado lo mismo que un efecto que va tarde (02-H3). null = va a tiempo. */
@@ -139,6 +142,15 @@ export class FxSlot {
     this.unit.reset();
   }
 
+  /** Un bloque apagado: no toca el audio. Si alguien mira, ve que sale lo que entra. */
+  rest(bl: Float32Array, br: Float32Array, n: number): void {
+    this.clean();
+    const meter = this.meter;
+    if (meter === null) return;
+    meter.before(bl, br, n);
+    meter.after(bl, br, n, null);
+  }
+
   /**
    * Como diga el slot y sin fundido: para una cadena que estaba callada. Con
    * `rise`, lo que entra al hueco sube desde 0: al desmutear, un efecto que
@@ -170,6 +182,8 @@ export class FxSlot {
       fadeIn(bl, br, n, this.risen, this.fade);
       this.risen += n;
     }
+    const meter = this.meter;
+    if (meter !== null) meter.before(bl, br, n);
     const unit = this.unit;
     const mix = this.slot.mix;
     const rampMix = !Number.isNaN(this.prevMix[0]!) && this.prevMix[0]! !== mix;
@@ -212,6 +226,7 @@ export class FxSlot {
     }
     if (moving) this.crossfade(bl, br, n);
     if (!isAudio(bl, br, n)) this.recover(bl, br, n);
+    if (meter !== null) meter.after(bl, br, n, unit);
   }
 
   /**

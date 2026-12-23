@@ -13,6 +13,7 @@ import {
   effectSpecs,
   findParamSpec,
   soundParam,
+  type ParamSpec,
 } from '@orbit/core';
 import type {
   CompiledAudioClip,
@@ -26,9 +27,19 @@ import type {
   FromKernel,
   InputCaptureChunk,
   MeterFrame,
+  SlotWatch,
   ToKernel,
 } from './protocol';
-import { TUNE_POINT_STRIDE, TUNE_WATCH_POINTS } from './protocol';
+import {
+  SLOT_DETAIL,
+  SLOT_LIVE,
+  SLOT_POINTS,
+  SLOT_POINT_STRIDE,
+  SLOT_TAP,
+  SLOT_WATCH_MAX,
+  TUNE_POINT_STRIDE,
+  TUNE_WATCH_POINTS,
+} from './protocol';
 import {
   EVENT_STRIDE,
   EV_CHANNEL,
@@ -43,6 +54,7 @@ import {
 import { createEffect, type EffectUnit } from './dsp/effects';
 import { FxSlot, chainLatency, copyAudio, fxFade, linkChain } from './dsp/fx-slot';
 import { PdcDelay } from './dsp/pdc-delay';
+import { SlotMeter } from './dsp/slot-meter';
 import {
   convolverIrPending,
   drainConvolverIrOutbox,
@@ -189,6 +201,7 @@ const FRAME_TUNE = 4;
 const FRAME_INPUT_PEAKS = 5;
 const FRAME_CAPTURE = 6; // y el siguiente: L y R
 const FRAME_INPUT = 8; // de cuatro en cuatro por ruta: cruda L y R, impresa L y R
+const FRAME_SLOTS = FRAME_INPUT + 4 * MAX_INPUT_ROUTES; // y los cuatro siguientes: puntos, vivos, detalle y los dos audios
 /** Más de lo que mide ninguno (el mayor, una captura entera). */
 const FRAME_SIZES = CAPTURE_BUFFER * 2;
 
@@ -754,6 +767,16 @@ export class KernelCore {
   private tuneHead = 0;
   private tuneCount = 0;
 
+  /*
+   * Efectos vigilados (`watchSlots`): lo pedido, el hueco que es cada uno (null
+   * = no está) y las claves de sus parámetros. Se resuelven entre bloques; por
+   * bloque solo se cierra el punto de cada medidor.
+   */
+  private slotWatch: readonly SlotWatch[] = [];
+  private slotWatchIds: string[] = [];
+  private readonly slotWatched: (FxSlot | null)[] = new Array<FxSlot | null>(SLOT_WATCH_MAX).fill(null);
+  private readonly slotKeys: (readonly ParamSpec[])[] = new Array<readonly ParamSpec[]>(SLOT_WATCH_MAX).fill([]);
+  private readonly slotMeters = Array.from({ length: SLOT_WATCH_MAX }, () => new SlotMeter());
 
 
 
@@ -1133,6 +1156,9 @@ export class KernelCore {
       case 'watchTune':
         this.watchSlotId = msg.slotId;
         this.resolveWatch();
+        break;
+      case 'watchSlots':
+        this.watchSlots(msg.slots);
         break;
     }
   }
@@ -2774,7 +2800,7 @@ export class KernelCore {
     for (let s = 0; s < chain.length; s++) {
       const fx = chain[s]!;
       if (fx.idle) {
-        fx.clean();
+        fx.rest(bl, br, n);
         continue;
       }
       const sc = fx.slot.sidechainSource;
@@ -3654,6 +3680,48 @@ export class KernelCore {
     }
     this.rebuildMidiTargets();
     this.resolveWatch();
+    this.resolveSlots();
+  }
+
+  /** Lo que se mira a partir de ahora: el audio, solo del primero que lo pida. */
+  private watchSlots(slots: readonly SlotWatch[]): void {
+    let tapped = false;
+    const next = slots.slice(0, SLOT_WATCH_MAX).map((w): SlotWatch => {
+      const tap = tapped ? 0 : w.tap;
+      tapped ||= tap !== 0;
+      return { slotId: w.slotId, tap };
+    });
+    for (let k = 0; k < SLOT_WATCH_MAX; k++) {
+      const was = this.slotWatch[k];
+      const now = next[k];
+      // El que sigue igual no pierde sus puntos porque otra ventana se abra.
+      if (was && now && was.slotId === now.slotId && was.tap === now.tap) continue;
+      this.slotMeters[k]!.restart(now?.tap ?? 0);
+    }
+    this.slotWatch = next;
+    this.resolveSlots();
+  }
+
+  /** Busca el hueco de cada efecto vigilado, como `resolveWatch`. Si es otro, su medidor empieza de cero. */
+  private resolveSlots(): void {
+    const watched = this.slotWatched;
+    const found = watched.map((_, k): FxSlot | null => {
+      const id = this.slotWatch[k]?.slotId;
+      if (id === undefined) return null;
+      let fx = this.fxSlots.get(id);
+      for (let r = 0; r < MAX_INPUT_ROUTES && !fx; r++) fx = this.inputFxSlots.get(`${id}@${r}`);
+      return fx ?? null;
+    });
+    for (const fx of watched) if (fx !== null) fx.meter = null;
+    for (let k = 0; k < SLOT_WATCH_MAX; k++) {
+      const fx = found[k]!;
+      if (fx !== watched[k]) this.slotMeters[k]!.restart(this.slotWatch[k]?.tap ?? 0);
+      watched[k] = fx;
+      // Pedido dos veces, lo mide el primero.
+      if (fx !== null && fx.meter === null) fx.meter = this.slotMeters[k]!;
+      this.slotKeys[k] = fx === null ? [] : effectSpecs(fx.slot.kind);
+    }
+    this.slotWatchIds = this.slotWatch.map((w, k) => (found[k] ? w.slotId : ''));
   }
 
   /**
@@ -3819,6 +3887,7 @@ export class KernelCore {
         const g = implicit ? this.inputGain : this.routeGain[r]!;
         if (!this.inputChainActive(r)) {
           // Sin efectos de entrada encendidos: el camino de siempre.
+          this.watchRestingInput(this.inputFx[r]!, cl, cr, count, g);
           if (!monitorOn || !dl || !dr) continue;
           for (let i = 0; i < count; i++) {
             dl[i]! += cl[i]! * g;
@@ -4688,6 +4757,7 @@ export class KernelCore {
     // Medidor de afinación: después de la mesa, cuando ya corrió el slot
     // vigilado (insert o entrada).
     if (this.watchUnit !== null) this.readWatchedTune();
+    for (let k = 0; k < this.slotWatch.length; k++) this.slotMeters[k]!.commit();
 
     if (countIn) this.mixCountIn(outL, outR, n);
   }
@@ -4730,9 +4800,24 @@ export class KernelCore {
    */
   private runInputChain(chain: readonly FxSlot[], wl: Float32Array, wr: Float32Array, n: number): number {
     for (let s = 0; s < chain.length; s++) {
-      if (!chain[s]!.idle) chain[s]!.process(wl, wr, n, null, null);
+      if (chain[s]!.idle) chain[s]!.rest(wl, wr, n);
+      else chain[s]!.process(wl, wr, n, null, null);
     }
     return chainLatency(chain);
+  }
+
+  /** Los vigilados de una cadena de entrada apagada entera: les llega lo mismo que sale. */
+  private watchRestingInput(chain: readonly FxSlot[], cl: Float32Array, cr: Float32Array, n: number, g: number): void {
+    let watched = false;
+    for (let s = 0; s < chain.length; s++) if (chain[s]!.meter !== null) watched = true;
+    if (!watched) return;
+    const wl = this.inWorkL;
+    const wr = this.inWorkR;
+    for (let i = 0; i < n; i++) {
+      wl[i] = cl[i]! * g;
+      wr[i] = cr[i]! * g;
+    }
+    for (let s = 0; s < chain.length; s++) chain[s]!.rest(wl, wr, n);
   }
 
   /** Las cadenas de entrada que no han pasado por este bloque se quedan vacías. */
@@ -4997,6 +5082,7 @@ export class KernelCore {
         this.tuneCount = 0;
       }
     }
+    if (this.slotWatch.length > 0) this.slotFrame(frame, reuse);
     if (this.captureTrack >= 0 && this.capturePos > 0) {
       // Lo grabado desde el frame anterior, en bruto (la UI lo concatena).
       frame.captureL = this.frameCopy(reuse, FRAME_CAPTURE, this.captureL, this.capturePos);
@@ -5008,6 +5094,39 @@ export class KernelCore {
     this.trackSumSq.fill(0);
     this.meterSamples = 0;
     return frame;
+  }
+
+  /** Lo de los efectos vigilados, en el cuadro. */
+  private slotFrame(frame: MeterFrame, reuse: boolean): void {
+    const points = this.frameArray(reuse, FRAME_SLOTS, SLOT_WATCH_MAX * SLOT_POINTS * SLOT_POINT_STRIDE);
+    const live = this.frameArray(reuse, FRAME_SLOTS + 1, SLOT_WATCH_MAX * SLOT_LIVE);
+    points.fill(0);
+    live.fill(NaN);
+    frame.slotIds = this.slotWatchIds;
+    frame.slotPoints = points;
+    frame.slotPointCount = 0;
+    frame.slotLive = live;
+    for (let k = 0; k < this.slotWatch.length; k++) {
+      const meter = this.slotMeters[k]!;
+      frame.slotPointCount = meter.drainPoints(points, k * SLOT_POINTS * SLOT_POINT_STRIDE);
+      const fx = this.slotWatched[k]!;
+      if (fx === null) continue;
+      const keys = this.slotKeys[k]!;
+      const params = fx.slot.params;
+      for (let j = 0; j < keys.length && j < SLOT_LIVE; j++) live[k * SLOT_LIVE + j] = params[keys[j]!.key] ?? keys[j]!.default;
+      if (fx.unit.readDetail !== undefined) {
+        if (frame.slotDetail === undefined) {
+          frame.slotDetail = this.frameArray(reuse, FRAME_SLOTS + 2, SLOT_WATCH_MAX * SLOT_DETAIL);
+          frame.slotDetail.fill(NaN);
+        }
+        fx.unit.readDetail(frame.slotDetail, k * SLOT_DETAIL);
+      }
+      if (this.slotWatch[k]!.tap !== 0) {
+        frame.slotTapA = this.frameArray(reuse, FRAME_SLOTS + 3, SLOT_TAP);
+        frame.slotTapB = this.frameArray(reuse, FRAME_SLOTS + 4, SLOT_TAP);
+        meter.readTaps(frame.slotTapA, frame.slotTapB);
+      }
+    }
   }
 
   /**

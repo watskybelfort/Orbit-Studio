@@ -13,6 +13,7 @@ import {
   type FromKernel,
   type InputCaptureChunk,
   type MeterFrame,
+  type SlotWatch,
   type ToKernel,
 } from './protocol';
 import { stretchTransients } from './render/stretch';
@@ -418,6 +419,15 @@ export class AudioEngine {
    */
   watchTune(slotId: string | null): void {
     this.send({ type: 'watchTune', slotId });
+  }
+
+  /**
+   * Efectos cuyos niveles, reducción y valores vivos se quieren ver (PLG-13):
+   * hasta cuatro, y el audio de uno solo. Llegan en `MeterFrame.slot…`. La lista
+   * sustituye a la anterior: quien tenga varias ventanas las junta antes.
+   */
+  watchSlots(slots: readonly SlotWatch[]): void {
+    this.send({ type: 'watchSlots', slots });
   }
 
   /**

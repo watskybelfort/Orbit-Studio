@@ -495,6 +495,13 @@ export type ToKernel =
    */
   | { type: 'watchTune'; slotId: string | null }
   /**
+   * Qué efectos se miran (PLG-13): hasta `SLOT_WATCH_MAX`, de insert, de canal
+   * o de entrada (de entrada, la instancia de la PRIMERA ruta que lo tenga). Lo
+   * que hacen sale en `MeterFrame.slotIds` y los `slot…` que lo siguen. La lista
+   * sustituye a la anterior; vacía, apaga.
+   */
+  | { type: 'watchSlots'; slots: readonly SlotWatch[] }
+  /**
    * Arranques de grain de un clip estirado o transpuesto, calculados en el
    * hilo de la UI (`render/stretch-plan.ts`) en respuesta a un
    * `stretchRequest`. El kernel los lee en vez de buscar cada empalme WSOLA
@@ -607,6 +614,55 @@ export interface MeterFrame {
   tune?: Float32Array;
   /** Latencia del efecto vigilado, en muestras (para alinear entrada y salida). */
   tuneLatency?: number;
+
+  /**
+   * Los efectos vigilados (`watchSlots`), en su orden: el hueco `k` de los
+   * arrays de abajo es de `slotIds[k]`. '' = ese ya no está en el proyecto.
+   * Ausentes todos si no se vigila nada.
+   */
+  slotIds?: readonly string[];
+  /**
+   * `SLOT_WATCH_MAX` huecos × `SLOT_POINTS` puntos × `SLOT_POINT_STRIDE`:
+   * [picoEntrada, picoSalida, gananciaMín, auxiliar], lineales, un punto por
+   * bloque y el más antiguo primero. La ganancia es 1 sin reducción. El
+   * auxiliar depende del efecto: compresor y puerta, el nivel que oye el
+   * detector; limitador, el pico ya empujado por su `gain`; filtro, el corte en
+   * Hz; los demás, 0.
+   */
+  slotPoints?: Float32Array;
+  /** Puntos nuevos desde el cuadro anterior, los mismos para todos los huecos. */
+  slotPointCount?: number;
+  /**
+   * `SLOT_WATCH_MAX` × `SLOT_LIVE` valores de AHORA, con su curva o su LFO
+   * encima, en el orden de los parámetros del efecto. NaN donde no hay.
+   */
+  slotLive?: Float32Array;
+  /** `SLOT_WATCH_MAX` × `SLOT_DETAIL`: lo que el efecto cuente además (`readDetail`). NaN donde no hay. */
+  slotDetail?: Float32Array;
+  /** Las últimas `SLOT_TAP` muestras del que lleva `tap`: antes, o el lado izquierdo de la salida. */
+  slotTapA?: Float32Array;
+  /** Y después, o el lado derecho. */
+  slotTapB?: Float32Array;
+}
+
+/** Cuántos efectos se pueden mirar a la vez. */
+export const SLOT_WATCH_MAX = 4;
+/** Puntos por hueco y cuadro: uno por bloque entre dos cuadros. */
+export const SLOT_POINTS = 16;
+export const SLOT_POINT_STRIDE = 4;
+/** Valores vivos por hueco. */
+export const SLOT_LIVE = 32;
+/** Lo más que cuenta un efecto en `readDetail`. */
+export const SLOT_DETAIL = 64;
+/** Muestras de audio por lado de un `tap`. Potencia de 2. */
+export const SLOT_TAP = 2048;
+
+/** 0 = solo niveles · 1 = el audio de antes y el de después, en mono · 2 = la salida, L y R. */
+export type SlotTap = 0 | 1 | 2;
+export interface SlotWatch {
+  slotId: string;
+  /** Solo lo tiene uno: el primero que lo pida. */
+  tap: SlotTap;
 }
 
 export type FromKernel =

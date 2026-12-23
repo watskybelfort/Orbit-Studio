@@ -158,6 +158,21 @@ describe('basura en dsp/: HeapNumbers que el GC del worklet tenía que recoger',
     }, 30_000);
   }
 
+  // Y con alguien mirándolos (PLG-13): los que cuentan cuánto bajan, con el audio de antes y de después.
+  // Con más calentamiento: `FxSlot.process` corre por bloque y no por muestra, así que su código optimizado llega más tarde.
+  // Medido en la cadena del máster: 71 KB/s a los 4 s, 23 a los 8 y 0 a los 21.
+  for (const f of GOLDEN_FIXTURES) {
+    const slot = f.build().mixer.flatMap((t) => t.slots).find((s) => s && ['compressor', 'limiter', 'gate', 'autofilter'].includes(s.kind));
+    if (!slot) continue;
+    it(`${f.name}, vigilado: < ${BUDGET} KB/s`, async () => {
+      const core = coreFor(f);
+      core.handleMessage({ type: 'watchSlots', slots: [{ slotId: slot.id, tap: 1 }] });
+      const res = await dspAllocations(core, 1500, BUDGET, 8000);
+      core.dispose();
+      expect(res.kbPerSec, res.where.slice(0, 5).join(' · ')).toBeLessThan(BUDGET);
+    }, 30_000);
+  }
+
   it('y la medida muerde: un Biquad.tick sin inlinear sí empaqueta', async () => {
     // Control: el mismo `tick` llamado desde un punto megamórfico (cinco
     // clases detrás: V8 no inlinea ninguna) devuelve un double empaquetado

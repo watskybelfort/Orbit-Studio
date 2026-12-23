@@ -48,6 +48,14 @@ export interface EffectUnit {
    * Devuelve cuántos puntos escribió (≤ out.length/4). Sin voz: midi = NaN.
    */
   readPitch?(out: Float32Array): number;
+  /**
+   * Lo que hizo en el último bloque: `out[at]`, la ganancia más baja (lineal, 1 = no bajó); `out[at + 1]`, su dato propio
+   * (ver `MeterFrame.slotPoints`). Solo se llama si alguien mira. Sin alocar, y leyendo de un `Float64Array`: un campo con
+   * decimales que se escribe en cada bloque se empaqueta.
+   */
+  readMeter?(out: Float64Array, at: number): void;
+  /** Lo que no cabe en dos números, una vez por cuadro: hasta `SLOT_DETAIL` desde `out[at]`. Devuelve cuántos. */
+  readDetail?(out: Float32Array, at: number): number;
 }
 
 const dbToLin = (db: number) => Math.pow(10, db / 20);
@@ -175,6 +183,8 @@ class CompressorUnit implements EffectUnit {
    * que se planta una envolvente ≤ 1e-6).
    */
   private quietBelow = 0;
+  /** Para `readMeter`: ganancia más baja del bloque y nivel más alto del detector. */
+  private readonly meter = new Float64Array([1, 0]);
 
   constructor(private sr: number) {}
 
@@ -196,6 +206,13 @@ class CompressorUnit implements EffectUnit {
     this.env.value = 0;
     this.makeupNow = this.makeupLin;
     this.fresh = true;
+    this.meter[0] = 1;
+    this.meter[1] = 0;
+  }
+
+  readMeter(out: Float64Array, at: number): void {
+    out[at] = this.meter[0]!;
+    out[at + 1] = this.meter[1]!;
   }
 
   process(l: Float32Array, r: Float32Array, n: number, scL: Float32Array | null, scR: Float32Array | null): void {
@@ -209,6 +226,8 @@ class CompressorUnit implements EffectUnit {
     const makeupStep = (this.makeupLin - makeup) / n;
     this.fresh = false;
     this.makeupNow = this.makeupLin;
+    let lowest = 1;
+    let loudest = 0;
     for (let i = 0; i < n; i++) {
       makeup += makeupStep;
       const det = Math.max(Math.abs(detL[i]!), Math.abs(detR[i]!));
@@ -219,6 +238,7 @@ class CompressorUnit implements EffectUnit {
       let env = det + fcoef * (prevEnv - det);
       if (env < 1e-30) env = 0;
       follower.value = env;
+      if (env > loudest) loudest = env;
       if (env < quietBelow) {
         // Bajo el umbral: la misma ganancia que da el camino largo, sin él.
         l[i]! *= makeup;
@@ -234,10 +254,14 @@ class CompressorUnit implements EffectUnit {
         const x = over + this.knee / 2;
         gr = ((1 / this.ratio - 1) * x * x) / (2 * this.knee);
       }
-      const g = dbToLin(gr) * makeup;
+      const down = dbToLin(gr);
+      if (down < lowest) lowest = down;
+      const g = down * makeup;
       l[i]! *= g;
       r[i]! *= g;
     }
+    this.meter[0] = lowest;
+    this.meter[1] = loudest;
   }
 }
 
@@ -302,6 +326,8 @@ class LimiterUnit implements EffectUnit {
   private histL = new Float64Array(TP_TAPS);
   private histR = new Float64Array(TP_TAPS);
   private histPos = 0;
+  /** Para `readMeter`: ganancia más baja del bloque y pico más alto, ya con `gain`. */
+  private readonly meter = new Float64Array([1, 0]);
 
   constructor(private sr: number) {}
 
@@ -325,6 +351,13 @@ class LimiterUnit implements EffectUnit {
     this.histL.fill(0);
     this.histR.fill(0);
     this.histPos = 0;
+    this.meter[0] = 1;
+    this.meter[1] = 0;
+  }
+
+  readMeter(out: Float64Array, at: number): void {
+    out[at] = this.meter[0]!;
+    out[at + 1] = this.meter[1]!;
   }
 
   /** Pico entre muestras del tramo que acaba de completar la historia (sobremuestreo ×4). */
@@ -354,6 +387,8 @@ class LimiterUnit implements EffectUnit {
     const gainStep = (this.gainIn - gain) / n;
     this.fresh = false;
     this.gainNow = this.gainIn;
+    let lowest = 1;
+    let loudest = 0;
     for (let i = 0; i < n; i++) {
       gain += gainStep;
       const inL = l[i]! * gain;
@@ -367,6 +402,7 @@ class LimiterUnit implements EffectUnit {
         this.histPos = (this.histPos + 1) % TP_TAPS;
         peak = Math.max(peak, this.interPeak(this.histL), this.interPeak(this.histR));
       }
+      if (peak > loudest) loudest = peak;
       const target = Math.min(1, this.ceilingLin / peak);
       // Encolar por el back manteniendo la monotonía (el mínimo queda al frente).
       while (this.dqCount > 0) {
@@ -388,6 +424,7 @@ class LimiterUnit implements EffectUnit {
       // la liberación solo actúa cuando el pico ya salió.
       if (windowMin < this.envGain) this.envGain = windowMin;
       else this.envGain = windowMin + (this.envGain - windowMin) * this.releaseCoef;
+      if (this.envGain < lowest) lowest = this.envGain;
       const outL = this.dl.read(LOOKAHEAD);
       const outR = this.dr.read(LOOKAHEAD);
       this.dl.write(inL);
@@ -396,6 +433,8 @@ class LimiterUnit implements EffectUnit {
       r[i] = outR * this.envGain;
       this.sampleIdx++;
     }
+    this.meter[0] = lowest;
+    this.meter[1] = loudest;
   }
 }
 
@@ -987,6 +1026,8 @@ class AutofilterUnit implements EffectUnit {
   private cutoffLive = -1;
   private resLive = -1;
   private readonly baseCoef: number = 0;
+  /** Para `readMeter`: el corte de ahora. */
+  private readonly meter = new Float64Array(1);
 
   constructor(private sr: number) {
     this.attackCoef = timeCoef(0.005, sr);
@@ -1019,6 +1060,10 @@ class AutofilterUnit implements EffectUnit {
     this.lastRes = -1;
     this.cutoffLive = this.cutoff;
     this.resLive = this.resonance;
+  }
+
+  readMeter(out: Float64Array, at: number): void {
+    out[at + 1] = this.meter[0]!;
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
@@ -1060,6 +1105,7 @@ class AutofilterUnit implements EffectUnit {
         this.lastRes = res;
         this.svfL.set(fc, res, this.sr);
         this.svfR.set(fc, res, this.sr);
+        this.meter[0] = fc;
       }
       // Por `tickAt` (la muestra en un `Float64Array`): con `tick(x, type)`
       // la muestra cruzaba la llamada de ida y de vuelta. Mismas cuentas.
@@ -1084,6 +1130,8 @@ class GateUnit implements EffectUnit {
   private releaseCoef = 0;
   private detCoefA: number = 0;
   private detCoefR: number = 0;
+  /** Para `readMeter`: ganancia más baja del bloque y nivel más alto del detector. */
+  private readonly meter = new Float64Array([1, 0]);
 
   constructor(private sr: number) {
     this.detCoefA = timeCoef(0.0005, sr);
@@ -1101,9 +1149,18 @@ class GateUnit implements EffectUnit {
   reset(): void {
     this.follower.value = 0;
     this.gain = 1;
+    this.meter[0] = 1;
+    this.meter[1] = 0;
+  }
+
+  readMeter(out: Float64Array, at: number): void {
+    out[at] = this.meter[0]!;
+    out[at + 1] = this.meter[1]!;
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
+    let lowest = 1;
+    let loudest = 0;
     for (let i = 0; i < n; i++) {
       const det = Math.max(Math.abs(l[i]!), Math.abs(r[i]!));
       // `EnvFollower.tick` escrito aquí (mismas cuentas, mismo suelo), como en
@@ -1114,6 +1171,7 @@ class GateUnit implements EffectUnit {
       let env = det + fcoef * (prevEnv - det);
       if (env < 1e-30) env = 0;
       follower.value = env;
+      if (env > loudest) loudest = env;
       const target = env >= this.thresholdLin ? 1 : 0;
       const coef = target > this.gain ? this.attackCoef : this.releaseCoef;
       this.gain = target + (this.gain - target) * coef;
@@ -1121,9 +1179,12 @@ class GateUnit implements EffectUnit {
       // atascada en 4,9e-324 (ver `EnvFollower`). Bajo 1e-30 la señal que
       // deja pasar está a −600 dB: inaudible; el golden no lo ve.
       if (this.gain < 1e-30) this.gain = 0;
+      if (this.gain < lowest) lowest = this.gain;
       l[i]! *= this.gain;
       r[i]! *= this.gain;
     }
+    this.meter[0] = lowest;
+    this.meter[1] = loudest;
   }
 }
 
