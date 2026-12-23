@@ -720,6 +720,12 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     [fx('clipper', { push: 9, ceiling: -1, knee: 0.35, listen: 0, match: 0, output: -2, quality: 1 })],
   ),
 
+  effectRig(
+    'fx-deesser',
+    'Orbit De-esser: el detector relativo y la estantería de polos fijos',
+    [fx('deesser', { freq: 5500, threshold: -20, cut: 8, attack: 0.001, release: 0.04, band: 0, listen: 0 })],
+  ),
+
   // La cadena de master de verdad: compresor + EQ + estéreo + limiter. Es la
   // que decide el sonido de CUALQUIER export, así que si algo se mueve aquí se
   // mueve en todo lo que salga del programa.

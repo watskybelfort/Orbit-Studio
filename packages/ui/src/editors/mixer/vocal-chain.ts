@@ -149,6 +149,12 @@ function item(kind: EffectKind, why: string, overrides: Record<string, number>, 
   return { kind, label: EFFECT_LABELS[kind], why, params: { ...defaultEffectParams(kind), ...overrides }, mix };
 }
 
+/**
+ * El brillo del EQ y el compresor suben las eses unos 3 dB: esto las deja como en la toma (medido, a menos de 0,2 dB).
+ * El boom bap no brilla y ya quedan donde estaban: no lo lleva.
+ */
+const DEESS = tr('Baja las eses que suben el EQ y el compresor', 'Turns down the esses that the EQ and compressor bring up');
+
 /** El plan de un estilo para el proyecto dado. */
 export function vocalChainPlan(style: VocalStyle, project: Pick<Project, 'key'>): VocalChainPlan {
   const key = autotuneKeyOf(project);
@@ -176,6 +182,7 @@ export function vocalChainPlan(style: VocalStyle, project: Pick<Project, 'key'>)
         item('compressor', tr('Compresión firme (4:1): la voz siempre delante', 'Firm compression (4:1): the vocal always up front'), {
           threshold: -20, ratio: 4, attack: 0.005, release: 0.1, knee: 6, makeup: 5,
         }),
+        item('deesser', DEESS, { cut: 6 }),
         item('delay', tr('Delay a 1/4, corto y filtrado, para rellenar entre frases', '1/4 delay, short and filtered, to fill between phrases'), {
           time: 5, feedback: 0.25, pingpong: 1, filter: 3200,
         }, 0.14),
@@ -191,6 +198,7 @@ export function vocalChainPlan(style: VocalStyle, project: Pick<Project, 'key'>)
         item('compressor', tr('Compresión media (3:1), ataque rápido', 'Medium compression (3:1), fast attack'), {
           threshold: -18, ratio: 3, attack: 0.004, release: 0.12, knee: 6, makeup: 4,
         }),
+        item('deesser', DEESS, { cut: 7 }),
         item('delay', tr('Delay a 1/8 con puntillo, el rebote del perreo', 'Dotted 1/8 delay, the perreo bounce'), {
           time: 4, feedback: 0.3, pingpong: 1, filter: 4000,
         }, 0.16),

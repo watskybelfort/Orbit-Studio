@@ -33,12 +33,12 @@ const FAMILIES: readonly { label: string; kinds: readonly EffectKind[] }[] = [
   { label: tr('Espacio', 'Space'), kinds: ['reverb', 'convolver', 'delay', 'stereo'] },
   { label: tr('Modulación', 'Modulation'), kinds: ['chorus', 'flanger', 'phaser'] },
   { label: tr('Color', 'Color'), kinds: ['distortion', 'bitcrush', 'vinyl'] },
-  { label: tr('Voz', 'Vocal'), kinds: ['autotune'] },
+  { label: tr('Voz', 'Vocal'), kinds: ['autotune', 'deesser'] },
   { label: tr('Medir', 'Metering'), kinds: ['analyzer'] },
 ];
 
 /** Lo que lleva una cadena vocal, en su orden: arriba en un canal de voz. */
-const VOICE_FIRST: readonly EffectKind[] = ['autotune', 'eq', 'compressor', 'gate', 'delay', 'reverb'];
+const VOICE_FIRST: readonly EffectKind[] = ['autotune', 'eq', 'compressor', 'deesser', 'gate', 'delay', 'reverb'];
 
 /** Palabras con las que se busca un efecto además de su nombre. */
 const KEYWORDS: Partial<Record<EffectKind, string>> = {
@@ -47,6 +47,7 @@ const KEYWORDS: Partial<Record<EffectKind, string>> = {
   compressor: 'comprimir compresion compresor compress compression dynamics sidechain side chain ducking pegamento glue pegada punch',
   limiter: 'limitador limitar master volumen limit loudness volume techo ceiling maximizar maximizer',
   clipper: 'recortar recorte recortador soft hard clipper clipping pico picos techo kclip standardclip',
+  deesser: 'eses ese sibilancia siseo seseo esses sibilance de esser desser silbido',
   gate: 'puerta ruido silencio noise gate silence respiraciones breath',
   reverb: 'sala reverberacion espacio room reverberation space hall hall cola tail placa plate ambiente',
   convolver: 'convolucion impulso sala convolution impulse room hall',

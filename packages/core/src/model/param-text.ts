@@ -141,6 +141,9 @@ export const PARAM_NAMES: Readonly<Record<string, Names>> = {
   Ceiling: ['Techo', 'Ceiling'],
   'True peak': ['Pico real', 'True peak'],
   Push: ['Empuje', 'Push'],
+  Freq: ['Frecuencia', 'Frequency'],
+  'Max cut': ['Reducción máxima', 'Max reduction'],
+  Band: ['Zona', 'Band'],
   Match: ['Igualar volumen', 'Match level'],
   'Hear cut': ['Oír lo quitado', 'Hear the cut'],
   Quality: ['Calidad', 'Quality'],
@@ -211,6 +214,7 @@ const SHORT_NAMES: Readonly<Record<string, Names>> = {
   HatGroup: ['Corte hats', 'Hat choke'],
   RootKey: ['Nota orig.', 'Root note'],
   Match: ['Igualar', 'Match'],
+  'Max cut': ['Reducción', 'Reduction'],
 };
 
 /** Opciones de un selector → cómo se leen. Lo que no está se lee igual en los dos. */
@@ -239,6 +243,8 @@ const OPTION_NAMES: Readonly<Record<string, Names>> = {
   Soft: ['Suave', 'Soft'],
   Hard: ['Dura', 'Hard'],
   Fold: ['Plegada', 'Fold'],
+  Esses: ['Solo las eses', 'Only the esses'],
+  'Whole voice': ['Toda la voz', 'Whole voice'],
   Aguda: ['Aguda', 'High'],
   Media: ['Media', 'Medium'],
   Grave: ['Grave', 'Low'],

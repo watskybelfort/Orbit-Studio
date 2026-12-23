@@ -403,6 +403,7 @@ export type EffectKind =
   | 'compressor'
   | 'limiter'
   | 'clipper'
+  | 'deesser'
   | 'reverb'
   | 'convolver'
   | 'vinyl'

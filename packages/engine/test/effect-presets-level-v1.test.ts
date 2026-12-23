@@ -98,6 +98,11 @@ const FOR: Record<string, readonly Sound[]> = {
   'clip-caja': ['caja'],
   'clip-bateria-redonda': ['bateria'],
   'clip-bombo-almacen': ['bombo'],
+  'deesser-trap': ['voz'],
+  'deesser-autotune': ['voz'],
+  'deesser-rap-grave': ['voz'],
+  'deesser-voz-aguda': ['voz'],
+  'deesser-hats': ['trap', 'bateria'],
   'eq-voz-clara': ['voz'],
   'eq-telefono': ['voz'],
   'eq-808-sin-barro': ['808'],
@@ -137,7 +142,7 @@ function through({ kind, params, mix = 1 }: EffectPreset, input: Float32Array): 
   return out.map((side) => side.map((wet, i) => wet * mix + input[i]! * (1 - mix))) as [Float32Array, Float32Array];
 }
 
-const KINDS: readonly EffectKind[] = ['compressor', 'limiter', 'clipper', 'eq', 'reverb', 'delay', 'distortion', 'autofilter'];
+const KINDS: readonly EffectKind[] = ['compressor', 'limiter', 'clipper', 'deesser', 'eq', 'reverb', 'delay', 'distortion', 'autofilter'];
 const CASES = KINDS.flatMap((kind) => effectPresets(kind).map((preset) => [preset.id, preset] as const));
 
 describe('cuánto sube cada preajuste', () => {

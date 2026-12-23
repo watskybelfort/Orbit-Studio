@@ -25,6 +25,7 @@ export interface EffectPreset {
 export const EFFECT_CONTEXT_KEYS: Partial<Record<EffectKind, readonly string[]>> = {
   // La calidad es latencia: en la entrada va a 1x para oírse al cantar.
   clipper: ['quality', 'listen'],
+  deesser: ['listen'],
 };
 
 const preset = (id: string, kind: EffectKind, name: string, why: string, params: Record<string, number>, mix?: number): EffectPreset => ({
@@ -143,6 +144,21 @@ export const EFFECT_PRESETS: readonly EffectPreset[] = [
   preset('clip-bombo-almacen', 'clipper', tr('Bombo de almacén', 'Warehouse kick'),
     tr('Bombo de techno aplastado contra el techo, duro y seguido.', 'A techno kick crushed against the ceiling, hard and steady.'),
     { push: 9, ceiling: -0.5, knee: 0.1, output: -5.5 }),
+  preset('deesser-trap', 'deesser', tr('Voz de trap', 'Trap vocal'),
+    tr('Tras el EQ y el compresor, devuelve las eses a como estaban en la toma.', 'After the EQ and the compressor, puts the esses back to where they were in the take.'),
+    { freq: 5500, threshold: -12, cut: 8 }),
+  preset('deesser-autotune', 'deesser', tr('Autotune brillante', 'Bright Autotune'),
+    tr('Para una voz afinada con mucho aire: busca más arriba y suelta antes.', 'For a tuned vocal with lots of air: looks higher and lets go sooner.'),
+    { freq: 7000, threshold: -15, cut: 10, release: 0.03 }),
+  preset('deesser-rap-grave', 'deesser', tr('Rap grave', 'Deep rap'),
+    tr('Las eses de una voz grave están más abajo.', 'The esses of a deep voice sit lower.'),
+    { freq: 4800, threshold: -12, cut: 7 }),
+  preset('deesser-voz-aguda', 'deesser', tr('Voz aguda', 'High voice'),
+    tr('Busca por encima de donde brilla la voz, para no apagarla.', 'Looks above where the voice shines, so it is not dulled.'),
+    { freq: 7600, threshold: -13, cut: 8 }),
+  preset('deesser-hats', 'deesser', tr('Hats que raspan', 'Harsh hats'),
+    tr('En el bus de batería: baja un poco el hat cuando suena solo.', 'On the drum bus: turns the hat down a little when it plays alone.'),
+    { freq: 9000, threshold: -6, cut: 5, attack: 0.0003, release: 0.06 }),
 ];
 
 /** Los de un efecto, en su orden. */

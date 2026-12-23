@@ -305,6 +305,16 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     // Cambia la latencia: no se automatiza.
     p('quality', 'Quality', 0, 3, 1, { options: ['1x', '2x', '4x', '8x'], static: true, more: true }),
   ],
+  // Las eses (dsp/deesser.ts). El umbral compara los agudos con el total: vale igual para una voz floja y una gritada.
+  deesser: [
+    p('freq', 'Freq', 2000, 12000, 5500, { unit: 'Hz', curve: 'exp' }),
+    p('cut', 'Max cut', 0, 18, 8, { unit: 'dB' }),
+    p('threshold', 'Thresh', -30, 0, -12, { unit: 'dB' }),
+    p('listen', 'Hear cut', 0, 1, 0, { options: ['Off', 'On'] }),
+    p('band', 'Band', 0, 1, 0, { options: ['Esses', 'Whole voice'], more: true }),
+    p('attack', 'Attack', 0.0002, 0.01, 0.001, { unit: 's', curve: 'exp', more: true }),
+    p('release', 'Release', 0.01, 0.2, 0.04, { unit: 's', curve: 'exp', more: true }),
+  ],
   reverb: [
     p('size', 'Size', 0, 1, 0.6),
     p('damp', 'Damp', 0, 1, 0.4),
@@ -428,6 +438,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   compressor: 'Orbit Comp',
   limiter: 'Orbit Limiter',
   clipper: 'Orbit Clip',
+  deesser: 'Orbit De-esser',
   reverb: 'Orbit Reverb',
   convolver: 'Orbit Convolver',
   vinyl: 'Orbit Vinyl',

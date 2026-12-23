@@ -292,7 +292,7 @@ describe('Cadena vocal: presets de core e «Imprimir el autotune al grabar»', (
     const track = store.project.mixer[1]!;
     expect(track.inputSlots?.[0]?.kind).toBe('autotune');
     if (EFFECT_PARAMS.autotune.some((s) => s.key === 'mode')) expect(track.inputSlots?.[0]?.params['mode']).toBe(1);
-    expect(track.slots.slice(0, 4).map((s) => s?.kind)).toEqual(['eq', 'compressor', 'delay', 'reverb']);
+    expect(track.slots.slice(0, 5).map((s) => s?.kind)).toEqual(['eq', 'compressor', 'deesser', 'delay', 'reverb']);
     expect(store.history.length).toBe(1);
     store.undo();
     expect(store.project.mixer[1]!.inputSlots).toBeUndefined();

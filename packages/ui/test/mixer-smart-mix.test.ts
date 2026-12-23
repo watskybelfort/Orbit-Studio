@@ -122,7 +122,7 @@ describe('cadena vocal por estilo', () => {
     const cmd = vocalChainCommand(plan, store.project.mixer[1]!, 1, id)!;
     store.dispatch(cmd);
     const kinds = store.project.mixer[1]!.slots.map((s) => s?.kind ?? null);
-    expect(kinds.slice(0, 6)).toEqual(['gate', 'autotune', 'eq', 'compressor', 'delay', 'reverb']);
+    expect(kinds.slice(0, 7)).toEqual(['gate', 'autotune', 'eq', 'compressor', 'deesser', 'delay', 'reverb']);
     expect(store.history.length).toBe(1);
     store.undo();
     expect(JSON.stringify(store.project.mixer[1])).toBe(before);
