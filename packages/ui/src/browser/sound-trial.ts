@@ -10,7 +10,7 @@
 import { create } from 'zustand';
 import { patternInUse, type Id } from '@orbit/core';
 import type { SoundEntry } from '@orbit/sound-library';
-import { defaultKey } from '../editors/rack/steps';
+import { stepKey } from '../editors/rack/step-key';
 import { previewNote } from '../state/active-notes';
 import { ensureAudioReady, store, syncNow } from '../state/app';
 import { notifyBanner } from '../state/bounce';
@@ -68,7 +68,7 @@ function audition(channelId: Id): void {
   const channel = project.channels[channelId];
   const index = project.channelOrder.indexOf(channelId);
   if (!channel || index < 0) return;
-  const key = notesOf(patternInUse(project, activePatternId))[0]?.key ?? defaultKey(channel.kind);
+  const key = notesOf(patternInUse(project, activePatternId))[0]?.key ?? stepKey(project, channel);
   syncNow();
   previewNote(index, key, true);
   ringing = { index, key, timer: setTimeout(silence, RING_MS) };

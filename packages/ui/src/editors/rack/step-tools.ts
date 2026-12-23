@@ -10,13 +10,12 @@
  * llamarlo diez veces no acumula deriva y los pasos siguen siendo pasos.
  */
 
-import { humanize, newId, type Command, type Id, type InstrumentKind, type Note, type NotePatch } from '@orbit/core';
+import { humanize, newId, type Command, type Id, type Note, type NotePatch } from '@orbit/core';
 import {
   DEFAULT_VELOCITY,
   HUMANIZE_TIMING,
   HUMANIZE_VELOCITY,
   STEP,
-  defaultKey,
   isMelodic,
   stepIndexOf,
 } from './steps';
@@ -47,7 +46,8 @@ function stepVelocity(i: number): number {
 export interface StepToolContext {
   patternId: Id;
   channelId: Id;
-  kind: InstrumentKind;
+  /** La nota en la que escribe este canal (`stepKey`). */
+  key: number;
   /** Notas del canal en el patrón activo. */
   notes: readonly Note[];
   /** Pasos visibles del patrón (pattern.length / STEP). */
@@ -66,7 +66,7 @@ export interface StepToolContext {
 export function randomizeStepsCommand(ctx: StepToolContext): Command | null {
   if (ctx.steps <= 0) return null;
 
-  const key = defaultKey(ctx.kind);
+  const { key } = ctx;
   const previous = ctx.notes.filter((n) => !isMelodic(n));
 
   const notes: Note[] = [];

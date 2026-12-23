@@ -142,7 +142,8 @@ import { RACK_KEYS } from './rack-keys';
 import { useSoundDrop } from './useSoundDrop';
 import { asSingleCommand, createGroupBusCommands, setGroupBusCommands } from './group-bus';
 import { humanizeStepsCommand, randomizeStepsCommand } from './step-tools';
-import { DEFAULT_VELOCITY, defaultKey, isMelodic, playStepOf, STEP, stepIndexOf } from './steps';
+import { stepKey } from './step-key';
+import { DEFAULT_VELOCITY, isMelodic, playStepOf, STEP, stepIndexOf } from './steps';
 import {
   paintGestureCommand,
   startPaintGesture,
@@ -450,7 +451,7 @@ export function ChannelRack() {
       g,
       (cid) => {
         const ch = p.channels[cid];
-        return ch ? defaultKey(ch.kind) : null;
+        return ch ? stepKey(p, ch) : null;
       },
       (cid) => p.channels[cid]?.name ?? '',
     );
@@ -487,7 +488,7 @@ export function ChannelRack() {
   const fillEvery = (channelId: Id, every: number) => {
     const ch = project.channels[channelId];
     if (!ch) return;
-    const key = defaultKey(ch.kind);
+    const key = stepKey(store.project, ch);
     const occupied = new Set(
       (pattern.notes[channelId] ?? []).filter((n) => !isMelodic(n)).map(stepIndexOf),
     );
@@ -539,7 +540,7 @@ export function ChannelRack() {
     const cmd = randomizeStepsCommand({
       patternId,
       channelId,
-      kind: ch.kind,
+      key: stepKey(store.project, ch),
       notes: pattern.notes[channelId] ?? EMPTY_NOTES,
       steps,
       patternLength: pattern.length,
@@ -554,7 +555,7 @@ export function ChannelRack() {
     const cmd = humanizeStepsCommand({
       patternId,
       channelId,
-      kind: ch.kind,
+      key: stepKey(store.project, ch),
       notes: pattern.notes[channelId] ?? EMPTY_NOTES,
       steps,
       patternLength: pattern.length,
@@ -1899,7 +1900,7 @@ function RowBody({
     );
   };
 
-  const key = defaultKey(channel.kind);
+  const previewKey = useRef(60);
   const melodic = notes.some(isMelodic);
 
   // Notas por celda (solo en modo steps).
@@ -1968,8 +1969,11 @@ function RowBody({
   };
 
   const preview = (on: boolean) => {
-    if (on) ensureAudioReady();
-    previewNote(channelIndex, key, on);
+    if (on) {
+      ensureAudioReady();
+      previewKey.current = stepKey(store.project, channel);
+    }
+    previewNote(channelIndex, previewKey.current, on);
   };
 
   const commitMix = (raw: string) => {
