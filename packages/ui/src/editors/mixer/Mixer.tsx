@@ -3,7 +3,7 @@
  *
  * Izquierda: fila horizontal scrolleable de strips (índice 0 = Master).
  * Derecha: panel (220–300 px, cede ancho con la ventana estrecha y se pliega
- * con su botón ›) con el espectro, los envíos y los efectos de la pista
+ * con el botón de su cabecera) con el espectro, los envíos y los efectos de la pista
  * seleccionada.
  *
  * Interacciones:

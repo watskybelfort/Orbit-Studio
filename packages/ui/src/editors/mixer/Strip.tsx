@@ -6,6 +6,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { formatGain, tr, type MixerTrack } from '@orbit/core';
 import { useUiStyle } from '../../kit/use-ui-style';
+import { IconPlay } from '../../icons';
 import { store } from '../../state/app';
 import { MIXER_INSERT_ATTR, useRouteCable } from '../../state/route-cable';
 import { Fader, type FaderHandle } from '../../widgets/Fader';
@@ -268,7 +269,7 @@ export function Strip({
       <div className="strip-route">
         {isRouteTarget ? (
           <span className="strip-route-arrow" title={tr('La pista seleccionada desemboca aquí', 'The selected track routes into here')}>
-            ▶
+            <IconPlay size={12} />
           </span>
         ) : showDot ? (
           <span

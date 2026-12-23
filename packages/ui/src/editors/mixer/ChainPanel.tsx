@@ -20,6 +20,7 @@ import {
   type MixerTrack,
   type Project,
 } from '@orbit/core';
+import { IconChevron, IconClose } from '../../icons';
 import { store } from '../../state/app';
 import { toggleTrackCapture, useTrackCapture } from '../../state/track-capture';
 import { applyVoiceOverBeat } from '../../state/flow-match';
@@ -141,7 +142,7 @@ export function ChainPanel({
             aria-label={tr('Plegar el panel de efectos', 'Fold the effects panel')}
             onClick={onFold}
           >
-            ›
+            <IconChevron size={12} />
           </button>
         </div>
         <div className="mixer-chain-route">
@@ -296,6 +297,7 @@ export function ChainPanel({
               <button
                 className="send-del"
                 title={tr('Quitar send', 'Remove send')}
+                aria-label={tr('Quitar send', 'Remove send')}
                 onClick={() =>
                   store.dispatch(
                     { type: 'setSend', trackIndex, target: s.target, level: null },
@@ -303,7 +305,7 @@ export function ChainPanel({
                   )
                 }
               >
-                ✕
+                <IconClose size={12} />
               </button>
             </div>
           ))}

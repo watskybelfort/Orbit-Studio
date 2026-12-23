@@ -318,8 +318,11 @@
 
 .strip-route-arrow {
   color: var(--accent-ink);
-  font-size: var(--text-2xs);
-  line-height: 1;
+  line-height: 0;
+}
+
+.strip-route-arrow > svg {
+  fill: currentColor;
 }
 
 /* ── Panel de cadena ── */
@@ -524,6 +527,7 @@ html[data-style='soft'] .mixer-chain-titlebar {
   font-size: var(--text-2xs);
   cursor: pointer;
   padding: 2px 4px;
+  line-height: 0;
 }
 
 .send-del:hover {
