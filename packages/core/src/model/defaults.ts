@@ -1,5 +1,6 @@
 /** Fábricas de entidades y proyecto vacío. */
 
+import { MIGRATIONS } from '../format';
 import { tr } from '../i18n';
 import { newId } from '../ids';
 import { nullPool } from './entity-id';
@@ -232,5 +233,6 @@ export function createEmptyProject(title = tr('Nuevo proyecto', 'New project')):
     // Sin letra: las transcripciones nacen cuando alguien transcribe un audio.
     // Sin `prompterTrackId`: ausente es "el teleprompter no lee ninguna pista".
     transcripts: nullPool(),
+    migrations: MIGRATIONS.map((m) => m.id),
   };
 }

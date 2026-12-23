@@ -786,4 +786,6 @@ export interface Project {
    * cuyos samples ya no existen se poda al cargar. Ver `model/printed-take.ts`.
    */
   printedTakes?: Record<Id, PrintedTake>;
+  /** Qué cambios de versiones anteriores ya se le hicieron al abrirlo (`MIGRATIONS`, en `format.ts`). */
+  migrations?: string[];
 }

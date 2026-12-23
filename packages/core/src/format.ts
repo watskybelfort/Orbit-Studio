@@ -16,6 +16,47 @@ import { findProjectProblems, keepExistingIds } from './model/project-validate';
 
 export const ORBIT_EXTENSION = '.orbit';
 
+/** Un cambio que necesita un proyecto guardado con una versión anterior. */
+export interface Migration {
+  /** Su marca, que se queda en el archivo. No se reutiliza ni se cambia nunca. */
+  id: string;
+  run(project: Project): void;
+}
+
+/**
+ * Lo que cambia al abrir un proyecto de una versión anterior, en este orden.
+ * Cada una corre UNA vez por proyecto: su `id` se apunta en
+ * `project.migrations`, que viaja con el archivo. Un proyecto nuevo nace con
+ * todas apuntadas (`createEmptyProject`): no tiene nada que cambiar.
+ *
+ * **Para añadir otra:** una línea AL FINAL con un id nuevo, y su función en el
+ * módulo del modelo al que toca. Tres reglas:
+ *
+ * - Recibe el proyecto ya validado y saneado, y lo cambia en el sitio.
+ * - Con el mismo proyecto da siempre lo mismo: ni ids al azar ni fechas. En una
+ *   sala, cada cliente la corre por su cuenta sobre el mismo snapshot.
+ * - La que ya salió en una versión no se toca ni se mueve de sitio. Si estaba
+ *   mal, se arregla con otra detrás.
+ *
+ * No hace falta que aguante repetirse: de eso se encarga la marca. Las pruebas
+ * de `format-migrations.test.ts` la recorren solas con los proyectos de la v3.24.
+ */
+export const MIGRATIONS: readonly Migration[] = [];
+
+/** Corre en orden las que le falten a `project` y las apunta. */
+export function migrateProject(project: Project, migrations: readonly Migration[] = MIGRATIONS): void {
+  const marks: unknown = project.migrations;
+  // Las que no se conocen son de una versión más nueva: se conservan, o al
+  // volver a ella se repetirían.
+  const done = new Set<string>(Array.isArray(marks) ? marks.filter((id) => typeof id === 'string') : []);
+  for (const { id, run } of migrations) {
+    if (done.has(id)) continue;
+    run(project);
+    done.add(id);
+  }
+  project.migrations = [...done];
+}
+
 /** Tipo que el compilador espera de un campo obligatorio del esqueleto. */
 type SkeletonKind = 'object' | 'array' | 'string' | 'number';
 
@@ -281,5 +322,7 @@ export function parseProject(json: string): Project {
   p.arrangementOrder = rehacerSiQuedaVacia(p.arrangementOrder ?? [], p.arrangements ?? {}) as typeof p.arrangementOrder;
   p.channelGroupOrder = keepExistingIds(p.channelGroupOrder ?? [], p.channelGroups ?? {}) as typeof p.channelGroupOrder;
   p.inputRouteOrder = keepExistingIds(p.inputRouteOrder ?? [], p.inputRoutes ?? {}) as typeof p.inputRouteOrder;
+  // Al final, con el proyecto ya entero y sano.
+  migrateProject(p as Project);
   return p as Project;
 }
