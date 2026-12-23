@@ -310,6 +310,11 @@ export function followsContent(id: WindowId): boolean {
   return fitted.get(id) === useUiStore.getState().windows[id]?.h && !isMarkedMaximized(id);
 }
 
+/** Vuelve a ajustarse sola, con el alto que tiene (al restaurar la sesión). */
+export function markFollowsContent(id: WindowId): void {
+  if (fitsContent(id)) fitted.set(id, useUiStore.getState().windows[id].h);
+}
+
 /** La deja con el alto que pide su contenido (DIS-14). `needed`, con la cabecera y sin escala. */
 export function fitWindowToContent(id: WindowId, needed: number, area: WorkspaceSize = workspaceArea()): void {
   const win = useUiStore.getState().windows[id];

@@ -39,6 +39,11 @@ import { MenuPortal } from '../../widgets/MenuPortal';
 import { liveColumns, loopProgress } from './live-grid';
 import './live.css';
 
+const HINT = tr(
+  'Clic: lanzar escena · sonando entra al cierre del loop · clic derecho: menú de la escena',
+  'Click: launch scene · while playing it comes in at the end of the loop · right-click: scene menu',
+);
+
 export function LiveView() {
   const project = useProject();
   const activePatternId = useUiStore((s) => s.activePatternId);
@@ -184,12 +189,7 @@ export function LiveView() {
             {tr('En cola:', 'Queued:')} {queuedPattern.name}
           </span>
         )}
-        <span className="live-hint">
-          {tr(
-            'Clic: lanzar escena · sonando entra al cierre del loop · clic derecho: menú de la escena',
-            'Click: launch scene · while playing it comes in at the end of the loop · right-click: scene menu',
-          )}
-        </span>
+        <span className="live-hint" title={HINT}>{HINT}</span>
       </div>
 
       {padMenu && menuPattern && (

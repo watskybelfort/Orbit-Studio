@@ -32,11 +32,13 @@ describe('el tema «Según Windows»', () => {
     vi.stubGlobal('document', {
       documentElement: { setAttribute: (k: string, v: string) => void (attrs[k] = v), style: { setProperty() {}, removeProperty() {} } },
     });
+    vi.doMock('../src/theme/appearance', () => ({ DEFAULT_APPEARANCE: {} }));
     vi.doMock('../src/shell/boot-logo', () => ({ bootLogoPainted: async () => {} }));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.doUnmock('../src/shell/boot-logo');
+    vi.doUnmock('../src/theme/appearance');
   });
 
   it('pinta el de Windows y lo sigue cuando cambia', async () => {

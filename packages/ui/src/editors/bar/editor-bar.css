@@ -36,6 +36,15 @@
   gap: 6px;
 }
 
+/* Si no cabe, baja junto. */
+.ebar-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .ebar-zoom {
   display: inline-flex;
   flex: none;

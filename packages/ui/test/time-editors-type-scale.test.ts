@@ -27,8 +27,7 @@ describe('escala de letra en los editores de tiempo y widgets', () => {
       const loose = [...readSource(file).matchAll(/font-size:\s*([^;]+);/g)]
         .map((m) => m[1]!.trim())
         .filter((v) => !v.startsWith('var(--text-') && v !== 'inherit');
-      const allowed = file === 'editors/live/live.css' ? ['20px'] : [];
-      expect(loose).toEqual(allowed);
+      expect(loose).toEqual([]);
     });
   }
 });

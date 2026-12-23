@@ -55,7 +55,7 @@ const RULES: Readonly<Record<string, SizeRule>> = {
   mixer: { fw: 1, fh: 0.44, maxW: 4000, maxH: 720 },
   graph: { fw: 0.6, fh: 0.6, maxW: 1600, maxH: 1000 },
   channelEditor: { fw: 0.5, fh: 0.66, maxW: 1200, maxH: 900 },
-  prisma: { fw: 0.55, fh: 0.7, maxW: 1400, maxH: 1000 },
+  prisma: { fw: 0.62, fh: 0.86, maxW: 1400, maxH: 1000 },
   nova: { fw: 0.5, fh: 0.62, maxW: 1200, maxH: 900 },
   prompter: { fw: 0.36, fh: 0.8, maxW: 900, maxH: 1100 },
   stems: { fw: 0.3, fh: 0.76, maxW: 480, maxH: 1000, fit: 'content' },

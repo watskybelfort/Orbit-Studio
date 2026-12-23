@@ -28,7 +28,7 @@
 
 .live-column {
   display: flex;
-  flex: 1 0 116px;
+  flex: 1 0 100px;
   flex-direction: column;
   gap: 8px;
   max-width: 220px;

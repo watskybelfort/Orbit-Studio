@@ -332,7 +332,7 @@ html[data-style='soft'] .theme-card {
   position: relative;
   flex: 1 1 0;
   gap: 6px;
-  min-width: 84px;
+  min-width: 100px;
   max-width: 132px;
   padding: 7px;
   border-color: var(--hairline);

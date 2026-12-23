@@ -193,4 +193,24 @@ describe('primera apertura sobre el store', () => {
     expect(memory.parseWorkspaceMeta(saved).placed).toEqual(['export', 'mixer']);
     expect(memory.parseWorkspaceMeta({}).placed).toBeNull();
   });
+
+  it('en otro escritorio, la que se ajusta a su contenido se coloca de nuevo; la que alguien estiró, no', async () => {
+    const { useUiStore, actions, restore } = await rig();
+    restore.setPlacedWindows(['history', 'export']);
+    const memory = await import('../src/state/workspace-memory');
+    actions.markFollowsContent('history');
+    const saved = { ...memory.captureWorkspaceMemory(), __area: { w: 700, h: 400 } };
+    expect(memory.parseWorkspaceMeta(saved).fitted).toEqual(['history']);
+    restore.setPlacedWindows([]);
+    vi.stubGlobal('window', Object.assign(globalThis.window ?? {}, { orbit: { settings: { get: async () => ({ workspaceLayout: saved }), set: async () => {} } } }));
+    try {
+      await memory.initWorkspaceMemory();
+      expect(restore.isPlaced('export')).toBe(true);
+      expect(restore.isPlaced('history')).toBe(false);
+      expect(useUiStore.getState().windows.history.open).toBe(false);
+    } finally {
+      memory.setWorkspaceMemory(false);
+      vi.unstubAllGlobals();
+    }
+  });
 });

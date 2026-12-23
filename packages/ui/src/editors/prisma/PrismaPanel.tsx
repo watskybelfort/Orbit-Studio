@@ -610,7 +610,7 @@ export function PrismaPanel() {
             <section className="prisma-block" key={s.title}>
               <h4 className="prisma-block-title">
                 {s.title}
-                <span className="prisma-block-hint">{s.hint}</span>
+                <span className="prisma-block-hint" title={s.hint}>{s.hint}</span>
               </h4>
               <div className="prisma-knobs flash" key={`${s.title}-${preset?.id ?? 'none'}`}>
                 {s.specs.map((spec) => (

@@ -37,11 +37,15 @@ export function EditorBar({ title, color, children, zoom, more }: EditorBarProps
       {color && <span className="ebar-color" style={{ backgroundColor: color }} />}
       <span className="ebar-title" title={title}>{title}</span>
       <div className="ebar-tools">{children}</div>
-      {zoom && <Zoom {...zoom} />}
-      {more && (
-        <MenuButton className="o-ib" title={tr('Más', 'More')} aria-label={tr('Más', 'More')} items={more}>
-          <IconMore size={16} />
-        </MenuButton>
+      {(zoom || more) && (
+        <div className="ebar-end">
+          {zoom && <Zoom {...zoom} />}
+          {more && (
+            <MenuButton className="o-ib" title={tr('Más', 'More')} aria-label={tr('Más', 'More')} items={more}>
+              <IconMore size={16} />
+            </MenuButton>
+          )}
+        </div>
       )}
     </div>
   );
