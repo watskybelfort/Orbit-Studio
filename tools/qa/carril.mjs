@@ -228,15 +228,24 @@ const PROGRAMS = { vitest: 'vitest/vitest.mjs', tsc: 'typescript/bin/tsc', eslin
 /** Una orden lanzada desde la raíz de la copia, sin pasar por npx. */
 export const withoutNpx = (line) => line.replace(/\bnpx (vitest|tsc|eslint)\b/g, (_, name) => `node node_modules/${PROGRAMS[name]}`);
 
-/** ¿Es corta? Los tipos, o Vitest con uno a tres archivos por su nombre. Lo que encadena órdenes no lo es. */
+const programAt = (path) => Object.keys(PROGRAMS).find((name) => path.replaceAll('\\', '/').replace(/^\.\//, '') === `node_modules/${PROGRAMS[name]}`);
+/** La misma orden dicha con npx: así lo demás solo tiene una forma que reconocer. */
+export function withNpx(args) {
+  const program = args[0] === 'node' && args[1] && programAt(args[1]);
+  if (program) return ['npx', program, ...args.slice(2)];
+  return args.map((a) => a.replace(/\bnode (\S+)/g, (all, path) => (programAt(path) ? `npx ${programAt(path)}` : all)));
+}
+
+/** ¿Es corta? Los tipos, Vitest con uno a tres archivos por su nombre o ESLint con hasta doce. Lo que encadena órdenes no lo es. */
 export function isShort(args) {
   const line = args.join(' ');
   if (/&&|;|\|\|/.test(line)) return false;
   const words = line.split(/\s+\d?[|>]/)[0].split(/\s+/);
   if (words.includes('tsc')) return true;
-  if (!words.includes('vitest')) return false;
-  const what = words.slice(words.indexOf('vitest') + 1).filter((w) => w !== 'run' && !w.startsWith('-'));
-  return what.length > 0 && what.length <= 3 && what.every((w) => /\.test\.tsx?$/.test(w));
+  const [program, most, file] = words.includes('eslint') ? ['eslint', 12, /\.(tsx?|m?js|cjs)$/] : ['vitest', 3, /\.test\.tsx?$/];
+  if (!words.includes(program)) return false;
+  const what = words.slice(words.indexOf(program) + 1).filter((w) => w !== 'run' && !w.startsWith('-'));
+  return what.length > 0 && what.length <= most && what.every((w) => file.test(w));
 }
 
 async function main([command, name, ...rest]) {
@@ -254,8 +263,14 @@ async function main([command, name, ...rest]) {
 
   const light = { ...process.env, VITEST_MAX_WORKERS: '2', GOMAXPROCS: '2' }; // los tipos son un programa de Go
 
+  // Lo que quien coordina dice a mitad del trabajo: sale al final de cada orden, donde se lee.
+  const notice = () => {
+    const file = join(turns, 'AVISO.txt');
+    if (existsSync(file)) console.error(readFileSync(file, 'utf8').trim());
+  };
+
   if (command === 'turno') {
-    const args = [name, ...rest];
+    const args = withNpx([name, ...rest]);
     const short = isShort(args);
     // En Windows, los procesos hijos heredan la prioridad baja.
     if (!short) setPriority(0, constants.priority.PRIORITY_BELOW_NORMAL);
@@ -264,7 +279,7 @@ async function main([command, name, ...rest]) {
     const here = realpathSync.native(process.cwd()) === realpathSync.native(root);
     const run = () => spawnSync(here ? withoutNpx(line) : line, { shell: true, stdio: 'inherit', env }).status ?? 1;
     process.exitCode = await (short ? shortTurn(run) : withTurn(turns, run));
-    return undefined;
+    return notice();
   }
   if (command === 'nuevo') {
     const lane = lanePath(base, name);
@@ -285,7 +300,8 @@ async function main([command, name, ...rest]) {
       await shortTurn(() => execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { cwd: lane, stdio: 'inherit', env: light }));
       try {
         await gitTurn(() => git(lane, 'push', '-q', 'origin', 'HEAD:main'));
-        return console.log(`subido: ${git(lane, 'log', '-1', '--format=%h %s')}`);
+        console.log(`subido: ${git(lane, 'log', '-1', '--format=%h %s')}`);
+        return notice();
       } catch (e) {
         if (attempt === 5) throw e; // otro carril subió entre medias: otra vuelta
       }

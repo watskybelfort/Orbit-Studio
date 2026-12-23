@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- guion .mjs sin tipos
-import { idleThreads, isShort, lanePath, linkModules, rowBusy, turnCommand, turnsFor, unlinkModules, withoutNpx, withTurn } from './carril.mjs';
+import { idleThreads, isShort, lanePath, linkModules, rowBusy, turnCommand, turnsFor, unlinkModules, withNpx, withoutNpx, withTurn } from './carril.mjs';
 
 const base = resolve(tmpdir(), 'orbit-carriles');
 
@@ -131,13 +131,22 @@ describe('carril: turnos para lo pesado', () => {
     }
   });
 
-  it('lo corto va por su fila: los tipos y de uno a tres archivos por su nombre', () => {
+  it('da igual llamar al programa por su archivo: es la misma orden', () => {
+    const igual = (linea: string) => withNpx(linea.split(' ')).join(' ');
+    expect(igual('node node_modules/vitest/vitest.mjs run a.test.ts')).toBe('npx vitest run a.test.ts');
+    expect(igual('node ./node_modules/typescript/bin/tsc --noEmit')).toBe('npx tsc --noEmit');
+    expect(igual('node node_modules\\vitest\\vitest.mjs run a.test.ts')).toBe('npx vitest run a.test.ts');
+    expect(withNpx(['bash', '-c', 'node node_modules/vitest/vitest.mjs run a.test.ts 2>&1 | tail'])).toEqual(['bash', '-c', 'npx vitest run a.test.ts 2>&1 | tail']);
+    for (const otra of ['npx tsc --noEmit', 'npm run build', 'node tools/qa/orbit-qa.mjs list', 'node']) expect(igual(otra)).toBe(otra);
+  });
+
+  it('lo corto va por su fila: los tipos, de uno a tres archivos de pruebas y las reglas de unos pocos', () => {
     const corto = (linea: string) => isShort(linea.split(' '));
-    for (const si of ['npx tsc --noEmit', 'npx vitest run a.test.ts', 'npx vitest run a.test.ts b.test.tsx c.test.ts --reporter=dot']) {
+    for (const si of ['npx tsc --noEmit', 'npx vitest run a.test.ts', 'npx vitest run a.test.ts b.test.tsx c.test.ts --reporter=dot', 'npx eslint src/a.ts b.tsx tools/c.mjs']) {
       expect(corto(si), si).toBe(true);
     }
     expect(isShort(['bash', '-c', 'npx vitest run a.test.ts 2>&1 | tail -20'])).toBe(true);
-    for (const no of ['npx vitest run', 'npx vitest run packages/ui', 'npx vitest run a.test.ts packages/core', 'npx vitest run a.test.ts b.test.ts c.test.ts d.test.ts', 'npm run build', 'npx eslint .']) {
+    for (const no of ['npx vitest run', 'npx vitest run packages/ui', 'npx vitest run a.test.ts packages/core', 'npx vitest run a.test.ts b.test.ts c.test.ts d.test.ts', 'npm run build', 'npx eslint .', 'npx eslint packages/ui a.ts']) {
       expect(corto(no), no).toBe(false);
     }
     expect(isShort(['bash', '-c', 'npx vitest run a.test.ts && npx vitest run'])).toBe(false);
