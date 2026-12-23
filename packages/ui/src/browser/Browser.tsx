@@ -33,6 +33,7 @@ import {
   type SoundEntry,
   type SoundManifest,
 } from '@orbit/sound-library';
+import { PopupButton } from '../kit';
 import { ensureAudioReady, store } from '../state/app';
 import { useUiStore } from '../state/ui';
 import { newProjectFromStoredTemplate, saveProjectAsTemplate } from '../state/project-file';
@@ -1040,30 +1041,26 @@ export function Browser() {
       </div>
 
       <div className="pack-gen">
-        <select
-          className="pack-gen-sel"
+        <PopupButton
+          label={tr('Familia de sonidos', 'Sound family')}
+          size="sm"
+          wide
+          classic="pack-gen-sel"
           value={packForm.family}
-          onChange={(e) => setPackForm((f) => ({ ...f, family: e.target.value as PackFamily }))}
           title={tr('Qué familia de sonidos', 'Which sound family')}
-        >
-          {PACK_FAMILIES.map((family) => (
-            <option key={family} value={family}>
-              {PACK_FAMILY_LABELS[family]}
-            </option>
-          ))}
-        </select>
-        <select
-          className="pack-gen-sel"
+          options={PACK_FAMILIES.map((family) => ({ value: family, label: PACK_FAMILY_LABELS[family] }))}
+          onChange={(family) => setPackForm((f) => ({ ...f, family }))}
+        />
+        <PopupButton
+          label={tr('Carácter', 'Character')}
+          size="sm"
+          wide
+          classic="pack-gen-sel"
           value={packForm.style}
-          onChange={(e) => setPackForm((f) => ({ ...f, style: e.target.value as PackStyle }))}
           title={tr('Con qué carácter', 'Which character')}
-        >
-          {PACK_STYLES.map((style) => (
-            <option key={style} value={style}>
-              {PACK_STYLE_LABELS[style]}
-            </option>
-          ))}
-        </select>
+          options={PACK_STYLES.map((style) => ({ value: style, label: PACK_STYLE_LABELS[style] }))}
+          onChange={(style) => setPackForm((f) => ({ ...f, style }))}
+        />
         <input
           type="number"
           className="pack-gen-count"
@@ -1415,22 +1412,22 @@ export function Browser() {
             {activeCount > 0 && <span className="browser-fbadge">{activeCount}</span>}
           </button>
 
-          <select
-            className="browser-view"
+          <PopupButton
+            label={tr('Vista', 'View')}
+            search={tr('Buscar colección', 'Search collections')}
+            size="sm"
+            classic="browser-view"
             value={viewValue}
-            onChange={(e) => onViewChange(e.target.value)}
             title={tr('Vista: toda la librería, favoritos o una colección', 'View: whole library, favorites or a collection')}
-          >
-            <option value="">{tr('Todo', 'All')}</option>
-            <option value="@fav">★ {tr('Favoritos', 'Favorites')} ({favorites.size})</option>
-            {Object.keys(collections)
-              .sort((a, b) => a.localeCompare(b))
-              .map((name) => (
-                <option key={name} value={`#${name}`}>
-                  {name} ({collections[name]?.length ?? 0})
-                </option>
-              ))}
-          </select>
+            options={[
+              { value: '', label: tr('Todo', 'All') },
+              { value: '@fav', label: `★ ${tr('Favoritos', 'Favorites')} (${favorites.size})` },
+              ...Object.keys(collections)
+                .sort((a, b) => a.localeCompare(b))
+                .map((name) => ({ value: `#${name}`, label: `${name} (${collections[name]?.length ?? 0})` })),
+            ]}
+            onChange={onViewChange}
+          />
 
           <button
             type="button"
@@ -1462,19 +1459,16 @@ export function Browser() {
           <label className="browser-flabel" htmlFor="browser-match-on-drop">
             {tr('Al soltar audio', 'On audio drop')}
           </label>
-          <select
+          <PopupButton
             id="browser-match-on-drop"
-            className="browser-view"
+            label={tr('Al soltar audio', 'On audio drop')}
+            size="sm"
+            classic="browser-view"
             value={matchOnDrop}
-            onChange={(e) => setMatchOnDrop(e.target.value as typeof matchOnDrop)}
             title={MATCH_ON_DROP_OPTIONS.find((o) => o.id === matchOnDrop)?.title}
-          >
-            {MATCH_ON_DROP_OPTIONS.map((o) => (
-              <option key={o.id} value={o.id} title={o.title}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+            options={MATCH_ON_DROP_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+            onChange={setMatchOnDrop}
+          />
         </div>
 
         {panelOpen && (
