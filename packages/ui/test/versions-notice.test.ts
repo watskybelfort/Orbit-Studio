@@ -92,6 +92,33 @@ describe('el aviso de versiones lleva el motivo real del fallo', () => {
   });
 });
 
+describe('guardar el proyecto', () => {
+  const texts = async () => (await import('../src/state/toasts')).useToasts.getState().toasts.map((t) => t.text);
+
+  it('un solo aviso, aunque además se archive su versión', async () => {
+    const { list } = await rig();
+    const { saveProject } = await import('../src/state/project-file');
+    await saveProject();
+    await vi.waitFor(() => expect(list).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done));
+    expect(await texts()).toEqual(['Guardado en saved.orbit.']);
+  });
+
+  it('si la versión no se pudo archivar, sí se dice', async () => {
+    await rig();
+    vi.mocked(window.orbit!.versions.save).mockRejectedValue(new Error('Sin sitio en el disco'));
+    const { saveProject } = await import('../src/state/project-file');
+    await saveProject();
+    await vi.waitFor(async () => expect(await texts()).toContain('Sin sitio en el disco'));
+  });
+
+  it('guardar una versión a mano sigue avisando', async () => {
+    const { mod } = await rig();
+    await mod.saveVersion('Antes del drop');
+    expect(await texts()).toEqual(['Versión guardada: Antes del drop']);
+  });
+});
+
 describe('el aviso al borrar una versión', () => {
   it('un error al borrar publica el motivo y deja el diff abierto', async () => {
     const { mod, remove } = await rig();

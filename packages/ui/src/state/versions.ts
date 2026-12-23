@@ -159,11 +159,12 @@ export interface VersionSnapshot {
 let statusRequest = 0;
 
 /** Archiva una foto ya serializada, aunque su proyecto haya dejado de estar
- * abierto. Solo publica estado de UI si esa sesión y ese guardado siguen vivos. */
+ * abierto. Solo publica estado de UI si esa sesión y ese guardado siguen vivos.
+ * `quiet`: si sale bien no lo dice, que ya lo dice quien lo pidió; un fallo, siempre. */
 export async function saveVersionSnapshot(
   label: string,
   snapshot: VersionSnapshot,
-  options: { publish?: boolean } = {},
+  options: { publish?: boolean; quiet?: boolean } = {},
 ): Promise<boolean> {
   const api = window.orbit?.versions;
   if (!api) return false;
@@ -183,7 +184,7 @@ export async function saveVersionSnapshot(
     await api.save(projectId, label, json);
     if (isCurrent()) {
       await refreshVersions(isCurrent);
-      if (isCurrent()) useVersions.setState({ notice: tr(`Versión guardada: ${label || 'sin nombre'}`, `Version saved: ${label || 'unnamed'}`) });
+      if (isCurrent() && !options.quiet) useVersions.setState({ notice: tr(`Versión guardada: ${label || 'sin nombre'}`, `Version saved: ${label || 'unnamed'}`) });
     }
     return true;
   } catch (err) {

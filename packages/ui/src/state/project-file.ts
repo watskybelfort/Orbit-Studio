@@ -484,7 +484,8 @@ export async function saveProject(saveAs = false): Promise<void> {
         }
         // La copia histórica es EXACTAMENTE lo escrito, nunca una lectura del
         // store al terminar el diálogo. Una foto de A no publica UI sobre B.
-        void saveVersionSnapshot('guardado', { projectId, json, epoch });
+        // Callada: guardar es una cosa y lleva un aviso, el de arriba.
+        void saveVersionSnapshot('guardado', { projectId, json, epoch }, { quiet: true });
       } catch (err) {
         if (epoch === store.historyEpoch) saveFailed(err, saveAs ? null : session.path);
       }

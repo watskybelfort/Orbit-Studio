@@ -446,7 +446,8 @@ describe('BUG022: publicación compartida entre guardado y restauración', () =>
     expect(stateOf(r)).toEqual(before);
     r.backups[0]!.gate.resolve('automatic.orbit');
     await automaticSave;
-    expect(r.mod.useVersions.getState()).toMatchObject({ busy: false, notice: 'Versión guardada: guardado' });
+    // Sin aviso propio: el de «Guardado en…» ya lo ha dicho.
+    expect(r.mod.useVersions.getState()).toMatchObject({ busy: false, notice: null });
   });
 
   it('transferir solo la UI al guardado automático NO cancela la restauración musical', async () => {
