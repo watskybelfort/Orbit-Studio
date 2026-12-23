@@ -6,6 +6,7 @@ export * from './model/params';
 export { formatParamValue, paramKeyLabel, paramLabel, paramOptionLabel, paramStep, paramTooltip } from './model/param-text';
 export * from './model/paramref';
 export * from './model/slot-ref';
+export * from './model/effect-mix';
 export * from './model/nova';
 export * from './model/prisma';
 export * from './model/templates';

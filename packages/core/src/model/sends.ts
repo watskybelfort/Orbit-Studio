@@ -14,6 +14,9 @@
 import { tr } from '../i18n';
 import type { Send, SendPart, SendTap } from './types';
 
+/** Nivel con el que nace un envío, lo cree quien lo cree. */
+export const DEFAULT_SEND_LEVEL = 0.7;
+
 export const SEND_TAPS: SendTap[] = ['post', 'pre'];
 export const SEND_PARTS: SendPart[] = ['stereo', 'mid', 'side', 'left', 'right'];
 
