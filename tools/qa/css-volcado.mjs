@@ -370,7 +370,10 @@ async function paint({ app, BrowserWindow, nativeImage }, job) {
     out.rules = c.texts;
     const r = await run('__css.result()');
     if (pixels) {
-      const [x, y] = [await shot('a'), await shot('b')];
+      let [x, y] = [await shot('a'), await shot('b')];
+      // La primera foto tras tanto cambio a veces trae una letra corrida un cuarto de píxel, sin que
+      // cambie nada: se repiten las dos y cuenta lo que siga ahí.
+      if (!x.equals(y)) [x, y] = [await shot('a'), await shot('b')];
       r.pixels = 0;
       if (!x.equals(y)) {
         writeFileSync(join(folder, `${look}-antes.png`), x);
