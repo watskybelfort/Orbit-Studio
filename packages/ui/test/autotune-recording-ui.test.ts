@@ -243,16 +243,16 @@ describe('Mixer: entrada e inserts', () => {
   });
 
   it('cableado: sección Entrada encima de los inserts, insignia en el strip y el panel del Autotune en ventana flotante', () => {
-    const mixer = readSource('editors/mixer/Mixer.tsx');
-    const input = mixer.indexOf("chainSlots(track, 'input')");
-    const insert = mixer.indexOf("chainSlots(track, 'insert')");
+    const chain = readSource('editors/mixer/ChainPanel.tsx');
+    const input = chain.indexOf("chainSlots(track, 'input')");
+    const insert = chain.indexOf("chainSlots(track, 'insert')");
     expect(input).toBeGreaterThan(0);
     expect(input).toBeLessThan(insert);
-    expect(mixer).toContain('{PRINTED_BADGE}');
-    expect(mixer).toContain('<AutotunePanel trackIndex={trackIndex} chain={tunePanel.chain} slotIndex={tunePanel.slot} />');
-    expect(mixer).toContain("if (slot.kind === 'autotune') {");
+    expect(readSource('editors/mixer/Strip.tsx')).toContain('{PRINTED_BADGE}');
+    expect(chain).toContain('<AutotunePanel trackIndex={trackIndex} chain={tunePanel.chain} slotIndex={tunePanel.slot} />');
+    expect(chain).toContain("if (slot.kind === 'autotune') {");
     // La entrada no se automatiza: sin ParamRef para sus perillas.
-    expect(mixer).toContain("slot.kind === 'plugin' || input");
+    expect(readSource('editors/mixer/EffectEditor.tsx')).toContain("slot.kind === 'plugin' || input");
   });
 });
 
@@ -298,10 +298,10 @@ describe('Cadena vocal: presets de core e «Imprimir el autotune al grabar»', (
   });
 
   it('cableado: la opción sale en la vista previa y está puesta de fábrica', () => {
-    const mixer = readSource('editors/mixer/Mixer.tsx');
-    expect(mixer).toContain('useState(true)');
-    expect(mixer).toContain('Imprimir el autotune al grabar');
-    expect(mixer).toContain('{ print: vocalPrint }');
+    const chain = readSource('editors/mixer/ChainPanel.tsx');
+    expect(chain).toContain('useState(true)');
+    expect(chain).toContain('Imprimir el autotune al grabar');
+    expect(chain).toContain('{ print: vocalPrint }');
   });
 });
 

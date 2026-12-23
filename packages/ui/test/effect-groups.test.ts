@@ -55,7 +55,7 @@ describe('menú de efectos por familias', () => {
     expect(USER_PLUGINS_TITLE).toBe('Mis plugins');
     expect(pluginMatches({ id: 'tremolo', name: 'Tremolo' }, 'trem')).toBe(true);
     expect(pluginMatches({ id: 'tremolo', name: 'Tremolo' }, 'reverb')).toBe(false);
-    for (const file of ['editors/mixer/Mixer.tsx', 'editors/channel/FxTab.tsx']) {
+    for (const file of ['editors/mixer/ChainPanel.tsx', 'editors/channel/FxTab.tsx']) {
       const src = readSource(file);
       expect(src).not.toContain('>Plugins JS<');
       expect(src).toContain('<EffectMenu');

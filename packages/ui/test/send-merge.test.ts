@@ -1,5 +1,5 @@
 /**
- * El menú de un send (`Mixer.tsx` → `SendMenu`) despachaba `patchSend` con
+ * El menú de un send (`SendMenu.tsx`) despachaba `patchSend` con
  * `label` pero SIN `mergeKey` — el mismo hueco que costó 80 undos en el
  * deslizador de ganancia de entrada (`input-route-merge.test.ts`), esta vez
  * en el Pan de un send: `<input type="range" min={-1} max={1} step={0.05}>`
@@ -46,7 +46,7 @@ async function rig() {
 
 type SendPatch = Partial<Omit<import('@orbit/core').Send, 'target'>>;
 
-/** El mismo criterio de fusión que `SendMenu.patch` en Mixer.tsx: id + campo. */
+/** El mismo criterio de fusión que el `patch` de SendMenu.tsx: id + campo. */
 function sendMergeKey(trackIndex: number, target: number, patch: SendPatch): string {
   const fields = Object.keys(patch).sort().join('+') || 'patch';
   return `send:${trackIndex}:${target}:${fields}`;
@@ -77,9 +77,9 @@ function sendOf(app: Awaited<ReturnType<typeof rig>>['app'], trackIndex: number,
   return send;
 }
 
-describe('el código fuente de SendMenu.patch (Mixer.tsx) deriva mergeKey del patch', () => {
+describe('el código fuente del patch de SendMenu.tsx deriva mergeKey del patch', () => {
   it('despacha patchSend con mergeKey, no solo con label', () => {
-    const file = readSource('editors/mixer/Mixer.tsx');
+    const file = readSource('editors/mixer/SendMenu.tsx');
     const at = file.indexOf(
       "const patch = (p: Partial<Omit<Send, 'target'>>, what: string): void => {",
     );
@@ -104,7 +104,7 @@ describe('el código fuente de SendMenu.patch (Mixer.tsx) deriva mergeKey del pa
   });
 
   it('el Pan del send es un <input type="range"> que llama a ese patch', () => {
-    const file = readSource('editors/mixer/Mixer.tsx');
+    const file = readSource('editors/mixer/SendMenu.tsx');
     const panAt = file.indexOf('Pan\n        <input');
     expect(panAt).toBeGreaterThanOrEqual(0);
     const tagEnd = file.indexOf('/>', panAt);
@@ -236,7 +236,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
    * `file#range-N` de cada `type="range"` REAL — una línea que es exactamente
    * ese atributo JSX, como los escribe este repo (uno por línea). Filtra a
    * propósito un comentario que solo MENCIONE `type="range"` (como el
-   * docblock de `patch` en Mixer.tsx, unas líneas arriba en este mismo
+   * docblock de `patch` en SendMenu.tsx, unas líneas arriba en este mismo
    * archivo): esa línea no abre con el atributo pelado, así que no cuenta.
    * El ordinal es local al archivo, NO un número de línea: mover un bloque
    * de JSX o documentarlo no añade un slider ni cambia su veredicto. Añadir
@@ -280,7 +280,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
       'composer/ComposerPanel.tsx#range-2',
       'composer/ComposerPanel.tsx#range-3',
       'editors/autotune/SimpleTune.tsx#range-1',
-      'editors/mixer/Mixer.tsx#range-1',
+      'editors/mixer/SendMenu.tsx#range-1',
       'monitor/MonitorPanel.tsx#range-1',
       'settings/InputSection.tsx#range-1',
       'settings/MidiSection.tsx#range-1',
@@ -375,7 +375,7 @@ describe('inventario cerrado de <input type="range"> en packages/ui/src', () => 
   });
 
   it('Mixer (pan del send) SÍ toca el ProjectStore, por el patch local con mergeKey — probado arriba en este archivo', () => {
-    expect(readSource('editors/mixer/Mixer.tsx')).toContain(
+    expect(readSource('editors/mixer/SendMenu.tsx')).toContain(
       "onChange={(e) => patch({ pan: Number(e.target.value) }, 'pan')}",
     );
   });

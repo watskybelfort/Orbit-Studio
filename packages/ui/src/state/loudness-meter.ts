@@ -11,7 +11,7 @@
  * material a trozos, llega al mismo LUFS integrado que `analyzeMix` de una
  * sola pasada (ver `packages/ui/test/loudness-live.test.ts`). Los
  * coeficientes se duplican en vez de importarse de `dsp/filters.ts` siguiendo
- * el mismo patrón que ya usan `scope/ScopePanel.tsx` y `editors/mixer/Mixer.tsx`
+ * el mismo patrón que ya usan `scope/ScopePanel.tsx` y `editors/mixer/eq-response.ts`
  * para su propia FFT/EQ: son visualizadores de UI, no el motor, y no hay
  * paquete que exponga `Biquad` fuera de `@orbit/engine/dsp` (interno).
  *

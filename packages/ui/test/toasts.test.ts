@@ -222,6 +222,6 @@ describe('toasts: varias acciones en un mismo aviso', () => {
 
   it('ToastHost pinta un botón por acción y la cadena vocal del Mixer avisa con Deshacer', () => {
     expect(readSource('shell/ToastHost.tsx')).toContain('runToastAction(t.id, i)');
-    expect(readSource('editors/mixer/Mixer.tsx')).toMatch(/toastWithUndo\(`\$\{label\}\.`, lastLocalUndo\(store\)/);
+    expect(readSource('editors/mixer/ChainPanel.tsx')).toMatch(/toastWithUndo\(`\$\{label\}\.`, lastLocalUndo\(store\)/);
   });
 });

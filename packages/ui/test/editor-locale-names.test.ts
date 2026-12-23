@@ -49,9 +49,9 @@ describe('nombres de fábrica en el idioma de la interfaz', () => {
     const rack = readSource('editors/rack/ChannelRack.tsx');
     expect(rack).not.toContain("tr('Graph editor");
     expect(rack).toContain('{localizedDefaultName(pattern.name)}');
-    const mixer = readSource('editors/mixer/Mixer.tsx');
-    expect(mixer).not.toContain('title="Mute"');
-    expect(mixer).not.toContain('title="Solo"');
-    expect(mixer).toContain('defaultValue={initial}');
+    const strip = readSource('editors/mixer/Strip.tsx');
+    expect(strip).not.toContain('title="Mute"');
+    expect(strip).not.toContain('title="Solo"');
+    expect(strip).toContain('defaultValue={initial}');
   });
 });

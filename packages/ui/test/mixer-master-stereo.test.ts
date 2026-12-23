@@ -37,8 +37,8 @@ describe('medidor L/R del master', () => {
   it('app.ts lo alimenta en cada cuadro y el Mixer pinta dos barras', () => {
     const app = readFileSync(new URL('../src/state/app.ts', import.meta.url), 'utf8');
     expect(app).toContain('pushMasterSides(masterSides(frame))');
-    const mixer = readFileSync(new URL('../src/editors/mixer/Mixer.tsx', import.meta.url), 'utf8');
-    expect(mixer).toContain('<MasterBar peak={peakL} rms={rmsL} side="L" />');
-    expect(mixer).toContain('<MasterBar peak={peakR} rms={rmsR} side="R" />');
+    const meters = readFileSync(new URL('../src/editors/mixer/StripMeters.tsx', import.meta.url), 'utf8');
+    expect(meters).toContain('<MasterBar peak={peakL} rms={rmsL} side="L" />');
+    expect(meters).toContain('<MasterBar peak={peakR} rms={rmsR} side="R" />');
   });
 });

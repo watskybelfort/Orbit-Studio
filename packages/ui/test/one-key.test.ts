@@ -135,11 +135,11 @@ describe('el Autotune y la Cadena vocal miran la tonalidad del tema', () => {
   });
 
   it('cableado: el Mixer y el Editor de canal insertan con la tonalidad; la vista previa lee del beat', () => {
-    const mixer = readSource('editors/mixer/Mixer.tsx');
-    expect(mixer).toContain('params: insertEffectParams(kind, store.project)');
-    expect(mixer).toContain('Leer del beat');
-    expect(mixer).toContain('readBeatKey()');
-    expect(mixer).not.toMatch(/el Autotune afina a \{vocalPlan\.keyLabel\}/);
+    const chain = readSource('editors/mixer/ChainPanel.tsx');
+    expect(chain).toContain('params: insertEffectParams(kind, store.project)');
+    expect(chain).toContain('Leer del beat');
+    expect(chain).toContain('readBeatKey()');
+    expect(chain).not.toMatch(/el Autotune afina a \{vocalPlan\.keyLabel\}/);
     const fx = readSource('editors/channel/FxTab.tsx');
     expect(fx).toContain('params: insertEffectParams(kind, store.project)');
     const panel = readSource('editors/audio/TunePanel.tsx');

@@ -80,10 +80,12 @@ describe('LUFS del master', () => {
   });
 
   it('el Mixer usa la lectura y el medidor del master con escala', () => {
-    const src = readFileSync(new URL('../src/editors/mixer/Mixer.tsx', import.meta.url), 'utf8');
-    expect(src).toContain('loudnessReadout({ integrated, shortTerm, stale, playing })');
-    expect(src).not.toContain("integrated.toFixed(1)");
-    expect(src).toContain('index === 0 ? <MasterMeter /> : <TrackMeter index={index} />');
-    expect(src).toContain('<FaderScale />');
+    const meters = readFileSync(new URL('../src/editors/mixer/StripMeters.tsx', import.meta.url), 'utf8');
+    expect(meters).toContain('loudnessReadout({ integrated, shortTerm, stale, playing })');
+    expect(meters).not.toContain("integrated.toFixed(1)");
+    expect(meters).toContain('index === 0 ? <MasterMeter /> : <TrackMeter index={index} />');
+    const strip = readFileSync(new URL('../src/editors/mixer/Strip.tsx', import.meta.url), 'utf8');
+    expect(strip).toContain('<StripMeter index={index} />');
+    expect(strip).toContain('<FaderScale />');
   });
 });

@@ -1,0 +1,113 @@
+/**
+ * La curva de respuesta del Orbit EQ, en dB por frecuencia. Pura: la pinta
+ * `Analyzers.tsx` y puede pintarla cualquier otra vista del mismo efecto.
+ */
+
+export const FREQ_MIN = 20;
+/** Escala vertical de la curva de respuesta: ±18 dB (0 dB al centro). */
+export const CURVE_DB = 18;
+
+/**
+ * Coeficientes RBJ (a0 normalizado a 1), réplica EXACTA de las fórmulas de
+ * dsp/filters.ts del motor para que la curva pinte lo que suena.
+ */
+export interface BiquadCoefs { b0: number; b1: number; b2: number; a1: number; a2: number }
+
+function rbjLowpass(f: number, q: number, sr: number): BiquadCoefs {
+  const w = (2 * Math.PI * Math.min(f, sr * 0.49)) / sr;
+  const cw = Math.cos(w);
+  const alpha = Math.sin(w) / (2 * q);
+  const a0 = 1 + alpha;
+  const b0 = ((1 - cw) / 2) / a0;
+  return { b0, b1: (1 - cw) / a0, b2: b0, a1: (-2 * cw) / a0, a2: (1 - alpha) / a0 };
+}
+
+function rbjHighpass(f: number, q: number, sr: number): BiquadCoefs {
+  const w = (2 * Math.PI * Math.min(f, sr * 0.49)) / sr;
+  const cw = Math.cos(w);
+  const alpha = Math.sin(w) / (2 * q);
+  const a0 = 1 + alpha;
+  const b0 = ((1 + cw) / 2) / a0;
+  return { b0, b1: (-(1 + cw)) / a0, b2: b0, a1: (-2 * cw) / a0, a2: (1 - alpha) / a0 };
+}
+
+function rbjPeaking(f: number, db: number, q: number, sr: number): BiquadCoefs {
+  const A = Math.pow(10, db / 40);
+  const w = (2 * Math.PI * Math.min(f, sr * 0.49)) / sr;
+  const cw = Math.cos(w);
+  const alpha = Math.sin(w) / (2 * q);
+  const a0 = 1 + alpha / A;
+  return {
+    b0: (1 + alpha * A) / a0,
+    b1: (-2 * cw) / a0,
+    b2: (1 - alpha * A) / a0,
+    a1: (-2 * cw) / a0,
+    a2: (1 - alpha / A) / a0,
+  };
+}
+
+function rbjLowShelf(f: number, db: number, sr: number): BiquadCoefs {
+  const A = Math.pow(10, db / 40);
+  const w = (2 * Math.PI * Math.min(f, sr * 0.49)) / sr;
+  const cw = Math.cos(w);
+  const sw = Math.sin(w);
+  const S = 1;
+  const alpha = (sw / 2) * Math.sqrt((A + 1 / A) * (1 / S - 1) + 2);
+  const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
+  const a0 = A + 1 + (A - 1) * cw + twoSqrtAAlpha;
+  return {
+    b0: (A * (A + 1 - (A - 1) * cw + twoSqrtAAlpha)) / a0,
+    b1: (2 * A * (A - 1 - (A + 1) * cw)) / a0,
+    b2: (A * (A + 1 - (A - 1) * cw - twoSqrtAAlpha)) / a0,
+    a1: (-2 * (A - 1 + (A + 1) * cw)) / a0,
+    a2: (A + 1 + (A - 1) * cw - twoSqrtAAlpha) / a0,
+  };
+}
+
+function rbjHighShelf(f: number, db: number, sr: number): BiquadCoefs {
+  const A = Math.pow(10, db / 40);
+  const w = (2 * Math.PI * Math.min(f, sr * 0.49)) / sr;
+  const cw = Math.cos(w);
+  const sw = Math.sin(w);
+  const S = 1;
+  const alpha = (sw / 2) * Math.sqrt((A + 1 / A) * (1 / S - 1) + 2);
+  const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
+  const a0 = A + 1 - (A - 1) * cw + twoSqrtAAlpha;
+  return {
+    b0: (A * (A + 1 + (A - 1) * cw + twoSqrtAAlpha)) / a0,
+    b1: (-2 * A * (A - 1 + (A + 1) * cw)) / a0,
+    b2: (A * (A + 1 + (A - 1) * cw - twoSqrtAAlpha)) / a0,
+    a1: (2 * (A - 1 - (A + 1) * cw)) / a0,
+    a2: (A + 1 - (A - 1) * cw - twoSqrtAAlpha) / a0,
+  };
+}
+
+/**
+ * Etapas activas del Orbit EQ como biquads RBJ. Mismo orden y mismos umbrales
+ * de activación que EqUnit (dsp/effects.ts): HP si > 22 Hz, LP si < 19.5 kHz.
+ */
+export function eqStages(p: Record<string, number>, sr: number): BiquadCoefs[] {
+  const stages: BiquadCoefs[] = [];
+  const hp = p['hpFreq'] ?? 20;
+  const lp = p['lpFreq'] ?? 20000;
+  if (hp > 22) stages.push(rbjHighpass(hp, 0.707, sr));
+  stages.push(rbjLowShelf(p['lowFreq'] ?? 120, p['lowGain'] ?? 0, sr));
+  stages.push(rbjPeaking(p['midFreq'] ?? 1000, p['midGain'] ?? 0, p['midQ'] ?? 1, sr));
+  stages.push(rbjHighShelf(p['highFreq'] ?? 6000, p['highGain'] ?? 0, sr));
+  if (lp < 19500) stages.push(rbjLowpass(lp, 0.707, sr));
+  return stages;
+}
+
+/** Magnitud |H(e^jw)| en dB de un biquad a la frecuencia f. */
+export function biquadDb(c: BiquadCoefs, f: number, sr: number): number {
+  const w = (2 * Math.PI * f) / sr;
+  const cw = Math.cos(w);
+  const c2w = Math.cos(2 * w);
+  const num =
+    c.b0 * c.b0 + c.b1 * c.b1 + c.b2 * c.b2 +
+    2 * (c.b0 * c.b1 + c.b1 * c.b2) * cw + 2 * c.b0 * c.b2 * c2w;
+  const den =
+    1 + c.a1 * c.a1 + c.a2 * c.a2 +
+    2 * (c.a1 + c.a1 * c.a2) * cw + 2 * c.a2 * c2w;
+  return 10 * Math.log10(Math.max(1e-12, num) / Math.max(1e-12, den));
+}

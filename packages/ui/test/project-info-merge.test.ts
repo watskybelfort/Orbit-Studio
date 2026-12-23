@@ -6,7 +6,7 @@
  * entrada: se conservaba el inverso de la PRIMERA y el comando pasaba a ser el
  * último, así que un Ctrl+Z devolvía solo uno de los dos campos y el otro se
  * quedaba escrito. La clave lleva las claves del patch ordenadas — el mismo
- * criterio que `SendMenu.patch` en Mixer.tsx (`send-merge.test.ts`).
+ * criterio que el `patch` de SendMenu.tsx (`send-merge.test.ts`).
  *
  * La forma exacta de la clave se fija leyendo el fuente de `ProjectInfo.tsx`
  * (convención del repo: nada de jsdom para un .tsx) y el comportamiento se

@@ -235,11 +235,11 @@ describe('cableado: todo alcanzable desde la interfaz', () => {
   });
 
   it('el Mixer usa la vista previa, la cadena pura y el botón de voz por encima', () => {
-    const mixer = src('editors/mixer/Mixer.tsx');
-    expect(mixer).toContain('vocalChainCommand(vocalPlan');
-    expect(mixer).toContain('onClick={applyVoiceOverBeat}');
-    expect(mixer).toContain('identity={insertIdentity(project, i)}');
-    expect(mixer).not.toMatch(/const mk = \(kind: EffectKind/);
+    const chain = src('editors/mixer/ChainPanel.tsx');
+    expect(chain).toContain('vocalChainCommand(vocalPlan');
+    expect(chain).toContain('onClick={applyVoiceOverBeat}');
+    expect(chain).not.toMatch(/const mk = \(kind: EffectKind/);
+    expect(src('editors/mixer/Mixer.tsx')).toContain('identity={insertIdentity(project, i)}');
   });
 
   it('el Navegador ya no se traga errores en silencio y tiene el filtro y la preferencia', () => {

@@ -102,14 +102,20 @@ describe('eqCurveKey', () => {
   });
 });
 
-describe('Mixer.tsx: los espectros pasan por la puerta', () => {
-  const src = readSource('editors/mixer/Mixer.tsx');
+describe('Analyzers.tsx: los espectros pasan por la puerta', () => {
+  const src = readSource('editors/mixer/Analyzers.tsx');
+  /** El cuerpo de una función del módulo: hasta la siguiente, exportada o no. */
+  const bodyOf = (name: string): string => {
+    const at = src.indexOf(name);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const rest = src.slice(at + 10);
+    const next = rest.search(/\n(export )?function /);
+    return src.slice(at, next < 0 ? undefined : at + 10 + next);
+  };
 
   for (const name of ['function EqAnalyzer(', 'function TrackSpectrum(']) {
     it(`${name.slice(9, -1)}: sin getComputedStyle ni reasignar el búfer en cada fotograma`, () => {
-      const at = src.indexOf(name);
-      expect(at).toBeGreaterThanOrEqual(0);
-      const body = src.slice(at, src.indexOf('\nfunction ', at + 10));
+      const body = bodyOf(name);
       expect(body).not.toContain('getComputedStyle');
       expect(body).not.toContain('canvas.width = ');
       expect(body).toContain('painter.begin(canvas, w, h, frame,');
@@ -119,8 +125,7 @@ describe('Mixer.tsx: los espectros pasan por la puerta', () => {
   }
 
   it('el pintor común lee estilos solo por tema y mide el movimiento del espectro', () => {
-    const at = src.indexOf('function createSpectrumPainter(');
-    const body = src.slice(at, src.indexOf('\nfunction ', at + 10));
+    const body = bodyOf('function createSpectrumPainter(');
     expect(body).toContain('tokens.sync(theme, canvas.ownerDocument);');
     expect(body).toContain('onThemeVersionChange(');
     expect(body).toContain('gate.shouldFeed(frame)');

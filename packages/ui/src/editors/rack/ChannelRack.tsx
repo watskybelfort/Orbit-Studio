@@ -580,7 +580,7 @@ export function ChannelRack() {
    * así que volver del mute devuelve a cada uno exactamente como estaba.
    *
    * Despachaba `patchChannelGroup` directo, con `label` pero sin `mergeKey`
-   * (hueco del mismo barrido que el pan de un send, ver Mixer.tsx). Hoy es un
+   * (hueco del mismo barrido que el pan de un send, ver SendMenu.tsx). Hoy es un
    * botón de clic discreto, no un arrastre, así que no se ve — pero clonar tal
    * cual el patrón de `patchGroup` (tres líneas arriba) habría sido un arreglo
    * que no arregla nada: `patchGroup` mete la ETIQUETA en la clave
