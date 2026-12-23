@@ -1,14 +1,16 @@
 /**
  * Perilla, fader y número (BPM) con teclado, rueda y lector de pantalla
- * (03-H13, C-21), un arrastre = un paso de undo (03-H3), la perilla sin
- * arrastre con el botón derecho (03-H14) y el fader que no salta al agarrar
- * el pulgar (03-H20).
+ * (03-H13, C-21).
  *
  * La regla de teclas es pura (`slider-keys.ts`); el cableado de cada widget
- * se comprueba sobre su texto (convención de CLAUDE.md, sin jsdom).
+ * se comprueba sobre su texto (convención de CLAUDE.md, sin jsdom). Lo que hace
+ * el arrastre —un paso de Deshacer (03-H3), nada con el botón derecho (03-H14),
+ * el fader que no salta (03-H20)— no se lee aquí: se ejecuta y se mide en
+ * `drag-gesture.test.ts` y `drag-value.test.ts`.
  */
 
 import { describe, expect, it } from 'vitest';
+import { knobArcVisible } from '../src/widgets/knob-arc';
 import {
   applySliderAction,
   FADER_STEPS,
@@ -39,8 +41,12 @@ describe('sliderKeyAction', () => {
     expect(sliderKeyAction('a', false, KNOB_STEPS)).toBeNull();
   });
 
-  it('el número usa ×10 con Mayús: su valor se redondea al paso y un paso fino no existiría', () => {
-    expect(scrubberSteps(1)).toEqual({ step: 1, alt: 10, page: 10 });
+  it('en el número, Mayús también es fino; el salto de ×10 es de RePág y AvPág (IOS-01)', () => {
+    // El tempo: un BPM por paso, como un píxel de arrastre, y décimas en fino.
+    expect(scrubberSteps(0.1, 1)).toEqual({ step: 1, alt: 0.1, page: 10 });
+    // Donde el arrastre ya va al paso más fino que guarda, no hay otro menor.
+    expect(scrubberSteps(0.25)).toEqual({ step: 0.25, alt: 0.25, page: 2.5 });
+    expect(scrubberSteps(4, 1)).toEqual({ step: 4, alt: 4, page: 40 });
   });
 });
 
@@ -58,9 +64,16 @@ describe('applySliderAction', () => {
   });
 
   it('la rueda: un paso por clic, hacia arriba sube', () => {
-    expect(wheelSteps(-100)).toBe(1);
-    expect(wheelSteps(3)).toBe(-1);
-    expect(wheelSteps(0)).toBe(0);
+    expect(wheelSteps({ deltaX: 0, deltaY: -100, shiftKey: false })).toBe(1);
+    expect(wheelSteps({ deltaX: 0, deltaY: 3, shiftKey: false })).toBe(-1);
+    expect(wheelSteps({ deltaX: 0, deltaY: 0, shiftKey: false })).toBe(0);
+  });
+
+  it('con Mayús el giro llega en horizontal (Chromium) y también cuenta', () => {
+    expect(wheelSteps({ deltaX: -100, deltaY: 0, shiftKey: true })).toBe(1);
+    expect(wheelSteps({ deltaX: 100, deltaY: 0, shiftKey: true })).toBe(-1);
+    // Un desplazamiento horizontal de verdad no es la rueda.
+    expect(wheelSteps({ deltaX: 100, deltaY: 0, shiftKey: false })).toBe(0);
   });
 });
 
@@ -75,26 +88,15 @@ describe('cableado de los tres widgets', () => {
       expect(src).toContain('tabIndex={0}');
       expect(src).toContain('aria-valuenow={value}');
       expect(src).toContain('aria-valuetext=');
-      expect(src).toContain('sliderKeyAction(e.key, e.shiftKey');
+      expect(src).toContain('sliderKeyAction(e.key, isFine(e)');
     }
   });
 
-  it('un arrastre abre y cierra un gesto del historial', () => {
+  it('los tres se arrastran con el mismo gesto', () => {
     for (const src of [knob, fader, scrubber]) {
-      expect(src).toContain('store.beginGesture();');
-      expect(src).toContain('store.endGesture();');
+      expect(src).toContain('const gesture = useDragGesture({');
+      expect(src).toContain('{...dragProps(gesture)}');
     }
-  });
-
-  it('la perilla solo arrastra con el botón izquierdo (03-H14)', () => {
-    const down = knob.slice(knob.indexOf('const onPointerDown = useCallback('));
-    expect(down.slice(0, 600)).toContain('if (e.button !== 0) return;');
-  });
-
-  it('el fader agarra el pulgar en relativo y solo salta con el clic en el carril (03-H20)', () => {
-    expect(fader).toContain("(e.target as Element).closest?.('.fader-thumb') !== null");
-    expect(fader).toContain('d.grab.startPos + (d.grab.startY - clientY)');
-    expect(fader).toContain('if (!onThumb) setFromClientY(e.clientY);');
   });
 
   it('el fader y el número tienen rueda', () => {
@@ -131,8 +133,7 @@ describe('arrastres de Playlist y Automatización = un gesto del historial (03-H
 });
 
 describe('la perilla a 0 % no pinta un punto suelto (C-24)', () => {
-  it('sin recorrido no hay arco; con un poco, sí', async () => {
-    const { knobArcVisible } = await import('../src/widgets/Knob');
+  it('sin recorrido no hay arco; con un poco, sí', () => {
     expect(knobArcVisible(0)).toBe(false);
     expect(knobArcVisible(0.0005)).toBe(false);
     expect(knobArcVisible(0.01)).toBe(true);

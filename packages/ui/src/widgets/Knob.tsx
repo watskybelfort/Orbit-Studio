@@ -1,15 +1,13 @@
 /**
  * Perilla estándar de Orbit Studio.
- * Arrastre vertical (Shift = fino), doble clic = valor por defecto,
- * rueda = pasos. Soporta curva exponencial para frecuencias/tiempos.
+ * Arrastre vertical (Mayús o Ctrl = fino), rueda = pasos. Alt y clic, botón
+ * central o doble clic = valor de fábrica. Soporta curva exponencial para
+ * frecuencias/tiempos. El gesto es el de `drag-gesture.ts`, el mismo del fader
+ * y el número: un arrastre es UN paso de Deshacer (03-H3).
  *
  * Con teclado (03-H13): se enfoca con Tab y es un `role="slider"` con sus
  * `aria-value*`; ↑/↓ un paso (Mayús = fino), RePág/AvPág un salto, Inicio =
  * valor por defecto, Fin = máximo (`slider-keys.ts`).
- *
- * Un arrastre es UN gesto del historial (`store.beginGesture` al agarrar,
- * `endGesture` al soltar, 03-H3): aunque el usuario se pare más de 800 ms a
- * afinar, Ctrl+Z lo deshace entero, y dos arrastres seguidos son dos pasos.
  *
  * Con `paramRef` la perilla queda enlazada a un destino automatizable: avisa
  * al registro de "último parámetro tocado" en cada movimiento y ofrece su
@@ -19,10 +17,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { tr, type ParamRef } from '@orbit/core';
 import { touchParam } from '../state/param-touch';
-import { store } from '../state/app';
-import { capturePointer } from './pointer';
+import { isFine, KNOB_TRAVEL } from './drag-value';
+import { arcPath, knobAngle, knobArcVisible } from './knob-arc';
 import { ParamMenu } from './ParamMenu';
 import { applySliderAction, KNOB_STEPS, sliderKeyAction, wheelSteps } from './slider-keys';
+import { dragProps, useDragGesture } from './use-drag-gesture';
 import './widgets.css';
 
 export interface KnobProps {
@@ -37,9 +36,8 @@ export interface KnobProps {
   format?: (v: number) => string;
   onChange: (v: number) => void;
   /**
-   * Se llama al soltar. El cierre del paso de undo ya lo hace la perilla
-   * (`store.endGesture`); esto es para lo que el llamador quiera hacer al
-   * final del gesto.
+   * Se llama al soltar. El paso de Deshacer ya lo cierra el gesto; esto es
+   * para lo que el llamador quiera hacer al final.
    */
   onCommit?: () => void;
   /** Destino automatizable que mueve esta perilla (habilita el menú y el registro). */
@@ -71,84 +69,47 @@ export function Knob({
   onCommit,
   paramRef,
 }: KnobProps) {
-  const drag = useRef<{ startY: number; startNorm: number } | null>(null);
   // El ancla del menú es el propio SVG: dice en qué ventana hay que pintarlo.
   const [menu, setMenu] = useState<{ x: number; y: number; anchor: Element } | null>(null);
 
   const norm = toNorm(Math.min(max, Math.max(min, value)), min, max, curve);
-  // Arco de 270° empezando abajo-izquierda.
-  const angle = -135 + norm * 270;
+  const angle = knobAngle(norm);
+
+  /** Último valor conocido: mandar el que ya hay dejaría un Deshacer que no hace nada. */
+  const known = useRef(value);
+  known.current = value;
 
   /** El aviso va DESPUÉS del dispatch: el proyecto ya tiene el valor nuevo. */
   const emit = useCallback(
     (v: number) => {
-      onChange(v);
+      if (v !== known.current) {
+        known.current = v;
+        onChange(v);
+      }
       if (paramRef) touchParam(paramRef);
     },
     [onChange, paramRef],
   );
 
-  const onPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      // Solo el botón izquierdo arrastra (03-H14): el derecho abre el menú de
-      // automatización y, con un leve movimiento pulsado, cambiaba el valor.
-      // Misma regla que el fader y el número.
-      if (e.button !== 0) return;
-      e.preventDefault();
-      // Sobre currentTarget (el <svg>), NUNCA sobre e.target: ahí caen el
-      // <circle> y el <path> del dibujo, que React reemplaza en cuanto cambia
-      // el valor — y con el nodo capturado fuera del DOM el gesto se muere a
-      // medio arrastre.
-      capturePointer(e.currentTarget, e.pointerId);
-      // El foco a la perilla: después del arrastre, las flechas la afinan.
-      (e.currentTarget as SVGElement).focus({ preventScroll: true });
-      drag.current = { startY: e.clientY, startNorm: norm };
-      store.beginGesture();
-    },
-    [norm],
-  );
-
-  const onPointerMove = useCallback(
-    (e: React.PointerEvent) => {
-      if (!drag.current) return;
-      const range = e.shiftKey ? 1200 : 200;
-      const delta = (drag.current.startY - e.clientY) / range;
-      emit(fromNorm(drag.current.startNorm + delta, min, max, curve));
-    },
-    [emit, min, max, curve],
-  );
-
-  const onPointerUp = useCallback(() => {
-    if (!drag.current) return;
-    drag.current = null;
-    store.endGesture();
+  const toFactory = useCallback(() => {
+    if (defaultValue === undefined) return;
+    emit(defaultValue);
     onCommit?.();
-  }, [onCommit]);
-
-  /**
-   * Cancelación del gesto (el sistema se lleva el puntero, se pierde la
-   * captura, entra un menú nativo…). Sin esto el arrastre quedaba "pegado" y
-   * la perilla seguía moviéndose con el simple hover.
-   */
-  const onPointerCancel = useCallback(() => {
-    if (!drag.current) return;
-    drag.current = null;
-    store.endGesture();
-    onCommit?.();
-  }, [onCommit]);
-
-  const onDoubleClick = useCallback(() => {
-    if (defaultValue !== undefined) {
-      emit(defaultValue);
-      onCommit?.();
-    }
   }, [defaultValue, emit, onCommit]);
+
+  const gesture = useDragGesture({
+    rule: () => ({ travel: KNOB_TRAVEL }),
+    press: () => norm,
+    move: (position) => emit(fromNorm(position, min, max, curve)),
+    factory: defaultValue === undefined ? undefined : toFactory,
+    end: onCommit,
+  });
 
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
-      const dir = wheelSteps(e.deltaY);
+      const dir = wheelSteps(e);
       if (dir === 0) return;
-      const step = e.shiftKey ? KNOB_STEPS.alt : KNOB_STEPS.step;
+      const step = isFine(e) ? KNOB_STEPS.alt : KNOB_STEPS.step;
       emit(fromNorm(norm + dir * step, min, max, curve));
       onCommit?.();
     },
@@ -157,7 +118,7 @@ export function Knob({
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      const action = sliderKeyAction(e.key, e.shiftKey, KNOB_STEPS);
+      const action = sliderKeyAction(e.key, isFine(e), KNOB_STEPS);
       if (!action) return;
       e.preventDefault();
       // Que la flecha no la use también el editor de debajo (mover notas…).
@@ -207,12 +168,8 @@ export function Knob({
         aria-valuenow={value}
         aria-valuetext={shown}
         onKeyDown={onKeyDown}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
-        onLostPointerCapture={onPointerCancel}
-        onDoubleClick={onDoubleClick}
+        {...dragProps(gesture)}
+        onDoubleClick={toFactory}
         onWheel={onWheel}
         onContextMenu={onContextMenu}
         className="knob-svg"
@@ -221,7 +178,7 @@ export function Knob({
         {/* A 0 % no hay arco: con longitud cero, el extremo redondeado
             dejaba un punto suelto (C-24). */}
         {knobArcVisible(norm) && (
-          <path d={arcPath(size / 2, size / 2, r + 2, -135, angle)} className="knob-arc" />
+          <path d={arcPath(size / 2, size / 2, r + 2, knobAngle(0), angle)} className="knob-arc" />
         )}
         <line
           x1={size / 2}
@@ -245,22 +202,6 @@ export function Knob({
   );
 }
 
-/**
- * ¿Hay arco que pintar? Por debajo de medio grado de recorrido (1/540 del
- * total) el trazo es un punto: el `stroke-linecap: round` lo convierte en una
- * bolita suelta en el arranque del dial.
- */
-export function knobArcVisible(norm: number): boolean {
-  return norm * 270 >= 0.5;
-}
-
 function round3(v: number): number {
   return Math.round(v * 1000) / 1000;
-}
-
-function arcPath(cx: number, cy: number, r: number, fromDeg: number, toDeg: number): string {
-  const a0 = ((fromDeg - 90) * Math.PI) / 180;
-  const a1 = ((toDeg - 90) * Math.PI) / 180;
-  const large = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
-  return `M ${cx + r * Math.cos(a0)} ${cy + r * Math.sin(a0)} A ${r} ${r} 0 ${large} 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}`;
 }

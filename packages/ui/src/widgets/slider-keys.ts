@@ -6,9 +6,10 @@
  * de un `role="slider"` de WAI-ARIA, con los pasos que ya tenía cada uno con
  * la rueda:
  *
- * - ↑ / → suben un paso, ↓ / ← lo bajan; con Mayús, el paso alternativo
- *   (fino en la perilla y el fader, grueso en el número, donde el valor se
- *   redondea a su `step` y un paso fino no existe).
+ * - ↑ / → suben un paso, ↓ / ← lo bajan; con Mayús (o Ctrl), el paso fino.
+ *   Significa lo mismo en los tres, y lo mismo que al arrastrar (IOS-01): en
+ *   el número, Mayús dividía por diez el arrastre y multiplicaba por diez la
+ *   rueda y las flechas.
  * - RePág / AvPág, un salto grande.
  * - Inicio vuelve al valor por defecto (como el doble clic); Fin, al máximo.
  *
@@ -24,7 +25,7 @@ export type SliderKeyAction =
 export interface SliderSteps {
   /** Paso normal. */
   step: number;
-  /** Paso con Mayús. */
+  /** Paso fino: con Mayús o Ctrl. */
   alt: number;
   /** Salto de RePág/AvPág. */
   page: number;
@@ -59,9 +60,14 @@ export const KNOB_STEPS: SliderSteps = { step: 0.03, alt: 0.005, page: 0.1 };
 /** Pasos del fader, en su posición 0..1. */
 export const FADER_STEPS: SliderSteps = { step: 0.02, alt: 0.005, page: 0.1 };
 
-/** Pasos del número: su `step`, ×10 con Mayús y con RePág/AvPág. */
-export function scrubberSteps(step: number): SliderSteps {
-  return { step, alt: step * 10, page: step * 10 };
+/**
+ * Pasos del número. El normal es lo que vale un píxel de arrastre (el tempo va
+ * de BPM en BPM); el fino, su `step`, que es lo más fino que guarda; y con
+ * RePág/AvPág, diez de los normales.
+ */
+export function scrubberSteps(step: number, dragStep: number = step): SliderSteps {
+  const coarse = Math.max(step, dragStep);
+  return { step: coarse, alt: step, page: coarse * 10 };
 }
 
 /**
@@ -87,7 +93,12 @@ export function applySliderAction(
  * Pasos de rueda de un evento (uno por clic, con el signo del gesto: rueda
  * hacia arriba = subir). Un trackpad manda deltas pequeños: cada uno cuenta
  * como un paso, como hacía la perilla.
+ *
+ * Con Mayús pulsada, Chromium convierte la rueda en desplazamiento horizontal:
+ * el giro llega en `deltaX` y `deltaY` vale 0. Mirando solo `deltaY`, «Mayús +
+ * rueda = fino» no hacía nada con un ratón de verdad.
  */
-export function wheelSteps(deltaY: number): number {
-  return deltaY < 0 ? 1 : deltaY > 0 ? -1 : 0;
+export function wheelSteps(e: { deltaX: number; deltaY: number; shiftKey: boolean }): number {
+  const delta = e.deltaY !== 0 ? e.deltaY : e.shiftKey ? e.deltaX : 0;
+  return delta < 0 ? 1 : delta > 0 ? -1 : 0;
 }

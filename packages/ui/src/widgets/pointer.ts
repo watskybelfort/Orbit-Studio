@@ -8,7 +8,7 @@
  * necesite arrastrar fuera (una ventana, un fader) sabe por el `false` que le
  * toca escuchar en el documento o asumir que el gesto puede cortarse.
  */
-export function capturePointer(el: Element, pointerId: number): boolean {
+export function capturePointer(el: Pick<Element, 'setPointerCapture'>, pointerId: number): boolean {
   try {
     el.setPointerCapture(pointerId);
     return true;

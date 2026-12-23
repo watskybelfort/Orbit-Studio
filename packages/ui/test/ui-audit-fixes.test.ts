@@ -29,7 +29,9 @@ describe('auditoría de noviembre: las puertas que se cerraron en la UI', () => 
   });
 
   it('el fader no se mueve con el clic derecho que abre su menú', () => {
-    expect(readSource('widgets/Fader.tsx')).toContain('if (e.button !== 0) return;');
+    // El botón lo decide el gesto común; que el derecho no arrastra se ejecuta
+    // y se mide en drag-gesture.test.ts.
+    expect(readSource('widgets/Fader.tsx')).toContain('{...dragProps(gesture)}');
   });
 
   it('el zoom del Piano Roll ancla el beat bajo el cursor', () => {

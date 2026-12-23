@@ -2,18 +2,19 @@
  * Número arrastrable (BPM, longitudes): drag vertical, doble clic = teclear.
  *
  * También con teclado, rueda y lector de pantalla (C-21, 03-H13): se enfoca
- * con Tab y es un `role="slider"`; ↑/↓ un paso (Mayús = ×10), RePág/AvPág
- * ×10, Inicio/Fin a los límites, Intro (o F2) para teclearlo; la rueda, un
- * paso por clic. El tooltip dice cómo se usa, que antes no lo decía nadie.
+ * con Tab y es un `role="slider"`; ↑/↓ un paso, RePág/AvPág ×10, Inicio/Fin a
+ * los límites, Intro (o F2) para teclearlo; la rueda, un paso por clic. Mayús o
+ * Ctrl significan fino en los tres: arrastrar, rueda y flechas (IOS-01). El
+ * tooltip dice cómo se usa, que antes no lo decía nadie.
  *
- * Un arrastre es UN paso de undo (`store.beginGesture`/`endGesture`, 03-H3).
+ * Un arrastre es UN paso de Deshacer (`drag-gesture.ts`, 03-H3).
  */
 
 import { useCallback, useRef, useState } from 'react';
 import { tr } from '@orbit/core';
-import { store } from '../state/app';
-import { capturePointer } from './pointer';
+import { isFine } from './drag-value';
 import { applySliderAction, scrubberSteps, sliderKeyAction, wheelSteps } from './slider-keys';
+import { dragProps, useDragGesture } from './use-drag-gesture';
 import './widgets.css';
 
 export interface NumberScrubberProps {
@@ -33,8 +34,8 @@ export interface NumberScrubberProps {
 
 /** Cómo se usa, para el tooltip. */
 export const SCRUBBER_HINT = tr(
-  'Arrastra o doble clic para escribir · flechas y rueda: un paso (Mayús ×10)',
-  'Drag or double-click to type · arrows and wheel: one step (Shift ×10)',
+  'Arrastra o doble clic para escribir · flechas y rueda: un paso (Mayús, fino)',
+  'Drag or double-click to type · arrows and wheel: one step (Shift: fine)',
 );
 
 export function NumberScrubber({
@@ -49,7 +50,6 @@ export function NumberScrubber({
   onChange,
   onCommit,
 }: NumberScrubberProps) {
-  const drag = useRef<{ startY: number; startValue: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   /**
@@ -64,6 +64,23 @@ export function NumberScrubber({
       Math.min(max, Math.max(min, parseFloat((Math.round(v / step) * step).toFixed(6)))),
     [min, max, step],
   );
+
+  /** Último valor conocido: mandar el que ya hay dejaría un Deshacer que no hace nada. */
+  const known = useRef(value);
+  known.current = value;
+  const emit = (v: number) => {
+    const next = clamp(v);
+    if (next === known.current) return;
+    known.current = next;
+    onChange(next);
+  };
+
+  const gesture = useDragGesture({
+    rule: () => ({ travel: 1 / dragStep, fine: 10, min, max }),
+    press: () => value,
+    move: emit,
+    end: onCommit,
+  });
 
   if (editing) {
     return (
@@ -80,7 +97,7 @@ export function NumberScrubber({
           }
           const parsed = parseFloat(text.replace(',', '.'));
           if (!Number.isNaN(parsed)) {
-            onChange(clamp(parsed));
+            emit(parsed);
             onCommit?.();
           }
           setEditing(false);
@@ -104,7 +121,7 @@ export function NumberScrubber({
   };
 
   const shown = value.toFixed(decimals);
-  const steps = scrubberSteps(step);
+  const steps = scrubberSteps(step, dragStep);
 
   return (
     <span
@@ -124,55 +141,21 @@ export function NumberScrubber({
           startTyping();
           return;
         }
-        const action = sliderKeyAction(e.key, e.shiftKey, steps);
+        const action = sliderKeyAction(e.key, isFine(e), steps);
         if (!action) return;
         e.preventDefault();
         // Que la flecha no la use también el editor de debajo (mover notas…).
         e.stopPropagation();
-        onChange(clamp(applySliderAction(action, value, min, max)));
+        emit(applySliderAction(action, value, min, max));
         onCommit?.();
       }}
       onWheel={(e) => {
-        const dir = wheelSteps(e.deltaY);
+        const dir = wheelSteps(e);
         if (dir === 0) return;
-        onChange(clamp(value + dir * (e.shiftKey ? steps.alt : steps.step)));
+        emit(value + dir * (isFine(e) ? steps.alt : steps.step));
         onCommit?.();
       }}
-      onPointerDown={(e) => {
-        // El botón derecho abre el menú contextual del campo; no es un gesto
-        // para cambiar el valor (misma regla que faders y lienzos).
-        if (e.button !== 0) return;
-        // currentTarget: e.target puede ser el <span> del sufijo, y capturar
-        // sobre un hijo que se repinta deja el arrastre a medias.
-        capturePointer(e.currentTarget, e.pointerId);
-        drag.current = { startY: e.clientY, startValue: value };
-        store.beginGesture();
-      }}
-      onPointerMove={(e) => {
-        if (!drag.current) return;
-        const perPixel = e.shiftKey ? dragStep / 10 : dragStep;
-        onChange(clamp(drag.current.startValue + (drag.current.startY - e.clientY) * perPixel));
-      }}
-      onPointerUp={() => {
-        if (!drag.current) return;
-        drag.current = null;
-        store.endGesture();
-        onCommit?.();
-      }}
-      // Gesto cancelado: soltar igual, o el número seguía moviéndose con el
-      // puntero sin ningún botón pulsado.
-      onPointerCancel={() => {
-        if (!drag.current) return;
-        drag.current = null;
-        store.endGesture();
-        onCommit?.();
-      }}
-      onLostPointerCapture={() => {
-        if (!drag.current) return;
-        drag.current = null;
-        store.endGesture();
-        onCommit?.();
-      }}
+      {...dragProps(gesture)}
       onDoubleClick={startTyping}
     >
       {shown}
