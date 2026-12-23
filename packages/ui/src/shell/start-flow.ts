@@ -22,7 +22,7 @@
  * VANILLA, que se lee igual desde la paleta, el menú y los tests.
  */
 
-import { tr, type Project } from '@orbit/core';
+import { tr } from '@orbit/core';
 import { createStore } from 'zustand/vanilla';
 import type { StartupDecision } from '../state/startup-project';
 import type { WindowId } from '../state/ui';
@@ -37,12 +37,8 @@ export function parseStartScreenSetting(raw: unknown): boolean {
   return raw !== false;
 }
 
-/** Un proyecto recién creado: sin canales ni clips (nada que se pierda al cambiarlo). */
-export function isProjectEmpty(project: Pick<Project, 'channelOrder' | 'clips'>): boolean {
-  if (project.channelOrder.length > 0) return false;
-  for (const clip of Object.values(project.clips)) if (clip) return false;
-  return true;
-}
+/** El proyecto recién creado, sin nada que se pierda al cambiarlo. */
+export { isProjectEmpty } from '@orbit/core';
 
 export interface StartScreenInput {
   /** Lo que decidió `decideStartup` (state/startup-project.ts). */

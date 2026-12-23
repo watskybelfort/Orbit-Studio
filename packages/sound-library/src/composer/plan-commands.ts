@@ -28,6 +28,7 @@ import {
   isDefaultMixerTrackName,
   isDefaultPatternName,
   isDefaultPlaylistTrackName,
+  isProjectEmpty,
   newId,
   prismaPresetParams,
   type ArrangementSection,
@@ -260,7 +261,7 @@ function freeMixerTracks(project: Project): number[] {
  * Del último al primero, para que deshacer los devuelva en su orden.
  */
 function blankPatternIds(project: Project): Id[] {
-  if (project.channelOrder.length > 0 || Object.keys(project.clips).length > 0) return [];
+  if (!isProjectEmpty(project)) return [];
   return project.patternOrder
     .filter((id) => {
       const pattern = project.patterns[id];
@@ -304,7 +305,9 @@ export function planToCommands(project: Project, plan: BeatPlan, opts: ApplyPlan
   const commands: Command[] = [];
 
   if (opts.setTransport !== false) {
-    commands.push({ type: 'setTempo', tempo: plan.bpm });
+    // El plan redondea a la décima: si el beat va al tempo del tema, el tema no se
+    // toca (un audio a 97,55 se iría de sitio por poner 97,6).
+    if (Math.abs(project.tempo - plan.bpm) > 0.0501) commands.push({ type: 'setTempo', tempo: plan.bpm });
     commands.push({ type: 'setSwing', swing: plan.swing });
   }
   const key = planKeyCommand(project, plan, opts.setTransport !== false);

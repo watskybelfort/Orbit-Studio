@@ -185,6 +185,16 @@ export function createLfo(target: ParamRef, rateBeats = 4): Lfo {
 
 export const DEFAULT_MIXER_TRACKS = 26; // Master + 25 inserts (crece bajo demanda)
 
+/** Tempo con el que nace un proyecto en blanco: el único que no eligió nadie. */
+export const DEFAULT_TEMPO = 140;
+
+/** ¿Sigue en blanco? Sin canales ni clips no hay nada que oír ni que perder. */
+export function isProjectEmpty(project: Pick<Project, 'channelOrder' | 'clips'>): boolean {
+  if (project.channelOrder.length > 0) return false;
+  for (const clip of Object.values(project.clips)) if (clip) return false;
+  return true;
+}
+
 export function createEmptyProject(title = tr('Nuevo proyecto', 'New project')): Project {
   const arrangement: Arrangement = { id: newId(), name: tr('Arreglo 1', 'Arrangement 1') };
   const pattern = createPattern(0);
@@ -207,7 +217,7 @@ export function createEmptyProject(title = tr('Nuevo proyecto', 'New project')):
     formatVersion: FORMAT_VERSION,
     id: newId(),
     meta: { title, author: '', comments: '' },
-    tempo: 140,
+    tempo: DEFAULT_TEMPO,
     timeSig: { num: 4, den: 4 },
     swing: 0,
     channels: nullPool(),

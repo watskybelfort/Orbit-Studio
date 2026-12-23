@@ -46,6 +46,8 @@ import { DRUM_PITCH, kickTune } from './drum-pitch';
 import { spreadTakes, takeKey, takesOf } from './drum-takes';
 
 export const BEATS_PER_BAR = 4;
+/** Tempos a los que sabe escribir (los del proyecto llegan más lejos). */
+export const COMPOSE_BPM = { min: 40, max: 250 } as const;
 /** Compases como mucho de un beat (tope de seguridad para MCP y UI). */
 export const MAX_COMPOSE_BARS = 128;
 const STEP = 0.25; // una semicorchea, en beats
@@ -255,7 +257,9 @@ export function normalizeComposeOptions(opts: ComposeOptions): Required<Omit<Com
   // Lanza si la variante no existe para el género.
   resolvePreset(opts.genre, opts.variant);
   if (!Number.isFinite(opts.seed)) throw new Error('seed debe ser un número');
-  if (opts.bpm !== undefined && !(opts.bpm >= 40 && opts.bpm <= 250)) throw new Error('bpm fuera de 40..250');
+  if (opts.bpm !== undefined && !(opts.bpm >= COMPOSE_BPM.min && opts.bpm <= COMPOSE_BPM.max)) {
+    throw new Error(`bpm fuera de ${COMPOSE_BPM.min}..${COMPOSE_BPM.max}`);
+  }
   if (opts.keyRoot !== undefined && !(Number.isInteger(opts.keyRoot) && opts.keyRoot >= 0 && opts.keyRoot < 12)) {
     throw new Error('keyRoot debe ser un entero 0..11');
   }
@@ -1205,7 +1209,7 @@ function compose(input: ComposeOptions, given: Given | null): BeatPlan {
   let bpm = opts.bpm;
   if (bpm === undefined && hint?.bpm && influence > 0) bpm = fitTempo(hint.bpm, opts.genre) ?? undefined;
   if (bpm === undefined) bpm = preset.bpm.default + tr.int(-3, 3);
-  bpm = Math.round(clamp(bpm, 40, 250) * 10) / 10;
+  bpm = Math.round(clamp(bpm, COMPOSE_BPM.min, COMPOSE_BPM.max) * 10) / 10;
 
   // Tonalidad y escala.
   const kr = rng.fork('key');
