@@ -1,7 +1,7 @@
 /**
  * Aviso de versión nueva: mira si hay una release más reciente publicada en
- * GitHub y, si la hay, se lo dice a la app en forma de un cartel discreto con
- * el enlace. NO es un autoUpdater: no descarga nada, no reinicia nada.
+ * GitHub y, si la hay, se lo dice a la tarjeta (`shell/UpdateCard.tsx`). Aquí no
+ * se baja ni se instala nada: eso es `update-install.ts`, y solo si se pide.
  *
  * La consulta a la red la hace el main —el renderer no tiene red, por la CSP
  * (ver apps/desktop/src/main/index.ts)— por el canal IPC `update.check()`.
@@ -41,12 +41,19 @@ interface UpdateCheckState {
   /** true si hay que enseñar el cartel ahora mismo. */
   available: boolean;
   release: KnownRelease | null;
+  /** La versión instalada. */
+  local: string;
 }
 
 export const useUpdateCheck = create<UpdateCheckState>(() => ({
   available: false,
   release: null,
+  local: '',
 }));
+
+/** La página de una versión en GitHub: sus novedades y su descarga. */
+export const releasePage = (version: string): string =>
+  `https://github.com/watskybelfort/Orbit-Studio/releases/tag/v${version}`;
 
 function parseKnownRelease(raw: unknown): KnownRelease | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -105,12 +112,14 @@ export function dueToRecheck(
 export async function initUpdateCheck(): Promise<void> {
   const api = window.orbit;
   if (!api) return;
-  const settings = await api.settings.get().catch(() => undefined);
-  if (!settings || settings[UPDATE_CHECK_ENABLED_KEY] === false) return;
-
+  // La versión, antes que el interruptor: «Ya estás en la 4.1.0» sale aunque no se mire si hay otra.
   const info = await api.app.info().catch(() => undefined);
   if (!info) return;
   const localVersion = info.version;
+  useUpdateCheck.setState({ local: localVersion });
+
+  const settings = await api.settings.get().catch(() => undefined);
+  if (!settings || settings[UPDATE_CHECK_ENABLED_KEY] === false) return;
 
   const dismissed =
     typeof settings[DISMISSED_KEY] === 'string' ? (settings[DISMISSED_KEY] as string) : null;

@@ -7,6 +7,7 @@ import type {
   SaveDialogReturnValue,
   WebContents,
 } from 'electron';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import {
   copyFile,
@@ -59,11 +60,13 @@ import { createMainLog } from './main-log';
 import { isAllowedPermission } from './permissions';
 import { qaInstance, silenceNativeUi } from './qa-instance';
 import { createQuitOrder } from './quit-order';
+import { REOPEN_KEY, createUpdateFlow } from './update-flow';
+import { UPDATE_PUBLIC_KEY } from './update-key';
 import { CRASH_BUTTONS, HANG_BUTTONS, createCrashLoopGuard, needsCrashPrompt } from './renderer-recovery';
 import { createRecordingStore } from './recording-store';
 import { createRecordingJournal } from './recording-journal';
 import { SETTINGS_LOCKED, isAllowedServerHost, requiresNetworkConfirmation } from './settings-guard';
-import { fetchLatestRelease } from './update-check';
+import { UPDATE_REPO, fetchLatestRelease } from './update-check';
 import { cleanServerUrl, isLanAddress, type Peer } from './discovery-protocol';
 import { isValidRoomCode, normalizeRoomCode } from '@orbit/collab';
 import {
@@ -632,6 +635,40 @@ const quitOrder = createQuitOrder({
 });
 
 /**
+ * Actualizar desde la app (update-flow.ts). Sin clave pública, o sin instalar, está
+ * apagado: el aviso lleva a la página de la versión, como siempre.
+ */
+const updateFlow = createUpdateFlow({
+  enabled: UPDATE_PUBLIC_KEY !== '' && app.isPackaged && process.platform === 'win32' && !qa.offscreen,
+  source: {
+    baseUrl: (version) => `https://github.com/${UPDATE_REPO}/releases/download/v${version}/`,
+    publicKey: UPDATE_PUBLIC_KEY,
+    current: app.getVersion(),
+    // La misma carpeta donde el instalador deja su copia (APP_INSTALLER_STORE_FILE).
+    // Una de prueba usa la de su perfil: esa es de la app instalada.
+    cacheDir: join((app.isPackaged && process.env['LOCALAPPDATA']) || app.getPath('userData'), '@orbitdesktop-updater'),
+  },
+  send: (channel, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+  },
+  closeMain: () => mainWindow?.close(),
+  launch: (installer, args) => {
+    spawn(installer, args, { detached: true, stdio: 'ignore' })
+      .on('error', (e) => console.warn(`[update] Windows no deja abrir el instalador: ${e.name}`))
+      .unref();
+  },
+  recents: () => readRecents(),
+  saveReopen: (value) => {
+    const next: Settings = { ...readSettings() };
+    if (value) next[REOPEN_KEY] = value;
+    else delete next[REOPEN_KEY];
+    writeSettings(next);
+  },
+  readReopen: () => readSettings()[REOPEN_KEY],
+  log: (line) => console.warn(line),
+});
+
+/**
  * Compuerta «geometría asentada» de cada ventana principal, por su
  * webContents (que es lo que trae cada IPC). El renderer espera a que se abra
  * antes de medir su escritorio interno (ver `createSettledGate`).
@@ -991,7 +1028,10 @@ function createWindow(): BrowserWindow {
     }).then(({ response: choice }) => {
       closePromptOpen = false;
       if (win.isDestroyed()) return;
-      if (choice === 2) quitOrder.stayed();
+      if (choice === 2) {
+        quitOrder.stayed();
+        updateFlow.stayed();
+      }
       if (choice === 1) {
         unsavedChanges = false;
         closeRequestInFlight = false;
@@ -1246,6 +1286,7 @@ function rememberRecent(path: string): void {
     RECENT_KEEP,
   );
   writeSettings({ ...readSettings(), recentProjects: next });
+  updateFlow.saved(path);
 }
 
 
@@ -1423,6 +1464,7 @@ function registerIpc(): void {
   ipcMain.handle('app:save-and-close-cancelled', () => {
     closeRequestInFlight = false;
     quitOrder.stayed();
+    updateFlow.stayed();
   });
 
   /**
@@ -2276,13 +2318,18 @@ function registerIpc(): void {
     await shell.openPath(dir);
   });
 
-  // ── Aviso de versión nueva (sin autoUpdater: solo mirar y avisar) ──────────
+  // ── Versión nueva: mirar, avisar y, si hay clave, bajarla e instalarla ─────
   // El renderer no tiene red (CSP), así que la consulta a la API de GitHub la
   // hace el main; el resultado baja por este canal. Sin caché ni throttle
   // aquí: cuándo tocaba volver a mirar ya lo decidió el renderer antes de
   // llamar (guarda `updateLastCheckedAt` en settings.json), y fetchLatestRelease
   // ya falla en silencio (null) ante cualquier problema de red.
   ipcMain.handle('update:check', () => fetchLatestRelease());
+  ipcMain.handle('update:mode', () => updateFlow.mode());
+  ipcMain.handle('update:download', (_event, version: unknown) => updateFlow.download(version));
+  ipcMain.handle('update:cancel', () => updateFlow.cancel());
+  ipcMain.handle('update:install', (_event, project: unknown) => updateFlow.install(project));
+  ipcMain.handle('update:just-updated', () => updateFlow.justUpdated());
 
   // ── Versiones del proyecto ─────────────────────────────────────────────────
   // Instantáneas con nombre en userData/versions/<id del proyecto>/. No son el
@@ -2545,6 +2592,9 @@ if (!gotLock) {
     // Si mientras tanto se abrió otro `.orbit`, manda el último.
     const path = await launched;
     pendingLaunchPath ??= path;
+    // Recién actualizado: se vuelve al proyecto que estaba abierto.
+    const before = await updateFlow.started();
+    if (before) pendingLaunchPath ??= await acceptLaunchPath(before);
     loadPage(win);
   });
 }
@@ -2557,6 +2607,8 @@ app.on('will-quit', () => {
   bridgeHost = null;
   void collabServer?.close();
   collabServer = null;
+  // Lo último: ya no hay ventanas, y el instalador espera a que esto se acabe.
+  updateFlow.quitting();
 });
 
 app.on('window-all-closed', () => {

@@ -352,12 +352,23 @@ export interface OrbitApi {
     fetch(url: string): Promise<string>;
   };
   /**
-   * Aviso de versión nueva (sin autoUpdater). El renderer no sale a la red;
-   * el main consulta la API de releases de GitHub y devuelve la última
-   * publicada, o null si no se pudo saber (falla en silencio).
+   * Versión nueva. El renderer no sale a la red; el main consulta la API de
+   * releases de GitHub y devuelve la última publicada, o null si no se pudo saber
+   * (falla en silencio). Bajarla e instalarla, solo si la persona lo pide.
    */
   readonly update: {
     check(): Promise<{ version: string; url: string } | null>;
+    /** 'app': se puede actualizar desde aquí. 'link': solo se enlaza (sin clave, sin instalar). */
+    mode(): Promise<'app' | 'link'>;
+    download(version: string): Promise<{ ok: boolean; reason?: string }>;
+    cancel(): Promise<void>;
+    /** Cierra Orbit como siempre y abre el instalador. false: hay que volver a bajarlo. */
+    install(projectPath: string | null): Promise<boolean>;
+    /** true una sola vez, en el primer arranque tras actualizar. */
+    justUpdated(): Promise<boolean>;
+    onProgress(cb: (p: { done: number; total: number }) => void): () => void;
+    /** Se canceló el cierre: no se instala. */
+    onStayed(cb: () => void): () => void;
   };
   readonly autosave: {
     /** Guarda el estado como pendiente y rota el anillo de backups. */
@@ -569,6 +580,21 @@ const api: OrbitApi = {
   },
   update: {
     check: () => ipcRenderer.invoke('update:check'),
+    mode: () => ipcRenderer.invoke('update:mode'),
+    download: (version) => ipcRenderer.invoke('update:download', version),
+    cancel: () => ipcRenderer.invoke('update:cancel'),
+    install: (projectPath) => ipcRenderer.invoke('update:install', projectPath),
+    justUpdated: () => ipcRenderer.invoke('update:just-updated'),
+    onProgress: (cb) => {
+      const listener = (_e: unknown, p: Parameters<typeof cb>[0]) => cb(p);
+      ipcRenderer.on('update:progress', listener);
+      return () => ipcRenderer.removeListener('update:progress', listener);
+    },
+    onStayed: (cb) => {
+      const listener = () => cb();
+      ipcRenderer.on('update:stayed', listener);
+      return () => ipcRenderer.removeListener('update:stayed', listener);
+    },
   },
   autosave: {
     write: (json) => ipcRenderer.invoke('autosave:write', json),

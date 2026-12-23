@@ -38,6 +38,8 @@
  * pudiera plantarla, podría hacer nacer la ventana fuera de todas las
  * pantallas (el main la valida al leer, pero no hay razón para abrir la
  * puerta). El renderer solo puede pedir «restablecer» por su canal.
+ *
+ * `reopenAfterUpdate` es el proyecto que se reabre tras actualizar (update-flow.ts).
  */
 export const SETTINGS_LOCKED: ReadonlySet<string> = new Set([
   'userFolders',
@@ -46,6 +48,7 @@ export const SETTINGS_LOCKED: ReadonlySet<string> = new Set([
   'collabServerHost',
   'collabServerOpen',
   'mainWindow',
+  'reopenAfterUpdate',
 ]);
 
 /**

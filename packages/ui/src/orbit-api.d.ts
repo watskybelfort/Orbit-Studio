@@ -358,12 +358,23 @@ interface OrbitApi {
     fetch(url: string): Promise<string>;
   };
   /**
-   * Aviso de versión nueva (sin autoUpdater). El renderer no sale a la red;
-   * el main consulta la API de releases de GitHub y devuelve la última
-   * publicada, o null si no se pudo saber (falla en silencio).
+   * Versión nueva. El renderer no sale a la red; el main consulta la API de
+   * releases de GitHub y devuelve la última publicada, o null si no se pudo saber
+   * (falla en silencio). Bajarla e instalarla, solo si la persona lo pide.
    */
   readonly update: {
     check(): Promise<{ version: string; url: string } | null>;
+    /** 'app': se puede actualizar desde aquí. 'link': solo se enlaza (sin clave, sin instalar). */
+    mode(): Promise<'app' | 'link'>;
+    download(version: string): Promise<{ ok: boolean; reason?: string }>;
+    cancel(): Promise<void>;
+    /** Cierra Orbit como siempre y abre el instalador. false: hay que volver a bajarlo. */
+    install(projectPath: string | null): Promise<boolean>;
+    /** true una sola vez, en el primer arranque tras actualizar. */
+    justUpdated(): Promise<boolean>;
+    onProgress(cb: (p: { done: number; total: number }) => void): () => void;
+    /** Se canceló el cierre: no se instala. */
+    onStayed(cb: () => void): () => void;
   };
   readonly autosave: {
     /** Guarda el estado como pendiente y rota el anillo de backups. */

@@ -102,7 +102,7 @@ describe('segunda tanda v3.23: cableados de otras lanes', () => {
   it('la paleta va en la capa superior, y el z-index del aviso de versión sale de la escala de tokens', () => {
     expect(read('palette/CommandPalette.tsx')).toContain('popover="manual"');
     expect(read('palette/palette.css')).not.toMatch(/z-index/);
-    expect(APP).toMatch(/zIndex: 'var\(--z-banner\)'/);
+    expect(read('shell/update-card.css')).toMatch(/z-index: var\(--z-banner\);/);
     expect(APP).not.toMatch(/zIndex: \d/);
   });
 });

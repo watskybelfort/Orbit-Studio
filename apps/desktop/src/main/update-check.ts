@@ -1,8 +1,8 @@
 /**
  * Aviso de versión nueva: consulta la API de releases de GitHub del propio
- * repo (watskybelfort/Orbit-Studio). Esto NO es un autoUpdater — no descarga
- * nada ni reinicia nada, solo mira si hay algo más nuevo publicado y, si lo
- * hay, el renderer enseña un cartel con el enlace.
+ * repo (watskybelfort/Orbit-Studio). Aquí solo se mira si hay algo más nuevo. Bajarlo
+ * e instalarlo es otra cosa, solo cuando la persona lo pide y solo si viene firmado
+ * (self-update.ts y update-flow.ts).
  *
  * La consulta va en el main porque el renderer no tiene red: la CSP se lo
  * prohíbe a propósito (ver index.ts, "Content-Security-Policy") porque ahí

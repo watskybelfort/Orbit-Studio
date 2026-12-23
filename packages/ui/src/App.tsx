@@ -95,7 +95,8 @@ import { formatTakeDuration } from './state/take-journal';
 import { formatWhen } from './state/format-when';
 import { dismissAudioEditRecovery, useAudioEditStore } from './editors/audio/audio-edit-actions';
 import { useUiStore } from './state/ui';
-import { dismissUpdate, initUpdateCheck, useUpdateCheck } from './state/update-check';
+import { initUpdateCheck } from './state/update-check';
+import { UpdateCardHost } from './shell/UpdateCard';
 // El acabado suave: se importa al final para que sus reglas ganen sobre los CSS
 // de cada componente (todas viven bajo data-style='soft').
 import './theme/suave';
@@ -427,8 +428,6 @@ function AppShell() {
   // avisos (OverlayHosts; ver el efecto de `bridgeStoreNotice` más arriba):
   // aquí solo queda el «consolidando…», que bloquea el hilo.
   const fileNotice = bounceBusy;
-  const updateAvailable = useUpdateCheck((s) => s.available);
-  const updateRelease = useUpdateCheck((s) => s.release);
 
   /*
    * Título de la ventana: el nombre del proyecto manda, y el punto delante dice
@@ -528,53 +527,9 @@ function AppShell() {
           <ShortcutsDialog />
         </ErrorBoundary>
       )}
-      {/*
-        Cartel discreto de versión nueva. Esquina inferior derecha: arriba
-        tapaba Ajustes, Guía y Buscar de la barra de navegación (la cuenta de
-        antes dejaba fuera la fila del menú). Abajo convive con el
-        `app-notice`, que va centrado, y deja libre el asa de redimensionar.
-        `.popup` da la superficie/blur del tema; el resto son solo medidas —
-        el color sale todo de variables del tema.
-      */}
-      {updateAvailable && updateRelease && (
-        <div
-          className="popup"
-          role="status"
-          style={{
-            position: 'fixed',
-            bottom: 14,
-            right: 14,
-            zIndex: 'var(--z-banner)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '8px 12px',
-            fontSize: 12,
-            color: 'var(--text)',
-          }}
-        >
-          <span>{tr(`Hay una versión nueva: v${updateRelease.version}`, `A new version is out: v${updateRelease.version}`)}</span>
-          <a href={updateRelease.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-ink)' }}>
-            {tr('Ver la release', 'See the release')}
-          </a>
-          <button
-            onClick={dismissUpdate}
-            title={tr('Cerrar', 'Close')}
-            aria-label={tr('Cerrar el aviso de versión nueva', 'Close the new version notice')}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-dim)',
-              cursor: 'pointer',
-              fontSize: 14,
-              lineHeight: 1,
-              padding: 0,
-            }}
-          >
-            ×
-          </button>
-        </div>
-      )}
+      <ErrorBoundary name={tr('Versión nueva', 'New version')} place="loose">
+        <UpdateCardHost />
+      </ErrorBoundary>
       {/* Consolidar bloquea el hilo mientras renderiza: el aviso manda. */}
       {fileNotice && (
         <div className="app-notice popup" role="status" style={{ maxWidth: 'min(680px, calc(100vw / var(--ui-scale, 1) - 32px))', width: 'max-content', overflowWrap: 'anywhere' }}>

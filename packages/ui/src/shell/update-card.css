@@ -1,0 +1,70 @@
+/* La tarjeta de versión nueva. Abajo a la derecha: arriba tapaba Ajustes y Buscar. */
+
+.update-card {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: var(--z-banner);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  align-items: center;
+  width: min(360px, calc(100vw / var(--ui-scale, 1) - 28px));
+  padding: 14px 16px 12px;
+  color: var(--text);
+}
+
+html[data-style='soft'] .update-card {
+  border-radius: calc(var(--r-xl) * var(--ck));
+  corner-shape: var(--corner);
+}
+
+.update-card__text {
+  grid-column: 2;
+}
+
+.update-card__text:first-child {
+  grid-column: 1 / -1;
+}
+
+.update-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.update-card__title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.update-card__body {
+  color: var(--text-dim);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+.update-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.update-card__ring {
+  transform: rotate(-90deg);
+}
+
+.update-card__ring circle {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 3;
+}
+
+.update-card__ring .is-done {
+  stroke: var(--accent-ink);
+  stroke-linecap: round;
+}
