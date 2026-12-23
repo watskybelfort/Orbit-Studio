@@ -6,7 +6,8 @@
  * una variable que apunta a otra vuelve como texto. Los del aro y los del texto
  * son los de la marca (tokens.css), que ya vienen calculados. Los cuatro de los
  * sonidos son los de las pistas de la app; sobre claro bajan de luz hasta los
- * 3 a 1 que pide un dibujo, también en reposo (test/anillo.test.ts).
+ * 3 a 1 que pide un dibujo, también en reposo (test/anillo.test.ts), y el
+ * amarillo gira al ámbar, porque oscurecido se queda en oliva.
  */
 
 :root {
@@ -23,7 +24,7 @@
   --an-hueco: #babcc1;
   --an-tiempo: #a5a7ac;
   --an-bombo: #c03a2e;
-  --an-caja: #8a6c00;
+  --an-caja: #9c5f00;
   --an-hats: #0f7261;
   --an-bajo: #2b7fc0;
   --an-orbita: #a5a7ac;
