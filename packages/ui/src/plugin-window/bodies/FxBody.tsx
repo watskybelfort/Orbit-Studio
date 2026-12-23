@@ -4,7 +4,7 @@
  */
 
 import type { ComponentType } from 'react';
-import { isKnownEffect, tr, type EffectKind, type ParamSpec } from '@orbit/core';
+import { hearsSidechain, isKnownEffect, tr, type EffectKind, type ParamSpec } from '@orbit/core';
 import { AutotunePanel } from '../../editors/autotune';
 import { TrackSpectrum } from '../../editors/mixer/Analyzers';
 import type { GraphProps, SlotControls } from '../controls';
@@ -20,7 +20,7 @@ import { FilterBody } from './FilterBody';
 import { Option } from './Option';
 import { PluginOwnView } from './PluginOwnView';
 import { ReverbBody } from './ReverbBody';
-import { LISTENS, Sidechain } from './Sidechain';
+import { Sidechain } from './Sidechain';
 
 /** Los que tienen gráfica. El EQ va aparte: sus perillas del pie son las de la banda elegida. */
 const GRAPHS: Partial<Record<EffectKind, ComponentType<GraphProps>>> = {
@@ -76,7 +76,7 @@ export function FxBody({ view, kind, specs, hero, param, controls, params, bands
   }
   if (band) return <EqBody controls={controls} params={params} bands={bands} band={band} onBand={onBand} live={plays ? slot.id : null} />;
   const Graph = GRAPHS[slot.kind];
-  const listens = plays && LISTENS.has(slot.kind);
+  const listens = plays && hearsSidechain(slot.kind);
   return (
     <>
       {Graph && <Graph id={slot.id} controls={controls} params={params} live={plays} />}

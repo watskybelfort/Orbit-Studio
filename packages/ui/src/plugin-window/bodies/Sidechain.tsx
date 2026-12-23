@@ -5,9 +5,6 @@ import { store } from '../../state/app';
 import { useProject } from '../../state/useProject';
 import { sidechainSources } from '../sidechain-sources';
 
-/** Los que escuchan a otra pista para saber cuándo actuar. */
-export const LISTENS: ReadonlySet<string> = new Set(['compressor']);
-
 const NONE = -1;
 
 /** Qué pista manda en él: las que suenan, con el bombo arriba (PLG-27). */

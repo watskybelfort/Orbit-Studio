@@ -45,6 +45,7 @@ import {
   effectSpecs,
 
   findParamSpec,
+  hearsSidechain,
   gainToDb,
   midiToNote,
   MAX_REPEAT_HITS,
@@ -1302,7 +1303,12 @@ export class ToolExecutor {
       Object.assign(params, validateParams(a['params'], EFFECT_PARAMS[kind], kind));
     }
     const sidechainSource = optNumber(a, 'sidechainSource');
-    if (sidechainSource !== undefined) this.mixerTrack(sidechainSource);
+    if (sidechainSource !== undefined) {
+      this.mixerTrack(sidechainSource);
+      if (!hearsSidechain(kind)) {
+        throw new ToolError(`${kind} no escucha a otra pista: sidechainSource vale con ${EFFECT_KINDS.filter(hearsSidechain).join(', ')}.`);
+      }
+    }
     const midiSource = this.midiSourceArg(a, kind);
 
     const slot: EffectSlot = {

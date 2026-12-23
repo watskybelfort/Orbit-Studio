@@ -25,6 +25,7 @@ import {
   PRISMA_PRESETS,
   SCALES,
   defaultEffectMix,
+  hearsSidechain,
   type EffectKind,
   type InstrumentKind,
 } from '@orbit/core';
@@ -481,7 +482,7 @@ export const TOOLS: ToolDef[] = [
       'Inserta un efecto en un slot del mixer (slotIndex 0..9; con chain="input", en la ENTRADA 0..3, que ' +
       'se graba impresa en las tomas). kinds: ' +
       `${EFFECT_KINDS.join(', ')}. Parámetros por kind — ${effectParamsHelp}. ` +
-      'mix = dry/wet 0..1. sidechainSource (solo compressor) = índice de la pista que alimenta el detector.',
+      `mix = dry/wet 0..1. sidechainSource (solo ${EFFECT_KINDS.filter(hearsSidechain).join(', ')}) = índice de la pista que alimenta el detector.`,
     inputSchema: {
       type: 'object',
       properties: {

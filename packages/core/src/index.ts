@@ -8,6 +8,7 @@ export { formatParamValue, paramKeyLabel, paramLabel, paramNeutral, paramOptionL
 export * from './model/paramref';
 export * from './model/slot-ref';
 export * from './model/effect-mix';
+export * from './model/effect-traits';
 export * from './model/nova';
 export * from './model/prisma';
 export * from './model/templates';
