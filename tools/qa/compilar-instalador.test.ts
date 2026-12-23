@@ -67,6 +67,17 @@ describe('el guion de NSIS no puede borrar de más', () => {
     expect(nsh.match(/ExecWait/g)).toHaveLength(1);
   });
 
+  it('la barra del final no hace que la misma carpeta parezca otra', () => {
+    const quita = /!macro ORBIT_SIN_BARRA VAR\n([\s\S]*?)!macroend/.exec(nsh)?.[1] ?? '';
+    // eslint-disable-next-line no-template-curly-in-string -- es sintaxis de NSIS
+    for (const l of ['StrCpy $1 ${VAR} "" -1', '${If} $1 != "\\"', '${OrIf} $0 < 4', 'StrCpy ${VAR} ${VAR} -1']) expect(quita).toContain(l);
+    const init = /!macro customInit\n([\s\S]*?)!macroend/.exec(nsh)?.[1] ?? '';
+    for (const v of ['$INSTDIR', '$orbitAnterior']) {
+      expect(init).toContain(`ORBIT_SIN_BARRA ${v}`);
+      expect(init.indexOf(`ORBIT_SIN_BARRA ${v}`)).toBeLessThan(init.indexOf('$INSTDIR == $orbitAnterior'));
+    }
+  });
+
   it('una carpeta mala en el registro se arregla sola, y la de /D= se respeta', () => {
     const init = /!macro customInit\n([\s\S]*?)!macroend/.exec(nsh)?.[1] ?? '';
     expect(init).toMatch(/AndIf\} \$INSTDIR == \$orbitAnterior[\s\S]*--sirve "\$orbitAnterior"[\s\S]*\$0 > 0\s+StrCpy \$INSTDIR "\$LOCALAPPDATA\\Programs\\/);

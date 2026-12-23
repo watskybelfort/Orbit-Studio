@@ -77,6 +77,19 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   SetErrorLevel ${CODIGO}
   Quit
 !macroend
+; «C:\x\Orbit Studio\» es la misma carpeta que sin la barra: con ella, comparar diría que cambió.
+; La de «C:\» se queda, que sin barra es otra cosa.
+!macro ORBIT_SIN_BARRA VAR
+  ${Do}
+    StrCpy $1 ${VAR} "" -1
+    StrLen $0 ${VAR}
+    ${If} $1 != "\"
+    ${OrIf} $0 < 4
+      ${Break}
+    ${EndIf}
+    StrCpy ${VAR} ${VAR} -1
+  ${Loop}
+!macroend
 ; Una orden al motor. En $0 queda su código; -1 si Windows no lo dejó correr.
 !macro ORBIT_MOTOR ORDEN
   Push '${ORDEN}'
@@ -141,9 +154,11 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
 ; Lo elegido la primera vez, y dónde estaba Orbit.
 !macro customInit
   !insertmacro ORBIT_SIN_BORRAR_DATOS
+  !insertmacro ORBIT_SIN_BARRA $INSTDIR
   ReadRegStr $orbitIdioma HKCU "${INSTALL_REGISTRY_KEY}" "Idioma"
   ReadRegStr $orbitAsociar HKCU "${INSTALL_REGISTRY_KEY}" "Asociar"
   ReadRegStr $orbitAnterior HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+  !insertmacro ORBIT_SIN_BARRA $orbitAnterior
   ; Si la que consta está mal escrita, no es la de Orbit o su disco ya no está, se instala
   ; en la de siempre y el registro queda bien. Sin esto no habría forma de repararlo.
   ${If} $orbitAnterior != ""
@@ -485,13 +500,14 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   ; Deja «si», «no» o «no se sabe» en $0, y solo «si» deja seguir. Aquí no se borra nada. Primero lo que NSIS sabe mirar
   ; solo, y después la misma función que se prueba en ventana/Rutas.cs.
   Function un.orbitValidar
-    StrCpy $0 "si"
     GetFullPathName $1 "$INSTDIR" ; resuelve «..» y nombres cortos
     ${If} $1 == ""
-      StrCpy $0 "no"
+      StrCpy $INSTDIR "" ; más corta que cualquier carpeta buena: abajo sale «no»
     ${Else}
       StrCpy $INSTDIR $1
+      !insertmacro ORBIT_SIN_BARRA $INSTDIR
     ${EndIf}
+    StrCpy $0 "si"
     StrLen $1 "$INSTDIR"
     ${If} $1 < 8
       StrCpy $0 "no"
