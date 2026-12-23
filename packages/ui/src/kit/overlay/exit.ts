@@ -57,7 +57,9 @@ export function leaveFading(el: HTMLElement, from: Element | null): void {
 export function takeOver(el: HTMLElement, from: Element | null): void {
   const old = from && leaving.get(from);
   if (!old?.isConnected) return;
+  // Antes de leer ningún estilo: leerlo ya pondría en marcha la entrada de este.
+  el.dataset['instant'] = '';
   const { opacity } = styleOf(surfaceOf(old));
   old.remove();
-  surfaceOf(el).animate({ opacity: [opacity, '1'], scale: ['none', 'none'] }, 100);
+  surfaceOf(el).animate({ opacity: [opacity, '1'] }, 100);
 }
