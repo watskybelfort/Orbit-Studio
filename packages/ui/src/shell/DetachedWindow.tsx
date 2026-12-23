@@ -22,6 +22,7 @@ import { createPortal } from 'react-dom';
 import { setAlwaysOnTop, syncAlwaysOnTop, useDetachedStore } from '../state/detached';
 import type { WindowId } from '../state/ui';
 import { adoptChildWindow, forgetChildWindow } from '../theme/ui-scale';
+import { mirrorStyles } from './mirror-styles';
 import './detached.css';
 
 export interface DetachedWindowProps {
@@ -70,31 +71,6 @@ function bridgeKeys(child: Window): () => void {
   };
 }
 
-/**
- * Copia los estilos de la app (style de Vite en dev, link en producción).
- *
- * La ventana hija nace en `about:blank`, así que NO tiene URL base: cualquier
- * ruta relativa que viaje en el clon (el href de un <link>, un url() de una
- * fuente dentro de un <style>) no resuelve contra nada y se cae. Y una ventana
- * sin hoja de estilos se ve exactamente como "todo corrido". Por eso:
- *  - se planta un <base> con la URL de la ventana principal, que arregla de
- *    golpe las url() relativas de las reglas copiadas;
- *  - y el href de cada <link> se reescribe absoluto (el IDL `.href` ya lo da
- *    resuelto en el documento de origen), sin depender del <base>.
- */
-function cloneStyles(from: Document, into: Document): void {
-  const base = into.createElement('base');
-  base.href = from.baseURI;
-  into.head.appendChild(base);
-  for (const node of from.head.querySelectorAll('style, link[rel="stylesheet"]')) {
-    const clone = node.cloneNode(true);
-    if (clone instanceof HTMLLinkElement && node instanceof HTMLLinkElement) {
-      clone.href = node.href;
-    }
-    into.head.appendChild(clone);
-  }
-}
-
 /** Replica los atributos del <html> (data-theme, clases del tema). */
 function syncRootAttributes(into: Document): void {
   for (const { name, value } of [...document.documentElement.attributes]) {
@@ -117,7 +93,7 @@ export function DetachedWindow({ name, title, width, height, onClose, children }
     }
     childRef.current = child;
     child.document.title = `${title} — Orbit Studio`;
-    cloneStyles(document, child.document);
+    const styles = mirrorStyles(document, child.document);
     syncRootAttributes(child.document);
     // Registro explícito en la escala de UI: parchea los globals de ESTA
     // ventana (MouseEvent, devicePixelRatio, getBoundingClientRect) y le pone
@@ -130,7 +106,12 @@ export function DetachedWindow({ name, title, width, height, onClose, children }
     const root = child.document.createElement('div');
     root.className = 'detached-root';
     child.document.body.appendChild(root);
-    setMount(root);
+    // El editor entra con sus estilos puestos, no antes: medir un lienzo sin
+    // ellos lo deja con un tamaño que no es el suyo.
+    let alive = true;
+    void styles.ready().then(() => {
+      if (alive) setMount(root);
+    });
 
     // El tema puede cambiar con la ventana fuera: replica los data-attrs.
     const observer = new MutationObserver(() => syncRootAttributes(child.document));
@@ -143,8 +124,21 @@ export function DetachedWindow({ name, title, width, height, onClose, children }
     const handleClosed = () => onCloseRef.current();
     child.addEventListener('beforeunload', handleClosed);
 
+    // Si la principal se recarga (cambiar de idioma), la hija se quedaría
+    // abierta con el editor muerto de antes, y `window.open` con el mismo
+    // nombre la reutilizaría con el nuevo debajo. Se cierra aquí, sin contarlo
+    // como «devuelta»: al volver a cargar se abre otra en el mismo sitio.
+    const closeWithPage = () => {
+      child.removeEventListener('beforeunload', handleClosed);
+      child.close();
+    };
+    window.addEventListener('pagehide', closeWithPage);
+
     return () => {
+      alive = false;
+      window.removeEventListener('pagehide', closeWithPage);
       observer.disconnect();
+      styles.stop();
       unbridge();
       child.removeEventListener('beforeunload', handleClosed);
       forgetChildWindow(child);
