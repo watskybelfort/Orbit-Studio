@@ -77,6 +77,8 @@ export interface SoundChoice {
 export interface FxChoice {
   kind: 'eq' | 'compressor' | 'limiter' | 'reverb' | 'delay' | 'distortion' | 'bitcrush' | 'chorus' | 'vinyl' | 'stereo' | 'autofilter';
   params: Record<string, number>;
+  /** Cuánto se oye frente al sonido seco (1 = lo sustituye). Sin él, el de fábrica de cada efecto. */
+  mix?: number;
   /**
    * Solo compresor: la parte cuya pista de mixer alimenta el detector (el
    * sidechain). Al montar el beat se resuelve a la pista que le tocó a esa
@@ -305,12 +307,18 @@ const DUCK_SOFT: FxChoice = {
 };
 
 /**
- * Muesca para después de la reverb del motor, que suena con modos propios en
- * ~3,85-3,95 kHz y ~13,4 kHz (los midió el crítico por stems: eran las dos
- * resonancias fijas del reggaetón de los 2000). Una sola EQ: un canal tiene
- * 4 insertos (`MAX_PART_FX`) y lo que pasa de ahí no suena.
+ * Sala y eco de una parte, SUMADOS al sonido (PLG-02). Iban a mezcla 1: de la
+ * melodía y los acordes solo se oía la cola, y la del techno llegaba medio tiempo
+ * tarde. Con ellos se fue la muesca de 3,9 kHz que tapaba los modos de la reverb:
+ * sobre la señal seca, hacía un hoyo en el instrumento.
  */
-const REVERB_NOTCH: FxChoice = { kind: 'eq', params: { midGain: -10, midFreq: 3900, midQ: 6, highGain: -6, highFreq: 12000, lpFreq: 12000 } };
+const ROOM = (mix: number, params: Record<string, number>): FxChoice => ({ kind: 'reverb', params, mix });
+const ECHO = (mix: number, params: Record<string, number>): FxChoice => ({ kind: 'delay', params, mix });
+const MELODY_ROOM = 0.25;
+const CHORD_ROOM = 0.22;
+const MELODY_ECHO = 0.2;
+/** El instrumento seco trae de 2 kHz para arriba lo que la cola se comía: en los sintes, sin esto raspa. */
+const SOFT_TOP = (db: number): FxChoice => ({ kind: 'eq', params: { highGain: -db, highFreq: 2000 } });
 
 /**
  * Insertos por parte como mucho: los slots de un canal. Lo que pasa de ahí no
@@ -399,12 +407,12 @@ const REGGAETON_MODERNO: GenrePreset = {
       { kind: 'prisma', preset: 'plucks/pluck-perreo', volume: 0.124 },
     ],
     melody: [
-      { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.403 },
-      { kind: 'sampler', instrument: 'instrumentos/guitarra-nylon', volume: 1.23 },
-      { kind: 'sampler', instrument: 'instrumentos/vibrafono', volume: 0.515 },
-      { kind: 'sampler', instrument: 'instrumentos/kalimba', volume: 0.639 },
-      { kind: 'sampler', instrument: 'instrumentos/pluck-cristal', volume: 0.648 },
-      { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.302 },
+      { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.371 },
+      { kind: 'sampler', instrument: 'instrumentos/guitarra-nylon', volume: 1.31 },
+      { kind: 'sampler', instrument: 'instrumentos/vibrafono', volume: 0.506 },
+      { kind: 'sampler', instrument: 'instrumentos/kalimba', volume: 0.557 },
+      { kind: 'sampler', instrument: 'instrumentos/pluck-cristal', volume: 0.623 },
+      { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.317 },
     ],
     fx: [{ kind: 'sampler', volume: 0.4 }],
   },
@@ -440,7 +448,7 @@ const REGGAETON_MODERNO: GenrePreset = {
       { kind: 'eq', params: { hpFreq: 220, lowGain: -2, lowFreq: 350, midGain: -5, midFreq: 3000, midQ: 1.1, highGain: -3, highFreq: 4500, lpFreq: 8000 } },
       // La nylon grabada es casi toda lateral también cuando toca la melodía (correlación 0,12).
       { kind: 'stereo', params: { width: 0.4, gain: 1, monoBelow: 0 } },
-      { kind: 'reverb', params: { size: 0.45, damp: 0.6, width: 0.7, predelay: 0.02 } },
+      ROOM(MELODY_ROOM, { size: 0.45, damp: 0.6, width: 1, predelay: 0.02 }),
     ],
     snare: [{ kind: 'eq', params: { midGain: 2, midFreq: 250, midQ: 1 } }, ...AIR_CAP(12000)],
     hats: AIR_CAP(11000),
@@ -523,10 +531,10 @@ const NEOPERREO_OSCURO: GenrePreset = {
       { kind: 'prisma', preset: 'pads/pad-terciopelo', volume: 0.229 },
     ],
     melody: [
-      { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', volume: 0.221 },
-      { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.868 },
-      { kind: 'nova', preset: 'keys/ep-oscuro', volume: 0.557 },
-      { kind: 'prisma', preset: 'leads/silbido-nocturno', volume: 0.397 },
+      { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', volume: 0.216 },
+      { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.882 },
+      { kind: 'nova', preset: 'keys/ep-oscuro', volume: 0.83 },
+      { kind: 'prisma', preset: 'leads/silbido-nocturno', volume: 0.443 },
     ],
     fx: [{ kind: 'sampler', volume: 0.45 }],
   },
@@ -546,7 +554,7 @@ const NEOPERREO_OSCURO: GenrePreset = {
     melody: [
       // Oscuro pero no apagado: con techo en 5 kHz el beat entero quedaba 7 dB por debajo de tus beats en agudos.
       { kind: 'eq', params: { hpFreq: 180, midGain: -3, midFreq: 4800, midQ: 1.5, lpFreq: 9500 } },
-      { kind: 'reverb', params: { size: 0.6, damp: 0.75, width: 1, predelay: 0.03 } },
+      ROOM(MELODY_ROOM, { size: 0.6, damp: 0.75, width: 1, predelay: 0.03 }),
     ],
     // Paso alto doble (24 dB/oct): con uno solo seguía habiendo 90 Hz en los acordes.
     chords: [
@@ -641,12 +649,12 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
         { kind: 'prisma', preset: 'pads/pad-terciopelo', volume: 0.112 },
       ],
       melody: [
-        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.379 },
-        { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.657 },
-        { kind: 'sampler', instrument: 'instrumentos/ep-sucio', volume: 0.27 },
-        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.755 },
-        { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.315 },
-        { kind: 'prisma', preset: 'leads/silbido-nocturno', volume: 0.455 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.307 },
+        { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.478 },
+        { kind: 'sampler', instrument: 'instrumentos/ep-sucio', volume: 0.212 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.535 },
+        { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.275 },
+        { kind: 'prisma', preset: 'leads/silbido-nocturno', volume: 0.371 },
       ],
       fx: [{ kind: 'sampler', volume: 0.45 }],
     },
@@ -665,9 +673,8 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     fx: {
       melody: [
         // Un valle ancho en 2,6-2,8 kHz: ahí se apilaba un armónico del piano (+14 dB medido).
-        { kind: 'eq', params: { hpFreq: 200, midGain: -4, midFreq: 2700, midQ: 0.9, highGain: -3, highFreq: 5000, lpFreq: 7000 } },
-        // Reverb a media anchura: a todo lo ancho la melodía quedaba en 0,30 de correlación.
-        { kind: 'reverb', params: { size: 0.6, damp: 0.65, width: 0.5, predelay: 0.02 } },
+        { kind: 'eq', params: { hpFreq: 200, midGain: -4, midFreq: 2700, midQ: 0.9, highGain: -5, highFreq: 4000, lpFreq: 7000 } },
+        ROOM(MELODY_ROOM, { size: 0.6, damp: 0.65, width: 1, predelay: 0.02 }),
       ],
       chords: [{ kind: 'eq', params: { hpFreq: 220, midGain: -2, midFreq: 400, midQ: 1, lpFreq: 6500 } }],
       // El click del bombo (+5 dB en 3 kHz): sin él, el 808 se lo comía.
@@ -758,20 +765,20 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
         { kind: 'prisma', preset: 'bass/sub-lienzo', volume: 0.326 },
       ],
       chords: [
-        { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 0.873 },
-        { kind: 'prisma', preset: 'plucks/pizzicato-cuerdas', volume: 2 },
+        { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 0.601 },
+        { kind: 'prisma', preset: 'plucks/pizzicato-cuerdas', volume: 1.49 },
         // Sin los metales: tenían formantes fijos en 3.079 y 6.568 Hz (+14 dB en el beat).
-        { kind: 'prisma', preset: 'strings/cuerdas-cine', volume: 0.895 },
-        { kind: 'sampler', instrument: 'instrumentos/cuerdas-spiccato', volume: 0.434 },
+        { kind: 'prisma', preset: 'strings/cuerdas-cine', volume: 0.734 },
+        { kind: 'sampler', instrument: 'instrumentos/cuerdas-spiccato', volume: 0.341 },
       ],
       melody: [
         // El piano suave grabado: el brillante tenía parciales fijos en 2.649 y 5.243 Hz (+17 dB).
-        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.368 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-suave', volume: 0.338 },
         // Sin el supersaw: su centroide en 4 kHz era justo el agudo raro que ya vetaste.
-        { kind: 'prisma', preset: 'strings/violin-solo', volume: 0.788 },
-        { kind: 'prisma', preset: 'leads/flauta-humo', volume: 0.689 },
-        { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.301 },
-        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.714 },
+        { kind: 'prisma', preset: 'strings/violin-solo', volume: 0.68 },
+        { kind: 'prisma', preset: 'leads/flauta-humo', volume: 0.57 },
+        { kind: 'sampler', instrument: 'instrumentos/flauta-madera', volume: 0.292 },
+        { kind: 'sampler', instrument: 'instrumentos/piano-fieltro', volume: 0.583 },
       ],
       fx: [{ kind: 'sampler', volume: 0.3 }],
     },
@@ -800,18 +807,12 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       chords: [
         // Las cuerdas de cine abultaban 500 Hz-1 kHz (+10,7 dB sobre las referencias): valle en 700.
         { kind: 'eq', params: { hpFreq: 220, lowGain: -2, lowFreq: 320, midGain: -4, midFreq: 700, midQ: 1, highGain: -3, highFreq: 6000, lpFreq: 9000 } },
-        // Más estrecho: en el render 3 la correlación en medios bajaba a 0,22 (-3 dB en mono).
-        { kind: 'stereo', params: { width: 0.5, gain: 1, monoBelow: 0 } },
-        { kind: 'reverb', params: { size: 0.4, damp: 0.6, width: 0.5, predelay: 0.01 } },
-        // La muesca, DESPUÉS de la reverb: la del motor tiene modos propios en ~3,9 kHz y
-        // volvía a meter la resonancia que se quitaba antes de ella.
-        REVERB_NOTCH,
+        ROOM(CHORD_ROOM, { size: 0.4, damp: 0.6, width: 1, predelay: 0.01 }),
       ],
       melody: [
-        { kind: 'eq', params: { hpFreq: 220, lowGain: -2, lowFreq: 350, midGain: -3, midFreq: 2800, midQ: 1, highGain: -2, highFreq: 6000, lpFreq: 9500 } },
-        { kind: 'stereo', params: { width: 0.35, gain: 1, monoBelow: 0 } },
-        { kind: 'reverb', params: { size: 0.5, damp: 0.55, width: 0.5, predelay: 0.02 } },
-        REVERB_NOTCH,
+        { kind: 'eq', params: { hpFreq: 220, lowGain: -2, lowFreq: 350, midGain: -3, midFreq: 2800, midQ: 1, highGain: -3, highFreq: 4000, lpFreq: 9500 } },
+        { kind: 'stereo', params: { width: 0.7, gain: 1, monoBelow: 0 } },
+        ROOM(MELODY_ROOM, { size: 0.5, damp: 0.55, width: 1, predelay: 0.02 }),
       ],
       // La caja de los 2000 llevaba su placa (~0,8 s).
       // La caja tiene parciales fijos en 13.364 Hz (+27 dB) y 15.429 Hz (+28): el 80 %
@@ -913,15 +914,15 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       // La capa rave / Y2K: supersaw ancho siempre (10-16 kHz iba 3-5 dB bajo las
       // referencias); el pluck de house no es del género.
       chords: [
-        { kind: 'prisma', preset: 'leads/saw-ancho', volume: 0.195 },
-        { kind: 'prisma', preset: 'pads/pad-neon-house', volume: 1.42 },
+        { kind: 'prisma', preset: 'leads/saw-ancho', volume: 0.19 },
+        { kind: 'prisma', preset: 'pads/pad-neon-house', volume: 1.45 },
       ],
       melody: [
-        { kind: 'prisma', preset: 'arps/arp-trance', volume: 1.43 },
-        { kind: 'prisma', preset: 'leads/chicle-neon', volume: 0.723 },
+        { kind: 'prisma', preset: 'arps/arp-trance', volume: 0.994 },
+        { kind: 'prisma', preset: 'leads/chicle-neon', volume: 0.554 },
         // El lead de ringtone, el grabado (el que ya pasó el crítico), no el 8 bits.
-        { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', volume: 0.342 },
-        { kind: 'prisma', preset: 'plucks/pluck-perreo', volume: 0.356 },
+        { kind: 'sampler', instrument: 'instrumentos/lead-cuadrada', volume: 0.274 },
+        { kind: 'prisma', preset: 'plucks/pluck-perreo', volume: 0.282 },
       ],
       fx: [{ kind: 'sampler', volume: 0.4 }],
     },
@@ -940,15 +941,16 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       chords: [
         // El supersaw sumaba medios (+6 dB en 500 Hz-1 kHz) y no brillo: valle en 500, aire en 9 kHz.
         { kind: 'eq', params: { hpFreq: 250, lowGain: -2, lowFreq: 350, midGain: -3, midFreq: 500, midQ: 1, highGain: 3, highFreq: 9000, lpFreq: 13000 } },
-        { kind: 'reverb', params: { size: 0.55, damp: 0.6, width: 0.8, predelay: 0.02 } },
-        { kind: 'stereo', params: { width: 1, gain: 1.8, monoBelow: 0 } },
+        ROOM(CHORD_ROOM, { size: 0.55, damp: 0.6, width: 0.8, predelay: 0.02 }),
+        { kind: 'stereo', params: { width: 1, gain: 1.5, monoBelow: 0 } },
         // El aire en 9 kHz levantaba un pico propio del supersaw en 4.549 Hz (+11,5 dB).
-        { kind: 'eq', params: { midGain: -5, midFreq: 4549, midQ: 6 } },
+        { kind: 'eq', params: { midGain: -5, midFreq: 4549, midQ: 6, highGain: -2, highFreq: 2000 } },
       ],
       melody: [
         { kind: 'eq', params: { hpFreq: 300, midGain: -3, midFreq: 3200, midQ: 1, highGain: -3, highFreq: 7000, lpFreq: 11000 } },
-        { kind: 'delay', params: { time: 4, feedback: 0.3, pingpong: 1, filter: 3500 } },
-        { kind: 'reverb', params: { size: 0.6, damp: 0.6, width: 0.9, predelay: 0.02 } },
+        SOFT_TOP(2),
+        ECHO(MELODY_ECHO, { time: 4, feedback: 0.3, pingpong: 1, filter: 3500 }),
+        ROOM(MELODY_ROOM, { size: 0.6, damp: 0.6, width: 0.9, predelay: 0.02 }),
       ],
       // El clap resuena en 4.735 Hz (era él, no el rim).
       snare: [
@@ -1115,21 +1117,21 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
         { kind: 'prisma', preset: 'bass/house-redondo' },
       ],
       chords: [
-        { kind: 'prisma', preset: 'plucks/pluck-house', volume: 1.3 },
-        { kind: 'prisma', preset: 'pads/pad-analogico', volume: 0.8 },
+        { kind: 'prisma', preset: 'plucks/pluck-house', volume: 0.419 },
+        { kind: 'prisma', preset: 'pads/pad-analogico', volume: 1.4 },
       ],
       melody: [
-        { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.45 },
-        { kind: 'prisma', preset: 'leads/sync-neon', volume: 0.45 },
-        { kind: 'prisma', preset: 'arps/arp-trance', volume: 0.45 },
+        { kind: 'prisma', preset: 'arps/arp-sombrio', volume: 0.34 },
+        { kind: 'prisma', preset: 'leads/sync-neon', volume: 0.214 },
+        { kind: 'prisma', preset: 'arps/arp-trance', volume: 0.39 },
       ],
       fx: [{ kind: 'prisma', preset: 'atmos/motor-lejano', volume: 0.35 }],
     },
     kit: { kit: 0, tone: 0.5, decay: 0.7, punch: 0.8 },
     drumMix: { kick: 1, snare: 0.9, hats: 0.8, perc: 0.9 },
     fx: {
-      melody: [{ kind: 'delay', params: { time: 3, feedback: 0.4, filter: 2500 } }],
-      chords: [{ kind: 'reverb', params: { size: 0.6, damp: 0.5, width: 1, predelay: 0.02 } }],
+      melody: [SOFT_TOP(7), ECHO(MELODY_ECHO, { time: 3, feedback: 0.4, filter: 2500 })],
+      chords: [SOFT_TOP(7), ROOM(CHORD_ROOM, { size: 0.6, damp: 0.5, width: 1, predelay: 0.02 })],
       perc: [{ kind: 'eq', params: { hpFreq: 300 } }],
     },
     master: [MONO_LOW, LIMITER_SMOOTH(1.6)],
@@ -1172,11 +1174,11 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
       ],
       chords: [
         { kind: 'prisma', preset: 'pads/pad-catedral', volume: 0.42 },
-        { kind: 'nova', preset: 'pads/coro-aire', volume: 0.42 },
+        { kind: 'nova', preset: 'pads/coro-aire', volume: 0.3 },
       ],
       melody: [
-        { kind: 'prisma', preset: 'leads/sierra-hardtek', volume: 0.45 },
-        { kind: 'nova', preset: 'leads/hard-lead', volume: 0.45 },
+        { kind: 'prisma', preset: 'leads/sierra-hardtek', volume: 0.464 },
+        { kind: 'nova', preset: 'leads/hard-lead', volume: 0.57 },
       ],
       fx: [{ kind: 'prisma', preset: 'fx/sirena-drill', volume: 0.35 }],
     },
@@ -1184,7 +1186,7 @@ export const GENRE_PRESETS: Record<ComposerGenre, GenrePreset> = {
     drumMix: { kick: 1, snare: 0.9, hats: 0.8, perc: 0.75 },
     fx: {
       kick: [{ kind: 'distortion', params: { drive: 0.4, tone: 6000, output: 0.8 } }],
-      melody: [{ kind: 'reverb', params: { size: 0.75, damp: 0.4, width: 1, predelay: 0.02 } }],
+      melody: [SOFT_TOP(5), ROOM(MELODY_ROOM, { size: 0.75, damp: 0.4, width: 1, predelay: 0.02 })],
       chords: [{ kind: 'eq', params: { hpFreq: 250 } }],
     },
     master: [MONO_LOW, LIMITER_SMOOTH(1.6)],
@@ -1271,12 +1273,12 @@ const TRAP_DURO: GenrePreset = {
     ],
     // Sin campanas ni plucks metálicos (el «agudo raro» que ya se vetó): riff grave y oscuro.
     melody: [
-      { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.577 },
+      { kind: 'prisma', preset: 'keys/piano-drill', volume: 0.626 },
       // El corno no: con notas de semicorchea su ataque lento lo dejaba en -34 LUFS (no se oía).
-      { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 1.57 },
-      { kind: 'prisma', preset: 'leads/sierra-drill', volume: 0.384 },
-      { kind: 'sampler', instrument: 'instrumentos/cuerdas-spiccato', volume: 0.974 },
-      { kind: 'prisma', preset: 'leads/sierra-rage', volume: 0.393 },
+      { kind: 'prisma', preset: 'strings/cuerdas-staccato', volume: 1.42 },
+      { kind: 'prisma', preset: 'leads/sierra-drill', volume: 0.36 },
+      { kind: 'sampler', instrument: 'instrumentos/cuerdas-spiccato', volume: 0.895 },
+      { kind: 'prisma', preset: 'leads/sierra-rage', volume: 0.4 },
     ],
   },
   drumMix: { kick: 1.05, snare: 1, hats: 0.65, perc: 0.55 },
@@ -1318,9 +1320,9 @@ const TRAP_DURO: GenrePreset = {
     chords: [{ kind: 'eq', params: { hpFreq: 250, midGain: -3, midFreq: 400, midQ: 1, lpFreq: 1800 } }, { kind: 'eq', params: { lpFreq: 1800 } }],
     melody: [
       // El riff resonaba en 3,1-4,6 kHz (+12-14 dB, el 73 % del pico de 3.846 Hz): techo a 3 kHz, 24 dB/oct.
-      { kind: 'eq', params: { hpFreq: 250, midGain: -4, midFreq: 700, midQ: 0.9, lpFreq: 3000 } },
+      { kind: 'eq', params: { hpFreq: 250, midGain: -4, midFreq: 700, midQ: 0.9, highGain: -6, highFreq: 1800, lpFreq: 3000 } },
       { kind: 'eq', params: { lpFreq: 3000 } },
-      { kind: 'reverb', params: { size: 0.5, damp: 0.7, width: 0.5, predelay: 0.02 } },
+      ROOM(MELODY_ROOM, { size: 0.5, damp: 0.7, width: 1, predelay: 0.02 }),
     ],
   },
   // El hat-03 tenía picos metálicos fijos (+10 dB en 9,7, 10,7 y 13,6 kHz).

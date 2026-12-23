@@ -135,14 +135,45 @@ function factorySamples(project: Project): Map<string, { left: Float32Array; rig
   return out;
 }
 
-/** Sonoridad de una parte sola, antes del máster. */
-function loudness(plan: BeatPlan, role: string): number {
+/** Una parte sola, antes del máster; `dry`, sin su reverb ni su delay. */
+function renderPart(plan: BeatPlan, role: string, dry = false): { left: Float32Array; right: Float32Array } {
   const store = new ProjectStore();
   const solo = { ...plan, master: [], parts: plan.parts.filter((p) => p.role === role) };
   store.dispatch({ type: 'batch', commands: planToCommands(store.project, solo).commands });
-  const r = renderProject(compileProject(store.project, { mode: 'song' }), { sampleRate: 44100, tailSeconds: 0.2, samples: factorySamples(store.project) });
+  if (dry) {
+    for (const channel of Object.values(store.project.channels)) {
+      for (const slot of channel.fx ?? []) if (slot?.kind === 'reverb' || slot?.kind === 'delay') slot.enabled = false;
+    }
+  }
+  return renderProject(compileProject(store.project, { mode: 'song' }), { sampleRate: 44100, tailSeconds: 0.2, samples: factorySamples(store.project) });
+}
+
+function loudness(plan: BeatPlan, role: string): number {
+  const r = renderPart(plan, role);
   return analyzeMix(r.left, r.right, 44100).lufsIntegrated;
 }
+
+function correlation(a: Float32Array, b: Float32Array): number {
+  let [ab, aa, bb] = [0, 1e-12, 1e-12];
+  for (let i = 0; i < a.length; i++) {
+    ab += a[i]! * b[i]!;
+    aa += a[i]! * a[i]!;
+    bb += b[i]! * b[i]!;
+  }
+  return ab / Math.sqrt(aa * bb);
+}
+
+describe('la reverb y el delay acompañan, no sustituyen (PLG-02)', () => {
+  // Con la mezcla a 1, la correlación con la parte seca iba de −0,35 a 0,26.
+  it.each([...STYLES, ['techno'], ['rave']] as [ComposerGenre, string?][])('%s %s', (genre, variant) => {
+    const plan = loop(genre, variant, 1, 2);
+    for (const role of ['melody', 'chords']) {
+      const [wet, dry] = [renderPart(plan, role), renderPart(plan, role, true)];
+      expect(correlation(wet.left, dry.left), `${role} izq`).toBeGreaterThan(0.8);
+      expect(correlation(wet.right, dry.right), `${role} der`).toBeGreaterThan(0.8);
+    }
+  }, 30_000);
+});
 
 describe('niveles dentro del beat', () => {
   // Las semillas que señaló la revisión: el piano a -3,5 LUFS tapaba el bombo, y unos

@@ -22,6 +22,7 @@ import {
   spreadKeymapRanges,
   createPattern,
   createPlaylistTrack,
+  defaultEffectMix,
   defaultEffectParams,
   findNovaPreset,
   findPrismaPreset,
@@ -136,7 +137,7 @@ function effectSlot(fx: FxChoice, sidechainSource?: number): EffectSlot {
     id: newId(),
     kind: fx.kind,
     enabled: true,
-    mix: 1,
+    mix: fx.mix ?? defaultEffectMix(fx.kind),
     params: { ...defaultEffectParams(fx.kind), ...fx.params },
   };
   if (sidechainSource !== undefined) slot.sidechainSource = sidechainSource;
