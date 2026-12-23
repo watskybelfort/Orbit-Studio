@@ -80,6 +80,21 @@ function gestures(code: string, tsx: boolean): (string[] | null)[] {
   return found;
 }
 
+/** Los parches de `code` que mandan un objeto entero, con todo lo demás dentro: `{ params: { ...x, [key]: v } }`. */
+function wholePatches(code: string, tsx: boolean): string[] {
+  const found: string[] = [];
+  walk(parse(code, tsx), (node) => {
+    const patch = property(node, 'patch')?.['value'] as Node | undefined;
+    if (patch?.type !== 'ObjectExpression') return;
+    for (const field of patch['properties'] as Node[]) {
+      const value = field['value'];
+      if (!isNode(value) || value.type !== 'ObjectExpression') continue;
+      if ((value['properties'] as Node[]).some((p) => p.type === 'SpreadElement')) found.push((field['key'] as { name: string }).name);
+    }
+  });
+  return found;
+}
+
 /** Un proyecto con un Autotune en cada cadena, un LFO y una sección con su clip. */
 function project(): Project {
   const p = createEmptyProject('Tema');
@@ -146,11 +161,11 @@ const SUELTOS = ['browser/sound-actions.ts'];
 /** Editar una lista (añadir notas) está en la tabla, pero no se agrupa: nada la tapa. */
 const LISTAS = ['addNotes', 'removeNotes', 'restoreNotes'];
 
-const FILES = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+const SOURCES = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
   .map((file) => file.replace(/\\/g, '/'))
   .filter((file) => /\.tsx?$/.test(file))
-  .map((file) => ({ file, code: readText(join(SRC, file)) }))
-  .filter(({ code }) => code.includes('mergeKey') && code.includes('dispatch('));
+  .map((file) => ({ file, code: readText(join(SRC, file)) }));
+const FILES = SOURCES.filter(({ code }) => code.includes('mergeKey') && code.includes('dispatch('));
 
 describe('lo que se arrastra se agrupa y conmuta en la sala', () => {
   // Leer con Babel la treintena de archivos que despachan gestos: unos 3 s con el PC cargado.
@@ -172,6 +187,14 @@ describe('lo que se arrastra se agrupa y conmuta en la sala', () => {
     expect(seen).toBeGreaterThan(40);
   });
 
+  // V24-12: en Prisma y Nova, mover el Cutoff mandaba las 38 perillas, y la que otra
+  // persona estuviera moviendo en ese canal volvía a donde estaba.
+  it('una perilla manda su valor, y no los de todas', { timeout: 30_000 }, () => {
+    const whole = SOURCES.filter(({ code }) => /patch: \{[^}]*\{\s*\.\.\./.test(code))
+      .flatMap(({ file, code }) => wholePatches(code, file.endsWith('x')).map((field) => `${file}: ${field}`));
+    expect(whole).toEqual([]);
+  });
+
   for (const [file, build] of Object.entries(ARMADOS)) {
     it(`${file}: lo que arma, también`, () => {
       const p = project();
@@ -191,5 +214,7 @@ describe('lo que se arrastra se agrupa y conmuta en la sala', () => {
     expect(read("store.dispatch({ type: 'batch', commands: [{ type: 'setTempo', tempo }, { type: 'setRoute' }] }, { mergeKey })")).toEqual([['setTempo', 'setRoute']]);
     expect(read('store.dispatch(build(), key ? { label, mergeKey: key } : { label })')).toEqual([null]);
     expect(read("store.dispatch({ type: 'addClips', clips }, { label })")).toEqual([]);
+    expect(wholePatches("store.dispatch({ type: 'patchChannel', patch: { params: { ...channel.params, [key]: v } } })", false)).toEqual(['params']);
+    expect(wholePatches("store.dispatch({ type: 'patchChannel', patch: { name, params: { cutoff: 1 } } })", false)).toEqual([]);
   });
 });

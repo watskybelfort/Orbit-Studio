@@ -70,6 +70,25 @@ describe('ediciones cruzadas que conmutan', () => {
       r.equal();
     });
 
+    // V24-12: lo que hacen dos personas con el mismo Prisma abierto.
+    it(`dos perillas del mismo instrumento: quedan las dos, y cada uno deshace la suya (${ca}/${cb})`, () => {
+      const r = room(ca, cb);
+      for (let i = 1; i <= 40; i++) {
+        r.a.store.dispatch(cutoff('c1', 1000 + i * 10), { mergeKey: 'a' });
+        r.b.store.dispatch({ type: 'setChannelParam', channelId: 'c1', key: 'resonance', value: i / 80 }, { mergeKey: 'b' });
+        vi.advanceTimersByTime(16);
+        r.deliver();
+      }
+      r.settle();
+      r.equal();
+      expect(r.a.store.project.channels['c1']!.params).toEqual({ cutoff: 1400, resonance: 0.5 });
+      expect([r.a.replaced, r.b.replaced]).toEqual([0, 0]);
+      r.a.store.undo();
+      r.settle();
+      r.equal();
+      expect(r.b.store.project.channels['c1']!.params).toEqual({ cutoff: 1000, resonance: 0.5 });
+    });
+
     it(`la MISMA perilla a la vez: gana la última del log en los dos (${ca}/${cb})`, () => {
       const r = room(ca, cb);
       r.a.store.dispatch(cutoff('c1', 700));

@@ -6,10 +6,10 @@
  * sonido en el canal y lo hace sonar. Abajo: las ocho perillas del canal, con
  * las dos macros tomando su etiqueta del preset cargado.
  *
- * Cargar un preset es UN comando (`patchChannel` con el id y los params
- * nuevos), así que entra y sale con Ctrl+Z como cualquier otra cosa. El nombre
- * del canal se renombra solo si seguía siendo el del preset anterior: si lo
- * habías puesto tú, no se toca.
+ * Cargar un preset es UN paso (su id y sus dos macros; las demás perillas son del
+ * canal), así que entra y sale con Ctrl+Z como cualquier otra cosa. El nombre del
+ * canal se renombra solo si seguía siendo el del preset anterior: si lo habías
+ * puesto tú, no se toca.
  */
 
 import { useMemo, useState } from 'react';
@@ -18,7 +18,6 @@ import {
   NOVA_CATEGORY_LABELS,
   NOVA_PRESETS,
   INSTRUMENT_PARAMS,
-  defaultInstrumentParams,
   findNovaPreset,
   paramLabel,
   tr,
@@ -101,28 +100,23 @@ export function NovaPanel() {
 
   /** Carga un preset en el canal y lo hace sonar una vez. */
   const load = (next: NovaPreset) => {
-    const params = { ...defaultInstrumentParams('nova'), ...channel.params };
-    params['macro1'] = next.macros[0].value;
-    params['macro2'] = next.macros[1].value;
-    const patch: Partial<Omit<Channel, 'id'>> = { novaPreset: next.id, params };
     // Renombrar solo si el nombre seguía siendo el del preset anterior.
-    if (!preset || channel.name === preset.name || channel.name === 'Orbit Nova') {
-      patch.name = next.name;
-    }
-    store.dispatch(
-      { type: 'patchChannel', channelId: channel.id, patch },
-      { label: `Nova: ${next.name}` },
-    );
+    const renamed = !preset || channel.name === preset.name || channel.name === 'Orbit Nova';
+    store.dispatch({
+      type: 'batch',
+      label: `Nova: ${next.name}`,
+      commands: [
+        { type: 'patchChannel', channelId: channel.id, patch: { novaPreset: next.id, ...(renamed ? { name: next.name } : null) } },
+        { type: 'setChannelParam', channelId: channel.id, key: 'macro1', value: next.macros[0].value },
+        { type: 'setChannelParam', channelId: channel.id, key: 'macro2', value: next.macros[1].value },
+      ],
+    });
     audition(channelIndex);
   };
 
   const setParam = (key: string, value: number) => {
     store.dispatch(
-      {
-        type: 'patchChannel',
-        channelId: channel.id,
-        patch: { params: { ...channel.params, [key]: value } },
-      },
+      { type: 'setChannelParam', channelId: channel.id, key, value },
       { label: `Nova: ${labelOf(key)}`, mergeKey: `nova:${channel.id}:${key}` },
     );
   };

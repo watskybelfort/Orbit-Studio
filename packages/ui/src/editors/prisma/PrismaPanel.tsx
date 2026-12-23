@@ -357,11 +357,7 @@ export function PrismaPanel() {
     const v = INTEGER_KEYS.has(key) ? Math.round(value) : value;
     if (channel.params[key] === v) return;
     store.dispatch(
-      {
-        type: 'patchChannel',
-        channelId: channel.id,
-        patch: { params: { ...channel.params, [key]: v } },
-      },
+      { type: 'setChannelParam', channelId: channel.id, key, value: v },
       { label: `Prisma: ${labelOf(key)}`, mergeKey: `prisma:${channel.id}:${key}` },
     );
   };
