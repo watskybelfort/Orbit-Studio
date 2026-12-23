@@ -1,0 +1,88 @@
+/* La página de muestra: no entra en el paquete. */
+
+@layer modulo {
+  .ve {
+    height: 100%;
+    overflow: auto;
+    background: var(--bg);
+    color: var(--text);
+    font: 450 var(--text-md) / 18px var(--font-ui);
+  }
+
+  /* En acrílico, algo detrás: aquí no hay escritorio. */
+  html[data-theme='acrylic'] body {
+    background: linear-gradient(130deg, var(--tile-5), var(--tile-1) 45%, var(--tile-4) 75%, var(--tile-2));
+  }
+
+  .ve__barra {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 24px;
+    background: var(--window);
+    box-shadow: 0 1px 0 var(--separator);
+  }
+
+  .ve__barra h1 {
+    margin: 0 auto 0 0;
+    font: 650 17px / 22px var(--font-ui);
+    letter-spacing: -0.018em;
+  }
+
+  .ve__hojas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(760px, 1fr));
+    gap: 20px;
+    align-items: start;
+    padding: 20px 24px 40px;
+  }
+
+  .ve__hoja {
+    display: grid;
+    gap: 12px;
+    padding: 16px 20px 20px;
+    border-radius: calc(var(--r-xl) * var(--ck));
+    corner-shape: var(--corner);
+    background: var(--window);
+    box-shadow: var(--e-2);
+  }
+
+  .ve__hoja > h2 {
+    margin: 0;
+    font: 600 var(--text-lg) / 20px var(--font-ui);
+    letter-spacing: -0.014em;
+  }
+
+  .ve__fila {
+    display: grid;
+    grid-template-columns: 92px repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    align-items: center;
+  }
+
+  .ve__fila > :first-child,
+  .ve__cabeza > * {
+    color: var(--text-dim);
+    font-size: var(--text-xs);
+    line-height: 14px;
+  }
+
+  .ve__suelto {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px 16px;
+  }
+
+  .ve__suelto > .o-grp {
+    flex: 1 1 320px;
+  }
+
+  .ve__lista {
+    display: grid;
+    gap: 16px;
+  }
+}

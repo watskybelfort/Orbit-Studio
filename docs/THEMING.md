@@ -106,7 +106,7 @@ cualquier `html[data-style='soft'] .x .btn` de `hoy`.
 | Capa | Qué vive ahí | Cómo se entra |
 |---|---|---|
 | `hoy` | todo el CSS que no dice en qué capa vive, `tokens.css` y `theme/suave/` incluidos | sola: la pone al compilar `tools/vite/capa-hoy.ts` |
-| `kit` | las piezas comunes | `@layer kit { … }` |
+| `kit` | las piezas comunes («Las piezas», más abajo) | `@layer kit { … }` |
 | `modulo` | lo propio de cada editor o panel, una vez pasado | `@layer modulo { … }` |
 | ninguna | solo los tokens de `theme/v4.css` | ganan a las tres |
 
@@ -172,8 +172,9 @@ siguen siendo la base estructural. Las reglas que lo definen:
 - **Las demás entradas son solo opacidad** (`orbit-snap-in`).
 - **Los estados vacíos se centran** (`.panel-placeholder` y equivalentes) en vez
   de quedar como una línea perdida en la esquina del lienzo.
-- **Los `<select>` siguen siendo nativos**: se visten por fuera, no se sustituyen
-  por un menú propio, así el teclado y el lector de pantalla no cambian.
+- **Los `<select>` siguen siendo nativos**: el teclado y el lector de pantalla no
+  cambian. El de las piezas, `PopupButton`, además dibuja su lista como un menú, con
+  `appearance: base-select`.
 - **Nada de colores literales en componentes**: la única excepción sigue siendo
   la paleta `--au-*`, `--pr-*`, `--pl-*` y `--vt-*` (la vista de notas de voz
   del Editor de audio, v3.19) de los editores que pintan en canvas, y
@@ -217,6 +218,41 @@ Menús, listas y paneles salen todos de `kit/overlay/`: `MenuPortal`, `MenuList`
 - **Esc cierra una sola capa**, la de más arriba. Lo que flota y se pinta por su cuenta
   entra en la pila con `useLayer`, sin escuchar el teclado él. Un campo que usa su
   propio Esc para deshacer lo escrito lleva `data-escape="own"`.
+
+## Las piezas
+
+Los controles que se repiten están en `packages/ui/src/kit/` y se importan de su
+`index.ts`. Un panel nuevo se monta con ellos y no escribe su propio botón:
+
+| Pieza | Para qué |
+|---|---|
+| `Button` | una acción. `fill` es la principal, y hay **una por ventana**; `tint`, otra que importa; `gray`, lo demás; `plain`, lo que casi no se usa; `danger`, borrar |
+| `IconButton` | lo mismo con un icono. `label` es su nombre y su globo; `on`, si se queda puesto |
+| `Segmented` | elegir uno entre cinco o menos, a la vista. `kind="tabs"` si cambia lo de debajo |
+| `PopupButton` | elegir uno entre más de cinco textos. Con colores o iconos, es un menú |
+| `Switch` | algo está puesto o no, y cambia en el acto |
+| `Slider` | un valor en un recorrido, con su cifra, que también se escribe. Se agarra como una perilla |
+| `Field`, `SearchField` | una línea de texto, con su error debajo |
+| `ListGroup`, `ListRow`, `ListButton` | una tarjeta de filas: nombre a la izquierda, control a la derecha y la explicación debajo |
+| `Sheet` | preguntar o rellenar algo antes de seguir. Es modal |
+| `Notice` | lo que acaba de pasar, con una acción como mucho |
+| `EmptyState` | qué falta y el botón que lo arregla |
+
+- **Se miran todas juntas**, en reposo, señaladas, pulsadas, con foco y apagadas:
+  `npm run dev` y, en el navegador, `/piezas.html` del servidor que abre Vite. Con
+  `?tema=light` o `?tema=acrylic` empieza en ese tema. No entra en el paquete, y una
+  pieza nueva que no esté en la página no pasa las pruebas.
+- **Alturas**: 24 en una barra (`--h-sm`), 28 de normal (`--h-md`), 32 la acción de una
+  hoja y el buscador (`--h-lg`).
+- **Dos formas.** Cápsula, solo el botón lleno, el segmentado y el interruptor; lo
+  demás, rectángulo con su radio.
+- **Lo que se queda es opaco** y va con `corner-shape: var(--corner)` y el radio por
+  `--ck`; lo que flota y se va es cristal, redondo y sin el factor. Nunca las dos cosas
+  en una regla: `npm run lint:css` no lo deja pasar.
+- **Donde ya había un control**, la pieza recibe en `classic` la clase que llevaba, y en
+  «Clásico» se dibuja con ella: ese acabado no cambia.
+- **El contraste se mide** en `kit-contrast.test.ts`: 4,5:1 el texto y 3:1 los mandos, en
+  cada estado, en los tres temas y con los ocho acentos.
 
 ## Controles de ventana
 

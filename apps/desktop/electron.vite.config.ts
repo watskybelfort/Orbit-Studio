@@ -14,6 +14,8 @@ const alias = {
   '@orbit/core': r('../../packages/core/src/index.ts'),
   '@orbit/engine/analysis': r('../../packages/engine/src/analysis/index.ts'),
   '@orbit/engine': r('../../packages/engine/src/index.ts'),
+  // La página de muestra de las piezas, `piezas.html`: solo se sirve en desarrollo.
+  '@orbit/ui/kit/muestra': r('../../packages/ui/src/kit/muestra/index.tsx'),
   '@orbit/ui': r('../../packages/ui/src/index.ts'),
   '@orbit/collab': r('../../packages/collab/src/index.ts'),
   '@orbit/server': r('../../apps/server/src/index.ts'),
