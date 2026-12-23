@@ -5,10 +5,6 @@
 html[data-style='soft'] .iw {
   border-color: var(--hairline);
   box-shadow: var(--shadow-window);
-  animation: orbit-window-in 150ms var(--ease-out);
-  transition:
-    box-shadow var(--motion-base) var(--ease-soft),
-    border-color var(--motion-base) var(--ease-soft);
 }
 
 @keyframes orbit-window-in {

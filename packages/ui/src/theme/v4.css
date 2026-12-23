@@ -9,3 +9,16 @@
    Lo que va sin capa gana a las tres: eso es solo para los tokens, en este archivo.
    Cómo se usan y sus trampas, en docs/THEMING.md. */
 @layer hoy, kit, modulo;
+
+/* Movimiento: el muelle de las ventanas, y cómo se va todo (docs/AUDIT/2026-12-23,
+   informe 03, apéndice A). */
+:root {
+  --spring-move: linear(
+    0, 0.006 1.7%, 0.024 3.3%, 0.05 5%, 0.091 7.1%, 0.171 10.4%, 0.465 21.7%, 0.552 25.4%, 0.63 29.2%, 0.69 32.5%,
+    0.749 36.3%, 0.798 40%, 0.839 43.8%, 0.88 48.3%, 0.913 53.3%, 0.94 58.8%, 0.961 64.6%, 0.987 78.3%, 1
+  );
+  --t-move: 380ms;
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --t-exit: 120ms;
+  --t-fade: 100ms;
+}

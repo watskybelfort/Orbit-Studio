@@ -61,10 +61,14 @@ export function claimEditFocus(target: EditTarget): void {
   claimed = target;
 }
 
-/** Cuál manda ahora: el que reclamó, o el que esté más arriba y abierto. */
+/**
+ * Cuál manda ahora: el que reclamó, o el que esté más arriba, siempre que esté
+ * abierto. Registrado no basta: una ventana que se cierra sigue montada lo que
+ * dura su salida, y ahí un Supr borraba en un editor que ya no se ve.
+ */
 export function activeEditTarget(): EditTarget | null {
-  if (claimed !== null && providers.has(claimed)) return claimed;
   const windows = useUiStore.getState().windows;
+  if (claimed !== null && providers.has(claimed) && windows[WINDOW_OF[claimed]].open) return claimed;
   let best: EditTarget | null = null;
   let bestZ = -Infinity;
   for (const target of providers.keys()) {

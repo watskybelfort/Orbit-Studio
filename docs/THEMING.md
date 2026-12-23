@@ -159,8 +159,13 @@ siguen siendo la base estructural. Las reglas que lo definen:
   el espacio, no una caja alrededor de cada bloque.
 - **El acento es estado, no decoración.** Relleno de selección, pestaña activa,
   pad sonando, «el presente» del historial, acción principal. Nada más.
-- **Las entradas son solo opacidad** (`orbit-snap-in`), nunca `transform`, para
-  no pelear con el arrastre y el escalado de las ventanas internas.
+- **Una ventana entra con opacidad y 8 px de subida, y se va solo con opacidad**
+  (`shell/window-motion.css`). Nunca con escala: los editores miden su lienzo en cada
+  gesto, y encogido el puntero no caería donde se ve. Los 8 px van en `translate` y su
+  sitio en `left`/`top`, así que no se pelean con el arrastre; en reposo no queda
+  ninguno, que descolocaría lo que vaya en `position: fixed` dentro. Y con transición y
+  `@starting-style`, no con `@keyframes`: cerrarla a medio entrar sigue desde donde iba.
+- **Las demás entradas son solo opacidad** (`orbit-snap-in`).
 - **Los estados vacíos se centran** (`.panel-placeholder` y equivalentes) en vez
   de quedar como una línea perdida en la esquina del lienzo.
 - **Los `<select>` siguen siendo nativos**: se visten por fuera, no se sustituyen

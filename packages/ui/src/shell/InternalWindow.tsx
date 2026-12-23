@@ -9,7 +9,7 @@
  */
 
 import { tr } from '@orbit/core';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { cloneElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDetachedStore } from '../state/detached';
 import { useUiStore, type WindowId, WINDOW_IDS } from '../state/ui';
@@ -38,9 +38,11 @@ import {
   type SnapZone,
 } from './window-bounds';
 import { EDITOR_GUIDES } from './editor-guides';
+import { useExit } from './useExit';
 import './studio-guide.css';
 import './shell.css';
 import './window-ergonomics.css';
+import './window-motion.css';
 
 export interface InternalWindowProps {
   id: WindowId;
@@ -393,16 +395,17 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
     [endGesture],
   );
 
-  // La ventana se desmonta (cerrar, desacoplar) a mitad de arrastre: los
-  // listeners del documento no pueden quedarse sueltos. La previsualización se
-  // va con el portal, pero el ref del gesto también se limpia.
-  useEffect(() => () => {
-    drag.current = null;
-    release.current?.();
-    release.current = null;
-  }, []);
+  // Cerrarla o sacarla a mitad de arrastre suelta el gesto: ni listeners sueltos
+  // en el documento, ni un arrastre a medias esperando a la próxima apertura.
+  const held = win.open && !isDetached;
+  useEffect(() => (held ? cancelGesture : undefined), [held, cancelGesture]);
 
-  if (!win.open) return null;
+  const section = useRef<HTMLElement>(null);
+  const phase = useExit(win.open, section);
+  /** Lo último que se pintó. */
+  const frame = useRef<ReactElement<HTMLAttributes<HTMLElement>> | null>(null);
+
+  if (phase === 'closed') return null;
 
   // Desacoplada: el editor vive en una ventana NATIVA aparte; la X nativa
   // (o el botón de re-acoplar de aquí no existe: es el cierre) lo devuelve.
@@ -420,8 +423,16 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
     );
   }
 
-  return (
+  // Al irse se queda como estaba. Ya cerrada no es la del frente, ni está
+  // maximizada, ni cuenta en el arreglo: con esos datos saltaría de sitio y de
+  // aspecto justo al desaparecer.
+  if (phase === 'closing' && frame.current) {
+    return cloneElement(frame.current, { inert: true, 'data-state': 'out' } as HTMLAttributes<HTMLElement>);
+  }
+
+  frame.current = (
     <section
+      ref={section}
       // `is-active` describe la ventana al frente del escritorio interno: sube
       // su sombra y baja la tinta del título de las de atrás (theme/suave/04-ventanas.css).
       className={`iw popup${maximized ? ' iw-is-max' : ''}${isActive ? ' is-active' : ''}`}
@@ -532,4 +543,5 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
       )}
     </section>
   );
+  return frame.current;
 }

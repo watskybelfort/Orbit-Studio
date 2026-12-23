@@ -1,0 +1,44 @@
+/* Cómo entra y cómo se va una ventana (InternalWindow.tsx, useExit.ts).
+
+   - Entra con opacidad y 8 px de subida; se va solo con opacidad.
+   - Con `translate`, nunca con escala: los editores miden su lienzo en cada gesto,
+     y encogido el puntero no caería donde se ve.
+   - Con transiciones y `@starting-style`, no con `@keyframes`: cerrarla a mitad de
+     la entrada, o volver a abrirla a mitad de la salida, sigue desde donde iba.
+   - En reposo no queda ningún `translate`: uno fijo, aunque valga 0, descoloca lo
+     que vaya en `position: fixed` dentro.
+   - «Clásico» no se mueve, y con el movimiento apagado manda el `none !important`
+     de `base.css` y `tokens.css`. */
+
+@layer modulo {
+  html[data-style='soft'] .iw {
+    transition:
+      translate var(--t-move) var(--spring-move),
+      opacity var(--t-fade) linear,
+      box-shadow var(--motion-base) var(--ease-soft),
+      border-color var(--motion-base) var(--ease-soft);
+  }
+
+  @starting-style {
+    html[data-style='soft'] .iw {
+      translate: 0 8px;
+      opacity: 0;
+    }
+  }
+
+  /* `translate` sigue en la lista para que cerrar a mitad de la entrada no dé un
+     salto: lo que se quita de la lista se corta en seco. */
+  html[data-style='soft'] .iw[data-state='out'] {
+    opacity: 0;
+    transition:
+      translate var(--t-move) var(--spring-move),
+      opacity var(--t-exit) var(--ease-exit);
+  }
+
+  /* Arranque: mientras se restaura el escritorio (App pone `data-restoring` en
+     <html>) no se anima nada. La ventana nativa aún está oculta o maximizándose, y
+     una opacidad empezada ahí se veía a medias. */
+  html[data-restoring][data-style] .iw {
+    transition: none;
+  }
+}
