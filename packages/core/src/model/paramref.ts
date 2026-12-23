@@ -14,6 +14,7 @@ import type { Command } from '../commands';
 import { tr } from '../i18n';
 import { INSTRUMENT_PARAMS, denormalizeParam, effectLabel, effectSpecs, findParamSpec, normalizeParam, type ParamSpec } from './params';
 import { formatParamValue, paramLabel } from './param-text';
+import { liveRef, resolveSlot } from './slot-ref';
 import type { ParamRef, Project } from './types';
 import { formatDb, formatGain, formatNumber, formatPan, formatPercent, formatUnit } from '../format-number';
 
@@ -63,9 +64,13 @@ export function mixParamLabel(param: string): string {
 
 /**
  * Clave estable de un destino: dos ParamRef equivalentes dan la misma cadena.
- * Sirve de identidad en mapas (LFOs por destino, carriles de grabación...).
+ * Sirve de identidad en mapas (LFOs por destino, carriles de grabación...). La
+ * de un efecto va por su id, así que no cambia al moverlo; con `project`, también
+ * la de un destino que solo trae el hueco.
  */
-export function paramRefKey(ref: ParamRef): string {
+export function paramRefKey(target: ParamRef, project?: Project): string {
+  const ref = (project && liveRef(target, project)) ?? target;
+  if ((ref.kind === 'effect' || ref.kind === 'channelFx') && ref.slotId !== undefined) return `fx:${ref.slotId}:${ref.param}`;
   switch (ref.kind) {
     case 'channel':
       return `ch:${ref.channelId}:${ref.param}`;
@@ -83,16 +88,12 @@ export function paramRefKey(ref: ParamRef): string {
 }
 
 /*
- * Los `ParamRef` de tipo `effect` apuntan SOLO a inserts (`track.slots`), nunca a
- * los efectos de ENTRADA (`track.inputSlots`, v3.20): la entrada solo se procesa
- * al grabar, no al reproducir, y automatizar algo que no suena en la canción no
- * tiene sentido. Por eso nada de aquí mira `inputSlots`.
+ * Un efecto se automatiza en los inserts de su pista o de su canal, nunca en la
+ * ENTRADA (`track.inputSlots`, v3.20): solo se procesa al grabar, no al
+ * reproducir, y automatizar algo que no suena en la canción no tiene sentido. Una
+ * curva cuyo efecto se movió ahí queda en espera (`liveRef` da null) y vuelve
+ * cuando él vuelva. Ver `model/slot-ref.ts`.
  */
-
-/** Slot de efecto propio de un canal (o undefined si no hay). */
-function channelSlot(ref: Extract<ParamRef, { kind: 'channelFx' }>, project: Project) {
-  return project.channels[ref.channelId]?.fx?.[ref.slotIndex] ?? undefined;
-}
 
 /** ParamSpec del destino; solo canal y efecto tienen (el resto es rango fijo). */
 export function paramSpecOf(ref: ParamRef, project: Project): ParamSpec | undefined {
@@ -100,12 +101,8 @@ export function paramSpecOf(ref: ParamRef, project: Project): ParamSpec | undefi
     const ch = project.channels[ref.channelId];
     return ch ? findParamSpec(INSTRUMENT_PARAMS[ch.kind], ref.param) : undefined;
   }
-  if (ref.kind === 'effect') {
-    const slot = project.mixer[ref.trackIndex]?.slots[ref.slotIndex];
-    return slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
-  }
-  if (ref.kind === 'channelFx') {
-    const slot = channelSlot(ref, project);
+  if (ref.kind === 'effect' || ref.kind === 'channelFx') {
+    const slot = resolveSlot(ref, project)?.slot;
     return slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
   }
   return undefined;
@@ -126,6 +123,7 @@ export function paramSpecOf(ref: ParamRef, project: Project): ParamSpec | undefi
  */
 export function isAutomatableParamRef(ref: ParamRef, project: Project): boolean {
   if (ref.kind === 'transport') return ref.param === 'tempo';
+  if (liveRef(ref, project) === null) return false;
   const spec = paramSpecOf(ref, project);
   return spec ? spec.static !== true : true;
 }
@@ -147,19 +145,18 @@ export function describeParamRef(ref: ParamRef, project: Project): string {
       const t = project.mixer[ref.trackIndex];
       return `${t?.name ?? `Mixer ${ref.trackIndex}`} · ${mixParamLabel(ref.param)}`;
     }
-    case 'effect': {
-      const t = project.mixer[ref.trackIndex];
-      const slot = t?.slots[ref.slotIndex];
-      const fx = slot ? effectLabel(slot.kind) : `slot ${ref.slotIndex + 1}`;
-      const spec = slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
-      return `${t?.name ?? `Mixer ${ref.trackIndex}`} · ${fx} · ${spec ? paramLabel(spec.label) : ref.param}`;
-    }
+    case 'effect':
     case 'channelFx': {
-      const ch = project.channels[ref.channelId];
-      const slot = channelSlot(ref, project);
-      const fx = slot ? effectLabel(slot.kind) : `slot ${ref.slotIndex + 1}`;
-      const spec = slot ? findParamSpec(effectSpecs(slot.kind), ref.param) : undefined;
-      return `${tr('Canal', 'Channel')} ${ch?.name ?? '?'} · ${fx} · ${spec ? paramLabel(spec.label) : ref.param}`;
+      const place = resolveSlot(ref, project);
+      const at = place ?? ref;
+      const owner = 'channelId' in at
+        ? `${tr('Canal', 'Channel')} ${project.channels[at.channelId]?.name ?? '?'}`
+        : project.mixer[at.trackIndex]?.name ?? `Mixer ${at.trackIndex}`;
+      const spec = paramSpecOf(ref, project);
+      const fx = !place
+        ? ref.slotId === undefined ? `slot ${ref.slotIndex + 1}` : tr('efecto quitado', 'removed effect')
+        : `${effectLabel(place.slot.kind)}${place.chain === 'input' ? ` (${tr('entrada', 'input')})` : ''}`;
+      return `${owner} · ${fx} · ${spec ? paramLabel(spec.label) : ref.param}`;
     }
     case 'transport':
       return `${tr('Transporte', 'Transport')} · ${mixParamLabel(ref.param)}`;
@@ -228,12 +225,8 @@ export function paramValueNorm(value: number, ref: ParamRef, project: Project): 
  * tiene, es el de fábrica: es lo que suena. `undefined` = el destino no existe.
  */
 function storedParam(ref: Extract<ParamRef, { kind: 'channel' | 'effect' | 'channelFx' }>, project: Project): number | undefined {
-  const params =
-    ref.kind === 'channel'
-      ? project.channels[ref.channelId]?.params
-      : ref.kind === 'effect'
-        ? project.mixer[ref.trackIndex]?.slots[ref.slotIndex]?.params
-        : channelSlot(ref, project)?.params;
+  if (liveRef(ref, project) === null) return undefined;
+  const params = ref.kind === 'channel' ? project.channels[ref.channelId]?.params : resolveSlot(ref, project)?.slot.params;
   return params?.[ref.param] ?? paramSpecOf(ref, project)?.default;
 }
 
@@ -299,7 +292,9 @@ export function formatParamRef(ref: ParamRef, project: Project, norm: number): s
  * mando aprendido sobrevive al efecto que apuntaba, y mover ese mando no
  * puede reventar.
  */
-export function paramRefCommand(ref: ParamRef, norm: number, project: Project): Command | null {
+export function paramRefCommand(target: ParamRef, norm: number, project: Project): Command | null {
+  const ref = liveRef(target, project);
+  if (ref === null) return null;
   const value = paramRefValue(norm, ref, project);
   switch (ref.kind) {
     case 'channel':

@@ -14,6 +14,7 @@
  */
 
 import { applyCommand, type Command } from './commands';
+import { slotRefCommands, touchesSlots } from './effect-chain';
 import {
   branchChain,
   buildTreeView,
@@ -221,8 +222,7 @@ export class ProjectStore {
     // anotado, y volver a despachar el historial desde el principio (el
     // traspaso del cambio de idioma, crítico ronda 2 N-02) chocaba con «Ya
     // existe: nota». Lo mismo, abajo, con el inverso que aplican undo y redo.
-    const snapshot = cloneCommand(cmd);
-    const inverse = applyCommand(this.project, cmd);
+    const { snapshot, inverse } = this.applyFollowingSlots(cmd, origin);
     // El mundo cambió: un paso que ayer no podía aplicarse puede aplicar hoy
     // (Claude repuso la entidad) y uno bloqueado no puede quedarse bloqueado
     // por una decisión vieja.
@@ -266,6 +266,34 @@ export class ProjectStore {
     // patrón y le pone notas, el `addPattern` las lleva dentro, y quien lo reciba
     // por la sala rechazaría el lote entero («Ya existe: nota»).
     this.emit(snapshot, origin, label, opts.mergeKey);
+  }
+
+  /**
+   * Aplica `cmd` y devuelve la foto de lo aplicado y su inverso.
+   *
+   * Si cambia efectos de sitio, las curvas y los LFO los siguen en el MISMO paso
+   * (PLG-06): antes se les pone el id a los que solo llevan número —si no, se
+   * quedarían en el hueco— y después, el número de ahora. Lo que llega de la sala
+   * se aplica tal cual: ya lo trae hecho, y añadirle algo separaría las dos copias.
+   */
+  private applyFollowingSlots(cmd: Command, origin: string): { snapshot: Command; inverse: Command } {
+    const touches = origin.startsWith('remote:') ? null : touchesSlots(cmd);
+    const batch = (commands: Command[]) => ({
+      type: 'batch' as const,
+      ...(cmd.type === 'batch' && cmd.label !== undefined ? { label: cmd.label } : null),
+      commands,
+    });
+    const before = touches === 'moves' ? slotRefCommands(this.project) : [];
+    const own = cmd.type === 'batch' ? cmd.commands : [cmd];
+    const first = before.length > 0 ? batch([...before, ...own]) : cmd;
+    const snapshot = cloneCommand(first);
+    const inverse = applyCommand(this.project, first);
+
+    const after = touches === null ? [] : slotRefCommands(this.project);
+    if (after.length === 0) return { snapshot, inverse };
+    const parts = snapshot.type === 'batch' ? snapshot.commands : [snapshot];
+    const complete = batch([...parts, ...after.map(cloneCommand)]);
+    return { snapshot: complete, inverse: batch([applyCommand(this.project, batch(after)), inverse]) };
   }
 
   /**

@@ -258,7 +258,7 @@ export const ENTIDADES: Record<Entidad, Tabla> = {
   // las que apuntan a algo llevan además su id o su índice.
   paramRef: {
     obligatorio: { kind: 'str', param: 'str' },
-    opcional: { channelId: 'id', trackIndex: 'num', slotIndex: 'num' },
+    opcional: { channelId: 'id', trackIndex: 'num', slotIndex: 'num', slotId: 'id' },
   },
 };
 

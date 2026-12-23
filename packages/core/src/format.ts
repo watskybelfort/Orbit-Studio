@@ -11,6 +11,7 @@ import { normalizeProjectTranscripts } from './model/lyrics';
 import { normalizeProjectVocalTune } from './model/vocal-tune';
 import { normalizeProjectPrintedTakes } from './model/printed-take';
 import { adoptProjectPools, nullPool } from './model/entity-id';
+import { refreshSlotRefs, withFreshSlotRefs } from './model/slot-ref';
 import { findProjectProblems, keepExistingIds } from './model/project-validate';
 
 
@@ -41,7 +42,10 @@ export interface Migration {
  * No hace falta que aguante repetirse: de eso se encarga la marca. Las pruebas
  * de `format-migrations.test.ts` la recorren solas con los proyectos de la v3.24.
  */
-export const MIGRATIONS: readonly Migration[] = [];
+export const MIGRATIONS: readonly Migration[] = [
+  // Las curvas y los LFO apuntan al efecto por su id, no por su hueco (PLG-06).
+  { id: 'slot-ids', run: refreshSlotRefs },
+];
 
 /** Corre en orden las que le falten a `project` y las apunta. */
 export function migrateProject(project: Project, migrations: readonly Migration[] = MIGRATIONS): void {
@@ -88,7 +92,7 @@ const SKELETON_KIND_LABEL_EN: Record<SkeletonKind, string> = {
 };
 
 export function serializeProject(project: Project): string {
-  return JSON.stringify(project, null, 1);
+  return JSON.stringify(withFreshSlotRefs(project), null, 1);
 }
 
 /**
@@ -99,7 +103,7 @@ export function serializeProject(project: Project): string {
  * `parseProject` lee los dos igual; el `.orbit` en disco sigue con sangría.
  */
 export function serializeProjectCompact(project: Project): string {
-  return JSON.stringify(project);
+  return JSON.stringify(withFreshSlotRefs(project));
 }
 
 export function parseProject(json: string): Project {

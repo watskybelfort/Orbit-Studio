@@ -252,9 +252,10 @@ export type ParamRef =
       trackIndex: number;
       param: 'volume' | 'pan' | 'stereoWidth' | 'eqLow' | 'eqMid' | 'eqHigh';
     }
-  | { kind: 'effect'; trackIndex: number; slotIndex: number; param: string }
+  /** Manda `slotId`, el id del efecto; el hueco es una pista (ver `model/slot-ref.ts`). */
+  | { kind: 'effect'; trackIndex: number; slotIndex: number; slotId?: Id; param: string }
   /** Parámetro de un insert PROPIO del canal (Channel.fx). */
-  | { kind: 'channelFx'; channelId: Id; slotIndex: number; param: string }
+  | { kind: 'channelFx'; channelId: Id; slotIndex: number; slotId?: Id; param: string }
   | { kind: 'transport'; param: 'tempo' | 'swing' };
 
 // ── LFOs (modulación continua de un parámetro) ───────────────────────────────
