@@ -31,14 +31,17 @@ describe('el guion de NSIS no puede borrar de más', () => {
   const nsh = leer('apps/desktop/instalador/installer.nsh').replace(/^\s*;.*$/gm, '').replace(/\s;.*$/gm, '');
   const quitar = /!macro customRemoveFiles\n([\s\S]*?)!macroend/.exec(nsh)?.[1] ?? '';
 
-  it('solo quita del todo dos carpetas con nombre fijo, y la de Orbit, solo si quedó vacía', () => {
-    const borra = [...nsh.matchAll(/^\s*(RMDir|Delete)\b.*$/gm)].map((m) => m[0].trim());
-    expect(borra).toEqual([
-      'Delete "$newDesktopLink"',
-      'RMDir /r "$INSTDIR\\resources"',
-      'RMDir /r "$INSTDIR\\locales"',
-      'RMDir "$INSTDIR"',
-    ]);
+  it('NSIS no borra nada de la carpeta de Orbit: lo hace el motor, y solo su 0 sigue', () => {
+    expect([...nsh.matchAll(/^\s*(RMDir|Delete|Rename)\b.*$/gm)].map((m) => m[0].trim())).toEqual(['Delete "$newDesktopLink"']);
+    expect(nsh).not.toMatch(/atomicRMDir|restoreFiles/);
+    expect(quitar).toMatch(/ORBIT_MOTOR '--quitar "\$INSTDIR"'\n\s*\$\{If\} \$0 <> 0\n\s*SetErrorLevel 2\n\s*Abort/);
+  });
+
+  it('el motor solo borra archivos y enlaces sueltos, y carpetas vacías', () => {
+    const cs = ['Motor', 'Datos'].map((f) => leer(`apps/desktop/instalador/ventana/${f}.cs`)).join('\n');
+    expect([...cs.matchAll(/Directory\.Delete\([^)]*\)/g)].map((m) => m[0])).toEqual(['Directory.Delete(r, false)', 'Directory.Delete(ruta, false)']);
+    // Ese recorrido entra en carpetas: desde el motor, solo en las suyas de trabajo.
+    expect(cs).toMatch(/nombre == Nueva \|\| Regex\.IsMatch\(nombre, @"\^\\\.orbit-basura-\[0-9a-f\]\{8\}\\z"\)/);
   });
 
   it('valida la carpeta al empezar y otra vez justo antes de quitar', () => {

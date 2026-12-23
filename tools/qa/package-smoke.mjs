@@ -218,15 +218,14 @@ console.log(`OK — fusibles: ${Object.entries(REQUIRED_FUSES).map(([n, v]) => `
 
 // 4c) El desinstalador solo quita lo que tiene en su lista. Si Electron trae un
 // archivo nuevo en la raíz, ahí se quedaría para siempre: que se sepa ahora.
-const installerScript = join(repoRoot, 'apps', 'desktop', 'instalador', 'installer.nsh');
-if (!existsSync(installerScript)) fail(`falta ${installerScript}: no puedo comprobar qué quita el desinstalador`);
-const removable = new Set(
-  [...readFileSync(installerScript, 'utf8').matchAll(/^ {2}!insertmacro ORBIT_APARTA(?:_CARPETA)? "([^"$]+)"/gm)].map((m) => m[1]),
-);
-removable.add('Orbit Studio.exe');
+const inventoryRules = join(repoRoot, 'apps', 'desktop', 'instalador', 'ventana', 'Inventario.cs');
+if (!existsSync(inventoryRules)) fail(`falta ${inventoryRules}: no puedo comprobar qué quita el desinstalador`);
+const rootList = /string\[\] Raiz = \{([\s\S]*?)\}/.exec(readFileSync(inventoryRules, 'utf8'))?.[1];
+if (!rootList) fail(`no encuentro la lista «Raiz» en ${inventoryRules}`);
+const removable = new Set([...rootList.matchAll(/"([^"]+)"/g)].map((m) => m[1]).concat('Orbit Studio.exe', 'resources', 'locales'));
 const orphans = readdirSync(unpackedDir).filter((name) => !removable.has(name));
 if (orphans.length > 0) {
-  fail(`el desinstalador no conoce ${orphans.join(', ')}: añádelo a customRemoveFiles en apps/desktop/instalador/installer.nsh`);
+  fail(`el desinstalador no conoce ${orphans.join(', ')}: añádelo a «Raiz» en apps/desktop/instalador/ventana/Inventario.cs`);
 }
 console.log(`OK — el desinstalador conoce los ${readdirSync(unpackedDir).length} elementos de la carpeta de la app`);
 

@@ -208,7 +208,6 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     ${Loop}
   FunctionEnd
 
-  !ifndef BUILD_UNINSTALLER
   Function ${UN}orbitMotor
     Exch $1
     InitPluginsDir
@@ -220,10 +219,10 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     ${If} ${Errors}
       StrCpy $0 -1
     ${EndIf}
+    SetOutPath $TEMP ; y tampoco en la de NSIS, que se borra al acabar
     ClearErrors
     Pop $1
   FunctionEnd
-  !endif
 
   ; Orbit abierto: se ESPERA y nunca se le mata. La ventana, o la propia app, ya
   ; pidió el cierre por las buenas, y Orbit pregunta si hay algo sin guardar.
@@ -279,6 +278,7 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   Var orbitEvFallo
   Var orbitEvAbrir
   !ifdef BUILD_UNINSTALLER
+    !pragma warning disable 6020 ; un.atomicRMDir y un.restoreFiles, de la plantilla: siguen enlaces, y ya no se usan
     !insertmacro ORBIT_COMUNES "un." "un."
     Function un.orbitSaltarPagina
       ${If} $orbitUi <> 0
@@ -462,21 +462,6 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
     ${AndIfNot} ${FileExists} "$INSTDIR\${UNINSTALL_FILENAME}"
       StrCpy $0 "no"
     ${EndIf}
-    ; Si alguna de sus dos carpetas es un enlace a otro sitio, no se entra.
-    System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\resources") i .r1'
-    System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\locales") i .r2'
-    ${If} $1 <> -1
-      IntOp $1 $1 & 0x400
-      ${If} $1 <> 0
-        StrCpy $0 "no"
-      ${EndIf}
-    ${EndIf}
-    ${If} $2 <> -1
-      IntOp $2 $2 & 0x400
-      ${If} $2 <> 0
-        StrCpy $0 "no"
-      ${EndIf}
-    ${EndIf}
     ${If} $0 == "si"
       InitPluginsDir
       File "/oname=$PLUGINSDIR\OrbitRuta.exe" "${ORBIT_UI}"
@@ -501,74 +486,17 @@ CRCCheck off ; el cuadrito «verifying installer» sale antes que nada; el paque
   ${EndIf}
 !macroend
 
-; Cada archivo se aparta a la carpeta temporal del desinstalador. Si uno está en
-; uso, vuelven todos: o se quita entero o se queda como estaba.
-!macro ORBIT_APARTA NOMBRE
-  ${If} $R8 = 0
-  ${AndIf} ${FileExists} "$INSTDIR\${NOMBRE}"
-    ClearErrors
-    Rename "$INSTDIR\${NOMBRE}" "$PLUGINSDIR\old-install\${NOMBRE}"
-    ${If} ${Errors}
-      StrCpy $R8 1
-    ${EndIf}
-  ${EndIf}
-!macroend
-!macro ORBIT_APARTA_CARPETA NOMBRE
-  ${If} $R8 = 0
-  ${AndIf} ${FileExists} "$INSTDIR\${NOMBRE}\*.*"
-    CreateDirectory "$PLUGINSDIR\old-install\${NOMBRE}"
-    Push "\${NOMBRE}"
-    Call un.atomicRMDir
-    Pop $R0
-    ${If} $R0 != 0
-      StrCpy $R8 1
-    ${EndIf}
-  ${EndIf}
-!macroend
-; La lista de lo que Orbit pone en su carpeta. La vigila tools/qa/package-smoke.mjs:
-; si una versión de Electron trae otro archivo, el paquete no pasa hasta que esté aquí.
-; Lo que no está en la lista no es nuestro y se queda.
+; Lo hace el motor, con la lista de archivos de esa versión: uno a uno y con vuelta atrás.
+; Lo que no está en la lista no es de Orbit y se queda, también dentro de los sonidos; un
+; enlace se quita como enlace. La carpeta se va solo si queda vacía.
 !macro customRemoveFiles
   Call un.orbitValidar
   ${If} $0 != "si"
     Abort
   ${EndIf}
-  SetOutPath $TEMP
-  CreateDirectory "$PLUGINSDIR\old-install"
-  StrCpy $R8 0
-  !insertmacro ORBIT_APARTA "${APP_EXECUTABLE_FILENAME}"
-  !insertmacro ORBIT_APARTA_CARPETA "resources"
-  !insertmacro ORBIT_APARTA_CARPETA "locales"
-  !insertmacro ORBIT_APARTA "LICENSE.electron.txt"
-  !insertmacro ORBIT_APARTA "LICENSES.chromium.html"
-  !insertmacro ORBIT_APARTA "chrome_100_percent.pak"
-  !insertmacro ORBIT_APARTA "chrome_200_percent.pak"
-  !insertmacro ORBIT_APARTA "resources.pak"
-  !insertmacro ORBIT_APARTA "icudtl.dat"
-  !insertmacro ORBIT_APARTA "snapshot_blob.bin"
-  !insertmacro ORBIT_APARTA "v8_context_snapshot.bin"
-  !insertmacro ORBIT_APARTA "d3dcompiler_47.dll"
-  !insertmacro ORBIT_APARTA "dxcompiler.dll"
-  !insertmacro ORBIT_APARTA "dxil.dll"
-  !insertmacro ORBIT_APARTA "electron_wer.dll"
-  !insertmacro ORBIT_APARTA "ffmpeg.dll"
-  !insertmacro ORBIT_APARTA "libEGL.dll"
-  !insertmacro ORBIT_APARTA "libGLESv2.dll"
-  !insertmacro ORBIT_APARTA "vk_swiftshader.dll"
-  !insertmacro ORBIT_APARTA "vk_swiftshader_icd.json"
-  !insertmacro ORBIT_APARTA "vulkan-1.dll"
-  !insertmacro ORBIT_APARTA "uninstallerIcon.ico"
-  ${If} $R8 <> 0
-    Push ""
-    Call un.restoreFiles
-    Pop $R0
+  !insertmacro ORBIT_MOTOR '--quitar "$INSTDIR"'
+  ${If} $0 <> 0
+    SetErrorLevel 2
     Abort
   ${EndIf}
-  Rename "$INSTDIR\${UNINSTALL_FILENAME}" "$PLUGINSDIR\old-install\${UNINSTALL_FILENAME}"
-  ClearErrors
-  ; Quedan las dos carpetas sin nada dentro. La de Orbit se quita solo si está vacía.
-  RMDir /r "$INSTDIR\resources"
-  RMDir /r "$INSTDIR\locales"
-  RMDir "$INSTDIR"
-  ClearErrors
 !macroend
