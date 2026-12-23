@@ -38,12 +38,13 @@ import {
   type StyleProfile,
   type TrackFeatures,
 } from '@orbit/sound-library';
-import { projectKeyLabel, tr, type Command, type SampleRef } from '@orbit/core';
+import { projectKeyLabel, tr, type Command, type Id, type SampleRef } from '@orbit/core';
 import type { ComposerHost } from '@orbit/claude-bridge';
 import { engine, setActivePattern, setPlayMode, store } from './app';
 import { decodeToMono } from './audio-analysis';
 import { useLastBeat } from './last-beat';
 import { useLiveInputStore } from './live-input';
+import { soundingMode, type PlayModeName } from './play-mode';
 import { useRecorderStore } from './recorder';
 import { useUiStore } from './ui';
 import { canSaveGenre } from '../collab/room-accepts';
@@ -380,11 +381,35 @@ function presentBeat(plan: BeatPlan, applied: AppliedBeat): void {
     engine.setLoop(0, 0, true);
   }
   if (cue) {
+    if (useUiStore.getState().playMode === 'pattern') cued = { mode: 'song', channels: applied.parts.map((p) => p.channelId) };
     setPlayMode('song');
     engine.seek(focus.startBeat);
     useUiStore.setState({ positionBeats: focus.startBeat });
   }
 }
+
+/** El modo que el Compositor dejó puesto, y los canales del beat por el que lo hizo. */
+let cued: { mode: PlayModeName; channels: Id[] } | null = null;
+store.subscribeBeforeReplace(() => { cued = null; });
+
+/**
+ * El modo va con el beat que lo puso: deshacerlo y quedarse con la Playlist
+ * vacía en modo Canción dejaba mudo lo siguiente que se escribiera en el rack.
+ * En cuanto alguien elige otro modo, manda él.
+ */
+store.subscribe(() => {
+  const { playing, playMode } = useUiStore.getState();
+  if (!cued || playing || useRecorderStore.getState().phase !== 'idle') return;
+  if (playMode !== cued.mode) {
+    cued = null;
+    return;
+  }
+  const alive = cued.channels.some((id) => Object.hasOwn(store.project.channels, id));
+  const mode = alive ? 'song' : playMode === 'song' ? soundingMode(store.project) : playMode;
+  if (mode === playMode) return;
+  cued = { ...cued, mode };
+  setPlayMode(mode);
+});
 
 /** Una parte rehecha: se abre la suya, sin mover el Play. */
 function presentPart(plan: BeatPlan, applied: AppliedBeat, role: ComposerRole): void {

@@ -10,8 +10,9 @@ import { tr } from '@orbit/core';
 import { rehydrateSamples } from '../browser/sound-actions';
 import { useCollabStore } from '../collab/collab-state';
 import { askYesNo } from '../shell/confirm-dialog';
-import { store } from '../state/app';
+import { setPlayMode, store } from '../state/app';
 import { isDirty, isRecoveryPending, markClean } from '../state/autosave';
+import { soundingMode } from '../state/play-mode';
 import { useProjectFile } from '../state/project-file';
 import { useRecorderStore } from '../state/recorder';
 import { buildLocaleHandoff, replayLocaleHandoff, type HandoffBuild, type LocaleHandoff } from './locale-handoff';
@@ -64,6 +65,8 @@ export function restoreLocaleHandoff(handoff: LocaleHandoff): boolean {
   }
   useProjectFile.setState({ path: handoff.path, recovered: handoff.recovered });
   if (!handoff.dirty) markClean();
+  // La base entra vacía y el tema llega comando a comando: el modo se decide al final.
+  setPlayMode(soundingMode(store.project));
   // El kernel arranca vacío: los samples del proyecto se vuelven a subir.
   void rehydrateSamples();
   return true;

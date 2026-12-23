@@ -21,6 +21,7 @@ import { pushMasterStreamChunk } from '../collab/master-stream';
 import { renderSampleCacheStats } from '../export/render-inputs';
 import { useUiStore } from './ui';
 import { clearClipboard } from './clipboard';
+import { soundingMode, type PlayModeName } from './play-mode';
 
 export const store = new ProjectStore();
 store.subscribeBeforeReplace(clearClipboard);
@@ -248,10 +249,10 @@ engine.playMode = { mode: 'pattern', patternId: patternToPlay() };
  * defiende de eso por su cuenta, pero el sitio donde nacía el disparate es
  * este.
  */
-const modePos: Record<'pattern' | 'song', number> = { pattern: 0, song: 0 };
+const modePos: Record<PlayModeName, number> = { pattern: 0, song: 0 };
 
 /** Ajusta el modo de reproducción (PAT/SONG) y resincroniza el kernel. */
-export function setPlayMode(mode: 'pattern' | 'song'): void {
+export function setPlayMode(mode: PlayModeName): void {
   const ui = useUiStore.getState();
   if (ui.playMode !== mode) {
     modePos[ui.playMode] = ui.positionBeats;
@@ -297,6 +298,22 @@ export function resetTransportViewForNewProject(): void {
   if (!playing) engine.seek(0);
 }
 store.subscribeBeforeReplace(resetTransportViewForNewProject);
+
+/**
+ * Y al entrar, el Play tiene que sonar. El modo venía del proyecto de antes: una
+ * plantilla abierta en modo Canción, con la Playlist vacía, se quedaba muda, y
+ * en modo Patrón el motor seguía apuntando a un patrón que ya no está. Volver a
+ * sincronizar la sala o restaurar una versión es el mismo proyecto: el modo se
+ * respeta.
+ */
+let entered = { id: store.project.id, epoch: store.historyEpoch };
+store.subscribe(() => {
+  if (store.historyEpoch === entered.epoch) return;
+  const { id } = store.project;
+  const mode = id === entered.id ? useUiStore.getState().playMode : soundingMode(store.project);
+  entered = { id, epoch: store.historyEpoch };
+  setPlayMode(mode);
+});
 
 /** Identidad de la última intención de transporte, incluso antes del primer medidor. */
 export function playbackRequestVersion(): number { return transportRevision; }
