@@ -25,6 +25,7 @@
 import {
   EFFECT_LABELS,
   EFFECT_PARAMS,
+  completeEffectParams,
   dbToGain,
   findParamSpec,
   tr,
@@ -841,8 +842,9 @@ export function formatAdvice(advice: MixAdvice, analysis: MixAnalysis, what: str
  * (UN batch = un paso de undo). Es lo que hace `applyAdvice` del executor,
  * sacado aquí para que la acción «Master a -14 LUFS…» de la UI aplique lo
  * mismo sin pasar por Claude:
- * - un efecto que ya estaba se REESCRIBE entero (defaults del tipo y encima
- *   los del consejo): lo anunciado es «esta cadena», no «estos retoques»;
+ * - en un efecto que ya estaba se escribe SOLO lo que dice el consejo: el resto
+ *   (el True Peak del limitador, las otras bandas del EQ) es de quien lo puso, y
+ *   el análisis se midió con ello sonando;
  * - uno nuevo entra con los defaults de su tipo y los del consejo encima;
  * - cada parámetro se recorta a su rango (`EFFECT_PARAMS`);
  * - los faders, en ganancia lineal 0..2.
@@ -859,16 +861,15 @@ export function adviceCommands(
   for (const step of advice.chain) {
     if (!keep(step.trackIndex)) continue;
     const specs = EFFECT_PARAMS[step.kind];
-    const full: Record<string, number> = {};
-    for (const spec of specs) full[spec.key] = spec.default;
+    const advised: Record<string, number> = {};
     for (const [key, value] of Object.entries(step.params)) {
       const spec = findParamSpec(specs, key);
       if (!spec || !Number.isFinite(value)) continue;
-      full[spec.key] = clamp(value, spec.min, spec.max);
+      advised[spec.key] = clamp(value, spec.min, spec.max);
     }
     const mix = clamp(step.mix ?? 1, 0, 1);
     if (step.existing) {
-      for (const [key, value] of Object.entries(full)) {
+      for (const [key, value] of Object.entries(advised)) {
         commands.push({ type: 'setEffectParam', trackIndex: step.trackIndex, slotIndex: step.slotIndex, key, value });
       }
       commands.push({
@@ -888,7 +889,7 @@ export function adviceCommands(
         kind: step.kind,
         enabled: true,
         mix,
-        params: full,
+        params: completeEffectParams(step.kind, advised),
         ...(step.sidechainSource !== undefined ? { sidechainSource: step.sidechainSource } : {}),
       };
       commands.push({ type: 'setEffect', trackIndex: step.trackIndex, slotIndex: step.slotIndex, slot });

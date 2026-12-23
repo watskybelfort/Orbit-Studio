@@ -11,13 +11,14 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, setLocale } from '@orbit/core';
+import { ProjectStore, defaultEffectParams, newId, setLocale } from '@orbit/core';
 import { neededSampleIds, type MixAnalysis } from '@orbit/engine';
 import { ToolExecutor } from '../src/executor';
 import {
   CEILING_DB,
   MONO_BELOW_HZ,
   STREAMING_LUFS,
+  adviceCommands,
   adviseMix,
   formatAdvice,
   guessGenre,
@@ -419,13 +420,35 @@ describe('advise_mix apply usa adviceCommands, no una copia (hallazgo 10)', () =
     await executor.execute('advise_mix', { apply: true, genre: 'trap' });
     const applied = seen.at(-1) as { type: string; commands?: { type: string }[] };
     expect(applied.type).toBe('batch');
-    // Misma forma que adviceCommands: cada efecto existente se reescribe entero
-    // y uno nuevo entra con setEffect; los faders, con patchMixerTrack.
+    // Misma forma que adviceCommands: en un efecto que ya estaba se escribe solo lo
+    // aconsejado y uno nuevo entra con setEffect; los faders, con patchMixerTrack.
     const types = new Set(applied.commands!.map((c) => c.type));
     for (const t of types) expect(['setEffect', 'setEffectParam', 'patchEffect', 'patchMixerTrack']).toContain(t);
     const src = readFileSync(fileURLToPath(new URL('../src/executor.ts', import.meta.url)), 'utf8');
     const body = src.slice(src.indexOf('private applyAdvice('));
     expect(body.slice(0, body.indexOf('\n  }\n'))).toContain('adviceCommands(advice, { newId })');
+  });
+});
+
+describe('el consejo sobre un efecto que ya estaba escribe solo lo que aconseja (07 §7.3)', () => {
+  const advice = adviseMix(mix({ lufsIntegrated: -18 }), ctx({ master: track(0, 'Master', ['limiter', null, null, null]) }));
+
+  it('el True Peak del limitador y las demás perillas se quedan como estaban', () => {
+    const { commands } = adviceCommands(advice, { newId, onlyTracks: [0] });
+    const written = commands.flatMap((c) => (c.type === 'setEffectParam' && c.slotIndex === 0 ? [c.key] : []));
+    expect(written.sort()).toEqual(['ceiling', 'gain', 'release']);
+
+    const store = new ProjectStore();
+    const slot = { id: 'lim', kind: 'limiter' as const, enabled: true, mix: 1, params: { gain: 0, ceiling: -1, release: 0.2, truePeak: 1 } };
+    store.dispatch({ type: 'setEffect', trackIndex: 0, slotIndex: 0, slot });
+    store.dispatch({ type: 'batch', commands });
+    expect(store.project.mixer[0]!.slots[0]!.params).toEqual({ gain: 4, ceiling: CEILING_DB, release: 0.06, truePeak: 1 });
+  });
+
+  it('uno nuevo entra entero, con los de fábrica donde el consejo no dice nada', () => {
+    const { commands } = adviceCommands(advice, { newId, onlyTracks: [0] });
+    const eq = commands.flatMap((c) => (c.type === 'setEffect' && c.slot?.kind === 'eq' ? [c.slot] : []))[0]!;
+    expect(eq.params).toEqual({ ...defaultEffectParams('eq'), hpFreq: 28 });
   });
 });
 
