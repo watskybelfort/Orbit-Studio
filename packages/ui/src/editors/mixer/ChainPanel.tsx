@@ -276,7 +276,7 @@ export function ChainPanel({
                 max={2}
                 defaultValue={DEFAULT_SEND_LEVEL}
                 magnet={1}
-                size={24}
+                size={28}
                 name={tr('Nivel del envío', 'Send level')}
                 format={formatPercent}
                 onChange={(v) =>

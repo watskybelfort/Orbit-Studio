@@ -279,7 +279,7 @@ function Chain({ at }: { at: ChainAddress }) {
                       min={0}
                       max={1}
                       defaultValue={effectMixAt(project, row.at, slot.kind)}
-                      size={24}
+                      size={28}
                       name={tr(`Mezcla de ${name}`, `${name} mix`)}
                       format={formatPercent}
                       onChange={(mix) =>
