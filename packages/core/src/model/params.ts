@@ -43,6 +43,9 @@ const p = (
   extra: Partial<ParamSpec> = {},
 ): ParamSpec => ({ key, label, min, max, default: def, ...extra });
 
+/** Lo que cae un corte del ecualizador, por octava. */
+const SLOPES: Partial<ParamSpec> = { options: ['12 dB/oct', '24 dB/oct', '36 dB/oct', '48 dB/oct'] };
+
 /** Los grupos de corte (PRO-02): dos canales con el mismo número se callan el uno al otro. */
 const CUT_GROUPS: Partial<ParamSpec> = { options: ['Off', '1', '2', '3', '4', '5', '6', '7', '8'], static: true };
 const VOICE_MODES: Partial<ParamSpec> = { options: ['Poly', 'Mono', 'Legato'], static: true };
@@ -253,6 +256,15 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('highGain', 'Agudos', -18, 18, 0, { unit: 'dB' }),
     p('highFreq', 'HighF', 1500, 16000, 6000, { unit: 'Hz', curve: 'exp' }),
     p('lpFreq', 'LP', 1000, 20000, 20000, { unit: 'Hz', curve: 'exp' }),
+    // Las bandas 6 y 7 (DSP-20): con recorrido entero, de una resonancia de sub a una silbante, y Q de quirófano.
+    p('mid2Gain', 'Mid2', -18, 18, 0, { unit: 'dB' }),
+    p('mid2Freq', 'Mid2F', 40, 18000, 300, { unit: 'Hz', curve: 'exp' }),
+    p('mid2Q', 'Q2', 0.2, 18, 1, { curve: 'exp' }),
+    p('mid3Gain', 'Mid3', -18, 18, 0, { unit: 'dB' }),
+    p('mid3Freq', 'Mid3F', 40, 18000, 3000, { unit: 'Hz', curve: 'exp' }),
+    p('mid3Q', 'Q3', 0.2, 18, 1, { curve: 'exp' }),
+    p('hpSlope', 'HPSlope', 0, 3, 0, SLOPES),
+    p('lpSlope', 'LPSlope', 0, 3, 0, SLOPES),
   ],
   compressor: [
     p('threshold', 'Thresh', -60, 0, -18, { unit: 'dB' }),
@@ -261,6 +273,9 @@ export const EFFECT_PARAMS: Record<EffectKind, ParamSpec[]> = {
     p('release', 'Release', 0.02, 1, 0.15, { unit: 's', curve: 'exp' }),
     p('knee', 'Knee', 0, 24, 6, { unit: 'dB' }),
     p('makeup', 'Makeup', 0, 24, 0, { unit: 'dB' }),
+    // Lo que el detector no oye por debajo: que el 808 no le baje el volumen a todo el tema (DSP-21).
+    p('scHp', 'ScHp', 20, 500, 20, { unit: 'Hz', curve: 'exp', off: 'min' }),
+    p('autoGain', 'AutoGain', 0, 1, 0, { options: ['Off', 'On'] }),
   ],
   limiter: [
     p('gain', 'Gain', 0, 24, 0, { unit: 'dB' }),

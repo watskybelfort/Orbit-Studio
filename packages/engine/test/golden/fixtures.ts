@@ -877,6 +877,14 @@ export const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
     { voiceMode: 1, slideLen: 1, decay: 2, glide: 0.06 },
     [note(0, 1, 36), note(1, 1, 43, { slide: true }), note(2.5, 0.5, 38)],
   ),
+
+  // v4 (DSP-20 y DSP-21).
+  effectRig('fx-eq-siete', 'v4: bandas 6 y 7 del ecualizador y cortes de 24 y 48 dB/oct', [
+    fx('eq', { hpFreq: 60, hpSlope: 1, lpFreq: 9000, lpSlope: 3, mid2Gain: -9, mid2Freq: 180, mid2Q: 9, mid3Gain: 6, mid3Freq: 4200, mid3Q: 0.5 }),
+  ], { tail: 0.5 }),
+  effectRig('fx-comp-detector', 'v4: compresor con el detector sin graves y compensando solo', [
+    fx('compressor', { threshold: -30, ratio: 6, attack: 0.002, release: 0.08, scHp: 140, autoGain: 1 }),
+  ], { tail: 0.5 }),
 ];
 
 // ── El encoder Opus ──────────────────────────────────────────────────────────

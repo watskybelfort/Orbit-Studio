@@ -104,38 +104,141 @@ const FX_D = new Float64Array(FX_CHUNK);
 
 // ── EQ paramétrico ───────────────────────────────────────────────────────────
 
+/**
+ * Los Q de las secciones que, en cadena, dan un corte Butterworth de 12, 24, 36 y 48 dB/oct. El 0,707 del primero es el de
+ * siempre: con la pendiente de fábrica el corte es el mismo, bit a bit.
+ */
+const CUT_Q: readonly (readonly number[])[] = [
+  [0.707],
+  [0.5412, 1.3066],
+  [0.5176, 0.7071, 1.9319],
+  [0.5098, 0.6013, 0.9, 2.5629],
+];
+
+/** Un corte de hasta cuatro secciones, para los dos canales. */
+class CutFilter {
+  private readonly l = CUT_Q[3]!.map(() => new Biquad());
+  private readonly r = CUT_Q[3]!.map(() => new Biquad());
+  private sections = 0;
+
+  /** `slope`, de 0 a 3. `on` a falso, no filtra. */
+  set(on: boolean, slope: number, hz: number, high: boolean, sr: number): void {
+    const qs = CUT_Q[slope]!;
+    const before = this.sections;
+    this.sections = on ? qs.length : 0;
+    for (let i = 0; i < this.sections; i++) {
+      const l = this.l[i]!;
+      if (high) l.highpass(hz, qs[i]!, sr);
+      else l.lowpass(hz, qs[i]!, sr);
+      this.r[i]!.copyFrom(l);
+      // La primera entra como siempre; las de una pendiente que se acaba de elegir, sin lo que oyeron la última vez.
+      if (i > 0 && i >= before) {
+        l.restart();
+        this.r[i]!.restart();
+      }
+    }
+  }
+
+  restart(): void {
+    for (let i = 0; i < this.l.length; i++) {
+      this.l[i]!.restart();
+      this.r[i]!.restart();
+    }
+  }
+
+  process(a: Float64Array, b: Float64Array, n: number): void {
+    for (let i = 0; i < this.sections; i++) this.l[i]!.processPair(this.r[i]!, a, b, 0, n);
+  }
+}
+
 class EqUnit implements EffectUnit {
-  private hpL = new Biquad(); private hpR = new Biquad();
+  private readonly hp = new CutFilter();
   private lowL = new Biquad(); private lowR = new Biquad();
   private midL = new Biquad(); private midR = new Biquad();
   private highL = new Biquad(); private highR = new Biquad();
-  private lpL = new Biquad(); private lpR = new Biquad();
-  private useHp = false;
-  private useLp = false;
+  private readonly lp = new CutFilter();
+  /** Las bandas 6 y 7. A 0 dB no se procesan: un EQ de antes de que existieran no cambia ni un bit, ni cuesta más. */
+  private mid2L = new Biquad(); private mid2R = new Biquad();
+  private mid3L = new Biquad(); private mid3R = new Biquad();
+  private use2 = false;
+  private use3 = false;
+  /** Lo que se le pide a cada sección y lo último que se le pidió, de tres en tres. */
+  private readonly next = new Float64Array(21);
+  private readonly seen = new Float64Array(21).fill(NaN);
 
   constructor(private sr: number) {}
 
+  /**
+   * ¿Cambió algo de la sección `at` desde la última vez? Un LFO mueve una perilla y aquí llega el juego entero, bloque a
+   * bloque: con esto solo se recalcula lo que se movió. Pedir otra vez los mismos coeficientes daría los mismos.
+   */
+  private moved(at: number): boolean {
+    const next = this.next;
+    const seen = this.seen;
+    let changed = false;
+    for (let i = at; i < at + 3; i++) {
+      if (next[i] === seen[i]) continue;
+      seen[i] = next[i]!;
+      changed = true;
+    }
+    return changed;
+  }
+
   setParams(p: Record<string, number>): void {
-    const hp = p['hpFreq'] ?? 20;
-    const lp = p['lpFreq'] ?? 20000;
-    this.useHp = hp > 22;
-    this.useLp = lp < 19500;
-    if (this.useHp) { this.hpL.highpass(hp, 0.707, this.sr); this.hpR.copyFrom(this.hpL); }
-    if (this.useLp) { this.lpL.lowpass(lp, 0.707, this.sr); this.lpR.copyFrom(this.lpL); }
-    this.lowL.lowShelf(p['lowFreq'] ?? 120, p['lowGain'] ?? 0, this.sr);
-    this.lowR.copyFrom(this.lowL);
-    this.midL.peaking(p['midFreq'] ?? 1000, p['midGain'] ?? 0, p['midQ'] ?? 1, this.sr);
-    this.midR.copyFrom(this.midL);
-    this.highL.highShelf(p['highFreq'] ?? 6000, p['highGain'] ?? 0, this.sr);
-    this.highR.copyFrom(this.highL);
+    // A un buffer y no a locales: cada parámetro que cruza una llamada sale empaquetado, y son veintiuno por bloque.
+    const v = this.next;
+    v[0] = p['hpFreq'] ?? 20;
+    v[1] = choice(p['hpSlope'], CUT_Q.length, 0);
+    v[3] = p['lpFreq'] ?? 20000;
+    v[4] = choice(p['lpSlope'], CUT_Q.length, 0);
+    v[6] = p['lowFreq'] ?? 120;
+    v[7] = p['lowGain'] ?? 0;
+    v[9] = p['midFreq'] ?? 1000;
+    v[10] = p['midGain'] ?? 0;
+    v[11] = p['midQ'] ?? 1;
+    v[12] = p['highFreq'] ?? 6000;
+    v[13] = p['highGain'] ?? 0;
+    v[15] = p['mid2Freq'] ?? 300;
+    v[16] = p['mid2Gain'] ?? 0;
+    v[17] = p['mid2Q'] ?? 1;
+    v[18] = p['mid3Freq'] ?? 3000;
+    v[19] = p['mid3Gain'] ?? 0;
+    v[20] = p['mid3Q'] ?? 1;
+    const sr = this.sr;
+    if (this.moved(0)) this.hp.set(v[0]! > 22, v[1]!, v[0]!, true, sr);
+    if (this.moved(3)) this.lp.set(v[3]! < 19500, v[4]!, v[3]!, false, sr);
+    if (this.moved(6)) {
+      this.lowL.lowShelf(v[6]!, v[7]!, sr);
+      this.lowR.copyFrom(this.lowL);
+    }
+    if (this.moved(9)) {
+      this.midL.peaking(v[9]!, v[10]!, v[11]!, sr);
+      this.midR.copyFrom(this.midL);
+    }
+    if (this.moved(12)) {
+      this.highL.highShelf(v[12]!, v[13]!, sr);
+      this.highR.copyFrom(this.highL);
+    }
+    this.use2 = v[16] !== 0;
+    if (this.moved(15)) {
+      this.mid2L.peaking(v[15]!, v[16]!, v[17]!, sr);
+      this.mid2R.copyFrom(this.mid2L);
+    }
+    this.use3 = v[19] !== 0;
+    if (this.moved(18)) {
+      this.mid3L.peaking(v[18]!, v[19]!, v[20]!, sr);
+      this.mid3R.copyFrom(this.mid3L);
+    }
   }
 
   reset(): void {
-    this.hpL.restart(); this.hpR.restart();
+    this.hp.restart();
     this.lowL.restart(); this.lowR.restart();
     this.midL.restart(); this.midR.restart();
     this.highL.restart(); this.highR.restart();
-    this.lpL.restart(); this.lpR.restart();
+    this.lp.restart();
+    this.mid2L.restart(); this.mid2R.restart();
+    this.mid3L.restart(); this.mid3R.restart();
   }
 
   process(l: Float32Array, r: Float32Array, n: number): void {
@@ -148,11 +251,14 @@ class EqUnit implements EffectUnit {
         FX_A[j] = l[start + j]!;
         FX_B[j] = r[start + j]!;
       }
-      if (this.useHp) { this.hpL.processPair(this.hpR, FX_A, FX_B, 0, m); }
+      this.hp.process(FX_A, FX_B, m);
       this.lowL.processPair(this.lowR, FX_A, FX_B, 0, m);
       this.midL.processPair(this.midR, FX_A, FX_B, 0, m);
       this.highL.processPair(this.highR, FX_A, FX_B, 0, m);
-      if (this.useLp) { this.lpL.processPair(this.lpR, FX_A, FX_B, 0, m); }
+      // Al volver a 0 dB sigue hasta que sus coeficientes llegan: cortarla antes sería un escalón.
+      if (this.use2 || !this.mid2L.settled) this.mid2L.processPair(this.mid2R, FX_A, FX_B, 0, m);
+      if (this.use3 || !this.mid3L.settled) this.mid3L.processPair(this.mid3R, FX_A, FX_B, 0, m);
+      this.lp.process(FX_A, FX_B, m);
       for (let j = 0; j < m; j++) {
         l[start + j] = FX_A[j]!;
         r[start + j] = FX_B[j]!;
@@ -173,6 +279,10 @@ class CompressorUnit implements EffectUnit {
   private makeupLin = 1;
   private makeupNow = 1;
   private fresh = true;
+  /** El detector sin los graves (`scHp`). Filtra lo que se MIDE, nunca lo que suena. */
+  private scL = new Biquad();
+  private scR = new Biquad();
+  private useSc = false;
   /**
    * Envolvente por debajo de la cual el compresor no toca nada: ahí `gr` es 0
    * y la ganancia es `makeupLin` EXACTA (`10^(0/20)` = 1), así que se salta
@@ -194,7 +304,20 @@ class CompressorUnit implements EffectUnit {
     this.threshold = p['threshold'] ?? -18;
     this.ratio = Math.max(1, p['ratio'] ?? 4);
     this.knee = p['knee'] ?? 6;
-    this.makeupLin = dbToLin(p['makeup'] ?? 0);
+    // Sola, compensa el 70 % de lo que baja una señal a tope: del todo pasaría lo suave por encima de lo de antes.
+    const auto = (p['autoGain'] ?? 0) >= 0.5 ? -0.7 * this.threshold * (1 - 1 / this.ratio) : 0;
+    this.makeupLin = dbToLin((p['makeup'] ?? 0) + auto);
+    const hp = p['scHp'] ?? 20;
+    const useSc = hp > 20;
+    if (useSc) {
+      this.scL.highpass(hp, 0.7071, this.sr);
+      this.scR.copyFrom(this.scL);
+      if (!this.useSc) {
+        this.scL.restart();
+        this.scR.restart();
+      }
+    }
+    this.useSc = useSc;
     if (this.fresh) this.makeupNow = this.makeupLin;
     // Sin compresión mientras `over <= -|knee|/2` (con codo negativo, la
     // primera rama ya actúa desde `-|knee|/2`).
@@ -204,6 +327,8 @@ class CompressorUnit implements EffectUnit {
 
   reset(): void {
     this.env.value = 0;
+    this.scL.restart();
+    this.scR.restart();
     this.makeupNow = this.makeupLin;
     this.fresh = true;
     this.meter[0] = 1;
@@ -222,6 +347,7 @@ class CompressorUnit implements EffectUnit {
     const attackCoef = this.attackCoef;
     const releaseCoef = this.releaseCoef;
     const quietBelow = this.quietBelow;
+    const useSc = this.useSc;
     let makeup = this.makeupNow;
     const makeupStep = (this.makeupLin - makeup) / n;
     this.fresh = false;
@@ -230,7 +356,18 @@ class CompressorUnit implements EffectUnit {
     let loudest = 0;
     for (let i = 0; i < n; i++) {
       makeup += makeupStep;
-      const det = Math.max(Math.abs(detL[i]!), Math.abs(detR[i]!));
+      const j = i % FX_CHUNK;
+      if (useSc && j === 0) {
+        const m = Math.min(FX_CHUNK, n - i);
+        for (let k = 0; k < m; k++) {
+          FX_A[k] = detL[i + k]!;
+          FX_B[k] = detR[i + k]!;
+        }
+        this.scL.processPair(this.scR, FX_A, FX_B, 0, m);
+      }
+      const det = useSc
+        ? Math.max(Math.abs(FX_A[j]!), Math.abs(FX_B[j]!))
+        : Math.max(Math.abs(detL[i]!), Math.abs(detR[i]!));
       // `EnvFollower.tick` escrito aquí (mismas cuentas, mismo suelo), como en
       // AutofilterUnit: tres doubles de ida y uno de vuelta por muestra.
       const prevEnv = follower.value;

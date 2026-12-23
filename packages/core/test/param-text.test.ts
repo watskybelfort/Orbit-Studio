@@ -29,9 +29,10 @@ afterEach(() => setLocale('es'));
 describe('nombre de un parámetro', () => {
   it('en español, los del compresor y el ecualizador que pide la auditoría', () => {
     const names = (kind: EffectKind) => EFFECT_PARAMS[kind].map((s) => paramLabel(s.label));
-    expect(names('compressor')).toEqual(['Umbral', 'Ratio', 'Ataque', 'Relajación', 'Codo', 'Compensar']);
+    expect(names('compressor')).toEqual(['Umbral', 'Ratio', 'Ataque', 'Relajación', 'Codo', 'Compensar', 'El detector ignora por debajo de', 'Compensar solo']);
     expect(names('eq')).toEqual([
       'Corte grave', 'Graves', 'Frec. graves', 'Medios', 'Frec. medios', 'Q', 'Agudos', 'Frec. agudos', 'Corte agudo',
+      'Medios 2', 'Frec. medios 2', 'Q 2', 'Medios 3', 'Frec. medios 3', 'Q 3', 'Pendiente del corte grave', 'Pendiente del corte agudo',
     ]);
     expect(names('reverb')).toEqual(['Tamaño', 'Amortiguación', 'Anchura', 'Pre-delay']);
   });
@@ -39,8 +40,9 @@ describe('nombre de un parámetro', () => {
   it('en inglés, los mismos: «Medios» ya no se queda en español', () => {
     setLocale('en');
     const names = (kind: EffectKind) => EFFECT_PARAMS[kind].map((s) => paramLabel(s.label));
-    expect(names('compressor')).toEqual(['Threshold', 'Ratio', 'Attack', 'Release', 'Knee', 'Makeup']);
-    expect(names('eq')).toEqual(['Low cut', 'Bass', 'Low freq', 'Mids', 'Mid freq', 'Q', 'Treble', 'High freq', 'High cut']);
+    expect(names('compressor')).toEqual(['Threshold', 'Ratio', 'Attack', 'Release', 'Knee', 'Makeup', 'Detector low cut', 'Auto makeup']);
+    expect(names('eq')).toEqual(['Low cut', 'Bass', 'Low freq', 'Mids', 'Mid freq', 'Q', 'Treble', 'High freq', 'High cut',
+      'Mids 2', 'Mid 2 freq', 'Q 2', 'Mids 3', 'Mid 3 freq', 'Q 3', 'Low cut slope', 'High cut slope']);
   });
 
   it('ningún nombre de core se queda sin escribir en los dos idiomas', () => {

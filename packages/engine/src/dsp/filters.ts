@@ -673,7 +673,7 @@ export class Biquad {
   }
 
   /** ¿Coeficientes vivos ya en su objetivo? (Un EQ quieto: casi siempre.) */
-  private get settled(): boolean {
+  get settled(): boolean {
     return (
       this.b0 === this.b0T && this.b1 === this.b1T && this.b2 === this.b2T &&
       this.a1 === this.a1T && this.a2 === this.a2T

@@ -61,9 +61,12 @@ function coreFor(f: GoldenFixture): KernelCore {
  * optimizar o compilado con la información de tipos a medias, que empaqueta
  * todos sus doubles—, no su régimen. Medido con historia mezclada: el Directo
  * da ~35 KB/s a los 4 s y ~6 a los 16 s y a los 40.
+ *
+ * El EQ con un LFO, igual: lee sus parámetros una vez por bloque, y desde que son diecisiete esa lectura sin optimizar pesa
+ * 51 KB/s a los 4 s; optimizada, 2.
  */
 function warmBlocks(f: GoldenFixture): number {
-  return f.name.startsWith('fx-autotune') || f.name === 'inst-nova-default' ? 15_000 : 1500;
+  return f.name.startsWith('fx-autotune') || f.name === 'inst-nova-default' || f.name === 'fx-eq-smoothing' ? 15_000 : 1500;
 }
 
 /** KB asignados por segundo de audio dentro de `src/dsp/**`, y dónde. */

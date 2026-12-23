@@ -10,7 +10,7 @@ está en el diseño sino en si alguien comprobó que muerde.
 
 | archivo | qué es |
 | --- | --- |
-| `packages/engine/test/golden/fixtures.ts` | El banco: 30 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
+| `packages/engine/test/golden/fixtures.ts` | El banco: 34 proyectos deterministas + 2 flujos Opus, uno por familia de sonido |
 | `packages/engine/test/golden/fingerprint.ts` | Qué se compara (hash + métricas) y con cuánta tolerancia |
 | `packages/engine/test/golden/platform.ts` | La medida de reproducibilidad entre plataformas |
 | `packages/engine/test/golden/run.ts` | Renderizar/codificar un fixture; lo comparten test y herramientas |
