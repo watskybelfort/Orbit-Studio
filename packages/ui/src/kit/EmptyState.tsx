@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import './kit.css';
+import './clasico.css';
 
 export interface EmptyStateProps {
   /** De 32 px. */

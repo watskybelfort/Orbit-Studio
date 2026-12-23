@@ -9,6 +9,7 @@ import { ListRow } from './List';
 import { Switch } from './Switch';
 import { useClassicLook } from './classic';
 import './kit.css';
+import './clasico.css';
 
 export interface FormProps {
   children: ReactNode;

@@ -12,6 +12,7 @@ import { IconCheck, IconClose, IconInfo, IconWarning } from '../icons';
 import { Button, IconButton } from './Button';
 import { NOTICE_MS, NoticeClock } from './notice-clock';
 import './kit.css';
+import './clasico.css';
 
 export type NoticeKind = 'info' | 'success' | 'warning' | 'error';
 

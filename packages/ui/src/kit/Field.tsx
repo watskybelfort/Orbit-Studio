@@ -8,6 +8,7 @@ import { tr } from '@orbit/core';
 import { IconClose, IconSearch } from '../icons';
 import { useClassicLook } from './classic';
 import './kit.css';
+import './clasico.css';
 
 export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size' | 'aria-label'> {
   /** Qué se escribe ahí. Es el nombre del campo; el texto gris de dentro no lo es. */

@@ -7,6 +7,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { useClassicLook } from './classic';
 import { nextSegment, tabStop } from './segments';
 import './kit.css';
+import './clasico.css';
 
 export interface Choice<T extends string> {
   value: T;

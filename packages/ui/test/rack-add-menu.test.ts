@@ -39,7 +39,7 @@ describe('menú «+ Añadir canal» (C-29 y C-21)', () => {
 
   it('con el rack vacío solo hay un «Añadir canal»: el del hueco', () => {
     const src = readFileSync(new URL('../src/editors/rack/ChannelRack.tsx', import.meta.url), 'utf8');
-    expect(src).toMatch(/project\.channelOrder\.length === 0 && \(\s*<EmptyState/);
-    expect(src).toMatch(/project\.channelOrder\.length > 0 && \(\s*<button\s+className="rack-add-btn"\s+aria-haspopup="menu"/);
+    expect(src).toMatch(/project\.channelOrder\.length === 0 && soft && \(\s*<EmptyState/);
+    expect(src).toMatch(/\(project\.channelOrder\.length > 0 \|\| !soft\) && \(\s*<button\s+className="rack-add-btn"\s+aria-haspopup="menu"/);
   });
 });

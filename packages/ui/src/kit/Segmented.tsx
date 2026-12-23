@@ -10,6 +10,7 @@ import { useClassicLook } from './classic';
 import { PopupButton } from './PopupButton';
 import { nextSegment, tabStop } from './segments';
 import './kit.css';
+import './clasico.css';
 
 export interface Segment<T extends string> {
   value: T;

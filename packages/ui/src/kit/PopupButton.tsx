@@ -14,10 +14,12 @@ import { useRef, useState, type CSSProperties, type Ref } from 'react';
 import { tr } from '@orbit/core';
 import { MenuPortal } from '../widgets/MenuPortal';
 import { useClassicLook } from './classic';
+import { useUiStyle } from './use-ui-style';
 import { widestLabel } from './option-width';
 import { searchRows } from './search';
 import { SearchList } from './SearchList';
 import './kit.css';
+import './clasico.css';
 
 export interface PopupOption<T extends string | number> {
   value: T;
@@ -52,7 +54,9 @@ const AT_A_GLANCE = 12;
 
 export function PopupButton<T extends string | number>(props: PopupButtonProps<T>) {
   const old = useClassicLook(props.classic);
-  if (old === null && props.search && props.options.length > AT_A_GLANCE) return <SearchButton {...props} search={props.search} />;
+  // En «Clásico», siempre la lista del sistema.
+  const soft = useUiStyle() === 'soft';
+  if (soft && props.search && props.options.length > AT_A_GLANCE) return <SearchButton {...props} search={props.search} />;
   const { label, value, options, onChange, size = 'md', wide, disabled = false, title, id, ref } = props;
   return (
     <select

@@ -9,6 +9,7 @@
 import type { Ref } from 'react';
 import { useClassicLook } from './classic';
 import './kit.css';
+import './clasico.css';
 
 export interface SwitchProps {
   checked: boolean;

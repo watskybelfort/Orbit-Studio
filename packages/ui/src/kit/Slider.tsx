@@ -15,6 +15,7 @@ import { useValueControl } from '../widgets/use-value-control';
 import { useClassicLook } from './classic';
 import { sliderFill, sliderPress, sliderTravel } from './slider-track';
 import './kit.css';
+import './clasico.css';
 
 export interface SliderProps {
   label: string;

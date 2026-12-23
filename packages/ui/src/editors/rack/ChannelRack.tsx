@@ -1058,7 +1058,10 @@ export function ChannelRack() {
 
       {soft && visibleRows.length > 0 && <RackColumns />}
       <div className="rack-rows">
-        {project.channelOrder.length === 0 && (
+        {project.channelOrder.length === 0 && !soft && (
+          <div className="rack-hint">{tr('Sin canales — añade un instrumento abajo.', 'No channels — add an instrument below.')}</div>
+        )}
+        {project.channelOrder.length === 0 && soft && (
           <EmptyState
             icon={<IconChannelRack size={32} />}
             title={tr('Sin canales todavía', 'No channels yet')}
@@ -1639,8 +1642,8 @@ export function ChannelRack() {
 
       <div className="rack-addrow">
         <div className="rack-add">
-          {/* Con el rack vacío ya lo ofrece el hueco, en grande. */}
-          {project.channelOrder.length > 0 && (
+          {/* Con el rack vacío ya lo ofrece el hueco, en grande; en «Clásico», no. */}
+          {(project.channelOrder.length > 0 || !soft) && (
             <button
               className="rack-add-btn"
               aria-haspopup="menu"

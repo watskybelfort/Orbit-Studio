@@ -9,6 +9,7 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { useClassicLook } from './classic';
 import './kit.css';
+import './clasico.css';
 
 export type ButtonLook = 'fill' | 'tint' | 'gray' | 'plain' | 'danger';
 

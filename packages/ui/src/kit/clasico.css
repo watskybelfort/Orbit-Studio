@@ -1,0 +1,227 @@
+/* «Clásico» en las piezas del kit: la forma de los controles de la v3.24. La que sustituye
+   a un control que ya existía trae su clase de antes con `classic` (classic.ts); esto es
+   para la que no la trae, así que ninguna sale con la forma nueva en ese acabado.
+
+   En su capa, como kit.css: lo que un panel ajuste en `modulo` sigue ganando. */
+
+@layer kit {
+  /* ── Botones ── */
+  html[data-style='classic'] :is(.o-btn, .o-ib, .o-seg, .o-sel, .o-fld, .o-list, .o-cell, .o-card, .o-chip, .o-more > summary) {
+    corner-shape: round;
+    letter-spacing: normal;
+  }
+
+  html[data-style='classic'] :is(.o-btn, .o-ib) {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--text-dim);
+    transition: none;
+  }
+
+  html[data-style='classic'] .o-btn {
+    height: 26px;
+    padding: 0 10px;
+    font: 400 var(--text-xs) / normal var(--font-ui);
+    scale: none;
+  }
+
+  html[data-style='classic'] .o-btn[data-size='sm'] {
+    height: 24px;
+  }
+
+  html[data-style='classic'] .o-btn:is([data-size='lg'], [data-size='xl']) {
+    height: 28px;
+    padding: 0 14px;
+    font-size: var(--text-sm);
+  }
+
+  html[data-style='classic'] .o-btn::before {
+    content: none;
+  }
+
+  html[data-style='classic'] :is(.o-btn, .o-ib):hover:enabled {
+    border-color: color-mix(in srgb, var(--text-dim) 55%, var(--border));
+    background: color-mix(in srgb, var(--text) 6%, var(--surface-2));
+    color: var(--text);
+  }
+
+  html[data-style='classic'] .o-btn[data-look='fill'] {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  html[data-style='classic'] .o-btn[data-look='fill']:hover:enabled {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--bg);
+  }
+
+  html[data-style='classic'] .o-btn[data-look='danger'] {
+    color: var(--danger-ink);
+  }
+
+  html[data-style='classic'] :is(.o-btn, .o-ib):active:enabled {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+    color: var(--text);
+  }
+
+  html[data-style='classic'] :is(.o-btn, .o-ib):disabled {
+    opacity: 0.45;
+  }
+
+  html[data-style='classic'] .o-ib {
+    width: 26px;
+    height: 26px;
+  }
+
+  html[data-style='classic'] .o-ib[data-size='sm'] {
+    width: 24px;
+    height: 24px;
+  }
+
+  html[data-style='classic'] .o-ib[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+    color: var(--accent);
+  }
+
+  /* ── Elegir uno ── */
+  html[data-style='classic'] .o-seg {
+    gap: 2px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface-2);
+  }
+
+  html[data-style='classic'] .o-seg::before {
+    content: none;
+  }
+
+  html[data-style='classic'] .o-seg > button {
+    height: auto;
+    padding: 3px 9px;
+    border-radius: 5px;
+    font: 400 var(--text-xs) / normal var(--font-ui);
+  }
+
+  html[data-style='classic'] .o-seg > button:is([aria-checked='true'], [aria-selected='true']) {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
+    font-weight: 400;
+  }
+
+  html[data-style='classic'] .o-sel {
+    appearance: auto;
+    height: auto;
+    min-width: 0;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    font: 400 var(--text-sm) / normal var(--font-ui);
+  }
+
+  html[data-style='classic'] .o-sel[data-size='sm'] {
+    padding: 3px 5px;
+    font-size: var(--text-xs);
+  }
+
+  html[data-style='classic'] :is(.o-card, .o-chip) {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+  }
+
+  html[data-style='classic'] :is(.o-card[aria-checked='true'], .o-chip[aria-pressed='true']) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+    box-shadow: none;
+    color: var(--accent);
+  }
+
+  html[data-style='classic'] .o-chip[aria-pressed='true']::before {
+    content: none;
+  }
+
+  /* ── Interruptor ── */
+  html[data-style='classic'] .o-sw {
+    width: 38px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    box-shadow: none;
+  }
+
+  html[data-style='classic'] .o-sw::before {
+    width: 14px;
+    height: 14px;
+    background: var(--text);
+    box-shadow: none;
+  }
+
+  html[data-style='classic'] .o-sw[aria-checked='true'] {
+    background: var(--accent);
+  }
+
+  html[data-style='classic'] .o-sw[aria-checked='true']::before,
+  html[data-style='classic'] .o-sw[aria-checked='true']:active:enabled::before {
+    translate: 18px 0;
+  }
+
+  html[data-style='classic'] .o-sw:active:enabled::before {
+    width: 14px;
+  }
+
+  /* ── Campos, listas y avance ── */
+  html[data-style='classic'] .o-fld {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+  }
+
+  html[data-style='classic'] .o-fld > input {
+    font: 400 var(--text-sm) / normal var(--font-ui);
+    letter-spacing: normal;
+  }
+
+  html[data-style='classic'] .o-fld:has(> input:focus) {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  html[data-style='classic'] .o-list {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  html[data-style='classic'] .o-cell {
+    font: 400 var(--text-sm) / normal var(--font-ui);
+  }
+
+  html[data-style='classic'] :is(.o-grp__title, .o-more > summary) {
+    font: 600 var(--text-xs) / normal var(--font-ui);
+    letter-spacing: normal;
+  }
+
+  html[data-style='classic'] .o-prog {
+    height: 4px;
+  }
+
+  /* ── Estado vacío ── Era una frase en gris, sin dibujo. */
+  html[data-style='classic'] .o-empty {
+    padding: 14px;
+    font: 400 var(--text-sm) / 1.5 var(--font-ui);
+  }
+
+  html[data-style='classic'] .o-empty > svg {
+    display: none;
+  }
+
+  html[data-style='classic'] .o-empty__title {
+    color: inherit;
+    font: inherit;
+    letter-spacing: normal;
+  }
+}

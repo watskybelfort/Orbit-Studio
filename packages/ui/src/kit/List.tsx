@@ -8,6 +8,7 @@ import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { IconChevron } from '../icons';
 import { useClassicLook } from './classic';
 import './kit.css';
+import './clasico.css';
 
 /** Una ficha de color con el icono de la sección. Solo para Ajustes. */
 export function Tile({ color, children }: { color: 1 | 2 | 3 | 4 | 5 | 6; children: ReactNode }) {

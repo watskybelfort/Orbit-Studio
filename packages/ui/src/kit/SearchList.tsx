@@ -15,6 +15,7 @@ import type { Group } from './rank';
 import { recentPicks, rememberPick } from './recent-picks';
 import type { SearchRow } from './search';
 import './kit.css';
+import './clasico.css';
 
 /** Cuántas filas salta RePág. */
 const PAGE = 8;

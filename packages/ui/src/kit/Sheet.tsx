@@ -19,6 +19,7 @@ import { useClassicLook } from './classic';
 import { giveBack, installOverlays, nextLayerId, opener, pushLayer } from './overlay/host';
 import { quietFocus } from './quiet-focus';
 import './kit.css';
+import './clasico.css';
 
 export interface SheetProps {
   open: boolean;
