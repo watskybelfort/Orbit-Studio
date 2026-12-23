@@ -712,4 +712,171 @@
     background: var(--accent-ink);
     clip-path: polygon(0 4.6px, 1.2px 3.4px, 4.2px 6.4px, 10.6px 0, 11.8px 1.2px, 4.2px 8.8px);
   }
+
+  /* ── Lista agrupada ── Una tarjeta por grupo: su título encima y la explicación debajo.
+     Nombre a la izquierda, control a la derecha; la raya empieza donde el texto. */
+  .o-grp {
+    display: grid;
+    gap: 6px;
+  }
+
+  .o-grp__title {
+    margin: 0 12px;
+    font: 600 var(--text-md) / 18px var(--font-ui);
+    letter-spacing: -0.008em;
+    color: var(--text-dim);
+  }
+
+  .o-list {
+    overflow: hidden;
+    border-radius: calc(var(--r-lg) * var(--ck));
+    corner-shape: var(--corner);
+    background: var(--cell);
+  }
+
+  /* Cada fila acompaña la esquina de la tarjeta: si no, le recortaba el anillo del foco. */
+  .o-list > :first-child {
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+    corner-shape: inherit;
+  }
+
+  .o-list > :last-child {
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+    corner-shape: inherit;
+  }
+
+  .o-grp__note {
+    margin: 0 12px;
+    font: 450 var(--text-xs) / 15px var(--font-ui);
+    color: var(--text-dim);
+    text-wrap: pretty;
+  }
+
+  .o-grp__note[data-kind='error'] {
+    color: var(--danger-ink);
+  }
+
+  .o-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: 450 var(--text-md) / 18px var(--font-ui);
+    letter-spacing: -0.006em;
+    text-align: left;
+  }
+
+  .o-cell[data-tile] {
+    gap: 10px;
+  }
+
+  .o-cell + .o-cell::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 12px;
+    height: 1px;
+    background: var(--separator);
+  }
+
+  .o-cell[data-tile] + .o-cell[data-tile]::before {
+    left: 46px;
+  }
+
+  .o-cell__text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .o-cell__detail {
+    display: block;
+    font: 450 var(--text-xs) / 14px var(--font-ui);
+    letter-spacing: 0;
+    color: var(--text-dim);
+    text-wrap: pretty;
+  }
+
+  .o-cell__value {
+    flex: none;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .o-cell__chevron {
+    flex: none;
+    margin-right: -3px;
+    color: var(--text-dim);
+  }
+
+  /* Apagada, el nombre se sigue leyendo: el que se apaga es el control. */
+  .o-cell[aria-disabled='true'] > .o-cell__text > .o-cell__label {
+    color: var(--text-dim);
+  }
+
+  button.o-cell:hover {
+    background: var(--fill-3);
+  }
+
+  button.o-cell:active {
+    background: var(--fill-2);
+  }
+
+  button.o-cell[aria-pressed='true'],
+  button.o-cell[aria-current='true'] {
+    background: var(--fill-2);
+  }
+
+  button.o-cell:focus-visible {
+    outline-offset: -2px;
+  }
+
+  button.o-cell:disabled {
+    background: none;
+    opacity: 0.38;
+  }
+
+  /* Ficha de color: solo en Ajustes, para encontrar la sección sin leer. */
+  .o-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: calc(var(--r-sm) * var(--ck));
+    corner-shape: var(--corner);
+    color: var(--on-accent);
+  }
+
+  .o-tile[data-tile='1'] {
+    background: var(--tile-1);
+  }
+
+  .o-tile[data-tile='2'] {
+    background: var(--tile-2);
+  }
+
+  .o-tile[data-tile='3'] {
+    background: var(--tile-3);
+  }
+
+  .o-tile[data-tile='4'] {
+    background: var(--tile-4);
+  }
+
+  .o-tile[data-tile='5'] {
+    background: var(--tile-5);
+  }
+
+  .o-tile[data-tile='6'] {
+    background: var(--tile-6);
+  }
 }
