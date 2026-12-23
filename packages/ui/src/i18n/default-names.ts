@@ -66,8 +66,8 @@ function pick(pair: readonly [string, string, ...string[]], locale: Locale): str
 /** «Voz · toma 3 (cruda)» y «Voz · toma recuperada», en los dos idiomas. */
 const TAKE = /^(.+) · (?:toma|take) (\d+)( \((?:cruda|raw)\))?$/;
 const RECOVERED = /^(.+) · (?:toma recuperada|recovered take)$/;
-/** «Patrón 1 (copia)», el nombre que deja Clonar. */
-const COPY = /^(.+) \((?:copia|copy)\)$/;
+/** «Patrón 1 (copia)», el nombre que deja Clonar, y «Patrón 1 (2)», el de Hacer único. */
+const COPY = /^(.+) \((copia|copy|\d+)\)$/;
 
 /**
  * El nombre en el idioma de la interfaz si es uno de fábrica; si no, tal cual.
@@ -92,7 +92,10 @@ export function localizedDefaultName(name: string, locale: Locale = getLocale())
     return `${localizedDefaultName(recovered[1]!, locale)} · ${locale === 'en' ? 'recovered take' : 'toma recuperada'}`;
   }
   const copy = COPY.exec(name);
-  if (copy) return `${localizedDefaultName(copy[1]!, locale)} ${locale === 'en' ? '(copy)' : '(copia)'}`;
+  if (copy) {
+    const nth = /^\d/.test(copy[2]!) ? copy[2] : locale === 'en' ? 'copy' : 'copia';
+    return `${localizedDefaultName(copy[1]!, locale)} (${nth})`;
+  }
 
   const esOnly = ES_ONLY.find(([es]) => name === es);
   if (esOnly) return locale === 'en' ? esOnly[1] : name;

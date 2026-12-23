@@ -107,6 +107,7 @@ import { capturePointer } from '../../widgets/pointer';
 import { MenuPortal } from '../../widgets/MenuPortal';
 import { useEditorKeys } from '../../hooks/editor-keys';
 import { PLAYLIST_KEYS, type PlaylistKey } from './playlist-keys';
+import { makeClipsUnique } from './unique-clips';
 import { projectTempoMap, trimAudioStartAtBeat } from '../clip-slice';
 import {
   commonClipColor,
@@ -801,6 +802,7 @@ export function Playlist() {
     duplicate: () => {},
     selectAll: () => {},
     remove: () => {},
+    unique: () => {},
   });
   editActionsRef.current = {
     selectionCount: selectedIds.length,
@@ -812,6 +814,7 @@ export function Playlist() {
     duplicate: duplicateSelection,
     selectAll,
     remove: deleteSelection,
+    unique: () => makeClipsUnique(selectedIds),
   };
   useEffect(() => registerEditActions('playlist', () => editActionsRef.current), []);
 
@@ -2486,6 +2489,7 @@ export function Playlist() {
       split: splitSelectionAtPlayhead,
       duplicate: duplicateSelection,
       toggleMute: toggleSelectionMuted,
+      unique: () => makeClipsUnique(selectedIds),
       remove: deleteSelection,
       selectAll,
       clearSelection,

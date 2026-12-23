@@ -53,6 +53,7 @@ describe('nombres de fábrica traducidos al vuelo (crítico C-14)', () => {
     expect(en('Arreglo 2 · Trap')).toBe('Arrangement 2 · Trap');
     expect(localizedDefaultName('Arrangement 2 · Trap', 'es')).toBe('Arreglo 2 · Trap');
     expect(en('Caja · Verso (copia)')).toBe('Snare · Verse (copy)');
+    expect(en('Caja · Verso (2)')).toBe('Snare · Verse (2)');
   });
 
   it('en español no se tocan, y un nombre compuesto con algo del usuario sale tal cual', () => {

@@ -124,6 +124,14 @@ export function useShortcuts(): void {
        * aquí solo se le pide la acción. Si no hay ninguno en juego, la tecla
        * se deja pasar: puede ser el copiar del navegador.
        */
+      if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyV') {
+        const edit = activeEditActions();
+        if (edit?.unique && edit.selectionCount > 0) {
+          e.preventDefault();
+          edit.unique();
+        }
+        return;
+      }
       if (e.ctrlKey && !e.shiftKey && !e.altKey) {
         const edit = e.code === 'KeyC' || e.code === 'KeyX' || e.code === 'KeyV'
           ? activeEditActions()

@@ -75,7 +75,7 @@ describe('Piano Roll', () => {
 
 describe('Playlist', () => {
   const acts = (): PlaylistPaletteActions => ({
-    split: vi.fn(), duplicate: vi.fn(), toggleMute: vi.fn(), remove: vi.fn(), selectAll: vi.fn(), clearSelection: vi.fn(),
+    split: vi.fn(), duplicate: vi.fn(), toggleMute: vi.fn(), unique: vi.fn(), remove: vi.fn(), selectAll: vi.fn(), clearSelection: vi.fn(),
   });
 
   it('Dividir y Duplicar solo con clips seleccionados', () => {

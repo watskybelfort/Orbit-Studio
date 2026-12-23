@@ -11,7 +11,7 @@
  * el aviso de cuántos clips se lleva por delante.
  */
 
-import { createPattern, describeParamRef, isAutomatableParamRef, newId, patternInUse, tr, type Id, type Note, type Pattern } from '@orbit/core';
+import { copyPattern, createPattern, describeParamRef, isAutomatableParamRef, patternInUse, tr, type Id, type Pattern } from '@orbit/core';
 import { repeatLastExport } from '../export';
 import { engine, pausePlayback, setActivePattern, setPlayMode, stopPlayback, store, togglePlay } from '../state/app';
 import { askName } from '../shell/name-dialog';
@@ -120,17 +120,7 @@ export function addPattern(): void {
 export function clonePattern(patternId?: Id): void {
   const pattern = patternId ? store.project.patterns[patternId] : activePattern();
   if (!pattern) return;
-  const notes: Record<Id, Note[]> = {};
-  for (const [channelId, list] of Object.entries(pattern.notes)) {
-    notes[channelId] = list.map((n) => ({ ...n, id: newId() }));
-  }
-  const clon: Pattern = {
-    id: newId(),
-    name: `${pattern.name} ${tr('(copia)', '(copy)')}`,
-    color: pattern.color,
-    length: pattern.length,
-    notes,
-  };
+  const clon = copyPattern(pattern, `${pattern.name} ${tr('(copia)', '(copy)')}`);
   const index = store.project.patternOrder.indexOf(pattern.id);
   store.dispatch(
     { type: 'addPattern', pattern: clon, index: index + 1 },

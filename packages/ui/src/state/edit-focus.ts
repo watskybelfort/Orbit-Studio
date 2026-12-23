@@ -35,6 +35,8 @@ export interface EditActions {
   duplicate(): void;
   selectAll(): void;
   remove(): void;
+  /** Que lo elegido deje de compartir contenido con lo demás («Hacer único»). */
+  unique?(): void;
 }
 
 /**

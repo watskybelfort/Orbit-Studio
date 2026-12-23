@@ -133,6 +133,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: tr('Shift+clic', 'Shift+click'), what: tr('Cortar el clip justo donde pulsas', 'Cut the clip right where you click') },
       { keys: 'S', what: tr('Dividir la selección en el playhead', 'Split the selection at the playhead') },
       { keys: 'M', what: tr('Silenciar o activar la selección', 'Mute or unmute the selection') },
+      { keys: 'Ctrl+Shift+V', what: tr('Hacer único: los clips elegidos pasan a un patrón propio, y cambiarlo ya no toca los demás', 'Make unique: the selected clips move to a pattern of their own, and changing it no longer touches the others') },
       { keys: tr('Shift+clic derecho', 'Shift+right-click'), what: tr('Menú del clip de audio: usar esta toma, afinar, cuadrar', 'Audio clip menu: use this take, tune, warp') },
       { keys: 'Esc', what: tr('Quitar la selección', 'Clear the selection') },
     ],
