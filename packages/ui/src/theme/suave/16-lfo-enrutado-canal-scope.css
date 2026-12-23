@@ -292,6 +292,7 @@ html[data-style='soft'] .chan-tab {
 }
 
 html[data-style='soft'] .chan-group {
+  --knob-label-w: 68px; /* aquí las columnas van a 70 */
   gap: 12px;
   padding: 12px 14px 14px;
   border-color: transparent;
