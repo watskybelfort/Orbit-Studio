@@ -5,7 +5,7 @@
  */
 
 import { FILAS, LARGO, trazoDe } from '../compositor/filas';
-import { componer, type Compuesto, conComando, otraMelodia } from '../compositor/componer';
+import { componer, type Compuesto, compuestoDe, conComando, otraMelodia } from '../compositor/componer';
 import type { Genero } from '../compositor/kits';
 import type { Idioma } from '../datos/rutas';
 import { type Beat, beatDePortada, sinVoz } from '../estudio/beat';
@@ -30,7 +30,7 @@ export function montarComponer(caja: HTMLElement): void {
 
   /** El que se ve. Al pulsar cambia ya; el que suena, en el compás siguiente. */
   let visto: Beat = sesion.estudio?.beat ?? beatDePortada();
-  let compuesto: Compuesto | null = null;
+  let compuesto: Compuesto | null = compuestoDe(visto);
   /** El de quien visita, tal como lo dejó al pedir el primero. */
   let mio: Beat | null = null;
 
@@ -128,8 +128,8 @@ export function montarComponer(caja: HTMLElement): void {
   });
 
   volver.addEventListener('click', () => {
-    if (!mio) return;
-    const beat = mio;
+    // Quien llegó con un beat de un enlace no dejó ninguno: vuelve al de la portada.
+    const beat = mio ?? beatDePortada();
     mio = null;
     pedir(beat, null);
     // El botón que se acaba de pulsar desaparece: el teclado sigue donde estaba.
@@ -161,12 +161,16 @@ export function montarComponer(caja: HTMLElement): void {
     if (sesion.estudio && !enchufado) {
       enchufado = true;
       // El motor trae el suyo: si aún no se ha pedido otro, es el que se ve.
-      if (!compuesto && !pedido) visto = sesion.estudio.beat;
+      if (!pedido) {
+        visto = sesion.estudio.beat;
+        compuesto = compuestoDe(visto);
+        ensenar(false);
+      }
       // Un golpe puesto en el anillo también se ve aquí.
       sesion.estudio.store.subscribe(() => { if (seOye() && !imprimiendo) { decir(); escribir(false); } });
     }
     mover();
   }
   sesion.alCambiar(enchufar);
-  enchufar();
+  void sesion.preparar().then(enchufar, () => undefined);
 }

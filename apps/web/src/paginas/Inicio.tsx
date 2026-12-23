@@ -4,6 +4,7 @@ import { Anillo } from '../piezas/Anillo';
 import { BotonDescarga } from '../piezas/BotonDescarga';
 import { Componer } from '../piezas/Componer';
 import { Descarga } from '../piezas/Descarga';
+import { Llevar } from '../piezas/Llevar';
 import { Ventana } from '../piezas/Ventana';
 import { Voz } from '../piezas/Voz';
 import { TEXTOS } from '../textos';
@@ -30,7 +31,7 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
             {/* El mismo beat, grabado por el motor al construir (herramientas/grabacion.ts): sin JavaScript, o si este navegador no puede tocarlo. */}
             <audio className="grabado" controls preload="none" src="/beat.ogg" aria-label={t.beat.grabado} {...{ 'vite-ignore': '' }} />
           </div>
-          <p className="aviso solo-voz" id="aviso" role="status" data-suena={t.beat.suena} data-parado={t.beat.parado} data-sin-motor={t.beat.sinMotor} data-sin-red={t.beat.sinRed} />
+          <p className="aviso solo-voz" id="aviso" role="status" data-suena={t.beat.suena} data-parado={t.beat.parado} data-traido={t.beat.traido} data-sin-motor={t.beat.sinMotor} data-sin-red={t.beat.sinRed} />
         </div>
         <div className="beat-anillo">
           <Anillo idioma={idioma} />
@@ -44,6 +45,7 @@ export function Inicio({ idioma }: { idioma: Idioma }) {
       </section>
       <Voz idioma={idioma} />
       <Componer idioma={idioma} />
+      <Llevar idioma={idioma} />
       <Descarga idioma={idioma} />
     </Documento>
   );

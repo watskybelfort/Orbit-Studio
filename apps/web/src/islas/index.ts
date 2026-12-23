@@ -37,6 +37,18 @@ montar('tema', montarTema);
 document.querySelectorAll<HTMLButtonElement>('.enviar').forEach(montarEnviar);
 alAcercarse('voz', () => import('./voz').then((m) => m.montarVoz));
 alAcercarse('componer', () => import('./componer').then((m) => m.montarComponer));
+alAcercarse('llevar', () => import('./llevar').then((m) => m.montarLlevar));
+// Un enlace con un beat dentro (compositor/enlace.ts). Si no se entiende o no llega, la portada de siempre.
+const aviso = document.getElementById('aviso');
+if (aviso && location.hash.startsWith('#beat=')) {
+  const beat = import('./llegada').then((m) => m.beatDelEnlace());
+  sesion.empezarCon(beat);
+  beat.then(() => sesion.preparar()).then(() => {
+    if (sesion.estado !== 'parado') return;
+    aviso.textContent = aviso.dataset.traido!;
+    aviso.classList.remove('solo-voz');
+  }).catch(() => undefined);
+}
 
 // Con el navegador ocioso, el motor va viniendo. Con ahorro de datos o una red lenta, espera a que alguien se acerque.
 const red = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;

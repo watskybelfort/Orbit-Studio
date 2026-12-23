@@ -91,4 +91,22 @@ describe('la sesión', () => {
     void tarde.preparar();
     expect(() => tarde.empezarVacia()).toThrow(/de camino/);
   });
+
+  it('quien pulsa antes de que llegue el beat de un enlace, lo espera; si no llega, suena el de la portada', async () => {
+    for (const llega of [true, false]) {
+      const pasos: string[] = [];
+      const sesion = crearSesion(() => Promise.resolve({
+        tocar: () => { pasos.push('toca'); return Promise.resolve(true); },
+        cambiar: (b: Beat) => { pasos.push(b.nombre); return Promise.resolve(); },
+      } as unknown as Estudio));
+      let soltar!: () => void;
+      sesion.empezarCon(new Promise((si, no) => { soltar = () => (llega ? si({ nombre: 'Techno' } as Beat) : no(new Error('roto'))); }));
+      const p = sesion.tocar();
+      await new Promise((r) => setTimeout(r));
+      expect(pasos).toEqual([]);
+      soltar();
+      await p;
+      expect(pasos).toEqual(llega ? ['Techno', 'toca'] : ['toca']);
+    }
+  });
 });

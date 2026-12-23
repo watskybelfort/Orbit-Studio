@@ -19,6 +19,8 @@ export function crearSesion(traer: (vacia: boolean) => Promise<Estudio>) {
   let cargando: Promise<Estudio> | null = null;
   let estudio: Estudio | null = null;
   let vacia = false;
+  /** El beat de quien llega con un enlace. */
+  let traido: Promise<Beat> | null = null;
   /** Cuenta los play: solo el último puede dar por perdido el encendido. */
   let intento = 0;
 
@@ -30,7 +32,11 @@ export function crearSesion(traer: (vacia: boolean) => Promise<Estudio>) {
 
   /** Trae el motor sin encenderlo. Se llama al acercarse a algo que suena. */
   function preparar(): Promise<Estudio> {
-    cargando ??= traer(vacia).then((e) => (estudio = e));
+    cargando ??= traer(vacia).then((e) => {
+      const listo = () => (estudio = e);
+      // Si el del enlace no llega, queda el de la portada.
+      return traido ? traido.then((b) => e.cambiar(b)).then(listo, listo) : listo();
+    });
     // Si la red falló, el siguiente intento vuelve a pedirlo.
     cargando.catch(() => (cargando = null));
     return cargando;
@@ -53,6 +59,12 @@ export function crearSesion(traer: (vacia: boolean) => Promise<Estudio>) {
     empezarVacia(): void {
       if (cargando) throw new Error('El estudio ya viene de camino, y con el beat puesto.');
       vacia = true;
+    },
+
+    /** La página empieza con este beat, que aún viene de camino: quien pulse antes de que llegue, lo espera. Igual que arriba, antes de pedir el motor. */
+    empezarCon(beat: Promise<Beat>): void {
+      if (cargando) throw new Error('El estudio ya viene de camino, y con el beat puesto.');
+      traido = beat;
     },
 
     preparar,

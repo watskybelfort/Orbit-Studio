@@ -1,0 +1,53 @@
+/* «Termínalo donde quieras»: el aro del volumen, y al lado lo que se puede llevar quien visita. */
+
+.llevar {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 56px 24px;
+  align-items: center;
+  max-width: var(--ancho);
+  margin: 0 auto;
+  padding: 0 var(--margen) 176px;
+}
+.lufs { position: relative; grid-column: 1 / 6; display: grid; place-items: center; width: min(100%, 440px); aspect-ratio: 1; }
+.lufs > * { grid-area: 1 / 1; }
+.lufs svg { width: 100%; }
+.lufs path { stroke-width: 4; }
+.lufs-hueco { stroke: var(--fill-2); }
+.lufs .lufs-hasta { stroke: var(--accent-mark); stroke-dasharray: 0 2; transition: stroke-dasharray 240ms linear; }
+.lufs .lufs-pasado { stroke: var(--an-bombo); stroke-dasharray: 0 2; transition: stroke-dasharray 240ms linear; }
+.lufs .lufs-marca { stroke: var(--text); stroke-width: .7; stroke-linecap: round; }
+.lufs button {
+  display: grid;
+  place-items: center;
+  width: 34%;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill-3);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: scale var(--t-press) var(--spring-press), background var(--t-fade);
+}
+@media (hover: hover) { .lufs button:hover { background: var(--fill-2); } }
+.lufs button:active { scale: .96; transition-duration: 0s; }
+.lufs p { align-self: end; padding-bottom: 7%; font: 680 clamp(20px, 2.2vw, 30px)/1.1 var(--letra-titular); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+.llevar-texto { grid-column: 7 / -1; }
+.llevar-texto p { max-width: 28em; margin-top: 16px; color: var(--text-dim); }
+.llevar h3 { margin: 36px 0 0; font: 600 18px/26px var(--letra); letter-spacing: -.006em; }
+.llevar-botones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+/* Con su sitio guardado: el aviso no empuja nada. */
+.llevar-texto .llevar-dice { min-height: 1.5em; margin-top: 14px; font-size: 16px; }
+
+/* Sin JavaScript no hay beat que llevarse. */
+:root:not([data-theme]) :is(.lufs button, .llevar h3, .llevar-botones) { display: none; }
+
+@media (max-width: 899px) {
+  .llevar { gap: 32px 24px; padding-bottom: 96px; }
+  .llevar > * { grid-column: 1 / -1; }
+  .lufs { order: 1; justify-self: center; width: min(78%, 300px); }
+  .llevar-texto p { font-size: 17px; line-height: 25px; }
+}

@@ -11,7 +11,7 @@ import { type Command, createEmptyProject, type Project, ProjectStore, setLocale
 import { type BeatPlan, composeBeat, type PlanPart, recomposePart } from '../../../../packages/sound-library/src/composer/compose';
 import { resolvePreset } from '../../../../packages/sound-library/src/composer/genres';
 import { type AppliedBeat, planToCommands, replacePartCommands } from '../../../../packages/sound-library/src/composer/plan-commands';
-import { COMPAS, type Fuente } from '../anillo/compas';
+import { COMPAS, type Fuente, type Partes } from '../anillo/compas';
 import type { Idioma } from '../datos/rutas';
 import { type Beat, mesaComun } from '../estudio/beat';
 import { type Genero, urlDeSonido } from './kits';
@@ -25,7 +25,13 @@ export interface Compuesto {
   beat: Beat;
   plan: BeatPlan;
   montado: AppliedBeat;
+  /** La semilla de la melodía, si se ha pedido otra. Con ella y la del plan el beat se vuelve a componer igual. */
+  melodia: number | null;
 }
+
+/** De qué composición sale cada beat. Por sus partes, que siguen siendo las mismas al abrir el micro o editar. */
+const compuestos = new WeakMap<Partes, Compuesto>();
+export const compuestoDe = (beat: Beat): Compuesto | null => compuestos.get(beat.partes) ?? null;
 
 /** La misma parte, tocada por un sinte si pedía un instrumento grabado. */
 function conSinte(parte: PlanPart, { genre, seed }: BeatPlan): PlanPart {
@@ -50,9 +56,10 @@ export function componer(genero: Genero, semilla: number, nombre: string, idioma
     const p = applied.parts.find((x) => x.role === papel);
     return p ? { canal: p.channelId, patron: Object.values(p.patterns)[0]! } : null;
   };
-  return {
+  const c: Compuesto = {
     genero,
     plan,
+    melodia: null,
     montado: applied,
     beat: {
       nombre,
@@ -63,6 +70,8 @@ export function componer(genero: Genero, semilla: number, nombre: string, idioma
       muestras: samples.map(({ id }) => ({ id, url: urlDeSonido(id) })),
     },
   };
+  compuestos.set(c.beat.partes, c);
+  return c;
 }
 
 /** Un beat que aún no suena, con un comando encima. */
@@ -77,6 +86,7 @@ export function otraMelodia(de: Compuesto, proyecto: Project, semilla: number): 
   const parte = recomposePart(de.plan, 'melody', semilla);
   const montada = de.montado.parts.find((p) => p.role === 'melody');
   if (!parte || !montada) return null;
+  de.melodia = semilla;
   de.plan = { ...de.plan, parts: de.plan.parts.map((p) => (p.role === 'melody' ? { ...parte, sound: p.sound } : p)) };
   return { type: 'batch', label: 'Melodía', commands: replacePartCommands(proyecto, montada, parte) };
 }
