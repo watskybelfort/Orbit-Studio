@@ -17,7 +17,7 @@
  */
 
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { closeSync, createReadStream, fstatSync, openSync, readSync } from 'node:fs';
 import { mkdir, open, readdir, rename, stat, statfs, unlink, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -319,6 +319,23 @@ export class Updater {
 }
 
 const isDiskFull = (e: unknown): boolean => (e as NodeJS.ErrnoException | null)?.code === 'ENOSPC';
+
+/** Lo mismo que `isIntact`, sin soltar el hilo: para mirarlo y abrirlo sin nada en medio. */
+export function isIntactSync(u: Pick<ReadyUpdate, 'path' | 'sha512' | 'size'>): boolean {
+  let fd: number | null = null;
+  try {
+    fd = openSync(u.path, 'r');
+    if (fstatSync(fd).size !== u.size) return false;
+    const hash = createHash('sha512');
+    const chunk = Buffer.allocUnsafe(1 << 20);
+    for (let n = readSync(fd, chunk); n > 0; n = readSync(fd, chunk)) hash.update(chunk.subarray(0, n));
+    return hash.digest('base64') === u.sha512;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
 
 /** ¿Es ese archivo, byte a byte, el que dice el `latest.yml` firmado? */
 export async function isIntact(u: Pick<ReadyUpdate, 'path' | 'sha512' | 'size'>): Promise<boolean> {

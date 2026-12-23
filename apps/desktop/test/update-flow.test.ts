@@ -1,6 +1,6 @@
 /** INS-02: el orden. Nada se lanza mientras quede una ventana o una pregunta abierta. */
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +27,7 @@ beforeEach(() => {
     send: (c) => void (c === 'update:stayed' && log.push('se queda')),
     closeMain: () => void log.push('cerrar'),
     launch: (p, args) => void log.push(`abrir ${p.split(/[\\/]/).pop()} ${args.join(' ')}`),
+    relaunch: () => void log.push('vuelve la de siempre'),
     recents: () => ['C:\\beats\\uno.orbit', 'C:\\beats\\dos.orbit'],
     saveReopen: (v) => void (reopen = v),
     readReopen: () => reopen,
@@ -66,6 +67,22 @@ describe('el orden de una actualización', () => {
     expect(await f.install(null)).toBe(false);
     f.quitting();
     expect(log).toEqual([]);
+  });
+
+  it('si cambia mientras se contesta a «¿Guardar?», tampoco: vuelve Orbit con el proyecto', async () => {
+    const file = join(deps.source.cacheDir, 'pending', 'Orbit-Studio-Setup-4.1.0.exe');
+    for (const tamper of [() => writeFileSync(file, Buffer.from(exe).fill('x')), () => writeFileSync(file, 'corto'), () => unlinkSync(file)]) {
+      log = [];
+      const f = createUpdateFlow(deps);
+      await f.download('4.1.0');
+      expect(await f.install('C:\\beats\\uno.orbit')).toBe(true);
+      tamper();
+      f.quitting();
+      expect(log).toEqual(['cerrar', 'vuelve la de siempre']);
+      const again = createUpdateFlow(deps);
+      expect(await again.started()).toBe('C:\\beats\\uno.orbit');
+      expect(again.justUpdated()).toBe(false);
+    }
   });
 
   it('apagada, ni baja ni instala; y una versión rara no llega a la red', async () => {

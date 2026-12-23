@@ -657,6 +657,7 @@ const updateFlow = createUpdateFlow({
       .on('error', (e) => console.warn(`[update] Windows no deja abrir el instalador: ${e.name}`))
       .unref();
   },
+  relaunch: () => app.relaunch(),
   recents: () => readRecents(),
   saveReopen: (value) => {
     const next: Settings = { ...readSettings() };

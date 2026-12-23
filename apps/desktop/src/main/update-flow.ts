@@ -6,7 +6,7 @@
  * Sin importar Electron: el main pone cómo se cierra, cómo se lanza y qué se guarda.
  */
 
-import { UpdateError, Updater, cleanPending, isIntact, isNewer, type ReadyUpdate, type UpdateFailure, type UpdateSource } from './self-update';
+import { UpdateError, Updater, cleanPending, isIntact, isIntactSync, isNewer, type ReadyUpdate, type UpdateFailure, type UpdateSource } from './self-update';
 
 /** Clave de settings.json. La escribe solo el main (settings-guard.ts). */
 export const REOPEN_KEY = 'reopenAfterUpdate';
@@ -23,6 +23,8 @@ export interface UpdateFlowDeps {
   closeMain(): void;
   /** Abre el instalador, que espera a que este proceso se acabe. */
   launch(installer: string, args: string[]): void;
+  /** Vuelve a abrir Orbit, tal cual, cuando este proceso se acabe. */
+  relaunch(): void;
   /** Proyectos que la persona ha abierto o guardado: solo uno de estos se reabre. */
   recents(): string[];
   saveReopen(value: { path: string | null; from: string } | null): void;
@@ -102,6 +104,12 @@ export function createUpdateFlow(deps: UpdateFlowDeps) {
       if (!armed || !ready) return;
       armed = false;
       deps.saveReopen({ path: project, from: deps.source.current });
+      // Entre «Reiniciar» y aquí pueden pasar minutos: la pregunta de guardar espera a la persona.
+      if (!isIntactSync(ready)) {
+        deps.log('[update] lo bajado ya no es lo que se firmó: no se abre');
+        deps.relaunch();
+        return;
+      }
       deps.log(`[update] se instala la ${ready.version}`);
       deps.launch(ready.path, ['--updated']);
     },
