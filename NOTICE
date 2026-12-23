@@ -42,7 +42,7 @@ packages/ui/src/marca/nombre.svg, dibujadas como trazos.
 Los sonidos
 --------------------------------------------------------------------------
 
-El pack de fábrica «Orbit Essentials» (packages/sound-library/factory, 276
+El pack de fábrica «Orbit Essentials» (packages/sound-library/factory, 390
 archivos .wav) NO contiene samples de terceros: cada archivo lo genera por
 síntesis el propio motor del proyecto, desde
 packages/sound-library/generate/generate.ts. Va bajo la misma licencia que el
